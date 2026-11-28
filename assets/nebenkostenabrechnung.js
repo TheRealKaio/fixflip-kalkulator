@@ -983,13 +983,19 @@
     const duplicateContact = action('', () => {
      if(editingContact === null || !contacts[editingContact]) return;
      if(!window.confirm('Möchtest du diesen Kontakt duplizieren?')) return;
-     const source = contacts[editingContact].slice(0,contactFields.length);
+     const source = JSON.parse(JSON.stringify(contacts[editingContact]));
+     const tenancy = source[contactFields.length];
      contactReturnTarget='';
      openContact();
      contactFields.forEach((field,i)=>{field.value=source[i]??'';});
+     contactFields[1].value='Dupliziert';
+     tenantStart.value=tenancy?.start??'';
+     tenantEnd.value=tenancy?.end??'';
+     rentHistory.replaceChildren();
+     for(const period of tenancy?.periods?.length?tenancy.periods:[{}]) addRentPeriod(period);
      syncTenancyPanel();
      contactTitle.textContent='Kontakt duplizieren';
-     contactStatus.textContent='Bitte Stammdaten prüfen und als neuen Kontakt speichern.';
+     contactStatus.textContent='Bitte kopierten Datensatz prüfen und als neuen Kontakt speichern.';
      contactFields[1]?.focus();
     });
     duplicateContact.className='contact-edit';
