@@ -352,6 +352,13 @@
       if(match.name!==input.value){input.value=match.name;row.dataset.ocrInitial=match.name;}
      }
     }
+    // Recognize report boundaries independently of OCR account numbers and Roman section numbering.
+    function wegExcludedHeading(line){
+     const raw=String(line??'').trim();
+     const heading=normalizedLabel(raw.replace(/^(?:[IVXLCDM]+|\d+)[.)]\s*/i,''));
+     if(/^(?:umbuchungen|umbuchungzwischen|umbuchungenzwischen|finanzkonten|geldbewegungen|kontenentwicklung|vermogensbericht|vermogensaufstellung|gesamtjahresabrechnung|jahresgesamtabrechnung|gesamtabrechnung|einzelwirtschaftsplan|wirtschaftsplan|kontenblatt|kontoauszug|entwicklungder(?:erhaltungs|instandhaltungs)rucklage|einnahmenausgabenrechnung)/.test(heading))return true;
+     return false;
+    }
     function selectWegPages(pages,starts=[0]){
      const selected=[];let active=false;
      for(let i=0;i<pages.length;i++){
@@ -362,7 +369,8 @@
       const individual=top.some(x=>/^(?:(?:weg|wohngeld|hausgeld|jahres)*einzel(?:jahres)?abrechnung)(?:$|fur|vom|20|der|wohnung|einheit|seite|abrechnungszeitraum)/.test(x))||
        /(?:wohngeld|hausgeld|jahres)einzel(?:jahres)?abrechnung|einzeljahresabrechnung/.test(header);
       const other=top.some(x=>/^(?:gesamtjahresabrechnung|jahresgesamtabrechnung|gesamtabrechnung|wirtschaftsplan|vermogen(?:sbericht|saufstellung)|heizkostenabrechnung|einzelwirtschaftsplan|kontenblatt|kontoauszug|entwicklungder(?:erhaltungs|instandhaltungs)rucklage)/.test(x));
-      if(other&&!individual){active=false;continue;}
+      const excluded= text.split(/\r?\n/).slice(0,20).some(wegExcludedHeading);
+      if((other||excluded)&&!individual){active=false;continue;}
       const joined=lines.join('');
       const personal=/ihr(?:e[rsn]?)?(?:anteil|betrag|kosten)|anteilder(?:wohnung|einheit)|wohnungsanteil|einzelbetrag/.test(joined);
       const distributor=/verteilerschlussel|umlageschlussel|gesamtverteiler|verteilungs(?:schlussel|massstab)|verteiler|umlagebasis/.test(joined);
@@ -396,6 +404,7 @@
      }
      for (const line of text.split(/\r?\n/)) {
       if(line==='NIC_DOCUMENT_BOUNDARY'){category='';continue;}
+      if(wegExcludedHeading(line)){category='';continue;}
       const heading = normalizedLabel(cleanWegPositionName(line)).replace(/^\d+/, '');
       // A subtotal closes a cost block; a page carry-forward does not.
       if (/^(?:zwischensumme|summe|abrechnungssumme|saldo|gesamtbetrag|gesamtsumme|endbetrag|abrechnungssaldo|gesamtkosten|abrechnungsergebnis|nachzahlung|guthaben|vorauszahlungen|hausgeldzahlungen|wirtschaftsplan|vermogen(?:sbericht|saufstellung)|kontenblatt|kontoauszug|heizkostenabrechnung|entwicklungder(?:erhaltungs|instandhaltungs)rucklage|gesamtjahresabrechnung|gesamtabrechnung|jahresgesamtabrechnung)/.test(heading)) { category=''; continue; }
@@ -548,7 +557,7 @@
       if(!selectedPages.length){importStatus.textContent='Keine eindeutig erkennbare Einzelabrechnung gefunden. Bitte die relevanten Seiten mit Überschrift hochladen.';return;}
       const rejectedNames=[];
       const extracted = extractRows(recognized,rejectedNames);
-      if(rejectedNames.length)ocrText.querySelector('pre').textContent+='\n\nNicht übernommene Kostenzeilen (Bezeichnung prüfen):\n'+rejectedNames.join('\n');
+      if(rejectedNames.length)ocrText.querySelector('pre').textContent+='\n\nNicht übernommene Kostenzeilen (Abschnitt oder Bezeichnung prüfen):\n'+rejectedNames.join('\n');
       const units = Array.from(new Set([...recognized.matchAll(/(?:Wohnungsnummer|Einheit)\s*:\s*([^\n]+)/gi)].map(match => match[1].trim())));
       if (units.length > 1) {
        importStatus.textContent = 'Mehrere unterschiedliche Wohnungsangaben erkannt. Bitte nur die Seiten einer Wohnung gemeinsam einlesen.';
