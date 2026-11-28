@@ -72,3 +72,16 @@ assert.equal(vm.runInContext('importNumber("1.234", "xlsx")', context), '1.234')
 assert.equal(vm.runInContext('allocateTimelineAmount(100, [0, 0])', context), null);
 assert.deepEqual(Array.from(vm.runInContext('allocateTimelineAmount(101, [2, 0, 1])', context)), [67, 0, 34]);
 console.log('PDF-Textreihenfolge, CSV-Trennzeichen, Excel- und deutsche Zahlen, Datumsprüfung und Verbrauchsverteilung geprüft.');
+
+const advances = (periods, start, end) => vm.runInContext(
+  'scheduledAdvanceCents(' + JSON.stringify({periods}) + ',dateDay(' + JSON.stringify(start) + '),dateDay(' + JSON.stringify(end) + '))', context);
+const rates = [{validFrom:'2024-01-01',coldRent:'999',operatingCosts:'150',heatingCosts:'100'}];
+assert.equal(advances(rates,'2024-01-01','2024-12-31'),300000);
+assert.equal(advances(rates,'2024-01-01','2024-11-30'),275000);
+assert.equal(advances(rates,'2024-12-01','2024-12-31'),25000);
+assert.equal(advances(rates,'2024-02-15','2024-02-29'),12931);
+assert.equal(advances([...rates,{validFrom:'2024-07-01',operatingCosts:'200',heatingCosts:'100'}],'2024-01-01','2024-12-31'),330000);
+assert.equal(advances([], '2024-01-01','2024-01-31'),null);
+assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'0',heatingCosts:'0'}],'2024-01-01','2024-01-31'),0);
+assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'150',heatingCosts:''}],'2024-01-01','2024-01-31'),null);
+console.log('Vorauszahlungen: Volljahr, Mieterwechsel, Teilmonat im Schaltjahr, Anpassung, Nullbetrag und fehlende Werte geprüft.');
