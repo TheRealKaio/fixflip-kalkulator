@@ -5,7 +5,7 @@
 
   function initialize(root) {
     const previewOverlay=root.getElementById('printPreview');
-    root.querySelectorAll('.tab').forEach(button=>button.addEventListener('click',()=>{root.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b===button));root.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===button.dataset.page));if(button.dataset.page!=='abrechnung')previewOverlay.classList.remove('open');}));
+    root.querySelectorAll('.tab').forEach(button=>button.addEventListener('click',()=>{const openingUnits=button.dataset.page==='einheiten'&&!button.classList.contains('active');root.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b===button));root.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===button.dataset.page));if(button.dataset.page!=='abrechnung')previewOverlay.classList.remove('open');if(openingUnits)openUnitsPage();}));
     root.getElementById('addObject')?.addEventListener('click',()=>{const panel=root.getElementById('objectDetailPanel');if(panel){editObject(null);panel.scrollIntoView({behavior:'smooth',block:'start'});}});
     function toggleObjectEntry(open){const body=root.getElementById('objectEntryBody'),button=root.getElementById('closeObjectDetail');body.hidden=!open;root.getElementById('objectOverview').hidden=open;root.querySelector('.object-entry-grid').classList.toggle('entry-open',open);button.textContent=open?'−':'+';button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Objekterfassung schließen':'Objekterfassung öffnen');}
     root.getElementById('closeObjectDetail')?.addEventListener('click',()=>toggleObjectEntry(root.getElementById('objectEntryBody').hidden));
@@ -1651,6 +1651,11 @@
      if(!units.length){const cell=rows.insertRow().insertCell();cell.colSpan=6;cell.textContent='Noch keine Einheiten erfasst.';}
      byId('unitCount').textContent=units.length;byId('rentedCount').textContent=units.filter(u=>currentLease(u.id)).length;
      renderObjects();refreshBillingChoices();
+    }
+    function openUnitsPage(){
+     const firstUnit=savedUnits.slice().sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true,sensitivity:'base'}))[0];
+     editUnit(firstUnit);
+     renderUnits();
     }
     byId('unitObjectSelect').addEventListener('change',()=>{editUnit();renderUnits();});
     byId('addObject').addEventListener('click',()=>editObject(null));
