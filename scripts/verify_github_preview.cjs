@@ -346,7 +346,12 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await settlement.locator('#entryModeState').isVisible(),false,'Manual entry omits the upload hint');
    assert.equal(await settlement.locator('iframe, .footer').count(),0,'Settlement uses the shared calculator shell');
    await settlement.locator('#wizardYear').fill('2025');
-   await settlement.getByRole('button',{name:'Entwurf lokal speichern'}).click();
+   assert.equal(await settlement.getByRole('button',{name:'Entwurf lokal speichern'}).count(),0);
+   await settlement.locator('.wizard-step[data-step="4"]').click();
+   assert(await settlement.locator('#settlementArchive').isVisible(),'Saved settlements are permanently visible in step 5');
+   await settlement.locator('#showPreview').click();
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).fields.wizardYear),'2025','Opening the preview saves the draft');
+   await settlement.locator('#closePreview').click();
    await exit.click();
    await page.waitForURL('**/nebenkostenabrechnung/');
    await manual.waitFor({state:'visible'});
