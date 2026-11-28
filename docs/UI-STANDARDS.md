@@ -521,3 +521,8 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 - Deutsche längere Fließtexte dürfen Blocksatz mit Silbentrennung verwenden, sofern Wortabstände und Lesbarkeit gut bleiben. Sehr schmale Ansichten gegebenenfalls linksbündig; Kurztexte, Feldlabels, Buttons, Listen und Zahlen nicht pauschal im Blocksatz.
 - Lesbarkeit und Touchbedienbarkeit gehen einer erzwungenen Einzeiligkeit vor. Testfälle: lange zusammengesetzte Wörter, Browserzoom, erhöhte Admin-Schriftgrößen, 320–430px Smartphonebreite, Hoch-/Querformat, iOS Safari und Android Chrome.
 - Neue Content-Bausteine für Text/Bild verwenden responsive Layoutcontainer, nicht HTML-Tabellen für reine Gestaltung.
+
+
+## Mietkaution und Vorauszahlungen
+- Mieterkontakte enthalten unter den Mietkonditionen ein separates, optionales Mietkautionsfeld mit zwei Nachkommastellen und zentraler Layout-Typografie. Die Kaution ist keine laufende Mietkondition.
+- Die Verteilung und Mietervorschau übernehmen die Betriebs- und Heizkostenvorauszahlungen aus dem zeitlich gültigen Mietkonditionenverlauf innerhalb des Abrechnungs- und Mietzeitraums. Teilmonate werden nach Kalendertagen anteilig berechnet; fehlende Konditionen bleiben offen. Tatsächliche abweichende Zahlungen können korrigiert werden. Kaltmiete und Kaution bleiben ausgeschlossen.
