@@ -3185,7 +3185,12 @@
         .distribution-summary th,.distribution-summary td{padding-inline:3px}
       }
       .wizard-intro{margin:0 0 16px;font-family:var(--nic-body-font-family,var(--nic-font));font-size:var(--nic-body-font-size,16px);line-height:1.5;hyphens:auto}
-      .wizard-panel:is([data-panel="0"],[data-panel="3"],[data-panel="4"]) .wizard-intro{padding-block-start:1.5em;padding-block-end:3em}
+      #abrechnung .wizard-panel .step-heading{margin-block-end:calc(12px + 1.5 * var(--nic-body-font-size,16px))}
+      #abrechnung .wizard-panel .wizard-intro{padding-block-end:3em}
+      #abrechnung .wizard-panel #billingMasterStatus:empty,#abrechnung .wizard-panel #positionModeHint[hidden]{display:none}
+      #abrechnung :is(.billing-group > summary,.position-section-toggle){font-family:var(--nic-body-font-family,var(--nic-font));font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.5;color:var(--nic-ink)}
+      #abrechnung .position-table .group-row td{font-weight:700;color:var(--nic-ink)}
+      #abrechnung .position-table thead th{text-align:left}
       #uploadSelection{margin:0 0 16px;font-size:var(--nic-body-font-size,16px);line-height:1.5}
       #uploadSelection:empty{display:none}
       #tenantDetails{margin-block-start:16px}
