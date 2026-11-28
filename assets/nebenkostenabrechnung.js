@@ -2158,7 +2158,14 @@
       #abrechnung .wizard-panel[data-panel="2"] .position-table-wrap{overflow:visible;max-height:none;container-type:inline-size}
       .position-table{min-width:0}
       .position-table th{overflow-wrap:anywhere;font-size:var(--nic-subtext-font-size)}
-      .position-table .group-row td{padding:0;background:#eef0f2;border-radius:12px;overflow:hidden}
+      .position-table .group-row td{padding:0;background:#fff;border:1px solid var(--nic-border);border-radius:12px;overflow:hidden}
+      #abrechnung [data-panel="1"] .billing-group{background:#fff}
+      #abrechnung [data-panel="1"] .billing-group[open]{background:#eef0f2}
+      #abrechnung [data-panel="2"] .position-section-toggle[aria-expanded="true"]{background:#eef0f2}
+      @media (hover:hover){
+        #abrechnung [data-panel="1"] .billing-group:not([open]):has(> summary:hover),
+        #abrechnung [data-panel="2"] .position-section-toggle:hover{background:#eef0f2}
+      }
       .position-table .subtotal-row td:first-child{border-radius:12px 0 0 12px}
       .position-table .subtotal-row td:last-child{border-radius:0 12px 12px 0}
       .position-balance-panel{border-radius:12px;background:#eef0f2;padding:10px 12px;margin-block:10px}
