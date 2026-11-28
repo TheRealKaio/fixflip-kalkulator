@@ -396,11 +396,13 @@
     async function readWegFiles(files){
      if (ocrRunning || !files.length) return;
      if(!confirmReplaceBilling())return;
+     root.querySelector('[data-page="abrechnung"]').click();
      setEntryMode('upload');setWizardStep(0,true);
      clearImportTransient();clearBillingImportDraft();
      const resetStatus=document.createElement('span');if(!saveDraft(resetStatus,'')){importStatus.textContent=resetStatus.textContent;return;}
      ocrRunning = true;
      byId('wegUploadButton').disabled = true;
+     importStatus.hidden=false;
      importStatus.setAttribute('role','status');
      importStatus.textContent = 'Belege werden gelesen …';
      // Yield to the browser so the first status is painted before PDF decoding begins.
@@ -443,6 +445,7 @@
         try {
          for (let i = 1; i <= pdf.numPages; i++) {
           importStatus.textContent = 'PDF-Seite ' + i + ' von ' + pdf.numPages + ' wird gelesen …';
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
           const page = await pdf.getPage(i);
           const viewport = page.getViewport({scale: 2.6});
           const canvas = document.createElement('canvas');
@@ -1961,10 +1964,25 @@
   }
 
   let savedWorkspace,landingUploadPicker;
+  let landingImportGeneration=0;
   function getLandingUploadPicker(){
     if(landingUploadPicker?.isConnected)return landingUploadPicker;
     const picker=document.createElement('input');picker.type='file';picker.accept='.pdf,image/*';picker.multiple=true;picker.hidden=true;picker.id='nicLandingWegUpload';
-    picker.addEventListener('change',()=>{const files=Array.from(picker.files||[]);picker.value='';if(!files.length||new URLSearchParams(location.search).get('modus')!=='upload')return;mount();const input=document.querySelector('#nicContentView > [data-settlement]')?.shadowRoot?.getElementById('wegUploadInput');if(input)input.dispatchEvent(new CustomEvent('nic-weg-files',{detail:files}));});
+    picker.addEventListener('change',async()=>{
+      const files=Array.from(picker.files||[]);picker.value='';
+      if(!files.length||new URLSearchParams(location.search).get('modus')!=='upload')return;
+      const generation=++landingImportGeneration;
+      mount();
+      const initialStatus=savedWorkspace?.shadowRoot?.getElementById('uploadSelection');
+      if(initialStatus){initialStatus.hidden=false;initialStatus.textContent='Beleg wird zum Einlesen vorbereitet …';}
+      await window.NICInitialLayout?.ready;
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      if(generation!==landingImportGeneration||new URLSearchParams(location.search).get('modus')!=='upload')return;
+      mount();
+      const input=savedWorkspace?.shadowRoot?.getElementById('wegUploadInput');
+      if(input&&savedWorkspace.isConnected)input.dispatchEvent(new CustomEvent('nic-weg-files',{detail:files}));
+      else window.alert('Die Belegmaske konnte nicht geöffnet werden. Bitte den Upload erneut starten.');
+    });
     document.body.append(picker);landingUploadPicker=picker;return picker;
   }
   function placeWorkspace(host, workspace) {
