@@ -13,6 +13,8 @@ Die veröffentlichte App wird im GitHub-Actions-Workflow aus der aufgeteilten gz
 
 Stand: 25. November 2026. Auf STRATO ist V8.410 mit dem überarbeiteten PDF-Layout und dem Laufzeitregler live. Der Finanzierungsrechner wurde nach einem Browser-Refresh auf der Live-Domain geprüft. [Produktionslauf](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/45561863915).
 
+Im Entwicklungszweig bleibt „Gespeicherte Abrechnungen“ unter „5. Vorschau“ geöffnet. Die Liste erkennt alle Mietverhältnisse des aktuellen Jahresentwurfs. Ein Klick auf einen zugehörigen Eintrag öffnet direkt dessen Mietervorschau. Archivierte Vorschauen erscheinen unterhalb der Liste.
+
 ### Anforderungen für die nächste Bearbeitung
 
 - Das Rechnermenü öffnet den ausgewählten Rechner unter seiner eigenen URL. Direktaufruf und Browser-Refresh müssen die zum Pfad gehörenden Eingaben und Ergebnisse anzeigen.

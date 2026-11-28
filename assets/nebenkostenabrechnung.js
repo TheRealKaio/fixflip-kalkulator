@@ -27,7 +27,7 @@
      wizardPanels.forEach((panel,i)=>panel.classList.toggle('active',i===activeWizardStep));
      if(activeWizardStep===2)refreshPositionAllocations();
      if(activeWizardStep===3)renderTimeDistribution();
-     if(activeWizardStep===4)updateHeatingPreview();
+     if(activeWizardStep===4){updateHeatingPreview();renderSettlementList();}
      if (moveFocus) {
       const heading=wizardPanels[activeWizardStep].querySelector('.step-heading h3');
       heading.tabIndex=-1;
@@ -815,7 +815,7 @@
      catch{window.alert('Die Abrechnung konnte nicht gelöscht werden.');return;}
      renderTenantSettlementHistory(editingContact);
      notes.textContent='Gespeicherte Abrechnung gelöscht. Ein eventuell vorhandener Entwurf bleibt erhalten.';
-     if(redraw)redraw();else if(!archivePanel.hidden)byId('showReceipts').click();
+     if(redraw)redraw();else if(activeWizardStep===4)renderSettlementList();
     }
     function appendArchiveRow(container,link,record,redraw){
      const row=document.createElement('div');row.className='contact-row settlement-archive-row';
@@ -832,55 +832,66 @@
     function showArchivedSettlement(record){
      root.querySelector('[data-page="abrechnung"]').click();
      setWizardStep(4);
-     archivePanel.hidden=false;toggleArchive(true);
-     archiveContent.replaceChildren();
+     archiveDetail.hidden=false;
+     archiveDetail.replaceChildren();
      const header=document.createElement('div');header.className='entry-heading';
      const heading=document.createElement('h3');heading.textContent='Mieterabrechnung '+record.year;
-     const remove=recordRemoveButton('Abrechnungsvorschau '+record.year,()=>deleteArchivedSettlement(record,()=>byId('showReceipts').click()));
-     header.append(heading,remove);archiveContent.append(header);
+     const remove=recordRemoveButton('Abrechnungsvorschau '+record.year,()=>deleteArchivedSettlement(record,()=>{archiveDetail.hidden=true;archiveDetail.replaceChildren();renderSettlementList();}));
+     header.append(heading,remove);archiveDetail.append(header);
      for(const block of record.blocks||[]){
-      const part=document.createElement('div');part.className='archive-block';part.textContent=block;archiveContent.append(part);
+      const part=document.createElement('div');part.className='archive-block';part.textContent=block;archiveDetail.append(part);
      }
-     const attachments=document.createElement('div');archiveContent.append(attachments);
+     const attachments=document.createElement('div');archiveDetail.append(attachments);
      if(record.leaseId)void showHeatingAttachments(attachments,x=>x.year===String(record.year)&&x.leaseId===record.leaseId&&x.tenantId===String(record.tenantId)&&x.unitId===record.unitId);
-     archivePanel.scrollIntoView({block:'start'});
+     archiveDetail.scrollIntoView({block:'start'});
     }
-    const archivePanel=document.createElement('article');archivePanel.className='card settlement-archive';archivePanel.hidden=true;
-    const archiveContent=document.createElement('div');
-    const archiveHeading=document.createElement('div');archiveHeading.className='entry-heading';
+    const archivePanel=document.createElement('article');archivePanel.className='card settlement-archive';
+    archivePanel.id='settlementArchive';
     const archiveTitle=document.createElement('h3');archiveTitle.textContent='Gespeicherte Abrechnungen';
-    const archiveToggle=action('+',()=>toggleArchive(archiveContent.hidden));archiveToggle.className='contact-edit entry-toggle';
-    archiveContent.id='settlementArchiveContent';archiveToggle.setAttribute('aria-controls',archiveContent.id);
-    function toggleArchive(open){archiveContent.hidden=!open;archiveToggle.textContent=open?'−':'+';archiveToggle.setAttribute('aria-expanded',String(open));archiveToggle.setAttribute('aria-label',open?'Gespeicherte Abrechnungen schließen':'Gespeicherte Abrechnungen öffnen');}
-    archiveHeading.append(archiveTitle,archiveToggle);archivePanel.append(archiveHeading,archiveContent);toggleArchive(false);
-    wizardPanels[4].append(archivePanel);
+    const archiveContent=document.createElement('div');archiveContent.id='settlementArchiveContent';
+    const archiveDetail=document.createElement('article');archiveDetail.className='card settlement-archive';archiveDetail.hidden=true;
+    archivePanel.append(archiveTitle,archiveContent);
+    wizardPanels[4].append(archivePanel,archiveDetail);
     byId('showReceipts').addEventListener('click',()=>{
      setWizardStep(4);
-     archivePanel.hidden=false;toggleArchive(true);archiveContent.replaceChildren();
+     archivePanel.scrollIntoView({block:'start'});
+    });
+    function renderSettlementList(){
+     const previousFilters=[...archiveContent.querySelectorAll('select,input')].map(field=>field.value);
+     archiveContent.replaceChildren();
      const objectSelect=document.createElement('select'),yearInput=document.createElement('input'),statusSelect=document.createElement('select');
      setObjectOptions(objectSelect,'Alle Objekte','');yearInput.type='number';yearInput.value=byId('wizardYear').value||String(new Date().getFullYear()-1);
      for(const [v,t] of [['','Alle Status'],['Offen','Offen'],['Entwurf','Entwurf'],['Gespeicherte Vorschau','Gespeicherte Vorschau']])statusSelect.add(new Option(t,v));
+     if(previousFilters.length){
+      if([...objectSelect.options].some(option=>option.value===previousFilters[0]))objectSelect.value=previousFilters[0];
+      yearInput.value=previousFilters[1];
+      statusSelect.value=previousFilters[2];
+     }
      const filters=document.createElement('div');filters.className='table-import-filters';
      for(const [title,el] of [['Objekt',objectSelect],['Abrechnungsjahr',yearInput],['Status',statusSelect]]){const label=document.createElement('label');label.className='field';label.textContent=title;label.append(el);filters.append(label);}
      const results=document.createElement('div');archiveContent.append(filters,results);
      const draw=()=>{
       results.replaceChildren();const year=yearInput.value;if(!/^\d{4}$/.test(year))return;
+      const draftTimeline=byId('wizardYear').value===year&&
+       reviewRows().some(row=>valuesOf(row).slice(2).some(value=>String(value).trim()))
+       ? billingTimeline() : null;
+      const draftLeaseIds=new Set(draftTimeline?.map(segment=>segment.lease?.id));
       const records=savedLeases.filter(l=>l.start<=year+'-12-31'&&(!l.end||l.end>=year+'-01-01')).flatMap(l=>{
        const unit=savedUnits.find(u=>u.id===l.unitId),o=savedObjects.find(x=>x.id===unit?.objectId);if(!o||objectSelect.value&&objectSelect.value!==o.id)return [];
        const archive=settlementArchive.find(r=>r.leaseId===l.id&&String(r.year)===year&&r.periodStart===year+'-01-01'&&r.periodEnd===year+'-12-31');
-       const draft=!archive&&reviewRows().some(row=>valuesOf(row).slice(2).some(v=>String(v).trim()))&&String(byId('wizardYear').value)===year&&objectByName(byId('objectName').value)?.id===o.id&&canonical(byId('reviewUnit').value)===canonical(unit.name)&&byId('tenantContact').value===String(l.tenantId);
+       const draft=draftLeaseIds.has(l.id);
        return [{l,unit,o,archive,status:archive?'Gespeicherte Vorschau':draft?'Entwurf':'Offen'}];
       });
       const summary=document.createElement('p');summary.textContent=records.length+' erforderlich · '+records.filter(r=>r.status==='Offen').length+' offen · '+records.filter(r=>r.status==='Entwurf').length+' Entwurf · '+records.filter(r=>r.archive).length+' gespeicherte Vorschau';results.append(summary);
       for(const r of records.filter(r=>!statusSelect.value||r.status===statusSelect.value)){
        const c=contacts[Number(r.l.tenantId)],label=[r.o.fields.propertyName,r.unit.name,c?.slice(1,3).join(' '),r.status].filter(Boolean).join(' · ');
-       const link=action(label,()=>{if(r.archive){showArchivedSettlement(r.archive);return;}if(r.status==='Entwurf'){if(!window.confirm('Ausgewählten Abrechnungs-Entwurf jetzt bearbeiten?'))return;archivePanel.hidden=true;root.querySelector('[data-page="abrechnung"]').click();setWizardStep(1,true);return;}if(!window.confirm('Neue Abrechnung für dieses Mietverhältnis erstellen?'))return;for(const [source,target] of objectFields)byId(target).value=r.o.fields[source]||'';byId('reviewUnit').value=r.unit.name;byId('unitLocation').value=r.unit.floor||'';byId('billingUnitArea').value=r.unit.area||'';byId('billingUnitObjectArea').value=r.unit.objectArea||'';byId('billingUnitShare').value=r.unit.share||'';byId('tenantContact').value=String(r.l.tenantId);byId('wizardYear').value=year;for(const id of ['wizardFrom','wizardTo','tenantFrom','tenantTo'])delete byId(id).dataset.userEdited;syncBillingPeriodFields();byId('tenantFrom').value=r.l.start>year+'-01-01'?r.l.start:year+'-01-01';byId('tenantTo').value=r.l.end&&r.l.end<year+'-12-31'?r.l.end:year+'-12-31';renderStandardTemplate();refreshBillingChoices();renderBillingContacts();archivePanel.hidden=true;root.querySelector('[data-page="abrechnung"]').click();setWizardStep(1,true);});
+       const link=action(label,()=>{if(r.archive){showArchivedSettlement(r.archive);return;}if(r.status==='Entwurf'){openSettlementPreview(r.l.id);return;}if(!window.confirm('Neue Abrechnung für dieses Mietverhältnis erstellen?'))return;for(const [source,target] of objectFields)byId(target).value=r.o.fields[source]||'';byId('reviewUnit').value=r.unit.name;byId('unitLocation').value=r.unit.floor||'';byId('billingUnitArea').value=r.unit.area||'';byId('billingUnitObjectArea').value=r.unit.objectArea||'';byId('billingUnitShare').value=r.unit.share||'';byId('tenantContact').value=String(r.l.tenantId);byId('wizardYear').value=year;for(const id of ['wizardFrom','wizardTo','tenantFrom','tenantTo'])delete byId(id).dataset.userEdited;syncBillingPeriodFields();byId('tenantFrom').value=r.l.start>year+'-01-01'?r.l.start:year+'-01-01';byId('tenantTo').value=r.l.end&&r.l.end<year+'-12-31'?r.l.end:year+'-12-31';renderStandardTemplate();refreshBillingChoices();renderBillingContacts();archiveDetail.hidden=true;root.querySelector('[data-page="abrechnung"]').click();setWizardStep(1,true);});
        link.className='contact-edit archive-link';appendArchiveRow(results,link,r.archive,draw);
       }
       const listed=new Set(records.map(r=>r.archive?.id).filter(Boolean));const old=settlementArchive.filter(r=>!listed.has(r.id)&&String(r.year)===year&&(!objectSelect.value||r.objectId===objectSelect.value)&&(!statusSelect.value||statusSelect.value==='Gespeicherte Vorschau'));if(old.length){const h=document.createElement('h4');h.textContent='Weitere gespeicherte Vorschauen';results.append(h);renderArchiveLinks(results,old,draw);}
      };
-     for(const el of [objectSelect,yearInput,statusSelect])el.addEventListener('change',draw);draw();archivePanel.scrollIntoView({block:'start'});
-    });
+     for(const el of [objectSelect,yearInput,statusSelect])el.addEventListener('change',draw);draw();
+    }
 
     function addRentPeriod(values = {}) {
      const row = document.createElement('fieldset');
@@ -2646,18 +2657,19 @@
        item.leaseId === lease.id && item.tenantId === String(lease.tenantId) && item.unitId === lease.unitId);
      }
     }
-    function showYearlyPreview(timeline) {
+    function showYearlyPreview(timeline, index) {
      previewModes.hidden = true;
      yearlyChoices.replaceChildren(action('Vermieterübersicht', () => fillYearlyPreview(timeline, -1)));
      timeline.forEach((segment, index) => {
       if (segment.lease) yearlyChoices.append(action(segmentLabel(segment), () => fillYearlyPreview(timeline, index)));
      });
-     fillYearlyPreview(timeline, -1);
+     fillYearlyPreview(timeline, index);
      previewOverlay.classList.add('open');
     }
     previewModes.append(action('Vermietervorschau', () => { landlordMode = true; fillPreview(); }));
     previewModes.firstElementChild.addEventListener('click', () => { landlordMode = false; fillPreview(); });
-    byId('showPreview').addEventListener('click', () => {
+    function openSettlementPreview(leaseId) {
+     archiveDetail.hidden=true;
      saveDraft(notes, '');
      landlordMode = false;
      const timeline = billingTimeline();
@@ -2665,8 +2677,18 @@
      yearlyDocument = null;
      downloadSettlement.disabled = true;
      previewModes.hidden = !!timeline?.length;
-     if (timeline?.length) {showYearlyPreview(timeline);return;}
-     if(!timeReady()){previewOverlay.classList.remove('open');setWizardStep(3,true);window.alert('Bitte zuerst die zeitliche Kostenverteilung vervollständigen.');return;}fillPreview(); });
+     if (timeline?.length) {
+      previewOverlay.classList.remove('landlord-mode');
+      previewOverlay.classList.add('tenant-mode');
+      showYearlyPreview(timeline, timeline.findIndex(segment=>segment.lease && segment.lease.id===leaseId));
+      renderSettlementList();
+      byId('closePreview').focus({preventScroll:true});
+      previewOverlay.scrollIntoView({block:'start'});
+      return;
+     }
+     if(!timeReady()){previewOverlay.classList.remove('open');setWizardStep(3,true);window.alert('Bitte zuerst die zeitliche Kostenverteilung vervollständigen.');return;}fillPreview();
+    }
+    byId('showPreview').addEventListener('click', () => openSettlementPreview());
     root.querySelector('[data-page="abrechnung"]').click();
     setWizardStep(0);
 

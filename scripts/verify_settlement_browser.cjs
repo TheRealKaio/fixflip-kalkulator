@@ -13,6 +13,11 @@ await page.route('http://localhost/**',route=>route.fulfill(route.request().url(
  : {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
 await page.addInitScript(()=>{
  window.nicWegImportEndpoint='/ocr-test';
+ localStorage.setItem('nic-settlement-archive-v1',JSON.stringify([{
+  id:'archived-a', year:'2024', periodStart:'2024-01-01', periodEnd:'2024-12-31',
+  unit:'1', unitId:'u', objectId:'o', leaseId:'a', tenantId:'0', tenantName:'Anna Test',
+  blocks:['Archivierte Vorschau Anna Test'],
+ }]));
  const contact=(role,name)=>[role,name,'Test','','','','','','','','',''];
  localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({
  modelVersion:2,objects:[{id:'o',fields:{propertyName:'Testobjekt',propertyUnits:'1'}}],
@@ -46,10 +51,29 @@ await attachments.locator('input[type=file]').setInputFiles(['Heizkosten.pdf','B
 await attachments.waitFor({state:'hidden'});
 assert.match(await page.locator('#heatingSelection').textContent(), /2 PDF-Anlagen gespeichert/);
 await page.locator('.wizard-step').nth(4).click();
+const savedSettlements = page.locator('#settlementArchive');
+await savedSettlements.waitFor({state:'visible'});
+assert.equal(await savedSettlements.getByRole('button',{name:/Abrechnungen (öffnen|schließen)/}).count(), 0);
+await savedSettlements.getByRole('button',{name:/Anna Test · Gespeicherte Vorschau/}).click();
+await page.getByText('Archivierte Vorschau Anna Test',{exact:true}).waitFor({state:'visible'});
+await savedSettlements.waitFor({state:'visible'});
+const unexpectedDialogs = [];
+const dismissUnexpectedDialog = async dialog => {
+ unexpectedDialogs.push(dialog.message());
+ await dialog.dismiss();
+};
+page.on('dialog', dismissUnexpectedDialog);
+await savedSettlements.getByRole('button',{name:/Ben Test · Entwurf/}).click();
+assert.deepEqual(unexpectedDialogs, []);
+page.off('dialog', dismissUnexpectedDialog);
+assert.match(await page.locator('.tenant-content').textContent(), /Ben Test/);
+assert.doesNotMatch(await page.locator('.tenant-content').textContent(), /Anna Test/);
+await page.locator('#closePreview').click();
+await savedSettlements.waitFor({state:'visible'});
 await page.locator('#showPreview').click();
 let body=page.locator('.tenant-content');
 assert.match(await body.textContent(),/60,00.*31,00.*275,00/);
-await page.getByRole('button',{name:/Anna Test ·/}).click();
+await page.locator('.preview-overlay').getByRole('button',{name:/Anna Test ·/}).click();
 assert.doesNotMatch(await body.textContent(),/Ben/);
 await body.getByLabel('Tatsächlich erhaltene Vorauszahlungen (€)').fill('12,50');
 await body.getByRole('button',{name:'Vorauszahlungen übernehmen'}).click();
@@ -91,12 +115,12 @@ async function verifyDownload(tenant, pages) {
 }
 await verifyPrint('Anna', 'Ben');
 await verifyDownload('Anna', 4);
-await page.getByRole('button',{name:/Ben Test ·/}).click();
+await page.locator('.preview-overlay').getByRole('button',{name:/Ben Test ·/}).click();
 await body.getByLabel('Tatsächlich erhaltene Vorauszahlungen (€)').fill('250,00');
 await body.getByRole('button',{name:'Vorauszahlungen übernehmen'}).click();
 await verifyPrint('Ben', 'Anna');
 await verifyDownload('Ben', 2);
-await page.getByRole('button',{name:/Anna Test ·/}).click();
+await page.locator('.preview-overlay').getByRole('button',{name:/Anna Test ·/}).click();
 await page.locator('#closePreview').click();
 assert.equal(await page.locator('#saveSettlementDraft, #previewReady').count(), 0);
 assert.equal(await page.getByRole('button',{name:'Abrechnung lokal speichern',exact:true}).count(), 0);
