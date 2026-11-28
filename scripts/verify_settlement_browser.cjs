@@ -102,6 +102,19 @@ await page.getByRole('button',{name:'Abrechnung lokal speichern',exact:true}).cl
 const archive = await page.evaluate(() => Object.entries(localStorage).find(([key]) => key.includes('archive'))?.[1]);
 assert.match(archive, /Anna Test/);
 assert.doesNotMatch(archive, /Ben Test/);
+await page.locator('.wizard-step').nth(3).click();
+const distribution = page.getByRole('table', {name:'Miet- und Leerstandszeiträume'});
+assert.deepEqual(await distribution.getByRole('columnheader').allTextContents(),
+ ['Name', 'Zeitraum', 'Geleistete Vorauszahlung', 'Saldo']);
+const distributionRows = distribution.locator('tbody tr');
+assert.deepEqual((await distributionRows.nth(0).locator('td').allTextContents()).map(value => value.replace(/\s/g, ' ')),
+ ['Anna Test', '01.01.2024 – 29.02.2024', '12,50 €', '47,50 € Nachzahlung']);
+assert.match(await distributionRows.nth(1).textContent(), /Leerstand.*Eigentümeranteil/);
+assert.match(await distributionRows.nth(2).textContent(), /Ben Test.*Aktuell vermietet.*250,00.*25,00.*Nachzahlung/);
+assert.doesNotMatch(await page.locator('[data-panel="3"]').textContent(),
+ /Prüfstatus der Einheiten|Zeitliche Kostenverteilung|Nach der Bestätigung wird ausschließlich/);
+await page.setViewportSize({width:390,height:900});
+assert.ok(await distribution.evaluate(table => table.getBoundingClientRect().right <= window.innerWidth));
 await page.locator('.wizard-step').nth(2).click();
 for(const width of [1440,768,390]){
  await page.setViewportSize({width,height:900});
