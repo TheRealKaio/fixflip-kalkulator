@@ -903,6 +903,7 @@
      contactTitle.textContent = index === null ? 'Kontakt erfassen' : 'Kontakt bearbeiten';
      saveContact.textContent = index === null ? 'Kontakt übernehmen' : 'Änderungen speichern';
      contactStatus.textContent = '';
+     duplicateContact.hidden = index === null;
      toggleContactEntry(true);
     }
 
@@ -979,7 +980,24 @@
      }
     });
     saveContact.classList.add('settlement-highlight');
-    contactActions.append(contactStatus, saveContact);
+    const duplicateContact = action('', () => {
+     if(editingContact === null || !contacts[editingContact]) return;
+     if(!window.confirm('Möchtest du diesen Kontakt duplizieren?')) return;
+     const source = contacts[editingContact].slice(0,contactFields.length);
+     contactReturnTarget='';
+     openContact();
+     contactFields.forEach((field,i)=>{field.value=source[i]??'';});
+     syncTenancyPanel();
+     contactTitle.textContent='Kontakt duplizieren';
+     contactStatus.textContent='Bitte Stammdaten prüfen und als neuen Kontakt speichern.';
+     contactFields[1]?.focus();
+    });
+    duplicateContact.className='contact-edit';
+    duplicateContact.style.marginRight='auto';
+    duplicateContact.title='Kontakt duplizieren';
+    duplicateContact.setAttribute('aria-label','Kontakt duplizieren');
+    duplicateContact.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>';
+    contactActions.append(duplicateContact, contactStatus, saveContact);
     contactCard.append(contactActions);
     const contactForm=document.createElement('div');contactForm.id='contactEntryBody';
     for(const child of [...contactCard.children])if(child!==contactTitle)contactForm.append(child);
