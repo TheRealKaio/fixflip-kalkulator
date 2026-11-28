@@ -278,6 +278,24 @@
      }
      return name;
     }
+    function validateWegPositionName(value, category) {
+     let name=String(value??'').normalize('NFC').trim().replace(/\s+/gu,' ');
+     // Strip detached OCR noise at either boundary, never letters within a word.
+     const edgeNoise=/^(?:[_©®™?•●▪◦*|]+|[\p{L}]\d+|\d+[\p{L}]|[\p{L}][?©®_]+)$/u;
+     let tokens=name.split(' ');
+     while(tokens.length>1&&edgeNoise.test(tokens[0]))tokens.shift();
+     while(tokens.length>1&&edgeNoise.test(tokens.at(-1)))tokens.pop();
+     name=tokens.join(' ').replace(/^[_©®™?•●▪◦*|]+\s*/u,'').replace(/\s*[_©®™?•●▪◦*|]+$/u,'').trim();
+     if(!/^\p{L}/u.test(name)||!/\p{L}{3}/u.test(name)||!/[\p{L}\p{N})]$/u.test(name))return '';
+     if(!/^[\p{L}\p{N}\p{M} .,/&()+–—-]+$/u.test(name))return '';
+     // Reject mixed letter/digit fragments such as O0 or 0O; retain genuine numeric suffixes only if known.
+     const known=standardSections.filter(section=>!category||section.id===category).flatMap(section=>section.positions);
+     const exact=known.find(label=>normalizedLabel(label)===normalizedLabel(name));
+     if(exact)return exact;
+     if(/(?:^|\s)(?:\p{L}\d+|\d+\p{L}|\p{L})(?=\s|$)/u.test(name))return '';
+     if(!/\p{L}{3}\)?$/u.test(name))return '';
+     return name;
+    }
     function selectWegPages(pages,starts=[0]){
      const selected=[];let active=false;
      for(let i=0;i<pages.length;i++){
@@ -302,7 +320,7 @@
      }
      return selected;
     }
-    function extractRows(text) {
+    function extractRows(text, rejected=[]) {
      let category = '';
      const rows = [];
      const moneyPattern=/(?:^|\s)([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*$/;
@@ -348,7 +366,8 @@
       const key=detectKey(distribution)||detectKey(namePart)||(/\s+m[?²2]\s*$/iu.test(namePart)?'Wohnfläche':'');
       // Remove an allocation-key column at the end of the name, not words inside the actual description.
       let name=cleanWegPositionName(namePart.replace(/\s+m[?²2]\s*$/iu,'').replace(/\s+(?:m[²2^]+\s+)?Wohnfläche\s+ges\.?\s*$/i,'').replace(/\s+(?:MEA|Miteigentumsanteil(?:e|en)?|Wohnfl(?:äche|aeche|\.?)|Nutzfläche|Objektfläche|Gesamtfläche|Personentage|Personenanzahl|Personen|Stellplätze|Stellplatz|Garagen|Wohneinheit(?:en)?|Einheit(?:en)?|Verbrauch|Direktzuordnung|m²)\s*$/iu,''));
-      if(!/[a-zäöü]{3}/i.test(name))continue;
+      name=validateWegPositionName(name,category);
+      if(!name){rejected.push(line);continue;}
       const n=normalizedLabel(name);
       if(/^(?:summe|zwischensumme|ubertrag|seitenubertrag|vortrag|gesamtsumme|abrechnungssumme|saldo|gesamtbetrag|kostenumlag|kostennichtumlag)/.test(n))continue;
       if(/^(?:zinsenfestgeld|festgeldzinsen|zinsertragefestgeld)$/.test(n))name='Zinsen Festgeld';
@@ -465,7 +484,9 @@
       ocrText.querySelector('pre').textContent = 'Ausgewertete Seiten: '+(selectedPages.map(p=>p.index+1).join(', ')||'keine')+' / '+pages.length+'\n\n'+pages.join('\n\n') + (proposals.length ? '\n\nQwen · Vorschläge zur Prüfung\n' + JSON.stringify(proposals, null, 2) : '');
       ocrText.hidden = false;
       if(!selectedPages.length){importStatus.textContent='Keine eindeutig erkennbare Einzelabrechnung gefunden. Bitte die relevanten Seiten mit Überschrift hochladen.';return;}
-      const extracted = extractRows(recognized);
+      const rejectedNames=[];
+      const extracted = extractRows(recognized,rejectedNames);
+      if(rejectedNames.length)ocrText.querySelector('pre').textContent+='\n\nNicht übernommene Kostenzeilen (Bezeichnung prüfen):\n'+rejectedNames.join('\n');
       const units = Array.from(new Set([...recognized.matchAll(/(?:Wohnungsnummer|Einheit)\s*:\s*([^\n]+)/gi)].map(match => match[1].trim())));
       if (units.length > 1) {
        importStatus.textContent = 'Mehrere unterschiedliche Wohnungsangaben erkannt. Bitte nur die Seiten einer Wohnung gemeinsam einlesen.';
@@ -508,6 +529,7 @@
       updateSubtotals();
       importStatus.textContent = selectedPages.length+' von '+pages.length+' Seiten ausgewertet. '+imported + ' Positionen übernommen. Vergleiche Beträge und Zuordnung mit dem Beleg. ' +
        (extracted.length - imported ? (extracted.length - imported) + ' Zeilen ohne eindeutigen Kostenblock stehen im erkannten Belegtext.' : '');
+      if(rejectedNames.length)importStatus.textContent+=' '+rejectedNames.length+' Kostenzeilen mit unklarer Bezeichnung nicht übernommen. Bitte im erkannten Belegtext prüfen.';
       if(conflicts)importStatus.textContent+=' '+conflicts+' abweichende oder mehrdeutige Verteilerschlüssel bitte prüfen; manuelle Vorgaben bleiben erhalten.';
       if(imported)readBalanceReferences(recognized);
       if(imported&&selectedObject){const status=document.createElement('span');if(!saveDraft(status,'')){selectedObject.allocationMapping=previousMapping;selectedObject.allocationSources=previousSources;importStatus.textContent+=' Objektzuordnungen konnten nicht gespeichert werden.';}else if(byId('keyObjectSelect').value===selectedObject.id)loadObjectMappings();}
