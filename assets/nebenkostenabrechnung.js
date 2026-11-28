@@ -755,14 +755,16 @@
     function deleteArchivedSettlement(record,redraw){
      if(!window.confirm('Gespeicherte Mieterabrechnung '+record.year+' · '+record.unit+' wirklich löschen? Kontakte, Objekte, Einheiten, Mietverhältnisse und separat gespeicherte Heizkosten-PDFs bleiben erhalten.'))return;
      const next=settlementArchive.filter(r=>r.id!==record.id);
+     if(next.length===settlementArchive.length){window.alert('Die gespeicherte Abrechnung ist nicht mehr vorhanden.');return;}
      try{localStorage.setItem(archiveKey,JSON.stringify(next));settlementArchive=next;}
      catch{window.alert('Die Abrechnung konnte nicht gelöscht werden.');return;}
      renderTenantSettlementHistory(editingContact);
+     archiveStatus.textContent='Gespeicherte Abrechnung gelöscht. Ein eventuell vorhandener Entwurf bleibt erhalten.';
      if(redraw)redraw();else if(!archivePanel.hidden)byId('showReceipts').click();
     }
     function appendArchiveRow(container,link,record,redraw){
      const row=document.createElement('div');row.className='contact-row settlement-archive-row';
-     row.append(link);if(record)row.append(recordRemoveButton('Mieterabrechnung '+record.year,()=>deleteArchivedSettlement(record,redraw)));
+     row.append(link);if(record){const remove=recordRemoveButton('Mieterabrechnung '+record.year,()=>deleteArchivedSettlement(record,redraw));remove.classList.add('archive-delete');row.append(remove);}
      container.append(row);
     }
     function renderArchiveLinks(container,records,redraw){
@@ -811,7 +813,7 @@
       const records=savedLeases.filter(l=>l.start<=year+'-12-31'&&(!l.end||l.end>=year+'-01-01')).flatMap(l=>{
        const unit=savedUnits.find(u=>u.id===l.unitId),o=savedObjects.find(x=>x.id===unit?.objectId);if(!o||objectSelect.value&&objectSelect.value!==o.id)return [];
        const archive=settlementArchive.find(r=>r.leaseId===l.id&&String(r.year)===year&&r.periodStart===year+'-01-01'&&r.periodEnd===year+'-12-31');
-       const draft=!archive&&String(byId('wizardYear').value)===year&&objectByName(byId('objectName').value)?.id===o.id&&canonical(byId('reviewUnit').value)===canonical(unit.name)&&byId('tenantContact').value===String(l.tenantId);
+       const draft=!archive&&reviewRows().some(row=>valuesOf(row).slice(2).some(v=>String(v).trim()))&&String(byId('wizardYear').value)===year&&objectByName(byId('objectName').value)?.id===o.id&&canonical(byId('reviewUnit').value)===canonical(unit.name)&&byId('tenantContact').value===String(l.tenantId);
        return [{l,unit,o,archive,status:archive?'Gespeicherte Vorschau':draft?'Entwurf':'Offen'}];
       });
       const summary=document.createElement('p');summary.textContent=records.length+' erforderlich · '+records.filter(r=>r.status==='Offen').length+' offen · '+records.filter(r=>r.status==='Entwurf').length+' Entwurf · '+records.filter(r=>r.archive).length+' gespeicherte Vorschau';results.append(summary);
@@ -2223,7 +2225,9 @@
       .table-import-panel .foot-actions{flex-wrap:wrap;gap:8px}
       @container(max-width:520px){.table-import-map,.table-import-map tbody,.table-import-map tr,.table-import-map td{display:block;width:100%}.table-import-map thead{display:none}.table-import-map tr{padding:8px 0;border-bottom:1px solid var(--nic-border)}}
 
-      .archive-link{display:block;text-align:left;margin:8px 0;overflow-wrap:anywhere}
+      .archive-link{display:block;text-align:left;margin:8px 0;overflow-wrap:anywhere;flex:1;min-width:0}
+      .settlement-archive-row{display:flex;align-items:center;justify-content:space-between}
+      .settlement-archive-row .archive-delete{display:inline-flex!important;visibility:visible!important;align-items:center;justify-content:center;flex:0 0 32px;margin-inline-start:auto;color:var(--nic-red);background:transparent;border:0}
       .archive-block{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}
       .shell > .page{padding-inline:0;width:100%;max-width:none;box-sizing:border-box}
       .settlement-archive{margin-top:16px;width:100%;max-width:none;box-sizing:border-box}
