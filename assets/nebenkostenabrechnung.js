@@ -1476,6 +1476,52 @@
     function toggleUnitEntry(open){const body=byId('unitEntryBody'),button=byId('unitEntryToggle');body.hidden=!open;button.textContent=open?'−':'+';button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Einheitenerfassung schließen':'Einheitenerfassung öffnen');}
     byId('unitEntryToggle').addEventListener('click',()=>toggleUnitEntry(byId('unitEntryBody').hidden));
     let editingUnitId='';
+    const leaseEditor=document.createElement('details');leaseEditor.className='billing-group';
+    const leaseSummary=document.createElement('summary');leaseSummary.textContent='Mieterwechsel / Mietverhältnisse';leaseEditor.append(leaseSummary);
+    const leaseHistory=document.createElement('div');leaseEditor.append(leaseHistory);
+    const leaseForm=document.createElement('div');leaseForm.className='form-grid';leaseEditor.append(leaseForm);
+    function leaseField(label,input){const f=document.createElement('label');f.className='field';f.textContent=label;f.append(input);leaseForm.append(f);return input;}
+    const previousTenant=leaseField('Bisheriges Mietverhältnis',document.createElement('select'));
+    const previousEnd=leaseField('Mietende bisheriger Mieter',document.createElement('input'));previousEnd.type='date';
+    const nextTenant=leaseField('Neuer Mieter',document.createElement('select'));
+    const nextStart=leaseField('Mietbeginn neuer Mieter',document.createElement('input'));nextStart.type='date';
+    const leaseStatus=document.createElement('p');leaseStatus.className='mini';leaseStatus.setAttribute('role','status');
+    function tenantLabel(id){const t=contacts[Number(id)];return t?[t[1],t[2]].filter(Boolean).join(' '):'Unbekannter Kontakt';}
+    function refreshLeaseEditor(unit){
+     leaseEditor.hidden=!unit;leaseEditor.open=false;leaseStatus.textContent='';leaseHistory.replaceChildren();
+     const leases=unit?savedLeases.filter(l=>l.unitId===unit.id).sort((a,b)=>a.start.localeCompare(b.start)):[];
+     previousTenant.replaceChildren(new Option('Kein bisheriges Mietverhältnis ändern',''));
+     for(const l of leases){const p=document.createElement('p');p.className='mini';p.textContent=tenantLabel(l.tenantId)+' · '+l.start+' – '+(l.end||'offen');leaseHistory.append(p);previousTenant.add(new Option(p.textContent,l.id));}
+     previousTenant.value=leases.at(-1)?.id||'';previousEnd.value=leases.at(-1)?.end||'';
+     nextTenant.replaceChildren(new Option('Mieter auswählen',''));
+     contacts.forEach((t,i)=>{if(t?.[0]==='Mieter/in')nextTenant.add(new Option(tenantLabel(i),String(i)));});nextStart.value='';
+    }
+    previousTenant.addEventListener('change',()=>{previousEnd.value=savedLeases.find(l=>l.id===previousTenant.value)?.end||'';});
+    nextTenant.addEventListener('change',()=>{nextStart.value=nextTenant.value!==''?(contacts[Number(nextTenant.value)]?.[contactFields.length]?.start||''):'';});
+    const saveLeaseChange=action('Mieterwechsel speichern',()=>{
+     const unit=savedUnits.find(u=>u.id===editingUnitId);if(!unit)return;
+     const fail=m=>{leaseStatus.textContent=m;};const old=savedLeases.find(l=>l.id===previousTenant.value&&l.unitId===unit.id);
+     const id=nextTenant.value,t=id!==''?contacts[Number(id)]:null,start=nextStart.value,end=previousEnd.value;
+     if(!t||!Number.isFinite(dateDay(start)))return fail('Bitte neuen Mieter und gültigen Mietbeginn auswählen.');
+     if(old&&(!Number.isFinite(dateDay(end))||end<old.start||end>=start))return fail('Das bisherige Mietverhältnis muss vor dem neuen beginnen bzw. enden.');
+     if(old&&old.end&&old.end!==end)return fail('Ein bereits beendetes Mietverhältnis bitte über den Kontakt korrigieren.');
+     const tenancy=t[contactFields.length]||{};
+     if(tenancy.start&&tenancy.start!==start)return fail('Mietbeginn stimmt nicht mit dem Kontakt überein. Bitte dort korrigieren.');
+     if(tenancy.end&&tenancy.end<start)return fail('Mietende des neuen Kontakts liegt vor Mietbeginn.');
+     const oldContacts=contacts,oldLeases=savedLeases;
+     let candidate=savedLeases.map(l=>old&&l.id===old.id?{...l,end}:l);
+     candidate.push({id:modelId(),unitId:unit.id,tenantId:id,start,end:tenancy.end||'',periods:tenancy.periods||[]});
+     const error=modelError(savedObjects,savedUnits,candidate);if(error)return fail(error);
+     if(!window.confirm('Mieterwechsel speichern? Bisherige Mietverhältnisse und Abrechnungen bleiben erhalten.'))return;
+     contacts=contacts.slice();contacts[Number(id)]=[...t.slice(0,contactFields.length),{...tenancy,start,end:tenancy.end||'',periods:tenancy.periods||[]}];
+     if(old&&String(old.tenantId)!==id&&savedLeases.filter(l=>String(l.tenantId)===String(old.tenantId)).length===1){const p=contacts[Number(old.tenantId)];if(p)contacts[Number(old.tenantId)]=[...p.slice(0,contactFields.length),{...(p[contactFields.length]||{}),start:old.start,end,periods:old.periods||[]}];}
+     savedLeases=candidate;
+     if(!saveDraft(leaseStatus,'')){contacts=oldContacts;savedLeases=oldLeases;return;}
+     updateContacts();renderContacts();renderUnits();editUnit(unit);leaseEditor.open=true;leaseStatus.textContent='Mieterwechsel gespeichert.';
+    });
+    saveLeaseChange.classList.add('settlement-highlight');leaseEditor.append(leaseStatus,saveLeaseChange);
+    root.querySelector('.unit-features').after(leaseEditor);leaseEditor.hidden=true;
+
     const unitEditFields={unitName:'name',unitFloor:'floor',unitArea:'area',unitObjectArea:'objectArea',unitShare:'share',unitRooms:'rooms',unitGardenArea:'gardenArea'};
     function editUnit(unit=null){
      editingUnitId=unit?.id||'';toggleUnitEntry(true);
@@ -1490,6 +1536,7 @@
      cancelUnitEdit.hidden=!unit;
      byId('unitSaveStatus').hidden=true;
      root.querySelector('.unit-features').open=false;
+     refreshLeaseEditor(unit);
     }
     const cancelUnitEdit=action('Abbrechen',()=>{editUnit();toggleUnitEntry(false);});
     cancelUnitEdit.hidden=true;byId('saveUnit').before(cancelUnitEdit);
