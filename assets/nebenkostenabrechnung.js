@@ -2856,12 +2856,33 @@
     const settings=document.createElement('dialog');settings.className='settings-dialog';settings.setAttribute('aria-labelledby','settingsWindowTitle');
     settings.innerHTML='<div class="entry-heading"><h2 id="settingsWindowTitle">Einstellungen</h2><button type="button" class="contact-edit settings-close" aria-label="Einstellungen schließen">×</button></div><nav class="settings-tabs" aria-label="Einstellungsbereiche"><button type="button" class="contact-edit" data-settings-page="einstellungen">1. Verteilerschlüssel</button><button type="button" class="contact-edit" data-settings-page="schluessel">2. Verteilerschlüssel-Zuordnung</button></nav>';
     const settingsPages=['einstellungen','schluessel'].map(id=>root.getElementById(id));
-    for(const page of settingsPages)settings.append(page);
+    const settingsBody=document.createElement('div');settingsBody.className='settings-body';
+    for(const page of settingsPages)settingsBody.append(page);
+    settings.append(settingsBody);
     root.append(settings);
     function selectSettings(id){for(const page of settingsPages)page.classList.toggle('settings-active',page.id===id);for(const b of settings.querySelectorAll('[data-settings-page]')){const active=b.dataset.settingsPage===id;b.classList.toggle('settings-selected',active);b.setAttribute('aria-pressed',String(active));}}
-    settings.querySelectorAll('[data-settings-page]').forEach(b=>b.addEventListener('click',()=>selectSettings(b.dataset.settingsPage)));
+    settings.querySelectorAll('[data-settings-page]').forEach(b=>b.addEventListener('click',()=>{selectSettings(b.dataset.settingsPage);settingsBody.scrollTop=0;}));
     settings.querySelector('.settings-close').addEventListener('click',()=>settings.close());
-    gear.addEventListener('click',()=>{selectSettings('einstellungen');settings.showModal();});
+    function sizeSettings(){
+     if(!settings.open)return;
+     const active=settingsPages.find(page=>page.classList.contains('settings-active'));
+     if(!active)return;
+     const originalHeight=settings.style.height;
+     settings.style.height='auto';
+     settings.classList.add('settings-measuring');
+     let tallest=0;
+     for(const page of settingsPages){
+      for(const other of settingsPages)other.classList.toggle('settings-active',other===page);
+      tallest=Math.max(tallest,settingsBody.scrollHeight);
+     }
+     for(const page of settingsPages)page.classList.toggle('settings-active',page===active);
+     settings.classList.remove('settings-measuring');
+     const chrome=settings.getBoundingClientRect().height-settingsBody.getBoundingClientRect().height;
+     settings.style.height=originalHeight;
+     settings.style.height=Math.ceil(tallest+chrome)+'px';
+    }
+    gear.addEventListener('click',()=>{selectSettings('einstellungen');settings.showModal();sizeSettings();settingsBody.scrollTop=0;});
+    window.addEventListener('resize',sizeSettings);
     settings.addEventListener('close',()=>gear.focus());
     exitActions.append(exit,gear);
     root.querySelector('.tabs').before(exitActions);
@@ -2896,7 +2917,11 @@
       }
       .settlement-exit{padding:10px 20px 0;display:flex;align-items:center;justify-content:space-between}
       .settings-gear{padding:6px;color:var(--nic-green)}
-      .settings-dialog{width:min(1100px,94vw);max-height:90dvh;border:1px solid var(--nic-border);border-radius:16px;background:#fff;color:inherit;padding:20px;overflow:auto}
+      .settings-dialog{width:min(1100px,94vw);max-height:90dvh;box-sizing:border-box;border:1px solid var(--nic-border);border-radius:16px;background:#fff;color:inherit;padding:20px;overflow:hidden}
+      .settings-dialog[open]{display:flex;flex-direction:column}
+      .settings-dialog > .entry-heading,.settings-dialog > .settings-tabs{flex:none}
+      .settings-body{flex:1 1 auto;min-height:0;overflow:auto;scrollbar-gutter:stable}
+      .settings-dialog.settings-measuring .settings-body{flex:0 0 auto;overflow:visible}
       .settings-dialog::backdrop{background:rgba(15,23,42,.35)}
       .settings-dialog .entry-heading h2{margin:0}
       .settings-close{font-size:1.5em}
