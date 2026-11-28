@@ -12,6 +12,12 @@ Neue ausdrückliche Produktvorgaben haben Vorrang. Bei einer solchen Änderung
 auch diese Standards aktualisieren. Ältere Beschreibungen des historischen
 Builds sind keine Begründung, erneut eine abweichende Seitenvariante einzuführen.
 
+Alle bestehenden und neuen Texte in der Anwendung verwenden die zentrale
+Typografie aus „Admin → Layout“. Schriftfamilie und Schriftgröße folgen den
+jeweiligen Einstellungen für Überschriften, Fließtext, Untertexte und Hinweise.
+Das gilt auch in eingebetteten Arbeitsbereichen wie der Mieterabrechnung.
+Das Drucklayout für PDFs hat eigene Einstellungen.
+
 ## 1. Gemeinsame Anwendung und Container
 
 - Startseite, fünf Rechner sowie Mieterabrechnung, Preise, Warum ImmoCheck?
@@ -29,6 +35,35 @@ Builds sind keine Begründung, erneut eine abweichende Seitenvariante einzuführ
 - Direkte URLs bleiben aufrufbar und enthalten bereits passende Überschrift,
   Beschreibung, Inhaltsmarkup und SEO-Metadaten. Sie starten die gemeinsame Anwendung.
 - Der Aufruf `/` zeigt die Startseite, auch wenn zuvor ein Rechner verwendet wurde.
+- Die Nebenkostenabrechnung startet mit ihrer Informationsseite und den beiden
+  Erfassungswegen. Links über den Menüpunkten führt „Abrechnung verlassen“
+  als gut lesbare, rahmenlose Schaltfläche mit Linkspfeil zurück zu dieser
+  Seite. Manuelle Erfassung beginnt bei den Abrechnungsdetails.
+- Kontakte öffnen sich per Klick auf ihren Namen. Die Zeilen werden durch
+  eine feine graue Linie getrennt. Ein rotes X löscht den Kontakt nach
+  Bestätigung. Die Schaltflächen im Arbeitsbereich verwenden dieselbe
+  Schatten- und Klickanimation wie die übrigen Website-Buttons. Menüpunkte
+  erhalten beim Darüberfahren grüne Schrift mit einem dezenten Textschatten.
+  Die roten Löschzeichen erhalten denselben Textschatten in Rot.
+  Kontaktnamen und „Abrechnung verlassen“ wechseln dabei die Textfarbe.
+  Eine grüne Linie kennzeichnet den aktiven Menüpunkt.
+  Das Mietverhältnis enthält Beginn, Ende und Aktivstatus. Mietkonditionen
+  werden als Verlauf mit Gültigkeitsdatum, Kaltmiete und getrennten
+  Vorauszahlungen für Betriebs- und Heizkosten erfasst. Ein rotes X oben
+  rechts entfernt die jeweiligen Mietkonditionen nach Bestätigung.
+  „Mietanpassung hinzufügen“ steht rahmenlos am Ende der letzten Box.
+- Unter „Einheiten“ öffnet sich die nach Wohnungsbezeichnung alphabetisch erste gespeicherte Wohnung samt zugehörigem Objekt. Ohne gespeicherte Wohnungen öffnet sich das leere Erfassungsformular.
+- Unter „Beleg“ folgt auf die Überschrift ein Einleitungstext in der zentralen Admin-Grundschrift. Der Importstatus erscheint bei Bedarf darunter mit Abstand zur Aktionsleiste.
+- „Angaben“ in der Mieterabrechnung gliedert Objekt, Wohnung, Mieter und
+  Vermieter in aufklappbare Bereiche mit Plus rechts neben dem Titel.
+  Gespeicherte Objekt- und Wohnungsdaten können übernommen werden,
+  Kontaktdaten erscheinen zur gewählten Person. Angaben, Positionen,
+  Verteilung und die eingebettete Vorschau wachsen im Dokumentfluss.
+  Der gemeinsame Footer rückt mit und der Arbeitsbereich scrollt nicht separat.
+- Unter „Verteilung“ folgt auf die Überschrift ein Einleitungstext in der zentralen
+  Admin-Grundschrift. Name, Zeitraum, geleistete Vorauszahlung und Saldo stehen
+  in vier bündigen Spalten. Fehlende Beträge stehen als offen in der Übersicht.
+  Das aktuell laufende Mietverhältnis ist in der Namensspalte gekennzeichnet.
 - Der Footer steht einmal als eigenes Element in `.app`, außerhalb von `main`.
 - Die Anwendung füllt mindestens die Viewporthöhe. Kurze Inhalte wachsen zum
   Footer; lange Inhalte scrollen natürlich. Kein zusätzlicher innerer Seiten-Scrollbereich.

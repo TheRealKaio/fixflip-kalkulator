@@ -7,6 +7,7 @@ runs:
       shell: bash
       run: |
         node scripts/test_navigation_visibility.cjs
+        node scripts/test_settlement_timeline.cjs
         php -l server/webspace/immocheck-web/content-gate.php
         php -l server/webspace/immocheck-private/app.php
     - name: Build static site
@@ -808,6 +809,7 @@ runs:
       run: |
         npm install --prefix /tmp/nic-browser playwright@1.56.1 --silent
         /tmp/nic-browser/node_modules/.bin/playwright install --with-deps chromium
+        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_settlement_browser.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_content_section_access.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_original_browser.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_all_reports.cjs
@@ -854,6 +856,23 @@ runs:
                 html = html.replace('</head>', tag + '</head>', 1)
                 page.write_text(html, encoding='utf-8')
         print(f'Mobile haptics loaded on {len(pages)} HTML pages')
+        PY
+        cp assets/nebenkostenabrechnung.js _site/nebenkostenabrechnung.js
+        node --check _site/nebenkostenabrechnung.js
+        python - <<'PY'
+        from pathlib import Path
+        root = Path('_site')
+        if not (root / 'nebenkostenabrechnung/index.html').exists():
+            raise SystemExit('Missing Nebenkostenabrechnung route')
+        tag = '<script defer src="/nebenkostenabrechnung.js"></script>'
+        for page in root.rglob('*.html'):
+            html = page.read_text(encoding='utf-8')
+            if 'calculator-navigation.js' not in html or tag in html:
+                continue
+            if '</head>' not in html:
+                raise SystemExit(f'Missing head in {page}')
+            page.write_text(html.replace('</head>', tag + '</head>', 1), encoding='utf-8')
+        print('Settlement workflow loaded with shared calculator navigation')
         PY
         python scripts/fingerprint_assets.py _site
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_financing_percent_slider.cjs

@@ -1,0 +1,200 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+(async()=>{
+const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
+try {
+const page=await browser.newPage();page.setDefaultTimeout(3500);
+const pageErrors = [];
+page.on('pageerror', error => pageErrors.push(error.message));
+const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+await page.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')
+ ? {contentType:'text/javascript; charset=utf-8',body:source}
+ : {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+await page.addInitScript(()=>{
+ window.nicWegImportEndpoint='/ocr-test';
+ localStorage.setItem('nic-settlement-archive-v1',JSON.stringify([{
+  id:'archived-a', year:'2024', periodStart:'2024-01-01', periodEnd:'2024-12-31',
+  unit:'1', unitId:'u', objectId:'o', leaseId:'a', tenantId:'0', tenantName:'Anna Test',
+  blocks:['Archivierte Vorschau Anna Test'],
+ }]));
+ const contact=(role,name)=>[role,name,'Test','','','','','','','','',''];
+ localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({
+ modelVersion:2,objects:[{id:'o',fields:{propertyName:'Testobjekt',propertyUnits:'1'}}],
+ units:[{id:'u',objectId:'o',name:'1'}],
+ leases:[{id:'a',unitId:'u',tenantId:'0',start:'2024-01-01',end:'2024-02-29'},{id:'b',unitId:'u',tenantId:'1',start:'2024-04-01',end:''}],
+ fields:{objectName:'Testobjekt',reviewUnit:'1',wizardYear:'2024',wizardFrom:'2024-01-01',wizardTo:'2024-12-31',billingLandlord:'2'},
+ rows:[['umlagefaehig',['Testkosten','Direktzuordnung','','','','366,00']]],
+ contacts:[contact('Mieter/in','Anna'),contact('Mieter/in','Ben'),contact('Vermieter/in','Eva')],
+ }));
+});
+await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+await page.locator('#tenantContact').waitFor({state:'attached'});
+await page.evaluate(() => {
+ const layout = document.createElement('style');
+ layout.id = 'test-admin-layout';
+ layout.textContent = ':root{--nic-body-font-family:serif;--nic-body-font-size:19px;--nic-subtext-font-size:17px;--nic-hint-font-size:15px;--nic-h3-font-size:24px}';
+ document.head.append(layout);
+});
+for (const [selector, size] of [['.wizard-intro','19px'], ['.subtle','17px'], ['.wizard-step span','15px'], ['.step-heading h3','24px']]) {
+ const style = await page.locator(selector).first().evaluate(el => {
+  const {fontFamily,fontSize} = getComputedStyle(el);
+  return {fontFamily,fontSize};
+ });
+ assert.deepEqual(style, {fontFamily:'serif',fontSize:size});
+}
+await page.evaluate(() => document.getElementById('test-admin-layout').remove());
+assert.equal(await page.locator('#tenantContact').isDisabled(),true);
+assert.match(await page.locator('#billingTenancySummary').textContent(),/Anna.*Leerstand.*Ben/);
+await page.locator('.wizard-step').nth(0).click();
+await page.getByRole('button',{name:'＋ Anlagen hinzufügen',exact:true}).click();
+const attachments = page.getByRole('dialog');
+await attachments.getByRole('combobox').selectOption('a');
+const pdfLibPath = process.env.IMMO_PDF_LIB;
+let attachmentBytes = Buffer.from('%PDF-1.4');
+if (pdfLibPath) {
+ const fixture = await require(pdfLibPath).PDFDocument.create();
+ fixture.addPage().drawText('PDF-Anlage Test');
+ attachmentBytes = Buffer.from(await fixture.save());
+ await page.route('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js', route =>
+  route.fulfill({path:pdfLibPath,contentType:'application/javascript'}));
+}
+await attachments.locator('input[type=file]').setInputFiles(['Heizkosten.pdf','Bescheinigung.pdf'].map(name => ({
+ name, mimeType:'application/pdf', buffer:attachmentBytes
+})));
+await attachments.waitFor({state:'hidden'});
+assert.match(await page.locator('#heatingSelection').textContent(), /2 PDF-Anlagen gespeichert/);
+await page.locator('.wizard-step').nth(4).click();
+const savedSettlements = page.locator('#settlementArchive');
+await savedSettlements.waitFor({state:'visible'});
+assert.equal(await savedSettlements.getByRole('button',{name:/Abrechnungen (öffnen|schließen)/}).count(), 0);
+await savedSettlements.getByRole('button',{name:/Anna Test · Gespeicherte Vorschau/}).click();
+await page.getByText('Archivierte Vorschau Anna Test',{exact:true}).waitFor({state:'visible'});
+await savedSettlements.waitFor({state:'visible'});
+const unexpectedDialogs = [];
+const dismissUnexpectedDialog = async dialog => {
+ unexpectedDialogs.push(dialog.message());
+ await dialog.dismiss();
+};
+page.on('dialog', dismissUnexpectedDialog);
+await savedSettlements.getByRole('button',{name:/Ben Test · Entwurf/}).click();
+assert.deepEqual(unexpectedDialogs, []);
+page.off('dialog', dismissUnexpectedDialog);
+assert.match(await page.locator('.tenant-content').textContent(), /Ben Test/);
+assert.doesNotMatch(await page.locator('.tenant-content').textContent(), /Anna Test/);
+await page.locator('#closePreview').click();
+await savedSettlements.waitFor({state:'visible'});
+await page.locator('#showPreview').click();
+let body=page.locator('.tenant-content');
+assert.match(await body.textContent(),/60,00.*31,00.*275,00/);
+await page.locator('.preview-overlay').getByRole('button',{name:/Anna Test ·/}).click();
+assert.doesNotMatch(await body.textContent(),/Ben/);
+await body.getByLabel('Tatsächlich erhaltene Vorauszahlungen (€)').fill('12,50');
+await body.getByRole('button',{name:'Vorauszahlungen übernehmen'}).click();
+assert.match(await body.textContent(),/Nachzahlung47,50/);
+await page.evaluate(() => {
+ const open = window.open.bind(window);
+ window.open = (...args) => {
+  const documentWindow = open(...args);
+  documentWindow.print = () => { documentWindow.document.body.dataset.printRequested = 'true'; };
+  return documentWindow;
+ };
+});
+async function verifyPrint(tenant, otherTenant) {
+ const printed = page.waitForEvent('popup');
+ await page.locator('#printPreviewButton').click();
+ const documentPage = await printed;
+ try {
+  assert.equal(await documentPage.title(), 'Betriebskostenabrechnung 2024 – ' + tenant + ' Test');
+  assert.equal(await documentPage.locator('body').getAttribute('data-print-requested'), 'true');
+  assert.equal(await documentPage.locator('body > .a4-page').count(), 2);
+  assert.match(await documentPage.locator('body').textContent(), new RegExp(tenant + ' Test'));
+  assert.doesNotMatch(await documentPage.locator('body').textContent(), new RegExp(otherTenant + ' Test'));
+  assert.match(await documentPage.locator('body > .a4-page').nth(1).textContent(), /Aufteilung der Gesamtkosten/);
+  assert.equal(await documentPage.locator('button, #nicContentView, .preview-toolbar').count(), 0);
+  const pdf = await documentPage.pdf({preferCSSPageSize:true, displayHeaderFooter:false});
+  assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+ } finally {
+  await documentPage.close();
+ }
+}
+async function verifyDownload(tenant, pages) {
+ if (!pdfLibPath) return;
+ const event = page.waitForEvent('download');
+ await page.getByRole('button',{name:'PDF mit Anlagen herunterladen'}).click();
+ const download = await event;
+ assert.equal(download.suggestedFilename(), 'Betriebskostenabrechnung 2024 – ' + tenant + ' Test.pdf');
+ const pdf = await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await download.path()));
+ assert.equal(pdf.getPageCount(), pages);
+}
+await verifyPrint('Anna', 'Ben');
+await verifyDownload('Anna', 4);
+await page.locator('.preview-overlay').getByRole('button',{name:/Ben Test ·/}).click();
+await body.getByLabel('Tatsächlich erhaltene Vorauszahlungen (€)').fill('250,00');
+await body.getByRole('button',{name:'Vorauszahlungen übernehmen'}).click();
+await verifyPrint('Ben', 'Anna');
+await verifyDownload('Ben', 2);
+await page.locator('.preview-overlay').getByRole('button',{name:/Anna Test ·/}).click();
+await page.locator('#closePreview').click();
+assert.equal(await page.locator('#saveSettlementDraft, #previewReady').count(), 0);
+assert.equal(await page.getByRole('button',{name:'Abrechnung lokal speichern',exact:true}).count(), 0);
+const readDraft = () => page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+assert.equal((await readDraft()).fields.wizardYear, '2024');
+await page.locator('#reviewUnit').evaluate(input => { input.value = '2'; });
+page.once('dialog', dialog => dialog.dismiss());
+await page.locator('#showPreview').evaluate(button => button.click());
+assert.equal((await readDraft()).fields.reviewUnit, '2');
+await page.locator('#reviewUnit').evaluate(input => { input.value = '1'; });
+await page.locator('.wizard-step').nth(2).click();
+for(const width of [1440,768,390]){
+ await page.setViewportSize({width,height:900});
+ const table=await page.locator('#unitReviewTable').evaluate(el=>({width:el.getBoundingClientRect().width,page:document.documentElement.scrollWidth}));
+ assert.ok(table.width>0 && table.page<=width,JSON.stringify({width,...table}));
+}
+await page.locator('.wizard-step').nth(0).click();
+await page.locator('.table-import-panel').waitFor({state:'hidden'});
+await page.locator('input[accept=".xlsx,.csv"]').setInputFiles({
+ name:'positionen.csv',mimeType:'text/csv',
+ buffer:Buffer.from('Kostenposition;Verteilungsrelevanter Betrag;Ihr Betrag\nTestkosten;1.234,56;12,34'),
+});
+await page.locator('.table-import-panel').getByText('1 Datensätze erkannt', {exact:false}).waitFor();
+await page.getByText('Sichtbare auswählen').locator('input').check();
+page.once('dialog', dialog => dialog.accept());
+await page.getByRole('button',{name:'Import übernehmen',exact:true}).click();
+assert.ok(await page.locator('.review-result').evaluateAll(fields => fields.some(field => field.value === '12,34')));
+await page.route('http://localhost/ocr-test', route => route.fulfill({
+ json: [{text:'Heizkostenabrechnung\nKeine Einzelabrechnung'}],
+}));
+await page.locator('#wegUploadInput').setInputFiles({
+ name:'beleg.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
+});
+await page.getByText('Keine eindeutig erkennbare Einzelabrechnung gefunden.',{exact:false}).waitFor();
+assert.ok(await page.locator('.review-result').evaluateAll(fields => fields.some(field => field.value === '12,34')));
+await page.unroute('http://localhost/ocr-test');
+await page.route('http://localhost/ocr-test', route => route.fulfill({
+ json: {},
+}));
+await page.locator('#wegUploadInput').setInputFiles({
+ name:'fehler.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
+});
+await page.getByText('fehler.pdf: Der Erkennungsdienst hat keine Seiten zurückgegeben.',{exact:false}).waitFor();
+assert.ok(await page.locator('.review-result').evaluateAll(fields => fields.some(field => field.value === '12,34')));
+await page.unroute('http://localhost/ocr-test');
+await page.route('http://localhost/ocr-test', route => route.fulfill({
+ json: [
+  {text:['Gesamtabrechnung', 'Umlagefähige Kosten', 'Grundsteuer 999,00 € Direktzuordnung 999,00 €']},
+  {text:['Einzelabrechnung', 'Wohnungsnummer: 1', 'Umlagefähige Kosten', 'Grundsteuer 84,50 € Direktzuordnung 84,50 €']},
+ ],
+}));
+page.once('dialog', dialog => dialog.accept());
+await page.locator('#wegUploadInput').setInputFiles({
+ name:'einzelabrechnung.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
+});
+await page.getByText('1 von 2 Seiten ausgewertet. 1 Positionen übernommen.',{exact:false}).waitFor({state:'attached'});
+const importedAmounts = await page.locator('.review-money').evaluateAll(fields => fields.map(field => field.value));
+assert.ok(importedAmounts.includes('84,50'));
+assert.ok(!importedAmounts.includes('999,00'));
+assert.deepEqual(pageErrors, []);
+console.log('Browser: gespeicherte Mietdaten, Auswahl gesperrt, Leerstand, getrennte Vorschau, Vorauszahlung Druck/PDF, CSV-Übernahme, PDF-Fehlerfall und Layout bei drei Breiten geprüft.');
+} finally {await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

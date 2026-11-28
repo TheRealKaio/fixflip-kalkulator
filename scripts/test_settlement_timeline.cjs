@@ -1,0 +1,74 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const source = fs.readFileSync('assets/nebenkostenabrechnung.js', 'utf8');
+const fields = {wizardFrom: {value: '2024-01-01'}, wizardTo: {value: '2024-12-31'}};
+const leases = [];
+const context = vm.createContext({
+  byId: id => fields[id],
+  savedLeases: leases,
+  billingUnitRecord: () => ({id: 'unit'}),
+});
+const section = (start, end) => {
+  const first = source.indexOf(start);
+  const last = source.indexOf(end, first);
+  assert.ok(first >= 0 && last > first);
+  return source.slice(first, last);
+};
+
+vm.runInContext([
+  section('    const gtzMonths=', '    function billingUnitRecord'),
+  section('    function billingTimeline()', '    function segmentLabel'),
+  section('    const overlaps=', '    function currentLease'),
+  section('    function allocateTimelineAmount', '    function yearlyPositions'),
+].join('\n'), context);
+
+const lease = (id, start, end = '') => ({unitId: 'unit', id, start, end});
+const timeline = () => JSON.parse(JSON.stringify(vm.runInContext(
+  'billingTimeline()?.map(s => [segmentDate(s.start), segmentDate(s.end), s.lease?.id ?? null]) ?? null',
+  context,
+)));
+assert.equal(timeline(), null);
+leases.push(lease('A', '2023-01-01'));
+assert.deepEqual(timeline(), [['2024-01-01', '2024-12-31', 'A']]);
+leases[0].end = '2024-02-29';
+leases.push(lease('B', '2024-03-01', '2024-07-31'));
+assert.deepEqual(timeline(), [
+  ['2024-01-01', '2024-02-29', 'A'],
+  ['2024-03-01', '2024-07-31', 'B'],
+  ['2024-08-01', '2024-12-31', null],
+]);
+leases.push(lease('C', '2024-09-01', '2024-12-31'), lease('D', '2025-01-01'));
+assert.deepEqual(timeline().slice(2), [
+  ['2024-08-01', '2024-08-31', null],
+  ['2024-09-01', '2024-12-31', 'C'],
+]);
+leases[2].start = '2024-07-31';
+assert.deepEqual(timeline(), []);
+leases[2].start = '2024-02-30';
+assert.deepEqual(timeline(), []);
+assert.deepEqual(Array.from(vm.runInContext('allocateTimelineAmount(100, [1, 1, 1])', context)), [34, 33, 33]);
+assert.deepEqual(Array.from(vm.runInContext('allocateTimelineAmount(-100, [1, 1, 1])', context)), [-34, -33, -33]);
+assert.equal(vm.runInContext('dateDay("2024-03-01") - dateDay("2024-02-28")', context), 2);
+assert.ok(Math.abs(vm.runInContext('gtzWeight(dateDay("2024-01-01"), dateDay("2024-12-31"))', context) - 1000) < 1e-8);
+console.log('Mietzeiträume, Leerstand, Schaltjahr, Überschneidung, Gradtagsgewicht und Cent-Verteilung geprüft.');
+
+vm.runInContext(section('    function pdfTextLines', '    let ocrRunning'), context);
+vm.runInContext(section('    function parseCsv', '    const importFile='), context);
+context.importGuess = value => ['Wohnung', 'Betrag', 'Datum'].includes(value) ? value : '';
+assert.equal(vm.runInContext(`pdfTextLines([
+  {str:'10,00',transform:[1,0,0,1,120,100]},
+  {str:'Wasser',transform:[1,0,0,1,10,101]},
+  {str:'Kosten',transform:[1,0,0,1,10,125]}
+])`, context), 'Kosten\nWasser 10,00');
+assert.equal(vm.runInContext('parseCsv("Wohnung;Betrag\\n1;123,45")[1][1]', context), '123,45');
+assert.equal(vm.runInContext('parseCsv("Wohnung,Betrag\\n1,\\"123,45\\"")[1][1]', context), '123,45');
+assert.equal(vm.runInContext('parseCsv("Wohnung\\tBetrag\\n1\\t123,45")[1][1]', context), '123,45');
+assert.equal(vm.runInContext('importDate("29.02.2024")', context), '2024-02-29');
+assert.equal(vm.runInContext('importDate("29.02.2025")', context), '');
+assert.equal(vm.runInContext('importNumber("1.234,56 €")', context), '1234.56');
+assert.equal(vm.runInContext('importNumber("1.234", "xlsx")', context), '1.234');
+assert.equal(vm.runInContext('allocateTimelineAmount(100, [0, 0])', context), null);
+assert.deepEqual(Array.from(vm.runInContext('allocateTimelineAmount(101, [2, 0, 1])', context)), [67, 0, 34]);
+console.log('PDF-Textreihenfolge, CSV-Trennzeichen, Excel- und deutsche Zahlen, Datumsprüfung und Verbrauchsverteilung geprüft.');
