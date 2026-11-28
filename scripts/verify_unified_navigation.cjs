@@ -443,13 +443,26 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      await module.locator('#showPreview').click();
      await module.locator('#printPreview').waitFor({state:'visible'});
      assert(await module.locator('#printPreview').evaluate(el=>getComputedStyle(el).position==='static'&&getComputedStyle(el).overflowY==='visible'),'Screen preview grows in the page flow');
-     await page.evaluate(()=>{window.print=()=>{};});
+     await page.evaluate(()=>{
+      const open=window.open.bind(window);
+      window.open=(...args)=>{
+       const printWindow=open(...args);
+       printWindow.print=()=>{printWindow.document.body.dataset.printRequested='true';};
+       return printWindow;
+      };
+     });
+     const popup=page.waitForEvent('popup');
      await module.locator('#printPreviewButton').click();
-     await page.emulateMedia({media:'print'});
-     assert.equal(await page.evaluate(()=>getComputedStyle(document.body,'::before').display),'none','The settlement PDF suppresses the generic browser print warning');
-     assert.equal(await module.locator('#printPreview').evaluate(e=>getComputedStyle(e).visibility),'visible','Print preview remains visible in the PDF');
-     await page.emulateMedia({media:'screen'});
-     await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+     const printed=await popup;
+     try {
+      await printed.emulateMedia({media:'print'});
+      assert.equal(await printed.locator('body').getAttribute('data-print-requested'),'true');
+      assert.equal(await printed.evaluate(()=>getComputedStyle(document.body,'::before').content),'none','The settlement print window has no generic browser print warning');
+      assert(await printed.locator('body > .tenant-doc').isVisible(),'Settlement remains visible when printed');
+      assert.equal(await printed.locator('#nicContentView, .preview-toolbar').count(),0);
+     } finally {
+      await printed.close();
+     }
      await module.locator('#closePreview').click();
      await module.locator('#printPreview').waitFor({state:'hidden'});
     }
