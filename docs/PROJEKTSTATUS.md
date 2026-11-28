@@ -242,6 +242,14 @@ Der Workflow `.github/workflows/strato-production.yml` läuft bei Änderungen an
 
 Für die Anschlussfinanzierung enthält `scripts/verify_finance_updates.js` Prüffälle für Monatsrate, Restschuld, Sondertilgung, Null-Darlehen, Ergebnisfarben, Downloadkarte und PDF-Datei. Ein Prüffall nutzt 300.000 € Darlehen, 4 % Sollzins, 2 % Tilgung und 5 % Sondertilgung über zehn Jahre. Der Release-Vertrag in `scripts/release_contract.py` leitet die sichtbare Versionsnummer aus dem neuesten `scripts/patch*_v8*.py`-Dateinamen ab.
 
+### Mieterabrechnung mit mehreren Mietzeiträumen
+
+Die Abrechnung übernimmt die Mietverhältnisse einer gespeicherten Einheit. Sie zeigt belegte und leerstehende Zeiträume, eine Vermieterübersicht und eine Vorschau je Mietverhältnis. Kalendertage und Gradtagsgewichte verteilen vorliegende Wohnungskosten einschließlich der Leerstandsanteile. Rundungsreste gehen je Position an die größten Cent-Bruchteile. Ungeklärte Verbrauchs- oder personenbezogene Schlüssel werden als offen markiert. Tatsächliche Vorauszahlungen lassen sich je Mietverhältnis und Abrechnungsperiode erfassen und lokal speichern. Bestehende Entwürfe und archivierte Abrechnungen behalten ihre Speicherstruktur.
+
+Für Verbrauchskosten lassen sich die aus Zwischenablesungen ermittelten Verbrauchsmengen je Miet- und Leerstandszeitraum hinterlegen. Fehlende Mengen lassen die betroffene Position offen. Der PDF-Import nutzt verwertbaren eingebetteten Text und fällt für andere Seiten auf OCR zurück. Eine nicht erkannte oder abgebrochene Übernahme behält den bisherigen Entwurf. CSV-Trennzeichen werden anhand der Überschriften und konsistenter Spaltenzahlen erkannt. Der Tabellenimport prüft Daten und Kostenpositionen vor der Übernahme.
+
+Versand und die vollständige Abnahme mit realen PDF-/Excel-Belegen sind offen. Die Rechen- und Importtests laufen mit `node scripts/test_settlement_timeline.cjs`. Der Chromium-Test `scripts/verify_settlement_browser.cjs` prüft Einzelvorschau, Vorauszahlungen, lokales Archiv, Druck/PDF, CSV und den Erhalt des Entwurfs bei einer fehlgeschlagenen Erkennung.
+
 ## 7. Offene Aufgaben
 
 | Priorität | Aufgabe |

@@ -7,6 +7,7 @@ runs:
       shell: bash
       run: |
         node scripts/test_navigation_visibility.cjs
+        node scripts/test_settlement_timeline.cjs
         php -l server/webspace/immocheck-web/content-gate.php
         php -l server/webspace/immocheck-private/app.php
     - name: Build static site
@@ -808,6 +809,7 @@ runs:
       run: |
         npm install --prefix /tmp/nic-browser playwright@1.56.1 --silent
         /tmp/nic-browser/node_modules/.bin/playwright install --with-deps chromium
+        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_settlement_browser.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_content_section_access.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_original_browser.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_all_reports.cjs
