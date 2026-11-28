@@ -12,6 +12,12 @@ Neue ausdrückliche Produktvorgaben haben Vorrang. Bei einer solchen Änderung
 auch diese Standards aktualisieren. Ältere Beschreibungen des historischen
 Builds sind keine Begründung, erneut eine abweichende Seitenvariante einzuführen.
 
+Alle bestehenden und neuen Texte in der Anwendung verwenden die zentrale
+Typografie aus „Admin → Layout“. Schriftfamilie und Schriftgröße folgen den
+jeweiligen Einstellungen für Überschriften, Fließtext, Untertexte und Hinweise.
+Das gilt auch in eingebetteten Arbeitsbereichen wie der Mieterabrechnung.
+Das Drucklayout für PDFs hat eigene Einstellungen.
+
 ## 1. Gemeinsame Anwendung und Container
 
 - Startseite, fünf Rechner sowie Mieterabrechnung, Preise, Warum ImmoCheck?

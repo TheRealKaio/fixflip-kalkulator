@@ -30,6 +30,20 @@ await page.addInitScript(()=>{
 });
 await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
 await page.locator('#tenantContact').waitFor({state:'attached'});
+await page.evaluate(() => {
+ const layout = document.createElement('style');
+ layout.id = 'test-admin-layout';
+ layout.textContent = ':root{--nic-body-font-family:serif;--nic-body-font-size:19px;--nic-subtext-font-size:17px;--nic-hint-font-size:15px;--nic-h3-font-size:24px}';
+ document.head.append(layout);
+});
+for (const [selector, size] of [['.wizard-intro','19px'], ['.subtle','17px'], ['.wizard-step span','15px'], ['.step-heading h3','24px']]) {
+ const style = await page.locator(selector).first().evaluate(el => {
+  const {fontFamily,fontSize} = getComputedStyle(el);
+  return {fontFamily,fontSize};
+ });
+ assert.deepEqual(style, {fontFamily:'serif',fontSize:size});
+}
+await page.evaluate(() => document.getElementById('test-admin-layout').remove());
 assert.equal(await page.locator('#tenantContact').isDisabled(),true);
 assert.match(await page.locator('#billingTenancySummary').textContent(),/Anna.*Leerstand.*Ben/);
 await page.locator('.wizard-step').nth(0).click();
