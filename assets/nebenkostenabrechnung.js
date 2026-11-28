@@ -38,7 +38,7 @@
     function setEntryMode(mode, moveFocus = true){
      entryMode=mode;
      const status=root.getElementById('entryModeState');
-     if (status) status.hidden = mode === 'manual';
+     if (status) status.hidden = false;
      const detailsHint=root.getElementById('detailsModeHint');
      const positionHint=root.getElementById('positionModeHint');
      if(mode==='manual'){
