@@ -53,7 +53,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   rechts entfernt die jeweiligen Mietkonditionen nach Bestätigung.
   „Mietanpassung hinzufügen“ steht rahmenlos am Ende der letzten Box.
 - Unter „Einheiten“ öffnet sich die nach Wohnungsbezeichnung alphabetisch erste gespeicherte Wohnung samt zugehörigem Objekt. Ohne gespeicherte Wohnungen öffnet sich das leere Erfassungsformular.
-- Unter „Beleg“ folgt auf die Überschrift ein Einleitungstext in der zentralen Admin-Grundschrift. Der Importstatus erscheint bei Bedarf darunter mit Abstand zur Aktionsleiste.
+- Unter „Beleg“ folgt auf die Überschrift ein Einleitungstext in der zentralen Admin-Grundschrift. Oberhalb des Einleitungstextes kommt eine zusätzliche Textzeilenhöhe Abstand hinzu, unterhalb zwei zusätzliche Textzeilenhöhen. Der Importstatus erscheint bei Bedarf darunter mit Abstand zur Aktionsleiste.
 - „Angaben“ in der Mieterabrechnung gliedert Objekt, Wohnung, Mieter und
   Vermieter in aufklappbare Bereiche mit Plus rechts neben dem Titel.
   Gespeicherte Objekt- und Wohnungsdaten können übernommen werden,
