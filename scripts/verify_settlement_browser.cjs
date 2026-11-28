@@ -27,6 +27,15 @@ await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
 await page.locator('#tenantContact').waitFor({state:'attached'});
 assert.equal(await page.locator('#tenantContact').isDisabled(),true);
 assert.match(await page.locator('#billingTenancySummary').textContent(),/Anna.*Leerstand.*Ben/);
+await page.locator('.wizard-step').nth(0).click();
+await page.getByRole('button',{name:'＋ Anlagen hinzufügen',exact:true}).click();
+const attachments = page.getByRole('dialog');
+await attachments.getByRole('combobox').selectOption('a');
+await attachments.locator('input[type=file]').setInputFiles(['Heizkosten.pdf','Bescheinigung.pdf'].map(name => ({
+ name, mimeType:'application/pdf', buffer:Buffer.from('%PDF-1.4')
+})));
+await attachments.waitFor({state:'hidden'});
+assert.match(await page.locator('#heatingSelection').textContent(), /2 PDF-Anlagen gespeichert/);
 await page.locator('.wizard-step').nth(4).click();
 await page.locator('#showPreview').click();
 let body=page.locator('.tenant-content');
