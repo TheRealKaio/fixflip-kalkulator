@@ -46,6 +46,7 @@ Builds sind keine Begründung, erneut eine abweichende Seitenvariante einzuführ
   Vorauszahlungen für Betriebs- und Heizkosten erfasst. Ein rotes X oben
   rechts entfernt die jeweiligen Mietkonditionen nach Bestätigung.
   „Mietanpassung hinzufügen“ steht rahmenlos am Ende der letzten Box.
+- Unter „Beleg“ folgt auf die Überschrift ein Einleitungstext in der zentralen Admin-Grundschrift. Der Importstatus erscheint bei Bedarf darunter mit Abstand zur Aktionsleiste.
 - „Angaben“ in der Mieterabrechnung gliedert Objekt, Wohnung, Mieter und
   Vermieter in aufklappbare Bereiche mit Plus rechts neben dem Titel.
   Gespeicherte Objekt- und Wohnungsdaten können übernommen werden,
