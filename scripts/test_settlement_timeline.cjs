@@ -85,3 +85,29 @@ assert.equal(advances([], '2024-01-01','2024-01-31'),null);
 assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'0',heatingCosts:'0'}],'2024-01-01','2024-01-31'),0);
 assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'150',heatingCosts:''}],'2024-01-01','2024-01-31'),null);
 console.log('Vorauszahlungen: Volljahr, Mieterwechsel, Teilmonat im Schaltjahr, Anpassung, Nullbetrag und fehlende Werte geprüft.');
+
+ // Re-saving an existing change must never create a second successor or lose its history.
+ vm.runInContext(section('    function prepareLeaseChange(', '    leaseEditor.append(leaseStatus)'), context);
+ const runChange = (existing, start, end, tenantId = '1') => {
+   Object.assign(context, {
+     savedLeases: JSON.parse(JSON.stringify(existing)), savedObjects: [], savedUnits: [{id:'unit'}],
+     contacts: [['Mieter/in','Alt'], ['Mieter/in','Neu']],
+     contactFields: [null,null],
+     previousTenant: {value:'A'}, previousEnd:{value:end}, nextTenant:{value:tenantId}, nextStart:{value:start},
+     leaseStatus:{}, modelId:()=> 'NEW',
+   });
+   context.modelError = (_objects,_units,candidates) => {
+     context.candidates=candidates;
+     return vm.runInContext('candidates.map(l=>leaseError(l,candidates)).find(Boolean)||""',context);
+   };
+   return vm.runInContext('prepareLeaseChange({id:"unit"},{})',context);
+ };
+ const oldLease={id:'A',unitId:'unit',tenantId:'0',start:'2021-01-01',end:'2025-11-30',periods:[]};
+ const successorLease={id:'B',unitId:'unit',tenantId:'1',start:'2025-12-01',end:'',periods:[{validFrom:'2025-12-01',coldRent:'500',operatingCosts:'150',heatingCosts:'100'}]};
+ const repeated=runChange([oldLease,successorLease],'2025-12-01','2025-11-30');
+ assert.deepEqual(JSON.parse(JSON.stringify(repeated.leases)),[oldLease,successorLease]);
+ assert.equal(runChange([oldLease],'2025-12-01','2025-11-30').leases.length,2);
+ assert.equal(runChange([oldLease,successorLease],'2025-12-02','2025-11-30'),null);
+ assert.equal(runChange([oldLease],'2025-11-30','2025-11-30'),null);
+ assert.equal(runChange([oldLease],'2025-12-15','2025-11-30').leases.length,2);
+ console.log('Mieterwechsel: erneutes Speichern, unveränderte IDs und Konditionen, Neuanlage, echte Überschneidung und Leerstand geprüft.');
