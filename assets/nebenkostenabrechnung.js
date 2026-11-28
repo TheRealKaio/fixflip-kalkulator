@@ -703,12 +703,14 @@
       <div class="field"><label for="tenantStart">Mietbeginn</label><input type="date" id="tenantStart"></div>
       <div class="field"><label for="tenantEnd">Mietende</label><input type="date" id="tenantEnd"></div>
      </div></details>
-     <details class="billing-group"><summary>Miete und Vorauszahlungen</summary><div id="tenantRentHistory"></div></details>
+     <details class="billing-group"><summary>Miete und Vorauszahlungen</summary><div id="tenantRentHistory"></div><div class="field full"><label for="tenantDeposit">Mietkaution (€)</label><input id="tenantDeposit" type="number" min="0" step="0.01" inputmode="decimal"></div></details>
      <details class="billing-group"><summary>Mieterabrechnungen</summary><div id="tenantSettlementHistory"></div></details>`;
     contactCard.append(tenancyPanel);
     const tenantStart = byId('tenantStart');
     const tenantEnd = byId('tenantEnd');
     const rentHistory = byId('tenantRentHistory');
+    const tenantDeposit = byId('tenantDeposit');
+    tenantDeposit.addEventListener('blur',()=>{if(tenantDeposit.value!==''&&tenantDeposit.validity.valid)tenantDeposit.value=Number(tenantDeposit.value).toFixed(2);});
     const rentFields = [
      ['validFrom', 'Gültig ab'], ['coldRent', 'Kaltmiete (€)'],
      ['operatingCosts', 'Betriebskosten (€)'], ['heatingCosts', 'Heizkosten (€)']
@@ -946,6 +948,7 @@
      contactFields.forEach((field, i) => { field.value = contact?.[i] ?? ''; });
      tenantStart.value = tenancy?.start ?? '';
      tenantEnd.value = tenancy?.end ?? '';
+     tenantDeposit.value = tenancy?.deposit === undefined || tenancy.deposit === '' ? '' : Number(tenancy.deposit).toFixed(2);
      rentHistory.replaceChildren();
      for (const period of tenancy?.periods?.length ? tenancy.periods : [{}]) addRentPeriod(period);
      syncTenancyPanel();
@@ -959,7 +962,7 @@
     }
 
     function readTenancy() {
-     for(const field of [tenantStart,tenantEnd]){
+     for(const field of [tenantStart,tenantEnd,tenantDeposit]){
       if(!field.validity.valid){field.closest('details').open=true;field.reportValidity();return null;}
      }
      if (tenantStart.value && tenantEnd.value && tenantEnd.value < tenantStart.value) {
@@ -990,7 +993,7 @@
      }
      periods.sort((first, second) => first.validFrom.localeCompare(second.validFrom));
      if(periods.some(p=>!tenantStart.value||p.validFrom<tenantStart.value||tenantEnd.value&&p.validFrom>tenantEnd.value)){contactStatus.textContent='Mietänderung muss innerhalb des Mietverhältnisses liegen.';return null;}
-     return {start: tenantStart.value, end: tenantEnd.value, periods};
+     return {start: tenantStart.value, end: tenantEnd.value, periods, deposit:tenantDeposit.value===''?'':Number(tenantDeposit.value).toFixed(2)};
     }
 
     const contactActions = document.createElement('div');
@@ -1042,6 +1045,7 @@
      contactFields[1].value='Dupliziert';
      tenantStart.value=tenancy?.start??'';
      tenantEnd.value=tenancy?.end??'';
+     tenantDeposit.value=tenancy?.deposit === undefined || tenancy.deposit === '' ? '' : Number(tenancy.deposit).toFixed(2);
      rentHistory.replaceChildren();
      for(const period of tenancy?.periods?.length?tenancy.periods:[{}]) addRentPeriod(period);
      syncTenancyPanel();
@@ -2230,6 +2234,24 @@
     function settlementPaymentKey(lease) {
      return JSON.stringify([lease.id, byId('wizardFrom').value, byId('wizardTo').value]);
     }
+    function scheduledAdvanceCents(lease,start,end) {
+     if(!lease||!Number.isFinite(start)||!Number.isFinite(end)||end<start)return null;
+     const periods=(lease.periods||[]).map(p=>({...p,day:dateDay(p.validFrom)})).filter(p=>Number.isFinite(p.day)).sort((a,b)=>a.day-b.day);
+     let total=0, index=-1;
+     for(let day=start;day<=end;day++){
+      while(index+1<periods.length&&periods[index+1].day<=day)index++;
+      const p=periods[index];
+      if(!p||[p.operatingCosts,p.heatingCosts].some(v=>v===undefined||v===null||v===''||!Number.isFinite(Number(v))||Number(v)<0))return null;
+      const date=new Date(day*dayMs);
+      const days=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate();
+      total+=(Math.round(Number(p.operatingCosts)*100)+Math.round(Number(p.heatingCosts)*100))/days;
+     }
+     return Math.round(total);
+    }
+    function advanceCents(lease,start,end){
+     const stored=settlementPayments[settlementPaymentKey(lease)];
+     return stored!==undefined&&stored!==''?cents(stored):scheduledAdvanceCents(lease,start,end);
+    }
     function timelineCosts(positions, index) {
      return positions.length && positions.every(position => position.shares)
       ? positions.reduce((total, position) => total + position.shares[index], 0)
@@ -2250,7 +2272,7 @@
        name.append(status);
       }
       row.insertCell().textContent = formatDate(start) + ' – ' + formatDate(end);
-      const paid = lease ? cents(settlementPayments[settlementPaymentKey(lease)] ?? '') : null;
+      const paid = lease ? advanceCents(lease,start,end) : null;
       const costs = timelineCosts(positions, index);
       row.insertCell().textContent = lease ? paid === null ? 'Offen' : germanMoney(paid / 100) : '–';
       const balance = row.insertCell();
@@ -2605,11 +2627,11 @@
       if (!target.lease) continue;
       const periodStart = byId('wizardFrom').value, periodEnd = byId('wizardTo').value;
       const paymentKey = settlementPaymentKey(target.lease);
-      const paid = settlementPayments[paymentKey] ?? '';
-      const paidCents = cents(paid);
+      const paidCents = advanceCents(target.lease,target.start,target.end);
+      const paid = paidCents===null?'':(paidCents/100).toFixed(2).replace('.',',');
       const balance = totalCents === null || paidCents === null ? null : totalCents - paidCents;
       const label = document.createElement('label');
-      label.textContent = 'Tatsächlich erhaltene Vorauszahlungen (€)';
+      label.textContent = 'Vorauszahlungen laut Mietkonditionen (€) · tatsächliche Zahlungen bei Abweichung korrigieren';
       const amount = document.createElement('input');
       amount.inputMode = 'decimal';
       amount.placeholder = '0,00';
@@ -2636,7 +2658,7 @@
       editor.append(label, save, status);
       tenantContent.append(editor);
       appendBillingDetails(tenantContent, [
-       ['Ihre Betriebskostenvorauszahlung', paidCents === null ? 'Fehlt · tatsächliche Zahlungen prüfen' : germanMoney(paidCents / 100)],
+       ['Ihre Betriebs- und Heizkostenvorauszahlungen', paidCents === null ? 'Fehlt · tatsächliche Zahlungen prüfen' : germanMoney(paidCents / 100)],
        [balance === null ? 'Saldo' : balance < 0 ? 'Ihr Guthaben' : balance > 0 ? 'Ihre Nachzahlung' : 'Ausgeglichen',
         balance === null ? 'Offen' : germanMoney(Math.abs(balance) / 100)]
       ]);
