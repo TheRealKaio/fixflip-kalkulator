@@ -685,6 +685,7 @@
     }
     function showArchivedSettlement(record){
      root.querySelector('[data-page="abrechnung"]').click();
+     setWizardStep(4);
      archivePanel.hidden=false;toggleArchive(true);
      archiveContent.replaceChildren();
      const header=document.createElement('div');header.className='entry-heading';
@@ -706,8 +707,9 @@
     archiveContent.id='settlementArchiveContent';archiveToggle.setAttribute('aria-controls',archiveContent.id);
     function toggleArchive(open){archiveContent.hidden=!open;archiveToggle.textContent=open?'−':'+';archiveToggle.setAttribute('aria-expanded',String(open));archiveToggle.setAttribute('aria-label',open?'Gespeicherte Abrechnungen schließen':'Gespeicherte Abrechnungen öffnen');}
     archiveHeading.append(archiveTitle,archiveToggle);archivePanel.append(archiveHeading,archiveContent);toggleArchive(false);
-    byId('abrechnung').append(archivePanel);
+    wizardPanels[4].append(archivePanel);
     byId('showReceipts').addEventListener('click',()=>{
+     setWizardStep(4);
      archivePanel.hidden=false;toggleArchive(true);archiveContent.replaceChildren();
      const objectSelect=document.createElement('select'),yearInput=document.createElement('input'),statusSelect=document.createElement('select');
      setObjectOptions(objectSelect,'Alle Objekte','');yearInput.type='number';yearInput.value=byId('wizardYear').value||String(new Date().getFullYear()-1);
