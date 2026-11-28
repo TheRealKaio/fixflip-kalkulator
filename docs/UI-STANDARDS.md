@@ -54,7 +54,8 @@ Builds sind keine Begründung, erneut eine abweichende Seitenvariante einzuführ
   Kontaktdaten erscheinen zur gewählten Person. Angaben, Positionen,
   Verteilung und die eingebettete Vorschau wachsen im Dokumentfluss.
   Der gemeinsame Footer rückt mit und der Arbeitsbereich scrollt nicht separat.
-- Unter „Verteilung“ stehen Name, Zeitraum, geleistete Vorauszahlung und Saldo
+- Unter „Verteilung“ folgt auf die Überschrift ein Einleitungstext in der zentralen
+  Admin-Grundschrift. Name, Zeitraum, geleistete Vorauszahlung und Saldo stehen
   in vier bündigen Spalten. Fehlende Beträge stehen als offen in der Übersicht.
   Das aktuell laufende Mietverhältnis ist in der Namensspalte gekennzeichnet.
 - Der Footer steht einmal als eigenes Element in `.app`, außerhalb von `main`.
