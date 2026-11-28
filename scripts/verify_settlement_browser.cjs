@@ -37,13 +37,36 @@ await body.getByLabel('Tatsächlich erhaltene Vorauszahlungen (€)').fill('12,5
 await body.getByRole('button',{name:'Vorauszahlungen übernehmen'}).click();
 assert.match(await body.textContent(),/Nachzahlung47,50/);
 await page.evaluate(() => {
- window.print = () => { document.body.dataset.printRequested = 'true'; };
+ const open = window.open.bind(window);
+ window.open = (...args) => {
+  const documentWindow = open(...args);
+  documentWindow.print = () => { documentWindow.document.body.dataset.printRequested = 'true'; };
+  return documentWindow;
+ };
 });
-await page.locator('#printPreviewButton').click();
-assert.equal(await page.locator('body').getAttribute('data-print-requested'), 'true');
-const pdf = await page.pdf();
-assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
-await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+async function verifyPrint(tenant, otherTenant) {
+ const printed = page.waitForEvent('popup');
+ await page.locator('#printPreviewButton').click();
+ const documentPage = await printed;
+ try {
+  assert.equal(await documentPage.title(), 'Betriebskostenabrechnung 2024 ' + tenant + ' Test');
+  assert.equal(await documentPage.locator('body').getAttribute('data-print-requested'), 'true');
+  assert.equal(await documentPage.locator('body > .a4-page').count(), 1);
+  assert.match(await documentPage.locator('body').textContent(), new RegExp(tenant + ' Test'));
+  assert.doesNotMatch(await documentPage.locator('body').textContent(), new RegExp(otherTenant + ' Test'));
+  assert.equal(await documentPage.locator('button, #nicContentView, .preview-toolbar').count(), 0);
+  const pdf = await documentPage.pdf({preferCSSPageSize:true, displayHeaderFooter:false});
+  assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+ } finally {
+  await documentPage.close();
+ }
+}
+await verifyPrint('Anna', 'Ben');
+await page.getByRole('button',{name:/Ben Test ·/}).click();
+await body.getByLabel('Tatsächlich erhaltene Vorauszahlungen (€)').fill('250,00');
+await body.getByRole('button',{name:'Vorauszahlungen übernehmen'}).click();
+await verifyPrint('Ben', 'Anna');
+await page.getByRole('button',{name:/Anna Test ·/}).click();
 await page.locator('#closePreview').click();
 await page.getByRole('button',{name:'Abrechnung lokal speichern',exact:true}).click();
 const archive = await page.evaluate(() => Object.entries(localStorage).find(([key]) => key.includes('archive'))?.[1]);
