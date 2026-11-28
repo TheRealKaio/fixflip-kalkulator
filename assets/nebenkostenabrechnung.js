@@ -3185,7 +3185,7 @@
         .distribution-summary th,.distribution-summary td{padding-inline:3px}
       }
       .wizard-intro{margin:0 0 16px;font-family:var(--nic-body-font-family,var(--nic-font));font-size:var(--nic-body-font-size,16px);line-height:1.5;hyphens:auto}
-      .wizard-panel[data-panel="0"] .wizard-intro{padding-block-start:1.5em;padding-block-end:3em}
+      .wizard-panel:is([data-panel="0"],[data-panel="3"]) .wizard-intro{padding-block-start:1.5em;padding-block-end:3em}
       #uploadSelection{margin:0 0 16px;font-size:var(--nic-body-font-size,16px);line-height:1.5}
       #uploadSelection:empty{display:none}
       #tenantDetails{margin-block-start:16px}
