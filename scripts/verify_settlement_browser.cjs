@@ -140,6 +140,30 @@ await page.locator('#wegUploadInput').setInputFiles({
 });
 await page.getByText('Keine eindeutig erkennbare Einzelabrechnung gefunden.',{exact:false}).waitFor();
 assert.ok(await page.locator('.review-result').evaluateAll(fields => fields.some(field => field.value === '12,34')));
+await page.unroute('http://localhost/ocr-test');
+await page.route('http://localhost/ocr-test', route => route.fulfill({
+ json: {},
+}));
+await page.locator('#wegUploadInput').setInputFiles({
+ name:'fehler.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
+});
+await page.getByText('fehler.pdf: Der Erkennungsdienst hat keine Seiten zurückgegeben.',{exact:false}).waitFor();
+assert.ok(await page.locator('.review-result').evaluateAll(fields => fields.some(field => field.value === '12,34')));
+await page.unroute('http://localhost/ocr-test');
+await page.route('http://localhost/ocr-test', route => route.fulfill({
+ json: [
+  {text:['Gesamtabrechnung', 'Umlagefähige Kosten', 'Grundsteuer 999,00 € Direktzuordnung 999,00 €']},
+  {text:['Einzelabrechnung', 'Wohnungsnummer: 1', 'Umlagefähige Kosten', 'Grundsteuer 84,50 € Direktzuordnung 84,50 €']},
+ ],
+}));
+page.once('dialog', dialog => dialog.accept());
+await page.locator('#wegUploadInput').setInputFiles({
+ name:'einzelabrechnung.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
+});
+await page.getByText('1 von 2 Seiten ausgewertet. 1 Positionen übernommen.',{exact:false}).waitFor({state:'attached'});
+const importedAmounts = await page.locator('.review-money').evaluateAll(fields => fields.map(field => field.value));
+assert.ok(importedAmounts.includes('84,50'));
+assert.ok(!importedAmounts.includes('999,00'));
 assert.deepEqual(pageErrors, []);
 console.log('Browser: gespeicherte Mietdaten, Auswahl gesperrt, Leerstand, getrennte Vorschau, Vorauszahlung Druck/PDF, CSV-Übernahme, PDF-Fehlerfall und Layout bei drei Breiten geprüft.');
 } finally {await browser.close();}

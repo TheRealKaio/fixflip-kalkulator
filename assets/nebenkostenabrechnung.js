@@ -531,8 +531,16 @@
         importStatus.textContent = 'Beleg wird auf dem eigenen Erkennungsdienst verarbeitet …';
         const response = await fetch(url, {method:'POST', headers:{'Content-Type':'application/octet-stream','X-Weg-Type':pdf?'pdf':'image'}, body:file,cache:'no-store'});
         if (!response.ok) throw new Error('Erkennungsdienst: HTTP ' + response.status);
-        for (const page of await response.json()) {
-         pages.push(Array.isArray(page.text) ? page.text.join('\n') : page.text);
+        const result = await response.json();
+        if (!Array.isArray(result) || !result.length) {
+         throw new Error(file.name + ': Der Erkennungsdienst hat keine Seiten zurückgegeben.');
+        }
+        for (const page of result) {
+         const content = Array.isArray(page?.text) ? page.text.join('\n') : page?.text;
+         if (typeof content !== 'string') {
+          throw new Error(file.name + ': Die erkannten Seiten konnten nicht gelesen werden.');
+         }
+         pages.push(content);
          if (page.qwenProposal) proposals.push(page.qwenProposal);
          if (page.secondReadError) proposals.push({Hinweis:'Qwen konnte den Beleg nicht erneut lesen.'});
         }
@@ -2425,23 +2433,63 @@
        page = pdf.addPage([595.28, 841.89]);
        y = 792;
       }
-      function line(text, size = 10, face = font) {
+      function wrap(text, size, face, width) {
        const supported = Array.from(String(text), char => {
         try { face.encodeText(char); return char; } catch { return '?'; }
        }).join('');
-       for (const paragraph of supported.split('\n')) {
-        let remaining = paragraph;
+       const lines = [];
+       for (let paragraph of supported.split('\n')) {
         do {
-         let count = remaining.length;
-         while (count > 1 && face.widthOfTextAtSize(remaining.slice(0, count), size) > 495) count--;
-         const split = remaining.lastIndexOf(' ', count - 1);
-         if (count < remaining.length && split > 0) count = split;
-         if (y < 52) newPage();
-         if (count) page.drawText(remaining.slice(0, count), {x:50, y, size, font:face});
-         y -= size + 4;
-         remaining = remaining.slice(count).trimStart();
-        } while (remaining);
+         let count = paragraph.length;
+         while (count > 1 && face.widthOfTextAtSize(paragraph.slice(0, count), size) > width) count--;
+         if (count < paragraph.length) {
+          const split = paragraph.lastIndexOf(' ', count - 1);
+          if (split > 0) count = split;
+         }
+         lines.push(paragraph.slice(0, count));
+         paragraph = paragraph.slice(count).trimStart();
+        } while (paragraph);
        }
+       return lines;
+      }
+      function line(text, size = 10, face = font) {
+       for (const value of wrap(text, size, face, 495)) {
+        if (y < 52) newPage();
+        if (value) page.drawText(value, {x:50, y, size, font:face});
+        y -= size + 4;
+       }
+      }
+      function drawCosts(table) {
+       const widths = [116, 88, 81, 124, 86];
+       const size = 9, leading = 12, padding = 5;
+       const prepare = (row, face) => [...row.cells].map((cell, index) =>
+        wrap(cell.textContent, size, face, widths[index] - padding * 2));
+       const heading = prepare(table.tHead.rows[0], bold);
+       const height = cells => Math.max(...cells.map(cell => cell.length)) * leading + padding * 2;
+       function drawRow(cells, face) {
+        let x = 50;
+        cells.forEach((cell, index) => {
+         cell.forEach((value, n) => {
+          if (!value) return;
+          const offset = index === 2 || index === 4 ? widths[index] - padding - face.widthOfTextAtSize(value, size) : padding;
+          page.drawText(value, {x:x + offset, y:y - padding - size - n * leading, size, font:face});
+         });
+         x += widths[index];
+        });
+        y -= height(cells);
+        page.drawLine({start:{x:50,y},end:{x:545,y},thickness:0.4});
+       }
+       const rows = [...table.tBodies[0].rows].map(row => prepare(row, font));
+       if (y - height(heading) - (rows.length ? height(rows[0]) : 0) < 52) newPage();
+       drawRow(heading, bold);
+       for (const row of rows) {
+        if (y - height(row) < 52) {
+         newPage();
+         drawRow(heading, bold);
+        }
+        drawRow(row, font);
+       }
+       y -= 12;
       }
       newPage();
       letter.forEach((value, index) => {
@@ -2451,7 +2499,7 @@
       newPage();
       for (const element of copy.querySelectorAll('.a4-head h2, .a4-head p, .a4-meta, .tenant-content > *, .a4-note, .a4-footer p')) {
        if (element.matches('table')) {
-        for (const row of element.rows) line([...row.cells].map(cell => cell.textContent).join('   |   '));
+        drawCosts(element);
        } else if (element.matches('dl')) {
         for (const field of element.children) line([...field.children].map(cell => cell.textContent).join('  '));
        } else line(element.textContent, element.matches('h2') ? 15 : 10, element.matches('h2,h3,.a4-section') ? bold : font);
@@ -2506,10 +2554,13 @@
       distribution.textContent = 'Angaben zur Verteilung';
       tenantContent.append(distribution);
       appendBillingDetails(tenantContent, [
+       ['Mietername', target.lease ? tenantLabel(target.lease.tenantId) : ''],
        ['Wohnfläche gesamt', byId('billingObjectArea').value],
-       ['Wohnfläche der Einheit', byId('billingUnitArea').value],
+       ['Ihre Wohnfläche', byId('billingUnitArea').value],
        ['Einheiten gesamt', byId('billingObjectUnits').value],
-       ['Miteigentumsanteil', byId('billingUnitShare').value]
+       ['Ihre Einheiten', billingUnitRecord() ? '1' : ''],
+       ['Miteigentumsanteil gesamt', byId('billingObjectShare').value],
+       ['Ihr Miteigentumsanteil', byId('billingUnitShare').value]
       ].filter(([, value]) => value));
       const headingCosts = document.createElement('div');
       headingCosts.className = 'a4-section';
@@ -2577,8 +2628,8 @@
       editor.append(label, save, status);
       tenantContent.append(editor);
       appendBillingDetails(tenantContent, [
-       ['Vorauszahlungen', paidCents === null ? 'Fehlt · tatsächliche Zahlungen prüfen' : germanMoney(paidCents / 100)],
-       [balance === null ? 'Saldo' : balance < 0 ? 'Guthaben' : balance > 0 ? 'Nachzahlung' : 'Ausgeglichen',
+       ['Ihre Betriebskostenvorauszahlung', paidCents === null ? 'Fehlt · tatsächliche Zahlungen prüfen' : germanMoney(paidCents / 100)],
+       [balance === null ? 'Saldo' : balance < 0 ? 'Ihr Guthaben' : balance > 0 ? 'Ihre Nachzahlung' : 'Ausgeglichen',
         balance === null ? 'Offen' : germanMoney(Math.abs(balance) / 100)]
       ]);
       if (segment && balance !== null && owner[0] === 'Vermieter/in' && tenant[0] === 'Mieter/in') {
