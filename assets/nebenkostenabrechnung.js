@@ -2270,6 +2270,19 @@
     yearlyChoices.className = 'preview-modes';
     previewModes.after(yearlyChoices);
     let yearlyDocument = null;
+    function settlementLetterFields(statement) {
+      const tenant = tenantLabel(statement.lease.tenantId);
+      const recipient = contacts[Number(statement.lease.tenantId)];
+      return [
+       ['p', statement.doc.querySelector('.a4-footer p').textContent],
+       ['p', [tenant, recipient[5], [recipient[6], recipient[7]].filter(Boolean).join(' ')].filter(Boolean).join('\n'), 'recipient'],
+       ['h1', 'Betriebskostenabrechnung ' + byId('wizardYear').value],
+       ['p', 'Anbei erhalten Sie die Betriebskostenabrechnung für Ihre Wohnung.'],
+       ['p', statement.result],
+       ['p', 'Mit freundlichen Grüßen'],
+       ['p', contacts[Number(byId('billingLandlord').value)].slice(1,3).filter(Boolean).join(' ')]
+      ];
+    }
     function printSettlement() {
      const isTimeline = yearlyChoices.childElementCount > 0;
      if (isTimeline && !yearlyDocument) {
@@ -2311,16 +2324,7 @@
      if (yearlyDocument) {
       const letter = printDocument.createElement('section');
       letter.className = 'a4-page settlement-letter';
-      const recipient = contacts[Number(yearlyDocument.lease.tenantId)];
-      const fields = [
-       ['p', yearlyDocument.doc.querySelector('.a4-footer p').textContent],
-       ['p', [tenant, recipient[5], [recipient[6], recipient[7]].filter(Boolean).join(' ')].filter(Boolean).join('\n'), 'recipient'],
-       ['h1', 'Betriebskostenabrechnung ' + byId('wizardYear').value],
-       ['p', 'Anbei erhalten Sie die Betriebskostenabrechnung für Ihre Wohnung.'],
-       ['p', yearlyDocument.result],
-       ['p', 'Mit freundlichen Grüßen'],
-       ['p', contacts[Number(byId('billingLandlord').value)].slice(1,3).filter(Boolean).join(' ')]
-      ];
+      const fields = settlementLetterFields(yearlyDocument);
       for (const [tag, content, className] of fields) {
        const element = printDocument.createElement(tag);
        element.textContent = content;
@@ -2339,8 +2343,97 @@
      printWindow.print();
     }
     byId('printPreviewButton').addEventListener('click', printSettlement);
+    const downloadStatus = document.createElement('span');
+    downloadStatus.setAttribute('role', 'status');
+    let pdfLibrary;
+    function loadSettlementPdfLibrary() {
+     pdfLibrary ??= new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js';
+      script.onload = () => window.PDFLib ? resolve(window.PDFLib) : reject(Error('PDF-Bibliothek fehlt.'));
+      script.onerror = () => reject(Error('PDF-Bibliothek konnte nicht geladen werden.'));
+      document.head.append(script);
+     }).catch(error => { pdfLibrary = null; throw error; });
+     return pdfLibrary;
+    }
+    const downloadSettlement = action('PDF mit Anlagen herunterladen', async () => {
+     if (!yearlyDocument) return;
+     const statement = yearlyDocument;
+     const {lease} = statement;
+     const year = byId('wizardYear').value;
+     const title = ('Betriebskostenabrechnung ' + year + ' – ' + tenantLabel(lease.tenantId))
+      .replace(/[<>:"/\\|?*]/g, '-');
+     const letter = settlementLetterFields(statement).map(([, value]) => value);
+     const copy = statement.doc.cloneNode(true);
+     copy.querySelectorAll('.settlement-payment-editor').forEach(editor => editor.remove());
+     downloadSettlement.disabled = true;
+     downloadStatus.textContent = 'PDF wird erstellt …';
+     try {
+      const [{PDFDocument, StandardFonts}, records] = await Promise.all([
+       loadSettlementPdfLibrary(), heatingRecords()
+      ]);
+      const pdf = await PDFDocument.create();
+      pdf.setTitle(title);
+      const font = await pdf.embedFont(StandardFonts.Helvetica);
+      const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+      let page, y;
+      function newPage() {
+       page = pdf.addPage([595.28, 841.89]);
+       y = 792;
+      }
+      function line(text, size = 10, face = font) {
+       const supported = Array.from(String(text), char => {
+        try { face.encodeText(char); return char; } catch { return '?'; }
+       }).join('');
+       for (const paragraph of supported.split('\n')) {
+        let remaining = paragraph;
+        do {
+         let count = remaining.length;
+         while (count > 1 && face.widthOfTextAtSize(remaining.slice(0, count), size) > 495) count--;
+         const split = remaining.lastIndexOf(' ', count - 1);
+         if (count < remaining.length && split > 0) count = split;
+         if (y < 52) newPage();
+         if (count) page.drawText(remaining.slice(0, count), {x:50, y, size, font:face});
+         y -= size + 4;
+         remaining = remaining.slice(count).trimStart();
+        } while (remaining);
+       }
+      }
+      newPage();
+      letter.forEach((value, index) => {
+       line(value, index === 2 ? 16 : 11, index === 2 ? bold : font);
+       y -= 10;
+      });
+      newPage();
+      for (const element of copy.querySelectorAll('.a4-head h2, .a4-head p, .a4-meta, .tenant-content > *, .a4-note, .a4-footer p')) {
+       if (element.matches('table')) {
+        for (const row of element.rows) line([...row.cells].map(cell => cell.textContent).join('   |   '));
+       } else if (element.matches('dl')) {
+        for (const field of element.children) line([...field.children].map(cell => cell.textContent).join('  '));
+       } else line(element.textContent, element.matches('h2') ? 15 : 10, element.matches('h2,h3,.a4-section') ? bold : font);
+      }
+      for (const record of records.filter(item => item.year === year && item.leaseId === lease.id &&
+       item.tenantId === String(lease.tenantId) && item.unitId === lease.unitId)) {
+       try {
+        const attachment = await PDFDocument.load(await record.pdf.arrayBuffer());
+        for (const attachmentPage of await pdf.copyPages(attachment, attachment.getPageIndices())) pdf.addPage(attachmentPage);
+       } catch {
+        throw Error('Anlage konnte nicht übernommen werden: ' + record.name);
+       }
+      }
+      downloadHeating({name: title + '.pdf', pdf: new Blob([await pdf.save()], {type:'application/pdf'})});
+      downloadStatus.textContent = 'PDF erstellt.';
+     } catch (error) {
+      downloadStatus.textContent = error.message || 'PDF konnte nicht erstellt werden.';
+     } finally {
+      downloadSettlement.disabled = !yearlyDocument;
+     }
+    });
+    downloadSettlement.disabled = true;
+    byId('printPreviewButton').after(downloadSettlement, downloadStatus);
     function fillYearlyPreview(timeline, index) {
      yearlyDocument = null;
+     downloadSettlement.disabled = true;
      const segment = timeline[index];
      const ownerId = byId('billingLandlord').value;
      const owner = ownerId === '' ? [] : contacts[Number(ownerId)] || [];
@@ -2452,6 +2545,7 @@
         result: (balance < 0 ? 'Ihr Guthaben beträgt ' : balance > 0 ? 'Ihre Nachzahlung beträgt ' : 'Der Saldo beträgt ') + germanMoney(Math.abs(balance) / 100) + '.'};
       }
      }
+     downloadSettlement.disabled = !yearlyDocument;
      doc.querySelector('.a4-note').textContent = (yearlyDocument ? '' : 'Prüfvorschau. ') + 'Rundungsreste werden je Position den größten Cent-Bruchteilen zugeordnet.';
      heatingPreview.replaceChildren();
      if (segment?.lease) {
@@ -2479,6 +2573,7 @@
      const timeline = billingTimeline();
      yearlyChoices.replaceChildren();
      yearlyDocument = null;
+     downloadSettlement.disabled = true;
      previewModes.hidden = !!timeline?.length;
      if (timeline?.length) {showYearlyPreview(timeline);return;}
      if(!timeReady()){previewOverlay.classList.remove('open');setWizardStep(3,true);window.alert('Bitte zuerst die zeitliche Kostenverteilung vervollständigen.');return;}fillPreview(); });

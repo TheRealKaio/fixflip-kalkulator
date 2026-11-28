@@ -31,8 +31,17 @@ await page.locator('.wizard-step').nth(0).click();
 await page.getByRole('button',{name:'＋ Anlagen hinzufügen',exact:true}).click();
 const attachments = page.getByRole('dialog');
 await attachments.getByRole('combobox').selectOption('a');
+const pdfLibPath = process.env.IMMO_PDF_LIB;
+let attachmentBytes = Buffer.from('%PDF-1.4');
+if (pdfLibPath) {
+ const fixture = await require(pdfLibPath).PDFDocument.create();
+ fixture.addPage().drawText('PDF-Anlage Test');
+ attachmentBytes = Buffer.from(await fixture.save());
+ await page.route('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js', route =>
+  route.fulfill({path:pdfLibPath,contentType:'application/javascript'}));
+}
 await attachments.locator('input[type=file]').setInputFiles(['Heizkosten.pdf','Bescheinigung.pdf'].map(name => ({
- name, mimeType:'application/pdf', buffer:Buffer.from('%PDF-1.4')
+ name, mimeType:'application/pdf', buffer:attachmentBytes
 })));
 await attachments.waitFor({state:'hidden'});
 assert.match(await page.locator('#heatingSelection').textContent(), /2 PDF-Anlagen gespeichert/);
@@ -71,11 +80,22 @@ async function verifyPrint(tenant, otherTenant) {
   await documentPage.close();
  }
 }
+async function verifyDownload(tenant, pages) {
+ if (!pdfLibPath) return;
+ const event = page.waitForEvent('download');
+ await page.getByRole('button',{name:'PDF mit Anlagen herunterladen'}).click();
+ const download = await event;
+ assert.equal(download.suggestedFilename(), 'Betriebskostenabrechnung 2024 – ' + tenant + ' Test.pdf');
+ const pdf = await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await download.path()));
+ assert.equal(pdf.getPageCount(), pages);
+}
 await verifyPrint('Anna', 'Ben');
+await verifyDownload('Anna', 4);
 await page.getByRole('button',{name:/Ben Test ·/}).click();
 await body.getByLabel('Tatsächlich erhaltene Vorauszahlungen (€)').fill('250,00');
 await body.getByRole('button',{name:'Vorauszahlungen übernehmen'}).click();
 await verifyPrint('Ben', 'Anna');
+await verifyDownload('Ben', 2);
 await page.getByRole('button',{name:/Anna Test ·/}).click();
 await page.locator('#closePreview').click();
 await page.getByRole('button',{name:'Abrechnung lokal speichern',exact:true}).click();
