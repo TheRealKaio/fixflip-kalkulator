@@ -296,6 +296,62 @@
      if(!/\p{L}{3}\)?$/u.test(name))return '';
      return name;
     }
+    const wegAliases={
+     umlagefaehig:{hausmeisterdienst:'Hausmeister',hausmeisterkosten:'Hausmeister',hauswart:'Hausmeister',hauswartkosten:'Hausmeister',gartenpflegekosten:'Gartenpflege',winterdienstkosten:'Winterdienst',strassenreinigungskosten:'Straßenreinigung',muellabfuhr:'Müllgebühren',mullabfuhr:'Müllgebühren',muellgebuehren:'Müllgebühren',gebäudeversicherung:'Gebäudeversicherung',gebaeudeversicherung:'Gebäudeversicherung',gebaeudereinigung:'Gebäudereinigung'},
+     nicht_umlagefaehig:{verwalterhonorar:'Verwaltervergütung',verwaltergebuhren:'Verwaltervergütung',verwaltergebuehren:'Verwaltervergütung',verwalterverguetung:'Verwaltervergütung',kontofuhrungsgebuhren:'Kontoführungsgebühren',kontofuehrungsgebuehren:'Kontoführungsgebühren'}
+    };
+    function wegLabelMatch(name,category,object){
+     const catalog=standardSections.find(x=>x.id===category)?.positions||[];
+     const key=normalizedLabel(name);
+     const learned=object?.ocrPositionAliases?.[category+'|'+key];
+     const exact=catalog.find(x=>normalizedLabel(x)===key);
+     if(exact)return {name:exact};
+     if(learned&&catalog.includes(learned))return {name:learned};
+     const alias=wegAliases[category]?.[key];
+     if(alias&&catalog.includes(alias))return {name:alias};
+     // Only suggest close spelling variants; never automatically merge them.
+     const distance=(a,b)=>{let d=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const n=[i];for(let j=1;j<=b.length;j++)n[j]=Math.min(n[j-1]+1,d[j]+1,d[j-1]+(a[i-1]===b[j-1]?0:1));d=n;}return d[b.length];};
+     const near=catalog.filter(x=>key.length>=7&&distance(key,normalizedLabel(x))<=1);
+     return {name,suggestion:near.length===1?near[0]:''};
+    }
+    function attachWegLabelReview(row){
+     const input=row.querySelector('.review-position');
+     if(!row.dataset.ocrOriginal)return;
+     input.title='Original im Beleg: '+row.dataset.ocrOriginal;
+     if(row.querySelector('.ocr-label-choice'))return;
+     const button=action('Bezeichnung zuordnen',()=>{
+      const object=savedObjects.find(x=>x.id===byId('objectMatch').value)||objectByName(byId('objectName').value);
+      const catalog=standardSections.find(x=>x.id===row.dataset.category)?.positions||[];
+      const dlg=document.createElement('dialog'),heading=document.createElement('h3'),original=document.createElement('p'),select=document.createElement('select'),status=document.createElement('p');
+      heading.textContent='Kostenbezeichnung zuordnen';original.textContent='Original: '+row.dataset.ocrOriginal;select.setAttribute('aria-label','Kostenposition');
+      select.add(new Option('Individuelle Bezeichnung behalten',''));for(const name of catalog)select.add(new Option(name,name));
+      const match=wegLabelMatch(row.dataset.ocrOriginal,row.dataset.category,object);
+      select.value=catalog.includes(input.value)?input.value:match.suggestion||'';
+      const remember=document.createElement('input');remember.type='checkbox';remember.disabled=!object;
+      const label=document.createElement('label');label.append(remember,document.createTextNode(object?' Zuordnung für dieses Objekt merken':' Objekt zuerst auswählen, um Zuordnung zu merken'));
+      const apply=action('Übernehmen',()=>{
+       if(remember.checked&&select.value&&object){
+        const previous=object.ocrPositionAliases;
+        object.ocrPositionAliases={...previous,[row.dataset.category+'|'+normalizedLabel(row.dataset.ocrOriginal)]:select.value};
+        if(!saveDraft(status,'')){object.ocrPositionAliases=previous;return;}
+       }
+       if(select.value)input.value=select.value;
+       input.removeAttribute('aria-invalid');row.querySelector('.confirm-review-field')?.remove();
+       input.dispatchEvent(new Event('change',{bubbles:true}));dlg.close();
+      });
+      dlg.append(heading,original,select,label,status,apply,action('Abbrechen',()=>dlg.close()));
+      dlg.addEventListener('close',()=>dlg.remove());root.append(dlg);dlg.showModal();
+     });
+     button.classList.add('ocr-label-choice');input.parentElement.append(button);
+    }
+    function applyLearnedWegLabels(object){
+     for(const row of reviewRows()){
+      const input=row.querySelector('.review-position'),original=row.dataset.ocrOriginal;
+      if(!original||input.value!==row.dataset.ocrInitial)continue;
+      const match=wegLabelMatch(original,row.dataset.category,object);
+      if(match.name!==input.value){input.value=match.name;row.dataset.ocrInitial=match.name;}
+     }
+    }
     function selectWegPages(pages,starts=[0]){
      const selected=[];let active=false;
      for(let i=0;i<pages.length;i++){
@@ -370,6 +426,7 @@
       const key=detectKey(distribution)||detectKey(namePart)||(/\s+m[?²2]\s*$/iu.test(namePart)?'Wohnfläche':'');
       // Remove an allocation-key column at the end of the name, not words inside the actual description.
       let name=cleanWegPositionName(namePart.replace(/\s+m[?²2]\s*$/iu,'').replace(/\s+(?:m[²2^]+\s+)?Wohnfläche\s+ges\.?\s*$/i,'').replace(/\s+(?:MEA|Miteigentumsanteil(?:e|en)?|Wohnfl(?:äche|aeche|\.?)|Nutzfläche|Objektfläche|Gesamtfläche|Personentage|Personenanzahl|Personen|Stellplätze|Stellplatz|Garagen|Wohneinheit(?:en)?|Einheit(?:en)?|Verbrauch|Direktzuordnung|m²)\s*$/iu,''));
+      const originalName=name;
       name=validateWegPositionName(name,category);
       if(!name){rejected.push(line);continue;}
       const n=normalizedLabel(name);
@@ -380,9 +437,10 @@
       const candidates=standardSections.filter(section=>section.positions.some(label=>normalizedLabel(label)===normalizedLabel(name)));
       const canonicalSection=standardSections.find(section=>section.id===category)|| (candidates.length===1?candidates[0]:null);
       const canonicalName=canonicalSection?.positions.find(label=>normalizedLabel(label)===normalizedLabel(name));if(canonicalName)name=canonicalName;
+      const match=wegLabelMatch(name,category);name=match.name;
       const block=category;
       const quantities=[...distribution.matchAll(/(?:^|\s)(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?)(?=\s|$)/g)].map(m=>m[1]);
-      rows.push({name,block,key,base:quantities.length===2?quantities[0]:'',part:quantities.length===2?quantities[1]:'',total:total.replace('−','-'),share:share.replace('−','-')});
+      rows.push({name,originalName,suggestion:match.suggestion||'',block,key,base:quantities.length===2?quantities[0]:'',part:quantities.length===2?quantities[1]:'',total:total.replace('−','-'),share:share.replace('−','-')});
      }
      return rows;
     }
@@ -511,6 +569,8 @@
        const existing = reviewRows().find(row => row.dataset.category === item.block &&
         normalizedLabel(valuesOf(row)[0]) === normalizedLabel(item.name) && !valuesOf(row)[2] && !valuesOf(row)[5]);
        const row = existing || insertPosition(item.block, item.name);
+       row.dataset.ocrOriginal=item.originalName;row.dataset.ocrInitial=item.name;attachWegLabelReview(row);
+       if(item.suggestion){const input=row.querySelector('.review-position');input.title+=' · Vorschlag: '+item.suggestion;flagReviewField(input);}
        const mapKey=item.block+'|'+normalizedLabel(item.name);
        const manual=selectedObject?.allocationSources?.[mapKey]==='manual';
        const conflict=manual&&item.key&&selectedObject.allocationMapping[mapKey]!==item.key;
@@ -1304,7 +1364,7 @@
      for(const [source,target] of objectFields)byId(target).value=o.fields[source]||'';
      byId('billingLandlord').value=byId('billingObjectLandlord').value;
      for(const id of ['reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare','tenantContact'])byId(id).value='';
-     refreshBillingChoices();renderBillingContacts();refreshPositionAllocations();
+     refreshBillingChoices();renderBillingContacts();applyLearnedWegLabels(o);refreshPositionAllocations();
     });
     byId('billingObjectLandlord').addEventListener('change', () => {
      byId('billingLandlord').value = byId('billingObjectLandlord').value;
@@ -1483,7 +1543,7 @@
        modelVersion:2, objects:savedObjects, leases:savedLeases,
        fields: Object.fromEntries(draftFields.filter(field=>!field.id.startsWith('objectPositionKey')).map(field => [field.id, field.value])),
        references: Object.fromEntries(Object.entries(balanceFields).map(([key, fields]) => [key, fields.map(field => field.input.value)])),
-       contacts, units: savedUnits, rows: reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||''}])
+       contacts, units: savedUnits, rows: reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',ocrOriginal:row.dataset.ocrOriginal||'',ocrInitial:row.dataset.ocrInitial||''}])
       }));
       status.textContent = message;
       return true;
@@ -1859,6 +1919,7 @@
        const row = insertPosition(block, '');
        positionFields.forEach((name, i) => row.querySelector('.review-' + name).value = values[i]);
        row.dataset.timeBasis=timing.basis||'';row.dataset.timeMethod=timing.method||'';
+       if(timing.ocrOriginal){row.dataset.ocrOriginal=timing.ocrOriginal;row.dataset.ocrInitial=timing.ocrInitial||values[0];attachWegLabelReview(row);}
        for (const field of flagged) if (positionFields.includes(field)) flagReviewField(row.querySelector('.review-' + field));
       }
       updateSubtotals();
