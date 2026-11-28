@@ -1640,9 +1640,14 @@
      if(tenancy.start&&tenancy.start!==start)return fail('Mietbeginn stimmt nicht mit dem Kontakt überein. Bitte dort korrigieren.');
      if(tenancy.end&&tenancy.end<start)return fail('Mietende des neuen Kontakts liegt vor Mietbeginn.');
      let candidate=savedLeases.map(l=>old&&l.id===old.id?{...l,end}:l);
-     candidate.push({id:modelId(),unitId:unit.id,tenantId:id,start,end:tenancy.end||'',periods:tenancy.periods||[]});
+     // Reopening an already recorded change must preserve the successor's identity and history.
+     const matching=candidate.filter(l=>l.unitId===unit.id&&String(l.tenantId)===id&&l.start===start);
+     if(matching.length>1)return fail('Mehrere identische Mietverhältnisse vorhanden. Bitte Datenbestand prüfen.');
+     const successor=matching[0];
+     if(successor&&successor.id===old?.id)return fail('Alter und neuer Mietvertrag dürfen nicht identisch sein.');
+     if(!successor)candidate.push({id:modelId(),unitId:unit.id,tenantId:id,start,end:tenancy.end||'',periods:tenancy.periods||[]});
      const error=modelError(savedObjects,savedUnits,candidate);if(error)return fail(error);
-     const nextContacts=contacts.slice();nextContacts[Number(id)]=[...t.slice(0,contactFields.length),{...tenancy,start,end:tenancy.end||'',periods:tenancy.periods||[]}];
+     const nextContacts=contacts.slice();if(!successor)nextContacts[Number(id)]=[...t.slice(0,contactFields.length),{...tenancy,start,end:tenancy.end||'',periods:tenancy.periods||[]}];
      if(old&&String(old.tenantId)!==id&&savedLeases.filter(l=>String(l.tenantId)===String(old.tenantId)).length===1){const p=contacts[Number(old.tenantId)];if(p)nextContacts[Number(old.tenantId)]=[...p.slice(0,contactFields.length),{...(p[contactFields.length]||{}),start:old.start,end,periods:old.periods||[]}];}
      return {leases:candidate,contacts:nextContacts};
     }
