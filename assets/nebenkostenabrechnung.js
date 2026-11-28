@@ -2246,7 +2246,7 @@
     }
     function yearlyPositions(timeline) {
      return timeRelevantRows().map(row => {
-      const [name, key, , , , raw] = valuesOf(row);
+      const [name, key, total, base, part, raw] = valuesOf(row);
       const method = timeRow(row, null).method;
       const eligible = validReviewNumber(raw) && row.dataset.timeBasis !== 'tenant' &&
        !row.querySelector('[aria-invalid="true"]') &&
@@ -2263,7 +2263,7 @@
       });
       const complete = weights.every(weight => Number.isFinite(weight) && weight >= 0);
       const shares = eligible && complete ? allocateTimelineAmount(Math.round(parseGermanNumber(raw) * 100), weights) : null;
-      return {name, key, method, shares};
+      return {name, key, total, base, part, method, shares};
      });
     }
     const yearlyChoices = document.createElement('div');
@@ -2279,8 +2279,8 @@
      const tenant = isTimeline
       ? tenantLabel(yearlyDocument.lease.tenantId)
       : (contacts[Number(byId('tenantContact').value)] || []).slice(1, 3).filter(Boolean).join(' ');
-     const title = ['Betriebskostenabrechnung', byId('wizardYear').value, landlordMode ? '' : tenant]
-      .filter(Boolean).join(' ').replace(/[<>:"/\\|?*]/g, '-');
+     const title = ['Betriebskostenabrechnung ' + byId('wizardYear').value, landlordMode ? '' : tenant]
+      .filter(Boolean).join(' – ').replace(/[<>:"/\\|?*]/g, '-');
      const printWindow = window.open('', '_blank', 'popup');
      if (!printWindow) {
       window.alert('Bitte erlaube Pop-ups für den Ausdruck.');
@@ -2294,7 +2294,7 @@
      style.textContent = styles.replaceAll(':host{', ':root{') + `
       @page { size: A4 portrait; margin: 12mm; }
       body { margin: 0; background: white; }
-      .a4-page.tenant-doc, .a4-page.landlord-doc {
+      .a4-page.tenant-doc, .a4-page.landlord-doc, .a4-page.settlement-letter {
        display: block; position: static; width: auto; height: auto; min-height: 0;
        margin: 0; padding: 0; box-shadow: none; overflow: visible; break-after: page;
       }
@@ -2302,9 +2302,34 @@
       .a4-footer { position: static; margin-top: 8mm; }
       thead { display: table-header-group; }
       tr { break-inside: avoid; }
+      .settlement-letter { font-size: 11pt; }
+      .settlement-letter .recipient { margin-block: 16mm; white-space: pre-line; }
+      .a4-table { font-size: 9pt; }
+      .a4-table th { font-size: inherit; }
      `;
      printDocument.head.append(style);
-     const pages = previewOverlay.querySelectorAll(landlordMode ? '.landlord-doc' : '.tenant-doc');
+     if (yearlyDocument) {
+      const letter = printDocument.createElement('section');
+      letter.className = 'a4-page settlement-letter';
+      const recipient = contacts[Number(yearlyDocument.lease.tenantId)];
+      const fields = [
+       ['p', yearlyDocument.doc.querySelector('.a4-footer p').textContent],
+       ['p', [tenant, recipient[5], [recipient[6], recipient[7]].filter(Boolean).join(' ')].filter(Boolean).join('\n'), 'recipient'],
+       ['h1', 'Betriebskostenabrechnung ' + byId('wizardYear').value],
+       ['p', 'Anbei erhalten Sie die Betriebskostenabrechnung für Ihre Wohnung.'],
+       ['p', yearlyDocument.result],
+       ['p', 'Mit freundlichen Grüßen'],
+       ['p', contacts[Number(byId('billingLandlord').value)].slice(1,3).filter(Boolean).join(' ')]
+      ];
+      for (const [tag, content, className] of fields) {
+       const element = printDocument.createElement(tag);
+       element.textContent = content;
+       if (className) element.className = className;
+       letter.append(element);
+      }
+      printDocument.body.append(letter);
+     }
+     const pages = previewOverlay.querySelectorAll('.tenant-doc');
      for (const page of pages) {
       const copy = printDocument.importNode(page, true);
       copy.querySelectorAll('.settlement-payment-editor').forEach(editor => editor.remove());
@@ -2339,10 +2364,46 @@
       const heading = document.createElement('h3');
       heading.textContent = segmentLabel(target);
       tenantContent.append(heading);
-      appendBillingDetails(tenantContent, positions.map(({name,key,shares,method}) => [
-       [name,key,timeMethods[method]].filter(Boolean).join(' · '),
-       shares ? germanMoney(shares[i] / 100) : 'Offen · Abrechnungsgrundlage prüfen'
-      ]));
+      const distribution = document.createElement('div');
+      distribution.className = 'a4-section';
+      distribution.textContent = 'Angaben zur Verteilung';
+      tenantContent.append(distribution);
+      appendBillingDetails(tenantContent, [
+       ['Wohnfläche gesamt', byId('billingObjectArea').value],
+       ['Wohnfläche der Einheit', byId('billingUnitArea').value],
+       ['Einheiten gesamt', byId('billingObjectUnits').value],
+       ['Miteigentumsanteil', byId('billingUnitShare').value]
+      ].filter(([, value]) => value));
+      const headingCosts = document.createElement('div');
+      headingCosts.className = 'a4-section';
+      headingCosts.textContent = 'Aufteilung der Gesamtkosten';
+      tenantContent.append(headingCosts);
+      const costs = document.createElement('table');
+      costs.className = 'a4-table';
+      const captions = costs.createTHead().insertRow();
+      for (const caption of ['Kostenart', 'Hinweis', 'Gesamtkosten', 'Verteilung', 'Anteilige Kosten']) {
+       const cell = document.createElement('th');
+       cell.scope = 'col';
+       cell.textContent = caption;
+       captions.append(cell);
+      }
+      const rows = costs.createTBody();
+      for (const position of positions) {
+       const {name, key, method, total, base, part, shares} = position;
+       const row = rows.insertRow();
+       const values = [
+        name, timeMethods[method],
+        validReviewNumber(total) ? germanMoney(parseGermanNumber(total)) : '',
+        part && base ? part + ' / ' + base + ' ' + key : key,
+        shares ? germanMoney(shares[i] / 100) : 'Offen'
+       ];
+       values.forEach((value, column) => {
+        const cell = row.insertCell();
+        cell.textContent = value;
+        if (column === 2 || column === 4) cell.className = 'num';
+       });
+      }
+      tenantContent.append(costs);
       const subtotal = positions.length && positions.every(position => position.shares)
        ? germanMoney(positions.reduce((total, position) => total + position.shares[i], 0) / 100)
        : 'Offen';
@@ -2387,7 +2448,8 @@
         balance === null ? 'Offen' : germanMoney(Math.abs(balance) / 100)]
       ]);
       if (segment && balance !== null && owner[0] === 'Vermieter/in' && tenant[0] === 'Mieter/in') {
-       yearlyDocument = {lease: target.lease, periodStart, periodEnd, doc};
+       yearlyDocument = {lease: target.lease, periodStart, periodEnd, doc,
+        result: (balance < 0 ? 'Ihr Guthaben beträgt ' : balance > 0 ? 'Ihre Nachzahlung beträgt ' : 'Der Saldo beträgt ') + germanMoney(Math.abs(balance) / 100) + '.'};
       }
      }
      doc.querySelector('.a4-note').textContent = (yearlyDocument ? '' : 'Prüfvorschau. ') + 'Rundungsreste werden je Position den größten Cent-Bruchteilen zugeordnet.';

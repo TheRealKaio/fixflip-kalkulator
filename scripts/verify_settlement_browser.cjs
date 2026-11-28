@@ -58,11 +58,12 @@ async function verifyPrint(tenant, otherTenant) {
  await page.locator('#printPreviewButton').click();
  const documentPage = await printed;
  try {
-  assert.equal(await documentPage.title(), 'Betriebskostenabrechnung 2024 ' + tenant + ' Test');
+  assert.equal(await documentPage.title(), 'Betriebskostenabrechnung 2024 – ' + tenant + ' Test');
   assert.equal(await documentPage.locator('body').getAttribute('data-print-requested'), 'true');
-  assert.equal(await documentPage.locator('body > .a4-page').count(), 1);
+  assert.equal(await documentPage.locator('body > .a4-page').count(), 2);
   assert.match(await documentPage.locator('body').textContent(), new RegExp(tenant + ' Test'));
   assert.doesNotMatch(await documentPage.locator('body').textContent(), new RegExp(otherTenant + ' Test'));
+  assert.match(await documentPage.locator('body > .a4-page').nth(1).textContent(), /Aufteilung der Gesamtkosten/);
   assert.equal(await documentPage.locator('button, #nicContentView, .preview-toolbar').count(), 0);
   const pdf = await documentPage.pdf({preferCSSPageSize:true, displayHeaderFooter:false});
   assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
