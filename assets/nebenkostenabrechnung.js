@@ -3931,6 +3931,10 @@ Mit freundlichen Grüßen
       .letter-template-heading{margin-bottom:12px}
       .letter-template-heading h3{margin:0}
       .letter-preview-button{margin-inline-start:auto;display:grid;place-items:center;min-width:44px;min-height:44px}
+      :is(.letter-preview-button,.letter-preview-dialog .entry-heading > button,#closePreview):is(:focus,:active){outline:none!important;box-shadow:none!important}
+      :is(.letter-preview-button,.letter-preview-dialog .entry-heading > button,#closePreview):focus-visible{outline:none!important;text-decoration:underline;text-underline-offset:4px;color:var(--nic-green)}
+      .letter-preview-button:focus-visible svg{filter:drop-shadow(0 0 2px currentColor)}
+      .letter-preview-dialog .entry-heading > button{margin-inline-start:auto;border:0!important;background:transparent!important;box-shadow:none!important;font-weight:700}
       .letter-preview-button svg,.letter-formatting svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6}
       .letter-template-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19em),1fr));gap:8px}
       .letter-template-fields :is(select,button){width:100%;height:44px;min-width:0;font:inherit}
