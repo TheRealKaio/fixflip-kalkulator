@@ -24,6 +24,83 @@ Mit freundlichen Grüßen
     }
   }
 
+  const richLetterKey = 'nic-settlement-letter-format-v1';
+  const letterFonts = {Arial: 'Helvetica', 'Times New Roman': 'TimesRoman', 'Courier New': 'Courier'};
+  const letterSizes = [8, 10, 11, 12, 14, 18, 24];
+  const letterPlaceholder = /\{\{([^{}]+)\}\}/g;
+  function letterContent(html, values) {
+    const source = document.createElement('template');
+    source.innerHTML = html;
+    const result = document.createElement('div');
+    function copy(parent, destination) {
+      for (const node of parent.childNodes) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          destination.append(node.data);
+          continue;
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE || node.matches('script,style,template')) continue;
+        if (!node.matches('p,div,br,b,strong,i,em,u,span,font,ul,ol,li')) {
+          copy(node, destination);
+          continue;
+        }
+        const element = document.createElement(node.localName === 'font' ? 'span' : node.localName);
+        const style = node.style;
+        const font = (style.fontFamily || node.getAttribute('face') || '').replace(/["']/g, '');
+        if (Object.hasOwn(letterFonts, font)) element.style.fontFamily = font;
+        const legacySize = letterSizes[Number(node.getAttribute('size')) - 1];
+        const pt = style.fontSize === 'xxx-large' ? 24 : ({
+          'x-small': 8, small: 10, medium: 11, large: 12, 'x-large': 14, 'xx-large': 18
+        })[style.fontSize] || Number.parseFloat(style.fontSize) || legacySize;
+        if (letterSizes.includes(pt)) element.style.fontSize = pt + 'pt';
+        element.style.color = style.color || node.getAttribute('color') || '';
+        if (style.fontWeight === 'bold' || Number(style.fontWeight) >= 600) element.style.fontWeight = 'bold';
+        if (style.fontStyle === 'italic') element.style.fontStyle = 'italic';
+        if (style.textDecorationLine.includes('underline')) element.style.textDecoration = 'underline';
+        const align = style.textAlign || node.getAttribute('align');
+        if (['left', 'center', 'right', 'justify'].includes(align)) element.style.textAlign = align;
+        copy(node, element);
+        destination.append(element);
+      }
+    }
+    copy(source.content, result);
+    if (values) {
+      const walker = document.createTreeWalker(result, NodeFilter.SHOW_TEXT);
+      const offsets = [];
+      let offset = 0;
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        offsets.push({node, start:offset, end:offset + node.length});
+        offset += node.length;
+      }
+      for (const match of [...result.textContent.matchAll(letterPlaceholder)].reverse()) {
+        const [token, field] = match;
+        if (!Object.hasOwn(values, field)) continue;
+        const start = offsets.find(item => item.end > match.index);
+        const endIndex = match.index + token.length;
+        const end = offsets.find(item => item.end >= endIndex);
+        const range = document.createRange();
+        range.setStart(start.node, match.index - start.start);
+        range.setEnd(end.node, endIndex - end.start);
+        range.deleteContents();
+        start.node.insertData(match.index - start.start, values[field]);
+      }
+    }
+    return result;
+  }
+  function readRichLetter() {
+    try {
+      const saved = localStorage.getItem(richLetterKey);
+      if (saved !== null) return letterContent(saved);
+    } catch {}
+    const result = document.createElement('div');
+    for (const line of readLetterTemplate().split(/\r?\n/)) {
+      const block = document.createElement('div');
+      block.append(line || document.createElement('br'));
+      result.append(block);
+    }
+    return result;
+  }
+
   function initialize(root) {
     const previewOverlay=root.getElementById('printPreview');
     root.querySelectorAll('.tab').forEach(button=>button.addEventListener('click',()=>{const openingUnits=button.dataset.page==='einheiten'&&!button.classList.contains('active');root.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b===button));root.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===button.dataset.page));if(button.dataset.page!=='abrechnung')previewOverlay.classList.remove('open');if(openingUnits)openUnitsPage();}));
@@ -2470,13 +2547,12 @@ Mit freundlichen Grüßen
        Abrechnungsergebnis: statement.result,
        Vermieter: contacts[Number(byId('billingLandlord').value)].slice(1, 3).filter(Boolean).join(' ')
       };
-      const letterText = readLetterTemplate().replace(/\{\{([^{}]+)\}\}/g,
-       (placeholder, key) => Object.hasOwn(values, key) ? values[key] : placeholder);
+      const letter = letterContent(readRichLetter().innerHTML, values);
       return [
        ['p', statement.doc.querySelector('.a4-footer p').textContent],
        ['p', [tenant, recipient[5], [recipient[6], recipient[7]].filter(Boolean).join(' ')].filter(Boolean).join('\n'), 'recipient'],
        ['h1', 'Betriebskostenabrechnung ' + byId('wizardYear').value],
-       ['p', letterText, 'letter-body']
+       ['div', letter.innerHTML, 'letter-body', 'formatted']
       ];
     }
     function reportTitle(report) {
@@ -2501,9 +2577,11 @@ Mit freundlichen Grüßen
     function reportPages(record) {
      const letter = document.createElement('section');
      letter.className = 'a4-page settlement-letter';
-     for (const [tag, content, className] of record.letter) {
-      const element = document.createElement(tag === 'h1' ? 'h1' : 'p');
-      element.textContent = content;
+     letter.lang = 'de';
+     for (const [tag, content, className, format] of record.letter) {
+      const element = document.createElement(format === 'formatted' ? 'div' : tag === 'h1' ? 'h1' : 'p');
+      if (format === 'formatted') element.append(...letterContent(content).childNodes);
+      else element.textContent = content;
       if (className) element.className = className;
       letter.append(element);
      }
@@ -2564,6 +2642,7 @@ Mit freundlichen Grüßen
      const style = printDocument.createElement('style');
      style.textContent = styles.replaceAll(':host{', ':root{') + `
       @page { size: A4 portrait; margin: 12mm; }
+      @page settlement-letter { size: A4 portrait; margin: 20mm; }
       body { margin: 0; background: white; }
       .a4-page.tenant-doc, .a4-page.landlord-doc, .a4-page.settlement-letter {
        display: block; position: static; width: auto; height: auto; min-height: 0;
@@ -2573,9 +2652,10 @@ Mit freundlichen Grüßen
       .a4-footer { position: static; margin-top: 8mm; }
       thead { display: table-header-group; }
       tr { break-inside: avoid; }
-      .settlement-letter { font-size: 11pt; }
+      .settlement-letter { page: settlement-letter; font-size: 11pt; }
       .settlement-letter .recipient { margin-block: 16mm; white-space: pre-line; }
-      .settlement-letter .letter-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+      .settlement-letter .letter-body { white-space: pre-wrap; hyphens: auto; overflow-wrap: anywhere; }
+      .settlement-letter div.letter-body { white-space: normal; }
       .a4-table { font-size: 9pt; }
       .a4-table th { font-size: inherit; }
      `;
@@ -2600,11 +2680,12 @@ Mit freundlichen Grüßen
     }
     async function createSettlementPdf(statement) {
      const {year, leaseId, tenantId, unitId} = statement;
-     const title = reportTitle(statement);
-     const letter = statement.letter.map(([, value]) => value);
-     const copy = restoreReportNode(statement.report);
-     const [{PDFDocument, StandardFonts}, records] = await Promise.all([
-      loadSettlementPdfLibrary(), heatingRecords()
+     const title = statement.report ? reportTitle(statement) : 'Anschreiben – Vorschau';
+     const letter = statement.letter;
+     const [{PDFDocument, StandardFonts, rgb}, records, german] = await Promise.all([
+      loadSettlementPdfLibrary(), statement.report ? heatingRecords() : [],
+      letter.some(([, , , format]) => format === 'formatted')
+       ? import('https://cdn.jsdelivr.net/npm/hyphen@1.10.6/de-1996/+esm') : null
      ]);
      const pdf = await PDFDocument.create();
      pdf.setTitle(title);
@@ -2635,10 +2716,14 @@ Mit freundlichen Grüßen
       }
       return lines;
      }
-     function line(text, size = 10, face = font) {
-      for (const value of wrap(text, size, face, 495)) {
-       if (y < 52) newPage();
-       if (value) page.drawText(value, {x:50, y, size, font:face});
+     const letterMargin = 20 * 72 / 25.4;
+     function line(text, size = 10, face = font, margin = 50) {
+      for (const value of wrap(text, size, face, page.getWidth() - 2 * margin)) {
+       if (y < margin + size) {
+        newPage();
+        y = page.getHeight() - margin - size;
+       }
+       if (value) page.drawText(value, {x:margin, y, size, font:face});
        y -= size + 4;
       }
      }
@@ -2681,14 +2766,153 @@ Mit freundlichen Grüßen
       if (subtotal) line([...subtotal.cells].map(cell => cell.textContent).join('  '), 10, bold);
       y -= 12;
      }
+     async function drawFormattedLetter(html) {
+      const margin = letterMargin;
+      const width = page.getWidth() - 2 * margin;
+      const faces = {};
+      await Promise.all(Object.values(letterFonts).flatMap(family =>
+       ['', 'Bold', 'Italic', 'BoldItalic'].map(async variant => {
+        let name = family + variant;
+        if (family !== 'TimesRoman') name = name.replace('Italic', 'Oblique');
+        faces[family + variant] = await pdf.embedFont(StandardFonts[name]);
+       })));
+      let runs = [], pending = [], align = 'left', indent = 0;
+      const base = {family:'Helvetica', size:11, bold:false, italic:false, underline:false, color:rgb(0, 0, 0)};
+      const measure = items => items.reduce((sum, item) => sum + item.width, 0);
+      function run(text, style) {
+       const face = faces[style.family + (style.bold ? 'Bold' : '') + (style.italic ? 'Italic' : '')];
+       const value = Array.from(text, char => {
+        try { face.encodeText(char); return char; } catch { return '?'; }
+       }).join('');
+       return {...style, face, value, width:face.widthOfTextAtSize(value, style.size)};
+      }
+      function drawLine(last) {
+       while (runs.at(-1)?.value === ' ') runs.pop();
+       const size = Math.max(11, ...runs.map(item => item.size));
+       if (y - size < margin) {
+        newPage();
+        y = page.getHeight() - margin;
+       }
+       y -= size;
+       const spare = Math.max(0, width - indent - measure(runs));
+       const spaces = runs.filter(item => item.value === ' ').length;
+       const spacing = !last && align === 'justify' && spaces ? spare / spaces : 0;
+       let x = margin + indent + (align === 'right' ? spare : align === 'center' ? spare / 2 : 0);
+       for (const item of runs) {
+        page.drawText(item.value, {x, y, size:item.size, font:item.face, color:item.color});
+        if (item.underline) page.drawLine({start:{x,y:y-1}, end:{x:x+item.width,y:y-1}, thickness:0.6, color:item.color});
+        x += item.width + (item.value === ' ' ? spacing : 0);
+       }
+       y -= 4;
+       runs = [];
+      }
+      function placeWord() {
+       while (pending.length) {
+        const available = width - indent - measure(runs);
+        if (measure(pending) <= available) {
+         runs.push(...pending);
+         pending = [];
+         break;
+        }
+        const word = pending.map(item => item.value).join('');
+        const syllables = german.default.hyphenateSync(word).split('\u00ad');
+        function take(count) {
+         const left = [], right = [];
+         for (const item of pending) {
+          const split = Math.max(0, Math.min(count, item.value.length));
+          if (split) left.push(run(item.value.slice(0, split), item));
+          if (split < item.value.length) right.push(run(item.value.slice(split), item));
+          count -= split;
+         }
+         return [left, right];
+        }
+        let split = null;
+        for (let n = syllables.length - 1; n > 0; n--) {
+         const [left, right] = take(syllables.slice(0, n).join('').length);
+         const dash = run('-', left.at(-1));
+         if (measure(left) + dash.width <= available) {
+          split = [[...left, dash], right];
+          break;
+         }
+        }
+        if (split) {
+         runs.push(...split[0]);
+         pending = split[1];
+        } else if (!runs.length) {
+         let count = word.length - 1;
+         split = take(count);
+         while (count > 1 && measure(split[0]) > available) split = take(--count);
+         runs.push(...split[0]);
+         pending = split[1];
+        }
+        drawLine(false);
+       }
+      }
+      function walk(node, inherited) {
+       if (node.nodeType === Node.TEXT_NODE) {
+        for (const token of node.data.split(/(\s+)/).filter(Boolean)) {
+         if (/^\s+$/.test(token)) {
+          placeWord();
+          if (runs.length && runs.at(-1).value !== ' ') runs.push(run(' ', inherited));
+         } else pending.push(run(token, inherited));
+        }
+        return;
+       }
+       const {style} = node;
+       const color = style.color.match(/\d+/g);
+       const format = {
+        family:letterFonts[style.fontFamily.replace(/["']/g, '')] || inherited.family,
+        size:parseFloat(style.fontSize) || inherited.size,
+        bold:node.matches('b,strong') || style.fontWeight === 'bold' || inherited.bold,
+        italic:node.matches('i,em') || style.fontStyle === 'italic' || inherited.italic,
+        underline:node.matches('u') || style.textDecorationLine.includes('underline') || inherited.underline,
+        color:color ? rgb(...color.slice(0, 3).map(value => Number(value) / 255)) : inherited.color
+       };
+       if (node.matches('br')) {
+        placeWord();
+        drawLine(true);
+        return;
+       }
+       const block = node.matches('div,p,li,ol,ul');
+       const previousAlign = align, previousIndent = indent;
+       if (block) {
+        placeWord();
+        if (runs.length) drawLine(true);
+        align = style.textAlign || align;
+        if (node.matches('li')) {
+         indent += 14;
+         const list = node.parentElement;
+         const marker = list.matches('ol') ? ([...list.children].indexOf(node) + 1) + '. ' : '• ';
+         runs.push(run(marker, format));
+        }
+       }
+       for (const child of node.childNodes) walk(child, format);
+       if (block) {
+        placeWord();
+        if (runs.length) drawLine(true);
+        align = previousAlign;
+        indent = previousIndent;
+       }
+      }
+      y = Math.min(y, page.getHeight() - margin);
+      for (const node of letterContent(html).childNodes) walk(node, base);
+      placeWord();
+      if (runs.length) drawLine(true);
+     }
      if (letter.length) {
       newPage();
-      letter.forEach((value, index) => {
-       line(value, index === 2 ? 16 : 11, index === 2 ? bold : font);
-       y -= 10;
-      });
+      y = page.getHeight() - letterMargin - 11;
+      for (const [tag, value, , format] of letter) {
+       if (format === 'formatted') await drawFormattedLetter(value);
+       else {
+        line(value, tag === 'h1' ? 16 : 11, tag === 'h1' ? bold : font, letterMargin);
+        y -= 10;
+       }
+      }
      }
+     if (!statement.report) return new Blob([await pdf.save()], {type:'application/pdf'});
      newPage();
+     const copy = restoreReportNode(statement.report);
      for (const element of copy.querySelectorAll('.a4-head h2, .a4-head p, .a4-meta, .tenant-content > *, .a4-note, .a4-footer p')) {
       if (element.matches('table')) {
        drawCosts(element);
@@ -2907,7 +3131,7 @@ Mit freundlichen Grüßen
      previewOverlay.scrollIntoView({block:'start'});
     });
     close.addEventListener('click', () => open.focus());
-    return startManual;
+    return {startManual, createSettlementPdf};
   }
 
   const entryActions = [
@@ -3046,12 +3270,39 @@ Mit freundlichen Grüßen
     const templates = document.createElement('section');
     templates.className = 'page';
     templates.id = 'vorlagen';
+    const formatting = [
+      ['bold', 'Fett', '<b>B</b>'], ['italic', 'Kursiv', '<i>I</i>'],
+      ['underline', 'Unterstrichen', '<u>U</u>'],
+      ...['Left', 'Center', 'Right', 'Full'].map((alignment, index) => [
+        'justify' + alignment, ['Linksbündig', 'Zentriert', 'Rechtsbündig', 'Blocksatz'][index],
+        '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4h16M2 12h16' +
+        ['M2 8h10M2 16h10', 'M5 8h10M5 16h10', 'M8 8h10M8 16h10', 'M2 8h16M2 16h16'][index] + '"/></svg>'
+      ]),
+      ['insertUnorderedList', 'Aufzählung', '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4h2M2 10h2M2 16h2M7 4h11M7 10h11M7 16h11"/></svg>']
+    ];
     templates.innerHTML = `<article class="card">
-      <h3>Anschreiben</h3>
-      <div class="field">
-        <label for="settlementLetterTemplate">Text des Anschreibens</label>
-        <textarea id="settlementLetterTemplate" rows="12"></textarea>
+      <div class="entry-heading letter-template-heading">
+        <h3>Anschreiben</h3>
+        <button type="button" class="contact-edit letter-preview-button" aria-label="A4-PDF-Vorschau öffnen" title="A4-PDF-Vorschau">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>
+        </button>
       </div>
+      <div id="settlementLetterLabel">Text des Anschreibens</div>
+      <div class="letter-formatting" role="group" aria-label="Textformatierung">
+        <select aria-label="Schriftart" data-format="fontName">
+          <option value="" selected disabled>Schriftart</option>
+          ${Object.keys(letterFonts).map(name => `<option>${name}</option>`).join('')}
+        </select>
+        <select aria-label="Schriftgröße" data-format="fontSize">
+          <option value="" selected disabled>Schriftgröße</option>
+          ${letterSizes.map((size, index) => `<option value="${index + 1}">${size} pt</option>`).join('')}
+        </select>
+        ${formatting.map(([command, label, icon]) =>
+          `<button type="button" class="btn" data-format="${command}" aria-label="${label}" title="${label}">${icon}</button>`).join('')}
+        <input type="color" aria-label="Textfarbe" title="Textfarbe" data-format="foreColor">
+      </div>
+      <div id="settlementLetterTemplate" lang="de" contenteditable="true" role="textbox"
+        aria-multiline="true" aria-labelledby="settlementLetterLabel"></div>
       <p>Wähle ein Datenfeld aus, um es an der Cursorposition einzufügen.</p>
       <div class="actions letter-template-fields"></div>
       <div class="foot-actions">
@@ -3059,42 +3310,132 @@ Mit freundlichen Grüßen
         <button type="button" class="btn settlement-highlight">Vorlage speichern</button>
       </div>
     </article>`;
-    const editor = templates.querySelector('textarea');
+    const editor = templates.querySelector('[contenteditable]');
     const status = templates.querySelector('[role="status"]');
-    editor.value = readLetterTemplate();
+    editor.append(...readRichLetter().childNodes);
+    let lastRange;
+    function selection() {
+      return root.getSelection?.() || document.getSelection();
+    }
+    function rememberSelection() {
+      const current = selection();
+      if (current.rangeCount && editor.contains(current.getRangeAt(0).commonAncestorContainer)) {
+        lastRange = current.getRangeAt(0).cloneRange();
+      }
+    }
+    function formatLetter(command, value) {
+      editor.focus();
+      if (lastRange && editor.contains(lastRange.commonAncestorContainer)) {
+        const current = selection();
+        current.removeAllRanges();
+        current.addRange(lastRange);
+      }
+      document.execCommand(command, false, value);
+      rememberSelection();
+      status.textContent = '';
+    }
+    for (const event of ['input', 'pointerup', 'keyup', 'focusout']) {
+      editor.addEventListener(event, rememberSelection);
+    }
+    editor.addEventListener('paste', event => {
+      event.preventDefault();
+      rememberSelection();
+      formatLetter('insertText', event.clipboardData.getData('text/plain'));
+    });
+    editor.addEventListener('drop', event => event.preventDefault());
+    for (const control of templates.querySelectorAll('[data-format]')) {
+      control.addEventListener('pointerdown', event => {
+        rememberSelection();
+        if (control.matches('button')) event.preventDefault();
+      });
+      control.addEventListener(control.matches('button') ? 'click' : 'change', () => {
+        formatLetter(control.dataset.format, control.value);
+        if (control.matches('select')) control.selectedIndex = 0;
+      });
+    }
     for (const field of letterFieldNames) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'btn';
       button.textContent = field;
-      button.addEventListener('click', () => {
-        editor.setRangeText('{{' + field + '}}', editor.selectionStart, editor.selectionEnd, 'end');
-        editor.focus();
-        status.textContent = '';
+      button.addEventListener('pointerdown', event => {
+        rememberSelection();
+        event.preventDefault();
       });
+      button.addEventListener('click', () => formatLetter('insertText', '{{' + field + '}}'));
       templates.querySelector('.letter-template-fields').append(button);
     }
     editor.addEventListener('input', () => { status.textContent = ''; });
-    templates.querySelector('.foot-actions button').addEventListener('click', () => {
-      if (!editor.value.trim()) {
+    function validatedLetter() {
+      if (!editor.textContent.trim()) {
         status.textContent = 'Gib einen Text für das Anschreiben ein.';
         editor.focus();
-        return;
+        return null;
       }
-      const fields = [...editor.value.matchAll(/\{\{([^{}]+)\}\}/g)];
-      const unknown = fields.find(([, field]) => !letterFieldNames.includes(field));
+      const unknown = [...editor.textContent.matchAll(letterPlaceholder)]
+        .find(([, field]) => !letterFieldNames.includes(field));
       if (unknown) {
         status.textContent = 'Unbekanntes Datenfeld: ' + unknown[1];
         editor.focus();
-        return;
+        return null;
       }
+      return letterContent(editor.innerHTML);
+    }
+    templates.querySelector('.foot-actions button').addEventListener('click', () => {
+      const letter = validatedLetter();
+      if (!letter) return;
       try {
-        localStorage.setItem(letterTemplateKey, editor.value);
+        localStorage.setItem(richLetterKey, letter.innerHTML);
         status.textContent = 'Vorlage in diesem Browser gespeichert.';
       } catch {
         status.textContent = 'Vorlage konnte nicht gespeichert werden.';
       }
     });
+    const letterPreview = document.createElement('dialog');
+    letterPreview.className = 'letter-preview-dialog';
+    letterPreview.setAttribute('aria-labelledby', 'letterPreviewTitle');
+    letterPreview.innerHTML = `<div class="entry-heading"><h2 id="letterPreviewTitle">Anschreiben · A4-PDF</h2>
+      <button type="button" class="contact-edit">Schließen</button></div>
+      <iframe title="Anschreiben als A4-PDF"></iframe>`;
+    const previewButton = templates.querySelector('.letter-preview-button');
+    const previewFrame = letterPreview.querySelector('iframe');
+    let previewUrl;
+    letterPreview.querySelector('button').addEventListener('click', () => letterPreview.close());
+    letterPreview.addEventListener('close', () => {
+      previewFrame.removeAttribute('src');
+      URL.revokeObjectURL(previewUrl);
+      previewButton.focus();
+    });
+    previewButton.addEventListener('click', async () => {
+      const letter = validatedLetter();
+      if (!letter) return;
+      const values = {
+        Anrede:'Guten Tag Max Mustermann', Mieter:'Max Mustermann',
+        Abrechnungszeitraum:'01.01.2025 bis 31.12.2025', Abrechnungsjahr:'2025',
+        Wohnung:'Wohnung 1', Abrechnungsergebnis:'Ihr Guthaben beträgt 25,00 €.',
+        Vermieter:'Erika Musterfrau'
+      };
+      previewButton.disabled = true;
+      status.textContent = 'PDF-Vorschau wird erstellt …';
+      try {
+        const pdf = await createSettlementPdf({letter:[
+          ['p', values.Vermieter],
+          ['p', values.Mieter + '\nMusterstraße 1\n20095 Hamburg', 'recipient'],
+          ['h1', 'Betriebskostenabrechnung ' + values.Abrechnungsjahr],
+          ['div', letterContent(letter.innerHTML, values).innerHTML, 'letter-body', 'formatted']
+        ]});
+        status.textContent = '';
+        if (!settings.open) return;
+        previewUrl = URL.createObjectURL(pdf);
+        previewFrame.src = previewUrl;
+        letterPreview.showModal();
+      } catch {
+        status.textContent = 'PDF-Vorschau konnte nicht erstellt werden.';
+      } finally {
+        previewButton.disabled = false;
+      }
+    });
+    root.append(letterPreview);
     settingsPages.push(templates);
     const settingsBody=document.createElement('div');settingsBody.className='settings-body';
     for(const page of settingsPages)settingsBody.append(page);
@@ -3157,16 +3498,28 @@ Mit freundlichen Grüßen
       }
       .settlement-exit{padding:10px 20px 0;display:flex;align-items:center;justify-content:space-between}
       .settings-gear{padding:6px;color:var(--nic-green)}
-      .settings-dialog{width:min(1100px,94vw);max-height:90dvh;box-sizing:border-box;border:1px solid var(--nic-border);border-radius:16px;background:#fff;color:inherit;padding:20px;overflow:hidden}
-      .settings-dialog[open]{display:flex;flex-direction:column}
+      :is(.settings-dialog,.letter-preview-dialog){width:min(1100px,94vw);max-height:90dvh;box-sizing:border-box;border:1px solid var(--nic-border);border-radius:16px;background:#fff;color:inherit;padding:20px;overflow:hidden}
+      :is(.settings-dialog,.letter-preview-dialog)[open]{display:flex;flex-direction:column}
       .settings-dialog > .entry-heading,.settings-dialog > .settings-tabs{flex:none}
       .settings-body{flex:1 1 auto;min-height:0;overflow:auto;scrollbar-gutter:stable}
       .settings-dialog.settings-measuring .settings-body{flex:0 0 auto;overflow:visible}
-      .settings-dialog::backdrop{background:rgba(15,23,42,.35)}
+      :is(.settings-dialog,.letter-preview-dialog)::backdrop{background:rgba(15,23,42,.35)}
       .settings-dialog .entry-heading h2{margin:0}
       .settings-close{font-size:1.5em}
       .settings-close:is(:focus,:focus-visible,:active){outline:none;box-shadow:none;border-color:transparent}
       .settings-close:focus-visible{color:var(--nic-green);text-shadow:0 0 4px color-mix(in srgb,currentColor 45%,transparent)}
+      .letter-template-heading{margin-bottom:12px}
+      .letter-template-heading h3{margin:0}
+      .letter-preview-button{margin-inline-start:auto;display:grid;place-items:center;min-width:44px;min-height:44px}
+      .letter-preview-button svg,.letter-formatting svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6}
+      .letter-formatting{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-block:6px}
+      .letter-formatting :is(button,select,input){width:auto;height:44px;min-height:44px;font:inherit}
+      .letter-formatting button{display:grid;place-items:center;min-width:44px;padding:4px}
+      .letter-formatting input[type="color"]{width:44px;padding:4px;cursor:pointer}
+      #settlementLetterTemplate{width:100%;box-sizing:border-box;min-height:14em;padding:12px;border:1px solid var(--nic-border);border-radius:10px;font:inherit;hyphens:auto;overflow-wrap:anywhere}
+      .letter-preview-dialog{height:88dvh}
+      .letter-preview-dialog iframe{border:0;width:100%;flex:1;min-height:0;margin-top:12px}
+      .settlement-letter div.letter-body{white-space:normal;hyphens:auto}
       .settings-tabs{display:flex;flex-wrap:wrap;gap:16px;border-bottom:1px solid var(--nic-border);margin-top:12px}
       .settings-selected{color:var(--nic-green);border-bottom:3px solid var(--nic-green)}
       .settings-dialog .page{display:none;padding:16px 0 0}
@@ -3469,7 +3822,7 @@ Mit freundlichen Grüßen
       `;
       document.head.append(printStyle);
     }
-    const startManual = initialize(root);
+    const {startManual, createSettlementPdf} = initialize(root);
     savedWorkspace = workspace;
     placeWorkspace(host, workspace);
     const resizeWorkspace=()=>{if(workspace.isConnected){const top=Math.max(0,host.getBoundingClientRect().top+window.scrollY);host.style.setProperty('--settlement-top',top+'px');const shell=root.querySelector('.shell');if(shell){const shellTop=Math.max(0,shell.getBoundingClientRect().top+window.scrollY);shell.style.minHeight=Math.max(0,window.innerHeight-shellTop)+'px';}}};
