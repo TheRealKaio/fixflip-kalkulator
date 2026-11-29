@@ -33,7 +33,7 @@ Mit freundlichen Grüßen
   const logoIdPattern = /^[0-9a-f-]{36}$/;
   const logoAlignment = value => ['left', 'center', 'right'].includes(value) ? value : 'left';
   const letterLogoCss = `
-    .letter-logo { display:block; width:var(--logo-width); max-width:calc(100% - ${logoGapPx}px); height:auto; margin:0 0 ${logoGapPx}px; break-inside:avoid; }
+    .letter-logo { display:block; width:var(--logo-width); max-width:calc(100% - ${logoGapPx}px); height:40mm; object-fit:contain; object-position:top right; margin:0 0 ${logoGapPx}px; break-inside:avoid; }
     .letter-logo[data-align="left"] { float:left; margin-right:${logoGapPx}px; }
     .letter-logo[data-align="right"] { float:right; margin-left:${logoGapPx}px; }
     .letter-logo[data-align="center"] { clear:both; margin-inline:auto; }
@@ -143,7 +143,7 @@ Mit freundlichen Grüßen
   }
   const readLogo = id => logoTransaction('readonly', store => store.get(id));
   function logoSrc(image, logo) {
-    image.style.setProperty('--logo-width', logo.widthMm + 'mm');
+    image.style.setProperty('--logo-width', logoWidthMm + 'mm');
     // Use a data URL so print copies can display the image without sharing object URLs.
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -2936,15 +2936,17 @@ Mit freundlichen Grüßen
        const imageWidth = logo.widthMm * 72 / 25.4;
        const imageHeight = logo.heightMm * 72 / 25.4;
        const gap = logoGapPx * 72 / 96;
-       if (y - imageHeight < margin) nextLetterPage();
-       const spare = width - imageWidth;
-       const x = margin + (alignment === 'center' ? spare / 2 : alignment === 'right' ? spare : 0);
+       if (y - logoHeightMm * 72 / 25.4 < margin) nextLetterPage();
+       const reservedWidth = logoWidthMm * 72 / 25.4;
+       const reservedHeight = logoHeightMm * 72 / 25.4;
+       const spare = width - reservedWidth;
+       const x = margin + (alignment === 'center' ? spare / 2 : alignment === 'right' ? spare : 0) + reservedWidth - imageWidth;
        page.drawImage(logo.image, {x, y:y - imageHeight, width:imageWidth, height:imageHeight});
-       const bottom = y - imageHeight - gap;
+       const bottom = y - reservedHeight - gap;
        if (alignment === 'center') {
         y = bottom;
         logoFloat = null;
-       } else logoFloat = {align:alignment, bottom, space:imageWidth + gap};
+       } else logoFloat = {align:alignment, bottom, space:reservedWidth + gap};
       }
       const base = {family:'Helvetica', size:11, bold:false, italic:false, underline:false, color:rgb(0, 0, 0)};
       const measure = items => items.reduce((sum, item) => sum + item.width, 0);
@@ -3448,7 +3450,7 @@ Mit freundlichen Grüßen
     logoPage.id = 'logo';
     logoPage.innerHTML = `<article class="card">
       <h3>Logo</h3>
-      <p>JPG, PNG oder SVG bis 5 MB. Das Logo wird proportional auf maximal 70 × 40 mm angepasst.</p>
+      <p>JPG, PNG oder SVG bis 5 MB. Empfohlenes Bildformat: 413 × 236 px. Das Logo wird proportional auf maximal 70 × 40 mm angepasst.</p>
       <img class="letter-logo settings-logo-image" alt="Gespeichertes Logo" hidden>
       <p class="settings-logo-name" hidden></p>
       <input type="file" accept=".jpg,.jpeg,.png,.svg" hidden>
@@ -3549,6 +3551,38 @@ Mit freundlichen Grüßen
       selectedLogo?.classList.add('letter-logo-selected');
     }
     editor.addEventListener('click', event => selectLogo(event.target.closest('img[data-letter-logo]')));
+    const removeLogo = document.createElement('button');
+    removeLogo.type = 'button';
+    removeLogo.className = 'letter-logo-remove';
+    removeLogo.textContent = '×';
+    removeLogo.setAttribute('aria-label', 'Logo aus Vorlage entfernen');
+    removeLogo.hidden = true;
+    editor.parentElement.style.position = 'relative';
+    editor.after(removeLogo);
+    let hoveredLogo;
+    function showLogoRemove(image) {
+      hoveredLogo = image;
+      if (!image) { removeLogo.hidden = true; return; }
+      const box = image.getBoundingClientRect(), host = editor.parentElement.getBoundingClientRect();
+      const scale = host.width / editor.parentElement.offsetWidth || 1;
+      removeLogo.style.left = (box.right - host.left) / scale - 28 + 'px';
+      removeLogo.style.top = (box.top - host.top) / scale + 'px';
+      removeLogo.hidden = false;
+    }
+    editor.addEventListener('pointerover', event => {
+      const image = event.target.closest('img[data-letter-logo]');
+      if (image) showLogoRemove(image);
+    });
+    editor.addEventListener('pointerout', event => {
+      if (event.target === hoveredLogo && event.relatedTarget !== removeLogo) showLogoRemove(null);
+    });
+    removeLogo.addEventListener('pointerleave', event => {
+      if (event.relatedTarget !== hoveredLogo) showLogoRemove(null);
+    });
+    removeLogo.addEventListener('click', () => {
+      hoveredLogo?.remove(); selectLogo(null); showLogoRemove(null); lastRange = null;
+      status.textContent = '';
+    });
     const logoCommands = {justifyLeft:'left', justifyCenter:'center', justifyRight:'right'};
     insertLogo.addEventListener('pointerdown', event => {
       rememberSelection();
@@ -3563,7 +3597,7 @@ Mit freundlichen Grüßen
         image.alt = 'Logo';
         image.contentEditable = 'false';
         image.dataset.letterLogo = logo.id;
-        image.dataset.align = 'left';
+        image.dataset.align = 'right';
         await logoSrc(image, logo);
         image.id = 'letter-logo-' + crypto.randomUUID();
         formatLetter('insertHTML', image.outerHTML);
@@ -3800,6 +3834,8 @@ Mit freundlichen Grüßen
       ${letterLogoCss}
       .settings-logo-image[hidden]{display:none}
       .letter-logo-selected{outline:2px solid var(--nic-green);outline-offset:2px}
+      .letter-logo-remove{position:absolute;z-index:2;width:28px;height:28px;border:1px solid var(--nic-border);border-radius:5px;background:white;color:#b42318;font-size:22px;line-height:1;cursor:pointer}
+      .letter-logo-remove[hidden]{display:none}
       .settings-tabs{display:flex;flex-wrap:wrap;gap:16px;border-bottom:1px solid var(--nic-border);margin-top:12px}
       .settings-selected{color:var(--nic-green);border-bottom:3px solid var(--nic-green)}
       .settings-dialog .page{display:none;padding:16px 0 0}
