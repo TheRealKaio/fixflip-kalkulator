@@ -3511,34 +3511,62 @@ Mit freundlichen Grüßen
     logoPage.id = 'logo';
     logoPage.innerHTML = `<article class="card">
       <h3>Logo</h3>
-      <p>JPG, PNG oder SVG bis 5 MB. Empfohlenes Bildformat: 413 × 236 px. Das Logo wird proportional auf maximal 70 × 40 mm angepasst.</p>
-      <img class="letter-logo settings-logo-image" alt="Gespeichertes Logo" hidden>
+      <p>JPG, PNG oder SVG bis 5 MB. Empfohlenes Bildformat: 413 × 236 px. Das Logo wird proportional angepasst.</p>
+      <div class="settings-logo-preview" hidden><img class="letter-logo settings-logo-image" alt="Gespeichertes Logo" hidden><button type="button" class="settings-logo-remove" aria-label="Gespeichertes Logo löschen" title="Logo löschen">×</button></div>
       <p class="settings-logo-name" hidden></p>
       <input type="file" accept=".jpg,.jpeg,.png,.svg" hidden>
       <button type="button" class="btn settlement-highlight">Logo hochladen und speichern</button>
       <p role="status"></p>
     </article>`;
     const logoFile = logoPage.querySelector('input');
-    const logoUpload = logoPage.querySelector('button');
+    const logoUpload = logoPage.querySelector('.settlement-highlight');
+    const logoPreviewBox = logoPage.querySelector('.settings-logo-preview');
+    const logoRemove = logoPage.querySelector('.settings-logo-remove');
     const logoStatus = logoPage.querySelector('[role="status"]');
     const logoPreview = logoPage.querySelector('img');
     const logoName = logoPage.querySelector('.settings-logo-name');
     async function refreshSavedLogo() {
       const id = await readLogo('current');
       const logo = id && await readLogo(id);
-      if (!logo) return;
+      if (!logo) {
+        logoPreviewBox.hidden = true;
+        logoPreview.hidden = true;
+        logoPreview.removeAttribute('src');
+        logoName.hidden = true;
+        logoName.textContent = '';
+        insertLogo.disabled = true;
+        return;
+      }
       await logoSrc(logoPreview, logo);
+      logoPreviewBox.hidden = false;
       logoPreview.hidden = false;
       logoName.hidden = false;
       logoName.textContent = logo.name;
       insertLogo.disabled = false;
     }
+    logoRemove.addEventListener('click', async () => {
+      logoRemove.disabled = true;
+      logoUpload.disabled = true;
+      try {
+        // Preserve historical image blobs referenced by saved letters.
+        await logoTransaction('readwrite', store => store.delete('current'));
+        await refreshSavedLogo();
+        logoStatus.textContent = 'Logo entfernt.';
+        sizeSettings();
+      } catch (error) {
+        logoStatus.textContent = error.message || 'Das Logo konnte nicht gelöscht werden.';
+      } finally {
+        logoRemove.disabled = false;
+        logoUpload.disabled = false;
+      }
+    });
     logoUpload.addEventListener('click', () => logoFile.click());
     logoFile.addEventListener('change', async () => {
       const file = logoFile.files[0];
       logoFile.value = '';
       if (!file) return;
       logoUpload.disabled = true;
+      logoRemove.disabled = true;
       logoStatus.textContent = 'Logo wird gespeichert …';
       try {
         const logo = await prepareLogo(file);
@@ -3553,6 +3581,7 @@ Mit freundlichen Grüßen
         logoStatus.textContent = error.message || 'Das Logo konnte nicht gespeichert werden.';
       } finally {
         logoUpload.disabled = false;
+        logoRemove.disabled = false;
       }
     });
     const templates = document.createElement('section');
@@ -3894,7 +3923,11 @@ Mit freundlichen Grüßen
       .letter-preview-dialog iframe{border:0;width:100%;flex:1;min-height:0;margin-top:12px}
       .settlement-letter div.letter-body{white-space:normal;hyphens:auto}
       ${letterLogoCss}
-      .settings-logo-image[hidden]{display:none}
+      .settings-logo-preview{position:relative;width:fit-content;max-width:100%;margin:0 auto}
+      .settings-logo-preview[hidden],.settings-logo-image[hidden]{display:none}
+      .settings-logo-preview .settings-logo-image{display:block;margin:0;max-width:100%}
+      .settings-logo-remove{position:absolute;top:0;right:0;z-index:2;border:0;background:transparent;color:#b42318;font:inherit;font-size:24px;line-height:1;width:28px;height:28px;padding:0;cursor:pointer;text-shadow:0 0 3px white,0 0 5px white}
+      .settings-logo-remove:hover,.settings-logo-remove:focus-visible{color:#801b13}
       .letter-logo-selected{outline:2px solid var(--nic-green);outline-offset:2px}
       .letter-logo-remove{position:absolute;z-index:2;width:28px;height:28px;border:1px solid var(--nic-border);border-radius:5px;background:white;color:#b42318;font-size:22px;line-height:1;cursor:pointer}
       .letter-logo-remove[hidden]{display:none}
