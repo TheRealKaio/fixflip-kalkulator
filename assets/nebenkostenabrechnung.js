@@ -1128,6 +1128,7 @@ Mit freundlichen Grüßen
      heatingRecords().then(items=>{if(!docs.isConnected)return;appendHeatingDocuments(docs,items.filter(x=>x.tenantId===String(index)),()=>renderTenantSettlementHistory(index));}).catch(()=>{docs.textContent='Anlagen konnten nicht geladen werden.';});
     }
     function deleteArchivedSettlement(record,redraw){
+     if(settlementSending.has(record.id)){window.alert('Die Abrechnung wird gerade versendet.');return;}
      if(!window.confirm('Gespeicherte Mieterabrechnung '+record.year+' · '+record.unit+' wirklich löschen? Kontakte, Objekte, Einheiten, Mietverhältnisse und separat gespeicherte Heizkosten-PDFs bleiben erhalten.'))return;
      const next=settlementArchive.filter(r=>r.id!==record.id);
      if(next.length===settlementArchive.length){window.alert('Die gespeicherte Abrechnung ist nicht mehr vorhanden.');return;}
@@ -1136,6 +1137,40 @@ Mit freundlichen Grüßen
      renderTenantSettlementHistory(editingContact);
      notes.textContent='Gespeicherte Abrechnung gelöscht. Ein eventuell vorhandener Entwurf bleibt erhalten.';
      if(redraw)redraw();else if(activeWizardStep===4)renderSettlementList();
+    }
+    const settlementSending = new Set();
+    async function sendArchivedSettlement(record,redraw) {
+     if(settlementSending.has(record.id))return;
+     const current=settlementArchive.find(item=>item.id===record.id);
+     if(!current || current.savedAt!==record.savedAt){window.alert('Die Abrechnung wurde geändert. Bitte erneut auswählen.');return;}
+     const contact=record.tenantId != null ? contacts[Number(record.tenantId)] : null;
+     const recipient=contact?.[0]==='Mieter/in' ? String(contact[4]||'').trim() : '';
+     if(!recipient || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient)){window.alert('Bitte hinterlege eine gültige E-Mail-Adresse beim Mieter.');return;}
+     if(!window.confirm((current.sentAt?'Abrechnung erneut versenden?':'Abrechnung versenden?')+'\\nEmpfänger: '+recipient))return;
+     settlementSending.add(record.id);
+     try {
+      const api='/api/index.php?r=';
+      const me=await fetch(api+'me',{credentials:'same-origin',cache:'no-store'});
+      const session=await me.json();
+      if(!me.ok||!session.csrf)throw Error('Bitte zuerst anmelden.');
+      const pdf=await createSettlementPdf(current);
+      if(pdf.size>2900000)throw Error('Die Abrechnung mit Anlagen darf höchstens 2,9 MB groß sein.');
+      const bytes=new Uint8Array(await pdf.arrayBuffer());
+      let binary='';
+      for(let offset=0;offset<bytes.length;offset+=8192)binary+=String.fromCharCode(...bytes.subarray(offset,offset+8192));
+      const response=await fetch(api+'settlement-send',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-NIC-Request':'1','X-NIC-CSRF':session.csrf},body:JSON.stringify({recipient,subject:reportTitle(current),pdf:btoa(binary)})});
+      const result=await response.json();
+      if(!response.ok||result.smtpAccepted!==true||typeof result.sentAt!=='string')throw Error(result.error||'Der Versand konnte nicht bestätigt werden.');
+      const entries=JSON.parse(localStorage.getItem(archiveKey)||'[]');
+      const index=entries.findIndex(item=>item.id===current.id&&item.savedAt===current.savedAt);
+      if(index<0)throw Error('E-Mail versendet, aber die aktuelle Abrechnung wurde inzwischen geändert.');
+      entries[index]={...entries[index],sentAt:result.sentAt,sentTo:recipient};
+      try {localStorage.setItem(archiveKey,JSON.stringify(entries));}catch{throw Error('E-Mail versendet, aber der Versandstatus konnte nicht gespeichert werden.');}
+      settlementArchive=entries;
+      redraw();
+      window.alert('Die Abrechnung wurde vom Mailserver angenommen.');
+     }catch(error){window.alert(error.message||'Der Versand konnte nicht bestätigt werden.');}
+     finally{settlementSending.delete(record.id);}
     }
     function appendArchiveRow(container,link,record,redraw){
      const row=document.createElement('div');row.className='contact-row settlement-archive-row';
@@ -1157,6 +1192,16 @@ Mit freundlichen Grüßen
         downloadHeating({name: reportTitle(record) + '.pdf', pdf: await createSettlementPdf(record)});
        } catch (error) { window.alert(error.message || 'PDF konnte nicht erstellt werden.'); }
       });
+      if(record.tenantId != null && record.leaseId) {
+       addControl('➤','Abrechnung versenden',()=>sendArchivedSettlement(record,redraw));
+       const send=controls.lastElementChild;
+       send.textContent='';
+       const ns='http://www.w3.org/2000/svg';
+       const plane=document.createElementNS(ns,'svg');
+       plane.setAttribute('viewBox','0 0 24 24');plane.setAttribute('width','18');plane.setAttribute('height','18');plane.setAttribute('aria-hidden','true');
+       plane.setAttribute('fill','none');plane.setAttribute('stroke','currentColor');plane.setAttribute('stroke-width','1.7');plane.setAttribute('stroke-linejoin','round');plane.setAttribute('stroke-linecap','round');
+       const path=document.createElementNS(ns,'path');path.setAttribute('d','M22 2 9.5 14.5M22 2 15 22 9.5 14.5 2 9 22 2Z');plane.append(path);send.append(plane);
+      }
       row.append(controls);
      }
      if (redraw && record) {
@@ -2828,6 +2873,7 @@ Mit freundlichen Grüßen
       const matches = item => item.id === record.id || (record.leaseId && String(item.year) === record.year &&
        item.leaseId === record.leaseId && item.periodStart === record.periodStart && item.periodEnd === record.periodEnd);
       const previous = entries.find(matches);
+      if(previous && settlementSending.has(previous.id)){window.alert('Die Abrechnung wird gerade versendet.');return previous;}
       if (previous && settlementContent(previous) === settlementContent(record)) return previous;
       if (previous?.sentAt && !window.confirm('Diese Abrechnung wurde bereits versendet. Möchtest du eine Korrektur speichern?')) return previous;
       const corrected = !!(previous?.sentAt || previous?.version > 0);
