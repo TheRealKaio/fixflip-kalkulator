@@ -264,6 +264,18 @@ await uploadLogo('defekt.svg', Buffer.from('invalid'));
 await logoPage.getByText('Die Datei entspricht keinem gültigen Bild im gewählten Format.').waitFor();
 await uploadLogo('logo.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="green"/></svg>'));
 await logoPage.getByText('Logo in diesem Browser gespeichert.').waitFor();
+const logoBox = logoPage.locator('.settings-logo-preview');
+const logoZoom = logoPage.locator('.settings-logo-zoom');
+assert.deepEqual(await logoBox.evaluate(el => [getComputedStyle(el).width, getComputedStyle(el).height]), ['100px', '100px']);
+await logoZoom.click();
+assert.equal(await logoZoom.getAttribute('aria-expanded'), 'true');
+await logoZoom.click();
+assert.equal(await logoZoom.getAttribute('aria-expanded'), 'false');
+for (const [width, height] of [[414, 100], [200, 237]]) {
+ await uploadLogo('oversize.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '"><rect width="100%" height="100%" fill="red"/></svg>'));
+ await logoPage.getByText('Das Logo darf maximal 413 × 236 px groß sein.').waitFor();
+ assert.equal(await logoPage.locator('.settings-logo-name').textContent(), 'logo.svg');
+}
 await settings.getByRole('button', {name:'3. Vorlagen'}).click();
 const editor = settings.locator('#settlementLetterTemplate');
 await editor.press('Control+Home');
