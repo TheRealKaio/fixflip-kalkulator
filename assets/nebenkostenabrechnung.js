@@ -3155,13 +3155,14 @@ Mit freundlichen Grüßen
     function settlementContent(record) {
      return JSON.stringify([record.year,record.unit,record.objectName,record.tenantName,record.periodStart,record.periodEnd,record.objectId,record.unitId,record.tenantId,record.leaseId,record.letter,record.report]);
     }
-    function saveSettlementSnapshot(record) {
+    function saveSettlementSnapshot(record, onlyMissing = false) {
      try {
       const current = JSON.parse(localStorage.getItem(archiveKey) || '[]');
       const entries = Array.isArray(current) ? current : settlementArchive;
       const matches = item => item.id === record.id || (record.leaseId && String(item.year) === record.year &&
        item.leaseId === record.leaseId && item.periodStart === record.periodStart && item.periodEnd === record.periodEnd);
       const previous = entries.find(matches);
+      if (onlyMissing && previous?.report) return previous;
       if(previous && settlementSending.has(previous.id)){window.alert('Die Abrechnung wird gerade versendet.');return previous;}
       if (previous && settlementContent(previous) === settlementContent(record)) return previous;
       if (previous?.sentAt && !window.confirm('Diese Abrechnung wurde bereits versendet. Möchtest du eine Korrektur speichern?')) return previous;
@@ -3634,20 +3635,17 @@ Mit freundlichen Grüßen
     });
     downloadSettlement.disabled = true;
     byId('printPreviewButton').after(downloadSettlement, downloadStatus);
-    function fillYearlyPreview(timeline, index) {
-     yearlyDocument = null;
-     landlordMode = index < 0;
-     downloadSettlement.disabled = true;
+    function renderYearlyReport(doc, timeline, positions, index, interactive) {
+     let statement = null;
      const segment = timeline[index];
      const ownerId = byId('billingLandlord').value;
      const owner = ownerId === '' ? [] : contacts[Number(ownerId)] || [];
      const tenant = segment?.lease ? contacts[Number(segment.lease.tenantId)] || [] : [];
-     const doc = previewOverlay.querySelector('.tenant-doc');
+     const tenantContent = doc.querySelector('.tenant-content');
      prepareReportHeader(doc, segment ? 'Mietervorschau' : 'Vermieterübersicht · Mietverhältnisse und Leerstand');
      doc.querySelector('.a4-footer').children[0].textContent = ['Vermieter/in', ...owner.slice(1,8)].filter(Boolean).join(' · ');
      doc.querySelector('.a4-footer').children[1].textContent = owner.slice(8,12).filter(Boolean).join(' · ');
      tenantContent.replaceChildren();
-     const positions = yearlyPositions(timeline);
      const allocations = new Map(timeRelevantRows().map((row, index) => [row, positions[index]]));
      const targets = segment ? [[index, segment]] : timeline.entries();
      const billable = standardSections.filter(section => section.id === 'umlagefaehig');
@@ -3664,44 +3662,53 @@ Mit freundlichen Grüßen
        return shares ? germanMoney(shares[i] / 100).replace(' €','') : 'Offen';
       });
       if (!target.lease) continue;
-      const paymentKey = settlementPaymentKey(target.lease);
-      const paid = paidCents===null?'':(paidCents/100).toFixed(2).replace('.',',');
       const balance = totalCents === null || paidCents === null ? null : totalCents - paidCents;
-      const label = document.createElement('label');
-      label.textContent = 'Vorauszahlungen laut Mietkonditionen (€) · tatsächliche Zahlungen bei Abweichung korrigieren';
-      const amount = document.createElement('input');
-      amount.inputMode = 'decimal';
-      amount.placeholder = '0,00';
-      amount.value = paid;
-      label.append(amount);
-      const status = document.createElement('span');
-      status.setAttribute('role', 'status');
-      const save = action('Vorauszahlungen übernehmen', () => {
-       const value = amount.value.trim();
-       if (value && (cents(value) === null || cents(value) < 0)) {
-        status.textContent = 'Bitte einen Betrag mit zwei Nachkommastellen eingeben.';
-        return;
-       }
-       const previous = settlementPayments;
-       settlementPayments = {...previous, [paymentKey]: value};
-       if (!saveDraft(status, '')) {
-        settlementPayments = previous;
-        return;
-       }
-       fillYearlyPreview(timeline, index);
-      });
-      const editor = document.createElement('div');
-      editor.className = 'settlement-payment-editor';
-      editor.append(label, save, status);
-      if (segment) tenantContent.append(editor);
+      if (segment && interactive) {
+       const paymentKey = settlementPaymentKey(target.lease);
+       const paid = paidCents===null?'':(paidCents/100).toFixed(2).replace('.',',');
+       const label = document.createElement('label');
+       label.textContent = 'Vorauszahlungen laut Mietkonditionen (€) · tatsächliche Zahlungen bei Abweichung korrigieren';
+       const amount = document.createElement('input');
+       amount.inputMode = 'decimal';
+       amount.placeholder = '0,00';
+       amount.value = paid;
+       label.append(amount);
+       const status = document.createElement('span');
+       status.setAttribute('role', 'status');
+       const save = action('Vorauszahlungen übernehmen', () => {
+        const value = amount.value.trim();
+        if (value && (cents(value) === null || cents(value) < 0)) {
+         status.textContent = 'Bitte einen Betrag mit zwei Nachkommastellen eingeben.';
+         return;
+        }
+        const previous = settlementPayments;
+        settlementPayments = {...previous, [paymentKey]: value};
+        if (!saveDraft(status, '')) {
+         settlementPayments = previous;
+         return;
+        }
+        fillYearlyPreview(timeline, index);
+       });
+       const editor = document.createElement('div');
+       editor.className = 'settlement-payment-editor';
+       editor.append(label, save, status);
+       tenantContent.append(editor);
+      }
       if (segment && balance !== null && owner[0] === 'Vermieter/in' && tenant[0] === 'Mieter/in') {
-       yearlyDocument = {lease: target.lease, periodStart, periodEnd, doc,
+       statement = {lease: target.lease, periodStart, periodEnd, doc,
         result: (balance < 0 ? 'Ihr Guthaben beträgt ' : balance > 0 ? 'Ihre Nachzahlung beträgt ' : 'Der Saldo beträgt ') + germanMoney(Math.abs(balance) / 100) + '.'};
       }
      }
-     if (landlordMode) appendPositionTables(tenantContent, standardSections.filter(section => section.id !== 'umlagefaehig'));
+     if (index < 0) appendPositionTables(tenantContent, standardSections.filter(section => section.id !== 'umlagefaehig'));
+     doc.querySelector('.a4-note').textContent = (statement ? '' : 'Prüfvorschau. ') + 'Rundungsreste werden je Position den größten Cent-Bruchteilen zugeordnet.';
+     return statement;
+    }
+    function fillYearlyPreview(timeline, index) {
+     landlordMode = index < 0;
+     const doc = previewOverlay.querySelector('.tenant-doc');
+     const positions = yearlyPositions(timeline);
+     yearlyDocument = renderYearlyReport(doc, timeline, positions, index, true);
      downloadSettlement.disabled = !yearlyDocument;
-     doc.querySelector('.a4-note').textContent = (yearlyDocument ? '' : 'Prüfvorschau. ') + 'Rundungsreste werden je Position den größten Cent-Bruchteilen zugeordnet.';
      if (yearlyDocument) saveSettlementSnapshot(snapshotSettlement(yearlyDocument));
      if (landlordMode && positions.length) {
       const unit = billingUnitRecord();
@@ -3714,6 +3721,7 @@ Mit freundlichen Grüßen
       });
      }
      heatingPreview.replaceChildren();
+     const segment = timeline[index];
      if (segment?.lease) {
       const lease = segment.lease;
       const target = document.createElement('div');
@@ -3730,6 +3738,13 @@ Mit freundlichen Grüßen
       if (segment.lease) yearlyChoices.append(action(segmentLabel(segment), () => fillYearlyPreview(timeline, index)));
      });
      fillYearlyPreview(timeline, index);
+     const doc = previewOverlay.querySelector('.tenant-doc');
+     const positions = yearlyPositions(timeline);
+     for (const [tenantIndex, segment] of timeline.entries()) {
+      if (!segment.lease || tenantIndex === index) continue;
+      const statement = renderYearlyReport(doc.cloneNode(true), timeline, positions, tenantIndex, false);
+      if (statement) saveSettlementSnapshot(snapshotSettlement(statement), true);
+     }
      previewOverlay.classList.add('open');
     }
     previewModes.append(action('Vermietervorschau', () => { landlordMode = true; fillPreview(); }));
