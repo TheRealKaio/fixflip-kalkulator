@@ -384,6 +384,54 @@ if (pdfLibPath) {
  assert.deepEqual(cover.getSize(), {width:595.28, height:841.89});
  assert.equal(cover.node.Resources().lookup(PDFName.of('XObject')).keys().length, 1);
 }
+// New manual draft: the four groups use the same catalogue and allocation defaults.
+const manualPage=await browser.newPage();
+try {
+ manualPage.setDefaultTimeout(3500);
+ const manualErrors=[];
+ manualPage.on('pageerror',error=>manualErrors.push(error.message));
+ await manualPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')
+  ? {contentType:'text/javascript; charset=utf-8',body:source}
+  : {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+ await manualPage.addInitScript(()=>{
+  if(localStorage.getItem('nic-settlement-draft-v1'))return;
+  localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({
+   modelVersion:2,objects:[],units:[],leases:[],fields:{},rows:[],
+   contacts:[['Vermieter/in','Eva','Test','','','','','','','','','']]
+  }));
+ });
+ await manualPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+ await manualPage.locator('#billingLandlord').waitFor({state:'attached'});
+ await manualPage.evaluate(()=>{
+  const root=document.querySelector('[data-settlement]').shadowRoot;
+  const values={objectName:'Neue WEG',billingObjectUnits:'10',billingObjectArea:'1000',billingObjectShare:'1000',reviewUnit:'A',billingUnitArea:'100',billingUnitShare:'100',billingLandlord:'0',wizardYear:'2025',wizardFrom:'2025-01-01',wizardTo:'2025-12-31'};
+  for(const [id,value] of Object.entries(values))root.getElementById(id).value=value;
+ });
+ await manualPage.locator('[data-panel="1"] [data-next]').click();
+ const rows=manualPage.locator('.review-position-row');
+ await rows.first().waitFor({state:'attached'});
+ assert.deepEqual(await rows.evaluateAll(nodes=>Object.fromEntries([...new Set(nodes.map(n=>n.dataset.category))].map(k=>[k,nodes.filter(n=>n.dataset.category===k).length]))),{umlagefaehig:20,nicht_umlagefaehig:11,ruecklage:1,einnahmen:5});
+ assert.ok(await rows.evaluateAll(nodes=>nodes.every(n=>!n.querySelector('.review-money').value&&!n.querySelector('.review-result').value)));
+ const heating=rows.filter({has:manualPage.locator('.review-position[value="Heizung – Grundkosten"]')});
+ assert.equal(await heating.locator('.review-key').inputValue(),'Wohnfläche');
+ assert.equal(await heating.locator('.review-base').inputValue(),'1000');
+ assert.equal(await heating.locator('.review-share').inputValue(),'100');
+ await heating.locator('.review-money').fill('1000');
+ assert.equal(await heating.locator('.review-result').inputValue(),'100,00');
+ const removed=rows.filter({has:manualPage.locator('.review-position[value="Gartenpflege"]')});
+ await removed.locator('.remove-position').click();
+ await manualPage.locator('.wizard-step').nth(1).click();
+ await manualPage.locator('#billingUnitArea').evaluate(el=>el.value='200');
+ await manualPage.locator('[data-panel="1"] [data-next]').click();
+ assert.equal(await rows.count(),36);
+ assert.equal(await heating.locator('.review-money').inputValue(),'1000');
+ assert.equal(await heating.locator('.review-result').inputValue(),'200,00');
+ await manualPage.reload();
+ await manualPage.locator('.wizard-step').nth(2).click();
+ assert.equal(await rows.count(),36);
+ assert.equal(await heating.locator('.review-result').inputValue(),'200,00');
+ assert.deepEqual(manualErrors,[]);
+} finally {await manualPage.close();}
 assert.deepEqual(pageErrors, []);
 console.log('Browser: gespeicherte Mietdaten, Auswahl gesperrt, Leerstand, getrennte Vorschau, Vorauszahlung Druck/PDF, CSV-Übernahme, PDF-Fehlerfall, Logo-Upload und Layout bei drei Breiten geprüft.');
 } finally {await browser.close();}
