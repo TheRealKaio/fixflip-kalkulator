@@ -55,7 +55,7 @@ Mit freundlichen Grüßen
   const logoIdPattern = /^[0-9a-f-]{36}$/;
   const logoAlignment = value => ['left', 'center', 'right'].includes(value) ? value : 'left';
   const letterLogoCss = `
-    .letter-logo { display:block; width:var(--logo-width); max-width:calc(100% - ${logoGapPx}px); height:40mm; object-fit:contain; object-position:top right; margin:0 0 ${logoGapPx}px; break-inside:avoid; }
+    .letter-logo { display:block; width:var(--logo-width); max-width:calc(100% - ${logoGapPx}px); height:var(--logo-height,40mm); object-fit:contain; object-position:top right; margin:0 0 ${logoGapPx}px; break-inside:avoid; }
     .letter-logo[data-align="left"] { float:left; margin-right:${logoGapPx}px; }
     .letter-logo[data-align="right"] { float:right; margin-left:${logoGapPx}px; }
     .letter-logo[data-align="center"] { clear:both; margin-inline:auto; }
@@ -165,7 +165,8 @@ Mit freundlichen Grüßen
   }
   const readLogo = id => logoTransaction('readonly', store => store.get(id));
   function logoSrc(image, logo) {
-    image.style.setProperty('--logo-width', logoWidthMm + 'mm');
+    image.style.setProperty('--logo-width', logo.widthMm + 'mm');
+    image.style.setProperty('--logo-height', logo.heightMm + 'mm');
     // Use a data URL so print copies can display the image without sharing object URLs.
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -3043,9 +3044,9 @@ Mit freundlichen Grüßen
        const imageWidth = logo.widthMm * 72 / 25.4;
        const imageHeight = logo.heightMm * 72 / 25.4;
        const gap = logoGapPx * 72 / 96;
-       if (y - logoHeightMm * 72 / 25.4 < margin) nextLetterPage();
-       const reservedWidth = logoWidthMm * 72 / 25.4;
-       const reservedHeight = logoHeightMm * 72 / 25.4;
+       if (y - imageHeight < margin) nextLetterPage();
+       const reservedWidth = imageWidth;
+       const reservedHeight = imageHeight;
        const spare = width - reservedWidth;
        const x = margin + (alignment === 'center' ? spare / 2 : alignment === 'right' ? spare : 0) + reservedWidth - imageWidth;
        page.drawImage(logo.image, {x, y:y - imageHeight, width:imageWidth, height:imageHeight});
@@ -3974,7 +3975,8 @@ Mit freundlichen Grüßen
       :is(.letter-preview-button,.letter-preview-dialog .entry-heading > button,#closePreview):is(:focus,:active){outline:none!important;box-shadow:none!important}
       :is(.letter-preview-button,.letter-preview-dialog .entry-heading > button,#closePreview):focus-visible{outline:none!important;text-decoration:underline;text-underline-offset:4px;color:var(--nic-green)}
       .letter-preview-button:focus-visible svg{filter:drop-shadow(0 0 2px currentColor)}
-      .letter-preview-dialog .entry-heading > button{margin-inline-start:auto;border:0!important;background:transparent!important;box-shadow:none!important;font-weight:700}
+      .letter-preview-dialog .entry-heading > button{margin-inline-start:auto;border:0!important;background:transparent!important;box-shadow:none!important;outline:0!important;font-weight:700}
+      .letter-preview-dialog .entry-heading > button:is(:focus,:focus-visible,:active){outline:0!important;box-shadow:none!important;border:0!important;text-decoration:none;color:var(--nic-green);text-shadow:0 0 4px color-mix(in srgb,currentColor 35%,transparent)}
       .letter-preview-button svg,.letter-formatting svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6}
       .letter-template-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19em),1fr));gap:8px}
       .letter-template-fields :is(select,button){width:100%;height:44px;min-width:0;font:inherit}
