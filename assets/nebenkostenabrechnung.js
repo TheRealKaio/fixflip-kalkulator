@@ -227,6 +227,7 @@ Mit freundlichen Grüßen
     const wizardSteps=[...root.querySelectorAll('.wizard-step')];
     const wizardPanels=[...root.querySelectorAll('.wizard-panel')];
     function setWizardStep(index, moveFocus=false){
+     if(activeWizardStep===2&&index>2)wizardPanels[2].classList.add('review-confirmations-collapsed');
      activeWizardStep=Math.max(0,Math.min(4,index));
      if(activeWizardStep!==4)previewOverlay.classList.remove('open');
      wizardSteps.forEach((button,i)=>{
@@ -270,7 +271,6 @@ Mit freundlichen Grüßen
     root.querySelectorAll('[data-next]').forEach(button=>button.addEventListener('click',()=>{
      if(!entryMode&&activeWizardStep===0)setEntryMode('upload');
      else if(activeWizardStep!==1||saveBillingMasterData()){
-      if(activeWizardStep===2)wizardPanels[2].classList.add('review-confirmations-collapsed');
       setWizardStep(activeWizardStep+1,true);
      }
     }));
@@ -343,6 +343,9 @@ Mit freundlichen Grüßen
        money.className = 'position-money-field';
        control.before(money);
        money.append(control);
+      }
+      if(!cell.classList.contains('position-action-cell')){
+       const slot=document.createElement('div');slot.className='review-confirmation-slot';cell.append(slot);
       }
      }
      return tr;
@@ -494,7 +497,8 @@ Mit freundlichen Grüßen
     const byId = id => root.getElementById(id);
     
     function flagReviewField(input) {
-     if (input.nextElementSibling?.classList.contains('confirm-review-field')) return;
+     const slot=input.closest('td')?.querySelector('.review-confirmation-slot');
+     if(!slot||slot.querySelector('.confirm-review-field'))return;
      input.setAttribute('aria-invalid', 'true');
      const label = input.getAttribute('aria-label');
      const button = action('Geprüft', () => {
@@ -509,7 +513,7 @@ Mit freundlichen Grüßen
      button.classList.add('confirm-review-field');
      button.setAttribute('aria-label', label + ' mit dem Original abgeglichen');
      button.title = 'Nach dem Abgleich mit dem Original bestätigen';
-     input.after(button);
+     slot.append(button);
     }
     
     const positionFields = ['position','key','money','base','share','result'];
@@ -594,7 +598,7 @@ Mit freundlichen Grüßen
         if(!saveDraft(status,'')){object.ocrPositionAliases=previous;return;}
        }
        if(select.value)input.value=select.value;
-       input.removeAttribute('aria-invalid');row.querySelector('.confirm-review-field')?.remove();
+       input.removeAttribute('aria-invalid');input.closest('td')?.querySelector('.confirm-review-field')?.remove();
        input.dispatchEvent(new Event('change',{bubbles:true}));dlg.close();
       });
       dlg.append(heading,original,select,label,status,apply,action('Abbrechen',()=>dlg.close()));
@@ -4011,7 +4015,10 @@ Mit freundlichen Grüßen
       .position-note:has(.review-note:not(:placeholder-shown)) .position-note-toggle,.position-note-toggle:hover{background:var(--nic-settlement-surface);border-color:var(--nic-green)}
       .position-note .review-note{position:absolute;z-index:20;top:calc(100% + 6px);right:0;width:245px;max-width:calc(100vw - 40px);padding:10px;border:1px solid var(--nic-border);border-radius:8px;background:#fff;box-shadow:var(--nic-shadow);font:inherit}
       .position-note .review-note[hidden]{display:none!important}
-      .review-confirmations-collapsed td:not(:focus-within) .confirm-review-field{display:none}
+      #unitReviewTable .review-confirmation-slot{height:32px;min-height:32px;box-sizing:border-box;padding-top:4px;min-width:0}
+      #unitReviewTable .review-confirmation-slot .confirm-review-field{height:28px;min-height:0;max-width:100%;box-sizing:border-box;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
+      .review-confirmations-collapsed .confirm-review-field{visibility:hidden;pointer-events:none}
+      .position-table .review-position-row td.position-action-cell{vertical-align:top}
       .position-money-field{position:relative;min-width:0}
       .position-money-field::after{content:'€';position:absolute;inset-inline-end:12px;top:calc(var(--nic-review-field-height) / 2);transform:translateY(-50%);color:var(--nic-muted);pointer-events:none;font-size:var(--nic-subtext-font-size,14px)}
       .position-money-field .review-input{padding-inline-end:32px;text-align:right}
