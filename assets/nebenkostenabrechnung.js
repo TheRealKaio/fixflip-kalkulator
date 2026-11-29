@@ -229,6 +229,7 @@ Mit freundlichen Grüßen
     const tenantContent=previewOverlay?.querySelector('.tenant-content');
     let activeWizardStep=0;
     let entryMode='';
+    let manualTemplatePrepared=false;
     const wizardSteps=[...root.querySelectorAll('.wizard-step')];
     const wizardPanels=[...root.querySelectorAll('.wizard-panel')];
     function setWizardStep(index, moveFocus=false){
@@ -243,7 +244,13 @@ Mit freundlichen Grüßen
       button.setAttribute('aria-selected',i===activeWizardStep?'true':'false');
      });
      wizardPanels.forEach((panel,i)=>panel.classList.toggle('active',i===activeWizardStep));
-     if(activeWizardStep===2)refreshPositionAllocations();
+     if(activeWizardStep===2){
+      if(entryMode==='manual'&&!manualTemplatePrepared){
+       prepareManualTemplate();
+       saveDraft(root.getElementById('billingMasterStatus'),'');
+      }
+      refreshPositionAllocations();
+     }
      if(activeWizardStep===3)renderTimeDistribution();
      if(activeWizardStep===4){updateHeatingPreview();renderSettlementList();}
      if (moveFocus) {
@@ -272,7 +279,14 @@ Mit freundlichen Grüßen
     root.getElementById('startManual')?.addEventListener('click', () => startManual());
     // The OCR handler alone controls the selected-file lifecycle and wizard navigation.
     root.getElementById('heaterUpload')?.addEventListener('click',()=>openHeatingDialog());
-    wizardSteps.forEach(button=>button.addEventListener('click',()=>{setWizardStep(Number(button.dataset.step))}));
+    wizardSteps.forEach(button=>button.addEventListener('click',()=>{
+      const next=Number(button.dataset.step);
+      if(entryMode==='manual'&&next>=2&&!manualTemplatePrepared){
+       if(!saveBillingMasterData()){setWizardStep(1);return;}
+       setWizardStep(2);
+      }
+      setWizardStep(next);
+     }));
     root.querySelectorAll('[data-next]').forEach(button=>button.addEventListener('click',()=>{
      if(!entryMode&&activeWizardStep===0)setEntryMode('upload');
      else if(activeWizardStep!==1||saveBillingMasterData()){
@@ -362,7 +376,26 @@ Mit freundlichen Grüßen
      const toggle=body.querySelector('[data-toggle-position-section="'+sectionId+'"]');
      if(toggle)toggle.setAttribute('aria-expanded',String(expanded));
     }
+    function prepareManualTemplate(){
+     // Keep existing/imported rows intact and never re-add deliberately removed rows.
+     if(!reviewRows().length){
+      const object=objectByName(byId('objectName').value);
+      for(const section of standardSections){
+       for(const label of section.positions){
+        const row=insertPosition(section.id,label);
+        const mapKey=section.id+'|'+normalizedLabel(label);
+        const key=object?.allocationMapping?.[mapKey]??defaultObjectKeys.get(mapKey);
+        if(allocationKeys.includes(key))row.querySelector('.review-key').value=key;
+        applyPositionAllocation(row);
+       }
+      }
+      setPositionSectionExpanded(standardSections[0].id,true);
+     }
+     manualTemplatePrepared=true;
+     updateSubtotals();
+    }
     function renderStandardTemplate(){
+     manualTemplatePrepared=false;
      const body=root.getElementById('positionTemplateBody');if(!body)return;body.innerHTML='';
      standardSections.forEach(section=>{
       const heading=document.createElement('tr');heading.className='group-row';
@@ -1715,7 +1748,7 @@ Mit freundlichen Grüßen
      const label=row.querySelector('.review-position').value;
      const object=objectByName(byId('objectName').value);
      const mapKey=row.dataset.category+'|'+normalizedLabel(label);
-     const mapped=object?(object.allocationMapping?.[mapKey]??defaultObjectKeys.get(mapKey)??''):'';
+     const mapped=object?.allocationMapping?.[mapKey]??defaultObjectKeys.get(mapKey)??'';
      const key=keyField.value==='Objektvorgabe'?mapped:keyField.value;
      const values=allocationValues(key);
      ['base','share'].forEach((name,i)=>{
@@ -2089,10 +2122,10 @@ Mit freundlichen Grüßen
      try {
       if(modelBlocked){status.textContent='Altdatenkonflikt: Speicherung gesperrt. Bitte Daten prüfen.';return false;}
       localStorage.setItem(storageKey, JSON.stringify({
-       modelVersion:2, objects:savedObjects, leases:savedLeases, settlementPayments,
+       modelVersion:2, objects:savedObjects, leases:savedLeases, settlementPayments, manualTemplatePrepared,
        fields: Object.fromEntries(draftFields.filter(field=>!field.id.startsWith('objectPositionKey')).map(field => [field.id, field.value])),
        references: Object.fromEntries(Object.entries(balanceFields).map(([key, fields]) => [key, fields.map(field => field.input.value)])),
-       contacts, units: savedUnits, rows: reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),ocrOriginal:row.dataset.ocrOriginal||'',ocrInitial:row.dataset.ocrInitial||'',note:row.querySelector('.review-note').value.trim()}])
+       contacts, units: savedUnits, rows: reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),ocrOriginal:row.dataset.ocrOriginal||'',ocrInitial:row.dataset.ocrInitial||'',note:row.querySelector('.review-note').value.trim(),autoFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.autoValue!==undefined),manualFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.manualValue),calculated:row.querySelector('.review-result').dataset.calculated==='true'}])
       }));
       status.textContent = message;
       return true;
@@ -2474,6 +2507,8 @@ Mit freundlichen Grüßen
      const saved = JSON.parse(localStorage.getItem(storageKey));
      if (saved) {
       settlementPayments = saved.settlementPayments || {};
+      manualTemplatePrepared=saved.manualTemplatePrepared===true;
+      if(manualTemplatePrepared)entryMode='manual';
       contacts = Array.isArray(saved.contacts) ? saved.contacts : [];
       savedUnits = Array.isArray(saved.units) ? saved.units : [];
       if(saved.modelVersion===2){savedObjects=Array.isArray(saved.objects)?saved.objects:[];savedLeases=Array.isArray(saved.leases)?saved.leases:[];}
@@ -2498,9 +2533,11 @@ Mit freundlichen Grüßen
       if (!Object.hasOwn(saved.fields,'billingLandlord')) byId('billingLandlord').value = byId('objectLandlord').value;
       byId('positionTemplateBody').querySelectorAll('.review-position-row').forEach(row => row.remove());
       for (const [block, values, flagged = [], timing = {}] of saved.rows) {
-       if(!values.slice(2).some(v=>String(v??'').trim())&&standardSections.find(section=>section.id===block)?.positions.includes(values[0]))continue;
+       if(!manualTemplatePrepared&&!values.slice(2).some(v=>String(v??'').trim())&&standardSections.find(section=>section.id===block)?.positions.includes(values[0]))continue;
        const row = insertPosition(block, '');
        positionFields.forEach((name, i) => row.querySelector('.review-' + name).value = values[i]);
+        for(const n of ['base','share']){const field=row.querySelector('.review-'+n);if(timing.autoFields?.includes(n))field.dataset.autoValue=field.value;if(timing.manualFields?.includes(n))field.dataset.manualValue='true';}
+        if(timing.calculated)row.querySelector('.review-result').dataset.calculated='true';
        row.dataset.timeBasis=timing.basis||'';row.dataset.timeMethod=timing.method||'';
        if(timing.meter)row.dataset.meter=JSON.stringify(timing.meter);
        row.querySelector('.review-note').value=typeof timing.note==='string'?timing.note.slice(0,500):'';
