@@ -53,7 +53,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   rechts entfernt die jeweiligen Mietkonditionen nach Bestätigung.
   „Mietanpassung hinzufügen“ steht rahmenlos am Ende der letzten Box.
 - Unter „Einheiten“ öffnet sich die nach Wohnungsbezeichnung alphabetisch erste gespeicherte Wohnung samt zugehörigem Objekt. Ohne gespeicherte Wohnungen öffnet sich das leere Erfassungsformular.
-- Unter „Beleg“ folgt auf die Überschrift ein Einleitungstext in der zentralen Admin-Grundschrift. Der Importstatus erscheint bei Bedarf darunter mit Abstand zur Aktionsleiste.
+- Unter „Beleg“ folgt auf die Überschrift ein Einleitungstext in der zentralen Admin-Grundschrift. Oberhalb des Einleitungstextes kommt eine zusätzliche Textzeilenhöhe Abstand hinzu, unterhalb zwei zusätzliche Textzeilenhöhen. Der Importstatus erscheint bei Bedarf darunter mit Abstand zur Aktionsleiste.
 - „Angaben“ in der Mieterabrechnung gliedert Objekt, Wohnung, Mieter und
   Vermieter in aufklappbare Bereiche mit Plus rechts neben dem Titel.
   Gespeicherte Objekt- und Wohnungsdaten können übernommen werden,
@@ -61,7 +61,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Verteilung und die eingebettete Vorschau wachsen im Dokumentfluss.
   Der gemeinsame Footer rückt mit und der Arbeitsbereich scrollt nicht separat.
 - Unter „Verteilung“ folgt auf die Überschrift ein Einleitungstext in der zentralen
-  Admin-Grundschrift. Name, Zeitraum, geleistete Vorauszahlung und Saldo stehen
+  Admin-Grundschrift. Wie unter „Beleg“ erhält er oberhalb eine und unterhalb zwei zusätzliche Textzeilenhöhen Abstand. Name, Zeitraum, geleistete Vorauszahlung und Saldo stehen
   in vier bündigen Spalten. Fehlende Beträge stehen als offen in der Übersicht.
   Das aktuell laufende Mietverhältnis ist in der Namensspalte gekennzeichnet.
 - Der Footer steht einmal als eigenes Element in `.app`, außerhalb von `main`.
@@ -521,3 +521,19 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 - Deutsche längere Fließtexte dürfen Blocksatz mit Silbentrennung verwenden, sofern Wortabstände und Lesbarkeit gut bleiben. Sehr schmale Ansichten gegebenenfalls linksbündig; Kurztexte, Feldlabels, Buttons, Listen und Zahlen nicht pauschal im Blocksatz.
 - Lesbarkeit und Touchbedienbarkeit gehen einer erzwungenen Einzeiligkeit vor. Testfälle: lange zusammengesetzte Wörter, Browserzoom, erhöhte Admin-Schriftgrößen, 320–430px Smartphonebreite, Hoch-/Querformat, iOS Safari und Android Chrome.
 - Neue Content-Bausteine für Text/Bild verwenden responsive Layoutcontainer, nicht HTML-Tabellen für reine Gestaltung.
+
+
+## Mietkaution und Vorauszahlungen
+- Mieterkontakte enthalten unter den Mietkonditionen ein separates, optionales Mietkautionsfeld mit zwei Nachkommastellen und zentraler Layout-Typografie. Die Kaution ist keine laufende Mietkondition.
+- Die Verteilung und Mietervorschau übernehmen die Betriebs- und Heizkostenvorauszahlungen aus dem zeitlich gültigen Mietkonditionenverlauf innerhalb des Abrechnungs- und Mietzeitraums. Teilmonate werden nach Kalendertagen anteilig berechnet; fehlende Konditionen bleiben offen. Tatsächliche abweichende Zahlungen können korrigiert werden. Kaltmiete und Kaution bleiben ausgeschlossen.
+
+- Unter „5. Mietervorschau“ erscheint der Einführungstext ohne farbige Box als Fließtext in der zentralen Admin-Grundschrift, mit einer zusätzlichen Zeilenhöhe oberhalb und zwei zusätzlichen Zeilenhöhen unterhalb, entsprechend „Beleg“ und „Verteilung“.
+
+- Alle fünf Schritte der Mieterabrechnung verwenden denselben Abstand zwischen Schrittüberschrift/Weiter-Aktion und folgendem Inhalt, entsprechend „Beleg“ (12 px Grundabstand plus eine Zeilenhöhe der Admin-Grundschrift). Einleitungstexte behalten zwei zusätzliche Zeilenhöhen darunter. Die aufklappbaren Positionsgruppen übernehmen Schriftfamilie, Größe, Gewicht, Zeilenhöhe und Textfarbe der Angaben-Reiter; Pluszeichen bleiben grün. Spaltenüberschriften der Positionstabelle sind linksbündig, Zahlenwerte behalten ihre Ausrichtung.
+
+## Vorschau und Positionsgruppen der Mieterabrechnung
+
+- Erfassungskacheln, aufgeklappte Positions- und Angabengruppen sowie Hoverflächen für neutrale Buttons verwenden das zarte Blau der Objekterfassung. Die Weiter-Aktionen behalten das vereinbarte Gelb.
+- Positionsgruppen verwenden „Weitere Position hinzufügen“, „Zwischensumme“ und „Gesamtsumme“. Die Prüfstatus-Tabelle ist linksbündig.
+- Unter Einstellungen → 3. Vorlagen lässt sich das Anschreiben mit Datenfeldern ändern. Druck und PDF-Download verwenden dieselbe Vorlage.
+- Beim Öffnen vollständiger Mietervorschauen wird je Mietverhältnis und Abrechnungszeitraum eine lokale Vorschau gespeichert. Die Vermieterübersicht wird je Einheit und Abrechnungszeitraum gespeichert. Dieselbe Vorschau wird bei erneutem Öffnen überschrieben. Die Liste bietet Vorschau, Druck, PDF-Download mit den zugeordneten Anlagen und Löschen. Die archivierte Einzelvorschau hat „Schließen“.

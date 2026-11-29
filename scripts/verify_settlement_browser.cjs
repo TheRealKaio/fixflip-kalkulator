@@ -22,7 +22,7 @@ await page.addInitScript(()=>{
  localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({
  modelVersion:2,objects:[{id:'o',fields:{propertyName:'Testobjekt',propertyUnits:'1'}}],
  units:[{id:'u',objectId:'o',name:'1'}],
- leases:[{id:'a',unitId:'u',tenantId:'0',start:'2024-01-01',end:'2024-02-29'},{id:'b',unitId:'u',tenantId:'1',start:'2024-04-01',end:''}],
+ leases:[{id:'a',unitId:'u',tenantId:'0',start:'2024-01-01',end:'2024-02-29',periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'10',heatingCosts:'5'}]},{id:'b',unitId:'u',tenantId:'1',start:'2024-04-01',end:'',periods:[{validFrom:'2024-04-01',coldRent:'600',operatingCosts:'20',heatingCosts:'10'}]}],
  fields:{objectName:'Testobjekt',reviewUnit:'1',wizardYear:'2024',wizardFrom:'2024-01-01',wizardTo:'2024-12-31',billingLandlord:'2'},
  rows:[['umlagefaehig',['Testkosten','Direktzuordnung','','','','366,00']]],
  contacts:[contact('Mieter/in','Anna'),contact('Mieter/in','Ben'),contact('Vermieter/in','Eva')],
@@ -70,6 +70,8 @@ await savedSettlements.waitFor({state:'visible'});
 assert.equal(await savedSettlements.getByRole('button',{name:/Abrechnungen (öffnen|schließen)/}).count(), 0);
 await savedSettlements.getByRole('button',{name:/Anna Test · Gespeicherte Vorschau/}).click();
 await page.getByText('Archivierte Vorschau Anna Test',{exact:true}).waitFor({state:'visible'});
+await page.getByRole('button',{name:'Schließen',exact:true}).filter({visible:true}).click();
+await page.getByText('Archivierte Vorschau Anna Test',{exact:true}).waitFor({state:'hidden'});
 await savedSettlements.waitFor({state:'visible'});
 const unexpectedDialogs = [];
 const dismissUnexpectedDialog = async dialog => {
@@ -89,7 +91,8 @@ let body=page.locator('.tenant-content');
 assert.match(await body.textContent(),/60,00.*31,00.*275,00/);
 await page.locator('.preview-overlay').getByRole('button',{name:/Anna Test ·/}).click();
 assert.doesNotMatch(await body.textContent(),/Ben/);
-await body.getByLabel('Tatsächlich erhaltene Vorauszahlungen (€)').fill('12,50');
+assert.equal(await body.getByLabel(/Vorauszahlungen laut Mietkonditionen/).inputValue(),'30,00');
+await body.getByLabel(/Vorauszahlungen laut Mietkonditionen/).fill('12,50');
 await body.getByRole('button',{name:'Vorauszahlungen übernehmen'}).click();
 assert.match(await body.textContent(),/Nachzahlung47,50/);
 await page.evaluate(() => {
@@ -121,21 +124,46 @@ async function verifyPrint(tenant, otherTenant) {
 async function verifyDownload(tenant, pages) {
  if (!pdfLibPath) return;
  const event = page.waitForEvent('download');
- await page.getByRole('button',{name:'PDF mit Anlagen herunterladen'}).click();
+ await page.locator('.preview-overlay').getByRole('button',{name:'PDF mit Anlagen herunterladen',exact:true}).click();
  const download = await event;
- assert.equal(download.suggestedFilename(), 'Betriebskostenabrechnung 2024 – ' + tenant + ' Test.pdf');
+ assert.equal(download.suggestedFilename(), 'Betriebskostenabrechnung 2024 – 1 – ' + tenant + ' Test.pdf');
  const pdf = await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await download.path()));
  assert.equal(pdf.getPageCount(), pages);
 }
 await verifyPrint('Anna', 'Ben');
 await verifyDownload('Anna', 4);
 await page.locator('.preview-overlay').getByRole('button',{name:/Ben Test ·/}).click();
-await body.getByLabel('Tatsächlich erhaltene Vorauszahlungen (€)').fill('250,00');
+assert.equal(await body.getByLabel(/Vorauszahlungen laut Mietkonditionen/).inputValue(),'270,00');
+await body.getByLabel(/Vorauszahlungen laut Mietkonditionen/).fill('250,00');
 await body.getByRole('button',{name:'Vorauszahlungen übernehmen'}).click();
 await verifyPrint('Ben', 'Anna');
 await verifyDownload('Ben', 2);
 await page.locator('.preview-overlay').getByRole('button',{name:/Anna Test ·/}).click();
 await page.locator('#closePreview').click();
+const archived = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
+assert.equal(archived.filter(record => record.leaseId === 'a').length, 1);
+assert.equal(archived.filter(record => record.leaseId === 'b').length, 1);
+assert.equal(archived.filter(record => record.tenantName === 'Vermieter gesamt').length, 1);
+const savedBen = savedSettlements.locator('.settlement-archive-row').filter({hasText:'Ben Test'});
+if (pdfLibPath) {
+ const owner = savedSettlements.locator('.settlement-archive-row').filter({hasText:'Vermieter gesamt'});
+ const [ownerPdf] = await Promise.all([
+  page.waitForEvent('download'),
+  owner.getByRole('button',{name:'Gespeichertes PDF mit Anlagen herunterladen'}).click()
+ ]);
+ assert.equal(ownerPdf.suggestedFilename(), 'Betriebskostenabrechnung 2024 – 1 – Vermieter gesamt.pdf');
+ assert.ok((await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await ownerPdf.path()))).getPageCount() > 0);
+ const [savedPdf] = await Promise.all([
+  page.waitForEvent('download'),
+  savedBen.getByRole('button',{name:'Gespeichertes PDF mit Anlagen herunterladen'}).click()
+ ]);
+ assert.equal(savedPdf.suggestedFilename(), 'Betriebskostenabrechnung 2024 – 1 – Ben Test.pdf');
+ assert.equal((await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await savedPdf.path()))).getPageCount(), 2);
+}
+await savedBen.getByRole('button',{name:'Vorschau öffnen'}).click();
+await page.locator('.settlement-archive .settlement-letter').waitFor({state:'visible'});
+assert.match(await page.locator('.settlement-archive .settlement-letter').textContent(), /Ben Test/);
+await page.getByRole('button',{name:'Schließen',exact:true}).filter({visible:true}).click();
 assert.equal(await page.locator('#saveSettlementDraft, #previewReady').count(), 0);
 assert.equal(await page.getByRole('button',{name:'Abrechnung lokal speichern',exact:true}).count(), 0);
 const readDraft = () => page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
@@ -194,6 +222,20 @@ await page.getByText('1 von 2 Seiten ausgewertet. 1 Positionen übernommen.',{ex
 const importedAmounts = await page.locator('.review-money').evaluateAll(fields => fields.map(field => field.value));
 assert.ok(importedAmounts.includes('84,50'));
 assert.ok(!importedAmounts.includes('999,00'));
+await page.locator('.settings-gear').click();
+const settings=page.locator('.settings-dialog');
+await settings.waitFor({state:'visible'});
+for(const width of [1440,768,390]){
+ await page.setViewportSize({width,height:900});
+ const before=await settings.boundingBox();
+ await settings.locator('[data-settings-page="schluessel"]').click();
+ const after=await settings.boundingBox();
+ assert.ok(Math.abs(before.height-after.height)<1,'Settings height changed at '+width);
+ assert.equal(await settings.locator('#schluessel > .page-head h2').evaluate(e=>getComputedStyle(e).visibility),'hidden');
+ await settings.locator('[data-settings-page="einstellungen"]').click();
+ assert.ok(Math.abs(before.height-(await settings.boundingBox()).height)<1);
+}
+await settings.locator('.settings-close').click();
 assert.deepEqual(pageErrors, []);
 console.log('Browser: gespeicherte Mietdaten, Auswahl gesperrt, Leerstand, getrennte Vorschau, Vorauszahlung Druck/PDF, CSV-Übernahme, PDF-Fehlerfall und Layout bei drei Breiten geprüft.');
 } finally {await browser.close();}
