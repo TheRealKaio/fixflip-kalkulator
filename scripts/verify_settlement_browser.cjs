@@ -124,7 +124,7 @@ async function verifyPrint(tenant, otherTenant) {
 async function verifyDownload(tenant, pages) {
  if (!pdfLibPath) return;
  const event = page.waitForEvent('download');
- await page.getByRole('button',{name:'PDF mit Anlagen herunterladen'}).click();
+ await page.locator('.preview-overlay').getByRole('button',{name:'PDF mit Anlagen herunterladen',exact:true}).click();
  const download = await event;
  assert.equal(download.suggestedFilename(), 'Betriebskostenabrechnung 2024 – 1 – ' + tenant + ' Test.pdf');
  const pdf = await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await download.path()));
@@ -143,7 +143,23 @@ await page.locator('#closePreview').click();
 const archived = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
 assert.equal(archived.filter(record => record.leaseId === 'a').length, 1);
 assert.equal(archived.filter(record => record.leaseId === 'b').length, 1);
+assert.equal(archived.filter(record => record.tenantName === 'Vermieter gesamt').length, 1);
 const savedBen = savedSettlements.locator('.settlement-archive-row').filter({hasText:'Ben Test'});
+if (pdfLibPath) {
+ const owner = savedSettlements.locator('.settlement-archive-row').filter({hasText:'Vermieter gesamt'});
+ const [ownerPdf] = await Promise.all([
+  page.waitForEvent('download'),
+  owner.getByRole('button',{name:'Gespeichertes PDF mit Anlagen herunterladen'}).click()
+ ]);
+ assert.equal(ownerPdf.suggestedFilename(), 'Betriebskostenabrechnung 2024 – 1 – Vermieter gesamt.pdf');
+ assert.ok((await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await ownerPdf.path()))).getPageCount() > 0);
+ const [savedPdf] = await Promise.all([
+  page.waitForEvent('download'),
+  savedBen.getByRole('button',{name:'Gespeichertes PDF mit Anlagen herunterladen'}).click()
+ ]);
+ assert.equal(savedPdf.suggestedFilename(), 'Betriebskostenabrechnung 2024 – 1 – Ben Test.pdf');
+ assert.equal((await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await savedPdf.path()))).getPageCount(), 2);
+}
 await savedBen.getByRole('button',{name:'Vorschau öffnen'}).click();
 await page.locator('.settlement-archive .settlement-letter').waitFor({state:'visible'});
 assert.match(await page.locator('.settlement-archive .settlement-letter').textContent(), /Ben Test/);
