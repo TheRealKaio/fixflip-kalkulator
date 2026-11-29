@@ -3526,7 +3526,7 @@ Mit freundlichen Grüßen
       .settings-dialog .page{display:none;padding:16px 0 0}
       .settings-dialog .page.settings-active{display:block}
       #schluessel .object-switcher{margin:0 0 12px}
-      #keyObjectSelect{width:100%}
+      #keyObjectSelect{width:100%;font-weight:700}
       .settlement-exit-button,.add-rent-period{border:0;background:transparent;text-decoration:none;cursor:pointer;text-align:left}
       .settlement-exit-button{display:inline-flex;align-items:center;gap:8px;padding:6px 0;color:var(--nic-ink);font-size:max(16px,var(--nic-body-font-size,16px));font-weight:700}
       .settlement-exit-button span{font-size:1.25em;line-height:1}
@@ -3555,6 +3555,8 @@ Mit freundlichen Grüßen
       .billing-contact-select-line .contact-edit{white-space:nowrap;text-decoration:none;background:transparent;border:0;box-shadow:none}
       .allocation-mapping-group{min-width:0;grid-column:1/-1}
       .allocation-mapping-group > .form-grid{padding-top:8px;min-width:0}
+      .allocation-mapping-group > summary{font-weight:400}
+      .allocation-mapping-group > summary::after{font-weight:700}
       .allocation-mapping-group > summary:hover{ text-shadow:0 -2px 5px color-mix(in srgb,currentColor 35%,transparent);box-shadow:none;background:transparent }
       .billing-group summary::after{content:'+';margin-inline-start:auto;flex:none;color:var(--nic-green)}
       .billing-group[open] summary::after{content:'−'}

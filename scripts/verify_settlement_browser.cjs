@@ -243,6 +243,10 @@ for(const width of [1440,768,390]){
   assert.ok(Math.abs(before.height-(await settings.boundingBox()).height)<1,'Settings height changed at '+width);
   if (id === 'schluessel') {
    const select = await settings.locator('#keyObjectSelect').boundingBox();
+   assert.equal(await settings.locator('#keyObjectSelect').evaluate(el => getComputedStyle(el).fontWeight), '700');
+   assert.deepEqual(await settings.locator('.allocation-mapping-group > summary').evaluateAll(
+    rows => rows.map(row => getComputedStyle(row).fontWeight)
+   ), ['400', '400', '400', '400']);
    const costs = await settings.locator('.allocation-mapping-group').first().boundingBox();
    assert.equal(select.x, costs.x);
    assert.equal(select.width, costs.width);
