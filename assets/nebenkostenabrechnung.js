@@ -2616,7 +2616,8 @@ Mit freundlichen Grüßen
       y = 792;
      }
      function wrap(text, size, face, width) {
-      const supported = Array.from(String(text), char => {
+      const supported = Array.from(String(text).replace(/\r\n?/g, '\n'), char => {
+       if (char === '\n') return char;
        try { face.encodeText(char); return char; } catch { return '?'; }
       }).join('');
       const lines = [];
