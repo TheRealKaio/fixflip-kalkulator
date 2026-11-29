@@ -4011,8 +4011,8 @@ Mit freundlichen Grüßen
       .position-controls{display:flex;align-items:center;gap:8px;min-width:0}
       .position-controls .review-position{flex:1;min-width:0;width:0}
       .position-note{position:relative;flex:0 0 auto}
-      .position-note-toggle{display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid var(--nic-border);border-radius:50%;background:#fff;color:var(--nic-green);font-size:20px;font-weight:700;line-height:1}
-      .position-note:has(.review-note:not(:placeholder-shown)) .position-note-toggle,.position-note-toggle:hover{background:var(--nic-settlement-surface);border-color:var(--nic-green)}
+      .position-note-toggle{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;background:transparent;box-shadow:none;color:var(--nic-green);font-size:20px;font-weight:700;line-height:1}
+      .position-note:has(.review-note:not(:placeholder-shown)) .position-note-toggle,.position-note-toggle:hover{background:transparent;border:0;box-shadow:none}
       .position-note .review-note{position:absolute;z-index:20;top:calc(100% + 6px);right:0;width:245px;max-width:calc(100vw - 40px);padding:10px;border:1px solid var(--nic-border);border-radius:8px;background:#fff;box-shadow:var(--nic-shadow);font:inherit}
       .position-note .review-note[hidden]{display:none!important}
       #unitReviewTable .review-confirmation-slot{height:32px;min-height:32px;box-sizing:border-box;padding-top:4px;min-width:0}
