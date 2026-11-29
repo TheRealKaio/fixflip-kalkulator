@@ -236,7 +236,7 @@ for(const width of [1440,768,390]){
  const before=await settings.boundingBox();
  const tabs = await settings.locator('.settings-tabs').boundingBox();
  const gaps = [];
- for (const id of ['einstellungen', 'schluessel', 'vorlagen']) {
+ for (const id of ['einstellungen', 'schluessel', 'vorlagen', 'logo']) {
   await settings.locator(`[data-settings-page="${id}"]`).click();
   const card = await settings.locator(`#${id} .card`).first().boundingBox();
   gaps.push(card.y - tabs.y - tabs.height);
@@ -253,8 +253,32 @@ for(const width of [1440,768,390]){
    assert.equal(costs.y - select.y - select.height, 12);
   }
  }
- assert.deepEqual(gaps, [16, 16, 16]);
+ assert.deepEqual(gaps, [16, 16, 16, 16]);
 }
+const logoPage = settings.locator('#logo');
+const logoInput = logoPage.locator('input[type=file]');
+const uploadLogo = (name, buffer) => logoInput.setInputFiles({name, mimeType:'image/svg+xml', buffer});
+await uploadLogo('gross.svg', Buffer.alloc(5_000_001));
+await logoPage.getByText('Das Logo darf maximal 5 MB groß sein.').waitFor();
+await uploadLogo('defekt.svg', Buffer.from('invalid'));
+await logoPage.getByText('Die Datei entspricht keinem gültigen Bild im gewählten Format.').waitFor();
+await uploadLogo('logo.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="green"/></svg>'));
+await logoPage.getByText('Logo in diesem Browser gespeichert.').waitFor();
+await settings.getByRole('button', {name:'3. Vorlagen'}).click();
+const editor = settings.locator('#settlementLetterTemplate');
+await editor.press('Control+Home');
+await settings.getByRole('button', {name:'Logo einfügen'}).click();
+const logo = editor.locator('.letter-logo');
+await logo.waitFor();
+for (const [label, align] of [['Zentriert', 'center'], ['Rechtsbündig', 'right'], ['Linksbündig', 'left']]) {
+ await settings.getByRole('button', {name:label, exact:true}).click();
+ assert.equal(await logo.getAttribute('data-align'), align);
+}
+assert.deepEqual(await logo.evaluate(image => [image.naturalWidth, image.naturalHeight, getComputedStyle(image).marginRight]), [827, 413, '5px']);
+await settings.getByRole('button', {name:'Vorlage speichern'}).click();
+const savedLetter = await page.evaluate(() => localStorage.getItem('nic-settlement-letter-format-v1'));
+assert.match(savedLetter, /data-letter-logo=/);
+assert.doesNotMatch(savedLetter, /data:image/);
 await settings.locator('.settings-close').click();
 await page.locator('#reviewUnit').evaluate(input => {
  input.value = 'Manuell 2';
@@ -309,7 +333,24 @@ await page.locator('#unitRows').getByRole('button',{name:'1 bearbeiten',exact:tr
 const unitEditor = page.locator('#unitEntryCard');
 assert.equal(await unitEditor.getByRole('button',{name:'1 löschen',exact:true}).isVisible(),true);
 assert.equal(await unitEditor.getByRole('button',{name:'Abbrechen',exact:true}).count(),0);
+await page.reload();
+await page.locator('.settings-gear').click();
+await settings.getByRole('button', {name:'3. Vorlagen'}).click();
+await logo.waitFor();
+assert.equal(await logo.getAttribute('data-align'), 'left');
+assert.equal(await logo.evaluate(async image => { await image.decode(); return image.naturalWidth; }), 827);
+if (pdfLibPath) {
+ await settings.getByRole('button', {name:'A4-PDF-Vorschau öffnen'}).click();
+ const frame = page.locator('.letter-preview-dialog iframe');
+ await frame.waitFor();
+ const bytes = await frame.evaluate(async element => [...new Uint8Array(await (await fetch(element.src)).arrayBuffer())]);
+ const {PDFDocument, PDFName} = require(pdfLibPath);
+ const pdf = await PDFDocument.load(Uint8Array.from(bytes));
+ const cover = pdf.getPage(0);
+ assert.deepEqual(cover.getSize(), {width:595.28, height:841.89});
+ assert.equal(cover.node.Resources().lookup(PDFName.of('XObject')).keys().length, 1);
+}
 assert.deepEqual(pageErrors, []);
-console.log('Browser: gespeicherte Mietdaten, Auswahl gesperrt, Leerstand, getrennte Vorschau, Vorauszahlung Druck/PDF, CSV-Übernahme, PDF-Fehlerfall und Layout bei drei Breiten geprüft.');
+console.log('Browser: gespeicherte Mietdaten, Auswahl gesperrt, Leerstand, getrennte Vorschau, Vorauszahlung Druck/PDF, CSV-Übernahme, PDF-Fehlerfall, Logo-Upload und Layout bei drei Breiten geprüft.');
 } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

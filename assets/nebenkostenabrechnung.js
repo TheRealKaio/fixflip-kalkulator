@@ -27,6 +27,18 @@ Mit freundlichen Grüßen
   const richLetterKey = 'nic-settlement-letter-format-v1';
   const letterFonts = {Arial: 'Helvetica', 'Times New Roman': 'TimesRoman', 'Courier New': 'Courier'};
   const letterSizes = [8, 10, 11, 12, 14, 18, 24];
+  const logoWidthMm = 70;
+  const logoHeightMm = 40;
+  const logoGapPx = 5;
+  const logoIdPattern = /^[0-9a-f-]{36}$/;
+  const logoAlignment = value => ['left', 'center', 'right'].includes(value) ? value : 'left';
+  const letterLogoCss = `
+    .letter-logo { display:block; width:var(--logo-width); max-width:calc(100% - ${logoGapPx}px); height:auto; margin:0 0 ${logoGapPx}px; break-inside:avoid; }
+    .letter-logo[data-align="left"] { float:left; margin-right:${logoGapPx}px; }
+    .letter-logo[data-align="right"] { float:right; margin-left:${logoGapPx}px; }
+    .letter-logo[data-align="center"] { clear:both; margin-inline:auto; }
+    .letter-body, #settlementLetterTemplate { display:flow-root; }
+  `;
   const letterPlaceholder = /\{\{([^{}]+)\}\}/g;
   function letterContent(html, values) {
     const source = document.createElement('template');
@@ -39,6 +51,18 @@ Mit freundlichen Grüßen
           continue;
         }
         if (node.nodeType !== Node.ELEMENT_NODE || node.matches('script,style,template')) continue;
+        if (node.matches('img[data-letter-logo]')) {
+          if (logoIdPattern.test(node.dataset.letterLogo)) {
+            const image = document.createElement('img');
+            image.className = 'letter-logo';
+            image.alt = 'Logo';
+            image.contentEditable = 'false';
+            image.dataset.letterLogo = node.dataset.letterLogo;
+            image.dataset.align = logoAlignment(node.dataset.align);
+            destination.append(image);
+          }
+          continue;
+        }
         if (!node.matches('p,div,br,b,strong,i,em,u,span,font,ul,ol,li')) {
           copy(node, destination);
           continue;
@@ -99,6 +123,76 @@ Mit freundlichen Grüßen
       result.append(block);
     }
     return result;
+  }
+
+  let logoDatabase;
+  async function logoTransaction(mode, operation) {
+    logoDatabase ??= new Promise((resolve, reject) => {
+      const request = indexedDB.open('nic-settlement-logos-v1', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('logos');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    }).catch(error => { logoDatabase = null; throw error; });
+    const db = await logoDatabase;
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction('logos', mode);
+      const request = operation(transaction.objectStore('logos'));
+      transaction.oncomplete = () => resolve(request.result);
+      transaction.onabort = () => reject(transaction.error || request.error);
+    });
+  }
+  const readLogo = id => logoTransaction('readonly', store => store.get(id));
+  function logoSrc(image, logo) {
+    image.style.setProperty('--logo-width', logo.widthMm + 'mm');
+    // Use a data URL so print copies can display the image without sharing object URLs.
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        image.src = reader.result;
+        resolve(image.decode());
+      };
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(logo.blob);
+    });
+  }
+  async function loadLetterLogos(container) {
+    await Promise.all([...container.querySelectorAll('img[data-letter-logo]')].map(async image => {
+      const logo = await readLogo(image.dataset.letterLogo);
+      if (!logo) throw Error('Gespeichertes Logo fehlt.');
+      await logoSrc(image, logo);
+    }));
+  }
+  async function prepareLogo(file) {
+    const extension = file.name.split('.').at(-1).toLowerCase();
+    const types = {jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', svg:'image/svg+xml'};
+    if (!Object.hasOwn(types, extension)) throw Error('Wähle eine JPG-, PNG- oder SVG-Datei.');
+    if (file.size > 5_000_000) throw Error('Das Logo darf maximal 5 MB groß sein.');
+    const mime = types[extension];
+    const bytes = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+    const startsWith = signature => signature.every((byte, index) => bytes[index] === byte);
+    const valid = mime === 'image/svg+xml'
+      ? new DOMParser().parseFromString(await file.text(), mime).documentElement.namespaceURI === 'http://www.w3.org/2000/svg'
+      : mime === 'image/png' ? startsWith([137, 80, 78, 71, 13, 10, 26, 10]) : startsWith([255, 216, 255]);
+    if (!valid) throw Error('Die Datei entspricht keinem gültigen Bild im gewählten Format.');
+    const url = URL.createObjectURL(file.slice(0, file.size, mime));
+    try {
+      const image = new Image();
+      image.src = url;
+      // SVG is decoded in image context and rasterized before it enters the editor or PDF.
+      await image.decode();
+      const scale = Math.min(logoWidthMm / image.naturalWidth, logoHeightMm / image.naturalHeight);
+      const widthMm = image.naturalWidth * scale;
+      const heightMm = image.naturalHeight * scale;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(widthMm * 300 / 25.4));
+      canvas.height = Math.max(1, Math.round(heightMm * 300 / 25.4));
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) throw Error('Das Logo konnte nicht verarbeitet werden.');
+      return {id:crypto.randomUUID(), name:file.name, widthMm, heightMm, blob};
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
 
   function initialize(root) {
@@ -1000,7 +1094,12 @@ Mit freundlichen Grüßen
      const closeArchive=action('Schließen',()=>{archiveDetail.hidden=true;archiveDetail.replaceChildren();archivePanel.scrollIntoView({block:'start'});});
      closeArchive.className='contact-edit';
      header.append(heading,closeArchive);archiveDetail.append(header);
-     if (record.report) archiveDetail.append(...reportPages(record));
+     if (record.report) {
+      archiveDetail.append(...reportPages(record));
+      loadLetterLogos(archiveDetail).catch(error => {
+       archiveDetail.append(error.message);
+      });
+     }
      for(const block of record.blocks||[]){
       const part=document.createElement('div');part.className='archive-block';part.textContent=block;archiveDetail.append(part);
      }
@@ -2654,7 +2753,7 @@ Mit freundlichen Grüßen
      copy.querySelectorAll('.settlement-payment-editor').forEach(editor => editor.remove());
      printReport(reportTitle({year:byId('wizardYear').value, unit:byId('reviewUnit').value}), [copy]);
     }
-    function printReport(title, pages) {
+    async function printReport(title, pages) {
      const printWindow = window.open('', '_blank', 'popup');
      if (!printWindow) {
       window.alert('Bitte erlaube Pop-ups für den Ausdruck.');
@@ -2684,6 +2783,14 @@ Mit freundlichen Grüßen
       .a4-table { font-size: 9pt; }
       .a4-table th { font-size: inherit; }
      `;
+     style.textContent += letterLogoCss;
+     try {
+      await Promise.all(pages.map(loadLetterLogos));
+     } catch (error) {
+      printWindow.close();
+      window.alert(error.message || 'Das Logo konnte nicht geladen werden.');
+      return;
+     }
      printDocument.head.append(style);
      for (const page of pages) printDocument.body.append(printDocument.importNode(page, true));
      printWindow.focus();
@@ -2794,6 +2901,12 @@ Mit freundlichen Grüßen
      async function drawFormattedLetter(html) {
       const margin = letterMargin;
       const width = page.getWidth() - 2 * margin;
+      const content = letterContent(html);
+      const logos = new Map(await Promise.all([...content.querySelectorAll('img[data-letter-logo]')].map(async node => {
+       const logo = await readLogo(node.dataset.letterLogo);
+       if (!logo) throw Error('Gespeichertes Logo fehlt.');
+       return [node, {...logo, image:await pdf.embedPng(await logo.blob.arrayBuffer())}];
+      })));
       const faces = {};
       await Promise.all(Object.values(letterFonts).flatMap(family =>
        ['', 'Bold', 'Italic', 'BoldItalic'].map(async variant => {
@@ -2802,6 +2915,37 @@ Mit freundlichen Grüßen
         faces[family + variant] = await pdf.embedFont(StandardFonts[name]);
        })));
       let runs = [], pending = [], align = 'left', indent = 0;
+      let logoFloat;
+      function nextLetterPage() {
+       newPage();
+       y = page.getHeight() - margin;
+       logoFloat = null;
+      }
+      function textBounds() {
+       const active = logoFloat && y > logoFloat.bottom;
+       const left = margin + indent + (active && logoFloat.align === 'left' ? logoFloat.space : 0);
+       const right = page.getWidth() - margin - (active && logoFloat.align === 'right' ? logoFloat.space : 0);
+       return {left, width:right - left};
+      }
+      function drawLogo(node) {
+       placeWord();
+       if (runs.length) drawLine(true);
+       if (logoFloat) y = Math.min(y, logoFloat.bottom);
+       const logo = logos.get(node);
+       const alignment = node.dataset.align;
+       const imageWidth = logo.widthMm * 72 / 25.4;
+       const imageHeight = logo.heightMm * 72 / 25.4;
+       const gap = logoGapPx * 72 / 96;
+       if (y - imageHeight < margin) nextLetterPage();
+       const spare = width - imageWidth;
+       const x = margin + (alignment === 'center' ? spare / 2 : alignment === 'right' ? spare : 0);
+       page.drawImage(logo.image, {x, y:y - imageHeight, width:imageWidth, height:imageHeight});
+       const bottom = y - imageHeight - gap;
+       if (alignment === 'center') {
+        y = bottom;
+        logoFloat = null;
+       } else logoFloat = {align:alignment, bottom, space:imageWidth + gap};
+      }
       const base = {family:'Helvetica', size:11, bold:false, italic:false, underline:false, color:rgb(0, 0, 0)};
       const measure = items => items.reduce((sum, item) => sum + item.width, 0);
       function run(text, style) {
@@ -2815,14 +2959,14 @@ Mit freundlichen Grüßen
        while (runs.at(-1)?.value === ' ') runs.pop();
        const size = Math.max(11, ...runs.map(item => item.size));
        if (y - size < margin) {
-        newPage();
-        y = page.getHeight() - margin;
+        nextLetterPage();
        }
+       const bounds = textBounds();
        y -= size;
-       const spare = Math.max(0, width - indent - measure(runs));
+       const spare = Math.max(0, bounds.width - measure(runs));
        const spaces = runs.filter(item => item.value === ' ').length;
        const spacing = !last && align === 'justify' && spaces ? spare / spaces : 0;
-       let x = margin + indent + (align === 'right' ? spare : align === 'center' ? spare / 2 : 0);
+       let x = bounds.left + (align === 'right' ? spare : align === 'center' ? spare / 2 : 0);
        for (const item of runs) {
         page.drawText(item.value, {x, y, size:item.size, font:item.face, color:item.color});
         if (item.underline) page.drawLine({start:{x,y:y-1}, end:{x:x+item.width,y:y-1}, thickness:0.6, color:item.color});
@@ -2833,7 +2977,7 @@ Mit freundlichen Grüßen
       }
       function placeWord() {
        while (pending.length) {
-        const available = width - indent - measure(runs);
+        const available = textBounds().width - measure(runs);
         if (measure(pending) <= available) {
          runs.push(...pending);
          pending = [];
@@ -2883,6 +3027,10 @@ Mit freundlichen Grüßen
         }
         return;
        }
+       if (logos.has(node)) {
+        drawLogo(node);
+        return;
+       }
        const {style} = node;
        const color = style.color.match(/\d+/g);
        const format = {
@@ -2920,7 +3068,7 @@ Mit freundlichen Grüßen
        }
       }
       y = Math.min(y, page.getHeight() - margin);
-      for (const node of letterContent(html).childNodes) walk(node, base);
+      for (const node of content.childNodes) walk(node, base);
       placeWord();
       if (runs.length) drawLine(true);
      }
@@ -3293,8 +3441,57 @@ Mit freundlichen Grüßen
     const gear=document.createElement('button');gear.type='button';gear.className='settlement-exit-button settings-gear';gear.setAttribute('aria-label','Einstellungen öffnen');gear.title='Einstellungen';
     gear.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.5a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.1a2 2 0 0 1-1-1.72v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>';
     const settings=document.createElement('dialog');settings.className='settings-dialog';settings.setAttribute('aria-labelledby','settingsWindowTitle');
-    settings.innerHTML='<div class="entry-heading"><h2 id="settingsWindowTitle">Einstellungen</h2><button type="button" class="contact-edit settings-close" aria-label="Einstellungen schließen">×</button></div><nav class="settings-tabs" aria-label="Einstellungsbereiche"><button type="button" class="contact-edit" data-settings-page="einstellungen">1. Verteilerschlüssel</button><button type="button" class="contact-edit" data-settings-page="schluessel">2. Verteilerschlüssel-Zuordnung</button><button type="button" class="contact-edit" data-settings-page="vorlagen">3. Vorlagen</button></nav>';
+    settings.innerHTML='<div class="entry-heading"><h2 id="settingsWindowTitle">Einstellungen</h2><button type="button" class="contact-edit settings-close" aria-label="Einstellungen schließen">×</button></div><nav class="settings-tabs" aria-label="Einstellungsbereiche"><button type="button" class="contact-edit" data-settings-page="einstellungen">1. Verteilerschlüssel</button><button type="button" class="contact-edit" data-settings-page="schluessel">2. Verteilerschlüssel-Zuordnung</button><button type="button" class="contact-edit" data-settings-page="vorlagen">3. Vorlagen</button><button type="button" class="contact-edit" data-settings-page="logo">4. Logo</button></nav>';
     const settingsPages=['einstellungen','schluessel'].map(id=>root.getElementById(id));
+    const logoPage = document.createElement('section');
+    logoPage.className = 'page';
+    logoPage.id = 'logo';
+    logoPage.innerHTML = `<article class="card">
+      <h3>Logo</h3>
+      <p>JPG, PNG oder SVG bis 5 MB. Das Logo wird proportional auf maximal 70 × 40 mm angepasst.</p>
+      <img class="letter-logo settings-logo-image" alt="Gespeichertes Logo" hidden>
+      <p class="settings-logo-name" hidden></p>
+      <input type="file" accept=".jpg,.jpeg,.png,.svg" hidden>
+      <button type="button" class="btn settlement-highlight">Logo hochladen und speichern</button>
+      <p role="status"></p>
+    </article>`;
+    const logoFile = logoPage.querySelector('input');
+    const logoUpload = logoPage.querySelector('button');
+    const logoStatus = logoPage.querySelector('[role="status"]');
+    const logoPreview = logoPage.querySelector('img');
+    const logoName = logoPage.querySelector('.settings-logo-name');
+    async function refreshSavedLogo() {
+      const id = await readLogo('current');
+      const logo = id && await readLogo(id);
+      if (!logo) return;
+      await logoSrc(logoPreview, logo);
+      logoPreview.hidden = false;
+      logoName.hidden = false;
+      logoName.textContent = logo.name;
+      insertLogo.disabled = false;
+    }
+    logoUpload.addEventListener('click', () => logoFile.click());
+    logoFile.addEventListener('change', async () => {
+      const file = logoFile.files[0];
+      logoFile.value = '';
+      if (!file) return;
+      logoUpload.disabled = true;
+      logoStatus.textContent = 'Logo wird gespeichert …';
+      try {
+        const logo = await prepareLogo(file);
+        await logoTransaction('readwrite', store => {
+          store.put(logo, logo.id);
+          return store.put(logo.id, 'current');
+        });
+        await refreshSavedLogo();
+        logoStatus.textContent = 'Logo in diesem Browser gespeichert.';
+        sizeSettings();
+      } catch (error) {
+        logoStatus.textContent = error.message || 'Das Logo konnte nicht gespeichert werden.';
+      } finally {
+        logoUpload.disabled = false;
+      }
+    });
     const templates = document.createElement('section');
     templates.className = 'page';
     templates.id = 'vorlagen';
@@ -3332,7 +3529,9 @@ Mit freundlichen Grüßen
       <div id="settlementLetterTemplate" lang="de" contenteditable="true" role="textbox"
         aria-multiline="true" aria-labelledby="settlementLetterLabel"></div>
       <p>Wähle ein Datenfeld aus, um es an der Cursorposition einzufügen.</p>
-      <div class="actions letter-template-fields"></div>
+      <div class="actions letter-template-fields">
+        <button type="button" class="btn insert-letter-logo" disabled>Logo einfügen</button>
+      </div>
       <div class="foot-actions">
         <span role="status"></span>
         <button type="button" class="btn settlement-highlight">Vorlage speichern</button>
@@ -3341,7 +3540,40 @@ Mit freundlichen Grüßen
     const editor = templates.querySelector('[contenteditable]');
     const status = templates.querySelector('[role="status"]');
     editor.append(...readRichLetter().childNodes);
-    let lastRange;
+    let lastRange, selectedLogo;
+    const insertLogo = templates.querySelector('.insert-letter-logo');
+    loadLetterLogos(editor).catch(error => { status.textContent = error.message; });
+    function selectLogo(image) {
+      selectedLogo?.classList.remove('letter-logo-selected');
+      selectedLogo = image;
+      selectedLogo?.classList.add('letter-logo-selected');
+    }
+    editor.addEventListener('click', event => selectLogo(event.target.closest('img[data-letter-logo]')));
+    const logoCommands = {justifyLeft:'left', justifyCenter:'center', justifyRight:'right'};
+    insertLogo.addEventListener('pointerdown', event => {
+      rememberSelection();
+      event.preventDefault();
+    });
+    insertLogo.addEventListener('click', async () => {
+      try {
+        const logo = await readLogo(await readLogo('current'));
+        if (!logo) throw Error('Speichere zuerst ein Logo unter Einstellungen → 4. Logo.');
+        const image = document.createElement('img');
+        image.className = 'letter-logo';
+        image.alt = 'Logo';
+        image.contentEditable = 'false';
+        image.dataset.letterLogo = logo.id;
+        image.dataset.align = 'left';
+        await logoSrc(image, logo);
+        image.id = 'letter-logo-' + crypto.randomUUID();
+        formatLetter('insertHTML', image.outerHTML);
+        const inserted = editor.querySelector('#' + image.id);
+        inserted?.removeAttribute('id');
+        selectLogo(inserted);
+      } catch (error) {
+        status.textContent = error.message || 'Das Logo konnte nicht eingefügt werden.';
+      }
+    });
     function selection() {
       return root.getSelection?.() || document.getSelection();
     }
@@ -3358,7 +3590,11 @@ Mit freundlichen Grüßen
         current.removeAllRanges();
         current.addRange(lastRange);
       }
-      document.execCommand(command, false, value);
+      if (Object.hasOwn(logoCommands, command) && editor.contains(selectedLogo)) {
+        selectedLogo.dataset.align = logoCommands[command];
+      } else {
+        document.execCommand(command, false, value);
+      }
       rememberSelection();
       status.textContent = '';
     }
@@ -3393,9 +3629,18 @@ Mit freundlichen Grüßen
       button.addEventListener('click', () => formatLetter('insertText', '{{' + field + '}}'));
       templates.querySelector('.letter-template-fields').append(button);
     }
-    editor.addEventListener('input', () => { status.textContent = ''; });
+    editor.addEventListener('input', () => {
+      selectLogo(null);
+      status.textContent = '';
+    });
+    editor.addEventListener('keydown', event => {
+      if (!editor.contains(selectedLogo) || !['Backspace', 'Delete'].includes(event.key)) return;
+      event.preventDefault();
+      selectedLogo.remove();
+      selectLogo(null);
+    });
     function validatedLetter() {
-      if (!editor.textContent.trim()) {
+      if (!editor.textContent.trim() && !editor.querySelector('img[data-letter-logo]')) {
         status.textContent = 'Gib einen Text für das Anschreiben ein.';
         editor.focus();
         return null;
@@ -3465,7 +3710,7 @@ Mit freundlichen Grüßen
       }
     });
     root.append(letterPreview);
-    settingsPages.push(templates);
+    settingsPages.push(templates, logoPage);
     const settingsBody=document.createElement('div');settingsBody.className='settings-body';
     for(const page of settingsPages)settingsBody.append(page);
     settings.append(settingsBody);
@@ -3493,6 +3738,9 @@ Mit freundlichen Grüßen
     }
     gear.addEventListener('click',()=>{selectSettings('einstellungen');settings.showModal();sizeSettings();settingsBody.scrollTop=0;});
     window.addEventListener('resize',sizeSettings);
+    refreshSavedLogo().then(sizeSettings).catch(() => {
+      logoStatus.textContent = 'Das gespeicherte Logo konnte nicht geladen werden.';
+    });
     settings.addEventListener('close',()=>gear.focus());
     exitActions.append(exit,gear);
     root.querySelector('.tabs').before(exitActions);
@@ -3549,6 +3797,9 @@ Mit freundlichen Grüßen
       .letter-preview-dialog{height:88dvh}
       .letter-preview-dialog iframe{border:0;width:100%;flex:1;min-height:0;margin-top:12px}
       .settlement-letter div.letter-body{white-space:normal;hyphens:auto}
+      ${letterLogoCss}
+      .settings-logo-image[hidden]{display:none}
+      .letter-logo-selected{outline:2px solid var(--nic-green);outline-offset:2px}
       .settings-tabs{display:flex;flex-wrap:wrap;gap:16px;border-bottom:1px solid var(--nic-border);margin-top:12px}
       .settings-selected{color:var(--nic-green);border-bottom:3px solid var(--nic-green)}
       .settings-dialog .page{display:none;padding:16px 0 0}
