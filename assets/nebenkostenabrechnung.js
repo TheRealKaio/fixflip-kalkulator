@@ -3977,6 +3977,7 @@ Mit freundlichen Grüßen
       insertLogo.disabled = false;
     }
     logoRemove.addEventListener('click', async () => {
+      if (!window.confirm('Gespeichertes Logo wirklich löschen?')) return;
       logoRemove.disabled = true;
       logoUpload.disabled = true;
       try {
@@ -4412,7 +4413,7 @@ Mit freundlichen Grüßen
       .letter-live-preview p{margin:6px 0}
       .settlement-letter div.letter-body{white-space:normal;hyphens:auto}
       ${letterLogoCss}
-      .settings-logo-preview{position:relative;width:100px;height:100px;max-width:100%;margin:0 auto 5px 0;align-self:flex-start}
+      .settings-logo-preview{position:relative;width:100px;height:100px;max-width:100%;margin:0 auto 10px 0;align-self:flex-start}
       .settings-logo-preview.is-expanded{width:413px;height:236px}
       .settings-logo-zoom{display:block;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:zoom-in}
       .settings-logo-preview.is-expanded .settings-logo-zoom{cursor:zoom-out}

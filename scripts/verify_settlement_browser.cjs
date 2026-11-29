@@ -469,7 +469,17 @@ await logo.waitFor();
 assert.equal(await logo.getAttribute('data-align'), 'left');
 assert.equal(await logo.evaluate(async image => { await image.decode(); return image.naturalWidth; }), 827);
 await settings.getByRole('button', {name:'4. Logo'}).click();
-await logoPage.getByRole('button', {name:'Gespeichertes Logo löschen'}).click();
+const removeLogo = logoPage.getByRole('button', {name:'Gespeichertes Logo löschen'});
+let logoDeletePrompt;
+page.once('dialog', async dialog => {
+ logoDeletePrompt = dialog.message();
+ await dialog.dismiss();
+});
+await removeLogo.click();
+assert.equal(logoDeletePrompt, 'Gespeichertes Logo wirklich löschen?');
+assert.equal(await logoBox.isVisible(), true);
+page.once('dialog', dialog => dialog.accept());
+await removeLogo.click();
 await logoPage.getByText('Logo entfernt.', {exact:true}).waitFor();
 assert.equal(await logoBox.isVisible(), false);
 assert.equal(await logoTooltip.textContent(), '');
