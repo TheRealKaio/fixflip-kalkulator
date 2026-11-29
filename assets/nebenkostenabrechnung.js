@@ -305,20 +305,94 @@ Mit freundlichen Grüßen
      else setWizardStep(activeWizardStep-1,true);
     }));
     const standardSections=[
-     {id:'umlagefaehig',title:'Umlagefähige Kosten',positions:['Heizung – Grundkosten','Heizung – Verbrauchskosten','Warmwasser – Grundkosten','Warmwasser – Verbrauchskosten','Hausmeister','Gartenpflege','Winterdienst','Gebäudereinigung','Glasreinigung','Gebäudeversicherung','Haftpflichtversicherung','Beleuchtung','Breitbandkabelgebühren','Entwässerung','Straßenreinigung','Müllgebühren','Rauchmelderservice','Wartung Rauchabzug','Ungezieferbekämpfung','Heiz- und Wasserkosten']},
+     {id:'umlagefaehig',title:'Umlagefähige Kosten',positions:['Heizung – Grundkosten','Heizung – Verbrauchskosten','Warmwasser – Grundkosten','Warmwasser – Verbrauchskosten','Grundsteuer','Hausmeister','Gartenpflege','Winterdienst','Gebäudereinigung','Glasreinigung','Gebäudeversicherung','Haftpflichtversicherung','Beleuchtung','Breitbandkabelgebühren','Entwässerung','Straßenreinigung','Müllgebühren','Rauchmelderservice','Wartung Rauchabzug','Ungezieferbekämpfung','Heiz- und Wasserkosten']},
      {id:'nicht_umlagefaehig',title:'Nicht umlagefähige Kosten',positions:['Laufende Erhaltung','Erhaltung allgemein','Erhaltung aus Rücklage','Rücklagenentnahme','Verwaltervergütung','Beiratsaufwandsentschädigung','Kontoführungsgebühren','Mahngebühren','Raumkosten Eigentümerversammlung','Gerichts- und Anwaltskosten','Honorare Sachverständige']},
      {id:'ruecklage',title:'Zuführung zur Erhaltungsrücklage',positions:['Zuführung zur Erhaltungsrücklage']},
      {id:'einnahmen',title:'Einnahmen / Gutschriften',positions:['Waschgeld','Zinsen','Zinsen Festgeld','Erstattungen','Sonstige Einnahmen']}
     ];
     let positionSuggestionId=0;
+    function createPositionSuggestions(input, names) {
+     const list = document.createElement('div');
+     list.className = 'position-suggestions';
+     list.id = 'position-suggestions-' + (++positionSuggestionId);
+     list.setAttribute('role', 'listbox');
+     list.setAttribute('aria-label', 'Kostenpositionen');
+     input.setAttribute('role', 'combobox');
+     input.setAttribute('aria-autocomplete', 'list');
+     input.setAttribute('aria-controls', list.id);
+     let active = -1;
+
+     function close() {
+      list.hidden = true;
+      active = -1;
+      input.setAttribute('aria-expanded', 'false');
+      input.removeAttribute('aria-activedescendant');
+     }
+     function show() {
+      close();
+      const filter = input.value.trim().toLocaleLowerCase('de');
+      const matches = names.filter(name => name.toLocaleLowerCase('de').includes(filter));
+      list.replaceChildren(...matches.map((name, index) => {
+       const option = document.createElement('div');
+       option.id = list.id + '-' + index;
+       option.setAttribute('role', 'option');
+       option.setAttribute('aria-selected', 'false');
+       option.textContent = name;
+       return option;
+      }));
+      list.scrollTop = 0;
+      list.hidden = !matches.length;
+      input.setAttribute('aria-expanded', String(!list.hidden));
+     }
+     function select(option) {
+      input.value = option.textContent;
+      close();
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+     }
+     close();
+     input.addEventListener('focus', show);
+     input.addEventListener('click', () => { if (list.hidden) show(); });
+     input.addEventListener('input', show);
+     input.addEventListener('blur', close);
+     list.addEventListener('mousedown', event => {
+      if (event.target.closest('[role="option"]')) event.preventDefault();
+     });
+     list.addEventListener('click', event => {
+      const option = event.target.closest('[role="option"]');
+      if (option) select(option);
+     });
+     input.addEventListener('keydown', event => {
+      if (event.isComposing) return;
+      if (event.key === 'Escape' && !list.hidden) {
+       event.preventDefault();
+       close();
+      } else if (event.key === 'Enter' && active >= 0) {
+       event.preventDefault();
+       select(list.children[active]);
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+       if (list.hidden) show();
+       if (list.hidden) return;
+       event.preventDefault();
+       list.children[active]?.setAttribute('aria-selected', 'false');
+       const next = event.key === 'ArrowDown' ? active + 1 : Math.max(active, 0) - 1;
+       active = (next < 0 ? list.children.length - 1 : next % list.children.length);
+       const option = list.children[active];
+       option.setAttribute('aria-selected', 'true');
+       input.setAttribute('aria-activedescendant', option.id);
+       option.scrollIntoView({ block: 'nearest' });
+      }
+     });
+     return list;
+    }
     function makePositionRow(sectionId,label,canRemove=true){
      const tr=document.createElement('tr');tr.className='review-position-row';tr.dataset.category=sectionId;
      const removeButton=canRemove?'<button class="remove-position" type="button" aria-label="Position löschen" title="Position löschen">×</button>':'';
-     tr.innerHTML='<td><input class="review-input review-position" aria-label="Position" value="'+label.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')+'"></td><td><select class="review-input review-key" aria-label="Verteilerschlüssel"><option value="Objektvorgabe" selected>Objektvorgabe</option><option>Wohnfläche</option><option>Wohneinheit</option><option>MEA</option><option>Verbrauch</option><option>Direktzuordnung</option><option value="Objektfläche">Objektfläche gesamt</option><option value="Objektfläche der Verwaltungseinheit">Objektfläche der Einheit</option><option>Personenanzahl</option><option>Personentage</option><option>Stellplätze</option></select></td><td><input class="review-input review-money" aria-label="Gesamtbetrag" inputmode="decimal"></td><td><input class="review-input review-base" aria-label="Gesamtverteiler" inputmode="decimal"></td><td><input class="review-input review-share" aria-label="Ihr Anteil" inputmode="decimal"></td><td><input class="review-input review-result" aria-label="Ihr Betrag" inputmode="decimal"></td><td class="position-action-cell">'+removeButton+'</td>';
+     tr.innerHTML='<td><input class="review-input review-position" aria-label="Position" value="'+label.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')+'"></td><td><select class="review-input review-key" aria-label="Verteilerschlüssel"><option value="Objektvorgabe" selected>Objektvorgabe</option></select></td><td><input class="review-input review-money" aria-label="Gesamtbetrag" inputmode="decimal"></td><td><input class="review-input review-base" aria-label="Gesamtverteiler" inputmode="decimal"></td><td><input class="review-input review-share" aria-label="Ihr Anteil" inputmode="decimal"></td><td><input class="review-input review-result" aria-label="Ihr Betrag" inputmode="decimal"></td><td class="position-action-cell">'+removeButton+'</td>';
      const input=tr.querySelector('.review-position');
-     const suggestions=document.createElement('datalist');suggestions.id='position-suggestions-'+(++positionSuggestionId);
-     for(const name of standardSections.find(section=>section.id===sectionId)?.positions||[])suggestions.append(new Option(name,name));
-     input.setAttribute('list',suggestions.id);input.placeholder='Auswählen oder frei eingeben';input.after(suggestions);
+     const suggestions = createPositionSuggestions(input, standardSections.find(section => section.id === sectionId).positions);
+     input.placeholder = 'Auswählen oder frei eingeben';
+     const keyField = tr.querySelector('.review-key');
+     for (const key of allocationKeys) keyField.add(new Option(allocationKeyLabel(key), key));
      const noteGroup = document.createElement('div');
      noteGroup.className = 'position-note';
      const noteToggle = document.createElement('button');
@@ -1714,6 +1788,8 @@ Mit freundlichen Grüßen
     const mappingSources=new Map(),mappingTouched=new Set(),timeMappingFields=new Map();
     const allocationKeys=['Wohnfläche','Wohneinheit','MEA','Verbrauch','Direktzuordnung','Objektfläche','Objektfläche der Verwaltungseinheit','Personenanzahl','Personentage','Stellplätze'];
     function allocationKeyLabel(key) {
+     if (key === 'Wohneinheit') return 'Gleicher Anteil je Einheit';
+     if (key === 'Direktzuordnung') return 'Vollständig einer Einheit zuordnen';
      if (key === 'Objektfläche') return 'Objektfläche gesamt';
      if (key === 'Objektfläche der Verwaltungseinheit') return 'Objektfläche der Einheit';
      return key;
@@ -1723,7 +1799,7 @@ Mit freundlichen Grüßen
      if(label==='Heiz- und Wasserkosten'||label.endsWith('Verbrauchskosten'))return 'Verbrauch';
      if(label.endsWith('Grundkosten'))return 'Wohnfläche';
      if(['Rauchmelderservice','Breitbandkabelgebühren','Verwaltervergütung'].includes(label))return 'Wohneinheit';
-     if(label==='Mahngebühren')return 'Direktzuordnung';
+     if(label==='Grundsteuer'||label==='Mahngebühren')return 'Direktzuordnung';
      if(label==='Erstattungen')return 'MEA'; // Provisional WEG default; use the related expense key when known.
      return 'MEA';
     };
@@ -4245,8 +4321,12 @@ Mit freundlichen Grüßen
       .position-table .subtotal-row td:last-child{border-radius:0 12px 12px 0}
       .position-balance-panel{border-radius:12px;background:var(--nic-settlement-surface);padding:10px 12px;margin-block:10px}
       .position-balance-panel summary{border-radius:12px;cursor:pointer}
-      .position-controls{display:flex;align-items:center;gap:8px;min-width:0}
+      .position-controls{position:relative;display:flex;align-items:center;gap:8px;min-width:0}
       .position-controls .review-position{flex:1;min-width:0;width:0}
+      .position-suggestions{position:absolute;z-index:21;inset-block-start:calc(100% + 4px);inset-inline-start:0;width:max-content;min-width:min(100%,calc(100cqw - 24px));max-width:calc(100cqw - 24px);max-height:14rem;overflow:auto;box-sizing:border-box;padding:4px;border:1px solid var(--nic-border);border-radius:8px;background:#fff;box-shadow:var(--nic-shadow)}
+      .position-suggestions[hidden]{display:none}
+      .position-suggestions [role="option"]{padding:6px 10px;border-radius:4px;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+      .position-suggestions [role="option"]:is(:hover,[aria-selected="true"]){background:var(--nic-settlement-surface)}
       .position-note{position:relative;flex:0 0 auto}
       .position-note-toggle{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;background:transparent;box-shadow:none;color:var(--nic-green);font-size:20px;font-weight:700;line-height:1}
       .position-note:has(.review-note:not(:placeholder-shown)) .position-note-toggle,.position-note-toggle:hover{background:transparent;border:0;box-shadow:none}

@@ -477,7 +477,7 @@ try {
  await manualPage.locator('[data-panel="1"] [data-next]').click();
  const rows=manualPage.locator('.review-position-row');
  await rows.first().waitFor({state:'attached'});
- assert.deepEqual(await rows.evaluateAll(nodes=>Object.fromEntries([...new Set(nodes.map(n=>n.dataset.category))].map(k=>[k,nodes.filter(n=>n.dataset.category===k).length]))),{umlagefaehig:20,nicht_umlagefaehig:11,ruecklage:1,einnahmen:5});
+ assert.deepEqual(await rows.evaluateAll(nodes=>Object.fromEntries([...new Set(nodes.map(n=>n.dataset.category))].map(k=>[k,nodes.filter(n=>n.dataset.category===k).length]))),{umlagefaehig:21,nicht_umlagefaehig:11,ruecklage:1,einnahmen:5});
  assert.ok(await rows.evaluateAll(nodes=>nodes.every(n=>!n.querySelector('.review-money').value&&!n.querySelector('.review-result').value)));
  // Restored input values are DOM properties, not necessarily HTML value attributes.
  const rowByPosition=async name=>{
@@ -485,6 +485,38 @@ try {
   assert.equal(indexes.length,1,'Exactly one position expected: '+name);
   return rows.nth(indexes[0]);
  };
+ const propertyTax = await rowByPosition('Grundsteuer');
+ assert.equal(await propertyTax.locator('.review-key option:checked').textContent(),'Vollständig einer Einheit zuordnen');
+ assert.equal(await propertyTax.locator('.review-key option[value="Wohneinheit"]').textContent(),'Gleicher Anteil je Einheit');
+ assert.equal(await propertyTax.locator('.review-base').inputValue(),'1');
+ assert.equal(await propertyTax.locator('.review-share').inputValue(),'1');
+ await propertyTax.locator('.review-money').fill('123,45');
+ assert.equal(await propertyTax.locator('.review-result').inputValue(),'123,45');
+
+ await manualPage.locator('[data-add-position="umlagefaehig"]').click();
+ const extraRow = rows.filter({visible:true}).last();
+ const positionInput = extraRow.getByRole('combobox', {name:'Position', exact:true});
+ const longSuggestion = extraRow.getByRole('option', {name:'Warmwasser – Verbrauchskosten', exact:true});
+ for (const width of [1280, 390]) {
+  await manualPage.setViewportSize({width,height:800});
+  await positionInput.fill('Warmwasser');
+  const bounds = await longSuggestion.boundingBox();
+  assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width);
+  assert.ok(await longSuggestion.evaluate(option => option.scrollWidth === option.clientWidth));
+  await positionInput.press('Escape');
+  assert.equal(await longSuggestion.isVisible(),false);
+  await positionInput.press('ArrowDown');
+ }
+ await positionInput.press('Enter');
+ assert.equal(await positionInput.inputValue(),'Warmwasser – Grundkosten');
+ await positionInput.fill('Grundsteuer');
+ await extraRow.getByRole('option', {name:'Grundsteuer', exact:true}).click();
+ assert.equal(await positionInput.inputValue(),'Grundsteuer');
+ assert.equal(await extraRow.locator('.review-base').inputValue(),'1');
+ assert.equal(await extraRow.locator('.review-share').inputValue(),'1');
+ await extraRow.locator('.remove-position').click();
+ await manualPage.setViewportSize({width:1280,height:720});
+
  let heating=await rowByPosition('Heizung – Grundkosten');
  assert.equal(await heating.locator('.review-key').inputValue(),'Wohnfläche');
  assert.equal(await heating.locator('.review-base').inputValue(),'1000');
@@ -496,13 +528,13 @@ try {
  await manualPage.locator('.wizard-step').nth(1).click();
  await manualPage.locator('#billingUnitArea').evaluate(el=>el.value='200');
  await manualPage.locator('[data-panel="1"] [data-next]').click();
- assert.equal(await rows.count(),36);
+ assert.equal(await rows.count(),37);
  assert.equal(await heating.locator('.review-money').inputValue(),'1.000,00'); // Saved currency values are normalized to German display format.
  assert.equal(await heating.locator('.review-result').inputValue(),'200,00');
  await manualPage.reload();
  await manualPage.locator('.wizard-step[data-step="2"]').click();
  await manualPage.locator('.wizard-panel[data-panel="2"]').waitFor({state:'visible'});
- assert.equal(await rows.count(),36);
+ assert.equal(await rows.count(),37);
  heating=await rowByPosition('Heizung – Grundkosten');
  assert.equal(await heating.locator('.review-result').inputValue(),'200,00');
  assert.equal(await rows.evaluateAll(nodes=>nodes.some(row=>row.querySelector('.review-position').value==='Gartenpflege')),false);
