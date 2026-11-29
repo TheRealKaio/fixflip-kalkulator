@@ -3649,7 +3649,6 @@ Mit freundlichen Grüßen
       <h3>Logo</h3>
       <p>JPG, PNG oder SVG bis 5 MB. Das Logo wird proportional angepasst.</p>
       <div class="settings-logo-preview" hidden><button type="button" class="settings-logo-zoom" aria-label="Logo vergrößern" aria-expanded="false"><img class="letter-logo settings-logo-image" alt="Gespeichertes Logo" hidden></button><button type="button" class="settings-logo-remove" aria-label="Gespeichertes Logo löschen" title="Logo löschen">×</button></div>
-      <p class="settings-logo-name" hidden></p>
       <input type="file" accept=".jpg,.jpeg,.png,.svg" hidden>
       <button type="button" class="btn settlement-highlight">Logo hochladen und speichern</button>
       <p role="status"></p>
@@ -3670,7 +3669,6 @@ Mit freundlichen Grüßen
     });
     const logoStatus = logoPage.querySelector('[role="status"]');
     const logoPreview = logoPage.querySelector('img');
-    const logoName = logoPage.querySelector('.settings-logo-name');
     async function refreshSavedLogo() {
       const id = await readLogo('current');
       const logo = id && await readLogo(id);
@@ -3679,16 +3677,14 @@ Mit freundlichen Grüßen
         logoPreviewBox.hidden = true;
         logoPreview.hidden = true;
         logoPreview.removeAttribute('src');
-        logoName.hidden = true;
-        logoName.textContent = '';
+        logoZoom.removeAttribute('title');
         insertLogo.disabled = true;
         return;
       }
       await logoSrc(logoPreview, logo);
       logoPreviewBox.hidden = false;
       logoPreview.hidden = false;
-      logoName.hidden = false;
-      logoName.textContent = logo.name;
+      logoZoom.title = logo.name || '';
       insertLogo.disabled = false;
     }
     logoRemove.addEventListener('click', async () => {

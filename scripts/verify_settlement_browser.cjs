@@ -344,7 +344,8 @@ for (const [width, height] of [[1200, 600], [600, 1200]]) {
  const name = 'large-' + width + '.svg';
  await uploadLogo(name, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '"><rect width="100%" height="100%" fill="red"/></svg>'));
  await logoPage.getByText('Logo in diesem Browser gespeichert.').waitFor();
- assert.equal(await logoPage.locator('.settings-logo-name').textContent(), name);
+ assert.equal(await logoZoom.getAttribute('title'), name);
+ assert.equal(await logoPage.getByText(name, {exact:true}).count(), 0);
  assert.deepEqual(await logoBox.evaluate(el => [getComputedStyle(el).width, getComputedStyle(el).height]), ['100px', '100px']);
 }
 await uploadLogo('logo.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="green"/></svg>'));
@@ -428,7 +429,7 @@ await settings.getByRole('button', {name:'4. Logo'}).click();
 await logoPage.getByRole('button', {name:'Gespeichertes Logo löschen'}).click();
 await logoPage.getByText('Logo entfernt.', {exact:true}).waitFor();
 assert.equal(await logoBox.isVisible(), false);
-assert.equal(await logoPage.locator('.settings-logo-name').isVisible(), false);
+assert.equal(await logoZoom.getAttribute('title'), null);
 await settings.getByRole('button', {name:'3. Vorlagen'}).click();
 assert.equal(await settings.getByRole('button', {name:'Logo einfügen'}).isDisabled(), true);
 await logo.waitFor();
