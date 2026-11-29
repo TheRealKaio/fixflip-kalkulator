@@ -1132,10 +1132,13 @@ Mit freundlichen Grüßen
      }
      container.append(row);
     }
+    function settlementStatus(record) {
+     return (record.version > 0 ? 'Korrigiert V'+record.version+' · ' : '') + (record.sentAt ? 'Versendet' : 'Nicht versendet');
+    }
     function renderArchiveLinks(container,records,redraw){
      if(!records.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='Noch keine gespeicherten Mieterabrechnungen.';container.append(empty);return;}
      for(const record of [...records].sort((a,b)=>String(b.year).localeCompare(String(a.year))||String(b.savedAt).localeCompare(String(a.savedAt)))){
-      const link=action([record.year,record.objectName,record.unit,record.tenantName].filter(Boolean).join(' · '),()=>showArchivedSettlement(record));
+      const link=action([record.year,record.unit,record.objectName,record.tenantName,settlementStatus(record)].filter(Boolean).join(' · '),()=>showArchivedSettlement(record));
       link.className='contact-edit archive-link';appendArchiveRow(container,link,record,redraw);
      }
     }
@@ -1179,7 +1182,7 @@ Mit freundlichen Grüßen
      archiveContent.replaceChildren();
      const objectSelect=document.createElement('select'),yearInput=document.createElement('input'),statusSelect=document.createElement('select');
      setObjectOptions(objectSelect,'Alle Objekte','');yearInput.type='number';yearInput.value=byId('wizardYear').value||String(new Date().getFullYear()-1);
-     for(const [v,t] of [['','Alle Status'],['Offen','Offen'],['Entwurf','Entwurf'],['Gespeicherte Vorschau','Gespeicherte Vorschau']])statusSelect.add(new Option(t,v));
+     for(const [v,t] of [['','Alle Status'],['Nicht versendet','Nicht versendet'],['Versendet','Versendet']])statusSelect.add(new Option(t,v));
      if(previousFilters.length){
       if([...objectSelect.options].some(option=>option.value===previousFilters[0]))objectSelect.value=previousFilters[0];
       yearInput.value=previousFilters[1];
@@ -1190,23 +1193,10 @@ Mit freundlichen Grüßen
      const results=document.createElement('div');archiveContent.append(filters,results);
      const draw=()=>{
       results.replaceChildren();const year=yearInput.value;if(!/^\d{4}$/.test(year))return;
-      const draftTimeline=byId('wizardYear').value===year&&
-       reviewRows().some(row=>valuesOf(row).slice(2).some(value=>String(value).trim()))
-       ? billingTimeline() : null;
-      const draftLeaseIds=new Set(draftTimeline?.map(segment=>segment.lease?.id));
-      const records=savedLeases.filter(l=>l.start<=year+'-12-31'&&(!l.end||l.end>=year+'-01-01')).flatMap(l=>{
-       const unit=savedUnits.find(u=>u.id===l.unitId),o=savedObjects.find(x=>x.id===unit?.objectId);if(!o||objectSelect.value&&objectSelect.value!==o.id)return [];
-       const archive=settlementArchive.find(r=>r.leaseId===l.id&&String(r.year)===year&&r.periodStart===year+'-01-01'&&r.periodEnd===year+'-12-31');
-       const draft=draftLeaseIds.has(l.id);
-       return [{l,unit,o,archive,status:archive?'Gespeicherte Vorschau':draft?'Entwurf':'Offen'}];
-      });
-      const summary=document.createElement('p');summary.textContent=records.length+' erforderlich · '+records.filter(r=>r.status==='Offen').length+' offen · '+records.filter(r=>r.status==='Entwurf').length+' Entwurf · '+records.filter(r=>r.archive).length+' gespeicherte Vorschau';results.append(summary);
-      for(const r of records.filter(r=>!statusSelect.value||r.status===statusSelect.value)){
-       const c=contacts[Number(r.l.tenantId)],label=[r.o.fields.propertyName,r.unit.name,contactName(c),r.status].filter(Boolean).join(' · ');
-       const link=action(label,()=>{if(r.archive){showArchivedSettlement(r.archive);return;}if(r.status==='Entwurf'){openSettlementPreview(r.l.id);return;}if(!window.confirm('Neue Abrechnung für dieses Mietverhältnis erstellen?'))return;for(const [source,target] of objectFields)byId(target).value=r.o.fields[source]||'';byId('reviewUnit').value=r.unit.name;byId('unitLocation').value=r.unit.floor||'';byId('billingUnitArea').value=r.unit.area||'';byId('billingUnitObjectArea').value=r.unit.objectArea||'';byId('billingUnitShare').value=r.unit.share||'';byId('tenantContact').value=String(r.l.tenantId);byId('wizardYear').value=year;for(const id of ['wizardFrom','wizardTo','tenantFrom','tenantTo'])delete byId(id).dataset.userEdited;syncBillingPeriodFields();byId('tenantFrom').value=r.l.start>year+'-01-01'?r.l.start:year+'-01-01';byId('tenantTo').value=r.l.end&&r.l.end<year+'-12-31'?r.l.end:year+'-12-31';renderStandardTemplate();refreshBillingChoices();renderBillingContacts();archiveDetail.hidden=true;root.querySelector('[data-page="abrechnung"]').click();setWizardStep(1,true);});
-       link.className='contact-edit archive-link';appendArchiveRow(results,link,r.archive,draw);
-      }
-      const listed=new Set(records.map(r=>r.archive?.id).filter(Boolean));const old=settlementArchive.filter(r=>!listed.has(r.id)&&String(r.year)===year&&(!objectSelect.value||r.objectId===objectSelect.value)&&(!statusSelect.value||statusSelect.value==='Gespeicherte Vorschau'));if(old.length){const h=document.createElement('h4');h.textContent='Weitere gespeicherte Vorschauen';results.append(h);renderArchiveLinks(results,old,draw);}
+      const records=settlementArchive.filter(r=>String(r.year)===year&&
+       (!objectSelect.value||r.objectId===objectSelect.value)&&
+       (!statusSelect.value||statusSelect.value===(r.sentAt?'Versendet':'Nicht versendet')));
+      renderArchiveLinks(results,records,draw);
      };
      for(const el of [objectSelect,yearInput,statusSelect])el.addEventListener('change',draw);draw();
     }
@@ -2794,17 +2784,30 @@ Mit freundlichen Grüßen
       letter: settlementLetterFields(statement), report: serializeReportNode(copy)
      };
     }
+    function settlementContent(record) {
+     return JSON.stringify([record.year,record.unit,record.objectName,record.tenantName,record.periodStart,record.periodEnd,record.objectId,record.unitId,record.tenantId,record.leaseId,record.letter,record.report]);
+    }
     function saveSettlementSnapshot(record) {
      try {
       const current = JSON.parse(localStorage.getItem(archiveKey) || '[]');
       const entries = Array.isArray(current) ? current : settlementArchive;
-      const next = entries.filter(item => !(item.id === record.id || (record.leaseId && String(item.year) === record.year &&
-       item.leaseId === record.leaseId && item.periodStart === record.periodStart && item.periodEnd === record.periodEnd)));
-      next.push(record);
+      const matches = item => item.id === record.id || (record.leaseId && String(item.year) === record.year &&
+       item.leaseId === record.leaseId && item.periodStart === record.periodStart && item.periodEnd === record.periodEnd);
+      const previous = entries.find(matches);
+      if (previous && settlementContent(previous) === settlementContent(record)) return previous;
+      if (previous?.sentAt && !window.confirm('Diese Abrechnung wurde bereits versendet. Möchtest du eine Korrektur speichern?')) return previous;
+      const corrected = !!(previous?.sentAt || previous?.version > 0);
+      const history = previous?.history || [];
+      const {history: ignored, ...priorVersion} = previous || {};
+      const saved = {...record, version: corrected ? (Number(previous.version)||0)+1 : 0, sentAt:null,
+       history: corrected ? [...history,priorVersion] : history};
+      const next = entries.filter(item => !matches(item));
+      next.push(saved);
       localStorage.setItem(archiveKey, JSON.stringify(next));
       settlementArchive = next;
       renderSettlementList();
-     } catch { notes.textContent = 'Die Vorschau konnte nicht im Archiv gespeichert werden.'; }
+      return saved;
+     } catch { notes.textContent = 'Die Vorschau konnte nicht im Archiv gespeichert werden.'; return null; }
     }
     function printSettlement() {
      if (yearlyDocument) {
