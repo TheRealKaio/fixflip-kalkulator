@@ -4217,14 +4217,15 @@ Mit freundlichen Grüßen
         :is(#kontakte,#objekte,#einheiten,#abrechnung) > .page-head > .actions > .btn{padding-inline:3px}
       }
       .step-heading h3[tabindex="-1"]:focus{outline:none}
-      .distribution-summary{table-layout:fixed}
-      .distribution-summary th,.distribution-summary td{overflow-wrap:anywhere;vertical-align:top}
-      .distribution-summary th,.distribution-summary td{text-align:left}
+      #timeDistribution{container-type:inline-size}
+      .distribution-summary{width:100%;table-layout:fixed}
+      .distribution-summary th,.distribution-summary td{box-sizing:border-box;overflow-wrap:anywhere;vertical-align:top;text-align:left}
+      .distribution-summary th{width:25%}
       .distribution-summary .current-tenant-status{display:inline;color:var(--nic-green);font-weight:400;white-space:nowrap}
-      @container (min-width:521px){
+      @container (min-width:760px){
         .distribution-summary th:first-child{width:calc(25% + 20px)}
         .distribution-summary th:last-child{width:calc(25% - 20px)}
-        .distribution-summary td:first-child{white-space:nowrap}
+        .distribution-summary td:first-child{overflow-wrap:normal}
       }
       .distribution-summary + fieldset{margin-block-start:16px}
       @container (max-width:520px){
