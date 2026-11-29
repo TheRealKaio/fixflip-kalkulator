@@ -3483,7 +3483,9 @@ Mit freundlichen Grüßen
       .foot-actions .editor-delete[hidden]{display:none}
       #einheiten .record-edit-cell{text-align:right;width:36px;padding-inline:0;vertical-align:middle}
       button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)){transition:filter .14s ease,box-shadow .14s ease,transform .12s ease}
-      button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)):enabled:hover{filter:brightness(.94);box-shadow:0 5px 12px rgba(15,23,42,.16)}
+      button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.wizard-step)):enabled:hover{filter:brightness(.94);box-shadow:0 5px 12px rgba(15,23,42,.16)}
+      #abrechnung .wizard-step.active,#abrechnung .wizard-step:focus-visible{background:var(--nic-settlement-surface);border-color:#a9c5e5;color:var(--nic-ink)}
+      @media(hover:hover){#abrechnung .wizard-step:enabled:hover{background:var(--nic-settlement-surface);border-color:#a9c5e5;color:var(--nic-ink);filter:none;box-shadow:none}}
       button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)):enabled:active{transform:translateY(2px);filter:brightness(.88);box-shadow:0 1px 2px rgba(15,23,42,.16)}
       :is(.tab,.contact-edit,.settlement-exit-button,.back-step,.add-rent-period):is(:hover,:focus-visible){color:var(--nic-green)}
       :is(.tab,.contact-edit,.contact-delete,.settlement-exit-button,.back-step,.add-rent-period):is(:hover,:focus-visible){text-shadow:0 -2px 5px color-mix(in srgb,currentColor 35%,transparent)}
