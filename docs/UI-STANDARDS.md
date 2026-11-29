@@ -530,3 +530,10 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 - Unter „5. Mietervorschau“ erscheint der Einführungstext ohne farbige Box als Fließtext in der zentralen Admin-Grundschrift, mit einer zusätzlichen Zeilenhöhe oberhalb und zwei zusätzlichen Zeilenhöhen unterhalb, entsprechend „Beleg“ und „Verteilung“.
 
 - Alle fünf Schritte der Mieterabrechnung verwenden denselben Abstand zwischen Schrittüberschrift/Weiter-Aktion und folgendem Inhalt, entsprechend „Beleg“ (12 px Grundabstand plus eine Zeilenhöhe der Admin-Grundschrift). Einleitungstexte behalten zwei zusätzliche Zeilenhöhen darunter. Die aufklappbaren Positionsgruppen übernehmen Schriftfamilie, Größe, Gewicht, Zeilenhöhe und Textfarbe der Angaben-Reiter; Pluszeichen bleiben grün. Spaltenüberschriften der Positionstabelle sind linksbündig, Zahlenwerte behalten ihre Ausrichtung.
+
+## Vorschau und Positionsgruppen der Mieterabrechnung
+
+- Erfassungskacheln, aufgeklappte Positions- und Angabengruppen sowie Hoverflächen für neutrale Buttons verwenden das zarte Blau der Objekterfassung. Die Weiter-Aktionen behalten das vereinbarte Gelb.
+- Positionsgruppen verwenden „Weitere Position hinzufügen“, „Zwischensumme“ und „Gesamtsumme“. Die Prüfstatus-Tabelle ist linksbündig.
+- Unter Einstellungen → 3. Vorlagen lässt sich das Anschreiben mit Datenfeldern ändern. Druck und PDF-Download verwenden dieselbe Vorlage.
+- Beim Öffnen vollständiger Mietervorschauen wird je Mietverhältnis und Abrechnungszeitraum eine lokale Vorschau gespeichert. Dieselbe Vorschau wird bei erneutem Öffnen überschrieben. Die Liste bietet Vorschau, Druck, PDF-Download mit den zugeordneten Anlagen und Löschen. Die archivierte Einzelvorschau hat „Schließen“.
