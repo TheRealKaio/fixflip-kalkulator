@@ -1374,18 +1374,19 @@ Mit freundlichen Grüßen
      row.append(link);
      const controls = document.createElement('div');
      controls.className = 'archive-actions';
+     const addControl = (symbol, name, handler, icon) => {
+      const button = action(symbol, handler);
+      button.className = 'contact-edit';
+      if (icon) {
+       button.classList.add('archive-icon-button');
+       button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icon}</svg>`;
+      }
+      button.title = name;
+      button.setAttribute('aria-label', name);
+      controls.append(button);
+      return button;
+     };
      if (redraw && record?.report) {
-      const addControl = (symbol, name, handler, icon) => {
-       const button = action(symbol, handler);
-       button.className = 'contact-edit';
-       if (icon) {
-        button.classList.add('archive-icon-button');
-        button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icon}</svg>`;
-       }
-       button.title = name;
-       button.setAttribute('aria-label', name);
-       controls.append(button);
-      };
       addControl('', 'Vorschau öffnen', () => showArchivedSettlement(record), previewIcon);
       addControl('', 'Abrechnung drucken', () => printReport(reportTitle(record), reportPages(record)), printIcon);
       addControl('↓', 'Gespeichertes PDF mit Anlagen herunterladen', async () => {
@@ -1393,11 +1394,12 @@ Mit freundlichen Grüßen
         downloadHeating({name: reportTitle(record) + '.pdf', pdf: await createSettlementPdf(record)});
        } catch (error) { window.alert(error.message || 'PDF konnte nicht erstellt werden.'); }
       });
-      if (record.tenantId != null && record.tenantId !== '') {
-       addControl('', 'Abrechnung versenden', () => sendArchivedSettlement(record, redraw), sendIcon);
-      }
      }
      if (redraw && record) {
+      const canSend = Boolean(record.report) && record.tenantId != null && record.tenantId !== '';
+      const send = addControl('', 'Abrechnung versenden', () => sendArchivedSettlement(record, redraw), sendIcon);
+      send.disabled = !canSend;
+      if (!canSend) send.title = 'Versand ist für vollständige Mieterabrechnungen verfügbar.';
       const remove = recordRemoveButton('Mieterabrechnung ' + record.year, () => deleteArchivedSettlement(record,redraw));
       remove.classList.add('archive-delete');
       controls.append(remove);
@@ -4486,6 +4488,7 @@ Mit freundlichen Grüßen
       .settlement-archive-row .archive-delete{display:inline-flex!important;visibility:visible!important;align-items:center;justify-content:center;flex:0 0 32px;margin-inline-start:auto;color:var(--nic-red);background:transparent;border:0}
       .archive-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;max-width:100%;gap:6px;margin-inline-start:auto}
       .archive-actions .archive-icon-button{display:grid;place-items:center;min-width:36px;min-height:36px}
+      .archive-actions .archive-icon-button:disabled{visibility:visible;opacity:.55}
       .archive-icon-button svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
       .settlement-archive .a4-page{display:block;width:auto;min-height:0;margin-block:12px;box-shadow:none}
       .settlement-archive .settlement-letter{white-space:pre-line}
