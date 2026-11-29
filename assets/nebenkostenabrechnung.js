@@ -1956,7 +1956,6 @@ Mit freundlichen Grüßen
     const allocationKeys=['Wohnfläche','Wohneinheit','MEA','Verbrauch','Direktzuordnung','Objektfläche','Objektfläche der Verwaltungseinheit','Personenanzahl','Personentage','Stellplätze'];
     function allocationKeyLabel(key) {
      if (key === 'Wohneinheit') return 'Gleicher Anteil je Einheit';
-     if (key === 'Direktzuordnung') return 'Vollständig einer Einheit zuordnen';
      if (key === 'Objektfläche') return 'Objektfläche gesamt';
      if (key === 'Objektfläche der Verwaltungseinheit') return 'Objektfläche der Einheit';
      return key;
@@ -2114,7 +2113,7 @@ Mit freundlichen Grüßen
     function setObjectOptions(select,placeholder,selected){select.replaceChildren(new Option(placeholder,''));for(const o of savedObjects)select.add(new Option(o.fields.propertyName,o.id));select.value=selected||'';}
     function propertySnapshot(){return Object.fromEntries([...root.querySelectorAll('#objectDetailPanel input[id],#objectDetailPanel select[id]')].map(f=>[f.id,f.value]));}
     let editingObjectId='';
-    function editObject(o){editingObjectId=o?.id||'';byId('objectDetailTitle').textContent=o?'Objekt bearbeiten':'Objekt erfassen';for(const [id,v] of Object.entries(o?.fields||Object.fromEntries(Object.keys(propertySnapshot()).map(k=>[k,'']))))if(byId(id))byId(id).value=v;setEditorDeleteTarget(removeObject,o?.fields.propertyName??null);toggleObjectEntry(true);}
+    function editObject(o){editingObjectId=o?.id||'';byId('objectDetailTitle').textContent=o?'Objekt bearbeiten':'Objekt erfassen';for(const [id,v] of Object.entries(o?.fields||Object.fromEntries(Object.keys(propertySnapshot()).map(k=>[k,'']))))if(byId(id))byId(id).value=v;setEditorDeleteTarget(removeObject,o?.fields.propertyName??null);objectAllocationButton.hidden=!o;toggleObjectEntry(true);}
     function recordEditButton(name, callback) {
      const button = action('', callback);
      button.className = 'contact-edit record-edit';
@@ -2136,6 +2135,17 @@ Mit freundlichen Grüßen
     }
     const removeObject = editorDeleteButton(() => deleteObject(editingObjectId));
     byId('saveProperty').parentElement.prepend(removeObject);
+    const objectAllocationButton = action('Kostenpositionen und Verteilerschlüssel', () => {
+     const objectSelect = byId('keyObjectSelect');
+     objectSelect.value = editingObjectId;
+     loadObjectMappings();
+     mappingGrid.querySelector('.allocation-mapping-group').open = true;
+     root.querySelector('.settings-gear').click();
+     root.querySelector('[data-settings-page="schluessel"]').click();
+     objectSelect.focus();
+    });
+    objectAllocationButton.hidden = true;
+    byId('saveProperty').before(objectAllocationButton);
     function recordRemoveButton(name,callback){
      const button=action('×',callback);button.className='contact-delete';button.setAttribute('aria-label',name+' löschen');button.title=name+' löschen';return button;
     }

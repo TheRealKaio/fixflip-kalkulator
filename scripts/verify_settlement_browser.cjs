@@ -441,6 +441,15 @@ await page.locator('[data-page="objekte"]').click();
 assert.equal(await page.locator('#objectOverview .contact-delete').count(),0);
 await page.locator('#objectOverview').getByRole('button',{name:'Testobjekt bearbeiten'}).click();
 assert.equal(await page.locator('#objectDetailPanel').getByRole('button',{name:'Testobjekt löschen'}).isVisible(),true);
+await page.getByRole('button',{name:'Kostenpositionen und Verteilerschlüssel',exact:true}).click();
+assert.equal(await page.locator('#keyObjectSelect').inputValue(),'o');
+const taxAllocation = page.locator('#schluessel').getByLabel('Grundsteuer',{exact:true});
+assert.equal(await taxAllocation.isVisible(),true);
+assert.equal(await taxAllocation.inputValue(),'Direktzuordnung');
+assert.equal(await taxAllocation.locator('option:checked').textContent(),'Direktzuordnung');
+assert.equal(await taxAllocation.locator('option[value="Wohneinheit"]').textContent(),'Gleicher Anteil je Einheit');
+await page.getByRole('button',{name:'Einstellungen schließen',exact:true}).click();
+
 await page.locator('[data-page="einheiten"]').click();
 assert.equal(await page.locator('#unitRows .contact-delete').count(),0);
 await page.locator('#unitRows').getByRole('button',{name:'1 bearbeiten',exact:true}).click();
@@ -514,7 +523,7 @@ try {
   return rows.nth(indexes[0]);
  };
  const propertyTax = await rowByPosition('Grundsteuer');
- assert.equal(await propertyTax.locator('.review-key option:checked').textContent(),'Vollständig einer Einheit zuordnen');
+ assert.equal(await propertyTax.locator('.review-key option:checked').textContent(),'Direktzuordnung');
  assert.equal(await propertyTax.locator('.review-key option[value="Wohneinheit"]').textContent(),'Gleicher Anteil je Einheit');
  assert.equal(await propertyTax.locator('.review-base').inputValue(),'1');
  assert.equal(await propertyTax.locator('.review-share').inputValue(),'1');
