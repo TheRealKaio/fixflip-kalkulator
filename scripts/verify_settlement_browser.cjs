@@ -68,7 +68,7 @@ await page.locator('.wizard-step').nth(4).click();
 const savedSettlements = page.locator('#settlementArchive');
 await savedSettlements.waitFor({state:'visible'});
 assert.equal(await savedSettlements.getByRole('button',{name:/Abrechnungen (öffnen|schließen)/}).count(), 0);
-await savedSettlements.getByRole('button',{name:/Anna Test · Gespeicherte Vorschau/}).click();
+await savedSettlements.getByRole('button',{name:/Anna Test · Nicht versendet/}).click();
 await page.getByText('Archivierte Vorschau Anna Test',{exact:true}).waitFor({state:'visible'});
 await page.getByRole('button',{name:'Schließen',exact:true}).filter({visible:true}).click();
 await page.getByText('Archivierte Vorschau Anna Test',{exact:true}).waitFor({state:'hidden'});
@@ -79,7 +79,10 @@ const dismissUnexpectedDialog = async dialog => {
  await dialog.dismiss();
 };
 page.on('dialog', dismissUnexpectedDialog);
-await savedSettlements.getByRole('button',{name:/Ben Test · Entwurf/}).click();
+assert.equal(await savedSettlements.getByRole('button',{name:/Ben Test/}).count(),0);
+assert.equal(await savedSettlements.getByText('Weitere gespeicherte Vorschauen',{exact:true}).count(),0);
+await page.locator('#showPreview').click();
+await page.locator('.preview-overlay').getByRole('button',{name:/Ben Test ·/}).click();
 assert.deepEqual(unexpectedDialogs, []);
 page.off('dialog', dismissUnexpectedDialog);
 assert.match(await page.locator('.tenant-content').textContent(), /Ben Test/);
@@ -180,6 +183,7 @@ await page.locator('#reviewUnit').evaluate(input => { input.value = '1'; });
 await page.locator('.wizard-step').nth(2).click();
 for(const width of [1440,768,390]){
  await page.setViewportSize({width,height:900});
+ await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
  const table=await page.locator('#unitReviewTable').evaluate(el=>({width:el.getBoundingClientRect().width,page:document.documentElement.scrollWidth}));
  assert.ok(table.width>0 && table.page<=width,JSON.stringify({width,...table}));
 }
@@ -231,14 +235,69 @@ const settings=page.locator('.settings-dialog');
 await settings.waitFor({state:'visible'});
 for(const width of [1440,768,390]){
  await page.setViewportSize({width,height:900});
+ await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
  const before=await settings.boundingBox();
- await settings.locator('[data-settings-page="schluessel"]').click();
- const after=await settings.boundingBox();
- assert.ok(Math.abs(before.height-after.height)<1,'Settings height changed at '+width);
- assert.equal(await settings.locator('#schluessel > .page-head h2').evaluate(e=>getComputedStyle(e).visibility),'hidden');
- await settings.locator('[data-settings-page="einstellungen"]').click();
- assert.ok(Math.abs(before.height-(await settings.boundingBox()).height)<1);
+ const tabs = await settings.locator('.settings-tabs').boundingBox();
+ const gaps = [];
+ for (const id of ['einstellungen', 'schluessel', 'vorlagen', 'logo']) {
+  await settings.locator(`[data-settings-page="${id}"]`).click();
+  const card = await settings.locator(`#${id} .card`).first().boundingBox();
+  gaps.push(card.y - tabs.y - tabs.height);
+  assert.ok(Math.abs(before.height-(await settings.boundingBox()).height)<1,'Settings height changed at '+width);
+  if (id === 'schluessel') {
+   const select = await settings.locator('#keyObjectSelect').boundingBox();
+   assert.equal(await settings.locator('#keyObjectSelect').evaluate(el => getComputedStyle(el).fontWeight), '700');
+   assert.deepEqual(await settings.locator('.allocation-mapping-group > summary').evaluateAll(
+    rows => rows.map(row => getComputedStyle(row).fontWeight)
+   ), ['400', '400', '400', '400']);
+   const costs = await settings.locator('.allocation-mapping-group').first().boundingBox();
+   assert.equal(select.x, costs.x);
+   assert.equal(select.width, costs.width);
+   assert.equal(costs.y - select.y - select.height, 12);
+  }
+ }
+ assert.deepEqual(gaps, [16, 16, 16, 16]);
 }
+const logoPage = settings.locator('#logo');
+const logoInput = logoPage.locator('input[type=file]');
+const uploadLogo = (name, buffer) => logoInput.setInputFiles({name, mimeType:'image/svg+xml', buffer});
+await uploadLogo('gross.svg', Buffer.alloc(5_000_001));
+await logoPage.getByText('Das Logo darf maximal 5 MB groß sein.').waitFor();
+await uploadLogo('defekt.svg', Buffer.from('invalid'));
+await logoPage.getByText('Die Datei entspricht keinem gültigen Bild im gewählten Format.').waitFor();
+await uploadLogo('logo.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="green"/></svg>'));
+await logoPage.getByText('Logo in diesem Browser gespeichert.').waitFor();
+const logoBox = logoPage.locator('.settings-logo-preview');
+const logoZoom = logoPage.locator('.settings-logo-zoom');
+assert.deepEqual(await logoBox.evaluate(el => [getComputedStyle(el).width, getComputedStyle(el).height]), ['100px', '100px']);
+await logoZoom.click();
+assert.equal(await logoZoom.getAttribute('aria-expanded'), 'true');
+await logoZoom.click();
+assert.equal(await logoZoom.getAttribute('aria-expanded'), 'false');
+for (const [width, height] of [[1200, 600], [600, 1200]]) {
+ const name = 'large-' + width + '.svg';
+ await uploadLogo(name, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '"><rect width="100%" height="100%" fill="red"/></svg>'));
+ await logoPage.getByText('Logo in diesem Browser gespeichert.').waitFor();
+ assert.equal(await logoPage.locator('.settings-logo-name').textContent(), name);
+ assert.deepEqual(await logoBox.evaluate(el => [getComputedStyle(el).width, getComputedStyle(el).height]), ['100px', '100px']);
+}
+await uploadLogo('logo.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="green"/></svg>'));
+await logoPage.getByText('Logo in diesem Browser gespeichert.').waitFor();
+await settings.getByRole('button', {name:'3. Vorlagen'}).click();
+const editor = settings.locator('#settlementLetterTemplate');
+await editor.press('Control+Home');
+await settings.getByRole('button', {name:'Logo einfügen'}).click();
+const logo = editor.locator('.letter-logo');
+await logo.waitFor();
+for (const [label, align] of [['Zentriert', 'center'], ['Rechtsbündig', 'right'], ['Linksbündig', 'left']]) {
+ await settings.getByRole('button', {name:label, exact:true}).click();
+ assert.equal(await logo.getAttribute('data-align'), align);
+}
+assert.deepEqual(await logo.evaluate(image => [image.naturalWidth, image.naturalHeight, getComputedStyle(image).marginRight]), [827, 413, '5px']);
+await settings.getByRole('button', {name:'Vorlage speichern'}).click();
+const savedLetter = await page.evaluate(() => localStorage.getItem('nic-settlement-letter-format-v1'));
+assert.match(savedLetter, /data-letter-logo=/);
+assert.doesNotMatch(savedLetter, /data:image/);
 await settings.locator('.settings-close').click();
 await page.locator('#reviewUnit').evaluate(input => {
  input.value = 'Manuell 2';
@@ -254,7 +313,78 @@ await manualDistribution.waitFor({state:'visible'});
 assert.equal(await manualDistribution.locator('tr').count(), 1);
 assert.equal(await manualDistribution.locator('td').first().textContent(), 'Anna Test');
 assert.equal(await manualDistribution.locator('td').last().textContent(), 'Offen');
+await page.setViewportSize({width:1440,height:900});
+await page.locator('[data-page="kontakte"]').click();
+const contactList = page.locator('#kontakte .grid article').first();
+const contactEditor = page.locator('#contactEntryBody');
+assert.equal(await contactList.locator('.contact-delete').count(), 0);
+await contactList.getByRole('button',{name:/Eva.*bearbeiten/}).click();
+assert.equal(await contactEditor.getByLabel('Name',{exact:true}).inputValue(), 'Test');
+const contactSections = await contactEditor.locator(':scope > details > summary').allTextContents();
+assert.deepEqual(contactSections.slice(0,3), ['Anschrift','Firma','Bankverbindung']);
+await contactEditor.getByText('Firma',{exact:true}).first().click();
+const companyData = {'Firma':'Test GmbH','Steuer-Nr.':'01/23','Steuer ID':'00123','HRA':'001','HRB':'002'};
+for (const [label,value] of Object.entries(companyData)) {
+ await contactEditor.getByLabel(label,{exact:true}).fill(value);
+}
+await contactEditor.getByRole('button',{name:'Änderungen speichern'}).click();
+const savedContact = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).contacts[2]);
+assert.deepEqual(savedContact.at(-1), {name:'Test GmbH',taxNumber:'01/23',taxId:'00123',hra:'001',hrb:'002'});
+await contactEditor.getByText('Firma',{exact:true}).first().click();
+for (const [label,value] of Object.entries(companyData)) {
+ assert.equal(await contactEditor.getByLabel(label,{exact:true}).inputValue(), value);
+}
+const deleteContact = contactEditor.getByRole('button',{name:'Eva Test löschen'});
+assert.equal(await deleteContact.isVisible(), true);
+const contactActions = contactEditor.locator('.foot-actions');
+assert.equal((await deleteContact.boundingBox()).x,(await contactActions.boundingBox()).x);
+assert.equal(await contactEditor.getByRole('button',{name:/duplizieren|abbrechen/i}).count(),0);
+await page.locator('#addContact').click();
+assert.equal(await contactEditor.locator('.editor-delete').isVisible(),false);
+
+await page.locator('[data-page="objekte"]').click();
+assert.equal(await page.locator('#objectOverview .contact-delete').count(),0);
+await page.locator('#objectOverview').getByRole('button',{name:'Testobjekt bearbeiten'}).click();
+assert.equal(await page.locator('#objectDetailPanel').getByRole('button',{name:'Testobjekt löschen'}).isVisible(),true);
+await page.locator('[data-page="einheiten"]').click();
+assert.equal(await page.locator('#unitRows .contact-delete').count(),0);
+await page.locator('#unitRows').getByRole('button',{name:'1 bearbeiten',exact:true}).click();
+const unitEditor = page.locator('#unitEntryCard');
+assert.equal(await unitEditor.getByRole('button',{name:'1 löschen',exact:true}).isVisible(),true);
+assert.equal(await unitEditor.getByRole('button',{name:'Abbrechen',exact:true}).count(),0);
+await page.reload();
+await page.locator('.settings-gear').click();
+await settings.getByRole('button', {name:'3. Vorlagen'}).click();
+await logo.waitFor();
+assert.equal(await logo.getAttribute('data-align'), 'left');
+assert.equal(await logo.evaluate(async image => { await image.decode(); return image.naturalWidth; }), 827);
+await settings.getByRole('button', {name:'4. Logo'}).click();
+await logoPage.getByRole('button', {name:'Gespeichertes Logo löschen'}).click();
+await logoPage.getByText('Logo entfernt.', {exact:true}).waitFor();
+assert.equal(await logoBox.isVisible(), false);
+assert.equal(await logoPage.locator('.settings-logo-name').isVisible(), false);
+await settings.getByRole('button', {name:'3. Vorlagen'}).click();
+assert.equal(await settings.getByRole('button', {name:'Logo einfügen'}).isDisabled(), true);
+await logo.waitFor();
+await page.reload();
+await page.locator('.settings-gear').click();
+await settings.getByRole('button', {name:'4. Logo'}).click();
+assert.equal(await logoBox.isVisible(), false);
+await settings.getByRole('button', {name:'3. Vorlagen'}).click();
+await logo.waitFor();
+assert.equal(await logo.evaluate(async image => { await image.decode(); return image.naturalWidth; }), 827);
+if (pdfLibPath) {
+ await settings.getByRole('button', {name:'A4-PDF-Vorschau öffnen'}).click();
+ const frame = page.locator('.letter-preview-dialog iframe');
+ await frame.waitFor();
+ const bytes = await frame.evaluate(async element => [...new Uint8Array(await (await fetch(element.src)).arrayBuffer())]);
+ const {PDFDocument, PDFName} = require(pdfLibPath);
+ const pdf = await PDFDocument.load(Uint8Array.from(bytes));
+ const cover = pdf.getPage(0);
+ assert.deepEqual(cover.getSize(), {width:595.28, height:841.89});
+ assert.equal(cover.node.Resources().lookup(PDFName.of('XObject')).keys().length, 1);
+}
 assert.deepEqual(pageErrors, []);
-console.log('Browser: gespeicherte Mietdaten, Auswahl gesperrt, Leerstand, getrennte Vorschau, Vorauszahlung Druck/PDF, CSV-Übernahme, PDF-Fehlerfall und Layout bei drei Breiten geprüft.');
+console.log('Browser: gespeicherte Mietdaten, Auswahl gesperrt, Leerstand, getrennte Vorschau, Vorauszahlung Druck/PDF, CSV-Übernahme, PDF-Fehlerfall, Logo-Upload und Layout bei drei Breiten geprüft.');
 } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
