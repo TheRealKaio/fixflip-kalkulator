@@ -1377,6 +1377,47 @@ Mit freundlichen Grüßen
     }
     const printIcon = '<path d="M6 9V3h12v6M6 17H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M6 14h12v7H6zM6 12h1"/>';
     const sendIcon = '<path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/>';
+    const archivePencilIcon='<path d="m16 3 5 5M4 20l4-1 13-13a2 2 0 0 0-4-4L4 15z"/>';
+    function archiveEditData(unit) {
+     const saved=JSON.parse(localStorage.getItem(storageKey)||'{}');
+     const leases=savedLeases.filter(lease=>lease.unitId===unit.id);
+     const keys=leases.map(settlementPaymentKey);
+     return {fields:Object.fromEntries(draftFields.filter(field=>field.closest('#abrechnung')).map(field=>[field.id,field.value])),
+      rows:saved.rows,references:saved.references,manualTemplatePrepared,
+      payments:Object.fromEntries(keys.filter(key=>Object.hasOwn(settlementPayments,key)).map(key=>[key,settlementPayments[key]])),
+      master:JSON.stringify([savedObjects.find(o=>o.id===unit.objectId),unit,leases])};
+    }
+    function editArchivedSettlement(record) {
+     const current=settlementArchive.find(item=>item.id===record.id);
+     if(!current?.editData){window.alert('Für diese ältere Abrechnung sind keine ursprünglichen Bearbeitungsdaten gespeichert.');return;}
+     const data=current.editData;
+     const unit=savedUnits.find(u=>u.id===current.unitId&&u.objectId===current.objectId);
+     if(!unit||archiveEditData(unit).master!==data.master){window.alert('Die zugehörigen Objekt-, Wohnungs- oder Mietvertragsdaten haben sich geändert. Bitte prüfe die Stammdaten, bevor du diese historische Abrechnung korrigierst.');return;}
+     if(!window.confirm('Gespeicherte Abrechnung zur Bearbeitung laden? Der aktuelle Erfassungsstand wird ersetzt. Die gespeicherten Abrechnungen bleiben bis zur erneuten Erstellung unverändert.'))return;
+     root.querySelector('[data-page="abrechnung"]').click();
+     archiveDetail.hidden=true;
+     previewOverlay.classList.remove('open');
+     for(const field of draftFields)if(field.closest('#abrechnung')&&Object.hasOwn(data.fields,field.id))field.value=data.fields[field.id]??'';
+     manualTemplatePrepared=data.manualTemplatePrepared===true;
+     for(const lease of savedLeases.filter(l=>l.unitId===unit.id))delete settlementPayments[settlementPaymentKey(lease)];
+     Object.assign(settlementPayments,data.payments);
+     for(const [key,fields] of Object.entries(balanceFields))fields.forEach(({input},index)=>{input.value=data.references?.[key]?.[index]||'';});
+     byId('positionTemplateBody').querySelectorAll('.review-position-row').forEach(row=>row.remove());
+     for(const [block,values,flagged=[],timing={}] of data.rows){
+      const row=insertPosition(block,'');
+      positionFields.forEach((name,i)=>row.querySelector('.review-'+name).value=values[i]);
+      for(const n of ['base','share']){const field=row.querySelector('.review-'+n);if(timing.autoFields?.includes(n))field.dataset.autoValue=field.value;if(timing.manualFields?.includes(n))field.dataset.manualValue='true';}
+      if(timing.calculated)row.querySelector('.review-result').dataset.calculated='true';
+      row.dataset.timeBasis=timing.basis||'';row.dataset.timeMethod=timing.method||'';
+      if(timing.meter)row.dataset.meter=JSON.stringify(timing.meter);
+      row.querySelector('.review-note').value=timing.note||'';
+      if(timing.ocrOriginal){row.dataset.ocrOriginal=timing.ocrOriginal;row.dataset.ocrInitial=timing.ocrInitial||values[0];attachWegLabelReview(row);}
+      for(const field of flagged)if(positionFields.includes(field))flagReviewField(row.querySelector('.review-'+field));
+     }
+     renderUnits();renderBillingContacts();updateSubtotals();updateBalance();
+     if(!saveDraft(notes,'')){window.alert(notes.textContent);return;}
+     setWizardStep(2,true);
+    }
     function appendArchiveRow(container,link,record,redraw){
      const row=document.createElement('div');row.className='contact-row settlement-archive-row';
      row.append(link);
@@ -1395,6 +1436,8 @@ Mit freundlichen Grüßen
       return button;
      };
      if (redraw && record?.report) {
+      const edit=addControl('', 'Abrechnung korrigieren',()=>editArchivedSettlement(record),archivePencilIcon);
+      edit.disabled=!record.editData;if(edit.disabled)edit.title='Ursprüngliche Bearbeitungsdaten fehlen.';
       addControl('', 'Vorschau öffnen', () => showArchivedSettlement(record), previewIcon);
       addControl('', 'Abrechnung drucken', () => printReport(reportTitle(record), reportPages(record)), printIcon);
       addControl('↓', 'Gespeichertes PDF mit Anlagen herunterladen', async () => {
@@ -3026,11 +3069,15 @@ Mit freundlichen Grüßen
       const input=document.createElement('input');input.inputMode='decimal';
       const paid=advanceCents(lease,start,end);input.value=paid===null?'':(paid/100).toFixed(2).replace('.',',');label.append(input);
       const status=document.createElement('span');status.setAttribute('role','status');
+      const warning=document.createElement('p');warning.className='mini';warning.style.color='#946200';warning.setAttribute('role','status');
+      const suggested=scheduledAdvanceCents(lease,start,end);
+      const check=()=>{const actual=cents(input.value.trim());warning.textContent=suggested!==null&&actual!==null&&actual!==suggested?'Abweichung vom Vorschlag '+germanMoney(suggested/100)+'. Bitte prüfe die tatsächlich geleisteten Vorauszahlungen.':'';};
+      input.addEventListener('input',check);check();
       group.append(label,action('Vorauszahlungen übernehmen',()=>{
        const value=input.value.trim();if(value&&(cents(value)===null||cents(value)<0)){status.textContent='Bitte einen gültigen Betrag eingeben.';return;}
        const previous=settlementPayments;settlementPayments={...previous,[settlementPaymentKey(lease)]:value};
        if(saveDraft(status,'Vorauszahlungen gespeichert.'))updateSummary();else settlementPayments=previous;
-      }),status);
+      }),status,warning);
      }
      panel.append(group);
     }
@@ -3791,6 +3838,8 @@ Mit freundlichen Grüßen
       }
       records.push(snapshotSettlement(statement));
      }
+     const editData=archiveEditData(unit);
+     for(const record of records)record.editData=editData;
      // Validate all documents before touching the archive. Persist one consistent batch.
      try {
       const stored = JSON.parse(localStorage.getItem(archiveKey)||'[]');
@@ -3798,7 +3847,7 @@ Mit freundlichen Grüßen
       for (const record of records) {
        const idx=next.findIndex(item=>item.id===record.id||(record.leaseId&&String(item.year)===record.year&&item.leaseId===record.leaseId&&item.periodStart===record.periodStart&&item.periodEnd===record.periodEnd));
        const previous=next[idx];
-       if(previous&&settlementContent(previous)===settlementContent(record))continue;
+       if(previous&&settlementContent(previous)===settlementContent(record)){next[idx]={...previous,editData:record.editData};continue;}
        if(previous&&settlementSending.has(previous.id)){window.alert('Eine Abrechnung wird gerade versendet. Bitte danach erneut erstellen.');return false;}
        if(previous?.sentAt&&!window.confirm('Die Abrechnung für '+record.tenantName+' wurde bereits versendet. Möchtest du eine Korrektur speichern?'))return false;
        const corrected=!!(previous?.sentAt||previous?.version>0);
