@@ -18,7 +18,7 @@ await page.addInitScript(()=>{
   unit:'1', unitId:'u', objectId:'o', leaseId:'a', tenantId:'0', tenantName:'Anna Test',
   blocks:['Archivierte Vorschau Anna Test'],
  }]));
- const contact=(role,name)=>[role,name,'Test','','','','','','','','',''];
+ const contact=(role,name)=>[role,name,'Test','',name.toLowerCase()+'@example.test','','','','','','',''];
  localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({
  modelVersion:2,objects:[{id:'o',fields:{propertyName:'Testobjekt',propertyUnits:'1'}}],
  units:[{id:'u',objectId:'o',name:'1'}],
@@ -53,6 +53,8 @@ await attachments.getByRole('combobox').selectOption('a');
 const pdfLibPath = process.env.IMMO_PDF_LIB;
 let attachmentBytes = Buffer.from('%PDF-1.4');
 if (pdfLibPath) {
+ // Exercise PDF generation even when the optional hyphenation service is unavailable.
+ await page.route('https://cdn.jsdelivr.net/npm/hyphen@1.10.6/**', route => route.abort());
  const fixture = await require(pdfLibPath).PDFDocument.create();
  fixture.addPage().drawText('PDF-Anlage Test');
  attachmentBytes = Buffer.from(await fixture.save());
@@ -131,7 +133,9 @@ async function verifyDownload(tenant, pages) {
  if (!pdfLibPath) return;
  const event = page.waitForEvent('download');
  await page.locator('.preview-overlay').getByRole('button',{name:'PDF mit Anlagen herunterladen',exact:true}).click();
- const download = await event;
+ const download = await event.catch(async error => {
+  throw new Error(await page.locator('.preview-overlay [role="status"]').first().textContent() || error.message);
+ });
  assert.equal(download.suggestedFilename(), 'Betriebskostenabrechnung 2024 – 1 – ' + tenant + ' Test.pdf');
  const pdf = await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await download.path()));
  assert.equal(pdf.getPageCount(), pages);
@@ -165,6 +169,63 @@ if (pdfLibPath) {
  ]);
  assert.equal(savedPdf.suggestedFilename(), 'Betriebskostenabrechnung 2024 – 1 – Ben Test.pdf');
  assert.equal((await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await savedPdf.path()))).getPageCount(), 2);
+ const send=savedBen.getByRole('button',{name:'Abrechnung versenden'});
+ let sentRequests=0;
+ await page.route('http://localhost/api/index.php?r=me',route=>route.fulfill({json:{csrf:'test-csrf'}}));
+ await page.route('http://localhost/api/index.php?r=settlement-send',async route=>{
+  sentRequests++;
+  assert.equal(route.request().headers()['x-nic-csrf'],'test-csrf');
+  const payload=route.request().postDataJSON();
+  assert.equal(payload.recipient,'ben@example.test');
+  assert.equal(Buffer.from(payload.pdf,'base64').subarray(0,5).toString(),'%PDF-');
+  await route.fulfill({json:{smtpAccepted:true,sentAt:'2025-01-01T00:00:00Z'}});
+ });
+ const confirmSend=async dialog=>{
+  if(dialog.type()==='confirm'){
+   assert.equal(dialog.message(),'Abrechnung versenden?\nEmpfänger: ben@example.test');
+   await dialog.accept();
+  }else{
+   assert.match(dialog.message(),/vom Mailserver angenommen/);
+   await dialog.dismiss();
+   page.off('dialog',confirmSend);
+  }
+ };
+ page.on('dialog',confirmSend);
+ await send.click();
+ await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
+ page.once('dialog',async dialog=>{
+  assert.match(dialog.message(),/^Abrechnung erneut versenden/);
+  await dialog.dismiss();
+ });
+ await send.click();
+ assert.equal(sentRequests,1);
+ const chooseBen=async()=>{
+  await page.locator('#showPreview').click();
+  await page.locator('.preview-overlay').getByRole('button',{name:/Ben Test ·/}).click();
+ };
+ await chooseBen();
+ await page.locator('#closePreview').click();
+ await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
+ await chooseBen();
+ const payment=body.getByLabel(/Vorauszahlungen laut Mietkonditionen/);
+ const applyPayment=body.getByRole('button',{name:'Vorauszahlungen übernehmen'});
+ await payment.fill('251,00');
+ page.once('dialog',async dialog=>{
+  assert.match(dialog.message(),/Korrektur speichern/);
+  await dialog.dismiss();
+ });
+ await applyPayment.click();
+ await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor({state:'attached'});
+ page.once('dialog',async dialog=>{
+  assert.match(dialog.message(),/Korrektur speichern/);
+  await dialog.accept();
+ });
+ await applyPayment.click();
+ await savedBen.getByRole('button',{name:/Ben Test · Korrigiert V1 · Nicht versendet/}).waitFor({state:'attached'});
+ await payment.fill('252,00');
+ await applyPayment.click();
+ await savedBen.getByRole('button',{name:/Ben Test · Korrigiert V2 · Nicht versendet/}).waitFor({state:'attached'});
+ await page.locator('#closePreview').click();
 }
 await savedBen.getByRole('button',{name:'Vorschau öffnen'}).click();
 await page.locator('.settlement-archive .settlement-letter').waitFor({state:'visible'});

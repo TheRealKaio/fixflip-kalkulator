@@ -1163,8 +1163,8 @@ Mit freundlichen Grüßen
      if(!current || current.savedAt!==record.savedAt){window.alert('Die Abrechnung wurde geändert. Bitte erneut auswählen.');return;}
      const contact=record.tenantId != null ? contacts[Number(record.tenantId)] : null;
      const recipient=contact?.[0]==='Mieter/in' ? String(contact[4]||'').trim() : '';
-     if(!recipient || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient)){window.alert('Bitte hinterlege eine gültige E-Mail-Adresse beim Mieter.');return;}
-     if(!window.confirm((current.sentAt?'Abrechnung erneut versenden?':'Abrechnung versenden?')+'\\nEmpfänger: '+recipient))return;
+     if(!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)){window.alert('Bitte hinterlege eine gültige E-Mail-Adresse beim Mieter.');return;}
+     if(!window.confirm((current.sentAt?'Abrechnung erneut versenden?':'Abrechnung versenden?')+'\nEmpfänger: '+recipient))return;
      settlementSending.add(record.id);
      try {
       const api='/api/index.php?r=';
@@ -2991,7 +2991,7 @@ Mit freundlichen Grüßen
      const [{PDFDocument, StandardFonts, rgb}, records, german] = await Promise.all([
       loadSettlementPdfLibrary(), statement.report ? (attachmentOverride ?? heatingRecords()) : [],
       letter.some(([, , , format]) => format === 'formatted')
-       ? import('https://cdn.jsdelivr.net/npm/hyphen@1.10.6/de-1996/+esm') : null
+       ? import('https://cdn.jsdelivr.net/npm/hyphen@1.10.6/de-1996/+esm').catch(() => null) : null
      ]);
      const pdf = await PDFDocument.create();
      pdf.setTitle(title);
@@ -3160,7 +3160,7 @@ Mit freundlichen Grüßen
          break;
         }
         const word = pending.map(item => item.value).join('');
-        const syllables = german.default.hyphenateSync(word).split('\u00ad');
+        const syllables = (german ? german.default.hyphenateSync(word) : word).split('\u00ad');
         function take(count) {
          const left = [], right = [];
          for (const item of pending) {
@@ -3452,7 +3452,11 @@ Mit freundlichen Grüßen
     function openSettlementPreview(leaseId) {
      // Existing drafts already have positions; do not require new master-data registration.
      if(entryMode==='manual'&&!manualTemplatePrepared&&!reviewRows().length){
-      if(!saveBillingMasterData()){setWizardStep(1,true);return;}
+      if(!saveBillingMasterData()){
+       saveDraft(notes, '');
+       setWizardStep(1,true);
+       return;
+      }
       prepareManualTemplate();
       refreshPositionAllocations();
      }

@@ -344,14 +344,15 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.waitForURL('**/nebenkostenabrechnung/?modus=manuell');
    await settlement.locator('summary').filter({hasText:'1. Objekt'}).click();
    assert.equal(await settlement.locator('#entryModeState').isVisible(),false,'Manual entry omits the upload hint');
-   assert.equal(await settlement.locator('iframe, .footer').count(),0,'Settlement uses the shared calculator shell');
+   assert.equal(await settlement.locator('iframe:not(.letter-live-preview iframe), header, .footer').count(),0,'Settlement uses the shared calculator shell');
    await settlement.locator('#wizardYear').fill('2025');
    assert.equal(await settlement.getByRole('button',{name:'Entwurf lokal speichern'}).count(),0);
    await settlement.locator('.wizard-step[data-step="4"]').click();
    assert(await settlement.locator('#settlementArchive').isVisible(),'Saved settlements are permanently visible in step 5');
    await settlement.locator('#showPreview').click();
-   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).fields.wizardYear),'2025','Opening the preview saves the draft');
-   await settlement.locator('#closePreview').click();
+   await settlement.locator('.wizard-panel[data-panel="1"]').waitFor({state:'visible'});
+   assert.equal(await settlement.locator('#printPreview').isVisible(),false,'Incomplete master data returns to the details step');
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).fields.wizardYear),'2025','Draft inputs are preserved before preview validation');
    await exit.click();
    await page.waitForURL('**/nebenkostenabrechnung/');
    await manual.waitFor({state:'visible'});
