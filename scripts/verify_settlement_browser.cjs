@@ -429,7 +429,7 @@ try {
  await manualPage.locator('#billingUnitArea').evaluate(el=>el.value='200');
  await manualPage.locator('[data-panel="1"] [data-next]').click();
  assert.equal(await rows.count(),36);
- assert.equal(await heating.locator('.review-money').inputValue(),'1000');
+ assert.equal(await heating.locator('.review-money').inputValue(),'1.000,00'); // Saved currency values are normalized to German display format.
  assert.equal(await heating.locator('.review-result').inputValue(),'200,00');
  await manualPage.reload();
  await manualPage.locator('.wizard-step').nth(2).click();
