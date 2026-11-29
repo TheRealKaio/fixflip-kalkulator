@@ -87,29 +87,45 @@ assert.equal(await savedSettlements.getByText('Weitere gespeicherte Vorschauen',
 await page.locator('#showPreview').click();
 const automaticArchive = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
 assert.deepEqual(automaticArchive.filter(record => record.report && record.leaseId).map(record => record.leaseId).sort(), ['a','b']);
-await page.locator('.preview-overlay').getByRole('button',{name:/Ben Test ·/}).click();
+const archiveRow=name=>savedSettlements.locator('.settlement-archive-row').filter({hasText:name});
+const archiveDetail=page.locator('.settlement-archive').filter({has:page.getByRole('button',{name:'Schließen',exact:true})});
+const openArchived=async name=>{await archiveRow(name).getByRole('button',{name:'Vorschau öffnen'}).click();};
+const closeArchived=async()=>{await page.getByRole('button',{name:'Schließen',exact:true}).filter({visible:true}).click();};
+const body=page.locator('.settlement-archive .tenant-content');
 assert.deepEqual(unexpectedDialogs, []);
 page.off('dialog', dismissUnexpectedDialog);
-assert.match(await page.locator('.tenant-content').textContent(), /Ben Test/);
-assert.doesNotMatch(await page.locator('.tenant-content').textContent(), /Anna Test/);
-await page.locator('#closePreview').click();
-await savedSettlements.waitFor({state:'visible'});
+assert.equal(await page.locator('.preview-overlay').isVisible(),false);
+assert.equal(await savedSettlements.locator('.settlement-archive-row').count(),3);
+assert.match(await savedSettlements.locator('.settlement-archive-row').first().textContent(),/2024 · Testobjekt · 1 · Vermieter gesamt/);
+await openArchived('Ben Test');
+assert.match(await body.textContent(),/Ben Test/);
+assert.doesNotMatch(await body.textContent(),/Anna Test/);
+await closeArchived();
 const position = page.locator('.review-position-row').first();
 await position.locator('.review-note').evaluate(input => { input.value = 'Hinweis aus der Belegprüfung'; });
 await page.locator('#showPreview').click();
-let body=page.locator('.tenant-content');
+await openArchived('Vermieter gesamt');
 assert.match(await body.textContent(),/60,00.*31,00.*275,00/);
 assert.match(await body.textContent(), /Hinweis aus der Belegprüfung/);
 assert.match(await body.textContent(), /Nur Vermieter/);
-await page.locator('.preview-overlay').getByRole('button',{name:/Anna Test ·/}).click();
+await closeArchived();
+const changePayment=async(name,value)=>{
+ await page.locator('.wizard-step').nth(3).click();
+ await page.getByText('Tatsächliche Vorauszahlungen korrigieren',{exact:true}).click();
+ const input=page.getByLabel('Vorauszahlungen '+name+' (€)',{exact:true});
+ await input.fill(value);
+ await input.locator('..').locator('xpath=following-sibling::button[1]').click();
+ await page.locator('.wizard-step').nth(4).click();
+};
+await changePayment('Anna Test','12,50');
+await page.locator('#showPreview').click();
+await openArchived('Anna Test');
 assert.doesNotMatch(await body.textContent(),/Ben|Nur Vermieter/);
 assert.equal(await body.locator('.a4-table').count(),1);
 assert.deepEqual(await body.locator('.billing-contact-fields').nth(1).locator('dt').allTextContents(),
  ['Wohnfläche gesamt','Ihre Wohnfläche','Einheiten gesamt','Ihre Einheit','Miteigentumsanteil gesamt','Ihr Miteigentumsanteil']);
-assert.equal(await body.getByLabel(/Vorauszahlungen laut Mietkonditionen/).inputValue(),'30,00');
-await body.getByLabel(/Vorauszahlungen laut Mietkonditionen/).fill('12,50');
-await body.getByRole('button',{name:'Vorauszahlungen übernehmen'}).click();
 assert.match(await body.textContent(),/Nachzahlung47,50/);
+await closeArchived();
 await page.evaluate(() => {
  const open = window.open.bind(window);
  window.open = (...args) => {
@@ -120,10 +136,10 @@ await page.evaluate(() => {
 });
 async function verifyPrint(tenant, otherTenant) {
  const printed = page.waitForEvent('popup');
- await page.locator('#printPreviewButton').click();
+ await archiveRow(tenant+' Test').getByRole('button',{name:'Abrechnung drucken'}).click();
  const documentPage = await printed;
  try {
-  assert.equal(await documentPage.title(), 'Betriebskostenabrechnung 2024 – ' + tenant + ' Test');
+  assert.equal(await documentPage.title(), 'Betriebskostenabrechnung 2024 – 1 – ' + tenant + ' Test');
   await documentPage.locator('body[data-print-requested=true]').waitFor();
   assert.equal(await documentPage.locator('body > .a4-page').count(), 2);
   assert.match(await documentPage.locator('body').textContent(), new RegExp(tenant + ' Test'));
@@ -147,9 +163,9 @@ async function verifyPrint(tenant, otherTenant) {
 async function verifyDownload(tenant, pages) {
  if (!pdfLibPath) return;
  const event = page.waitForEvent('download');
- await page.locator('.preview-overlay').getByRole('button',{name:'PDF mit Anlagen herunterladen',exact:true}).click();
+ await archiveRow(tenant+' Test').getByRole('button',{name:'Gespeichertes PDF mit Anlagen herunterladen'}).click();
  const download = await event.catch(async error => {
-  throw new Error(await page.locator('.preview-overlay [role="status"]').first().textContent() || error.message);
+  throw error;
  });
  assert.equal(download.suggestedFilename(), 'Betriebskostenabrechnung 2024 – 1 – ' + tenant + ' Test.pdf');
  const pdf = await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await download.path()));
@@ -160,26 +176,26 @@ await page.evaluate(() => {
  layout.textContent = ':root{--nic-body-font-family:serif;--nic-h1-font-size:31px;--nic-h2-font-size:19px;--nic-subtext-font-size:15px}';
  document.head.append(layout);
 });
-const report = page.locator('.preview-overlay .settlement-report');
+await openArchived('Anna Test');
+const report = page.locator('.settlement-archive .settlement-report');
 for (const [selector, size] of [['h1','31px'],['h2','19px'],['.a4-head p','15px'],['.a4-table th','15px'],['.a4-table td','15px']]) {
  assert.deepEqual(await report.locator(selector).first().evaluate(el => {
   const {fontSize,fontFamily} = getComputedStyle(el);
   return [fontSize,fontFamily];
  }), [size,'serif']);
 }
+await closeArchived();
 await verifyPrint('Anna', 'Ben');
 await verifyDownload('Anna', 4);
-await page.locator('.preview-overlay').getByRole('button',{name:/Ben Test ·/}).click();
-assert.equal(await body.getByLabel(/Vorauszahlungen laut Mietkonditionen/).inputValue(),'270,00');
-await body.getByLabel(/Vorauszahlungen laut Mietkonditionen/).fill('280,00');
-await body.getByRole('button',{name:'Vorauszahlungen übernehmen'}).click();
+await changePayment('Ben Test','280,00');
+await page.locator('#showPreview').click();
+await openArchived('Ben Test');
 assert.match(await body.textContent(), /Ihr Guthaben5,00/);
-await body.getByLabel(/Vorauszahlungen laut Mietkonditionen/).fill('250,00');
-await body.getByRole('button',{name:'Vorauszahlungen übernehmen'}).click();
+await closeArchived();
+await changePayment('Ben Test','250,00');
+await page.locator('#showPreview').click();
 await verifyPrint('Ben', 'Anna');
 await verifyDownload('Ben', 2);
-await page.locator('.preview-overlay').getByRole('button',{name:/Anna Test ·/}).click();
-await page.locator('#closePreview').click();
 const archived = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
 assert.equal(archived.filter(record => record.leaseId === 'a').length, 1);
 assert.equal(archived.filter(record => record.leaseId === 'b').length, 1);
@@ -229,33 +245,24 @@ if (pdfLibPath) {
  });
  await send.click();
  assert.equal(sentRequests,1);
- const chooseBen=async()=>{
-  await page.locator('#showPreview').click();
-  await page.locator('.preview-overlay').getByRole('button',{name:/Ben Test ·/}).click();
- };
- await chooseBen();
- await page.locator('#closePreview').click();
+ await page.locator('#showPreview').click();
  await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
- await chooseBen();
- const payment=body.getByLabel(/Vorauszahlungen laut Mietkonditionen/);
- const applyPayment=body.getByRole('button',{name:'Vorauszahlungen übernehmen'});
- await payment.fill('251,00');
+ await changePayment('Ben Test','251,00');
  page.once('dialog',async dialog=>{
   assert.match(dialog.message(),/Korrektur speichern/);
   await dialog.dismiss();
  });
- await applyPayment.click();
- await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor({state:'attached'});
+ await page.locator('#showPreview').click();
+ await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
  page.once('dialog',async dialog=>{
   assert.match(dialog.message(),/Korrektur speichern/);
   await dialog.accept();
  });
- await applyPayment.click();
- await savedBen.getByRole('button',{name:/Ben Test · Korrigiert V1 · Nicht versendet/}).waitFor({state:'attached'});
- await payment.fill('252,00');
- await applyPayment.click();
- await savedBen.getByRole('button',{name:/Ben Test · Korrigiert V2 · Nicht versendet/}).waitFor({state:'attached'});
- await page.locator('#closePreview').click();
+ await page.locator('#showPreview').click();
+ await savedBen.getByRole('button',{name:/Ben Test · Korrigiert V1 · Nicht versendet/}).waitFor();
+ await changePayment('Ben Test','252,00');
+ await page.locator('#showPreview').click();
+ await savedBen.getByRole('button',{name:/Ben Test · Korrigiert V2 · Nicht versendet/}).waitFor();
 }
 await savedBen.getByRole('button',{name:'Vorschau öffnen'}).click();
 await page.locator('.settlement-archive .settlement-letter').waitFor({state:'visible'});
