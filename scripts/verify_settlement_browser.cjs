@@ -24,7 +24,8 @@ await page.addInitScript(()=>{
  units:[{id:'u',objectId:'o',name:'1'}],
  leases:[{id:'a',unitId:'u',tenantId:'0',start:'2024-01-01',end:'2024-02-29',periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'10',heatingCosts:'5'}]},{id:'b',unitId:'u',tenantId:'1',start:'2024-04-01',end:'',periods:[{validFrom:'2024-04-01',coldRent:'600',operatingCosts:'20',heatingCosts:'10'}]}],
  fields:{objectName:'Testobjekt',reviewUnit:'1',wizardYear:'2024',wizardFrom:'2024-01-01',wizardTo:'2024-12-31',billingLandlord:'2'},
- rows:[['umlagefaehig',['Testkosten','Direktzuordnung','','','','366,00']]],
+ rows:[['umlagefaehig',['Testkosten','Direktzuordnung','','','','366,00']],
+  ['nicht_umlagefaehig',['Nur Vermieter','Direktzuordnung','20,00','','','20,00']]],
  contacts:[contact('Mieter/in','Anna'),contact('Mieter/in','Ben'),contact('Vermieter/in','Eva')],
  }));
 });
@@ -97,8 +98,12 @@ await page.locator('#showPreview').click();
 let body=page.locator('.tenant-content');
 assert.match(await body.textContent(),/60,00.*31,00.*275,00/);
 assert.match(await body.textContent(), /Hinweis aus der Belegprüfung/);
+assert.match(await body.textContent(), /Nur Vermieter/);
 await page.locator('.preview-overlay').getByRole('button',{name:/Anna Test ·/}).click();
-assert.doesNotMatch(await body.textContent(),/Ben/);
+assert.doesNotMatch(await body.textContent(),/Ben|Nur Vermieter/);
+assert.equal(await body.locator('.a4-table').count(),1);
+assert.deepEqual(await body.locator('.billing-contact-fields').nth(1).locator('dt').allTextContents(),
+ ['Wohnfläche gesamt','Ihre Wohnfläche','Einheiten gesamt','Ihre Einheit','Miteigentumsanteil gesamt','Ihr Miteigentumsanteil']);
 assert.equal(await body.getByLabel(/Vorauszahlungen laut Mietkonditionen/).inputValue(),'30,00');
 await body.getByLabel(/Vorauszahlungen laut Mietkonditionen/).fill('12,50');
 await body.getByRole('button',{name:'Vorauszahlungen übernehmen'}).click();
@@ -117,11 +122,19 @@ async function verifyPrint(tenant, otherTenant) {
  const documentPage = await printed;
  try {
   assert.equal(await documentPage.title(), 'Betriebskostenabrechnung 2024 – ' + tenant + ' Test');
-  assert.equal(await documentPage.locator('body').getAttribute('data-print-requested'), 'true');
+  await documentPage.locator('body[data-print-requested=true]').waitFor();
   assert.equal(await documentPage.locator('body > .a4-page').count(), 2);
   assert.match(await documentPage.locator('body').textContent(), new RegExp(tenant + ' Test'));
   assert.doesNotMatch(await documentPage.locator('body').textContent(), new RegExp(otherTenant + ' Test'));
-  assert.match(await documentPage.locator('body > .a4-page').nth(1).textContent(), /Aufteilung der Gesamtkosten/);
+  const report = documentPage.locator('.settlement-report');
+  assert.equal(await report.locator('.a4-head h1').textContent(), 'Betriebskosten');
+  assert.equal(await report.locator('.a4-meta').count(), 0);
+  assert.match(await report.textContent(), /Aufteilung der Gesamtkosten/);
+  assert.match(await report.textContent(), /Zwischensumme.*Gesamtsumme/s);
+  assert.equal(await report.locator('.a4-table th').first().evaluate(el => getComputedStyle(el).fontSize), '15px');
+  assert.match(await report.textContent(), /Abrechnungszeitraum:.*Anzahl Tage: (60|275)/);
+  assert.deepEqual(await report.locator('.a4-table th').allTextContents(),
+   ['Position','Hinweis','Verteilerschlüssel','Gesamtbetrag','Gesamtverteiler','Ihr Anteil','Ihr Betrag']);
   assert.equal(await documentPage.locator('button, #nicContentView, .preview-toolbar').count(), 0);
   const pdf = await documentPage.pdf({preferCSSPageSize:true, displayHeaderFooter:false});
   assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
@@ -140,10 +153,25 @@ async function verifyDownload(tenant, pages) {
  const pdf = await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await download.path()));
  assert.equal(pdf.getPageCount(), pages);
 }
+await page.evaluate(() => {
+ const layout = document.createElement('style');
+ layout.textContent = ':root{--nic-body-font-family:serif;--nic-h1-font-size:31px;--nic-h2-font-size:19px;--nic-subtext-font-size:15px}';
+ document.head.append(layout);
+});
+const report = page.locator('.preview-overlay .settlement-report');
+for (const [selector, size] of [['h1','31px'],['h2','19px'],['.a4-head p','15px'],['.a4-table th','15px'],['.a4-table td','15px']]) {
+ assert.deepEqual(await report.locator(selector).first().evaluate(el => {
+  const {fontSize,fontFamily} = getComputedStyle(el);
+  return [fontSize,fontFamily];
+ }), [size,'serif']);
+}
 await verifyPrint('Anna', 'Ben');
 await verifyDownload('Anna', 4);
 await page.locator('.preview-overlay').getByRole('button',{name:/Ben Test ·/}).click();
 assert.equal(await body.getByLabel(/Vorauszahlungen laut Mietkonditionen/).inputValue(),'270,00');
+await body.getByLabel(/Vorauszahlungen laut Mietkonditionen/).fill('280,00');
+await body.getByRole('button',{name:'Vorauszahlungen übernehmen'}).click();
+assert.match(await body.textContent(), /Ihr Guthaben5,00/);
 await body.getByLabel(/Vorauszahlungen laut Mietkonditionen/).fill('250,00');
 await body.getByRole('button',{name:'Vorauszahlungen übernehmen'}).click();
 await verifyPrint('Ben', 'Anna');
