@@ -75,6 +75,8 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 - Admin- und Nutzeransichten verwenden den nativen Dokumentfluss und die
   gemeinsame Markenleiste. Keine zweite Kopfzeile oder separate iframe-Seite.
 
+- Gespeicherte Abrechnungen erscheinen in einer gemeinsamen Liste ohne zusätzliche Vorschauüberschrift: Jahr, Wohnungseinheit, Objekt, Vermieter Gesamt oder Mieter, Status. Vorhandene Aktionen bleiben rechtsbündig. Versandstatus: Nicht versendet oder Versendet; bei Korrekturen mit Präfix Korrigiert V1, V2 usw. Unveränderte Inhalte ändern weder Version noch Status. Änderungen nach Versand und erneuter Versand benötigen Bestätigung; Versandstatus erst nach bestätigter Mailserver-Annahme setzen.
+
 ## Desktop-Dichte: 75 %
 
 - Ab 1024 px Browserbreite wird die gesamte Bildschirmdarstellung in Vorschau
