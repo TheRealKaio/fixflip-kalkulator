@@ -377,7 +377,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await contacts.getByRole('button',{name:'Kontakterfassung öffnen'}).click();
    await contacts.getByLabel('Kontaktrolle').selectOption('Mieter/in');
    await contacts.getByLabel('Vorname').fill('Mara');
-   await contacts.getByLabel('Nachname / Firmenname').fill('Test');
+   await contacts.getByLabel('Name',{exact:true}).fill('Test');
    const tenancyGroup=contacts.locator('#tenantDetails > details:nth-of-type(1)');
    const rentGroup=contacts.locator('#tenantDetails > details:nth-of-type(2)');
    const historyGroup=contacts.locator('#tenantDetails > details:nth-of-type(3)');
