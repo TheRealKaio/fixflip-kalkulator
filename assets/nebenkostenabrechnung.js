@@ -3446,7 +3446,8 @@ Mit freundlichen Grüßen
     previewModes.append(action('Vermietervorschau', () => { landlordMode = true; fillPreview(); }));
     previewModes.firstElementChild.addEventListener('click', () => { landlordMode = false; fillPreview(); });
     function openSettlementPreview(leaseId) {
-     if(entryMode==='manual'&&!manualTemplatePrepared){
+     // Existing drafts already have positions; do not require new master-data registration.
+     if(entryMode==='manual'&&!manualTemplatePrepared&&!reviewRows().length){
       if(!saveBillingMasterData()){setWizardStep(1,true);return;}
       prepareManualTemplate();
       refreshPositionAllocations();
