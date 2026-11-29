@@ -5,7 +5,7 @@ declare(strict_types=1);
 function nic_send_code(array $smtp, string $to, string $code): void {
     nic_send_message($smtp,$to,'Dein ImmoCheck-Anmeldecode',"Dein Anmeldecode lautet: $code\n\nEr ist 10 Minuten gültig und nur einmal verwendbar.\nWenn du diesen Code nicht angefordert hast, ignoriere diese E-Mail.\n");
 }
-function nic_send_message(array $smtp, string $to, string $subject, string $body): void {
+function nic_send_message(array $smtp, string $to, string $subject, string $body, ?string $pdf = null): void {
     if (preg_match('/[\r\n\x00]/',$subject)) throw new RuntimeException('SMTP subject');
     foreach ([$to, $smtp['from'], $smtp['user'], $smtp['host'], $smtp['from_name']] as $value) {
         if (!is_string($value) || preg_match('/[\r\n\x00]/', $value)) throw new RuntimeException('SMTP configuration');
@@ -52,8 +52,14 @@ function nic_send_message(array $smtp, string $to, string $subject, string $body
         $command('DATA', [354]);
         $name = '=?UTF-8?B?' . base64_encode($smtp['from_name']) . '?=';
         $messageId=bin2hex(random_bytes(16)).'@'.substr(strrchr($smtp['from'],'@'),1);
-        $headers = "From: " . $name . " <" . $smtp['from'] . ">\r\nTo: <" . $to . ">\r\nSubject: =?UTF-8?B?" . base64_encode($subject) . "?=\r\nMessage-ID: <".$messageId.">\r\nDate: " . date(DATE_RFC2822) . "\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n";
-        $command($headers . "\r\n" . rtrim(chunk_split(base64_encode($body), 76, "\r\n")) . "\r\n.", [250]);
-        $command('QUIT', [221]);
+        $headers = "From: " . $name . " <" . $smtp['from'] . ">\r\nTo: <" . $to . ">\r\nSubject: =?UTF-8?B?" . base64_encode($subject) . "?=\r\nMessage-ID: <".$messageId.">\r\nDate: " . date(DATE_RFC2822) . "\r\nMIME-Version: 1.0\r\n";
+        $text = "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . rtrim(chunk_split(base64_encode($body),76,"\r\n"));
+        if ($pdf !== null) {
+            $boundary = 'nic-'.bin2hex(random_bytes(18));
+            $message = $headers.'Content-Type: multipart/mixed; boundary="'.$boundary."\"\r\n\r\n--".$boundary."\r\n".$text."\r\n--".$boundary."\r\nContent-Type: application/pdf; name=\"Abrechnung.pdf\"\r\nContent-Disposition: attachment; filename=\"Abrechnung.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\n".rtrim(chunk_split(base64_encode($pdf),76,"\r\n"))."\r\n--".$boundary."--";
+        } else { $message = $headers.$text; }
+        $command($message . "\r\n.", [250]);
+        // Acceptance of DATA is final; a failed QUIT must not report a false send failure.
+        try { $command('QUIT', [221]); } catch (Throwable $ignored) {}
     } finally { fclose($socket); }
 }
