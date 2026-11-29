@@ -1062,9 +1062,15 @@ Mit freundlichen Grüßen
      const from=l.start>year+'-01-01'?l.start:year+'-01-01',to=l.end&&l.end<year+'-12-31'?l.end:year+'-12-31';
      return [contactName(c),o?.fields.propertyName,u?.name,from+' – '+to].filter(Boolean).join(' · ');
     }
+    const settlementMailWarning=10000000, settlementMailLimit=15000000;
+    function settlementMailSize(pdfBytes){
+     const encoded=4*Math.ceil(pdfBytes/3);
+     return encoded+2*Math.ceil(encoded/76)+8192;
+    }
+    const mailMB=bytes=>(bytes/1000000).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' MB';
     function openHeatingDialog(){
      const dialog=document.createElement('dialog');dialog.className='card import-assignment-dialog';
-     dialog.innerHTML='<h3>Anlagen hinzufügen</h3><p class="muted">Wähle Abrechnungsjahr und Mieter für deine PDF-Anlagen. Auch ausgezogene Mieter werden für ihren Mietzeitraum angezeigt.</p><div class="form-grid"><label class="field full">Abrechnungsjahr<input type="number" min="1900" max="9999" required></label><label class="field full">Mieter/in<select required></select></label></div><input type="file" accept=".pdf,application/pdf" multiple hidden><p role="status"></p><div class="foot-actions"></div>';
+     dialog.innerHTML='<h3>Anlagen hinzufügen</h3><p class="muted">Wähle Abrechnungsjahr und Mieter für deine PDF-Anlagen. Auch ausgezogene Mieter werden für ihren Mietzeitraum angezeigt. Empfohlene E-Mail-Größe inklusive Abrechnung und Anlagen: 10 MB; Versandlimit: 15 MB.</p><div class="form-grid"><label class="field full">Abrechnungsjahr<input type="number" min="1900" max="9999" required></label><label class="field full">Mieter/in<select required></select></label></div><input type="file" accept=".pdf,application/pdf" multiple hidden><p role="status"></p><div class="foot-actions"></div>';
      const year=dialog.querySelector('input[type=number]'),select=dialog.querySelector('select'),file=dialog.querySelector('input[type=file]'),status=dialog.querySelector('[role=status]');
      year.value=byId('wizardYear').value||String(new Date().getFullYear()-1);
      const upload=action('PDFs auswählen',()=>{if(year.reportValidity()&&select.reportValidity()){file.value='';file.click();}});upload.classList.add('settlement-highlight');
@@ -1085,6 +1091,16 @@ Mit freundlichen Grüßen
         }
        }
        if(!heatingCandidates(y).some(x=>x.id===l.id&&String(x.tenantId)===String(l.tenantId)&&x.unitId===l.unitId))throw Error('Mietverhältnis nicht mehr gültig.');
+       const existing=(await heatingRecords()).filter(item=>item.year===y&&item.leaseId===l.id&&item.tenantId===String(l.tenantId)&&item.unitId===l.unitId);
+       const archive=settlementArchive.find(item=>String(item.year)===y&&item.leaseId===l.id&&item.unitId===l.unitId&&item.report);
+       const base=archive ? (await createSettlementPdf(archive,[])).size : 1000000;
+       const estimate=settlementMailSize(base+[...existing.map(item=>item.pdf),...files].reduce((sum,pdf)=>sum+pdf.size,0));
+       const estimateText='Voraussichtliche E-Mail-Größe: '+mailMB(estimate)+(archive?'':' (mit 1 MB Reserve für die noch nicht erstellte Abrechnung)');
+       if(estimate>settlementMailLimit)throw Error(estimateText+'. Das Versandlimit von 15 MB wird überschritten. Bitte verkleinere die PDF-Anlagen.');
+       if(estimate>settlementMailWarning){
+        status.textContent=estimateText+'. Bitte verkleinere deine PDF-Anlagen, damit die E-Mail möglichst unter 10 MB bleibt.';
+        if(!window.confirm(status.textContent+' Anlagen trotzdem übernehmen?'))return;
+       }
        const records = files.map(pdf => ({
         id: modelId(), year: y, leaseId: l.id, tenantId: String(l.tenantId),
         unitId: l.unitId, name: pdf.name, pdf
@@ -1094,7 +1110,7 @@ Mit freundlichen Grüßen
         for (const record of records) request = store.add(record);
         return request;
        });
-       byId('heatingSelection').textContent=records.length+' PDF-Anlagen gespeichert · '+heatingLeaseLabel(l,y);
+       byId('heatingSelection').textContent=records.length+' PDF-Anlagen gespeichert · '+heatingLeaseLabel(l,y)+' · '+estimateText+(estimate>settlementMailWarning?' · Bitte Anlagen verkleinern (empfohlen: 10 MB).':'');
        renderTenantSettlementHistory(editingContact);dialog.close();
       }catch(e){status.textContent=e.message||'PDF konnte nicht gespeichert werden.';}
       finally{busy=false;upload.disabled=false;year.disabled=false;select.disabled=false;}
@@ -1154,11 +1170,14 @@ Mit freundlichen Grüßen
       const session=await me.json();
       if(!me.ok||!session.csrf)throw Error('Bitte zuerst anmelden.');
       const pdf=await createSettlementPdf(current);
-      if(pdf.size>2900000)throw Error('Die Abrechnung mit Anlagen darf höchstens 2,9 MB groß sein.');
+      const mailSize=settlementMailSize(pdf.size);
+      if(mailSize>settlementMailLimit)throw Error('Die E-Mail einschließlich Abrechnung und Anlagen ist '+mailMB(mailSize)+' groß. Das Versandlimit beträgt 15 MB. Bitte verkleinere deine PDF-Anlagen.');
+      const largeMailConfirmed=mailSize>settlementMailWarning;
+      if(largeMailConfirmed&&!window.confirm('Die E-Mail ist voraussichtlich '+mailMB(mailSize)+' groß und überschreitet die empfohlenen 10 MB. Bitte verkleinere deine PDF-Anlagen, um eine Ablehnung zu vermeiden. Trotzdem versenden?'))return;
       const bytes=new Uint8Array(await pdf.arrayBuffer());
       let binary='';
       for(let offset=0;offset<bytes.length;offset+=8192)binary+=String.fromCharCode(...bytes.subarray(offset,offset+8192));
-      const response=await fetch(api+'settlement-send',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-NIC-Request':'1','X-NIC-CSRF':session.csrf},body:JSON.stringify({recipient,subject:reportTitle(current),pdf:btoa(binary)})});
+      const response=await fetch(api+'settlement-send',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-NIC-Request':'1','X-NIC-CSRF':session.csrf},body:JSON.stringify({recipient,subject:reportTitle(current),pdf:btoa(binary),largeMailConfirmed})});
       const result=await response.json();
       if(!response.ok||result.smtpAccepted!==true||typeof result.sentAt!=='string')throw Error(result.error||'Der Versand konnte nicht bestätigt werden.');
       const entries=JSON.parse(localStorage.getItem(archiveKey)||'[]');
@@ -2960,12 +2979,12 @@ Mit freundlichen Grüßen
      }).catch(error => { pdfLibrary = null; throw error; });
      return pdfLibrary;
     }
-    async function createSettlementPdf(statement) {
+    async function createSettlementPdf(statement, attachmentOverride) {
      const {year, leaseId, tenantId, unitId} = statement;
      const title = statement.report ? reportTitle(statement) : 'Anschreiben – Vorschau';
      const letter = statement.letter;
      const [{PDFDocument, StandardFonts, rgb}, records, german] = await Promise.all([
-      loadSettlementPdfLibrary(), statement.report ? heatingRecords() : [],
+      loadSettlementPdfLibrary(), statement.report ? (attachmentOverride ?? heatingRecords()) : [],
       letter.some(([, , , format]) => format === 'formatted')
        ? import('https://cdn.jsdelivr.net/npm/hyphen@1.10.6/de-1996/+esm') : null
      ]);
