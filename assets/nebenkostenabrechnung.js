@@ -1420,8 +1420,9 @@ Mit freundlichen Grüßen
     }
     function renderArchiveLinks(container,records,redraw){
      if(!records.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='Noch keine gespeicherten Mieterabrechnungen.';container.append(empty);return;}
-     for(const record of [...records].sort((a,b)=>String(b.year).localeCompare(String(a.year))||String(b.savedAt).localeCompare(String(a.savedAt)))){
-      const link=action([record.year,record.unit,record.objectName,record.tenantName,settlementStatus(record)].filter(Boolean).join(' · '),()=>showArchivedSettlement(record));
+     for(const record of [...records].sort((a,b)=>String(b.year).localeCompare(String(a.year))||String(a.objectName).localeCompare(String(b.objectName),'de')||String(a.unit).localeCompare(String(b.unit),'de',{numeric:true})||Number(!!a.leaseId)-Number(!!b.leaseId)||String(a.periodStart).localeCompare(String(b.periodStart))||String(a.tenantName).localeCompare(String(b.tenantName),'de'))){
+      const link=action([record.year,record.objectName,record.unit,record.tenantName].filter(Boolean).join(' · ')+' · ',()=>showArchivedSettlement(record));
+      const status=document.createElement('span');status.className=record.sentAt?'archive-status archive-sent':'archive-status';status.textContent=settlementStatus(record);link.append(status);
       link.className='contact-edit archive-link';appendArchiveRow(container,link,record,redraw);
      }
     }
@@ -3744,21 +3745,60 @@ Mit freundlichen Grüßen
        item.leaseId === lease.id && item.tenantId === String(lease.tenantId) && item.unitId === lease.unitId);
      }
     }
-    function showYearlyPreview(timeline, index) {
-     previewModes.hidden = true;
-     yearlyChoices.replaceChildren(action('Vermieterübersicht', () => fillYearlyPreview(timeline, -1)));
-     timeline.forEach((segment, index) => {
-      if (segment.lease) yearlyChoices.append(action(segmentLabel(segment), () => fillYearlyPreview(timeline, index)));
-     });
-     fillYearlyPreview(timeline, index);
+    function showYearlyPreview(timeline) {
      const doc = previewOverlay.querySelector('.tenant-doc');
      const positions = yearlyPositions(timeline);
-     for (const [tenantIndex, segment] of timeline.entries()) {
-      if (!segment.lease || tenantIndex === index) continue;
-      const statement = renderYearlyReport(doc.cloneNode(true), timeline, positions, tenantIndex, false);
-      if (statement) saveSettlementSnapshot(snapshotSettlement(statement), true);
+     const unit = billingUnitRecord();
+     const year = byId('wizardYear').value;
+     const periodStart = byId('wizardFrom').value, periodEnd = byId('wizardTo').value;
+     if (!unit || !positions.length || positions.some(position => !position.shares)) {
+      setWizardStep(3,true);
+      window.alert('Bitte vervollständige die Kostenverteilung vor der Erstellung.');
+      return false;
      }
-     previewOverlay.classList.add('open');
+     const ownerDoc = doc.cloneNode(true);
+     renderYearlyReport(ownerDoc,timeline,positions,-1,false);
+     const records = [{
+      id: JSON.stringify(['owner',year,unit.id,periodStart,periodEnd]), savedAt: new Date().toISOString(),
+      year, unit: unit.name, objectName: byId('objectName').value, tenantName: 'Vermieter gesamt',
+      periodStart, periodEnd, objectId: unit.objectId, unitId: unit.id, letter: [], report: serializeReportNode(ownerDoc)
+     }];
+     for (const [tenantIndex, segment] of timeline.entries()) {
+      if (!segment.lease) continue;
+      const statement = renderYearlyReport(doc.cloneNode(true),timeline,positions,tenantIndex,false);
+      if (!statement) {
+       setWizardStep(3,true);
+       window.alert('Die Abrechnung für '+segmentLabel(segment)+' ist noch nicht vollständig. Bitte prüfe die Angaben und Vorauszahlungen.');
+       return false;
+      }
+      records.push(snapshotSettlement(statement));
+     }
+     // Validate all documents before touching the archive. Persist one consistent batch.
+     try {
+      const stored = JSON.parse(localStorage.getItem(archiveKey)||'[]');
+      const next = [...(Array.isArray(stored)?stored:settlementArchive)];
+      for (const record of records) {
+       const idx=next.findIndex(item=>item.id===record.id||(record.leaseId&&String(item.year)===record.year&&item.leaseId===record.leaseId&&item.periodStart===record.periodStart&&item.periodEnd===record.periodEnd));
+       const previous=next[idx];
+       if(previous&&settlementContent(previous)===settlementContent(record))continue;
+       if(previous&&settlementSending.has(previous.id)){window.alert('Eine Abrechnung wird gerade versendet. Bitte danach erneut erstellen.');return false;}
+       if(previous?.sentAt&&!window.confirm('Die Abrechnung für '+record.tenantName+' wurde bereits versendet. Möchtest du eine Korrektur speichern?'))return false;
+       const corrected=!!(previous?.sentAt||previous?.version>0);
+       const history=previous?.history||[];
+       const {history:ignored,...priorVersion}=previous||{};
+       const saved={...record,version:corrected?(Number(previous.version)||0)+1:0,sentAt:null,history:corrected?[...history,priorVersion]:history};
+       if(idx<0)next.push(saved);else next[idx]=saved;
+      }
+      localStorage.setItem(archiveKey,JSON.stringify(next));
+      settlementArchive=next;
+     } catch {window.alert('Die Abrechnungen konnten nicht gespeichert werden.');return false;}
+     previewOverlay.classList.remove('open');
+     archiveDetail.hidden=true;
+     renderSettlementList();
+     const filters=archiveContent.querySelectorAll('select,input');
+     if(filters.length===3){filters[0].value='';filters[1].value=year;filters[2].value='';filters[1].dispatchEvent(new Event('change'));}
+     archivePanel.scrollIntoView({block:'start'});
+     return true;
     }
     previewModes.append(action('Vermietervorschau', () => { landlordMode = true; fillPreview(); }));
     previewModes.firstElementChild.addEventListener('click', () => { landlordMode = false; fillPreview(); });
@@ -3787,10 +3827,7 @@ Mit freundlichen Grüßen
       button.classList.toggle('active', button.dataset.previewMode === 'tenant');
      });
      if (timeline?.length) {
-      showYearlyPreview(timeline, timeline.findIndex(segment=>segment.lease && segment.lease.id===leaseId));
-      renderSettlementList();
-      byId('closePreview').focus({preventScroll:true});
-      previewOverlay.scrollIntoView({block:'start'});
+      showYearlyPreview(timeline);
       return;
      }
      if (!timeReady()) {
@@ -3799,8 +3836,8 @@ Mit freundlichen Grüßen
       window.alert('Bitte zuerst die zeitliche Kostenverteilung vervollständigen.');
       return;
      }
-     fillPreview();
-     previewOverlay.classList.add('open');
+     setWizardStep(3,true);
+     window.alert('Bitte hinterlege das Mietverhältnis zur Wohnung, damit die Abrechnung eindeutig gespeichert werden kann.');
     }
     byId('showPreview').addEventListener('click', () => openSettlementPreview());
     root.querySelector('[data-page="abrechnung"]').click();
@@ -3808,10 +3845,6 @@ Mit freundlichen Grüßen
 
     const close = byId('closePreview');
     const open = byId('showPreview');
-    open.addEventListener('click', () => {
-     close.focus({preventScroll:true});
-     previewOverlay.scrollIntoView({block:'start'});
-    });
     close.addEventListener('click', () => open.focus());
     return {startManual, createSettlementPdf};
   }
@@ -4511,10 +4544,12 @@ Mit freundlichen Grüßen
       .table-import-panel .foot-actions{flex-wrap:wrap;gap:8px}
       @container(max-width:520px){.table-import-map,.table-import-map tbody,.table-import-map tr,.table-import-map td{display:block;width:100%}.table-import-map thead{display:none}.table-import-map tr{padding:8px 0;border-bottom:1px solid var(--nic-border)}}
 
-      .archive-link{display:block;text-align:left;line-height:1.5;white-space:normal;overflow-wrap:anywhere;flex:1 1 12rem;min-width:0}
-      .settlement-archive-row{flex-wrap:wrap;gap:8px 12px;padding-block:12px}
+      .archive-link{display:block;text-align:left;line-height:1.5;white-space:nowrap;flex:1 1 auto;min-width:max-content}
+      .archive-sent{color:var(--nic-green)}
+      #settlementArchiveContent > div:last-child{overflow-x:auto}
+      .settlement-archive-row{display:flex;align-items:center;flex-wrap:nowrap;min-width:max-content;gap:12px;padding-block:12px}
       .settlement-archive-row .archive-delete{display:inline-flex!important;visibility:visible!important;align-items:center;justify-content:center;flex:0 0 32px;margin-inline-start:auto;color:var(--nic-red);background:transparent;border:0}
-      .archive-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;max-width:100%;gap:6px;margin-inline-start:auto}
+      .archive-actions{display:flex;flex:0 0 auto;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:6px;margin-inline-start:auto}
       .archive-actions .archive-icon-button{display:grid;place-items:center;min-width:36px;min-height:36px}
       .archive-actions .archive-icon-button:disabled{visibility:visible;opacity:.55}
       .archive-icon-button svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
