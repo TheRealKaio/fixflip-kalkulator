@@ -85,6 +85,8 @@ page.on('dialog', dismissUnexpectedDialog);
 assert.equal(await savedSettlements.getByRole('button',{name:/Ben Test/}).count(),0);
 assert.equal(await savedSettlements.getByText('Weitere gespeicherte Vorschauen',{exact:true}).count(),0);
 await page.locator('#showPreview').click();
+const automaticArchive = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
+assert.deepEqual(automaticArchive.filter(record => record.report && record.leaseId).map(record => record.leaseId).sort(), ['a','b']);
 await page.locator('.preview-overlay').getByRole('button',{name:/Ben Test ·/}).click();
 assert.deepEqual(unexpectedDialogs, []);
 page.off('dialog', dismissUnexpectedDialog);
