@@ -246,13 +246,14 @@ Mit freundlichen Grüßen
      });
      wizardPanels.forEach((panel,i)=>panel.classList.toggle('active',i===activeWizardStep));
      if(activeWizardStep===2){
-      if(entryMode==='manual'&&!manualTemplatePrepared){
+      if(entryMode==='manual'&&!manualTemplatePrepared&&!reviewRows().length){
        prepareManualTemplate();
-       saveDraft(root.getElementById('billingMasterStatus'),'');
+       const status=root.getElementById('billingMasterStatus');
+       if(!saveDraft(status,'')){setWizardStep(1);return;}
       }
       refreshPositionAllocations();
      }
-     if(activeWizardStep===3)renderTimeDistribution();
+     if(activeWizardStep===3){refreshPositionAllocations();renderTimeDistribution();}
      if(activeWizardStep===4){updateHeatingPreview();renderSettlementList();}
      if (moveFocus) {
       const heading=wizardPanels[activeWizardStep].querySelector('.step-heading h3');
@@ -283,7 +284,7 @@ Mit freundlichen Grüßen
     wizardSteps.forEach(button=>button.addEventListener('click',()=>{
       const next=Number(button.dataset.step);
       // Opening the saved-settlement archive must not require new billing master data.
-      if(entryMode==='manual'&&next>=2&&next<4&&!manualTemplatePrepared){
+      if(entryMode==='manual'&&next>=2&&next<4&&!manualTemplatePrepared&&!reviewRows().length){
        if(!saveBillingMasterData()){setWizardStep(1);return;}
        setWizardStep(2);
       }
@@ -2472,7 +2473,10 @@ Mit freundlichen Grüßen
       if (updates.some(({row,values})=>Object.keys(values).some(key=>row.querySelector('.review-'+key).value && ['money','result'].includes(key))) &&
        !window.confirm('Bereits erfasste Beträge für die ausgewählten Positionen ersetzen?')) return;
       for(const {row,values} of updates){
-       for(const [key,value] of Object.entries(values))row.querySelector('.review-'+key).value=value;
+       for(const [key,value] of Object.entries(values)){
+        const field=row.querySelector('.review-'+key);field.value=value;
+        if(key==='base'||key==='share'){delete field.dataset.autoValue;field.dataset.manualValue='true';}
+       }
        if (!values.result) {
         row.querySelector('.review-result').value = '';
         recalculateReviewRow(row);
