@@ -417,13 +417,19 @@ try {
  await rows.first().waitFor({state:'attached'});
  assert.deepEqual(await rows.evaluateAll(nodes=>Object.fromEntries([...new Set(nodes.map(n=>n.dataset.category))].map(k=>[k,nodes.filter(n=>n.dataset.category===k).length]))),{umlagefaehig:20,nicht_umlagefaehig:11,ruecklage:1,einnahmen:5});
  assert.ok(await rows.evaluateAll(nodes=>nodes.every(n=>!n.querySelector('.review-money').value&&!n.querySelector('.review-result').value)));
- const heating=rows.filter({has:manualPage.locator('.review-position[value="Heizung – Grundkosten"]')});
+ // Restored input values are DOM properties, not necessarily HTML value attributes.
+ const rowByPosition=async name=>{
+  const indexes=await rows.evaluateAll((nodes,label)=>nodes.flatMap((row,index)=>row.querySelector('.review-position').value===label?[index]:[]),name);
+  assert.equal(indexes.length,1,'Exactly one position expected: '+name);
+  return rows.nth(indexes[0]);
+ };
+ let heating=await rowByPosition('Heizung – Grundkosten');
  assert.equal(await heating.locator('.review-key').inputValue(),'Wohnfläche');
  assert.equal(await heating.locator('.review-base').inputValue(),'1000');
  assert.equal(await heating.locator('.review-share').inputValue(),'100');
  await heating.locator('.review-money').fill('1000');
  assert.equal(await heating.locator('.review-result').inputValue(),'100,00');
- const removed=rows.filter({has:manualPage.locator('.review-position[value="Gartenpflege"]')});
+ const removed=await rowByPosition('Gartenpflege');
  await removed.locator('.remove-position').click();
  await manualPage.locator('.wizard-step').nth(1).click();
  await manualPage.locator('#billingUnitArea').evaluate(el=>el.value='200');
@@ -432,9 +438,12 @@ try {
  assert.equal(await heating.locator('.review-money').inputValue(),'1.000,00'); // Saved currency values are normalized to German display format.
  assert.equal(await heating.locator('.review-result').inputValue(),'200,00');
  await manualPage.reload();
- await manualPage.locator('.wizard-step').nth(2).click();
+ await manualPage.locator('.wizard-step[data-step="2"]').click();
+ await manualPage.locator('.wizard-panel[data-panel="2"]').waitFor({state:'visible'});
  assert.equal(await rows.count(),36);
+ heating=await rowByPosition('Heizung – Grundkosten');
  assert.equal(await heating.locator('.review-result').inputValue(),'200,00');
+ assert.equal(await rows.evaluateAll(nodes=>nodes.some(row=>row.querySelector('.review-position').value==='Gartenpflege')),false);
  assert.deepEqual(manualErrors,[]);
 } finally {await manualPage.close();}
 assert.deepEqual(pageErrors, []);
