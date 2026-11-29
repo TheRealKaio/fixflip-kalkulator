@@ -1930,6 +1930,7 @@ Mit freundlichen Grüßen
       updateSummary();
       if (timeline) {
        renderMeterReadings(panel, timeline, updateSummary);
+       renderPaymentEditors(panel,timeline,updateSummary);
        return;
       }
      }
@@ -3016,6 +3017,23 @@ Mit freundlichen Grüßen
        : amount + ' Eigentümeranteil';
      }
     }
+    function renderPaymentEditors(panel,timeline,updateSummary) {
+     const group=document.createElement('details');group.className='billing-group';
+     const title=document.createElement('summary');title.textContent='Tatsächliche Vorauszahlungen korrigieren';group.append(title);
+     for(const {lease,start,end} of timeline){
+      if(!lease)continue;
+      const label=document.createElement('label');label.className='field';label.textContent='Vorauszahlungen '+tenantLabel(lease.tenantId)+' (€)';
+      const input=document.createElement('input');input.inputMode='decimal';
+      const paid=advanceCents(lease,start,end);input.value=paid===null?'':(paid/100).toFixed(2).replace('.',',');label.append(input);
+      const status=document.createElement('span');status.setAttribute('role','status');
+      group.append(label,action('Vorauszahlungen übernehmen',()=>{
+       const value=input.value.trim();if(value&&(cents(value)===null||cents(value)<0)){status.textContent='Bitte einen gültigen Betrag eingeben.';return;}
+       const previous=settlementPayments;settlementPayments={...previous,[settlementPaymentKey(lease)]:value};
+       if(saveDraft(status,'Vorauszahlungen gespeichert.'))updateSummary();else settlementPayments=previous;
+      }),status);
+     }
+     panel.append(group);
+    }
     function meterSegmentKey(segment) {
      return JSON.stringify([billingUnitRecord()?.id, segment.lease?.id || '', segment.start, segment.end]);
     }
@@ -3814,7 +3832,7 @@ Mit freundlichen Grüßen
       refreshPositionAllocations();
      }
      archiveDetail.hidden=true;
-     saveDraft(notes, '');
+     if(!saveDraft(notes, '')){window.alert(notes.textContent);return;}
      landlordMode = false;
      const timeline = billingTimeline();
      yearlyChoices.replaceChildren();
