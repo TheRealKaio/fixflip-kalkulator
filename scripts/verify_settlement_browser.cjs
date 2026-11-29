@@ -270,6 +270,45 @@ await manualDistribution.waitFor({state:'visible'});
 assert.equal(await manualDistribution.locator('tr').count(), 1);
 assert.equal(await manualDistribution.locator('td').first().textContent(), 'Anna Test');
 assert.equal(await manualDistribution.locator('td').last().textContent(), 'Offen');
+await page.setViewportSize({width:1440,height:900});
+await page.locator('[data-page="kontakte"]').click();
+const contactList = page.locator('#kontakte .grid article').first();
+const contactEditor = page.locator('#contactEntryBody');
+assert.equal(await contactList.locator('.contact-delete').count(), 0);
+await contactList.getByRole('button',{name:/Eva.*bearbeiten/}).click();
+assert.equal(await contactEditor.getByLabel('Name',{exact:true}).inputValue(), 'Test');
+const contactSections = await contactEditor.locator(':scope > details > summary').allTextContents();
+assert.deepEqual(contactSections.slice(0,3), ['Anschrift','Firma','Bankverbindung']);
+await contactEditor.getByText('Firma',{exact:true}).first().click();
+const companyData = {'Firma':'Test GmbH','Steuer-Nr.':'01/23','Steuer ID':'00123','HRA':'001','HRB':'002'};
+for (const [label,value] of Object.entries(companyData)) {
+ await contactEditor.getByLabel(label,{exact:true}).fill(value);
+}
+await contactEditor.getByRole('button',{name:'Änderungen speichern'}).click();
+const savedContact = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).contacts[2]);
+assert.deepEqual(savedContact.at(-1), {name:'Test GmbH',taxNumber:'01/23',taxId:'00123',hra:'001',hrb:'002'});
+await contactEditor.getByText('Firma',{exact:true}).first().click();
+for (const [label,value] of Object.entries(companyData)) {
+ assert.equal(await contactEditor.getByLabel(label,{exact:true}).inputValue(), value);
+}
+const deleteContact = contactEditor.getByRole('button',{name:'Eva Test löschen'});
+assert.equal(await deleteContact.isVisible(), true);
+const contactActions = contactEditor.locator('.foot-actions');
+assert.equal((await deleteContact.boundingBox()).x,(await contactActions.boundingBox()).x);
+assert.equal(await contactEditor.getByRole('button',{name:/duplizieren|abbrechen/i}).count(),0);
+await page.locator('#addContact').click();
+assert.equal(await contactEditor.locator('.editor-delete').isVisible(),false);
+
+await page.locator('[data-page="objekte"]').click();
+assert.equal(await page.locator('#objectOverview .contact-delete').count(),0);
+await page.locator('#objectOverview').getByRole('button',{name:'Testobjekt bearbeiten'}).click();
+assert.equal(await page.locator('#objectDetailPanel').getByRole('button',{name:'Testobjekt löschen'}).isVisible(),true);
+await page.locator('[data-page="einheiten"]').click();
+assert.equal(await page.locator('#unitRows .contact-delete').count(),0);
+await page.locator('#unitRows').getByRole('button',{name:'1 bearbeiten',exact:true}).click();
+const unitEditor = page.locator('#unitEntryCard');
+assert.equal(await unitEditor.getByRole('button',{name:'1 löschen',exact:true}).isVisible(),true);
+assert.equal(await unitEditor.getByRole('button',{name:'Abbrechen',exact:true}).count(),0);
 assert.deepEqual(pageErrors, []);
 console.log('Browser: gespeicherte Mietdaten, Auswahl gesperrt, Leerstand, getrennte Vorschau, Vorauszahlung Druck/PDF, CSV-Übernahme, PDF-Fehlerfall und Layout bei drei Breiten geprüft.');
 } finally {await browser.close();}

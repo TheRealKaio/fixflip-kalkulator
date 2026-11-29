@@ -40,8 +40,12 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   als gut lesbare, rahmenlose Schaltfläche mit Linkspfeil zurück zu dieser
   Seite. Manuelle Erfassung beginnt bei den Abrechnungsdetails.
 - Kontakte öffnen sich per Klick auf ihren Namen. Die Zeilen werden durch
-  eine feine graue Linie getrennt. Ein rotes X löscht den Kontakt nach
-  Bestätigung. Die Schaltflächen im Arbeitsbereich verwenden dieselbe
+  eine feine graue Linie getrennt. In den Listen für Kontakte, Objekte und
+  Einheiten öffnet ein Bleistift die blaue Bearbeitungsmaske. Das rote X
+  steht links unten in dieser Maske und löscht nach Bestätigung. Im
+  Kontaktformular folgt auf „Anschrift“ der aufklappbare Bereich „Firma“
+  mit Firma, Steuer-Nr., Steuer ID, HRA und HRB in eigenen Zeilen.
+  Die Schaltflächen im Arbeitsbereich verwenden dieselbe
   Schatten- und Klickanimation wie die übrigen Website-Buttons. Menüpunkte
   erhalten beim Darüberfahren grüne Schrift mit einem dezenten Textschatten.
   Die roten Löschzeichen erhalten denselben Textschatten in Rot.
