@@ -297,20 +297,47 @@ Mit freundlichen Grüßen
      const suggestions=document.createElement('datalist');suggestions.id='position-suggestions-'+(++positionSuggestionId);
      for(const name of standardSections.find(section=>section.id===sectionId)?.positions||[])suggestions.append(new Option(name,name));
      input.setAttribute('list',suggestions.id);input.placeholder='Auswählen oder frei eingeben';input.after(suggestions);
-     const noteGroup = document.createElement('details');
+     const noteGroup = document.createElement('div');
      noteGroup.className = 'position-note';
-     const noteToggle = document.createElement('summary');
-     noteToggle.textContent = 'Hinweis';
-     const noteField = document.createElement('textarea');
+     const noteToggle = document.createElement('button');
+     noteToggle.type = 'button';
+     noteToggle.className = 'position-note-toggle';
+     noteToggle.textContent = '+';
+     noteToggle.setAttribute('aria-label','Hinweis bearbeiten');
+     noteToggle.setAttribute('aria-expanded','false');
+     const noteField = document.createElement('input');
+     noteField.type = 'text';
      noteField.className = 'review-note';
      noteField.setAttribute('aria-label', 'Hinweis zur Kostenposition');
-     noteField.rows = 2;
-     noteField.maxLength = 500;
+     noteField.placeholder = 'Hier eine Info eingeben!';
+     noteField.maxLength = 20;
+     noteField.hidden = true;
+     const closeNote = () => {
+      if(noteField.hidden)return;
+      noteField.value=noteField.value.trim();
+      const status=document.createElement('span');
+      if(!saveDraft(status,'')){window.alert(status.textContent);return;}
+      noteField.hidden=true;
+      noteToggle.setAttribute('aria-expanded','false');
+     };
+     noteToggle.addEventListener('click',()=>{
+      if(!noteField.hidden){closeNote();return;}
+      noteField.hidden=false;
+      noteToggle.setAttribute('aria-expanded','true');
+      noteField.focus();
+     });
+     noteField.addEventListener('blur',closeNote);
+     noteField.addEventListener('keydown',event=>{
+      if(event.key==='Enter'){event.preventDefault();closeNote();noteToggle.focus();}
+     });
+     const positionControls=document.createElement('div');
+     positionControls.className='position-controls';
+     input.before(positionControls);
+     positionControls.append(input,suggestions,noteGroup);
      noteGroup.append(noteToggle,noteField);
-     tr.cells[0].append(noteGroup);
      for (const cell of tr.cells) {
       const control = cell.firstElementChild;
-      cell.dataset.label = control?.getAttribute('aria-label') || '';
+      cell.dataset.label = control?.getAttribute('aria-label') || control?.querySelector('.review-position')?.getAttribute('aria-label') || '';
       if (control?.matches('.review-money,.review-result')) {
        const money = document.createElement('div');
        money.className = 'position-money-field';
@@ -408,7 +435,7 @@ Mit freundlichen Grüßen
      if(row){
       if(event.target.matches('.review-base,.review-share')){delete event.target.dataset.autoValue;event.target.dataset.manualValue='true'}
       if(event.target.matches('.review-result'))delete event.target.dataset.calculated;
-      else if(!event.target.matches('.review-key,.review-position'))recalculateReviewRow(row);
+      else if(!event.target.matches('.review-key,.review-position,.review-note'))recalculateReviewRow(row);
      }
      updateSubtotals();
     });
@@ -3977,11 +4004,13 @@ Mit freundlichen Grüßen
       .position-table .subtotal-row td:last-child{border-radius:0 12px 12px 0}
       .position-balance-panel{border-radius:12px;background:var(--nic-settlement-surface);padding:10px 12px;margin-block:10px}
       .position-balance-panel summary{border-radius:12px;cursor:pointer}
-      .position-note{margin-block-start:4px;min-width:0}
-      .position-note summary{cursor:pointer;list-style:none;color:var(--nic-green);font-size:var(--nic-subtext-font-size,14px)}
-      .position-note summary::before{content:'+ ';font-weight:700}
-      .position-note[open] summary::before{content:'− '}
-      .position-note textarea{display:block;width:100%;min-width:0;box-sizing:border-box;resize:vertical;font:inherit}
+      .position-controls{display:flex;align-items:center;gap:8px;min-width:0}
+      .position-controls .review-position{flex:1;min-width:0;width:0}
+      .position-note{position:relative;flex:0 0 auto}
+      .position-note-toggle{display:grid;place-items:center;width:32px;height:32px;padding:0;border:1px solid var(--nic-border);border-radius:50%;background:#fff;color:var(--nic-green);font-size:20px;font-weight:700;line-height:1}
+      .position-note:has(.review-note:not(:placeholder-shown)) .position-note-toggle,.position-note-toggle:hover{background:var(--nic-settlement-surface);border-color:var(--nic-green)}
+      .position-note .review-note{position:absolute;z-index:20;top:calc(100% + 6px);right:0;width:245px;max-width:calc(100vw - 40px);padding:10px;border:1px solid var(--nic-border);border-radius:8px;background:#fff;box-shadow:var(--nic-shadow);font:inherit}
+      .position-note .review-note[hidden]{display:none!important}
       .review-confirmations-collapsed td:not(:focus-within) .confirm-review-field{display:none}
       .position-money-field{position:relative;min-width:0}
       .position-money-field::after{content:'€';position:absolute;inset-inline-end:12px;top:calc(var(--nic-review-field-height) / 2);transform:translateY(-50%);color:var(--nic-muted);pointer-events:none;font-size:var(--nic-subtext-font-size,14px)}
@@ -4032,7 +4061,9 @@ Mit freundlichen Grüßen
       .position-table thead th{position:static;vertical-align:top}
       .position-table .review-input{max-width:100%}
        @container (min-width:721px){
-        .position-table thead th{text-align:center}
+        .position-table thead th{text-align:left;padding-inline:10px}
+        .position-table .review-position-row td{padding-inline:10px;vertical-align:middle}
+        .position-table .review-position-row td:first-child,.position-table thead th:first-child{width:25%}
         .position-table :is(.review-money,.review-base,.review-share,.review-result){display:block;width:calc(100% - 16px);margin-inline:auto;text-align:right;font-variant-numeric:tabular-nums}
         .position-table :is(.subtotal-total,.subtotal-share,.grand-total,.grand-share),.position-section-toggle :is(.section-summary-total,.section-summary-share){text-align:right;padding-inline:17px;font-variant-numeric:tabular-nums}
        }
