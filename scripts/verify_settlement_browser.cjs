@@ -180,7 +180,12 @@ page.once('dialog', dialog => dialog.dismiss());
 await page.locator('#showPreview').evaluate(button => button.click());
 assert.equal((await readDraft()).fields.reviewUnit, '2');
 await page.locator('#reviewUnit').evaluate(input => { input.value = '1'; });
-await page.locator('.wizard-step').nth(2).click();
+await page.locator('.wizard-step[data-step="2"]').click();
+// Verify navigation independently of responsive layout, so a rejected transition is not misdiagnosed as a CSS defect.
+assert.equal(await page.locator('.wizard-step[data-step="2"]').getAttribute('aria-selected'),'true', 'Navigation to Positions must succeed for an existing draft');
+await page.locator('.wizard-panel[data-panel="2"]').waitFor({state:'visible'});
+await page.locator('#unitReviewTable').waitFor({state:'visible'});
+assert.equal(await page.locator('#showReceipts').count(),0,'Removed archive shortcut must not return');
 for(const width of [1440,768,390]){
  await page.setViewportSize({width,height:900});
  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
