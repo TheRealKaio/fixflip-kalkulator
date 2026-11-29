@@ -1532,7 +1532,18 @@ Mit freundlichen Grüßen
      });
      balancePanel.append(group);
     }
-    byId('unitReviewTable').closest('.position-table-wrap').after(balancePanel);
+    const positionTable = byId('unitReviewTable');
+    positionTable.closest('.position-table-wrap').after(balancePanel);
+    const positionColumns = [...positionTable.tHead.rows[0].cells];
+    const positionColumnObserver = new ResizeObserver(() => {
+      const widths = positionColumns.map(column => column.getBoundingClientRect().width);
+      const tableWidth = widths.reduce((sum, width) => sum + width, 0);
+      if (!tableWidth) return;
+      // Use the actual table tracks, including any adjustments made by the browser.
+      positionTable.style.setProperty('--position-column-tracks',
+        widths.map(width => (width / tableWidth * 100) + '%').join(' '));
+    });
+    positionColumns.forEach(column => positionColumnObserver.observe(column, {box:'border-box'}));
     function updateBalance() {
      for (const {id} of balanceBlocks) {
       const rows = reviewRows().filter(row => (id === 'all' || row.dataset.category === id) &&
@@ -4226,7 +4237,7 @@ Mit freundlichen Grüßen
       #abrechnung .wizard-panel[data-panel="2"] .position-table-wrap{overflow:visible;max-height:none;container-type:inline-size}
       .position-table{min-width:0}
       .position-table th{overflow-wrap:anywhere;font-size:var(--nic-subtext-font-size,14px)}
-      .position-table .group-row td{padding:0;background:#fff;border:1px solid var(--nic-border);border-radius:12px;overflow:hidden}
+      .position-table .group-row td{padding:0;background:#fff;border:0;box-shadow:inset 0 0 0 1px var(--nic-border);border-radius:12px;overflow:hidden}
       #abrechnung [data-panel="1"] .billing-group{background:#fff}
       #abrechnung [data-panel="1"] .billing-group[open]{background:var(--nic-settlement-surface)}
       #abrechnung [data-panel="2"] .position-section-toggle[aria-expanded="true"]{background:var(--nic-settlement-surface)}
@@ -4273,14 +4284,14 @@ Mit freundlichen Grüßen
       #abrechnung .position-table .add-row td{padding-inline:0}
       #abrechnung #positionModeHint[hidden]{display:none!important}
       .position-section-toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;border:0;background:transparent;color:inherit;font:inherit;text-align:left;padding:10px 10px;cursor:pointer;box-shadow:none}
-      .position-section-toggle{display:grid;grid-template-columns:minmax(0,33fr) minmax(0,19fr) minmax(0,29fr) minmax(0,13fr) minmax(0,6fr);gap:0;padding-inline:0}
-      .position-section-toggle .section-summary-title{grid-column:1;min-width:0;overflow-wrap:anywhere;padding-inline:9px}
-      .position-section-toggle .section-summary-total{grid-column:2}
-      .position-section-toggle .section-summary-share{grid-column:4}
+      .position-section-toggle{display:grid;grid-template-columns:var(--position-column-tracks);gap:0;padding-inline:0}
+      .position-section-toggle .section-summary-title{grid-column:1/3;min-width:0;overflow-wrap:anywhere;padding-inline:9px}
+      .position-section-toggle .section-summary-total{grid-column:3}
+      .position-section-toggle .section-summary-share{grid-column:6}
       .position-section-toggle :is(.section-summary-total,.section-summary-share){min-width:0;padding-inline:9px;color:var(--nic-ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-      .position-section-toggle .position-section-symbol{grid-column:5;padding-inline-end:10px}
+      .position-section-toggle .position-section-symbol{grid-column:7;padding-inline-end:10px}
       .position-section-toggle[aria-expanded="true"] :is(.section-summary-total,.section-summary-share){visibility:hidden}
-      .position-section-toggle[aria-expanded="true"] .section-summary-title{grid-column:1/5}
+      .position-section-toggle[aria-expanded="true"] .section-summary-title{grid-column:1/7}
       .position-section-toggle[aria-expanded="true"] :is(.section-summary-total,.section-summary-share){display:none}
       @container (max-width:720px){
        .position-section-toggle{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
@@ -4317,6 +4328,11 @@ Mit freundlichen Grüßen
         .position-table .review-position-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;border:1px solid var(--nic-border);border-radius:8px;padding:6px}
         .position-table .review-position-row td{min-width:0;border:0}
         .position-table .review-position-row td:not(:empty)::before{content:attr(data-label);display:block;color:var(--nic-muted);overflow-wrap:anywhere}
+        .position-table :is(.subtotal-total,.subtotal-share,.grand-total,.grand-share),
+        .position-section-toggle :is(.section-summary-total,.section-summary-share){
+          display:flex;justify-content:space-between;gap:8px;text-align:right;padding-inline:9px;
+        }
+        .position-table :is(.subtotal-total,.subtotal-share,.grand-total,.grand-share):empty{display:none}
         .position-table .subtotal-total::before,.position-table .grand-total::before{content:'Gesamtbetrag: '}
         .position-table .subtotal-share::before,.position-table .grand-share::before{content:'Ihr Betrag: '}
       }
