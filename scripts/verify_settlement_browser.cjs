@@ -271,11 +271,15 @@ await logoZoom.click();
 assert.equal(await logoZoom.getAttribute('aria-expanded'), 'true');
 await logoZoom.click();
 assert.equal(await logoZoom.getAttribute('aria-expanded'), 'false');
-for (const [width, height] of [[414, 100], [200, 237]]) {
- await uploadLogo('oversize.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '"><rect width="100%" height="100%" fill="red"/></svg>'));
- await logoPage.getByText('Das Logo darf maximal 413 × 236 px groß sein.').waitFor();
- assert.equal(await logoPage.locator('.settings-logo-name').textContent(), 'logo.svg');
+for (const [width, height] of [[1200, 600], [600, 1200]]) {
+ const name = 'large-' + width + '.svg';
+ await uploadLogo(name, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '"><rect width="100%" height="100%" fill="red"/></svg>'));
+ await logoPage.getByText('Logo in diesem Browser gespeichert.').waitFor();
+ assert.equal(await logoPage.locator('.settings-logo-name').textContent(), name);
+ assert.deepEqual(await logoBox.evaluate(el => [getComputedStyle(el).width, getComputedStyle(el).height]), ['100px', '100px']);
 }
+await uploadLogo('logo.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="green"/></svg>'));
+await logoPage.getByText('Logo in diesem Browser gespeichert.').waitFor();
 await settings.getByRole('button', {name:'3. Vorlagen'}).click();
 const editor = settings.locator('#settlementLetterTemplate');
 await editor.press('Control+Home');
