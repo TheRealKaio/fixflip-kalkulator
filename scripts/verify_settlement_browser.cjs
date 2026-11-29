@@ -585,6 +585,63 @@ try {
  heating=await rowByPosition('Heizung – Grundkosten');
  assert.equal(await heating.locator('.review-result').inputValue(),'200,00');
  assert.equal(await rows.evaluateAll(nodes=>nodes.some(row=>row.querySelector('.review-position').value==='Gartenpflege')),false);
+
+ const group = manualPage.locator('[data-toggle-position-section="umlagefaehig"]');
+ if (await group.getAttribute('aria-expanded') === 'false') await group.click();
+ const longAmount = '18.535.441,44';
+ await heating.locator('.review-money').fill(longAmount);
+ await heating.locator('.review-base').fill('77543210,125');
+ await heating.locator('.review-share').fill('432100,123');
+ const table = manualPage.locator('#unitReviewTable');
+ const verifyPositionLayout = async stacked => {
+  await manualPage.waitForFunction(expected => document.querySelector('[data-settlement]').shadowRoot
+   .getElementById('unitReviewTable').classList.contains('position-table-stacked') === expected, stacked);
+  return table.evaluate((element, stacked) => {
+   const row = [...element.querySelectorAll('.review-position-row')].find(item =>
+    item.querySelector('.review-money').value === '18.535.441,44');
+   const rightEdge = (node, inset) => node.getBoundingClientRect().right - inset;
+   const widthsFit = [...row.querySelectorAll('.review-money,.review-base,.review-share,.review-result')].every(field => {
+    const style = getComputedStyle(field);
+    const sample = document.createElement('span');
+    sample.style.cssText = 'position:absolute;white-space:pre';
+    sample.style.font = style.font;
+    sample.style.fontVariantNumeric = style.fontVariantNumeric;
+    sample.textContent = field.value + '88';
+    field.after(sample);
+    const fits = sample.getBoundingClientRect().width <= field.clientWidth -
+     parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 1;
+    sample.remove();
+    return fits;
+   });
+   const sumRightEdges = ['total','share'].map((name, index) => {
+    const field = row.querySelector(index ? '.position-money-field:has(.review-result)' : '.position-money-field:has(.review-money)');
+    const sum = element.querySelector('.grand-' + name);
+    return Math.abs(rightEdge(field, 9) - rightEdge(sum, parseFloat(getComputedStyle(sum).paddingRight))) <= 1;
+   });
+   const position = row.querySelector('.review-position');
+   const plus = row.querySelector('.position-note-toggle');
+   return {
+    widthsFit,
+    sumsAligned: stacked || sumRightEdges.every(Boolean),
+    plusGap: Math.round(plus.getBoundingClientRect().left - position.getBoundingClientRect().right),
+    oneLine: stacked || [...element.tHead.rows[0].cells].every(cell => getComputedStyle(cell).whiteSpace === 'nowrap'),
+   };
+  }, stacked);
+ };
+ const expectedLayout = {widthsFit:true,sumsAligned:true,plusGap:5,oneLine:true};
+ await manualPage.setViewportSize({width:1440,height:900});
+ await manualPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+ assert.deepEqual(await verifyPositionLayout(false), expectedLayout);
+ await group.click();
+ assert(await group.evaluate(button => ['total', 'share'].every(name => {
+  const summary = button.querySelector('.section-summary-' + name);
+  const total = button.closest('table').querySelector('.grand-' + name);
+  const textRight = node => node.getBoundingClientRect().right - parseFloat(getComputedStyle(node).paddingRight);
+  return Boolean(summary.textContent) && Math.abs(textRight(summary) - textRight(total)) <= 1;
+ })));
+ await group.click();
+ await manualPage.setViewportSize({width:390,height:844});
+ assert.deepEqual(await verifyPositionLayout(true), expectedLayout);
  assert.deepEqual(manualErrors,[]);
 } finally {await manualPage.close();}
 assert.deepEqual(pageErrors, []);
