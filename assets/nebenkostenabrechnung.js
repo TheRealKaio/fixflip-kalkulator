@@ -4301,6 +4301,7 @@ Mit freundlichen Grüßen
        .position-section-toggle :is(.section-summary-total,.section-summary-share):empty{display:none}
        .position-section-toggle :is(.section-summary-total,.section-summary-share):not(:empty)::before{content:attr(data-label) ': ';font-weight:400}
       }
+      .position-table :is(.subtotal-total,.subtotal-share,.grand-total,.grand-share,.section-summary-total,.section-summary-share){white-space:nowrap}
       .position-section-symbol{margin-inline-start:auto;flex:none;color:var(--nic-green)}
       .position-section-symbol::before{content:'+'}
       .position-section-toggle[aria-expanded="true"] .position-section-symbol::before{content:'−'}
@@ -4312,9 +4313,22 @@ Mit freundlichen Grüßen
       .position-table thead th{position:static;vertical-align:top}
       .position-table .review-input{max-width:100%}
        @container (min-width:721px){
-        .position-table thead th{text-align:left;padding-inline:10px}
+        .position-table{
+          --amount-min-width:calc(9 * var(--nic-body-font-size,16px) + 34px);
+          --total-column-width:max(20cqi,var(--amount-min-width));
+          --share-column-width:max(17cqi,var(--amount-min-width));
+          --position-action-width:36px;
+          --position-other-width:calc(100cqi - var(--total-column-width) - var(--share-column-width) - var(--position-action-width));
+        }
+        .position-table thead th{box-sizing:border-box;text-align:left;padding-inline:10px}
+        .position-table thead th:nth-child(1){width:calc(.42 * var(--position-other-width))}
+        .position-table thead th:nth-child(2){width:calc(.25 * var(--position-other-width))}
+        .position-table thead th:nth-child(3){width:var(--total-column-width)}
+        .position-table thead th:nth-child(4){width:calc(.20 * var(--position-other-width))}
+        .position-table thead th:nth-child(5){width:calc(.13 * var(--position-other-width))}
+        .position-table thead th:nth-child(6){width:var(--share-column-width)}
+        .position-table thead th:nth-child(7){width:var(--position-action-width)}
         .position-table .review-position-row td{padding-inline:10px;vertical-align:middle}
-        .position-table .review-position-row td:first-child,.position-table thead th:first-child{width:25%}
         .position-table .review-position-row td:nth-child(3) .review-money{width:calc(100% - 21px)}
         .position-table :is(.review-money,.review-base,.review-share,.review-result){display:block;width:calc(100% - 16px);margin-inline:auto;text-align:right;font-variant-numeric:tabular-nums}
         .position-table :is(.subtotal-total,.subtotal-share,.grand-total,.grand-share),.position-section-toggle :is(.section-summary-total,.section-summary-share){text-align:right;padding-inline:17px;font-variant-numeric:tabular-nums}
@@ -4335,6 +4349,9 @@ Mit freundlichen Grüßen
         .position-table :is(.subtotal-total,.subtotal-share,.grand-total,.grand-share):empty{display:none}
         .position-table .subtotal-total::before,.position-table .grand-total::before{content:'Gesamtbetrag: '}
         .position-table .subtotal-share::before,.position-table .grand-share::before{content:'Ihr Betrag: '}
+        .position-table :is(.subtotal-total,.subtotal-share,.grand-total,.grand-share,.section-summary-total,.section-summary-share)::before{
+          min-width:0;text-align:left;white-space:normal;overflow-wrap:anywhere;
+        }
       }
       @media screen{
         .preview-overlay{position:static;z-index:auto;background:transparent;overflow:visible;padding:14px 0;scroll-margin-top:80px}
