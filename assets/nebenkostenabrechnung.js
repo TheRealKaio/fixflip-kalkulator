@@ -3987,12 +3987,12 @@ Mit freundlichen Grüßen
       .letter-preview-dialog iframe{border:0;width:100%;flex:1;min-height:0;margin-top:12px}
       .settlement-letter div.letter-body{white-space:normal;hyphens:auto}
       ${letterLogoCss}
-      .settings-logo-preview{position:relative;width:100px;height:100px;max-width:100%;margin:0 auto}
+      .settings-logo-preview{position:relative;width:100px;height:100px;max-width:100%;margin:0 auto 0 0;align-self:flex-start}
       .settings-logo-preview.is-expanded{width:413px;height:236px}
       .settings-logo-zoom{display:block;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:zoom-in}
       .settings-logo-preview.is-expanded .settings-logo-zoom{cursor:zoom-out}
       .settings-logo-preview[hidden],.settings-logo-image[hidden]{display:none}
-      .settings-logo-preview .settings-logo-image{display:block;width:100%;height:100%;margin:0;max-width:100%;object-fit:contain;object-position:center}
+      .settings-logo-preview .settings-logo-image{display:block;width:100%;height:100%;margin:0;max-width:100%;object-fit:contain;object-position:left center}
       .settings-logo-remove{position:absolute;top:0;right:0;z-index:2;border:0;background:transparent;color:#b42318;font:inherit;font-size:24px;line-height:1;width:28px;height:28px;padding:0;cursor:pointer;text-shadow:0 0 3px white,0 0 5px white}
       .settings-logo-remove:hover,.settings-logo-remove:focus-visible{color:#801b13}
       .letter-logo-selected{outline:2px solid var(--nic-green);outline-offset:2px}
