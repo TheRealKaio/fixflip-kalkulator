@@ -3688,6 +3688,7 @@ Mit freundlichen Grüßen
         <span role="status"></span>
         <button type="button" class="btn settlement-highlight">Vorlage speichern</button>
       </div>
+      <section class="letter-live-preview" aria-label="Live-PDF-Vorschau"><h3>Live-Vorschau · A4</h3><p>Mit Beispieldaten. Zeilen- und Seitenumbrüche entsprechen dem erzeugten PDF.</p><p class="letter-live-status" role="status"></p><iframe title="Live-Vorschau des Anschreibens als PDF" hidden></iframe></section>
     </article>`;
     const editor = templates.querySelector('[contenteditable]');
     const status = templates.querySelector('[role="status"]');
@@ -3865,20 +3866,11 @@ Mit freundlichen Grüßen
     previewButton.addEventListener('click', async () => {
       const letter = validatedLetter();
       if (!letter) return;
-      const values = {
-        Datum: currentLetterDate(),
-        Anrede:'Guten Tag Max Mustermann', Mieter:'Max Mustermann',
-        Abrechnungszeitraum:'01.01.2025 bis 31.12.2025', Abrechnungsjahr:'2025',
-        Wohnung:'Wohnung 1', Abrechnungsergebnis:'Ihr Guthaben beträgt 25,00 €.',
-        Vermieter:'Erika Musterfrau'
-      };
-      for (const field of letterFieldNames) if (!Object.hasOwn(values,field)) values[field] = 'Muster ' + field;
+      const values = letterPreviewValues();
       previewButton.disabled = true;
       status.textContent = 'PDF-Vorschau wird erstellt …';
       try {
-        const pdf = await createSettlementPdf({letter:[
-          ['div', letterContent(letter.innerHTML, values).innerHTML, 'letter-body', 'formatted']
-        ]});
+        const pdf = await renderLetterPreview(letter.innerHTML, values);
         status.textContent = '';
         if (!settings.open) return;
         previewUrl = URL.createObjectURL(pdf);
@@ -3893,13 +3885,68 @@ Mit freundlichen Grüßen
         previewButton.disabled = false;
       }
     });
+    function letterPreviewValues() {
+      const values = {
+        Datum: currentLetterDate(),
+        Anrede:'Guten Tag Max Mustermann', Mieter:'Max Mustermann',
+        Abrechnungszeitraum:'01.01.2025 bis 31.12.2025', Abrechnungsjahr:'2025',
+        Wohnung:'Wohnung 1', Abrechnungsergebnis:'Ihr Guthaben beträgt 25,00 €.',
+        Vermieter:'Erika Musterfrau'
+      };
+      for (const field of letterFieldNames) if (!Object.hasOwn(values,field)) values[field] = 'Muster ' + field;
+      return values;
+    }
+    function renderLetterPreview(html, values = letterPreviewValues()) {
+      return createSettlementPdf({letter:[
+        ['div', letterContent(html, values).innerHTML, 'letter-body', 'formatted']
+      ]});
+    }
+    const liveFrame = templates.querySelector('.letter-live-preview iframe');
+    const liveStatus = templates.querySelector('.letter-live-status');
+    let liveTimer, liveUrl, liveRevision = 0;
+    function stopLivePreview() {
+      clearTimeout(liveTimer);
+      liveRevision++;
+      liveFrame.hidden = true;
+      liveFrame.removeAttribute('src');
+      if (liveUrl) URL.revokeObjectURL(liveUrl);
+      liveUrl = null;
+    }
+    function scheduleLivePreview() {
+      if (!settings.open || !templates.classList.contains('settings-active')) return;
+      clearTimeout(liveTimer);
+      const revision = ++liveRevision;
+      liveStatus.textContent = 'Vorschau wird aktualisiert …';
+      liveTimer = setTimeout(async () => {
+        try {
+          const html = letterContent(editor.innerHTML).innerHTML;
+          const pdf = await renderLetterPreview(html);
+          if (revision !== liveRevision || !settings.open) return;
+          const previous = liveUrl;
+          liveUrl = URL.createObjectURL(pdf);
+          liveFrame.src = liveUrl + '#toolbar=0&navpanes=0';
+          liveFrame.hidden = false;
+          if (previous) URL.revokeObjectURL(previous);
+          liveStatus.textContent = '';
+        } catch {
+          if (revision === liveRevision) {
+            liveFrame.hidden = true;
+            liveStatus.textContent = 'Live-Vorschau konnte nicht erstellt werden.';
+          }
+        }
+      }, 450);
+    }
+    new MutationObserver(scheduleLivePreview).observe(editor, {
+      subtree:true, childList:true, characterData:true, attributes:true,
+      attributeFilter:['style','data-align','data-letter-logo','align','color','face','size']
+    });
     root.append(letterPreview);
     settingsPages.push(templates, logoPage);
     const settingsBody=document.createElement('div');settingsBody.className='settings-body';
     for(const page of settingsPages)settingsBody.append(page);
     settings.append(settingsBody);
     root.append(settings);
-    function selectSettings(id){for(const page of settingsPages)page.classList.toggle('settings-active',page.id===id);for(const b of settings.querySelectorAll('[data-settings-page]')){const active=b.dataset.settingsPage===id;b.classList.toggle('settings-selected',active);b.setAttribute('aria-pressed',String(active));}}
+    function selectSettings(id){for(const page of settingsPages)page.classList.toggle('settings-active',page.id===id);for(const b of settings.querySelectorAll('[data-settings-page]')){const active=b.dataset.settingsPage===id;b.classList.toggle('settings-selected',active);b.setAttribute('aria-pressed',String(active));}if(id==='vorlagen')scheduleLivePreview();else stopLivePreview();}
     settings.querySelectorAll('[data-settings-page]').forEach(b=>b.addEventListener('click',()=>{selectSettings(b.dataset.settingsPage);settingsBody.scrollTop=0;}));
     settings.querySelector('.settings-close').addEventListener('click',()=>settings.close());
     function sizeSettings(){
@@ -3925,7 +3972,7 @@ Mit freundlichen Grüßen
     refreshSavedLogo().then(sizeSettings).catch(() => {
       logoStatus.textContent = 'Das gespeicherte Logo konnte nicht geladen werden.';
     });
-    settings.addEventListener('close',()=>gear.focus());
+    settings.addEventListener('close',()=>{stopLivePreview();gear.focus();});
     exitActions.append(exit,gear);
     root.querySelector('.tabs').before(exitActions);
     style.textContent += `
@@ -3987,6 +4034,10 @@ Mit freundlichen Grüßen
       #settlementLetterTemplate{width:100%;box-sizing:border-box;min-height:14em;padding:12px;border:1px solid var(--nic-border);border-radius:10px;font:inherit;hyphens:auto;overflow-wrap:anywhere}
       .letter-preview-dialog{height:88dvh}
       .letter-preview-dialog iframe{border:0;width:100%;flex:1;min-height:0;margin-top:12px}
+      .letter-live-preview{margin-top:24px;min-width:0}
+      .letter-live-preview iframe{display:block;width:100%;height:70dvh;border:0;background:#f5f5f5}
+      .letter-live-preview iframe[hidden],.letter-live-status:empty{display:none}
+      .letter-live-preview p{margin:6px 0}
       .settlement-letter div.letter-body{white-space:normal;hyphens:auto}
       ${letterLogoCss}
       .settings-logo-preview{position:relative;width:100px;height:100px;max-width:100%;margin:0 auto 0 0;align-self:flex-start}
