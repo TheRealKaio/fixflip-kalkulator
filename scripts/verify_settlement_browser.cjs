@@ -86,9 +86,12 @@ assert.match(await page.locator('.tenant-content').textContent(), /Ben Test/);
 assert.doesNotMatch(await page.locator('.tenant-content').textContent(), /Anna Test/);
 await page.locator('#closePreview').click();
 await savedSettlements.waitFor({state:'visible'});
+const position = page.locator('.review-position-row').first();
+await position.locator('.review-note').evaluate(input => { input.value = 'Hinweis aus der Belegprüfung'; });
 await page.locator('#showPreview').click();
 let body=page.locator('.tenant-content');
 assert.match(await body.textContent(),/60,00.*31,00.*275,00/);
+assert.match(await body.textContent(), /Hinweis aus der Belegprüfung/);
 await page.locator('.preview-overlay').getByRole('button',{name:/Anna Test ·/}).click();
 assert.doesNotMatch(await body.textContent(),/Ben/);
 assert.equal(await body.getByLabel(/Vorauszahlungen laut Mietkonditionen/).inputValue(),'30,00');
@@ -168,6 +171,7 @@ assert.equal(await page.locator('#saveSettlementDraft, #previewReady').count(), 
 assert.equal(await page.getByRole('button',{name:'Abrechnung lokal speichern',exact:true}).count(), 0);
 const readDraft = () => page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
 assert.equal((await readDraft()).fields.wizardYear, '2024');
+assert.equal((await readDraft()).rows[0][3].note, 'Hinweis aus der Belegprüfung');
 await page.locator('#reviewUnit').evaluate(input => { input.value = '2'; });
 page.once('dialog', dialog => dialog.dismiss());
 await page.locator('#showPreview').evaluate(button => button.click());
@@ -236,6 +240,20 @@ for(const width of [1440,768,390]){
  assert.ok(Math.abs(before.height-(await settings.boundingBox()).height)<1);
 }
 await settings.locator('.settings-close').click();
+await page.locator('#reviewUnit').evaluate(input => {
+ input.value = 'Manuell 2';
+ input.dispatchEvent(new Event('input', {bubbles:true}));
+});
+await page.locator('#tenantContact').evaluate(select => {
+ select.value = '0';
+ select.dispatchEvent(new Event('change', {bubbles:true}));
+});
+await page.locator('.wizard-step').nth(3).click();
+const manualDistribution = page.locator('.distribution-summary tbody');
+await manualDistribution.waitFor({state:'visible'});
+assert.equal(await manualDistribution.locator('tr').count(), 1);
+assert.equal(await manualDistribution.locator('td').first().textContent(), 'Anna Test');
+assert.equal(await manualDistribution.locator('td').last().textContent(), 'Offen');
 assert.deepEqual(pageErrors, []);
 console.log('Browser: gespeicherte Mietdaten, Auswahl gesperrt, Leerstand, getrennte Vorschau, Vorauszahlung Druck/PDF, CSV-Übernahme, PDF-Fehlerfall und Layout bei drei Breiten geprüft.');
 } finally {await browser.close();}
