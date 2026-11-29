@@ -855,7 +855,7 @@ Mit freundlichen Grüßen
       };
       addControl('◉', 'Vorschau öffnen', () => showArchivedSettlement(record));
       addControl('⎙', 'Abrechnung drucken', () => printReport(reportTitle(record), reportPages(record)));
-      addControl('↓', 'PDF mit Anlagen herunterladen', async () => {
+      addControl('↓', 'Gespeichertes PDF mit Anlagen herunterladen', async () => {
        try {
         downloadHeating({name: reportTitle(record) + '.pdf', pdf: await createSettlementPdf(record)});
        } catch (error) { window.alert(error.message || 'PDF konnte nicht erstellt werden.'); }
@@ -2455,7 +2455,8 @@ Mit freundlichen Grüßen
       if (className) element.className = className;
       letter.append(element);
      }
-     return [letter, restoreReportNode(record.report)];
+     const report = restoreReportNode(record.report);
+     return record.letter.length ? [letter, report] : [report];
     }
     function snapshotSettlement(statement) {
      const {lease,periodStart,periodEnd,doc} = statement;
@@ -2472,13 +2473,12 @@ Mit freundlichen Grüßen
       letter: settlementLetterFields(statement), report: serializeReportNode(copy)
      };
     }
-    function saveSettlementSnapshot(statement) {
-     const record = snapshotSettlement(statement);
+    function saveSettlementSnapshot(record) {
      try {
       const current = JSON.parse(localStorage.getItem(archiveKey) || '[]');
       const entries = Array.isArray(current) ? current : settlementArchive;
-      const next = entries.filter(item => !(item.year === record.year && item.leaseId === record.leaseId &&
-       item.periodStart === record.periodStart && item.periodEnd === record.periodEnd));
+      const next = entries.filter(item => !(item.id === record.id || (record.leaseId && String(item.year) === record.year &&
+       item.leaseId === record.leaseId && item.periodStart === record.periodStart && item.periodEnd === record.periodEnd)));
       next.push(record);
       localStorage.setItem(archiveKey, JSON.stringify(next));
       settlementArchive = next;
@@ -2590,7 +2590,8 @@ Mit freundlichen Grüßen
       }
      }
      function drawCosts(table) {
-      const widths = [116, 88, 81, 124, 86];
+      const isAnnual = table.tHead.rows[0].cells.length === 5;
+      const widths = isAnnual ? [116, 88, 81, 124, 86] : [113, 103, 97, 66, 53, 63];
       const size = 9, leading = 12, padding = 5;
       const prepare = (row, face) => [...row.cells].map((cell, index) =>
        wrap(cell.textContent, size, face, widths[index] - padding * 2));
@@ -2601,7 +2602,7 @@ Mit freundlichen Grüßen
        cells.forEach((cell, index) => {
         cell.forEach((value, n) => {
          if (!value) return;
-         const offset = index === 2 || index === 4 ? widths[index] - padding - face.widthOfTextAtSize(value, size) : padding;
+         const offset = index === 2 || index === widths.length - 1 ? widths[index] - padding - face.widthOfTextAtSize(value, size) : padding;
          page.drawText(value, {x:x + offset, y:y - padding - size - n * leading, size, font:face});
         });
         x += widths[index];
@@ -2609,7 +2610,7 @@ Mit freundlichen Grüßen
        y -= height(cells);
        page.drawLine({start:{x:50,y},end:{x:545,y},thickness:0.4});
       }
-      const rows = [...table.tBodies[0].rows].map(row => prepare(row, font));
+      const rows = [...table.tBodies[0].rows].filter(row => row.cells.length === widths.length).map(row => prepare(row, font));
       if (y - height(heading) - (rows.length ? height(rows[0]) : 0) < 52) newPage();
       drawRow(heading, bold);
       for (const row of rows) {
@@ -2619,13 +2620,17 @@ Mit freundlichen Grüßen
        }
        drawRow(row, font);
       }
+      const subtotal = table.querySelector('tr.total');
+      if (subtotal) line([...subtotal.cells].map(cell => cell.textContent).join('  '), 10, bold);
       y -= 12;
      }
-     newPage();
-     letter.forEach((value, index) => {
-      line(value, index === 2 ? 16 : 11, index === 2 ? bold : font);
-      y -= 10;
-     });
+     if (letter.length) {
+      newPage();
+      letter.forEach((value, index) => {
+       line(value, index === 2 ? 16 : 11, index === 2 ? bold : font);
+       y -= 10;
+      });
+     }
      newPage();
      for (const element of copy.querySelectorAll('.a4-head h2, .a4-head p, .a4-meta, .tenant-content > *, .a4-note, .a4-footer p')) {
       if (element.matches('table')) {
@@ -2782,7 +2787,17 @@ Mit freundlichen Grüßen
      }
      downloadSettlement.disabled = !yearlyDocument;
      doc.querySelector('.a4-note').textContent = (yearlyDocument ? '' : 'Prüfvorschau. ') + 'Rundungsreste werden je Position den größten Cent-Bruchteilen zugeordnet.';
-     if (yearlyDocument) saveSettlementSnapshot(yearlyDocument);
+     if (yearlyDocument) saveSettlementSnapshot(snapshotSettlement(yearlyDocument));
+     if (landlordMode && positions.length) {
+      const unit = billingUnitRecord();
+      const year = byId('wizardYear').value;
+      const periodStart = byId('wizardFrom').value, periodEnd = byId('wizardTo').value;
+      saveSettlementSnapshot({
+       id: JSON.stringify(['owner',year,unit.id,periodStart,periodEnd]), savedAt: new Date().toISOString(),
+       year, unit: unit.name, objectName: byId('objectName').value, tenantName: 'Vermieter gesamt',
+       periodStart, periodEnd, objectId: unit.objectId, unitId: unit.id, letter: [], report: serializeReportNode(doc)
+      });
+     }
      heatingPreview.replaceChildren();
      if (segment?.lease) {
       const lease = segment.lease;
