@@ -275,6 +275,19 @@ function nic_run(): void {
         $u=nic_session($db,$c,false);
         nic_reply(['user'=>$u,'csrf'=>$u?nic_hash('csrf|'.$_COOKIE['__Host-nic_session'],$c):null]);
     }
+    if ($route==='settlement-send' && $method==='POST') {
+        $u=nic_session($db,$c);
+        nic_limit($db,$c,'settlement-send',$u['id'],3600,20);
+        $recipient=nic_email($input['recipient']??null);
+        $subject=$input['subject']??null;
+        if(!is_string($subject)||strlen($subject)>240||trim($subject)===''||preg_match('/[\r\n\x00]/',$subject))nic_fail('Ungültiger Betreff.');
+        $encoded=$input['pdf']??null;
+        $pdf=is_string($encoded)?base64_decode($encoded,true):false;
+        if($pdf===false||strlen($pdf)>2900000||!str_starts_with($pdf,'%PDF-'))nic_fail('Ungültige PDF-Datei oder Datei größer als 2,9 MB.',413);
+        try { nic_send_message($c['smtp'],$recipient,$subject,"Guten Tag,\n\nim Anhang findest du deine Betriebskostenabrechnung einschließlich der zugehörigen Anlagen.\n\nFreundliche Grüße",$pdf); }
+        catch(Throwable $e){error_log('ImmoCheck: settlement SMTP submission failed');nic_fail('Der Versand konnte nicht bestätigt werden.',502);}
+        nic_reply(['ok'=>true,'smtpAccepted'=>true,'sentAt'=>gmdate('c')]);
+    }
     if ($route==='request-code' && $method==='POST') {
         $email=nic_email($input['email']??null);
         nic_limit($db,$c,'email', $email,600,4);
