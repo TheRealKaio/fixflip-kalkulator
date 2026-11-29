@@ -3395,14 +3395,12 @@ Mit freundlichen Grüßen
     letterPreview.className = 'letter-preview-dialog';
     letterPreview.setAttribute('aria-labelledby', 'letterPreviewTitle');
     letterPreview.innerHTML = `<div class="entry-heading"><h2 id="letterPreviewTitle">Anschreiben · A4-PDF</h2>
-      <button type="button" class="contact-edit">Schließen</button></div>
-      <iframe title="Anschreiben als A4-PDF"></iframe>`;
+      <button type="button" class="contact-edit">Schließen</button></div>`;
     const previewButton = templates.querySelector('.letter-preview-button');
-    const previewFrame = letterPreview.querySelector('iframe');
-    let previewUrl;
+    let previewFrame, previewUrl;
     letterPreview.querySelector('button').addEventListener('click', () => letterPreview.close());
     letterPreview.addEventListener('close', () => {
-      previewFrame.removeAttribute('src');
+      previewFrame.remove();
       URL.revokeObjectURL(previewUrl);
       previewButton.focus();
     });
@@ -3427,7 +3425,10 @@ Mit freundlichen Grüßen
         status.textContent = '';
         if (!settings.open) return;
         previewUrl = URL.createObjectURL(pdf);
+        previewFrame = document.createElement('iframe');
+        previewFrame.title = 'Anschreiben als A4-PDF';
         previewFrame.src = previewUrl;
+        letterPreview.append(previewFrame);
         letterPreview.showModal();
       } catch {
         status.textContent = 'PDF-Vorschau konnte nicht erstellt werden.';
