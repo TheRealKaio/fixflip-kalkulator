@@ -1368,12 +1368,13 @@ Mit freundlichen Grüßen
      finally{settlementSending.delete(record.id);}
     }
     const printIcon = '<path d="M6 9V3h12v6M6 17H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M6 14h12v7H6zM6 12h1"/>';
+    const sendIcon = '<path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/>';
     function appendArchiveRow(container,link,record,redraw){
      const row=document.createElement('div');row.className='contact-row settlement-archive-row';
      row.append(link);
+     const controls = document.createElement('div');
+     controls.className = 'archive-actions';
      if (redraw && record?.report) {
-      const controls = document.createElement('div');
-      controls.className = 'archive-actions';
       const addControl = (symbol, name, handler, icon) => {
        const button = action(symbol, handler);
        button.className = 'contact-edit';
@@ -1392,23 +1393,16 @@ Mit freundlichen Grüßen
         downloadHeating({name: reportTitle(record) + '.pdf', pdf: await createSettlementPdf(record)});
        } catch (error) { window.alert(error.message || 'PDF konnte nicht erstellt werden.'); }
       });
-      if(record.tenantId != null && record.leaseId) {
-       addControl('➤','Abrechnung versenden',()=>sendArchivedSettlement(record,redraw));
-       const send=controls.lastElementChild;
-       send.textContent='';
-       const ns='http://www.w3.org/2000/svg';
-       const plane=document.createElementNS(ns,'svg');
-       plane.setAttribute('viewBox','0 0 24 24');plane.setAttribute('width','18');plane.setAttribute('height','18');plane.setAttribute('aria-hidden','true');
-       plane.setAttribute('fill','none');plane.setAttribute('stroke','currentColor');plane.setAttribute('stroke-width','1.7');plane.setAttribute('stroke-linejoin','round');plane.setAttribute('stroke-linecap','round');
-       const path=document.createElementNS(ns,'path');path.setAttribute('d','M22 2 9.5 14.5M22 2 15 22 9.5 14.5 2 9 22 2Z');plane.append(path);send.append(plane);
+      if (record.tenantId != null && record.tenantId !== '') {
+       addControl('', 'Abrechnung versenden', () => sendArchivedSettlement(record, redraw), sendIcon);
       }
-      row.append(controls);
      }
      if (redraw && record) {
       const remove = recordRemoveButton('Mieterabrechnung ' + record.year, () => deleteArchivedSettlement(record,redraw));
       remove.classList.add('archive-delete');
-      row.append(remove);
+      controls.append(remove);
      }
+     if (controls.childElementCount) row.append(controls);
      container.append(row);
     }
     function settlementStatus(record) {
@@ -4487,10 +4481,10 @@ Mit freundlichen Grüßen
       .table-import-panel .foot-actions{flex-wrap:wrap;gap:8px}
       @container(max-width:520px){.table-import-map,.table-import-map tbody,.table-import-map tr,.table-import-map td{display:block;width:100%}.table-import-map thead{display:none}.table-import-map tr{padding:8px 0;border-bottom:1px solid var(--nic-border)}}
 
-      .archive-link{display:block;text-align:left;margin:8px 0;overflow-wrap:anywhere;flex:1;min-width:0}
-      .settlement-archive-row{display:flex;align-items:center;justify-content:space-between}
+      .archive-link{display:block;text-align:left;line-height:1.5;white-space:normal;overflow-wrap:anywhere;flex:1 1 12rem;min-width:0}
+      .settlement-archive-row{flex-wrap:wrap;gap:8px 12px;padding-block:12px}
       .settlement-archive-row .archive-delete{display:inline-flex!important;visibility:visible!important;align-items:center;justify-content:center;flex:0 0 32px;margin-inline-start:auto;color:var(--nic-red);background:transparent;border:0}
-      .archive-actions{display:flex;flex:none;gap:3px}
+      .archive-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;max-width:100%;gap:6px;margin-inline-start:auto}
       .archive-actions .archive-icon-button{display:grid;place-items:center;min-width:36px;min-height:36px}
       .archive-icon-button svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
       .settlement-archive .a4-page{display:block;width:auto;min-height:0;margin-block:12px;box-shadow:none}
