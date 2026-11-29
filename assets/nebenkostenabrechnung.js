@@ -4064,6 +4064,7 @@ Mit freundlichen Grüßen
         .position-table thead th{text-align:left;padding-inline:10px}
         .position-table .review-position-row td{padding-inline:10px;vertical-align:middle}
         .position-table .review-position-row td:first-child,.position-table thead th:first-child{width:25%}
+        .position-table .review-position-row td:nth-child(3) .review-money{width:calc(100% - 21px)}
         .position-table :is(.review-money,.review-base,.review-share,.review-result){display:block;width:calc(100% - 16px);margin-inline:auto;text-align:right;font-variant-numeric:tabular-nums}
         .position-table :is(.subtotal-total,.subtotal-share,.grand-total,.grand-share),.position-section-toggle :is(.section-summary-total,.section-summary-share){text-align:right;padding-inline:17px;font-variant-numeric:tabular-nums}
        }
