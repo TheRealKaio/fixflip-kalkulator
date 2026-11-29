@@ -75,6 +75,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 - Admin- und Nutzeransichten verwenden den nativen Dokumentfluss und die
   gemeinsame Markenleiste. Keine zweite Kopfzeile oder separate iframe-Seite.
 
+- Im Kopf der Mieterabrechnung gibt es keinen Button „Abrechnungen anzeigen“ und keinen dafür reservierten Platz; die gespeicherten Abrechnungen bleiben in Schritt 5 zugänglich.
 - Gespeicherte Abrechnungen erscheinen in einer gemeinsamen Liste ohne zusätzliche Vorschauüberschrift: Jahr, Wohnungseinheit, Objekt, Vermieter Gesamt oder Mieter, Status. Vorhandene Aktionen bleiben rechtsbündig. Versandstatus: Nicht versendet oder Versendet; bei Korrekturen mit Präfix Korrigiert V1, V2 usw. Unveränderte Inhalte ändern weder Version noch Status. Änderungen nach Versand und erneuter Versand benötigen Bestätigung; Versandstatus erst nach bestätigter Mailserver-Annahme setzen.
 
 ## Desktop-Dichte: 75 %
