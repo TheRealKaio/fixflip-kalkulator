@@ -282,7 +282,7 @@ Mit freundlichen Grüßen
     root.getElementById('heaterUpload')?.addEventListener('click',()=>openHeatingDialog());
     wizardSteps.forEach(button=>button.addEventListener('click',()=>{
       const next=Number(button.dataset.step);
-      if(entryMode==='manual'&&next>=2&&!manualTemplatePrepared){
+      if(entryMode==='manual'&&next>=2&&next<4&&!manualTemplatePrepared){
        if(!saveBillingMasterData()){setWizardStep(1);return;}
        setWizardStep(2);
       }
@@ -3445,6 +3445,11 @@ Mit freundlichen Grüßen
     previewModes.append(action('Vermietervorschau', () => { landlordMode = true; fillPreview(); }));
     previewModes.firstElementChild.addEventListener('click', () => { landlordMode = false; fillPreview(); });
     function openSettlementPreview(leaseId) {
+     if(entryMode==='manual'&&!manualTemplatePrepared){
+      if(!saveBillingMasterData()){setWizardStep(1,true);return;}
+      prepareManualTemplate();
+      refreshPositionAllocations();
+     }
      archiveDetail.hidden=true;
      saveDraft(notes, '');
      landlordMode = false;
