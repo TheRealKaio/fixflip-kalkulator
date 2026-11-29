@@ -180,6 +180,7 @@ await page.locator('#reviewUnit').evaluate(input => { input.value = '1'; });
 await page.locator('.wizard-step').nth(2).click();
 for(const width of [1440,768,390]){
  await page.setViewportSize({width,height:900});
+ await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
  const table=await page.locator('#unitReviewTable').evaluate(el=>({width:el.getBoundingClientRect().width,page:document.documentElement.scrollWidth}));
  assert.ok(table.width>0 && table.page<=width,JSON.stringify({width,...table}));
 }
@@ -231,13 +232,24 @@ const settings=page.locator('.settings-dialog');
 await settings.waitFor({state:'visible'});
 for(const width of [1440,768,390]){
  await page.setViewportSize({width,height:900});
+ await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
  const before=await settings.boundingBox();
- await settings.locator('[data-settings-page="schluessel"]').click();
- const after=await settings.boundingBox();
- assert.ok(Math.abs(before.height-after.height)<1,'Settings height changed at '+width);
- assert.equal(await settings.locator('#schluessel > .page-head h2').evaluate(e=>getComputedStyle(e).visibility),'hidden');
- await settings.locator('[data-settings-page="einstellungen"]').click();
- assert.ok(Math.abs(before.height-(await settings.boundingBox()).height)<1);
+ const tabs = await settings.locator('.settings-tabs').boundingBox();
+ const gaps = [];
+ for (const id of ['einstellungen', 'schluessel', 'vorlagen']) {
+  await settings.locator(`[data-settings-page="${id}"]`).click();
+  const card = await settings.locator(`#${id} .card`).first().boundingBox();
+  gaps.push(card.y - tabs.y - tabs.height);
+  assert.ok(Math.abs(before.height-(await settings.boundingBox()).height)<1,'Settings height changed at '+width);
+  if (id === 'schluessel') {
+   const select = await settings.locator('#keyObjectSelect').boundingBox();
+   const costs = await settings.locator('.allocation-mapping-group').first().boundingBox();
+   assert.equal(select.x, costs.x);
+   assert.equal(select.width, costs.width);
+   assert.equal(costs.y - select.y - select.height, 12);
+  }
+ }
+ assert.deepEqual(gaps, [16, 16, 16]);
 }
 await settings.locator('.settings-close').click();
 await page.locator('#reviewUnit').evaluate(input => {
