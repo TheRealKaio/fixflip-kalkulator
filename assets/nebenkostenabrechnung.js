@@ -842,13 +842,37 @@ Mit freundlichen Grüßen
     }
     function appendArchiveRow(container,link,record,redraw){
      const row=document.createElement('div');row.className='contact-row settlement-archive-row';
-     row.append(link);if(record){const remove=recordRemoveButton('Mieterabrechnung '+record.year,()=>deleteArchivedSettlement(record,redraw));remove.classList.add('archive-delete');row.append(remove);}
+     row.append(link);
+     if (record?.report) {
+      const controls = document.createElement('div');
+      controls.className = 'archive-actions';
+      const addControl = (symbol, name, handler) => {
+       const button = action(symbol, handler);
+       button.className = 'contact-edit';
+       button.title = name;
+       button.setAttribute('aria-label', name);
+       controls.append(button);
+      };
+      addControl('◉', 'Vorschau öffnen', () => showArchivedSettlement(record));
+      addControl('⎙', 'Abrechnung drucken', () => printReport(reportTitle(record), reportPages(record)));
+      addControl('↓', 'PDF mit Anlagen herunterladen', async () => {
+       try {
+        downloadHeating({name: reportTitle(record) + '.pdf', pdf: await createSettlementPdf(record)});
+       } catch (error) { window.alert(error.message || 'PDF konnte nicht erstellt werden.'); }
+      });
+      row.append(controls);
+     }
+     if (record) {
+      const remove = recordRemoveButton('Mieterabrechnung ' + record.year, () => deleteArchivedSettlement(record,redraw));
+      remove.classList.add('archive-delete');
+      row.append(remove);
+     }
      container.append(row);
     }
     function renderArchiveLinks(container,records,redraw){
      if(!records.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='Noch keine gespeicherten Mieterabrechnungen.';container.append(empty);return;}
      for(const record of [...records].sort((a,b)=>String(b.year).localeCompare(String(a.year))||String(b.savedAt).localeCompare(String(a.savedAt)))){
-      const link=action('Mieterabrechnung '+record.year+' · '+record.unit+' · '+record.tenantName,()=>showArchivedSettlement(record));
+      const link=action([record.year,record.objectName,record.unit,record.tenantName].filter(Boolean).join(' · '),()=>showArchivedSettlement(record));
       link.className='contact-edit archive-link';appendArchiveRow(container,link,record,redraw);
      }
     }
@@ -863,6 +887,7 @@ Mit freundlichen Grüßen
      const closeArchive=action('Schließen',()=>{archiveDetail.hidden=true;archiveDetail.replaceChildren();archivePanel.scrollIntoView({block:'start'});});
      closeArchive.className='contact-edit';
      header.append(heading,closeArchive);archiveDetail.append(header);
+     if (record.report) archiveDetail.append(...reportPages(record));
      for(const block of record.blocks||[]){
       const part=document.createElement('div');part.className='archive-block';part.textContent=block;archiveDetail.append(part);
      }
@@ -2402,17 +2427,79 @@ Mit freundlichen Grüßen
        ['p', letterText, 'letter-body']
       ];
     }
+    function reportTitle(report) {
+     return ['Betriebskostenabrechnung ' + report.year, report.unit, report.tenantName]
+      .filter(Boolean).join(' – ').replace(/[<>:"/\\|?*]/g, '-');
+    }
+    function serializeReportNode(node) {
+     if (node.nodeType === Node.TEXT_NODE) return node.textContent;
+     return [node.localName, node.className, node.getAttribute('colspan'),
+      [...node.childNodes].filter(child => child.nodeType === 1 || child.nodeType === 3).map(serializeReportNode)];
+    }
+    function restoreReportNode(data) {
+     if (typeof data === 'string') return document.createTextNode(data);
+     const [tag, className, colspan, children] = data;
+     const allowedTags = ['section','article','header','footer','div','span','p','h1','h2','h3','dl','dt','dd','table','thead','tbody','tr','th','td'];
+     const element = document.createElement(allowedTags.includes(tag) ? tag : 'div');
+     element.className = className;
+     if (colspan && element.matches('td,th')) element.setAttribute('colspan', colspan);
+     element.append(...children.map(restoreReportNode));
+     return element;
+    }
+    function reportPages(record) {
+     const letter = document.createElement('section');
+     letter.className = 'a4-page settlement-letter';
+     for (const [tag, content, className] of record.letter) {
+      const element = document.createElement(tag === 'h1' ? 'h1' : 'p');
+      element.textContent = content;
+      if (className) element.className = className;
+      letter.append(element);
+     }
+     return [letter, restoreReportNode(record.report)];
+    }
+    function snapshotSettlement(statement) {
+     const {lease,periodStart,periodEnd,doc} = statement;
+     const year = byId('wizardYear').value;
+     const unit = byId('reviewUnit').value;
+     const objectName = byId('objectName').value;
+     const tenantName = tenantLabel(lease.tenantId);
+     const copy = doc.cloneNode(true);
+     copy.querySelectorAll('.settlement-payment-editor').forEach(editor => editor.remove());
+     return {
+      id: JSON.stringify([year,lease.id,periodStart,periodEnd]), savedAt: new Date().toISOString(),
+      year, unit, objectName, tenantName, periodStart, periodEnd, objectId: billingUnitRecord()?.objectId,
+      leaseId: lease.id, tenantId: String(lease.tenantId), unitId: lease.unitId,
+      letter: settlementLetterFields(statement), report: serializeReportNode(copy)
+     };
+    }
+    function saveSettlementSnapshot(statement) {
+     const record = snapshotSettlement(statement);
+     try {
+      const current = JSON.parse(localStorage.getItem(archiveKey) || '[]');
+      const entries = Array.isArray(current) ? current : settlementArchive;
+      const next = entries.filter(item => !(item.year === record.year && item.leaseId === record.leaseId &&
+       item.periodStart === record.periodStart && item.periodEnd === record.periodEnd));
+      next.push(record);
+      localStorage.setItem(archiveKey, JSON.stringify(next));
+      settlementArchive = next;
+      renderSettlementList();
+     } catch { notes.textContent = 'Die Vorschau konnte nicht im Archiv gespeichert werden.'; }
+    }
     function printSettlement() {
-     const isTimeline = yearlyChoices.childElementCount > 0;
-     if (isTimeline && !yearlyDocument && !landlordMode) {
+     if (yearlyDocument) {
+      const record = snapshotSettlement(yearlyDocument);
+      printReport(reportTitle({...record, unit:''}), reportPages(record));
+      return;
+     }
+     if (yearlyChoices.childElementCount && !landlordMode) {
       window.alert('Bitte zuerst eine vollständige Einzelabrechnung auswählen.');
       return;
      }
-     const tenant = isTimeline && yearlyDocument
-      ? tenantLabel(yearlyDocument.lease.tenantId)
-      : (contacts[Number(byId('tenantContact').value)] || []).slice(1, 3).filter(Boolean).join(' ');
-     const title = ['Betriebskostenabrechnung ' + byId('wizardYear').value, landlordMode ? '' : tenant]
-      .filter(Boolean).join(' – ').replace(/[<>:"/\\|?*]/g, '-');
+     const copy = previewOverlay.querySelector('.tenant-doc').cloneNode(true);
+     copy.querySelectorAll('.settlement-payment-editor').forEach(editor => editor.remove());
+     printReport(reportTitle({year:byId('wizardYear').value, unit:byId('reviewUnit').value}), [copy]);
+    }
+    function printReport(title, pages) {
      const printWindow = window.open('', '_blank', 'popup');
      if (!printWindow) {
       window.alert('Bitte erlaube Pop-ups für den Ausdruck.');
@@ -2441,24 +2528,7 @@ Mit freundlichen Grüßen
       .a4-table th { font-size: inherit; }
      `;
      printDocument.head.append(style);
-     if (yearlyDocument) {
-      const letter = printDocument.createElement('section');
-      letter.className = 'a4-page settlement-letter';
-      const fields = settlementLetterFields(yearlyDocument);
-      for (const [tag, content, className] of fields) {
-       const element = printDocument.createElement(tag);
-       element.textContent = content;
-       if (className) element.className = className;
-       letter.append(element);
-      }
-      printDocument.body.append(letter);
-     }
-     const pages = previewOverlay.querySelectorAll('.tenant-doc');
-     for (const page of pages) {
-      const copy = printDocument.importNode(page, true);
-      copy.querySelectorAll('.settlement-payment-editor').forEach(editor => editor.remove());
-      printDocument.body.append(copy);
-     }
+     for (const page of pages) printDocument.body.append(printDocument.importNode(page, true));
      printWindow.focus();
      printWindow.print();
     }
@@ -2476,112 +2546,112 @@ Mit freundlichen Grüßen
      }).catch(error => { pdfLibrary = null; throw error; });
      return pdfLibrary;
     }
+    async function createSettlementPdf(statement) {
+     const {year, leaseId, tenantId, unitId} = statement;
+     const title = reportTitle(statement);
+     const letter = statement.letter.map(([, value]) => value);
+     const copy = restoreReportNode(statement.report);
+     const [{PDFDocument, StandardFonts}, records] = await Promise.all([
+      loadSettlementPdfLibrary(), heatingRecords()
+     ]);
+     const pdf = await PDFDocument.create();
+     pdf.setTitle(title);
+     const font = await pdf.embedFont(StandardFonts.Helvetica);
+     const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+     let page, y;
+     function newPage() {
+      page = pdf.addPage([595.28, 841.89]);
+      y = 792;
+     }
+     function wrap(text, size, face, width) {
+      const supported = Array.from(String(text), char => {
+       try { face.encodeText(char); return char; } catch { return '?'; }
+      }).join('');
+      const lines = [];
+      for (let paragraph of supported.split('\n')) {
+       do {
+        let count = paragraph.length;
+        while (count > 1 && face.widthOfTextAtSize(paragraph.slice(0, count), size) > width) count--;
+        if (count < paragraph.length) {
+         const split = paragraph.lastIndexOf(' ', count - 1);
+         if (split > 0) count = split;
+        }
+        lines.push(paragraph.slice(0, count));
+        paragraph = paragraph.slice(count).trimStart();
+       } while (paragraph);
+      }
+      return lines;
+     }
+     function line(text, size = 10, face = font) {
+      for (const value of wrap(text, size, face, 495)) {
+       if (y < 52) newPage();
+       if (value) page.drawText(value, {x:50, y, size, font:face});
+       y -= size + 4;
+      }
+     }
+     function drawCosts(table) {
+      const widths = [116, 88, 81, 124, 86];
+      const size = 9, leading = 12, padding = 5;
+      const prepare = (row, face) => [...row.cells].map((cell, index) =>
+       wrap(cell.textContent, size, face, widths[index] - padding * 2));
+      const heading = prepare(table.tHead.rows[0], bold);
+      const height = cells => Math.max(...cells.map(cell => cell.length)) * leading + padding * 2;
+      function drawRow(cells, face) {
+       let x = 50;
+       cells.forEach((cell, index) => {
+        cell.forEach((value, n) => {
+         if (!value) return;
+         const offset = index === 2 || index === 4 ? widths[index] - padding - face.widthOfTextAtSize(value, size) : padding;
+         page.drawText(value, {x:x + offset, y:y - padding - size - n * leading, size, font:face});
+        });
+        x += widths[index];
+       });
+       y -= height(cells);
+       page.drawLine({start:{x:50,y},end:{x:545,y},thickness:0.4});
+      }
+      const rows = [...table.tBodies[0].rows].map(row => prepare(row, font));
+      if (y - height(heading) - (rows.length ? height(rows[0]) : 0) < 52) newPage();
+      drawRow(heading, bold);
+      for (const row of rows) {
+       if (y - height(row) < 52) {
+        newPage();
+        drawRow(heading, bold);
+       }
+       drawRow(row, font);
+      }
+      y -= 12;
+     }
+     newPage();
+     letter.forEach((value, index) => {
+      line(value, index === 2 ? 16 : 11, index === 2 ? bold : font);
+      y -= 10;
+     });
+     newPage();
+     for (const element of copy.querySelectorAll('.a4-head h2, .a4-head p, .a4-meta, .tenant-content > *, .a4-note, .a4-footer p')) {
+      if (element.matches('table')) {
+       drawCosts(element);
+      } else if (element.matches('dl')) {
+       for (const field of element.children) line([...field.children].map(cell => cell.textContent).join('  '));
+      } else line(element.textContent, element.matches('h2') ? 15 : 10, element.matches('h2,h3,.a4-section') ? bold : font);
+     }
+     for (const record of records.filter(item => item.year === year && item.leaseId === leaseId &&
+      item.tenantId === tenantId && item.unitId === unitId)) {
+      try {
+       const attachment = await PDFDocument.load(await record.pdf.arrayBuffer());
+       for (const attachmentPage of await pdf.copyPages(attachment, attachment.getPageIndices())) pdf.addPage(attachmentPage);
+      } catch {
+       throw Error('Anlage konnte nicht übernommen werden: ' + record.name);
+      }
+     }
+     return new Blob([await pdf.save()], {type:'application/pdf'});
+    }
     const downloadSettlement = action('PDF mit Anlagen herunterladen', async () => {
      if (!yearlyDocument) return;
-     const statement = yearlyDocument;
-     const {lease} = statement;
-     const year = byId('wizardYear').value;
-     const title = (['Betriebskostenabrechnung ' + year, byId('reviewUnit').value, tenantLabel(lease.tenantId)].filter(Boolean).join(' – '))
-      .replace(/[<>:"/\\|?*]/g, '-');
-     const letter = settlementLetterFields(statement).map(([, value]) => value);
-     const copy = statement.doc.cloneNode(true);
-     copy.querySelectorAll('.settlement-payment-editor').forEach(editor => editor.remove());
+     const statement = snapshotSettlement(yearlyDocument);
      downloadSettlement.disabled = true;
      downloadStatus.textContent = 'PDF wird erstellt …';
      try {
-      const [{PDFDocument, StandardFonts}, records] = await Promise.all([
-       loadSettlementPdfLibrary(), heatingRecords()
-      ]);
-      const pdf = await PDFDocument.create();
-      pdf.setTitle(title);
-      const font = await pdf.embedFont(StandardFonts.Helvetica);
-      const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-      let page, y;
-      function newPage() {
-       page = pdf.addPage([595.28, 841.89]);
-       y = 792;
-      }
-      function wrap(text, size, face, width) {
-       const supported = Array.from(String(text), char => {
-        try { face.encodeText(char); return char; } catch { return '?'; }
-       }).join('');
-       const lines = [];
-       for (let paragraph of supported.split('\n')) {
-        do {
-         let count = paragraph.length;
-         while (count > 1 && face.widthOfTextAtSize(paragraph.slice(0, count), size) > width) count--;
-         if (count < paragraph.length) {
-          const split = paragraph.lastIndexOf(' ', count - 1);
-          if (split > 0) count = split;
-         }
-         lines.push(paragraph.slice(0, count));
-         paragraph = paragraph.slice(count).trimStart();
-        } while (paragraph);
-       }
-       return lines;
-      }
-      function line(text, size = 10, face = font) {
-       for (const value of wrap(text, size, face, 495)) {
-        if (y < 52) newPage();
-        if (value) page.drawText(value, {x:50, y, size, font:face});
-        y -= size + 4;
-       }
-      }
-      function drawCosts(table) {
-       const widths = [116, 88, 81, 124, 86];
-       const size = 9, leading = 12, padding = 5;
-       const prepare = (row, face) => [...row.cells].map((cell, index) =>
-        wrap(cell.textContent, size, face, widths[index] - padding * 2));
-       const heading = prepare(table.tHead.rows[0], bold);
-       const height = cells => Math.max(...cells.map(cell => cell.length)) * leading + padding * 2;
-       function drawRow(cells, face) {
-        let x = 50;
-        cells.forEach((cell, index) => {
-         cell.forEach((value, n) => {
-          if (!value) return;
-          const offset = index === 2 || index === 4 ? widths[index] - padding - face.widthOfTextAtSize(value, size) : padding;
-          page.drawText(value, {x:x + offset, y:y - padding - size - n * leading, size, font:face});
-         });
-         x += widths[index];
-        });
-        y -= height(cells);
-        page.drawLine({start:{x:50,y},end:{x:545,y},thickness:0.4});
-       }
-       const rows = [...table.tBodies[0].rows].map(row => prepare(row, font));
-       if (y - height(heading) - (rows.length ? height(rows[0]) : 0) < 52) newPage();
-       drawRow(heading, bold);
-       for (const row of rows) {
-        if (y - height(row) < 52) {
-         newPage();
-         drawRow(heading, bold);
-        }
-        drawRow(row, font);
-       }
-       y -= 12;
-      }
-      newPage();
-      letter.forEach((value, index) => {
-       line(value, index === 2 ? 16 : 11, index === 2 ? bold : font);
-       y -= 10;
-      });
-      newPage();
-      for (const element of copy.querySelectorAll('.a4-head h2, .a4-head p, .a4-meta, .tenant-content > *, .a4-note, .a4-footer p')) {
-       if (element.matches('table')) {
-        drawCosts(element);
-       } else if (element.matches('dl')) {
-        for (const field of element.children) line([...field.children].map(cell => cell.textContent).join('  '));
-       } else line(element.textContent, element.matches('h2') ? 15 : 10, element.matches('h2,h3,.a4-section') ? bold : font);
-      }
-      for (const record of records.filter(item => item.year === year && item.leaseId === lease.id &&
-       item.tenantId === String(lease.tenantId) && item.unitId === lease.unitId)) {
-       try {
-        const attachment = await PDFDocument.load(await record.pdf.arrayBuffer());
-        for (const attachmentPage of await pdf.copyPages(attachment, attachment.getPageIndices())) pdf.addPage(attachmentPage);
-       } catch {
-        throw Error('Anlage konnte nicht übernommen werden: ' + record.name);
-       }
-      }
-      downloadHeating({name: title + '.pdf', pdf: new Blob([await pdf.save()], {type:'application/pdf'})});
+      downloadHeating({name: reportTitle(statement) + '.pdf', pdf: await createSettlementPdf(statement)});
       downloadStatus.textContent = 'PDF erstellt.';
      } catch (error) {
       downloadStatus.textContent = error.message || 'PDF konnte nicht erstellt werden.';
@@ -2712,6 +2782,7 @@ Mit freundlichen Grüßen
      }
      downloadSettlement.disabled = !yearlyDocument;
      doc.querySelector('.a4-note').textContent = (yearlyDocument ? '' : 'Prüfvorschau. ') + 'Rundungsreste werden je Position den größten Cent-Bruchteilen zugeordnet.';
+     if (yearlyDocument) saveSettlementSnapshot(yearlyDocument);
      heatingPreview.replaceChildren();
      if (segment?.lease) {
       const lease = segment.lease;
@@ -3078,6 +3149,9 @@ Mit freundlichen Grüßen
       .archive-link{display:block;text-align:left;margin:8px 0;overflow-wrap:anywhere;flex:1;min-width:0}
       .settlement-archive-row{display:flex;align-items:center;justify-content:space-between}
       .settlement-archive-row .archive-delete{display:inline-flex!important;visibility:visible!important;align-items:center;justify-content:center;flex:0 0 32px;margin-inline-start:auto;color:var(--nic-red);background:transparent;border:0}
+      .archive-actions{display:flex;flex:none;gap:3px}
+      .settlement-archive .a4-page{display:block;width:auto;min-height:0;margin-block:12px;box-shadow:none}
+      .settlement-archive .settlement-letter{white-space:pre-line}
       .archive-block{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}
       .shell > .page{padding-inline:0;width:100%;max-width:none;box-sizing:border-box}
       .settlement-archive{margin-top:16px;width:100%;max-width:none;box-sizing:border-box}
