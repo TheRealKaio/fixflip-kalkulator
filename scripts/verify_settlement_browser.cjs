@@ -514,6 +514,25 @@ try {
  assert.equal(await positionInput.inputValue(),'Grundsteuer');
  assert.equal(await extraRow.locator('.review-base').inputValue(),'1');
  assert.equal(await extraRow.locator('.review-share').inputValue(),'1');
+ // Manually entered or imported values belong to the previous allocation key.
+ const allocation = extraRow.locator('.review-key');
+ await extraRow.locator('.review-money').fill('1.000,00');
+ await extraRow.locator('.review-base').fill('800');
+ await extraRow.locator('.review-share').fill('100');
+ await extraRow.locator('.review-result').fill('125,00');
+ await allocation.selectOption('Wohnfläche');
+ assert.equal(await extraRow.locator('.review-base').inputValue(),'1000');
+ assert.equal(await extraRow.locator('.review-share').inputValue(),'100');
+ assert.equal(await extraRow.locator('.review-result').inputValue(),'100,00');
+ await allocation.selectOption('Wohneinheit');
+ assert.equal(await extraRow.locator('.review-base').inputValue(),'10');
+ assert.equal(await extraRow.locator('.review-share').inputValue(),'1');
+ await allocation.selectOption('Verbrauch');
+ for (const field of ['base','share','result']) assert.equal(await extraRow.locator('.review-'+field).inputValue(),'');
+ await allocation.selectOption('Objektvorgabe');
+ assert.equal(await extraRow.locator('.review-base').inputValue(),'1');
+ assert.equal(await extraRow.locator('.review-share').inputValue(),'1');
+ assert.equal(await extraRow.locator('.review-result').inputValue(),'1.000,00');
  await extraRow.locator('.remove-position').click();
  await manualPage.setViewportSize({width:1280,height:720});
 
