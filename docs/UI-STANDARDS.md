@@ -64,6 +64,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Kontaktdaten erscheinen zur gewählten Person. Angaben, Positionen,
   Verteilung und die eingebettete Vorschau wachsen im Dokumentfluss.
   Der gemeinsame Footer rückt mit und der Arbeitsbereich scrollt nicht separat.
+- Unter „Positionen“ ist unter jedem prüfbaren Eingabefeld ein gleich hoher Platz für „Geprüft“ reserviert. Ein- und Ausblenden sowie Bestätigen ändern weder Zeilenhöhe noch Feldposition. Beim Wechsel zu „Verteilung“ oder einem späteren Schritt bleibt der Hinweis auch bei Rückkehr und Fokus unsichtbar; offene Prüfmarkierungen (rote Umrandung) bleiben erhalten.
 - Unter „Verteilung“ folgt auf die Überschrift ein Einleitungstext in der zentralen
   Admin-Grundschrift. Wie unter „Beleg“ erhält er oberhalb eine und unterhalb zwei zusätzliche Textzeilenhöhen Abstand. Name, Zeitraum, geleistete Vorauszahlung und Saldo stehen
   in vier bündigen Spalten. Fehlende Beträge stehen als offen in der Übersicht.
