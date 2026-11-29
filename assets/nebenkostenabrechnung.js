@@ -200,8 +200,8 @@ Mit freundlichen Grüßen
       image.src = url;
       // SVG is decoded in image context and rasterized before it enters the editor or PDF.
       await image.decode();
-      if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth > 413 || image.naturalHeight > 236) {
-        throw Error('Das Logo darf maximal 413 × 236 px groß sein.');
+      if (!image.naturalWidth || !image.naturalHeight) {
+        throw Error('Das Logo konnte nicht verarbeitet werden.');
       }
       const scale = Math.min(logoWidthMm / image.naturalWidth, logoHeightMm / image.naturalHeight);
       const widthMm = image.naturalWidth * scale;
@@ -3516,7 +3516,7 @@ Mit freundlichen Grüßen
     logoPage.id = 'logo';
     logoPage.innerHTML = `<article class="card">
       <h3>Logo</h3>
-      <p>JPG, PNG oder SVG bis 5 MB. Maximales Bildformat: 413 × 236 px. Das Logo wird proportional angepasst.</p>
+      <p>JPG, PNG oder SVG bis 5 MB. Das Logo wird proportional angepasst.</p>
       <div class="settings-logo-preview" hidden><button type="button" class="settings-logo-zoom" aria-label="Logo vergrößern" aria-expanded="false"><img class="letter-logo settings-logo-image" alt="Gespeichertes Logo" hidden></button><button type="button" class="settings-logo-remove" aria-label="Gespeichertes Logo löschen" title="Logo löschen">×</button></div>
       <p class="settings-logo-name" hidden></p>
       <input type="file" accept=".jpg,.jpeg,.png,.svg" hidden>
