@@ -25,7 +25,9 @@ Sollten Sie Fragen zur Abrechnung haben oder Belegeinsicht wünschen, wenden Sie
 Mit freundlichen Grüßen
 {{Vermieter}}`;
   const contactLetterFields = ['Vorname','Name','Telefon','E-Mail','Straße','PLZ','Ort','Kontoinhaber','Kreditinstitut','IBAN','BIC','Firma','Steuer-Nr.','Steuer-ID','HRA','HRB'];
+  const currentLetterDate = () => new Intl.DateTimeFormat('de-DE', {day:'2-digit', month:'2-digit', year:'numeric', timeZone:'Europe/Berlin'}).format(new Date());
   const letterFieldGroups = {
+    'Datum':['Datum'],
     'Objektdaten':['Objektbezeichnung','Objektstraße','Objekt-PLZ','Objektort','Objektfläche','Anzahl Wohneinheiten','Objekt-Eigentumsanteil'],
     'Einheitendaten':['Wohnung','Etage / Lage','Wohnfläche','Objektfläche der Einheit','Einheit-Eigentumsanteil'],
     'Verwalterdaten':['Verwalter',...contactLetterFields.map(f=>'Verwalter '+f)],
@@ -2718,6 +2720,7 @@ Mit freundlichen Grüßen
       const recipient = contacts[Number(statement.lease.tenantId)];
       const dateLabel = date => date.split('-').reverse().join('.');
       const values = {
+       Datum: currentLetterDate(),
        Anrede: tenant ? 'Guten Tag ' + tenant : 'Guten Tag',
        Mieter: tenant,
        Abrechnungszeitraum: [statement.periodStart, statement.periodEnd].map(dateLabel).join(' bis '),
@@ -3762,7 +3765,7 @@ Mit freundlichen Grüßen
       select.setAttribute('aria-label', category);
       select.className = 'letter-field-select';
       select.append(new Option(category, ''));
-      for (const field of fields) select.append(new Option(field, field));
+      for (const field of fields) select.append(new Option(field === 'Datum' ? 'Aktuelles Datum (TT.MM.JJJJ)' : field, field));
       select.addEventListener('pointerdown', rememberSelection);
       select.addEventListener('change', () => {
         if (select.value) formatLetter('insertText', '{{' + select.value + '}}');
@@ -3822,6 +3825,7 @@ Mit freundlichen Grüßen
       const letter = validatedLetter();
       if (!letter) return;
       const values = {
+        Datum: currentLetterDate(),
         Anrede:'Guten Tag Max Mustermann', Mieter:'Max Mustermann',
         Abrechnungszeitraum:'01.01.2025 bis 31.12.2025', Abrechnungsjahr:'2025',
         Wohnung:'Wohnung 1', Abrechnungsergebnis:'Ihr Guthaben beträgt 25,00 €.',
