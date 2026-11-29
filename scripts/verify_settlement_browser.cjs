@@ -70,6 +70,8 @@ await savedSettlements.waitFor({state:'visible'});
 assert.equal(await savedSettlements.getByRole('button',{name:/Abrechnungen (öffnen|schließen)/}).count(), 0);
 await savedSettlements.getByRole('button',{name:/Anna Test · Gespeicherte Vorschau/}).click();
 await page.getByText('Archivierte Vorschau Anna Test',{exact:true}).waitFor({state:'visible'});
+await page.getByRole('button',{name:'Schließen',exact:true}).filter({visible:true}).click();
+await page.getByText('Archivierte Vorschau Anna Test',{exact:true}).waitFor({state:'hidden'});
 await savedSettlements.waitFor({state:'visible'});
 const unexpectedDialogs = [];
 const dismissUnexpectedDialog = async dialog => {
@@ -124,7 +126,7 @@ async function verifyDownload(tenant, pages) {
  const event = page.waitForEvent('download');
  await page.getByRole('button',{name:'PDF mit Anlagen herunterladen'}).click();
  const download = await event;
- assert.equal(download.suggestedFilename(), 'Betriebskostenabrechnung 2024 – ' + tenant + ' Test.pdf');
+ assert.equal(download.suggestedFilename(), 'Betriebskostenabrechnung 2024 – 1 – ' + tenant + ' Test.pdf');
  const pdf = await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await download.path()));
  assert.equal(pdf.getPageCount(), pages);
 }
