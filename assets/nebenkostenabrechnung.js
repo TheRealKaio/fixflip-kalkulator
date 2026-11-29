@@ -282,6 +282,7 @@ Mit freundlichen Grüßen
     root.getElementById('heaterUpload')?.addEventListener('click',()=>openHeatingDialog());
     wizardSteps.forEach(button=>button.addEventListener('click',()=>{
       const next=Number(button.dataset.step);
+      // Opening the saved-settlement archive must not require new billing master data.
       if(entryMode==='manual'&&next>=2&&next<4&&!manualTemplatePrepared){
        if(!saveBillingMasterData()){setWizardStep(1);return;}
        setWizardStep(2);
