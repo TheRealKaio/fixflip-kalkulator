@@ -3936,7 +3936,7 @@ Mit freundlichen Grüßen
     logoPage.innerHTML = `<article class="card">
       <h3>Logo</h3>
       <p>JPG, PNG oder SVG bis 5 MB. Das Logo wird proportional angepasst.</p>
-      <div class="settings-logo-preview" hidden><button type="button" class="settings-logo-zoom" aria-label="Logo vergrößern" aria-expanded="false"><img class="letter-logo settings-logo-image" alt="Gespeichertes Logo" hidden></button><button type="button" class="settings-logo-remove" aria-label="Gespeichertes Logo löschen" title="Logo löschen">×</button></div>
+      <div class="settings-logo-preview" hidden><button type="button" class="settings-logo-zoom" aria-label="Logo vergrößern" aria-expanded="false"><img class="letter-logo settings-logo-image" alt="Gespeichertes Logo" hidden></button><span class="settings-logo-tooltip" aria-hidden="true"></span><button type="button" class="settings-logo-remove" aria-label="Gespeichertes Logo löschen" title="Logo löschen">×</button></div>
       <input type="file" accept=".jpg,.jpeg,.png,.svg" hidden>
       <button type="button" class="btn settlement-highlight">Logo hochladen und speichern</button>
       <p role="status"></p>
@@ -3946,6 +3946,7 @@ Mit freundlichen Grüßen
     const logoPreviewBox = logoPage.querySelector('.settings-logo-preview');
     const logoRemove = logoPage.querySelector('.settings-logo-remove');
     const logoZoom = logoPage.querySelector('.settings-logo-zoom');
+    const logoTooltip = logoPage.querySelector('.settings-logo-tooltip');
     function setLogoZoom(expanded) {
       logoPreviewBox.classList.toggle('is-expanded', expanded);
       logoZoom.setAttribute('aria-expanded', String(expanded));
@@ -3965,14 +3966,14 @@ Mit freundlichen Grüßen
         logoPreviewBox.hidden = true;
         logoPreview.hidden = true;
         logoPreview.removeAttribute('src');
-        logoZoom.removeAttribute('title');
+        logoTooltip.textContent = '';
         insertLogo.disabled = true;
         return;
       }
       await logoSrc(logoPreview, logo);
       logoPreviewBox.hidden = false;
       logoPreview.hidden = false;
-      logoZoom.title = logo.name || '';
+      logoTooltip.textContent = logo.name || '';
       insertLogo.disabled = false;
     }
     logoRemove.addEventListener('click', async () => {
@@ -4415,6 +4416,15 @@ Mit freundlichen Grüßen
       .settings-logo-preview.is-expanded{width:413px;height:236px}
       .settings-logo-zoom{display:block;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:zoom-in}
       .settings-logo-preview.is-expanded .settings-logo-zoom{cursor:zoom-out}
+      .settings-logo-tooltip{
+        display:none;position:absolute;inset-inline-start:0;bottom:0;z-index:3;
+        box-sizing:border-box;width:max-content;max-width:min(28ch,70vw);padding:4px 8px;
+        border-radius:4px;background:var(--nic-ink);color:white;
+        font-size:var(--nic-hint-font-size,12px);overflow-wrap:anywhere;pointer-events:none;
+      }
+      @media (hover:hover){
+        .settings-logo-zoom:hover + .settings-logo-tooltip:not(:empty){display:block}
+      }
       .settings-logo-preview[hidden],.settings-logo-image[hidden]{display:none}
       .settings-logo-preview .settings-logo-image{display:block;width:100%;height:100%;margin:0;max-width:100%;object-fit:contain;object-position:left center}
       .settings-logo-remove{position:absolute;top:0;right:0;z-index:2;border:0;background:transparent;color:#b42318;font:inherit;font-size:24px;line-height:1;width:28px;height:28px;padding:0;cursor:pointer;text-shadow:0 0 3px white,0 0 5px white}
