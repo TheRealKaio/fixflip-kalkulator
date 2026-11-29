@@ -200,6 +200,9 @@ Mit freundlichen Grüßen
       image.src = url;
       // SVG is decoded in image context and rasterized before it enters the editor or PDF.
       await image.decode();
+      if (!image.naturalWidth || !image.naturalHeight || image.naturalWidth > 413 || image.naturalHeight > 236) {
+        throw Error('Das Logo darf maximal 413 × 236 px groß sein.');
+      }
       const scale = Math.min(logoWidthMm / image.naturalWidth, logoHeightMm / image.naturalHeight);
       const widthMm = image.naturalWidth * scale;
       const heightMm = image.naturalHeight * scale;
@@ -3511,8 +3514,8 @@ Mit freundlichen Grüßen
     logoPage.id = 'logo';
     logoPage.innerHTML = `<article class="card">
       <h3>Logo</h3>
-      <p>JPG, PNG oder SVG bis 5 MB. Empfohlenes Bildformat: 413 × 236 px. Das Logo wird proportional angepasst.</p>
-      <div class="settings-logo-preview" hidden><img class="letter-logo settings-logo-image" alt="Gespeichertes Logo" hidden><button type="button" class="settings-logo-remove" aria-label="Gespeichertes Logo löschen" title="Logo löschen">×</button></div>
+      <p>JPG, PNG oder SVG bis 5 MB. Maximales Bildformat: 413 × 236 px. Das Logo wird proportional angepasst.</p>
+      <div class="settings-logo-preview" hidden><button type="button" class="settings-logo-zoom" aria-label="Logo vergrößern" aria-expanded="false"><img class="letter-logo settings-logo-image" alt="Gespeichertes Logo" hidden></button><button type="button" class="settings-logo-remove" aria-label="Gespeichertes Logo löschen" title="Logo löschen">×</button></div>
       <p class="settings-logo-name" hidden></p>
       <input type="file" accept=".jpg,.jpeg,.png,.svg" hidden>
       <button type="button" class="btn settlement-highlight">Logo hochladen und speichern</button>
@@ -3522,12 +3525,23 @@ Mit freundlichen Grüßen
     const logoUpload = logoPage.querySelector('.settlement-highlight');
     const logoPreviewBox = logoPage.querySelector('.settings-logo-preview');
     const logoRemove = logoPage.querySelector('.settings-logo-remove');
+    const logoZoom = logoPage.querySelector('.settings-logo-zoom');
+    function setLogoZoom(expanded) {
+      logoPreviewBox.classList.toggle('is-expanded', expanded);
+      logoZoom.setAttribute('aria-expanded', String(expanded));
+      logoZoom.setAttribute('aria-label', expanded ? 'Logo verkleinern' : 'Logo vergrößern');
+    }
+    logoZoom.addEventListener('click', () => {
+      setLogoZoom(!logoPreviewBox.classList.contains('is-expanded'));
+      sizeSettings();
+    });
     const logoStatus = logoPage.querySelector('[role="status"]');
     const logoPreview = logoPage.querySelector('img');
     const logoName = logoPage.querySelector('.settings-logo-name');
     async function refreshSavedLogo() {
       const id = await readLogo('current');
       const logo = id && await readLogo(id);
+      setLogoZoom(false);
       if (!logo) {
         logoPreviewBox.hidden = true;
         logoPreview.hidden = true;
@@ -3923,9 +3937,12 @@ Mit freundlichen Grüßen
       .letter-preview-dialog iframe{border:0;width:100%;flex:1;min-height:0;margin-top:12px}
       .settlement-letter div.letter-body{white-space:normal;hyphens:auto}
       ${letterLogoCss}
-      .settings-logo-preview{position:relative;width:fit-content;max-width:100%;margin:0 auto}
+      .settings-logo-preview{position:relative;width:100px;height:100px;max-width:100%;margin:0 auto}
+      .settings-logo-preview.is-expanded{width:413px;height:236px}
+      .settings-logo-zoom{display:block;width:100%;height:100%;padding:0;border:0;background:transparent;cursor:zoom-in}
+      .settings-logo-preview.is-expanded .settings-logo-zoom{cursor:zoom-out}
       .settings-logo-preview[hidden],.settings-logo-image[hidden]{display:none}
-      .settings-logo-preview .settings-logo-image{display:block;margin:0;max-width:100%}
+      .settings-logo-preview .settings-logo-image{display:block;width:100%;height:100%;margin:0;max-width:100%;object-fit:contain;object-position:center}
       .settings-logo-remove{position:absolute;top:0;right:0;z-index:2;border:0;background:transparent;color:#b42318;font:inherit;font-size:24px;line-height:1;width:28px;height:28px;padding:0;cursor:pointer;text-shadow:0 0 3px white,0 0 5px white}
       .settings-logo-remove:hover,.settings-logo-remove:focus-visible{color:#801b13}
       .letter-logo-selected{outline:2px solid var(--nic-green);outline-offset:2px}
