@@ -2623,8 +2623,9 @@ Mit freundlichen Grüßen
       const name = row.insertCell();
       name.textContent = lease ? tenantLabel(lease.tenantId) : 'Leerstand · Eigentümer';
       if (lease && lease.id === activeLease?.id) {
-       const status = document.createElement('strong');
-       status.textContent = 'Aktuell vermietet';
+       const status = document.createElement('span');
+       status.className = 'current-tenant-status';
+       status.textContent = ' (aktuell)';
        name.append(status);
       }
       row.insertCell().textContent = formatDate(start) + ' – ' + formatDate(end);
@@ -4166,7 +4167,12 @@ Mit freundlichen Grüßen
       .distribution-summary{table-layout:fixed}
       .distribution-summary th,.distribution-summary td{overflow-wrap:anywhere;vertical-align:top}
       .distribution-summary th,.distribution-summary td{text-align:left}
-      .distribution-summary strong{display:block;color:var(--nic-green)}
+      .distribution-summary .current-tenant-status{display:inline;color:var(--nic-green);font-weight:400;white-space:nowrap}
+      @container (min-width:521px){
+        .distribution-summary th:first-child{width:calc(25% + 20px)}
+        .distribution-summary th:last-child{width:calc(25% - 20px)}
+        .distribution-summary td:first-child{white-space:nowrap}
+      }
       .distribution-summary + fieldset{margin-block-start:16px}
       @container (max-width:520px){
         .distribution-summary th,.distribution-summary td{padding-inline:3px}
