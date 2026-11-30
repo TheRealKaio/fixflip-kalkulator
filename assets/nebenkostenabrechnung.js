@@ -4810,7 +4810,6 @@ Mit freundlichen Grüßen
           <h4>Objekt- und Kundendaten</h4>
           <p>Gespeicherte Objekte, Einheiten, Kontakte und Mietverhältnisse als Excel-Datei.</p>
           <button type="button" class="btn" data-export="master">Objekt- und Kundendaten herunterladen</button>
-          <a class="export-template" download>Excel-Vorlage V4 herunterladen</a>
         </article>
         <article>
           <h4>Mieterabrechnungsdaten</h4>
@@ -4820,7 +4819,6 @@ Mit freundlichen Grüßen
       </div>
       <p class="muted export-status" role="status"></p>
     </div>`;
-    exportPage.querySelector('.export-template').href = templateUrl.href;
     settingsPages.push(templates, logoPage, exportPage);
     const settingsBody=document.createElement('div');settingsBody.className='settings-body';
     for(const page of settingsPages)settingsBody.append(page);
@@ -4945,8 +4943,7 @@ Mit freundlichen Grüßen
       .export-tiles article{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:16px;border:1px solid var(--nic-border);border-radius:var(--nic-radius,14px);background:var(--nic-settlement-surface)}
       .export-tiles :is(h4,p){margin:0}
       .export-tiles article p{flex:1}
-      .export-tiles .btn{max-width:100%;white-space:normal;text-align:left}
-      .export-template{color:var(--nic-ink);text-decoration:underline}
+      .export-tiles .btn{max-width:100%;white-space:normal;text-align:left;margin-top:auto;min-height:44px;box-sizing:border-box}
       .export-status:empty{display:none}
       .settings-selected{color:var(--nic-green);border-bottom:3px solid var(--nic-green)}
       .settings-dialog .page{display:none;padding:16px 0 0}
