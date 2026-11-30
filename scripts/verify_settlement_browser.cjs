@@ -85,6 +85,7 @@ page.on('dialog', dismissUnexpectedDialog);
 assert.equal(await savedSettlements.getByRole('button',{name:/Ben Test/}).count(),0);
 assert.equal(await savedSettlements.getByText('Weitere gespeicherte Vorschauen',{exact:true}).count(),0);
 await page.locator('#showPreview').click();
+await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
 const automaticArchive = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
 assert.deepEqual(automaticArchive.filter(record => record.report && record.leaseId).map(record => record.leaseId).sort(), ['a','b']);
 const archiveRow=name=>savedSettlements.locator('.settlement-archive-row').filter({hasText:name});
@@ -104,6 +105,7 @@ await closeArchived();
 const position = page.locator('.review-position-row').first();
 await position.locator('.review-note').evaluate(input => { input.value = 'Hinweis aus der Belegprüfung'; });
 await page.locator('#showPreview').click();
+await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
 await openArchived('Vermieter gesamt');
 assert.match(await body.textContent(),/60,00.*31,00.*275,00/);
 assert.match(await body.textContent(), /Hinweis aus der Belegprüfung/);
@@ -119,6 +121,7 @@ const changePayment=async(name,value)=>{
 };
 await changePayment('Anna Test','12,50');
 await page.locator('#showPreview').click();
+await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
 await openArchived('Anna Test');
 assert.doesNotMatch(await body.textContent(),/Ben|Nur Vermieter/);
 assert.equal(await body.locator('.a4-table').count(),1);
@@ -196,11 +199,13 @@ await verifyPrint('Anna', 'Ben');
 await verifyDownload('Anna', 4);
 await changePayment('Ben Test','280,00');
 await page.locator('#showPreview').click();
+await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
 await openArchived('Ben Test');
 assert.match(await body.textContent(), /Ihr Guthaben5,00/);
 await closeArchived();
 await changePayment('Ben Test','250,00');
 await page.locator('#showPreview').click();
+await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
 await verifyPrint('Ben', 'Anna');
 await verifyDownload('Ben', 2);
 const archived = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
@@ -231,6 +236,7 @@ if (pdfLibPath) {
   const payload=route.request().postDataJSON();
   assert.equal(payload.recipient,'ben@example.test');
   assert.equal(Buffer.from(payload.pdf,'base64').subarray(0,5).toString(),'%PDF-');
+  assert.deepEqual(Buffer.from(payload.pdf,'base64'),fs.readFileSync(await savedPdf.path()),'Email must contain exactly the archived downloaded PDF');
   await route.fulfill({json:{smtpAccepted:true,sentAt:'2025-01-01T00:00:00Z'}});
  });
  const confirmSend=async dialog=>{
@@ -253,6 +259,7 @@ if (pdfLibPath) {
  await send.click();
  assert.equal(sentRequests,1);
  await page.locator('#showPreview').click();
+await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
  await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
  await changePayment('Ben Test','251,00');
  page.once('dialog',async dialog=>{
@@ -260,15 +267,18 @@ if (pdfLibPath) {
   await dialog.dismiss();
  });
  await page.locator('#showPreview').click();
+await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
  await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
  page.once('dialog',async dialog=>{
   assert.match(dialog.message(),/Korrektur speichern/);
   await dialog.accept();
  });
  await page.locator('#showPreview').click();
+await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
  await savedBen.getByRole('button',{name:/Ben Test · Korrigiert V1 · Nicht versendet/}).waitFor();
  await changePayment('Ben Test','252,00');
  await page.locator('#showPreview').click();
+await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
  await savedBen.getByRole('button',{name:/Ben Test · Korrigiert V2 · Nicht versendet/}).waitFor();
 }
 await savedBen.getByRole('button',{name:'Vorschau öffnen'}).click();
