@@ -222,7 +222,7 @@ const paymentAlignment = await benPayment.evaluate(input => {
 assert.ok(paymentAlignment.offsets.every(offset => offset <= 1), JSON.stringify(paymentAlignment));
 assert.match(paymentAlignment.notice, /Abweichung vom Vorschlag/);
 assert.equal(paymentAlignment.below, true);
-assert.equal(paymentAlignment.yellow, 'rgb(253, 230, 138)');
+assert.equal(paymentAlignment.yellow, 'rgb(246, 201, 68)');
 await page.locator('.wizard-step').nth(4).click();
 assert.equal(await page.locator('.wizard-step').nth(4).getAttribute('aria-selected'), 'true');
 await page.locator('#showPreview').click();
