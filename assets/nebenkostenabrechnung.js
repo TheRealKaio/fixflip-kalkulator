@@ -277,14 +277,7 @@ Mit freundlichen Grüßen
       button.setAttribute('aria-selected',i===activeWizardStep?'true':'false');
      });
      wizardPanels.forEach((panel,i)=>panel.classList.toggle('active',i===activeWizardStep));
-     if(activeWizardStep===2){
-      if(entryMode==='manual'&&!manualTemplatePrepared&&!reviewRows().length){
-       prepareManualTemplate();
-       const status=root.getElementById('billingMasterStatus');
-       if(!saveDraft(status,'')){setWizardStep(1);return;}
-      }
-      refreshPositionAllocations();
-     }
+     if(activeWizardStep===2)refreshPositionAllocations();
      if(activeWizardStep===3){refreshPositionAllocations();renderTimeDistribution();}
      if(activeWizardStep===4){updateHeatingPreview();renderSettlementList();}
      if (moveFocus) {
@@ -313,21 +306,27 @@ Mit freundlichen Grüßen
     root.getElementById('startManual')?.addEventListener('click', () => startManual());
     // The OCR handler alone controls the selected-file lifecycle and wizard navigation.
     root.getElementById('heaterUpload')?.addEventListener('click',()=>openHeatingDialog());
+    function needsManualPositions(){
+     return entryMode==='manual'&&!manualTemplatePrepared&&!reviewRows().length;
+    }
+    function prepareSavedManualPositions(){
+     if(!needsManualPositions())return;
+     prepareManualTemplate();
+     saveDraft(root.getElementById('billingMasterStatus'),'');
+    }
     wizardSteps.forEach(button=>button.addEventListener('click',()=>{
-      const next=Number(button.dataset.step);
-      // Opening the saved-settlement archive must not require new billing master data.
-      if(entryMode==='manual'&&next>=2&&next<4&&!manualTemplatePrepared&&!reviewRows().length){
-       if(!saveBillingMasterData()){setWizardStep(1);return;}
-       setWizardStep(2);
-      }
-      setWizardStep(next);
-     }));
+     const next=Number(button.dataset.step);
+     if((next===2||next===3)&&needsManualPositions()&&saveBillingMasterData())prepareSavedManualPositions();
+     setWizardStep(next);
+    }));
     root.querySelectorAll('[data-next]').forEach(button=>button.addEventListener('click',()=>{
      if(!entryMode&&activeWizardStep===0)setEntryMode('upload');
      else if(activeWizardStep!==1||saveBillingMasterData()){
+      if(activeWizardStep===1)prepareSavedManualPositions();
       setWizardStep(activeWizardStep+1,true);
      }
     }));
+
     root.querySelectorAll('[data-prev]').forEach(button=>button.addEventListener('click',()=>{
      if (entryMode === 'manual' && activeWizardStep === 1) {
       entryMode = '';
@@ -3848,14 +3847,15 @@ Mit freundlichen Grüßen
     previewModes.append(action('Vermietervorschau', () => { landlordMode = true; fillPreview(); }));
     previewModes.firstElementChild.addEventListener('click', () => { landlordMode = false; fillPreview(); });
     async function openSettlementPreview(leaseId) {
-     // Existing drafts already have positions; do not require new master-data registration.
-     if(entryMode==='manual'&&!manualTemplatePrepared&&!reviewRows().length){
+     // Inspecting later steps is allowed before the unit is registered. Creating a report still requires it.
+     if(entryMode==='manual'&&(needsManualPositions()||!billingUnitRecord())){
       if(!saveBillingMasterData()){
        saveDraft(notes, '');
        setWizardStep(1,true);
+       window.alert(byId('billingMasterStatus').textContent);
        return;
       }
-      prepareManualTemplate();
+      prepareSavedManualPositions();
       refreshPositionAllocations();
      }
      archiveDetail.hidden=true;
