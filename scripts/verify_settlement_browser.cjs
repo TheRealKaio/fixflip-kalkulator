@@ -352,23 +352,27 @@ for(const width of [1440,768,390]){
 }
 await page.locator('.wizard-step').nth(0).click();
 await page.locator('.table-import-panel').waitFor({state:'hidden'});
+page.once('dialog', dialog => dialog.accept());
 await page.locator('input[accept=".xlsx,.csv"]').setInputFiles({
  name:'positionen.csv',mimeType:'text/csv',
- buffer:Buffer.from('Kostenposition;Verteilungsrelevanter Betrag;Ihr Betrag\nTestkosten;1.234,56;12,34'),
+ buffer:Buffer.from('Kostenposition;Verteilungsrelevanter Betrag;Ihr Betrag\nGrundsteuer;1.234,56;12,34'),
 });
 await page.locator('.table-import-panel').getByText('1 Datensätze erkannt', {exact:false}).waitFor();
 await page.getByText('Sichtbare auswählen').locator('input').check();
-page.once('dialog', dialog => dialog.accept());
 await page.getByRole('button',{name:'Import übernehmen',exact:true}).click();
+assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
+assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
 assert.ok(await page.locator('.review-result').evaluateAll(fields => fields.some(field => field.value === '12,34')));
 await page.route('http://localhost/ocr-test', route => route.fulfill({
  json: [{text:'Heizkostenabrechnung\nKeine Einzelabrechnung'}],
 }));
+page.once('dialog', dialog => dialog.accept());
 await page.locator('#wegUploadInput').setInputFiles({
  name:'beleg.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
 });
 await page.getByText('Keine eindeutig erkennbare Einzelabrechnung gefunden.',{exact:false}).waitFor();
-assert.ok(await page.locator('.review-result').evaluateAll(fields => fields.some(field => field.value === '12,34')));
+assert.equal(await page.locator('.review-position-row').count(),0);
+assert.equal(await page.locator('.wizard-step.completed').count(),0);
 await page.unroute('http://localhost/ocr-test');
 await page.route('http://localhost/ocr-test', route => route.fulfill({
  json: {},
@@ -377,7 +381,8 @@ await page.locator('#wegUploadInput').setInputFiles({
  name:'fehler.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
 });
 await page.getByText('fehler.pdf: Der Erkennungsdienst hat keine Seiten zurückgegeben.',{exact:false}).waitFor();
-assert.ok(await page.locator('.review-result').evaluateAll(fields => fields.some(field => field.value === '12,34')));
+assert.equal(await page.locator('.review-position-row').count(),0);
+assert.equal(await page.locator('.wizard-step.completed').count(),0);
 await page.unroute('http://localhost/ocr-test');
 await page.route('http://localhost/ocr-test', route => route.fulfill({
  json: [
@@ -394,7 +399,6 @@ await page.route('http://localhost/ocr-test', route => route.fulfill({
   ]},
  ],
 }));
-page.once('dialog', dialog => dialog.accept());
 await page.locator('#wegUploadInput').setInputFiles(fixturePath('weg-jahresabrechnung-2024.pdf'));
 await page.getByText('1 von 2 Seiten ausgewertet. 5 Positionen übernommen.',{exact:false}).waitFor({state:'attached'});
 const importedAmounts = await page.locator('.review-money').evaluateAll(fields => fields.map(field => field.value));
@@ -402,6 +406,8 @@ for (const amount of ['350,00', '180,00', '240,00', '300,00', '500,00']) {
  assert.ok(importedAmounts.includes(amount), 'Missing imported amount: ' + amount);
 }
 assert.ok(!importedAmounts.includes('999,00'));
+assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
+assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
 await page.locator('.settings-gear').click();
 const settings=page.locator('.settings-dialog');
 await settings.waitFor({state:'visible'});
@@ -478,6 +484,10 @@ const savedLetter = await page.evaluate(() => localStorage.getItem('nic-settleme
 assert.match(savedLetter, /data-letter-logo=/);
 assert.doesNotMatch(savedLetter, /data:image/);
 await settings.locator('.settings-close').click();
+await page.evaluate(() => {
+ const root=document.querySelector('[data-settlement]').shadowRoot;
+ for (const [id,value] of Object.entries({objectName:'Testobjekt',billingObjectUnits:'1',billingLandlord:'2',wizardYear:'2024',wizardFrom:'2024-01-01',wizardTo:'2024-12-31'})) root.getElementById(id).value=value;
+});
 await page.locator('#reviewUnit').evaluate(input => {
  input.value = 'Manuell 2';
  input.dispatchEvent(new Event('input', {bubbles:true}));
