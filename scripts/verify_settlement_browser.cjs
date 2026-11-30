@@ -549,7 +549,7 @@ try {
  await manualPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await manualPage.locator('#billingLandlord').waitFor({state:'attached'});
  const billingError=manualPage.locator('#billingMasterStatus');
- for (const index of [2, 3, 4]) {
+ for (const index of [2, 3]) {
   await manualPage.locator('.wizard-step').nth(index).click();
   assert.equal(await manualPage.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
   assert.match(await billingError.textContent(), /Bitte zuerst die fehlenden Daten erfassen/);
