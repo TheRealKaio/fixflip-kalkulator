@@ -477,7 +477,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      assert.equal(await module.locator('#printPreview').isVisible(),false,'No separate transient preview');
      const tenantRow=archived.filter({hasText:'Testmieter'});
      await tenantRow.getByRole('button',{name:'Vorschau öffnen'}).click();
-     const detail=module.locator('.settlement-archive');
+     const detail=module.locator('.settlement-archive').filter({has:page.getByRole('button',{name:'Schließen',exact:true})});
      await detail.waitFor({state:'visible'});
      assert(await detail.locator('.tenant-doc').isVisible(),'Stored settlement is visible');
      assert(await detail.evaluate(el=>getComputedStyle(el).position==='static'&&getComputedStyle(el).overflowY==='visible'),'Screen preview grows in the page flow');
