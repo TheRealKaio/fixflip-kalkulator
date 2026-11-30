@@ -3242,8 +3242,7 @@ Mit freundlichen Grüßen
      let added=0,firstImported=null;const rejected=[], importedObjects=new Set(), importedUnits=new Set();
      for(const [i,d] of data.entries()){
       const prefix='Datensatz '+(chosen[i]+1)+': ';const reject=reason=>rejected.push({line:st.sourceLines?.[chosen[i]]??chosen[i]+1,object:d.objectName,unit:d.reviewUnit,tenant:d.tenantName||[d.firstName,d.lastName].filter(Boolean).join(' '),period:[d.start,d.end].filter(Boolean).join(' – '),reason});
-      const hasTenant=Boolean(d.tenantName||d.firstName||d.lastName);const masterOnly=!hasTenant&&!d.start&&!d.end&&!d.validFrom&&!d.coldRent&&!d.operatingCosts&&!d.heatingCosts&&!d.deposit;if(!masterOnly&&(!hasTenant||!importDate(d.start))){reject('Mieter oder Mietbeginn fehlt bzw. ist ungültig.');continue;}
-      if(d.end&&!importDate(d.end)||d.validFrom&&!importDate(d.validFrom)){reject('Ungültiges Datum.');continue;}
+      const hasTenant=Boolean(d.tenantName||d.firstName||d.lastName);const masterOnly=!hasTenant&&!d.start&&!d.end&&!d.validFrom&&!d.coldRent&&!d.operatingCosts&&!d.heatingCosts&&!d.deposit;
       const target=assignment.objects.get(importObjectKey(d)),unitTarget=assignment.units.get(JSON.stringify([importObjectKey(d),importUnitKey(d)]));
       if(!target||!unitTarget){fail(prefix+'Zuordnung fehlt.');return;}
       let o=savedObjects.find(x=>x.id===target.id);
@@ -3253,7 +3252,12 @@ Mit freundlichen Grüßen
       else if(d.billingUnitArea&&unit.area&&importNumber(unit.area)!==readNumber(d.billingUnitArea)){fail(prefix+'Abweichende Wohnfläche. Bitte Stammdaten prüfen.');return;}
       if(d.billingUnitObjectArea&&unit.objectArea&&importNumber(unit.objectArea)!==readNumber(d.billingUnitObjectArea)){fail(prefix+'Abweichende Objektfläche der Einheit. Bitte Stammdaten prüfen.');return;}
       if(d.billingUnitObjectArea&&!unit.objectArea)unit.objectArea=readNumber(d.billingUnitObjectArea).replace('.',',');
-      if(masterOnly){if(target.update)o.fields={...target.fields};importedObjects.add(o.id);importedUnits.add(unit.id);continue;}
+      // Commit valid object/unit master data independently of lease validation.
+      if(target.update)o.fields={...target.fields};
+      importedObjects.add(o.id);importedUnits.add(unit.id);
+      if(masterOnly)continue;
+      if(!masterOnly&&(!hasTenant||!importDate(d.start))){reject('Mieter oder Mietbeginn fehlt bzw. ist ungültig.');continue;}
+      if(d.end&&!importDate(d.end)||d.validFrom&&!importDate(d.validFrom)){reject('Ungültiges Datum.');continue;}
       const parts=String(d.tenantName||'').trim().split(/\s+/),first=d.firstName||parts.slice(0,-1).join(' '),last=d.lastName||parts.at(-1)||'';
       const start=importDate(d.start),end=importDate(d.end);
       const matched=savedLeases.filter(x=>x.unitId===unit.id&&x.start===start&&x.end===end&&canonical(contacts[Number(x.tenantId)]?.[1])===canonical(first)&&canonical(contacts[Number(x.tenantId)]?.[2])===canonical(last));
@@ -3261,7 +3265,7 @@ Mit freundlichen Grüßen
       const hasRent=['coldRent','operatingCosts','heatingCosts'].some(k=>d[k]!==undefined&&d[k]!=='');
       if(matched.length===1){
        const existing=matched[0];
-       if(hasRent){const previous=existing.periods.find(p=>p.validFrom===period.validFrom);if(previous&&['coldRent','operatingCosts','heatingCosts'].some(k=>Number(previous[k])!==Number(period[k]))){fail(prefix+'Abweichende Mietkonditionen zum selben Datum.');return;}if(!previous)existing.periods.push(period);}
+       if(hasRent){const previous=existing.periods.find(p=>p.validFrom===period.validFrom);if(previous&&['coldRent','operatingCosts','heatingCosts'].some(k=>Number(previous[k])!==Number(period[k]))){reject('Abweichende Mietkonditionen zum selben Datum.');continue;}if(!previous){const proposed={...existing,periods:[...existing.periods,period]};const reason=leaseError(proposed,savedLeases);if(reason){reject(reason);continue;}existing.periods.push(period);}}
        if (target.update) o.fields = {...target.fields};
        importedObjects.add(o.id);
        if(!firstImported)firstImported={o,unit,lease:existing};continue;
