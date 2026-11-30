@@ -2115,16 +2115,14 @@ Mit freundlichen Grüßen
     function timeRow(row,period){
      const name=row.querySelector('.review-position').value,raw=row.querySelector('.review-result').value;
      const object=objectByName(byId('objectName').value),key=row.dataset.category+'|'+normalizedLabel(name);
-     const selectedKey = row.querySelector('.review-key').value;
-     const allocationKey = selectedKey === 'Objektvorgabe'
-      ? object?.allocationMapping?.[key] ?? defaultObjectKeys.get(key) ?? ''
-      : selectedKey;
-     const areaWarmWater = /^Wohnfläche(?:\s+mit\s+WW)?$/i.test(allocationKey.trim()) && /warmwasser/i.test(normalizedLabel(name));
+     const allocationKey = resolvedAllocationKey(row);
+     const areaHeatingCosts = /^Wohnfläche(?:\s+mit\s+WW)?$/i.test(allocationKey.trim()) &&
+      defaultTimeMethod(name) === 'review';
      const objectMethod = object?.timeMapping?.[key];
      const defaultMethod = allocationKey === 'Verbrauch' ? 'meter'
-      : areaWarmWater ? 'days'
+      : areaHeatingCosts ? 'days'
       : defaultTimeMethod(name);
-     const method = row.dataset.timeMethod || (areaWarmWater && objectMethod === 'review' ? defaultMethod : objectMethod || defaultMethod);
+     const method = row.dataset.timeMethod || (areaHeatingCosts && objectMethod === 'review' ? defaultMethod : objectMethod || defaultMethod);
      if(!validAllocatedPosition(row))return {method,amount:null,factor:null};
      const amount=parseGermanNumber(raw);
      if(!period)return {method,amount:null,factor:null};
@@ -2307,13 +2305,15 @@ Mit freundlichen Grüßen
      if(key==='Direktzuordnung'&&val('reviewUnit').trim())return ['1','1'];
      return ['',''];
     }
+    function resolvedAllocationKey(row) {
+     const selectedKey = row.querySelector('.review-key').value;
+     if (selectedKey !== 'Objektvorgabe') return selectedKey;
+     const object = objectByName(byId('objectName').value);
+     const mapKey = row.dataset.category + '|' + normalizedLabel(row.querySelector('.review-position').value);
+     return object?.allocationMapping?.[mapKey] ?? defaultObjectKeys.get(mapKey) ?? '';
+    }
     function applyPositionAllocation(row,keyChanged=false){
-     const keyField=row.querySelector('.review-key');
-     const label=row.querySelector('.review-position').value;
-     const object=objectByName(byId('objectName').value);
-     const mapKey=row.dataset.category+'|'+normalizedLabel(label);
-     const mapped=object?.allocationMapping?.[mapKey]??defaultObjectKeys.get(mapKey)??'';
-     const key=keyField.value==='Objektvorgabe'?mapped:keyField.value;
+     const key = resolvedAllocationKey(row);
      const values=allocationValues(key);
      ['base','share'].forEach((name,i)=>{
       const field=row.querySelector('.review-'+name);
@@ -3388,7 +3388,7 @@ Mit freundlichen Grüßen
       const method = timeRow(row, null).method;
       const tenantAmount = row.dataset.timeBasis === 'tenant';
       const valid = validAllocatedPosition(row);
-      const eligible = !(timeline.length > 1 && (method === 'review' || /Personen/i.test(key)));
+      const eligible = !(timeline.length > 1 && (method === 'review' || /^Personen(?:anzahl|tage)$/.test(resolvedAllocationKey(row))));
       const soleTenant = timeline.filter(segment => segment.lease).length === 1;
       const meter = method === 'meter' && timeline.length > 1;
       const savedReadings = JSON.parse(row.dataset.meter || '{}');

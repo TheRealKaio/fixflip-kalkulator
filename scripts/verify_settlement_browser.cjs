@@ -28,6 +28,7 @@ await page.addInitScript(()=>{
  fields:{objectName:'Testobjekt',reviewUnit:'1',wizardYear:'2024',wizardFrom:'2024-01-01',wizardTo:'2024-12-31',billingLandlord:'2'},
  rows:[['umlagefaehig',['Testkosten','Direktzuordnung','','','','366,00']],
   ['umlagefaehig',['Warmwasseraufbereitung','Objektvorgabe','','','','0,00'],['position']],
+  ['umlagefaehig',['Heizkosten','Wohnfläche','','','','0,00']],
   ['nicht_umlagefaehig',['Nur Vermieter','Direktzuordnung','20,00','','','20,00']]],
  contacts:[contact('Mieter/in','Anna'),contact('Mieter/in','Ben'),contact('Vermieter/in','Eva')],
  }));
