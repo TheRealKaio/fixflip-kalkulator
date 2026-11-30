@@ -3022,7 +3022,7 @@ Mit freundlichen Grüßen
       for (const [label, fields] of importTargetGroups) {
        const group = document.createElement('optgroup');
        group.label = label;
-       for (const [key, title] of fields) group.append(new Option(title, key));
+       for (const [key, title] of fields) group.append(new Option(label + ' · ' + title, key));
        sel.append(group);
       }
       sel.value=st.mapping[i];tr.insertCell().append(sel);
@@ -3086,7 +3086,8 @@ Mit freundlichen Grüßen
       for(const {o,score} of ranked)select.add(new Option((score>=4?'Vorschlag: ':'')+o.fields.propertyName+' · '+address(o),o.id));
       select.add(new Option('Neues Objekt anlegen','__new__'));
       const top=ranked.filter(x=>x.score>=4);
-      if(top.length===1)select.value=top[0].o.id;else if(!savedObjects.length)select.value='__new__';
+      if (top.length === 1) select.value = top[0].o.id;
+      else if (!top.length && d.objectName && !objectByName(d.objectName)) select.value = '__new__';
       field(section,'Vorhandenes oder neues Objekt',select);
       const newFields=makeImportEl('div',undefined,'form-grid');
       const name=document.createElement('input');name.value=d.objectName||'';field(newFields,'Objektbezeichnung',name);
@@ -3263,7 +3264,7 @@ Mit freundlichen Grüßen
       const data=candidates.filter(row=>!(/^(summe|gesamt|total)\b/i.test(String(row[0]||'')))&&!(obj>=0&&unit>=0&&!row[obj]&&!row[unit]));
       if(data.length>5000)throw Error('Bitte maximal 5.000 Datensätze pro Datei importieren.');
       let mapping=headers.map(importGuess);try{const saved=JSON.parse(localStorage.getItem('nic-import-map-v2:'+JSON.stringify(headers))||'null');if(Array.isArray(saved)&&saved.length===headers.length&&saved.every(v=>importTargets.some(t=>t[0]===v)))mapping=saved;}catch{}
-      importState={filename:file.name,sourceType:/\.xlsx$/i.test(file.name)?'xlsx':'de',headers,rows:data,sourceLines:data.map(row=>rows.indexOf(row)+1),excluded:candidates.length-data.length,mapping,filters:{},selected:new Set(),year:'',search:''};drawImport();
+      importState={filename:file.name,sourceType:/\.xlsx$/i.test(file.name)?'xlsx':'de',headers,rows:data,sourceLines:data.map(row=>rows.indexOf(row)+1),excluded:candidates.length-data.length,mapping,filters:{},selected:new Set(data.length === 1 ? [0] : []),year:'',search:''};drawImport();
      }catch(error){if(generation!==tableImportGeneration)return;importState=null;importPanel.replaceChildren(makeImportEl('p',error.message||'Datei konnte nicht eingelesen werden.'),action('Schließen',()=>{clearImportTransient();}));}
     });
     notes.className = 'settlement-draft-status';

@@ -362,11 +362,11 @@ await page.locator('.table-import-panel').getByText('1 Datensätze erkannt', {ex
 const positionMapping = page.getByRole('combobox', {name:'Zuordnung Kostenposition', exact:true});
 assert.deepEqual(await positionMapping.locator('optgroup').evaluateAll(groups => groups.map(group => group.label)),
  ['Kontakte – Mieterdaten', 'Objekte', 'Einheiten', 'Mieterabrechnung']);
-assert.equal(await positionMapping.locator('option:checked').textContent(), 'Position');
+assert.equal(await positionMapping.locator('option:checked').textContent(), 'Mieterabrechnung · Position');
 assert.equal(await positionMapping.locator('option[value="objectArea"]').textContent(),
- await page.locator('label[for="propertyArea"]').textContent());
+ 'Objekte · ' + await page.locator('label[for="propertyArea"]').textContent());
 assert.equal(await positionMapping.locator('xpath=../..').locator('td').first().textContent(), 'Kostenposition');
-await page.getByText('Sichtbare auswählen').locator('input').check();
+assert.equal(await page.getByText('Sichtbare auswählen').locator('input').isChecked(), true);
 await page.getByRole('button',{name:'Import übernehmen',exact:true}).click();
 assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
 assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
