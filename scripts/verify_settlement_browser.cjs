@@ -812,7 +812,7 @@ try {
   assert.equal(objects[0].fields.propertyArea, expectedArea);
   await importPage.locator('.import-progress-dialog').waitFor({state:'detached',timeout:7000});
  }
- // Regression: a new unit in an existing property must survive invalid tenant data.
+ // Regression: a rejected import row must leave no master-data residue.
  await importPage.locator('.wizard-step').nth(0).click();
  await importPage.locator('input[accept=".xlsx,.csv"]').setInputFiles({
   name:'neue-einheit.csv', mimeType:'text/csv',
@@ -825,11 +825,15 @@ try {
  await newAssignment.getByRole('button',{name:'Zuordnung bestätigen',exact:true}).click();
  await importPage.locator('.import-progress-dialog').waitFor({state:'detached',timeout:7000});
  const importedDraft=await importPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
- const newUnit=importedDraft.units.find(u=>u.name==='149');
- assert.ok(newUnit,'Neue Einheit muss trotz ungültigem Mietbeginn gespeichert bleiben');
- assert.equal(newUnit.objectId,importedDraft.objects[0].id);
- assert.ok(!importedDraft.leases.some(l=>l.unitId===newUnit.id),'Ungültiges Mietverhältnis darf nicht gespeichert werden');
- assert.match(await importPage.locator('[data-import-rejected]').textContent(),/Mietbeginn/);
+ assert.ok(!importedDraft.units.some(u=>u.name==='149'),'Abgewiesener Datensatz darf keine Einheit hinterlassen');
+ const logs=await importPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-import-logs-v1')));
+ assert.equal(logs[0].accepted.length,0);
+ assert.equal(logs[0].rejected.length,1);
+ assert.match(logs[0].rejected[0].reason,/Mietbeginn/);
+ await importPage.getByRole('button',{name:'Importprotokolle ein- oder ausblenden'}).click();
+ await importPage.getByRole('button',{name:/^Import .*neue-einheit.csv$/}).click();
+ assert.match(await importPage.locator('#settlementImportLogs').textContent(),/Nicht importiert.*Mietbeginn/s);
+
 } finally { await importPage.close(); }
 assert.deepEqual(pageErrors, []);
 console.log('Browser: gespeicherte Mietdaten, Auswahl gesperrt, Leerstand, getrennte Vorschau, Vorauszahlung Druck/PDF, CSV-Übernahme, PDF-Fehlerfall, Logo-Upload und Layout bei drei Breiten geprüft.');
