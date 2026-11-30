@@ -312,7 +312,7 @@ Mit freundlichen Grüßen
     }
     root.getElementById('wegUploadButton')?.addEventListener('click',()=>{setEntryMode('upload');root.getElementById('wegUploadInput')?.click()});
     const startManual = (moveFocus = true) => setEntryMode('manual', moveFocus);
-    root.getElementById('startManual')?.addEventListener('click', () => startManual());
+    root.getElementById('startManual')?.addEventListener('click', () => { if (beginBillingIntake()) startManual(); });
     // The OCR handler alone controls the selected-file lifecycle and wizard navigation.
     root.getElementById('heaterUpload')?.addEventListener('click',()=>openHeatingDialog());
     function showBillingMasterError(){
@@ -1037,7 +1037,30 @@ Mit freundlichen Grüßen
      for(const fields of Object.values(balanceFields))for(const {input} of fields)input.value='';
      byId('heatingSelection').textContent='';byId('billingMasterStatus').textContent='';tenantContent.replaceChildren();previewOverlay.classList.remove('open');refreshBillingChoices();renderBillingContacts();updateBalance();
     }
-    function confirmReplaceBilling(){return !reviewRows().some(row=>valuesOf(row).slice(2).some(value=>value.trim()))&&!byId('objectName').value&&!byId('reviewUnit').value&&!byId('wizardYear').value&&!byId('tenantContact').value&&!byId('billingLandlord').value||window.confirm('Die bisherigen Angaben und Positionen des aktuellen Entwurfs werden durch den neuen Beleg ersetzt. Gespeicherte Stammdaten und archivierte Abrechnungen bleiben erhalten. Fortfahren?');}
+    function resetActiveBilling() {
+     const previousPayments = settlementPayments;
+     settlementPayments = {...previousPayments};
+     const unit = billingUnitRecord();
+     for (const lease of savedLeases) {
+      if (lease.unitId === unit?.id) delete settlementPayments[settlementPaymentKey(lease)];
+     }
+     if (!saveDraft(notes, '', true)) {
+      settlementPayments = previousPayments;
+      return false;
+     }
+     clearImportTransient();
+     byId('wegUploadInput').value = '';
+     clearBillingImportDraft();
+     byId('positionReviewStatus').textContent = '';
+     byId('timeDistribution').replaceChildren();
+     paymentEditors.clear();
+     entryMode = '';
+     return true;
+    }
+    function beginBillingIntake() {
+     return !ocrRunning && confirmReplaceBilling() && resetActiveBilling();
+    }
+    function confirmReplaceBilling(){return !reviewRows().some(row=>valuesOf(row).slice(2).some(value=>value.trim()))&&!byId('objectName').value&&!byId('reviewUnit').value&&!byId('wizardYear').value&&!byId('tenantContact').value&&!byId('billingLandlord').value||window.confirm('Die bisherigen Angaben und Positionen des aktuellen Entwurfs werden für den neuen Vorgang zurückgesetzt. Gespeicherte Stammdaten und archivierte Abrechnungen bleiben erhalten. Fortfahren?');}
     const importStatus = byId('uploadSelection');
     const ocrText = document.createElement('details');
     ocrText.innerHTML = '<summary>Erkannten Belegtext ansehen</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>';
@@ -1056,7 +1079,7 @@ Mit freundlichen Grüßen
      return engineScript;
     }
     async function readWegFiles(files){
-     if (ocrRunning || !files.length) return;
+     if (!files.length || !beginBillingIntake()) return;
      root.querySelector('[data-page="abrechnung"]').click();
      setEntryMode('upload');setWizardStep(0,true);
      clearImportTransient();
@@ -1152,11 +1175,6 @@ Mit freundlichen Grüßen
        importStatus.textContent = 'Keine eindeutigen Kostenpositionen erkannt. Der bisherige Entwurf bleibt erhalten.';
        return;
       }
-      if (!confirmReplaceBilling()) {
-       importStatus.textContent = 'Übernahme abgebrochen. Der bisherige Entwurf bleibt erhalten.';
-       return;
-      }
-      clearBillingImportDraft();
       if (units.length === 1 && !byId('reviewUnit').value) byId('reviewUnit').value = units[0];
       const year = recognized.match(/01\.01\.(20\d{2})\s*[-–]\s*31\.12\.\1/);
       if (year && !byId('wizardYear').value) { byId('wizardYear').value = year[1]; syncBillingPeriodFields(); }
@@ -1385,6 +1403,7 @@ Mit freundlichen Grüßen
         status.textContent=estimateText+'. Bitte verkleinere deine PDF-Anlagen, damit die E-Mail möglichst unter 10 MB bleibt.';
         if(!window.confirm(status.textContent+' Anlagen trotzdem übernehmen?'))return;
        }
+       if (!beginBillingIntake()) return;
        const records = files.map(pdf => ({
         id: modelId(), year: y, leaseId: l.id, tenantId: String(l.tenantId),
         unitId: l.unitId, name: pdf.name, pdf
@@ -2621,14 +2640,14 @@ Mit freundlichen Grüßen
      renderUnits();renderBillingContacts();return true;
     }
     let settlementPayments = {};
-    function saveDraft(status, message) {
+    function saveDraft(status, message, resetBilling = false) {
      try {
       if(modelBlocked){status.textContent='Altdatenkonflikt: Speicherung gesperrt. Bitte Daten prüfen.';return false;}
       localStorage.setItem(storageKey, JSON.stringify({
-       modelVersion:2, objects:savedObjects, leases:savedLeases, settlementPayments, manualTemplatePrepared,
-       fields: Object.fromEntries(draftFields.filter(field=>!field.id.startsWith('objectPositionKey')).map(field => [field.id, field.value])),
-       references: Object.fromEntries(Object.entries(balanceFields).map(([key, fields]) => [key, fields.map(field => field.input.value)])),
-       contacts, units: savedUnits, rows: reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),ocrOriginal:row.dataset.ocrOriginal||'',ocrInitial:row.dataset.ocrInitial||'',note:row.querySelector('.review-note').value.trim(),autoFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.autoValue!==undefined),manualFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.manualValue),calculated:row.querySelector('.review-result').dataset.calculated==='true'}])
+       modelVersion:2, objects:savedObjects, leases:savedLeases, settlementPayments, manualTemplatePrepared: !resetBilling && manualTemplatePrepared,
+       fields: Object.fromEntries(draftFields.filter(field=>!field.id.startsWith('objectPositionKey') && (!resetBilling || !field.closest('#abrechnung'))).map(field => [field.id, field.value])),
+       references: resetBilling ? {} : Object.fromEntries(Object.entries(balanceFields).map(([key, fields]) => [key, fields.map(field => field.input.value)])),
+       contacts, units: savedUnits, rows: resetBilling ? [] : reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),ocrOriginal:row.dataset.ocrOriginal||'',ocrInitial:row.dataset.ocrInitial||'',note:row.querySelector('.review-note').value.trim(),autoFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.autoValue!==undefined),manualFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.manualValue),calculated:row.querySelector('.review-result').dataset.calculated==='true'}])
       }));
       status.textContent = message;
       return true;
@@ -2896,7 +2915,7 @@ Mit freundlichen Grüßen
       const updates = [];
       for(const d of data){
        const name = normalizedLabel(d.position);
-       const matches = reviewRows().filter(row=>normalizedLabel(valuesOf(row)[0])===name);
+       const matches = standardSections.filter(section => section.positions.some(label => normalizedLabel(label) === name));
        if(matches.length!==1 || seen.has(name)){
         status.textContent='Unbekannte, doppelte oder nicht eindeutige Kostenposition: '+d.position+'.';
         return;
@@ -2908,11 +2927,11 @@ Mit freundlichen Grüßen
         status.textContent='Ungültiger Betrag oder Verteiler für '+d.position+'.';
         return;
        }
-       updates.push({row:matches[0],values:d.key ? {...values,key:d.key} : values});
+       updates.push({section:matches[0],name:d.position,values:d.key ? {...values,key:d.key} : values});
       }
-      if (updates.some(({row,values})=>Object.keys(values).some(key=>row.querySelector('.review-'+key).value && ['money','result'].includes(key))) &&
-       !window.confirm('Bereits erfasste Beträge für die ausgewählten Positionen ersetzen?')) return;
-      for(const {row,values} of updates){
+      for(const {section,name,values} of updates){
+       const row = insertPosition(section.id, name);
+       setPositionSectionExpanded(section.id, true);
        for(const [key,value] of Object.entries(values)){
         const field=row.querySelector('.review-'+key);field.value=value;
         if(key==='base'||key==='share'){delete field.dataset.autoValue;field.dataset.manualValue='true';}
@@ -2923,7 +2942,8 @@ Mit freundlichen Grüßen
        }
        else delete row.querySelector('.review-result').dataset.calculated;
       }
-      updateSubtotals();clearImportTransient();setWizardStep(2,true);return;
+      updateSubtotals();if(!saveDraft(status,''))return;
+      clearImportTransient();setWizardStep(2,true);return;
      }
      if(!assignment){st.assignmentStatus=status;chooseImportTargets(st,data,chosen);return;}
      if(JSON.stringify(chosen)!==JSON.stringify(assignment.chosen)){status.textContent='Auswahl wurde geändert. Bitte erneut zuordnen.';return;}
@@ -2975,7 +2995,7 @@ Mit freundlichen Grüßen
      }else{clearImportTransient();importStatus.textContent=added+' neue Mietverhältnisse übernommen. Bestehende Datensätze wurden geprüft.';}
     }
     importFile.addEventListener('change',async()=>{
-     const file=importFile.files[0];importFile.value='';if(!file||ocrRunning)return;
+     const file=importFile.files[0];importFile.value='';if(!file||!beginBillingIntake())return;
      clearImportTransient();const generation=tableImportGeneration;
      setEntryMode('upload');importPanel.hidden=false;importPanel.textContent='Datei wird eingelesen …';
      try{
@@ -4000,28 +4020,7 @@ Mit freundlichen Grüßen
       localStorage.setItem(archiveKey,JSON.stringify(next));
       settlementArchive=next;
      } catch(error) {window.alert(error.message||'Die Abrechnungen konnten nicht gespeichert werden.');return false;}
-     const completedDraft = JSON.parse(localStorage.getItem(storageKey) || '{}');
-     const billingFieldIds = draftFields.filter(field => field.closest('#abrechnung')).map(field => field.id);
-     for (const id of billingFieldIds) delete completedDraft.fields[id];
-     for (const segment of timeline) {
-      if (segment.lease) delete completedDraft.settlementPayments[settlementPaymentKey(segment.lease)];
-     }
-     completedDraft.rows = [];
-     completedDraft.references = {};
-     completedDraft.manualTemplatePrepared = false;
-     try {
-      localStorage.setItem(storageKey, JSON.stringify(completedDraft));
-      settlementPayments = completedDraft.settlementPayments;
-      clearImportTransient();
-      byId('wegUploadInput').value = '';
-      clearBillingImportDraft();
-      byId('positionReviewStatus').textContent = '';
-      byId('timeDistribution').replaceChildren();
-      paymentEditors.clear();
-      entryMode = '';
-     } catch {
-      window.alert('Die Vorschau ist gespeichert. Der Browser konnte den aktiven Arbeitsstand nicht zurücksetzen.');
-     }
+     if (!resetActiveBilling()) window.alert('Die Vorschau ist gespeichert. Der Browser konnte den aktiven Arbeitsstand nicht zurücksetzen.');
      previewOverlay.classList.remove('open');
      archiveDetail.hidden=true;
      renderSettlementList();
