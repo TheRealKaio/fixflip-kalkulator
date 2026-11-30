@@ -3143,6 +3143,12 @@ Mit freundlichen Grüßen
      }
     }
     function renderPaymentEditor(cell, lease, start, end, updateBalance) {
+     const paymentRow = cell.parentElement;
+     const messageRow = paymentRow.parentElement.insertRow(paymentRow.sectionRowIndex + 1);
+     messageRow.className = 'distribution-payment-message';
+     messageRow.insertCell().colSpan = 2;
+     const messageCell = messageRow.insertCell();
+     messageRow.insertCell();
      const editor = document.createElement('div');
      editor.className = 'distribution-payment-editor field';
      const input = document.createElement('input');
@@ -3185,7 +3191,8 @@ Mit freundlichen Grüßen
      button.classList.add('settlement-highlight');
      button.setAttribute('aria-label', 'Vorauszahlung für ' + tenantLabel(lease.tenantId) + ' übernehmen');
      editor.append(input, button);
-     cell.append(editor, status, warning);
+     cell.append(editor);
+     messageCell.append(status, warning);
      check();
     }
     function paymentInputCents(value) {
@@ -4951,7 +4958,10 @@ Mit freundlichen Grüßen
       .distribution-payment-editor.field input{flex:0 0 auto;width:calc(var(--payment-width,10ch) + 24px);max-width:100%;text-align:right;font-variant-numeric:tabular-nums}
       .distribution-payment-editor input.payment-pending{border-color:var(--nic-red)}
       .distribution-payment-editor .btn{padding:4px 7px;min-width:0;max-width:100%;min-height:0;font-size:.8em;white-space:normal;overflow-wrap:anywhere}
-      .distribution-payment-editor ~ span:not(:empty){display:block;margin-block-start:4px}
+      .distribution-payment-message:not(:has(span:not(:empty))){display:none}
+      .distribution-summary tr:has(+ .distribution-payment-message span:not(:empty)) td{border-bottom:0;padding-bottom:4px}
+      .distribution-summary .distribution-payment-message td{padding-block:0 8px}
+      .distribution-payment-message span:not(:empty){display:block}
       .distribution-summary .current-tenant-status{display:inline;color:var(--nic-green);font-weight:400;white-space:nowrap}
       @container (min-width:760px){
         .distribution-summary td:first-child{overflow-wrap:normal}
