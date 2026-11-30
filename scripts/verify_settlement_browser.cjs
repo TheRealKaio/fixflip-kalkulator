@@ -423,31 +423,52 @@ assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completi
 await page.locator('.settings-gear').click();
 const settings=page.locator('.settings-dialog');
 await settings.waitFor({state:'visible'});
-for(const width of [1440,768,390]){
- await page.setViewportSize({width,height:900});
+const settingsMenu = settings.locator('.settings-menu select');
+const settingsTabs = settings.locator('.settings-tabs');
+const settingsIds = ['einstellungen', 'schluessel', 'vorlagen', 'logo', 'datenexport'];
+for (const [width, height] of [[1440,900], [768,900], [690,390], [320,740], [390,900]]) {
+ const mobilePortrait = width <= 700 && height >= width;
+ await page.setViewportSize({width,height});
  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
- const before=await settings.boundingBox();
- const tabs = await settings.locator('.settings-tabs').boundingBox();
- const gaps = [];
- for (const id of ['einstellungen', 'schluessel', 'vorlagen', 'logo']) {
-  await settings.locator(`[data-settings-page="${id}"]`).click();
-  const card = await settings.locator(`#${id} .card`).first().boundingBox();
-  gaps.push(card.y - tabs.y - tabs.height);
+ const before = await settings.boundingBox();
+ assert.equal(await settingsMenu.isVisible(), mobilePortrait);
+ assert.equal(await settingsTabs.isVisible(), !mobilePortrait);
+ if (mobilePortrait) assert.deepEqual(await settingsMenu.locator('option').evaluateAll(options => options.map(option => option.value)), settingsIds);
+ const navigation = await (mobilePortrait ? settingsMenu : settingsTabs).boundingBox();
+ for (const id of settingsIds) {
+  if (mobilePortrait) await settingsMenu.selectOption(id);
+  else await settings.locator(`[data-settings-page="${id}"]`).click();
+  assert.equal(await settingsMenu.inputValue(), id);
+  const card = settings.locator(`#${id} .card`).first();
+  const bounds = await card.boundingBox();
+  assert.equal(bounds.y - navigation.y - navigation.height, 16);
   assert.ok(Math.abs(before.height-(await settings.boundingBox()).height)<1,'Settings height changed at '+width);
   if (id === 'schluessel') {
-   const select = await settings.locator('#keyObjectSelect').boundingBox();
-   assert.equal(await settings.locator('#keyObjectSelect').evaluate(el => getComputedStyle(el).fontWeight), '700');
-   assert.deepEqual(await settings.locator('.allocation-mapping-group > summary').evaluateAll(
-    rows => rows.map(row => getComputedStyle(row).fontWeight)
-   ), ['400', '400', '400', '400']);
+   const objectSelect = settings.locator('#keyObjectSelect');
+   const select = await objectSelect.boundingBox();
+   assert.equal(await objectSelect.evaluate(el => getComputedStyle(el).fontWeight), '700');
+   const summaries = settings.locator('.allocation-mapping-group > summary');
+   assert.deepEqual(await summaries.evaluateAll(rows => rows.map(row => getComputedStyle(row).fontWeight)), ['400', '400', '400', '400']);
    const costs = await settings.locator('.allocation-mapping-group').first().boundingBox();
    assert.equal(select.x, costs.x);
    assert.equal(select.width, costs.width);
    assert.equal(costs.y - select.y - select.height, 12);
+   if (mobilePortrait) {
+    assert.equal(await card.evaluate(el => getComputedStyle(el).borderTopWidth), '0px');
+    const fontSize = await settingsMenu.evaluate(el => getComputedStyle(el).fontSize);
+    assert.ok(await settings.locator('#schluessel select').evaluateAll((fields, size) =>
+     fields.every(field => getComputedStyle(field).fontSize === size), fontSize));
+    const reserve = summaries.filter({hasText:'Zuführung zur Erhaltungsrücklage'});
+    assert.equal(await reserve.evaluate(el => {
+     const label = document.createRange();
+     label.selectNodeContents(el.firstChild);
+     return label.getClientRects().length;
+    }), 1, 'Reserve label wraps at ' + width);
+   }
   }
  }
- assert.deepEqual(gaps, [16, 16, 16, 16]);
 }
+await settingsMenu.selectOption('logo');
 const logoPage = settings.locator('#logo');
 const logoInput = logoPage.locator('input[type=file]');
 const uploadLogo = (name, buffer) => logoInput.setInputFiles({name, mimeType:'image/svg+xml', buffer});
@@ -480,7 +501,7 @@ for (const [width, height] of [[1200, 600], [600, 1200]]) {
 }
 await uploadLogo('logo.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="green"/></svg>'));
 await logoPage.getByText('Logo in diesem Browser gespeichert.').waitFor();
-await settings.getByRole('button', {name:'3. Vorlagen'}).click();
+await settingsMenu.selectOption('vorlagen');
 const editor = settings.locator('#settlementLetterTemplate');
 await editor.press('Control+Home');
 await settings.getByRole('button', {name:'Logo einfügen'}).click();

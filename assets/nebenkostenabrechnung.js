@@ -4596,7 +4596,24 @@ Mit freundlichen Grüßen
     const gear=document.createElement('button');gear.type='button';gear.className='settlement-exit-button settings-gear';gear.setAttribute('aria-label','Einstellungen öffnen');gear.title='Einstellungen';
     gear.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.5a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.1a2 2 0 0 1-1-1.72v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>';
     const settings=document.createElement('dialog');settings.className='settings-dialog';settings.setAttribute('aria-labelledby','settingsWindowTitle');
-    settings.innerHTML='<div class="entry-heading"><h2 id="settingsWindowTitle">Einstellungen</h2><button type="button" class="contact-edit settings-close" aria-label="Einstellungen schließen">×</button></div><nav class="settings-tabs" aria-label="Einstellungsbereiche"><button type="button" class="contact-edit" data-settings-page="einstellungen">1. Verteilerschlüssel</button><button type="button" class="contact-edit" data-settings-page="schluessel">2. Verteilerschlüssel-Zuordnung</button><button type="button" class="contact-edit" data-settings-page="vorlagen">3. Vorlagen</button><button type="button" class="contact-edit" data-settings-page="logo">4. Logo</button><button type="button" class="contact-edit" data-settings-page="datenexport">5. Datenexport</button></nav>';
+    const settingsMenu = [
+      ['einstellungen', '1. Verteilerschlüssel'],
+      ['schluessel', '2. Verteilerschlüssel-Zuordnung'],
+      ['vorlagen', '3. Vorlagen'],
+      ['logo', '4. Logo'],
+      ['datenexport', '5. Datenexport']
+    ];
+    settings.innerHTML = `<div class="entry-heading"><h2 id="settingsWindowTitle">Einstellungen</h2><button type="button" class="contact-edit settings-close" aria-label="Einstellungen schließen">×</button></div>
+      <nav class="settings-tabs" aria-label="Einstellungsbereiche">
+        ${settingsMenu.map(([id, label]) => `<button type="button" class="contact-edit" data-settings-page="${id}">${label}</button>`).join('')}
+      </nav>
+      <div class="object-switcher settings-menu">
+        <select aria-label="Einstellungsbereich">
+          ${settingsMenu.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}
+        </select>
+      </div>`;
+    const settingsSelect = settings.querySelector('.settings-menu select');
+    const settingsButtons = settings.querySelectorAll('[data-settings-page]');
     const settingsPages=['einstellungen','schluessel'].map(id=>root.getElementById(id));
     const logoPage = document.createElement('section');
     logoPage.className = 'page';
@@ -5006,8 +5023,20 @@ Mit freundlichen Grüßen
     for(const page of settingsPages)settingsBody.append(page);
     settings.append(settingsBody);
     root.append(settings);
-    function selectSettings(id){for(const page of settingsPages)page.classList.toggle('settings-active',page.id===id);for(const b of settings.querySelectorAll('[data-settings-page]')){const active=b.dataset.settingsPage===id;b.classList.toggle('settings-selected',active);b.setAttribute('aria-pressed',String(active));}if(id==='vorlagen')scheduleLivePreview();else stopLivePreview();}
-    settings.querySelectorAll('[data-settings-page]').forEach(b=>b.addEventListener('click',()=>{selectSettings(b.dataset.settingsPage);settingsBody.scrollTop=0;}));
+    function selectSettings(id) {
+      for (const page of settingsPages) page.classList.toggle('settings-active', page.id === id);
+      for (const button of settingsButtons) {
+        const active = button.dataset.settingsPage === id;
+        button.classList.toggle('settings-selected', active);
+        button.setAttribute('aria-pressed', String(active));
+      }
+      settingsSelect.value = id;
+      settingsBody.scrollTop = 0;
+      if (id === 'vorlagen') scheduleLivePreview();
+      else stopLivePreview();
+    }
+    settingsButtons.forEach(button => button.addEventListener('click', () => selectSettings(button.dataset.settingsPage)));
+    settingsSelect.addEventListener('change', () => selectSettings(settingsSelect.value));
     settings.querySelector('.settings-close').addEventListener('click',()=>settings.close());
     function sizeSettings(){
      if(!settings.open)return;
@@ -5389,6 +5418,18 @@ Mit freundlichen Grüßen
         .field input:not([type=checkbox]):not([type=radio]):not([type=file]),.field select,.object-switcher select,.review-input,
         #abrechnung .wizard-panel[data-panel="1"] .field input:not([type=checkbox]):not([type=radio]):not([type=file]),
         #abrechnung .wizard-panel[data-panel="1"] .field select{font-size:16px}
+      }
+      .settings-menu{display:none;margin:12px 0 0;flex:none}
+      @media (max-width:700px) and (orientation:portrait){
+        .settings-dialog{padding-inline:clamp(10px,4vw,20px)}
+        .settings-dialog > .settings-tabs{display:none}
+        .settings-menu{display:block}
+        .settings-body{scrollbar-gutter:auto}
+        .settings-dialog :is(.settings-menu select,#schluessel select){font-size:max(16px,var(--nic-body-font-size,16px))}
+        .settings-menu select{width:100%;font-weight:700}
+        #schluessel > .card{border:0;box-shadow:none;padding:0}
+        #schluessel .allocation-mapping-group{padding-inline:8px}
+        #schluessel .allocation-mapping-group > summary{gap:4px;hyphens:none}
       }
       .input-with-unit{position:relative;width:100%;min-width:0}
       .input-with-unit::after{content:attr(data-unit);position:absolute;inset-inline-end:12px;top:50%;transform:translateY(-50%);color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px);line-height:1;pointer-events:none}
