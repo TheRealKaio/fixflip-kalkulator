@@ -2729,8 +2729,8 @@ Mit freundlichen Grüßen
 
     // Local table import: CSV and unencrypted OOXML XLSX; no external service.
     const importTargets=[
-     ['','Nicht importieren',[]],['objectName','Objektbezeichnung',['objekt','objektbezeichnung','liegenschaft']],['objectUnits','Anzahl Wohneinheiten (Objekt)',['anzahl wohneinheiten','anzahl einheiten','wohneinheiten gesamt']],['objectStreet','Straße',['straße','strasse','anschrift']],['houseNumber','Hausnummer',['hausnummer','hausnr']],['objectPostal','Postleitzahl',['plz','postleitzahl']],['objectCity','Ort',['ort','stadt']],
-     ['reviewUnit','Bezeichnung der Wohnungseinheit',['einheit','wohnung','wohnungsnummer','bezeichnung der wohnungseinheit']],['unitLocation','Etage / Lagezusatz',['etage','lage','geschoss']],['billingUnitArea','Wohnfläche',['wohnfläche','wohnflaeche','wohnungsfläche']],['billingUnitObjectArea','Objektfläche der Einheit (m²)',['objektfläche der einheit','objektfläche der einheit (m²)','objektflaeche der einheit']],['billingUnitShare','Eigentumsanteil',['mea','eigentumsanteil','miteigentumsanteil']],['rooms','Anzahl Zimmer',['anzahl zimmer','zimmer']],['gardenArea','Garten-Nutzfläche',['garten-nutzfläche','gartenfläche']],['tenantName','Mietername',['mietername','mieter','name des mieters']],['firstName','Vorname',['vorname']],['lastName','Nachname / Firmenname',['nachname','firmenname']],['phone','Telefon',['telefon','telefonnummer']],['email','E-Mail',['e-mail','email']],['start','Mietbeginn',['mietbeginn','vertragsbeginn','einzug']],['end','Mietende',['mietende','vertragsende','auszug']],['validFrom','Gültig ab',['letzte mietänderung','gültig ab']],['coldRent','Kaltmiete',['kaltmiete (netto)','kaltmiete','nettokaltmiete','grundmiete']],['operatingCosts','Betriebskosten',['betriebskosten (netto)','betriebskosten','betriebskostenvorauszahlung']],['heatingCosts','Heizkosten',['heizkosten (netto)','heizkosten','heizkostenvorauszahlung']],['wizardYear','Abrechnungsjahr',['abrechnungsjahr']],['position','Kostenposition',['kostenposition','position','kostenart']],['key','Verteilerschlüssel',['verteilerschlüssel','umlagenschlüssel']],['money','Gesamtbetrag',['gesamtbetrag','verteilungsrelevanter betrag']],['base','Gesamtverteiler',['gesamtverteiler']],['share','Ihr Anteil',['ihr anteil','wohnungsanteil']],['result','Ihr Betrag',['ihr betrag','wohnungsbetrag']]
+     ['','Nicht importieren',[]],['objectName','Objektbezeichnung',['objekt','objektbezeichnung','liegenschaft']],['objectArea','Objektfläche Gesamt (m²)',['gesamtfläche','objektfläche gesamt','objektfläche gesamt (m²)']],['objectShare','Eigentumsanteile Gesamt',['gesamteigentumsanteile','eigentumsanteile gesamt']],['objectUnits','Anzahl Wohneinheiten (Objekt)',['anzahl wohneinheiten','anzahl einheiten','wohneinheiten gesamt']],['objectStreet','Straße',['straße','strasse','anschrift']],['houseNumber','Hausnummer',['hausnummer','hausnr']],['objectPostal','Postleitzahl',['plz','postleitzahl']],['objectCity','Ort',['ort','stadt']],
+     ['reviewUnit','Bezeichnung der Wohnungseinheit',['einheit','wohnung','wohnungsnummer','bezeichnung der wohnungseinheit']],['unitLocation','Etage / Lagezusatz',['etage','lage','geschoss']],['billingUnitArea','Wohnfläche',['wohnfläche','wohnflaeche','wohnungsfläche','wohnfläche (m²)']],['billingUnitObjectArea','Objektfläche der Einheit (m²)',['objektfläche der einheit','objektfläche der einheit (m²)','objektflaeche der einheit']],['billingUnitShare','Eigentumsanteil',['mea','eigentumsanteil','miteigentumsanteil']],['rooms','Anzahl Zimmer',['anzahl zimmer','zimmer']],['gardenArea','Garten-Nutzfläche',['garten-nutzfläche','gartenfläche']],['tenantStreet','Mieter Straße',['mieter straße','mieter strasse']],['tenantHouse','Mieter Hausnummer',['mieter hausnummer']],['tenantPostal','Mieter Postleitzahl',['mieter postleitzahl','mieter plz']],['tenantCity','Mieter Ort',['mieter ort']],['deposit','Mietkaution',['mietkaution','kaution']],['tenantName','Mietername',['mietername','mieter','name des mieters']],['firstName','Vorname',['vorname']],['lastName','Nachname / Firmenname',['nachname','firmenname']],['phone','Telefon',['telefon','telefonnummer']],['email','E-Mail',['e-mail','email']],['start','Mietbeginn',['mietbeginn','vertragsbeginn','einzug']],['end','Mietende',['mietende','vertragsende','auszug']],['validFrom','Gültig ab',['letzte mietänderung','gültig ab']],['coldRent','Kaltmiete',['kaltmiete (netto)','kaltmiete','nettokaltmiete','grundmiete']],['operatingCosts','Betriebskosten',['betriebskosten (netto)','betriebskosten','betriebskostenvorauszahlung']],['heatingCosts','Heizkosten',['heizkosten (netto)','heizkosten','heizkostenvorauszahlung']],['wizardYear','Abrechnungsjahr',['abrechnungsjahr']],['position','Kostenposition',['kostenposition','position','kostenart']],['key','Verteilerschlüssel',['verteilerschlüssel','umlagenschlüssel']],['money','Gesamtbetrag',['gesamtbetrag','verteilungsrelevanter betrag']],['base','Gesamtverteiler',['gesamtverteiler']],['share','Ihr Anteil',['ihr anteil','wohnungsanteil']],['result','Ihr Betrag',['ihr betrag','wohnungsbetrag']]
     ];
     const normImport=v=>String(v??'').trim().toLowerCase().replace(/\s+/g,' ');
     const importGuess=v=>importTargets.find(t=>t[2].includes(normImport(v)))?.[0]||'';
@@ -2981,7 +2981,7 @@ Mit freundlichen Grüßen
      const actions=makeImportEl('div',undefined,'foot-actions');
      const cancel=action('Abbrechen',()=>clearImportTransient());
      const reset=action('Zurücksetzen',()=>{st.mapping=st.headers.map(importGuess);st.filters={};st.year='';st.search='';st.selected.clear();drawImport();});
-     const template=action('Zuordnung speichern',()=>{try{localStorage.setItem('nic-import-map-v1:'+JSON.stringify(st.headers),JSON.stringify(st.mapping));status.textContent='Zuordnung lokal gespeichert.';}catch{status.textContent='Zuordnung konnte nicht gespeichert werden.';}});
+     const template=action('Zuordnung speichern',()=>{try{localStorage.setItem('nic-import-map-v2:'+JSON.stringify(st.headers),JSON.stringify(st.mapping));status.textContent='Zuordnung lokal gespeichert.';}catch{status.textContent='Zuordnung konnte nicht gespeichert werden.';}});
      const apply=action('Import übernehmen',()=>applyImport(st,status));apply.classList.add('settlement-highlight');actions.append(cancel,reset,template,apply);importPanel.append(actions,status);
      function refresh(){
       const visible=st.rows.map((row,i)=>({row,i})).filter(({row})=>{
@@ -3071,7 +3071,7 @@ Mit freundlichen Grüßen
         const name=c.name.value.trim(),max=Number(c.max.value);
         if(!name||!Number.isInteger(max)||max<1){error.textContent='Bitte Objektbezeichnung und tatsächliche Anzahl Wohneinheiten eingeben.';return;}
         if(objectByName(name)||newNames.has(canonical(name))){error.textContent='Objektbezeichnung bereits vorhanden. Bitte vorhandenes Objekt auswählen oder eindeutige Bezeichnung verwenden.';return;}
-        newNames.add(canonical(name));target={id:modelId(),create:true,fields:{propertyName:name,propertyStreet:[d.objectStreet,d.houseNumber].filter(Boolean).join(' '),propertyPostal:d.objectPostal||'',propertyCity:d.objectCity||'',propertyUnits:String(max)}};
+        newNames.add(canonical(name));target={id:modelId(),create:true,fields:{propertyName:name,propertyStreet:[d.objectStreet,d.houseNumber].filter(Boolean).join(' '),propertyPostal:d.objectPostal||'',propertyCity:d.objectCity||'',propertyUnits:String(max),propertyArea:importNumber(d.objectArea,st.sourceType),propertyOwnershipShare:importNumber(d.objectShare,st.sourceType)}};
        }else{target=savedObjects.find(o=>o.id===c.select.value);if(!target){error.textContent='Objekt nicht mehr vorhanden.';return;}}
        objects.set(c.key,target);
        for(const u of c.units){
@@ -3147,11 +3147,11 @@ Mit freundlichen Grüßen
      const oldContacts=contacts,oldObjects=savedObjects,oldUnits=savedUnits,oldLeases=savedLeases;
      contacts=structuredClone(contacts);savedObjects=structuredClone(savedObjects);savedUnits=structuredClone(savedUnits);savedLeases=structuredClone(savedLeases);
      const fail=message=>{contacts=oldContacts;savedObjects=oldObjects;savedUnits=oldUnits;savedLeases=oldLeases;status.textContent=message;};
-     let added=0,firstImported=null;
+     let added=0,firstImported=null;const rejected=[];
      for(const [i,d] of data.entries()){
-      const prefix='Datensatz '+(chosen[i]+1)+': ';
-      if(!(d.tenantName||d.firstName||d.lastName)||!importDate(d.start)){fail(prefix+'Objekt, Einheit, Mieter und Mietbeginn sind erforderlich.');return;}
-      if(d.end&&!importDate(d.end)||d.validFrom&&!importDate(d.validFrom)){fail(prefix+'Ungültiges Datum.');return;}
+      const prefix='Datensatz '+(chosen[i]+1)+': ';const reject=reason=>rejected.push({line:st.sourceLines?.[chosen[i]]??chosen[i]+1,object:d.objectName,unit:d.reviewUnit,tenant:d.tenantName||[d.firstName,d.lastName].filter(Boolean).join(' '),period:[d.start,d.end].filter(Boolean).join(' – '),reason});
+      if(!(d.tenantName||d.firstName||d.lastName)||!importDate(d.start)){reject('Mieter oder Mietbeginn fehlt bzw. ist ungültig.');continue;}
+      if(d.end&&!importDate(d.end)||d.validFrom&&!importDate(d.validFrom)){reject('Ungültiges Datum.');continue;}
       const target=assignment.objects.get(importObjectKey(d)),unitTarget=assignment.units.get(JSON.stringify([importObjectKey(d),importUnitKey(d)]));
       if(!target||!unitTarget){fail(prefix+'Zuordnung fehlt.');return;}
       let o=savedObjects.find(x=>x.id===target.id);
@@ -3172,8 +3172,9 @@ Mit freundlichen Grüßen
        if(!firstImported)firstImported={o,unit,lease:existing};continue;
       }
       // Do not identify a person solely by their name. An existing email must also match.
+      const candidate={id:modelId(),unitId:unit.id,start,end,periods:hasRent?[period]:[]};const candidateError=leaseError(candidate,savedLeases);if(candidateError){reject(candidateError);continue;}
       let index=d.email?contacts.findIndex(c=>c?.[0]==='Mieter/in'&&canonical(c[1])===canonical(first)&&canonical(c[2])===canonical(last)&&canonical(c[4])===canonical(d.email)):-1;
-      if(index<0){index=contacts.length;contacts.push(['Mieter/in',first,last,d.phone||'',d.email||'','','','','','','','',{start,end,periods:hasRent?[period]:[]}]);}
+      if(index<0){index=contacts.length;contacts.push(['Mieter/in',first,last,d.phone||'',d.email||'',[d.tenantStreet,d.tenantHouse].filter(Boolean).join(' '),d.tenantPostal||'',d.tenantCity||'','','','','',{start,end,periods:hasRent?[period]:[],deposit:readNumber(d.deposit)}]);}
       const lease={id:modelId(),unitId:unit.id,tenantId:String(index),start,end,periods:hasRent?[period]:[]};
       const error=leaseError(lease,savedLeases);if(error){fail(prefix+error);return;}
       savedLeases.push(lease);added++;if(!firstImported)firstImported={o,unit,lease};
@@ -3188,7 +3189,7 @@ Mit freundlichen Grüßen
       if(st.year)byId('wizardYear').value=st.year;syncBillingPeriodFields();refreshBillingChoices();renderBillingContacts();
      }
      clearImportTransient();
-     importStatus.textContent=added+' neue Mietverhältnisse übernommen. Bestehende Datensätze wurden geprüft.';
+     importStatus.textContent=added+' neue Mietverhältnisse übernommen. Bestehende Datensätze wurden geprüft.';if(rejected.length){const details=document.createElement('details');details.style.cssText='background:none;border:0;padding:0;margin:12px 0';const summary=document.createElement('summary');summary.textContent='Nicht importierte Datensätze ('+rejected.length+')';details.append(summary);for(const row of rejected){const p=document.createElement('p');p.textContent=['Excel-Zeile '+row.line,row.object,row.unit,row.tenant,row.period,row.reason].filter(Boolean).join(' · ');details.append(p);}importStatus.append(details);}
      completeWizardStep(0);
      setWizardStep(1,true);
     }
@@ -3208,8 +3209,8 @@ Mit freundlichen Grüßen
       const candidates=rows.slice(hi+1).filter(row=>row.some(v=>String(v).trim()));
       const data=candidates.filter(row=>!(/^(summe|gesamt|total)\b/i.test(String(row[0]||'')))&&!(obj>=0&&unit>=0&&!row[obj]&&!row[unit]));
       if(data.length>5000)throw Error('Bitte maximal 5.000 Datensätze pro Datei importieren.');
-      let mapping=headers.map(importGuess);try{const saved=JSON.parse(localStorage.getItem('nic-import-map-v1:'+JSON.stringify(headers))||'null');if(Array.isArray(saved)&&saved.length===headers.length&&saved.every(v=>importTargets.some(t=>t[0]===v)))mapping=saved;}catch{}
-      importState={filename:file.name,sourceType:/\.xlsx$/i.test(file.name)?'xlsx':'de',headers,rows:data,excluded:candidates.length-data.length,mapping,filters:{},selected:new Set(),year:'',search:''};drawImport();
+      let mapping=headers.map(importGuess);try{const saved=JSON.parse(localStorage.getItem('nic-import-map-v2:'+JSON.stringify(headers))||'null');if(Array.isArray(saved)&&saved.length===headers.length&&saved.every(v=>importTargets.some(t=>t[0]===v)))mapping=saved;}catch{}
+      importState={filename:file.name,sourceType:/\.xlsx$/i.test(file.name)?'xlsx':'de',headers,rows:data,sourceLines:data.map(row=>rows.indexOf(row)+1),excluded:candidates.length-data.length,mapping,filters:{},selected:new Set(),year:'',search:''};drawImport();
      }catch(error){if(generation!==tableImportGeneration)return;importState=null;importPanel.replaceChildren(makeImportEl('p',error.message||'Datei konnte nicht eingelesen werden.'),action('Schließen',()=>{clearImportTransient();}));}
     });
     notes.className = 'settlement-draft-status';
