@@ -2016,6 +2016,11 @@ Mit freundlichen Grüßen
        if (timeline) renderDistributionSummary(rows, timeline);
        else renderManualDistributionSummary(rows, selectedTenant, p);
       };
+      if (timeline?.some(segment => segment.lease)) {
+       const heading = document.createElement('h4');
+       heading.textContent = 'Tatsächliche Vorauszahlung korrigieren?';
+       panel.append(heading);
+      }
       panel.append(table);
       updateSummary();
       if (timeline) {
@@ -3115,6 +3120,8 @@ Mit freundlichen Grüßen
       input.value = paid === null ? '' : (paid / 100).toFixed(2).replace('.', ',');
      };
      input.placeholder = 'Offen';
+     const paymentKey = settlementPaymentKey(lease);
+     input.classList.toggle('payment-pending', !settlementPayments[paymentKey]);
      showSavedAmount();
      const status = document.createElement('span');
      status.setAttribute('role', 'status');
@@ -3129,10 +3136,11 @@ Mit freundlichen Grüßen
      };
      input.addEventListener('input', () => {
       input.removeAttribute('aria-invalid');
+      input.classList.add('payment-pending');
       status.textContent = '';
       check();
      });
-     const button = action('Vorauszahlung übernehmen', () => {
+     const button = action('Übernehmen', () => {
       const value = input.value.trim();
       const amount = cents(value);
       if (value && (amount === null || amount < 0)) {
@@ -3141,7 +3149,7 @@ Mit freundlichen Grüßen
        return;
       }
       const previous = settlementPayments;
-      settlementPayments = {...previous, [settlementPaymentKey(lease)]: value};
+      settlementPayments = {...previous, [paymentKey]: value};
       if (!saveDraft(status, 'Vorauszahlung gespeichert.')) {
        settlementPayments = previous;
        return;
@@ -3149,7 +3157,9 @@ Mit freundlichen Grüßen
       showSavedAmount();
       check();
       updateBalance();
+      setWizardStep(4, true);
      });
+     button.setAttribute('aria-label', 'Vorauszahlung für ' + tenantLabel(lease.tenantId) + ' übernehmen');
      editor.append(input, button);
      cell.append(editor, status, warning);
      check();
@@ -4869,6 +4879,7 @@ Mit freundlichen Grüßen
       .distribution-summary th:last-child{width:20%}
       .distribution-payment-editor{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
       .distribution-payment-editor input{flex:1 1 7em;min-width:0;width:100%;box-sizing:border-box}
+      .distribution-payment-editor input.payment-pending{border-color:var(--nic-red)}
       .distribution-payment-editor .btn{padding:4px 7px;min-width:0;max-width:100%;min-height:0;font-size:.8em;white-space:normal;overflow-wrap:anywhere}
       .distribution-payment-editor ~ span:not(:empty){display:block;margin-block-start:4px}
       .distribution-summary .current-tenant-status{display:inline;color:var(--nic-green);font-weight:400;white-space:nowrap}
