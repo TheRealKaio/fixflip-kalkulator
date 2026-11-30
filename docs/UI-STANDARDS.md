@@ -58,6 +58,10 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   „Mietanpassung hinzufügen“ steht rahmenlos am Ende der letzten Box.
 - Unter „Einheiten“ öffnet sich die nach Wohnungsbezeichnung alphabetisch erste gespeicherte Wohnung samt zugehörigem Objekt. Ohne gespeicherte Wohnungen öffnet sich das leere Erfassungsformular.
 - Unter „Beleg“ folgt auf die Überschrift ein Einleitungstext in der zentralen Admin-Grundschrift. Oberhalb des Einleitungstextes kommt eine zusätzliche Textzeilenhöhe Abstand hinzu, unterhalb zwei zusätzliche Textzeilenhöhen. Der Importstatus erscheint bei Bedarf darunter mit Abstand zur Aktionsleiste.
+- Beim Excel-/CSV-Import zeigt „Tabellenfeld“ die Überschrift aus der
+  Quelldatei. Das Dropdown „ImmoCheck-Feld“ verwendet die Feldbezeichnungen
+  aus der Anwendung und gruppiert verfügbare Ziele nach Kontakte (mit
+  Kontaktrolle), Objekte, Einheiten und Mieterabrechnung.
 - „Angaben“ in der Mieterabrechnung gliedert Objekt, Wohnung, Mieter und
   Vermieter in aufklappbare Bereiche mit Plus rechts neben dem Titel.
   Gespeicherte Objekt- und Wohnungsdaten können übernommen werden,
