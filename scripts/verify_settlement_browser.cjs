@@ -70,7 +70,7 @@ await page.locator('.wizard-step').nth(4).click();
 const savedSettlements = page.locator('#settlementArchive');
 await savedSettlements.waitFor({state:'visible'});
 assert.equal(await savedSettlements.getByRole('button',{name:/Abrechnungen (öffnen|schließen)/}).count(), 0);
-await savedSettlements.getByRole('button',{name:/Anna Test · Nicht versendet/}).click();
+await savedSettlements.getByRole('button',{name:/Anna Test · Entwurf/}).click();
 await page.getByText('Archivierte Vorschau Anna Test',{exact:true}).waitFor({state:'visible'});
 await page.getByRole('button',{name:'Schließen',exact:true}).filter({visible:true}).click();
 await page.getByText('Archivierte Vorschau Anna Test',{exact:true}).waitFor({state:'hidden'});
@@ -303,11 +303,11 @@ await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeo
  });
  await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
- await savedBen.getByRole('button',{name:/Ben Test · Korrigiert V1 · Nicht versendet/}).waitFor();
+ await savedBen.getByRole('button',{name:/Ben Test · Korrigiert V1 · Entwurf/}).waitFor();
  await changePayment('Ben Test','252,00');
  await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
- await savedBen.getByRole('button',{name:/Ben Test · Korrigiert V2 · Nicht versendet/}).waitFor();
+ await savedBen.getByRole('button',{name:/Ben Test · Korrigiert V2 · Entwurf/}).waitFor();
 }
 await savedBen.getByRole('button',{name:'Vorschau öffnen'}).click();
 await page.locator('.settlement-archive .settlement-letter').waitFor({state:'visible'});

@@ -1534,7 +1534,7 @@ Mit freundlichen Grüßen
      container.append(row);
     }
     function settlementStatus(record) {
-     return (record.version > 0 ? 'Korrigiert V'+record.version+' · ' : '') + (record.sentAt ? 'Versendet' : 'Nicht versendet');
+     return (record.version > 0 ? 'Korrigiert V'+record.version+' · ' : '') + (record.sentAt ? 'Versendet' : 'Entwurf');
     }
     function renderArchiveLinks(container,records,redraw){
      if(!records.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='Noch keine gespeicherten Mieterabrechnungen.';container.append(empty);return;}
@@ -1580,7 +1580,7 @@ Mit freundlichen Grüßen
      archiveContent.replaceChildren();
      const objectSelect=document.createElement('select'),yearInput=document.createElement('input'),statusSelect=document.createElement('select');
      setObjectOptions(objectSelect,'Alle Objekte','');yearInput.type='number';yearInput.value=byId('wizardYear').value||String(new Date().getFullYear()-1);
-     for(const [v,t] of [['','Alle Status'],['Nicht versendet','Nicht versendet'],['Versendet','Versendet']])statusSelect.add(new Option(t,v));
+     for(const [v,t] of [['','Alle Status'],['Entwurf','Entwurf'],['Versendet','Versendet']])statusSelect.add(new Option(t,v));
      if(previousFilters.length){
       if([...objectSelect.options].some(option=>option.value===previousFilters[0]))objectSelect.value=previousFilters[0];
       yearInput.value=previousFilters[1];
@@ -1593,7 +1593,7 @@ Mit freundlichen Grüßen
       results.replaceChildren();const year=yearInput.value;if(!/^\d{4}$/.test(year))return;
       const records=settlementArchive.filter(r=>String(r.year)===year&&
        (!objectSelect.value||r.objectId===objectSelect.value)&&
-       (!statusSelect.value||statusSelect.value===(r.sentAt?'Versendet':'Nicht versendet')));
+       (!statusSelect.value||statusSelect.value===(r.sentAt?'Versendet':'Entwurf')));
       renderArchiveLinks(results,records,draw);
      };
      for(const el of [objectSelect,yearInput,statusSelect])el.addEventListener('change',draw);draw();
