@@ -379,7 +379,8 @@ Mit freundlichen Grüßen
       importStatus.focus();
       return false;
      }
-     if (destination >= 2 && (!billingUnitRecord() || !byId('billingLandlord').value) && !saveBillingMasterData()) {
+     const needsMasterData = !billingUnitRecord() || !byId('billingLandlord').value;
+     if (destination >= 2 && needsMasterData && !saveBillingMasterData()) {
       showBillingMasterError();
       return false;
      }
@@ -395,6 +396,13 @@ Mit freundlichen Grüßen
       status.textContent = 'Bitte erfasse mindestens eine Kostenposition.';
       status.focus();
       return false;
+     }
+     if (destination >= 2 && activeWizardStep === 1 && !needsMasterData) {
+      refreshPositionAllocations();
+      if (!saveDraft(byId('billingMasterStatus'), '')) {
+       showBillingMasterError();
+       return false;
+      }
      }
      if (destination >= 2) completeWizardStep(1);
      return true;
