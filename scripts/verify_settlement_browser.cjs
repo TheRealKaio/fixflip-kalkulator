@@ -88,9 +88,29 @@ assert.equal(await areaTabs.isVisible(), false);
 assert.equal(await activeSection(areaMenu), 'abrechnung');
 const areas = ['kontakte', 'objekte', 'einheiten', 'abrechnung'];
 await verifyDropdownWidth(areaMenu, areas);
+const unitMenu = page.locator('.unit-object-menu');
+const nativeUnitSelect = page.locator('#unitObjectSelect');
 for (const area of areas) {
  await chooseSection(areaMenu, area);
  assert.equal(await page.locator('.shell > .page.active').getAttribute('id'), area);
+ if (area !== 'einheiten') continue;
+ assert.equal(await nativeUnitSelect.isVisible(), false);
+ for (const width of [320,390]) {
+  await page.setViewportSize({width,height:844});
+  const header = await page.locator('#einheiten > .page-head').boundingBox();
+  const field = await unitMenu.locator('summary').boundingBox();
+  const button = await page.locator('#addUnit').boundingBox();
+  assert.equal(field.x, header.x);
+  assert.equal(button.x, header.x);
+  assert.equal(field.width, header.width);
+  assert.equal(button.width, header.width);
+  assert.ok(button.y >= field.y + field.height);
+  await verifyDropdownWidth(unitMenu, ['', 'o']);
+ }
+ await chooseSection(unitMenu, 'o');
+ assert.equal(await nativeUnitSelect.inputValue(), 'o');
+ assert.equal(await activeSection(unitMenu), 'o');
+ assert.equal(await page.locator('#unitName').inputValue(), '1');
 }
 await page.locator('.wizard-step').nth(0).click();
 const originalSize = {width:1280,height:720};
@@ -119,6 +139,9 @@ assert.equal(await areaMenu.isVisible(), false);
 assert.equal(await areaTabs.isVisible(), true);
 await areaTabs.getByRole('button',{name:'1. Kontakte'}).click();
 assert.equal(await activeSection(areaMenu), 'kontakte');
+await areaTabs.getByRole('button',{name:'3. Einheiten'}).click();
+assert.equal(await unitMenu.isVisible(), false);
+assert.equal(await nativeUnitSelect.isVisible(), true);
 await areaTabs.getByRole('button',{name:'4. Mieterabrechnung'}).click();
 await page.setViewportSize(originalSize);
 await page.getByRole('button',{name:'＋ Anlagen hinzufügen',exact:true}).click();

@@ -263,21 +263,26 @@ Mit freundlichen Grüßen
     const list = document.createElement('ul');
     element.append(trigger, list);
     const options = new Map();
-    for (const [id, text] of items) {
-      const row = document.createElement('li');
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'contact-edit';
-      button.textContent = text;
-      button.dataset.sectionOption = id;
-      button.addEventListener('click', () => {
-        onSelect(id);
-        trigger.focus();
-      });
-      options.set(id, button);
-      row.append(button);
-      list.append(row);
+    function replaceItems(items) {
+      options.clear();
+      list.replaceChildren();
+      for (const [id, text] of items) {
+        const row = document.createElement('li');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'contact-edit';
+        button.textContent = text;
+        button.dataset.sectionOption = id;
+        button.addEventListener('click', () => {
+          onSelect(id);
+          trigger.focus();
+        });
+        options.set(id, button);
+        row.append(button);
+        list.append(row);
+      }
     }
+    replaceItems(items);
     const close = () => { element.open = false; };
     element.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || !element.open) return;
@@ -297,7 +302,7 @@ Mit freundlichen Grüßen
       }
       close();
     }
-    return {element, setActive};
+    return {element, setActive, replaceItems};
   }
 
   function initialize(root) {
@@ -2683,9 +2688,19 @@ Mit freundlichen Grüßen
     root.querySelector('.unit-features').after(leaseEditor);leaseEditor.hidden=true;
 
     const unitEditFields={unitName:'name',unitFloor:'floor',unitArea:'area',unitObjectArea:'objectArea',unitShare:'share',unitRooms:'rooms',unitGardenArea:'gardenArea'};
+    const unitObjectSelect = byId('unitObjectSelect');
+    const unitObjectMenu = createSectionMenu([], unitObjectSelect.getAttribute('aria-label'), id => {
+     unitObjectSelect.value = id;
+     unitObjectSelect.dispatchEvent(new Event('change'));
+    });
+    unitObjectMenu.element.classList.add('unit-object-menu');
+    unitObjectSelect.after(unitObjectMenu.element);
     function editUnit(unit=null){
      editingUnitId=unit?.id||'';toggleUnitEntry(true);
-     if(unit)byId('unitObjectSelect').value=unit.objectId;
+     if (unit) {
+      unitObjectSelect.value = unit.objectId;
+      unitObjectMenu.setActive(unitObjectSelect.value);
+     }
      for(const [id,key] of Object.entries(unitEditFields))byId(id).value=unit?.[key]??'';
      for(const [id,key] of [['unitBalcony','balcony'],['unitCellar','cellar'],['unitParking','parking']])byId(id).checked=!!unit?.[key];
      const lease=unit?currentLease(unit.id):null;
@@ -2703,6 +2718,8 @@ Mit freundlichen Grüßen
     function renderUnits(){
      const select=byId('unitObjectSelect'),previous=select.value;
      setObjectOptions(select,'Objekt wählen',savedObjects.some(o=>o.id===previous)?previous:(savedObjects[0]?.id||''));
+     unitObjectMenu.replaceItems(Array.from(select.options, option => [option.value, option.text]));
+     unitObjectMenu.setActive(select.value);
      const units=savedUnits.filter(u=>u.objectId===select.value),rows=byId('unitRows');
      rows.replaceChildren();
      for(const u of units){
@@ -5560,6 +5577,20 @@ Mit freundlichen Grüßen
         :host{--nic-header-action-width:min(204px,calc((100cqi - 76px)/2));--nic-header-action-font:clamp(10px,2.7cqi,14px)}
         #abrechnung > .page-head > .actions{flex-basis:100%;gap:4px}
         :is(#kontakte,#objekte,#einheiten,#abrechnung) > .page-head > .actions > .btn{padding-inline:3px}
+      }
+      @media (max-width:700px) and (orientation:portrait){
+        #einheiten > .page-head > div:first-child{flex-basis:100%}
+        #einheiten > .page-head > .object-header-actions{
+          width:100%;flex:0 0 100%;flex-direction:column;align-items:stretch;margin-inline:0;
+        }
+        .object-header-actions .object-switcher{width:100%}
+        .object-header-actions #unitObjectSelect{display:none}
+        .unit-object-menu{width:100%;min-width:0}
+        .unit-object-menu > summary{font-weight:400}
+        #einheiten > .page-head > .actions > .btn{
+          width:100%;max-width:100%;flex:none;padding-inline:10px;
+          font-size:var(--nic-subtext-font-size,14px);white-space:normal;
+        }
       }
       .step-heading h3[tabindex="-1"]:focus{outline:none}
       .distribution-inner{border:0;border-radius:0;background:transparent;padding:0;width:100%;min-width:0;box-sizing:border-box}
