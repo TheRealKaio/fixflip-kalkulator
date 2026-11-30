@@ -1517,7 +1517,7 @@ Mit freundlichen Grüßen
     async function sendArchivedSettlement(record,redraw) {
      if(settlementSending.has(record.id))return;
      const current=settlementArchive.find(item=>item.id===record.id);
-     if(!current || current.savedAt!==record.savedAt){window.alert('Die Abrechnung wurde geändert. Bitte erneut auswählen.');return;}
+     if(!current || current.editing || current.savedAt!==record.savedAt){window.alert('Die Abrechnung wurde geändert. Bitte erneut auswählen.');return;}
      const contact=record.tenantId != null ? contacts[Number(record.tenantId)] : null;
      const recipient=contact?.[0]==='Mieter/in' ? String(contact[4]||'').trim() : '';
      if(!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)){window.alert('Bitte hinterlege eine gültige E-Mail-Adresse beim Mieter.');return;}
@@ -1583,7 +1583,7 @@ Mit freundlichen Grüßen
      const data=current.editData;
      const unit=savedUnits.find(u=>u.id===current.unitId&&u.objectId===current.objectId);
      if(!unit||archiveEditData(unit).master!==data.master){window.alert('Die zugehörigen Objekt-, Wohnungs- oder Mietvertragsdaten haben sich geändert. Bitte prüfe die Stammdaten, bevor du diese historische Abrechnung korrigierst.');return;}
-     if(!window.confirm('Gespeicherte Abrechnung zur Bearbeitung laden? Der aktuelle Erfassungsstand wird ersetzt. Die gespeicherten Abrechnungen bleiben bis zur erneuten Erstellung unverändert.'))return;
+     if(!window.confirm('Gespeicherte Abrechnung zur Bearbeitung laden? Der aktuelle Erfassungsstand wird ersetzt. Die bisherige PDF-Version bleibt erhalten, die Abrechnungsverknüpfung wird bis zur erneuten Erstellung aufgehoben.'))return;
      invalidateWizardSteps(0);
      completeWizardStep(0);
      root.querySelector('[data-page="abrechnung"]').click();
@@ -1598,6 +1598,8 @@ Mit freundlichen Grüßen
      for(const [block,values,flagged=[],timing={}] of data.rows)restorePositionRow(block,values,flagged,timing);
      renderUnits();renderBillingContacts();updateSubtotals();updateBalance();
      if(!saveDraft(notes,'')){window.alert(notes.textContent);return;}
+     const next=settlementArchive.map(r=>r.objectId===current.objectId&&r.unitId===current.unitId&&String(r.year)===String(current.year)?{...r,editing:true}:r);
+     try{localStorage.setItem(archiveKey,JSON.stringify(next));settlementArchive=next;}catch{window.alert('Bearbeitungsstatus konnte nicht gespeichert werden.');return;}
      setWizardStep(2,true);
     }
     function appendArchiveRow(container,link,record,redraw){
@@ -1629,7 +1631,7 @@ Mit freundlichen Grüßen
       });
      }
      if (redraw && record) {
-      const canSend = Boolean(record.report) && record.tenantId != null && record.tenantId !== '';
+      const canSend = !record.editing && Boolean(record.report) && record.tenantId != null && record.tenantId !== '';
       const send = addControl('', 'Abrechnung versenden', () => sendArchivedSettlement(record, redraw), sendIcon);
       send.disabled = !canSend;
       if (!canSend) send.title = 'Versand ist für vollständige Mieterabrechnungen verfügbar.';
@@ -1641,7 +1643,7 @@ Mit freundlichen Grüßen
      container.append(row);
     }
     function settlementStatus(record) {
-     return (record.version > 0 ? 'Korrigiert V'+record.version+' · ' : '') + (record.sentAt ? 'Versendet' : 'Nicht versendet');
+     return record.editing?'In Bearbeitung':(record.version > 0 ? 'Korrigiert V'+record.version+' · ' : '') + (record.sentAt ? 'Versendet' : 'Nicht versendet');
     }
     function orderedArchive(records) {
      return [...records].sort((a,b)=>String(b.year).localeCompare(String(a.year))||String(a.objectName).localeCompare(String(b.objectName),'de')||String(a.unit).localeCompare(String(b.unit),'de',{numeric:true})||Number(!!a.leaseId)-Number(!!b.leaseId)||String(a.periodStart).localeCompare(String(b.periodStart))||String(a.tenantName).localeCompare(String(b.tenantName),'de'));
@@ -1870,7 +1872,8 @@ Mit freundlichen Grüßen
      contactRole.focus();
     });
     function deleteContact(index, name) {
-     if(savedLeases.some(x=>String(x.tenantId)===String(index))||settlementArchive.some(x=>String(x.tenantId)===String(index))){contactStatus.textContent='Kontakt ist mit Mietverhältnissen oder Abrechnungen verknüpft und kann nicht gelöscht werden.';return;}
+     if(settlementArchive.some(x=>!x.editing&&String(x.tenantId)===String(index))){contactStatus.textContent='Kontakt ist mit einer gespeicherten Abrechnung verknüpft.';return;}
+     if(savedLeases.some(x=>String(x.tenantId)===String(index))){contactStatus.textContent='Kontakt ist mit einem Mietverhältnis verknüpft (keine Abrechnung).';return;}
      if (!window.confirm('Kontakt „' + name + '“ löschen? Zugeordnete Objekte und Wohnungen bleiben bestehen.')) return;
      const previousContact = contacts[index];
      const previousUnits = savedUnits;
@@ -2403,7 +2406,8 @@ Mit freundlichen Grüßen
     }
     function deleteObject(id){
      const o=savedObjects.find(x=>x.id===id);if(!o)return;
-     if(savedUnits.some(u=>u.objectId===id)||settlementArchive.some(r=>r.objectId===id)){window.alert('Das Objekt ist mit Einheiten oder Abrechnungen verknüpft. Es kann nicht gelöscht werden.');return;}
+     if(settlementArchive.some(r=>!r.editing&&r.objectId===id)){window.alert('Das Objekt ist mit einer gespeicherten Abrechnung verknüpft.');return;}
+     if(savedUnits.some(u=>u.objectId===id)){window.alert('Das Objekt enthält Einheiten (keine Abrechnung). Bitte zuerst die Einheiten entfernen.');return;}
      if(!window.confirm('Objekt „'+o.fields.propertyName+'“ wirklich löschen?'))return;
      const previous=savedObjects,oldEdit=editingObjectId,fields=propertySnapshot();
      const billing=objectByName(byId('objectName').value)?.id===id;
@@ -2415,7 +2419,8 @@ Mit freundlichen Grüßen
     }
     function deleteUnit(id){
      const u=savedUnits.find(x=>x.id===id);if(!u)return;
-     if(savedLeases.some(l=>l.unitId===id)||settlementArchive.some(r=>r.unitId===id)){window.alert('Die Einheit ist mit Mietverhältnissen oder Abrechnungen verknüpft. Sie kann nicht gelöscht werden.');return;}
+     if(settlementArchive.some(r=>!r.editing&&r.unitId===id)){window.alert('Die Einheit ist mit einer gespeicherten Abrechnung verknüpft.');return;}
+     if(savedLeases.some(l=>l.unitId===id)){window.alert('Die Einheit ist mit einem Mietverhältnis verknüpft (keine Abrechnung).');return;}
      if(!window.confirm('Einheit „'+u.name+'“ wirklich löschen?'))return;
      const previous=savedUnits,oldBilling={};
      if(objectByName(byId('objectName').value)?.id===u.objectId&&canonical(byId('reviewUnit').value)===canonical(u.name))for(const key of ['reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare','tenantContact']){oldBilling[key]=byId(key).value;byId(key).value='';}
@@ -2615,7 +2620,7 @@ Mit freundlichen Grüßen
     byId('saveUnit').before(removeUnit);
     function renderUnits(){
      const select=byId('unitObjectSelect'),previous=select.value;
-     setObjectOptions(select,'Objekt wählen',previous);
+     setObjectOptions(select,'Objekt wählen',savedObjects.some(o=>o.id===previous)?previous:(savedObjects[0]?.id||''));
      const units=savedUnits.filter(u=>u.objectId===select.value),rows=byId('unitRows');
      rows.replaceChildren();
      for(const u of units){
@@ -2629,11 +2634,11 @@ Mit freundlichen Grüßen
      renderObjects();refreshBillingChoices();
     }
     function openUnitsPage(){
-     const firstUnit=savedUnits.slice().sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true,sensitivity:'base'}))[0];
+     const selected=byId('unitObjectSelect').value;const firstUnit=savedUnits.filter(u=>!selected||u.objectId===selected).sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true,sensitivity:'base'}))[0];
      editUnit(firstUnit);
      renderUnits();
     }
-    byId('unitObjectSelect').addEventListener('change',()=>{editUnit();renderUnits();});
+    byId('unitObjectSelect').addEventListener('change',()=>{openUnitsPage();});
     byId('addObject').addEventListener('click',()=>editObject(null));
     byId('addUnit').addEventListener('click', () => {editUnit();byId('unitName').focus();});
     byId('saveUnit').addEventListener('click', () => {
@@ -2989,6 +2994,37 @@ Mit freundlichen Grüßen
 
     const importPanel=document.createElement('section');importPanel.className='card table-import-panel';importPanel.hidden=true;
     wizardPanels[0].append(importPanel);
+    const importLogKey='nic-settlement-import-logs-v1';
+    let importLogs=[];try{const stored=JSON.parse(localStorage.getItem(importLogKey)||'[]');if(Array.isArray(stored))importLogs=stored.slice(0,10);}catch{}
+    const logSection=document.createElement('section');logSection.className='import-log-section';
+    const logHead=document.createElement('div');logHead.className='entry-heading';
+    const logTitle=document.createElement('h3');logTitle.textContent='Importprotokolle';
+    const logList=document.createElement('div');logList.id='settlementImportLogs';logList.hidden=true;
+    const logToggle=action('+',()=>{logList.hidden=!logList.hidden;logToggle.textContent=logList.hidden?'+':'−';logToggle.setAttribute('aria-expanded',String(!logList.hidden));});
+    logToggle.className='contact-edit entry-toggle';logToggle.setAttribute('aria-label','Importprotokolle ein- oder ausblenden');logToggle.setAttribute('aria-controls',logList.id);logToggle.setAttribute('aria-expanded','false');
+    logHead.append(logTitle,logToggle);logSection.append(logHead,logList);importPanel.before(logSection);
+    function saveImportLogs(next){try{localStorage.setItem(importLogKey,JSON.stringify(next));importLogs=next;renderImportLogs();return true;}catch{notes.textContent='Importprotokoll konnte nicht gespeichert werden.';return false;}}
+    function recordImportLog(st,accepted,rejected){
+     const now=new Date(),pad=n=>String(n).padStart(2,'0');
+     const name='Import '+now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate())+' '+pad(now.getHours())+':'+pad(now.getMinutes())+':'+pad(now.getSeconds())+' '+st.filename;
+     return saveImportLogs([{id:modelId(),name,accepted,rejected},...importLogs].slice(0,10));
+    }
+    function renderImportLogs(){
+     logList.replaceChildren();
+     if(!importLogs.length){logList.append(makeImportEl('p','Noch keine Importprotokolle vorhanden.','muted'));return;}
+     for(const log of importLogs){
+      const entry=makeImportEl('div',undefined,'import-log-entry'),row=makeImportEl('div',undefined,'contact-row'),detail=makeImportEl('div',undefined,'import-log-detail');detail.hidden=true;
+      const link=action(log.name,()=>{detail.hidden=!detail.hidden;link.setAttribute('aria-expanded',String(!detail.hidden));});link.className='contact-edit';link.setAttribute('aria-expanded','false');
+      const remove=recordRemoveButton(log.name,()=>{if(window.confirm('Importprotokoll wirklich löschen?'))saveImportLogs(importLogs.filter(x=>x.id!==log.id));});
+      row.append(link,remove);entry.append(row,detail);
+      for(const [title,records] of [['Importiert',log.accepted],['Nicht importiert',log.rejected]]){
+       detail.append(makeImportEl('h4',title+' ('+records.length+')'));
+       for(const item of records)detail.append(makeImportEl('p',[item.line?'Zeile '+item.line:'',item.object,item.unit,item.tenant,item.period,item.reason].filter(Boolean).join(' · ')));
+      }
+      logList.append(entry);
+     }
+    }
+    renderImportLogs();
     let importState=null;
     function makeImportEl(tag,txt,cls){const el=document.createElement(tag);if(txt!==undefined)el.textContent=txt;if(cls)el.className=cls;return el;}
     function drawImport(){
@@ -3238,7 +3274,7 @@ Mit freundlichen Grüßen
        else delete row.querySelector('.review-result').dataset.calculated;
       }
       updateSubtotals();if(!saveDraft(status,''))return;
-      clearImportTransient();completeWizardStep(0);setWizardStep(1,true);return;
+      recordImportLog(st,data.map((d,i)=>({line:st.sourceLines?.[chosen[i]],reason:d.position+' übernommen'})),[]);clearImportTransient();completeWizardStep(0);setWizardStep(1,true);return;
      }
      if(!assignment){st.assignmentStatus=status;chooseImportTargets(st,data,chosen);return;}
      if(JSON.stringify(chosen)!==JSON.stringify(assignment.chosen)){status.textContent='Auswahl wurde geändert. Bitte erneut zuordnen.';return;}
@@ -3247,9 +3283,13 @@ Mit freundlichen Grüßen
      const oldContacts=contacts,oldObjects=savedObjects,oldUnits=savedUnits,oldLeases=savedLeases;
      contacts=structuredClone(contacts);savedObjects=structuredClone(savedObjects);savedUnits=structuredClone(savedUnits);savedLeases=structuredClone(savedLeases);
      const fail=message=>{contacts=oldContacts;savedObjects=oldObjects;savedUnits=oldUnits;savedLeases=oldLeases;status.textContent=message;};
-     let added=0,firstImported=null;const rejected=[], importedObjects=new Set(), importedUnits=new Set();
+     let added=0,firstImported=null;const rejected=[], accepted=[], importedObjects=new Set(), importedUnits=new Set();
      for(const [i,d] of data.entries()){
-      const prefix='Datensatz '+(chosen[i]+1)+': ';const reject=reason=>rejected.push({line:st.sourceLines?.[chosen[i]]??chosen[i]+1,object:d.objectName,unit:d.reviewUnit,tenant:d.tenantName||[d.firstName,d.lastName].filter(Boolean).join(' '),period:[d.start,d.end].filter(Boolean).join(' – '),reason});
+      const prefix='Datensatz '+(chosen[i]+1)+': ';
+      const rowState=structuredClone([contacts,savedObjects,savedUnits,savedLeases]);
+      const rowInfo={line:st.sourceLines?.[chosen[i]]??chosen[i]+1,object:d.objectName,unit:d.reviewUnit,tenant:d.tenantName||[d.firstName,d.lastName].filter(Boolean).join(' '),period:[d.start,d.end].filter(Boolean).join(' – ')};
+      const reject=reason=>{[contacts,savedObjects,savedUnits,savedLeases]=rowState;rejected.push({...rowInfo,reason});};
+      const accept=reason=>accepted.push({...rowInfo,reason});
       const hasTenant=Boolean(d.tenantName||d.firstName||d.lastName);const masterOnly=!hasTenant&&!d.start&&!d.end&&!d.validFrom&&!d.coldRent&&!d.operatingCosts&&!d.heatingCosts&&!d.deposit;
       const target=assignment.objects.get(importObjectKey(d)),unitTarget=assignment.units.get(JSON.stringify([importObjectKey(d),importUnitKey(d)]));
       if(!target||!unitTarget){fail(prefix+'Zuordnung fehlt.');return;}
@@ -3257,13 +3297,10 @@ Mit freundlichen Grüßen
       if(!o){if(!target.create){fail(prefix+'Objekt nicht mehr vorhanden.');return;}o={id:target.id,fields:{...target.fields},allocationMapping:defaultMappings()};savedObjects.push(o);}
       let unit=savedUnits.find(u=>u.id===unitTarget.id&&u.objectId===o.id);
       if(!unit){if(!unitTarget.create){fail(prefix+'Einheit nicht mehr vorhanden.');return;}unit={id:unitTarget.id,objectId:o.id,name:unitTarget.name,floor:d.unitLocation||'',area:readNumber(d.billingUnitArea).replace('.',','),objectArea:readNumber(d.billingUnitObjectArea).replace('.',','),share:d.billingUnitShare||'',rooms:readNumber(d.rooms),gardenArea:readNumber(d.gardenArea),tenant:''};savedUnits.push(unit);}
-      else if(d.billingUnitArea&&unit.area&&importNumber(unit.area)!==readNumber(d.billingUnitArea)){fail(prefix+'Abweichende Wohnfläche. Bitte Stammdaten prüfen.');return;}
-      if(d.billingUnitObjectArea&&unit.objectArea&&importNumber(unit.objectArea)!==readNumber(d.billingUnitObjectArea)){fail(prefix+'Abweichende Objektfläche der Einheit. Bitte Stammdaten prüfen.');return;}
+      else if(d.billingUnitArea&&unit.area&&importNumber(unit.area)!==readNumber(d.billingUnitArea)){reject('Abweichende Wohnfläche. Bitte Stammdaten prüfen.');continue;}
+      if(d.billingUnitObjectArea&&unit.objectArea&&importNumber(unit.objectArea)!==readNumber(d.billingUnitObjectArea)){reject('Abweichende Objektfläche der Einheit. Bitte Stammdaten prüfen.');continue;}
       if(d.billingUnitObjectArea&&!unit.objectArea)unit.objectArea=readNumber(d.billingUnitObjectArea).replace('.',',');
-      // Commit valid object/unit master data independently of lease validation.
-      if(target.update)o.fields={...target.fields};
-      importedObjects.add(o.id);importedUnits.add(unit.id);
-      if(masterOnly)continue;
+      if(masterOnly){if(target.update)o.fields={...target.fields};importedObjects.add(o.id);importedUnits.add(unit.id);accept('Objekt- und Einheitenstammdaten übernommen');continue;}
       if(!masterOnly&&(!hasTenant||!importDate(d.start))){reject('Mieter oder Mietbeginn fehlt bzw. ist ungültig.');continue;}
       if(d.end&&!importDate(d.end)||d.validFrom&&!importDate(d.validFrom)){reject('Ungültiges Datum.');continue;}
       const parts=String(d.tenantName||'').trim().split(/\s+/),first=d.firstName||parts.slice(0,-1).join(' '),last=d.lastName||parts.at(-1)||'';
@@ -3275,7 +3312,7 @@ Mit freundlichen Grüßen
        const existing=matched[0];
        if(hasRent){const previous=existing.periods.find(p=>p.validFrom===period.validFrom);if(previous&&['coldRent','operatingCosts','heatingCosts'].some(k=>Number(previous[k])!==Number(period[k]))){reject('Abweichende Mietkonditionen zum selben Datum.');continue;}if(!previous){const proposed={...existing,periods:[...existing.periods,period]};const reason=leaseError(proposed,savedLeases);if(reason){reject(reason);continue;}existing.periods.push(period);}}
        if (target.update) o.fields = {...target.fields};
-       importedObjects.add(o.id);
+       importedObjects.add(o.id);importedUnits.add(unit.id);accept('Vorhandenes Mietverhältnis geprüft / ergänzt');
        if(!firstImported)firstImported={o,unit,lease:existing};continue;
       }
       // Do not identify a person solely by their name. An existing email must also match.
@@ -3283,10 +3320,10 @@ Mit freundlichen Grüßen
       let index=d.email?contacts.findIndex(c=>c?.[0]==='Mieter/in'&&canonical(c[1])===canonical(first)&&canonical(c[2])===canonical(last)&&canonical(c[4])===canonical(d.email)):-1;
       if(index<0){index=contacts.length;contacts.push(['Mieter/in',first,last,d.phone||'',d.email||'',[d.tenantStreet,d.tenantHouse].filter(Boolean).join(' '),d.tenantPostal||'',d.tenantCity||'','','','','',{start,end,periods:hasRent?[period]:[],deposit:readNumber(d.deposit)}]);}
       const lease={id:modelId(),unitId:unit.id,tenantId:String(index),start,end,periods:hasRent?[period]:[]};
-      const error=leaseError(lease,savedLeases);if(error){fail(prefix+error);return;}
+      const error=leaseError(lease,savedLeases);if(error){reject(error);continue;}
       savedLeases.push(lease);
       if (target.update) o.fields = {...target.fields};
-      importedObjects.add(o.id);
+      importedObjects.add(o.id);importedUnits.add(unit.id);accept('Mietverhältnis übernommen');
       added++;if(!firstImported)firstImported={o,unit,lease};
      }
      const newObjectIds = new Set(savedObjects.filter(o => !oldObjects.some(old => old.id === o.id)).map(o => o.id));
@@ -3296,16 +3333,20 @@ Mit freundlichen Grüßen
      const error=modelError(savedObjects,savedUnits,savedLeases);if(error){fail(error);return;}
      if(!saveDraft(status,'')){fail('Import konnte nicht gespeichert werden. Keine Datensätze übernommen.');return;}
      updateContacts();renderContacts();renderUnits();
+     const selectedImportedUnit=savedUnits.find(u=>importedUnits.has(u.id));if(selectedImportedUnit){byId('unitObjectSelect').value=selectedImportedUnit.objectId;renderUnits();}
      if(data.length===1&&firstImported){
       const {o,unit,lease}=firstImported;
       for(const [source,target] of objectFields)byId(target).value=o.fields[source]||'';
       for(const [id,value] of Object.entries({reviewUnit:unit.name,unitLocation:unit.floor,billingUnitArea:unit.area,billingUnitShare:unit.share,tenantContact:lease.tenantId}))byId(id).value=value||'';
       if(st.year)byId('wizardYear').value=st.year;syncBillingPeriodFields();refreshBillingChoices();renderBillingContacts();
      }
+     recordImportLog(st,accepted,rejected);
      clearImportTransient();
      importStatus.hidden=false;
      const createdObjects = savedObjects.filter(o => newObjectIds.has(o.id)).length;
-     const createdUnits=savedUnits.filter(u=>newUnitIds.has(u.id)).length;importStatus.textContent='Import abgeschlossen: '+createdObjects+' neue Objekte · '+createdUnits+' neue Einheiten · '+added+' neue Mietverhältnisse · '+rejected.length+' nicht importierte Datensätze.';if(rejected.length){const details=document.createElement('details');details.style.cssText='background:none;border:0;padding:0;margin:12px 0';const summary=document.createElement('summary');summary.textContent='Nicht importierte Datensätze ('+rejected.length+')';details.append(summary);for(const row of rejected){const p=document.createElement('p');p.textContent=['Excel-Zeile '+row.line,row.object,row.unit,row.tenant,row.period,row.reason].filter(Boolean).join(' · ');details.append(p);}notes.after(details);details.dataset.importRejected='true';}
+     const createdUnits = savedUnits.filter(u => newUnitIds.has(u.id)).length;
+     importStatus.textContent='Import abgeschlossen: '+createdObjects+' neue Objekte · '+createdUnits+' neue Einheiten · '+added+' neue Mietverhältnisse · '+rejected.length+' nicht importierte Datensätze.';
+
      if (importedObjects.size) { completeWizardStep(0); setWizardStep(1,true); }
     }
     importFile.addEventListener('change',async()=>{
@@ -4318,7 +4359,7 @@ Mit freundlichen Grüßen
        const previous=next[idx];
        record.attachmentSignature=await pdfAttachmentSignature(record,attachments);
        const unchanged=previous&&settlementContent(previous)===settlementContent(record)&&previous.attachmentSignature===record.attachmentSignature;
-       if(unchanged&&previous.pdfId){next[idx]={...previous,editData:record.editData};continue;}
+       if(unchanged&&previous.pdfId){next[idx]={...previous,editData:record.editData,editing:false};continue;}
        if(previous&&settlementSending.has(previous.id)){window.alert('Eine Abrechnung wird gerade versendet. Bitte danach erneut erstellen.');return false;}
        if(previous?.sentAt&&!window.confirm('Die Abrechnung für '+record.tenantName+' wurde bereits versendet. Möchtest du eine Korrektur speichern?'))return false;
        const corrected=!!(previous?.sentAt||previous?.version>0);
@@ -4326,7 +4367,7 @@ Mit freundlichen Grüßen
        const {history:ignored,...priorVersion}=previous||{};
        const pdf=await createSettlementPdf(record,attachments);
        const pdfId=crypto.randomUUID();pendingPdfs.push({id:pdfId,pdf});
-       const saved={...record,pdfId,version:corrected?(Number(previous.version)||0)+1:0,sentAt:null,history:corrected?[...history,priorVersion]:history};
+       const saved={...record,editing:false,pdfId,version:corrected?(Number(previous.version)||0)+1:0,sentAt:null,history:corrected?[...history,priorVersion]:history};
        if(idx<0)next.push(saved);else next[idx]=saved;
       }
       if(pendingPdfs.length)await settlementPdfTransaction('readwrite',store=>{for(const pdf of pendingPdfs)store.add(pdf);});
@@ -5300,6 +5341,7 @@ Mit freundlichen Grüßen
       .import-assignment-dialog::backdrop{background:rgba(15,23,42,.35)}
       .import-assignment-group{border-top:1px solid var(--nic-border);padding:16px 0;display:grid;gap:20px}
       .import-assignment-group [hidden]{display:none!important}
+      .import-log-section{margin-block:20px}.import-log-section h3{margin:0}.import-log-section [hidden]{display:none!important}.import-log-detail{padding:8px 0 12px}.import-log-detail p{overflow-wrap:anywhere}.import-log-entry .contact-delete{margin-inline-start:auto}
       .import-object-heading{display:grid;gap:4px}.import-object-heading h4,.import-object-heading p{margin:0}.import-assignment-dialog .import-object-heading h4{font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.4}
       .import-assignment-group label.field{font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.4}.import-assignment-group label.field :is(input,select){font-weight:400}
       .import-progress-dialog{width:min(480px,calc(100% - 32px));border:1px solid var(--nic-border);border-radius:12px;background:white;color:var(--nic-ink);padding:20px}.import-progress-dialog::backdrop{background:rgba(15,23,42,.35)}.import-progress-dialog p{margin:0;font-size:var(--nic-body-font-size,16px);font-weight:700}.import-progress-dialog button{margin-top:16px}
