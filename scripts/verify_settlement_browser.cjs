@@ -806,7 +806,7 @@ try {
    await assignment.getByRole('button',{name:'Zuordnung bestätigen',exact:true}).click();
   }
   await importPage.locator('.wizard-panel[data-panel="1"]').waitFor();
-  assert.equal(await assignment.count(), 0);
+  await assignment.waitFor({state:'detached',timeout:5000});
   const objects = await readImportObjects();
   assert.equal(objects.length, 1);
   assert.equal(objects[0].fields.propertyArea, expectedArea);
