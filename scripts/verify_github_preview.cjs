@@ -352,7 +352,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await settlement.locator('#showPreview').click();
    await settlement.locator('.wizard-panel[data-panel="1"]').waitFor({state:'visible'});
    assert.equal(await settlement.locator('#printPreview').isVisible(),false,'Incomplete master data returns to the details step');
-   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).fields.wizardYear),'2025','Draft inputs are preserved before preview validation');
+   assert.equal(await settlement.locator('#wizardYear').inputValue(),'2025','Validation preserves inputs in the open form');
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1'))?.fields.wizardYear ?? ''),'','Incomplete master data is not saved');
    await exit.click();
    await page.waitForURL('**/nebenkostenabrechnung/');
    await manual.waitFor({state:'visible'});
@@ -367,7 +368,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await manual.click();
    await page.waitForURL('**/nebenkostenabrechnung/?modus=manuell');
    await settlement.locator('summary').filter({hasText:'1. Objekt'}).click();
-   assert.equal(await settlement.locator('#wizardYear').inputValue(),'2025','Leaving and reopening keeps the saved draft');
+   assert.equal(await settlement.locator('#wizardYear').inputValue(),'','Reopening after leaving an unvalidated form starts without those values');
    await settlement.getByRole('button',{name:'1. Kontakte'}).click();
    const contacts = settlement.locator('#kontakte');
    assert.equal(await contacts.getByLabel('Kontaktrolle').isVisible(),false,'Contact entry starts collapsed');
