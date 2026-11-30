@@ -3058,10 +3058,22 @@ Mit freundlichen Grüßen
     }
     function importObjectKey(d){return JSON.stringify([d.objectName,d.objectPostal,d.objectCity,d.objectStreet,d.houseNumber].map(canonical));}
     function importUnitKey(d){return canonical(d.reviewUnit);}
+    function importObjectFields(data, sourceType) {
+     const values = {
+      propertyName: data.objectName,
+      propertyStreet: [data.objectStreet, data.houseNumber].filter(Boolean).join(' '),
+      propertyPostal: data.objectPostal,
+      propertyCity: data.objectCity,
+      propertyUnits: importNumber(data.objectUnits, sourceType),
+      propertyArea: importNumber(data.objectArea, sourceType),
+      propertyOwnershipShare: importNumber(data.objectShare, sourceType)
+     };
+     return Object.fromEntries(Object.entries(values).filter(([, value]) => value?.trim()));
+    }
     function chooseImportTargets(st,data,chosen){
      const dialog=document.createElement('dialog');dialog.className='card import-assignment-dialog';
      const title=makeImportEl('h3','Objekte und Einheiten zuordnen');
-     const intro=makeImportEl('p','Prüfe die Vorschläge. Vorhandene Stammdaten werden nicht überschrieben. Erst nach der Zuordnung wird die Anzahl der Einheiten geprüft.','muted');
+     const intro=makeImportEl('p','Prüfe die Zuordnung und entscheide bei bestehenden Objekten, ob die Objektstammdaten aktualisiert werden sollen.','muted');
      const content=makeImportEl('div'),error=makeImportEl('p');error.setAttribute('role','status');
      const actions=makeImportEl('div',undefined,'foot-actions');
      const cancel=action('Zurück',()=>dialog.close()),confirm=action('Zuordnung bestätigen',validate);confirm.classList.add('settlement-highlight');
@@ -3089,14 +3101,22 @@ Mit freundlichen Grüßen
       if (top.length === 1) select.value = top[0].o.id;
       else if (!top.length && d.objectName && !objectByName(d.objectName)) select.value = '__new__';
       field(section,'Vorhandenes oder neues Objekt',select);
+      const update = document.createElement('select');
+      update.add(new Option('Bitte auswählen', ''));
+      update.add(new Option('Ja, Objektstammdaten aktualisieren', 'update'));
+      update.add(new Option('Nein, Objektstammdaten beibehalten', 'keep'));
+      field(section,'Vorhandene Objektstammdaten aktualisieren?',update);
       const newFields=makeImportEl('div',undefined,'form-grid');
       const name=document.createElement('input');name.value=d.objectName||'';field(newFields,'Objektbezeichnung',name);
       const max=document.createElement('input');max.type='number';max.min='1';max.step='1';max.value=d.objectUnits||'';field(newFields,'Tatsächliche Anzahl Wohneinheiten',max);
       section.append(newFields);
       const unitsArea=makeImportEl('div');section.append(unitsArea);content.append(section);
-      const control={key,rows,select,name,max,units:[]};controls.push(control);
+      const control={key,rows,select,update,name,max,units:[]};controls.push(control);
       function renderUnitChoices(){
-       newFields.hidden=select.value!=='__new__';unitsArea.replaceChildren();control.units=[];
+       newFields.hidden=select.value!=='__new__';
+       update.parentElement.hidden=!select.value||select.value==='__new__';
+       update.value='';
+       unitsArea.replaceChildren();control.units=[];
        if(!select.value)return;
        const unique=new Map();for(const row of rows){const k=importUnitKey(row);if(!unique.has(k))unique.set(k,row);}
        for(const [k,row] of unique){
@@ -3125,8 +3145,24 @@ Mit freundlichen Grüßen
         const name=c.name.value.trim(),max=Number(c.max.value);
         if(!name||!Number.isInteger(max)||max<1){error.textContent='Bitte Objektbezeichnung und tatsächliche Anzahl Wohneinheiten eingeben.';return;}
         if(objectByName(name)||newNames.has(canonical(name))){error.textContent='Objektbezeichnung bereits vorhanden. Bitte vorhandenes Objekt auswählen oder eindeutige Bezeichnung verwenden.';return;}
-        newNames.add(canonical(name));target={id:modelId(),create:true,fields:{propertyName:name,propertyStreet:[d.objectStreet,d.houseNumber].filter(Boolean).join(' '),propertyPostal:d.objectPostal||'',propertyCity:d.objectCity||'',propertyUnits:String(max),propertyArea:importNumber(d.objectArea,st.sourceType),propertyOwnershipShare:importNumber(d.objectShare,st.sourceType)}};
-       }else{target=savedObjects.find(o=>o.id===c.select.value);if(!target){error.textContent='Objekt nicht mehr vorhanden.';return;}}
+        newNames.add(canonical(name));
+        target = {id:modelId(), create:true, fields:{
+         ...importObjectFields(d, st.sourceType), propertyName:name, propertyUnits:String(max)
+        }};
+       } else {
+        const existing = savedObjects.find(o => o.id === c.select.value);
+        if (!existing) { error.textContent = 'Objekt nicht mehr vorhanden.'; return; }
+        if (!c.update.value) {
+         error.textContent = 'Bitte entscheide, ob die Stammdaten für „' + existing.fields.propertyName + '“ aktualisiert werden sollen.';
+         c.update.focus();return;
+        }
+        const updates = c.update.value === 'update' ? importObjectFields(d, st.sourceType) : {};
+        const propertyName = updates.propertyName || existing.fields.propertyName;
+        if (savedObjects.some(o => o.id !== existing.id && canonical(o.fields.propertyName) === canonical(propertyName))) {
+         error.textContent = 'Die Objektbezeichnung „' + propertyName + '“ ist bereits vergeben.';return;
+        }
+        target = {...existing, update:c.update.value === 'update', fields:{...existing.fields, ...updates}};
+       }
        objects.set(c.key,target);
        for(const u of c.units){
         if(!u.select.value){error.textContent='Bitte jede Einheit zuordnen.';return;}
@@ -3146,9 +3182,12 @@ Mit freundlichen Grüßen
        const max=Number(target.fields.propertyUnits);
        if(!Number.isInteger(max)||max<1||count>max){error.textContent=target.fields.propertyName+': '+count+' Einheiten nach Import, maximal '+(max||'nicht hinterlegt')+'. Bitte Zuordnung oder Objektstammdaten korrigieren.';return;}
       }
-      dialog.close();applyImport(st,st.assignmentStatus,{objects,units,chosen});
+      if (dialog.open) dialog.close();
+      else dialog.remove();
+      applyImport(st,st.assignmentStatus,{objects,units,chosen});
      }
-     dialog.showModal();
+     if (controls.every(control => control.select.value === '__new__')) validate();
+     if (dialog.isConnected && !dialog.open) dialog.showModal();
     }
     function applyImport(st,status,assignment=null){
      if(st!==importState)return;
@@ -3201,7 +3240,7 @@ Mit freundlichen Grüßen
      const oldContacts=contacts,oldObjects=savedObjects,oldUnits=savedUnits,oldLeases=savedLeases;
      contacts=structuredClone(contacts);savedObjects=structuredClone(savedObjects);savedUnits=structuredClone(savedUnits);savedLeases=structuredClone(savedLeases);
      const fail=message=>{contacts=oldContacts;savedObjects=oldObjects;savedUnits=oldUnits;savedLeases=oldLeases;status.textContent=message;};
-     let added=0,firstImported=null;const rejected=[];
+     let added=0,firstImported=null;const rejected=[], importedObjects=new Set();
      for(const [i,d] of data.entries()){
       const prefix='Datensatz '+(chosen[i]+1)+': ';const reject=reason=>rejected.push({line:st.sourceLines?.[chosen[i]]??chosen[i]+1,object:d.objectName,unit:d.reviewUnit,tenant:d.tenantName||[d.firstName,d.lastName].filter(Boolean).join(' '),period:[d.start,d.end].filter(Boolean).join(' – '),reason});
       if(!(d.tenantName||d.firstName||d.lastName)||!importDate(d.start)){reject('Mieter oder Mietbeginn fehlt bzw. ist ungültig.');continue;}
@@ -3223,6 +3262,8 @@ Mit freundlichen Grüßen
       if(matched.length===1){
        const existing=matched[0];
        if(hasRent){const previous=existing.periods.find(p=>p.validFrom===period.validFrom);if(previous&&['coldRent','operatingCosts','heatingCosts'].some(k=>Number(previous[k])!==Number(period[k]))){fail(prefix+'Abweichende Mietkonditionen zum selben Datum.');return;}if(!previous)existing.periods.push(period);}
+       if (target.update) o.fields = {...target.fields};
+       importedObjects.add(o.id);
        if(!firstImported)firstImported={o,unit,lease:existing};continue;
       }
       // Do not identify a person solely by their name. An existing email must also match.
@@ -3231,8 +3272,15 @@ Mit freundlichen Grüßen
       if(index<0){index=contacts.length;contacts.push(['Mieter/in',first,last,d.phone||'',d.email||'',[d.tenantStreet,d.tenantHouse].filter(Boolean).join(' '),d.tenantPostal||'',d.tenantCity||'','','','','',{start,end,periods:hasRent?[period]:[],deposit:readNumber(d.deposit)}]);}
       const lease={id:modelId(),unitId:unit.id,tenantId:String(index),start,end,periods:hasRent?[period]:[]};
       const error=leaseError(lease,savedLeases);if(error){fail(prefix+error);return;}
-      savedLeases.push(lease);added++;if(!firstImported)firstImported={o,unit,lease};
+      savedLeases.push(lease);
+      if (target.update) o.fields = {...target.fields};
+      importedObjects.add(o.id);
+      added++;if(!firstImported)firstImported={o,unit,lease};
      }
+     const newObjectIds = new Set(savedObjects.filter(o => !oldObjects.some(old => old.id === o.id)).map(o => o.id));
+     const newUnitIds = new Set(savedUnits.filter(u => !oldUnits.some(old => old.id === u.id)).map(u => u.id));
+     savedUnits = savedUnits.filter(u => !newUnitIds.has(u.id) || savedLeases.some(lease => lease.unitId === u.id));
+     savedObjects = savedObjects.filter(o => !newObjectIds.has(o.id) || importedObjects.has(o.id));
      const error=modelError(savedObjects,savedUnits,savedLeases);if(error){fail(error);return;}
      if(!saveDraft(status,'')){fail('Import konnte nicht gespeichert werden. Keine Datensätze übernommen.');return;}
      updateContacts();renderContacts();renderUnits();
@@ -3243,9 +3291,10 @@ Mit freundlichen Grüßen
       if(st.year)byId('wizardYear').value=st.year;syncBillingPeriodFields();refreshBillingChoices();renderBillingContacts();
      }
      clearImportTransient();
-     importStatus.textContent=added+' neue Mietverhältnisse übernommen. Bestehende Datensätze wurden geprüft.';if(rejected.length){const details=document.createElement('details');details.style.cssText='background:none;border:0;padding:0;margin:12px 0';const summary=document.createElement('summary');summary.textContent='Nicht importierte Datensätze ('+rejected.length+')';details.append(summary);for(const row of rejected){const p=document.createElement('p');p.textContent=['Excel-Zeile '+row.line,row.object,row.unit,row.tenant,row.period,row.reason].filter(Boolean).join(' · ');details.append(p);}importStatus.append(details);}
-     completeWizardStep(0);
-     setWizardStep(1,true);
+     importStatus.hidden=false;
+     const createdObjects = savedObjects.filter(o => newObjectIds.has(o.id)).length;
+     importStatus.textContent=createdObjects+' neue Objekte angelegt · '+added+' neue Mietverhältnisse übernommen.';if(rejected.length){const details=document.createElement('details');details.style.cssText='background:none;border:0;padding:0;margin:12px 0';const summary=document.createElement('summary');summary.textContent='Nicht importierte Datensätze ('+rejected.length+')';details.append(summary);for(const row of rejected){const p=document.createElement('p');p.textContent=['Excel-Zeile '+row.line,row.object,row.unit,row.tenant,row.period,row.reason].filter(Boolean).join(' · ');details.append(p);}importStatus.append(details);}
+     if (importedObjects.size) { completeWizardStep(0); setWizardStep(1,true); }
     }
     importFile.addEventListener('change',async()=>{
      const file=importFile.files[0];importFile.value='';if(!file||!beginBillingIntake())return;
