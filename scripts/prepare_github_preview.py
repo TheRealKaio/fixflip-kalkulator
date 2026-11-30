@@ -111,6 +111,8 @@ def prepare(source, target, live_layout=False):
         settings_path.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + '\n')
         print('Public layout snapshot: body=' + str(layout['bodySize']) + 'px, h1=' + str(layout['h1']) + 'px; preview content preserved.')
     (target / 'backend-config.json').write_text(json.dumps({'enabled': False, 'apiUrl': ''}) + '\n')
+    fixtures = Path(__file__).with_name('fixtures') / 'mieterabrechnung'
+    shutil.copytree(fixtures, target / 'testbelege')
     (target / 'robots.txt').write_text('User-agent: *\nDisallow: /\n')
     (target / 'sitemap.xml').unlink(missing_ok=True)
     # Project-scope worker never clears caches belonging to other GitHub projects.

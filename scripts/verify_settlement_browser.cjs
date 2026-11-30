@@ -1,6 +1,8 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
+const path=require('node:path');
+const fixturePath = name => path.join(__dirname, 'fixtures', 'mieterabrechnung', name);
 (async()=>{
 const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
 try {
@@ -52,19 +54,15 @@ await page.getByRole('button',{name:'＋ Anlagen hinzufügen',exact:true}).click
 const attachments = page.getByRole('dialog');
 await attachments.getByRole('combobox').selectOption('a');
 const pdfLibPath = process.env.IMMO_PDF_LIB;
-let attachmentBytes = Buffer.from('%PDF-1.4');
 if (pdfLibPath) {
  // Exercise PDF generation even when the optional hyphenation service is unavailable.
  await page.route('https://cdn.jsdelivr.net/npm/hyphen@1.10.6/**', route => route.abort());
- const fixture = await require(pdfLibPath).PDFDocument.create();
- fixture.addPage().drawText('PDF-Anlage Test');
- attachmentBytes = Buffer.from(await fixture.save());
  await page.route('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js', route =>
   route.fulfill({path:pdfLibPath,contentType:'application/javascript'}));
 }
-await attachments.locator('input[type=file]').setInputFiles(['Heizkosten.pdf','Bescheinigung.pdf'].map(name => ({
- name, mimeType:'application/pdf', buffer:attachmentBytes
-})));
+await attachments.locator('input[type=file]').setInputFiles(
+ ['heizkosten-2024-anna-test.pdf', 'wasser-2024-anna-test.pdf'].map(fixturePath)
+);
 await attachments.waitFor({state:'hidden'});
 assert.match(await page.locator('#heatingSelection').textContent(), /2 PDF-Anlagen gespeichert/);
 await page.locator('.wizard-step').nth(4).click();
@@ -338,17 +336,26 @@ assert.ok(await page.locator('.review-result').evaluateAll(fields => fields.some
 await page.unroute('http://localhost/ocr-test');
 await page.route('http://localhost/ocr-test', route => route.fulfill({
  json: [
-  {text:['Gesamtabrechnung', 'Umlagefähige Kosten', 'Grundsteuer 999,00 € Direktzuordnung 999,00 €']},
-  {text:['Einzelabrechnung', 'Wohnungsnummer: 1', 'Umlagefähige Kosten', 'Grundsteuer 84,50 € Direktzuordnung 84,50 €']},
+  {text:['Gesamtabrechnung', 'Umlagefähige Kosten', 'Grundsteuer 999,00 €']},
+  {text:[
+   'Einzelabrechnung', 'Wohnungsnummer: 1', 'Umlagefähige Kosten',
+   'Grundsteuer 350,00 € Direktzuordnung 350,00 €',
+   'Müllabfuhr 180,00 € Direktzuordnung 180,00 €',
+   'Gebäudeversicherung 240,00 € Direktzuordnung 240,00 €',
+   'Zwischensumme 770,00 €', 'Nicht umlagefähige Kosten',
+   'Hausverwaltung 300,00 € Direktzuordnung 300,00 €',
+   'Erhaltungsrücklage 500,00 € Direktzuordnung 500,00 €',
+   'Zwischensumme 800,00 €',
+  ]},
  ],
 }));
 page.once('dialog', dialog => dialog.accept());
-await page.locator('#wegUploadInput').setInputFiles({
- name:'einzelabrechnung.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
-});
-await page.getByText('1 von 2 Seiten ausgewertet. 1 Positionen übernommen.',{exact:false}).waitFor({state:'attached'});
+await page.locator('#wegUploadInput').setInputFiles(fixturePath('weg-jahresabrechnung-2024.pdf'));
+await page.getByText('1 von 2 Seiten ausgewertet. 5 Positionen übernommen.',{exact:false}).waitFor({state:'attached'});
 const importedAmounts = await page.locator('.review-money').evaluateAll(fields => fields.map(field => field.value));
-assert.ok(importedAmounts.includes('84,50'));
+for (const amount of ['350,00', '180,00', '240,00', '300,00', '500,00']) {
+ assert.ok(importedAmounts.includes(amount), 'Missing imported amount: ' + amount);
+}
 assert.ok(!importedAmounts.includes('999,00'));
 await page.locator('.settings-gear').click();
 const settings=page.locator('.settings-dialog');
