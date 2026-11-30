@@ -445,10 +445,29 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      assert.equal(await row.locator('.review-money').inputValue(),'125,50','Collapsing preserves entered amount');
      assert.equal(await row.locator('.review-result').inputValue(),'25,10');
      await module.locator('[data-panel="2"] [data-next]').click();
-     await module.locator('[data-panel="3"] [data-next]').click();
+     // Register the lease explicitly in the fixture: the billing wizard creates only object/unit.
+     const draft=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+     const unit=draft.units.find(u=>u.name==='Wohnung 2');
+     const tenantId=draft.fields.tenantContact;
+     assert(unit&&tenantId!=='','Billing master data saved');
+     await page.evaluate(({unit,tenantId})=>{
+      const key='nic-settlement-draft-v1',data=JSON.parse(localStorage.getItem(key));
+      data.leases.push({id:'navigation-test-lease',unitId:unit.id,tenantId,start:'2025-01-01',end:'',periods:[{validFrom:'2025-01-01',coldRent:'0',operatingCosts:'0',heatingCosts:'0'}]});
+      localStorage.setItem(key,JSON.stringify(data));
+     },{unit,tenantId});
+     await page.reload();
+     await module.locator('.wizard-step').nth(4).click();
      await module.locator('#showPreview').click();
-     await module.locator('#printPreview').waitFor({state:'visible'});
-     assert(await module.locator('#printPreview').evaluate(el=>getComputedStyle(el).position==='static'&&getComputedStyle(el).overflowY==='visible'),'Screen preview grows in the page flow');
+     const archived=module.locator('.settlement-archive-row');
+     await archived.filter({hasText:'Testmieter'}).waitFor({state:'visible'});
+     assert.equal(await archived.count(),2,'Owner and tenant archived together');
+     assert.equal(await module.locator('#printPreview').isVisible(),false,'No separate transient preview');
+     const tenantRow=archived.filter({hasText:'Testmieter'});
+     await tenantRow.getByRole('button',{name:'Vorschau öffnen'}).click();
+     const detail=module.locator('.settlement-archive');
+     await detail.waitFor({state:'visible'});
+     assert(await detail.locator('.tenant-doc').isVisible(),'Stored settlement is visible');
+     assert(await detail.evaluate(el=>getComputedStyle(el).position==='static'&&getComputedStyle(el).overflowY==='visible'),'Screen preview grows in the page flow');
      await page.evaluate(()=>{
       const open=window.open.bind(window);
       window.open=(...args)=>{
@@ -458,7 +477,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
       };
      });
      const popup=page.waitForEvent('popup');
-     await module.locator('#printPreviewButton').click();
+     await tenantRow.getByRole('button',{name:'Abrechnung drucken'}).click();
      const printed=await popup;
      try {
       await printed.emulateMedia({media:'print'});
@@ -469,8 +488,8 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      } finally {
       await printed.close();
      }
-     await module.locator('#closePreview').click();
-     await module.locator('#printPreview').waitFor({state:'hidden'});
+     await detail.getByRole('button',{name:'Schließen',exact:true}).click();
+     await detail.waitFor({state:'hidden'});
     }
     assert.equal(await page.locator('link[href*="calculator-typography"]').count(),1,'Shared typography missing on '+routeName);
     await page.waitForFunction(()=>NICSettings.ready&&document.querySelector('.hero.nic-fixed-header'));
