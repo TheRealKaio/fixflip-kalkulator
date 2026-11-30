@@ -323,19 +323,49 @@ Mit freundlichen Grüßen
      status.focus({preventScroll:true});
      status.scrollIntoView({block:'center'});
     }
-    wizardSteps.forEach(button=>button.addEventListener('click',()=>{
-      const next=Number(button.dataset.step);
-      // Opening the saved-settlement archive must not require new billing master data.
-      if(entryMode==='manual'&&next>=2&&next<4&&!manualTemplatePrepared&&!reviewRows().length){
-       if(!saveBillingMasterData()){showBillingMasterError();return;}
-       setWizardStep(2);
-      }
-      setWizardStep(next);
-     }));
-    root.querySelectorAll('[data-next]').forEach(button=>button.addEventListener('click',()=>{
-     if(!entryMode&&activeWizardStep===0)setEntryMode('upload');
-     else if(activeWizardStep===1&&!saveBillingMasterData())showBillingMasterError();
-     else setWizardStep(activeWizardStep+1,true);
+    function validBillingPeriod() {
+     const from = dateDay(byId('wizardFrom').value), to = dateDay(byId('wizardTo').value);
+     return Number.isFinite(from) && Number.isFinite(to) && to >= from && to - from <= 3660;
+    }
+    function checkWizardInputs(destination) {
+     const hasPositions = reviewRows().some(row => {
+      const [, , total, , , amount] = valuesOf(row);
+      return total.trim() || amount.trim();
+     });
+     if (entryMode !== 'manual' && !hasPositions && !byId('objectName').value.trim() && !byId('reviewUnit').value.trim()) {
+      setWizardStep(0, true);
+      importStatus.textContent = 'Bitte lade einen Beleg hoch oder wähle „Manuell erfassen“.';
+      importStatus.tabIndex = -1;
+      importStatus.focus();
+      return false;
+     }
+     if (destination >= 2 && (!billingUnitRecord() || !byId('billingLandlord').value) && !saveBillingMasterData()) {
+      showBillingMasterError();
+      return false;
+     }
+     if (destination >= 2 && !validBillingPeriod()) {
+      byId('billingMasterStatus').textContent = 'Bitte gib einen gültigen Abrechnungszeitraum ein.';
+      showBillingMasterError();
+      byId('wizardFrom').focus();
+      return false;
+     }
+     if (destination >= 3 && !hasPositions) {
+      setWizardStep(2, true);
+      const status = byId('positionReviewStatus');
+      status.textContent = 'Bitte erfasse mindestens eine Kostenposition.';
+      status.focus();
+      return false;
+     }
+     return true;
+    }
+    wizardSteps.forEach(button => button.addEventListener('click', () => {
+     const next = Number(button.dataset.step);
+     if (next > activeWizardStep && next < 4 && !checkWizardInputs(next)) return;
+     setWizardStep(next);
+    }));
+    root.querySelectorAll('[data-next]').forEach(button => button.addEventListener('click', () => {
+     const next = activeWizardStep + 1;
+     if (next === 4 || checkWizardInputs(next)) setWizardStep(next, true);
     }));
     root.querySelectorAll('[data-prev]').forEach(button=>button.addEventListener('click',()=>{
      if (entryMode === 'manual' && activeWizardStep === 1) {
@@ -3970,6 +4000,28 @@ Mit freundlichen Grüßen
       localStorage.setItem(archiveKey,JSON.stringify(next));
       settlementArchive=next;
      } catch(error) {window.alert(error.message||'Die Abrechnungen konnten nicht gespeichert werden.');return false;}
+     const completedDraft = JSON.parse(localStorage.getItem(storageKey) || '{}');
+     const billingFieldIds = draftFields.filter(field => field.closest('#abrechnung')).map(field => field.id);
+     for (const id of billingFieldIds) delete completedDraft.fields[id];
+     for (const segment of timeline) {
+      if (segment.lease) delete completedDraft.settlementPayments[settlementPaymentKey(segment.lease)];
+     }
+     completedDraft.rows = [];
+     completedDraft.references = {};
+     completedDraft.manualTemplatePrepared = false;
+     try {
+      localStorage.setItem(storageKey, JSON.stringify(completedDraft));
+      settlementPayments = completedDraft.settlementPayments;
+      clearImportTransient();
+      byId('wegUploadInput').value = '';
+      clearBillingImportDraft();
+      byId('positionReviewStatus').textContent = '';
+      byId('timeDistribution').replaceChildren();
+      paymentEditors.clear();
+      entryMode = '';
+     } catch {
+      window.alert('Die Vorschau ist gespeichert. Der Browser konnte den aktiven Arbeitsstand nicht zurücksetzen.');
+     }
      previewOverlay.classList.remove('open');
      archiveDetail.hidden=true;
      renderSettlementList();
@@ -3981,15 +4033,11 @@ Mit freundlichen Grüßen
     previewModes.append(action('Vermietervorschau', () => { landlordMode = true; fillPreview(); }));
     previewModes.firstElementChild.addEventListener('click', () => { landlordMode = false; fillPreview(); });
     async function openSettlementPreview(leaseId) {
-     // Existing drafts already have positions; do not require new master-data registration.
-     if(entryMode==='manual'&&!manualTemplatePrepared&&!reviewRows().length){
-      if(!saveBillingMasterData()){
-       saveDraft(notes, '');
-       showBillingMasterError();
-       return;
-      }
-      prepareManualTemplate();
-      refreshPositionAllocations();
+     if (!checkWizardInputs(3)) return;
+     if (!saveReviewedPositions()) {
+      setWizardStep(2, true);
+      byId('positionReviewStatus').focus();
+      return;
      }
      archiveDetail.hidden=true;
      refreshPositionAllocations();
