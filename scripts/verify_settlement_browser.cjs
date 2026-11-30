@@ -198,7 +198,15 @@ assert.equal(await position.locator('.review-note').inputValue(),'Hinweis aus de
 await page.locator('.wizard-step').nth(4).click();
 await verifyPrint('Anna', 'Ben');
 await verifyDownload('Anna', 4);
-await changePayment('Ben Test','280,00');
+await page.locator('.wizard-step').nth(3).click();
+const benPayment = page.locator('.distribution-summary').getByRole('textbox', {
+ name: 'Geleistete Vorauszahlung für Ben Test in Euro', exact: true
+});
+await benPayment.fill('280');
+await benPayment.blur();
+assert.equal(await benPayment.inputValue(), '280,00');
+await page.locator('.wizard-step').nth(4).click();
+assert.equal(await page.locator('.wizard-step').nth(4).getAttribute('aria-selected'), 'true');
 await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
 await openArchived('Ben Test');
