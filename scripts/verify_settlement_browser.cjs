@@ -359,6 +359,13 @@ await page.locator('input[accept=".xlsx,.csv"]').setInputFiles({
  buffer:Buffer.from('Kostenposition;Verteilungsrelevanter Betrag;Ihr Betrag\nGrundsteuer;1.234,56;12,34'),
 });
 await page.locator('.table-import-panel').getByText('1 Datensätze erkannt', {exact:false}).waitFor();
+const positionMapping = page.getByRole('combobox', {name:'Zuordnung Kostenposition', exact:true});
+assert.deepEqual(await positionMapping.locator('optgroup').evaluateAll(groups => groups.map(group => group.label)),
+ ['Kontakte – Mieterdaten', 'Objekte', 'Einheiten', 'Mieterabrechnung']);
+assert.equal(await positionMapping.locator('option:checked').textContent(), 'Position');
+assert.equal(await positionMapping.locator('option[value="objectArea"]').textContent(),
+ await page.locator('label[for="propertyArea"]').textContent());
+assert.equal(await positionMapping.locator('xpath=../..').locator('td').first().textContent(), 'Kostenposition');
 await page.getByText('Sichtbare auswählen').locator('input').check();
 await page.getByRole('button',{name:'Import übernehmen',exact:true}).click();
 assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');

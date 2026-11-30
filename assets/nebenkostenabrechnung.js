@@ -2728,10 +2728,57 @@ Mit freundlichen Grüßen
     }
 
     // Local table import: CSV and unencrypted OOXML XLSX; no external service.
-    const importTargets=[
-     ['','Nicht importieren',[]],['objectName','Objektbezeichnung',['objekt','objektbezeichnung','liegenschaft']],['objectArea','Objektfläche Gesamt (m²)',['gesamtfläche','objektfläche gesamt','objektfläche gesamt (m²)']],['objectShare','Eigentumsanteile Gesamt',['gesamteigentumsanteile','eigentumsanteile gesamt']],['objectUnits','Anzahl Wohneinheiten (Objekt)',['anzahl wohneinheiten','anzahl einheiten','wohneinheiten gesamt']],['objectStreet','Straße',['straße','strasse','anschrift']],['houseNumber','Hausnummer',['hausnummer','hausnr']],['objectPostal','Postleitzahl',['plz','postleitzahl']],['objectCity','Ort',['ort','stadt']],
-     ['reviewUnit','Bezeichnung der Wohnungseinheit',['einheit','wohnung','wohnungsnummer','bezeichnung der wohnungseinheit']],['unitLocation','Etage / Lagezusatz',['etage','lage','geschoss']],['billingUnitArea','Wohnfläche',['wohnfläche','wohnflaeche','wohnungsfläche','wohnfläche (m²)']],['billingUnitObjectArea','Objektfläche der Einheit (m²)',['objektfläche der einheit','objektfläche der einheit (m²)','objektflaeche der einheit']],['billingUnitShare','Eigentumsanteil',['mea','eigentumsanteil','miteigentumsanteil']],['rooms','Anzahl Zimmer',['anzahl zimmer','zimmer']],['gardenArea','Garten-Nutzfläche',['garten-nutzfläche','gartenfläche']],['tenantStreet','Mieter Straße',['mieter straße','mieter strasse']],['tenantHouse','Mieter Hausnummer',['mieter hausnummer']],['tenantPostal','Mieter Postleitzahl',['mieter postleitzahl','mieter plz']],['tenantCity','Mieter Ort',['mieter ort']],['deposit','Mietkaution',['mietkaution','kaution']],['tenantName','Mietername',['mietername','mieter','name des mieters']],['firstName','Vorname',['vorname']],['lastName','Nachname / Firmenname',['nachname','firmenname']],['phone','Telefon',['telefon','telefonnummer']],['email','E-Mail',['e-mail','email']],['start','Mietbeginn',['mietbeginn','vertragsbeginn','einzug']],['end','Mietende',['mietende','vertragsende','auszug']],['validFrom','Gültig ab',['letzte mietänderung','gültig ab']],['coldRent','Kaltmiete',['kaltmiete (netto)','kaltmiete','nettokaltmiete','grundmiete']],['operatingCosts','Betriebskosten',['betriebskosten (netto)','betriebskosten','betriebskostenvorauszahlung']],['heatingCosts','Heizkosten',['heizkosten (netto)','heizkosten','heizkostenvorauszahlung']],['wizardYear','Abrechnungsjahr',['abrechnungsjahr']],['position','Kostenposition',['kostenposition','position','kostenart']],['key','Verteilerschlüssel',['verteilerschlüssel','umlagenschlüssel']],['money','Gesamtbetrag',['gesamtbetrag','verteilungsrelevanter betrag']],['base','Gesamtverteiler',['gesamtverteiler']],['share','Ihr Anteil',['ihr anteil','wohnungsanteil']],['result','Ihr Betrag',['ihr betrag','wohnungsbetrag']]
+    const importFieldLabel = id => byId(id).labels[0].textContent.trim();
+    const importPositionLabels = byId('unitReviewTable').tHead.rows[0].cells;
+    const importTargetGroups = [
+     ['Kontakte – Mieterdaten', [
+      ['tenantName', importFieldLabel('tenantContact'), ['mietername','mieter','name des mieters']],
+      ['firstName', importFieldLabel(contactFields[1].id), ['vorname']],
+      ['lastName', importFieldLabel(contactFields[2].id), ['nachname','firmenname']],
+      ['phone', importFieldLabel(contactFields[3].id), ['telefon','telefonnummer']],
+      ['email', importFieldLabel(contactFields[4].id), ['e-mail','email']],
+      ['tenantStreet', importFieldLabel(contactFields[5].id) + ' (Straße oder vollständige Anschrift)', ['mieter straße','mieter strasse']],
+      ['tenantHouse', importFieldLabel(contactFields[5].id) + ' (nur Hausnummer)', ['mieter hausnummer']],
+      ['tenantPostal', importFieldLabel(contactFields[6].id), ['mieter postleitzahl','mieter plz']],
+      ['tenantCity', importFieldLabel(contactFields[7].id), ['mieter ort']],
+      ['start', importFieldLabel('tenantStart'), ['mietbeginn','vertragsbeginn','einzug']],
+      ['end', importFieldLabel('tenantEnd'), ['mietende','vertragsende','auszug']],
+      ['validFrom', rentFields.find(([key]) => key === 'validFrom')[1], ['letzte mietänderung','gültig ab']],
+      ['coldRent', rentFields.find(([key]) => key === 'coldRent')[1], ['kaltmiete (netto)','kaltmiete','nettokaltmiete','grundmiete']],
+      ['operatingCosts', rentFields.find(([key]) => key === 'operatingCosts')[1], ['betriebskosten (netto)','betriebskosten','betriebskostenvorauszahlung']],
+      ['heatingCosts', rentFields.find(([key]) => key === 'heatingCosts')[1], ['heizkosten (netto)','heizkosten','heizkostenvorauszahlung']],
+      ['deposit', importFieldLabel('tenantDeposit'), ['mietkaution','kaution']],
+     ]],
+     ['Objekte', [
+      ['objectName', importFieldLabel('propertyName'), ['objekt','objektbezeichnung','liegenschaft']],
+      ['objectArea', importFieldLabel('propertyArea'), ['gesamtfläche','objektfläche gesamt','objektfläche gesamt (m²)']],
+      ['objectShare', importFieldLabel('propertyOwnershipShare'), ['gesamteigentumsanteile','eigentumsanteile gesamt']],
+      ['objectUnits', importFieldLabel('propertyUnits'), ['anzahl wohneinheiten','anzahl einheiten','wohneinheiten gesamt']],
+      ['objectStreet', importFieldLabel('propertyStreet') + ' (Straße oder vollständige Anschrift)', ['straße','strasse','anschrift']],
+      ['houseNumber', importFieldLabel('propertyStreet') + ' (nur Hausnummer)', ['hausnummer','hausnr']],
+      ['objectPostal', importFieldLabel('propertyPostal'), ['plz','postleitzahl']],
+      ['objectCity', importFieldLabel('propertyCity'), ['ort','stadt']],
+     ]],
+     ['Einheiten', [
+      ['reviewUnit', importFieldLabel('unitName'), ['einheit','wohnung','wohnungsnummer','bezeichnung der wohnungseinheit']],
+      ['unitLocation', importFieldLabel('unitLocation'), ['etage','lage','geschoss']],
+      ['billingUnitArea', importFieldLabel('unitArea'), ['wohnfläche','wohnflaeche','wohnungsfläche','wohnfläche (m²)']],
+      ['billingUnitObjectArea', importFieldLabel('unitObjectArea'), ['objektfläche der einheit','objektfläche der einheit (m²)','objektflaeche der einheit']],
+      ['billingUnitShare', importFieldLabel('unitShare'), ['mea','eigentumsanteil','miteigentumsanteil']],
+      ['rooms', importFieldLabel('unitRooms'), ['anzahl zimmer','zimmer']],
+      ['gardenArea', importFieldLabel('unitGardenArea'), ['garten-nutzfläche','gartenfläche']],
+     ]],
+     ['Mieterabrechnung', [
+      ['wizardYear', importFieldLabel('wizardYear'), ['abrechnungsjahr']],
+      ['position', importPositionLabels[0].textContent.trim(), ['kostenposition','position','kostenart']],
+      ['key', importPositionLabels[1].textContent.trim(), ['verteilerschlüssel','umlagenschlüssel']],
+      ['money', importPositionLabels[2].textContent.trim(), ['gesamtbetrag','verteilungsrelevanter betrag']],
+      ['base', importPositionLabels[3].textContent.trim(), ['gesamtverteiler']],
+      ['share', importPositionLabels[4].textContent.trim(), ['ihr anteil','wohnungsanteil']],
+      ['result', importPositionLabels[5].textContent.trim(), ['ihr betrag','wohnungsbetrag']],
+     ]],
     ];
+    const importTargets = [['','Nicht importieren',[]], ...importTargetGroups.flatMap(([, fields]) => fields)];
     const normImport=v=>String(v??'').trim().toLowerCase().replace(/\s+/g,' ');
     const importGuess=v=>importTargets.find(t=>t[2].includes(normImport(v)))?.[0]||'';
     const xmlNodes=(node,name)=>Array.from(node.getElementsByTagNameNS('*',name));
@@ -2971,7 +3018,13 @@ Mit freundlichen Grüßen
       const tr=body.insertRow();tr.insertCell().textContent=label;
       const sample=tr.insertCell();examples.push(sample);
       const sel=document.createElement('select');sel.setAttribute('aria-label','Zuordnung '+label);
-      for(const [key,title] of importTargets)sel.add(new Option(title,key));
+      sel.add(new Option('Nicht importieren', ''));
+      for (const [label, fields] of importTargetGroups) {
+       const group = document.createElement('optgroup');
+       group.label = label;
+       for (const [key, title] of fields) group.append(new Option(title, key));
+       sel.append(group);
+      }
       sel.value=st.mapping[i];tr.insertCell().append(sel);
       const state=tr.insertCell();const update=()=>{state.textContent=sel.value?'Zugeordnet':'Nicht importiert';state.className=sel.value?'import-mapped':'muted';};
       sel.addEventListener('change',()=>{st.mapping[i]=sel.value;update();drawImport();});update();
