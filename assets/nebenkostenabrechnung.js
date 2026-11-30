@@ -1219,7 +1219,10 @@ Mit freundlichen Grüßen
       if(imported)readBalanceReferences(recognized);
       if(imported&&selectedObject){const status=document.createElement('span');if(!saveDraft(status,'')){selectedObject.allocationMapping=previousMapping;selectedObject.allocationSources=previousSources;importStatus.textContent+=' Objektzuordnungen konnten nicht gespeichert werden.';}else if(byId('keyObjectSelect').value===selectedObject.id)loadObjectMappings();}
       if(imported&&!selectedObject)importStatus.textContent+=' Kein gespeichertes Objekt ausgewählt: erkannte Schlüssel gelten zunächst nur für diese Abrechnung.';
-      if (imported) setWizardStep(1,true);
+      if (imported) {
+       if (!selectedObject && !saveDraft(notes, '')) importStatus.textContent += ' ' + notes.textContent;
+       setWizardStep(1,true);
+      }
      } catch (error) {
       importStatus.textContent = 'Beleg konnte nicht gelesen werden: ' + error.message;
      } finally {
