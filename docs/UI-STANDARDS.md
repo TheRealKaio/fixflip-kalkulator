@@ -535,7 +535,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 
 ## Mietkaution und Vorauszahlungen
 - Mieterkontakte enthalten unter den Mietkonditionen ein separates, optionales Mietkautionsfeld mit zwei Nachkommastellen und zentraler Layout-Typografie. Die Kaution ist keine laufende Mietkondition.
-- Die Verteilung und Mietervorschau übernehmen die Betriebs- und Heizkostenvorauszahlungen aus dem zeitlich gültigen Mietkonditionenverlauf innerhalb des Abrechnungs- und Mietzeitraums. Teilmonate werden nach Kalendertagen anteilig berechnet; fehlende Konditionen bleiben offen. Tatsächliche abweichende Zahlungen können korrigiert werden. Kaltmiete und Kaution bleiben ausgeschlossen.
+- Die Verteilung und Mietervorschau übernehmen die Betriebs- und Heizkostenvorauszahlungen aus dem zeitlich gültigen Mietkonditionenverlauf innerhalb des Abrechnungs- und Mietzeitraums. Teilmonate werden nach Kalendertagen anteilig berechnet; fehlende Konditionen bleiben offen. Im Schritt „Verteilung“ steht über der vorhandenen Tabelle „Tatsächliche Vorauszahlung korrigieren?“. Unter „Geleistete Vorauszahlung“ ist je Mietverhältnis der vorausgefüllte Betrag direkt editierbar. Ein roter Rahmen markiert offene Übernahmen. Rechts vom Betrag steht der kompakte Button „Übernehmen“. Nach erfolgreichem Speichern aktualisiert sich der Saldo und Schritt 5 „Vorschau“ öffnet sich. Kaltmiete und Kaution bleiben ausgeschlossen.
 
 - Unter „5. Mietervorschau“ erscheint der Einführungstext ohne farbige Box als Fließtext in der zentralen Admin-Grundschrift, mit einer zusätzlichen Zeilenhöhe oberhalb und zwei zusätzlichen Zeilenhöhen unterhalb, entsprechend „Beleg“ und „Verteilung“.
 
