@@ -16,6 +16,9 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
    // rejects the response and the application falls back to bundled 16px settings.
    const cors={'access-control-allow-origin':'http://localhost','access-control-allow-credentials':'true','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'X-NIC-Request, X-NIC-CSRF, Content-Type'};
    if(u.hostname!=='localhost'&&route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
+   if(u.href==='https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js'){
+    return route.fulfill({path:require.resolve('pdf-lib/dist/pdf-lib.min.js'),contentType:'application/javascript'});
+   }
    if(u.hostname!=='localhost'&&route.request().resourceType()==='script')return route.fulfill({contentType:'application/javascript',body:'',headers:cors});
    if(u.hostname!=='localhost'&&u.searchParams.get('r')==='settings'){
     settingsRequestCount++;
@@ -468,8 +471,13 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      const errorsDuringCreation=[];
      const handleCreationDialog=async dialog=>{errorsDuringCreation.push(dialog.message());await dialog.dismiss();};
      page.on('dialog',handleCreationDialog);
-     await module.locator('#showPreview').click();
-     page.off('dialog',handleCreationDialog);
+     const createPreview=module.locator('#showPreview');
+     try {
+      await createPreview.click();
+      await module.locator('#showPreview:enabled').waitFor({state:'visible'});
+     } finally {
+      page.off('dialog',handleCreationDialog);
+     }
      assert.deepEqual(errorsDuringCreation,[],'Settlement creation blocked: '+errorsDuringCreation.join('; '));
      const archived=module.locator('.settlement-archive-row');
      await archived.filter({hasText:'Testmieter'}).waitFor({state:'visible'});
