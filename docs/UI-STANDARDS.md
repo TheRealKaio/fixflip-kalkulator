@@ -40,8 +40,12 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   als gut lesbare, rahmenlose Schaltfläche mit Linkspfeil zurück zu dieser
   Seite. Manuelle Erfassung beginnt bei den Abrechnungsdetails.
 - Kontakte öffnen sich per Klick auf ihren Namen. Die Zeilen werden durch
-  eine feine graue Linie getrennt. Ein rotes X löscht den Kontakt nach
-  Bestätigung. Die Schaltflächen im Arbeitsbereich verwenden dieselbe
+  eine feine graue Linie getrennt. In den Listen für Kontakte, Objekte und
+  Einheiten öffnet ein Bleistift die blaue Bearbeitungsmaske. Das rote X
+  steht links unten in dieser Maske und löscht nach Bestätigung. Im
+  Kontaktformular folgt auf „Anschrift“ der aufklappbare Bereich „Firma“
+  mit Firma, Steuer-Nr., Steuer ID, HRA und HRB in eigenen Zeilen.
+  Die Schaltflächen im Arbeitsbereich verwenden dieselbe
   Schatten- und Klickanimation wie die übrigen Website-Buttons. Menüpunkte
   erhalten beim Darüberfahren grüne Schrift mit einem dezenten Textschatten.
   Die roten Löschzeichen erhalten denselben Textschatten in Rot.
@@ -60,6 +64,8 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Kontaktdaten erscheinen zur gewählten Person. Angaben, Positionen,
   Verteilung und die eingebettete Vorschau wachsen im Dokumentfluss.
   Der gemeinsame Footer rückt mit und der Arbeitsbereich scrollt nicht separat.
+- Unter „Positionen“ ist unter jedem prüfbaren Eingabefeld ein gleich hoher Platz für „Geprüft“ reserviert. Ein- und Ausblenden sowie Bestätigen ändern weder Zeilenhöhe noch Feldposition. Beim Wechsel zu „Verteilung“ oder einem späteren Schritt bleibt der Hinweis auch bei Rückkehr und Fokus unsichtbar; offene Prüfmarkierungen (rote Umrandung) bleiben erhalten.
+- Die Vorschlagsliste unter „Positionen“ zeigt jeden Namen vollständig und lässt freie Eingaben zu. In der Standardvorlage steht die Grundsteuer unter „Umlagefähige Kosten“ mit „Direktzuordnung“. Über „Kostenpositionen und Verteilerschlüssel“ in der Objektbearbeitung öffnet sich die Zuordnung für das ausgewählte Objekt. Der Schlüssel für die Verteilung nach Einheiten heißt „Gleicher Anteil je Einheit“.
 - Unter „Verteilung“ folgt auf die Überschrift ein Einleitungstext in der zentralen
   Admin-Grundschrift. Wie unter „Beleg“ erhält er oberhalb eine und unterhalb zwei zusätzliche Textzeilenhöhen Abstand. Name, Zeitraum, geleistete Vorauszahlung und Saldo stehen
   in vier bündigen Spalten. Fehlende Beträge stehen als offen in der Übersicht.
@@ -69,6 +75,9 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Footer; lange Inhalte scrollen natürlich. Kein zusätzlicher innerer Seiten-Scrollbereich.
 - Admin- und Nutzeransichten verwenden den nativen Dokumentfluss und die
   gemeinsame Markenleiste. Keine zweite Kopfzeile oder separate iframe-Seite.
+
+- Im Kopf der Mieterabrechnung gibt es keinen Button „Abrechnungen anzeigen“ und keinen dafür reservierten Platz; die gespeicherten Abrechnungen bleiben in Schritt 5 zugänglich.
+- Gespeicherte Abrechnungen erscheinen in einer gemeinsamen Liste ohne zusätzliche Vorschauüberschrift: Abrechnungsjahr, Objektbezeichnung, Wohnungseinheit, Vermieter gesamt oder Mieter, Status, anschließend rechtsbündig die sechs Aktionssymbole (Bleistift, Auge, Drucker, Download, Papierflugzeug, Löschen). Vermieter gesamt steht vor den Mietern derselben Einheit. Versendet wird grün dargestellt. Vorhandene Aktionen bleiben rechtsbündig. Die Vorschau erhält ein Auge mit Pupille und die Druckfunktion einen Drucker mit sichtbarem Papier. Das Papierflugzeug versendet gespeicherte Mieterabrechnungen. Die Symbole haben einen Tooltip und einen zugänglichen Namen. Je Abrechnung genau eine ungekürzte Zeile mit ausreichendem vertikalem Abstand; bei zu geringer Bildschirmbreite horizontaler Überlauf ausschließlich innerhalb der Liste. Mietervorschau erstellen legt die Vermieterübersicht und alle vollständigen Mieterabrechnungen gemeinsam im Archiv ab und öffnet keine separate Vorschau; das Auge öffnet den gespeicherten Dokumentstand. Bei unvollständigen Angaben oder abgelehnter Korrektur wird der gesamte Erstellvorgang abgebrochen. Versandstatus: Nicht versendet oder Versendet; bei Korrekturen mit Präfix Korrigiert V1, V2 usw. Unveränderte Inhalte ändern weder Version noch Status. Änderungen nach Versand und erneuter Versand benötigen Bestätigung; Versandstatus erst nach bestätigter Mailserver-Annahme setzen.
 
 ## Desktop-Dichte: 75 %
 
@@ -535,5 +544,19 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 
 - Erfassungskacheln, aufgeklappte Positions- und Angabengruppen sowie Hoverflächen für neutrale Buttons verwenden das zarte Blau der Objekterfassung. Die Weiter-Aktionen behalten das vereinbarte Gelb.
 - Positionsgruppen verwenden „Weitere Position hinzufügen“, „Zwischensumme“ und „Gesamtsumme“. Die Prüfstatus-Tabelle ist linksbündig und zeigt auch bei manueller Einzelabrechnung den gewählten Mieter. Offene Angaben bleiben erkennbar. Das Eurozeichen bleibt am Betragsfeld ausgerichtet. Nach dem Wechsel zur Verteilung bleibt die rote Prüfmarkierung erhalten. Der Bestätigungsbutton erscheint wieder beim Fokus im Feld. Der Verteilerschlüssel heißt „Objektfläche der Einheit“. Über „Hinweis“ mit Plus lassen sich Anmerkungen je Position ergänzen. Sie erscheinen in einer eigenen Spalte in Vorschau und PDF.
-- Unter Einstellungen → 3. Vorlagen lässt sich das Anschreiben mit Datenfeldern ändern. Druck und PDF-Download verwenden dieselbe Vorlage.
+- Das Betriebskosten-PDF verwendet „Admin → Layout“ für die Schriftfamilie, H1 für „Betriebskosten“, H2 für die grauen Abschnittsbalken und „Untertexte (px)“ für die übrigen Texte außerhalb der Tabellen sowie „Hinweistexte (px)“ für Tabellenüberschriften und Tabelleninhalte. Unter der Trennlinie stehen Rolle, Name, Abrechnungszeitraum und Anzahl Tage. Eine Leerzeile trennt diese Angaben von Gesamtkosten, Vorauszahlung und Saldo; danach folgen zwei zusätzliche Leerzeilen vor den Verteilungsangaben. Ein positiver Saldo ist ein Guthaben, ein negativer eine Nachzahlung.
+- Die Angaben zur Verteilung zeigen je eine Zeile für Wohnfläche, Einheiten und Miteigentumsanteil, jeweils mit Gesamt- und Einzelwert. Das PDF übernimmt die befüllten Positionsgruppen mit ihren Spalten, Hinweisen, Einzelwerten und Summen. PDF-Spalten: Position, Hinweis, Schlüssel, Gesamtkosten, Gesamtanteil, Ihr Anteil, Ihr Betrag. Spaltenüberschriften, Zwischen- und Gesamtsummen sind fett. In der Mietervorschau stehen die umlagefähigen Kosten des jeweiligen Mietzeitraums.
+- Unter „Positionen“ stehen Gruppenbeträge und Zwischensummen rechtsbündig mit der Gesamtsumme der jeweiligen Betragsspalte. Auf schmalen Ansichten bleiben die Beträge bei gestapelten Beschriftungen an derselben rechten Kante. Beträge und Eurozeichen bleiben zusammen in einer Zeile. Spaltenköpfe stehen auf einer Zeile. Die Zahlenfelder richten sich nach dem jeweils längsten Wert plus zwei Ziffern Reserve. Zwischen Betrag und Eurozeichen steht ein Leerzeichen. Der Verteilerschlüssel bleibt so breit wie sein Spaltenkopf, das Positionsfeld erhält zwei zusätzliche Zeichen Platz. Das Plus steht 5 px neben dem Positionsfeld. Wenn das Raster auf schmalen Ansichten nicht passt, bleiben die Felder in beschrifteten Karten lesbar.
+- Alle vier Einstellungsreiter haben 16 px Abstand von der Reiterleiste zur ersten Karte. Unter „Verteilerschlüssel-Zuordnung“ steht die Objektauswahl innerhalb der Karte unmittelbar über „Umlagefähige Kosten“, bündig über die volle Breite und mit 12 px Abstand. Die Objektauswahl ist fett gesetzt, die vier aufklappbaren Kostenzeilen verwenden normale Schriftstärke.
+- Unter Einstellungen → 3. Vorlagen nutzt der Anschreiben-Editor die gesamte Kartenbreite. Die Werkzeugleiste formatiert Schrift, Größe, Hervorhebung, Ausrichtung, Liste und Textfarbe. Datenfelder bleiben an der Cursorposition einfügbar. Das Auge oben rechts öffnet den aktuellen Entwurf mit Beispieldaten als echtes A4-PDF im Hochformat. Anschreiben-PDFs verwenden die gemeinsamen Schmalränder und deutsche Silbentrennung. Druck und PDF-Download verwenden dieselbe gespeicherte Vorlage.
+- Unter Einstellungen → 4. Logo lässt sich ein Logo als JPG, PNG oder SVG bis 5 MB lokal im Browser speichern. Es gibt keine Pixelobergrenze für den Upload. Die proportionale Vorschau ist 100 × 100 px groß, per Klick auf bis zu 413 × 236 px vergrößerbar und per erneutem Klick verkleinerbar. Der Dateiname erscheint als eingeblendeter Tooltip an der Logo-Vorschau, solange der Mauszeiger darauf liegt. Die Logo-Vorschau erhält unterhalb 10 px zusätzlichen Abstand zur Schaltfläche „Logo hochladen und speichern“. Das rote X oben rechts entfernt das aktuelle Logo nach Bestätigung, ohne bestehende Vorlagen oder Archive zu verändern. Über „Logo einfügen“ kann es an der Cursorposition in das Anschreiben übernommen und per Ausrichtungswerkzeug links, mittig oder rechts platziert werden. Die maximalen Maße betragen proportional 70 × 40 mm innerhalb der Seitenränder. Links oder rechts platziertes Logo wird vom Text umflossen. Mittig platziertes Logo steht in einer eigenen Zeile. Der Mindestabstand zum Text beträgt 5 px. Archivierte und bestehende Vorlagen behalten das jeweils eingefügte Logo.
 - Beim Öffnen vollständiger Mietervorschauen wird je Mietverhältnis und Abrechnungszeitraum eine lokale Vorschau gespeichert. Die Vermieterübersicht wird je Einheit und Abrechnungszeitraum gespeichert. Dieselbe Vorschau wird bei erneutem Öffnen überschrieben. Die Liste bietet Vorschau, Druck, PDF-Download mit den zugeordneten Anlagen und Löschen. Die archivierte Einzelvorschau hat „Schließen“.
+
+- Die Vorschau-Schaltflächen (Auge im Vorlageneditor, Schließen in Anschreiben- und Abrechnungsvorschau) zeigen keinen blauen Fokusrahmen. Tastaturfokus bleibt durch Unterstreichung beziehungsweise Hervorhebung des Augensymbols erkennbar. Standard-Hover bleibt erhalten.
+
+- Der Bleistift lädt die gespeicherten Positionen, Bezugsgrößen, Verteilungsdaten und Vorauszahlungen in Schritt 3; das Archiv bleibt bis zur erneuten Erstellung unverändert. Bei fehlenden historischen Bearbeitungsdaten oder geänderten Stammdaten ist eine ungeprüfte Wiederherstellung gesperrt. Abweichende Vorauszahlungen erhalten in Schritt 4 einen nicht blockierenden Prüfhinweis.
+
+## Einheitlicher PDF-Seitenstandard
+
+- Alle intern erzeugten PDF-Dokumente: A4 Hochformat, 10 mm links und rechts, 12 mm oben und unten; Inhaltsfläche 190 × 273 mm. Vorschau, Druck und Download folgen demselben Standard. Externe Anlagen behalten ihre Originalseiten.
+- Die Vermieter-Gesamtübersicht beginnt jeden Mietabschnitt und den abschließenden Vermieterteil auf einer neuen Seite mit vollständigem Betriebskosten-Header. Überlange Tabellen dürfen auf Folgeseiten weiterlaufen. Die Verteilungsangaben zeigen Bezeichnung: Wert nebeneinander. Fußzeile über die gesamte Inhaltsbreite, keine Prüfvorschau- oder Rundungsrest-Hinweise.

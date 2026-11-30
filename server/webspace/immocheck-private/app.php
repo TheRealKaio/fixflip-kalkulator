@@ -205,8 +205,9 @@ function nic_run(): void {
     $input = [];
     if ($method === 'POST' && $route !== 'media-upload') {
         if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json')) nic_fail('JSON erforderlich.', 415);
-        $body = file_get_contents('php://input', false, null, 0, 4000001);
-        if ($body === false || strlen($body)>4000000) nic_fail('Anfrage zu groß.', 413);
+        $maxBody = $route === 'settlement-send' ? 15000000 : 4000000;
+        $body = file_get_contents('php://input', false, null, 0, $maxBody + 1);
+        if ($body === false || strlen($body)>$maxBody) nic_fail('Anfrage zu groß.', 413);
         try { $input = json_decode($body, true, 16, JSON_THROW_ON_ERROR); } catch (JsonException) { nic_fail('Ungültige JSON-Anfrage.'); }
         if (!is_array($input)) nic_fail('Ungültige Anfrage.');
     }
@@ -274,6 +275,23 @@ function nic_run(): void {
     if ($route==='me' && $method==='GET') {
         $u=nic_session($db,$c,false);
         nic_reply(['user'=>$u,'csrf'=>$u?nic_hash('csrf|'.$_COOKIE['__Host-nic_session'],$c):null]);
+    }
+    if ($route==='settlement-send' && $method==='POST') {
+        $u=nic_session($db,$c);
+        nic_limit($db,$c,'settlement-send',$u['id'],3600,20);
+        $recipient=nic_email($input['recipient']??null);
+        $subject=$input['subject']??null;
+        if(!is_string($subject)||strlen($subject)>240||trim($subject)===''||preg_match('/[\r\n\x00]/',$subject))nic_fail('Ungültiger Betreff.');
+        $encoded=$input['pdf']??null;
+        $pdf=is_string($encoded)?base64_decode($encoded,true):false;
+        if($pdf===false||!str_starts_with($pdf,'%PDF-'))nic_fail('Ungültige PDF-Datei.',400);
+        $encodedSize=4*(int)ceil(strlen($pdf)/3);
+        $mailSize=$encodedSize+2*(int)ceil($encodedSize/76)+8192;
+        if($mailSize>15000000)nic_fail('Die E-Mail überschreitet das Versandlimit von 15 MB. Bitte verkleinere die PDF-Anlagen.',413);
+        if($mailSize>10000000&&($input['largeMailConfirmed']??false)!==true)nic_fail('Die E-Mail überschreitet 10 MB. Bitte verkleinere die Anlagen oder bestätige den Versand.',409);
+        try { nic_send_message($c['smtp'],$recipient,$subject,"Guten Tag,\n\nim Anhang findest du deine Betriebskostenabrechnung einschließlich der zugehörigen Anlagen.\n\nFreundliche Grüße",$pdf); }
+        catch(Throwable $e){error_log('ImmoCheck: settlement SMTP submission failed');nic_fail('Der Versand konnte nicht bestätigt werden.',502);}
+        nic_reply(['ok'=>true,'smtpAccepted'=>true,'sentAt'=>gmdate('c')]);
     }
     if ($route==='request-code' && $method==='POST') {
         $email=nic_email($input['email']??null);
