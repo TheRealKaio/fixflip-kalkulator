@@ -356,9 +356,20 @@ await page.locator('.table-import-panel').waitFor({state:'hidden'});
 page.once('dialog', dialog => dialog.accept());
 await page.locator('input[accept=".xlsx,.csv"]').setInputFiles({
  name:'positionen.csv',mimeType:'text/csv',
- buffer:Buffer.from('Kostenposition;Verteilungsrelevanter Betrag;Ihr Betrag\nGrundsteuer;1.234,56;12,34'),
+ buffer:Buffer.from('Kostenposition;Verteilungsrelevanter Betrag;Ihr Betrag;Gesamtfläche;Wohnfläche (m²);Mietername;Eigene Notiz\nGrundsteuer;1.234,56;12,34;840;70;Anna Test;Probe'),
 });
 await page.locator('.table-import-panel').getByText('1 Datensätze erkannt', {exact:false}).waitFor();
+const importMapping = page.locator('.table-import-map');
+assert.deepEqual(await importMapping.locator('tbody th').allTextContents(),
+ ['Kontakte – Mieterdaten', 'Objekte', 'Einheiten', 'Mieterabrechnung', 'Nicht zugeordnete Felder']);
+const objectAreaRow = importMapping.locator('tr').filter({has: importMapping.getByRole('combobox', {name:'Zuordnung Gesamtfläche', exact:true})});
+assert.deepEqual((await objectAreaRow.locator('td').allTextContents()).slice(0,2), ['Objektfläche Gesamt', '840']);
+const noteMapping = importMapping.getByRole('combobox', {name:'Zuordnung Eigene Notiz', exact:true});
+await noteMapping.selectOption('tenantCity');
+assert.deepEqual(await importMapping.locator('tbody th').allTextContents(),
+ ['Kontakte – Mieterdaten', 'Objekte', 'Einheiten', 'Mieterabrechnung']);
+assert.deepEqual(await noteMapping.locator('xpath=../..').locator('td').allTextContents().then(cells=>cells.slice(0,2)), ['Mieter Ort', 'Probe']);
+await noteMapping.selectOption('');
 await page.getByText('Sichtbare auswählen').locator('input').check();
 await page.getByRole('button',{name:'Import übernehmen',exact:true}).click();
 assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');

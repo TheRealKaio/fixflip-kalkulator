@@ -2728,9 +2728,60 @@ Mit freundlichen Grüßen
     }
 
     // Local table import: CSV and unencrypted OOXML XLSX; no external service.
-    const importTargets=[
-     ['','Nicht importieren',[]],['objectName','Objektbezeichnung',['objekt','objektbezeichnung','liegenschaft']],['objectArea','Objektfläche Gesamt (m²)',['gesamtfläche','objektfläche gesamt','objektfläche gesamt (m²)']],['objectShare','Eigentumsanteile Gesamt',['gesamteigentumsanteile','eigentumsanteile gesamt']],['objectUnits','Anzahl Wohneinheiten (Objekt)',['anzahl wohneinheiten','anzahl einheiten','wohneinheiten gesamt']],['objectStreet','Straße',['straße','strasse','anschrift']],['houseNumber','Hausnummer',['hausnummer','hausnr']],['objectPostal','Postleitzahl',['plz','postleitzahl']],['objectCity','Ort',['ort','stadt']],
-     ['reviewUnit','Bezeichnung der Wohnungseinheit',['einheit','wohnung','wohnungsnummer','bezeichnung der wohnungseinheit']],['unitLocation','Etage / Lagezusatz',['etage','lage','geschoss']],['billingUnitArea','Wohnfläche',['wohnfläche','wohnflaeche','wohnungsfläche','wohnfläche (m²)']],['billingUnitObjectArea','Objektfläche der Einheit (m²)',['objektfläche der einheit','objektfläche der einheit (m²)','objektflaeche der einheit']],['billingUnitShare','Eigentumsanteil',['mea','eigentumsanteil','miteigentumsanteil']],['rooms','Anzahl Zimmer',['anzahl zimmer','zimmer']],['gardenArea','Garten-Nutzfläche',['garten-nutzfläche','gartenfläche']],['tenantStreet','Mieter Straße',['mieter straße','mieter strasse']],['tenantHouse','Mieter Hausnummer',['mieter hausnummer']],['tenantPostal','Mieter Postleitzahl',['mieter postleitzahl','mieter plz']],['tenantCity','Mieter Ort',['mieter ort']],['deposit','Mietkaution',['mietkaution','kaution']],['tenantName','Mietername',['mietername','mieter','name des mieters']],['firstName','Vorname',['vorname']],['lastName','Nachname / Firmenname',['nachname','firmenname']],['phone','Telefon',['telefon','telefonnummer']],['email','E-Mail',['e-mail','email']],['start','Mietbeginn',['mietbeginn','vertragsbeginn','einzug']],['end','Mietende',['mietende','vertragsende','auszug']],['validFrom','Gültig ab',['letzte mietänderung','gültig ab']],['coldRent','Kaltmiete',['kaltmiete (netto)','kaltmiete','nettokaltmiete','grundmiete']],['operatingCosts','Betriebskosten',['betriebskosten (netto)','betriebskosten','betriebskostenvorauszahlung']],['heatingCosts','Heizkosten',['heizkosten (netto)','heizkosten','heizkostenvorauszahlung']],['wizardYear','Abrechnungsjahr',['abrechnungsjahr']],['position','Kostenposition',['kostenposition','position','kostenart']],['key','Verteilerschlüssel',['verteilerschlüssel','umlagenschlüssel']],['money','Gesamtbetrag',['gesamtbetrag','verteilungsrelevanter betrag']],['base','Gesamtverteiler',['gesamtverteiler']],['share','Ihr Anteil',['ihr anteil','wohnungsanteil']],['result','Ihr Betrag',['ihr betrag','wohnungsbetrag']]
+    const importTargetGroups = [
+     {area:'Kontakte', role:'Mieterdaten', targets:[
+       ['tenantStreet','Mieter Straße',['mieter straße','mieter strasse']],
+       ['tenantHouse','Mieter Hausnummer',['mieter hausnummer']],
+       ['tenantPostal','Mieter Postleitzahl',['mieter postleitzahl','mieter plz']],
+       ['tenantCity','Mieter Ort',['mieter ort']],
+       ['deposit','Mietkaution',['mietkaution','kaution']],
+       ['tenantName','Mietername',['mietername','mieter','name des mieters']],
+       ['firstName','Vorname',['vorname']],
+       ['lastName','Nachname / Firmenname',['nachname','firmenname']],
+       ['phone','Telefon',['telefon','telefonnummer']],
+       ['email','E-Mail',['e-mail','email']],
+       ['start','Mietbeginn',['mietbeginn','vertragsbeginn','einzug']],
+       ['end','Mietende',['mietende','vertragsende','auszug']],
+       ['validFrom','Gültig ab',['letzte mietänderung','gültig ab']],
+       ['coldRent','Kaltmiete',['kaltmiete (netto)','kaltmiete','nettokaltmiete','grundmiete']],
+       ['operatingCosts','Betriebskosten',['betriebskosten (netto)','betriebskosten','betriebskostenvorauszahlung']],
+       ['heatingCosts','Heizkosten',['heizkosten (netto)','heizkosten','heizkostenvorauszahlung']],
+     ]},
+     {area:'Objekte', role:'', targets:[
+       ['objectName','Objektbezeichnung',['objekt','objektbezeichnung','liegenschaft']],
+       ['objectArea','Objektfläche Gesamt',['gesamtfläche','objektfläche gesamt','objektfläche gesamt (m²)']],
+       ['objectShare','Eigentumsanteile Gesamt',['gesamteigentumsanteile','eigentumsanteile gesamt']],
+       ['objectUnits','Anzahl Wohneinheiten (Objekt)',['anzahl wohneinheiten','anzahl einheiten','wohneinheiten gesamt']],
+       ['objectStreet','Straße',['straße','strasse','anschrift']],
+       ['houseNumber','Hausnummer',['hausnummer','hausnr']],
+       ['objectPostal','Postleitzahl',['plz','postleitzahl']],
+       ['objectCity','Ort',['ort','stadt']],
+     ]},
+     {area:'Einheiten', role:'', targets:[
+       ['reviewUnit','Bezeichnung der Wohnungseinheit',['einheit','wohnung','wohnungsnummer','bezeichnung der wohnungseinheit']],
+       ['unitLocation','Etage / Lagezusatz',['etage','lage','geschoss']],
+       ['billingUnitArea','Wohnfläche',['wohnfläche','wohnflaeche','wohnungsfläche','wohnfläche (m²)']],
+       ['billingUnitObjectArea','Objektfläche der Einheit',['objektfläche der einheit','objektfläche der einheit (m²)','objektflaeche der einheit']],
+       ['billingUnitShare','Eigentumsanteil',['mea','eigentumsanteil','miteigentumsanteil']],
+       ['rooms','Anzahl Zimmer',['anzahl zimmer','zimmer']],
+       ['gardenArea','Garten-Nutzfläche',['garten-nutzfläche','gartenfläche']],
+     ]},
+     {area:'Mieterabrechnung', role:'', targets:[
+       ['wizardYear','Abrechnungsjahr',['abrechnungsjahr']],
+       ['position','Kostenposition',['kostenposition','position','kostenart']],
+       ['key','Verteilerschlüssel',['verteilerschlüssel','umlagenschlüssel']],
+       ['money','Gesamtbetrag',['gesamtbetrag','verteilungsrelevanter betrag']],
+       ['base','Gesamtverteiler',['gesamtverteiler']],
+       ['share','Ihr Anteil',['ihr anteil','wohnungsanteil']],
+       ['result','Ihr Betrag',['ihr betrag','wohnungsbetrag']],
+     ]},
+    ];
+    const ignoredImportTarget = ['','Nicht importieren',[]];
+    const importTargets = [ignoredImportTarget, ...importTargetGroups.flatMap(group => group.targets)];
+    const importTargetTitles = new Map(importTargets.slice(1).map(([key, title]) => [key, title]));
+    const importDisplayGroups = [
+     ...importTargetGroups,
+     {area:'Nicht zugeordnete Felder', role:'', targets:[ignoredImportTarget]}
     ];
     const normImport=v=>String(v??'').trim().toLowerCase().replace(/\s+/g,' ');
     const importGuess=v=>importTargets.find(t=>t[2].includes(normImport(v)))?.[0]||'';
@@ -2946,7 +2997,7 @@ Mit freundlichen Grüßen
     wizardPanels[0].append(importPanel);
     let importState=null;
     function makeImportEl(tag,txt,cls){const el=document.createElement(tag);if(txt!==undefined)el.textContent=txt;if(cls)el.className=cls;return el;}
-    function drawImport(){
+    function drawImport(focusColumn){
      const st=importState;if(!st)return;
      importPanel.replaceChildren();
      const heading=makeImportEl('div',undefined,'split');heading.append(makeImportEl('h3','Import Excel / CSV'),makeImportEl('span',st.filename,'muted'));importPanel.append(heading);
@@ -2966,16 +3017,43 @@ Mit freundlichen Grüßen
      const rowsBox=makeImportEl('div',undefined,'table-import-rows');importPanel.append(rowsBox);
      const mapTable=makeImportEl('table',undefined,'table table-import-map');
      const head=mapTable.createTHead().insertRow();for(const label of ['Tabellenfeld','Beispielwert','ImmoCheck-Feld','Status'])head.append(makeImportEl('th',label));
-     const body=mapTable.createTBody(), examples=[];
-     st.headers.forEach((label,i)=>{
-      const tr=body.insertRow();tr.insertCell().textContent=label;
-      const sample=tr.insertCell();examples.push(sample);
-      const sel=document.createElement('select');sel.setAttribute('aria-label','Zuordnung '+label);
-      for(const [key,title] of importTargets)sel.add(new Option(title,key));
-      sel.value=st.mapping[i];tr.insertCell().append(sel);
-      const state=tr.insertCell();const update=()=>{state.textContent=sel.value?'Zugeordnet':'Nicht importiert';state.className=sel.value?'import-mapped':'muted';};
-      sel.addEventListener('change',()=>{st.mapping[i]=sel.value;update();drawImport();});update();
-     });
+     const examples = [], mappingControls = [];
+     for (const group of importDisplayGroups) {
+      const keys = new Set(group.targets.map(([key]) => key));
+      const columns = st.headers.map((source, index) => ({source, index}))
+       .filter(({index}) => keys.has(st.mapping[index]));
+      if (!columns.length) continue;
+
+      const body = mapTable.createTBody();
+      const heading = makeImportEl('th', group.role ? group.area + ' – ' + group.role : group.area, 'import-group-heading');
+      heading.scope = 'rowgroup';
+      heading.colSpan = head.cells.length;
+      body.insertRow().append(heading);
+
+      for (const {source, index} of columns) {
+       const tr = body.insertRow();
+       const label = importTargetTitles.get(st.mapping[index]) ?? source.replace(/\s*\(m²\)/g, '').trim();
+       const field = tr.insertCell();
+       field.textContent = label || source;
+       field.title = source;
+       examples[index] = tr.insertCell();
+
+       const sel = document.createElement('select');
+       sel.setAttribute('aria-label', 'Zuordnung ' + source);
+       for (const [key, title] of importTargets) sel.add(new Option(title, key));
+       sel.value = st.mapping[index];
+       mappingControls[index] = sel;
+       tr.insertCell().append(sel);
+
+       const status = tr.insertCell();
+       status.textContent = sel.value ? 'Zugeordnet' : 'Nicht importiert';
+       status.className = sel.value ? 'import-mapped' : 'muted';
+       sel.addEventListener('change', () => {
+        st.mapping[index] = sel.value;
+        drawImport(index);
+       });
+      }
+     }
      importPanel.append(mapTable,makeImportEl('p','Nicht erkannte Felder werden angezeigt, aber nicht importiert. Die Zuordnung kann manuell geändert werden.','muted'));
      const status=makeImportEl('p','');status.setAttribute('role','status');
      const actions=makeImportEl('div',undefined,'foot-actions');
@@ -3002,6 +3080,7 @@ Mit freundlichen Grüßen
       }
       st.visible=visible.map(x=>x.i);const sample=visible[0]?.row||[];examples.forEach((el,i)=>el.textContent=sample[i]||'');
      }refresh();
+     mappingControls[focusColumn]?.focus();
     }
     function importObjectKey(d){return JSON.stringify([d.objectName,d.objectPostal,d.objectCity,d.objectStreet,d.houseNumber].map(canonical));}
     function importUnitKey(d){return canonical(d.reviewUnit);}
@@ -4994,10 +5073,11 @@ Mit freundlichen Grüßen
       .import-row-select input{width:16px;height:16px;flex:none}
       .table-import-map{width:100%;table-layout:fixed}
       .table-import-map td,.table-import-map th{overflow-wrap:anywhere;vertical-align:top}
+      .table-import-map .import-group-heading{color:var(--nic-green);background:var(--nic-settlement-surface);font-size:inherit}
       .table-import-map select{width:100%;min-width:0}
       .import-mapped{color:var(--nic-green)}
       .table-import-panel .foot-actions{flex-wrap:wrap;gap:8px}
-      @container(max-width:520px){.table-import-map,.table-import-map tbody,.table-import-map tr,.table-import-map td{display:block;width:100%}.table-import-map thead{display:none}.table-import-map tr{padding:8px 0;border-bottom:1px solid var(--nic-border)}}
+      @container(max-width:520px){.table-import-map,.table-import-map tbody,.table-import-map tr,.table-import-map td{display:block;width:100%}.table-import-map .import-group-heading{display:block;width:100%}.table-import-map thead{display:none}.table-import-map tr{padding:8px 0;border-bottom:1px solid var(--nic-border)}}
 
       .archive-link{display:block;text-align:left;line-height:1.5;white-space:nowrap;flex:1 1 auto;min-width:max-content}
       .archive-sent{color:var(--nic-green)}
