@@ -71,6 +71,11 @@ Mit freundlichen Grüßen
    .settlement-report .a4-table .num { font-variant-numeric:tabular-nums; }
    .settlement-report .billing-contact-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5em 1em; }
    .settlement-report .billing-contact-fields dd { margin:0; }
+   .settlement-report .settlement-distribution > div {display:flex;gap:.35em;align-items:baseline;flex-wrap:wrap;}
+   .settlement-report .settlement-distribution dt::after {content:':';}
+   .settlement-report .report-part-break {break-before:page;page-break-before:always;}
+   .settlement-report .report-part-break .a4-head {margin-top:0;}
+   .settlement-report .report-part-break .a4-head h1 {font-size:var(--nic-h1-font-size,30px);}
    .settlement-report .settlement-totals { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:1.35em; margin-bottom:2.7em; }
   `;
   const reportLayoutProperties = ['--nic-body-font-family','--nic-h1-font-size','--nic-h2-font-size','--nic-subtext-font-size','--nic-hint-font-size'];
@@ -651,6 +656,7 @@ Mit freundlichen Grüßen
       ['Miteigentumsanteil gesamt', byId('billingObjectShare').value],
       ['Ihr Miteigentumsanteil', byId('billingUnitShare').value]
      ]);
+     target.lastElementChild.classList.add('settlement-distribution');
     }
     function appendPositionTables(target, sections, amountForRow) {
      const source = byId('unitReviewTable');
@@ -2996,7 +3002,7 @@ Mit freundlichen Grüßen
       row => amounts.get(row) === null ? 'Offen' : germanMoney(amounts.get(row)).replace(' €',''));
      doc.querySelector('.a4-note').textContent = '';
      const footer = previewOverlay.querySelector('.a4-footer');
-     footer.children[0].textContent = ['Vermieter/in',...owner.slice(1,8)].filter(Boolean).join(' · ');
+     footer.children[0].textContent = ['Vermieter/in',contactName(owner),...owner.slice(3,8)].filter(Boolean).join(' · ');
      footer.children[1].textContent = owner.slice(8,12).some(Boolean) ? ['Bankverbindung',...owner.slice(8,12)].filter(Boolean).join(' · ') : '';
     }
     function allocateTimelineAmount(amount, weights) {
@@ -3464,7 +3470,7 @@ Mit freundlichen Grüßen
        const width = reportWidth / cols;
        for (let i = 0; i < fields.length; i += cols) {
         const row = fields.slice(i, i + cols).map(field =>
-         [...field.children].flatMap(cell => wrap(cell.textContent, subtext, regular, width - 8)));
+         list.classList.contains('settlement-distribution') ? wrap([...field.children].map(cell => cell.textContent).join(': '), subtext, regular, width - 8) : [...field.children].flatMap(cell => wrap(cell.textContent, subtext, regular, width - 8)));
         const height = Math.max(...row.map(lines => lines.length)) * subtext * 1.35;
         if (y - height < verticalMargin) newPage();
         row.forEach((lines, column) => lines.forEach((value, n) => {
@@ -3474,12 +3480,16 @@ Mit freundlichen Grüßen
        }
        if (totals) y -= 2 * subtext * 1.35;
       }
-      line(copy.querySelector('.a4-head h1').textContent, h1, heavy, letterMargin, green);
-      for (const subtitle of copy.querySelectorAll('.a4-head p')) line(subtitle.textContent, subtext, regular);
-      divider(green);
-      y -= 16;
+      function drawReportHeader(header) {
+       line(header.querySelector('h1').textContent, h1, heavy, letterMargin, green);
+       for (const subtitle of header.querySelectorAll('p')) line(subtitle.textContent, subtext, regular);
+       divider(green);
+       y -= 16;
+      }
+      drawReportHeader(copy.querySelector('.a4-head'));
       for (const element of copy.querySelectorAll('.tenant-content > *, .a4-note, .a4-footer p')) {
-       if (element.matches('table')) drawCosts(element, hint, regular, heavy, true);
+       if (element.matches('.report-part-break')) { newPage(); drawReportHeader(element.querySelector('.a4-head')); }
+       else if (element.matches('table')) drawCosts(element, hint, regular, heavy, true);
        else if (element.matches('dl')) drawDetails(element);
        else if (element.matches('.a4-section')) {
         const lines = wrap(element.textContent, h2, heavy, reportWidth - 12);
@@ -3724,13 +3734,23 @@ Mit freundlichen Grüßen
      const tenant = segment?.lease ? contacts[Number(segment.lease.tenantId)] || [] : [];
      const tenantContent = doc.querySelector('.tenant-content');
      prepareReportHeader(doc, segment ? 'Mietervorschau' : 'Vermieterübersicht · Mietverhältnisse und Leerstand');
-     doc.querySelector('.a4-footer').children[0].textContent = ['Vermieter/in', ...owner.slice(1,8)].filter(Boolean).join(' · ');
+     doc.querySelector('.a4-footer').children[0].textContent = ['Vermieter/in', contactName(owner), ...owner.slice(3,8)].filter(Boolean).join(' · ');
      doc.querySelector('.a4-footer').children[1].textContent = owner.slice(8,12).filter(Boolean).join(' · ');
      tenantContent.replaceChildren();
      const allocations = new Map(timeRelevantRows().map((row, index) => [row, positions[index]]));
      const targets = segment ? [[index, segment]] : timeline.entries();
      const billable = standardSections.filter(section => section.id === 'umlagefaehig');
+     let renderedParts = 0;
+     function startReportPart() {
+      if (renderedParts++) {
+       const part = document.createElement('div');
+       part.className = 'report-part-break';
+       part.append(doc.querySelector('.a4-head').cloneNode(true));
+       tenantContent.append(part);
+      }
+     }
      for (const [i, target] of targets) {
+      startReportPart();
       const totalCents = timelineCosts(positions, i);
       const periodStart = byId('wizardFrom').value, periodEnd = byId('wizardTo').value;
       const paidCents = target.lease ? advanceCents(target.lease,target.start,target.end) : null;
@@ -3749,7 +3769,13 @@ Mit freundlichen Grüßen
         result: (balance < 0 ? 'Ihr Guthaben beträgt ' : balance > 0 ? 'Ihre Nachzahlung beträgt ' : 'Der Saldo beträgt ') + germanMoney(Math.abs(balance) / 100) + '.'};
       }
      }
-     if (index < 0) appendPositionTables(tenantContent, standardSections.filter(section => section.id !== 'umlagefaehig'));
+     if (index < 0) {
+      startReportPart();
+      const period = timeline.length ? {start:timeline[0].start,end:timeline.at(-1).end} : null;
+      appendReportSummary(tenantContent, 'Vermieter/in', contactName(owner), period, null, null);
+      appendReportDistribution(tenantContent);
+      appendPositionTables(tenantContent, standardSections.filter(section => section.id !== 'umlagefaehig'));
+     }
      doc.querySelector('.a4-note').textContent = '';
      return statement;
     }
