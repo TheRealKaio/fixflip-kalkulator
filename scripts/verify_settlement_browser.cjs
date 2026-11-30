@@ -1,6 +1,8 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
+const path=require('node:path');
+const fixturePath = name => path.join(__dirname, 'fixtures', 'mieterabrechnung', name);
 (async()=>{
 const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
 try {
@@ -20,11 +22,12 @@ await page.addInitScript(()=>{
  }]));
  const contact=(role,name)=>[role,name,'Test','',name.toLowerCase()+'@example.test','','','','','','',''];
  localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({
- modelVersion:2,objects:[{id:'o',fields:{propertyName:'Testobjekt',propertyUnits:'1'}}],
+ modelVersion:2,objects:[{id:'o',fields:{propertyName:'Testobjekt',propertyUnits:'1'},allocationMapping:{'umlagefaehig|warmwasseraufbereitung':'Wohnfläche'},timeMapping:{'umlagefaehig|warmwasseraufbereitung':'review'}}],
  units:[{id:'u',objectId:'o',name:'1'}],
  leases:[{id:'a',unitId:'u',tenantId:'0',start:'2024-01-01',end:'2024-02-29',periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'10',heatingCosts:'5'}]},{id:'b',unitId:'u',tenantId:'1',start:'2024-04-01',end:'',periods:[{validFrom:'2024-04-01',coldRent:'600',operatingCosts:'20',heatingCosts:'10'}]}],
  fields:{objectName:'Testobjekt',reviewUnit:'1',wizardYear:'2024',wizardFrom:'2024-01-01',wizardTo:'2024-12-31',billingLandlord:'2'},
  rows:[['umlagefaehig',['Testkosten','Direktzuordnung','','','','366,00']],
+  ['umlagefaehig',['Warmwasseraufbereitung','Objektvorgabe','','','','0,00'],['position']],
   ['nicht_umlagefaehig',['Nur Vermieter','Direktzuordnung','20,00','','','20,00']]],
  contacts:[contact('Mieter/in','Anna'),contact('Mieter/in','Ben'),contact('Vermieter/in','Eva')],
  }));
@@ -52,19 +55,15 @@ await page.getByRole('button',{name:'＋ Anlagen hinzufügen',exact:true}).click
 const attachments = page.getByRole('dialog');
 await attachments.getByRole('combobox').selectOption('a');
 const pdfLibPath = process.env.IMMO_PDF_LIB;
-let attachmentBytes = Buffer.from('%PDF-1.4');
 if (pdfLibPath) {
  // Exercise PDF generation even when the optional hyphenation service is unavailable.
  await page.route('https://cdn.jsdelivr.net/npm/hyphen@1.10.6/**', route => route.abort());
- const fixture = await require(pdfLibPath).PDFDocument.create();
- fixture.addPage().drawText('PDF-Anlage Test');
- attachmentBytes = Buffer.from(await fixture.save());
  await page.route('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js', route =>
   route.fulfill({path:pdfLibPath,contentType:'application/javascript'}));
 }
-await attachments.locator('input[type=file]').setInputFiles(['Heizkosten.pdf','Bescheinigung.pdf'].map(name => ({
- name, mimeType:'application/pdf', buffer:attachmentBytes
-})));
+await attachments.locator('input[type=file]').setInputFiles(
+ ['heizkosten-2024-anna-test.pdf', 'wasser-2024-anna-test.pdf'].map(fixturePath)
+);
 await attachments.waitFor({state:'hidden'});
 assert.match(await page.locator('#heatingSelection').textContent(), /2 PDF-Anlagen gespeichert/);
 await page.locator('.wizard-step').nth(4).click();
@@ -102,8 +101,16 @@ await openArchived('Ben Test');
 assert.match(await body.textContent(),/Ben Test/);
 assert.doesNotMatch(await body.textContent(),/Anna Test/);
 await closeArchived();
+const restoreArchivedDraft=async (name='Anna Test')=>{
+ await page.locator('.wizard-step').nth(4).click();
+ page.once('dialog',dialog=>dialog.accept());
+ await archiveRow(name).getByRole('button',{name:'Abrechnung korrigieren'}).click();
+};
+assert.equal(await page.locator('.wizard-step.completed').count(),0);
+await restoreArchivedDraft();
 const position = page.locator('.review-position-row').first();
 await position.locator('.review-note').evaluate(input => { input.value = 'Hinweis aus der Belegprüfung'; });
+await page.locator('.wizard-step').nth(4).click();
 await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
 await openArchived('Vermieter gesamt');
@@ -112,12 +119,16 @@ assert.match(await body.textContent(), /Hinweis aus der Belegprüfung/);
 assert.match(await body.textContent(), /Nur Vermieter/);
 await closeArchived();
 const changePayment=async(name,value)=>{
+ await restoreArchivedDraft(name);
  await page.locator('.wizard-step').nth(3).click();
- await page.getByText('Tatsächliche Vorauszahlungen korrigieren',{exact:true}).click();
- const input=page.getByLabel('Vorauszahlungen '+name+' (€)',{exact:true});
+ const table=page.locator('.distribution-summary');
+ const input=table.getByRole('textbox',{name:'Geleistete Vorauszahlung für '+name+' in Euro',exact:true});
+ await input.waitFor({state:'visible'});
+ assert.ok(await input.inputValue(), 'Der vorgeschlagene Betrag soll vorausgefüllt sein');
  await input.fill(value);
- await input.locator('..').locator('xpath=following-sibling::button[1]').click();
- await page.locator('.wizard-step').nth(4).click();
+ assert.match(await input.getAttribute('class'), /payment-pending/);
+ await table.getByRole('button',{name:'Vorauszahlung für '+name+' übernehmen',exact:true}).click();
+ assert.equal(await page.locator('.wizard-step').nth(4).getAttribute('aria-selected'),'true');
 };
 await changePayment('Anna Test','12,50');
 await page.locator('#showPreview').click();
@@ -189,7 +200,9 @@ for (const [selector, size] of [['h1','31px'],['h2','19px'],['.a4-head p','15px'
 }
 await closeArchived();
 // Editing must load the archived positions, not the current transient form.
+await restoreArchivedDraft();
 await position.locator('.review-note').evaluate(input=>{input.value='Nicht gespeicherte Änderung';});
+await page.locator('.wizard-step').nth(4).click();
 page.once('dialog',dialog=>dialog.accept());
 await archiveRow('Anna Test').getByRole('button',{name:'Abrechnung korrigieren'}).click();
 assert.equal(await page.locator('.wizard-step[data-step="2"]').getAttribute('aria-selected'),'true');
@@ -197,7 +210,33 @@ assert.equal(await position.locator('.review-note').inputValue(),'Hinweis aus de
 await page.locator('.wizard-step').nth(4).click();
 await verifyPrint('Anna', 'Ben');
 await verifyDownload('Anna', 4);
-await changePayment('Ben Test','280,00');
+await page.locator('.wizard-step').nth(3).click();
+const benPayment = page.locator('.distribution-summary').getByRole('textbox', {
+ name: 'Geleistete Vorauszahlung für Ben Test in Euro', exact: true
+});
+await benPayment.fill('280');
+await benPayment.blur();
+assert.equal(await benPayment.inputValue(), '280,00');
+const paymentAlignment = await benPayment.evaluate(input => {
+ const row = input.closest('tr');
+ const message = row.nextElementSibling.querySelector('.mini');
+ const center = element => {
+  const box = element.getBoundingClientRect();
+  return box.top + box.height / 2;
+ };
+ return {
+  offsets: [row.cells[0], row.cells[1], row.cells[3]].map(cell => Math.abs(center(cell) - center(input))),
+  notice: message.textContent,
+  below: message.getBoundingClientRect().top >= input.getBoundingClientRect().bottom,
+  yellow: getComputedStyle(row.querySelector('.settlement-highlight')).backgroundColor,
+ };
+});
+assert.ok(paymentAlignment.offsets.every(offset => offset <= 1), JSON.stringify(paymentAlignment));
+assert.match(paymentAlignment.notice, /Abweichung vom Vorschlag/);
+assert.equal(paymentAlignment.below, true);
+assert.equal(paymentAlignment.yellow, 'rgb(246, 201, 68)');
+await page.locator('.wizard-step').nth(4).click();
+assert.equal(await page.locator('.wizard-step').nth(4).getAttribute('aria-selected'), 'true');
 await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
 await openArchived('Ben Test');
@@ -258,6 +297,8 @@ if (pdfLibPath) {
  });
  await send.click();
  assert.equal(sentRequests,1);
+ await restoreArchivedDraft('Ben Test');
+ await page.locator('.wizard-step').nth(4).click();
  await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
  await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
@@ -288,12 +329,14 @@ await page.getByRole('button',{name:'Schließen',exact:true}).filter({visible:tr
 assert.equal(await page.locator('#saveSettlementDraft, #previewReady').count(), 0);
 assert.equal(await page.getByRole('button',{name:'Abrechnung lokal speichern',exact:true}).count(), 0);
 const readDraft = () => page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+assert.equal((await readDraft()).fields.wizardYear, undefined);
+await restoreArchivedDraft();
 assert.equal((await readDraft()).fields.wizardYear, '2024');
 assert.equal((await readDraft()).rows[0][3].note, 'Hinweis aus der Belegprüfung');
 await page.locator('#reviewUnit').evaluate(input => { input.value = '2'; });
-page.once('dialog', dialog => dialog.dismiss());
 await page.locator('#showPreview').evaluate(button => button.click());
-assert.equal((await readDraft()).fields.reviewUnit, '2');
+assert.equal((await readDraft()).fields.reviewUnit, '1');
+assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
 await page.locator('#reviewUnit').evaluate(input => { input.value = '1'; });
 await page.locator('.wizard-step[data-step="2"]').click();
 // Verify navigation independently of responsive layout, so a rejected transition is not misdiagnosed as a CSS defect.
@@ -309,23 +352,27 @@ for(const width of [1440,768,390]){
 }
 await page.locator('.wizard-step').nth(0).click();
 await page.locator('.table-import-panel').waitFor({state:'hidden'});
+page.once('dialog', dialog => dialog.accept());
 await page.locator('input[accept=".xlsx,.csv"]').setInputFiles({
  name:'positionen.csv',mimeType:'text/csv',
- buffer:Buffer.from('Kostenposition;Verteilungsrelevanter Betrag;Ihr Betrag\nTestkosten;1.234,56;12,34'),
+ buffer:Buffer.from('Kostenposition;Verteilungsrelevanter Betrag;Ihr Betrag\nGrundsteuer;1.234,56;12,34'),
 });
 await page.locator('.table-import-panel').getByText('1 Datensätze erkannt', {exact:false}).waitFor();
 await page.getByText('Sichtbare auswählen').locator('input').check();
-page.once('dialog', dialog => dialog.accept());
 await page.getByRole('button',{name:'Import übernehmen',exact:true}).click();
+assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
+assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
 assert.ok(await page.locator('.review-result').evaluateAll(fields => fields.some(field => field.value === '12,34')));
 await page.route('http://localhost/ocr-test', route => route.fulfill({
  json: [{text:'Heizkostenabrechnung\nKeine Einzelabrechnung'}],
 }));
+page.once('dialog', dialog => dialog.accept());
 await page.locator('#wegUploadInput').setInputFiles({
  name:'beleg.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
 });
 await page.getByText('Keine eindeutig erkennbare Einzelabrechnung gefunden.',{exact:false}).waitFor();
-assert.ok(await page.locator('.review-result').evaluateAll(fields => fields.some(field => field.value === '12,34')));
+assert.equal(await page.locator('.review-position-row').count(),0);
+assert.equal(await page.locator('.wizard-step.completed').count(),0);
 await page.unroute('http://localhost/ocr-test');
 await page.route('http://localhost/ocr-test', route => route.fulfill({
  json: {},
@@ -334,22 +381,33 @@ await page.locator('#wegUploadInput').setInputFiles({
  name:'fehler.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
 });
 await page.getByText('fehler.pdf: Der Erkennungsdienst hat keine Seiten zurückgegeben.',{exact:false}).waitFor();
-assert.ok(await page.locator('.review-result').evaluateAll(fields => fields.some(field => field.value === '12,34')));
+assert.equal(await page.locator('.review-position-row').count(),0);
+assert.equal(await page.locator('.wizard-step.completed').count(),0);
 await page.unroute('http://localhost/ocr-test');
 await page.route('http://localhost/ocr-test', route => route.fulfill({
  json: [
-  {text:['Gesamtabrechnung', 'Umlagefähige Kosten', 'Grundsteuer 999,00 € Direktzuordnung 999,00 €']},
-  {text:['Einzelabrechnung', 'Wohnungsnummer: 1', 'Umlagefähige Kosten', 'Grundsteuer 84,50 € Direktzuordnung 84,50 €']},
+  {text:['Gesamtabrechnung', 'Umlagefähige Kosten', 'Grundsteuer 999,00 €']},
+  {text:[
+   'Einzelabrechnung', 'Wohnungsnummer: 1', 'Umlagefähige Kosten',
+   'Grundsteuer 350,00 € Direktzuordnung 350,00 €',
+   'Müllabfuhr 180,00 € Direktzuordnung 180,00 €',
+   'Gebäudeversicherung 240,00 € Direktzuordnung 240,00 €',
+   'Zwischensumme 770,00 €', 'Nicht umlagefähige Kosten',
+   'Hausverwaltung 300,00 € Direktzuordnung 300,00 €',
+   'Erhaltungsrücklage 500,00 € Direktzuordnung 500,00 €',
+   'Zwischensumme 800,00 €',
+  ]},
  ],
 }));
-page.once('dialog', dialog => dialog.accept());
-await page.locator('#wegUploadInput').setInputFiles({
- name:'einzelabrechnung.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
-});
-await page.getByText('1 von 2 Seiten ausgewertet. 1 Positionen übernommen.',{exact:false}).waitFor({state:'attached'});
+await page.locator('#wegUploadInput').setInputFiles(fixturePath('weg-jahresabrechnung-2024.pdf'));
+await page.getByText('1 von 2 Seiten ausgewertet. 5 Positionen übernommen.',{exact:false}).waitFor({state:'attached'});
 const importedAmounts = await page.locator('.review-money').evaluateAll(fields => fields.map(field => field.value));
-assert.ok(importedAmounts.includes('84,50'));
+for (const amount of ['350,00', '180,00', '240,00', '300,00', '500,00']) {
+ assert.ok(importedAmounts.includes(amount), 'Missing imported amount: ' + amount);
+}
 assert.ok(!importedAmounts.includes('999,00'));
+assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
+assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
 await page.locator('.settings-gear').click();
 const settings=page.locator('.settings-dialog');
 await settings.waitFor({state:'visible'});
@@ -426,6 +484,10 @@ const savedLetter = await page.evaluate(() => localStorage.getItem('nic-settleme
 assert.match(savedLetter, /data-letter-logo=/);
 assert.doesNotMatch(savedLetter, /data:image/);
 await settings.locator('.settings-close').click();
+await page.evaluate(() => {
+ const root=document.querySelector('[data-settlement]').shadowRoot;
+ for (const [id,value] of Object.entries({objectName:'WEG Importtest',billingObjectUnits:'1',billingLandlord:'2',wizardYear:'2024',wizardFrom:'2024-01-01',wizardTo:'2024-12-31'})) root.getElementById(id).value=value;
+});
 await page.locator('#reviewUnit').evaluate(input => {
  input.value = 'Manuell 2';
  input.dispatchEvent(new Event('input', {bubbles:true}));
@@ -548,6 +610,7 @@ try {
  });
  await manualPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await manualPage.locator('#billingLandlord').waitFor({state:'attached'});
+ assert.equal(await manualPage.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
  const billingError=manualPage.locator('#billingMasterStatus');
  for (const index of [2, 3]) {
   await manualPage.locator('.wizard-step').nth(index).click();
@@ -565,6 +628,7 @@ try {
   for(const [id,value] of Object.entries(values))root.getElementById(id).value=value;
  });
  await manualPage.locator('[data-panel="1"] [data-next]').click();
+ assert.match(await manualPage.locator('.wizard-step').nth(1).getAttribute('class'), /completed/);
  const rows=manualPage.locator('.review-position-row');
  await rows.first().waitFor({state:'attached'});
  assert.deepEqual(await rows.evaluateAll(nodes=>Object.fromEntries([...new Set(nodes.map(n=>n.dataset.category))].map(k=>[k,nodes.filter(n=>n.dataset.category===k).length]))),{umlagefaehig:21,nicht_umlagefaehig:11,ruecklage:1,einnahmen:5});
@@ -635,7 +699,11 @@ try {
  const removed=await rowByPosition('Gartenpflege');
  await removed.locator('.remove-position').click();
  await manualPage.locator('.wizard-step').nth(1).click();
- await manualPage.locator('#billingUnitArea').evaluate(el=>el.value='200');
+ await manualPage.locator('#billingUnitArea').evaluate(el=>{
+  el.value='200';
+  el.dispatchEvent(new Event('input',{bubbles:true}));
+ });
+ assert.doesNotMatch(await manualPage.locator('.wizard-step').nth(1).getAttribute('class'), /completed/);
  await manualPage.locator('[data-panel="1"] [data-next]').click();
  assert.equal(await rows.count(),37);
  assert.equal(await heating.locator('.review-money').inputValue(),'1.000,00'); // Saved currency values are normalized to German display format.
