@@ -266,8 +266,47 @@ Mit freundlichen Grüßen
     let manualTemplatePrepared=false;
     const wizardSteps=[...root.querySelectorAll('.wizard-step')];
     const wizardPanels=[...root.querySelectorAll('.wizard-panel')];
+    const completedSteps = new Set();
+    const completionMarks = wizardSteps.map(button => {
+     const mark = document.createElement('i');
+     mark.className = 'wizard-completion-mark';
+     mark.setAttribute('aria-label', 'Erledigt');
+     mark.textContent = '✓';
+     mark.hidden = true;
+     button.append(mark);
+     return mark;
+    });
+    function renderWizardCompletion() {
+     wizardSteps.forEach((button, index) => {
+      const complete = completedSteps.has(index);
+      button.classList.toggle('completed', complete);
+      completionMarks[index].hidden = !complete;
+     });
+    }
+    function completeWizardStep(index) {
+     completedSteps.add(index);
+     renderWizardCompletion();
+    }
+    function invalidateWizardSteps(from) {
+     for (const index of completedSteps) if (index >= from) completedSteps.delete(index);
+     renderWizardCompletion();
+    }
+    wizardPanels.slice(1, 4).forEach((panel, offset) => {
+     for (const event of ['input', 'change']) {
+      panel.addEventListener(event, () => invalidateWizardSteps(offset + 1));
+     }
+    });
     function setWizardStep(index, moveFocus=false){
-     if (index === 4 && activeWizardStep === 3 && !savePaymentEditors()) return;
+     if (index === 4 && activeWizardStep === 3) {
+      if (!savePaymentEditors()) return;
+      const timeline = billingTimeline();
+      const positions = timeline?.length ? yearlyPositions(timeline) : [];
+      if (positions.length && positions.every(position => position.shares)
+          && timeline.some(segment => segment.lease)
+          && timeline.every(({lease,start,end}) => !lease || advanceCents(lease,start,end) !== null)) {
+       completeWizardStep(3);
+      }
+     }
      if (activeWizardStep === 2 && index >= 3 && !saveReviewedPositions()) return;
      activeWizardStep=Math.max(0,Math.min(4,index));
      if(activeWizardStep!==4)previewOverlay.classList.remove('open');
@@ -303,6 +342,7 @@ Mit freundlichen Grüßen
      if(mode==='manual'){
       if(detailsHint)detailsHint.textContent='Gib Objekt, Abrechnungsjahr und Wohnung ein. Gehe anschließend zu den Kostenpositionen.';
       if(positionHint){positionHint.textContent='';positionHint.hidden=true;}
+      completeWizardStep(0);
       setWizardStep(1,moveFocus);
      }else{
       if(detailsHint)detailsHint.textContent='Nach dem Einlesen werden eindeutig erkannte Angaben vorgeschlagen. Eine unsichere Wohnungszuordnung wird zur Bestätigung angezeigt; weitere Einheiten werden nicht angelegt.';
@@ -312,7 +352,7 @@ Mit freundlichen Grüßen
     }
     root.getElementById('wegUploadButton')?.addEventListener('click',()=>{setEntryMode('upload');root.getElementById('wegUploadInput')?.click()});
     const startManual = (moveFocus = true) => setEntryMode('manual', moveFocus);
-    root.getElementById('startManual')?.addEventListener('click', () => startManual());
+    root.getElementById('startManual')?.addEventListener('click', () => { if (beginBillingIntake()) startManual(); });
     // The OCR handler alone controls the selected-file lifecycle and wizard navigation.
     root.getElementById('heaterUpload')?.addEventListener('click',()=>openHeatingDialog());
     function showBillingMasterError(){
@@ -323,27 +363,61 @@ Mit freundlichen Grüßen
      status.focus({preventScroll:true});
      status.scrollIntoView({block:'center'});
     }
-    wizardSteps.forEach(button=>button.addEventListener('click',()=>{
-      const next=Number(button.dataset.step);
-      // Opening the saved-settlement archive must not require new billing master data.
-      if(entryMode==='manual'&&next>=2&&next<4&&!manualTemplatePrepared&&!reviewRows().length){
-       if(!saveBillingMasterData()){showBillingMasterError();return;}
-       setWizardStep(2);
+    function validBillingPeriod() {
+     const from = dateDay(byId('wizardFrom').value), to = dateDay(byId('wizardTo').value);
+     return Number.isFinite(from) && Number.isFinite(to) && to >= from && to - from <= 3660;
+    }
+    function checkWizardInputs(destination) {
+     const hasPositions = reviewRows().some(row => {
+      const [, , total, , , amount] = valuesOf(row);
+      return total.trim() || amount.trim();
+     });
+     if (entryMode !== 'manual' && !hasPositions && !byId('objectName').value.trim() && !byId('reviewUnit').value.trim()) {
+      setWizardStep(0, true);
+      importStatus.textContent = 'Bitte lade einen Beleg hoch oder wähle „Manuell erfassen“.';
+      importStatus.tabIndex = -1;
+      importStatus.focus();
+      return false;
+     }
+     const needsMasterData = !billingUnitRecord() || !byId('billingLandlord').value;
+     if (destination >= 2 && needsMasterData && !saveBillingMasterData()) {
+      showBillingMasterError();
+      return false;
+     }
+     if (destination >= 2 && !validBillingPeriod()) {
+      byId('billingMasterStatus').textContent = 'Bitte gib einen gültigen Abrechnungszeitraum ein.';
+      showBillingMasterError();
+      byId('wizardFrom').focus();
+      return false;
+     }
+     if (destination >= 3 && !hasPositions) {
+      setWizardStep(2, true);
+      const status = byId('positionReviewStatus');
+      status.textContent = 'Bitte erfasse mindestens eine Kostenposition.';
+      status.focus();
+      return false;
+     }
+     if (destination >= 2 && activeWizardStep === 1 && !needsMasterData) {
+      refreshPositionAllocations();
+      if (!saveDraft(byId('billingMasterStatus'), '')) {
+       showBillingMasterError();
+       return false;
       }
-      setWizardStep(next);
-     }));
-    root.querySelectorAll('[data-next]').forEach(button=>button.addEventListener('click',()=>{
-     if(!entryMode&&activeWizardStep===0)setEntryMode('upload');
-     else if(activeWizardStep===1&&!saveBillingMasterData())showBillingMasterError();
-     else setWizardStep(activeWizardStep+1,true);
+     }
+     if (destination >= 2) completeWizardStep(1);
+     return true;
+    }
+    wizardSteps.forEach(button => button.addEventListener('click', () => {
+     const next = Number(button.dataset.step);
+     if (next > activeWizardStep && next < 4 && !checkWizardInputs(next)) return;
+     setWizardStep(next);
+    }));
+    root.querySelectorAll('[data-next]').forEach(button => button.addEventListener('click', () => {
+     const next = activeWizardStep + 1;
+     if (next === 4 || checkWizardInputs(next)) setWizardStep(next, true);
     }));
     root.querySelectorAll('[data-prev]').forEach(button=>button.addEventListener('click',()=>{
-     if (entryMode === 'manual' && activeWizardStep === 1) {
-      entryMode = '';
-      setWizardStep(0, true);
-
-     }
-     else setWizardStep(activeWizardStep-1,true);
+     setWizardStep(activeWizardStep-1,true);
     }));
     const standardSections=[
      {id:'umlagefaehig',title:'Umlagefähige Kosten',positions:['Heizung – Grundkosten','Heizung – Verbrauchskosten','Warmwasser – Grundkosten','Warmwasser – Verbrauchskosten','Grundsteuer','Hausmeister','Gartenpflege','Winterdienst','Gebäudereinigung','Glasreinigung','Gebäudeversicherung','Haftpflichtversicherung','Beleuchtung','Breitbandkabelgebühren','Entwässerung','Straßenreinigung','Müllgebühren','Rauchmelderservice','Wartung Rauchabzug','Ungezieferbekämpfung','Heiz- und Wasserkosten']},
@@ -574,6 +648,7 @@ Mit freundlichen Grüßen
       status.focus();
       return false;
      }
+     completeWizardStep(2);
      reviewedFields.forEach(input => input.closest('td')?.querySelector('.confirm-review-field')?.remove());
      return true;
     }
@@ -636,7 +711,7 @@ Mit freundlichen Grüßen
      const sectionToggle=event.target.closest('[data-toggle-position-section]');
      if(sectionToggle){setPositionSectionExpanded(sectionToggle.dataset.togglePositionSection,sectionToggle.getAttribute('aria-expanded')!=='true');return}
      const removeButton=event.target.closest('.remove-position');
-     if(removeButton){removeButton.closest('.review-position-row')?.remove();updateSubtotals();return}
+     if(removeButton){invalidateWizardSteps(2);removeButton.closest('.review-position-row')?.remove();updateSubtotals();return}
      const button=event.target.closest('[data-add-position]');if(!button)return;
      const sectionId=button.dataset.addPosition;
      setPositionSectionExpanded(sectionId,true);
@@ -1007,7 +1082,31 @@ Mit freundlichen Grüßen
      for(const fields of Object.values(balanceFields))for(const {input} of fields)input.value='';
      byId('heatingSelection').textContent='';byId('billingMasterStatus').textContent='';tenantContent.replaceChildren();previewOverlay.classList.remove('open');refreshBillingChoices();renderBillingContacts();updateBalance();
     }
-    function confirmReplaceBilling(){return !reviewRows().some(row=>valuesOf(row).slice(2).some(value=>value.trim()))&&!byId('objectName').value&&!byId('reviewUnit').value&&!byId('wizardYear').value&&!byId('tenantContact').value&&!byId('billingLandlord').value||window.confirm('Die bisherigen Angaben und Positionen des aktuellen Entwurfs werden durch den neuen Beleg ersetzt. Gespeicherte Stammdaten und archivierte Abrechnungen bleiben erhalten. Fortfahren?');}
+    function resetActiveBilling() {
+     const previousPayments = settlementPayments;
+     settlementPayments = {...previousPayments};
+     const unit = billingUnitRecord();
+     for (const lease of savedLeases) {
+      if (lease.unitId === unit?.id) delete settlementPayments[settlementPaymentKey(lease)];
+     }
+     if (!saveDraft(notes, '', true)) {
+      settlementPayments = previousPayments;
+      return false;
+     }
+     clearImportTransient();
+     byId('wegUploadInput').value = '';
+     clearBillingImportDraft();
+     byId('positionReviewStatus').textContent = '';
+     byId('timeDistribution').replaceChildren();
+     paymentEditors.clear();
+     entryMode = '';
+     invalidateWizardSteps(0);
+     return true;
+    }
+    function beginBillingIntake() {
+     return !ocrRunning && confirmReplaceBilling() && resetActiveBilling();
+    }
+    function confirmReplaceBilling(){return !reviewRows().some(row=>valuesOf(row).slice(2).some(value=>value.trim()))&&!byId('objectName').value&&!byId('reviewUnit').value&&!byId('wizardYear').value&&!byId('tenantContact').value&&!byId('billingLandlord').value||window.confirm('Die bisherigen Angaben und Positionen des aktuellen Entwurfs werden für den neuen Vorgang zurückgesetzt. Gespeicherte Stammdaten und archivierte Abrechnungen bleiben erhalten. Fortfahren?');}
     const importStatus = byId('uploadSelection');
     const ocrText = document.createElement('details');
     ocrText.innerHTML = '<summary>Erkannten Belegtext ansehen</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>';
@@ -1026,7 +1125,7 @@ Mit freundlichen Grüßen
      return engineScript;
     }
     async function readWegFiles(files){
-     if (ocrRunning || !files.length) return;
+     if (!files.length || !beginBillingIntake()) return;
      root.querySelector('[data-page="abrechnung"]').click();
      setEntryMode('upload');setWizardStep(0,true);
      clearImportTransient();
@@ -1119,14 +1218,9 @@ Mit freundlichen Grüßen
        return;
       }
       if (!extracted.length) {
-       importStatus.textContent = 'Keine eindeutigen Kostenpositionen erkannt. Der bisherige Entwurf bleibt erhalten.';
+       importStatus.textContent = 'Keine eindeutigen Kostenpositionen erkannt. Bitte prüfe den erkannten Belegtext.';
        return;
       }
-      if (!confirmReplaceBilling()) {
-       importStatus.textContent = 'Übernahme abgebrochen. Der bisherige Entwurf bleibt erhalten.';
-       return;
-      }
-      clearBillingImportDraft();
       if (units.length === 1 && !byId('reviewUnit').value) byId('reviewUnit').value = units[0];
       const year = recognized.match(/01\.01\.(20\d{2})\s*[-–]\s*31\.12\.\1/);
       if (year && !byId('wizardYear').value) { byId('wizardYear').value = year[1]; syncBillingPeriodFields(); }
@@ -1169,9 +1263,19 @@ Mit freundlichen Grüßen
       if(rejectedNames.length)importStatus.textContent+=' '+rejectedNames.length+' Kostenzeilen mit unklarer Bezeichnung nicht übernommen. Bitte im erkannten Belegtext prüfen.';
       if(conflicts)importStatus.textContent+=' '+conflicts+' abweichende oder mehrdeutige Verteilerschlüssel bitte prüfen; manuelle Vorgaben bleiben erhalten.';
       if(imported)readBalanceReferences(recognized);
-      if(imported&&selectedObject){const status=document.createElement('span');if(!saveDraft(status,'')){selectedObject.allocationMapping=previousMapping;selectedObject.allocationSources=previousSources;importStatus.textContent+=' Objektzuordnungen konnten nicht gespeichert werden.';}else if(byId('keyObjectSelect').value===selectedObject.id)loadObjectMappings();}
+      let saved = false;
+      if(imported&&selectedObject){const status=document.createElement('span');saved=saveDraft(status,'');if(!saved){selectedObject.allocationMapping=previousMapping;selectedObject.allocationSources=previousSources;importStatus.textContent+=' Objektzuordnungen konnten nicht gespeichert werden.';}else if(byId('keyObjectSelect').value===selectedObject.id)loadObjectMappings();}
       if(imported&&!selectedObject)importStatus.textContent+=' Kein gespeichertes Objekt ausgewählt: erkannte Schlüssel gelten zunächst nur für diese Abrechnung.';
-      if (imported) setWizardStep(1,true);
+      if (imported) {
+       if (!selectedObject) {
+        saved = saveDraft(notes, '');
+        if (!saved) importStatus.textContent += ' ' + notes.textContent;
+       }
+       if (saved) {
+        completeWizardStep(0);
+        setWizardStep(1,true);
+       }
+      }
      } catch (error) {
       importStatus.textContent = 'Beleg konnte nicht gelesen werden: ' + error.message;
      } finally {
@@ -1479,6 +1583,8 @@ Mit freundlichen Grüßen
      const unit=savedUnits.find(u=>u.id===current.unitId&&u.objectId===current.objectId);
      if(!unit||archiveEditData(unit).master!==data.master){window.alert('Die zugehörigen Objekt-, Wohnungs- oder Mietvertragsdaten haben sich geändert. Bitte prüfe die Stammdaten, bevor du diese historische Abrechnung korrigierst.');return;}
      if(!window.confirm('Gespeicherte Abrechnung zur Bearbeitung laden? Der aktuelle Erfassungsstand wird ersetzt. Die gespeicherten Abrechnungen bleiben bis zur erneuten Erstellung unverändert.'))return;
+     invalidateWizardSteps(0);
+     completeWizardStep(0);
      root.querySelector('[data-page="abrechnung"]').click();
      archiveDetail.hidden=true;
      previewOverlay.classList.remove('open');
@@ -2591,14 +2697,14 @@ Mit freundlichen Grüßen
      renderUnits();renderBillingContacts();return true;
     }
     let settlementPayments = {};
-    function saveDraft(status, message) {
+    function saveDraft(status, message, resetBilling = false) {
      try {
       if(modelBlocked){status.textContent='Altdatenkonflikt: Speicherung gesperrt. Bitte Daten prüfen.';return false;}
       localStorage.setItem(storageKey, JSON.stringify({
-       modelVersion:2, objects:savedObjects, leases:savedLeases, settlementPayments, manualTemplatePrepared,
-       fields: Object.fromEntries(draftFields.filter(field=>!field.id.startsWith('objectPositionKey')).map(field => [field.id, field.value])),
-       references: Object.fromEntries(Object.entries(balanceFields).map(([key, fields]) => [key, fields.map(field => field.input.value)])),
-       contacts, units: savedUnits, rows: reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),ocrOriginal:row.dataset.ocrOriginal||'',ocrInitial:row.dataset.ocrInitial||'',note:row.querySelector('.review-note').value.trim(),autoFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.autoValue!==undefined),manualFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.manualValue),calculated:row.querySelector('.review-result').dataset.calculated==='true'}])
+       modelVersion:2, objects:savedObjects, leases:savedLeases, settlementPayments, manualTemplatePrepared: !resetBilling && manualTemplatePrepared,
+       fields: Object.fromEntries(draftFields.filter(field=>!field.id.startsWith('objectPositionKey') && (!resetBilling || !field.closest('#abrechnung'))).map(field => [field.id, field.value])),
+       references: resetBilling ? {} : Object.fromEntries(Object.entries(balanceFields).map(([key, fields]) => [key, fields.map(field => field.input.value)])),
+       contacts, units: savedUnits, rows: resetBilling ? [] : reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),ocrOriginal:row.dataset.ocrOriginal||'',ocrInitial:row.dataset.ocrInitial||'',note:row.querySelector('.review-note').value.trim(),autoFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.autoValue!==undefined),manualFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.manualValue),calculated:row.querySelector('.review-result').dataset.calculated==='true'}])
       }));
       status.textContent = message;
       return true;
@@ -2866,7 +2972,7 @@ Mit freundlichen Grüßen
       const updates = [];
       for(const d of data){
        const name = normalizedLabel(d.position);
-       const matches = reviewRows().filter(row=>normalizedLabel(valuesOf(row)[0])===name);
+       const matches = standardSections.filter(section => section.positions.some(label => normalizedLabel(label) === name));
        if(matches.length!==1 || seen.has(name)){
         status.textContent='Unbekannte, doppelte oder nicht eindeutige Kostenposition: '+d.position+'.';
         return;
@@ -2878,11 +2984,11 @@ Mit freundlichen Grüßen
         status.textContent='Ungültiger Betrag oder Verteiler für '+d.position+'.';
         return;
        }
-       updates.push({row:matches[0],values:d.key ? {...values,key:d.key} : values});
+       updates.push({section:matches[0],name:d.position,values:d.key ? {...values,key:d.key} : values});
       }
-      if (updates.some(({row,values})=>Object.keys(values).some(key=>row.querySelector('.review-'+key).value && ['money','result'].includes(key))) &&
-       !window.confirm('Bereits erfasste Beträge für die ausgewählten Positionen ersetzen?')) return;
-      for(const {row,values} of updates){
+      for(const {section,name,values} of updates){
+       const row = insertPosition(section.id, name);
+       setPositionSectionExpanded(section.id, true);
        for(const [key,value] of Object.entries(values)){
         const field=row.querySelector('.review-'+key);field.value=value;
         if(key==='base'||key==='share'){delete field.dataset.autoValue;field.dataset.manualValue='true';}
@@ -2893,7 +2999,8 @@ Mit freundlichen Grüßen
        }
        else delete row.querySelector('.review-result').dataset.calculated;
       }
-      updateSubtotals();clearImportTransient();setWizardStep(2,true);return;
+      updateSubtotals();if(!saveDraft(status,''))return;
+      clearImportTransient();completeWizardStep(0);setWizardStep(1,true);return;
      }
      if(!assignment){st.assignmentStatus=status;chooseImportTargets(st,data,chosen);return;}
      if(JSON.stringify(chosen)!==JSON.stringify(assignment.chosen)){status.textContent='Auswahl wurde geändert. Bitte erneut zuordnen.';return;}
@@ -2941,11 +3048,14 @@ Mit freundlichen Grüßen
       for(const [source,target] of objectFields)byId(target).value=o.fields[source]||'';
       for(const [id,value] of Object.entries({reviewUnit:unit.name,unitLocation:unit.floor,billingUnitArea:unit.area,billingUnitShare:unit.share,tenantContact:lease.tenantId}))byId(id).value=value||'';
       if(st.year)byId('wizardYear').value=st.year;syncBillingPeriodFields();refreshBillingChoices();renderBillingContacts();
-      clearImportTransient();setWizardStep(1,true);
-     }else{clearImportTransient();importStatus.textContent=added+' neue Mietverhältnisse übernommen. Bestehende Datensätze wurden geprüft.';}
+     }
+     clearImportTransient();
+     importStatus.textContent=added+' neue Mietverhältnisse übernommen. Bestehende Datensätze wurden geprüft.';
+     completeWizardStep(0);
+     setWizardStep(1,true);
     }
     importFile.addEventListener('change',async()=>{
-     const file=importFile.files[0];importFile.value='';if(!file||ocrRunning)return;
+     const file=importFile.files[0];importFile.value='';if(!file||!beginBillingIntake())return;
      clearImportTransient();const generation=tableImportGeneration;
      setEntryMode('upload');importPanel.hidden=false;importPanel.textContent='Datei wird eingelesen …';
      try{
@@ -3970,6 +4080,7 @@ Mit freundlichen Grüßen
       localStorage.setItem(archiveKey,JSON.stringify(next));
       settlementArchive=next;
      } catch(error) {window.alert(error.message||'Die Abrechnungen konnten nicht gespeichert werden.');return false;}
+     if (!resetActiveBilling()) window.alert('Die Vorschau ist gespeichert. Der Browser konnte den aktiven Arbeitsstand nicht zurücksetzen.');
      previewOverlay.classList.remove('open');
      archiveDetail.hidden=true;
      renderSettlementList();
@@ -3981,15 +4092,11 @@ Mit freundlichen Grüßen
     previewModes.append(action('Vermietervorschau', () => { landlordMode = true; fillPreview(); }));
     previewModes.firstElementChild.addEventListener('click', () => { landlordMode = false; fillPreview(); });
     async function openSettlementPreview(leaseId) {
-     // Existing drafts already have positions; do not require new master-data registration.
-     if(entryMode==='manual'&&!manualTemplatePrepared&&!reviewRows().length){
-      if(!saveBillingMasterData()){
-       saveDraft(notes, '');
-       showBillingMasterError();
-       return;
-      }
-      prepareManualTemplate();
-      refreshPositionAllocations();
+     if (!checkWizardInputs(3)) return;
+     if (!saveReviewedPositions()) {
+      setWizardStep(2, true);
+      byId('positionReviewStatus').focus();
+      return;
      }
      archiveDetail.hidden=true;
      refreshPositionAllocations();
@@ -4918,6 +5025,8 @@ Mit freundlichen Grüßen
       .import-assignment-dialog [role=status]{color:var(--nic-red)}
 
 
+      #abrechnung .wizard-step.completed{position:relative;background:#e7f4eb;border-color:#a9cfb4;color:var(--nic-ink)}
+      .wizard-completion-mark{position:absolute;inset-block-start:4px;inset-inline-end:6px;font-style:normal;color:var(--nic-green)}
       .step-heading-actions .back-step:focus-visible{outline:2px solid var(--nic-green);outline-offset:2px}
       .wizard-panel .step-heading button[data-next],.wizard-panel .step-heading #showPreview{
         box-sizing:border-box;width:var(--nic-next-width);min-width:0;max-width:100%;flex:0 0 auto;
