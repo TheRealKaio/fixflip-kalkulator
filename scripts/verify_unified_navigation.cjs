@@ -379,7 +379,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      await page.waitForURL('http://localhost/nebenkostenabrechnung/?modus=manuell');
      const objectSummary=module.locator('summary').filter({hasText:'1. Objekt'});
      await objectSummary.waitFor({state:'visible'});
-     assert.equal(await module.locator('iframe, header, .footer').count(),0,'Settlement uses the outer header and footer');
+     assert.equal(await module.locator('iframe:not(.letter-live-preview iframe), header, .footer').count(),0,'Settlement uses the outer header and footer');
      assert(await module.locator('[data-panel="1"] h3').evaluate(el=>el.getRootNode().activeElement===el),'Manual entry focuses the next step');
      await objectSummary.click();
      await module.locator('#wizardYear').fill('2025');
@@ -408,23 +408,29 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      for(const id of sectionIds){
       const toggle=module.locator('[data-toggle-position-section="'+id+'"]');
       const rows=module.locator('.review-position-row[data-category="'+id+'"]');
-      assert.equal(await toggle.getAttribute('aria-expanded'),'false','Cost group starts collapsed: '+id);
+      const initiallyExpanded=id==='umlagefaehig';
+      assert.equal(await toggle.getAttribute('aria-expanded'),String(initiallyExpanded),'Initial cost group state: '+id);
+      const originalCount=await rows.count();
+      assert(originalCount>0,'Standard positions are populated: '+id);
+      if(initiallyExpanded)await toggle.click();
       assert.equal(await rows.first().isVisible(),false,'Collapsed cost rows are hidden: '+id);
       assert(await grand.isVisible(),'Grand total remains visible');
       await toggle.click();
       assert.equal(await toggle.getAttribute('aria-expanded'),'true');
-      assert.equal(await rows.count(),0,'No empty standard rows: '+id);
       await module.locator('[data-add-position="'+id+'"]').click();
-      assert(await rows.first().isVisible(),'Added cost row visible: '+id);
-      await rows.first().locator('.review-position').fill(id==='umlagefaehig'?'Hausmeister':'Testposition');
-      await rows.first().locator('.remove-position').click();
+      assert.equal(await rows.count(),originalCount+1);
+      const added=rows.last();
+      assert(await added.isVisible(),'Added cost row visible: '+id);
+      await added.locator('.review-position').fill('Testposition');
+      await added.locator('.remove-position').click();
+      assert.equal(await rows.count(),originalCount);
       await toggle.click();
       assert.equal(await rows.first().isVisible(),false,'Cost rows collapse: '+id);
      }
      const firstToggle=module.locator('[data-toggle-position-section="umlagefaehig"]');
      await firstToggle.click();
      await module.locator('[data-add-position="umlagefaehig"]').click();
-     const row=module.locator('.review-position-row').first();
+     const row=module.locator('.review-position-row[data-category="umlagefaehig"]').last();
      await row.locator('.review-position').fill('Hausmeister');
      await row.locator('.review-money').fill('125,50');
      await row.locator('.review-base').fill('100,00');
@@ -439,10 +445,42 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      assert.equal(await row.locator('.review-money').inputValue(),'125,50','Collapsing preserves entered amount');
      assert.equal(await row.locator('.review-result').inputValue(),'25,10');
      await module.locator('[data-panel="2"] [data-next]').click();
-     await module.locator('[data-panel="3"] [data-next]').click();
+     // Register the lease explicitly in the fixture: the billing wizard creates only object/unit.
+     // Persist the edited positions before reloading to register the fixture lease.
+     const positionDraft=await module.locator('.review-position-row').evaluateAll(rows=>rows.map(row=>[
+      row.dataset.category,
+      ['position','key','money','base','share','result'].map(name=>row.querySelector('.review-'+name).value),
+      [],{basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),note:row.querySelector('.review-note').value,manualFields:['base','share'],calculated:row.querySelector('.review-result').dataset.calculated==='true'}
+     ]));
+     const draft=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+     const unit=draft.units.find(u=>u.name==='Wohnung 2');
+     const tenantId=draft.fields.tenantContact;
+     assert(unit&&tenantId!=='','Billing master data saved');
+     await page.evaluate(({unit,tenantId,positionDraft})=>{
+      const key='nic-settlement-draft-v1',data=JSON.parse(localStorage.getItem(key));
+      data.rows=positionDraft;
+      data.leases.push({id:'navigation-test-lease',unitId:unit.id,tenantId,start:'2025-01-01',end:'',periods:[{validFrom:'2025-01-01',coldRent:'0',operatingCosts:'0',heatingCosts:'0'}]});
+      localStorage.setItem(key,JSON.stringify(data));
+     },{unit,tenantId,positionDraft});
+     await page.reload();
+     await module.locator('.wizard-step').nth(4).click();
+     assert(await module.locator('.review-money').evaluateAll(inputs=>inputs.some(input=>input.value==='125,50')),'Edited cost survived fixture reload');
+     const errorsDuringCreation=[];
+     const handleCreationDialog=async dialog=>{errorsDuringCreation.push(dialog.message());await dialog.dismiss();};
+     page.on('dialog',handleCreationDialog);
      await module.locator('#showPreview').click();
-     await module.locator('#printPreview').waitFor({state:'visible'});
-     assert(await module.locator('#printPreview').evaluate(el=>getComputedStyle(el).position==='static'&&getComputedStyle(el).overflowY==='visible'),'Screen preview grows in the page flow');
+     page.off('dialog',handleCreationDialog);
+     assert.deepEqual(errorsDuringCreation,[],'Settlement creation blocked: '+errorsDuringCreation.join('; '));
+     const archived=module.locator('.settlement-archive-row');
+     await archived.filter({hasText:'Testmieter'}).waitFor({state:'visible'});
+     assert.equal(await archived.count(),2,'Owner and tenant archived together');
+     assert.equal(await module.locator('#printPreview').isVisible(),false,'No separate transient preview');
+     const tenantRow=archived.filter({hasText:'Testmieter'});
+     await tenantRow.getByRole('button',{name:'Vorschau öffnen'}).click();
+     const detail=module.locator('.settlement-archive').filter({has:page.getByRole('button',{name:'Schließen',exact:true})});
+     await detail.waitFor({state:'visible'});
+     assert(await detail.locator('.tenant-doc').isVisible(),'Stored settlement is visible');
+     assert(await detail.evaluate(el=>getComputedStyle(el).position==='static'&&getComputedStyle(el).overflowY==='visible'),'Screen preview grows in the page flow');
      await page.evaluate(()=>{
       const open=window.open.bind(window);
       window.open=(...args)=>{
@@ -452,7 +490,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
       };
      });
      const popup=page.waitForEvent('popup');
-     await module.locator('#printPreviewButton').click();
+     await tenantRow.getByRole('button',{name:'Abrechnung drucken'}).click();
      const printed=await popup;
      try {
       await printed.emulateMedia({media:'print'});
@@ -463,8 +501,8 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      } finally {
       await printed.close();
      }
-     await module.locator('#closePreview').click();
-     await module.locator('#printPreview').waitFor({state:'hidden'});
+     await detail.getByRole('button',{name:'Schließen',exact:true}).click();
+     await detail.waitFor({state:'hidden'});
     }
     assert.equal(await page.locator('link[href*="calculator-typography"]').count(),1,'Shared typography missing on '+routeName);
     await page.waitForFunction(()=>NICSettings.ready&&document.querySelector('.hero.nic-fixed-header'));
