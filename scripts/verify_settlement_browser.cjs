@@ -149,7 +149,7 @@ async function verifyPrint(tenant, otherTenant) {
   assert.equal(await report.locator('.a4-meta').count(), 0);
   assert.match(await report.textContent(), /Aufteilung der Gesamtkosten/);
   assert.match(await report.textContent(), /Zwischensumme.*Gesamtsumme/s);
-  assert.equal(await report.locator('.a4-table th').first().evaluate(el => getComputedStyle(el).fontSize), '15px');
+  assert.equal(await report.locator('.a4-table th').first().evaluate(el => getComputedStyle(el).fontSize), '16px');
   assert.match(await report.textContent(), /Abrechnungszeitraum:.*Anzahl Tage: (60|275)/);
   assert.deepEqual(await report.locator('.a4-table th').allTextContents(),
    ['Position','Hinweis','Verteilerschlüssel','Gesamtbetrag','Gesamtverteiler','Ihr Anteil','Ihr Betrag']);
@@ -173,18 +173,25 @@ async function verifyDownload(tenant, pages) {
 }
 await page.evaluate(() => {
  const layout = document.createElement('style');
- layout.textContent = ':root{--nic-body-font-family:serif;--nic-h1-font-size:31px;--nic-h2-font-size:19px;--nic-subtext-font-size:15px}';
+ layout.textContent = ':root{--nic-body-font-family:serif;--nic-h1-font-size:31px;--nic-h2-font-size:19px;--nic-subtext-font-size:15px;--nic-hint-font-size:16px}';
  document.head.append(layout);
 });
 await openArchived('Anna Test');
 const report = page.locator('.settlement-archive .settlement-report');
-for (const [selector, size] of [['h1','31px'],['h2','19px'],['.a4-head p','15px'],['.a4-table th','15px'],['.a4-table td','15px']]) {
+for (const [selector, size] of [['h1','31px'],['h2','19px'],['.a4-head p','15px'],['.a4-table th','16px'],['.a4-table td','16px']]) {
  assert.deepEqual(await report.locator(selector).first().evaluate(el => {
   const {fontSize,fontFamily} = getComputedStyle(el);
   return [fontSize,fontFamily];
  }), [size,'serif']);
 }
 await closeArchived();
+// Editing must load the archived positions, not the current transient form.
+await position.locator('.review-note').evaluate(input=>{input.value='Nicht gespeicherte Änderung';});
+page.once('dialog',dialog=>dialog.accept());
+await archiveRow('Anna Test').getByRole('button',{name:'Abrechnung korrigieren'}).click();
+assert.equal(await page.locator('.wizard-step[data-step="2"]').getAttribute('aria-selected'),'true');
+assert.equal(await position.locator('.review-note').inputValue(),'Hinweis aus der Belegprüfung');
+await page.locator('.wizard-step').nth(4).click();
 await verifyPrint('Anna', 'Ben');
 await verifyDownload('Anna', 4);
 await changePayment('Ben Test','280,00');
