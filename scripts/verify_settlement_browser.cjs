@@ -111,11 +111,14 @@ assert.match(await body.textContent(), /Nur Vermieter/);
 await closeArchived();
 const changePayment=async(name,value)=>{
  await page.locator('.wizard-step').nth(3).click();
- await page.getByText('Tatsächliche Vorauszahlungen korrigieren',{exact:true}).click();
- const input=page.getByLabel('Vorauszahlungen '+name+' (€)',{exact:true});
+ const table=page.locator('.distribution-summary');
+ const input=table.getByRole('textbox',{name:'Geleistete Vorauszahlung für '+name+' in Euro',exact:true});
+ await input.waitFor({state:'visible'});
+ assert.ok(await input.inputValue(), 'Der vorgeschlagene Betrag soll vorausgefüllt sein');
  await input.fill(value);
- await input.locator('..').locator('xpath=following-sibling::button[1]').click();
- await page.locator('.wizard-step').nth(4).click();
+ assert.match(await input.getAttribute('class'), /payment-pending/);
+ await table.getByRole('button',{name:'Vorauszahlung für '+name+' übernehmen',exact:true}).click();
+ assert.equal(await page.locator('.wizard-step').nth(4).getAttribute('aria-selected'),'true');
 };
 await changePayment('Anna Test','12,50');
 await page.locator('#showPreview').click();
