@@ -261,11 +261,13 @@ Mit freundlichen Grüßen
     root.getElementById('closeObjectDetail')?.addEventListener('click',()=>toggleObjectEntry(root.getElementById('objectEntryBody').hidden));
     const tenantContent=previewOverlay?.querySelector('.tenant-content');
     let activeWizardStep=0;
+    const paymentEditors = new Map();
     let entryMode='';
     let manualTemplatePrepared=false;
     const wizardSteps=[...root.querySelectorAll('.wizard-step')];
     const wizardPanels=[...root.querySelectorAll('.wizard-panel')];
     function setWizardStep(index, moveFocus=false){
+     if (index === 4 && activeWizardStep === 3 && !savePaymentEditors()) return;
      if(activeWizardStep===2&&index>2)wizardPanels[2].classList.add('review-confirmations-collapsed');
      activeWizardStep=Math.max(0,Math.min(4,index));
      if(activeWizardStep!==4)previewOverlay.classList.remove('open');
@@ -1997,6 +1999,7 @@ Mit freundlichen Grüßen
     }
     function renderTimeDistribution(){
      const panel=byId('timeDistribution');if(!panel)return;
+     paymentEditors.clear();
      panel.replaceChildren();const p=timePeriod();
      const timeline = billingTimeline();
      const selectedTenant = byId('tenantContact').value;
@@ -3092,10 +3095,10 @@ Mit freundlichen Grüßen
       const payment = row.insertCell();
       const balance = row.insertCell();
       const costs = timelineCosts(positions, index);
-      const updateBalance = () => {
-       const paid = lease ? advanceCents(lease, start, end) : null;
+      const updateBalance = (enteredAmount) => {
+       const paid = lease ? enteredAmount ?? advanceCents(lease, start, end) : null;
        if (costs === null || (lease && paid === null)) {
-        balance.textContent = 'Offen';
+        balance.textContent = costs === null ? distributionIssue(positions) : 'Vorauszahlung fehlt';
         return;
        }
        const difference = costs - (paid ?? 0);
@@ -3111,7 +3114,7 @@ Mit freundlichen Grüßen
     }
     function renderPaymentEditor(cell, lease, start, end, updateBalance) {
      const editor = document.createElement('div');
-     editor.className = 'distribution-payment-editor';
+     editor.className = 'distribution-payment-editor field';
      const input = document.createElement('input');
      input.inputMode = 'decimal';
      input.setAttribute('aria-label', 'Geleistete Vorauszahlung für ' + tenantLabel(lease.tenantId) + ' in Euro');
@@ -3129,7 +3132,9 @@ Mit freundlichen Grüßen
      warning.className = 'mini';
      const suggested = scheduledAdvanceCents(lease, start, end);
      const check = () => {
-      const actual = cents(input.value.trim());
+      const actual = paymentInputCents(input.value);
+      input.style.setProperty('--payment-width', Math.max(10, input.value.length + 2) + 'ch');
+      updateBalance(actual);
       warning.textContent = suggested !== null && actual !== null && actual !== suggested
        ? 'Abweichung vom Vorschlag ' + germanMoney(suggested / 100) + '. Bitte prüfe die tatsächlich geleisteten Vorauszahlungen.'
        : '';
@@ -3140,29 +3145,47 @@ Mit freundlichen Grüßen
       status.textContent = '';
       check();
      });
-     const button = action('Übernehmen', () => {
-      const value = input.value.trim();
-      const amount = cents(value);
-      if (value && (amount === null || amount < 0)) {
-       input.setAttribute('aria-invalid', 'true');
-       status.textContent = 'Bitte einen gültigen Betrag eingeben.';
-       return;
-      }
-      const previous = settlementPayments;
-      settlementPayments = {...previous, [paymentKey]: value};
-      if (!saveDraft(status, 'Vorauszahlung gespeichert.')) {
-       settlementPayments = previous;
-       return;
-      }
-      showSavedAmount();
+     input.addEventListener('blur', () => {
+      const amount = paymentInputCents(input.value);
+      if (amount !== null) input.value = (amount / 100).toFixed(2).replace('.', ',');
       check();
-      updateBalance();
-      setWizardStep(4, true);
      });
+     paymentEditors.set(paymentKey, {input, status, initialValue: input.value});
+     const button = action('Übernehmen', () => setWizardStep(4, true));
      button.setAttribute('aria-label', 'Vorauszahlung für ' + tenantLabel(lease.tenantId) + ' übernehmen');
      editor.append(input, button);
      cell.append(editor, status, warning);
      check();
+    }
+    function paymentInputCents(value) {
+     const normalized = value.trim();
+     if (!/^(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$/.test(normalized)) return null;
+     const [whole, decimals = ''] = normalized.split(',');
+     const amount = cents(whole + ',' + decimals.padEnd(2, '0'));
+     return Number.isSafeInteger(amount) ? amount : null;
+    }
+    function savePaymentEditors() {
+     const changes = {};
+     let saveStatus;
+     for (const [key, {input, status, initialValue}] of paymentEditors) {
+      const value = input.value.trim();
+      if (value === initialValue) continue;
+      const amount = paymentInputCents(value);
+      if (value && amount === null) {
+       input.setAttribute('aria-invalid', 'true');
+       status.textContent = 'Bitte einen gültigen Betrag mit bis zu zwei Nachkommastellen eingeben.';
+       input.focus();
+       return false;
+      }
+      changes[key] = value ? (amount / 100).toFixed(2).replace('.', ',') : '';
+      saveStatus = status;
+     }
+     if (!saveStatus) return true;
+     const previous = settlementPayments;
+     settlementPayments = {...previous, ...changes};
+     if (saveDraft(saveStatus, 'Vorauszahlungen gespeichert.')) return true;
+     settlementPayments = previous;
+     return false;
     }
     function meterSegmentKey(segment) {
      return JSON.stringify([billingUnitRecord()?.id, segment.lease?.id || '', segment.start, segment.end]);
@@ -3207,9 +3230,10 @@ Mit freundlichen Grüßen
      return timeRelevantRows().map(row => {
       const [name, key, total, base, part, raw] = valuesOf(row);
       const method = timeRow(row, null).method;
-      const eligible = validReviewNumber(raw) && row.dataset.timeBasis !== 'tenant' &&
-       !row.querySelector('[aria-invalid="true"]') &&
-       !(timeline.length > 1 && (method === 'review' || /Personen/i.test(key)));
+      const tenantAmount = row.dataset.timeBasis === 'tenant';
+      const valid = validReviewNumber(raw) && !row.querySelector('[aria-invalid="true"]');
+      const eligible = !(timeline.length > 1 && (method === 'review' || /Personen/i.test(key)));
+      const soleTenant = timeline.filter(segment => segment.lease).length === 1;
       const meter = method === 'meter' && timeline.length > 1;
       const savedReadings = JSON.parse(row.dataset.meter || '{}');
       const weights = timeline.map(segment => {
@@ -3221,10 +3245,22 @@ Mit freundlichen Grüßen
        return method === 'gtz' ? gtzWeight(start, end) : end - start + 1;
       });
       const complete = weights.every(weight => Number.isFinite(weight) && weight >= 0);
-      const shares = eligible && complete ? allocateTimelineAmount(Math.round(parseGermanNumber(raw) * 100), weights) : null;
+      const amount = Math.round(parseGermanNumber(raw) * 100);
+      const shares = !valid ? null : tenantAmount
+       ? soleTenant && Number.isSafeInteger(amount) ? timeline.map(segment => segment.lease ? amount : 0) : null
+       : eligible && complete ? allocateTimelineAmount(amount, weights) : null;
+      const issue = !valid ? 'Betrag oder Positionsangaben prüfen'
+       : tenantAmount ? 'Mieterbetrag keinem einzelnen Mietverhältnis zugeordnet'
+       : !eligible ? 'Zeitliche Zuordnung für den Verteilerschlüssel prüfen'
+       : meter ? 'Zwischenablesungen prüfen' : 'Zeitraum oder Verteilungswerte prüfen';
       const note = row.querySelector('.review-note').value.trim();
-      return {name, key, total, base, part, method, shares, note};
+      return {name, key, total, base, part, method, shares, note, issue};
      });
+    }
+    function distributionIssue(positions) {
+     const open = positions.find(position => !position.shares);
+     if (open) return (open.name || 'Position ohne Bezeichnung') + ' · ' + open.issue;
+     return 'Bitte umlagefähige Kostenpositionen erfassen.';
     }
     const yearlyChoices = document.createElement('div');
     yearlyChoices.className = 'preview-modes';
@@ -3838,7 +3874,7 @@ Mit freundlichen Grüßen
      const periodStart = byId('wizardFrom').value, periodEnd = byId('wizardTo').value;
      if (!unit || !positions.length || positions.some(position => !position.shares)) {
       setWizardStep(3,true);
-      window.alert('Bitte vervollständige die Kostenverteilung vor der Erstellung.');
+      window.alert(unit ? distributionIssue(positions) : 'Bitte die abzurechnende Wohnung auswählen.');
       return false;
      }
      const ownerDoc = doc.cloneNode(true);
@@ -3910,6 +3946,7 @@ Mit freundlichen Grüßen
       refreshPositionAllocations();
      }
      archiveDetail.hidden=true;
+     refreshPositionAllocations();
      if(!saveDraft(notes, '')){window.alert(notes.textContent);return;}
      landlordMode = false;
      const timeline = billingTimeline();
@@ -4878,7 +4915,7 @@ Mit freundlichen Grüßen
       .distribution-summary th:nth-child(2){width:21%}
       .distribution-summary th:last-child{width:20%}
       .distribution-payment-editor{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
-      .distribution-payment-editor input{flex:1 1 7em;min-width:0;width:100%;box-sizing:border-box}
+      .distribution-payment-editor.field input{flex:0 0 auto;width:calc(var(--payment-width,10ch) + 24px);max-width:100%;text-align:right;font-variant-numeric:tabular-nums}
       .distribution-payment-editor input.payment-pending{border-color:var(--nic-red)}
       .distribution-payment-editor .btn{padding:4px 7px;min-width:0;max-width:100%;min-height:0;font-size:.8em;white-space:normal;overflow-wrap:anywhere}
       .distribution-payment-editor ~ span:not(:empty){display:block;margin-block-start:4px}
