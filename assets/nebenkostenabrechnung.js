@@ -1387,6 +1387,21 @@ Mit freundlichen Grüßen
       payments:Object.fromEntries(keys.filter(key=>Object.hasOwn(settlementPayments,key)).map(key=>[key,settlementPayments[key]])),
       master:JSON.stringify([savedObjects.find(o=>o.id===unit.objectId),unit,leases])};
     }
+    function restorePositionRow(block, values, flagged = [], timing = {}, normalizeNote = false) {
+     const row = insertPosition(block, '');
+     positionFields.forEach((name,i)=>row.querySelector('.review-'+name).value=values[i]);
+     for(const n of ['base','share']){
+      const field=row.querySelector('.review-'+n);
+      if(timing.autoFields?.includes(n))field.dataset.autoValue=field.value;
+      if(timing.manualFields?.includes(n))field.dataset.manualValue='true';
+     }
+     if(timing.calculated)row.querySelector('.review-result').dataset.calculated='true';
+     row.dataset.timeBasis=timing.basis||'';row.dataset.timeMethod=timing.method||'';
+     if(timing.meter)row.dataset.meter=JSON.stringify(timing.meter);
+     row.querySelector('.review-note').value=normalizeNote?(typeof timing.note==='string'?timing.note.slice(0,500):''):(timing.note||'');
+     if(timing.ocrOriginal){row.dataset.ocrOriginal=timing.ocrOriginal;row.dataset.ocrInitial=timing.ocrInitial||values[0];attachWegLabelReview(row);}
+     for(const field of flagged)if(positionFields.includes(field))flagReviewField(row.querySelector('.review-'+field));
+    }
     function editArchivedSettlement(record) {
      const current=settlementArchive.find(item=>item.id===record.id);
      if(!current?.editData){window.alert('Für diese ältere Abrechnung sind keine ursprünglichen Bearbeitungsdaten gespeichert.');return;}
@@ -1403,17 +1418,7 @@ Mit freundlichen Grüßen
      Object.assign(settlementPayments,data.payments);
      for(const [key,fields] of Object.entries(balanceFields))fields.forEach(({input},index)=>{input.value=data.references?.[key]?.[index]||'';});
      byId('positionTemplateBody').querySelectorAll('.review-position-row').forEach(row=>row.remove());
-     for(const [block,values,flagged=[],timing={}] of data.rows){
-      const row=insertPosition(block,'');
-      positionFields.forEach((name,i)=>row.querySelector('.review-'+name).value=values[i]);
-      for(const n of ['base','share']){const field=row.querySelector('.review-'+n);if(timing.autoFields?.includes(n))field.dataset.autoValue=field.value;if(timing.manualFields?.includes(n))field.dataset.manualValue='true';}
-      if(timing.calculated)row.querySelector('.review-result').dataset.calculated='true';
-      row.dataset.timeBasis=timing.basis||'';row.dataset.timeMethod=timing.method||'';
-      if(timing.meter)row.dataset.meter=JSON.stringify(timing.meter);
-      row.querySelector('.review-note').value=timing.note||'';
-      if(timing.ocrOriginal){row.dataset.ocrOriginal=timing.ocrOriginal;row.dataset.ocrInitial=timing.ocrInitial||values[0];attachWegLabelReview(row);}
-      for(const field of flagged)if(positionFields.includes(field))flagReviewField(row.querySelector('.review-'+field));
-     }
+     for(const [block,values,flagged=[],timing={}] of data.rows)restorePositionRow(block,values,flagged,timing);
      renderUnits();renderBillingContacts();updateSubtotals();updateBalance();
      if(!saveDraft(notes,'')){window.alert(notes.textContent);return;}
      setWizardStep(2,true);
@@ -2916,15 +2921,7 @@ Mit freundlichen Grüßen
       byId('positionTemplateBody').querySelectorAll('.review-position-row').forEach(row => row.remove());
       for (const [block, values, flagged = [], timing = {}] of saved.rows) {
        if(!manualTemplatePrepared&&!values.slice(2).some(v=>String(v??'').trim())&&standardSections.find(section=>section.id===block)?.positions.includes(values[0]))continue;
-       const row = insertPosition(block, '');
-       positionFields.forEach((name, i) => row.querySelector('.review-' + name).value = values[i]);
-        for(const n of ['base','share']){const field=row.querySelector('.review-'+n);if(timing.autoFields?.includes(n))field.dataset.autoValue=field.value;if(timing.manualFields?.includes(n))field.dataset.manualValue='true';}
-        if(timing.calculated)row.querySelector('.review-result').dataset.calculated='true';
-       row.dataset.timeBasis=timing.basis||'';row.dataset.timeMethod=timing.method||'';
-       if(timing.meter)row.dataset.meter=JSON.stringify(timing.meter);
-       row.querySelector('.review-note').value=typeof timing.note==='string'?timing.note.slice(0,500):'';
-       if(timing.ocrOriginal){row.dataset.ocrOriginal=timing.ocrOriginal;row.dataset.ocrInitial=timing.ocrInitial||values[0];attachWegLabelReview(row);}
-       for (const field of flagged) if (positionFields.includes(field)) flagReviewField(row.querySelector('.review-' + field));
+       restorePositionRow(block,values,flagged,timing,true);
       }
       updateSubtotals();
      }
