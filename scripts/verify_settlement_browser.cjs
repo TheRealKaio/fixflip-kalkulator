@@ -152,7 +152,7 @@ async function verifyPrint(tenant, otherTenant) {
   assert.equal(await report.locator('.a4-table th').first().evaluate(el => getComputedStyle(el).fontSize), '16px');
   assert.match(await report.textContent(), /Abrechnungszeitraum:.*Anzahl Tage: (60|275)/);
   assert.deepEqual(await report.locator('.a4-table th').allTextContents(),
-   ['Position','Hinweis','Verteilerschlüssel','Gesamtbetrag','Gesamtverteiler','Ihr Anteil','Ihr Betrag']);
+   ['Position','Hinweis','Schlüssel','Gesamtkosten','Gesamtanteil','Ihr Anteil','Ihr Betrag']);
   assert.equal(await documentPage.locator('button, #nicContentView, .preview-toolbar').count(), 0);
   const pdf = await documentPage.pdf({preferCSSPageSize:true, displayHeaderFooter:false});
   assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
