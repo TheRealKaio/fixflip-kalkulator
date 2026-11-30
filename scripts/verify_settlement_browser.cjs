@@ -205,6 +205,24 @@ const benPayment = page.locator('.distribution-summary').getByRole('textbox', {
 await benPayment.fill('280');
 await benPayment.blur();
 assert.equal(await benPayment.inputValue(), '280,00');
+const paymentAlignment = await benPayment.evaluate(input => {
+ const row = input.closest('tr');
+ const message = row.nextElementSibling.querySelector('.mini');
+ const center = element => {
+  const box = element.getBoundingClientRect();
+  return box.top + box.height / 2;
+ };
+ return {
+  offsets: [row.cells[0], row.cells[1], row.cells[3]].map(cell => Math.abs(center(cell) - center(input))),
+  notice: message.textContent,
+  below: message.getBoundingClientRect().top >= input.getBoundingClientRect().bottom,
+  yellow: getComputedStyle(row.querySelector('.settlement-highlight')).backgroundColor,
+ };
+});
+assert.ok(paymentAlignment.offsets.every(offset => offset <= 1), JSON.stringify(paymentAlignment));
+assert.match(paymentAlignment.notice, /Abweichung vom Vorschlag/);
+assert.equal(paymentAlignment.below, true);
+assert.equal(paymentAlignment.yellow, 'rgb(253, 230, 138)');
 await page.locator('.wizard-step').nth(4).click();
 assert.equal(await page.locator('.wizard-step').nth(4).getAttribute('aria-selected'), 'true');
 await page.locator('#showPreview').click();
