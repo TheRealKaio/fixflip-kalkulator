@@ -1075,7 +1075,7 @@ Mit freundlichen Grüßen
     let tableImportGeneration=0;
     function clearImportTransient(){
      ++tableImportGeneration;importState=null;importPanel.replaceChildren();importPanel.hidden=true;importFile.value='';
-     ocrText.querySelector('pre').textContent='';ocrText.open=false;ocrText.hidden=true;importStatus.textContent='';
+     ocrText.querySelector('pre').textContent='';ocrText.open=false;ocrText.hidden=true;importStatus.textContent='';root.querySelector('[data-import-rejected]')?.remove();
     }
     function clearBillingImportDraft(){
      renderStandardTemplate();
@@ -3090,7 +3090,7 @@ Mit freundlichen Grüßen
      function field(parent,label,el){const wrap=makeImportEl('label',label,'field');wrap.append(el);parent.append(wrap);return el;}
      for(const [key,rows] of groups){
       const d=rows[0],section=makeImportEl('section',undefined,'import-assignment-group');
-      section.append(makeImportEl('h4',d.objectName||'Objekt aus Datei'),makeImportEl('p',[d.objectStreet,d.houseNumber,d.objectPostal,d.objectCity].filter(Boolean).join(' '),'muted'));
+      const objectHeading=makeImportEl('div',undefined,'import-object-heading');objectHeading.append(makeImportEl('h4',d.objectName||'Objekt aus Datei'),makeImportEl('p',[d.objectStreet,d.houseNumber,d.objectPostal,d.objectCity].filter(Boolean).join(' '),'muted'));section.append(objectHeading);
       const select=document.createElement('select');select.add(new Option('Bitte Objekt auswählen',''));
       const ranked=savedObjects.map(o=>({o,score:addrMatch(d,o)})).sort((a,b)=>b.score-a.score);
       for(const {o,score} of ranked)select.add(new Option((score>=4?'Vorschlag: ':'')+o.fields.propertyName+' · '+address(o),o.id));
@@ -3123,7 +3123,7 @@ Mit freundlichen Grüßen
         const exact=candidates.filter(u=>canonical(u.name)===k);
         for(const u of candidates)unitSelect.add(new Option(u.name+(u.floor?' · '+u.floor:'')+(u.area?' · '+u.area+' m²':''),u.id));
         unitSelect.add(new Option('Neue Einheit anlegen','__new__'));
-        if(exact.length===1)unitSelect.value=exact[0].id;else if(!candidates.length)unitSelect.value='__new__';
+        if(exact.length===1)unitSelect.value=exact[0].id;else if(!exact.length&&row.reviewUnit)unitSelect.value='__new__';
         const rowBox=makeImportEl('div',undefined,'form-grid');
         field(rowBox,'Einheit aus Datei: '+(row.reviewUnit||'Nicht erkannt'),unitSelect);
         const unitName=document.createElement('input');unitName.value=row.reviewUnit||'';field(rowBox,'Bezeichnung der neuen Einheit',unitName);
@@ -3182,7 +3182,8 @@ Mit freundlichen Grüßen
       }
       if (dialog.open) dialog.close();
       else dialog.remove();
-      applyImport(st,st.assignmentStatus,{objects,units,chosen});
+      const progress=document.createElement('dialog');progress.className='card import-progress-dialog';progress.setAttribute('aria-label','Importstatus');const message=makeImportEl('p','Der Import wird jetzt durchgeführt!');message.setAttribute('role','status');progress.append(message);root.append(progress);progress.addEventListener('cancel',event=>event.preventDefault());progress.showModal();
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{try{applyImport(st,st.assignmentStatus,{objects,units,chosen});if(importState===st){message.textContent=st.assignmentStatus.textContent||'Import konnte nicht abgeschlossen werden.';const close=action('Schließen',()=>progress.close());progress.append(close);close.focus();}else{message.textContent=importStatus.textContent.split('Nicht importierte Datensätze')[0]||'Import abgeschlossen.';setTimeout(()=>{if(progress.open)progress.close();},3000);}}catch(error){console.error(error);message.textContent='Import konnte nicht abgeschlossen werden.';progress.append(action('Schließen',()=>progress.close()));}}));progress.addEventListener('close',()=>progress.remove(),{once:true});
      }
      if (controls.every(control => control.select.value === '__new__')) validate();
      if (dialog.isConnected && !dialog.open) dialog.showModal();
@@ -3238,10 +3239,10 @@ Mit freundlichen Grüßen
      const oldContacts=contacts,oldObjects=savedObjects,oldUnits=savedUnits,oldLeases=savedLeases;
      contacts=structuredClone(contacts);savedObjects=structuredClone(savedObjects);savedUnits=structuredClone(savedUnits);savedLeases=structuredClone(savedLeases);
      const fail=message=>{contacts=oldContacts;savedObjects=oldObjects;savedUnits=oldUnits;savedLeases=oldLeases;status.textContent=message;};
-     let added=0,firstImported=null;const rejected=[], importedObjects=new Set();
+     let added=0,firstImported=null;const rejected=[], importedObjects=new Set(), importedUnits=new Set();
      for(const [i,d] of data.entries()){
       const prefix='Datensatz '+(chosen[i]+1)+': ';const reject=reason=>rejected.push({line:st.sourceLines?.[chosen[i]]??chosen[i]+1,object:d.objectName,unit:d.reviewUnit,tenant:d.tenantName||[d.firstName,d.lastName].filter(Boolean).join(' '),period:[d.start,d.end].filter(Boolean).join(' – '),reason});
-      if(!(d.tenantName||d.firstName||d.lastName)||!importDate(d.start)){reject('Mieter oder Mietbeginn fehlt bzw. ist ungültig.');continue;}
+      const hasTenant=Boolean(d.tenantName||d.firstName||d.lastName);const masterOnly=!hasTenant&&!d.start&&!d.end&&!d.validFrom&&!d.coldRent&&!d.operatingCosts&&!d.heatingCosts&&!d.deposit;if(!masterOnly&&(!hasTenant||!importDate(d.start))){reject('Mieter oder Mietbeginn fehlt bzw. ist ungültig.');continue;}
       if(d.end&&!importDate(d.end)||d.validFrom&&!importDate(d.validFrom)){reject('Ungültiges Datum.');continue;}
       const target=assignment.objects.get(importObjectKey(d)),unitTarget=assignment.units.get(JSON.stringify([importObjectKey(d),importUnitKey(d)]));
       if(!target||!unitTarget){fail(prefix+'Zuordnung fehlt.');return;}
@@ -3252,6 +3253,7 @@ Mit freundlichen Grüßen
       else if(d.billingUnitArea&&unit.area&&importNumber(unit.area)!==readNumber(d.billingUnitArea)){fail(prefix+'Abweichende Wohnfläche. Bitte Stammdaten prüfen.');return;}
       if(d.billingUnitObjectArea&&unit.objectArea&&importNumber(unit.objectArea)!==readNumber(d.billingUnitObjectArea)){fail(prefix+'Abweichende Objektfläche der Einheit. Bitte Stammdaten prüfen.');return;}
       if(d.billingUnitObjectArea&&!unit.objectArea)unit.objectArea=readNumber(d.billingUnitObjectArea).replace('.',',');
+      if(masterOnly){if(target.update)o.fields={...target.fields};importedObjects.add(o.id);importedUnits.add(unit.id);continue;}
       const parts=String(d.tenantName||'').trim().split(/\s+/),first=d.firstName||parts.slice(0,-1).join(' '),last=d.lastName||parts.at(-1)||'';
       const start=importDate(d.start),end=importDate(d.end);
       const matched=savedLeases.filter(x=>x.unitId===unit.id&&x.start===start&&x.end===end&&canonical(contacts[Number(x.tenantId)]?.[1])===canonical(first)&&canonical(contacts[Number(x.tenantId)]?.[2])===canonical(last));
@@ -3277,7 +3279,7 @@ Mit freundlichen Grüßen
      }
      const newObjectIds = new Set(savedObjects.filter(o => !oldObjects.some(old => old.id === o.id)).map(o => o.id));
      const newUnitIds = new Set(savedUnits.filter(u => !oldUnits.some(old => old.id === u.id)).map(u => u.id));
-     savedUnits = savedUnits.filter(u => !newUnitIds.has(u.id) || savedLeases.some(lease => lease.unitId === u.id));
+     savedUnits = savedUnits.filter(u => !newUnitIds.has(u.id) || importedUnits.has(u.id) || savedLeases.some(lease => lease.unitId === u.id));
      savedObjects = savedObjects.filter(o => !newObjectIds.has(o.id) || importedObjects.has(o.id));
      const error=modelError(savedObjects,savedUnits,savedLeases);if(error){fail(error);return;}
      if(!saveDraft(status,'')){fail('Import konnte nicht gespeichert werden. Keine Datensätze übernommen.');return;}
@@ -3291,7 +3293,7 @@ Mit freundlichen Grüßen
      clearImportTransient();
      importStatus.hidden=false;
      const createdObjects = savedObjects.filter(o => newObjectIds.has(o.id)).length;
-     importStatus.textContent=createdObjects+' neue Objekte angelegt · '+added+' neue Mietverhältnisse übernommen.';if(rejected.length){const details=document.createElement('details');details.style.cssText='background:none;border:0;padding:0;margin:12px 0';const summary=document.createElement('summary');summary.textContent='Nicht importierte Datensätze ('+rejected.length+')';details.append(summary);for(const row of rejected){const p=document.createElement('p');p.textContent=['Excel-Zeile '+row.line,row.object,row.unit,row.tenant,row.period,row.reason].filter(Boolean).join(' · ');details.append(p);}importStatus.append(details);}
+     const createdUnits=savedUnits.filter(u=>newUnitIds.has(u.id)).length;importStatus.textContent='Import abgeschlossen: '+createdObjects+' neue Objekte · '+createdUnits+' neue Einheiten · '+added+' neue Mietverhältnisse · '+rejected.length+' nicht importierte Datensätze.';if(rejected.length){const details=document.createElement('details');details.style.cssText='background:none;border:0;padding:0;margin:12px 0';const summary=document.createElement('summary');summary.textContent='Nicht importierte Datensätze ('+rejected.length+')';details.append(summary);for(const row of rejected){const p=document.createElement('p');p.textContent=['Excel-Zeile '+row.line,row.object,row.unit,row.tenant,row.period,row.reason].filter(Boolean).join(' · ');details.append(p);}notes.after(details);details.dataset.importRejected='true';}
      if (importedObjects.size) { completeWizardStep(0); setWizardStep(1,true); }
     }
     importFile.addEventListener('change',async()=>{
@@ -5286,6 +5288,9 @@ Mit freundlichen Grüßen
       .import-assignment-dialog::backdrop{background:rgba(15,23,42,.35)}
       .import-assignment-group{border-top:1px solid var(--nic-border);padding:12px 0;display:grid;gap:10px}
       .import-assignment-group [hidden]{display:none!important}
+      .import-object-heading{display:grid;gap:4px}.import-object-heading h4,.import-object-heading p{margin:0}
+      .import-assignment-group label.field{font-weight:700}.import-assignment-group label.field :is(input,select){font-weight:400}
+      .import-progress-dialog{width:min(480px,calc(100% - 32px));border:1px solid var(--nic-border);border-radius:12px;background:white;color:var(--nic-ink);padding:20px}.import-progress-dialog::backdrop{background:rgba(15,23,42,.35)}.import-progress-dialog p{margin:0 0 8px}
       .import-assignment-dialog .foot-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
       .import-assignment-dialog [role=status]{color:var(--nic-red)}
 
