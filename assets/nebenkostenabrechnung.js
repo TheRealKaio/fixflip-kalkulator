@@ -1871,28 +1871,39 @@ Mit freundlichen Grüßen
      contactReturnTarget='';openContact();
      contactRole.focus();
     });
+    function activeArchiveMatches(predicate){return settlementArchive.filter(r=>!r.editing&&predicate(r));}
+    function archiveBlockMessage(records){return 'Löschen nicht möglich: '+records.map(r=>[r.year,r.objectName,r.unit,r.tenantName].filter(Boolean).join(' · ')).join('; ');}
+    function removeLeaseDependencies(predicate){
+     const ids=new Set(savedLeases.filter(predicate).map(l=>l.id));
+     savedLeases=savedLeases.filter(l=>!ids.has(l.id));
+     settlementPayments=Object.fromEntries(Object.entries(settlementPayments).filter(([key])=>{try{return !ids.has(JSON.parse(key)[0]);}catch{return true;}}));
+    }
+    function masterDeleteSnapshot(){return {contacts,savedUnits,savedObjects,savedLeases,settlementPayments,modelBlocked,fields:Object.fromEntries(draftFields.map(f=>[f.id,f.value]))};}
+    function commitMasterDeletion(previous,status){
+     const error=modelError(savedObjects,savedUnits,savedLeases);
+     if(!error)modelBlocked=false;
+     if(!error&&saveDraft(status,''))return true;
+     if(error)status.textContent=error;
+     ({contacts,savedUnits,savedObjects,savedLeases,settlementPayments,modelBlocked}=previous);
+     for(const [id,value] of Object.entries(previous.fields))if(byId(id))byId(id).value=value;
+     return false;
+    }
     function deleteContact(index, name) {
-     if(settlementArchive.some(x=>!x.editing&&String(x.tenantId)===String(index))){contactStatus.textContent='Kontakt ist mit einer gespeicherten Abrechnung verknüpft.';return;}
-     if(savedLeases.some(x=>String(x.tenantId)===String(index))){contactStatus.textContent='Kontakt ist mit einem Mietverhältnis verknüpft (keine Abrechnung).';return;}
-     if (!window.confirm('Kontakt „' + name + '“ löschen? Zugeordnete Objekte und Wohnungen bleiben bestehen.')) return;
-     const previousContact = contacts[index];
-     const previousUnits = savedUnits;
-     const selected = contactSelections.map(([id]) => byId(id)).filter(field => field.value === String(index));
-     for (const field of selected) field.value = '';
-     // The index is referenced by existing records. Keep it vacant so later contacts get new indices.
-     contacts[index] = null;
-     savedUnits = savedUnits.map(unit => unit.tenant === String(index) ? {...unit, tenant: ''} : unit);
-     if (!saveDraft(contactStatus, '')) {
-      contacts[index] = previousContact;
-      savedUnits = previousUnits;
-      for (const field of selected) field.value = String(index);
-      return;
-     }
-     if (editingContact === index) { openContact(); toggleContactEntry(false); }
-     updateContacts();
-     renderContacts();
-     renderUnits();
-     byId('addContact').focus();
+     const key=String(index);
+     const landlordObjects=new Set(savedObjects.filter(o=>String(o.fields.objectLandlord)===key).map(o=>o.id));
+     const blocked=activeArchiveMatches(r=>String(r.tenantId)===key||landlordObjects.has(r.objectId));
+     if(blocked.length){contactStatus.textContent=archiveBlockMessage(blocked);return;}
+     const count=savedLeases.filter(l=>String(l.tenantId)===key).length;
+     if(!window.confirm('Kontakt „'+name+'“ löschen? '+count+' Mietverhältnis(se) werden entfernt. Objekte und Einheiten bleiben erhalten. Gespeicherte Abrechnungen: 0.'))return;
+     const previous=masterDeleteSnapshot();
+     contacts=contacts.slice();contacts[index]=null;
+     removeLeaseDependencies(l=>String(l.tenantId)===key);
+     savedUnits=savedUnits.map(u=>String(u.tenant)===key?{...u,tenant:''}:u);
+     savedObjects=savedObjects.map(o=>({...o,fields:{...o.fields,...(String(o.fields.objectLandlord)===key?{objectLandlord:''}:{}),...(String(o.fields.objectManager)===key?{objectManager:''}:{})}}));
+     for(const [id] of contactSelections){const field=byId(id);if(field.value===key)field.value='';}
+     if(!commitMasterDeletion(previous,contactStatus))return;
+     if(editingContact===index){openContact();toggleContactEntry(false);}
+     updateContacts();renderContacts();renderUnits();renderBillingContacts();refreshPositionAllocations();byId('addContact').focus();
     }
     function renderContacts() {
      contactList.replaceChildren();
@@ -2406,27 +2417,32 @@ Mit freundlichen Grüßen
     }
     function deleteObject(id){
      const o=savedObjects.find(x=>x.id===id);if(!o)return;
-     if(settlementArchive.some(r=>!r.editing&&r.objectId===id)){window.alert('Das Objekt ist mit einer gespeicherten Abrechnung verknüpft.');return;}
-     if(savedUnits.some(u=>u.objectId===id)){window.alert('Das Objekt enthält Einheiten (keine Abrechnung). Bitte zuerst die Einheiten entfernen.');return;}
-     if(!window.confirm('Objekt „'+o.fields.propertyName+'“ wirklich löschen?'))return;
-     const previous=savedObjects,oldEdit=editingObjectId,fields=propertySnapshot();
-     const billing=objectByName(byId('objectName').value)?.id===id;
-     const oldBilling={};if(billing)for(const key of [...objectFields.map(x=>x[1]),'reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare','tenantContact','billingLandlord']){oldBilling[key]=byId(key).value;byId(key).value='';}
-     savedObjects=savedObjects.filter(x=>x.id!==id);
+     const ids=new Set(savedUnits.filter(u=>u.objectId===id).map(u=>u.id));
+     const blocked=activeArchiveMatches(r=>r.objectId===id||ids.has(r.unitId));
+     if(blocked.length){window.alert(archiveBlockMessage(blocked));return;}
+     const count=savedLeases.filter(l=>ids.has(l.unitId)).length;
+     if(!window.confirm('Objekt „'+o.fields.propertyName+'“ wirklich löschen? '+ids.size+' Einheit(en) und '+count+' Mietverhältnis(se) werden ebenfalls gelöscht. Kontakte bleiben erhalten. Gespeicherte Abrechnungen: 0.'))return;
+     const previous=masterDeleteSnapshot();
+     if(objectByName(byId('objectName').value)?.id===id)for(const key of [...objectFields.map(x=>x[1]),'objectMatch','billingUnit','reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare','tenantContact','billingUnitTenant','billingLandlord'])byId(key).value='';
+     removeLeaseDependencies(l=>ids.has(l.unitId));
+     savedUnits=savedUnits.filter(u=>!ids.has(u.id));savedObjects=savedObjects.filter(x=>x.id!==id);
+     const status=makeImportEl('p','');if(!commitMasterDeletion(previous,status)){window.alert(status.textContent);return;}
      if(editingObjectId===id){editObject(null);toggleObjectEntry(false);}
-     const status=makeImportEl('p','');if(!saveDraft(status,'')){savedObjects=previous;editObject(savedObjects.find(record=>record.id===oldEdit));for(const [key,value] of Object.entries({...fields,...oldBilling}))if(byId(key))byId(key).value=value;window.alert(status.textContent);return;}
+     if(ids.has(editingUnitId)){editUnit();toggleUnitEntry(false);}
      renderUnits();renderBillingContacts();refreshPositionAllocations();
     }
     function deleteUnit(id){
      const u=savedUnits.find(x=>x.id===id);if(!u)return;
-     if(settlementArchive.some(r=>!r.editing&&r.unitId===id)){window.alert('Die Einheit ist mit einer gespeicherten Abrechnung verknüpft.');return;}
-     if(savedLeases.some(l=>l.unitId===id)){window.alert('Die Einheit ist mit einem Mietverhältnis verknüpft (keine Abrechnung).');return;}
-     if(!window.confirm('Einheit „'+u.name+'“ wirklich löschen?'))return;
-     const previous=savedUnits,oldBilling={};
-     if(objectByName(byId('objectName').value)?.id===u.objectId&&canonical(byId('reviewUnit').value)===canonical(u.name))for(const key of ['reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare','tenantContact']){oldBilling[key]=byId(key).value;byId(key).value='';}
-     savedUnits=savedUnits.filter(x=>x.id!==id);
-     const status=makeImportEl('p','');if(!saveDraft(status,'')){savedUnits=previous;for(const [key,value] of Object.entries(oldBilling))byId(key).value=value;window.alert(status.textContent);return;}
-     if(editingUnitId===id){editUnit();toggleUnitEntry(false);byId('addUnit').focus();}renderUnits();renderBillingContacts();refreshPositionAllocations();
+     const blocked=activeArchiveMatches(r=>r.unitId===id);
+     if(blocked.length){window.alert(archiveBlockMessage(blocked));return;}
+     const count=savedLeases.filter(l=>l.unitId===id).length;
+     if(!window.confirm('Einheit „'+u.name+'“ wirklich löschen? '+count+' Mietverhältnis(se) werden ebenfalls gelöscht. Mieterkontakte bleiben erhalten. Gespeicherte Abrechnungen: 0.'))return;
+     const previous=masterDeleteSnapshot();
+     if(objectByName(byId('objectName').value)?.id===u.objectId&&canonical(byId('reviewUnit').value)===canonical(u.name))for(const key of ['billingUnit','reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare','tenantContact','billingUnitTenant'])byId(key).value='';
+     removeLeaseDependencies(l=>l.unitId===id);savedUnits=savedUnits.filter(x=>x.id!==id);
+     const status=makeImportEl('p','');if(!commitMasterDeletion(previous,status)){window.alert(status.textContent);return;}
+     if(editingUnitId===id){editUnit();toggleUnitEntry(false);byId('addUnit').focus();}
+     renderUnits();renderBillingContacts();refreshPositionAllocations();
     }
     function renderObjects(){
      const list=byId('objectOverview');list.replaceChildren();
