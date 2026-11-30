@@ -256,7 +256,31 @@ Mit freundlichen Grüßen
 
   function initialize(root) {
     const previewOverlay=root.getElementById('printPreview');
-    root.querySelectorAll('.tab').forEach(button=>button.addEventListener('click',()=>{const openingUnits=button.dataset.page==='einheiten'&&!button.classList.contains('active');root.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b===button));root.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===button.dataset.page));if(button.dataset.page!=='abrechnung')previewOverlay.classList.remove('open');if(openingUnits)openUnitsPage();}));
+    const tabs = root.querySelector('.tabs');
+    const pageButtons = [...tabs.querySelectorAll('[data-page]')];
+    const pageMenu = document.createElement('div');
+    pageMenu.className = 'object-switcher settlement-page-menu';
+    const pageSelect = document.createElement('select');
+    pageSelect.setAttribute('aria-label', tabs.getAttribute('aria-label'));
+    for (const button of pageButtons) {
+     const option = new Option(button.textContent, button.dataset.page);
+     pageSelect.add(option);
+     if (button.classList.contains('active')) pageSelect.value = option.value;
+     button.addEventListener('click', () => {
+      const id = button.dataset.page;
+      const openingUnits = id === 'einheiten' && !button.classList.contains('active');
+      for (const tab of pageButtons) tab.classList.toggle('active', tab === button);
+      for (const page of root.querySelectorAll('.page')) page.classList.toggle('active', page.id === id);
+      pageSelect.value = id;
+      if (id !== 'abrechnung') previewOverlay.classList.remove('open');
+      if (openingUnits) openUnitsPage();
+     });
+    }
+    pageMenu.append(pageSelect);
+    tabs.after(pageMenu);
+    pageSelect.addEventListener('change', () => {
+     pageButtons.find(button => button.dataset.page === pageSelect.value)?.click();
+    });
     root.getElementById('addObject')?.addEventListener('click',()=>{const panel=root.getElementById('objectDetailPanel');if(panel){editObject(null);panel.scrollIntoView({behavior:'smooth',block:'start'});}});
     function toggleObjectEntry(open){const body=root.getElementById('objectEntryBody'),button=root.getElementById('closeObjectDetail');body.hidden=!open;root.getElementById('objectOverview').hidden=open;root.querySelector('.object-entry-grid').classList.toggle('entry-open',open);button.textContent=open?'−':'+';button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Objekterfassung schließen':'Objekterfassung öffnen');}
     root.getElementById('closeObjectDetail')?.addEventListener('click',()=>toggleObjectEntry(root.getElementById('objectEntryBody').hidden));
@@ -5420,7 +5444,21 @@ Mit freundlichen Grüßen
         #abrechnung .wizard-panel[data-panel="1"] .field select{font-size:16px}
       }
       .settings-menu{display:none;margin:12px 0 0;flex:none}
+      .settlement-page-menu{display:none}
       @media (max-width:700px) and (orientation:portrait){
+        .shell > .tabs{display:none}
+        .settlement-page-menu{display:block;margin:12px 0;padding-inline:16px}
+        .settlement-page-menu select{width:100%;font-size:max(16px,var(--nic-body-font-size,16px));font-weight:700}
+        #abrechnung .wizard-steps{grid-template-columns:minmax(0,1fr)}
+        #abrechnung .wizard-step{width:100%;min-width:0;padding-inline-end:24px}
+        #abrechnung .wizard-panel :is(.step-heading,.step-heading-actions,.actions,.foot-actions){width:100%}
+        #abrechnung [data-panel="0"] .actions{flex-wrap:wrap}
+        #abrechnung .wizard-panel :is(.step-heading,.step-heading-actions,.actions,.foot-actions) > .btn,
+        #abrechnung [data-panel="0"] #heaterUpload{
+          box-sizing:border-box;width:100%;max-width:100%;min-width:0;flex:0 0 auto;
+          margin-inline:0;white-space:normal;
+          font-size:var(--nic-subtext-font-size,14px);
+        }
         .settings-dialog{padding-inline:clamp(10px,4vw,20px)}
         .settings-dialog > .settings-tabs{display:none}
         .settings-menu{display:block}

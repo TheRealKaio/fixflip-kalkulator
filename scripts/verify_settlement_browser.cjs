@@ -51,7 +51,46 @@ for (const [selector, size] of [['.wizard-intro','19px'], ['.subtle','17px'], ['
 await page.evaluate(() => document.getElementById('test-admin-layout').remove());
 assert.equal(await page.locator('#tenantContact').isDisabled(),true);
 assert.match(await page.locator('#billingTenancySummary').textContent(),/Anna.*Leerstand.*Ben/);
+const areaMenu = page.locator('.settlement-page-menu select');
+const areaTabs = page.locator('.shell > .tabs');
+await page.setViewportSize({width:390,height:844});
+assert.equal(await areaMenu.isVisible(), true);
+assert.equal(await areaTabs.isVisible(), false);
+assert.equal(await areaMenu.inputValue(), 'abrechnung');
+const areas = ['kontakte', 'objekte', 'einheiten', 'abrechnung'];
+assert.deepEqual(await areaMenu.locator('option').evaluateAll(options => options.map(option => option.value)), areas);
+for (const area of areas) {
+ await areaMenu.selectOption(area);
+ assert.equal(await page.locator('.shell > .page.active').getAttribute('id'), area);
+}
 await page.locator('.wizard-step').nth(0).click();
+const originalSize = {width:1280,height:720};
+for (const width of [320,390]) {
+ await page.setViewportSize({width,height:844});
+ const steps = await page.locator('.wizard-step').evaluateAll(buttons => buttons.map(button => {
+  const box = button.getBoundingClientRect();
+  return {x:box.x, y:box.y, width:box.width, gridWidth:button.parentElement.clientWidth};
+ }));
+ assert.equal(steps.length, 5);
+ assert.equal(new Set(steps.map(step => step.y)).size, 5);
+ assert.ok(steps.every(step => step.x === steps[0].x && Math.abs(step.width - step.gridWidth) <= 1));
+ const actions = page.locator('.wizard-panel[data-panel="0"] :is(.step-heading,.actions) > .btn:visible');
+ const layout = await actions.evaluateAll(buttons => buttons.map(button => {
+  const box = button.getBoundingClientRect();
+  return {label:button.textContent, x:box.x, y:box.y, width:box.width, available:button.parentElement.clientWidth, font:getComputedStyle(button).fontSize};
+ }));
+ assert.equal(layout.length, 5);
+ assert.equal(new Set(layout.map(button => button.y)).size, 5);
+ assert.equal(new Set(layout.map(button => button.font)).size, 1);
+ assert.ok(layout.every(button => Math.abs(button.width - button.available) <= 1 && button.x === layout[0].x), JSON.stringify(layout));
+}
+await page.setViewportSize({width:690,height:390});
+assert.equal(await areaMenu.isVisible(), false);
+assert.equal(await areaTabs.isVisible(), true);
+await areaTabs.getByRole('button',{name:'1. Kontakte'}).click();
+assert.equal(await areaMenu.inputValue(), 'kontakte');
+await areaTabs.getByRole('button',{name:'4. Mieterabrechnung'}).click();
+await page.setViewportSize(originalSize);
 await page.getByRole('button',{name:'＋ Anlagen hinzufügen',exact:true}).click();
 const attachments = page.getByRole('dialog');
 await attachments.getByRole('combobox').selectOption('a');
