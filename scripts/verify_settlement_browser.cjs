@@ -548,14 +548,16 @@ try {
  });
  await manualPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await manualPage.locator('#billingLandlord').waitFor({state:'attached'});
- for (const index of [2, 3, 2, 1]) {
+ const billingError=manualPage.locator('#billingMasterStatus');
+ for (const index of [2, 3]) {
   await manualPage.locator('.wizard-step').nth(index).click();
-  assert.equal(await manualPage.locator('.wizard-panel.active').getAttribute('data-panel'), String(index));
+  assert.equal(await manualPage.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
+  assert.match(await billingError.textContent(), /Bitte zuerst die fehlenden Daten erfassen/);
+  assert.equal(await billingError.evaluate(el=>el.getRootNode().activeElement===el), true);
  }
- assert.equal(await manualPage.locator('.review-position-row').count(), 0);
  await manualPage.locator('[data-panel="1"] [data-next]').click();
  assert.equal(await manualPage.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
- assert.match(await manualPage.locator('#billingMasterStatus').textContent(), /Bitte Objektbezeichnung/);
+ assert.equal(await billingError.isVisible(), true);
 
  await manualPage.evaluate(()=>{
   const root=document.querySelector('[data-settlement]').shadowRoot;

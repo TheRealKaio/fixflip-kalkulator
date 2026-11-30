@@ -64,7 +64,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Kontaktdaten erscheinen zur gewählten Person. Angaben, Positionen,
   Verteilung und die eingebettete Vorschau wachsen im Dokumentfluss.
   Der gemeinsame Footer rückt mit und der Arbeitsbereich scrollt nicht separat.
-- Die Reiter „Position“ und „Verteilung“ sind auch bei unvollständigen Angaben direkt erreichbar. Der Weiter-Button in „Angaben“ prüft die Pflichtfelder. Die manuelle Standardvorlage wird mit gültigen Stammdaten erstellt.
+- Bei fehlenden Pflichtangaben führen der Weiter-Button in „Angaben“ und die Reiter „Position“ und „Verteilung“ zum hervorgehobenen Hinweis in „Angaben“. Sind die Pflichtangaben vollständig, öffnen beide Reiter die gewählte Maske.
 - Unter „Positionen“ ist unter jedem prüfbaren Eingabefeld ein gleich hoher Platz für „Geprüft“ reserviert. Ein- und Ausblenden sowie Bestätigen ändern weder Zeilenhöhe noch Feldposition. Beim Wechsel zu „Verteilung“ oder einem späteren Schritt bleibt der Hinweis auch bei Rückkehr und Fokus unsichtbar; offene Prüfmarkierungen (rote Umrandung) bleiben erhalten.
 - Die Vorschlagsliste unter „Positionen“ zeigt jeden Namen vollständig und lässt freie Eingaben zu. In der Standardvorlage steht die Grundsteuer unter „Umlagefähige Kosten“ mit „Direktzuordnung“. Über „Kostenpositionen und Verteilerschlüssel“ in der Objektbearbeitung öffnet sich die Zuordnung für das ausgewählte Objekt. Der Schlüssel für die Verteilung nach Einheiten heißt „Gleicher Anteil je Einheit“.
 - Unter „Verteilung“ folgt auf die Überschrift ein Einleitungstext in der zentralen

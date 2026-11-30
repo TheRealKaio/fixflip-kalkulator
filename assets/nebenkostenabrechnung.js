@@ -277,7 +277,14 @@ Mit freundlichen Grüßen
       button.setAttribute('aria-selected',i===activeWizardStep?'true':'false');
      });
      wizardPanels.forEach((panel,i)=>panel.classList.toggle('active',i===activeWizardStep));
-     if(activeWizardStep===2)refreshPositionAllocations();
+     if(activeWizardStep===2){
+      if(entryMode==='manual'&&!manualTemplatePrepared&&!reviewRows().length){
+       prepareManualTemplate();
+       const status=root.getElementById('billingMasterStatus');
+       if(!saveDraft(status,'')){setWizardStep(1);return;}
+      }
+      refreshPositionAllocations();
+     }
      if(activeWizardStep===3){refreshPositionAllocations();renderTimeDistribution();}
      if(activeWizardStep===4){updateHeatingPreview();renderSettlementList();}
      if (moveFocus) {
@@ -306,27 +313,28 @@ Mit freundlichen Grüßen
     root.getElementById('startManual')?.addEventListener('click', () => startManual());
     // The OCR handler alone controls the selected-file lifecycle and wizard navigation.
     root.getElementById('heaterUpload')?.addEventListener('click',()=>openHeatingDialog());
-    function needsManualPositions(){
-     return entryMode==='manual'&&!manualTemplatePrepared&&!reviewRows().length;
-    }
-    function prepareSavedManualPositions(){
-     if(!needsManualPositions())return;
-     prepareManualTemplate();
-     saveDraft(root.getElementById('billingMasterStatus'),'');
+    function showBillingMasterError(){
+     if(activeWizardStep!==1)setWizardStep(1);
+     const status=root.getElementById('billingMasterStatus');
+     status.classList.add('billing-master-error');
+     status.tabIndex=-1;
+     status.focus({preventScroll:true});
+     status.scrollIntoView({block:'center'});
     }
     wizardSteps.forEach(button=>button.addEventListener('click',()=>{
-     const next=Number(button.dataset.step);
-     if((next===2||next===3)&&needsManualPositions()&&saveBillingMasterData())prepareSavedManualPositions();
-     setWizardStep(next);
-    }));
+      const next=Number(button.dataset.step);
+      // Opening the saved-settlement archive must not require new billing master data.
+      if(entryMode==='manual'&&next>=2&&next<4&&!manualTemplatePrepared&&!reviewRows().length){
+       if(!saveBillingMasterData()){showBillingMasterError();return;}
+       setWizardStep(2);
+      }
+      setWizardStep(next);
+     }));
     root.querySelectorAll('[data-next]').forEach(button=>button.addEventListener('click',()=>{
      if(!entryMode&&activeWizardStep===0)setEntryMode('upload');
-     else if(activeWizardStep!==1||saveBillingMasterData()){
-      if(activeWizardStep===1)prepareSavedManualPositions();
-      setWizardStep(activeWizardStep+1,true);
-     }
+     else if(activeWizardStep===1&&!saveBillingMasterData())showBillingMasterError();
+     else setWizardStep(activeWizardStep+1,true);
     }));
-
     root.querySelectorAll('[data-prev]').forEach(button=>button.addEventListener('click',()=>{
      if (entryMode === 'manual' && activeWizardStep === 1) {
       entryMode = '';
@@ -2515,12 +2523,13 @@ Mit freundlichen Grüßen
     });
     function saveBillingMasterData(){
      const status=byId('billingMasterStatus');
+     status.classList.remove('billing-master-error');
      const fail=message=>{status.textContent=message;return false;};
      const fields=Object.fromEntries(objectFields.map(([source,target])=>[source,byId(target).value.trim()]));
      fields.objectLandlord=byId('billingLandlord').value||fields.objectLandlord;
      const name=byId('reviewUnit').value.trim();
-     if(!fields.propertyName||!name||!Number.isInteger(Number(fields.propertyUnits))||Number(fields.propertyUnits)<1)return fail('Bitte Objektbezeichnung, Anzahl Wohneinheiten und Wohnungsbezeichnung ergänzen.');
-     if(fields.objectLandlord==='')return fail('Bitte Vermieter auswählen oder anlegen.');
+     if(!fields.propertyName||!name||!Number.isInteger(Number(fields.propertyUnits))||Number(fields.propertyUnits)<1)return fail('Bitte zuerst die fehlenden Daten erfassen: Objektbezeichnung, Anzahl der Wohneinheiten und Wohnungsbezeichnung.');
+     if(fields.objectLandlord==='')return fail('Bitte zuerst die Vermieterdaten erfassen. Wähle einen Vermieter aus oder lege einen Kontakt an.');
      const o=objectByName(fields.propertyName);
      if(byId('objectMatch').value&&byId('objectMatch').value!==o?.id)return fail('Objektbezeichnung stimmt nicht mit der Auswahl überein.');
      const objectId=o?.id||modelId();
@@ -3847,15 +3856,14 @@ Mit freundlichen Grüßen
     previewModes.append(action('Vermietervorschau', () => { landlordMode = true; fillPreview(); }));
     previewModes.firstElementChild.addEventListener('click', () => { landlordMode = false; fillPreview(); });
     async function openSettlementPreview(leaseId) {
-     // Inspecting later steps is allowed before the unit is registered. Creating a report still requires it.
-     if(entryMode==='manual'&&(needsManualPositions()||!billingUnitRecord())){
+     // Existing drafts already have positions; do not require new master-data registration.
+     if(entryMode==='manual'&&!manualTemplatePrepared&&!reviewRows().length){
       if(!saveBillingMasterData()){
        saveDraft(notes, '');
-       setWizardStep(1,true);
-       window.alert(byId('billingMasterStatus').textContent);
+       showBillingMasterError();
        return;
       }
-      prepareSavedManualPositions();
+      prepareManualTemplate();
       refreshPositionAllocations();
      }
      archiveDetail.hidden=true;
@@ -4836,6 +4844,11 @@ Mit freundlichen Grüßen
       #abrechnung .wizard-panel .step-heading{margin-block-end:calc(12px + 1.5 * var(--nic-body-font-size,16px))}
       #abrechnung .wizard-panel .wizard-intro{padding-block-end:3em}
       #abrechnung .wizard-panel #billingMasterStatus:empty,#abrechnung .wizard-panel #positionModeHint[hidden]{display:none}
+      #abrechnung #billingMasterStatus.billing-master-error {
+       padding:8px 12px;margin:0 0 10px;border-inline-start:3px solid var(--nic-red);
+       background:var(--nic-red-bg);color:var(--nic-ink);
+      }
+
       #abrechnung :is(.billing-group > summary,.position-section-toggle){font-family:var(--nic-body-font-family,var(--nic-font));font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.5;color:var(--nic-ink)}
       #abrechnung .position-table .group-row td{font-weight:700;color:var(--nic-ink)}
       #abrechnung .position-table thead th{text-align:left}
