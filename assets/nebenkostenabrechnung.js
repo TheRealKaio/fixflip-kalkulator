@@ -321,19 +321,23 @@ Mit freundlichen Grüßen
      status.focus({preventScroll:true});
      status.scrollIntoView({block:'center'});
     }
+    function canOpenBillingStep(next, isContinue=false){
+     const firstManualPositions=entryMode==='manual'&&!manualTemplatePrepared&&!reviewRows().length;
+     if(next<2||!(isContinue&&activeWizardStep===1||firstManualPositions))return true;
+     if(!saveBillingMasterData()){
+      showBillingMasterError();
+      return false;
+     }
+     if(firstManualPositions&&next!==2)setWizardStep(2);
+     return true;
+    }
     wizardSteps.forEach(button=>button.addEventListener('click',()=>{
-      const next=Number(button.dataset.step);
-      // Opening the saved-settlement archive must not require new billing master data.
-      if(entryMode==='manual'&&next>=2&&next<4&&!manualTemplatePrepared&&!reviewRows().length){
-       if(!saveBillingMasterData()){showBillingMasterError();return;}
-       setWizardStep(2);
-      }
-      setWizardStep(next);
-     }));
+     const next=Number(button.dataset.step);
+     if(canOpenBillingStep(next))setWizardStep(next);
+    }));
     root.querySelectorAll('[data-next]').forEach(button=>button.addEventListener('click',()=>{
      if(!entryMode&&activeWizardStep===0)setEntryMode('upload');
-     else if(activeWizardStep===1&&!saveBillingMasterData())showBillingMasterError();
-     else setWizardStep(activeWizardStep+1,true);
+     else if(canOpenBillingStep(activeWizardStep+1,true))setWizardStep(activeWizardStep+1,true);
     }));
     root.querySelectorAll('[data-prev]').forEach(button=>button.addEventListener('click',()=>{
      if (entryMode === 'manual' && activeWizardStep === 1) {
