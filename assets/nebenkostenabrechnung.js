@@ -2728,54 +2728,52 @@ Mit freundlichen Grüßen
     }
 
     // Local table import: CSV and unencrypted OOXML XLSX; no external service.
-    const importFieldLabel = id => byId(id).labels[0].textContent.trim();
-    const importPositionLabels = byId('unitReviewTable').tHead.rows[0].cells;
     const importTargetGroups = [
      ['Kontakte – Mieterdaten', [
-      ['tenantName', importFieldLabel('tenantContact'), ['mietername','mieter','name des mieters']],
-      ['firstName', importFieldLabel(contactFields[1].id), ['vorname']],
-      ['lastName', importFieldLabel(contactFields[2].id), ['nachname','firmenname']],
-      ['phone', importFieldLabel(contactFields[3].id), ['telefon','telefonnummer']],
-      ['email', importFieldLabel(contactFields[4].id), ['e-mail','email']],
-      ['tenantStreet', importFieldLabel(contactFields[5].id) + ' (Straße oder vollständige Anschrift)', ['mieter straße','mieter strasse']],
-      ['tenantHouse', importFieldLabel(contactFields[5].id) + ' (nur Hausnummer)', ['mieter hausnummer']],
-      ['tenantPostal', importFieldLabel(contactFields[6].id), ['mieter postleitzahl','mieter plz']],
-      ['tenantCity', importFieldLabel(contactFields[7].id), ['mieter ort']],
-      ['start', importFieldLabel('tenantStart'), ['mietbeginn','vertragsbeginn','einzug']],
-      ['end', importFieldLabel('tenantEnd'), ['mietende','vertragsende','auszug']],
+      ['tenantName', "Mieter/in", ['mietername','mieter','name des mieters']],
+      ['firstName', "Vorname", ['vorname']],
+      ['lastName', "Nachname", ['nachname','firmenname']],
+      ['phone', "Telefon", ['telefon','telefonnummer']],
+      ['email', "E-Mail", ['e-mail','email']],
+      ['tenantStreet', "Straße und Hausnummer" + ' (Straße oder vollständige Anschrift)', ['mieter straße','mieter strasse']],
+      ['tenantHouse', "Straße und Hausnummer" + ' (nur Hausnummer)', ['mieter hausnummer']],
+      ['tenantPostal', "Postleitzahl", ['mieter postleitzahl','mieter plz']],
+      ['tenantCity', "Ort", ['mieter ort']],
+      ['start', "Mietbeginn", ['mietbeginn','vertragsbeginn','einzug']],
+      ['end', "Mietende", ['mietende','vertragsende','auszug']],
       ['validFrom', rentFields.find(([key]) => key === 'validFrom')[1], ['letzte mietänderung','gültig ab']],
       ['coldRent', rentFields.find(([key]) => key === 'coldRent')[1], ['kaltmiete (netto)','kaltmiete','nettokaltmiete','grundmiete']],
       ['operatingCosts', rentFields.find(([key]) => key === 'operatingCosts')[1], ['betriebskosten (netto)','betriebskosten','betriebskostenvorauszahlung']],
       ['heatingCosts', rentFields.find(([key]) => key === 'heatingCosts')[1], ['heizkosten (netto)','heizkosten','heizkostenvorauszahlung']],
-      ['deposit', importFieldLabel('tenantDeposit'), ['mietkaution','kaution']],
+      ['deposit', "Mietkaution (€)", ['mietkaution','kaution']],
      ]],
      ['Objekte', [
-      ['objectName', importFieldLabel('propertyName'), ['objekt','objektbezeichnung','liegenschaft']],
-      ['objectArea', importFieldLabel('propertyArea'), ['gesamtfläche','objektfläche gesamt','objektfläche gesamt (m²)']],
-      ['objectShare', importFieldLabel('propertyOwnershipShare'), ['gesamteigentumsanteile','eigentumsanteile gesamt']],
-      ['objectUnits', importFieldLabel('propertyUnits'), ['anzahl wohneinheiten','anzahl einheiten','wohneinheiten gesamt']],
-      ['objectStreet', importFieldLabel('propertyStreet') + ' (Straße oder vollständige Anschrift)', ['straße','strasse','anschrift']],
-      ['houseNumber', importFieldLabel('propertyStreet') + ' (nur Hausnummer)', ['hausnummer','hausnr']],
-      ['objectPostal', importFieldLabel('propertyPostal'), ['plz','postleitzahl']],
-      ['objectCity', importFieldLabel('propertyCity'), ['ort','stadt']],
+      ['objectName', "Objektbezeichnung · WEG + Straße", ['objekt','objektbezeichnung','liegenschaft']],
+      ['objectArea', "Objektfläche Gesamt (m²)", ['gesamtfläche','objektfläche gesamt','objektfläche gesamt (m²)']],
+      ['objectShare', "Eigentumsanteile Gesamt", ['gesamteigentumsanteile','eigentumsanteile gesamt']],
+      ['objectUnits', "Anzahl Wohneinheiten", ['anzahl wohneinheiten','anzahl einheiten','wohneinheiten gesamt']],
+      ['objectStreet', "Straße und Hausnummer" + ' (Straße oder vollständige Anschrift)', ['straße','strasse','anschrift']],
+      ['houseNumber', "Straße und Hausnummer" + ' (nur Hausnummer)', ['hausnummer','hausnr']],
+      ['objectPostal', "Postleitzahl", ['plz','postleitzahl']],
+      ['objectCity', "Ort", ['ort','stadt']],
      ]],
      ['Einheiten', [
-      ['reviewUnit', importFieldLabel('unitName'), ['einheit','wohnung','wohnungsnummer','bezeichnung der wohnungseinheit']],
-      ['unitLocation', importFieldLabel('unitLocation'), ['etage','lage','geschoss']],
-      ['billingUnitArea', importFieldLabel('unitArea'), ['wohnfläche','wohnflaeche','wohnungsfläche','wohnfläche (m²)']],
-      ['billingUnitObjectArea', importFieldLabel('unitObjectArea'), ['objektfläche der einheit','objektfläche der einheit (m²)','objektflaeche der einheit']],
-      ['billingUnitShare', importFieldLabel('unitShare'), ['mea','eigentumsanteil','miteigentumsanteil']],
-      ['rooms', importFieldLabel('unitRooms'), ['anzahl zimmer','zimmer']],
-      ['gardenArea', importFieldLabel('unitGardenArea'), ['garten-nutzfläche','gartenfläche']],
+      ['reviewUnit', "Bezeichnung der Wohnungseinheit", ['einheit','wohnung','wohnungsnummer','bezeichnung der wohnungseinheit']],
+      ['unitLocation', "Etage / Lagezusatz", ['etage','lage','geschoss']],
+      ['billingUnitArea', "Wohnfläche", ['wohnfläche','wohnflaeche','wohnungsfläche','wohnfläche (m²)']],
+      ['billingUnitObjectArea', "Objektfläche der Einheit (m²)", ['objektfläche der einheit','objektfläche der einheit (m²)','objektflaeche der einheit']],
+      ['billingUnitShare', "Eigentumsanteil", ['mea','eigentumsanteil','miteigentumsanteil']],
+      ['rooms', "Anzahl Zimmer", ['anzahl zimmer','zimmer']],
+      ['gardenArea', "Garten-Nutzfläche", ['garten-nutzfläche','gartenfläche']],
      ]],
      ['Mieterabrechnung', [
-      ['wizardYear', importFieldLabel('wizardYear'), ['abrechnungsjahr']],
-      ['position', importPositionLabels[0].textContent.trim(), ['kostenposition','position','kostenart']],
-      ['key', importPositionLabels[1].textContent.trim(), ['verteilerschlüssel','umlagenschlüssel']],
-      ['money', importPositionLabels[2].textContent.trim(), ['gesamtbetrag','verteilungsrelevanter betrag']],
-      ['base', importPositionLabels[3].textContent.trim(), ['gesamtverteiler']],
-      ['share', importPositionLabels[4].textContent.trim(), ['ihr anteil','wohnungsanteil']],
-      ['result', importPositionLabels[5].textContent.trim(), ['ihr betrag','wohnungsbetrag']],
+      ['wizardYear', "Abrechnungsjahr", ['abrechnungsjahr']],
+      ['position', "Position", ['kostenposition','position','kostenart']],
+      ['key', "Verteilerschlüssel", ['verteilerschlüssel','umlagenschlüssel']],
+      ['money', "Gesamtbetrag", ['gesamtbetrag','verteilungsrelevanter betrag']],
+      ['base', "Gesamtverteiler", ['gesamtverteiler']],
+      ['share', "Ihr Anteil", ['ihr anteil','wohnungsanteil']],
+      ['result', "Ihr Betrag", ['ihr betrag','wohnungsbetrag']],
      ]],
     ];
     const importTargets = [['','Nicht importieren',[]], ...importTargetGroups.flatMap(([, fields]) => fields)];
@@ -5403,7 +5401,21 @@ Mit freundlichen Grüßen
       `;
       document.head.append(printStyle);
     }
-    const {startManual, createSettlementPdf} = initialize(root);
+    let startManual, createSettlementPdf;
+    try {
+      ({startManual, createSettlementPdf} = initialize(root));
+    } catch (error) {
+      console.error('Nebenkostenabrechnung konnte nicht initialisiert werden', error);
+      const landing = new URL(location.href);
+      landing.searchParams.delete('modus');
+      history.replaceState(history.state, '', landing.href);
+      prepareLanding(host);
+      const notice = document.createElement('p');
+      notice.setAttribute('role','alert');
+      notice.textContent = 'Die Nebenkostenabrechnung konnte nicht geöffnet werden. Bitte versuche es erneut.';
+      host.append(notice);
+      return;
+    }
     savedWorkspace = workspace;
     placeWorkspace(host, workspace);
     const resizeWorkspace=()=>{if(workspace.isConnected){const top=Math.max(0,host.getBoundingClientRect().top+window.scrollY);host.style.setProperty('--settlement-top',top+'px');const shell=root.querySelector('.shell');if(shell){const shellTop=Math.max(0,shell.getBoundingClientRect().top+window.scrollY);shell.style.minHeight=Math.max(0,window.innerHeight-shellTop)+'px';}}};
