@@ -2009,18 +2009,27 @@ Mit freundlichen Grüßen
     function timeRow(row,period){
      const name=row.querySelector('.review-position').value,raw=row.querySelector('.review-result').value;
      const object=objectByName(byId('objectName').value),key=row.dataset.category+'|'+normalizedLabel(name);
-     const allocationKey = row.querySelector('.review-key').value;
+     const selectedKey = row.querySelector('.review-key').value;
+     const allocationKey = selectedKey === 'Objektvorgabe'
+      ? object?.allocationMapping?.[key] ?? defaultObjectKeys.get(key) ?? ''
+      : selectedKey;
+     const areaWarmWater = /^Wohnfläche(?:\s+mit\s+WW)?$/i.test(allocationKey.trim()) && /warmwasser/i.test(normalizedLabel(name));
+     const objectMethod = object?.timeMapping?.[key];
      const defaultMethod = allocationKey === 'Verbrauch' ? 'meter'
-      : /^Wohnfläche(?:\s+mit\s+WW)?$/i.test(allocationKey.trim()) && /warmwasser/i.test(normalizedLabel(name)) ? 'days'
+      : areaWarmWater ? 'days'
       : defaultTimeMethod(name);
-     const method = row.dataset.timeMethod || object?.timeMapping?.[key] || defaultMethod;
-     if(!validReviewNumber(raw))return {method,amount:null,factor:null};
+     const method = row.dataset.timeMethod || (areaWarmWater && objectMethod === 'review' ? defaultMethod : objectMethod || defaultMethod);
+     if(!validAllocatedPosition(row))return {method,amount:null,factor:null};
      const amount=parseGermanNumber(raw);
      if(!period)return {method,amount:null,factor:null};
      if(!period.partial||row.dataset.timeBasis==='tenant')return {method,amount,factor:1};
      if(row.dataset.timeBasis!=='unit'||method==='meter'||method==='review')return {method,amount:null,factor:null};
      const factor=method==='gtz'?period.gtzFactor:period.dayFactor;
      return {method,amount:Math.round(amount*factor*100)/100,factor};
+    }
+    function validAllocatedPosition(row){
+     const [name, , total, , , amount] = valuesOf(row);
+     return !!name.trim() && validReviewNumber(amount) && (!total.trim() || validReviewNumber(total));
     }
     function timeRelevantRows(){return reviewRows().filter(r=>r.dataset.category==='umlagefaehig'&&(r.querySelector('.review-money').value.trim()||r.querySelector('.review-result').value.trim()));}
     function timeReady(){
@@ -3098,8 +3107,7 @@ Mit freundlichen Grüßen
      const paid = period && tenancy ? scheduledAdvanceCents(tenancy, period.start, period.end) : null;
      row.insertCell().textContent = paid === null ? 'Offen' : germanMoney(paid / 100);
      const positions = timeRelevantRows();
-     const allocations = positions.map(position =>
-      position.querySelector('[aria-invalid="true"]') ? null : timeRow(position, period).amount);
+     const allocations = positions.map(position => timeRow(position, period).amount);
      const costs = allocations.length && allocations.every(amount => amount !== null)
       ? allocations.reduce((sum, amount) => sum + Math.round(amount * 100), 0) : null;
      const difference = costs === null || paid === null ? null : costs - paid;
@@ -3269,7 +3277,7 @@ Mit freundlichen Grüßen
       const [name, key, total, base, part, raw] = valuesOf(row);
       const method = timeRow(row, null).method;
       const tenantAmount = row.dataset.timeBasis === 'tenant';
-      const valid = !!name.trim() && validReviewNumber(raw) && (!total.trim() || validReviewNumber(total));
+      const valid = validAllocatedPosition(row);
       const eligible = !(timeline.length > 1 && (method === 'review' || /Personen/i.test(key)));
       const soleTenant = timeline.filter(segment => segment.lease).length === 1;
       const meter = method === 'meter' && timeline.length > 1;
