@@ -4959,7 +4959,7 @@ Mit freundlichen Grüßen
       .distribution-payment-editor input.payment-pending{border-color:var(--nic-red)}
       .distribution-payment-editor .btn{padding:4px 7px;min-width:0;max-width:100%;min-height:0;font-size:.8em;white-space:normal;overflow-wrap:anywhere}
       .distribution-payment-message:not(:has(span:not(:empty))){display:none}
-      .distribution-summary tr:has(+ .distribution-payment-message span:not(:empty)) td{border-bottom:0;padding-bottom:4px}
+      .distribution-summary tr:has(+ .distribution-payment-message span:not(:empty)) td{border-bottom:0;padding-block:8px}
       .distribution-summary .distribution-payment-message td{padding-block:0 8px}
       .distribution-payment-message span:not(:empty){display:block}
       .distribution-summary .current-tenant-status{display:inline;color:var(--nic-green);font-weight:400;white-space:nowrap}
