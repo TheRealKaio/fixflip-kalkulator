@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from strato_backend_import import APP, START, HEALTH, CAPABLE, SETTINGS_CAPABLE, VIS_START, VIS_END, import_block, patch_application, cache_refresher
+from strato_backend_import import APP, START, HEALTH, CAPABLE, SETTINGS_CAPABLE, VIS_START, VIS_END, import_block, patch_application, cache_refresher, patch_settlement_mail, SEND, AFTER_SEND, OLD_BODY, NEW_BODY, SEND_HEALTH
 from strato_sftp_check import CheckError
 from test_strato_stage import MemorySFTP, ROOT
 
@@ -38,6 +38,15 @@ class BackendImportTests(unittest.TestCase):
                        self.tested.replace('count($rows)>2000', 'count($rows)>5000')]:
             with self.subTest(source=source[:30]), self.assertRaises(CheckError):
                 patch_application(source, self.tested)
+
+    def test_settlement_mail_patch_preserves_the_rest_of_the_api(self):
+        old = self.tested[:self.tested.index(SEND)] + self.tested[self.tested.index(AFTER_SEND):]
+        old = old.replace(NEW_BODY, OLD_BODY)
+        expected = self.tested.replace(SETTINGS_CAPABLE, SEND_HEALTH)
+        self.assertEqual(patch_settlement_mail(old, self.tested), expected)
+        self.assertEqual(patch_settlement_mail(expected, self.tested), expected)
+        with self.assertRaises(CheckError):
+            patch_settlement_mail(old.replace('4000001', '4000002'), self.tested)
 
     def test_cache_refresh_is_secret_protected_narrow_and_removed_after_use(self):
         sftp = MemorySFTP()

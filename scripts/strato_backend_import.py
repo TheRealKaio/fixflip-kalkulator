@@ -26,6 +26,112 @@ SETTINGS_CAPABLE = "nic_reply(['ok'=>true,'ready'=>$ready,'version'=>'8.360','us
 VIS_START = "    $visibility = $s['navigationVisibility'] ?? [];"
 VIS_END = '    // Inputs are public website settings, never server configuration or account data.'
 
+SMTP = APP.with_name('smtp.php')
+SEND = "    if ($route==='settlement-send' && $method==='POST') {"
+AFTER_SEND = "    if ($route==='request-code' && $method==='POST') {"
+PREVIOUS_SMTP_HASH = '76ba319b8cab3c1533e204a95aaf3775b488e0ed41b545f455313fab723d62e8'
+OLD_BODY = """        $body = file_get_contents('php://input', false, null, 0, 4000001);
+        if ($body === false || strlen($body)>4000000) nic_fail('Anfrage zu groß.', 413);"""
+NEW_BODY = """        $maxBody = $route === 'settlement-send' ? 15000000 : 4000000;
+        $body = file_get_contents('php://input', false, null, 0, $maxBody + 1);
+        if ($body === false || strlen($body)>$maxBody) nic_fail('Anfrage zu groß.', 413);"""
+SEND_CAPABILITY = "'settlementMailVersion'=>function_exists('nic_send_message') ? 1 : 0"
+SEND_HEALTH = SETTINGS_CAPABLE.replace(']);', ',' + SEND_CAPABILITY + ']);')
+
+
+def patch_settlement_mail(installed, tested):
+    local, remote = functions(tested), functions(installed)
+    for name in ('nic_session', 'nic_limit', 'nic_email'):
+        if not local.get(name) or local[name] != remote.get(name):
+            raise CheckError('Abweichender PHP-Schutz für den Abrechnungsversand: ' + name)
+    if installed.count("require_once __DIR__ . '/smtp.php';") != 1 or installed.count(AFTER_SEND) != 1:
+        raise CheckError('Unbekannter SMTP- oder Route-Einstieg.')
+    block = tested[tested.index(SEND):tested.index(AFTER_SEND)]
+    if SEND not in installed:
+        installed = installed.replace(AFTER_SEND, block + AFTER_SEND, 1)
+    elif installed.count(SEND) != 1 or installed[installed.index(SEND):installed.index(AFTER_SEND)] != block:
+        raise CheckError('Vorhandene Versandroute weicht vom geprüften Stand ab.')
+    if installed.count(OLD_BODY) == 1:
+        installed = installed.replace(OLD_BODY, NEW_BODY, 1)
+    elif installed.count(NEW_BODY) != 1:
+        raise CheckError('Unbekanntes Größenlimit der JSON-Anfragen.')
+    if installed.count(SETTINGS_CAPABLE) == 1:
+        return installed.replace(SETTINGS_CAPABLE, SEND_HEALTH, 1)
+    if installed.count(SEND_HEALTH) != 1:
+        raise CheckError('Unbekannter Health-Einstieg der Versandroute.')
+    return installed
+
+
+def verify_settlement_mail(ips):
+    for ip in ips:
+        for host in (APEX, WWW):
+            status, _, body, _ = origin_request(host, ip, '/api/index.php?r=health', 'GET')
+            if status != 200 or json.loads(body).get('settlementMailVersion') != 1:
+                raise CheckError('Abrechnungsversand und SMTP-Helfer nicht bestätigt: ' + host)
+
+
+def activate_settlement_mail(sftp, root, path, original, token, ips):
+    patched = patch_settlement_mail(original.decode('utf-8'), APP.read_text(encoding='utf-8')).encode()
+    smtp_path = path.rsplit('/', 1)[0] + '/smtp.php'
+    previous_smtp = read_regular(sftp, smtp_path, 500000)
+    tested_smtp = SMTP.read_bytes()
+    if previous_smtp != tested_smtp and hashlib.sha256(previous_smtp).hexdigest() != PREVIOUS_SMTP_HASH:
+        raise CheckError('Installierter SMTP-Helfer entspricht keinem bekannten Stand.')
+    updates = [(file, before, after) for file, before, after in
+               [(smtp_path, previous_smtp, tested_smtp), (path, original, patched)] if before != after]
+    with tempfile.TemporaryDirectory() as directory:
+        for name, content in [('app.php', patched), ('smtp.php', tested_smtp)]:
+            local = Path(directory) / name
+            local.write_bytes(content)
+            if subprocess.run(['php', '-l', str(local)], capture_output=True).returncode:
+                raise CheckError('PHP-Syntaxprüfung fehlgeschlagen: ' + name)
+    if not updates:
+        verify_settlement_mail(ips)
+        return 0
+    backup_dir = path.rsplit('/', 1)[0] + '/.nic-import-backups'
+    item = existing(sftp, backup_dir)
+    if item is None:
+        sftp.mkdir(backup_dir, mode=0o700)
+    elif not stat.S_ISDIR(item.st_mode) or stat.S_ISLNK(item.st_mode):
+        raise CheckError('API-Sicherungsordner ist kein normaler Ordner.')
+    for file, before, _ in updates:
+        backup = backup_dir + '/' + token + '-' + file.rsplit('/', 1)[1]
+        write_new(sftp, backup, before)
+        sftp.chmod(backup, 0o600)
+        if read_regular(sftp, backup, 500000) != before:
+            raise CheckError('API-Sicherung stimmt nicht mit dem Ausgangsstand überein.')
+    with cache_refresher(sftp, root, token, ips, include_smtp=True) as refresh:
+        applied = []
+        try:
+            for file, before, after in updates:
+                if read_regular(sftp, file, 500000) != before:
+                    raise CheckError('Serverdatei wurde seit der Sicherung geändert.')
+                mode = stat.S_IMODE(sftp.lstat(file).st_mode)
+                applied.append((file, before, after, mode))
+                private_replace(sftp, file, after, token, mode)
+            refresh()
+            for attempt in range(10):
+                try:
+                    verify_health(ips, require_import=True)
+                    verify_settlement_mail(ips)
+                    break
+                except CheckError:
+                    if attempt == 9:
+                        raise
+                    time.sleep(2)
+        except Exception as failure:
+            for file, before, after, mode in reversed(applied):
+                active = read_regular(sftp, file, 500000)
+                if active == after:
+                    private_replace(sftp, file, before, token + '0', mode)
+                elif active != before:
+                    raise CheckError('Datei wurde extern geändert. Rücknahme muss geprüft werden.')
+            refresh()
+            verify_health(ips)
+            raise CheckError('Vorherige API wiederhergestellt und geprüft. Versandaktivierung fehlgeschlagen: ' + str(failure))
+    print('Abrechnungsversand und SMTP-Helfer aktiviert. HTTP-Bestätigung auf Hauptdomain und www.')
+    return 0
+
 
 def import_block(source):
     return source[source.index(START):source.index(ANCHOR, source.index(START))]
@@ -122,7 +228,7 @@ def verify_health(ips, require_import=False):
 
 
 @contextmanager
-def cache_refresher(sftp, root, token, ips):
+def cache_refresher(sftp, root, token, ips, include_smtp=False):
     """Invalidate this app's opcode cache through a temporary secret-protected endpoint."""
     secret = secrets.token_hex(32)
     name = 'nic-import-refresh-' + token + '-' + secrets.token_hex(8) + '.php'
@@ -141,8 +247,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET' || time() > EXPIRY ||
 $target = dirname(__DIR__, 2) . '/immocheck-private/app.php';
 clearstatcache(true, $target);
 $invalidated = function_exists('opcache_invalidate') ? opcache_invalidate($target, true) : false;
+SMTP_REFRESH
 echo json_encode(['ok'=>true,'invalidated'=>$invalidated]);
-'''.replace('EXPIRY', str(int(time.time()) + 300)).replace('DIGEST', digest)).encode()
+'''.replace('SMTP_REFRESH', '''
+$smtp = dirname($target) . '/smtp.php';
+clearstatcache(true, $smtp);
+if (function_exists('opcache_invalidate')) opcache_invalidate($smtp, true);
+''' if include_smtp else '').replace('EXPIRY', str(int(time.time()) + 300)).replace('DIGEST', digest)).encode()
     write_new(sftp, path, code)
     try:
         if read_regular(sftp, path, 20000) != code:
@@ -192,7 +303,7 @@ def verify_media(ips):
 def main():
     try:
         mode = os.environ.get('STRATO_BACKEND_IMPORT_MODE', 'inspect')
-        if mode not in {'inspect', 'apply', 'media'}:
+        if mode not in {'inspect', 'apply', 'media', 'settlement-mail'}:
             raise CheckError('Unbekannter Backend-Modus.')
         root = validate_root(os.environ.get('STRATO_SFTP_ROOT', '/immocheck-web').rstrip('/'))
         private = root.rsplit('/', 1)[0] + '/immocheck-private'
@@ -211,6 +322,8 @@ def main():
             text = original.decode('utf-8')
             print(json.dumps({'mode': mode, 'installed_sha256': hashlib.sha256(original).hexdigest(),
                               'import_route_present': START in text}), flush=True)
+            if mode == 'settlement-mail':
+                return activate_settlement_mail(sftp, root, path, original, token, ips)
             patched = apply_media_patch(original) if mode == 'media' else patch_application(text, APP.read_text(encoding='utf-8')).encode()
             print('Menü-/SEO-Speicherung, Nutzerimport und Admin-/CSRF-Schutz geprüft.', flush=True)
             if mode == 'inspect':
