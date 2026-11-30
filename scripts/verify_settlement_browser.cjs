@@ -359,7 +359,14 @@ await page.locator('input[accept=".xlsx,.csv"]').setInputFiles({
  buffer:Buffer.from('Kostenposition;Verteilungsrelevanter Betrag;Ihr Betrag\nGrundsteuer;1.234,56;12,34'),
 });
 await page.locator('.table-import-panel').getByText('1 Datensätze erkannt', {exact:false}).waitFor();
-await page.getByText('Sichtbare auswählen').locator('input').check();
+const positionMapping = page.getByRole('combobox', {name:'Zuordnung Kostenposition', exact:true});
+assert.deepEqual(await positionMapping.locator('optgroup').evaluateAll(groups => groups.map(group => group.label)),
+ ['Kontakte – Mieterdaten', 'Objekte', 'Einheiten', 'Mieterabrechnung']);
+assert.equal(await positionMapping.locator('option:checked').textContent(), 'Mieterabrechnung · Position');
+assert.equal(await positionMapping.locator('option[value="objectArea"]').textContent(),
+ 'Objekte · ' + await page.locator('label[for="propertyArea"]').textContent());
+assert.equal(await positionMapping.locator('xpath=../..').locator('td').first().textContent(), 'Kostenposition');
+assert.equal(await page.getByText('Sichtbare auswählen').locator('input').isChecked(), true);
 await page.getByRole('button',{name:'Import übernehmen',exact:true}).click();
 assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
 assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
@@ -775,6 +782,36 @@ try {
  assert.deepEqual(await verifyPositionLayout(true), expectedLayout);
  assert.deepEqual(manualErrors,[]);
 } finally {await manualPage.close();}
+const importPage = await browser.newPage();
+try {
+ await importPage.route('http://localhost/**', route => route.fulfill(route.request().url().endsWith('.js')
+  ? {contentType:'text/javascript; charset=utf-8',body:source}
+  : {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+ await importPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+ const readImportObjects = () => importPage.evaluate(() =>
+  JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).objects);
+ for (const [area, decision, expectedArea] of [['840', null, '840'], ['850', 'keep', '840'], ['850', 'update', '850']]) {
+  await importPage.locator('.wizard-step').nth(0).click();
+  importPage.once('dialog', dialog => dialog.accept());
+  await importPage.locator('input[accept=".xlsx,.csv"]').setInputFiles({
+   name:'stammdaten.csv', mimeType:'text/csv',
+   buffer:Buffer.from('Objektbezeichnung;Wohnungsnummer;Anzahl Wohneinheiten;Gesamtfläche;Vorname;Nachname;Mietbeginn\n' +
+    'WEG Importtest;1;50;' + area + ';Max;Muster;01.01.2024'),
+  });
+  await importPage.getByRole('button',{name:'Import übernehmen',exact:true}).click();
+  const assignment = importPage.locator('.import-assignment-dialog');
+  if (decision) {
+   await assignment.waitFor();
+   await assignment.getByLabel('Vorhandene Objektstammdaten aktualisieren?').selectOption(decision);
+   await assignment.getByRole('button',{name:'Zuordnung bestätigen',exact:true}).click();
+  }
+  await importPage.locator('.wizard-panel[data-panel="1"]').waitFor();
+  assert.equal(await assignment.count(), 0);
+  const objects = await readImportObjects();
+  assert.equal(objects.length, 1);
+  assert.equal(objects[0].fields.propertyArea, expectedArea);
+ }
+} finally { await importPage.close(); }
 assert.deepEqual(pageErrors, []);
 console.log('Browser: gespeicherte Mietdaten, Auswahl gesperrt, Leerstand, getrennte Vorschau, Vorauszahlung Druck/PDF, CSV-Übernahme, PDF-Fehlerfall, Logo-Upload und Layout bei drei Breiten geprüft.');
 } finally {await browser.close();}
