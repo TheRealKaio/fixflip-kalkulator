@@ -62,6 +62,11 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Quelldatei. Das Dropdown „ImmoCheck-Feld“ verwendet die Feldbezeichnungen
   aus der Anwendung und gruppiert verfügbare Ziele nach Kontakte (mit
   Kontaktrolle), Objekte, Einheiten und Mieterabrechnung.
+  Im Zuordnungsdialog stehen Objektbezeichnung und Adresse mit 4 px Abstand;
+  Feldbeschriftungen sind fett, Feldwerte normal. Neue Einheiten dürfen ohne
+  Mietverhältnis importiert werden. Der Import zeigt einen modalen Fortschritts-
+  und Ergebnisstatus; Erfolg schließt nach drei Sekunden, Fehler bleiben bis
+  zum Schließen sichtbar. Nicht importierte Datensätze bleiben separat einsehbar.
 - „Angaben“ in der Mieterabrechnung gliedert Objekt, Wohnung, Mieter und
   Vermieter in aufklappbare Bereiche mit Plus rechts neben dem Titel.
   Gespeicherte Objekt- und Wohnungsdaten können übernommen werden,
