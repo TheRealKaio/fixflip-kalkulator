@@ -1237,6 +1237,35 @@ Mit freundlichen Grüßen
      return new Promise((resolve,reject)=>{const tx=db.transaction('documents',mode);const req=operation(tx.objectStore('documents'));tx.oncomplete=()=>resolve(req.result);tx.onabort=tx.onerror=()=>reject(tx.error||req.error);});
     }
     const heatingRecords=()=>heatingTransaction('readonly',store=>store.getAll());
+    let settlementPdfDatabase;
+    function settlementPdfDB(){
+     if(!settlementPdfDatabase)settlementPdfDatabase=new Promise((resolve,reject)=>{
+      const req=indexedDB.open('nic-settlement-pdfs-v1',1);
+      req.onupgradeneeded=()=>req.result.createObjectStore('pdfs',{keyPath:'id'});
+      req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+     }).catch(error=>{settlementPdfDatabase=null;throw error;});
+     return settlementPdfDatabase;
+    }
+    async function settlementPdfTransaction(mode,operation){
+     const db=await settlementPdfDB();
+     return new Promise((resolve,reject)=>{
+      const tx=db.transaction('pdfs',mode);
+      let result;
+      try{result=operation(tx.objectStore('pdfs'));}catch(error){tx.abort();reject(error);return;}
+      tx.oncomplete=()=>resolve(result?.result);
+      tx.onabort=tx.onerror=()=>reject(tx.error||Error('PDF-Speicherung fehlgeschlagen.'));
+     });
+    }
+    async function archivedPdf(record){
+     if(!record.pdfId)throw Error('Für diese ältere Abrechnung ist noch kein verbindliches PDF gespeichert. Bitte erstelle die Abrechnung erneut.');
+     const stored=await settlementPdfTransaction('readonly',store=>store.get(record.pdfId));
+     if(!(stored?.pdf instanceof Blob))throw Error('Die gespeicherte PDF-Datei fehlt. Bitte stelle sie aus einer Sicherung wieder her.');
+     return stored.pdf;
+    }
+    async function pdfAttachmentSignature(record,attachments){
+     const matching=attachments.filter(item=>item.year===record.year&&item.leaseId===record.leaseId&&item.tenantId===record.tenantId&&item.unitId===record.unitId);
+     return JSON.stringify(await Promise.all(matching.map(async item=>[item.id,item.name,Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await item.pdf.arrayBuffer())),byte=>byte.toString(16).padStart(2,'0')).join('')])));
+    }
     function heatingCandidates(year){
      if(!/^[1-9][0-9]{3}$/.test(year))return [];
      return savedLeases.filter(l=>l.start<=year+'-12-31'&&(!l.end||l.end>=year+'-01-01')&&contacts[Number(l.tenantId)]?.[0]==='Mieter/in'&&savedUnits.some(u=>u.id===l.unitId));
@@ -1353,7 +1382,7 @@ Mit freundlichen Grüßen
       const me=await fetch(api+'me',{credentials:'same-origin',cache:'no-store'});
       const session=await me.json();
       if(!me.ok||!session.csrf)throw Error('Bitte zuerst anmelden.');
-      const pdf=await createSettlementPdf(current);
+      const pdf=await archivedPdf(current);
       const mailSize=settlementMailSize(pdf.size);
       if(mailSize>settlementMailLimit)throw Error('Die E-Mail einschließlich Abrechnung und Anlagen ist '+mailMB(mailSize)+' groß. Das Versandlimit beträgt 15 MB. Bitte verkleinere deine PDF-Anlagen.');
       const largeMailConfirmed=mailSize>settlementMailWarning;
@@ -1447,7 +1476,7 @@ Mit freundlichen Grüßen
       addControl('', 'Abrechnung drucken', () => printReport(reportTitle(record), reportPages(record)), printIcon);
       addControl('↓', 'Gespeichertes PDF mit Anlagen herunterladen', async () => {
        try {
-        downloadHeating({name: reportTitle(record) + '.pdf', pdf: await createSettlementPdf(record)});
+        downloadHeating({name: reportTitle(record) + '.pdf', pdf: await archivedPdf(record)});
        } catch (error) { window.alert(error.message || 'PDF konnte nicht erstellt werden.'); }
       });
      }
@@ -3724,7 +3753,7 @@ Mit freundlichen Grüßen
      doc.querySelector('.a4-note').textContent = '';
      return statement;
     }
-    function showYearlyPreview(timeline) {
+    async function showYearlyPreview(timeline) {
      const doc = previewOverlay.querySelector('.tenant-doc');
      const positions = yearlyPositions(timeline);
      const unit = billingUnitRecord();
@@ -3756,23 +3785,32 @@ Mit freundlichen Grüßen
      for(const record of records)record.editData=editData;
      // Validate all documents before touching the archive. Persist one consistent batch.
      try {
-      const stored = JSON.parse(localStorage.getItem(archiveKey)||'[]');
+      const originalArchive=localStorage.getItem(archiveKey)||'[]';
+      const stored=JSON.parse(originalArchive);
       const next = [...(Array.isArray(stored)?stored:settlementArchive)];
+      const attachments=await heatingRecords();
+      const pendingPdfs=[];
       for (const record of records) {
        const idx=next.findIndex(item=>item.id===record.id||(record.leaseId&&String(item.year)===record.year&&item.leaseId===record.leaseId&&item.periodStart===record.periodStart&&item.periodEnd===record.periodEnd));
        const previous=next[idx];
-       if(previous&&settlementContent(previous)===settlementContent(record)){next[idx]={...previous,editData:record.editData};continue;}
+       record.attachmentSignature=await pdfAttachmentSignature(record,attachments);
+       const unchanged=previous&&settlementContent(previous)===settlementContent(record)&&previous.attachmentSignature===record.attachmentSignature;
+       if(unchanged&&previous.pdfId){next[idx]={...previous,editData:record.editData};continue;}
        if(previous&&settlementSending.has(previous.id)){window.alert('Eine Abrechnung wird gerade versendet. Bitte danach erneut erstellen.');return false;}
        if(previous?.sentAt&&!window.confirm('Die Abrechnung für '+record.tenantName+' wurde bereits versendet. Möchtest du eine Korrektur speichern?'))return false;
        const corrected=!!(previous?.sentAt||previous?.version>0);
        const history=previous?.history||[];
        const {history:ignored,...priorVersion}=previous||{};
-       const saved={...record,version:corrected?(Number(previous.version)||0)+1:0,sentAt:null,history:corrected?[...history,priorVersion]:history};
+       const pdf=await createSettlementPdf(record,attachments);
+       const pdfId=crypto.randomUUID();pendingPdfs.push({id:pdfId,pdf});
+       const saved={...record,pdfId,version:corrected?(Number(previous.version)||0)+1:0,sentAt:null,history:corrected?[...history,priorVersion]:history};
        if(idx<0)next.push(saved);else next[idx]=saved;
       }
+      if(pendingPdfs.length)await settlementPdfTransaction('readwrite',store=>{for(const pdf of pendingPdfs)store.add(pdf);});
+      if((localStorage.getItem(archiveKey)||'[]')!==originalArchive)throw Error('Das Archiv wurde zwischenzeitlich geändert. Bitte erneut erstellen.');
       localStorage.setItem(archiveKey,JSON.stringify(next));
       settlementArchive=next;
-     } catch {window.alert('Die Abrechnungen konnten nicht gespeichert werden.');return false;}
+     } catch(error) {window.alert(error.message||'Die Abrechnungen konnten nicht gespeichert werden.');return false;}
      previewOverlay.classList.remove('open');
      archiveDetail.hidden=true;
      renderSettlementList();
@@ -3783,7 +3821,7 @@ Mit freundlichen Grüßen
     }
     previewModes.append(action('Vermietervorschau', () => { landlordMode = true; fillPreview(); }));
     previewModes.firstElementChild.addEventListener('click', () => { landlordMode = false; fillPreview(); });
-    function openSettlementPreview(leaseId) {
+    async function openSettlementPreview(leaseId) {
      // Existing drafts already have positions; do not require new master-data registration.
      if(entryMode==='manual'&&!manualTemplatePrepared&&!reviewRows().length){
       if(!saveBillingMasterData()){
@@ -3808,7 +3846,9 @@ Mit freundlichen Grüßen
       button.classList.toggle('active', button.dataset.previewMode === 'tenant');
      });
      if (timeline?.length) {
-      showYearlyPreview(timeline);
+      const button=byId('showPreview');if(button.disabled)return;
+      button.disabled=true;
+      try{await showYearlyPreview(timeline);}finally{button.disabled=false;}
       return;
      }
      if (!timeReady()) {
