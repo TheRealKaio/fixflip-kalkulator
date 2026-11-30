@@ -1210,7 +1210,7 @@ Mit freundlichen Grüßen
        return;
       }
       if (!extracted.length) {
-       importStatus.textContent = 'Keine eindeutigen Kostenpositionen erkannt. Der bisherige Entwurf bleibt erhalten.';
+       importStatus.textContent = 'Keine eindeutigen Kostenpositionen erkannt. Bitte prüfe den erkannten Belegtext.';
        return;
       }
       if (units.length === 1 && !byId('reviewUnit').value) byId('reviewUnit').value = units[0];
