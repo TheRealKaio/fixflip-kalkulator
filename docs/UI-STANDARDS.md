@@ -68,7 +68,13 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   dürfen ohne Mietverhältnis importiert werden. Der modale Fortschrittsstatus
   bleibt mindestens fünf Sekunden und bis zum Importende sichtbar; keine separate
   Erfolgsmeldung. Fehler bleiben bis zum Schließen sichtbar. Nicht importierte
-  Datensätze bleiben separat einsehbar.
+  Datensätze dürfen keinerlei Stammdatenreste oder Verknüpfungen hinterlassen.
+  Unter den Beleg-Aktionsbuttons stehen die letzten zehn Importprotokolle,
+  aufklappbar über ein rahmenloses Plus/Minus rechts neben dem Titel.
+  Jede Zeile: Import JJJJMMTT HH:MM:SS Dateiname, rechts ein rotes X.
+  Klick öffnet importierte und abgewiesene Zeilen samt Fehlergrund.
+  Abrechnungsverknüpfungen entstehen erst nach erfolgreich erstellter
+  Mietervorschau und entfallen beim Laden per Bleistift oder Löschen.
 - „Angaben“ in der Mieterabrechnung gliedert Objekt, Wohnung, Mieter und
   Vermieter in aufklappbare Bereiche mit Plus rechts neben dem Titel.
   Gespeicherte Objekt- und Wohnungsdaten können übernommen werden,
