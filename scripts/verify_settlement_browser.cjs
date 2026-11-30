@@ -310,7 +310,11 @@ await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeo
  });
  await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
- await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
+ await savedBen.getByRole('button',{name:/Ben Test · In Bearbeitung/}).waitFor();
+  assert.equal(await savedBen.getByRole('button',{name:'Abrechnung versenden'}).isDisabled(),true);
+  const editingArchive=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
+  assert.ok(editingArchive.filter(r=>r.unitId==='u'&&String(r.year)==='2024').every(r=>r.editing===true));
+  assert.ok(editingArchive.some(r=>r.tenantName==='Ben Test'&&r.sentAt));
  page.once('dialog',async dialog=>{
   assert.match(dialog.message(),/Korrektur speichern/);
   await dialog.accept();
