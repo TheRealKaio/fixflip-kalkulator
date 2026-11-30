@@ -3182,8 +3182,16 @@ Mit freundlichen Grüßen
       }
       if (dialog.open) dialog.close();
       else dialog.remove();
-      const progress=document.createElement('dialog');progress.className='card import-progress-dialog';progress.setAttribute('aria-label','Importstatus');const message=makeImportEl('p','Der Import wird jetzt durchgeführt!');message.setAttribute('role','status');progress.append(message);root.append(progress);progress.addEventListener('cancel',event=>event.preventDefault());progress.showModal();
-      requestAnimationFrame(()=>requestAnimationFrame(()=>{try{applyImport(st,st.assignmentStatus,{objects,units,chosen});if(importState===st){message.textContent=st.assignmentStatus.textContent||'Import konnte nicht abgeschlossen werden.';const close=action('Schließen',()=>progress.close());progress.append(close);close.focus();}else{message.textContent=importStatus.textContent.split('Nicht importierte Datensätze')[0]||'Import abgeschlossen.';setTimeout(()=>{if(progress.open)progress.close();},3000);}}catch(error){console.error(error);message.textContent='Import konnte nicht abgeschlossen werden.';progress.append(action('Schließen',()=>progress.close()));}}));progress.addEventListener('close',()=>progress.remove(),{once:true});
+      const progress=document.createElement('dialog');progress.className='card import-progress-dialog';progress.setAttribute('aria-label','Importstatus');const message=makeImportEl('p','Der Import wird jetzt durchgeführt!');message.setAttribute('role','status');progress.append(message);root.append(progress);progress.addEventListener('cancel',event=>event.preventDefault());progress.addEventListener('close',()=>progress.remove(),{once:true});progress.showModal();
+      // Start after the browser has painted the modal. Keep its original message
+      // visible for five seconds, or until a longer import actually finishes.
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+       const shownAt=performance.now();
+       let failure='';
+       try{applyImport(st,st.assignmentStatus,{objects,units,chosen});if(importState===st)failure=st.assignmentStatus.textContent||'Import konnte nicht abgeschlossen werden.';}
+       catch(error){console.error(error);failure='Import konnte nicht abgeschlossen werden.';}
+       setTimeout(()=>{if(!progress.open)return;if(failure){message.textContent=failure;const close=action('Schließen',()=>progress.close());progress.append(close);close.focus();}else progress.close();},Math.max(0,5000-(performance.now()-shownAt)));
+      }));
      }
      if (controls.every(control => control.select.value === '__new__')) validate();
      if (dialog.isConnected && !dialog.open) dialog.showModal();
@@ -5290,11 +5298,11 @@ Mit freundlichen Grüßen
       .btn.settlement-highlight:enabled:hover{background:#edbd2f;filter:none}
       .import-assignment-dialog{width:min(760px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--nic-border);border-radius:12px;background:white;color:var(--nic-ink);padding:20px}
       .import-assignment-dialog::backdrop{background:rgba(15,23,42,.35)}
-      .import-assignment-group{border-top:1px solid var(--nic-border);padding:12px 0;display:grid;gap:10px}
+      .import-assignment-group{border-top:1px solid var(--nic-border);padding:16px 0;display:grid;gap:20px}
       .import-assignment-group [hidden]{display:none!important}
-      .import-object-heading{display:grid;gap:4px}.import-object-heading h4,.import-object-heading p{margin:0}
-      .import-assignment-group label.field{font-weight:700}.import-assignment-group label.field :is(input,select){font-weight:400}
-      .import-progress-dialog{width:min(480px,calc(100% - 32px));border:1px solid var(--nic-border);border-radius:12px;background:white;color:var(--nic-ink);padding:20px}.import-progress-dialog::backdrop{background:rgba(15,23,42,.35)}.import-progress-dialog p{margin:0 0 8px}
+      .import-object-heading{display:grid;gap:4px}.import-object-heading h4,.import-object-heading p{margin:0}.import-assignment-dialog .import-object-heading h4{font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.4}
+      .import-assignment-group label.field{font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.4}.import-assignment-group label.field :is(input,select){font-weight:400}
+      .import-progress-dialog{width:min(480px,calc(100% - 32px));border:1px solid var(--nic-border);border-radius:12px;background:white;color:var(--nic-ink);padding:20px}.import-progress-dialog::backdrop{background:rgba(15,23,42,.35)}.import-progress-dialog p{margin:0;font-size:var(--nic-body-font-size,16px);font-weight:700}.import-progress-dialog button{margin-top:16px}
       .import-assignment-dialog .foot-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
       .import-assignment-dialog [role=status]{color:var(--nic-red)}
 
