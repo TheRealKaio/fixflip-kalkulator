@@ -556,7 +556,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 
 - Unter „5. Mietervorschau“ erscheint der Einführungstext ohne farbige Box als Fließtext in der zentralen Admin-Grundschrift, mit einer zusätzlichen Zeilenhöhe oberhalb und zwei zusätzlichen Zeilenhöhen unterhalb, entsprechend „Beleg“ und „Verteilung“.
 
-- Im mobilen Hochformat bis 700 px sind Kontakte, Objekte, Einheiten und Mieterabrechnung über ein Dropdown erreichbar. Die fünf Abrechnungsschritte stehen einzeln über die volle Breite. Die Aktionsbuttons in den Abrechnungsschritten verwenden die volle verfügbare Breite und dieselbe zentrale Schriftgröße für Untertexte.
+- Im mobilen Hochformat bis 700 px sind Kontakte, Objekte, Einheiten und Mieterabrechnung über ein Dropdown erreichbar. Die geöffneten Listen der Hauptnavigation und der Einstellungen nutzen dieselbe Breite wie ihre Auswahlfelder. Die fünf Abrechnungsschritte stehen einzeln über die volle Breite. Die Aktionsbuttons in den Abrechnungsschritten verwenden die volle verfügbare Breite und dieselbe zentrale Schriftgröße für Untertexte.
 
 - Alle fünf Schritte der Mieterabrechnung verwenden denselben Abstand zwischen Schrittüberschrift/Weiter-Aktion und folgendem Inhalt, entsprechend „Beleg“ (12 px Grundabstand plus eine Zeilenhöhe der Admin-Grundschrift). Einleitungstexte behalten zwei zusätzliche Zeilenhöhen darunter. Die aufklappbaren Positionsgruppen übernehmen Schriftfamilie, Größe, Gewicht, Zeilenhöhe und Textfarbe der Angaben-Reiter; Pluszeichen bleiben grün. Spaltenüberschriften der Positionstabelle sind linksbündig, Zahlenwerte behalten ihre Ausrichtung.
 

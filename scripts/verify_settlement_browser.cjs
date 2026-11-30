@@ -51,22 +51,52 @@ for (const [selector, size] of [['.wizard-intro','19px'], ['.subtle','17px'], ['
 await page.evaluate(() => document.getElementById('test-admin-layout').remove());
 assert.equal(await page.locator('#tenantContact').isDisabled(),true);
 assert.match(await page.locator('#billingTenancySummary').textContent(),/Anna.*Leerstand.*Ben/);
-const areaMenu = page.locator('.settlement-page-menu select');
+const sectionOptions = menu => menu.locator('[data-section-option]');
+const activeSection = menu => menu.locator('[aria-current="true"]').getAttribute('data-section-option');
+const chooseSection = async (menu, id) => {
+ await menu.locator('summary').click();
+ await menu.locator(`[data-section-option="${id}"]`).click();
+ assert.equal(await menu.getAttribute('open'), null);
+};
+const verifyDropdownWidth = async (menu, ids) => {
+ const trigger = menu.locator('summary');
+ await trigger.focus();
+ await trigger.press('Enter');
+ assert.notEqual(await menu.getAttribute('open'), null);
+ assert.deepEqual(await sectionOptions(menu).evaluateAll(options => options.map(option => option.dataset.sectionOption)), ids);
+ const field = await trigger.boundingBox();
+ const list = await menu.locator('ul').boundingBox();
+ assert.equal(list.x, field.x);
+ assert.equal(list.width, field.width);
+ for (const option of await sectionOptions(menu).all()) {
+  const box = await option.boundingBox();
+  assert.ok(Math.abs(box.width - list.width) <= 2);
+  assert.equal(await option.evaluate(button => {
+   const text = document.createRange();
+   text.selectNodeContents(button);
+   return text.getClientRects().length;
+  }), 1);
+ }
+ await trigger.press('Escape');
+ assert.equal(await menu.getAttribute('open'), null);
+};
+const areaMenu = page.locator('.settlement-page-menu');
 const areaTabs = page.locator('.shell > .tabs');
 await page.setViewportSize({width:390,height:844});
 assert.equal(await areaMenu.isVisible(), true);
 assert.equal(await areaTabs.isVisible(), false);
-assert.equal(await areaMenu.inputValue(), 'abrechnung');
+assert.equal(await activeSection(areaMenu), 'abrechnung');
 const areas = ['kontakte', 'objekte', 'einheiten', 'abrechnung'];
-assert.deepEqual(await areaMenu.locator('option').evaluateAll(options => options.map(option => option.value)), areas);
+await verifyDropdownWidth(areaMenu, areas);
 for (const area of areas) {
- await areaMenu.selectOption(area);
+ await chooseSection(areaMenu, area);
  assert.equal(await page.locator('.shell > .page.active').getAttribute('id'), area);
 }
 await page.locator('.wizard-step').nth(0).click();
 const originalSize = {width:1280,height:720};
 for (const width of [320,390]) {
  await page.setViewportSize({width,height:844});
+ if (width === 320) await verifyDropdownWidth(areaMenu, areas);
  const steps = await page.locator('.wizard-step').evaluateAll(buttons => buttons.map(button => {
   const box = button.getBoundingClientRect();
   return {x:box.x, y:box.y, width:box.width, gridWidth:button.parentElement.clientWidth};
@@ -88,7 +118,7 @@ await page.setViewportSize({width:690,height:390});
 assert.equal(await areaMenu.isVisible(), false);
 assert.equal(await areaTabs.isVisible(), true);
 await areaTabs.getByRole('button',{name:'1. Kontakte'}).click();
-assert.equal(await areaMenu.inputValue(), 'kontakte');
+assert.equal(await activeSection(areaMenu), 'kontakte');
 await areaTabs.getByRole('button',{name:'4. Mieterabrechnung'}).click();
 await page.setViewportSize(originalSize);
 await page.getByRole('button',{name:'＋ Anlagen hinzufügen',exact:true}).click();
@@ -462,7 +492,7 @@ assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completi
 await page.locator('.settings-gear').click();
 const settings=page.locator('.settings-dialog');
 await settings.waitFor({state:'visible'});
-const settingsMenu = settings.locator('.settings-menu select');
+const settingsMenu = settings.locator('.settings-menu');
 const settingsTabs = settings.locator('.settings-tabs');
 const settingsIds = ['einstellungen', 'schluessel', 'vorlagen', 'logo', 'datenexport'];
 for (const [width, height] of [[1440,900], [768,900], [690,390], [320,740], [390,900]]) {
@@ -472,14 +502,14 @@ for (const [width, height] of [[1440,900], [768,900], [690,390], [320,740], [390
  const before = await settings.boundingBox();
  assert.equal(await settingsMenu.isVisible(), mobilePortrait);
  assert.equal(await settingsTabs.isVisible(), !mobilePortrait);
- if (mobilePortrait) assert.deepEqual(await settingsMenu.locator('option').evaluateAll(options => options.map(option => option.value)), settingsIds);
- const navigation = await (mobilePortrait ? settingsMenu : settingsTabs).boundingBox();
+ if (mobilePortrait) await verifyDropdownWidth(settingsMenu, settingsIds);
  for (const id of settingsIds) {
-  if (mobilePortrait) await settingsMenu.selectOption(id);
+  if (mobilePortrait) await chooseSection(settingsMenu, id);
   else await settings.locator(`[data-settings-page="${id}"]`).click();
-  assert.equal(await settingsMenu.inputValue(), id);
+  assert.equal(await activeSection(settingsMenu), id);
   const card = settings.locator(`#${id} .card`).first();
   const bounds = await card.boundingBox();
+  const navigation = await (mobilePortrait ? settingsMenu : settingsTabs).boundingBox();
   assert.equal(bounds.y - navigation.y - navigation.height, 16);
   assert.ok(Math.abs(before.height-(await settings.boundingBox()).height)<1,'Settings height changed at '+width);
   if (id === 'schluessel') {
@@ -507,7 +537,7 @@ for (const [width, height] of [[1440,900], [768,900], [690,390], [320,740], [390
   }
  }
 }
-await settingsMenu.selectOption('logo');
+await chooseSection(settingsMenu, 'logo');
 const logoPage = settings.locator('#logo');
 const logoInput = logoPage.locator('input[type=file]');
 const uploadLogo = (name, buffer) => logoInput.setInputFiles({name, mimeType:'image/svg+xml', buffer});
@@ -540,7 +570,7 @@ for (const [width, height] of [[1200, 600], [600, 1200]]) {
 }
 await uploadLogo('logo.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="green"/></svg>'));
 await logoPage.getByText('Logo in diesem Browser gespeichert.').waitFor();
-await settingsMenu.selectOption('vorlagen');
+await chooseSection(settingsMenu, 'vorlagen');
 const editor = settings.locator('#settlementLetterTemplate');
 await editor.press('Control+Home');
 await settings.getByRole('button', {name:'Logo einfügen'}).click();

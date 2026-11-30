@@ -254,33 +254,75 @@ Mit freundlichen Grüßen
     }
   }
 
+  function createSectionMenu(items, label, onSelect) {
+    const element = document.createElement('details');
+    element.className = 'settlement-section-menu';
+    const trigger = document.createElement('summary');
+    const current = document.createElement('span');
+    trigger.append(current);
+    const list = document.createElement('ul');
+    element.append(trigger, list);
+    const options = new Map();
+    for (const [id, text] of items) {
+      const row = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'contact-edit';
+      button.textContent = text;
+      button.dataset.sectionOption = id;
+      button.addEventListener('click', () => {
+        onSelect(id);
+        trigger.focus();
+      });
+      options.set(id, button);
+      row.append(button);
+      list.append(row);
+    }
+    const close = () => { element.open = false; };
+    element.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !element.open) return;
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+      trigger.focus();
+    });
+    element.addEventListener('focusout', event => {
+      if (!element.contains(event.relatedTarget)) close();
+    });
+    function setActive(id) {
+      current.textContent = options.get(id).textContent;
+      trigger.setAttribute('aria-label', label + ' · ' + current.textContent);
+      for (const [value, button] of options) {
+        button.setAttribute('aria-current', value === id ? 'true' : 'false');
+      }
+      close();
+    }
+    return {element, setActive};
+  }
+
   function initialize(root) {
     const previewOverlay=root.getElementById('printPreview');
     const tabs = root.querySelector('.tabs');
     const pageButtons = [...tabs.querySelectorAll('[data-page]')];
-    const pageMenu = document.createElement('div');
-    pageMenu.className = 'object-switcher settlement-page-menu';
-    const pageSelect = document.createElement('select');
-    pageSelect.setAttribute('aria-label', tabs.getAttribute('aria-label'));
+    const pageMenu = createSectionMenu(
+     pageButtons.map(button => [button.dataset.page, button.textContent]),
+     tabs.getAttribute('aria-label'),
+     id => pageButtons.find(button => button.dataset.page === id).click()
+    );
+    pageMenu.element.classList.add('settlement-page-menu');
+    tabs.after(pageMenu.element);
+    pageMenu.setActive(pageButtons.find(button => button.classList.contains('active')).dataset.page);
     for (const button of pageButtons) {
-     const option = new Option(button.textContent, button.dataset.page);
-     pageSelect.add(option);
-     if (button.classList.contains('active')) pageSelect.value = option.value;
      button.addEventListener('click', () => {
       const id = button.dataset.page;
       const openingUnits = id === 'einheiten' && !button.classList.contains('active');
       for (const tab of pageButtons) tab.classList.toggle('active', tab === button);
       for (const page of root.querySelectorAll('.page')) page.classList.toggle('active', page.id === id);
-      pageSelect.value = id;
+      pageMenu.setActive(id);
       if (id !== 'abrechnung') previewOverlay.classList.remove('open');
       if (openingUnits) openUnitsPage();
      });
     }
-    pageMenu.append(pageSelect);
-    tabs.after(pageMenu);
-    pageSelect.addEventListener('change', () => {
-     pageButtons.find(button => button.dataset.page === pageSelect.value)?.click();
-    });
     root.getElementById('addObject')?.addEventListener('click',()=>{const panel=root.getElementById('objectDetailPanel');if(panel){editObject(null);panel.scrollIntoView({behavior:'smooth',block:'start'});}});
     function toggleObjectEntry(open){const body=root.getElementById('objectEntryBody'),button=root.getElementById('closeObjectDetail');body.hidden=!open;root.getElementById('objectOverview').hidden=open;root.querySelector('.object-entry-grid').classList.toggle('entry-open',open);button.textContent=open?'−':'+';button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Objekterfassung schließen':'Objekterfassung öffnen');}
     root.getElementById('closeObjectDetail')?.addEventListener('click',()=>toggleObjectEntry(root.getElementById('objectEntryBody').hidden));
@@ -4630,13 +4672,10 @@ Mit freundlichen Grüßen
     settings.innerHTML = `<div class="entry-heading"><h2 id="settingsWindowTitle">Einstellungen</h2><button type="button" class="contact-edit settings-close" aria-label="Einstellungen schließen">×</button></div>
       <nav class="settings-tabs" aria-label="Einstellungsbereiche">
         ${settingsMenu.map(([id, label]) => `<button type="button" class="contact-edit" data-settings-page="${id}">${label}</button>`).join('')}
-      </nav>
-      <div class="object-switcher settings-menu">
-        <select aria-label="Einstellungsbereich">
-          ${settingsMenu.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}
-        </select>
-      </div>`;
-    const settingsSelect = settings.querySelector('.settings-menu select');
+      </nav>`;
+    const settingsNavigation = createSectionMenu(settingsMenu, 'Einstellungsbereich', selectSettings);
+    settingsNavigation.element.classList.add('settings-menu');
+    settings.append(settingsNavigation.element);
     const settingsButtons = settings.querySelectorAll('[data-settings-page]');
     const settingsPages=['einstellungen','schluessel'].map(id=>root.getElementById(id));
     const logoPage = document.createElement('section');
@@ -5054,13 +5093,12 @@ Mit freundlichen Grüßen
         button.classList.toggle('settings-selected', active);
         button.setAttribute('aria-pressed', String(active));
       }
-      settingsSelect.value = id;
+      settingsNavigation.setActive(id);
       settingsBody.scrollTop = 0;
       if (id === 'vorlagen') scheduleLivePreview();
       else stopLivePreview();
     }
     settingsButtons.forEach(button => button.addEventListener('click', () => selectSettings(button.dataset.settingsPage)));
-    settingsSelect.addEventListener('change', () => selectSettings(settingsSelect.value));
     settings.querySelector('.settings-close').addEventListener('click',()=>settings.close());
     function sizeSettings(){
      if(!settings.open)return;
@@ -5082,12 +5120,20 @@ Mit freundlichen Grüßen
     }
     gear.addEventListener('click',()=>{selectSettings('einstellungen');settings.showModal();sizeSettings();settingsBody.scrollTop=0;});
     window.addEventListener('resize',sizeSettings);
+    const portrait = window.matchMedia('(max-width:700px) and (orientation:portrait)');
+    portrait.addEventListener('change', () => {
+      root.querySelectorAll('.settlement-section-menu[open]').forEach(menu => { menu.open = false; });
+    });
     refreshSavedLogo().then(sizeSettings).catch(() => {
       logoStatus.textContent = 'Das gespeicherte Logo konnte nicht geladen werden.';
     });
     settings.addEventListener('close',()=>{stopLivePreview();gear.focus();});
     exitActions.append(exit,gear);
     root.querySelector('.tabs').before(exitActions);
+    root.addEventListener('pointerdown', event => {
+      const menu = root.querySelector('.settlement-section-menu[open]');
+      if (menu && !menu.contains(event.target)) menu.open = false;
+    });
     style.textContent += `
       #abrechnung > .page-head{display:flex;flex-direction:row;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:10px 16px}
       #abrechnung > .page-head > div:first-child{flex:1 1 210px;min-width:0}
@@ -5443,12 +5489,38 @@ Mit freundlichen Grüßen
         #abrechnung .wizard-panel[data-panel="1"] .field input:not([type=checkbox]):not([type=radio]):not([type=file]),
         #abrechnung .wizard-panel[data-panel="1"] .field select{font-size:16px}
       }
-      .settings-menu{display:none;margin:12px 0 0;flex:none}
-      .settlement-page-menu{display:none}
+      .settlement-section-menu{display:none;position:relative;font-size:max(16px,var(--nic-body-font-size,16px))}
+      .settings-menu{margin:12px 0 0;flex:none}
+      .settlement-section-menu > summary{
+        display:flex;align-items:center;justify-content:space-between;gap:8px;
+        min-height:46px;box-sizing:border-box;padding:8px 10px;
+        border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);background:#fff;
+        cursor:pointer;list-style:none;font-weight:700;hyphens:none;overflow-wrap:anywhere;
+      }
+      .settlement-section-menu > summary::-webkit-details-marker{display:none}
+      .settlement-section-menu > summary::after{
+        content:'';flex:none;width:7px;height:7px;margin-inline:2px;
+        border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);
+      }
+      .settlement-section-menu[open] > summary::after{transform:translateY(2px) rotate(225deg)}
+      .settlement-section-menu > ul{
+        position:absolute;inset:calc(100% + 4px) 0 auto;z-index:5;box-sizing:border-box;
+        margin:0;padding:4px 0;list-style:none;border:1px solid var(--nic-border);
+        border-radius:var(--nic-radius,12px);background:#fff;box-shadow:0 6px 16px rgba(15,23,42,.16);
+        max-height:50dvh;overflow:auto;
+      }
+      .settlement-section-menu li > button{
+        display:block;box-sizing:border-box;width:100%;min-height:44px;padding:8px 10px;
+        font:inherit;line-height:1.35;hyphens:none;
+      }
+      .settlement-section-menu button:is([aria-current="true"],:hover,:focus-visible){
+        color:var(--nic-green);background:var(--nic-settlement-surface);
+      }
+      .settlement-section-menu button:focus-visible{outline-offset:-2px}
       @media (max-width:700px) and (orientation:portrait){
         .shell > .tabs{display:none}
-        .settlement-page-menu{display:block;margin:12px 0;padding-inline:16px}
-        .settlement-page-menu select{width:100%;font-size:max(16px,var(--nic-body-font-size,16px));font-weight:700}
+        .settlement-section-menu{display:block}
+        .settlement-page-menu{margin:12px 16px}
         #abrechnung .wizard-steps{grid-template-columns:minmax(0,1fr)}
         #abrechnung .wizard-step{width:100%;min-width:0;padding-inline-end:24px}
         #abrechnung .wizard-panel :is(.step-heading,.step-heading-actions,.actions,.foot-actions){width:100%}
@@ -5461,10 +5533,8 @@ Mit freundlichen Grüßen
         }
         .settings-dialog{padding-inline:clamp(10px,4vw,20px)}
         .settings-dialog > .settings-tabs{display:none}
-        .settings-menu{display:block}
         .settings-body{scrollbar-gutter:auto}
-        .settings-dialog :is(.settings-menu select,#schluessel select){font-size:max(16px,var(--nic-body-font-size,16px))}
-        .settings-menu select{width:100%;font-weight:700}
+        .settings-dialog #schluessel select{font-size:max(16px,var(--nic-body-font-size,16px))}
         #schluessel > .card{border:0;box-shadow:none;padding:0}
         #schluessel .allocation-mapping-group{padding-inline:8px}
         #schluessel .allocation-mapping-group > summary{gap:4px;hyphens:none}
