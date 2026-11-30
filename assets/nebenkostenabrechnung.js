@@ -266,8 +266,47 @@ Mit freundlichen Grüßen
     let manualTemplatePrepared=false;
     const wizardSteps=[...root.querySelectorAll('.wizard-step')];
     const wizardPanels=[...root.querySelectorAll('.wizard-panel')];
+    const completedSteps = new Set();
+    const completionMarks = wizardSteps.map(button => {
+     const mark = document.createElement('i');
+     mark.className = 'wizard-completion-mark';
+     mark.setAttribute('aria-label', 'Erledigt');
+     mark.textContent = '✓';
+     mark.hidden = true;
+     button.append(mark);
+     return mark;
+    });
+    function renderWizardCompletion() {
+     wizardSteps.forEach((button, index) => {
+      const complete = completedSteps.has(index);
+      button.classList.toggle('completed', complete);
+      completionMarks[index].hidden = !complete;
+     });
+    }
+    function completeWizardStep(index) {
+     completedSteps.add(index);
+     renderWizardCompletion();
+    }
+    function invalidateWizardSteps(from) {
+     for (const index of completedSteps) if (index >= from) completedSteps.delete(index);
+     renderWizardCompletion();
+    }
+    wizardPanels.slice(1, 4).forEach((panel, offset) => {
+     for (const event of ['input', 'change']) {
+      panel.addEventListener(event, () => invalidateWizardSteps(offset + 1));
+     }
+    });
     function setWizardStep(index, moveFocus=false){
-     if (index === 4 && activeWizardStep === 3 && !savePaymentEditors()) return;
+     if (index === 4 && activeWizardStep === 3) {
+      if (!savePaymentEditors()) return;
+      const timeline = billingTimeline();
+      const positions = timeline?.length ? yearlyPositions(timeline) : [];
+      if (positions.length && positions.every(position => position.shares)
+          && timeline.some(segment => segment.lease)
+          && timeline.every(({lease,start,end}) => !lease || advanceCents(lease,start,end) !== null)) {
+       completeWizardStep(3);
+      }
+     }
      if (activeWizardStep === 2 && index >= 3 && !saveReviewedPositions()) return;
      activeWizardStep=Math.max(0,Math.min(4,index));
      if(activeWizardStep!==4)previewOverlay.classList.remove('open');
@@ -303,6 +342,7 @@ Mit freundlichen Grüßen
      if(mode==='manual'){
       if(detailsHint)detailsHint.textContent='Gib Objekt, Abrechnungsjahr und Wohnung ein. Gehe anschließend zu den Kostenpositionen.';
       if(positionHint){positionHint.textContent='';positionHint.hidden=true;}
+      completeWizardStep(0);
       setWizardStep(1,moveFocus);
      }else{
       if(detailsHint)detailsHint.textContent='Nach dem Einlesen werden eindeutig erkannte Angaben vorgeschlagen. Eine unsichere Wohnungszuordnung wird zur Bestätigung angezeigt; weitere Einheiten werden nicht angelegt.';
@@ -356,6 +396,7 @@ Mit freundlichen Grüßen
       status.focus();
       return false;
      }
+     if (destination >= 2) completeWizardStep(1);
      return true;
     }
     wizardSteps.forEach(button => button.addEventListener('click', () => {
@@ -368,12 +409,7 @@ Mit freundlichen Grüßen
      if (next === 4 || checkWizardInputs(next)) setWizardStep(next, true);
     }));
     root.querySelectorAll('[data-prev]').forEach(button=>button.addEventListener('click',()=>{
-     if (entryMode === 'manual' && activeWizardStep === 1) {
-      entryMode = '';
-      setWizardStep(0, true);
-
-     }
-     else setWizardStep(activeWizardStep-1,true);
+     setWizardStep(activeWizardStep-1,true);
     }));
     const standardSections=[
      {id:'umlagefaehig',title:'Umlagefähige Kosten',positions:['Heizung – Grundkosten','Heizung – Verbrauchskosten','Warmwasser – Grundkosten','Warmwasser – Verbrauchskosten','Grundsteuer','Hausmeister','Gartenpflege','Winterdienst','Gebäudereinigung','Glasreinigung','Gebäudeversicherung','Haftpflichtversicherung','Beleuchtung','Breitbandkabelgebühren','Entwässerung','Straßenreinigung','Müllgebühren','Rauchmelderservice','Wartung Rauchabzug','Ungezieferbekämpfung','Heiz- und Wasserkosten']},
@@ -604,6 +640,7 @@ Mit freundlichen Grüßen
       status.focus();
       return false;
      }
+     completeWizardStep(2);
      reviewedFields.forEach(input => input.closest('td')?.querySelector('.confirm-review-field')?.remove());
      return true;
     }
@@ -666,7 +703,7 @@ Mit freundlichen Grüßen
      const sectionToggle=event.target.closest('[data-toggle-position-section]');
      if(sectionToggle){setPositionSectionExpanded(sectionToggle.dataset.togglePositionSection,sectionToggle.getAttribute('aria-expanded')!=='true');return}
      const removeButton=event.target.closest('.remove-position');
-     if(removeButton){removeButton.closest('.review-position-row')?.remove();updateSubtotals();return}
+     if(removeButton){invalidateWizardSteps(2);removeButton.closest('.review-position-row')?.remove();updateSubtotals();return}
      const button=event.target.closest('[data-add-position]');if(!button)return;
      const sectionId=button.dataset.addPosition;
      setPositionSectionExpanded(sectionId,true);
@@ -1055,6 +1092,7 @@ Mit freundlichen Grüßen
      byId('timeDistribution').replaceChildren();
      paymentEditors.clear();
      entryMode = '';
+     invalidateWizardSteps(0);
      return true;
     }
     function beginBillingIntake() {
@@ -1217,11 +1255,18 @@ Mit freundlichen Grüßen
       if(rejectedNames.length)importStatus.textContent+=' '+rejectedNames.length+' Kostenzeilen mit unklarer Bezeichnung nicht übernommen. Bitte im erkannten Belegtext prüfen.';
       if(conflicts)importStatus.textContent+=' '+conflicts+' abweichende oder mehrdeutige Verteilerschlüssel bitte prüfen; manuelle Vorgaben bleiben erhalten.';
       if(imported)readBalanceReferences(recognized);
-      if(imported&&selectedObject){const status=document.createElement('span');if(!saveDraft(status,'')){selectedObject.allocationMapping=previousMapping;selectedObject.allocationSources=previousSources;importStatus.textContent+=' Objektzuordnungen konnten nicht gespeichert werden.';}else if(byId('keyObjectSelect').value===selectedObject.id)loadObjectMappings();}
+      let saved = false;
+      if(imported&&selectedObject){const status=document.createElement('span');saved=saveDraft(status,'');if(!saved){selectedObject.allocationMapping=previousMapping;selectedObject.allocationSources=previousSources;importStatus.textContent+=' Objektzuordnungen konnten nicht gespeichert werden.';}else if(byId('keyObjectSelect').value===selectedObject.id)loadObjectMappings();}
       if(imported&&!selectedObject)importStatus.textContent+=' Kein gespeichertes Objekt ausgewählt: erkannte Schlüssel gelten zunächst nur für diese Abrechnung.';
       if (imported) {
-       if (!selectedObject && !saveDraft(notes, '')) importStatus.textContent += ' ' + notes.textContent;
-       setWizardStep(1,true);
+       if (!selectedObject) {
+        saved = saveDraft(notes, '');
+        if (!saved) importStatus.textContent += ' ' + notes.textContent;
+       }
+       if (saved) {
+        completeWizardStep(0);
+        setWizardStep(1,true);
+       }
       }
      } catch (error) {
       importStatus.textContent = 'Beleg konnte nicht gelesen werden: ' + error.message;
@@ -1406,7 +1451,6 @@ Mit freundlichen Grüßen
         status.textContent=estimateText+'. Bitte verkleinere deine PDF-Anlagen, damit die E-Mail möglichst unter 10 MB bleibt.';
         if(!window.confirm(status.textContent+' Anlagen trotzdem übernehmen?'))return;
        }
-       if (!beginBillingIntake()) return;
        const records = files.map(pdf => ({
         id: modelId(), year: y, leaseId: l.id, tenantId: String(l.tenantId),
         unitId: l.unitId, name: pdf.name, pdf
@@ -1531,6 +1575,8 @@ Mit freundlichen Grüßen
      const unit=savedUnits.find(u=>u.id===current.unitId&&u.objectId===current.objectId);
      if(!unit||archiveEditData(unit).master!==data.master){window.alert('Die zugehörigen Objekt-, Wohnungs- oder Mietvertragsdaten haben sich geändert. Bitte prüfe die Stammdaten, bevor du diese historische Abrechnung korrigierst.');return;}
      if(!window.confirm('Gespeicherte Abrechnung zur Bearbeitung laden? Der aktuelle Erfassungsstand wird ersetzt. Die gespeicherten Abrechnungen bleiben bis zur erneuten Erstellung unverändert.'))return;
+     invalidateWizardSteps(0);
+     completeWizardStep(0);
      root.querySelector('[data-page="abrechnung"]').click();
      archiveDetail.hidden=true;
      previewOverlay.classList.remove('open');
@@ -2946,7 +2992,7 @@ Mit freundlichen Grüßen
        else delete row.querySelector('.review-result').dataset.calculated;
       }
       updateSubtotals();if(!saveDraft(status,''))return;
-      clearImportTransient();setWizardStep(2,true);return;
+      clearImportTransient();completeWizardStep(0);setWizardStep(1,true);return;
      }
      if(!assignment){st.assignmentStatus=status;chooseImportTargets(st,data,chosen);return;}
      if(JSON.stringify(chosen)!==JSON.stringify(assignment.chosen)){status.textContent='Auswahl wurde geändert. Bitte erneut zuordnen.';return;}
@@ -2994,8 +3040,11 @@ Mit freundlichen Grüßen
       for(const [source,target] of objectFields)byId(target).value=o.fields[source]||'';
       for(const [id,value] of Object.entries({reviewUnit:unit.name,unitLocation:unit.floor,billingUnitArea:unit.area,billingUnitShare:unit.share,tenantContact:lease.tenantId}))byId(id).value=value||'';
       if(st.year)byId('wizardYear').value=st.year;syncBillingPeriodFields();refreshBillingChoices();renderBillingContacts();
-      clearImportTransient();setWizardStep(1,true);
-     }else{clearImportTransient();importStatus.textContent=added+' neue Mietverhältnisse übernommen. Bestehende Datensätze wurden geprüft.';}
+     }
+     clearImportTransient();
+     importStatus.textContent=added+' neue Mietverhältnisse übernommen. Bestehende Datensätze wurden geprüft.';
+     completeWizardStep(0);
+     setWizardStep(1,true);
     }
     importFile.addEventListener('change',async()=>{
      const file=importFile.files[0];importFile.value='';if(!file||!beginBillingIntake())return;
@@ -4968,6 +5017,8 @@ Mit freundlichen Grüßen
       .import-assignment-dialog [role=status]{color:var(--nic-red)}
 
 
+      #abrechnung .wizard-step.completed{position:relative;background:#e7f4eb;border-color:#a9cfb4;color:var(--nic-ink)}
+      .wizard-completion-mark{position:absolute;inset-block-start:4px;inset-inline-end:6px;font-style:normal;color:var(--nic-green)}
       .step-heading-actions .back-step:focus-visible{outline:2px solid var(--nic-green);outline-offset:2px}
       .wizard-panel .step-heading button[data-next],.wizard-panel .step-heading #showPreview{
         box-sizing:border-box;width:var(--nic-next-width);min-width:0;max-width:100%;flex:0 0 auto;

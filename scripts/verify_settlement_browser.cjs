@@ -101,8 +101,16 @@ await openArchived('Ben Test');
 assert.match(await body.textContent(),/Ben Test/);
 assert.doesNotMatch(await body.textContent(),/Anna Test/);
 await closeArchived();
+const restoreArchivedDraft=async (name='Anna Test')=>{
+ await page.locator('.wizard-step').nth(4).click();
+ page.once('dialog',dialog=>dialog.accept());
+ await archiveRow(name).getByRole('button',{name:'Abrechnung korrigieren'}).click();
+};
+assert.equal(await page.locator('.wizard-step.completed').count(),0);
+await restoreArchivedDraft();
 const position = page.locator('.review-position-row').first();
 await position.locator('.review-note').evaluate(input => { input.value = 'Hinweis aus der Belegprüfung'; });
+await page.locator('.wizard-step').nth(4).click();
 await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
 await openArchived('Vermieter gesamt');
@@ -111,6 +119,7 @@ assert.match(await body.textContent(), /Hinweis aus der Belegprüfung/);
 assert.match(await body.textContent(), /Nur Vermieter/);
 await closeArchived();
 const changePayment=async(name,value)=>{
+ await restoreArchivedDraft(name);
  await page.locator('.wizard-step').nth(3).click();
  const table=page.locator('.distribution-summary');
  const input=table.getByRole('textbox',{name:'Geleistete Vorauszahlung für '+name+' in Euro',exact:true});
@@ -191,7 +200,9 @@ for (const [selector, size] of [['h1','31px'],['h2','19px'],['.a4-head p','15px'
 }
 await closeArchived();
 // Editing must load the archived positions, not the current transient form.
+await restoreArchivedDraft();
 await position.locator('.review-note').evaluate(input=>{input.value='Nicht gespeicherte Änderung';});
+await page.locator('.wizard-step').nth(4).click();
 page.once('dialog',dialog=>dialog.accept());
 await archiveRow('Anna Test').getByRole('button',{name:'Abrechnung korrigieren'}).click();
 assert.equal(await page.locator('.wizard-step[data-step="2"]').getAttribute('aria-selected'),'true');
@@ -286,6 +297,8 @@ if (pdfLibPath) {
  });
  await send.click();
  assert.equal(sentRequests,1);
+ await restoreArchivedDraft('Ben Test');
+ await page.locator('.wizard-step').nth(4).click();
  await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
  await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
@@ -316,6 +329,8 @@ await page.getByRole('button',{name:'Schließen',exact:true}).filter({visible:tr
 assert.equal(await page.locator('#saveSettlementDraft, #previewReady').count(), 0);
 assert.equal(await page.getByRole('button',{name:'Abrechnung lokal speichern',exact:true}).count(), 0);
 const readDraft = () => page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+assert.equal((await readDraft()).fields.wizardYear, undefined);
+await restoreArchivedDraft();
 assert.equal((await readDraft()).fields.wizardYear, '2024');
 assert.equal((await readDraft()).rows[0][3].note, 'Hinweis aus der Belegprüfung');
 await page.locator('#reviewUnit').evaluate(input => { input.value = '2'; });
@@ -585,6 +600,7 @@ try {
  });
  await manualPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await manualPage.locator('#billingLandlord').waitFor({state:'attached'});
+ assert.equal(await manualPage.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
  const billingError=manualPage.locator('#billingMasterStatus');
  for (const index of [2, 3]) {
   await manualPage.locator('.wizard-step').nth(index).click();
@@ -602,6 +618,7 @@ try {
   for(const [id,value] of Object.entries(values))root.getElementById(id).value=value;
  });
  await manualPage.locator('[data-panel="1"] [data-next]').click();
+ assert.match(await manualPage.locator('.wizard-step').nth(1).getAttribute('class'), /completed/);
  const rows=manualPage.locator('.review-position-row');
  await rows.first().waitFor({state:'attached'});
  assert.deepEqual(await rows.evaluateAll(nodes=>Object.fromEntries([...new Set(nodes.map(n=>n.dataset.category))].map(k=>[k,nodes.filter(n=>n.dataset.category===k).length]))),{umlagefaehig:21,nicht_umlagefaehig:11,ruecklage:1,einnahmen:5});
