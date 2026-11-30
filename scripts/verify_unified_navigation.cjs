@@ -446,18 +446,31 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      assert.equal(await row.locator('.review-result').inputValue(),'25,10');
      await module.locator('[data-panel="2"] [data-next]').click();
      // Register the lease explicitly in the fixture: the billing wizard creates only object/unit.
+     // Persist the edited positions before reloading to register the fixture lease.
+     const positionDraft=await module.locator('.review-position-row').evaluateAll(rows=>rows.map(row=>[
+      row.dataset.category,
+      ['position','key','money','base','share','result'].map(name=>row.querySelector('.review-'+name).value),
+      [],{basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),note:row.querySelector('.review-note').value,manualFields:['base','share'],calculated:row.querySelector('.review-result').dataset.calculated==='true'}
+     ]));
      const draft=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
      const unit=draft.units.find(u=>u.name==='Wohnung 2');
      const tenantId=draft.fields.tenantContact;
      assert(unit&&tenantId!=='','Billing master data saved');
-     await page.evaluate(({unit,tenantId})=>{
+     await page.evaluate(({unit,tenantId,positionDraft})=>{
       const key='nic-settlement-draft-v1',data=JSON.parse(localStorage.getItem(key));
+      data.rows=positionDraft;
       data.leases.push({id:'navigation-test-lease',unitId:unit.id,tenantId,start:'2025-01-01',end:'',periods:[{validFrom:'2025-01-01',coldRent:'0',operatingCosts:'0',heatingCosts:'0'}]});
       localStorage.setItem(key,JSON.stringify(data));
-     },{unit,tenantId});
+     },{unit,tenantId,positionDraft});
      await page.reload();
      await module.locator('.wizard-step').nth(4).click();
+     assert(await module.locator('.review-money').evaluateAll(inputs=>inputs.some(input=>input.value==='125,50')),'Edited cost survived fixture reload');
+     const errorsDuringCreation=[];
+     const handleCreationDialog=async dialog=>{errorsDuringCreation.push(dialog.message());await dialog.dismiss();};
+     page.on('dialog',handleCreationDialog);
      await module.locator('#showPreview').click();
+     page.off('dialog',handleCreationDialog);
+     assert.deepEqual(errorsDuringCreation,[],'Settlement creation blocked: '+errorsDuringCreation.join('; '));
      const archived=module.locator('.settlement-archive-row');
      await archived.filter({hasText:'Testmieter'}).waitFor({state:'visible'});
      assert.equal(await archived.count(),2,'Owner and tenant archived together');
