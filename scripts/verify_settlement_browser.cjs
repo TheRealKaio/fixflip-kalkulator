@@ -334,9 +334,9 @@ await restoreArchivedDraft();
 assert.equal((await readDraft()).fields.wizardYear, '2024');
 assert.equal((await readDraft()).rows[0][3].note, 'Hinweis aus der Belegprüfung');
 await page.locator('#reviewUnit').evaluate(input => { input.value = '2'; });
-page.once('dialog', dialog => dialog.dismiss());
 await page.locator('#showPreview').evaluate(button => button.click());
-assert.equal((await readDraft()).fields.reviewUnit, '2');
+assert.equal((await readDraft()).fields.reviewUnit, '1');
+assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
 await page.locator('#reviewUnit').evaluate(input => { input.value = '1'; });
 await page.locator('.wizard-step[data-step="2"]').click();
 // Verify navigation independently of responsive layout, so a rejected transition is not misdiagnosed as a CSS defect.
@@ -689,7 +689,11 @@ try {
  const removed=await rowByPosition('Gartenpflege');
  await removed.locator('.remove-position').click();
  await manualPage.locator('.wizard-step').nth(1).click();
- await manualPage.locator('#billingUnitArea').evaluate(el=>el.value='200');
+ await manualPage.locator('#billingUnitArea').evaluate(el=>{
+  el.value='200';
+  el.dispatchEvent(new Event('input',{bubbles:true}));
+ });
+ assert.doesNotMatch(await manualPage.locator('.wizard-step').nth(1).getAttribute('class'), /completed/);
  await manualPage.locator('[data-panel="1"] [data-next]').click();
  assert.equal(await rows.count(),37);
  assert.equal(await heating.locator('.review-money').inputValue(),'1.000,00'); // Saved currency values are normalized to German display format.
