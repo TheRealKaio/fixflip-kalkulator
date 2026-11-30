@@ -783,6 +783,7 @@ try {
  assert.deepEqual(manualErrors,[]);
 } finally {await manualPage.close();}
 const importPage = await browser.newPage();
+importPage.on("dialog", dialog => dialog.accept());
 try {
  await importPage.route('http://localhost/**', route => route.fulfill(route.request().url().endsWith('.js')
   ? {contentType:'text/javascript; charset=utf-8',body:source}
@@ -792,7 +793,6 @@ try {
   JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).objects);
  for (const [area, decision, expectedArea] of [['840', null, '840'], ['850', 'keep', '840'], ['850', 'update', '850']]) {
   await importPage.locator('.wizard-step').nth(0).click();
-  importPage.once('dialog', dialog => dialog.accept());
   await importPage.locator('input[accept=".xlsx,.csv"]').setInputFiles({
    name:'stammdaten.csv', mimeType:'text/csv',
    buffer:Buffer.from('Objektbezeichnung;Wohnungsnummer;Anzahl Wohneinheiten;Gesamtfläche;Vorname;Nachname;Mietbeginn\n' +
