@@ -5091,8 +5091,14 @@ Mit freundlichen Grüßen
       #abrechnung .wizard-panel .step-heading{margin-block-end:calc(12px + 1.5 * var(--nic-body-font-size,16px))}
       #abrechnung .wizard-panel .wizard-intro{padding-block-end:3em}
       #abrechnung .wizard-panel #billingMasterStatus:empty,#abrechnung .wizard-panel #positionModeHint[hidden]{display:none}
+      /* Shared settlement message layout; preserve semantic colors. */
+      #abrechnung #billingMasterStatus.billing-master-error, .callout {
+       box-sizing:border-box; width:fit-content; max-width:100%; margin-inline:auto;
+       border-radius:var(--nic-brand-radius,9px); font-weight:700; text-align:center;
+       overflow-wrap:anywhere; padding-inline:16px;
+      }
       #abrechnung #billingMasterStatus.billing-master-error {
-       padding:8px 12px;margin:0 0 10px;border-inline-start:3px solid var(--nic-red);
+       padding:8px 12px;margin:0 auto 10px;border-inline-start:3px solid var(--nic-red);
        background:var(--nic-red-bg);color:var(--nic-ink);
       }
 
