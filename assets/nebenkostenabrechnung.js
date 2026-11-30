@@ -2020,7 +2020,6 @@ Mit freundlichen Grüßen
       updateSummary();
       if (timeline) {
        renderMeterReadings(panel, timeline, updateSummary);
-       renderPaymentEditors(panel,timeline,updateSummary);
        return;
       }
      }
@@ -3085,41 +3084,75 @@ Mit freundlichen Grüßen
        name.append(status);
       }
       row.insertCell().textContent = formatDate(start) + ' – ' + formatDate(end);
-      const paid = lease ? advanceCents(lease,start,end) : null;
-      const costs = timelineCosts(positions, index);
-      row.insertCell().textContent = lease ? paid === null ? 'Offen' : germanMoney(paid / 100) : '–';
+      const payment = row.insertCell();
       const balance = row.insertCell();
-      if (costs === null || (lease && paid === null)) {
-       balance.textContent = 'Offen';
-       continue;
-      }
-      const difference = costs - (paid ?? 0);
-      const amount = germanMoney(Math.abs(difference) / 100);
-      balance.textContent = lease
-       ? difference === 0 ? amount : amount + (difference > 0 ? ' Nachzahlung' : ' Guthaben')
-       : amount + ' Eigentümeranteil';
+      const costs = timelineCosts(positions, index);
+      const updateBalance = () => {
+       const paid = lease ? advanceCents(lease, start, end) : null;
+       if (costs === null || (lease && paid === null)) {
+        balance.textContent = 'Offen';
+        return;
+       }
+       const difference = costs - (paid ?? 0);
+       const amount = germanMoney(Math.abs(difference) / 100);
+       balance.textContent = lease
+        ? difference === 0 ? amount : amount + (difference > 0 ? ' Nachzahlung' : ' Guthaben')
+        : amount + ' Eigentümeranteil';
+      };
+      if (lease) renderPaymentEditor(payment, lease, start, end, updateBalance);
+      else payment.textContent = '–';
+      updateBalance();
      }
     }
-    function renderPaymentEditors(panel,timeline,updateSummary) {
-     const group=document.createElement('details');group.className='billing-group';
-     const title=document.createElement('summary');title.textContent='Tatsächliche Vorauszahlungen korrigieren';group.append(title);
-     for(const {lease,start,end} of timeline){
-      if(!lease)continue;
-      const label=document.createElement('label');label.className='field';label.textContent='Vorauszahlungen '+tenantLabel(lease.tenantId)+' (€)';
-      const input=document.createElement('input');input.inputMode='decimal';
-      const paid=advanceCents(lease,start,end);input.value=paid===null?'':(paid/100).toFixed(2).replace('.',',');label.append(input);
-      const status=document.createElement('span');status.setAttribute('role','status');
-      const warning=document.createElement('p');warning.className='mini';warning.style.color='#946200';warning.setAttribute('role','status');
-      const suggested=scheduledAdvanceCents(lease,start,end);
-      const check=()=>{const actual=cents(input.value.trim());warning.textContent=suggested!==null&&actual!==null&&actual!==suggested?'Abweichung vom Vorschlag '+germanMoney(suggested/100)+'. Bitte prüfe die tatsächlich geleisteten Vorauszahlungen.':'';};
-      input.addEventListener('input',check);check();
-      group.append(label,action('Vorauszahlungen übernehmen',()=>{
-       const value=input.value.trim();if(value&&(cents(value)===null||cents(value)<0)){status.textContent='Bitte einen gültigen Betrag eingeben.';return;}
-       const previous=settlementPayments;settlementPayments={...previous,[settlementPaymentKey(lease)]:value};
-       if(saveDraft(status,'Vorauszahlungen gespeichert.'))updateSummary();else settlementPayments=previous;
-      }),status,warning);
-     }
-     panel.append(group);
+    function renderPaymentEditor(cell, lease, start, end, updateBalance) {
+     const editor = document.createElement('div');
+     editor.className = 'distribution-payment-editor';
+     const input = document.createElement('input');
+     input.inputMode = 'decimal';
+     input.setAttribute('aria-label', 'Geleistete Vorauszahlung für ' + tenantLabel(lease.tenantId) + ' in Euro');
+     const showSavedAmount = () => {
+      const paid = advanceCents(lease, start, end);
+      input.value = paid === null ? '' : (paid / 100).toFixed(2).replace('.', ',');
+     };
+     input.placeholder = 'Offen';
+     showSavedAmount();
+     const status = document.createElement('span');
+     status.setAttribute('role', 'status');
+     const warning = document.createElement('span');
+     warning.className = 'mini';
+     const suggested = scheduledAdvanceCents(lease, start, end);
+     const check = () => {
+      const actual = cents(input.value.trim());
+      warning.textContent = suggested !== null && actual !== null && actual !== suggested
+       ? 'Abweichung vom Vorschlag ' + germanMoney(suggested / 100) + '. Bitte prüfe die tatsächlich geleisteten Vorauszahlungen.'
+       : '';
+     };
+     input.addEventListener('input', () => {
+      input.removeAttribute('aria-invalid');
+      status.textContent = '';
+      check();
+     });
+     const button = action('Vorauszahlung übernehmen', () => {
+      const value = input.value.trim();
+      const amount = cents(value);
+      if (value && (amount === null || amount < 0)) {
+       input.setAttribute('aria-invalid', 'true');
+       status.textContent = 'Bitte einen gültigen Betrag eingeben.';
+       return;
+      }
+      const previous = settlementPayments;
+      settlementPayments = {...previous, [settlementPaymentKey(lease)]: value};
+      if (!saveDraft(status, 'Vorauszahlung gespeichert.')) {
+       settlementPayments = previous;
+       return;
+      }
+      showSavedAmount();
+      check();
+      updateBalance();
+     });
+     editor.append(input, button);
+     cell.append(editor, status, warning);
+     check();
     }
     function meterSegmentKey(segment) {
      return JSON.stringify([billingUnitRecord()?.id, segment.lease?.id || '', segment.start, segment.end]);
@@ -4831,10 +4864,15 @@ Mit freundlichen Grüßen
       .distribution-summary{width:100%;table-layout:fixed}
       .distribution-summary th,.distribution-summary td{box-sizing:border-box;overflow-wrap:anywhere;vertical-align:top;text-align:left}
       .distribution-summary th{width:25%}
+      .distribution-summary th:nth-child(3){width:34%}
+      .distribution-summary th:nth-child(2){width:21%}
+      .distribution-summary th:last-child{width:20%}
+      .distribution-payment-editor{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+      .distribution-payment-editor input{flex:1 1 7em;min-width:0;width:100%;box-sizing:border-box}
+      .distribution-payment-editor .btn{padding:4px 7px;min-width:0;max-width:100%;min-height:0;font-size:.8em;white-space:normal;overflow-wrap:anywhere}
+      .distribution-payment-editor ~ span:not(:empty){display:block;margin-block-start:4px}
       .distribution-summary .current-tenant-status{display:inline;color:var(--nic-green);font-weight:400;white-space:nowrap}
       @container (min-width:760px){
-        .distribution-summary th:first-child{width:calc(25% + 20px)}
-        .distribution-summary th:last-child{width:calc(25% - 20px)}
         .distribution-summary td:first-child{overflow-wrap:normal}
       }
       .distribution-summary + fieldset{margin-block-start:16px}
