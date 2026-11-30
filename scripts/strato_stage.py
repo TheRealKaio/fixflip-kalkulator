@@ -27,7 +27,7 @@ REQUIRED = {'index.html', 'service-worker.js', 'backend-config.json',
             'nebenkostenabrechnung/index.html', 'preise/index.html', 'warum-immocheck/index.html', 'content-gate.php'}
 EXTENSIONS = {'.html', '.js', '.css', '.json', '.svg', '.png', '.jpg', '.jpeg',
               '.webp', '.gif', '.avif', '.ico', '.woff', '.woff2', '.ttf', '.txt',
-              '.xml', '.webmanifest', '.pdf', '.map', '.php'}
+              '.xml', '.webmanifest', '.pdf', '.xlsx', '.map', '.php'}
 SKIP_FILES = {'CNAME', '.nojekyll', '.release-version', '.asset-manifest.json',
               '.calculator-css-baseline.json'}
 

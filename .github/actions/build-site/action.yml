@@ -858,6 +858,7 @@ runs:
         print(f'Mobile haptics loaded on {len(pages)} HTML pages')
         PY
         cp assets/nebenkostenabrechnung.js _site/nebenkostenabrechnung.js
+        cp assets/ImmoCheck_Objekt_und_Mieterdaten_V4.xlsx _site/
         node --check _site/nebenkostenabrechnung.js
         python - <<'PY'
         from pathlib import Path
