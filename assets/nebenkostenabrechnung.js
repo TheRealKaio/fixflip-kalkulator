@@ -2009,7 +2009,11 @@ Mit freundlichen Grüßen
     function timeRow(row,period){
      const name=row.querySelector('.review-position').value,raw=row.querySelector('.review-result').value;
      const object=objectByName(byId('objectName').value),key=row.dataset.category+'|'+normalizedLabel(name);
-     const method=row.dataset.timeMethod||object?.timeMapping?.[key]||(row.querySelector('.review-key').value === 'Verbrauch' ? 'meter' : defaultTimeMethod(name));
+     const allocationKey = row.querySelector('.review-key').value;
+     const defaultMethod = allocationKey === 'Verbrauch' ? 'meter'
+      : /^Wohnfläche(?:\s+mit\s+WW)?$/i.test(allocationKey.trim()) && /warmwasser/i.test(normalizedLabel(name)) ? 'days'
+      : defaultTimeMethod(name);
+     const method = row.dataset.timeMethod || object?.timeMapping?.[key] || defaultMethod;
      if(!validReviewNumber(raw))return {method,amount:null,factor:null};
      const amount=parseGermanNumber(raw);
      if(!period)return {method,amount:null,factor:null};
@@ -3178,6 +3182,7 @@ Mit freundlichen Grüßen
      });
      paymentEditors.set(paymentKey, {input, status, initialValue: input.value});
      const button = action('Übernehmen', () => setWizardStep(4, true));
+     button.classList.add('settlement-highlight');
      button.setAttribute('aria-label', 'Vorauszahlung für ' + tenantLabel(lease.tenantId) + ' übernehmen');
      editor.append(input, button);
      cell.append(editor, status, warning);
@@ -3257,7 +3262,7 @@ Mit freundlichen Grüßen
       const [name, key, total, base, part, raw] = valuesOf(row);
       const method = timeRow(row, null).method;
       const tenantAmount = row.dataset.timeBasis === 'tenant';
-      const valid = validReviewNumber(raw) && !row.querySelector('[aria-invalid="true"]');
+      const valid = !!name.trim() && validReviewNumber(raw) && (!total.trim() || validReviewNumber(total));
       const eligible = !(timeline.length > 1 && (method === 'review' || /Personen/i.test(key)));
       const soleTenant = timeline.filter(segment => segment.lease).length === 1;
       const meter = method === 'meter' && timeline.length > 1;
@@ -3275,7 +3280,7 @@ Mit freundlichen Grüßen
       const shares = !valid ? null : tenantAmount
        ? soleTenant && Number.isSafeInteger(amount) ? timeline.map(segment => segment.lease ? amount : 0) : null
        : eligible && complete ? allocateTimelineAmount(amount, weights) : null;
-      const issue = !valid ? 'Betrag oder Positionsangaben prüfen'
+      const issue = !valid ? (!name.trim() ? 'Positionsbezeichnung fehlt' : 'Ein gültiger Betrag fehlt')
        : tenantAmount ? 'Mieterbetrag keinem einzelnen Mietverhältnis zugeordnet'
        : !eligible ? 'Zeitliche Zuordnung für den Verteilerschlüssel prüfen'
        : meter ? 'Zwischenablesungen prüfen' : 'Zeitraum oder Verteilungswerte prüfen';
@@ -3991,14 +3996,16 @@ Mit freundlichen Grüßen
       try{await showYearlyPreview(timeline);}finally{button.disabled=false;}
       return;
      }
-     if (!timeReady()) {
+     if (timeline === null && !timeReady() && timePeriod() && timeRelevantRows().length) {
       previewOverlay.classList.remove('open');
       setWizardStep(3, true);
-      window.alert('Bitte zuerst die zeitliche Kostenverteilung vervollständigen.');
+      const open = timeRelevantRows().find(row => timeRow(row, timePeriod()).amount === null);
+      window.alert(open.querySelector('.review-position').value + ' · Für den Teilzeitraum fehlt ein zugeordneter Betrag.');
       return;
      }
      setWizardStep(3,true);
-     window.alert('Bitte hinterlege das Mietverhältnis zur Wohnung, damit die Abrechnung eindeutig gespeichert werden kann.');
+     window.alert(timeline ? 'Der Abrechnungszeitraum oder ein gespeichertes Mietverhältnis ist ungültig.'
+      : 'Für die ausgewählte Wohnung fehlt ein gespeichertes Mietverhältnis.');
     }
     byId('showPreview').addEventListener('click', () => openSettlementPreview());
     root.querySelector('[data-page="abrechnung"]').click();
