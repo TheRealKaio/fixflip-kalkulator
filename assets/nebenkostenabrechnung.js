@@ -2560,12 +2560,12 @@ Mit freundlichen Grüßen
     function toggleUnitEntry(open){const body=byId('unitEntryBody'),button=byId('unitEntryToggle');body.hidden=!open;button.textContent=open?'−':'+';button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Einheitenerfassung schließen':'Einheitenerfassung öffnen');}
     byId('unitEntryToggle').addEventListener('click',()=>toggleUnitEntry(byId('unitEntryBody').hidden));
     let editingUnitId='';
-    const leaseEditor=document.createElement('details');leaseEditor.className='billing-group';
+    const leaseEditor=document.createElement('details');leaseEditor.className='billing-group unit-lease-editor';
     const leaseSummary=document.createElement('summary');leaseSummary.textContent='Mieterwechsel';leaseEditor.append(leaseSummary);
     const leaseHistory=document.createElement('div');leaseEditor.append(leaseHistory);
     const leaseForm=document.createElement('div');leaseForm.className='form-grid';leaseEditor.append(leaseForm);
     function leaseField(label,input){const f=document.createElement('label');f.className='field';f.textContent=label;f.append(input);leaseForm.append(f);return input;}
-    const previousTenant=leaseField('Alter Mieter',document.createElement('select'));
+    const previousTenant=leaseField('Aktueller Mieter',document.createElement('select'));
     const previousEnd=leaseField('Mietende',document.createElement('input'));previousEnd.type='date';
     const nextTenant=leaseField('Neuer Mieter',document.createElement('select'));
     const nextStart=leaseField('Mietbeginn',document.createElement('input'));nextStart.type='date';
@@ -3517,6 +3517,17 @@ Mit freundlichen Grüßen
       ? positions.reduce((total, position) => total + position.shares[index], 0)
       : null;
     }
+    function setDistributionBalance(cell,amount,suffix=''){
+     const money=document.createElement('span');money.className='distribution-balance-money';money.textContent=amount;
+     const label=document.createElement('span');label.className='distribution-balance-label';label.textContent=suffix;
+     cell.replaceChildren(money,document.createTextNode(suffix?' ':''),label);
+     const table=cell.closest('table');
+     if(table){
+      const amounts=[...table.querySelectorAll('.distribution-balance-money')];
+      const width=Math.max(0,...amounts.map(el=>el.textContent.length));
+      table.style.setProperty('--balance-money-width',width+'ch');
+     }
+    }
     function renderManualDistributionSummary(rows, tenantId, period) {
      if (!rows) return;
      rows.replaceChildren();
@@ -3532,8 +3543,8 @@ Mit freundlichen Grüßen
      const costs = allocations.length && allocations.every(amount => amount !== null)
       ? allocations.reduce((sum, amount) => sum + Math.round(amount * 100), 0) : null;
      const difference = costs === null || paid === null ? null : costs - paid;
-     row.insertCell().textContent = difference === null ? 'Offen' : germanMoney(Math.abs(difference) / 100) +
-      (difference > 0 ? ' Nachzahlung' : difference < 0 ? ' Guthaben' : '');
+     const balance=row.insertCell();
+     if(difference===null)balance.textContent='Offen';else setDistributionBalance(balance,germanMoney(Math.abs(difference)/100),difference>0?'Nachzahlung':difference<0?'Guthaben':'');
     }
     function renderDistributionSummary(rows, timeline) {
      const positions = yearlyPositions(timeline);
@@ -3562,9 +3573,7 @@ Mit freundlichen Grüßen
        }
        const difference = costs - (paid ?? 0);
        const amount = germanMoney(Math.abs(difference) / 100);
-       balance.textContent = lease
-        ? difference === 0 ? amount : amount + (difference > 0 ? ' Nachzahlung' : ' Guthaben')
-        : amount + ' Eigentümeranteil';
+       setDistributionBalance(balance,amount,lease?(difference===0?'':difference>0?'Nachzahlung':'Guthaben'):'Eigentümeranteil');
       };
       if (lease) renderPaymentEditor(payment, lease, start, end, updateBalance);
       else payment.textContent = '–';
@@ -5158,6 +5167,8 @@ Mit freundlichen Grüßen
       .billing-group[open] summary::after{content:'−'}
       .billing-group > :not(summary){margin-bottom:12px}
       .billing-group .field{min-width:0}
+      #unitEntryCard .unit-lease-editor{border:0;border-radius:0;padding:0;width:100%;box-sizing:border-box}
+      #unitEntryCard .unit-lease-editor .form-grid{width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}
       .table-import-panel{margin-top:16px;min-width:0}
       .table-import-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin:14px 0}
       .table-import-filters .field{min-width:0}
@@ -5410,7 +5421,12 @@ Mit freundlichen Grüßen
       .distribution-summary th{width:25%}
       .distribution-summary th:nth-child(3){width:34%}
       .distribution-summary th:nth-child(2){width:21%}
-      .distribution-summary th:last-child{width:20%}
+      .distribution-summary th:last-child{width:30%}
+      .distribution-summary th:nth-child(3){width:29%}
+      .distribution-summary th:first-child{width:20%}
+      .distribution-balance-money{display:inline-block;min-width:var(--balance-money-width,0ch);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+      .distribution-balance-label{white-space:normal;overflow-wrap:normal}
+      @container (max-width:760px){.distribution-balance-label{display:block}.distribution-summary th:last-child{width:26%}.distribution-summary th:nth-child(3){width:30%}.distribution-summary th:first-child{width:23%}}
       .distribution-payment-editor{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
       .distribution-payment-editor.field input{flex:0 0 auto;width:calc(var(--payment-width,10ch) + 24px);max-width:100%;text-align:right;font-variant-numeric:tabular-nums}
       .distribution-payment-editor input.payment-pending{border-color:var(--nic-red)}
