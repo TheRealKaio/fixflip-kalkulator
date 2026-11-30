@@ -4021,6 +4021,7 @@ Mit freundlichen Grüßen
       :is(.tab,.contact-edit,.settlement-exit-button,.back-step,.add-rent-period):is(:hover,:focus-visible){color:var(--nic-green)}
       :is(.tab,.contact-edit,.contact-delete,.settlement-exit-button,.back-step,.add-rent-period):is(:hover,:focus-visible){text-shadow:0 -2px 5px color-mix(in srgb,currentColor 35%,transparent)}
       .btn:not(.primary,.settlement-highlight):enabled:hover{background-color:var(--nic-settlement-surface)}
+      #abrechnung [data-panel="0"] .actions > .btn:not(.settlement-highlight):enabled:hover:not(:active){filter:none}
       @media(prefers-reduced-motion:reduce){button{transition:none}button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)):enabled:active{transform:none}}
     `;
     root.innerHTML = markup;
