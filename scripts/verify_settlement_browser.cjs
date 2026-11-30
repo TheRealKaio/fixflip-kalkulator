@@ -810,7 +810,26 @@ try {
   const objects = await readImportObjects();
   assert.equal(objects.length, 1);
   assert.equal(objects[0].fields.propertyArea, expectedArea);
+  await importPage.locator('.import-progress-dialog').waitFor({state:'detached',timeout:7000});
  }
+ // Regression: a new unit in an existing property must survive invalid tenant data.
+ await importPage.locator('.wizard-step').nth(0).click();
+ await importPage.locator('input[accept=".xlsx,.csv"]').setInputFiles({
+  name:'neue-einheit.csv', mimeType:'text/csv',
+  buffer:Buffer.from('Objektbezeichnung;Wohnungsnummer;Anzahl Wohneinheiten;Vorname;Nachname;Mietbeginn\nWEG Importtest;149;50;Max;Muster;ungueltig'),
+ });
+ await importPage.getByRole('button',{name:'Import übernehmen',exact:true}).click();
+ const newAssignment=importPage.locator('.import-assignment-dialog');
+ await newAssignment.waitFor();
+ await newAssignment.getByLabel('Vorhandene Objektstammdaten aktualisieren?').selectOption('keep');
+ await newAssignment.getByRole('button',{name:'Zuordnung bestätigen',exact:true}).click();
+ await importPage.locator('.import-progress-dialog').waitFor({state:'detached',timeout:7000});
+ const importedDraft=await importPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+ const newUnit=importedDraft.units.find(u=>u.name==='149');
+ assert.ok(newUnit,'Neue Einheit muss trotz ungültigem Mietbeginn gespeichert bleiben');
+ assert.equal(newUnit.objectId,importedDraft.objects[0].id);
+ assert.ok(!importedDraft.leases.some(l=>l.unitId===newUnit.id),'Ungültiges Mietverhältnis darf nicht gespeichert werden');
+ assert.match(await importPage.locator('[data-import-rejected]').textContent(),/Mietbeginn/);
 } finally { await importPage.close(); }
 assert.deepEqual(pageErrors, []);
 console.log('Browser: gespeicherte Mietdaten, Auswahl gesperrt, Leerstand, getrennte Vorschau, Vorauszahlung Druck/PDF, CSV-Übernahme, PDF-Fehlerfall, Logo-Upload und Layout bei drei Breiten geprüft.');
