@@ -486,7 +486,7 @@ assert.doesNotMatch(savedLetter, /data:image/);
 await settings.locator('.settings-close').click();
 await page.evaluate(() => {
  const root=document.querySelector('[data-settlement]').shadowRoot;
- for (const [id,value] of Object.entries({objectName:'Testobjekt',billingObjectUnits:'1',billingLandlord:'2',wizardYear:'2024',wizardFrom:'2024-01-01',wizardTo:'2024-12-31'})) root.getElementById(id).value=value;
+ for (const [id,value] of Object.entries({objectName:'WEG Importtest',billingObjectUnits:'1',billingLandlord:'2',wizardYear:'2024',wizardFrom:'2024-01-01',wizardTo:'2024-12-31'})) root.getElementById(id).value=value;
 });
 await page.locator('#reviewUnit').evaluate(input => {
  input.value = 'Manuell 2';
