@@ -802,7 +802,7 @@ try {
  assert.match(await manualPage.locator('.wizard-step').nth(1).getAttribute('class'), /completed/);
  const rows=manualPage.locator('.review-position-row');
  await rows.first().waitFor({state:'attached'});
- assert.deepEqual(await rows.evaluateAll(nodes=>Object.fromEntries([...new Set(nodes.map(n=>n.dataset.category))].map(k=>[k,nodes.filter(n=>n.dataset.category===k).length]))),{umlagefaehig:21,nicht_umlagefaehig:11,ruecklage:1,einnahmen:5});
+ assert.deepEqual(await rows.evaluateAll(nodes=>Object.fromEntries([...new Set(nodes.map(n=>n.dataset.category))].map(k=>[k,nodes.filter(n=>n.dataset.category===k).length]))),{umlagefaehig:45,nicht_umlagefaehig:21,ruecklage:1,einnahmen:8});
  assert.ok(await rows.evaluateAll(nodes=>nodes.every(n=>!n.querySelector('.review-money').value&&!n.querySelector('.review-result').value)));
  // Restored input values are DOM properties, not necessarily HTML value attributes.
  const rowByPosition=async name=>{
@@ -810,6 +810,9 @@ try {
   assert.equal(indexes.length,1,'Exactly one position expected: '+name);
   return rows.nth(indexes[0]);
  };
+ const co2Credit = await rowByPosition('CO₂-Gutschrift (Vermieteranteil)');
+ assert.equal(await co2Credit.getAttribute('data-category'),'umlagefaehig');
+ assert.equal(await co2Credit.locator('.review-key option:checked').textContent(),'Direktzuordnung');
  const propertyTax = await rowByPosition('Grundsteuer');
  assert.equal(await propertyTax.locator('.review-key option:checked').textContent(),'Direktzuordnung');
  assert.equal(await propertyTax.locator('.review-key option[value="Wohneinheit"]').textContent(),'Gleicher Anteil je Einheit');
