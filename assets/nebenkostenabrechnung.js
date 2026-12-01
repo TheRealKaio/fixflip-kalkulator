@@ -4657,12 +4657,11 @@ Mit freundlichen Grüßen
       .foot-actions .editor-delete[hidden]{display:none}
       #einheiten .record-edit-cell{text-align:right;width:36px;padding-inline:0;vertical-align:middle}
       button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)){transition:filter .14s ease,box-shadow .14s ease,transform .12s ease}
-      button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.wizard-step)):enabled:hover{filter:brightness(.94);box-shadow:0 5px 12px rgba(15,23,42,.16)}
+      button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.wizard-step)):not(:where(.open-object,.settings-logo-remove,.letter-logo-remove,#closePreview,.letter-preview-dialog .entry-heading > button)):enabled:hover{filter:brightness(.94);box-shadow:0 5px 12px rgba(15,23,42,.16)}
       #abrechnung .wizard-step.active,#abrechnung .wizard-step:focus-visible{background:var(--nic-settlement-surface);border-color:#a9c5e5;color:var(--nic-ink)}
       @media(hover:hover){#abrechnung .wizard-step:enabled:hover{background:var(--nic-settlement-surface);border-color:#a9c5e5;color:var(--nic-ink);filter:none;box-shadow:none}}
       button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)):enabled:active{transform:translateY(2px);filter:brightness(.88);box-shadow:0 1px 2px rgba(15,23,42,.16)}
       :is(.tab,.contact-edit,.settlement-exit-button,.back-step,.add-rent-period):is(:hover,:focus-visible){color:var(--nic-green)}
-      :is(.tab,.contact-edit,.contact-delete,.settlement-exit-button,.back-step,.add-rent-period):is(:hover,:focus-visible){text-shadow:0 -2px 5px color-mix(in srgb,currentColor 35%,transparent)}
       .btn:not(.primary,.settlement-highlight):enabled:hover{background-color:var(--nic-settlement-surface)}
       #abrechnung [data-panel="0"] .actions > .btn:not(.settlement-highlight):enabled:hover:not(:active){filter:none}
       @media(prefers-reduced-motion:reduce){button{transition:none}button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)):enabled:active{transform:none}}
@@ -4672,7 +4671,7 @@ Mit freundlichen Grüßen
     const exit = document.createElement('button');
     exit.type = 'button';
     exit.className = 'settlement-exit-button';
-    exit.innerHTML = '<span aria-hidden="true">←</span> Abrechnung verlassen';
+    exit.innerHTML = '<span aria-hidden="true">←</span> Beenden';
     exit.addEventListener('click', () => {
       const landing = new URL(location.href);
       landing.searchParams.delete('modus');
@@ -5222,15 +5221,14 @@ Mit freundlichen Grüßen
       .settings-dialog .entry-heading h2{margin:0}
       .settings-close{font-size:1.5em}
       .settings-close:is(:focus,:focus-visible,:active){outline:none;box-shadow:none;border-color:transparent}
-      .settings-close:focus-visible{color:var(--nic-green);text-shadow:0 0 4px color-mix(in srgb,currentColor 45%,transparent)}
+      .settings-close:focus-visible{color:var(--nic-green)}
       .letter-template-heading{margin-bottom:12px}
       .letter-template-heading h3{margin:0}
       .letter-preview-button{margin-inline-start:auto;display:grid;place-items:center;min-width:44px;min-height:44px}
       :is(.letter-preview-button,.letter-preview-dialog .entry-heading > button,#closePreview):is(:focus,:active){outline:none!important;box-shadow:none!important}
       :is(.letter-preview-button,.letter-preview-dialog .entry-heading > button,#closePreview):focus-visible{outline:none!important;text-decoration:underline;text-underline-offset:4px;color:var(--nic-green)}
-      .letter-preview-button:focus-visible svg{filter:drop-shadow(0 0 2px currentColor)}
       .letter-preview-dialog .entry-heading > button{margin-inline-start:auto;border:0!important;background:transparent!important;box-shadow:none!important;outline:0!important;font-weight:700}
-      .letter-preview-dialog .entry-heading > button:is(:focus,:focus-visible,:active){outline:0!important;box-shadow:none!important;border:0!important;text-decoration:none;color:var(--nic-green);text-shadow:0 0 4px color-mix(in srgb,currentColor 35%,transparent)}
+      .letter-preview-dialog .entry-heading > button:is(:focus,:focus-visible,:active){outline:0!important;box-shadow:none!important;border:0!important;text-decoration:none;color:var(--nic-green)}
       .letter-preview-button svg,.letter-formatting svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6}
       .letter-template-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19em),1fr));gap:8px}
       .letter-template-fields :is(select,button){width:100%;height:44px;min-width:0;font:inherit}
@@ -5309,7 +5307,7 @@ Mit freundlichen Grüßen
       .allocation-mapping-group > .form-grid{padding-top:8px;min-width:0}
       .allocation-mapping-group > summary{font-weight:400}
       .allocation-mapping-group > summary::after{font-weight:700}
-      .allocation-mapping-group > summary:hover{ text-shadow:0 -2px 5px color-mix(in srgb,currentColor 35%,transparent);box-shadow:none;background:transparent }
+      .allocation-mapping-group > summary:hover{box-shadow:none;background:transparent}
       .billing-group summary::after{content:'+';margin-inline-start:auto;flex:none;color:var(--nic-green)}
       .billing-group[open] summary::after{content:'−'}
       .billing-group > :not(summary){margin-bottom:12px}
@@ -5506,7 +5504,7 @@ Mit freundlichen Grüßen
       .wizard-panel .step-heading{flex-wrap:wrap}
       .step-heading-actions{justify-content:flex-end;flex-wrap:wrap;min-width:0;max-width:100%;margin-inline-start:auto}
       .step-heading-actions .back-step{border:0;background:transparent;box-shadow:none}
-      :is(.step-heading-actions .back-step,.settlement-exit-button,.add-rent-period):is(:hover,:active){background:transparent;border-color:transparent;box-shadow:none;filter:none;transform:none;text-decoration:none;text-shadow:0 -2px 5px color-mix(in srgb,currentColor 35%,transparent)}
+      :is(.step-heading-actions .back-step,.settlement-exit-button,.add-rent-period):is(:hover,:active){background:transparent;border-color:transparent;box-shadow:none;filter:none;transform:none;text-decoration:none}
       .btn.settlement-highlight{background:#f6c944;border-color:#e1b52b;color:#302600}
       .btn.settlement-highlight:enabled:hover{background:#edbd2f;filter:none}
       .import-assignment-dialog{width:min(760px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--nic-border);border-radius:12px;background:white;color:var(--nic-ink);padding:20px}

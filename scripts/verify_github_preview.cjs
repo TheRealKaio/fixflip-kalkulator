@@ -337,7 +337,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    const settlement = content.locator(':scope > [data-settlement]');
    const manual = content.locator('[data-nic-settlement-action="manual"]');
    const upload = content.locator('[data-nic-settlement-action="upload"]');
-   const exit = settlement.getByRole('button',{name:'Abrechnung verlassen'});
+   const exit = settlement.getByRole('button',{name:'Beenden',exact:true});
    const openContacts = async () => {
     if (width === 390) {
      const menu = settlement.locator('.settlement-page-menu');

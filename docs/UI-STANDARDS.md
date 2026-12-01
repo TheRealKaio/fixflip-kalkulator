@@ -36,7 +36,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Beschreibung, Inhaltsmarkup und SEO-Metadaten. Sie starten die gemeinsame Anwendung.
 - Der Aufruf `/` zeigt die Startseite, auch wenn zuvor ein Rechner verwendet wurde.
 - Die Nebenkostenabrechnung startet mit ihrer Informationsseite und den beiden
-  Erfassungswegen. Links über den Menüpunkten führt „Abrechnung verlassen“
+  Erfassungswegen. Links über den Menüpunkten führt „Beenden“
   als gut lesbare, rahmenlose Schaltfläche mit Linkspfeil zurück zu dieser
   Seite. Manuelle Erfassung beginnt bei den Abrechnungsdetails.
 - Kontakte öffnen sich per Klick auf ihren Namen. Die Zeilen werden durch
@@ -46,10 +46,9 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Kontaktformular folgt auf „Anschrift“ der aufklappbare Bereich „Firma“
   mit Firma, Steuer-Nr., Steuer ID, HRA und HRB in eigenen Zeilen.
   Die Schaltflächen im Arbeitsbereich verwenden dieselbe
-  Schatten- und Klickanimation wie die übrigen Website-Buttons. Menüpunkte
-  erhalten beim Darüberfahren grüne Schrift mit einem dezenten Textschatten.
-  Die roten Löschzeichen erhalten denselben Textschatten in Rot.
-  Kontaktnamen und „Abrechnung verlassen“ wechseln dabei die Textfarbe.
+  Schatten- und Klickanimation wie die übrigen Website-Buttons. Textlinks und freistehende Symbole wie Schließen- und Löschkreuze
+  haben keinen Hover-Schatten. Menüpunkte, Kontaktnamen und „Beenden“
+  wechseln beim Darüberfahren die Textfarbe.
   Eine grüne Linie kennzeichnet den aktiven Menüpunkt.
   Das Mietverhältnis enthält Beginn, Ende und Aktivstatus. Mietkonditionen
   werden als Verlauf mit Gültigkeitsdatum, Kaltmiete und getrennten
