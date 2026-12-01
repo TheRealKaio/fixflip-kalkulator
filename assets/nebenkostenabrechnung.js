@@ -336,7 +336,7 @@ Mit freundlichen Grüßen
     let activeWizardStep=0;
     const paymentEditors = new Map();
     let entryMode='';
-    function highlightIntake(mode){byId('wegUploadButton').classList.toggle('settlement-highlight',mode==='upload');byId('startManual').classList.toggle('settlement-highlight',mode!=='upload');}
+    function highlightIntake(mode){root.getElementById('wegUploadButton').classList.toggle('settlement-highlight',mode==='upload');root.getElementById('startManual').classList.toggle('settlement-highlight',mode!=='upload');}
     highlightIntake(new URLSearchParams(location.search).get('modus'));
     let manualTemplatePrepared=false;
     const wizardSteps=[...root.querySelectorAll('.wizard-step')];
