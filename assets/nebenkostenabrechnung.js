@@ -2355,6 +2355,7 @@ Mit freundlichen Grüßen
      if(label==='Erstattungen')return 'MEA'; // Provisional WEG default; use the related expense key when known.
      return 'MEA';
     };
+    let mappingFieldSerial=0;
     for(const section of standardSections){
      const group=document.createElement('details');group.className='billing-group full allocation-mapping-group';
      const title=document.createElement('summary');title.textContent=section.title;group.append(title);
@@ -2362,7 +2363,6 @@ Mit freundlichen Grüßen
      mappingGroups.set(section.id, {group, fields});
      for(const label of section.positions) appendMappingField(section,label,fields);
     }
-    let mappingFieldSerial=0;
     function appendMappingField(section,label,fields){
       const field=document.createElement('div');field.className='field';
       const select=document.createElement('select');select.id='objectPositionKey'+mappingFieldSerial++;
