@@ -492,7 +492,7 @@ for(const width of [1440,768,390]){
 await page.locator('.wizard-step').nth(0).click();
 await page.locator('.table-import-panel').waitFor({state:'hidden'});
 page.once('dialog', dialog => dialog.accept());
-await page.locator('input[accept=".xlsx,.csv"]').setInputFiles({
+await page.locator('#wegUploadInput').setInputFiles({
  name:'positionen.csv',mimeType:'text/csv',
  buffer:Buffer.from('Kostenposition;Verteilungsrelevanter Betrag;Ihr Betrag\nGrundsteuer;1.234,56;12,34'),
 });
@@ -952,7 +952,7 @@ try {
   JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).objects);
  for (const [area, decision, expectedArea] of [['840', null, '840'], ['850', 'keep', '840'], ['850', 'update', '850']]) {
   await importPage.locator('.wizard-step').nth(0).click();
-  await importPage.locator('input[accept=".xlsx,.csv"]').setInputFiles({
+  await importPage.locator('#wegUploadInput').setInputFiles({
    name:'stammdaten.csv', mimeType:'text/csv',
    buffer:Buffer.from('Objektbezeichnung;Wohnungsnummer;Anzahl Wohneinheiten;Gesamtfläche;Vorname;Nachname;Mietbeginn\n' +
     'WEG Importtest;1;50;' + area + ';Max;Muster;01.01.2024'),
@@ -973,7 +973,7 @@ try {
  }
  // Regression: a rejected import row must leave no master-data residue.
  await importPage.locator('.wizard-step').nth(0).click();
- await importPage.locator('input[accept=".xlsx,.csv"]').setInputFiles({
+ await importPage.locator('#wegUploadInput').setInputFiles({
   name:'neue-einheit.csv', mimeType:'text/csv',
   buffer:Buffer.from('Objektbezeichnung;Wohnungsnummer;Anzahl Wohneinheiten;Vorname;Nachname;Mietbeginn\nWEG Importtest;149;50;Max;Muster;ungueltig'),
  });
