@@ -1865,7 +1865,7 @@ Mit freundlichen Grüßen
       const inputs = [...row.querySelectorAll('input')];
       if (inputs.every(input => !input.value && !input.validity.badInput)) continue;
       for (const input of inputs) {
-       input.required = true;
+       input.required = input.name !== 'heatingCosts';
        if(!input.validity.valid)input.closest('details').open=true;
        const valid = input.reportValidity();
        input.required = false;
@@ -2435,7 +2435,8 @@ Mit freundlichen Grüßen
      const seen=new Set();
      for(const p of lease.periods||[]){
       if(!p.validFrom||p.validFrom<lease.start||lease.end&&p.validFrom>lease.end||seen.has(p.validFrom))return 'Mietänderung liegt außerhalb des Mietverhältnisses oder ist doppelt.';
-      if(['coldRent','operatingCosts','heatingCosts'].some(k=>p[k]===''||!Number.isFinite(Number(p[k]))||Number(p[k])<0))return 'Mietbeträge müssen vollständig und nicht negativ sein.';
+      if (['coldRent', 'operatingCosts'].some(key => p[key] == null || p[key] === '' || !Number.isFinite(Number(p[key])) || Number(p[key]) < 0)) return 'Kaltmiete und Betriebskosten müssen vollständig und nicht negativ sein.';
+      if (p.heatingCosts != null && (!Number.isFinite(Number(p.heatingCosts)) || Number(p.heatingCosts) < 0)) return 'Heizkosten müssen nicht negativ sein.';
       seen.add(p.validFrom);
      }return '';
     }
@@ -3409,7 +3410,7 @@ Mit freundlichen Grüßen
       const hasRent=['coldRent','operatingCosts','heatingCosts'].some(k=>d[k]!==undefined&&d[k]!=='');
       if(matched.length===1){
        const existing=matched[0];
-       if(hasRent){const previous=existing.periods.find(p=>p.validFrom===period.validFrom);if(previous&&['coldRent','operatingCosts','heatingCosts'].some(k=>Number(previous[k])!==Number(period[k]))){reject('Abweichende Mietkonditionen zum selben Datum.');continue;}if(!previous){const proposed={...existing,periods:[...existing.periods,period]};const reason=leaseError(proposed,savedLeases);if(reason){reject(reason);continue;}existing.periods.push(period);}}
+       if(hasRent){const previous=existing.periods.find(p=>p.validFrom===period.validFrom);if(previous&&['coldRent','operatingCosts','heatingCosts'].some(k=>Number(previous[k] ?? '')!==Number(period[k] ?? ''))){reject('Abweichende Mietkonditionen zum selben Datum.');continue;}if(!previous){const proposed={...existing,periods:[...existing.periods,period]};const reason=leaseError(proposed,savedLeases);if(reason){reject(reason);continue;}existing.periods.push(period);}}
        if (target.update) o.fields = {...target.fields};
        importedObjects.add(o.id);importedUnits.add(unit.id);accept('Vorhandenes Mietverhältnis geprüft / ergänzt');
        if(!firstImported)firstImported={o,unit,lease:existing};continue;
@@ -3584,10 +3585,13 @@ Mit freundlichen Grüßen
      for(let day=start;day<=end;day++){
       while(index+1<periods.length&&periods[index+1].day<=day)index++;
       const p=periods[index];
-      if(!p||[p.operatingCosts,p.heatingCosts].some(v=>v===undefined||v===null||v===''||!Number.isFinite(Number(v))||Number(v)<0))return null;
+      if (!p || p.operatingCosts == null || p.operatingCosts === '') return null;
+      const operatingCosts = Number(p.operatingCosts);
+      const heatingCosts = Number(p.heatingCosts ?? 0);
+      if ([operatingCosts, heatingCosts].some(value => !Number.isFinite(value) || value < 0)) return null;
       const date=new Date(day*dayMs);
       const days=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate();
-      total+=(Math.round(Number(p.operatingCosts)*100)+Math.round(Number(p.heatingCosts)*100))/days;
+      total+=(Math.round(operatingCosts*100)+Math.round(heatingCosts*100))/days;
      }
      return Math.round(total);
     }
@@ -5653,7 +5657,32 @@ Mit freundlichen Grüßen
       .add-rent-period{justify-self:start;padding:6px 0;color:var(--nic-green);font-size:var(--nic-subtext-font-size,14px);font-weight:650}
       @media(max-width:600px){
         .settlement-exit{padding-inline:10px}
-        #tenantDetails .form-grid{grid-template-columns:minmax(0,1fr)}
+      }
+      @media (max-width:700px) and (orientation:portrait){
+        :host{--nic-field-height:max(46px,calc(1.5 * var(--nic-body-font-size,16px) + 22px));--nic-review-field-height:var(--nic-field-height)}
+        :is(.form-grid,.billing-object-row,.billing-unit-area-row,#objectDetailPanel .form-grid,#tenantDetails .form-grid,
+          .position-table-stacked .review-position-row){grid-template-columns:minmax(0,1fr)}
+        .form-grid > .field{min-width:0;grid-column:1/-1}
+        :is(.field,.object-switcher,.letter-formatting,.table-import-panel) :is(input:not([type=hidden],[type=file],[type=checkbox],[type=radio],[type=color]),select),
+        #abrechnung .wizard-panel[data-panel="1"] .field :is(input:not([type=hidden],[type=file],[type=checkbox],[type=radio]),select),
+        .position-table .review-input{
+          box-sizing:border-box;width:100%;min-width:0;max-width:100%;
+          height:var(--nic-field-height);min-height:var(--nic-field-height);
+          font-size:max(16px,var(--nic-body-font-size,16px));
+        }
+        .field input[type=date]{-webkit-appearance:none;appearance:none}
+        .field input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:1.5em}
+        .settlement-section-menu > summary{min-height:var(--nic-field-height)}
+        .billing-contact-select-line,.distribution-payment-editor{display:grid;grid-template-columns:minmax(0,1fr)}
+        :is(#kontakte,#objekte) > .page-head{grid-template-columns:minmax(0,1fr)}
+        :is(#kontakte,#objekte) > .page-head > .actions{width:100%;justify-self:stretch}
+        :is(#kontakte,#objekte,#einheiten,#abrechnung) > .page-head > .actions > .btn,
+        :is(.foot-actions,.distribution-payment-editor,.export-tiles) .btn,
+        .billing-contact-select-line .contact-edit,.add-rent-period,
+        #abrechnung :is(button[data-add-position],#addReviewPosition){
+          box-sizing:border-box;width:100%;max-width:100%;min-width:0;flex:none;
+          min-height:var(--nic-field-height);height:auto;white-space:normal;
+        }
       }
     `;
 
