@@ -134,12 +134,16 @@ for (const width of [320,390]) {
  assert.equal(steps.length, 5);
  assert.equal(new Set(steps.map(step => step.y)).size, 5);
  assert.ok(steps.every(step => step.x === steps[0].x && Math.abs(step.width - step.gridWidth) <= 1));
- const actions = page.locator('.wizard-panel[data-panel="0"] :is(.step-heading,.actions) > .btn:visible');
+ const actions = page.locator('.wizard-panel[data-panel="0"] :is(.step-heading,.actions,.step-footer-actions) > .btn:visible');
  const layout = await actions.evaluateAll(buttons => buttons.map(button => {
   const box = button.getBoundingClientRect();
   return {label:button.textContent, x:box.x, y:box.y, width:box.width, available:button.parentElement.clientWidth, font:getComputedStyle(button).fontSize};
  }));
  assert.equal(layout.length, 5);
+ const forward = page.locator('.wizard-panel[data-panel="0"] .step-footer-actions > [data-next]');
+ assert.equal(await forward.isVisible(), true);
+ assert.equal(await forward.evaluate(button => button.parentElement === button.closest('.wizard-panel').lastElementChild), true);
+ assert.equal((await forward.boundingBox()).y, Math.max(...layout.map(button => button.y)));
  assert.equal(new Set(layout.map(button => button.y)).size, 5);
  assert.equal(new Set(layout.map(button => button.font)).size, 1);
  assert.ok(layout.every(button => Math.abs(button.width - button.available) <= 1 && button.x === layout[0].x), JSON.stringify(layout));
