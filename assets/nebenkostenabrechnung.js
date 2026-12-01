@@ -1144,7 +1144,7 @@ Mit freundlichen Grüßen
       }else{
        // Tables with a currency label in the header instead of each cell.
        const match=line.match(/^(.*?)\s+([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*$/);
-       if(!match||!category)continue;
+       if(!match||!category){if(/\d[, .]\d{2}(?:\s*€|\s*$)/.test(line))rejected.push(line);continue;}
        const prefix=match[1];const amounts=[...prefix.matchAll(/(?:^|\s)([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})(?=\s|$)/g)];
        if(!amounts.length){if(hasAmount)rejected.push(line);continue;}
        const a=amounts[0];namePart=prefix.slice(0,a.index);distribution=prefix.slice(a.index+a[0].length);total=a[1];share=match[2];
@@ -1196,6 +1196,7 @@ Mit freundlichen Grüßen
      const summary=document.createElement('summary');summary.textContent=ocrImportAudit.imported+' Positionen übernommen · '+ocrImportAudit.rejected.length+' nicht zugeordnete Betragszeilen · '+ocrImportAudit.conflicts+' Schlüsselkonflikte';detail.append(summary);
      const info=document.createElement('p');info.textContent='Erkannte Gesamtbeträge (nur übernommene Zeilen): '+germanMoney(ocrImportAudit.total)+' · Ihr Betrag laut Beleg: '+germanMoney(ocrImportAudit.share)+'. Bitte mit den Abschnittssummen im Original vergleichen.';detail.append(info);
      const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.style.overflowWrap='anywhere';pre.textContent=ocrImportAudit.rejected.join('\n');detail.append(pre);
+     if(ocrImportAudit.proposals?.length){const ai=document.createElement('details');const heading=document.createElement('summary');heading.textContent='KI-Zweitprüfung · nur Vorschläge, keine automatische Buchung';const body=document.createElement('pre');body.style.whiteSpace='pre-wrap';body.style.overflowWrap='anywhere';body.textContent=JSON.stringify(ocrImportAudit.proposals,null,2);ai.append(heading,body);detail.append(ai);}
     }
     let tableImportGeneration=0;
     function clearImportTransient(){
@@ -1335,7 +1336,7 @@ Mit freundlichen Grüßen
       const recognized=selectedPages.map((p,i)=>(i&& (p.index!==selectedPages[i-1].index+1||pageStarts.includes(p.index))?'\nNIC_DOCUMENT_BOUNDARY\n':'')+p.text).join('\n\n');
       ocrText.querySelector('pre').textContent = 'Ausgewertete Seiten: '+(selectedPages.map(p=>p.index+1).join(', ')||'keine')+' / '+pages.length+'\n\n'+pages.join('\n\n') + (proposals.length ? '\n\nQwen · Vorschläge zur Prüfung\n' + JSON.stringify(proposals, null, 2) : '');
       ocrText.hidden = false;
-      if(!selectedPages.length){importStatus.textContent='Keine eindeutig erkennbare Einzelabrechnung gefunden. Bitte die relevanten Seiten mit Überschrift hochladen.';return;}
+      if(!selectedPages.length){ocrImportAudit={imported:0,rejected:pages.flatMap(page=>page.split(/\r?\n/).filter(line=>/\d,\d{2}/.test(line))),conflicts:0,total:0,share:0};renderOcrImportAudit();if(!saveDraft(notes,'')){importStatus.textContent=notes.textContent;return;}importStatus.textContent='Keine eindeutig erkennbare Einzelabrechnung gefunden. Bitte die relevanten Seiten mit Überschrift hochladen.';return;}
       const rejectedNames=[];
       const extracted = extractRows(recognized,rejectedNames);
       if(rejectedNames.length)ocrText.querySelector('pre').textContent+='\n\nNicht übernommene Kostenzeilen (Abschnitt oder Bezeichnung prüfen):\n'+rejectedNames.join('\n');
@@ -1345,6 +1346,8 @@ Mit freundlichen Grüßen
        return;
       }
       if (!extracted.length) {
+       ocrImportAudit={imported:0,rejected:rejectedNames,conflicts:0,proposals,total:0,share:0};renderOcrImportAudit();
+       if(!saveDraft(notes,'')){importStatus.textContent=notes.textContent;return;}
        importStatus.textContent = 'Keine eindeutigen Kostenpositionen erkannt. Bitte prüfe den erkannten Belegtext.';
        return;
       }
@@ -1385,7 +1388,7 @@ Mit freundlichen Grüßen
        imported++;
       }
       updateSubtotals();
-      ocrImportAudit={imported,rejected:rejectedNames,conflicts,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();
+      ocrImportAudit={imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();
       importStatus.textContent = selectedPages.length+' von '+pages.length+' Seiten ausgewertet. '+imported + ' Positionen übernommen. Vergleiche Beträge und Zuordnung mit dem Beleg. ' +
        (extracted.length - imported ? (extracted.length - imported) + ' Zeilen ohne eindeutigen Kostenblock stehen im erkannten Belegtext.' : '');
       if(rejectedNames.length)importStatus.textContent+=' '+rejectedNames.length+' Kostenzeilen mit unklarer Bezeichnung nicht übernommen. Bitte im erkannten Belegtext prüfen.';
@@ -1401,7 +1404,7 @@ Mit freundlichen Grüßen
        }
        if (saved) {
         const persisted=JSON.parse(localStorage.getItem(storageKey)||'{}');
-        if(persisted.rows?.length!==reviewRows().length||persisted.ocrImportAudit?.imported!==imported){importStatus.textContent+=' Speicherkontrolle fehlgeschlagen. Bitte nicht fortfahren.';return;}
+        if(JSON.stringify(persisted.rows?.map(r=>[r[0],r[1],r[3]?.ocrValues]))!==JSON.stringify(reviewRows().map(row=>[row.dataset.category,valuesOf(row),JSON.parse(row.dataset.ocrValues||'null')]))||persisted.ocrImportAudit?.imported!==imported){importStatus.textContent+=' Speicherkontrolle fehlgeschlagen. Bitte nicht fortfahren.';return;}
         importStatus.textContent+=' Speicherkontrolle erfolgreich.';
         completeWizardStep(0);
         setWizardStep(1,true);
@@ -2228,7 +2231,7 @@ Mit freundlichen Grüßen
      for (const line of text.split(/\r?\n/)) {
       const match = map.find(([pattern]) => pattern.test(line.trim()));
       if (!match) continue;
-      const values = [...line.matchAll(/(?<![\d.,])([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*€/g)];
+      const values = [...line.matchAll(/(?<![\d.,])([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})(?![\d.,])(?:\s*(?:€|EUR))?/gi)];
       if (values.length !== 2) continue;
       balanceFields[match[1]].forEach(({input},i) => { if (!input.value) input.value = values[i][1]; });
       balancePanel.open = true;
