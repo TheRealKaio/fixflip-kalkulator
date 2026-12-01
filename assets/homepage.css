@@ -297,7 +297,7 @@ body .app>.hero .nic-mobile-calculator-option[hidden]{display:none!important}
 .app>.hero>.nic-global-dropdown-shell[hidden]{display:none!important}
 .app>.hero>.nic-global-dropdown-shell>.nic-mobile-calculator-controls{
  box-sizing:border-box;position:relative;display:block!important;
- width:min(100%,430px);max-width:100%;margin:0 auto;padding:6px!important;
+ width:min(100%,430px);max-width:100%;margin:0 auto;padding:3px!important;
  background:#fff!important;border:0;border-radius:var(--nic-menu-radius,16px)!important;
  box-shadow:none;
 }
