@@ -403,8 +403,18 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await contacts.getByLabel('Mietbeginn').isVisible(),false);
    await rentGroup.locator('summary').click();
    const periods = contacts.locator('.tenant-rent-period');
+   if (width === 390) {
+    const sizes = await contacts.locator('input:not([type=hidden],[type=checkbox],[type=radio]):visible, select:visible').evaluateAll(fields =>
+     fields.map(field => ({
+      height: field.getBoundingClientRect().height,
+      width: field.getBoundingClientRect().width,
+      available: field.closest('.field').clientWidth
+     })));
+    assert.ok(sizes.length > 3 && sizes.every(field => field.height === sizes[0].height && Math.abs(field.width - field.available) <= 1),
+     'Mobile tenant form uses equal-height, full-width controls: ' + JSON.stringify(sizes));
+   }
    for (const [i, validFrom, coldRent, operatingCosts, heatingCosts] of [
-    [0,'2025-01-01','690.50','120','80'], [1,'2025-07-01','720','135','90']
+    [0,'2025-01-01','690.50','120',''], [1,'2025-07-01','720','135','90']
    ]) {
     if(i) await contacts.getByRole('button',{name:'Mietanpassung hinzufügen'}).click();
     const period = periods.nth(i);
@@ -429,6 +439,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await periods.nth(1).getByLabel('Gültig ab').inputValue(),'2025-07-01');
    assert.equal(await periods.nth(0).getByLabel('Kaltmiete (€)').inputValue(),'690.50');
    assert.equal(await periods.nth(1).getByLabel('Betriebskosten (€)').inputValue(),'135');
+   assert.equal(await periods.nth(0).getByLabel('Heizkosten (€)').inputValue(),'');
    assert.equal(await periods.nth(1).getByLabel('Heizkosten (€)').inputValue(),'90');
    await contacts.getByLabel('Vorname').fill('Maria');
    await contacts.getByRole('button',{name:'Änderungen speichern'}).click();
