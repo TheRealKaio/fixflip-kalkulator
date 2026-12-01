@@ -1,11 +1,15 @@
 // Real browser OCR, no mocked model, no private document.
-const {chromium}=require('playwright');
+const {chromium,devices}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
  try{
-  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const profiles=[['smartphone','tiny',devices['iPhone 13']],['desktop','small',{viewport:{width:1440,height:900}}]];
+  const failures=[];
+  for(const [device,preferred,options] of profiles){
+  const page=await browser.newPage(options);
+  try{
   page.on('pageerror',e=>console.log('Page error:',e.message));
   page.on('requestfailed',r=>console.log('Network failure:',new URL(r.url()).hostname,r.failure()?.errorText));
   const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
@@ -22,13 +26,20 @@ const fs=require('node:fs');
   const chooser=await chooserPromise;
   await chooser.setFiles({name:'synthetischer-ocr-beleg.jpg',mimeType:'image/jpeg',buffer:Buffer.from(img,'base64')});
   try{
-   await page.waitForFunction(()=>{const root=document.querySelector('[data-settlement]')?.shadowRoot;return !!root&&root.getElementById('wegUploadButton')?.disabled===false&&!!root.getElementById('ocrIntakeLog')?.textContent?.includes('Positionen übernommen');},null,{timeout:330000});
+   await page.waitForFunction(()=>{const root=document.querySelector('[data-settlement]')?.shadowRoot;return !!root&&root.getElementById('wegUploadButton')?.disabled===false&&!!root.getElementById('ocrIntakeLog')?.textContent?.includes('Positionen übernommen');},null,{timeout:600000});
   }finally{
    const report=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')||'{}').ocrImportAudit||null);
-   console.log('REAL OCR REPORT',JSON.stringify(report));
+   console.log('REAL OCR REPORT '+device,JSON.stringify(report));
    assert.ok(report,'Landing file chooser must dispatch and persist a report');
-   assert.ok(report.recognitionLog?.some(e=>e.paddle==='Text erkannt'),'PaddleOCR must recognize actual pixels, not silently fall back');
+   assert.equal(report.recognitionLog?.[0]?.device,device);
+   assert.equal(report.recognitionLog?.[0]?.order?.[0],preferred);
+   assert.equal(report.recognitionLog?.[0]?.variants?.[preferred],'Text erkannt','Preferred PaddleOCR model must recognize actual pixels');
+   assert.equal(report.recognitionLog?.[0]?.tesseract,'Text erkannt','Independent second reading must run');
    assert.equal(report.imported,3,'Three photographed rows must be imported');
+   assert.equal(report.total,600);assert.equal(report.share,600);
   }
+  }catch(e){failures.push(device+': '+e.message);console.error(device,e);}finally{await page.close();}
+  }
+  assert.deepEqual(failures,[]);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
