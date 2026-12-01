@@ -1782,7 +1782,7 @@ Mit freundlichen Grüßen
       statusSelect.value=previousFilters[2];
      }
      const filters=document.createElement('div');filters.className='table-import-filters archive-filter-fields';filters.id='archiveFilterFields';
-     for(const [title,el] of [['Objekt',objectSelect],['Jahr',yearInput],['Status',statusSelect]]){const label=document.createElement('label');label.className='field';label.textContent=title;label.append(el);filters.append(label);}
+     for(const [title,el] of [['Objekt',objectSelect],['Jahr',yearInput],['Status',statusSelect]]){const label=document.createElement('label');label.className='field';el.id='archiveFilter'+title;label.htmlFor=el.id;label.append(document.createTextNode(title),el);el.setAttribute('aria-label',title);filters.append(label);}
      const summary=document.createElement('div');summary.className='archive-filter-summary';
      const results=document.createElement('div');archiveContent.append(summary,filters,results);
      const draw=()=>{
@@ -5460,7 +5460,6 @@ Mit freundlichen Grüßen
       .position-section-toggle .section-summary-share{grid-column:6}
       .position-section-toggle :is(.section-summary-total,.section-summary-share){min-width:0;padding-inline:9px;color:var(--nic-ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
       .position-section-toggle .position-section-symbol{grid-column:7;padding-inline-end:10px}
-      .position-section-toggle[aria-expanded="true"] :is(.section-summary-total,.section-summary-share){visibility:hidden}
       .position-section-toggle[aria-expanded="true"] .section-summary-title{grid-column:1/7}
       .position-section-toggle[aria-expanded="true"] :is(.section-summary-total,.section-summary-share){display:none}
       .position-table-stacked .position-section-toggle{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
