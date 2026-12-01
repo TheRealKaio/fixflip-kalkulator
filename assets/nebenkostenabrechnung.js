@@ -1208,6 +1208,7 @@ Mit freundlichen Grüßen
      const phase=audit.phase||'abgeschlossen';
      const lines=[audit.fileInfo||'',phase,audit.error||'',...(audit.recognitionLog||[]).map((e,i)=>'Bild '+(i+1)+': PaddleOCR – '+e.paddle+'; Gerät: '+(e.device||'unbekannt')+'; Reihenfolge: '+(e.order||[]).join(' → ')+'; Modelle: '+JSON.stringify(e.variants||{})+'; Tesseract – '+e.tesseract+'; übernommen: '+e.selected), (audit.imported||0)+' Positionen übernommen', (audit.rejected||[]).length+' nicht zugeordnete Betragszeilen', (audit.conflicts||0)+' Schlüsselkonflikte','Erkannte Gesamtbeträge: '+germanMoney(audit.total||0)+' · Ihr Betrag laut Beleg: '+germanMoney(audit.share||0)].filter(Boolean);
      for(const e of audit.recognitionLog||[])for(const [m,q] of Object.entries(e.quality||{}))lines.push(m+': '+q.rows+' Positionen, '+q.checked+' Summen geprüft, '+(q.issues.join('; ')||'keine Auffälligkeiten'));
+     if(audit.verification){lines.push('Übernommenes Ergebnis: '+audit.verification.checked+' Summen geprüft · '+(audit.verification.issues.join('; ')||'keine Auffälligkeiten'));for(const [block,values] of Object.entries(audit.verification.references||{}))lines.push('Belegsumme '+block+': '+values.join(' / ')+' €');}
      const raw=audit.rawText||(audit.recognitionLog||[]).map(e=>[e.rawPaddle,e.rawTesseract].filter(Boolean).join('\n\n')).join('\n\n')||'Kein Text von den Erkennungssystemen zurückgegeben.';
      detail.id=audit.logId===activeOcrLogId?'ocrIntakeLog':'ocrLog-'+audit.logId;
      detail.append(makeImportEl('p',lines.join(' | ')));
@@ -1278,11 +1279,12 @@ Mit freundlichen Grüßen
      if(rows.some(r=>!r.key&&!r.external))issues.push('Verteilerschlüssel fehlen');
      if(items.some(i=>Number.isFinite(Number(i.score))&&Number(i.score)<0.8))issues.push('Niedrige Erkennungssicherheit');
      const patterns=[[/^(?:summe )?kosten nicht umlag|^summe nicht umlag/i,'nicht_umlagefaehig'],[/^(?:summe )?kosten umlag|^summe umlag/i,'umlagefaehig'],[/^summe (?:erhaltungsrücklage|zuführung)|^beiträge zur rücklage/i,'ruecklage'],[/^summe einnahmen/i,'einnahmen'],[/^abrechnungssumme\b/i,'all']];
-     let checked=0;
+     let checked=0;const references={};
      for(const line of text.split(/\r?\n/)){
       const match=patterns.find(([p])=>p.test(line.trim()));if(!match)continue;
       const amounts=[...line.matchAll(/(?<![\d.,])([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})(?![\d.,])/g)];
       if(amounts.length!==2)continue;
+      references[match[1]]=amounts.map(m=>m[1]);
       const group=rows.filter(r=>match[1]==='all'||r.block===match[1]);
       checked++;
       for(const [index,field] of ['total','share'].entries()){
@@ -1292,7 +1294,7 @@ Mit freundlichen Grüßen
       }
      }
      if(!checked)issues.push('Keine eindeutige Belegsumme zum Abgleich');
-     return {rows:rows.length,checked,issues,valid:selectWegPages([text]).length>0&&rows.length>0,signature:JSON.stringify(rows.map(r=>[r.block,r.name,r.total,r.share,r.key,r.base,r.part]))};
+     return {rows:rows.length,checked,references,issues,valid:selectWegPages([text]).length>0&&rows.length>0,signature:JSON.stringify(rows.map(r=>[r.block,r.name,r.total,r.share,r.key,r.base,r.part]))};
     }
     // Cross-check account/name, source amounts and independent section totals.
     // This is restricted to formula-style WEG tables, not arbitrary OCR prose.
@@ -1585,12 +1587,17 @@ Mit freundlichen Grüßen
        imported++;
       }
       updateSubtotals();
-      ocrImportAudit={fileInfo,rawText,recognitionLog,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();
+      const verification=assessOcrText(recognized);
+      const independentRefs={};for(const report of recognitionLog)for(const [block,values] of Object.entries(report.quality?.tesseract?.references||{})){if(independentRefs[block]&&JSON.stringify(independentRefs[block])!==JSON.stringify(values))continue;independentRefs[block]=values;}
+      if(recognitionLog.length&&selectedPages.length===1){for(const [block,values] of Object.entries(independentRefs)){const group=extracted.filter(r=>block==='all'||r.block===block);for(const [i,field] of ['total','share'].entries()){const expected=Math.round(parseGermanNumber(values[i])*100),actual=group.reduce((sum,r)=>sum+Math.round(parseGermanNumber(r[field])*100),0);if(Math.abs(expected-actual)>1&&!verification.issues.includes('Summenabweichung '+block+' '+field))verification.issues.push('Summenabweichung '+block+' '+field);}}}
+      const requiresReview=recognitionLog.length>0&&(!verification.checked||verification.issues.some(i=>i.startsWith('Summenabweichung')));
+      ocrImportAudit={phase:requiresReview?'Prüfung erforderlich – Belegsummen nicht bestätigt':'abgeschlossen',verification,fileInfo,rawText,recognitionLog,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();
       importStatus.textContent = selectedPages.length+' von '+pages.length+' Seiten ausgewertet. '+imported + ' Positionen übernommen. Vergleiche Beträge und Zuordnung mit dem Beleg. ' +
        (extracted.length - imported ? (extracted.length - imported) + ' Zeilen ohne eindeutigen Kostenblock stehen im erkannten Belegtext.' : '');
       if(rejectedNames.length)importStatus.textContent+=' '+rejectedNames.length+' Kostenzeilen mit unklarer Bezeichnung nicht übernommen. Bitte im erkannten Belegtext prüfen.';
       if(conflicts)importStatus.textContent+=' '+conflicts+' abweichende oder mehrdeutige Verteilerschlüssel bitte prüfen; manuelle Vorgaben bleiben erhalten.';
-      if(imported)readBalanceReferences(recognized);
+      if(imported){readBalanceReferences(recognized);if(selectedPages.length===1)for(const [block,values] of Object.entries(independentRefs)){if(!balanceFields[block])continue;balanceFields[block].forEach(({input},i)=>{if(!input.value)input.value=values[i];});balancePanel.open=true;}updateBalance();}
+      if(requiresReview){importStatus.textContent+=' ACHTUNG: Belegsummen nicht bestätigt. Bitte Beträge unter Positionen mit dem Original prüfen; kein geprüfter Import.';byId('positionReviewStatus').textContent='OCR-Import: Belegsummen nicht bestätigt. Bitte mit dem Original abgleichen.';for(const row of reviewRows().filter(r=>r.dataset.ocrValues)){flagReviewField(row.querySelector('.review-money'));flagReviewField(row.querySelector('.review-result'));}}
       let saved = false;
       if(imported&&selectedObject){const status=document.createElement('span');saved=saveDraft(status,'');if(!saved){selectedObject.allocationMapping=previousMapping;selectedObject.allocationSources=previousSources;importStatus.textContent+=' Objektzuordnungen konnten nicht gespeichert werden.';}else if(byId('keyObjectSelect').value===selectedObject.id)loadObjectMappings();}
       if(imported&&!selectedObject)importStatus.textContent+=' Kein gespeichertes Objekt ausgewählt: erkannte Schlüssel gelten zunächst nur für diese Abrechnung.';
