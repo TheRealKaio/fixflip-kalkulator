@@ -518,9 +518,9 @@ Mit freundlichen Grüßen
       input.setAttribute('aria-expanded', 'false');
       input.removeAttribute('aria-activedescendant');
      }
-     function show() {
+     function show(filterValue = false) {
       close();
-      const filter = input.value.trim().toLocaleLowerCase('de');
+      const filter = filterValue === true ? input.value.trim().toLocaleLowerCase('de') : '';
       const matches = names.filter(name => name.toLocaleLowerCase('de').includes(filter));
       list.replaceChildren(...matches.map((name, index) => {
        const option = document.createElement('div');
@@ -542,7 +542,7 @@ Mit freundlichen Grüßen
      close();
      input.addEventListener('focus', show);
      input.addEventListener('click', () => { if (list.hidden) show(); });
-     input.addEventListener('input', show);
+     input.addEventListener('input', () => show(true));
      input.addEventListener('blur', close);
      list.addEventListener('mousedown', event => {
       if (event.target.closest('[role="option"]')) event.preventDefault();
@@ -956,14 +956,18 @@ Mit freundlichen Grüßen
     }
     function validateWegPositionName(value, category) {
      let name=String(value??'').normalize('NFC').trim().replace(/\s+/gu,' ');
-     // Strip detached OCR noise at either boundary, never letters within a word.
-     const edgeNoise=/^(?:[_©®™?•●▪◦*|]+|[\p{L}]\d+|\d+[\p{L}]|[\p{L}][?©®_]+)$/u;
+     // Strip detached OCR marks and allocation-unit fragments, never letters within a word.
+     name=name.replace(/^[^\p{L}\p{N}]+/u,'').trim();
+     const edgeNoise=/^(?:[^\p{L}\p{N}]+|[O0o]{1,3}|[\p{L}]\d+|\d+[\p{L}]|[\p{L}][?©®_@]+|[mM]\s*[?²2^]+)$/u;
      let tokens=name.split(' ');
      while(tokens.length>1&&edgeNoise.test(tokens[0]))tokens.shift();
      while(tokens.length>1&&edgeNoise.test(tokens.at(-1)))tokens.pop();
-     name=tokens.join(' ').replace(/^[_©®™?•●▪◦*|]+\s*/u,'').replace(/\s*[_©®™?•●▪◦*|]+$/u,'').trim();
-     if(!/^\p{L}/u.test(name)||!/\p{L}{3}/u.test(name)||!/[\p{L}\p{N})]$/u.test(name))return '';
+     name=tokens.join(' ').replace(/^[^\p{L}\p{N}]+/u,'').replace(/\s*[?©®™_@•●▪◦*|]+$/u,'').trim();
+     if(!/^\p{L}{4}/u.test(name)||!/[\p{L}\p{N})]$/u.test(name))return '';
      if(!/^[\p{L}\p{N}\p{M} .,/&()+–—-]+$/u.test(name))return '';
+     const known=standardSections.filter(section=>!category||section.id===category).flatMap(section=>section.positions);
+     const exact=known.find(label=>normalizedLabel(label)===normalizedLabel(name));
+     if(exact)return exact;
      // Reject mixed letter/digit fragments such as O0 or 0O; retain genuine numeric suffixes only if known.
      const known=standardSections.filter(section=>!category||section.id===category).flatMap(section=>section.positions);
      const exact=known.find(label=>normalizedLabel(label)===normalizedLabel(name));
@@ -994,37 +998,29 @@ Mit freundlichen Grüßen
      const input=row.querySelector('.review-position');
      if(!row.dataset.ocrOriginal)return;
      input.title='Original im Beleg: '+row.dataset.ocrOriginal;
-     if(row.querySelector('.ocr-label-choice'))return;
-     const button=action('Bezeichnung zuordnen',()=>{
-      const object=savedObjects.find(x=>x.id===byId('objectMatch').value)||objectByName(byId('objectName').value);
+     if(input.dataset.ocrReviewAttached)return;
+     input.dataset.ocrReviewAttached='true';
+     input.addEventListener('change',()=>{
       const catalog=standardSections.find(x=>x.id===row.dataset.category)?.positions||[];
-      const dlg=document.createElement('dialog'),heading=document.createElement('h3'),original=document.createElement('p'),select=document.createElement('select'),status=document.createElement('p');
-      heading.textContent='Kostenbezeichnung zuordnen';original.textContent='Original: '+row.dataset.ocrOriginal;select.setAttribute('aria-label','Kostenposition');
-      select.add(new Option('Individuelle Bezeichnung behalten',''));for(const name of catalog)select.add(new Option(name,name));
-      const match=wegLabelMatch(row.dataset.ocrOriginal,row.dataset.category,object);
-      select.value=catalog.includes(input.value)?input.value:match.suggestion||'';
-      const remember=document.createElement('input');remember.type='checkbox';remember.disabled=!object;
-      const label=document.createElement('label');label.append(remember,document.createTextNode(object?' Zuordnung für dieses Objekt merken':' Objekt zuerst auswählen, um Zuordnung zu merken'));
-      const apply=action('Übernehmen',()=>{
-       if(remember.checked&&select.value&&object){
-        const previous=object.ocrPositionAliases;
-        object.ocrPositionAliases={...previous,[row.dataset.category+'|'+normalizedLabel(row.dataset.ocrOriginal)]:select.value};
-        if(!saveDraft(status,'')){object.ocrPositionAliases=previous;return;}
-       }
-       if(select.value)input.value=select.value;
-       input.removeAttribute('aria-invalid');input.closest('td')?.querySelector('.confirm-review-field')?.remove();
-       input.dispatchEvent(new Event('change',{bubbles:true}));dlg.close();
-      });
-      dlg.append(heading,original,select,label,status,apply,action('Abbrechen',()=>dlg.close()));
-      dlg.addEventListener('close',()=>dlg.remove());root.append(dlg);dlg.showModal();
+      if(!catalog.includes(input.value))return;
+      input.removeAttribute('aria-invalid');
+      input.closest('td')?.querySelector('.confirm-review-field')?.remove();
+      const object=savedObjects.find(x=>x.id===byId('objectMatch').value)||objectByName(byId('objectName').value);
+      const cleaned=validateWegPositionName(cleanWegPositionName(row.dataset.ocrOriginal),row.dataset.category);
+      if(!object||!cleaned||normalizedLabel(cleaned)===normalizedLabel(input.value))return;
+      if(!window.confirm('Diese Zuordnung für zukünftige Importe dieses Objekts merken?'))return;
+      const previous=object.ocrPositionAliases;
+      object.ocrPositionAliases={...previous,[row.dataset.category+'|'+normalizedLabel(cleaned)]:input.value};
+      const status=document.createElement('span');
+      if(!saveDraft(status,'')){object.ocrPositionAliases=previous;window.alert(status.textContent);}
      });
-     button.classList.add('ocr-label-choice');input.parentElement.append(button);
     }
     function applyLearnedWegLabels(object){
      for(const row of reviewRows()){
       const input=row.querySelector('.review-position'),original=row.dataset.ocrOriginal;
       if(!original||input.value!==row.dataset.ocrInitial)continue;
-      const match=wegLabelMatch(original,row.dataset.category,object);
+      const cleaned=validateWegPositionName(cleanWegPositionName(original),row.dataset.category);if(!cleaned)continue;
+      const match=wegLabelMatch(cleaned,row.dataset.category,object);
       if(match.name!==input.value){input.value=match.name;row.dataset.ocrInitial=match.name;}
      }
     }
@@ -1112,7 +1108,7 @@ Mit freundlichen Grüßen
       const key=detectKey(distribution)||detectKey(namePart)||(/\s+m[?²2]\s*$/iu.test(namePart)?'Wohnfläche':'');
       // Remove an allocation-key column at the end of the name, not words inside the actual description.
       let name=cleanWegPositionName(namePart.replace(/\s+Objektfl(?:äche|aeche)\s+(?:(?:der\s+)?Verwaltungseinheit|gesamt)\s*$/iu,'').replace(/\s+m[?²2]\s*$/iu,'').replace(/\s+(?:m[²2^]+\s+)?Wohnfläche\s+ges\.?\s*$/i,'').replace(/\s+(?:MEA|Miteigentumsanteil(?:e|en)?|Wohnfl(?:äche|aeche|\.?)|Nutzfläche|Objektfläche|Gesamtfläche|Personentage|Personenanzahl|Personen|Stellplätze|Stellplatz|Garagen|Wohneinheit(?:en)?|Einheit(?:en)?|Verbrauch|Direktzuordnung|m²)\s*$/iu,''));
-      const originalName=name;
+      const originalName=namePart.trim();
       name=validateWegPositionName(name,category);
       if(!name){rejected.push(line);continue;}
       const n=normalizedLabel(name);
@@ -3424,7 +3420,7 @@ Mit freundlichen Grüßen
       const updates = [];
       for(const d of data){
        const original=String(d.position).trim();
-       const candidates=standardSections.map(section=>({section,match:wegLabelMatch(cleanWegPositionName(original),section.id)})).filter(({section,match})=>section.positions.includes(match.name));
+       const candidates=standardSections.map(section=>({section,match:wegLabelMatch(validateWegPositionName(cleanWegPositionName(original),section.id),section.id)})).filter(({section,match})=>section.positions.includes(match.name));
        const matches=candidates.map(x=>x.section);
        const canonicalName=candidates.length===1?candidates[0].match.name:original;
        const name=normalizedLabel(canonicalName);
