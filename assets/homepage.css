@@ -301,6 +301,9 @@ body .app>.hero .nic-mobile-calculator-option[hidden]{display:none!important}
  background:#fff!important;border:0;border-radius:var(--nic-menu-radius,16px)!important;
  box-shadow:none;
 }
+@media (max-width:700px) and (orientation:portrait){
+ .app>.hero>.nic-global-dropdown-shell>.nic-mobile-calculator-controls{width:100%}
+}
 .app>.hero>.nic-global-dropdown-shell .nic-mobile-calculator-label,
 .app>.hero>.nic-global-dropdown-shell .nic-mobile-calculator-select{
  position:absolute!important;width:1px!important;height:1px!important;

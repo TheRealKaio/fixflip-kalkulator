@@ -54,7 +54,12 @@ assert.match(await page.locator('#billingTenancySummary').textContent(),/Anna.*L
 const sectionOptions = menu => menu.locator('[data-section-option]');
 const activeSection = menu => menu.locator('[aria-current="true"]').getAttribute('data-section-option');
 const chooseSection = async (menu, id) => {
- await menu.locator('summary').click();
+ const trigger = menu.locator('summary');
+ await trigger.click();
+ // iOS can blur the summary without moving focus to the tapped option.
+ await trigger.focus();
+ await trigger.evaluate(element => element.blur());
+ assert.notEqual(await menu.getAttribute('open'), null, 'A touch-related blur must leave the options available');
  await menu.locator(`[data-section-option="${id}"]`).click();
  assert.equal(await menu.getAttribute('open'), null);
 };
@@ -92,7 +97,12 @@ const unitMenu = page.locator('.unit-object-menu');
 const nativeUnitSelect = page.locator('#unitObjectSelect');
 for (const area of areas) {
  await chooseSection(areaMenu, area);
- assert.equal(await page.locator('.shell > .page.active').getAttribute('id'), area);
+ const activePage = page.locator('.shell > .page.active');
+ assert.equal(await activePage.getAttribute('id'), area);
+ const fieldBounds = await areaMenu.locator('summary').boundingBox();
+ const contentBounds = await activePage.boundingBox();
+ assert.equal(fieldBounds.x, contentBounds.x);
+ assert.equal(fieldBounds.width, contentBounds.width);
  if (area !== 'einheiten') continue;
  assert.equal(await nativeUnitSelect.isVisible(), false);
  for (const width of [320,390]) {

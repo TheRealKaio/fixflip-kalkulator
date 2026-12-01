@@ -446,7 +446,7 @@ function initResponsiveCalculatorMenu(){
    // Standalone information shells do not contain calculator forms.
    // Load the full calculator document rather than switching an empty shell.
    const route=Object.keys(routes).find(path=>routes[path]===picker.value);
-   if(route)location.assign(route);
+   if(route)location.assign(routeHref(route));
   }else select(picker.value,true);
  });
  function refreshNavigationVisibility(){

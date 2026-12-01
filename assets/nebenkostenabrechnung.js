@@ -292,7 +292,8 @@ Mit freundlichen Grüßen
       trigger.focus();
     });
     element.addEventListener('focusout', event => {
-      if (!element.contains(event.relatedTarget)) close();
+      // A tapped option may not take focus on iOS. Outside taps are handled by pointerdown.
+      if (event.relatedTarget && !element.contains(event.relatedTarget)) close();
     });
     function setActive(id) {
       current.textContent = options.get(id).textContent;
@@ -5541,7 +5542,7 @@ Mit freundlichen Grüßen
       @media (max-width:700px) and (orientation:portrait){
         .shell > .tabs{display:none}
         .settlement-section-menu{display:block}
-        .settlement-page-menu{margin:12px 16px}
+        .settlement-page-menu{margin:12px 0}
         #abrechnung .wizard-steps{grid-template-columns:minmax(0,1fr)}
         #abrechnung .wizard-step{width:100%;min-width:0;padding-inline-end:24px}
         #abrechnung .wizard-panel :is(.step-heading,.step-heading-actions,.actions,.foot-actions){width:100%}

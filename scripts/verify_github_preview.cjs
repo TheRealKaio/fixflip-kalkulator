@@ -6,7 +6,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  try{
   for(const width of [1440,390]){
    const layout=JSON.parse(fs.readFileSync('_preview/site-settings.json','utf8')).layout;
-   const page=await browser.newPage({viewport:{width,height:900},serviceWorkers:'block'}),errors=[],missing=[],backend=[];
+   const page=await browser.newPage({viewport:{width,height:900},hasTouch:width===390,serviceWorkers:'block'}),errors=[],missing=[],backend=[];
    const legacySettings=JSON.parse(fs.readFileSync('_preview/site-settings.json','utf8'));
    legacySettings.layout.bodySize=32;legacySettings.layout.h1=60;
    const legacyJSON=JSON.stringify(legacySettings);
@@ -267,8 +267,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(page.url(),'http://localhost/fixflip-kalkulator/','Admin back returns to the exact preview homepage');
    if(width===390){
     await page.goto('http://localhost/fixflip-kalkulator/budget/',{waitUntil:'networkidle'});
-    await page.locator('#nicMobileCalculatorTrigger').click();
-     await page.locator('#nicMobileCalculatorOptions [data-value="finance"]').click();
+    await page.locator('#nicMobileCalculatorTrigger').tap();
+     await page.locator('#nicMobileCalculatorOptions [data-value="finance"]').tap();
     await page.waitForURL('**/fixflip-kalkulator/finanzierungsrechner/');
     assert.equal(await page.locator('#nicMobileCalculatorSelect').inputValue(),'finance','Dropdown switches to finance');
     assert.equal(await page.locator('#heroTitle').innerText(),legacySettings.content.finance.headerTitle);
@@ -277,8 +277,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     const options=await page.locator('#nicMobileCalculatorSelect option:not([disabled])').evaluateAll(nodes=>nodes.map(node=>({key:node.value,label:node.textContent.trim()})));
     assert.deepEqual(options.map(o=>o.key),['budget','own','rent','flip','finance','settlement'],'Exactly five calculators followed by settlement');
     assert.equal(options[5].label,'Nebenkosten abrechnen','Final option has the agreed wording');
-    await page.locator('#nicMobileCalculatorTrigger').click();
-     await page.locator('#nicMobileCalculatorOptions [data-value="settlement"]').click();
+    await page.locator('#nicMobileCalculatorTrigger').tap();
+     await page.locator('#nicMobileCalculatorOptions [data-value="settlement"]').tap();
     await page.waitForURL('**/fixflip-kalkulator/nebenkostenabrechnung/');
     assert.equal(await page.locator('html').getAttribute('data-calculator'),'settlement','Settlement content route activated');
     assert.equal((await page.locator('.nic-mobile-calculator-current-text').textContent()).trim(),'Nebenkosten abrechnen','Dropdown follows internal navigation');
@@ -289,8 +289,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     // selector must open the complete target document, not switch an empty shell.
     await page.goto('http://localhost/fixflip-kalkulator/ueber-uns/',{waitUntil:'networkidle'});
     assert(await page.locator('#nicMobileCalculatorTrigger').isVisible(),'Standalone about page has a visible picker');
-    await page.locator('#nicMobileCalculatorTrigger').click();
-     await page.locator('#nicMobileCalculatorOptions [data-value="finance"]').click();
+    await page.locator('#nicMobileCalculatorTrigger').tap();
+     await page.locator('#nicMobileCalculatorOptions [data-value="finance"]').tap();
     await page.waitForURL('**/fixflip-kalkulator/finanzierungsrechner/');
     try{
      await page.locator('#nicFinanceModule [data-finance-id="loan"]').waitFor({state:'visible',timeout:15000});
