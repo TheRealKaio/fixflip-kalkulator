@@ -2735,6 +2735,51 @@ Mit freundlichen Grüßen
     }
     const removeUnit = editorDeleteButton(() => deleteUnit(editingUnitId));
     byId('saveUnit').before(removeUnit);
+    const unitRows=byId('unitRows'),unitOverviewTable=unitRows.closest('table'),unitOverviewCard=unitOverviewTable.closest('article');
+    const mobileUnits=document.createElement('div');mobileUnits.className='mobile-unit-overview';
+    const mobileUnitTools=document.createElement('div');mobileUnitTools.className='mobile-unit-tools';
+    const mobileUnitCount=document.createElement('span');mobileUnitCount.className='mini';
+    const mobileUnitSearchToggle=action('',()=>{mobileUnitSearch.hidden=!mobileUnitSearch.hidden;mobileUnitSearchToggle.setAttribute('aria-expanded',String(!mobileUnitSearch.hidden));if(!mobileUnitSearch.hidden)mobileUnitSearch.focus();});
+    mobileUnitSearchToggle.className='contact-edit';mobileUnitSearchToggle.setAttribute('aria-label','Einheiten suchen');mobileUnitSearchToggle.setAttribute('aria-expanded','false');
+    mobileUnitSearchToggle.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>';
+    const mobileUnitFilterToggle=action('',()=>{mobileUnitFilters.hidden=!mobileUnitFilters.hidden;mobileUnitFilterToggle.setAttribute('aria-expanded',String(!mobileUnitFilters.hidden));});
+    mobileUnitFilterToggle.className='contact-edit';mobileUnitFilterToggle.setAttribute('aria-label','Einheiten filtern');mobileUnitFilterToggle.setAttribute('aria-expanded','false');
+    mobileUnitFilterToggle.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg>';
+    const mobileUnitSearch=document.createElement('input');mobileUnitSearch.type='search';mobileUnitSearch.placeholder='Einheit oder Mieter suchen';mobileUnitSearch.setAttribute('aria-label','Einheiten suchen');mobileUnitSearch.hidden=true;
+    const mobileUnitFilters=document.createElement('div');mobileUnitFilters.className='mobile-unit-filters';mobileUnitFilters.hidden=true;
+    const mobileUnitFloor=document.createElement('select'),mobileUnitStatus=document.createElement('select');
+    mobileUnitFloor.setAttribute('aria-label','Etage / Lage');mobileUnitStatus.setAttribute('aria-label','Vermietungsstatus');
+    for(const [value,label] of [['','Alle Mietstatus'],['rented','Vermietet'],['vacant','Nicht aktuell vermietet']])mobileUnitStatus.add(new Option(label,value));
+    for(const [label,control] of [['Etage / Lage',mobileUnitFloor],['Vermietungsstatus',mobileUnitStatus]]){const field=document.createElement('label');field.className='field';field.append(document.createTextNode(label),control);mobileUnitFilters.append(field);}
+    const mobileUnitList=document.createElement('div');mobileUnitList.className='mobile-unit-list';
+    mobileUnitTools.append(mobileUnitCount,mobileUnitSearchToggle,mobileUnitFilterToggle);
+    mobileUnits.append(mobileUnitTools,mobileUnitSearch,mobileUnitFilters,mobileUnitList);unitOverviewTable.after(mobileUnits);unitOverviewCard.classList.add('unit-overview-card');
+    let mobileUnitData=[],mobileOpenUnit='';
+    function renderMobileUnitList(){
+     const q=mobileUnitSearch.value.trim().toLocaleLowerCase('de');
+     const filtered=mobileUnitData.filter(u=>{const lease=currentLease(u.id),contact=lease?contacts[Number(lease.tenantId)]:null;return (!q||[u.name,u.floor,contact?contactName(contact):''].some(v=>String(v??'').toLocaleLowerCase('de').includes(q)))&&(!mobileUnitFloor.value||String(u.floor??'')===mobileUnitFloor.value)&&(!mobileUnitStatus.value||(mobileUnitStatus.value==='rented'?!!lease:!lease));});
+     mobileUnitCount.textContent=(filtered.length===mobileUnitData.length?String(filtered.length):filtered.length+' von '+mobileUnitData.length)+' '+(mobileUnitData.length===1?'Einheit':'Einheiten');
+     mobileUnitList.replaceChildren();
+     for(const u of filtered){
+      const entry=document.createElement('div');entry.className='mobile-unit-entry';
+      const head=document.createElement('div');head.className='mobile-unit-entry-head';
+      const lease=currentLease(u.id),contact=lease?contacts[Number(lease.tenantId)]:null;
+      const toggle=document.createElement('button');toggle.type='button';toggle.className='contact-edit mobile-unit-toggle';toggle.setAttribute('aria-expanded',String(mobileOpenUnit===u.id));
+      const title=document.createElement('span');title.textContent=u.name;const mark=document.createElement('span');mark.className='mobile-unit-mark';mark.setAttribute('aria-hidden','true');mark.textContent=mobileOpenUnit===u.id?'−':'+';
+      toggle.append(title,mark);
+      toggle.addEventListener('click',()=>{mobileOpenUnit=mobileOpenUnit===u.id?'':u.id;renderMobileUnitList();const active=Array.from(mobileUnitList.querySelectorAll('.mobile-unit-toggle')).find(b=>b.dataset.unitId===u.id);active?.focus({preventScroll:true});});toggle.dataset.unitId=u.id;
+      const edit=recordEditButton(u.name,()=>{editUnit(u);byId('unitName').focus();});
+      head.append(toggle,edit);entry.append(head);
+      if(mobileOpenUnit===u.id){
+       const detail=document.createElement('dl');detail.className='mobile-unit-detail';
+       for(const [label,value] of [['Etage / Lage',u.floor],['Fläche',u.area?u.area+' m²':''],['MEA',u.share],['Mieter/in',contact?contactName(contact):'Nicht zugeordnet']]){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value||'–';detail.append(dt,dd);}
+       entry.append(detail);
+      }
+      mobileUnitList.append(entry);
+     }
+     if(!filtered.length){const empty=document.createElement('p');empty.className='muted';empty.textContent=mobileUnitData.length?'Keine passenden Einheiten.':'Noch keine Einheiten erfasst.';mobileUnitList.append(empty);}
+    }
+    mobileUnitSearch.addEventListener('input',renderMobileUnitList);mobileUnitFloor.addEventListener('change',renderMobileUnitList);mobileUnitStatus.addEventListener('change',renderMobileUnitList);
     function renderUnits(){
      const select=byId('unitObjectSelect'),previous=select.value;
      setObjectOptions(select,'Objekt wählen',savedObjects.some(o=>o.id===previous)?previous:(savedObjects[0]?.id||''));
@@ -2749,6 +2794,12 @@ Mit freundlichen Grüßen
       const cell=row.insertCell();cell.className='record-edit-cell';cell.append(recordEditButton(u.name,()=>{editUnit(u);byId('unitName').focus();}));
      }
      if(!units.length){const cell=rows.insertRow().insertCell();cell.colSpan=6;cell.textContent='Noch keine Einheiten erfasst.';}
+     mobileUnitData=units.slice().sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true,sensitivity:'base'}));
+     const previousFloor=mobileUnitFloor.value;mobileUnitFloor.replaceChildren(new Option('Alle Etagen',''));
+     for(const floor of [...new Set(units.map(u=>String(u.floor??'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'de',{numeric:true})))mobileUnitFloor.add(new Option(floor,floor));
+     if(Array.from(mobileUnitFloor.options).some(option=>option.value===previousFloor))mobileUnitFloor.value=previousFloor;
+     if(!units.some(u=>u.id===mobileOpenUnit))mobileOpenUnit='';
+     renderMobileUnitList();
      byId('unitCount').textContent=units.length;byId('rentedCount').textContent=units.filter(u=>currentLease(u.id)).length;
      renderObjects();refreshBillingChoices();
     }
@@ -5345,6 +5396,28 @@ Mit freundlichen Grüßen
 
       .archive-link{display:block;text-align:left;line-height:1.5;white-space:nowrap;flex:1 1 auto;min-width:max-content}
       .archive-sent{color:var(--nic-green)}
+      .mobile-unit-overview{display:none}
+      @media (max-width:700px) and (orientation:portrait){
+        #einheiten .unit-overview-card{padding-inline:0;border:0;box-shadow:none}
+        #einheiten .unit-overview-card > table{display:none}
+        #einheiten .mobile-unit-overview{display:block;min-width:0}
+        .mobile-unit-tools{display:flex;align-items:center;gap:8px;margin-block:4px 8px}
+        .mobile-unit-tools .mini{margin-inline-end:auto}
+        .mobile-unit-tools button,.mobile-unit-mark{color:var(--nic-green)}
+        .mobile-unit-tools button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:36px}
+        .mobile-unit-overview [hidden]{display:none!important}
+        .mobile-unit-overview input,.mobile-unit-overview select{box-sizing:border-box;width:100%;min-width:0;min-height:var(--nic-field-height);font-size:max(16px,var(--nic-body-font-size,16px))}
+        .mobile-unit-filters{display:grid;gap:8px;margin-block:8px}
+        .mobile-unit-entry{border-top:1px solid var(--nic-border);padding-block:6px}
+        .mobile-unit-entry-head{display:flex;align-items:center;gap:6px}
+        .mobile-unit-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:1;min-width:0;min-height:44px;padding-inline:0;line-height:1.4;hyphens:none}
+        .mobile-unit-toggle span:first-child{min-width:0;overflow-wrap:anywhere}
+        .mobile-unit-mark{font-size:1.3em;flex:none}
+        .mobile-unit-entry-head .record-edit{flex:none}
+        .mobile-unit-detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:4px 0;padding:10px;background:var(--nic-settlement-surface);border-radius:8px}
+        .mobile-unit-detail dt,.mobile-unit-detail dd{margin:0;min-width:0;overflow-wrap:anywhere}
+        .mobile-unit-detail dd{text-align:right;font-weight:650}
+      }
       .archive-filter-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
       .archive-filter-heading h3{margin:0;min-width:0}
       .archive-filter-toggle,.archive-filter-summary{display:none}
