@@ -5143,7 +5143,33 @@ Mit freundlichen Grüßen
     gear.addEventListener('click',()=>{selectSettings('einstellungen');settings.showModal();sizeSettings();settingsBody.scrollTop=0;});
     window.addEventListener('resize',sizeSettings);
     const portrait = window.matchMedia('(max-width:700px) and (orientation:portrait)');
+    const stepFooterActions = Array.from(
+      root.querySelectorAll('#abrechnung .wizard-panel .step-heading :is([data-next], #showPreview)'),
+      button => {
+        const panel = button.closest('.wizard-panel');
+        const originalPosition = document.createComment('step action position');
+        button.before(originalPosition);
+        const footer = document.createElement('div');
+        footer.className = 'step-footer-actions';
+        return { button, panel, originalPosition, footer };
+      }
+    );
+    function positionStepActions() {
+      for (const { button, panel, originalPosition, footer } of stepFooterActions) {
+        const focused = root.activeElement === button;
+        if (portrait.matches) {
+          panel.append(footer);
+          footer.append(button);
+        } else {
+          originalPosition.after(button);
+          footer.remove();
+        }
+        if (focused) button.focus({ preventScroll: true });
+      }
+    }
+    positionStepActions();
     portrait.addEventListener('change', () => {
+      positionStepActions();
       root.querySelectorAll('.settlement-section-menu[open]').forEach(menu => { menu.open = false; });
     });
     refreshSavedLogo().then(sizeSettings).catch(() => {
@@ -5546,6 +5572,11 @@ Mit freundlichen Grüßen
         #abrechnung .wizard-steps{grid-template-columns:minmax(0,1fr)}
         #abrechnung .wizard-step{width:100%;min-width:0;padding-inline-end:24px}
         #abrechnung .wizard-panel :is(.step-heading,.step-heading-actions,.actions,.foot-actions){width:100%}
+        #abrechnung .step-footer-actions{margin-block-start:16px}
+        #abrechnung .step-footer-actions > .btn{
+          box-sizing:border-box;width:100%;min-height:44px;white-space:normal;
+          font-size:var(--nic-subtext-font-size,14px);
+        }
         #abrechnung [data-panel="0"] .actions{flex-wrap:wrap}
         #abrechnung .wizard-panel :is(.step-heading,.step-heading-actions,.actions,.foot-actions) > .btn,
         #abrechnung [data-panel="0"] #heaterUpload{
