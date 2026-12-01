@@ -1197,8 +1197,8 @@ Mit freundlichen Grüßen
      const intake=byId('uploadSelection');
      let intakeLog=byId('ocrIntakeLog');
      if(!intakeLog&&intake){intakeLog=document.createElement('details');intakeLog.id='ocrIntakeLog';intake.after(intakeLog);}
-     if(intakeLog){intakeLog.hidden=!ocrImportAudit;intakeLog.replaceChildren();if(ocrImportAudit){const heading=document.createElement('summary');heading.textContent='Importprotokoll · '+(ocrImportAudit.phase||'abgeschlossen');const body=document.createElement('p');body.textContent=[ocrImportAudit.error||'',...(ocrImportAudit.recognitionLog||[]).map((e,i)=>'Bild '+(i+1)+': PaddleOCR – '+e.paddle+'; Tesseract – '+e.tesseract+'; übernommen: '+e.selected),ocrImportAudit.imported+' Positionen übernommen'].filter(Boolean).join(' | ');intakeLog.append(heading,body);intakeLog.open=true;
-      const raw=ocrImportAudit.rawText||(ocrImportAudit.recognitionLog||[]).map(e=>[e.rawPaddle,e.rawTesseract].filter(Boolean).join('\n\n')).join('\n\n');
+     if(intakeLog){intakeLog.hidden=!ocrImportAudit;intakeLog.replaceChildren();if(ocrImportAudit){const heading=document.createElement('summary');heading.textContent='Importprotokoll · '+(ocrImportAudit.phase||'abgeschlossen');const body=document.createElement('p');body.textContent=[ocrImportAudit.fileInfo||'',ocrImportAudit.error||'',...(ocrImportAudit.recognitionLog||[]).map((e,i)=>'Bild '+(i+1)+': PaddleOCR – '+e.paddle+'; Tesseract – '+e.tesseract+'; übernommen: '+e.selected),ocrImportAudit.imported+' Positionen übernommen'].filter(Boolean).join(' | ');intakeLog.append(heading,body);intakeLog.open=true;
+      const raw=ocrImportAudit.rawText||(ocrImportAudit.recognitionLog||[]).map(e=>[e.rawPaddle,e.rawTesseract].filter(Boolean).join('\n\n')).join('\n\n')||'Kein Text von den Erkennungssystemen zurückgegeben.';
       if(raw){const output=document.createElement('textarea');output.readOnly=true;output.value=raw;output.setAttribute('aria-label','Vollständiger erkannter Belegtext');output.style.cssText='display:block;width:100%;box-sizing:border-box;min-height:220px;max-height:400px;overflow:auto;white-space:pre-wrap;font-size:13px';intakeLog.append(output);const download=document.createElement('button');download.type='button';download.className='btn';download.textContent='Importprotokoll herunterladen';download.onclick=()=>{const url=URL.createObjectURL(new Blob([body.textContent+'\n\n'+raw],{type:'text/plain;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='Importprotokoll.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};intakeLog.append(download);}}}
      let detail=byId('ocrImportAudit');
      if(!detail){detail=document.createElement('details');detail.id='ocrImportAudit';status.before(detail);}
@@ -1295,10 +1295,13 @@ Mit freundlichen Grüßen
      await new Promise(resolve=>setTimeout(resolve,0));
      let worker, pdfjs;
      const pages = [], pageStarts=[], recognitionLog=[];
-     ocrImportAudit={phase:'Datei angenommen',recognitionLog,imported:0,rejected:[],conflicts:0,total:0,share:0};renderOcrImportAudit();saveDraft(notes,'');
+     const fileInfo=files.map(f=>f.name+' ('+f.size+' Bytes, '+(f.type||'unbekannter Dateityp')+')').join('; ');
+     ocrImportAudit={phase:'Datei angenommen',fileInfo,recognitionLog,imported:0,rejected:[],conflicts:0,total:0,share:0};renderOcrImportAudit();saveDraft(notes,'');
      try {
       let paddleFailed=false;
       const recognize = async image => {
+       // Decode the original file once, including browser-supported photo formats, and limit pixel memory.
+       if(image instanceof Blob){const url=URL.createObjectURL(image);try{const decoded=new Image();decoded.src=url;await ocrDeadline(decoded.decode(),15000,'Bilddekodierung');const factor=Math.min(1,3200/Math.max(decoded.naturalWidth,decoded.naturalHeight));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(decoded.naturalWidth*factor));canvas.height=Math.max(1,Math.round(decoded.naturalHeight*factor));canvas.getContext('2d').drawImage(decoded,0,0,canvas.width,canvas.height);image=canvas;}finally{URL.revokeObjectURL(url);}}
        let primary='',uncertain=true;
        const report={primary:'PaddleOCR / ONNX',paddle:'nicht ausgeführt',tesseract:'nicht ausgeführt',selected:'offen'};recognitionLog.push(report);
        if(!paddleFailed){
@@ -1311,7 +1314,7 @@ Mit freundlichen Grüßen
          primary=paddleReadingLines(result.items||[]);
          report.rawPaddle=(result.items||[]).map(item=>item.text).join('\n').slice(0,100000);
          if(!primary.trim())primary=report.rawPaddle;
-         report.paddle=primary.trim()?'Text erkannt':'kein Text erkannt';report.textBlocks=result.items?.length||0;
+         report.paddle=primary.trim()?'Text erkannt':'kein Text erkannt';report.textBlocks=result.items?.length||0;renderOcrImportAudit();saveDraft(notes,'');
          const rejected=[];
          const rows=extractRows(primary,rejected);
          uncertain=!selectWegPages([primary]).length||!rows.length||rejected.length>0||(result.items||[]).some(item=>Number(item.score)<0.8);
@@ -1325,10 +1328,14 @@ Mit freundlichen Grüßen
          report.tesseract='Modell wird geladen';renderOcrImportAudit();
          const engine = await ocrDeadline(loadEngine(),30000,'Tesseract Bibliothek');
          worker = await ocrDeadline(engine.createWorker('deu'),60000,'Tesseract Sprachmodell');
+         await worker.setParameters({tessedit_pageseg_mode:engine.PSM.AUTO});
         }
         report.tesseract='Bild wird erkannt';renderOcrImportAudit();
-        const secondary=(await ocrDeadline(worker.recognize(image),90000,'Tesseract Bilderkennung')).data.text;
-        report.rawTesseract=secondary.slice(0,100000);
+        const data=(await ocrDeadline(worker.recognize(image,{}, {text:true,blocks:true}),90000,'Tesseract Bilderkennung')).data;
+        const words=(data.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>(p.lines||[]).flatMap(l=>l.words||[]))).filter(w=>w.bbox&&w.text).map(w=>({text:w.text,score:w.confidence/100,poly:[[w.bbox.x0,w.bbox.y0],[w.bbox.x1,w.bbox.y0],[w.bbox.x1,w.bbox.y1],[w.bbox.x0,w.bbox.y1]]}));
+        const structured=paddleReadingLines(words),plain=data.text||'';
+        const secondary=extractRows(structured).length>extractRows(plain).length?structured:plain;
+        report.rawTesseract=secondary.slice(0,100000);renderOcrImportAudit();saveDraft(notes,'');
         report.tesseract=secondary.trim()?'Text erkannt':'kein Text erkannt';
         if(!primary){report.selected='Tesseract';return secondary;}
         const first=extractRows(primary),second=extractRows(secondary);
@@ -1405,7 +1412,7 @@ Mit freundlichen Grüßen
       const recognized=selectedPages.map((p,i)=>(i&& (p.index!==selectedPages[i-1].index+1||pageStarts.includes(p.index))?'\nNIC_DOCUMENT_BOUNDARY\n':'')+p.text).join('\n\n');
       ocrText.querySelector('pre').textContent = 'Ausgewertete Seiten: '+(selectedPages.map(p=>p.index+1).join(', ')||'keine')+' / '+pages.length+'\n\n'+pages.join('\n\n') + (proposals.length ? '\n\nQwen · Vorschläge zur Prüfung\n' + JSON.stringify(proposals, null, 2) : '');
       ocrText.hidden = false;
-      if(!selectedPages.length){ocrImportAudit={phase:'Keine Einzelabrechnung erkannt',rawText,recognitionLog,imported:0,rejected:pages.flatMap(page=>page.split(/\r?\n/).filter(line=>/\d,\d{2}/.test(line))),conflicts:0,total:0,share:0};renderOcrImportAudit();if(!saveDraft(notes,'')){importStatus.textContent=notes.textContent;return;}importStatus.textContent='Keine eindeutig erkennbare Einzelabrechnung gefunden. Bitte die relevanten Seiten mit Überschrift hochladen.';return;}
+      if(!selectedPages.length){ocrImportAudit={phase:'Keine Einzelabrechnung erkannt',fileInfo,rawText,recognitionLog,imported:0,rejected:pages.flatMap(page=>page.split(/\r?\n/).filter(line=>/\d,\d{2}/.test(line))),conflicts:0,total:0,share:0};renderOcrImportAudit();if(!saveDraft(notes,'')){importStatus.textContent=notes.textContent;return;}importStatus.textContent='Keine eindeutig erkennbare Einzelabrechnung gefunden. Bitte die relevanten Seiten mit Überschrift hochladen.';return;}
       const rejectedNames=[];
       const extracted = extractRows(recognized,rejectedNames);
       if(rejectedNames.length)ocrText.querySelector('pre').textContent+='\n\nNicht übernommene Kostenzeilen (Abschnitt oder Bezeichnung prüfen):\n'+rejectedNames.join('\n');
@@ -1415,7 +1422,7 @@ Mit freundlichen Grüßen
        ocrImportAudit={phase:'Prüfung erforderlich',error:importStatus.textContent,recognitionLog,imported:0,rejected:rejectedNames,conflicts:0,proposals,total:0,share:0};renderOcrImportAudit();saveDraft(notes,'');return;
       }
       if (!extracted.length) {
-       ocrImportAudit={phase:'Keine Kostenpositionen erkannt',rawText,recognitionLog,imported:0,rejected:rejectedNames,conflicts:0,proposals,total:0,share:0};renderOcrImportAudit();
+       ocrImportAudit={phase:'Keine Kostenpositionen erkannt',fileInfo,rawText,recognitionLog,imported:0,rejected:rejectedNames,conflicts:0,proposals,total:0,share:0};renderOcrImportAudit();
        if(!saveDraft(notes,'')){importStatus.textContent=notes.textContent;return;}
        importStatus.textContent = 'Keine eindeutigen Kostenpositionen erkannt. Bitte prüfe den erkannten Belegtext.';
        return;
@@ -1457,7 +1464,7 @@ Mit freundlichen Grüßen
        imported++;
       }
       updateSubtotals();
-      ocrImportAudit={rawText,recognitionLog,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();
+      ocrImportAudit={fileInfo,rawText,recognitionLog,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();
       importStatus.textContent = selectedPages.length+' von '+pages.length+' Seiten ausgewertet. '+imported + ' Positionen übernommen. Vergleiche Beträge und Zuordnung mit dem Beleg. ' +
        (extracted.length - imported ? (extracted.length - imported) + ' Zeilen ohne eindeutigen Kostenblock stehen im erkannten Belegtext.' : '');
       if(rejectedNames.length)importStatus.textContent+=' '+rejectedNames.length+' Kostenzeilen mit unklarer Bezeichnung nicht übernommen. Bitte im erkannten Belegtext prüfen.';
@@ -4883,11 +4890,9 @@ Mit freundlichen Grüßen
             if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
             event.preventDefault();event.stopImmediatePropagation();
             // Mount synchronously within the click so the native picker retains user activation.
-            history.pushState(history.state,'',destination.href);mount();
-            const direct=savedWorkspace?.shadowRoot?.getElementById('wegUploadInput');
-            if(direct&&savedWorkspace.isConnected){direct.value='';direct.click();return;}
-            // Keep the initial native picker outside the content subtree: route rendering may replace that subtree while the dialog is open.
+            // Open a persistent input BEFORE mounting or changing the route, while Safari still has the user gesture.
             const picker=getLandingUploadPicker();picker.value='';picker.click();
+            history.pushState(history.state,'',destination.href);mount();
           });
         }
       }
@@ -4910,7 +4915,7 @@ Mit freundlichen Grüßen
   let landingImportGeneration=0;
   function getLandingUploadPicker(){
     if(landingUploadPicker?.isConnected)return landingUploadPicker;
-    const picker=document.createElement('input');picker.type='file';picker.accept='.pdf,.xlsx,.csv,image/*';picker.multiple=true;picker.hidden=true;picker.id='nicLandingWegUpload';
+    const picker=document.createElement('input');picker.type='file';picker.accept='.pdf,.xlsx,.csv,image/*';picker.multiple=true;picker.style.cssText='position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none';picker.tabIndex=-1;picker.setAttribute('aria-hidden','true');picker.id='nicLandingWegUpload';
     picker.addEventListener('change',async()=>{
       const files=Array.from(picker.files||[]);picker.value='';
       if(!files.length)return;
@@ -4922,7 +4927,8 @@ Mit freundlichen Grüßen
       // Layout readiness is optional: never lose the File objects waiting for a shared layout promise.
       await Promise.race([Promise.resolve(window.NICInitialLayout?.ready).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,1500))]);
       await new Promise(resolve=>setTimeout(resolve,0));
-      if(generation!==landingImportGeneration||new URLSearchParams(location.search).get('modus')!=='upload')return;
+      if(generation!==landingImportGeneration)return;
+      if(new URLSearchParams(location.search).get('modus')!=='upload'){const target=new URL(location.href);target.searchParams.set('modus','upload');history.replaceState(history.state,'',target.href);}
       mount();
       const input=savedWorkspace?.shadowRoot?.getElementById('wegUploadInput');
       if(input&&savedWorkspace.isConnected)input.dispatchEvent(new CustomEvent('nic-weg-files',{detail:files}));
