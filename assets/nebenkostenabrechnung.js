@@ -519,10 +519,10 @@ Mit freundlichen Grüßen
      setWizardStep(activeWizardStep-1,true);
     }));
     const standardSections=[
-     {id:'umlagefaehig',title:'Umlagefähige Kosten',positions:['Heizung – Grundkosten','Heizung – Verbrauchskosten','Warmwasser – Grundkosten','Warmwasser – Verbrauchskosten','Grundsteuer','Hausmeister','Gartenpflege','Winterdienst','Gebäudereinigung','Glasreinigung','Gebäudeversicherung','Haftpflichtversicherung','Beleuchtung','Breitbandkabelgebühren','Entwässerung','Straßenreinigung','Müllgebühren','Rauchmelderservice','Wartung Rauchabzug','Ungezieferbekämpfung','Heiz- und Wasserkosten']},
-     {id:'nicht_umlagefaehig',title:'Nicht umlagefähige Kosten',positions:['Laufende Erhaltung','Erhaltung allgemein','Erhaltung aus Rücklage','Rücklagenentnahme','Verwaltervergütung','Beiratsaufwandsentschädigung','Kontoführungsgebühren','Mahngebühren','Raumkosten Eigentümerversammlung','Gerichts- und Anwaltskosten','Honorare Sachverständige']},
+     {id:'umlagefaehig',title:'Umlagefähige Kosten',positions:['Heizung – Grundkosten','Heizung – Verbrauchskosten','Warmwasser – Grundkosten','Warmwasser – Verbrauchskosten','Grundsteuer','Hausmeister','Gartenpflege','Winterdienst','Gebäudereinigung','Glasreinigung','Gebäudeversicherung','Haftpflichtversicherung','Beleuchtung','Breitbandkabelgebühren','Entwässerung','Straßenreinigung','Müllgebühren','Rauchmelderservice','Wartung Rauchabzug','Ungezieferbekämpfung','Heiz- und Wasserkosten','Kaltwasser','Wasser – Grundkosten','Abwasser / Schmutzwasser','Niederschlagswasser','Aufzugskosten','Aufzugswartung','Schornsteinfeger','Heizungswartung','Heizungsbetriebsstrom','Heizkostenabrechnungsservice','Wasserzähler / Zählermiete','Wartung Feuerlöscher','Dachrinnenreinigung','Wartung Lüftungsanlage','Wartung Hebeanlage','Gemeinschaftswaschanlage','Sonstige Betriebskosten','CO₂-Gutschrift (Vermieteranteil)','Fernwärme','Brennstoffkosten','Wärmepumpenstrom','Wartung Wasseraufbereitung','Wartung Gemeinschaftsantenne','Glasfaserbereitstellungsentgelt']},
+     {id:'nicht_umlagefaehig',title:'Nicht umlagefähige Kosten',positions:['Laufende Erhaltung','Erhaltung allgemein','Erhaltung aus Rücklage','Rücklagenentnahme','Verwaltervergütung','Beiratsaufwandsentschädigung','Kontoführungsgebühren','Mahngebühren','Raumkosten Eigentümerversammlung','Gerichts- und Anwaltskosten','Honorare Sachverständige','Instandsetzung / Reparaturen','Modernisierung','Sonderumlage','Verwaltungskosten','Bankzinsen / Finanzierungskosten','Rechtsberatung','Versicherungsschäden – Selbstbeteiligung','Anschaffungs- und Erneuerungskosten','Nicht umlagefähiger Hausmeisteranteil','CO₂-Kosten (Vermieteranteil)']},
      {id:'ruecklage',title:'Zuführung zur Erhaltungsrücklage',positions:['Zuführung zur Erhaltungsrücklage']},
-     {id:'einnahmen',title:'Einnahmen / Gutschriften',positions:['Waschgeld','Zinsen','Zinsen Festgeld','Erstattungen','Sonstige Einnahmen']}
+     {id:'einnahmen',title:'Einnahmen / Gutschriften',positions:['Waschgeld','Zinsen','Zinsen Festgeld','Erstattungen','Sonstige Einnahmen','Versicherungserstattungen','Mieteinnahmen Gemeinschaftseigentum','Energieeinspeisevergütung']}
     ];
     // User-defined defaults are shared by all objects in this browser.
     const customPositionStorageKey = 'nic-settlement-custom-positions-v1';
@@ -749,6 +749,9 @@ Mit freundlichen Grüßen
      for (const row of reviewRows()) {
       const [name, , total, , , result] = valuesOf(row);
       if (!total.trim() && !result.trim()) continue;
+      if(normalizedLabel(name)==='co2gutschriftvermieteranteil'&&[total,result].some(value=>validReviewNumber(value)&&parseGermanNumber(value)>0)){
+       status.textContent='CO₂-Gutschrift bitte als negativen Betrag erfassen. Nur abziehen, wenn der Vermieteranteil noch nicht in den Heizkosten berücksichtigt wurde.';status.focus();return false;
+      }
       const billable = row.dataset.category === 'umlagefaehig';
       if (!name.trim() || (total.trim() && !validReviewNumber(total)) ||
           ((billable || result.trim()) && !validReviewNumber(result))) {
@@ -980,7 +983,7 @@ Mit freundlichen Grüßen
      return row;
     };
     function normalizedLabel(value) {
-     return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+     return value.toLowerCase().replace(/₂/g,'2').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
     }
     function cleanWegPositionName(value) {
      let name=String(value??'').trim();
@@ -1023,6 +1026,7 @@ Mit freundlichen Grüßen
      const catalog=standardSections.find(x=>x.id===category)?.positions||[];
      const key=normalizedLabel(name);
      const learned=object?.ocrPositionAliases?.[category+'|'+key];
+     if(category==='umlagefaehig'&&/^(?:co2gutschrift(?:vermieteranteil)?|co2kostengutschrift|gutschriftco2(?:kosten)?|co2erstattung|erstattungco2kosten)$/.test(key))return {name:'CO₂-Gutschrift (Vermieteranteil)'};
      const exact=catalog.find(x=>normalizedLabel(x)===key);
      if(exact)return {name:exact};
      if(learned&&catalog.includes(learned))return {name:learned};
@@ -2372,7 +2376,9 @@ Mit freundlichen Grüßen
      if(label==='Heiz- und Wasserkosten'||label.endsWith('Verbrauchskosten'))return 'Verbrauch';
      if(label.endsWith('Grundkosten'))return 'Wohnfläche';
      if(['Rauchmelderservice','Breitbandkabelgebühren','Verwaltervergütung'].includes(label))return 'Wohneinheit';
-     if(label==='Grundsteuer'||label==='Mahngebühren')return 'Direktzuordnung';
+     if(['Grundsteuer','Mahngebühren','CO₂-Gutschrift (Vermieteranteil)','CO₂-Kosten (Vermieteranteil)'].includes(label))return 'Direktzuordnung';
+     if(['Kaltwasser','Abwasser / Schmutzwasser'].includes(label))return 'Verbrauch';
+     if(label==='Wasser – Grundkosten')return 'Wohnfläche';
      if(label==='Erstattungen')return 'MEA'; // Provisional WEG default; use the related expense key when known.
      return 'MEA';
     };
