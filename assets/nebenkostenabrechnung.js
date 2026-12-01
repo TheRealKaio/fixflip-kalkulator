@@ -291,9 +291,15 @@ Mit freundlichen Grüßen
       close();
       trigger.focus();
     });
-    element.addEventListener('focusout', event => {
-      // A tapped option may not take focus on iOS. Outside taps are handled by pointerdown.
-      if (event.relatedTarget && !element.contains(event.relatedTarget)) close();
+    // Keep the list open through touch focus transitions (including Safari's
+    // retargeted focus events inside a modal shadow root). Outside pointer
+    // presses and Escape close it; keyboard Tab closes it after focus moves.
+    element.addEventListener('keydown', event => {
+      if (event.key !== 'Tab') return;
+      requestAnimationFrame(() => {
+        const scope = element.getRootNode();
+        if (!element.contains(scope.activeElement)) close();
+      });
     });
     function setActive(id) {
       current.textContent = options.get(id).textContent;
@@ -5260,8 +5266,10 @@ Mit freundlichen Grüßen
     exitActions.append(exit,gear);
     root.querySelector('.tabs').before(exitActions);
     root.addEventListener('pointerdown', event => {
-      const menu = root.querySelector('.settlement-section-menu[open]');
-      if (menu && !menu.contains(event.target)) menu.open = false;
+      const path = event.composedPath();
+      for (const menu of root.querySelectorAll('.settlement-section-menu[open]')) {
+        if (!path.includes(menu)) menu.open = false;
+      }
     });
     style.textContent += `
       #abrechnung > .page-head{display:flex;flex-direction:row;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:10px 16px}
@@ -5655,7 +5663,7 @@ Mit freundlichen Grüßen
         #abrechnung .wizard-panel[data-panel="1"] .field select{font-size:16px}
       }
       .settlement-section-menu{display:none;position:relative;font-size:max(16px,var(--nic-body-font-size,16px))}
-      .settings-menu{margin:12px 0 0;flex:none}
+      .settings-menu{margin:12px 0 0;flex:none;z-index:10}
       #wegUploadButton,#startManual{min-height:var(--nic-field-height);display:inline-flex;align-items:center;justify-content:center}
       .intake-button-label{display:grid;grid-template-columns:1.2em minmax(0,1fr);gap:8px;align-items:center;width:16ch;max-width:100%;text-align:left;white-space:nowrap}
       .intake-button-label > span:first-child{text-align:center}
