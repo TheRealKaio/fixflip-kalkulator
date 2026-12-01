@@ -536,7 +536,7 @@ Mit freundlichen Grüßen
       const label = record.label.trim();
       if (section.positions.some(name => name.toLocaleLowerCase('de') === label.toLocaleLowerCase('de'))) continue;
       section.positions.push(label);
-      customPositions.push({category:section.id,label,key:record.key});
+      customPositions.push({category:section.id,label,key:record.key,origin:record.origin==='learned'?'learned':'manual'});
      }
     } catch {}
     let positionSuggestionId=0;
@@ -2392,15 +2392,20 @@ Mit freundlichen Grüßen
       select.value=suggestedAllocationKey(section.id,label);
       const caption=document.createElement('label');caption.htmlFor=select.id;caption.textContent=label;
       const source=document.createElement('small');source.className='muted';source.textContent='Standard';
-      source.style.display='block';field.append(caption,select,source);fields.append(field);
+      const inputRow=document.createElement('div');inputRow.className='custom-position-input-row';
+      inputRow.append(select);
+      const custom=customPositions.find(item=>item.category===section.id&&item.label===label);
+      if(custom)source.textContent=custom.origin==='learned'?'Individuell · Angelernt':'Individuell · Manuell angelegt';
+      source.style.display='block';field.append(caption,inputRow,source);fields.append(field);
       const mapKey=section.id+'|'+normalizedLabel(label);objectKeyFields.set(mapKey,select);defaultObjectKeys.set(mapKey,select.value);mappingSources.set(mapKey,source);
       select.addEventListener('change',()=>{mappingTouched.add(mapKey);source.textContent='Manuell · noch nicht gespeichert';});
       if(customPositions.some(item=>item.category===section.id&&item.label===label)){
-       const heading=document.createElement('div');heading.className='custom-position-heading';
        const remove=action('×',()=>removeCustomPosition(section,label,field,mapKey));
        remove.className='contact-delete custom-position-remove';
        remove.setAttribute('aria-label','Kostenposition '+label+' löschen');remove.title='Kostenposition löschen';
-       caption.before(heading);heading.append(caption,remove);
+       inputRow.append(remove);
+      }else{
+       const spacer=document.createElement('span');spacer.className='custom-position-spacer';spacer.setAttribute('aria-hidden','true');inputRow.append(spacer);
       }
     }
     const mappingStatus=document.createElement('div');mappingStatus.setAttribute('role','status');
@@ -2411,7 +2416,12 @@ Mit freundlichen Grüßen
      // before removing the catalogue default. Archived documents are not edited.
      const affected=reviewRows().filter(row=>row.dataset.category===section.id&&normalizedLabel(row.querySelector('.review-position').value)===normalizedLabel(label)&&row.querySelector('.review-key').value==='Objektvorgabe');
      const populated=affected.filter(row=>valuesOf(row).slice(2).some(value=>String(value??'').trim()));
-     if(!window.confirm('Kostenposition „'+label+'“ aus dem globalen Katalog löschen? Bereits erfasste Positionen und gespeicherte Abrechnungen bleiben erhalten.'))return;
+     const matches=record=>Array.isArray(record.editData?.rows)&&record.editData.rows.some(([category,values])=>category===section.id&&normalizedLabel(String(values?.[0]??''))===normalizedLabel(label));
+     const drafts=settlementArchive.filter(item=>!item.sentAt&&matches(item));
+     const sent=settlementArchive.filter(item=>item.sentAt&&matches(item));
+     const active=reviewRows().some(row=>row.dataset.category===section.id&&normalizedLabel(row.querySelector('.review-position').value)===normalizedLabel(label)&&valuesOf(row).slice(2).some(value=>String(value??'').trim()));
+     const warning=(active||drafts.length?' Diese Kostenposition wird in einem aktuellen Entwurf verwendet. Bitte prüfe die betroffenen Abrechnungen; vorhandene Beträge bleiben erhalten.':'')+(sent.length?' Bereits versendete Abrechnungen und ihre PDFs bleiben unverändert.':'');
+     if(!window.confirm('Individuelle Kostenposition „'+label+'“ aus der zukünftigen Auswahl entfernen?'+warning))return;
      const preserved=populated.map(row=>({row,select:row.querySelector('.review-key'),key:resolvedAllocationKey(row)}));
      for(const item of preserved)if(allocationKeys.includes(item.key))item.select.value=item.key;
      if(preserved.length&&!saveDraft(mappingStatus,'')){
@@ -2441,7 +2451,10 @@ Mit freundlichen Grüßen
      mappingTouched.clear();
      for(const [key,field] of objectKeyFields){
       field.value=object?.allocationMapping?.[key]??defaultObjectKeys.get(key)??'';
-      mappingSources.get(key).textContent=({manual:'Manuell',ocr:'KI/OCR',standard:'Standard'})[object?.allocationSources?.[key]||'standard'];
+      const custom=customPositions.find(item=>item.category+'|'+normalizedLabel(item.label)===key);
+      const origin=custom?(custom.origin==='learned'?'Individuell · Angelernt':'Individuell · Manuell angelegt'):'Standard';
+      const assignment=({manual:'Manuelle Zuordnung',ocr:'KI/OCR-Zuordnung'})[object?.allocationSources?.[key]];
+      mappingSources.get(key).textContent=origin+(assignment?' · '+assignment:'');
      }
      mappingStatus.textContent='';
     }
@@ -2487,7 +2500,7 @@ Mit freundlichen Grüßen
      const key=customKey.value;
      if(!label||!section||!allocationKeys.includes(key)){customStatus.textContent='Bitte Bezeichnung, Kategorie und Verteilerschlüssel angeben.';return;}
      if(!normalizedLabel(label)||section.positions.some(name=>normalizedLabel(name)===normalizedLabel(label))){customStatus.textContent='Diese Kostenposition existiert bereits oder hat keine gültige Bezeichnung.';return;}
-     const next=[...customPositions,{category:section.id,label,key}];
+     const next=[...customPositions,{category:section.id,label,key,origin:'manual'}];
      try{localStorage.setItem(customPositionStorageKey,JSON.stringify(next));}
      catch{customStatus.textContent='Kostenposition konnte nicht gespeichert werden.';return;}
      customPositions=next;section.positions.push(label);
@@ -2495,7 +2508,7 @@ Mit freundlichen Grüßen
      appendMappingField(section,label,target.fields);
      target.group.open=true;
      customEditor.hidden=true;customName.value='';customStatus.textContent='';
-     mappingStatus.textContent='Kostenposition „'+label+'“ global gespeichert.';
+     mappingStatus.textContent='Individuelle Kostenposition „'+label+'“ gespeichert.';
      refreshPositionAllocations();
     });customSave.classList.add('settlement-highlight');
     const customCancel=action('Abbrechen',()=>{customEditor.hidden=true;customStatus.textContent='';});
@@ -5478,9 +5491,10 @@ Mit freundlichen Grüßen
       #schluessel .object-switcher{margin:0 0 12px}
       #keyObjectSelect{width:100%;font-weight:700}
       #schluessel .form-grid[hidden]{display:none!important}
-      #schluessel .custom-position-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
-      #schluessel .custom-position-heading label{min-width:0;overflow-wrap:anywhere}
-      #schluessel .custom-position-remove{flex:0 0 28px;width:28px;height:28px;padding:0;line-height:1;text-align:right;font-size:20px}
+      #schluessel .custom-position-input-row{display:flex;align-items:center;gap:6px;min-width:0;width:100%}
+      #schluessel .custom-position-input-row select{flex:1 1 0;min-width:0;width:0}
+      #schluessel .custom-position-remove,#schluessel .custom-position-spacer{flex:0 0 32px;width:32px;height:32px}
+      #schluessel .custom-position-remove{display:inline-flex;align-items:center;justify-content:center;padding:0;line-height:1;font-size:20px}
       .settlement-exit-button,.add-rent-period{border:0;background:transparent;text-decoration:none;cursor:pointer;text-align:left}
       .settlement-exit-button{display:inline-flex;align-items:center;gap:8px;padding:6px 0;color:var(--nic-ink);font-size:max(16px,var(--nic-body-font-size,16px));font-weight:700}
       .settlement-exit-button span{font-size:1.25em;line-height:1}
