@@ -338,6 +338,17 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    const manual = content.locator('[data-nic-settlement-action="manual"]');
    const upload = content.locator('[data-nic-settlement-action="upload"]');
    const exit = settlement.getByRole('button',{name:'Abrechnung verlassen'});
+   const openContacts = async () => {
+    if (width === 390) {
+     const menu = settlement.locator('.settlement-page-menu');
+     await menu.locator('summary').click();
+     await menu.getByRole('button',{name:'1. Kontakte',exact:true}).click();
+     assert.equal(await menu.getAttribute('open'),null,'Mobile area menu closes after selection');
+    } else {
+     await settlement.locator('.tabs').getByRole('button',{name:'1. Kontakte',exact:true}).click();
+    }
+    await settlement.locator('#kontakte').waitFor({state:'visible'});
+   };
    await manual.waitFor({state:'visible'});
    assert.equal(await settlement.count(),0,'Settlement starts on its information page');
    await manual.click();
@@ -369,7 +380,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.waitForURL('**/nebenkostenabrechnung/?modus=manuell');
    await settlement.locator('summary').filter({hasText:'1. Objekt'}).click();
    assert.equal(await settlement.locator('#wizardYear').inputValue(),'','Reopening after leaving an unvalidated form starts without those values');
-   await settlement.getByRole('button',{name:'1. Kontakte'}).click();
+   await openContacts();
    const contacts = settlement.locator('#kontakte');
    assert.equal(await contacts.getByLabel('Kontaktrolle').isVisible(),false,'Contact entry starts collapsed');
    await contacts.getByRole('button',{name:'Kontakterfassung öffnen'}).click();
@@ -404,7 +415,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    }
    await contacts.getByRole('button',{name:'Kontakt übernehmen'}).click();
    await page.reload();
-   await settlement.getByRole('button',{name:'1. Kontakte'}).click();
+   await openContacts();
    const edit = contacts.getByRole('button',{name:'Mara · Test · Mieter/in bearbeiten'});
    await edit.click();
    assert.equal(await contacts.getByLabel('Mietbeginn').inputValue(),'2025-01-01');
@@ -440,7 +451,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await removeContact.click();
    assert.equal(await mariaEdit.count(),0,'Confirm removes the contact');
    await page.reload();
-   await settlement.getByRole('button',{name:'1. Kontakte'}).click();
+   await openContacts();
    assert.equal(await mariaEdit.count(),0,'Deleted contact stays deleted after reload');
    assert.equal(await contacts.getByRole('button',{name:'Zweiter Kontakt · Vermieter/in bearbeiten'}).count(),1,'Other contacts stay available');
    await exit.click();
