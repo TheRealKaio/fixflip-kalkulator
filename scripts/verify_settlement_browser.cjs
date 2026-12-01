@@ -530,7 +530,7 @@ await page.route('http://localhost/ocr-test', route => route.fulfill({
 await page.locator('#wegUploadInput').setInputFiles({
  name:'fehler.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
 });
-await page.getByText('fehler.pdf: Der Erkennungsdienst hat keine Seiten zurückgegeben.',{exact:false}).waitFor();
+await page.locator('#uploadSelection').filter({hasText:'fehler.pdf: Der Erkennungsdienst hat keine Seiten zurückgegeben.'}).waitFor();
 assert.equal(await page.locator('#ocrIntakeLog').isVisible(),true);
 assert.match(await page.locator('#ocrIntakeLog').textContent(),/Fehlgeschlagen/);
 const failedOcr=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).ocrImportAudit);
