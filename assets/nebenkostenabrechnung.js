@@ -5645,7 +5645,7 @@ Mit freundlichen Grüßen
       .settlement-section-menu > summary{
         display:flex;align-items:center;justify-content:space-between;gap:8px;
         min-height:46px;box-sizing:border-box;padding:8px 10px;
-        border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);background:#fff;
+        border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);background:var(--nic-settlement-surface);
         cursor:pointer;list-style:none;font-weight:700;hyphens:none;overflow-wrap:anywhere;
       }
       .settlement-section-menu > summary::-webkit-details-marker{display:none}
