@@ -1041,6 +1041,7 @@ Mit freundlichen Grüßen
      const input=row.querySelector('.review-position');
      if(!row.dataset.ocrOriginal)return;
      input.title='Original im Beleg: '+row.dataset.ocrOriginal;
+     if(row.dataset.ocrValues){try{const v=JSON.parse(row.dataset.ocrValues);for(const [field,key] of [['money','total'],['base','base'],['share','part'],['result','share'],['key','key']]){const el=row.querySelector('.review-'+field);if(el&&v[key])el.title='Original im Beleg: '+v[key];}}catch{}}
      if(input.dataset.ocrReviewAttached)return;
      input.dataset.ocrReviewAttached='true';
      input.addEventListener('change',()=>{
@@ -1185,12 +1186,24 @@ Mit freundlichen Grüßen
       .map(line => line.items.sort((a, b) => a.x - b.x).map(item => item.text).join(' ')).join('\n');
     }
     let ocrRunning = false;
+    let ocrImportAudit = null;
+    function renderOcrImportAudit(){
+     const status=byId('positionReviewStatus');
+     if(!status)return;
+     let detail=byId('ocrImportAudit');
+     if(!detail){detail=document.createElement('details');detail.id='ocrImportAudit';status.before(detail);}
+     detail.replaceChildren();detail.hidden=!ocrImportAudit;if(!ocrImportAudit)return;
+     const summary=document.createElement('summary');summary.textContent=ocrImportAudit.imported+' Positionen übernommen · '+ocrImportAudit.rejected.length+' nicht zugeordnete Betragszeilen · '+ocrImportAudit.conflicts+' Schlüsselkonflikte';detail.append(summary);
+     const info=document.createElement('p');info.textContent='Erkannte Gesamtbeträge (nur übernommene Zeilen): '+germanMoney(ocrImportAudit.total)+' · Ihr Betrag laut Beleg: '+germanMoney(ocrImportAudit.share)+'. Bitte mit den Abschnittssummen im Original vergleichen.';detail.append(info);
+     const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.style.overflowWrap='anywhere';pre.textContent=ocrImportAudit.rejected.join('\n');detail.append(pre);
+    }
     let tableImportGeneration=0;
     function clearImportTransient(){
      ++tableImportGeneration;importState=null;importPanel.replaceChildren();importPanel.hidden=true;importFile.value='';
      ocrText.querySelector('pre').textContent='';ocrText.open=false;ocrText.hidden=true;importStatus.textContent='';root.querySelector('[data-import-rejected]')?.remove();
     }
     function clearBillingImportDraft(){
+     ocrImportAudit=null;renderOcrImportAudit();
      renderStandardTemplate();
      for(const id of ['objectName','objectStreet','objectPostal','objectCity','billingObjectArea','billingObjectUnits','billingObjectShare','billingObjectLandlord','objectMatch','reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare','billingUnit','tenantContact','billingUnitTenant','billingLandlord','wizardYear','wizardFrom','wizardTo','tenantFrom','tenantTo']){const field=byId(id);field.value='';delete field.dataset.userEdited;}
      for(const fields of Object.values(balanceFields))for(const {input} of fields)input.value='';
@@ -1350,7 +1363,7 @@ Mit freundlichen Grüßen
        const existing = reviewRows().find(row => row.dataset.category === item.block &&
         normalizedLabel(valuesOf(row)[0]) === normalizedLabel(item.name) && !valuesOf(row)[2] && !valuesOf(row)[5]);
        const row = existing || insertPosition(item.block, item.name);
-       row.dataset.ocrOriginal=item.originalName;row.dataset.ocrInitial=item.name;attachWegLabelReview(row);
+       row.dataset.ocrOriginal=item.originalName;row.dataset.ocrInitial=item.name;row.dataset.ocrValues=JSON.stringify(item);attachWegLabelReview(row);
        if(item.suggestion){const input=row.querySelector('.review-position');input.title+=' · Vorschlag: '+item.suggestion;flagReviewField(input);}
        const mapKey=item.block+'|'+normalizedLabel(item.name);
        const manual=selectedObject?.allocationSources?.[mapKey]==='manual';
@@ -1360,18 +1373,19 @@ Mit freundlichen Grüßen
        const effective=manual?selectedObject.allocationMapping[mapKey]:(!uncertain&&item.key)||selectedObject?.allocationMapping?.[mapKey]||defaultObjectKeys.get(mapKey)||'';
        const keyField=row.querySelector('.review-key');keyField.value=effective||'Objektvorgabe';
        const reviewNeeded=conflict||uncertain||(effective&&item.key!==effective);
-       if(conflict||uncertain){conflicts++;keyField.title='Abweichender Belegschlüssel: '+(item.key||'unbekannt')+'. Bitte prüfen.';flagReviewField(keyField);}
+       if(reviewNeeded){conflicts++;keyField.title='Abweichender Belegschlüssel: '+(item.key||'unbekannt')+'. Bitte prüfen.';flagReviewField(keyField);}
        row.querySelector('.review-base').value = reviewNeeded?'':item.base;
        row.querySelector('.review-share').value = reviewNeeded?'':item.part;
        row.querySelector('.review-money').value = item.total;
        row.querySelector('.review-result').value = reviewNeeded?'':item.share;
        if(reviewNeeded)applyPositionAllocation(row);
        for (const [field, value] of [['key',effective],['base',row.querySelector('.review-base').value],['share',row.querySelector('.review-share').value],['result',row.querySelector('.review-result').value]]) {
-        if (!value) flagReviewField(row.querySelector('.review-' + field));
+        if (!value || (reviewNeeded && field!=='key')) flagReviewField(row.querySelector('.review-' + field));
        }
        imported++;
       }
       updateSubtotals();
+      ocrImportAudit={imported,rejected:rejectedNames,conflicts,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();
       importStatus.textContent = selectedPages.length+' von '+pages.length+' Seiten ausgewertet. '+imported + ' Positionen übernommen. Vergleiche Beträge und Zuordnung mit dem Beleg. ' +
        (extracted.length - imported ? (extracted.length - imported) + ' Zeilen ohne eindeutigen Kostenblock stehen im erkannten Belegtext.' : '');
       if(rejectedNames.length)importStatus.textContent+=' '+rejectedNames.length+' Kostenzeilen mit unklarer Bezeichnung nicht übernommen. Bitte im erkannten Belegtext prüfen.';
@@ -1386,6 +1400,9 @@ Mit freundlichen Grüßen
         if (!saved) importStatus.textContent += ' ' + notes.textContent;
        }
        if (saved) {
+        const persisted=JSON.parse(localStorage.getItem(storageKey)||'{}');
+        if(persisted.rows?.length!==reviewRows().length||persisted.ocrImportAudit?.imported!==imported){importStatus.textContent+=' Speicherkontrolle fehlgeschlagen. Bitte nicht fortfahren.';return;}
+        importStatus.textContent+=' Speicherkontrolle erfolgreich.';
         completeWizardStep(0);
         setWizardStep(1,true);
        }
@@ -1693,6 +1710,7 @@ Mit freundlichen Grüßen
      if(timing.meter)row.dataset.meter=JSON.stringify(timing.meter);
      row.querySelector('.review-note').value=normalizeNote?(typeof timing.note==='string'?timing.note.slice(0,500):''):(timing.note||'');
      if(timing.ocrOriginal){
+      if(timing.ocrValues)row.dataset.ocrValues=JSON.stringify(timing.ocrValues);
       row.dataset.ocrOriginal=timing.ocrOriginal;row.dataset.ocrInitial=timing.ocrInitial||values[0];
       const field=row.querySelector('.review-position');
       if(field.value===row.dataset.ocrInitial){const clean=validateWegPositionName(cleanWegPositionName(field.value),block);if(clean){field.value=wegLabelMatch(clean,block).name;row.dataset.ocrInitial=field.value;}else if(field.value){field.value='';flagReviewField(field);}}
@@ -3024,10 +3042,10 @@ Mit freundlichen Grüßen
      try {
       if(modelBlocked){status.textContent='Altdatenkonflikt: Speicherung gesperrt. Bitte Daten prüfen.';return false;}
       localStorage.setItem(storageKey, JSON.stringify({
-       modelVersion:2, objects:savedObjects, leases:savedLeases, settlementPayments, manualTemplatePrepared: !resetBilling && manualTemplatePrepared,
+       modelVersion:2, ocrImportAudit:resetBilling?null:ocrImportAudit, objects:savedObjects, leases:savedLeases, settlementPayments, manualTemplatePrepared: !resetBilling && manualTemplatePrepared,
        fields: Object.fromEntries(draftFields.filter(field=>!field.id.startsWith('objectPositionKey') && (!resetBilling || !field.closest('#abrechnung'))).map(field => [field.id, field.value])),
        references: resetBilling ? {} : Object.fromEntries(Object.entries(balanceFields).map(([key, fields]) => [key, fields.map(field => field.input.value)])),
-       contacts, units: savedUnits, rows: resetBilling ? [] : reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),ocrOriginal:row.dataset.ocrOriginal||'',ocrInitial:row.dataset.ocrInitial||'',note:row.querySelector('.review-note').value.trim(),autoFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.autoValue!==undefined),manualFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.manualValue),calculated:row.querySelector('.review-result').dataset.calculated==='true'}])
+       contacts, units: savedUnits, rows: resetBilling ? [] : reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),ocrOriginal:row.dataset.ocrOriginal||'',ocrInitial:row.dataset.ocrInitial||'',ocrValues:JSON.parse(row.dataset.ocrValues||'null'),note:row.querySelector('.review-note').value.trim(),autoFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.autoValue!==undefined),manualFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.manualValue),calculated:row.querySelector('.review-result').dataset.calculated==='true'}])
       }));
       status.textContent = message;
       return true;
@@ -3704,6 +3722,7 @@ Mit freundlichen Grüßen
      const saved = JSON.parse(localStorage.getItem(storageKey));
      if (saved) {
       settlementPayments = saved.settlementPayments || {};
+      ocrImportAudit=saved.ocrImportAudit||null;renderOcrImportAudit();
       manualTemplatePrepared=saved.manualTemplatePrepared===true;
       if(manualTemplatePrepared)entryMode='manual';
       contacts = Array.isArray(saved.contacts) ? saved.contacts : [];
