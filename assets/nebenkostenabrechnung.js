@@ -1257,7 +1257,8 @@ Mit freundlichen Grüßen
     function ocrDeadline(promise,ms,label){let timer;return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' – Zeitlimit erreicht')),ms);})]).finally(()=>clearTimeout(timer));}
     function loadPaddleEngine(){
      if(!paddleEnginePromise)paddleEnginePromise=import('https://cdn.jsdelivr.net/npm/@paddleocr/paddleocr-js@0.4.2/+esm').then(({PaddleOCR})=>PaddleOCR.create({
-      lang:'de',ocrVersion:'PP-OCRv6',ortOptions:{backend:'wasm',numThreads:1,wasmPaths:'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.3/dist/'}
+      textDetectionModelName:'PP-OCRv6_tiny_det',textRecognitionModelName:'PP-OCRv6_tiny_rec',
+      ortOptions:{backend:'wasm',numThreads:1,wasmPaths:'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.3/dist/'}
      })).catch(error=>{paddleEnginePromise=null;throw error;});
      return paddleEnginePromise;
     }
@@ -1308,7 +1309,7 @@ Mit freundlichen Grüßen
         try{
          importStatus.textContent='PaddleOCR · KI-Texterkennung im Browser …';
          report.paddle='Modell wird geladen';renderOcrImportAudit();
-         const engine=await ocrDeadline(loadPaddleEngine(),45000,'PaddleOCR Modell');
+         const engine=await ocrDeadline(loadPaddleEngine(),90000,'PaddleOCR Modell');
          report.paddle='Bild wird erkannt';renderOcrImportAudit();
          const [result]=await ocrDeadline(engine.predict(image,{textRecScoreThresh:0.3}),90000,'PaddleOCR Bilderkennung');
          primary=paddleReadingLines(result.items||[]);
