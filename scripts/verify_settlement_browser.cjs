@@ -569,7 +569,16 @@ assert.equal(savedOcr.ocrImportAudit.imported,5);
 assert.equal(savedOcr.ocrImportAudit.total,1570);
 assert.equal(savedOcr.rows.filter(row=>row[3]?.ocrValues).length,5);
 assert.ok(savedOcr.rows.some(row=>row[3]?.ocrValues?.total==='350,00'));
-assert.equal(await page.locator('#ocrImportAudit').count(),1);
+assert.equal(await page.locator('#ocrImportAudit').count(),0);
+assert.equal(await page.locator('#settlementImportLogs #ocrIntakeLog').count(),1);
+assert.equal(await page.locator('#settlementImportLogs').count(),1);
+const unifiedLogs=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-import-logs-v1')));
+assert.equal(unifiedLogs.filter(log=>log.type==='ocr').length,3);
+assert.ok(unifiedLogs.some(log=>log.type==='table'||Array.isArray(log.accepted)));
+assert.equal(unifiedLogs[0].audit.imported,5);
+assert.ok(unifiedLogs.some(log=>log.audit?.phase==='Fehlgeschlagen'));
+assert.ok(unifiedLogs.some(log=>log.audit?.rawText==='Heizkostenabrechnung\nKeine Einzelabrechnung'));
+assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
  // Synthetic OCR transcript based on the layout of a photographed WEG statement.
  // No original image, address, account numbers or names of persons are stored.
  const photoPage=await browser.newPage();
