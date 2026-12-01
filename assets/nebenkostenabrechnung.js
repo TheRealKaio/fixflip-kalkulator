@@ -1199,6 +1199,7 @@ Mit freundlichen Grüßen
      detail.replaceChildren();detail.hidden=!ocrImportAudit;if(!ocrImportAudit)return;
      const summary=document.createElement('summary');summary.textContent=ocrImportAudit.imported+' Positionen übernommen · '+ocrImportAudit.rejected.length+' nicht zugeordnete Betragszeilen · '+ocrImportAudit.conflicts+' Schlüsselkonflikte';detail.append(summary);
      const info=document.createElement('p');info.textContent='Erkannte Gesamtbeträge (nur übernommene Zeilen): '+germanMoney(ocrImportAudit.total)+' · Ihr Betrag laut Beleg: '+germanMoney(ocrImportAudit.share)+'. Bitte mit den Abschnittssummen im Original vergleichen.';detail.append(info);
+     if(ocrImportAudit.recognitionLog?.length){const log=document.createElement('p');log.textContent=ocrImportAudit.recognitionLog.map((entry,i)=>'Bild '+(i+1)+': PaddleOCR – '+entry.paddle+'; Tesseract – '+entry.tesseract+'; übernommen: '+entry.selected).join(' | ');detail.append(log);}
      const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.style.overflowWrap='anywhere';pre.textContent=ocrImportAudit.rejected.join('\n');detail.append(pre);
      if(ocrImportAudit.proposals?.length){const ai=document.createElement('details');const heading=document.createElement('summary');heading.textContent='KI-Zweitprüfung · nur Vorschläge, keine automatische Buchung';const body=document.createElement('pre');body.style.whiteSpace='pre-wrap';body.style.overflowWrap='anywhere';body.textContent=JSON.stringify(ocrImportAudit.proposals,null,2);ai.append(heading,body);detail.append(ai);}
     }
@@ -1285,22 +1286,25 @@ Mit freundlichen Grüßen
      // Yield to the browser so the first status is painted before PDF decoding begins.
      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
      let worker, pdfjs;
-     const pages = [], pageStarts=[];
+     const pages = [], pageStarts=[], recognitionLog=[];
      try {
       let paddleFailed=false;
       const recognize = async image => {
        let primary='',uncertain=true;
+       const report={primary:'PaddleOCR / ONNX',paddle:'nicht ausgeführt',tesseract:'nicht ausgeführt',selected:'offen'};recognitionLog.push(report);
        if(!paddleFailed){
         try{
          importStatus.textContent='PaddleOCR · KI-Texterkennung im Browser …';
          const engine=await loadPaddleEngine();
          const [result]=await engine.predict(image,{textRecScoreThresh:0.3});
          primary=paddleReadingLines(result.items||[]);
+         report.paddle=primary.trim()?'Text erkannt':'kein Text erkannt';report.textBlocks=result.items?.length||0;
          const rejected=[];
          const rows=extractRows(primary,rejected);
          uncertain=!selectWegPages([primary]).length||!rows.length||rejected.length>0||(result.items||[]).some(item=>Number(item.score)<0.8);
-         if(!uncertain)return primary;
-        }catch(error){paddleFailed=true;}
+         if(!uncertain){report.selected='PaddleOCR';return primary;}
+        }catch(error){paddleFailed=true;report.paddle='Fehler: '+String(error?.name||'Error').slice(0,80);}
+       }else{report.paddle='nach vorherigem Fehler übersprungen';
        }
        try{
         importStatus.textContent='Tesseract · alternative Texterkennung im Browser …';
@@ -1309,16 +1313,18 @@ Mit freundlichen Grüßen
          worker = await engine.createWorker('deu');
         }
         const secondary=(await worker.recognize(image)).data.text;
-        if(!primary)return secondary;
+        report.tesseract=secondary.trim()?'Text erkannt':'kein Text erkannt';
+        if(!primary){report.selected='Tesseract';return secondary;}
         const first=extractRows(primary),second=extractRows(secondary);
         // Never combine unverified duplicate rows or silently replace disagreeing amounts.
         const firstValid=selectWegPages([primary]).length&&first.length;
         const secondValid=selectWegPages([secondary]).length&&second.length;
         const selected=!firstValid&&secondValid?secondary:primary;
+        report.selected=selected===primary?'PaddleOCR':'Tesseract';
         const alternate=selected===primary?secondary:primary;
         if(alternate.trim()&&alternate.trim()!==selected.trim())proposals.push({Hinweis:'Abweichende OCR-Zweitlesung: mit dem Original vergleichen.',text:alternate.slice(0,50000)});
         return selected;
-       }catch(error){if(primary)return primary;throw error;}
+       }catch(error){report.tesseract='Fehler: '+String(error?.name||'Error').slice(0,80);if(primary){report.selected='PaddleOCR';return primary;}throw error;}
       };
       const endpoint = window.nicWegImportEndpoint;
       const proposals = [];
@@ -1382,7 +1388,7 @@ Mit freundlichen Grüßen
       const recognized=selectedPages.map((p,i)=>(i&& (p.index!==selectedPages[i-1].index+1||pageStarts.includes(p.index))?'\nNIC_DOCUMENT_BOUNDARY\n':'')+p.text).join('\n\n');
       ocrText.querySelector('pre').textContent = 'Ausgewertete Seiten: '+(selectedPages.map(p=>p.index+1).join(', ')||'keine')+' / '+pages.length+'\n\n'+pages.join('\n\n') + (proposals.length ? '\n\nQwen · Vorschläge zur Prüfung\n' + JSON.stringify(proposals, null, 2) : '');
       ocrText.hidden = false;
-      if(!selectedPages.length){ocrImportAudit={imported:0,rejected:pages.flatMap(page=>page.split(/\r?\n/).filter(line=>/\d,\d{2}/.test(line))),conflicts:0,total:0,share:0};renderOcrImportAudit();if(!saveDraft(notes,'')){importStatus.textContent=notes.textContent;return;}importStatus.textContent='Keine eindeutig erkennbare Einzelabrechnung gefunden. Bitte die relevanten Seiten mit Überschrift hochladen.';return;}
+      if(!selectedPages.length){ocrImportAudit={recognitionLog,imported:0,rejected:pages.flatMap(page=>page.split(/\r?\n/).filter(line=>/\d,\d{2}/.test(line))),conflicts:0,total:0,share:0};renderOcrImportAudit();if(!saveDraft(notes,'')){importStatus.textContent=notes.textContent;return;}importStatus.textContent='Keine eindeutig erkennbare Einzelabrechnung gefunden. Bitte die relevanten Seiten mit Überschrift hochladen.';return;}
       const rejectedNames=[];
       const extracted = extractRows(recognized,rejectedNames);
       if(rejectedNames.length)ocrText.querySelector('pre').textContent+='\n\nNicht übernommene Kostenzeilen (Abschnitt oder Bezeichnung prüfen):\n'+rejectedNames.join('\n');
@@ -1392,7 +1398,7 @@ Mit freundlichen Grüßen
        return;
       }
       if (!extracted.length) {
-       ocrImportAudit={imported:0,rejected:rejectedNames,conflicts:0,proposals,total:0,share:0};renderOcrImportAudit();
+       ocrImportAudit={recognitionLog,imported:0,rejected:rejectedNames,conflicts:0,proposals,total:0,share:0};renderOcrImportAudit();
        if(!saveDraft(notes,'')){importStatus.textContent=notes.textContent;return;}
        importStatus.textContent = 'Keine eindeutigen Kostenpositionen erkannt. Bitte prüfe den erkannten Belegtext.';
        return;
@@ -1434,7 +1440,7 @@ Mit freundlichen Grüßen
        imported++;
       }
       updateSubtotals();
-      ocrImportAudit={imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();
+      ocrImportAudit={recognitionLog,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();
       importStatus.textContent = selectedPages.length+' von '+pages.length+' Seiten ausgewertet. '+imported + ' Positionen übernommen. Vergleiche Beträge und Zuordnung mit dem Beleg. ' +
        (extracted.length - imported ? (extracted.length - imported) + ' Zeilen ohne eindeutigen Kostenblock stehen im erkannten Belegtext.' : '');
       if(rejectedNames.length)importStatus.textContent+=' '+rejectedNames.length+' Kostenzeilen mit unklarer Bezeichnung nicht übernommen. Bitte im erkannten Belegtext prüfen.';
@@ -1452,6 +1458,7 @@ Mit freundlichen Grüßen
         const persisted=JSON.parse(localStorage.getItem(storageKey)||'{}');
         if(JSON.stringify(persisted.rows?.map(r=>[r[0],r[1],r[3]?.ocrValues]))!==JSON.stringify(reviewRows().map(row=>[row.dataset.category,valuesOf(row),JSON.parse(row.dataset.ocrValues||'null')]))||persisted.ocrImportAudit?.imported!==imported){importStatus.textContent+=' Speicherkontrolle fehlgeschlagen. Bitte nicht fortfahren.';return;}
         importStatus.textContent+=' Speicherkontrolle erfolgreich.';
+        if(recognitionLog.length)importStatus.textContent+=' Bilderkennung: '+[...new Set(recognitionLog.map(entry=>entry.selected))].join(', ')+'.';
         completeWizardStep(0);
         setWizardStep(1,true);
        }
