@@ -1755,27 +1755,48 @@ Mit freundlichen Grüßen
     const archivePanel=document.createElement('article');archivePanel.className='card settlement-archive';
     archivePanel.id='settlementArchive';
     const archiveTitle=document.createElement('h3');archiveTitle.textContent='Gespeicherte Abrechnungen';
+    const archiveHeading=document.createElement('div');archiveHeading.className='archive-filter-heading';
+    const archiveToggle=document.createElement('button');archiveToggle.type='button';archiveToggle.className='contact-edit archive-filter-toggle';
+    archiveToggle.setAttribute('aria-label','Abrechnungen filtern');archiveToggle.setAttribute('aria-controls','archiveFilterFields');archiveToggle.setAttribute('aria-expanded','false');
+    archiveToggle.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg><svg class="archive-filter-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    archiveHeading.append(archiveTitle,archiveToggle);
     const archiveContent=document.createElement('div');archiveContent.id='settlementArchiveContent';
     const archiveDetail=document.createElement('article');archiveDetail.className='card settlement-archive';archiveDetail.hidden=true;
-    archivePanel.append(archiveTitle,archiveContent);
+    let archiveFiltersOpen=false;
+    const setArchiveFiltersOpen=open=>{
+     archiveFiltersOpen=open;archiveToggle.setAttribute('aria-expanded',String(open));archivePanel.classList.toggle('archive-filters-open',open);
+    };
+    archiveToggle.addEventListener('click',()=>setArchiveFiltersOpen(!archiveFiltersOpen));
+    archivePanel.append(archiveHeading,archiveContent);
     wizardPanels[4].append(archivePanel,archiveDetail);
     function renderSettlementList(){
      const previousFilters=[...archiveContent.querySelectorAll('select,input')].map(field=>field.value);
      archiveContent.replaceChildren();
-     const objectSelect=document.createElement('select'),yearInput=document.createElement('input'),statusSelect=document.createElement('select');
-     setObjectOptions(objectSelect,'Alle Objekte','');yearInput.type='number';yearInput.value=byId('wizardYear').value||String(new Date().getFullYear()-1);
-     for(const [v,t] of [['','Alle Status'],['Nicht versendet','Nicht versendet'],['Versendet','Versendet']])statusSelect.add(new Option(t,v));
+     const objectSelect=document.createElement('select'),yearInput=document.createElement('select'),statusSelect=document.createElement('select');
+     setObjectOptions(objectSelect,'Alle Objekte','');
+     const currentYear=new Date().getFullYear();
+     yearInput.add(new Option('Alle Jahre',''));
+     for(let year=currentYear;year>=2000;year--)yearInput.add(new Option(String(year),String(year)));
+     yearInput.value=String(currentYear-1);
+     for(const [v,t] of [['','Alle Status'],['Nicht versendet','Entwurf'],['Versendet','Versendet']])statusSelect.add(new Option(t,v));
      if(previousFilters.length){
       if([...objectSelect.options].some(option=>option.value===previousFilters[0]))objectSelect.value=previousFilters[0];
-      yearInput.value=previousFilters[1];
+      if([...yearInput.options].some(option=>option.value===previousFilters[1]))yearInput.value=previousFilters[1];
       statusSelect.value=previousFilters[2];
      }
-     const filters=document.createElement('div');filters.className='table-import-filters';
-     for(const [title,el] of [['Objekt',objectSelect],['Abrechnungsjahr',yearInput],['Status',statusSelect]]){const label=document.createElement('label');label.className='field';label.textContent=title;label.append(el);filters.append(label);}
-     const results=document.createElement('div');archiveContent.append(filters,results);
+     const filters=document.createElement('div');filters.className='table-import-filters archive-filter-fields';filters.id='archiveFilterFields';
+     for(const [title,el] of [['Objekt',objectSelect],['Jahr',yearInput],['Status',statusSelect]]){const label=document.createElement('label');label.className='field';label.textContent=title;label.append(el);filters.append(label);}
+     const summary=document.createElement('div');summary.className='archive-filter-summary';
+     const results=document.createElement('div');archiveContent.append(summary,filters,results);
      const draw=()=>{
-      results.replaceChildren();const year=yearInput.value;if(!/^\d{4}$/.test(year))return;
-      const records=settlementArchive.filter(r=>String(r.year)===year&&
+      summary.replaceChildren();
+      for(const field of [objectSelect,yearInput,statusSelect]){
+       const chip=document.createElement('button');chip.type='button';chip.className='contact-edit archive-filter-chip';
+       chip.textContent=field.selectedOptions[0]?.textContent||'';
+       chip.addEventListener('click',()=>{setArchiveFiltersOpen(true);field.focus();});summary.append(chip);
+      }
+      results.replaceChildren();const year=yearInput.value;
+      const records=settlementArchive.filter(r=>(!year||String(r.year)===year)&&
        (!objectSelect.value||r.objectId===objectSelect.value)&&
        (!statusSelect.value||statusSelect.value===(r.sentAt?'Versendet':'Nicht versendet')));
       renderArchiveLinks(results,records,draw);
@@ -5327,6 +5348,21 @@ Mit freundlichen Grüßen
 
       .archive-link{display:block;text-align:left;line-height:1.5;white-space:nowrap;flex:1 1 auto;min-width:max-content}
       .archive-sent{color:var(--nic-green)}
+      .archive-filter-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+      .archive-filter-heading h3{margin:0;min-width:0}
+      .archive-filter-toggle,.archive-filter-summary{display:none}
+      @media (max-width:700px) and (orientation:portrait){
+        #settlementArchive{border:0;box-shadow:none;padding-inline:0}
+        .archive-filter-toggle{display:inline-flex;align-items:center;gap:3px;flex:none;color:var(--nic-green);min-height:44px;padding:4px}
+        .archive-filter-toggle:is(:hover,:active),.archive-filter-chip:is(:hover,:active){box-shadow:none;filter:none;transform:none}
+        .archive-filters-open .archive-filter-chevron{transform:rotate(180deg)}
+        #settlementArchive .archive-filter-fields{display:none;grid-template-columns:minmax(0,1fr)}
+        #settlementArchive.archive-filters-open .archive-filter-fields{display:grid}
+        #settlementArchive .archive-filter-fields .field select{width:100%;min-width:0;max-width:100%;box-sizing:border-box;height:var(--nic-field-height);min-height:var(--nic-field-height);font-size:max(16px,var(--nic-body-font-size,16px))}
+        .archive-filter-summary{display:flex;flex-wrap:wrap;gap:6px;margin-block:8px 14px}
+        .archive-filters-open .archive-filter-summary{display:none}
+        .archive-filter-chip{background:#f1f5f8;border-radius:6px;padding:6px 9px;max-width:100%;overflow-wrap:anywhere;font-weight:400}
+      }
       #settlementArchiveContent > div:last-child{overflow-x:auto}
       .settlement-archive-row{display:flex;align-items:center;flex-wrap:nowrap;min-width:max-content;gap:12px;padding-block:12px}
       .settlement-archive-row .archive-delete{display:inline-flex!important;visibility:visible!important;align-items:center;justify-content:center;flex:0 0 32px;margin-inline-start:auto;color:var(--nic-red);background:transparent;border:0}
