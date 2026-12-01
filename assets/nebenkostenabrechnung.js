@@ -1258,6 +1258,16 @@ Mit freundlichen Grüßen
      const mobile=/iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent)||navigator.userAgentData?.mobile===true||((navigator.maxTouchPoints||0)>0&&Math.min(screen.width,screen.height)<=600);
      return {device:mobile?'smartphone':'desktop',order:mobile?['tiny','small']:['small','tiny']};
     }
+    function preferOcrQuality(next,previous){
+     if(!previous)return true;if(next.valid!==previous.valid)return next.valid;
+     const mismatches=q=>q.issues.filter(i=>i.startsWith('Summenabweichung')).length;
+     const clean=q=>q.checked>0&&mismatches(q)===0;
+     if(clean(next)!==clean(previous))return clean(next);
+     if(mismatches(next)!==mismatches(previous))return mismatches(next)<mismatches(previous);
+     if(next.rows!==previous.rows)return next.rows>previous.rows;
+     if(next.checked!==previous.checked)return next.checked>previous.checked;
+     return next.issues.length<previous.issues.length;
+    }
     function assessOcrText(text,items=[]){
      const rejected=[],rows=extractRows(text,rejected),issues=[];
      if(!selectWegPages([text]).length)issues.push('Einzelabrechnung nicht eindeutig');
@@ -1291,6 +1301,35 @@ Mit freundlichen Grüßen
       ortOptions:{backend:'wasm',numThreads:1,wasmPaths:'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.3/dist/'}
      })).catch(error=>{paddleEnginePromises.delete(variant);throw error;}));
      return paddleEnginePromises.get(variant);
+    }
+    // Account codes form stable row anchors even when a photographed table is slightly tilted.
+    // Only reconstruct tables with repeated account codes and spatially separated cost cells.
+    function paddleAccountLines(items){
+     const boxes=items.filter(i=>typeof i.text==='string'&&Array.isArray(i.poly)&&i.poly.length>=4).map(i=>{
+      const xs=i.poly.map(p=>Number(p[0])),ys=i.poly.map(p=>Number(p[1]));
+      return {text:i.text.trim(),x:Math.min(...xs),right:Math.max(...xs),y:(Math.min(...ys)+Math.max(...ys))/2,h:Math.max(...ys)-Math.min(...ys)};
+     }).filter(b=>b.text&&Number.isFinite(b.x)&&Number.isFinite(b.y)&&b.h>0);
+     const anchors=boxes.filter(b=>/^\d{5}(?:\s|$)/.test(b.text)).sort((a,b)=>a.y-b.y);
+     if(anchors.length<5)return '';
+     const heights=anchors.map(b=>b.h).sort((a,b)=>a-b),h=heights[Math.floor(heights.length/2)];
+     const left=Math.min(...anchors.map(b=>b.x)),span=Math.max(...boxes.map(b=>b.right))-left;
+     if(span<=0)return '';
+     const boundaries=boxes.filter(b=>/^(?:\d[.\s]*)?(?:nicht umlagefähige kosten|umlagefähige kosten|zuführung zur erhaltungsrücklage|kosten (?:nicht )?umlagefähig|zwischensumme|beiträge zur rücklage|abrechnungssumme)/i.test(b.text)&&!/\d{5}/.test(b.text));
+     const groups=anchors.map(a=>({a,boxes:[a]})),used=new Set(anchors);
+     for(const box of boxes){
+      if(used.has(box)||boundaries.includes(box))continue;
+      let best=null,dist=Infinity;
+      for(const g of groups){
+       const a=g.a,dy=Math.abs(box.y-a.y);
+       if(dy>h*1.35||boundaries.some(b=>b.y>Math.min(box.y,a.y)&&b.y<Math.max(box.y,a.y)))continue;
+       if(dy<dist){best=g;dist=dy;}
+      }
+      if(best){best.boxes.push(box);used.add(box);}
+     }
+     const output=groups.map(g=>({y:g.a.y,text:g.boxes.sort((a,b)=>a.x-b.x).map(b=>b.text).join(' ')}));
+     // Preserve headings and subtotals; never invent or calculate missing source values.
+     for(const box of boxes)if(!used.has(box))output.push({y:box.y,text:box.text});
+     return output.sort((a,b)=>a.y-b.y).map(b=>b.text).join('\n');
     }
     function paddleReadingLines(items){
      const boxes=items.filter(item=>typeof item.text==='string'&&item.text.trim()&&Array.isArray(item.poly)&&item.poly.length>=4)
@@ -1345,14 +1384,17 @@ Mit freundlichen Grüßen
          report.variants[variant]='Bild wird erkannt';renderOcrImportAudit();
          const [result]=await ocrDeadline(engine.predict(image,{textRecScoreThresh:0.3}),90000,model+' Bilderkennung');
          const raw=(result.items||[]).map(item=>item.text).join('\n').slice(0,100000);
-         const candidate=paddleReadingLines(result.items||[])||raw;
+         const baseline=paddleReadingLines(result.items||[])||raw;
+         const reconstructed=paddleAccountLines(result.items||[]);
+         const candidate=reconstructed&&preferOcrQuality(assessOcrText(reconstructed,result.items||[]),assessOcrText(baseline,result.items||[]))?reconstructed:baseline;
+         report.reconstruction=report.reconstruction||{};report.reconstruction[variant]={baseline:assessOcrText(baseline).rows,accountAnchored:reconstructed?assessOcrText(reconstructed).rows:0,used:candidate!==baseline};
          const quality=assessOcrText(candidate,result.items||[]);
          report.quality[variant]=quality;
          report.variants[variant]=candidate.trim()?'Text erkannt':'kein Text erkannt';
          report.paddle=report.variants[variant];report.textBlocks=result.items?.length||0;
          if(candidate.trim()){
           // Prefer the first valid reading; replace only when it has no usable rows or the alternate reconciles sums that the first cannot.
-          const better=!primaryQuality||(!primaryQuality.valid&&quality.valid)||(quality.valid&&quality.checked>0&&!quality.issues.length&&primaryQuality.issues.length>0);
+          const better=preferOcrQuality(quality,primaryQuality);
           if(primary&&candidate!==primary)proposals.push({Hinweis:'Abweichende PaddleOCR-Modelle: Beträge mit dem Original vergleichen.',model:variant,text:candidate.slice(0,50000)});
           if(better){primary=candidate;primaryQuality=quality;report.rawPaddle=raw;report.paddleModel=variant;}
          }
@@ -1381,7 +1423,7 @@ Mit freundlichen Grüßen
         // Never combine unverified duplicate rows or silently replace disagreeing amounts.
         const firstValid=selectWegPages([primary]).length&&first.length;
         const secondValid=selectWegPages([secondary]).length&&second.length;
-        const selected=secondValid&&!firstValid?secondary:primary;
+        const selected=secondValid&&(!firstValid||preferOcrQuality(report.quality.tesseract,primaryQuality))?secondary:primary;
         report.selected=selected===primary?'PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny'):'Tesseract';
         const alternate=selected===primary?secondary:primary;
         if(primaryQuality?.signature!==report.quality.tesseract.signature)report.reviewRequired=true;
