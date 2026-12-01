@@ -1010,6 +1010,7 @@ Mit freundlichen Grüßen
      name=tokens.join(' ').replace(/^[^\p{L}\p{N}]+/u,'').replace(/\s*[?©®™_@•●▪◦*|]+$/u,'').trim();
      if(!/^\p{L}{4}/u.test(name)||!/[\p{L}\p{N})]$/u.test(name))return '';
      if(!/^[\p{L}\p{N}\p{M} .,/&()+–—-]+$/u.test(name))return '';
+     if(/^laufende Erhaltung Haus [A-Z]$/i.test(name))return name;
      const known=standardSections.filter(section=>!category||section.id===category).flatMap(section=>section.positions);
      const exact=known.find(label=>normalizedLabel(label)===normalizedLabel(name));
      if(exact)return exact;
@@ -1139,7 +1140,7 @@ Mit freundlichen Grüßen
        last=cells.length>=3?cells.at(-2).match(moneyPattern):null;
        if(!first){if(hasAmount)rejected.push(line);continue;}
        namePart=cells[0].slice(0,first.index);
-       distribution=last?(cells[1]||'').slice(0,last.index):'';
+       distribution=last?(cells[1]||'').slice(0,last.index):(cells[1]||'');
        total=first[1];share=last?.[1]||'';
       }else{
        // Tables with a currency label in the header instead of each cell.
@@ -1149,14 +1150,17 @@ Mit freundlichen Grüßen
        if(!amounts.length){if(hasAmount)rejected.push(line);continue;}
        const a=amounts[0];namePart=prefix.slice(0,a.index);distribution=prefix.slice(a.index+a[0].length);total=a[1];share=match[2];
       }
-      const key=detectKey(distribution)||detectKey(namePart)||(/\s+m[?²2]\s*$/iu.test(namePart)?'Wohnfläche':'');
+      const explicitKey=namePart.match(/\s+(?:(?:m[²2?]\s+)?Wohnfläche\s+(?:ges\.?|gesamt|\d+)|Abrechnung\s+Kalo|Mahngebühren|Wohneinheiten)\s*$/iu);
+      const sourceKey=explicitKey?.[0].trim()||'';
+      const external=/^Abrechnung\s+Kalo$/i.test(sourceKey);
+      const key=(external?'':detectKey(distribution)||detectKey(namePart))||(/\s+m[?²2]\s*$/iu.test(namePart)?'Wohnfläche':'');
       // Remove an allocation-key column at the end of the name, not words inside the actual description.
-      let name=cleanWegPositionName(namePart.replace(/\s+Objektfl(?:äche|aeche)\s+(?:(?:der\s+)?Verwaltungseinheit|gesamt)\s*$/iu,'').replace(/\s+m[?²2]\s*$/iu,'').replace(/\s+(?:m[²2^]+\s+)?Wohnfläche\s+ges\.?\s*$/i,'').replace(/\s+(?:MEA|Miteigentumsanteil(?:e|en)?|Wohnfl(?:äche|aeche|\.?)|Nutzfläche|Objektfläche|Gesamtfläche|Personentage|Personenanzahl|Personen|Stellplätze|Stellplatz|Garagen|Wohneinheit(?:en)?|Einheit(?:en)?|Verbrauch|Direktzuordnung|m²)\s*$/iu,''));
+      let name=cleanWegPositionName((explicitKey?namePart.slice(0,explicitKey.index):namePart).replace(/\s+Objektfl(?:äche|aeche)\s+(?:(?:der\s+)?Verwaltungseinheit|gesamt)\s*$/iu,'').replace(/\s+m[?²2]\s*$/iu,'').replace(/\s+(?:m[²2^]+\s+)?Wohnfläche\s+ges\.?\s*$/i,'').replace(/\s+(?:MEA|Miteigentumsanteil(?:e|en)?|Wohnfl(?:äche|aeche|\.?)|Nutzfläche|Objektfläche|Gesamtfläche|Personentage|Personenanzahl|Personen|Stellplätze|Stellplatz|Garagen|Wohneinheit(?:en)?|Einheit(?:en)?|Verbrauch|Direktzuordnung|m²)\s*$/iu,''));
       const originalName=namePart.trim();
       name=validateWegPositionName(name,category);
       if(!name){rejected.push(line);continue;}
       const n=normalizedLabel(name);
-      if(/^(?:summe|zwischensumme|ubertrag|seitenubertrag|vortrag|gesamtsumme|abrechnungssumme|saldo|gesamtbetrag|kostenumlag|kostennichtumlag)/.test(n))continue;
+      if(/^(?:summe|zwischensumme|ubertrag|seitenubertrag|vortrag|gesamtsumme|abrechnungssumme|saldo|gesamtbetrag|kostenumlag|kostennichtumlag|beitragezurrucklage)/.test(n))continue;
       if(/^(?:zinsenfestgeld|festgeldzinsen|zinsertragefestgeld)$/.test(n))name='Zinsen Festgeld';
       else if(/^(?:waschgeld|waschmaschineneinnahmen|waschmaschinengeld)$/.test(n))name='Waschgeld';
       else if(/^(?:zufuhrungzur(?:erhaltungs|instandhaltungs)rucklage|beitragezur(?:erhaltungs|instandhaltungs)?rucklage)$/.test(n))name='Zuführung zur Erhaltungsrücklage';
@@ -1165,8 +1169,8 @@ Mit freundlichen Grüßen
       const canonicalName=canonicalSection?.positions.find(label=>normalizedLabel(label)===normalizedLabel(name));if(canonicalName)name=canonicalName;
       const match=wegLabelMatch(name,category);name=match.name;
       const block=category;
-      const quantities=[...distribution.matchAll(/(?:^|\s)(\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?)(?=\s|$)/g)].map(m=>m[1]);
-      rows.push({name,originalName,suggestion:match.suggestion||'',block,key,base:quantities.length===2?quantities[0]:'',part:quantities.length===2?quantities[1]:'',total:total.replace('−','-'),share:share.replace('−','-')});
+      const quantities=[...distribution.matchAll(/(?:^|\s)(\d+(?:\.\d{3})*(?:,\d+)?)(?=\s|$)/g)].map(m=>m[1]);
+      rows.push({name,originalName,sourceKey,external,suggestion:match.suggestion||'',block,key,base:quantities.length>=1?quantities[0]:'',part:quantities.length===2?quantities[1]:'',total:total.replace('−','-'),share:share.replace('−','-')});
      }
      return rows;
     }
@@ -1417,13 +1421,13 @@ Mit freundlichen Grüßen
        if(selectedObject&&objectKeyFields.has(mapKey)&&allocationKeys.includes(item.key)&&!manual&&!uncertain){selectedObject.allocationMapping[mapKey]=item.key;selectedObject.allocationSources[mapKey]='ocr';}
        const effective=manual?selectedObject.allocationMapping[mapKey]:(!uncertain&&item.key)||selectedObject?.allocationMapping?.[mapKey]||defaultObjectKeys.get(mapKey)||'';
        const keyField=row.querySelector('.review-key');keyField.value=effective||'Objektvorgabe';
-       const reviewNeeded=conflict||uncertain||(effective&&item.key!==effective);
+       const reviewNeeded=conflict||uncertain||item.external||(effective&&item.key!==effective);
        if(reviewNeeded){conflicts++;keyField.title='Abweichender Belegschlüssel: '+(item.key||'unbekannt')+'. Bitte prüfen.';flagReviewField(keyField);}
-       row.querySelector('.review-base').value = reviewNeeded?'':item.base;
-       row.querySelector('.review-share').value = reviewNeeded?'':item.part;
+       row.querySelector('.review-base').value = item.base;
+       row.querySelector('.review-share').value = item.part;
        row.querySelector('.review-money').value = item.total;
-       row.querySelector('.review-result').value = reviewNeeded?'':item.share;
-       if(reviewNeeded)applyPositionAllocation(row);
+       row.querySelector('.review-result').value = item.share;
+       row.querySelector('.review-result').dataset.calculated='false';
        for (const [field, value] of [['key',effective],['base',row.querySelector('.review-base').value],['share',row.querySelector('.review-share').value],['result',row.querySelector('.review-result').value]]) {
         if (!value || (reviewNeeded && field!=='key')) flagReviewField(row.querySelector('.review-' + field));
        }
