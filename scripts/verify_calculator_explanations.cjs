@@ -172,9 +172,9 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
    assert((await edited.innerText()).includes('Meine eigene Einleitung'),'Information page uses the edited introduction');
    assert.equal(await edited.locator('a.nic-copy-tile').count(),2,'Saved editorial tiles are reused');
    await edited.locator('[data-nic-settlement-action="upload"]').click();
-   await edited.locator('[data-settlement]').getByRole('button',{name:'WEG-Abrechnung hochladen'}).waitFor({state:'visible'});
+   await edited.locator('[data-settlement]').getByRole('button',{name:'Daten importieren',exact:true}).waitFor({state:'visible'});
    assert.equal(await edited.locator(':scope > h2').count(),0,'The editorial title is replaced when the settlement workspace opens');
-   assert(await edited.locator('[data-settlement]').getByRole('button',{name:'WEG-Abrechnung hochladen'}).isVisible(),'Customized introduction retains the working settlement wizard');
+   assert(await edited.locator('[data-settlement]').getByRole('button',{name:'Daten importieren',exact:true}).isVisible(),'Customized introduction retains the working settlement wizard');
    assert(!(await edited.innerText()).includes('Meine eigene Einleitung'),'Editorial content stays out of the open settlement workspace');
    assert.equal(await page.evaluate(()=>window.explanationInjected),undefined,'Active HTML is removed');
    assert.equal(await page.locator('#nicContentView summary').filter({hasText:'Weiterlesen'}).count(),0);
