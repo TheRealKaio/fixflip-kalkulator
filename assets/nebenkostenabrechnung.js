@@ -957,7 +957,7 @@ Mit freundlichen Grüßen
     function validateWegPositionName(value, category) {
      let name=String(value??'').normalize('NFC').trim().replace(/\s+/gu,' ');
      // Strip detached OCR marks and allocation-unit fragments, never letters within a word.
-     name=name.replace(/^[^\p{L}\p{N}]+/u,'').trim();
+     name=cleanWegPositionName(name.replace(/^[^\p{L}\p{N}]+/u,'').trim()).replace(/\s+m\s+[?²2^]+$/iu,'').trim();
      const edgeNoise=/^(?:[^\p{L}\p{N}]+|[O0o]{1,3}|[\p{L}]\d+|\d+[\p{L}]|[\p{L}][?©®_@]+|[mM]\s*[?²2^]+)$/u;
      let tokens=name.split(' ');
      while(tokens.length>1&&edgeNoise.test(tokens[0]))tokens.shift();
@@ -1649,7 +1649,12 @@ Mit freundlichen Grüßen
      row.dataset.timeBasis=timing.basis||'';row.dataset.timeMethod=timing.method||'';
      if(timing.meter)row.dataset.meter=JSON.stringify(timing.meter);
      row.querySelector('.review-note').value=normalizeNote?(typeof timing.note==='string'?timing.note.slice(0,500):''):(timing.note||'');
-     if(timing.ocrOriginal){row.dataset.ocrOriginal=timing.ocrOriginal;row.dataset.ocrInitial=timing.ocrInitial||values[0];attachWegLabelReview(row);}
+     if(timing.ocrOriginal){
+      row.dataset.ocrOriginal=timing.ocrOriginal;row.dataset.ocrInitial=timing.ocrInitial||values[0];
+      const field=row.querySelector('.review-position');
+      if(field.value===row.dataset.ocrInitial){const clean=validateWegPositionName(cleanWegPositionName(field.value),block);if(clean){field.value=wegLabelMatch(clean,block).name;row.dataset.ocrInitial=field.value;}else if(field.value){field.value='';flagReviewField(field);}}
+      attachWegLabelReview(row);
+     }
      for(const field of flagged)if(positionFields.includes(field))flagReviewField(row.querySelector('.review-'+field));
     }
     function editArchivedSettlement(record) {
@@ -2082,7 +2087,7 @@ Mit freundlichen Grüßen
      for (const row of rows) {
       const name = row.querySelector('.review-position');
       const key = row.querySelector('.review-key');
-      name.title = name.value;
+      name.title = name.value + (row.dataset.ocrOriginal ? ' · Original im Beleg: '+row.dataset.ocrOriginal : '');
       key.title = key.selectedOptions[0]?.textContent ?? '';
      }
      const numberColumns = [
@@ -2097,7 +2102,8 @@ Mit freundlichen Grüßen
      const oldMoneyMinimum = 9 * (parseFloat(getComputedStyle(positionTable).getPropertyValue('--nic-body-font-size')) || 16) + 34;
      const oldPositionWidth = .42 * (width - Math.max(.20 * width, oldMoneyMinimum) -
       Math.max(.17 * width, oldMoneyMinimum) - 36);
-     widths[0] = Math.max(132, Math.ceil(oldPositionWidth + measure(firstInput, ['88']) - 11));
+     const positionNames=rows.map(row=>row.querySelector('.review-position').value).filter(Boolean);
+     widths[0] = Math.max(132, Math.ceil(oldPositionWidth + measure(firstInput, ['88']) - 11), Math.ceil(measure(firstInput,positionNames.length?positionNames:['Position'],'88')+70));
      widths[6] = 44;
      let widestNumberField = 0;
      for (const {index, input, sums, sample} of numberColumns) {
@@ -5581,6 +5587,7 @@ Mit freundlichen Grüßen
         gap:4px;border:1px solid var(--nic-border);border-radius:8px;padding:3px;
       }
       .position-table-stacked .review-position-row td{min-width:0;border:0}
+      .position-table-stacked .review-position-row td:first-child{grid-column:1/-1}
       .position-table-stacked .review-position-row td:not(:empty)::before{content:attr(data-label);display:block;color:var(--nic-muted);overflow-wrap:anywhere}
       .position-table-stacked :is(.subtotal-total,.subtotal-share,.grand-total,.grand-share,.section-summary-total,.section-summary-share){
         display:flex;justify-content:space-between;gap:8px;text-align:right;
