@@ -556,6 +556,12 @@ for (const amount of ['350,00', '180,00', '240,00', '300,00', '500,00']) {
  assert.ok(importedAmounts.includes(amount), 'Missing imported amount: ' + amount);
 }
 assert.ok(!importedAmounts.includes('999,00'));
+const savedOcr = await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+assert.equal(savedOcr.ocrImportAudit.imported,5);
+assert.equal(savedOcr.ocrImportAudit.total,1570);
+assert.equal(savedOcr.rows.filter(row=>row[3]?.ocrValues).length,5);
+assert.ok(savedOcr.rows.some(row=>row[3]?.ocrValues?.total==='350,00'));
+assert.equal(await page.locator('#ocrImportAudit').count(),1);
 assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
 assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
 await page.locator('.settings-gear').click();
