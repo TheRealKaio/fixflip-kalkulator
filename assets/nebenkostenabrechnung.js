@@ -1401,6 +1401,71 @@ Mit freundlichen Grüßen
      }
      return lines.map(line=>({y:line.y,text:line.boxes.sort((a,b)=>a.x-b.x).map(box=>box.text).join(' ')}));
     }
+    function structuredWegTable(items){
+     const boxes=ocrSpatialBoxes(items),norm=b=>normalizedLabel(b.text);
+     const roles=[['account',/^konto$/],['name',/^(?:bezeichnung|kostenbezeichnung|kostenart)$/],['key',/^(?:verteilerschlussel|umlageschlussel)$/],['total',/^(?:verteilungs|verteilungsrelevantebetrage|gesamtbetrag|gesamtkosten)$/],['base',/^(?:gesamtverteiler|gesamt|umlagebasis)$/],['part',/^(?:ihranteil|einzelanteil)$/],['share',/^(?:ihrbetrag|wohnungsbetrag|ihrekosten)$/]];
+     let headers;
+     for(const seed of boxes.filter(b=>roles[3][1].test(norm(b)))){
+      const near=boxes.filter(b=>Math.abs(b.y-seed.y)<=Math.max(b.h,seed.h)*3);
+      const group=roles.map(([,p])=>near.filter(b=>p.test(norm(b))).sort((a,b)=>Math.abs(a.y-seed.y)-Math.abs(b.y-seed.y))[0]);
+      if(group.every(Boolean)&&group.every((b,i)=>!i||b.cx>group[i-1].cx)){headers=group;break;}
+     }
+     if(!headers)return null;
+     const h=headers.map(b=>b.h).sort((a,b)=>a-b)[3],bottom=Math.max(...headers.map(b=>b.y+b.h/2));
+     const centers=headers.map(b=>b.cx),bounds=centers.slice(1).map((x,i)=>(centers[i]+x)/2);
+     const col=b=>{const i=bounds.findIndex(x=>b.cx<x);return i<0?6:i;};
+     const body=boxes.filter(b=>b.y>bottom+h*.25);
+     const sections=[[/^\d*nichtumlagefahigekosten$/,'nicht_umlagefaehig'],[/^\d*umlagefahigekosten$/,'umlagefaehig'],[/^zufuhrungzurerhaltungsrucklage$/,'ruecklage'],[/^einnahmen(?:undgutschriften)?$/,'einnahmen']];
+     const sums=[[/^(?:summe)?kostennichtumlag|^summenichtumlag/,'nicht_umlagefaehig'],[/^(?:summe)?kostenumlag|^summeumlag/,'umlagefaehig'],[/^beitragezurrucklage|^summeerhaltungsrucklage/,'ruecklage'],[/^summeeinnahmen/,'einnahmen'],[/^abrechnungssumme/,'all'],[/^zwischensumme/,'intermediate']];
+     const anchors=[];
+     for(const b of body){const n=norm(b),section=sections.find(([p])=>p.test(n)),sum=sums.find(([p])=>p.test(n));
+      if(section)anchors.push({b,type:'section',block:section[1]});
+      else if(sum)anchors.push({b,type:'sum',block:sum[1]});
+      else if(/^(?:verrechnetmit|abrechnungsspitze|nachrichtlich|ihrhausgeldsaldo|abrechnungssaldo)/.test(n))anchors.push({b,type:'footer'});
+      else if(col(b)===0&&/^\d{5}(?:\s|$)/.test(b.text))anchors.push({b,type:'row'});
+     }
+     if(anchors.filter(a=>a.type==='row').length<3)return null;
+     anchors.sort((a,b)=>a.b.y-b.b.y);
+     const gaps=anchors.slice(1).map((a,i)=>a.b.y-anchors[i].b.y).filter(d=>d>h*.5).sort((a,b)=>a-b);
+     const tolerance=Math.min(h*1.05,(gaps[Math.floor(gaps.length/2)]||h)*.43);
+     const groups=anchors.map(a=>({...a,cells:Array.from({length:7},()=>[])})),used=new Set(anchors.map(a=>a.b)),unassigned=[];
+     for(const g of groups)if(g.type==='row')g.cells[0].push(g.b);
+     for(const b of body){if(used.has(b))continue;
+      const nearest=groups.map(g=>({g,d:Math.abs(g.b.y-b.y)})).sort((a,b)=>a.d-b.d);
+      if(!nearest.length||nearest[0].d>tolerance||(nearest[1]&&nearest[1].d-nearest[0].d<h*.15)){if(/\d,\d{2}/.test(b.text))unassigned.push(b.text);continue;}
+      nearest[0].g.cells[col(b)].push(b);
+     }
+     const money=/^[-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}$/;
+     const numeric=/^\d+(?:\.\d{3})*(?:,\d+)?$/;
+     const read=(cell,pattern)=>{const t=cell.map(b=>b.text).join(' ').replace(/[€:=×]/g,' ').replace(/(?:m[²2?]|St\.|(?:^|\s)x(?=\s|$))/gi,' ').trim();return pattern.test(t)?t.replace('−','-'):null;};
+     const rows=[],references={},issues=[],grid=[];let block='';
+     for(const g of groups){
+      const cells=g.cells.map(c=>c.sort((a,b)=>a.x-b.x).map(b=>b.text).join(' '));
+      grid.push({type:g.type,block:g.block||block,label:g.b.text,cells,coordinates:g.cells.map(c=>c.map(b=>({x:b.x,y:b.y,right:b.right,score:b.score})))});
+      if(g.type==='section'){block=g.block;continue;}
+      if(g.type==='footer'){block='';continue;}
+      if(g.type==='sum'){const total=read(g.cells[3],money),share=read(g.cells[6],money);
+       if(total!==null&&share!==null&&g.block!=='intermediate')references[g.block]=[total,share];else if(g.block!=='intermediate')issues.push('Summenzeile nicht eindeutig: '+g.block);
+       block='';continue;}
+      if(!block)continue;
+      const originalName=cells[1],name=validateWegPositionName(originalName,block);
+      if(!name){issues.push('Kostenbezeichnung nicht eindeutig: '+cells[0]);continue;}
+      const sourceKey=cells[2],external=/Abrechnung\s+Kalo/i.test(sourceKey);
+      const key=/Wohnfl|m[²2?]/i.test(sourceKey)?'Wohnfläche':/Wohneinheit/i.test(sourceKey)?'Wohneinheit':/MEA|Miteigentumsanteil/i.test(sourceKey)?'MEA':/Direktzuordnung/i.test(sourceKey)?'Direktzuordnung':'';
+      const total=read(g.cells[3],money),share=read(g.cells[6],money),base=read(g.cells[4],numeric),part=read(g.cells[5],numeric);
+      const unresolved=total===null||share===null&&cells[6].replace(/[€\s]/g,'')!==''||base===null&&!!cells[4].replace(/[€:\s]/g,'')||part===null&&!!cells[5].replace(/[€=\s]/g,'');
+      if(unresolved)issues.push('Zellen prüfen: '+cells[0]+' '+name);
+      const match=wegLabelMatch(name,block);
+      rows.push({name:match.name,originalName,sourceKey,external,suggestion:match.suggestion||'',block,key,base:base??'',part:part??'',total:total??'',share:share??'',account:cells[0],sourceCells:cells,unresolved});
+     }
+     if(!rows.length)return null;
+     for(const [section,values] of Object.entries(references))for(const [i,field] of ['total','share'].entries()){
+      const actual=rows.filter(r=>section==='all'||r.block===section).reduce((sum,r)=>sum+Math.round(parseGermanNumber(r[field])*100),0);
+      if(actual!==Math.round(parseGermanNumber(values[i])*100))issues.push('Summenabweichung '+section+' '+field);
+     }
+     if(!references.all)issues.push('Endsumme nicht eindeutig');
+     return {rows,references,issues,grid,unassigned,columns:roles.map(([role],i)=>({role,center:centers[i]})),method:'Tabellenzellen'};
+    }
     function paddleAccountLines(items){
      const boxes=ocrSpatialBoxes(items);
      const accounts=boxes.filter(b=>/^\d{5}(?:\s|$)/.test(b.text));
@@ -1448,7 +1513,7 @@ Mit freundlichen Grüßen
      // Yield to the browser so the first status is painted before PDF decoding begins.
      await new Promise(resolve=>setTimeout(resolve,0));
      let worker, pdfjs;
-     const pages = [], pageStarts=[], recognitionLog=[];
+     const pages = [], pageStarts=[], recognitionLog=[],pageTables=new Map();
      const fileInfo=files.map(f=>f.name+' ('+f.size+' Bytes, '+(f.type||'unbekannter Dateityp')+')').join('; ');
      ocrImportAudit={phase:'Datei angenommen',fileInfo,recognitionLog,imported:0,rejected:[],conflicts:0,total:0,share:0};renderOcrImportAudit();saveDraft(notes,'');
      try {
@@ -1468,6 +1533,7 @@ Mit freundlichen Grüßen
          report.variants[variant]='Bild wird erkannt';renderOcrImportAudit();
          const [result]=await ocrDeadline(engine.predict(image,{textRecScoreThresh:0.3}),90000,model+' Bilderkennung');
          const raw=(result.items||[]).map(item=>item.text).join('\n').slice(0,100000);
+         const table=structuredWegTable(result.items||[]);if(table){report.tables=report.tables||{};report.tables[variant]=table;}
          const baseline=paddleReadingLines(result.items||[])||raw;
          const reconstructed=paddleAccountLines(result.items||[]);
          const candidate=reconstructed&&preferOcrQuality(assessOcrText(reconstructed,result.items||[]),assessOcrText(baseline,result.items||[]))?reconstructed:baseline;
@@ -1508,6 +1574,8 @@ Mit freundlichen Grüßen
         const firstValid=selectWegPages([primary]).length&&first.length;
         const secondValid=selectWegPages([secondary]).length&&second.length;
         let selected=secondValid&&(!firstValid||preferOcrQuality(report.quality.tesseract,primaryQuality))?secondary:primary;
+        const structuredTable=Object.values(report.tables||{}).sort((a,b)=>a.issues.length-b.issues.length||b.rows.length-a.rows.length)[0];
+        if(structuredTable){pageTables.set(pages.length,structuredTable);report.selected='Tabellenzellen';report.reviewRequired=!!structuredTable.issues.length;return primary||plain;}
         const reconciled=reconcileOcrReadings(primary,plain);
         if(reconciled){report.quality.reconciled=assessOcrText(reconciled);selected=reconciled;}
         report.selected=reconciled?'PaddleOCR + Tesseract (Summenabgleich)':selected===primary?'PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny'):'Tesseract';
@@ -1579,8 +1647,9 @@ Mit freundlichen Grüßen
       const rawText=pages.join('\n\n').slice(0,200000);
       const recognized=selectedPages.map((p,i)=>(i&& (p.index!==selectedPages[i-1].index+1||pageStarts.includes(p.index))?'\nNIC_DOCUMENT_BOUNDARY\n':'')+p.text).join('\n\n');
       if(!selectedPages.length){ocrImportAudit={phase:'Keine Einzelabrechnung erkannt',fileInfo,rawText,recognitionLog,imported:0,rejected:pages.flatMap(page=>page.split(/\r?\n/).filter(line=>/\d,\d{2}/.test(line))),conflicts:0,total:0,share:0};renderOcrImportAudit();if(!saveDraft(notes,'')){importStatus.textContent=notes.textContent;return;}importStatus.textContent='Keine eindeutig erkennbare Einzelabrechnung gefunden. Bitte die relevanten Seiten mit Überschrift hochladen.';return;}
-      const rejectedNames=[];
-      const extracted = extractRows(recognized,rejectedNames);
+      const rejectedNames=[],extracted=[];
+      let textBatch=[];const flushText=()=>{if(textBatch.length){extracted.push(...extractRows(textBatch.join('\n'),rejectedNames));textBatch=[];}};
+      for(const p of selectedPages){const table=pageTables.get(p.index);if(table){flushText();extracted.push(...table.rows);rejectedNames.push(...table.unassigned);}else{if(textBatch.length&&pageStarts.includes(p.index))flushText();textBatch.push(p.text);}}flushText();
       const units = Array.from(new Set([...recognized.matchAll(/(?:Wohnungsnummer|Einheit)\s*:\s*([^\n]+)/gi)].map(match => match[1].trim())));
       if (units.length > 1) {
        importStatus.textContent = 'Mehrere unterschiedliche Wohnungsangaben erkannt. Bitte nur die Seiten einer Wohnung gemeinsam einlesen.';
@@ -1616,7 +1685,7 @@ Mit freundlichen Grüßen
        if(selectedObject&&objectKeyFields.has(mapKey)&&allocationKeys.includes(item.key)&&!manual&&!uncertain){selectedObject.allocationMapping[mapKey]=item.key;selectedObject.allocationSources[mapKey]='ocr';}
        const effective=manual?selectedObject.allocationMapping[mapKey]:(!uncertain&&item.key)||selectedObject?.allocationMapping?.[mapKey]||defaultObjectKeys.get(mapKey)||'';
        const keyField=row.querySelector('.review-key');keyField.value=effective||'Objektvorgabe';
-       const reviewNeeded=conflict||uncertain||item.external||(effective&&item.key!==effective);
+       const reviewNeeded=conflict||uncertain||item.external||item.unresolved||(effective&&item.key!==effective);
        if(reviewNeeded){conflicts++;keyField.title='Abweichender Belegschlüssel: '+(item.key||'unbekannt')+'. Bitte prüfen.';flagReviewField(keyField);}
        row.querySelector('.review-base').value = item.base;
        row.querySelector('.review-share').value = item.part;
