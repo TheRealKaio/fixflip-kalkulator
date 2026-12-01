@@ -12,11 +12,13 @@ const fs=require('node:fs');
   try{
   page.on('pageerror',e=>console.log('Page error:',e.message));
   page.on('requestfailed',r=>console.log('Network failure:',new URL(r.url()).hostname,r.failure()?.errorText));
-  const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8').replace('    const paddleEnginePromises=new Map();','    window.__ocrRegression={reconcileOcrReadings,assessOcrText,paddleAccountLines,extractRows}; const paddleEnginePromises=new Map();');
+  const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8').replace('    const paddleEnginePromises=new Map();','    window.__ocrRegression={reconcileOcrReadings,assessOcrText,paddleAccountLines,extractRows,structuredWegTable,ocrCatalogMatch,ocrKeyRole}; const paddleEnginePromises=new Map();');
   await page.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script>'}));
   await page.goto('http://localhost/nebenkostenabrechnung/');
   // Exercise shifted amounts and subtotal contamination without storing private source data.
   if(device==='desktop'){
+   await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+   await page.waitForFunction(()=>!!window.__ocrRegression,null,{timeout:15000});
    const result=await page.evaluate(()=>{
     const api=window.__ocrRegression;
     const a=['Einzelabrechnung','Umlagefähige Kosten',
@@ -55,6 +57,7 @@ const fs=require('node:fs');
    for(let i=0;i<6;i++)assert.ok(result.spatial.split('\n').some(line=>line.includes('Testposition '+i+' '+(i+1)+',00 € '+(i+11)+',00 €')),'Tilted cells must stay in their row');
    assert.ok(result.spatial.includes('Kosten umlagefähig 21,00 € 81,00 €'));
    console.log('OCR GEOMETRY AND CROSS-READING REGRESSION PASSED');
+   await page.goto('http://localhost/nebenkostenabrechnung/');
   }
   const img=await page.evaluate(()=>{
    const c=document.createElement('canvas');c.width=1800;c.height=1000;
