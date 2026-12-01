@@ -313,13 +313,24 @@ Mit freundlichen Grüßen
   }
 
   function initialize(root) {
-    root.addEventListener('toggle', event => {
-      const group = event.target;
-      if (!group.matches?.('#abrechnung [data-panel="1"] details.billing-group') || !group.open) return;
-      for (const other of root.querySelectorAll('#abrechnung [data-panel="1"] details.billing-group[open]')) {
-        if (other !== group && !other.contains(group) && !group.contains(other)) other.open = false;
-      }
-    }, true);
+    const detailsPanel = root.querySelector('#abrechnung [data-panel="1"]');
+    const detailsGroups = [...detailsPanel.querySelectorAll('details')].filter(group =>
+      !group.parentElement.closest('details'));
+    // Native details grouping closes the previous section synchronously, including
+    // when a contact return or validation opens a section programmatically.
+    for (const group of detailsGroups) {
+      group.setAttribute('name', 'nic-settlement-details');
+      group.addEventListener('toggle', () => {
+        if (!group.open) return;
+        for (const other of detailsGroups) if (other !== group) other.open = false;
+      });
+    }
+    detailsPanel.addEventListener('click', event => {
+      const summary = event.target.closest('summary');
+      const group = summary?.parentElement;
+      if (!detailsGroups.includes(group) || group.open) return;
+      for (const other of detailsGroups) if (other !== group) other.open = false;
+    });
     const previewOverlay=root.getElementById('printPreview');
     const tabs = root.querySelector('.tabs');
     const pageButtons = [...tabs.querySelectorAll('[data-page]')];
