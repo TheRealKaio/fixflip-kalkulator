@@ -313,6 +313,13 @@ Mit freundlichen Grüßen
   }
 
   function initialize(root) {
+    root.addEventListener('toggle', event => {
+      const group = event.target;
+      if (!group.matches?.('#abrechnung [data-panel="1"] details.billing-group') || !group.open) return;
+      for (const other of root.querySelectorAll('#abrechnung [data-panel="1"] details.billing-group[open]')) {
+        if (other !== group && !other.contains(group) && !group.contains(other)) other.open = false;
+      }
+    }, true);
     const previewOverlay=root.getElementById('printPreview');
     const tabs = root.querySelector('.tabs');
     const pageButtons = [...tabs.querySelectorAll('[data-page]')];
@@ -660,6 +667,9 @@ Mit freundlichen Grüßen
     function setPositionSectionExpanded(sectionId, expanded){
      const body=root.getElementById('positionTemplateBody');
      if(!body)return;
+     if(expanded) for(const section of standardSections) {
+      if(section.id!==sectionId) setPositionSectionExpanded(section.id,false);
+     }
      body.classList.toggle('collapsed-'+sectionId,!expanded);
      const toggle=body.querySelector('[data-toggle-position-section="'+sectionId+'"]');
      if(toggle)toggle.setAttribute('aria-expanded',String(expanded));
@@ -5600,10 +5610,26 @@ Mit freundlichen Grüßen
       #abrechnung [data-panel="1"] .billing-group{background:#fff}
       #abrechnung [data-panel="1"] .billing-group[open]{background:var(--nic-settlement-surface)}
       #abrechnung [data-panel="2"] .position-section-toggle[aria-expanded="true"]{background:var(--nic-settlement-surface)}
-      @media (hover:hover){
-        #abrechnung [data-panel="1"] .billing-group:not([open]):has(> summary:hover),
-        #abrechnung [data-panel="2"] .position-section-toggle:hover{background:var(--nic-settlement-surface)}
-      }
+      #abrechnung [data-panel="1"] .billing-group:not([open]) > summary,
+      #abrechnung [data-panel="2"] .position-section-toggle[aria-expanded="false"]{background:#fff}
+      #abrechnung [data-panel="2"] .position-table{border-spacing:0}
+      #abrechnung [data-panel="2"] .position-table .group-row td{border-radius:12px}
+      #abrechnung [data-panel="2"] .position-table .group-row:has([aria-expanded="true"]) td{background:var(--nic-settlement-surface);border-radius:12px 12px 0 0;box-shadow:none}
+      #abrechnung [data-panel="2"] .position-table .group-row:has([aria-expanded="true"]) .position-section-toggle{border-radius:12px 12px 0 0}
+      #abrechnung [data-panel="2"] .position-table :is(.review-position-row,.subtotal-row:not(.grand-total-row),.add-row){background:var(--nic-settlement-surface)}
+      #abrechnung [data-panel="2"] .position-table :is(.review-position-row,.subtotal-row:not(.grand-total-row),.add-row) td{background:transparent}
+      #abrechnung [data-panel="2"] .position-table .add-row{border-radius:0 0 12px 12px}
+      #abrechnung [data-panel="2"] .position-table .add-row td{border-radius:0 0 12px 12px;background:var(--nic-settlement-surface);padding-bottom:10px}
+      #abrechnung [data-panel="2"] .position-table .group-row:not(:first-child) td{border-top:10px solid #fff}
+      #abrechnung [data-panel="2"] .position-table .review-input,
+      #abrechnung [data-panel="1"] .billing-group :is(input:not([type=checkbox],[type=radio]),select,textarea){background-color:#fff}
+      #abrechnung #unitReviewTable:not(.position-table-stacked) .review-position-row td.position-action-cell{vertical-align:top}
+      #abrechnung #unitReviewTable:not(.position-table-stacked) .review-position-row td:not(.position-action-cell){vertical-align:top}
+      #abrechnung [data-panel="2"] .position-table-stacked tr:not(.group-row):not(.grand-total-row){margin-bottom:0}
+      #abrechnung [data-panel="2"] .position-table-stacked .group-row:has([aria-expanded="true"]){margin-bottom:0}
+      #abrechnung [data-panel="2"] .position-table-stacked .review-position-row{border-radius:0}
+      #abrechnung [data-panel="2"] .position-table-stacked .add-row{margin-bottom:10px}
+
       .position-table .subtotal-row td:first-child{border-radius:12px 0 0 12px}
       .position-table .subtotal-row td:last-child{border-radius:0 12px 12px 0}
       .position-balance-panel{border-radius:12px;background:var(--nic-settlement-surface);padding:10px 12px;margin-block:10px}
