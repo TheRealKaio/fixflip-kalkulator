@@ -1197,7 +1197,7 @@ Mit freundlichen Grüßen
      const intake=byId('uploadSelection');
      let intakeLog=byId('ocrIntakeLog');
      if(!intakeLog&&intake){intakeLog=document.createElement('details');intakeLog.id='ocrIntakeLog';intake.after(intakeLog);}
-     if(intakeLog){intakeLog.hidden=!ocrImportAudit;intakeLog.replaceChildren();if(ocrImportAudit){const heading=document.createElement('summary');heading.textContent='Importprotokoll · '+(ocrImportAudit.phase||'abgeschlossen');const body=document.createElement('p');body.textContent=[ocrImportAudit.fileInfo||'',ocrImportAudit.error||'',...(ocrImportAudit.recognitionLog||[]).map((e,i)=>'Bild '+(i+1)+': PaddleOCR – '+e.paddle+'; Tesseract – '+e.tesseract+'; übernommen: '+e.selected),ocrImportAudit.imported+' Positionen übernommen'].filter(Boolean).join(' | ');intakeLog.append(heading,body);intakeLog.open=true;
+     if(intakeLog){intakeLog.hidden=!ocrImportAudit;intakeLog.replaceChildren();if(ocrImportAudit){const heading=document.createElement('summary');heading.textContent='Importprotokoll · '+(ocrImportAudit.phase||'abgeschlossen');const body=document.createElement('p');body.textContent=[ocrImportAudit.fileInfo||'',ocrImportAudit.error||'',...(ocrImportAudit.recognitionLog||[]).map((e,i)=>'Bild '+(i+1)+': PaddleOCR – '+e.paddle+'; Modelle: '+JSON.stringify(e.variants||{})+'; Tesseract – '+e.tesseract+'; übernommen: '+e.selected),ocrImportAudit.imported+' Positionen übernommen'].filter(Boolean).join(' | ');intakeLog.append(heading,body);intakeLog.open=true;
       const raw=ocrImportAudit.rawText||(ocrImportAudit.recognitionLog||[]).map(e=>[e.rawPaddle,e.rawTesseract].filter(Boolean).join('\n\n')).join('\n\n')||'Kein Text von den Erkennungssystemen zurückgegeben.';
       if(raw){const output=document.createElement('textarea');output.readOnly=true;output.value=raw;output.setAttribute('aria-label','Vollständiger erkannter Belegtext');output.style.cssText='display:block;width:100%;box-sizing:border-box;min-height:220px;max-height:400px;overflow:auto;white-space:pre-wrap;font-size:13px';intakeLog.append(output);const download=document.createElement('button');download.type='button';download.className='btn';download.textContent='Importprotokoll herunterladen';download.onclick=()=>{const url=URL.createObjectURL(new Blob([body.textContent+'\n\n'+raw],{type:'text/plain;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='Importprotokoll.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};intakeLog.append(download);}}}
      let detail=byId('ocrImportAudit');
@@ -1205,7 +1205,7 @@ Mit freundlichen Grüßen
      detail.replaceChildren();detail.hidden=!ocrImportAudit;if(!ocrImportAudit)return;
      const summary=document.createElement('summary');summary.textContent=ocrImportAudit.imported+' Positionen übernommen · '+ocrImportAudit.rejected.length+' nicht zugeordnete Betragszeilen · '+ocrImportAudit.conflicts+' Schlüsselkonflikte';detail.append(summary);
      const info=document.createElement('p');info.textContent='Erkannte Gesamtbeträge (nur übernommene Zeilen): '+germanMoney(ocrImportAudit.total)+' · Ihr Betrag laut Beleg: '+germanMoney(ocrImportAudit.share)+'. Bitte mit den Abschnittssummen im Original vergleichen.';detail.append(info);
-     if(ocrImportAudit.recognitionLog?.length){const log=document.createElement('p');log.textContent=ocrImportAudit.recognitionLog.map((entry,i)=>'Bild '+(i+1)+': PaddleOCR – '+entry.paddle+'; Tesseract – '+entry.tesseract+'; übernommen: '+entry.selected).join(' | ');detail.append(log);}
+     if(ocrImportAudit.recognitionLog?.length){const log=document.createElement('p');log.textContent=ocrImportAudit.recognitionLog.map((entry,i)=>'Bild '+(i+1)+': PaddleOCR – '+entry.paddle+'; Modelle: '+JSON.stringify(entry.variants||{})+'; Tesseract – '+entry.tesseract+'; übernommen: '+entry.selected).join(' | ');detail.append(log);}
      const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.style.overflowWrap='anywhere';pre.textContent=ocrImportAudit.rejected.join('\n');detail.append(pre);
      if(ocrImportAudit.proposals?.length){const ai=document.createElement('details');const heading=document.createElement('summary');heading.textContent='KI-Zweitprüfung · nur Vorschläge, keine automatische Buchung';const body=document.createElement('pre');body.style.whiteSpace='pre-wrap';body.style.overflowWrap='anywhere';body.textContent=JSON.stringify(ocrImportAudit.proposals,null,2);ai.append(heading,body);detail.append(ai);}
     }
@@ -1253,14 +1253,15 @@ Mit freundlichen Grüßen
     ocrText.style.marginBottom = '20px';
     importStatus.after(ocrText);
     // Browser-only OCR: pinned official SDK; ONNX Runtime Web is its inference backend.
-    let paddleEnginePromise;
+    const paddleEnginePromises=new Map();
     function ocrDeadline(promise,ms,label){let timer;return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' – Zeitlimit erreicht')),ms);})]).finally(()=>clearTimeout(timer));}
-    function loadPaddleEngine(){
-     if(!paddleEnginePromise)paddleEnginePromise=import('https://cdn.jsdelivr.net/npm/@paddleocr/paddleocr-js@0.4.2/+esm').then(({PaddleOCR})=>PaddleOCR.create({
-      textDetectionModelName:'PP-OCRv6_tiny_det',textRecognitionModelName:'PP-OCRv6_tiny_rec',
+    function loadPaddleEngine(variant){
+     if(!['small','tiny'].includes(variant))throw new Error('Unbekanntes OCR-Modell');
+     if(!paddleEnginePromises.has(variant))paddleEnginePromises.set(variant,import('https://cdn.jsdelivr.net/npm/@paddleocr/paddleocr-js@0.4.2/+esm').then(({PaddleOCR})=>PaddleOCR.create({
+      textDetectionModelName:'PP-OCRv6_'+variant+'_det',textRecognitionModelName:'PP-OCRv6_'+variant+'_rec',
       ortOptions:{backend:'wasm',numThreads:1,wasmPaths:'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.3/dist/'}
-     })).catch(error=>{paddleEnginePromise=null;throw error;});
-     return paddleEnginePromise;
+     })).catch(error=>{paddleEnginePromises.delete(variant);throw error;}));
+     return paddleEnginePromises.get(variant);
     }
     function paddleReadingLines(items){
      const boxes=items.filter(item=>typeof item.text==='string'&&item.text.trim()&&Array.isArray(item.poly)&&item.poly.length>=4)
@@ -1299,29 +1300,32 @@ Mit freundlichen Grüßen
      const fileInfo=files.map(f=>f.name+' ('+f.size+' Bytes, '+(f.type||'unbekannter Dateityp')+')').join('; ');
      ocrImportAudit={phase:'Datei angenommen',fileInfo,recognitionLog,imported:0,rejected:[],conflicts:0,total:0,share:0};renderOcrImportAudit();saveDraft(notes,'');
      try {
-      let paddleFailed=false;
+      const failedPaddleVariants=new Set();
       const recognize = async image => {
        // Decode the original file once, including browser-supported photo formats, and limit pixel memory.
        if(image instanceof Blob){const url=URL.createObjectURL(image);try{const decoded=new Image();decoded.src=url;await ocrDeadline(decoded.decode(),15000,'Bilddekodierung');const factor=Math.min(1,3200/Math.max(decoded.naturalWidth,decoded.naturalHeight));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(decoded.naturalWidth*factor));canvas.height=Math.max(1,Math.round(decoded.naturalHeight*factor));canvas.getContext('2d').drawImage(decoded,0,0,canvas.width,canvas.height);image=canvas;}finally{URL.revokeObjectURL(url);}}
        let primary='',uncertain=true;
-       const report={primary:'PaddleOCR / ONNX',paddle:'nicht ausgeführt',tesseract:'nicht ausgeführt',selected:'offen'};recognitionLog.push(report);
-       if(!paddleFailed){
+       const report={primary:'PaddleOCR / ONNX',paddle:'nicht ausgeführt',variants:{},tesseract:'nicht ausgeführt',selected:'offen'};recognitionLog.push(report);
+       for(const variant of ['small','tiny']){
+        if(failedPaddleVariants.has(variant)){report.variants[variant]='nach vorherigem Fehler übersprungen';continue;}
+        const model='PaddleOCR '+(variant==='small'?'Small':'Tiny');
         try{
-         importStatus.textContent='PaddleOCR · KI-Texterkennung im Browser …';
-         report.paddle='Modell wird geladen';renderOcrImportAudit();
-         const engine=await ocrDeadline(loadPaddleEngine(),90000,'PaddleOCR Modell');
-         report.paddle='Bild wird erkannt';renderOcrImportAudit();
-         const [result]=await ocrDeadline(engine.predict(image,{textRecScoreThresh:0.3}),90000,'PaddleOCR Bilderkennung');
-         primary=paddleReadingLines(result.items||[]);
-         report.rawPaddle=(result.items||[]).map(item=>item.text).join('\n').slice(0,100000);
-         if(!primary.trim())primary=report.rawPaddle;
-         report.paddle=primary.trim()?'Text erkannt':'kein Text erkannt';report.textBlocks=result.items?.length||0;renderOcrImportAudit();saveDraft(notes,'');
+         importStatus.textContent=model+' · KI-Texterkennung im Browser …';
+         report.variants[variant]='Modell wird geladen';report.paddle=model+' wird geladen';renderOcrImportAudit();
+         const engine=await ocrDeadline(loadPaddleEngine(variant),90000,model+' Modell');
+         report.variants[variant]='Bild wird erkannt';renderOcrImportAudit();
+         const [result]=await ocrDeadline(engine.predict(image,{textRecScoreThresh:0.3}),90000,model+' Bilderkennung');
+         const raw=(result.items||[]).map(item=>item.text).join('\n').slice(0,100000);
+         primary=paddleReadingLines(result.items||[])||raw;
+         report.rawPaddle=raw;report.paddleModel=variant;
+         report.paddle=primary.trim()?'Text erkannt':'kein Text erkannt';report.variants[variant]=report.paddle;report.textBlocks=result.items?.length||0;renderOcrImportAudit();saveDraft(notes,'');
+         if(!primary.trim())continue;
          const rejected=[];
          const rows=extractRows(primary,rejected);
          uncertain=!selectWegPages([primary]).length||!rows.length||rejected.length>0||(result.items||[]).some(item=>Number(item.score)<0.8);
-         if(!uncertain){report.selected='PaddleOCR';return primary;}
-        }catch(error){paddleFailed=true;report.paddle='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);renderOcrImportAudit();}
-       }else{report.paddle='nach vorherigem Fehler übersprungen';
+         // Small is preferred; Tiny is only a technical fallback, not an accuracy replacement.
+         break;
+        }catch(error){failedPaddleVariants.add(variant);report.variants[variant]='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);report.paddle=report.variants[variant];renderOcrImportAudit();saveDraft(notes,'');}
        }
        try{
         importStatus.textContent='Tesseract · alternative Texterkennung im Browser …';
@@ -1343,12 +1347,12 @@ Mit freundlichen Grüßen
         // Never combine unverified duplicate rows or silently replace disagreeing amounts.
         const firstValid=selectWegPages([primary]).length&&first.length;
         const secondValid=selectWegPages([secondary]).length&&second.length;
-        const selected=secondValid&&(!firstValid||second.length>first.length)?secondary:primary;
-        report.selected=selected===primary?'PaddleOCR':'Tesseract';
+        const selected=secondValid&&!firstValid?secondary:primary;
+        report.selected=selected===primary?'PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny'):'Tesseract';
         const alternate=selected===primary?secondary:primary;
         if(alternate.trim()&&alternate.trim()!==selected.trim())proposals.push({Hinweis:'Abweichende OCR-Zweitlesung: mit dem Original vergleichen.',text:alternate.slice(0,50000)});
         return selected;
-       }catch(error){report.tesseract='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);renderOcrImportAudit();if(primary){report.selected='PaddleOCR';return primary;}throw error;}
+       }catch(error){report.tesseract='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);renderOcrImportAudit();if(primary){report.selected='PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny');return primary;}throw error;}
       };
       const endpoint = window.nicWegImportEndpoint;
       const proposals = [];
