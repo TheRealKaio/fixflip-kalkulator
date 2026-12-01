@@ -560,7 +560,7 @@ Mit freundlichen Grüßen
        event.preventDefault();
        select(list.children[active]);
       } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-       if (list.hidden) show();
+       if (list.hidden) show(true);
        if (list.hidden) return;
        event.preventDefault();
        list.children[active]?.setAttribute('aria-selected', 'false');
