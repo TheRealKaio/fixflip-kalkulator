@@ -521,6 +521,9 @@ await page.locator('#wegUploadInput').setInputFiles({
  name:'beleg.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
 });
 await page.getByText('Keine eindeutig erkennbare Einzelabrechnung gefunden.',{exact:false}).waitFor();
+assert.equal(await page.locator('#ocrIntakeLog textarea').inputValue(),'Heizkostenabrechnung\nKeine Einzelabrechnung');
+assert.equal(await page.locator('#ocrIntakeLog').getByRole('button',{name:'Importprotokoll herunterladen'}).isVisible(),true);
+assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).ocrImportAudit.rawText),'Heizkostenabrechnung\nKeine Einzelabrechnung');
 assert.equal(await page.locator('.review-position-row').count(),0);
 assert.equal(await page.locator('.wizard-step.completed').count(),0);
 await page.unroute('http://localhost/ocr-test');
