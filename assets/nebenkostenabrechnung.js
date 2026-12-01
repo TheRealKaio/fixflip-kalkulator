@@ -1197,7 +1197,8 @@ Mit freundlichen Grüßen
      const intake=byId('uploadSelection');
      let intakeLog=byId('ocrIntakeLog');
      if(!intakeLog&&intake){intakeLog=document.createElement('details');intakeLog.id='ocrIntakeLog';intake.after(intakeLog);}
-     if(intakeLog){intakeLog.hidden=!ocrImportAudit;intakeLog.replaceChildren();if(ocrImportAudit){const heading=document.createElement('summary');heading.textContent='Importprotokoll · '+(ocrImportAudit.phase||'abgeschlossen');const body=document.createElement('p');body.textContent=[ocrImportAudit.fileInfo||'',ocrImportAudit.error||'',...(ocrImportAudit.recognitionLog||[]).map((e,i)=>'Bild '+(i+1)+': PaddleOCR – '+e.paddle+'; Modelle: '+JSON.stringify(e.variants||{})+'; Tesseract – '+e.tesseract+'; übernommen: '+e.selected),ocrImportAudit.imported+' Positionen übernommen'].filter(Boolean).join(' | ');intakeLog.append(heading,body);intakeLog.open=true;
+     if(intakeLog){intakeLog.hidden=!ocrImportAudit;intakeLog.replaceChildren();if(ocrImportAudit){const heading=document.createElement('summary');heading.textContent='Importprotokoll · '+(ocrImportAudit.phase||'abgeschlossen');const body=document.createElement('p');body.textContent=[ocrImportAudit.fileInfo||'',ocrImportAudit.error||'',...(ocrImportAudit.recognitionLog||[]).map((e,i)=>'Bild '+(i+1)+': PaddleOCR – '+e.paddle+'; Gerät: '+(e.device||'unbekannt')+'; Reihenfolge: '+(e.order||[]).join(' → ')+'; Modelle: '+JSON.stringify(e.variants||{})+'; Tesseract – '+e.tesseract+'; übernommen: '+e.selected),ocrImportAudit.imported+' Positionen übernommen'].filter(Boolean).join(' | ');intakeLog.append(heading,body);intakeLog.open=true;
+      const qualityText=(ocrImportAudit.recognitionLog||[]).map(e=>Object.entries(e.quality||{}).map(([m,q])=>m+': '+q.rows+' Positionen, '+q.checked+' Summen geprüft, '+(q.issues.join('; ')||'keine Auffälligkeiten')).join(' | ')).filter(Boolean).join('\n');if(qualityText){const p=document.createElement('p');p.textContent=qualityText;intakeLog.append(p);body.textContent+=' | '+qualityText;}
       const raw=ocrImportAudit.rawText||(ocrImportAudit.recognitionLog||[]).map(e=>[e.rawPaddle,e.rawTesseract].filter(Boolean).join('\n\n')).join('\n\n')||'Kein Text von den Erkennungssystemen zurückgegeben.';
       if(raw){const output=document.createElement('textarea');output.readOnly=true;output.value=raw;output.setAttribute('aria-label','Vollständiger erkannter Belegtext');output.style.cssText='display:block;width:100%;box-sizing:border-box;min-height:220px;max-height:400px;overflow:auto;white-space:pre-wrap;font-size:13px';intakeLog.append(output);const download=document.createElement('button');download.type='button';download.className='btn';download.textContent='Importprotokoll herunterladen';download.onclick=()=>{const url=URL.createObjectURL(new Blob([body.textContent+'\n\n'+raw],{type:'text/plain;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='Importprotokoll.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};intakeLog.append(download);}}}
      let detail=byId('ocrImportAudit');
@@ -1253,6 +1254,34 @@ Mit freundlichen Grüßen
     ocrText.style.marginBottom = '20px';
     importStatus.after(ocrText);
     // Browser-only OCR: pinned official SDK; ONNX Runtime Web is its inference backend.
+    function ocrDeviceProfile(){
+     const mobile=/iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent)||navigator.userAgentData?.mobile===true||((navigator.maxTouchPoints||0)>0&&Math.min(screen.width,screen.height)<=600);
+     return {device:mobile?'smartphone':'desktop',order:mobile?['tiny','small']:['small','tiny']};
+    }
+    function assessOcrText(text,items=[]){
+     const rejected=[],rows=extractRows(text,rejected),issues=[];
+     if(!selectWegPages([text]).length)issues.push('Einzelabrechnung nicht eindeutig');
+     if(!rows.length)issues.push('Keine Kostenpositionen');
+     if(rejected.length)issues.push('Nicht zugeordnete Betragszeilen: '+rejected.length);
+     if(rows.some(r=>!r.key&&!r.external))issues.push('Verteilerschlüssel fehlen');
+     if(items.some(i=>Number.isFinite(Number(i.score))&&Number(i.score)<0.8))issues.push('Niedrige Erkennungssicherheit');
+     const patterns=[[/^(?:summe )?kosten nicht umlag|^summe nicht umlag/i,'nicht_umlagefaehig'],[/^(?:summe )?kosten umlag|^summe umlag/i,'umlagefaehig'],[/^summe (?:erhaltungsrücklage|zuführung)|^beiträge zur rücklage/i,'ruecklage'],[/^summe einnahmen/i,'einnahmen'],[/^abrechnungssumme\b/i,'all']];
+     let checked=0;
+     for(const line of text.split(/\r?\n/)){
+      const match=patterns.find(([p])=>p.test(line.trim()));if(!match)continue;
+      const amounts=[...line.matchAll(/(?<![\d.,])([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})(?![\d.,])/g)];
+      if(amounts.length!==2)continue;
+      const group=rows.filter(r=>match[1]==='all'||r.block===match[1]);
+      checked++;
+      for(const [index,field] of ['total','share'].entries()){
+       const expected=Math.round(parseGermanNumber(amounts[index][1].replace('−','-'))*100);
+       const actual=group.reduce((sum,row)=>sum+Math.round(parseGermanNumber(row[field])*100),0);
+       if(!Number.isFinite(expected)||!Number.isFinite(actual)||Math.abs(expected-actual)>1)issues.push('Summenabweichung '+match[1]+' '+field);
+      }
+     }
+     if(!checked)issues.push('Keine eindeutige Belegsumme zum Abgleich');
+     return {rows:rows.length,checked,issues,valid:selectWegPages([text]).length>0&&rows.length>0,signature:JSON.stringify(rows.map(r=>[r.block,r.name,r.total,r.share,r.key,r.base,r.part]))};
+    }
     const paddleEnginePromises=new Map();
     function ocrDeadline(promise,ms,label){let timer;return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' – Zeitlimit erreicht')),ms);})]).finally(()=>clearTimeout(timer));}
     function loadPaddleEngine(variant){
@@ -1300,13 +1329,13 @@ Mit freundlichen Grüßen
      const fileInfo=files.map(f=>f.name+' ('+f.size+' Bytes, '+(f.type||'unbekannter Dateityp')+')').join('; ');
      ocrImportAudit={phase:'Datei angenommen',fileInfo,recognitionLog,imported:0,rejected:[],conflicts:0,total:0,share:0};renderOcrImportAudit();saveDraft(notes,'');
      try {
-      const failedPaddleVariants=new Set();
+      const failedPaddleVariants=new Set(),deviceProfile=ocrDeviceProfile();
       const recognize = async image => {
        // Decode the original file once, including browser-supported photo formats, and limit pixel memory.
        if(image instanceof Blob){const url=URL.createObjectURL(image);try{const decoded=new Image();decoded.src=url;await ocrDeadline(decoded.decode(),15000,'Bilddekodierung');const factor=Math.min(1,3200/Math.max(decoded.naturalWidth,decoded.naturalHeight));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(decoded.naturalWidth*factor));canvas.height=Math.max(1,Math.round(decoded.naturalHeight*factor));canvas.getContext('2d').drawImage(decoded,0,0,canvas.width,canvas.height);image=canvas;}finally{URL.revokeObjectURL(url);}}
-       let primary='',uncertain=true;
-       const report={primary:'PaddleOCR / ONNX',paddle:'nicht ausgeführt',variants:{},tesseract:'nicht ausgeführt',selected:'offen'};recognitionLog.push(report);
-       for(const variant of ['small','tiny']){
+       let primary='',primaryQuality=null;
+       const report={primary:'PaddleOCR / ONNX',paddle:'nicht ausgeführt',device:deviceProfile.device,order:deviceProfile.order,variants:{},quality:{},tesseract:'nicht ausgeführt',selected:'offen'};recognitionLog.push(report);
+       for(const variant of deviceProfile.order){
         if(failedPaddleVariants.has(variant)){report.variants[variant]='nach vorherigem Fehler übersprungen';continue;}
         const model='PaddleOCR '+(variant==='small'?'Small':'Tiny');
         try{
@@ -1316,15 +1345,19 @@ Mit freundlichen Grüßen
          report.variants[variant]='Bild wird erkannt';renderOcrImportAudit();
          const [result]=await ocrDeadline(engine.predict(image,{textRecScoreThresh:0.3}),90000,model+' Bilderkennung');
          const raw=(result.items||[]).map(item=>item.text).join('\n').slice(0,100000);
-         primary=paddleReadingLines(result.items||[])||raw;
-         report.rawPaddle=raw;report.paddleModel=variant;
-         report.paddle=primary.trim()?'Text erkannt':'kein Text erkannt';report.variants[variant]=report.paddle;report.textBlocks=result.items?.length||0;renderOcrImportAudit();saveDraft(notes,'');
-         if(!primary.trim())continue;
-         const rejected=[];
-         const rows=extractRows(primary,rejected);
-         uncertain=!selectWegPages([primary]).length||!rows.length||rejected.length>0||(result.items||[]).some(item=>Number(item.score)<0.8);
-         // Small is preferred; Tiny is only a technical fallback, not an accuracy replacement.
-         break;
+         const candidate=paddleReadingLines(result.items||[])||raw;
+         const quality=assessOcrText(candidate,result.items||[]);
+         report.quality[variant]=quality;
+         report.variants[variant]=candidate.trim()?'Text erkannt':'kein Text erkannt';
+         report.paddle=report.variants[variant];report.textBlocks=result.items?.length||0;
+         if(candidate.trim()){
+          // Prefer the first valid reading; replace only when it has no usable rows or the alternate reconciles sums that the first cannot.
+          const better=!primaryQuality||(!primaryQuality.valid&&quality.valid)||(quality.valid&&quality.checked>0&&!quality.issues.length&&primaryQuality.issues.length>0);
+          if(primary&&candidate!==primary)proposals.push({Hinweis:'Abweichende PaddleOCR-Modelle: Beträge mit dem Original vergleichen.',model:variant,text:candidate.slice(0,50000)});
+          if(better){primary=candidate;primaryQuality=quality;report.rawPaddle=raw;report.paddleModel=variant;}
+         }
+         renderOcrImportAudit();saveDraft(notes,'');
+         if(candidate.trim()&&!quality.issues.length)break;
         }catch(error){failedPaddleVariants.add(variant);report.variants[variant]='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);report.paddle=report.variants[variant];renderOcrImportAudit();saveDraft(notes,'');}
        }
        try{
@@ -1342,14 +1375,16 @@ Mit freundlichen Grüßen
         const secondary=extractRows(structured).length>extractRows(plain).length?structured:plain;
         report.rawTesseract=secondary.slice(0,100000);renderOcrImportAudit();saveDraft(notes,'');
         report.tesseract=secondary.trim()?'Text erkannt':'kein Text erkannt';
-        if(!primary){report.selected='Tesseract';return secondary;}
+        if(!primary){report.quality.tesseract=assessOcrText(secondary);report.selected='Tesseract';return secondary;}
         const first=extractRows(primary),second=extractRows(secondary);
+        report.quality.tesseract=assessOcrText(secondary);
         // Never combine unverified duplicate rows or silently replace disagreeing amounts.
         const firstValid=selectWegPages([primary]).length&&first.length;
         const secondValid=selectWegPages([secondary]).length&&second.length;
         const selected=secondValid&&!firstValid?secondary:primary;
         report.selected=selected===primary?'PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny'):'Tesseract';
         const alternate=selected===primary?secondary:primary;
+        if(primaryQuality?.signature!==report.quality.tesseract.signature)report.reviewRequired=true;
         if(alternate.trim()&&alternate.trim()!==selected.trim())proposals.push({Hinweis:'Abweichende OCR-Zweitlesung: mit dem Original vergleichen.',text:alternate.slice(0,50000)});
         return selected;
        }catch(error){report.tesseract='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);renderOcrImportAudit();if(primary){report.selected='PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny');return primary;}throw error;}
