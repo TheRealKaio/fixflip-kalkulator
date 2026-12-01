@@ -968,10 +968,7 @@ Mit freundlichen Grüßen
      const known=standardSections.filter(section=>!category||section.id===category).flatMap(section=>section.positions);
      const exact=known.find(label=>normalizedLabel(label)===normalizedLabel(name));
      if(exact)return exact;
-     // Reject mixed letter/digit fragments such as O0 or 0O; retain genuine numeric suffixes only if known.
-     const known=standardSections.filter(section=>!category||section.id===category).flatMap(section=>section.positions);
-     const exact=known.find(label=>normalizedLabel(label)===normalizedLabel(name));
-     if(exact)return exact;
+     // Reject remaining mixed letter/digit fragments; known catalogue names are already accepted.
      if(/(?:^|\s)(?:\p{L}\d+|\d+\p{L}|\p{L})(?=\s|$)/u.test(name))return '';
      if(!/\p{L}{3}\)?$/u.test(name))return '';
      return name;
