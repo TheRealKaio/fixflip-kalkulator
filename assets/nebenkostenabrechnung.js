@@ -2362,9 +2362,10 @@ Mit freundlichen Grüßen
      mappingGroups.set(section.id, {group, fields});
      for(const label of section.positions) appendMappingField(section,label,fields);
     }
+    let mappingFieldSerial=0;
     function appendMappingField(section,label,fields){
       const field=document.createElement('div');field.className='field';
-      const select=document.createElement('select');select.id='objectPositionKey'+objectKeyFields.size;
+      const select=document.createElement('select');select.id='objectPositionKey'+mappingFieldSerial++;
       select.add(new Option('Standard wiederherstellen',''));
       for(const key of allocationKeys)select.add(new Option(allocationKeyLabel(key),key));
       select.value=suggestedAllocationKey(section.id,label);
@@ -2373,8 +2374,41 @@ Mit freundlichen Grüßen
       source.style.display='block';field.append(caption,select,source);fields.append(field);
       const mapKey=section.id+'|'+normalizedLabel(label);objectKeyFields.set(mapKey,select);defaultObjectKeys.set(mapKey,select.value);mappingSources.set(mapKey,source);
       select.addEventListener('change',()=>{mappingTouched.add(mapKey);source.textContent='Manuell · noch nicht gespeichert';});
+      if(customPositions.some(item=>item.category===section.id&&item.label===label)){
+       const heading=document.createElement('div');heading.className='custom-position-heading';
+       const remove=action('×',()=>removeCustomPosition(section,label,field,mapKey));
+       remove.className='contact-delete custom-position-remove';
+       remove.setAttribute('aria-label','Kostenposition '+label+' löschen');remove.title='Kostenposition löschen';
+       caption.before(heading);heading.append(caption,remove);
+      }
     }
     const mappingStatus=document.createElement('div');mappingStatus.setAttribute('role','status');
+    function removeCustomPosition(section,label,field,mapKey){
+     const record=customPositions.find(item=>item.category===section.id&&item.label===label);
+     if(!record)return;
+     // Keep a currently entered settlement intact: make its effective key explicit
+     // before removing the catalogue default. Archived documents are not edited.
+     const affected=reviewRows().filter(row=>row.dataset.category===section.id&&normalizedLabel(row.querySelector('.review-position').value)===normalizedLabel(label)&&row.querySelector('.review-key').value==='Objektvorgabe');
+     const populated=affected.filter(row=>valuesOf(row).slice(2).some(value=>String(value??'').trim()));
+     if(!window.confirm('Kostenposition „'+label+'“ aus dem globalen Katalog löschen? Bereits erfasste Positionen und gespeicherte Abrechnungen bleiben erhalten.'))return;
+     const preserved=populated.map(row=>({row,select:row.querySelector('.review-key'),key:resolvedAllocationKey(row)}));
+     for(const item of preserved)if(allocationKeys.includes(item.key))item.select.value=item.key;
+     if(preserved.length&&!saveDraft(mappingStatus,'')){
+      for(const item of preserved)item.select.value='Objektvorgabe';
+      return;
+     }
+     const next=customPositions.filter(item=>item!==record);
+     try{localStorage.setItem(customPositionStorageKey,JSON.stringify(next));}
+     catch{mappingStatus.textContent='Kostenposition konnte nicht gelöscht werden.';return;}
+     customPositions=next;
+     const index=section.positions.indexOf(label);
+     if(index>=0)section.positions.splice(index,1);
+     objectKeyFields.delete(mapKey);defaultObjectKeys.delete(mapKey);mappingSources.delete(mapKey);mappingTouched.delete(mapKey);
+     field.remove();
+     for(const row of affected)if(!populated.includes(row))row.remove();
+     updateSubtotals();
+     mappingStatus.textContent='Kostenposition „'+label+'“ aus dem Katalog gelöscht.';
+    }
     function defaultMappings(){return Object.fromEntries(defaultObjectKeys);}
     function repairAllocationDefaults(object){
      const mapping=object.allocationMapping||{},sources=object.allocationSources||{};
@@ -5423,6 +5457,9 @@ Mit freundlichen Grüßen
       #schluessel .object-switcher{margin:0 0 12px}
       #keyObjectSelect{width:100%;font-weight:700}
       #schluessel .form-grid[hidden]{display:none!important}
+      #schluessel .custom-position-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+      #schluessel .custom-position-heading label{min-width:0;overflow-wrap:anywhere}
+      #schluessel .custom-position-remove{flex:0 0 28px;width:28px;height:28px;padding:0;line-height:1;text-align:right;font-size:20px}
       .settlement-exit-button,.add-rent-period{border:0;background:transparent;text-decoration:none;cursor:pointer;text-align:left}
       .settlement-exit-button{display:inline-flex;align-items:center;gap:8px;padding:6px 0;color:var(--nic-ink);font-size:max(16px,var(--nic-body-font-size,16px));font-weight:700}
       .settlement-exit-button span{font-size:1.25em;line-height:1}
@@ -5769,7 +5806,10 @@ Mit freundlichen Grüßen
           margin-inline:0;white-space:normal;
           font-size:var(--nic-subtext-font-size,14px);
         }
-        .settings-dialog{padding-inline:clamp(10px,4vw,20px)}
+        .settings-dialog{width:min(1100px,98vw);max-width:98vw;padding-inline:clamp(8px,2.5vw,12px)}
+        .settings-dialog .settings-body{padding-inline:4px;box-sizing:border-box}
+        .settings-dialog #schluessel .field{min-width:0}
+        .settings-dialog #schluessel .field :is(input,select){min-width:0;max-width:100%;width:100%;box-sizing:border-box}
         .settings-dialog > .settings-tabs{display:none}
         .settings-body{scrollbar-gutter:auto}
         .settings-dialog #schluessel select{font-size:max(16px,var(--nic-body-font-size,16px))}
