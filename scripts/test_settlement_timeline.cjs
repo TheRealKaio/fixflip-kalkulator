@@ -113,3 +113,17 @@ console.log('Vorauszahlungen: Volljahr, Mieterwechsel, Teilmonat im Schaltjahr, 
  assert.equal(runChange([oldLease],'2025-11-30','2025-11-30'),null);
  assert.equal(runChange([oldLease],'2025-12-15','2025-11-30').leases.length,2);
  console.log('Mieterwechsel: erneutes Speichern, unveränderte IDs und Konditionen, Neuanlage, echte Überschneidung und Leerstand geprüft.');
+
+
+vm.runInContext(section('    const standardSections=[','    let positionSuggestionId='),context);
+vm.runInContext(section('    function normalizedLabel(', '    function attachWegLabelReview('),context);
+for (const [original,expected] of [
+ ['O0 Hausmeister m?','Hausmeister'],['OO Gartenpflege m?','Gartenpflege'],
+ ['00 Winterdienst m²','Winterdienst'],['@Gebäudereinigung','Gebäudereinigung'],
+ ['Beleuchtung m?','Beleuchtung'],['4711 Müllgebühren','Müllgebühren'],
+ ['O0 m?',''],['@@',''],['ABC',''],['O0',''],['Hausmeister inklusive Reparaturen','Hausmeister inklusive Reparaturen']
+]) {
+ const actual=vm.runInContext('validateWegPositionName(cleanWegPositionName('+JSON.stringify(original)+'),"umlagefaehig")',context);
+ assert.equal(actual,expected,original);
+}
+console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten geprüft.');
