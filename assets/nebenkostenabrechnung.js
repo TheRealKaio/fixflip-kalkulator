@@ -5407,6 +5407,7 @@ Mit freundlichen Grüßen
         .mobile-unit-tools button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:36px}
         .mobile-unit-overview [hidden]{display:none!important}
         .mobile-unit-overview input,.mobile-unit-overview select{box-sizing:border-box;width:100%;min-width:0;min-height:var(--nic-field-height);font-size:max(16px,var(--nic-body-font-size,16px))}
+        .mobile-unit-overview > input[type=search]:not([hidden]){margin-block-end:5px}
         .mobile-unit-filters{display:grid;gap:8px;margin-block:8px}
         .mobile-unit-entry{border-top:1px solid var(--nic-border);padding-block:6px}
         .mobile-unit-entry-head{display:flex;align-items:center;gap:6px}
