@@ -83,7 +83,9 @@ assert.equal(advances(rates,'2024-02-15','2024-02-29'),12931);
 assert.equal(advances([...rates,{validFrom:'2024-07-01',operatingCosts:'200',heatingCosts:'100'}],'2024-01-01','2024-12-31'),330000);
 assert.equal(advances([], '2024-01-01','2024-01-31'),null);
 assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'0',heatingCosts:'0'}],'2024-01-01','2024-01-31'),0);
-assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'150',heatingCosts:''}],'2024-01-01','2024-01-31'),null);
+assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'150',heatingCosts:''}],'2024-01-01','2024-01-31'),15000);
+assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'150'}],'2024-01-01','2024-01-31'),15000);
+assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'150',heatingCosts:'-1'}],'2024-01-01','2024-01-31'),null);
 console.log('Vorauszahlungen: Volljahr, Mieterwechsel, Teilmonat im Schaltjahr, Anpassung, Nullbetrag und fehlende Werte geprüft.');
 
  // Re-saving an existing change must never create a second successor or lose its history.
