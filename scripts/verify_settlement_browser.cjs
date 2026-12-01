@@ -562,6 +562,58 @@ assert.equal(savedOcr.ocrImportAudit.total,1570);
 assert.equal(savedOcr.rows.filter(row=>row[3]?.ocrValues).length,5);
 assert.ok(savedOcr.rows.some(row=>row[3]?.ocrValues?.total==='350,00'));
 assert.equal(await page.locator('#ocrImportAudit').count(),1);
+ // Synthetic OCR transcript based on the layout of a photographed WEG statement.
+ // No original image, address, account numbers or names of persons are stored.
+ const photoPage=await browser.newPage();
+ await photoPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')
+  ? {contentType:'text/javascript; charset=utf-8',body:source}
+  : {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+ await photoPage.addInitScript(()=>{window.nicWegImportEndpoint='/ocr-test';});
+ const operating=[
+ ['Hausmeister','100,00','10,00'],['Gartenpflege','200,00','20,00'],['Winterdienst','300,00','30,00'],
+ ['Gebäudereinigung','400,00','40,00'],['Glasreinigung','500,00','50,00'],['Gebäudeversicherung','600,00','60,00'],
+ ['Haftpflichtversicherung','700,00','70,00'],['Beleuchtung','800,00','80,00'],['Breitbandkabelgebühren','900,00','90,00'],
+ ['Entwässerung','100,00','10,00'],['Straßenreinigung','200,00','20,00'],['Müllgebühren','300,00','30,00'],
+ ['Rauchmelderservice','400,00','40,00'],['Wartung Rauchabzug','500,00','50,00'],['Ungezieferbekämpfung','600,00','60,00']];
+ const owner=[
+ ['Laufende Erhaltung Haus A','Wohnfläche 1','120,00','1200,00','',''],
+ ['Laufende Erhaltung Haus B','Wohnfläche 2','200,00','2000,00','100,00','10,00'],
+ ['Laufende Erhaltung Haus C','Wohnfläche 3','300,00','3000,00','',''],
+ ['Erhaltung allgemein','Wohnfläche ges.','400,00','1000,00','100,00','40,00'],
+ ['Erhaltung aus Rücklage','Wohnfläche ges.','500,00','1000,00','100,00','50,00'],
+ ['Rücklagenentnahme','Wohnfläche ges.','-500,00','1000,00','100,00','-50,00'],
+ ['Verwaltervergütung','Wohneinheiten','1000,00','10','1','100,00'],
+ ['Beiratsaufwandsentschädigung','Wohnfläche ges.','100,00','1000,00','100,00','10,00'],
+ ['Kontoführungsgebühren','Wohnfläche ges.','100,00','1000,00','100,00','10,00'],
+ ['Mahngebühren','Mahngebühren','7,50','','',''],
+ ['Raumkosten ETV','Wohnfläche ges.','100,00','1000,00','100,00','10,00'],
+ ['Gerichts- & Anwaltskosten','Wohnfläche ges.','100,00','1000,00','100,00','10,00'],
+ ['Honorare Sachverständige','Wohnfläche ges.','100,00','1000,00','100,00','10,00']];
+ const transcript=['B. EINZELJAHRESABRECHNUNG 2025','Verteilerschlüssel Gesamtverteiler Ihr Anteil Ihr Betrag','1. umlagefähige Kosten',
+ ...operating.map(([name,total,amount],i)=>'801'+String(i).padStart(2,'0')+' 0 '+name+' m² Wohnfläche ges. '+total+' € : 1000,00 m² x 100,00 = '+amount+' €'),
+ '80500 0 Heiz- & Wasserkosten Abrechnung Kalo 2000,00 € : € x = 200,00 €','Kosten umlagefähig 8500,00 € 850,00 €',
+ '2. nicht umlagefähige Kosten',...owner.map(([name,key,total,base,part,amount],i)=>'806'+String(i).padStart(2,'0')+' 0 '+name+' '+key+' '+total+' € : '+base+' x '+part+' = '+amount+' €'),
+ 'Kosten nicht umlagefähig 2527,50 € 200,00 €','Zwischensumme Kosten 11027,50 € 1050,00 €',
+ 'Zuführung zur Erhaltungsrücklage','80691 0 Rücklagenzuführung m² Wohnfläche ges. 1000,00 € : 1000,00 m² x 100,00 = 100,00 €','Beiträge zur Rücklage 1000,00 € 100,00 €',
+ 'Abrechnungssumme 12027,50 € 1150,00 €','verrechnet mit dem Hausgeld-Soll 13000,00 € 1300,00 €','Abrechnungsspitze 972,50 € 150,00 €'];
+ await photoPage.route('http://localhost/ocr-test',route=>route.fulfill({json:[{text:transcript}]}));
+ await photoPage.goto('http://localhost/');
+ await photoPage.locator('#wegUploadInput').setInputFiles({name:'synthetischer-test.jpg',mimeType:'image/jpeg',buffer:Buffer.from('synthetic OCR response; no real photo')});
+ await photoPage.getByText('30 Positionen übernommen.',{exact:false}).waitFor({state:'attached',timeout:15000});
+ const photoDraft=await photoPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+ const photoRows=photoDraft.rows.filter(row=>row[3]?.ocrValues);
+ assert.equal(photoRows.length,30);
+ for(const [house,base] of [['A','1200,00'],['B','2000,00'],['C','3000,00']]){
+  const row=photoRows.find(row=>row[3].ocrValues.name==='Laufende Erhaltung Haus '+house);
+  assert.ok(row,'Missing distinct house '+house);
+  assert.equal(row[3].ocrValues.base,base);
+  if(house!=='B')assert.equal(row[3].ocrValues.share,'');
+ }
+ assert.ok(photoRows.some(row=>row[3].ocrValues.total==='-500,00'&&row[3].ocrValues.share==='-50,00'));
+ assert.ok(photoRows.some(row=>row[3].ocrValues.external&&row[3].ocrValues.share==='200,00'));
+ assert.ok(!photoRows.some(row=>/Abrechnungsspitze|Hausgeld-Soll/.test(row[3].ocrValues.name)));
+ await photoPage.close();
+
 assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
 assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
 await page.locator('.settings-gear').click();
