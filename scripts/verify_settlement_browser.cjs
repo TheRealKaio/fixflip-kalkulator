@@ -531,6 +531,11 @@ await page.locator('#wegUploadInput').setInputFiles({
  name:'fehler.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
 });
 await page.getByText('fehler.pdf: Der Erkennungsdienst hat keine Seiten zurückgegeben.',{exact:false}).waitFor();
+assert.equal(await page.locator('#ocrIntakeLog').isVisible(),true);
+assert.match(await page.locator('#ocrIntakeLog').textContent(),/Fehlgeschlagen/);
+const failedOcr=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).ocrImportAudit);
+assert.equal(failedOcr.phase,'Fehlgeschlagen');
+assert.match(failedOcr.error,/keine Seiten zurückgegeben/);
 assert.equal(await page.locator('.review-position-row').count(),0);
 assert.equal(await page.locator('.wizard-step.completed').count(),0);
 await page.unroute('http://localhost/ocr-test');
