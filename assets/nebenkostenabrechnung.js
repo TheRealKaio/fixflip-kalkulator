@@ -1191,29 +1191,35 @@ Mit freundlichen Grüßen
     }
     let ocrRunning = false;
     let ocrImportAudit = null;
+    let activeOcrLogId=null;
     function renderOcrImportAudit(){
-     const status=byId('positionReviewStatus');
-     if(!status)return;
-     const intake=byId('uploadSelection');
-     let intakeLog=byId('ocrIntakeLog');
-     if(!intakeLog&&intake){intakeLog=document.createElement('details');intakeLog.id='ocrIntakeLog';intake.after(intakeLog);}
-     if(intakeLog){intakeLog.hidden=!ocrImportAudit;intakeLog.replaceChildren();if(ocrImportAudit){const heading=document.createElement('summary');heading.textContent='Importprotokoll · '+(ocrImportAudit.phase||'abgeschlossen');const body=document.createElement('p');body.textContent=[ocrImportAudit.fileInfo||'',ocrImportAudit.error||'',...(ocrImportAudit.recognitionLog||[]).map((e,i)=>'Bild '+(i+1)+': PaddleOCR – '+e.paddle+'; Gerät: '+(e.device||'unbekannt')+'; Reihenfolge: '+(e.order||[]).join(' → ')+'; Modelle: '+JSON.stringify(e.variants||{})+'; Tesseract – '+e.tesseract+'; übernommen: '+e.selected),ocrImportAudit.imported+' Positionen übernommen'].filter(Boolean).join(' | ');intakeLog.append(heading,body);intakeLog.open=true;
-      const qualityText=(ocrImportAudit.recognitionLog||[]).map(e=>Object.entries(e.quality||{}).map(([m,q])=>m+': '+q.rows+' Positionen, '+q.checked+' Summen geprüft, '+(q.issues.join('; ')||'keine Auffälligkeiten')).join(' | ')).filter(Boolean).join('\n');if(qualityText){const p=document.createElement('p');p.textContent=qualityText;intakeLog.append(p);body.textContent+=' | '+qualityText;}
-      const raw=ocrImportAudit.rawText||(ocrImportAudit.recognitionLog||[]).map(e=>[e.rawPaddle,e.rawTesseract].filter(Boolean).join('\n\n')).join('\n\n')||'Kein Text von den Erkennungssystemen zurückgegeben.';
-      if(raw){const output=document.createElement('textarea');output.readOnly=true;output.value=raw;output.setAttribute('aria-label','Vollständiger erkannter Belegtext');output.style.cssText='display:block;width:100%;box-sizing:border-box;min-height:220px;max-height:400px;overflow:auto;white-space:pre-wrap;font-size:13px';intakeLog.append(output);const download=document.createElement('button');download.type='button';download.className='btn';download.textContent='Importprotokoll herunterladen';download.onclick=()=>{const url=URL.createObjectURL(new Blob([body.textContent+'\n\n'+raw],{type:'text/plain;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='Importprotokoll.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};intakeLog.append(download);}}}
-     let detail=byId('ocrImportAudit');
-     if(!detail){detail=document.createElement('details');detail.id='ocrImportAudit';status.before(detail);}
-     detail.replaceChildren();detail.hidden=!ocrImportAudit;if(!ocrImportAudit)return;
-     const summary=document.createElement('summary');summary.textContent=ocrImportAudit.imported+' Positionen übernommen · '+ocrImportAudit.rejected.length+' nicht zugeordnete Betragszeilen · '+ocrImportAudit.conflicts+' Schlüsselkonflikte';detail.append(summary);
-     const info=document.createElement('p');info.textContent='Erkannte Gesamtbeträge (nur übernommene Zeilen): '+germanMoney(ocrImportAudit.total)+' · Ihr Betrag laut Beleg: '+germanMoney(ocrImportAudit.share)+'. Bitte mit den Abschnittssummen im Original vergleichen.';detail.append(info);
-     if(ocrImportAudit.recognitionLog?.length){const log=document.createElement('p');log.textContent=ocrImportAudit.recognitionLog.map((entry,i)=>'Bild '+(i+1)+': PaddleOCR – '+entry.paddle+'; Modelle: '+JSON.stringify(entry.variants||{})+'; Tesseract – '+entry.tesseract+'; übernommen: '+entry.selected).join(' | ');detail.append(log);}
-     const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.style.overflowWrap='anywhere';pre.textContent=ocrImportAudit.rejected.join('\n');detail.append(pre);
-     if(ocrImportAudit.proposals?.length){const ai=document.createElement('details');const heading=document.createElement('summary');heading.textContent='KI-Zweitprüfung · nur Vorschläge, keine automatische Buchung';const body=document.createElement('pre');body.style.whiteSpace='pre-wrap';body.style.overflowWrap='anywhere';body.textContent=JSON.stringify(ocrImportAudit.proposals,null,2);ai.append(heading,body);detail.append(ai);}
+     if(!ocrImportAudit){activeOcrLogId=null;return;}
+     if(!activeOcrLogId)activeOcrLogId=ocrImportAudit.logId||modelId();
+     ocrImportAudit.logId=activeOcrLogId;
+     const existing=importLogs.find(log=>log.id===activeOcrLogId);
+     const name=existing?.name||importLogName(ocrImportAudit.fileInfo||'PDF / Bild');
+     const entry={id:activeOcrLogId,name,type:'ocr',audit:JSON.parse(JSON.stringify(ocrImportAudit))};
+     // Update the same entry throughout recognition, instead of creating one per progress event.
+     saveImportLogs([entry,...importLogs.filter(log=>log.id!==entry.id)].slice(0,10));
+     if(ocrRunning){logList.hidden=false;logToggle.textContent='−';logToggle.setAttribute('aria-expanded','true');}
+    }
+    function appendOcrLogDetail(detail,audit){
+     const phase=audit.phase||'abgeschlossen';
+     const lines=[audit.fileInfo||'',phase,audit.error||'',...(audit.recognitionLog||[]).map((e,i)=>'Bild '+(i+1)+': PaddleOCR – '+e.paddle+'; Gerät: '+(e.device||'unbekannt')+'; Reihenfolge: '+(e.order||[]).join(' → ')+'; Modelle: '+JSON.stringify(e.variants||{})+'; Tesseract – '+e.tesseract+'; übernommen: '+e.selected), (audit.imported||0)+' Positionen übernommen', (audit.rejected||[]).length+' nicht zugeordnete Betragszeilen', (audit.conflicts||0)+' Schlüsselkonflikte','Erkannte Gesamtbeträge: '+germanMoney(audit.total||0)+' · Ihr Betrag laut Beleg: '+germanMoney(audit.share||0)].filter(Boolean);
+     for(const e of audit.recognitionLog||[])for(const [m,q] of Object.entries(e.quality||{}))lines.push(m+': '+q.rows+' Positionen, '+q.checked+' Summen geprüft, '+(q.issues.join('; ')||'keine Auffälligkeiten'));
+     const raw=audit.rawText||(audit.recognitionLog||[]).map(e=>[e.rawPaddle,e.rawTesseract].filter(Boolean).join('\n\n')).join('\n\n')||'Kein Text von den Erkennungssystemen zurückgegeben.';
+     detail.id=audit.logId===activeOcrLogId?'ocrIntakeLog':'ocrLog-'+audit.logId;
+     detail.append(makeImportEl('p',lines.join(' | ')));
+     const output=document.createElement('textarea');output.readOnly=true;output.value=raw;output.setAttribute('aria-label','Vollständiger erkannter Belegtext');output.style.cssText='display:block;width:100%;box-sizing:border-box;min-height:220px;max-height:400px;overflow:auto;white-space:pre-wrap;font-size:13px';detail.append(output);
+     const rejected=(audit.rejected||[]).join('\n'),proposals=audit.proposals?.length?JSON.stringify(audit.proposals,null,2):'';
+     if(rejected){detail.append(makeImportEl('h4','Nicht zugeordnete Betragszeilen'));const pre=makeImportEl('pre',rejected);pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';detail.append(pre);}
+     if(proposals){const extra=document.createElement('details');extra.append(makeImportEl('summary','KI-Zweitprüfung · nur Vorschläge, keine automatische Buchung'));const pre=makeImportEl('pre',proposals);pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';extra.append(pre);detail.append(extra);}
+     detail.append(action('Importprotokoll herunterladen',()=>downloadImportLog(lines.join('\n')+'\n\n'+raw+'\n\nNicht zugeordnet:\n'+rejected+'\n\nZweitprüfung:\n'+proposals)));
     }
     let tableImportGeneration=0;
     function clearImportTransient(){
      ++tableImportGeneration;importState=null;importPanel.replaceChildren();importPanel.hidden=true;importFile.value='';
-     ocrText.querySelector('pre').textContent='';ocrText.open=false;ocrText.hidden=true;importStatus.textContent='';root.querySelector('[data-import-rejected]')?.remove();
+     importStatus.textContent='';root.querySelector('[data-import-rejected]')?.remove();
     }
     function clearBillingImportDraft(){
      ocrImportAudit=null;renderOcrImportAudit();
@@ -1248,11 +1254,6 @@ Mit freundlichen Grüßen
     }
     function confirmReplaceBilling(){return !reviewRows().some(row=>valuesOf(row).slice(2).some(value=>value.trim()))&&!byId('objectName').value&&!byId('reviewUnit').value&&!byId('wizardYear').value&&!byId('tenantContact').value&&!byId('billingLandlord').value||window.confirm('Die bisherigen Angaben und Positionen des aktuellen Entwurfs werden für den neuen Vorgang zurückgesetzt. Gespeicherte Stammdaten und archivierte Abrechnungen bleiben erhalten. Fortfahren?');}
     const importStatus = byId('uploadSelection');
-    const ocrText = document.createElement('details');
-    ocrText.innerHTML = '<summary>Erkannten Belegtext ansehen</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>';
-    ocrText.hidden = true;
-    ocrText.style.marginBottom = '20px';
-    importStatus.after(ocrText);
     // Browser-only OCR: pinned official SDK; ONNX Runtime Web is its inference backend.
     function ocrDeviceProfile(){
      const mobile=/iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent)||navigator.userAgentData?.mobile===true||((navigator.maxTouchPoints||0)>0&&Math.min(screen.width,screen.height)<=600);
@@ -1492,16 +1493,13 @@ Mit freundlichen Grüßen
       const selectedPages=selectWegPages(pages,pageStarts);
       const rawText=pages.join('\n\n').slice(0,200000);
       const recognized=selectedPages.map((p,i)=>(i&& (p.index!==selectedPages[i-1].index+1||pageStarts.includes(p.index))?'\nNIC_DOCUMENT_BOUNDARY\n':'')+p.text).join('\n\n');
-      ocrText.querySelector('pre').textContent = 'Ausgewertete Seiten: '+(selectedPages.map(p=>p.index+1).join(', ')||'keine')+' / '+pages.length+'\n\n'+pages.join('\n\n') + (proposals.length ? '\n\nQwen · Vorschläge zur Prüfung\n' + JSON.stringify(proposals, null, 2) : '');
-      ocrText.hidden = false;
       if(!selectedPages.length){ocrImportAudit={phase:'Keine Einzelabrechnung erkannt',fileInfo,rawText,recognitionLog,imported:0,rejected:pages.flatMap(page=>page.split(/\r?\n/).filter(line=>/\d,\d{2}/.test(line))),conflicts:0,total:0,share:0};renderOcrImportAudit();if(!saveDraft(notes,'')){importStatus.textContent=notes.textContent;return;}importStatus.textContent='Keine eindeutig erkennbare Einzelabrechnung gefunden. Bitte die relevanten Seiten mit Überschrift hochladen.';return;}
       const rejectedNames=[];
       const extracted = extractRows(recognized,rejectedNames);
-      if(rejectedNames.length)ocrText.querySelector('pre').textContent+='\n\nNicht übernommene Kostenzeilen (Abschnitt oder Bezeichnung prüfen):\n'+rejectedNames.join('\n');
       const units = Array.from(new Set([...recognized.matchAll(/(?:Wohnungsnummer|Einheit)\s*:\s*([^\n]+)/gi)].map(match => match[1].trim())));
       if (units.length > 1) {
        importStatus.textContent = 'Mehrere unterschiedliche Wohnungsangaben erkannt. Bitte nur die Seiten einer Wohnung gemeinsam einlesen.';
-       ocrImportAudit={phase:'Prüfung erforderlich',error:importStatus.textContent,recognitionLog,imported:0,rejected:rejectedNames,conflicts:0,proposals,total:0,share:0};renderOcrImportAudit();saveDraft(notes,'');return;
+       ocrImportAudit={phase:'Prüfung erforderlich',fileInfo,rawText,error:importStatus.textContent,recognitionLog,imported:0,rejected:rejectedNames,conflicts:0,proposals,total:0,share:0};renderOcrImportAudit();saveDraft(notes,'');return;
       }
       if (!extracted.length) {
        ocrImportAudit={phase:'Keine Kostenpositionen erkannt',fileInfo,rawText,recognitionLog,imported:0,rejected:rejectedNames,conflicts:0,proposals,total:0,share:0};renderOcrImportAudit();
@@ -3497,23 +3495,32 @@ Mit freundlichen Grüßen
     logToggle.className='contact-edit entry-toggle';logToggle.setAttribute('aria-label','Importprotokolle ein- oder ausblenden');logToggle.setAttribute('aria-controls',logList.id);logToggle.setAttribute('aria-expanded','false');
     logHead.append(logTitle,logToggle);logSection.append(logHead,logList);importPanel.before(logSection);
     function saveImportLogs(next){try{localStorage.setItem(importLogKey,JSON.stringify(next));importLogs=next;renderImportLogs();return true;}catch{notes.textContent='Importprotokoll konnte nicht gespeichert werden.';return false;}}
-    function recordImportLog(st,accepted,rejected){
+    function importLogName(filename){
      const now=new Date(),pad=n=>String(n).padStart(2,'0');
-     const name='Import '+now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate())+' '+pad(now.getHours())+':'+pad(now.getMinutes())+':'+pad(now.getSeconds())+' '+st.filename;
-     return saveImportLogs([{id:modelId(),name,accepted,rejected},...importLogs].slice(0,10));
+     return 'Import '+now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate())+' '+pad(now.getHours())+':'+pad(now.getMinutes())+':'+pad(now.getSeconds())+' '+filename;
+    }
+    function downloadImportLog(text){
+     const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='Importprotokoll.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }
+    function recordImportLog(st,accepted,rejected){
+     return saveImportLogs([{id:modelId(),name:importLogName(st.filename),type:'table',accepted,rejected},...importLogs].slice(0,10));
     }
     function renderImportLogs(){
      logList.replaceChildren();
      if(!importLogs.length){logList.append(makeImportEl('p','Noch keine Importprotokolle vorhanden.','muted'));return;}
      for(const log of importLogs){
-      const entry=makeImportEl('div',undefined,'import-log-entry'),row=makeImportEl('div',undefined,'contact-row'),detail=makeImportEl('div',undefined,'import-log-detail');detail.hidden=true;
-      const link=action(log.name,()=>{detail.hidden=!detail.hidden;link.setAttribute('aria-expanded',String(!detail.hidden));});link.className='contact-edit';link.setAttribute('aria-expanded','false');
-      const remove=recordRemoveButton(log.name,()=>{if(window.confirm('Importprotokoll wirklich löschen?'))saveImportLogs(importLogs.filter(x=>x.id!==log.id));});
+      const entry=makeImportEl('div',undefined,'import-log-entry'),row=makeImportEl('div',undefined,'contact-row'),detail=makeImportEl('div',undefined,'import-log-detail');detail.hidden=!(log.type==='ocr'&&log.id===activeOcrLogId);
+      const link=action(log.name,()=>{detail.hidden=!detail.hidden;link.setAttribute('aria-expanded',String(!detail.hidden));});link.className='contact-edit';link.setAttribute('aria-expanded',String(!detail.hidden));
+      const remove=recordRemoveButton(log.name,()=>{if(window.confirm('Importprotokoll wirklich löschen?')){if(log.id===activeOcrLogId){activeOcrLogId=null;ocrImportAudit=null;saveDraft(notes,'');}saveImportLogs(importLogs.filter(x=>x.id!==log.id));}});
       row.append(link,remove);entry.append(row,detail);
-      for(const [title,records] of [['Importiert',log.accepted],['Nicht importiert',log.rejected]]){
+      if(log.type==='ocr'&&log.audit){appendOcrLogDetail(detail,log.audit);}else{
+      const reportLines=[log.name];
+      for(const [title,records] of [['Importiert',log.accepted||[]],['Nicht importiert',log.rejected||[]]]){
+       reportLines.push(title+' ('+records.length+')');
        detail.append(makeImportEl('h4',title+' ('+records.length+')'));
-       for(const item of records)detail.append(makeImportEl('p',[item.line?'Zeile '+item.line:'',item.object,item.unit,item.tenant,item.period,item.reason].filter(Boolean).join(' · ')));
+       for(const item of records){const line=[item.line?'Zeile '+item.line:'',item.object,item.unit,item.tenant,item.period,item.reason].filter(Boolean).join(' · ');detail.append(makeImportEl('p',line));reportLines.push(line);}
       }
+      detail.append(action('Importprotokoll herunterladen',()=>downloadImportLog(reportLines.join('\n'))));}
       logList.append(entry);
      }
     }
