@@ -1241,6 +1241,22 @@ Mit freundlichen Grüßen
     ocrText.hidden = true;
     ocrText.style.marginBottom = '20px';
     importStatus.after(ocrText);
+    // Browser-only OCR: pinned official SDK; ONNX Runtime Web is its inference backend.
+    let paddleEnginePromise;
+    function loadPaddleEngine(){
+     if(!paddleEnginePromise)paddleEnginePromise=import('https://cdn.jsdelivr.net/npm/@paddleocr/paddleocr-js@0.4.2/+esm').then(({PaddleOCR})=>PaddleOCR.create({
+      lang:'de',ocrVersion:'PP-OCRv6',ortOptions:{backend:'wasm',numThreads:1,wasmPaths:'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.3/dist/'}
+     })).catch(error=>{paddleEnginePromise=null;throw error;});
+     return paddleEnginePromise;
+    }
+    function paddleReadingLines(items){
+     const boxes=items.filter(item=>typeof item.text==='string'&&item.text.trim()&&Array.isArray(item.poly)&&item.poly.length>=4)
+      .map(item=>{const xs=item.poly.map(p=>Number(p[0])),ys=item.poly.map(p=>Number(p[1]));return {text:item.text.trim(),x:Math.min(...xs),y:(Math.min(...ys)+Math.max(...ys))/2,h:Math.max(...ys)-Math.min(...ys),score:Number(item.score)};})
+      .filter(b=>Number.isFinite(b.x)&&Number.isFinite(b.y)&&b.h>0).sort((a,b)=>a.y-b.y);
+     const lines=[];
+     for(const box of boxes){const last=lines.at(-1);if(last&&Math.abs(last.y-box.y)<=Math.min(last.h,box.h)*0.55)last.boxes.push(box);else lines.push({y:box.y,h:box.h,boxes:[box]});}
+     return lines.map(line=>line.boxes.sort((a,b)=>a.x-b.x).map(box=>box.text).join(' ')).join('\n');
+    }
     let engineScript;
     function loadEngine() {
      if (!engineScript) engineScript = new Promise((resolve, reject) => {
@@ -1267,12 +1283,38 @@ Mit freundlichen Grüßen
      let worker, pdfjs;
      const pages = [], pageStarts=[];
      try {
+      let paddleFailed=false;
       const recognize = async image => {
-       if (!worker) {
-        const engine = await loadEngine();
-        worker = await engine.createWorker('deu');
+       let primary='',uncertain=true;
+       if(!paddleFailed){
+        try{
+         importStatus.textContent='PaddleOCR · KI-Texterkennung im Browser …';
+         const engine=await loadPaddleEngine();
+         const [result]=await engine.predict(image,{textRecScoreThresh:0.3});
+         primary=paddleReadingLines(result.items||[]);
+         const rejected=[];
+         const rows=extractRows(primary,rejected);
+         uncertain=!selectWegPages([primary]).length||!rows.length||rejected.length>0||(result.items||[]).some(item=>Number(item.score)<0.8);
+         if(!uncertain)return primary;
+        }catch(error){paddleFailed=true;}
        }
-       return (await worker.recognize(image)).data.text;
+       try{
+        importStatus.textContent='Tesseract · alternative Texterkennung im Browser …';
+        if (!worker) {
+         const engine = await loadEngine();
+         worker = await engine.createWorker('deu');
+        }
+        const secondary=(await worker.recognize(image)).data.text;
+        if(!primary)return secondary;
+        const first=extractRows(primary),second=extractRows(secondary);
+        // Never combine unverified duplicate rows or silently replace disagreeing amounts.
+        const firstValid=selectWegPages([primary]).length&&first.length;
+        const secondValid=selectWegPages([secondary]).length&&second.length;
+        const selected=!firstValid&&secondValid?secondary:primary;
+        const alternate=selected===primary?secondary:primary;
+        if(alternate.trim()&&alternate.trim()!==selected.trim())proposals.push({Hinweis:'Abweichende OCR-Zweitlesung: mit dem Original vergleichen.',text:alternate.slice(0,50000)});
+        return selected;
+       }catch(error){if(primary)return primary;throw error;}
       };
       const endpoint = window.nicWegImportEndpoint;
       const proposals = [];
