@@ -506,6 +506,21 @@ Mit freundlichen Grüßen
      {id:'ruecklage',title:'Zuführung zur Erhaltungsrücklage',positions:['Zuführung zur Erhaltungsrücklage']},
      {id:'einnahmen',title:'Einnahmen / Gutschriften',positions:['Waschgeld','Zinsen','Zinsen Festgeld','Erstattungen','Sonstige Einnahmen']}
     ];
+    // User-defined defaults are shared by all objects in this browser.
+    const customPositionStorageKey = 'nic-settlement-custom-positions-v1';
+    let customPositions = [];
+    try {
+     const records = JSON.parse(localStorage.getItem(customPositionStorageKey) || '[]');
+     if (Array.isArray(records)) for (const record of records) {
+      const section = standardSections.find(item => item.id === record?.category);
+      if (!section || typeof record.label !== 'string' || !record.label.trim() ||
+          !['Wohnfläche','Wohneinheit','MEA','Verbrauch','Direktzuordnung','Objektfläche','Objektfläche der Verwaltungseinheit','Personenanzahl','Personentage','Stellplätze'].includes(record.key)) continue;
+      const label = record.label.trim();
+      if (section.positions.some(name => name.toLocaleLowerCase('de') === label.toLocaleLowerCase('de'))) continue;
+      section.positions.push(label);
+      customPositions.push({category:section.id,label,key:record.key});
+     }
+    } catch {}
     let positionSuggestionId=0;
     function createPositionSuggestions(input, names) {
      const list = document.createElement('div');
@@ -2321,7 +2336,7 @@ Mit freundlichen Grüßen
       line.append(basis,method,result);panel.append(line);update();
      }
     }
-    const mappingSources=new Map(),mappingTouched=new Set(),timeMappingFields=new Map();
+    const mappingSources=new Map(),mappingTouched=new Set(),mappingGroups=new Map();
     const allocationKeys=['Wohnfläche','Wohneinheit','MEA','Verbrauch','Direktzuordnung','Objektfläche','Objektfläche der Verwaltungseinheit','Personenanzahl','Personentage','Stellplätze'];
     function allocationKeyLabel(key) {
      if (key === 'Wohneinheit') return 'Gleicher Anteil je Einheit';
@@ -2331,6 +2346,8 @@ Mit freundlichen Grüßen
     }
     // Editable starting suggestions for WEG accounting, not binding allocation rules.
     const suggestedAllocationKey=(section,label)=>{
+     const custom = customPositions.find(item => item.category === section && item.label === label);
+     if (custom) return custom.key;
      if(label==='Heiz- und Wasserkosten'||label.endsWith('Verbrauchskosten'))return 'Verbrauch';
      if(label.endsWith('Grundkosten'))return 'Wohnfläche';
      if(['Rauchmelderservice','Breitbandkabelgebühren','Verwaltervergütung'].includes(label))return 'Wohneinheit';
@@ -2342,7 +2359,10 @@ Mit freundlichen Grüßen
      const group=document.createElement('details');group.className='billing-group full allocation-mapping-group';
      const title=document.createElement('summary');title.textContent=section.title;group.append(title);
      const fields=document.createElement('div');fields.className='form-grid';group.append(fields);mappingGrid.append(group);
-     for(const label of section.positions){
+     mappingGroups.set(section.id, {group, fields});
+     for(const label of section.positions) appendMappingField(section,label,fields);
+    }
+    function appendMappingField(section,label,fields){
       const field=document.createElement('div');field.className='field';
       const select=document.createElement('select');select.id='objectPositionKey'+objectKeyFields.size;
       select.add(new Option('Standard wiederherstellen',''));
@@ -2350,10 +2370,9 @@ Mit freundlichen Grüßen
       select.value=suggestedAllocationKey(section.id,label);
       const caption=document.createElement('label');caption.htmlFor=select.id;caption.textContent=label;
       const source=document.createElement('small');source.className='muted';source.textContent='Standard';
-      const timeSelect=document.createElement('select');timeSelect.setAttribute('aria-label','Zeitverteiler '+label);for(const [v,t] of Object.entries(timeMethods))timeSelect.add(new Option(t,v));timeSelect.value=defaultTimeMethod(label);source.style.display='block';const timeLabel=document.createElement('small');timeLabel.style.display='block';timeLabel.style.marginTop='6px';timeLabel.textContent='Zeitliche Verteilung';field.append(caption,select,source,timeLabel,timeSelect);fields.append(field);
-      const mapKey=section.id+'|'+normalizedLabel(label);objectKeyFields.set(mapKey,select);defaultObjectKeys.set(mapKey,select.value);mappingSources.set(mapKey,source);timeMappingFields.set(mapKey,timeSelect);
+      source.style.display='block';field.append(caption,select,source);fields.append(field);
+      const mapKey=section.id+'|'+normalizedLabel(label);objectKeyFields.set(mapKey,select);defaultObjectKeys.set(mapKey,select.value);mappingSources.set(mapKey,source);
       select.addEventListener('change',()=>{mappingTouched.add(mapKey);source.textContent='Manuell · noch nicht gespeichert';});
-     }
     }
     const mappingStatus=document.createElement('div');mappingStatus.setAttribute('role','status');
     function defaultMappings(){return Object.fromEntries(defaultObjectKeys);}
@@ -2367,7 +2386,6 @@ Mit freundlichen Grüßen
      mappingTouched.clear();
      for(const [key,field] of objectKeyFields){
       field.value=object?.allocationMapping?.[key]??defaultObjectKeys.get(key)??'';
-      const label=field.parentElement.querySelector('label').textContent;timeMappingFields.get(key).value=object?.timeMapping?.[key]??defaultTimeMethod(label);
       mappingSources.get(key).textContent=({manual:'Manuell',ocr:'KI/OCR',standard:'Standard'})[object?.allocationSources?.[key]||'standard'];
      }
      mappingStatus.textContent='';
@@ -2377,7 +2395,6 @@ Mit freundlichen Grüßen
      const object=savedObjects.find(o=>o.id===byId('keyObjectSelect').value);
      if(!object){mappingStatus.textContent='Wähle zuerst ein gespeichertes Objekt.';return;}
      const previous=object.allocationMapping,previousSources=object.allocationSources,previousTime=object.timeMapping;
-     object.timeMapping=Object.fromEntries([...timeMappingFields].map(([k,f])=>[k,f.value]));
      object.allocationMapping={...defaultMappings(),...previous};
      object.allocationSources={...previousSources};
      for(const key of mappingTouched){const value=objectKeyFields.get(key).value;if(allocationKeys.includes(value)){object.allocationMapping[key]=value;object.allocationSources[key]='manual';}else{object.allocationMapping[key]=defaultObjectKeys.get(key);delete object.allocationSources[key];}}
@@ -2390,12 +2407,50 @@ Mit freundlichen Grüßen
      if(!object){mappingStatus.textContent='Wähle zuerst ein gespeichertes Objekt.';return;}
      if(!window.confirm('Alle Verteilerschlüssel für dieses Objekt auf Standard zurücksetzen? Der manuelle Schutz entfällt.'))return;
      const previous=object.allocationMapping,previousSources=object.allocationSources;
-     const previousTime=object.timeMapping;object.timeMapping={};object.allocationMapping=defaultMappings();object.allocationSources={};
+     const previousTime=object.timeMapping;object.allocationMapping=defaultMappings();object.allocationSources={};
      if(!saveDraft(mappingStatus,'')){object.allocationMapping=previous;object.allocationSources=previousSources;object.timeMapping=previousTime;return;}
      loadObjectMappings();mappingStatus.textContent='Standard wiederhergestellt.';refreshPositionAllocations();
     });
     const mappingActions=document.createElement('div');mappingActions.className='foot-actions';mappingActions.append(mappingStatus,mappingReset,mappingSave);
-    keyPanel.append(mappingGrid,mappingActions);
+    const customEditor=document.createElement('div');
+    customEditor.className='form-grid full';
+    customEditor.hidden=true;
+    const customName=document.createElement('input');customName.id='customPositionName';customName.maxLength=160;
+    const customCategory=document.createElement('select');customCategory.id='customPositionCategory';
+    for(const section of standardSections)customCategory.add(new Option(section.title,section.id));
+    const customKey=document.createElement('select');customKey.id='customPositionKey';
+    for(const key of allocationKeys)customKey.add(new Option(allocationKeyLabel(key),key));
+    for(const [caption,input] of [['Kostenbezeichnung',customName],['Kategorie',customCategory],['Verteilerschlüssel',customKey]]){
+     const field=document.createElement('div');field.className='field';
+     const label=document.createElement('label');label.htmlFor=input.id;label.textContent=caption;
+     field.append(label,input);customEditor.append(field);
+    }
+    const customStatus=document.createElement('p');customStatus.className='full';customStatus.setAttribute('role','status');
+    const customSave=action('Kostenposition speichern',()=>{
+     const label=customName.value.trim().replace(/\s+/g,' ');
+     const section=standardSections.find(item=>item.id===customCategory.value);
+     const key=customKey.value;
+     if(!label||!section||!allocationKeys.includes(key)){customStatus.textContent='Bitte Bezeichnung, Kategorie und Verteilerschlüssel angeben.';return;}
+     if(!normalizedLabel(label)||section.positions.some(name=>normalizedLabel(name)===normalizedLabel(label))){customStatus.textContent='Diese Kostenposition existiert bereits oder hat keine gültige Bezeichnung.';return;}
+     const next=[...customPositions,{category:section.id,label,key}];
+     try{localStorage.setItem(customPositionStorageKey,JSON.stringify(next));}
+     catch{customStatus.textContent='Kostenposition konnte nicht gespeichert werden.';return;}
+     customPositions=next;section.positions.push(label);
+     const target=mappingGroups.get(section.id);
+     appendMappingField(section,label,target.fields);
+     target.group.open=true;
+     customEditor.hidden=true;customName.value='';customStatus.textContent='';
+     mappingStatus.textContent='Kostenposition „'+label+'“ global gespeichert.';
+     refreshPositionAllocations();
+    });customSave.classList.add('settlement-highlight');
+    const customCancel=action('Abbrechen',()=>{customEditor.hidden=true;customStatus.textContent='';});
+    const customActions=document.createElement('div');customActions.className='foot-actions full';customActions.append(customCancel,customSave);
+    customEditor.append(customStatus,customActions);
+    const addCustomPosition=action('＋ Kostenposition hinzufügen',()=>{customEditor.hidden=!customEditor.hidden;if(!customEditor.hidden){customName.focus();customEditor.scrollIntoView({block:'nearest'});}});
+    addCustomPosition.classList.add('settlement-highlight');
+    addCustomPosition.style.marginInlineEnd='auto';
+    mappingActions.prepend(addCustomPosition);
+    keyPanel.append(mappingGrid,customEditor,mappingActions);
     function decimalFromMaster(value,htmlNumber=false){
      const v=String(value??'').trim();
      if(!v)return '';
@@ -5367,6 +5422,7 @@ Mit freundlichen Grüßen
       .settings-dialog .page.settings-active{display:block}
       #schluessel .object-switcher{margin:0 0 12px}
       #keyObjectSelect{width:100%;font-weight:700}
+      #schluessel .form-grid[hidden]{display:none!important}
       .settlement-exit-button,.add-rent-period{border:0;background:transparent;text-decoration:none;cursor:pointer;text-align:left}
       .settlement-exit-button{display:inline-flex;align-items:center;gap:8px;padding:6px 0;color:var(--nic-ink);font-size:max(16px,var(--nic-body-font-size,16px));font-weight:700}
       .settlement-exit-button span{font-size:1.25em;line-height:1}
