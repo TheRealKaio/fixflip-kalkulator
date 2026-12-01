@@ -3677,6 +3677,7 @@ Mit freundlichen Grüßen
     function setDistributionBalance(cell,amount,suffix=''){
      const money=document.createElement('span');money.className='distribution-balance-money';money.textContent=amount;
      const label=document.createElement('span');label.className='distribution-balance-label';label.textContent=suffix;
+     money.dataset.balanceKind=suffix;label.dataset.balanceKind=suffix;
      cell.replaceChildren(money,document.createTextNode(suffix?' ':''),label);
      const table=cell.closest('table');
      if(table){
@@ -3785,7 +3786,8 @@ Mit freundlichen Grüßen
      const button = action('Übernehmen', () => setWizardStep(4, true));
      button.classList.add('settlement-highlight');
      button.setAttribute('aria-label', 'Vorauszahlung für ' + tenantLabel(lease.tenantId) + ' übernehmen');
-     editor.append(input, button);
+     const amountField=document.createElement('span');amountField.className='distribution-amount-field';amountField.append(input);
+     editor.append(amountField, button);
      cell.append(editor);
      messageCell.append(status, warning);
      check();
@@ -5748,6 +5750,11 @@ Mit freundlichen Grüßen
       @container (max-width:760px){.distribution-balance-label{display:block}.distribution-summary th:last-child{width:26%}.distribution-summary th:nth-child(3){width:30%}.distribution-summary th:first-child{width:23%}}
       .distribution-payment-editor{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
       .distribution-payment-editor.field input{flex:0 0 auto;width:calc(var(--payment-width,10ch) + 24px);max-width:100%;text-align:right;font-variant-numeric:tabular-nums}
+      .distribution-amount-field{display:contents}
+      @media (max-width:700px) and (orientation:portrait){
+        #timeDistribution .distribution-amount-field{display:block;position:relative;min-width:0}
+        #timeDistribution .distribution-amount-field::after{content:'€';position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%);color:var(--nic-muted);pointer-events:none}
+      }
       .distribution-payment-editor input.payment-pending{border-color:var(--nic-red)}
       .distribution-payment-editor .btn{padding:4px 7px;min-width:0;max-width:100%;min-height:0;font-size:.8em;white-space:normal;overflow-wrap:anywhere}
       .distribution-payment-message:not(:has(span:not(:empty))){display:none}
@@ -5809,7 +5816,29 @@ Mit freundlichen Grüßen
         .field input[type=date]{-webkit-appearance:none;appearance:none}
         .field input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:1.5em}
         .settlement-section-menu > summary{min-height:var(--nic-field-height)}
-        .billing-contact-select-line,.distribution-payment-editor{display:grid;grid-template-columns:minmax(0,1fr)}
+        .billing-contact-select-line{display:grid;grid-template-columns:minmax(0,1fr)}
+        #timeDistribution .distribution-summary{display:block;width:100%;border-spacing:0}
+        #timeDistribution .distribution-summary thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+        #timeDistribution .distribution-summary tbody{display:block;width:100%}
+        #timeDistribution .distribution-summary tr:not(.distribution-payment-message){display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:14px 0;border-top:1px solid var(--nic-border)}
+        #timeDistribution .distribution-summary td{display:block;width:100%;min-width:0;padding:0;border:0;overflow-wrap:normal;hyphens:none}
+        #timeDistribution .distribution-summary tr:not(.distribution-payment-message) td:first-child{font-weight:700}
+        #timeDistribution .distribution-summary tr:not(.distribution-payment-message) td:nth-child(2){font-size:var(--nic-subtext-font-size,14px);color:var(--nic-muted);white-space:normal;overflow-wrap:normal}
+        #timeDistribution .distribution-summary tr:not(.distribution-payment-message) td:nth-child(3)::before{content:'Geleistete Vorauszahlung';display:block;margin:4px 0 6px}
+        #timeDistribution .distribution-summary tr:not(.distribution-payment-message) td:nth-child(4){display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;font-weight:650;margin-top:4px}
+        #timeDistribution .distribution-summary tr:not(.distribution-payment-message) td:nth-child(4)::before{content:'Saldo';margin-inline-end:auto;font-weight:700}
+        #timeDistribution .distribution-balance-money{min-width:0}
+        #timeDistribution .distribution-balance-label{display:inline}
+        #timeDistribution .distribution-payment-editor{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+        #timeDistribution .distribution-payment-editor.field input{width:100%;min-width:0;max-width:100%;height:var(--nic-field-height);min-height:var(--nic-field-height);padding-inline-end:30px}
+        #timeDistribution .distribution-payment-editor .btn{width:auto;min-height:var(--nic-field-height);height:var(--nic-field-height);padding-inline:10px;font-size:var(--nic-subtext-font-size,14px);white-space:nowrap}
+        #timeDistribution .distribution-payment-editor .input-with-unit{min-width:0}
+        #timeDistribution .distribution-payment-message:has(span:not(:empty)){display:block;padding:0 0 12px}
+        #timeDistribution .distribution-payment-message td:empty{display:none}
+        #timeDistribution .distribution-summary tr:has(+ .distribution-payment-message span:not(:empty)) td{padding-block:0}
+        #timeDistribution .distribution-summary tbody{border-bottom:1px solid var(--nic-border)}
+        #timeDistribution .distribution-balance-money[data-balance-kind="Guthaben"],#timeDistribution .distribution-balance-label[data-balance-kind="Guthaben"]{color:var(--nic-green)}
+        #timeDistribution .distribution-balance-money[data-balance-kind="Nachzahlung"],#timeDistribution .distribution-balance-label[data-balance-kind="Nachzahlung"]{color:var(--nic-red)}
         :is(#kontakte,#objekte) > .page-head{grid-template-columns:minmax(0,1fr)}
         :is(#kontakte,#objekte) > .page-head > .actions{width:100%;justify-self:stretch}
         :is(#kontakte,#objekte,#einheiten,#abrechnung) > .page-head > .actions > .btn,
