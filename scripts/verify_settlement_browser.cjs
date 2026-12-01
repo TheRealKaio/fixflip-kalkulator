@@ -597,7 +597,8 @@ assert.equal(await page.locator('#ocrImportAudit').count(),1);
  'Zuführung zur Erhaltungsrücklage','80691 0 Rücklagenzuführung m² Wohnfläche ges. 1000,00 € : 1000,00 m² x 100,00 = 100,00 €','Beiträge zur Rücklage 1000,00 € 100,00 €',
  'Abrechnungssumme 12027,50 € 1150,00 €','verrechnet mit dem Hausgeld-Soll 13000,00 € 1300,00 €','Abrechnungsspitze 972,50 € 150,00 €'];
  await photoPage.route('http://localhost/ocr-test',route=>route.fulfill({json:[{text:transcript}]}));
- await photoPage.goto('http://localhost/');
+ await photoPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+ await photoPage.locator('#wegUploadInput').waitFor({state:'attached',timeout:10000});
  await photoPage.locator('#wegUploadInput').setInputFiles({name:'synthetischer-test.jpg',mimeType:'image/jpeg',buffer:Buffer.from('synthetic OCR response; no real photo')});
  await photoPage.getByText('30 Positionen übernommen.',{exact:false}).waitFor({state:'attached',timeout:15000});
  const photoDraft=await photoPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
