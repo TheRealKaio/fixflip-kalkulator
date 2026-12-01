@@ -5570,6 +5570,7 @@ Mit freundlichen Grüßen
         #abrechnung .wizard-steps{grid-template-columns:minmax(0,1fr)}
         #abrechnung .wizard-step{width:100%;min-width:0;padding-inline-end:24px}
         #abrechnung .wizard-panel :is(.step-heading,.step-heading-actions,.actions,.foot-actions){width:100%}
+        #abrechnung .step-heading-actions .back-step{text-align:start;padding-inline-start:0}
         #abrechnung .step-footer-actions{margin-block-start:16px}
         #abrechnung .step-footer-actions > .btn{
           box-sizing:border-box;width:100%;min-height:44px;white-space:normal;
