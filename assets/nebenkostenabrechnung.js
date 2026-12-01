@@ -985,6 +985,25 @@ Mit freundlichen Grüßen
     function normalizedLabel(value) {
      return value.toLowerCase().replace(/₂/g,'2').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
     }
+    // Shared semantic catalog, separate from financial values and legal allocation decisions.
+    const ocrCatalogs={
+     documents:{individual:['Einzelabrechnung','Einzeljahresabrechnung','Jahreseinzelabrechnung','Wohnungsabrechnung','WEG Einzelabrechnung','Hausgeld Einzelabrechnung'],operating:['Betriebskostenabrechnung','Nebenkostenabrechnung','Betriebskostenaufstellung'],generic:['Jahresabrechnung','WEG Abrechnung','Hausgeldabrechnung'],excluded:['Gesamtabrechnung','Gesamtjahresabrechnung','Gesamtkostenabrechnung','Wirtschaftsplan','Einzelwirtschaftsplan','Gesamtwirtschaftsplan','Vermögensbericht','Vermögensübersicht','Vermögensaufstellung','Rücklagenentwicklung','Entwicklung der Erhaltungsrücklage','Entwicklung der Instandhaltungsrücklage','Kontenblatt','Kontoauszug','Heizkostenabrechnung','Finanzkonten','Umbuchungen','Geldbewegungen']},
+     sections:{nicht_umlagefaehig:['Nicht umlagefähige Kosten','Nicht umlagefähige Betriebskosten','Eigentümerkosten','Nicht umlegbare Kosten','Nicht umlagefähige Bewirtschaftungskosten','Nicht auf Mieter umlegbare Kosten'],umlagefaehig:['Umlagefähige Kosten','Umlagefähige Betriebskosten','Auf Mieter umlegbare Kosten','Üblicherweise umlagefähige Kosten','Umlegbare Betriebskosten'],ruecklage:['Zuführung zur Erhaltungsrücklage','Zuführung zur Instandhaltungsrücklage','Rücklagenzuführung','Erhaltungsrücklage','Instandhaltungsrücklage'],einnahmen:['Einnahmen und Gutschriften','Einnahmen / Gutschriften','Einnahmen','Gutschriften','Erträge','Rückvergütungen','Erstattungen']},
+     columns:{account:['Konto','Kontonummer','Sachkonto','Kostenkonto','Kto'],name:['Bezeichnung','Kostenbezeichnung','Kostenart','Kostenposition','Buchungstext','Position','Kostenarten'],key:['Verteilerschlüssel','Umlageschlüssel','Verteilungsschlüssel','Verteilungsmaßstab','Umlagemaßstab','Verteiler'],total:['Verteilungsrelevante Beträge','Verteilungs','Gesamtbetrag','Gesamtkosten','Kosten gesamt','Gesamtaufwand','Betrag gesamt'],base:['Gesamtverteiler','Gesamtbezugsgröße','Gesamtmaßstab','Gesamtanteil','Umlagebasis','Gesamt'],part:['Ihr Anteil','Ihr Verteiler','Ihre Bezugsgröße','Einzelanteil','Anteil Einheit'],share:['Ihr Betrag','Wohnungsbetrag','Ihre Kosten','Anteilige Kosten','Wohnungsanteil','Ihr Kostenanteil','Einzelbetrag','Betrag Wohnung']},
+     positions:standardSections,
+     keys:{'Wohnfläche':['Wohnfläche','m² Wohnfläche','Wohnfl','Wohnfläche ges','Wohnfläche gesamt'],'MEA':['MEA','Miteigentumsanteile','Miteigentumsanteil','ME Anteile','Tausendstel'],'Wohneinheit':['Wohneinheiten','Wohneinheit','WE','Einheiten','Anzahl Wohnungen'],'Verbrauch':['Verbrauch','Verbrauchseinheiten','Messwerte'],'Personenanzahl':['Personen','Personenanzahl','Bewohneranzahl'],'Personentage':['Personentage','Personentage gesamt','Bewohnertage'],'Direktzuordnung':['Direktzuordnung','Einzelzuordnung','Direkt zugeordnet'],'Objektfläche':['Objektfläche','Gesamtfläche','Nutzfläche'],'Stellplätze':['Stellplätze','Stellplatz','Garagen'],external:['Abrechnung Kalo','Externe Heizkostenabrechnung']},
+     sums:{nicht_umlagefaehig:['Kosten nicht umlagefähig','Summe nicht umlagefähige Kosten','Nicht umlagefähige Kosten gesamt','Summe Eigentümerkosten'],umlagefaehig:['Kosten umlagefähig','Summe umlagefähige Kosten','Umlagefähige Kosten gesamt','Summe Betriebskosten'],ruecklage:['Beiträge zur Rücklage','Summe Erhaltungsrücklage','Summe Zuführung','Rücklagenzuführung gesamt'],einnahmen:['Summe Einnahmen','Summe Gutschriften','Einnahmen gesamt'],all:['Abrechnungssumme','Endsumme','Gesamtsumme','Gesamtbetrag der Abrechnung','Gesamtkosten'],intermediate:['Zwischensumme','Teilsumme','Summe Kosten','Zwischensumme Kosten'],carry:['Übertrag','Vortrag','Seitenübertrag'],footer:['Vorauszahlungen','Hausgeld Soll','Geleistete Zahlungen','Abrechnungsergebnis','Abrechnungsspitze','Saldo','Guthaben','Nachzahlung','Nachrichtlich','Ihr Hausgeldsaldo','Abrechnungssaldo','Verrechnet mit']}
+    };
+    function ocrNorm(value){return normalizedLabel(String(value??'').replace(/^\s*(?:[A-Z]\s*[.)]|\d+\s*[.)])\s*/i,'').replace(/ß/g,'ss'));}
+    function ocrCatalogMatch(group,value,prefix=false){
+     const n=ocrNorm(value);if(!n)return '';
+     const matches=[];
+     for(const [role,aliases] of Object.entries(ocrCatalogs[group]||{}))for(const alias of aliases){const a=ocrNorm(alias);if(n===a||prefix&&a.length>=7&&n.startsWith(a))matches.push({role,length:a.length});}
+     matches.sort((a,b)=>b.length-a.length);
+     return matches.length&&(!matches[1]||matches[0].length!==matches[1].length||matches[0].role===matches[1].role)?matches[0].role:'';
+    }
+    function ocrKeyRole(value){const n=ocrNorm(value);if(/^(?:m2)?wohnfl(?:ache)?(?:ges(?:amt)?|haus[a-z0-9]+|\d+)?$/.test(n))return 'Wohnfläche';return ocrCatalogMatch('keys',value);}
+    function ocrKnownPosition(value){const n=ocrNorm(cleanWegPositionName(value));return standardSections.some(section=>section.positions.some(p=>ocrNorm(p)===n)||Object.keys(wegAliases[section.id]||{}).some(p=>ocrNorm(p)===n));}
     function cleanWegPositionName(value) {
      let name=String(value??'').trim();
      name=name.replace(/^(?:(?:[©®™•●▪◦*|]+|[A-Za-z][0-9]+|[0-9][A-Za-z])\s+)+/u,'').trim();
@@ -1083,17 +1102,19 @@ Mit freundlichen Grüßen
       const text=String(pages[i]??'');
       const lines=text.split(/\r?\n/).map(normalizedLabel).filter(Boolean);
       const top=lines.slice(0,20),header=top.join('');
-      const individual=top.some(x=>/^(?:(?:weg|wohngeld|hausgeld|jahres)*einzel(?:jahres)?abrechnung)(?:$|fur|vom|20|der|wohnung|einheit|seite|abrechnungszeitraum)/.test(x))||
+      const catalogDocument=text.split(/\r?\n/).slice(0,25).map(l=>ocrCatalogMatch('documents',l,true));
+      const individual=catalogDocument.includes('individual')||catalogDocument.includes('operating')||top.some(x=>/^(?:(?:weg|wohngeld|hausgeld|jahres)*einzel(?:jahres)?abrechnung)(?:$|fur|vom|20|der|wohnung|einheit|seite|abrechnungszeitraum)/.test(x))||
        /(?:wohngeld|hausgeld|jahres)einzel(?:jahres)?abrechnung|einzeljahresabrechnung/.test(header);
       const other=top.some(x=>/^(?:gesamtjahresabrechnung|jahresgesamtabrechnung|gesamtabrechnung|wirtschaftsplan|vermogen(?:sbericht|saufstellung)|heizkostenabrechnung|einzelwirtschaftsplan|kontenblatt|kontoauszug|entwicklungder(?:erhaltungs|instandhaltungs)rucklage)/.test(x));
       const excluded= text.split(/\r?\n/).slice(0,20).some(wegExcludedHeading);
-      if((other||excluded)&&!individual){active=false;continue;}
+      if((other||excluded||catalogDocument.includes('excluded'))&&!individual){active=false;continue;}
       const joined=lines.join('');
       const personal=/ihr(?:e[rsn]?)?(?:anteil|betrag|kosten)|anteilder(?:wohnung|einheit)|wohnungsanteil|einzelbetrag/.test(joined);
       const distributor=/verteilerschlussel|umlageschlussel|gesamtverteiler|verteilungs(?:schlussel|massstab)|verteiler|umlagebasis/.test(joined);
       const cost=/nichtumlagefahig|umlagefahig|kostennichtumlag|kostenumlag|erhaltungsrucklage|instandhaltungsrucklage|einnahmen|gutschriften/.test(joined);
       const amounts=/(?:\d,\d{2})(?:\s*(?:€|EUR))?/i.test(text);
-      const tableEvidence=personal&&distributor&&cost&&amounts;
+      const catalogColumns=text.split(/\r?\n/).flatMap(l=>Object.entries(ocrCatalogs.columns).filter(([,aliases])=>aliases.some(a=>ocrNorm(a).length>=7&&ocrNorm(l).includes(ocrNorm(a)))).map(([role])=>role));
+      const tableEvidence=(personal&&distributor&&cost||catalogColumns.includes('share')&&catalogColumns.includes('total')&&catalogColumns.includes('name')&&cost)&&amounts;
       const continuation=cost&&amounts || personal&&distributor&&amounts;
       if(individual||tableEvidence){active=true;selected.push({index:i,text});}
       else if(active&&continuation)selected.push({index:i,text});
@@ -1129,6 +1150,10 @@ Mit freundlichen Grüßen
       if (/^(?:zwischensumme|summe|abrechnungssumme|saldo|gesamtbetrag|gesamtsumme|endbetrag|abrechnungssaldo|gesamtkosten|abrechnungsergebnis|nachzahlung|guthaben|vorauszahlungen|hausgeldzahlungen|wirtschaftsplan|vermogen(?:sbericht|saufstellung)|kontenblatt|kontoauszug|heizkostenabrechnung|entwicklungder(?:erhaltungs|instandhaltungs)rucklage|gesamtjahresabrechnung|gesamtabrechnung|jahresgesamtabrechnung)/.test(heading)) { category=''; continue; }
       if (/^(?:vortrag|ubertrag|seitenubertrag|gesamtverteiler|kontobezeichnung|kostenbezeichnung)/.test(heading)) continue;
       const hasAmount=/(?:\d,\d{2})(?:\s*(?:€|EUR))?\s*$/i.test(line);
+      const semanticSection=!hasAmount?ocrCatalogMatch('sections',line):'';
+      if(semanticSection){category=semanticSection;continue;}
+      const semanticSum=ocrCatalogMatch('sums',line,true);
+      if(semanticSum&&hasAmount){if(semanticSum!=='carry')category='';continue;}
       if (/^(?:nichtumlag|kostennichtumlag)/.test(heading)&&!hasAmount) { category = 'nicht_umlagefaehig'; continue; }
       if (/^(?:(?:ublicherweise)?umlag|kostenumlag)/.test(heading)&&!hasAmount) { category = 'umlagefaehig'; continue; }
       if (/^(?:erhaltungsrucklage|instandhaltungsrucklage|zufuhrungzur(?:erhaltungs|instandhaltungs)rucklage|beitragezurrucklage|rucklagen)$/.test(heading)) { category = 'ruecklage'; continue; }
@@ -1154,7 +1179,7 @@ Mit freundlichen Grüßen
       const explicitKey=namePart.match(/\s+(?:(?:m[²2?]\s*)?Wohnfläche\s+(?:ges\.?|gesamt|\d+)|Abrechnung\s+Kalo|Mahngebühren|Wohneinheiten)\s*$/iu);
       const sourceKey=explicitKey?.[0].trim()||'';
       const external=/^Abrechnung\s+Kalo$/i.test(sourceKey);
-      const key=(external?'':detectKey(sourceKey)||detectKey(namePart)||detectKey(distribution))||(/\s+m[?²2]\s*$/iu.test(namePart)?'Wohnfläche':'');
+      const key=(external?'':ocrKeyRole(sourceKey)||detectKey(sourceKey)||detectKey(namePart)||detectKey(distribution))||(/\s+m[?²2]\s*$/iu.test(namePart)?'Wohnfläche':'');
       // Remove an allocation-key column at the end of the name, not words inside the actual description.
       let name=cleanWegPositionName((explicitKey?namePart.slice(0,explicitKey.index):namePart).replace(/\s+Objektfl(?:äche|aeche)\s+(?:(?:der\s+)?Verwaltungseinheit|gesamt)\s*$/iu,'').replace(/\s+m[?²2]\s*$/iu,'').replace(/\s+(?:m[²2^]+\s+)?Wohnfläche\s+ges\.?\s*$/i,'').replace(/\s+(?:MEA|Miteigentumsanteil(?:e|en)?|Wohnfl(?:äche|aeche|\.?)|Nutzfläche|Objektfläche|Gesamtfläche|Personentage|Personenanzahl|Personen|Stellplätze|Stellplatz|Garagen|Wohneinheit(?:en)?|Einheit(?:en)?|Verbrauch|Direktzuordnung|m²)\s*$/iu,''));
       const originalName=namePart.trim();
@@ -1403,33 +1428,39 @@ Mit freundlichen Grüßen
     }
     function structuredWegTable(items){
      const boxes=ocrSpatialBoxes(items),norm=b=>normalizedLabel(b.text);
-     const roles=[['account',/^konto$/],['name',/^(?:bezeichnung|kostenbezeichnung|kostenart)$/],['key',/^(?:verteilerschlussel|umlageschlussel)$/],['total',/^(?:verteilungs|verteilungsrelevantebetrage|gesamtbetrag|gesamtkosten)$/],['base',/^(?:gesamtverteiler|gesamt|umlagebasis)$/],['part',/^(?:ihranteil|einzelanteil)$/],['share',/^(?:ihrbetrag|wohnungsbetrag|ihrekosten)$/]];
+     const roles=Object.keys(ocrCatalogs.columns);
      let headers;
-     for(const seed of boxes.filter(b=>roles[3][1].test(norm(b)))){
+     for(const seed of boxes.filter(b=>ocrCatalogMatch('columns',b.text)==='total')){
       const near=boxes.filter(b=>Math.abs(b.y-seed.y)<=Math.max(b.h,seed.h)*3);
-      const group=roles.map(([,p])=>near.filter(b=>p.test(norm(b))).sort((a,b)=>Math.abs(a.y-seed.y)-Math.abs(b.y-seed.y))[0]);
-      if(group.every(Boolean)&&group.every((b,i)=>!i||b.cx>group[i-1].cx)){headers=group;break;}
+      const group=roles.map(role=>near.filter(b=>ocrCatalogMatch('columns',b.text)===role).sort((a,b)=>Math.abs(a.y-seed.y)-Math.abs(b.y-seed.y))[0]);
+      const present=group.map((b,i)=>b&&({...b,role:roles[i],index:i})).filter(Boolean);
+      if(!['name','total','share'].every(role=>present.some(b=>b.role===role))||present.length<3)continue;
+      if(present.some((b,i)=>present.some((c,j)=>i!==j&&Math.abs(b.cx-c.cx)<Math.min(b.h,c.h))))continue;
+      if(!headers||present.length>headers.length)headers=present;
      }
      if(!headers)return null;
-     const h=headers.map(b=>b.h).sort((a,b)=>a-b)[3],bottom=Math.max(...headers.map(b=>b.y+b.h/2));
+     headers.sort((a,b)=>a.cx-b.cx);
+     const heights=headers.map(b=>b.h).sort((a,b)=>a-b),h=heights[Math.floor(heights.length/2)],bottom=Math.max(...headers.map(b=>b.y+b.h/2));
      const centers=headers.map(b=>b.cx),bounds=centers.slice(1).map((x,i)=>(centers[i]+x)/2);
-     const col=b=>{const i=bounds.findIndex(x=>b.cx<x);return i<0?6:i;};
+     const col=b=>{const i=bounds.findIndex(x=>b.cx<x);return headers[i<0?headers.length-1:i].index;};
      const body=boxes.filter(b=>b.y>bottom+h*.25);
      const sections=[[/^\d*nichtumlagefahigekosten$/,'nicht_umlagefaehig'],[/^\d*umlagefahigekosten$/,'umlagefaehig'],[/^zufuhrungzurerhaltungsrucklage$/,'ruecklage'],[/^einnahmen(?:undgutschriften)?$/,'einnahmen']];
      const sums=[[/^(?:summe)?kostennichtumlag|^summenichtumlag/,'nicht_umlagefaehig'],[/^(?:summe)?kostenumlag|^summeumlag/,'umlagefaehig'],[/^beitragezurrucklage|^summeerhaltungsrucklage/,'ruecklage'],[/^summeeinnahmen/,'einnahmen'],[/^abrechnungssumme/,'all'],[/^zwischensumme/,'intermediate']];
      const anchors=[];
-     for(const b of body){const n=norm(b),section=sections.find(([p])=>p.test(n)),sum=sums.find(([p])=>p.test(n));
+     for(const b of body){const n=norm(b),sectionRole=ocrCatalogMatch('sections',b.text),sumRole=ocrCatalogMatch('sums',b.text),section=sectionRole?[null,sectionRole]:sections.find(([p])=>p.test(n)),sum=sumRole?[null,sumRole]:sums.find(([p])=>p.test(n));
       if(section)anchors.push({b,type:'section',block:section[1]});
-      else if(sum)anchors.push({b,type:'sum',block:sum[1]});
+      else if(sum&&sum[1]!=='carry'&&sum[1]!=='footer')anchors.push({b,type:'sum',block:sum[1]});
+      else if(sumRole==='footer')anchors.push({b,type:'footer'});
       else if(/^(?:verrechnetmit|abrechnungsspitze|nachrichtlich|ihrhausgeldsaldo|abrechnungssaldo)/.test(n))anchors.push({b,type:'footer'});
-      else if(col(b)===0&&/^\d{5}(?:\s|$)/.test(b.text))anchors.push({b,type:'row'});
+      else if(col(b)===0&&/^\d{3,10}(?:\s|$)/.test(b.text))anchors.push({b,type:'row'});
+      else if(!headers.some(h=>h.role==='account')&&col(b)===1&&ocrKnownPosition(b.text))anchors.push({b,type:'row'});
      }
      if(anchors.filter(a=>a.type==='row').length<3)return null;
      anchors.sort((a,b)=>a.b.y-b.b.y);
      const gaps=anchors.slice(1).map((a,i)=>a.b.y-anchors[i].b.y).filter(d=>d>h*.5).sort((a,b)=>a-b);
      const tolerance=Math.min(h*1.05,(gaps[Math.floor(gaps.length/2)]||h)*.43);
      const groups=anchors.map(a=>({...a,cells:Array.from({length:7},()=>[])})),used=new Set(anchors.map(a=>a.b)),unassigned=[];
-     for(const g of groups)if(g.type==='row')g.cells[0].push(g.b);
+     for(const g of groups)if(g.type==='row')g.cells[col(g.b)].push(g.b);
      for(const b of body){if(used.has(b))continue;
       const nearest=groups.map(g=>({g,d:Math.abs(g.b.y-b.y)})).sort((a,b)=>a.d-b.d);
       if(!nearest.length||nearest[0].d>tolerance||(nearest[1]&&nearest[1].d-nearest[0].d<h*.15)){if(/\d,\d{2}/.test(b.text))unassigned.push(b.text);continue;}
@@ -1450,8 +1481,8 @@ Mit freundlichen Grüßen
       if(!block)continue;
       const originalName=cells[1],name=validateWegPositionName(originalName,block);
       if(!name){issues.push('Kostenbezeichnung nicht eindeutig: '+cells[0]);continue;}
-      const sourceKey=cells[2],external=/Abrechnung\s+Kalo/i.test(sourceKey);
-      const key=/Wohnfl|m[²2?]/i.test(sourceKey)?'Wohnfläche':/Wohneinheit/i.test(sourceKey)?'Wohneinheit':/MEA|Miteigentumsanteil/i.test(sourceKey)?'MEA':/Direktzuordnung/i.test(sourceKey)?'Direktzuordnung':'';
+      const sourceKey=cells[2],keyRole=ocrKeyRole(sourceKey),external=keyRole==='external';
+      const key=external?'':keyRole;
       const total=read(g.cells[3],money),share=read(g.cells[6],money),base=read(g.cells[4],numeric),part=read(g.cells[5],numeric);
       const unresolved=total===null||share===null&&cells[6].replace(/[€\s]/g,'')!==''||base===null&&!!cells[4].replace(/[€:\s]/g,'')||part===null&&!!cells[5].replace(/[€=\s]/g,'');
       if(unresolved)issues.push('Zellen prüfen: '+cells[0]+' '+name);
@@ -1464,7 +1495,12 @@ Mit freundlichen Grüßen
       if(actual!==Math.round(parseGermanNumber(values[i])*100))issues.push('Summenabweichung '+section+' '+field);
      }
      if(!references.all)issues.push('Endsumme nicht eindeutig');
-     return {rows,references,issues,grid,unassigned,columns:roles.map(([role],i)=>({role,center:centers[i]})),method:'Tabellenzellen'};
+     const known=rows.filter(r=>ocrKnownPosition(r.originalName)).length;
+     const document=boxes.slice(0,40).map(b=>ocrCatalogMatch('documents',b.text,true));
+     const evidence={geometry:25,columns:Math.round(headers.length/roles.length*20),positions:Math.round(known/rows.length*20),sums:Math.min(15,Object.keys(references).length*5),document:document.some(d=>d==='individual'||d==='operating')?10:0,sections:groups.some(g=>g.type==='section')?10:0};
+     const score=Object.values(evidence).reduce((a,b)=>a+b,0);
+     if(document.includes('excluded')&&!document.some(d=>d==='individual'||d==='operating'))return null;
+     return {rows,references,issues,grid,unassigned,columns:headers.map(b=>({role:b.role,center:b.cx})),method:'Tabellenzellen',score,evidence};
     }
     function paddleAccountLines(items){
      const boxes=ocrSpatialBoxes(items);
@@ -1574,8 +1610,8 @@ Mit freundlichen Grüßen
         const firstValid=selectWegPages([primary]).length&&first.length;
         const secondValid=selectWegPages([secondary]).length&&second.length;
         let selected=secondValid&&(!firstValid||preferOcrQuality(report.quality.tesseract,primaryQuality))?secondary:primary;
-        const structuredTable=Object.values(report.tables||{}).sort((a,b)=>a.issues.length-b.issues.length||b.rows.length-a.rows.length)[0];
-        if(structuredTable){pageTables.set(pages.length,structuredTable);report.selected='Tabellenzellen';report.reviewRequired=!!structuredTable.issues.length;return primary||plain;}
+        const structuredTable=Object.values(report.tables||{}).sort((a,b)=>a.issues.length-b.issues.length||b.score-a.score||b.rows.length-a.rows.length)[0];
+        if(structuredTable){pageTables.set(pages.length,structuredTable);report.tableEvidence={score:structuredTable.score,features:structuredTable.evidence,columns:structuredTable.columns.map(c=>c.role)};report.selected='Tabellenzellen';report.reviewRequired=!!structuredTable.issues.length;return primary||plain;}
         const reconciled=reconcileOcrReadings(primary,plain);
         if(reconciled){report.quality.reconciled=assessOcrText(reconciled);selected=reconciled;}
         report.selected=reconciled?'PaddleOCR + Tesseract (Summenabgleich)':selected===primary?'PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny'):'Tesseract';
