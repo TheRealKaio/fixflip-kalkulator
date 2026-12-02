@@ -70,6 +70,8 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             code=str((struct.unpack(">I",digest[off:off+4])[0]&0x7fffffff)%1000000).zfill(6)
             assert call("delete-own-account",{"confirm":True,"secondFactor":code},"a",token=cookie,csrf=signed["csrf"])[0]["ok"]
             print(fixture("check-delete"))
+            call("system-backup",{"action":"export","passphrase":"synthetic password fixture"},"b",status=403)
+            print(fixture("backup-roundtrip"))
             print("PASS: MariaDB, real PHP API, owner isolation, revisions, document export, recovery reenrollment and deletion")
         finally:
             proc.terminate();proc.wait(timeout=10)

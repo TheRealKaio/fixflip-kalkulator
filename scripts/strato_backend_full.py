@@ -12,7 +12,7 @@ import json
 import time
 
 SOURCE = Path('server/webspace/immocheck-private')
-FILES = ('smtp.php', 'schema.sql', 'cleanup.php', 'recover-admin.php', 'app.php')
+FILES = ('smtp.php', 'schema.sql', 'cleanup.php', 'recover-admin.php', 'restore-system.php', 'app.php')
 
 def health(ips):
     verify_health(ips, require_import=True)

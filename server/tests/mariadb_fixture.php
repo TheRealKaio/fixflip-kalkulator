@@ -29,6 +29,25 @@ if(($argv[1]??'')==='seed'){
  $id=str_repeat('d',64);$code='12345678';
  nic_query($db,'INSERT INTO nic_challenges(id,user_id,code_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[$id,$owner,nic_hash($id.'|'.$code,$c),nic_now(600),nic_now()]);
  echo json_encode(['challenge'=>$id,'code'=>$code]);
+}elseif(($argv[1]??'')==='backup-roundtrip'){
+ // Disposable CI database only.
+ $snapshot=nic_backup_snapshot($db);$pass='synthetic backup test password';
+ $envelope=nic_backup_seal($snapshot,$pass);
+ if(nic_backup_open($envelope,$pass)!==$snapshot)throw new RuntimeException('Encrypted roundtrip mismatch');
+ try{nic_backup_open($envelope,'wrong password fixture');throw new RuntimeException('Wrong password accepted');}catch(InvalidArgumentException $expected){}
+ try{nic_backup_restore_empty($db,$snapshot);throw new RuntimeException('Nonempty restore accepted');}catch(RuntimeException $e){if($e->getMessage()!=='Restore target is not empty')throw $e;}
+ $db->exec('ALTER TABLE nic_user_data ADD COLUMN backup_probe VARCHAR(64) NULL');
+ $db->exec("UPDATE nic_user_data SET backup_probe='Unicode test field'");
+ try{nic_backup_validate($snapshot,nic_backup_schema($db));throw new RuntimeException('Old schema accepted');}catch(InvalidArgumentException $expected){}
+ $snapshot=nic_backup_snapshot($db);$schema=nic_backup_schema($db);
+ if(!in_array('backup_probe',array_column($schema['nic_user_data']['columns'],'COLUMN_NAME'),true))throw new RuntimeException('New column missing');
+ $db->exec('DELETE FROM nic_users');
+ foreach(['nic_settings','nic_audit','nic_statistics_daily','nic_media','nic_rate_limits'] as $table)$db->exec('DELETE FROM '.$table);
+ $restored=nic_backup_restore_empty($db,nic_backup_open(nic_backup_seal($snapshot,$pass),$pass));
+ if($restored!==nic_backup_validate($snapshot,$schema))throw new RuntimeException('Restore count mismatch');
+ if(nic_query($db,"SELECT backup_probe FROM nic_user_data WHERE user_id=?", [str_repeat('b',32)])->fetchColumn()!=='Unicode test field')throw new RuntimeException('New field lost');
+ if((int)nic_query($db,'SELECT COUNT(*) FROM nic_sessions')->fetchColumn()!==0)throw new RuntimeException('Old sessions restored');
+ echo "PASS: encrypted snapshot, new column, empty-only restore, byte integrity and no old sessions";
 }elseif(($argv[1]??'')==='check-delete'){
  foreach(['nic_users','nic_user_data','nic_user_documents','nic_sessions','nic_totp','nic_totp_reset_required','nic_challenges','nic_email_changes'] as $table){
   $key=$table==='nic_users'?'id':'user_id';
