@@ -35,6 +35,53 @@
       if(!failed)flush().catch(()=>{});
     },get unsaved(){return dirty||Boolean(writing);},close(){closed=true;values=Object.create(null);},get failed(){return failed;}};
   }
+  // A transaction adapter for the existing IndexedDB call sites. Binary data stays
+  // separate from the revisioned text state and is never read from guest storage.
+  async function privateDocumentTransaction(kind,mode,operation){
+    const owner=privateSettlementStore.owner,access=window.NICAccess;
+    const call=(action,body)=>access.privateDocuments(kind,action,body,owner);
+    const requests=[];
+    const request=(action,key,value)=>{const entry={action,key,value,result:undefined};requests.push(entry);return entry;};
+    const store={get:key=>request('get',key),getAll:()=>request('list'),put:(value,key)=>request('put',key??value.id,value),add:value=>request('add',value.id,value),delete:key=>request('delete',key)};
+    const result=operation(store);
+    async function decode(row){
+      if(!row)return undefined;
+      const value=row.value;
+      if(row.binary){
+        const bytes=Uint8Array.from(atob(row.binary),c=>c.charCodeAt(0));
+        value[row.field]=new Blob([bytes],{type:row.mime});
+      }
+      return value;
+    }
+    if(mode==='readonly'){
+      for(const entry of requests){
+        if(!['get','list'].includes(entry.action))throw Error('Ungültiger Lesevorgang.');
+        const response=await call(entry.action,{key:entry.key});
+        if(entry.action==='get')entry.result=await decode(response.record);
+        else {entry.result=[];for(const key of response.keys){const item=await call('get',{key});const value=await decode(item.record);if(value!==undefined)entry.result.push(value);}}
+      }
+    }else{
+      const operations=[];
+      for(const entry of requests){
+        if(!['put','add','delete'].includes(entry.action))throw Error('Ungültiger Schreibvorgang.');
+        const item={action:entry.action,key:entry.key};
+        if(entry.action!=='delete'){
+          const value=entry.value,field=value?.pdf instanceof Blob?'pdf':value?.blob instanceof Blob?'blob':null;
+          item.value=field?{...value}:value;
+          if(field){
+            const blob=value[field];if(blob.size>12000000)throw Error('Datei ist größer als 12 MB.');
+            delete item.value[field];const bytes=new Uint8Array(await blob.arrayBuffer());let binary='';
+            for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+            item.field=field;item.mime=blob.type;item.binary=btoa(binary);
+          }
+        }
+        operations.push(item);
+      }
+      const response=await call('write',{operations});if(response.ok!==true)throw Error('Dokumentenspeicherung nicht bestätigt.');
+    }
+    if(access.user?.id!==owner)throw Error('Benutzerkonto gewechselt.');
+    return result?.result;
+  }
   let privateSettlementStore=null,storageOwner=null,storageReady=false,storageLoading=null,storageError=null,storageNotice=null;
   const settlementStorage={
     getItem(key){return privateSettlementStore?privateSettlementStore.getItem(key):localStorage.getItem(key);},
@@ -251,7 +298,7 @@ Mit freundlichen Grüßen
 
   let logoDatabase;
   async function logoTransaction(mode, operation) {
-    if(privateSettlementStore){if(mode==='readonly')return undefined;throw Error('Persönlicher Logo-Speicher ist noch nicht verfügbar.');}
+    if(privateSettlementStore)return privateDocumentTransaction('logos',mode,operation);
     logoDatabase ??= new Promise((resolve, reject) => {
       const request = indexedDB.open('nic-settlement-logos-v1', 1);
       request.onupgradeneeded = () => request.result.createObjectStore('logos');
@@ -1990,7 +2037,7 @@ Mit freundlichen Grüßen
      return heatingDatabase;
     }
     async function heatingTransaction(mode,operation){
-     if(privateSettlementStore){if(mode==='readonly')return [];throw Error('Persönlicher Anlagenspeicher ist noch nicht verfügbar.');}
+     if(privateSettlementStore)return privateDocumentTransaction('attachments',mode,operation);
      const db=await heatingDB();
      return new Promise((resolve,reject)=>{const tx=db.transaction('documents',mode);const req=operation(tx.objectStore('documents'));tx.oncomplete=()=>resolve(req.result);tx.onabort=tx.onerror=()=>reject(tx.error||req.error);});
     }
@@ -2005,7 +2052,7 @@ Mit freundlichen Grüßen
      return settlementPdfDatabase;
     }
     async function settlementPdfTransaction(mode,operation){
-     if(privateSettlementStore)throw Error('Persönlicher PDF-Speicher ist noch nicht verfügbar.');
+     if(privateSettlementStore)return privateDocumentTransaction('pdfs',mode,operation);
      const db=await settlementPdfDB();
      return new Promise((resolve,reject)=>{
       const tx=db.transaction('pdfs',mode);
@@ -5560,7 +5607,7 @@ Mit freundlichen Grüßen
           return store.put(logo.id, 'current');
         });
         await refreshSavedLogo();
-        logoStatus.textContent = 'Logo in diesem Browser gespeichert.';
+        logoStatus.textContent = privateSettlementStore?'Logo persönlich gespeichert.':'Logo in diesem Browser gespeichert.';
         sizeSettings();
       } catch (error) {
         logoStatus.textContent = error.message || 'Das Logo konnte nicht gespeichert werden.';

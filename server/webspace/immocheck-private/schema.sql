@@ -66,3 +66,7 @@ CREATE TABLE IF NOT EXISTS nic_user_data (
  FOREIGN KEY (user_id) REFERENCES nic_users(id) ON DELETE CASCADE,
  CONSTRAINT nic_user_data_json CHECK (JSON_VALID(payload))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+-- Private settlement documents; account deletion cascades to binary data.
+CREATE TABLE IF NOT EXISTS nic_user_documents (user_id CHAR(32) NOT NULL, kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, document_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, metadata LONGTEXT NOT NULL, binary_data MEDIUMBLOB NULL, binary_field VARCHAR(8) NULL, mime_type VARCHAR(80) NULL, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,kind,document_key), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

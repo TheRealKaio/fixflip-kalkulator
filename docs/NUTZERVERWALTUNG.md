@@ -41,3 +41,7 @@ Maßgeblich ist der globale Standard in [AGENTS.md](../AGENTS.md), Abschnitt „
 ### Zwischenstand: persönliche Nebenkosten-Daten
 
 Der Arbeitsstand, Stammdaten, Archivmetadaten, Kostenarten, Vorlagen und Importzuordnungen verwenden für angemeldete Nutzer den revisionsgeschützten Server-Namespace `settlement-state`. Gastdaten bleiben unverändert lokal; keine automatische Übernahme. Bis zur separaten privaten Dokumenten-API sind Logo-/Anlagen-/PDF-Schreibvorgänge für angemeldete Nutzer bewusst gesperrt; ihre Gastdokumente werden nicht gelesen. Eine vollständige produktive Freigabe setzt Dokumentenspeicherung, Übernahme-/Exportdialog, Ende-zu-Ende-Tests und STRATO-Bereitstellung voraus.
+
+### Private Dokumente – Entwicklungsstand
+
+Für angemeldete Konten nutzt die Abrechnung einen getrennten Datenbank-Dokumentenspeicher mit Konto- und CSRF-Prüfung, atomaren Schreibvorgängen und kaskadierender Kontolöschung. Gäste behalten IndexedDB. Einzeldateien maximal 12 MB, JSON-Anfrage maximal 24 MB (einschließlich Base64). STRATO-PHP- und MySQL-Limits sowie echter Upload/Download sind vor Live-Freigabe zu prüfen. Kontrollierte Gastdatenübernahme bleibt offen.
