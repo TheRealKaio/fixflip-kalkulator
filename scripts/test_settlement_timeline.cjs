@@ -142,3 +142,18 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  assertAccess.equal(decide(rules({share:'users'}),'share',false),'users');
  assertAccess.equal(decide({},'manual',false),'all');
 }
+
+// Personal storage never reads the guest browser store and serializes revisions.
+(async()=>{
+ const start=source.indexOf('  function createPrivateSettlementStore('),end=source.indexOf('  let privateSettlementStore=',start);
+ const create=vm.runInNewContext(source.slice(start,end)+';createPrivateSettlementStore');
+ const calls=[];let revision=0;let fail=false;
+ const transport=async(ns,payload,rev,owner)=>{assert.equal(owner,'owner-a');assert.equal(ns,'settlement-state');if(payload===undefined)return {payload:null,revision:0};calls.push([rev,JSON.parse(JSON.stringify(payload))]);if(fail)throw Error('offline');assert.equal(rev,revision);return {ok:true,revision:++revision};};
+ const states=[];const store=create(transport,'owner-a',state=>states.push(state));
+ await store.load();assert.equal(store.getItem('guest'),null);
+ store.setItem('draft','one');store.setItem('draft','two');await store.flush();
+ assert.equal(store.getItem('draft'),'two');assert.equal(calls.at(-1)[1].values.draft,'two');assert.equal(store.unsaved,false);
+ fail=true;store.setItem('draft','three');await assert.rejects(store.flush(),/offline/);assert.equal(store.unsaved,true);assert.equal(states.at(-1),'error');
+ fail=false;await store.flush();assert.equal(store.unsaved,false);store.close();assert.throws(()=>store.getItem('draft'),/Benutzerkonto/);
+ console.log('Private settlement state: owner binding, serialized revisions, retry, and closed-account isolation passed.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

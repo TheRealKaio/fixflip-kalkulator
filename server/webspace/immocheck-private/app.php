@@ -227,7 +227,7 @@ function nic_run(): void {
         $maxBody = $route === 'settlement-send' ? 15000000 : 4000000;
         $body = file_get_contents('php://input', false, null, 0, $maxBody + 1);
         if ($body === false || strlen($body)>$maxBody) nic_fail('Anfrage zu groß.', 413);
-        try { $input = json_decode($body, true, 16, JSON_THROW_ON_ERROR); } catch (JsonException) { nic_fail('Ungültige JSON-Anfrage.'); }
+        try { $input = json_decode($body, true, $route==='user-data'?64:16, JSON_THROW_ON_ERROR); } catch (JsonException) { nic_fail('Ungültige JSON-Anfrage.'); }
         if (!is_array($input)) nic_fail('Ungültige Anfrage.');
     }
     $db = nic_db($c);
