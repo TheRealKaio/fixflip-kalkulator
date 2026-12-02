@@ -521,6 +521,9 @@ await page.locator('#wegUploadInput').setInputFiles({
  name:'beleg.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
 });
 await page.getByText('Keine eindeutig erkennbare Einzelabrechnung gefunden.',{exact:false}).waitFor();
+assert.equal(await page.locator('#ocrIntakeLog textarea').inputValue(),'Heizkostenabrechnung\nKeine Einzelabrechnung');
+assert.equal(await page.locator('#ocrIntakeLog').getByRole('button',{name:'Importprotokoll herunterladen'}).isVisible(),true);
+assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).ocrImportAudit.rawText),'Heizkostenabrechnung\nKeine Einzelabrechnung');
 assert.equal(await page.locator('.review-position-row').count(),0);
 assert.equal(await page.locator('.wizard-step.completed').count(),0);
 await page.unroute('http://localhost/ocr-test');
@@ -530,7 +533,12 @@ await page.route('http://localhost/ocr-test', route => route.fulfill({
 await page.locator('#wegUploadInput').setInputFiles({
  name:'fehler.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
 });
-await page.getByText('fehler.pdf: Der Erkennungsdienst hat keine Seiten zurückgegeben.',{exact:false}).waitFor();
+await page.locator('#uploadSelection').filter({hasText:'fehler.pdf: Der Erkennungsdienst hat keine Seiten zurückgegeben.'}).waitFor();
+assert.equal(await page.locator('#ocrIntakeLog').isVisible(),true);
+assert.match(await page.locator('#ocrIntakeLog').textContent(),/Fehlgeschlagen/);
+const failedOcr=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).ocrImportAudit);
+assert.equal(failedOcr.phase,'Fehlgeschlagen');
+assert.match(failedOcr.error,/keine Seiten zurückgegeben/);
 assert.equal(await page.locator('.review-position-row').count(),0);
 assert.equal(await page.locator('.wizard-step.completed').count(),0);
 await page.unroute('http://localhost/ocr-test');
@@ -556,6 +564,74 @@ for (const amount of ['350,00', '180,00', '240,00', '300,00', '500,00']) {
  assert.ok(importedAmounts.includes(amount), 'Missing imported amount: ' + amount);
 }
 assert.ok(!importedAmounts.includes('999,00'));
+const savedOcr = await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+assert.equal(savedOcr.ocrImportAudit.imported,5);
+assert.equal(savedOcr.ocrImportAudit.total,1570);
+assert.equal(savedOcr.rows.filter(row=>row[3]?.ocrValues).length,5);
+assert.ok(savedOcr.rows.some(row=>row[3]?.ocrValues?.total==='350,00'));
+assert.equal(await page.locator('#ocrImportAudit').count(),0);
+assert.equal(await page.locator('#settlementImportLogs #ocrIntakeLog').count(),1);
+assert.equal(await page.locator('#settlementImportLogs').count(),1);
+const unifiedLogs=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-import-logs-v1')));
+assert.equal(unifiedLogs.filter(log=>log.type==='ocr').length,3);
+assert.ok(unifiedLogs.some(log=>log.type==='table'||Array.isArray(log.accepted)));
+assert.equal(unifiedLogs[0].audit.imported,5);
+assert.ok(unifiedLogs.some(log=>log.audit?.phase==='Fehlgeschlagen'));
+assert.ok(unifiedLogs.some(log=>log.audit?.rawText==='Heizkostenabrechnung\nKeine Einzelabrechnung'));
+assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
+ // Synthetic OCR transcript based on the layout of a photographed WEG statement.
+ // No original image, address, account numbers or names of persons are stored.
+ const photoPage=await browser.newPage();
+ await photoPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')
+  ? {contentType:'text/javascript; charset=utf-8',body:source}
+  : {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+ await photoPage.addInitScript(()=>{window.nicWegImportEndpoint='/ocr-test';});
+ const operating=[
+ ['Hausmeister','100,00','10,00'],['Gartenpflege','200,00','20,00'],['Winterdienst','300,00','30,00'],
+ ['Gebäudereinigung','400,00','40,00'],['Glasreinigung','500,00','50,00'],['Gebäudeversicherung','600,00','60,00'],
+ ['Haftpflichtversicherung','700,00','70,00'],['Beleuchtung','800,00','80,00'],['Breitbandkabelgebühren','900,00','90,00'],
+ ['Entwässerung','100,00','10,00'],['Straßenreinigung','200,00','20,00'],['Müllgebühren','300,00','30,00'],
+ ['Rauchmelderservice','400,00','40,00'],['Wartung Rauchabzug','500,00','50,00'],['Ungezieferbekämpfung','600,00','60,00']];
+ const owner=[
+ ['Laufende Erhaltung Haus A','Wohnfläche 1','120,00','1200,00','',''],
+ ['Laufende Erhaltung Haus B','Wohnfläche 2','200,00','2000,00','100,00','10,00'],
+ ['Laufende Erhaltung Haus C','Wohnfläche 3','300,00','3000,00','',''],
+ ['Erhaltung allgemein','Wohnfläche ges.','400,00','1000,00','100,00','40,00'],
+ ['Erhaltung aus Rücklage','Wohnfläche ges.','500,00','1000,00','100,00','50,00'],
+ ['Rücklagenentnahme','Wohnfläche ges.','-500,00','1000,00','100,00','-50,00'],
+ ['Verwaltervergütung','Wohneinheiten','1000,00','10','1','100,00'],
+ ['Beiratsaufwandsentschädigung','Wohnfläche ges.','100,00','1000,00','100,00','10,00'],
+ ['Kontoführungsgebühren','Wohnfläche ges.','100,00','1000,00','100,00','10,00'],
+ ['Mahngebühren','Mahngebühren','7,50','','',''],
+ ['Raumkosten ETV','Wohnfläche ges.','100,00','1000,00','100,00','10,00'],
+ ['Gerichts- & Anwaltskosten','Wohnfläche ges.','100,00','1000,00','100,00','10,00'],
+ ['Honorare Sachverständige','Wohnfläche ges.','100,00','1000,00','100,00','10,00']];
+ const transcript=['B. EINZELJAHRESABRECHNUNG 2025','Verteilerschlüssel Gesamtverteiler Ihr Anteil Ihr Betrag','1. umlagefähige Kosten',
+ ...operating.map(([name,total,amount],i)=>'801'+String(i).padStart(2,'0')+' 0 '+name+' m² Wohnfläche ges. '+total+' € : 1000,00 m² x 100,00 = '+amount+' €'),
+ '80500 0 Heiz- & Wasserkosten Abrechnung Kalo 2000,00 € : € x = 200,00 €','Kosten umlagefähig 8500,00 € 850,00 €',
+ '2. nicht umlagefähige Kosten',...owner.map(([name,key,total,base,part,amount],i)=>'806'+String(i).padStart(2,'0')+' 0 '+name+' '+key+' '+total+' € : '+base+' x '+part+' = '+amount+' €'),
+ 'Kosten nicht umlagefähig 2527,50 € 200,00 €','Zwischensumme Kosten 11027,50 € 1050,00 €',
+ 'Zuführung zur Erhaltungsrücklage','80691 0 Rücklagenzuführung m² Wohnfläche ges. 1000,00 € : 1000,00 m² x 100,00 = 100,00 €','Beiträge zur Rücklage 1000,00 € 100,00 €',
+ 'Abrechnungssumme 12027,50 € 1150,00 €','verrechnet mit dem Hausgeld-Soll 13000,00 € 1300,00 €','Abrechnungsspitze 972,50 € 150,00 €'];
+ await photoPage.route('http://localhost/ocr-test',route=>route.fulfill({json:[{text:transcript}]}));
+ await photoPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+ await photoPage.locator('#wegUploadInput').waitFor({state:'attached',timeout:10000});
+ await photoPage.locator('#wegUploadInput').setInputFiles({name:'synthetischer-test.jpg',mimeType:'image/jpeg',buffer:Buffer.from('synthetic OCR response; no real photo')});
+ await photoPage.getByText('30 Positionen übernommen.',{exact:false}).waitFor({state:'attached',timeout:15000});
+ const photoDraft=await photoPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+ const photoRows=photoDraft.rows.filter(row=>row[3]?.ocrValues);
+ assert.equal(photoRows.length,30);
+ for(const [house,base] of [['A','1200,00'],['B','2000,00'],['C','3000,00']]){
+  const row=photoRows.find(row=>row[3].ocrValues.name==='Laufende Erhaltung Haus '+house);
+  assert.ok(row,'Missing distinct house '+house);
+  assert.equal(row[3].ocrValues.base,base);
+  if(house!=='B')assert.equal(row[3].ocrValues.share,'');
+ }
+ assert.ok(photoRows.some(row=>row[3].ocrValues.total==='-500,00'&&row[3].ocrValues.share==='-50,00'));
+ assert.ok(photoRows.some(row=>row[3].ocrValues.external&&row[3].ocrValues.share==='200,00'));
+ assert.ok(!photoRows.some(row=>/Abrechnungsspitze|Hausgeld-Soll/.test(row[3].ocrValues.name)));
+ await photoPage.close();
+
 assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
 assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
 await page.locator('.settings-gear').click();
@@ -802,7 +878,7 @@ try {
  assert.match(await manualPage.locator('.wizard-step').nth(1).getAttribute('class'), /completed/);
  const rows=manualPage.locator('.review-position-row');
  await rows.first().waitFor({state:'attached'});
- assert.deepEqual(await rows.evaluateAll(nodes=>Object.fromEntries([...new Set(nodes.map(n=>n.dataset.category))].map(k=>[k,nodes.filter(n=>n.dataset.category===k).length]))),{umlagefaehig:21,nicht_umlagefaehig:11,ruecklage:1,einnahmen:5});
+ assert.deepEqual(await rows.evaluateAll(nodes=>Object.fromEntries([...new Set(nodes.map(n=>n.dataset.category))].map(k=>[k,nodes.filter(n=>n.dataset.category===k).length]))),{umlagefaehig:45,nicht_umlagefaehig:21,ruecklage:1,einnahmen:8});
  assert.ok(await rows.evaluateAll(nodes=>nodes.every(n=>!n.querySelector('.review-money').value&&!n.querySelector('.review-result').value)));
  // Restored input values are DOM properties, not necessarily HTML value attributes.
  const rowByPosition=async name=>{
@@ -810,6 +886,9 @@ try {
   assert.equal(indexes.length,1,'Exactly one position expected: '+name);
   return rows.nth(indexes[0]);
  };
+ const co2Credit = await rowByPosition('CO₂-Gutschrift (Vermieteranteil)');
+ assert.equal(await co2Credit.getAttribute('data-category'),'umlagefaehig');
+ assert.equal(await co2Credit.locator('.review-key option:checked').textContent(),'Direktzuordnung');
  const propertyTax = await rowByPosition('Grundsteuer');
  assert.equal(await propertyTax.locator('.review-key option:checked').textContent(),'Direktzuordnung');
  assert.equal(await propertyTax.locator('.review-key option[value="Wohneinheit"]').textContent(),'Gleicher Anteil je Einheit');
@@ -876,13 +955,13 @@ try {
  });
  assert.doesNotMatch(await manualPage.locator('.wizard-step').nth(1).getAttribute('class'), /completed/);
  await manualPage.locator('[data-panel="1"] [data-next]').click();
- assert.equal(await rows.count(),37);
+ assert.equal(await rows.count(),74);
  assert.equal(await heating.locator('.review-money').inputValue(),'1.000,00'); // Saved currency values are normalized to German display format.
  assert.equal(await heating.locator('.review-result').inputValue(),'200,00');
  await manualPage.reload();
  await manualPage.locator('.wizard-step[data-step="2"]').click();
  await manualPage.locator('.wizard-panel[data-panel="2"]').waitFor({state:'visible'});
- assert.equal(await rows.count(),37);
+ assert.equal(await rows.count(),74);
  heating=await rowByPosition('Heizung – Grundkosten');
  assert.equal(await heating.locator('.review-result').inputValue(),'200,00');
  assert.equal(await rows.evaluateAll(nodes=>nodes.some(row=>row.querySelector('.review-position').value==='Gartenpflege')),false);
