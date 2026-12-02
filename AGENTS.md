@@ -85,3 +85,5 @@ Gültig für sämtliche bestehenden und zukünftigen Felder, Module, Rechner, AP
 ## Verbindlicher Standard: vollständige Datensicherung und Wiederherstellung
 
 [docs/DATENSICHERUNG.md](docs/DATENSICHERUNG.md) ist für jede neue dauerhafte Datenstruktur verbindlich. Vollständiger administrativer verschlüsselter JSON-Export und kontrollierter Gegenimport müssen neue Datenbereiche automatisch berücksichtigen oder bei unbekanntem Speicherort ausdrücklich fehlschlagen. Keine Freigabe bei unbemerktem Datenverlust. Keine alten Sitzungen oder unkontrollierte Wiederbelebung gelöschter Konten. Der Ist-Stand ist von der Zielanforderung zu unterscheiden.
+
+- Bei jeder Änderung der Datenbankstruktur ist im selben Änderungssatz die Kompatibilität der vollständigen Sicherung und Wiederherstellung nach `docs/DATENSICHERUNG.md` nachzuweisen. Schema-Inventar, versionierte Migrationen und automatisierte MariaDB-Roundtrips müssen neue/geänderte Felder erfassen; unbekannte oder nicht verlustfrei migrierbare Strukturen blockieren die Freigabe, statt Daten still zu verlieren. Keine ungeprüfte Wiederherstellung älterer oder neuerer Schema-Versionen.
