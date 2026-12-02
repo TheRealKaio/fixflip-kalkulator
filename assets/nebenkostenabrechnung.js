@@ -2005,7 +2005,7 @@ Mit freundlichen Grüßen
      return settlementPdfDatabase;
     }
     async function settlementPdfTransaction(mode,operation){
-     if(privateSettlementStore)throw Error('Persönlicher PDF-Speicher ist noch nicht verfügbar.');}
+     if(privateSettlementStore)throw Error('Persönlicher PDF-Speicher ist noch nicht verfügbar.');
      const db=await settlementPdfDB();
      return new Promise((resolve,reject)=>{
       const tx=db.transaction('pdfs',mode);
