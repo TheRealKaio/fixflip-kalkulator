@@ -76,7 +76,9 @@ if($mode==='normal'){
  
  $mandatory=nic_clean_settings(['version'=>1,'access'=>['totp'=>['admin'=>'required','user'=>'optional']]]);check(nic_totp_required($mandatory,'admin')&&!nic_totp_required($mandatory,'user'),'role-specific mandatory 2FA');
  check(nic_hash('session-control|abc',$c)!==nic_hash('session|abc',$c),'session control ID domain separation');
- $recoveryCode=strtoupper(bin2hex(random_bytes(8)));check(strlen($recoveryCode)===16,'recovery code entropy format');
+ [$recoveryCodes,$recoveryHashes]=nic_new_recovery_codes('test-owner',$c);
+ check(count($recoveryCodes)===10&&count(array_unique($recoveryCodes))===10&&count($recoveryHashes)===10,'ten distinct recovery codes');
+ foreach($recoveryCodes as $index=>$code){check((bool)preg_match('/^[A-F0-9]{16}$/D',$code),'recovery code entropy format');check(hash_equals(nic_hash('totp-recovery|test-owner|'.$code,$c),$recoveryHashes[$index]),'owner-bound recovery hash');check(!hash_equals(nic_hash('totp-recovery|other-owner|'.$code,$c),$recoveryHashes[$index]),'no cross-account recovery hash');}
  check(nic_hash('export|owner|token|123',$c)!==nic_hash('export|other|token|123',$c),'export owner binding');
  check(nic_hash('export|owner|token|123',$c)!==nic_hash('export|owner|other|123',$c),'export session binding');
  echo "PASS: input validation, public access defaults, independent flags, no unknown top-level settings, keyed hash separation\n";exit;

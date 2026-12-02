@@ -212,6 +212,8 @@ function nic_clean_settings(mixed $raw): array {
     if (strlen(json_encode($s, JSON_THROW_ON_ERROR)) > 4000000) nic_fail('Einstellungen zu groß.');
     return $s;
 }
+function nic_user_data_table(PDO $db): void { $db->exec("CREATE TABLE IF NOT EXISTS nic_user_data (user_id CHAR(32) NOT NULL, namespace VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, payload LONGTEXT NOT NULL, revision BIGINT UNSIGNED NOT NULL DEFAULT 1, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,namespace), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE, CONSTRAINT nic_user_data_json CHECK(JSON_VALID(payload))) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"); }
+function nic_user_documents_table(PDO $db): void { $db->exec("CREATE TABLE IF NOT EXISTS nic_user_documents (user_id CHAR(32) NOT NULL, kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, document_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, metadata LONGTEXT NOT NULL, binary_data MEDIUMBLOB NULL, binary_field VARCHAR(8) NULL, mime_type VARCHAR(80) NULL, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,kind,document_key), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"); }
 function nic_write_private_documents(PDO $db,string $owner,array $operations,?string $fixedKind): void {
     $keyValid=static fn($key)=>is_string($key)&&preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$key);
             foreach($operations as $op){
@@ -270,6 +272,14 @@ function nic_totp_decrypt(string $cipher,array $c): string {
     $secret=openssl_decrypt(substr($cipher,28),'aes-256-gcm',hash_hmac('sha256','totp-encryption-v1',$c['pepper'],true),OPENSSL_RAW_DATA,substr($cipher,0,12),substr($cipher,12,16));
     if($secret===false||strlen($secret)!==20)throw new RuntimeException('TOTP decryption failed');return $secret;
 }
+function nic_new_recovery_codes(string $owner,array $c): array {
+    $codes=[];$hashes=[];
+    for($i=0;$i<10;$i++){
+        do{$code=strtoupper(bin2hex(random_bytes(8)));}while(in_array($code,$codes,true));
+        $codes[]=$code;$hashes[]=nic_hash('totp-recovery|'.$owner.'|'.$code,$c);
+    }
+    return [$codes,$hashes];
+}
 function nic_totp_consume(PDO $db,array $c,array $row,string $code): bool {
     $step=nic_totp_step(nic_totp_decrypt($row['secret_cipher'],$c),$code,(int)$row['last_step'],time());
     if($step!==null){nic_query($db,'UPDATE nic_totp SET last_step=? WHERE user_id=?',[$step,$row['user_id']]);return true;}
@@ -325,8 +335,8 @@ function nic_run(): void {
         if($action==='manifest'){
             nic_limit($db,$c,'account-export',$owner,3600,10);
             nic_require_fresh_totp($db,$c,$u,$input['secondFactor']??null);
-            $db->exec("CREATE TABLE IF NOT EXISTS nic_user_data (user_id CHAR(32) NOT NULL, namespace VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, payload LONGTEXT NOT NULL, revision BIGINT UNSIGNED NOT NULL DEFAULT 1, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,namespace), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE, CONSTRAINT nic_user_data_json CHECK(JSON_VALID(payload))) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-            $db->exec("CREATE TABLE IF NOT EXISTS nic_user_documents (user_id CHAR(32) NOT NULL, kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, document_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, metadata LONGTEXT NOT NULL, binary_data MEDIUMBLOB NULL, binary_field VARCHAR(8) NULL, mime_type VARCHAR(80) NULL, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,kind,document_key), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+            nic_user_data_table($db);
+            nic_user_documents_table($db);
             $profile=nic_query($db,'SELECT first_name,last_name,email,created_at,verified_at,role,status FROM nic_users WHERE id=?',[$owner])->fetch(PDO::FETCH_ASSOC);
             $data=nic_query($db,'SELECT namespace,revision,updated_at FROM nic_user_data WHERE user_id=? ORDER BY namespace',[$owner])->fetchAll(PDO::FETCH_ASSOC);
             $documents=nic_query($db,'SELECT kind,document_key,updated_at,OCTET_LENGTH(binary_data) AS bytes FROM nic_user_documents WHERE user_id=? ORDER BY kind,document_key',[$owner])->fetchAll(PDO::FETCH_ASSOC);
@@ -359,7 +369,7 @@ function nic_run(): void {
         if(!is_string($owner)||!hash_equals($u['id'],$owner))nic_fail('Benutzerkonto gewechselt.',409);
         if(!in_array($kind,['logos','attachments','pdfs','migration'],true)||($kind==='migration')!==($action==='migrate'))nic_fail('Ungültiger Dokumentenbereich.');
         $keyValid=static fn($key)=>is_string($key)&&preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$key);
-        $db->exec("CREATE TABLE IF NOT EXISTS nic_user_documents (user_id CHAR(32) NOT NULL, kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, document_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, metadata LONGTEXT NOT NULL, binary_data MEDIUMBLOB NULL, binary_field VARCHAR(8) NULL, mime_type VARCHAR(80) NULL, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,kind,document_key), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        nic_user_documents_table($db);
         if($action==='migrate'){
             $values=$input['values']??null;$operations=$input['documents']??null;
             if(!is_array($values)||!count($values)||!is_array($operations)||count($operations)>100)nic_fail('Ungültige Gastdaten.');
@@ -368,7 +378,7 @@ function nic_run(): void {
             foreach($operations as $op)if(!is_array($op)||($op['action']??null)!=='add')nic_fail('Nur neue Dokumente können übernommen werden.');
             $payload=json_encode(['values'=>$values],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
             if(strlen($payload)>3900000)nic_fail('Gastdaten zu groß.',413);
-            $db->exec("CREATE TABLE IF NOT EXISTS nic_user_data (user_id CHAR(32) NOT NULL, namespace VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, payload LONGTEXT NOT NULL, revision BIGINT UNSIGNED NOT NULL DEFAULT 1, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,namespace), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE, CONSTRAINT nic_user_data_json CHECK(JSON_VALID(payload))) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+            nic_user_data_table($db);
             $db->beginTransaction();
             try{
                 if(!nic_query($db,"SELECT id FROM nic_users WHERE id=? AND status='active' FOR UPDATE",[$owner])->fetchColumn())throw new RuntimeException('Konto nicht verfügbar.');
@@ -409,7 +419,7 @@ function nic_run(): void {
         if (!is_string($namespace) || !preg_match('/^[a-z][a-z0-9_-]{0,63}$/D', $namespace)) nic_fail('Ungültiger Datenbereich.');
         if(str_starts_with($namespace,'settlement-'))nic_require_settlement_access($db,'module');
         // Idempotent migration for already installed instances.
-        $db->exec("CREATE TABLE IF NOT EXISTS nic_user_data (user_id CHAR(32) NOT NULL, namespace VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, payload LONGTEXT NOT NULL, revision BIGINT UNSIGNED NOT NULL DEFAULT 1, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,namespace), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE, CONSTRAINT nic_user_data_json CHECK(JSON_VALID(payload))) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        nic_user_data_table($db);
         if ($method === 'GET') {
             $row = nic_query($db, 'SELECT payload,revision FROM nic_user_data WHERE user_id=? AND namespace=?', [$u['id'],$namespace])->fetch(PDO::FETCH_ASSOC);
             nic_reply(['payload'=>$row ? json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR) : null,'revision'=>$row ? (int)$row['revision'] : 0]);
@@ -561,7 +571,7 @@ function nic_run(): void {
         if($route!=='totp-confirm'||!$row||$row['expires_at']<nic_now()||!is_string($input['code']??null)){$db->rollBack();nic_fail('Bitte Einrichtung neu starten.');}
         $step=nic_totp_step(nic_totp_decrypt($row['secret_cipher'],$c),$input['code'],-1,time());
         if($step===null){$db->rollBack();nic_fail('Authenticator-Code ungültig.');}
-        $codes=[];$hashes=[];for($i=0;$i<10;$i++){$code=strtoupper(bin2hex(random_bytes(8)));$codes[]=$code;$hashes[]=nic_hash('totp-recovery|'.$owner.'|'.$code,$c);}
+        [$codes,$hashes]=nic_new_recovery_codes($owner,$c);
         nic_query($db,'UPDATE nic_totp SET enabled=1,last_step=?,recovery_hashes=?,expires_at=NULL WHERE user_id=?',[$step,json_encode($hashes,JSON_THROW_ON_ERROR),$owner]);
         nic_query($db,'DELETE FROM nic_sessions WHERE user_id=? AND token_hash<>?',[$owner,nic_hash('session|'.$_COOKIE['__Host-nic_session'],$c)]);
         nic_query($db,'DELETE FROM nic_challenges WHERE user_id=?',[$owner]);
@@ -595,7 +605,7 @@ function nic_run(): void {
             $second=$input['secondFactor']??null;
             $step=$pending&&$pending['expires_at']>=nic_now()&&is_string($second)?nic_totp_step(nic_totp_decrypt($pending['secret_cipher'],$c),$second,-1,time()):null;
             if($step===null){nic_query($db,'UPDATE nic_challenges SET attempts=attempts+1 WHERE id=?',[$id]);$db->commit();nic_fail('Neuer Authenticator-Code ungültig. Bitte Einrichtung prüfen.',400);}
-            $newCodes=[];$hashes=[];for($i=0;$i<10;$i++){$recovery=strtoupper(bin2hex(random_bytes(8)));$newCodes[]=$recovery;$hashes[]=nic_hash('totp-recovery|'.$u['id'].'|'.$recovery,$c);}
+            [$newCodes,$hashes]=nic_new_recovery_codes($u['id'],$c);
             nic_query($db,'UPDATE nic_totp SET enabled=1,last_step=?,recovery_hashes=?,expires_at=NULL WHERE user_id=?',[$step,json_encode($hashes,JSON_THROW_ON_ERROR),$u['id']]);
             nic_query($db,'DELETE FROM nic_totp_reset_required WHERE user_id=?',[$u['id']]);
         }else{
@@ -642,7 +652,7 @@ function nic_run(): void {
         $code=$input['secondFactor']??null;
         $step=$factor&&is_string($code)?nic_totp_step(nic_totp_decrypt($factor['secret_cipher'],$c),$code,(int)$factor['last_step'],time()):null;
         if($step===null){$db->rollBack();nic_fail('Bitte einen neuen sechsstelligen Authenticator-Code eingeben.',403);}
-        $codes=[];$hashes=[];for($i=0;$i<10;$i++){$newCode=strtoupper(bin2hex(random_bytes(8)));$codes[]=$newCode;$hashes[]=nic_hash('totp-recovery|'.$owner.'|'.$newCode,$c);}
+        [$codes,$hashes]=nic_new_recovery_codes($owner,$c);
         nic_query($db,'UPDATE nic_totp SET last_step=?,recovery_hashes=? WHERE user_id=?',[$step,json_encode($hashes,JSON_THROW_ON_ERROR),$owner]);
         nic_audit($db,$owner,'totp-recovery-renew',$owner);
         $db->commit();nic_reply(['codes'=>$codes,'remaining'=>10]);

@@ -81,3 +81,7 @@ Eigener Menüpunkt Wiederherstellungscodes mit Restbestand und Neuausstellung na
 ### Persönliche Einstellungen und Datenexport
 
 Kontobezogene Einstellungen werden im Namespace account-preferences revisionsgeschützt gespeichert (Nachfrage vor Export und vollständiger Name im Kundenmenü). Persönlicher Export nutzt eine zehn Minuten gültige, an Konto und Sitzung gebundene Freigabe, bei aktiver 2FA mit frischem Authenticator-Code. Profil, alle persönlichen Daten-Namespaces und Dokumente werden als JSON mit Base64-Dateien exportiert, ohne Anmeldetoken, TOTP-Geheimnisse oder fremde Konten. Export unabhängig von Modul-Sichtbarkeit; bestehende Datensätze werden revisions-/zeitstempelgeprüft, kein transaktionaler Gesamtsnapshot. Browserlimit 75 MB binäre Dokumente; größere Bestände benötigen Betreiberexport. Gastdaten und reine Browserdaten sind nicht enthalten. Echte STRATO-Prüfung steht aus.
+
+### Codebereinigung: Konto- und Speicherfunktionen
+
+Identische Laufzeitmigrationen für nic_user_data und nic_user_documents wurden zentralisiert. Die Generierung von Wiederherstellungscodes bei Einrichtung, erzwungener Neueinrichtung und Erneuerung nutzt eine gemeinsame Funktion (zehn eindeutige Codes, kontogebundene Hashes). Alle drei Download-Wege verwenden dieselbe lokale Downloadfunktion. Schnittstellen und Speicherformate bleiben unverändert. Eine vollständige Bereinigung aller historischen Kalkulator- und OCR-Funktionen ist damit nicht behauptet.
