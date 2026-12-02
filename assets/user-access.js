@@ -117,7 +117,7 @@ async function privateData(namespace,payload,revision,expectedOwner){
  if(!await init())throw Error('Zentraler Datenspeicher ist nicht verfügbar.');
  const active=await refresh();
  if(!active?.id||!csrf||active.id!==expectedOwner)throw Error('Anmeldung oder Benutzerkonto hat sich geändert.');
- const query=new URLSearchParams({namespace}).toString();
+ const query=new URLSearchParams({namespace,owner:expectedOwner}).toString();
  return api('user-data',payload===undefined?undefined:{payload,revision},query);
 }
 window.NICAccess={privateData,init,authorize,requireAdmin,loadSettings,refresh,saveSettings,mountUsers,logout,login,saveOwn:async values=>{const r=await api('profile',values);user=r.user;return user;},deleteOwn:async()=>{const result=await api('delete-own-account',{confirm:true});user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},resendEmailChange:()=>api('email-change-resend',{}),emailChangeStatus:()=>api('email-change-status'),startEmailChange:email=>api('email-change-start',{email}),approveEmailChange:token=>api('email-change-approve',{token}),finishEmailChange:async code=>{const result=await api('email-change-finish',{code});if(result.loggedOut!==true||typeof result.email!=='string')throw Error('Bitte die aktuelle app.php auf STRATO hochladen und die Seite neu laden.');user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},uploadMedia,mediaUrl:id=>{const u=new URL(config.apiUrl);u.searchParams.set('r','media');u.searchParams.set('id',id);return u.href;},get enabled(){return config?.enabled===true;},get user(){return user;}};
