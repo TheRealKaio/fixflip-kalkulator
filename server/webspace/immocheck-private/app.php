@@ -142,6 +142,12 @@ function nic_clean_settings(mixed $raw): array {
         $s['access'][$key] = $value;
     }
     $s['access'] = array_intersect_key($s['access'], array_flip(['registrationBlocked','loginBlocked','calculators','pdfDownload','pdfShare','budgetInsightsLoginRequired']));
+    $s['access']['settlement'] = [];
+    foreach (['module','contacts','objects','units','billing','import','manual','reports','download','share'] as $key) {
+        $value = $raw['access']['settlement'][$key] ?? 'all';
+        if (!in_array($value,['all','users','hidden'],true)) nic_fail('Ungültiger Zugang zur Nebenkostenabrechnung.');
+        $s['access']['settlement'][$key] = $value;
+    }
     $sections = $s['contentSections'] ?? [];
     if (!is_array($sections) || count($sections) > 200) nic_fail('Ungültige Box-Einstellungen.');
     foreach ($sections as $key => $rule) {

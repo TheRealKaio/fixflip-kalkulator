@@ -24,6 +24,9 @@ if($mode==='normal'){
 
  $s=nic_clean_settings(['version'=>1,'secret'=>'must disappear','access'=>['pdfDownload'=>false,'pdfShare'=>true]]);
  check(!isset($s['secret']),'unknown top-level settings retained');check($s['access']['calculators']===true,'missing defaults');check($s['access']['pdfDownload']===false,'false lost');
+ foreach (['module','contacts','objects','units','billing','import','manual','reports','download','share'] as $key) check($s['access']['settlement'][$key]==='all','settlement default '.$key);
+ $rules=nic_clean_settings(['version'=>1,'access'=>['settlement'=>['module'=>'users','share'=>'hidden']]]);
+ check($rules['access']['settlement']['module']==='users','settlement module rule');check($rules['access']['settlement']['share']==='hidden','settlement share rule');
  $content=['settlement'=>['title'=>'Mieterabrechnung','boxTitle'=>'Meine Box','description'=>'<p>Einleitung</p><h3>Mehr</h3><p>Text</p>']];
  $wire=nic_clean_settings(['version'=>1,'meta'=>['content'=>$content]]);
  check($wire['meta']['content']===$content,'legacy settings API must retain editable content transport');
