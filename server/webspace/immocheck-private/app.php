@@ -57,6 +57,11 @@ function nic_session(PDO $db, array $c, bool $required = true): ?array {
         $csrf = $_SERVER['HTTP_X_NIC_CSRF'] ?? '';
         if (!is_string($csrf) || !hash_equals($u['csrf_hash'], hash('sha256', $csrf))) nic_fail('Die Anfrage konnte nicht bestätigt werden. Bitte erneut anmelden.', 403);
     }
+    if(nic_totp_required(nic_auth_settings($db),$u['role'])){
+        if(!nic_query($db,'SELECT enabled FROM nic_totp WHERE user_id=?',[$u['id']])->fetchColumn()){
+            if($required)nic_fail('Bitte erneut anmelden und 2FA einrichten.',401);return null;
+        }
+    }
     unset($u['csrf_hash']);
     return $u;
 }
@@ -124,6 +129,9 @@ function nic_auth_allowed(array $settings, ?array $user, bool $register): bool {
     if ($register && ($settings['access']['registrationBlocked'] ?? false) === true) return false;
     return true;
 }
+function nic_totp_required(array $settings,string $role): bool {
+    return ($settings['access']['totp'][$role]??'optional')==='required';
+}
 function nic_auth_settings(PDO $db): array {
     $payload=nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn();
     if (!$payload) nic_fail('Einrichtung fehlt.',503);
@@ -155,7 +163,7 @@ function nic_clean_settings(mixed $raw): array {
         $s['access'][$key] = $value;
     }
     $s['access'] = array_intersect_key($s['access'], array_flip(['registrationBlocked','loginBlocked','calculators','pdfDownload','pdfShare','budgetInsightsLoginRequired']));
-    $s['access']['totp']=[];foreach(['admin','user'] as $role){$value=$raw['access']['totp'][$role]??'optional';if(!in_array($value,['disabled','optional'],true))nic_fail('Verpflichtende 2FA ist noch nicht freigegeben.');$s['access']['totp'][$role]=$value;}
+    $s['access']['totp']=[];foreach(['admin','user'] as $role){$value=$raw['access']['totp'][$role]??'optional';if(!in_array($value,['disabled','optional','required'],true))nic_fail('Ungültige 2FA-Regel.');$s['access']['totp'][$role]=$value;}
     $s['access']['settlement'] = [];
     foreach (['module','contacts','objects','units','billing','import','manual','reports','download','share'] as $key) {
         $value = $raw['access']['settlement'][$key] ?? 'all';
@@ -445,7 +453,7 @@ function nic_run(): void {
     if ($route==='settings' && $method==='GET') {
         $row=nic_query($db,'SELECT payload,revision FROM nic_settings WHERE id=1')->fetch(PDO::FETCH_ASSOC);
         if (!$row) nic_fail('Die Einrichtung ist noch nicht abgeschlossen.',503);
-        nic_reply(['settings'=>json_decode($row['payload'],true,16,JSON_THROW_ON_ERROR),'revision'=>(int)$row['revision'],'authControlsVersion'=>1,'contentSectionsVersion'=>1]);
+        nic_reply(['settings'=>json_decode($row['payload'],true,16,JSON_THROW_ON_ERROR),'revision'=>(int)$row['revision'],'authControlsVersion'=>1,'contentSectionsVersion'=>1,'totpRequiredReady'=>($c['totp_required_ready']??false)===true]);
     }
     if ($route==='me' && $method==='GET') {
         $u=nic_session($db,$c,false);
@@ -536,7 +544,8 @@ function nic_run(): void {
         if (!$u||$u['status']!=='active'){$db->commit();nic_fail('Konto nicht verfügbar.',401);}
         if (!nic_auth_allowed(nic_auth_settings($db),$u,empty($u['verified_at']))) {$db->commit();nic_fail('Registrierung oder Anmeldung ist derzeit gesperrt.',403);}
         // Reset enrollment is authorized by the still-valid email challenge, not a session.
-        if(nic_totp_reset_required($db,$u['id'])){
+        $activeFactor=nic_query($db,'SELECT enabled FROM nic_totp WHERE user_id=? FOR UPDATE',[$u['id']])->fetchColumn();
+        if(nic_totp_reset_required($db,$u['id'])||(nic_totp_required(nic_auth_settings($db),$u['role'])&&!$activeFactor)){
             $enroll=$input['enroll']??null;
             if($enroll==='start'){
                 $secret=random_bytes(20);$cipher=nic_totp_encrypt($secret,$c);
@@ -703,6 +712,8 @@ function nic_run(): void {
     }
     if ($route==='settings' && $method==='POST') {
         $s=nic_clean_settings($input['settings']??null);$revision=$input['revision']??null;
+        if(in_array('required',$s['access']['totp'],true)&&($c['totp_required_ready']??false)!==true)nic_fail('Pflicht-2FA erst nach bestätigter Server-Wiederherstellungsprüfung freigeben.',403);
+        nic_totp_table($db);
         if(!is_int($revision)||$revision<1)nic_fail('Versionsnummer fehlt.');
         nic_media_table($db);
         $db->beginTransaction();
@@ -712,6 +723,14 @@ function nic_run(): void {
             nic_fail('Die Einstellungen wurden inzwischen geändert. Bitte neu laden.', 409);
         }
         $previousSettings = json_decode($previousPayload, true, 512, JSON_THROW_ON_ERROR);
+        // Revoke all sessions when a role transitions to mandatory, including sessions
+        // established before enrollment. Require the saving admin to be enrolled.
+        foreach(['admin','user'] as $role){
+            if(nic_totp_required($s,$role)&&!nic_totp_required($previousSettings,$role)){
+                if($role==='admin'&&!nic_query($db,'SELECT enabled FROM nic_totp WHERE user_id=?',[$admin['id']])->fetchColumn()){$db->rollBack();nic_fail('Aktiviere zuerst die eigene Administrator-2FA.',409);}
+                nic_query($db,'DELETE FROM nic_sessions WHERE user_id IN (SELECT id FROM nic_users WHERE role=?)',[$role]);
+            }
+        }
         $changed=nic_query($db,'UPDATE nic_settings SET payload=?,revision=revision+1,updated_by=?,updated_at=? WHERE id=1 AND revision=?',[json_encode($s,JSON_THROW_ON_ERROR),$admin['id'],nic_now(),$revision]);
         if(!$changed->rowCount()){$db->rollBack();nic_fail('Die Einstellungen wurden inzwischen geändert. Bitte neu laden.',409);}
         // Remove only previously published IDs explicitly omitted from this revision.

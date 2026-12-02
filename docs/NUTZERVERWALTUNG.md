@@ -69,3 +69,7 @@ Der QR-Code wird ausschließlich im Browser aus dem TOTP-Einrichtungsschlüssel 
 ### Administrator-Notfallwiederherstellung
 
 `recover-admin.php` ist ausschließlich im privaten Serververzeichnis und unter interaktiver PHP-CLI ausführbar. Nach unabhängiger Identitätsprüfung, expliziter Bestätigung und Sicherheitsmail widerruft es bestehende Sicherheitsmerkmale und erzwingt die erneute Einrichtung beim nächsten E-Mail-Code-Login. Es gibt keinen HTTP-Endpunkt und keinen direkten Login über das Werkzeug. Kontodaten bleiben erhalten. Verfügbarkeit der interaktiven CLI auf STRATO und realer Wiederherstellungstest sind vor Pflicht-2FA zu bestätigen.
+
+### Verpflichtende 2FA (vorbereitet, nicht aktiviert)
+
+Die Richtlinie `required` ist getrennt für Administratoren und Nutzer implementiert. Die produktive Auswahl setzt `totp_required_ready=true` in der privaten Serverkonfiguration voraus; Standard ist false. Vor Freigabe tatsächliche STRATO-CLI, SMTP und Wiederherstellung mit Testadministrator prüfen. Bei Aktivierung werden vorhandene Sitzungen der betroffenen Rolle widerrufen. Neue Anmeldungen ohne eingerichteten Faktor müssen vor Erteilung einer Sitzung die Authenticator-Einrichtung abschließen. Administratoren müssen vor Aktivierung der Admin-Pflicht selbst 2FA eingerichtet haben. Eine parallele Anmeldung während eines Richtlinienwechsels und die PHP/MariaDB-Integration sind gesondert zu prüfen.

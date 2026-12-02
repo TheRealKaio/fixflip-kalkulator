@@ -86,3 +86,5 @@ check(str_contains($recoverSource,"PHP_SAPI!=='cli'"),'administrator recovery CL
 check(str_contains($recoverSource,'stream_isatty(STDIN)'),'interactive recovery only');
 check(str_contains($recoverSource,'nic_totp_reset_account'),'shared data-preserving recovery');
 check(!str_contains($recoverSource,'INSERT INTO nic_sessions'),'recovery tool cannot create sessions');
+
+$mandatory=nic_clean_settings(['version'=>1,'access'=>['totp'=>['admin'=>'required','user'=>'optional']]]);check(nic_totp_required($mandatory,'admin')&&!nic_totp_required($mandatory,'user'),'role-specific mandatory 2FA');

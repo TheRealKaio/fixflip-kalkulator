@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 const ROOT=new URL('.',document.currentScript.src);
-let config=null,boot=null,user=null,csrf=null,revision=null,authPending=null,requestPending=false,authControlsVersion=0;
+let config=null,boot=null,user=null,csrf=null,revision=null,authPending=null,requestPending=false,authControlsVersion=0,totpRequiredReady=false;
 async function api(route,body,query=''){
  const url=new URL(config.apiUrl);url.searchParams.set('r',route);if(query)for(const [k,v]of new URLSearchParams(query))url.searchParams.set(k,v);
  const headers={'X-NIC-Request':'1'};if(body!==undefined){headers['Content-Type']='application/json';if(csrf)headers['X-NIC-CSRF']=csrf;}
@@ -72,9 +72,10 @@ async function requireAdmin(){
  if(user?.role!=='admin'){message('Dieser Bereich ist nur für Administratoren verfügbar.');return false;}
  return true;
 }
-async function loadSettings(){if(!await init())return null;const data=await api('settings');revision=data.revision;authControlsVersion=data.authControlsVersion||0;return data.settings;}
+async function loadSettings(){if(!await init())return null;const data=await api('settings');revision=data.revision;authControlsVersion=data.authControlsVersion||0;totpRequiredReady=data.totpRequiredReady===true;for(const role of ['admin','user']){const field=document.getElementById('access-totp-'+role);const option=field?.querySelector('option[value="required"]');if(option)option.disabled=!totpRequiredReady;}return data.settings;}
 async function refresh(){if(!await init())return null;try{const me=await api('me');user=me.user;csrf=me.csrf;return user;}catch(error){if(error.status===401)return null;throw error;}}
 async function saveSettings(settings){
+ if(Object.values(settings.access?.totp||{}).includes('required')&&!totpRequiredReady)throw Error('Pflicht-2FA ist auf dem Server noch nicht freigegeben.');
  if((settings.access?.registrationBlocked||settings.access?.loginBlocked)&&authControlsVersion<1)throw Error('Bitte zuerst die aktualisierte app.php auf STRATO hochladen. Die Sperren wurden nicht gespeichert.');
  if(!await requireAdmin())throw Error('Admin-Anmeldung erforderlich.');
  // The installed API retains editable page content under meta.
