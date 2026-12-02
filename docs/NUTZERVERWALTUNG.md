@@ -73,3 +73,7 @@ Der QR-Code wird ausschließlich im Browser aus dem TOTP-Einrichtungsschlüssel 
 ### Verpflichtende 2FA (vorbereitet, nicht aktiviert)
 
 Die Richtlinie `required` ist getrennt für Administratoren und Nutzer implementiert. Die produktive Auswahl setzt `totp_required_ready=true` in der privaten Serverkonfiguration voraus; Standard ist false. Vor Freigabe tatsächliche STRATO-CLI, SMTP und Wiederherstellung mit Testadministrator prüfen. Bei Aktivierung werden vorhandene Sitzungen der betroffenen Rolle widerrufen. Neue Anmeldungen ohne eingerichteten Faktor müssen vor Erteilung einer Sitzung die Authenticator-Einrichtung abschließen. Administratoren müssen vor Aktivierung der Admin-Pflicht selbst 2FA eingerichtet haben. Eine parallele Anmeldung während eines Richtlinienwechsels und die PHP/MariaDB-Integration sind gesondert zu prüfen.
+
+### Kundenmenü: Wiederherstellung und Sitzungen
+
+Eigener Menüpunkt Wiederherstellungscodes mit Restbestand und Neuausstellung nach frischem unbenutztem Authenticator-Code. Alte Codes werden atomar ersetzt, neue Codes einmalig angezeigt. Einzelne fremde Sitzungen des eigenen Kontos können per abgeleiteter Kennung beendet werden; aktuelle Sitzung ist geschützt. Kundenkonto löschen ist direkt im Menü mit Sicherheitsbestätigung erreichbar. Persönliche Einstellungen und vollständiger Datenexport folgen separat.

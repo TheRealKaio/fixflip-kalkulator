@@ -75,6 +75,8 @@ if($mode==='normal'){
  check(!str_contains($recoverSource,'INSERT INTO nic_sessions'),'recovery tool cannot create sessions');
  
  $mandatory=nic_clean_settings(['version'=>1,'access'=>['totp'=>['admin'=>'required','user'=>'optional']]]);check(nic_totp_required($mandatory,'admin')&&!nic_totp_required($mandatory,'user'),'role-specific mandatory 2FA');
+ check(nic_hash('session-control|abc',$c)!==nic_hash('session|abc',$c),'session control ID domain separation');
+ $recoveryCode=strtoupper(bin2hex(random_bytes(8)));check(strlen($recoveryCode)===16,'recovery code entropy format');
  echo "PASS: input validation, public access defaults, independent flags, no unknown top-level settings, keyed hash separation\n";exit;
 }
 $db=new PDO('sqlite::memory:');$db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);

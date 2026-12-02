@@ -593,11 +593,35 @@ function nic_run(): void {
         nic_totp_reset_account($db,$target);
         nic_audit($db,$admin['id'],'totp-reset',$target);$db->commit();nic_reply(['ok'=>true]);
     }
+    if ($route==='totp-recovery-renew' && $method==='POST') {
+        $u=nic_session($db,$c);$owner=$u['id'];nic_totp_table($db);
+        nic_limit($db,$c,'totp-recovery-renew',$owner,600,5);
+        $db->beginTransaction();
+        nic_query($db,'SELECT id FROM nic_users WHERE id=? FOR UPDATE',[$owner]);
+        // Recheck the session after taking the account lock.
+        nic_session($db,$c);
+        $factor=nic_query($db,'SELECT * FROM nic_totp WHERE user_id=? AND enabled=1 FOR UPDATE',[$owner])->fetch(PDO::FETCH_ASSOC);
+        $code=$input['secondFactor']??null;
+        $step=$factor&&is_string($code)?nic_totp_step(nic_totp_decrypt($factor['secret_cipher'],$c),$code,(int)$factor['last_step'],time()):null;
+        if($step===null){$db->rollBack();nic_fail('Bitte einen neuen sechsstelligen Authenticator-Code eingeben.',403);}
+        $codes=[];$hashes=[];for($i=0;$i<10;$i++){$newCode=strtoupper(bin2hex(random_bytes(8)));$codes[]=$newCode;$hashes[]=nic_hash('totp-recovery|'.$owner.'|'.$newCode,$c);}
+        nic_query($db,'UPDATE nic_totp SET last_step=?,recovery_hashes=? WHERE user_id=?',[$step,json_encode($hashes,JSON_THROW_ON_ERROR),$owner]);
+        nic_audit($db,$owner,'totp-recovery-renew',$owner);
+        $db->commit();nic_reply(['codes'=>$codes,'remaining'=>10]);
+    }
     if ($route==='sessions' && $method==='GET') {
         $u=nic_session($db,$c);$current=nic_hash('session|'.$_COOKIE['__Host-nic_session'],$c);
         $rows=nic_query($db,'SELECT token_hash,created_at,expires_at FROM nic_sessions WHERE user_id=? AND expires_at>? ORDER BY created_at DESC',[$u['id'],nic_now()])->fetchAll(PDO::FETCH_ASSOC);
-        $sessions=[];foreach($rows as $row)$sessions[]=['created_at'=>$row['created_at'],'expires_at'=>$row['expires_at'],'current'=>hash_equals($current,$row['token_hash'])];
+        $sessions=[];foreach($rows as $row)$sessions[]=['created_at'=>$row['created_at'],'expires_at'=>$row['expires_at'],'current'=>hash_equals($current,$row['token_hash']),'id'=>nic_hash('session-control|'.$row['token_hash'],$c)];
         nic_reply(['sessions'=>$sessions]);
+    }
+    if ($route==='sessions-end-one' && $method==='POST') {
+        $u=nic_session($db,$c);$id=$input['id']??null;
+        if(!is_string($id)||!preg_match('/^[a-f0-9]{64}$/D',$id))nic_fail('Ungültige Sitzung.');
+        $current=nic_hash('session|'.$_COOKIE['__Host-nic_session'],$c);
+        $rows=nic_query($db,'SELECT token_hash FROM nic_sessions WHERE user_id=? AND expires_at>?',[$u['id'],nic_now()])->fetchAll(PDO::FETCH_COLUMN);
+        foreach($rows as $tokenHash){if(hash_equals(nic_hash('session-control|'.$tokenHash,$c),$id)&&!hash_equals($current,$tokenHash)){nic_query($db,'DELETE FROM nic_sessions WHERE user_id=? AND token_hash=?',[$u['id'],$tokenHash]);nic_reply(['ok'=>true]);}}
+        nic_fail('Sitzung nicht verfügbar.',404);
     }
     if ($route==='sessions-end-others' && $method==='POST') {
         $u=nic_session($db,$c);
