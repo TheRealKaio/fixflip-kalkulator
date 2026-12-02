@@ -61,3 +61,7 @@ Für normale Nutzerkonten kann ein Administrator mit eigener aktiver 2FA nach au
 ### Erzwungene Neueinrichtung nach administrativem Reset
 
 Der Reset setzt ein kontobezogenes Wiedereinrichtungsmerkmal. Nach korrektem E-Mail-Code ist ausschließlich die neue Authenticator-Einrichtung im zeitlich begrenzten Anmeldevorgang möglich, ohne Kundensitzung. Nach erfolgreicher Bestätigung werden neue Wiederherstellungscodes erstellt, der Marker entfernt und erst dann eine normale Sitzung erstellt. Pflicht-2FA für alle Konten und QR-Code bleiben separat offen. Die neue Regel betrifft Resets nach dieser Änderung; ältere Resets benötigen Prüfung.
+
+### Authenticator-QR-Code
+
+Der QR-Code wird ausschließlich im Browser aus dem TOTP-Einrichtungsschlüssel erzeugt. Das lokal ausgelieferte MIT-lizenzierte QR-Encoding-Modul basiert auf QRCode.js (David Shim/Kazuhiko Arase); nur der Encoder wurde übernommen, ohne externen QR-Dienst. Ein SVG mit vier Modulen Weißrand wird in der Einrichtung angezeigt. Manuelle Eingabe bleibt möglich. Echter Scan mit Authenticator-App ist vor Live-Freigabe zu prüfen.
