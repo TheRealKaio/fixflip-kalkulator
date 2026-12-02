@@ -132,6 +132,23 @@ const css=element('style');css.textContent=`
 .nic-auth-dialog button:disabled{opacity:.65;cursor:wait}
 .nic-user-row{padding:14px 0;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere}.nic-user-admin-tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.nic-user-admin-card :is(.nic-user-admin-action){appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:46px;padding:11px 18px;border:1px solid var(--nic-green-bg,#075c55);border-radius:var(--nic-control-radius,10px);background:var(--nic-green-bg,#075c55);color:var(--nic-green-text,#fff);font:700 var(--nic-body-font-size,16px)/1.35 var(--nic-body-font-family,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);text-align:center;text-shadow:none;cursor:pointer;white-space:normal;overflow-wrap:anywhere}.nic-user-admin-card .nic-user-admin-action--danger{border-color:var(--nic-red-bg,#b42318);background:var(--nic-red-bg,#b42318);color:var(--nic-red-text,#fff)}.nic-user-admin-card .nic-user-admin-action:hover{filter:brightness(.92)}.nic-user-admin-card .nic-user-admin-action:focus-visible{outline:3px solid var(--nic-green-bg,#075c55);outline-offset:3px}.nic-user-admin-card .nic-user-admin-action--danger:focus-visible{outline-color:var(--nic-red-bg,#b42318)}.nic-user-admin-card .nic-user-admin-action:disabled{opacity:.55;cursor:not-allowed}.nic-user-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.nic-user-admin-card>p:first-of-type{overflow-wrap:anywhere;margin:0 0 12px}
 @media(max-width:600px){.nic-user-admin-card>.nic-user-admin-action{width:100%}.nic-user-admin-tools{display:grid;grid-template-columns:1fr}.nic-user-admin-tools>.nic-user-admin-action{width:100%}.nic-user-actions>*{flex:1 1 132px}}@media(max-width:480px){.nic-auth-dialog{padding:20px}.nic-auth-dialog .nic-auth-actions{grid-auto-flow:row;grid-template-columns:1fr}}
+
+/* Account and authentication surfaces follow central Admin > Layout tokens. */
+.nic-auth-dialog{font-family:var(--nic-body-font-family,inherit);font-size:var(--nic-body-font-size,1rem);border-radius:var(--nic-brand-radius,18px);max-height:calc(100dvh - 32px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:auto;overscroll-behavior:contain}
+.nic-auth-dialog h2{font-size:var(--nic-h2-font-size,1.25em)}
+.nic-auth-dialog h3{font-size:var(--nic-h3-font-size,1.1em)}
+.nic-auth-dialog h4{font-size:var(--nic-h4-font-size,1em)}
+.nic-auth-dialog p{font-size:var(--nic-body-font-size,1rem)}
+.nic-auth-dialog :is(small,.nic-subtext){font-size:var(--nic-subtext-font-size,.9em)}
+.nic-auth-dialog :is([role=status],[role=alert],.nic-hint),.nic-user-admin-card [role=status],.nic-user-backup-tools [role=status]{font-size:var(--nic-hint-font-size,.9em);overflow-wrap:anywhere}
+.nic-auth-dialog :is(input:not([type=checkbox]),select,textarea,button,a.nic-auth-button){font-family:var(--nic-body-font-family,inherit);font-size:var(--nic-body-font-size,1rem);border-radius:var(--nic-control-radius,10px)}
+.nic-auth-dialog :is(input:not([type=checkbox]),select,textarea):focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.nic-auth-dialog .nic-register-choice input[type=checkbox]{flex:0 0 1em;width:1em;height:1em;min-width:1em;min-height:1em}
+.nic-auth-dialog .nic-register-choice{min-height:44px}
+.nic-user-admin-card,.nic-user-backup-tools{font-family:var(--nic-body-font-family,inherit);font-size:var(--nic-body-font-size,1rem)}
+.nic-user-admin-card h3{font-size:var(--nic-h3-font-size,1.1em)}
+.nic-user-backup-tools h2{font-size:var(--nic-h2-font-size,1.25em)}
+@media(max-width:700px){.nic-auth-dialog{width:calc(100% - 24px);padding:16px;max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}.nic-auth-dialog .nic-auth-actions{grid-auto-flow:row;grid-template-columns:minmax(0,1fr)}}
 `;document.head.append(css);
 // Logout confirmation is a nonmodal notice on the calculator page.
 if(typeof location!=='undefined'){
