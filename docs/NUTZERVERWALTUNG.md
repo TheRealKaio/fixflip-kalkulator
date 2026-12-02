@@ -85,3 +85,7 @@ Kontobezogene Einstellungen werden im Namespace account-preferences revisionsges
 ### Codebereinigung: Konto- und Speicherfunktionen
 
 Identische Laufzeitmigrationen für nic_user_data und nic_user_documents wurden zentralisiert. Die Generierung von Wiederherstellungscodes bei Einrichtung, erzwungener Neueinrichtung und Erneuerung nutzt eine gemeinsame Funktion (zehn eindeutige Codes, kontogebundene Hashes). Alle drei Download-Wege verwenden dieselbe lokale Downloadfunktion. Schnittstellen und Speicherformate bleiben unverändert. Eine vollständige Bereinigung aller historischen Kalkulator- und OCR-Funktionen ist damit nicht behauptet.
+
+### Sicherheitsprüfung: Kontentrennung und Zugangsregeln
+
+Schreibende persönliche Daten- und Dokumentenoperationen bestätigen nach Kontosperre per Zeilensperre erneut die Sitzung. Abrechnungsteilfunktionen berücksichtigen die übergeordnete Abrechnungsregel serverseitig. PDF-Dokumentzugriffe und Gastdatenübernahme erhalten zusätzliche Zugangsprüfungen. Nicht erlaubte Bildschirmbereiche werden ausgeblendet. Lokaler Gastdatenspeicher darf nicht als Fallback für eingeloggte Nutzer dienen. Login sperrt zuerst die zentrale Richtlinie, dann Konto und Challenge, um parallele Regeländerungen zu serialisieren. Neue 2FA-Einrichtung widerruft offene E-Mail-Änderungen. Vollständige MariaDB-/STRATO-, parallele Sitzungs- und Browserwechseltests bleiben ausstehend; der gemeinsame Zustands-Namespace ist nicht nach jeder einzelnen fachlichen Position serverseitig partitioniert.

@@ -65,6 +65,10 @@ function nic_session(PDO $db, array $c, bool $required = true): ?array {
     unset($u['csrf_hash']);
     return $u;
 }
+function nic_assert_locked_owner(PDO $db,array $c,string $owner): void {
+    $active=nic_session($db,$c);
+    if(!hash_equals($owner,$active['id']))nic_fail('Benutzerkonto gewechselt.',409);
+}
 function nic_admin(PDO $db, array $c): array {
     $u = nic_session($db, $c);
     if ($u['role'] !== 'admin') nic_fail('Nur für Administratoren verfügbar.', 403);
@@ -112,7 +116,8 @@ function nic_email_change_valid(array $change, string $email, string $stage): bo
 }
 function nic_settlement_access(array $settings, string $action, bool $authenticated): bool {
     $rules=$settings['access']['settlement']??[];
-    foreach (array_unique(['module',$action]) as $key) {
+    $keys=['module',$action];if(in_array($action,['import','manual','reports','download','share'],true))$keys[]='billing';
+    foreach (array_unique($keys) as $key) {
         $mode=$rules[$key]??'all';
         if ($mode==='hidden'||($mode==='users'&&!$authenticated)||!in_array($mode,['all','users','hidden'],true)) return false;
     }
@@ -294,6 +299,7 @@ function nic_require_fresh_totp(PDO $db,array $c,array $user,mixed $code,bool $m
     nic_limit($db,$c,'totp-sensitive',$user['id'],600,10);
     $db->beginTransaction();
     nic_query($db,'SELECT id FROM nic_users WHERE id=? FOR UPDATE',[$user['id']]);
+    nic_assert_locked_owner($db,$c,$user['id']);
     $factor=nic_query($db,'SELECT * FROM nic_totp WHERE user_id=? AND enabled=1 FOR UPDATE',[$user['id']])->fetch(PDO::FETCH_ASSOC);
     if(!$factor){$db->commit();if($mandatory)nic_fail('Für diese Aktion muss die eigene 2FA aktiv sein.',403);return;}
     $step=is_string($code)?nic_totp_step(nic_totp_decrypt($factor['secret_cipher'],$c),$code,(int)$factor['last_step'],time()):null;
@@ -371,6 +377,7 @@ function nic_run(): void {
         $keyValid=static fn($key)=>is_string($key)&&preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$key);
         nic_user_documents_table($db);
         if($action==='migrate'){
+            nic_require_settlement_access($db,'import');
             $values=$input['values']??null;$operations=$input['documents']??null;
             if(!is_array($values)||!count($values)||!is_array($operations)||count($operations)>100)nic_fail('Ungültige Gastdaten.');
             $allowed=['nic-settlement-draft-v1','nic-settlement-draft-v1-backup-v1','nic-settlement-archive-v1','nic-settlement-letter-template-v1','nic-settlement-letter-format-v1','nic-settlement-custom-positions-v1','nic-settlement-import-logs-v1'];
@@ -382,6 +389,7 @@ function nic_run(): void {
             $db->beginTransaction();
             try{
                 if(!nic_query($db,"SELECT id FROM nic_users WHERE id=? AND status='active' FOR UPDATE",[$owner])->fetchColumn())throw new RuntimeException('Konto nicht verfügbar.');
+                nic_assert_locked_owner($db,$c,$owner);
                 if(nic_query($db,"SELECT revision FROM nic_user_data WHERE user_id=? AND namespace='settlement-state'",[$owner])->fetchColumn()!==false||nic_query($db,'SELECT 1 FROM nic_user_documents WHERE user_id=? LIMIT 1',[$owner])->fetchColumn()!==false)throw new RuntimeException('Persönliche Daten vorhanden.');
                 nic_write_private_documents($db,$owner,$operations,null);
                 nic_query($db,'INSERT INTO nic_user_data(user_id,namespace,payload,revision,updated_at) VALUES (?,?,?,?,?)',[$owner,'settlement-state',$payload,1,nic_now()]);
@@ -390,6 +398,8 @@ function nic_run(): void {
             catch(Throwable $e){$db->rollBack();nic_fail('Übernahme abgebrochen. Persönliche Daten vorhanden oder Speicherung fehlgeschlagen.',409);}
             nic_reply(['ok'=>true,'revision'=>1]);
         }
+        if($kind==='pdfs')nic_require_settlement_access($db,$action==='write'?'reports':'download');
+        if($kind==='attachments')nic_require_settlement_access($db,'billing');
         if($action==='list'){
             $keys=nic_query($db,'SELECT document_key FROM nic_user_documents WHERE user_id=? AND kind=? ORDER BY document_key',[$owner,$kind])->fetchAll(PDO::FETCH_COLUMN);
             nic_reply(['keys'=>$keys]);
@@ -403,6 +413,7 @@ function nic_run(): void {
         $db->beginTransaction();
         try{
             if(!nic_query($db,"SELECT id FROM nic_users WHERE id=? AND status='active' FOR UPDATE",[$owner])->fetchColumn())throw new RuntimeException('Konto nicht verfügbar.');
+                nic_assert_locked_owner($db,$c,$owner);
             nic_write_private_documents($db,$owner,$input['operations'],$kind);
             $db->commit();
         }catch(InvalidArgumentException $e){$db->rollBack();nic_fail($e->getMessage());}
@@ -435,6 +446,7 @@ function nic_run(): void {
         // Serialize saves and account deletion for this owner, including initial inserts.
         $owner = nic_query($db,'SELECT id FROM nic_users WHERE id=? AND status=\'active\' AND verified_at IS NOT NULL FOR UPDATE',[$u['id']])->fetchColumn();
         if (!$owner) { $db->rollBack(); nic_fail('Konto nicht verfügbar.',401); }
+        nic_assert_locked_owner($db,$c,$u['id']);
         $current = nic_query($db,'SELECT revision FROM nic_user_data WHERE user_id=? AND namespace=? FOR UPDATE',[$u['id'],$namespace])->fetchColumn();
         if ((int)$current !== $revision) { $db->rollBack(); nic_fail('Daten wurden zwischenzeitlich geändert. Bitte neu laden.',409); }
         $next = $revision + 1;
@@ -552,14 +564,14 @@ function nic_run(): void {
         nic_reply(['ok'=>true,'challenge'=>$challenge,'message'=>'Wenn das Konto nutzbar ist, erhältst du einen Code per E-Mail.']);
     }
     if (in_array($route,['totp-status','totp-start','totp-confirm'],true)) {
-        $u=nic_session($db,$c);nic_totp_table($db);$owner=$u['id'];
+        $u=nic_session($db,$c);nic_totp_table($db);$owner=$u['id'];if($route==='totp-confirm')nic_email_change_table($db);
         if($route==='totp-status'&&$method==='GET'){
             $row=nic_query($db,'SELECT enabled,recovery_hashes FROM nic_totp WHERE user_id=?',[$owner])->fetch(PDO::FETCH_ASSOC);
             nic_reply(['policy'=>nic_auth_settings($db)['access']['totp'][$u['role']]??'optional','enabled'=>(bool)($row['enabled']??false),'remaining'=>$row&&$row['enabled']?count(json_decode($row['recovery_hashes'],true)):0]);
         }
         if($method!=='POST')nic_fail('Methode nicht erlaubt.',405);
         nic_limit($db,$c,'totp-setup',$owner,600,10);
-        $db->beginTransaction();nic_query($db,'SELECT id FROM nic_users WHERE id=? FOR UPDATE',[$owner]);
+        $db->beginTransaction();nic_query($db,'SELECT id FROM nic_users WHERE id=? FOR UPDATE',[$owner]);nic_assert_locked_owner($db,$c,$owner);
         $row=nic_query($db,'SELECT * FROM nic_totp WHERE user_id=? FOR UPDATE',[$owner])->fetch(PDO::FETCH_ASSOC);
         if($row&&$row['enabled']){$db->rollBack();nic_fail('Zwei-Faktor-Authentifizierung ist bereits aktiv.',409);}
         if((nic_auth_settings($db)['access']['totp'][$u['role']]??'optional')==='disabled'){$db->rollBack();nic_fail('Neue 2FA-Einrichtung ist deaktiviert.',403);}
@@ -575,6 +587,7 @@ function nic_run(): void {
         nic_query($db,'UPDATE nic_totp SET enabled=1,last_step=?,recovery_hashes=?,expires_at=NULL WHERE user_id=?',[$step,json_encode($hashes,JSON_THROW_ON_ERROR),$owner]);
         nic_query($db,'DELETE FROM nic_sessions WHERE user_id=? AND token_hash<>?',[$owner,nic_hash('session|'.$_COOKIE['__Host-nic_session'],$c)]);
         nic_query($db,'DELETE FROM nic_challenges WHERE user_id=?',[$owner]);
+        nic_query($db,'DELETE FROM nic_email_changes WHERE user_id=?',[$owner]);
         $db->commit();nic_reply(['enabled'=>true,'codes'=>$codes]);
     }
     if ($route==='verify-code' && $method==='POST') {
@@ -582,13 +595,16 @@ function nic_run(): void {
         nic_limit($db,$c,'verify-ip',$_SERVER['REMOTE_ADDR']??'',900,40);
         $id=$input['challenge']??'';$code=$input['code']??'';
         if(!is_string($id)||!is_string($code)||!preg_match('/^[a-f0-9]{64}$/D',$id)||!preg_match('/^[0-9]{8}$/D',$code))nic_fail('Code ungültig oder abgelaufen.',401);
+        $candidate=nic_query($db,'SELECT user_id FROM nic_challenges WHERE id=?',[$id])->fetchColumn();
+        if(!$candidate)nic_fail('Code ungültig oder abgelaufen.',401);
         $db->beginTransaction();
-        $ch=nic_query($db,'SELECT * FROM nic_challenges WHERE id=? FOR UPDATE',[$id])->fetch(PDO::FETCH_ASSOC);
+        nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');
+        $u=nic_query($db,'SELECT * FROM nic_users WHERE id=? FOR UPDATE',[$candidate])->fetch(PDO::FETCH_ASSOC);
+        $ch=nic_query($db,'SELECT * FROM nic_challenges WHERE id=? AND user_id=? FOR UPDATE',[$id,$candidate])->fetch(PDO::FETCH_ASSOC);
         if (!$ch || $ch['expires_at']<nic_now() || (int)$ch['attempts']>=5) {$db->commit();nic_fail('Code ungültig oder abgelaufen.',401);}
         if (!hash_equals($ch['code_hash'],nic_hash($id.'|'.$code,$c))) {
             nic_query($db,'UPDATE nic_challenges SET attempts=attempts+1 WHERE id=?',[$id]);$db->commit();nic_fail('Code ungültig oder abgelaufen.',401);
         }
-        $u=nic_query($db,'SELECT * FROM nic_users WHERE id=? FOR UPDATE',[$ch['user_id']])->fetch(PDO::FETCH_ASSOC);
         if (!$u||$u['status']!=='active'){$db->commit();nic_fail('Konto nicht verfügbar.',401);}
         if (!nic_auth_allowed(nic_auth_settings($db),$u,empty($u['verified_at']))) {$db->commit();nic_fail('Registrierung oder Anmeldung ist derzeit gesperrt.',403);}
         // Reset enrollment is authorized by the still-valid email challenge, not a session.
@@ -754,6 +770,7 @@ function nic_run(): void {
         nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');
         $current=nic_query($db,'SELECT role,status FROM nic_users WHERE id=? FOR UPDATE',[$u['id']])->fetch(PDO::FETCH_ASSOC);
         if (!$current || $current['role']==='admin' || $current['status']!=='active') {$db->rollBack();nic_fail('Konto nicht verfügbar.',403);}
+        nic_assert_locked_owner($db,$c,$u['id']);
         nic_remove_account($db,$u['id']);
         $db->commit();
         setcookie('__Host-nic_session','',['expires'=>1,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);nic_reply(['ok'=>true]);

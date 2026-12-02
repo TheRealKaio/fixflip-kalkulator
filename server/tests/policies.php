@@ -31,6 +31,8 @@ if($mode==='normal'){
  check(!nic_settlement_access($rules,'contacts',false),'module login required');
  check(nic_settlement_access($rules,'contacts',true),'authenticated contact access');
  check(!nic_settlement_access(['access'=>['settlement'=>['module'=>'hidden']]],'contacts',true),'disabled module overrides subfunction');
+ foreach(['import','manual','reports','download','share'] as $action)check(!nic_settlement_access(['access'=>['settlement'=>['billing'=>'hidden']]],$action,true),'billing parent restriction '.$action);
+ check(nic_settlement_access(['access'=>['settlement'=>['billing'=>'hidden']]],'contacts',true),'billing restriction does not block contacts');
  $content=['settlement'=>['title'=>'Mieterabrechnung','boxTitle'=>'Meine Box','description'=>'<p>Einleitung</p><h3>Mehr</h3><p>Text</p>']];
  $wire=nic_clean_settings(['version'=>1,'meta'=>['content'=>$content]]);
  check($wire['meta']['content']===$content,'legacy settings API must retain editable content transport');

@@ -147,8 +147,8 @@
     if(access.user?.id!==owner)throw Error('Benutzerkonto gewechselt.');
   }
   const settlementStorage={
-    getItem(key){return privateSettlementStore?privateSettlementStore.getItem(key):localStorage.getItem(key);},
-    setItem(key,value){if(privateSettlementStore)return privateSettlementStore.setItem(key,value);return localStorage.setItem(key,value);}
+    getItem(key){if(privateSettlementStore)return privateSettlementStore.getItem(key);if(window.NICAccess?.user?.id)throw Error('Persönlicher Speicher noch nicht verfügbar.');return localStorage.getItem(key);},
+    setItem(key,value){if(privateSettlementStore)return privateSettlementStore.setItem(key,value);if(window.NICAccess?.user?.id)throw Error('Persönlicher Speicher noch nicht verfügbar.');return localStorage.setItem(key,value);}
   };
   function renderStorageStatus(state,error){
     if(!storageNotice?.isConnected)return;
@@ -5390,7 +5390,7 @@ Mit freundlichen Grüßen
       const option=pageMenu.element.querySelector('[data-section-option="'+button.dataset.page+'"]');
       if(option)option.closest('li').hidden=button.hidden;
       const panel=root.getElementById(button.dataset.page);
-      if(panel)panel.inert=settlementAccess(rule)!=='all';
+      if(panel){const blocked=settlementAccess(rule)!=='all';panel.inert=blocked;panel.style.display=blocked?'none':'';}
      }
      for(const [id,rule] of [['wegUploadButton','import'],['startManual','manual'],['showPreview','reports'],['printPreviewButton','download']]){
       const button=root.getElementById(id);if(button)button.hidden=settlementAccess(rule)==='hidden';
