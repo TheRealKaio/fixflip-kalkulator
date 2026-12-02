@@ -127,3 +127,18 @@ for (const [original,expected] of [
  assert.equal(actual,expected,original);
 }
 console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten geprüft.');
+
+// Settlement access rules: module and billing restrictions cannot be bypassed by a child setting.
+{
+ const fsAccess=require('node:fs'),vmAccess=require('node:vm'),assertAccess=require('node:assert/strict');
+ const sourceAccess=fsAccess.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+ const startAccess=sourceAccess.indexOf('  function settlementAccessDecision('),endAccess=sourceAccess.indexOf('  function settlementAccess(',startAccess);
+ const decide=vmAccess.runInNewContext(sourceAccess.slice(startAccess,endAccess)+';settlementAccessDecision');
+ const rules=settlement=>({access:{settlement}});
+ assertAccess.equal(decide(rules({module:'hidden',manual:'all'}),'manual',true),'hidden');
+ assertAccess.equal(decide(rules({billing:'users',import:'all'}),'import',false),'users');
+ assertAccess.equal(decide(rules({billing:'users'}),'import',true),'all');
+ assertAccess.equal(decide(rules({contacts:'hidden'}),'contacts',true),'hidden');
+ assertAccess.equal(decide(rules({share:'users'}),'share',false),'users');
+ assertAccess.equal(decide({},'manual',false),'all');
+}

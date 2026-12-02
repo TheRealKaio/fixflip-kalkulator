@@ -312,6 +312,25 @@ Mit freundlichen Grüßen
     return {element, setActive, replaceItems};
   }
 
+  // The global module rule always takes precedence over an individual feature.
+  function settlementAccessDecision(settings, action, authenticated) {
+    const rules=settings?.access?.settlement||{};
+    const keys=['module',action];
+    if(['import','manual','reports','download','share'].includes(action))keys.push('billing');
+    if(keys.some(key=>rules[key]==='hidden'))return 'hidden';
+    if(!authenticated&&keys.some(key=>rules[key]==='users'))return 'users';
+    return 'all';
+  }
+  function settlementAccess(action) {
+    return settlementAccessDecision(window.NICSettings?.current,action,Boolean(window.NICAccess?.user));
+  }
+  function permitSettlement(action, notify=true) {
+    const decision=settlementAccess(action);
+    if(decision==='all')return true;
+    if(notify)window.alert(decision==='users'?'Bitte melde dich an, um diese Funktion zu nutzen.':'Diese Funktion ist deaktiviert.');
+    return false;
+  }
+  const settlementPageRule={kontakte:'contacts',objekte:'objects',einheiten:'units',abrechnung:'billing'};
   function initialize(root) {
     const detailsPanel = root.querySelector('#abrechnung [data-panel="1"]');
     const detailsGroups = [...detailsPanel.querySelectorAll('details')].filter(group =>
@@ -345,6 +364,7 @@ Mit freundlichen Grüßen
     for (const button of pageButtons) {
      button.addEventListener('click', () => {
       const id = button.dataset.page;
+      if(!permitSettlement(settlementPageRule[id]||'module'))return;
       const openingUnits = id === 'einheiten' && !button.classList.contains('active');
       for (const tab of pageButtons) tab.classList.toggle('active', tab === button);
       for (const page of root.querySelectorAll('.page')) page.classList.toggle('active', page.id === id);
@@ -435,6 +455,7 @@ Mit freundlichen Grüßen
      }
     }
     function setEntryMode(mode, moveFocus = true){
+     if(!permitSettlement(mode==='manual'?'manual':'import'))return;
      entryMode=mode;highlightIntake(mode);
      const detailsHint=root.getElementById('detailsModeHint');
      const positionHint=root.getElementById('positionModeHint');
@@ -449,9 +470,9 @@ Mit freundlichen Grüßen
       setWizardStep(0);
      }
     }
-    root.getElementById('wegUploadButton')?.addEventListener('click',()=>{setEntryMode('upload');root.getElementById('wegUploadInput')?.click()});
+    root.getElementById('wegUploadButton')?.addEventListener('click',()=>{if(!permitSettlement('import'))return;setEntryMode('upload');root.getElementById('wegUploadInput')?.click()});
     const startManual = (moveFocus = true) => setEntryMode('manual', moveFocus);
-    root.getElementById('startManual')?.addEventListener('click', () => { if (beginBillingIntake()) startManual(); });
+    root.getElementById('startManual')?.addEventListener('click', () => { if (permitSettlement('manual')&&beginBillingIntake()) startManual(); });
     // The OCR handler alone controls the selected-file lifecycle and wizard navigation.
     root.getElementById('heaterUpload')?.addEventListener('click',()=>openHeatingDialog());
     function showBillingMasterError(){
@@ -1564,7 +1585,7 @@ Mit freundlichen Grüßen
      return engineScript;
     }
     async function readWegFiles(files){
-     if (!files.length)return;
+     if (!files.length||!permitSettlement('import'))return;
      if(!beginBillingIntake()){importStatus.hidden=false;importStatus.textContent=ocrRunning?'Ein Beleg wird bereits verarbeitet.':'Import abgebrochen oder Entwurf konnte nicht gespeichert werden.';return;}
      root.querySelector('[data-page="abrechnung"]').click();
      setEntryMode('upload');setWizardStep(0,true);
@@ -1997,6 +2018,7 @@ Mit freundlichen Grüßen
      root.append(dialog);dialog.showModal();
     }
     function downloadHeating(record){
+     if(!permitSettlement('download'))return;
      const url=URL.createObjectURL(record.pdf),a=document.createElement('a');a.href=url;a.download=record.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
     }
     function appendHeatingDocuments(container,records,redraw){
@@ -2035,6 +2057,7 @@ Mit freundlichen Grüßen
     }
     const settlementSending = new Set();
     async function sendArchivedSettlement(record,redraw) {
+     if(!permitSettlement('share'))return;
      if(settlementSending.has(record.id))return;
      const current=settlementArchive.find(item=>item.id===record.id);
      if(!current || current.editing || current.savedAt!==record.savedAt){window.alert('Die Abrechnung wurde geändert. Bitte erneut auswählen.');return;}
@@ -2104,6 +2127,7 @@ Mit freundlichen Grüßen
      for(const field of flagged)if(positionFields.includes(field))flagReviewField(row.querySelector('.review-'+field));
     }
     function editArchivedSettlement(record) {
+     if(!permitSettlement('billing'))return;
      const current=settlementArchive.find(item=>item.id===record.id);
      if(!current?.editData){window.alert('Für diese ältere Abrechnung sind keine ursprünglichen Bearbeitungsdaten gespeichert.');return;}
      const data=current.editData;
@@ -2149,8 +2173,9 @@ Mit freundlichen Grüßen
       const edit=addControl('', 'Abrechnung korrigieren',()=>editArchivedSettlement(record),archivePencilIcon);
       edit.disabled=!record.editData;if(edit.disabled)edit.title='Ursprüngliche Bearbeitungsdaten fehlen.';
       addControl('', 'Vorschau öffnen', () => showArchivedSettlement(record), previewIcon);
-      addControl('', 'Abrechnung drucken', () => printReport(reportTitle(record), reportPages(record)), printIcon);
-      addControl('↓', 'Gespeichertes PDF mit Anlagen herunterladen', async () => {
+      if(settlementAccess('download')!=='hidden')addControl('', 'Abrechnung drucken', () => {if(permitSettlement('download'))printReport(reportTitle(record), reportPages(record));}, printIcon);
+      if(settlementAccess('download')!=='hidden')addControl('↓', 'Gespeichertes PDF mit Anlagen herunterladen', async () => {
+       if(!permitSettlement('download'))return;
        try {
         downloadHeating({name: reportTitle(record) + '.pdf', pdf: await archivedPdf(record)});
        } catch (error) { window.alert(error.message || 'PDF konnte nicht erstellt werden.'); }
@@ -2160,6 +2185,7 @@ Mit freundlichen Grüßen
       const canSend = !record.editing && Boolean(record.report) && record.tenantId != null && record.tenantId !== '';
       const send = addControl('', 'Abrechnung versenden', () => sendArchivedSettlement(record, redraw), sendIcon);
       send.disabled = !canSend;
+      send.hidden=settlementAccess('share')==='hidden';
       if (!canSend) send.title = 'Versand ist für vollständige Mieterabrechnungen verfügbar.';
       const remove = recordRemoveButton('Mieterabrechnung ' + record.year, () => deleteArchivedSettlement(record,redraw));
       remove.classList.add('archive-delete');
@@ -2183,6 +2209,7 @@ Mit freundlichen Grüßen
      }
     }
     function showArchivedSettlement(record){
+     if(!permitSettlement('billing'))return;
      previewOverlay.classList.remove('open');
      root.querySelector('[data-page="abrechnung"]').click();
      setWizardStep(4);
@@ -4543,6 +4570,7 @@ Mit freundlichen Grüßen
      return JSON.stringify([record.year,record.unit,record.objectName,record.tenantName,record.periodStart,record.periodEnd,record.objectId,record.unitId,record.tenantId,record.leaseId,record.letter,record.report]);
     }
     function printSettlement() {
+     if(!permitSettlement('download'))return;
      if (yearlyDocument) {
       const record = snapshotSettlement(yearlyDocument);
       printReport(reportTitle({...record, unit:''}), reportPages(record));
@@ -4992,6 +5020,7 @@ Mit freundlichen Grüßen
      return new Blob([await pdf.save()], {type:'application/pdf'});
     }
     const downloadSettlement = action('PDF mit Anlagen herunterladen', async () => {
+     if(!permitSettlement('download'))return;
      if (!yearlyDocument) return;
      const statement = snapshotSettlement(yearlyDocument);
      downloadSettlement.disabled = true;
@@ -5061,6 +5090,7 @@ Mit freundlichen Grüßen
      return statement;
     }
     async function showYearlyPreview(timeline) {
+     if(!permitSettlement('reports'))return false;
      const doc = previewOverlay.querySelector('.tenant-doc');
      const positions = yearlyPositions(timeline);
      const unit = billingUnitRecord();
@@ -5130,6 +5160,7 @@ Mit freundlichen Grüßen
     previewModes.append(action('Vermietervorschau', () => { landlordMode = true; fillPreview(); }));
     previewModes.firstElementChild.addEventListener('click', () => { landlordMode = false; fillPreview(); });
     async function openSettlementPreview(leaseId) {
+     if(!permitSettlement('reports'))return;
      if (!checkWizardInputs(3)) return;
      if (!saveReviewedPositions()) {
       setWizardStep(2, true);
@@ -5168,8 +5199,31 @@ Mit freundlichen Grüßen
       : 'Für die ausgewählte Wohnung fehlt ein gespeichertes Mietverhältnis.');
     }
     byId('showPreview').addEventListener('click', () => openSettlementPreview());
-    root.querySelector('[data-page="abrechnung"]').click();
+    function refreshSettlementAccess(){
+     for(const button of pageButtons){
+      const rule=settlementPageRule[button.dataset.page]||'module';
+      button.hidden=settlementAccess(rule)==='hidden';
+      const option=pageMenu.element.querySelector('[data-section-option="'+button.dataset.page+'"]');
+      if(option)option.closest('li').hidden=button.hidden;
+      const panel=root.getElementById(button.dataset.page);
+      if(panel)panel.inert=settlementAccess(rule)!=='all';
+     }
+     for(const [id,rule] of [['wegUploadButton','import'],['startManual','manual'],['showPreview','reports'],['printPreviewButton','download']]){
+      const button=root.getElementById(id);if(button)button.hidden=settlementAccess(rule)==='hidden';
+     }
+     downloadSettlement.hidden=settlementAccess('download')==='hidden';
+     const active=pageButtons.find(button=>button.classList.contains('active'));
+     if(active&&settlementAccess(settlementPageRule[active.dataset.page]||'module')!=='all'){
+      const allowed=pageButtons.find(button=>settlementAccess(settlementPageRule[button.dataset.page]||'module')==='all');
+      if(allowed)allowed.click();
+     }
+    }
+    const first=pageButtons.find(button=>button.dataset.page==='abrechnung'&&settlementAccess('billing')==='all')||pageButtons.find(button=>settlementAccess(settlementPageRule[button.dataset.page]||'module')==='all');
+    if(first)first.click();
     setWizardStep(0);
+    refreshSettlementAccess();
+    window.addEventListener('nic-settings-updated',refreshSettlementAccess);
+    window.addEventListener('nic-auth-changed',refreshSettlementAccess);
 
     const close = byId('closePreview');
     const open = byId('showPreview');
@@ -5192,6 +5246,7 @@ Mit freundlichen Grüßen
         );
       const control = existing || document.createElement('a');
       control.dataset.nicSettlementAction = action;
+      control.hidden=settlementAccess(action==='upload'?'import':'manual')==='hidden';
       if (control.matches('a')) {
         const destination = new URL(location.href);
         destination.searchParams.set('modus', mode);
@@ -5202,6 +5257,7 @@ Mit freundlichen Grüßen
           control.addEventListener('click',event=>{
             if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
             event.preventDefault();event.stopImmediatePropagation();
+            if(!permitSettlement('import'))return;
             // Mount synchronously within the click so the native picker retains user activation.
             // Open a persistent input BEFORE mounting or changing the route, while Safari still has the user gesture.
             const picker=getLandingUploadPicker();picker.value='';picker.click();
@@ -5232,7 +5288,7 @@ Mit freundlichen Grüßen
     const picker=document.createElement('input');picker.type='file';picker.accept='.pdf,.xlsx,.csv,image/*';picker.multiple=true;picker.style.cssText='position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;pointer-events:none';picker.tabIndex=-1;picker.setAttribute('aria-hidden','true');picker.id='nicLandingWegUpload';
     picker.addEventListener('change',async()=>{
       const files=Array.from(picker.files||[]);picker.value='';
-      if(!files.length)return;
+      if(!files.length||!permitSettlement('import'))return;
       if(new URLSearchParams(location.search).get('modus')!=='upload'){const target=new URL(location.href);target.searchParams.set('modus','upload');history.pushState(history.state,'',target.href);}
       const generation=++landingImportGeneration;
       mount();
@@ -5259,6 +5315,16 @@ Mit freundlichen Grüßen
     const host = document.getElementById('nicContentView');
     if (!host) return;
     const mode = new URLSearchParams(location.search).get('modus');
+    const decision=settlementAccess('module');
+    let gate=host.querySelector('[data-settlement-access-gate]');
+    if(decision!=='all'){
+      for(const child of host.children)if(child!==gate){child.inert=true;child.hidden=true;}
+      if(!gate){gate=document.createElement('section');gate.dataset.settlementAccessGate='';gate.setAttribute('role','status');host.append(gate);}
+      const message=decision==='users'?'Bitte melde dich an, um die Nebenkostenabrechnung zu nutzen.':'Die Nebenkostenabrechnung ist derzeit deaktiviert.';
+      if(gate.dataset.decision!==decision){gate.dataset.decision=decision;gate.replaceChildren(document.createTextNode(message));if(decision==='users'){const login=document.createElement('button');login.type='button';login.textContent='Anmelden';login.addEventListener('click',async()=>{if(await window.NICAccess?.login())mount();});gate.append(login);}}
+      return;
+    }
+    if(gate){gate.remove();for(const child of host.children){child.inert=false;child.hidden=false;}}
     if (!entryActions.some(action => action.mode === mode)) {
       prepareLanding(host);
       return;
@@ -6481,7 +6547,7 @@ Mit freundlichen Grüßen
     resizeWorkspace();requestAnimationFrame(resizeWorkspace);window.addEventListener('resize',resizeWorkspace);
     window.NICInitialLayout?.ready?.then(resizeWorkspace);
     const layoutObserver=new ResizeObserver(resizeWorkspace);const hero=document.querySelector('.app>.hero');if(hero)layoutObserver.observe(hero);
-    if (mode === 'manuell') {
+    if (mode === 'manuell' && settlementAccess('manual')==='all') {
       const layoutReady = window.NICInitialLayout?.ready;
       startManual(!layoutReady);
       // The shared shell is hidden until its settings and layout have been applied.
@@ -6493,6 +6559,8 @@ Mit freundlichen Grüßen
   function boot() {
     mount();
     window.addEventListener('nic-route-changed', mount);
+    window.addEventListener('nic-settings-updated', mount);
+    window.addEventListener('nic-auth-changed', mount);
     window.addEventListener('popstate',()=>{if(savedWorkspace?.isConnected&&!new URLSearchParams(location.search).has('modus'))location.reload();else mount();});
     new MutationObserver(mount).observe(document.body, {childList: true, subtree: true});
   }
