@@ -74,7 +74,12 @@ async function saveSettings(settings){
 async function logout(){await api('logout',{});user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));const destination=new URL('.',ROOT);destination.searchParams.set('logged-out','1');window.top.location.replace(destination.href);}
 async function profile(){
  if(!await init())return;
- if(!user&&!await login())return;
+ if(!user){if(!await login())return;location.hash=user.role==='admin'?'#admin':'#account';return;}
+ location.hash=user.role==='admin'?'#admin':'#account';
+}
+async function openAccountMenu(){
+ if(!await init())return;
+ if(!user)return profile();
  const modal=element('dialog',null,{'aria-label':'Mein Kundenkonto'});modal.className='nic-auth-dialog nic-account-menu';const title=element('h2','Mein Kundenkonto');const name=element('p',[user.first_name,user.last_name].filter(Boolean).join(' '));const actions=element('div',null,{class:'nic-account-menu-actions'});const go=(label,hash)=>{const button=element('button',label,{type:'button'});button.addEventListener('click',()=>{modal.close();location.hash=hash;});actions.append(button);};go('Persönliche Daten','#account');if(user.role==='admin')go('Zum Adminportal','#admin');const out=element('button','Abmelden',{type:'button'});out.addEventListener('click',async()=>{out.disabled=true;try{await logout();}catch(error){out.disabled=false;notice.textContent=error.message;}});const close=element('button','Schließen',{type:'button'});close.addEventListener('click',()=>modal.close());const notice=element('p',null,{role:'status'});actions.append(out,close);modal.append(title,name,actions,notice);modal.addEventListener('close',()=>modal.remove(),{once:true});document.body.append(modal);modal.showModal();
 }
 function mountUsers(){
@@ -110,7 +115,7 @@ document.addEventListener('click',event=>{
  const target=event.target.closest?.('#nicAccountLink,.nic-account-link');if(!target||!config?.enabled)return;
  if(event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
  event.preventDefault();event.stopImmediatePropagation();
- profile().catch(error=>alert(error.message));
+ (event.target.closest?.('[data-nic-account-menu]') ? openAccountMenu() : profile()).catch(error=>alert(error.message));
 },true);
 // Private state transport: never send application payloads without a verified session.
 async function privateData(namespace,payload,revision,expectedOwner){

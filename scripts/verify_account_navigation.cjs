@@ -8,6 +8,7 @@ vm.createContext(ctx);
 vm.runInContext(source.slice(source.indexOf('async function logout()'),source.indexOf('function mountUsers()')),ctx);
 (async()=>{
  await ctx.profile();assert.equal(ctx.location.hash,'#admin','admin login must enter the integrated admin portal');assert.equal(elements.length,0,'portal login must not stop at a profile modal');ctx.user=null;ctx.location.hash='#anmelden';ctx.login=async()=>{ctx.user={role:'user'};return true;};await ctx.profile();assert.equal(ctx.location.hash,'#account','normal-user login must enter the integrated account view without a standalone-page redirect');ctx.user={role:'admin'};
+ await ctx.openAccountMenu();const menu=elements.find(el=>el.attrs['aria-label']==='Mein Kundenkonto');assert(menu?.open,'explicit account menu opens');const menuActions=menu.children.find(el=>el.attrs.class==='nic-account-menu-actions');assert(menuActions.children.some(el=>el.text==='Zum Adminportal'),'admin option is available');menuActions.children.find(el=>el.text==='Persönliche Daten').events.click();assert.equal(ctx.location.hash,'#account');
  await ctx.logout();assert.equal(destination,'https://www.neustart-immocheck.de/?logged-out=1');assert.equal(ctx.user,null);
  destination=null;fail=true;await assert.rejects(ctx.logout());assert.equal(destination,null,'failed logout must not show success');
  // Opening the portal must use the account established by the page's initial /me call,
