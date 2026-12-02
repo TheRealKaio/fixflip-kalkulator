@@ -1,0 +1,59 @@
+name: STRATO vollständiges Backend aktualisieren
+on:
+  workflow_dispatch:
+    inputs:
+      database_backup_confirmed:
+        description: Aktuelle Datenbanksicherung vorhanden und geprüft
+        type: boolean
+        required: true
+        default: false
+      preview_run_id:
+        description: Erfolgreicher develop-Testlauf mit identischem Quellbaum
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: strato-production-v2
+  cancel-in-progress: false
+jobs:
+  backend:
+    if: github.ref == 'refs/heads/main' && inputs.database_backup_confirmed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: strato-production
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Verify identical approved preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_RUN_ID: ${{ inputs.preview_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$PREVIEW_RUN_ID" =~ ^[0-9]+$ ]]
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PREVIEW_RUN_ID")"
+          jq -e '.path == ".github/workflows/pages.yml" and .head_branch == "develop" and .conclusion == "success" and .status == "completed"' <<< "$run"
+          sha="$(jq -r .head_sha <<< "$run")"
+          git fetch origin "$sha"
+          test "$(git rev-parse "$sha^{tree}")" = "$(git rev-parse "$GITHUB_SHA^{tree}")"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+      - name: Verify backend
+        run: |
+          node server/tests/run.cjs
+          python -m unittest discover -s scripts -p 'test_strato_backend_import.py'
+          python -m py_compile scripts/strato_backend_full.py
+      - name: Install SFTP client
+        run: python -m pip install --disable-pip-version-check paramiko==5.1.0
+      - name: Backup and activate backend
+        env:
+          NIC_DB_BACKUP_CONFIRMED: ${{ inputs.database_backup_confirmed }}
+          STRATO_SFTP_HOST: ${{ secrets.STRATO_SFTP_HOST }}
+          STRATO_SFTP_USER: ${{ secrets.STRATO_SFTP_USER }}
+          STRATO_SFTP_PASSWORD: ${{ secrets.STRATO_SFTP_PASSWORD }}
+          STRATO_SFTP_FINGERPRINT: ${{ secrets.STRATO_SFTP_FINGERPRINT }}
+          STRATO_SFTP_ROOT: ${{ vars.STRATO_SFTP_ROOT || '/immocheck-web' }}
+          STRATO_OPERATION_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: python scripts/strato_backend_full.py
