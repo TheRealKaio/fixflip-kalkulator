@@ -57,3 +57,7 @@ Optionale Einrichtung über Sicherheit & 2FA, manueller Base32-Schlüssel, RFC 6
 ### Administrativer Wiederherstellungsstand
 
 Für normale Nutzerkonten kann ein Administrator mit eigener aktiver 2FA nach ausdrücklich bestätigter unabhängiger Identitätsprüfung einen Reset ausführen. Dabei werden TOTP-Schlüssel, Wiederherstellungscodes, Sitzungen, Anmelde- und E-Mail-Änderungsvorgänge widerrufen, nicht die Kontodaten. Eine Sicherheitsmail wird vor dem Reset versendet. Admin-Konten sind von diesem Reset ausgeschlossen. E-Mail-Änderung und eigene Kontolöschung verlangen bei aktiver 2FA einen frischen Authenticator-Code. Ein technisch erzwungener Wiedereinrichtungsprozess sowie Wiederherstellung von Admin-Konten stehen noch aus; Pflicht-2FA bleibt gesperrt.
+
+### Erzwungene Neueinrichtung nach administrativem Reset
+
+Der Reset setzt ein kontobezogenes Wiedereinrichtungsmerkmal. Nach korrektem E-Mail-Code ist ausschließlich die neue Authenticator-Einrichtung im zeitlich begrenzten Anmeldevorgang möglich, ohne Kundensitzung. Nach erfolgreicher Bestätigung werden neue Wiederherstellungscodes erstellt, der Marker entfernt und erst dann eine normale Sitzung erstellt. Pflicht-2FA für alle Konten und QR-Code bleiben separat offen. Die neue Regel betrifft Resets nach dieser Änderung; ältere Resets benötigen Prüfung.

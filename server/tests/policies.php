@@ -76,3 +76,6 @@ check(nic_totp_step('12345678901234567890','287082',1,59)===null,'TOTP replay re
 check(nic_totp_base32('foo')==='MZXW6','Base32 vector');
 
 $totpSettings=nic_clean_settings(['version'=>1,'access'=>['totp'=>['admin'=>'disabled','user'=>'optional']]]);check($totpSettings['access']['totp']['admin']==='disabled'&&$totpSettings['access']['totp']['user']==='optional','independent TOTP policies');
+
+// Reset marker is owner-bound and removed on deletion (SQLite foreign-key test).
+$resetDb=new PDO('sqlite::memory:');$resetDb->exec('PRAGMA foreign_keys=ON;CREATE TABLE nic_users(id TEXT PRIMARY KEY);CREATE TABLE nic_totp_reset_required(user_id TEXT PRIMARY KEY REFERENCES nic_users(id) ON DELETE CASCADE,created_at TEXT);INSERT INTO nic_users VALUES (\'a\'),(\'b\');INSERT INTO nic_totp_reset_required VALUES (\'a\',\'2026-01-01\')');check(nic_totp_reset_required($resetDb,'a')&&!nic_totp_reset_required($resetDb,'b'),'reset required only for affected account');$resetDb->exec("DELETE FROM nic_users WHERE id='a'");check(!nic_totp_reset_required($resetDb,'a'),'reset marker cascades');

@@ -227,6 +227,10 @@ function nic_write_private_documents(PDO $db,string $owner,array $operations,?st
             }
 }
 function nic_totp_table(PDO $db): void { $db->exec("CREATE TABLE IF NOT EXISTS nic_totp (user_id CHAR(32) PRIMARY KEY, secret_cipher VARBINARY(256) NOT NULL, enabled TINYINT NOT NULL DEFAULT 0, last_step BIGINT NOT NULL DEFAULT -1, recovery_hashes TEXT NOT NULL, expires_at DATETIME NULL, FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"); }
+function nic_totp_reset_table(PDO $db): void { $db->exec("CREATE TABLE IF NOT EXISTS nic_totp_reset_required (user_id CHAR(32) PRIMARY KEY, created_at DATETIME NOT NULL, FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"); }
+function nic_totp_reset_required(PDO $db,string $owner): bool {
+    return nic_query($db,'SELECT user_id FROM nic_totp_reset_required WHERE user_id=?',[$owner])->fetchColumn()!==false;
+}
 function nic_totp_base32(string $bytes): string {
     $alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';$bits=0;$value=0;$out='';
     foreach(str_split($bytes) as $byte){$value=($value<<8)|ord($byte);$bits+=8;while($bits>=5){$bits-=5;$out.=$alphabet[($value>>$bits)&31];}$value&=(1<<$bits)-1;}
@@ -510,7 +514,7 @@ function nic_run(): void {
         $db->commit();nic_reply(['enabled'=>true,'codes'=>$codes]);
     }
     if ($route==='verify-code' && $method==='POST') {
-        nic_totp_table($db);
+        nic_totp_table($db);nic_totp_reset_table($db);
         nic_limit($db,$c,'verify-ip',$_SERVER['REMOTE_ADDR']??'',900,40);
         $id=$input['challenge']??'';$code=$input['code']??'';
         if(!is_string($id)||!is_string($code)||!preg_match('/^[a-f0-9]{64}$/D',$id)||!preg_match('/^[0-9]{8}$/D',$code))nic_fail('Code ungültig oder abgelaufen.',401);
@@ -523,6 +527,23 @@ function nic_run(): void {
         $u=nic_query($db,'SELECT * FROM nic_users WHERE id=? FOR UPDATE',[$ch['user_id']])->fetch(PDO::FETCH_ASSOC);
         if (!$u||$u['status']!=='active'){$db->commit();nic_fail('Konto nicht verfügbar.',401);}
         if (!nic_auth_allowed(nic_auth_settings($db),$u,empty($u['verified_at']))) {$db->commit();nic_fail('Registrierung oder Anmeldung ist derzeit gesperrt.',403);}
+        // Reset enrollment is authorized by the still-valid email challenge, not a session.
+        if(nic_totp_reset_required($db,$u['id'])){
+            $enroll=$input['enroll']??null;
+            if($enroll==='start'){
+                $secret=random_bytes(20);$cipher=nic_totp_encrypt($secret,$c);
+                nic_query($db,"INSERT INTO nic_totp(user_id,secret_cipher,enabled,last_step,recovery_hashes,expires_at) VALUES (?,?,0,-1,'[]',?) ON DUPLICATE KEY UPDATE secret_cipher=VALUES(secret_cipher),enabled=0,last_step=-1,recovery_hashes='[]',expires_at=VALUES(expires_at)",[$u['id'],$cipher,$ch['expires_at']]);
+                $db->commit();nic_reply(['enrollmentRequired'=>true,'secret'=>nic_totp_base32($secret)]);
+            }
+            if($enroll!=='confirm'){$db->commit();nic_reply(['enrollmentRequired'=>true]);}
+            $pending=nic_query($db,'SELECT * FROM nic_totp WHERE user_id=? AND enabled=0 FOR UPDATE',[$u['id']])->fetch(PDO::FETCH_ASSOC);
+            $second=$input['secondFactor']??null;
+            $step=$pending&&$pending['expires_at']>=nic_now()&&is_string($second)?nic_totp_step(nic_totp_decrypt($pending['secret_cipher'],$c),$second,-1,time()):null;
+            if($step===null){nic_query($db,'UPDATE nic_challenges SET attempts=attempts+1 WHERE id=?',[$id]);$db->commit();nic_fail('Neuer Authenticator-Code ungültig. Bitte Einrichtung prüfen.',400);}
+            $newCodes=[];$hashes=[];for($i=0;$i<10;$i++){$recovery=strtoupper(bin2hex(random_bytes(8)));$newCodes[]=$recovery;$hashes[]=nic_hash('totp-recovery|'.$u['id'].'|'.$recovery,$c);}
+            nic_query($db,'UPDATE nic_totp SET enabled=1,last_step=?,recovery_hashes=?,expires_at=NULL WHERE user_id=?',[$step,json_encode($hashes,JSON_THROW_ON_ERROR),$u['id']]);
+            nic_query($db,'DELETE FROM nic_totp_reset_required WHERE user_id=?',[$u['id']]);
+        }else{
         $factor=nic_query($db,'SELECT * FROM nic_totp WHERE user_id=? AND enabled=1 FOR UPDATE',[$u['id']])->fetch(PDO::FETCH_ASSOC);
         if($factor){
             $second=$input['secondFactor']??null;
@@ -531,18 +552,19 @@ function nic_run(): void {
                 nic_query($db,'UPDATE nic_challenges SET attempts=attempts+1 WHERE id=?',[$id]);$db->commit();nic_fail('Zweiter Faktor ungültig oder bereits verwendet.',400);
             }
         }
+        }
         nic_query($db,'DELETE FROM nic_challenges WHERE id=?',[$id]);
         nic_query($db,'UPDATE nic_users SET verified_at=COALESCE(verified_at,?) WHERE id=?',[nic_now(),$u['id']]);
         $token=bin2hex(random_bytes(32));$csrf=nic_hash('csrf|'.$token,$c);
         nic_query($db,'INSERT INTO nic_sessions(token_hash,user_id,csrf_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[nic_hash('session|'.$token,$c),$u['id'],hash('sha256',$csrf),nic_now(86400*14),nic_now()]);
         $db->commit();setcookie('__Host-nic_session',$token,['expires'=>time()+86400*14,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);
-        unset($u['verified_at'],$u['created_at']);nic_reply(['user'=>$u,'csrf'=>$csrf]);
+        unset($u['verified_at'],$u['created_at']);nic_reply(['user'=>$u,'csrf'=>$csrf]+(isset($newCodes)?['recoveryCodes'=>$newCodes]:[]));
     }
     if ($route==='totp-admin-reset' && $method==='POST') {
         $admin=nic_admin($db,$c);$target=$input['id']??null;
         if(!is_string($target)||!preg_match('/^[a-f0-9]{32}$/D',$target)||$target===$admin['id']||($input['identityVerified']??false)!==true)nic_fail('Identitätsprüfung und fremdes Konto erforderlich.');
         nic_require_fresh_totp($db,$c,$admin,$input['secondFactor']??null,true);
-        nic_email_change_table($db);
+        nic_email_change_table($db);nic_totp_reset_table($db);
         $db->beginTransaction();
         $account=nic_query($db,'SELECT id,email,role,status FROM nic_users WHERE id=? FOR UPDATE',[$target])->fetch(PDO::FETCH_ASSOC);
         if(!$account||$account['role']==='admin'){$db->rollBack();nic_fail('Admin-Konten benötigen ein gesondertes Wiederherstellungsverfahren.',403);}
@@ -551,6 +573,7 @@ function nic_run(): void {
         // Notify before committing, so a failed notification does not silently reset protection.
         try{nic_send_message($c['smtp'],$account['email'],'Sicherheitsinformation: 2FA zurückgesetzt',"Nach einer Identitätsprüfung wurde die Zwei-Faktor-Authentifizierung deines Kontos administrativ zurückgesetzt. Alle Sitzungen und bisherigen Wiederherstellungscodes werden ungültig. Falls du dies nicht veranlasst hast, kontaktiere sofort den Support.");}
         catch(Throwable $e){$db->rollBack();nic_fail('Sicherheitsbenachrichtigung fehlgeschlagen. Kein Reset durchgeführt.',503);}
+        nic_query($db,'INSERT INTO nic_totp_reset_required(user_id,created_at) VALUES (?,?) ON DUPLICATE KEY UPDATE created_at=VALUES(created_at)',[$target,nic_now()]);
         nic_query($db,'DELETE FROM nic_totp WHERE user_id=?',[$target]);
         nic_query($db,'DELETE FROM nic_sessions WHERE user_id=?',[$target]);
         nic_query($db,'DELETE FROM nic_challenges WHERE user_id=?',[$target]);
