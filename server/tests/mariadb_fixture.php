@@ -1,0 +1,39 @@
+<?php
+declare(strict_types=1);
+// Only a disposable CI database. Never point this fixture at STRATO.
+if(PHP_SAPI!=='cli'||getenv('NIC_DISPOSABLE_DB')!=='1')exit(1);
+require __DIR__.'/../webspace/immocheck-private/app.php';
+$c=['db'=>['host'=>'127.0.0.1','name'=>'nic_ci','user'=>'nic_ci','password'=>'nic_ci_test_only'],'pepper'=>str_repeat('c',64),'setup_key'=>str_repeat('s',64),'allowed_origins'=>['https://nic-ci.test'],'totp_required_ready'=>false];
+$db=nic_db($c);
+if(nic_query($db,'SELECT DATABASE()')->fetchColumn()!=='nic_ci')throw new RuntimeException('Wrong database');
+$private=__DIR__.'/../webspace/immocheck-private';
+if(($argv[1]??'')==='seed'){
+ if((int)nic_query($db,'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()')->fetchColumn()!==0)throw new RuntimeException('Disposable database must be empty');
+ foreach(nic_schema_statements(file_get_contents($private.'/schema.sql')) as $sql)$db->exec($sql);
+ nic_email_change_table($db);
+ nic_query($db,'INSERT INTO nic_settings(id,payload,revision,updated_at) VALUES (1,?,1,?)',[json_encode(nic_clean_settings(['version'=>1]),JSON_THROW_ON_ERROR),nic_now()]);
+ foreach(['a','b'] as $label){
+  $owner=str_repeat($label,32);$token=str_repeat($label,64);$csrf=nic_hash('csrf|'.$token,$c);
+  nic_query($db,'INSERT INTO nic_users(id,email,first_name,last_name,role,verified_at,created_at) VALUES (?,?,?,?,?,?,?)',[$owner,$label.'@example.test','Test',$label,'user',nic_now(),nic_now()]);
+  nic_query($db,'INSERT INTO nic_sessions(token_hash,user_id,csrf_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[nic_hash('session|'.$token,$c),$owner,hash('sha256',$csrf),nic_now(3600),nic_now()]);
+ }
+ // Isolated fixture copy is created by the runner, never in the checked-out project.
+ $destination=$argv[2]??'';if(!is_dir($destination)||file_exists($destination.'/config.php'))throw new RuntimeException('Invalid fixture path');
+ file_put_contents($destination.'/config.php','<?php return '.var_export($c,true).';');
+ echo json_encode(['a'=>nic_hash('csrf|'.str_repeat('a',64),$c),'b'=>nic_hash('csrf|'.str_repeat('b',64),$c)]);
+}elseif(($argv[1]??'')==='reset'){
+ $owner=str_repeat('a',32);
+ $secret=random_bytes(20);[$codes,$hashes]=nic_new_recovery_codes($owner,$c);
+ nic_query($db,'INSERT INTO nic_totp(user_id,secret_cipher,enabled,recovery_hashes) VALUES (?,?,1,?)',[$owner,nic_totp_encrypt($secret,$c),json_encode($hashes)]);
+ $db->beginTransaction();nic_query($db,'SELECT id FROM nic_users WHERE id=? FOR UPDATE',[$owner]);nic_totp_reset_account($db,$owner);$db->commit();
+ $id=str_repeat('d',64);$code='12345678';
+ nic_query($db,'INSERT INTO nic_challenges(id,user_id,code_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[$id,$owner,nic_hash($id.'|'.$code,$c),nic_now(600),nic_now()]);
+ echo json_encode(['challenge'=>$id,'code'=>$code]);
+}elseif(($argv[1]??'')==='check-delete'){
+ foreach(['nic_users','nic_user_data','nic_user_documents','nic_sessions','nic_totp','nic_totp_reset_required','nic_challenges','nic_email_changes'] as $table){
+  $key=$table==='nic_users'?'id':'user_id';
+  if((int)nic_query($db,"SELECT COUNT(*) FROM $table WHERE $key=?",[str_repeat('a',32)])->fetchColumn()!==0)throw new RuntimeException('Account residue: '.$table);
+ }
+ if((int)nic_query($db,'SELECT COUNT(*) FROM nic_user_data WHERE user_id=?',[str_repeat('b',32)])->fetchColumn()!==1)throw new RuntimeException('Other account changed');
+ echo "PASS: account deletion cascade";
+}else exit(1);

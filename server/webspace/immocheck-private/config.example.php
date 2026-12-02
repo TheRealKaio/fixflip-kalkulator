@@ -9,4 +9,6 @@ return [
     // Generate independently: at least 64 random characters each. Keep both secret.
     'pepper' => '',
     'setup_key' => '',
+    // Set true only after a real administrator recovery drill and protected CLI verification.
+    'totp_required_ready' => false,
 ];

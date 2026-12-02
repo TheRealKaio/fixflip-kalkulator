@@ -8,6 +8,7 @@ vm.createContext(ctx);
 vm.runInContext(source.slice(source.indexOf('async function logout()'),source.indexOf('function mountUsers()')),ctx);
 (async()=>{
  await ctx.profile();assert.equal(ctx.location.hash,'#admin','admin login must enter the integrated admin portal');assert.equal(elements.length,0,'portal login must not stop at a profile modal');ctx.user=null;ctx.location.hash='#anmelden';ctx.login=async()=>{ctx.user={role:'user'};return true;};await ctx.profile();assert.equal(ctx.location.hash,'#account','normal-user login must enter the integrated account view without a standalone-page redirect');ctx.user={role:'admin'};
+ await ctx.openAccountMenu();const menu=elements.find(el=>el.attrs['aria-label']==='Mein Kundenkonto');assert(menu?.open,'explicit account menu opens');const menuActions=menu.children.find(el=>el.attrs.class==='nic-account-menu-actions');assert(menuActions.children.some(el=>el.text==='Zum Adminportal'),'admin option is available');menuActions.children.find(el=>el.text==='Persönliche Daten').events.click();assert.equal(ctx.location.hash,'#account');
  await ctx.logout();assert.equal(destination,'https://www.neustart-immocheck.de/?logged-out=1');assert.equal(ctx.user,null);
  destination=null;fail=true;await assert.rejects(ctx.logout());assert.equal(destination,null,'failed logout must not show success');
  // Opening the portal must use the account established by the page's initial /me call,
@@ -16,16 +17,19 @@ const accessSource=fs.readFileSync('assets/user-access.js','utf8');
 const listenerStart=accessSource.indexOf("// The page's initial /me response already establishes the active account.");
 const listenerEnd=accessSource.indexOf("},true);",listenerStart)+7;
 assert(listenerStart>=0&&listenerEnd>listenerStart,'portal click handler must be present');
-let clickHandler,loginCalls=0;
-const navigation={document:{addEventListener(_name,handler){clickHandler=handler}},config:{enabled:true},location:{hash:''},profile:async()=>{navigation.location.hash=navigation.user.role==='admin'?'#admin':'#account';},user:{role:'admin'},alert(message){throw Error(message);}};
+let clickHandler,loginCalls=0,menuCalls=0;
+const navigation={openAccountMenu:async()=>{menuCalls++;},document:{addEventListener(_name,handler){clickHandler=handler}},config:{enabled:true},location:{hash:''},profile:async()=>{navigation.location.hash=navigation.user.role==='admin'?'#admin':'#account';},user:{role:'admin'},alert(message){throw Error(message);}};
 vm.createContext(navigation);vm.runInContext(accessSource.slice(listenerStart,listenerEnd),navigation);
 let prevented=false,stopped=false;
-clickHandler({target:{closest:()=>({})},button:0,ctrlKey:false,metaKey:false,shiftKey:false,altKey:false,preventDefault(){prevented=true;},stopImmediatePropagation(){stopped=true;}});
+clickHandler({target:{closest:selector=>selector==='#nicAccountLink,.nic-account-link'?{}:null},button:0,ctrlKey:false,metaKey:false,shiftKey:false,altKey:false,preventDefault(){prevented=true;},stopImmediatePropagation(){stopped=true;}});
 await new Promise(setImmediate);
 assert.equal(prevented,true,'portal click must be handled by the access flow');
 assert.equal(stopped,true,'the access flow must prevent a second navigation handler');
 assert.equal(navigation.location.hash,'#admin','an already authenticated administrator must reach the integrated admin portal');
 assert.equal(loginCalls,0,'portal navigation must not trigger another login request');
+assert.equal(menuCalls,0,'ordinary portal link must not open the menu');
+clickHandler({target:{closest:selector=>['#nicAccountLink,.nic-account-link','[data-nic-account-menu]'].includes(selector)?{}:null},button:0,preventDefault(){},stopImmediatePropagation(){}});
+await new Promise(setImmediate);assert.equal(menuCalls,1,'explicit menu link must open the account menu');
 
 const profileSource=fs.readFileSync('assets/user-data.js','utf8');
  const begin=profileSource.indexOf("yes.addEventListener('click',async()=>");

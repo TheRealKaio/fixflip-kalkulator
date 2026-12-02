@@ -127,3 +127,42 @@ for (const [original,expected] of [
  assert.equal(actual,expected,original);
 }
 console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten geprüft.');
+
+// Settlement access rules: module and billing restrictions cannot be bypassed by a child setting.
+{
+ const fsAccess=require('node:fs'),vmAccess=require('node:vm'),assertAccess=require('node:assert/strict');
+ const sourceAccess=fsAccess.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+ const startAccess=sourceAccess.indexOf('  function settlementAccessDecision('),endAccess=sourceAccess.indexOf('  function settlementAccess(',startAccess);
+ const decide=vmAccess.runInNewContext(sourceAccess.slice(startAccess,endAccess)+';settlementAccessDecision');
+ const rules=settlement=>({access:{settlement}});
+ assertAccess.equal(decide(rules({module:'hidden',manual:'all'}),'manual',true),'hidden');
+ assertAccess.equal(decide(rules({billing:'users',import:'all'}),'import',false),'users');
+ assertAccess.equal(decide(rules({billing:'users'}),'import',true),'all');
+ assertAccess.equal(decide(rules({contacts:'hidden'}),'contacts',true),'hidden');
+ assertAccess.equal(decide(rules({share:'users'}),'share',false),'users');
+ assertAccess.equal(decide({},'manual',false),'all');
+}
+
+// Personal storage never reads the guest browser store and serializes revisions.
+(async()=>{
+ const start=source.indexOf('  function createPrivateSettlementStore('),end=source.indexOf('  let privateSettlementStore=',start);
+ const create=vm.runInNewContext(source.slice(start,end)+';createPrivateSettlementStore');
+ const calls=[];let revision=0;let fail=false;
+ const transport=async(ns,payload,rev,owner)=>{assert.equal(owner,'owner-a');assert.equal(ns,'settlement-state');if(payload===undefined)return {payload:null,revision:0};calls.push([rev,JSON.parse(JSON.stringify(payload))]);if(fail)throw Error('offline');assert.equal(rev,revision);return {ok:true,revision:++revision};};
+ const states=[];const store=create(transport,'owner-a',state=>states.push(state));
+ await store.load();assert.equal(store.getItem('guest'),null);
+ store.setItem('draft','one');store.setItem('draft','two');await store.flush();
+ assert.equal(store.getItem('draft'),'two');assert.equal(calls.at(-1)[1].values.draft,'two');assert.equal(store.unsaved,false);
+ fail=true;store.setItem('draft','three');await assert.rejects(store.flush(),/offline/);assert.equal(store.unsaved,true);assert.equal(states.at(-1),'error');
+ fail=false;await store.flush();assert.equal(store.unsaved,false);store.close();assert.throws(()=>store.getItem('draft'),/Benutzerkonto/);
+ console.log('Private settlement state: owner binding, serialized revisions, retry, and closed-account isolation passed.');
+})().catch(error=>{console.error(error);process.exitCode=1;});
+
+// Guest migration only copies settlement-owned keys, never other browser data.
+{
+ const start=source.indexOf('  function guestSettlementValues('),end=source.indexOf('  async function readGuestDocuments(',start);
+ const collect=vm.runInNewContext(source.slice(start,end)+';guestSettlementValues');
+ const data={'nic-settlement-draft-v1':'draft','nic-import-map-v2:[1]':'map','other-app-secret':'secret'};
+ const keys=Object.keys(data),storage={length:keys.length,key:i=>keys[i],getItem:key=>data[key]};
+ assert.deepEqual(JSON.parse(JSON.stringify(collect(storage))),{'nic-settlement-draft-v1':'draft','nic-import-map-v2:[1]':'map'});
+}

@@ -6,18 +6,20 @@ assert.equal(config.enabled,true,'Production backend is enabled after confirmed 
 assert.equal(new URL(config.apiUrl).protocol,'https:');
 assert.equal(config.apiUrl,'https://neustart-immocheck.de/api/index.php');
 const source=fs.readFileSync('assets/user-access.js','utf8');
-function environment(enabled,role='admin'){
+function environment(enabled,role='admin',totp=false){
  const calls=[],store=new Map();let revision=1;
  let settings=JSON.parse(fs.readFileSync('assets/site-settings.json','utf8'));
  function el(){return{setAttribute(){},append(){},addEventListener(){},textContent:'',className:''};}
  const document={currentScript:{src:'https://www.neustart-immocheck.de/user-access.js'},createElement:el,head:{append(){}},body:{classList:{contains:()=>true}},addEventListener(){},getElementById:()=>null};
- const ctx={URL,AbortSignal,console,document,Event:class{},setInterval(){},dispatchEvent(){},fetch:async(url,options={})=>{
+ const ctx={URL,AbortSignal,console,document,prompt:()=> '123456',Event:class{},setInterval(){},dispatchEvent(){},fetch:async(url,options={})=>{
   const u=new URL(url);if(u.pathname.endsWith('backend-config.json'))return{ok:true,json:async()=>({enabled,apiUrl:config.apiUrl})};
   calls.push({route:u.searchParams.get('r'),options});const r=u.searchParams.get('r');
   if(r==='me')return{ok:true,json:async()=>({user:{id:'u',first_name:'Test',last_name:'Person',email:'test@example.com',role},csrf:'test-csrf'})};
   if(r==='settings'&&options.method==='POST'){const body=JSON.parse(options.body);assert.equal(body.revision,revision);assert.equal(options.headers['X-NIC-CSRF'],'test-csrf');const {content,...retained}=body.settings;settings=retained;revision++;return{ok:true,json:async()=>({settings,revision})};}
   if(r==='settings')return{ok:true,json:async()=>({settings,revision})};
-  if(r==='delete-own-account')return{ok:true,json:async()=>({ok:true})};
+  if(r==='totp-status')return{ok:true,json:async()=>({enabled:totp,remaining:totp?10:0})};
+  if(r==='delete-own-account'){assert.equal(JSON.parse(options.body).secondFactor,totp?'123456':undefined);return{ok:true,json:async()=>({ok:true})};}
+  if(r==='email-change-start'){assert.equal(JSON.parse(options.body).secondFactor,totp?'123456':undefined);return{ok:true,json:async()=>({ok:true})};}
   if(r==='email-change-finish')return{ok:true,json:async()=>({ok:true,email:'new@example.test',loggedOut:true})};
   if(r==='authorize')return{ok:true,json:async()=>({ok:true})};
   throw Error('Unexpected route '+r);
@@ -26,6 +28,8 @@ function environment(enabled,role='admin'){
 (async()=>{
  const changed=environment(true,'user');await changed.A.init();const result=await changed.A.finishEmailChange('12345678');assert.equal(result.email,'new@example.test');assert.equal(changed.A.user,null,'email change must clear client login state');
  const deleted=environment(true,'user');await deleted.A.init();await deleted.A.deleteOwn();assert.equal(deleted.A.user,null,'deletion clears client login state');
+ const protectedAccount=environment(true,'user',true);await protectedAccount.A.init();await protectedAccount.A.startEmailChange('new@example.test');await protectedAccount.A.deleteOwn();assert.equal(protectedAccount.A.user,null);assert.equal(protectedAccount.calls.filter(x=>x.route==='totp-status').length,2);
+ const cancelled=environment(true,'user',true);await cancelled.A.init();cancelled.ctx.prompt=()=>null;await assert.rejects(cancelled.A.deleteOwn(),/abgebrochen/);assert(!cancelled.calls.some(x=>x.route==='delete-own-account'),'cancelled factor must prevent deletion');
  const off=environment(false);assert.equal(await off.A.init(),false);assert.equal(await off.A.authorize('pdfDownload'),true);assert.equal(off.calls.length,0);
  await assert.rejects(off.A.uploadMedia(null,'00000000-0000-4000-8000-000000000000'),/Medienuploads sind in dieser Vorschau deaktiviert/);assert.equal(off.calls.length,0,'disabled preview must never transmit media to the production API');
  const normal=environment(true,'user');assert.equal(await normal.A.requireAdmin(),false);assert.equal(normal.calls.filter(x=>x.route==='settings').length,0);
@@ -54,3 +58,6 @@ function environment(enabled,role='admin'){
  const api=fs.readFileSync('server/webspace/immocheck-private/app.php','utf8');const schema=fs.readFileSync('server/webspace/immocheck-private/schema.sql','utf8');assert(schema.includes('email VARCHAR(254) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL UNIQUE'),'email must be unique case-insensitively in the database');assert(api.includes('$email = strtolower(trim($value));'),'email must be normalized before lookup');assert(api.includes("INSERT IGNORE INTO nic_users(id,email,first_name,last_name,created_at)"),'concurrent registrations must reuse the unique email row');assert(api.includes("$admin=nic_admin($db,$c)"));assert(api.includes('FOR UPDATE'));assert(api.includes('revision=?'));assert(api.includes("'httponly'=>true"));assert(!fs.existsSync('server/webspace/immocheck-private/config.php'));
  console.log('User access passed: opt-in mode, admin role, CSRF, credentialed requests, global save revision, local draft isolation, all report gates, no shipped server secrets.');
 })().catch(error=>{console.error(error);process.exit(1);});
+
+// Local QR encoder: no third-party service or network calls for secret handling.
+{const qrContext={window:{}};vm.runInNewContext(fs.readFileSync('assets/nic-totp-qr.js','utf8'),qrContext);const qr=qrContext.window.NICTotpQR;const uri=qr.uri('JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP');assert(uri.startsWith('otpauth://totp/'));const matrix=qr.matrix(uri);assert(matrix.length>=21&&matrix.every(row=>row.length===matrix.length&&row.every(value=>typeof value==='boolean')));assert.throws(()=>qr.uri('invalid'));assert(fs.existsSync(site+'/nic-totp-qr.js'));}

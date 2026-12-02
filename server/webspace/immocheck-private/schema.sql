@@ -54,3 +54,23 @@ CREATE TABLE IF NOT EXISTS nic_media (
  file_data MEDIUMBLOB NOT NULL,size_bytes INT UNSIGNED NOT NULL,uploaded_by CHAR(32) NULL,
  created_at DATETIME NOT NULL,INDEX(created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Private application state: exclusively owned by authenticated accounts.
+CREATE TABLE IF NOT EXISTS nic_user_data (
+ user_id CHAR(32) NOT NULL,
+ namespace VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ payload LONGTEXT NOT NULL,
+ revision BIGINT UNSIGNED NOT NULL DEFAULT 1,
+ updated_at DATETIME NOT NULL,
+ PRIMARY KEY (user_id, namespace),
+ FOREIGN KEY (user_id) REFERENCES nic_users(id) ON DELETE CASCADE,
+ CONSTRAINT nic_user_data_json CHECK (JSON_VALID(payload))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+-- Private settlement documents; account deletion cascades to binary data.
+CREATE TABLE IF NOT EXISTS nic_user_documents (user_id CHAR(32) NOT NULL, kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, document_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, metadata LONGTEXT NOT NULL, binary_data MEDIUMBLOB NULL, binary_field VARCHAR(8) NULL, mime_type VARCHAR(80) NULL, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,kind,document_key), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS nic_totp (user_id CHAR(32) PRIMARY KEY, secret_cipher VARBINARY(256) NOT NULL, enabled TINYINT NOT NULL DEFAULT 0, last_step BIGINT NOT NULL DEFAULT -1, recovery_hashes TEXT NOT NULL, expires_at DATETIME NULL, FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS nic_totp_reset_required (user_id CHAR(32) PRIMARY KEY, created_at DATETIME NOT NULL, FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

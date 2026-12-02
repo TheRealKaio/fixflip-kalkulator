@@ -30,3 +30,66 @@ Die App bleibt eine Browser-Anwendung. Die Registrierungspflicht schützt ihre B
 PDF-Versenden bezeichnet die bestehende Geräte-Teilen-Funktion, keinen automatischen Versand von PDF-Anhängen. Persönliche Kalkulationen werden weiterhin nicht zentral gespeichert. Statistik bleibt im bestehenden, zustimmungsabhängigen Modell; es wird keine zentrale Statistikdatenbank behauptet.
 
 Die vollständige Anleitung und die noch durchzuführende Abnahme stehen in `server/INSTALLATION.md`. Serverpasswörter und persönliche Admin-Stammdaten gehören nur in `config.php` auf STRATO und werden nicht mitgeliefert oder auf GitHub veröffentlicht.
+
+
+## Verbindlicher Zielstandard für sämtliche Nutzerdaten (02.12.2026)
+
+Maßgeblich ist der globale Standard in [AGENTS.md](../AGENTS.md), Abschnitt „Nutzerdaten, Speicherung und Kontolöschung“. Er gilt auch für neue Felder und Funktionen. Gäste speichern fachliche Daten ausschließlich im Browser; registrierte und angemeldete Nutzer speichern diese vollständig nutzerbezogen in der Datenbank bzw. im geschützten, referenzierten Dateispeicher. Kontolöschung umfasst sämtliche zugehörigen Datensätze und Dateien. Die Zugangsregeln sind unabhängig vom Speicherort. Für jede Erweiterung sind Tests zur Speicherung, Wiederherstellung, Nutzerisolation und vollständigen Löschung erforderlich.
+
+**Umsetzungsstatus:** Dieser Zielstandard ist verbindlich, aber die vollständige technische Migration der bestehenden Module (einschließlich Kalkulationen und Nebenkostenabrechnung) und die Abnahme sind noch offen. Frühere Beschreibungen des Ist-Zustands in diesem Dokument sind keine Ausnahmen vom neuen Zielstandard.
+
+### Zwischenstand: persönliche Nebenkosten-Daten
+
+Der Arbeitsstand, Stammdaten, Archivmetadaten, Kostenarten, Vorlagen und Importzuordnungen verwenden für angemeldete Nutzer den revisionsgeschützten Server-Namespace `settlement-state`. Gastdaten bleiben unverändert lokal; keine automatische Übernahme. Bis zur separaten privaten Dokumenten-API sind Logo-/Anlagen-/PDF-Schreibvorgänge für angemeldete Nutzer bewusst gesperrt; ihre Gastdokumente werden nicht gelesen. Eine vollständige produktive Freigabe setzt Dokumentenspeicherung, Übernahme-/Exportdialog, Ende-zu-Ende-Tests und STRATO-Bereitstellung voraus.
+
+### Private Dokumente – Entwicklungsstand
+
+Für angemeldete Konten nutzt die Abrechnung einen getrennten Datenbank-Dokumentenspeicher mit Konto- und CSRF-Prüfung, atomaren Schreibvorgängen und kaskadierender Kontolöschung. Gäste behalten IndexedDB. Einzeldateien maximal 12 MB, JSON-Anfrage maximal 24 MB (einschließlich Base64). STRATO-PHP- und MySQL-Limits sowie echter Upload/Download sind vor Live-Freigabe zu prüfen. Kontrollierte Gastdatenübernahme bleibt offen.
+
+### Freiwillige Gastdatenübernahme
+
+Bei einem leeren angemeldeten Abrechnungskonto wird eine einmalige Übernahme lokaler Abrechnungsdaten angeboten. Zustimmung ist erforderlich. Der Server übernimmt Textdaten und Dokumente in einer einzigen Datenbanktransaktion und lehnt die Übernahme ab, sobald persönliche Daten oder Dokumente vorhanden sind. Lokale Originale werden nicht gelöscht. Maximal 23 MB Gesamtanfrage, 3,9 MB Textdaten und 100 Dokumente; größere Bestände verbleiben lokal. Ein Zusammenführen bestehender Kontobestände ist bewusst nicht implementiert.
+
+### TOTP – erster Entwicklungsstand
+
+Optionale Einrichtung über Sicherheit & 2FA, manueller Base32-Schlüssel, RFC 6238 SHA-1/6 Stellen/30 Sekunden, verschlüsselte Secrets, einmalige gehashte Wiederherstellungscodes und zweiter Faktor vor Erstellung einer Sitzung. QR-Code, verpflichtende Richtlinien, administrativer Reset, erneute starke Authentifizierung bei sicherheitskritischen Änderungen und Wiederherstellung ohne Codes sind noch nicht umgesetzt. Keine Live-Freigabe vor diesen Prüfungen.
+
+### Administrativer Wiederherstellungsstand
+
+Für normale Nutzerkonten kann ein Administrator mit eigener aktiver 2FA nach ausdrücklich bestätigter unabhängiger Identitätsprüfung einen Reset ausführen. Dabei werden TOTP-Schlüssel, Wiederherstellungscodes, Sitzungen, Anmelde- und E-Mail-Änderungsvorgänge widerrufen, nicht die Kontodaten. Eine Sicherheitsmail wird vor dem Reset versendet. Admin-Konten sind von diesem Reset ausgeschlossen. E-Mail-Änderung und eigene Kontolöschung verlangen bei aktiver 2FA einen frischen Authenticator-Code. Ein technisch erzwungener Wiedereinrichtungsprozess sowie Wiederherstellung von Admin-Konten stehen noch aus; Pflicht-2FA bleibt gesperrt.
+
+### Erzwungene Neueinrichtung nach administrativem Reset
+
+Der Reset setzt ein kontobezogenes Wiedereinrichtungsmerkmal. Nach korrektem E-Mail-Code ist ausschließlich die neue Authenticator-Einrichtung im zeitlich begrenzten Anmeldevorgang möglich, ohne Kundensitzung. Nach erfolgreicher Bestätigung werden neue Wiederherstellungscodes erstellt, der Marker entfernt und erst dann eine normale Sitzung erstellt. Pflicht-2FA für alle Konten und QR-Code bleiben separat offen. Die neue Regel betrifft Resets nach dieser Änderung; ältere Resets benötigen Prüfung.
+
+### Authenticator-QR-Code
+
+Der QR-Code wird ausschließlich im Browser aus dem TOTP-Einrichtungsschlüssel erzeugt. Das lokal ausgelieferte MIT-lizenzierte QR-Encoding-Modul basiert auf QRCode.js (David Shim/Kazuhiko Arase); nur der Encoder wurde übernommen, ohne externen QR-Dienst. Ein SVG mit vier Modulen Weißrand wird in der Einrichtung angezeigt. Manuelle Eingabe bleibt möglich. Echter Scan mit Authenticator-App ist vor Live-Freigabe zu prüfen.
+
+### Administrator-Notfallwiederherstellung
+
+`recover-admin.php` ist ausschließlich im privaten Serververzeichnis und unter interaktiver PHP-CLI ausführbar. Nach unabhängiger Identitätsprüfung, expliziter Bestätigung und Sicherheitsmail widerruft es bestehende Sicherheitsmerkmale und erzwingt die erneute Einrichtung beim nächsten E-Mail-Code-Login. Es gibt keinen HTTP-Endpunkt und keinen direkten Login über das Werkzeug. Kontodaten bleiben erhalten. Verfügbarkeit der interaktiven CLI auf STRATO und realer Wiederherstellungstest sind vor Pflicht-2FA zu bestätigen.
+
+### Verpflichtende 2FA (vorbereitet, nicht aktiviert)
+
+Die Richtlinie `required` ist getrennt für Administratoren und Nutzer implementiert. Die produktive Auswahl setzt `totp_required_ready=true` in der privaten Serverkonfiguration voraus; Standard ist false. Vor Freigabe tatsächliche STRATO-CLI, SMTP und Wiederherstellung mit Testadministrator prüfen. Bei Aktivierung werden vorhandene Sitzungen der betroffenen Rolle widerrufen. Neue Anmeldungen ohne eingerichteten Faktor müssen vor Erteilung einer Sitzung die Authenticator-Einrichtung abschließen. Administratoren müssen vor Aktivierung der Admin-Pflicht selbst 2FA eingerichtet haben. Eine parallele Anmeldung während eines Richtlinienwechsels und die PHP/MariaDB-Integration sind gesondert zu prüfen.
+
+### Kundenmenü: Wiederherstellung und Sitzungen
+
+Eigener Menüpunkt Wiederherstellungscodes mit Restbestand und Neuausstellung nach frischem unbenutztem Authenticator-Code. Alte Codes werden atomar ersetzt, neue Codes einmalig angezeigt. Einzelne fremde Sitzungen des eigenen Kontos können per abgeleiteter Kennung beendet werden; aktuelle Sitzung ist geschützt. Kundenkonto löschen ist direkt im Menü mit Sicherheitsbestätigung erreichbar. Persönliche Einstellungen und vollständiger Datenexport folgen separat.
+
+### Persönliche Einstellungen und Datenexport
+
+Kontobezogene Einstellungen werden im Namespace account-preferences revisionsgeschützt gespeichert (Nachfrage vor Export und vollständiger Name im Kundenmenü). Persönlicher Export nutzt eine zehn Minuten gültige, an Konto und Sitzung gebundene Freigabe, bei aktiver 2FA mit frischem Authenticator-Code. Profil, alle persönlichen Daten-Namespaces und Dokumente werden als JSON mit Base64-Dateien exportiert, ohne Anmeldetoken, TOTP-Geheimnisse oder fremde Konten. Export unabhängig von Modul-Sichtbarkeit; bestehende Datensätze werden revisions-/zeitstempelgeprüft, kein transaktionaler Gesamtsnapshot. Browserlimit 75 MB binäre Dokumente; größere Bestände benötigen Betreiberexport. Gastdaten und reine Browserdaten sind nicht enthalten. Echte STRATO-Prüfung steht aus.
+
+### Codebereinigung: Konto- und Speicherfunktionen
+
+Identische Laufzeitmigrationen für nic_user_data und nic_user_documents wurden zentralisiert. Die Generierung von Wiederherstellungscodes bei Einrichtung, erzwungener Neueinrichtung und Erneuerung nutzt eine gemeinsame Funktion (zehn eindeutige Codes, kontogebundene Hashes). Alle drei Download-Wege verwenden dieselbe lokale Downloadfunktion. Schnittstellen und Speicherformate bleiben unverändert. Eine vollständige Bereinigung aller historischen Kalkulator- und OCR-Funktionen ist damit nicht behauptet.
+
+### Sicherheitsprüfung: Kontentrennung und Zugangsregeln
+
+Schreibende persönliche Daten- und Dokumentenoperationen bestätigen nach Kontosperre per Zeilensperre erneut die Sitzung. Abrechnungsteilfunktionen berücksichtigen die übergeordnete Abrechnungsregel serverseitig. PDF-Dokumentzugriffe und Gastdatenübernahme erhalten zusätzliche Zugangsprüfungen. Nicht erlaubte Bildschirmbereiche werden ausgeblendet. Lokaler Gastdatenspeicher darf nicht als Fallback für eingeloggte Nutzer dienen. Login sperrt zuerst die zentrale Richtlinie, dann Konto und Challenge, um parallele Regeländerungen zu serialisieren. Neue 2FA-Einrichtung widerruft offene E-Mail-Änderungen. Vollständige MariaDB-/STRATO-, parallele Sitzungs- und Browserwechseltests bleiben ausstehend; der gemeinsame Zustands-Namespace ist nicht nach jeder einzelnen fachlichen Position serverseitig partitioniert.
+
+### MariaDB-Integrationsprüfung vor STRATO
+
+Der develop-Workflow enthält einen isolierten MariaDB-11.8-Test mit realer PHP-API, künstlichen Konten und ohne Produktionsgeheimnisse. Die Vorschau wird erst bei erfolgreichem Build und erfolgreichem Integrationstest veröffentlicht. Geprüft werden Kontentrennung, Konfliktschutz, Dokumente, Exportfreigabe, Reset-Transition und erzwungene Neueinrichtung sowie Löschkaskaden. Die Wiederherstellungsprüfung ruft die gemeinsame Reset-Funktion auf, nicht die interaktive Betreiber-CLI; SMTP, echte STRATO-Konfiguration und eine unabhängige STRATO-Testdatenbank müssen separat geprüft werden. Der vorhandene STRATO-Staging-Workflow ist ausschließlich für main und statische Releases vorgesehen; keine Übertragung auf die produktive API ohne Freigabe. Für eine echte STRATO-Testumgebung sind eine getrennte Datenbank, ein eigener API-Ursprung, eigene Konfiguration und ein geschützter Test-Webroot erforderlich.

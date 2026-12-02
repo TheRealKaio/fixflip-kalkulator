@@ -15,6 +15,15 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
     const u=new URL(route.request().url());
     if(u.hostname==='api.statistiken.bundesbank.de')return route.fulfill({contentType:'text/csv',body:'TIME_PERIOD;OBS_VALUE\n2026-09;4,09'});
     if(u.hostname!=='localhost'){
+     if(u.searchParams.get('r')==='user-data'){
+      assert(admin,'Private storage requires authentication');
+      assert.equal(u.searchParams.get('owner'),'admin','Private storage is bound to the authenticated account');
+      assert.equal(u.searchParams.get('namespace'),'settlement-state');
+      if(route.request().method()==='GET')return route.fulfill({json:{payload:null,revision:0}});
+      const body=route.request().postDataJSON();
+      assert.equal(typeof body.revision,'number');
+      return route.fulfill({json:{ok:true,revision:body.revision+1}});
+     }
      if(u.searchParams.get('r')==='settings'&&route.request().method()==='POST'){
       settings=route.request().postDataJSON().settings;delete settings.content;saves++;
      }

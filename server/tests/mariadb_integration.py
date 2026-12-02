@@ -1,0 +1,75 @@
+"""Exercise the actual PHP API against a fresh MariaDB, with synthetic accounts only."""
+import base64, hashlib, hmac, json, os, pathlib, shutil, struct, subprocess, tempfile, time, urllib.error, urllib.parse, urllib.request
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+assert os.environ.get("NIC_DISPOSABLE_DB") == "1"
+def fixture(*args):
+    return subprocess.check_output(["php", str(ROOT/"tests/mariadb_fixture.php"), *map(str,args)], text=True)
+def totp(secret):
+    raw=base64.b32decode(secret)
+    step=int(time.time())//30
+    digest=hmac.new(raw,struct.pack(">Q",step),hashlib.sha1).digest()
+    off=digest[-1]&15
+    return str((struct.unpack(">I",digest[off:off+4])[0]&0x7fffffff)%1000000).zfill(6)
+with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
+    temp=pathlib.Path(temp)
+    shutil.copytree(ROOT/"webspace",temp/"webspace")
+    keys=json.loads(fixture("seed",temp/"webspace/immocheck-private"))
+    env=dict(os.environ,NIC_TEST_WEB=str(temp/"webspace/immocheck-web"))
+    with open(temp/"server.log","w+") as log:
+        proc=subprocess.Popen(["php","-S","127.0.0.1:18765",str(ROOT/"tests/mariadb_router.php")],env=env,stdout=log,stderr=log)
+        try:
+            def call(route,body=None,who=None,query=None,status=200,token=None,csrf=None):
+                params={"r":route,**(query or {})}
+                headers={"Origin":"https://nic-ci.test","X-NIC-Request":"1"}
+                if who:
+                    headers["Cookie"]="__Host-nic_session="+(token or who*64)
+                    headers["X-NIC-CSRF"]=csrf or keys[who]
+                payload=None if body is None else json.dumps(body).encode()
+                if payload is not None:headers["Content-Type"]="application/json"
+                req=urllib.request.Request("http://127.0.0.1:18765/?"+urllib.parse.urlencode(params),data=payload,headers=headers)
+                try: response=urllib.request.urlopen(req,timeout=10)
+                except urllib.error.HTTPError as error:response=error
+                with response:
+                    result=json.load(response)
+                    assert response.status==status,(route,response.status,status,result)
+                    return result,response.headers
+            for _ in range(50):
+                try:
+                    assert call("health")[0]["ready"];break
+                except (OSError,urllib.error.URLError):time.sleep(.2)
+            else:raise RuntimeError("API did not start")
+            owner=lambda x:x*32
+            query=lambda x:{"owner":owner(x),"namespace":"settlement-state"}
+            call("user-data",query=query("a"),status=401)
+            for x in ("a","b"):
+                assert call("user-data",{"payload":{"values":{"test":x}},"revision":0},x,query(x))[0]["revision"]==1
+            call("user-data",who="b",query=query("a"),status=409)
+            call("user-data",{"payload":{"values":{"test":"overwrite"}},"revision":0},"a",query("a"),status=409)
+            assert call("user-data",who="a",query=query("a"))[0]["payload"]["values"]["test"]=="a"
+            doc={"kind":"pdfs","action":"write","owner":owner("a"),"operations":[{"action":"add","key":"test","field":"pdf","mime":"application/pdf","binary":base64.b64encode(b"%PDF-1.4 fixture").decode(),"value":{"id":"test"}}]}
+            assert call("user-documents",doc,"a")[0]["ok"]
+            call("user-documents",{"kind":"pdfs","action":"get","key":"test","owner":owner("a")},"b",status=409)
+            assert call("user-documents",{"kind":"pdfs","action":"get","key":"test","owner":owner("b")},"b")[0]["record"] is None
+            manifest=call("account-export",{"owner":owner("a"),"action":"manifest"},"a")[0]
+            assert len(manifest["data"])==1 and len(manifest["documents"])==1
+            proof={"expires":manifest["expires"],"proof":manifest["proof"]}
+            call("account-export",{"owner":owner("b"),"action":"data","namespace":"settlement-state","revision":1,**proof},"b",status=403)
+            assert call("account-export",{"owner":owner("a"),"action":"data","namespace":"settlement-state","revision":1,**proof},"a")[0]["record"]["payload"]["values"]["test"]=="a"
+            reset=json.loads(fixture("reset"))
+            assert call("me",who="a")[0]["user"] is None
+            assert call("verify-code",reset)[0]["enrollmentRequired"]
+            secret=call("verify-code",{**reset,"enroll":"start"})[0]["secret"]
+            signed,headers=call("verify-code",{**reset,"enroll":"confirm","secondFactor":totp(secret)})
+            assert len(signed["recoveryCodes"])==10 and signed["user"]["id"]==owner("a")
+            cookie=headers["Set-Cookie"].split(";",1)[0].split("=",1)[1]
+            assert call("user-data",who="a",query=query("a"),token=cookie,csrf=signed["csrf"])[0]["revision"]==1
+            # A different valid time step avoids the intentional replay guard.
+            raw=base64.b32decode(secret);step=int(time.time())//30+1
+            digest=hmac.new(raw,struct.pack(">Q",step),hashlib.sha1).digest();off=digest[-1]&15
+            code=str((struct.unpack(">I",digest[off:off+4])[0]&0x7fffffff)%1000000).zfill(6)
+            assert call("delete-own-account",{"confirm":True,"secondFactor":code},"a",token=cookie,csrf=signed["csrf"])[0]["ok"]
+            print(fixture("check-delete"))
+            print("PASS: MariaDB, real PHP API, owner isolation, revisions, document export, recovery reenrollment and deletion")
+        finally:
+            proc.terminate();proc.wait(timeout=10)

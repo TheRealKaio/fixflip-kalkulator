@@ -261,3 +261,8 @@ body.nic-admin .legal-html-preview img{
 /* Remove the browser's default inset around the native file-picker button. */
 body.nic-admin .content-media-panel input[type=file]{padding:0!important}
 body.nic-admin .content-media-panel input[type=file]::file-selector-button{margin:0 8px 0 0}
+
+/* Keep TOTP labels above full-width controls at every viewport. */
+#adminTotpSettings .field-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;margin-top:16px;}
+#adminTotpSettings .field-grid>label{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0;width:100%;margin:0;overflow-wrap:normal;word-break:normal;}
+#adminTotpSettings .field-grid>label>select{display:block;width:100%;min-width:0;max-width:100%;margin:0;box-sizing:border-box;flex:none;}

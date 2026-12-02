@@ -24,16 +24,27 @@ if($mode==='normal'){
 
  $s=nic_clean_settings(['version'=>1,'secret'=>'must disappear','access'=>['pdfDownload'=>false,'pdfShare'=>true]]);
  check(!isset($s['secret']),'unknown top-level settings retained');check($s['access']['calculators']===true,'missing defaults');check($s['access']['pdfDownload']===false,'false lost');
+ foreach (['module','contacts','objects','units','billing','import','manual','reports','download','share'] as $key) check($s['access']['settlement'][$key]==='all','settlement default '.$key);
+ $rules=nic_clean_settings(['version'=>1,'access'=>['settlement'=>['module'=>'users','share'=>'hidden']]]);
+ check($rules['access']['settlement']['module']==='users','settlement module rule');check($rules['access']['settlement']['share']==='hidden','settlement share rule');
+ check(!nic_settlement_access($rules,'share',true),'hidden share cannot be accessed by authenticated user');
+ check(!nic_settlement_access($rules,'contacts',false),'module login required');
+ check(nic_settlement_access($rules,'contacts',true),'authenticated contact access');
+ check(!nic_settlement_access(['access'=>['settlement'=>['module'=>'hidden']]],'contacts',true),'disabled module overrides subfunction');
+ foreach(['import','manual','reports','download','share'] as $action)check(!nic_settlement_access(['access'=>['settlement'=>['billing'=>'hidden']]],$action,true),'billing parent restriction '.$action);
+ check(nic_settlement_access(['access'=>['settlement'=>['billing'=>'hidden']]],'contacts',true),'billing restriction does not block contacts');
  $content=['settlement'=>['title'=>'Mieterabrechnung','boxTitle'=>'Meine Box','description'=>'<p>Einleitung</p><h3>Mehr</h3><p>Text</p>']];
  $wire=nic_clean_settings(['version'=>1,'meta'=>['content'=>$content]]);
  check($wire['meta']['content']===$content,'legacy settings API must retain editable content transport');
  check(nic_email(' TEST@EXAMPLE.COM ')==='test@example.com','email normalization');check(nic_name(' Kai ')==='Kai','name trim');
  check(nic_hash('session|one',$c)!==nic_hash('session|two',$c),'hash separation');
  $test=new PDO('sqlite::memory:');$test->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);$test->exec('PRAGMA foreign_keys=ON');
- $test->exec('CREATE TABLE nic_users(id TEXT PRIMARY KEY);CREATE TABLE nic_sessions(user_id TEXT REFERENCES nic_users(id) ON DELETE CASCADE);CREATE TABLE nic_challenges(user_id TEXT REFERENCES nic_users(id) ON DELETE CASCADE);CREATE TABLE nic_settings(updated_by TEXT);CREATE TABLE nic_audit(actor_id TEXT,target_id TEXT)');
- $test->exec("INSERT INTO nic_users VALUES ('self'),('other');INSERT INTO nic_sessions VALUES ('self'),('other');INSERT INTO nic_challenges VALUES ('self'),('other');INSERT INTO nic_settings VALUES ('self');INSERT INTO nic_audit VALUES ('self','other'),('other','self')");
+ $test->exec('CREATE TABLE nic_users(id TEXT PRIMARY KEY);CREATE TABLE nic_user_documents(user_id TEXT REFERENCES nic_users(id) ON DELETE CASCADE,document_key TEXT);CREATE TABLE nic_user_data(user_id TEXT REFERENCES nic_users(id) ON DELETE CASCADE,namespace TEXT);CREATE TABLE nic_sessions(user_id TEXT REFERENCES nic_users(id) ON DELETE CASCADE);CREATE TABLE nic_challenges(user_id TEXT REFERENCES nic_users(id) ON DELETE CASCADE);CREATE TABLE nic_settings(updated_by TEXT);CREATE TABLE nic_audit(actor_id TEXT,target_id TEXT)');
+ $test->exec("INSERT INTO nic_users VALUES ('self'),('other');INSERT INTO nic_user_data VALUES ('self','settlement-state'),('other','settlement-state');INSERT INTO nic_user_documents VALUES ('self','pdf'),('other','pdf');INSERT INTO nic_sessions VALUES ('self'),('other');INSERT INTO nic_challenges VALUES ('self'),('other');INSERT INTO nic_settings VALUES ('self');INSERT INTO nic_audit VALUES ('self','other'),('other','self')");
  $test->beginTransaction();nic_remove_account($test,'self');$test->commit();
  check($test->query('SELECT id FROM nic_users')->fetchColumn()==='other','other account must remain');
+ check($test->query('SELECT user_id FROM nic_user_data')->fetchAll(PDO::FETCH_COLUMN)===['other'],'personal data deleted only for selected account');
+ check($test->query('SELECT user_id FROM nic_user_documents')->fetchAll(PDO::FETCH_COLUMN)===['other'],'personal files deleted only for selected account');
  foreach(['nic_sessions','nic_challenges'] as $table)check($test->query('SELECT user_id FROM '.$table)->fetchAll(PDO::FETCH_COLUMN)===['other'],'own tokens must be removed');
  check($test->query('SELECT updated_by FROM nic_settings')->fetchColumn()===null,'settings reference must be cleared');
  check((int)$test->query("SELECT COUNT(*) FROM nic_audit WHERE actor_id='self' OR target_id='self'")->fetchColumn()===0,'audit references must be cleared');
@@ -47,15 +58,50 @@ if($mode==='normal'){
  check($login && $login['id']==='owner' && $login['status']==='active' && !empty($login['verified_at']),'new email eligible for login-code delivery');
  foreach(['nic_sessions','nic_challenges'] as $table)check(nic_query($emailDb,'SELECT user_id FROM '.$table)->fetchAll(PDO::FETCH_COLUMN)===['other'],'all owner sessions and codes revoked');
  check((int)$emailDb->query('SELECT COUNT(*) FROM nic_email_changes')->fetchColumn()===0,'email request consumed');
+ // RFC 6238 SHA-1 test vector (six-digit truncation of the eight-digit vector).
+ check(nic_totp_code('12345678901234567890',1)==='287082','TOTP RFC vector');
+ check(nic_totp_step('12345678901234567890','287082',-1,59)===1,'TOTP time window');
+ check(nic_totp_step('12345678901234567890','287082',1,59)===null,'TOTP replay rejected');
+ check(nic_totp_base32('foo')==='MZXW6','Base32 vector');
+ 
+ $totpSettings=nic_clean_settings(['version'=>1,'access'=>['totp'=>['admin'=>'disabled','user'=>'optional']]]);check($totpSettings['access']['totp']['admin']==='disabled'&&$totpSettings['access']['totp']['user']==='optional','independent TOTP policies');
+ 
+ // Reset marker is owner-bound and removed on deletion (SQLite foreign-key test).
+ $resetDb=new PDO('sqlite::memory:');$resetDb->exec('PRAGMA foreign_keys=ON;CREATE TABLE nic_users(id TEXT PRIMARY KEY);CREATE TABLE nic_totp_reset_required(user_id TEXT PRIMARY KEY REFERENCES nic_users(id) ON DELETE CASCADE,created_at TEXT);INSERT INTO nic_users VALUES (\'a\'),(\'b\');INSERT INTO nic_totp_reset_required VALUES (\'a\',\'2026-01-01\')');check(nic_totp_reset_required($resetDb,'a')&&!nic_totp_reset_required($resetDb,'b'),'reset required only for affected account');$resetDb->exec("DELETE FROM nic_users WHERE id='a'");check(!nic_totp_reset_required($resetDb,'a'),'reset marker cascades');
+ 
+ // Recovery tool must not be reachable via HTTP or create a login session itself.
+ $recoverSource=file_get_contents(__DIR__.'/../webspace/immocheck-private/recover-admin.php');
+ check(str_contains($recoverSource,"PHP_SAPI!=='cli'"),'administrator recovery CLI only');
+ check(str_contains($recoverSource,'stream_isatty(STDIN)'),'interactive recovery only');
+ check(str_contains($recoverSource,'nic_totp_reset_account'),'shared data-preserving recovery');
+ check(!str_contains($recoverSource,'INSERT INTO nic_sessions'),'recovery tool cannot create sessions');
+ 
+ $mandatory=nic_clean_settings(['version'=>1,'access'=>['totp'=>['admin'=>'required','user'=>'optional']]]);check(nic_totp_required($mandatory,'admin')&&!nic_totp_required($mandatory,'user'),'role-specific mandatory 2FA');
+ check(nic_hash('session-control|abc',$c)!==nic_hash('session|abc',$c),'session control ID domain separation');
+ [$recoveryCodes,$recoveryHashes]=nic_new_recovery_codes('test-owner',$c);
+ check(count($recoveryCodes)===10&&count(array_unique($recoveryCodes))===10&&count($recoveryHashes)===10,'ten distinct recovery codes');
+ foreach($recoveryCodes as $index=>$code){check((bool)preg_match('/^[A-F0-9]{16}$/D',$code),'recovery code entropy format');check(hash_equals(nic_hash('totp-recovery|test-owner|'.$code,$c),$recoveryHashes[$index]),'owner-bound recovery hash');check(!hash_equals(nic_hash('totp-recovery|other-owner|'.$code,$c),$recoveryHashes[$index]),'no cross-account recovery hash');}
+ check(nic_hash('export|owner|token|123',$c)!==nic_hash('export|other|token|123',$c),'export owner binding');
+ check(nic_hash('export|owner|token|123',$c)!==nic_hash('export|owner|other|123',$c),'export session binding');
+ $schemaParts=nic_schema_statements("-- test; comment\nCREATE TABLE first(id INT);\n  -- second; comment\nCREATE TABLE second(id INT);\n");
+ check($schemaParts===['CREATE TABLE first(id INT)','CREATE TABLE second(id INT)'],'schema comments with semicolon ignored');
+ $schemaParts=nic_schema_statements(file_get_contents(__DIR__.'/../webspace/immocheck-private/schema.sql'));
+ check(count($schemaParts)>=10,'bundled schema statements present');
+ foreach($schemaParts as $statement)check(str_starts_with($statement,'CREATE TABLE IF NOT EXISTS '),'schema contains only table creation statements');
  echo "PASS: input validation, public access defaults, independent flags, no unknown top-level settings, keyed hash separation\n";exit;
 }
 $db=new PDO('sqlite::memory:');$db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
 $db->exec('CREATE TABLE nic_users(id TEXT PRIMARY KEY,email TEXT,first_name TEXT,last_name TEXT,role TEXT,status TEXT,verified_at TEXT)');
 $db->exec('CREATE TABLE nic_sessions(token_hash TEXT,user_id TEXT,csrf_hash TEXT,expires_at TEXT)');
+$db->exec('CREATE TABLE nic_settings(id INTEGER PRIMARY KEY,payload TEXT NOT NULL);CREATE TABLE nic_totp(user_id TEXT PRIMARY KEY,enabled INTEGER NOT NULL)');
+$mandatoryModes=['totp-required-missing','totp-required-disabled','totp-required-active'];
+$policy=['access'=>['totp'=>['admin'=>in_array($mode,$mandatoryModes,true)?'required':'optional','user'=>'optional']]];
+nic_query($db,'INSERT INTO nic_settings VALUES (?,?)',[1,json_encode($policy,JSON_THROW_ON_ERROR)]);
+if(in_array($mode,['totp-required-disabled','totp-required-active'],true))nic_query($db,'INSERT INTO nic_totp VALUES (?,?)',['u1',$mode==='totp-required-active'?1:0]);
 $token=str_repeat('a',64);$csrf=nic_hash('csrf|'.$token,$c);$role=$mode==='ordinary'?'user':'admin';$status=$mode==='blocked'?'blocked':'active';
 nic_query($db,'INSERT INTO nic_users VALUES (?,?,?,?,?,?,?)',['u1','test@example.com','Test','Person',$role,$status,nic_now()]);
 nic_query($db,'INSERT INTO nic_sessions VALUES (?,?,?,?)',[nic_hash('session|'.$token,$c),'u1',hash('sha256',$csrf),$mode==='expired'?nic_now(-60):nic_now(60)]);
 $_COOKIE['__Host-nic_session']=$mode==='unknown'?str_repeat('b',64):$token;
 $_SERVER['REQUEST_METHOD']=$mode==='csrf-invalid'?'POST':'GET';$_SERVER['HTTP_X_NIC_CSRF']='wrong';
-if(in_array($mode,['ordinary','admin'],true)){$u=nic_admin($db,$c);check($u['role']==='admin','admin expected');echo 'PASS admin';exit;}
+if(in_array($mode,['ordinary','admin','totp-required-active'],true)){$u=nic_admin($db,$c);check($u['role']==='admin','admin expected');echo 'PASS admin';exit;}
 $u=nic_session($db,$c);echo 'unexpectedly authorized';
