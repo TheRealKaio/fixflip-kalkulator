@@ -45,3 +45,7 @@ Der Arbeitsstand, Stammdaten, Archivmetadaten, Kostenarten, Vorlagen und Importz
 ### Private Dokumente – Entwicklungsstand
 
 Für angemeldete Konten nutzt die Abrechnung einen getrennten Datenbank-Dokumentenspeicher mit Konto- und CSRF-Prüfung, atomaren Schreibvorgängen und kaskadierender Kontolöschung. Gäste behalten IndexedDB. Einzeldateien maximal 12 MB, JSON-Anfrage maximal 24 MB (einschließlich Base64). STRATO-PHP- und MySQL-Limits sowie echter Upload/Download sind vor Live-Freigabe zu prüfen. Kontrollierte Gastdatenübernahme bleibt offen.
+
+### Freiwillige Gastdatenübernahme
+
+Bei einem leeren angemeldeten Abrechnungskonto wird eine einmalige Übernahme lokaler Abrechnungsdaten angeboten. Zustimmung ist erforderlich. Der Server übernimmt Textdaten und Dokumente in einer einzigen Datenbanktransaktion und lehnt die Übernahme ab, sobald persönliche Daten oder Dokumente vorhanden sind. Lokale Originale werden nicht gelöscht. Maximal 23 MB Gesamtanfrage, 3,9 MB Textdaten und 100 Dokumente; größere Bestände verbleiben lokal. Ein Zusammenführen bestehender Kontobestände ist bewusst nicht implementiert.

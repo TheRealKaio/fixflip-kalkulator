@@ -203,6 +203,28 @@ function nic_clean_settings(mixed $raw): array {
     if (strlen(json_encode($s, JSON_THROW_ON_ERROR)) > 4000000) nic_fail('Einstellungen zu groß.');
     return $s;
 }
+function nic_write_private_documents(PDO $db,string $owner,array $operations,?string $fixedKind): void {
+    $keyValid=static fn($key)=>is_string($key)&&preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$key);
+            foreach($operations as $op){
+                $kind=$fixedKind??($op['kind']??null);
+                if(!in_array($kind,['logos','attachments','pdfs'],true))throw new InvalidArgumentException('Ungültiger Dokumentenbereich.');
+                if(!is_array($op)||!$keyValid($op['key']??null)||!in_array($op['action']??null,['put','add','delete'],true))throw new InvalidArgumentException('Ungültiger Dokumentenvorgang.');
+                $key=$op['key'];
+                if($op['action']==='delete'){nic_query($db,'DELETE FROM nic_user_documents WHERE user_id=? AND kind=? AND document_key=?',[$owner,$kind,$key]);continue;}
+                $field=$op['field']??null;$mime=$op['mime']??null;$binary=null;
+                if($field!==null){
+                    if(!in_array($field,['blob','pdf'],true)||!is_string($mime)||strlen($mime)>80||!is_string($op['binary']??null))throw new InvalidArgumentException('Ungültige Datei.');
+                    $binary=base64_decode($op['binary'],true);
+                    if($binary===false||strlen($binary)>12000000||strlen($binary)===0)throw new InvalidArgumentException('Ungültige Dateigröße.');
+                    if($kind!=='logos'&&($field!=='pdf'||$mime!=='application/pdf'||!str_starts_with($binary,'%PDF-')))throw new InvalidArgumentException('PDF erforderlich.');
+                    if($kind==='logos'&&($field!=='blob'||!in_array($mime,['image/png','image/jpeg','image/webp','image/svg+xml'],true)))throw new InvalidArgumentException('Ungültiges Logo.');
+                }elseif($kind!=='logos'||$key!=='current'||!is_string($op['value']??null)||!$keyValid($op['value']))throw new InvalidArgumentException('Datei fehlt.');
+                $meta=json_encode($op['value']??null,JSON_THROW_ON_ERROR);if(strlen($meta)>100000)throw new InvalidArgumentException('Metadaten zu groß.');
+                $sql='INSERT INTO nic_user_documents(user_id,kind,document_key,metadata,binary_data,binary_field,mime_type,updated_at) VALUES (?,?,?,?,?,?,?,?)';
+                if($op['action']==='put')$sql.=' ON DUPLICATE KEY UPDATE metadata=VALUES(metadata),binary_data=VALUES(binary_data),binary_field=VALUES(binary_field),mime_type=VALUES(mime_type),updated_at=VALUES(updated_at)';
+                nic_query($db,$sql,[$owner,$kind,$key,$meta,$binary,$field,$mime,nic_now()]);
+            }
+}
 function nic_run(): void {
     $c = nic_config();
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -236,9 +258,29 @@ function nic_run(): void {
         $u=nic_session($db,$c);nic_require_settlement_access($db,'module');
         $owner=$input['owner']??null;$kind=$input['kind']??null;$action=$input['action']??null;
         if(!is_string($owner)||!hash_equals($u['id'],$owner))nic_fail('Benutzerkonto gewechselt.',409);
-        if(!in_array($kind,['logos','attachments','pdfs'],true))nic_fail('Ungültiger Dokumentenbereich.');
+        if(!in_array($kind,['logos','attachments','pdfs','migration'],true)||($kind==='migration')!==($action==='migrate'))nic_fail('Ungültiger Dokumentenbereich.');
         $keyValid=static fn($key)=>is_string($key)&&preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$key);
         $db->exec("CREATE TABLE IF NOT EXISTS nic_user_documents (user_id CHAR(32) NOT NULL, kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, document_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, metadata LONGTEXT NOT NULL, binary_data MEDIUMBLOB NULL, binary_field VARCHAR(8) NULL, mime_type VARCHAR(80) NULL, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,kind,document_key), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        if($action==='migrate'){
+            $values=$input['values']??null;$operations=$input['documents']??null;
+            if(!is_array($values)||!count($values)||!is_array($operations)||count($operations)>100)nic_fail('Ungültige Gastdaten.');
+            $allowed=['nic-settlement-draft-v1','nic-settlement-draft-v1-backup-v1','nic-settlement-archive-v1','nic-settlement-letter-template-v1','nic-settlement-letter-format-v1','nic-settlement-custom-positions-v1','nic-settlement-import-logs-v1'];
+            foreach($values as $key=>$value)if(!is_string($key)||!is_string($value)||(!in_array($key,$allowed,true)&&!str_starts_with($key,'nic-import-map-v2:')))nic_fail('Ungültiger Gastdatenschlüssel.');
+            foreach($operations as $op)if(!is_array($op)||($op['action']??null)!=='add')nic_fail('Nur neue Dokumente können übernommen werden.');
+            $payload=json_encode(['values'=>$values],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+            if(strlen($payload)>3900000)nic_fail('Gastdaten zu groß.',413);
+            $db->exec("CREATE TABLE IF NOT EXISTS nic_user_data (user_id CHAR(32) NOT NULL, namespace VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, payload LONGTEXT NOT NULL, revision BIGINT UNSIGNED NOT NULL DEFAULT 1, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,namespace), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE, CONSTRAINT nic_user_data_json CHECK(JSON_VALID(payload))) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+            $db->beginTransaction();
+            try{
+                if(!nic_query($db,"SELECT id FROM nic_users WHERE id=? AND status='active' FOR UPDATE",[$owner])->fetchColumn())throw new RuntimeException('Konto nicht verfügbar.');
+                if(nic_query($db,"SELECT revision FROM nic_user_data WHERE user_id=? AND namespace='settlement-state'",[$owner])->fetchColumn()!==false||nic_query($db,'SELECT 1 FROM nic_user_documents WHERE user_id=? LIMIT 1',[$owner])->fetchColumn()!==false)throw new RuntimeException('Persönliche Daten vorhanden.');
+                nic_write_private_documents($db,$owner,$operations,null);
+                nic_query($db,'INSERT INTO nic_user_data(user_id,namespace,payload,revision,updated_at) VALUES (?,?,?,?,?)',[$owner,'settlement-state',$payload,1,nic_now()]);
+                $db->commit();
+            }catch(InvalidArgumentException $e){$db->rollBack();nic_fail($e->getMessage());}
+            catch(Throwable $e){$db->rollBack();nic_fail('Übernahme abgebrochen. Persönliche Daten vorhanden oder Speicherung fehlgeschlagen.',409);}
+            nic_reply(['ok'=>true,'revision'=>1]);
+        }
         if($action==='list'){
             $keys=nic_query($db,'SELECT document_key FROM nic_user_documents WHERE user_id=? AND kind=? ORDER BY document_key',[$owner,$kind])->fetchAll(PDO::FETCH_COLUMN);
             nic_reply(['keys'=>$keys]);
@@ -252,23 +294,7 @@ function nic_run(): void {
         $db->beginTransaction();
         try{
             if(!nic_query($db,"SELECT id FROM nic_users WHERE id=? AND status='active' FOR UPDATE",[$owner])->fetchColumn())throw new RuntimeException('Konto nicht verfügbar.');
-            foreach($input['operations'] as $op){
-                if(!is_array($op)||!$keyValid($op['key']??null)||!in_array($op['action']??null,['put','add','delete'],true))throw new InvalidArgumentException('Ungültiger Dokumentenvorgang.');
-                $key=$op['key'];
-                if($op['action']==='delete'){nic_query($db,'DELETE FROM nic_user_documents WHERE user_id=? AND kind=? AND document_key=?',[$owner,$kind,$key]);continue;}
-                $field=$op['field']??null;$mime=$op['mime']??null;$binary=null;
-                if($field!==null){
-                    if(!in_array($field,['blob','pdf'],true)||!is_string($mime)||strlen($mime)>80||!is_string($op['binary']??null))throw new InvalidArgumentException('Ungültige Datei.');
-                    $binary=base64_decode($op['binary'],true);
-                    if($binary===false||strlen($binary)>12000000||strlen($binary)===0)throw new InvalidArgumentException('Ungültige Dateigröße.');
-                    if($kind!=='logos'&&($field!=='pdf'||$mime!=='application/pdf'||!str_starts_with($binary,'%PDF-')))throw new InvalidArgumentException('PDF erforderlich.');
-                    if($kind==='logos'&&($field!=='blob'||!in_array($mime,['image/png','image/jpeg','image/webp','image/svg+xml'],true)))throw new InvalidArgumentException('Ungültiges Logo.');
-                }elseif($kind!=='logos'||$key!=='current'||!is_string($op['value']??null)||!$keyValid($op['value']))throw new InvalidArgumentException('Datei fehlt.');
-                $meta=json_encode($op['value']??null,JSON_THROW_ON_ERROR);if(strlen($meta)>100000)throw new InvalidArgumentException('Metadaten zu groß.');
-                $sql='INSERT INTO nic_user_documents(user_id,kind,document_key,metadata,binary_data,binary_field,mime_type,updated_at) VALUES (?,?,?,?,?,?,?,?)';
-                if($op['action']==='put')$sql.=' ON DUPLICATE KEY UPDATE metadata=VALUES(metadata),binary_data=VALUES(binary_data),binary_field=VALUES(binary_field),mime_type=VALUES(mime_type),updated_at=VALUES(updated_at)';
-                nic_query($db,$sql,[$owner,$kind,$key,$meta,$binary,$field,$mime,nic_now()]);
-            }
+            nic_write_private_documents($db,$owner,$input['operations'],$kind);
             $db->commit();
         }catch(InvalidArgumentException $e){$db->rollBack();nic_fail($e->getMessage());}
         catch(Throwable $e){$db->rollBack();error_log('ImmoCheck private document transaction failed');nic_fail('Dokumente konnten nicht gespeichert werden.',409);}

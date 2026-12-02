@@ -157,3 +157,12 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  fail=false;await store.flush();assert.equal(store.unsaved,false);store.close();assert.throws(()=>store.getItem('draft'),/Benutzerkonto/);
  console.log('Private settlement state: owner binding, serialized revisions, retry, and closed-account isolation passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+// Guest migration only copies settlement-owned keys, never other browser data.
+{
+ const start=source.indexOf('  function guestSettlementValues('),end=source.indexOf('  async function readGuestDocuments(',start);
+ const collect=vm.runInNewContext(source.slice(start,end)+';guestSettlementValues');
+ const data={'nic-settlement-draft-v1':'draft','nic-import-map-v2:[1]':'map','other-app-secret':'secret'};
+ const keys=Object.keys(data),storage={length:keys.length,key:i=>keys[i],getItem:key=>data[key]};
+ assert.deepEqual(JSON.parse(JSON.stringify(collect(storage))),{'nic-settlement-draft-v1':'draft','nic-import-map-v2:[1]':'map'});
+}

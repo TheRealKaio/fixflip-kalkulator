@@ -28,7 +28,7 @@
       })().finally(()=>{writing=null;notify();});
       notify();return writing;
     }
-    return {owner,load,flush,getItem:key=>{if(closed)throw Error('Benutzerkonto gewechselt.');return values[key]??null;},setItem(key,value){
+    return {owner,load,flush,get empty(){return revision===0&&Object.keys(values).length===0&&!dirty&&!writing;},getItem:key=>{if(closed)throw Error('Benutzerkonto gewechselt.');return values[key]??null;},setItem(key,value){
       if(closed)throw Error('Benutzerkonto gewechselt.');
       if(values[key]===String(value))return;
       values[key]=String(value);dirty=true;notify();
@@ -83,6 +83,69 @@
     return result?.result;
   }
   let privateSettlementStore=null,storageOwner=null,storageReady=false,storageLoading=null,storageError=null,storageNotice=null;
+  // Only application-owned browser keys are eligible for a voluntary migration.
+  function guestSettlementValues(storage){
+    const fixed=new Set(['nic-settlement-draft-v1','nic-settlement-draft-v1-backup-v1','nic-settlement-archive-v1','nic-settlement-letter-template-v1','nic-settlement-letter-format-v1','nic-settlement-custom-positions-v1','nic-settlement-import-logs-v1']);
+    const result=Object.create(null);
+    for(let i=0;i<storage.length;i++){
+      const key=storage.key(i);
+      if(fixed.has(key)||key?.startsWith('nic-import-map-v2:')){
+        const value=storage.getItem(key);if(typeof value==='string')result[key]=value;
+      }
+    }
+    return result;
+  }
+  async function readGuestDocuments(database,storeName){
+    // Read using an independent readonly transaction; do not modify guest data.
+    return new Promise((resolve,reject)=>{
+      const request=indexedDB.open(database,1);
+      request.onupgradeneeded=()=>request.result.createObjectStore(storeName,storeName==='logos'?undefined:{keyPath:'id'});
+      request.onerror=()=>reject(request.error);
+      request.onsuccess=()=>{
+        const db=request.result;
+        try{
+          const tx=db.transaction(storeName,'readonly'),rows=[],cursor=tx.objectStore(storeName).openCursor();
+          cursor.onsuccess=()=>{const item=cursor.result;if(item){rows.push({key:item.key,value:item.value});item.continue();}};
+          tx.oncomplete=()=>{db.close();resolve(rows);};
+          tx.onabort=tx.onerror=()=>{db.close();reject(tx.error||Error('Gastdokumente konnten nicht gelesen werden.'));};
+        }catch(error){db.close();reject(error);}
+      };
+    });
+  }
+  async function encodeGuestDocument(kind,row){
+    const {key,value}=row;
+    const field=value?.pdf instanceof Blob?'pdf':value?.blob instanceof Blob?'blob':null;
+    const result={kind,action:'add',key,value:field?{...value}:value};
+    if(field){
+      const blob=value[field];if(blob.size>12000000)throw Error('Eine Gastdatei ist größer als 12 MB.');
+      delete result.value[field];const bytes=new Uint8Array(await blob.arrayBuffer());let binary='';
+      for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+      Object.assign(result,{field,mime:blob.type,binary:btoa(binary)});
+    }
+    return result;
+  }
+  async function offerGuestMigration(){
+    const access=window.NICAccess,store=privateSettlementStore;
+    if(!store?.empty)return;
+    const values=guestSettlementValues(localStorage);
+    if(!Object.keys(values).length)return;
+    // Never open or upload guest documents until the owner explicitly agrees.
+    const owner=store.owner;
+    const accepted=window.confirm('Auf diesem Browser wurden lokale Nebenkosten-Daten gefunden. Möchtest du sie einschließlich vorhandener PDFs, Anlagen und Logos in dein angemeldetes Kundenkonto kopieren? Deine lokalen Daten bleiben als Sicherung erhalten. Ein bereits vorhandener persönlicher Datenbestand wird nicht überschrieben.');
+    if(!accepted)return;
+    const documents=[];
+    for(const [kind,database,storeName] of [['logos','nic-settlement-logos-v1','logos'],['attachments','nic-heating-documents-v1','documents'],['pdfs','nic-settlement-pdfs-v1','pdfs']]){
+      for(const row of await readGuestDocuments(database,storeName))documents.push(await encodeGuestDocument(kind,row));
+    }
+    if(access.user?.id!==owner)throw Error('Benutzerkonto gewechselt.');
+    if(!store.empty)throw Error('Persönliche Daten sind bereits vorhanden.');
+    const payload={values,documents};
+    if(new TextEncoder().encode(JSON.stringify(payload)).length>23000000)throw Error('Gastdaten sind für die gemeinsame Übernahme zu groß. Die lokalen Originaldaten bleiben erhalten.');
+    const result=await access.privateDocuments('migration','migrate',payload,owner);
+    if(result.ok!==true)throw Error('Übernahme nicht bestätigt.');
+    await store.load();
+    if(access.user?.id!==owner)throw Error('Benutzerkonto gewechselt.');
+  }
   const settlementStorage={
     getItem(key){return privateSettlementStore?privateSettlementStore.getItem(key):localStorage.getItem(key);},
     setItem(key,value){if(privateSettlementStore)return privateSettlementStore.setItem(key,value);return localStorage.setItem(key,value);}
@@ -102,6 +165,8 @@
       await store.load();
       if(access.user?.id!==owner){store.close();throw Error('Benutzerkonto gewechselt. Bitte neu laden.');}
       privateSettlementStore=store;
+      try{await offerGuestMigration();}catch(error){window.alert('Gastdaten wurden nicht vollständig übernommen: '+error.message+' Die lokalen Originaldaten bleiben erhalten.');await store.load();}
+      if(access.user?.id!==owner){store.close();privateSettlementStore=null;throw Error('Benutzerkonto gewechselt.');}
     }
     storageOwner=owner;storageReady=true;
   }
