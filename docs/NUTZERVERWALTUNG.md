@@ -49,3 +49,7 @@ Für angemeldete Konten nutzt die Abrechnung einen getrennten Datenbank-Dokument
 ### Freiwillige Gastdatenübernahme
 
 Bei einem leeren angemeldeten Abrechnungskonto wird eine einmalige Übernahme lokaler Abrechnungsdaten angeboten. Zustimmung ist erforderlich. Der Server übernimmt Textdaten und Dokumente in einer einzigen Datenbanktransaktion und lehnt die Übernahme ab, sobald persönliche Daten oder Dokumente vorhanden sind. Lokale Originale werden nicht gelöscht. Maximal 23 MB Gesamtanfrage, 3,9 MB Textdaten und 100 Dokumente; größere Bestände verbleiben lokal. Ein Zusammenführen bestehender Kontobestände ist bewusst nicht implementiert.
+
+### TOTP – erster Entwicklungsstand
+
+Optionale Einrichtung über Sicherheit & 2FA, manueller Base32-Schlüssel, RFC 6238 SHA-1/6 Stellen/30 Sekunden, verschlüsselte Secrets, einmalige gehashte Wiederherstellungscodes und zweiter Faktor vor Erstellung einer Sitzung. QR-Code, verpflichtende Richtlinien, administrativer Reset, erneute starke Authentifizierung bei sicherheitskritischen Änderungen und Wiederherstellung ohne Codes sind noch nicht umgesetzt. Keine Live-Freigabe vor diesen Prüfungen.

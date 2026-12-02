@@ -68,3 +68,9 @@ $_COOKIE['__Host-nic_session']=$mode==='unknown'?str_repeat('b',64):$token;
 $_SERVER['REQUEST_METHOD']=$mode==='csrf-invalid'?'POST':'GET';$_SERVER['HTTP_X_NIC_CSRF']='wrong';
 if(in_array($mode,['ordinary','admin'],true)){$u=nic_admin($db,$c);check($u['role']==='admin','admin expected');echo 'PASS admin';exit;}
 $u=nic_session($db,$c);echo 'unexpectedly authorized';
+
+// RFC 6238 SHA-1 test vector (six-digit truncation of the eight-digit vector).
+check(nic_totp_code('12345678901234567890',1)==='287082','TOTP RFC vector');
+check(nic_totp_step('12345678901234567890','287082',-1,59)===1,'TOTP time window');
+check(nic_totp_step('12345678901234567890','287082',1,59)===null,'TOTP replay rejected');
+check(nic_totp_base32('foo')==='MZXW6','Base32 vector');

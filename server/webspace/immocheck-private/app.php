@@ -225,6 +225,38 @@ function nic_write_private_documents(PDO $db,string $owner,array $operations,?st
                 nic_query($db,$sql,[$owner,$kind,$key,$meta,$binary,$field,$mime,nic_now()]);
             }
 }
+function nic_totp_table(PDO $db): void { $db->exec("CREATE TABLE IF NOT EXISTS nic_totp (user_id CHAR(32) PRIMARY KEY, secret_cipher VARBINARY(256) NOT NULL, enabled TINYINT NOT NULL DEFAULT 0, last_step BIGINT NOT NULL DEFAULT -1, recovery_hashes TEXT NOT NULL, expires_at DATETIME NULL, FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"); }
+function nic_totp_base32(string $bytes): string {
+    $alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';$bits=0;$value=0;$out='';
+    foreach(str_split($bytes) as $byte){$value=($value<<8)|ord($byte);$bits+=8;while($bits>=5){$bits-=5;$out.=$alphabet[($value>>$bits)&31];}$value&=(1<<$bits)-1;}
+    if($bits)$out.=$alphabet[($value<<(5-$bits))&31];return $out;
+}
+function nic_totp_code(string $secret,int $step): string {
+    $hash=hash_hmac('sha1',pack('N2',intdiv($step,4294967296),$step%4294967296),$secret,true);
+    $offset=ord($hash[19])&15;$number=unpack('N',substr($hash,$offset,4))[1]&0x7fffffff;
+    return str_pad((string)($number%1000000),6,'0',STR_PAD_LEFT);
+}
+function nic_totp_step(string $secret,string $code,int $last,int $now): ?int {
+    if(!preg_match('/^[0-9]{6}$/D',$code))return null;
+    $step=intdiv($now,30);foreach([$step,$step-1,$step+1] as $candidate)if($candidate>$last&&$candidate>=0&&hash_equals(nic_totp_code($secret,$candidate),$code))return $candidate;
+    return null;
+}
+function nic_totp_encrypt(string $secret,array $c): string {
+    $iv=random_bytes(12);$tag='';$cipher=openssl_encrypt($secret,'aes-256-gcm',hash_hmac('sha256','totp-encryption-v1',$c['pepper'],true),OPENSSL_RAW_DATA,$iv,$tag);
+    if($cipher===false)throw new RuntimeException('TOTP encryption failed');return $iv.$tag.$cipher;
+}
+function nic_totp_decrypt(string $cipher,array $c): string {
+    $secret=openssl_decrypt(substr($cipher,28),'aes-256-gcm',hash_hmac('sha256','totp-encryption-v1',$c['pepper'],true),OPENSSL_RAW_DATA,substr($cipher,0,12),substr($cipher,12,16));
+    if($secret===false||strlen($secret)!==20)throw new RuntimeException('TOTP decryption failed');return $secret;
+}
+function nic_totp_consume(PDO $db,array $c,array $row,string $code): bool {
+    $step=nic_totp_step(nic_totp_decrypt($row['secret_cipher'],$c),$code,(int)$row['last_step'],time());
+    if($step!==null){nic_query($db,'UPDATE nic_totp SET last_step=? WHERE user_id=?',[$step,$row['user_id']]);return true;}
+    $hash=nic_hash('totp-recovery|'.$row['user_id'].'|'.strtoupper(trim($code)),$c);
+    $codes=json_decode($row['recovery_hashes'],true,16,JSON_THROW_ON_ERROR);
+    foreach($codes as $index=>$stored)if(hash_equals($stored,$hash)){unset($codes[$index]);nic_query($db,'UPDATE nic_totp SET recovery_hashes=? WHERE user_id=?',[json_encode(array_values($codes),JSON_THROW_ON_ERROR),$row['user_id']]);return true;}
+    return false;
+}
 function nic_run(): void {
     $c = nic_config();
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -438,7 +470,33 @@ function nic_run(): void {
         // Unknown and blocked accounts deliberately get the same response.
         nic_reply(['ok'=>true,'challenge'=>$challenge,'message'=>'Wenn das Konto nutzbar ist, erhältst du einen Code per E-Mail.']);
     }
+    if (in_array($route,['totp-status','totp-start','totp-confirm'],true)) {
+        $u=nic_session($db,$c);nic_totp_table($db);$owner=$u['id'];
+        if($route==='totp-status'&&$method==='GET'){
+            $row=nic_query($db,'SELECT enabled,recovery_hashes FROM nic_totp WHERE user_id=?',[$owner])->fetch(PDO::FETCH_ASSOC);
+            nic_reply(['enabled'=>(bool)($row['enabled']??false),'remaining'=>$row&&$row['enabled']?count(json_decode($row['recovery_hashes'],true)):0]);
+        }
+        if($method!=='POST')nic_fail('Methode nicht erlaubt.',405);
+        nic_limit($db,$c,'totp-setup',$owner,600,10);
+        $db->beginTransaction();nic_query($db,'SELECT id FROM nic_users WHERE id=? FOR UPDATE',[$owner]);
+        $row=nic_query($db,'SELECT * FROM nic_totp WHERE user_id=? FOR UPDATE',[$owner])->fetch(PDO::FETCH_ASSOC);
+        if($row&&$row['enabled']){$db->rollBack();nic_fail('Zwei-Faktor-Authentifizierung ist bereits aktiv.',409);}
+        if($route==='totp-start'){
+            $secret=random_bytes(20);$cipher=nic_totp_encrypt($secret,$c);
+            nic_query($db,"INSERT INTO nic_totp(user_id,secret_cipher,enabled,last_step,recovery_hashes,expires_at) VALUES (?,?,0,-1,'[]',?) ON DUPLICATE KEY UPDATE secret_cipher=VALUES(secret_cipher),last_step=-1,recovery_hashes='[]',expires_at=VALUES(expires_at)",[$owner,$cipher,nic_now(600)]);
+            $db->commit();nic_reply(['secret'=>nic_totp_base32($secret)]);
+        }
+        if($route!=='totp-confirm'||!$row||$row['expires_at']<nic_now()||!is_string($input['code']??null)){$db->rollBack();nic_fail('Bitte Einrichtung neu starten.');}
+        $step=nic_totp_step(nic_totp_decrypt($row['secret_cipher'],$c),$input['code'],-1,time());
+        if($step===null){$db->rollBack();nic_fail('Authenticator-Code ungültig.');}
+        $codes=[];$hashes=[];for($i=0;$i<10;$i++){$code=strtoupper(bin2hex(random_bytes(8)));$codes[]=$code;$hashes[]=nic_hash('totp-recovery|'.$owner.'|'.$code,$c);}
+        nic_query($db,'UPDATE nic_totp SET enabled=1,last_step=?,recovery_hashes=?,expires_at=NULL WHERE user_id=?',[$step,json_encode($hashes,JSON_THROW_ON_ERROR),$owner]);
+        nic_query($db,'DELETE FROM nic_sessions WHERE user_id=? AND token_hash<>?',[$owner,nic_hash('session|'.$_COOKIE['__Host-nic_session'],$c)]);
+        nic_query($db,'DELETE FROM nic_challenges WHERE user_id=?',[$owner]);
+        $db->commit();nic_reply(['enabled'=>true,'codes'=>$codes]);
+    }
     if ($route==='verify-code' && $method==='POST') {
+        nic_totp_table($db);
         nic_limit($db,$c,'verify-ip',$_SERVER['REMOTE_ADDR']??'',900,40);
         $id=$input['challenge']??'';$code=$input['code']??'';
         if(!is_string($id)||!is_string($code)||!preg_match('/^[a-f0-9]{64}$/D',$id)||!preg_match('/^[0-9]{8}$/D',$code))nic_fail('Code ungültig oder abgelaufen.',401);
@@ -451,6 +509,14 @@ function nic_run(): void {
         $u=nic_query($db,'SELECT * FROM nic_users WHERE id=? FOR UPDATE',[$ch['user_id']])->fetch(PDO::FETCH_ASSOC);
         if (!$u||$u['status']!=='active'){$db->commit();nic_fail('Konto nicht verfügbar.',401);}
         if (!nic_auth_allowed(nic_auth_settings($db),$u,empty($u['verified_at']))) {$db->commit();nic_fail('Registrierung oder Anmeldung ist derzeit gesperrt.',403);}
+        $factor=nic_query($db,'SELECT * FROM nic_totp WHERE user_id=? AND enabled=1 FOR UPDATE',[$u['id']])->fetch(PDO::FETCH_ASSOC);
+        if($factor){
+            $second=$input['secondFactor']??null;
+            if($second===null||$second===''){$db->commit();nic_reply(['secondFactorRequired'=>true]);}
+            if(!is_string($second)||strlen($second)>32||!nic_totp_consume($db,$c,$factor,$second)){
+                nic_query($db,'UPDATE nic_challenges SET attempts=attempts+1 WHERE id=?',[$id]);$db->commit();nic_fail('Zweiter Faktor ungültig oder bereits verwendet.',400);
+            }
+        }
         nic_query($db,'DELETE FROM nic_challenges WHERE id=?',[$id]);
         nic_query($db,'UPDATE nic_users SET verified_at=COALESCE(verified_at,?) WHERE id=?',[nic_now(),$u['id']]);
         $token=bin2hex(random_bytes(32));$csrf=nic_hash('csrf|'.$token,$c);
