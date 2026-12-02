@@ -215,6 +215,10 @@ function nic_run(): void {
     // Private application data: the owner is always derived from the verified session.
     if ($route === 'user-data') {
         $u = nic_session($db, $c);
+        // Expected owner is only a precondition, never the source of authorization.
+        // Prevent a shared cookie changing between the client's /me check and this request.
+        $expectedOwner = $_GET['owner'] ?? '';
+        if (!is_string($expectedOwner) || !hash_equals($u['id'], $expectedOwner)) nic_fail('Benutzerkonto hat sich geändert. Bitte neu laden.',409);
         $namespace = $_GET['namespace'] ?? '';
         if (!is_string($namespace) || !preg_match('/^[a-z][a-z0-9_-]{0,63}$/D', $namespace)) nic_fail('Ungültiger Datenbereich.');
         // Idempotent migration for already installed instances.
