@@ -83,6 +83,11 @@ if($mode==='normal'){
  foreach($recoveryCodes as $index=>$code){check((bool)preg_match('/^[A-F0-9]{16}$/D',$code),'recovery code entropy format');check(hash_equals(nic_hash('totp-recovery|test-owner|'.$code,$c),$recoveryHashes[$index]),'owner-bound recovery hash');check(!hash_equals(nic_hash('totp-recovery|other-owner|'.$code,$c),$recoveryHashes[$index]),'no cross-account recovery hash');}
  check(nic_hash('export|owner|token|123',$c)!==nic_hash('export|other|token|123',$c),'export owner binding');
  check(nic_hash('export|owner|token|123',$c)!==nic_hash('export|owner|other|123',$c),'export session binding');
+ $schemaParts=nic_schema_statements("-- test; comment\nCREATE TABLE first(id INT);\n  -- second; comment\nCREATE TABLE second(id INT);\n");
+ check($schemaParts===['CREATE TABLE first(id INT)','CREATE TABLE second(id INT)'],'schema comments with semicolon ignored');
+ $schemaParts=nic_schema_statements(file_get_contents(__DIR__.'/../webspace/immocheck-private/schema.sql'));
+ check(count($schemaParts)>=10,'bundled schema statements present');
+ foreach($schemaParts as $statement)check(str_starts_with($statement,'CREATE TABLE IF NOT EXISTS '),'schema contains only table creation statements');
  echo "PASS: input validation, public access defaults, independent flags, no unknown top-level settings, keyed hash separation\n";exit;
 }
 $db=new PDO('sqlite::memory:');$db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);

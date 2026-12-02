@@ -29,6 +29,11 @@ function nic_config(): array {
     if (!is_array($c) || strlen($c['pepper'] ?? '') < 64 || strlen($c['setup_key'] ?? '') < 64) nic_fail('Die Serverkonfiguration ist unvollständig.', 503);
     return $c;
 }
+// The bundled schema uses standalone SQL line comments and CREATE TABLE statements.
+function nic_schema_statements(string $schema): array {
+    $schema=preg_replace('/^[ \t]*--[^\r\n]*$/m','',$schema);
+    return array_values(array_filter(array_map('trim',explode(';',$schema)),static fn($sql)=>$sql!==''));
+}
 function nic_db(array $c): PDO {
     foreach (['host','name','user','password'] as $key) if (!is_string($c['db'][$key] ?? null) || $c['db'][$key] === '') nic_fail('Die Datenbankkonfiguration ist unvollständig.', 503);
     if (preg_match('/[;\x00-\x20]/', $c['db']['host'] . $c['db']['name'])) throw new RuntimeException('Invalid DB configuration');
@@ -498,7 +503,7 @@ function nic_run(): void {
         // Database advisory lock prevents simultaneous first-admin bootstraps.
         if ((int)nic_query($db,"SELECT GET_LOCK('nic_initial_setup',5)")->fetchColumn()!==1) nic_fail('Einrichtung läuft bereits.',409);
         try {
-            foreach (explode(';', file_get_contents(__DIR__ . '/schema.sql')) as $sql) if (trim($sql)!=='') $db->exec($sql);
+            foreach (nic_schema_statements(file_get_contents(__DIR__ . '/schema.sql')) as $sql) $db->exec($sql);
             if (nic_query($db, 'SELECT id FROM nic_settings WHERE id=1')->fetchColumn()) nic_fail('Die Einrichtung wurde bereits abgeschlossen.', 409);
             $admin = $c['admin']; $email=nic_email($admin['email']);$first=nic_name($admin['first_name']);$last=nic_name($admin['last_name']);
             $initial=nic_clean_settings(json_decode(file_get_contents(__DIR__.'/initial-settings.json'),true,16,JSON_THROW_ON_ERROR));

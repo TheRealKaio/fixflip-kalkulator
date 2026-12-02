@@ -9,7 +9,7 @@ if(nic_query($db,'SELECT DATABASE()')->fetchColumn()!=='nic_ci')throw new Runtim
 $private=__DIR__.'/../webspace/immocheck-private';
 if(($argv[1]??'')==='seed'){
  if((int)nic_query($db,'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()')->fetchColumn()!==0)throw new RuntimeException('Disposable database must be empty');
- foreach(explode(';',file_get_contents($private.'/schema.sql')) as $sql)if(trim($sql)!=='')$db->exec($sql);
+ foreach(nic_schema_statements(file_get_contents($private.'/schema.sql')) as $sql)$db->exec($sql);
  nic_email_change_table($db);
  nic_query($db,'INSERT INTO nic_settings(id,payload,revision,updated_at) VALUES (1,?,1,?)',[json_encode(nic_clean_settings(['version'=>1]),JSON_THROW_ON_ERROR),nic_now()]);
  foreach(['a','b'] as $label){
