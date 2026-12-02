@@ -4,7 +4,9 @@ Status: verbindlicher Zielstandard; vollständige Umsetzung und Abnahme noch off
 
 ## Speicher- und Exportumfang
 
-Alle fachlichen Daten authentifizierter Konten dauerhaft und eigentümerbezogen speichern: persönliche Daten und Einstellungen, Eingaben und Ergebnisse aller fünf Rechner, gespeicherte Berichte/PDFs, Nebenkostenabrechnungen einschließlich Kontakte, Vermieter, Mieter, Objekte, Einheiten, Mietverhältnisse, Entwürfe, Abrechnungen, Kataloge, OCR-Zuordnungen, Vorlagen und alle Anlagen. Globale Einstellungen, Medien, Nutzerkonten mit Rollen und Status, Statistik und Auditdaten ebenfalls in der administrativen Sicherung erfassen. Gäste bleiben lokal; keine dauerhafte Gastdatenspeicherung.
+Phase 1: sämtliche dauerhaften Admin- und Systemdaten vollständig sichern und wiederherstellen (globale Einstellungen einschließlich Layout, Inhalte, Navigation, Rechtstexte, Vorlagen, Kataloge, Medien, Nutzerkonten mit Rollen und Status, Statistik und Auditdaten). Bereits dauerhaft gespeicherte persönliche Daten und Einstellungen registrierter Konten sowie die nutzerbezogenen Daten der Mieterabrechnung einschließlich Kontakte, Vermieter, Mieter, Objekte, Einheiten, Mietverhältnisse, Entwürfe, Abrechnungen, Kataloge, OCR-Zuordnungen, Vorlagen und Anlagen dürfen bei einer vollständigen Systemsicherung nicht verloren gehen. Mieterabrechnungsdaten werden nur bei aktiver Anmeldung dauerhaft serverseitig gespeichert. Gäste bleiben lokal; keine dauerhafte Gastdatenspeicherung.
+
+Alle fünf Immobilienrechner bleiben ausdrücklich browserlokal, auch bei angemeldeten Nutzern. Erzeugte Rechnerberichte werden als PDF zum Download bzw. über bestehende Teilen-Funktionen bereitgestellt und nicht dauerhaft im Nutzerkonto oder auf dem Server abgelegt. Browserdaten können lokal bestehen bleiben, sind jedoch löschbar und nicht geräteübergreifend verfügbar. Keine zusätzliche Rechnerpersistenz oder Berichtssammlung bis zu einer ausdrücklichen neuen Entscheidung zur Bezahlung und Vermarktung.
 
 ## Ist-Stand der Prüfung
 
@@ -12,7 +14,7 @@ Alle fachlichen Daten authentifizierter Konten dauerhaft und eigentümerbezogen 
 - Persönlicher JSON-Export vorhanden, einschließlich personenbezogener Dokumente; kein Gegenimport, Größenlimit, kein durchgehender transaktionaler Snapshot.
 - Admin-CSV sichert nur Nutzerstammdaten; kein vollständiger JSON-Export/Import.
 - Nebenkostenabrechnung nutzt privateData/privateDocuments für authentifizierte Nutzer. Gerätewechsel, alle Felder, historische Gastdaten, Dokumente-only Migration und Serverbestätigung müssen praktisch geprüft werden.
-- Rechner: exportFinance in assets/pdf-reports.js lädt herunter bzw. teilt, ohne dauerhafte Dokumentenablage. Eingabepersistenz aller Rechner einzeln prüfen und auf eigentümerbezogene Speicherung umstellen.
+- Rechner: exportFinance in assets/pdf-reports.js lädt herunter bzw. teilt, ohne dauerhafte Dokumentenablage. Dies entspricht der aktuellen Vorgabe; keine neue serverseitige Speicherung von Rechnerdaten oder Rechner-PDFs implementieren.
 - Tatsächlicher Datenbestand auf STRATO nicht durch diese Quellcodeprüfung nachgewiesen.
 
 ## Technische Abnahme
@@ -21,12 +23,12 @@ Alle fachlichen Daten authentifizierter Konten dauerhaft und eigentümerbezogen 
 2. Admin-Sicherung aus konsistentem Datenbank-Snapshot, verschlüsseltes versioniertes JSON mit authentifizierter Integrität, Binärdaten verlustfrei. Keine alten Sitzungen, Login-Challenges, Änderungslinks oder Rate-Limits wiederherstellen. Sicherheitsfaktoren und Schlüssel getrennt schützen; keine Klartext-Geheimnisse im Export.
 3. Wiederherstellung zunächst in isolierter leerer Datenbank, Schema-/Versions-/Integritätsprüfung, Anzahl/Hash je Datenbereich und Fremdschlüssel prüfen. Keine unkontrollierte Ersetzung aktiver Live-Daten. Vor Aktivierung neue Sicherung des Ist-Stands und geprüfter Rückweg. Gelöschte Konten nicht unkontrolliert wiederbeleben.
 4. Admin-Oberfläche Datensicherung & Wiederherstellung mit erneuter Authentifizierung, Vorschau, ausdrücklicher Bestätigung und Audit. Keine Uploads an öffentliche Drittanbieter, keine personenbezogenen Daten in GitHub/CI-Logs. Große Sicherungen in begrenzten, überprüfbaren Datenblöcken; kein stilles Abschneiden.
-5. Tests mit synthetischen Konten, verschiedenen Rollen, Dokumenten einschließlich Binärdaten, allen Rechnern und Nebenkostenabrechnung; Export/Import-Roundtrip, beschädigte Sicherung, falscher Schlüssel, Rollen- und Mandantentrennung, Konflikt, Abbruch, Löschung und Wiederanmeldung. Automatisierte MariaDB-Tests und echte STRATO-Wiederherstellungsprobe erforderlich.
+5. Tests mit synthetischen Konten, verschiedenen Rollen, Admin-Konfigurationen, Dokumenten einschließlich Binärdaten und Nebenkostenabrechnung; Rechner ausdrücklich ohne serverseitige Speicherung prüfen; Export/Import-Roundtrip, beschädigte Sicherung, falscher Schlüssel, Rollen- und Mandantentrennung, Konflikt, Abbruch, Löschung und Wiederanmeldung. Automatisierte MariaDB-Tests und echte STRATO-Wiederherstellungsprobe erforderlich.
 6. STRATO-Datenbankbackup und separat geschützte Serverkonfiguration bleiben zusätzliche Sicherung.
 
 ## Reihenfolge
 
-Zuerst Speicherinventar und automatische Abdeckungsprüfung, dann vollständige Rechnerpersistenz und Dokumentenablage, anschließend verschlüsselter administrativer Snapshot und kontrollierter Restore, danach Oberfläche und vollständige Abnahme. Kein Live-Restore ohne gesonderte Freigabe.
+Priorität 1: vollständige Admin-Datensicherung (Inventar und automatische Schema-Abdeckungsprüfung, verschlüsselter versionierter JSON-Export und kontrollierter JSON-Import, Oberfläche und Wiederherstellungstest). Bestehende dauerhaft gespeicherte Nutzer- und Mieterabrechnungsdaten in die Systemsicherung einbeziehen und separat deren vollständige Wiederherstellbarkeit prüfen. Keine Erweiterung des Speichermodells für Rechner bis zur späteren Entscheidung zur Bezahlung und Vermarktung. Kein Live-Restore ohne gesonderte Freigabe.
 
 ## Schemaänderungen und zukünftige Felder (verbindlich)
 
