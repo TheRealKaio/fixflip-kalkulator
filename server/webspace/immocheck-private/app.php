@@ -329,7 +329,9 @@ function nic_backup_schema(PDO $db): array {
         $columns=nic_query($db,'SELECT COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT,EXTRA,CHARACTER_SET_NAME,COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? ORDER BY ORDINAL_POSITION',[$name])->fetchAll(PDO::FETCH_ASSOC);
         $keys=nic_query($db,'SELECT CONSTRAINT_NAME,COLUMN_NAME,ORDINAL_POSITION,REFERENCED_TABLE_NAME,REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? ORDER BY CONSTRAINT_NAME,ORDINAL_POSITION',[$name])->fetchAll(PDO::FETCH_ASSOC);
         foreach($columns as $col){nic_backup_identifier($col['COLUMN_NAME']);if(str_contains(strtolower($col['EXTRA']),'generated'))throw new RuntimeException('Generated column needs migration');}
-        $out[$name]=['class'=>$classes[$name],'collation'=>$row['TABLE_COLLATION'],'columns'=>$columns,'keys'=>$keys];
+        $refs=nic_query($db,'SELECT CONSTRAINT_NAME,UPDATE_RULE,DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME=? ORDER BY CONSTRAINT_NAME',[$name])->fetchAll(PDO::FETCH_ASSOC);
+        $indexes=nic_query($db,'SELECT INDEX_NAME,NON_UNIQUE,SEQ_IN_INDEX,COLUMN_NAME,SUB_PART,INDEX_TYPE FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? ORDER BY INDEX_NAME,SEQ_IN_INDEX',[$name])->fetchAll(PDO::FETCH_ASSOC);
+        $out[$name]=['class'=>$classes[$name],'collation'=>$row['TABLE_COLLATION'],'columns'=>$columns,'keys'=>$keys,'references'=>$refs,'indexes'=>$indexes];
     }
     if(array_diff_key($classes,$out))throw new RuntimeException('Incomplete schema');
     return $out;

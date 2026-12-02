@@ -23,7 +23,9 @@ body:not(.nic-embed) .footer-version,body:not(.nic-embed) .footer-note .nic-cons
 .deal-type-option>input,.deal-type-option>.rent-radio-dot{position:absolute!important;opacity:0!important;width:1px!important;height:1px!important;margin:0!important}
 .nic-menu-icon{display:block;width:20px;height:20px;flex:0 0 20px;align-self:start;color:#075c55;pointer-events:none}
 .deal-type-option:has(input:checked)::after,.deal-type-option[aria-pressed="true"]::after,.deal-type-option.current::after,.deal-type-option[aria-current="page"]::after{content:"";position:absolute;bottom:-7px;left:50%;width:12px;height:12px;transform:translateX(-50%) rotate(45deg);background:#075c55;border-right:2px solid #fff;border-bottom:2px solid #fff;pointer-events:none}
-.deal-type-option:not(#nic-home-intro .deal-type-option):focus-within,.nic-login-button:focus-visible{outline:3px solid #b37b00;outline-offset:3px}
+.deal-type-option:not(#nic-home-intro .deal-type-option):focus-within{outline:3px solid #b37b00;outline-offset:3px}
+.nic-login-button:focus-visible{outline:2px solid currentColor;outline-offset:-5px}
+html.nic-pointer-focus #nicAccountLink:focus{outline:none!important;box-shadow:none!important}
 /* Home links: no touch/mouse focus ring; retain a visible keyboard focus in brand green. */
 #nic-home-intro .nic-home-options > a.deal-type-option{-webkit-tap-highlight-color:transparent}
 #nic-home-intro .nic-home-options > a.deal-type-option:focus:not(:focus-visible){outline:none!important}
@@ -589,7 +591,8 @@ body:not(.nic-admin) #budgetExpensesSection .budget-summary-row.total:has(#budge
 
 /* Login dialog primary actions use the Admin brand green. */
 body:not(.nic-embed) .nic-auth-dialog :is(button,a.nic-auth-button,a.nic-auth-button:visited){background:var(--nic-green-bg,#075c55)!important;border-color:var(--nic-green-bg,#075c55)!important;color:var(--nic-green-text,#fff)!important}
-body:not(.nic-embed) .nic-auth-dialog :is(button,a.nic-auth-button):focus-visible{outline:3px solid var(--nic-green-bg,#075c55)!important;outline-offset:4px}
+body:not(.nic-embed) .nic-auth-dialog :is(button,a.nic-auth-button):focus-visible{outline:2px solid currentColor;outline-offset:-5px}
+html.nic-pointer-focus body:not(.nic-embed) .nic-auth-dialog :is(button,a.nic-auth-button):focus{outline:none!important;box-shadow:none!important}
 
 /* Keep all generated content routes in the shared header and footer shell. */
 body.nic-content-page>.app{min-height:100vh!important;display:flex!important;flex-direction:column!important}

@@ -31,6 +31,12 @@ if(($argv[1]??'')==='seed'){
  echo json_encode(['challenge'=>$id,'code'=>$code]);
 }elseif(($argv[1]??'')==='backup-roundtrip'){
  // Disposable CI database only.
+ $owner=str_repeat('e',32);
+ nic_query($db,'INSERT INTO nic_users(id,email,first_name,last_name,role,verified_at,created_at) VALUES (?,?,?,?,?,?,?)',[$owner,'restore@example.test','Restore','Test','user',nic_now(),nic_now()]);
+ nic_query($db,'INSERT INTO nic_user_data(user_id,namespace,payload,revision,updated_at) VALUES (?,?,?,?,?)',[$owner,'settlement-state',nic_backup_json(['values'=>['test'=>'e']]),1,nic_now()]);
+ foreach(['b','e'] as $label){
+  nic_query($db,'INSERT INTO nic_user_documents(user_id,kind,document_key,metadata,binary_data,binary_field,mime_type,updated_at) VALUES (?,?,?,?,?,?,?,?)',[str_repeat($label,32),'pdfs','shared-key',nic_backup_json(['id'=>'shared-key']),"%PDF-1.4 fixture ".$label.chr(0).chr(255),'pdf','application/pdf',nic_now()]);
+ }
  $snapshot=nic_backup_snapshot($db);$pass='synthetic backup test password';
  $envelope=nic_backup_seal($snapshot,$pass);
  if(nic_backup_open($envelope,$pass)!==$snapshot)throw new RuntimeException('Encrypted roundtrip mismatch');
@@ -47,7 +53,19 @@ if(($argv[1]??'')==='seed'){
  if($restored!==nic_backup_validate($snapshot,$schema))throw new RuntimeException('Restore count mismatch');
  if(nic_query($db,"SELECT backup_probe FROM nic_user_data WHERE user_id=?", [str_repeat('b',32)])->fetchColumn()!=='Unicode test field')throw new RuntimeException('New field lost');
  if((int)nic_query($db,'SELECT COUNT(*) FROM nic_sessions')->fetchColumn()!==0)throw new RuntimeException('Old sessions restored');
- echo "PASS: encrypted snapshot, new column, empty-only restore, byte integrity and no old sessions";
+ foreach(['b','e'] as $label){
+  $owner=str_repeat($label,32);
+  $bytes=nic_query($db,'SELECT binary_data FROM nic_user_documents WHERE user_id=? AND kind=? AND document_key=?',[$owner,'pdfs','shared-key'])->fetchColumn();
+  if($bytes!=="%PDF-1.4 fixture ".$label.chr(0).chr(255))throw new RuntimeException('Restored PDF changed owner or bytes');
+  $token=str_repeat($label,64);$csrf=nic_hash('csrf|'.$token,$c);
+  nic_query($db,'INSERT INTO nic_sessions(token_hash,user_id,csrf_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[nic_hash('session|'.$token,$c),$owner,hash('sha256',$csrf),nic_now(3600),nic_now()]);
+ }
+ echo json_encode(['b'=>nic_hash('csrf|'.str_repeat('b',64),$c),'e'=>nic_hash('csrf|'.str_repeat('e',64),$c)]);
+}elseif(($argv[1]??'')==='backup-unknown-schema'){
+ $db->exec('CREATE TABLE nic_unclassified (id INT PRIMARY KEY) ENGINE=InnoDB');
+ try{nic_backup_snapshot($db);throw new LogicException('Unclassified table was silently ignored');}catch(RuntimeException $e){if(!str_contains($e->getMessage(),'Unclassified table'))throw $e;}
+ finally{$db->exec('DROP TABLE nic_unclassified');}
+ echo "PASS: unknown table blocks backup";
 }elseif(($argv[1]??'')==='check-delete'){
  foreach(['nic_users','nic_user_data','nic_user_documents','nic_sessions','nic_totp','nic_totp_reset_required','nic_challenges','nic_email_changes'] as $table){
   $key=$table==='nic_users'?'id':'user_id';

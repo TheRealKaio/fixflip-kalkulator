@@ -71,7 +71,15 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             assert call("delete-own-account",{"confirm":True,"secondFactor":code},"a",token=cookie,csrf=signed["csrf"])[0]["ok"]
             print(fixture("check-delete"))
             call("system-backup",{"action":"export","passphrase":"synthetic password fixture"},"b",status=403)
-            print(fixture("backup-roundtrip"))
+            keys.update(json.loads(fixture("backup-roundtrip")))
+            for x,y in (("b","e"),("e","b")):
+                assert call("user-data",who=x,query=query(x))[0]["payload"]["values"]["test"]==x
+                call("user-data",who=x,query=query(y),status=409)
+                own_doc={"kind":"pdfs","action":"get","key":"shared-key","owner":owner(x)}
+                assert base64.b64decode(call("user-documents",own_doc,x)[0]["record"]["binary"])==b"%PDF-1.4 fixture "+x.encode()+b"\x00\xff"
+                call("user-documents",{**own_doc,"owner":owner(y)},x,status=409)
+            print("PASS: encrypted backup roundtrip, restored binary PDFs and owner isolation for two accounts")
+            print(fixture("backup-unknown-schema"))
             print("PASS: MariaDB, real PHP API, owner isolation, revisions, document export, recovery reenrollment and deletion")
         finally:
             proc.terminate();proc.wait(timeout=10)
