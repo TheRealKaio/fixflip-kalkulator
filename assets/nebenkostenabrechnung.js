@@ -5205,7 +5205,8 @@ Mit freundlichen Grüßen
             // Mount synchronously within the click so the native picker retains user activation.
             // Open a persistent input BEFORE mounting or changing the route, while Safari still has the user gesture.
             const picker=getLandingUploadPicker();picker.value='';picker.click();
-            history.pushState(history.state,'',destination.href);mount();
+            // Keep the original document AND the selected file alive until change.
+            // Navigation happens only after a file was selected, not while the native picker is open.
           });
         }
       }
@@ -5232,7 +5233,7 @@ Mit freundlichen Grüßen
     picker.addEventListener('change',async()=>{
       const files=Array.from(picker.files||[]);picker.value='';
       if(!files.length)return;
-      if(new URLSearchParams(location.search).get('modus')!=='upload'){const target=new URL(location.href);target.searchParams.set('modus','upload');history.replaceState(history.state,'',target.href);}
+      if(new URLSearchParams(location.search).get('modus')!=='upload'){const target=new URL(location.href);target.searchParams.set('modus','upload');history.pushState(history.state,'',target.href);}
       const generation=++landingImportGeneration;
       mount();
       const initialStatus=savedWorkspace?.shadowRoot?.getElementById('uploadSelection');

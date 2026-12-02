@@ -369,13 +369,38 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.waitForURL('**/nebenkostenabrechnung/');
    await manual.waitFor({state:'visible'});
    assert.equal(await settlement.count(),0,'Leaving manual entry returns to the start page');
+   // Exercise the real shared navigation AND native chooser, with an isolated OCR
+   // endpoint to verify the exact selected bytes reach the workspace.
+   const expectedBytes=Buffer.from('synthetic file chooser regression');
+   let received=0;
+   await page.route('**/landing-ocr-test',async route=>{
+    received++;
+    assert.deepEqual(route.request().postDataBuffer(),expectedBytes);
+    await route.fulfill({contentType:'application/json',body:JSON.stringify([{text:'Einzelabrechnung 2025\nVerteilerschlüssel Ihr Betrag\nUmlagefähige Kosten\nHausmeister 100,00 € Direktzuordnung 100,00 €\nKosten umlagefähig 100,00 € 100,00 €'}])});
+   });
+   await page.evaluate(()=>{window.nicWegImportEndpoint=new URL('landing-ocr-test',location.href).href;window.__landingDocumentToken='keep-document';});
+   const chooserPromise=page.waitForEvent('filechooser',{timeout:10000});
    await upload.click();
+   const chooser=await chooserPromise;
+   assert.equal(new URL(page.url()).searchParams.has('modus'),false,'Opening the picker must not navigate away before file selection');
+   await chooser.setFiles({name:'landing-regression.jpg',mimeType:'image/jpeg',buffer:expectedBytes});
    await page.waitForURL('**/nebenkostenabrechnung/?modus=upload');
    await settlement.locator('#wegUploadButton').waitFor({state:'visible'});
+   try{
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')||'{}').ocrImportAudit?.imported===1,null,{timeout:15000});
+   }catch(error){
+    const state=await page.evaluate(()=>({status:document.querySelector('[data-settlement]')?.shadowRoot?.getElementById('uploadSelection')?.textContent,audit:JSON.parse(localStorage.getItem('nic-settlement-draft-v1')||'{}').ocrImportAudit,documentToken:window.__landingDocumentToken,url:location.href}));
+    throw new Error('Landing import diagnostic: '+JSON.stringify({received,state,errors})+'; '+error.message);
+   }
+   assert.equal(received,1,'Landing selection reaches the import exactly once');
+   assert.equal(await page.evaluate(()=>window.__landingDocumentToken),'keep-document','No full reload during file selection');
+   await page.unroute('**/landing-ocr-test');
    await exit.click();
    await page.waitForURL('**/nebenkostenabrechnung/');
    await upload.waitFor({state:'visible'});
    assert.equal(await settlement.count(),0,'Leaving upload returns to the start page');
+   await page.evaluate(()=>{localStorage.removeItem('nic-settlement-draft-v1');});
+   await page.reload({waitUntil:'networkidle'});
    await manual.click();
    await page.waitForURL('**/nebenkostenabrechnung/?modus=manuell');
    await settlement.locator('summary').filter({hasText:'1. Objekt'}).click();
