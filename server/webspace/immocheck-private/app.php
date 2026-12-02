@@ -258,6 +258,18 @@ function nic_totp_consume(PDO $db,array $c,array $row,string $code): bool {
     foreach($codes as $index=>$stored)if(hash_equals($stored,$hash)){unset($codes[$index]);nic_query($db,'UPDATE nic_totp SET recovery_hashes=? WHERE user_id=?',[json_encode(array_values($codes),JSON_THROW_ON_ERROR),$row['user_id']]);return true;}
     return false;
 }
+// Require a fresh, unused authenticator code for sensitive actions on 2FA accounts.
+function nic_require_fresh_totp(PDO $db,array $c,array $user,mixed $code,bool $mandatory=false): void {
+    nic_totp_table($db);
+    nic_limit($db,$c,'totp-sensitive',$user['id'],600,10);
+    $db->beginTransaction();
+    nic_query($db,'SELECT id FROM nic_users WHERE id=? FOR UPDATE',[$user['id']]);
+    $factor=nic_query($db,'SELECT * FROM nic_totp WHERE user_id=? AND enabled=1 FOR UPDATE',[$user['id']])->fetch(PDO::FETCH_ASSOC);
+    if(!$factor){$db->commit();if($mandatory)nic_fail('Für diese Aktion muss die eigene 2FA aktiv sein.',403);return;}
+    $step=is_string($code)?nic_totp_step(nic_totp_decrypt($factor['secret_cipher'],$c),$code,(int)$factor['last_step'],time()):null;
+    if($step===null){$db->rollBack();nic_fail('Bitte einen neuen Authenticator-Code eingeben.',403);}
+    nic_query($db,'UPDATE nic_totp SET last_step=? WHERE user_id=?',[$step,$user['id']]);$db->commit();
+}
 function nic_run(): void {
     $c = nic_config();
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -526,6 +538,25 @@ function nic_run(): void {
         $db->commit();setcookie('__Host-nic_session',$token,['expires'=>time()+86400*14,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);
         unset($u['verified_at'],$u['created_at']);nic_reply(['user'=>$u,'csrf'=>$csrf]);
     }
+    if ($route==='totp-admin-reset' && $method==='POST') {
+        $admin=nic_admin($db,$c);$target=$input['id']??null;
+        if(!is_string($target)||!preg_match('/^[a-f0-9]{32}$/D',$target)||$target===$admin['id']||($input['identityVerified']??false)!==true)nic_fail('Identitätsprüfung und fremdes Konto erforderlich.');
+        nic_require_fresh_totp($db,$c,$admin,$input['secondFactor']??null,true);
+        nic_email_change_table($db);
+        $db->beginTransaction();
+        $account=nic_query($db,'SELECT id,email,role,status FROM nic_users WHERE id=? FOR UPDATE',[$target])->fetch(PDO::FETCH_ASSOC);
+        if(!$account||$account['role']==='admin'){$db->rollBack();nic_fail('Admin-Konten benötigen ein gesondertes Wiederherstellungsverfahren.',403);}
+        $factor=nic_query($db,'SELECT enabled FROM nic_totp WHERE user_id=? FOR UPDATE',[$target])->fetchColumn();
+        if(!$factor){$db->rollBack();nic_fail('Keine aktive 2FA vorhanden.',409);}
+        // Notify before committing, so a failed notification does not silently reset protection.
+        try{nic_send_message($c['smtp'],$account['email'],'Sicherheitsinformation: 2FA zurückgesetzt',"Nach einer Identitätsprüfung wurde die Zwei-Faktor-Authentifizierung deines Kontos administrativ zurückgesetzt. Alle Sitzungen und bisherigen Wiederherstellungscodes werden ungültig. Falls du dies nicht veranlasst hast, kontaktiere sofort den Support.");}
+        catch(Throwable $e){$db->rollBack();nic_fail('Sicherheitsbenachrichtigung fehlgeschlagen. Kein Reset durchgeführt.',503);}
+        nic_query($db,'DELETE FROM nic_totp WHERE user_id=?',[$target]);
+        nic_query($db,'DELETE FROM nic_sessions WHERE user_id=?',[$target]);
+        nic_query($db,'DELETE FROM nic_challenges WHERE user_id=?',[$target]);
+        nic_query($db,'DELETE FROM nic_email_changes WHERE user_id=?',[$target]);
+        nic_audit($db,$admin['id'],'totp-reset',$target);$db->commit();nic_reply(['ok'=>true]);
+    }
     if ($route==='sessions' && $method==='GET') {
         $u=nic_session($db,$c);$current=nic_hash('session|'.$_COOKIE['__Host-nic_session'],$c);
         $rows=nic_query($db,'SELECT token_hash,created_at,expires_at FROM nic_sessions WHERE user_id=? AND expires_at>? ORDER BY created_at DESC',[$u['id'],nic_now()])->fetchAll(PDO::FETCH_ASSOC);
@@ -557,7 +588,7 @@ function nic_run(): void {
         nic_reply(['change'=>$valid?['email'=>$change['new_email'],'stage'=>$change['stage']]:null]);
     }
     if ($route==='email-change-start' && $method==='POST') {
-        $u=nic_session($db,$c);$email=nic_email($input['email']??null);
+        $u=nic_session($db,$c);nic_require_fresh_totp($db,$c,$u,$input['secondFactor']??null);$email=nic_email($input['email']??null);
         if ($email===$u['email']) nic_fail('Bitte eine andere E-Mail-Adresse eingeben.');
         nic_limit($db,$c,'email-change',$u['id'],3600,3);
         if (nic_query($db,'SELECT id FROM nic_users WHERE email=?',[$email])->fetchColumn()) nic_fail('Diese E-Mail-Adresse kann nicht verwendet werden.',409);
@@ -609,6 +640,7 @@ function nic_run(): void {
     if ($route==='delete-own-account' && $method==='POST') {
         $u=nic_session($db,$c);
         if (($input['confirm']??false)!==true) nic_fail('Bitte Löschung bestätigen.');
+        nic_require_fresh_totp($db,$c,$u,$input['secondFactor']??null);
         if ($u['role']==='admin') nic_fail('Admin-Konten werden über die Benutzerverwaltung verwaltet.',403);
         $db->beginTransaction();
         nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');

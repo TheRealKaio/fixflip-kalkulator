@@ -53,3 +53,7 @@ Bei einem leeren angemeldeten Abrechnungskonto wird eine einmalige Übernahme lo
 ### TOTP – erster Entwicklungsstand
 
 Optionale Einrichtung über Sicherheit & 2FA, manueller Base32-Schlüssel, RFC 6238 SHA-1/6 Stellen/30 Sekunden, verschlüsselte Secrets, einmalige gehashte Wiederherstellungscodes und zweiter Faktor vor Erstellung einer Sitzung. QR-Code, verpflichtende Richtlinien, administrativer Reset, erneute starke Authentifizierung bei sicherheitskritischen Änderungen und Wiederherstellung ohne Codes sind noch nicht umgesetzt. Keine Live-Freigabe vor diesen Prüfungen.
+
+### Administrativer Wiederherstellungsstand
+
+Für normale Nutzerkonten kann ein Administrator mit eigener aktiver 2FA nach ausdrücklich bestätigter unabhängiger Identitätsprüfung einen Reset ausführen. Dabei werden TOTP-Schlüssel, Wiederherstellungscodes, Sitzungen, Anmelde- und E-Mail-Änderungsvorgänge widerrufen, nicht die Kontodaten. Eine Sicherheitsmail wird vor dem Reset versendet. Admin-Konten sind von diesem Reset ausgeschlossen. E-Mail-Änderung und eigene Kontolöschung verlangen bei aktiver 2FA einen frischen Authenticator-Code. Ein technisch erzwungener Wiedereinrichtungsprozess sowie Wiederherstellung von Admin-Konten stehen noch aus; Pflicht-2FA bleibt gesperrt.
