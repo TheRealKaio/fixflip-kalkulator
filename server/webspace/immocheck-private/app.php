@@ -231,6 +231,14 @@ function nic_totp_reset_table(PDO $db): void { $db->exec("CREATE TABLE IF NOT EX
 function nic_totp_reset_required(PDO $db,string $owner): bool {
     return nic_query($db,'SELECT user_id FROM nic_totp_reset_required WHERE user_id=?',[$owner])->fetchColumn()!==false;
 }
+function nic_totp_reset_account(PDO $db,string $owner): void {
+    if(!$db->inTransaction())throw new LogicException('Reset requires transaction');
+    nic_query($db,'INSERT INTO nic_totp_reset_required(user_id,created_at) VALUES (?,?) ON DUPLICATE KEY UPDATE created_at=VALUES(created_at)',[$owner,nic_now()]);
+    nic_query($db,'DELETE FROM nic_totp WHERE user_id=?',[$owner]);
+    nic_query($db,'DELETE FROM nic_sessions WHERE user_id=?',[$owner]);
+    nic_query($db,'DELETE FROM nic_challenges WHERE user_id=?',[$owner]);
+    nic_query($db,'DELETE FROM nic_email_changes WHERE user_id=?',[$owner]);
+}
 function nic_totp_base32(string $bytes): string {
     $alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';$bits=0;$value=0;$out='';
     foreach(str_split($bytes) as $byte){$value=($value<<8)|ord($byte);$bits+=8;while($bits>=5){$bits-=5;$out.=$alphabet[($value>>$bits)&31];}$value&=(1<<$bits)-1;}
@@ -573,11 +581,7 @@ function nic_run(): void {
         // Notify before committing, so a failed notification does not silently reset protection.
         try{nic_send_message($c['smtp'],$account['email'],'Sicherheitsinformation: 2FA zurückgesetzt',"Nach einer Identitätsprüfung wurde die Zwei-Faktor-Authentifizierung deines Kontos administrativ zurückgesetzt. Alle Sitzungen und bisherigen Wiederherstellungscodes werden ungültig. Falls du dies nicht veranlasst hast, kontaktiere sofort den Support.");}
         catch(Throwable $e){$db->rollBack();nic_fail('Sicherheitsbenachrichtigung fehlgeschlagen. Kein Reset durchgeführt.',503);}
-        nic_query($db,'INSERT INTO nic_totp_reset_required(user_id,created_at) VALUES (?,?) ON DUPLICATE KEY UPDATE created_at=VALUES(created_at)',[$target,nic_now()]);
-        nic_query($db,'DELETE FROM nic_totp WHERE user_id=?',[$target]);
-        nic_query($db,'DELETE FROM nic_sessions WHERE user_id=?',[$target]);
-        nic_query($db,'DELETE FROM nic_challenges WHERE user_id=?',[$target]);
-        nic_query($db,'DELETE FROM nic_email_changes WHERE user_id=?',[$target]);
+        nic_totp_reset_account($db,$target);
         nic_audit($db,$admin['id'],'totp-reset',$target);$db->commit();nic_reply(['ok'=>true]);
     }
     if ($route==='sessions' && $method==='GET') {

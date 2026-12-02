@@ -79,3 +79,10 @@ $totpSettings=nic_clean_settings(['version'=>1,'access'=>['totp'=>['admin'=>'dis
 
 // Reset marker is owner-bound and removed on deletion (SQLite foreign-key test).
 $resetDb=new PDO('sqlite::memory:');$resetDb->exec('PRAGMA foreign_keys=ON;CREATE TABLE nic_users(id TEXT PRIMARY KEY);CREATE TABLE nic_totp_reset_required(user_id TEXT PRIMARY KEY REFERENCES nic_users(id) ON DELETE CASCADE,created_at TEXT);INSERT INTO nic_users VALUES (\'a\'),(\'b\');INSERT INTO nic_totp_reset_required VALUES (\'a\',\'2026-01-01\')');check(nic_totp_reset_required($resetDb,'a')&&!nic_totp_reset_required($resetDb,'b'),'reset required only for affected account');$resetDb->exec("DELETE FROM nic_users WHERE id='a'");check(!nic_totp_reset_required($resetDb,'a'),'reset marker cascades');
+
+// Recovery tool must not be reachable via HTTP or create a login session itself.
+$recoverSource=file_get_contents(__DIR__.'/../webspace/immocheck-private/recover-admin.php');
+check(str_contains($recoverSource,"PHP_SAPI!=='cli'"),'administrator recovery CLI only');
+check(str_contains($recoverSource,'stream_isatty(STDIN)'),'interactive recovery only');
+check(str_contains($recoverSource,'nic_totp_reset_account'),'shared data-preserving recovery');
+check(!str_contains($recoverSource,'INSERT INTO nic_sessions'),'recovery tool cannot create sessions');

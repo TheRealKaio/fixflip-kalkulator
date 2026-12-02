@@ -65,3 +65,7 @@ Der Reset setzt ein kontobezogenes Wiedereinrichtungsmerkmal. Nach korrektem E-M
 ### Authenticator-QR-Code
 
 Der QR-Code wird ausschließlich im Browser aus dem TOTP-Einrichtungsschlüssel erzeugt. Das lokal ausgelieferte MIT-lizenzierte QR-Encoding-Modul basiert auf QRCode.js (David Shim/Kazuhiko Arase); nur der Encoder wurde übernommen, ohne externen QR-Dienst. Ein SVG mit vier Modulen Weißrand wird in der Einrichtung angezeigt. Manuelle Eingabe bleibt möglich. Echter Scan mit Authenticator-App ist vor Live-Freigabe zu prüfen.
+
+### Administrator-Notfallwiederherstellung
+
+`recover-admin.php` ist ausschließlich im privaten Serververzeichnis und unter interaktiver PHP-CLI ausführbar. Nach unabhängiger Identitätsprüfung, expliziter Bestätigung und Sicherheitsmail widerruft es bestehende Sicherheitsmerkmale und erzwingt die erneute Einrichtung beim nächsten E-Mail-Code-Login. Es gibt keinen HTTP-Endpunkt und keinen direkten Login über das Werkzeug. Kontodaten bleiben erhalten. Verfügbarkeit der interaktiven CLI auf STRATO und realer Wiederherstellungstest sind vor Pflicht-2FA zu bestätigen.

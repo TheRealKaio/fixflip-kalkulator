@@ -83,3 +83,7 @@ Im Konto „Admin-Bereich öffnen“ wählen. Im Reiter Nutzereinstellungen ersc
 ## Validierung dieses Pakets
 
 Automatisierte Prüfungen sind im Quellprojekt unter `scripts/verify_user_access.cjs`, PHP-Prüfungen unter `server/tests/` dokumentiert. Ein erfolgreicher Quellcode-/Lokaltest ersetzt nicht die oben genannten Tests mit der tatsächlichen MariaDB-11.8-Instanz und dem STRATO-SMTP-Postfach. Ohne Zugangsdaten wurde keine Verbindung zu diesen Diensten hergestellt.
+
+## Notfallwiederherstellung eines Administratorzugangs
+
+Nur über eine vertrauenswürdige interaktive PHP-CLI auf dem Server, nicht über die Website. Zuerst Identität des Administrators unabhängig von der E-Mail-Adresse prüfen, Zugriff auf Server und Datenbank absichern und eine Datensicherung erstellen. Im privaten Verzeichnis `php recover-admin.php ADMIN_EMAIL` ausführen und die angezeigte Bestätigungsphrase eingeben. Keine Geheimnisse in Kommandozeilenargumente eingeben. Das Werkzeug widerruft alte TOTP-Schlüssel, Codes, Sitzungen und E-Mail-Änderungen und setzt die zwingende Neueinrichtung. Es erstellt keine Sitzung. Die nächste Anmeldung erfordert E-Mail-Code und Einrichtung eines neuen Authenticators. Sicherheitsmail und Audit-Eintrag gehören zum Vorgang. Falls der STRATO-Tarif keine interaktive CLI ermöglicht, ist vor Pflicht-2FA ein betreiberseitig abgesicherter Wiederherstellungsweg einzurichten; keinen öffentlich erreichbaren Reset als Ersatz bereitstellen. Vor Live-Aktivierung mit separatem Test-Administrator und realem SMTP prüfen.
