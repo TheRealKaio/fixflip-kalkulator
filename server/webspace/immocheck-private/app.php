@@ -155,6 +155,7 @@ function nic_clean_settings(mixed $raw): array {
         $s['access'][$key] = $value;
     }
     $s['access'] = array_intersect_key($s['access'], array_flip(['registrationBlocked','loginBlocked','calculators','pdfDownload','pdfShare','budgetInsightsLoginRequired']));
+    $s['access']['totp']=[];foreach(['admin','user'] as $role){$value=$raw['access']['totp'][$role]??'optional';if(!in_array($value,['disabled','optional'],true))nic_fail('Verpflichtende 2FA ist noch nicht freigegeben.');$s['access']['totp'][$role]=$value;}
     $s['access']['settlement'] = [];
     foreach (['module','contacts','objects','units','billing','import','manual','reports','download','share'] as $key) {
         $value = $raw['access']['settlement'][$key] ?? 'all';
@@ -474,13 +475,14 @@ function nic_run(): void {
         $u=nic_session($db,$c);nic_totp_table($db);$owner=$u['id'];
         if($route==='totp-status'&&$method==='GET'){
             $row=nic_query($db,'SELECT enabled,recovery_hashes FROM nic_totp WHERE user_id=?',[$owner])->fetch(PDO::FETCH_ASSOC);
-            nic_reply(['enabled'=>(bool)($row['enabled']??false),'remaining'=>$row&&$row['enabled']?count(json_decode($row['recovery_hashes'],true)):0]);
+            nic_reply(['policy'=>nic_auth_settings($db)['access']['totp'][$u['role']]??'optional','enabled'=>(bool)($row['enabled']??false),'remaining'=>$row&&$row['enabled']?count(json_decode($row['recovery_hashes'],true)):0]);
         }
         if($method!=='POST')nic_fail('Methode nicht erlaubt.',405);
         nic_limit($db,$c,'totp-setup',$owner,600,10);
         $db->beginTransaction();nic_query($db,'SELECT id FROM nic_users WHERE id=? FOR UPDATE',[$owner]);
         $row=nic_query($db,'SELECT * FROM nic_totp WHERE user_id=? FOR UPDATE',[$owner])->fetch(PDO::FETCH_ASSOC);
         if($row&&$row['enabled']){$db->rollBack();nic_fail('Zwei-Faktor-Authentifizierung ist bereits aktiv.',409);}
+        if((nic_auth_settings($db)['access']['totp'][$u['role']]??'optional')==='disabled'){$db->rollBack();nic_fail('Neue 2FA-Einrichtung ist deaktiviert.',403);}
         if($route==='totp-start'){
             $secret=random_bytes(20);$cipher=nic_totp_encrypt($secret,$c);
             nic_query($db,"INSERT INTO nic_totp(user_id,secret_cipher,enabled,last_step,recovery_hashes,expires_at) VALUES (?,?,0,-1,'[]',?) ON DUPLICATE KEY UPDATE secret_cipher=VALUES(secret_cipher),last_step=-1,recovery_hashes='[]',expires_at=VALUES(expires_at)",[$owner,$cipher,nic_now(600)]);
@@ -523,6 +525,17 @@ function nic_run(): void {
         nic_query($db,'INSERT INTO nic_sessions(token_hash,user_id,csrf_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[nic_hash('session|'.$token,$c),$u['id'],hash('sha256',$csrf),nic_now(86400*14),nic_now()]);
         $db->commit();setcookie('__Host-nic_session',$token,['expires'=>time()+86400*14,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);
         unset($u['verified_at'],$u['created_at']);nic_reply(['user'=>$u,'csrf'=>$csrf]);
+    }
+    if ($route==='sessions' && $method==='GET') {
+        $u=nic_session($db,$c);$current=nic_hash('session|'.$_COOKIE['__Host-nic_session'],$c);
+        $rows=nic_query($db,'SELECT token_hash,created_at,expires_at FROM nic_sessions WHERE user_id=? AND expires_at>? ORDER BY created_at DESC',[$u['id'],nic_now()])->fetchAll(PDO::FETCH_ASSOC);
+        $sessions=[];foreach($rows as $row)$sessions[]=['created_at'=>$row['created_at'],'expires_at'=>$row['expires_at'],'current'=>hash_equals($current,$row['token_hash'])];
+        nic_reply(['sessions'=>$sessions]);
+    }
+    if ($route==='sessions-end-others' && $method==='POST') {
+        $u=nic_session($db,$c);
+        nic_query($db,'DELETE FROM nic_sessions WHERE user_id=? AND token_hash<>?',[$u['id'],nic_hash('session|'.$_COOKIE['__Host-nic_session'],$c)]);
+        nic_reply(['ok'=>true]);
     }
     if ($route==='logout' && $method==='POST') {
         nic_session($db,$c);
@@ -653,7 +666,7 @@ function nic_run(): void {
     if ($route==='users' && $method==='GET') {
         $page=max(0,min(100000,(int)($_GET['page']??0)));$offset=$page*50;
         $users=nic_query($db,'SELECT id,email,first_name,last_name,role,status,verified_at,created_at FROM nic_users ORDER BY created_at,id LIMIT 51 OFFSET '.$offset)->fetchAll(PDO::FETCH_ASSOC);
-        $more=count($users)>50;nic_reply(['users'=>array_slice($users,0,50),'more'=>$more]);
+        nic_totp_table($db);$more=count($users)>50;$users=array_slice($users,0,50);foreach($users as &$record){$factor=nic_query($db,'SELECT enabled,recovery_hashes FROM nic_totp WHERE user_id=?',[$record['id']])->fetch(PDO::FETCH_ASSOC);$record['totpEnabled']=(bool)($factor['enabled']??false);$record['recoveryRemaining']=$record['totpEnabled']?count(json_decode($factor['recovery_hashes'],true)):0;}unset($record);nic_reply(['users'=>$users,'more'=>$more]);
     }
     if ($route==='users-import' && $method==='POST') {
         $rows=$input['users']??null;

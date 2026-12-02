@@ -74,3 +74,5 @@ check(nic_totp_code('12345678901234567890',1)==='287082','TOTP RFC vector');
 check(nic_totp_step('12345678901234567890','287082',-1,59)===1,'TOTP time window');
 check(nic_totp_step('12345678901234567890','287082',1,59)===null,'TOTP replay rejected');
 check(nic_totp_base32('foo')==='MZXW6','Base32 vector');
+
+$totpSettings=nic_clean_settings(['version'=>1,'access'=>['totp'=>['admin'=>'disabled','user'=>'optional']]]);check($totpSettings['access']['totp']['admin']==='disabled'&&$totpSettings['access']['totp']['user']==='optional','independent TOTP policies');
