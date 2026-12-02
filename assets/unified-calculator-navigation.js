@@ -167,6 +167,9 @@ document.addEventListener('click',event=>{
  if(starter){
   const action=starter.dataset.nicSettlementAction;
   if((action!=='manual'&&action!=='upload')||event.defaultPrevented||event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+  // The upload tile owns the trusted click and its File objects. A hard navigation
+  // here (capture phase) destroys the native picker before Safari delivers change.
+  if(action==='upload'&&starter.dataset.directUpload==='true')return;
   event.preventDefault();
   const url=new URL(routeHref(contentRoutes.settlement),location.href);
   url.search=location.search;
