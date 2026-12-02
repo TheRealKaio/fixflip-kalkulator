@@ -212,6 +212,32 @@ function nic_run(): void {
         if (!is_array($input)) nic_fail('Ungültige Anfrage.');
     }
     $db = nic_db($c);
+    // Private application data: the owner is always derived from the verified session.
+    if ($route === 'user-data') {
+        $u = nic_session($db, $c);
+        $namespace = $_GET['namespace'] ?? '';
+        if (!is_string($namespace) || !preg_match('/^[a-z][a-z0-9_-]{0,63}$/D', $namespace)) nic_fail('Ungültiger Datenbereich.');
+        // Idempotent migration for already installed instances.
+        $db->exec("CREATE TABLE IF NOT EXISTS nic_user_data (user_id CHAR(32) NOT NULL, namespace VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, payload LONGTEXT NOT NULL, revision BIGINT UNSIGNED NOT NULL DEFAULT 1, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,namespace), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE, CONSTRAINT nic_user_data_json CHECK(JSON_VALID(payload))) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        if ($method === 'GET') {
+            $row = nic_query($db, 'SELECT payload,revision FROM nic_user_data WHERE user_id=? AND namespace=?', [$u['id'],$namespace])->fetch(PDO::FETCH_ASSOC);
+            nic_reply(['payload'=>$row ? json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR) : null,'revision'=>$row ? (int)$row['revision'] : 0]);
+        }
+        $revision = $input['revision'] ?? null;
+        if (!is_int($revision) || $revision < 0 || !array_key_exists('payload',$input) || !is_array($input['payload'])) nic_fail('Ungültige Speicherdaten.');
+        $payload = json_encode($input['payload'],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+        $db->beginTransaction();
+        // Serialize saves and account deletion for this owner, including initial inserts.
+        $owner = nic_query($db,'SELECT id FROM nic_users WHERE id=? AND status=\'active\' AND verified_at IS NOT NULL FOR UPDATE',[$u['id']])->fetchColumn();
+        if (!$owner) { $db->rollBack(); nic_fail('Konto nicht verfügbar.',401); }
+        $current = nic_query($db,'SELECT revision FROM nic_user_data WHERE user_id=? AND namespace=? FOR UPDATE',[$u['id'],$namespace])->fetchColumn();
+        if ((int)$current !== $revision) { $db->rollBack(); nic_fail('Daten wurden zwischenzeitlich geändert. Bitte neu laden.',409); }
+        $next = $revision + 1;
+        if ($current === false) nic_query($db,'INSERT INTO nic_user_data(user_id,namespace,payload,revision,updated_at) VALUES (?,?,?,?,?)',[$u['id'],$namespace,$payload,$next,nic_now()]);
+        else nic_query($db,'UPDATE nic_user_data SET payload=?,revision=?,updated_at=? WHERE user_id=? AND namespace=?',[$payload,$next,nic_now(),$u['id'],$namespace]);
+        $db->commit();
+        nic_reply(['ok'=>true,'revision'=>$next]);
+    }
     if ($route === 'media-upload' && $method === 'POST') {
         if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'multipart/form-data')) nic_fail('Multipart-Upload erforderlich.',415);
         $length=(int)($_SERVER['CONTENT_LENGTH']??0); if($length>5*1024*1024+65536)nic_fail('Datei darf höchstens 5 MB groß sein.',413);
