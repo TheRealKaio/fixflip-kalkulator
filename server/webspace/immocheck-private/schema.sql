@@ -54,3 +54,15 @@ CREATE TABLE IF NOT EXISTS nic_media (
  file_data MEDIUMBLOB NOT NULL,size_bytes INT UNSIGNED NOT NULL,uploaded_by CHAR(32) NULL,
  created_at DATETIME NOT NULL,INDEX(created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Private application state: exclusively owned by authenticated accounts.
+CREATE TABLE IF NOT EXISTS nic_user_data (
+ user_id CHAR(32) NOT NULL,
+ namespace VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ payload LONGTEXT NOT NULL,
+ revision BIGINT UNSIGNED NOT NULL DEFAULT 1,
+ updated_at DATETIME NOT NULL,
+ PRIMARY KEY (user_id, namespace),
+ FOREIGN KEY (user_id) REFERENCES nic_users(id) ON DELETE CASCADE,
+ CONSTRAINT nic_user_data_json CHECK (JSON_VALID(payload))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
