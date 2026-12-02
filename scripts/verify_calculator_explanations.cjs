@@ -171,7 +171,11 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
    assert.equal(await edited.locator(':scope > h2').innerText(),'Meine Mieterabrechnung','Information page uses the edited title');
    assert((await edited.innerText()).includes('Meine eigene Einleitung'),'Information page uses the edited introduction');
    assert.equal(await edited.locator('a.nic-copy-tile').count(),2,'Saved editorial tiles are reused');
+   const pickerPromise=page.waitForEvent('filechooser',{timeout:10000});
    await edited.locator('[data-nic-settlement-action="upload"]').click();
+   const picker=await pickerPromise;
+   assert.equal(await edited.locator('[data-settlement]').count(),0,'The native file picker opens before the workspace');
+   await picker.setFiles({name:'unsupported-fixture.txt',mimeType:'text/plain',buffer:Buffer.from('test')});
    await edited.locator('[data-settlement]').getByRole('button',{name:'Daten importieren',exact:true}).waitFor({state:'visible'});
    assert.equal(await edited.locator(':scope > h2').count(),0,'The editorial title is replaced when the settlement workspace opens');
    assert(await edited.locator('[data-settlement]').getByRole('button',{name:'Daten importieren',exact:true}).isVisible(),'Customized introduction retains the working settlement wizard');
