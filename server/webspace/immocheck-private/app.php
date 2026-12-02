@@ -318,6 +318,40 @@ function nic_run(): void {
         if (!is_array($input)) nic_fail('Ungültige Anfrage.');
     }
     $db = nic_db($c);
+    // An account export is independent of calculator visibility restrictions.
+    if($route==='account-export'&&$method==='POST'){
+        $u=nic_session($db,$c);$owner=$input['owner']??null;$action=$input['action']??null;
+        if(!is_string($owner)||!hash_equals($u['id'],$owner))nic_fail('Benutzerkonto gewechselt.',409);
+        if($action==='manifest'){
+            nic_limit($db,$c,'account-export',$owner,3600,10);
+            nic_require_fresh_totp($db,$c,$u,$input['secondFactor']??null);
+            $db->exec("CREATE TABLE IF NOT EXISTS nic_user_data (user_id CHAR(32) NOT NULL, namespace VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, payload LONGTEXT NOT NULL, revision BIGINT UNSIGNED NOT NULL DEFAULT 1, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,namespace), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE, CONSTRAINT nic_user_data_json CHECK(JSON_VALID(payload))) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+            $db->exec("CREATE TABLE IF NOT EXISTS nic_user_documents (user_id CHAR(32) NOT NULL, kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, document_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, metadata LONGTEXT NOT NULL, binary_data MEDIUMBLOB NULL, binary_field VARCHAR(8) NULL, mime_type VARCHAR(80) NULL, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,kind,document_key), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+            $profile=nic_query($db,'SELECT first_name,last_name,email,created_at,verified_at,role,status FROM nic_users WHERE id=?',[$owner])->fetch(PDO::FETCH_ASSOC);
+            $data=nic_query($db,'SELECT namespace,revision,updated_at FROM nic_user_data WHERE user_id=? ORDER BY namespace',[$owner])->fetchAll(PDO::FETCH_ASSOC);
+            $documents=nic_query($db,'SELECT kind,document_key,updated_at,OCTET_LENGTH(binary_data) AS bytes FROM nic_user_documents WHERE user_id=? ORDER BY kind,document_key',[$owner])->fetchAll(PDO::FETCH_ASSOC);
+            // Short-lived authorization tied to the current session, not a bearer login.
+            $expires=time()+600;$proof=nic_hash('export|'.$owner.'|'.$_COOKIE['__Host-nic_session'].'|'.$expires,$c);
+            nic_reply(['profile'=>$profile,'data'=>$data,'documents'=>$documents,'expires'=>$expires,'proof'=>$proof]);
+        }
+        $expires=$input['expires']??null;$proof=$input['proof']??null;
+        if(!is_int($expires)||$expires<time()||$expires>time()+600||!is_string($proof)||!hash_equals(nic_hash('export|'.$owner.'|'.$_COOKIE['__Host-nic_session'].'|'.$expires,$c),$proof))nic_fail('Exportfreigabe abgelaufen. Bitte neu starten.',403);
+        if($action==='data'){
+            $namespace=$input['namespace']??null;$revision=$input['revision']??null;
+            if(!is_string($namespace)||!preg_match('/^[a-z][a-z0-9_-]{0,63}$/D',$namespace)||!is_int($revision))nic_fail('Ungültiger Datenbereich.');
+            $row=nic_query($db,'SELECT payload,revision,updated_at FROM nic_user_data WHERE user_id=? AND namespace=?',[$owner,$namespace])->fetch(PDO::FETCH_ASSOC);
+            if(!$row||(int)$row['revision']!==$revision)nic_fail('Daten wurden geändert. Bitte Export neu starten.',409);
+            nic_reply(['record'=>['namespace'=>$namespace,'revision'=>$revision,'updated_at'=>$row['updated_at'],'payload'=>json_decode($row['payload'],true,64,JSON_THROW_ON_ERROR)]]);
+        }
+        if($action==='document'){
+            $kind=$input['kind']??null;$key=$input['key']??null;$updated=$input['updated_at']??null;
+            if(!in_array($kind,['logos','attachments','pdfs'],true)||!is_string($key)||!preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$key)||!is_string($updated))nic_fail('Ungültiges Dokument.');
+            $row=nic_query($db,'SELECT metadata,binary_data,binary_field,mime_type,updated_at FROM nic_user_documents WHERE user_id=? AND kind=? AND document_key=?',[$owner,$kind,$key])->fetch(PDO::FETCH_ASSOC);
+            if(!$row||$row['updated_at']!==$updated)nic_fail('Dokument wurde geändert. Bitte Export neu starten.',409);
+            nic_reply(['record'=>['kind'=>$kind,'key'=>$key,'updated_at'=>$row['updated_at'],'value'=>json_decode($row['metadata'],true,16,JSON_THROW_ON_ERROR),'binary'=>$row['binary_data']===null?null:base64_encode($row['binary_data']),'field'=>$row['binary_field'],'mime'=>$row['mime_type']]]);
+        }
+        nic_fail('Unbekannter Exportvorgang.');
+    }
     // Private application data: the owner is always derived from the verified session.
     if ($route === 'user-documents' && $method === 'POST') {
         $u=nic_session($db,$c);nic_require_settlement_access($db,'module');
@@ -382,6 +416,10 @@ function nic_run(): void {
         }
         $revision = $input['revision'] ?? null;
         if (!is_int($revision) || $revision < 0 || !array_key_exists('payload',$input) || !is_array($input['payload'])) nic_fail('Ungültige Speicherdaten.');
+        if($namespace==='account-preferences'){
+            $prefs=$input['payload'];
+            if(array_diff(array_keys($prefs),['confirmDownloads','showFullName'])||!is_bool($prefs['confirmDownloads']??null)||!is_bool($prefs['showFullName']??null))nic_fail('Ungültige persönliche Einstellungen.');
+        }
         $payload = json_encode($input['payload'],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
         $db->beginTransaction();
         // Serialize saves and account deletion for this owner, including initial inserts.

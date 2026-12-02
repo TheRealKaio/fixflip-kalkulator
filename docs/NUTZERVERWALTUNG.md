@@ -77,3 +77,7 @@ Die Richtlinie `required` ist getrennt für Administratoren und Nutzer implement
 ### Kundenmenü: Wiederherstellung und Sitzungen
 
 Eigener Menüpunkt Wiederherstellungscodes mit Restbestand und Neuausstellung nach frischem unbenutztem Authenticator-Code. Alte Codes werden atomar ersetzt, neue Codes einmalig angezeigt. Einzelne fremde Sitzungen des eigenen Kontos können per abgeleiteter Kennung beendet werden; aktuelle Sitzung ist geschützt. Kundenkonto löschen ist direkt im Menü mit Sicherheitsbestätigung erreichbar. Persönliche Einstellungen und vollständiger Datenexport folgen separat.
+
+### Persönliche Einstellungen und Datenexport
+
+Kontobezogene Einstellungen werden im Namespace account-preferences revisionsgeschützt gespeichert (Nachfrage vor Export und vollständiger Name im Kundenmenü). Persönlicher Export nutzt eine zehn Minuten gültige, an Konto und Sitzung gebundene Freigabe, bei aktiver 2FA mit frischem Authenticator-Code. Profil, alle persönlichen Daten-Namespaces und Dokumente werden als JSON mit Base64-Dateien exportiert, ohne Anmeldetoken, TOTP-Geheimnisse oder fremde Konten. Export unabhängig von Modul-Sichtbarkeit; bestehende Datensätze werden revisions-/zeitstempelgeprüft, kein transaktionaler Gesamtsnapshot. Browserlimit 75 MB binäre Dokumente; größere Bestände benötigen Betreiberexport. Gastdaten und reine Browserdaten sind nicht enthalten. Echte STRATO-Prüfung steht aus.

@@ -77,6 +77,8 @@ if($mode==='normal'){
  $mandatory=nic_clean_settings(['version'=>1,'access'=>['totp'=>['admin'=>'required','user'=>'optional']]]);check(nic_totp_required($mandatory,'admin')&&!nic_totp_required($mandatory,'user'),'role-specific mandatory 2FA');
  check(nic_hash('session-control|abc',$c)!==nic_hash('session|abc',$c),'session control ID domain separation');
  $recoveryCode=strtoupper(bin2hex(random_bytes(8)));check(strlen($recoveryCode)===16,'recovery code entropy format');
+ check(nic_hash('export|owner|token|123',$c)!==nic_hash('export|other|token|123',$c),'export owner binding');
+ check(nic_hash('export|owner|token|123',$c)!==nic_hash('export|owner|other|123',$c),'export session binding');
  echo "PASS: input validation, public access defaults, independent flags, no unknown top-level settings, keyed hash separation\n";exit;
 }
 $db=new PDO('sqlite::memory:');$db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
