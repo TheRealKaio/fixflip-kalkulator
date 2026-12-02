@@ -30,3 +30,10 @@ Die App bleibt eine Browser-Anwendung. Die Registrierungspflicht schützt ihre B
 PDF-Versenden bezeichnet die bestehende Geräte-Teilen-Funktion, keinen automatischen Versand von PDF-Anhängen. Persönliche Kalkulationen werden weiterhin nicht zentral gespeichert. Statistik bleibt im bestehenden, zustimmungsabhängigen Modell; es wird keine zentrale Statistikdatenbank behauptet.
 
 Die vollständige Anleitung und die noch durchzuführende Abnahme stehen in `server/INSTALLATION.md`. Serverpasswörter und persönliche Admin-Stammdaten gehören nur in `config.php` auf STRATO und werden nicht mitgeliefert oder auf GitHub veröffentlicht.
+
+
+## Verbindlicher Zielstandard für sämtliche Nutzerdaten (02.12.2026)
+
+Maßgeblich ist der globale Standard in [AGENTS.md](../AGENTS.md), Abschnitt „Nutzerdaten, Speicherung und Kontolöschung“. Er gilt auch für neue Felder und Funktionen. Gäste speichern fachliche Daten ausschließlich im Browser; registrierte und angemeldete Nutzer speichern diese vollständig nutzerbezogen in der Datenbank bzw. im geschützten, referenzierten Dateispeicher. Kontolöschung umfasst sämtliche zugehörigen Datensätze und Dateien. Die Zugangsregeln sind unabhängig vom Speicherort. Für jede Erweiterung sind Tests zur Speicherung, Wiederherstellung, Nutzerisolation und vollständigen Löschung erforderlich.
+
+**Umsetzungsstatus:** Dieser Zielstandard ist verbindlich, aber die vollständige technische Migration der bestehenden Module (einschließlich Kalkulationen und Nebenkostenabrechnung) und die Abnahme sind noch offen. Frühere Beschreibungen des Ist-Zustands in diesem Dokument sind keine Ausnahmen vom neuen Zielstandard.
