@@ -46,8 +46,36 @@ jobs:
           name: ${{ steps.preview_artifact.outputs.name }}
           path: _preview
 
+  mariadb-integration:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: ci_root_test_only
+          MARIADB_DATABASE: nic_ci
+          MARIADB_USER: nic_ci
+          MARIADB_PASSWORD: nic_ci_test_only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install PHP MariaDB driver
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq php-cli php-mysql
+      - name: Exercise actual API against disposable MariaDB
+        env:
+          NIC_DISPOSABLE_DB: '1'
+        run: python server/tests/mariadb_integration.py
+
   deploy:
-    needs: build
+    needs: [build, mariadb-integration]
     if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-24.04
     permissions:
