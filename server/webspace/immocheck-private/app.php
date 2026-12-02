@@ -105,6 +105,19 @@ function nic_complete_email_change(PDO $db, string $userId, string $oldEmail, st
 function nic_email_change_valid(array $change, string $email, string $stage): bool {
     return $change['old_email']===$email && $change['stage']===$stage && $change['expires_at']>=nic_now() && (int)$change['attempts']<5;
 }
+function nic_settlement_access(array $settings, string $action, bool $authenticated): bool {
+    $rules=$settings['access']['settlement']??[];
+    foreach (array_unique(['module',$action]) as $key) {
+        $mode=$rules[$key]??'all';
+        if ($mode==='hidden'||($mode==='users'&&!$authenticated)||!in_array($mode,['all','users','hidden'],true)) return false;
+    }
+    return true;
+}
+function nic_require_settlement_access(PDO $db,string $action): void {
+    $raw=nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn();
+    if(!$raw)nic_fail('Einrichtung fehlt.',503);
+    if(!nic_settlement_access(json_decode($raw,true,16,JSON_THROW_ON_ERROR),$action,true))nic_fail('Diese Funktion ist deaktiviert.',403);
+}
 function nic_auth_allowed(array $settings, ?array $user, bool $register): bool {
     if (($user['role'] ?? '') === 'admin') return true;
     if (($settings['access']['loginBlocked'] ?? false) === true) return false;
@@ -227,6 +240,7 @@ function nic_run(): void {
         if (!is_string($expectedOwner) || !hash_equals($u['id'], $expectedOwner)) nic_fail('Benutzerkonto hat sich geändert. Bitte neu laden.',409);
         $namespace = $_GET['namespace'] ?? '';
         if (!is_string($namespace) || !preg_match('/^[a-z][a-z0-9_-]{0,63}$/D', $namespace)) nic_fail('Ungültiger Datenbereich.');
+        if(str_starts_with($namespace,'settlement-'))nic_require_settlement_access($db,'module');
         // Idempotent migration for already installed instances.
         $db->exec("CREATE TABLE IF NOT EXISTS nic_user_data (user_id CHAR(32) NOT NULL, namespace VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, payload LONGTEXT NOT NULL, revision BIGINT UNSIGNED NOT NULL DEFAULT 1, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,namespace), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE, CONSTRAINT nic_user_data_json CHECK(JSON_VALID(payload))) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         if ($method === 'GET') {
@@ -314,6 +328,7 @@ function nic_run(): void {
     }
     if ($route==='settlement-send' && $method==='POST') {
         $u=nic_session($db,$c);
+        nic_require_settlement_access($db,'billing');nic_require_settlement_access($db,'share');
         nic_limit($db,$c,'settlement-send',$u['id'],3600,20);
         $recipient=nic_email($input['recipient']??null);
         $subject=$input['subject']??null;

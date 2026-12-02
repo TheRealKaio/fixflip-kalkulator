@@ -60,8 +60,9 @@ function syncAccountLink(){
  const access=window.NICAccess,authenticated=!!(access?.enabled&&access.user),admin=authenticated&&access.user.role==='admin';
  const label=account.querySelector?.('span');
  const destination=admin?'#admin':authenticated?'#account':'#anmelden';
- const accountLabel=admin?'Zum Adminportal':authenticated?'Zum Nutzerportal':'Jetzt anmelden';
- if(label)label.textContent=accountLabel;
+ const accountLabel=authenticated?([access.user.first_name,access.user.last_name].filter(Boolean).join(' ')||'Mein Kundenkonto'):'Jetzt anmelden';
+ if(label)label.textContent=accountLabel+(authenticated?' +':'');
+ if(authenticated){account.setAttribute('data-nic-account-menu','');account.setAttribute('aria-haspopup','dialog');}else{account.removeAttribute('data-nic-account-menu');account.removeAttribute('aria-haspopup');}
  account.href=new URL(destination,S.ROOT).href;
  account.setAttribute('aria-label',accountLabel);
  if(authenticated)account.setAttribute('data-nic-destination',admin?'admin':'portal');else account.removeAttribute?.('data-nic-destination');

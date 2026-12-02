@@ -27,6 +27,10 @@ if($mode==='normal'){
  foreach (['module','contacts','objects','units','billing','import','manual','reports','download','share'] as $key) check($s['access']['settlement'][$key]==='all','settlement default '.$key);
  $rules=nic_clean_settings(['version'=>1,'access'=>['settlement'=>['module'=>'users','share'=>'hidden']]]);
  check($rules['access']['settlement']['module']==='users','settlement module rule');check($rules['access']['settlement']['share']==='hidden','settlement share rule');
+ check(!nic_settlement_access($rules,'share',true),'hidden share cannot be accessed by authenticated user');
+ check(!nic_settlement_access($rules,'contacts',false),'module login required');
+ check(nic_settlement_access($rules,'contacts',true),'authenticated contact access');
+ check(!nic_settlement_access(['access'=>['settlement'=>['module'=>'hidden']]],'contacts',true),'disabled module overrides subfunction');
  $content=['settlement'=>['title'=>'Mieterabrechnung','boxTitle'=>'Meine Box','description'=>'<p>Einleitung</p><h3>Mehr</h3><p>Text</p>']];
  $wire=nic_clean_settings(['version'=>1,'meta'=>['content'=>$content]]);
  check($wire['meta']['content']===$content,'legacy settings API must retain editable content transport');
