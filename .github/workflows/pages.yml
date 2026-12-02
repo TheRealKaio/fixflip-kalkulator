@@ -25,6 +25,10 @@ jobs:
           fetch-depth: 0
       - name: Build and verify website
         uses: ./.github/actions/build-site
+      - name: Verify STRATO deployment tooling before publishing preview
+        run: |
+          python -m unittest discover -s scripts -p 'test_strato_*.py'
+          python -m py_compile scripts/strato_backend_full.py
       - name: Verify actual browser JPEG recognition (PaddleOCR and landing picker)
         run: NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_real_ocr_browser.cjs
       - name: Prepare isolated project preview

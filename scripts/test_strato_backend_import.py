@@ -1,13 +1,17 @@
 import unittest
 from unittest.mock import patch
-from strato_backend_import import APP, START, HEALTH, CAPABLE, SETTINGS_CAPABLE, VIS_START, VIS_END, import_block, patch_application, cache_refresher, patch_settlement_mail, SEND, AFTER_SEND, OLD_BODY, NEW_BODY, SEND_HEALTH
+from strato_backend_import import APP, START, HEALTH, CAPABLE, SETTINGS_CAPABLE, VIS_START, VIS_END, import_block, patch_application, cache_refresher, patch_settlement_mail, SEND, AFTER_SEND, OLD_BODY, NEW_BODY, SEND_HEALTH, FULL_HEALTH, FULL_BODY
 from strato_sftp_check import CheckError
 from test_strato_stage import MemorySFTP, ROOT
 
 
 class BackendImportTests(unittest.TestCase):
     def setUp(self):
-        self.tested = APP.read_text(encoding='utf-8')
+        self.full = APP.read_text(encoding='utf-8')
+        # Exercise the historical narrow upgrade against its known predecessor.
+        self.assertIn(FULL_HEALTH, self.full)
+        self.assertIn(FULL_BODY, self.full)
+        self.tested = self.full.replace(FULL_HEALTH, SETTINGS_CAPABLE).replace(FULL_BODY, NEW_BODY)
         self.old = self.tested.replace(import_block(self.tested), '').replace(SETTINGS_CAPABLE, HEALTH)
         begin = self.old.index(VIS_START)
         end = self.old.index(VIS_END, begin)
@@ -47,6 +51,11 @@ class BackendImportTests(unittest.TestCase):
         self.assertEqual(patch_settlement_mail(expected, self.tested), expected)
         with self.assertRaises(CheckError):
             patch_settlement_mail(old.replace('4000001', '4000002'), self.tested)
+
+    def test_full_backend_remains_unchanged_by_legacy_updaters(self):
+        self.assertEqual(patch_application(self.full, self.full), self.full)
+        self.assertEqual(patch_settlement_mail(self.full, self.full), self.full)
+        self.assertRaises(CheckError, patch_settlement_mail, self.full.replace('24000000', '24000001'), self.full)
 
     def test_cache_refresh_is_secret_protected_narrow_and_removed_after_use(self):
         sftp = MemorySFTP()
