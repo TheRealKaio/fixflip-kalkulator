@@ -1,0 +1,39 @@
+
+name: STRATO TOTP Hosting Diagnose
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: strato-production-v2
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: strato-production
+
+    steps:
+      - name: Repository laden
+        uses: actions/checkout@v6
+
+      - name: SFTP-Komponente installieren
+        run: |
+          python -m pip install \
+            --disable-pip-version-check \
+            paramiko==5.1.0
+
+      - name: Geschuetzte STRATO Hosting Diagnose
+        env:
+          STRATO_SFTP_HOST: ${{ secrets.STRATO_SFTP_HOST }}
+          STRATO_SFTP_USER: ${{ secrets.STRATO_SFTP_USER }}
+          STRATO_SFTP_PASSWORD: ${{ secrets.STRATO_SFTP_PASSWORD }}
+          STRATO_SFTP_FINGERPRINT: ${{ secrets.STRATO_SFTP_FINGERPRINT }}
+          STRATO_SFTP_ROOT: ${{ vars.STRATO_SFTP_ROOT || '/immocheck-web' }}
+        run: |
+          python scripts/strato_ocr_diagnose.py
