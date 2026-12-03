@@ -5507,7 +5507,7 @@ Mit freundlichen Grüßen
       for(const child of host.children)if(child!==gate){child.inert=true;child.hidden=true;}
       if(!gate){gate=document.createElement('section');gate.dataset.settlementAccessGate='';gate.setAttribute('role','status');host.append(gate);}
       const message=decision==='users'?'Bitte melde dich an, um die Nebenkostenabrechnung zu nutzen.':'Die Nebenkostenabrechnung ist derzeit deaktiviert.';
-      if(gate.dataset.decision!==decision){gate.dataset.decision=decision;gate.replaceChildren(document.createTextNode(message));if(decision==='users'){const login=document.createElement('button');login.type='button';login.textContent='Anmelden';login.addEventListener('click',async()=>{if(await window.NICAccess?.login())mount();});gate.append(login);}}
+      if(gate.dataset.decision!==decision){gate.dataset.decision=decision;gate.replaceChildren(document.createTextNode(message));if(decision==='users'){const login=document.createElement('a');login.href='#anmelden';login.textContent='Zur Anmeldung';login.style.cssText='color:#000!important;background:transparent!important;border:0!important;padding:0!important;box-shadow:none!important;text-decoration:underline!important;display:inline!important;font:inherit;';login.addEventListener('click',async event=>{event.preventDefault();if(await window.NICAccess?.login())mount();});gate.append(document.createTextNode(' '),login);}}
       return;
     }
     if(gate){gate.remove();for(const child of host.children){child.inert=false;child.hidden=false;}}
