@@ -70,6 +70,29 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             code=str((struct.unpack(">I",digest[off:off+4])[0]&0x7fffffff)%1000000).zfill(6)
             assert call("delete-own-account",{"confirm":True,"secondFactor":code},"a",token=cookie,csrf=signed["csrf"])[0]["ok"]
             print(fixture("check-delete"))
-            print("PASS: MariaDB, real PHP API, owner isolation, revisions, document export, recovery reenrollment and deletion")
+            call("system-backup",{"action":"export","passphrase":"synthetic password fixture"},"b",status=403)
+            keys.update(json.loads(fixture("backup-roundtrip")))
+            for x,y in (("b","e"),("e","b")):
+                assert call("user-data",who=x,query=query(x))[0]["payload"]["values"]["test"]==x
+                call("user-data",who=x,query=query(y),status=409)
+                own_doc={"kind":"pdfs","action":"get","key":"shared-key","owner":owner(x)}
+                assert base64.b64decode(call("user-documents",own_doc,x)[0]["record"]["binary"])==b"%PDF-1.4 fixture "+x.encode()+b"\x00\xff"
+                call("user-documents",{**own_doc,"owner":owner(y)},x,status=409)
+            print("PASS: encrypted backup roundtrip, restored binary PDFs and owner isolation for two accounts")
+            print(fixture("backup-unknown-schema"))
+            print(fixture("backup-target-guard"))
+            marker=temp/"webspace/immocheck-private/maintenance.active"
+            marker.write_text("test")
+            try:
+                assert call("maintenance-status")[0]["maintenance"] is True
+                call("user-data",who="b",query=query("b"),status=503)
+                call("request-code",{"email":"b@example.test"},status=503)
+                call("user-data",{"payload":{"values":{}},"revision":1},"b",query("b"),status=503)
+            finally:marker.unlink()
+            assert call("maintenance-status")[0]["maintenance"] is False
+            call("system-backup",{"action":"restore","passphrase":"synthetic password fixture","confirm":"RESTORE EMPTY DATABASE"},"b",status=403)
+            print(fixture("backup-current"))
+            print(fixture("backup-v2"))
+            print("PASS: maintenance blocks read/write/login; MariaDB, real PHP API, owner isolation, revisions, document export, recovery reenrollment and deletion")
         finally:
             proc.terminate();proc.wait(timeout=10)

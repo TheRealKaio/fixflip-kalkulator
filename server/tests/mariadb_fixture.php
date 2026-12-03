@@ -29,6 +29,88 @@ if(($argv[1]??'')==='seed'){
  $id=str_repeat('d',64);$code='12345678';
  nic_query($db,'INSERT INTO nic_challenges(id,user_id,code_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[$id,$owner,nic_hash($id.'|'.$code,$c),nic_now(600),nic_now()]);
  echo json_encode(['challenge'=>$id,'code'=>$code]);
+}elseif(($argv[1]??'')==='backup-roundtrip'){
+ // Disposable CI database only.
+ $owner=str_repeat('e',32);
+ nic_query($db,'INSERT INTO nic_users(id,email,first_name,last_name,role,verified_at,created_at) VALUES (?,?,?,?,?,?,?)',[$owner,'restore@example.test','Restore','Test','user',nic_now(),nic_now()]);
+ nic_query($db,'INSERT INTO nic_user_data(user_id,namespace,payload,revision,updated_at) VALUES (?,?,?,?,?)',[$owner,'settlement-state',nic_backup_json(['values'=>['test'=>'e']]),1,nic_now()]);
+ foreach(['b','e'] as $label){
+  nic_query($db,'INSERT INTO nic_user_documents(user_id,kind,document_key,metadata,binary_data,binary_field,mime_type,updated_at) VALUES (?,?,?,?,?,?,?,?)',[str_repeat($label,32),'pdfs','shared-key',nic_backup_json(['id'=>'shared-key']),"%PDF-1.4 fixture ".$label.chr(0).chr(255),'pdf','application/pdf',nic_now()]);
+ }
+ $snapshot=nic_backup_snapshot($db);$pass='synthetic backup test password';
+ $envelope=nic_backup_seal($snapshot,$pass);
+ if(nic_backup_open($envelope,$pass)!==$snapshot)throw new RuntimeException('Encrypted roundtrip mismatch');
+ try{nic_backup_open($envelope,'wrong password fixture');throw new RuntimeException('Wrong password accepted');}catch(InvalidArgumentException $expected){}
+ try{nic_backup_restore_empty($db,$snapshot);throw new RuntimeException('Nonempty restore accepted');}catch(RuntimeException $e){if($e->getMessage()!=='Restore target is not empty')throw $e;}
+ $db->exec('ALTER TABLE nic_user_data ADD COLUMN backup_probe VARCHAR(64) NULL');
+ $db->exec("UPDATE nic_user_data SET backup_probe='Unicode test field'");
+ try{nic_backup_validate($snapshot,nic_backup_schema($db));throw new RuntimeException('Old schema accepted');}catch(InvalidArgumentException $expected){}
+ $snapshot=nic_backup_snapshot($db);$schema=nic_backup_schema($db);
+ if(!in_array('backup_probe',array_column($schema['nic_user_data']['columns'],'COLUMN_NAME'),true))throw new RuntimeException('New column missing');
+ $db->exec('DELETE FROM nic_users');
+ foreach(['nic_settings','nic_audit','nic_statistics_daily','nic_media','nic_rate_limits'] as $table)$db->exec('DELETE FROM '.$table);
+ $restored=nic_backup_restore_empty($db,nic_backup_open(nic_backup_seal($snapshot,$pass),$pass));
+ if($restored!==nic_backup_validate($snapshot,$schema))throw new RuntimeException('Restore count mismatch');
+ if(nic_query($db,"SELECT backup_probe FROM nic_user_data WHERE user_id=?", [str_repeat('b',32)])->fetchColumn()!=='Unicode test field')throw new RuntimeException('New field lost');
+ if((int)nic_query($db,'SELECT COUNT(*) FROM nic_sessions')->fetchColumn()!==0)throw new RuntimeException('Old sessions restored');
+ foreach(['b','e'] as $label){
+  $owner=str_repeat($label,32);
+  $bytes=nic_query($db,'SELECT binary_data FROM nic_user_documents WHERE user_id=? AND kind=? AND document_key=?',[$owner,'pdfs','shared-key'])->fetchColumn();
+  if($bytes!=="%PDF-1.4 fixture ".$label.chr(0).chr(255))throw new RuntimeException('Restored PDF changed owner or bytes');
+  $token=str_repeat($label,64);$csrf=nic_hash('csrf|'.$token,$c);
+  nic_query($db,'INSERT INTO nic_sessions(token_hash,user_id,csrf_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[nic_hash('session|'.$token,$c),$owner,hash('sha256',$csrf),nic_now(3600),nic_now()]);
+ }
+ echo json_encode(['b'=>nic_hash('csrf|'.str_repeat('b',64),$c),'e'=>nic_hash('csrf|'.str_repeat('e',64),$c)]);
+}elseif(($argv[1]??'')==='maintenance-on'){
+ nic_maintenance_set(true);echo 'on';
+}elseif(($argv[1]??'')==='maintenance-off'){
+ nic_maintenance_set(false);echo 'off';
+}elseif(($argv[1]??'')==='backup-v2'){
+ $snapshot=nic_backup_snapshot($db);$pass='synthetic backup test password';
+ $envelope=nic_backup_pack($snapshot,$pass);
+ if(nic_backup_open($envelope,$pass)!==$snapshot)throw new RuntimeException('V2 roundtrip failed');
+ $large=['test'=>base64_encode(random_bytes(2500000))];$multi=nic_backup_pack($large,$pass);
+ if($multi['partsCount']<2||nic_backup_open($multi,$pass)!==$large)throw new RuntimeException('Multipart roundtrip failed');
+ $bad=$multi;[$bad['parts'][0],$bad['parts'][1]]=[$bad['parts'][1],$bad['parts'][0]];
+ try{nic_backup_open($bad,$pass);throw new RuntimeException('Reordered parts accepted');}catch(InvalidArgumentException $expected){}
+ $bad=$envelope;$bad['parts'][0]['tag']=base64_encode(random_bytes(16));
+ try{nic_backup_open($bad,$pass);throw new RuntimeException('Tampered part accepted');}catch(InvalidArgumentException $expected){}
+ $db->exec('ALTER TABLE nic_user_data ADD COLUMN backup_nullable VARCHAR(64) NULL');
+ $migrated=nic_backup_migrate($snapshot,nic_backup_schema($db));
+ if(!in_array('nic_user_data.backup_nullable',$migrated['migration']['columns'],true))throw new RuntimeException('Migration missing');
+ nic_backup_replace($db,$migrated);
+ $before=nic_backup_snapshot($db);
+ $db->exec("UPDATE nic_user_data SET backup_nullable='changed'");
+ $after=nic_backup_snapshot($db);
+ nic_maintenance_set(true);
+ try{
+  nic_restore_journal($before,$after,'synthetic.json');
+  if(nic_restore_resume_check($db)!=='committed')throw new RuntimeException('Resume committed detection failed');
+  nic_backup_replace($db,$before);
+  if(nic_restore_resume_check($db)!=='rolled-back')throw new RuntimeException('Resume rollback detection failed');
+  $db->exec("UPDATE nic_user_data SET backup_nullable='unexpected'");
+  try{nic_restore_resume_check($db);throw new LogicException('Ambiguous database accepted');}catch(RuntimeException $expected){}
+ }finally{if(is_file(nic_restore_journal_path()))unlink(nic_restore_journal_path());nic_maintenance_set(false);}
+ echo 'PASS: multipart encryption, reordered/tampered part rejection, nullable migration and interrupted restore verification';
+}elseif(($argv[1]??'')==='backup-current'){
+ $snapshot=nic_backup_snapshot($db);
+ $db->exec("UPDATE nic_user_data SET backup_probe='changed'");
+ nic_backup_replace($db,$snapshot);
+ if(nic_query($db,'SELECT backup_probe FROM nic_user_data LIMIT 1')->fetchColumn()!=='Unicode test field')throw new RuntimeException('Restore current failed');
+ if((int)nic_query($db,'SELECT COUNT(*) FROM nic_sessions')->fetchColumn()!==0)throw new RuntimeException('Old sessions remain');
+ echo 'PASS: replacement of existing database';
+}elseif(($argv[1]??'')==='backup-target-guard'){
+ foreach([null,$c['db'],array_replace($c['db'],['name'=>'nic_ci_other']),array_replace($c['db'],['user'=>'other_user'])] as $target){
+  try{nic_backup_target_config(array_replace($c,['backup_restore_db'=>$target]));throw new RuntimeException('Unsafe target accepted');}catch(InvalidArgumentException $expected){}
+ }
+ $target=array_replace($c['db'],['name'=>'nic_recovery','user'=>'nic_recovery_user']);
+ if(nic_backup_target_config(array_replace($c,['backup_restore_db'=>$target]))['db']!==$target)throw new RuntimeException('Valid target refused');
+ echo "PASS: missing, live and partially shared restore targets refused";
+}elseif(($argv[1]??'')==='backup-unknown-schema'){
+ $db->exec('CREATE TABLE nic_unclassified (id INT PRIMARY KEY) ENGINE=InnoDB');
+ try{nic_backup_snapshot($db);throw new LogicException('Unclassified table was silently ignored');}catch(RuntimeException $e){if(!str_contains($e->getMessage(),'Unclassified table'))throw $e;}
+ finally{$db->exec('DROP TABLE nic_unclassified');}
+ echo "PASS: unknown table blocks backup";
 }elseif(($argv[1]??'')==='check-delete'){
  foreach(['nic_users','nic_user_data','nic_user_documents','nic_sessions','nic_totp','nic_totp_reset_required','nic_challenges','nic_email_changes'] as $table){
   $key=$table==='nic_users'?'id':'user_id';

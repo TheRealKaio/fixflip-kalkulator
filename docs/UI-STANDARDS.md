@@ -582,3 +582,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 
 - Alle intern erzeugten PDF-Dokumente: A4 Hochformat, 10 mm links und rechts, 12 mm oben und unten; Inhaltsfläche 190 × 273 mm. Vorschau, Druck und Download folgen demselben Standard. Externe Anlagen behalten ihre Originalseiten.
 - Die Vermieter-Gesamtübersicht beginnt jeden Mietabschnitt und den abschließenden Vermieterteil auf einer neuen Seite mit vollständigem Betriebskosten-Header. Überlange Tabellen dürfen auf Folgeseiten weiterlaufen. Die Verteilungsangaben zeigen Bezeichnung: Wert nebeneinander. Fußzeile über die gesamte Inhaltsbreite, keine Prüfvorschau- oder Rundungsrest-Hinweise.
+
+## Portrait: Konto- und Authentifizierungsdialoge
+
+Bei schmaler Portrait-Ansicht (bis 700 CSS-Pixel) stehen textbeschriftete Dialogaktionen grundsätzlich in einer Spalte über die verfügbare Breite; 12 px Abstand, Mindesthöhe 46 px, zentrale Schrift-, Farb- und Radius-Tokens. In breiteren Ansichten dürfen Aktionen mit ausreichendem Platz umbrechen. Kompakte Symbolleisten bleiben davon unberührt. Tastaturfokus bleibt sichtbar, Pointer-Fokus erzeugt bei Kontosymbol und Dialogaktionen keinen zusätzlichen Rahmen. Selbstlöschung ausschließlich für normale Nutzer in allen Kontoansichten; serverseitiger Rollenschutz bleibt verbindlich. Diese Regeln sind auch bei zukünftigen Dialogen anzuwenden.

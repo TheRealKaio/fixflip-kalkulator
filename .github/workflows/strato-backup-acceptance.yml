@@ -1,0 +1,37 @@
+name: STRATO praktische Abnahme (ohne Live-Import)
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - '.github/workflows/strato-backup-acceptance.yml'
+      - 'scripts/strato_backup_acceptance.py'
+permissions:
+  contents: read
+concurrency:
+  group: strato-production-v2
+  cancel-in-progress: false
+jobs:
+  acceptance:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: strato-production
+    steps:
+      - uses: actions/checkout@v6
+      - name: Syntax and existing regression checks
+        run: |
+          php -l server/webspace/immocheck-private/app.php
+          python -m py_compile scripts/strato_backup_acceptance.py
+          node server/tests/run.cjs
+      - name: Install SFTP client
+        run: python -m pip install --disable-pip-version-check paramiko==5.1.0
+      - name: Verify PHP, private storage, locks, encryption and database schema on STRATO
+        env:
+          STRATO_SFTP_HOST: ${{ secrets.STRATO_SFTP_HOST }}
+          STRATO_SFTP_USER: ${{ secrets.STRATO_SFTP_USER }}
+          STRATO_SFTP_PASSWORD: ${{ secrets.STRATO_SFTP_PASSWORD }}
+          STRATO_SFTP_FINGERPRINT: ${{ secrets.STRATO_SFTP_FINGERPRINT }}
+          STRATO_SFTP_ROOT: ${{ vars.STRATO_SFTP_ROOT || '/immocheck-web' }}
+          STRATO_OPERATION_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: python scripts/strato_backup_acceptance.py

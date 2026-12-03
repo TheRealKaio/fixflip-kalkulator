@@ -33,7 +33,7 @@ function environment(enabled,role='admin',totp=false){
  const off=environment(false);assert.equal(await off.A.init(),false);assert.equal(await off.A.authorize('pdfDownload'),true);assert.equal(off.calls.length,0);
  await assert.rejects(off.A.uploadMedia(null,'00000000-0000-4000-8000-000000000000'),/Medienuploads sind in dieser Vorschau deaktiviert/);assert.equal(off.calls.length,0,'disabled preview must never transmit media to the production API');
  const normal=environment(true,'user');assert.equal(await normal.A.requireAdmin(),false);assert.equal(normal.calls.filter(x=>x.route==='settings').length,0);
- const admin=environment(true);await admin.A.init();assert.equal(await admin.A.requireAdmin(),true);await admin.A.loadSettings();
+ const admin=environment(true);await admin.A.init();await assert.rejects(admin.A.deleteOwn(),/Administratorkonten/);assert(!admin.calls.some(x=>x.route==='delete-own-account'),'admin self deletion must never reach API');assert.equal(await admin.A.requireAdmin(),true);await admin.A.loadSettings();
  const content=JSON.parse(JSON.stringify(admin.settings.content));
  for(const [key,entry] of Object.entries(content)){
   entry.headerTitle='Titel '+key;
@@ -61,3 +61,6 @@ function environment(enabled,role='admin',totp=false){
 
 // Local QR encoder: no third-party service or network calls for secret handling.
 {const qrContext={window:{}};vm.runInNewContext(fs.readFileSync('assets/nic-totp-qr.js','utf8'),qrContext);const qr=qrContext.window.NICTotpQR;const uri=qr.uri('JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP');assert(uri.startsWith('otpauth://totp/'));const matrix=qr.matrix(uri);assert(matrix.length>=21&&matrix.every(row=>row.length===matrix.length&&row.every(value=>typeof value==='boolean')));assert.throws(()=>qr.uri('invalid'));assert(fs.existsSync(site+'/nic-totp-qr.js'));}
+
+// Verify role restrictions on both personal account surfaces and central portrait layout.
+{const profile=fs.readFileSync('assets/user-data.js','utf8'),markup=fs.readFileSync('assets/user-data.html','utf8');assert(profile.includes("choice.closest('.delete-account-choice').hidden=!canDelete"));assert(markup.includes('class="delete-account-choice" hidden'));assert(source.includes("if(user.role==='user'){const remove="));assert(source.includes('.nic-auth-dialog > :is(button,a.nic-auth-button){display:flex;width:100%;margin:12px 0 0}'));assert(source.includes('.nic-pointer-focus #nicAccountLink:focus'));}

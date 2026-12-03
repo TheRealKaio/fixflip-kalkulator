@@ -311,6 +311,328 @@ function nic_require_fresh_totp(PDO $db,array $c,array $user,mixed $code,bool $m
     if($step===null){$db->rollBack();nic_fail('Bitte einen neuen Authenticator-Code eingeben.',403);}
     nic_query($db,'UPDATE nic_totp SET last_step=? WHERE user_id=?',[$step,$user['id']]);$db->commit();
 }
+
+function nic_backup_identifier(string $name): string {
+    if(!preg_match('/^[a-zA-Z_][a-zA-Z0-9_]{0,63}$/D',$name))throw new RuntimeException('Invalid identifier');
+    return chr(96).$name.chr(96);
+}
+function nic_backup_json(mixed $v): string {
+    return json_encode($v,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+}
+function nic_backup_schema(PDO $db): array {
+    $classes=['nic_users'=>'data','nic_settings'=>'data','nic_audit'=>'data','nic_statistics_daily'=>'data','nic_media'=>'data','nic_user_data'=>'data','nic_user_documents'=>'data','nic_totp'=>'security','nic_totp_reset_required'=>'security','nic_sessions'=>'temporary','nic_challenges'=>'temporary','nic_rate_limits'=>'temporary','nic_email_changes'=>'temporary'];
+    $out=[];
+    foreach(nic_query($db,"SELECT TABLE_NAME,ENGINE,TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME")->fetchAll(PDO::FETCH_ASSOC) as $row){
+        $name=$row['TABLE_NAME'];
+        if(!isset($classes[$name])||$row['ENGINE']!=='InnoDB')throw new RuntimeException('Unclassified table: '.$name);
+        nic_backup_identifier($name);
+        $columns=nic_query($db,'SELECT COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT,EXTRA,CHARACTER_SET_NAME,COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? ORDER BY ORDINAL_POSITION',[$name])->fetchAll(PDO::FETCH_ASSOC);
+        $keys=nic_query($db,'SELECT CONSTRAINT_NAME,COLUMN_NAME,ORDINAL_POSITION,REFERENCED_TABLE_NAME,REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? ORDER BY CONSTRAINT_NAME,ORDINAL_POSITION',[$name])->fetchAll(PDO::FETCH_ASSOC);
+        foreach($columns as $col){nic_backup_identifier($col['COLUMN_NAME']);if(str_contains(strtolower($col['EXTRA']),'generated'))throw new RuntimeException('Generated column needs migration');}
+        $refs=nic_query($db,'SELECT CONSTRAINT_NAME,UPDATE_RULE,DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME=? ORDER BY CONSTRAINT_NAME',[$name])->fetchAll(PDO::FETCH_ASSOC);
+        $indexes=nic_query($db,'SELECT INDEX_NAME,NON_UNIQUE,SEQ_IN_INDEX,COLUMN_NAME,SUB_PART,INDEX_TYPE FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? ORDER BY INDEX_NAME,SEQ_IN_INDEX',[$name])->fetchAll(PDO::FETCH_ASSOC);
+        $out[$name]=['class'=>$classes[$name],'collation'=>$row['TABLE_COLLATION'],'columns'=>$columns,'keys'=>$keys,'references'=>$refs,'indexes'=>$indexes];
+    }
+    if(array_diff_key($classes,$out))throw new RuntimeException('Incomplete schema');
+    return $out;
+}
+function nic_backup_init(PDO $db): void {
+    foreach(nic_schema_statements(file_get_contents(__DIR__.'/schema.sql')) as $sql)$db->exec($sql);
+    nic_email_change_table($db);
+}
+function nic_backup_rows(PDO $db,string $name,array $spec,int &$bytes): array {
+    $cols=array_column($spec['columns'],'COLUMN_NAME');$pk=[];
+    foreach($spec['keys'] as $key)if($key['CONSTRAINT_NAME']==='PRIMARY')$pk[]=nic_backup_identifier($key['COLUMN_NAME']);
+    if(!$pk)throw new RuntimeException('Missing primary key');
+    $stmt=nic_query($db,'SELECT '.implode(',',array_map('nic_backup_identifier',$cols)).' FROM '.nic_backup_identifier($name).' ORDER BY '.implode(',',$pk));
+    $rows=[];
+    while($row=$stmt->fetch(PDO::FETCH_NUM)){
+        $row=array_map(static fn($v)=>$v===null?null:base64_encode((string)$v),$row);
+        $bytes+=strlen(nic_backup_json($row));
+        if($bytes>64000000)throw new RuntimeException('Backup exceeds single-file limit; no partial backup');
+        $rows[]=$row;
+    }
+    return $rows;
+}
+function nic_backup_snapshot(PDO $db): array {
+    nic_backup_init($db);$schema=nic_backup_schema($db);$tables=[];$bytes=0;
+    $db->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');$db->beginTransaction();
+    try{
+        foreach($schema as $name=>$spec){
+            if($spec['class']==='temporary')continue;
+            $rows=nic_backup_rows($db,$name,$spec,$bytes);
+            $tables[$name]=['rows'=>$rows,'count'=>count($rows),'sha256'=>hash('sha256',nic_backup_json($rows))];
+        }
+        if(nic_backup_schema($db)!==$schema)throw new RuntimeException('Schema changed');
+        $db->commit();
+    }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+    return ['format'=>'nic-system-snapshot-v1','createdAt'=>gmdate('c'),'schema'=>$schema,'schemaHash'=>hash('sha256',nic_backup_json($schema)),'tables'=>$tables];
+}
+function nic_backup_key(string $password,string $salt): string {
+    if(strlen($password)<16||strlen($password)>512)throw new InvalidArgumentException('Sicherungspassphrase: mindestens 16 Zeichen.');
+    return hash_pbkdf2('sha256',$password,$salt,600000,32,true);
+}
+function nic_backup_pack(array $snapshot,string $password): array {
+    $json=nic_backup_json($snapshot);$salt=random_bytes(16);$key=nic_backup_key($password,$salt);
+    if(strlen($json)>72000000)throw new RuntimeException('Snapshot exceeds supported size');
+    $packed=gzencode($json,6);if($packed===false)throw new RuntimeException('Compression failed');
+    $size=1048576;$total=(int)ceil(strlen($packed)/$size);$parts=[];
+    $header=['format'=>'nic-system-backup-v2','salt'=>base64_encode($salt),'partsCount'=>$total,'plainBytes'=>strlen($json),'plainHash'=>hash('sha256',$json)];
+    $aad=nic_backup_json($header);
+    for($n=0;$n<$total;$n++){
+        $iv=random_bytes(12);$tag='';
+        $cipher=openssl_encrypt(substr($packed,$n*$size,$size),'aes-256-gcm',$key,OPENSSL_RAW_DATA,$iv,$tag,$aad.'|'.$n,16);
+        if($cipher===false)throw new RuntimeException('Encryption failed');
+        $parts[]=['iv'=>base64_encode($iv),'tag'=>base64_encode($tag),'ciphertext'=>base64_encode($cipher)];
+    }
+    return $header+['parts'=>$parts];
+}
+function nic_backup_unpack(array $envelope,string $password): array {
+    $header=[];foreach(['format','salt','partsCount','plainBytes','plainHash'] as $name)$header[$name]=$envelope[$name]??null;
+    $salt=is_string($header['salt'])?base64_decode($header['salt'],true):false;
+    $parts=$envelope['parts']??null;$total=$header['partsCount'];$length=$header['plainBytes'];
+    if($salt===false||strlen($salt)!==16||!is_int($total)||$total<1||$total>80||!is_int($length)||$length<1||$length>72000000||!is_string($header['plainHash'])||!preg_match('/^[a-f0-9]{64}$/D',$header['plainHash'])||!is_array($parts)||!array_is_list($parts)||count($parts)!==$total)throw new InvalidArgumentException('Ungültige mehrteilige Sicherung.');
+    $key=nic_backup_key($password,$salt);$aad=nic_backup_json($header);$packed='';
+    foreach($parts as $n=>$part){
+        if(!is_array($part))throw new InvalidArgumentException('Ungültiger Sicherungsteil.');
+        $fields=[];
+        foreach(['iv','tag','ciphertext'] as $name){
+            $v=$part[$name]??null;
+            if(!is_string($v)||strlen($v)>1400000||($decoded=base64_decode($v,true))===false)throw new InvalidArgumentException('Ungültiger Sicherungsteil.');
+            $fields[$name]=$decoded;
+        }
+        if(strlen($fields['iv'])!==12||strlen($fields['tag'])!==16||strlen($fields['ciphertext'])>1048576)throw new InvalidArgumentException('Ungültiger Sicherungsteil.');
+        $chunk=openssl_decrypt($fields['ciphertext'],'aes-256-gcm',$key,OPENSSL_RAW_DATA,$fields['iv'],$fields['tag'],$aad.'|'.$n);
+        if($chunk===false)throw new InvalidArgumentException('Sicherungsteil beschädigt oder Passphrase falsch.');
+        $packed.=$chunk;
+    }
+    $json=@gzdecode($packed,$length+1);
+    if($json===false||strlen($json)!==$length||!hash_equals($header['plainHash'],hash('sha256',$json)))throw new InvalidArgumentException('Sicherung unvollständig oder beschädigt.');
+    $snapshot=json_decode($json,true,64,JSON_THROW_ON_ERROR);
+    if(!is_array($snapshot))throw new InvalidArgumentException('Ungültige Sicherung.');
+    return $snapshot;
+}
+function nic_backup_seal(array $snapshot,string $password): array {
+    $salt=random_bytes(16);$iv=random_bytes(12);$tag='';
+    $cipher=openssl_encrypt(nic_backup_json($snapshot),'aes-256-gcm',nic_backup_key($password,$salt),OPENSSL_RAW_DATA,$iv,$tag,'nic-system-backup-v1',16);
+    if($cipher===false)throw new RuntimeException('Encryption failed');
+    return ['format'=>'nic-system-backup-v1','salt'=>base64_encode($salt),'iv'=>base64_encode($iv),'tag'=>base64_encode($tag),'ciphertext'=>base64_encode($cipher)];
+}
+function nic_backup_open(array $envelope,string $password): array {
+    if(($envelope['format']??null)==='nic-system-backup-v2')return nic_backup_unpack($envelope,$password);
+    if(($envelope['format']??null)!=='nic-system-backup-v1')throw new InvalidArgumentException('Unbekanntes Sicherungsformat.');
+    $parts=[];
+    foreach(['salt','iv','tag','ciphertext'] as $key){
+        $v=$envelope[$key]??null;
+        if(!is_string($v)||strlen($v)>36000000||($decoded=base64_decode($v,true))===false)throw new InvalidArgumentException('Ungültige Sicherung.');
+        $parts[$key]=$decoded;
+    }
+    if(strlen($parts['salt'])!==16||strlen($parts['iv'])!==12||strlen($parts['tag'])!==16)throw new InvalidArgumentException('Ungültige Verschlüsselungsdaten.');
+    $plain=openssl_decrypt($parts['ciphertext'],'aes-256-gcm',nic_backup_key($password,$parts['salt']),OPENSSL_RAW_DATA,$parts['iv'],$parts['tag'],'nic-system-backup-v1');
+    if($plain===false)throw new InvalidArgumentException('Sicherung beschädigt oder Passphrase falsch.');
+    $snapshot=json_decode($plain,true,64,JSON_THROW_ON_ERROR);
+    if(!is_array($snapshot))throw new InvalidArgumentException('Ungültige Sicherung.');
+    return $snapshot;
+}
+function nic_backup_validate(array $snapshot,array $schema): array {
+    if(($snapshot['format']??null)!=='nic-system-snapshot-v1'||($snapshot['schema']??null)!==$schema||($snapshot['schemaHash']??null)!==hash('sha256',nic_backup_json($schema)))throw new InvalidArgumentException('Datenbankschema inkompatibel. Migration erforderlich.');
+    $required=array_filter($schema,static fn($s)=>$s['class']!=='temporary');
+    $tables=$snapshot['tables']??null;
+    if(!is_array($tables)||array_diff_key($required,$tables)||array_diff_key($tables,$required))throw new InvalidArgumentException('Unvollständige Sicherung.');
+    $counts=[];
+    foreach($required as $name=>$spec){
+        $table=$tables[$name];$rows=$table['rows']??null;
+        if(!is_array($rows)||!array_is_list($rows)||($table['count']??null)!==count($rows)||($table['sha256']??null)!==hash('sha256',nic_backup_json($rows)))throw new InvalidArgumentException('Integritätsprüfung fehlgeschlagen: '.$name);
+        foreach($rows as $row){
+            if(!is_array($row)||!array_is_list($row)||count($row)!==count($spec['columns']))throw new InvalidArgumentException('Unvollständige Datenzeile.');
+            foreach($row as $value)if($value!==null&&(!is_string($value)||base64_decode($value,true)===false))throw new InvalidArgumentException('Ungültige Datenzeile.');
+        }
+        $counts[$name]=count($rows);
+    }
+    return $counts;
+}
+function nic_backup_migrate(array $snapshot,array $target): array {
+    $source=$snapshot['schema']??null;
+    if(!is_array($source))throw new InvalidArgumentException('Quellschema fehlt.');
+    nic_backup_validate($snapshot,$source);
+    if($source===$target)return $snapshot;
+    if(array_keys($source)!==array_keys($target))throw new InvalidArgumentException('Tabellenänderung benötigt eine explizite Migration.');
+    $changed=[];
+    foreach($target as $name=>$spec){
+        $old=$source[$name];$oldColumns=$old['columns'];$newColumns=$spec['columns'];
+        unset($old['columns']);$without=$spec;unset($without['columns']);
+        if($old!==$without)throw new InvalidArgumentException('Schlüssel- oder Strukturänderung benötigt eine explizite Migration.');
+        $oldMap=array_column($oldColumns,null,'COLUMN_NAME');$newMap=array_column($newColumns,null,'COLUMN_NAME');
+        foreach($oldMap as $column=>$definition)if(($newMap[$column]??null)!==$definition)throw new InvalidArgumentException('Spaltenänderung benötigt eine explizite Migration.');
+        foreach(array_diff_key($newMap,$oldMap) as $column=>$definition){
+            if($definition['IS_NULLABLE']!=='YES'||!in_array($definition['COLUMN_DEFAULT'],[null,'NULL'],true)||$definition['EXTRA']!=='')throw new InvalidArgumentException('Neue Pflichtspalte benötigt eine explizite Migration.');
+            $changed[]=$name.'.'.$column;
+        }
+        if($spec['class']==='temporary')continue;
+        $indices=array_flip(array_keys($oldMap));$rows=[];
+        foreach($snapshot['tables'][$name]['rows'] as $row){
+            $next=[];foreach(array_keys($newMap) as $column)$next[]=array_key_exists($column,$indices)?$row[$indices[$column]]:null;
+            $rows[]=$next;
+        }
+        $snapshot['tables'][$name]=['rows'=>$rows,'count'=>count($rows),'sha256'=>hash('sha256',nic_backup_json($rows))];
+    }
+    $snapshot['schema']=$target;$snapshot['schemaHash']=hash('sha256',nic_backup_json($target));
+    $snapshot['migration']=['version'=>'nullable-additions-v1','columns'=>$changed];
+    nic_backup_validate($snapshot,$target);
+    return $snapshot;
+}
+function nic_backup_restore_empty(PDO $db,array $snapshot): array {
+    nic_backup_init($db);$schema=nic_backup_schema($db);$counts=nic_backup_validate($snapshot,$schema);
+    foreach($schema as $name=>$spec)if((int)nic_query($db,'SELECT COUNT(*) FROM '.nic_backup_identifier($name))->fetchColumn()!==0)throw new RuntimeException('Restore target is not empty');
+    $remaining=array_keys($counts);$ordered=[];
+    while($remaining){
+        $progress=false;
+        foreach($remaining as $name){
+            $parents=array_filter(array_column($schema[$name]['keys'],'REFERENCED_TABLE_NAME'));
+            if(array_diff($parents,$ordered))continue;
+            $ordered[]=$name;$remaining=array_values(array_diff($remaining,[$name]));$progress=true;
+        }
+        if(!$progress)throw new RuntimeException('Unsupported foreign key dependency');
+    }
+    $db->beginTransaction();
+    try{
+        foreach($ordered as $name){
+            $cols=array_column($schema[$name]['columns'],'COLUMN_NAME');
+            $sql='INSERT INTO '.nic_backup_identifier($name).' ('.implode(',',array_map('nic_backup_identifier',$cols)).') VALUES ('.implode(',',array_fill(0,count($cols),'?')).')';
+            foreach($snapshot['tables'][$name]['rows'] as $row)nic_query($db,$sql,array_map(static fn($v)=>$v===null?null:base64_decode($v,true),$row));
+        }
+        $bytes=0;
+        foreach($ordered as $name){
+            $rows=nic_backup_rows($db,$name,$schema[$name],$bytes);
+            if(count($rows)!==$counts[$name]||hash('sha256',nic_backup_json($rows))!==$snapshot['tables'][$name]['sha256'])throw new RuntimeException('Restore byte verification failed');
+        }
+        $db->commit();
+    }catch(Throwable $e){$db->rollBack();throw $e;}
+    return $counts;
+}
+
+// Restore destination is supplied exclusively by protected server configuration.
+function nic_backup_target_config(array $c): array {
+    $target=$c['backup_restore_db']??null;
+    if(!is_array($target))throw new InvalidArgumentException('Separate Wiederherstellungsdatenbank ist noch nicht eingerichtet.');
+    foreach(['host','name','user','password'] as $key)if(!is_string($target[$key]??null)||$target[$key]==='')throw new InvalidArgumentException('Wiederherstellungsdatenbank unvollständig konfiguriert.');
+    // Different names and credentials are required even across different hosts.
+    if(strcasecmp($target['name'],$c['db']['name'])===0||strcasecmp($target['user'],$c['db']['user'])===0)throw new InvalidArgumentException('Produktivdatenbank und Wiederherstellungsziel müssen getrennt sein.');
+    return array_replace($c,['db'=>$target]);
+}
+function nic_backup_target(PDO $live,array $c): PDO {
+    $targetConfig=nic_backup_target_config($c);
+    $target=nic_db($targetConfig);
+    $GLOBALS['nic_db']=$live;
+    if(nic_query($target,'SELECT DATABASE()')->fetchColumn()!==$targetConfig['db']['name'])throw new RuntimeException('Unexpected restore database');
+    return $target;
+}
+function nic_backup_restore_isolated(PDO $live,array $c,array $snapshot): array {
+    $target=nic_backup_target($live,$c);
+    $lock='nic_restore_'.substr(hash('sha256',$c['backup_restore_db']['name']),0,40);
+    if((int)nic_query($target,'SELECT GET_LOCK(?,0)',[$lock])->fetchColumn()!==1)throw new RuntimeException('Restore already running');
+    try{return nic_backup_restore_empty($target,$snapshot);}
+    finally{nic_query($target,'SELECT RELEASE_LOCK(?)',[$lock]);}
+}
+function nic_backup_restore_proof(array $c,array $admin,array $backup,int $expires): string {
+    return nic_hash('restore|'.$admin['id'].'|'.$_COOKIE['__Host-nic_session'].'|'.$expires.'|'.hash('sha256',nic_backup_json($backup)).'|'.hash('sha256',nic_backup_json($c['backup_restore_db']??null)),$c);
+}
+
+
+function nic_maintenance_path(): string {return __DIR__.'/maintenance.active';}
+function nic_maintenance_active(): bool {clearstatcache(true,nic_maintenance_path());return is_file(nic_maintenance_path());}
+function nic_maintenance_set(bool $active): void {
+    if($active){
+        if(file_put_contents(nic_maintenance_path(),gmdate('c'),LOCK_EX)===false)throw new RuntimeException('Cannot enable maintenance');
+        chmod(nic_maintenance_path(),0600);
+    }elseif(nic_maintenance_active()&&!unlink(nic_maintenance_path()))throw new RuntimeException('Cannot end maintenance');
+}
+function nic_maintenance_lock(bool $exclusive=false) {
+    $lock=fopen(__DIR__.'/maintenance.lock','c');
+    if($lock===false)throw new RuntimeException('Maintenance lock unavailable');
+    if(!flock($lock,($exclusive?LOCK_EX:LOCK_SH)|LOCK_NB)){fclose($lock);return false;}
+    return $lock;
+}
+function nic_maintenance_reply(): never {
+    header('Retry-After: 30');
+    nic_reply(['error'=>'Wartungsarbeiten. Bitte versuche es später erneut.','maintenance'=>true],503);
+}
+function nic_backup_save_recovery(array $snapshot,string $pass): string {
+    $dir=__DIR__.'/recovery-backups';
+    if(!is_dir($dir)&&!mkdir($dir,0700))throw new RuntimeException('Recovery directory unavailable');
+    $path=$dir.'/before-restore-'.gmdate('Ymd-His').'-'.bin2hex(random_bytes(8)).'.json';
+    $json=nic_backup_json(nic_backup_pack($snapshot,$pass));
+    $file=fopen($path,'xb');
+    if(!$file)throw new RuntimeException('Recovery file unavailable');
+    try{
+        if(!chmod($path,0600)||fwrite($file,$json)!==strlen($json)||!fflush($file))throw new RuntimeException('Recovery write failed');
+        if(function_exists('fsync')&&!fsync($file))throw new RuntimeException('Recovery sync failed');
+    }catch(Throwable $e){fclose($file);unlink($path);throw $e;}
+    fclose($file);
+    $read=file_get_contents($path);
+    if($read===false||!hash_equals(hash('sha256',$json),hash('sha256',$read)))throw new RuntimeException('Recovery verification failed');
+    return basename($path);
+}
+function nic_restore_journal_path(): string {return __DIR__.'/restore-pending.json';}
+function nic_restore_fingerprint(array $snapshot): string {
+    $tables=$snapshot['tables'];
+    unset($tables['nic_audit']);
+    return hash('sha256',nic_backup_json([$snapshot['schemaHash'],array_map(static fn($v)=>[$v['count'],$v['sha256']],$tables)]));
+}
+function nic_restore_journal(array $before,array $after,string $recovery): void {
+    $path=nic_restore_journal_path();$tmp=$path.'.'.bin2hex(random_bytes(6));
+    $json=nic_backup_json(['before'=>nic_restore_fingerprint($before),'after'=>nic_restore_fingerprint($after),'recovery'=>$recovery,'createdAt'=>gmdate('c')]);
+    if(file_put_contents($tmp,$json,LOCK_EX)!==strlen($json)||!chmod($tmp,0600)||!rename($tmp,$path))throw new RuntimeException('Restore journal unavailable');
+}
+function nic_restore_resume_check(PDO $db): string {
+    $path=nic_restore_journal_path();
+    if(!is_file($path))throw new RuntimeException('No interrupted restore journal');
+    $journal=json_decode(file_get_contents($path),true,16,JSON_THROW_ON_ERROR);
+    $fingerprint=nic_restore_fingerprint(nic_backup_snapshot($db));
+    if(hash_equals($journal['after'],$fingerprint))return 'committed';
+    if(hash_equals($journal['before'],$fingerprint))return 'rolled-back';
+    throw new RuntimeException('Database differs from both verified states; keep maintenance active');
+}
+function nic_backup_assert_admin(array $snapshot,string $owner): void {
+    $cols=array_column($snapshot['schema']['nic_users']['columns'],'COLUMN_NAME');
+    $found=false;
+    foreach($snapshot['tables']['nic_users']['rows'] as $row){
+        $v=array_combine($cols,array_map(static fn($v)=>$v===null?null:base64_decode($v,true),$row));
+        if($v['id']===$owner&&$v['role']==='admin'&&$v['status']==='active'&&$v['verified_at']!==null)$found=true;
+    }
+    if(!$found)throw new InvalidArgumentException('Das aktive Administratorkonto fehlt in der Sicherung.');
+}
+function nic_backup_replace(PDO $db,array $snapshot): array {
+    $schema=nic_backup_schema($db);$counts=nic_backup_validate($snapshot,$schema);
+    $ordered=[];$remaining=array_keys($counts);
+    while($remaining){
+        $progress=false;
+        foreach($remaining as $name){
+            $parents=array_filter(array_column($schema[$name]['keys'],'REFERENCED_TABLE_NAME'));
+            if(array_diff($parents,$ordered))continue;
+            $ordered[]=$name;$remaining=array_values(array_diff($remaining,[$name]));$progress=true;
+        }
+        if(!$progress)throw new RuntimeException('Unsupported foreign key dependency');
+    }
+    $db->beginTransaction();
+    try{
+        foreach($schema as $name=>$spec)if($spec['class']==='temporary')$db->exec('DELETE FROM '.nic_backup_identifier($name));
+        foreach(array_reverse($ordered) as $name)$db->exec('DELETE FROM '.nic_backup_identifier($name));
+        foreach($ordered as $name){
+            $cols=array_column($schema[$name]['columns'],'COLUMN_NAME');
+            $sql='INSERT INTO '.nic_backup_identifier($name).' ('.implode(',',array_map('nic_backup_identifier',$cols)).') VALUES ('.implode(',',array_fill(0,count($cols),'?')).')';
+            foreach($snapshot['tables'][$name]['rows'] as $row)nic_query($db,$sql,array_map(static fn($v)=>$v===null?null:base64_decode($v,true),$row));
+        }
+        $bytes=0;
+        foreach($ordered as $name){
+            $rows=nic_backup_rows($db,$name,$schema[$name],$bytes);
+            if(count($rows)!==$counts[$name]||hash('sha256',nic_backup_json($rows))!==$snapshot['tables'][$name]['sha256'])throw new RuntimeException('Restore byte verification failed');
+        }
+        $db->commit();
+    }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+    return $counts;
+}
+
 function nic_run(): void {
     $c = nic_config();
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -332,13 +654,82 @@ function nic_run(): void {
     $input = [];
     if ($method === 'POST' && $route !== 'media-upload') {
         if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json')) nic_fail('JSON erforderlich.', 415);
-        $maxBody = $route === 'user-documents' ? 24000000 : ($route === 'settlement-send' ? 15000000 : 4000000);
+        $maxBody = $route === 'system-backup' ? 38000000 : ($route === 'user-documents' ? 24000000 : ($route === 'settlement-send' ? 15000000 : 4000000));
         $body = file_get_contents('php://input', false, null, 0, $maxBody + 1);
         if ($body === false || strlen($body)>$maxBody) nic_fail('Anfrage zu groß.', 413);
         try { $input = json_decode($body, true, $route==='user-data'?64:16, JSON_THROW_ON_ERROR); } catch (JsonException) { nic_fail('Ungültige JSON-Anfrage.'); }
         if (!is_array($input)) nic_fail('Ungültige Anfrage.');
     }
+    if($route==='maintenance-status'&&$method==='GET')nic_reply(['maintenance'=>nic_maintenance_active()]);
+    $maintenanceControl=$route==='maintenance-control'&&$method==='POST';
+    $restoring=$route==='system-backup'&&$method==='POST'&&($input['action']??null)==='restore';
+    if(nic_maintenance_active()&&!$maintenanceControl&&!$restoring)nic_maintenance_reply();
+    $maintenanceLock=nic_maintenance_lock($maintenanceControl||$restoring);
+    if($maintenanceLock===false)nic_maintenance_reply();
+    register_shutdown_function(static function()use($maintenanceLock){flock($maintenanceLock,LOCK_UN);fclose($maintenanceLock);});
+    if(nic_maintenance_active()&&!$maintenanceControl&&!$restoring)nic_maintenance_reply();
     $db = nic_db($c);
+    if($maintenanceControl){
+        if(is_file(nic_restore_journal_path()))nic_fail('Unterbrochene Wiederherstellung: geschützte Serverprüfung erforderlich.',409);
+        $admin=nic_admin($db,$c);
+        nic_require_fresh_totp($db,$c,$admin,$input['secondFactor']??null,true);
+        if(!is_bool($input['active']??null))nic_fail('Ungültiger Wartungsstatus.');
+        if(!$input['active']&&is_file(nic_restore_journal_path()))nic_fail('Unterbrochene Wiederherstellung: geschützte Serverprüfung erforderlich.',409);
+        nic_maintenance_set($input['active']);
+        nic_audit($db,$admin['id'],$input['active']?'maintenance-start':'maintenance-end');
+        nic_reply(['ok'=>true,'maintenance'=>nic_maintenance_active()]);
+    }
+    if($route==='system-backup'&&$method==='POST'){
+        if(is_file(nic_restore_journal_path()))nic_fail('Unterbrochene Wiederherstellung: geschützte Serverprüfung erforderlich.',409);
+        $admin=nic_admin($db,$c);
+        nic_limit($db,$c,'system-backup',$admin['id'],3600,6);
+        nic_require_fresh_totp($db,$c,$admin,$input['secondFactor']??null,true);
+        $pass=$input['passphrase']??null;
+        if(!is_string($pass)||strlen($pass)<16||strlen($pass)>512)nic_fail('Sicherungspassphrase: mindestens 16 Zeichen.');
+        try{
+            if(($input['action']??null)==='export'){
+                $envelope=nic_backup_pack(nic_backup_snapshot($db),$pass);
+                nic_audit($db,$admin['id'],'system-backup-export');
+                nic_reply(['backup'=>$envelope]);
+            }
+            if(($input['action']??null)==='validate'){
+                if(!is_array($input['backup']??null))nic_fail('Sicherungsdatei fehlt.');
+                nic_backup_init($db);
+                $snapshot=nic_backup_migrate(nic_backup_open($input['backup'],$pass),nic_backup_schema($db));
+                $counts=nic_backup_validate($snapshot,nic_backup_schema($db));
+                nic_audit($db,$admin['id'],'system-backup-validate');
+                nic_backup_assert_admin($snapshot,$admin['id']);
+                $available=true;$expires=time()+600;$proof=nic_backup_restore_proof($c,$admin,$input['backup'],$expires);
+                nic_reply(['ok'=>true,'counts'=>$counts,'restoreRequiresEmptyTarget'=>false,'restoreAvailable'=>$available,'expires'=>$expires,'proof'=>$proof,'migration'=>$snapshot['migration']??null]);
+            }
+            if(($input['action']??null)==='restore'){
+                $backup=$input['backup']??null;$expires=$input['expires']??null;$proof=$input['proof']??null;
+                if(($input['confirm']??null)!=='RESTORE CURRENT DATABASE'||!is_array($backup)||!is_int($expires)||$expires<time()||$expires>time()+600||!is_string($proof)||!hash_equals(nic_backup_restore_proof($c,$admin,$backup,$expires),$proof))nic_fail('Bitte Sicherungsdatei erneut prüfen und Wiederherstellung bestätigen.',403);
+                $snapshot=nic_backup_open($backup,$pass);
+                nic_backup_init($db);
+                $snapshot=nic_backup_migrate($snapshot,nic_backup_schema($db));
+                nic_backup_assert_admin($snapshot,$admin['id']);
+                // Never reintroduce deleted accounts or silently discard current accounts.
+                $ids=array_column($snapshot['schema']['nic_users']['columns'],'COLUMN_NAME');
+                $index=array_search('id',$ids,true);
+                $incoming=array_map(static fn($r)=>base64_decode($r[$index],true),$snapshot['tables']['nic_users']['rows']);
+                $current=nic_query($db,'SELECT id FROM nic_users')->fetchAll(PDO::FETCH_COLUMN);
+                sort($incoming);sort($current);
+                if($incoming!==$current)nic_fail('Nutzerbestand abweichend. Vor Wiederherstellung ist ein dokumentierter Abgleich erforderlich.',409);
+                nic_maintenance_set(true);
+                $before=nic_backup_snapshot($db);
+                $recovery=nic_backup_save_recovery($before,$pass);
+                nic_restore_journal($before,$snapshot,$recovery);
+                nic_backup_replace($db,$snapshot);
+                nic_audit($db,$admin['id'],'system-restore-complete');
+                if(!unlink(nic_restore_journal_path()))throw new RuntimeException('Cannot close restore journal');
+                nic_maintenance_set(false);
+                nic_reply(['ok'=>true,'counts'=>$snapshot['tables']?array_map(static fn($v)=>$v['count'],$snapshot['tables']):[],'restoredCurrent'=>true,'recovery'=>$recovery]);
+            }
+            nic_fail('Unbekannter Sicherungsvorgang.');
+        }catch(InvalidArgumentException $e){nic_fail($e->getMessage(),400);}
+        catch(Throwable $e){error_log('ImmoCheck system backup failed: '.get_class($e));nic_fail('Sicherung oder Prüfung fehlgeschlagen. Keine unvollständige Sicherung verwenden.',409);}
+    }
     // An account export is independent of calculator visibility restrictions.
     if($route==='account-export'&&$method==='POST'){
         $u=nic_session($db,$c);$owner=$input['owner']??null;$action=$input['action']??null;
