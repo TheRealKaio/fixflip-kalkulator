@@ -80,6 +80,8 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 call("user-documents",{**own_doc,"owner":owner(y)},x,status=409)
             print("PASS: encrypted backup roundtrip, restored binary PDFs and owner isolation for two accounts")
             print(fixture("backup-unknown-schema"))
+            print(fixture("backup-target-guard"))
+            call("system-backup",{"action":"restore","passphrase":"synthetic password fixture","confirm":"RESTORE EMPTY DATABASE"},"b",status=403)
             print("PASS: MariaDB, real PHP API, owner isolation, revisions, document export, recovery reenrollment and deletion")
         finally:
             proc.terminate();proc.wait(timeout=10)

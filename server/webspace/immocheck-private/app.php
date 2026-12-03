@@ -440,6 +440,33 @@ function nic_backup_restore_empty(PDO $db,array $snapshot): array {
     return $counts;
 }
 
+// Restore destination is supplied exclusively by protected server configuration.
+function nic_backup_target_config(array $c): array {
+    $target=$c['backup_restore_db']??null;
+    if(!is_array($target))throw new InvalidArgumentException('Separate Wiederherstellungsdatenbank ist noch nicht eingerichtet.');
+    foreach(['host','name','user','password'] as $key)if(!is_string($target[$key]??null)||$target[$key]==='')throw new InvalidArgumentException('Wiederherstellungsdatenbank unvollständig konfiguriert.');
+    // Different names and credentials are required even across different hosts.
+    if(strcasecmp($target['name'],$c['db']['name'])===0||strcasecmp($target['user'],$c['db']['user'])===0)throw new InvalidArgumentException('Produktivdatenbank und Wiederherstellungsziel müssen getrennt sein.');
+    return array_replace($c,['db'=>$target]);
+}
+function nic_backup_target(PDO $live,array $c): PDO {
+    $targetConfig=nic_backup_target_config($c);
+    $target=nic_db($targetConfig);
+    $GLOBALS['nic_db']=$live;
+    if(nic_query($target,'SELECT DATABASE()')->fetchColumn()!==$targetConfig['db']['name'])throw new RuntimeException('Unexpected restore database');
+    return $target;
+}
+function nic_backup_restore_isolated(PDO $live,array $c,array $snapshot): array {
+    $target=nic_backup_target($live,$c);
+    $lock='nic_restore_'.substr(hash('sha256',$c['backup_restore_db']['name']),0,40);
+    if((int)nic_query($target,'SELECT GET_LOCK(?,0)',[$lock])->fetchColumn()!==1)throw new RuntimeException('Restore already running');
+    try{return nic_backup_restore_empty($target,$snapshot);}
+    finally{nic_query($target,'SELECT RELEASE_LOCK(?)',[$lock]);}
+}
+function nic_backup_restore_proof(array $c,array $admin,array $backup,int $expires): string {
+    return nic_hash('restore|'.$admin['id'].'|'.$_COOKIE['__Host-nic_session'].'|'.$expires.'|'.hash('sha256',nic_backup_json($backup)).'|'.hash('sha256',nic_backup_json($c['backup_restore_db']??null)),$c);
+}
+
 function nic_run(): void {
     $c = nic_config();
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -461,7 +488,7 @@ function nic_run(): void {
     $input = [];
     if ($method === 'POST' && $route !== 'media-upload') {
         if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json')) nic_fail('JSON erforderlich.', 415);
-        $maxBody = $route === 'user-documents' ? 24000000 : ($route === 'settlement-send' ? 15000000 : 4000000);
+        $maxBody = $route === 'system-backup' ? 38000000 : ($route === 'user-documents' ? 24000000 : ($route === 'settlement-send' ? 15000000 : 4000000));
         $body = file_get_contents('php://input', false, null, 0, $maxBody + 1);
         if ($body === false || strlen($body)>$maxBody) nic_fail('Anfrage zu groß.', 413);
         try { $input = json_decode($body, true, $route==='user-data'?64:16, JSON_THROW_ON_ERROR); } catch (JsonException) { nic_fail('Ungültige JSON-Anfrage.'); }
@@ -485,7 +512,24 @@ function nic_run(): void {
                 nic_backup_init($db);
                 $counts=nic_backup_validate(nic_backup_open($input['backup'],$pass),nic_backup_schema($db));
                 nic_audit($db,$admin['id'],'system-backup-validate');
-                nic_reply(['ok'=>true,'counts'=>$counts,'restoreRequiresEmptyTarget'=>true]);
+                $available=false;$expires=null;$proof=null;
+                if(isset($c['backup_restore_db'])){
+                    $target=nic_backup_target($db,$c);
+                    nic_backup_init($target);
+                    nic_backup_validate(nic_backup_open($input['backup'],$pass),nic_backup_schema($target));
+                    foreach(nic_backup_schema($target) as $name=>$spec)if((int)nic_query($target,'SELECT COUNT(*) FROM '.nic_backup_identifier($name))->fetchColumn()!==0)throw new InvalidArgumentException('Wiederherstellungsziel ist nicht leer.');
+                    $available=true;$expires=time()+600;$proof=nic_backup_restore_proof($c,$admin,$input['backup'],$expires);
+                }
+                nic_reply(['ok'=>true,'counts'=>$counts,'restoreRequiresEmptyTarget'=>true,'restoreAvailable'=>$available,'expires'=>$expires,'proof'=>$proof]);
+            }
+            if(($input['action']??null)==='restore'){
+                $backup=$input['backup']??null;$expires=$input['expires']??null;$proof=$input['proof']??null;
+                if(($input['confirm']??null)!=='RESTORE EMPTY DATABASE'||!is_array($backup)||!is_int($expires)||$expires<time()||$expires>time()+600||!is_string($proof)||!hash_equals(nic_backup_restore_proof($c,$admin,$backup,$expires),$proof))nic_fail('Bitte Sicherungsdatei erneut prüfen und Wiederherstellung bestätigen.',403);
+                $snapshot=nic_backup_open($backup,$pass);
+                nic_audit($db,$admin['id'],'system-restore-start');
+                $counts=nic_backup_restore_isolated($db,$c,$snapshot);
+                nic_audit($db,$admin['id'],'system-restore-complete');
+                nic_reply(['ok'=>true,'counts'=>$counts,'isolated'=>true]);
             }
             nic_fail('Unbekannter Sicherungsvorgang.');
         }catch(InvalidArgumentException $e){nic_fail($e->getMessage(),400);}

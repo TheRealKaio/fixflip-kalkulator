@@ -11,4 +11,7 @@ return [
     'setup_key' => '',
     // Set true only after a real administrator recovery drill and protected CLI verification.
     'totp_required_ready' => false,
+    // Optional: separate empty recovery database with restricted, independent credentials.
+    // Never use the active production database here. Leave unset until provisioned.
+    // 'backup_restore_db' => ['host'=>'', 'name'=>'', 'user'=>'', 'password'=>''],
 ];

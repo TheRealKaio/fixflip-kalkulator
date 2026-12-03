@@ -61,6 +61,13 @@ if(($argv[1]??'')==='seed'){
   nic_query($db,'INSERT INTO nic_sessions(token_hash,user_id,csrf_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[nic_hash('session|'.$token,$c),$owner,hash('sha256',$csrf),nic_now(3600),nic_now()]);
  }
  echo json_encode(['b'=>nic_hash('csrf|'.str_repeat('b',64),$c),'e'=>nic_hash('csrf|'.str_repeat('e',64),$c)]);
+}elseif(($argv[1]??'')==='backup-target-guard'){
+ foreach([null,$c['db'],array_replace($c['db'],['name'=>'nic_ci_other']),array_replace($c['db'],['user'=>'other_user'])] as $target){
+  try{nic_backup_target_config(array_replace($c,['backup_restore_db'=>$target]));throw new RuntimeException('Unsafe target accepted');}catch(InvalidArgumentException $expected){}
+ }
+ $target=array_replace($c['db'],['name'=>'nic_recovery','user'=>'nic_recovery_user']);
+ if(nic_backup_target_config(array_replace($c,['backup_restore_db'=>$target]))['db']!==$target)throw new RuntimeException('Valid target refused');
+ echo "PASS: missing, live and partially shared restore targets refused";
 }elseif(($argv[1]??'')==='backup-unknown-schema'){
  $db->exec('CREATE TABLE nic_unclassified (id INT PRIMARY KEY) ENGINE=InnoDB');
  try{nic_backup_snapshot($db);throw new LogicException('Unclassified table was silently ignored');}catch(RuntimeException $e){if(!str_contains($e->getMessage(),'Unclassified table'))throw $e;}

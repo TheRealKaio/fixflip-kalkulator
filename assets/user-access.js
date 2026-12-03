@@ -161,7 +161,7 @@ function mountUsers(){
  backupRow.append(backupButton,importButton,importFile);backup.append(backupRow,backupStatus);const settingsTools=document.querySelector('.configuration-tools');if(settingsTools)settingsTools.before(backup);
  const systemBackup=element('section',null,{class:'configuration-tools nic-user-backup-tools'});
  systemBackup.append(element('h2','Datensicherung & Wiederherstellung'),element('p','Vollständige verschlüsselte JSON-Sicherung der dauerhaft gespeicherten Daten. Nur mit aktiver 2FA. Wiederherstellung in separater leerer Datenbank.'));
- const systemRow=element('div',null,{class:'tool-row'}),systemExport=element('button','JSON-Sicherung herunterladen',{type:'button'}),systemCheck=element('button','JSON-Sicherung prüfen',{type:'button'}),systemFile=element('input',null,{type:'file',accept:'.json,application/json',hidden:true}),systemStatus=element('p',null,{role:'status','aria-live':'polite'});
+ const systemRow=element('div',null,{class:'tool-row'}),systemExport=element('button','JSON-Sicherung herunterladen',{type:'button'}),systemCheck=element('button','JSON-Sicherung importieren',{type:'button'}),systemFile=element('input',null,{type:'file',accept:'.json,application/json',hidden:true}),systemStatus=element('p',null,{role:'status','aria-live':'polite'});
  systemRow.append(systemExport,systemCheck,systemFile);systemBackup.append(systemRow,systemStatus);backup.after(systemBackup);
  const runSystemBackup=async(action,file)=>{
   systemExport.disabled=systemCheck.disabled=true;
@@ -174,12 +174,22 @@ function mountUsers(){
    if(passphrase===null)return;
    const secondFactor=await sensitiveFactor();if(!secondFactor)throw Error('Aktive Zwei-Faktor-Authentifizierung erforderlich.');
    const body={action,passphrase,secondFactor};
-   if(file){if(file.size>3500000)throw Error('Datei für Online-Prüfung zu groß. Geschützte CLI-Wiederherstellung verwenden.');body.backup=JSON.parse(await file.text());}
+   if(file){if(file.size>36000000)throw Error('Sicherung überschreitet die aktuelle Dateigrenze von 36 MB.');body.backup=JSON.parse(await file.text());}
    const result=await api('system-backup',body);
    if(action==='export'){
     if(result.backup?.format!=='nic-system-backup-v1')throw Error('Sicherung nicht bestätigt.');
     const url=URL.createObjectURL(new Blob([JSON.stringify(result.backup)],{type:'application/json'}));const link=element('a');link.href=url;link.download='immocheck-system-'+new Date().toISOString().slice(0,10)+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);systemStatus.textContent='Verschlüsselte Systemsicherung zum Download bereitgestellt.';
-   }else{if(result.ok!==true)throw Error('Prüfung nicht bestätigt.');systemStatus.textContent='Sicherung geprüft. Wiederherstellung nur in separater leerer Datenbank: '+Object.entries(result.counts).map(([name,count])=>name+': '+count).join(', ');}
+   }else{
+    if(result.ok!==true)throw Error('Prüfung nicht bestätigt.');
+    const summary=Object.entries(result.counts).map(([name,count])=>name+': '+count).join(', ');
+    systemStatus.textContent='Sicherung geprüft: '+summary;
+    if(!result.restoreAvailable){systemStatus.textContent+=' · Separate Wiederherstellungsdatenbank noch nicht eingerichtet.';return;}
+    if(!window.confirm('Geprüfte Sicherung in die separate LEERE Wiederherstellungsdatenbank importieren? Die Live-Datenbank bleibt unverändert. '+summary))return;
+    const fresh=await sensitiveFactor();if(!fresh)throw Error('Ein neuer Authenticator-Code ist erforderlich.');
+    const restored=await api('system-backup',{...body,action:'restore',secondFactor:fresh,expires:result.expires,proof:result.proof,confirm:'RESTORE EMPTY DATABASE'});
+    if(restored.ok!==true||restored.isolated!==true)throw Error('Wiederherstellung nicht bestätigt.');
+    systemStatus.textContent='Wiederherstellung in separater Datenbank abgeschlossen und geprüft. LIVE wurde nicht umgeschaltet. '+Object.entries(restored.counts).map(([name,count])=>name+': '+count).join(', ');
+   }
   }catch(error){systemStatus.textContent=error.message;}finally{dialog.remove();systemExport.disabled=systemCheck.disabled=false;systemFile.value='';}
  };
  systemExport.addEventListener('click',()=>runSystemBackup('export'));systemCheck.addEventListener('click',()=>systemFile.click());systemFile.addEventListener('change',()=>{if(systemFile.files?.[0])runSystemBackup('validate',systemFile.files[0]);});
