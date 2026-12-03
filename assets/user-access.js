@@ -2,12 +2,22 @@
 'use strict';
 const ROOT=new URL('.',document.currentScript.src);
 let config=null,boot=null,user=null,csrf=null,revision=null,authPending=null,requestPending=false,authControlsVersion=0,totpRequiredReady=false;
+function showMaintenance(){
+ if(document.getElementById('nic-maintenance-overlay'))return;
+ const overlay=document.createElement('div');overlay.id='nic-maintenance-overlay';overlay.setAttribute('role','alertdialog');overlay.setAttribute('aria-modal','true');
+ overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#f4f6f5;color:#075c55;display:grid;place-items:center;padding:24px;text-align:center';
+ const panel=document.createElement('div');panel.innerHTML='<h1>Wartungsarbeiten</h1><p>Neustart ImmoCheck wird momentan gewartet.</p><p>Die Anwendung steht nach Abschluss wieder zur Verfügung.</p><button type="button">Verfügbarkeit prüfen</button>';
+ panel.querySelector('button').onclick=()=>location.reload();overlay.append(panel);
+ for(const child of document.body.children)child.inert=true;
+ document.body.append(overlay);panel.querySelector('button').focus();
+}
+setInterval(async()=>{if(!config?.apiUrl||user?.role==='admin')return;try{const state=await api('maintenance-status');if(state.maintenance)showMaintenance();}catch(_){}},5000);
 async function api(route,body,query=''){
  const url=new URL(config.apiUrl);url.searchParams.set('r',route);if(query)for(const [k,v]of new URLSearchParams(query))url.searchParams.set(k,v);
  const headers={'X-NIC-Request':'1'};if(body!==undefined){headers['Content-Type']='application/json';if(csrf)headers['X-NIC-CSRF']=csrf;}
  const response=await fetch(url,{method:body===undefined?'GET':'POST',credentials:'include',headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(['email-change-start','email-change-approve','email-change-resend','request-code','system-backup'].includes(route)?60000:15000)});
  let data;try{data=await response.json();}catch(_){throw Error('Die Schnittstelle liefert keine gültige Antwort.');}
- if(!response.ok){const error=Error(data.error||'Anfrage fehlgeschlagen.');error.status=response.status;if(response.status===401){user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));}throw error;}
+ if(!response.ok){if(data.maintenance&&user?.role!=='admin')showMaintenance();const error=Error(data.error||'Anfrage fehlgeschlagen.');error.status=response.status;if(response.status===401){user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));}throw error;}
  return data;
 }
 async function uploadMedia(file,id){
@@ -160,9 +170,14 @@ function mountUsers(){
  const backupRow=element('div',null,{class:'tool-row'}),backupButton=element('button','Nutzerdaten als CSV sichern',{type:'button'}),importButton=element('button','Nutzerdaten importieren',{type:'button'}),importFile=element('input',null,{type:'file',accept:'.csv,text/csv',hidden:true}),backupStatus=element('p',null,{role:'status','aria-live':'polite'});
  backupRow.append(backupButton,importButton,importFile);backup.append(backupRow,backupStatus);const settingsTools=document.querySelector('.configuration-tools');if(settingsTools)settingsTools.before(backup);
  const systemBackup=element('section',null,{class:'configuration-tools nic-user-backup-tools'});
- systemBackup.append(element('h2','Datensicherung & Wiederherstellung'),element('p','Vollständige verschlüsselte JSON-Sicherung der dauerhaft gespeicherten Daten. Nur mit aktiver 2FA. Wiederherstellung in separater leerer Datenbank.'));
+ systemBackup.append(element('h2','Datensicherung & Wiederherstellung'),element('p','Vollständige verschlüsselte JSON-Sicherung der dauerhaft gespeicherten Daten. Nur mit aktiver 2FA. Wiederherstellung in der aktuellen Datenbank mit Wartungsmodus und verschlüsselter Rückfallsicherung.'));
  const systemRow=element('div',null,{class:'tool-row'}),systemExport=element('button','JSON-Sicherung herunterladen',{type:'button'}),systemCheck=element('button','JSON-Sicherung importieren',{type:'button'}),systemFile=element('input',null,{type:'file',accept:'.json,application/json',hidden:true}),systemStatus=element('p',null,{role:'status','aria-live':'polite'});
- systemRow.append(systemExport,systemCheck,systemFile);systemBackup.append(systemRow,systemStatus);backup.after(systemBackup);
+ const maintenanceOn=element('button','Wartungsmodus aktivieren',{type:'button'});
+ maintenanceOn.onclick=async()=>{try{if(!window.confirm('Wartungsmodus aktivieren? Nutzerzugriffe werden gesperrt.'))return;const secondFactor=await sensitiveFactor();if(!secondFactor)return;const result=await api('maintenance-control',{active:true,secondFactor});if(result.maintenance!==true)throw Error('Wartungsstatus nicht bestätigt.');systemStatus.textContent='Wartungsmodus aktiv. Dieses Admin-Fenster geöffnet lassen.';maintenanceOn.disabled=true;maintenanceOff.disabled=false;}catch(e){systemStatus.textContent=e.message;}};
+ const maintenanceOff=element('button','Wartungsmodus beenden',{type:'button'});
+ maintenanceOff.onclick=async()=>{try{const secondFactor=window.prompt('Neuen Authenticator-Code eingeben');if(!secondFactor)return;const result=await api('maintenance-control',{active:false,secondFactor});if(result.maintenance!==false)throw Error('Wartungsstatus nicht bestätigt.');systemStatus.textContent='Wartungsmodus beendet.';maintenanceOn.disabled=false;maintenanceOff.disabled=true;}catch(e){systemStatus.textContent=e.message;}};
+ maintenanceOff.disabled=true;
+ systemRow.append(systemExport,systemCheck,systemFile,maintenanceOn,maintenanceOff);systemBackup.append(systemRow,systemStatus);backup.after(systemBackup);
  const runSystemBackup=async(action,file)=>{
   systemExport.disabled=systemCheck.disabled=true;
   const dialog=element('dialog',null,{'aria-label':'Sicherungspassphrase'});dialog.className='nic-auth-dialog';
@@ -184,11 +199,11 @@ function mountUsers(){
     const summary=Object.entries(result.counts).map(([name,count])=>name+': '+count).join(', ');
     systemStatus.textContent='Sicherung geprüft: '+summary;
     if(!result.restoreAvailable){systemStatus.textContent+=' · Separate Wiederherstellungsdatenbank noch nicht eingerichtet.';return;}
-    if(!window.confirm('Geprüfte Sicherung in die separate LEERE Wiederherstellungsdatenbank importieren? Die Live-Datenbank bleibt unverändert. '+summary))return;
+    if(!window.confirm('Geprüfte Sicherung in die aktuelle Datenbank importieren? Der aktuelle Datenbestand wird ersetzt und vorher gesichert. Nutzerzugriffe werden gesperrt. '+summary))return;
     const fresh=await sensitiveFactor();if(!fresh)throw Error('Ein neuer Authenticator-Code ist erforderlich.');
-    const restored=await api('system-backup',{...body,action:'restore',secondFactor:fresh,expires:result.expires,proof:result.proof,confirm:'RESTORE EMPTY DATABASE'});
-    if(restored.ok!==true||restored.isolated!==true)throw Error('Wiederherstellung nicht bestätigt.');
-    systemStatus.textContent='Wiederherstellung in separater Datenbank abgeschlossen und geprüft. LIVE wurde nicht umgeschaltet. '+Object.entries(restored.counts).map(([name,count])=>name+': '+count).join(', ');
+    const restored=await api('system-backup',{...body,action:'restore',secondFactor:fresh,expires:result.expires,proof:result.proof,confirm:'RESTORE CURRENT DATABASE'});
+    if(restored.ok!==true||restored.restoredCurrent!==true)throw Error('Wiederherstellung nicht bestätigt.');
+    systemStatus.textContent='Wiederherstellung abgeschlossen. Bitte erneut anmelden. Rückfallsicherung: '+restored.recovery+' · '+Object.entries(restored.counts).map(([name,count])=>name+': '+count).join(', ');
    }
   }catch(error){systemStatus.textContent=error.message;}finally{dialog.remove();systemExport.disabled=systemCheck.disabled=false;systemFile.value='';}
  };

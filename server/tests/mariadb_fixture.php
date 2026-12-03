@@ -61,6 +61,17 @@ if(($argv[1]??'')==='seed'){
   nic_query($db,'INSERT INTO nic_sessions(token_hash,user_id,csrf_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[nic_hash('session|'.$token,$c),$owner,hash('sha256',$csrf),nic_now(3600),nic_now()]);
  }
  echo json_encode(['b'=>nic_hash('csrf|'.str_repeat('b',64),$c),'e'=>nic_hash('csrf|'.str_repeat('e',64),$c)]);
+}elseif(($argv[1]??'')==='maintenance-on'){
+ nic_maintenance_set(true);echo 'on';
+}elseif(($argv[1]??'')==='maintenance-off'){
+ nic_maintenance_set(false);echo 'off';
+}elseif(($argv[1]??'')==='backup-current'){
+ $snapshot=nic_backup_snapshot($db);
+ $db->exec("UPDATE nic_user_data SET backup_probe='changed'");
+ nic_backup_replace($db,$snapshot);
+ if(nic_query($db,'SELECT backup_probe FROM nic_user_data LIMIT 1')->fetchColumn()!=='Unicode test field')throw new RuntimeException('Restore current failed');
+ if((int)nic_query($db,'SELECT COUNT(*) FROM nic_sessions')->fetchColumn()!==0)throw new RuntimeException('Old sessions remain');
+ echo 'PASS: replacement of existing database';
 }elseif(($argv[1]??'')==='backup-target-guard'){
  foreach([null,$c['db'],array_replace($c['db'],['name'=>'nic_ci_other']),array_replace($c['db'],['user'=>'other_user'])] as $target){
   try{nic_backup_target_config(array_replace($c,['backup_restore_db'=>$target]));throw new RuntimeException('Unsafe target accepted');}catch(InvalidArgumentException $expected){}

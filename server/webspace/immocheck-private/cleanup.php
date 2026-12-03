@@ -2,6 +2,8 @@
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require __DIR__.'/app.php';
+if(nic_maintenance_active())exit(0);
+$lock=nic_maintenance_lock();if($lock===false||nic_maintenance_active())exit(0);
 $db=nic_db(nic_config());
 nic_query($db,'DELETE FROM nic_sessions WHERE expires_at<?',[nic_now()]);
 nic_query($db,'DELETE FROM nic_challenges WHERE expires_at<?',[nic_now()]);

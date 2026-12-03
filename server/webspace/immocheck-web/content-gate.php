@@ -32,6 +32,12 @@ try {
     }
 
     $publicRoot = defined('NIC_PUBLIC_ROOT') ? NIC_PUBLIC_ROOT : __DIR__;
+    $privateRoot=dirname($publicRoot).'/immocheck-private';
+    if(is_file($privateRoot.'/maintenance.active')){
+        http_response_code(503);header('Retry-After: 30');
+        echo '<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Wartungsarbeiten – Neustart ImmoCheck</title><style>body{font:16px system-ui;margin:0;background:#f4f6f5;color:#075c55;display:grid;min-height:100vh;place-items:center}main{max-width:480px;padding:24px;text-align:center}button{background:#ffcf40;color:#17231e;padding:12px 24px;border:0;font:inherit;cursor:pointer}</style><main><h1>Wartungsarbeiten</h1><p>Neustart ImmoCheck wird momentan gewartet. Die Anwendung steht nach Abschluss wieder zur Verfügung.</p><button onclick="location.reload()">Verfügbarkeit prüfen</button></main></html>';
+        exit;
+    }
     $configFile = dirname($publicRoot) . '/immocheck-private/config.php';
     if (!is_file($configFile)) nic_gate_fail();
     $config = require $configFile;

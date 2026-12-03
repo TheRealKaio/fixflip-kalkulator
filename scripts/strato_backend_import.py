@@ -38,7 +38,8 @@ NEW_BODY = """        $maxBody = $route === 'settlement-send' ? 15000000 : 40000
 SEND_CAPABILITY = "'settlementMailVersion'=>function_exists('nic_send_message') ? 1 : 0"
 SEND_HEALTH = SETTINGS_CAPABLE.replace(']);', ',' + SEND_CAPABILITY + ']);')
 FULL_HEALTH = SETTINGS_CAPABLE.replace(']);', ",'privateStorageVersion'=>1,'totpRecoveryVersion'=>1," + SEND_CAPABILITY + ']);')
-FULL_BODY = NEW_BODY.replace("$route === 'settlement-send' ? 15000000 : 4000000", "$route === 'user-documents' ? 24000000 : ($route === 'settlement-send' ? 15000000 : 4000000)")
+LEGACY_FULL_BODY = NEW_BODY.replace("$route === 'settlement-send' ? 15000000 : 4000000", "$route === 'user-documents' ? 24000000 : ($route === 'settlement-send' ? 15000000 : 4000000)")
+FULL_BODY = LEGACY_FULL_BODY.replace("$route === 'user-documents' ? 24000000 : ($route === 'settlement-send' ? 15000000 : 4000000)", "$route === 'system-backup' ? 38000000 : ($route === 'user-documents' ? 24000000 : ($route === 'settlement-send' ? 15000000 : 4000000))")
 
 
 def patch_settlement_mail(installed, tested):
@@ -55,7 +56,7 @@ def patch_settlement_mail(installed, tested):
         raise CheckError('Vorhandene Versandroute weicht vom geprüften Stand ab.')
     if installed.count(OLD_BODY) == 1:
         installed = installed.replace(OLD_BODY, NEW_BODY, 1)
-    elif installed.count(NEW_BODY) != 1 and installed.count(FULL_BODY) != 1:
+    elif installed.count(NEW_BODY) != 1 and installed.count(FULL_BODY) != 1 and installed.count(LEGACY_FULL_BODY) != 1:
         raise CheckError('Unbekanntes Größenlimit der JSON-Anfragen.')
     if installed.count(SETTINGS_CAPABLE) == 1:
         return installed.replace(SETTINGS_CAPABLE, SEND_HEALTH, 1)

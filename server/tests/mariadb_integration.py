@@ -81,7 +81,17 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             print("PASS: encrypted backup roundtrip, restored binary PDFs and owner isolation for two accounts")
             print(fixture("backup-unknown-schema"))
             print(fixture("backup-target-guard"))
+            marker=temp/"webspace/immocheck-private/maintenance.active"
+            marker.write_text("test")
+            try:
+                assert call("maintenance-status")[0]["maintenance"] is True
+                call("user-data",who="b",query=query("b"),status=503)
+                call("request-code",{"email":"b@example.test"},status=503)
+                call("user-data",{"payload":{"values":{}},"revision":1},"b",query("b"),status=503)
+            finally:marker.unlink()
+            assert call("maintenance-status")[0]["maintenance"] is False
             call("system-backup",{"action":"restore","passphrase":"synthetic password fixture","confirm":"RESTORE EMPTY DATABASE"},"b",status=403)
-            print("PASS: MariaDB, real PHP API, owner isolation, revisions, document export, recovery reenrollment and deletion")
+            print(fixture("backup-current"))
+            print("PASS: maintenance blocks read/write/login; MariaDB, real PHP API, owner isolation, revisions, document export, recovery reenrollment and deletion")
         finally:
             proc.terminate();proc.wait(timeout=10)
