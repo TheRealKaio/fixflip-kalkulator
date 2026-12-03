@@ -1430,7 +1430,7 @@ Mit freundlichen Grüßen
      const entry={id:activeOcrLogId,name,type:'ocr',audit:JSON.parse(JSON.stringify(ocrImportAudit))};
      // Update the same entry throughout recognition, instead of creating one per progress event.
      saveImportLogs([entry,...importLogs.filter(log=>log.id!==entry.id)].slice(0,10));
-     if(ocrRunning){logList.hidden=false;logToggle.textContent='−';logToggle.setAttribute('aria-expanded','true');}
+
     }
     function appendOcrLogDetail(detail,audit){
      const phase=audit.phase||'abgeschlossen';
@@ -1444,7 +1444,7 @@ Mit freundlichen Grüßen
      const output=document.createElement('textarea');output.readOnly=true;output.value=raw;output.setAttribute('aria-label','Vollständiger erkannter Belegtext');output.style.cssText='display:block;width:100%;box-sizing:border-box;min-height:220px;max-height:400px;overflow:auto;white-space:pre-wrap;font-size:13px';detail.append(output);
      const rejected=(audit.rejected||[]).join('\n'),proposals=audit.proposals?.length?JSON.stringify(audit.proposals,null,2):'';
      if(rejected){detail.append(makeImportEl('h4','Nicht zugeordnete Betragszeilen'));const pre=makeImportEl('pre',rejected);pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';detail.append(pre);}
-     if(proposals){const extra=document.createElement('details');extra.append(makeImportEl('summary','KI-Zweitprüfung · nur Vorschläge, keine automatische Buchung'));const pre=makeImportEl('pre',proposals);pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';extra.append(pre);detail.append(extra);}
+     if(proposals){const extra=document.createElement('details');extra.append(makeImportEl('summary','Ergänzende Prüfung · nur Vorschläge, keine automatische Buchung'));const pre=makeImportEl('pre',proposals);pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';extra.append(pre);detail.append(extra);}
      detail.append(action('Importprotokoll herunterladen',()=>downloadImportLog(lines.join('\n')+'\n\n'+raw+'\n\nNicht zugeordnet:\n'+rejected+'\n\nZweitprüfung:\n'+proposals)));
     }
     let tableImportGeneration=0;
@@ -1776,7 +1776,8 @@ Mit freundlichen Grüßen
      byId('wegUploadButton').disabled = true;
      importStatus.hidden=false;
      importStatus.setAttribute('role','status');
-     importStatus.textContent = 'Belege werden gelesen …';
+     importStatus.textContent = 'Dateien werden vorbereitet …';
+     logList.hidden=true;logToggle.textContent='+';logToggle.setAttribute('aria-expanded','false');
      // Yield to the browser so the first status is painted before PDF decoding begins.
      await new Promise(resolve=>setTimeout(resolve,0));
      let worker, pdfjs;
@@ -1794,9 +1795,10 @@ Mit freundlichen Grüßen
         if(failedPaddleVariants.has(variant)){report.variants[variant]='nach vorherigem Fehler übersprungen';continue;}
         const model='PaddleOCR '+(variant==='small'?'Small':'Tiny');
         try{
-         importStatus.textContent=model+' · KI-Texterkennung im Browser …';
+         importStatus.textContent='Beleginhalte werden erfasst …';
          report.variants[variant]='Modell wird geladen';report.paddle=model+' wird geladen';renderOcrImportAudit();
          const engine=await ocrDeadline(loadPaddleEngine(variant),90000,model+' Modell');
+         importStatus.textContent='Angaben und Beträge werden gelesen …';
          report.variants[variant]='Bild wird erkannt';renderOcrImportAudit();
          const [result]=await ocrDeadline(engine.predict(image,{textRecScoreThresh:0.3}),90000,model+' Bilderkennung');
          const raw=(result.items||[]).map(item=>item.text).join('\n').slice(0,100000);
@@ -1820,7 +1822,7 @@ Mit freundlichen Grüßen
         }catch(error){failedPaddleVariants.add(variant);report.variants[variant]='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);report.paddle=report.variants[variant];renderOcrImportAudit();saveDraft(notes,'');}
        }
        try{
-        importStatus.textContent='Tesseract · alternative Texterkennung im Browser …';
+        importStatus.textContent='Erfasste Angaben werden nochmals geprüft …';
         if (!worker) {
          report.tesseract='Modell wird geladen';renderOcrImportAudit();
          const engine = await ocrDeadline(loadEngine(),30000,'Tesseract Bibliothek');
@@ -1860,7 +1862,7 @@ Mit freundlichen Grüßen
         const url = new URL(endpoint, window.location.href);
         if (url.origin !== window.location.origin) throw new Error('Der OCR-Dienst muss zur selben Website gehören.');
         const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-        importStatus.textContent = 'Beleg wird auf dem eigenen Erkennungsdienst verarbeitet …';
+        importStatus.textContent = 'Beleginhalte werden erfasst …';
         const response = await fetch(url, {method:'POST', headers:{'Content-Type':'application/octet-stream','X-Weg-Type':pdf?'pdf':'image'}, body:file,cache:'no-store'});
         if (!response.ok) throw new Error('Erkennungsdienst: HTTP ' + response.status);
         const result = await response.json();
@@ -1910,10 +1912,14 @@ Mit freundlichen Grüßen
         pages.push(await recognize(file));
        }
       }
+      importStatus.textContent='Relevante Abrechnungsseiten werden ausgewählt …';
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       const selectedPages=selectWegPages(pages,pageStarts);
       const rawText=pages.join('\n\n').slice(0,200000);
       const recognized=selectedPages.map((p,i)=>(i&& (p.index!==selectedPages[i-1].index+1||pageStarts.includes(p.index))?'\nNIC_DOCUMENT_BOUNDARY\n':'')+p.text).join('\n\n');
       if(!selectedPages.length){ocrImportAudit={phase:'Keine Einzelabrechnung erkannt',fileInfo,rawText,recognitionLog,imported:0,rejected:pages.flatMap(page=>page.split(/\r?\n/).filter(line=>/\d,\d{2}/.test(line))),conflicts:0,total:0,share:0};renderOcrImportAudit();if(!saveDraft(notes,'')){importStatus.textContent=notes.textContent;return;}importStatus.textContent='Keine eindeutig erkennbare Einzelabrechnung gefunden. Bitte die relevanten Seiten mit Überschrift hochladen.';return;}
+      importStatus.textContent='Kostenpositionen und Verteilerschlüssel werden zugeordnet …';
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       const rejectedNames=[],extracted=[];
       let textBatch=[];const flushText=()=>{if(textBatch.length){extracted.push(...extractRows(textBatch.join('\n'),rejectedNames));textBatch=[];}};
       for(const p of selectedPages){const table=pageTables.get(p.index);if(table){flushText();extracted.push(...table.rows);rejectedNames.push(...table.unassigned);}else{if(textBatch.length&&pageStarts.includes(p.index))flushText();textBatch.push(p.text);}}flushText();
@@ -1966,6 +1972,8 @@ Mit freundlichen Grüßen
        }
        imported++;
       }
+      importStatus.textContent='Beträge und Belegsummen werden abgeglichen …';
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       updateSubtotals();
       const verification={checked:0,references:{},issues:[]};
       for(const p of selectedPages){const table=pageTables.get(p.index),q=table?{checked:Object.keys(table.references).length,references:table.references,issues:table.issues}:assessOcrText(p.text);verification.checked+=q.checked;verification.issues.push(...q.issues);Object.assign(verification.references,q.references||{});}
@@ -1989,14 +1997,14 @@ Mit freundlichen Grüßen
         const persisted=JSON.parse(settlementStorage.getItem(storageKey)||'{}');
         if(JSON.stringify(persisted.rows?.map(r=>[r[0],r[1],r[3]?.ocrValues]))!==JSON.stringify(reviewRows().map(row=>[row.dataset.category,valuesOf(row),JSON.parse(row.dataset.ocrValues||'null')]))||persisted.ocrImportAudit?.imported!==imported){importStatus.textContent+=' Speicherkontrolle fehlgeschlagen. Bitte nicht fortfahren.';return;}
         importStatus.textContent+=' Speicherkontrolle erfolgreich.';
-        if(recognitionLog.length)importStatus.textContent+=' Bilderkennung: '+[...new Set(recognitionLog.map(entry=>entry.selected))].join(', ')+'.';
+
         completeWizardStep(0);
         setWizardStep(1,true);
        }
       }
      } catch (error) {
-      importStatus.textContent = 'Beleg konnte nicht gelesen werden: ' + error.message;
-      ocrImportAudit={...(ocrImportAudit||{imported:0,rejected:[],conflicts:0,total:0,share:0}),phase:'Fehlgeschlagen',error:importStatus.textContent,recognitionLog};renderOcrImportAudit();saveDraft(notes,'');
+      importStatus.textContent = 'Der Beleg konnte nicht vollständig eingelesen werden. Bitte prüfe die Datei und versuche es erneut oder erfasse die Angaben manuell.';
+      ocrImportAudit={...(ocrImportAudit||{imported:0,rejected:[],conflicts:0,total:0,share:0}),phase:'Fehlgeschlagen',error:String(error?.message||error?.name||error),recognitionLog};renderOcrImportAudit();saveDraft(notes,'');
      } finally {
       try { if(worker)await ocrDeadline(worker.terminate(),5000,'OCR Beenden').catch(()=>{}); }
       finally { ocrRunning = false; byId('wegUploadButton').disabled = false; }
@@ -3944,7 +3952,7 @@ Mit freundlichen Grüßen
      logList.replaceChildren();
      if(!importLogs.length){logList.append(makeImportEl('p','Noch keine Importprotokolle vorhanden.','muted'));return;}
      for(const log of importLogs){
-      const entry=makeImportEl('div',undefined,'import-log-entry'),row=makeImportEl('div',undefined,'contact-row'),detail=makeImportEl('div',undefined,'import-log-detail');detail.hidden=!(log.type==='ocr'&&log.id===activeOcrLogId);
+      const entry=makeImportEl('div',undefined,'import-log-entry'),row=makeImportEl('div',undefined,'contact-row'),detail=makeImportEl('div',undefined,'import-log-detail');detail.hidden=true;
       const link=action(log.name,()=>{detail.hidden=!detail.hidden;link.setAttribute('aria-expanded',String(!detail.hidden));});link.className='contact-edit';link.setAttribute('aria-expanded',String(!detail.hidden));
       const remove=recordRemoveButton(log.name,()=>{if(window.confirm('Importprotokoll wirklich löschen?')){if(log.id===activeOcrLogId){activeOcrLogId=null;ocrImportAudit=null;saveDraft(notes,'');}saveImportLogs(importLogs.filter(x=>x.id!==log.id));}});
       row.append(link,remove);entry.append(row,detail);
@@ -5507,7 +5515,7 @@ Mit freundlichen Grüßen
       for(const child of host.children)if(child!==gate){child.inert=true;child.hidden=true;}
       if(!gate){gate=document.createElement('section');gate.dataset.settlementAccessGate='';gate.setAttribute('role','status');host.append(gate);}
       const message=decision==='users'?'Bitte melde dich an, um die Nebenkostenabrechnung zu nutzen.':'Die Nebenkostenabrechnung ist derzeit deaktiviert.';
-      if(gate.dataset.decision!==decision){gate.dataset.decision=decision;gate.replaceChildren(document.createTextNode(message));if(decision==='users'){const login=document.createElement('button');login.type='button';login.textContent='Anmelden';login.addEventListener('click',async()=>{if(await window.NICAccess?.login())mount();});gate.append(login);}}
+      if(gate.dataset.decision!==decision){gate.dataset.decision=decision;gate.replaceChildren(document.createTextNode(message));if(decision==='users'){const login=document.createElement('a');login.href='#anmelden';login.textContent='Zur Anmeldung';login.style.cssText='color:#000!important;background:transparent!important;border:0!important;padding:0!important;box-shadow:none!important;text-decoration:underline!important;display:inline!important;font:inherit;';login.addEventListener('click',async event=>{event.preventDefault();if(await window.NICAccess?.login())mount();});gate.append(document.createTextNode(' '),login);}}
       return;
     }
     if(gate){gate.remove();for(const child of host.children){child.inert=false;child.hidden=false;}}

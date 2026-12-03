@@ -64,3 +64,9 @@ function environment(enabled,role='admin',totp=false){
 
 // Verify role restrictions on both personal account surfaces and central portrait layout.
 {const profile=fs.readFileSync('assets/user-data.js','utf8'),markup=fs.readFileSync('assets/user-data.html','utf8');assert(profile.includes("choice.closest('.delete-account-choice').hidden=!canDelete"));assert(markup.includes('class="delete-account-choice" hidden'));assert(source.includes("if(user.role==='user'){const remove="));assert(source.includes('.nic-auth-dialog > :is(button,a.nic-auth-button){display:flex;width:100%;margin:12px 0 0}'));assert(source.includes('.nic-pointer-focus #nicAccountLink:focus'));}
+
+// 2FA and recovery-code entry must remain visually distinct from the dialog background.
+assert(source.includes(".nic-auth-dialog input[autocomplete=one-time-code],.nic-auth-dialog input[name=secondFactor]{background:#fff!important;color:#172033!important;border-color:#94a3b8}"));
+
+// Keep field labels separate from their controls, including narrow mobile layouts.
+assert(source.includes(".nic-auth-dialog label > :is(input:not([type=checkbox]),select,textarea){margin-top:8px}"));

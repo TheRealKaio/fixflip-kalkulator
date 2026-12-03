@@ -5,7 +5,8 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
-from prepare_github_preview import prepare, public_layout, PREFIX, PUBLIC_SETTINGS
+from urllib.error import HTTPError, URLError
+from prepare_github_preview import prepare, public_layout, preview_layout, PREFIX, PUBLIC_SETTINGS
 
 
 class PreviewTests(unittest.TestCase):
@@ -77,6 +78,24 @@ class PreviewTests(unittest.TestCase):
         for layout in ({**custom,'footerExpandGlyphSize':17},{**custom,'footerExpandPadding':4}):
             response.read.return_value=json.dumps({'settings':{'layout':layout}}).encode()
             with self.assertRaises(ValueError):public_layout(defaults,opener)
+
+    def test_preview_layout_falls_back_only_on_unavailability(self):
+        defaults={'bodySize':16,'h1':45}
+        for error in (HTTPError(PUBLIC_SETTINGS, 503, 'Unavailable', {}, None),
+                      HTTPError(PUBLIC_SETTINGS, 502, 'Bad gateway', {}, None),
+                      HTTPError(PUBLIC_SETTINGS, 504, 'Timeout', {}, None),
+                      URLError('Network unavailable'), TimeoutError()):
+            with self.subTest(error=error):
+                opener=MagicMock(side_effect=error)
+                result=preview_layout(defaults, opener)
+                self.assertEqual(result, defaults)
+                self.assertIsNot(result, defaults)
+        with self.assertRaises(HTTPError):
+            preview_layout(defaults, MagicMock(side_effect=HTTPError(PUBLIC_SETTINGS, 403, 'Forbidden', {}, None)))
+        opener=MagicMock()
+        opener.return_value.__enter__.return_value.read.return_value=b'{"settings":{"layout":{"bodySize":100}}}'
+        with self.assertRaises(ValueError):
+            preview_layout(defaults, opener)
 
     def test_rejects_overwriting_source(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -8,6 +8,7 @@ import subprocess
 import sys
 from urllib.parse import urlsplit
 from urllib.request import urlopen
+from urllib.error import HTTPError, URLError
 
 PREFIX = '/fixflip-kalkulator/'
 PUBLIC_SETTINGS = 'https://neustart-immocheck.de/api/index.php?r=settings'
@@ -36,13 +37,27 @@ def public_layout(defaults, opener=urlopen):
     return result
 
 
+def preview_layout(defaults, opener=urlopen):
+    """Use bundled layout only when the public service is temporarily unavailable."""
+    try:
+        return public_layout(defaults, opener)
+    except HTTPError as error:
+        if error.code not in {502, 503, 504}:
+            raise
+        reason = f'HTTP {error.code}'
+    except (URLError, TimeoutError) as error:
+        reason = type(error).__name__
+    print(f'WARNING: Public layout unavailable ({reason}); using bundled preview layout.', file=sys.stderr)
+    return dict(defaults)
+
+
 def prepare(source, target, live_layout=False):
     if source.resolve() == target.resolve() or source.resolve() in target.resolve().parents:
         raise ValueError('Preview must use a separate output directory')
     layout = None
     if live_layout:
         bundled = json.loads((source / 'site-settings.json').read_text())
-        layout = public_layout(bundled['layout'])
+        layout = preview_layout(bundled['layout'])
     if target.exists():
         shutil.rmtree(target)
     shutil.copytree(source, target, ignore=shutil.ignore_patterns('CNAME', '_checks'))
