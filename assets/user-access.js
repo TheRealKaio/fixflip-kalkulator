@@ -7,11 +7,23 @@ function showMaintenance(){
  const overlay=document.createElement('div');overlay.id='nic-maintenance-overlay';overlay.setAttribute('role','alertdialog');overlay.setAttribute('aria-modal','true');
  overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#f4f6f5;color:#075c55;display:grid;place-items:center;padding:24px;text-align:center';
  const panel=document.createElement('div');panel.innerHTML='<h1>Wartungsarbeiten</h1><p>Neustart ImmoCheck wird momentan gewartet.</p><p>Die Anwendung steht nach Abschluss wieder zur Verfügung.</p><button type="button">Verfügbarkeit prüfen</button>';
- panel.querySelector('button').onclick=()=>location.reload();overlay.append(panel);
+ panel.querySelector('button').onclick=()=>location.reload();
+ const adminButton=element('button','Administrator-Anmeldung',{type:'button'}),status=element('p',null,{role:'status'});
+ const updateAdminButton=()=>{adminButton.textContent=user?.role==='admin'?'Wartungsmodus beenden':'Administrator-Anmeldung';};
+ updateAdminButton();
+ adminButton.onclick=async()=>{adminButton.disabled=true;try{
+  if(user?.role!=='admin'){if(!await login(true))return;if(user?.role!=='admin')throw Error('Administrator-Anmeldung erforderlich.');updateAdminButton();return;}
+  if(!window.confirm('Wartungsmodus beenden? Nur wenn keine Wiederherstellung läuft.'))return;
+  const secondFactor=window.prompt('Neuen sechsstelligen Authenticator-Code eingeben');if(!secondFactor)return;
+  if(!/^[0-9]{6}$/.test(secondFactor))throw Error('Bitte einen sechsstelligen Code eingeben.');
+  const result=await api('maintenance-control',{active:false,secondFactor});
+  if(result.maintenance!==false)throw Error('Wartungsstatus nicht bestätigt.');location.reload();
+ }catch(error){status.textContent=error.message;}finally{adminButton.disabled=false;}};
+ panel.append(adminButton,status);overlay.append(panel);
  for(const child of document.body.children)child.inert=true;
  document.body.append(overlay);panel.querySelector('button').focus();
 }
-setInterval(async()=>{if(!config?.apiUrl||user?.role==='admin')return;try{const state=await api('maintenance-status');if(state.maintenance)showMaintenance();}catch(_){}},5000);
+setInterval(async()=>{if(!config?.apiUrl||user?.role==='admin'||document.getElementById('nic-maintenance-overlay'))return;try{const state=await api('maintenance-status');if(state.maintenance)showMaintenance();}catch(_){}},5000);
 async function api(route,body,query=''){
  const url=new URL(config.apiUrl);url.searchParams.set('r',route);if(query)for(const [k,v]of new URLSearchParams(query))url.searchParams.set(k,v);
  const headers={'X-NIC-Request':'1'};if(body!==undefined){headers['Content-Type']='application/json';if(csrf)headers['X-NIC-CSRF']=csrf;}
@@ -35,7 +47,7 @@ async function uploadMedia(file,id){
 function init(){
  if(!boot)boot=(async()=>{const r=await fetch(new URL('backend-config.json',ROOT),{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Verbindungseinstellungen fehlen.');config=await r.json();if(config.enabled!==true)return false;
  const url=new URL(config.apiUrl);if(url.protocol!=='https:')throw Error('Die Schnittstelle benötigt HTTPS.');
- const me=await api('me');user=me.user;csrf=me.csrf;return true;})();
+ const me=await api('me');user=me.user;csrf=me.csrf;if(me.maintenance)showMaintenance();return true;})();
  return boot;
 }
 function element(tag,text,attrs={}){const el=document.createElement(tag);if(text)el.textContent=text;for(const [k,v]of Object.entries(attrs))el.setAttribute(k,v);return el;}
@@ -53,18 +65,19 @@ async function authenticatorSetup(secret){
  }catch(error){panel.prepend(element('p','QR-Code nicht verfügbar. Verwende den manuellen Schlüssel.'));}
  return panel;
 }
-function login(){
+function login(adminMaintenance=false){
  if(authPending)return authPending;
  authPending=new Promise(resolve=>{
  const modal=element('dialog',null,{'aria-labelledby':'nicLoginTitle'});modal.className='nic-auth-dialog';
  const form=element('form');form.innerHTML='<h2 id="nicLoginTitle">Anmelden oder registrieren</h2><p>Du erhältst einen einmaligen Code per E-Mail.</p><label>E-Mail-Adresse<input type="email" name="email" autocomplete="email" maxlength="254" required></label><label class="nic-register-choice"><input type="checkbox" name="register"><span>Neues Benutzerkonto anlegen</span></label><div data-names hidden><label>Vorname<input name="first_name" autocomplete="given-name" maxlength="100"></label><label>Nachname<input name="last_name" autocomplete="family-name" maxlength="100"></label></div><div data-code hidden><label>Anmeldecode<input name="code" inputmode="numeric" pattern="[0-9]{8}" autocomplete="one-time-code" maxlength="8"></label></div><p role="status" aria-live="polite"></p><div class="nic-auth-actions"><button type="submit">Code anfordern</button><button type="button" data-close>Abbrechen</button></div>';
  let challenge=null,enroll=null;const status=form.querySelector('[role=status]'),submit=form.querySelector('[type=submit]'),register=form.elements.register;
+ if(adminMaintenance){form.querySelector('h2').textContent='Administrator-Anmeldung';register.closest('label').hidden=true;register.disabled=true;}
  register.addEventListener('change',()=>{form.querySelector('[data-names]').hidden=!register.checked;for(const key of ['first_name','last_name'])form.elements[key].required=register.checked;});
  const finish=ok=>{modal.close();modal.remove();authPending=null;resolve(ok);};
  form.querySelector('[data-close]').addEventListener('click',()=>finish(false));modal.addEventListener('cancel',event=>{event.preventDefault();finish(false);});
  form.addEventListener('submit',async event=>{event.preventDefault();if(requestPending)return;requestPending=true;submit.disabled=true;status.textContent='Bitte warten …';try{
- if(!challenge){const r=await api('request-code',{email:form.elements.email.value,register:register.checked,first_name:form.elements.first_name.value,last_name:form.elements.last_name.value});challenge=r.challenge;status.textContent=r.message;form.querySelector('[data-code]').hidden=false;form.elements.code.required=true;form.elements.email.readOnly=true;register.disabled=true;submit.textContent='Code bestätigen';form.elements.code.focus();}
- else{const r=await api('verify-code',{challenge,code:form.elements.code.value,secondFactor:form.elements.secondFactor?.value||'',enroll});if(r.enrollmentRequired){if(!r.secret){enroll='start';submit.textContent='Neue 2FA einrichten';status.textContent='Nach dem Sicherheitsreset muss die Authenticator-App neu eingerichtet werden.';return;}enroll='confirm';if(!form.elements.secondFactor){const label=element('label','Neuer Authenticator-Code');const field=element('input',null,{name:'secondFactor',inputmode:'numeric',pattern:'[0-9]{6}',maxlength:'6',required:''});label.append(field);status.before(await authenticatorSetup(r.secret),label);}status.textContent='Scanne den QR-Code mit deiner Authenticator-App oder gib den Schlüssel manuell ein und bestätige den sechsstelligen Code.';submit.textContent='Neue 2FA bestätigen';form.elements.secondFactor.focus();return;}if(r.secondFactorRequired){if(!form.elements.secondFactor){const label=element('label','Authenticator- oder Wiederherstellungscode');const field=element('input',null,{name:'secondFactor',autocomplete:'one-time-code',maxlength:'32',required:''});label.append(field);status.before(label);}status.textContent='Bitte zweiten Faktor eingeben.';form.elements.secondFactor.focus();return;}if(!r.user||!r.csrf)throw Error('Anmeldung nicht bestätigt.');user=r.user;csrf=r.csrf;if(Array.isArray(r.recoveryCodes)){const codes=r.recoveryCodes.join('\n');form.replaceChildren(element('h2','Neue Wiederherstellungscodes'),element('p','Sichere die einmalig angezeigten Codes. Jeder ist nur einmal verwendbar.'),element('pre',codes));const save=element('button','Codes speichern',{type:'button'});save.addEventListener('click',()=>saveRecoveryCodes(r.recoveryCodes));const done=element('button','Weiter zum Konto',{type:'button'});done.addEventListener('click',()=>{window.dispatchEvent(new Event('nic-auth-changed'));if(window!==window.top)window.parent.postMessage({type:'nic-auth-changed'},location.origin);finish(true);});form.append(save,done);return;}window.dispatchEvent(new Event('nic-auth-changed'));if(window!==window.top)window.parent.postMessage({type:'nic-auth-changed'},location.origin);finish(true);}
+ if(!challenge){const r=await api('request-code',{email:form.elements.email.value,register:!adminMaintenance&&register.checked,first_name:form.elements.first_name.value,last_name:form.elements.last_name.value,adminMaintenance:adminMaintenance===true});challenge=r.challenge;status.textContent=r.message;form.querySelector('[data-code]').hidden=false;form.elements.code.required=true;form.elements.email.readOnly=true;register.disabled=true;submit.textContent='Code bestätigen';form.elements.code.focus();}
+ else{const r=await api('verify-code',{challenge,code:form.elements.code.value,secondFactor:form.elements.secondFactor?.value||'',enroll,adminMaintenance:adminMaintenance===true});if(r.enrollmentRequired){if(!r.secret){enroll='start';submit.textContent='Neue 2FA einrichten';status.textContent='Nach dem Sicherheitsreset muss die Authenticator-App neu eingerichtet werden.';return;}enroll='confirm';if(!form.elements.secondFactor){const label=element('label','Neuer Authenticator-Code');const field=element('input',null,{name:'secondFactor',inputmode:'numeric',pattern:'[0-9]{6}',maxlength:'6',required:''});label.append(field);status.before(await authenticatorSetup(r.secret),label);}status.textContent='Scanne den QR-Code mit deiner Authenticator-App oder gib den Schlüssel manuell ein und bestätige den sechsstelligen Code.';submit.textContent='Neue 2FA bestätigen';form.elements.secondFactor.focus();return;}if(r.secondFactorRequired){if(!form.elements.secondFactor){const label=element('label','Authenticator- oder Wiederherstellungscode');const field=element('input',null,{name:'secondFactor',autocomplete:'one-time-code',maxlength:'32',required:''});label.append(field);status.before(label);}status.textContent='Bitte zweiten Faktor eingeben.';form.elements.secondFactor.focus();return;}if(!r.user||!r.csrf)throw Error('Anmeldung nicht bestätigt.');user=r.user;csrf=r.csrf;if(Array.isArray(r.recoveryCodes)){const codes=r.recoveryCodes.join('\n');form.replaceChildren(element('h2','Neue Wiederherstellungscodes'),element('p','Sichere die einmalig angezeigten Codes. Jeder ist nur einmal verwendbar.'),element('pre',codes));const save=element('button','Codes speichern',{type:'button'});save.addEventListener('click',()=>saveRecoveryCodes(r.recoveryCodes));const done=element('button','Weiter zum Konto',{type:'button'});done.addEventListener('click',()=>{window.dispatchEvent(new Event('nic-auth-changed'));if(window!==window.top)window.parent.postMessage({type:'nic-auth-changed'},location.origin);finish(true);});form.append(save,done);return;}window.dispatchEvent(new Event('nic-auth-changed'));if(window!==window.top)window.parent.postMessage({type:'nic-auth-changed'},location.origin);finish(true);}
  }catch(error){status.textContent=error.message;}finally{requestPending=false;submit.disabled=false;}});
  modal.append(form);document.body.append(modal);modal.showModal();form.elements.email.focus();
  });return authPending;
