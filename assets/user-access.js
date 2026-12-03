@@ -192,12 +192,12 @@ function mountUsers(){
    if(file){if(file.size>36000000)throw Error('Sicherung überschreitet die aktuelle Dateigrenze von 36 MB.');body.backup=JSON.parse(await file.text());}
    const result=await api('system-backup',body);
    if(action==='export'){
-    if(result.backup?.format!=='nic-system-backup-v1')throw Error('Sicherung nicht bestätigt.');
+    if(!['nic-system-backup-v1','nic-system-backup-v2'].includes(result.backup?.format))throw Error('Sicherung nicht bestätigt.');
     const url=URL.createObjectURL(new Blob([JSON.stringify(result.backup)],{type:'application/json'}));const link=element('a');link.href=url;link.download='immocheck-system-'+new Date().toISOString().slice(0,10)+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);systemStatus.textContent='Verschlüsselte Systemsicherung zum Download bereitgestellt.';
    }else{
     if(result.ok!==true)throw Error('Prüfung nicht bestätigt.');
     const summary=Object.entries(result.counts).map(([name,count])=>name+': '+count).join(', ');
-    systemStatus.textContent='Sicherung geprüft: '+summary;
+    systemStatus.textContent='Sicherung geprüft: '+summary+(result.migration?' · Schema-Migration: '+result.migration.columns.join(', '):'');
     if(!result.restoreAvailable){systemStatus.textContent+=' · Separate Wiederherstellungsdatenbank noch nicht eingerichtet.';return;}
     if(!window.confirm('Geprüfte Sicherung in die aktuelle Datenbank importieren? Der aktuelle Datenbestand wird ersetzt und vorher gesichert. Nutzerzugriffe werden gesperrt. '+summary))return;
     const fresh=await sensitiveFactor();if(!fresh)throw Error('Ein neuer Authenticator-Code ist erforderlich.');

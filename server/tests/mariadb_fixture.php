@@ -65,6 +65,33 @@ if(($argv[1]??'')==='seed'){
  nic_maintenance_set(true);echo 'on';
 }elseif(($argv[1]??'')==='maintenance-off'){
  nic_maintenance_set(false);echo 'off';
+}elseif(($argv[1]??'')==='backup-v2'){
+ $snapshot=nic_backup_snapshot($db);$pass='synthetic backup test password';
+ $envelope=nic_backup_pack($snapshot,$pass);
+ if(nic_backup_open($envelope,$pass)!==$snapshot)throw new RuntimeException('V2 roundtrip failed');
+ $large=['test'=>base64_encode(random_bytes(2500000))];$multi=nic_backup_pack($large,$pass);
+ if($multi['partsCount']<2||nic_backup_open($multi,$pass)!==$large)throw new RuntimeException('Multipart roundtrip failed');
+ $bad=$multi;[$bad['parts'][0],$bad['parts'][1]]=[$bad['parts'][1],$bad['parts'][0]];
+ try{nic_backup_open($bad,$pass);throw new RuntimeException('Reordered parts accepted');}catch(InvalidArgumentException $expected){}
+ $bad=$envelope;$bad['parts'][0]['tag']=base64_encode(random_bytes(16));
+ try{nic_backup_open($bad,$pass);throw new RuntimeException('Tampered part accepted');}catch(InvalidArgumentException $expected){}
+ $db->exec('ALTER TABLE nic_user_data ADD COLUMN backup_nullable VARCHAR(64) NULL');
+ $migrated=nic_backup_migrate($snapshot,nic_backup_schema($db));
+ if(!in_array('nic_user_data.backup_nullable',$migrated['migration']['columns'],true))throw new RuntimeException('Migration missing');
+ nic_backup_replace($db,$migrated);
+ $before=nic_backup_snapshot($db);
+ $db->exec("UPDATE nic_user_data SET backup_nullable='changed'");
+ $after=nic_backup_snapshot($db);
+ nic_maintenance_set(true);
+ try{
+  nic_restore_journal($before,$after,'synthetic.json');
+  if(nic_restore_resume_check($db)!=='committed')throw new RuntimeException('Resume committed detection failed');
+  nic_backup_replace($db,$before);
+  if(nic_restore_resume_check($db)!=='rolled-back')throw new RuntimeException('Resume rollback detection failed');
+  $db->exec("UPDATE nic_user_data SET backup_nullable='unexpected'");
+  try{nic_restore_resume_check($db);throw new LogicException('Ambiguous database accepted');}catch(RuntimeException $expected){}
+ }finally{if(is_file(nic_restore_journal_path()))unlink(nic_restore_journal_path());nic_maintenance_set(false);}
+ echo 'PASS: multipart encryption, reordered/tampered part rejection, nullable migration and interrupted restore verification';
 }elseif(($argv[1]??'')==='backup-current'){
  $snapshot=nic_backup_snapshot($db);
  $db->exec("UPDATE nic_user_data SET backup_probe='changed'");

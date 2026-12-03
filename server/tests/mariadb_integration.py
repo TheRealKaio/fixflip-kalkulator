@@ -92,6 +92,7 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             assert call("maintenance-status")[0]["maintenance"] is False
             call("system-backup",{"action":"restore","passphrase":"synthetic password fixture","confirm":"RESTORE EMPTY DATABASE"},"b",status=403)
             print(fixture("backup-current"))
+            print(fixture("backup-v2"))
             print("PASS: maintenance blocks read/write/login; MariaDB, real PHP API, owner isolation, revisions, document export, recovery reenrollment and deletion")
         finally:
             proc.terminate();proc.wait(timeout=10)
