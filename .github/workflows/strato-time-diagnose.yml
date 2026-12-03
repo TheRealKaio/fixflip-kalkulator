@@ -7,45 +7,153 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: strato-time-diagnose
+  cancel-in-progress: false
+
 jobs:
   diagnose:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
-      - name: Serverzeit vergleichen
+      - name: Erweiterte Serverzeit-Diagnose
         run: |
           python3 - <<'PY'
           import urllib.request
           import email.utils
           import time
+          import statistics
           from datetime import datetime, timezone
 
-          for host in [
+          hosts = [
               "neustart-immocheck.de",
               "www.neustart-immocheck.de"
-          ]:
-              for i in range(3):
-                  try:
-                      start = time.time()
-                      url = f"https://{host}/api/index.php?r=maintenance-status"
-                      with urllib.request.urlopen(url, timeout=15) as response:
-                          date = response.headers["Date"]
-                      end = time.time()
+          ]
 
-                      server = email.utils.parsedate_to_datetime(date)
+          results = {}
+          failures = 0
+
+          print("STRATO ZEITDIAGNOSE")
+          print("=" * 60)
+
+          for host in hosts:
+              measurements = []
+              print(f"\nDomain: {host}")
+
+              for i in range(5):
+                  try:
+                      url = (
+                          f"https://{host}/api/index.php"
+                          f"?r=maintenance-status"
+                          f"&diagnose={time.time_ns()}"
+                      )
+
+                      request = urllib.request.Request(
+                          url,
+                          headers={
+                              "Cache-Control": "no-cache",
+                              "Pragma": "no-cache",
+                              "Accept": "application/json"
+                          }
+                      )
+
+                      start = time.time()
+                      monotonic_start = time.monotonic()
+
+                      with urllib.request.urlopen(
+                          request, timeout=15
+                      ) as response:
+                          date = response.headers["Date"]
+                          status = response.status
+                          final_url = response.geturl()
+
+                      end = time.time()
+                      duration = (
+                          time.monotonic() - monotonic_start
+                      )
+
+                      server = (
+                          email.utils.parsedate_to_datetime(date)
+                      )
                       reference = (start + end) / 2
                       offset = server.timestamp() - reference
 
-                      print(f"Domain: {host}")
+                      uncertainty = duration / 2 + 1
+
+                      measurements.append(offset)
+
+                      print(f"\nMessung {i+1}")
+                      print(f"HTTP-Status: {status}")
+                      print(f"Ziel-URL: {final_url}")
                       print(f"Server UTC: {server}")
-                      print(f"Runner UTC: {datetime.fromtimestamp(reference, timezone.utc)}")
-                      print(f"Zeitversatz: {offset:.3f} Sekunden")
-                      print(f"Laufzeit: {end-start:.3f} Sekunden")
-                      print("-" * 40)
+                      print(
+                          "Runner UTC:",
+                          datetime.fromtimestamp(
+                              reference, timezone.utc
+                          )
+                      )
+                      print(
+                          f"Zeitversatz: {offset:.3f} Sekunden"
+                      )
+                      print(
+                          f"Netzwerklaufzeit: {duration:.3f} Sekunden"
+                      )
+                      print(
+                          f"Messunsicherheit: +/- {uncertainty:.3f} Sekunden"
+                      )
+                      print(
+                          "HTTP-Zeitfenster:",
+                          int(server.timestamp()) // 30
+                      )
+                      print(
+                          "Runner-Zeitfenster:",
+                          int(reference) // 30
+                      )
 
                   except Exception as error:
-                      print(f"Messung fehlgeschlagen: {error}")
+                      failures += 1
+                      print(
+                          f"Messung fehlgeschlagen: {error}"
+                      )
 
                   time.sleep(2)
+
+              results[host] = measurements
+
+          print("\n" + "=" * 60)
+          print("ZUSAMMENFASSUNG")
+
+          for host, values in results.items():
+              print(f"\nDomain: {host}")
+
+              if not values:
+                  print("Keine gültigen Messungen")
+                  continue
+
+              print(f"Messungen: {len(values)}")
+              print(
+                  f"Mittelwert: {statistics.mean(values):.3f} s"
+              )
+              print(
+                  f"Median: {statistics.median(values):.3f} s"
+              )
+              print(
+                  f"Maximale Abweichung: "
+                  f"{max(abs(x) for x in values):.3f} s"
+              )
+
+              if max(abs(x) for x in values) < 3:
+                  print("HTTP-Serverzeit: UNAUFFAELLIG")
+              else:
+                  print("HTTP-Serverzeit: WEITER PRUEFEN")
+
+          print(f"\nFehlgeschlagene Messungen: {failures}")
+          print("Keine Änderungen am Produktivsystem.")
+          print("Keine Änderungen an der Authentifizierung.")
+          print("Keine Änderungen an der Datenbank.")
+          print("Interne PHP- und Datenbankzeit nicht gemessen.")
+
+          if failures:
+              raise SystemExit(1)
           PY
