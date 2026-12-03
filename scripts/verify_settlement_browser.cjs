@@ -522,7 +522,13 @@ await page.locator('#wegUploadInput').setInputFiles({
 });
 await page.getByText('Keine eindeutig erkennbare Einzelabrechnung gefunden.',{exact:false}).waitFor();
 assert.equal(await page.locator('#ocrIntakeLog textarea').inputValue(),'Heizkostenabrechnung\nKeine Einzelabrechnung');
-assert.equal(await page.locator('#ocrIntakeLog').getByRole('button',{name:'Importprotokoll herunterladen'}).isVisible(),true);
+const importLogToggle=page.getByRole('button',{name:'Importprotokolle ein- oder ausblenden'});
+const activeLogDetail=page.locator('#ocrIntakeLog');
+assert.equal(await activeLogDetail.isVisible(),false);
+await importLogToggle.click();
+await activeLogDetail.locator('..').locator('.contact-row button').filter({hasText:'Import '}).click();
+await activeLogDetail.getByRole('button',{name:'Importprotokoll herunterladen'}).waitFor({state:'visible'});
+await importLogToggle.click();
 assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).ocrImportAudit.rawText),'Heizkostenabrechnung\nKeine Einzelabrechnung');
 assert.equal(await page.locator('.review-position-row').count(),0);
 assert.equal(await page.locator('.wizard-step.completed').count(),0);
@@ -534,7 +540,10 @@ await page.locator('#wegUploadInput').setInputFiles({
  name:'fehler.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
 });
 await page.locator('#uploadSelection').filter({hasText:'fehler.pdf: Der Erkennungsdienst hat keine Seiten zurückgegeben.'}).waitFor();
-assert.equal(await page.locator('#ocrIntakeLog').isVisible(),true);
+await importLogToggle.click();
+await page.locator('#ocrIntakeLog').locator('..').locator('.contact-row button').filter({hasText:'Import '}).click();
+await page.locator('#ocrIntakeLog').waitFor({state:'visible'});
+await importLogToggle.click();
 assert.match(await page.locator('#ocrIntakeLog').textContent(),/Fehlgeschlagen/);
 const failedOcr=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).ocrImportAudit);
 assert.equal(failedOcr.phase,'Fehlgeschlagen');
