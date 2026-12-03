@@ -1,0 +1,51 @@
+
+name: STRATO Serverzeit Diagnose
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Serverzeit vergleichen
+        run: |
+          python3 - <<'PY'
+          import urllib.request
+          import email.utils
+          import time
+          from datetime import datetime, timezone
+
+          for host in [
+              "neustart-immocheck.de",
+              "www.neustart-immocheck.de"
+          ]:
+              for i in range(3):
+                  try:
+                      start = time.time()
+                      url = f"https://{host}/api/index.php?r=maintenance-status"
+                      with urllib.request.urlopen(url, timeout=15) as response:
+                          date = response.headers["Date"]
+                      end = time.time()
+
+                      server = email.utils.parsedate_to_datetime(date)
+                      reference = (start + end) / 2
+                      offset = server.timestamp() - reference
+
+                      print(f"Domain: {host}")
+                      print(f"Server UTC: {server}")
+                      print(f"Runner UTC: {datetime.fromtimestamp(reference, timezone.utc)}")
+                      print(f"Zeitversatz: {offset:.3f} Sekunden")
+                      print(f"Laufzeit: {end-start:.3f} Sekunden")
+                      print("-" * 40)
+
+                  except Exception as error:
+                      print(f"Messung fehlgeschlagen: {error}")
+
+                  time.sleep(2)
+          PY
