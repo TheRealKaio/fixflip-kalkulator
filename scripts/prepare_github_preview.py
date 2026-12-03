@@ -128,7 +128,9 @@ def prepare(source, target, live_layout=False):
     # Render the actual maintenance HTML in Pages only; never enable a backend.
     gate = source / 'content-gate.php'
     if gate.is_file():
-        matches = re.findall(r"echo '(<\\!doctype html><html lang=\"de\">.*?Verfügbarkeit prüfen.*?</html>)';", gate.read_text(), flags=re.S)
+        matches = [line.strip()[6:-2] for line in gate.read_text(encoding='utf-8').splitlines()
+                   if line.strip().startswith("echo '<!doctype html><html lang=")
+                   and 'Verfügbarkeit prüfen' in line and line.strip().endswith("</html>';")]
         if len(matches) != 1:
             raise ValueError('Maintenance preview template not found or ambiguous')
         maintenance = matches[0].replace('src="/header-logo.png"', 'src="../header-logo.png"')
