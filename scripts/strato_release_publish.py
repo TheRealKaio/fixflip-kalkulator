@@ -231,8 +231,8 @@ def verify_release(ips, manifest, preview_token=None, request=origin_request, so
                 raise CheckError('Release-Pruefung fehlgeschlagen: ' + name + ' HTTP ' + str(status))
             check_source(headers, body, manifest, name, maintenance=maintenance)
             if maintenance and source_files is not None:
-                if headers.get('x-nic-maintenance') != '1' or b'src="/user-access.js"' not in body:
-                    raise CheckError('Admin-Wartungszugang fehlt im neuen Release.')
+                if headers.get('x-nic-maintenance') != '1' or b'Administrator-Anmeldung' in body:
+                    raise CheckError('Oeffentliche Wartungsseite ist nicht korrekt getrennt.')
             if source_files is not None and name.endswith('.html') and not maintenance:
                 try:
                     check_raw_text(source_files[name].read_text(encoding='utf-8'), body.decode('utf-8'))

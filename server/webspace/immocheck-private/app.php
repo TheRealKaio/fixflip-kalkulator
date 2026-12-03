@@ -70,6 +70,26 @@ function nic_session(PDO $db, array $c, bool $required = true): ?array {
     unset($u['csrf_hash']);
     return $u;
 }
+// A separate signed proof for the public HTML gate; never accepted as API authentication.
+// The actual __Host session remains host-only and all API requests retain CSRF/role checks.
+function nic_html_admin_cookie(array $c, ?array $u): void {
+    if(!in_array(strtolower($_SERVER['HTTP_HOST']??''),['neustart-immocheck.de','www.neustart-immocheck.de'],true))return;
+    $token=$_COOKIE['__Host-nic_session']??'';
+    $value='';
+    if(($u['role']??null)==='admin'&&is_string($token)&&preg_match('/^[a-f0-9]{64}$/D',$token)){
+        $hash=nic_hash('session|'.$token,$c);
+        $value=$hash.'.'.nic_hash('html-admin|'.$hash,$c);
+    }
+    setcookie('__Secure-nic_html_admin',$value,['expires'=>$value===''?1:time()+86400*14,'path'=>'/','domain'=>'neustart-immocheck.de','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);
+}
+function nic_html_admin_allowed(PDO $db,array $c): bool {
+    $proof=$_COOKIE['__Secure-nic_html_admin']??'';
+    if(!is_string($proof)||!preg_match('/^([a-f0-9]{64})\\.([a-f0-9]{64})$/D',$proof,$m)||!hash_equals(nic_hash('html-admin|'.$m[1],$c),$m[2]))return false;
+    $u=nic_query($db,"SELECT u.id,u.role FROM nic_sessions s JOIN nic_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>? AND u.verified_at IS NOT NULL AND u.status='active' AND u.role='admin'",[$m[1],nic_now()])->fetch(PDO::FETCH_ASSOC);
+    if(!$u)return false;
+    if(nic_totp_required(nic_auth_settings($db),'admin')&&!nic_query($db,'SELECT enabled FROM nic_totp WHERE user_id=?',[$u['id']])->fetchColumn())return false;
+    return true;
+}
 function nic_assert_locked_owner(PDO $db,array $c,string $owner): void {
     $active=nic_session($db,$c);
     if(!hash_equals($owner,$active['id']))nic_fail('Benutzerkonto gewechselt.',409);
@@ -669,15 +689,19 @@ function nic_run(): void {
     if($maintenanceLock===false)nic_maintenance_reply();
     register_shutdown_function(static function()use($maintenanceLock){flock($maintenanceLock,LOCK_UN);fclose($maintenanceLock);});
     $maintenance=nic_maintenance_active();
-    if($maintenance&&!$maintenanceControl&&!$restoring&&!$maintenanceAuth&&!$maintenanceMe)nic_maintenance_reply();
     if(is_file(nic_restore_journal_path())&&!$maintenanceControl&&!$restoring)nic_maintenance_reply();
     $db = nic_db($c);
+    if($maintenance&&!$maintenanceControl&&!$restoring&&!$maintenanceAuth&&!$maintenanceMe){
+        $maintenanceUser=nic_session($db,$c,false);
+        if(($maintenanceUser['role']??null)!=='admin')nic_maintenance_reply();
+    }
     if($maintenanceControl){
         if(is_file(nic_restore_journal_path()))nic_fail('Unterbrochene Wiederherstellung: geschützte Serverprüfung erforderlich.',409);
         $admin=nic_admin($db,$c);
         nic_require_fresh_totp($db,$c,$admin,$input['secondFactor']??null,true);
         if(!is_bool($input['active']??null))nic_fail('Ungültiger Wartungsstatus.');
         if(!$input['active']&&is_file(nic_restore_journal_path()))nic_fail('Unterbrochene Wiederherstellung: geschützte Serverprüfung erforderlich.',409);
+        nic_html_admin_cookie($c,$admin);
         nic_maintenance_set($input['active']);
         nic_audit($db,$admin['id'],$input['active']?'maintenance-start':'maintenance-end');
         nic_reply(['ok'=>true,'maintenance'=>nic_maintenance_active()]);
@@ -917,6 +941,7 @@ function nic_run(): void {
     if ($route==='me' && $method==='GET') {
         $u=nic_session($db,$c,false);
         if($maintenance&&($u['role']??null)!=='admin')$u=null;
+        nic_html_admin_cookie($c,$u);
         nic_reply(['user'=>$u,'csrf'=>$u?nic_hash('csrf|'.$_COOKIE['__Host-nic_session'],$c):null,'maintenance'=>$maintenance]);
     }
     if ($route==='settlement-send' && $method==='POST') {
@@ -944,7 +969,7 @@ function nic_run(): void {
         $first=$last='';
         if (($input['register']??false)===true) {$first=nic_name($input['first_name']??null);$last=nic_name($input['last_name']??null);}
         $u=nic_query($db,'SELECT id,status,role,verified_at FROM nic_users WHERE email=?',[$email])->fetch(PDO::FETCH_ASSOC);
-        if($maintenance&&(($input['register']??false)===true||!$u||$u['role']!=='admin'||$u['status']!=='active'||empty($u['verified_at'])||!nic_query($db,'SELECT enabled FROM nic_totp WHERE user_id=?',[$u['id']])->fetchColumn())){
+        if(($maintenance||$maintenanceAuth)&&(($input['register']??false)===true||!$u||$u['role']!=='admin'||$u['status']!=='active'||empty($u['verified_at'])||!nic_query($db,'SELECT enabled FROM nic_totp WHERE user_id=?',[$u['id']])->fetchColumn())){
             nic_reply(['ok'=>true,'challenge'=>bin2hex(random_bytes(32)),'message'=>'Wenn das Konto nutzbar ist, erhältst du einen Code per E-Mail.']);
         }
         if (!nic_auth_allowed(nic_auth_settings($db),$u?:null,!$u || empty($u['verified_at']))) nic_fail('Registrierung oder Anmeldung ist derzeit gesperrt.',403);
@@ -1004,7 +1029,7 @@ function nic_run(): void {
         nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');
         $u=nic_query($db,'SELECT * FROM nic_users WHERE id=? FOR UPDATE',[$candidate])->fetch(PDO::FETCH_ASSOC);
         $ch=nic_query($db,'SELECT * FROM nic_challenges WHERE id=? AND user_id=? FOR UPDATE',[$id,$candidate])->fetch(PDO::FETCH_ASSOC);
-        if($maintenance&&(!$u||$u['role']!=='admin'||empty($u['verified_at'])||$u['status']!=='active'||!nic_query($db,'SELECT enabled FROM nic_totp WHERE user_id=? FOR UPDATE',[$u['id']])->fetchColumn()||nic_totp_reset_required($db,$u['id']))){$db->rollBack();nic_fail('Code ungültig oder abgelaufen.',401);}
+        if(($maintenance||$maintenanceAuth)&&(!$u||$u['role']!=='admin'||empty($u['verified_at'])||$u['status']!=='active'||!nic_query($db,'SELECT enabled FROM nic_totp WHERE user_id=? FOR UPDATE',[$u['id']])->fetchColumn()||nic_totp_reset_required($db,$u['id']))){$db->rollBack();nic_fail('Code ungültig oder abgelaufen.',401);}
         if (!$ch || $ch['expires_at']<nic_now() || (int)$ch['attempts']>=5) {$db->commit();nic_fail('Code ungültig oder abgelaufen.',401);}
         if (!hash_equals($ch['code_hash'],nic_hash($id.'|'.$code,$c))) {
             nic_query($db,'UPDATE nic_challenges SET attempts=attempts+1 WHERE id=?',[$id]);$db->commit();nic_fail('Code ungültig oder abgelaufen.',401);
@@ -1043,6 +1068,8 @@ function nic_run(): void {
         $token=bin2hex(random_bytes(32));$csrf=nic_hash('csrf|'.$token,$c);
         nic_query($db,'INSERT INTO nic_sessions(token_hash,user_id,csrf_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[nic_hash('session|'.$token,$c),$u['id'],hash('sha256',$csrf),nic_now(86400*14),nic_now()]);
         $db->commit();setcookie('__Host-nic_session',$token,['expires'=>time()+86400*14,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);
+        $_COOKIE['__Host-nic_session']=$token;
+        nic_html_admin_cookie($c,$u);
         unset($u['verified_at'],$u['created_at']);nic_reply(['user'=>$u,'csrf'=>$csrf]+(isset($newCodes)?['recoveryCodes'=>$newCodes]:[]));
     }
     if ($route==='totp-admin-reset' && $method==='POST') {
@@ -1099,6 +1126,7 @@ function nic_run(): void {
     if ($route==='logout' && $method==='POST') {
         nic_session($db,$c);
         nic_query($db,'DELETE FROM nic_sessions WHERE token_hash=?',[nic_hash('session|'.$_COOKIE['__Host-nic_session'],$c)]);
+        nic_html_admin_cookie($c,null);
         setcookie('__Host-nic_session','',['expires'=>1,'path'=>'/','secure'=>true,'httponly'=>true,'samesite'=>'Lax']);nic_reply(['ok'=>true]);
     }
     if ($route==='authorize' && $method==='POST') {
