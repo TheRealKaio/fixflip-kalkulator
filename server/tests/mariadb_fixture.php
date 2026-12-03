@@ -63,7 +63,12 @@ if(($argv[1]??'')==='seed'){
  echo json_encode(['b'=>nic_hash('csrf|'.str_repeat('b',64),$c),'e'=>nic_hash('csrf|'.str_repeat('e',64),$c)]);
 }elseif(($argv[1]??'')==='maintenance-auth-fixture'){
  nic_totp_table($db);nic_totp_reset_table($db);
- $owner=str_repeat('c',32);$secret=random_bytes(20);
+ $owner=str_repeat('c',32);
+ $step=intdiv(time(),30);
+ do {
+  $secret=random_bytes(20);
+  $codes=array_map(static fn($offset)=>nic_totp_code($secret,$step+$offset),[-1,0,1,2]);
+ } while ($codes[1][0]!=='0'||count(array_unique($codes))!==count($codes)||in_array('000000',$codes,true));
  nic_query($db,'INSERT INTO nic_users(id,email,first_name,last_name,role,verified_at,created_at) VALUES (?,?,?,?,?,?,?)',[$owner,'admin@example.test','Admin','Test','admin',nic_now(),nic_now()]);
  nic_query($db,'INSERT INTO nic_totp(user_id,secret_cipher,enabled,recovery_hashes) VALUES (?,?,1,?)',[$owner,nic_totp_encrypt($secret,$c),'[]']);
  $code='12345678';
@@ -71,7 +76,7 @@ if(($argv[1]??'')==='seed'){
   $id=str_repeat($label,64);
   nic_query($db,'INSERT INTO nic_challenges(id,user_id,code_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[$id,str_repeat($label,32),nic_hash($id.'|'.$code,$c),nic_now(600),nic_now()]);
  }
- echo json_encode(['secret'=>nic_totp_base32($secret),'code'=>$code]);
+ echo json_encode(['step'=>$step,'factors'=>$codes,'code'=>$code]);
 }elseif(($argv[1]??'')==='maintenance-on'){
  nic_maintenance_set(true);echo 'on';
 }elseif(($argv[1]??'')==='maintenance-off'){

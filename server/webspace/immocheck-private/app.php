@@ -326,9 +326,9 @@ function nic_require_fresh_totp(PDO $db,array $c,array $user,mixed $code,bool $m
     nic_query($db,'SELECT id FROM nic_users WHERE id=? FOR UPDATE',[$user['id']]);
     nic_assert_locked_owner($db,$c,$user['id']);
     $factor=nic_query($db,'SELECT * FROM nic_totp WHERE user_id=? AND enabled=1 FOR UPDATE',[$user['id']])->fetch(PDO::FETCH_ASSOC);
-    if(!$factor){$db->commit();if($mandatory)nic_fail('Für diese Aktion muss die eigene 2FA aktiv sein.',403);return;}
+    if(!$factor){$db->commit();if($mandatory)nic_reply(['error'=>'Für diese Aktion muss die eigene 2FA aktiv sein.','code'=>'totp_required'],403);return;}
     $step=is_string($code)?nic_totp_step(nic_totp_decrypt($factor['secret_cipher'],$c),$code,(int)$factor['last_step'],time()):null;
-    if($step===null){$db->rollBack();nic_fail('Bitte einen neuen Authenticator-Code eingeben.',403);}
+    if($step===null){$db->rollBack();nic_reply(['error'=>'Bitte einen neuen Authenticator-Code eingeben.','code'=>'fresh_totp_required'],403);}
     nic_query($db,'UPDATE nic_totp SET last_step=? WHERE user_id=?',[$step,$user['id']]);$db->commit();
 }
 
@@ -686,6 +686,7 @@ function nic_run(): void {
     $maintenanceAuth=$method==='POST'&&in_array($route,['request-code','verify-code'],true)&&($input['adminMaintenance']??false)===true;
     $maintenanceMe=$route==='me'&&$method==='GET';
     $maintenanceLock=nic_maintenance_lock($maintenanceControl||$restoring);
+    if($maintenanceLock===false&&$maintenanceControl)nic_fail('Wartungssteuerung derzeit beschäftigt. Bitte erneut versuchen.',503);
     if($maintenanceLock===false)nic_maintenance_reply();
     register_shutdown_function(static function()use($maintenanceLock){flock($maintenanceLock,LOCK_UN);fclose($maintenanceLock);});
     $maintenance=nic_maintenance_active();
@@ -696,14 +697,22 @@ function nic_run(): void {
         if(($maintenanceUser['role']??null)!=='admin')nic_maintenance_reply();
     }
     if($maintenanceControl){
-        if(is_file(nic_restore_journal_path()))nic_fail('Unterbrochene Wiederherstellung: geschützte Serverprüfung erforderlich.',409);
         $admin=nic_admin($db,$c);
-        nic_require_fresh_totp($db,$c,$admin,$input['secondFactor']??null,true);
-        if(!is_bool($input['active']??null))nic_fail('Ungültiger Wartungsstatus.');
-        if(!$input['active']&&is_file(nic_restore_journal_path()))nic_fail('Unterbrochene Wiederherstellung: geschützte Serverprüfung erforderlich.',409);
-        nic_html_admin_cookie($c,$admin);
-        nic_maintenance_set($input['active']);
-        nic_audit($db,$admin['id'],$input['active']?'maintenance-start':'maintenance-end');
+        $active=$input['active']??null;
+        if(!is_bool($active))nic_fail('Ungültiger Wartungsstatus.');
+        if(is_file(nic_restore_journal_path()))nic_fail('Unterbrochene Wiederherstellung: geschützte Serverprüfung erforderlich.',409);
+        if($active===$maintenance)nic_reply(['error'=>'Der Wartungsstatus wurde bereits erreicht.','code'=>'maintenance_unchanged'],409);
+        $code=$input['secondFactor']??null;
+        nic_require_fresh_totp($db,$c,$admin,is_string($code)?trim($code):null,true);
+        // Keep the committed TOTP consumption even if the filesystem or audit write fails.
+        try{
+            nic_html_admin_cookie($c,$admin);
+            nic_maintenance_set($active);
+            nic_audit($db,$admin['id'],$active?'maintenance-start':'maintenance-end');
+        }catch(Throwable $e){
+            error_log('ImmoCheck maintenance control failed: '.get_class($e));
+            nic_reply(['error'=>'Die Wartungsaktion konnte nicht vollständig abgeschlossen werden.','code'=>'maintenance_action_failed'],500);
+        }
         nic_reply(['ok'=>true,'maintenance'=>nic_maintenance_active()]);
     }
     if($route==='system-backup'&&$method==='POST'){

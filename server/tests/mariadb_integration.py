@@ -1,5 +1,5 @@
 """Exercise the actual PHP API against a fresh MariaDB, with synthetic accounts only."""
-import base64, hashlib, hmac, json, os, pathlib, shutil, struct, subprocess, tempfile, time, urllib.error, urllib.parse, urllib.request
+import base64, fcntl, hashlib, hmac, json, os, pathlib, shutil, struct, subprocess, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 assert os.environ.get("NIC_DISPOSABLE_DB") == "1"
@@ -81,7 +81,11 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             print("PASS: encrypted backup roundtrip, restored binary PDFs and owner isolation for two accounts")
             print(fixture("backup-unknown-schema"))
             print(fixture("backup-target-guard"))
+            # Exercise three adjacent time steps without racing a step boundary at login.
+            if time.time()%30>20:
+                time.sleep(30-time.time()%30+.2)
             auth=json.loads(fixture("maintenance-auth-fixture"))
+            login_code, leading_zero, failure_code, activation_code=auth["factors"]
             marker=temp/"webspace/immocheck-private/maintenance.active"
             marker.write_text("test")
             try:
@@ -93,7 +97,7 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 call("verify-code",{"challenge":"b"*64,"code":auth["code"],"adminMaintenance":True},status=401)
                 admin_code={"challenge":"c"*64,"code":auth["code"],"adminMaintenance":True}
                 assert call("verify-code",admin_code)[0]["secondFactorRequired"]
-                admin,headers=call("verify-code",{**admin_code,"secondFactor":totp(auth["secret"])})
+                admin,headers=call("verify-code",{**admin_code,"secondFactor":login_code})
                 assert admin["user"]["role"]=="admin"
                 admin_token=headers["Set-Cookie"].split(";",1)[0].split("=",1)[1]
                 keys["c"]=admin["csrf"]
@@ -106,12 +110,36 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                     call("verify-code",admin_code,status=503)
                     call("maintenance-control",{"active":False,"secondFactor":"000000"},"c",token=admin_token,status=409)
                 finally:journal.unlink()
-                raw=base64.b32decode(auth["secret"]);step=int(time.time())//30+1
-                digest=hmac.new(raw,struct.pack(">Q",step),hashlib.sha1).digest();off=digest[-1]&15
-                next_code=str((struct.unpack(">I",digest[off:off+4])[0]&0x7fffffff)%1000000).zfill(6)
-                call("maintenance-control",{"active":False,"secondFactor":next_code},"b",status=403)
+                def change(active, code, status=200, **kwargs):
+                    return call("maintenance-control",{"active":active,"secondFactor":code},
+                                "c",token=admin_token,status=status,**kwargs)[0]
+                call("maintenance-control",{"active":False,"secondFactor":leading_zero},"b",status=403)
                 call("user-data",{"payload":{"values":{}},"revision":1},"b",query("b"),status=503)
-                assert call("maintenance-control",{"active":False,"secondFactor":next_code},"c",token=admin_token)[0]["maintenance"] is False
+                change(False,leading_zero,403,csrf="invalid")
+                change("false",leading_zero,400)
+                assert change(True,leading_zero,409)["code"]=="maintenance_unchanged"
+                with marker.with_name("maintenance.lock").open("a") as lock:
+                    fcntl.flock(lock,fcntl.LOCK_SH)
+                    change(False,leading_zero,503)
+                assert change(False,"000000",403)["code"]=="fresh_totp_required"
+                assert change(False,login_code,403)["code"]=="fresh_totp_required"
+                assert leading_zero.startswith("0")
+                assert change(False," "+leading_zero+" ")["maintenance"] is False
+                assert change(False,leading_zero,409)["code"]=="maintenance_unchanged"
+                assert change(True,leading_zero,403)["code"]=="fresh_totp_required"
+
+                # A directory at the marker path forces an error after the factor commit.
+                marker.mkdir()
+                try:
+                    assert change(True,failure_code,500)["code"]=="maintenance_action_failed"
+                    assert call("maintenance-status")[0]["maintenance"] is False
+                finally:
+                    marker.rmdir()
+                assert change(True,failure_code,403)["code"]=="fresh_totp_required"
+                time.sleep(max(0,(auth["step"]+1)*30+.2-time.time()))
+                assert change(True,activation_code)["maintenance"] is True
+                assert change(True,activation_code,409)["code"]=="maintenance_unchanged"
+                print("PASS: maintenance on/off, invalid state and CSRF, lock contention, leading zero, replay and post-authentication failure")
             finally:marker.unlink(missing_ok=True)
             assert call("maintenance-status")[0]["maintenance"] is False
             call("system-backup",{"action":"restore","passphrase":"synthetic password fixture","confirm":"RESTORE EMPTY DATABASE"},"b",status=403)

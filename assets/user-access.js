@@ -25,7 +25,7 @@ async function api(route,body,query=''){
  const headers={'X-NIC-Request':'1'};if(body!==undefined){headers['Content-Type']='application/json';if(csrf)headers['X-NIC-CSRF']=csrf;}
  const response=await fetch(url,{method:body===undefined?'GET':'POST',credentials:'include',headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(['email-change-start','email-change-approve','email-change-resend','request-code','system-backup'].includes(route)?60000:15000)});
  let data;try{data=await response.json();}catch(_){throw Error('Die Schnittstelle liefert keine gültige Antwort.');}
- if(!response.ok){if(data.maintenance&&!document.body.hasAttribute('data-nic-admin-entry'))showMaintenance();const error=Error(data.error||'Anfrage fehlgeschlagen.');error.status=response.status;if(response.status===401){user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));}throw error;}
+ if(!response.ok){if(data.maintenance&&user?.role!=='admin'&&!document.body.hasAttribute('data-nic-admin-entry'))showMaintenance();const error=Error(data.error||'Anfrage fehlgeschlagen.');error.status=response.status;error.code=data.code;if(response.status===401){user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));}throw error;}
  return data;
 }
 async function uploadMedia(file,id){
@@ -184,11 +184,63 @@ function mountUsers(){
  systemBackup.append(element('h2','Datensicherung & Wiederherstellung'),element('p','Vollständige verschlüsselte JSON-Sicherung der dauerhaft gespeicherten Daten. Nur mit aktiver 2FA. Wiederherstellung in der aktuellen Datenbank mit Wartungsmodus und verschlüsselter Rückfallsicherung.'));
  const systemRow=element('div',null,{class:'tool-row'}),systemExport=element('button','JSON-Sicherung herunterladen',{type:'button'}),systemCheck=element('button','JSON-Sicherung importieren',{type:'button'}),systemFile=element('input',null,{type:'file',accept:'.json,application/json',hidden:true}),systemStatus=element('p',null,{role:'status','aria-live':'polite'});
  const maintenanceOn=element('button','Wartungsmodus aktivieren',{type:'button'});
- maintenanceOn.onclick=async()=>{try{if(!window.confirm('Wartungsmodus aktivieren? Nutzerzugriffe werden gesperrt.'))return;const secondFactor=await sensitiveFactor();if(!secondFactor)return;const result=await api('maintenance-control',{active:true,secondFactor});if(result.maintenance!==true)throw Error('Wartungsstatus nicht bestätigt.');systemStatus.textContent='Wartungsmodus aktiv.';maintenanceOn.disabled=true;maintenanceOff.disabled=false;}catch(e){systemStatus.textContent=e.message;}};
  const maintenanceOff=element('button','Wartungsmodus beenden',{type:'button'});
- maintenanceOff.onclick=async()=>{try{const secondFactor=window.prompt('Neuen Authenticator-Code eingeben');if(!secondFactor)return;const result=await api('maintenance-control',{active:false,secondFactor});if(result.maintenance!==false)throw Error('Wartungsstatus nicht bestätigt.');systemStatus.textContent='Wartungsmodus beendet.';maintenanceOn.disabled=false;maintenanceOff.disabled=true;}catch(e){systemStatus.textContent=e.message;}};
- maintenanceOff.disabled=true;
- api('maintenance-status').then(state=>{maintenanceOn.disabled=state.maintenance===true;maintenanceOff.disabled=state.maintenance!==true;}).catch(()=>{});
+ let currentMaintenance=null,maintenancePending=false;
+ function updateMaintenanceButtons(){
+  maintenanceOn.disabled=maintenancePending||currentMaintenance!==false;
+  maintenanceOff.disabled=maintenancePending||currentMaintenance!==true;
+ }
+ async function refreshMaintenance(){
+  const state=await api('maintenance-status');
+  if(typeof state.maintenance!=='boolean')throw Error('Wartungsstatus nicht bestätigt.');
+  currentMaintenance=state.maintenance;
+ }
+ async function changeMaintenance(active){
+  if(maintenancePending||currentMaintenance!==!active)return;
+  maintenancePending=true;
+  updateMaintenanceButtons();
+  try{
+   if(active&&!window.confirm('Wartungsmodus aktivieren? Nutzerzugriffe werden gesperrt.'))return;
+   const entered=window.prompt('Bitte einen neuen sechsstelligen Authenticator-Code eingeben.');
+   if(entered===null)return;
+   const secondFactor=entered.trim();
+   if(!/^[0-9]{6}$/.test(secondFactor)){
+    systemStatus.textContent='Bitte einen sechsstelligen Authenticator-Code eingeben.';
+    return;
+   }
+   systemStatus.textContent='Wartungsstatus wird geändert …';
+   const result=await api('maintenance-control',{active,secondFactor});
+   if(result.maintenance!==active)throw Error('Wartungsstatus nicht bestätigt.');
+   currentMaintenance=active;
+   systemStatus.textContent=active?'Wartungsmodus aktiv.':'Wartungsmodus beendet.';
+  }catch(error){
+   if(error.code==='fresh_totp_required'){
+    systemStatus.textContent='Bitte warte auf einen neuen Code in deiner Authenticator-App und versuche es erneut.';
+   }else if(error.code==='totp_required'){
+    systemStatus.textContent='Für die Wartungssteuerung muss deine Zwei-Faktor-Authentifizierung aktiv sein.';
+   }else if(error.status===401||error.status===403){
+    currentMaintenance=null;
+    systemStatus.textContent='Admin-Sitzung konnte nicht bestätigt werden. Bitte lade die Seite neu und melde dich bei Bedarf erneut an.';
+   }else if(error.status===429){
+    systemStatus.textContent='Zu viele Versuche. Bitte warte einige Minuten und versuche es erneut.';
+   }else{
+    currentMaintenance=null;
+    try{await refreshMaintenance();}catch(_){}
+    const state=currentMaintenance===null?'Der aktuelle Wartungsstatus ist unbekannt. Bitte lade die Seite neu.':(currentMaintenance?'Der Wartungsmodus ist aktiv.':'Der Wartungsmodus ist beendet.');
+    const begin=error.code==='maintenance_unchanged'?'Der Wartungsstatus wurde bereits geändert.':'Die Wartungsaktion konnte nicht bestätigt werden.';
+    systemStatus.textContent=begin+' '+state+(error.code==='maintenance_action_failed'?' Verwende für eine weitere Aktion einen neuen Authenticator-Code.':'');
+   }
+  }finally{
+   maintenancePending=false;
+   updateMaintenanceButtons();
+  }
+ }
+ maintenanceOn.onclick=()=>changeMaintenance(true);
+ maintenanceOff.onclick=()=>changeMaintenance(false);
+ updateMaintenanceButtons();
+ refreshMaintenance().catch(()=>{
+  systemStatus.textContent='Wartungsstatus konnte nicht geladen werden. Bitte lade die Seite neu.';
+ }).finally(updateMaintenanceButtons);
  systemRow.append(systemExport,systemCheck,systemFile,maintenanceOn,maintenanceOff);systemBackup.append(systemRow,systemStatus);backup.after(systemBackup);
  const runSystemBackup=async(action,file)=>{
   systemExport.disabled=systemCheck.disabled=true;
