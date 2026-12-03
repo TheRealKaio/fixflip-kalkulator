@@ -125,6 +125,21 @@ def prepare(source, target, live_layout=False):
         settings['layout'] = layout
         settings_path.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + '\n')
         print('Public layout snapshot: body=' + str(layout['bodySize']) + 'px, h1=' + str(layout['h1']) + 'px; preview content preserved.')
+    # Render the actual maintenance HTML in Pages only; never enable a backend.
+    gate = source / 'content-gate.php'
+    if gate.is_file():
+        matches = re.findall(r"echo '(<\\!doctype html><html lang=\"de\">.*?Verfügbarkeit prüfen.*?</html>)';", gate.read_text(), flags=re.S)
+        if len(matches) != 1:
+            raise ValueError('Maintenance preview template not found or ambiguous')
+        maintenance = matches[0].replace('src="/header-logo.png"', 'src="../header-logo.png"')
+        maintenance = maintenance.replace('<head>', '<head><meta name="robots" content="noindex,nofollow">', 1)
+        if layout is not None:
+            maintenance = maintenance.replace('<style>', '<style>:root{--nic-green-bg:' + layout['greenBackground'] + '}', 1)
+        if not (target / 'header-logo.png').is_file():
+            raise ValueError('Maintenance preview logo missing')
+        preview_dir = target / 'wartung'
+        preview_dir.mkdir(exist_ok=True)
+        (preview_dir / 'index.html').write_text(maintenance, encoding='utf-8')
     (target / 'backend-config.json').write_text(json.dumps({'enabled': False, 'apiUrl': ''}) + '\n')
     fixtures = Path(__file__).with_name('fixtures') / 'mieterabrechnung'
     shutil.copytree(fixtures, target / 'testbelege')
