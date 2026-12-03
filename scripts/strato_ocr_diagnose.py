@@ -1,10 +1,11 @@
 
-"""Temporary authenticated STRATO hosting and PHP time diagnostic."""
+"""STRATO PHP, MariaDB and TOTP read-only diagnostic."""
 
 import hashlib
 import json
 import os
 import secrets
+import statistics
 import time
 
 from datetime import datetime, timezone
@@ -41,139 +42,595 @@ if (
     exit;
 }
 
-$disabled = array_map(
-    'trim',
-    explode(',', (string)ini_get('disable_functions'))
-);
+$now = time();
+$step = intdiv($now, 30);
 
-$allowed = static function($f) use ($disabled) {
-    return function_exists($f)
-        && !in_array($f, $disabled, true);
-};
+$report = [
+    'php' => [
+        'unix_time' => $now,
+        'microtime' => microtime(true),
+        'utc_time' => gmdate('c', $now),
+        'local_time' => date('c', $now),
+        'timezone' => date_default_timezone_get(),
+        'timezone_offset' => date('P', $now),
+        'totp_step' => $step,
+        'remaining_seconds' => 30 - ($now % 30),
+        'pdo_mysql' => extension_loaded('pdo_mysql'),
+        'openssl' => extension_loaded('openssl'),
+    ],
 
-$python = false;
+    'database' => [
+        'status' => 'not_checked'
+    ],
 
-foreach (
-    [
-        '/usr/bin/python3',
-        '/usr/local/bin/python3',
-        '/bin/python3'
-    ] as $candidate
-) {
-    if (@is_executable($candidate)) {
-        $python = true;
-        break;
+    'totp_state' => [
+        'status' => 'not_checked'
+    ],
+
+    'synthetic_tests' => [],
+
+    'source_checks' => [],
+
+    'errors' => [],
+];
+
+$db = null;
+
+try {
+
+    $app = dirname(__DIR__, 2)
+        . '/immocheck-private/app.php';
+
+    if (!is_file($app)) {
+        throw new RuntimeException('Application missing');
+    }
+
+    require_once $app;
+
+    $requiredFunctions = [
+        'nic_config',
+        'nic_db',
+        'nic_totp_code',
+        'nic_totp_step',
+        'nic_totp_consume',
+        'nic_require_fresh_totp',
+    ];
+
+    foreach ($requiredFunctions as $function) {
+
+        $report['source_checks'][$function] =
+            function_exists($function);
+    }
+
+    $source = file_get_contents($app);
+
+    if (is_string($source)) {
+
+        foreach (
+            [
+                'nic_totp_consume',
+                'nic_require_fresh_totp'
+            ] as $function
+        ) {
+
+            if (!function_exists($function)) {
+                continue;
+            }
+
+            $reflection = new ReflectionFunction(
+                $function
+            );
+
+            $lines = explode("\n", $source);
+
+            $body = implode(
+                "\n",
+                array_slice(
+                    $lines,
+                    $reflection->getStartLine() - 1,
+                    $reflection->getEndLine()
+                    - $reflection->getStartLine() + 1
+                )
+            );
+
+            $report['source_checks'][
+                $function . '_uses_last_step'
+            ] = str_contains($body, 'last_step');
+
+            $report['source_checks'][
+                $function . '_uses_common_validator'
+            ] = str_contains($body, 'nic_totp_step(');
+
+            $report['source_checks'][
+                $function . '_uses_transaction'
+            ] = str_contains($body, 'beginTransaction');
+
+            $report['source_checks'][
+                $function . '_uses_row_lock'
+            ] = str_contains($body, 'FOR UPDATE');
+
+            $report['source_checks'][
+                $function . '_updates_last_step'
+            ] = str_contains(
+                $body,
+                'UPDATE nic_totp SET last_step'
+            );
+        }
+    }
+
+    /*
+     * Synthetic TOTP tests.
+     * No production secrets or actual user codes.
+     */
+
+    $testSecret = '12345678901234567890';
+    $testNow = 1700000015;
+    $testStep = intdiv($testNow, 30);
+
+    $currentCode = nic_totp_code(
+        $testSecret,
+        $testStep
+    );
+
+    $previousCode = nic_totp_code(
+        $testSecret,
+        $testStep - 1
+    );
+
+    $nextCode = nic_totp_code(
+        $testSecret,
+        $testStep + 1
+    );
+
+    $tests = [];
+
+    $tests['reference_vector_correct'] =
+        nic_totp_code($testSecret, 1) === '287082';
+
+    $tests['current_code_accepted'] =
+        nic_totp_step(
+            $testSecret,
+            $currentCode,
+            $testStep - 1,
+            $testNow
+        ) === $testStep;
+
+    $tests['reused_code_rejected'] =
+        nic_totp_step(
+            $testSecret,
+            $currentCode,
+            $testStep,
+            $testNow
+        ) === null;
+
+    $tests['previous_window_accepted'] =
+        nic_totp_step(
+            $testSecret,
+            $previousCode,
+            $testStep - 2,
+            $testNow
+        ) === $testStep - 1;
+
+    $tests['next_window_accepted'] =
+        nic_totp_step(
+            $testSecret,
+            $nextCode,
+            $testStep - 1,
+            $testNow
+        ) === $testStep + 1;
+
+    $tests['expired_code_rejected'] =
+        nic_totp_step(
+            $testSecret,
+            nic_totp_code(
+                $testSecret,
+                $testStep - 3
+            ),
+            -1,
+            $testNow
+        ) === null;
+
+    $tests['invalid_length_rejected'] =
+        nic_totp_step(
+            $testSecret,
+            '12345',
+            -1,
+            $testNow
+        ) === null;
+
+    $tests['letters_rejected'] =
+        nic_totp_step(
+            $testSecret,
+            'abcdef',
+            -1,
+            $testNow
+        ) === null;
+
+    $tests['whitespace_rejected'] =
+        nic_totp_step(
+            $testSecret,
+            ' ' . $currentCode,
+            -1,
+            $testNow
+        ) === null;
+
+    $tests['duplicate_submission_rejected'] =
+        $tests['current_code_accepted']
+        && $tests['reused_code_rejected'];
+
+    $tests['future_last_step_blocks_current_code'] =
+        nic_totp_step(
+            $testSecret,
+            $currentCode,
+            $testStep + 2,
+            $testNow
+        ) === null;
+
+    $tests['fresh_code_after_previous_use_accepted'] =
+        nic_totp_step(
+            $testSecret,
+            $currentCode,
+            $testStep - 1,
+            $testNow
+        ) === $testStep;
+
+    $leadingZeroFound = false;
+    $leadingZeroCorrect = false;
+
+    for ($i = 1; $i < 1000; $i++) {
+
+        $code = nic_totp_code(
+            $testSecret,
+            $testStep + $i
+        );
+
+        if ($code[0] === '0') {
+
+            $leadingZeroFound = true;
+
+            $leadingZeroCorrect =
+                strlen($code) === 6
+                && nic_totp_step(
+                    $testSecret,
+                    $code,
+                    $testStep + $i - 1,
+                    ($testStep + $i) * 30 + 10
+                ) === $testStep + $i;
+
+            break;
+        }
+    }
+
+    $tests['leading_zero_supported'] =
+        $leadingZeroFound && $leadingZeroCorrect;
+
+    $report['synthetic_tests'] = $tests;
+
+    unset(
+        $testSecret,
+        $currentCode,
+        $previousCode,
+        $nextCode,
+        $code
+    );
+
+    /*
+     * Use the application's existing database connection.
+     * Never print configuration or credentials.
+     */
+
+    $config = nic_config();
+    $db = nic_db($config);
+
+    unset($config);
+
+    /*
+     * Read-only transaction.
+     * No INSERT, UPDATE, DELETE or schema changes.
+     */
+
+    $db->exec('START TRANSACTION READ ONLY');
+
+    try {
+
+        $before = microtime(true);
+
+        $dbClock = $db->query(
+            'SELECT
+                UNIX_TIMESTAMP() AS unix_time,
+                UTC_TIMESTAMP() AS utc_time,
+                @@session.time_zone AS session_timezone'
+        )->fetch(PDO::FETCH_ASSOC);
+
+        $after = microtime(true);
+
+        $dbTime = (int)$dbClock['unix_time'];
+
+        $report['database'] = [
+            'status' => 'ok',
+            'unix_time' => $dbTime,
+            'utc_time' => $dbClock['utc_time'],
+            'session_timezone' =>
+                $dbClock['session_timezone'],
+            'totp_step' => intdiv($dbTime, 30),
+            'php_db_offset_seconds' =>
+                round(
+                    $dbTime - (($before + $after) / 2),
+                    3
+                ),
+            'query_duration_seconds' =>
+                round($after - $before, 3),
+        ];
+
+        /*
+         * Aggregate administrator TOTP state.
+         * No names, email addresses, IDs, secrets,
+         * recovery codes or personal data returned.
+         */
+
+        $currentStep = intdiv(time(), 30);
+
+        $query = $db->prepare(
+            "SELECT
+                COUNT(*) AS enabled_admin_count,
+
+                COALESCE(SUM(
+                    CASE WHEN t.last_step < 0
+                    THEN 1 ELSE 0 END
+                ), 0) AS unused_count,
+
+                COALESCE(SUM(
+                    CASE WHEN t.last_step = ?
+                    THEN 1 ELSE 0 END
+                ), 0) AS current_step_used_count,
+
+                COALESCE(SUM(
+                    CASE WHEN t.last_step = ?
+                    THEN 1 ELSE 0 END
+                ), 0) AS next_step_used_count,
+
+                COALESCE(SUM(
+                    CASE WHEN t.last_step > ?
+                    THEN 1 ELSE 0 END
+                ), 0) AS beyond_tolerance_count,
+
+                COALESCE(SUM(
+                    CASE
+                    WHEN t.last_step >= 0
+                    AND t.last_step < ?
+                    THEN 1 ELSE 0 END
+                ), 0) AS older_step_count
+
+            FROM nic_totp t
+
+            INNER JOIN nic_users u
+                ON u.id = t.user_id
+
+            WHERE t.enabled = 1
+                AND u.role = 'admin'
+                AND u.status = 'active'"
+        );
+
+        $query->execute([
+            $currentStep,
+            $currentStep + 1,
+            $currentStep + 1,
+            $currentStep
+        ]);
+
+        $state = $query->fetch(PDO::FETCH_ASSOC);
+
+        $report['totp_state'] = [
+            'status' => 'ok',
+            'current_step' => $currentStep,
+            'enabled_admin_count' =>
+                (int)$state['enabled_admin_count'],
+            'unused_count' =>
+                (int)$state['unused_count'],
+            'current_step_used_count' =>
+                (int)$state['current_step_used_count'],
+            'next_step_used_count' =>
+                (int)$state['next_step_used_count'],
+            'beyond_tolerance_count' =>
+                (int)$state['beyond_tolerance_count'],
+            'older_step_count' =>
+                (int)$state['older_step_count'],
+        ];
+
+    } finally {
+
+        $db->exec('ROLLBACK');
+    }
+
+} catch (Throwable $e) {
+
+    /*
+     * Never return exception messages, SQL statements,
+     * credentials or stack traces.
+     */
+
+    $report['errors'][] = get_class($e);
+
+    if ($report['database']['status'] !== 'ok') {
+        $report['database']['status'] = 'failed';
+    }
+
+    if ($report['totp_state']['status'] !== 'ok') {
+        $report['totp_state']['status'] = 'failed';
     }
 }
 
-$phpTime = microtime(true);
-$unixTime = (int)floor($phpTime);
-$totpStep = intdiv($unixTime, 30);
-
-echo json_encode([
-
-    'php_unix_time' => $unixTime,
-    'php_microtime' => $phpTime,
-    'php_utc_time' => gmdate(
-        'Y-m-d H:i:s',
-        $unixTime
-    ),
-    'php_local_time' => date(
-        'Y-m-d H:i:s',
-        $unixTime
-    ),
-    'php_timezone' => date_default_timezone_get(),
-    'php_timezone_offset' => date('P', $unixTime),
-
-    'php_totp_step' => $totpStep,
-    'php_totp_previous_step' => $totpStep - 1,
-    'php_totp_next_step' => $totpStep + 1,
-    'php_totp_remaining_seconds' =>
-        30 - ($unixTime % 30),
-
-    'php_memory_limit' =>
-        preg_match(
-            '/^(?:-1|[0-9]+[KMG]?)$/i',
-            (string)ini_get('memory_limit')
-        )
-        ? ini_get('memory_limit')
-        : 'unknown',
-
-    'php_execution_seconds' =>
-        (int)ini_get('max_execution_time'),
-
-    'php_exec_available' =>
-        $allowed('exec'),
-
-    'php_proc_open_available' =>
-        $allowed('proc_open'),
-
-    'python_executable_visible' => $python,
-
-    'php_gd' => extension_loaded('gd'),
-
-    'php_imagick' => extension_loaded('imagick'),
-
-    'php_pdo_available' => extension_loaded('pdo'),
-
-    'php_pdo_mysql_available' =>
-        extension_loaded('pdo_mysql'),
-
-]);
+echo json_encode(
+    $report,
+    JSON_UNESCAPED_SLASHES
+    | JSON_INVALID_UTF8_SUBSTITUTE
+);
 '''
 
 
-EXPECTED_FIELDS = {
-    'php_unix_time',
-    'php_microtime',
-    'php_utc_time',
-    'php_local_time',
-    'php_timezone',
-    'php_timezone_offset',
-    'php_totp_step',
-    'php_totp_previous_step',
-    'php_totp_next_step',
-    'php_totp_remaining_seconds',
-    'php_memory_limit',
-    'php_execution_seconds',
-    'php_exec_available',
-    'php_proc_open_available',
-    'python_executable_visible',
-    'php_gd',
-    'php_imagick',
-    'php_pdo_available',
-    'php_pdo_mysql_available',
-}
+def evaluate(report, start, end):
+
+    reference = (start + end) / 2
+
+    php = report["php"]
+
+    offset = float(php["microtime"]) - reference
+
+    print("\nPHP-ZEITDIAGNOSE")
+
+    print(
+        "GitHub UTC:",
+        datetime.fromtimestamp(
+            reference,
+            timezone.utc
+        ).isoformat()
+    )
+
+    print("PHP UTC:", php["utc_time"])
+    print("PHP Ortszeit:", php["local_time"])
+    print("PHP Zeitzone:", php["timezone"])
+
+    print(
+        f"PHP Zeitabweichung: {offset:.3f} Sekunden"
+    )
+
+    print(
+        f"Messunsicherheit: +/- {(end-start)/2:.3f} Sekunden"
+    )
+
+    print("\nDATENBANKDIAGNOSE")
+
+    print(
+        json.dumps(
+            report["database"],
+            indent=2,
+            ensure_ascii=True
+        )
+    )
+
+    print("\nAUTHENTICATOR-DATENBANKSTATUS")
+
+    print(
+        json.dumps(
+            report["totp_state"],
+            indent=2,
+            ensure_ascii=True
+        )
+    )
+
+    state = report["totp_state"]
+
+    if state.get("status") == "ok":
+
+        if state["enabled_admin_count"] == 0:
+
+            print(
+                "HINWEIS: Kein aktiver Admin "
+                "mit aktivierter 2FA gefunden."
+            )
+
+        if state["beyond_tolerance_count"] > 0:
+
+            print(
+                "AUFFAELLIG: Gespeicherter "
+                "TOTP-Schritt ausserhalb "
+                "des tolerierten Zeitfensters."
+            )
+
+        elif state["next_step_used_count"] > 0:
+
+            print(
+                "HINWEIS: Ein nachfolgender "
+                "Zeitschritt wurde bereits akzeptiert."
+            )
+
+        elif state["current_step_used_count"] > 0:
+
+            print(
+                "HINWEIS: Aktueller Zeitschritt "
+                "bereits verwendet."
+            )
+
+        else:
+
+            print(
+                "TOTP-Datenbankstatus: "
+                "Keine aktuell erkennbare Auffaelligkeit."
+            )
+
+    print("\nSYNTHETISCHE TOTP-TESTS")
+
+    failed_tests = []
+
+    for name, result in report[
+        "synthetic_tests"
+    ].items():
+
+        print(
+            name + ": "
+            + ("PASS" if result is True else "FAIL")
+        )
+
+        if result is not True:
+            failed_tests.append(name)
+
+    print("\nPHP-QUELLCODEPRUEFUNG")
+
+    for name, value in report[
+        "source_checks"
+    ].items():
+
+        print(
+            name + ": "
+            + ("YES" if value else "NO")
+        )
+
+    print("\nDIAGNOSEFEHLER:", report["errors"])
+
+    complete = (
+        report["database"].get("status") == "ok"
+        and state.get("status") == "ok"
+        and len(report["synthetic_tests"]) == 13
+        and not failed_tests
+        and not report["errors"]
+    )
+
+    return offset, complete
 
 
 def main():
 
     print("=" * 60, flush=True)
-    print("STRATO PHP UND TOTP ZEITDIAGNOSE", flush=True)
+
+    print(
+        "STRATO PHP / MARIADB / TOTP GESAMTDIAGNOSE",
+        flush=True
+    )
+
     print("=" * 60, flush=True)
 
     root = validate_root(
         os.environ.get(
-            'STRATO_SFTP_ROOT',
-            '/immocheck-web'
-        ).rstrip('/')
+            "STRATO_SFTP_ROOT",
+            "/immocheck-web"
+        ).rstrip("/")
     )
 
     secret = secrets.token_hex(32)
 
     name = (
-        'nic-totp-probe-'
+        "nic-totp-probe-"
         + secrets.token_hex(16)
-        + '.php'
+        + ".php"
     )
 
-    remote = root + '/api/' + name
+    remote = root + "/api/" + name
 
     payload = PHP.replace(
-        'EXPIRY',
+        "EXPIRY",
         str(int(time.time()) + 180)
     ).replace(
-        'DIGEST',
+        "DIGEST",
         hashlib.sha256(
             secret.encode()
         ).hexdigest()
@@ -182,60 +639,28 @@ def main():
     ips = origin_ips()
 
     measurements = []
+    successful_checks = []
+
+    expected_fields = {
+        "php",
+        "database",
+        "totp_state",
+        "synthetic_tests",
+        "source_checks",
+        "errors",
+    }
 
     with connection() as sftp:
 
         print(
-            'SFTP authentication and pinned host key: OK',
+            "SFTP authentication and pinned host key: OK",
             flush=True
         )
-
-        transport = (
-            sftp.get_channel().get_transport()
-        )
-
-        channel = None
-
-        try:
-
-            channel = transport.open_session(
-                timeout=5
-            )
-
-            channel.settimeout(5)
-
-            channel.exec_command(
-                "printf NIC_SSH_OK"
-            )
-
-            result = channel.recv(128)
-
-            print(
-                'SSH command execution: '
-                + (
-                    'available'
-                    if result == b'NIC_SSH_OK'
-                    else 'not confirmed'
-                ),
-                flush=True
-            )
-
-        except Exception:
-
-            print(
-                'SSH command execution: not confirmed',
-                flush=True
-            )
-
-        finally:
-
-            if channel is not None:
-                channel.close()
 
         if existing(sftp, remote) is not None:
 
             raise CheckError(
-                'Probe path already exists; no overwrite.'
+                "Probe path already exists; no overwrite."
             )
 
         try:
@@ -253,30 +678,30 @@ def main():
             ) != payload:
 
                 raise CheckError(
-                    'Probe integrity check failed.'
+                    "Probe integrity check failed."
                 )
 
             for ip in ips:
 
-                path = '/api/' + name
+                path = "/api/" + name
 
                 status, _, _, _ = origin_request(
                     WWW,
                     ip,
                     path,
-                    'GET',
+                    "GET",
                     limit=16384
                 )
 
                 if status != 403:
 
                     raise CheckError(
-                        'Unauthenticated request '
-                        'was not rejected.'
+                        "Unauthenticated request "
+                        "was not rejected."
                     )
 
                 print(
-                    '\nUnauthenticated access rejected: OK',
+                    "Unauthenticated access rejected: OK",
                     flush=True
                 )
 
@@ -288,7 +713,7 @@ def main():
                         WWW,
                         ip,
                         path,
-                        'GET',
+                        "GET",
                         limit=16384,
                         preview_token=secret
                     )
@@ -298,118 +723,42 @@ def main():
                     if status != 200:
 
                         raise CheckError(
-                            'Protected PHP probe unavailable.'
+                            "Protected PHP probe unavailable."
                         )
 
                     report = json.loads(body)
 
                     if (
                         not isinstance(report, dict)
-                        or set(report) != EXPECTED_FIELDS
+                        or set(report) != expected_fields
                     ):
 
                         raise CheckError(
-                            'Unexpected probe response.'
+                            "Unexpected probe response."
                         )
 
-                    reference = (start + end) / 2
-
-                    duration = end - start
-
-                    php_time = float(
-                        report['php_microtime']
+                    print(
+                        "\n" + "=" * 60,
+                        flush=True
                     )
 
-                    offset = php_time - reference
+                    print(
+                        f"GESAMTMESSUNG {attempt + 1}",
+                        flush=True
+                    )
 
-                    runner_step = int(reference) // 30
-
-                    php_step = int(
-                        report['php_totp_step']
+                    offset, complete = evaluate(
+                        report,
+                        start,
+                        end
                     )
 
                     measurements.append(offset)
 
-                    print(
-                        "\n" + "-" * 60,
-                        flush=True
-                    )
-
-                    print(
-                        f"Messung {attempt + 1}",
-                        flush=True
-                    )
-
-                    print(
-                        json.dumps(
-                            report,
-                            ensure_ascii=True,
-                            indent=2
-                        ),
-                        flush=True
-                    )
-
-                    print(
-                        "GitHub Runner UTC: "
-                        + datetime.fromtimestamp(
-                            reference,
-                            timezone.utc
-                        ).isoformat(),
-                        flush=True
-                    )
-
-                    print(
-                        f"PHP Zeitabweichung: "
-                        f"{offset:.3f} Sekunden",
-                        flush=True
-                    )
-
-                    print(
-                        f"Netzwerklaufzeit: "
-                        f"{duration:.3f} Sekunden",
-                        flush=True
-                    )
-
-                    print(
-                        f"Messunsicherheit: "
-                        f"+/- {duration / 2:.3f} Sekunden",
-                        flush=True
-                    )
-
-                    print(
-                        f"GitHub TOTP Zeitschritt: "
-                        f"{runner_step}",
-                        flush=True
-                    )
-
-                    print(
-                        f"PHP TOTP Zeitschritt: "
-                        f"{php_step}",
-                        flush=True
-                    )
-
-                    print(
-                        f"TOTP Schrittabweichung: "
-                        f"{php_step - runner_step}",
-                        flush=True
-                    )
-
-                    if abs(offset) < 3:
-
-                        print(
-                            "PHP ZEIT: UNAUFFAELLIG",
-                            flush=True
-                        )
-
-                    else:
-
-                        print(
-                            "PHP ZEIT: WEITER PRUEFEN",
-                            flush=True
-                        )
+                    successful_checks.append(complete)
 
                     if attempt < 2:
-                        time.sleep(2)
+                        time.sleep(3)
 
         finally:
 
@@ -422,8 +771,8 @@ def main():
                 ) != payload:
 
                     raise CheckError(
-                        'Probe changed externally; '
-                        'automatic deletion refused.'
+                        "Probe changed externally; "
+                        "automatic deletion refused."
                     )
 
                 sftp.remove(remote)
@@ -431,64 +780,70 @@ def main():
             if existing(sftp, remote) is not None:
 
                 raise CheckError(
-                    'Probe cleanup failed.'
+                    "Probe cleanup failed."
                 )
 
             print(
-                '\nTemporary probe removed.',
+                "\nTemporary probe removed.",
                 flush=True
             )
 
     if not measurements:
 
         raise CheckError(
-            'No valid PHP time measurements.'
+            "No valid measurements."
         )
 
-    print("\n" + "=" * 60, flush=True)
-    print("ZUSAMMENFASSUNG", flush=True)
-    print("=" * 60, flush=True)
+    print("\n" + "=" * 60)
+    print("GESAMTZUSAMMENFASSUNG")
+    print("=" * 60)
+
+    print("Messungen:", len(measurements))
 
     print(
-        f"Gueltige Messungen: {len(measurements)}",
-        flush=True
+        "Mittlere PHP Zeitabweichung:",
+        round(statistics.mean(measurements), 3),
+        "Sekunden"
     )
 
     print(
-        f"Mittlere PHP Zeitabweichung: "
-        f"{sum(measurements) / len(measurements):.3f} Sekunden",
-        flush=True
+        "Maximale PHP Zeitabweichung:",
+        round(max(abs(x) for x in measurements), 3),
+        "Sekunden"
     )
 
     print(
-        f"Maximale PHP Zeitabweichung: "
-        f"{max(abs(x) for x in measurements):.3f} Sekunden",
-        flush=True
+        "Vollstaendige Diagnosemessungen:",
+        sum(successful_checks)
     )
 
     print(
-        "Keine permanenten Aenderungen am Produktivsystem.",
-        flush=True
+        "Keine permanenten Aenderungen am Produktivsystem."
     )
 
     print(
-        "Keine Aenderungen an der Authentifizierung.",
-        flush=True
+        "Keine Aenderungen an der Authentifizierung."
     )
 
     print(
-        "Keine Aenderungen an der Datenbank.",
-        flush=True
+        "Keine Aenderungen an Datenbankinhalten."
     )
 
     print(
-        "Datenbankzeit und gespeicherter last_step "
-        "wurden noch nicht gemessen.",
-        flush=True
+        "Keine Ausgabe von Benutzerkennungen, "
+        "Passwoertern oder 2FA-Schluesseln."
     )
 
+    if not all(successful_checks):
 
-if __name__ == '__main__':
+        raise CheckError(
+            "Diagnosis incomplete or synthetic test failed."
+        )
+
+    print("GESAMTDIAGNOSE ABGESCHLOSSEN")
+
+
+if __name__ == "__main__":
 
     try:
 
@@ -499,7 +854,7 @@ if __name__ == '__main__':
         print(
             str(error)
             if isinstance(error, CheckError)
-            else 'Diagnostic failed: '
+            else "Diagnostic failed: "
             + type(error).__name__,
             flush=True
         )
