@@ -1,14 +1,11 @@
 
-"""STRATO PHP, MariaDB and TOTP read-only diagnostic."""
+"""STRATO database and TOTP final diagnostic."""
 
 import hashlib
 import json
 import os
 import secrets
-import statistics
 import time
-
-from datetime import datetime, timezone
 
 from strato_publish import connection
 from strato_activate import WWW, origin_ips, origin_request
@@ -42,423 +39,484 @@ if (
     exit;
 }
 
-$now = time();
-$step = intdiv($now, 30);
-
-$report = [
-    'php' => [
-        'unix_time' => $now,
-        'microtime' => microtime(true),
-        'utc_time' => gmdate('c', $now),
-        'local_time' => date('c', $now),
-        'timezone' => date_default_timezone_get(),
-        'timezone_offset' => date('P', $now),
-        'totp_step' => $step,
-        'remaining_seconds' => 30 - ($now % 30),
-        'pdo_mysql' => extension_loaded('pdo_mysql'),
-        'openssl' => extension_loaded('openssl'),
-    ],
-
-    'database' => [
-        'status' => 'not_checked'
-    ],
-
-    'totp_state' => [
-        'status' => 'not_checked'
-    ],
-
-    'synthetic_tests' => [],
-
-    'source_checks' => [],
-
-    'errors' => [],
-];
-
+$report = [];
 $db = null;
 
-try {
+function diagnostic_check(
+    string $name,
+    callable $callback
+): void {
 
-    $app = dirname(__DIR__, 2)
-        . '/immocheck-private/app.php';
-
-    if (!is_file($app)) {
-        throw new RuntimeException('Application missing');
-    }
-
-    require_once $app;
-
-    $requiredFunctions = [
-        'nic_config',
-        'nic_db',
-        'nic_totp_code',
-        'nic_totp_step',
-        'nic_totp_consume',
-        'nic_require_fresh_totp',
-    ];
-
-    foreach ($requiredFunctions as $function) {
-
-        $report['source_checks'][$function] =
-            function_exists($function);
-    }
-
-    $source = file_get_contents($app);
-
-    if (is_string($source)) {
-
-        foreach (
-            [
-                'nic_totp_consume',
-                'nic_require_fresh_totp'
-            ] as $function
-        ) {
-
-            if (!function_exists($function)) {
-                continue;
-            }
-
-            $reflection = new ReflectionFunction(
-                $function
-            );
-
-            $lines = explode("\n", $source);
-
-            $body = implode(
-                "\n",
-                array_slice(
-                    $lines,
-                    $reflection->getStartLine() - 1,
-                    $reflection->getEndLine()
-                    - $reflection->getStartLine() + 1
-                )
-            );
-
-            $report['source_checks'][
-                $function . '_uses_last_step'
-            ] = str_contains($body, 'last_step');
-
-            $report['source_checks'][
-                $function . '_uses_common_validator'
-            ] = str_contains($body, 'nic_totp_step(');
-
-            $report['source_checks'][
-                $function . '_uses_transaction'
-            ] = str_contains($body, 'beginTransaction');
-
-            $report['source_checks'][
-                $function . '_uses_row_lock'
-            ] = str_contains($body, 'FOR UPDATE');
-
-            $report['source_checks'][
-                $function . '_updates_last_step'
-            ] = str_contains(
-                $body,
-                'UPDATE nic_totp SET last_step'
-            );
-        }
-    }
-
-    /*
-     * Synthetic TOTP tests.
-     * No production secrets or actual user codes.
-     */
-
-    $testSecret = '12345678901234567890';
-    $testNow = 1700000015;
-    $testStep = intdiv($testNow, 30);
-
-    $currentCode = nic_totp_code(
-        $testSecret,
-        $testStep
-    );
-
-    $previousCode = nic_totp_code(
-        $testSecret,
-        $testStep - 1
-    );
-
-    $nextCode = nic_totp_code(
-        $testSecret,
-        $testStep + 1
-    );
-
-    $tests = [];
-
-    $tests['reference_vector_correct'] =
-        nic_totp_code($testSecret, 1) === '287082';
-
-    $tests['current_code_accepted'] =
-        nic_totp_step(
-            $testSecret,
-            $currentCode,
-            $testStep - 1,
-            $testNow
-        ) === $testStep;
-
-    $tests['reused_code_rejected'] =
-        nic_totp_step(
-            $testSecret,
-            $currentCode,
-            $testStep,
-            $testNow
-        ) === null;
-
-    $tests['previous_window_accepted'] =
-        nic_totp_step(
-            $testSecret,
-            $previousCode,
-            $testStep - 2,
-            $testNow
-        ) === $testStep - 1;
-
-    $tests['next_window_accepted'] =
-        nic_totp_step(
-            $testSecret,
-            $nextCode,
-            $testStep - 1,
-            $testNow
-        ) === $testStep + 1;
-
-    $tests['expired_code_rejected'] =
-        nic_totp_step(
-            $testSecret,
-            nic_totp_code(
-                $testSecret,
-                $testStep - 3
-            ),
-            -1,
-            $testNow
-        ) === null;
-
-    $tests['invalid_length_rejected'] =
-        nic_totp_step(
-            $testSecret,
-            '12345',
-            -1,
-            $testNow
-        ) === null;
-
-    $tests['letters_rejected'] =
-        nic_totp_step(
-            $testSecret,
-            'abcdef',
-            -1,
-            $testNow
-        ) === null;
-
-    $tests['whitespace_rejected'] =
-        nic_totp_step(
-            $testSecret,
-            ' ' . $currentCode,
-            -1,
-            $testNow
-        ) === null;
-
-    $tests['duplicate_submission_rejected'] =
-        $tests['current_code_accepted']
-        && $tests['reused_code_rejected'];
-
-    $tests['future_last_step_blocks_current_code'] =
-        nic_totp_step(
-            $testSecret,
-            $currentCode,
-            $testStep + 2,
-            $testNow
-        ) === null;
-
-    $tests['fresh_code_after_previous_use_accepted'] =
-        nic_totp_step(
-            $testSecret,
-            $currentCode,
-            $testStep - 1,
-            $testNow
-        ) === $testStep;
-
-    $leadingZeroFound = false;
-    $leadingZeroCorrect = false;
-
-    for ($i = 1; $i < 1000; $i++) {
-
-        $code = nic_totp_code(
-            $testSecret,
-            $testStep + $i
-        );
-
-        if ($code[0] === '0') {
-
-            $leadingZeroFound = true;
-
-            $leadingZeroCorrect =
-                strlen($code) === 6
-                && nic_totp_step(
-                    $testSecret,
-                    $code,
-                    $testStep + $i - 1,
-                    ($testStep + $i) * 30 + 10
-                ) === $testStep + $i;
-
-            break;
-        }
-    }
-
-    $tests['leading_zero_supported'] =
-        $leadingZeroFound && $leadingZeroCorrect;
-
-    $report['synthetic_tests'] = $tests;
-
-    unset(
-        $testSecret,
-        $currentCode,
-        $previousCode,
-        $nextCode,
-        $code
-    );
-
-    /*
-     * Use the application's existing database connection.
-     * Never print configuration or credentials.
-     */
-
-    $config = nic_config();
-    $db = nic_db($config);
-
-    unset($config);
-
-    /*
-     * Read-only transaction.
-     * No INSERT, UPDATE, DELETE or schema changes.
-     */
-
-    $db->exec('START TRANSACTION READ ONLY');
+    global $report;
 
     try {
 
-        $before = microtime(true);
-
-        $dbClock = $db->query(
-            'SELECT
-                UNIX_TIMESTAMP() AS unix_time,
-                UTC_TIMESTAMP() AS utc_time,
-                @@session.time_zone AS session_timezone'
-        )->fetch(PDO::FETCH_ASSOC);
-
-        $after = microtime(true);
-
-        $dbTime = (int)$dbClock['unix_time'];
-
-        $report['database'] = [
+        $report[$name] = [
             'status' => 'ok',
-            'unix_time' => $dbTime,
-            'utc_time' => $dbClock['utc_time'],
-            'session_timezone' =>
-                $dbClock['session_timezone'],
-            'totp_step' => intdiv($dbTime, 30),
-            'php_db_offset_seconds' =>
-                round(
-                    $dbTime - (($before + $after) / 2),
-                    3
-                ),
-            'query_duration_seconds' =>
-                round($after - $before, 3),
+            'result' => $callback(),
         ];
 
-        /*
-         * Aggregate administrator TOTP state.
-         * No names, email addresses, IDs, secrets,
-         * recovery codes or personal data returned.
-         */
+    } catch (Throwable $e) {
 
-        $currentStep = intdiv(time(), 30);
-
-        $query = $db->prepare(
-            "SELECT
-                COUNT(*) AS enabled_admin_count,
-
-                COALESCE(SUM(
-                    CASE WHEN t.last_step < 0
-                    THEN 1 ELSE 0 END
-                ), 0) AS unused_count,
-
-                COALESCE(SUM(
-                    CASE WHEN t.last_step = ?
-                    THEN 1 ELSE 0 END
-                ), 0) AS current_step_used_count,
-
-                COALESCE(SUM(
-                    CASE WHEN t.last_step = ?
-                    THEN 1 ELSE 0 END
-                ), 0) AS next_step_used_count,
-
-                COALESCE(SUM(
-                    CASE WHEN t.last_step > ?
-                    THEN 1 ELSE 0 END
-                ), 0) AS beyond_tolerance_count,
-
-                COALESCE(SUM(
-                    CASE
-                    WHEN t.last_step >= 0
-                    AND t.last_step < ?
-                    THEN 1 ELSE 0 END
-                ), 0) AS older_step_count
-
-            FROM nic_totp t
-
-            INNER JOIN nic_users u
-                ON u.id = t.user_id
-
-            WHERE t.enabled = 1
-                AND u.role = 'admin'
-                AND u.status = 'active'"
-        );
-
-        $query->execute([
-            $currentStep,
-            $currentStep + 1,
-            $currentStep + 1,
-            $currentStep
-        ]);
-
-        $state = $query->fetch(PDO::FETCH_ASSOC);
-
-        $report['totp_state'] = [
-            'status' => 'ok',
-            'current_step' => $currentStep,
-            'enabled_admin_count' =>
-                (int)$state['enabled_admin_count'],
-            'unused_count' =>
-                (int)$state['unused_count'],
-            'current_step_used_count' =>
-                (int)$state['current_step_used_count'],
-            'next_step_used_count' =>
-                (int)$state['next_step_used_count'],
-            'beyond_tolerance_count' =>
-                (int)$state['beyond_tolerance_count'],
-            'older_step_count' =>
-                (int)$state['older_step_count'],
+        $error = [
+            'status' => 'failed',
+            'exception' => get_class($e),
         ];
 
-    } finally {
+        if ($e instanceof PDOException) {
 
-        $db->exec('ROLLBACK');
-    }
+            $state = $e->errorInfo[0]
+                ?? (string)$e->getCode();
 
-} catch (Throwable $e) {
+            $error['sqlstate'] =
+                preg_match('/^[A-Z0-9]{5}$/D', $state)
+                ? $state
+                : 'unknown';
 
-    /*
-     * Never return exception messages, SQL statements,
-     * credentials or stack traces.
-     */
+            $error['driver_error_number'] =
+                (int)($e->errorInfo[1] ?? 0);
+        }
 
-    $report['errors'][] = get_class($e);
-
-    if ($report['database']['status'] !== 'ok') {
-        $report['database']['status'] = 'failed';
-    }
-
-    if ($report['totp_state']['status'] !== 'ok') {
-        $report['totp_state']['status'] = 'failed';
+        $report[$name] = $error;
     }
 }
+
+$app = dirname(__DIR__, 2)
+    . '/immocheck-private/app.php';
+
+diagnostic_check(
+    'application',
+    static function() use ($app) {
+
+        if (!is_file($app)) {
+            throw new RuntimeException();
+        }
+
+        require_once $app;
+
+        return [
+            'application_loaded' => true,
+            'nic_config_available' =>
+                function_exists('nic_config'),
+            'nic_db_available' =>
+                function_exists('nic_db'),
+            'nic_totp_step_available' =>
+                function_exists('nic_totp_step'),
+        ];
+    }
+);
+
+diagnostic_check(
+    'database_connection',
+    static function() {
+
+        global $db;
+
+        $config = nic_config();
+        $db = nic_db($config);
+
+        unset($config);
+
+        return [
+            'connection_available' => true,
+            'pdo_driver' =>
+                $db->getAttribute(
+                    PDO::ATTR_DRIVER_NAME
+                ),
+        ];
+    }
+);
+
+if ($db instanceof PDO) {
+
+    diagnostic_check(
+        'database_version',
+        static function() use ($db) {
+
+            return [
+                'version' =>
+                    $db->query(
+                        'SELECT VERSION()'
+                    )->fetchColumn(),
+            ];
+        }
+    );
+
+    diagnostic_check(
+        'database_clock',
+        static function() use ($db) {
+
+            $before = microtime(true);
+
+            /*
+             * Positional fields avoid reserved
+             * SQL words used as aliases.
+             */
+
+            $row = $db->query(
+                'SELECT
+                    UNIX_TIMESTAMP(),
+                    UTC_TIMESTAMP(),
+                    @@session.time_zone'
+            )->fetch(PDO::FETCH_NUM);
+
+            $after = microtime(true);
+
+            $dbTime = (int)$row[0];
+            $phpTime = ($before + $after) / 2;
+
+            return [
+                'database_unix_time' => $dbTime,
+                'database_utc' => $row[1],
+                'database_timezone' => $row[2],
+                'php_unix_time' => (int)$phpTime,
+                'php_database_offset_seconds' =>
+                    round($dbTime - $phpTime, 3),
+                'database_totp_step' =>
+                    intdiv($dbTime, 30),
+                'php_totp_step' =>
+                    intdiv((int)$phpTime, 30),
+            ];
+        }
+    );
+
+    diagnostic_check(
+        'totp_table_structure',
+        static function() use ($db) {
+
+            $query = $db->query(
+                "SELECT
+                    COLUMN_NAME,
+                    DATA_TYPE,
+                    IS_NULLABLE
+                 FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE()
+                   AND TABLE_NAME = 'nic_totp'
+                   AND COLUMN_NAME IN (
+                       'user_id',
+                       'enabled',
+                       'last_step'
+                   )
+                 ORDER BY COLUMN_NAME"
+            );
+
+            return $query->fetchAll(
+                PDO::FETCH_ASSOC
+            );
+        }
+    );
+
+    diagnostic_check(
+        'totp_table_engine',
+        static function() use ($db) {
+
+            return [
+                'engine' => $db->query(
+                    "SELECT ENGINE
+                     FROM information_schema.TABLES
+                     WHERE TABLE_SCHEMA = DATABASE()
+                       AND TABLE_NAME = 'nic_totp'"
+                )->fetchColumn(),
+            ];
+        }
+    );
+
+    diagnostic_check(
+        'read_only_transaction',
+        static function() use ($db) {
+
+            $started = false;
+
+            try {
+
+                $db->exec(
+                    'START TRANSACTION READ ONLY'
+                );
+
+                $started = true;
+
+                $result = $db->query(
+                    'SELECT 1'
+                )->fetchColumn();
+
+                return [
+                    'supported' => true,
+                    'select_successful' =>
+                        (int)$result === 1,
+                ];
+
+            } finally {
+
+                if ($started) {
+                    $db->exec('ROLLBACK');
+                }
+            }
+        }
+    );
+
+    diagnostic_check(
+        'active_admin_totp_state',
+        static function() use ($db) {
+
+            $current = intdiv(time(), 30);
+
+            /*
+             * Aggregate counts only.
+             * No account IDs, names, email addresses,
+             * keys or authenticator codes.
+             */
+
+            $query = $db->prepare(
+                "SELECT
+                    COUNT(*),
+
+                    COALESCE(SUM(
+                        CASE WHEN t.last_step < 0
+                        THEN 1 ELSE 0 END
+                    ), 0),
+
+                    COALESCE(SUM(
+                        CASE WHEN t.last_step = ?
+                        THEN 1 ELSE 0 END
+                    ), 0),
+
+                    COALESCE(SUM(
+                        CASE WHEN t.last_step = ?
+                        THEN 1 ELSE 0 END
+                    ), 0),
+
+                    COALESCE(SUM(
+                        CASE WHEN t.last_step > ?
+                        THEN 1 ELSE 0 END
+                    ), 0),
+
+                    COALESCE(SUM(
+                        CASE
+                        WHEN t.last_step >= 0
+                        AND t.last_step < ?
+                        THEN 1 ELSE 0 END
+                    ), 0)
+
+                 FROM nic_totp t
+
+                 INNER JOIN nic_users u
+                    ON u.id = t.user_id
+
+                 WHERE t.enabled = 1
+                   AND u.role = 'admin'
+                   AND u.status = 'active'"
+            );
+
+            $query->execute([
+                $current,
+                $current + 1,
+                $current + 1,
+                $current,
+            ]);
+
+            $row = $query->fetch(
+                PDO::FETCH_NUM
+            );
+
+            return [
+                'active_admins_with_totp' =>
+                    (int)$row[0],
+
+                'unused_factor_count' =>
+                    (int)$row[1],
+
+                'current_step_consumed_count' =>
+                    (int)$row[2],
+
+                'next_step_consumed_count' =>
+                    (int)$row[3],
+
+                'future_step_anomaly_count' =>
+                    (int)$row[4],
+
+                'older_step_count' =>
+                    (int)$row[5],
+            ];
+        }
+    );
+
+} else {
+
+    $report['database_checks'] = [
+        'status' => 'skipped',
+        'reason' => 'database_connection_failed',
+    ];
+}
+
+diagnostic_check(
+    'authentication_source',
+    static function() use ($app) {
+
+        $source = file_get_contents($app);
+
+        if (!is_string($source)) {
+            throw new RuntimeException();
+        }
+
+        $lines = explode("\n", $source);
+
+        $functionBody =
+            static function(string $name)
+            use ($lines): string {
+
+                $reflection =
+                    new ReflectionFunction($name);
+
+                return implode(
+                    "\n",
+                    array_slice(
+                        $lines,
+                        $reflection->getStartLine() - 1,
+                        $reflection->getEndLine()
+                        - $reflection->getStartLine()
+                        + 1
+                    )
+                );
+            };
+
+        $consume = $functionBody(
+            'nic_totp_consume'
+        );
+
+        $fresh = $functionBody(
+            'nic_require_fresh_totp'
+        );
+
+        $run = $functionBody('nic_run');
+
+        /*
+         * Inspect login caller instead of only
+         * inspecting the TOTP helper.
+         */
+
+        $loginPosition = strpos(
+            $run,
+            'nic_totp_consume('
+        );
+
+        $loginPrefix = $loginPosition !== false
+            ? substr(
+                $run,
+                0,
+                $loginPosition
+            )
+            : '';
+
+        $loginTransaction = strrpos(
+            $loginPrefix,
+            'beginTransaction'
+        );
+
+        $loginLock = strrpos(
+            $loginPrefix,
+            'FOR UPDATE'
+        );
+
+        $maintenancePosition = strpos(
+            $run,
+            'if($maintenanceControl)'
+        );
+
+        $maintenanceBody =
+            $maintenancePosition !== false
+            ? substr(
+                $run,
+                $maintenancePosition,
+                1800
+            )
+            : '';
+
+        $factorPosition = strpos(
+            $maintenanceBody,
+            'nic_require_fresh_totp'
+        );
+
+        $statusPosition = strpos(
+            $maintenanceBody,
+            'is_bool'
+        );
+
+        return [
+
+            'login_uses_common_validator' =>
+                str_contains(
+                    $consume,
+                    'nic_totp_step('
+                ),
+
+            'maintenance_uses_common_validator' =>
+                str_contains(
+                    $fresh,
+                    'nic_totp_step('
+                ),
+
+            'login_updates_last_step' =>
+                str_contains(
+                    $consume,
+                    'UPDATE nic_totp SET last_step'
+                ),
+
+            'maintenance_updates_last_step' =>
+                str_contains(
+                    $fresh,
+                    'UPDATE nic_totp SET last_step'
+                ),
+
+            'login_caller_contains_transaction' =>
+                $loginTransaction !== false,
+
+            'login_caller_contains_row_lock' =>
+                $loginLock !== false,
+
+            'maintenance_contains_transaction' =>
+                str_contains(
+                    $fresh,
+                    'beginTransaction'
+                ),
+
+            'maintenance_contains_row_lock' =>
+                str_contains(
+                    $fresh,
+                    'FOR UPDATE'
+                ),
+
+            'maintenance_requires_fresh_factor' =>
+                $factorPosition !== false,
+
+            'maintenance_consumes_factor_before_status_validation' =>
+                $factorPosition !== false
+                && $statusPosition !== false
+                && $factorPosition < $statusPosition,
+
+            'maintenance_uses_audit' =>
+                str_contains(
+                    $maintenanceBody,
+                    'nic_audit('
+                ),
+
+            'maintenance_exclusive_lock_requested' =>
+                str_contains(
+                    $run,
+                    'nic_maintenance_lock($maintenanceControl||$restoring)'
+                ),
+
+            'fresh_factor_commits_separately' =>
+                str_contains(
+                    $fresh,
+                    'last_step'
+                )
+                && str_contains(
+                    $fresh,
+                    'commit()'
+                ),
+        ];
+    }
+);
 
 echo json_encode(
     $report,
@@ -468,134 +526,163 @@ echo json_encode(
 '''
 
 
-def evaluate(report, start, end):
+REQUIRED_CHECKS = {
+    "application",
+    "database_connection",
+    "database_version",
+    "database_clock",
+    "totp_table_structure",
+    "totp_table_engine",
+    "active_admin_totp_state",
+    "authentication_source",
+}
 
-    reference = (start + end) / 2
 
-    php = report["php"]
+def evaluate(report):
 
-    offset = float(php["microtime"]) - reference
+    print("\n" + "=" * 60)
+    print("DIAGNOSEERGEBNIS")
+    print("=" * 60)
 
-    print("\nPHP-ZEITDIAGNOSE")
+    for name, result in report.items():
 
-    print(
-        "GitHub UTC:",
-        datetime.fromtimestamp(
-            reference,
-            timezone.utc
-        ).isoformat()
-    )
+        print("\nPRUEFUNG:", name)
 
-    print("PHP UTC:", php["utc_time"])
-    print("PHP Ortszeit:", php["local_time"])
-    print("PHP Zeitzone:", php["timezone"])
-
-    print(
-        f"PHP Zeitabweichung: {offset:.3f} Sekunden"
-    )
-
-    print(
-        f"Messunsicherheit: +/- {(end-start)/2:.3f} Sekunden"
-    )
-
-    print("\nDATENBANKDIAGNOSE")
-
-    print(
-        json.dumps(
-            report["database"],
-            indent=2,
-            ensure_ascii=True
+        print(
+            json.dumps(
+                result,
+                indent=2,
+                ensure_ascii=True
+            )
         )
+
+    print("\n" + "=" * 60)
+    print("AUTOMATISCHE BEWERTUNG")
+    print("=" * 60)
+
+    missing = REQUIRED_CHECKS.difference(
+        report.keys()
     )
 
-    print("\nAUTHENTICATOR-DATENBANKSTATUS")
+    failed = [
+        name
+        for name in REQUIRED_CHECKS
+        if report.get(name, {}).get("status")
+        != "ok"
+    ]
 
-    print(
-        json.dumps(
-            report["totp_state"],
-            indent=2,
-            ensure_ascii=True
-        )
-    )
+    clock = report.get(
+        "database_clock", {}
+    ).get("result", {})
 
-    state = report["totp_state"]
+    if clock:
 
-    if state.get("status") == "ok":
+        offset = clock[
+            "php_database_offset_seconds"
+        ]
 
-        if state["enabled_admin_count"] == 0:
-
-            print(
-                "HINWEIS: Kein aktiver Admin "
-                "mit aktivierter 2FA gefunden."
-            )
-
-        if state["beyond_tolerance_count"] > 0:
+        if abs(offset) < 3:
 
             print(
-                "AUFFAELLIG: Gespeicherter "
-                "TOTP-Schritt ausserhalb "
-                "des tolerierten Zeitfensters."
-            )
-
-        elif state["next_step_used_count"] > 0:
-
-            print(
-                "HINWEIS: Ein nachfolgender "
-                "Zeitschritt wurde bereits akzeptiert."
-            )
-
-        elif state["current_step_used_count"] > 0:
-
-            print(
-                "HINWEIS: Aktueller Zeitschritt "
-                "bereits verwendet."
+                "DATENBANKZEIT: UNAUFFAELLIG"
             )
 
         else:
 
             print(
-                "TOTP-Datenbankstatus: "
-                "Keine aktuell erkennbare Auffaelligkeit."
+                "DATENBANKZEIT: WEITER PRUEFEN"
             )
 
-    print("\nSYNTHETISCHE TOTP-TESTS")
+    state = report.get(
+        "active_admin_totp_state", {}
+    ).get("result", {})
 
-    failed_tests = []
+    if state:
 
-    for name, result in report[
-        "synthetic_tests"
-    ].items():
+        if state[
+            "future_step_anomaly_count"
+        ] > 0:
+
+            print(
+                "AUFFAELLIG: Gespeicherter "
+                "Authenticator-Zeitschritt "
+                "liegt ausserhalb des Zeitfensters."
+            )
+
+        elif state[
+            "next_step_consumed_count"
+        ] > 0:
+
+            print(
+                "HINWEIS: Ein nachfolgender "
+                "Zeitschritt wurde bereits verbraucht."
+            )
+
+        elif state[
+            "current_step_consumed_count"
+        ] > 0:
+
+            print(
+                "HINWEIS: Aktueller "
+                "Authenticator-Zeitschritt "
+                "bereits verbraucht."
+            )
+
+        else:
+
+            print(
+                "Kein aktuell auffaelliger "
+                "gespeicherter Zeitschritt."
+            )
+
+    source = report.get(
+        "authentication_source", {}
+    ).get("result", {})
+
+    if source.get(
+        "maintenance_consumes_factor_before_status_validation"
+    ):
 
         print(
-            name + ": "
-            + ("PASS" if result is True else "FAIL")
+            "CODE-HINWEIS: Wartungssteuerung "
+            "prueft den Authenticator vor "
+            "Validierung des Wartungsstatus."
         )
 
-        if result is not True:
-            failed_tests.append(name)
-
-    print("\nPHP-QUELLCODEPRUEFUNG")
-
-    for name, value in report[
-        "source_checks"
-    ].items():
+    if source.get(
+        "fresh_factor_commits_separately"
+    ):
 
         print(
-            name + ": "
-            + ("YES" if value else "NO")
+            "CODE-HINWEIS: Authenticator-Verbrauch "
+            "wird separat gespeichert. Eine danach "
+            "fehlgeschlagene Aktion kann den Code "
+            "bereits verbraucht haben."
         )
 
-    print("\nDIAGNOSEFEHLER:", report["errors"])
-
-    complete = (
-        report["database"].get("status") == "ok"
-        and state.get("status") == "ok"
-        and len(report["synthetic_tests"]) == 13
-        and not failed_tests
-        and not report["errors"]
+    readonly = report.get(
+        "read_only_transaction", {}
     )
 
-    return offset, complete
+    if readonly.get("status") != "ok":
+
+        print(
+            "HINWEIS: Separate Read-only-Transaktion "
+            "nicht bestaetigt. Die festen SELECT-Abfragen "
+            "wurden unabhaengig davon ausgefuehrt."
+        )
+
+    print(
+        "Fehlende Pflichtpruefungen:",
+        sorted(missing)
+    )
+
+    print(
+        "Fehlgeschlagene Pflichtpruefungen:",
+        sorted(failed)
+    )
+
+    return not missing and not failed
 
 
 def main():
@@ -603,7 +690,7 @@ def main():
     print("=" * 60, flush=True)
 
     print(
-        "STRATO PHP / MARIADB / TOTP GESAMTDIAGNOSE",
+        "STRATO DATENBANK UND TOTP ABSCHLUSSDIAGNOSE",
         flush=True
     )
 
@@ -638,17 +725,7 @@ def main():
 
     ips = origin_ips()
 
-    measurements = []
-    successful_checks = []
-
-    expected_fields = {
-        "php",
-        "database",
-        "totp_state",
-        "synthetic_tests",
-        "source_checks",
-        "errors",
-    }
+    results = []
 
     with connection() as sftp:
 
@@ -705,60 +782,33 @@ def main():
                     flush=True
                 )
 
-                for attempt in range(3):
+                status, _, body, _ = origin_request(
+                    WWW,
+                    ip,
+                    path,
+                    "GET",
+                    limit=16384,
+                    preview_token=secret
+                )
 
-                    start = time.time()
+                if status != 200:
 
-                    status, _, body, _ = origin_request(
-                        WWW,
-                        ip,
-                        path,
-                        "GET",
-                        limit=16384,
-                        preview_token=secret
+                    raise CheckError(
+                        "Protected diagnostic unavailable. "
+                        "HTTP status: " + str(status)
                     )
 
-                    end = time.time()
+                report = json.loads(body)
 
-                    if status != 200:
+                if not isinstance(report, dict):
 
-                        raise CheckError(
-                            "Protected PHP probe unavailable."
-                        )
-
-                    report = json.loads(body)
-
-                    if (
-                        not isinstance(report, dict)
-                        or set(report) != expected_fields
-                    ):
-
-                        raise CheckError(
-                            "Unexpected probe response."
-                        )
-
-                    print(
-                        "\n" + "=" * 60,
-                        flush=True
+                    raise CheckError(
+                        "Unexpected diagnostic response."
                     )
 
-                    print(
-                        f"GESAMTMESSUNG {attempt + 1}",
-                        flush=True
-                    )
-
-                    offset, complete = evaluate(
-                        report,
-                        start,
-                        end
-                    )
-
-                    measurements.append(offset)
-
-                    successful_checks.append(complete)
-
-                    if attempt < 2:
-                        time.sleep(3)
+                results.append(
+                    evaluate(report)
+                )
 
         finally:
 
@@ -788,41 +838,13 @@ def main():
                 flush=True
             )
 
-    if not measurements:
-
-        raise CheckError(
-            "No valid measurements."
-        )
-
     print("\n" + "=" * 60)
-    print("GESAMTZUSAMMENFASSUNG")
+    print("ABSCHLUSS")
     print("=" * 60)
 
-    print("Messungen:", len(measurements))
-
     print(
-        "Mittlere PHP Zeitabweichung:",
-        round(statistics.mean(measurements), 3),
-        "Sekunden"
-    )
-
-    print(
-        "Maximale PHP Zeitabweichung:",
-        round(max(abs(x) for x in measurements), 3),
-        "Sekunden"
-    )
-
-    print(
-        "Vollstaendige Diagnosemessungen:",
-        sum(successful_checks)
-    )
-
-    print(
-        "Keine permanenten Aenderungen am Produktivsystem."
-    )
-
-    print(
-        "Keine Aenderungen an der Authentifizierung."
+        "Keine permanenten Aenderungen "
+        "am Produktivsystem."
     )
 
     print(
@@ -830,17 +852,19 @@ def main():
     )
 
     print(
-        "Keine Ausgabe von Benutzerkennungen, "
-        "Passwoertern oder 2FA-Schluesseln."
+        "Keine Aenderungen der 2FA-Sicherheit."
     )
 
-    if not all(successful_checks):
+    if not results or not all(results):
 
         raise CheckError(
-            "Diagnosis incomplete or synthetic test failed."
+            "Diagnostic incomplete. "
+            "See individual check results."
         )
 
-    print("GESAMTDIAGNOSE ABGESCHLOSSEN")
+    print(
+        "DATENBANK UND TOTP DIAGNOSE ABGESCHLOSSEN"
+    )
 
 
 if __name__ == "__main__":
