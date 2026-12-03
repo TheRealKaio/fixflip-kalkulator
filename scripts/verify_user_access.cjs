@@ -67,3 +67,6 @@ function environment(enabled,role='admin',totp=false){
 
 // 2FA and recovery-code entry must remain visually distinct from the dialog background.
 assert(source.includes(".nic-auth-dialog input[autocomplete=one-time-code],.nic-auth-dialog input[name=secondFactor]{background:#fff!important;color:#172033!important;border-color:#94a3b8}"));
+
+// Keep field labels separate from their controls, including narrow mobile layouts.
+assert(source.includes(".nic-auth-dialog label > :is(input:not([type=checkbox]),select,textarea){margin-top:8px}"));
