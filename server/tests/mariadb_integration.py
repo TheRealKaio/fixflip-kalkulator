@@ -98,7 +98,7 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 admin_token=headers["Set-Cookie"].split(";",1)[0].split("=",1)[1]
                 keys["c"]=admin["csrf"]
                 assert call("me",who="c",token=admin_token)[0]["user"]["role"]=="admin"
-                call("settings",who="c",token=admin_token,status=503)
+                call("settings",who="c",token=admin_token,status=200)
                 journal=marker.with_name("restore-pending.json")
                 journal.write_text("{}")
                 try:

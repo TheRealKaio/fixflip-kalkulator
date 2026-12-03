@@ -11,11 +11,12 @@ const {chromium}=require('playwright');
   await page.route('https://maintenance.test/**',async route=>{
    const url=new URL(route.request().url()),r=url.searchParams.get('r');
    const json=(data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
+   if(url.pathname==='/admin/')return route.fulfill({contentType:'text/html; charset=utf-8',body:fs.readFileSync('assets/admin-entry.html','utf8')});
    if(url.pathname==='/'){
     const gate=fs.readFileSync('server/webspace/immocheck-web/content-gate.php','utf8');
     const line=gate.split('\n').map(l=>l.trim()).find(l=>l.startsWith("echo '<!doctype html><html lang=")&&l.includes('Verfügbarkeit prüfen'));
     assert(line);
-    return route.fulfill({status:active?503:200,contentType:'text/html; charset=utf-8',body:active?line.slice(6,-2):'<!doctype html><html lang="de"><head><meta charset="utf-8"></head><body><main><button>Normaler Zugriff</button></main><script src="/user-access.js"></script></body></html>'});
+    return route.fulfill({status:active&&!signed?503:200,contentType:'text/html; charset=utf-8',body:active&&!signed?line.slice(6,-2):'<!doctype html><html lang="de"><head><meta charset="utf-8"></head><body><main><button>Normaler Zugriff</button></main><script src="/user-access.js"></script></body></html>'});
    }
    if(url.pathname==='/user-access.js')return route.fulfill({contentType:'application/javascript; charset=utf-8',body:fs.readFileSync('assets/user-access.js','utf8')});
    if(url.pathname==='/backend-config.json')return json({enabled:true,apiUrl:'https://maintenance.test/api'});
@@ -29,8 +30,11 @@ const {chromium}=require('playwright');
    return json({maintenance:true,error:'Wartungsarbeiten'},503);
   });
   await page.goto('https://maintenance.test/');
-  const overlay=page.locator('#nic-maintenance-overlay');
-  await overlay.getByRole('button',{name:'Administrator-Anmeldung'}).click();
+  assert.equal(await page.getByRole('button',{name:'Administrator-Anmeldung'}).count(),0);
+  assert.equal(await page.locator('#nic-maintenance-overlay').count(),0);
+  assert.equal(await page.getByRole('button',{name:'Verfügbarkeit prüfen'}).evaluate(el=>el===document.activeElement),false);
+  await page.goto('https://maintenance.test/admin/');
+  await page.getByRole('button',{name:'Anmelden',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Administrator-Anmeldung'});
   assert.equal(await page.evaluate(()=>document.characterSet),'UTF-8');
   await dialog.getByLabel('E-Mail-Adresse').fill('admin@example.test');
@@ -39,18 +43,16 @@ const {chromium}=require('playwright');
   await dialog.getByRole('button',{name:'Code bestätigen'}).click();
   await dialog.getByLabel('Authenticator- oder Wiederherstellungscode').fill('123456');
   await dialog.getByRole('button',{name:'Code bestätigen'}).click();
-  await overlay.getByRole('heading',{name:'Admin-Bereich – Wartungsmodus'}).waitFor();
-  assert.equal(await page.locator('main').evaluate(el=>el.inert),true);
-  assert.equal(await page.evaluate(()=>window.NICAccess.requireAdmin()),false);
-  assert(!calls.some(x=>x.r==='maintenance-control'));
+  await page.waitForURL('https://maintenance.test/#admin');
+  assert.equal(await page.evaluate(()=>window.NICAccess.requireAdmin()),true);
+  assert.equal(await page.locator('#nic-maintenance-overlay').count(),0);
   await page.reload();
-  await overlay.getByRole('heading',{name:'Admin-Bereich – Wartungsmodus'}).waitFor();
-  page.on('dialog',d=>d.type()==='prompt'?d.accept('654321'):d.accept());
-  await overlay.getByRole('button',{name:'Wartungsmodus beenden'}).click();
-  await page.waitForFunction(()=>!document.getElementById('nic-maintenance-overlay'));
-  assert.equal(active,false);assert.equal(calls.filter(x=>x.r==='maintenance-control').length,1);
+  await page.getByRole('button',{name:'Normaler Zugriff'}).waitFor();
+  assert.equal(await page.evaluate(()=>window.NICAccess.requireAdmin()),true);
+  assert.equal(active,true);
+  assert(!calls.some(x=>x.r==='maintenance-control'));
   await page.close();
  }
- console.log('Maintenance browser passed: desktop/mobile admin login, email + 2FA, restricted management, reload, authenticated shutdown.');
+ console.log('Maintenance browser passed: desktop/mobile admin login, email + 2FA, separate admin entry, reload and uninterrupted admin navigation.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

@@ -52,7 +52,7 @@ class AtomicTests(unittest.TestCase):
             body = b'<html data-calculator="home">filtered output</html>' if name.endswith('.html') else data
             if maintenance and name.endswith('.html'):
                 headers.update({'retry-after': '30', 'x-nic-maintenance': '1'})
-                return 503, headers, b'<html><title>Wartungsarbeiten</title><button onclick="location.reload()">Verf</button><script src="/user-access.js"></script></html>', cert
+                return 503, headers, b'<html><title>Wartungsarbeiten</title><button onclick="location.reload()">Verf</button></html>', cert
             return 200, headers, body, cert
         return publish(self.sftp, ROOT, collect_files(self.site), NEW, '456-1', ['1.1.1.1'], request=request)
 
