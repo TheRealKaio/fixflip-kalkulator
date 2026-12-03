@@ -20,10 +20,14 @@ class AtomicTests(unittest.TestCase):
     setUp = fixtures.PublishTests.setUp
     change = fixtures.PublishTests.change
     assert_private_unchanged = fixtures.PublishTests.assert_private_unchanged
-    def atomic(self, fail=None):
+    def atomic(self, fail=None, maintenance=False):
         def request(host, ip, path='/', method='HEAD', preview_token=None):
             cert = {'notAfter': '2027'}
+            if path == '/api/index.php?r=maintenance-status':
+                return 200, {}, json.dumps({'maintenance': maintenance}).encode(), cert
             if path == '/api/index.php?r=health':
+                if maintenance:
+                    return 503, {}, b'{"maintenance":true}', cert
                 return 200, {}, b'{"ok":true,"ready":true}', cert
             if path.startswith('/.nic-releases/'):
                 return 403, {}, b'', cert
@@ -46,6 +50,9 @@ class AtomicTests(unittest.TestCase):
             data = self.sftp.files[STORE + '/' + selected + '/' + name]
             headers = {'x-nic-release': selected, 'x-nic-source-sha256': manifest['files'][name]['sha256'], 'x-nic-filtered': '1'}
             body = b'<html data-calculator="home">filtered output</html>' if name.endswith('.html') else data
+            if maintenance and name.endswith('.html'):
+                headers.update({'retry-after': '30', 'x-nic-maintenance': '1'})
+                return 503, headers, b'<html><title>Wartungsarbeiten</title><button onclick="location.reload()">Verf</button><script src="/user-access.js"></script></html>', cert
             return 200, headers, body, cert
         return publish(self.sftp, ROOT, collect_files(self.site), NEW, '456-1', ['1.1.1.1'], request=request)
 
@@ -58,6 +65,12 @@ class AtomicTests(unittest.TestCase):
         root_swaps = [destination for _, destination in self.sftp.renames if destination == ROOT + '/.htaccess']
         # Fixture preparation + additive preview rules + one active release switch.
         self.assertEqual(len(root_swaps), 3)
+        self.assertEqual(known_release(self.sftp, ROOT, self.sftp.files[ROOT + '/.htaccess'])['release'], NEW)
+        self.assert_private_unchanged()
+
+    def test_publish_during_confirmed_maintenance(self):
+        self.change()
+        self.atomic(maintenance=True)
         self.assertEqual(known_release(self.sftp, ROOT, self.sftp.files[ROOT + '/.htaccess'])['release'], NEW)
         self.assert_private_unchanged()
 

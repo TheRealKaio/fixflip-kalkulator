@@ -1,9 +1,12 @@
 (function(){
 'use strict';
 const ROOT=new URL('.',document.currentScript.src);
-let config=null,boot=null,user=null,csrf=null,revision=null,authPending=null,requestPending=false,authControlsVersion=0,totpRequiredReady=false;
+let config=null,boot=null,user=null,csrf=null,revision=null,authPending=null,requestPending=false,authControlsVersion=0,totpRequiredReady=false,maintenanceActive=false;
 function showMaintenance(){
+ maintenanceActive=true;
  if(document.getElementById('nic-maintenance-overlay'))return;
+ // Close ordinary dialogs before locking the page; the maintenance login has its own modal.
+ for(const dialog of document.querySelectorAll('dialog[open]')){dialog.dispatchEvent(new Event('cancel',{cancelable:true}));if(dialog.open)dialog.close();}
  const overlay=document.createElement('div');overlay.id='nic-maintenance-overlay';overlay.setAttribute('role','alertdialog');overlay.setAttribute('aria-modal','true');
  overlay.className='nic-maintenance';
  overlay.style.cssText='position:fixed;inset:0;z-index:2147483647';
@@ -13,7 +16,7 @@ function showMaintenance(){
  const panel=document.createElement('div');panel.className='nic-maintenance-main';panel.innerHTML='<svg class="nic-maintenance-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4l.7 3 2 .9 2.7-1.6 2.8 2.8-1.6 2.7.9 2 3 .7v3l-3 .7-.9 2 1.6 2.7-2.8 2.8-2.7-1.6-2 .9-.7 3h-4l-.7-3-2-.9-2.7 1.6-2.8-2.8 1.6-2.7-.9-2-3-.7v-3l3-.7.9-2-1.6-2.7 2.8-2.8 2.7 1.6 2-.9z" transform="translate(2 1) scale(.8)"/><circle cx="12" cy="12" r="3.5"/></svg><h1>Wartungsarbeiten</h1><p>Neustart ImmoCheck wird momentan gewartet.</p><p>Die Anwendung steht nach Abschluss wieder zur Verfügung.</p><button type="button">Verfügbarkeit prüfen</button>';
  panel.querySelector('button').onclick=()=>location.reload();
  const adminButton=element('button','Administrator-Anmeldung',{type:'button'}),status=element('p',null,{role:'status'});
- const updateAdminButton=()=>{adminButton.textContent=user?.role==='admin'?'Wartungsmodus beenden':'Administrator-Anmeldung';};
+ const updateAdminButton=()=>{const authenticated=user?.role==='admin';adminButton.textContent=authenticated?'Wartungsmodus beenden':'Administrator-Anmeldung';panel.querySelector('h1').textContent=authenticated?'Admin-Bereich – Wartungsmodus':'Wartungsarbeiten';panel.querySelector('p').textContent=authenticated?'Administrator angemeldet. Der Wartungsmodus ist aktiv.':'Neustart ImmoCheck wird momentan gewartet.';panel.querySelectorAll('p')[1].textContent=authenticated?'Andere Verwaltungsfunktionen und Nutzerdaten bleiben bis zum Ende der Wartung gesperrt.':'Die Anwendung steht nach Abschluss wieder zur Verfügung.';};
  updateAdminButton();
  adminButton.onclick=async()=>{adminButton.disabled=true;try{
   if(user?.role!=='admin'){if(!await login(true))return;if(user?.role!=='admin')throw Error('Administrator-Anmeldung erforderlich.');updateAdminButton();return;}
@@ -27,13 +30,13 @@ function showMaintenance(){
  for(const child of document.body.children)child.inert=true;
  document.body.append(overlay);panel.querySelector('button').focus();
 }
-setInterval(async()=>{if(!config?.apiUrl||user?.role==='admin'||document.getElementById('nic-maintenance-overlay'))return;try{const state=await api('maintenance-status');if(state.maintenance)showMaintenance();}catch(_){}},5000);
+setInterval(async()=>{if(!config?.apiUrl||document.getElementById('nic-maintenance-overlay'))return;try{const state=await api('maintenance-status');if(state.maintenance)showMaintenance();}catch(_){}},5000);
 async function api(route,body,query=''){
  const url=new URL(config.apiUrl);url.searchParams.set('r',route);if(query)for(const [k,v]of new URLSearchParams(query))url.searchParams.set(k,v);
  const headers={'X-NIC-Request':'1'};if(body!==undefined){headers['Content-Type']='application/json';if(csrf)headers['X-NIC-CSRF']=csrf;}
  const response=await fetch(url,{method:body===undefined?'GET':'POST',credentials:'include',headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(['email-change-start','email-change-approve','email-change-resend','request-code','system-backup'].includes(route)?60000:15000)});
  let data;try{data=await response.json();}catch(_){throw Error('Die Schnittstelle liefert keine gültige Antwort.');}
- if(!response.ok){if(data.maintenance&&user?.role!=='admin')showMaintenance();const error=Error(data.error||'Anfrage fehlgeschlagen.');error.status=response.status;if(response.status===401){user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));}throw error;}
+ if(!response.ok){if(data.maintenance)showMaintenance();const error=Error(data.error||'Anfrage fehlgeschlagen.');error.status=response.status;if(response.status===401){user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));}throw error;}
  return data;
 }
 async function uploadMedia(file,id){
@@ -70,6 +73,7 @@ async function authenticatorSetup(secret){
  return panel;
 }
 function login(adminMaintenance=false){
+ if(maintenanceActive&&!adminMaintenance)return Promise.resolve(false);
  if(authPending)return authPending;
  authPending=new Promise(resolve=>{
  const modal=element('dialog',null,{'aria-labelledby':'nicLoginTitle'});modal.className='nic-auth-dialog';
@@ -83,7 +87,7 @@ function login(adminMaintenance=false){
  if(!challenge){const r=await api('request-code',{email:form.elements.email.value,register:!adminMaintenance&&register.checked,first_name:form.elements.first_name.value,last_name:form.elements.last_name.value,adminMaintenance:adminMaintenance===true});challenge=r.challenge;status.textContent=r.message;form.querySelector('[data-code]').hidden=false;form.elements.code.required=true;form.elements.email.readOnly=true;register.disabled=true;submit.textContent='Code bestätigen';form.elements.code.focus();}
  else{const r=await api('verify-code',{challenge,code:form.elements.code.value,secondFactor:form.elements.secondFactor?.value||'',enroll,adminMaintenance:adminMaintenance===true});if(r.enrollmentRequired){if(!r.secret){enroll='start';submit.textContent='Neue 2FA einrichten';status.textContent='Nach dem Sicherheitsreset muss die Authenticator-App neu eingerichtet werden.';return;}enroll='confirm';if(!form.elements.secondFactor){const label=element('label','Neuer Authenticator-Code');const field=element('input',null,{name:'secondFactor',inputmode:'numeric',pattern:'[0-9]{6}',maxlength:'6',required:''});label.append(field);status.before(await authenticatorSetup(r.secret),label);}status.textContent='Scanne den QR-Code mit deiner Authenticator-App oder gib den Schlüssel manuell ein und bestätige den sechsstelligen Code.';submit.textContent='Neue 2FA bestätigen';form.elements.secondFactor.focus();return;}if(r.secondFactorRequired){if(!form.elements.secondFactor){const label=element('label','Authenticator- oder Wiederherstellungscode');const field=element('input',null,{name:'secondFactor',autocomplete:'one-time-code',maxlength:'32',required:''});label.append(field);status.before(label);}status.textContent='Bitte zweiten Faktor eingeben.';form.elements.secondFactor.focus();return;}if(!r.user||!r.csrf)throw Error('Anmeldung nicht bestätigt.');user=r.user;csrf=r.csrf;if(Array.isArray(r.recoveryCodes)){const codes=r.recoveryCodes.join('\n');form.replaceChildren(element('h2','Neue Wiederherstellungscodes'),element('p','Sichere die einmalig angezeigten Codes. Jeder ist nur einmal verwendbar.'),element('pre',codes));const save=element('button','Codes speichern',{type:'button'});save.addEventListener('click',()=>saveRecoveryCodes(r.recoveryCodes));const done=element('button','Weiter zum Konto',{type:'button'});done.addEventListener('click',()=>{window.dispatchEvent(new Event('nic-auth-changed'));if(window!==window.top)window.parent.postMessage({type:'nic-auth-changed'},location.origin);finish(true);});form.append(save,done);return;}window.dispatchEvent(new Event('nic-auth-changed'));if(window!==window.top)window.parent.postMessage({type:'nic-auth-changed'},location.origin);finish(true);}
  }catch(error){status.textContent=error.message;}finally{requestPending=false;submit.disabled=false;}});
- modal.append(form);document.body.append(modal);modal.showModal();form.elements.email.focus();
+ modal.append(form);const host=adminMaintenance?document.getElementById('nic-maintenance-overlay'):null;(host||document.body).append(modal);modal.inert=false;modal.showModal();form.elements.email.focus();
  });return authPending;
 }
 async function authorize(action){
@@ -95,12 +99,13 @@ async function authorize(action){
 async function requireAdmin(){
  if(!await init())return true;
  const me=await api('me');user=me.user;csrf=me.csrf;
+ if(me.maintenance||maintenanceActive){showMaintenance();return false;}
  if(!user&&!await login())return false;
  if(user?.role!=='admin'){message('Dieser Bereich ist nur für Administratoren verfügbar.');return false;}
  return true;
 }
-async function loadSettings(){if(!await init())return null;const data=await api('settings');revision=data.revision;authControlsVersion=data.authControlsVersion||0;totpRequiredReady=data.totpRequiredReady===true;for(const role of ['admin','user']){const field=document.getElementById('access-totp-'+role);const option=field?.querySelector('option[value="required"]');if(option)option.disabled=!totpRequiredReady;}return data.settings;}
-async function refresh(){if(!await init())return null;try{const me=await api('me');user=me.user;csrf=me.csrf;return user;}catch(error){if(error.status===401)return null;throw error;}}
+async function loadSettings(){if(!await init())return null;if(maintenanceActive)throw Error('Wartungsmodus aktiv.');const data=await api('settings');revision=data.revision;authControlsVersion=data.authControlsVersion||0;totpRequiredReady=data.totpRequiredReady===true;for(const role of ['admin','user']){const field=document.getElementById('access-totp-'+role);const option=field?.querySelector('option[value="required"]');if(option)option.disabled=!totpRequiredReady;}return data.settings;}
+async function refresh(){if(!await init())return null;try{const me=await api('me');user=me.user;csrf=me.csrf;if(me.maintenance)showMaintenance();return user;}catch(error){if(error.status===401)return null;throw error;}}
 async function saveSettings(settings){
  if(Object.values(settings.access?.totp||{}).includes('required')&&!totpRequiredReady)throw Error('Pflicht-2FA ist auf dem Server noch nicht freigegeben.');
  if((settings.access?.registrationBlocked||settings.access?.loginBlocked)&&authControlsVersion<1)throw Error('Bitte zuerst die aktualisierte app.php auf STRATO hochladen. Die Sperren wurden nicht gespeichert.');
@@ -190,7 +195,7 @@ function mountUsers(){
  systemBackup.append(element('h2','Datensicherung & Wiederherstellung'),element('p','Vollständige verschlüsselte JSON-Sicherung der dauerhaft gespeicherten Daten. Nur mit aktiver 2FA. Wiederherstellung in der aktuellen Datenbank mit Wartungsmodus und verschlüsselter Rückfallsicherung.'));
  const systemRow=element('div',null,{class:'tool-row'}),systemExport=element('button','JSON-Sicherung herunterladen',{type:'button'}),systemCheck=element('button','JSON-Sicherung importieren',{type:'button'}),systemFile=element('input',null,{type:'file',accept:'.json,application/json',hidden:true}),systemStatus=element('p',null,{role:'status','aria-live':'polite'});
  const maintenanceOn=element('button','Wartungsmodus aktivieren',{type:'button'});
- maintenanceOn.onclick=async()=>{try{if(!window.confirm('Wartungsmodus aktivieren? Nutzerzugriffe werden gesperrt.'))return;const secondFactor=await sensitiveFactor();if(!secondFactor)return;const result=await api('maintenance-control',{active:true,secondFactor});if(result.maintenance!==true)throw Error('Wartungsstatus nicht bestätigt.');systemStatus.textContent='Wartungsmodus aktiv. Dieses Admin-Fenster geöffnet lassen.';maintenanceOn.disabled=true;maintenanceOff.disabled=false;}catch(e){systemStatus.textContent=e.message;}};
+ maintenanceOn.onclick=async()=>{try{if(!window.confirm('Wartungsmodus aktivieren? Nutzerzugriffe werden gesperrt.'))return;const secondFactor=await sensitiveFactor();if(!secondFactor)return;const result=await api('maintenance-control',{active:true,secondFactor});if(result.maintenance!==true)throw Error('Wartungsstatus nicht bestätigt.');systemStatus.textContent='Wartungsmodus aktiv.';maintenanceOn.disabled=true;maintenanceOff.disabled=false;showMaintenance();}catch(e){systemStatus.textContent=e.message;}};
  const maintenanceOff=element('button','Wartungsmodus beenden',{type:'button'});
  maintenanceOff.onclick=async()=>{try{const secondFactor=window.prompt('Neuen Authenticator-Code eingeben');if(!secondFactor)return;const result=await api('maintenance-control',{active:false,secondFactor});if(result.maintenance!==false)throw Error('Wartungsstatus nicht bestätigt.');systemStatus.textContent='Wartungsmodus beendet.';maintenanceOn.disabled=false;maintenanceOff.disabled=true;}catch(e){systemStatus.textContent=e.message;}};
  maintenanceOff.disabled=true;
@@ -341,7 +346,7 @@ if(typeof location!=='undefined'){
 // Public-page gate. This controls application use, not distribution of its public source.
 let gate=null,checking=false;
 async function checkCalculator(){
- if(checking||!config?.enabled||document.body.classList.contains('nic-admin'))return;
+ if(checking||maintenanceActive||!config?.enabled||document.body.classList.contains('nic-admin'))return;
  const isCalculator=!!document.querySelector('#loan,#dealTypeBudget,.deal-type-row');if(!isCalculator)return;
  checking=true;
  try{
