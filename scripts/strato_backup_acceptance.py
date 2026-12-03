@@ -1,0 +1,116 @@
+"""Temporary, authenticated STRATO runtime probe. No live database writes or release changes."""
+import hashlib
+import json
+import os
+import secrets
+import stat
+import time
+from pathlib import Path
+from strato_activate import origin_ips, operation_id, APEX, WWW, origin_request
+from strato_publish import connection
+from strato_sftp_check import CheckError, validate_root
+from strato_stage import existing, read_regular, write_new
+
+SOURCE = Path('server/webspace/immocheck-private')
+def run(sftp, root, token, ips):
+    private = root.rsplit('/',1)[0] + '/immocheck-private'
+    if not stat.S_ISDIR(sftp.lstat(private).st_mode):
+        raise CheckError('Private directory invalid.')
+    if b'Require all denied' not in read_regular(sftp,private+'/.htaccess',4096):
+        raise CheckError('Private directory protection missing.')
+    suffix = 'nic-acceptance-' + token + '-' + secrets.token_hex(8)
+    directory = private + '/' + suffix
+    endpoint = root + '/api/' + suffix + '.php'
+    secret = secrets.token_hex(32)
+    digest = hashlib.sha256(secret.encode()).hexdigest()
+    code = r'''<?php
+declare(strict_types=1);
+ini_set('display_errors','0');
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, private');
+if(($_SERVER['REQUEST_METHOD']??'')!=='GET'||time()>EXPIRY||!hash_equals('DIGEST',hash('sha256',$_SERVER['HTTP_X_NIC_PREVIEW_TOKEN']??''))){
+ http_response_code(403);echo '{"ok":false}';exit;
+}
+try{
+ $private=dirname(__DIR__,2).'/immocheck-private';
+ $probe=$private.'/SUFFIX';
+ require $probe.'/app.php';
+ $config=require $private.'/config.php';
+ $db=nic_db($config);
+ $db->exec('SET TRANSACTION READ ONLY');
+ $db->beginTransaction();
+ try{
+  $tables=nic_query($db,'SELECT TABLE_NAME,ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()')->fetchAll(PDO::FETCH_ASSOC);
+  $expected=['nic_users','nic_settings','nic_user_data','nic_user_documents','nic_totp','nic_totp_reset_required','nic_sessions','nic_challenges','nic_rate_limits','nic_email_changes','nic_audit','nic_statistics_daily','nic_media'];
+  $names=array_column($tables,'TABLE_NAME');
+  $missing=array_values(array_diff($expected,$names));
+  $unknown=array_values(array_diff($names,$expected));
+  $engines=!array_filter($tables,static fn($t)=>$t['ENGINE']!=='InnoDB');
+  $db->rollBack();
+ }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
+ $pass=bin2hex(random_bytes(24));
+ $synthetic=['test'=>base64_encode(random_bytes(2400000))];
+ $packed=nic_backup_pack($synthetic,$pass);
+ if($packed['partsCount']<2||nic_backup_open($packed,$pass)!==$synthetic)throw new RuntimeException('Multipart');
+ $bad=$packed;$bad['parts'][0]['tag']=base64_encode(random_bytes(16));
+ try{nic_backup_open($bad,$pass);throw new LogicException('Tampering accepted');}catch(InvalidArgumentException $expected){}
+ $file=$probe.'/synthetic.json';
+ $json=nic_backup_json($packed);
+ if(file_put_contents($file,$json,LOCK_EX)!==strlen($json)||!chmod($file,0600))throw new RuntimeException('Private write');
+ try{if(nic_backup_open(json_decode(file_get_contents($file),true,64,JSON_THROW_ON_ERROR),$pass)!==$synthetic)throw new RuntimeException('Private readback');}finally{unlink($file);}
+ $shared=nic_maintenance_lock();if($shared===false)throw new RuntimeException('Shared lock');
+ try{if(nic_maintenance_lock(true)!==false)throw new RuntimeException('Exclusive lock bypass');}finally{flock($shared,LOCK_UN);fclose($shared);}
+ $exclusive=nic_maintenance_lock(true);if($exclusive===false)throw new RuntimeException('Exclusive lock');
+ try{nic_maintenance_set(true);if(!nic_maintenance_active())throw new RuntimeException('Marker');nic_maintenance_set(false);if(nic_maintenance_active())throw new RuntimeException('Marker cleanup');}finally{if(nic_maintenance_active())nic_maintenance_set(false);flock($exclusive,LOCK_UN);fclose($exclusive);}
+ echo json_encode(['ok'=>true,'php'=>PHP_VERSION,'databaseReadOnly'=>true,'missingTables'=>$missing,'unknownTables'=>$unknown,'innodb'=>$engines,'multipart'=>true,'tamperRejected'=>true,'privateFileRoundtrip'=>true,'isolatedMaintenanceLock'=>true,'isolatedMarker'=>true]);
+}catch(Throwable $e){http_response_code(500);echo json_encode(['ok'=>false,'errorType'=>get_class($e)]);}
+'''.replace('EXPIRY',str(int(time.time())+600)).replace('DIGEST',digest).replace('SUFFIX',suffix).encode()
+    created=[]
+    if existing(sftp,directory) is not None or existing(sftp,endpoint) is not None:
+        raise CheckError('Probe path collision.')
+    sftp.mkdir(directory,mode=0o700)
+    try:
+        for name in ('app.php','smtp.php','schema.sql'):
+            path=directory+'/'+name
+            payload=(SOURCE/name).read_bytes()
+            write_new(sftp,path,payload);created.append(path)
+            sftp.chmod(path,0o600)
+            if read_regular(sftp,path,500000)!=payload:
+                raise CheckError('Probe source transfer failed.')
+        write_new(sftp,endpoint,code)
+        try:
+            if read_regular(sftp,endpoint,50000)!=code:
+                raise CheckError('Probe endpoint transfer failed.')
+            for ip in ips:
+                for host in (APEX,WWW):
+                    path='/api/'+suffix+'.php'
+                    if origin_request(host,ip,path,'GET')[0]!=403:
+                        raise CheckError('Unauthenticated probe access not rejected.')
+                    status,_,body,_=origin_request(host,ip,path,'GET',preview_token=secret)
+                    result=json.loads(body)
+                    if status!=200 or result.get('ok') is not True:
+                        raise CheckError('Runtime probe failed: '+str(result.get('errorType','HTTP '+str(status))))
+                    print(host+': '+json.dumps(result,ensure_ascii=False),flush=True)
+                    if result['unknownTables'] or not result['innodb']:
+                        raise CheckError('Unclassified or nontransactional database tables.')
+                    if result['missingTables']:
+                        print('Schema prerequisites still missing; production restore not approved.',flush=True)
+                        raise CheckError('Database schema not complete.')
+        finally:
+            if existing(sftp,endpoint) is not None:
+                if read_regular(sftp,endpoint,50000)!=code:
+                    raise CheckError('Probe endpoint changed externally.')
+                sftp.remove(endpoint)
+    finally:
+        for name in ('synthetic.json','maintenance.active','maintenance.lock'):
+            path=directory+'/'+name
+            if existing(sftp,path) is not None:sftp.remove(path)
+        for path in reversed(created):sftp.remove(path)
+        sftp.rmdir(directory)
+    print('PASS: STRATO candidate PHP runtime, read-only database inventory, private synthetic encrypted file roundtrip and isolated maintenance locks. No live restore, no live maintenance activation, no release deployment.',flush=True)
+
+if __name__=='__main__':
+    root=validate_root(os.environ.get('STRATO_SFTP_ROOT','/immocheck-web').rstrip('/'))
+    token=operation_id(os.environ['STRATO_OPERATION_ID'])
+    with connection() as sftp:
+        run(sftp,root,token,origin_ips())
