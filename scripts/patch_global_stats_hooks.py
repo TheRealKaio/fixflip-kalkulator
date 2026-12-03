@@ -30,8 +30,8 @@ replace_once(
 )
 replace_once(
     site / "user-access.js",
-    "const me=await api('me');user=me.user;csrf=me.csrf;return true;",
-    "const me=await api('me');user=me.user;csrf=me.csrf;window.dispatchEvent(new Event('nic-auth-changed'));return true;",
+    "const me=await api('me');user=me.user;csrf=me.csrf;if(me.maintenance)showMaintenance();return true;",
+    "const me=await api('me');user=me.user;csrf=me.csrf;if(me.maintenance)showMaintenance();window.dispatchEvent(new Event('nic-auth-changed'));return true;",
 )
 replace_once(
     site / "user-access.js",

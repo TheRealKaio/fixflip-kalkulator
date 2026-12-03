@@ -81,14 +81,38 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             print("PASS: encrypted backup roundtrip, restored binary PDFs and owner isolation for two accounts")
             print(fixture("backup-unknown-schema"))
             print(fixture("backup-target-guard"))
+            auth=json.loads(fixture("maintenance-auth-fixture"))
             marker=temp/"webspace/immocheck-private/maintenance.active"
             marker.write_text("test")
             try:
                 assert call("maintenance-status")[0]["maintenance"] is True
                 call("user-data",who="b",query=query("b"),status=503)
                 call("request-code",{"email":"b@example.test"},status=503)
+                assert call("me",who="b")[0]=={"user":None,"csrf":None,"maintenance":True}
+                assert call("request-code",{"email":"b@example.test","adminMaintenance":True})[0]["ok"]
+                call("verify-code",{"challenge":"b"*64,"code":auth["code"],"adminMaintenance":True},status=401)
+                admin_code={"challenge":"c"*64,"code":auth["code"],"adminMaintenance":True}
+                assert call("verify-code",admin_code)[0]["secondFactorRequired"]
+                admin,headers=call("verify-code",{**admin_code,"secondFactor":totp(auth["secret"])})
+                assert admin["user"]["role"]=="admin"
+                admin_token=headers["Set-Cookie"].split(";",1)[0].split("=",1)[1]
+                keys["c"]=admin["csrf"]
+                assert call("me",who="c",token=admin_token)[0]["user"]["role"]=="admin"
+                call("settings",who="c",token=admin_token,status=503)
+                journal=marker.with_name("restore-pending.json")
+                journal.write_text("{}")
+                try:
+                    call("me",who="c",token=admin_token,status=503)
+                    call("verify-code",admin_code,status=503)
+                    call("maintenance-control",{"active":False,"secondFactor":"000000"},"c",token=admin_token,status=409)
+                finally:journal.unlink()
+                raw=base64.b32decode(auth["secret"]);step=int(time.time())//30+1
+                digest=hmac.new(raw,struct.pack(">Q",step),hashlib.sha1).digest();off=digest[-1]&15
+                next_code=str((struct.unpack(">I",digest[off:off+4])[0]&0x7fffffff)%1000000).zfill(6)
+                call("maintenance-control",{"active":False,"secondFactor":next_code},"b",status=403)
                 call("user-data",{"payload":{"values":{}},"revision":1},"b",query("b"),status=503)
-            finally:marker.unlink()
+                assert call("maintenance-control",{"active":False,"secondFactor":next_code},"c",token=admin_token)[0]["maintenance"] is False
+            finally:marker.unlink(missing_ok=True)
             assert call("maintenance-status")[0]["maintenance"] is False
             call("system-backup",{"action":"restore","passphrase":"synthetic password fixture","confirm":"RESTORE EMPTY DATABASE"},"b",status=403)
             print(fixture("backup-current"))

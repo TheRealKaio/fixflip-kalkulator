@@ -663,11 +663,14 @@ function nic_run(): void {
     if($route==='maintenance-status'&&$method==='GET')nic_reply(['maintenance'=>nic_maintenance_active()]);
     $maintenanceControl=$route==='maintenance-control'&&$method==='POST';
     $restoring=$route==='system-backup'&&$method==='POST'&&($input['action']??null)==='restore';
-    if(nic_maintenance_active()&&!$maintenanceControl&&!$restoring)nic_maintenance_reply();
+    $maintenanceAuth=$method==='POST'&&in_array($route,['request-code','verify-code'],true)&&($input['adminMaintenance']??false)===true;
+    $maintenanceMe=$route==='me'&&$method==='GET';
     $maintenanceLock=nic_maintenance_lock($maintenanceControl||$restoring);
     if($maintenanceLock===false)nic_maintenance_reply();
     register_shutdown_function(static function()use($maintenanceLock){flock($maintenanceLock,LOCK_UN);fclose($maintenanceLock);});
-    if(nic_maintenance_active()&&!$maintenanceControl&&!$restoring)nic_maintenance_reply();
+    $maintenance=nic_maintenance_active();
+    if($maintenance&&!$maintenanceControl&&!$restoring&&!$maintenanceAuth&&!$maintenanceMe)nic_maintenance_reply();
+    if(is_file(nic_restore_journal_path())&&!$maintenanceControl&&!$restoring)nic_maintenance_reply();
     $db = nic_db($c);
     if($maintenanceControl){
         if(is_file(nic_restore_journal_path()))nic_fail('Unterbrochene Wiederherstellung: geschützte Serverprüfung erforderlich.',409);
@@ -913,7 +916,8 @@ function nic_run(): void {
     }
     if ($route==='me' && $method==='GET') {
         $u=nic_session($db,$c,false);
-        nic_reply(['user'=>$u,'csrf'=>$u?nic_hash('csrf|'.$_COOKIE['__Host-nic_session'],$c):null]);
+        if($maintenance&&($u['role']??null)!=='admin')$u=null;
+        nic_reply(['user'=>$u,'csrf'=>$u?nic_hash('csrf|'.$_COOKIE['__Host-nic_session'],$c):null,'maintenance'=>$maintenance]);
     }
     if ($route==='settlement-send' && $method==='POST') {
         $u=nic_session($db,$c);
@@ -940,6 +944,9 @@ function nic_run(): void {
         $first=$last='';
         if (($input['register']??false)===true) {$first=nic_name($input['first_name']??null);$last=nic_name($input['last_name']??null);}
         $u=nic_query($db,'SELECT id,status,role,verified_at FROM nic_users WHERE email=?',[$email])->fetch(PDO::FETCH_ASSOC);
+        if($maintenance&&(($input['register']??false)===true||!$u||$u['role']!=='admin'||$u['status']!=='active'||empty($u['verified_at'])||!nic_query($db,'SELECT enabled FROM nic_totp WHERE user_id=?',[$u['id']])->fetchColumn())){
+            nic_reply(['ok'=>true,'challenge'=>bin2hex(random_bytes(32)),'message'=>'Wenn das Konto nutzbar ist, erhältst du einen Code per E-Mail.']);
+        }
         if (!nic_auth_allowed(nic_auth_settings($db),$u?:null,!$u || empty($u['verified_at']))) nic_fail('Registrierung oder Anmeldung ist derzeit gesperrt.',403);
         if (!$u && ($input['register']??false)===true) {
             $id=bin2hex(random_bytes(16));
@@ -997,6 +1004,7 @@ function nic_run(): void {
         nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');
         $u=nic_query($db,'SELECT * FROM nic_users WHERE id=? FOR UPDATE',[$candidate])->fetch(PDO::FETCH_ASSOC);
         $ch=nic_query($db,'SELECT * FROM nic_challenges WHERE id=? AND user_id=? FOR UPDATE',[$id,$candidate])->fetch(PDO::FETCH_ASSOC);
+        if($maintenance&&(!$u||$u['role']!=='admin'||empty($u['verified_at'])||$u['status']!=='active'||!nic_query($db,'SELECT enabled FROM nic_totp WHERE user_id=? FOR UPDATE',[$u['id']])->fetchColumn()||nic_totp_reset_required($db,$u['id']))){$db->rollBack();nic_fail('Code ungültig oder abgelaufen.',401);}
         if (!$ch || $ch['expires_at']<nic_now() || (int)$ch['attempts']>=5) {$db->commit();nic_fail('Code ungültig oder abgelaufen.',401);}
         if (!hash_equals($ch['code_hash'],nic_hash($id.'|'.$code,$c))) {
             nic_query($db,'UPDATE nic_challenges SET attempts=attempts+1 WHERE id=?',[$id]);$db->commit();nic_fail('Code ungültig oder abgelaufen.',401);
