@@ -11,8 +11,8 @@ const {chromium}=require('playwright');
   await page.route('https://maintenance.test/**',async route=>{
    const url=new URL(route.request().url()),r=url.searchParams.get('r');
    const json=(data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
-   if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:'<html><body><main><button>Normaler Zugriff</button></main><script src="/user-access.js"></script></body></html>'});
-   if(url.pathname==='/user-access.js')return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('assets/user-access.js','utf8')});
+   if(url.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><html lang="de"><head><meta charset="utf-8"></head><body><main><button>Normaler Zugriff</button></main><script src="/user-access.js"></script></body></html>'});
+   if(url.pathname==='/user-access.js')return route.fulfill({contentType:'application/javascript; charset=utf-8',body:fs.readFileSync('assets/user-access.js','utf8')});
    if(url.pathname==='/backend-config.json')return json({enabled:true,apiUrl:'https://maintenance.test/api'});
    if(url.pathname!=='/api')return route.fulfill({status:404,body:''});
    const body=route.request().method()==='POST'?route.request().postDataJSON():null;calls.push({r,body});
@@ -27,6 +27,7 @@ const {chromium}=require('playwright');
   const overlay=page.locator('#nic-maintenance-overlay');
   await overlay.getByRole('button',{name:'Administrator-Anmeldung'}).click();
   const dialog=page.getByRole('dialog',{name:'Administrator-Anmeldung'});
+  assert.equal(await page.evaluate(()=>document.characterSet),'UTF-8');
   await dialog.getByLabel('E-Mail-Adresse').fill('admin@example.test');
   await dialog.getByRole('button',{name:'Code anfordern'}).click();
   await dialog.getByLabel('Anmeldecode').fill('12345678');
