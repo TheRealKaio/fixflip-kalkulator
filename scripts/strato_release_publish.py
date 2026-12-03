@@ -108,24 +108,63 @@ def known_release(sftp, root, rules):
     return manifest
 
 
+def maintenance_confirmed(ip, request):
+    # Both virtual hosts must report the same explicit API maintenance state.
+    for host in (APEX, WWW):
+        status, _, body, _ = request(host, ip, '/api/index.php?r=maintenance-status', 'GET')
+        if status != 200 or json.loads(body).get('maintenance') is not True:
+            return False
+    return True
+
+
+def maintenance_html(status, headers, body):
+    # Legacy maintenance page has no marker header; require its exact title and
+    # retry header as well as independently confirmed API state.
+    return (status == 503 and headers.get('retry-after') == '30'
+            and b'<title>Wartungsarbeiten' in body
+            and b'Verf' in body and b'location.reload()' in body)
+
+
+def release_preflight(ips, request=origin_request):
+    normal = []
+    for ip in ips:
+        status, _, body, _ = request(WWW, ip, '/api/index.php?r=health', 'GET')
+        if status == 503 and json.loads(body).get('maintenance') is True:
+            if not maintenance_confirmed(ip, request):
+                raise CheckError('Wartungsstatus der API nicht eindeutig.')
+            for host in (APEX, WWW):
+                status, _, body, _ = request(host, ip, '/api/index.php?r=health', 'GET')
+                if status != 503 or json.loads(body).get('maintenance') is not True:
+                    raise CheckError('API-Wartungsstatus stimmt nicht ueberein.')
+        else:
+            normal.append(ip)
+    if normal:
+        preflight(normal, request)
+
+
 def check_live(ips, manifest=None, request=origin_request):
     paths = ['/', '/budget/', '/finanzierungsrechner/', '/eigennutzung/', '/fix-flip/', '/vermietung/']
     for ip in ips:
         for path in paths:
             status, headers, body, _ = request(WWW, ip, path, 'GET')
-            if status != 200 or b'data-calculator=' not in body:
+            maintenance = maintenance_html(status, headers, body) and maintenance_confirmed(ip, request)
+            if not maintenance and (status != 200 or b'data-calculator=' not in body):
                 raise CheckError('Live-Pruefung fehlgeschlagen: ' + path + ' HTTP ' + str(status))
             if manifest is not None:
                 name = 'index.html' if path == '/' else path.strip('/') + '/index.html'
-                check_source(headers, body, manifest, name)
-    preflight(ips, request)
+                check_source(headers, body, manifest, name, maintenance=maintenance)
+    release_preflight(ips, request)
 
 
-def check_source(headers, body, manifest, name):
+def check_source(headers, body, manifest, name, maintenance=False):
     expected = manifest['files'][name]['sha256']
     if headers.get('x-nic-release') != manifest['release'] or headers.get('x-nic-source-sha256') != expected:
         raise CheckError('HTTP-Antwort stammt nicht aus der erwarteten Release-Datei: ' + name)
     if name.endswith('.html'):
+        if maintenance:
+            if b'<html' not in body.lower():
+                raise CheckError('Wartungsantwort fehlt.')
+            return
         if headers.get('x-nic-filtered') != '1' or b'<html' not in body.lower():
             raise CheckError('Serverseitige HTML-Filterung fehlt oder ist fehlgeschlagen.')
     elif hashlib.sha256(body).hexdigest() != expected:
@@ -186,10 +225,15 @@ def verify_release(ips, manifest, preview_token=None, request=origin_request, so
                 path = '/' if name == 'index.html' else '/' + name[:-10] if name.endswith('/index.html') else '/' + name
                 response = request(WWW, ip, path, 'GET')
             status, headers, body, _ = response
-            if status != 200:
+            maintenance = (name.endswith('.html') and maintenance_html(status, headers, body)
+                           and maintenance_confirmed(ip, request))
+            if status != 200 and not maintenance:
                 raise CheckError('Release-Pruefung fehlgeschlagen: ' + name + ' HTTP ' + str(status))
-            check_source(headers, body, manifest, name)
-            if source_files is not None and name.endswith('.html'):
+            check_source(headers, body, manifest, name, maintenance=maintenance)
+            if maintenance and source_files is not None:
+                if headers.get('x-nic-maintenance') != '1' or b'src="/user-access.js"' not in body:
+                    raise CheckError('Admin-Wartungszugang fehlt im neuen Release.')
+            if source_files is not None and name.endswith('.html') and not maintenance:
                 try:
                     check_raw_text(source_files[name].read_text(encoding='utf-8'), body.decode('utf-8'))
                 except CheckError as error:
@@ -337,7 +381,7 @@ def main():
         else:
             files = collect_files(Path(os.environ.get('STRATO_SITE', '_site')))
             release = validate_release(os.environ['STRATO_RELEASE_ID'])
-            preflight(ips)
+            release_preflight(ips)
             with connection() as sftp:
                 lines = publish(sftp, root, files, release, token, ips)
         result = 0

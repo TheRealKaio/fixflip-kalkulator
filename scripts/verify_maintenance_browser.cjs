@@ -11,7 +11,12 @@ const {chromium}=require('playwright');
   await page.route('https://maintenance.test/**',async route=>{
    const url=new URL(route.request().url()),r=url.searchParams.get('r');
    const json=(data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
-   if(url.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><html lang="de"><head><meta charset="utf-8"></head><body><main><button>Normaler Zugriff</button></main><script src="/user-access.js"></script></body></html>'});
+   if(url.pathname==='/'){
+    const gate=fs.readFileSync('server/webspace/immocheck-web/content-gate.php','utf8');
+    const line=gate.split('\n').map(l=>l.trim()).find(l=>l.startsWith("echo '<!doctype html><html lang=")&&l.includes('Verfügbarkeit prüfen'));
+    assert(line);
+    return route.fulfill({status:active?503:200,contentType:'text/html; charset=utf-8',body:active?line.slice(6,-2):'<!doctype html><html lang="de"><head><meta charset="utf-8"></head><body><main><button>Normaler Zugriff</button></main><script src="/user-access.js"></script></body></html>'});
+   }
    if(url.pathname==='/user-access.js')return route.fulfill({contentType:'application/javascript; charset=utf-8',body:fs.readFileSync('assets/user-access.js','utf8')});
    if(url.pathname==='/backend-config.json')return json({enabled:true,apiUrl:'https://maintenance.test/api'});
    if(url.pathname!=='/api')return route.fulfill({status:404,body:''});

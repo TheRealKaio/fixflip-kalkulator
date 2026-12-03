@@ -134,6 +134,7 @@ def prepare(source, target, live_layout=False):
         if len(matches) != 1:
             raise ValueError('Maintenance preview template not found or ambiguous')
         maintenance = matches[0].replace('src="/header-logo.png"', 'src="../header-logo.png"')
+        maintenance = maintenance.replace('<script src="/user-access.js" defer></script>', '')
         maintenance = maintenance.replace('<head>', '<head><meta name="robots" content="noindex,nofollow">', 1)
         if layout is not None:
             maintenance = maintenance.replace('<style>', '<style>:root{--nic-green-bg:' + layout['greenBackground'] + '}', 1)
