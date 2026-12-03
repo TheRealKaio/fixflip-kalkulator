@@ -539,7 +539,9 @@ await page.route('http://localhost/ocr-test', route => route.fulfill({
 await page.locator('#wegUploadInput').setInputFiles({
  name:'fehler.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
 });
-await page.locator('#uploadSelection').filter({hasText:'fehler.pdf: Der Erkennungsdienst hat keine Seiten zurückgegeben.'}).waitFor();
+const failedImportStatus=page.locator('#uploadSelection');
+await failedImportStatus.filter({hasText:'Der Beleg konnte nicht vollständig eingelesen werden. Bitte prüfe die Datei und versuche es erneut oder erfasse die Angaben manuell.'}).waitFor();
+assert.doesNotMatch(await failedImportStatus.textContent(),/Erkennungsdienst|PaddleOCR|Tesseract|keine Seiten zurückgegeben/i);
 await importLogToggle.click();
 await page.locator('#ocrIntakeLog').locator('..').locator('.contact-row button').filter({hasText:'Import '}).click();
 await page.locator('#ocrIntakeLog').waitFor({state:'visible'});
