@@ -761,9 +761,10 @@ for (const [width, height] of [[1440,900], [768,900], [690,390], [320,740], [390
    assert.equal(await objectSelect.evaluate(el => getComputedStyle(el).fontWeight), '700');
    const summaries = settings.locator('.allocation-mapping-group > summary');
    assert.deepEqual(await summaries.evaluateAll(rows => rows.map(row => getComputedStyle(row).fontWeight)), ['400', '400', '400', '400']);
-   const reserveGroup=settings.locator('.allocation-mapping-group').filter({has:settings.locator('summary').filter({hasText:'Zuführung zu Rücklagen'})});
-   const reserveLabels=await reserveGroup.locator('label').allTextContents();
-   for(const name of ['Zuführung zur Erhaltungsrücklage','Zuführung zur Erhaltungsrücklage – Tiefgarage','Zuführung zur Modernisierungsrücklage','Zuführung zur Liquiditätsrücklage','Zuführung zur Sonderrücklage','Außerordentliche Rücklagenzuführung'])assert.ok(reserveLabels.includes(name),'Missing standard reserve position: '+name);
+   const reserveSummary=summaries.filter({hasText:'Zuführung zu Rücklagen'});
+   assert.equal(await reserveSummary.count(),1);
+   const reserveLabels=await reserveSummary.evaluate(el=>Array.from(el.parentElement.querySelectorAll('label'),label=>label.textContent.trim()));
+   for(const name of ["Zuführung zur Erhaltungsrücklage","Zuführung zur Erhaltungsrücklage – Gebäude","Zuführung zur Erhaltungsrücklage – Tiefgarage","Zuführung zur Erhaltungsrücklage – Stellplätze","Zuführung zur Erhaltungsrücklage – Aufzug","Zuführung zur Erhaltungsrücklage – Heizung","Zuführung zur Erhaltungsrücklage – Dach","Zuführung zur Erhaltungsrücklage – Fassade","Zuführung zur Modernisierungsrücklage","Zuführung zur Liquiditätsrücklage","Zuführung zur Sonderrücklage","Außerordentliche Rücklagenzuführung"])assert.ok(reserveLabels.includes(name),'Missing standard reserve position: '+name);
    const costs = await settings.locator('.allocation-mapping-group').first().boundingBox();
    assert.equal(select.x, costs.x);
    assert.equal(select.width, costs.width);
