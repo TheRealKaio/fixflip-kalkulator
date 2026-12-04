@@ -232,7 +232,19 @@ Mit freundlichen Grüßen
   const richLetterKey = 'nic-settlement-letter-format-v1';
   const settlementReportWidths = [25, 9, 14, 15, 13, 11, 13];
   const pdfMargins = Object.freeze({horizontal:10, vertical:12});
-  const settlementPdfLayoutVersion = 2;
+  const settlementLetterMargins = Object.freeze({left:25, right:20, top:25, bottom:20});
+  const settlementPdfLayoutVersion = 3;
+  const settlementHeadingParts = Object.freeze({
+   Gesamtkosten:['Ge','samt','kos','ten'],
+   Gesamtanteil:['Ge','samt','an','teil'],
+   Verteilerschlüssel:['Ver','tei','ler','schlüs','sel'],
+   Miteigentumsanteil:['Mit','ei','gen','tums','an','teil'],
+   Position:['Po','si','ti','on'],
+   Hinweis:['Hin','weis'],
+   Schlüssel:['Schlüs','sel'],
+   Anteil:['An','teil'],
+   Betrag:['Be','trag']
+  });
   const pdfMm = value => value * 72 / 25.4;
   const settlementReportCss = `
    .settlement-report { font: var(--nic-subtext-font-size,14px)/1.35 var(--nic-body-font-family,Arial,sans-serif); }
@@ -242,7 +254,7 @@ Mit freundlichen Grüßen
    .settlement-report .a4-note, .settlement-report .a4-footer,
    .settlement-report .billing-contact-fields dt { font-size:inherit; }
    .settlement-report .a4-table { table-layout:fixed; font-size:var(--nic-hint-font-size,14px); hyphens:none; }
-   .settlement-report .a4-table th { font-size:inherit; hyphens:none; }
+   .settlement-report .a4-table th { font-size:inherit; hyphens:auto; word-break:normal; }
    .settlement-report .a4-table td { hyphens:none; overflow-wrap:normal; }
    .settlement-report .a4-table .num { white-space:nowrap; }
    .settlement-report .a4-footer { grid-template-columns:minmax(0,1fr); hyphens:none; }
@@ -250,7 +262,7 @@ Mit freundlichen Grüßen
    ${settlementReportWidths.map((width, index) =>
     `.settlement-report .a4-table th:nth-child(${index + 1}) { width:${width}%; }`).join('\n')}
    
-   .settlement-report .a4-table th { overflow-wrap:anywhere; font-weight:bold; }
+   .settlement-report .a4-table th { overflow-wrap:normal; font-weight:bold; }
    .settlement-report .a4-table .num { font-variant-numeric:tabular-nums; }
    .settlement-report .billing-contact-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5em 1em; }
    .settlement-report .billing-contact-fields dd { margin:0; }
@@ -4814,7 +4826,7 @@ Mit freundlichen Grüßen
      const style = printDocument.createElement('style');
      style.textContent = styles.replaceAll(':host{', ':root{') + `
       @page { size: A4 portrait; margin: ${pdfMargins.vertical}mm ${pdfMargins.horizontal}mm; }
-      @page settlement-letter { size: A4 portrait; margin: ${pdfMargins.vertical}mm ${pdfMargins.horizontal}mm; }
+      @page settlement-letter { size: A4 portrait; margin: ${settlementLetterMargins.top}mm ${settlementLetterMargins.right}mm ${settlementLetterMargins.bottom}mm ${settlementLetterMargins.left}mm; }
       body { margin: 0; background: white; }
       .a4-page.tenant-doc, .a4-page.landlord-doc, .a4-page.settlement-letter {
        display: block; position: static; width: auto; height: auto; min-height: 0;
@@ -4851,7 +4863,14 @@ Mit freundlichen Grüßen
       return;
      }
      printDocument.head.append(style);
-     for (const page of pages) printDocument.body.append(printDocument.importNode(page, true));
+     for (const page of pages) {
+      const copy=printDocument.importNode(page,true);
+      copy.querySelectorAll('.a4-table th').forEach(cell=>{
+       cell.lang='de';
+       cell.textContent=cell.textContent.split(/(\s+)/).map(word=>settlementHeadingParts[word]?.join('\u00ad')??word).join('');
+      });
+      printDocument.body.append(copy);
+     }
      printWindow.focus();
      printWindow.print();
     }
@@ -4882,11 +4901,11 @@ Mit freundlichen Grüßen
      pdf.setTitle(title);
      const font = await pdf.embedFont(StandardFonts.Helvetica);
      const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-     let page, y, reportFooter = null;
+     let page, y, reportFooter = null, drawingLetter = false;
      let reportBottom = pdfMm(pdfMargins.vertical);
      function newPage() {
       page = pdf.addPage([595.28, 841.89]);
-      y = page.getHeight() - pdfMm(pdfMargins.vertical);
+      y = page.getHeight() - pdfMm(drawingLetter ? settlementLetterMargins.top : pdfMargins.vertical);
       if(reportFooter)reportFooter(page);
      }
      function wrap(text, size, face, width) {
@@ -4909,15 +4928,40 @@ Mit freundlichen Grüßen
       }
       return lines;
      }
+     // Reports retain the compact margins; letters have their own asymmetric text area.
+     const letterLeft=pdfMm(settlementLetterMargins.left), letterRight=pdfMm(settlementLetterMargins.right);
+     const letterTop=pdfMm(settlementLetterMargins.top), letterBottom=pdfMm(settlementLetterMargins.bottom);
      const letterMargin = pdfMm(pdfMargins.horizontal);
+     function wrapHeading(text,size,face,width){
+      const lines=[];
+      let current='';
+      const fits=value=>face.widthOfTextAtSize(value,size)<=width;
+      for(let word of String(text).trim().split(/\s+/)){
+       if(!word)continue;
+       if(fits(current?current+' '+word:word)){current=current?current+' '+word:word;continue;}
+       if(current){lines.push(current);current='';}
+       const parts=settlementHeadingParts[word];
+       if(!parts||fits(word)){current=word;continue;}
+       let rest=[...parts];
+       while(rest.length>1&&!fits(rest.join(''))){
+        let n=rest.length-1;
+        while(n>0&&!fits(rest.slice(0,n).join('')+'-'))n--;
+        if(!n)break;
+        lines.push(rest.splice(0,n).join('')+'-');
+       }
+       current=rest.join('');
+      }
+      if(current||!lines.length)lines.push(current);
+      return lines;
+     }
      const verticalMargin = pdfMm(pdfMargins.vertical);
      const reportWidth = 595.28 - 2 * letterMargin;
      const reportRight = 595.28 - letterMargin;
      function line(text, size = 10, face = font, margin = letterMargin, color) {
-      for (const value of wrap(text, size, face, page.getWidth() - 2 * margin)) {
-       if (y < reportBottom + size) {
+      for (const value of wrap(text, size, face, page.getWidth() - margin - (drawingLetter?letterRight:margin))) {
+       if (y < (drawingLetter?letterBottom:reportBottom) + size) {
         newPage();
-        y = page.getHeight() - verticalMargin - size;
+        y = page.getHeight() - (drawingLetter?letterTop:verticalMargin) - size;
        }
        if (value) page.drawText(value, {x:margin, y, size, font:face, color});
        y -= size + 4;
@@ -4936,7 +4980,7 @@ Mit freundlichen Grüßen
        return [...row.cells].map(cell => {
         const width = widths.slice(index, index + cell.colSpan).reduce((total, value) => total + value, 0);
         index += cell.colSpan;
-        return {width, lines:wrap(cell.textContent, size, face, width - padding * 2), right:cell.classList.contains('num')};
+        return {width, lines:(cell.matches('th')?wrapHeading:wrap)(cell.textContent, size, face, width - padding * 2), right:cell.classList.contains('num')};
        });
       };
       const heading = prepare(table.tHead.rows[0], heavy);
@@ -5044,7 +5088,7 @@ Mit freundlichen Grüßen
         const next=element.nextElementSibling;
         if(next?.matches('table')){
          const widths=settlementReportWidths.map(p=>reportWidth*p/100);
-         const rowHeight=(row,face)=>Math.max(...[...row.cells].map((cell,i)=>wrap(cell.textContent,hint,face,Math.max(1,widths[i]-pdfMm(2))).length))*hint*1.2+pdfMm(2);
+         const rowHeight=(row,face)=>Math.max(...[...row.cells].map((cell,i)=>(cell.matches('th')?wrapHeading:wrap)(cell.textContent,hint,face,Math.max(1,widths[i]-pdfMm(2))).length))*hint*1.2+pdfMm(2);
          reserve=rowHeight(next.tHead.rows[0],heavy)+(next.tBodies[0]?.rows[0]?Math.min(rowHeight(next.tBodies[0].rows[0],regular),hint*3.6+pdfMm(2)):0);
         }
         if(y-height-pdfMm(2)-reserve<reportBottom)newPage();
@@ -5055,8 +5099,8 @@ Mit freundlichen Grüßen
       }
      }
      async function drawFormattedLetter(html) {
-      const margin = letterMargin;
-      const width = page.getWidth() - 2 * margin;
+      const margin = letterLeft;
+      const width = page.getWidth() - margin - letterRight;
       const content = letterContent(html);
       const logos = new Map(await Promise.all([...content.querySelectorAll('img[data-letter-logo]')].map(async node => {
        const logo = await readLogo(node.dataset.letterLogo);
@@ -5074,13 +5118,13 @@ Mit freundlichen Grüßen
       let logoFloat;
       function nextLetterPage() {
        newPage();
-       y = page.getHeight() - verticalMargin;
+       y = page.getHeight() - letterTop;
        logoFloat = null;
       }
       function textBounds() {
        const active = logoFloat && y > logoFloat.bottom;
        const left = margin + indent + (active && logoFloat.align === 'left' ? logoFloat.space : 0);
-       const right = page.getWidth() - margin - (active && logoFloat.align === 'right' ? logoFloat.space : 0);
+       const right = page.getWidth() - letterRight - (active && logoFloat.align === 'right' ? logoFloat.space : 0);
        return {left, width:right - left};
       }
       function drawLogo(node) {
@@ -5092,7 +5136,7 @@ Mit freundlichen Grüßen
        const imageWidth = logo.widthMm * 72 / 25.4;
        const imageHeight = logo.heightMm * 72 / 25.4;
        const gap = logoGapPx * 72 / 96;
-       if (y - imageHeight < verticalMargin) nextLetterPage();
+       if (y - imageHeight < letterBottom) nextLetterPage();
        const reservedWidth = imageWidth;
        const reservedHeight = imageHeight;
        const spare = width - reservedWidth;
@@ -5116,7 +5160,7 @@ Mit freundlichen Grüßen
       function drawLine(last) {
        while (runs.at(-1)?.value === ' ') runs.pop();
        const size = Math.max(11, ...runs.map(item => item.size));
-       if (y - size < verticalMargin) {
+       if (y - size < letterBottom) {
         nextLetterPage();
        }
        const bounds = textBounds();
@@ -5225,23 +5269,25 @@ Mit freundlichen Grüßen
         indent = previousIndent;
        }
       }
-      y = Math.min(y, page.getHeight() - verticalMargin);
+      y = Math.min(y, page.getHeight() - letterTop);
       for (const node of content.childNodes) walk(node, base);
       placeWord();
       if (runs.length) drawLine(true);
      }
      if (letter.length) {
+      drawingLetter=true;
       newPage();
-      y = page.getHeight() - verticalMargin - 11;
+      y = page.getHeight() - letterTop - 11;
       for (const [tag, value, , format] of letter) {
        if (format === 'formatted') await drawFormattedLetter(value);
        else {
-        line(value, tag === 'h1' ? 16 : 11, tag === 'h1' ? bold : font, letterMargin);
+        line(value, tag === 'h1' ? 16 : 11, tag === 'h1' ? bold : font, letterLeft);
         y -= 10;
        }
       }
      }
      if (!statement.report) return new Blob([await pdf.save()], {type:'application/pdf'});
+     drawingLetter=false;
      newPage();
      const copy = restoreReportNode(statement.report);
      if (copy.matches('.settlement-report')) await drawSettlementReport(copy);
