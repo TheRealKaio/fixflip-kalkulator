@@ -1219,9 +1219,9 @@ Mit freundlichen Grüßen
     }
     // Shared semantic catalog, separate from financial values and legal allocation decisions.
     const ocrCatalogs={
-     documents:{individual:['Einzelabrechnung','Einzeljahresabrechnung','Jahreseinzelabrechnung','Wohnungsabrechnung','WEG Einzelabrechnung','Hausgeld Einzelabrechnung'],operating:['Betriebskostenabrechnung','Nebenkostenabrechnung','Betriebskostenaufstellung'],generic:['Jahresabrechnung','WEG Abrechnung','Hausgeldabrechnung'],excluded:['Gesamtabrechnung','Gesamtjahresabrechnung','Gesamtkostenabrechnung','Wirtschaftsplan','Einzelwirtschaftsplan','Gesamtwirtschaftsplan','Vermögensbericht','Vermögensübersicht','Vermögensaufstellung','Rücklagenentwicklung','Entwicklung der Erhaltungsrücklage','Entwicklung der Instandhaltungsrücklage','Kontenblatt','Kontoauszug','Heizkostenabrechnung','Finanzkonten','Umbuchungen','Geldbewegungen']},
+     documents:{individual:['Wohngeldeinzelabrechnung','Einzelabrechnung','Einzeljahresabrechnung','Jahreseinzelabrechnung','Wohnungsabrechnung','WEG Einzelabrechnung','Hausgeld Einzelabrechnung'],operating:['Betriebskostenabrechnung','Nebenkostenabrechnung','Betriebskostenaufstellung'],generic:['Jahresabrechnung','WEG Abrechnung','Hausgeldabrechnung'],excluded:['Gesamtabrechnung','Gesamtjahresabrechnung','Gesamtkostenabrechnung','Wirtschaftsplan','Einzelwirtschaftsplan','Gesamtwirtschaftsplan','Vermögensbericht','Vermögensübersicht','Vermögensaufstellung','Rücklagenentwicklung','Entwicklung der Erhaltungsrücklage','Entwicklung der Instandhaltungsrücklage','Kontenblatt','Kontoauszug','Heizkostenabrechnung','Finanzkonten','Umbuchungen','Geldbewegungen']},
      sections:{nicht_umlagefaehig:['Nicht umlagefähige Kosten','Nicht umlagefähige Betriebskosten','Eigentümerkosten','Nicht umlegbare Kosten','Nicht umlagefähige Bewirtschaftungskosten','Nicht auf Mieter umlegbare Kosten'],umlagefaehig:['Umlagefähige Kosten','Umlagefähige Betriebskosten','Auf Mieter umlegbare Kosten','Üblicherweise umlagefähige Kosten','Umlegbare Betriebskosten'],ruecklage:['Zuführung zur Erhaltungsrücklage','Zuführung zur Instandhaltungsrücklage','Rücklagenzuführung','Erhaltungsrücklage','Instandhaltungsrücklage'],einnahmen:['Einnahmen und Gutschriften','Einnahmen / Gutschriften','Einnahmen','Gutschriften','Erträge','Rückvergütungen','Erstattungen']},
-     columns:{account:['Konto','Kontonummer','Sachkonto','Kostenkonto','Kto'],name:['Bezeichnung','Kostenbezeichnung','Kostenart','Kostenposition','Buchungstext','Position','Kostenarten'],key:['Verteilerschlüssel','Umlageschlüssel','Verteilungsschlüssel','Verteilungsmaßstab','Umlagemaßstab','Verteiler'],total:['Verteilungsrelevante Beträge','Verteilungs','Gesamtbetrag','Gesamtkosten','Kosten gesamt','Gesamtaufwand','Betrag gesamt'],base:['Gesamtverteiler','Gesamtbezugsgröße','Gesamtmaßstab','Gesamtanteil','Umlagebasis','Gesamt'],part:['Ihr Anteil','Ihr Verteiler','Ihre Bezugsgröße','Einzelanteil','Anteil Einheit'],share:['Ihr Betrag','Wohnungsbetrag','Ihre Kosten','Anteilige Kosten','Wohnungsanteil','Ihr Kostenanteil','Einzelbetrag','Betrag Wohnung']},
+     columns:{account:['Konto','Kontonummer','Sachkonto','Kostenkonto','Kto'],name:['Abrechnungsposition','Bezeichnung','Kostenbezeichnung','Kostenart','Kostenposition','Buchungstext','Position','Kostenarten'],key:['Verteilerschlüssel','Umlageschlüssel','Verteilungsschlüssel','Verteilungsmaßstab','Umlagemaßstab','Verteiler'],total:['Verteilungsrelevante Beträge','Verteilungs','Gesamtbetrag','Gesamtkosten','Kosten gesamt','Gesamtaufwand','Betrag gesamt'],base:['Basis','Gesamtverteiler','Gesamtbezugsgröße','Gesamtmaßstab','Gesamtanteil','Umlagebasis','Gesamt'],part:['Anteil','Ihr Anteil','Ihr Verteiler','Ihre Bezugsgröße','Einzelanteil','Anteil Einheit'],share:['Ihr Betrag','Wohnungsbetrag','Ihre Kosten','Anteilige Kosten','Wohnungsanteil','Ihr Kostenanteil','Einzelbetrag','Betrag Wohnung']},
      positions:standardSections,
      keys:{'Wohnfläche':['Wohnfläche','m² Wohnfläche','Wohnfl','Wohnfläche ges','Wohnfläche gesamt'],'MEA':['MEA','Miteigentumsanteile','Miteigentumsanteil','ME Anteile','Tausendstel'],'Wohneinheit':['Wohneinheiten','Wohneinheit','WE','Einheiten','Anzahl Wohnungen'],'Verbrauch':['Verbrauch','Verbrauchseinheiten','Messwerte'],'Personenanzahl':['Personen','Personenanzahl','Bewohneranzahl'],'Personentage':['Personentage','Personentage gesamt','Bewohnertage'],'Direktzuordnung':['Direktzuordnung','Einzelzuordnung','Direkt zugeordnet'],'Objektfläche':['Objektfläche','Gesamtfläche','Nutzfläche'],'Stellplätze':['Stellplätze','Stellplatz','Garagen'],external:['Abrechnung Kalo','Externe Heizkostenabrechnung']},
      sums:{nicht_umlagefaehig:['Kosten nicht umlagefähig','Summe nicht umlagefähige Kosten','Nicht umlagefähige Kosten gesamt','Summe Eigentümerkosten'],umlagefaehig:['Kosten umlagefähig','Summe umlagefähige Kosten','Umlagefähige Kosten gesamt','Summe Betriebskosten'],ruecklage:['Beiträge zur Rücklage','Summe Erhaltungsrücklage','Summe Zuführung','Rücklagenzuführung gesamt'],einnahmen:['Summe Einnahmen','Summe Gutschriften','Einnahmen gesamt'],all:['Abrechnungssumme','Endsumme','Gesamtsumme','Gesamtbetrag der Abrechnung','Gesamtkosten'],intermediate:['Zwischensumme','Teilsumme','Summe Kosten','Zwischensumme Kosten'],carry:['Übertrag','Vortrag','Seitenübertrag'],footer:['Vorauszahlungen','Hausgeld Soll','Geleistete Zahlungen','Abrechnungsergebnis','Abrechnungsspitze','Saldo','Guthaben','Nachzahlung','Nachrichtlich','Ihr Hausgeldsaldo','Abrechnungssaldo','Verrechnet mit']}
@@ -1355,15 +1355,54 @@ Mit freundlichen Grüßen
       const amounts=/(?:\d,\d{2})(?:\s*(?:€|EUR))?/i.test(text);
       const catalogColumns=text.split(/\r?\n/).flatMap(l=>Object.entries(ocrCatalogs.columns).filter(([,aliases])=>aliases.some(a=>ocrNorm(a).length>=7&&ocrNorm(l).includes(ocrNorm(a)))).map(([role])=>role));
       const tableEvidence=(personal&&distributor&&cost||catalogColumns.includes('share')&&catalogColumns.includes('total')&&catalogColumns.includes('name')&&cost)&&amounts;
-      const continuation=cost&&amounts || personal&&distributor&&amounts;
+      const continuation=cost&&amounts || personal&&distributor&&amounts || text.split(/\r?\n/).some(columnWegHeader)&&amounts;
       if(individual||tableEvidence){active=true;selected.push({index:i,text});}
       else if(active&&continuation)selected.push({index:i,text});
       else active=false;
      }
      return selected;
     }
+    // Six-column statements: position | total | key | base | part | share.
+    function columnWegHeader(line){const n=ocrNorm(line);return /abrechnungsposition|kostenposition|kostenart|bezeichnung/.test(n)&&/gesamtbetrag|gesamtkosten/.test(n)&&/umlage|verteiler/.test(n)&&/basis/.test(n)&&/anteil/.test(n)&&/ihrbetrag|ihrekosten/.test(n);}
+    function columnWegRow(line,block){
+     const m=line.match(/^(.*?)\s+([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*€\s*(.*?)\s+(\d+(?:\.\d{3})*(?:,\d{1,4}))\s+(\d+(?:\.\d{3})*[,\.]\d{4}|\d+(?:,\d{1,3})?)\s+([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}|\d+)\s*€[.\s]*$/u);
+     if(!m)return null;
+     const originalName=m[1].trim(),sourceKey=m[3].trim(),n=ocrNorm(sourceKey);
+     if(!/^\p{L}{4}/u.test(originalName)||!/^[\p{L}\p{N}\p{M} .,/&()+–—-]+$/u.test(originalName))return null;
+     const external=/^(?:lt|it|t)?abrg(?:ista|kalo)$|^abrechnung(?:ista|kalo)$/.test(n);
+     const key=external?'':/^wohnf(?:l)?ache(?:hs|haus)?[0-9]*$/.test(n)?'Wohnfläche':/^mea(?:tiefgarage)?$/.test(n)?'MEA':/^einheit(?:en)?$/.test(n)?'Wohneinheit':n==='kostensondereigentum'?'Direktzuordnung':ocrKeyRole(sourceKey);
+     const scoped=/^(?:wohnf(?:l)?ache(?:hs|haus)\d|meatiefgarage)/.test(n);
+     const part=m[5].includes(',')?m[5]:/^\d+\.\d{4}$/.test(m[5])?m[5].replace('.',','):m[5];
+     const share=m[6].includes(',')?m[6].replace('−','-'):'';
+     const total=m[2].replace('−','-');
+     const expected=parseGermanNumber(m[4])>0?parseGermanNumber(total)*parseGermanNumber(part)/parseGermanNumber(m[4]):null;
+     const mismatch=share!==''&&!external&&expected!==null&&Math.abs(expected-parseGermanNumber(share))>0.015;
+     const match=wegLabelMatch(originalName,block);
+     return {name:match.name,originalName,sourceKey,external,block,key,base:m[4],part,total,share,scoped,unresolved:!share||!key&&!external||mismatch||scoped,suggestion:match.suggestion||'',...(share===''?{uncertainShare:m[6]}:{})};
+    }
+    function columnWegReferences(text,rows){
+     const references={},issues=[];let block='',checked=0;
+     for(const raw of text.split(/\r?\n/)){
+      const line=raw.trim(),section=ocrCatalogMatch('sections',line);
+      if(section){block=section;continue;}
+      const sum=line.match(/^(Zwischensumme|Summe)\s+([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*€\s+([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*€\s*$/i);
+      if(!sum)continue;
+      const scope=/^zwischensumme$/i.test(sum[1])?block:block==='ruecklage'?'ruecklage':'wohngeld';
+      if(!scope)continue;
+      const values=sum.slice(2).map(v=>v.replace('−','-'));
+      references[scope]=values;
+      const group=rows.filter(r=>scope==='wohngeld'?r.block!=='ruecklage':r.block===scope);
+      // A page-2-only reading cannot verify the cross-page Wohngeld total.
+      if(scope==='wohngeld'&&!rows.some(r=>r.block==='umlagefaehig'))continue;
+      checked++;
+      for(const [i,field] of ['total','share'].entries()){
+       if(group.some(r=>!r[field])||Math.abs(group.reduce((a,r)=>a+Math.round(parseGermanNumber(r[field])*100),0)-Math.round(parseGermanNumber(values[i])*100))>1)issues.push('Summenabweichung '+scope+' '+field);
+      }
+     }
+     return {references,issues,checked};
+    }
     function extractRows(text, rejected=[]) {
-     let category = '';
+     let category = '',columnLayout=false;
      const rows = [];
      const moneyPattern=/(?:^|\s)([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*$/;
      const keyPattern=/(?:\b(?:MEA|Miteigentumsanteil(?:e|en)?|Wohnfl(?:äche|aeche|\.?)|(?:Wohn|Nutz|Objekt|Gesamt)fl(?:äche|aeche)|Personentage|Personenanzahl|Personen|Stellpl(?:ätze|aetze|atz)|Garagen|Wohneinheit(?:en)?|Einheit(?:en)?|Verbrauch|Direktzuordnung|direkt\s+zugeordnet)\b|m²)/iu;
@@ -1383,7 +1422,9 @@ Mit freundlichen Grüßen
      }
      for (const originalLine of text.split(/\r?\n/)) {
       const line=originalLine.replace(/\bm[?2](?=\s|$)/gi,'m²').replace(/([0-9])\s*=/g,'$1 = ').replace(/^(?:[NnIlOo0])\s+(?=(?:nicht\s+)?umlagefähige\s+Kosten\b)/i,'').trim();
-      if(line==='NIC_DOCUMENT_BOUNDARY'){category='';continue;}
+      if(line==='NIC_DOCUMENT_BOUNDARY'){category='';columnLayout=false;continue;}
+      if(columnWegHeader(line)){columnLayout=true;continue;}
+      if(columnLayout&&/^(?:Ihre Vorauszahlungen|Der auf Ihre Einheit entfallende|Abrechnungsergebnis)/i.test(line)){category='';continue;}
       if(wegExcludedHeading(line)){category='';continue;}
       const heading = normalizedLabel(cleanWegPositionName(line)).replace(/^\d+/, '');
       // A subtotal closes a cost block; a page carry-forward does not.
@@ -1399,6 +1440,7 @@ Mit freundlichen Grüßen
       if (/^(?:erhaltungsrucklage|instandhaltungsrucklage|zufuhrungzur(?:erhaltungs|instandhaltungs)rucklage|beitragezurrucklage|rucklagen)$/.test(heading)) { category = 'ruecklage'; continue; }
       if (/^(?:einnahmen|ertrage|gutschriften|einnahmenundgutschriften)$/.test(heading)) { category = 'einnahmen'; continue; }
       if(!category){if(hasAmount)rejected.push(line);continue;}
+      if(columnLayout){const row=columnWegRow(line,category);if(row){rows.push(row);continue;}if(hasAmount)rejected.push(line);continue;}
       const cells=line.replace(/：/g,':').replace(/\s*€\s*/g,' € ').split(/€|\bEUR\b/i);
       let first,last,namePart,distribution='',total='',share='',uncertainTotal='';
       if(cells.length>=2){
@@ -1573,6 +1615,7 @@ Mit freundlichen Grüßen
        if(!Number.isFinite(expected)||!Number.isFinite(actual)||Math.abs(expected-actual)>1)issues.push('Summenabweichung '+match[1]+' '+field);
       }
      }
+     if(text.split(/\r?\n/).some(columnWegHeader)){const q=columnWegReferences(text,rows);checked+=q.checked;Object.assign(references,q.references);issues.push(...q.issues);}
      if(!checked)issues.push('Keine eindeutige Belegsumme zum Abgleich');
      return {rows:rows.length,checked,references,issues,valid:selectWegPages([text]).length>0&&rows.length>0,signature:JSON.stringify(rows.map(r=>[r.block,r.name,r.total,r.share,r.key,r.base,r.part]))};
     }
@@ -2006,18 +2049,19 @@ Mit freundlichen Grüßen
        const manual=selectedObject?.allocationSources?.[mapKey]==='manual';
        const conflict=manual&&item.key&&selectedObject.allocationMapping[mapKey]!==item.key;
        const uncertain=ambiguous.has(mapKey);
-       if(selectedObject&&objectKeyFields.has(mapKey)&&allocationKeys.includes(item.key)&&!manual&&!uncertain){selectedObject.allocationMapping[mapKey]=item.key;selectedObject.allocationSources[mapKey]='ocr';}
+       if(selectedObject&&objectKeyFields.has(mapKey)&&allocationKeys.includes(item.key)&&!manual&&!uncertain&&!item.scoped){selectedObject.allocationMapping[mapKey]=item.key;selectedObject.allocationSources[mapKey]='ocr';}
        const effective=manual?selectedObject.allocationMapping[mapKey]:(!uncertain&&item.key)||selectedObject?.allocationMapping?.[mapKey]||defaultObjectKeys.get(mapKey)||'';
        const keyField=row.querySelector('.review-key');keyField.value=effective||'Objektvorgabe';
        const keyConflict=conflict||uncertain||(!item.external&&!!effective&&effective!==item.key);
        const reviewNeeded=keyConflict||item.external||item.unresolved;
        if(keyConflict)conflicts++;
-       if(reviewNeeded){keyField.title='Abweichender Belegschlüssel: '+(item.key||'unbekannt')+'. Bitte prüfen.';flagReviewField(keyField);}
+       if(reviewNeeded){keyField.title='Belegschlüssel: '+(item.sourceKey||item.key||'unbekannt')+'. Bitte prüfen.';flagReviewField(keyField);}
        row.querySelector('.review-base').value = item.base;
        row.querySelector('.review-share').value = item.part;
        row.querySelector('.review-money').value = item.total;
        if(!item.total||item.uncertainTotal){const money=row.querySelector('.review-money');if(item.uncertainTotal)money.title='Unsicherer Originalbetrag: '+item.uncertainTotal+' – bitte mit dem Beleg abgleichen.';flagReviewField(money);}
        row.querySelector('.review-result').value = item.share;
+       if(item.uncertainShare)row.querySelector('.review-result').title='Unsicherer Originalbetrag: '+item.uncertainShare+' – bitte mit dem Beleg abgleichen.';
        row.querySelector('.review-result').dataset.calculated='false';
        for (const [field, value] of [['key',effective],['base',row.querySelector('.review-base').value],['share',row.querySelector('.review-share').value],['result',row.querySelector('.review-result').value]]) {
         if (!value || (reviewNeeded && field!=='key')) flagReviewField(row.querySelector('.review-' + field));
@@ -2029,7 +2073,8 @@ Mit freundlichen Grüßen
       updateSubtotals();
       const verification={checked:0,references:{},issues:[]};
       for(const p of selectedPages){const table=pageTables.get(p.index),q=table?{checked:Object.keys(table.references).length,references:table.references,issues:table.issues}:assessOcrText(p.text);verification.checked+=q.checked;verification.issues.push(...q.issues);Object.assign(verification.references,q.references||{});}
-      const requiresReview=extracted.some(item=>!!item.uncertainTotal)||verification.issues.some(i=>/Summenabweichung|Gesamtbetrag fehlt|Endsumme nicht bestätigt|Zellen prüfen/.test(i))||pageTables.size>0&&!verification.checked;
+      if(recognized.split(/\r?\n/).some(columnWegHeader)){const q=columnWegReferences(recognized,extracted);verification.checked=Math.max(verification.checked,q.checked);Object.assign(verification.references,q.references);verification.issues.push(...q.issues);}
+      const requiresReview=extracted.some(item=>!!item.uncertainTotal||!!item.uncertainShare)||rejectedNames.length>0||verification.issues.some(i=>/Summenabweichung|Gesamtbetrag fehlt|Endsumme nicht bestätigt|Zellen prüfen/.test(i))||!verification.checked;
       ocrImportAudit={phase:requiresReview?'Prüfung erforderlich – Belegsummen nicht bestätigt':'abgeschlossen',verification,fileInfo,rawText,recognitionLog,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();
       importStatus.textContent = selectedPages.length+' von '+pages.length+' Seiten ausgewertet. '+imported + ' Positionen übernommen. Vergleiche Beträge und Zuordnung mit dem Beleg. ' +
        (extracted.length - imported ? (extracted.length - imported) + ' Zeilen ohne eindeutigen Kostenblock stehen im erkannten Belegtext.' : '');
