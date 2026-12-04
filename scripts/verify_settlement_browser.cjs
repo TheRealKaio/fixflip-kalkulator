@@ -761,6 +761,10 @@ for (const [width, height] of [[1440,900], [768,900], [690,390], [320,740], [390
    assert.equal(await objectSelect.evaluate(el => getComputedStyle(el).fontWeight), '700');
    const summaries = settings.locator('.allocation-mapping-group > summary');
    assert.deepEqual(await summaries.evaluateAll(rows => rows.map(row => getComputedStyle(row).fontWeight)), ['400', '400', '400', '400']);
+   const reserveSummary=summaries.filter({hasText:'Zuführung zu Rücklagen'});
+   assert.equal(await reserveSummary.count(),1);
+   const reserveLabels=await reserveSummary.evaluate(el=>Array.from(el.parentElement.querySelectorAll('label'),label=>label.textContent.trim()));
+   for(const name of ["Zuführung zur Erhaltungsrücklage","Zuführung zur Erhaltungsrücklage – Gebäude","Zuführung zur Erhaltungsrücklage – Tiefgarage","Zuführung zur Erhaltungsrücklage – Stellplätze","Zuführung zur Erhaltungsrücklage – Aufzug","Zuführung zur Erhaltungsrücklage – Heizung","Zuführung zur Erhaltungsrücklage – Dach","Zuführung zur Erhaltungsrücklage – Fassade","Zuführung zur Modernisierungsrücklage","Zuführung zur Liquiditätsrücklage","Zuführung zur Sonderrücklage","Außerordentliche Rücklagenzuführung"])assert.ok(reserveLabels.includes(name),'Missing standard reserve position: '+name);
    const costs = await settings.locator('.allocation-mapping-group').first().boundingBox();
    assert.equal(select.x, costs.x);
    assert.equal(select.width, costs.width);
@@ -770,7 +774,7 @@ for (const [width, height] of [[1440,900], [768,900], [690,390], [320,740], [390
     const fontSize = await settingsMenu.evaluate(el => getComputedStyle(el).fontSize);
     assert.ok(await settings.locator('#schluessel select').evaluateAll((fields, size) =>
      fields.every(field => getComputedStyle(field).fontSize === size), fontSize));
-    const reserve = summaries.filter({hasText:'Zuführung zur Erhaltungsrücklage'});
+    const reserve = summaries.filter({hasText:'Zuführung zu Rücklagen'});
     assert.equal(await reserve.evaluate(el => {
      const label = document.createRange();
      label.selectNodeContents(el.firstChild);
@@ -976,7 +980,7 @@ try {
  assert.match(await manualPage.locator('.wizard-step').nth(1).getAttribute('class'), /completed/);
  const rows=manualPage.locator('.review-position-row');
  await rows.first().waitFor({state:'attached'});
- assert.deepEqual(await rows.evaluateAll(nodes=>Object.fromEntries([...new Set(nodes.map(n=>n.dataset.category))].map(k=>[k,nodes.filter(n=>n.dataset.category===k).length]))),{umlagefaehig:45,nicht_umlagefaehig:21,ruecklage:1,einnahmen:8});
+ assert.deepEqual(await rows.evaluateAll(nodes=>Object.fromEntries([...new Set(nodes.map(n=>n.dataset.category))].map(k=>[k,nodes.filter(n=>n.dataset.category===k).length]))),{umlagefaehig:45,nicht_umlagefaehig:21,ruecklage:12,einnahmen:8});
  assert.ok(await rows.evaluateAll(nodes=>nodes.every(n=>!n.querySelector('.review-money').value&&!n.querySelector('.review-result').value)));
  // Restored input values are DOM properties, not necessarily HTML value attributes.
  const rowByPosition=async name=>{
@@ -1053,13 +1057,13 @@ try {
  });
  assert.doesNotMatch(await manualPage.locator('.wizard-step').nth(1).getAttribute('class'), /completed/);
  await manualPage.locator('[data-panel="1"] [data-next]').click();
- assert.equal(await rows.count(),74);
+ assert.equal(await rows.count(),85);
  assert.equal(await heating.locator('.review-money').inputValue(),'1.000,00'); // Saved currency values are normalized to German display format.
  assert.equal(await heating.locator('.review-result').inputValue(),'200,00');
  await manualPage.reload();
  await manualPage.locator('.wizard-step[data-step="2"]').click();
  await manualPage.locator('.wizard-panel[data-panel="2"]').waitFor({state:'visible'});
- assert.equal(await rows.count(),74);
+ assert.equal(await rows.count(),85);
  heating=await rowByPosition('Heizung – Grundkosten');
  assert.equal(await heating.locator('.review-result').inputValue(),'200,00');
  assert.equal(await rows.evaluateAll(nodes=>nodes.some(row=>row.querySelector('.review-position').value==='Gartenpflege')),false);

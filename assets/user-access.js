@@ -109,8 +109,8 @@ async function saveSettings(settings){
 async function logout(){await api('logout',{});user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));const destination=new URL('.',ROOT);destination.searchParams.set('logged-out','1');window.top.location.replace(destination.href);}
 async function profile(){
  if(!await init())return;
- if(!user){if(!await login())return;location.hash=user.role==='admin'?'#admin':'#account';return;}
- location.hash=user.role==='admin'?'#admin':'#account';
+ if(!user&&!await login())return;
+ return openAccountMenu();
 }
 async function openAccountMenu(){
  if(!await init())return;
@@ -329,7 +329,7 @@ const css=element('style');css.textContent=`
 .nic-auth-dialog p{color:inherit;margin:0 0 16px;overflow-wrap:anywhere}
 .nic-auth-dialog label{display:block;color:inherit;margin:14px 0}
 .nic-auth-dialog label > :is(input:not([type=checkbox]),select,textarea){margin-top:8px}
-.nic-auth-dialog input:not([type=checkbox]){display:block;width:100%;box-sizing:border-box;font:inherit;padding:11px 12px;border:1px solid var(--line,#cbd5e1);border-radius:10px;background:var(--bg,#f5f7fb);color:var(--ink,#172033)}
+.nic-auth-dialog input:not([type=checkbox]){display:block;width:100%;box-sizing:border-box;font:inherit;padding:11px 12px;border:1px solid var(--line,#cbd5e1);border-radius:10px;background:#fff!important;color:var(--ink,#172033)}
 .nic-auth-dialog input[autocomplete=one-time-code],.nic-auth-dialog input[name=secondFactor]{background:#fff!important;color:#172033!important;border-color:#94a3b8}
 .nic-auth-dialog .nic-register-choice{display:flex;align-items:center;gap:10px;cursor:pointer}.nic-auth-dialog .nic-register-choice input[type=checkbox]{appearance:auto;-webkit-appearance:checkbox;flex:0 0 10px;width:10px;height:10px;min-width:10px;min-height:10px;padding:0;margin:0}.nic-auth-dialog .nic-register-choice span{flex:1;text-align:left}
 .nic-auth-dialog input[type=checkbox]{accent-color:var(--nic-button-bg,#0f172a)}
