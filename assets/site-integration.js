@@ -120,7 +120,7 @@ function ensureNativeView(profile){
  const key=profile?'account':'admin';
  if(nativeViews.has(key))return nativeViews.get(key);
  const root=document.createElement('div');root.id=profile?'nicAccountContent':'nicAdminContent';root.className='nic-admin nic-native-admin';root.hidden=true;
- root.setAttribute('aria-busy','true');adminPanel.append(root);
+ root.setAttribute('aria-busy','true');if(profile){root.style.borderRadius='var(--nic-brand-radius,16px)';root.style.overflow='hidden';}adminPanel.append(root);
  const record={root,ready:null};nativeViews.set(key,record);
  record.ready=(async()=>{
   const url=new URL(profile?'user-data.html':'admin.html',S.ROOT);
