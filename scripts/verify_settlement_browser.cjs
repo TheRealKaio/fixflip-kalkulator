@@ -309,45 +309,33 @@ assert.deepEqual((await snapshotCheck()).distribution,
  ['Wohnfläche gesamt','Ihre Wohnfläche','Einheiten gesamt','Ihre Einheit','Miteigentumsanteil gesamt','Ihr Miteigentumsanteil']);
 assert.match(await body.textContent(),/Nachzahlung47,50/);
 await closeArchived();
-await page.evaluate(() => {
- const open = window.open.bind(window);
- window.open = (...args) => {
-  const documentWindow = open(...args);
-  documentWindow.print = () => { documentWindow.document.body.dataset.printRequested = 'true'; };
-  return documentWindow;
- };
-});
 async function verifyPrint(tenant, otherTenant) {
- const printed = page.waitForEvent('popup');
+ if(!pdfLibPath)return;
+ const printed=page.waitForEvent('popup');
  await archiveRow(tenant+' Test').getByRole('button',{name:'Abrechnung drucken'}).click();
- const documentPage = await printed;
- try {
-  assert.equal(await documentPage.title(), 'Betriebskostenabrechnung 2024 – 1 – ' + tenant + ' Test');
-  await documentPage.locator('body[data-print-requested=true]').waitFor();
-  assert.equal(await documentPage.locator('body > .a4-page').count(), 2);
-  assert.match(await documentPage.locator('body').textContent(), new RegExp(tenant + ' Test'));
-  assert.doesNotMatch(await documentPage.locator('body').textContent(), new RegExp(otherTenant + ' Test'));
-  const report = documentPage.locator('.settlement-report');
-  assert.equal(await report.locator('.a4-head h1').textContent(), 'Betriebskosten');
-  assert.equal(await report.locator('.a4-meta').count(), 0);
-  assert.match(await report.textContent(), /Aufteilung der Gesamtkosten/);
-  assert.match(await report.textContent(), /Zwischensumme.*Gesamtsumme/s);
-  assert.equal(await report.locator('.a4-table th').first().evaluate(el => getComputedStyle(el).fontSize), '16px');
-  assert.match(await report.textContent(), /Abrechnungszeitraum:.*Anzahl Tage: (60|275)/);
-  const headers=await report.locator('.a4-table th').allTextContents();
-  assert.deepEqual(headers.map(value=>value.replace(/\u00ad/g,'')),
-   ['Position','Hinweis','Schlüssel','Gesamtkosten','Gesamtanteil','Ihr Anteil','Ihr Betrag']);
-  assert.equal(headers[3],'Ge\u00adsamt\u00adkos\u00adten');
-  assert.equal(headers[4],'Ge\u00adsamt\u00adan\u00adteil');
-  assert.ok(await report.locator('.a4-table th').evaluateAll(cells=>cells.every(cell=>cell.lang==='de'&&getComputedStyle(cell).overflowWrap==='normal'&&getComputedStyle(cell).hyphens==='auto')));
-  const letterPrintMargins=await documentPage.evaluate(()=>[...document.styleSheets].flatMap(sheet=>[...sheet.cssRules]).filter(rule=>rule.selectorText==='settlement-letter'&&rule.style?.size).map(rule=>[rule.style.marginTop,rule.style.marginRight,rule.style.marginBottom,rule.style.marginLeft]));
-  assert.deepEqual(letterPrintMargins,[['25mm','20mm','20mm','25mm']]);
-  assert.equal(await documentPage.locator('button, #nicContentView, .preview-toolbar').count(), 0);
-  const pdf = await documentPage.pdf({preferCSSPageSize:true, displayHeaderFooter:false});
-  assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
- } finally {
-  await documentPage.close();
- }
+ const documentPage=await printed;
+ try{
+  const link=documentPage.getByRole('link',{name:'PDF öffnen / drucken'});
+  await link.waitFor();
+  assert.equal(await documentPage.title(),'Betriebskostenabrechnung 2024 – 1 – '+tenant+' Test');
+  const bytes=Buffer.from(await link.evaluate(async a=>Array.from(new Uint8Array(await (await fetch(a.href)).arrayBuffer()))));
+  assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+  const pdf=await require(pdfLibPath).PDFDocument.load(bytes);
+  assert.ok(pdf.getPageCount()>=2);
+  assert.deepEqual(pdf.getPages()[0].getSize(),{width:595.28,height:841.89});
+  assert.equal(await documentPage.locator('.a4-page').count(),0);
+  const event=page.waitForEvent('download');
+  await archiveRow(tenant+' Test').getByRole('button',{name:'Gespeichertes PDF mit Anlagen herunterladen'}).click();
+  const saved=await event;
+  assert.deepEqual(bytes,fs.readFileSync(await saved.path()),'Print must use exactly the archived PDF including attachments');
+ }finally{await documentPage.close();}
+ await page.evaluate(()=>{window.nicOriginalOpen=window.open;window.open=()=>null;});
+ try{
+  const event=page.waitForEvent('download');
+  await archiveRow(tenant+' Test').getByRole('button',{name:'Abrechnung drucken'}).click();
+  const fallback=await event;
+  assert.equal(fs.readFileSync(await fallback.path()).subarray(0,5).toString(),'%PDF-');
+ }finally{await page.evaluate(()=>{window.open=window.nicOriginalOpen;delete window.nicOriginalOpen;});}
 }
 async function verifyDownload(tenant, pages) {
  if (!pdfLibPath) return;
