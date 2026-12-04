@@ -512,23 +512,14 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
       assert.equal(await pdfPages.count(),pageCount);
       assert.ok(await pdfPages.evaluateAll(nodes=>nodes.every(n=>n.width>0&&n.height>0&&Math.abs(n.getBoundingClientRect().width/n.getBoundingClientRect().height-n.width/n.height)<.01)),'Stored PDF is visible and proportionally scaled');
      assert(await detail.evaluate(el=>getComputedStyle(el).position==='static'&&getComputedStyle(el).overflowY==='visible'),'Screen preview grows in the page flow');
-     await page.evaluate(()=>{
-      const open=window.open.bind(window);
-      window.open=(...args)=>{
-       const printWindow=open(...args);
-       printWindow.print=()=>{printWindow.document.body.dataset.printRequested='true';};
-       return printWindow;
-      };
-     });
      const popup=page.waitForEvent('popup');
      await tenantRow.getByRole('button',{name:'Abrechnung drucken'}).click();
      const printed=await popup;
      try {
-      await printed.emulateMedia({media:'print'});
-      assert.equal(await printed.locator('body').getAttribute('data-print-requested'),'true');
-      assert.equal(await printed.evaluate(()=>getComputedStyle(document.body,'::before').content),'none','The settlement print window has no generic browser print warning');
-      assert(await printed.locator('body > .tenant-doc').isVisible(),'Settlement remains visible when printed');
-      assert.equal(await printed.locator('#nicContentView, .preview-toolbar').count(),0);
+      const pdfLink=printed.getByRole('link',{name:'PDF öffnen / drucken'});
+      await pdfLink.waitFor({timeout:30000});
+      assert.equal(await pdfLink.evaluate(async a=>new TextDecoder().decode((await (await fetch(a.href)).arrayBuffer()).slice(0,5))),'%PDF-');
+      assert.equal(await printed.locator('.a4-page, #nicContentView, .preview-toolbar').count(),0);
      } finally {
       await printed.close();
      }

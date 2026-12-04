@@ -1619,6 +1619,10 @@ Mit freundlichen Grüßen
       settlementPayments = previousPayments;
       return false;
      }
+     clearConfirmedBilling();
+     return true;
+    }
+    function clearConfirmedBilling(){
      clearImportTransient();
      byId('wegUploadInput').value = '';
      clearBillingImportDraft();
@@ -1627,7 +1631,23 @@ Mit freundlichen Grüßen
      paymentEditors.clear();
      entryMode = '';
      invalidateWizardSteps(0);
-     return true;
+    }
+    // Keep the form and payments intact until the reset itself is confirmed.
+    async function resetSavedBilling(confirmStorage){
+     const previousPayments=settlementPayments;
+     const previousDraft=settlementStorage.getItem(storageKey);
+     settlementPayments={...previousPayments};
+     const unit=billingUnitRecord();
+     for(const lease of savedLeases)if(lease.unitId===unit?.id)delete settlementPayments[settlementPaymentKey(lease)];
+     try{
+      if(!saveDraft(notes,'',true))throw Error(notes.textContent||'Arbeitsstand konnte nicht gespeichert werden.');
+      await confirmStorage();
+     }catch(error){
+      settlementPayments=previousPayments;
+      if(previousDraft!==null)settlementStorage.setItem(storageKey,previousDraft);
+      throw error;
+     }
+     clearConfirmedBilling();
     }
     function beginBillingIntake() {
      return !ocrRunning && confirmReplaceBilling() && resetActiveBilling();
@@ -2520,7 +2540,7 @@ Mit freundlichen Grüßen
       const edit=addControl('', 'Abrechnung korrigieren',()=>editArchivedSettlement(record),archivePencilIcon);
       edit.disabled=!record.editData;if(edit.disabled)edit.title='Ursprüngliche Bearbeitungsdaten fehlen.';
       addControl('', 'Vorschau öffnen', () => showArchivedSettlement(record), previewIcon);
-      if(settlementAccess('download')!=='hidden')addControl('', 'Abrechnung drucken', () => {if(permitSettlement('download'))printReport(reportTitle(record), reportPages(record));}, printIcon);
+      if(settlementAccess('download')!=='hidden')addControl('', 'Abrechnung drucken', () => {if(permitSettlement('download'))void printSettlementPdf(reportTitle(record),()=>archivedPdf(record));}, printIcon);
       if(settlementAccess('download')!=='hidden')addControl('↓', 'Gespeichertes PDF mit Anlagen herunterladen', async () => {
        if(!permitSettlement('download'))return;
        try {
@@ -4943,79 +4963,57 @@ Mit freundlichen Grüßen
     }
     function printSettlement() {
      if(!permitSettlement('download'))return;
-     if (yearlyDocument) {
-      const record = snapshotSettlement(yearlyDocument);
-      printReport(reportTitle({...record, unit:''}), reportPages(record));
+     if(yearlyDocument){
+      const record=snapshotSettlement(yearlyDocument);
+      void printSettlementPdf(reportTitle(record),()=>createSettlementPdf(record));
       return;
      }
-     if (yearlyChoices.childElementCount && !landlordMode) {
-      window.alert('Bitte zuerst eine vollständige Einzelabrechnung auswählen.');
-      return;
-     }
-     const copy = previewOverlay.querySelector('.tenant-doc').cloneNode(true);
-     copy.querySelectorAll('.settlement-payment-editor').forEach(editor => editor.remove());
-     printReport(reportTitle({year:byId('wizardYear').value, unit:byId('reviewUnit').value}), [copy]);
+     if(yearlyChoices.childElementCount&&!landlordMode){window.alert('Bitte zuerst eine vollständige Einzelabrechnung auswählen.');return;}
+     const copy=previewOverlay.querySelector(landlordMode?'.landlord-doc':'.tenant-doc').cloneNode(true);
+     copy.querySelectorAll('.settlement-payment-editor').forEach(editor=>editor.remove());
+     const record={year:byId('wizardYear').value,unit:byId('reviewUnit').value,letter:[],report:serializeReportNode(copy)};
+     void printSettlementPdf(reportTitle(record),()=>createSettlementPdf(record,[]));
     }
-    async function printReport(title, pages) {
-     const printWindow = window.open('', '_blank', 'popup');
-     if (!printWindow) {
-      window.alert('Bitte erlaube Pop-ups für den Ausdruck.');
-      return;
+    // Print the same PDF bytes used for download and sending. Native PDF printing
+    // remains an explicit user gesture, especially on iOS and embedded browsers.
+    async function printSettlementPdf(title,loadPdf){
+     const printWindow=window.open('','_blank');
+     if(printWindow){
+      printWindow.opener=null;
+      printWindow.document.title=title;
+      printWindow.document.body.textContent='PDF wird geladen …';
      }
-     printWindow.opener = null;
-     const printDocument = printWindow.document;
-     printDocument.documentElement.lang = 'de';
-     printDocument.title = title;
-     const style = printDocument.createElement('style');
-     style.textContent = styles.replaceAll(':host{', ':root{') + `
-      @page { size: A4 portrait; margin: ${pdfMargins.vertical}mm ${pdfMargins.horizontal}mm; }
-      @page settlement-letter { size: A4 portrait; margin: ${settlementLetterMargins.top}mm ${settlementLetterMargins.right}mm ${settlementLetterMargins.bottom}mm ${settlementLetterMargins.left}mm; }
-      body { margin: 0; background: white; }
-      .a4-page.tenant-doc, .a4-page.landlord-doc, .a4-page.settlement-letter {
-       display: block; position: static; width: auto; height: auto; min-height: 0;
-       margin: 0; padding: 0; box-shadow: none; overflow: visible; break-after: page;
+     try{
+      const blob=await loadPdf();
+      if(!(blob instanceof Blob)||!blob.size)throw Error('PDF-Datei fehlt.');
+      const url=URL.createObjectURL(blob);
+      if(!printWindow||printWindow.closed){
+       // A blocked popup must not prevent access to the actual PDF.
+       downloadHeating({name:title+'.pdf',pdf:blob});
+       URL.revokeObjectURL(url);
+       return;
       }
-      .a4-page:last-child { break-after: auto; }
-      .tenant-content { display:block !important; overflow:visible !important; }
-      .a4-page + .a4-page { break-before:page; page-break-before:always; }
-      .a4-section { margin:4mm 0 2mm; break-after:avoid; page-break-after:avoid; }
-      .a4-table th, .a4-table td { padding-block:1mm; }
-      .a4-footer { position: static; margin-top: 8mm; }
-      thead { display: table-header-group; }
-      tr { break-inside: avoid; }
-      .settlement-letter { page: settlement-letter; font-size: 11pt; }
-      .settlement-letter .recipient { margin-block: 16mm; white-space: pre-line; }
-      .settlement-letter .letter-body { white-space: pre-wrap; hyphens: auto; overflow-wrap: anywhere; }
-      .settlement-letter div.letter-body { white-space: normal; }
-      .a4-table { font-size: 9pt; }
-      .a4-table th { font-size: inherit; }
-     `;
-     style.textContent += letterLogoCss + settlementReportCss + `
-      .settlement-report, .settlement-report .a4-head, .settlement-report .a4-section,
-      .settlement-report .a4-table th, .settlement-report .a4-table .total td { print-color-adjust:exact; }
-     `;
-     const layout = getComputedStyle(root.host.isConnected ? root.host : document.documentElement);
-     for (const property of reportLayoutProperties) {
-      printDocument.documentElement.style.setProperty(property, layout.getPropertyValue(property));
-     }
-     try {
-      await Promise.all(pages.map(loadLetterLogos));
-     } catch (error) {
-      printWindow.close();
-      window.alert(error.message || 'Das Logo konnte nicht geladen werden.');
-      return;
-     }
-     printDocument.head.append(style);
-     for (const page of pages) {
-      const copy=printDocument.importNode(page,true);
-      copy.querySelectorAll('.a4-table th').forEach(cell=>{
-       cell.lang='de';
-       cell.textContent=cell.textContent.split(/(\s+)/).map(word=>settlementHeadingParts[word]?.join('\u00ad')??word).join('');
-      });
-      printDocument.body.append(copy);
-     }
-     printWindow.focus();
-     printWindow.print();
+      const doc=printWindow.document;
+      doc.documentElement.lang='de';
+      doc.body.replaceChildren();
+      doc.body.style.cssText='margin:0;font:16px system-ui,sans-serif;background:#f4f4f4;color:#172019';
+      const bar=doc.createElement('div');bar.style.cssText='display:flex;flex-wrap:wrap;gap:12px;padding:12px;align-items:center;background:white';
+      const native=doc.createElement('a');native.href=url;native.textContent='PDF öffnen / drucken';native.style.cssText='font-weight:bold;padding:10px';
+      const download=doc.createElement('a');download.href=url;download.download=title+'.pdf';download.textContent='PDF herunterladen';download.style.padding='10px';
+      const hint=doc.createElement('span');hint.textContent='Im PDF-Druckmenü oder über Teilen → Drucken.';
+      bar.append(native,download,hint);doc.body.append(bar);
+      const mobile=/iPad|iPhone|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+      if(!mobile){
+       const frame=doc.createElement('iframe');frame.title='Abrechnung als PDF';frame.src=url;frame.style.cssText='width:100%;height:calc(100vh - 85px);border:0';
+       doc.body.append(frame);
+       const button=doc.createElement('button');button.type='button';button.textContent='Drucken';
+       button.addEventListener('click',()=>{try{frame.contentWindow.focus();frame.contentWindow.print();}catch{printWindow.location.href=url;}});
+       bar.prepend(button);
+      }
+      // Do not revoke on navigation to the native viewer; it still needs the URL.
+      const cleanup=setInterval(()=>{if(printWindow.closed){clearInterval(cleanup);URL.revokeObjectURL(url);}},2000);
+      printWindow.focus();
+     }catch(error){if(printWindow&&!printWindow.closed)printWindow.close();window.alert(error.message||'PDF konnte nicht zum Drucken geöffnet werden.');}
     }
     byId('printPreviewButton').addEventListener('click', printSettlement);
     const downloadStatus = document.createElement('span');
@@ -5574,7 +5572,11 @@ Mit freundlichen Grüßen
        const previous=next[idx];
        record.attachmentSignature=await pdfAttachmentSignature(record,attachments);
        const unchanged=previous&&settlementContent(previous)===settlementContent(record)&&previous.attachmentSignature===record.attachmentSignature;
-       if(unchanged&&previous.pdfId&&(previous.sentAt||previous.pdfLayoutVersion===settlementPdfLayoutVersion)){next[idx]={...previous,editData:record.editData,editing:false};continue;}
+       if(unchanged&&previous.pdfId&&(previous.sentAt||previous.pdfLayoutVersion===settlementPdfLayoutVersion)){
+        // Never silently reuse an archive entry whose PDF is absent.
+        await archivedPdf(previous);
+        next[idx]={...previous,editData:record.editData,editing:false};continue;
+       }
        if(previous&&settlementSending.has(previous.id)){window.alert('Eine Abrechnung wird gerade versendet. Bitte danach erneut erstellen.');return false;}
        if(previous?.sentAt&&!window.confirm('Die Abrechnung für '+record.tenantName+' wurde bereits versendet. Möchtest du eine Korrektur speichern?'))return false;
        const corrected=!!(previous?.sentAt||previous?.version>0);
@@ -5588,7 +5590,13 @@ Mit freundlichen Grüßen
       button.textContent='Abrechnungen werden gespeichert …';
       assertStorageOwner();
       if((settlementStorage.getItem(archiveKey)||'[]')!==originalArchive)throw Error('Das Archiv wurde zwischenzeitlich geändert. Bitte erneut erstellen.');
-      if(pendingPdfs.length)await settlementPdfTransaction('readwrite',target=>{for(const pdf of pendingPdfs)target.add(pdf);});
+      // Keep requests below the combined upload limit and verify the stored document before publishing its archive reference.
+      for(const entry of pendingPdfs){
+       assertStorageOwner();
+       await settlementPdfTransaction('readwrite',target=>target.add(entry));
+       const storedPdf=await archivedPdf({pdfId:entry.id});
+       if(storedPdf.size!==entry.pdf.size||storedPdf.type!=='application/pdf')throw Error('Gespeichertes PDF konnte nicht bestätigt werden.');
+      }
       assertStorageOwner();
       if((settlementStorage.getItem(archiveKey)||'[]')!==originalArchive)throw Error('Das Archiv wurde zwischenzeitlich geändert. Bitte erneut erstellen.');
       settlementStorage.setItem(archiveKey,JSON.stringify(next));
@@ -5599,8 +5607,8 @@ Mit freundlichen Grüßen
       window.alert('Abrechnungen konnten nicht sicher gespeichert werden. Die Eingaben bleiben erhalten. Bitte erneut versuchen. '+(error.message||''));
       return false;
      }
-     if (!resetActiveBilling()) window.alert('Die Abrechnung ist gespeichert. Der aktive Arbeitsstand konnte nicht zurückgesetzt werden.');
-     else if(store)try{await confirmStorage();}catch(error){window.alert('Die Abrechnung ist gespeichert. Das Zurücksetzen des Arbeitsstands wurde vom Server noch nicht bestätigt. '+(error.message||''));}
+     try{await resetSavedBilling(confirmStorage);}
+     catch(error){window.alert('Die Abrechnung ist gespeichert. Der Arbeitsstand bleibt zur Sicherheit erhalten. '+(error.message||''));renderSettlementList();return false;}
      previewOverlay.classList.remove('open');
      archiveDetail.hidden=true;
      renderSettlementList();
