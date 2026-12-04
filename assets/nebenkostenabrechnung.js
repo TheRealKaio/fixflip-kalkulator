@@ -1259,6 +1259,13 @@ Mit freundlichen Grüßen
      while(tokens.length>1&&edgeNoise.test(tokens[0]))tokens.shift();
      while(tokens.length>1&&edgeNoise.test(tokens.at(-1)))tokens.pop();
      name=tokens.join(' ').replace(/^[^\p{L}\p{N}]+/u,'').replace(/\s*[?©®™_@•●▪◦*|]+$/u,'').trim();
+     // Strip short detached OCR account fragments only when the remainder is a known label in this block.
+     const noisy=name.match(/^(?:(?:[\p{L}]{1,2}|[\dOolI]{1,6}|[_|]+)\s+)+(.+)$/u);
+     if(noisy&&category){
+      const candidate=cleanWegPositionName(noisy[1]).replace(/^[^\p{L}]+/u,'').trim();
+      const known=standardSections.find(section=>section.id===category)?.positions||[];
+      if(known.some(label=>normalizedLabel(label)===normalizedLabel(candidate))||Object.hasOwn(wegAliases[category]||{},normalizedLabel(candidate)))name=candidate;
+     }
      if(!/^\p{L}{4}/u.test(name)||!/[\p{L}\p{N})]$/u.test(name))return '';
      if(!/^[\p{L}\p{N}\p{M} .,/&()+–—-]+$/u.test(name))return '';
      if(/^laufende Erhaltung Haus [A-Z]$/i.test(name))return name;
@@ -1272,6 +1279,7 @@ Mit freundlichen Grüßen
     }
     const wegAliases={
      umlagefaehig:{hausmeisterdienst:'Hausmeister',hausmeisterkosten:'Hausmeister',hauswart:'Hausmeister',hauswartkosten:'Hausmeister',hauswartservice:'Hausmeister',treppenhausreinigung:'Gebäudereinigung',flurreinigung:'Gebäudereinigung',gemeinschaftsflachenreinigung:'Gebäudereinigung',allgemeinstrom:'Beleuchtung',hausstrom:'Beleuchtung',abfallentsorgung:'Müllgebühren',mullbeseitigung:'Müllgebühren',abwasser:'Entwässerung',schmutzwasser:'Entwässerung',grunflachenpflege:'Gartenpflege',wohngebaudeversicherung:'Gebäudeversicherung',gartenpflegekosten:'Gartenpflege',winterdienstkosten:'Winterdienst',strassenreinigungskosten:'Straßenreinigung',muellabfuhr:'Müllgebühren',mullabfuhr:'Müllgebühren',muellgebuehren:'Müllgebühren',gebaudeversicherung:'Gebäudeversicherung',gebaeudeversicherung:'Gebäudeversicherung',gebaeudereinigung:'Gebäudereinigung'},
+     ruecklage:{rucklagezufuhrung:'Zuführung zur Erhaltungsrücklage',rucklagenzufuhrung:'Zuführung zur Erhaltungsrücklage',rucklagenzufuehrung:'Zuführung zur Erhaltungsrücklage'},
      nicht_umlagefaehig:{verwalterhonorar:'Verwaltervergütung',verwaltungskosten:'Verwaltervergütung',verwaltergebuhren:'Verwaltervergütung',verwaltergebuehren:'Verwaltervergütung',verwalterverguetung:'Verwaltervergütung',kontofuhrungsgebuhren:'Kontoführungsgebühren',kontofuehrungsgebuehren:'Kontoführungsgebühren'}
     };
     function wegLabelMatch(name,category,object){
@@ -1392,14 +1400,27 @@ Mit freundlichen Grüßen
       if (/^(?:einnahmen|ertrage|gutschriften|einnahmenundgutschriften)$/.test(heading)) { category = 'einnahmen'; continue; }
       if(!category){if(hasAmount)rejected.push(line);continue;}
       const cells=line.replace(/：/g,':').replace(/\s*€\s*/g,' € ').split(/€|\bEUR\b/i);
-      let first,last,namePart,distribution='',total='',share='';
+      let first,last,namePart,distribution='',total='',share='',uncertainTotal='';
       if(cells.length>=2){
        first=cells[0].match(moneyPattern);
        last=cells.length>=3?cells.at(-2).match(moneyPattern):null;
-       if(!first){if(hasAmount)rejected.push(line);continue;}
-       namePart=cells[0].slice(0,first.index);
-       distribution=last&&cells.length===3?(cells[1]||'').slice(0,last.index):(cells[1]||'');
-       total=first[1];share=last?.[1]||'';
+       if(!first||cells.length===2){
+        // A damaged total must never be replaced with a guessed amount. Recover only an explicit
+        // allocation formula with a catalogue label, two quantities and a readable final share.
+        const formula=line.match(/^(.*?)\s+((?:m[²2?]\s*)?Wohnfläche\s+(?:ges\.?|gesamt|\d+))\s+([-−]?\d[\d.,]*)\s*(?:€|EUR)?\s*:?\s+(\d+(?:\.\d{3})*(?:,\d+)?)\s*m[²2?]\s+[xX×Nn]\s+(\d+(?:\.\d{3})*(?:,\d+)?)\s*=\s*([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*(?:€|EUR)?\s*$/iu);
+        const label=formula&&validateWegPositionName(formula[1],category);
+        const mapped=label&&wegLabelMatch(label,category).name;
+        const known=mapped&&standardSections.find(section=>section.id===category)?.positions.some(p=>normalizedLabel(p)===normalizedLabel(mapped));
+        if(formula&&known){
+         namePart=formula[1]+' '+formula[2];distribution=formula[4]+' m² x '+formula[5];share=formula[6];
+         if(moneyPattern.test(formula[3]))total=formula[3];else uncertainTotal=formula[3];
+        }else if(!first||hasAmount&&cells.length===2&&/=\s*[-−]?\d[\d.,]*\s*(?:€|EUR)?\s*$/i.test(line)){if(hasAmount)rejected.push(line);continue;}
+       }
+       if(!namePart){
+        namePart=cells[0].slice(0,first.index);
+        distribution=last&&cells.length===3?(cells[1]||'').slice(0,last.index):(cells[1]||'');
+        total=first[1];share=last?.[1]||'';
+       }
       }else{
        // Tables with a currency label in the header instead of each cell.
        const match=line.match(/^(.*?)\s+([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*$/);
@@ -1428,7 +1449,7 @@ Mit freundlichen Grüßen
       const match=wegLabelMatch(name,category);name=match.name;
       const block=category;
       const quantities=[...distribution.replace(/m[²2?]/gi,' ').matchAll(/(?<![\d.,])\d+(?:\.\d{3})*(?:,\d+)?(?![\d.,])/g)].map(m=>m[0]);
-      rows.push({name,originalName,sourceKey,external,suggestion:match.suggestion||'',block,key,base:quantities.length>=1?quantities[0]:'',part:quantities.length===2?quantities[1]:'',total:total.replace('−','-'),share:share.replace('−','-')});
+      rows.push({name,originalName,sourceKey,external,suggestion:match.suggestion||'',block,key,base:quantities.length>=1?quantities[0]:'',part:quantities.length===2?quantities[1]:'',total:total.replace('−','-'),share:share.replace('−','-'),...(uncertainTotal?{uncertainTotal,unresolved:true}:{})});
      }
      return rows;
     }
@@ -1535,6 +1556,7 @@ Mit freundlichen Grüßen
      if(!rows.length)issues.push('Keine Kostenpositionen');
      if(rejected.length)issues.push('Nicht zugeordnete Betragszeilen: '+rejected.length);
      if(rows.some(r=>!r.key&&!r.external))issues.push('Verteilerschlüssel fehlen');
+     for(const row of rows)if(row.uncertainTotal)issues.push('Gesamtbetrag fehlt: '+row.name);
      if(items.some(i=>Number.isFinite(Number(i.score))&&Number(i.score)<0.8))issues.push('Niedrige Erkennungssicherheit');
      const patterns=[[/^(?:summe )?kosten nicht umlag|^summe nicht umlag/i,'nicht_umlagefaehig'],[/^(?:summe )?kosten umlag|^summe umlag/i,'umlagefaehig'],[/^summe (?:erhaltungsrücklage|zuführung)|^beiträge zur rücklage/i,'ruecklage'],[/^summe einnahmen/i,'einnahmen'],[/^abrechnungssumme\b/i,'all']];
      let checked=0;const references={};
@@ -1994,6 +2016,7 @@ Mit freundlichen Grüßen
        row.querySelector('.review-base').value = item.base;
        row.querySelector('.review-share').value = item.part;
        row.querySelector('.review-money').value = item.total;
+       if(!item.total||item.uncertainTotal){const money=row.querySelector('.review-money');if(item.uncertainTotal)money.title='Unsicherer Originalbetrag: '+item.uncertainTotal+' – bitte mit dem Beleg abgleichen.';flagReviewField(money);}
        row.querySelector('.review-result').value = item.share;
        row.querySelector('.review-result').dataset.calculated='false';
        for (const [field, value] of [['key',effective],['base',row.querySelector('.review-base').value],['share',row.querySelector('.review-share').value],['result',row.querySelector('.review-result').value]]) {
@@ -2006,11 +2029,11 @@ Mit freundlichen Grüßen
       updateSubtotals();
       const verification={checked:0,references:{},issues:[]};
       for(const p of selectedPages){const table=pageTables.get(p.index),q=table?{checked:Object.keys(table.references).length,references:table.references,issues:table.issues}:assessOcrText(p.text);verification.checked+=q.checked;verification.issues.push(...q.issues);Object.assign(verification.references,q.references||{});}
-      const requiresReview=verification.issues.some(i=>/Summenabweichung|Gesamtbetrag fehlt|Endsumme nicht bestätigt|Zellen prüfen/.test(i))||pageTables.size>0&&!verification.checked;
+      const requiresReview=extracted.some(item=>!!item.uncertainTotal)||verification.issues.some(i=>/Summenabweichung|Gesamtbetrag fehlt|Endsumme nicht bestätigt|Zellen prüfen/.test(i))||pageTables.size>0&&!verification.checked;
       ocrImportAudit={phase:requiresReview?'Prüfung erforderlich – Belegsummen nicht bestätigt':'abgeschlossen',verification,fileInfo,rawText,recognitionLog,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();
       importStatus.textContent = selectedPages.length+' von '+pages.length+' Seiten ausgewertet. '+imported + ' Positionen übernommen. Vergleiche Beträge und Zuordnung mit dem Beleg. ' +
        (extracted.length - imported ? (extracted.length - imported) + ' Zeilen ohne eindeutigen Kostenblock stehen im erkannten Belegtext.' : '');
-      if(rejectedNames.length)importStatus.textContent+=' '+rejectedNames.length+' Kostenzeilen mit unklarer Bezeichnung nicht übernommen. Bitte im erkannten Belegtext prüfen.';
+      if(rejectedNames.length)importStatus.textContent+=' '+rejectedNames.length+' Kostenzeilen nicht eindeutig zugeordnet. Bitte im erkannten Belegtext prüfen.';
       if(conflicts)importStatus.textContent+=' '+conflicts+' abweichende oder mehrdeutige Verteilerschlüssel bitte prüfen; manuelle Vorgaben bleiben erhalten.';
       if(imported){readBalanceReferences(recognized);if(selectedPages.length===1)for(const [block,values] of Object.entries(verification.references)){if(balanceFields[block])balanceFields[block].forEach(({input},i)=>{input.value=values[i];});}updateBalance();}
       if(requiresReview){importStatus.textContent+=' ACHTUNG: Belegsummen nicht bestätigt. Bitte Beträge unter Positionen prüfen.';byId('positionReviewStatus').textContent='Belegsummen nicht bestätigt. Bitte mit dem Original abgleichen.';}
