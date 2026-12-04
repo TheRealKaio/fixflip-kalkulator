@@ -232,11 +232,12 @@ Mit freundlichen Grüßen
   const richLetterKey = 'nic-settlement-letter-format-v1';
   const settlementReportWidths = [25, 9, 14, 15, 13, 11, 13];
   const pdfMargins = Object.freeze({horizontal:10, vertical:12});
+  const settlementPdfLayoutVersion = 2;
   const pdfMm = value => value * 72 / 25.4;
   const settlementReportCss = `
    .settlement-report { font: var(--nic-subtext-font-size,14px)/1.35 var(--nic-body-font-family,Arial,sans-serif); }
    .settlement-report .a4-head h1 { font-size:var(--nic-h1-font-size,30px); margin:0 0 .15em; color:#075c55; }
-   .settlement-report .a4-section { font-size:var(--nic-h2-font-size,18px); break-after:avoid; }
+   .settlement-report .a4-section { font-size:var(--nic-h2-font-size,18px); margin:4mm 0 2mm; break-after:avoid; page-break-after:avoid; }
    .settlement-report .a4-table, .settlement-report .a4-table th,
    .settlement-report .a4-note, .settlement-report .a4-footer,
    .settlement-report .billing-contact-fields dt { font-size:inherit; }
@@ -2413,10 +2414,34 @@ Mit freundlichen Grüßen
      closeArchive.className='contact-edit';
      header.append(heading,closeArchive);archiveDetail.append(header);
      if (record.report) {
-      archiveDetail.append(...reportPages(record));
-      loadLetterLogos(archiveDetail).catch(error => {
-       archiveDetail.append(error.message);
-      });
+      const preview=document.createElement('div');
+      preview.style.cssText='display:grid;gap:12px;min-width:0;width:100%;';
+      preview.textContent='PDF-Vorschau wird geladen …';
+      archiveDetail.append(preview);
+      void (async()=>{
+       let pdf;
+       try{
+        const blob=await archivedPdf(record);
+        const path='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
+        const renderer=await import(path+'pdf.mjs');
+        renderer.GlobalWorkerOptions.workerSrc=path+'pdf.worker.mjs';
+        pdf=await renderer.getDocument({data:await blob.arrayBuffer(),isEvalSupported:false}).promise;
+        if(!preview.isConnected)return;
+        preview.replaceChildren();
+        for(let i=1;i<=pdf.numPages&&preview.isConnected;i++){
+         const page=await pdf.getPage(i);
+         const viewport=page.getViewport({scale:1.75});
+         const canvas=document.createElement('canvas');
+         canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+         canvas.style.cssText='display:block;width:100%;max-width:210mm;height:auto;margin:0 auto;background:white;box-shadow:0 1px 5px #0003;';
+         canvas.setAttribute('role','img');canvas.setAttribute('aria-label','PDF-Seite '+i+' von '+pdf.numPages);
+         await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+         if(preview.isConnected)preview.append(canvas);
+         page.cleanup();
+        }
+       }catch(error){if(preview.isConnected)preview.textContent=error.message||'PDF-Vorschau konnte nicht geladen werden.';}
+       finally{if(pdf)await pdf.destroy();}
+      })();
      }
      for(const block of record.blocks||[]){
       const part=document.createElement('div');part.className='archive-block';part.textContent=block;archiveDetail.append(part);
@@ -4796,6 +4821,10 @@ Mit freundlichen Grüßen
        margin: 0; padding: 0; box-shadow: none; overflow: visible; break-after: page;
       }
       .a4-page:last-child { break-after: auto; }
+      .tenant-content { display:block !important; overflow:visible !important; }
+      .a4-page + .a4-page { break-before:page; page-break-before:always; }
+      .a4-section { margin:4mm 0 2mm; break-after:avoid; page-break-after:avoid; }
+      .a4-table th, .a4-table td { padding-block:1mm; }
       .a4-footer { position: static; margin-top: 8mm; }
       thead { display: table-header-group; }
       tr { break-inside: avoid; }
@@ -4853,10 +4882,12 @@ Mit freundlichen Grüßen
      pdf.setTitle(title);
      const font = await pdf.embedFont(StandardFonts.Helvetica);
      const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-     let page, y;
+     let page, y, reportFooter = null;
+     let reportBottom = pdfMm(pdfMargins.vertical);
      function newPage() {
       page = pdf.addPage([595.28, 841.89]);
       y = page.getHeight() - pdfMm(pdfMargins.vertical);
+      if(reportFooter)reportFooter(page);
      }
      function wrap(text, size, face, width) {
       const supported = Array.from(String(text).replace(/\r\n?/g, '\n'), char => {
@@ -4884,7 +4915,7 @@ Mit freundlichen Grüßen
      const reportRight = 595.28 - letterMargin;
      function line(text, size = 10, face = font, margin = letterMargin, color) {
       for (const value of wrap(text, size, face, page.getWidth() - 2 * margin)) {
-       if (y < verticalMargin + size) {
+       if (y < reportBottom + size) {
         newPage();
         y = page.getHeight() - verticalMargin - size;
        }
@@ -4899,7 +4930,7 @@ Mit freundlichen Grüßen
        6: [113, 103, 97, 66, 53, 63],
        7: [96, 70, 79, 79, 63, 46, 62]
       }[columns].map(width => width * reportWidth / 495);
-      const leading = size * 1.2, padding = 2;
+      const leading = size * 1.2, padding = pdfMm(1);
       const prepare = (row, face) => {
        let index = 0;
        return [...row.cells].map(cell => {
@@ -4914,8 +4945,8 @@ Mit freundlichen Grüßen
        let first = 0;
        const count = Math.max(...cells.map(cell => cell.lines.length));
        while (first < count) {
-        const available = Math.floor((y - verticalMargin - 2 * padding) / leading);
-        if (available < 1) { newPage(); continue; }
+        const available = Math.floor((y - reportBottom - 2 * padding) / leading);
+        if (available < 1) { newPage(); if(cells!==heading)drawRow(heading,heavy,true); continue; }
         const end = Math.min(first + available, count);
         const rowHeight = (end - first) * leading + 2 * padding;
         if (shaded) page.drawRectangle({x:letterMargin,y:y-rowHeight,width:reportWidth,height:rowHeight,color:rgb(.95,.96,.96)});
@@ -4938,16 +4969,16 @@ Mit freundlichen Grüßen
        const face = subtotal ? heavy : regular;
        return {cells:prepare(row, face), face, subtotal};
       });
-      if (y - height(heading) - (rows.length ? Math.min(height(rows[0].cells), leading * 3) : 0) < verticalMargin) newPage();
+      if (y - height(heading) - (rows.length ? Math.min(height(rows[0].cells), leading * 3) : 0) < reportBottom) newPage();
       drawRow(heading, heavy, true);
       for (const {cells, face, subtotal} of rows) {
-       if (y - Math.min(height(cells), 680) < verticalMargin) {
+       if (y - Math.min(height(cells), page.getHeight()-verticalMargin-reportBottom-height(heading)) < reportBottom) {
         newPage();
         drawRow(heading, heavy, true);
        }
        drawRow(cells, face, subtotal);
       }
-      y -= 8;
+      y -= pdfMm(4);
      }
      async function drawSettlementReport(copy) {
       const layout = getComputedStyle(root.host.isConnected ? root.host : document.documentElement);
@@ -4973,32 +5004,53 @@ Mit freundlichen Grüßen
         const row = fields.slice(i, i + cols).map(field =>
          list.classList.contains('settlement-distribution') ? wrap([...field.children].map(cell => cell.textContent).join(': '), subtext, regular, width - 8) : [...field.children].flatMap(cell => wrap(cell.textContent, subtext, regular, width - 8)));
         const height = Math.max(...row.map(lines => lines.length)) * subtext * 1.35;
-        if (y - height < verticalMargin) newPage();
+        if (y - height < reportBottom) newPage();
         row.forEach((lines, column) => lines.forEach((value, n) => {
          if (value) page.drawText(value, {x:letterMargin + column * width, y:y - n * subtext * 1.35, size:subtext, font:regular});
         }));
         y -= height + 4;
        }
-       if (totals) y -= 2 * subtext * 1.35;
+       if (totals) y -= pdfMm(5);
       }
       function drawReportHeader(header) {
        line(header.querySelector('h1').textContent, h1, heavy, letterMargin, green);
+       y -= pdfMm(2);
        for (const subtitle of header.querySelectorAll('p')) line(subtitle.textContent, subtext, regular);
        divider(green);
-       y -= 16;
+       y -= pdfMm(4) + subtext;
+      }
+      const footerSize=subtext;
+      const footerLines=[...copy.querySelectorAll('.a4-footer p')].flatMap(p=>p.textContent.trim()?wrap(p.textContent,footerSize,regular,reportWidth):[]);
+      if(footerLines.length){
+       const footerLeading=footerSize*1.35;
+       const footerTop=verticalMargin+footerLines.length*footerLeading+pdfMm(2);
+       reportBottom=footerTop+pdfMm(5);
+       reportFooter=target=>{
+        target.drawLine({start:{x:letterMargin,y:footerTop},end:{x:reportRight,y:footerTop},thickness:.5,color:rgb(.8,.83,.82)});
+        footerLines.forEach((value,i)=>target.drawText(value,{x:letterMargin,y:footerTop-pdfMm(2)-footerSize-i*footerLeading,size:footerSize,font:regular}));
+       };
+       reportFooter(page);
       }
       drawReportHeader(copy.querySelector('.a4-head'));
-      for (const element of copy.querySelectorAll('.tenant-content > *, .a4-note, .a4-footer p')) {
+      for (const element of copy.querySelectorAll('.tenant-content > *, .a4-note')) {
        if (element.matches('.report-part-break')) { newPage(); drawReportHeader(element.querySelector('.a4-head')); }
        else if (element.matches('table')) drawCosts(element, hint, regular, heavy, true);
        else if (element.matches('dl')) drawDetails(element);
        else if (element.matches('.a4-section')) {
         const lines = wrap(element.textContent, h2, heavy, reportWidth - 12);
-        const height = lines.length * (h2 + 4) + 8;
-        if (y - height - subtext * 5 < verticalMargin) newPage();
-        page.drawRectangle({x:letterMargin,y:y-height+h2+4,width:reportWidth,height,color:rgb(.91,.94,.93)});
-        line(element.textContent, h2, heavy, letterMargin + 6);
-        y -= 8;
+        const pad=pdfMm(1.5), leading=h2+4;
+        const height=lines.length*leading+2*pad;
+        let reserve=subtext*5;
+        const next=element.nextElementSibling;
+        if(next?.matches('table')){
+         const widths=settlementReportWidths.map(p=>reportWidth*p/100);
+         const rowHeight=(row,face)=>Math.max(...[...row.cells].map((cell,i)=>wrap(cell.textContent,hint,face,Math.max(1,widths[i]-pdfMm(2))).length))*hint*1.2+pdfMm(2);
+         reserve=rowHeight(next.tHead.rows[0],heavy)+(next.tBodies[0]?.rows[0]?Math.min(rowHeight(next.tBodies[0].rows[0],regular),hint*3.6+pdfMm(2)):0);
+        }
+        if(y-height-pdfMm(2)-reserve<reportBottom)newPage();
+        page.drawRectangle({x:letterMargin,y:y-height,width:reportWidth,height,color:rgb(.91,.94,.93)});
+        lines.forEach((value,i)=>page.drawText(value,{x:letterMargin+6,y:y-pad-h2-i*leading,size:h2,font:heavy}));
+        y-=height+pdfMm(2);
        } else if (element.textContent) line(element.textContent, subtext, regular);
       }
      }
@@ -5324,7 +5376,7 @@ Mit freundlichen Grüßen
        const previous=next[idx];
        record.attachmentSignature=await pdfAttachmentSignature(record,attachments);
        const unchanged=previous&&settlementContent(previous)===settlementContent(record)&&previous.attachmentSignature===record.attachmentSignature;
-       if(unchanged&&previous.pdfId){next[idx]={...previous,editData:record.editData,editing:false};continue;}
+       if(unchanged&&previous.pdfId&&(previous.sentAt||previous.pdfLayoutVersion===settlementPdfLayoutVersion)){next[idx]={...previous,editData:record.editData,editing:false};continue;}
        if(previous&&settlementSending.has(previous.id)){window.alert('Eine Abrechnung wird gerade versendet. Bitte danach erneut erstellen.');return false;}
        if(previous?.sentAt&&!window.confirm('Die Abrechnung für '+record.tenantName+' wurde bereits versendet. Möchtest du eine Korrektur speichern?'))return false;
        const corrected=!!(previous?.sentAt||previous?.version>0);
@@ -5332,7 +5384,7 @@ Mit freundlichen Grüßen
        const {history:ignored,...priorVersion}=previous||{};
        const pdf=await createSettlementPdf(record,attachments);
        const pdfId=crypto.randomUUID();pendingPdfs.push({id:pdfId,pdf});
-       const saved={...record,editing:false,pdfId,version:corrected?(Number(previous.version)||0)+1:0,sentAt:null,history:corrected?[...history,priorVersion]:history};
+       const saved={...record,editing:false,pdfId,pdfLayoutVersion:settlementPdfLayoutVersion,version:corrected?(Number(previous.version)||0)+1:0,sentAt:null,history:corrected?[...history,priorVersion]:history};
        if(idx<0)next.push(saved);else next[idx]=saved;
       }
       if(pendingPdfs.length)await settlementPdfTransaction('readwrite',store=>{for(const pdf of pendingPdfs)store.add(pdf);});
