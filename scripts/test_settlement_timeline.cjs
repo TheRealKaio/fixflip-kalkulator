@@ -166,3 +166,45 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  const keys=Object.keys(data),storage={length:keys.length,key:i=>keys[i],getItem:key=>data[key]};
  assert.deepEqual(JSON.parse(JSON.stringify(collect(storage))),{'nic-settlement-draft-v1':'draft','nic-import-map-v2:[1]':'map'});
 }
+
+// Archive confirmation must wait for the real server response and reject failures.
+(async()=>{
+ const create=vm.runInNewContext(section('  function createPrivateSettlementStore(', '  // A transaction adapter')+';createPrivateSettlementStore');
+ const confirm=vm.runInNewContext(section('  async function confirmSettlementStorage(', '  function renderStorageStatus(')+';confirmSettlementStorage');
+ let revision=0, release, fail=false, persisted=null;
+ const transport=async(ns,payload,rev)=>{
+  if(payload===undefined)return {revision:0,payload:null};
+  await new Promise(resolve=>{release=resolve;});
+  if(fail)throw Error('offline');
+  assert.equal(rev,revision);persisted=payload;return {ok:true,revision:++revision};
+ };
+ const store=create(transport,'a',()=>{});
+ await store.load();
+ store.setItem('archive','new');
+ let confirmed=false;
+ const pending=confirm(store,'a',()=>store,()=> 'a').then(()=>{confirmed=true;});
+ await Promise.resolve();assert.equal(confirmed,false);release();await pending;
+ assert.equal(persisted.values.archive,'new');
+ fail=true;store.setItem('archive','next');
+ const failed=confirm(store,'a',()=>store,()=> 'a');
+ release();await assert.rejects(failed,/offline/);
+ assert.equal(store.unsaved,true);assert.equal(persisted.values.archive,'new');
+ fail=false;const retry=confirm(store,'a',()=>store,()=> 'a');release();await retry;
+ assert.equal(persisted.values.archive,'next');
+ await assert.rejects(confirm(store,'a',()=>store,()=> 'b'),/Benutzerkonto/);
+ const flow=section('    async function showYearlyPreview(', '    previewModes.append');
+ assert.ok(flow.indexOf('await confirmStorage();',flow.indexOf('settlementStorage.setItem(archiveKey'))<flow.indexOf('resetActiveBilling()'));
+ console.log('Settlement archive confirmation: delayed response, failed save, retry and account isolation passed.');
+})().catch(error=>{console.error(error);process.exitCode=1;});
+
+// Optional German hyphenation must never prevent generation or archive persistence.
+{
+ const split=vm.runInNewContext(section('  function germanSyllables(', '  const settlementHeadingParts')+';germanSyllables');
+ const word='Gesamtkosten', correct=()=> 'Gesamt\u00adkosten';
+ for(const module of [null,undefined,{}, {default:{}},{default:{hyphenateSync:()=>{throw Error('offline');}}},{hyphenateSync:()=>42},{hyphenateSync:()=> 'wrong'}]){
+  assert.deepEqual(Array.from(split(module,word)),[word]);
+ }
+ assert.deepEqual(Array.from(split({hyphenateSync:correct},word)),['Gesamt','kosten']);
+ assert.deepEqual(Array.from(split({default:{hyphenateSync:correct}},word)),['Gesamt','kosten']);
+ console.log('German hyphenation: named/default exports, missing library and invalid results safely handled.');
+}
