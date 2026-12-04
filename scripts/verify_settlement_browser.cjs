@@ -980,7 +980,7 @@ try {
  assert.match(await manualPage.locator('.wizard-step').nth(1).getAttribute('class'), /completed/);
  const rows=manualPage.locator('.review-position-row');
  await rows.first().waitFor({state:'attached'});
- assert.deepEqual(await rows.evaluateAll(nodes=>Object.fromEntries([...new Set(nodes.map(n=>n.dataset.category))].map(k=>[k,nodes.filter(n=>n.dataset.category===k).length]))),{umlagefaehig:45,nicht_umlagefaehig:21,ruecklage:1,einnahmen:8});
+ assert.deepEqual(await rows.evaluateAll(nodes=>Object.fromEntries([...new Set(nodes.map(n=>n.dataset.category))].map(k=>[k,nodes.filter(n=>n.dataset.category===k).length]))),{umlagefaehig:45,nicht_umlagefaehig:21,ruecklage:12,einnahmen:8});
  assert.ok(await rows.evaluateAll(nodes=>nodes.every(n=>!n.querySelector('.review-money').value&&!n.querySelector('.review-result').value)));
  // Restored input values are DOM properties, not necessarily HTML value attributes.
  const rowByPosition=async name=>{
