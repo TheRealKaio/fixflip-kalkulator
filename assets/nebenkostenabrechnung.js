@@ -239,7 +239,7 @@ Mit freundlichen Grüßen
   const settlementReportWidths = [25, 9, 14, 15, 13, 11, 13];
   const pdfMargins = Object.freeze({horizontal:10, vertical:12});
   const settlementLetterMargins = Object.freeze({left:25, right:20, top:25, bottom:20});
-  const settlementPdfLayoutVersion = 3;
+  const settlementPdfLayoutVersion = 4;
   function germanSyllables(module,word){
     const api=typeof module?.hyphenateSync==='function'?module:module?.default;
     if(typeof api?.hyphenateSync!=='function')return [word];
@@ -5054,6 +5054,7 @@ Mit freundlichen Grüßen
       const divider = color => page.drawLine({start:{x:letterMargin,y},end:{x:reportRight,y},color,thickness:1.3});
       function drawDetails(list) {
        const totals = list.classList.contains('settlement-totals');
+       const distribution = list.classList.contains('settlement-distribution');
        const cols = totals ? 3 : 2;
        if (totals) y -= subtext * 1.35;
        const fields = [...list.children];
@@ -5061,12 +5062,14 @@ Mit freundlichen Grüßen
        for (let i = 0; i < fields.length; i += cols) {
         const row = fields.slice(i, i + cols).map(field =>
          list.classList.contains('settlement-distribution') ? wrap([...field.children].map(cell => cell.textContent).join(': '), subtext, regular, width - 8) : [...field.children].flatMap(cell => wrap(cell.textContent, subtext, regular, width - 8)));
-        const height = Math.max(...row.map(lines => lines.length)) * subtext * 1.35;
+        const leading = subtext * 1.35;
+        const height = Math.max(...row.map(lines => lines.length)) * leading;
+        const baselineOffset = distribution ? regular.heightAtSize(subtext,{descender:false}) : 0;
         if (y - height < reportBottom) newPage();
         row.forEach((lines, column) => lines.forEach((value, n) => {
-         if (value) page.drawText(value, {x:letterMargin + column * width, y:y - n * subtext * 1.35, size:subtext, font:regular});
+         if (value) page.drawText(value, {x:letterMargin + column * width, y:y - baselineOffset - n * leading, size:subtext, font:regular});
         }));
-        y -= height + 4;
+        y -= height + (distribution ? (i + cols >= fields.length ? pdfMm(4) : pdfMm(1)) : 4);
        }
        if (totals) y -= pdfMm(5);
       }
