@@ -6634,7 +6634,7 @@ Mit freundlichen Grüßen
       .billing-object-row-3{grid-template-columns:repeat(3,minmax(0,1fr))}
       .billing-object-row-4{grid-template-columns:repeat(4,minmax(0,1fr))}
       @container(max-width:850px){.billing-object-row-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
-      @media(max-width:700px){.billing-object-row-4,#objectDetailPanel .form-grid{grid-template-columns:minmax(0,1fr)}}
+      @media(max-width:700px) and (orientation:portrait){.billing-object-row-4{grid-template-columns:minmax(0,1fr)}}
       .billing-object-row .field{min-width:0}
       .billing-object-row input,.billing-object-row select{width:100%;min-width:0}
       #objectDetailPanel .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}

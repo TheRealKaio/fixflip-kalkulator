@@ -761,6 +761,9 @@ for (const [width, height] of [[1440,900], [768,900], [690,390], [320,740], [390
    assert.equal(await objectSelect.evaluate(el => getComputedStyle(el).fontWeight), '700');
    const summaries = settings.locator('.allocation-mapping-group > summary');
    assert.deepEqual(await summaries.evaluateAll(rows => rows.map(row => getComputedStyle(row).fontWeight)), ['400', '400', '400', '400']);
+   const reserveGroup=settings.locator('.allocation-mapping-group').filter({has:settings.locator('summary').filter({hasText:'Zuführung zu Rücklagen'})});
+   const reserveLabels=await reserveGroup.locator('label').allTextContents();
+   for(const name of ['Zuführung zur Erhaltungsrücklage','Zuführung zur Erhaltungsrücklage – Tiefgarage','Zuführung zur Modernisierungsrücklage','Zuführung zur Liquiditätsrücklage','Zuführung zur Sonderrücklage','Außerordentliche Rücklagenzuführung'])assert.ok(reserveLabels.includes(name),'Missing standard reserve position: '+name);
    const costs = await settings.locator('.allocation-mapping-group').first().boundingBox();
    assert.equal(select.x, costs.x);
    assert.equal(select.width, costs.width);
@@ -770,7 +773,7 @@ for (const [width, height] of [[1440,900], [768,900], [690,390], [320,740], [390
     const fontSize = await settingsMenu.evaluate(el => getComputedStyle(el).fontSize);
     assert.ok(await settings.locator('#schluessel select').evaluateAll((fields, size) =>
      fields.every(field => getComputedStyle(field).fontSize === size), fontSize));
-    const reserve = summaries.filter({hasText:'Zuführung zur Erhaltungsrücklage'});
+    const reserve = summaries.filter({hasText:'Zuführung zu Rücklagen'});
     assert.equal(await reserve.evaluate(el => {
      const label = document.createRange();
      label.selectNodeContents(el.firstChild);
