@@ -236,10 +236,11 @@ Mit freundlichen Grüßen
   }
 
   const richLetterKey = 'nic-settlement-letter-format-v1';
-  const settlementReportWidths = [25, 9, 14, 15, 13, 11, 13];
+  const settlementReportWidths = [23, 12, 13, 15, 13, 11, 13];
   const pdfMargins = Object.freeze({horizontal:10, vertical:12});
   const settlementLetterMargins = Object.freeze({left:25, right:20, top:25, bottom:20});
-  const settlementPdfLayoutVersion = 3;
+  const settlementPdfLayoutVersion = 5;
+  const settlementDistributionSpacing = Object.freeze({headingGap:2, rowGap:1, sectionGap:4});
   function germanSyllables(module,word){
     const api=typeof module?.hyphenateSync==='function'?module:module?.default;
     if(typeof api?.hyphenateSync!=='function')return [word];
@@ -280,6 +281,7 @@ Mit freundlichen Grüßen
    .settlement-report .a4-table .num { font-variant-numeric:tabular-nums; }
    .settlement-report .billing-contact-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5em 1em; }
    .settlement-report .billing-contact-fields dd { margin:0; }
+   .settlement-report .settlement-distribution {margin:${settlementDistributionSpacing.headingGap}mm 0 ${settlementDistributionSpacing.sectionGap}mm;row-gap:${settlementDistributionSpacing.rowGap}mm;}
    .settlement-report .settlement-distribution > div {display:flex;gap:.35em;align-items:baseline;flex-wrap:wrap;}
    .settlement-report .settlement-distribution dt::after {content:':';}
    .settlement-report .report-part-break {break-before:page;page-break-before:always;}
@@ -5054,6 +5056,7 @@ Mit freundlichen Grüßen
       const divider = color => page.drawLine({start:{x:letterMargin,y},end:{x:reportRight,y},color,thickness:1.3});
       function drawDetails(list) {
        const totals = list.classList.contains('settlement-totals');
+       const distribution = list.classList.contains('settlement-distribution');
        const cols = totals ? 3 : 2;
        if (totals) y -= subtext * 1.35;
        const fields = [...list.children];
@@ -5061,12 +5064,14 @@ Mit freundlichen Grüßen
        for (let i = 0; i < fields.length; i += cols) {
         const row = fields.slice(i, i + cols).map(field =>
          list.classList.contains('settlement-distribution') ? wrap([...field.children].map(cell => cell.textContent).join(': '), subtext, regular, width - 8) : [...field.children].flatMap(cell => wrap(cell.textContent, subtext, regular, width - 8)));
-        const height = Math.max(...row.map(lines => lines.length)) * subtext * 1.35;
+        const leading = subtext * 1.35;
+        const height = Math.max(...row.map(lines => lines.length)) * leading;
+        const baselineOffset = distribution ? regular.heightAtSize(subtext,{descender:false}) : 0;
         if (y - height < reportBottom) newPage();
         row.forEach((lines, column) => lines.forEach((value, n) => {
-         if (value) page.drawText(value, {x:letterMargin + column * width, y:y - n * subtext * 1.35, size:subtext, font:regular});
+         if (value) page.drawText(value, {x:letterMargin + column * width, y:y - baselineOffset - n * leading, size:subtext, font:regular});
         }));
-        y -= height + 4;
+        y -= height + (distribution ? pdfMm(i + cols >= fields.length ? settlementDistributionSpacing.sectionGap : settlementDistributionSpacing.rowGap) : 4);
        }
        if (totals) y -= pdfMm(5);
       }
@@ -5108,7 +5113,7 @@ Mit freundlichen Grüßen
         if(y-height-pdfMm(2)-reserve<reportBottom)newPage();
         page.drawRectangle({x:letterMargin,y:y-height,width:reportWidth,height,color:rgb(.91,.94,.93)});
         lines.forEach((value,i)=>page.drawText(value,{x:letterMargin+6,y:y-pad-h2-i*leading,size:h2,font:heavy}));
-        y-=height+pdfMm(2);
+        y-=height+pdfMm(next?.classList.contains('settlement-distribution') ? settlementDistributionSpacing.headingGap : 2);
        } else if (element.textContent) line(element.textContent, subtext, regular);
       }
      }
