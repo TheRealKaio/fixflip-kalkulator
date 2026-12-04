@@ -1363,33 +1363,55 @@ Mit freundlichen Grüßen
      return selected;
     }
     // Six-column statements: position | total | key | base | part | share.
-    function columnWegHeader(line){const n=ocrNorm(line);return /abrechnungsposition|kostenposition|kostenart|bezeichnung/.test(n)&&/gesamtbetrag|gesamtkosten/.test(n)&&/umlage|verteiler/.test(n)&&/basis/.test(n)&&/anteil/.test(n)&&/ihrbetrag|ihrekosten/.test(n);}
-    function columnWegRow(line,block){
-     const m=line.match(/^(.*?)\s+([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*€\s*(.*?)\s+(\d+(?:\.\d{3})*(?:,\d{1,4}))\s+(\d+(?:\.\d{3})*[,\.]\d{4}|\d+(?:,\d{1,3})?)\s+([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}|\d+)\s*€[.\s]*$/u);
-     if(!m)return null;
-     const originalName=m[1].trim(),sourceKey=m[3].trim(),n=ocrNorm(sourceKey);
+    // Infer column order from the shared vocabulary, not the issuer or a fixed template.
+    function columnWegHeader(line){
+     const n=ocrNorm(line),hits=[];
+     for(const [role,aliases] of Object.entries(ocrCatalogs.columns))for(const alias of aliases){
+      const label=ocrNorm(alias);if(!label)continue;
+      let index=n.indexOf(label);
+      while(index>=0){hits.push({role,index,end:index+label.length,length:label.length});index=n.indexOf(label,index+label.length);}
+     }
+     hits.sort((a,b)=>b.length-a.length||a.index-b.index);
+     const selected=[];
+     for(const hit of hits)if(!selected.some(x=>x.index<hit.end&&hit.index<x.end))selected.push(hit);
+     selected.sort((a,b)=>a.index-b.index);
+     const roles=selected.map(x=>x.role);
+     if(new Set(roles).size!==roles.length||!['name','total','share','key','base','part'].every(r=>roles.includes(r)))return null;
+     // Formula-style tables without explicit Basis/Anteil headers retain the legacy path.
+     if(!/basis|gesamtbezugsgr|gesamtverteiler|gesamtma|gesamtanteil/.test(n))return null;
+     return roles;
+    }
+    function columnWegRow(line,block,roles){
+     const patterns={name:String.raw`(.+?)`,account:String.raw`(\d{3,10})`,key:String.raw`(.+?)`,total:String.raw`([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*€`,share:String.raw`([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}|\d+)\s*€`,base:String.raw`(\d+(?:\.\d{3})*(?:,\d{1,4})?)`,part:String.raw`(\d+(?:\.\d{3})*[,\.]\d{4}|\d+(?:,\d{1,3})?)`};
+     const matcher=new RegExp('^'+roles.map((r,i)=>(i?(roles[i-1]==='total'||roles[i-1]==='share'?'\\s*':'\\s+'):'')+patterns[r]).join('')+'[.\\s]*$','u');
+     const m=line.match(matcher);if(!m)return null;
+     const cells=Object.fromEntries(roles.map((role,i)=>[role,m[i+1]]));
+     const originalName=cells.name.trim(),sourceKey=cells.key.trim(),n=ocrNorm(sourceKey);
      if(!/^\p{L}{4}/u.test(originalName)||!/^[\p{L}\p{N}\p{M} .,/&()+–—-]+$/u.test(originalName))return null;
      const external=/^(?:lt|it|t)?abrg(?:ista|kalo)$|^abrechnung(?:ista|kalo)$/.test(n);
      const key=external?'':/^wohnf(?:l)?ache(?:hs|haus)?[0-9]*$/.test(n)?'Wohnfläche':/^mea(?:tiefgarage)?$/.test(n)?'MEA':/^einheit(?:en)?$/.test(n)?'Wohneinheit':n==='kostensondereigentum'?'Direktzuordnung':ocrKeyRole(sourceKey);
      const scoped=/^(?:wohnf(?:l)?ache(?:hs|haus)\d|meatiefgarage)/.test(n);
-     const part=m[5].includes(',')?m[5]:/^\d+\.\d{4}$/.test(m[5])?m[5].replace('.',','):m[5];
-     const share=m[6].includes(',')?m[6].replace('−','-'):'';
-     const total=m[2].replace('−','-');
-     const expected=parseGermanNumber(m[4])>0?parseGermanNumber(total)*parseGermanNumber(part)/parseGermanNumber(m[4]):null;
+     const part=cells.part.includes(',')?cells.part:/^\d+\.\d{4}$/.test(cells.part)?cells.part.replace('.',','):cells.part;
+     const share=cells.share.includes(',')?cells.share.replace('−','-'):'';
+     const total=cells.total.replace('−','-');
+     const expected=parseGermanNumber(cells.base)>0?parseGermanNumber(total)*parseGermanNumber(part)/parseGermanNumber(cells.base):null;
      const mismatch=share!==''&&!external&&expected!==null&&Math.abs(expected-parseGermanNumber(share))>0.015;
      const match=wegLabelMatch(originalName,block);
-     return {name:match.name,originalName,sourceKey,external,block,key,base:m[4],part,total,share,scoped,unresolved:!share||!key&&!external||mismatch||scoped,suggestion:match.suggestion||'',...(share===''?{uncertainShare:m[6]}:{})};
+     return {name:match.name,originalName,sourceKey,external,block,key,base:cells.base,part,total,share,scoped,unresolved:!share||!key&&!external||mismatch||scoped,suggestion:match.suggestion||'',...(share===''?{uncertainShare:cells.share}:{})};
     }
     function columnWegReferences(text,rows){
-     const references={},issues=[];let block='',checked=0;
+     const references={},issues=[];let block='',checked=0,roles=null;
      for(const raw of text.split(/\r?\n/)){
       const line=raw.trim(),section=ocrCatalogMatch('sections',line);
+      const header=columnWegHeader(line);if(header){roles=header;continue;}
       if(section){block=section;continue;}
-      const sum=line.match(/^(Zwischensumme|Summe)\s+([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*€\s+([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*€\s*$/i);
+      const sum=line.match(/^(Zwischensumme|Teilsumme|Summe|Gesamtsumme|Endsumme)\s+([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*€\s+([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*€\s*$/i);
       if(!sum)continue;
-      const scope=/^zwischensumme$/i.test(sum[1])?block:block==='ruecklage'?'ruecklage':'wohngeld';
+      const scope=/^(?:zwischen|teil)summe$/i.test(sum[1])?block:block==='ruecklage'?'ruecklage':'wohngeld';
       if(!scope)continue;
       const values=sum.slice(2).map(v=>v.replace('−','-'));
+      if(roles&&roles.indexOf('share')<roles.indexOf('total'))values.reverse();
+      if(references[scope]){if(references[scope].some((v,i)=>v!==values[i]))issues.push('Summenabweichung '+scope+' mehrdeutiger Abschluss');continue;}
       references[scope]=values;
       const group=rows.filter(r=>scope==='wohngeld'?r.block!=='ruecklage':r.block===scope);
       // A page-2-only reading cannot verify the cross-page Wohngeld total.
@@ -1423,12 +1445,12 @@ Mit freundlichen Grüßen
      for (const originalLine of text.split(/\r?\n/)) {
       const line=originalLine.replace(/\bm[?2](?=\s|$)/gi,'m²').replace(/([0-9])\s*=/g,'$1 = ').replace(/^(?:[NnIlOo0])\s+(?=(?:nicht\s+)?umlagefähige\s+Kosten\b)/i,'').trim();
       if(line==='NIC_DOCUMENT_BOUNDARY'){category='';columnLayout=false;continue;}
-      if(columnWegHeader(line)){columnLayout=true;continue;}
+      const detectedColumns=columnWegHeader(line);if(detectedColumns){columnLayout=detectedColumns;continue;}
       if(columnLayout&&/^(?:Ihre Vorauszahlungen|Der auf Ihre Einheit entfallende|Abrechnungsergebnis)/i.test(line)){category='';continue;}
       if(wegExcludedHeading(line)){category='';continue;}
       const heading = normalizedLabel(cleanWegPositionName(line)).replace(/^\d+/, '');
       // A subtotal closes a cost block; a page carry-forward does not.
-      if (/^(?:zwischensumme|summe|abrechnungssumme|saldo|gesamtbetrag|gesamtsumme|endbetrag|abrechnungssaldo|gesamtkosten|abrechnungsergebnis|nachzahlung|guthaben|vorauszahlungen|hausgeldzahlungen|wirtschaftsplan|vermogen(?:sbericht|saufstellung)|kontenblatt|kontoauszug|heizkostenabrechnung|entwicklungder(?:erhaltungs|instandhaltungs)rucklage|gesamtjahresabrechnung|gesamtabrechnung|jahresgesamtabrechnung)/.test(heading)) { category=''; continue; }
+      if (/^(?:zwischensumme|teilsumme|summe|abrechnungssumme|saldo|gesamtbetrag|gesamtsumme|endbetrag|abrechnungssaldo|gesamtkosten|abrechnungsergebnis|nachzahlung|guthaben|vorauszahlungen|hausgeldzahlungen|wirtschaftsplan|vermogen(?:sbericht|saufstellung)|kontenblatt|kontoauszug|heizkostenabrechnung|entwicklungder(?:erhaltungs|instandhaltungs)rucklage|gesamtjahresabrechnung|gesamtabrechnung|jahresgesamtabrechnung)/.test(heading)) { category=''; continue; }
       if (/^(?:vortrag|ubertrag|seitenubertrag|gesamtverteiler|kontobezeichnung|kostenbezeichnung)/.test(heading)) continue;
       const hasAmount=/(?:\d,\d{2})(?:\s*(?:€|EUR))?\s*$/i.test(line);
       const semanticSection=!hasAmount?ocrCatalogMatch('sections',line):'';
@@ -1440,7 +1462,7 @@ Mit freundlichen Grüßen
       if (/^(?:erhaltungsrucklage|instandhaltungsrucklage|zufuhrungzur(?:erhaltungs|instandhaltungs)rucklage|beitragezurrucklage|rucklagen)$/.test(heading)) { category = 'ruecklage'; continue; }
       if (/^(?:einnahmen|ertrage|gutschriften|einnahmenundgutschriften)$/.test(heading)) { category = 'einnahmen'; continue; }
       if(!category){if(hasAmount)rejected.push(line);continue;}
-      if(columnLayout){const row=columnWegRow(line,category);if(row){rows.push(row);continue;}if(hasAmount)rejected.push(line);continue;}
+      if(columnLayout){const row=columnWegRow(line,category,columnLayout);if(row){rows.push(row);continue;}if(hasAmount)rejected.push(line);continue;}
       const cells=line.replace(/：/g,':').replace(/\s*€\s*/g,' € ').split(/€|\bEUR\b/i);
       let first,last,namePart,distribution='',total='',share='',uncertainTotal='';
       if(cells.length>=2){
@@ -1585,7 +1607,7 @@ Mit freundlichen Grüßen
     function preferOcrQuality(next,previous){
      if(!previous)return true;if(next.valid!==previous.valid)return next.valid;
      const mismatches=q=>q.issues.filter(i=>i.startsWith('Summenabweichung')).length;
-     const clean=q=>q.checked>0&&mismatches(q)===0;
+     const clean=q=>q.checked>0&&mismatches(q)===0&&!q.issues.some(i=>/Nicht zugeordnete Betragszeilen|Gesamtbetrag fehlt/.test(i));
      if(clean(next)!==clean(previous))return clean(next);
      if(mismatches(next)!==mismatches(previous))return mismatches(next)<mismatches(previous);
      if(next.rows!==previous.rows)return next.rows>previous.rows;
