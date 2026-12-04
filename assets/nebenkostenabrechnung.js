@@ -1219,7 +1219,7 @@ Mit freundlichen Grüßen
     }
     // Shared semantic catalog, separate from financial values and legal allocation decisions.
     const ocrCatalogs={
-     documents:{individual:['Wohngeldeinzelabrechnung','Einzelabrechnung','Einzeljahresabrechnung','Jahreseinzelabrechnung','Wohnungsabrechnung','WEG Einzelabrechnung','Hausgeld Einzelabrechnung'],operating:['Betriebskostenabrechnung','Nebenkostenabrechnung','Betriebskostenaufstellung'],generic:['Jahresabrechnung','WEG Abrechnung','Hausgeldabrechnung'],excluded:['Gesamtabrechnung','Gesamtjahresabrechnung','Gesamtkostenabrechnung','Wirtschaftsplan','Einzelwirtschaftsplan','Gesamtwirtschaftsplan','Vermögensbericht','Vermögensübersicht','Vermögensaufstellung','Rücklagenentwicklung','Entwicklung der Erhaltungsrücklage','Entwicklung der Instandhaltungsrücklage','Kontenblatt','Kontoauszug','Heizkostenabrechnung','Finanzkonten','Umbuchungen','Geldbewegungen']},
+     documents:{individual:['Abr. Hausgeldvorschüsse','Abrechnung Hausgeldvorschüsse','Hausgeldabrechnung','HG-Abrechnung','Wohngeldeinzelabrechnung','Einzelabrechnung','Einzeljahresabrechnung','Jahreseinzelabrechnung','Wohnungsabrechnung','WEG Einzelabrechnung','Hausgeld Einzelabrechnung'],operating:['Betriebskostenabrechnung','Nebenkostenabrechnung','Betriebskostenaufstellung'],generic:['Jahresabrechnung','WEG Abrechnung','Hausgeldabrechnung'],excluded:['Gesamtabrechnung','Gesamtjahresabrechnung','Gesamtkostenabrechnung','Wirtschaftsplan','Einzelwirtschaftsplan','Gesamtwirtschaftsplan','Vermögensbericht','Vermögensübersicht','Vermögensaufstellung','Rücklagenentwicklung','Entwicklung der Erhaltungsrücklage','Entwicklung der Instandhaltungsrücklage','Kontenblatt','Kontoauszug','Heizkostenabrechnung','Finanzkonten','Umbuchungen','Geldbewegungen']},
      sections:{nicht_umlagefaehig:['Nicht umlagefähige Kosten','Nicht umlagefähige Betriebskosten','Eigentümerkosten','Nicht umlegbare Kosten','Nicht umlagefähige Bewirtschaftungskosten','Nicht auf Mieter umlegbare Kosten'],umlagefaehig:['Umlagefähige Kosten','Umlagefähige Betriebskosten','Auf Mieter umlegbare Kosten','Üblicherweise umlagefähige Kosten','Umlegbare Betriebskosten'],ruecklage:['Zuführung zur Erhaltungsrücklage','Zuführung zur Instandhaltungsrücklage','Rücklagenzuführung','Erhaltungsrücklage','Instandhaltungsrücklage'],einnahmen:['Einnahmen und Gutschriften','Einnahmen / Gutschriften','Einnahmen','Gutschriften','Erträge','Rückvergütungen','Erstattungen']},
      columns:{account:['Konto','Kontonummer','Sachkonto','Kostenkonto','Kto'],name:['Abrechnungsposition','Bezeichnung','Kostenbezeichnung','Kostenart','Kostenposition','Buchungstext','Position','Kostenarten'],key:['Verteilerschlüssel','Umlageschlüssel','Verteilungsschlüssel','Verteilungsmaßstab','Umlagemaßstab','Verteiler'],total:['Verteilungsrelevante Beträge','Verteilungs','Gesamtbetrag','Gesamtkosten','Kosten gesamt','Gesamtaufwand','Betrag gesamt'],base:['Basis','Gesamtverteiler','Gesamtbezugsgröße','Gesamtmaßstab','Gesamtanteil','Umlagebasis','Gesamt'],part:['Anteil','Ihr Anteil','Ihr Verteiler','Ihre Bezugsgröße','Einzelanteil','Anteil Einheit'],share:['Ihr Betrag','Wohnungsbetrag','Ihre Kosten','Anteilige Kosten','Wohnungsanteil','Ihr Kostenanteil','Einzelbetrag','Betrag Wohnung']},
      positions:standardSections,
@@ -1345,6 +1345,8 @@ Mit freundlichen Grüßen
       const catalogDocument=text.split(/\r?\n/).slice(0,25).map(l=>ocrCatalogMatch('documents',l,true));
       const individual=catalogDocument.includes('individual')||catalogDocument.includes('operating')||top.some(x=>/^(?:(?:weg|wohngeld|hausgeld|jahres)*einzel(?:jahres)?abrechnung)(?:$|fur|vom|20|der|wohnung|einheit|seite|abrechnungszeitraum)/.test(x))||
        /(?:wohngeld|hausgeld|jahres)einzel(?:jahres)?abrechnung|einzeljahresabrechnung/.test(header);
+      const planned=top.some(x=>/^(?:hgvorschusse|hausgeldvorschusse|hausgeldvorschussberechnung|wirtschaftsplan)(?:20\d{2})?$/.test(x));
+      if(planned&&!individual){active=false;continue;}
       const other=top.some(x=>/^(?:gesamtjahresabrechnung|jahresgesamtabrechnung|gesamtabrechnung|wirtschaftsplan|vermogen(?:sbericht|saufstellung)|heizkostenabrechnung|einzelwirtschaftsplan|kontenblatt|kontoauszug|entwicklungder(?:erhaltungs|instandhaltungs)rucklage)/.test(x));
       const excluded= text.split(/\r?\n/).slice(0,20).some(wegExcludedHeading);
       if((other||excluded||catalogDocument.includes('excluded'))&&!individual){active=false;continue;}
@@ -1389,7 +1391,7 @@ Mit freundlichen Grüßen
      const originalName=cells.name.trim(),sourceKey=cells.key.trim(),n=ocrNorm(sourceKey);
      if(!/^\p{L}{4}/u.test(originalName)||!/^[\p{L}\p{N}\p{M} .,/&()+–—-]+$/u.test(originalName))return null;
      const external=/^(?:lt|it|t)?abrg(?:ista|kalo)$|^abrechnung(?:ista|kalo)$/.test(n);
-     const key=external?'':/^wohnf(?:l)?ache(?:hs|haus)?[0-9]*$/.test(n)?'Wohnfläche':/^mea(?:tiefgarage)?$/.test(n)?'MEA':/^einheit(?:en)?$/.test(n)?'Wohneinheit':n==='kostensondereigentum'?'Direktzuordnung':ocrKeyRole(sourceKey);
+     const key=external?'Direktzuordnung':/^wohnf(?:l)?ache(?:hs|haus)?[0-9]*$/.test(n)?'Wohnfläche':/^mea(?:tiefgarage)?$/.test(n)?'MEA':/^einheit(?:en)?$/.test(n)?'Wohneinheit':n==='kostensondereigentum'?'Direktzuordnung':ocrKeyRole(sourceKey);
      const scoped=/^(?:wohnf(?:l)?ache(?:hs|haus)\d|meatiefgarage)/.test(n);
      const part=cells.part.includes(',')?cells.part:/^\d+\.\d{4}$/.test(cells.part)?cells.part.replace('.',','):cells.part;
      const share=cells.share.includes(',')?cells.share.replace('−','-'):'';
@@ -1422,6 +1424,39 @@ Mit freundlichen Grüßen
       }
      }
      return {references,issues,checked};
+    }
+    function ocrMasterContext(text,rows){
+     const fields={},issues=[],lines=text.split(/\r?\n/);
+     function unique(id,values){const v=[...new Set(values.filter(Boolean).map(x=>x.trim()))];if(v.length===1)fields[id]=v[0];else if(v.length>1)issues.push('Mehrdeutige Angabe: '+id);}
+     const capture=p=>lines.flatMap(line=>{const m=line.match(p);return m?[m[1]]:[];});
+     unique('objectName',capture(/^\s*(?:Objekt(?:bezeichnung)?|Liegenschaft|WEG)\s*:\s*(.+)$/i));
+     unique('reviewUnit',capture(/^\s*(?:Wohnungsnummer|Wohnung|Einheitsnummer|Einheit|Vertragsnummer)\s*:\s*(.+)$/i));
+     if(fields.objectName){const a=fields.objectName.match(/^(.+?),\s*(\d{5})\s+([\p{L} .-]+)$/u);if(a){fields.objectStreet=a[1].replace(/^WEG\s+/i,'');fields.objectPostal=a[2];fields.objectCity=a[3];}}
+     const labels={billingObjectArea:/^\s*(?:Gesamt(?:wohn)?fläche|Objektfläche Gesamt)\s*[:=]?\s*([\d.,]+)\s*(?:m²|qm)?\s*$/i,billingUnitArea:/^\s*(?:Wohnfläche(?: der Einheit)?|qm[- ]Wohnfläche)\s*[:=]?\s*([\d.,]+)\s*(?:m²|qm)?\s*$/i,billingObjectUnits:/^\s*(?:Anzahl Wohneinheiten|Wohneinheiten(?: gesamt)?|Anzahl Wohnungen)\s*[:=]?\s*(\d+)\s*$/i};
+     for(const [id,p] of Object.entries(labels))unique(id,capture(p));
+     function common(key,field,id){if(fields[id])return;unique(id,rows.filter(r=>r.key===key&&!r.scoped&&!r.external&&!r.unresolved&&r[field]&&parseGermanNumber(r[field])>0).map(r=>String(parseGermanNumber(r[field])).replace('.',',')));}
+     common('Wohnfläche','base','billingObjectArea');common('Wohnfläche','part','billingUnitArea');common('Wohneinheit','base','billingObjectUnits');common('MEA','base','billingObjectShare');common('MEA','part','billingUnitShare');
+     return {fields,issues};
+    }
+    function applyOcrMasterContext(text,rows){
+     const {fields,issues}=ocrMasterContext(text,rows);
+     const norm=v=>ocrNorm(String(v||'').replace(/^\s*WEG\s+/i,'').replace(/str\.(?=\s|$)/gi,'straße'));
+     const name=fields.objectName,unitName=fields.reviewUnit;
+     const candidates=name?savedObjects.filter(o=>norm(o.fields.propertyName)===norm(name)||fields.objectPostal&&fields.objectStreet&&norm(o.fields.propertyStreet)===norm(fields.objectStreet)&&o.fields.propertyPostal===fields.objectPostal&&norm(o.fields.propertyCity)===norm(fields.objectCity)):[];
+     if(candidates.length>1)issues.push('Mehrere passende Objekte – bitte auswählen.');
+     const object=candidates.length===1?candidates[0]:null;
+     const units=object&&unitName?savedUnits.filter(u=>u.objectId===object.id&&norm(u.name)===norm(unitName)):[];
+     if(units.length>1)issues.push('Mehrere passende Einheiten – bitte auswählen.');
+     const unit=units.length===1?units[0]:null;
+     function fill(id,value,stored){if(!value&&!stored)return;const field=byId(id);if(!field)return;if(stored&&value&&norm(stored)!==norm(value)&&!(validReviewNumber(stored)&&validReviewNumber(value)&&parseGermanNumber(stored)===parseGermanNumber(value)))issues.push('Abweichung bei '+id+': Beleg '+value+' / Stammdaten '+stored);if(stored||!field.value){const v=stored||value;field.value=field.type==='number'&&!stored?String(parseGermanNumber(v)):v;}}
+     if(candidates.length<=1){
+      for(const [source,target] of objectFields)fill(target,fields[target],object?.fields[source]);
+      if(object)fill('billingLandlord',object.fields.objectLandlord);
+      if(units.length<=1){fill('reviewUnit',unitName,unit?.name);fill('billingUnitArea',fields.billingUnitArea,unit?.area);fill('billingUnitObjectArea','',unit?.objectArea);fill('billingUnitShare',fields.billingUnitShare,unit?.share);fill('unitLocation','',unit?.floor);}
+     }
+     refreshBillingChoices();renderBillingContacts();
+     byId('billingMasterStatus').textContent=[object?'Vorhandenes Objekt erkannt.':name&&candidates.length===0?'Neues Objekt zur Übernahme vorbereitet.':'Objekt bitte prüfen.',unit?'Vorhandene Einheit erkannt.':unitName&&units.length===0?'Neue Einheit zur Übernahme vorbereitet.':'',...issues].filter(Boolean).join(' ');
+     return {object:object?.id||'',unit:unit?.id||'',fields,issues};
     }
     function extractRows(text, rejected=[]) {
      let category = '',columnLayout=false;
@@ -2055,7 +2090,8 @@ Mit freundlichen Grüßen
       if (year && !byId('wizardYear').value) { byId('wizardYear').value = year[1]; syncBillingPeriodFields(); }
       let imported = 0, conflicts=0;
       // Only persist OCR mappings when the bill has an explicitly selected saved object.
-      const selectedObject=objectByName(byId('objectName').value);
+      const masterContext=applyOcrMasterContext(recognized,extracted);
+      const selectedObject=masterContext.object?savedObjects.find(o=>o.id===masterContext.object):null;
       const previousMapping=selectedObject?.allocationMapping,previousSources=selectedObject?.allocationSources;
       const ocrKeys=new Map(),ambiguous=new Set();
       for(const item of extracted){if(!item.block||!allocationKeys.includes(item.key))continue;const key=item.block+'|'+normalizedLabel(item.name);if(ocrKeys.has(key)&&ocrKeys.get(key)!==item.key)ambiguous.add(key);ocrKeys.set(key,item.key);}
@@ -2096,8 +2132,8 @@ Mit freundlichen Grüßen
       const verification={checked:0,references:{},issues:[]};
       for(const p of selectedPages){const table=pageTables.get(p.index),q=table?{checked:Object.keys(table.references).length,references:table.references,issues:table.issues}:assessOcrText(p.text);verification.checked+=q.checked;verification.issues.push(...q.issues);Object.assign(verification.references,q.references||{});}
       if(recognized.split(/\r?\n/).some(columnWegHeader)){const q=columnWegReferences(recognized,extracted);verification.checked=Math.max(verification.checked,q.checked);Object.assign(verification.references,q.references);verification.issues.push(...q.issues);}
-      const requiresReview=extracted.some(item=>!!item.uncertainTotal||!!item.uncertainShare)||rejectedNames.length>0||verification.issues.some(i=>/Summenabweichung|Gesamtbetrag fehlt|Endsumme nicht bestätigt|Zellen prüfen/.test(i))||!verification.checked;
-      ocrImportAudit={phase:requiresReview?'Prüfung erforderlich – Belegsummen nicht bestätigt':'abgeschlossen',verification,fileInfo,rawText,recognitionLog,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();
+      const requiresReview=masterContext.issues.length>0||extracted.some(item=>!!item.uncertainTotal||!!item.uncertainShare)||rejectedNames.length>0||verification.issues.some(i=>/Summenabweichung|Gesamtbetrag fehlt|Endsumme nicht bestätigt|Zellen prüfen/.test(i))||!verification.checked;
+      ocrImportAudit={phase:requiresReview?'Prüfung erforderlich – Belegsummen nicht bestätigt':'abgeschlossen',verification,masterContext,fileInfo,rawText,recognitionLog,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();
       importStatus.textContent = selectedPages.length+' von '+pages.length+' Seiten ausgewertet. '+imported + ' Positionen übernommen. Vergleiche Beträge und Zuordnung mit dem Beleg. ' +
        (extracted.length - imported ? (extracted.length - imported) + ' Zeilen ohne eindeutigen Kostenblock stehen im erkannten Belegtext.' : '');
       if(rejectedNames.length)importStatus.textContent+=' '+rejectedNames.length+' Kostenzeilen nicht eindeutig zugeordnet. Bitte im erkannten Belegtext prüfen.';
@@ -3768,6 +3804,7 @@ Mit freundlichen Grüßen
      const fields=Object.fromEntries(objectFields.map(([source,target])=>[source,byId(target).value.trim()]));
      fields.objectLandlord=byId('billingLandlord').value||fields.objectLandlord;
      const name=byId('reviewUnit').value.trim();
+     if(ocrImportAudit?.masterContext?.issues.some(i=>i.startsWith('Mehrere passende Objekte'))&&!byId('objectMatch').value)return fail('Bitte das erkannte Objekt eindeutig auswählen.');
      if(!fields.propertyName||!name||!Number.isInteger(Number(fields.propertyUnits))||Number(fields.propertyUnits)<1)return fail('Bitte zuerst die fehlenden Daten erfassen: Objektbezeichnung, Anzahl der Wohneinheiten und Wohnungsbezeichnung.');
      if(fields.objectLandlord==='')return fail('Bitte zuerst die Vermieterdaten erfassen. Wähle einen Vermieter aus oder lege einen Kontakt an.');
      const o=objectByName(fields.propertyName);
