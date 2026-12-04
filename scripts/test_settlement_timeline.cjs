@@ -221,3 +221,18 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  assert.equal(cleared,0);release();await pending;assert.equal(cleared,1);assert.equal(ctx.settlementPayments.a,undefined);
  console.log('Settlement reset: failed confirmation preserves draft, successful confirmation clears it.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+// A missing complete cost row can be restored by an independently confirmed section even if another section differs.
+{
+ const ctx=vm.createContext({parseGermanNumber:v=>Number(String(v||'0').replaceAll('.','').replace(',','.')),ocrNorm:v=>String(v).toLowerCase(),ocrKnownPosition:()=>true});
+ vm.runInContext(section('    function recoverVerifiedSectionRows(', '    function verifyStructuredRows('),ctx);
+ const reserve={block:'ruecklage',name:'Zuführung zur Erhaltungsrücklage',key:'Wohnfläche',total:'130.000,00',share:'723,23',base:'7754,38',part:'43,14'};
+ const other={block:'umlagefaehig',name:'Gartenpflege',total:'100,00',share:'1,00'};
+ const refs={ruecklage:['130.000,00','723,23'],umlagefaehig:['101,00','2,00']};
+ const candidate={rows:[reserve],quality:{references:refs,issues:['Summenabweichung umlagefaehig total']}};
+ const result=ctx.recoverVerifiedSectionRows([other],refs,[candidate]);
+ assert.equal(result.rows.length,2);assert.equal(result.recovered[0].share,'723,23');
+ assert.equal(ctx.recoverVerifiedSectionRows([other],refs,[{...candidate,rows:[{...reserve,share:'723,24'}]}]).recovered.length,0);
+ assert.equal(ctx.recoverVerifiedSectionRows([other,reserve],refs,[candidate]).recovered.length,0);
+ console.log('Missing reserve row recovered only with matching section totals; disagreement and duplicates rejected.');
+}
