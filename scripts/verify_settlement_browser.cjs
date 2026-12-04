@@ -169,6 +169,11 @@ const pdfLibPath = process.env.IMMO_PDF_LIB;
 if (pdfLibPath) {
  // Exercise PDF generation even when the optional hyphenation service is unavailable.
  await page.route('https://cdn.jsdelivr.net/npm/hyphen@1.10.6/**', route => route.abort());
+  const pdfjsDir=path.join(path.dirname(require.resolve('pdfjs-dist/package.json')),'build');
+  await page.route('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/**', route=>{
+   const name=new URL(route.request().url()).pathname.split('/').pop();
+   return route.fulfill({path:path.join(pdfjsDir,name),contentType:'application/javascript',headers:{'access-control-allow-origin':'*'}});
+  });
  await page.route('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js', route =>
   route.fulfill({path:pdfLibPath,contentType:'application/javascript'}));
 }
@@ -228,9 +233,34 @@ const automaticArchive = await page.evaluate(() => JSON.parse(localStorage.getIt
 assert.deepEqual(automaticArchive.filter(record => record.report && record.leaseId).map(record => record.leaseId).sort(), ['a','b']);
 const archiveRow=name=>savedSettlements.locator('.settlement-archive-row').filter({hasText:name});
 const archiveDetail=page.locator('.settlement-archive').filter({has:page.getByRole('button',{name:'Schließen',exact:true})});
-const openArchived=async name=>{await archiveRow(name).getByRole('button',{name:'Vorschau öffnen'}).click();};
+let openedName;
+ const openArchived=async name=>{
+  openedName=name;
+  await archiveRow(name).getByRole('button',{name:'Vorschau öffnen'}).click();
+  const canvases=archiveDetail.locator('canvas[aria-label^="PDF-Seite "]');
+  await canvases.first().waitFor({state:'visible',timeout:30000});
+  const total=Number((await canvases.first().getAttribute('aria-label')).split(' von ')[1]);
+  await canvases.nth(total-1).waitFor({state:'visible',timeout:30000});
+  const dimensions=await canvases.evaluateAll(nodes=>nodes.map(n=>({width:n.width,height:n.height,ratio:n.getBoundingClientRect().width/n.getBoundingClientRect().height})));
+  assert.equal(dimensions.length,total);
+  assert.ok(dimensions.every(n=>n.width>0&&n.height>0&&Math.abs(n.ratio-n.width/n.height)<.01));
+  assert.ok(total>=(name==='Vermieter gesamt'?4:2),'Separate PDF pages required');
+ };
+ const snapshotCheck=async()=>page.evaluate(name=>{
+  const record=JSON.parse(localStorage.getItem('nic-settlement-archive-v1')).find(r=>r.tenantName===name);
+  const restore=node=>{
+   if(typeof node==='string')return document.createTextNode(node);
+   const [tag,cls,span,children]=node;
+   const el=document.createElement(tag);el.className=cls;
+   if(span)el.setAttribute('colspan',span);
+   el.append(...children.map(restore));return el;
+  };
+  const report=restore(record.report);
+  const body=report.querySelector('.tenant-content');
+  return {text:body.textContent,tables:body.querySelectorAll('.a4-table').length,distribution:[...body.querySelectorAll('.billing-contact-fields')[1]?.querySelectorAll('dt')||[]].map(n=>n.textContent),letter:record.letter.map(x=>x[1]).join(' ')};
+ },openedName);
 const closeArchived=async()=>{await page.getByRole('button',{name:'Schließen',exact:true}).filter({visible:true}).click();};
-const body=page.locator('.settlement-archive .tenant-content');
+const body={textContent:async()=>(await snapshotCheck()).text};
 assert.deepEqual(unexpectedDialogs, []);
 page.off('dialog', dismissUnexpectedDialog);
 assert.equal(await page.locator('.preview-overlay').isVisible(),false);
@@ -274,8 +304,8 @@ await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
 await openArchived('Anna Test');
 assert.doesNotMatch(await body.textContent(),/Ben|Nur Vermieter/);
-assert.equal(await body.locator('.a4-table').count(),1);
-assert.deepEqual(await body.locator('.billing-contact-fields').nth(1).locator('dt').allTextContents(),
+assert.equal((await snapshotCheck()).tables,1);
+assert.deepEqual((await snapshotCheck()).distribution,
  ['Wohnfläche gesamt','Ihre Wohnfläche','Einheiten gesamt','Ihre Einheit','Miteigentumsanteil gesamt','Ihr Miteigentumsanteil']);
 assert.match(await body.textContent(),/Nachzahlung47,50/);
 await closeArchived();
@@ -323,6 +353,7 @@ async function verifyDownload(tenant, pages) {
  assert.equal(download.suggestedFilename(), 'Betriebskostenabrechnung 2024 – 1 – ' + tenant + ' Test.pdf');
  const pdf = await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await download.path()));
  assert.equal(pdf.getPageCount(), pages);
+  for(const p of pdf.getPages().slice(0,2))assert.deepEqual(p.getSize(),{width:595.28,height:841.89});
 }
 await page.evaluate(() => {
  const layout = document.createElement('style');
@@ -330,14 +361,12 @@ await page.evaluate(() => {
  document.head.append(layout);
 });
 await openArchived('Anna Test');
-const report = page.locator('.settlement-archive .settlement-report');
-for (const [selector, size] of [['h1','31px'],['h2','19px'],['.a4-head p','15px'],['.a4-table th','16px'],['.a4-table td','16px']]) {
- assert.deepEqual(await report.locator(selector).first().evaluate(el => {
-  const {fontSize,fontFamily} = getComputedStyle(el);
-  return [fontSize,fontFamily];
- }), [size,'serif']);
-}
-await closeArchived();
+// Archived PDFs retain the typography used when generated.
+ await page.setViewportSize({width:390,height:844});
+ const mobilePages=await archiveDetail.locator('canvas[aria-label^="PDF-Seite "]').evaluateAll(nodes=>nodes.map(n=>({width:n.getBoundingClientRect().width,ratio:n.getBoundingClientRect().width/n.getBoundingClientRect().height,native:n.width/n.height})));
+ assert.ok(mobilePages.length>=2&&mobilePages.every(n=>n.width<=390&&Math.abs(n.ratio-n.native)<.01));
+ await page.setViewportSize(originalSize);
+ await closeArchived();
 // Editing must load the archived positions, not the current transient form.
 await restoreArchivedDraft();
 await position.locator('.review-note').evaluate(input=>{input.value='Nicht gespeicherte Änderung';});
@@ -398,7 +427,9 @@ if (pdfLibPath) {
   owner.getByRole('button',{name:'Gespeichertes PDF mit Anlagen herunterladen'}).click()
  ]);
  assert.equal(ownerPdf.suggestedFilename(), 'Betriebskostenabrechnung 2024 – 1 – Vermieter gesamt.pdf');
- assert.ok((await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await ownerPdf.path()))).getPageCount() > 0);
+ const ownerDocument=await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await ownerPdf.path()));
+  assert.ok(ownerDocument.getPageCount()>=4);
+  for(const p of ownerDocument.getPages())assert.deepEqual(p.getSize(),{width:595.28,height:841.89});
  const [savedPdf] = await Promise.all([
   page.waitForEvent('download'),
   savedBen.getByRole('button',{name:'Gespeichertes PDF mit Anlagen herunterladen'}).click()
@@ -465,10 +496,9 @@ await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeo
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
  await savedBen.getByRole('button',{name:/Ben Test · Korrigiert V2 · Nicht versendet/}).waitFor();
 }
-await savedBen.getByRole('button',{name:'Vorschau öffnen'}).click();
-await page.locator('.settlement-archive .settlement-letter').waitFor({state:'visible'});
-assert.match(await page.locator('.settlement-archive .settlement-letter').textContent(), /Ben Test/);
-await page.getByRole('button',{name:'Schließen',exact:true}).filter({visible:true}).click();
+await openArchived('Ben Test');
+ assert.match((await snapshotCheck()).letter,/Ben Test/);
+ await page.getByRole('button',{name:'Schließen',exact:true}).filter({visible:true}).click();
 assert.equal(await page.locator('#saveSettlementDraft, #previewReady').count(), 0);
 assert.equal(await page.getByRole('button',{name:'Abrechnung lokal speichern',exact:true}).count(), 0);
 const readDraft = () => page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
