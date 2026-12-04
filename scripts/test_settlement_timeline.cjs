@@ -196,3 +196,15 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  assert.ok(flow.indexOf('await confirmStorage();',flow.indexOf('settlementStorage.setItem(archiveKey'))<flow.indexOf('resetActiveBilling()'));
  console.log('Settlement archive confirmation: delayed response, failed save, retry and account isolation passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+// Optional German hyphenation must never prevent generation or archive persistence.
+{
+ const split=vm.runInNewContext(section('  function germanSyllables(', '  const settlementHeadingParts')+';germanSyllables');
+ const word='Gesamtkosten', correct=()=> 'Gesamt\u00adkosten';
+ for(const module of [null,undefined,{}, {default:{}},{default:{hyphenateSync:()=>{throw Error('offline');}}},{hyphenateSync:()=>42},{hyphenateSync:()=> 'wrong'}]){
+  assert.deepEqual(Array.from(split(module,word)),[word]);
+ }
+ assert.deepEqual(Array.from(split({hyphenateSync:correct},word)),['Gesamt','kosten']);
+ assert.deepEqual(Array.from(split({default:{hyphenateSync:correct}},word)),['Gesamt','kosten']);
+ console.log('German hyphenation: named/default exports, missing library and invalid results safely handled.');
+}

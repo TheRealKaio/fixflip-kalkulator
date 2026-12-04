@@ -240,6 +240,14 @@ Mit freundlichen Grüßen
   const pdfMargins = Object.freeze({horizontal:10, vertical:12});
   const settlementLetterMargins = Object.freeze({left:25, right:20, top:25, bottom:20});
   const settlementPdfLayoutVersion = 3;
+  function germanSyllables(module,word){
+    const api=typeof module?.hyphenateSync==='function'?module:module?.default;
+    if(typeof api?.hyphenateSync!=='function')return [word];
+    try{
+      const result=api.hyphenateSync(word);
+      return typeof result==='string'&&result.replace(/\u00ad/g,'')===word?result.split('\u00ad'):[word];
+    }catch{return [word];}
+  }
   const settlementHeadingParts = Object.freeze({
    Gesamtkosten:['Ge','samt','kos','ten'],
    Gesamtanteil:['Ge','samt','an','teil'],
@@ -5192,7 +5200,7 @@ Mit freundlichen Grüßen
          break;
         }
         const word = pending.map(item => item.value).join('');
-        const syllables = (german ? german.default.hyphenateSync(word) : word).split('\u00ad');
+        const syllables = germanSyllables(german,word);
         function take(count) {
          const left = [], right = [];
          for (const item of pending) {
