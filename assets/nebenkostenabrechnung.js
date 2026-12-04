@@ -1619,6 +1619,10 @@ Mit freundlichen Grüßen
       settlementPayments = previousPayments;
       return false;
      }
+     clearConfirmedBilling();
+     return true;
+    }
+    function clearConfirmedBilling(){
      clearImportTransient();
      byId('wegUploadInput').value = '';
      clearBillingImportDraft();
@@ -1627,7 +1631,23 @@ Mit freundlichen Grüßen
      paymentEditors.clear();
      entryMode = '';
      invalidateWizardSteps(0);
-     return true;
+    }
+    // Keep the form and payments intact until the reset itself is confirmed.
+    async function resetSavedBilling(confirmStorage){
+     const previousPayments=settlementPayments;
+     const previousDraft=settlementStorage.getItem(storageKey);
+     settlementPayments={...previousPayments};
+     const unit=billingUnitRecord();
+     for(const lease of savedLeases)if(lease.unitId===unit?.id)delete settlementPayments[settlementPaymentKey(lease)];
+     try{
+      if(!saveDraft(notes,'',true))throw Error(notes.textContent||'Arbeitsstand konnte nicht gespeichert werden.');
+      await confirmStorage();
+     }catch(error){
+      settlementPayments=previousPayments;
+      if(previousDraft!==null)settlementStorage.setItem(storageKey,previousDraft);
+      throw error;
+     }
+     clearConfirmedBilling();
     }
     function beginBillingIntake() {
      return !ocrRunning && confirmReplaceBilling() && resetActiveBilling();
@@ -5552,7 +5572,11 @@ Mit freundlichen Grüßen
        const previous=next[idx];
        record.attachmentSignature=await pdfAttachmentSignature(record,attachments);
        const unchanged=previous&&settlementContent(previous)===settlementContent(record)&&previous.attachmentSignature===record.attachmentSignature;
-       if(unchanged&&previous.pdfId&&(previous.sentAt||previous.pdfLayoutVersion===settlementPdfLayoutVersion)){next[idx]={...previous,editData:record.editData,editing:false};continue;}
+       if(unchanged&&previous.pdfId&&(previous.sentAt||previous.pdfLayoutVersion===settlementPdfLayoutVersion)){
+        // Never silently reuse an archive entry whose PDF is absent.
+        await archivedPdf(previous);
+        next[idx]={...previous,editData:record.editData,editing:false};continue;
+       }
        if(previous&&settlementSending.has(previous.id)){window.alert('Eine Abrechnung wird gerade versendet. Bitte danach erneut erstellen.');return false;}
        if(previous?.sentAt&&!window.confirm('Die Abrechnung für '+record.tenantName+' wurde bereits versendet. Möchtest du eine Korrektur speichern?'))return false;
        const corrected=!!(previous?.sentAt||previous?.version>0);
@@ -5566,7 +5590,13 @@ Mit freundlichen Grüßen
       button.textContent='Abrechnungen werden gespeichert …';
       assertStorageOwner();
       if((settlementStorage.getItem(archiveKey)||'[]')!==originalArchive)throw Error('Das Archiv wurde zwischenzeitlich geändert. Bitte erneut erstellen.');
-      if(pendingPdfs.length)await settlementPdfTransaction('readwrite',target=>{for(const pdf of pendingPdfs)target.add(pdf);});
+      // Keep requests below the combined upload limit and verify the stored document before publishing its archive reference.
+      for(const entry of pendingPdfs){
+       assertStorageOwner();
+       await settlementPdfTransaction('readwrite',target=>target.add(entry));
+       const storedPdf=await archivedPdf({pdfId:entry.id});
+       if(storedPdf.size!==entry.pdf.size||storedPdf.type!=='application/pdf')throw Error('Gespeichertes PDF konnte nicht bestätigt werden.');
+      }
       assertStorageOwner();
       if((settlementStorage.getItem(archiveKey)||'[]')!==originalArchive)throw Error('Das Archiv wurde zwischenzeitlich geändert. Bitte erneut erstellen.');
       settlementStorage.setItem(archiveKey,JSON.stringify(next));
@@ -5577,8 +5607,8 @@ Mit freundlichen Grüßen
       window.alert('Abrechnungen konnten nicht sicher gespeichert werden. Die Eingaben bleiben erhalten. Bitte erneut versuchen. '+(error.message||''));
       return false;
      }
-     if (!resetActiveBilling()) window.alert('Die Abrechnung ist gespeichert. Der aktive Arbeitsstand konnte nicht zurückgesetzt werden.');
-     else if(store)try{await confirmStorage();}catch(error){window.alert('Die Abrechnung ist gespeichert. Das Zurücksetzen des Arbeitsstands wurde vom Server noch nicht bestätigt. '+(error.message||''));}
+     try{await resetSavedBilling(confirmStorage);}
+     catch(error){window.alert('Die Abrechnung ist gespeichert. Der Arbeitsstand bleibt zur Sicherheit erhalten. '+(error.message||''));renderSettlementList();return false;}
      previewOverlay.classList.remove('open');
      archiveDetail.hidden=true;
      renderSettlementList();

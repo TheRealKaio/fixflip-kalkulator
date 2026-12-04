@@ -193,7 +193,7 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  assert.equal(persisted.values.archive,'next');
  await assert.rejects(confirm(store,'a',()=>store,()=> 'b'),/Benutzerkonto/);
  const flow=section('    async function showYearlyPreview(', '    previewModes.append');
- assert.ok(flow.indexOf('await confirmStorage();',flow.indexOf('settlementStorage.setItem(archiveKey'))<flow.indexOf('resetActiveBilling()'));
+ assert.ok(flow.indexOf('await confirmStorage();',flow.indexOf('settlementStorage.setItem(archiveKey'))<flow.indexOf('await resetSavedBilling(confirmStorage)'));
  console.log('Settlement archive confirmation: delayed response, failed save, retry and account isolation passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 
@@ -208,3 +208,16 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  assert.deepEqual(Array.from(split({default:{hyphenateSync:correct}},word)),['Gesamt','kosten']);
  console.log('German hyphenation: named/default exports, missing library and invalid results safely handled.');
 }
+
+// Confirm reset before clearing visible fields; restore draft/payment state on failure.
+(async()=>{
+ const writes=[];let cleared=0;let fail=true;
+ const ctx=vm.createContext({settlementPayments:{a:42},settlementStorage:{getItem:()=> 'original-draft',setItem:(k,v)=>writes.push([k,v])},storageKey:'draft',billingUnitRecord:()=>({id:'u'}),savedLeases:[{id:'a',unitId:'u'}],settlementPaymentKey:l=>l.id,saveDraft:()=>true,notes:{},clearConfirmedBilling:()=>cleared++});
+ vm.runInContext(section('    async function resetSavedBilling(', '    function beginBillingIntake()'),ctx);
+ const confirm=async()=>{if(fail)throw Error('offline');};
+ await assert.rejects(ctx.resetSavedBilling(confirm),/offline/);
+ assert.equal(cleared,0);assert.equal(ctx.settlementPayments.a,42);assert.deepEqual(writes,[['draft','original-draft']]);
+ fail=false;let release;const pending=ctx.resetSavedBilling(()=>new Promise(r=>release=r));
+ assert.equal(cleared,0);release();await pending;assert.equal(cleared,1);assert.equal(ctx.settlementPayments.a,undefined);
+ console.log('Settlement reset: failed confirmation preserves draft, successful confirmation clears it.');
+})().catch(error=>{console.error(error);process.exitCode=1;});
