@@ -19,6 +19,10 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
    if(u.href==='https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js'){
     return route.fulfill({path:require.resolve('pdf-lib/dist/pdf-lib.min.js'),contentType:'application/javascript'});
    }
+   if(u.href.startsWith('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/')){
+    const dir=path.join(path.dirname(require.resolve('pdfjs-dist/package.json')),'build');
+    return route.fulfill({path:path.join(dir,path.basename(u.pathname)),contentType:'application/javascript',headers:{'access-control-allow-origin':'*'}});
+   }
    if(u.hostname!=='localhost'&&route.request().resourceType()==='script')return route.fulfill({contentType:'application/javascript',body:'',headers:cors});
    if(u.hostname!=='localhost'&&u.searchParams.get('r')==='settings'){
     settingsRequestCount++;
@@ -500,7 +504,13 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      await tenantRow.getByRole('button',{name:'Vorschau öffnen'}).click();
      const detail=module.locator('.settlement-archive').filter({has:page.getByRole('button',{name:'Schließen',exact:true})});
      await detail.waitFor({state:'visible'});
-     assert(await detail.locator('.tenant-doc').isVisible(),'Stored settlement is visible');
+     const pdfPages=detail.locator('canvas[aria-label^="PDF-Seite "]');
+      await pdfPages.first().waitFor({state:'visible',timeout:30000});
+      const pageCount=Number((await pdfPages.first().getAttribute('aria-label')).split(' von ')[1]);
+      assert.ok(pageCount>=2,'Stored settlement must contain separate letter and statement pages');
+      await pdfPages.nth(pageCount-1).waitFor({state:'visible',timeout:30000});
+      assert.equal(await pdfPages.count(),pageCount);
+      assert.ok(await pdfPages.evaluateAll(nodes=>nodes.every(n=>n.width>0&&n.height>0&&Math.abs(n.getBoundingClientRect().width/n.getBoundingClientRect().height-n.width/n.height)<.01)),'Stored PDF is visible and proportionally scaled');
      assert(await detail.evaluate(el=>getComputedStyle(el).position==='static'&&getComputedStyle(el).overflowY==='visible'),'Screen preview grows in the page flow');
      await page.evaluate(()=>{
       const open=window.open.bind(window);
