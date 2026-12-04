@@ -150,6 +150,12 @@
     getItem(key){if(privateSettlementStore)return privateSettlementStore.getItem(key);if(window.NICAccess?.user?.id)throw Error('Persönlicher Speicher noch nicht verfügbar.');return localStorage.getItem(key);},
     setItem(key,value){if(privateSettlementStore)return privateSettlementStore.setItem(key,value);if(window.NICAccess?.user?.id)throw Error('Persönlicher Speicher noch nicht verfügbar.');return localStorage.setItem(key,value);}
   };
+  async function confirmSettlementStorage(store,owner,currentStore,currentOwner){
+    if(!store)return;
+    await store.flush();
+    if(currentStore()!==store||currentOwner()!==owner)throw Error('Benutzerkonto gewechselt.');
+    if(store.unsaved||store.failed)throw Error('Speicherung wurde nicht bestätigt.');
+  }
   function renderStorageStatus(state,error){
     if(!storageNotice?.isConnected)return;
     const message=storageNotice.querySelector('[data-storage-message]');
@@ -5411,7 +5417,13 @@ Mit freundlichen Grüßen
      const editData=archiveEditData(unit);
      for(const record of records)record.editData=editData;
      // Validate all documents before touching the archive. Persist one consistent batch.
+     const store=privateSettlementStore, owner=store?.owner;
+     const confirmStorage=()=>confirmSettlementStorage(store,owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
+     const assertStorageOwner=()=>{if(privateSettlementStore!==store||(store&&window.NICAccess?.user?.id!==owner))throw Error('Benutzerkonto gewechselt.');};
+     const button=byId('showPreview');
      try {
+      await confirmStorage();
+      assertStorageOwner();
       const originalArchive=settlementStorage.getItem(archiveKey)||'[]';
       const stored=JSON.parse(originalArchive);
       const next = [...(Array.isArray(stored)?stored:settlementArchive)];
@@ -5433,12 +5445,22 @@ Mit freundlichen Grüßen
        const saved={...record,editing:false,pdfId,pdfLayoutVersion:settlementPdfLayoutVersion,version:corrected?(Number(previous.version)||0)+1:0,sentAt:null,history:corrected?[...history,priorVersion]:history};
        if(idx<0)next.push(saved);else next[idx]=saved;
       }
-      if(pendingPdfs.length)await settlementPdfTransaction('readwrite',store=>{for(const pdf of pendingPdfs)store.add(pdf);});
+      button.textContent='Abrechnungen werden gespeichert …';
+      assertStorageOwner();
+      if((settlementStorage.getItem(archiveKey)||'[]')!==originalArchive)throw Error('Das Archiv wurde zwischenzeitlich geändert. Bitte erneut erstellen.');
+      if(pendingPdfs.length)await settlementPdfTransaction('readwrite',target=>{for(const pdf of pendingPdfs)target.add(pdf);});
+      assertStorageOwner();
       if((settlementStorage.getItem(archiveKey)||'[]')!==originalArchive)throw Error('Das Archiv wurde zwischenzeitlich geändert. Bitte erneut erstellen.');
       settlementStorage.setItem(archiveKey,JSON.stringify(next));
+      await confirmStorage();
+      assertStorageOwner();
       settlementArchive=next;
-     } catch(error) {window.alert(error.message||'Die Abrechnungen konnten nicht gespeichert werden.');return false;}
-     if (!resetActiveBilling()) window.alert('Die Vorschau ist gespeichert. Der Browser konnte den aktiven Arbeitsstand nicht zurücksetzen.');
+     } catch(error) {
+      window.alert('Abrechnungen konnten nicht sicher gespeichert werden. Die Eingaben bleiben erhalten. Bitte erneut versuchen. '+(error.message||''));
+      return false;
+     }
+     if (!resetActiveBilling()) window.alert('Die Abrechnung ist gespeichert. Der aktive Arbeitsstand konnte nicht zurückgesetzt werden.');
+     else if(store)try{await confirmStorage();}catch(error){window.alert('Die Abrechnung ist gespeichert. Das Zurücksetzen des Arbeitsstands wurde vom Server noch nicht bestätigt. '+(error.message||''));}
      previewOverlay.classList.remove('open');
      archiveDetail.hidden=true;
      renderSettlementList();
@@ -5450,6 +5472,13 @@ Mit freundlichen Grüßen
     previewModes.append(action('Vermietervorschau', () => { landlordMode = true; fillPreview(); }));
     previewModes.firstElementChild.addEventListener('click', () => { landlordMode = false; fillPreview(); });
     async function openSettlementPreview(leaseId) {
+     const button=byId('showPreview');
+     if(button.disabled)return;
+     const originalLabel=button.textContent;
+     button.disabled=true;
+     button.setAttribute('aria-busy','true');
+     button.textContent='Abrechnungen werden erstellt …';
+     try {
      if(!permitSettlement('reports'))return;
      if (!checkWizardInputs(3)) return;
      if (!saveReviewedPositions()) {
@@ -5472,9 +5501,7 @@ Mit freundlichen Grüßen
       button.classList.toggle('active', button.dataset.previewMode === 'tenant');
      });
      if (timeline?.length) {
-      const button=byId('showPreview');if(button.disabled)return;
-      button.disabled=true;
-      try{await showYearlyPreview(timeline);}finally{button.disabled=false;}
+      await showYearlyPreview(timeline);
       return;
      }
      if (timeline === null && !timeReady() && timePeriod() && timeRelevantRows().length) {
@@ -5487,6 +5514,13 @@ Mit freundlichen Grüßen
      setWizardStep(3,true);
      window.alert(timeline ? 'Der Abrechnungszeitraum oder ein gespeichertes Mietverhältnis ist ungültig.'
       : 'Für die ausgewählte Wohnung fehlt ein gespeichertes Mietverhältnis.');
+     } catch(error) {
+      window.alert('Abrechnung konnte nicht erstellt werden. '+(error.message||''));
+     } finally {
+      button.disabled=false;
+      button.removeAttribute('aria-busy');
+      button.textContent=originalLabel;
+     }
     }
     byId('showPreview').addEventListener('click', () => openSettlementPreview());
     function refreshSettlementAccess(){
