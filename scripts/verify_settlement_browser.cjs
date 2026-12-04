@@ -334,8 +334,14 @@ async function verifyPrint(tenant, otherTenant) {
   assert.match(await report.textContent(), /Zwischensumme.*Gesamtsumme/s);
   assert.equal(await report.locator('.a4-table th').first().evaluate(el => getComputedStyle(el).fontSize), '16px');
   assert.match(await report.textContent(), /Abrechnungszeitraum:.*Anzahl Tage: (60|275)/);
-  assert.deepEqual(await report.locator('.a4-table th').allTextContents(),
+  const headers=await report.locator('.a4-table th').allTextContents();
+  assert.deepEqual(headers.map(value=>value.replace(/\u00ad/g,'')),
    ['Position','Hinweis','Schlüssel','Gesamtkosten','Gesamtanteil','Ihr Anteil','Ihr Betrag']);
+  assert.equal(headers[3],'Ge\u00adsamt\u00adkos\u00adten');
+  assert.equal(headers[4],'Ge\u00adsamt\u00adan\u00adteil');
+  assert.ok(await report.locator('.a4-table th').evaluateAll(cells=>cells.every(cell=>cell.lang==='de'&&getComputedStyle(cell).overflowWrap==='normal'&&getComputedStyle(cell).hyphens==='auto')));
+  const letterPrintMargins=await documentPage.evaluate(()=>[...document.styleSheets].flatMap(sheet=>[...sheet.cssRules]).filter(rule=>rule.selectorText==='settlement-letter'&&rule.style?.size).map(rule=>[rule.style.marginTop,rule.style.marginRight,rule.style.marginBottom,rule.style.marginLeft]));
+  assert.deepEqual(letterPrintMargins,[['25mm','20mm','20mm','25mm']]);
   assert.equal(await documentPage.locator('button, #nicContentView, .preview-toolbar').count(), 0);
   const pdf = await documentPage.pdf({preferCSSPageSize:true, displayHeaderFooter:false});
   assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
