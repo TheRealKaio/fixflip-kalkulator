@@ -678,6 +678,32 @@ assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
  assert.ok(photoRows.some(row=>row[3].ocrValues.external&&row[3].ocrValues.share==='200,00'));
  assert.ok(!photoRows.some(row=>/Abrechnungsspitze|Hausgeld-Soll/.test(row[3].ocrValues.name)));
  await photoPage.close();
+ const damagedPage=await browser.newPage();
+ await damagedPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')
+  ? {contentType:'text/javascript; charset=utf-8',body:source}
+  : {contentType:'text/html; charset=utf-8',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+ await damagedPage.addInitScript(()=>{window.nicWegImportEndpoint='/ocr-test';});
+ const damaged=['Einzeljahresabrechnung 2025','Verteilerschlüssel Gesamtverteiler Ihr Anteil Ihr Betrag','Umlagefähige Kosten',
+ 'v 00 Winterdienst m² Wohnfläche ges. 400,00 € : 1000,00 m² X 100,00 = 40,00 €',
+ '80260 0 Beleuchtung m² Wohnfläche ges. 7.581536 1000,00 m² X 100,00 = 42,18 €',
+ 'Kosten umlagefähig 821,80 € 82,18 €',
+ 'Zuführung zur Erhaltungsrücklage','80691 00 _Rücklagezuführung m² Wohnfläche ges. 1000,00 € : 1000,00 m² N 100,00 = 100,00 €',
+ 'Beiträge zur Rücklage 1000,00 € 100,00 €','Abrechnungssumme 1821,80 € 182,18 €'];
+ await damagedPage.route('http://localhost/ocr-test',route=>route.fulfill({json:[{text:damaged}]}));
+ await damagedPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+ await damagedPage.locator('#wegUploadInput').setInputFiles({name:'ocr-fehler-test.jpg',mimeType:'image/jpeg',buffer:Buffer.from('synthetic OCR response')});
+ await damagedPage.getByText('3 Positionen übernommen.',{exact:false}).waitFor({state:'attached',timeout:15000});
+ const damagedDraft=await damagedPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+ const damagedRows=damagedDraft.rows.filter(row=>row[3]?.ocrValues);
+ assert.equal(damagedRows.length,3);
+ const winter=damagedRows.find(row=>row[3].ocrValues.name==='Winterdienst');
+ assert.equal(winter[3].ocrValues.total,'400,00');assert.equal(winter[3].ocrValues.share,'40,00');
+ const light=damagedRows.find(row=>row[3].ocrValues.name==='Beleuchtung');
+ assert.equal(light[3].ocrValues.total,'');assert.equal(light[3].ocrValues.share,'42,18');assert.equal(light[3].ocrValues.uncertainTotal,'7.581536');assert.ok(light[2].includes('money'));
+ const reserve=damagedRows.find(row=>row[3].ocrValues.name==='Zuführung zur Erhaltungsrücklage');
+ assert.equal(reserve[0],'ruecklage');assert.equal(reserve[3].ocrValues.share,'100,00');
+ assert.ok(damagedDraft.ocrImportAudit.phase.includes('Prüfung erforderlich'));
+ await damagedPage.close();
 
 assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
 assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
