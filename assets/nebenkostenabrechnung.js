@@ -2247,6 +2247,7 @@ Mit freundlichen Grüßen
     });
     // Keep the existing positional fields and tenancy slot compatible with saved drafts.
     const companyIndex = contactFields.length + 1;
+    const contactNoteIndex = companyIndex + 1;
     const companyGroup = document.createElement('details');
     companyGroup.className = 'billing-group contact-detail-group';
     companyGroup.innerHTML = `<summary>Firma</summary><div class="form-grid">
@@ -2301,6 +2302,66 @@ Mit freundlichen Grüßen
      <details class="billing-group"><summary>Miete und Vorauszahlungen</summary><div id="tenantRentHistory"></div><div class="field full"><label for="tenantDeposit">Mietkaution (€)</label><input id="tenantDeposit" type="number" min="0" step="0.01" inputmode="decimal"></div></details>
      <details class="billing-group"><summary>Mieterabrechnungen</summary><div id="tenantSettlementHistory"></div></details>`;
     contactCard.append(tenancyPanel);
+    const contactNoteGroup=document.createElement('details');
+    contactNoteGroup.className='billing-group contact-detail-group';
+    contactNoteGroup.innerHTML='<summary>Notiz</summary><div class="field"><label for="contactInternalNote">Interne Notiz</label><textarea id="contactInternalNote" maxlength="200" rows="3" placeholder="Allgemeine Notiz zum Kontakt …"></textarea><span class="muted" id="contactNoteCount">0 / 200 Zeichen</span></div>';
+    const contactDocumentsGroup=document.createElement('details');
+    contactDocumentsGroup.className='billing-group contact-detail-group';
+    contactDocumentsGroup.innerHTML='<summary>Dokumente</summary><div id="contactDocumentList"></div><div class="contact-document-actions"><button type="button" class="btn settlement-highlight" id="contactDocumentUpload">Dokument hochladen</button></div><input type="file" id="contactDocumentFile" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.txt"><p class="muted" id="contactDocumentStatus" role="status"></p>';
+    contactCard.append(contactDocumentsGroup,contactNoteGroup);
+    const contactDocumentList=byId('contactDocumentList'),contactDocumentFile=byId('contactDocumentFile'),contactDocumentUpload=byId('contactDocumentUpload'),contactDocumentStatus=byId('contactDocumentStatus');
+    const contactDocumentMimes={pdf:'application/pdf',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',txt:'text/plain'};
+    let contactDocumentGeneration=0,contactDocumentBusy=false;
+    const contactDocumentTransaction=(mode,op)=>privateDocumentTransaction('contactdocs',mode,op);
+    function contactDocumentScope(index){
+      return index!==null&&contacts[index]&&privateSettlementStore&&window.NICAccess?.user?.id===privateSettlementStore.owner;
+    }
+    async function renderContactDocuments(index){
+      const generation=++contactDocumentGeneration;
+      contactDocumentList.replaceChildren();
+      contactDocumentUpload.disabled=contactDocumentBusy||!contactDocumentScope(index);
+      contactDocumentStatus.textContent='';
+      if(!contactDocumentScope(index)){contactDocumentStatus.textContent='Bitte zuerst anmelden und den Kontakt speichern.';return;}
+      try{
+        const records=(await contactDocumentTransaction('readonly',store=>store.getAll())).filter(r=>r.contactId===String(index));
+        if(generation!==contactDocumentGeneration)return;
+        if(!records.length)contactDocumentList.textContent='Keine Dokumente hinterlegt.';
+        for(const record of records){
+          const row=document.createElement('div');row.className='contact-row';
+          const link=action(record.name+' · '+new Date(record.createdAt).toLocaleDateString('de-DE'),()=>{
+            if(!permitSettlement('download')||!contactDocumentScope(index)||editingContact!==index)return;
+            const url=URL.createObjectURL(record.blob),a=document.createElement('a');a.href=url;a.download=record.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+          });link.className='contact-edit';row.append(link);
+          row.append(recordRemoveButton(record.name,async()=>{
+            if(!contactDocumentScope(index)||editingContact!==index||contactDocumentBusy||!window.confirm('Dokument wirklich löschen?'))return;
+            contactDocumentBusy=true;contactDocumentUpload.disabled=true;
+            try{await contactDocumentTransaction('readwrite',store=>store.delete(record.id));}
+            catch{window.alert('Dokument konnte nicht gelöscht werden.');}
+            finally{contactDocumentBusy=false;void renderContactDocuments(editingContact);}
+          }));contactDocumentList.append(row);
+        }
+      }catch{if(generation===contactDocumentGeneration)contactDocumentStatus.textContent='Dokumente konnten nicht geladen werden.';}
+    }
+    contactDocumentsGroup.addEventListener('toggle',()=>{if(contactDocumentsGroup.open)void renderContactDocuments(editingContact);});
+    contactDocumentUpload.addEventListener('click',()=>{if(contactDocumentScope(editingContact)&&!contactDocumentBusy)contactDocumentFile.click();});
+    contactDocumentFile.addEventListener('change',async()=>{
+      const file=contactDocumentFile.files[0],index=editingContact,store=privateSettlementStore;contactDocumentFile.value='';
+      if(!file||!contactDocumentScope(index)||contactDocumentBusy)return;
+      const mime=contactDocumentMimes[file.name.split('.').pop().toLowerCase()];
+      if(!mime||!file.size||file.size>12000000){contactDocumentStatus.textContent='Ungültige Datei oder größer als 12 MB.';return;}
+      contactDocumentBusy=true;contactDocumentUpload.disabled=true;contactDocumentStatus.textContent='Dokument wird gespeichert …';
+      try{
+        await store.flush();
+        if(store!==privateSettlementStore||!contactDocumentScope(index)||editingContact!==index)throw Error('Kontakt gewechselt.');
+        const record={id:modelId(),contactId:String(index),name:file.name,createdAt:new Date().toISOString(),blob:file.slice(0,file.size,mime)};
+        await contactDocumentTransaction('readwrite',db=>db.add(record));
+        contactDocumentBusy=false;await renderContactDocuments(editingContact);
+      }catch(e){contactDocumentStatus.textContent=e.message||'Dokument konnte nicht gespeichert werden.';}
+      finally{contactDocumentBusy=false;contactDocumentUpload.disabled=!contactDocumentScope(editingContact);}
+    });
+    const contactInternalNote=byId('contactInternalNote');
+    const updateNoteCount=()=>{byId('contactNoteCount').textContent=contactInternalNote.value.length+' / 200 Zeichen';};
+    contactInternalNote.addEventListener('input',updateNoteCount);
     const tenantStart = byId('tenantStart');
     const tenantEnd = byId('tenantEnd');
     const rentHistory = byId('tenantRentHistory');
@@ -2770,6 +2831,11 @@ Mit freundlichen Grüßen
      contactFields.forEach((field, i) => { field.value = contact?.[i] ?? ''; });
      companyFields.forEach(field => { field.value = contact?.[companyIndex]?.[field.name] ?? ''; });
      companyGroup.open = false;
+     contactNoteGroup.open=false;
+     contactDocumentsGroup.open=false;
+     contactDocumentGeneration++;contactDocumentList.replaceChildren();contactDocumentUpload.disabled=true;contactDocumentStatus.textContent='';
+     contactInternalNote.value=typeof contact?.[contactNoteIndex]==='string'?contact[contactNoteIndex].slice(0,200):'';
+     updateNoteCount();
      tenantStart.value = tenancy?.start ?? '';
      tenantEnd.value = tenancy?.end ?? '';
      tenantDeposit.value = tenancy?.deposit === undefined || tenancy.deposit === '' ? '' : Number(tenancy.deposit).toFixed(2);
@@ -2835,6 +2901,7 @@ Mit freundlichen Grüßen
       contact.push(tenancy);
      }
      if (Object.values(company).some(Boolean)) contact[companyIndex] = company;
+     if(contactInternalNote.value.trim())contact[contactNoteIndex]=contactInternalNote.value.slice(0,200);
      const index = editingContact ?? contacts.length;
      const previous=contacts,previousLeases=savedLeases,linked=savedLeases.filter(x=>String(x.tenantId)===String(index));
      if(linked.length>1){contactStatus.textContent='Mehrere Mietverhältnisse vorhanden. Mietdaten bitte nicht über den Kontakt überschreiben.';return;}
@@ -2894,7 +2961,7 @@ Mit freundlichen Grüßen
      for(const [id,value] of Object.entries(previous.fields))if(byId(id))byId(id).value=value;
      return false;
     }
-    function deleteContact(index, name) {
+    async function deleteContact(index, name) {
      const key=String(index);
      const landlordObjects=new Set(savedObjects.filter(o=>String(o.fields.objectLandlord)===key).map(o=>o.id));
      const blocked=activeArchiveMatches(r=>String(r.tenantId)===key||landlordObjects.has(r.objectId));
@@ -2908,6 +2975,7 @@ Mit freundlichen Grüßen
      savedObjects=savedObjects.map(o=>({...o,fields:{...o.fields,...(String(o.fields.objectLandlord)===key?{objectLandlord:''}:{}),...(String(o.fields.objectManager)===key?{objectManager:''}:{})}}));
      for(const [id] of contactSelections){const field=byId(id);if(field.value===key)field.value='';}
      if(!commitMasterDeletion(previous,contactStatus))return;
+     if(privateSettlementStore){try{await privateSettlementStore.flush();const docs=(await contactDocumentTransaction('readonly',db=>db.getAll())).filter(r=>r.contactId===key);if(docs.length)await contactDocumentTransaction('readwrite',db=>{let req;for(const doc of docs)req=db.delete(doc.id);return req;});}catch{window.alert('Kontakt gelöscht, Dokumentenbereinigung konnte nicht bestätigt werden.');}}
      if(editingContact===index){openContact();toggleContactEntry(false);}
      updateContacts();renderContacts();renderUnits();renderBillingContacts();refreshPositionAllocations();byId('addContact').focus();
     }
@@ -6636,7 +6704,16 @@ Mit freundlichen Grüßen
       @container(max-width:850px){.billing-object-row-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
       @media(max-width:700px) and (orientation:portrait){.billing-object-row-4{grid-template-columns:minmax(0,1fr)}}
       .billing-object-row .field{min-width:0}
-      .billing-object-row input,.billing-object-row select{width:100%;min-width:0}
+      .billing-object-row input,.billing-object-row select{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+      .billing-object-row:has(#wizardFrom){gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+      .billing-object-row input[type=date]{display:block;-webkit-appearance:none;appearance:none;min-inline-size:0;max-inline-size:100%}
+      .billing-object-row input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0}
+      @container(max-width:520px){.billing-object-row:has(#wizardFrom){grid-template-columns:minmax(0,1fr)}}
+      @media(max-width:700px) and (orientation:portrait){.billing-object-row:has(#wizardFrom){grid-template-columns:minmax(0,1fr)}}
+      .contact-document-actions{display:flex;flex-wrap:wrap;gap:12px;margin-block:12px;min-width:0}
+      .contact-document-actions .btn{max-width:100%;min-width:0;white-space:normal}
+      @media(max-width:700px) and (orientation:portrait){.contact-document-actions .btn{width:100%}}
+      #contactInternalNote{width:100%;max-width:100%;min-width:0;box-sizing:border-box;resize:vertical;font:inherit}
       #objectDetailPanel .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
       #objectDetailPanel .object-contact-first{grid-column:1}
       #objectDetailPanel .field{min-width:0}
