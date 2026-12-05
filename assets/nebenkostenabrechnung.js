@@ -764,7 +764,7 @@ Mit freundlichen Grüßen
      if (Array.isArray(records)) for (const record of records) {
       const section = standardSections.find(item => item.id === record?.category);
       if (!section || typeof record.label !== 'string' || !record.label.trim() ||
-          !['Wohnfläche','Wohneinheit','MEA','Verbrauch','Direktzuordnung','Externe Abrechnung','Objektfläche','Objektfläche der Verwaltungseinheit','Personenanzahl','Personentage','Stellplätze'].includes(record.key)) continue;
+          !['Wohnfläche','Wohneinheit','MEA','Verbrauch','Direktzuordnung','Objektfläche','Objektfläche der Verwaltungseinheit','Personenanzahl','Personentage','Stellplätze'].includes(record.key)) continue;
       const label = record.label.trim();
       if (section.positions.some(name => name.toLocaleLowerCase('de') === label.toLocaleLowerCase('de'))) continue;
       section.positions.push(label);
@@ -964,7 +964,7 @@ Mit freundlichen Grüßen
     function germanMoney(value){return Number(value||0).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' €'}
     function reviewRows(){return [...root.querySelectorAll('#unitReviewTable tbody tr.review-position-row')]}
     function recalculateReviewRow(row){
-     if(resolvedAllocationKey(row)==='Externe Abrechnung'){delete row.querySelector('.review-result').dataset.calculated;return;}
+     if(isDirectImported(row)){delete row.querySelector('.review-result').dataset.calculated;return;}
      const amount=parseGermanNumber(row.querySelector('.review-money')?.value);
      const base=parseGermanNumber(row.querySelector('.review-base')?.value);
      const share=parseGermanNumber(row.querySelector('.review-share')?.value);
@@ -1392,7 +1392,7 @@ Mit freundlichen Grüßen
      const originalName=cells.name.trim(),sourceKey=cells.key.trim(),n=ocrNorm(sourceKey);
      if(!/^\p{L}{4}/u.test(originalName)||!/^[\p{L}\p{N}\p{M} .,/&()+–—-]+$/u.test(originalName))return null;
      const external=/^(?:lt|it|t)?abrg(?:ista|kalo|techem|brunata)$|^abrechnung(?:ista|kalo|techem|brunata)$/.test(n)||ocrKeyRole(sourceKey)==='external';
-     const key=external?'Externe Abrechnung':/^wohnf(?:l)?ache(?:hs|haus)?[0-9]*$/.test(n)?'Wohnfläche':/^mea(?:tiefgarage)?$/.test(n)?'MEA':/^einheit(?:en)?$/.test(n)?'Wohneinheit':n==='kostensondereigentum'?'Direktzuordnung':ocrKeyRole(sourceKey);
+     const key=external?'Direktzuordnung':/^wohnf(?:l)?ache(?:hs|haus)?[0-9]*$/.test(n)?'Wohnfläche':/^mea(?:tiefgarage)?$/.test(n)?'MEA':/^einheit(?:en)?$/.test(n)?'Wohneinheit':n==='kostensondereigentum'?'Direktzuordnung':ocrKeyRole(sourceKey);
      const scoped=/^(?:wohnf(?:l)?ache(?:hs|haus)\d|meatiefgarage)/.test(n);
      const part=cells.part.includes(',')?cells.part:/^\d+\.\d{4}$/.test(cells.part)?cells.part.replace('.',','):cells.part;
      const share=cells.share.includes(',')?cells.share.replace('−','-'):'';
@@ -1533,7 +1533,7 @@ Mit freundlichen Grüßen
       const explicitKey=namePart.match(/\s+(?:(?:m[²2?]\s*)?Wohnfläche\s+(?:ges\.?|gesamt|\d+)|(?:Abrechnung\s+(?:Kalo|ista|Techem|Brunata)|Externe\s+(?:Heizkosten)?abrechnung)|Mahngebühren|Wohneinheiten)\s*$/iu);
       const sourceKey=explicitKey?.[0].trim()||'';
       const external=ocrKeyRole(sourceKey)==='external';
-      const key=(external?'Externe Abrechnung':ocrKeyRole(sourceKey)||detectKey(sourceKey)||detectKey(namePart)||detectKey(distribution))||(/\s+m[?²2]\s*$/iu.test(namePart)?'Wohnfläche':'');
+      const key=(external?'Direktzuordnung':ocrKeyRole(sourceKey)||detectKey(sourceKey)||detectKey(namePart)||detectKey(distribution))||(/\s+m[?²2]\s*$/iu.test(namePart)?'Wohnfläche':'');
       // Remove an allocation-key column at the end of the name, not words inside the actual description.
       let name=cleanWegPositionName((explicitKey?namePart.slice(0,explicitKey.index):namePart).replace(/\s+Objektfl(?:äche|aeche)\s+(?:(?:der\s+)?Verwaltungseinheit|gesamt)\s*$/iu,'').replace(/\s+m[?²2]\s*$/iu,'').replace(/\s+(?:m[²2^]+\s+)?Wohnfläche\s+ges\.?\s*$/i,'').replace(/\s+(?:MEA|Miteigentumsanteil(?:e|en)?|Wohnfl(?:äche|aeche|\.?)|Nutzfläche|Objektfläche|Gesamtfläche|Personentage|Personenanzahl|Personen|Stellplätze|Stellplatz|Garagen|Wohneinheit(?:en)?|Einheit(?:en)?|Verbrauch|Direktzuordnung|m²)\s*$/iu,''));
       const originalName=(explicitKey?namePart.slice(0,explicitKey.index):namePart).trim();
@@ -1861,7 +1861,7 @@ Mit freundlichen Grüßen
       const originalName=cells[1],name=validateWegPositionName(originalName,block);
       if(!name){issues.push('Kostenbezeichnung nicht eindeutig: '+cells[0]);continue;}
       const sourceKey=cells[2],keyRole=ocrKeyRole(sourceKey),external=keyRole==='external';
-      const key=external?'Externe Abrechnung':keyRole;
+      const key=external?'Direktzuordnung':keyRole;
       const total=read(g.cells[3],money),share=read(g.cells[6],money),base=read(g.cells[4],numeric),part=read(g.cells[5],numeric);
       const unresolved=total===null||share===null&&cells[6].replace(/[€\s]/g,'')!==''||base===null&&!!cells[4].replace(/[€:\s]/g,'')||part===null&&!!cells[5].replace(/[€=\s]/g,'');
       if(unresolved)issues.push('Zellen prüfen: '+cells[0]+' '+name);
@@ -2170,7 +2170,7 @@ Mit freundlichen Grüßen
        const conflict=manual&&item.key&&selectedObject.allocationMapping[mapKey]!==item.key;
        const uncertain=ambiguous.has(mapKey);
        if(selectedObject&&objectKeyFields.has(mapKey)&&allocationKeys.includes(item.key)&&!manual&&!uncertain&&!item.scoped&&!item.external){selectedObject.allocationMapping[mapKey]=item.key;selectedObject.allocationSources[mapKey]='ocr';}
-       const effective=item.external?'Externe Abrechnung':manual?selectedObject.allocationMapping[mapKey]:(!uncertain&&item.key)||selectedObject?.allocationMapping?.[mapKey]||defaultObjectKeys.get(mapKey)||'';
+       const effective=item.external?'Direktzuordnung':manual?selectedObject.allocationMapping[mapKey]:(!uncertain&&item.key)||selectedObject?.allocationMapping?.[mapKey]||defaultObjectKeys.get(mapKey)||'';
        const keyField=row.querySelector('.review-key');keyField.value=effective||'Objektvorgabe';
        const keyConflict=conflict||uncertain||(!item.external&&!!effective&&effective!==item.key);
        const reviewNeeded=keyConflict||item.unresolved;
@@ -2187,7 +2187,7 @@ Mit freundlichen Grüßen
         if(item.external&&['base','share'].includes(field))continue;
         if (!value || (reviewNeeded && field!=='key')) flagReviewField(row.querySelector('.review-' + field));
        }
-       if(item.external){row.querySelector('.review-note').value=(item.sourceKey||'Externe Abrechnung').slice(0,20);applyPositionAllocation(row);}
+       if(item.external){row.dataset.directImported='true';row.querySelector('.review-note').value=(item.sourceKey||'Externe Abrechnung').slice(0,20);applyPositionAllocation(row);}
        imported++;
       }
       importStatus.textContent='Beträge und Belegsummen werden abgeglichen …';
@@ -2579,7 +2579,8 @@ Mit freundlichen Grüßen
     }
     function restorePositionRow(block, values, flagged = [], timing = {}, normalizeNote = false) {
      const row = insertPosition(block, '');
-     positionFields.forEach((name,i)=>row.querySelector('.review-'+name).value=values[i]);
+     positionFields.forEach((name,i)=>row.querySelector('.review-'+name).value=name==='key'&&values[i]==='Externe Abrechnung'?'Direktzuordnung':values[i]);
+     if(values[1]==='Externe Abrechnung')row.dataset.directImported='true';
      for(const n of ['base','share']){
       const field=row.querySelector('.review-'+n);
       if(timing.autoFields?.includes(n))field.dataset.autoValue=field.value;
@@ -2588,6 +2589,7 @@ Mit freundlichen Grüßen
      if(timing.calculated)row.querySelector('.review-result').dataset.calculated='true';
      row.dataset.timeBasis=timing.basis||'';row.dataset.timeMethod=timing.method||'';
      if(timing.meter)row.dataset.meter=JSON.stringify(timing.meter);
+     if(timing.directImported)row.dataset.directImported='true';
      if(typeof timing.externalTarget==='string')row.dataset.externalTarget=timing.externalTarget;
      row.querySelector('.review-note').value=normalizeNote?(typeof timing.note==='string'?timing.note.slice(0,500):''):(timing.note||'');
      if(timing.ocrOriginal){
@@ -2598,7 +2600,7 @@ Mit freundlichen Grüßen
       attachWegLabelReview(row);
      }
      for(const field of flagged)if(positionFields.includes(field))flagReviewField(row.querySelector('.review-'+field));
-     if(resolvedAllocationKey(row)==='Externe Abrechnung')applyPositionAllocation(row);
+     if(isDirectImported(row))applyPositionAllocation(row);
     }
     function editArchivedSettlement(record) {
      if(!permitSettlement('billing'))return;
@@ -3214,19 +3216,20 @@ Mit freundlichen Grüßen
      const name=row.querySelector('.review-position').value,raw=row.querySelector('.review-result').value;
      const object=objectByName(byId('objectName').value),key=row.dataset.category+'|'+normalizedLabel(name);
      const allocationKey = resolvedAllocationKey(row);
-     if(allocationKey==='Externe Abrechnung'){const target=byId('tenantContact').value;const expected=externalManualTarget();return {method:'review',amount:period&&validAllocatedPosition(row)&&target!==''&&row.dataset.externalTarget===expected?parseGermanNumber(raw):null,factor:period&&row.dataset.externalTarget===expected?1:null};}
+     
      const areaHeatingCosts = /^Wohnfläche(?:\s+mit\s+WW)?$/i.test(allocationKey.trim()) &&
       defaultTimeMethod(name) === 'review';
      const objectMethod = object?.timeMapping?.[key];
-     const defaultMethod = allocationKey === 'Verbrauch' ? 'meter'
+     const defaultMethod = isDirectImported(row) ? directDefaultTimeMethod(name) : allocationKey === 'Verbrauch' ? 'meter'
       : areaHeatingCosts ? 'days'
       : defaultTimeMethod(name);
-     const method = row.dataset.timeMethod || (areaHeatingCosts && objectMethod === 'review' ? defaultMethod : objectMethod || defaultMethod);
+     const method = row.dataset.timeMethod || (isDirectImported(row)?defaultMethod:(areaHeatingCosts && objectMethod === 'review' ? defaultMethod : objectMethod || defaultMethod));
      if(!validAllocatedPosition(row))return {method,amount:null,factor:null};
      const amount=parseGermanNumber(raw);
      if(!period)return {method,amount:null,factor:null};
+     if(isDirectImported(row)&&row.dataset.externalTarget)return row.dataset.externalTarget===externalManualTarget()?{method,amount,factor:1}:{method,amount:null,factor:null};
      if(!period.partial||row.dataset.timeBasis==='tenant')return {method,amount,factor:1};
-     if(row.dataset.timeBasis!=='unit'||method==='meter'||method==='review')return {method,amount:null,factor:null};
+     if((row.dataset.timeBasis!=='unit'&&!isDirectImported(row))||method==='meter'||method==='review')return {method,amount:null,factor:null};
      const factor=method==='gtz'?period.gtzFactor:period.dayFactor;
      return {method,amount:Math.round(amount*factor*100)/100,factor};
     }
@@ -3239,16 +3242,23 @@ Mit freundlichen Grüßen
      const p = timePeriod();
      return billingTimeline() === null && !!p && timeRelevantRows().every(r=>timeRow(r,p).amount!==null);
     }
+    function directDefaultTimeMethod(name){return /heiz|warmwasser/.test(normalizedLabel(name))?'review':'days';}
     function externalManualTarget(){return JSON.stringify([byId('objectName').value,byId('reviewUnit').value,byId('wizardFrom').value,byId('wizardTo').value,byId('tenantContact').value,byId('tenantFrom').value,byId('tenantTo').value]);}
     function externalSegmentTarget(segment){return meterSegmentKey(segment);}
-    function renderExternalAssignments(panel,timeline,updateSummary){
-     for(const row of timeRelevantRows().filter(r=>resolvedAllocationKey(r)==='Externe Abrechnung')){
-      const label=document.createElement('label');label.className='field';label.textContent=row.querySelector('.review-position').value+' · Extern ermittelten Betrag zuordnen';
-      const select=document.createElement('select');select.setAttribute('aria-label',label.textContent);select.add(new Option('Bitte zuordnen',''));
-      if(timeline){for(const segment of timeline)select.add(new Option(segmentLabel(segment),externalSegmentTarget(segment)));}
-      else if(byId('tenantContact').value!=='')select.add(new Option(tenantLabel(byId('tenantContact').value),externalManualTarget()));
-      select.value=row.dataset.externalTarget||'';label.append(select);panel.append(label);
-      select.addEventListener('change',()=>{const previous=row.dataset.externalTarget||'';row.dataset.externalTarget=select.value;const status=document.createElement('span');if(!saveDraft(status,'')){row.dataset.externalTarget=previous;select.value=previous;window.alert(status.textContent);}updateSummary();});
+    function renderDirectAssignments(panel,timeline,updateSummary){
+     for(const row of timeRelevantRows().filter(isDirectImported)){
+      const label=document.createElement('label');label.className='field';label.textContent=row.querySelector('.review-position').value+' · Zeitliche Zuordnung';
+      const select=document.createElement('select');select.setAttribute('aria-label',label.textContent);
+      const name=row.querySelector('.review-position').value;
+      select.add(new Option('Automatisch / Grundlage prüfen',''));
+      select.add(new Option('Wohnungsbetrag nach Kalendertagen','method:days'));
+      if(/heiz|warmwasser/i.test(name))select.add(new Option('Wohnungsbetrag nach Gradtagszahlen (nur geeignete Heizkosten)','method:gtz'));
+      if(timeline){for(const segment of timeline)select.add(new Option('Bereits personenbezogen: '+segmentLabel(segment),'target:'+externalSegmentTarget(segment)));}
+      else if(byId('tenantContact').value!=='')select.add(new Option('Bereits personenbezogen: '+tenantLabel(byId('tenantContact').value),'target:'+externalManualTarget()));
+      select.value=row.dataset.externalTarget?'target:'+row.dataset.externalTarget:row.dataset.timeMethod?'method:'+row.dataset.timeMethod:'';
+      label.append(select);panel.append(label);
+      if(/heiz|warmwasser/i.test(name)){const hint=document.createElement('p');hint.className='muted';hint.textContent='Bei Mieterwechsel bitte die detaillierte Heizkostenabrechnung prüfen. Gradtagszahlen nicht pauschal für zusammengefasste Heiz- und Warmwasserkosten verwenden.';panel.append(hint);}
+      select.addEventListener('change',()=>{const oldTarget=row.dataset.externalTarget||'',oldMethod=row.dataset.timeMethod||'';row.dataset.externalTarget=select.value.startsWith('target:')?select.value.slice(7):'';row.dataset.timeMethod=select.value.startsWith('method:')?select.value.slice(7):'';const status=document.createElement('span');if(!saveDraft(status,'')){row.dataset.externalTarget=oldTarget;row.dataset.timeMethod=oldMethod;select.value=oldTarget?'target:'+oldTarget:oldMethod?'method:'+oldMethod:'';window.alert(status.textContent);}updateSummary();});
      }
     }
     function renderTimeDistribution(){
@@ -3279,7 +3289,7 @@ Mit freundlichen Grüßen
        panel.append(heading);
       }
       panel.append(table);
-      renderExternalAssignments(panel,timeline,updateSummary);
+      renderDirectAssignments(panel,timeline,updateSummary);
       updateSummary();
       if (timeline) {
        renderMeterReadings(panel, timeline, updateSummary);
@@ -3295,7 +3305,7 @@ Mit freundlichen Grüßen
      if(!p.partial){info.textContent='Mietzeitraum entspricht der Abrechnungsperiode. Keine zeitliche Kürzung.';return;}
      info.textContent=p.days+' von '+p.total+' Tagen · Bitte je Position bestätigen, ob der Betrag für die gesamte Abrechnungsperiode der Wohnung oder bereits für den Mieter gilt.';
      for(const row of timeRelevantRows()){
-      if(resolvedAllocationKey(row)==='Externe Abrechnung')continue;
+      if(isDirectImported(row))continue;
       const line=document.createElement('div');line.className='form-grid';line.style.marginBottom='12px';
       const title=document.createElement('strong');title.className='full';title.textContent=row.querySelector('.review-position').value;line.append(title);
       const basis=document.createElement('select');basis.setAttribute('aria-label','Betragsgrundlage '+title.textContent);
@@ -3312,7 +3322,7 @@ Mit freundlichen Grüßen
      }
     }
     const mappingSources=new Map(),mappingTouched=new Set(),mappingGroups=new Map();
-    const allocationKeys=['Wohnfläche','Wohneinheit','MEA','Verbrauch','Direktzuordnung','Externe Abrechnung','Objektfläche','Objektfläche der Verwaltungseinheit','Personenanzahl','Personentage','Stellplätze'];
+    const allocationKeys=['Wohnfläche','Wohneinheit','MEA','Verbrauch','Direktzuordnung','Objektfläche','Objektfläche der Verwaltungseinheit','Personenanzahl','Personentage','Stellplätze'];
     function allocationKeyLabel(key) {
      if (key === 'Wohneinheit') return 'Gleicher Anteil je Einheit';
      if (key === 'Objektfläche') return 'Objektfläche gesamt';
@@ -3399,7 +3409,7 @@ Mit freundlichen Grüßen
     function defaultMappings(){return Object.fromEntries(defaultObjectKeys);}
     function repairAllocationDefaults(object){
      const mapping=object.allocationMapping||{},sources=object.allocationSources||{};
-     for(const [key,value] of defaultObjectKeys){if(!allocationKeys.includes(mapping[key])){mapping[key]=value;delete sources[key];}}
+     for(const [key,value] of defaultObjectKeys){if(mapping[key]==='Externe Abrechnung')mapping[key]='Direktzuordnung';if(!allocationKeys.includes(mapping[key])){mapping[key]=value;delete sources[key];}}
      object.allocationMapping=mapping;object.allocationSources=sources;
     }
     function loadObjectMappings(){
@@ -3514,12 +3524,13 @@ Mit freundlichen Grüßen
      const mapKey = row.dataset.category + '|' + normalizedLabel(row.querySelector('.review-position').value);
      return object?.allocationMapping?.[mapKey] ?? defaultObjectKeys.get(mapKey) ?? '';
     }
+    function isDirectImported(row){return resolvedAllocationKey(row)==='Direktzuordnung'&&(row.dataset.directImported==='true'||(()=>{try{return JSON.parse(row.dataset.ocrValues||'null')?.external===true;}catch{return false;}})());}
     function applyPositionAllocation(row,keyChanged=false){
      const key = resolvedAllocationKey(row);
-     const external=key==='Externe Abrechnung';
+     const external=isDirectImported(row);
      for(const name of ['base','share']){const field=row.querySelector('.review-'+name);field.disabled=external;if(external){field.value='';delete field.dataset.autoValue;delete field.dataset.manualValue;field.removeAttribute('aria-invalid');field.closest('td')?.querySelector('.confirm-review-field')?.remove();}}
      if(external){delete row.querySelector('.review-result').dataset.calculated;return;}
-     if(keyChanged)delete row.dataset.externalTarget;
+     if(keyChanged){delete row.dataset.externalTarget;delete row.dataset.timeMethod;}
      const values=allocationValues(key);
      ['base','share'].forEach((name,i)=>{
       const field=row.querySelector('.review-'+name);
@@ -3983,7 +3994,7 @@ Mit freundlichen Grüßen
        modelVersion:2, ocrImportAudit:resetBilling?null:ocrImportAudit, objects:savedObjects, leases:savedLeases, settlementPayments, manualTemplatePrepared: !resetBilling && manualTemplatePrepared,
        fields: Object.fromEntries(draftFields.filter(field=>!field.id.startsWith('objectPositionKey') && (!resetBilling || !field.closest('#abrechnung'))).map(field => [field.id, field.value])),
        references: resetBilling ? {} : Object.fromEntries(Object.entries(balanceFields).map(([key, fields]) => [key, fields.map(field => field.input.value)])),
-       contacts, units: savedUnits, rows: resetBilling ? [] : reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),externalTarget:row.dataset.externalTarget||'',ocrOriginal:row.dataset.ocrOriginal||'',ocrInitial:row.dataset.ocrInitial||'',ocrValues:JSON.parse(row.dataset.ocrValues||'null'),note:row.querySelector('.review-note').value.trim(),autoFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.autoValue!==undefined),manualFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.manualValue),calculated:row.querySelector('.review-result').dataset.calculated==='true'}])
+       contacts, units: savedUnits, rows: resetBilling ? [] : reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),externalTarget:row.dataset.externalTarget||'',directImported:row.dataset.directImported==='true',ocrOriginal:row.dataset.ocrOriginal||'',ocrInitial:row.dataset.ocrInitial||'',ocrValues:JSON.parse(row.dataset.ocrValues||'null'),note:row.querySelector('.review-note').value.trim(),autoFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.autoValue!==undefined),manualFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.manualValue),calculated:row.querySelector('.review-result').dataset.calculated==='true'}])
       }));
       status.textContent = privateSettlementStore?(message?'Änderung übernommen – Serverbestätigung beachten.':''):message;
       return true;
@@ -4979,14 +4990,17 @@ Mit freundlichen Grüßen
      return timeRelevantRows().map(row => {
       const [name, key, total, base, part, raw] = valuesOf(row);
       const method = timeRow(row, null).method;
-      if(resolvedAllocationKey(row)==='Externe Abrechnung'){
-       const selected=timeline.findIndex(segment=>externalSegmentTarget(segment)===row.dataset.externalTarget);
-       const sole=timeline.length===1&&timeline[0].lease?0:-1;
-       const target=selected>=0?selected:!row.dataset.externalTarget?sole:-1;
-       const amount=Math.round(parseGermanNumber(raw)*100);
-       const shares=validAllocatedPosition(row)&&Number.isSafeInteger(amount)&&target>=0?timeline.map((segment,i)=>i===target?amount:0):null;
-       return {name,key:'Externe Abrechnung',total,base:'',part:'',method,shares,note:row.querySelector('.review-note').value.trim(),issue:'Externen Betrag dem passenden Mietverhältnis oder Leerstand zuordnen'};
-      }
+      if(isDirectImported(row)){
+        const selected=timeline.findIndex(segment=>externalSegmentTarget(segment)===row.dataset.externalTarget);
+        const amount=Math.round(parseGermanNumber(raw)*100);
+        let shares=null;
+        if(validAllocatedPosition(row)&&Number.isSafeInteger(amount)){
+         if(row.dataset.externalTarget){if(selected>=0)shares=timeline.map((segment,i)=>i===selected?amount:0);}
+         else if(timeline.length===1)shares=[amount];
+         else if(method==='days'||method==='gtz')shares=allocateTimelineAmount(amount,timeline.map(segment=>method==='gtz'?gtzWeight(segment.start,segment.end):segment.end-segment.start+1));
+        }
+        return {name,key:'Direktzuordnung',total,base:'',part:'',method,shares,note:row.querySelector('.review-note').value.trim(),issue:'Zeitliche Zuordnung bzw. personenbezogene Heizkostenabrechnung prüfen'};
+       }
       const tenantAmount = row.dataset.timeBasis === 'tenant';
       const valid = validAllocatedPosition(row);
       const eligible = !(timeline.length > 1 && (method === 'review' || /^Personen(?:anzahl|tage)$/.test(resolvedAllocationKey(row))));
