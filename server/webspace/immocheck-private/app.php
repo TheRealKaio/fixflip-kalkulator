@@ -248,7 +248,7 @@ function nic_write_private_documents(PDO $db,string $owner,array $operations,?st
     $keyValid=static fn($key)=>is_string($key)&&preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$key);
             foreach($operations as $op){
                 $kind=$fixedKind??($op['kind']??null);
-                if(!in_array($kind,['logos','attachments','pdfs'],true))throw new InvalidArgumentException('Ungültiger Dokumentenbereich.');
+                if(!in_array($kind,['logos','attachments','pdfs','contactdocs'],true))throw new InvalidArgumentException('Ungültiger Dokumentenbereich.');
                 if(!is_array($op)||!$keyValid($op['key']??null)||!in_array($op['action']??null,['put','add','delete'],true))throw new InvalidArgumentException('Ungültiger Dokumentenvorgang.');
                 $key=$op['key'];
                 if($op['action']==='delete'){nic_query($db,'DELETE FROM nic_user_documents WHERE user_id=? AND kind=? AND document_key=?',[$owner,$kind,$key]);continue;}
@@ -257,7 +257,18 @@ function nic_write_private_documents(PDO $db,string $owner,array $operations,?st
                     if(!in_array($field,['blob','pdf'],true)||!is_string($mime)||strlen($mime)>80||!is_string($op['binary']??null))throw new InvalidArgumentException('Ungültige Datei.');
                     $binary=base64_decode($op['binary'],true);
                     if($binary===false||strlen($binary)>12000000||strlen($binary)===0)throw new InvalidArgumentException('Ungültige Dateigröße.');
-                    if($kind!=='logos'&&($field!=='pdf'||$mime!=='application/pdf'||!str_starts_with($binary,'%PDF-')))throw new InvalidArgumentException('PDF erforderlich.');
+                    if(!in_array($kind,['logos','contactdocs'],true)&&($field!=='pdf'||$mime!=='application/pdf'||!str_starts_with($binary,'%PDF-')))throw new InvalidArgumentException('PDF erforderlich.');
+                    if($kind==='contactdocs'){
+                        $value=$op['value']??null;
+                        $types=['pdf'=>'application/pdf','doc'=>'application/msword','docx'=>'application/vnd.openxmlformats-officedocument.wordprocessingml.document','xls'=>'application/vnd.ms-excel','xlsx'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','txt'=>'text/plain'];
+                        $name=is_array($value)?($value['name']??null):null;
+                        $ext=is_string($name)?strtolower(pathinfo($name,PATHINFO_EXTENSION)):'';
+                        if($field!=='blob'||!is_string($name)||strlen($name)>255||!isset($types[$ext])||$mime!==$types[$ext]||!is_string($value['contactId']??null)||!preg_match('/^[0-9]+$/D',$value['contactId'])||($value['id']??null)!==$key)throw new InvalidArgumentException('Ungültiges Kontaktdokument.');
+                        if($ext==='pdf'&&!str_starts_with($binary,'%PDF-'))throw new InvalidArgumentException('Ungültige PDF-Datei.');
+                        if(in_array($ext,['doc','xls'],true)&&!str_starts_with($binary,hex2bin('d0cf11e0a1b11ae1')))throw new InvalidArgumentException('Ungültige Office-Datei.');
+                        if(in_array($ext,['docx','xlsx'],true)&&!str_starts_with($binary,"PK\x03\x04"))throw new InvalidArgumentException('Ungültige Office-Datei.');
+                        if($ext==='txt'&&str_contains($binary,chr(0)))throw new InvalidArgumentException('Ungültige Textdatei.');
+                    }
                     if($kind==='logos'&&($field!=='blob'||!in_array($mime,['image/png','image/jpeg','image/webp','image/svg+xml'],true)))throw new InvalidArgumentException('Ungültiges Logo.');
                 }elseif($kind!=='logos'||$key!=='current'||!is_string($op['value']??null)||!$keyValid($op['value']))throw new InvalidArgumentException('Datei fehlt.');
                 $meta=json_encode($op['value']??null,JSON_THROW_ON_ERROR);if(strlen($meta)>100000)throw new InvalidArgumentException('Metadaten zu groß.');
@@ -793,7 +804,7 @@ function nic_run(): void {
         }
         if($action==='document'){
             $kind=$input['kind']??null;$key=$input['key']??null;$updated=$input['updated_at']??null;
-            if(!in_array($kind,['logos','attachments','pdfs'],true)||!is_string($key)||!preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$key)||!is_string($updated))nic_fail('Ungültiges Dokument.');
+            if(!in_array($kind,['logos','attachments','pdfs','contactdocs'],true)||!is_string($key)||!preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$key)||!is_string($updated))nic_fail('Ungültiges Dokument.');
             $row=nic_query($db,'SELECT metadata,binary_data,binary_field,mime_type,updated_at FROM nic_user_documents WHERE user_id=? AND kind=? AND document_key=?',[$owner,$kind,$key])->fetch(PDO::FETCH_ASSOC);
             if(!$row||$row['updated_at']!==$updated)nic_fail('Dokument wurde geändert. Bitte Export neu starten.',409);
             nic_reply(['record'=>['kind'=>$kind,'key'=>$key,'updated_at'=>$row['updated_at'],'value'=>json_decode($row['metadata'],true,16,JSON_THROW_ON_ERROR),'binary'=>$row['binary_data']===null?null:base64_encode($row['binary_data']),'field'=>$row['binary_field'],'mime'=>$row['mime_type']]]);
@@ -805,7 +816,7 @@ function nic_run(): void {
         $u=nic_session($db,$c);nic_require_settlement_access($db,'module');
         $owner=$input['owner']??null;$kind=$input['kind']??null;$action=$input['action']??null;
         if(!is_string($owner)||!hash_equals($u['id'],$owner))nic_fail('Benutzerkonto gewechselt.',409);
-        if(!in_array($kind,['logos','attachments','pdfs','migration'],true)||($kind==='migration')!==($action==='migrate'))nic_fail('Ungültiger Dokumentenbereich.');
+        if(!in_array($kind,['logos','attachments','pdfs','contactdocs','migration'],true)||($kind==='migration')!==($action==='migrate'))nic_fail('Ungültiger Dokumentenbereich.');
         $keyValid=static fn($key)=>is_string($key)&&preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$key);
         nic_user_documents_table($db);
         if($action==='migrate'){
@@ -832,6 +843,7 @@ function nic_run(): void {
         }
         if($kind==='pdfs')nic_require_settlement_access($db,$action==='write'?'reports':'download');
         if($kind==='attachments')nic_require_settlement_access($db,'billing');
+        if($kind==='contactdocs')nic_require_settlement_access($db,'contacts');
         if($action==='list'){
             $keys=nic_query($db,'SELECT document_key FROM nic_user_documents WHERE user_id=? AND kind=? ORDER BY document_key',[$owner,$kind])->fetchAll(PDO::FETCH_COLUMN);
             nic_reply(['keys'=>$keys]);
