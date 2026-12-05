@@ -2307,7 +2307,7 @@ Mit freundlichen Grüßen
     contactNoteGroup.innerHTML='<summary>Notiz</summary><div class="field"><label for="contactInternalNote">Interne Notiz</label><textarea id="contactInternalNote" maxlength="200" rows="3" placeholder="Allgemeine Notiz zum Kontakt …"></textarea><span class="muted" id="contactNoteCount">0 / 200 Zeichen</span></div>';
     const contactDocumentsGroup=document.createElement('details');
     contactDocumentsGroup.className='billing-group contact-detail-group';
-    contactDocumentsGroup.innerHTML='<summary>Dokumente</summary><div id="contactDocumentList"></div><div class="foot-actions"><button type="button" class="btn settlement-highlight" id="contactDocumentUpload">Dokument hochladen</button></div><input type="file" id="contactDocumentFile" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.txt"><p class="muted" id="contactDocumentStatus" role="status"></p>';
+    contactDocumentsGroup.innerHTML='<summary>Dokumente</summary><div id="contactDocumentList"></div><div class="contact-document-actions"><button type="button" class="btn settlement-highlight" id="contactDocumentUpload">Dokument hochladen</button></div><input type="file" id="contactDocumentFile" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.txt"><p class="muted" id="contactDocumentStatus" role="status"></p>';
     contactCard.append(contactDocumentsGroup,contactNoteGroup);
     const contactDocumentList=byId('contactDocumentList'),contactDocumentFile=byId('contactDocumentFile'),contactDocumentUpload=byId('contactDocumentUpload'),contactDocumentStatus=byId('contactDocumentStatus');
     const contactDocumentMimes={pdf:'application/pdf',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',txt:'text/plain'};
@@ -6710,6 +6710,9 @@ Mit freundlichen Grüßen
       .billing-object-row input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0}
       @container(max-width:520px){.billing-object-row:has(#wizardFrom){grid-template-columns:minmax(0,1fr)}}
       @media(max-width:700px) and (orientation:portrait){.billing-object-row:has(#wizardFrom){grid-template-columns:minmax(0,1fr)}}
+      .contact-document-actions{display:flex;flex-wrap:wrap;gap:12px;margin-block:12px;min-width:0}
+      .contact-document-actions .btn{max-width:100%;min-width:0;white-space:normal}
+      @media(max-width:700px) and (orientation:portrait){.contact-document-actions .btn{width:100%}}
       #contactInternalNote{width:100%;max-width:100%;min-width:0;box-sizing:border-box;resize:vertical;font:inherit}
       #objectDetailPanel .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
       #objectDetailPanel .object-contact-first{grid-column:1}
