@@ -2247,6 +2247,7 @@ Mit freundlichen Grüßen
     });
     // Keep the existing positional fields and tenancy slot compatible with saved drafts.
     const companyIndex = contactFields.length + 1;
+    const contactNoteIndex = companyIndex + 1;
     const companyGroup = document.createElement('details');
     companyGroup.className = 'billing-group contact-detail-group';
     companyGroup.innerHTML = `<summary>Firma</summary><div class="form-grid">
@@ -2301,6 +2302,13 @@ Mit freundlichen Grüßen
      <details class="billing-group"><summary>Miete und Vorauszahlungen</summary><div id="tenantRentHistory"></div><div class="field full"><label for="tenantDeposit">Mietkaution (€)</label><input id="tenantDeposit" type="number" min="0" step="0.01" inputmode="decimal"></div></details>
      <details class="billing-group"><summary>Mieterabrechnungen</summary><div id="tenantSettlementHistory"></div></details>`;
     contactCard.append(tenancyPanel);
+    const contactNoteGroup=document.createElement('details');
+    contactNoteGroup.className='billing-group contact-detail-group';
+    contactNoteGroup.innerHTML='<summary>Notiz</summary><div class="field"><label for="contactInternalNote">Interne Notiz</label><textarea id="contactInternalNote" maxlength="200" rows="3" placeholder="Allgemeine Notiz zum Kontakt …"></textarea><span class="muted" id="contactNoteCount">0 / 200 Zeichen</span></div>';
+    contactCard.append(contactNoteGroup);
+    const contactInternalNote=byId('contactInternalNote');
+    const updateNoteCount=()=>{byId('contactNoteCount').textContent=contactInternalNote.value.length+' / 200 Zeichen';};
+    contactInternalNote.addEventListener('input',updateNoteCount);
     const tenantStart = byId('tenantStart');
     const tenantEnd = byId('tenantEnd');
     const rentHistory = byId('tenantRentHistory');
@@ -2770,6 +2778,9 @@ Mit freundlichen Grüßen
      contactFields.forEach((field, i) => { field.value = contact?.[i] ?? ''; });
      companyFields.forEach(field => { field.value = contact?.[companyIndex]?.[field.name] ?? ''; });
      companyGroup.open = false;
+     contactNoteGroup.open=false;
+     contactInternalNote.value=typeof contact?.[contactNoteIndex]==='string'?contact[contactNoteIndex].slice(0,200):'';
+     updateNoteCount();
      tenantStart.value = tenancy?.start ?? '';
      tenantEnd.value = tenancy?.end ?? '';
      tenantDeposit.value = tenancy?.deposit === undefined || tenancy.deposit === '' ? '' : Number(tenancy.deposit).toFixed(2);
@@ -2835,6 +2846,7 @@ Mit freundlichen Grüßen
       contact.push(tenancy);
      }
      if (Object.values(company).some(Boolean)) contact[companyIndex] = company;
+     if(contactInternalNote.value.trim())contact[contactNoteIndex]=contactInternalNote.value.slice(0,200);
      const index = editingContact ?? contacts.length;
      const previous=contacts,previousLeases=savedLeases,linked=savedLeases.filter(x=>String(x.tenantId)===String(index));
      if(linked.length>1){contactStatus.textContent='Mehrere Mietverhältnisse vorhanden. Mietdaten bitte nicht über den Kontakt überschreiben.';return;}
@@ -6636,7 +6648,13 @@ Mit freundlichen Grüßen
       @container(max-width:850px){.billing-object-row-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
       @media(max-width:700px) and (orientation:portrait){.billing-object-row-4{grid-template-columns:minmax(0,1fr)}}
       .billing-object-row .field{min-width:0}
-      .billing-object-row input,.billing-object-row select{width:100%;min-width:0}
+      .billing-object-row input,.billing-object-row select{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+      .billing-object-row:has(#wizardFrom){gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+      .billing-object-row input[type=date]{display:block;-webkit-appearance:none;appearance:none;min-inline-size:0;max-inline-size:100%}
+      .billing-object-row input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0}
+      @container(max-width:520px){.billing-object-row:has(#wizardFrom){grid-template-columns:minmax(0,1fr)}}
+      @media(max-width:700px) and (orientation:portrait){.billing-object-row:has(#wizardFrom){grid-template-columns:minmax(0,1fr)}}
+      #contactInternalNote{width:100%;max-width:100%;min-width:0;box-sizing:border-box;resize:vertical;font:inherit}
       #objectDetailPanel .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
       #objectDetailPanel .object-contact-first{grid-column:1}
       #objectDetailPanel .field{min-width:0}
