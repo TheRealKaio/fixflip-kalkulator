@@ -56,6 +56,31 @@ console.log('Mietzeiträume, Leerstand, Schaltjahr, Überschneidung, Gradtagsgew
 
 vm.runInContext(section('    function pdfTextLines', '    let ocrRunning'), context);
 vm.runInContext(section('    function parseCsv', '    const importFile='), context);
+vm.runInContext(section('    function readLegacyMasterWorkbook', '    function showMasterWorkbook'), context);
+vm.runInContext(section('    const masterHeaders=', '    const masterGroups='), context);
+vm.runInContext(`
+const contactFields=Array(12);
+const companyIndex=13;
+const defaultMappings=()=>({});
+const legacyProperty=['property','Musterobjekt','Musterstraße','7','20095','Hamburg','2','189.5','10000','1980'];
+const legacyUnit=['unit','092','2. OG','80.25','80.25','500/10000','3',''];
+const legacyTenant=['3','','Anna','Beispiel','','anna@example.test','','','','','2024-01-01',''];
+const legacyPerson=['3','Mieter/in','Anna','Beispiel','','anna@example.test','Musterstraße 7','20095','Hamburg','','','','','','','','','','1000'];
+const legacyRows=[[],masterHeaders,
+ [...legacyProperty,...legacyUnit,...legacyTenant,'2024-01-01','900','150','50'],
+ [...legacyProperty,...legacyUnit,...legacyTenant,'2024-07-01','950','155','55']];
+const legacyTables=new Map([['Daten',legacyRows],['Kontakte',[['Kontaktkennung','Kontaktrolle'],legacyPerson]]]);
+`,context);
+const importedLegacy=JSON.parse(JSON.stringify(vm.runInContext('readLegacyMasterWorkbook(legacyTables)',context)));
+assert.equal(importedLegacy.objects[0].fields.propertyStreet,'Musterstraße 7');
+assert.equal(importedLegacy.units[0].name,'092');
+assert.equal(importedLegacy.units[0].area,'80,25');
+assert.equal(importedLegacy.units[0].share,'500/10000');
+assert.equal(importedLegacy.contacts[0][12].deposit,'1000');
+assert.equal(importedLegacy.leases[0].tenantId,'0');
+assert.deepEqual(importedLegacy.leases[0].periods.map(period=>[period.validFrom,period.coldRent]),[['2024-01-01','900'],['2024-07-01','950']]);
+assert.throws(()=>vm.runInContext("legacyRows[3][31]='1000';legacyRows[3][30]='2024-01-01';readLegacyMasterWorkbook(legacyTables)",context),/Widersprüchliche Mietkonditionen/);
+console.log('Ältere Stammdatenexporte: Kontakt, Wohnungsnummer, Bezugsgrößen und Mietkonditionen geprüft.');
 context.importGuess = value => ['Wohnung', 'Betrag', 'Datum'].includes(value) ? value : '';
 assert.equal(vm.runInContext(`pdfTextLines([
   {str:'10,00',transform:[1,0,0,1,120,100]},

@@ -70,9 +70,9 @@ body.nic-admin .save-bar{position:static!important;inset:auto!important;z-index:
  }
  body.nic-admin .admin-tabs button[aria-selected=true]{background:var(--nic-green-bg,#075c55);color:var(--nic-green-text,#fff);border:0}
 
-/* Keep access-setting checkboxes and their labels grouped at the left. */
-#panel-users .user-access-choice{display:flex!important;flex-direction:row!important;align-items:flex-start!important;justify-content:flex-start!important;gap:12px!important;width:100%;text-align:left!important}
-#panel-users .user-access-choice>input[type=checkbox]{flex:0 0 20px!important;width:20px!important;height:20px!important;min-width:20px!important;min-height:20px!important;margin:2px 0!important;padding:0!important}
+/* Single options follow the same control size and alignment as the access matrix. */
+#panel-users .user-access-choice{display:flex!important;flex-direction:row-reverse!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;width:100%;text-align:left!important}
+#panel-users .user-access-choice>input[type=checkbox]{flex:0 0 18px!important;width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;margin:0!important;padding:0!important}
 #panel-users .user-access-choice>span{display:block!important;flex:1 1 auto!important;min-width:0;margin:0!important;text-align:left!important}
 
 /* Shared column sizing keeps labels and checkbox headings aligned in the native admin. */
@@ -122,34 +122,32 @@ body.nic-admin .configuration-tools .tool-row>.text-button{padding:0 2px;height:
 .admin-page>fieldset{border:0;padding:0 16px 16px;margin:12px 0 0;min-width:0}
 .admin-page legend{font-weight:700;padding:0}
 .admin-page-noindex{margin-inline-start:10px;font-weight:400}
-.admin-page-index{display:grid;grid-template-columns:minmax(0,1fr) 20px;align-items:center;gap:12px;cursor:pointer}
-.admin-page-index input[type="checkbox"]{width:20px;height:20px;min-height:0;margin:0}
-
+.admin-page-index{display:grid;grid-template-columns:minmax(0,1fr) 18px;align-items:center;gap:12px;cursor:pointer}
 /* Separate mobile and desktop menu visibility settings. */
 #nicNavigationVisibilityFields{display:block}
 .nic-navigation-admin-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(70px,1fr) minmax(100px,1fr);align-items:center;gap:12px;padding:9px 6px;border-bottom:1px solid #e2e9e5}
-.nic-navigation-admin-row>input[type="checkbox"]{
+:is(.nic-navigation-admin-row,.admin-page-index,.user-access-choice)>input[type="checkbox"]{
  appearance:none!important;-webkit-appearance:none!important;
  display:inline-grid!important;place-content:center!important;justify-self:center!important;
  box-sizing:border-box!important;flex:none!important;
- width:20px!important;height:20px!important;
- min-width:20px!important;min-height:20px!important;
- max-width:20px!important;max-height:20px!important;
+ width:18px!important;height:18px!important;
+ min-width:18px!important;min-height:18px!important;
+ max-width:18px!important;max-height:18px!important;
  margin:0!important;padding:0!important;
  border:1.5px solid #94a3b8!important;border-radius:5px!important;
  background:#fff!important;box-shadow:none!important;
  cursor:pointer;vertical-align:middle;
 }
-.nic-navigation-admin-row>input[type="checkbox"]:checked{
+:is(.nic-navigation-admin-row,.admin-page-index,.user-access-choice)>input[type="checkbox"]:checked{
  border-color:var(--nic-green-bg,#075c55)!important;
  background:var(--nic-green-bg,#075c55)!important;
 }
-.nic-navigation-admin-row>input[type="checkbox"]:checked::before{
- content:"";display:block;width:10px;height:6px;
+:is(.nic-navigation-admin-row,.admin-page-index,.user-access-choice)>input[type="checkbox"]:checked::before{
+ content:"";display:block;width:9px;height:5px;
  border:solid #fff;border-width:0 0 2px 2px;
  transform:rotate(-45deg) translate(1px,-1px);
 }
-.nic-navigation-admin-row>input[type="checkbox"]:focus-visible{
+:is(.nic-navigation-admin-row,.admin-page-index,.user-access-choice)>input[type="checkbox"]:focus-visible{
  outline:2px solid var(--nic-green-bg,#075c55)!important;outline-offset:3px;
 }
 .nic-navigation-admin-head{font-size:14px}
@@ -266,3 +264,17 @@ body.nic-admin .content-media-panel input[type=file]::file-selector-button{margi
 #adminTotpSettings .field-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;margin-top:16px;}
 #adminTotpSettings .field-grid>label{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0;width:100%;margin:0;overflow-wrap:normal;word-break:normal;}
 #adminTotpSettings .field-grid>label>select{display:block;width:100%;min-width:0;max-width:100%;margin:0;box-sizing:border-box;flex:none;}
+
+
+/* Mail settings: preserve the approved three-column access matrix above.
+   Numeric fields use normal-weight labels above the control; standalone
+   checkboxes use the same 18px component as the access matrix, aligned right. */
+#panel-users #mailLimitFields .admin-field{display:flex;flex-direction:column;align-items:stretch;min-width:0;gap:7px}
+#panel-users #mailLimitFields .admin-field>label{display:block;font-weight:400!important;font-size:var(--nic-body-font-size,16px);line-height:1.45;margin:0}
+#panel-users #mailLimitFields .admin-field>input{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;margin:0}
+#panel-users #mailLimitFields .mail-copy-choice{display:grid;grid-template-columns:minmax(0,1fr) 18px;align-items:center;gap:12px;padding:8px 0;border:0;margin:0;font-weight:400!important;width:100%;min-width:0}
+#panel-users #mailLimitFields .mail-copy-choice>span{font-weight:400!important}
+#panel-users #mailLimitFields .mail-copy-choice>input[type=checkbox]{justify-self:end;width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;max-width:18px!important;max-height:18px!important;margin:0!important;padding:0!important;flex:none}
+@media(max-width:700px) and (orientation:portrait){
+ #panel-users #mailLimitFields{grid-template-columns:minmax(0,1fr);gap:20px}
+}

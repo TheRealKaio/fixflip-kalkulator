@@ -64,7 +64,9 @@ function nic_mail_payload(array $smtp, string $to, string $subject, string $body
     foreach (['cc','bcc'] as $type) {
         $addresses=$options[$type]??[];
         $mailboxes=array_map('nic_mailbox',$addresses);
-        if ($type==='cc' && $mailboxes) $headers[]='Cc: '.implode(",\r\n ",$mailboxes);
+        if ($mailboxes && ($type==='cc' || ($options['includeBccHeader']??false)===true)) {
+            $headers[]=ucfirst($type).': '.implode(",\r\n ",$mailboxes);
+        }
         array_push($recipients,...$addresses);
     }
     $encode=fn(string $bytes): string => rtrim(chunk_split(base64_encode($bytes),76,"\r\n"));

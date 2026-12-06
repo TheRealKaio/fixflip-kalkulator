@@ -516,6 +516,36 @@ if (pdfLibPath) {
  await mailDialog.getByRole('button',{name:'Abbrechen'}).click();
  await page.evaluate(previous=>{window.NICSettings.current.access.mail=previous;},savedMailSettings);
  assert.equal(sentRequests,1);
+ let oauthDeliveryRequests=0;
+ await page.route('http://localhost/api/index.php?r=me',route=>route.fulfill({json:{
+  settlementMailOAuthConnection:{email:'reply@example.test',provider:'google',deliveryReady:true,testRecipient:'test-receiver@example.test'},
+  csrf:'test-csrf',user:{id:'test-owner',email:'owner@example.test',mailReplyTo:'reply@example.test',first_name:'Test',last_name:'Vermieter'}
+ }}));
+ await page.route('http://localhost/api/index.php?r=settlement-send',async route=>{
+  const payload=route.request().postDataJSON();
+  assert.equal(payload.method,'account');
+  assert.equal(payload.owner,'test-owner');
+  assert.equal(payload.expectedReplyTo,'reply@example.test');
+  assert.equal(payload.recipient,'test-receiver@example.test');
+  assert.equal(payload.cc,undefined);
+  assert.equal(payload.bcc,undefined);
+  assert.equal(payload.copyToSelf,false);
+  assert.equal(payload.pdf,undefined);
+  oauthDeliveryRequests++;
+  await route.fulfill({json:{ok:true,providerAccepted:true,sentAt:'2025-01-02T00:00:00Z'}});
+ });
+ page.once('dialog',dialog=>dialog.dismiss());
+ await send.click();
+ await mailDialog.getByLabel('Versandart').selectOption('account');
+ assert.equal(await mailDialog.getByLabel('Empfänger',{exact:true}).inputValue(),'test-receiver@example.test');
+ assert.equal(await mailDialog.getByLabel('Empfänger',{exact:true}).getAttribute('readonly'),'');
+ assert.equal(await mailDialog.getByLabel('CC',{exact:true}).isDisabled(),true);
+ await mailDialog.getByLabel('Versandart').selectOption('central');
+ assert.equal(await mailDialog.getByLabel('Empfänger',{exact:true}).inputValue(),'ben@example.test');
+ await mailDialog.getByLabel('Versandart').selectOption('account');
+ await mailDialog.getByRole('button',{name:'Versenden',exact:true}).click();
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('nic-settlement-archive-v1')).some(record=>record.sentBy==='oauth'));
+ assert.equal(oauthDeliveryRequests,1);
  await restoreArchivedDraft('Ben Test');
  await page.locator('.wizard-step').nth(4).click();
  await page.locator('#showPreview').click();
@@ -789,10 +819,10 @@ assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel
 assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
 await page.locator('.settings-gear').click();
 const settings=page.locator('.settings-dialog');
-await settings.waitFor({state:'visible'});
+await settings.waitFor({state:'visible'}).catch(error=>{throw Error(error.message+'; browser errors: '+JSON.stringify(pageErrors));});
 const settingsMenu = settings.locator('.settings-menu');
 const settingsTabs = settings.locator('.settings-tabs');
-const settingsIds = ['einstellungen', 'schluessel', 'vorlagen', 'logo', 'datenexport'];
+const settingsIds = ['einstellungen', 'schluessel', 'vorlagen', 'logo', 'datenexport', 'mailkonfiguration'];
 for (const [width, height] of [[1440,900], [768,900], [690,390], [320,740], [390,900]]) {
  const mobilePortrait = width <= 700 && height >= width;
  await page.setViewportSize({width,height});
@@ -839,6 +869,163 @@ for (const [width, height] of [[1440,900], [768,900], [690,390], [320,740], [390
   }
  }
 }
+await chooseSection(settingsMenu,'datenexport');
+const [masterDownload]=await Promise.all([page.waitForEvent('download'),settings.locator('[data-export="master"]').click()]);
+const masterWorkbook=fs.readFileSync(await masterDownload.path());
+const masterSnapshot=await page.evaluate(()=>{
+ const {objects,units,leases,contacts}=JSON.parse(localStorage.getItem('nic-settlement-draft-v1'));
+ return {objects,units,leases,contacts};
+});
+const roundtripPage=await browser.newPage();
+try {
+ await roundtripPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')
+  ? {contentType:'text/javascript; charset=utf-8',body:source}
+  : {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+ await roundtripPage.addInitScript(()=>localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({
+  modelVersion:2,objects:[],units:[],leases:[],contacts:[],fields:{wizardYear:'2030'},rows:[]
+ })));
+ await roundtripPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+ const draft=()=>roundtripPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+ const upload=roundtripPage.locator('#wegUploadInput');
+ const file={name:'ImmoCheck_Objekt_und_Kundendaten.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:masterWorkbook};
+ await upload.setInputFiles({...file,buffer:Buffer.from('invalid')});
+ await roundtripPage.getByText('Keine gültige XLSX-Datei.').waitFor();
+ assert.equal((await draft()).fields.wizardYear,'2030');
+ await upload.setInputFiles(file);
+ const apply=roundtripPage.getByRole('button',{name:'Stammdaten übernehmen'});
+ await apply.waitFor();
+ assert.equal((await draft()).objects.length,0);
+ await roundtripPage.getByRole('button',{name:'Abbrechen',exact:true}).filter({visible:true}).click();
+ assert.equal((await draft()).objects.length,0);
+ await upload.setInputFiles(file);
+ await apply.click();
+ await roundtripPage.getByText(/neue Stammdatensätze übernommen/).waitFor();
+ const imported=await draft();
+ const {objects,units,leases,contacts,fields}=imported;
+ assert.deepEqual({objects,units,leases,contacts},masterSnapshot);
+ assert.equal(fields.wizardYear,'2030');
+ await upload.setInputFiles(file);
+ await apply.click();
+ await roundtripPage.getByText('Alle Stammdaten sind bereits vorhanden.').waitFor();
+ assert.deepEqual(await draft(),imported);
+} finally { await roundtripPage.close(); }
+const [exportDownload]=await Promise.all([page.waitForEvent('download'),settings.locator('[data-export="archive"]').click()]);
+assert.equal(exportDownload.suggestedFilename(),'ImmoCheck_Mieterabrechnungsdaten.xlsx');
+const exportZip=fs.readFileSync(await exportDownload.path()),exportEntries=new Map();
+for(let offset=0;offset+30<=exportZip.length&&exportZip.readUInt32LE(offset)===0x04034b50;){
+ const length=exportZip.readUInt32LE(offset+18),nameLength=exportZip.readUInt16LE(offset+26),extraLength=exportZip.readUInt16LE(offset+28);
+ const start=offset+30+nameLength+extraLength;
+ exportEntries.set(exportZip.toString('utf8',offset+30,offset+30+nameLength),exportZip.toString('utf8',start,start+length));offset=start+length;
+}
+const workbook=exportEntries.get('xl/workbook.xml');
+for(const name of ['Daten','Kostenpositionen','Verteilerschlüssel','Zeitliche Verteilung','Vorauszahlungen','Verbrauchsdaten','Abrechnungsergebnisse','Belegkontrolle','Abrechnungshistorie','Berechnungseingaben'])assert.ok(workbook.includes('name="'+name+'"'),'Missing export sheet '+name);
+assert.match(exportEntries.get('xl/worksheets/sheet1.xml'),/Ben Test/);
+assert.match(exportEntries.get('xl/worksheets/sheet2.xml'),/Testkosten/);
+assert.match(exportEntries.get('xl/worksheets/sheet7.xml'),/Ben Test/);
+assert.match(exportEntries.get('xl/worksheets/sheet10.xml'),/Testkosten/);
+const archiveInput=await page.evaluate(()=>{
+ const state=JSON.parse(localStorage.getItem('nic-settlement-draft-v1'));
+ return {modelVersion:2,objects:state.objects,units:state.units,leases:state.leases,contacts:state.contacts,
+  fields:{wizardYear:'2030'},rows:[]};
+});
+const archiveSnapshot=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
+const archiveImportPage=await browser.newPage();
+try {
+ await archiveImportPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')
+  ? {contentType:'text/javascript; charset=utf-8',body:source}
+  : {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+ await archiveImportPage.addInitScript(state=>{
+  if(!localStorage.getItem('nic-settlement-draft-v1'))localStorage.setItem('nic-settlement-draft-v1',JSON.stringify(state));
+ },archiveInput);
+ await archiveImportPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+ const upload=archiveImportPage.locator('#wegUploadInput');
+ const file={name:'ImmoCheck_Mieterabrechnungsdaten.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:exportZip};
+ const storedArchive=()=>archiveImportPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
+ await upload.setInputFiles(file);
+ assert.equal(await storedArchive(),null);
+ await archiveImportPage.getByRole('button',{name:'Abrechnungen übernehmen',exact:true}).click();
+ await archiveImportPage.locator('.table-import-panel').getByRole('status').filter({hasText:'archivierte Abrechnungen übernommen'}).waitFor();
+ assert.deepEqual(await storedArchive(),archiveSnapshot);
+ assert.deepEqual(await archiveImportPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1'))),archiveInput);
+ await upload.setInputFiles(file);
+ await archiveImportPage.getByRole('button',{name:'Abrechnungen übernehmen',exact:true}).click();
+ await archiveImportPage.getByText('Alle Abrechnungen sind bereits vorhanden.').waitFor();
+ assert.deepEqual(await storedArchive(),archiveSnapshot);
+ await archiveImportPage.evaluate(()=>{
+  const key='nic-settlement-archive-v1';
+  const records=JSON.parse(localStorage.getItem(key));
+  records[0].savedAt='2020-01-01T00:00:00Z';
+  localStorage.setItem(key,JSON.stringify(records));
+ });
+ const existing=await storedArchive();
+ await upload.setInputFiles(file);
+ await archiveImportPage.getByRole('button',{name:'Abrechnungen übernehmen',exact:true}).click();
+ await archiveImportPage.locator('.table-import-panel').getByRole('status').filter({hasText:'einen anderen Stand'}).waitFor();
+ assert.deepEqual(await storedArchive(),existing);
+} finally { await archiveImportPage.close(); }
+const combinedPage=await browser.newPage();
+combinedPage.setDefaultTimeout(5000);
+try {
+ await combinedPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')
+  ? {contentType:'text/javascript; charset=utf-8',body:source}
+  : {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+ if(pdfLibPath)await combinedPage.route('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js',route=>route.fulfill({path:pdfLibPath,contentType:'application/javascript'}));
+ const one={...archiveSnapshot.find(record=>record.leaseId&&record.pdfId),editing:false};
+ const oldUnit=archiveInput.units.find(unit=>unit.id===one.unitId);
+ const newLease={...archiveInput.leases.find(lease=>lease.id===one.leaseId),id:'combined-lease',unitId:'combined-unit'};
+ const two={...one,id:'combined-record',unitId:'combined-unit',unit:'Garage',leaseId:newLease.id,pdfId:'combined-pdf'};
+ const data={
+  ...archiveInput,fields:{},
+  objects:archiveInput.objects.map(object=>object.id===one.objectId?{...object,fields:{...object.fields,propertyUnits:'2'}}:object),
+  units:[...archiveInput.units,{...oldUnit,id:two.unitId,name:two.unit}],
+  leases:[...archiveInput.leases,newLease]
+ };
+ await combinedPage.addInitScript(({data,records})=>{
+  localStorage.setItem('nic-settlement-draft-v1',JSON.stringify(data));
+  localStorage.setItem('nic-settlement-archive-v1',JSON.stringify(records));
+ },{data,records:[one,two]});
+ await combinedPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+ const ids=[one.pdfId,two.pdfId];
+ const bytes=await page.evaluate(async id=>{
+  const db=await new Promise((resolve,reject)=>{
+   const request=indexedDB.open('nic-settlement-pdfs-v1',1);
+   request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+  });
+  const result=await new Promise((resolve,reject)=>{
+   const request=db.transaction('pdfs').objectStore('pdfs').get(id);
+   request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+  });
+  db.close();return Array.from(new Uint8Array(await result.pdf.arrayBuffer()));
+ },one.pdfId);
+ await combinedPage.evaluate(async ({ids,bytes})=>{
+  const db=await new Promise((resolve,reject)=>{
+   const request=indexedDB.open('nic-settlement-pdfs-v1',1);
+   request.onupgradeneeded=()=>request.result.createObjectStore('pdfs',{keyPath:'id'});
+   request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+  });
+  await new Promise((resolve,reject)=>{
+   const transaction=db.transaction('pdfs','readwrite');
+   const pdf=new Blob([Uint8Array.from(bytes)],{type:'application/pdf'});
+   for(const id of ids)transaction.objectStore('pdfs').put({id,pdf});
+   transaction.oncomplete=resolve;transaction.onerror=()=>reject(transaction.error);
+  });
+  db.close();
+ },{ids,bytes});
+ await combinedPage.locator('.wizard-step').nth(4).evaluate(el=>el.click());
+ await combinedPage.locator('#archiveFilterJahr').selectOption(String(one.year));
+ await combinedPage.getByRole('button',{name:/^Gemeinsame Abrechnung ·/}).click().catch(async error=>{
+  throw Error(error.message+' '+await combinedPage.locator('#settlementArchive').textContent());
+ });
+ const [combined]=await Promise.all([combinedPage.waitForEvent('download',{timeout:10000}),combinedPage.getByRole('button',{name:'Gemeinsame PDF herunterladen'}).click()]).catch(async error=>{
+  throw Error(error.message+' '+await combinedPage.locator('.import-assignment-dialog [role=status]').allTextContents());
+ });
+ assert.match(combined.suggestedFilename(),/^Gemeinsame_Betriebskostenabrechnung_/);
+ const {PDFDocument}=require(pdfLibPath||'pdf-lib');
+ const original=await PDFDocument.load(Uint8Array.from(bytes));
+ const result=await PDFDocument.load(fs.readFileSync(await combined.path()));
+ assert.equal(result.getPageCount(),1+2*original.getPageCount());
+ assert.deepEqual(await combinedPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-archive-v1'))),[one,two]);
+} finally { await combinedPage.close(); }
 await chooseSection(settingsMenu, 'logo');
 const logoPage = settings.locator('#logo');
 const logoInput = logoPage.locator('input[type=file]');
@@ -1179,6 +1366,17 @@ try {
  await group.click();
  await manualPage.setViewportSize({width:390,height:844});
  assert.deepEqual(await verifyPositionLayout(true), expectedLayout);
+ await heating.locator('.review-key').selectOption('MEA');
+ await heating.getByRole('button',{name:'Verteilungsbereich bearbeiten',exact:true}).click();
+ const scope=manualPage.getByRole('dialog').filter({has:manualPage.getByRole('heading',{name:'Verteilungsbereich',exact:true})});
+ await scope.getByLabel('Bereich',{exact:true}).fill('Tiefgarage');
+ await scope.getByLabel('Gesamtverteiler im Bereich').fill('200');
+ await scope.getByLabel('Anteil der Einheit im Bereich').fill('20');
+ await scope.getByRole('button',{name:'Bereich übernehmen'}).click();
+ const scoped=await manualPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).rows.find(row=>row[3]?.scope==='Tiefgarage'));
+ assert.equal(scoped[1][3],'200');
+ assert.equal(scoped[1][4],'20');
+ assert.equal(scoped[3].scope,'Tiefgarage');
  assert.deepEqual(manualErrors,[]);
 } finally {await manualPage.close();}
 const importPage = await browser.newPage();

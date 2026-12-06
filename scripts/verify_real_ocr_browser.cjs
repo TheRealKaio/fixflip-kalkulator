@@ -47,7 +47,22 @@ const fs=require('node:fs');
     add('Umlagefähige Kosten',20,10,160);
     for(let i=0;i<6;i++){let y=40+i*20;add(String(11111+i),10,y,45);add('Testposition '+i,85,y,125);add((i+1)+',00 €',320,y,70);add((i+11)+',00 €',800,y,70);}
     add('Kosten umlagefähig',85,180,160);add('21,00 €',320,180,70);add('81,00 €',800,180,70);
-    return {text,quality:api.assessOcrText(text),rows:api.extractRows(text),rejected,spatial:api.paddleAccountLines(items)};
+    const scopedRejected=[];
+    const scopedRows=api.extractRows([
+     'Einzelabrechnung','Umlagefähige Kosten',
+     'Grundstückshaftpflichtvers, 100,00 € Wohnfläche 400,0000 40,0000 10,00 €',
+     'SS Stromkosten (TG) 120,00 € MEA Tiefgarage 60,0000 6,0000 12,00 €',
+     'Der auf Ihre Einheit entfallende Wohngeldanteil beträgt 22,00 €',
+     'Zuführung zur Erhaltungsrücklage',
+     'Ss Zuführung Rücklage Haus 5-11 300,00 € Wohnfläche Hs. 5-11 100,0000 10,0000 30,00 €'
+    ].join('\n'),scopedRejected);
+    const reversedRows=api.extractRows([
+     'Einzelabrechnung','Abrechnungsposition Gesamtbetrag Umlageschlüssel Basis Anteil Ihr Betrag',
+     'Zuführung zur Erhaltungsrücklage',
+     '-300,00 € Wohnfläche Hs. 5-11 100,0000 10,0000 -30,00 € D',
+     'Entnahme Rücklage Haus 5-11'
+    ].join('\n'));
+    return {text,quality:api.assessOcrText(text),rows:api.extractRows(text),rejected,spatial:api.paddleAccountLines(items),scopedRows,scopedRejected,reversedRows};
    });
    assert.ok(result.text,'Independent readings should reconcile shifted and contaminated monetary cells');
    assert.equal(result.quality.checked,4);assert.equal(result.rows.length,6);
@@ -56,6 +71,12 @@ const fs=require('node:fs');
    assert.equal(result.rejected,'','Reject reconstruction when a grand total disagrees');
    for(let i=0;i<6;i++)assert.ok(result.spatial.split('\n').some(line=>line.includes('Testposition '+i+' '+(i+1)+',00 € '+(i+11)+',00 €')),'Tilted cells must stay in their row');
    assert.ok(result.spatial.includes('Kosten umlagefähig 21,00 € 81,00 €'));
+   assert.deepEqual(result.scopedRejected,[]);
+   assert.equal(result.scopedRows.length,3);
+   assert.equal(result.reversedRows.length,1);
+   assert.equal(result.reversedRows[0].share,'-30,00');
+   assert.deepEqual(result.scopedRows.slice(1).map(row=>[row.sourceKey,row.scoped,row.base,row.part]),
+    [['MEA Tiefgarage',true,'60,0000','6,0000'],['Wohnfläche Hs. 5-11',true,'100,0000','10,0000']]);
    console.log('OCR GEOMETRY AND CROSS-READING REGRESSION PASSED');
    await page.goto('http://localhost/nebenkostenabrechnung/');
   }

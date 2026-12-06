@@ -73,4 +73,16 @@ check(nic_mail_oauth_state($oauthConfig,'owner','session',$state)!==nic_mail_oau
 check(nic_mail_oauth_state($oauthConfig,'owner','session',$state)!==nic_mail_oauth_verifier($oauthConfig,'owner','session',$state),'OAuth state and PKCE domains separated');
 $grant=nic_mail_oauth_encrypt($oauthConfig,'owner','microsoft','account@example.test',['refresh_token'=>'fixture-token']);
 check(!str_contains(json_encode($grant,JSON_THROW_ON_ERROR),'fixture-token')&&!$grant['deliveryReady'],'OAuth credential encrypted and pending');
+$policyConfig=['settlement_mail_oauth'=>['microsoft'=>[
+    'test_account'=>'owner@example.test','test_recipient'=>'Receiver@example.test',
+]]];
+check(nic_mail_oauth_delivery_policy($policyConfig,'microsoft','owner@example.test')
+    ===['deliveryReady'=>true,'testRecipient'=>'receiver@example.test'],'OAuth test account bound to allowlisted recipient');
+check(nic_mail_oauth_delivery_policy($policyConfig,'microsoft','other@example.test')
+    ===['deliveryReady'=>false],'OAuth testing does not enable another sender');
+check(nic_mail_oauth_delivery_policy($policyConfig,'google','owner@example.test')
+    ===['deliveryReady'=>false],'OAuth testing does not enable another provider');
+$policyConfig['settlement_mail_oauth']['microsoft']['delivery_ready']=true;
+check(nic_mail_oauth_delivery_policy($policyConfig,'microsoft','other@example.test')
+    ===['deliveryReady'=>true],'Production release does not inherit the test recipient restriction');
 echo "SMTP message checks passed\n";

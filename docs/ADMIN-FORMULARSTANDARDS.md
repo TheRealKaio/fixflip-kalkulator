@@ -1,0 +1,21 @@
+# Verbindliche Darstellungsstandards – Admin-Formulare
+
+## Berechtigungsmatrix
+
+Die bestehende dreispaltige Darstellung Art / Anzeigen / Nur Nutzer bleibt auch auf Mobil-Portrait erhalten. Bezeichnungen dürfen lesbar umbrechen; Spalten und Checkboxen bleiben ausgerichtet. Keine Umwandlung in Einzelkarten. Die bestehende Checkbox-Komponente der Matrix (18 × 18 CSS-Pixel, grüner aktivierter Zustand) ist die Referenz.
+
+## Eingabefelder
+
+Auf Mobil-Portrait einspaltig, Beschriftung oberhalb des Eingabefelds, normale Schriftstärke (400), volle verfügbare Breite, einheitliche Feldhöhe und Abstände. Keine nebeneinander angeordneten Beschriftungen und Eingabefelder. Auf größeren Ansichten darf das Formularraster mehrere Felder nebeneinander darstellen.
+
+## Einzelne Checkbox-Optionen
+
+Bezeichnung links in normaler Schriftstärke, Checkbox rechts, vertikal ausgerichtet. Dieselbe Checkbox-Größe und Gestaltung wie in der Berechtigungsmatrix. Keine native übergroße blaue Checkbox. Beschriftung und Checkbox sind semantisch verknüpft.
+
+## Geltungsbereich
+
+Für neue und überarbeitete Admin-Formulare anwenden; vorhandene freigegebene Berechtigungsmatrizen unverändert lassen. Änderungen der Darstellung dürfen keine IDs, Werte, Validierung, Berechtigungs- oder Speicherlogik verändern.
+
+## Systemweite Checkbox-Referenz (freigegeben)
+
+Die Berechtigungsmatrix Art / Anzeigen / Nur Nutzer ist die verbindliche visuelle Referenz für alle Checkboxen der Anwendung, nicht nur Admin oder E-Mail. 18 × 18 CSS-Pixel, leicht gerundete Ecken, dunkelgrün (#075c55) mit weißem Haken im aktivierten Zustand, weiß mit dezentem Rahmen im nicht aktivierten Zustand. Einheitliche Darstellung auf Desktop, Mobil-Portrait und Mobil-Querformat. Einzeloptionen: Text links in normaler Schriftstärke, Checkbox rechts; Tabellen: Checkbox mittig unter der jeweiligen Spaltenüberschrift. Tastaturfokus und deaktivierte Zustände müssen erkennbar bleiben. Bestehende freigegebene Matrix nicht umgestalten. Abweichende native blaue oder übergroße Checkboxen bei Überarbeitungen auf die gemeinsame Komponente umstellen; keine Änderung der Auswahl-, Speicher- oder Berechtigungslogik.
