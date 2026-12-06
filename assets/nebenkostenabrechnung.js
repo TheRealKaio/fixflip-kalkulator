@@ -2672,6 +2672,10 @@ Mit freundlichen Grüßen
      if(redraw)redraw();else if(activeWizardStep===4)renderSettlementList();
     }
     const settlementSending = new Set();
+    function settlementMailConnectionStatus(connected,providerCount){
+     if(connected)return connected.email+(connected.testRecipient?' verbunden. Testversand an '+connected.testRecipient+'.':connected.deliveryReady?' verbunden. Versand freigegeben.':' verbunden. Versand: Prüfen.');
+     return providerCount?'Wähle den Anbieter für dein bestätigtes E-Mail-Konto.':'E-Mail-Anbieter noch nicht eingerichtet.';
+    }
     function settlementMailDialog(record, recipient, user, pdf, updateReplyAddress, modes, unavailableModes, personalReplyReady, oauth) {
      const dialog=document.createElement('dialog');
      dialog.className='card import-assignment-dialog settlement-mail-dialog';
@@ -2739,9 +2743,9 @@ ${form.elements.fromName.value}`;
       for(const [key,label] of Object.entries(oauth.providers))provider.add(new Option(label,key));
       const refreshConnection=()=>{
        const connected=oauth.connection;
-       status.textContent=connected?connected.email+(connected.testRecipient?' verbunden. Testversand an '+connected.testRecipient+'.':connected.deliveryReady?' verbunden.':' verbunden. Versand: Prüfen.'):provider.options.length?'Wähle den Anbieter für dein bestätigtes E-Mail-Konto.':'Prüfen: OAuth-Verbindung ist noch nicht eingerichtet.';
+       status.textContent=settlementMailConnectionStatus(connected,provider.options.length);
        connect.disabled=!provider.options.length;
-       connect.hidden=Boolean(connected);
+       connect.hidden=Boolean(connected)||!provider.options.length;
        provider.closest('label').hidden=Boolean(connected)||!provider.options.length;
        disconnect.hidden=!connected;
       };
@@ -2804,7 +2808,7 @@ ${form.elements.fromName.value}`;
         status.textContent=response.replyTo?'Antwortadresse bestätigt.':response.alreadyVerified?'Die Registrierungsadresse ist bereits bestätigt. Wähle „Adresse bestätigen“, um sie zu übernehmen.':'Ein Bestätigungscode wurde an die eingegebene Adresse gesendet.';
        }catch(error){status.textContent=error.message||'Die Antwortadresse konnte nicht bestätigt werden.';}
        finally{
-        submit.disabled=false;
+        refreshMethod();
         addressButtons.forEach(control=>control.disabled=false);
        }
       });
@@ -2813,7 +2817,7 @@ ${form.elements.fromName.value}`;
       form.addEventListener('submit',event=>{
        event.preventDefault();
        if(submit.disabled)return;
-       const {replyTo,verificationEmail,verificationCode,...fields}=Object.fromEntries(new FormData(form));
+       const {replyTo,verificationEmail,verificationCode,oauthProvider,...fields}=Object.fromEntries(new FormData(form));
        result={...fields,expectedReplyTo:replyTo,copyToSelf:!form.elements.copyToSelf.disabled&&form.elements.copyToSelf.checked};
        dialog.close();
       });
@@ -7277,7 +7281,7 @@ ${form.elements.fromName.value}`;
       <p class="muted export-status" role="status"></p>
     </div>`;
     const mailPage=document.createElement('section');mailPage.className='page';mailPage.id='mailkonfiguration';
-    mailPage.innerHTML='<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><div class="field full" data-central><span>Zentraler E-Mail-Versand</span><p class="mini">Standardversand über ImmoCheck (Strato).</p></div><div class="field full" data-account><span>Eigenes E-Mail-Konto (OAuth)</span><p data-status role="status"></p><div class="mail-provider-actions"><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect>E-Mail-Konto verbinden</button></div><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>';
+    mailPage.innerHTML='<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><div class="field full" data-central><span>Zentraler E-Mail-Versand</span><p class="mini">Standardversand über ImmoCheck (Strato).</p></div><div class="field full" data-account><span>Eigenes E-Mail-Konto</span><p data-status role="status"></p><div class="mail-provider-actions"><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect>E-Mail-Konto verbinden</button></div><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>';
     let mailGeneration=0;
     function mailSettingsVisible(){return !settlementMailMethodHidden('central')||!settlementMailMethodHidden('account');}
     function mailSettingsAllowed(method){const rules=window.NICSettings?.current?.access?.mail||{};return !settlementMailMethodHidden(method)&&!!window.NICAccess?.user?.id&&rules.module!=='hidden'&&rules[method]!=='hidden'&&settlementAccess('share')==='all';}
@@ -7290,7 +7294,7 @@ ${form.elements.fromName.value}`;
     async function renderMailSettings(){
      const generation=++mailGeneration,owner=window.NICAccess?.user?.id;
      const account=mailPage.querySelector('[data-account]'),central=mailPage.querySelector('[data-central]'),message=mailPage.querySelector('[data-message]'),status=mailPage.querySelector('[data-status]'),provider=mailPage.querySelector('[data-provider]'),connect=mailPage.querySelector('[data-connect]'),disconnect=mailPage.querySelector('[data-disconnect]');
-     central.hidden=settlementMailMethodHidden('central');account.hidden=settlementMailMethodHidden('account');connect.disabled=true;disconnect.hidden=true;provider.replaceChildren();status.textContent='';message.textContent='';
+     central.hidden=settlementMailMethodHidden('central');account.hidden=settlementMailMethodHidden('account');connect.disabled=true;connect.hidden=true;disconnect.hidden=true;provider.replaceChildren();provider.closest('label').hidden=true;status.textContent='';message.textContent='';connect.onclick=null;disconnect.onclick=null;
      if(!owner){message.textContent='Bitte melde dich an, um den E-Mail-Versand einzurichten.';return;}
      if(!mailSettingsAllowed('account')){account.hidden=true;return;}
      try{
@@ -7299,8 +7303,8 @@ ${form.elements.fromName.value}`;
       if(!current())return;if(!response.ok||session.user?.id!==owner||!session.csrf)throw Error('Anmeldung nicht bestätigt.');
       for(const [key,label] of Object.entries(session.settlementMailOAuthProviders||{}))provider.add(new Option(label,key));
       const linked=session.settlementMailOAuthConnection;
-      status.textContent=linked?linked.email+' verbunden. Eigener Versand noch nicht freigegeben.':provider.options.length?'Noch kein E-Mail-Konto verbunden.':'OAuth-Anbieter noch nicht eingerichtet.';
-      provider.closest('label').hidden=!!linked||!provider.options.length;connect.hidden=!!linked;connect.disabled=!provider.options.length;disconnect.hidden=!linked;
+      status.textContent=settlementMailConnectionStatus(linked,provider.options.length);
+      provider.closest('label').hidden=!!linked||!provider.options.length;connect.hidden=!!linked||!provider.options.length;connect.disabled=!provider.options.length;disconnect.hidden=!linked;
       const request=async fields=>{if(!current())throw Error('Berechtigung oder Benutzerkonto geändert.');const result=await fetch('/api/index.php?r=settlement-mail-oauth',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-NIC-Request':'1','X-NIC-CSRF':session.csrf},body:JSON.stringify(fields)});const data=await result.json();if(!result.ok||data.ok!==true)throw Error(data.error||'Kontoverbindung nicht bestätigt.');return data;};
       connect.onclick=async()=>{connect.disabled=true;try{const data=await request({provider:provider.value});if(current())location.assign(data.authorizationUrl);}catch(error){status.textContent=error.message;connect.disabled=false;}};
       disconnect.onclick=async()=>{if(!window.confirm('E-Mail-Kontoverbindung wirklich trennen?'))return;disconnect.disabled=true;try{await request({action:'disconnect'});if(current())await renderMailSettings();}catch(error){status.textContent=error.message;}finally{disconnect.disabled=false;}};

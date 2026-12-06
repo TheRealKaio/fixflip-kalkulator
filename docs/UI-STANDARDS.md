@@ -592,3 +592,8 @@ Bei schmaler Portrait-Ansicht (bis 700 CSS-Pixel) stehen textbeschriftete Dialog
 ## E-Mail-Konfiguration: Anbieterauswahl
 
 Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden“ rechts neben dem Anbieter-Dropdown mit 12 px Abstand und bündiger Unterkante. Mobil-Portrait bis 700 px: Button in eigener Zeile unter dem Dropdown, 12 px Abstand und volle verfügbare Breite. Vorhandene Button-Gestaltung sowie OAuth- und Berechtigungslogik bleiben erhalten.
+
+## E-Mail-Konfiguration der Mieterabrechnung (06.12.2026)
+
+- Genau zwei Versandarten: zentraler ImmoCheck-Versand und eigenes verifiziertes E-Mail-Konto (OAuth oder zugelassener SMTP-Anbieter). Kein lokales Mailprogramm als Abrechnungsversandoption. Kontaktlinks, PDF-Download und Druck bleiben erhalten.
+- Einstellungen: Überschrift „Eigenes E-Mail-Konto“, Anbieterwahl und Verbindungsstatus; keine leeren Dropdowns und keine nutzlosen Verbindungsbuttons. Verbindungsstatus zeigt Testfreigabe, tatsächliche Versandfreigabe oder fehlende Freigabe korrekt an. Anbieterabhängige Eingaben verwenden die gemeinsamen Formular-/Buttonstandards. Die technische Umsetzung und Freischaltung richtet sich nach docs/MIETERABRECHNUNG-E-MAIL.md.

@@ -138,3 +138,86 @@ bestätigt. Der bestehende STRATO-Staging-Workflow lädt ausschließlich
 Frontend-Dateien. Der vollständige Backend-Workflow ist an main und die
 Produktionsumgebung gebunden. Diese Workflows bieten derzeit keinen
 geschützten Backend-Testpfad für den echten Versand.
+
+
+## Verbindlicher Folgeauftrag: einheitlicher E-Mail-Versand (06.12.2026)
+
+Die freigegebene Zielarchitektur hat genau zwei Versandarten: zentral über
+ImmoCheck/STRATO (Standard) und eigenes verifiziertes E-Mail-Konto
+(geplanter optional monetarisierbarer Zugang). Kein lokales E-Mail-Programm,
+kein mailto- oder Share-API-Fallback für Abrechnungen. Normale Kontaktlinks,
+PDF-Download, Druck, historische Versandbestätigungen und fachfremde Funktionen
+bleiben unberührt. Die geprüfte aktive Abrechnungsmaske und nic_mail_access
+kennen bereits nur central/account. Vor Abschluss weitere aktive Quellen,
+Build-Patches, Admin und Tests auf überholte Versandpfade prüfen; nur belegbar
+ungenutzten Code entfernen. Keine pauschale Löschung historischer Daten.
+
+### Noch umzusetzen: SMTP für eigene Konten
+
+- Google/Gmail und Microsoft/Outlook weiterhin über vorhandenes OAuth.
+  GMX, WEB.DE, freenet, iCloud, Telekom/T-Online, Yahoo, STRATO, IONOS und
+  sonstige zugelassene SMTP-Anbieter unter demselben Konto-Menü integrieren.
+  Pro Anbieter aktuelle offizielle Server-/Authentifizierungsvorgaben prüfen
+  (App-Passwort bevorzugen, OAuth falls vom Anbieter zwingend verlangt).
+- Bestehenden TLS-SMTP-Transport und MIME-/PDF-Logik wiederverwenden.
+  Anbieterprofile zentral definieren; Host/Port/Verfahren nicht aus einem
+  unkontrollierten Client-Request übernehmen. Individuelle Server nur mit
+  Betreiberfreigabe und verifizierten öffentlichen IP-Zielen; Schutz vor SSRF,
+  DNS-Rebinding, internen/privaten/Loopback/Link-local/Metadaten-Zielen und
+  Umgehung durch IPv6; TLS-Peername gegen den freigegebenen Host prüfen.
+  Keine Klartextverbindung oder unsichere Zertifikatsausnahme.
+- Nur bestätigte Absenderadresse des angemeldeten Kontos zulassen. SMTP-
+  Anmeldung plus kontrollierte Absender-/Testversandprüfung vor Speicherung
+  bzw. Versandfreigabe. Kein beliebiges From, keine Postfach-Leserechte.
+  Zugangsdaten ausschließlich serverseitig authentifiziert verschlüsseln,
+  mit separatem geschütztem Schlüssel, an Nutzer/Provider/Adresse binden.
+  Kein Passwort in Browser-Persistenz, URL, Log, Export oder Git.
+- Gemeinsame Kontoverbindungslogik, genau eine aktive Verbindung pro Nutzer,
+  auch beim Wechsel OAuth/SMTP. Bestehende OAuth-Namespace-/Backup-Regeln
+  nicht unkontrolliert ändern. Neue Geheimnis-Namespace(s) ausdrücklich in
+  Backup-Ausschluss, Restore-Neuverbindung, Kontolöschung, Kontowechsel,
+  Trennen, Admin-Sperre und Fremdzugriffstests einbeziehen.
+- Im Einstellungen-Dialog die Anbieterwahl und passende Eingabefelder je
+  Verfahren anbieten; OAuth ohne Passwort; SMTP mit E-Mail-Adresse,
+  ggf. Benutzername/App-Passwort, bei freigegebenen eigenen Servern zusätzliche
+  Felder. Ein gemeinsamer Verbindungs-/Trennstatus; keine leeren Dropdowns,
+  kein aktiver Button ohne konfigurierten Anbieter. Im Archivdialog gemeinsame
+  Einstellungen verwenden, keine zweite unabhängige Kontoverwaltung.
+- Bestehende Versandlimits, PDF-Eigentümer-/Versionsprüfung, CSRF, Rate-Limits,
+  unbekannte Zustellung, Versandprotokoll und serverseitige Admin-Freigaben
+  für beide Transportarten beibehalten; keine Gast-Speicherung, kein Versand
+  bei fehlender Berechtigung. Unterscheide SMTP-Annahme/Providerannahme
+  von tatsächlicher Zustellung. Keine stillen Fallbacks auf einen anderen Absender.
+- Tests: SMTP-Anmeldung und Absenderprüfung, falsches Passwort, fremde Adresse,
+  TLS-/DNS-Fehler, SSRF, fehlende Admin-Freigabe, Nutzer A/B, Gast, Kontolöschung,
+  Sicherung/Restore ohne Credentials, Wechsel zwischen Transporten,
+  PDF-Anhang/CC/BCC, Limits, unklarer Versand, Rücknahme und Mobilansicht.
+
+### Übergabe an Work: Abnahme und Freischaltung
+
+Ausgangspunkt ist develop; main bleibt bis zur erfolgreichen Abnahme unverändert.
+Dieser Vorbereitungsschritt korrigiert die bestehende Statusanzeige und
+reduziert doppelte Statuslogik. Er implementiert noch keine persönlichen
+SMTP-Konten. Vor Freigabe den tatsächlichen Branchstand erneut prüfen.
+
+1. Vorhandene OAuth-Implementierung, SMTP-Transport, UI-Standards,
+   DATENSICHERUNG.md und STRATO-Deployment-Regeln weiterverwenden.
+2. SMTP-Kontoerweiterung vollständig implementieren und automatisiert testen.
+3. Über Cloud-Browser Google Cloud und Microsoft Entra registrieren,
+   benötigte Senderechte einrichten, Callback exakt anhand der vorhandenen
+   Route und geschützten Test-/Live-URLs prüfen. Secrets nur in geschützter
+   STRATO-Konfiguration hinterlegen. Keine Zugangsdaten im Repo.
+4. Isoliertes HTTPS-Testbackend bereitstellen; zentrale und eigene SMTP-
+   Konten sowie OAuth mit synthetischen Abrechnungen und echten, genehmigten
+   Testempfängern testen. Providerlimits, Tokenrotation, Kontentrennung,
+   Admin-Freigaben, Disconnect und Wiederherstellung verifizieren.
+   Anbieter ohne bestandene Abnahme bleiben gesperrt (delivery_ready=false).
+5. CI und geschützte Vorschau gemäß AGENTS.md prüfen, danach einen gemeinsamen
+   abschließenden Implementierungscommit erstellen, develop nach main
+   überführen und atomar auf LIVE ausliefern; öffentliche Funktionskontrolle
+   und Rückweg nachweisen. Nur bestätigte Ergebnisse als erledigt melden.
+6. Nutzer nur bei notwendiger persönlicher Anmeldung, Identitätsbestätigung,
+   fehlender Berechtigung oder fehlendem genehmigtem Testkonto einbeziehen.
+
+Bestehende Dokumentation früherer Implementierungsstände ist historisch zu
+lesen; dieser Folgeauftrag ist die aktuelle Produktentscheidung.
