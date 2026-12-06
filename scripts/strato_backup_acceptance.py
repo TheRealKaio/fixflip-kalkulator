@@ -39,9 +39,14 @@ try{
  $config=require $private.'/config.php';
  $db=nic_db($config);
  $testRecipient='fixture@example.test';
+ $approvedRecipientHash='b56a6f7e54a6edd536ce8a92ed85555748d43ce16544e077f67c0acf077ffb13';
+ $smtp=$config['smtp']??[];
+ $smtpConfigured=is_array($smtp)&&isset($smtp['host'],$smtp['port'],$smtp['encryption'],$smtp['user'],$smtp['password'],$smtp['from'],$smtp['from_name']);
+ $approvedRecipientAvailable=is_string(nic_query($db,'SELECT email FROM nic_users WHERE SHA2(LOWER(email),256)=? AND verified_at IS NOT NULL LIMIT 1',[$approvedRecipientHash])->fetchColumn());
+
  if(ALLOW_MAIL_TEST&&($_GET['settlementMailTest']??'')==='1'){
   $testRecipient=nic_query($db,'SELECT email FROM nic_users WHERE SHA2(LOWER(email),256)=? AND verified_at IS NOT NULL LIMIT 1',
-   ['b56a6f7e54a6edd536ce8a92ed85555748d43ce16544e077f67c0acf077ffb13'])->fetchColumn();
+   [$approvedRecipientHash])->fetchColumn();
   if(!is_string($testRecipient))throw new RuntimeException('ApprovedRecipientUnavailable');
   $claim=fopen($probe.'/mail-test.claim','x');
   if($claim===false){http_response_code(409);echo '{"ok":false}';exit;}
@@ -83,7 +88,7 @@ try{
  try{if(nic_maintenance_lock(true)!==false)throw new RuntimeException('Exclusive lock bypass');}finally{flock($shared,LOCK_UN);fclose($shared);}
  $exclusive=nic_maintenance_lock(true);if($exclusive===false)throw new RuntimeException('Exclusive lock');
  try{nic_maintenance_set(true);if(!nic_maintenance_active())throw new RuntimeException('Marker');nic_maintenance_set(false);if(nic_maintenance_active())throw new RuntimeException('Marker cleanup');}finally{if(nic_maintenance_active())nic_maintenance_set(false);flock($exclusive,LOCK_UN);fclose($exclusive);}
- echo json_encode(['ok'=>true,'php'=>PHP_VERSION,'databaseReadOnly'=>true,'missingTables'=>$missing,'unknownTables'=>$unknown,'innodb'=>$engines,'multipart'=>true,'tamperRejected'=>true,'privateFileRoundtrip'=>true,'isolatedMaintenanceLock'=>true,'isolatedMarker'=>true]);
+ echo json_encode(['ok'=>true,'php'=>PHP_VERSION,'databaseReadOnly'=>true,'missingTables'=>$missing,'unknownTables'=>$unknown,'innodb'=>$engines,'multipart'=>true,'tamperRejected'=>true,'privateFileRoundtrip'=>true,'isolatedMaintenanceLock'=>true,'isolatedMarker'=>true,'smtpConfigured'=>$smtpConfigured,'approvedRecipientAvailable'=>$approvedRecipientAvailable]);
 }catch(Throwable $e){http_response_code(500);echo json_encode(['ok'=>false,'errorType'=>get_class($e)]);}
 '''.replace('ALLOW_MAIL_TEST', 'true' if mail_test else 'false').replace('EXPIRY',str(int(time.time())+600)).replace('DIGEST',digest).replace('SUFFIX',suffix).encode()
     created=[]
@@ -123,7 +128,7 @@ try{
                 status, _, body, _ = origin_request(WWW, next(iter(ips)), '/api/'+suffix+'.php?settlementMailTest=1', 'GET', preview_token=secret)
                 result=json.loads(body)
                 if status != 200 or result != {'ok': True, 'smtpAccepted': True}:
-                    raise CheckError('SMTP test outcome not confirmed; check the test mailbox before retrying.')
+                    raise CheckError('SMTP test outcome not confirmed (HTTP '+str(status)+'); check the test mailbox before retrying.')
                 print('PASS: STRATO SMTP accepted the approved synthetic message without attachments.',flush=True)
         finally:
             if existing(sftp,endpoint) is not None:
