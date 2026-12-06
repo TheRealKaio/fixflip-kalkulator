@@ -306,7 +306,7 @@ function renderMailAccess(rules){
  const container=$('mailAccessControls');
  const header=document.createElement('div');
  header.className='content-section-header';
- header.innerHTML='<strong>Versandart</strong><strong>Anzeigen</strong><strong>Nur Nutzer</strong>';
+ header.innerHTML='<strong>Art</strong><strong>Anzeigen</strong><strong>Nur Nutzer</strong>';
  container.replaceChildren(header);
  for(const [key,label] of mailAccessEntries){
   const row=document.createElement('div');
