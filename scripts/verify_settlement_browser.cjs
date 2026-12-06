@@ -1385,17 +1385,14 @@ try {
  await group.click();
  await manualPage.setViewportSize({width:390,height:844});
  assert.deepEqual(await verifyPositionLayout(true), expectedLayout);
- await heating.locator('.review-key').selectOption('MEA');
- await heating.getByRole('button',{name:'Verteilungsbereich bearbeiten',exact:true}).click();
- const scope=manualPage.getByRole('dialog').filter({has:manualPage.getByRole('heading',{name:'Verteilungsbereich',exact:true})});
- await scope.getByLabel('Bereich',{exact:true}).fill('Tiefgarage');
- await scope.getByLabel('Gesamtverteiler im Bereich').fill('200');
- await scope.getByLabel('Anteil der Einheit im Bereich').fill('20');
- await scope.getByRole('button',{name:'Bereich übernehmen'}).click();
- const scoped=await manualPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).rows.find(row=>row[3]?.scope==='Tiefgarage'));
- assert.equal(scoped[1][3],'200');
- assert.equal(scoped[1][4],'20');
- assert.equal(scoped[3].scope,'Tiefgarage');
+ // The position action column contains only the original delete action.
+ for (const viewport of [{width:390,height:844},{width:1440,height:900}]) {
+  await manualPage.setViewportSize(viewport);
+  assert.equal(await manualPage.locator('#unitReviewTable .position-scope').count(),0);
+  assert(await manualPage.locator('#unitReviewTable').evaluate(table =>
+   [...table.querySelectorAll('.review-position-row .position-action-cell')].every(cell =>
+    [...cell.querySelectorAll('button')].every(button => button.classList.contains('remove-position')))));
+ }
  assert.deepEqual(manualErrors,[]);
 } finally {await manualPage.close();}
 const importPage = await browser.newPage();

@@ -854,81 +854,10 @@ Mit freundlichen Grüßen
      });
      return list;
     }
-    function setPositionScope(row,name) {
-     row.dataset.allocationScope=name;
-     const button=row.querySelector('.position-scope');
-     button.title=name||'Verteilungsbereich bearbeiten';
-     button.setAttribute('aria-label',name?'Verteilungsbereich bearbeiten · '+name:'Verteilungsbereich bearbeiten');
-     button.classList.toggle('has-scope',Boolean(name));
-    }
-    function editPositionScope(row){
-     const key=resolvedAllocationKey(row);
-     if(!key||key==='Direktzuordnung'){
-      settlementNotice('Wähle zuerst einen Verteilerschlüssel mit Gesamtverteiler und Anteil.');
-      return;
-     }
-     const dialog=makeImportEl('dialog',undefined,'card import-assignment-dialog');
-     const values=['base','share'].map(name=>row.querySelector('.review-'+name));
-     const inputs=[];
-     const status=makeImportEl('p');status.setAttribute('role','status');
-     dialog.append(makeImportEl('h3','Verteilungsbereich'),makeImportEl('p',row.querySelector('.review-position').value));
-     for(const [caption,value] of [
-      ['Bereich',row.dataset.allocationScope||JSON.parse(row.dataset.ocrValues||'null')?.sourceKey||''],
-      ['Gesamtverteiler im Bereich',values[0].value],['Anteil der Einheit im Bereich',values[1].value]
-     ]){
-      const label=makeImportEl('label',caption,'field');
-      const field=document.createElement('input');
-      field.value=value;
-      if(inputs.length)field.inputMode='decimal';else field.maxLength=120;
-      label.append(field);dialog.append(label);inputs.push(field);
-     }
-     function save(name,base,share){
-      const previousName=row.dataset.allocationScope||'';
-      const fields=[...values,row.querySelector('.review-result')];
-      const previous=fields.map(field=>({value:field.value,data:{...field.dataset}}));
-      setPositionScope(row,name);
-      for(const [index,field] of values.entries()){
-       field.value=[base,share][index];delete field.dataset.autoValue;
-       if(name)field.dataset.manualValue='true';else delete field.dataset.manualValue;
-      }
-      applyPositionAllocation(row);
-      recalculateReviewRow(row);
-      if(!saveDraft(status,'')){
-       setPositionScope(row,previousName);
-       fields.forEach((field,index)=>{
-        field.value=previous[index].value;
-        for(const key of Object.keys(field.dataset))delete field.dataset[key];
-        Object.assign(field.dataset,previous[index].data);
-       });
-       return;
-      }
-      updateSubtotals();dialog.close();
-     }
-     const apply=action('Bereich übernehmen',()=>{
-      const [name,base,share]=inputs.map(field=>field.value.trim());
-      if(!name||!validReviewNumber(base)||!validReviewNumber(share)||parseGermanNumber(base)<=0||
-       parseGermanNumber(share)<0||parseGermanNumber(share)>parseGermanNumber(base)){
-       status.textContent='Bereich, positiven Gesamtverteiler und gültigen Anteil eingeben.';
-       return;
-      }
-      save(name,base,share);
-     });
-     apply.classList.add('settlement-highlight');
-     const actions=makeImportEl('div',undefined,'foot-actions');
-     actions.append(action('Abbrechen',()=>dialog.close()));
-     if(row.dataset.allocationScope)actions.append(action('Bereich entfernen',()=>save('','','')));
-     actions.append(apply);dialog.append(actions,status);root.append(dialog);
-     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-     dialog.showModal();
-    }
     function makePositionRow(sectionId,label,canRemove=true){
      const tr=document.createElement('tr');tr.className='review-position-row';tr.dataset.category=sectionId;
      const removeButton=canRemove?'<button class="remove-position" type="button" aria-label="Position löschen" title="Position löschen">×</button>':'';
      tr.innerHTML='<td><input class="review-input review-position" aria-label="Position" value="'+label.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')+'"></td><td><select class="review-input review-key" aria-label="Verteilerschlüssel"><option value="Objektvorgabe" selected>Objektvorgabe</option></select></td><td><input class="review-input review-money" aria-label="Gesamtbetrag" inputmode="decimal"></td><td><input class="review-input review-base" aria-label="Gesamtverteiler" inputmode="decimal"></td><td><input class="review-input review-share" aria-label="Ihr Anteil" inputmode="decimal"></td><td><input class="review-input review-result" aria-label="Ihr Betrag" inputmode="decimal"></td><td class="position-action-cell">'+removeButton+'</td>';
-     const scopeButton=action('◎',()=>editPositionScope(tr));
-     scopeButton.className='position-scope';
-     tr.querySelector('.position-action-cell').prepend(scopeButton);
-     setPositionScope(tr,'');
      const input=tr.querySelector('.review-position');
      const suggestions = createPositionSuggestions(input, standardSections.find(section => section.id === sectionId).positions);
      input.placeholder = 'Auswählen oder frei eingeben';
@@ -2922,7 +2851,8 @@ ${form.elements.fromName.value}`;
       if(timing.autoFields?.includes(n))field.dataset.autoValue=field.value;
       if(timing.manualFields?.includes(n))field.dataset.manualValue='true';
      }
-     setPositionScope(row,typeof timing.scope==='string'?timing.scope.slice(0,120):'');
+     // Preserve historical allocation metadata without exposing a separate editor.
+     if(typeof timing.scope==='string'&&timing.scope)row.dataset.allocationScope=timing.scope.slice(0,120);
      if(timing.calculated)row.querySelector('.review-result').dataset.calculated='true';
      row.dataset.timeBasis=timing.basis||'';row.dataset.timeMethod=timing.method||'';
      if(timing.meter)row.dataset.meter=JSON.stringify(timing.meter);
@@ -7704,12 +7634,8 @@ ${form.elements.fromName.value}`;
       #unitReviewTable .review-confirmation-slot{height:32px;min-height:32px;box-sizing:border-box;padding-top:4px;min-width:0}
       #unitReviewTable .review-confirmation-slot .confirm-review-field{height:28px;min-height:0;max-width:100%;box-sizing:border-box;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
       #positionReviewStatus:empty{display:none}
-      .position-table .review-position-row td.position-action-cell{vertical-align:middle}
-      #unitReviewTable .position-scope{display:block;width:32px;height:24px;padding:0;border:0;background:transparent;color:inherit;box-shadow:none}
-      #unitReviewTable .position-scope.has-scope{font-weight:700;color:#075c55}
       #unitReviewTable .review-position-row .remove-position{display:inline-flex;align-items:center;justify-content:center;vertical-align:top;width:32px;height:var(--nic-review-field-height);padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--nic-red);font-size:1.3em;line-height:1;cursor:pointer}
       #unitReviewTable .review-position-row .remove-position:is(:hover,:active){border:0;background:transparent;box-shadow:none;transform:none;filter:none}
-      #unitReviewTable .review-position-row td.position-action-cell{vertical-align:middle}
       .position-money-field{position:relative;min-width:0}
       .position-money-field::after{content:'€';position:absolute;inset-inline-end:9px;top:calc(var(--nic-review-field-height) / 2);transform:translateY(-50%);color:var(--nic-muted);pointer-events:none;font-size:var(--nic-subtext-font-size,14px);font-variant-numeric:tabular-nums}
       .position-money-field .review-input{padding-inline-end:calc(8px + var(--position-euro-width));text-align:right}
