@@ -285,7 +285,10 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
    if(await sectionToggle.isVisible()){await sectionToggle.click();await page.locator('#nicAdminContent #tab-layout').click();assert(await page.locator('#nicAdminContent #panel-layout').isVisible());}
   }
   await page.waitForFunction(()=>!!window.NICAdminUI,null,{timeout:15000});
-  await page.evaluate(async()=>{await NICAdminUI.ready;NICAdminUI.select('users');});
+  await page.goto('http://localhost/#admin-users');
+  await page.locator('#nicAdminContent[data-ready=true] #panel-users').waitFor({state:'visible'});
+  const consent=page.locator('#nicConsentDialog[open]');
+  if(await consent.isVisible())await consent.getByRole('button',{name:'Ablehnen',exact:true}).click();
   const mailSettings=page.locator('#nicAdminContent #mailAccessControls');
   const accountVisible=mailSettings.locator('#mail-visible-account');
   await accountVisible.uncheck();
