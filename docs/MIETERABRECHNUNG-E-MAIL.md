@@ -104,7 +104,12 @@ Wiederherstellung neu autorisiert werden. Die lokale Trennung löscht den
 gespeicherten Grant. Der Versandcode verwendet Gmail API oder Microsoft Graph.
 Setze `settlement_mail_oauth.<anbieter>.delivery_ready` erst nach der
 Anbieterabnahme mit einem freigegebenen Testkonto auf `true`. Bis dahin bleibt
-die Versandart auf „Prüfen“. Bei einem unbekannten Provider-Ergebnis sperrt
+die Versandart auf „Prüfen“. Für die Abnahme kann je Anbieter bei
+`delivery_ready: false` ein `test_account` mit einem `test_recipient`
+hinterlegt werden. Nur das bestätigte und verbundene Testkonto erhält damit
+Zugriff auf den Versand. Der Server akzeptiert ausschließlich den festgelegten
+Empfänger ohne CC, BCC oder Selbstkopie. Verwende eine Abrechnung mit
+synthetischen Daten. Bei einem unbekannten Provider-Ergebnis sperrt
 das Versandprotokoll Wiederholungen für dieselbe Abrechnung. Ein automatischer
 Widerruf beim Anbieter ist weiterhin offen.
 

@@ -2741,7 +2741,7 @@ ${form.elements.fromName.value}`;
       for(const [key,label] of Object.entries(oauth.providers))provider.add(new Option(label,key));
       const refreshConnection=()=>{
        const connected=oauth.connection;
-       status.textContent=connected?connected.email+(connected.deliveryReady?' verbunden.':' verbunden. Versand: Prüfen.'):provider.options.length?'Wähle den Anbieter für dein bestätigtes E-Mail-Konto.':'Prüfen: OAuth-Verbindung ist noch nicht eingerichtet.';
+       status.textContent=connected?connected.email+(connected.testRecipient?' verbunden. Testversand an '+connected.testRecipient+'.':connected.deliveryReady?' verbunden.':' verbunden. Versand: Prüfen.'):provider.options.length?'Wähle den Anbieter für dein bestätigtes E-Mail-Konto.':'Prüfen: OAuth-Verbindung ist noch nicht eingerichtet.';
        connect.disabled=!provider.options.length;
        connect.hidden=Boolean(connected);
        provider.closest('label').hidden=Boolean(connected)||!provider.options.length;
@@ -2757,7 +2757,7 @@ ${form.elements.fromName.value}`;
       });
       disconnect.addEventListener('click',async()=>{
        disconnect.disabled=true;
-       try{await oauth.request({action:'disconnect'});oauth.connection=null;refreshConnection();}
+       try{await oauth.request({action:'disconnect'});oauth.connection=null;refreshConnection();refreshMethod();}
        catch(error){status.textContent=error.message;}
        finally{disconnect.disabled=false;}
       });
@@ -2765,12 +2765,16 @@ ${form.elements.fromName.value}`;
 
      const submit=form.querySelector('[type=submit]');
      const refreshMethod=()=>{
-      submit.disabled=!modes.includes(method.value);
+      const testRecipient=method.value==='account'?oauth.connection?.testRecipient:'';
+      submit.disabled=!modes.includes(method.value)||method.value==='account'&&!oauth.connection?.deliveryReady;
+      const recipientField=form.elements.recipient;
+      if(testRecipient){recipientField.value=testRecipient;recipientField.readOnly=true;}
+      else if(recipientField.readOnly){recipientField.value=recipient;recipientField.readOnly=false;}
       const personal=method.value==='central'&&personalReplyReady;
       for(const field of form.querySelectorAll('[data-central-mail]'))field.hidden=!personal;
       form.elements.fromName.required=personal;
       form.querySelector('[data-mail-standard-reply]').hidden=method.value!=='central'||personal;
-      const copiesAllowed=window.NICSettings?.current?.access?.mailLimits?.allowCopies!==false;
+      const copiesAllowed=!testRecipient&&window.NICSettings?.current?.access?.mailLimits?.allowCopies!==false;
       for(const field of [form.elements.cc,form.elements.bcc,form.elements.copyToSelf]){
        field.closest('label').hidden=!copiesAllowed;
        field.disabled=!copiesAllowed;
@@ -2810,7 +2814,7 @@ ${form.elements.fromName.value}`;
       dialog.querySelector('[data-mail-cancel]').addEventListener('click',()=>dialog.close());
       form.addEventListener('submit',event=>{
        event.preventDefault();
-       if(!modes.includes(method.value))return;
+       if(submit.disabled)return;
        const {replyTo,verificationEmail,verificationCode,...fields}=Object.fromEntries(new FormData(form));
        result={...fields,expectedReplyTo:replyTo,copyToSelf:!form.elements.copyToSelf.disabled&&form.elements.copyToSelf.checked};
        dialog.close();

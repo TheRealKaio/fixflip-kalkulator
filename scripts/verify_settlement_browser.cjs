@@ -518,7 +518,7 @@ if (pdfLibPath) {
  assert.equal(sentRequests,1);
  let oauthDeliveryRequests=0;
  await page.route('http://localhost/api/index.php?r=me',route=>route.fulfill({json:{
-  settlementMailOAuthConnection:{email:'reply@example.test',provider:'google',deliveryReady:true},
+  settlementMailOAuthConnection:{email:'reply@example.test',provider:'google',deliveryReady:true,testRecipient:'test-receiver@example.test'},
   csrf:'test-csrf',user:{id:'test-owner',email:'owner@example.test',mailReplyTo:'reply@example.test',first_name:'Test',last_name:'Vermieter'}
  }}));
  await page.route('http://localhost/api/index.php?r=settlement-send',async route=>{
@@ -526,13 +526,22 @@ if (pdfLibPath) {
   assert.equal(payload.method,'account');
   assert.equal(payload.owner,'test-owner');
   assert.equal(payload.expectedReplyTo,'reply@example.test');
-  assert.equal(payload.recipient,'ben@example.test');
+  assert.equal(payload.recipient,'test-receiver@example.test');
+  assert.equal(payload.cc,undefined);
+  assert.equal(payload.bcc,undefined);
+  assert.equal(payload.copyToSelf,false);
   assert.equal(payload.pdf,undefined);
   oauthDeliveryRequests++;
   await route.fulfill({json:{ok:true,providerAccepted:true,sentAt:'2025-01-02T00:00:00Z'}});
  });
  page.once('dialog',dialog=>dialog.dismiss());
  await send.click();
+ await mailDialog.getByLabel('Versandart').selectOption('account');
+ assert.equal(await mailDialog.getByLabel('Empfänger',{exact:true}).inputValue(),'test-receiver@example.test');
+ assert.equal(await mailDialog.getByLabel('Empfänger',{exact:true}).getAttribute('readonly'),'');
+ assert.equal(await mailDialog.getByLabel('CC',{exact:true}).isDisabled(),true);
+ await mailDialog.getByLabel('Versandart').selectOption('central');
+ assert.equal(await mailDialog.getByLabel('Empfänger',{exact:true}).inputValue(),'ben@example.test');
  await mailDialog.getByLabel('Versandart').selectOption('account');
  await mailDialog.getByRole('button',{name:'Versenden',exact:true}).click();
  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('nic-settlement-archive-v1')).some(record=>record.sentBy==='oauth'));
