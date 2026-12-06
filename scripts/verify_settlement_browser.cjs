@@ -498,7 +498,9 @@ if (pdfLibPath) {
  await mailDialog.getByText('Persönliche Antwortadresse und Testversand: Prüfen.',{exact:false}).waitFor();
  assert.deepEqual(await mailDialog.locator('select[name=method] option').evaluateAll(options=>options.map(option=>option.value)),['central','account']);
  assert.equal(await mailDialog.locator('option[value=account]').evaluate(option=>option.disabled),true);
- assert.equal(await mailDialog.getByRole('button',{name:'Eigenes E-Mail-Konto verbinden'}).isDisabled(),true);
+ await mailDialog.locator('[data-mail-connect]').waitFor({state:'hidden'});
+ assert.equal(await mailDialog.locator('[data-mail-connect]').isDisabled(),true);
+ await mailDialog.getByText('E-Mail-Anbieter noch nicht eingerichtet.',{exact:true}).waitFor();
  await mailDialog.getByRole('button',{name:'Abbrechen'}).click();
  await mailDialog.waitFor({state:'detached'});
  const savedMailSettings=await page.evaluate(()=>{
