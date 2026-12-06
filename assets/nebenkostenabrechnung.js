@@ -2764,7 +2764,7 @@ ${form.elements.fromName.value}`;
        redraw();
       };
       const message=await settlementMailDialog(current,recipient,user,pdf,async fields=>{
-       if(privateSettlementStore!==store||window.NICAccess?.user?.id!==owner)throw Error('Benutzerkonto gewechselt.');
+       if(privateSettlementStore!==store||(store&&window.NICAccess?.user?.id!==owner))throw Error('Benutzerkonto gewechselt.');
        if(!permitSettlement('share',false)||settlementMailMethodHidden('central'))throw Error('E-Mail-Versand wurde deaktiviert.');
        const response=await post('settlement-mail-address',fields);
        const result=await response.json();
@@ -2774,7 +2774,7 @@ ${form.elements.fromName.value}`;
        providers:session.settlementMailOAuthProviders||{},
        connection:session.settlementMailOAuthConnection||null,
        async request(fields){
-        if(privateSettlementStore!==store||window.NICAccess?.user?.id!==owner)throw Error('Benutzerkonto gewechselt.');
+        if(privateSettlementStore!==store||(store&&window.NICAccess?.user?.id!==owner))throw Error('Benutzerkonto gewechselt.');
         if(!permitSettlement('share',false)||settlementMailMethodHidden('account'))throw Error('Kontoverbindung wurde deaktiviert.');
         const response=await post('settlement-mail-oauth',fields);
         const result=await response.json();
@@ -2786,7 +2786,7 @@ ${form.elements.fromName.value}`;
       if(mailSize>settlementMailLimit)throw Error('Die E-Mail einschließlich Abrechnung und Anlagen ist '+mailMB(mailSize)+' groß. Das Versandlimit beträgt 15 MB. Bitte verkleinere deine PDF-Anlagen.');
       const largeMailConfirmed=mailSize>settlementMailWarning;
       if(largeMailConfirmed&&!window.confirm('Die E-Mail ist voraussichtlich '+mailMB(mailSize)+' groß und überschreitet die empfohlenen 10 MB. Bitte verkleinere die Anlagen, um eine Ablehnung zu vermeiden. Trotzdem versenden?'))return;
-      if(privateSettlementStore!==store||window.NICAccess?.user?.id!==owner)throw Error('Benutzerkonto gewechselt.');
+      if(privateSettlementStore!==store||(store&&window.NICAccess?.user?.id!==owner))throw Error('Benutzerkonto gewechselt.');
       if(!permitSettlement('share',false)||settlementMailMethodHidden('central'))throw Error('E-Mail-Versand wurde deaktiviert.');
       const response=await post('settlement-send',{owner,...message,attempt:crypto.randomUUID(),pdfId:current.pdfId,savedAt:current.savedAt,largeMailConfirmed});
       const result=await response.json();
