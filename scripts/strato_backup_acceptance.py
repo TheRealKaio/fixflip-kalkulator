@@ -24,6 +24,7 @@ def run(sftp, root, token, ips):
     secret = secrets.token_hex(32)
     digest = hashlib.sha256(secret.encode()).hexdigest()
     mail_test = os.environ.get('NIC_SETTLEMENT_MAIL_TEST') == 'true'
+    envelope_test = os.environ.get('NIC_SETTLEMENT_ENVELOPE_TEST') == 'true'
     code = r'''<?php
 declare(strict_types=1);
 ini_set('display_errors','0');
@@ -44,6 +45,19 @@ try{
  $smtpConfigured=is_array($smtp)&&isset($smtp['host'],$smtp['port'],$smtp['encryption'],$smtp['user'],$smtp['password'],$smtp['from'],$smtp['from_name']);
  $approvedRecipientAvailable=is_string(nic_query($db,'SELECT email FROM nic_users WHERE SHA2(LOWER(email),256)=? AND verified_at IS NOT NULL LIMIT 1',[$approvedRecipientHash])->fetchColumn());
 
+ if(ALLOW_ENVELOPE_TEST&&($_GET['smtpEnvelopeProbe']??'')==='1'){
+  $target=nic_query($db,'SELECT email FROM nic_users WHERE SHA2(LOWER(email),256)=? AND verified_at IS NOT NULL LIMIT 1',[$approvedRecipientHash])->fetchColumn();
+  if(!is_string($target)){echo '{"smtpEnvelopeProbe":true,"ok":false,"stage":"recipient-not-confirmed"}';exit;}
+  try{
+   nic_send_message($smtp,$target,'Neustart ImmoCheck – SMTP-Prüfung','',null,['fromName'=>'Neustart ImmoCheck','replyTo'=>$target],true);
+   echo '{"smtpEnvelopeProbe":true,"ok":true,"dataTransmitted":false}';
+  }catch(Throwable $e){
+   $known=['SMTP TLS required','SMTP configuration','SMTP unavailable','SMTP response','Invalid SMTP response','SMTP rejected','Unexpected SMTP response','SMTP write','SMTP TLS','Invalid mail address','Invalid mail header'];
+   $stage=in_array($e->getMessage(),$known,true)?$e->getMessage():'unexpected-failure';
+   echo json_encode(['smtpEnvelopeProbe'=>true,'ok'=>false,'stage'=>$stage,'dataTransmitted'=>false]);
+  }
+  exit;
+ }
  if(ALLOW_MAIL_TEST&&($_GET['settlementMailTest']??'')==='1'){
   $testRecipient=nic_query($db,'SELECT email FROM nic_users WHERE SHA2(LOWER(email),256)=? AND verified_at IS NOT NULL LIMIT 1',
    [$approvedRecipientHash])->fetchColumn();
@@ -90,7 +104,7 @@ try{
  try{nic_maintenance_set(true);if(!nic_maintenance_active())throw new RuntimeException('Marker');nic_maintenance_set(false);if(nic_maintenance_active())throw new RuntimeException('Marker cleanup');}finally{if(nic_maintenance_active())nic_maintenance_set(false);flock($exclusive,LOCK_UN);fclose($exclusive);}
  echo json_encode(['ok'=>true,'php'=>PHP_VERSION,'databaseReadOnly'=>true,'missingTables'=>$missing,'unknownTables'=>$unknown,'innodb'=>$engines,'multipart'=>true,'tamperRejected'=>true,'privateFileRoundtrip'=>true,'isolatedMaintenanceLock'=>true,'isolatedMarker'=>true,'smtpConfigured'=>$smtpConfigured,'approvedRecipientAvailable'=>$approvedRecipientAvailable]);
 }catch(Throwable $e){http_response_code(500);echo json_encode(['ok'=>false,'errorType'=>get_class($e)]);}
-'''.replace('ALLOW_MAIL_TEST', 'true' if mail_test else 'false').replace('EXPIRY',str(int(time.time())+600)).replace('DIGEST',digest).replace('SUFFIX',suffix).encode()
+'''.replace('ALLOW_ENVELOPE_TEST', 'true' if envelope_test else 'false').replace('ALLOW_MAIL_TEST', 'true' if mail_test else 'false').replace('EXPIRY',str(int(time.time())+600)).replace('DIGEST',digest).replace('SUFFIX',suffix).encode()
     created=[]
     if existing(sftp,directory) is not None or existing(sftp,endpoint) is not None:
         raise CheckError('Probe path collision.')
@@ -122,6 +136,14 @@ try{
                     if result['missingTables']:
                         print('Schema prerequisites still missing; production restore not approved.',flush=True)
                         raise CheckError('Database schema not complete.')
+            if envelope_test:
+                status, _, body, _ = origin_request(WWW, next(iter(ips)), '/api/'+suffix+'.php?smtpEnvelopeProbe=1', 'GET', preview_token=secret)
+                result=json.loads(body)
+                if status != 200 or result.get('smtpEnvelopeProbe') is not True:
+                    raise CheckError('Query-based SMTP probe did not reach the protected handler (HTTP '+str(status)+').')
+                print('SMTP envelope probe: '+json.dumps(result,ensure_ascii=False),flush=True)
+                if result.get('ok') is not True:
+                    raise CheckError('SMTP envelope check did not pass.')
             if mail_test:
                 if not ips:
                     raise CheckError('No verified STRATO origin available.')

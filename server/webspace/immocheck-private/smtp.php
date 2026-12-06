@@ -60,7 +60,7 @@ function nic_mail_payload(array $smtp, string $to, string $subject, string $body
     return ['recipients'=>array_values(array_unique($recipients)), 'message'=>implode("\r\n",$headers)."\r\n\r\n".$text];
 }
 
-function nic_send_message(array $smtp, string $to, string $subject, string $body, ?string $pdf = null, array $options = []): void {
+function nic_send_message(array $smtp, string $to, string $subject, string $body, ?string $pdf = null, array $options = [], bool $envelopeOnly = false): void {
     if ($pdf!==null) $options['attachments']=array_merge([['name'=>'Abrechnung.pdf','bytes'=>$pdf]],$options['attachments']??[]);
     $payload=nic_mail_payload($smtp,$to,$subject,$body,$options);
     foreach ([$smtp['user'],$smtp['host']] as $value) {
@@ -106,6 +106,11 @@ function nic_send_message(array $smtp, string $to, string $subject, string $body
         $command(base64_encode($smtp['password']), [235]);
         $command('MAIL FROM:<' . $smtp['from'] . '>', [250]);
         foreach ($payload['recipients'] as $recipient) $command('RCPT TO:'.nic_mailbox($recipient),[250,251]);
+        if ($envelopeOnly) {
+            $command('RSET', [250]);
+            try { $command('QUIT', [221]); } catch (Throwable $ignored) {}
+            return;
+        }
         $command('DATA', [354]);
         try { $command($payload['message']."\r\n.",[250]); }
         catch (NicSmtpRejected $e) { throw $e; }
