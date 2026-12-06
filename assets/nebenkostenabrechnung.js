@@ -970,7 +970,7 @@ Mit freundlichen Grüßen
      const share=parseGermanNumber(row.querySelector('.review-share')?.value);
      const result=row.querySelector('.review-result');
      const fields=['money','base','share'].map(name=>row.querySelector('.review-'+name));
-     if(base>0&&fields.every(field=>validReviewNumber(field.value))){
+     if(base>0&&share>=0&&share<=base&&fields.every(field=>validReviewNumber(field.value))){
       result.value=germanMoney(amount*share/base).replace(' €','');
       result.dataset.calculated='true';
      }else if(result.dataset.calculated){result.value='';delete result.dataset.calculated}
@@ -2221,7 +2221,7 @@ Mit freundlichen Grüßen
        if(!item.total||item.uncertainTotal){const money=row.querySelector('.review-money');if(item.uncertainTotal)money.title='Unsicherer Originalbetrag: '+item.uncertainTotal+' – bitte mit dem Beleg abgleichen.';flagReviewField(money);}
        row.querySelector('.review-result').value = item.share;
        if(item.uncertainShare)row.querySelector('.review-result').title='Unsicherer Originalbetrag: '+item.uncertainShare+' – bitte mit dem Beleg abgleichen.';
-       row.querySelector('.review-result').dataset.calculated='false';
+       delete row.querySelector('.review-result').dataset.calculated;
        for (const [field, value] of [['key',effective],['base',row.querySelector('.review-base').value],['share',row.querySelector('.review-share').value],['result',row.querySelector('.review-result').value]]) {
         if(item.external&&['base','share'].includes(field))continue;
         if (!value || (reviewNeeded && field!=='key')) flagReviewField(row.querySelector('.review-' + field));
@@ -2600,7 +2600,7 @@ Mit freundlichen Grüßen
        <label class="field full">Empfänger<input name="recipient" type="email" required></label>
        <label class="field full">CC<input name="cc" type="email" multiple></label>
        <label class="field full">BCC<input name="bcc" type="email" multiple></label>
-       <label class="full"><input type="checkbox" name="copyToSelf"> Kopie an mich selbst senden</label>
+       <label class="full settlement-check-row">Kopie an mich selbst senden <input type="checkbox" name="copyToSelf"></label>
        <label class="field full">Betreff<input name="subject" required maxlength="160"></label>
        <label class="field full">Nachricht<textarea name="message" rows="6" required maxlength="8000"></textarea></label>
        <p class="full" data-mail-attachment></p>
@@ -2764,7 +2764,8 @@ ${form.elements.fromName.value}`;
        redraw();
       };
       const message=await settlementMailDialog(current,recipient,user,pdf,async fields=>{
-       if(privateSettlementStore!==store)throw Error('Benutzerkonto gewechselt.');
+       if(privateSettlementStore!==store||window.NICAccess?.user?.id!==owner)throw Error('Benutzerkonto gewechselt.');
+       if(!permitSettlement('share',false)||settlementMailMethodHidden('central'))throw Error('E-Mail-Versand wurde deaktiviert.');
        const response=await post('settlement-mail-address',fields);
        const result=await response.json();
        if(!response.ok||result.ok!==true)throw Error(result.error||'Die Antwortadresse konnte nicht bestätigt werden.');
@@ -2773,7 +2774,8 @@ ${form.elements.fromName.value}`;
        providers:session.settlementMailOAuthProviders||{},
        connection:session.settlementMailOAuthConnection||null,
        async request(fields){
-        if(privateSettlementStore!==store)throw Error('Benutzerkonto gewechselt.');
+        if(privateSettlementStore!==store||window.NICAccess?.user?.id!==owner)throw Error('Benutzerkonto gewechselt.');
+        if(!permitSettlement('share',false)||settlementMailMethodHidden('account'))throw Error('Kontoverbindung wurde deaktiviert.');
         const response=await post('settlement-mail-oauth',fields);
         const result=await response.json();
         if(!response.ok||result.ok!==true)throw Error(result.error||'Die Kontoverbindung konnte nicht geändert werden.');
@@ -2784,7 +2786,8 @@ ${form.elements.fromName.value}`;
       if(mailSize>settlementMailLimit)throw Error('Die E-Mail einschließlich Abrechnung und Anlagen ist '+mailMB(mailSize)+' groß. Das Versandlimit beträgt 15 MB. Bitte verkleinere deine PDF-Anlagen.');
       const largeMailConfirmed=mailSize>settlementMailWarning;
       if(largeMailConfirmed&&!window.confirm('Die E-Mail ist voraussichtlich '+mailMB(mailSize)+' groß und überschreitet die empfohlenen 10 MB. Bitte verkleinere die Anlagen, um eine Ablehnung zu vermeiden. Trotzdem versenden?'))return;
-      if(privateSettlementStore!==store)throw Error('Benutzerkonto gewechselt.');
+      if(privateSettlementStore!==store||window.NICAccess?.user?.id!==owner)throw Error('Benutzerkonto gewechselt.');
+      if(!permitSettlement('share',false)||settlementMailMethodHidden('central'))throw Error('E-Mail-Versand wurde deaktiviert.');
       const response=await post('settlement-send',{owner,...message,attempt:crypto.randomUUID(),pdfId:current.pdfId,savedAt:current.savedAt,largeMailConfirmed});
       const result=await response.json();
       if(!response.ok||result.smtpAccepted!==true||typeof result.sentAt!=='string')throw Error(result.error||'Der Versand konnte nicht bestätigt werden.');
@@ -3056,7 +3059,7 @@ ${form.elements.fromName.value}`;
     const addPeriod = action('＋ Mietanpassung hinzufügen', () => addRentPeriod().focus());
     addPeriod.className = 'full add-rent-period';
     function syncTenancyPanel() {
-     tenancyPanel.hidden = contactRole.value !== 'Mieter/in'||savedLeases.some(x=>String(x.tenantId)===String(editingContact));
+     tenancyPanel.hidden = contactRole.value !== 'Mieter/in'||(editingContact!==null&&savedLeases.some(x=>String(x.tenantId)===String(editingContact)));
     }
     contactRole.addEventListener('change', syncTenancyPanel);
 
@@ -6736,8 +6739,9 @@ ${form.elements.fromName.value}`;
     function refreshMailMenu(){
      const visible=mailSettingsVisible();
      for(const button of settingsButtons)if(button.dataset.settingsPage==='mailkonfiguration')button.hidden=!visible;
-     const option=settingsNavigation.element.querySelector('[data-section-option="mailkonfiguration"]');if(option)option.closest('li').hidden=!visible;
-     if(!visible&&mailPage.classList.contains('settings-active'))selectSettings('einstellungen');
+     settingsNavigation.replaceItems(settingsMenu.filter(([id])=>id!=='mailkonfiguration'||visible));
+     const active=settingsPages.find(page=>page.classList.contains('settings-active'))?.id||'einstellungen';
+     if(!visible&&active==='mailkonfiguration')selectSettings('einstellungen');else settingsNavigation.setActive(active);
     }
     async function renderMailSettings(){
      const generation=++mailGeneration,owner=window.NICAccess?.user?.id;
@@ -7058,11 +7062,12 @@ ${form.elements.fromName.value}`;
       .unit-features .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
       .unit-feature-checks{display:flex;flex-direction:row;flex-wrap:wrap;gap:12px 18px;grid-column:1/-1}
       .unit-feature-checks label{display:flex;align-items:center;gap:6px;cursor:pointer}
-      .unit-feature-checks input[type=checkbox]{appearance:none;-webkit-appearance:none;display:inline-grid;place-content:center;box-sizing:border-box;width:18px;height:18px;min-width:18px;min-height:18px;max-width:18px;max-height:18px;margin:0;padding:0;flex:0 0 18px;border:1.5px solid #94a3b8;border-radius:4px;background:#fff;cursor:pointer}
-      .unit-feature-checks input[type=checkbox]:checked{border-color:#075c55;background:#075c55}
-      .unit-feature-checks input[type=checkbox]:checked::before{content:"";width:9px;height:5px;border:solid #fff;border-width:0 0 2px 2px;transform:rotate(-45deg) translate(1px,-1px)}
-      .unit-feature-checks input[type=checkbox]:focus-visible{outline:2px solid #075c55;outline-offset:2px}
-      .unit-feature-checks input[type=checkbox]:disabled{opacity:.55;cursor:not-allowed}
+      .settlement-check-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:400}
+      :is(.unit-feature-checks,.settlement-mail-dialog) input[type=checkbox]{appearance:none;-webkit-appearance:none;display:inline-grid;place-content:center;box-sizing:border-box;width:18px;height:18px;min-width:18px;min-height:18px;max-width:18px;max-height:18px;margin:0;padding:0;flex:0 0 18px;border:1.5px solid #94a3b8;border-radius:4px;background:#fff;cursor:pointer}
+      :is(.unit-feature-checks,.settlement-mail-dialog) input[type=checkbox]:checked{border-color:#075c55;background:#075c55}
+      :is(.unit-feature-checks,.settlement-mail-dialog) input[type=checkbox]:checked::before{content:"";width:9px;height:5px;border:solid #fff;border-width:0 0 2px 2px;transform:rotate(-45deg) translate(1px,-1px)}
+      :is(.unit-feature-checks,.settlement-mail-dialog) input[type=checkbox]:focus-visible{outline:2px solid #075c55;outline-offset:2px}
+      :is(.unit-feature-checks,.settlement-mail-dialog) input[type=checkbox]:disabled{opacity:.55;cursor:not-allowed}
       #abrechnung .wizard-panel[data-panel="1"] .billing-unit-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
       .billing-unit-grid .field{min-width:0}
       .billing-unit-area-row{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;min-width:0}
