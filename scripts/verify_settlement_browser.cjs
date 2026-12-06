@@ -498,7 +498,9 @@ if (pdfLibPath) {
  await mailDialog.getByText('Persönliche Antwortadresse und Testversand: Prüfen.',{exact:false}).waitFor();
  assert.deepEqual(await mailDialog.locator('select[name=method] option').evaluateAll(options=>options.map(option=>option.value)),['central','account']);
  assert.equal(await mailDialog.locator('option[value=account]').evaluate(option=>option.disabled),true);
- assert.equal(await mailDialog.getByRole('button',{name:'Eigenes E-Mail-Konto verbinden'}).isDisabled(),true);
+ await mailDialog.locator('[data-mail-connect]').waitFor({state:'hidden'});
+ assert.equal(await mailDialog.locator('[data-mail-connect]').isDisabled(),true);
+ await mailDialog.getByText('E-Mail-Anbieter noch nicht eingerichtet.',{exact:true}).waitFor();
  await mailDialog.getByRole('button',{name:'Abbrechen'}).click();
  await mailDialog.waitFor({state:'detached'});
  const savedMailSettings=await page.evaluate(()=>{
@@ -1138,8 +1140,24 @@ assert.equal(await deleteContact.isVisible(), true);
 const contactActions = contactEditor.locator('.foot-actions');
 assert.equal((await deleteContact.boundingBox()).x,(await contactActions.boundingBox()).x);
 assert.equal(await contactEditor.getByRole('button',{name:/duplizieren|abbrechen/i}).count(),0);
+await contactList.getByRole('button',{name:/Ben.*bearbeiten/}).click();
+const tenantArchive=contactEditor.locator('details:has(> #tenantSettlementHistory)');
+assert.equal(await tenantArchive.count(),1,'Exactly one contact archive section');
+const tenantLeases=contactEditor.locator('#contactLeasePanel');
+assert.equal(await tenantArchive.isVisible(),true,'Linked tenant retains archive section');
+assert.equal(await tenantLeases.isVisible(),true,'Linked tenant retains lease section');
+for(const group of [tenantArchive,tenantLeases]){
+ const summary=group.locator(':scope > summary');
+ assert.equal(await summary.evaluate(el=>getComputedStyle(el,'::after').content),'"+"');
+ assert.equal(await summary.evaluate(el=>getComputedStyle(el).paddingTop),'10px');
+ await summary.click();
+ assert.equal(await group.evaluate(el=>el.open),true);
+ assert.equal(await summary.evaluate(el=>getComputedStyle(el,'::after').content),'"−"');
+ await summary.click();
+}
 await page.locator('#addContact').click();
 assert.equal(await contactEditor.locator('.editor-delete').isVisible(),false);
+assert.equal(await tenantArchive.isVisible(),false,'Unsaved contact has no archive');
 
 await page.locator('[data-page="objekte"]').click();
 assert.equal(await page.locator('#objectOverview .contact-delete').count(),0);
@@ -1300,6 +1318,10 @@ try {
  assert.equal(await extraRow.locator('.review-base').inputValue(),'1');
  assert.equal(await extraRow.locator('.review-share').inputValue(),'1');
  assert.equal(await extraRow.locator('.review-result').inputValue(),'1.000,00');
+ manualPage.once('dialog',dialog=>dialog.dismiss());
+ await extraRow.locator('.remove-position').click();
+ assert.equal(await extraRow.count(),1,'Cancel keeps position');
+ manualPage.once('dialog',dialog=>dialog.accept());
  await extraRow.locator('.remove-position').click();
  await manualPage.setViewportSize({width:1280,height:720});
 
@@ -1310,6 +1332,7 @@ try {
  await heating.locator('.review-money').fill('1000');
  assert.equal(await heating.locator('.review-result').inputValue(),'100,00');
  const removed=await rowByPosition('Gartenpflege');
+ manualPage.once('dialog',dialog=>dialog.accept());
  await removed.locator('.remove-position').click();
  await manualPage.locator('.wizard-step').nth(1).click();
  await manualPage.locator('#billingUnitArea').evaluate(el=>{
@@ -1383,6 +1406,8 @@ try {
   return Boolean(summary.textContent) && Math.abs(textRight(summary) - textRight(total)) <= 1;
  })));
  await group.click();
+ await manualPage.setViewportSize({width:820,height:1180});
+ assert.deepEqual(await verifyPositionLayout(false), expectedLayout);
  await manualPage.setViewportSize({width:390,height:844});
  assert.deepEqual(await verifyPositionLayout(true), expectedLayout);
  // The position action column contains only the original delete action.
@@ -1391,7 +1416,7 @@ try {
   assert.equal(await manualPage.locator('#unitReviewTable .position-scope').count(),0);
   assert(await manualPage.locator('#unitReviewTable').evaluate(table =>
    [...table.querySelectorAll('.review-position-row .position-action-cell')].every(cell =>
-    [...cell.querySelectorAll('button')].every(button => button.classList.contains('remove-position')))));
+    [...cell.querySelectorAll('button')].every(button => button.classList.contains('remove-position') && button.querySelector('svg.nic-delete-icon') && cell.dataset.label === ''))));
  }
  assert.deepEqual(manualErrors,[]);
 } finally {await manualPage.close();}

@@ -41,21 +41,21 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Seite. Manuelle Erfassung beginnt bei den Abrechnungsdetails.
 - Kontakte öffnen sich per Klick auf ihren Namen. Die Zeilen werden durch
   eine feine graue Linie getrennt. In den Listen für Kontakte, Objekte und
-  Einheiten öffnet ein Bleistift die blaue Bearbeitungsmaske. Das rote X
+  Einheiten öffnet ein Bleistift die blaue Bearbeitungsmaske. Das rote Mülleimersymbol
   steht links unten in dieser Maske und löscht nach Bestätigung. Im
   Kontaktformular folgt auf „Anschrift“ der aufklappbare Bereich „Firma“
   mit Firma, Steuer-Nr., Steuer ID, HRA und HRB in eigenen Zeilen.
   Die Schaltflächen im Arbeitsbereich verwenden dieselbe
-  Schatten- und Klickanimation wie die übrigen Website-Buttons. Textlinks und freistehende Symbole wie Schließen- und Löschkreuze
+  Schatten- und Klickanimation wie die übrigen Website-Buttons. Textlinks und freistehende Symbole wie Schließkreuze und Mülleimersymbole
   haben keinen Hover-Schatten. Menüpunkte, Kontaktnamen und „Beenden“
   wechseln beim Darüberfahren die Textfarbe.
   Eine grüne Linie kennzeichnet den aktiven Menüpunkt.
   Das Mietverhältnis enthält Beginn, Ende und Aktivstatus. Mietkonditionen
   werden als Verlauf mit Gültigkeitsdatum, Kaltmiete und getrennten
-  Vorauszahlungen für Betriebs- und Heizkosten erfasst. Ein rotes X oben
+  Vorauszahlungen für Betriebs- und Heizkosten erfasst. Ein rotes Mülleimersymbol oben
   rechts entfernt die jeweiligen Mietkonditionen nach Bestätigung.
   „Mietanpassung hinzufügen“ steht rahmenlos am Ende der letzten Box.
-- Unter „Einheiten“ öffnet sich die nach Wohnungsbezeichnung alphabetisch erste gespeicherte Wohnung samt zugehörigem Objekt. Ohne gespeicherte Wohnungen öffnet sich das leere Erfassungsformular.
+- Unter „Einheiten“ öffnet sich die nach Wohnungsbezeichnung alphabetisch erste gespeicherte Wohnung samt zugehörigem Objekt. Ohne gespeicherte Wohnungen öffnet sich das leere Erfassungsformular. Die Neuanlage enthält keine Mieterzuordnung und legt kein Mietverhältnis an. Auch bei bestehenden Einheiten entfällt das separate Dropdown „Mieter/in“. Mietverhältnisse werden im Bereich „Mietverhältnisse“ der gespeicherten Einheit oder über die Kontakt-Mietverhältnisse verwaltet. Der aktuelle Mieter bleibt in der Einheitenübersicht sichtbar; historische Mietverhältnisse, Importkompatibilität und Abrechnung bleiben unverändert.
 - Unter „Beleg“ folgt auf die Überschrift ein Einleitungstext in der zentralen Admin-Grundschrift. Oberhalb des Einleitungstextes kommt eine zusätzliche Textzeilenhöhe Abstand hinzu, unterhalb zwei zusätzliche Textzeilenhöhen. Der Importstatus erscheint bei Bedarf darunter mit Abstand zur Aktionsleiste.
 - Beim Excel-/CSV-Import zeigt „Tabellenfeld“ die Überschrift aus der
   Quelldatei. Das Dropdown „ImmoCheck-Feld“ verwendet die Feldbezeichnungen
@@ -70,7 +70,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Datensätze dürfen keinerlei Stammdatenreste oder Verknüpfungen hinterlassen.
   Unter den Beleg-Aktionsbuttons stehen die letzten zehn Importprotokolle,
   aufklappbar über ein rahmenloses Plus/Minus rechts neben dem Titel.
-  Jede Zeile: Import JJJJMMTT HH:MM:SS Dateiname, rechts ein rotes X.
+  Jede Zeile: Import JJJJMMTT HH:MM:SS Dateiname, rechts ein rotes Mülleimersymbol.
   Klick öffnet importierte und abgewiesene Zeilen samt Fehlergrund.
   Abrechnungsverknüpfungen entstehen erst nach erfolgreich erstellter
   Mietervorschau und entfallen beim Laden per Bleistift oder Löschen.
@@ -83,7 +83,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 - Bei fehlenden Pflichtangaben führen der Weiter-Button in „Angaben“ und die Reiter „Position“ und „Verteilung“ zum hervorgehobenen Hinweis in „Angaben“. Sind die Pflichtangaben vollständig, öffnen beide Reiter die gewählte Maske.
 - Unter „Positionen“ ist unter jedem prüfbaren Eingabefeld ein gleich hoher Platz für „Geprüft“ reserviert. Ein- und Ausblenden sowie Bestätigen ändern weder Zeilenhöhe noch Feldposition. Beim Wechsel zu „Verteilung“ oder einem späteren Schritt bleibt der Hinweis auch bei Rückkehr und Fokus unsichtbar; offene Prüfmarkierungen (rote Umrandung) bleiben erhalten.
 - Unter „Positionen“ lassen sich ganze Zeilen ausschließlich innerhalb ihrer Kostengruppe per Verschiebegriff (Maus, Touch oder Pfeiltasten) umsortieren. Der Griff nutzt vorhandenen Platz; Feld- und Spaltenbreiten, Zeilenhöhen und Abstände bleiben unverändert. Neue Abrechnungen und Importe behalten ihre Standardsortierung; Entwurf, Archivbearbeitung und PDF übernehmen die individuelle Reihenfolge. Berechnungen und Verteilerschlüssel bleiben unverändert.
-- Unter „Positionen“ steht in der Aktionsspalte ausschließlich das rote X zum Löschen, auf Höhe der Eingabefelder. Kein zusätzlicher Verteilungsbereich-Dialog; die regulären Verteilerschlüssel und importierten Werte bleiben erhalten.
+- Unter „Positionen“ steht in der Aktionsspalte ausschließlich das rote Mülleimersymbol zum Löschen, auf Höhe der Eingabefelder. Kein zusätzlicher Verteilungsbereich-Dialog; die regulären Verteilerschlüssel und importierten Werte bleiben erhalten.
 - Die Vorschlagsliste unter „Positionen“ zeigt jeden Namen vollständig und lässt freie Eingaben zu. In der Standardvorlage steht die Grundsteuer unter „Umlagefähige Kosten“ mit „Direktzuordnung“. Über „Kostenpositionen und Verteilerschlüssel“ in der Objektbearbeitung öffnet sich die Zuordnung für das ausgewählte Objekt. Der Schlüssel für die Verteilung nach Einheiten heißt „Gleicher Anteil je Einheit“.
 - Unter „Verteilung“ folgt auf die Überschrift ein Einleitungstext in der zentralen
   Admin-Grundschrift. Wie unter „Beleg“ erhält er oberhalb eine und unterhalb zwei zusätzliche Textzeilenhöhen Abstand. Name, Zeitraum, geleistete Vorauszahlung und Saldo stehen
@@ -416,7 +416,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 - Neuer Admin-Menüpunkt „Immobilien ABC“ unmittelbar nach „Seiten & Metadaten“, in derselben nativen Admin-Navigation auf Desktop und Mobil.
 - 120 Ausgangsbegriffe aus `assets/immobilien-abc.json` werden erstmals geladen. Jeder Datensatz besitzt Titel, Themengebiet, Erklärung und optionales Praxisbeispiel.
 - Die Liste im Editor und die öffentliche Ausgabe werden alphabetisch nach Titel sortiert; neue Begriffe werden nach dem Bearbeiten einsortiert.
-- „Hinzufügen“ erzeugt einen bearbeitbaren Datensatz; jedes Element hat rechts ein rotes X zum Löschen mit Bestätigungsdialog. Speichern und Zurücksetzen verwenden die bestehenden Admin-Aktionen.
+- „Hinzufügen“ erzeugt einen bearbeitbaren Datensatz; jedes Element hat rechts ein rotes Mülleimersymbol zum Löschen mit Bestätigungsdialog. Speichern und Zurücksetzen verwenden die bestehenden Admin-Aktionen.
 - Der veröffentlichte Datenstand wird als JSON-Zeichenfolge unter `meta.immobilienABC` in den zentralen Website-Einstellungen gespeichert. Damit bleibt die bestehende Server-Schnittstelle kompatibel (sie akzeptiert die Metadaten ohne neue Tabellen und ohne neue Freigaberoute).
 - Der öffentliche Router zeigt gespeicherte Begriffe statt Ausgangsdatei, wenn solche Einstellungen verfügbar sind; andernfalls dient die Datei als Fallback.
 - Die Suchzeile nutzt unabhängig von vererbten Form-CSS-Regeln die gesamte verfügbare Breite der Inhaltskarte. Platzhalter: „Begriff suchen, z. B. Grundschuld …“.
@@ -572,7 +572,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 - Alle fünf Einstellungsreiter haben 16 px Abstand von der Reiterleiste zur ersten Karte. Unter „Verteilerschlüssel-Zuordnung“ steht die Objektauswahl innerhalb der Karte unmittelbar über „Umlagefähige Kosten“, bündig über die volle Breite und mit 12 px Abstand. Die Objektauswahl ist fett gesetzt, die vier aufklappbaren Kostenzeilen verwenden normale Schriftstärke.
 - Im mobilen Hochformat bis 700 px sind die fünf Einstellungsbereiche über ein Dropdown erreichbar. Im Bereich „Verteilerschlüssel-Zuordnung“ entfällt der äußere Kartenrahmen, damit die Kostenzeilen mehr Breite nutzen. Das Einstellungsmenü, die Objektwahl und die Zuordnungsfelder verwenden dieselbe Grundschriftgröße (mindestens 16 px).
 - Unter Einstellungen → 3. Vorlagen nutzt der Anschreiben-Editor die gesamte Kartenbreite. Die Werkzeugleiste formatiert Schrift, Größe, Hervorhebung, Ausrichtung, Liste und Textfarbe. Datenfelder bleiben an der Cursorposition einfügbar. Das Auge oben rechts öffnet den aktuellen Entwurf mit Beispieldaten als echtes A4-PDF im Hochformat. Anschreiben-PDFs verwenden die gemeinsamen Schmalränder und deutsche Silbentrennung. Druck und PDF-Download verwenden dieselbe gespeicherte Vorlage.
-- Unter Einstellungen → 4. Logo lässt sich ein Logo als JPG, PNG oder SVG bis 5 MB lokal im Browser speichern. Es gibt keine Pixelobergrenze für den Upload. Die proportionale Vorschau ist 100 × 100 px groß, per Klick auf bis zu 413 × 236 px vergrößerbar und per erneutem Klick verkleinerbar. Der Dateiname erscheint als eingeblendeter Tooltip an der Logo-Vorschau, solange der Mauszeiger darauf liegt. Die Logo-Vorschau erhält unterhalb 10 px zusätzlichen Abstand zur Schaltfläche „Logo hochladen und speichern“. Das rote X oben rechts entfernt das aktuelle Logo nach Bestätigung, ohne bestehende Vorlagen oder Archive zu verändern. Über „Logo einfügen“ kann es an der Cursorposition in das Anschreiben übernommen und per Ausrichtungswerkzeug links, mittig oder rechts platziert werden. Die maximalen Maße betragen proportional 70 × 40 mm innerhalb der Seitenränder. Links oder rechts platziertes Logo wird vom Text umflossen. Mittig platziertes Logo steht in einer eigenen Zeile. Der Mindestabstand zum Text beträgt 5 px. Archivierte und bestehende Vorlagen behalten das jeweils eingefügte Logo.
+- Unter Einstellungen → 4. Logo lässt sich ein Logo als JPG, PNG oder SVG bis 5 MB lokal im Browser speichern. Es gibt keine Pixelobergrenze für den Upload. Die proportionale Vorschau ist 100 × 100 px groß, per Klick auf bis zu 413 × 236 px vergrößerbar und per erneutem Klick verkleinerbar. Der Dateiname erscheint als eingeblendeter Tooltip an der Logo-Vorschau, solange der Mauszeiger darauf liegt. Die Logo-Vorschau erhält unterhalb 10 px zusätzlichen Abstand zur Schaltfläche „Logo hochladen und speichern“. Das rote Mülleimersymbol oben rechts entfernt das aktuelle Logo nach Bestätigung, ohne bestehende Vorlagen oder Archive zu verändern. Über „Logo einfügen“ kann es an der Cursorposition in das Anschreiben übernommen und per Ausrichtungswerkzeug links, mittig oder rechts platziert werden. Die maximalen Maße betragen proportional 70 × 40 mm innerhalb der Seitenränder. Links oder rechts platziertes Logo wird vom Text umflossen. Mittig platziertes Logo steht in einer eigenen Zeile. Der Mindestabstand zum Text beträgt 5 px. Archivierte und bestehende Vorlagen behalten das jeweils eingefügte Logo.
 - Unter Einstellungen → 5. Datenexport stehen nach „4. Logo“ zwei responsive Kacheln für Objekt- und Kundendaten (mit Excel-Vorlage V4) und gespeicherte Mieterabrechnungsdaten. Die Abrechnungstabelle enthält je gespeichertem Datensatz eine Zeile mit Objekt, Einheit, Abrechnungsjahr, Rolle, Name, Zeitraum und Status.
 - Beim Öffnen vollständiger Mietervorschauen wird je Mietverhältnis und Abrechnungszeitraum eine lokale Vorschau gespeichert. Die Vermieterübersicht wird je Einheit und Abrechnungszeitraum gespeichert. Dieselbe Vorschau wird bei erneutem Öffnen überschrieben. Die Liste bietet Vorschau, Druck, PDF-Download mit den zugeordneten Anlagen und Löschen. Die archivierte Einzelvorschau hat „Schließen“.
 
@@ -592,3 +592,23 @@ Bei schmaler Portrait-Ansicht (bis 700 CSS-Pixel) stehen textbeschriftete Dialog
 ## E-Mail-Konfiguration: Anbieterauswahl
 
 Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden“ rechts neben dem Anbieter-Dropdown mit 12 px Abstand und bündiger Unterkante. Mobil-Portrait bis 700 px: Button in eigener Zeile unter dem Dropdown, 12 px Abstand und volle verfügbare Breite. Vorhandene Button-Gestaltung sowie OAuth- und Berechtigungslogik bleiben erhalten.
+
+## E-Mail-Konfiguration der Mieterabrechnung (06.12.2026)
+
+- Genau zwei Versandarten: zentraler ImmoCheck-Versand und eigenes verifiziertes E-Mail-Konto (OAuth oder zugelassener SMTP-Anbieter). Kein lokales Mailprogramm als Abrechnungsversandoption. Kontaktlinks, PDF-Download und Druck bleiben erhalten.
+- Einstellungen: Überschrift „Eigenes E-Mail-Konto“, Anbieterwahl und Verbindungsstatus; keine leeren Dropdowns und keine nutzlosen Verbindungsbuttons. Verbindungsstatus zeigt Testfreigabe, tatsächliche Versandfreigabe oder fehlende Freigabe korrekt an. Anbieterabhängige Eingaben verwenden die gemeinsamen Formular-/Buttonstandards. Die technische Umsetzung und Freischaltung richtet sich nach docs/MIETERABRECHNUNG-E-MAIL.md.
+
+## Einheitliche Löschaktionen und Positionentabelle (06.12.2026)
+
+- Alle Lösch-X durch dasselbe rote, konturbasierte Mülleimersymbol ersetzen; Schließkreuze und reine Eingabe-Reset-Aktionen bleiben unverändert. Zugängliche Beschriftung, Tooltip und Bestätigung vor Löschen beibehalten; fehlende Bestätigung bei Kostenpositionen und Vorlagenlogo ergänzen.
+- Positionen: ab 701 CSS-Viewport-Pixeln alle sieben Spalten je Zeile für alle Kostengruppen; bei Platzmangel horizontaler Überlauf ausschließlich im Tabellencontainer, keine Kartenumschaltung wegen langer Werte. Bis 700 px bestehende Kartenansicht. Aktionsspalte ohne sichtbare Überschrift oder mobile Beschriftung, ausschließlich Mülleimer. Summen, Prüfslots, Verschiebegriff und Berechnungen bleiben erhalten.
+
+## Mieterkontakt: Abrechnungen und Mietverhältnisse (06.12.2026)
+
+- Gespeicherte Mieterkontakte behalten den separaten aufklappbaren Reiter „Abrechnungen“ unabhängig von vorhandenen Mietverhältnissen. Er verwendet die bestehende kontaktbezogene Archiv- und Anlagenanzeige. Keine Duplizierung oder Änderung von Abrechnungsdaten.
+- Der Bereich „Mietverhältnisse“ verwendet dieselben nativen Details/Summary, Plus/Minus-Symbole, Titeltypografie und Innenabstände wie Anschrift, Firma und Bankverbindung. Beide Reiter öffnen sich bei Kontaktwechsel standardmäßig geschlossen. Nicht-Mieterkontakte und ungespeicherte Kontakte erhalten keine Archiv- oder verknüpfte Mietverhältnisverwaltung.
+
+## Briefvorlage: bestätigte Speicherung
+
+- Gäste speichern die Vorlage ausschließlich im Browser. Angemeldete Nutzer speichern den formatierten HTML-Inhalt im persönlichen `settlement-state` und Logos über die persönliche Dokumenten-API. Die Erfolgsmeldung für angemeldete Nutzer erfolgt erst nach bestätigter Serverrevision; bei Fehlern keine Erfolgsmeldung. Vorhandene Vorlagen und Logos bleiben erhalten.
+- Änderungen an Kontaktreitern müssen in den Modul-, Navigations- und isolierten Vorschautests gleichzeitig berücksichtigt werden; keine Positionsselektoren für das kontaktbezogene Archiv verwenden.

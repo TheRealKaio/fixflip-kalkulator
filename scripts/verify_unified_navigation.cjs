@@ -440,7 +440,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      assert.notEqual(await module.locator('#billingLandlord').inputValue(),'','New landlord selected after return');
      await module.locator('[data-panel="1"] [data-next]').click();
      assert(await module.locator('[data-panel="2"]').isVisible(),'Confirmed master data permits next step');
-     assert(await module.locator('.position-table-wrap').evaluate(el=>getComputedStyle(el).overflowY==='visible'&&el.scrollHeight<=el.clientHeight+1),'Positions grow in the page flow');
+     assert(await module.locator('.position-table-wrap').evaluate(el=>getComputedStyle(el).maxHeight==='none'&&el.scrollHeight<=el.clientHeight+1),'Positions grow in the page flow');
      const sectionIds=['umlagefaehig','nicht_umlagefaehig','ruecklage','einnahmen'];
      const grand=module.locator('.grand-total-row');
      for(const id of sectionIds){
@@ -460,6 +460,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
       const added=rows.last();
       assert(await added.isVisible(),'Added cost row visible: '+id);
       await added.locator('.review-position').fill('Testposition');
+      page.once('dialog',async dialog=>{assert.equal(dialog.type(),'confirm');await dialog.accept();});
       await added.locator('.remove-position').click();
       assert.equal(await rows.count(),originalCount);
       await toggle.click();

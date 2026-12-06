@@ -42,8 +42,13 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             owner=lambda x:x*32
             query=lambda x:{"owner":owner(x),"namespace":"settlement-state"}
             call("user-data",query=query("a"),status=401)
+            letter_key="nic-settlement-letter-format-v1"
+            def letter(x):
+                return '<div><strong>Brief '+x+'</strong><img data-letter-logo="logo-'+x+'" data-align="left"></div>'
             for x in ("a","b"):
-                assert call("user-data",{"payload":{"values":{"test":x}},"revision":0},x,query(x))[0]["revision"]==1
+                assert call("user-data",{"payload":{"values":{"test":x,letter_key:letter(x)}},"revision":0},x,query(x))[0]["revision"]==1
+                assert call("user-data",who=x,query=query(x))[0]["payload"]["values"][letter_key]==letter(x)
+            call("user-data",query=query("a"),status=401)
             call("user-data",who="b",query=query("a"),status=409)
             call("user-data",{"payload":{"values":{"test":"overwrite"}},"revision":0},"a",query("a"),status=409)
             assert call("user-data",who="a",query=query("a"))[0]["payload"]["values"]["test"]=="a"
@@ -108,7 +113,11 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             signed,headers=call("verify-code",{**reset,"enroll":"confirm","secondFactor":totp(secret)})
             assert len(signed["recoveryCodes"])==10 and signed["user"]["id"]==owner("a")
             cookie=headers["Set-Cookie"].split(";",1)[0].split("=",1)[1]
-            assert call("user-data",who="a",query=query("a"),token=cookie,csrf=signed["csrf"])[0]["revision"]==1
+            restored=call("user-data",who="a",query=query("a"),token=cookie,csrf=signed["csrf"])[0]
+            assert restored["revision"]==1
+            assert restored["payload"]["values"][letter_key]==letter("a")
+            call("user-data",who="b",query=query("a"),status=409)
+            print("PASS: formatted letter template persisted across new login and isolated by owner")
             # A different valid time step avoids the intentional replay guard.
             raw=base64.b32decode(secret);step=int(time.time())//30+1
             digest=hmac.new(raw,struct.pack(">Q",step),hashlib.sha1).digest();off=digest[-1]&15
@@ -118,7 +127,9 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             call("system-backup",{"action":"export","passphrase":"synthetic password fixture"},"b",status=403)
             keys.update(json.loads(fixture("backup-roundtrip")))
             for x,y in (("b","e"),("e","b")):
-                assert call("user-data",who=x,query=query(x))[0]["payload"]["values"]["test"]==x
+                restored_values=call("user-data",who=x,query=query(x))[0]["payload"]["values"]
+                assert restored_values["test"]==x
+                if x=="b": assert restored_values[letter_key]==letter(x)
                 call("user-data",who=x,query=query(y),status=409)
                 own_doc={"kind":"pdfs","action":"get","key":"shared-key","owner":owner(x)}
                 assert base64.b64decode(call("user-documents",own_doc,x)[0]["record"]["binary"])==b"%PDF-1.4 fixture "+x.encode()+b"\x00\xff"
