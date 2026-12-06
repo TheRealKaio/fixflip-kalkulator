@@ -33,7 +33,7 @@ jobs:
           STRATO_SFTP_PASSWORD: ${{ secrets.STRATO_SFTP_PASSWORD }}
           STRATO_SFTP_FINGERPRINT: ${{ secrets.STRATO_SFTP_FINGERPRINT }}
           STRATO_SFTP_ROOT: ${{ vars.STRATO_SFTP_ROOT || '/immocheck-web' }}
-          NIC_SETTLEMENT_MAIL_TEST: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Verify STRATO SMTP response for one approved test message' }}
+          NIC_SETTLEMENT_MAIL_TEST: ${{ github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Run one authorized STRATO SMTP diagnostic message' }}
           NIC_SETTLEMENT_ENVELOPE_TEST: ${{ github.event_name == 'push' && github.event.head_commit.message == 'Check STRATO SMTP envelope without sending mail' }}
           STRATO_OPERATION_ID: ${{ github.run_id }}-${{ github.run_attempt }}
         run: python scripts/strato_backup_acceptance.py
