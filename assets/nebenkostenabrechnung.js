@@ -219,6 +219,7 @@ Sollten Sie Fragen zur Abrechnung haben oder Belegeinsicht wünschen, wenden Sie
 Mit freundlichen Grüßen
 {{Vermieter}}`;
   const contactLetterFields = ['Vorname','Name','Telefon','E-Mail','Straße','PLZ','Ort','Kontoinhaber','Kreditinstitut','IBAN','BIC','Firma','Steuer-Nr.','Steuer-ID','HRA','HRB'];
+  function germanMoney(value){return Number(value||0).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' €'}
   const currentLetterDate = () => new Intl.DateTimeFormat('de-DE', {day:'2-digit', month:'2-digit', year:'numeric', timeZone:'Europe/Berlin'}).format(new Date());
   const letterFieldGroups = {
     'Datum':['Datum'],
@@ -229,7 +230,7 @@ Mit freundlichen Grüßen
     'Mieterdaten':['Anrede','Mieter',...contactLetterFields.map(f=>'Mieter '+f),'Mietbeginn','Mietende'],
     'Abrechnungsjahr':['Abrechnungsjahr'],
     'Abrechnungsperiode':['Abrechnungszeitraum','Abrechnungsbeginn','Abrechnungsende'],
-    'Abrechnungsergebnis':['Abrechnungsergebnis']
+    'Abrechnungsergebnis':['Abrechnungsergebnis','Betrag']
   };
   const letterFieldNames = Object.values(letterFieldGroups).flat();
   function readLetterTemplate() {
@@ -310,6 +311,32 @@ Mit freundlichen Grüßen
     .letter-body, #settlementLetterTemplate { display:flow-root; }
   `;
   const letterPlaceholder = /\{\{([^{}]+)\}\}/g;
+  const letterOutcomeCases = {
+    credit: ['Guthaben', 'Aus Ihrer Abrechnung ergibt sich ein Guthaben von {{Betrag}}.'],
+    payment: ['Nachzahlung', 'Bitte überweisen Sie {{Betrag}} auf das unten angegebene Konto.'],
+    balanced: ['Ausgeglichen', 'Ihre Vorauszahlungen decken die abgerechneten Kosten vollständig.']
+  };
+  const letterOutcome = balance => balance < 0 ? 'credit' : balance > 0 ? 'payment' : 'balanced';
+  function letterOutcomeTexts(block) {
+    try {
+      const texts = JSON.parse(block?.dataset.letterOutcome);
+      if (Object.keys(letterOutcomeCases).every(key => typeof texts?.[key] === 'string')) return texts;
+    } catch {}
+    return Object.fromEntries(Object.entries(letterOutcomeCases).map(([key, [, text]]) => [key, text]));
+  }
+  function letterOutcomeBlock(texts) {
+    const block = document.createElement('span');
+    block.className = 'letter-outcome';
+    block.contentEditable = 'false';
+    block.dataset.letterOutcome = JSON.stringify(texts);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'contact-edit';
+    button.textContent = 'Bearbeiten';
+    button.setAttribute('aria-label', 'Wenn-dann-Baustein bearbeiten');
+    block.append('Wenn–dann · Abrechnungsergebnis ', button);
+    return block;
+  }
   function letterContent(html, values) {
     const source = document.createElement('template');
     source.innerHTML = html;
@@ -321,6 +348,19 @@ Mit freundlichen Grüßen
           continue;
         }
         if (node.nodeType !== Node.ELEMENT_NODE || node.matches('script,style,template')) continue;
+        if (node.matches('span[data-letter-outcome]')) {
+          const texts = letterOutcomeTexts(node);
+          if (!values) {
+            destination.append(letterOutcomeBlock(texts));
+          } else if (Object.hasOwn(letterOutcomeCases, values.outcome)) {
+            const lines = texts[values.outcome].split(/\r?\n/);
+            lines.forEach((line, index) => {
+              if (index) destination.append(document.createElement('br'));
+              destination.append(line);
+            });
+          }
+          continue;
+        }
         if (node.matches('img[data-letter-logo]')) {
           if (logoIdPattern.test(node.dataset.letterLogo)) {
             const image = document.createElement('img');
@@ -1040,7 +1080,6 @@ Mit freundlichen Grüßen
     function validReviewNumber(value){return /^[-−]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?$/.test(String(value??'').trim())}
     function formatReviewMoney(input){if(validReviewNumber(input.value))input.value=germanMoney(parseGermanNumber(input.value)).replace(' €','')}
     function sumDisplay(rows,selector,total){return rows.some(row=>validReviewNumber(row.querySelector(selector)?.value))?germanMoney(total):''}
-    function germanMoney(value){return Number(value||0).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' €'}
     function reviewRows(){return [...root.querySelectorAll('#unitReviewTable tbody tr.review-position-row')]}
     function recalculateReviewRow(row){
      if(isDirectImported(row)){delete row.querySelector('.review-result').dataset.calculated;return;}
@@ -5892,6 +5931,8 @@ ${form.elements.fromName.value}`;
        Abrechnungsjahr: byId('wizardYear').value,
        Wohnung: byId('reviewUnit').value,
        Abrechnungsergebnis: statement.result,
+       Betrag: germanMoney(Math.abs(statement.balance) / 100),
+       outcome: letterOutcome(statement.balance),
        Vermieter: contactName(contacts[Number(byId('billingLandlord').value)])
       };
       const fieldIds = {'Objektbezeichnung':'objectName','Objektstraße':'objectStreet','Objekt-PLZ':'objectPostal','Objektort':'objectCity','Objektfläche':'billingObjectArea','Anzahl Wohneinheiten':'billingObjectUnits','Objekt-Eigentumsanteil':'billingObjectShare','Baujahr':'billingBuildYear','Etage / Lage':'unitLocation','Wohnfläche':'billingUnitArea','Objektfläche der Einheit':'billingUnitObjectArea','Einheit-Eigentumsanteil':'billingUnitShare'};
@@ -6510,7 +6551,7 @@ ${form.elements.fromName.value}`;
       if (!target.lease) continue;
       const balance = totalCents === null || paidCents === null ? null : totalCents - paidCents;
       if (segment && balance !== null && owner[0] === 'Vermieter/in' && tenant[0] === 'Mieter/in') {
-       statement = {lease: target.lease, periodStart, periodEnd, doc,
+       statement = {lease: target.lease, periodStart, periodEnd, doc, balance,
         result: (balance < 0 ? 'Ihr Guthaben beträgt ' : balance > 0 ? 'Ihre Nachzahlung beträgt ' : 'Der Saldo beträgt ') + germanMoney(Math.abs(balance) / 100) + '.'};
       }
      }
@@ -6991,6 +7032,7 @@ ${form.elements.fromName.value}`;
           <svg viewBox="0 0 24 24" aria-hidden="true">${previewIcon}</svg>
         </button>
       </div>
+      <div class="letter-template-layout"><div class="letter-editor-pane">
       <div id="settlementLetterLabel">Text des Anschreibens</div>
       <div class="letter-formatting" role="group" aria-label="Textformatierung">
         <select aria-label="Schriftart" data-format="fontName">
@@ -7004,6 +7046,10 @@ ${form.elements.fromName.value}`;
         ${formatting.map(([command, label, icon]) =>
           `<button type="button" class="btn" data-format="${command}" aria-label="${label}" title="${label}">${icon}</button>`).join('')}
         <input type="color" aria-label="Textfarbe" title="Textfarbe" data-format="foreColor">
+        <select class="letter-insert-outcome" aria-label="Baustein einfügen">
+          <option value="">Baustein einfügen</option>
+          <option value="outcome">Wenn–dann: Abrechnungsergebnis</option>
+        </select>
       </div>
       <div id="settlementLetterTemplate" lang="de" contenteditable="true" role="textbox"
         aria-multiline="true" aria-labelledby="settlementLetterLabel"></div>
@@ -7015,7 +7061,10 @@ ${form.elements.fromName.value}`;
         <span role="status"></span>
         <button type="button" class="btn settlement-highlight">Vorlage speichern</button>
       </div>
-      <section class="letter-live-preview" aria-label="Live-PDF-Vorschau"><h3>Live-Vorschau · A4</h3><p>Mit Beispieldaten. Zeilen- und Seitenumbrüche entsprechen dem erzeugten PDF.</p><p class="letter-live-status" role="status"></p><iframe title="Live-Vorschau des Anschreibens als PDF" hidden></iframe></section>
+      </div>
+      <section class="letter-live-preview" aria-label="Live-PDF-Vorschau"><h3>Live-Vorschau · A4</h3><label>Abrechnungsergebnis <select class="letter-preview-outcome">
+        ${Object.entries(letterOutcomeCases).map(([key, [label]]) => `<option value="${key}">${label}</option>`).join('')}
+        </select></label><p>Mit Beispieldaten. Zeilen- und Seitenumbrüche entsprechen dem erzeugten PDF.</p><p class="letter-live-status" role="status"></p><iframe title="Live-Vorschau des Anschreibens als PDF" hidden></iframe></section></div>
     </article>`;
     const editor = templates.querySelector('[contenteditable]');
     const status = templates.querySelector('[role="status"]');
@@ -7143,6 +7192,68 @@ ${form.elements.fromName.value}`;
       });
       templates.querySelector('.letter-template-fields').append(select);
     }
+    const insertOutcome = templates.querySelector('.letter-insert-outcome');
+    insertOutcome.addEventListener('pointerdown', rememberSelection);
+    insertOutcome.addEventListener('change', () => {
+      if (insertOutcome.value === 'outcome') {
+        formatLetter('insertHTML', letterOutcomeBlock(letterOutcomeTexts()).outerHTML);
+      }
+      insertOutcome.selectedIndex = 0;
+    });
+    const outcomeDialog = document.createElement('dialog');
+    outcomeDialog.className = 'letter-outcome-dialog';
+    outcomeDialog.setAttribute('aria-labelledby', 'letterOutcomeTitle');
+    outcomeDialog.innerHTML = `<form>
+      <h3 id="letterOutcomeTitle">Wenn–dann · Abrechnungsergebnis</h3>
+      ${Object.entries(letterOutcomeCases).map(([key, [label]]) => `<div class="letter-outcome-case">
+        <label>${label}<textarea name="${key}" rows="3"></textarea></label>
+        <select aria-label="Datenfeld einfügen für ${label}">
+          <option value="">Datenfeld einfügen</option>
+          ${Object.entries(letterFieldGroups).map(([group, fields]) => `<optgroup label="${group}">
+            ${fields.map(field => `<option>${field}</option>`).join('')}
+          </optgroup>`).join('')}
+        </select>
+      </div>`).join('')}
+      <p role="status"></p>
+      <div class="foot-actions">
+        <button type="button" class="btn" data-cancel>Abbrechen</button>
+        <button class="btn settlement-highlight">Übernehmen</button>
+      </div></form>`;
+    const outcomeForm = outcomeDialog.querySelector('form');
+    const outcomeStatus = outcomeForm.querySelector('[role="status"]');
+    let editedOutcome;
+    for (const section of outcomeForm.querySelectorAll('.letter-outcome-case')) {
+      const textarea = section.querySelector('textarea');
+      const select = section.querySelector('select');
+      select.addEventListener('change', () => {
+        if (!select.value) return;
+        textarea.setRangeText('{{' + select.value + '}}', textarea.selectionStart, textarea.selectionEnd, 'end');
+        select.selectedIndex = 0;
+        textarea.focus();
+      });
+    }
+    editor.addEventListener('click', event => {
+      const block = event.target.closest('.letter-outcome');
+      if (!block || !event.target.closest('button')) return;
+      editedOutcome = block;
+      for (const [key, text] of Object.entries(letterOutcomeTexts(block))) outcomeForm.elements[key].value = text;
+      outcomeStatus.textContent = '';
+      outcomeDialog.showModal();
+    });
+    outcomeForm.querySelector('[data-cancel]').addEventListener('click', () => outcomeDialog.close());
+    outcomeForm.addEventListener('submit', event => {
+      event.preventDefault();
+      const texts = Object.fromEntries(new FormData(outcomeForm));
+      const unknown = Object.values(texts).flatMap(text => [...text.matchAll(letterPlaceholder)])
+        .find(([, field]) => !letterFieldNames.includes(field));
+      if (unknown) {
+        outcomeStatus.textContent = 'Unbekanntes Datenfeld: ' + unknown[1];
+        return;
+      }
+      editedOutcome.dataset.letterOutcome = JSON.stringify(texts);
+      outcomeDialog.close();
+    });
+    root.append(outcomeDialog);
     editor.addEventListener('input', () => {
       selectLogo(null);
       status.textContent = '';
@@ -7220,12 +7331,18 @@ ${form.elements.fromName.value}`;
         previewButton.disabled = false;
       }
     });
+    const previewOutcome = templates.querySelector('.letter-preview-outcome');
     function letterPreviewValues() {
+      const balance = {credit:-2500, payment:13842, balanced:0}[previewOutcome.value];
       const values = {
         Datum: currentLetterDate(),
         Anrede:'Guten Tag Max Mustermann', Mieter:'Max Mustermann',
         Abrechnungszeitraum:'01.01.2025 bis 31.12.2025', Abrechnungsjahr:'2025',
-        Wohnung:'Wohnung 1', Abrechnungsergebnis:'Ihr Guthaben beträgt 25,00 €.',
+        Wohnung:'Wohnung 1',
+        outcome: letterOutcome(balance),
+        Betrag: germanMoney(Math.abs(balance) / 100),
+        Abrechnungsergebnis: ({credit:'Ihr Guthaben beträgt ', payment:'Ihre Nachzahlung beträgt ', balanced:'Der Saldo beträgt '})[previewOutcome.value]
+          + germanMoney(Math.abs(balance) / 100) + '.',
         Vermieter:'Erika Musterfrau'
       };
       for (const field of letterFieldNames) if (!Object.hasOwn(values,field)) values[field] = 'Muster ' + field;
@@ -7271,9 +7388,10 @@ ${form.elements.fromName.value}`;
         }
       }, 450);
     }
+    previewOutcome.addEventListener('change', scheduleLivePreview);
     new MutationObserver(scheduleLivePreview).observe(editor, {
       subtree:true, childList:true, characterData:true, attributes:true,
-      attributeFilter:['style','data-align','data-letter-logo','align','color','face','size']
+      attributeFilter:['style','data-align','data-letter-logo','data-letter-outcome','align','color','face','size']
     });
     root.append(letterPreview);
     const exportPage = document.createElement('section');
@@ -7476,9 +7594,19 @@ ${form.elements.fromName.value}`;
       .letter-formatting button{display:grid;place-items:center;min-width:44px;padding:4px}
       .letter-formatting input[type="color"]{width:44px;padding:4px;cursor:pointer}
       #settlementLetterTemplate{width:100%;box-sizing:border-box;min-height:14em;padding:12px;border:1px solid var(--nic-border);border-radius:10px;font:inherit;hyphens:auto;overflow-wrap:anywhere}
+      .letter-outcome{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;background:#e5f2fb}
+      .letter-outcome-dialog{width:min(560px,calc(100% - 24px));max-height:90dvh;overflow:auto}
+      .letter-outcome-case{display:grid;gap:6px;margin-block:12px}
+      .letter-outcome-case textarea{display:block;width:100%;box-sizing:border-box;font:inherit}
+      .letter-outcome-dialog select,.letter-insert-outcome,.letter-preview-outcome{max-width:100%}
       .letter-preview-dialog{height:88dvh}
       .letter-preview-dialog iframe{border:0;width:100%;flex:1;min-height:0;margin-top:12px}
-      .letter-live-preview{margin-top:24px;min-width:0}
+      .letter-template-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+      .letter-editor-pane,.letter-live-preview{min-width:0}
+      .letter-live-preview{padding:12px;border-radius:10px;background:#e5f2fb}
+      @media(min-width:1050px){
+        .letter-template-layout{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+      }
       .letter-live-preview iframe{display:block;width:100%;height:70dvh;border:0;background:#f5f5f5}
       .letter-live-preview iframe[hidden],.letter-live-status:empty{display:none}
       .letter-live-preview p{margin:6px 0}

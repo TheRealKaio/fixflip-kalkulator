@@ -1091,9 +1091,19 @@ for (const [label, align] of [['Zentriert', 'center'], ['Rechtsbündig', 'right'
  assert.equal(await logo.getAttribute('data-align'), align);
 }
 assert.deepEqual(await logo.evaluate(image => [image.naturalWidth, image.naturalHeight, getComputedStyle(image).marginRight]), [827, 413, '5px']);
+await editor.press('Control+End');
+await settings.getByLabel('Baustein einfügen', {exact:true}).selectOption('outcome');
+await editor.getByRole('button', {name:'Wenn-dann-Baustein bearbeiten'}).click();
+const outcomeDialog = page.getByRole('dialog', {name:'Wenn–dann · Abrechnungsergebnis'});
+const paymentText = outcomeDialog.getByLabel('Nachzahlung', {exact:true});
+await paymentText.fill('Nachzahlung: ');
+await outcomeDialog.getByLabel('Datenfeld einfügen für Nachzahlung').selectOption('Betrag');
+assert.equal(await paymentText.inputValue(), 'Nachzahlung: {{Betrag}}');
+await outcomeDialog.getByRole('button', {name:'Übernehmen'}).click();
 await settings.getByRole('button', {name:'Vorlage speichern'}).click();
 const savedLetter = await page.evaluate(() => localStorage.getItem('nic-settlement-letter-format-v1'));
 assert.match(savedLetter, /data-letter-logo=/);
+assert.match(savedLetter, /data-letter-outcome=.*Nachzahlung: \{\{Betrag\}\}/);
 assert.doesNotMatch(savedLetter, /data:image/);
 await settings.locator('.settings-close').click();
 await page.evaluate(() => {
