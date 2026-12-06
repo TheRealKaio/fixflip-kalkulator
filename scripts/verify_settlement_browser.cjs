@@ -1140,8 +1140,23 @@ assert.equal(await deleteContact.isVisible(), true);
 const contactActions = contactEditor.locator('.foot-actions');
 assert.equal((await deleteContact.boundingBox()).x,(await contactActions.boundingBox()).x);
 assert.equal(await contactEditor.getByRole('button',{name:/duplizieren|abbrechen/i}).count(),0);
+await contactList.getByRole('button',{name:/Ben.*bearbeiten/}).click();
+const tenantArchive=contactEditor.locator('details').filter({has:contactEditor.locator('#tenantSettlementHistory')});
+const tenantLeases=contactEditor.locator('#contactLeasePanel');
+assert.equal(await tenantArchive.isVisible(),true,'Linked tenant retains archive section');
+assert.equal(await tenantLeases.isVisible(),true,'Linked tenant retains lease section');
+for(const group of [tenantArchive,tenantLeases]){
+ const summary=group.locator(':scope > summary');
+ assert.equal(await summary.evaluate(el=>getComputedStyle(el,'::after').content),'"+"');
+ assert.equal(await summary.evaluate(el=>getComputedStyle(el).paddingTop),'10px');
+ await summary.click();
+ assert.equal(await group.evaluate(el=>el.open),true);
+ assert.equal(await summary.evaluate(el=>getComputedStyle(el,'::after').content),'"−"');
+ await summary.click();
+}
 await page.locator('#addContact').click();
 assert.equal(await contactEditor.locator('.editor-delete').isVisible(),false);
+assert.equal(await tenantArchive.isVisible(),false,'Unsaved contact has no archive');
 
 await page.locator('[data-page="objekte"]').click();
 assert.equal(await page.locator('#objectOverview .contact-delete').count(),0);

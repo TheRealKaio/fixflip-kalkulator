@@ -602,3 +602,8 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 - Alle Lösch-X durch dasselbe rote, konturbasierte Mülleimersymbol ersetzen; Schließkreuze und reine Eingabe-Reset-Aktionen bleiben unverändert. Zugängliche Beschriftung, Tooltip und Bestätigung vor Löschen beibehalten; fehlende Bestätigung bei Kostenpositionen und Vorlagenlogo ergänzen.
 - Positionen: ab 701 CSS-Viewport-Pixeln alle sieben Spalten je Zeile für alle Kostengruppen; bei Platzmangel horizontaler Überlauf ausschließlich im Tabellencontainer, keine Kartenumschaltung wegen langer Werte. Bis 700 px bestehende Kartenansicht. Aktionsspalte ohne sichtbare Überschrift oder mobile Beschriftung, ausschließlich Mülleimer. Summen, Prüfslots, Verschiebegriff und Berechnungen bleiben erhalten.
+
+## Mieterkontakt: Abrechnungen und Mietverhältnisse (06.12.2026)
+
+- Gespeicherte Mieterkontakte behalten den separaten aufklappbaren Reiter „Abrechnungen“ unabhängig von vorhandenen Mietverhältnissen. Er verwendet die bestehende kontaktbezogene Archiv- und Anlagenanzeige. Keine Duplizierung oder Änderung von Abrechnungsdaten.
+- Der Bereich „Mietverhältnisse“ verwendet dieselben nativen Details/Summary, Plus/Minus-Symbole, Titeltypografie und Innenabstände wie Anschrift, Firma und Bankverbindung. Beide Reiter öffnen sich bei Kontaktwechsel standardmäßig geschlossen. Nicht-Mieterkontakte und ungespeicherte Kontakte erhalten keine Archiv- oder verknüpfte Mietverhältnisverwaltung.

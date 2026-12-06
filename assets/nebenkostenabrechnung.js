@@ -2443,8 +2443,13 @@ Mit freundlichen Grüßen
       <div class="field"><label for="tenantEnd">Mietende</label><input type="date" id="tenantEnd"></div>
      </div></details>
      <details class="billing-group"><summary>Miete und Vorauszahlungen</summary><div id="tenantRentHistory"></div><div class="field full"><label for="tenantDeposit">Mietkaution (€)</label><input id="tenantDeposit" type="number" min="0" step="0.01" inputmode="decimal"></div></details>
-     <details class="billing-group"><summary>Mieterabrechnungen</summary><div id="tenantSettlementHistory"></div></details>`;
+     `;
     contactCard.append(tenancyPanel);
+    const contactArchiveGroup=document.createElement("details");
+    contactArchiveGroup.className="billing-group contact-detail-group";
+    contactArchiveGroup.innerHTML='<summary>Abrechnungen</summary><div id="tenantSettlementHistory"></div>';
+    contactArchiveGroup.hidden=true;
+    contactCard.append(contactArchiveGroup);
     const contactNoteGroup=document.createElement('details');
     contactNoteGroup.className='billing-group contact-detail-group';
     contactNoteGroup.innerHTML='<summary>Notiz</summary><div class="field"><label for="contactInternalNote">Interne Notiz</label><textarea id="contactInternalNote" maxlength="200" rows="3" placeholder="Allgemeine Notiz zum Kontakt …"></textarea><span class="muted" id="contactNoteCount">0 / 200 Zeichen</span></div>';
@@ -3261,7 +3266,11 @@ ${form.elements.fromName.value}`;
     const addPeriod = action('＋ Mietanpassung hinzufügen', () => addRentPeriod().focus());
     addPeriod.className = 'full add-rent-period';
     function syncTenancyPanel() {
-     tenancyPanel.hidden = contactRole.value !== 'Mieter/in'||(editingContact!==null&&savedLeases.some(x=>String(x.tenantId)===String(editingContact)));
+     const isTenant=contactRole.value==='Mieter/in';
+     tenancyPanel.hidden = !isTenant||(editingContact!==null&&savedLeases.some(x=>String(x.tenantId)===String(editingContact)));
+     contactArchiveGroup.hidden=!isTenant||editingContact===null;
+     if(contactArchiveGroup.hidden)contactArchiveGroup.open=false;
+     contactLeasePanel.hidden=!isTenant||editingContact===null;
     }
     contactRole.addEventListener('change', syncTenancyPanel);
 
@@ -3273,6 +3282,8 @@ ${form.elements.fromName.value}`;
      companyFields.forEach(field => { field.value = contact?.[companyIndex]?.[field.name] ?? ''; });
      companyGroup.open = false;
      contactNoteGroup.open=false;
+     contactArchiveGroup.open=false;
+     contactLeasePanel.open=false;
      contactDocumentsGroup.open=false;
      contactDocumentGeneration++;contactDocumentList.replaceChildren();contactDocumentUpload.disabled=true;contactDocumentStatus.textContent='';
      contactInternalNote.value=typeof contact?.[contactNoteIndex]==='string'?contact[contactNoteIndex].slice(0,200):'';
@@ -3328,10 +3339,10 @@ ${form.elements.fromName.value}`;
      return {start: tenantStart.value, end: tenantEnd.value, periods, deposit:tenantDeposit.value===''?'':Number(tenantDeposit.value).toFixed(2)};
     }
 
-    const contactLeasePanel=document.createElement('section');contactLeasePanel.className='billing-group';contactCard.append(contactLeasePanel);
+    const contactLeasePanel=document.createElement('details');contactLeasePanel.id='contactLeasePanel';contactLeasePanel.className='billing-group contact-detail-group';contactLeasePanel.hidden=true;contactArchiveGroup.before(contactLeasePanel);
     function renderContactLeases(index){
-     contactLeasePanel.replaceChildren();contactLeasePanel.hidden=index===null||contacts[index]?.[0]!=='Mieter/in';if(contactLeasePanel.hidden)return;
-     const heading=document.createElement('h3');heading.textContent='Mietverhältnisse';contactLeasePanel.append(heading);
+     contactLeasePanel.replaceChildren();contactLeasePanel.hidden=index===null||contacts[index]?.[0]!=='Mieter/in'||contactRole.value!=='Mieter/in';if(contactLeasePanel.hidden)return;
+     const heading=document.createElement('summary');heading.textContent='Mietverhältnisse';contactLeasePanel.append(heading);
      const items=savedLeases.filter(l=>String(l.tenantId)===String(index));
      for(const lease of items){
       const unit=savedUnits.find(u=>u.id===lease.unitId),obj=savedObjects.find(o=>o.id===unit?.objectId);
@@ -3367,7 +3378,7 @@ ${form.elements.fromName.value}`;
       if(existing&&settlementArchive.some(record=>record.leaseId===existing.id)){status.textContent='Für dieses Mietverhältnis existieren gespeicherte Abrechnungen. Änderungen bitte über die bestehende Abrechnungskorrektur prüfen.';return;}
       const before=savedLeases;const candidate=existing?before.map(l=>l.id===existing.id?next:l):[...before,next];const error=modelError(savedObjects,savedUnits,candidate);if(error){status.textContent=error;return;}
       savedLeases=candidate;if(!saveDraft(status,'')){savedLeases=before;return;}save.disabled=true;
-      try{if(privateSettlementStore)await privateSettlementStore.flush();dialog.close();renderContactLeases(index);renderUnits();renderBillingContacts();}catch(error){status.textContent=error.message||'Speicherung nicht bestätigt.';save.disabled=false;}
+      try{if(privateSettlementStore)await privateSettlementStore.flush();dialog.close();syncTenancyPanel();renderContactLeases(index);renderUnits();renderBillingContacts();}catch(error){status.textContent=error.message||'Speicherung nicht bestätigt.';save.disabled=false;}
      });
      dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();
     }
