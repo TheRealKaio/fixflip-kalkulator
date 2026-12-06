@@ -504,6 +504,30 @@ if (pdfLibPath) {
   mailDialog.getByRole('button',{name:'PDF dieser Nachricht herunterladen'}).click()
  ]);
  assert.deepEqual(fs.readFileSync(await mailPdf.path()),fs.readFileSync(await savedPdf.path()));
+ await mailDialog.getByLabel('CC',{exact:true}).fill('copy@example.test');
+ await mailDialog.getByLabel('BCC',{exact:true}).fill('archive@example.test');
+ await mailDialog.getByLabel('Kopie an mich selbst senden').check();
+ await mailDialog.getByLabel('Betreff',{exact:true}).fill('Abrechnung – März');
+ await mailDialog.getByLabel('Nachricht',{exact:true}).fill('Guten Tag,\nIhre Abrechnung ist im Anhang.');
+ const [eml]=await Promise.all([
+  page.waitForEvent('download'),
+  mailDialog.getByRole('button',{name:'E-Mail mit Anhang vorbereiten'}).click()
+ ]);
+ assert.match(eml.suggestedFilename(),/\.eml$/);
+ const mime=fs.readFileSync(await eml.path(),'utf8');
+ assert.match(mime,/^X-Unsent: 1\r\nTo: ben@example.test\r\n/);
+ assert.match(mime,/\r\nCc: copy@example.test\r\nBcc: archive@example.test,\r\n owner@example.test\r\n/);
+ const mimeHeaders=mime.split('\r\n\r\n',1)[0];
+ const subject=[...mimeHeaders.matchAll(/=\?UTF-8\?B\?([^?]+)\?=/g)].map(match=>Buffer.from(match[1],'base64').toString('utf8')).join('');
+ assert.equal(subject,'Abrechnung – März');
+ const boundary=mimeHeaders.match(/boundary="([^"]+)"/)[1];
+ const parts=mime.split('--'+boundary);
+ const [,body]=parts[1].split('\r\n\r\n');
+ const [attachmentHeaders,data]=parts[2].split('\r\n\r\n');
+ assert.equal(Buffer.from(body,'base64').toString('utf8'),'Guten Tag,\r\nIhre Abrechnung ist im Anhang.');
+ assert.match(attachmentHeaders,/Content-Disposition: attachment; filename="Abrechnung.pdf"/);
+ assert.deepEqual(Buffer.from(data,'base64'),fs.readFileSync(await savedPdf.path()));
+
  await page.evaluate(()=>{
   const original=HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click=function(){
@@ -511,7 +535,7 @@ if (pdfLibPath) {
    return original.call(this);
   };
  });
- await mailDialog.getByRole('button',{name:'E-Mail-Programm öffnen'}).click();
+ await mailDialog.getByRole('button',{name:'Neue E-Mail ohne Anhang öffnen'}).click();
  const mailto=await page.evaluate(()=>window.testMailto);
  assert.match(decodeURIComponent(mailto),/^mailto:ben@example.test/);
  assert.equal(new URL(mailto).searchParams.has('subject'),true);

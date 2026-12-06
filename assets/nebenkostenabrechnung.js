@@ -2489,9 +2489,14 @@ Mit freundlichen Grüßen
      });
      root.append(dialog);dialog.showModal();
     }
+    function saveSettlementFile(file,name){
+     const url=URL.createObjectURL(file),link=document.createElement('a');
+     link.href=url;link.download=name;
+     document.body.append(link);link.click();link.remove();
+     setTimeout(()=>URL.revokeObjectURL(url),60000);
+    }
     function downloadHeating(record){
-     if(!permitSettlement('download'))return;
-     const url=URL.createObjectURL(record.pdf),a=document.createElement('a');a.href=url;a.download=record.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+     if(permitSettlement('download'))saveSettlementFile(record.pdf,record.name);
     }
     function appendHeatingDocuments(container,records,redraw){
      for(const record of records){
@@ -2535,6 +2540,34 @@ Mit freundlichen Grüßen
       return mode==='all'||(mode==='users'&&authenticated);
      });
     }
+    function settlementMailBase64(bytes){
+     let binary='';
+     for(let offset=0;offset<bytes.length;offset+=32768){
+      binary+=String.fromCharCode(...bytes.subarray(offset,offset+32768));
+     }
+     return btoa(binary);
+    }
+    async function createSettlementMailDraft(fields,bcc,pdf){
+     const encoder=new TextEncoder();
+     const encodeWords=value=>(value.match(/.{1,12}/gu)||[]).map(part=>'=?UTF-8?B?'+settlementMailBase64(encoder.encode(part))+'?=').join('\r\n ');
+     const wrap=bytes=>settlementMailBase64(bytes).match(/.{1,76}/g)?.join('\r\n')||'';
+     const addresses=value=>String(value||'').split(',').map(address=>address.trim()).filter(Boolean).map(address=>{
+      if(!/^[^\s<>@,]+@[^\s<>@,]+$/.test(address)||/[\x00-\x1f\x7f]/.test(address)||address.length>254)throw Error('Ungültige E-Mail-Adresse.');
+      return address;
+     }).join(',\r\n ');
+     const boundary='nic-'+crypto.randomUUID();
+     const headers=['X-Unsent: 1','To: '+addresses(fields.recipient)];
+     if(fields.cc)headers.push('Cc: '+addresses(fields.cc));
+     if(bcc)headers.push('Bcc: '+addresses(bcc));
+     headers.push('Subject: '+encodeWords(fields.subject),'MIME-Version: 1.0','Content-Type: multipart/mixed; boundary="'+boundary+'"');
+     const message=encoder.encode(fields.message.replace(/\r\n|\r|\n/g,'\r\n'));
+     const attachment=new Uint8Array(await pdf.arrayBuffer());
+     return new Blob([[...headers,'','--'+boundary,
+      'Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: base64','',wrap(message),
+      '--'+boundary,'Content-Type: application/pdf; name="Abrechnung.pdf"',
+      'Content-Transfer-Encoding: base64','Content-Disposition: attachment; filename="Abrechnung.pdf"',
+      '',wrap(attachment),'--'+boundary+'--',''].join('\r\n')],{type:'message/rfc822'});
+    }
     function settlementMailDialog(record, recipient, user, pdf, updateReplyAddress, modes, unavailableModes, personalReplyReady, stillOwner, saveLocalDelivery) {
      const dialog=document.createElement('dialog');
      dialog.className='card import-assignment-dialog settlement-mail-dialog';
@@ -2563,7 +2596,8 @@ Mit freundlichen Grüßen
        <label class="field full">Nachricht<textarea name="message" rows="6" required maxlength="8000"></textarea></label>
        <p class="full" data-mail-attachment></p>
        <div class="full" data-local-mail hidden>
-        <p>Beim Öffnen des E-Mail-Programms musst du die PDF selbst anhängen. Über „PDF teilen“ kannst du die Datei direkt an eine unterstützte App übergeben. Prüfe dort Empfänger, CC und BCC.</p>
+        <p>Öffne die vorbereitete EML-Datei in deinem E-Mail-Programm. Die PDF ist bereits angehängt. Wenn dein Programm EML nur zum Lesen öffnet, kannst du eine neue E-Mail öffnen und die PDF manuell anhängen.</p>
+        <button type="button" class="btn" data-mailto>Neue E-Mail ohne Anhang öffnen</button>
         <button type="button" class="btn" data-mail-download>PDF dieser Nachricht herunterladen</button>
         <button type="button" class="btn" data-mail-share hidden>PDF teilen</button>
         <p role="status" data-mail-handoff-status></p>
@@ -2604,8 +2638,8 @@ ${form.elements.fromName.value}`;
      const handoff=form.querySelector('[data-mail-handoff-status]');
      const confirmSent=form.querySelector('[data-mail-confirm-sent]');
      let preparedRecipient='',confirmedAt=null;
-     const recordHandoff=()=>{
-      preparedRecipient=form.elements.recipient.value;
+     const recordHandoff=(address=form.elements.recipient.value)=>{
+      preparedRecipient=address;
       confirmedAt=null;
       confirmSent.hidden=false;
      };
@@ -2637,11 +2671,25 @@ ${form.elements.fromName.value}`;
       }
       form.elements.copyToSelf.disabled||=!form.elements.replyTo.value;
       form.querySelector('[data-local-mail]').hidden=!local;
-      submit.textContent=local?'E-Mail-Programm öffnen':'Versenden';
+      submit.textContent=local?'E-Mail mit Anhang vorbereiten':'Versenden';
      };
      method.addEventListener('change',refreshMethod);
      refreshMethod();
      const file=new File([pdf],reportTitle(record)+'.pdf',{type:'application/pdf'});
+     const localMailAllowed=()=>stillOwner()&&settlementLocalMailAllowed(Boolean(user))&&permitSettlement('share');
+     const localBcc=(fields,replyTo)=>[fields.bcc,!form.elements.copyToSelf.disabled&&form.elements.copyToSelf.checked?replyTo:''].filter(Boolean).join(',');
+     form.querySelector('[data-mailto]').addEventListener('click',()=>{
+      if(!localMailAllowed()||!form.reportValidity())return;
+      const fields=Object.fromEntries(new FormData(form));
+      const bcc=localBcc(fields,fields.replyTo);
+      const query=Object.entries({cc:fields.cc,bcc,subject:fields.subject,body:fields.message})
+       .filter(([,value])=>value).map(([key,value])=>key+'='+encodeURIComponent(value)).join('&');
+      const anchor=document.createElement('a');
+      anchor.href='mailto:'+encodeURIComponent(fields.recipient).replace('%40','@')+'?'+query;
+      anchor.click();
+      recordHandoff();
+      handoff.textContent='Hänge die heruntergeladene PDF im E-Mail-Programm an und prüfe den Versand dort.';
+     });
      form.querySelector('[data-mail-download]').addEventListener('click',()=>{
       if(!stillOwner()||!settlementLocalMailAllowed(Boolean(user))||!permitSettlement('download'))return;
       downloadHeating({pdf:file,name:file.name});
@@ -2685,20 +2733,23 @@ ${form.elements.fromName.value}`;
       });
 
       dialog.querySelector('[data-mail-cancel]').addEventListener('click',()=>dialog.close());
-      form.addEventListener('submit',event=>{
+      let preparingDraft=false;
+      form.addEventListener('submit',async event=>{
        event.preventDefault();
-       if(!modes.includes(method.value))return;
+       if(preparingDraft||!modes.includes(method.value))return;
        const {replyTo,verificationEmail,verificationCode,...fields}=Object.fromEntries(new FormData(form));
        if(method.value==='local'){
-        if(!stillOwner()||!settlementLocalMailAllowed(Boolean(user))||!permitSettlement('share'))return;
-        const bcc=[fields.bcc,form.elements.copyToSelf.checked?replyTo:''].filter(Boolean).join(',');
-        const query=Object.entries({cc:fields.cc,bcc,subject:fields.subject,body:fields.message})
-         .filter(([,value])=>value).map(([key,value])=>key+'='+encodeURIComponent(value)).join('&');
-        const anchor=document.createElement('a');
-        anchor.href='mailto:'+encodeURIComponent(fields.recipient).replace('%40','@')+'?'+query;
-        anchor.click();
-        recordHandoff();
-        handoff.textContent='Hänge die heruntergeladene PDF im E-Mail-Programm an und prüfe den Versand dort.';
+        if(!localMailAllowed())return;
+        preparingDraft=true;
+        submit.disabled=true;
+        try{
+         const draft=await createSettlementMailDraft(fields,localBcc(fields,replyTo),file);
+         if(!dialog.open||method.value!=='local'||!localMailAllowed())return;
+         saveSettlementFile(draft,reportTitle(record)+'.eml');
+         recordHandoff(fields.recipient);
+         handoff.textContent='E-Mail mit PDF-Anhang erstellt. Öffne die EML-Datei in deinem E-Mail-Programm und prüfe die Nachricht vor dem Senden.';
+        }catch(error){handoff.textContent=error.message||'Die EML-Datei konnte nicht erstellt werden.';}
+        finally{preparingDraft=false;submit.disabled=!modes.includes(method.value);}
         return;
        }
        delete fields.method;

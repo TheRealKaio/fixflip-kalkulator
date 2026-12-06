@@ -13,10 +13,12 @@ selbst ist von dieser Freigabe unabhängig. Die Annahme der Basiskonfiguration
 für eine Abrechnungs-E-Mail über das freigegebene Testpostfach muss auf STRATO
 noch bestätigt werden.
 
-„Eigenes E-Mail-Programm“ öffnet beim Klick auf „E-Mail-Programm öffnen“
-den lokalen Handler. Das archivierte PDF kann vorher heruntergeladen oder
-über die Teilen-Funktion übergeben werden. Im Archiv kennzeichnet der Nutzer
-den tatsächlich erfolgten Versand selbst.
+„Eigenes E-Mail-Programm“ erstellt eine EML-Datei mit Empfänger, CC, BCC,
+Betreff, Nachricht und der archivierten PDF. Das lokale Mailprogramm kann
+die Datei öffnen. Welche Programme sie als bearbeitbaren Entwurf behandeln,
+hängt vom Client und seiner Version ab. Zusätzlich sind mailto mit manuellem
+PDF-Anhang und das Teilen der PDF verfügbar. Den Versand bestätigt der Nutzer
+selbst.
 
 „Eigenes E-Mail-Konto“ ist für registrierte und angemeldete Konten vorgesehen.
 Die Autorisierung beginnt erst nach Auswahl des Anbieters und ausdrücklicher
@@ -62,7 +64,7 @@ Geräte bieten zusätzlich das native Teilen der PDF-Datei an. Die App des
 Nutzers übernimmt die weitere Verarbeitung. Die Übergabe ändert den
 Abrechnungsstatus nicht. Anschließend kann der Nutzer den erfolgten Versand
 selbst bestätigen. Das bestehende Archiv speichert Zeitpunkt und Empfänger
-je Bestätigung und kennzeichnet die Bestätigung durch den Nutzer. EML fehlt.
+je Bestätigung und kennzeichnet die Bestätigung durch den Nutzer.
 
 Unter „7. E-Mail-Versand“ begrenzen Administratoren den zentralen Versand
 pro Nutzer und Tag, die Zahl der Empfänger und die Gesamtgröße der E-Mail.
