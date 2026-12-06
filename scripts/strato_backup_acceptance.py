@@ -23,6 +23,7 @@ def run(sftp, root, token, ips):
     endpoint = root + '/api/' + suffix + '.php'
     secret = secrets.token_hex(32)
     digest = hashlib.sha256(secret.encode()).hexdigest()
+    mail_test = os.environ.get('NIC_SETTLEMENT_MAIL_TEST') == 'true'
     code = r'''<?php
 declare(strict_types=1);
 ini_set('display_errors','0');
@@ -37,6 +38,23 @@ try{
  require $probe.'/app.php';
  $config=require $private.'/config.php';
  $db=nic_db($config);
+ $testRecipient='fixture@example.test';
+ if(ALLOW_MAIL_TEST&&($_GET['settlementMailTest']??'')==='1'){
+  $testRecipient=nic_query($db,'SELECT email FROM nic_users WHERE SHA2(LOWER(email),256)=? AND verified_at IS NOT NULL LIMIT 1',
+   ['b56a6f7e54a6edd536ce8a92ed85555748d43ce16544e077f67c0acf077ffb13'])->fetchColumn();
+  if(!is_string($testRecipient))throw new RuntimeException('ApprovedRecipientUnavailable');
+  $claim=fopen($probe.'/mail-test.claim','x');
+  if($claim===false){http_response_code(409);echo '{"ok":false}';exit;}
+  fclose($claim);
+  nic_send_message($config['smtp'],$testRecipient,'Neustart ImmoCheck – STRATO-Test',
+   'Das ist die vereinbarte Test-E-Mail von Neustart ImmoCheck. Diese Nachricht enthält keine Abrechnung und keine Anhänge.',
+   null,['fromName'=>'Neustart ImmoCheck','replyTo'=>$testRecipient]);
+  echo '{"ok":true,"smtpAccepted":true}';exit;
+ }
+ $mailDefaults=nic_clean_settings(['version'=>1]);
+ if(!nic_mail_access($mailDefaults,'central',true)||nic_mail_access($mailDefaults,'central',false)
+  ||nic_mail_access(['access'=>['mail'=>['module'=>'hidden']]],'central',true))throw new RuntimeException('Mail policy');
+
  $db->exec('SET TRANSACTION READ ONLY');
  $db->beginTransaction();
  try{
@@ -46,6 +64,9 @@ try{
   $missing=array_values(array_diff($expected,$names));
   $unknown=array_values(array_diff($names,$expected));
   $engines=!array_filter($tables,static fn($t)=>$t['ENGINE']!=='InnoDB');
+  if(!in_array('nic_user_data',$missing,true)&&nic_mail_reply_address($db,['id'=>bin2hex(random_bytes(16)),'email'=>$testRecipient])!==$testRecipient)
+   throw new RuntimeException('Reply address');
+
   $db->rollBack();
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
  $pass=bin2hex(random_bytes(24));
@@ -64,7 +85,7 @@ try{
  try{nic_maintenance_set(true);if(!nic_maintenance_active())throw new RuntimeException('Marker');nic_maintenance_set(false);if(nic_maintenance_active())throw new RuntimeException('Marker cleanup');}finally{if(nic_maintenance_active())nic_maintenance_set(false);flock($exclusive,LOCK_UN);fclose($exclusive);}
  echo json_encode(['ok'=>true,'php'=>PHP_VERSION,'databaseReadOnly'=>true,'missingTables'=>$missing,'unknownTables'=>$unknown,'innodb'=>$engines,'multipart'=>true,'tamperRejected'=>true,'privateFileRoundtrip'=>true,'isolatedMaintenanceLock'=>true,'isolatedMarker'=>true]);
 }catch(Throwable $e){http_response_code(500);echo json_encode(['ok'=>false,'errorType'=>get_class($e)]);}
-'''.replace('EXPIRY',str(int(time.time())+600)).replace('DIGEST',digest).replace('SUFFIX',suffix).encode()
+'''.replace('ALLOW_MAIL_TEST', 'true' if mail_test else 'false').replace('EXPIRY',str(int(time.time())+600)).replace('DIGEST',digest).replace('SUFFIX',suffix).encode()
     created=[]
     if existing(sftp,directory) is not None or existing(sftp,endpoint) is not None:
         raise CheckError('Probe path collision.')
@@ -96,13 +117,21 @@ try{
                     if result['missingTables']:
                         print('Schema prerequisites still missing; production restore not approved.',flush=True)
                         raise CheckError('Database schema not complete.')
+            if mail_test:
+                if not ips:
+                    raise CheckError('No verified STRATO origin available.')
+                status, _, body, _ = origin_request(WWW, next(iter(ips)), '/api/'+suffix+'.php?settlementMailTest=1', 'GET', preview_token=secret)
+                result=json.loads(body)
+                if status != 200 or result != {'ok': True, 'smtpAccepted': True}:
+                    raise CheckError('SMTP test outcome not confirmed; check the test mailbox before retrying.')
+                print('PASS: STRATO SMTP accepted the approved synthetic message without attachments.',flush=True)
         finally:
             if existing(sftp,endpoint) is not None:
                 if read_regular(sftp,endpoint,50000)!=code:
                     raise CheckError('Probe endpoint changed externally.')
                 sftp.remove(endpoint)
     finally:
-        for name in ('synthetic.json','maintenance.active','maintenance.lock'):
+        for name in ('synthetic.json','maintenance.active','maintenance.lock','mail-test.claim'):
             path=directory+'/'+name
             if existing(sftp,path) is not None:sftp.remove(path)
         for path in reversed(created):sftp.remove(path)
