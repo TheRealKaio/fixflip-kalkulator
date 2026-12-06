@@ -302,6 +302,19 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
   for(const viewport of [{width:320,height:740},{width:390,height:844},{width:844,height:390},{width:768,height:1024},{width:1440,height:900}]){
    await page.setViewportSize(viewport);
    await page.evaluate(()=>{NICAdminUI.select('users');document.documentElement.style.setProperty('--nic-body-font-size','20px');document.documentElement.style.setProperty('--nic-subtext-font-size','18px');document.documentElement.style.setProperty('--nic-hint-font-size','18px');});
+   const copyLayout=await page.locator('#nicAdminContent #mailLimitFields').evaluate(root=>{
+    const rect=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
+    return {size:rect(root.querySelector('#mail-sizeLimit')),choice:rect(root.querySelector('.mail-copy-choice')),checkbox:rect(root.querySelector('#mail-allowCopies')),label:rect(root.querySelector('.mail-copy-choice span'))};
+   });
+   const scale=viewport.width>=1024?.75:1;
+   assert(Math.abs(copyLayout.checkbox.width-18*scale)<.5,'Standard checkbox size at shared desktop density');
+   assert(copyLayout.label.x-copyLayout.checkbox.right>=11*scale,'CC/BCC checkbox precedes label');
+   if(viewport.width<=700&&viewport.height>viewport.width){
+    assert(copyLayout.choice.y>=copyLayout.size.bottom,'CC/BCC own portrait row');
+   }else{
+    assert(copyLayout.choice.x>=copyLayout.size.right,'CC/BCC beside size field');
+    assert(Math.abs(copyLayout.choice.bottom-copyLayout.size.bottom)<=2,'CC/BCC aligned with size field');
+   }
    for(const id of ['contentSectionControls','mailAccessControls']){
     const matrix=await page.locator('#nicAdminContent #'+id).evaluate(root=>{
      const header=root.querySelector('.content-section-header');const bounds=header.getBoundingClientRect();

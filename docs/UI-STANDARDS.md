@@ -82,6 +82,8 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Der gemeinsame Footer rückt mit und der Arbeitsbereich scrollt nicht separat.
 - Bei fehlenden Pflichtangaben führen der Weiter-Button in „Angaben“ und die Reiter „Position“ und „Verteilung“ zum hervorgehobenen Hinweis in „Angaben“. Sind die Pflichtangaben vollständig, öffnen beide Reiter die gewählte Maske.
 - Unter „Positionen“ ist unter jedem prüfbaren Eingabefeld ein gleich hoher Platz für „Geprüft“ reserviert. Ein- und Ausblenden sowie Bestätigen ändern weder Zeilenhöhe noch Feldposition. Beim Wechsel zu „Verteilung“ oder einem späteren Schritt bleibt der Hinweis auch bei Rückkehr und Fokus unsichtbar; offene Prüfmarkierungen (rote Umrandung) bleiben erhalten.
+- Unter „Positionen“ lassen sich ganze Zeilen ausschließlich innerhalb ihrer Kostengruppe per Verschiebegriff (Maus, Touch oder Pfeiltasten) umsortieren. Der Griff nutzt vorhandenen Platz; Feld- und Spaltenbreiten, Zeilenhöhen und Abstände bleiben unverändert. Neue Abrechnungen und Importe behalten ihre Standardsortierung; Entwurf, Archivbearbeitung und PDF übernehmen die individuelle Reihenfolge. Berechnungen und Verteilerschlüssel bleiben unverändert.
+- Unter „Positionen“ steht in der Aktionsspalte ausschließlich das rote X zum Löschen, auf Höhe der Eingabefelder. Kein zusätzlicher Verteilungsbereich-Dialog; die regulären Verteilerschlüssel und importierten Werte bleiben erhalten.
 - Die Vorschlagsliste unter „Positionen“ zeigt jeden Namen vollständig und lässt freie Eingaben zu. In der Standardvorlage steht die Grundsteuer unter „Umlagefähige Kosten“ mit „Direktzuordnung“. Über „Kostenpositionen und Verteilerschlüssel“ in der Objektbearbeitung öffnet sich die Zuordnung für das ausgewählte Objekt. Der Schlüssel für die Verteilung nach Einheiten heißt „Gleicher Anteil je Einheit“.
 - Unter „Verteilung“ folgt auf die Überschrift ein Einleitungstext in der zentralen
   Admin-Grundschrift. Wie unter „Beleg“ erhält er oberhalb eine und unterhalb zwei zusätzliche Textzeilenhöhen Abstand. Name, Zeitraum, geleistete Vorauszahlung und Saldo stehen
@@ -586,3 +588,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 ## Portrait: Konto- und Authentifizierungsdialoge
 
 Bei schmaler Portrait-Ansicht (bis 700 CSS-Pixel) stehen textbeschriftete Dialogaktionen grundsätzlich in einer Spalte über die verfügbare Breite; 12 px Abstand, Mindesthöhe 46 px, zentrale Schrift-, Farb- und Radius-Tokens. In breiteren Ansichten dürfen Aktionen mit ausreichendem Platz umbrechen. Kompakte Symbolleisten bleiben davon unberührt. Tastaturfokus bleibt sichtbar, Pointer-Fokus erzeugt bei Kontosymbol und Dialogaktionen keinen zusätzlichen Rahmen. Selbstlöschung ausschließlich für normale Nutzer in allen Kontoansichten; serverseitiger Rollenschutz bleibt verbindlich. Diese Regeln sind auch bei zukünftigen Dialogen anzuwenden.
+
+## E-Mail-Konfiguration: Anbieterauswahl
+
+Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden“ rechts neben dem Anbieter-Dropdown mit 12 px Abstand und bündiger Unterkante. Mobil-Portrait bis 700 px: Button in eigener Zeile unter dem Dropdown, 12 px Abstand und volle verfügbare Breite. Vorhandene Button-Gestaltung sowie OAuth- und Berechtigungslogik bleiben erhalten.

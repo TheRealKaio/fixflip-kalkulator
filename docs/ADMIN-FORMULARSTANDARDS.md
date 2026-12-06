@@ -19,3 +19,7 @@ Für neue und überarbeitete Admin-Formulare anwenden; vorhandene freigegebene B
 ## Systemweite Checkbox-Referenz (freigegeben)
 
 Die Berechtigungsmatrix Art / Anzeigen / Nur Nutzer ist die verbindliche visuelle Referenz für alle Checkboxen der Anwendung, nicht nur Admin oder E-Mail. 18 × 18 CSS-Pixel, leicht gerundete Ecken, dunkelgrün (#075c55) mit weißem Haken im aktivierten Zustand, weiß mit dezentem Rahmen im nicht aktivierten Zustand. Einheitliche Darstellung auf Desktop, Mobil-Portrait und Mobil-Querformat. Einzeloptionen: Text links in normaler Schriftstärke, Checkbox rechts; Tabellen: Checkbox mittig unter der jeweiligen Spaltenüberschrift. Tastaturfokus und deaktivierte Zustände müssen erkennbar bleiben. Bestehende freigegebene Matrix nicht umgestalten. Abweichende native blaue oder übergroße Checkboxen bei Überarbeitungen auf die gemeinsame Komponente umstellen; keine Änderung der Auswahl-, Speicher- oder Berechtigungslogik.
+
+## E-Mail-Versand: Ausnahme für CC/BCC
+
+Die Option „CC und BCC zulassen“ steht mit der unveränderten 18-Pixel-Standardcheckbox links vor dem Text (12 px Abstand). Außerhalb Mobil-Portrait steht die Option rechts neben „Maximale E-Mail-Größe (MB)“ auf Höhe des Eingabefelds. Mobil-Portrait bis 700 px: eigene Zeile. Die Berechtigungsmatrix und alle übrigen Einzeloptionen bleiben unverändert.

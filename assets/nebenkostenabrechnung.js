@@ -854,81 +854,10 @@ Mit freundlichen Grüßen
      });
      return list;
     }
-    function setPositionScope(row,name) {
-     row.dataset.allocationScope=name;
-     const button=row.querySelector('.position-scope');
-     button.title=name||'Verteilungsbereich bearbeiten';
-     button.setAttribute('aria-label',name?'Verteilungsbereich bearbeiten · '+name:'Verteilungsbereich bearbeiten');
-     button.classList.toggle('has-scope',Boolean(name));
-    }
-    function editPositionScope(row){
-     const key=resolvedAllocationKey(row);
-     if(!key||key==='Direktzuordnung'){
-      settlementNotice('Wähle zuerst einen Verteilerschlüssel mit Gesamtverteiler und Anteil.');
-      return;
-     }
-     const dialog=makeImportEl('dialog',undefined,'card import-assignment-dialog');
-     const values=['base','share'].map(name=>row.querySelector('.review-'+name));
-     const inputs=[];
-     const status=makeImportEl('p');status.setAttribute('role','status');
-     dialog.append(makeImportEl('h3','Verteilungsbereich'),makeImportEl('p',row.querySelector('.review-position').value));
-     for(const [caption,value] of [
-      ['Bereich',row.dataset.allocationScope||JSON.parse(row.dataset.ocrValues||'null')?.sourceKey||''],
-      ['Gesamtverteiler im Bereich',values[0].value],['Anteil der Einheit im Bereich',values[1].value]
-     ]){
-      const label=makeImportEl('label',caption,'field');
-      const field=document.createElement('input');
-      field.value=value;
-      if(inputs.length)field.inputMode='decimal';else field.maxLength=120;
-      label.append(field);dialog.append(label);inputs.push(field);
-     }
-     function save(name,base,share){
-      const previousName=row.dataset.allocationScope||'';
-      const fields=[...values,row.querySelector('.review-result')];
-      const previous=fields.map(field=>({value:field.value,data:{...field.dataset}}));
-      setPositionScope(row,name);
-      for(const [index,field] of values.entries()){
-       field.value=[base,share][index];delete field.dataset.autoValue;
-       if(name)field.dataset.manualValue='true';else delete field.dataset.manualValue;
-      }
-      applyPositionAllocation(row);
-      recalculateReviewRow(row);
-      if(!saveDraft(status,'')){
-       setPositionScope(row,previousName);
-       fields.forEach((field,index)=>{
-        field.value=previous[index].value;
-        for(const key of Object.keys(field.dataset))delete field.dataset[key];
-        Object.assign(field.dataset,previous[index].data);
-       });
-       return;
-      }
-      updateSubtotals();dialog.close();
-     }
-     const apply=action('Bereich übernehmen',()=>{
-      const [name,base,share]=inputs.map(field=>field.value.trim());
-      if(!name||!validReviewNumber(base)||!validReviewNumber(share)||parseGermanNumber(base)<=0||
-       parseGermanNumber(share)<0||parseGermanNumber(share)>parseGermanNumber(base)){
-       status.textContent='Bereich, positiven Gesamtverteiler und gültigen Anteil eingeben.';
-       return;
-      }
-      save(name,base,share);
-     });
-     apply.classList.add('settlement-highlight');
-     const actions=makeImportEl('div',undefined,'foot-actions');
-     actions.append(action('Abbrechen',()=>dialog.close()));
-     if(row.dataset.allocationScope)actions.append(action('Bereich entfernen',()=>save('','','')));
-     actions.append(apply);dialog.append(actions,status);root.append(dialog);
-     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-     dialog.showModal();
-    }
     function makePositionRow(sectionId,label,canRemove=true){
      const tr=document.createElement('tr');tr.className='review-position-row';tr.dataset.category=sectionId;
      const removeButton=canRemove?'<button class="remove-position" type="button" aria-label="Position löschen" title="Position löschen">×</button>':'';
      tr.innerHTML='<td><input class="review-input review-position" aria-label="Position" value="'+label.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')+'"></td><td><select class="review-input review-key" aria-label="Verteilerschlüssel"><option value="Objektvorgabe" selected>Objektvorgabe</option></select></td><td><input class="review-input review-money" aria-label="Gesamtbetrag" inputmode="decimal"></td><td><input class="review-input review-base" aria-label="Gesamtverteiler" inputmode="decimal"></td><td><input class="review-input review-share" aria-label="Ihr Anteil" inputmode="decimal"></td><td><input class="review-input review-result" aria-label="Ihr Betrag" inputmode="decimal"></td><td class="position-action-cell">'+removeButton+'</td>';
-     const scopeButton=action('◎',()=>editPositionScope(tr));
-     scopeButton.className='position-scope';
-     tr.querySelector('.position-action-cell').prepend(scopeButton);
-     setPositionScope(tr,'');
      const input=tr.querySelector('.review-position');
      const suggestions = createPositionSuggestions(input, standardSections.find(section => section.id === sectionId).positions);
      input.placeholder = 'Auswählen oder frei eingeben';
@@ -985,7 +914,76 @@ Mit freundlichen Grüßen
        const slot=document.createElement('div');slot.className='review-confirmation-slot';cell.append(slot);
       }
      }
+     // A move changes only DOM order; the existing draft serializer retains every row field.
+     installPositionMove(tr,positionControls);
      return tr;
+    }
+    function installPositionMove(row,controls){
+     const handle=document.createElement('button');
+     handle.type='button';handle.className='position-move-handle';
+     handle.textContent='⠿';handle.title='Position verschieben (oder Pfeiltasten)';
+     handle.setAttribute('aria-label','Position verschieben: Pfeil nach oben oder unten');
+     controls.append(handle);
+     const peers=()=>reviewRows().filter(item=>item.dataset.category===row.dataset.category&&item.getClientRects().length);
+     function move(target,after){
+      if(!target||target===row||target.dataset.category!==row.dataset.category||!permitSettlement('billing'))return;
+      if(after?target.nextElementSibling===row:row.nextElementSibling===target)return;
+      const previousNext=row.nextElementSibling;
+      if(after)target.after(row);else target.before(row);
+      const status=byId('positionReviewStatus');
+      if(!saveDraft(status,'')){row.parentNode.insertBefore(row,previousNext);settlementNotice(status.textContent);return;}
+      handle.focus({preventScroll:true});
+     }
+     handle.addEventListener('keydown',event=>{
+      if(!['ArrowUp','ArrowDown'].includes(event.key))return;
+      event.preventDefault();
+      const rows=peers(),index=rows.indexOf(row),down=event.key==='ArrowDown';
+      move(rows[index+(down?1:-1)],down);
+     });
+     let active=null,target=null,after=false,frame=0,lastY=0,lastX=0;
+     function clearTarget(){if(target)target.classList.remove('position-drop-before','position-drop-after');target=null;}
+     function locate(){
+      clearTarget();
+      const rows=peers();
+      if(!rows.length)return;
+      const bounds=rows.map(item=>({item,rect:item.getBoundingClientRect()}));
+      const first=bounds[0].rect,last=bounds[bounds.length-1].rect;
+      if(lastX<first.left-25||lastX>first.right+25||lastY<first.top-20||lastY>last.bottom+20)return;
+      const nearest=bounds.reduce((a,b)=>Math.abs(lastY-(a.rect.top+a.rect.bottom)/2)<=Math.abs(lastY-(b.rect.top+b.rect.bottom)/2)?a:b);
+      if(nearest.item===row)return;
+      target=nearest.item;after=lastY>(nearest.rect.top+nearest.rect.bottom)/2;
+      target.classList.add(after?'position-drop-after':'position-drop-before');
+     }
+     function scrollTick(){
+      frame=0;if(!active||!active.moved)return;
+      const edge=65, height=window.innerHeight;
+      const delta=lastY<edge?-Math.ceil((edge-lastY)/5):lastY>height-edge?Math.ceil((lastY-height+edge)/5):0;
+      if(delta){window.scrollBy(0,Math.max(-24,Math.min(24,delta)));locate();}
+      frame=requestAnimationFrame(scrollTick);
+     }
+     function finish(event,commit){
+      if(!active||event.pointerId!==active.id)return;
+      const destination=target,insertAfter=after,moved=active.moved;
+      active=null;cancelAnimationFrame(frame);frame=0;clearTarget();row.classList.remove('position-moving');
+      if(handle.hasPointerCapture(event.pointerId))handle.releasePointerCapture(event.pointerId);
+      if(commit&&moved)move(destination,insertAfter);
+     }
+     handle.addEventListener('pointerdown',event=>{
+      if(active||!event.isPrimary||event.button!==0||!permitSettlement('billing'))return;
+      event.preventDefault();handle.focus({preventScroll:true});
+      active={id:event.pointerId,x:event.clientX,y:event.clientY,moved:false};
+      handle.setPointerCapture(event.pointerId);
+     });
+     handle.addEventListener('pointermove',event=>{
+      if(!active||event.pointerId!==active.id)return;
+      lastX=event.clientX;lastY=event.clientY;
+      if(!active.moved&&Math.hypot(lastX-active.x,lastY-active.y)<5)return;
+      if(!active.moved){active.moved=true;row.classList.add('position-moving');frame=requestAnimationFrame(scrollTick);}
+      locate();
+     });
+     handle.addEventListener('pointerup',event=>finish(event,true));
+     handle.addEventListener('pointercancel',event=>finish(event,false));
+     handle.addEventListener('lostpointercapture',event=>finish(event,false));
     }
     function setPositionSectionExpanded(sectionId, expanded){
      const body=root.getElementById('positionTemplateBody');
@@ -2922,7 +2920,8 @@ ${form.elements.fromName.value}`;
       if(timing.autoFields?.includes(n))field.dataset.autoValue=field.value;
       if(timing.manualFields?.includes(n))field.dataset.manualValue='true';
      }
-     setPositionScope(row,typeof timing.scope==='string'?timing.scope.slice(0,120):'');
+     // Preserve historical allocation metadata without exposing a separate editor.
+     if(typeof timing.scope==='string'&&timing.scope)row.dataset.allocationScope=timing.scope.slice(0,120);
      if(timing.calculated)row.querySelector('.review-result').dataset.calculated='true';
      row.dataset.timeBasis=timing.basis||'';row.dataset.timeMethod=timing.method||'';
      if(timing.meter)row.dataset.meter=JSON.stringify(timing.meter);
@@ -7278,7 +7277,7 @@ ${form.elements.fromName.value}`;
       <p class="muted export-status" role="status"></p>
     </div>`;
     const mailPage=document.createElement('section');mailPage.className='page';mailPage.id='mailkonfiguration';
-    mailPage.innerHTML='<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><div class="field full" data-central><span>Zentraler E-Mail-Versand</span><p class="mini">Standardversand über ImmoCheck (Strato).</p></div><div class="field full" data-account><span>Eigenes E-Mail-Konto (OAuth)</span><p data-status role="status"></p><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect> E-Mail-Konto verbinden</button><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>';
+    mailPage.innerHTML='<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><div class="field full" data-central><span>Zentraler E-Mail-Versand</span><p class="mini">Standardversand über ImmoCheck (Strato).</p></div><div class="field full" data-account><span>Eigenes E-Mail-Konto (OAuth)</span><p data-status role="status"></p><div class="mail-provider-actions"><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect>E-Mail-Konto verbinden</button></div><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>';
     let mailGeneration=0;
     function mailSettingsVisible(){return !settlementMailMethodHidden('central')||!settlementMailMethodHidden('account');}
     function mailSettingsAllowed(method){const rules=window.NICSettings?.current?.access?.mail||{};return !settlementMailMethodHidden(method)&&!!window.NICAccess?.user?.id&&rules.module!=='hidden'&&rules[method]!=='hidden'&&settlementAccess('share')==='all';}
@@ -7427,6 +7426,16 @@ ${form.elements.fromName.value}`;
       :is(.settings-dialog,.letter-preview-dialog)[open]{display:flex;flex-direction:column}
       .settings-dialog > .entry-heading,.settings-dialog > .settings-tabs{flex:none}
       .settings-body{flex:1 1 auto;min-height:0;overflow:auto;scrollbar-gutter:stable}
+      #mailkonfiguration .mail-provider-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;min-width:0}
+      #mailkonfiguration .mail-provider-actions > .field{min-width:0;margin:0}
+      #mailkonfiguration .mail-provider-actions select{width:100%;min-width:0;max-width:100%}
+      #mailkonfiguration .mail-provider-actions > .btn{min-height:46px;max-width:100%;margin:0;white-space:normal}
+      #mailkonfiguration .mail-provider-actions > [hidden]{display:none!important}
+      #mailkonfiguration .mail-provider-actions:has(> .field[hidden]){grid-template-columns:minmax(0,1fr)}
+      @media(max-width:700px) and (orientation:portrait){
+        #mailkonfiguration .mail-provider-actions{grid-template-columns:minmax(0,1fr)}
+        #mailkonfiguration .mail-provider-actions > .btn{width:100%;min-height:var(--nic-field-height,46px)}
+      }
       .settings-dialog.settings-measuring .settings-body{flex:0 0 auto;overflow:visible}
       :is(.settings-dialog,.letter-preview-dialog)::backdrop{background:rgba(15,23,42,.35)}
       .settings-dialog .entry-heading h2{margin:0}
@@ -7682,6 +7691,12 @@ ${form.elements.fromName.value}`;
       .position-balance-panel summary{border-radius:12px;cursor:pointer}
       .position-controls{position:relative;display:flex;align-items:center;gap:5px;min-width:0}
       .position-controls .review-position{flex:1;min-width:0;width:0}
+      #unitReviewTable .position-move-handle{position:absolute;inset-inline-start:-6px;inset-block-start:100%;width:32px;height:28px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--nic-muted);font:inherit;line-height:1;cursor:grab;touch-action:none;user-select:none;z-index:2}
+      #unitReviewTable .position-move-handle:is(:hover,:active){background:transparent;box-shadow:none;transform:none;filter:none;color:var(--nic-ink)}
+      #unitReviewTable .position-move-handle:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+      #unitReviewTable .position-moving{opacity:.55}
+      #unitReviewTable .position-drop-before td{box-shadow:inset 0 3px #3279c8}
+      #unitReviewTable .position-drop-after td{box-shadow:inset 0 -3px #3279c8}
       .position-suggestions{position:absolute;z-index:21;inset-block-start:calc(100% + 4px);inset-inline-start:0;width:max-content;min-width:min(100%,calc(100cqw - 24px));max-width:calc(100cqw - 24px);max-height:14rem;overflow:auto;box-sizing:border-box;padding:4px;border:1px solid var(--nic-border);border-radius:8px;background:#fff;box-shadow:var(--nic-shadow)}
       .position-suggestions[hidden]{display:none}
       .position-suggestions [role="option"]{padding:6px 10px;border-radius:4px;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
@@ -7694,12 +7709,8 @@ ${form.elements.fromName.value}`;
       #unitReviewTable .review-confirmation-slot{height:32px;min-height:32px;box-sizing:border-box;padding-top:4px;min-width:0}
       #unitReviewTable .review-confirmation-slot .confirm-review-field{height:28px;min-height:0;max-width:100%;box-sizing:border-box;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
       #positionReviewStatus:empty{display:none}
-      .position-table .review-position-row td.position-action-cell{vertical-align:middle}
-      #unitReviewTable .position-scope{display:block;width:32px;height:24px;padding:0;border:0;background:transparent;color:inherit;box-shadow:none}
-      #unitReviewTable .position-scope.has-scope{font-weight:700;color:#075c55}
       #unitReviewTable .review-position-row .remove-position{display:inline-flex;align-items:center;justify-content:center;vertical-align:top;width:32px;height:var(--nic-review-field-height);padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--nic-red);font-size:1.3em;line-height:1;cursor:pointer}
       #unitReviewTable .review-position-row .remove-position:is(:hover,:active){border:0;background:transparent;box-shadow:none;transform:none;filter:none}
-      #unitReviewTable .review-position-row td.position-action-cell{vertical-align:middle}
       .position-money-field{position:relative;min-width:0}
       .position-money-field::after{content:'€';position:absolute;inset-inline-end:9px;top:calc(var(--nic-review-field-height) / 2);transform:translateY(-50%);color:var(--nic-muted);pointer-events:none;font-size:var(--nic-subtext-font-size,14px);font-variant-numeric:tabular-nums}
       .position-money-field .review-input{padding-inline-end:calc(8px + var(--position-euro-width));text-align:right}

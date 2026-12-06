@@ -268,13 +268,14 @@ body.nic-admin .content-media-panel input[type=file]::file-selector-button{margi
 
 /* Mail settings: preserve the approved three-column access matrix above.
    Numeric fields use normal-weight labels above the control; standalone
-   checkboxes use the same 18px component as the access matrix, aligned right. */
+   the CC/BCC option uses the same 18px component, before its label. */
+#panel-users #mailLimitFields{grid-template-columns:repeat(2,minmax(0,1fr))}
 #panel-users #mailLimitFields .admin-field{display:flex;flex-direction:column;align-items:stretch;min-width:0;gap:7px}
 #panel-users #mailLimitFields .admin-field>label{display:block;font-weight:400!important;font-size:var(--nic-body-font-size,16px);line-height:1.45;margin:0}
 #panel-users #mailLimitFields .admin-field>input{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;margin:0}
-#panel-users #mailLimitFields .mail-copy-choice{display:grid;grid-template-columns:minmax(0,1fr) 18px;align-items:center;gap:12px;padding:8px 0;border:0;margin:0;font-weight:400!important;width:100%;min-width:0}
+#panel-users #mailLimitFields .mail-copy-choice{display:grid;grid-template-columns:18px minmax(0,1fr);align-items:center;align-self:end;min-height:46px;gap:12px;padding:0;border:0;margin:0;font-weight:400!important;width:100%;min-width:0}
 #panel-users #mailLimitFields .mail-copy-choice>span{font-weight:400!important}
-#panel-users #mailLimitFields .mail-copy-choice>input[type=checkbox]{justify-self:end;width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;max-width:18px!important;max-height:18px!important;margin:0!important;padding:0!important;flex:none}
+#panel-users #mailLimitFields .mail-copy-choice>input[type=checkbox]{justify-self:start;width:18px!important;height:18px!important;min-width:18px!important;min-height:18px!important;max-width:18px!important;max-height:18px!important;margin:0!important;padding:0!important;flex:none}
 @media(max-width:700px) and (orientation:portrait){
  #panel-users #mailLimitFields{grid-template-columns:minmax(0,1fr);gap:20px}
 }
