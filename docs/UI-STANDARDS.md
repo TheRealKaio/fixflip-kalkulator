@@ -55,7 +55,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Vorauszahlungen für Betriebs- und Heizkosten erfasst. Ein rotes X oben
   rechts entfernt die jeweiligen Mietkonditionen nach Bestätigung.
   „Mietanpassung hinzufügen“ steht rahmenlos am Ende der letzten Box.
-- Unter „Einheiten“ öffnet sich die nach Wohnungsbezeichnung alphabetisch erste gespeicherte Wohnung samt zugehörigem Objekt. Ohne gespeicherte Wohnungen öffnet sich das leere Erfassungsformular.
+- Unter „Einheiten“ öffnet sich die nach Wohnungsbezeichnung alphabetisch erste gespeicherte Wohnung samt zugehörigem Objekt. Ohne gespeicherte Wohnungen öffnet sich das leere Erfassungsformular. Die Neuanlage enthält keine Mieterzuordnung und legt kein Mietverhältnis an. Auch bei bestehenden Einheiten entfällt das separate Dropdown „Mieter/in“. Mietverhältnisse werden im Bereich „Mietverhältnisse“ der gespeicherten Einheit oder über die Kontakt-Mietverhältnisse verwaltet. Der aktuelle Mieter bleibt in der Einheitenübersicht sichtbar; historische Mietverhältnisse, Importkompatibilität und Abrechnung bleiben unverändert.
 - Unter „Beleg“ folgt auf die Überschrift ein Einleitungstext in der zentralen Admin-Grundschrift. Oberhalb des Einleitungstextes kommt eine zusätzliche Textzeilenhöhe Abstand hinzu, unterhalb zwei zusätzliche Textzeilenhöhen. Der Importstatus erscheint bei Bedarf darunter mit Abstand zur Aktionsleiste.
 - Beim Excel-/CSV-Import zeigt „Tabellenfeld“ die Überschrift aus der
   Quelldatei. Das Dropdown „ImmoCheck-Feld“ verwendet die Feldbezeichnungen

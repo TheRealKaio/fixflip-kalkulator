@@ -261,3 +261,16 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  assert.equal(ctx.recoverVerifiedSectionRows([other,reserve],refs,[candidate]).recovered.length,0);
  console.log('Missing reserve row recovered only with matching section totals; disagreement and duplicates rejected.');
 }
+
+// Unit master data and dated tenancy records are independent.
+assert.ok(!source.includes('unitTenant'), 'Separate unit tenant selector removed');
+const unitSaveStart = source.indexOf("    byId('saveUnit').addEventListener('click'");
+const unitSaveEnd = source.indexOf('\n    });', unitSaveStart);
+assert.ok(unitSaveStart >= 0 && unitSaveEnd > unitSaveStart);
+const unitSaveSource = source.slice(unitSaveStart, unitSaveEnd);
+assert.ok(unitSaveSource.includes("unit.tenant=edited?.tenant??''"), 'New units have no legacy tenant; existing legacy data preserved');
+assert.ok(unitSaveSource.includes('const pendingChange=edited&&'), 'Lease changes require an existing unit');
+assert.ok(!unitSaveSource.includes('nextLeases.push('), 'Unit save cannot directly create a lease');
+assert.ok(unitSaveSource.includes('prepareLeaseChange(edited,status)'), 'Explicit dated lease workflow retained');
+assert.ok(source.includes("leaseSummary.textContent='Mietverhältnisse'"));
+console.log('Einheitenstammdaten ohne direkte Mieterzuordnung geprüft.');
