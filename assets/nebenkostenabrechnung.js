@@ -4084,7 +4084,7 @@ ${form.elements.fromName.value}`;
     leaseEditor.append(leaseStatus);
     root.querySelector('.unit-features').after(leaseEditor);leaseEditor.hidden=true;
 
-    const unitType=document.createElement('select');unitType.id='unitType';for(const kind of ['Wohnung','Garage','Tiefgarage','Stellplatz','Gewerbeeinheit','Sonstige Einheit'])unitType.add(new Option(kind,kind));const unitTypeField=document.createElement('div');unitTypeField.className='field full';const unitTypeLabel=document.createElement('label');unitTypeLabel.htmlFor='unitType';unitTypeLabel.textContent='Einheitenart';unitTypeField.append(unitTypeLabel,unitType);byId('unitTenant').closest('.field').before(unitTypeField);
+    const unitType=document.createElement('select');unitType.id='unitType';for(const kind of ['Wohnung','Garage','Stellplatz','Gewerbeeinheit','Sonstige Einheit'])unitType.add(new Option(kind,kind));const unitTypeField=document.createElement('div');unitTypeField.className='field full';const unitTypeLabel=document.createElement('label');unitTypeLabel.htmlFor='unitType';unitTypeLabel.textContent='Einheitenart';unitTypeField.append(unitTypeLabel,unitType);byId('unitTenant').closest('.field').before(unitTypeField);
     const unitEditFields={unitName:'name',unitFloor:'floor',unitArea:'area',unitObjectArea:'objectArea',unitShare:'share',unitRooms:'rooms',unitGardenArea:'gardenArea'};
     const unitObjectSelect = byId('unitObjectSelect');
     const unitObjectMenu = createSectionMenu([], unitObjectSelect.getAttribute('aria-label'), id => {
@@ -4100,7 +4100,7 @@ ${form.elements.fromName.value}`;
       unitObjectMenu.setActive(unitObjectSelect.value);
      }
      for(const [id,key] of Object.entries(unitEditFields))byId(id).value=unit?.[key]??'';
-     unitType.value=unit?.type||'Wohnung';
+     unitType.value=unit?.type==='Tiefgarage'?'Garage':unit?.type||'Wohnung';
      for(const [id,key] of [['unitBalcony','balcony'],['unitCellar','cellar'],['unitParking','parking']])byId(id).checked=!!unit?.[key];
      const lease=unit?currentLease(unit.id):null;
      byId('unitTenant').value=lease?String(lease.tenantId):'';
@@ -4957,7 +4957,7 @@ ${form.elements.fromName.value}`;
       manualTemplatePrepared=saved.manualTemplatePrepared===true;
       if(manualTemplatePrepared)entryMode='manual';
       contacts = Array.isArray(saved.contacts) ? saved.contacts : [];
-      savedUnits = Array.isArray(saved.units) ? saved.units : [];
+      savedUnits = Array.isArray(saved.units) ? saved.units.map(unit=>unit?.type==='Tiefgarage'?{...unit,type:'Garage'}:unit) : [];
       if(saved.modelVersion===2){savedObjects=Array.isArray(saved.objects)?saved.objects:[];savedLeases=Array.isArray(saved.leases)?saved.leases:[];}
       else{
        const backupKey=storageKey+'-backup-v1';
