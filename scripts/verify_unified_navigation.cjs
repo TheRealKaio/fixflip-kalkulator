@@ -285,6 +285,16 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
    if(await sectionToggle.isVisible()){await sectionToggle.click();await page.locator('#nicAdminContent #tab-layout').click();assert(await page.locator('#nicAdminContent #panel-layout').isVisible());}
   }
   await page.waitForFunction(()=>!!window.NICAdminUI,null,{timeout:15000});
+  await page.evaluate(()=>NICAdminUI.select('users'));
+  const mailSettings=page.locator('#nicAdminContent #mailAccessControls');
+  const accountVisible=mailSettings.getByRole('checkbox',{name:'Eigenes E-Mail-Konto verbinden · Anzeigen'});
+  await accountVisible.uncheck();
+  await page.waitForFunction(()=>NICSettings.current.access.mail.account==='hidden');
+  assert.equal(await mailSettings.getByRole('checkbox',{name:'Eigenes E-Mail-Konto verbinden · Nur Nutzer'}).isDisabled(),true);
+  assert.equal(await mailSettings.getByRole('checkbox',{name:'Zentraler E-Mail-Versand · Anzeigen'}).isChecked(),true);
+  await accountVisible.check();
+  await page.waitForFunction(()=>NICSettings.current.access.mail.account==='users');
+  assert.equal(await mailSettings.getByRole('checkbox',{name:/Eigenes E-Mail-Programm/}).count(),0);
   // Real native-admin cascade: headings must fit inside their own grid cells.
   for(const viewport of [{width:320,height:740},{width:390,height:844},{width:844,height:390},{width:768,height:1024},{width:1440,height:900}]){
    await page.setViewportSize(viewport);

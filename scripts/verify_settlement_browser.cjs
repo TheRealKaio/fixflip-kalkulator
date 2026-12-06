@@ -496,61 +496,31 @@ if (pdfLibPath) {
  assert.equal(await mailDialog.getByLabel('Versandart').inputValue(),'central');
  assert.equal(await mailDialog.locator('option[value=central]').evaluate(option=>option.disabled),false);
  await mailDialog.getByText('Persönliche Antwortadresse und Testversand: Prüfen.',{exact:false}).waitFor();
- await mailDialog.getByLabel('Versandart').selectOption('local');
+ assert.deepEqual(await mailDialog.locator('select[name=method] option').evaluateAll(options=>options.map(option=>option.value)),['central','account']);
  assert.equal(await mailDialog.locator('option[value=account]').evaluate(option=>option.disabled),true);
-
- const [mailPdf]=await Promise.all([
-  page.waitForEvent('download'),
-  mailDialog.getByRole('button',{name:'PDF dieser Nachricht herunterladen'}).click()
- ]);
- assert.deepEqual(fs.readFileSync(await mailPdf.path()),fs.readFileSync(await savedPdf.path()));
- await mailDialog.getByLabel('CC',{exact:true}).fill('copy@example.test');
- await mailDialog.getByLabel('BCC',{exact:true}).fill('archive@example.test');
- await mailDialog.getByLabel('Kopie an mich selbst senden').check();
- await mailDialog.getByLabel('Betreff',{exact:true}).fill('Abrechnung – März');
- await mailDialog.getByLabel('Nachricht',{exact:true}).fill('Guten Tag,\nIhre Abrechnung ist im Anhang.');
- const [eml]=await Promise.all([
-  page.waitForEvent('download'),
-  mailDialog.getByRole('button',{name:'E-Mail mit Anhang vorbereiten'}).click()
- ]);
- assert.match(eml.suggestedFilename(),/\.eml$/);
- const mime=fs.readFileSync(await eml.path(),'utf8');
- assert.match(mime,/^X-Unsent: 1\r\nTo: ben@example.test\r\n/);
- assert.match(mime,/\r\nCc: copy@example.test\r\nBcc: archive@example.test,\r\n owner@example.test\r\n/);
- const mimeHeaders=mime.split('\r\n\r\n',1)[0];
- const subject=[...mimeHeaders.matchAll(/=\?UTF-8\?B\?([^?]+)\?=/g)].map(match=>Buffer.from(match[1],'base64').toString('utf8')).join('');
- assert.equal(subject,'Abrechnung – März');
- const boundary=mimeHeaders.match(/boundary="([^"]+)"/)[1];
- const parts=mime.split('--'+boundary);
- const [,body]=parts[1].split('\r\n\r\n');
- const [attachmentHeaders,data]=parts[2].split('\r\n\r\n');
- assert.equal(Buffer.from(body,'base64').toString('utf8'),'Guten Tag,\r\nIhre Abrechnung ist im Anhang.');
- assert.match(attachmentHeaders,/Content-Disposition: attachment; filename="Abrechnung.pdf"/);
- assert.deepEqual(Buffer.from(data,'base64'),fs.readFileSync(await savedPdf.path()));
-
- await page.evaluate(()=>{
-  const original=HTMLAnchorElement.prototype.click;
-  HTMLAnchorElement.prototype.click=function(){
-   if(this.protocol==='mailto:'){window.testMailto=this.href;return;}
-   return original.call(this);
-  };
+ assert.equal(await mailDialog.getByRole('button',{name:'Eigenes E-Mail-Konto verbinden'}).isDisabled(),true);
+ await mailDialog.getByRole('button',{name:'Abbrechen'}).click();
+ await mailDialog.waitFor({state:'detached'});
+ const savedMailSettings=await page.evaluate(()=>{
+  const previous=window.NICSettings?.current?.access?.mail||null;
+  window.NICSettings??={};
+  window.NICSettings.current??={};
+  window.NICSettings.current.access??={};
+  window.NICSettings.current.access.mail={...(previous||{}),account:'hidden'};
+  return previous;
  });
- await mailDialog.getByRole('button',{name:'Neue E-Mail ohne Anhang öffnen'}).click();
- const mailto=await page.evaluate(()=>window.testMailto);
- assert.match(decodeURIComponent(mailto),/^mailto:ben@example.test/);
- assert.equal(new URL(mailto).searchParams.has('subject'),true);
- assert.equal(await savedBen.getByRole('button',{name:/Versand selbst bestätigt/}).count(),0);
- page.once('dialog',dialog=>dialog.accept());
- await mailDialog.getByRole('button',{name:'Versand selbst bestätigen'}).click();
- await savedBen.getByRole('button',{name:/Ben Test · Versand selbst bestätigt/}).waitFor();
- const confirmations=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-archive-v1')).find(record=>record.tenantName==='Ben Test').mailConfirmations);
- assert.deepEqual(confirmations.map(entry=>entry.sentBy),['smtp','user']);
+ await send.click();
+ await mailDialog.locator('option[value=central]').waitFor({state:'attached'});
+ assert.deepEqual(await mailDialog.locator('select[name=method] option').evaluateAll(options=>options.map(option=>option.value)),['central']);
+ await mailDialog.getByRole('button',{name:'Eigenes E-Mail-Konto verbinden'}).waitFor({state:'hidden'});
+ await mailDialog.getByRole('button',{name:'Abbrechen'}).click();
+ await page.evaluate(previous=>{window.NICSettings.current.access.mail=previous;},savedMailSettings);
  assert.equal(sentRequests,1);
  await restoreArchivedDraft('Ben Test');
  await page.locator('.wizard-step').nth(4).click();
  await page.locator('#showPreview').click();
  await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
- await savedBen.getByRole('button',{name:/Ben Test · Versand selbst bestätigt/}).waitFor();
+ await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
  await changePayment('Ben Test','251,00');
  page.once('dialog',async dialog=>{
   assert.match(dialog.message(),/Korrektur speichern/);

@@ -13,18 +13,14 @@ selbst ist von dieser Freigabe unabhängig. Die Annahme der Basiskonfiguration
 für eine Abrechnungs-E-Mail über das freigegebene Testpostfach muss auf STRATO
 noch bestätigt werden.
 
-„Eigenes E-Mail-Programm“ erstellt eine EML-Datei mit Empfänger, CC, BCC,
-Betreff, Nachricht und der archivierten PDF. Das lokale Mailprogramm kann
-die Datei öffnen. Welche Programme sie als bearbeitbaren Entwurf behandeln,
-hängt vom Client und seiner Version ab. Zusätzlich sind mailto mit manuellem
-PDF-Anhang und das Teilen der PDF verfügbar. Den Versand bestätigt der Nutzer
-selbst.
-
-„Eigenes E-Mail-Konto“ ist für registrierte und angemeldete Konten vorgesehen.
+„Eigenes E-Mail-Konto verbinden“ ist für angemeldete Konten vorgesehen.
 Die Autorisierung beginnt erst nach Auswahl des Anbieters und ausdrücklicher
 Zustimmung. Das Konto muss mit einer bestätigten ImmoCheck-Antwortadresse
-übereinstimmen. Diese Option bleibt bis zur Authentifizierung, getrennten
-Anbieterregistrierung und funktionalen Abnahme ausgegraut.
+übereinstimmen. Unter Admin → Nutzereinstellungen → 7. E-Mail-Versand
+steuern „Anzeigen“ und „Nur Nutzer“ die Verbindung separat. Ausblenden
+sperrt den Verbindungsstart und Rückruf serverseitig. Alte lokale
+Versandbestätigungen bleiben im Archiv lesbar. PDF-Download und Druck sind
+weiterhin über die bestehenden Abrechnungsfunktionen verfügbar.
 
 Der Abrechnungsversand verwendet den bestehenden zentralen SMTP-Transport mit
 verpflichtendem TLS. Die technische Absenderadresse bleibt in der geschützten
@@ -54,17 +50,6 @@ PDF-Version einschließlich Prüfsumme. Gleichzeitige Versuche pro Konto,
 Wiederholungen derselben Vorgangskennung und erneuter Versand nach unklarem
 SMTP-Ergebnis werden serverseitig gesperrt. Die Anzeige des Protokolls und
 die Auflösung unklarer Vorgänge im Dialog fehlen.
-
-## Übergabe an ein eigenes E-Mail-Programm
-
-Wenn administrativ freigegeben, kann der Versanddialog die Nachricht über
-mailto öffnen. Die gespeicherte Abrechnung mit archivierten Anlagen steht
-für die manuelle Übergabe als PDF zur Verfügung. Unterstützte Browser und
-Geräte bieten zusätzlich das native Teilen der PDF-Datei an. Die App des
-Nutzers übernimmt die weitere Verarbeitung. Die Übergabe ändert den
-Abrechnungsstatus nicht. Anschließend kann der Nutzer den erfolgten Versand
-selbst bestätigen. Das bestehende Archiv speichert Zeitpunkt und Empfänger
-je Bestätigung und kennzeichnet die Bestätigung durch den Nutzer.
 
 Unter „7. E-Mail-Versand“ begrenzen Administratoren den zentralen Versand
 pro Nutzer und Tag, die Zahl der Empfänger und die Gesamtgröße der E-Mail.
@@ -96,18 +81,29 @@ Anwendungsgrenzen. Die Kapazität des STRATO-Pakets wurde noch nicht bestätigt.
 Die Release-Vorschau im bestehenden STRATO-Publisher ist an ein Release und
 einen Vorschau-Schlüssel gebunden. Der Workflow für STRATO-Testversionen
 verweist auf das reguläre API. Für OAuth-Ende-zu-Ende-Tests ist eine feste,
-geschützte HTTPS-Testadresse mit eigenem Backend zu bestätigen. Geplante
-Rückrufpfade, die erst nach Implementierung eingetragen werden:
+geschützte HTTPS-Testadresse mit eigenem Backend zu bestätigen. Rückrufpfad für beide Provider, nach erfolgreicher Prüfung des
+Apache-PATH_INFO auf der jeweiligen Umgebung einzutragen:
 
 | Anbieter | Pfad relativ zur Testdomain | Berechtigung |
 | --- | --- | --- |
-| Google Cloud, OAuth-Client für Webanwendung | /api/oauth/google/callback | Gmail API gmail.send |
-| Microsoft Entra, Web-App für persönliche und Geschäftskonten | /api/oauth/microsoft/callback | Microsoft Graph Mail.Send, delegiert |
+| Google Cloud, OAuth-Client für Webanwendung | /api/index.php/mail-oauth-return | Gmail API gmail.send |
+| Microsoft Entra, Web-App für persönliche und Geschäftskonten | /api/index.php/mail-oauth-return | Microsoft Graph Mail.Send, delegiert |
 
 Client-ID und Client Secret stammen aus dem jeweiligen Betreiberkonto. Secrets
 werden über die geschützte Backend-Konfiguration bereitgestellt. Test- und
-Produktionsregistrierungen getrennt führen. Die OAuth-Rückrufe und die
-eigentliche Anbieteranbindung sind noch nicht implementiert.
+Produktionsregistrierungen getrennt führen. OAuth-Verbindungsstart, Rückruf, Kontogleichheit und verschlüsselte Speicherung
+der Verbindung sind im Entwicklungsstand implementiert. Die geschützte
+PHP-Konfiguration benötigt `settlement_mail_oauth.credential_key` als
+32 Byte in Hex und je Anbieter `client_id`, `client_secret`, `redirect_uri`.
+Google verwendet bei der Anmeldung openid/email und Gmail-Versand. Microsoft
+verwendet `User.Read` für das eigene Profil und `Mail.Send` für den späteren
+Versand. Posteingangsrechte werden nicht beantragt.
+
+OAuth-Verbindungen sind in JSON-Sicherungen ausgenommen und müssen nach
+Wiederherstellung neu autorisiert werden. Die lokale Trennung löscht den
+gespeicherten Grant. Eine automatische Anbieter-Widerrufsfunktion, der
+OAuth-Versand und die echte Anbieterabnahme sind offen. Die Versandart bleibt
+deshalb auf „Prüfen“.
 
 Der vorhandene STRATO-Webspace und die bestehende Domain sind die Grundlage.
 Eine feste, geschützte Route auf derselben Domain kann vorgesehen werden, sofern

@@ -299,8 +299,7 @@ function build(){
 const mailAccessEntries=[
  ['module','E-Mail-Versand'],
  ['central','Zentraler E-Mail-Versand'],
- ['local','Eigenes E-Mail-Programm'],
- ['account','Eigenes E-Mail-Konto']
+ ['account','Eigenes E-Mail-Konto verbinden']
 ];
 function renderMailAccess(rules){
  const container=$('mailAccessControls');
@@ -462,6 +461,9 @@ async function persistAccessChanges(){
     return !found||found.visible!==expected.visible||found.guestAllowed!==expected.guestAllowed;
    });
    if(mismatch)throw Error('Server hat die Box „'+mismatch.title+'“ nicht übernommen.');
+   for(const [key,label] of mailAccessEntries){
+    if(actual.access.mail[key]!==requested.access.mail[key])throw Error('Server hat die Freigabe „'+label+'“ nicht übernommen.');
+   }
    if(JSON.stringify(actual.content)!==JSON.stringify(requested.content))throw Error('Server hat die Content-Texte nicht vollständig übernommen.');
    if(JSON.stringify(actual.mediaLibrary||{})!==JSON.stringify(requested.mediaLibrary||{}))throw Error('Das STRATO-Backend speichert die Medienbibliothek noch nicht. Bitte zuerst die Medien-API und Settings-Whitelist aktualisieren.');
    if(JSON.stringify(actual.navigationVisibility)!==JSON.stringify(requested.navigationVisibility))throw Error('Server hat die Menü-Sichtbarkeit nicht vollständig gespeichert.');
@@ -487,7 +489,7 @@ async function persistAccessChanges(){
 form.addEventListener('change',e=>{
  // Each menu checkbox must save and apply on its own, just like content access.
  // No additional Save click is required to hide one calculator navigation tile.
- if(e.target.matches?.('[id^="content-visible-"],[id^="content-guest-"],[id^="nic-navigation-"]')){
+ if(e.target.matches?.('[id^="content-visible-"],[id^="content-guest-"],[id^="nic-navigation-"],[id^="mail-visible-"],[id^="mail-users-"]')){
   markDirty();
   persistAccessChanges();
  }

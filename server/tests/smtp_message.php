@@ -48,12 +48,12 @@ foreach ($invalid as $compose) {
     }
 }
 $defaults=nic_clean_settings(['version'=>1]);
-check($defaults['access']['mail']===array_fill_keys(['module','central','local','account'],'users'),'Mail admin defaults');
-foreach (['central','local','account'] as $method) {
+check($defaults['access']['mail']===array_fill_keys(['module','central','account'],'users'),'Mail admin defaults');
+foreach (['central','account'] as $method) {
     check(nic_mail_access($defaults,$method,true),'Authenticated default for '.$method);
     check(!nic_mail_access($defaults,$method,false),'Guest default for '.$method);
     $rules=['access'=>['mail'=>['module'=>'all',$method=>'all']]];
-    check(nic_mail_access($rules,$method,false)===($method==='local'),'Guest hard limit for '.$method);
+    check(!nic_mail_access($rules,$method,false),'Guest hard limit for '.$method);
     $rules['access']['mail'][$method]='hidden';
     check(!nic_mail_access($rules,$method,true),'Disabled method for '.$method);
     $rules['access']['mail']=['module'=>'hidden',$method=>'all'];
@@ -67,4 +67,10 @@ check($rejection->getCode()===550&&$rejection->enhancedStatus==='5.7.1'&&$reject
 check(!str_contains($rejection->getMessage(),'private@example.test'),'SMTP rejection omits private provider text');
 $unclassified=NicSmtpRejected::fromReply(550,'550 private@example.test');
 check($unclassified->enhancedStatus===null&&$unclassified->category===null,'Unknown responses remain unclassified');
+$oauthConfig=['pepper'=>str_repeat('p',64),'settlement_mail_oauth'=>['credential_key'=>str_repeat('a',64)]];
+$state='microsoft.'.str_repeat('d',64);
+check(nic_mail_oauth_state($oauthConfig,'owner','session',$state)!==nic_mail_oauth_state($oauthConfig,'owner','different',$state),'OAuth state bound to session');
+check(nic_mail_oauth_state($oauthConfig,'owner','session',$state)!==nic_mail_oauth_verifier($oauthConfig,'owner','session',$state),'OAuth state and PKCE domains separated');
+$grant=nic_mail_oauth_encrypt($oauthConfig,'owner','microsoft','account@example.test',['refresh_token'=>'fixture-token']);
+check(!str_contains(json_encode($grant,JSON_THROW_ON_ERROR),'fixture-token')&&!$grant['deliveryReady'],'OAuth credential encrypted and pending');
 echo "SMTP message checks passed\n";

@@ -157,13 +157,68 @@ function nic_mail_challenge_id(array $c,string $owner,string $session,string $ad
     return nic_hash('settlement-mail-reply|'.$owner.'|'.$session.'|'.$address,$c);
 }
 function nic_mail_access(array $settings,string $method,bool $authenticated): bool {
-    if(!in_array($method,['central','local','account'],true))return false;
-    if(!$authenticated&&$method!=='local')return false;
+    if(!$authenticated||!in_array($method,['central','account'],true))return false;
     foreach(['module',$method] as $key){
         $mode=$settings['access']['mail'][$key]??'users';
         if($mode!=='all'&&($mode!=='users'||!$authenticated))return false;
     }
     return true;
+}
+function nic_mail_oauth_provider(array $config,string $provider): ?array {
+    $endpoints=[
+        'google'=>[
+            'label'=>'Google / Gmail','authorize'=>'https://accounts.google.com/o/oauth2/v2/auth',
+            'token'=>'https://oauth2.googleapis.com/token','profile'=>'https://openidconnect.googleapis.com/v1/userinfo',
+            'scope'=>'openid email https://www.googleapis.com/auth/gmail.send',
+        ],
+        'microsoft'=>[
+            'label'=>'Microsoft / Outlook','authorize'=>'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
+            'token'=>'https://login.microsoftonline.com/common/oauth2/v2.0/token',
+            'profile'=>'https://graph.microsoft.com/v1.0/me?$select=mail,userPrincipalName',
+            'scope'=>'offline_access https://graph.microsoft.com/User.Read https://graph.microsoft.com/Mail.Send',
+        ],
+    ];
+    $providerConfig=$config['settlement_mail_oauth'][$provider]??null;
+    $key=$config['settlement_mail_oauth']['credential_key']??null;
+    if(!isset($endpoints[$provider])||!is_array($providerConfig)||!is_string($key)||!preg_match('/\A[a-f0-9]{64}\z/',$key)||!function_exists('curl_init'))return null;
+    foreach(['client_id','client_secret','redirect_uri'] as $name){
+        if(!is_string($providerConfig[$name]??null)||trim($providerConfig[$name])===''||strlen($providerConfig[$name])>1024)return null;
+    }
+    $redirects=array_map(static fn(string $origin):string=>$origin.'/api/index.php/mail-oauth-return',$config['allowed_origins']??[]);
+    if(!str_starts_with($providerConfig['redirect_uri'],'https://')||!in_array($providerConfig['redirect_uri'],$redirects,true))return null;
+    return $endpoints[$provider]+array_intersect_key($providerConfig,array_flip(['client_id','client_secret','redirect_uri']));
+}
+function nic_mail_oauth_state(array $config,string $owner,string $session,string $state): string {
+    return nic_hash('settlement-oauth-state|'.$owner.'|'.$session.'|'.$state,$config);
+}
+function nic_mail_oauth_verifier(array $config,string $owner,string $session,string $state): string {
+    return nic_hash('settlement-oauth-pkce|'.$owner.'|'.$session.'|'.$state,$config);
+}
+function nic_mail_oauth_json(string $endpoint,?array $form=null,?string $token=null): array {
+    $headers=['Accept: application/json'];
+    if($token!==null){
+        if(!preg_match('/\A[A-Za-z0-9._~+\/=-]+\z/',$token))throw new RuntimeException('Invalid OAuth token.');
+        $headers[]='Authorization: Bearer '.$token;
+    }
+    $curl=curl_init($endpoint);
+    curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,
+        CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>12,CURLOPT_HTTPHEADER=>$headers]);
+    if($form!==null)curl_setopt($curl,CURLOPT_POSTFIELDS,http_build_query($form,'','&',PHP_QUERY_RFC3986));
+    try{
+        $body=curl_exec($curl);$status=curl_getinfo($curl,CURLINFO_RESPONSE_CODE);
+        if($status!==200||!is_string($body)||strlen($body)>100000)throw new RuntimeException('OAuth provider request failed.');
+        $result=json_decode($body,true,16,JSON_THROW_ON_ERROR);
+        if(!is_array($result))throw new RuntimeException('Invalid OAuth response.');
+        return $result;
+    }finally{curl_close($curl);}
+}
+function nic_mail_oauth_encrypt(array $config,string $owner,string $provider,string $email,array $tokens): array {
+    $key=hex2bin($config['settlement_mail_oauth']['credential_key']);
+    $nonce=random_bytes(12);
+    $cipher=openssl_encrypt(json_encode($tokens,JSON_THROW_ON_ERROR),'aes-256-gcm',$key,OPENSSL_RAW_DATA,$nonce,$tag,$owner.'|'.$provider.'|'.$email);
+    if($cipher===false)throw new RuntimeException('OAuth encryption failed.');
+    return ['version'=>1,'provider'=>$provider,'email'=>$email,'connectedAt'=>gmdate('c'),'deliveryReady'=>false,
+        'cipher'=>base64_encode($cipher),'nonce'=>base64_encode($nonce),'tag'=>base64_encode($tag)];
 }
 function nic_mail_limits(array $settings): array {
     $limits=[];
@@ -224,7 +279,7 @@ function nic_clean_settings(mixed $raw): array {
     $s['access'] = array_intersect_key($s['access'], array_flip(['registrationBlocked','loginBlocked','calculators','pdfDownload','pdfShare','budgetInsightsLoginRequired']));
     $s['access']['totp']=[];foreach(['admin','user'] as $role){$value=$raw['access']['totp'][$role]??'optional';if(!in_array($value,['disabled','optional','required'],true))nic_fail('Ungültige 2FA-Regel.');$s['access']['totp'][$role]=$value;}
     $s['access']['mail']=[];
-    foreach(['module','central','local','account'] as $key){
+    foreach(['module','central','account'] as $key){
         $value=$raw['access']['mail'][$key]??'users';
         if(!in_array($value,['all','users','hidden'],true))nic_fail('Ungültiger Zugang zum E-Mail-Versand.');
         $s['access']['mail'][$key]=$value;
@@ -411,7 +466,9 @@ function nic_backup_rows(PDO $db,string $name,array $spec,int &$bytes): array {
     $cols=array_column($spec['columns'],'COLUMN_NAME');$pk=[];
     foreach($spec['keys'] as $key)if($key['CONSTRAINT_NAME']==='PRIMARY')$pk[]=nic_backup_identifier($key['COLUMN_NAME']);
     if(!$pk)throw new RuntimeException('Missing primary key');
-    $stmt=nic_query($db,'SELECT '.implode(',',array_map('nic_backup_identifier',$cols)).' FROM '.nic_backup_identifier($name).' ORDER BY '.implode(',',$pk));
+    // Provider grants require reauthorization after restore.
+    $where=$name==='nic_user_data'?" WHERE namespace<>'settlement-mail-oauth-connection'":'';
+    $stmt=nic_query($db,'SELECT '.implode(',',array_map('nic_backup_identifier',$cols)).' FROM '.nic_backup_identifier($name).$where.' ORDER BY '.implode(',',$pk));
     $rows=[];
     while($row=$stmt->fetch(PDO::FETCH_NUM)){
         $row=array_map(static fn($v)=>$v===null?null:base64_encode((string)$v),$row);
@@ -510,9 +567,11 @@ function nic_backup_validate(array $snapshot,array $schema): array {
     foreach($required as $name=>$spec){
         $table=$tables[$name];$rows=$table['rows']??null;
         if(!is_array($rows)||!array_is_list($rows)||($table['count']??null)!==count($rows)||($table['sha256']??null)!==hash('sha256',nic_backup_json($rows)))throw new InvalidArgumentException('Integritätsprüfung fehlgeschlagen: '.$name);
+        $namespaceIndex=$name==='nic_user_data'?array_search('namespace',array_column($spec['columns'],'COLUMN_NAME'),true):false;
         foreach($rows as $row){
             if(!is_array($row)||!array_is_list($row)||count($row)!==count($spec['columns']))throw new InvalidArgumentException('Unvollständige Datenzeile.');
             foreach($row as $value)if($value!==null&&(!is_string($value)||base64_decode($value,true)===false))throw new InvalidArgumentException('Ungültige Datenzeile.');
+            if($namespaceIndex!==false&&$row[$namespaceIndex]===base64_encode('settlement-mail-oauth-connection'))throw new InvalidArgumentException('OAuth-Verbindungen müssen nach der Wiederherstellung neu autorisiert werden.');
         }
         $counts[$name]=count($rows);
     }
@@ -716,7 +775,7 @@ function nic_run(): void {
     if (!in_array($method, ['GET','POST'], true)) nic_fail('Methode nicht erlaubt.', 405);
     if ($method === 'POST' && ($origin === '' || ($_SERVER['HTTP_X_NIC_REQUEST'] ?? '') !== '1')) nic_fail('Unbestätigte Anfrage.', 403);
     if (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === 'off') nic_fail('HTTPS ist erforderlich.', 400);
-    $route = $_GET['r'] ?? 'health';
+    $route = ($_SERVER['PATH_INFO']??'')==='/mail-oauth-return'?'settlement-mail-oauth-return':($_GET['r'] ?? 'health');
     if (!is_string($route)) nic_fail('Ungültige Route.');
     $input = [];
     if ($method === 'POST' && $route !== 'media-upload') {
@@ -823,7 +882,7 @@ function nic_run(): void {
             nic_user_data_table($db);
             nic_user_documents_table($db);
             $profile=nic_query($db,'SELECT first_name,last_name,email,created_at,verified_at,role,status FROM nic_users WHERE id=?',[$owner])->fetch(PDO::FETCH_ASSOC);
-            $data=nic_query($db,'SELECT namespace,revision,updated_at FROM nic_user_data WHERE user_id=? ORDER BY namespace',[$owner])->fetchAll(PDO::FETCH_ASSOC);
+            $data=nic_query($db,"SELECT namespace,revision,updated_at FROM nic_user_data WHERE user_id=? AND namespace<>'settlement-mail-oauth-connection' ORDER BY namespace",[$owner])->fetchAll(PDO::FETCH_ASSOC);
             $documents=nic_query($db,'SELECT kind,document_key,updated_at,OCTET_LENGTH(binary_data) AS bytes FROM nic_user_documents WHERE user_id=? ORDER BY kind,document_key',[$owner])->fetchAll(PDO::FETCH_ASSOC);
             // Short-lived authorization tied to the current session, not a bearer login.
             $expires=time()+600;$proof=nic_hash('export|'.$owner.'|'.$_COOKIE['__Host-nic_session'].'|'.$expires,$c);
@@ -833,6 +892,7 @@ function nic_run(): void {
         if(!is_int($expires)||$expires<time()||$expires>time()+600||!is_string($proof)||!hash_equals(nic_hash('export|'.$owner.'|'.$_COOKIE['__Host-nic_session'].'|'.$expires,$c),$proof))nic_fail('Exportfreigabe abgelaufen. Bitte neu starten.',403);
         if($action==='data'){
             $namespace=$input['namespace']??null;$revision=$input['revision']??null;
+            if($namespace==='settlement-mail-oauth-connection')nic_fail('Dieser Datenbereich ist geschützt.',403);
             if(!is_string($namespace)||!preg_match('/^[a-z][a-z0-9_-]{0,63}$/D',$namespace)||!is_int($revision))nic_fail('Ungültiger Datenbereich.');
             $row=nic_query($db,'SELECT payload,revision,updated_at FROM nic_user_data WHERE user_id=? AND namespace=?',[$owner,$namespace])->fetch(PDO::FETCH_ASSOC);
             if(!$row||(int)$row['revision']!==$revision)nic_fail('Daten wurden geändert. Bitte Export neu starten.',409);
@@ -909,6 +969,7 @@ function nic_run(): void {
         $namespace = $_GET['namespace'] ?? '';
         if (!is_string($namespace) || !preg_match('/^[a-z][a-z0-9_-]{0,63}$/D', $namespace)) nic_fail('Ungültiger Datenbereich.');
         if(str_starts_with($namespace,'settlement-'))nic_require_settlement_access($db,'module');
+        if($namespace==='settlement-mail-oauth-connection')nic_fail('Dieser Datenbereich ist geschützt.',403);
         if($method!=='GET'&&(str_starts_with($namespace,'settlement-mail-log-')||$namespace==='settlement-mail-reply'))nic_fail('Geschützte E-Mail-Daten können hier nicht geändert werden.',403);
         // Idempotent migration for already installed instances.
         nic_user_data_table($db);
@@ -1002,8 +1063,84 @@ function nic_run(): void {
         nic_html_admin_cookie($c,$u);
         if($u&&!$maintenance)$u['mailReplyTo']=nic_mail_reply_address($db,$u);
         $response=['user'=>$u,'csrf'=>$u?nic_hash('csrf|'.$_COOKIE['__Host-nic_session'],$c):null,'maintenance'=>$maintenance];
-        if($u&&!$maintenance)$response['settlementMailPersonalReplyReady']=($c['settlement_mail_personal_reply_ready']??false)===true;
+        if($u&&!$maintenance){
+            $response['settlementMailPersonalReplyReady']=($c['settlement_mail_personal_reply_ready']??false)===true;
+            $settings=json_decode(nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn(),true,16,JSON_THROW_ON_ERROR);
+            if(nic_mail_access($settings,'account',true)&&nic_settlement_access($settings,'share',true)){
+                $providers=[];
+                foreach(['google','microsoft'] as $name){
+                    $provider=nic_mail_oauth_provider($c,$name);
+                    if($provider)$providers[$name]=$provider['label'];
+                }
+                $response['settlementMailOAuthProviders']=$providers;
+                $connection=nic_query($db,"SELECT payload FROM nic_user_data WHERE user_id=? AND namespace='settlement-mail-oauth-connection'",[$u['id']])->fetchColumn();
+                $grant=is_string($connection)?json_decode($connection,true,8,JSON_THROW_ON_ERROR):[];
+                if(isset($providers[$grant['provider']??''])&&($grant['email']??null)===$u['mailReplyTo']){
+                    $response['settlementMailOAuthConnection']=['provider'=>$grant['provider'],'email'=>$grant['email']];
+                }
+            }
+        }
         nic_reply($response);
+    }
+    if(in_array($route,['settlement-mail-oauth','settlement-mail-oauth-return'],true)){
+        $callback=$route==='settlement-mail-oauth-return';
+        if($method!==($callback?'GET':'POST'))nic_fail('Methode nicht erlaubt.',405);
+        $u=nic_session($db,$c);
+        nic_require_settlement_access($db,'share');
+        $settings=json_decode(nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn(),true,16,JSON_THROW_ON_ERROR);
+        if(!nic_mail_access($settings,'account',true))nic_fail('Eigenes E-Mail-Konto verbinden ist deaktiviert.',403);
+        if(($input['action']??null)==='disconnect'&&!$callback){
+            nic_query($db,"DELETE FROM nic_user_data WHERE user_id=? AND namespace='settlement-mail-oauth-connection'",[$u['id']]);
+            nic_reply(['ok'=>true]);
+        }
+        $session=$_COOKIE['__Host-nic_session'];
+        if(!$callback){
+            $providerName=$input['provider']??null;
+            $provider=is_string($providerName)?nic_mail_oauth_provider($c,$providerName):null;
+            if(!$provider)nic_fail('Dieser E-Mail-Anbieter ist noch nicht eingerichtet.',503);
+            nic_limit($db,$c,'settlement-oauth-start',$u['id'],600,5);
+            $id=bin2hex(random_bytes(32));
+            $state=$providerName.'.'.$id;
+            $hash=nic_mail_oauth_state($c,$u['id'],$session,$state);
+            nic_query($db,'INSERT INTO nic_challenges (id,user_id,code_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[$id,$u['id'],$hash,nic_now(600),nic_now()]);
+            $verifier=nic_mail_oauth_verifier($c,$u['id'],$session,$state);
+            $challenge=rtrim(strtr(base64_encode(hash('sha256',$verifier,true)),'+/','-_'),'=');
+            $query=['client_id'=>$provider['client_id'],'redirect_uri'=>$provider['redirect_uri'],'response_type'=>'code',
+                'scope'=>$provider['scope'],'state'=>$state,'code_challenge'=>$challenge,'code_challenge_method'=>'S256','prompt'=>'select_account'];
+            if($providerName==='google'){$query['access_type']='offline';$query['prompt']='consent select_account';}
+            nic_reply(['ok'=>true,'authorizationUrl'=>$provider['authorize'].'?'.http_build_query($query,'','&',PHP_QUERY_RFC3986)]);
+        }
+        header('Referrer-Policy: no-referrer');
+        $state=$_GET['state']??null;
+        $code=$_GET['code']??null;
+        if(!is_string($state)||!preg_match('/\A(google|microsoft)\.([a-f0-9]{64})\z/',$state,$matches))nic_fail('OAuth-Anfrage ungültig oder abgelaufen.',400);
+        [$unused,$providerName,$id]=$matches;
+        $provider=nic_mail_oauth_provider($c,$providerName);
+        if(!$provider)nic_fail('Dieser E-Mail-Anbieter ist noch nicht eingerichtet.',503);
+        $hash=nic_mail_oauth_state($c,$u['id'],$session,$state);
+        $used=nic_query($db,'DELETE FROM nic_challenges WHERE id=? AND user_id=? AND code_hash=? AND expires_at>?',[$id,$u['id'],$hash,nic_now()]);
+        if($used->rowCount()!==1)nic_fail('OAuth-Anfrage ungültig oder abgelaufen.',400);
+        if(!is_string($code)||strlen($code)<1||strlen($code)>4096)nic_fail('Die Anmeldung beim E-Mail-Anbieter wurde nicht abgeschlossen.',400);
+        $origin=substr($provider['redirect_uri'],0,-strlen('/api/index.php/mail-oauth-return'));
+        try{
+            $tokens=nic_mail_oauth_json($provider['token'],['grant_type'=>'authorization_code','code'=>$code,
+                'client_id'=>$provider['client_id'],'client_secret'=>$provider['client_secret'],'redirect_uri'=>$provider['redirect_uri'],
+                'code_verifier'=>nic_mail_oauth_verifier($c,$u['id'],$session,$state)]);
+            if(!is_string($tokens['access_token']??null)||!is_string($tokens['refresh_token']??null))throw new RuntimeException('OAuth tokens incomplete.');
+            $scopes=explode(' ',is_string($tokens['scope']??null)?$tokens['scope']:'');
+            $sendScopes=$providerName==='google'?['https://www.googleapis.com/auth/gmail.send']:['Mail.Send','https://graph.microsoft.com/Mail.Send'];
+            if(!array_intersect($sendScopes,$scopes))nic_fail('Die Versandberechtigung wurde beim Anbieter nicht erteilt.',403);
+
+            $profile=nic_mail_oauth_json($provider['profile'],null,$tokens['access_token']);
+            $address=$providerName==='google'?(($profile['email_verified']??false)===true?($profile['email']??null):null):($profile['mail']??$profile['userPrincipalName']??null);
+            $email=nic_mail_reply_address($db,$u);
+            if(!is_string($address)||strcasecmp($address,$email)!==0)nic_fail('Das Mailkonto muss der bestätigten Antwortadresse entsprechen.',403);
+            $encrypted=nic_mail_oauth_encrypt($c,$u['id'],$providerName,$email,['refresh_token'=>$tokens['refresh_token']]);
+            nic_query($db,"INSERT INTO nic_user_data (user_id,namespace,payload,revision,updated_at) VALUES (?,'settlement-mail-oauth-connection',?,1,?) ON DUPLICATE KEY UPDATE payload=VALUES(payload),revision=revision+1,updated_at=VALUES(updated_at)",
+                [$u['id'],json_encode($encrypted,JSON_THROW_ON_ERROR),nic_now()]);
+        }catch(Throwable $e){nic_fail('Die Verbindung mit dem E-Mail-Anbieter konnte nicht bestätigt werden.',502);}
+        header('Location: '.$origin.'/nebenkostenabrechnung/?mailOAuth=connected',true,303);
+        exit;
     }
     if ($route==='settlement-mail-address' && $method==='POST') {
         $u=nic_session($db,$c);

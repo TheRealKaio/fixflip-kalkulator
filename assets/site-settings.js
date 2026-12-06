@@ -217,7 +217,7 @@
     s.access={};for(const key of ['registrationBlocked','loginBlocked','calculators','pdfDownload','pdfShare','budgetInsightsLoginRequired']){const value=raw.access?.[key];if(value!==undefined&&typeof value!=='boolean')throw new Error('Ungültige Zugangsregel: '+key);s.access[key]=value??!['registrationBlocked','loginBlocked','budgetInsightsLoginRequired'].includes(key);}
     s.access.totp={};for(const role of ['admin','user']){const value=raw.access?.totp?.[role]??'optional';if(!['disabled','optional','required'].includes(value))throw Error('Ungültige 2FA-Regel.');s.access.totp[role]=value;}
     s.access.mail={};
-    for(const key of ['module','central','local','account']){
+    for(const key of ['module','central','account']){
       const value=raw.access?.mail?.[key]??'users';
       if(!['all','users','hidden'].includes(value))throw new Error('Ungültiger Zugang zum E-Mail-Versand.');
       s.access.mail[key]=value;

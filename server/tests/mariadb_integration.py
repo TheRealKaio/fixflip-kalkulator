@@ -80,6 +80,17 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             test_mail={"action":"test","expectedReplyTo":"other@example.test"}
             call("settlement-mail-address",test_mail,status=401)
             call("settlement-mail-address",test_mail,"a",status=409)
+            oauth={"provider":"microsoft"}
+            call("settlement-mail-oauth",oauth,status=401)
+            call("settlement-mail-oauth",oauth,"a",csrf="invalid",status=403)
+            call("settlement-mail-oauth",oauth,"a",status=503)
+            fixture("mail-access","hidden")
+            try:
+                assert "settlementMailOAuthProviders" not in call("me",who="a")[0]
+                call("settlement-mail-oauth",oauth,"a",status=403)
+                call("settlement-mail-oauth-return",who="a",query={"state":"microsoft."+"0"*64},status=403)
+            finally:
+                fixture("mail-access","users")
             fixture("mail-address")
             address={"action":"verify","email":"reply@example.test","code":"123456"}
             call("settlement-mail-address",address,"b",status=400)
