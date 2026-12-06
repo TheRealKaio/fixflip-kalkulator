@@ -1684,7 +1684,13 @@ Mit freundlichen Grüßen
     function beginBillingIntake() {
      return !ocrRunning && confirmReplaceBilling() && resetActiveBilling();
     }
-    function confirmReplaceBilling(){return !reviewRows().some(row=>valuesOf(row).slice(2).some(value=>value.trim()))&&!byId('objectName').value&&!byId('reviewUnit').value&&!byId('wizardYear').value&&!byId('tenantContact').value&&!byId('billingLandlord').value||window.confirm('Die bisherigen Angaben und Positionen des aktuellen Entwurfs werden für den neuen Vorgang zurückgesetzt. Gespeicherte Stammdaten und archivierte Abrechnungen bleiben erhalten. Fortfahren?');}
+    function hasActiveBillingDraft(){
+     return reviewRows().some(row=>valuesOf(row).slice(2).some(value=>value.trim()))||
+      ['objectName','reviewUnit','wizardYear','tenantContact','billingLandlord'].some(id=>byId(id).value);
+    }
+    function confirmReplaceBilling(){
+     return !hasActiveBillingDraft()||window.confirm('Die bisherigen Angaben und Positionen des aktuellen Entwurfs werden für den neuen Vorgang zurückgesetzt. Gespeicherte Stammdaten und archivierte Abrechnungen bleiben erhalten. Fortfahren?');
+    }
     const importStatus = byId('uploadSelection');
     // Browser-only OCR: pinned official SDK; ONNX Runtime Web is its inference backend.
     function ocrDeviceProfile(){
@@ -4357,16 +4363,20 @@ ${form.elements.fromName.value}`;
     const xmlNodes=(node,name)=>Array.from(node.getElementsByTagNameNS('*',name));
     async function readXlsx(file){
      const bytes=new Uint8Array(await file.arrayBuffer()), view=new DataView(bytes.buffer), files=new Map();
+     if(bytes.length<22)throw Error('Keine gültige XLSX-Datei.');
      let end=bytes.length-22;
      while(end>=Math.max(0,bytes.length-65557)&&view.getUint32(end,true)!==0x06054b50)end--;
      if(end<0||view.getUint32(end,true)!==0x06054b50)throw Error('Keine gültige XLSX-Datei.');
      let offset=view.getUint32(end+16,true), count=view.getUint16(end+10,true);
      if(count>3000)throw Error('Zu viele Excel-Dateibestandteile.');
+     let totalRawSize=0;
      for(let n=0;n<count;n++){
-      if(view.getUint32(offset,true)!==0x02014b50)throw Error('Ungültiges Excel-Archiv.');
+      if(offset+46>end||view.getUint32(offset,true)!==0x02014b50)throw Error('Ungültiges Excel-Archiv.');
       const method=view.getUint16(offset+10,true), size=view.getUint32(offset+20,true), rawSize=view.getUint32(offset+24,true), nameSize=view.getUint16(offset+28,true), extra=view.getUint16(offset+30,true), comment=view.getUint16(offset+32,true), loc=view.getUint32(offset+42,true);
       const name=new TextDecoder().decode(bytes.slice(offset+46,offset+46+nameSize));
-      if(rawSize>20000000)throw Error('Excel-Datei zu groß.');
+      totalRawSize+=rawSize;
+      if(rawSize>20000000||totalRawSize>40000000)throw Error('Excel-Datei zu groß.');
+      if(files.has(name)||loc+30>offset)throw Error('Ungültiger Excel-Dateibestandteil.');
       files.set(name,{method,size,loc});offset+=46+nameSize+extra+comment;
      }
      async function read(name){
@@ -4379,23 +4389,33 @@ ${form.elements.fromName.value}`;
      }
      const parse=t=>new DOMParser().parseFromString(t,'application/xml');
      const shared=xmlNodes(parse(await read('xl/sharedStrings.xml')),'si').map(si=>xmlNodes(si,'t').map(t=>t.textContent).join(''));
-     const workbook=parse(await read('xl/workbook.xml')), sheet=xmlNodes(workbook,'sheet')[0];
-     const rid=sheet?.getAttribute('r:id');
-     const rel=xmlNodes(parse(await read('xl/_rels/workbook.xml.rels')),'Relationship').find(x=>x.getAttribute('Id')===rid);
-     const target=rel?.getAttribute('Target')||'worksheets/sheet1.xml';
-     const path=target.startsWith('/')?target.slice(1):'xl/'+target;
-     const doc=parse(await read(path));
-     if(!xmlNodes(doc,'sheetData').length)throw Error('Kein lesbares Tabellenblatt gefunden.');
-     return xmlNodes(doc,'row').map(row=>{
-      const vals=[];
-      for(const cell of xmlNodes(row,'c')){
-       const ref=cell.getAttribute('r')||'', letters=ref.match(/^[A-Z]+/)?.[0]||'A';
-       const index=[...letters].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0)-1;
-       if(index>500)throw Error('Zu viele Spalten.');
-       const raw=xmlNodes(cell,'v')[0]?.textContent||'', type=cell.getAttribute('t');
-       vals[index]=type==='s'?shared[Number(raw)]||'':type==='inlineStr'?xmlNodes(cell,'t').map(x=>x.textContent).join(''):raw;
-      }return Array.from(vals,v=>v??'');
-     });
+     const workbook=parse(await read('xl/workbook.xml'));
+     const relationships=xmlNodes(parse(await read('xl/_rels/workbook.xml.rels')),'Relationship');
+     const sheets=xmlNodes(workbook,'sheet');
+     if(!sheets.length||sheets.length>64)throw Error('Ungültige Anzahl von Excel-Tabellenblättern.');
+     const tables=new Map();
+     for(const sheet of sheets){
+      const name=sheet.getAttribute('name');
+      const rel=relationships.find(item=>item.getAttribute('Id')===sheet.getAttribute('r:id'));
+      const target=rel?.getAttribute('Target')||'';
+      const path=target.startsWith('/')?target.slice(1):'xl/'+target;
+      if(!name||tables.has(name)||!/^xl\/worksheets\/[^/]+\.xml$/.test(path))throw Error('Ungültige Excel-Tabellenblattzuordnung.');
+      const doc=parse(await read(path));
+      if(!xmlNodes(doc,'sheetData').length)throw Error('Kein lesbares Tabellenblatt gefunden.');
+      const rows=xmlNodes(doc,'row').map(row=>{
+       const values=[];
+       for(const cell of xmlNodes(row,'c')){
+        const letters=(cell.getAttribute('r')||'A').match(/^[A-Z]+/)?.[0]||'A';
+        const index=[...letters].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0)-1;
+        if(index>500)throw Error('Zu viele Spalten.');
+        const raw=xmlNodes(cell,'v')[0]?.textContent||'',type=cell.getAttribute('t');
+        values[index]=type==='s'?shared[Number(raw)]||'':type==='inlineStr'?xmlNodes(cell,'t').map(node=>node.textContent).join(''):raw;
+       }
+       return Array.from(values,value=>value??'');
+      });
+      tables.set(name,rows);
+     }
+     return tables;
     }
     function parseCsv(input){
      const src=input.replace(/^\uFEFF/,'');
@@ -4516,12 +4536,17 @@ ${form.elements.fromName.value}`;
        exportNumber(contact[contactFields.length]?.deposit)]];
      });
      if (!rows.length && !customers.length) return false;
-     downloadWorkbook('ImmoCheck_Objekt_und_Kundendaten.xlsx', masterHeaders, masterGroups, rows, [], {
+     downloadWorkbook('ImmoCheck_Objekt_und_Kundendaten.xlsx', masterHeaders, masterGroups, rows, [], [{
       name: 'Kontakte',
       headers: ['Kontaktkennung', 'Kontaktrolle', 'Vorname', 'Name', 'Telefon', 'E-Mail', 'Straße und Hausnummer',
        'Postleitzahl', 'Ort', 'Kontoinhaber/in', 'Kreditinstitut', 'IBAN', 'BIC', 'Firma', 'Steuer-Nr.', 'Steuer-ID', 'HRA', 'HRB', 'Mietkaution'],
       rows: customers
-     });
+     }, {
+      name: 'ImmoCheck-Stammdaten',
+      headers: ['ImmoCheck-Stammdaten v1', 'Daten'],
+      rows: (JSON.stringify({objects:savedObjects,units:savedUnits,leases:savedLeases,contacts})
+       .match(/[\s\S]{1,12000}/gu)||[]).map((part,index)=>[index+1,part])
+     }]);
      return true;
     }
     function exportSettlementData() {
@@ -4888,6 +4913,8 @@ ${form.elements.fromName.value}`;
        }
        updates.push({section:matches[0],name:canonicalName,original,values:d.key ? {...values,key:d.key} : values});
       }
+      if(!confirmReplaceBilling())return;
+      clearBillingImportDraft();
       for(const {section,name,original,values} of updates){
        const row = insertPosition(section.id, name);
        row.dataset.ocrOriginal=original;row.dataset.ocrInitial=name;attachWegLabelReview(row);
@@ -4963,7 +4990,7 @@ ${form.elements.fromName.value}`;
      if(!saveDraft(status,'')){fail('Import konnte nicht gespeichert werden. Keine Datensätze übernommen.');return;}
      updateContacts();renderContacts();renderUnits();
      const selectedImportedUnit=savedUnits.find(u=>importedUnits.has(u.id));if(selectedImportedUnit){byId('unitObjectSelect').value=selectedImportedUnit.objectId;renderUnits();}
-     if(data.length===1&&firstImported){
+     if(data.length===1&&firstImported&&!hasActiveBillingDraft()){
       const {o,unit,lease}=firstImported;
       for(const [source,target] of objectFields)byId(target).value=o.fields[source]||'';
       for(const [id,value] of Object.entries({reviewUnit:unit.name,unitLocation:unit.floor,billingUnitArea:unit.area,billingUnitShare:unit.share,tenantContact:lease.tenantId}))byId(id).value=value||'';
@@ -4978,14 +5005,113 @@ ${form.elements.fromName.value}`;
 
      if (importedObjects.size) { completeWizardStep(0); setWizardStep(1,true); }
     }
+    function showMasterWorkbook(rows){
+     if(rows[0]?.[0]!=='ImmoCheck-Stammdaten v1'||rows.length<2||
+       rows.slice(1).some(([index,part],i)=>Number(index)!==i+1||!part)){
+      throw Error('Ungültige ImmoCheck-Stammdaten.');
+     }
+     const incoming=JSON.parse(rows.slice(1).map(row=>row[1]).join(''));
+     const {objects,units,leases,contacts:importedContacts}=incoming;
+     const validId=value=>typeof value==='string'&&value.length>0&&value.length<=200;
+     const contactRole=value=>/^(0|[1-9]\d*)$/.test(String(value))?importedContacts[Number(value)]?.[0]:undefined;
+     for(const items of [objects,units,leases]){
+      if(!Array.isArray(items)||items.some(item=>!validId(item?.id))||
+        new Set(items.map(item=>item.id)).size!==items.length)throw Error('Ungültige oder doppelte Stammdatenkennung.');
+     }
+     if(!Array.isArray(importedContacts)||importedContacts.some(contact=>contact!==null&&
+       (!Array.isArray(contact)||!contactSelections.some(([,role])=>role===contact[0])))){
+      throw Error('Ungültige Kontaktdaten.');
+     }
+     if(objects.some(object=>typeof object.fields?.propertyName!=='string'||!object.fields.propertyName.trim()||
+       ['objectLandlord','objectManager'].some(key=>object.fields[key]!==undefined&&object.fields[key]!==''&&contactRole(object.fields[key])!==(key==='objectLandlord'?'Vermieter/in':'Verwalter/in')))||
+       units.some(unit=>typeof unit.name!=='string'||!unit.name.trim()||!objects.some(object=>object.id===unit.objectId)||
+        unit.tenant!==undefined&&unit.tenant!==''&&contactRole(unit.tenant)!=='Mieter/in')||
+       leases.some(lease=>contactRole(lease.tenantId)!=='Mieter/in'||!Array.isArray(lease.periods)||!units.some(unit=>unit.id===lease.unitId))){
+      throw Error('Fehlende oder ungültige Zuordnungen in den Stammdaten.');
+     }
+     const status=makeImportEl('p');status.setAttribute('role','status');
+     const apply=action('Stammdaten übernehmen',()=>{
+      try{
+       if(modelBlocked||!permitSettlement('import'))throw Error('Der Stammdatenimport ist gesperrt.');
+       const nextContacts=contacts.slice();
+       const same=(left,right)=>JSON.stringify(left)===JSON.stringify(right);
+       const matchedContacts=new Set();
+       const indexes=importedContacts.map(contact=>{
+        if(!contact)return null;
+        const matching=contacts.findIndex((existing,index)=>!matchedContacts.has(index)&&same(existing,contact));
+        if(matching>=0){matchedContacts.add(matching);return matching;}
+        if(contacts.some(existing=>!same(existing,contact)&&existing?.[0]===contact[0]&&
+          canonical(existing[1])===canonical(contact[1])&&canonical(existing[2])===canonical(contact[2])&&
+          canonical(existing[4])===canonical(contact[4])&&canonical(existing[companyIndex]?.name)===canonical(contact[companyIndex]?.name))){
+         throw Error('Ein Kontakt ist bereits mit abweichenden Angaben vorhanden. Bitte die Stammdaten prüfen.');
+        }
+        nextContacts.push(contact);
+        return nextContacts.length-1;
+       });
+       const ref=value=>value===undefined||value===''?value:String(indexes[Number(value)]);
+       const merge=(existing,records,naturalKey)=>{
+        const result=existing.slice();
+        for(const record of records){
+         const match=result.find(item=>item.id===record.id||naturalKey(item)===naturalKey(record));
+         if(match&&!same(match,record))throw Error('Ein vorhandener Datensatz weicht von der Datei ab. Es wurden keine Stammdaten überschrieben.');
+         if(!match)result.push(record);
+        }
+        return result;
+       };
+       const mappedObjects=objects.map(object=>{
+        const fields={...object.fields};
+        for(const key of ['objectLandlord','objectManager'])if(Object.hasOwn(fields,key))fields[key]=ref(fields[key]);
+        return {...object,fields};
+       });
+       const mappedUnits=units.map(unit=>({...unit,...(unit.tenant!==undefined&&unit.tenant!==''?{tenant:ref(unit.tenant)}:{})}));
+       const mappedLeases=leases.map(lease=>({...lease,tenantId:ref(lease.tenantId)}));
+       const nextObjects=merge(savedObjects,mappedObjects,object=>canonical(object.fields.propertyName));
+       const nextUnits=merge(savedUnits,mappedUnits,unit=>JSON.stringify([unit.objectId,canonical(unit.name)]));
+       const nextLeases=merge(savedLeases,mappedLeases,lease=>JSON.stringify([lease.unitId,lease.start]));
+       const previous=[contacts,savedObjects,savedUnits,savedLeases];
+       const next=[nextContacts,nextObjects,nextUnits,nextLeases];
+       const added=next.reduce((sum,items,i)=>sum+items.length-previous[i].length,0);
+       if(!added){
+        status.textContent='Alle Stammdaten sind bereits vorhanden.';
+        return;
+       }
+       [contacts,savedObjects,savedUnits,savedLeases]=next;
+       try{
+        const error=modelError(savedObjects,savedUnits,savedLeases);
+        if(error)throw Error(error);
+        if(!saveDraft(status,'Stammdaten gespeichert.'))throw Error(status.textContent);
+       }catch(error){
+        [contacts,savedObjects,savedUnits,savedLeases]=previous;
+        throw error;
+       }
+       updateContacts();renderContacts();renderUnits();
+       recordImportLog({filename:'ImmoCheck-Stammdaten'},[{reason:added+' neue Stammdatensätze'}],[]);
+       clearImportTransient();
+       importStatus.hidden=false;
+       importStatus.textContent=added+' neue Stammdatensätze übernommen.'+(privateSettlementStore?' Serverbestätigung beachten.':'');
+      }catch(error){status.textContent=error.message||'Stammdaten konnten nicht übernommen werden.';}
+     });
+     apply.classList.add('settlement-highlight');
+     importPanel.replaceChildren(makeImportEl('h3','Objekt- und Kundendaten'),
+      makeImportEl('p',objects.length+' Objekte · '+units.length+' Einheiten · '+leases.length+' Mietverhältnisse · '+importedContacts.filter(Boolean).length+' Kontakte'),
+      action('Abbrechen',clearImportTransient),apply,status);
+    }
     async function readBillingTable(file){
-     if(!file||!beginBillingIntake())return;
+     if(!file||ocrRunning||!permitSettlement('import'))return;
      clearImportTransient();const generation=tableImportGeneration;
      setEntryMode('upload');importPanel.hidden=false;importPanel.textContent='Datei wird eingelesen …';
      try{
       if(file.size>10000000)throw Error('Datei ist größer als 10 MB.');
-      const rows=/\.xlsx$/i.test(file.name)?await readXlsx(file):/\.csv$/i.test(file.name)?parseCsv(await file.text()):null;
+      const sheets=/\.xlsx$/i.test(file.name)?await readXlsx(file):null;
+      const rows=sheets?sheets.values().next().value:/\.csv$/i.test(file.name)?parseCsv(await file.text()):null;
       if(generation!==tableImportGeneration)return;
+      if(sheets?.has('ImmoCheck-Stammdaten')){
+       showMasterWorkbook(sheets.get('ImmoCheck-Stammdaten'));
+       return;
+      }
+      if(sheets?.has('Abrechnungshistorie')||sheets?.has('Kontakte')){
+       throw Error('Dieser ImmoCheck-Export enthält mehrere Datenbereiche und kann mit diesem Importstand nicht vollständig übernommen werden.');
+      }
       if(!rows||!rows.length)throw Error('Bitte XLSX oder CSV auswählen.');
       const ranked=rows.slice(0,25).map((row,i)=>({i,score:row.filter(v=>importGuess(v)).length,width:row.filter(Boolean).length})).sort((a,b)=>b.score-a.score||b.width-a.width);
       const hi=ranked[0].i,headers=rows[hi].map((v,i)=>String(v||'Spalte '+(i+1)));
@@ -7110,11 +7236,11 @@ ${form.elements.fromName.value}`;
       .unit-feature-checks{display:flex;flex-direction:row;flex-wrap:wrap;gap:12px 18px;grid-column:1/-1}
       .unit-feature-checks label{display:flex;align-items:center;gap:6px;cursor:pointer}
       .settlement-check-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:400}
-      :is(.unit-feature-checks,.settlement-mail-dialog) input[type=checkbox]{appearance:none;-webkit-appearance:none;display:inline-grid;place-content:center;box-sizing:border-box;width:18px;height:18px;min-width:18px;min-height:18px;max-width:18px;max-height:18px;margin:0;padding:0;flex:0 0 18px;border:1.5px solid #94a3b8;border-radius:4px;background:#fff;cursor:pointer}
-      :is(.unit-feature-checks,.settlement-mail-dialog) input[type=checkbox]:checked{border-color:#075c55;background:#075c55}
-      :is(.unit-feature-checks,.settlement-mail-dialog) input[type=checkbox]:checked::before{content:"";width:9px;height:5px;border:solid #fff;border-width:0 0 2px 2px;transform:rotate(-45deg) translate(1px,-1px)}
-      :is(.unit-feature-checks,.settlement-mail-dialog) input[type=checkbox]:focus-visible{outline:2px solid #075c55;outline-offset:2px}
-      :is(.unit-feature-checks,.settlement-mail-dialog) input[type=checkbox]:disabled{opacity:.55;cursor:not-allowed}
+      :is(.unit-feature-checks,.settlement-mail-dialog,.table-import-panel) input[type=checkbox]{appearance:none;-webkit-appearance:none;display:inline-grid;place-content:center;box-sizing:border-box;width:18px;height:18px;min-width:18px;min-height:18px;max-width:18px;max-height:18px;margin:0;padding:0;flex:0 0 18px;border:1.5px solid #94a3b8;border-radius:4px;background:#fff;cursor:pointer}
+      :is(.unit-feature-checks,.settlement-mail-dialog,.table-import-panel) input[type=checkbox]:checked{border-color:#075c55;background:#075c55}
+      :is(.unit-feature-checks,.settlement-mail-dialog,.table-import-panel) input[type=checkbox]:checked::before{content:"";width:9px;height:5px;border:solid #fff;border-width:0 0 2px 2px;transform:rotate(-45deg) translate(1px,-1px)}
+      :is(.unit-feature-checks,.settlement-mail-dialog,.table-import-panel) input[type=checkbox]:focus-visible{outline:2px solid #075c55;outline-offset:2px}
+      :is(.unit-feature-checks,.settlement-mail-dialog,.table-import-panel) input[type=checkbox]:disabled{opacity:.55;cursor:not-allowed}
       #abrechnung .wizard-panel[data-panel="1"] .billing-unit-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
       .billing-unit-grid .field{min-width:0}
       .billing-unit-area-row{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;min-width:0}

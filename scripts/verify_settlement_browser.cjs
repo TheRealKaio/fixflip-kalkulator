@@ -840,6 +840,45 @@ for (const [width, height] of [[1440,900], [768,900], [690,390], [320,740], [390
  }
 }
 await chooseSection(settingsMenu,'datenexport');
+const [masterDownload]=await Promise.all([page.waitForEvent('download'),settings.locator('[data-export="master"]').click()]);
+const masterWorkbook=fs.readFileSync(await masterDownload.path());
+const masterSnapshot=await page.evaluate(()=>{
+ const {objects,units,leases,contacts}=JSON.parse(localStorage.getItem('nic-settlement-draft-v1'));
+ return {objects,units,leases,contacts};
+});
+const roundtripPage=await browser.newPage();
+try {
+ await roundtripPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')
+  ? {contentType:'text/javascript; charset=utf-8',body:source}
+  : {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+ await roundtripPage.addInitScript(()=>localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({
+  modelVersion:2,objects:[],units:[],leases:[],contacts:[],fields:{wizardYear:'2030'},rows:[]
+ })));
+ await roundtripPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+ const draft=()=>roundtripPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+ const upload=roundtripPage.locator('#wegUploadInput');
+ const file={name:'ImmoCheck_Objekt_und_Kundendaten.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:masterWorkbook};
+ await upload.setInputFiles({...file,buffer:Buffer.from('invalid')});
+ await roundtripPage.getByText('Keine gültige XLSX-Datei.').waitFor();
+ assert.equal((await draft()).fields.wizardYear,'2030');
+ await upload.setInputFiles(file);
+ const apply=roundtripPage.getByRole('button',{name:'Stammdaten übernehmen'});
+ await apply.waitFor();
+ assert.equal((await draft()).objects.length,0);
+ await roundtripPage.getByRole('button',{name:'Abbrechen',exact:true}).filter({visible:true}).click();
+ assert.equal((await draft()).objects.length,0);
+ await upload.setInputFiles(file);
+ await apply.click();
+ await roundtripPage.getByText(/neue Stammdatensätze übernommen/).waitFor();
+ const imported=await draft();
+ const {objects,units,leases,contacts,fields}=imported;
+ assert.deepEqual({objects,units,leases,contacts},masterSnapshot);
+ assert.equal(fields.wizardYear,'2030');
+ await upload.setInputFiles(file);
+ await apply.click();
+ await roundtripPage.getByText('Alle Stammdaten sind bereits vorhanden.').waitFor();
+ assert.deepEqual(await draft(),imported);
+} finally { await roundtripPage.close(); }
 const [exportDownload]=await Promise.all([page.waitForEvent('download'),settings.locator('[data-export="archive"]').click()]);
 assert.equal(exportDownload.suggestedFilename(),'ImmoCheck_Mieterabrechnungsdaten.xlsx');
 const exportZip=fs.readFileSync(await exportDownload.path()),exportEntries=new Map();
