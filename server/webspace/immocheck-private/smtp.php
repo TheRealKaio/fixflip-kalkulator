@@ -82,7 +82,7 @@ function nic_send_message(array $smtp, string $to, string $subject, string $body
             $status = (int)substr($line, 0, 3);
             $more = isset($line[3]) && $line[3] === '-';
         } while ($more);
-        if ($status>=400) throw new NicSmtpRejected('SMTP rejected');
+        if ($status>=400) throw new NicSmtpRejected('SMTP rejected',$status);
         if (!in_array($status, $allowed, true)) throw new RuntimeException('Unexpected SMTP response');
     };
     $write = function (string $data) use ($socket): void {
@@ -113,7 +113,7 @@ function nic_send_message(array $smtp, string $to, string $subject, string $body
         }
         $command('DATA', [354]);
         try { $command($payload['message']."\r\n.",[250]); }
-        catch (NicSmtpRejected $e) { throw $e; }
+        catch (NicSmtpRejected $e) { throw new NicSmtpRejected('SMTP DATA rejected',$e->getCode(),$e); }
         catch (Throwable $e) { throw new NicSmtpOutcomeUnknown('SMTP acceptance unknown',0,$e); }
         // Acceptance of DATA is final; a failed QUIT must not report a false send failure.
         try { $command('QUIT', [221]); } catch (Throwable $ignored) {}

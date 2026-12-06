@@ -61,14 +61,25 @@ try{
  if(ALLOW_MAIL_TEST&&($_GET['settlementMailTest']??'')==='1'){
   $testRecipient=nic_query($db,'SELECT email FROM nic_users WHERE SHA2(LOWER(email),256)=? AND verified_at IS NOT NULL LIMIT 1',
    [$approvedRecipientHash])->fetchColumn();
-  if(!is_string($testRecipient))throw new RuntimeException('ApprovedRecipientUnavailable');
+  if(!is_string($testRecipient)){echo '{"smtpDeliveryProbe":true,"ok":false,"stage":"recipient-not-confirmed"}';exit;}
   $claim=fopen($probe.'/mail-test.claim','x');
-  if($claim===false){http_response_code(409);echo '{"ok":false}';exit;}
+  if($claim===false){http_response_code(409);echo '{"smtpDeliveryProbe":true,"ok":false,"stage":"claim-unavailable"}';exit;}
   fclose($claim);
-  nic_send_message($config['smtp'],$testRecipient,'Neustart ImmoCheck – STRATO-Test',
-   'Das ist die vereinbarte Test-E-Mail von Neustart ImmoCheck. Diese Nachricht enthält keine Abrechnung und keine Anhänge.',
-   null,['fromName'=>'Neustart ImmoCheck','replyTo'=>$testRecipient]);
-  echo '{"ok":true,"smtpAccepted":true}';exit;
+  try {
+   nic_send_message($smtp,$testRecipient,'Neustart ImmoCheck – STRATO-Test',
+    'Das ist die vereinbarte Test-E-Mail von Neustart ImmoCheck. Diese Nachricht enthält keine Abrechnung und keine Anhänge.',
+    null,['fromName'=>'Neustart ImmoCheck','replyTo'=>$testRecipient]);
+   echo '{"smtpDeliveryProbe":true,"ok":true,"smtpAccepted":true,"smtpCode":250}';
+  }catch(NicSmtpRejected $e){
+   echo json_encode(['smtpDeliveryProbe'=>true,'ok'=>false,'stage'=>$e->getMessage()==='SMTP DATA rejected'?'message-rejected':'rejected-before-message','smtpCode'=>$e->getCode()]);
+  }catch(NicSmtpOutcomeUnknown $e){
+   echo '{"smtpDeliveryProbe":true,"ok":false,"stage":"acceptance-unknown"}';
+  }catch(Throwable $e){
+   $allowed=['SMTP TLS required','SMTP configuration','SMTP unavailable','SMTP response','Invalid SMTP response','Unexpected SMTP response','SMTP write','SMTP TLS','Invalid mail address','Invalid mail header'];
+   $stage=in_array($e->getMessage(),$allowed,true)?$e->getMessage():'unexpected-failure';
+   echo json_encode(['smtpDeliveryProbe'=>true,'ok'=>false,'stage'=>$stage]);
+  }
+  exit;
  }
  $mailDefaults=nic_clean_settings(['version'=>1]);
  if(!nic_mail_access($mailDefaults,'central',true)||nic_mail_access($mailDefaults,'central',false)
@@ -149,8 +160,11 @@ try{
                     raise CheckError('No verified STRATO origin available.')
                 status, _, body, _ = origin_request(WWW, next(iter(ips)), '/api/'+suffix+'.php?settlementMailTest=1', 'GET', preview_token=secret)
                 result=json.loads(body)
-                if status != 200 or result != {'ok': True, 'smtpAccepted': True}:
-                    raise CheckError('SMTP test outcome not confirmed (HTTP '+str(status)+'); check the test mailbox before retrying.')
+                if result.get('smtpDeliveryProbe') is not True:
+                    raise CheckError('The protected SMTP delivery handler did not return its marker (HTTP '+str(status)+').')
+                print('SMTP delivery probe: '+json.dumps(result,ensure_ascii=False),flush=True)
+                if status != 200 or result.get('smtpAccepted') is not True:
+                    raise CheckError('The test mail was not confirmed. No automatic retry.')
                 print('PASS: STRATO SMTP accepted the approved synthetic message without attachments.',flush=True)
         finally:
             if existing(sftp,endpoint) is not None:
