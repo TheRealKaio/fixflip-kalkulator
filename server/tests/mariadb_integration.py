@@ -53,12 +53,12 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             assert call("user-documents",{"kind":"pdfs","action":"get","key":"test","owner":owner("b")},"b")[0]["record"] is None
             config_path=temp/"webspace"/"immocheck-private"/"config.php"
             enabled_config=config_path.read_text()
-            disabled_config=enabled_config.replace("'settlement_mail_central_ready' => true","'settlement_mail_central_ready' => false")
+            disabled_config=enabled_config.replace("'settlement_mail_personal_reply_ready' => true","'settlement_mail_personal_reply_ready' => false")
             assert disabled_config!=enabled_config
             config_path.write_text(disabled_config)
             try:
-                assert call("me",who="a")[0]["settlementMailCentralReady"] is False
-                call("settlement-send",{},"a",status=503)
+                assert call("me",who="a")[0]["settlementMailPersonalReplyReady"] is False
+                call("settlement-send",{},"a",status=400)
                 call("settlement-mail-address",{"action":"test"},"a",status=503)
             finally:
                 config_path.write_text(enabled_config)

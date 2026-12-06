@@ -2535,7 +2535,7 @@ Mit freundlichen Grüßen
       return mode==='all'||(mode==='users'&&authenticated);
      });
     }
-    function settlementMailDialog(record, recipient, user, pdf, updateReplyAddress, modes, unavailableModes, stillOwner, saveLocalDelivery) {
+    function settlementMailDialog(record, recipient, user, pdf, updateReplyAddress, modes, unavailableModes, personalReplyReady, stillOwner, saveLocalDelivery) {
      const dialog=document.createElement('dialog');
      dialog.className='card import-assignment-dialog settlement-mail-dialog';
      dialog.setAttribute('aria-labelledby','settlementMailTitle');
@@ -2543,6 +2543,7 @@ Mit freundlichen Grüßen
       <form class="form-grid">
        <label class="field full">Versandart<select name="method"></select></label>
        <p class="full" data-mail-availability hidden></p>
+       <p class="full" data-mail-standard-reply hidden>Versand über die ImmoCheck-Absenderadresse. Persönliche Antwortadresse und Testversand: Prüfen.</p>
        <label class="field full" data-central-mail>Absendername<input name="fromName" required maxlength="120"></label>
        <label class="field full" data-central-mail>Antwortadresse<input name="replyTo" type="email" readonly></label>
        <details class="full" data-central-mail>
@@ -2625,8 +2626,10 @@ ${form.elements.fromName.value}`;
      const refreshMethod=()=>{
       const local=method.value==='local';
       submit.disabled=!modes.includes(method.value);
-      for(const field of form.querySelectorAll('[data-central-mail]'))field.hidden=method.value!=='central';
-      form.elements.fromName.required=method.value==='central';
+      const personal=method.value==='central'&&personalReplyReady;
+      for(const field of form.querySelectorAll('[data-central-mail]'))field.hidden=!personal;
+      form.elements.fromName.required=personal;
+      form.querySelector('[data-mail-standard-reply]').hidden=method.value!=='central'||personal;
       const copiesAllowed=local||window.NICSettings?.current?.access?.mailLimits?.allowCopies!==false;
       for(const field of [form.elements.cc,form.elements.bcc,form.elements.copyToSelf]){
        field.closest('label').hidden=!copiesAllowed;
@@ -2730,10 +2733,7 @@ ${form.elements.fromName.value}`;
       const modes=[];
       const unavailableModes=[];
       const rules=window.NICSettings?.current?.access?.mail;
-      if(user&&!centralSettlementMailHidden()){
-       if(session.settlementMailCentralReady===true)modes.push('central');
-       else unavailableModes.push('central');
-      }
+      if(user&&!centralSettlementMailHidden())modes.push('central');
       if(settlementLocalMailAllowed(Boolean(user)))modes.push('local');
       if(user&&rules?.module!=='hidden'&&rules?.account!=='hidden')unavailableModes.push('account');
       if(!modes.length&&!unavailableModes.length)throw Error(user?'E-Mail-Versand ist deaktiviert.':'Bitte zuerst anmelden.');
@@ -2762,7 +2762,7 @@ ${form.elements.fromName.value}`;
        const result=await response.json();
        if(!response.ok||result.ok!==true)throw Error(result.error||'Die Antwortadresse konnte nicht bestätigt werden.');
        return result;
-      },modes,unavailableModes,()=>privateSettlementStore===store,(sentAt,recipient)=>saveDelivery(sentAt,recipient,'user'));
+      },modes,unavailableModes,session.settlementMailPersonalReplyReady===true,()=>privateSettlementStore===store,(sentAt,recipient)=>saveDelivery(sentAt,recipient,'user'));
       if(!message)return;
       if(mailSize>settlementMailLimit)throw Error('Die E-Mail einschließlich Abrechnung und Anlagen ist '+mailMB(mailSize)+' groß. Das Versandlimit beträgt 15 MB. Bitte verkleinere deine PDF-Anlagen.');
       const largeMailConfirmed=mailSize>settlementMailWarning;

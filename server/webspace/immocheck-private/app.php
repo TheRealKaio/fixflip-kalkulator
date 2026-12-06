@@ -1002,12 +1002,12 @@ function nic_run(): void {
         nic_html_admin_cookie($c,$u);
         if($u&&!$maintenance)$u['mailReplyTo']=nic_mail_reply_address($db,$u);
         $response=['user'=>$u,'csrf'=>$u?nic_hash('csrf|'.$_COOKIE['__Host-nic_session'],$c):null,'maintenance'=>$maintenance];
-        if($u&&!$maintenance)$response['settlementMailCentralReady']=($c['settlement_mail_central_ready']??false)===true;
+        if($u&&!$maintenance)$response['settlementMailPersonalReplyReady']=($c['settlement_mail_personal_reply_ready']??false)===true;
         nic_reply($response);
     }
     if ($route==='settlement-mail-address' && $method==='POST') {
         $u=nic_session($db,$c);
-        if(($c['settlement_mail_central_ready']??false)!==true)nic_fail('Zentraler E-Mail-Versand: Prüfen.',503);
+        if(($c['settlement_mail_personal_reply_ready']??false)!==true)nic_fail('Persönliche Antwortadresse: Prüfen.',503);
         nic_require_settlement_access($db,'share');
         $settings=nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn();
         if(!nic_mail_access(json_decode($settings,true,16,JSON_THROW_ON_ERROR),'central',true))nic_fail('Der zentrale E-Mail-Versand ist deaktiviert.',403);
@@ -1076,7 +1076,7 @@ function nic_run(): void {
     }
     if ($route==='settlement-send' && $method==='POST') {
         $u=nic_session($db,$c);
-        if(($c['settlement_mail_central_ready']??false)!==true)nic_fail('Zentraler E-Mail-Versand: Prüfen.',503);
+        $personalReplyReady=($c['settlement_mail_personal_reply_ready']??false)===true;
         nic_require_settlement_access($db,'billing');nic_require_settlement_access($db,'share');
         $settings=json_decode(nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn(),true,16,JSON_THROW_ON_ERROR);
         if(!nic_mail_access($settings,'central',true))nic_fail('Der zentrale E-Mail-Versand ist deaktiviert.',403);
@@ -1106,7 +1106,8 @@ function nic_run(): void {
         if(!$found)nic_fail('Diese gespeicherte Abrechnungsversion ist nicht verfügbar.',404);
         $pdf=nic_query($db,"SELECT binary_data FROM nic_user_documents WHERE user_id=? AND kind='pdfs' AND document_key=? AND mime_type='application/pdf'",[$u['id'],$pdfId])->fetchColumn();
         if(!is_string($pdf)||!str_starts_with($pdf,'%PDF-'))nic_fail('Das gespeicherte PDF ist nicht verfügbar.',404);
-        $fromName=$input['fromName']??trim($u['first_name'].' '.$u['last_name']);
+        $fromName=$personalReplyReady?($input['fromName']??trim($u['first_name'].' '.$u['last_name'])):$c['smtp']['from_name'];
+        $smtpOptions=$personalReplyReady?['fromName'=>trim(is_string($fromName)?$fromName:''),'replyTo'=>$replyTo]:[];
         $body=$input['message']??"Guten Tag,\n\nim Anhang finden Sie Ihre Betriebskostenabrechnung.\n\nFreundliche Grüße";
         if(!is_string($fromName)||trim($fromName)===''||strlen($fromName)>240||preg_match('/[\x00-\x1f\x7f]/',$fromName))nic_fail('Ungültiger Absendername.');
         if(!is_string($body)||trim($body)===''||strlen($body)>16000||str_contains($body,"\0"))nic_fail('Ungültige Nachricht.');
@@ -1144,7 +1145,7 @@ function nic_run(): void {
                 $index=count($events);
                 $events[]=[
                     'id'=>$attempt,'method'=>'central','at'=>gmdate('c'),'status'=>'pending',
-                    'sender'=>$c['smtp']['from'],'fromName'=>trim($fromName),'replyTo'=>$replyTo,
+                    'sender'=>$c['smtp']['from'],'fromName'=>trim($fromName),'replyTo'=>$personalReplyReady?$replyTo:null,
                     'recipient'=>$recipient,'cc'=>$copies['cc'],'bcc'=>$copies['bcc'],'subject'=>$subject,
                     'pdfId'=>$pdfId,'pdfSha256'=>hash('sha256',$pdf),'savedAt'=>$savedAt,
                 ];
@@ -1155,7 +1156,7 @@ function nic_run(): void {
                 $writeLog();
                 try {
                     nic_send_message($c['smtp'],$recipient,$subject,$body,$pdf,[
-                        'fromName'=>trim($fromName),'replyTo'=>$replyTo,...$copies,
+                        ...$smtpOptions,...$copies,
                     ]);
                     $sentAt=gmdate('c');
                     $events[$index]['status']='smtpAccepted';

@@ -1,5 +1,29 @@
 # Versand gespeicherter Mieterabrechnungen
 
+## Versandarten
+
+Der zentrale Transport ist die Vorauswahl, sofern administrativ freigegeben.
+Bei fehlender Freigabe der persönlichen Antwortadresse nutzt er den technischen
+Absender einschließlich des in der geschützten SMTP-Konfiguration hinterlegten
+Absendernamens. Der Dialog kennzeichnet persönliche Antwortadresse und
+Testversand mit „Prüfen“. Nach erfolgreicher STRATO-Abnahme kann der Betreiber
+die persönliche Antwortadresse separat per
+`settlement_mail_personal_reply_ready` aktivieren. Der zentrale Transport
+selbst ist von dieser Freigabe unabhängig. Die Annahme der Basiskonfiguration
+für eine Abrechnungs-E-Mail über das freigegebene Testpostfach muss auf STRATO
+noch bestätigt werden.
+
+„Eigenes E-Mail-Programm“ öffnet beim Klick auf „E-Mail-Programm öffnen“
+den lokalen Handler. Das archivierte PDF kann vorher heruntergeladen oder
+über die Teilen-Funktion übergeben werden. Im Archiv kennzeichnet der Nutzer
+den tatsächlich erfolgten Versand selbst.
+
+„Eigenes E-Mail-Konto“ ist für registrierte und angemeldete Konten vorgesehen.
+Die Autorisierung beginnt erst nach Auswahl des Anbieters und ausdrücklicher
+Zustimmung. Das Konto muss mit einer bestätigten ImmoCheck-Antwortadresse
+übereinstimmen. Diese Option bleibt bis zur Authentifizierung, getrennten
+Anbieterregistrierung und funktionalen Abnahme ausgegraut.
+
 Der Abrechnungsversand verwendet den bestehenden zentralen SMTP-Transport mit
 verpflichtendem TLS. Die technische Absenderadresse bleibt in der geschützten
 SMTP-Konfiguration. Der editierbare Absendername wird aus dem Konto vorgeschlagen. Die Antwortadresse

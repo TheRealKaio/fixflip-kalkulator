@@ -433,7 +433,7 @@ if (pdfLibPath) {
  const send=savedBen.getByRole('button',{name:'Abrechnung versenden'});
  let sentRequests=0;
  let centralMailReady=true;
- await page.route('http://localhost/api/index.php?r=me',route=>route.fulfill({json:{settlementMailCentralReady:centralMailReady,csrf:'test-csrf',user:{id:'test-owner',email:'owner@example.test',first_name:'Test',last_name:'Vermieter'}}}));
+ await page.route('http://localhost/api/index.php?r=me',route=>route.fulfill({json:{settlementMailPersonalReplyReady:centralMailReady,csrf:'test-csrf',user:{id:'test-owner',email:'owner@example.test',first_name:'Test',last_name:'Vermieter'}}}));
  await page.route('http://localhost/api/index.php?r=settlement-send',async route=>{
   sentRequests++;
   assert.equal(route.request().headers()['x-nic-csrf'],'test-csrf');
@@ -493,9 +493,11 @@ if (pdfLibPath) {
  await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
  centralMailReady=false;
  await send.click();
- assert.equal(await mailDialog.getByLabel('Versandart').inputValue(),'local');
- assert.equal(await mailDialog.getByRole('option',{name:'Zentraler E-Mail-Versand – Prüfen'}).isDisabled(),true);
- assert.equal(await mailDialog.getByRole('option',{name:'Eigenes E-Mail-Konto – Prüfen'}).isDisabled(),true);
+ assert.equal(await mailDialog.getByLabel('Versandart').inputValue(),'central');
+ assert.equal(await mailDialog.locator('option[value=central]').evaluate(option=>option.disabled),false);
+ await mailDialog.getByText('Persönliche Antwortadresse und Testversand: Prüfen.',{exact:false}).waitFor();
+ await mailDialog.getByLabel('Versandart').selectOption('local');
+ assert.equal(await mailDialog.locator('option[value=account]').evaluate(option=>option.disabled),true);
 
  const [mailPdf]=await Promise.all([
   page.waitForEvent('download'),
