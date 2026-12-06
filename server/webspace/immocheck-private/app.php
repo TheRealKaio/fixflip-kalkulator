@@ -1001,8 +1001,9 @@ function nic_run(): void {
         if($maintenance&&($u['role']??null)!=='admin')$u=null;
         nic_html_admin_cookie($c,$u);
         if($u&&!$maintenance)$u['mailReplyTo']=nic_mail_reply_address($db,$u);
-        $settlementMailCentralReady=($c['settlement_mail_central_ready']??false)===true;
-        nic_reply(['settlementMailCentralReady'=>$settlementMailCentralReady,'user'=>$u,'csrf'=>$u?nic_hash('csrf|'.$_COOKIE['__Host-nic_session'],$c):null,'maintenance'=>$maintenance]);
+        $response=['user'=>$u,'csrf'=>$u?nic_hash('csrf|'.$_COOKIE['__Host-nic_session'],$c):null,'maintenance'=>$maintenance];
+        if($u&&!$maintenance)$response['settlementMailCentralReady']=($c['settlement_mail_central_ready']??false)===true;
+        nic_reply($response);
     }
     if ($route==='settlement-mail-address' && $method==='POST') {
         $u=nic_session($db,$c);
