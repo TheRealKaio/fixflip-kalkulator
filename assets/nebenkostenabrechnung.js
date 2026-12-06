@@ -171,7 +171,7 @@
       await store.load();
       if(access.user?.id!==owner){store.close();throw Error('Benutzerkonto gewechselt. Bitte neu laden.');}
       privateSettlementStore=store;
-      try{await offerGuestMigration();}catch(error){window.alert('Gastdaten wurden nicht vollständig übernommen: '+error.message+' Die lokalen Originaldaten bleiben erhalten.');await store.load();}
+      try{await offerGuestMigration();}catch(error){(window.NICNotice||window.alert.bind(window))('Gastdaten wurden nicht vollständig übernommen: '+error.message+' Die lokalen Originaldaten bleiben erhalten.');await store.load();}
       if(access.user?.id!==owner){store.close();privateSettlementStore=null;throw Error('Benutzerkonto gewechselt.');}
     }
     storageOwner=owner;storageReady=true;
@@ -538,7 +538,7 @@ Mit freundlichen Grüßen
   function permitSettlement(action, notify=true) {
     const decision=settlementAccess(action);
     if(decision==='all')return true;
-    if(notify)window.alert(decision==='users'?'Bitte melde dich an, um diese Funktion zu nutzen.':'Diese Funktion ist deaktiviert.');
+    if(notify)(window.NICNotice||window.alert.bind(window))(decision==='users'?'Bitte melde dich an, um diese Funktion zu nutzen.':'Diese Funktion ist deaktiviert.');
     return false;
   }
   const settlementPageRule={kontakte:'contacts',objekte:'objects',einheiten:'units',abrechnung:'billing'};
@@ -873,7 +873,7 @@ Mit freundlichen Grüßen
       if(noteField.hidden)return;
       noteField.value=noteField.value.trim();
       const status=document.createElement('span');
-      if(!saveDraft(status,'')){window.alert(status.textContent);return;}
+      if(!saveDraft(status,'')){(window.NICNotice||window.alert.bind(window))(status.textContent);return;}
       noteField.hidden=true;
       noteToggle.setAttribute('aria-expanded','false');
      };
@@ -1317,7 +1317,7 @@ Mit freundlichen Grüßen
       const previous=object.ocrPositionAliases;
       object.ocrPositionAliases={...previous,[row.dataset.category+'|'+normalizedLabel(cleaned)]:input.value};
       const status=document.createElement('span');
-      if(!saveDraft(status,'')){object.ocrPositionAliases=previous;window.alert(status.textContent);}
+      if(!saveDraft(status,'')){object.ocrPositionAliases=previous;(window.NICNotice||window.alert.bind(window))(status.textContent);}
      });
     }
     function applyLearnedWegLabels(object){
@@ -2339,7 +2339,7 @@ Mit freundlichen Grüßen
             if(!contactDocumentScope(index)||editingContact!==index||contactDocumentBusy||!window.confirm('Dokument wirklich löschen?'))return;
             contactDocumentBusy=true;contactDocumentUpload.disabled=true;
             try{await contactDocumentTransaction('readwrite',store=>store.delete(record.id));}
-            catch{window.alert('Dokument konnte nicht gelöscht werden.');}
+            catch{(window.NICNotice||window.alert.bind(window))('Dokument konnte nicht gelöscht werden.');}
             finally{contactDocumentBusy=false;void renderContactDocuments(editingContact);}
           }));contactDocumentList.append(row);
         }
@@ -2504,7 +2504,7 @@ Mit freundlichen Grüßen
       const lease=savedLeases.find(l=>l.id===record.leaseId&&String(l.tenantId)===record.tenantId&&l.unitId===record.unitId);
       const link=action(record.name+' · '+(lease?heatingLeaseLabel(lease,record.year):record.year),()=>downloadHeating(record));link.className='contact-edit';
       row.append(link);
-      if(redraw)row.append(recordRemoveButton(record.name,async()=>{if(!window.confirm('Anlage '+record.name+' wirklich löschen?'))return;try{await heatingTransaction('readwrite',store=>store.delete(record.id));redraw();}catch{window.alert('PDF konnte nicht gelöscht werden.');}}));
+      if(redraw)row.append(recordRemoveButton(record.name,async()=>{if(!window.confirm('Anlage '+record.name+' wirklich löschen?'))return;try{await heatingTransaction('readwrite',store=>store.delete(record.id));redraw();}catch{(window.NICNotice||window.alert.bind(window))('PDF konnte nicht gelöscht werden.');}}));
       container.append(row);
      }
     }
@@ -2522,12 +2522,12 @@ Mit freundlichen Grüßen
      heatingRecords().then(items=>{if(!docs.isConnected)return;appendHeatingDocuments(docs,items.filter(x=>x.tenantId===String(index)),()=>renderTenantSettlementHistory(index));}).catch(()=>{docs.textContent='Anlagen konnten nicht geladen werden.';});
     }
     function deleteArchivedSettlement(record,redraw){
-     if(settlementSending.has(record.id)){window.alert('Die Abrechnung wird gerade versendet.');return;}
+     if(settlementSending.has(record.id)){(window.NICNotice||window.alert.bind(window))('Die Abrechnung wird gerade versendet.');return;}
      if(!window.confirm('Gespeicherte Mieterabrechnung '+record.year+' · '+record.unit+' wirklich löschen? Kontakte, Objekte, Einheiten, Mietverhältnisse und separat gespeicherte Heizkosten-PDFs bleiben erhalten.'))return;
      const next=settlementArchive.filter(r=>r.id!==record.id);
-     if(next.length===settlementArchive.length){window.alert('Die gespeicherte Abrechnung ist nicht mehr vorhanden.');return;}
+     if(next.length===settlementArchive.length){(window.NICNotice||window.alert.bind(window))('Die gespeicherte Abrechnung ist nicht mehr vorhanden.');return;}
      try{settlementStorage.setItem(archiveKey,JSON.stringify(next));settlementArchive=next;}
-     catch{window.alert('Die Abrechnung konnte nicht gelöscht werden.');return;}
+     catch{(window.NICNotice||window.alert.bind(window))('Die Abrechnung konnte nicht gelöscht werden.');return;}
      renderTenantSettlementHistory(editingContact);
      notes.textContent='Gespeicherte Abrechnung gelöscht. Ein eventuell vorhandener Entwurf bleibt erhalten.';
      if(redraw)redraw();else if(activeWizardStep===4)renderSettlementList();
@@ -2688,7 +2688,7 @@ ${form.elements.fromName.value}`;
      if(!permitSettlement('share'))return;
      if(settlementSending.has(record.id))return;
      const current=settlementArchive.find(item=>item.id===record.id);
-     if(!current || current.editing || current.savedAt!==record.savedAt){window.alert('Die Abrechnung wurde geändert. Bitte erneut auswählen.');return;}
+     if(!current || current.editing || current.savedAt!==record.savedAt){(window.NICNotice||window.alert.bind(window))('Die Abrechnung wurde geändert. Bitte erneut auswählen.');return;}
      const contact=record.tenantId != null ? contacts[Number(record.tenantId)] : null;
      const recipient=contact?.[0]==='Mieter/in' ? String(contact[4]||'').trim() : '';
      const store=privateSettlementStore;
@@ -2751,8 +2751,8 @@ ${form.elements.fromName.value}`;
       if(!response.ok||result.smtpAccepted!==true||typeof result.sentAt!=='string')throw Error(result.error||'Der Versand konnte nicht bestätigt werden.');
       try { await saveDelivery(result.sentAt,message.recipient,'smtp'); }
       catch { throw Error('Der Mailserver hat die Abrechnung angenommen. Der Archivstatus konnte nicht bestätigt werden.'); }
-      window.alert('Die Abrechnung wurde vom Mailserver angenommen.');
-     }catch(error){window.alert(error.message||'Der Versand konnte nicht bestätigt werden.');}
+      (window.NICNotice||window.alert.bind(window))('Die Abrechnung wurde vom Mailserver angenommen.',{persistent:false});
+     }catch(error){(window.NICNotice||window.alert.bind(window))(error.message||'Der Versand konnte nicht bestätigt werden.');}
      finally{settlementSending.delete(record.id);}
     }
     const printIcon = '<path d="M6 9V3h12v6M6 17H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M6 14h12v7H6zM6 12h1"/>';
@@ -2795,10 +2795,10 @@ ${form.elements.fromName.value}`;
     function editArchivedSettlement(record) {
      if(!permitSettlement('billing'))return;
      const current=settlementArchive.find(item=>item.id===record.id);
-     if(!current?.editData){window.alert('Für diese ältere Abrechnung sind keine ursprünglichen Bearbeitungsdaten gespeichert.');return;}
+     if(!current?.editData){(window.NICNotice||window.alert.bind(window))('Für diese ältere Abrechnung sind keine ursprünglichen Bearbeitungsdaten gespeichert.');return;}
      const data=current.editData;
      const unit=savedUnits.find(u=>u.id===current.unitId&&u.objectId===current.objectId);
-     if(!unit||archiveEditData(unit).master!==data.master){window.alert('Die zugehörigen Objekt-, Wohnungs- oder Mietvertragsdaten haben sich geändert. Bitte prüfe die Stammdaten, bevor du diese historische Abrechnung korrigierst.');return;}
+     if(!unit||archiveEditData(unit).master!==data.master){(window.NICNotice||window.alert.bind(window))('Die zugehörigen Objekt-, Wohnungs- oder Mietvertragsdaten haben sich geändert. Bitte prüfe die Stammdaten, bevor du diese historische Abrechnung korrigierst.');return;}
      if(!window.confirm('Gespeicherte Abrechnung zur Bearbeitung laden? Der aktuelle Erfassungsstand wird ersetzt. Die bisherige PDF-Version bleibt erhalten, die Abrechnungsverknüpfung wird bis zur erneuten Erstellung aufgehoben.'))return;
      invalidateWizardSteps(0);
      completeWizardStep(0);
@@ -2813,9 +2813,9 @@ ${form.elements.fromName.value}`;
      byId('positionTemplateBody').querySelectorAll('.review-position-row').forEach(row=>row.remove());
      for(const [block,values,flagged=[],timing={}] of data.rows)restorePositionRow(block,values,flagged,timing);
      renderUnits();renderBillingContacts();updateSubtotals();updateBalance();
-     if(!saveDraft(notes,'')){window.alert(notes.textContent);return;}
+     if(!saveDraft(notes,'')){(window.NICNotice||window.alert.bind(window))(notes.textContent);return;}
      const next=settlementArchive.map(r=>r.objectId===current.objectId&&r.unitId===current.unitId&&String(r.year)===String(current.year)?{...r,editing:true}:r);
-     try{settlementStorage.setItem(archiveKey,JSON.stringify(next));settlementArchive=next;}catch{window.alert('Bearbeitungsstatus konnte nicht gespeichert werden.');return;}
+     try{settlementStorage.setItem(archiveKey,JSON.stringify(next));settlementArchive=next;}catch{(window.NICNotice||window.alert.bind(window))('Bearbeitungsstatus konnte nicht gespeichert werden.');return;}
      setWizardStep(2,true);
     }
     function appendArchiveRow(container,link,record,redraw){
@@ -2844,7 +2844,7 @@ ${form.elements.fromName.value}`;
        if(!permitSettlement('download'))return;
        try {
         downloadHeating({name: reportTitle(record) + '.pdf', pdf: await archivedPdf(record)});
-       } catch (error) { window.alert(error.message || 'PDF konnte nicht erstellt werden.'); }
+       } catch (error) { (window.NICNotice||window.alert.bind(window))(error.message || 'PDF konnte nicht erstellt werden.'); }
       });
      }
      if (redraw && record) {
@@ -3171,7 +3171,7 @@ ${form.elements.fromName.value}`;
      savedObjects=savedObjects.map(o=>({...o,fields:{...o.fields,...(String(o.fields.objectLandlord)===key?{objectLandlord:''}:{}),...(String(o.fields.objectManager)===key?{objectManager:''}:{})}}));
      for(const [id] of contactSelections){const field=byId(id);if(field.value===key)field.value='';}
      if(!commitMasterDeletion(previous,contactStatus))return;
-     if(privateSettlementStore){try{await privateSettlementStore.flush();const docs=(await contactDocumentTransaction('readonly',db=>db.getAll())).filter(r=>r.contactId===key);if(docs.length)await contactDocumentTransaction('readwrite',db=>{let req;for(const doc of docs)req=db.delete(doc.id);return req;});}catch{window.alert('Kontakt gelöscht, Dokumentenbereinigung konnte nicht bestätigt werden.');}}
+     if(privateSettlementStore){try{await privateSettlementStore.flush();const docs=(await contactDocumentTransaction('readonly',db=>db.getAll())).filter(r=>r.contactId===key);if(docs.length)await contactDocumentTransaction('readwrite',db=>{let req;for(const doc of docs)req=db.delete(doc.id);return req;});}catch{(window.NICNotice||window.alert.bind(window))('Kontakt gelöscht, Dokumentenbereinigung konnte nicht bestätigt werden.');}}
      if(editingContact===index){openContact();toggleContactEntry(false);}
      updateContacts();renderContacts();renderUnits();renderBillingContacts();refreshPositionAllocations();byId('addContact').focus();
     }
@@ -3448,7 +3448,7 @@ ${form.elements.fromName.value}`;
       select.value=row.dataset.externalTarget?'target:'+row.dataset.externalTarget:row.dataset.timeMethod?'method:'+row.dataset.timeMethod:'';
       label.append(select);panel.append(label);
       if(/heiz|warmwasser/i.test(name)){const hint=document.createElement('p');hint.className='muted';hint.textContent='Bei Mieterwechsel bitte die detaillierte Heizkostenabrechnung prüfen. Gradtagszahlen nicht pauschal für zusammengefasste Heiz- und Warmwasserkosten verwenden.';panel.append(hint);}
-      select.addEventListener('change',()=>{const oldTarget=row.dataset.externalTarget||'',oldMethod=row.dataset.timeMethod||'';row.dataset.externalTarget=select.value.startsWith('target:')?select.value.slice(7):'';row.dataset.timeMethod=select.value.startsWith('method:')?select.value.slice(7):'';const status=document.createElement('span');if(!saveDraft(status,'')){row.dataset.externalTarget=oldTarget;row.dataset.timeMethod=oldMethod;select.value=oldTarget?'target:'+oldTarget:oldMethod?'method:'+oldMethod:'';window.alert(status.textContent);}updateSummary();});
+      select.addEventListener('change',()=>{const oldTarget=row.dataset.externalTarget||'',oldMethod=row.dataset.timeMethod||'';row.dataset.externalTarget=select.value.startsWith('target:')?select.value.slice(7):'';row.dataset.timeMethod=select.value.startsWith('method:')?select.value.slice(7):'';const status=document.createElement('span');if(!saveDraft(status,'')){row.dataset.externalTarget=oldTarget;row.dataset.timeMethod=oldMethod;select.value=oldTarget?'target:'+oldTarget:oldMethod?'method:'+oldMethod:'';(window.NICNotice||window.alert.bind(window))(status.textContent);}updateSummary();});
      }
     }
     function renderTimeDistribution(){
@@ -3809,14 +3809,14 @@ ${form.elements.fromName.value}`;
      const o=savedObjects.find(x=>x.id===id);if(!o)return;
      const ids=new Set(savedUnits.filter(u=>u.objectId===id).map(u=>u.id));
      const blocked=activeArchiveMatches(r=>r.objectId===id||ids.has(r.unitId));
-     if(blocked.length){window.alert(archiveBlockMessage(blocked));return;}
+     if(blocked.length){(window.NICNotice||window.alert.bind(window))(archiveBlockMessage(blocked));return;}
      const count=savedLeases.filter(l=>ids.has(l.unitId)).length;
      if(!window.confirm('Objekt „'+o.fields.propertyName+'“ wirklich löschen? '+ids.size+' Einheit(en) und '+count+' Mietverhältnis(se) werden ebenfalls gelöscht. Kontakte bleiben erhalten. Gespeicherte Abrechnungen: 0.'))return;
      const previous=masterDeleteSnapshot();
      if(objectByName(byId('objectName').value)?.id===id)for(const key of [...objectFields.map(x=>x[1]),'objectMatch','billingUnit','reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare','tenantContact','billingUnitTenant','billingLandlord'])byId(key).value='';
      removeLeaseDependencies(l=>ids.has(l.unitId));
      savedUnits=savedUnits.filter(u=>!ids.has(u.id));savedObjects=savedObjects.filter(x=>x.id!==id);
-     const status=makeImportEl('p','');if(!commitMasterDeletion(previous,status)){window.alert(status.textContent);return;}
+     const status=makeImportEl('p','');if(!commitMasterDeletion(previous,status)){(window.NICNotice||window.alert.bind(window))(status.textContent);return;}
      if(editingObjectId===id){editObject(null);toggleObjectEntry(false);}
      if(ids.has(editingUnitId)){editUnit();toggleUnitEntry(false);}
      renderUnits();renderBillingContacts();refreshPositionAllocations();
@@ -3824,13 +3824,13 @@ ${form.elements.fromName.value}`;
     function deleteUnit(id){
      const u=savedUnits.find(x=>x.id===id);if(!u)return;
      const blocked=activeArchiveMatches(r=>r.unitId===id);
-     if(blocked.length){window.alert(archiveBlockMessage(blocked));return;}
+     if(blocked.length){(window.NICNotice||window.alert.bind(window))(archiveBlockMessage(blocked));return;}
      const count=savedLeases.filter(l=>l.unitId===id).length;
      if(!window.confirm('Einheit „'+u.name+'“ wirklich löschen? '+count+' Mietverhältnis(se) werden ebenfalls gelöscht. Mieterkontakte bleiben erhalten. Gespeicherte Abrechnungen: 0.'))return;
      const previous=masterDeleteSnapshot();
      if(objectByName(byId('objectName').value)?.id===u.objectId&&canonical(byId('reviewUnit').value)===canonical(u.name))for(const key of ['billingUnit','reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare','tenantContact','billingUnitTenant'])byId(key).value='';
      removeLeaseDependencies(l=>l.unitId===id);savedUnits=savedUnits.filter(x=>x.id!==id);
-     const status=makeImportEl('p','');if(!commitMasterDeletion(previous,status)){window.alert(status.textContent);return;}
+     const status=makeImportEl('p','');if(!commitMasterDeletion(previous,status)){(window.NICNotice||window.alert.bind(window))(status.textContent);return;}
      if(editingUnitId===id){editUnit();toggleUnitEntry(false);byId('addUnit').focus();}
      renderUnits();renderBillingContacts();refreshPositionAllocations();
     }
@@ -5316,7 +5316,7 @@ ${form.elements.fromName.value}`;
       void printSettlementPdf(reportTitle(record),()=>createSettlementPdf(record));
       return;
      }
-     if(yearlyChoices.childElementCount&&!landlordMode){window.alert('Bitte zuerst eine vollständige Einzelabrechnung auswählen.');return;}
+     if(yearlyChoices.childElementCount&&!landlordMode){(window.NICNotice||window.alert.bind(window))('Bitte zuerst eine vollständige Einzelabrechnung auswählen.');return;}
      const copy=previewOverlay.querySelector(landlordMode?'.landlord-doc':'.tenant-doc').cloneNode(true);
      copy.querySelectorAll('.settlement-payment-editor').forEach(editor=>editor.remove());
      const record={year:byId('wizardYear').value,unit:byId('reviewUnit').value,letter:[],report:serializeReportNode(copy)};
@@ -5361,7 +5361,7 @@ ${form.elements.fromName.value}`;
       // Do not revoke on navigation to the native viewer; it still needs the URL.
       const cleanup=setInterval(()=>{if(printWindow.closed){clearInterval(cleanup);URL.revokeObjectURL(url);}},2000);
       printWindow.focus();
-     }catch(error){if(printWindow&&!printWindow.closed)printWindow.close();window.alert(error.message||'PDF konnte nicht zum Drucken geöffnet werden.');}
+     }catch(error){if(printWindow&&!printWindow.closed)printWindow.close();(window.NICNotice||window.alert.bind(window))(error.message||'PDF konnte nicht zum Drucken geöffnet werden.');}
     }
     byId('printPreviewButton').addEventListener('click', printSettlement);
     const downloadStatus = document.createElement('span');
@@ -5880,7 +5880,7 @@ ${form.elements.fromName.value}`;
      const periodStart = byId('wizardFrom').value, periodEnd = byId('wizardTo').value;
      if (!unit || !positions.length || positions.some(position => !position.shares)) {
       setWizardStep(3,true);
-      window.alert(unit ? distributionIssue(positions) : 'Bitte die abzurechnende Wohnung auswählen.');
+      (window.NICNotice||window.alert.bind(window))(unit ? distributionIssue(positions) : 'Bitte die abzurechnende Wohnung auswählen.');
       return false;
      }
      const ownerDoc = doc.cloneNode(true);
@@ -5895,7 +5895,7 @@ ${form.elements.fromName.value}`;
       const statement = renderYearlyReport(doc.cloneNode(true),timeline,positions,tenantIndex);
       if (!statement) {
        setWizardStep(3,true);
-       window.alert('Die Abrechnung für '+segmentLabel(segment)+' ist noch nicht vollständig. Bitte prüfe die Angaben und Vorauszahlungen.');
+       (window.NICNotice||window.alert.bind(window))('Die Abrechnung für '+segmentLabel(segment)+' ist noch nicht vollständig. Bitte prüfe die Angaben und Vorauszahlungen.');
        return false;
       }
       records.push(snapshotSettlement(statement));
@@ -5925,7 +5925,7 @@ ${form.elements.fromName.value}`;
         await archivedPdf(previous);
         next[idx]={...previous,editData:record.editData,editing:false};continue;
        }
-       if(previous&&settlementSending.has(previous.id)){window.alert('Eine Abrechnung wird gerade versendet. Bitte danach erneut erstellen.');return false;}
+       if(previous&&settlementSending.has(previous.id)){(window.NICNotice||window.alert.bind(window))('Eine Abrechnung wird gerade versendet. Bitte danach erneut erstellen.');return false;}
        if(previous?.sentAt&&!window.confirm('Die Abrechnung für '+record.tenantName+' wurde bereits versendet. Möchtest du eine Korrektur speichern?'))return false;
        const corrected=!!(previous?.sentAt||previous?.version>0);
        const history=previous?.history||[];
@@ -5952,11 +5952,11 @@ ${form.elements.fromName.value}`;
       assertStorageOwner();
       settlementArchive=next;
      } catch(error) {
-      window.alert('Abrechnungen konnten nicht sicher gespeichert werden. Die Eingaben bleiben erhalten. Bitte erneut versuchen. '+(error.message||''));
+      (window.NICNotice||window.alert.bind(window))('Abrechnungen konnten nicht sicher gespeichert werden. Die Eingaben bleiben erhalten. Bitte erneut versuchen. '+(error.message||''));
       return false;
      }
      try{await resetSavedBilling(confirmStorage);}
-     catch(error){window.alert('Die Abrechnung ist gespeichert. Der Arbeitsstand bleibt zur Sicherheit erhalten. '+(error.message||''));renderSettlementList();return false;}
+     catch(error){(window.NICNotice||window.alert.bind(window))('Die Abrechnung ist gespeichert. Der Arbeitsstand bleibt zur Sicherheit erhalten. '+(error.message||''));renderSettlementList();return false;}
      previewOverlay.classList.remove('open');
      archiveDetail.hidden=true;
      renderSettlementList();
@@ -5984,7 +5984,7 @@ ${form.elements.fromName.value}`;
      }
      archiveDetail.hidden=true;
      refreshPositionAllocations();
-     if(!saveDraft(notes, '')){window.alert(notes.textContent);return;}
+     if(!saveDraft(notes, '')){(window.NICNotice||window.alert.bind(window))(notes.textContent);return;}
      landlordMode = false;
      const timeline = billingTimeline();
      yearlyChoices.replaceChildren();
@@ -6004,14 +6004,14 @@ ${form.elements.fromName.value}`;
       previewOverlay.classList.remove('open');
       setWizardStep(3, true);
       const open = timeRelevantRows().find(row => timeRow(row, timePeriod()).amount === null);
-      window.alert(open.querySelector('.review-position').value + ' · Für den Teilzeitraum fehlt ein zugeordneter Betrag.');
+      (window.NICNotice||window.alert.bind(window))(open.querySelector('.review-position').value + ' · Für den Teilzeitraum fehlt ein zugeordneter Betrag.');
       return;
      }
      setWizardStep(3,true);
-     window.alert(timeline ? 'Der Abrechnungszeitraum oder ein gespeichertes Mietverhältnis ist ungültig.'
+     (window.NICNotice||window.alert.bind(window))(timeline ? 'Der Abrechnungszeitraum oder ein gespeichertes Mietverhältnis ist ungültig.'
       : 'Für die ausgewählte Wohnung fehlt ein gespeichertes Mietverhältnis.');
      } catch(error) {
-      window.alert('Abrechnung konnte nicht erstellt werden. '+(error.message||''));
+      (window.NICNotice||window.alert.bind(window))('Abrechnung konnte nicht erstellt werden. '+(error.message||''));
      } finally {
       button.disabled=false;
       button.removeAttribute('aria-busy');
@@ -6124,7 +6124,7 @@ ${form.elements.fromName.value}`;
       if(generation!==landingImportGeneration)return;
       const input=savedWorkspace?.shadowRoot?.getElementById('wegUploadInput');
       if(input&&savedWorkspace.isConnected)input.dispatchEvent(new CustomEvent('nic-weg-files',{detail:files}));
-      else window.alert('Die Belegmaske konnte nicht geöffnet werden. Bitte den Upload erneut starten.');
+      else (window.NICNotice||window.alert.bind(window))('Die Belegmaske konnte nicht geöffnet werden. Bitte den Upload erneut starten.');
     });
     document.body.append(picker);landingUploadPicker=picker;return picker;
   }
@@ -7420,7 +7420,7 @@ ${form.elements.fromName.value}`;
     window.addEventListener('nic-settings-updated', mount);
     window.addEventListener('nic-auth-changed',()=>{
       if(storageReady&&(window.NICAccess?.user?.id||null)!==storageOwner){
-        if(privateSettlementStore?.unsaved)window.alert('Nicht bestätigte Änderungen können beim Kontowechsel verloren gehen.');
+        if(privateSettlementStore?.unsaved)(window.NICNotice||window.alert.bind(window))('Nicht bestätigte Änderungen können beim Kontowechsel verloren gehen.');
         privateSettlementStore?.close();savedWorkspace?.remove();savedWorkspace=null;
         location.reload();return;
       }
