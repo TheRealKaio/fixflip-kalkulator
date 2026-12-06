@@ -15,3 +15,7 @@ Bezeichnung links in normaler Schriftstärke, Checkbox rechts, vertikal ausgeric
 ## Geltungsbereich
 
 Für neue und überarbeitete Admin-Formulare anwenden; vorhandene freigegebene Berechtigungsmatrizen unverändert lassen. Änderungen der Darstellung dürfen keine IDs, Werte, Validierung, Berechtigungs- oder Speicherlogik verändern.
+
+## Systemweite Checkbox-Referenz (freigegeben)
+
+Die Berechtigungsmatrix Art / Anzeigen / Nur Nutzer ist die verbindliche visuelle Referenz für alle Checkboxen der Anwendung, nicht nur Admin oder E-Mail. 18 × 18 CSS-Pixel, leicht gerundete Ecken, dunkelgrün (#075c55) mit weißem Haken im aktivierten Zustand, weiß mit dezentem Rahmen im nicht aktivierten Zustand. Einheitliche Darstellung auf Desktop, Mobil-Portrait und Mobil-Querformat. Einzeloptionen: Text links in normaler Schriftstärke, Checkbox rechts; Tabellen: Checkbox mittig unter der jeweiligen Spaltenüberschrift. Tastaturfokus und deaktivierte Zustände müssen erkennbar bleiben. Bestehende freigegebene Matrix nicht umgestalten. Abweichende native blaue oder übergroße Checkboxen bei Überarbeitungen auf die gemeinsame Komponente umstellen; keine Änderung der Auswahl-, Speicher- oder Berechtigungslogik.
