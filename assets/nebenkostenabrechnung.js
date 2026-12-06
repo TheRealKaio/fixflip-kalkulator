@@ -1350,7 +1350,7 @@ Mit freundlichen Grüßen
      let tokens=name.split(' ');
      while(tokens.length>1&&edgeNoise.test(tokens[0]))tokens.shift();
      while(tokens.length>1&&edgeNoise.test(tokens.at(-1)))tokens.pop();
-     name=tokens.join(' ').replace(/^[^\p{L}\p{N}]+/u,'').replace(/\s*[?©®™_@•●▪◦*|]+$/u,'').trim();
+     name=tokens.join(' ').replace(/^[^\p{L}\p{N}]+/u,'').replace(/\s*[?©®™_@•●▪◦*|.,]+$/u,'').trim();
      // Strip short detached OCR account fragments only when the remainder is a known label in this block.
      const noisy=name.match(/^(?:(?:[\p{L}]{1,2}|[\dOolI]{1,6}|[_|]+)\s+)+(.+)$/u);
      if(noisy&&category){
@@ -1480,8 +1480,10 @@ Mit freundlichen Grüßen
      const matcher=new RegExp('^'+roles.map((r,i)=>(i?(roles[i-1]==='total'||roles[i-1]==='share'?'\\s*':'\\s+'):'')+patterns[r]).join('')+'[.\\s]*$','u');
      const m=line.match(matcher);if(!m)return null;
      const cells=Object.fromEntries(roles.map((role,i)=>[role,m[i+1]]));
-     const originalName=cells.name.trim(),sourceKey=cells.key.trim(),n=ocrNorm(sourceKey);
-     if(!/^\p{L}{4}/u.test(originalName)||!/^[\p{L}\p{N}\p{M} .,/&()+–—-]+$/u.test(originalName))return null;
+     const rawName=cells.name.trim(),sourceKey=cells.key.trim(),n=ocrNorm(sourceKey);
+     const originalName=rawName.replace(/[.,]+$/u,'');
+     const name=ocrKeyRole(sourceKey)?originalName.replace(/^s{2}\s+(?=\p{L}{4})/iu,''):originalName;
+     if(!/^\p{L}{4}/u.test(name)||!/^[\p{L}\p{N}\p{M} .,/&()+–—-]+$/u.test(name))return null;
      const external=/^(?:lt|it|t)?abrg(?:ista|kalo|techem|brunata)$|^abrechnung(?:ista|kalo|techem|brunata)$/.test(n)||ocrKeyRole(sourceKey)==='external';
      const key=external?'Direktzuordnung':/^wohnf(?:l)?ache(?:hs|haus)?[0-9]*$/.test(n)?'Wohnfläche':/^mea(?:tiefgarage)?$/.test(n)?'MEA':/^einheit(?:en)?$/.test(n)?'Wohneinheit':n==='kostensondereigentum'?'Direktzuordnung':ocrKeyRole(sourceKey);
      const scoped=Boolean(scopedOcrKey(sourceKey));
@@ -1490,8 +1492,8 @@ Mit freundlichen Grüßen
      const total=cells.total.replace('−','-');
      const expected=parseGermanNumber(cells.base)>0?parseGermanNumber(total)*parseGermanNumber(part)/parseGermanNumber(cells.base):null;
      const mismatch=share!==''&&!external&&expected!==null&&Math.abs(expected-parseGermanNumber(share))>0.015;
-     const match=wegLabelMatch(originalName,block);
-     return {name:match.name,originalName,sourceKey,external,block,key,base:cells.base,part,total,share,scoped,unresolved:!share||!key&&!external||mismatch||scoped,suggestion:match.suggestion||'',...(share===''?{uncertainShare:cells.share}:{})};
+     const match=wegLabelMatch(name,block);
+     return {name:match.name,originalName:rawName,sourceKey,external,block,key,base:cells.base,part,total,share,scoped,unresolved:!share||!key&&!external||mismatch||scoped,suggestion:match.suggestion||'',...(share===''?{uncertainShare:cells.share}:{})};
     }
     function columnWegReferences(text,rows){
      text=normalizeWegReversedRows(text);
@@ -1595,7 +1597,7 @@ Mit freundlichen Grüßen
       const line=originalLine.replace(/\bm[?2](?=\s|$)/gi,'m²').replace(/([0-9])\s*=/g,'$1 = ').replace(/^(?:[NnIlOo0])\s+(?=(?:nicht\s+)?umlagefähige\s+Kosten\b)/i,'').trim();
       if(line==='NIC_DOCUMENT_BOUNDARY'){category='';columnLayout=false;continue;}
       const detectedColumns=columnWegHeader(line);if(detectedColumns){columnLayout=detectedColumns;continue;}
-      if(columnLayout&&/^(?:Ihre Vorauszahlungen|Der auf Ihre Einheit entfallende|Abrechnungsergebnis)/i.test(line)){category='';continue;}
+      if(/^(?:Ihre Vorauszahlungen|Der auf Ihre Einheit entfallende|Abrechnungsergebnis)/i.test(line)){category='';continue;}
       if(wegExcludedHeading(line)){category='';continue;}
       const heading = normalizedLabel(cleanWegPositionName(line)).replace(/^\d+/, '');
       // A subtotal closes a cost block; a page carry-forward does not.
@@ -1643,13 +1645,15 @@ Mit freundlichen Grüßen
        const a=amounts[0];namePart=prefix.slice(0,a.index);distribution=prefix.slice(a.index+a[0].length);total=a[1];share=match[2];
       }
       const explicitKey=namePart.match(/\s+(?:(?:m[²2?]\s*)?Wohnfläche\s+(?:ges\.?|gesamt|\d+)|(?:Abrechnung\s+(?:Kalo|ista|Techem|Brunata)|Externe\s+(?:Heizkosten)?abrechnung)|Mahngebühren|Wohneinheiten)\s*$/iu);
-      const sourceKey=explicitKey?.[0].trim()||'';
+      const scopedKey=distribution.trim().match(/^(?:Wohnfläche\s+(?:Hs\.?|Haus|Gebäude)\s*\d+(?:\s*[-–]\s*\d+)?|(?:MEA|Stellplätze)\s+(?:Tiefgarage|TG))(?=\s|$)/iu)?.[0]||'';
+      const sourceKey=explicitKey?.[0].trim()||scopedKey;
+      const scoped=Boolean(scopedOcrKey(sourceKey));
       const external=ocrKeyRole(sourceKey)==='external';
       const key=(external?'Direktzuordnung':ocrKeyRole(sourceKey)||detectKey(sourceKey)||detectKey(namePart)||detectKey(distribution))||(/\s+m[?²2]\s*$/iu.test(namePart)?'Wohnfläche':'');
       // Remove an allocation-key column at the end of the name, not words inside the actual description.
       let name=cleanWegPositionName((explicitKey?namePart.slice(0,explicitKey.index):namePart).replace(/\s+Objektfl(?:äche|aeche)\s+(?:(?:der\s+)?Verwaltungseinheit|gesamt)\s*$/iu,'').replace(/\s+m[?²2]\s*$/iu,'').replace(/\s+(?:m[²2^]+\s+)?Wohnfläche\s+ges\.?\s*$/i,'').replace(/\s+(?:MEA|Miteigentumsanteil(?:e|en)?|Wohnfl(?:äche|aeche|\.?)|Nutzfläche|Objektfläche|Gesamtfläche|Personentage|Personenanzahl|Personen|Stellplätze|Stellplatz|Garagen|Wohneinheit(?:en)?|Einheit(?:en)?|Verbrauch|Direktzuordnung|m²)\s*$/iu,''));
       const originalName=(explicitKey?namePart.slice(0,explicitKey.index):namePart).trim();
-      name=validateWegPositionName(name,category);
+      name=validateWegPositionName(scoped?name.replace(/^s{2}\s+(?=\p{L}{4})/iu,''):name,category);
       if(!name){rejected.push(line);continue;}
       const n=normalizedLabel(name);
       if(/^(?:summe|zwischensumme|ubertrag|seitenubertrag|vortrag|gesamtsumme|abrechnungssumme|saldo|gesamtbetrag|kostenumlag|kostennichtumlag|beitragezurrucklage)/.test(n))continue;
@@ -1661,8 +1665,8 @@ Mit freundlichen Grüßen
       const canonicalName=canonicalSection?.positions.find(label=>normalizedLabel(label)===normalizedLabel(name));if(canonicalName)name=canonicalName;
       const match=wegLabelMatch(name,category);name=match.name;
       const block=category;
-      const quantities=[...distribution.replace(/m[²2?]/gi,' ').matchAll(/(?<![\d.,])\d+(?:\.\d{3})*(?:,\d+)?(?![\d.,])/g)].map(m=>m[0]);
-      rows.push({name,originalName,sourceKey,external,suggestion:match.suggestion||'',block,key,base:quantities.length>=1?quantities[0]:'',part:quantities.length===2?quantities[1]:'',total:total.replace('−','-'),share:share.replace('−','-'),...(uncertainTotal?{uncertainTotal,unresolved:true}:{})});
+      const quantities=[...distribution.trim().slice(scopedKey.length).replace(/m[²2?]/gi,' ').matchAll(/(?<![\d.,])\d+(?:\.\d{3})*(?:,\d+)?(?![\d.,])/g)].map(m=>m[0]);
+      rows.push({name,originalName,sourceKey,external,suggestion:match.suggestion||'',block,key,scoped,base:quantities.length>=1?quantities[0]:'',part:quantities.length===2?quantities[1]:'',total:total.replace('−','-'),share:share.replace('−','-'),...(uncertainTotal?{uncertainTotal,unresolved:true}:{})});
      }
      return rows;
     }
