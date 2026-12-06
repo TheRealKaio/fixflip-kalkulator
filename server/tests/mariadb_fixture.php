@@ -21,6 +21,13 @@ if(($argv[1]??'')==='seed'){
  $destination=$argv[2]??'';if(!is_dir($destination)||file_exists($destination.'/config.php'))throw new RuntimeException('Invalid fixture path');
  file_put_contents($destination.'/config.php','<?php return '.var_export($c,true).';');
  echo json_encode(['a'=>nic_hash('csrf|'.str_repeat('a',64),$c),'b'=>nic_hash('csrf|'.str_repeat('b',64),$c)]);
+}elseif(($argv[1]??'')==='mail-address'){
+ $owner=str_repeat('a',32);$session=str_repeat('a',64);
+ foreach(['reply@example.test'=>600,'expired@example.test'=>-60] as $email=>$expire){
+  $id=nic_mail_challenge_id($c,$owner,$session,$email);
+  $hash=nic_hash('settlement-reply-code|'.$id.'|123456',$c);
+  nic_query($db,'INSERT INTO nic_challenges(id,user_id,code_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[$id,$owner,$hash,nic_now($expire),nic_now()]);
+ }
 }elseif(($argv[1]??'')==='reset'){
  $owner=str_repeat('a',32);
  $secret=random_bytes(20);[$codes,$hashes]=nic_new_recovery_codes($owner,$c);

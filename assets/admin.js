@@ -296,6 +296,38 @@ function build(){
  }
  S.portals.forEach(([k,label])=>{const input=field($('socialFields'),'social-'+k,label,'url','Vollständige Profiladresse mit https://');input.placeholder='https://';input.pattern='https?://.+';input.title='Bitte eine vollständige Adresse mit https:// oder http:// eintragen.';input.maxLength=2000;});
 }
+const mailAccessEntries=[
+ ['module','E-Mail-Versand'],
+ ['central','Zentraler E-Mail-Versand'],
+ ['local','Eigenes E-Mail-Programm'],
+ ['account','Eigenes E-Mail-Konto']
+];
+function renderMailAccess(rules){
+ const container=$('mailAccessControls');
+ const header=document.createElement('div');
+ header.className='content-section-header';
+ header.innerHTML='<strong>Versandart</strong><strong>Anzeigen</strong><strong>Nur Nutzer</strong>';
+ container.replaceChildren(header);
+ for(const [key,label] of mailAccessEntries){
+  const row=document.createElement('div');
+  row.className='content-section-row';
+  const name=document.createElement('span');
+  name.textContent=label;
+  const visible=document.createElement('input'),users=document.createElement('input');
+  visible.type=users.type='checkbox';
+  visible.id='mail-visible-'+key;
+  users.id='mail-users-'+key;
+  visible.setAttribute('aria-label',label+' · Anzeigen');
+  users.setAttribute('aria-label',label+' · Nur Nutzer');
+  const mode=rules?.[key]??'users';
+  visible.checked=mode!=='hidden';
+  users.checked=mode==='users';
+  users.disabled=!visible.checked;
+  visible.addEventListener('change',()=>{users.disabled=!visible.checked;});
+  row.append(name,visible,users);
+  container.append(row);
+ }
+}
 async function buildContentSectionControls(){const response=await fetch(new URL('/content-sections.json',S.ROOT),{cache:'no-store'});if(!response.ok)throw new Error('Die Liste der H2-Boxen konnte nicht geladen werden.');contentSectionCatalog=await response.json();const root=$('contentSectionControls');root.replaceChildren();const header=document.createElement('div');header.className='content-section-header';header.innerHTML='<strong>Inhalte</strong><strong>Anzeigen</strong><strong>Nur<br>Nutzer</strong>';root.append(header);let group='';for(const item of contentSectionCatalog){if(item.calculator!==group){group=item.calculator;const title=document.createElement('h5');title.className='content-section-group';title.textContent=item.calculatorLabel;root.append(title);}const row=document.createElement('div');row.className='content-section-row';row.dataset.contentKey=item.key;const label=document.createElement('span');label.lang='de';label.textContent=item.title.replace(/^\s*\d+\.\s*/, '').replace('Haushaltsinformationen','Haushalts\u00adinfor\u00adma\u00adtionen');const visible=document.createElement('input');visible.type='checkbox';visible.id='content-visible-'+item.key;visible.setAttribute('aria-label',item.title+': anzeigen');visible.checked=true;const guest=document.createElement('input');guest.type='checkbox';guest.id='content-guest-'+item.key;guest.setAttribute('aria-label',item.title+': nur für Nutzer');guest.checked=false;row.append(label,visible,guest);root.append(row);}const title=document.createElement('h5');title.className='content-section-group';title.textContent='Nebenkostenabrechnung';root.append(title);for(const [key,name] of [["module","Gesamter Bereich"],["contacts","Kontakte"],["objects","Objekte"],["units","Einheiten"],["billing","Mieterabrechnung"],["import","Daten importieren"],["manual","Manuell erfassen"],["reports","Abrechnungen erstellen"],["download","PDF herunterladen"],["share","Abrechnungen versenden"]]){const row=document.createElement('div');row.className='content-section-row';const label=document.createElement('span');label.lang='de';label.textContent=name;const visible=document.createElement('input');visible.type='checkbox';visible.id='access-settlement-visible-'+key;visible.checked=true;visible.setAttribute('aria-label',name+': anzeigen');const users=document.createElement('input');users.type='checkbox';users.id='access-settlement-users-'+key;users.setAttribute('aria-label',name+': nur für Nutzer');visible.addEventListener('change',()=>{users.disabled=!visible.checked;if(!visible.checked)users.checked=false;});row.append(label,visible,users);root.append(row);}const note=document.createElement('p');note.className='helper';note.textContent='Der Zugang zum gesamten Bereich hat Vorrang vor den einzelnen Funktionen.';root.after(note);}
 const navigationLabels={budget:'Budgetrechner',own:'Eigenheim',rent:'Vermietung',flip:'Fix und Flip',finance:'Finanzierung & Restschuld',settlement:'Nebenkosten abrechnen',dropdown:'Rechner-Dropdown'};
 const navigationSectionTitles={home:'Buttonleiste auf der Startseite',calculator:'Sechsfach-Buttonleiste auf Rechnerseiten',dropdownHome:'Dropdown auf der Startseite',dropdownOther:'Dropdown auf allen anderen Seiten'};
@@ -344,13 +376,19 @@ function collect(){
  raw.imageAlts={...(raw.imageAlts||{})};Object.keys(S.imageAltDefaults).forEach(k=>raw.imageAlts[k]=$('alt-'+k).value);raw.sharing={...(raw.sharing||{}),text:$('sharingText').value,image:sharingImage};
  raw.access={...(raw.access||{})};for(const key of ['registrationBlocked','loginBlocked','calculators','pdfDownload','pdfShare'])raw.access[key]=$('access-'+key).checked;
  raw.access.totp={admin:$('access-totp-admin').value,user:$('access-totp-user').value};
+ raw.access.mail=Object.fromEntries(mailAccessEntries.map(([key])=>[key,!$('mail-visible-'+key).checked?'hidden':$('mail-users-'+key).checked?'users':'all']));
+ raw.access.mailLimits=Object.fromEntries(['dailyLimit','recipientLimit','sizeLimit'].map(key=>[key,$('mail-'+key).valueAsNumber]));
+ raw.access.mailLimits.allowCopies=$('mail-allowCopies').checked;
  raw.access.settlement={};for(const key of ["module","contacts","objects","units","billing","import","manual","reports","download","share"])raw.access.settlement[key]=!$('access-settlement-visible-'+key).checked?'hidden':$('access-settlement-users-'+key).checked?'users':'all';
  raw.contentSections={...(raw.contentSections||{})};for(const item of contentSectionCatalog)raw.contentSections[item.key]={...(raw.contentSections[item.key]||{}),visible:$('content-visible-'+item.key).checked,guestAllowed:!$('content-guest-'+item.key).checked};
  raw.reporting={...(raw.reporting||{}),propertyId:$('statsPropertyId').value,clientId:$('statsClientId').value};raw.legal={...(raw.legal||{})};for(const key of Object.keys(S.legalLabels)){const value=$('legal-'+key).value;raw.legal[key]=value===legalDefaults[key]?(legalStored[key]||''):value;}
  raw.meta.immobilienABC=window.NICABCAdmin.serialize();
  return S.normalize(raw);
 }
-function fill(s){for(const key of ['admin','user'])$('access-totp-'+key).value=s.access.totp[key];mediaLibrary={...(s.mediaLibrary||{})};renderMediaLibrary();for(const section of S.navigationSections)for(const screen of ['mobile','desktop'])for(const key of section.startsWith('dropdown')?['dropdown']:S.navigationItems)$('nic-navigation-'+section+'-'+screen+'-'+key).checked=s.navigationVisibility[section][screen][key];for(const key of Object.keys(S.seoRouteDefaults)){const index=$('seo-index-'+key);if(index)index.checked=!s.seoIndexing[key];}for(const key of ['registrationBlocked','loginBlocked','calculators','pdfDownload','pdfShare'])$('access-'+key).checked=s.access[key];for(const key of ["module","contacts","objects","units","billing","import","manual","reports","download","share"]){const visible=$('access-settlement-visible-'+key),users=$('access-settlement-users-'+key),mode=s.access.settlement[key];visible.checked=mode!=='hidden';users.checked=mode==='users';users.disabled=!visible.checked;}for(const item of contentSectionCatalog){const rule=s.contentSections[item.key]||{};$('content-visible-'+item.key).checked=rule.visible!==false;$('content-guest-'+item.key).checked=rule.guestAllowed===false;}legalStored={...s.legal};fillLegal(s);Object.keys(S.imageAltDefaults).forEach(k=>$('alt-'+k).value=s.imageAlts[k]);S.companyFields.forEach(([k])=>$('company-'+k).value=s.company[k]||'');Object.keys(S.layoutDefaults).forEach(k=>{ $('layout-'+k).value=s.layout[k];if($('color-'+k))$('color-'+k).value=s.layout[k];});S.portals.forEach(([k])=>$('social-'+k).value=s.social[k]||'');S.pages.filter(([k])=>!calculatorPages.includes(k)).forEach(([k])=>{['title','description'].forEach(p=>$('meta-'+k+'-'+p).value=s.meta[k][p]||'');});Object.keys(S.contentPageDefaults).forEach(k=>{for(const p of ['headerTitle','headerDescription','title','description',...(k==='settlement'?['boxTitle']:[])])$('content-'+k+'-'+p).value=s.content[k][p]||'';for(const p of ['headerTitle','headerDescription']){const input=$('content-'+k+'-'+p);$('content-'+k+'-'+p+'-count').textContent=input.value.length+' / '+input.maxLength+' Zeichen';}});for(const key of Object.keys(S.contentPageDefaults)){
+function fill(s){renderMailAccess(s.access.mail);
+ for(const key of ['dailyLimit','recipientLimit','sizeLimit'])$('mail-'+key).value=s.access.mailLimits[key];
+ $('mail-allowCopies').checked=s.access.mailLimits.allowCopies;
+for(const key of ['admin','user'])$('access-totp-'+key).value=s.access.totp[key];mediaLibrary={...(s.mediaLibrary||{})};renderMediaLibrary();for(const section of S.navigationSections)for(const screen of ['mobile','desktop'])for(const key of section.startsWith('dropdown')?['dropdown']:S.navigationItems)$('nic-navigation-'+section+'-'+screen+'-'+key).checked=s.navigationVisibility[section][screen][key];for(const key of Object.keys(S.seoRouteDefaults)){const index=$('seo-index-'+key);if(index)index.checked=!s.seoIndexing[key];}for(const key of ['registrationBlocked','loginBlocked','calculators','pdfDownload','pdfShare'])$('access-'+key).checked=s.access[key];for(const key of ["module","contacts","objects","units","billing","import","manual","reports","download","share"]){const visible=$('access-settlement-visible-'+key),users=$('access-settlement-users-'+key),mode=s.access.settlement[key];visible.checked=mode!=='hidden';users.checked=mode==='users';users.disabled=!visible.checked;}for(const item of contentSectionCatalog){const rule=s.contentSections[item.key]||{};$('content-visible-'+item.key).checked=rule.visible!==false;$('content-guest-'+item.key).checked=rule.guestAllowed===false;}legalStored={...s.legal};fillLegal(s);Object.keys(S.imageAltDefaults).forEach(k=>$('alt-'+k).value=s.imageAlts[k]);S.companyFields.forEach(([k])=>$('company-'+k).value=s.company[k]||'');Object.keys(S.layoutDefaults).forEach(k=>{ $('layout-'+k).value=s.layout[k];if($('color-'+k))$('color-'+k).value=s.layout[k];});S.portals.forEach(([k])=>$('social-'+k).value=s.social[k]||'');S.pages.filter(([k])=>!calculatorPages.includes(k)).forEach(([k])=>{['title','description'].forEach(p=>$('meta-'+k+'-'+p).value=s.meta[k][p]||'');});Object.keys(S.contentPageDefaults).forEach(k=>{for(const p of ['headerTitle','headerDescription','title','description',...(k==='settlement'?['boxTitle']:[])])$('content-'+k+'-'+p).value=s.content[k][p]||'';for(const p of ['headerTitle','headerDescription']){const input=$('content-'+k+'-'+p);$('content-'+k+'-'+p+'-count').textContent=input.value.length+' / '+input.maxLength+' Zeichen';}});for(const key of Object.keys(S.contentPageDefaults)){
  if(key==='welcome')continue;
  for(const [setting,legacy] of [['seoTitle','title'],['metaDescription','description']]){
   const input=$('content-'+key+'-'+setting);

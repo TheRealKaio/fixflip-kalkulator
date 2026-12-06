@@ -216,6 +216,21 @@
     s.legal={};for(const key of Object.keys(legalLabels)){const value=raw.legal?.[key];if(value!==undefined&&typeof value!=='string')throw new Error('Ungültiger HTML-Text: '+legalLabels[key]);if(value?.length>100000)throw new Error('HTML-Text zu lang (maximal 100.000 Zeichen): '+legalLabels[key]);s.legal[key]=value||'';}
     s.access={};for(const key of ['registrationBlocked','loginBlocked','calculators','pdfDownload','pdfShare','budgetInsightsLoginRequired']){const value=raw.access?.[key];if(value!==undefined&&typeof value!=='boolean')throw new Error('Ungültige Zugangsregel: '+key);s.access[key]=value??!['registrationBlocked','loginBlocked','budgetInsightsLoginRequired'].includes(key);}
     s.access.totp={};for(const role of ['admin','user']){const value=raw.access?.totp?.[role]??'optional';if(!['disabled','optional','required'].includes(value))throw Error('Ungültige 2FA-Regel.');s.access.totp[role]=value;}
+    s.access.mail={};
+    for(const key of ['module','central','local','account']){
+      const value=raw.access?.mail?.[key]??'users';
+      if(!['all','users','hidden'].includes(value))throw new Error('Ungültiger Zugang zum E-Mail-Versand.');
+      s.access.mail[key]=value;
+    }
+    s.access.mailLimits={};
+    for(const [key,maximum] of [['dailyLimit',100],['recipientLimit',10],['sizeLimit',15]]){
+      const value=raw.access?.mailLimits?.[key]??maximum;
+      if(!Number.isInteger(value)||value<1||value>maximum)throw Error('Ungültiges E-Mail-Versandlimit.');
+      s.access.mailLimits[key]=value;
+    }
+    const allowCopies=raw.access?.mailLimits?.allowCopies??true;
+    if(typeof allowCopies!=='boolean')throw Error('Ungültige Einstellung für CC und BCC.');
+    s.access.mailLimits.allowCopies=allowCopies;
     s.access.settlement={};for(const key of ["module","contacts","objects","units","billing","import","manual","reports","download","share"]){const value=raw.access?.settlement?.[key]??'all';if(!['all','users','hidden'].includes(value))throw new Error('Ungültiger Zugang zur Nebenkostenabrechnung.');s.access.settlement[key]=value;}
     s.contentSections={};const sectionSettings=raw.contentSections??{};if(!sectionSettings||typeof sectionSettings!=='object'||Array.isArray(sectionSettings)||Object.keys(sectionSettings).length>200)throw new Error('Ungültige Box-Einstellungen.');
     for(const [key,value] of Object.entries(sectionSettings)){if(!/^[a-z0-9][a-z0-9._-]{0,120}$/.test(key)||!value||typeof value!=='object'||Array.isArray(value))throw new Error('Ungültige Box-Einstellung: '+key);for(const field of ['visible','guestAllowed'])if(value[field]!==undefined&&typeof value[field]!=='boolean')throw new Error('Ungültige Box-Einstellung: '+key);s.contentSections[key]={visible:value.visible??true,guestAllowed:value.guestAllowed??true};}
