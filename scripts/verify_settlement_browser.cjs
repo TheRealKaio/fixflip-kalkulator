@@ -1229,7 +1229,20 @@ if (pdfLibPath) {
  const cover = pdf.getPage(0);
  assert.deepEqual(cover.getSize(), {width:595.28, height:841.89});
  assert.equal(cover.node.Resources().lookup(PDFName.of('XObject')).keys().length, 1);
+ await page.locator('.letter-preview-dialog').getByRole('button', {name:'Schließen'}).click();
 }
+const deleteTemplateLogo = settings.getByRole('button', {name:'Logo aus Vorlage entfernen'});
+await logo.click();
+await settings.getByRole('heading', {name:'Anschreiben', exact:true}).hover();
+assert.equal(await deleteTemplateLogo.isVisible(), true);
+const deleteBox = await deleteTemplateLogo.boundingBox();
+assert.deepEqual([deleteBox.width, deleteBox.height], [44, 44]);
+page.once('dialog', dialog => dialog.dismiss());
+await deleteTemplateLogo.click({position:{x:4,y:4}});
+assert.equal(await logo.count(), 1);
+page.once('dialog', dialog => dialog.accept());
+await deleteTemplateLogo.click({position:{x:4,y:4}});
+assert.equal(await logo.count(), 0);
 // New manual draft: the four groups use the same catalogue and allocation defaults.
 const manualPage=await browser.newPage();
 try {
@@ -1400,11 +1413,21 @@ try {
     widthsFit,
     sumsAligned: stacked || sumRightEdges.every(Boolean),
     plusGap: Math.round(plus.getBoundingClientRect().left - position.getBoundingClientRect().right),
+    handleAligned: (() => {
+     const grip = row.querySelector('.position-move-handle').getBoundingClientRect();
+     const input = position.getBoundingClientRect();
+     return Math.abs(grip.top - input.top) <= 1 && Math.round(input.left - grip.right) === 5;
+    })(),
+    deleteVisible: (() => {
+     const button = row.querySelector('.remove-position').getBoundingClientRect();
+     const wrap = element.parentElement.getBoundingClientRect();
+     return button.width > 0 && button.right <= wrap.right + 1;
+    })(),
     oneLine: stacked || [...element.tHead.rows[0].cells].every(cell => getComputedStyle(cell).whiteSpace === 'nowrap'),
    };
   }, stacked);
  };
- const expectedLayout = {widthsFit:true,sumsAligned:true,plusGap:5,oneLine:true};
+ const expectedLayout = {widthsFit:true,sumsAligned:true,plusGap:5,handleAligned:true,deleteVisible:true,oneLine:true};
  await manualPage.setViewportSize({width:1440,height:900});
  await manualPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
  assert.deepEqual(await verifyPositionLayout(false), expectedLayout);
