@@ -306,8 +306,9 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
     const rect=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height}};
     return {size:rect(root.querySelector('#mail-sizeLimit')),choice:rect(root.querySelector('.mail-copy-choice')),checkbox:rect(root.querySelector('#mail-allowCopies')),label:rect(root.querySelector('.mail-copy-choice span'))};
    });
-   assert.equal(copyLayout.checkbox.width,18);
-   assert(copyLayout.label.x-copyLayout.checkbox.right>=11,'CC/BCC checkbox precedes label');
+   const scale=viewport.width>=1024?.75:1;
+   assert(Math.abs(copyLayout.checkbox.width-18*scale)<.5,'Standard checkbox size at shared desktop density');
+   assert(copyLayout.label.x-copyLayout.checkbox.right>=11*scale,'CC/BCC checkbox precedes label');
    if(viewport.width<=700&&viewport.height>viewport.width){
     assert(copyLayout.choice.y>=copyLayout.size.bottom,'CC/BCC own portrait row');
    }else{
