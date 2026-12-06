@@ -789,10 +789,10 @@ assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel
 assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
 await page.locator('.settings-gear').click();
 const settings=page.locator('.settings-dialog');
-await settings.waitFor({state:'visible'});
+await settings.waitFor({state:'visible'}).catch(error=>{throw Error(error.message+'; browser errors: '+JSON.stringify(pageErrors));});
 const settingsMenu = settings.locator('.settings-menu');
 const settingsTabs = settings.locator('.settings-tabs');
-const settingsIds = ['einstellungen', 'schluessel', 'vorlagen', 'logo', 'datenexport'];
+const settingsIds = ['einstellungen', 'schluessel', 'vorlagen', 'logo', 'datenexport', 'mailkonfiguration'];
 for (const [width, height] of [[1440,900], [768,900], [690,390], [320,740], [390,900]]) {
  const mobilePortrait = width <= 700 && height >= width;
  await page.setViewportSize({width,height});

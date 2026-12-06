@@ -513,7 +513,8 @@ Mit freundlichen Grüßen
       });
     });
     function setActive(id) {
-      current.textContent = options.get(id).textContent;
+      const selected=options.get(id);if(!selected)return;
+      current.textContent = selected.textContent;
       trigger.setAttribute('aria-label', label + ' · ' + current.textContent);
       for (const [value, button] of options) {
         button.setAttribute('aria-current', value === id ? 'true' : 'false');
@@ -6739,9 +6740,8 @@ ${form.elements.fromName.value}`;
     function refreshMailMenu(){
      const visible=mailSettingsVisible();
      for(const button of settingsButtons)if(button.dataset.settingsPage==='mailkonfiguration')button.hidden=!visible;
-     settingsNavigation.replaceItems(settingsMenu.filter(([id])=>id!=='mailkonfiguration'||visible));
-     const active=settingsPages.find(page=>page.classList.contains('settings-active'))?.id||'einstellungen';
-     if(!visible&&active==='mailkonfiguration')selectSettings('einstellungen');else settingsNavigation.setActive(active);
+     const item=settingsNavigation.element.querySelector('[data-section-option="mailkonfiguration"]');if(item)item.parentElement.hidden=!visible;
+     if(!visible&&mailPage.classList.contains('settings-active'))selectSettings('einstellungen');
     }
     async function renderMailSettings(){
      const generation=++mailGeneration,owner=window.NICAccess?.user?.id;
@@ -6803,7 +6803,7 @@ ${form.elements.fromName.value}`;
     }
     window.addEventListener('nic-settings-updated',()=>{refreshMailMenu();if(mailPage.classList.contains('settings-active'))void renderMailSettings();});
     window.addEventListener('nic-auth-changed',()=>{refreshMailMenu();if(mailPage.classList.contains('settings-active'))void renderMailSettings();});
-    gear.addEventListener('click',()=>{refreshMailMenu();selectSettings('einstellungen');settings.showModal();sizeSettings();settingsBody.scrollTop=0;});
+    gear.addEventListener('click',()=>{selectSettings('einstellungen');settings.showModal();refreshMailMenu();sizeSettings();settingsBody.scrollTop=0;});
     window.addEventListener('resize',sizeSettings);
     const portrait = window.matchMedia('(max-width:700px) and (orientation:portrait)');
     const stepFooterActions = Array.from(
