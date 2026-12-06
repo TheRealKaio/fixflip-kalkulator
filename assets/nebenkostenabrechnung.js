@@ -3538,8 +3538,7 @@ ${form.elements.fromName.value}`;
      const oldPositionWidth = .42 * (width - Math.max(.20 * width, oldMoneyMinimum) -
       Math.max(.17 * width, oldMoneyMinimum) - 36);
      const positionNames=rows.map(row=>row.querySelector('.review-position').value).filter(Boolean);
-     const minPositionWidth = Math.max(132, Math.ceil(measure(firstInput,positionNames.length?positionNames:['Position'],'88')+70));
-     widths[0] = Math.max(minPositionWidth, Math.ceil(oldPositionWidth + measure(firstInput, ['88']) - 11));
+     widths[0] = Math.max(132, Math.ceil(oldPositionWidth + measure(firstInput, ['88']) - 11), Math.ceil(measure(firstInput,positionNames.length?positionNames:['Position'],'88')+70));
      widths[6] = 44;
      let widestNumberField = 0;
      for (const {index, input, sums, sample} of numberColumns) {
@@ -3556,24 +3555,12 @@ ${form.elements.fromName.value}`;
         content = Math.max(content, measure(sum, [value], '88. €'));
        }
       }
-      const control = fields[0];
-      const style = getComputedStyle(font);
-      const sideSpace = ['paddingLeft','paddingRight','borderLeftWidth','borderRightWidth']
-       .reduce((sum,key)=>sum+(parseFloat(style[key])||0),0);
-      // The fixed table tracks also need room for the space between the cell and its control.
-      const cellStyle = control ? getComputedStyle(control.closest('td')) : null;
-      const cellSpace = cellStyle ? (parseFloat(cellStyle.paddingLeft)||0)+(parseFloat(cellStyle.paddingRight)||0) : 0;
-      const fieldWidth = Math.ceil(content) + Math.max(20, sideSpace + cellSpace + 8);
+      const fieldWidth = Math.ceil(content) + 20;
       widestNumberField = Math.max(widestNumberField, fieldWidth);
       widths[index] = Math.max(widths[index], fieldWidth + 12);
      }
+     const spare = width - widths.reduce((sum, track) => sum + track, 0);
      const wasStacked=positionTable.classList.contains('position-table-stacked');
-     let spare = width - widths.reduce((sum, track) => sum + track, 0);
-     if(width>720&&spare<(wasStacked?32:0)){
-      const reclaimed=Math.min(widths[0]-minPositionWidth,(wasStacked?32:0)-spare);
-      widths[0]-=reclaimed;
-      spare+=reclaimed;
-     }
      const stacked = width <= 720 || spare < (wasStacked?32:0);
      positionTable.classList.toggle('position-table-stacked', stacked);
      positionTable.style.setProperty('--position-card-field-width', widestNumberField + 12 + 'px');
