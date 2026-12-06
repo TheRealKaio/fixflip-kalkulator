@@ -3125,7 +3125,7 @@ ${form.elements.fromName.value}`;
      const items=savedLeases.filter(l=>String(l.tenantId)===String(index));
      for(const lease of items){
       const unit=savedUnits.find(u=>u.id===lease.unitId),obj=savedObjects.find(o=>o.id===unit?.objectId);
-      const card=document.createElement('article');card.className='card';const h=document.createElement('h4');h.textContent=[obj?.fields?.propertyName,unit?.name].filter(Boolean).join(' · ');
+      const card=document.createElement('article');card.className='card';const h=document.createElement('h4');h.textContent=[obj?.fields?.propertyName,unit?.name,unit?.type].filter(Boolean).join(' · ');
       const p=document.createElement('p');p.textContent=lease.start+' – '+(lease.end||'unbefristet');card.append(h,p);
       for(const period of lease.periods||[]){const info=document.createElement('p');info.className='mini';info.textContent=period.validFrom+' · Kaltmiete '+germanMoney(Number(period.coldRent||0))+' · Betriebskosten '+germanMoney(Number(period.operatingCosts||0))+' · Heizkosten '+germanMoney(Number(period.heatingCosts||0));card.append(info);}
       const edit=action('Bearbeiten',()=>editContactLease(index,lease));edit.className='contact-edit';card.append(edit);contactLeasePanel.append(card);
@@ -4084,6 +4084,7 @@ ${form.elements.fromName.value}`;
     leaseEditor.append(leaseStatus);
     root.querySelector('.unit-features').after(leaseEditor);leaseEditor.hidden=true;
 
+    const unitType=document.createElement('select');unitType.id='unitType';for(const kind of ['Wohnung','Garage','Tiefgarage','Stellplatz','Gewerbeeinheit','Sonstige Einheit'])unitType.add(new Option(kind,kind));const unitTypeField=document.createElement('div');unitTypeField.className='field full';const unitTypeLabel=document.createElement('label');unitTypeLabel.htmlFor='unitType';unitTypeLabel.textContent='Einheitenart';unitTypeField.append(unitTypeLabel,unitType);byId('unitTenant').closest('.field').before(unitTypeField);
     const unitEditFields={unitName:'name',unitFloor:'floor',unitArea:'area',unitObjectArea:'objectArea',unitShare:'share',unitRooms:'rooms',unitGardenArea:'gardenArea'};
     const unitObjectSelect = byId('unitObjectSelect');
     const unitObjectMenu = createSectionMenu([], unitObjectSelect.getAttribute('aria-label'), id => {
@@ -4099,6 +4100,7 @@ ${form.elements.fromName.value}`;
       unitObjectMenu.setActive(unitObjectSelect.value);
      }
      for(const [id,key] of Object.entries(unitEditFields))byId(id).value=unit?.[key]??'';
+     unitType.value=unit?.type||'Wohnung';
      for(const [id,key] of [['unitBalcony','balcony'],['unitCellar','cellar'],['unitParking','parking']])byId(id).checked=!!unit?.[key];
      const lease=unit?currentLease(unit.id):null;
      byId('unitTenant').value=lease?String(lease.tenantId):'';
@@ -4195,7 +4197,7 @@ ${form.elements.fromName.value}`;
       status.textContent = 'Speichere zuerst ein Objekt mit einer Bezeichnung.';
       return;
      }
-     const unit = {name:byId('unitName').value.trim(), floor:byId('unitFloor').value.trim(),
+     const unit = {type:unitType.value,name:byId('unitName').value.trim(), floor:byId('unitFloor').value.trim(),
       area:byId('unitArea').value.trim(),objectArea:byId('unitObjectArea').value.trim(), share:byId('unitShare').value.trim(), tenant:byId('unitTenant').value,
       rooms:byId('unitRooms').value, gardenArea:byId('unitGardenArea').value,
       balcony:byId('unitBalcony').checked, cellar:byId('unitCellar').checked, parking:byId('unitParking').checked};
@@ -6298,7 +6300,8 @@ ${form.elements.fromName.value}`;
       ['schluessel', '2. Verteilerschlüssel-Zuordnung'],
       ['vorlagen', '3. Vorlagen'],
       ['logo', '4. Logo'],
-      ['datenexport', '5. Datenexport']
+      ['datenexport', '5. Datenexport'],
+      ['mailkonfiguration', '7. E-Mail-Konfiguration']
     ];
     settings.innerHTML = `<div class="entry-heading"><h2 id="settingsWindowTitle">Einstellungen</h2><button type="button" class="contact-edit settings-close" aria-label="Einstellungen schließen">×</button></div>
       <nav class="settings-tabs" aria-label="Einstellungsbereiche">
@@ -6712,12 +6715,44 @@ ${form.elements.fromName.value}`;
       </div>
       <p class="muted export-status" role="status"></p>
     </div>`;
-    settingsPages.push(templates, logoPage, exportPage);
+    const mailPage=document.createElement('section');mailPage.className='page';mailPage.id='mailkonfiguration';
+    mailPage.innerHTML='<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><div class="field full" data-central><span>Zentraler E-Mail-Versand</span><p class="mini">Standardversand über ImmoCheck (Strato).</p></div><div class="field full" data-account><span>Eigenes E-Mail-Konto (OAuth)</span><p data-status role="status"></p><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect> E-Mail-Konto verbinden</button><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>';
+    let mailGeneration=0;
+    function mailSettingsVisible(){return !settlementMailMethodHidden('central')||!settlementMailMethodHidden('account');}
+    function mailSettingsAllowed(method){const rules=window.NICSettings?.current?.access?.mail||{};return !settlementMailMethodHidden(method)&&!!window.NICAccess?.user?.id&&rules.module!=='hidden'&&rules[method]!=='hidden'&&settlementAccess('share')==='all';}
+    function refreshMailMenu(){
+     const visible=mailSettingsVisible();
+     for(const button of settingsButtons)if(button.dataset.settingsPage==='mailkonfiguration')button.hidden=!visible;
+     const option=settingsNavigation.element.querySelector('[data-section-option="mailkonfiguration"]');if(option)option.closest('li').hidden=!visible;
+     if(!visible&&mailPage.classList.contains('settings-active'))selectSettings('einstellungen');
+    }
+    async function renderMailSettings(){
+     const generation=++mailGeneration,owner=window.NICAccess?.user?.id;
+     const account=mailPage.querySelector('[data-account]'),central=mailPage.querySelector('[data-central]'),message=mailPage.querySelector('[data-message]'),status=mailPage.querySelector('[data-status]'),provider=mailPage.querySelector('[data-provider]'),connect=mailPage.querySelector('[data-connect]'),disconnect=mailPage.querySelector('[data-disconnect]');
+     central.hidden=settlementMailMethodHidden('central');account.hidden=settlementMailMethodHidden('account');connect.disabled=true;disconnect.hidden=true;provider.replaceChildren();status.textContent='';message.textContent='';
+     if(!owner){message.textContent='Bitte melde dich an, um den E-Mail-Versand einzurichten.';return;}
+     if(!mailSettingsAllowed('account')){account.hidden=true;return;}
+     try{
+      const response=await fetch('/api/index.php?r=me',{credentials:'same-origin',cache:'no-store'});const session=await response.json();
+      const current=()=>generation===mailGeneration&&window.NICAccess?.user?.id===owner&&mailSettingsAllowed('account');
+      if(!current())return;if(!response.ok||session.user?.id!==owner||!session.csrf)throw Error('Anmeldung nicht bestätigt.');
+      for(const [key,label] of Object.entries(session.settlementMailOAuthProviders||{}))provider.add(new Option(label,key));
+      const linked=session.settlementMailOAuthConnection;
+      status.textContent=linked?linked.email+' verbunden. Eigener Versand noch nicht freigegeben.':provider.options.length?'Noch kein E-Mail-Konto verbunden.':'OAuth-Anbieter noch nicht eingerichtet.';
+      provider.closest('label').hidden=!!linked||!provider.options.length;connect.hidden=!!linked;connect.disabled=!provider.options.length;disconnect.hidden=!linked;
+      const request=async fields=>{if(!current())throw Error('Berechtigung oder Benutzerkonto geändert.');const result=await fetch('/api/index.php?r=settlement-mail-oauth',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-NIC-Request':'1','X-NIC-CSRF':session.csrf},body:JSON.stringify(fields)});const data=await result.json();if(!result.ok||data.ok!==true)throw Error(data.error||'Kontoverbindung nicht bestätigt.');return data;};
+      connect.onclick=async()=>{connect.disabled=true;try{const data=await request({provider:provider.value});if(current())location.assign(data.authorizationUrl);}catch(error){status.textContent=error.message;connect.disabled=false;}};
+      disconnect.onclick=async()=>{if(!window.confirm('E-Mail-Kontoverbindung wirklich trennen?'))return;disconnect.disabled=true;try{await request({action:'disconnect'});if(current())await renderMailSettings();}catch(error){status.textContent=error.message;}finally{disconnect.disabled=false;}};
+     }catch(error){if(generation===mailGeneration)message.textContent=error.message;}
+    }
+    settingsPages.push(templates, logoPage, exportPage, mailPage);
     const settingsBody=document.createElement('div');settingsBody.className='settings-body';
     for(const page of settingsPages)settingsBody.append(page);
     settings.append(settingsBody);
     root.append(settings);
     function selectSettings(id) {
+      if(id==='mailkonfiguration'&&!mailSettingsVisible())id='einstellungen';
+      if(id==='mailkonfiguration')void renderMailSettings();else ++mailGeneration;
       for (const page of settingsPages) page.classList.toggle('settings-active', page.id === id);
       for (const button of settingsButtons) {
         const active = button.dataset.settingsPage === id;
@@ -6749,7 +6784,9 @@ ${form.elements.fromName.value}`;
      settings.style.height=originalHeight;
      settings.style.height=Math.ceil(tallest+chrome)+'px';
     }
-    gear.addEventListener('click',()=>{selectSettings('einstellungen');settings.showModal();sizeSettings();settingsBody.scrollTop=0;});
+    window.addEventListener('nic-settings-updated',()=>{refreshMailMenu();if(mailPage.classList.contains('settings-active'))void renderMailSettings();});
+    window.addEventListener('nic-auth-changed',()=>{refreshMailMenu();if(mailPage.classList.contains('settings-active'))void renderMailSettings();});
+    gear.addEventListener('click',()=>{refreshMailMenu();selectSettings('einstellungen');settings.showModal();sizeSettings();settingsBody.scrollTop=0;});
     window.addEventListener('resize',sizeSettings);
     const portrait = window.matchMedia('(max-width:700px) and (orientation:portrait)');
     const stepFooterActions = Array.from(
