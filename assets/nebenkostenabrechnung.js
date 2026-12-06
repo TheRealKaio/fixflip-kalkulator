@@ -986,6 +986,10 @@ Mit freundlichen Grüßen
        status.textContent='CO₂-Gutschrift bitte als negativen Betrag erfassen. Nur abziehen, wenn der Vermieteranteil noch nicht in den Heizkosten berücksichtigt wurde.';status.focus();return false;
       }
       const billable = row.dataset.category === 'umlagefaehig';
+      let source=null;try{source=JSON.parse(row.dataset.ocrValues||'null');}catch{}
+      if(source?.scoped&&row.querySelector('.review-input[aria-invalid="true"]')){
+       setPositionSectionExpanded(row.dataset.category,true);status.textContent=name+' · Gebäudebezogenen Verteilerschlüssel, Basis und Anteil einzeln mit dem Beleg abgleichen und bestätigen.';status.focus();return false;
+      }
       if (!name.trim() || (total.trim() && !validReviewNumber(total)) ||
           ((billable || result.trim()) && !validReviewNumber(result))) {
        setPositionSectionExpanded(row.dataset.category, true);
@@ -2212,6 +2216,7 @@ Mit freundlichen Grüßen
        if(reviewNeeded){keyField.title='Belegschlüssel: '+(item.sourceKey||item.key||'unbekannt')+'. Bitte prüfen.';flagReviewField(keyField);}
        row.querySelector('.review-base').value = item.base;
        row.querySelector('.review-share').value = item.part;
+       if(item.scoped){for(const name of ['base','share']){const field=row.querySelector('.review-'+name);delete field.dataset.autoValue;field.dataset.manualValue='true';}}
        row.querySelector('.review-money').value = item.total;
        if(!item.total||item.uncertainTotal){const money=row.querySelector('.review-money');if(item.uncertainTotal)money.title='Unsicherer Originalbetrag: '+item.uncertainTotal+' – bitte mit dem Beleg abgleichen.';flagReviewField(money);}
        row.querySelector('.review-result').value = item.share;
@@ -2234,9 +2239,9 @@ Mit freundlichen Grüßen
       ocrImportAudit={phase:requiresReview?'Prüfung erforderlich – Belegsummen nicht bestätigt':'abgeschlossen',verification,masterContext,fileInfo,rawText,recognitionLog,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();
       importStatus.textContent = selectedPages.length+' von '+pages.length+' Seiten ausgewertet. '+imported + ' Positionen übernommen. Vergleiche Beträge und Zuordnung mit dem Beleg. ' +
        (extracted.length - imported ? (extracted.length - imported) + ' Zeilen ohne eindeutigen Kostenblock stehen im erkannten Belegtext.' : '');
-      if(rejectedNames.length)importStatus.textContent+=' '+rejectedNames.length+' Kostenzeilen nicht eindeutig zugeordnet. Bitte im erkannten Belegtext prüfen.';
+      if(rejectedNames.length)importStatus.textContent+=' '+rejectedNames.length+' nicht zugeordnete Text-/Betragsfragmente. Dies ist nicht die Anzahl fehlender Kostenpositionen. Bitte im erkannten Belegtext prüfen.';
       if(conflicts)importStatus.textContent+=' '+conflicts+' abweichende oder mehrdeutige Verteilerschlüssel bitte prüfen; manuelle Vorgaben bleiben erhalten.';
-      if(imported){readBalanceReferences(recognized);if(selectedPages.length===1)for(const [block,values] of Object.entries(verification.references)){if(balanceFields[block])balanceFields[block].forEach(({input},i)=>{input.value=values[i];});}updateBalance();}
+      if(imported){readBalanceReferences(recognized);for(const [block,values] of Object.entries(verification.references)){if(balanceFields[block])balanceFields[block].forEach(({input},i)=>{input.value=values[i];});}updateBalance();}
       if(requiresReview){importStatus.textContent+=' ACHTUNG: Belegsummen nicht bestätigt. Bitte Beträge unter Positionen prüfen.';byId('positionReviewStatus').textContent='Belegsummen nicht bestätigt. Bitte mit dem Original abgleichen.';}
       let saved = false;
       if(imported&&selectedObject){const status=document.createElement('span');saved=saveDraft(status,'');if(!saved){selectedObject.allocationMapping=previousMapping;selectedObject.allocationSources=previousSources;importStatus.textContent+=' Objektzuordnungen konnten nicht gespeichert werden.';}else if(byId('keyObjectSelect').value===selectedObject.id)loadObjectMappings();}
@@ -3799,6 +3804,14 @@ ${form.elements.fromName.value}`;
      for(const name of ['base','share']){const field=row.querySelector('.review-'+name);field.disabled=external;if(external){field.value='';delete field.dataset.autoValue;delete field.dataset.manualValue;field.removeAttribute('aria-invalid');field.closest('td')?.querySelector('.confirm-review-field')?.remove();}}
      if(external){delete row.querySelector('.review-result').dataset.calculated;return;}
      if(keyChanged){delete row.dataset.externalTarget;delete row.dataset.timeMethod;}
+     let source=null;try{source=JSON.parse(row.dataset.ocrValues||'null');}catch{}
+     // Scoped source denominators must never be replaced by whole-object master data.
+     if(source?.scoped){
+      for(const name of ['base','share']){const field=row.querySelector('.review-'+name);delete field.dataset.autoValue;field.dataset.manualValue='true';}
+      if(keyChanged){flagReviewField(row.querySelector('.review-base'));flagReviewField(row.querySelector('.review-share'));flagReviewField(row.querySelector('.review-result'));}
+      if(row.querySelector('.review-result').dataset.calculated||!row.querySelector('.review-result').value.trim())recalculateReviewRow(row);
+      return;
+     }
      const values=allocationValues(key);
      ['base','share'].forEach((name,i)=>{
       const field=row.querySelector('.review-'+name);
