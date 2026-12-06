@@ -7168,14 +7168,21 @@ ${form.elements.fromName.value}`;
       }
       return letterContent(editor.innerHTML);
     }
-    templates.querySelector('.foot-actions button').addEventListener('click', () => {
+    const saveLetterButton=templates.querySelector('.foot-actions button');
+    saveLetterButton.addEventListener('click', async () => {
       const letter = validatedLetter();
       if (!letter) return;
+      const store=privateSettlementStore, owner=store?.owner;
+      saveLetterButton.disabled=true;
       try {
+        status.textContent=store?'Vorlage wird auf dem Server gespeichert …':'Vorlage wird gespeichert …';
         settlementStorage.setItem(richLetterKey, letter.innerHTML);
-        status.textContent = 'Vorlage in diesem Browser gespeichert.';
-      } catch {
-        status.textContent = 'Vorlage konnte nicht gespeichert werden.';
+        await confirmSettlementStorage(store,owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
+        status.textContent=store?'Vorlage im persönlichen Kundenkonto gespeichert.':'Vorlage in diesem Browser gespeichert.';
+      } catch(error) {
+        status.textContent='Vorlage konnte nicht bestätigt werden. '+(error?.message||'Bitte erneut speichern.');
+      } finally {
+        saveLetterButton.disabled=false;
       }
     });
     const letterPreview = document.createElement('dialog');

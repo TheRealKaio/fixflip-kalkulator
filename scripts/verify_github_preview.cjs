@@ -418,7 +418,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await contacts.getByLabel('Name',{exact:true}).fill('Test');
    const tenancyGroup=contacts.locator('#tenantDetails > details:nth-of-type(1)');
    const rentGroup=contacts.locator('#tenantDetails > details:nth-of-type(2)');
-   const historyGroup=contacts.locator('#tenantDetails > details:nth-of-type(3)');
+   const historyGroup=contacts.locator('details:has(> #tenantSettlementHistory)');
    assert.equal(await contacts.locator('#tenantDetails details[open]').count(),0,'Tenant groups start closed');
    await tenancyGroup.locator('summary').click();
    await contacts.getByLabel('Mietbeginn').fill('2025-01-01');

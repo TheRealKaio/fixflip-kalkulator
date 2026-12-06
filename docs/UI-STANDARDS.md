@@ -607,3 +607,8 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 - Gespeicherte Mieterkontakte behalten den separaten aufklappbaren Reiter „Abrechnungen“ unabhängig von vorhandenen Mietverhältnissen. Er verwendet die bestehende kontaktbezogene Archiv- und Anlagenanzeige. Keine Duplizierung oder Änderung von Abrechnungsdaten.
 - Der Bereich „Mietverhältnisse“ verwendet dieselben nativen Details/Summary, Plus/Minus-Symbole, Titeltypografie und Innenabstände wie Anschrift, Firma und Bankverbindung. Beide Reiter öffnen sich bei Kontaktwechsel standardmäßig geschlossen. Nicht-Mieterkontakte und ungespeicherte Kontakte erhalten keine Archiv- oder verknüpfte Mietverhältnisverwaltung.
+
+## Briefvorlage: bestätigte Speicherung
+
+- Gäste speichern die Vorlage ausschließlich im Browser. Angemeldete Nutzer speichern den formatierten HTML-Inhalt im persönlichen `settlement-state` und Logos über die persönliche Dokumenten-API. Die Erfolgsmeldung für angemeldete Nutzer erfolgt erst nach bestätigter Serverrevision; bei Fehlern keine Erfolgsmeldung. Vorhandene Vorlagen und Logos bleiben erhalten.
+- Änderungen an Kontaktreitern müssen in den Modul-, Navigations- und isolierten Vorschautests gleichzeitig berücksichtigt werden; keine Positionsselektoren für das kontaktbezogene Archiv verwenden.

@@ -274,3 +274,18 @@ assert.ok(!unitSaveSource.includes('nextLeases.push('), 'Unit save cannot direct
 assert.ok(unitSaveSource.includes('prepareLeaseChange(edited,status)'), 'Explicit dated lease workflow retained');
 assert.ok(source.includes("leaseSummary.textContent='Mietverhältnisse'"));
 console.log('Einheitenstammdaten ohne direkte Mieterzuordnung geprüft.');
+
+// Formatted letter storage must await the server, not report a browser-only success.
+(async()=>{
+ const create=vm.runInNewContext(section('  function createPrivateSettlementStore(', '  // A transaction adapter')+';createPrivateSettlementStore');
+ const confirm=vm.runInNewContext(section('  async function confirmSettlementStorage(', '  function renderStorageStatus(')+';confirmSettlementStorage');
+ const key='nic-settlement-letter-format-v1', html='<div><strong>Brief</strong><img data-letter-logo="fixture"></div>';
+ let revision=0,persisted=null,release,offline=false;
+ const transport=async(ns,payload,rev,owner)=>{assert.equal(owner,'a');if(payload===undefined)return {revision,payload:persisted};await new Promise(r=>release=r);if(offline)throw Error('offline');assert.equal(rev,revision);persisted=payload;return {ok:true,revision:++revision};};
+ const store=create(transport,'a',()=>{});await store.load();store.setItem(key,html);
+ let confirmed=false;const pending=confirm(store,'a',()=>store,()=> 'a').then(()=>confirmed=true);await Promise.resolve();assert.equal(confirmed,false);release();await pending;
+ const fresh=create(transport,'a',()=>{});await fresh.load();assert.equal(fresh.getItem(key),html);
+ offline=true;store.setItem(key,html+'changed');const failed=confirm(store,'a',()=>store,()=> 'a');release();await assert.rejects(failed,/offline/);assert.equal(persisted.values[key],html);
+ const handler=section('    const saveLetterButton=', '    const letterPreview =');assert.ok(handler.indexOf('await confirmSettlementStorage(')<handler.indexOf('Vorlage im persönlichen Kundenkonto gespeichert.'));
+ console.log('Letter template: confirmed persistence, reload and offline failure tested.');
+})().catch(error=>{console.error(error);process.exitCode=1;});
