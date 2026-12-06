@@ -3,7 +3,33 @@ declare(strict_types=1);
 // Minimal SMTP client: implicit TLS on 465 or mandatory STARTTLS on 587.
 // Certificate and peer-name verification are enabled; no cleartext fallback.
 final class NicSmtpOutcomeUnknown extends RuntimeException {}
-final class NicSmtpRejected extends RuntimeException {}
+final class NicSmtpRejected extends RuntimeException {
+    public function __construct(
+        string $message,
+        int $status,
+        public readonly ?string $enhancedStatus = null,
+        public readonly ?string $category = null,
+        ?Throwable $previous = null,
+    ) { parent::__construct($message,$status,$previous); }
+
+    public static function fromReply(int $status,string $reply): self {
+        preg_match('/\b[245]\.[0-9]{1,3}\.[0-9]{1,3}\b/',$reply,$enhanced);
+        $category=null;
+        foreach ([
+            'message-format'=>'/invalid header|malformed|line too long|syntax error/i',
+            'sender-authentication'=>'/\b(?:SPF|DKIM|DMARC)\b/i',
+            'sender-address'=>'/sender address|sender mismatch|not owned by/i',
+            'blocklist'=>'/\b(?:SC-001|block.?list|black.?list)\b/i',
+            'spam-filter'=>'/\b(?:spam|UCE)\b/i',
+            'content-policy'=>'/policy|content rejected/i',
+            'rate-limit'=>'/rate limit|too many messages/i',
+        ] as $name=>$pattern) {
+            if(preg_match($pattern,$reply)){ $category=$name; break; }
+        }
+        // Keep only structured status and known categories. Server text may contain private data.
+        return new self('SMTP rejected',$status,$enhanced[0]??null,$category);
+    }
+}
 
 function nic_send_code(array $smtp, string $to, string $code): void {
     nic_send_message($smtp,$to,'Dein ImmoCheck-Anmeldecode',"Dein Anmeldecode lautet: $code\n\nEr ist 10 Minuten gültig und nur einmal verwendbar.\nWenn du diesen Code nicht angefordert hast, ignoriere diese E-Mail.\n");
@@ -82,7 +108,7 @@ function nic_send_message(array $smtp, string $to, string $subject, string $body
             $status = (int)substr($line, 0, 3);
             $more = isset($line[3]) && $line[3] === '-';
         } while ($more);
-        if ($status>=400) throw new NicSmtpRejected('SMTP rejected',$status);
+        if ($status>=400) throw NicSmtpRejected::fromReply($status,$line);
         if (!in_array($status, $allowed, true)) throw new RuntimeException('Unexpected SMTP response');
     };
     $write = function (string $data) use ($socket): void {
@@ -113,7 +139,7 @@ function nic_send_message(array $smtp, string $to, string $subject, string $body
         }
         $command('DATA', [354]);
         try { $command($payload['message']."\r\n.",[250]); }
-        catch (NicSmtpRejected $e) { throw new NicSmtpRejected('SMTP DATA rejected',$e->getCode(),$e); }
+        catch (NicSmtpRejected $e) { throw new NicSmtpRejected('SMTP DATA rejected',$e->getCode(),$e->enhancedStatus,$e->category,$e); }
         catch (Throwable $e) { throw new NicSmtpOutcomeUnknown('SMTP acceptance unknown',0,$e); }
         // Acceptance of DATA is final; a failed QUIT must not report a false send failure.
         try { $command('QUIT', [221]); } catch (Throwable $ignored) {}

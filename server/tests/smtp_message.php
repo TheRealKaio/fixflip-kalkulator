@@ -62,4 +62,9 @@ foreach (['central','local','account'] as $method) {
 check($defaults['access']['mailLimits']===['dailyLimit'=>100,'recipientLimit'=>10,'sizeLimit'=>15,'allowCopies'=>true],'Compatible mail limit defaults');
 check(nic_mail_limits(['access'=>['mailLimits'=>['dailyLimit'=>3,'recipientLimit'=>2,'sizeLimit'=>8,'allowCopies'=>false]]])
     ===['dailyLimit'=>3,'recipientLimit'=>2,'sizeLimit'=>8,'allowCopies'=>false],'Configured mail limits');
+$rejection=NicSmtpRejected::fromReply(550,'550 5.7.1 DMARC failed for private@example.test');
+check($rejection->getCode()===550&&$rejection->enhancedStatus==='5.7.1'&&$rejection->category==='sender-authentication','Structured SMTP rejection');
+check(!str_contains($rejection->getMessage(),'private@example.test'),'SMTP rejection omits private provider text');
+$unclassified=NicSmtpRejected::fromReply(550,'550 private@example.test');
+check($unclassified->enhancedStatus===null&&$unclassified->category===null,'Unknown responses remain unclassified');
 echo "SMTP message checks passed\n";

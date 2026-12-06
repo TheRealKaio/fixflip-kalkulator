@@ -71,7 +71,7 @@ try{
     null,['fromName'=>'Neustart ImmoCheck','replyTo'=>$testRecipient]);
    echo '{"smtpDeliveryProbe":true,"ok":true,"smtpAccepted":true,"smtpCode":250}';
   }catch(NicSmtpRejected $e){
-   echo json_encode(['smtpDeliveryProbe'=>true,'ok'=>false,'stage'=>$e->getMessage()==='SMTP DATA rejected'?'message-rejected':'rejected-before-message','smtpCode'=>$e->getCode()]);
+   echo json_encode(['smtpDeliveryProbe'=>true,'ok'=>false,'stage'=>$e->getMessage()==='SMTP DATA rejected'?'message-rejected':'rejected-before-message','smtpCode'=>$e->getCode(),'enhancedStatus'=>$e->enhancedStatus,'category'=>$e->category]);
   }catch(NicSmtpOutcomeUnknown $e){
    echo '{"smtpDeliveryProbe":true,"ok":false,"stage":"acceptance-unknown"}';
   }catch(Throwable $e){
