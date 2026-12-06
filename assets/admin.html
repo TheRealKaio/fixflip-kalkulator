@@ -33,6 +33,14 @@ else{document.documentElement.classList.add('nic-admin-embedded');}
 <label class="user-access-choice" style="display:flex;align-items:flex-start;gap:12px;margin:16px 0"><input id="access-pdfShare" name="access-pdfShare" type="checkbox" checked style="flex:none;width:20px;height:20px;margin:2px 0"><span>PDF-Berichte ohne Registrierung versenden / teilen</span></label>
 <p class="helper">Die drei Optionen oben steuern wie bisher, ob die jeweilige Funktion eine Anmeldung verlangt.</p>
 <h4>Inhalte und Nutzerzugang</h4><p class="helper">Die Inhalte sind nach Kalkulatoren sortiert. Ist „Anzeigen“ deaktiviert, wird der Inhalt serverseitig aus der ausgelieferten Seite entfernt. „Nur Nutzer“ beschränkt den Inhalt auf angemeldete Nutzer.</p><div id="contentSectionControls" class="content-section-controls" aria-live="polite"></div>
+<h4>7. E-Mail-Versand</h4>
+<div id="mailAccessControls" class="content-section-controls"></div>
+<div class="field-grid">
+ <label for="mail-dailyLimit">E-Mails pro Nutzer und Tag<input id="mail-dailyLimit" type="number" min="1" max="100" step="1" required></label>
+ <label for="mail-recipientLimit">Empfänger pro E-Mail<input id="mail-recipientLimit" type="number" min="1" max="10" step="1" required></label>
+ <label for="mail-sizeLimit">Maximale E-Mail-Größe (MB)<input id="mail-sizeLimit" type="number" min="1" max="15" step="1" required></label>
+ <label><input id="mail-allowCopies" type="checkbox"> CC und BCC zulassen</label>
+</div>
 </div><div class="form-card" id="adminTotpSettings"><h3>Zwei-Faktor-Authentifizierung</h3><p class="helper">Getrennte Regeln für Administratoren und Nutzer. Die Pflichtoption wird erst nach bestätigter Wiederherstellungsprüfung auf dem Server freigegeben.</p><div class="field-grid"><label for="access-totp-admin">Administratoren<select id="access-totp-admin"><option value="disabled">Neue Einrichtung deaktiviert</option><option value="optional">Optional</option><option value="required" disabled>Verpflichtend</option></select></label><label for="access-totp-user">Nutzer<select id="access-totp-user"><option value="disabled">Neue Einrichtung deaktiviert</option><option value="optional">Optional</option><option value="required" disabled>Verpflichtend</option></select></label></div></div></section>
 <section id="panel-stats" role="tabpanel" aria-labelledby="tab-stats" hidden>
 <div class="section-intro"><p class="eyebrow">08 / STATISTIK</p><h2>Wie deine Kalkulatoren genutzt werden.</h2><p>Aufrufe, Berechnungen und PDF-Aktionen im gewählten Zeitraum. Die Datenquelle ist immer sichtbar.</p></div>

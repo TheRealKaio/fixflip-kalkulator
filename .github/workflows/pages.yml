@@ -73,6 +73,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq php-cli php-mysql
+      - name: Verify settlement mail headers, recipients and PDF attachments
+        run: php server/tests/smtp_message.php
       - name: Exercise actual API against disposable MariaDB
         env:
           NIC_DISPOSABLE_DB: '1'

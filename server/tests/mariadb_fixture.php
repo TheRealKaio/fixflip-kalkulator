@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Only a disposable CI database. Never point this fixture at STRATO.
 if(PHP_SAPI!=='cli'||getenv('NIC_DISPOSABLE_DB')!=='1')exit(1);
 require __DIR__.'/../webspace/immocheck-private/app.php';
-$c=['db'=>['host'=>'127.0.0.1','name'=>'nic_ci','user'=>'nic_ci','password'=>'nic_ci_test_only'],'pepper'=>str_repeat('c',64),'setup_key'=>str_repeat('s',64),'allowed_origins'=>['https://nic-ci.test'],'totp_required_ready'=>false];
+$c=['db'=>['host'=>'127.0.0.1','name'=>'nic_ci','user'=>'nic_ci','password'=>'nic_ci_test_only'],'pepper'=>str_repeat('c',64),'setup_key'=>str_repeat('s',64),'allowed_origins'=>['https://nic-ci.test'],'totp_required_ready'=>false,'settlement_mail_personal_reply_ready'=>true];
 $db=nic_db($c);
 if(nic_query($db,'SELECT DATABASE()')->fetchColumn()!=='nic_ci')throw new RuntimeException('Wrong database');
 $private=__DIR__.'/../webspace/immocheck-private';
@@ -21,6 +21,19 @@ if(($argv[1]??'')==='seed'){
  $destination=$argv[2]??'';if(!is_dir($destination)||file_exists($destination.'/config.php'))throw new RuntimeException('Invalid fixture path');
  file_put_contents($destination.'/config.php','<?php return '.var_export($c,true).';');
  echo json_encode(['a'=>nic_hash('csrf|'.str_repeat('a',64),$c),'b'=>nic_hash('csrf|'.str_repeat('b',64),$c)]);
+}elseif(($argv[1]??'')==='mail-access'){
+ $mode=$argv[2]??'users';
+ if(!in_array($mode,['hidden','users'],true))throw new RuntimeException('Invalid fixture mode');
+ $settings=json_decode(nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn(),true,32,JSON_THROW_ON_ERROR);
+ $settings['access']['mail']['account']=$mode;
+ nic_query($db,'UPDATE nic_settings SET payload=? WHERE id=1',[json_encode(nic_clean_settings($settings),JSON_THROW_ON_ERROR)]);
+}elseif(($argv[1]??'')==='mail-address'){
+ $owner=str_repeat('a',32);$session=str_repeat('a',64);
+ foreach(['reply@example.test'=>600,'expired@example.test'=>-60] as $email=>$expire){
+  $id=nic_mail_challenge_id($c,$owner,$session,$email);
+  $hash=nic_hash('settlement-reply-code|'.$id.'|123456',$c);
+  nic_query($db,'INSERT INTO nic_challenges(id,user_id,code_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[$id,$owner,$hash,nic_now($expire),nic_now()]);
+ }
 }elseif(($argv[1]??'')==='reset'){
  $owner=str_repeat('a',32);
  $secret=random_bytes(20);[$codes,$hashes]=nic_new_recovery_codes($owner,$c);
@@ -37,7 +50,13 @@ if(($argv[1]??'')==='seed'){
  foreach(['b','e'] as $label){
   nic_query($db,'INSERT INTO nic_user_documents(user_id,kind,document_key,metadata,binary_data,binary_field,mime_type,updated_at) VALUES (?,?,?,?,?,?,?,?)',[str_repeat($label,32),'pdfs','shared-key',nic_backup_json(['id'=>'shared-key']),"%PDF-1.4 fixture ".$label.chr(0).chr(255),'pdf','application/pdf',nic_now()]);
  }
+ nic_query($db,"INSERT INTO nic_user_data(user_id,namespace,payload,revision,updated_at) VALUES (?,'settlement-mail-oauth-connection',?,1,?)",[$owner,'{"cipher":"synthetic-oauth-credential"}',nic_now()]);
  $snapshot=nic_backup_snapshot($db);$pass='synthetic backup test password';
+ $namespaceIndex=array_search('namespace',array_column($snapshot['schema']['nic_user_data']['columns'],'COLUMN_NAME'),true);
+ foreach($snapshot['tables']['nic_user_data']['rows'] as $row){
+  if(base64_decode($row[$namespaceIndex],true)==='settlement-mail-oauth-connection')throw new RuntimeException('OAuth credentials present in backup');
+ }
+
  $envelope=nic_backup_seal($snapshot,$pass);
  if(nic_backup_open($envelope,$pass)!==$snapshot)throw new RuntimeException('Encrypted roundtrip mismatch');
  try{nic_backup_open($envelope,'wrong password fixture');throw new RuntimeException('Wrong password accepted');}catch(InvalidArgumentException $expected){}

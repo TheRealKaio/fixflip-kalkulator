@@ -432,39 +432,94 @@ if (pdfLibPath) {
  assert.equal((await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await savedPdf.path()))).getPageCount(), 2);
  const send=savedBen.getByRole('button',{name:'Abrechnung versenden'});
  let sentRequests=0;
- await page.route('http://localhost/api/index.php?r=me',route=>route.fulfill({json:{csrf:'test-csrf'}}));
+ let centralMailReady=true;
+ await page.route('http://localhost/api/index.php?r=me',route=>route.fulfill({json:{settlementMailPersonalReplyReady:centralMailReady,csrf:'test-csrf',user:{id:'test-owner',email:'owner@example.test',first_name:'Test',last_name:'Vermieter'}}}));
  await page.route('http://localhost/api/index.php?r=settlement-send',async route=>{
   sentRequests++;
   assert.equal(route.request().headers()['x-nic-csrf'],'test-csrf');
   const payload=route.request().postDataJSON();
   assert.equal(payload.recipient,'ben@example.test');
-  assert.equal(Buffer.from(payload.pdf,'base64').subarray(0,5).toString(),'%PDF-');
-  assert.deepEqual(Buffer.from(payload.pdf,'base64'),fs.readFileSync(await savedPdf.path()),'Email must contain exactly the archived downloaded PDF');
+  assert.equal(payload.owner,'test-owner');
+  assert.equal(payload.cc,'copy@example.test');
+  assert.equal(payload.copyToSelf,true);
+  assert.equal(payload.replyTo,undefined);
+  assert.equal(payload.expectedReplyTo,'reply@example.test');
+  assert.match(payload.pdfId,/^[a-f0-9-]{36}$/);
+  assert.ok(Number.isFinite(Date.parse(payload.savedAt)));
+  assert.equal(payload.pdf,undefined,'The backend reads the authenticated owner’s archived PDF');
   await route.fulfill({json:{smtpAccepted:true,sentAt:'2025-01-01T00:00:00Z'}});
  });
- const confirmSend=async dialog=>{
-  if(dialog.type()==='confirm'){
-   assert.equal(dialog.message(),'Abrechnung versenden?\nEmpfänger: ben@example.test');
-   await dialog.accept();
-  }else{
-   assert.match(dialog.message(),/vom Mailserver angenommen/);
-   await dialog.dismiss();
-   page.off('dialog',confirmSend);
+ await page.route('http://localhost/api/index.php?r=settlement-mail-address',async route=>{
+  const request=route.request().postDataJSON();
+  if(request.action==='test'){
+   assert.deepEqual(request,{action:'test',expectedReplyTo:'reply@example.test'});
+   await route.fulfill({json:{ok:true,smtpAccepted:true}});
+   return;
   }
- };
- page.on('dialog',confirmSend);
- await send.click();
- await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
+  assert.equal(request.email,'reply@example.test');
+  if(request.action==='request')await route.fulfill({json:{ok:true}});
+  else{
+   assert.equal(request.code,'123456');
+   await route.fulfill({json:{ok:true,replyTo:'reply@example.test'}});
+  }
+ });
  page.once('dialog',async dialog=>{
-  assert.match(dialog.message(),/^Abrechnung erneut versenden/);
+  assert.match(dialog.message(),/vom Mailserver angenommen/);
   await dialog.dismiss();
  });
  await send.click();
+ const mailDialog=page.getByRole('dialog',{name:'Abrechnung per E-Mail versenden'});
+ const mailOriginalViewport=page.viewportSize();
+ for(const [width,height] of [[320,640],[390,844],[844,390],[768,1024],[1440,900]]){
+  await page.setViewportSize({width,height});
+  const layout=await mailDialog.evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,overflow:el.scrollWidth-el.clientWidth}));
+  assert.ok(layout.width<=width&&layout.height<=height&&layout.overflow<=1,'Mail dialog must fit '+width+'×'+height);
+ }
+ await page.setViewportSize(mailOriginalViewport);
+ await mailDialog.getByText('Antwortadresse ändern',{exact:true}).click();
+ await mailDialog.getByLabel('Persönliche E-Mail-Adresse').fill('reply@example.test');
+ await mailDialog.getByRole('button',{name:'Code senden'}).click();
+ await mailDialog.getByText('Ein Bestätigungscode wurde an die eingegebene Adresse gesendet.').waitFor();
+ await mailDialog.getByLabel('Bestätigungscode').fill('123456');
+ await mailDialog.getByRole('button',{name:'Adresse bestätigen'}).click();
+ await mailDialog.getByText('Antwortadresse bestätigt.',{exact:true}).waitFor();
+ await mailDialog.getByRole('button',{name:'Test-E-Mail an mich senden'}).click();
+ await mailDialog.getByText('Der Mailserver hat die Test-E-Mail angenommen.',{exact:true}).waitFor();
+ assert.equal(sentRequests,0);
+
+ await mailDialog.getByLabel('CC',{exact:true}).fill('copy@example.test');
+ await mailDialog.getByLabel('Kopie an mich selbst senden').check();
+ await mailDialog.getByRole('button',{name:'Versenden',exact:true}).click();
+ await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
+ centralMailReady=false;
+ await send.click();
+ assert.equal(await mailDialog.getByLabel('Versandart').inputValue(),'central');
+ assert.equal(await mailDialog.locator('option[value=central]').evaluate(option=>option.disabled),false);
+ await mailDialog.getByText('Persönliche Antwortadresse und Testversand: Prüfen.',{exact:false}).waitFor();
+ assert.deepEqual(await mailDialog.locator('select[name=method] option').evaluateAll(options=>options.map(option=>option.value)),['central','account']);
+ assert.equal(await mailDialog.locator('option[value=account]').evaluate(option=>option.disabled),true);
+ assert.equal(await mailDialog.getByRole('button',{name:'Eigenes E-Mail-Konto verbinden'}).isDisabled(),true);
+ await mailDialog.getByRole('button',{name:'Abbrechen'}).click();
+ await mailDialog.waitFor({state:'detached'});
+ const savedMailSettings=await page.evaluate(()=>{
+  const previous=window.NICSettings?.current?.access?.mail||null;
+  window.NICSettings??={};
+  window.NICSettings.current??={};
+  window.NICSettings.current.access??={};
+  window.NICSettings.current.access.mail={...(previous||{}),account:'hidden'};
+  return previous;
+ });
+ await send.click();
+ await mailDialog.locator('option[value=central]').waitFor({state:'attached'});
+ assert.deepEqual(await mailDialog.locator('select[name=method] option').evaluateAll(options=>options.map(option=>option.value)),['central']);
+ await mailDialog.getByRole('button',{name:'Eigenes E-Mail-Konto verbinden'}).waitFor({state:'hidden'});
+ await mailDialog.getByRole('button',{name:'Abbrechen'}).click();
+ await page.evaluate(previous=>{window.NICSettings.current.access.mail=previous;},savedMailSettings);
  assert.equal(sentRequests,1);
  await restoreArchivedDraft('Ben Test');
  await page.locator('.wizard-step').nth(4).click();
  await page.locator('#showPreview').click();
-await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
+ await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
  await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
  await changePayment('Ben Test','251,00');
  page.once('dialog',async dialog=>{

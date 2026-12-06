@@ -2489,9 +2489,14 @@ Mit freundlichen Grüßen
      });
      root.append(dialog);dialog.showModal();
     }
+    function saveSettlementFile(file,name){
+     const url=URL.createObjectURL(file),link=document.createElement('a');
+     link.href=url;link.download=name;
+     document.body.append(link);link.click();link.remove();
+     setTimeout(()=>URL.revokeObjectURL(url),60000);
+    }
     function downloadHeating(record){
-     if(!permitSettlement('download'))return;
-     const url=URL.createObjectURL(record.pdf),a=document.createElement('a');a.href=url;a.download=record.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+     if(permitSettlement('download'))saveSettlementFile(record.pdf,record.name);
     }
     function appendHeatingDocuments(container,records,redraw){
      for(const record of records){
@@ -2528,6 +2533,157 @@ Mit freundlichen Grüßen
      if(redraw)redraw();else if(activeWizardStep===4)renderSettlementList();
     }
     const settlementSending = new Set();
+    function settlementMailDialog(record, recipient, user, pdf, updateReplyAddress, modes, unavailableModes, personalReplyReady, oauth) {
+     const dialog=document.createElement('dialog');
+     dialog.className='card import-assignment-dialog settlement-mail-dialog';
+     dialog.setAttribute('aria-labelledby','settlementMailTitle');
+     dialog.innerHTML=`<h3 id="settlementMailTitle">Abrechnung per E-Mail versenden</h3>
+      <form class="form-grid">
+       <label class="field full">Versandart<select name="method"></select></label>
+       <div class="full" data-mail-connection hidden>
+        <p data-mail-connection-status role="status"></p>
+        <label class="field" data-mail-provider hidden>Anbieter<select name="oauthProvider"></select></label>
+        <button type="button" class="btn" data-mail-connect>Eigenes E-Mail-Konto verbinden</button>
+        <button type="button" class="btn" data-mail-disconnect hidden>Verbindung trennen</button>
+       </div>
+       <p class="full" data-mail-standard-reply hidden>Versand über die ImmoCheck-Absenderadresse. Persönliche Antwortadresse und Testversand: Prüfen.</p>
+       <label class="field full" data-central-mail>Absendername<input name="fromName" required maxlength="120"></label>
+       <label class="field full" data-central-mail>Antwortadresse<input name="replyTo" type="email" readonly></label>
+       <details class="full" data-central-mail>
+        <summary>Antwortadresse ändern</summary>
+        <label class="field">Persönliche E-Mail-Adresse<input name="verificationEmail" type="email"></label>
+        <button type="button" class="btn" data-mail-address="request">Code senden</button>
+        <label class="field">Bestätigungscode<input name="verificationCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+        <button type="button" class="btn" data-mail-address="verify">Adresse bestätigen</button>
+        <button type="button" class="btn" data-mail-address="test">Test-E-Mail an mich senden</button>
+        <p role="status" data-mail-verification-status></p>
+       </details>
+       <label class="field full">Empfänger<input name="recipient" type="email" required></label>
+       <label class="field full">CC<input name="cc" type="email" multiple></label>
+       <label class="field full">BCC<input name="bcc" type="email" multiple></label>
+       <label class="full"><input type="checkbox" name="copyToSelf"> Kopie an mich selbst senden</label>
+       <label class="field full">Betreff<input name="subject" required maxlength="160"></label>
+       <label class="field full">Nachricht<textarea name="message" rows="6" required maxlength="8000"></textarea></label>
+       <p class="full" data-mail-attachment></p>
+       <div class="foot-actions full"><button type="button" class="btn" data-mail-cancel>Abbrechen</button><button type="submit" class="btn settlement-highlight">Versenden</button></div>
+      </form>`;
+     const form=dialog.querySelector('form');
+     form.elements.fromName.value=[user?.first_name,user?.last_name].filter(Boolean).join(' ');
+     form.elements.replyTo.value=user?.mailReplyTo||user?.email||'';
+     form.elements.verificationEmail.value=form.elements.replyTo.value;
+     form.elements.recipient.value=recipient;
+     form.elements.subject.value=reportTitle(record);
+     form.elements.message.value=`Guten Tag ${record.tenantName||''},
+
+anbei erhalten Sie Ihre Betriebskostenabrechnung für den Zeitraum ${String(record.periodStart||'').split('-').reverse().join('.')} bis ${String(record.periodEnd||'').split('-').reverse().join('.')}.
+
+Bei Rückfragen stehe ich Ihnen gerne zur Verfügung.
+
+Mit freundlichen Grüßen
+
+${form.elements.fromName.value}`;
+     const method=form.elements.method;
+     for(const [value,label] of [['central','Zentraler E-Mail-Versand'],['account','Eigenes E-Mail-Konto']]){
+      if(!modes.includes(value)&&!unavailableModes.includes(value))continue;
+      const option=new Option(unavailableModes.includes(value)?label+' – Prüfen':label,value);
+      option.disabled=unavailableModes.includes(value);
+      method.add(option);
+     }
+     method.value=modes[0]||'';
+     if(unavailableModes.includes('account')){
+      const connection=form.querySelector('[data-mail-connection]');
+      connection.hidden=false;
+      const status=form.querySelector('[data-mail-connection-status]');
+      const provider=form.elements.oauthProvider;
+      const connect=form.querySelector('[data-mail-connect]');
+      const disconnect=form.querySelector('[data-mail-disconnect]');
+      for(const [key,label] of Object.entries(oauth.providers))provider.add(new Option(label,key));
+      const refreshConnection=()=>{
+       const connected=oauth.connection;
+       status.textContent=connected?connected.email+' verbunden. Versand: Prüfen.':provider.options.length?'Wähle den Anbieter für dein bestätigtes E-Mail-Konto.':'Prüfen: OAuth-Verbindung ist noch nicht eingerichtet.';
+       connect.disabled=!provider.options.length;
+       connect.hidden=Boolean(connected);
+       provider.closest('label').hidden=Boolean(connected)||!provider.options.length;
+       disconnect.hidden=!connected;
+      };
+      refreshConnection();
+      connect.addEventListener('click',async()=>{
+       connect.disabled=true;
+       try{
+        const result=await oauth.request({provider:provider.value});
+        window.location.assign(result.authorizationUrl);
+       }catch(error){status.textContent=error.message;connect.disabled=false;}
+      });
+      disconnect.addEventListener('click',async()=>{
+       disconnect.disabled=true;
+       try{await oauth.request({action:'disconnect'});oauth.connection=null;refreshConnection();}
+       catch(error){status.textContent=error.message;}
+       finally{disconnect.disabled=false;}
+      });
+     }
+
+     const submit=form.querySelector('[type=submit]');
+     const refreshMethod=()=>{
+      submit.disabled=!modes.includes(method.value);
+      const personal=method.value==='central'&&personalReplyReady;
+      for(const field of form.querySelectorAll('[data-central-mail]'))field.hidden=!personal;
+      form.elements.fromName.required=personal;
+      form.querySelector('[data-mail-standard-reply]').hidden=method.value!=='central'||personal;
+      const copiesAllowed=window.NICSettings?.current?.access?.mailLimits?.allowCopies!==false;
+      for(const field of [form.elements.cc,form.elements.bcc,form.elements.copyToSelf]){
+       field.closest('label').hidden=!copiesAllowed;
+       field.disabled=!copiesAllowed;
+      }
+      form.elements.copyToSelf.disabled||=!form.elements.replyTo.value;
+     };
+     method.addEventListener('change',refreshMethod);
+     refreshMethod();
+     dialog.querySelector('[data-mail-attachment]').textContent='PDF-Abrechnung einschließlich archivierter Anlagen · '+mailMB(pdf.size);
+     return new Promise(resolve=>{
+      let result=null;
+      const status=form.querySelector('[data-mail-verification-status]');
+      const addressButtons=[...form.querySelectorAll('[data-mail-address]')];
+      for(const button of addressButtons)button.addEventListener('click',async()=>{
+       const action=button.dataset.mailAddress;
+       const email=form.elements.verificationEmail;
+       if(action!=='test'&&(!email.value||!email.reportValidity())){status.textContent='Bitte eine gültige E-Mail-Adresse eingeben.';return;}
+       submit.disabled=true;
+       addressButtons.forEach(control=>control.disabled=true);
+       try{
+        const request=action==='test'?{action,expectedReplyTo:form.elements.replyTo.value}:{action,email:email.value,code:form.elements.verificationCode.value};
+        const response=await updateReplyAddress(request);
+        if(action==='test'){
+         if(response.smtpAccepted!==true)throw Error('Der Mailserver hat den Testversand nicht bestätigt.');
+         status.textContent='Der Mailserver hat die Test-E-Mail angenommen.';
+         return;
+        }
+        if(response.replyTo)form.elements.replyTo.value=response.replyTo;
+        status.textContent=response.replyTo?'Antwortadresse bestätigt.':response.alreadyVerified?'Die Registrierungsadresse ist bereits bestätigt. Wähle „Adresse bestätigen“, um sie zu übernehmen.':'Ein Bestätigungscode wurde an die eingegebene Adresse gesendet.';
+       }catch(error){status.textContent=error.message||'Die Antwortadresse konnte nicht bestätigt werden.';}
+       finally{
+        submit.disabled=false;
+        addressButtons.forEach(control=>control.disabled=false);
+       }
+      });
+
+      dialog.querySelector('[data-mail-cancel]').addEventListener('click',()=>dialog.close());
+      form.addEventListener('submit',event=>{
+       event.preventDefault();
+       if(!modes.includes(method.value))return;
+       const {replyTo,verificationEmail,verificationCode,...fields}=Object.fromEntries(new FormData(form));
+       delete fields.method;
+       result={...fields,expectedReplyTo:replyTo,copyToSelf:!form.elements.copyToSelf.disabled&&form.elements.copyToSelf.checked};
+       dialog.close();
+      });
+      dialog.addEventListener('close',()=>{dialog.remove();resolve(result);},{once:true});
+      root.append(dialog);
+      dialog.showModal();
+     });
+    }
+    function settlementMailMethodHidden(method){
+     const rules=window.NICSettings?.current?.access?.mail;
+     return settlementAccess('share')==='hidden'||rules?.module==='hidden'||rules?.[method]==='hidden';
+    }
     async function sendArchivedSettlement(record,redraw) {
      if(!permitSettlement('share'))return;
      if(settlementSending.has(record.id))return;
@@ -2535,32 +2691,66 @@ Mit freundlichen Grüßen
      if(!current || current.editing || current.savedAt!==record.savedAt){window.alert('Die Abrechnung wurde geändert. Bitte erneut auswählen.');return;}
      const contact=record.tenantId != null ? contacts[Number(record.tenantId)] : null;
      const recipient=contact?.[0]==='Mieter/in' ? String(contact[4]||'').trim() : '';
-     if(!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)){window.alert('Bitte hinterlege eine gültige E-Mail-Adresse beim Mieter.');return;}
-     if(!window.confirm((current.sentAt?'Abrechnung erneut versenden?':'Abrechnung versenden?')+'\nEmpfänger: '+recipient))return;
+     const store=privateSettlementStore;
      settlementSending.add(record.id);
      try {
       const api='/api/index.php?r=';
       const me=await fetch(api+'me',{credentials:'same-origin',cache:'no-store'});
       const session=await me.json();
-      if(!me.ok||!session.csrf)throw Error('Bitte zuerst anmelden.');
+      const user=me.ok&&session.csrf&&session.user?.id?session.user:null;
+      const owner=store?.owner||user?.id;
+      if((store&&user?.id!==owner)||privateSettlementStore!==store)throw Error('Benutzerkonto gewechselt.');
+      const modes=[];
+      const unavailableModes=[];
+      if(user&&!settlementMailMethodHidden('central'))modes.push('central');
+      if(user&&!settlementMailMethodHidden('account'))unavailableModes.push('account');
+      if(!modes.length&&!unavailableModes.length)throw Error(user?'E-Mail-Versand ist deaktiviert.':'Bitte zuerst anmelden.');
+
+      if(store)await store.flush();
       const pdf=await archivedPdf(current);
       const mailSize=settlementMailSize(pdf.size);
+      const post=(route,body)=>fetch(api+route,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-NIC-Request':'1','X-NIC-CSRF':session.csrf},body:JSON.stringify(body)});
+      const saveDelivery=async (sentAt,sentTo,sentBy)=>{
+       if(privateSettlementStore!==store)throw Error('Benutzerkonto gewechselt.');
+       const entries=JSON.parse(settlementStorage.getItem(archiveKey)||'[]');
+       const index=entries.findIndex(item=>item.id===current.id&&item.savedAt===current.savedAt&&!item.editing);
+       if(index<0)throw Error('Die Abrechnung wurde inzwischen geändert.');
+       const previous=entries[index];
+       const confirmations=[...(previous.mailConfirmations||[])];
+       if(!confirmations.some(entry=>entry.sentAt===sentAt&&entry.sentTo===sentTo&&entry.sentBy===sentBy))confirmations.push({sentAt,sentTo,sentBy});
+       entries[index]={...previous,sentAt,sentTo,sentBy,mailConfirmations:confirmations};
+       settlementStorage.setItem(archiveKey,JSON.stringify(entries));
+       settlementArchive=entries;
+       if(store)await store.flush();
+       redraw();
+      };
+      const message=await settlementMailDialog(current,recipient,user,pdf,async fields=>{
+       if(privateSettlementStore!==store)throw Error('Benutzerkonto gewechselt.');
+       const response=await post('settlement-mail-address',fields);
+       const result=await response.json();
+       if(!response.ok||result.ok!==true)throw Error(result.error||'Die Antwortadresse konnte nicht bestätigt werden.');
+       return result;
+      },modes,unavailableModes,session.settlementMailPersonalReplyReady===true,{
+       providers:session.settlementMailOAuthProviders||{},
+       connection:session.settlementMailOAuthConnection||null,
+       async request(fields){
+        if(privateSettlementStore!==store)throw Error('Benutzerkonto gewechselt.');
+        const response=await post('settlement-mail-oauth',fields);
+        const result=await response.json();
+        if(!response.ok||result.ok!==true)throw Error(result.error||'Die Kontoverbindung konnte nicht geändert werden.');
+        return result;
+       }
+      });
+      if(!message)return;
       if(mailSize>settlementMailLimit)throw Error('Die E-Mail einschließlich Abrechnung und Anlagen ist '+mailMB(mailSize)+' groß. Das Versandlimit beträgt 15 MB. Bitte verkleinere deine PDF-Anlagen.');
       const largeMailConfirmed=mailSize>settlementMailWarning;
-      if(largeMailConfirmed&&!window.confirm('Die E-Mail ist voraussichtlich '+mailMB(mailSize)+' groß und überschreitet die empfohlenen 10 MB. Bitte verkleinere deine PDF-Anlagen, um eine Ablehnung zu vermeiden. Trotzdem versenden?'))return;
-      const bytes=new Uint8Array(await pdf.arrayBuffer());
-      let binary='';
-      for(let offset=0;offset<bytes.length;offset+=8192)binary+=String.fromCharCode(...bytes.subarray(offset,offset+8192));
-      const response=await fetch(api+'settlement-send',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-NIC-Request':'1','X-NIC-CSRF':session.csrf},body:JSON.stringify({recipient,subject:reportTitle(current),pdf:btoa(binary),largeMailConfirmed})});
+      if(largeMailConfirmed&&!window.confirm('Die E-Mail ist voraussichtlich '+mailMB(mailSize)+' groß und überschreitet die empfohlenen 10 MB. Bitte verkleinere die Anlagen, um eine Ablehnung zu vermeiden. Trotzdem versenden?'))return;
+      if(privateSettlementStore!==store)throw Error('Benutzerkonto gewechselt.');
+      const response=await post('settlement-send',{owner,...message,attempt:crypto.randomUUID(),pdfId:current.pdfId,savedAt:current.savedAt,largeMailConfirmed});
       const result=await response.json();
       if(!response.ok||result.smtpAccepted!==true||typeof result.sentAt!=='string')throw Error(result.error||'Der Versand konnte nicht bestätigt werden.');
-      const entries=JSON.parse(settlementStorage.getItem(archiveKey)||'[]');
-      const index=entries.findIndex(item=>item.id===current.id&&item.savedAt===current.savedAt);
-      if(index<0)throw Error('E-Mail versendet, aber die aktuelle Abrechnung wurde inzwischen geändert.');
-      entries[index]={...entries[index],sentAt:result.sentAt,sentTo:recipient};
-      try {settlementStorage.setItem(archiveKey,JSON.stringify(entries));}catch{throw Error('E-Mail versendet, aber der Versandstatus konnte nicht gespeichert werden.');}
-      settlementArchive=entries;
-      redraw();
+      try { await saveDelivery(result.sentAt,message.recipient,'smtp'); }
+      catch { throw Error('Der Mailserver hat die Abrechnung angenommen. Der Archivstatus konnte nicht bestätigt werden.'); }
       window.alert('Die Abrechnung wurde vom Mailserver angenommen.');
      }catch(error){window.alert(error.message||'Der Versand konnte nicht bestätigt werden.');}
      finally{settlementSending.delete(record.id);}
@@ -2661,7 +2851,7 @@ Mit freundlichen Grüßen
       const canSend = !record.editing && Boolean(record.report) && record.tenantId != null && record.tenantId !== '';
       const send = addControl('', 'Abrechnung versenden', () => sendArchivedSettlement(record, redraw), sendIcon);
       send.disabled = !canSend;
-      send.hidden=settlementAccess('share')==='hidden';
+      send.hidden=settlementMailMethodHidden('central')&&settlementMailMethodHidden('account');
       if (!canSend) send.title = 'Versand ist für vollständige Mieterabrechnungen verfügbar.';
       const remove = recordRemoveButton('Mieterabrechnung ' + record.year, () => deleteArchivedSettlement(record,redraw));
       remove.classList.add('archive-delete');
@@ -2671,7 +2861,7 @@ Mit freundlichen Grüßen
      container.append(row);
     }
     function settlementStatus(record) {
-     return record.editing?'In Bearbeitung':(record.version > 0 ? 'Korrigiert V'+record.version+' · ' : '') + (record.sentAt ? 'Versendet' : 'Nicht versendet');
+     return record.editing?'In Bearbeitung':(record.version > 0 ? 'Korrigiert V'+record.version+' · ' : '') + (record.sentAt ? (record.sentBy==='user'?'Versand selbst bestätigt':'Versendet') : 'Nicht versendet');
     }
     function orderedArchive(records) {
      return [...records].sort((a,b)=>String(b.year).localeCompare(String(a.year))||String(a.objectName).localeCompare(String(b.objectName),'de')||String(a.unit).localeCompare(String(b.unit),'de',{numeric:true})||Number(!!a.leaseId)-Number(!!b.leaseId)||String(a.periodStart).localeCompare(String(b.periodStart))||String(a.tenantName).localeCompare(String(b.tenantName),'de'));
@@ -5742,7 +5932,7 @@ Mit freundlichen Grüßen
        const {history:ignored,...priorVersion}=previous||{};
        const pdf=await createSettlementPdf(record,attachments);
        const pdfId=crypto.randomUUID();pendingPdfs.push({id:pdfId,pdf});
-       const saved={...record,editing:false,pdfId,pdfLayoutVersion:settlementPdfLayoutVersion,version:corrected?(Number(previous.version)||0)+1:0,sentAt:null,history:corrected?[...history,priorVersion]:history};
+       const saved={...record,editing:false,pdfId,pdfLayoutVersion:settlementPdfLayoutVersion,version:corrected?(Number(previous.version)||0)+1:0,sentAt:null,sentBy:null,mailConfirmations:[],history:corrected?[...history,priorVersion]:history};
        if(idx<0)next.push(saved);else next[idx]=saved;
       }
       button.textContent='Abrechnungen werden gespeichert …';
@@ -6927,6 +7117,10 @@ Mit freundlichen Grüßen
       .btn.settlement-highlight{background:#f6c944;border-color:#e1b52b;color:#302600}
       .btn.settlement-highlight:enabled:hover{background:#edbd2f;filter:none}
       .import-assignment-dialog{width:min(760px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--nic-border);border-radius:12px;background:white;color:var(--nic-ink);padding:20px}
+      .settlement-mail-dialog .form-grid{grid-template-columns:minmax(0,1fr)}
+      .settlement-mail-dialog textarea{display:block;width:100%;font:inherit;color:inherit;padding:10px 12px;border:1px solid var(--nic-border);border-radius:10px;resize:vertical}
+      .settlement-mail-dialog .foot-actions .btn{min-height:46px}
+      @media(max-width:700px) and (orientation:portrait){.settlement-mail-dialog .foot-actions{display:grid;grid-template-columns:1fr;gap:12px}}
       .import-assignment-dialog::backdrop{background:rgba(15,23,42,.35)}
       .import-assignment-group{border-top:1px solid var(--nic-border);padding:16px 0;display:grid;gap:20px}
       .import-assignment-group [hidden]{display:none!important}

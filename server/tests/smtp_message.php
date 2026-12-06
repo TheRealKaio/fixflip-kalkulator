@@ -1,0 +1,76 @@
+<?php
+declare(strict_types=1);
+require dirname(__DIR__).'/webspace/immocheck-private/app.php';
+
+function check(bool $condition, string $message): void {
+    if (!$condition) throw new RuntimeException($message);
+}
+
+$config=['from'=>'mail@example.test','from_name'=>'ImmoCheck'];
+$body="Guten Tag,\n\nIhre Abrechnung ist im Anhang.";
+$files=[
+    ['name'=>'Abrechnung.pdf','bytes'=>"%PDF-1.7\nSynthetic statement"],
+    ['name'=>'Anlage 1.pdf','bytes'=>"%PDF-1.7\nSynthetic attachment"],
+];
+$options=[
+    'fromName'=>'Müller',
+    'replyTo'=>'landlord@example.test',
+    'cc'=>['copy@example.test'],
+    'bcc'=>['landlord@example.test','copy@example.test'],
+    'attachments'=>$files,
+];
+$payload=nic_mail_payload($config,'tenant@example.test','Abrechnung 2025',$body,$options);
+[$headers,$content]=explode("\r\n\r\n",$payload['message'],2);
+check($payload['recipients']===['tenant@example.test','copy@example.test','landlord@example.test'],'Envelope recipients');
+check(str_contains($headers,'From: =?UTF-8?B?'.base64_encode('Müller').'?= <mail@example.test>'),'Personal name with technical sender');
+check(str_contains($headers,"\r\nReply-To: <landlord@example.test>"),'Reply-To');
+check(str_contains($headers,"\r\nCc: <copy@example.test>"),'Visible CC');
+check(!preg_match('/^Bcc:/mi',$headers),'BCC must be envelope-only');
+check(str_contains($content,base64_encode($body)),'Text body');
+foreach ($files as $file) {
+    check(str_contains($content,'filename="'.$file['name'].'"'),'PDF name');
+    check(str_contains($content,base64_encode($file['bytes'])),'Unmodified PDF bytes');
+}
+$plain=nic_mail_payload($config,'tenant@example.test','Anmeldecode','123456',[]);
+check(!str_contains($plain['message'],'multipart/'),'Plain login message remains supported');
+$invalid=[
+    fn()=>nic_mail_payload($config,'tenant@example.test',"Test\r\nBcc: other@example.test",$body,[]),
+    fn()=>nic_mail_payload($config,'tenant@example.test','Test',$body,['fromName'=>"Name\r\nBcc: other@example.test"]),
+    fn()=>nic_mail_payload($config,'tenant@example.test','Test',$body,['replyTo'=>"one@example.test\r\nBcc: other@example.test"]),
+    fn()=>nic_mail_payload($config,'tenant@example.test','Test',$body,['bcc'=>['not-an-address']]),
+    fn()=>nic_mail_payload($config,'tenant@example.test','Test',$body,['attachments'=>[['name'=>"A\r\n.pdf",'bytes'=>'%PDF-']]]),
+];
+foreach ($invalid as $compose) {
+    try {
+        $compose();
+        throw new RuntimeException('Invalid header accepted');
+    } catch (InvalidArgumentException $expected) {
+    }
+}
+$defaults=nic_clean_settings(['version'=>1]);
+check($defaults['access']['mail']===array_fill_keys(['module','central','account'],'users'),'Mail admin defaults');
+foreach (['central','account'] as $method) {
+    check(nic_mail_access($defaults,$method,true),'Authenticated default for '.$method);
+    check(!nic_mail_access($defaults,$method,false),'Guest default for '.$method);
+    $rules=['access'=>['mail'=>['module'=>'all',$method=>'all']]];
+    check(!nic_mail_access($rules,$method,false),'Guest hard limit for '.$method);
+    $rules['access']['mail'][$method]='hidden';
+    check(!nic_mail_access($rules,$method,true),'Disabled method for '.$method);
+    $rules['access']['mail']=['module'=>'hidden',$method=>'all'];
+    check(!nic_mail_access($rules,$method,true),'Disabled parent for '.$method);
+}
+check($defaults['access']['mailLimits']===['dailyLimit'=>100,'recipientLimit'=>10,'sizeLimit'=>15,'allowCopies'=>true],'Compatible mail limit defaults');
+check(nic_mail_limits(['access'=>['mailLimits'=>['dailyLimit'=>3,'recipientLimit'=>2,'sizeLimit'=>8,'allowCopies'=>false]]])
+    ===['dailyLimit'=>3,'recipientLimit'=>2,'sizeLimit'=>8,'allowCopies'=>false],'Configured mail limits');
+$rejection=NicSmtpRejected::fromReply(550,'550 5.7.1 DMARC failed for private@example.test');
+check($rejection->getCode()===550&&$rejection->enhancedStatus==='5.7.1'&&$rejection->category==='sender-authentication','Structured SMTP rejection');
+check(!str_contains($rejection->getMessage(),'private@example.test'),'SMTP rejection omits private provider text');
+$unclassified=NicSmtpRejected::fromReply(550,'550 private@example.test');
+check($unclassified->enhancedStatus===null&&$unclassified->category===null,'Unknown responses remain unclassified');
+$oauthConfig=['pepper'=>str_repeat('p',64),'settlement_mail_oauth'=>['credential_key'=>str_repeat('a',64)]];
+$state='microsoft.'.str_repeat('d',64);
+check(nic_mail_oauth_state($oauthConfig,'owner','session',$state)!==nic_mail_oauth_state($oauthConfig,'owner','different',$state),'OAuth state bound to session');
+check(nic_mail_oauth_state($oauthConfig,'owner','session',$state)!==nic_mail_oauth_verifier($oauthConfig,'owner','session',$state),'OAuth state and PKCE domains separated');
+$grant=nic_mail_oauth_encrypt($oauthConfig,'owner','microsoft','account@example.test',['refresh_token'=>'fixture-token']);
+check(!str_contains(json_encode($grant,JSON_THROW_ON_ERROR),'fixture-token')&&!$grant['deliveryReady'],'OAuth credential encrypted and pending');
+echo "SMTP message checks passed\n";

@@ -51,11 +51,56 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             assert call("user-documents",doc,"a")[0]["ok"]
             call("user-documents",{"kind":"pdfs","action":"get","key":"test","owner":owner("a")},"b",status=409)
             assert call("user-documents",{"kind":"pdfs","action":"get","key":"test","owner":owner("b")},"b")[0]["record"] is None
+            config_path=temp/"webspace"/"immocheck-private"/"config.php"
+            enabled_config=config_path.read_text()
+            disabled_config=enabled_config.replace("'settlement_mail_personal_reply_ready' => true","'settlement_mail_personal_reply_ready' => false")
+            assert disabled_config!=enabled_config
+            config_path.write_text(disabled_config)
+            try:
+                assert call("me",who="a")[0]["settlementMailPersonalReplyReady"] is False
+                call("settlement-send",{},"a",status=400)
+                call("settlement-mail-address",{"action":"test"},"a",status=503)
+            finally:
+                config_path.write_text(enabled_config)
+            mail={"owner":owner("a"),"pdfId":"test","savedAt":"2026-01-01T10:00:00Z",
+                  "recipient":"fixture@example.test","subject":"Synthetische Abrechnung"}
+            call("settlement-send",mail,status=401)
+            call("settlement-send",mail,"a",csrf="invalid",status=403)
+            call("settlement-send",mail,"b",status=409)
+            call("settlement-send",{**mail,"owner":owner("b")},"b",status=404)
+            call("settlement-send",mail,"a",status=404)  # Owned document, but no archive association.
+            log_query={"owner":owner("a"),"namespace":"settlement-mail-log-"+hashlib.sha256(b"test").hexdigest()[:40]}
+            call("user-data",{"payload":{"status":"smtpAccepted"},"revision":0},"a",log_query,status=403)
+            call("user-data",who="b",query=log_query,status=409)
             manifest=call("account-export",{"owner":owner("a"),"action":"manifest"},"a")[0]
             assert len(manifest["data"])==1 and len(manifest["documents"])==1
             proof={"expires":manifest["expires"],"proof":manifest["proof"]}
             call("account-export",{"owner":owner("b"),"action":"data","namespace":"settlement-state","revision":1,**proof},"b",status=403)
             assert call("account-export",{"owner":owner("a"),"action":"data","namespace":"settlement-state","revision":1,**proof},"a")[0]["record"]["payload"]["values"]["test"]=="a"
+            test_mail={"action":"test","expectedReplyTo":"other@example.test"}
+            call("settlement-mail-address",test_mail,status=401)
+            call("settlement-mail-address",test_mail,"a",status=409)
+            oauth={"provider":"microsoft"}
+            call("settlement-mail-oauth",oauth,status=401)
+            call("settlement-mail-oauth",oauth,"a",csrf="invalid",status=403)
+            call("settlement-mail-oauth",oauth,"a",status=503)
+            fixture("mail-access","hidden")
+            try:
+                assert "settlementMailOAuthProviders" not in call("me",who="a")[0]
+                call("settlement-mail-oauth",oauth,"a",status=403)
+                call("settlement-mail-oauth-return",who="a",query={"state":"microsoft."+"0"*64},status=403)
+            finally:
+                fixture("mail-access","users")
+            fixture("mail-address")
+            address={"action":"verify","email":"reply@example.test","code":"123456"}
+            call("settlement-mail-address",address,"b",status=400)
+            call("settlement-mail-address",{**address,"email":"expired@example.test"},"a",status=400)
+            call("settlement-mail-address",{**address,"code":"654321"},"a",status=400)
+            assert call("me",who="a")[0]["user"]["mailReplyTo"]=="a@example.test"
+            assert call("settlement-mail-address",address,"a")[0]["replyTo"]=="reply@example.test"
+            assert call("me",who="a")[0]["user"]["mailReplyTo"]=="reply@example.test"
+            call("settlement-mail-address",address,"a",status=400)
+            assert call("settlement-mail-address",{"action":"verify","email":"a@example.test"},"a")[0]["replyTo"]=="a@example.test"
             reset=json.loads(fixture("reset"))
             assert call("me",who="a")[0]["user"] is None
             assert call("verify-code",reset)[0]["enrollmentRequired"]
