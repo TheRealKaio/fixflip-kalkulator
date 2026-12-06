@@ -1403,6 +1403,7 @@ Mit freundlichen Grüßen
      return {name:match.name,originalName,sourceKey,external,block,key,base:cells.base,part,total,share,scoped,unresolved:!share||!key&&!external||mismatch||scoped,suggestion:match.suggestion||'',...(share===''?{uncertainShare:cells.share}:{})};
     }
     function columnWegReferences(text,rows){
+     text=normalizeWegReversedRows(text);
      const references={},issues=[];let block='',checked=0,roles=null;
      for(const raw of text.split(/\r?\n/)){
       const line=raw.trim(),section=ocrCatalogMatch('sections',line);
@@ -1460,7 +1461,27 @@ Mit freundlichen Grüßen
      byId('billingMasterStatus').textContent=[object?'Vorhandenes Objekt erkannt.':name&&candidates.length===0?'Neues Objekt zur Übernahme vorbereitet.':'Objekt bitte prüfen.',unit?'Vorhandene Einheit erkannt.':unitName&&units.length===0?'Neue Einheit zur Übernahme vorbereitet.':'',...issues].filter(Boolean).join(' ');
      return {object:object?.id||'',unit:unit?.id||'',fields,issues};
     }
+    function normalizeWegReversedRows(text){
+     const lines=String(text).split(/\r?\n/),out=[];
+     let block='',roles=null;
+     for(let i=0;i<lines.length;i++){
+      const line=lines[i].trim(),next=(lines[i+1]||'').trim();
+      const header=columnWegHeader(line);if(header)roles=header;
+      const section=ocrCatalogMatch('sections',line);if(section)block=section;
+      if(line==='NIC_DOCUMENT_BOUNDARY'){block='';roles=null;}
+      // Only pair adjacent, complete cells in the explicitly identified reserve block.
+      if(block==='ruecklage'&&roles&&roles[0]==='name'&&/^[-−]?\d/.test(line)&&/^Entnahme\s+Rücklage\b/i.test(next)&&columnWegRow(next+' '+line,block,roles)){
+       out.push(next+' '+line);i++;continue;
+      }
+      if(block==='ruecklage'&&/^[-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}\s*€\s+[-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}\s*€$/.test(line)&&/^Summe$/i.test(next)){
+       out.push(next+' '+line);i++;block='';continue;
+      }
+      out.push(lines[i]);
+     }
+     return out.join('\n');
+    }
     function extractRows(text, rejected=[]) {
+     text=normalizeWegReversedRows(text);
      let category = '',columnLayout=false;
      const rows = [];
      const moneyPattern=/(?:^|\s)([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})\s*$/;
@@ -2057,8 +2078,21 @@ Mit freundlichen Grüßen
         const secondValid=selectWegPages([secondary]).length&&second.length;
         let selected=secondValid&&(!firstValid||preferOcrQuality(report.quality.tesseract,primaryQuality))?secondary:primary;
         const structuredTable=Object.values(report.tables||{}).sort((a,b)=>a.issues.length-b.issues.length||b.score-a.score||b.rows.length-a.rows.length)[0];
-        if(structuredTable){const checked=verifyStructuredRows(structuredTable,primary,plain);pageTables.set(pages.length,checked);report.tableEvidence={score:checked.score,features:checked.evidence,columns:checked.columns.map(c=>c.role)};report.quality.table={rows:checked.rows.length,checked:Object.keys(checked.references).length,issues:checked.issues};report.selected='Tabellenzellen';report.reviewRequired=!!checked.issues.length;return primary||plain;}
-        const reconciled=reconcileOcrReadings(primary,plain);
+        if(structuredTable){
+          const checked=verifyStructuredRows(structuredTable,primary,plain);
+          report.tableEvidence={score:checked.score,features:checked.evidence,columns:checked.columns.map(c=>c.role)};
+          const tableQuality={rows:checked.rows.length,checked:Object.keys(checked.references).length,issues:[...checked.issues],valid:checked.rows.length>0&&!!selectWegPages([primary||plain]).length};
+          if(checked.unassigned?.length)tableQuality.issues.push('Nicht zugeordnete Betragsfragmente: '+checked.unassigned.length);
+          report.quality.table=tableQuality;
+          const textQuality=assessOcrText(selected);
+          // Geometry alone is not evidence of valid amounts. Never replace a complete,
+          // reconciled text result with fewer rows or an unverified table.
+          if(tableQuality.checked>0&&tableQuality.rows>=textQuality.rows&&!checked.unassigned?.length&&!tableQuality.issues.some(i=>/Summenabweichung|nicht bestätigt|nicht eindeutig|Zellen prüfen|Gesamtbetrag fehlt|Verteilerschlüssel offen/i.test(i))&&preferOcrQuality(tableQuality,textQuality)){
+           pageTables.set(pages.length,checked);report.selected='Tabellenzellen';report.reviewRequired=!!checked.issues.length;return primary||plain;
+          }
+         }
+        const reconciliation=reconcileOcrReadings(primary,plain);
+        const reconciled=reconciliation&&preferOcrQuality(assessOcrText(reconciliation),assessOcrText(selected))?reconciliation:'';
         if(reconciled){report.quality.reconciled=assessOcrText(reconciled);selected=reconciled;}
         report.selected=reconciled?'PaddleOCR + Tesseract (Summenabgleich)':selected===primary?'PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny'):'Tesseract';
         const alternate=selected===primary?secondary:primary;
