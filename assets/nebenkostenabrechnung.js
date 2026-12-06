@@ -1563,8 +1563,13 @@ Mit freundlichen Grüßen
       const section=ocrCatalogMatch('sections',line);if(section)block=section;
       if(line==='NIC_DOCUMENT_BOUNDARY'){block='';roles=null;}
       // Only pair adjacent, complete cells in the explicitly identified reserve block.
-      if(block==='ruecklage'&&roles&&roles[0]==='name'&&/^[-−]?\d/.test(line)&&/^Entnahme\s+Rücklage\b/i.test(next)&&columnWegRow(next+' '+line,block,roles)){
-       out.push(next+' '+line);i++;continue;
+      if(block==='ruecklage'&&roles&&roles[0]==='name'&&/^[-−]?\d/.test(line)&&/^Entnahme\s+Rücklage\b/i.test(next)){
+       const amounts=line.replace(/(€)\s+\p{Lu}$/u,'$1');
+       const combined=next+' '+amounts;
+       const row=columnWegRow(combined,block,roles);
+       if(row&&(line===amounts||row.scoped)){
+        out.push(combined);i++;continue;
+       }
       }
       if(block==='ruecklage'&&/^[-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}\s*€\s+[-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}\s*€$/.test(line)&&/^Summe$/i.test(next)){
        out.push(next+' '+line);i++;block='';continue;

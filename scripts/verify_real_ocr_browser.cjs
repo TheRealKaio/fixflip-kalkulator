@@ -56,7 +56,13 @@ const fs=require('node:fs');
      'Zuführung zur Erhaltungsrücklage',
      'Ss Zuführung Rücklage Haus 5-11 300,00 € Wohnfläche Hs. 5-11 100,0000 10,0000 30,00 €'
     ].join('\n'),scopedRejected);
-    return {text,quality:api.assessOcrText(text),rows:api.extractRows(text),rejected,spatial:api.paddleAccountLines(items),scopedRows,scopedRejected};
+    const reversedRows=api.extractRows([
+     'Einzelabrechnung','Abrechnungsposition Gesamtbetrag Umlageschlüssel Basis Anteil Ihr Betrag',
+     'Zuführung zur Erhaltungsrücklage',
+     '-300,00 € Wohnfläche Hs. 5-11 100,0000 10,0000 -30,00 € D',
+     'Entnahme Rücklage Haus 5-11'
+    ].join('\n'));
+    return {text,quality:api.assessOcrText(text),rows:api.extractRows(text),rejected,spatial:api.paddleAccountLines(items),scopedRows,scopedRejected,reversedRows};
    });
    assert.ok(result.text,'Independent readings should reconcile shifted and contaminated monetary cells');
    assert.equal(result.quality.checked,4);assert.equal(result.rows.length,6);
@@ -67,6 +73,8 @@ const fs=require('node:fs');
    assert.ok(result.spatial.includes('Kosten umlagefähig 21,00 € 81,00 €'));
    assert.deepEqual(result.scopedRejected,[]);
    assert.equal(result.scopedRows.length,3);
+   assert.equal(result.reversedRows.length,1);
+   assert.equal(result.reversedRows[0].share,'-30,00');
    assert.deepEqual(result.scopedRows.slice(1).map(row=>[row.sourceKey,row.scoped,row.base,row.part]),
     [['MEA Tiefgarage',true,'60,0000','6,0000'],['Wohnfläche Hs. 5-11',true,'100,0000','10,0000']]);
    console.log('OCR GEOMETRY AND CROSS-READING REGRESSION PASSED');
