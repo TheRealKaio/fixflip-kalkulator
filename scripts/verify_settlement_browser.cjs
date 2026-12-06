@@ -1398,7 +1398,7 @@ try {
   assert.equal(await manualPage.locator('#unitReviewTable .position-scope').count(),0);
   assert(await manualPage.locator('#unitReviewTable').evaluate(table =>
    [...table.querySelectorAll('.review-position-row .position-action-cell')].every(cell =>
-    [...cell.querySelectorAll('button')].every(button => button.classList.contains('remove-position') && button.querySelector('svg.nic-delete-icon') && cell.dataset.label === '')))));
+    [...cell.querySelectorAll('button')].every(button => button.classList.contains('remove-position') && button.querySelector('svg.nic-delete-icon') && cell.dataset.label === ''))));
  }
  assert.deepEqual(manualErrors,[]);
 } finally {await manualPage.close();}
