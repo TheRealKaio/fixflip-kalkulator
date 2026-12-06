@@ -66,9 +66,10 @@ try{
   if($claim===false){http_response_code(409);echo '{"smtpDeliveryProbe":true,"ok":false,"stage":"claim-unavailable"}';exit;}
   fclose($claim);
   try {
-   nic_send_message($smtp,$testRecipient,'Neustart ImmoCheck – STRATO-Test',
-    'Das ist die vereinbarte Test-E-Mail von Neustart ImmoCheck. Diese Nachricht enthält keine Abrechnung und keine Anhänge.',
-    null,['fromName'=>'Neustart ImmoCheck','replyTo'=>$testRecipient]);
+   // Match the standard transport, using its configured sender and a generated fixture PDF.
+   nic_send_message($smtp,$testRecipient,'Neustart ImmoCheck – Test Standardversand',
+    'Dies ist eine vereinbarte Test-E-Mail. Die angehängte PDF ist eine synthetische Testabrechnung.',
+    base64_decode('JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA1OTUgODQyXSAvUmVzb3VyY2VzIDw8IC9Gb250IDw8IC9GMSA0IDAgUiA+PiA+PiAvQ29udGVudHMgNSAwIFIgPj4KZW5kb2JqCjQgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iago1IDAgb2JqCjw8IC9MZW5ndGggNzkgPj4Kc3RyZWFtCkJUIC9GMSAxNCBUZiA1MCA3ODAgVGQgKE5ldXN0YXJ0IEltbW9DaGVjayAtIHN5bnRoZXRpc2NoZSBUZXN0YWJyZWNobnVuZykgVGogRVQKZW5kc3RyZWFtCmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDMxMSAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjQ0MAolJUVPRgo=',true));
    echo '{"smtpDeliveryProbe":true,"ok":true,"smtpAccepted":true,"smtpCode":250}';
   }catch(NicSmtpRejected $e){
    echo json_encode(['smtpDeliveryProbe'=>true,'ok'=>false,'stage'=>$e->getMessage()==='SMTP DATA rejected'?'message-rejected':'rejected-before-message','smtpCode'=>$e->getCode(),'enhancedStatus'=>$e->enhancedStatus,'category'=>$e->category]);
@@ -165,7 +166,7 @@ try{
                 print('SMTP delivery probe: '+json.dumps(result,ensure_ascii=False),flush=True)
                 if status != 200 or result.get('smtpAccepted') is not True:
                     raise CheckError('The test mail was not confirmed. No automatic retry.')
-                print('PASS: STRATO SMTP accepted the approved synthetic message without attachments.',flush=True)
+                print('PASS: STRATO SMTP accepted the approved standard-transport message with the synthetic PDF.',flush=True)
         finally:
             if existing(sftp,endpoint) is not None:
                 if read_regular(sftp,endpoint,50000)!=code:
