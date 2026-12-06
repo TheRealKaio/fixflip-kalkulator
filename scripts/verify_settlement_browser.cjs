@@ -840,6 +840,25 @@ for (const [width, height] of [[1440,900], [768,900], [690,390], [320,740], [390
   const navigation = await (mobilePortrait ? settingsMenu : settingsTabs).boundingBox();
   assert.equal(bounds.y - navigation.y - navigation.height, 16);
   assert.ok(Math.abs(before.height-(await settings.boundingBox()).height)<1,'Settings height changed at '+width);
+  if (id === 'mailkonfiguration') {
+   // Measure the actual settings layout without requiring a live OAuth provider.
+   const layout=await card.locator('.mail-provider-actions').evaluate(root=>{
+    const account=root.closest('[data-account]'),label=root.querySelector('label'),button=root.querySelector('button');
+    const states=[account.hidden,label.hidden,button.hidden];
+    try{
+     account.hidden=false;label.hidden=false;button.hidden=false;
+     const rect=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width}};
+     return {root:rect(root),select:rect(root.querySelector('select')),button:rect(button)};
+    }finally{[account.hidden,label.hidden,button.hidden]=states;}
+   });
+   if(mobilePortrait){
+    assert(layout.button.y-layout.select.bottom>=11,'OAuth button portrait spacing');
+    assert(Math.abs(layout.button.width-layout.root.width)<1,'OAuth button portrait full width');
+   }else{
+    assert(layout.button.x-layout.select.right>=11,'OAuth button horizontal spacing');
+    assert(Math.abs(layout.button.bottom-layout.select.bottom)<2,'OAuth button aligned with dropdown');
+   }
+  }
   if (id === 'schluessel') {
    const objectSelect = settings.locator('#keyObjectSelect');
    const select = await objectSelect.boundingBox();

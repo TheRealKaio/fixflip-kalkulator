@@ -7278,7 +7278,7 @@ ${form.elements.fromName.value}`;
       <p class="muted export-status" role="status"></p>
     </div>`;
     const mailPage=document.createElement('section');mailPage.className='page';mailPage.id='mailkonfiguration';
-    mailPage.innerHTML='<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><div class="field full" data-central><span>Zentraler E-Mail-Versand</span><p class="mini">Standardversand über ImmoCheck (Strato).</p></div><div class="field full" data-account><span>Eigenes E-Mail-Konto (OAuth)</span><p data-status role="status"></p><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect> E-Mail-Konto verbinden</button><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>';
+    mailPage.innerHTML='<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><div class="field full" data-central><span>Zentraler E-Mail-Versand</span><p class="mini">Standardversand über ImmoCheck (Strato).</p></div><div class="field full" data-account><span>Eigenes E-Mail-Konto (OAuth)</span><p data-status role="status"></p><div class="mail-provider-actions"><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect>E-Mail-Konto verbinden</button></div><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>';
     let mailGeneration=0;
     function mailSettingsVisible(){return !settlementMailMethodHidden('central')||!settlementMailMethodHidden('account');}
     function mailSettingsAllowed(method){const rules=window.NICSettings?.current?.access?.mail||{};return !settlementMailMethodHidden(method)&&!!window.NICAccess?.user?.id&&rules.module!=='hidden'&&rules[method]!=='hidden'&&settlementAccess('share')==='all';}
@@ -7427,6 +7427,16 @@ ${form.elements.fromName.value}`;
       :is(.settings-dialog,.letter-preview-dialog)[open]{display:flex;flex-direction:column}
       .settings-dialog > .entry-heading,.settings-dialog > .settings-tabs{flex:none}
       .settings-body{flex:1 1 auto;min-height:0;overflow:auto;scrollbar-gutter:stable}
+      #mailkonfiguration .mail-provider-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;min-width:0}
+      #mailkonfiguration .mail-provider-actions > .field{min-width:0;margin:0}
+      #mailkonfiguration .mail-provider-actions select{width:100%;min-width:0;max-width:100%}
+      #mailkonfiguration .mail-provider-actions > .btn{min-height:46px;max-width:100%;margin:0;white-space:normal}
+      #mailkonfiguration .mail-provider-actions > [hidden]{display:none!important}
+      #mailkonfiguration .mail-provider-actions:has(> .field[hidden]){grid-template-columns:minmax(0,1fr)}
+      @media(max-width:700px) and (orientation:portrait){
+        #mailkonfiguration .mail-provider-actions{grid-template-columns:minmax(0,1fr)}
+        #mailkonfiguration .mail-provider-actions > .btn{width:100%;min-height:var(--nic-field-height,46px)}
+      }
       .settings-dialog.settings-measuring .settings-body{flex:0 0 auto;overflow:visible}
       :is(.settings-dialog,.letter-preview-dialog)::backdrop{background:rgba(15,23,42,.35)}
       .settings-dialog .entry-heading h2{margin:0}
