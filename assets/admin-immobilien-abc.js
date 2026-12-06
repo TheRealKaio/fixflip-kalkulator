@@ -32,7 +32,7 @@ function render(openId='',focus=false){
   const title=node('strong','',row.term||'Neuer Begriff');
   const topic=node('small','',row.category||'Themengebiet eintragen');
   labels.append(title,topic);
-  const remove=node('button','nic-abc-admin-remove','×');
+  const remove=node('button','nic-abc-admin-remove');remove.innerHTML='<svg class="nic-delete-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg>';
   remove.type='button';remove.title='Begriff löschen';remove.setAttribute('aria-label',(row.term||'Neuen Begriff')+' löschen');
   remove.addEventListener('click',event=>{
    event.preventDefault();event.stopPropagation();

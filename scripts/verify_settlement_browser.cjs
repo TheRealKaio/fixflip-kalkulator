@@ -1300,6 +1300,10 @@ try {
  assert.equal(await extraRow.locator('.review-base').inputValue(),'1');
  assert.equal(await extraRow.locator('.review-share').inputValue(),'1');
  assert.equal(await extraRow.locator('.review-result').inputValue(),'1.000,00');
+ manualPage.once('dialog',dialog=>dialog.dismiss());
+ await extraRow.locator('.remove-position').click();
+ assert.equal(await extraRow.count(),1,'Cancel keeps position');
+ manualPage.once('dialog',dialog=>dialog.accept());
  await extraRow.locator('.remove-position').click();
  await manualPage.setViewportSize({width:1280,height:720});
 
@@ -1310,6 +1314,7 @@ try {
  await heating.locator('.review-money').fill('1000');
  assert.equal(await heating.locator('.review-result').inputValue(),'100,00');
  const removed=await rowByPosition('Gartenpflege');
+ manualPage.once('dialog',dialog=>dialog.accept());
  await removed.locator('.remove-position').click();
  await manualPage.locator('.wizard-step').nth(1).click();
  await manualPage.locator('#billingUnitArea').evaluate(el=>{
@@ -1383,6 +1388,8 @@ try {
   return Boolean(summary.textContent) && Math.abs(textRight(summary) - textRight(total)) <= 1;
  })));
  await group.click();
+ await manualPage.setViewportSize({width:820,height:1180});
+ assert.deepEqual(await verifyPositionLayout(false), expectedLayout);
  await manualPage.setViewportSize({width:390,height:844});
  assert.deepEqual(await verifyPositionLayout(true), expectedLayout);
  // The position action column contains only the original delete action.
@@ -1391,7 +1398,7 @@ try {
   assert.equal(await manualPage.locator('#unitReviewTable .position-scope').count(),0);
   assert(await manualPage.locator('#unitReviewTable').evaluate(table =>
    [...table.querySelectorAll('.review-position-row .position-action-cell')].every(cell =>
-    [...cell.querySelectorAll('button')].every(button => button.classList.contains('remove-position')))));
+    [...cell.querySelectorAll('button')].every(button => button.classList.contains('remove-position') && button.querySelector('svg.nic-delete-icon') && cell.dataset.label === '')))));
  }
  assert.deepEqual(manualErrors,[]);
 } finally {await manualPage.close();}

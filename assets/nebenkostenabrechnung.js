@@ -1,5 +1,6 @@
 (() => {
   'use strict';
+  const deleteIcon = '<svg class="nic-delete-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg>';
   function createPrivateSettlementStore(transport,owner,onStatus){
     let values=Object.create(null),revision=0,dirty=false,writing=null,failed=null,closed=false;
     const notify=()=>onStatus(failed?'error':dirty||writing?'pending':'saved',failed);
@@ -856,7 +857,7 @@ Mit freundlichen Grüßen
     }
     function makePositionRow(sectionId,label,canRemove=true){
      const tr=document.createElement('tr');tr.className='review-position-row';tr.dataset.category=sectionId;
-     const removeButton=canRemove?'<button class="remove-position" type="button" aria-label="Position löschen" title="Position löschen">×</button>':'';
+     const removeButton=canRemove?'<button class="remove-position" type="button" aria-label="Position löschen" title="Position löschen">'+deleteIcon+'</button>':'';
      tr.innerHTML='<td><input class="review-input review-position" aria-label="Position" value="'+label.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')+'"></td><td><select class="review-input review-key" aria-label="Verteilerschlüssel"><option value="Objektvorgabe" selected>Objektvorgabe</option></select></td><td><input class="review-input review-money" aria-label="Gesamtbetrag" inputmode="decimal"></td><td><input class="review-input review-base" aria-label="Gesamtverteiler" inputmode="decimal"></td><td><input class="review-input review-share" aria-label="Ihr Anteil" inputmode="decimal"></td><td><input class="review-input review-result" aria-label="Ihr Betrag" inputmode="decimal"></td><td class="position-action-cell">'+removeButton+'</td>';
      const input=tr.querySelector('.review-position');
      const suggestions = createPositionSuggestions(input, standardSections.find(section => section.id === sectionId).positions);
@@ -903,7 +904,7 @@ Mit freundlichen Grüßen
      noteGroup.append(noteToggle,noteField);
      for (const cell of tr.cells) {
       const control = cell.firstElementChild;
-      cell.dataset.label = control?.getAttribute('aria-label') || control?.querySelector('.review-position')?.getAttribute('aria-label') || '';
+      cell.dataset.label = cell.classList.contains('position-action-cell') ? '' : control?.getAttribute('aria-label') || control?.querySelector('.review-position')?.getAttribute('aria-label') || '';
       if (control?.matches('.review-money,.review-result')) {
        const money = document.createElement('div');
        money.className = 'position-money-field';
@@ -1146,7 +1147,7 @@ Mit freundlichen Grüßen
      const sectionToggle=event.target.closest('[data-toggle-position-section]');
      if(sectionToggle){setPositionSectionExpanded(sectionToggle.dataset.togglePositionSection,sectionToggle.getAttribute('aria-expanded')!=='true');return}
      const removeButton=event.target.closest('.remove-position');
-     if(removeButton){invalidateWizardSteps(2);removeButton.closest('.review-position-row')?.remove();updateSubtotals();return}
+     if(removeButton){if(!window.confirm('Diese Kostenposition wirklich löschen?'))return;invalidateWizardSteps(2);removeButton.closest('.review-position-row')?.remove();updateSubtotals();return}
      const button=event.target.closest('[data-add-position]');if(!button)return;
      const sectionId=button.dataset.addPosition;
      setPositionSectionExpanded(sectionId,true);
@@ -3240,7 +3241,7 @@ ${form.elements.fromName.value}`;
       label.append(name, input);
       row.append(label);
      }
-     const remove = action('×', () => {
+     const remove = action('', () => {
       if (!window.confirm('Diese Mietkonditionen entfernen?')) return;
       row.remove();
       if (!rentHistory.childElementCount) addRentPeriod();
@@ -3248,6 +3249,7 @@ ${form.elements.fromName.value}`;
       addPeriod.focus();
      });
      remove.className = 'contact-delete rent-period-delete';
+     remove.innerHTML=deleteIcon;
      remove.setAttribute('aria-label', 'Mietkonditionen entfernen');
      remove.title = 'Mietkonditionen entfernen';
      row.append(remove);
@@ -3521,6 +3523,7 @@ ${form.elements.fromName.value}`;
     let observedPositionWidth=-1;
     const positionObserver = new ResizeObserver(entries=>{const width=Math.round(entries[0].contentRect.width);if(width===observedPositionWidth)return;observedPositionWidth=width;schedulePositionLayout();});
     positionObserver.observe(positionWrap);
+    window.matchMedia('(max-width: 700px)').addEventListener('change',schedulePositionLayout);
     document.fonts?.ready.then(schedulePositionLayout);
     function schedulePositionLayout() {
      if (!positionLayoutFrame) positionLayoutFrame = requestAnimationFrame(layoutPositionColumns);
@@ -3579,14 +3582,15 @@ ${form.elements.fromName.value}`;
       widestNumberField = Math.max(widestNumberField, fieldWidth);
       widths[index] = Math.max(widths[index], fieldWidth + 12);
      }
-     const spare = width - widths.reduce((sum, track) => sum + track, 0);
-     const wasStacked=positionTable.classList.contains('position-table-stacked');
-     const stacked = width <= 720 || spare < (wasStacked?32:0);
+     const spare = Math.max(0,width - widths.reduce((sum, track) => sum + track, 0));
+     // Only phone-sized viewports use cards. Wider screens keep all seven table columns.
+     const stacked = window.matchMedia('(max-width: 700px)').matches;
      positionTable.classList.toggle('position-table-stacked', stacked);
      positionTable.style.setProperty('--position-card-field-width', widestNumberField + 12 + 'px');
-     if (stacked) return;
+     if (stacked) { positionTable.style.removeProperty('min-width'); return; }
      widths[2] += Math.ceil(spare / 2);
      widths[5] += Math.floor(spare / 2);
+     positionTable.style.minWidth = widths.reduce((sum,track)=>sum+track,0)+'px';
      positionColumns.forEach((column, index) => { column.style.width = widths[index] + 'px'; });
      positionTable.style.setProperty('--position-column-tracks', widths.map(track => track + 'px').join(' '));
     }
@@ -3842,7 +3846,7 @@ ${form.elements.fromName.value}`;
       const mapKey=section.id+'|'+normalizedLabel(label);objectKeyFields.set(mapKey,select);defaultObjectKeys.set(mapKey,select.value);mappingSources.set(mapKey,source);
       select.addEventListener('change',()=>{mappingTouched.add(mapKey);source.textContent='Manuell · noch nicht gespeichert';});
       if(customPositions.some(item=>item.category===section.id&&item.label===label)){
-       const remove=action('×',()=>removeCustomPosition(section,label,field,mapKey));
+       const remove=action('',()=>removeCustomPosition(section,label,field,mapKey));remove.innerHTML=deleteIcon;
        remove.className='contact-delete custom-position-remove';
        remove.setAttribute('aria-label','Kostenposition '+label+' löschen');remove.title='Kostenposition löschen';
        inputRow.append(remove);
@@ -4097,7 +4101,7 @@ ${form.elements.fromName.value}`;
     objectAllocationButton.hidden = true;
     byId('saveProperty').before(objectAllocationButton);
     function recordRemoveButton(name,callback){
-     const button=action('×',callback);button.className='contact-delete';button.setAttribute('aria-label',name+' löschen');button.title=name+' löschen';return button;
+     const button=action('',callback);button.innerHTML=deleteIcon;button.className='contact-delete';button.setAttribute('aria-label',name+' löschen');button.title=name+' löschen';return button;
     }
     function deleteObject(id){
      const o=savedObjects.find(x=>x.id===id);if(!o)return;
@@ -6875,7 +6879,7 @@ ${form.elements.fromName.value}`;
     logoPage.innerHTML = `<article class="card">
       <h3>Logo</h3>
       <p>JPG, PNG oder SVG bis 5 MB. Das Logo wird proportional angepasst.</p>
-      <div class="settings-logo-preview" hidden><button type="button" class="settings-logo-zoom" aria-label="Logo vergrößern" aria-expanded="false"><img class="letter-logo settings-logo-image" alt="Gespeichertes Logo" hidden></button><span class="settings-logo-tooltip" aria-hidden="true"></span><button type="button" class="settings-logo-remove" aria-label="Gespeichertes Logo löschen" title="Logo löschen">×</button></div>
+      <div class="settings-logo-preview" hidden><button type="button" class="settings-logo-zoom" aria-label="Logo vergrößern" aria-expanded="false"><img class="letter-logo settings-logo-image" alt="Gespeichertes Logo" hidden></button><span class="settings-logo-tooltip" aria-hidden="true"></span><button type="button" class="settings-logo-remove" aria-label="Gespeichertes Logo löschen" title="Logo löschen">${deleteIcon}</button></div>
       <input type="file" accept=".jpg,.jpeg,.png,.svg" hidden>
       <button type="button" class="btn settlement-highlight">Logo hochladen und speichern</button>
       <p role="status"></p>
@@ -7017,7 +7021,7 @@ ${form.elements.fromName.value}`;
     const removeLogo = document.createElement('button');
     removeLogo.type = 'button';
     removeLogo.className = 'letter-logo-remove';
-    removeLogo.textContent = '×';
+    removeLogo.innerHTML = deleteIcon;
     removeLogo.setAttribute('aria-label', 'Logo aus Vorlage entfernen');
     removeLogo.hidden = true;
     editor.parentElement.style.position = 'relative';
@@ -7043,7 +7047,8 @@ ${form.elements.fromName.value}`;
       if (event.relatedTarget !== hoveredLogo) showLogoRemove(null);
     });
     removeLogo.addEventListener('click', () => {
-      hoveredLogo?.remove(); selectLogo(null); showLogoRemove(null); lastRange = null;
+      if(!hoveredLogo||!window.confirm('Logo aus Vorlage entfernen?'))return;
+      hoveredLogo.remove(); selectLogo(null); showLogoRemove(null); lastRange = null;
       status.textContent = '';
     });
     const logoCommands = {justifyLeft:'left', justifyCenter:'center', justifyRight:'right'};
@@ -7655,6 +7660,7 @@ ${form.elements.fromName.value}`;
       .billing-contact-group > .billing-contact-fields{margin:0}
       .billing-contact-group:nth-child(2) .billing-contact-fields > div:first-child{grid-column:1/-1}
       #abrechnung .wizard-panel[data-panel="2"] .position-table-wrap{overflow:visible;max-height:none;container-type:inline-size}
+      @media(min-width:701px){#abrechnung .wizard-panel[data-panel="2"] .position-table-wrap{overflow-x:auto;max-height:none}}
       .position-table{min-width:0;table-layout:fixed;--position-euro-width:1.35em}
       .position-table th{white-space:nowrap;font-size:var(--nic-subtext-font-size,14px)}
       .position-table .group-row td{padding:0;background:#fff;border:0;box-shadow:inset 0 0 0 1px var(--nic-border);border-radius:12px;overflow:hidden}
@@ -7707,6 +7713,7 @@ ${form.elements.fromName.value}`;
       #positionReviewStatus:empty{display:none}
       #unitReviewTable .review-position-row .remove-position{display:inline-flex;align-items:center;justify-content:center;vertical-align:top;width:32px;height:var(--nic-review-field-height);padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--nic-red);font-size:1.3em;line-height:1;cursor:pointer}
       #unitReviewTable .review-position-row .remove-position:is(:hover,:active){border:0;background:transparent;box-shadow:none;transform:none;filter:none}
+      .nic-delete-icon{display:inline-block;width:22px;height:22px;vertical-align:middle;flex:none;color:#b42318}
       .position-money-field{position:relative;min-width:0}
       .position-money-field::after{content:'€';position:absolute;inset-inline-end:9px;top:calc(var(--nic-review-field-height) / 2);transform:translateY(-50%);color:var(--nic-muted);pointer-events:none;font-size:var(--nic-subtext-font-size,14px);font-variant-numeric:tabular-nums}
       .position-money-field .review-input{padding-inline-end:calc(8px + var(--position-euro-width));text-align:right}
@@ -7767,7 +7774,7 @@ ${form.elements.fromName.value}`;
       }
       .position-table-stacked .review-position-row td{min-width:0;border:0}
       .position-table-stacked .review-position-row td:first-child{grid-column:1/-1}
-      .position-table-stacked .review-position-row td:not(:empty)::before{content:attr(data-label);display:block;color:var(--nic-muted);overflow-wrap:anywhere}
+      .position-table-stacked .review-position-row td:not(:empty):not(.position-action-cell)::before{content:attr(data-label);display:block;color:var(--nic-muted);overflow-wrap:anywhere}
       .position-table-stacked :is(.subtotal-total,.subtotal-share,.grand-total,.grand-share,.section-summary-total,.section-summary-share){
         display:flex;justify-content:space-between;gap:8px;text-align:right;
       }
