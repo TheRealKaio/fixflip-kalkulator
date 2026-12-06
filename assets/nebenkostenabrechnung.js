@@ -536,6 +536,10 @@ Mit freundlichen Grüßen
   function settlementAccess(action) {
     return settlementAccessDecision(window.NICSettings?.current,action,Boolean(window.NICAccess?.user));
   }
+    function settlementMailMethodHidden(method){
+     const rules=window.NICSettings?.current?.access?.mail;
+     return settlementAccess('share')==='hidden'||rules?.module==='hidden'||rules?.[method]==='hidden';
+    }
   function permitSettlement(action, notify=true) {
     const decision=settlementAccess(action);
     if(decision==='all')return true;
@@ -2720,10 +2724,6 @@ ${form.elements.fromName.value}`;
       dialog.showModal();
      });
     }
-    function settlementMailMethodHidden(method){
-     const rules=window.NICSettings?.current?.access?.mail;
-     return settlementAccess('share')==='hidden'||rules?.module==='hidden'||rules?.[method]==='hidden';
-    }
     async function sendArchivedSettlement(record,redraw) {
      if(!permitSettlement('share'))return;
      if(settlementSending.has(record.id))return;
@@ -2806,7 +2806,7 @@ ${form.elements.fromName.value}`;
      const leases=savedLeases.filter(lease=>lease.unitId===unit.id);
      const keys=leases.map(settlementPaymentKey);
      return {fields:Object.fromEntries(draftFields.filter(field=>field.closest('#abrechnung')).map(field=>[field.id,field.value])),
-      rows:saved.rows,references:saved.references,manualTemplatePrepared,
+      rows:saved.rows,references:saved.references,ocrVerification:saved.ocrImportAudit?.verification||null,manualTemplatePrepared,
       payments:Object.fromEntries(keys.filter(key=>Object.hasOwn(settlementPayments,key)).map(key=>[key,settlementPayments[key]])),
       master:JSON.stringify([savedObjects.find(o=>o.id===unit.objectId),unit,leases])};
     }
@@ -4461,20 +4461,25 @@ ${form.elements.fromName.value}`;
       let at=0,top='',merges=[],styles=[],idx=[];
       groups.forEach(([name,count,color],g)=>{top+=cell(name,at,1,g+1);if(count>1)merges.push('<mergeCell ref="'+xCol(at)+'1:'+xCol(at+count-1)+'1"/>');for(let i=0;i<count;i++)idx.push(g+1);at+=count;styles.push(color);});
       const sheet='<worksheet xmlns="'+ns+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+headers.map((h,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+Math.max(18,h.length+4)+'" customWidth="1"/>').join('')+'</cols><sheetData><row r="1">'+top+'</row><row r="2">'+headers.map((h,i)=>cell(h,i,2,idx[i])).join('')+'</row>'+data.map((row,j)=>'<row r="'+(j+3)+'">'+row.map((v,i)=>cell(v,i,j+3)).join('')+'</row>').join('')+'</sheetData><autoFilter ref="A2:'+xCol(headers.length-1)+Math.max(3,data.length+2)+'"/><mergeCells count="'+merges.length+'">'+merges.join('')+'</mergeCells></worksheet>';
-      const extraSheet = extra && '<worksheet xmlns="'+ns+'"><cols>'+extra.headers.map((header,i)=>
-       '<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+Math.max(20,header.length+4)+'" customWidth="1"/>').join('')+
-       '</cols><sheetData><row r="1">'+extra.headers.map((header,i)=>cell(header,i,1,1)).join('')+'</row>'+
-       extra.rows.map((row,j)=>'<row r="'+(j+2)+'">'+row.map((value,i)=>cell(value,i,j+2)).join('')+'</row>').join('')+
-       '</sheetData><autoFilter ref="A1:'+xCol(extra.headers.length-1)+Math.max(1,extra.rows.length+1)+'"/></worksheet>';
+      const extras=extra?(Array.isArray(extra)?extra:[extra]):[];
+      const extraSheet=tab=>'<worksheet xmlns="'+ns+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+tab.headers.map((header,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+Math.min(55,Math.max(20,header.length+4))+'" customWidth="1"/>').join('')+'</cols><sheetData><row r="1">'+tab.headers.map((header,i)=>cell(header,i,1,1)).join('')+'</row>'+tab.rows.map((row,j)=>'<row r="'+(j+2)+'">'+row.map((value,i)=>cell(value,i,j+2)).join('')+'</row>').join('')+'</sheetData><autoFilter ref="A1:'+xCol(tab.headers.length-1)+Math.max(1,tab.rows.length+1)+'"/></worksheet>';
       const guide='<worksheet xmlns="'+ns+'"><cols><col min="1" max="1" width="100" customWidth="1"/></cols><sheetData>'+instructions.map((v,i)=>'<row r="'+(i+1)+'">'+cell(v,0,i+1,i===0?1:0)+'</row>').join('')+'</sheetData></worksheet>';
       const style='<styleSheet xmlns="'+ns+'"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="'+(styles.length+2)+'"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'+styles.map(v=>'<fill><patternFill patternType="solid"><fgColor rgb="FF'+v+'"/><bgColor indexed="64"/></patternFill></fill>').join('')+'</fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="'+(styles.length+1)+'"><xf fontId="0" fillId="0" borderId="0" xfId="0"/>'+styles.map((v,i)=>'<xf fontId="1" fillId="'+(i+2)+'" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>').join('')+'</cellXfs></styleSheet>';
-      const blob=xZip({'[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>','_rels/.rels':'<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>','xl/workbook.xml':'<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><sheets><sheet name="Daten" sheetId="1" r:id="rId1"/><sheet name="'+xEsc(extra?.name ?? 'Anleitung')+'" sheetId="2" r:id="rId2"/></sheets></workbook>','xl/_rels/workbook.xml.rels':'<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+rel+'/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="'+rel+'/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>','xl/styles.xml':style,'xl/worksheets/sheet1.xml':sheet,'xl/worksheets/sheet2.xml':extraSheet ?? guide});
+      const tabs=[{name:'Daten',xml:sheet},...(extras.length?extras.map(tab=>({name:tab.name,xml:extraSheet(tab)})):[{name:'Anleitung',xml:guide}])];
+      const worksheetType='application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml';
+      const entries={'[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+tabs.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="'+worksheetType+'"/>').join('')+'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+       '_rels/.rels':'<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+       'xl/workbook.xml':'<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><sheets>'+tabs.map((tab,i)=>'<sheet name="'+xEsc(tab.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>',
+       'xl/_rels/workbook.xml.rels':'<Relationships xmlns="'+pkg+'">'+tabs.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+rel+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(tabs.length+1)+'" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>','xl/styles.xml':style};
+      tabs.forEach((tab,i)=>{entries['xl/worksheets/sheet'+(i+1)+'.xml']=tab.xml;});
+      const blob=xZip(entries);
       const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     }
     function exportNumber(value, localized = false) {
      const text = String(value ?? '').trim();
      if (!text || text === 'Offen') return '';
-     const number = localized || text.includes(',') ? parseGermanNumber(text) : Number(text);
+     const cleaned=text.replace(/\s*€$/,'');
+     const number = localized || text.includes(',') ? (validReviewNumber(cleaned)?parseGermanNumber(cleaned):NaN) : Number(cleaned);
      return Number.isFinite(number) ? number : text;
     }
     function exportAddress(value) {
@@ -4520,40 +4525,82 @@ ${form.elements.fromName.value}`;
      return true;
     }
     function exportSettlementData() {
-     const records = JSON.parse(settlementStorage.getItem(archiveKey) || '[]');
-     if (!records.length) return false;
-     const details = [];
-     const rows = orderedArchive(records).map((record, index) => {
-      const key = index + 1;
-      const report = record.report ? restoreReportNode(record.report) : null;
-      const totals = report?.querySelector('.settlement-totals');
-      const readTotals = !record.leaseId || !totals ? [] : [...totals.querySelectorAll('dd')].map(node => exportNumber(node.textContent, true));
-      const [cost, advance] = readTotals;
-      const balance = typeof cost === 'number' && typeof advance === 'number' ? (Math.round(advance * 100) - Math.round(cost * 100)) / 100 : '';
-      let part = '';
-      for (const element of report?.querySelector('.tenant-content')?.children ?? []) {
-       if (element.matches('p') && element.textContent.includes('Abrechnungszeitraum:')) part = element.textContent;
-       if (!element.matches('table')) continue;
-       for (const row of element.querySelectorAll('tbody tr:not(.total)')) {
-        const [position, note, allocation, total, base, share, amount] = [...row.cells].map(cell => cell.textContent);
-        details.push([key, part, element.previousElementSibling?.textContent, position, note, allocation,
-         ...[total, base, share, amount].map(value => exportNumber(value, true))]);
+     const records=JSON.parse(settlementStorage.getItem(archiveKey)||'[]');
+     const draft=JSON.parse(settlementStorage.getItem(storageKey)||'{}');
+     const hasDraft=Object.entries(draft.fields||{}).some(([k,v])=>['wizardYear','objectName','reviewUnit'].includes(k)&&String(v||'').trim())||(draft.rows||[]).some(row=>row[1]?.slice(2).some(v=>String(v||'').trim()));
+     if(!records.length&&!hasDraft)return false;
+     const details=[],distribution=[],periods=[],payments=[],meters=[],results=[],checks=[],history=[],inputs=[],rows=[];
+     const money=v=>exportNumber(v,true), date=v=>Number.isFinite(v)?segmentDate(v):'';
+     const safeJson=(v,fallback)=>{try{return typeof v==='string'?JSON.parse(v):v??fallback;}catch{return fallback;}};
+     function addRecord(record,versionLabel){
+      const link=[rows.length+1,record.id||'Entwurf',record.version??0];
+      const report=record.report?restoreReportNode(record.report):null;
+      const edit=record.editData||{},master=safeJson(edit.master,[]),leases=Array.isArray(master?.[2])?master[2]:[];
+      const role=record.leaseId?'Mieter/in':versionLabel==='Entwurf'?'Entwurf':'Vermieter/in';
+      let part='',section=0,summary=[];
+      for(const element of report?.querySelector('.tenant-content')?.children||[]){
+       if(element.matches('p')&&element.textContent.includes('Abrechnungszeitraum:')){part=element.textContent;section++;}
+       if(element.matches('.settlement-totals')){
+        const [cost,advance]=Array.from(element.querySelectorAll('dd'),n=>money(n.textContent));
+        const balance=typeof cost==='number'&&typeof advance==='number'?Math.round((advance-cost)*100)/100:'';
+        results.push([...link,section,part,cost,advance,balance]);summary.push({cost,advance,balance});
+       }
+       if(element.matches('.settlement-distribution')){
+        const labels=Array.from(element.querySelectorAll('dt'),n=>n.textContent);
+        Array.from(element.querySelectorAll('dd')).forEach((n,i)=>distribution.push([...link,section,part,labels[i],money(n.textContent)]));
+       }
+       if(element.matches('table'))for(const row of element.querySelectorAll('tbody tr:not(.total)')){
+        const values=Array.from(row.cells,n=>n.textContent);
+        if(values.length!==7){history.push([...link,versionLabel,'Abweichende historische Tabellenstruktur',record.savedAt,record.sentAt]);continue;}
+        const [position,note,allocation,total,base,share,amount]=values;
+        details.push([...link,section,part,element.previousElementSibling?.textContent,position,note,allocation,...[total,base,share,amount].map(money)]);
        }
       }
-      const role = record.leaseId ? 'Mieter/in' : 'Vermieter/in';
-      return [key, record.objectId, record.objectName, record.unitId, record.unit, exportNumber(record.year), role,
-       record.tenantName, record.periodStart, record.periodEnd, settlementStatus(record), record.savedAt, record.sentAt, cost, advance, balance];
-     });
-     const headers = ['Nr.', 'Objektkennung', 'Objektbezeichnung', 'Einheitenkennung', 'Wohnungseinheit', 'Abrechnungsjahr',
-      'Rolle', 'Name', 'Zeitraum von', 'Zeitraum bis', 'Status', 'Gespeichert am', 'Versendet am',
-      'Gesamtkosten (€)', 'Vorauszahlung (€)', 'Saldo (€)'];
-     const groups = [['Objekt und Einheit', 5, '344B65'], ['Abrechnung', 8, '28715B'], ['Beträge', 3, '946516']];
-     downloadWorkbook('ImmoCheck_Mieterabrechnungsdaten.xlsx', headers, groups, rows, [], {
-      name: 'Kostenpositionen',
-      headers: ['Abrechnungs-Nr.', 'Abrechnungsabschnitt', 'Kostengruppe', 'Position', 'Hinweis', 'Schlüssel',
-       'Gesamtkosten (€)', 'Gesamtanteil', 'Ihr Anteil', 'Ihr Betrag (€)'],
-      rows: details
-     });
+      for(const lease of (record.leaseId?leases.filter(l=>l.id===record.leaseId):leases)){
+       const from=Math.max(dateDay(record.periodStart),dateDay(lease.start)),to=Math.min(dateDay(record.periodEnd),lease.end?dateDay(lease.end):dateDay(record.periodEnd));
+       if(Number.isFinite(from)&&Number.isFinite(to)&&to>=from&&to-from<=3660){
+        const proposed=scheduledAdvanceCents(lease,from,to),stored=edit.payments?.[JSON.stringify([lease.id,record.periodStart,record.periodEnd])];
+        const actual=stored!==undefined&&stored!==''?money(stored):'';
+        payments.push([...link,lease.id,String(lease.tenantId),date(from),date(to),proposed===null?'':proposed/100,actual,typeof actual==='number'&&proposed!==null?Math.round((actual-proposed/100)*100)/100:'']);
+       }
+       for(const term of lease.periods||[])periods.push([...link,lease.id,String(lease.tenantId),lease.start,lease.end,term.validFrom,...[term.coldRent,term.operatingCosts,term.heatingCosts].map(v=>exportNumber(v))]);
+      }
+      for(const [i,row] of (edit.rows||[]).entries()){
+       const [block,values,flags,timing]=row;if(!Array.isArray(values)||!values.slice(2).some(v=>String(v??'').trim()))continue;
+       const [name,allocation,total,base,share,amount]=values,meta=timing||{},ocr=meta.ocrValues||{};
+       inputs.push([...link,i+1,block,name,allocation,meta.note,...[total,base,share,amount].map(money),meta.basis,meta.method,meta.externalTarget,(flags||[]).join(', '),ocr.sourceKey,ocr.scoped?'Ja':'',...['total','base','part','share'].map(k=>money(ocr[k]))]);
+       for(const [segment,value] of Object.entries(meta.meter||{})){
+        const ids=safeJson(segment,[]);meters.push([...link,i+1,name,ids[0],ids[1],date(ids[2]),date(ids[3]),money(value)]);
+       }
+      }
+      for(const [block,values] of Object.entries(edit.references||{}))if(Array.isArray(values))checks.push([...link,block,money(values[0]),money(values[1]),'Gespeicherte Belegreferenz']);
+      for(const [block,values] of Object.entries(edit.ocrVerification?.references||{}))if(Array.isArray(values))checks.push([...link,block,money(values[0]),money(values[1]),'OCR-Referenz']);
+      for(const issue of edit.ocrVerification?.issues||[])checks.push([...link,'','','',String(issue)]);
+      const totals=record.leaseId&&summary.length===1?summary[0]:{};
+      history.push([...link,versionLabel,report?'Bericht vorhanden':edit.rows?.length?'Eingabedaten vorhanden; kein Bericht':'Keine strukturierten Details gespeichert',record.savedAt,record.sentAt]);
+      rows.push([...link,record.objectId,record.objectName,record.unitId,record.unit,exportNumber(record.year),role,record.tenantName,record.leaseId,record.tenantId,record.periodStart,record.periodEnd,versionLabel==='Historie'?'Historie · '+settlementStatus(record):versionLabel==='Entwurf'?'Entwurf':settlementStatus(record),record.savedAt,record.sentAt,totals.cost,totals.advance,totals.balance]);
+     }
+     for(const record of orderedArchive(records)){
+      addRecord(record,'Aktuell');
+      for(const previous of record.history||[])addRecord({...previous,id:previous.id||record.id},'Historie');
+     }
+     if(hasDraft){
+      const f=draft.fields||{},object=(draft.objects||[]).find(o=>o.fields?.propertyName===f.objectName),unit=(draft.units||[]).find(u=>u.objectId===object?.id&&u.name===f.reviewUnit);
+      addRecord({id:'Entwurf',objectId:object?.id,unitId:unit?.id,objectName:f.objectName,unit:f.reviewUnit,year:f.wizardYear,periodStart:f.wizardFrom,periodEnd:f.wizardTo,editData:{rows:draft.rows,references:draft.references,ocrVerification:draft.ocrImportAudit?.verification,payments:draft.settlementPayments,master:[object,unit,(draft.leases||[]).filter(l=>l.unitId===unit?.id)]}},'Entwurf');
+     }
+     const keys=['Nr.','Abrechnungs-ID','Version'],tab=(name,headers,rows)=>({name,headers:[...keys,...headers],rows});
+     downloadWorkbook('ImmoCheck_Mieterabrechnungsdaten.xlsx',[...keys,'Objektkennung','Objektbezeichnung','Einheitenkennung','Einheit','Abrechnungsjahr','Rolle','Name','Mietverhältnis-ID','Kontaktkennung','Zeitraum von','Zeitraum bis','Status','Gespeichert am','Versendet am','Gesamtkosten (€)','Vorauszahlung (€)','Saldo (€)'],
+      [['Identifikation',3,'344B65'],['Objekt und Einheit',4,'25638B'],['Abrechnung',10,'28715B'],['Beträge',3,'946516']],rows,[],[
+      tab('Kostenpositionen',['Abschnitt-Nr.','Abrechnungsabschnitt','Kostengruppe','Position','Hinweis','Schlüssel','Gesamtkosten (€)','Gesamtanteil','Ihr Anteil','Ihr Betrag (€)'],details),
+      tab('Verteilerschlüssel',['Abschnitt-Nr.','Abrechnungsabschnitt','Bezugsgröße','Wert'],distribution),
+      tab('Zeitliche Verteilung',['Mietverhältnis-ID','Kontaktkennung','Mietbeginn','Mietende','Gültig ab','Kaltmiete (€)','BK monatlich (€)','HK monatlich (€)'],periods),
+      tab('Vorauszahlungen',['Mietverhältnis-ID','Kontaktkennung','Von','Bis','Soll (€)','Manuell erfasst (€)','Abweichung (€)'],payments),
+      tab('Verbrauchsdaten',['Positions-Nr.','Position','Einheiten-ID','Mietverhältnis-ID','Von','Bis','Verbrauch'],meters),
+      tab('Abrechnungsergebnisse',['Abschnitt-Nr.','Abrechnungsabschnitt','Gesamtkosten (€)','Vorauszahlung (€)','Saldo (€)'],results),
+      tab('Belegkontrolle',['Kostengruppe','Gesamtbetrag (€)','Anteil (€)','Quelle / Hinweis'],checks),
+      tab('Abrechnungshistorie',['Stand','Datenverfügbarkeit','Gespeichert am','Versendet am'],history),
+      tab('Berechnungseingaben',['Positions-Nr.','Kostengruppe','Position','Schlüssel','Hinweis','Gesamtbetrag (€)','Gesamtanteil','Ihr Anteil','Einheitenbetrag (€)','Zeitbasis','Zeitmethode','Personenzuordnung','Offene Prüfungen','Originalschlüssel','Teilbereich','OCR Gesamtbetrag (€)','OCR Basis','OCR Anteil','OCR Ergebnis (€)'],inputs)
+     ]);
      return true;
     }
     const masterGuide=['ImmoCheck | Importanleitung','Die Musterzeile vor dem Upload überschreiben oder löschen.','Eine Zeile pro Einheit und Mieter; beide Kopfzeilen unverändert lassen.','Objektkennung und Anschrift bei allen Einheiten desselben Objekts identisch angeben.','Einheitenkennung innerhalb des Objekts eindeutig vergeben; Wohnungsnummer als Text belassen.','Vorname, Nachname, Anschrift, Telefon und E-Mail möglichst vollständig erfassen.','Datumsangaben als JJJJ-MM-TT, Mietende bei laufendem Vertrag leer lassen. Beträge in Euro, Flächen in m².'];
@@ -6726,7 +6773,7 @@ ${form.elements.fromName.value}`;
         </article>
         <article>
           <h4>Mieterabrechnungsdaten</h4>
-          <p>Gespeicherte Abrechnungen je Objekt, Einheit, Jahr und Mieter oder Vermieter als Excel-Datei.</p>
+          <p>Gespeicherte Abrechnungen, Entwürfe, Kostenpositionen, Verteilungsgrundlagen und verfügbare Berechnungsdaten als Excel-Datei.</p>
           <button type="button" class="btn" data-export="archive">Mieterabrechnungsdaten herunterladen</button>
         </article>
       </div>

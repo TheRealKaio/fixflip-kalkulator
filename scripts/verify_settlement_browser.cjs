@@ -839,6 +839,21 @@ for (const [width, height] of [[1440,900], [768,900], [690,390], [320,740], [390
   }
  }
 }
+await chooseSection(settingsMenu,'datenexport');
+const [exportDownload]=await Promise.all([page.waitForEvent('download'),settings.locator('[data-export="archive"]').click()]);
+assert.equal(exportDownload.suggestedFilename(),'ImmoCheck_Mieterabrechnungsdaten.xlsx');
+const exportZip=fs.readFileSync(await exportDownload.path()),exportEntries=new Map();
+for(let offset=0;offset+30<=exportZip.length&&exportZip.readUInt32LE(offset)===0x04034b50;){
+ const length=exportZip.readUInt32LE(offset+18),nameLength=exportZip.readUInt16LE(offset+26),extraLength=exportZip.readUInt16LE(offset+28);
+ const start=offset+30+nameLength+extraLength;
+ exportEntries.set(exportZip.toString('utf8',offset+30,offset+30+nameLength),exportZip.toString('utf8',start,start+length));offset=start+length;
+}
+const workbook=exportEntries.get('xl/workbook.xml');
+for(const name of ['Daten','Kostenpositionen','Verteilerschlüssel','Zeitliche Verteilung','Vorauszahlungen','Verbrauchsdaten','Abrechnungsergebnisse','Belegkontrolle','Abrechnungshistorie','Berechnungseingaben'])assert.ok(workbook.includes('name="'+name+'"'),'Missing export sheet '+name);
+assert.match(exportEntries.get('xl/worksheets/sheet1.xml'),/Ben Test/);
+assert.match(exportEntries.get('xl/worksheets/sheet2.xml'),/Testkosten/);
+assert.match(exportEntries.get('xl/worksheets/sheet7.xml'),/Ben Test/);
+assert.match(exportEntries.get('xl/worksheets/sheet10.xml'),/Testkosten/);
 await chooseSection(settingsMenu, 'logo');
 const logoPage = settings.locator('#logo');
 const logoInput = logoPage.locator('input[type=file]');
