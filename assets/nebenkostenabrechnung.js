@@ -1235,7 +1235,7 @@ Mit freundlichen Grüßen
      matches.sort((a,b)=>b.length-a.length);
      return matches.length&&(!matches[1]||matches[0].length!==matches[1].length||matches[0].role===matches[1].role)?matches[0].role:'';
     }
-    function ocrKeyRole(value){const n=ocrNorm(String(value??'').replace(/m[²2?]/gi,'m2'));if(/^(?:m2)?wohnfl(?:ache)?(?:ges(?:amt)?|haus[a-z0-9]+|\d+)?$/.test(n))return 'Wohnfläche';return ocrCatalogMatch('keys',value);}
+    function ocrKeyRole(value){const n=ocrNorm(String(value??'').replace(/m[²2?]/gi,'m2'));if(/^(?:m2)?wohnfl(?:ache)?(?:ges(?:amt)?|(?:hs|haus)[a-z0-9]+|\d+)?$/.test(n))return 'Wohnfläche';if(n==='meatiefgarage')return 'MEA';if(/^einheit(?:en)?$/.test(n))return 'Wohneinheit';if(n==='kostensondereigentum')return 'Direktzuordnung';if(/^(?:lt|it|t)?abrg(?:ista|kalo|techem|brunata)$/.test(n))return 'external';return ocrCatalogMatch('keys',value);}
     function ocrKnownPosition(value){const n=ocrNorm(cleanWegPositionName(value));return standardSections.some(section=>section.positions.some(p=>ocrNorm(p)===n)||Object.keys(wegAliases[section.id]||{}).some(p=>ocrNorm(p)===n));}
     function cleanWegPositionName(value) {
      let name=String(value??'').trim();
@@ -1275,7 +1275,7 @@ Mit freundlichen Grüßen
      if(exact)return exact;
      // Reject remaining mixed letter/digit fragments; known catalogue names are already accepted.
      if(/(?:^|\s)(?:\p{L}\d+|\d+\p{L}|\p{L})(?=\s|$)/u.test(name))return '';
-     if(!/\p{L}{3}\)?$/u.test(name))return '';
+     if(!/\p{L}{3}\)?$/u.test(name)&&!/(?:\b(?:Haus|Hs\.)\s+\d+(?:\s*[-–]\s*\d+)?|\(TG\)|\d+\s*[-–]\s*\d+\s*\/\s*\d+\s*[-–]\s*\d+)$/iu.test(name))return '';
      return name;
     }
     const wegAliases={
@@ -1832,7 +1832,7 @@ Mit freundlichen Grüßen
       else if(sumRole==='footer')anchors.push({b,type:'footer'});
       else if(/^(?:verrechnetmit|abrechnungsspitze|nachrichtlich|ihrhausgeldsaldo|abrechnungssaldo)/.test(n))anchors.push({b,type:'footer'});
       else if(col(b)===0&&/^\d{3,10}(?:\s|$)/.test(b.text))anchors.push({b,type:'row'});
-      else if(!headers.some(h=>h.role==='account')&&col(b)===1&&ocrKnownPosition(b.text))anchors.push({b,type:'row'});
+      else if(!headers.some(h=>h.role==='account')&&col(b)===1&&validateWegPositionName(b.text)&&body.some(a=>col(a)===3&&Math.abs(a.y-b.y)<=h*.65&&/\d,\d{2}/.test(a.text))&&body.some(a=>col(a)===6&&Math.abs(a.y-b.y)<=h*.65&&/\d,\d{2}/.test(a.text)))anchors.push({b,type:'row'});
      }
      if(anchors.filter(a=>a.type==='row').length<3)return null;
      anchors.sort((a,b)=>a.b.y-b.b.y);
@@ -1855,7 +1855,7 @@ Mit freundlichen Grüßen
       if(g.type==='section'){block=g.block;continue;}
       if(g.type==='footer'){block='';continue;}
       if(g.type==='sum'){const total=read(g.cells[3],money),share=read(g.cells[6],money);
-       if(total!==null&&share!==null&&g.block!=='intermediate')references[g.block]=[total,share];else if(g.block!=='intermediate')issues.push('Summenzeile nicht eindeutig: '+g.block);
+       const scope=g.block==='intermediate'?block:g.block;if(scope&&total!==null&&share!==null)references[scope]=[total,share];else if(scope)issues.push('Summenzeile nicht eindeutig: '+scope);
        block='';continue;}
       if(!block)continue;
       const originalName=cells[1],name=validateWegPositionName(originalName,block);
@@ -1866,14 +1866,14 @@ Mit freundlichen Grüßen
       const unresolved=total===null||share===null&&cells[6].replace(/[€\s]/g,'')!==''||base===null&&!!cells[4].replace(/[€:\s]/g,'')||part===null&&!!cells[5].replace(/[€=\s]/g,'');
       if(unresolved)issues.push('Zellen prüfen: '+cells[0]+' '+name);
       const match=wegLabelMatch(name,block);
-      rows.push({name:match.name,originalName,sourceKey,external,suggestion:match.suggestion||'',block,key,base:base??'',part:part??'',total:total??'',share:share??'',account:cells[0],sourceCells:cells,unresolved});
+      rows.push({name:match.name,originalName,sourceKey,external,suggestion:match.suggestion||'',block,key,base:base??'',part:part??'',total:total??'',share:share??'',account:cells[0],sourceCells:cells,scoped:/^(?:wohnf(?:l)?ache(?:hs|haus)\d|meatiefgarage)/.test(ocrNorm(sourceKey)),unresolved:unresolved||!key||/^(?:wohnf(?:l)?ache(?:hs|haus)\d|meatiefgarage)/.test(ocrNorm(sourceKey))});
      }
      if(!rows.length)return null;
      for(const [section,values] of Object.entries(references))for(const [i,field] of ['total','share'].entries()){
       const actual=rows.filter(r=>section==='all'||r.block===section).reduce((sum,r)=>sum+Math.round(parseGermanNumber(r[field])*100),0);
       if(actual!==Math.round(parseGermanNumber(values[i])*100))issues.push('Summenabweichung '+section+' '+field);
      }
-     if(!references.all)issues.push('Endsumme nicht eindeutig');
+     if(!Object.keys(references).length)issues.push('Endsumme nicht eindeutig');
      const known=rows.filter(r=>ocrKnownPosition(r.originalName)).length;
      const document=boxes.slice(0,40).map(b=>ocrCatalogMatch('documents',b.text,true));
      const evidence={geometry:25,columns:Math.round(headers.length/roles.length*20),positions:Math.round(known/rows.length*20),sums:Math.min(15,Object.keys(references).length*5),document:document.some(d=>d==='individual'||d==='operating')?10:0,sections:groups.some(g=>g.type==='section')?10:0};
