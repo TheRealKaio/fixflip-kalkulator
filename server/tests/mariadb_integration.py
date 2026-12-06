@@ -51,6 +51,17 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             assert call("user-documents",doc,"a")[0]["ok"]
             call("user-documents",{"kind":"pdfs","action":"get","key":"test","owner":owner("a")},"b",status=409)
             assert call("user-documents",{"kind":"pdfs","action":"get","key":"test","owner":owner("b")},"b")[0]["record"] is None
+            config_path=temp/"webspace"/"immocheck-private"/"config.php"
+            enabled_config=config_path.read_text()
+            disabled_config=enabled_config.replace("'settlement_mail_central_ready' => true","'settlement_mail_central_ready' => false")
+            assert disabled_config!=enabled_config
+            config_path.write_text(disabled_config)
+            try:
+                assert call("me",who="a")[0]["settlementMailCentralReady"] is False
+                call("settlement-send",{},"a",status=503)
+                call("settlement-mail-address",{"action":"test"},"a",status=503)
+            finally:
+                config_path.write_text(enabled_config)
             mail={"owner":owner("a"),"pdfId":"test","savedAt":"2026-01-01T10:00:00Z",
                   "recipient":"fixture@example.test","subject":"Synthetische Abrechnung"}
             call("settlement-send",mail,status=401)

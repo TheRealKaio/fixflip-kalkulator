@@ -1001,10 +1001,12 @@ function nic_run(): void {
         if($maintenance&&($u['role']??null)!=='admin')$u=null;
         nic_html_admin_cookie($c,$u);
         if($u&&!$maintenance)$u['mailReplyTo']=nic_mail_reply_address($db,$u);
-        nic_reply(['user'=>$u,'csrf'=>$u?nic_hash('csrf|'.$_COOKIE['__Host-nic_session'],$c):null,'maintenance'=>$maintenance]);
+        $settlementMailCentralReady=($c['settlement_mail_central_ready']??false)===true;
+        nic_reply(['settlementMailCentralReady'=>$settlementMailCentralReady,'user'=>$u,'csrf'=>$u?nic_hash('csrf|'.$_COOKIE['__Host-nic_session'],$c):null,'maintenance'=>$maintenance]);
     }
     if ($route==='settlement-mail-address' && $method==='POST') {
         $u=nic_session($db,$c);
+        if(($c['settlement_mail_central_ready']??false)!==true)nic_fail('Zentraler E-Mail-Versand: Prüfen.',503);
         nic_require_settlement_access($db,'share');
         $settings=nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn();
         if(!nic_mail_access(json_decode($settings,true,16,JSON_THROW_ON_ERROR),'central',true))nic_fail('Der zentrale E-Mail-Versand ist deaktiviert.',403);
@@ -1073,6 +1075,7 @@ function nic_run(): void {
     }
     if ($route==='settlement-send' && $method==='POST') {
         $u=nic_session($db,$c);
+        if(($c['settlement_mail_central_ready']??false)!==true)nic_fail('Zentraler E-Mail-Versand: Prüfen.',503);
         nic_require_settlement_access($db,'billing');nic_require_settlement_access($db,'share');
         $settings=json_decode(nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn(),true,16,JSON_THROW_ON_ERROR);
         if(!nic_mail_access($settings,'central',true))nic_fail('Der zentrale E-Mail-Versand ist deaktiviert.',403);

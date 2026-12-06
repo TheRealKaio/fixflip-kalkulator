@@ -113,7 +113,7 @@ try{
  try{if(nic_maintenance_lock(true)!==false)throw new RuntimeException('Exclusive lock bypass');}finally{flock($shared,LOCK_UN);fclose($shared);}
  $exclusive=nic_maintenance_lock(true);if($exclusive===false)throw new RuntimeException('Exclusive lock');
  try{nic_maintenance_set(true);if(!nic_maintenance_active())throw new RuntimeException('Marker');nic_maintenance_set(false);if(nic_maintenance_active())throw new RuntimeException('Marker cleanup');}finally{if(nic_maintenance_active())nic_maintenance_set(false);flock($exclusive,LOCK_UN);fclose($exclusive);}
- echo json_encode(['ok'=>true,'php'=>PHP_VERSION,'databaseReadOnly'=>true,'missingTables'=>$missing,'unknownTables'=>$unknown,'innodb'=>$engines,'multipart'=>true,'tamperRejected'=>true,'privateFileRoundtrip'=>true,'isolatedMaintenanceLock'=>true,'isolatedMarker'=>true,'smtpConfigured'=>$smtpConfigured,'approvedRecipientAvailable'=>$approvedRecipientAvailable]);
+ echo json_encode(['ok'=>true,'php'=>PHP_VERSION,'databaseReadOnly'=>true,'missingTables'=>$missing,'unknownTables'=>$unknown,'innodb'=>$engines,'multipart'=>true,'tamperRejected'=>true,'privateFileRoundtrip'=>true,'isolatedMaintenanceLock'=>true,'isolatedMarker'=>true,'smtpConfigured'=>$smtpConfigured,'settlementMailCentralReady'=>($config['settlement_mail_central_ready']??false)===true,'approvedRecipientAvailable'=>$approvedRecipientAvailable]);
 }catch(Throwable $e){http_response_code(500);echo json_encode(['ok'=>false,'errorType'=>get_class($e)]);}
 '''.replace('ALLOW_ENVELOPE_TEST', 'true' if envelope_test else 'false').replace('ALLOW_MAIL_TEST', 'true' if mail_test else 'false').replace('EXPIRY',str(int(time.time())+600)).replace('DIGEST',digest).replace('SUFFIX',suffix).encode()
     created=[]

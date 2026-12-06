@@ -2535,13 +2535,14 @@ Mit freundlichen Grüßen
       return mode==='all'||(mode==='users'&&authenticated);
      });
     }
-    function settlementMailDialog(record, recipient, user, pdf, updateReplyAddress, modes, stillOwner, saveLocalDelivery) {
+    function settlementMailDialog(record, recipient, user, pdf, updateReplyAddress, modes, unavailableModes, stillOwner, saveLocalDelivery) {
      const dialog=document.createElement('dialog');
      dialog.className='card import-assignment-dialog settlement-mail-dialog';
      dialog.setAttribute('aria-labelledby','settlementMailTitle');
      dialog.innerHTML=`<h3 id="settlementMailTitle">Abrechnung per E-Mail versenden</h3>
       <form class="form-grid">
        <label class="field full">Versandart<select name="method"></select></label>
+       <p class="full" data-mail-availability hidden></p>
        <label class="field full" data-central-mail>Absendername<input name="fromName" required maxlength="120"></label>
        <label class="field full" data-central-mail>Antwortadresse<input name="replyTo" type="email" readonly></label>
        <details class="full" data-central-mail>
@@ -2585,7 +2586,19 @@ Mit freundlichen Grüßen
 
 ${form.elements.fromName.value}`;
      const method=form.elements.method;
-     for(const value of modes)method.add(new Option(value==='central'?'Zentraler E-Mail-Versand':'Eigenes E-Mail-Programm',value));
+     for(const [value,label] of [['central','Zentraler E-Mail-Versand'],['local','Eigenes E-Mail-Programm'],['account','Eigenes E-Mail-Konto']]){
+      if(!modes.includes(value)&&!unavailableModes.includes(value))continue;
+      const option=new Option(unavailableModes.includes(value)?label+' – Prüfen':label,value);
+      option.disabled=unavailableModes.includes(value);
+      method.add(option);
+     }
+     method.value=modes[0]||'';
+     if(unavailableModes.length){
+      const availability=dialog.querySelector('[data-mail-availability]');
+      availability.hidden=false;
+      availability.textContent='Prüfen: Ausgegraute Versandarten sind derzeit nicht verfügbar.';
+     }
+
      const submit=form.querySelector('[type=submit]');
      const handoff=form.querySelector('[data-mail-handoff-status]');
      const confirmSent=form.querySelector('[data-mail-confirm-sent]');
@@ -2611,8 +2624,9 @@ ${form.elements.fromName.value}`;
 
      const refreshMethod=()=>{
       const local=method.value==='local';
-      for(const field of form.querySelectorAll('[data-central-mail]'))field.hidden=local;
-      form.elements.fromName.required=!local;
+      submit.disabled=!modes.includes(method.value);
+      for(const field of form.querySelectorAll('[data-central-mail]'))field.hidden=method.value!=='central';
+      form.elements.fromName.required=method.value==='central';
       const copiesAllowed=local||window.NICSettings?.current?.access?.mailLimits?.allowCopies!==false;
       for(const field of [form.elements.cc,form.elements.bcc,form.elements.copyToSelf]){
        field.closest('label').hidden=!copiesAllowed;
@@ -2670,6 +2684,7 @@ ${form.elements.fromName.value}`;
       dialog.querySelector('[data-mail-cancel]').addEventListener('click',()=>dialog.close());
       form.addEventListener('submit',event=>{
        event.preventDefault();
+       if(!modes.includes(method.value))return;
        const {replyTo,verificationEmail,verificationCode,...fields}=Object.fromEntries(new FormData(form));
        if(method.value==='local'){
         if(!stillOwner()||!settlementLocalMailAllowed(Boolean(user))||!permitSettlement('share'))return;
@@ -2713,9 +2728,16 @@ ${form.elements.fromName.value}`;
       const owner=store?.owner||user?.id;
       if((store&&user?.id!==owner)||privateSettlementStore!==store)throw Error('Benutzerkonto gewechselt.');
       const modes=[];
-      if(user&&!centralSettlementMailHidden())modes.push('central');
+      const unavailableModes=[];
+      const rules=window.NICSettings?.current?.access?.mail;
+      if(user&&!centralSettlementMailHidden()){
+       if(session.settlementMailCentralReady===true)modes.push('central');
+       else unavailableModes.push('central');
+      }
       if(settlementLocalMailAllowed(Boolean(user)))modes.push('local');
-      if(!modes.length)throw Error(user?'E-Mail-Versand ist deaktiviert.':'Bitte zuerst anmelden.');
+      if(user&&rules?.module!=='hidden'&&rules?.account!=='hidden')unavailableModes.push('account');
+      if(!modes.length&&!unavailableModes.length)throw Error(user?'E-Mail-Versand ist deaktiviert.':'Bitte zuerst anmelden.');
+
       if(store)await store.flush();
       const pdf=await archivedPdf(current);
       const mailSize=settlementMailSize(pdf.size);
@@ -2740,7 +2762,7 @@ ${form.elements.fromName.value}`;
        const result=await response.json();
        if(!response.ok||result.ok!==true)throw Error(result.error||'Die Antwortadresse konnte nicht bestätigt werden.');
        return result;
-      },modes,()=>privateSettlementStore===store,(sentAt,recipient)=>saveDelivery(sentAt,recipient,'user'));
+      },modes,unavailableModes,()=>privateSettlementStore===store,(sentAt,recipient)=>saveDelivery(sentAt,recipient,'user'));
       if(!message)return;
       if(mailSize>settlementMailLimit)throw Error('Die E-Mail einschließlich Abrechnung und Anlagen ist '+mailMB(mailSize)+' groß. Das Versandlimit beträgt 15 MB. Bitte verkleinere deine PDF-Anlagen.');
       const largeMailConfirmed=mailSize>settlementMailWarning;

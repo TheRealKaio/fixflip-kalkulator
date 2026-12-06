@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Only a disposable CI database. Never point this fixture at STRATO.
 if(PHP_SAPI!=='cli'||getenv('NIC_DISPOSABLE_DB')!=='1')exit(1);
 require __DIR__.'/../webspace/immocheck-private/app.php';
-$c=['db'=>['host'=>'127.0.0.1','name'=>'nic_ci','user'=>'nic_ci','password'=>'nic_ci_test_only'],'pepper'=>str_repeat('c',64),'setup_key'=>str_repeat('s',64),'allowed_origins'=>['https://nic-ci.test'],'totp_required_ready'=>false];
+$c=['db'=>['host'=>'127.0.0.1','name'=>'nic_ci','user'=>'nic_ci','password'=>'nic_ci_test_only'],'pepper'=>str_repeat('c',64),'setup_key'=>str_repeat('s',64),'allowed_origins'=>['https://nic-ci.test'],'totp_required_ready'=>false,'settlement_mail_central_ready'=>true];
 $db=nic_db($c);
 if(nic_query($db,'SELECT DATABASE()')->fetchColumn()!=='nic_ci')throw new RuntimeException('Wrong database');
 $private=__DIR__.'/../webspace/immocheck-private';
