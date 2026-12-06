@@ -101,9 +101,12 @@ Versand. Posteingangsrechte werden nicht beantragt.
 
 OAuth-Verbindungen sind in JSON-Sicherungen ausgenommen und müssen nach
 Wiederherstellung neu autorisiert werden. Die lokale Trennung löscht den
-gespeicherten Grant. Eine automatische Anbieter-Widerrufsfunktion, der
-OAuth-Versand und die echte Anbieterabnahme sind offen. Die Versandart bleibt
-deshalb auf „Prüfen“.
+gespeicherten Grant. Der Versandcode verwendet Gmail API oder Microsoft Graph.
+Setze `settlement_mail_oauth.<anbieter>.delivery_ready` erst nach der
+Anbieterabnahme mit einem freigegebenen Testkonto auf `true`. Bis dahin bleibt
+die Versandart auf „Prüfen“. Bei einem unbekannten Provider-Ergebnis sperrt
+das Versandprotokoll Wiederholungen für dieselbe Abrechnung. Ein automatischer
+Widerruf beim Anbieter ist weiterhin offen.
 
 Der vorhandene STRATO-Webspace und die bestehende Domain sind die Grundlage.
 Eine feste, geschützte Route auf derselben Domain kann vorgesehen werden, sofern
