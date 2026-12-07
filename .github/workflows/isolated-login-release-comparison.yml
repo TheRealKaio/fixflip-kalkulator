@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        revision: [4c08e4148b1e16ef7f3f276fe76a344030706127, 5fca2925c846d2dbe267313191baf69679d593f7, b37fb02b32c6ab780571b9f81ba2a49594471d18]
+        revision: [4c08e4148b1e16ef7f3f276fe76a344030706127, 5fca2925c846d2dbe267313191baf69679d593f7, 4d8e466edeff64ecfe9b024b92d4bce67f5013a2]
     services:
       mariadb:
         image: mariadb:11.8
@@ -35,7 +35,7 @@ jobs:
       - name: Exercise central login through loopback SMTP
         env:
           NIC_DISPOSABLE_DB: '1'
-          NIC_EXPECT_MIME_HEADERS: ${{ matrix.revision == 'b37fb02b32c6ab780571b9f81ba2a49594471d18' }}
+          NIC_EXPECT_MIME_HEADERS: ${{ matrix.revision == '4d8e466edeff64ecfe9b024b92d4bce67f5013a2' }}
         run: |
           sudo sysctl -w net.ipv4.ip_unprivileged_port_start=465
           python3 - <<'PY'
