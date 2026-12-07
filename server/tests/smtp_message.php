@@ -116,3 +116,15 @@ $personal['settlement_mail_smtp']['providers']['fixture']['test_account']='owner
 $personal['settlement_mail_smtp']['providers']['fixture']['test_recipient']='receiver@example.test';
 check(nic_mail_oauth_delivery_policy($personal,'fixture','owner@example.test')===['deliveryReady'=>true,'testRecipient'=>'receiver@example.test'],'Personal SMTP restricted test policy');
 check(nic_mail_oauth_delivery_policy($personal,'fixture','other@example.test')===['deliveryReady'=>false],'Personal SMTP not publicly released');
+
+// Shared-database pilot is fail-closed even if an operator enables a provider prematurely.
+$personal['settlement_mail_smtp']['providers']['fixture']['delivery_ready']=true;
+check(nic_mail_account_policy($personal,'owner-a','fixture','owner@example.test')===['deliveryReady'=>false],'Default pilot denies unlisted owner');
+$personal['settlement_mail_pilot_owners']=['owner-a'];
+check(nic_mail_account_policy($personal,'owner-a','fixture','owner@example.test')===['deliveryReady'=>true,'testRecipient'=>'receiver@example.test'],'Pilot enforces fixed recipient even when delivery_ready true');
+check(nic_mail_account_policy($personal,'owner-b','fixture','owner@example.test')===['deliveryReady'=>false],'Pilot rejects different owner with same address');
+check(nic_mail_account_policy($personal,'owner-a','fixture','other@example.test')===['deliveryReady'=>false],'Pilot rejects different sender');
+$personal['settlement_mail_account_mode']='invalid';
+check(nic_mail_account_policy($personal,'owner-a','fixture','owner@example.test')===['deliveryReady'=>false],'Unknown mode denies');
+$personal['settlement_mail_account_mode']='released';
+check(nic_mail_account_policy($personal,'owner-b','fixture','other@example.test')===['deliveryReady'=>true],'Explicit released mode uses provider policy');

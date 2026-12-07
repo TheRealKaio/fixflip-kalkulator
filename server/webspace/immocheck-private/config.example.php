@@ -5,6 +5,10 @@ return [
     'api_origin' => 'https://neustart-immocheck.de',
     'allowed_origins' => ['https://neustart-immocheck.de', 'https://www.neustart-immocheck.de'],
     'smtp' => ['host' => 'smtp.strato.de', 'port' => 465, 'encryption' => 'tls', 'user' => '', 'password' => '', 'from' => '', 'from_name' => 'Neustart ImmoCheck'],
+    // Shared-database pilot: only explicitly approved synthetic user IDs, verified addresses and fixed recipients.
+    // Switch to 'released' only after documented acceptance. Unknown modes deny access.
+    'settlement_mail_account_mode' => 'pilot',
+    'settlement_mail_pilot_owners' => [],
     // Personal SMTP: disabled until each operator-approved provider passes external acceptance.
     // Generate a separate 32-byte random key as 64 lowercase hex characters.
     // Host/port are configured only here, never supplied by a browser.
