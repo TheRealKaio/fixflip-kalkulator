@@ -329,26 +329,45 @@ function renderMailAccess(rules){
 }
 async function buildContentSectionControls(){const response=await fetch(new URL('/content-sections.json',S.ROOT),{cache:'no-store'});if(!response.ok)throw new Error('Die Liste der H2-Boxen konnte nicht geladen werden.');contentSectionCatalog=await response.json();const root=$('contentSectionControls');root.replaceChildren();const header=document.createElement('div');header.className='content-section-header';header.innerHTML='<strong>Inhalte</strong><strong>Anzeigen</strong><strong>Nur<br>Nutzer</strong>';root.append(header);let group='';for(const item of contentSectionCatalog){if(item.calculator!==group){group=item.calculator;const title=document.createElement('h5');title.className='content-section-group';title.textContent=item.calculatorLabel;root.append(title);}const row=document.createElement('div');row.className='content-section-row';row.dataset.contentKey=item.key;const label=document.createElement('span');label.lang='de';label.textContent=item.title.replace(/^\s*\d+\.\s*/, '').replace('Haushaltsinformationen','Haushalts\u00adinfor\u00adma\u00adtionen');const visible=document.createElement('input');visible.type='checkbox';visible.id='content-visible-'+item.key;visible.setAttribute('aria-label',item.title+': anzeigen');visible.checked=true;const guest=document.createElement('input');guest.type='checkbox';guest.id='content-guest-'+item.key;guest.setAttribute('aria-label',item.title+': nur für Nutzer');guest.checked=false;row.append(label,visible,guest);root.append(row);}const title=document.createElement('h5');title.className='content-section-group';title.textContent='Nebenkostenabrechnung';root.append(title);for(const [key,name] of [["module","Gesamter Bereich"],["contacts","Kontakte"],["objects","Objekte"],["units","Einheiten"],["billing","Mieterabrechnung"],["import","Daten importieren"],["manual","Manuell erfassen"],["reports","Abrechnungen erstellen"],["download","PDF herunterladen"],["share","Abrechnungen versenden"]]){const row=document.createElement('div');row.className='content-section-row';const label=document.createElement('span');label.lang='de';label.textContent=name;const visible=document.createElement('input');visible.type='checkbox';visible.id='access-settlement-visible-'+key;visible.checked=true;visible.setAttribute('aria-label',name+': anzeigen');const users=document.createElement('input');users.type='checkbox';users.id='access-settlement-users-'+key;users.setAttribute('aria-label',name+': nur für Nutzer');visible.addEventListener('change',()=>{users.disabled=!visible.checked;if(!visible.checked)users.checked=false;});row.append(label,visible,users);root.append(row);}const note=document.createElement('p');note.className='helper';note.textContent='Der Zugang zum gesamten Bereich hat Vorrang vor den einzelnen Funktionen.';root.after(note);}
 const navigationLabels={budget:'Budgetrechner',own:'Eigenheim',rent:'Vermietung',flip:'Fix und Flip',finance:'Finanzierung & Restschuld',settlement:'Nebenkosten abrechnen',dropdown:'Rechner-Dropdown'};
-const navigationSectionTitles={home:'Buttonleiste auf der Startseite',calculator:'Sechsfach-Buttonleiste auf Rechnerseiten',dropdownHome:'Dropdown auf der Startseite',dropdownOther:'Dropdown auf allen anderen Seiten'};
+const navigationSectionTitles={home:'Buttonleiste auf der Startseite',calculator:'Sechsfach-Buttonleiste auf Rechnerseiten',dropdown:'Rechner-Dropdown'};
 function buildNavigationControls(){
  const root=$('nicNavigationVisibilityFields');if(!root)return;
  root.classList.add('nic-navigation-admin-fields');root.replaceChildren();
  for(const section of S.navigationSections){
-  const title=document.createElement('h4');title.className='nic-navigation-admin-group';title.textContent=navigationSectionTitles[section];root.append(title);
+  let target=root;
+  if(section==='dropdown'){
+   const details=document.createElement('details');details.className='form-card admin-page';
+   const summary=document.createElement('summary');summary.textContent=navigationSectionTitles[section];details.append(summary);
+   target=document.createElement('fieldset');details.append(target);root.append(details);
+  }else{
+   const title=document.createElement('h4');title.className='nic-navigation-admin-group';title.textContent=navigationSectionTitles[section];root.append(title);
+  }
   const header=document.createElement('div');header.className='nic-navigation-admin-row nic-navigation-admin-head';
   for(const label of ['Menüelement','Mobil','Desktop / Rest']){
    const cell=document.createElement('strong');cell.textContent=label;header.append(cell);
   }
-  root.append(header);
-  for(const key of section.startsWith('dropdown')?['dropdown']:S.navigationItems){
+  target.append(header);
+  for(const key of section==='dropdown'?S.navigationPages:S.navigationItems){
    const row=document.createElement('div');row.className='nic-navigation-admin-row';
-   const name=document.createElement('span');name.textContent=navigationLabels[key];row.append(name);
+   const name=document.createElement('span');name.textContent=section==='dropdown'?(pageLabels[key]||navigationLabels[key]||key):navigationLabels[key];row.append(name);
    for(const screen of ['mobile','desktop']){
     const box=document.createElement('input');box.type='checkbox';box.id='nic-navigation-'+section+'-'+screen+'-'+key;
-    box.setAttribute('aria-label',navigationSectionTitles[section]+' · '+navigationLabels[key]+' · '+(screen==='mobile'?'Mobil':'Desktop / Rest'));
+    box.setAttribute('aria-label',navigationSectionTitles[section]+' · '+name.textContent+' · '+(screen==='mobile'?'Mobil':'Desktop / Rest'));
     box.checked=true;row.append(box);
    }
-   root.append(row);
+   target.append(row);
+  }
+  if(section==='dropdown'){
+   const row=document.createElement('div');row.className='nic-navigation-admin-row';row.append(document.createTextNode('Alle Seiten'));
+   for(const screen of ['mobile','desktop']){
+    const boxes=S.navigationPages.map(key=>$('nic-navigation-dropdown-'+screen+'-'+key));
+    const all=document.createElement('input');all.type='checkbox';all.setAttribute('aria-label','Alle Seiten · '+screen);
+    const sync=()=>{all.checked=boxes.every(box=>box.checked);all.indeterminate=!all.checked&&boxes.some(box=>box.checked);};
+    all.addEventListener('change',()=>{for(const box of boxes){box.checked=all.checked;box.dispatchEvent(new Event('change',{bubbles:true}));}sync();});
+    for(const box of boxes)box.addEventListener('change',sync);
+    row.append(all);sync();
+   }
+   target.append(row);
   }
  }
 }
@@ -356,7 +375,7 @@ function collect(){
  const raw=JSON.parse(JSON.stringify(importedBase||S.current||{version:1}));
  raw.version=1;raw.seoIndexing={...(raw.seoIndexing||{})};for(const key of Object.keys(S.seoRouteDefaults))raw.seoIndexing[key]=(key==='admin'||key==='login')?false:!$('seo-index-'+key).checked;raw.company={...(raw.company||{})};raw.layout={...(raw.layout||{})};raw.social={...(raw.social||{})};raw.meta={...(raw.meta||{})};raw.content={...(raw.content||{})};
  raw.favicon=favicon;raw.appleTouchIcon=appleTouchIcon;raw.websiteLogo=websiteLogo;raw.mediaLibrary=mediaLibrary;
- raw.navigationVisibility={};for(const section of S.navigationSections){raw.navigationVisibility[section]={};for(const screen of ['mobile','desktop']){raw.navigationVisibility[section][screen]={};for(const key of section.startsWith('dropdown')?['dropdown']:S.navigationItems)raw.navigationVisibility[section][screen][key]=$('nic-navigation-'+section+'-'+screen+'-'+key).checked;}}
+ raw.navigationVisibility={};for(const section of S.navigationSections){raw.navigationVisibility[section]={};for(const screen of ['mobile','desktop']){raw.navigationVisibility[section][screen]={};for(const key of section==='dropdown'?S.navigationPages:S.navigationItems)raw.navigationVisibility[section][screen][key]=$('nic-navigation-'+section+'-'+screen+'-'+key).checked;}}
  S.companyFields.forEach(([k])=>raw.company[k]=$('company-'+k).value);Object.keys(S.layoutDefaults).forEach(k=>raw.layout[k]=$('layout-'+k).value);S.portals.forEach(([k])=>raw.social[k]=$('social-'+k).value);
  S.pages.filter(([k])=>!calculatorPages.includes(k)).forEach(([k])=>raw.meta[k]={...(raw.meta[k]||{}),title:$('meta-'+k+'-title').value,description:$('meta-'+k+'-description').value,googleTag:k==='website'?$('meta-website-googleTag').value:(raw.meta[k]?.googleTag||'')});
  Object.keys(S.contentPageDefaults).forEach(k=>raw.content[k]={...(raw.content[k]||{}),headerTitle:$('content-'+k+'-headerTitle').value,headerDescription:$('content-'+k+'-headerDescription').value,title:$('content-'+k+'-title').value,description:$('content-'+k+'-description').value,...(k==='settlement'?{boxTitle:$('content-'+k+'-boxTitle').value}:{})});
@@ -387,7 +406,7 @@ function collect(){
 function fill(s){renderMailAccess(s.access.mail);
  for(const key of ['dailyLimit','recipientLimit','sizeLimit'])$('mail-'+key).value=s.access.mailLimits[key];
  $('mail-allowCopies').checked=s.access.mailLimits.allowCopies;
-for(const key of ['admin','user'])$('access-totp-'+key).value=s.access.totp[key];mediaLibrary={...(s.mediaLibrary||{})};renderMediaLibrary();for(const section of S.navigationSections)for(const screen of ['mobile','desktop'])for(const key of section.startsWith('dropdown')?['dropdown']:S.navigationItems)$('nic-navigation-'+section+'-'+screen+'-'+key).checked=s.navigationVisibility[section][screen][key];for(const key of Object.keys(S.seoRouteDefaults)){const index=$('seo-index-'+key);if(index)index.checked=!s.seoIndexing[key];}for(const key of ['registrationBlocked','loginBlocked','calculators','pdfDownload','pdfShare'])$('access-'+key).checked=s.access[key];for(const key of ["module","contacts","objects","units","billing","import","manual","reports","download","share"]){const visible=$('access-settlement-visible-'+key),users=$('access-settlement-users-'+key),mode=s.access.settlement[key];visible.checked=mode!=='hidden';users.checked=mode==='users';users.disabled=!visible.checked;}for(const item of contentSectionCatalog){const rule=s.contentSections[item.key]||{};$('content-visible-'+item.key).checked=rule.visible!==false;$('content-guest-'+item.key).checked=rule.guestAllowed===false;}legalStored={...s.legal};fillLegal(s);Object.keys(S.imageAltDefaults).forEach(k=>$('alt-'+k).value=s.imageAlts[k]);S.companyFields.forEach(([k])=>$('company-'+k).value=s.company[k]||'');Object.keys(S.layoutDefaults).forEach(k=>{ $('layout-'+k).value=s.layout[k];if($('color-'+k))$('color-'+k).value=s.layout[k];});S.portals.forEach(([k])=>$('social-'+k).value=s.social[k]||'');S.pages.filter(([k])=>!calculatorPages.includes(k)).forEach(([k])=>{['title','description'].forEach(p=>$('meta-'+k+'-'+p).value=s.meta[k][p]||'');});Object.keys(S.contentPageDefaults).forEach(k=>{for(const p of ['headerTitle','headerDescription','title','description',...(k==='settlement'?['boxTitle']:[])])$('content-'+k+'-'+p).value=s.content[k][p]||'';for(const p of ['headerTitle','headerDescription']){const input=$('content-'+k+'-'+p);$('content-'+k+'-'+p+'-count').textContent=input.value.length+' / '+input.maxLength+' Zeichen';}});for(const key of Object.keys(S.contentPageDefaults)){
+for(const key of ['admin','user'])$('access-totp-'+key).value=s.access.totp[key];mediaLibrary={...(s.mediaLibrary||{})};renderMediaLibrary();for(const section of S.navigationSections)for(const screen of ['mobile','desktop'])for(const key of section==='dropdown'?S.navigationPages:S.navigationItems)$('nic-navigation-'+section+'-'+screen+'-'+key).checked=s.navigationVisibility[section][screen][key];for(const key of S.navigationPages)for(const screen of ['mobile','desktop'])$('nic-navigation-dropdown-'+screen+'-'+key).dispatchEvent(new Event('change'));for(const key of Object.keys(S.seoRouteDefaults)){const index=$('seo-index-'+key);if(index)index.checked=!s.seoIndexing[key];}for(const key of ['registrationBlocked','loginBlocked','calculators','pdfDownload','pdfShare'])$('access-'+key).checked=s.access[key];for(const key of ["module","contacts","objects","units","billing","import","manual","reports","download","share"]){const visible=$('access-settlement-visible-'+key),users=$('access-settlement-users-'+key),mode=s.access.settlement[key];visible.checked=mode!=='hidden';users.checked=mode==='users';users.disabled=!visible.checked;}for(const item of contentSectionCatalog){const rule=s.contentSections[item.key]||{};$('content-visible-'+item.key).checked=rule.visible!==false;$('content-guest-'+item.key).checked=rule.guestAllowed===false;}legalStored={...s.legal};fillLegal(s);Object.keys(S.imageAltDefaults).forEach(k=>$('alt-'+k).value=s.imageAlts[k]);S.companyFields.forEach(([k])=>$('company-'+k).value=s.company[k]||'');Object.keys(S.layoutDefaults).forEach(k=>{ $('layout-'+k).value=s.layout[k];if($('color-'+k))$('color-'+k).value=s.layout[k];});S.portals.forEach(([k])=>$('social-'+k).value=s.social[k]||'');S.pages.filter(([k])=>!calculatorPages.includes(k)).forEach(([k])=>{['title','description'].forEach(p=>$('meta-'+k+'-'+p).value=s.meta[k][p]||'');});Object.keys(S.contentPageDefaults).forEach(k=>{for(const p of ['headerTitle','headerDescription','title','description',...(k==='settlement'?['boxTitle']:[])])$('content-'+k+'-'+p).value=s.content[k][p]||'';for(const p of ['headerTitle','headerDescription']){const input=$('content-'+k+'-'+p);$('content-'+k+'-'+p+'-count').textContent=input.value.length+' / '+input.maxLength+' Zeichen';}});for(const key of Object.keys(S.contentPageDefaults)){
  if(key==='welcome')continue;
  for(const [setting,legacy] of [['seoTitle','title'],['metaDescription','description']]){
   const input=$('content-'+key+'-'+setting);

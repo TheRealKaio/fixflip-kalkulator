@@ -2692,7 +2692,9 @@ Mit freundlichen Grüßen
      for(const record of records){
       const row=document.createElement('div');row.className='contact-row';
       const lease=savedLeases.find(l=>l.id===record.leaseId&&String(l.tenantId)===record.tenantId&&l.unitId===record.unitId);
-      const link=action(record.name+' · '+(lease?heatingLeaseLabel(lease,record.year):record.year),()=>downloadHeating(record));link.className='contact-edit';
+      const unit=savedUnits.find(u=>u.id===record.unitId);
+      const object=savedObjects.find(o=>o.id===unit?.objectId);
+      const link=action([record.year,object?.fields.propertyName,record.name].filter(Boolean).join(' · '),()=>downloadHeating(record));link.className='contact-edit';
       row.append(link);
       if(redraw)row.append(recordRemoveButton(record.name,async()=>{if(!window.confirm('Anlage '+record.name+' wirklich löschen?'))return;try{await heatingTransaction('readwrite',store=>store.delete(record.id));redraw();}catch{settlementNotice('PDF konnte nicht gelöscht werden.');}}));
       container.append(row);
@@ -3787,7 +3789,7 @@ ${form.elements.fromName.value}`;
     function externalSegmentTarget(segment){return meterSegmentKey(segment);}
     function renderDirectAssignments(panel,timeline,updateSummary){
      for(const row of timeRelevantRows().filter(isDirectImported)){
-      const label=document.createElement('label');label.className='field';label.textContent=row.querySelector('.review-position').value+' · Zeitliche Zuordnung';
+      const label=document.createElement('label');label.className='field';label.classList.add('direct-time-assignment');label.textContent=row.querySelector('.review-position').value+' · Zeitliche Zuordnung';
       const select=document.createElement('select');select.setAttribute('aria-label',label.textContent);
       const name=row.querySelector('.review-position').value;
       select.add(new Option('Automatisch / Grundlage prüfen',''));
@@ -3797,7 +3799,7 @@ ${form.elements.fromName.value}`;
       else if(byId('tenantContact').value!=='')select.add(new Option('Bereits personenbezogen: '+tenantLabel(byId('tenantContact').value),'target:'+externalManualTarget()));
       select.value=row.dataset.externalTarget?'target:'+row.dataset.externalTarget:row.dataset.timeMethod?'method:'+row.dataset.timeMethod:'';
       label.append(select);panel.append(label);
-      if(/heiz|warmwasser/i.test(name)){const hint=document.createElement('p');hint.className='muted';hint.textContent='Bei Mieterwechsel bitte die detaillierte Heizkostenabrechnung prüfen. Gradtagszahlen nicht pauschal für zusammengefasste Heiz- und Warmwasserkosten verwenden.';panel.append(hint);}
+      if(/heiz|warmwasser/i.test(name)){const hint=document.createElement('p');hint.className='muted direct-time-hint';hint.textContent='Bei Mieterwechsel bitte die detaillierte Heizkostenabrechnung prüfen. Gradtagszahlen nicht pauschal für zusammengefasste Heiz- und Warmwasserkosten verwenden.';panel.append(hint);}
       select.addEventListener('change',()=>{const oldTarget=row.dataset.externalTarget||'',oldMethod=row.dataset.timeMethod||'';row.dataset.externalTarget=select.value.startsWith('target:')?select.value.slice(7):'';row.dataset.timeMethod=select.value.startsWith('method:')?select.value.slice(7):'';const status=document.createElement('span');if(!saveDraft(status,'')){row.dataset.externalTarget=oldTarget;row.dataset.timeMethod=oldMethod;select.value=oldTarget?'target:'+oldTarget:oldMethod?'method:'+oldMethod:'';settlementNotice(status.textContent);}updateSummary();});
      }
     }
@@ -3829,7 +3831,7 @@ ${form.elements.fromName.value}`;
        panel.append(heading);
       }
       panel.append(table);
-      renderDirectAssignments(panel,timeline,updateSummary);
+      if(timeline ? timeline.length>1 : p?.partial)renderDirectAssignments(panel,timeline,updateSummary);
       updateSummary();
       if (timeline) {
        renderMeterReadings(panel, timeline, updateSummary);
@@ -6864,7 +6866,10 @@ ${form.elements.fromName.value}`;
       if(!storageReady){showStorageGate(host);return;}
     }
     if(host.querySelector('[data-settlement-storage-gate]'))host.replaceChildren();
-    if (host.querySelector('[data-settlement]')) return;
+    if (host.querySelector('[data-settlement]')) {
+      for(const child of [...host.children])if(!child.matches('[data-settlement]'))child.remove();
+      return;
+    }
     if (savedWorkspace) {
       placeWorkspace(host, savedWorkspace);
       return;
@@ -7449,7 +7454,7 @@ ${form.elements.fromName.value}`;
       <p class="muted export-status" role="status"></p>
     </div>`;
     const mailPage=document.createElement('section');mailPage.className='page';mailPage.id='mailkonfiguration';
-    mailPage.innerHTML='<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><div class="field full" data-central><span>Zentraler E-Mail-Versand</span><p class="mini">Standardversand über ImmoCheck (Strato).</p></div><div class="field full" data-account><span>Eigenes E-Mail-Konto</span><p data-status role="status"></p><div class="mail-provider-actions"><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect>E-Mail-Konto verbinden</button></div><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>';
+    mailPage.innerHTML='<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><div class="field full" data-central><span>Zentraler E-Mail-Versand</span><p class="mini">Standardversand über ImmoCheck.</p></div><div class="field full" data-account><span>Eigenes E-Mail-Konto</span><p data-status role="status"></p><div class="mail-provider-actions"><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect>E-Mail-Konto verbinden</button></div><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>';
     let mailGeneration=0;
     function mailSettingsVisible(){return !settlementMailMethodHidden('central')||!settlementMailMethodHidden('account');}
     function mailSettingsAllowed(method){const rules=window.NICSettings?.current?.access?.mail||{};return !settlementMailMethodHidden(method)&&!!window.NICAccess?.user?.id&&rules.module!=='hidden'&&rules[method]!=='hidden'&&settlementAccess('share')==='all';}
@@ -8135,6 +8140,9 @@ ${form.elements.fromName.value}`;
       .step-heading h3[tabindex="-1"]:focus{outline:none}
       .distribution-inner{border:0;border-radius:0;background:transparent;padding:0;width:100%;min-width:0;box-sizing:border-box}
       #timeDistribution{container-type:inline-size;width:100%;min-width:0}
+      #timeDistribution .direct-time-assignment{margin-block:16px 8px;width:100%}
+      #timeDistribution .direct-time-hint{margin-block:0 16px}
+      :is(.field,.object-switcher,.letter-template-fields,.archive-filter-fields) select{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
       .distribution-summary{width:100%;table-layout:fixed}
       .distribution-summary th,.distribution-summary td{box-sizing:border-box;overflow-wrap:anywhere;vertical-align:middle;text-align:left}
       .distribution-summary th{width:25%}

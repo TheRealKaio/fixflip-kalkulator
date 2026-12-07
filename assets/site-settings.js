@@ -161,14 +161,15 @@
   // Distinct start and calculator bars; dropdown is independently controlled per page.
   // The old mobile/desktop fields migrate without losing disabled choices.
   const navigationItems=['budget','own','rent','flip','finance','settlement'];
-  const navigationSections=['home','calculator','dropdownHome','dropdownOther'];
+  const navigationPages=["website","company","budget","own","rent","flip","finance","settlement","prices","why","immobilien-abc","about","contact","login","impressum","agbs","datenschutz","haftungsausschluss","widerruf","avv","cookie-hinweis","admin"];
+  const navigationSections=['home','calculator','dropdown'];
   function navigationVisibility(raw){
-    const result={home:{},calculator:{},dropdownHome:{},dropdownOther:{}};
+    const result={home:{},calculator:{},dropdown:{}};
     for(const section of navigationSections)for(const screen of ['mobile','desktop']){
       const previous=raw?.[screen];
       const current=raw?.[section]?.[screen];
-      if(section==='dropdownHome'||section==='dropdownOther'){
-        result[section][screen]={dropdown:(current?.dropdown??previous?.dropdown)!==false};
+      if(section==='dropdown'){
+        result[section][screen]=Object.fromEntries(navigationPages.map(key=>[key,(current?.[key]??raw?.[key==='website'?'dropdownHome':'dropdownOther']?.[screen]?.dropdown??previous?.dropdown)!==false]));
       }else{
         const values={};
         for(const key of navigationItems)values[key]=(current?.[key]??previous?.[key])!==false;
@@ -440,7 +441,7 @@ body.nic-admin .admin-tabs button{font-size:${l.bodySize}px!important}
   function imprint(s){const c=s.company,lines=[];
     for(const [keys,label] of imprintGroups){const values=label==='Anschrift'?[c.street,[c.postalCode,c.city].filter(Boolean).join(' '),c.country]:keys.map(k=>c[k]);const value=values.filter(Boolean).join('\n');if(value)lines.push({label,value});}return lines;
   }
-  window.NICSettings={ROOT,KEY,navigationItems,navigationSections,navigationVisibility,seoRouteDefaults,homeFields,contentPageDefaults,legalLabels,legalSource,legalIssues,legalFragment,contentFragment,CONTENT_HTML_LIMIT,companyFields,imageAltDefaults,portals,pages,fonts,layoutDefaults,normalize,httpUrl,websiteUrl,validFavicon,applyLogo,apply,applyMeta,pageMeta,applyHeader,save,saveGlobal,discard,imprint,init,useFallback,syncCalculatorMenu,get ready(){return settingsReady;},get current(){return current;},get published(){return published;},get isLocal(){return !!readLocal();}};
+  window.NICSettings={ROOT,KEY,navigationItems,navigationPages,navigationSections,navigationVisibility,seoRouteDefaults,homeFields,contentPageDefaults,legalLabels,legalSource,legalIssues,legalFragment,contentFragment,CONTENT_HTML_LIMIT,companyFields,imageAltDefaults,portals,pages,fonts,layoutDefaults,normalize,httpUrl,websiteUrl,validFavicon,applyLogo,apply,applyMeta,pageMeta,applyHeader,save,saveGlobal,discard,imprint,init,useFallback,syncCalculatorMenu,get ready(){return settingsReady;},get current(){return current;},get published(){return published;},get isLocal(){return !!readLocal();}};
   // Apply the versioned public configuration before the first rendered frame.
   const bootstrap=document.getElementById?.('nic-published-settings');
   if(bootstrap){try{published=normalize(JSON.parse(bootstrap.textContent));apply(readLocal()||published);}catch(err){console.warn('Initiale Einstellungen:',err.message);}}

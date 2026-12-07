@@ -457,7 +457,7 @@ function initResponsiveCalculatorMenu(){
   formatCalculatorTiles();
   const screen=navigationMobileQuery.matches?'mobile':'desktop';
   const isHome=document.body.classList.contains('nic-home-active')||location.pathname==='/'||location.pathname==='/index.html'||location.pathname==='/fixflip-kalkulator/';
-  const dropdownSection=isHome?'dropdownHome':'dropdownOther';
+  const dropdownPage=document.documentElement.dataset.nicPage||routeKey(location.pathname)||'website';
   for(const tile of menu.querySelectorAll('.deal-type-row > .deal-type-option')){
    const key=tile.dataset.calculator;
    if(tile.dataset.nicNavObsolete==='true')continue;
@@ -473,7 +473,7 @@ function initResponsiveCalculatorMenu(){
   // Dropdown destinations are independent from the separately controlled tile bar.
   for(const item of rows)item.hidden=false;
   for(const option of picker.options)option.disabled=false;
-  const showDropdown=navigationAllowed('dropdown',screen,dropdownSection)&&!document.body.matches('.nic-admin-open,.nic-legal-open');
+  const showDropdown=navigationAllowed(dropdownPage==='home'?'website':dropdownPage,screen,'dropdown')&&!document.body.matches('.nic-admin-open,.nic-legal-open');
   compact.hidden=!showDropdown;
   dropdownShell.hidden=!showDropdown;
   if(!isHome){
