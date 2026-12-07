@@ -134,6 +134,12 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    // The homepage and six-tile calculator bar have distinct saved visibility rules.
    const screen=width===390?'mobile':'desktop';
    await page.goto('http://localhost/fixflip-kalkulator/',{waitUntil:'networkidle'});
+   const headerGeometry=()=>page.evaluate(async()=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const hero=document.querySelector('.app>.hero'),shell=hero.querySelector('.nic-global-dropdown-shell'),h1=hero.querySelector('h1'),r=hero.getBoundingClientRect();
+    return {height:r.height,slot:shell.getBoundingClientRect().height,title:h1.getBoundingClientRect().top-r.top};
+   });
+   const visibleHeader=await headerGeometry();
    await page.evaluate(screen=>{
     const settings=JSON.parse(JSON.stringify(window.NICSettings.current));
     settings.navigationVisibility.home[screen].budget=false;
@@ -145,6 +151,14 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    },screen);
    assert.equal(await page.locator('#nic-home-intro [data-calculator="budget"]').evaluate(el=>el.hidden),true,'Homepage tile independently hidden: '+screen);
    assert.equal(await page.locator('.nic-global-dropdown-shell').isVisible(),false,'Homepage dropdown independently hidden: '+screen);
+   const hiddenHeader=await headerGeometry();
+   for(const key of ['height','slot','title'])assert(Math.abs(visibleHeader[key]-hiddenHeader[key])<=1,'Hiding dropdown preserves '+key+': '+screen+' '+JSON.stringify({visibleHeader,hiddenHeader}));
+   assert.equal(await page.locator('.nic-global-dropdown-shell').evaluate(el=>el.inert),true,'Hidden dropdown cannot receive focus');
+   await page.evaluate(screen=>{const s=JSON.parse(JSON.stringify(window.NICSettings.current));s.navigationVisibility.dropdown[screen].website=true;window.NICSettings.apply(s);},screen);
+   assert(await page.locator('#nicMobileCalculatorTrigger').isVisible(),'Dropdown can be restored');
+   const restoredHeader=await headerGeometry();
+   for(const key of ['height','slot','title'])assert(Math.abs(visibleHeader[key]-restoredHeader[key])<=1,'Restoring dropdown preserves '+key+': '+screen);
+   await page.evaluate(screen=>{const s=JSON.parse(JSON.stringify(window.NICSettings.current));s.navigationVisibility.dropdown[screen].website=false;window.NICSettings.apply(s);},screen);
    const remaining=await page.locator('#nic-home-intro .nic-home-planning .nic-home-options').evaluate(row=>{
     const tile=row.querySelector('.deal-type-option:not([hidden])');
     return {row:row.getBoundingClientRect().width,tile:tile?.getBoundingClientRect().width};

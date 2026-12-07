@@ -295,6 +295,9 @@ body .app>.hero .nic-mobile-calculator-option[hidden]{display:none!important}
  width:100%;max-width:100%;margin:12px auto 10px;padding:0;
 }
 .app>.hero>.nic-global-dropdown-shell[hidden]{display:none!important}
+/* Visibility only: keep the exact live dropdown dimensions including margins. */
+.app>.hero>.nic-global-dropdown-shell.nic-dropdown-reserved,
+.app>.hero>.nic-global-dropdown-shell.nic-dropdown-reserved *{visibility:hidden!important;pointer-events:none!important}
 .app>.hero>.nic-global-dropdown-shell>.nic-mobile-calculator-controls{
  box-sizing:border-box;position:relative;display:block!important;
  width:min(100%,430px);max-width:100%;margin:0 auto;padding:3px!important;

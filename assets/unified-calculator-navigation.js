@@ -389,7 +389,7 @@ function initResponsiveCalculatorMenu(){
   }
  }
  function setOpen(open,focus=false){
-  const show=!!open&&!compact.hidden&&compact.classList.contains('nic-desktop-calculator-controls');
+  const show=!!open&&!compact.hidden&&!compact.closest('.nic-global-dropdown-shell')?.inert&&compact.classList.contains('nic-desktop-calculator-controls');
   options.hidden=!show;trigger.setAttribute('aria-expanded',String(show));
   if(show&&focus)(rows.find(row=>!row.hidden&&row.dataset.value===picker.value)||rows.find(row=>!row.hidden))?.focus();
  }
@@ -474,8 +474,15 @@ function initResponsiveCalculatorMenu(){
   for(const item of rows)item.hidden=false;
   for(const option of picker.options)option.disabled=false;
   const showDropdown=navigationAllowed(dropdownPage==='home'?'website':dropdownPage,screen,'dropdown')&&!document.body.matches('.nic-admin-open,.nic-legal-open');
-  compact.hidden=!showDropdown;
-  dropdownShell.hidden=!showDropdown;
+  // Keep the entire dropdown row in normal flow so header height and title
+  // position do not change with page-specific visibility settings.
+  if(!showDropdown&&dropdownShell.contains(document.activeElement))document.activeElement.blur();
+  compact.hidden=false;
+  dropdownShell.hidden=false;
+  dropdownShell.classList.toggle('nic-dropdown-reserved',!showDropdown);
+  dropdownShell.inert=!showDropdown;
+  if(showDropdown)dropdownShell.removeAttribute('aria-hidden');
+  else dropdownShell.setAttribute('aria-hidden','true');
   if(!isHome){
    // The admin controls each calculator tile independently. A single disabled
    // tile must never hide its parent six-tile bar. Only hide that bar when all
