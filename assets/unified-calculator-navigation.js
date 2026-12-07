@@ -389,7 +389,7 @@ function initResponsiveCalculatorMenu(){
   }
  }
  function setOpen(open,focus=false){
-  const show=!!open&&!compact.hidden&&compact.classList.contains('nic-desktop-calculator-controls');
+  const show=!!open&&!compact.hidden&&!compact.closest('.nic-global-dropdown-shell')?.inert&&compact.classList.contains('nic-desktop-calculator-controls');
   options.hidden=!show;trigger.setAttribute('aria-expanded',String(show));
   if(show&&focus)(rows.find(row=>!row.hidden&&row.dataset.value===picker.value)||rows.find(row=>!row.hidden))?.focus();
  }
@@ -457,7 +457,7 @@ function initResponsiveCalculatorMenu(){
   formatCalculatorTiles();
   const screen=navigationMobileQuery.matches?'mobile':'desktop';
   const isHome=document.body.classList.contains('nic-home-active')||location.pathname==='/'||location.pathname==='/index.html'||location.pathname==='/fixflip-kalkulator/';
-  const dropdownSection=isHome?'dropdownHome':'dropdownOther';
+  const dropdownPage=document.documentElement.dataset.nicPage||routeKey(location.pathname)||'website';
   for(const tile of menu.querySelectorAll('.deal-type-row > .deal-type-option')){
    const key=tile.dataset.calculator;
    if(tile.dataset.nicNavObsolete==='true')continue;
@@ -473,9 +473,16 @@ function initResponsiveCalculatorMenu(){
   // Dropdown destinations are independent from the separately controlled tile bar.
   for(const item of rows)item.hidden=false;
   for(const option of picker.options)option.disabled=false;
-  const showDropdown=navigationAllowed('dropdown',screen,dropdownSection)&&!document.body.matches('.nic-admin-open,.nic-legal-open');
-  compact.hidden=!showDropdown;
-  dropdownShell.hidden=!showDropdown;
+  const showDropdown=navigationAllowed(dropdownPage==='home'?'website':dropdownPage,screen,'dropdown')&&!document.body.matches('.nic-admin-open,.nic-legal-open');
+  // Keep the entire dropdown row in normal flow so header height and title
+  // position do not change with page-specific visibility settings.
+  if(!showDropdown&&dropdownShell.contains(document.activeElement))document.activeElement.blur();
+  compact.hidden=false;
+  dropdownShell.hidden=false;
+  dropdownShell.classList.toggle('nic-dropdown-reserved',!showDropdown);
+  dropdownShell.inert=!showDropdown;
+  if(showDropdown)dropdownShell.removeAttribute('aria-hidden');
+  else dropdownShell.setAttribute('aria-hidden','true');
   if(!isHome){
    // The admin controls each calculator tile independently. A single disabled
    // tile must never hide its parent six-tile bar. Only hide that bar when all

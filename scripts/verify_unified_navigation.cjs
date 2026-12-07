@@ -512,7 +512,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
       localStorage.setItem(key,JSON.stringify(data));
      },{unit,tenantId,positionDraft});
      await page.reload();
-     await module.locator('.wizard-step').nth(4).click();
+     await module.locator('.wizard-step').nth(3).click();
      assert(await module.locator('.review-money').evaluateAll(inputs=>inputs.some(input=>input.value==='125,50')),'Edited cost survived fixture reload');
      const errorsDuringCreation=[];
      const handleCreationDialog=async dialog=>{errorsDuringCreation.push(dialog.message());await dialog.dismiss();};
@@ -520,7 +520,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      const createPreview=module.locator('#showPreview');
      try {
       await createPreview.click();
-      await module.locator('#showPreview:enabled').waitFor({state:'visible'});
+      await module.locator('#showPreview:enabled').waitFor({state:'attached'});
      } finally {
       page.off('dialog',handleCreationDialog);
      }

@@ -134,16 +134,31 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    // The homepage and six-tile calculator bar have distinct saved visibility rules.
    const screen=width===390?'mobile':'desktop';
    await page.goto('http://localhost/fixflip-kalkulator/',{waitUntil:'networkidle'});
+   const headerGeometry=()=>page.evaluate(async()=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const hero=document.querySelector('.app>.hero'),shell=hero.querySelector('.nic-global-dropdown-shell'),h1=hero.querySelector('h1'),r=hero.getBoundingClientRect();
+    return {height:r.height,slot:shell.getBoundingClientRect().height,title:h1.getBoundingClientRect().top-r.top};
+   });
+   const visibleHeader=await headerGeometry();
    await page.evaluate(screen=>{
     const settings=JSON.parse(JSON.stringify(window.NICSettings.current));
     settings.navigationVisibility.home[screen].budget=false;
     settings.navigationVisibility.calculator[screen].budget=true;
-    settings.navigationVisibility.dropdownHome[screen].dropdown=false;
-    settings.navigationVisibility.dropdownOther[screen].dropdown=true;
+    settings.navigationVisibility.dropdown[screen].website=false;
+    settings.navigationVisibility.dropdown[screen].budget=true;
+     settings.navigationVisibility.dropdown[screen].own=false;
     window.NICSettings.apply(settings);
    },screen);
    assert.equal(await page.locator('#nic-home-intro [data-calculator="budget"]').evaluate(el=>el.hidden),true,'Homepage tile independently hidden: '+screen);
    assert.equal(await page.locator('.nic-global-dropdown-shell').isVisible(),false,'Homepage dropdown independently hidden: '+screen);
+   const hiddenHeader=await headerGeometry();
+   for(const key of ['height','slot','title'])assert(Math.abs(visibleHeader[key]-hiddenHeader[key])<=1,'Hiding dropdown preserves '+key+': '+screen+' '+JSON.stringify({visibleHeader,hiddenHeader}));
+   assert.equal(await page.locator('.nic-global-dropdown-shell').evaluate(el=>el.inert),true,'Hidden dropdown cannot receive focus');
+   await page.evaluate(screen=>{const s=JSON.parse(JSON.stringify(window.NICSettings.current));s.navigationVisibility.dropdown[screen].website=true;window.NICSettings.apply(s);},screen);
+   assert(await page.locator('#nicMobileCalculatorTrigger').isVisible(),'Dropdown can be restored');
+   const restoredHeader=await headerGeometry();
+   for(const key of ['height','slot','title'])assert(Math.abs(visibleHeader[key]-restoredHeader[key])<=1,'Restoring dropdown preserves '+key+': '+screen);
+   await page.evaluate(screen=>{const s=JSON.parse(JSON.stringify(window.NICSettings.current));s.navigationVisibility.dropdown[screen].website=false;window.NICSettings.apply(s);},screen);
    const remaining=await page.locator('#nic-home-intro .nic-home-planning .nic-home-options').evaluate(row=>{
     const tile=row.querySelector('.deal-type-option:not([hidden])');
     return {row:row.getBoundingClientRect().width,tile:tile?.getBoundingClientRect().width};
@@ -155,8 +170,9 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     settings.navigationVisibility.home[screen].budget=false;
     settings.navigationVisibility.calculator[screen].budget=true;
     settings.navigationVisibility.calculator[screen].flip=false;
-    settings.navigationVisibility.dropdownHome[screen].dropdown=false;
-    settings.navigationVisibility.dropdownOther[screen].dropdown=true;
+    settings.navigationVisibility.dropdown[screen].website=false;
+    settings.navigationVisibility.dropdown[screen].budget=true;
+     settings.navigationVisibility.dropdown[screen].own=false;
     window.NICSettings.apply(settings);
    },screen);
    assert.equal(await page.locator('.deal-type-card .deal-type-option[data-calculator="budget"]').evaluate(el=>el.hidden),false,'Calculator budget tile independent of homepage: '+screen);
@@ -183,6 +199,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.waitForFunction(()=>window.NICCalculators?.active==='own');
    assert.equal(await page.locator('.deal-type-card input').count(),beforeControls,'Menu visibility cannot remove working calculator controls: '+screen);
    assert.equal(await page.locator('html').getAttribute('data-calculator'),'own','Hidden Eigenheim menu still opens its calculator: '+screen);
+    assert.equal(await page.locator('.nic-global-dropdown-shell').isVisible(),false,'Eigenheim dropdown independently hidden after internal navigation: '+screen);
    assert(await page.locator('.app>main.section').isVisible(),'Hidden menus do not remove calculator pages: '+screen);
 
    // A homepage tile navigates inside the same document. It must not carry
@@ -229,7 +246,29 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     const box=el.getBoundingClientRect(),style=getComputedStyle(el);
     return {id:el.id,w:box.width,h:box.height,cssW:parseFloat(style.width),cssH:parseFloat(style.height)};
    }));
-   assert.equal(checkboxSizes.length,28,'All 28 independent navigation checkboxes present: '+screen);
+   const navPages=await page.evaluate(()=>window.NICSettings.navigationPages);
+    assert.equal(new Set(navPages).size,22,'Every configured page has a separate dropdown setting');
+    assert.equal(checkboxSizes.length,24+2*navPages.length+2,'Two device settings per tile/page plus two bulk switches: '+screen);
+    for(const device of ['mobile','desktop'])for(const key of navPages)
+     assert.equal(checkboxSizes.filter(box=>box.id==='nic-navigation-dropdown-'+device+'-'+key).length,1,'Unique dropdown checkbox for '+key+' / '+device);
+    const dropdownGroup=page.locator('#nicNavigationVisibilityFields details');
+    assert.equal(await dropdownGroup.count(),1,'One dropdown accordion');
+    assert.equal(await dropdownGroup.evaluate(el=>el.open),false,'Dropdown accordion initially collapsed');
+    const titleSpacing=await dropdownGroup.evaluate(el=>{const a=getComputedStyle(el.parentElement.querySelectorAll(':scope > h4.nic-navigation-admin-group')[1]),b=getComputedStyle(el.querySelector('summary'));return {previous:a.marginTop,next:b.marginTop,previousBottom:a.marginBottom,nextBottom:b.marginBottom};});
+    assert.equal(titleSpacing.next,titleSpacing.previous,'All section titles have matching top spacing');
+    assert.equal(titleSpacing.nextBottom,titleSpacing.previousBottom,'All section titles have matching bottom spacing');
+    assert(parseFloat(titleSpacing.next)>0,'Dropdown title has space above it');
+    await dropdownGroup.locator('summary').click();
+    assert.equal(await dropdownGroup.evaluate(el=>el.open),true,'Dropdown accordion opens');
+    const tableLayout=await dropdownGroup.evaluate(el=>{
+     const root=el.parentElement,header=root.querySelector(':scope > .nic-navigation-admin-row'),row=el.querySelector('.nic-navigation-admin-row');
+     const a=header.getBoundingClientRect(),b=row.getBoundingClientRect(),style=getComputedStyle(el);
+     return {left:a.left-b.left,width:a.width-b.width,border:parseFloat(style.borderTopWidth),radius:parseFloat(style.borderTopLeftRadius),columns:getComputedStyle(header).gridTemplateColumns===getComputedStyle(row).gridTemplateColumns};
+    });
+    assert.ok(Math.abs(tableLayout.left)<=1&&Math.abs(tableLayout.width)<=1&&tableLayout.border===0&&tableLayout.radius===0&&tableLayout.columns,'Dropdown is a flat aligned table: '+JSON.stringify(tableLayout));
+    const bulk=dropdownGroup.getByRole('checkbox',{name:'Alle Seiten · '+screen,exact:true});
+    assert.equal(await bulk.count(),1,'One bulk switch per device');
+    await dropdownGroup.locator('summary').click();
    assert(checkboxSizes.every(box=>box.cssW===18&&box.cssH===18),'Admin checkbox CSS follows the 18x18 standard: '+screen+' '+JSON.stringify(checkboxSizes));
    assert(checkboxSizes.every(box=>box.w<=19&&box.h<=19),'Admin checkboxes never enlarge to button size: '+screen+' '+JSON.stringify(checkboxSizes));
    const visibilityBox=page.locator('#nic-navigation-calculator-'+screen+'-flip');
@@ -358,11 +397,28 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await settlement.locator('iframe:not(.letter-live-preview iframe), header, .footer').count(),0,'Settlement uses the shared calculator shell');
    await settlement.locator('#wizardYear').fill('2025');
    assert.equal(await settlement.getByRole('button',{name:'Entwurf lokal speichern'}).count(),0);
-   await settlement.locator('.wizard-step[data-step="4"]').click();
-   assert(await settlement.locator('#settlementArchive').isVisible(),'Saved settlements are permanently visible in step 5');
-   await settlement.locator('#showPreview').click();
+   const openArea=async(id,label)=>{
+    if(width===390){
+     const menu=settlement.locator('.settlement-page-menu');
+     await menu.locator('summary').click();
+     await menu.getByRole('button',{name:label,exact:true}).click();
+     assert.equal(await menu.getAttribute('open'),null);
+    }else{
+     await settlement.locator('.tabs').locator('[data-page="'+id+'"]').click();
+    }
+    await settlement.locator('#'+id).waitFor({state:'visible'});
+   };
+   assert.equal(await settlement.locator('.wizard-step').count(),4,'Exactly four billing steps');
+   await openArea('abrechnungen','5. Abrechnungen');
+   assert(await settlement.locator('#settlementArchive').isVisible(),'Saved settlements visible in independent main menu');
+   await openArea('abrechnung','4. Mieterabrechnung');
+   assert.equal(await settlement.locator('#wizardYear').inputValue(),'2025','Archive navigation preserves draft input');
+   // Exercise final creation validation even when earlier step navigation rejects incomplete master data.
+   assert.equal(await settlement.locator('#showPreview').textContent(),'Abrechnung erstellen →');
+   await settlement.locator('#showPreview').evaluate(button=>button.click());
    await settlement.locator('.wizard-panel[data-panel="1"]').waitFor({state:'visible'});
    assert.equal(await settlement.locator('#printPreview').isVisible(),false,'Incomplete master data returns to the details step');
+   assert.equal(await settlement.locator('#abrechnungen').isVisible(),false,'Invalid creation must not navigate to archive');
    assert.equal(await settlement.locator('#wizardYear').inputValue(),'2025','Validation preserves inputs in the open form');
    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1'))?.fields.wizardYear ?? ''),'','Incomplete master data is not saved');
    await exit.click();

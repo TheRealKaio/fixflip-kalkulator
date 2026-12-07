@@ -23,7 +23,7 @@ await page.addInitScript(()=>{
  const contact=(role,name)=>[role,name,'Test','',name.toLowerCase()+'@example.test','','','','','','',''];
  localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({
  modelVersion:2,objects:[{id:'o',fields:{propertyName:'Testobjekt',propertyUnits:'1'},allocationMapping:{'umlagefaehig|warmwasseraufbereitung':'Wohnfläche'},timeMapping:{'umlagefaehig|warmwasseraufbereitung':'review'}}],
- units:[{id:'u',objectId:'o',name:'1'}],
+ units:[{id:'u',objectId:'o',name:'1',objectArea:'78,50',share:'125,50'}],
  leases:[{id:'a',unitId:'u',tenantId:'0',start:'2024-01-01',end:'2024-02-29',periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'10',heatingCosts:'5'}]},{id:'b',unitId:'u',tenantId:'1',start:'2024-04-01',end:'',periods:[{validFrom:'2024-04-01',coldRent:'600',operatingCosts:'20',heatingCosts:'10'}]}],
  fields:{objectName:'Testobjekt',reviewUnit:'1',wizardYear:'2024',wizardFrom:'2024-01-01',wizardTo:'2024-12-31',billingLandlord:'2'},
  rows:[['umlagefaehig',['Testkosten','Direktzuordnung','','','','366,00']],
@@ -49,6 +49,11 @@ for (const [selector, size] of [['.wizard-intro','19px'], ['.subtle','17px'], ['
  assert.deepEqual(style, {fontFamily:'serif',fontSize:size});
 }
 await page.evaluate(() => document.getElementById('test-admin-layout').remove());
+assert.equal(await page.locator('#billingUnitObjectArea').inputValue(),'78,50','Existing selected unit restores its property area');
+assert.equal(await page.locator('#billingUnitShare').inputValue(),'125,50','Existing selected unit restores its ownership share');
+await page.locator('#billingUnit').evaluate(el=>{el.value='u';el.dispatchEvent(new Event('change',{bubbles:true}));});
+assert.equal(await page.locator('#billingUnitObjectArea').inputValue(),'78,50','Selecting a saved unit copies its property area');
+assert.equal(await page.locator('#billingUnitShare').inputValue(),'125,50','Selecting a saved unit copies its ownership share');
 assert.equal(await page.locator('#tenantContact').isDisabled(),true);
 assert.match(await page.locator('#billingTenancySummary').textContent(),/Anna.*Leerstand.*Ben/);
 const sectionOptions = menu => menu.locator('[data-section-option]');
@@ -91,7 +96,7 @@ await page.setViewportSize({width:390,height:844});
 assert.equal(await areaMenu.isVisible(), true);
 assert.equal(await areaTabs.isVisible(), false);
 assert.equal(await activeSection(areaMenu), 'abrechnung');
-const areas = ['kontakte', 'objekte', 'einheiten', 'abrechnung'];
+const areas = ['kontakte', 'objekte', 'einheiten', 'abrechnung', 'abrechnungen'];
 await verifyDropdownWidth(areaMenu, areas);
 const unitMenu = page.locator('.unit-object-menu');
 const nativeUnitSelect = page.locator('#unitObjectSelect');
@@ -122,6 +127,7 @@ for (const area of areas) {
  assert.equal(await activeSection(unitMenu), 'o');
  assert.equal(await page.locator('#unitName').inputValue(), '1');
 }
+await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
 await page.locator('.wizard-step').nth(0).click();
 const originalSize = {width:1280,height:720};
 for (const width of [320,390]) {
@@ -131,8 +137,8 @@ for (const width of [320,390]) {
   const box = button.getBoundingClientRect();
   return {x:box.x, y:box.y, width:box.width, gridWidth:button.parentElement.clientWidth};
  }));
- assert.equal(steps.length, 5);
- assert.equal(new Set(steps.map(step => step.y)).size, 5);
+ assert.equal(steps.length, 4);
+ assert.equal(new Set(steps.map(step => step.y)).size, 4);
  assert.ok(steps.every(step => step.x === steps[0].x && Math.abs(step.width - step.gridWidth) <= 1));
  const actions = page.locator('.wizard-panel[data-panel="0"] :is(.step-heading,.actions,.step-footer-actions) > .btn:visible');
  const layout = await actions.evaluateAll(buttons => buttons.map(button => {
@@ -182,7 +188,7 @@ await attachments.locator('input[type=file]').setInputFiles(
 );
 await attachments.waitFor({state:'hidden'});
 assert.match(await page.locator('#heatingSelection').textContent(), /2 PDF-Anlagen gespeichert/);
-await page.locator('.wizard-step').nth(4).click();
+await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
 const savedSettlements = page.locator('#settlementArchive');
 await savedSettlements.waitFor({state:'visible'});
 assert.equal(await savedSettlements.getByRole('button',{name:/Abrechnungen (öffnen|schließen)/}).count(), 0);
@@ -227,8 +233,10 @@ const dismissUnexpectedDialog = async dialog => {
 page.on('dialog', dismissUnexpectedDialog);
 assert.equal(await savedSettlements.getByRole('button',{name:/Ben Test/}).count(),0);
 assert.equal(await savedSettlements.getByText('Weitere gespeicherte Vorschauen',{exact:true}).count(),0);
+await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
+await page.locator('.wizard-step').nth(3).click();
 await page.locator('#showPreview').click();
-await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
+await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 const automaticArchive = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
 assert.deepEqual(automaticArchive.filter(record => record.report && record.leaseId).map(record => record.leaseId).sort(), ['a','b']);
 const archiveRow=name=>savedSettlements.locator('.settlement-archive-row').filter({hasText:name});
@@ -271,7 +279,7 @@ assert.match(await body.textContent(),/Ben Test/);
 assert.doesNotMatch(await body.textContent(),/Anna Test/);
 await closeArchived();
 const restoreArchivedDraft=async (name='Anna Test')=>{
- await page.locator('.wizard-step').nth(4).click();
+ await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
  page.once('dialog',dialog=>dialog.accept());
  await archiveRow(name).getByRole('button',{name:'Abrechnung korrigieren'}).click();
 };
@@ -279,9 +287,11 @@ assert.equal(await page.locator('.wizard-step.completed').count(),0);
 await restoreArchivedDraft();
 const position = page.locator('.review-position-row').first();
 await position.locator('.review-note').evaluate(input => { input.value = 'Hinweis aus der Belegprüfung'; });
-await page.locator('.wizard-step').nth(4).click();
+await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
+await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
+await page.locator('.wizard-step').nth(3).click();
 await page.locator('#showPreview').click();
-await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
+await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 await openArchived('Vermieter gesamt');
 assert.match(await body.textContent(),/60,00.*31,00.*275,00/);
 assert.match(await body.textContent(), /Hinweis aus der Belegprüfung/);
@@ -297,11 +307,13 @@ const changePayment=async(name,value)=>{
  await input.fill(value);
  assert.match(await input.getAttribute('class'), /payment-pending/);
  await table.getByRole('button',{name:'Vorauszahlung für '+name+' übernehmen',exact:true}).click();
- assert.equal(await page.locator('.wizard-step').nth(4).getAttribute('aria-selected'),'true');
+ assert.equal(await page.locator('.wizard-step').nth(3).getAttribute('aria-selected'),'true');
 };
 await changePayment('Anna Test','12,50');
+await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
+await page.locator('.wizard-step').nth(3).click();
 await page.locator('#showPreview').click();
-await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
+await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 await openArchived('Anna Test');
 assert.doesNotMatch(await body.textContent(),/Ben|Nur Vermieter/);
 assert.equal((await snapshotCheck()).tables,1);
@@ -364,14 +376,15 @@ await openArchived('Anna Test');
 // Editing must load the archived positions, not the current transient form.
 await restoreArchivedDraft();
 await position.locator('.review-note').evaluate(input=>{input.value='Nicht gespeicherte Änderung';});
-await page.locator('.wizard-step').nth(4).click();
+await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
 page.once('dialog',dialog=>dialog.accept());
 await archiveRow('Anna Test').getByRole('button',{name:'Abrechnung korrigieren'}).click();
 assert.equal(await page.locator('.wizard-step[data-step="2"]').getAttribute('aria-selected'),'true');
 assert.equal(await position.locator('.review-note').inputValue(),'Hinweis aus der Belegprüfung');
-await page.locator('.wizard-step').nth(4).click();
+await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
 await verifyPrint('Anna', 'Ben');
 await verifyDownload('Anna', 4);
+await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
 await page.locator('.wizard-step').nth(3).click();
 const benPayment = page.locator('.distribution-summary').getByRole('textbox', {
  name: 'Geleistete Vorauszahlung für Ben Test in Euro', exact: true
@@ -397,16 +410,21 @@ assert.ok(paymentAlignment.offsets.every(offset => offset <= 1), JSON.stringify(
 assert.match(paymentAlignment.notice, /Abweichung vom Vorschlag/);
 assert.equal(paymentAlignment.below, true);
 assert.equal(paymentAlignment.yellow, 'rgb(246, 201, 68)');
-await page.locator('.wizard-step').nth(4).click();
-assert.equal(await page.locator('.wizard-step').nth(4).getAttribute('aria-selected'), 'true');
+assert.equal(await page.locator('.wizard-step').nth(3).getAttribute('aria-selected'), 'true');
+await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
+await page.locator('.wizard-step').nth(3).click();
+assert.equal(await benPayment.inputValue(),'280,00','Reopening distribution must not discard an edited advance payment');
 await page.locator('#showPreview').click();
-await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
+await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 await openArchived('Ben Test');
+assert.match(await body.textContent(), /Ihre Vorauszahlung280,00/);
 assert.match(await body.textContent(), /Ihr Guthaben5,00/);
 await closeArchived();
 await changePayment('Ben Test','250,00');
+await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
+await page.locator('.wizard-step').nth(3).click();
 await page.locator('#showPreview').click();
-await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
+await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 await verifyPrint('Ben', 'Anna');
 await verifyDownload('Ben', 2);
 const archived = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
@@ -549,17 +567,22 @@ if (pdfLibPath) {
  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('nic-settlement-archive-v1')).some(record=>record.sentBy==='oauth'));
  assert.equal(oauthDeliveryRequests,1);
  await restoreArchivedDraft('Ben Test');
- await page.locator('.wizard-step').nth(4).click();
- await page.locator('#showPreview').click();
- await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
+ await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
+ await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
+await page.locator('.wizard-step').nth(3).click();
+await page.locator('#showPreview').click();
+ await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
  await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
  await changePayment('Ben Test','251,00');
  page.once('dialog',async dialog=>{
   assert.match(dialog.message(),/Korrektur speichern/);
   await dialog.dismiss();
  });
- await page.locator('#showPreview').click();
-await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
+ await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
+await page.locator('.wizard-step').nth(3).click();
+await page.locator('#showPreview').click();
+await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
+ await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
  await savedBen.getByRole('button',{name:/Ben Test · In Bearbeitung/}).waitFor();
   assert.equal(await savedBen.getByRole('button',{name:'Abrechnung versenden'}).isDisabled(),true);
   const editingArchive=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
@@ -569,12 +592,16 @@ await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeo
   assert.match(dialog.message(),/Korrektur speichern/);
   await dialog.accept();
  });
- await page.locator('#showPreview').click();
-await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
+ await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
+await page.locator('.wizard-step').nth(3).click();
+await page.locator('#showPreview').click();
+await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
  await savedBen.getByRole('button',{name:/Ben Test · Korrigiert V1 · Nicht versendet/}).waitFor();
  await changePayment('Ben Test','252,00');
- await page.locator('#showPreview').click();
-await page.locator('#showPreview:not(:disabled)').waitFor({state:'visible',timeout:30000});
+ await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
+await page.locator('.wizard-step').nth(3).click();
+await page.locator('#showPreview').click();
+await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
  await savedBen.getByRole('button',{name:/Ben Test · Korrigiert V2 · Nicht versendet/}).waitFor();
 }
 await openArchived('Ben Test');
@@ -972,6 +999,38 @@ try {
  await archiveImportPage.getByRole('button',{name:'Abrechnungen übernehmen',exact:true}).click();
  await archiveImportPage.getByText('Alle Abrechnungen sind bereits vorhanden.').waitFor();
  assert.deepEqual(await storedArchive(),archiveSnapshot);
+
+ // Reproduce importing master data into a browser with an extra existing contact:
+ // the landlord and tenants receive different contact indexes.
+ const shifted=JSON.parse(JSON.stringify(archiveInput));
+ shifted.contacts.unshift(['Verwalter/in','Zusatz','Test','','extra@example.test','','','','','','','']);
+ const shift=value=>value===undefined||value===''?value:String(Number(value)+1);
+ for(const object of shifted.objects)for(const key of ['objectLandlord','objectManager'])if(Object.hasOwn(object.fields,key))object.fields[key]=shift(object.fields[key]);
+ for(const unit of shifted.units)if(Object.hasOwn(unit,'tenant'))unit.tenant=shift(unit.tenant);
+ for(const lease of shifted.leases)lease.tenantId=shift(lease.tenantId);
+ const shiftedPage=await browser.newPage();
+ try{
+  await shiftedPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript; charset=utf-8',body:source}:{contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+  await shiftedPage.addInitScript(state=>localStorage.setItem('nic-settlement-draft-v1',JSON.stringify(state)),shifted);
+  await shiftedPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+  await shiftedPage.locator('#wegUploadInput').setInputFiles(file);
+  await shiftedPage.getByRole('button',{name:'Abrechnungen übernehmen',exact:true}).click();
+  await shiftedPage.locator('.table-import-panel').getByRole('status').filter({hasText:'archivierte Abrechnungen übernommen'}).waitFor();
+  const restored=await shiftedPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
+  assert.equal(restored.length,archiveSnapshot.length);
+  for(const record of restored){
+   const original=archiveSnapshot.find(x=>x.id===record.id);
+   assert.ok(original);
+   if(record.leaseId)assert.equal(record.tenantId,shift(original.tenantId));
+   assert.deepEqual(record.report,original.report);
+   assert.deepEqual(record.letter,original.letter);
+   assert.equal(record.sentAt,original.sentAt);
+   if(record.editData?.fields.billingLandlord)assert.equal(record.editData.fields.billingLandlord,shift(original.editData.fields.billingLandlord));
+  }
+  await shiftedPage.locator('#wegUploadInput').setInputFiles(file);
+  await shiftedPage.getByRole('button',{name:'Abrechnungen übernehmen',exact:true}).click();
+  await shiftedPage.getByText('Alle Abrechnungen sind bereits vorhanden.').waitFor();
+ }finally{await shiftedPage.close();}
  await archiveImportPage.evaluate(()=>{
   const key='nic-settlement-archive-v1';
   const records=JSON.parse(localStorage.getItem(key));
@@ -1032,7 +1091,7 @@ try {
   });
   db.close();
  },{ids,bytes});
- await combinedPage.locator('.wizard-step').nth(4).evaluate(el=>el.click());
+ await combinedPage.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
  await combinedPage.locator('#archiveFilterJahr').selectOption(String(one.year));
  await combinedPage.getByRole('button',{name:/^Gemeinsame Abrechnung ·/}).click().catch(async error=>{
   throw Error(error.message+' '+await combinedPage.locator('#settlementArchive').textContent());
@@ -1100,6 +1159,20 @@ await paymentText.fill('Nachzahlung: ');
 await outcomeDialog.getByLabel('Datenfeld einfügen für Nachzahlung').selectOption('Betrag');
 assert.equal(await paymentText.inputValue(), 'Nachzahlung: {{Betrag}}');
 await outcomeDialog.getByRole('button', {name:'Übernehmen'}).click();
+await editor.press('Control+End');
+await settings.getByLabel('Baustein einfügen', {exact:true}).selectOption('outcome');
+const blocks = editor.locator('.letter-outcome');
+assert.equal(await blocks.count(), 2);
+const removeBlock = blocks.last().getByRole('button', {name:'Wenn-dann-Baustein entfernen'});
+page.once('dialog', dialog => dialog.dismiss());
+await removeBlock.click();
+assert.equal(await blocks.count(), 2);
+const remaining = await blocks.first().getAttribute('data-letter-outcome');
+page.once('dialog', dialog => dialog.accept());
+await removeBlock.click();
+assert.equal(await blocks.count(), 1);
+assert.equal(await blocks.first().getAttribute('data-letter-outcome'), remaining);
+assert.equal(await editor.locator('.letter-logo').count(), 1);
 await settings.getByRole('button', {name:'Vorlage speichern'}).click();
 const savedLetter = await page.evaluate(() => localStorage.getItem('nic-settlement-letter-format-v1'));
 assert.match(savedLetter, /data-letter-logo=/);

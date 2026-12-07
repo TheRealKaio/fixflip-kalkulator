@@ -355,7 +355,8 @@ function nic_clean_settings(mixed $raw): array {
     if (!is_array($visibility)) nic_fail('Ungültige Menü-Einstellungen.');
     $allowedMenuKeys = ['budget','own','rent','flip','finance','settlement'];
     $cleanVisibility = [];
-    foreach (['home','calculator','dropdownHome','dropdownOther'] as $section) {
+    $navigationPages = ['website','company','budget','own','rent','flip','finance','settlement','prices','why','immobilien-abc','about','contact','login','impressum','agbs','datenschutz','haftungsausschluss','widerruf','avv','cookie-hinweis','admin'];
+    foreach (['home','calculator','dropdown'] as $section) {
         $values = $visibility[$section] ?? [];
         if (!is_array($values)) nic_fail('Ungültige Menü-Einstellungen.');
         $cleanVisibility[$section] = [];
@@ -363,8 +364,11 @@ function nic_clean_settings(mixed $raw): array {
             $screenValues = $values[$screen] ?? ($visibility[$screen] ?? []);
             if (!is_array($screenValues)) nic_fail('Ungültige Menü-Einstellungen.');
             $cleanVisibility[$section][$screen] = [];
-            foreach (str_starts_with($section, 'dropdown') ? ['dropdown'] : $allowedMenuKeys as $key) {
-                $value = $screenValues[$key] ?? true;
+            foreach ($section === 'dropdown' ? $navigationPages : $allowedMenuKeys as $key) {
+                $legacySection = $key === 'website' ? 'dropdownHome' : 'dropdownOther';
+                $value = $section === 'dropdown'
+                    ? ($values[$screen][$key] ?? $visibility[$legacySection][$screen]['dropdown'] ?? $visibility[$screen]['dropdown'] ?? true)
+                    : ($screenValues[$key] ?? true);
                 if (!is_bool($value)) nic_fail('Ungültige Menü-Einstellung.');
                 $cleanVisibility[$section][$screen][$key] = $value;
             }
