@@ -92,18 +92,33 @@ function nic_mail_payload(array $smtp, string $to, string $subject, string $body
     return ['recipients'=>array_values(array_unique($recipients)), 'message'=>implode("\r\n",$headers)."\r\n\r\n".$text];
 }
 
-// Personal SMTP profiles are operator-defined, never accepted from a browser.
-function nic_personal_smtp_profile(array $config,string $provider): ?array {
+function nic_personal_smtp_settings(array $config,string $provider): ?array {
     if(!preg_match('/\A[a-z][a-z0-9_-]{1,39}\z/D',$provider)||in_array($provider,['google','microsoft'],true))return null;
     $settings=$config['settlement_mail_smtp']??[];
     $key=$settings['credential_key']??null;
     $profile=$settings['providers'][$provider]??null;
     if(!is_string($key)||!preg_match('/\A[a-f0-9]{64}\z/D',$key)||!is_array($profile)||($profile['enabled']??false)!==true)return null;
+    return $profile;
+}
+function nic_personal_smtp_endpoint(array $profile): ?array {
     $host=$profile['host']??null;
     if(!is_string($host)||strlen($host)>253||!preg_match('/\A(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\z/iD',$host))return null;
     $port=$profile['port']??null;$encryption=$profile['encryption']??null;
     if(!(($port===465&&$encryption==='tls')||($port===587&&$encryption==='starttls')))return null;
     return ['host'=>strtolower($host),'port'=>$port,'encryption'=>$encryption];
+}
+function nic_personal_smtp_profile(array $config,string $provider): ?array {
+    $settings=nic_personal_smtp_settings($config,$provider);
+    return $settings===null||$provider==='custom'?null:nic_personal_smtp_endpoint($settings);
+}
+function nic_personal_smtp_available(array $config,string $provider): bool {
+    return $provider==='custom'?nic_personal_smtp_settings($config,$provider)!==null:nic_personal_smtp_profile($config,$provider)!==null;
+}
+function nic_personal_smtp_custom_connection(array $input): ?array {
+    $endpoint=nic_personal_smtp_endpoint($input);
+    $username=$input['username']??null;
+    if(!$endpoint||!is_string($username)||trim($username)===''||strlen($username)>254||preg_match('/[\x00-\x1f\x7f]/',$username))return null;
+    return $endpoint+['username'=>$username];
 }
 function nic_personal_smtp_public_ip(string $ip): bool {
     // Fail closed on PHP versions without the global-range filter.
@@ -131,27 +146,41 @@ function nic_personal_smtp_pin(string $host): string {
     // Pin one verified public address; do not resolve again at socket creation.
     return $ips[0];
 }
-function nic_personal_smtp_seal(array $config,string $owner,string $provider,string $email,string $password): array {
-    if(!nic_personal_smtp_profile($config,$provider)||strlen($password)<1||strlen($password)>1024||str_contains($password,"\0"))throw new InvalidArgumentException('Invalid SMTP credentials.');
+function nic_personal_smtp_seal(array $config,string $owner,string $provider,string $email,string $password,array $connection=[]): array {
+    if(!nic_personal_smtp_available($config,$provider)||strlen($password)<1||strlen($password)>1024||str_contains($password,"\0"))throw new InvalidArgumentException('Invalid SMTP credentials.');
     nic_mailbox($email);
     $key=hex2bin($config['settlement_mail_smtp']['credential_key']);
     $nonce=random_bytes(12);
     $aad=json_encode(['personal-smtp-v1',$owner,$provider,$email],JSON_THROW_ON_ERROR);
+    if($provider==='custom'){
+        $connection=nic_personal_smtp_custom_connection($connection);
+        if(!$connection)throw new InvalidArgumentException('Invalid SMTP connection.');
+        $password=json_encode($connection+['password'=>$password],JSON_THROW_ON_ERROR);
+    }
     $cipher=openssl_encrypt($password,'aes-256-gcm',$key,OPENSSL_RAW_DATA,$nonce,$tag,$aad);
     if($cipher===false)throw new RuntimeException('SMTP encryption failed.');
     return ['version'=>1,'transport'=>'smtp','provider'=>$provider,'email'=>$email,'cipher'=>base64_encode($cipher),'nonce'=>base64_encode($nonce),'tag'=>base64_encode($tag)];
 }
 function nic_personal_smtp_open(array $config,string $owner,array $grant,string $verifiedEmail): array {
     $provider=$grant['provider']??null;
-    $profile=is_string($provider)?nic_personal_smtp_profile($config,$provider):null;
-    if(!$profile||($grant['transport']??null)!=='smtp'||($grant['version']??null)!==1||($grant['email']??null)!==$verifiedEmail)throw new RuntimeException('SMTP connection unavailable.');
+    if(!is_string($provider)||!nic_personal_smtp_available($config,$provider)||($grant['transport']??null)!=='smtp'||($grant['version']??null)!==1||($grant['email']??null)!==$verifiedEmail)throw new RuntimeException('SMTP connection unavailable.');
     foreach(['cipher','nonce','tag'] as $field)if(!is_string($grant[$field]??null))throw new RuntimeException('Invalid SMTP grant.');
     $cipher=base64_decode($grant['cipher'],true);$nonce=base64_decode($grant['nonce'],true);$tag=base64_decode($grant['tag'],true);
     if($cipher===false||$nonce===false||strlen($nonce)!==12||$tag===false||strlen($tag)!==16)throw new RuntimeException('Invalid SMTP grant.');
     $aad=json_encode(['personal-smtp-v1',$owner,$provider,$verifiedEmail],JSON_THROW_ON_ERROR);
     $password=openssl_decrypt($cipher,'aes-256-gcm',hex2bin($config['settlement_mail_smtp']['credential_key']),OPENSSL_RAW_DATA,$nonce,$tag,$aad);
     if($password===false||$password==='')throw new RuntimeException('Invalid SMTP grant.');
-    return $profile+['personal_account'=>true,'user'=>$verifiedEmail,'from'=>$verifiedEmail,'from_name'=>$verifiedEmail,'password'=>$password];
+    $profile=nic_personal_smtp_profile($config,$provider);
+    $username=$verifiedEmail;
+    if($provider==='custom'){
+        $decoded=json_decode($password,true,4,JSON_THROW_ON_ERROR);
+        $connection=is_array($decoded)?nic_personal_smtp_custom_connection($decoded):null;
+        if(!$connection||!is_string($decoded['password']??null)||$decoded['password']==='')throw new RuntimeException('Invalid SMTP connection.');
+        $profile=nic_personal_smtp_endpoint($connection);
+        $username=$connection['username'];
+        $password=$decoded['password'];
+    }
+    return $profile+['personal_account'=>true,'user'=>$username,'from'=>$verifiedEmail,'from_name'=>$verifiedEmail,'password'=>$password];
 }
 
 function nic_send_message(array $smtp, string $to, string $subject, string $body, ?string $pdf = null, array $options = [], bool $envelopeOnly = false): void {

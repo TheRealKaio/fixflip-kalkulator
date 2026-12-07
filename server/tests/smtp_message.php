@@ -128,3 +128,25 @@ $personal['settlement_mail_account_mode']='invalid';
 check(nic_mail_account_policy($personal,'owner-a','fixture','owner@example.test')===['deliveryReady'=>false],'Unknown mode denies');
 $personal['settlement_mail_account_mode']='released';
 check(nic_mail_account_policy($personal,'owner-b','fixture','other@example.test')===['deliveryReady'=>true],'Explicit released mode uses provider policy');
+
+$personal['settlement_mail_smtp']['providers']['custom']=['enabled'=>true];
+$connection=['host'=>'SMTP.Example.test','port'=>587,'encryption'=>'starttls','username'=>'fixture-user'];
+check(nic_personal_smtp_available($personal,'custom')&&nic_personal_smtp_profile($personal,'custom')===null,'Custom availability never supplies a default endpoint');
+foreach([
+    ['host'=>'127.0.0.1'], ['host'=>'localhost'], ['host'=>'https://smtp.example.test'],
+    ['host'=>'user@smtp.example.test'], ['port'=>25], ['encryption'=>'tls'], ['username'=>"user\r\nQUIT"],
+] as $invalid){
+    check(nic_personal_smtp_custom_connection(array_replace($connection,$invalid))===null,'Reject unsafe custom connection');
+}
+$grant=nic_personal_smtp_seal($personal,'owner-a','custom','owner@example.test','synthetic-password',$connection);
+$serialized=json_encode($grant,JSON_THROW_ON_ERROR);
+foreach(['smtp.example.test','fixture-user','synthetic-password'] as $privateValue){
+    check(!str_contains($serialized,$privateValue),'Custom connection details encrypted');
+}
+$opened=nic_personal_smtp_open($personal,'owner-a',$grant,'owner@example.test');
+check($opened['host']==='smtp.example.test'&&$opened['port']===587&&$opened['encryption']==='starttls','Encrypted custom endpoint round trip');
+check($opened['user']==='fixture-user'&&$opened['from']==='owner@example.test'&&$opened['password']==='synthetic-password','Custom username separate from verified sender');
+$personal['settlement_mail_smtp']['providers']['custom']['enabled']=false;
+$rejected=false;
+try{nic_personal_smtp_open($personal,'owner-a',$grant,'owner@example.test');}catch(RuntimeException $e){$rejected=true;}
+check($rejected,'Disabling custom SMTP blocks saved grants');

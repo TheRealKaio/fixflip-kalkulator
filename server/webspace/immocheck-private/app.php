@@ -221,7 +221,7 @@ function nic_mail_oauth_encrypt(array $config,string $owner,string $provider,str
         'cipher'=>base64_encode($cipher),'nonce'=>base64_encode($nonce),'tag'=>base64_encode($tag)];
 }
 function nic_mail_oauth_delivery_policy(array $config,string $provider,string $email): array {
-    $settings=nic_personal_smtp_profile($config,$provider)?($config['settlement_mail_smtp']['providers'][$provider]??[]):($config['settlement_mail_oauth'][$provider]??[]);
+    $settings=nic_personal_smtp_available($config,$provider)?($config['settlement_mail_smtp']['providers'][$provider]??[]):($config['settlement_mail_oauth'][$provider]??[]);
     if(($settings['delivery_ready']??false)===true)return ['deliveryReady'=>true];
     $testAccount=$settings['test_account']??null;
     $testRecipient=$settings['test_recipient']??null;
@@ -240,7 +240,7 @@ function nic_mail_account_policy(array $config,string $owner,string $provider,st
     $owners=$config['settlement_mail_pilot_owners']??[];
     if(!is_array($owners)||!in_array($owner,$owners,true))return ['deliveryReady'=>false];
     // Even an accidentally enabled provider cannot bypass recipient restriction in pilot mode.
-    $settings=nic_personal_smtp_profile($config,$provider)?($config['settlement_mail_smtp']['providers'][$provider]??[]):($config['settlement_mail_oauth'][$provider]??[]);
+    $settings=nic_personal_smtp_available($config,$provider)?($config['settlement_mail_smtp']['providers'][$provider]??[]):($config['settlement_mail_oauth'][$provider]??[]);
     $account=$settings['test_account']??null;$recipient=$settings['test_recipient']??null;
     if(!is_string($account)||strcasecmp($account,$email)!==0||!is_string($recipient)||!filter_var($recipient,FILTER_VALIDATE_EMAIL))return ['deliveryReady'=>false];
     return ['deliveryReady'=>true,'testRecipient'=>strtolower($recipient)];
@@ -1141,7 +1141,7 @@ function nic_run(): void {
                 }
                 $smtpProviders=[];
                 foreach(($c['settlement_mail_smtp']['providers']??[]) as $name=>$profile){
-                    if(!is_string($name)||!nic_personal_smtp_profile($c,$name))continue;
+                    if(!is_string($name)||!nic_personal_smtp_available($c,$name))continue;
                     if(!nic_mail_account_policy($c,$u['id'],$name,$u['mailReplyTo'])['deliveryReady'])continue;
                     $label=$profile['label']??strtoupper($name);
                     if(!is_string($label)||strlen($label)>80)continue;
@@ -1175,15 +1175,20 @@ function nic_run(): void {
         if(!$callback&&($input['action']??null)==='smtp-connect'){
             $name=$input['provider']??null;$password=$input['password']??null;
             $email=nic_mail_reply_address($db,$u);
-            if(!is_string($name)||!nic_personal_smtp_profile($c,$name))nic_fail('Dieser E-Mail-Anbieter ist noch nicht eingerichtet.',503);
+            if(!is_string($name)||!nic_personal_smtp_available($c,$name))nic_fail('Dieser E-Mail-Anbieter ist noch nicht eingerichtet.',503);
             if(($input['email']??null)!==$email)nic_fail('Das Mailkonto muss der bestätigten Antwortadresse entsprechen.',403);
             if(!is_string($password)||strlen($password)<1||strlen($password)>1024||str_contains($password,"\0"))nic_fail('Ungültiges App-Passwort.');
             nic_limit($db,$c,'settlement-smtp-connect',$u['id'],3600,3);
             nic_limit($db,$c,'settlement-smtp-connect-ip',$_SERVER['REMOTE_ADDR']??'',3600,15);
             $policy=nic_mail_account_policy($c,$u['id'],$name,$email);
             if(!$policy['deliveryReady'])nic_fail('Dieser Anbieter ist noch nicht für die Verbindung freigegeben.',503);
+            $connection=[];
+            if($name==='custom'){
+                $connection=nic_personal_smtp_custom_connection($input);
+                if(!$connection)nic_fail('Bitte einen SMTP-Server, Port 587 mit STARTTLS oder Port 465 mit TLS und einen gültigen Benutzernamen eingeben.');
+            }
             try{
-                $grant=nic_personal_smtp_seal($c,$u['id'],$name,$email,$password);
+                $grant=nic_personal_smtp_seal($c,$u['id'],$name,$email,$password,$connection);
                 $smtp=nic_personal_smtp_open($c,$u['id'],$grant,$email);
                 nic_send_message($smtp,$policy['testRecipient']??$email,'ImmoCheck – E-Mail-Verbindung','Dies ist eine Test-E-Mail zur Bestätigung deiner E-Mail-Verbindung. Keine Abrechnungsdaten.');
                 if(nic_mail_reply_address($db,$u)!==$email)throw new RuntimeException('Reply address changed.');
@@ -1328,7 +1333,7 @@ function nic_run(): void {
             $grant=is_string($connectionRaw)?json_decode($connectionRaw,true,8,JSON_THROW_ON_ERROR):[];
             $providerName=$grant['provider']??'';
             $personalSmtp=($grant['transport']??null)==='smtp';
-            if(!is_string($providerName)||!($personalSmtp?nic_personal_smtp_profile($c,$providerName):nic_mail_oauth_provider($c,$providerName))||($grant['email']??null)!==$replyTo){
+            if(!is_string($providerName)||!($personalSmtp?nic_personal_smtp_available($c,$providerName):nic_mail_oauth_provider($c,$providerName))||($grant['email']??null)!==$replyTo){
                 nic_fail('Das bestätigte E-Mail-Konto ist nicht für den Versand verfügbar.',403);
             }
             $oauthPolicy=nic_mail_account_policy($c,$u['id'],$providerName,$replyTo);
