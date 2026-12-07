@@ -221,3 +221,42 @@ SMTP-Konten. Vor Freigabe den tatsächlichen Branchstand erneut prüfen.
 
 Bestehende Dokumentation früherer Implementierungsstände ist historisch zu
 lesen; dieser Folgeauftrag ist die aktuelle Produktentscheidung.
+
+## Implementierungsstand: persönliche SMTP-Grundlage
+
+Der nächste Vorbereitungsschritt ergänzt den bestehenden TLS-Transport um operatorseitig zugelassene SMTP-Profile, einen separaten AES-256-GCM-Schlüssel mit Bindung an Nutzer, Anbieter und bestätigte Adresse sowie öffentliches DNS/IP-Pinning bei persönlichen SMTP-Verbindungen. Die zentrale SMTP-Konfiguration bleibt unverändert. Die Konfigurationsvorlage enthält keine realen Zugangsdaten und keine aktivierten Anbieter. Synthetische Tests prüfen Profilfreigaben, verschlüsselte Zugangsdaten, manipulierte Grants und gesperrte IP-Bereiche.
+
+Noch nicht angeschlossen: persönliche SMTP-Verbindungsroute mit bestätigtem Testversand, Speicherung im geschützten gemeinsamen Kontonamespace, gemeinsame UI, Versanddispatch, Backup-/Restore- und Kontolösch-Roundtrips sowie externe Anbieterabnahme. Die Hilfsfunktionen sind deshalb noch nicht öffentlich erreichbar; keine Anbieterfreigabe. Vor Anschluss offizielle Anbietervorgaben prüfen und den vollständigen Folgeauftrag oben abschließen. Für LIVE ist neben dem Frontend-Release auch eine separat geprüfte Backend-Auslieferung erforderlich; der normale STRATO-Publisher ändert das Backend nicht.
+
+## Anschluss persönlicher SMTP-Konten
+
+Persönliche SMTP-Konten verwenden den bestehenden geschützten Kontonamespace und denselben serverseitigen Versandpfad. Die Verbindung erfolgt ausschließlich in der E-Mail-Konfiguration, mit bestätigter Adresse und App-Passwort, einem kontrollierten SMTP-Testversand ohne Abrechnungsdaten und anschließender verschlüsselter Speicherung. Ein Anbieter muss explizit konfiguriert sein und eine freigegebene Test- oder Versandpolicy haben. Der Versanddialog verwendet dieselbe Verbindung; der vorhandene API-Vertrag `providerAccepted` für eigene Konten bleibt bestehen. Kein zentraler Fallback bei Fehlern. Die reale Anbieterabnahme, vollständige Integrationstests einschließlich Backend-Staging und externe Registrierung stehen weiterhin aus.
+
+## Anbieterprofile und Betreiber-Abnahme (07.12.2026)
+
+Die Konfigurationsvorlage enthält acht deaktivierte SMTP-Profile. Serverdaten anhand der offiziellen Anbieterhilfen vorbereitet; tatsächliche AUTH-LOGIN-Unterstützung, App-Passwort, vollständiger Benutzername und Erreichbarkeit aus STRATO je Testkonto bestätigen. Apple und Yahoo: Port-/Authentifizierungsdetails vor Aktivierung nochmals direkt in der Anbieterhilfe bestätigen. Keine Zugangsdaten oder Freigaben im Repository.
+
+| Anbieter | SMTP | Port | Transport | Offizielle Hilfe |
+|---|---|---|---|---|
+| GMX | mail.gmx.net | 587 | starttls | https://hilfe.gmx.net/pop-imap/imap/imap-serverdaten.html |
+| WEB.DE | smtp.web.de | 587 | starttls | https://hilfe.web.de/pop-imap/imap/imap-serverdaten.html |
+| freenet | mx.freenet.de | 587 | starttls | https://kundenservice.freenet.de/faq/e-mail-client-mail/einstellungen-serverdaten-fuer-alle-e-mail-programme/ |
+| Apple / iCloud | smtp.mail.me.com | 587 | starttls | https://support.apple.com/de-de/102525 |
+| Telekom / T-Online | securesmtp.t-online.de | 465 | tls | https://www.telekom.de/hilfe/apps-dienste/e-mail/posteingang-postausgang-server |
+| Yahoo | smtp.mail.yahoo.com | 465 | tls | https://help.yahoo.com/kb/SLN4075.html |
+| STRATO | smtp.strato.de | 465 | tls | https://www.strato.de/faq/mail/e-mailserver-adressen-ports-ssl-tls/ |
+| IONOS | smtp.ionos.de | 465 | tls | https://www.ionos.de/hilfe/e-mail/allgemeine-themen/serverinformationen-fuer-imap-pop3-und-smtp/ |
+
+### Freigabereihenfolge
+
+1. Geschützte HTTPS-Testumgebung mit separater Datenbank, synthetischen Konten, separater Konfiguration und echten Rückrufpfaden bereitstellen. Keine OAuth-Tests über die öffentliche Vorschau mit produktiven Nutzerdaten.
+2. Google Cloud und Entra Web-Apps anlegen, delegierte Rechte wie oben beschrieben, getrennte Test-/Produktionsregistrierungen. Keine Secrets in Git oder Chat eingeben.
+3. Je SMTP-Anbieter genehmigtes Testkonto und Testempfänger vorgeben. Separaten Credential-Key auf dem Server erzeugen. Nur das jeweilige Testkonto per enabled/test_account/test_recipient zulassen, delivery_ready=false beibehalten.
+4. Zentrale und eigene Konten mit synthetischen PDF-Abrechnungen prüfen, inklusive falscher Anmeldedaten, Trennen, erneuter Anmeldung, Nutzerisolation, Backup/Restore, Kontolöschung, Token-Erneuerung, Admin-Sperren, Limits und unklarer SMTP-Annahme. Erfolgreicher Frontend-Testupload beweist keine Backend- oder Providerabnahme.
+5. Erst nach dokumentierter Abnahme Backend und Frontend nach AGENTS.md/STRATO-Regeln veröffentlichen, Anbieter einzeln freischalten und öffentlichen Funktionscheck durchführen. Keine Freigabe ungetesteter Anbieter.
+
+## Kontrollierter Testbetrieb auf bestehender STRATO-Datenbank
+
+Betreiberentscheidung: bestehende Datenbank, ausschließlich synthetische Testkonten und Abrechnungen. Dies ist ein Produktionsbackend-Pilot, keine isolierte Testumgebung. Die neue serverseitige Policy `settlement_mail_account_mode` ist standardmäßig `pilot`, auch wenn der Eintrag in einer älteren config.php fehlt. `settlement_mail_pilot_owners` enthält ausschließlich explizit genehmigte interne Testnutzer-IDs. Ein Anbieter muss zusätzlich die bestätigte Test-Absenderadresse und einen festen `test_recipient` enthalten. Selbst `delivery_ready=true` hebt im Pilotmodus die Empfängerbeschränkung nicht auf. Die Policy gilt bei Anbieteranzeige, Verbindungsstart, OAuth-Rückruf, SMTP-Verbindung und Abrechnungsversand. CC/BCC bleiben im Testversand ausgeschlossen. Erst nach dokumentierter Abnahme bewusst auf `released` umstellen und Anbieter einzeln freigeben. Der zentrale Versand bleibt unverändert. Keine tatsächlichen Kundendaten in Pilotkonten verwenden.
+
+Vor Backend-Auslieferung: aktuelle Datenbanksicherung erstellen und Wiederherstellbarkeit bestätigen; vorhandenen Backend-Workflow auf main ausschließlich mit erfolgreicher identischer develop-Vorschau und bestätigter Sicherung starten. Private config.php bleibt unangetastet. Anschließend Frontend-Release gemäß STRATO-Deployment-Regeln, Anmelde-/Speicherprüfung, dann kontrollierte Anbieterregistrierung und geschützte Konfiguration. Noch keine Testnutzer oder Provider-Secrets provisioniert. Kein LIVE-Versandtest durchgeführt.
