@@ -91,7 +91,7 @@ await page.setViewportSize({width:390,height:844});
 assert.equal(await areaMenu.isVisible(), true);
 assert.equal(await areaTabs.isVisible(), false);
 assert.equal(await activeSection(areaMenu), 'abrechnung');
-const areas = ['kontakte', 'objekte', 'einheiten', 'abrechnungen', 'abrechnung'];
+const areas = ['kontakte', 'objekte', 'einheiten', 'abrechnung', 'abrechnungen'];
 await verifyDropdownWidth(areaMenu, areas);
 const unitMenu = page.locator('.unit-object-menu');
 const nativeUnitSelect = page.locator('#unitObjectSelect');
@@ -122,6 +122,7 @@ for (const area of areas) {
  assert.equal(await activeSection(unitMenu), 'o');
  assert.equal(await page.locator('#unitName').inputValue(), '1');
 }
+await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
 await page.locator('.wizard-step').nth(0).click();
 const originalSize = {width:1280,height:720};
 for (const width of [320,390]) {
