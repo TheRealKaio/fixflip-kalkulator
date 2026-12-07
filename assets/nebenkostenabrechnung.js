@@ -7919,7 +7919,7 @@ ${form.elements.fromName.value}`;
       #mailkonfiguration .mail-provider-actions > .field{min-width:0;margin:0}
       #mailkonfiguration .mail-provider-actions select{width:100%;min-width:0;max-width:100%}
       #mailkonfiguration .mail-provider-actions > .btn{min-height:46px;max-width:100%;margin:0;white-space:normal}
-      #mailkonfiguration .mail-provider-actions > [hidden]{display:none!important}
+      #mailkonfiguration .mail-provider-actions > [hidden],#mailkonfiguration [data-smtp-fields][hidden],#mailkonfiguration [data-smtp-custom][hidden]{display:none!important}
       #mailkonfiguration .mail-provider-actions:has(> .field[hidden]){grid-template-columns:minmax(0,1fr)}
       @media(max-width:700px) and (orientation:portrait){
         #mailkonfiguration .mail-provider-actions{grid-template-columns:minmax(0,1fr)}
