@@ -232,7 +232,19 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     const box=el.getBoundingClientRect(),style=getComputedStyle(el);
     return {id:el.id,w:box.width,h:box.height,cssW:parseFloat(style.width),cssH:parseFloat(style.height)};
    }));
-   assert.equal(checkboxSizes.length,28,'All 28 independent navigation checkboxes present: '+screen);
+   const navPages=await page.evaluate(()=>window.NICSettings.navigationPages);
+    assert.equal(new Set(navPages).size,22,'Every configured page has a separate dropdown setting');
+    assert.equal(checkboxSizes.length,24+2*navPages.length+2,'Two device settings per tile/page plus two bulk switches: '+screen);
+    for(const device of ['mobile','desktop'])for(const key of navPages)
+     assert.equal(checkboxSizes.filter(box=>box.id==='nic-navigation-dropdown-'+device+'-'+key).length,1,'Unique dropdown checkbox for '+key+' / '+device);
+    const dropdownGroup=page.locator('#nicNavigationVisibilityFields details');
+    assert.equal(await dropdownGroup.count(),1,'One dropdown accordion');
+    assert.equal(await dropdownGroup.evaluate(el=>el.open),false,'Dropdown accordion initially collapsed');
+    await dropdownGroup.locator('summary').click();
+    assert.equal(await dropdownGroup.evaluate(el=>el.open),true,'Dropdown accordion opens');
+    const bulk=dropdownGroup.getByRole('checkbox',{name:'Alle Seiten · '+screen,exact:true});
+    assert.equal(await bulk.count(),1,'One bulk switch per device');
+    await dropdownGroup.locator('summary').click();
    assert(checkboxSizes.every(box=>box.cssW===18&&box.cssH===18),'Admin checkbox CSS follows the 18x18 standard: '+screen+' '+JSON.stringify(checkboxSizes));
    assert(checkboxSizes.every(box=>box.w<=19&&box.h<=19),'Admin checkboxes never enlarge to button size: '+screen+' '+JSON.stringify(checkboxSizes));
    const visibilityBox=page.locator('#nic-navigation-calculator-'+screen+'-flip');
