@@ -138,8 +138,9 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     const settings=JSON.parse(JSON.stringify(window.NICSettings.current));
     settings.navigationVisibility.home[screen].budget=false;
     settings.navigationVisibility.calculator[screen].budget=true;
-    settings.navigationVisibility.dropdownHome[screen].dropdown=false;
-    settings.navigationVisibility.dropdownOther[screen].dropdown=true;
+    settings.navigationVisibility.dropdown[screen].website=false;
+    settings.navigationVisibility.dropdown[screen].budget=true;
+     settings.navigationVisibility.dropdown[screen].own=false;
     window.NICSettings.apply(settings);
    },screen);
    assert.equal(await page.locator('#nic-home-intro [data-calculator="budget"]').evaluate(el=>el.hidden),true,'Homepage tile independently hidden: '+screen);
@@ -155,8 +156,9 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     settings.navigationVisibility.home[screen].budget=false;
     settings.navigationVisibility.calculator[screen].budget=true;
     settings.navigationVisibility.calculator[screen].flip=false;
-    settings.navigationVisibility.dropdownHome[screen].dropdown=false;
-    settings.navigationVisibility.dropdownOther[screen].dropdown=true;
+    settings.navigationVisibility.dropdown[screen].website=false;
+    settings.navigationVisibility.dropdown[screen].budget=true;
+     settings.navigationVisibility.dropdown[screen].own=false;
     window.NICSettings.apply(settings);
    },screen);
    assert.equal(await page.locator('.deal-type-card .deal-type-option[data-calculator="budget"]').evaluate(el=>el.hidden),false,'Calculator budget tile independent of homepage: '+screen);
@@ -183,6 +185,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.waitForFunction(()=>window.NICCalculators?.active==='own');
    assert.equal(await page.locator('.deal-type-card input').count(),beforeControls,'Menu visibility cannot remove working calculator controls: '+screen);
    assert.equal(await page.locator('html').getAttribute('data-calculator'),'own','Hidden Eigenheim menu still opens its calculator: '+screen);
+    assert.equal(await page.locator('.nic-global-dropdown-shell').isVisible(),false,'Eigenheim dropdown independently hidden after internal navigation: '+screen);
    assert(await page.locator('.app>main.section').isVisible(),'Hidden menus do not remove calculator pages: '+screen);
 
    // A homepage tile navigates inside the same document. It must not carry
