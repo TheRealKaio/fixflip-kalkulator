@@ -994,6 +994,38 @@ try {
  await archiveImportPage.getByRole('button',{name:'Abrechnungen übernehmen',exact:true}).click();
  await archiveImportPage.getByText('Alle Abrechnungen sind bereits vorhanden.').waitFor();
  assert.deepEqual(await storedArchive(),archiveSnapshot);
+
+ // Reproduce importing master data into a browser with an extra existing contact:
+ // the landlord and tenants receive different contact indexes.
+ const shifted=JSON.parse(JSON.stringify(archiveInput));
+ shifted.contacts.unshift(['Verwalter/in','Zusatz','Test','','extra@example.test','','','','','','','']);
+ const shift=value=>value===undefined||value===''?value:String(Number(value)+1);
+ for(const object of shifted.objects)for(const key of ['objectLandlord','objectManager'])if(Object.hasOwn(object.fields,key))object.fields[key]=shift(object.fields[key]);
+ for(const unit of shifted.units)if(Object.hasOwn(unit,'tenant'))unit.tenant=shift(unit.tenant);
+ for(const lease of shifted.leases)lease.tenantId=shift(lease.tenantId);
+ const shiftedPage=await browser.newPage();
+ try{
+  await shiftedPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript; charset=utf-8',body:source}:{contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+  await shiftedPage.addInitScript(state=>localStorage.setItem('nic-settlement-draft-v1',JSON.stringify(state)),shifted);
+  await shiftedPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+  await shiftedPage.locator('#wegUploadInput').setInputFiles(file);
+  await shiftedPage.getByRole('button',{name:'Abrechnungen übernehmen',exact:true}).click();
+  await shiftedPage.locator('.table-import-panel').getByRole('status').filter({hasText:'archivierte Abrechnungen übernommen'}).waitFor();
+  const restored=await shiftedPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
+  assert.equal(restored.length,archiveSnapshot.length);
+  for(const record of restored){
+   const original=archiveSnapshot.find(x=>x.id===record.id);
+   assert.ok(original);
+   if(record.leaseId)assert.equal(record.tenantId,shift(original.tenantId));
+   assert.deepEqual(record.report,original.report);
+   assert.deepEqual(record.letter,original.letter);
+   assert.equal(record.sentAt,original.sentAt);
+   if(record.editData?.fields.billingLandlord)assert.equal(record.editData.fields.billingLandlord,shift(original.editData.fields.billingLandlord));
+  }
+  await shiftedPage.locator('#wegUploadInput').setInputFiles(file);
+  await shiftedPage.getByRole('button',{name:'Abrechnungen übernehmen',exact:true}).click();
+  await shiftedPage.getByText('Alle Abrechnungen sind bereits vorhanden.').waitFor();
+ }finally{await shiftedPage.close();}
  await archiveImportPage.evaluate(()=>{
   const key='nic-settlement-archive-v1';
   const records=JSON.parse(localStorage.getItem(key));

@@ -4882,6 +4882,7 @@ ${form.elements.fromName.value}`;
       tab('Berechnungseingaben',['Positions-Nr.','Kostengruppe','Position','Schlüssel','Hinweis','Gesamtbetrag (€)','Gesamtanteil','Ihr Anteil','Einheitenbetrag (€)','Zeitbasis','Zeitmethode','Personenzuordnung','Offene Prüfungen','Originalschlüssel','Teilbereich','OCR Gesamtbetrag (€)','OCR Basis','OCR Anteil','OCR Ergebnis (€)'],inputs),
       restoreTab('ImmoCheck-Abrechnungen',{
        records,
+       master:{objects:savedObjects,units:savedUnits,leases:savedLeases,contacts},
        draft:hasDraft?{
         fields:Object.fromEntries(draftFields.filter(field=>field.closest('#abrechnung')&&Object.hasOwn(draft.fields||{},field.id)).map(field=>[field.id,draft.fields[field.id]])),
         rows:draft.rows||[],references:draft.references||{},payments:draft.settlementPayments||{},
@@ -5419,7 +5420,7 @@ ${form.elements.fromName.value}`;
      if(legacy)importPanel.insertBefore(makeImportEl('p','Älterer Export. Enthaltene Stammdaten werden übernommen. Objekt-Kontakt-Zuordnungen, Einheitenarten und individuelle Verteilerschlüssel sind in dieser Datei nicht enthalten.','muted'),apply);
     }
     function showSettlementWorkbook(rows,filename){
-     const {records,draft}=readRestoreTab(rows,'ImmoCheck-Abrechnungen');
+     const {records,draft,master:sourceMaster}=readRestoreTab(rows,'ImmoCheck-Abrechnungen');
      const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
      const strings=value=>plain(value)&&Object.values(value).every(item=>typeof item==='string');
      const reportIsValid=(node,depth=0)=>typeof node==='string'||depth<32&&Array.isArray(node)&&
@@ -5447,23 +5448,166 @@ ${form.elements.fromName.value}`;
      const checkAccess=()=>{
       if(modelBlocked||store!==privateSettlementStore||!permitSettlement('import'))throw Error('Der Abrechnungsimport ist gesperrt.');
      };
+     // Resolve only within the current owner's loaded master data. Never guess a contact
+     // from a numeric index which may have changed during a separate master import.
+     const selections=new Map();
+     const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+     const exactName=(a,b)=>!!canonical(a)&&canonical(a)===canonical(b);
+     const readKey=(value,length)=>{
+      let key;try{key=JSON.parse(value);}catch{}
+      if(!Array.isArray(key)||key.length!==length)throw Error('Eine interne Verknüpfung ist ungültig.');
+      return key;
+     };
+     const choose=(key,label,candidates,display)=>{
+      if(!candidates.length)throw Error(label+' fehlt oder widerspricht den Stammdaten. Bitte passenden Stammdatenexport importieren.');
+      if(candidates.length===1)return candidates[0];
+      const selected=selections.get(key);
+      const item=candidates.find(x=>String(x.id)===selected);
+      if(item)return item;
+      const error=Error(label+' ist nicht eindeutig. Bitte Zuordnung auswählen.');
+      error.assignment={key,label,candidates,display};throw error;
+     };
+     function contactMatch(id,role,hint,preferred){
+      if(id===undefined||id===null||id==='')return id;
+      const original=sourceMaster?.contacts?.[Number(id)];
+      let candidates=contacts.flatMap((contact,index)=>contact?.[0]===role?[{id:String(index),contact}]:[]);
+      if(original){
+       if(original[0]!==role)throw Error('Kontaktrolle im Export widersprüchlich.');
+       candidates=candidates.filter(x=>same(x.contact,original)||(
+        exactName(contactName(x.contact),contactName(original))&&
+        (original[4]?exactName(x.contact[4],original[4]):original[5]?exactName(x.contact[5],original[5])&&exactName(x.contact[6],original[6]):false)));
+      }else if(hint)candidates=candidates.filter(x=>exactName(contactName(x.contact),hint));
+      else if(preferred!==undefined)candidates=candidates.filter(x=>x.id===String(preferred));
+      else throw Error('Kontakt '+id+' kann ohne ursprüngliche Kontaktdaten nicht sicher zugeordnet werden. Bitte aktuellen Export verwenden.');
+      if(preferred!==undefined)candidates=candidates.filter(x=>x.id===String(preferred));
+      return choose('contact:'+role+':'+id,'Kontakt '+(hint||contactName(original)||role),candidates,x=>[contactName(x.contact),x.contact[4],x.contact[5],x.contact[6]].filter(Boolean).join(' · ')).id;
+     }
+     function resolveRecord(record){
+      if(!record.unitId&&!record.leaseId)return record;
+      let oldMaster=[];if(record.editData?.master)oldMaster=readKey(record.editData.master,3);
+      const oldObject=oldMaster[0]||sourceMaster?.objects?.find(x=>x.id===record.objectId);
+      const oldUnit=oldMaster[1]||sourceMaster?.units?.find(x=>x.id===record.unitId);
+      const objectName=oldObject?.fields?.propertyName||record.objectName;
+      let objects=savedObjects.filter(x=>exactName(x.fields.propertyName,objectName));
+      if(oldObject?.fields?.propertyStreet)objects=objects.filter(x=>exactName(x.fields.propertyStreet,oldObject.fields.propertyStreet)&&canonical(x.fields.propertyPostal)===canonical(oldObject.fields.propertyPostal));
+      if(!objectName)objects=savedObjects.filter(x=>x.id===record.objectId);
+      const object=choose('object:'+record.objectId,'Objekt '+(objectName||record.objectId),objects,x=>[x.fields.propertyName,x.fields.propertyStreet,x.fields.propertyPostal].filter(Boolean).join(' · '));
+      const unit=choose('unit:'+record.unitId,'Einheit '+(oldUnit?.name||record.unit||record.unitId),savedUnits.filter(x=>x.objectId===object.id&&(oldUnit?.name||record.unit?exactName(x.name,oldUnit?.name||record.unit):x.id===record.unitId)),x=>x.name+' · '+(x.floor||''));
+      const leaseMap=new Map(),contactMap=new Map();
+      const bindContact=(oldId,newId)=>{if(oldId===undefined||oldId===null||oldId==='')return;if(contactMap.has(String(oldId))&&contactMap.get(String(oldId))!==String(newId))throw Error('Widersprüchliche Kontaktzuordnung.');contactMap.set(String(oldId),String(newId));};
+      const sourceLeases=Array.isArray(oldMaster[2])?oldMaster[2]:sourceMaster?.leases?.filter(x=>x.unitId===record.unitId)||[];
+      const resolveLease=(old,hint)=>{
+       if(leaseMap.has(old.id))return leaseMap.get(old.id);
+       let candidates=savedLeases.filter(x=>x.unitId===unit.id);
+       if(old.start)candidates=candidates.filter(x=>x.start===old.start&&(x.end||'')===(old.end||''));
+       else candidates=candidates.filter(x=>x.id===old.id);
+       const original=sourceMaster?.contacts?.[Number(old.tenantId)];
+       if(original||hint)candidates=candidates.filter(x=>{
+        const c=contacts[Number(x.tenantId)];
+        if(c?.[0]!=='Mieter/in')return false;
+        if(original)return same(c,original)||(exactName(contactName(c),contactName(original))&&(original[4]?exactName(c[4],original[4]):original[5]?exactName(c[5],original[5])&&exactName(c[6],original[6]):false));
+        return exactName(contactName(c),hint);
+       });
+       else if(!old.start)candidates=candidates.filter(x=>String(x.tenantId)===String(old.tenantId));
+       const target=choose('lease:'+old.id,'Mietverhältnis '+(hint||contactName(original)||old.start||old.id),candidates,x=>tenantLabel(x.tenantId)+' · '+x.start+' – '+(x.end||'offen'));
+       bindContact(old.tenantId,target.tenantId);leaseMap.set(old.id,target);return target;
+      };
+      for(const old of sourceLeases)resolveLease(old,old.id===record.leaseId?record.tenantName:records.find(x=>x.leaseId===old.id&&x.unitId===record.unitId)?.tenantName);
+      let lease=null;
+      if(record.leaseId)lease=resolveLease(sourceLeases.find(x=>x.id===record.leaseId)||{id:record.leaseId,tenantId:record.tenantId},record.tenantName);
+      const mapContact=(value,role,hint,preferred)=>{
+       if(value===undefined||value===null||value==='')return value;
+       if(contactMap.has(String(value)))return contactMap.get(String(value));
+       const mapped=contactMatch(value,role,hint,preferred);bindContact(value,mapped);return mapped;
+      };
+      const mapped={...record,objectId:object.id,unitId:unit.id};
+      if(lease){mapped.leaseId=lease.id;mapped.tenantId=String(lease.tenantId);}
+      const changed=object.id!==record.objectId||unit.id!==record.unitId||lease&&(lease.id!==record.leaseId||String(lease.tenantId)!==String(record.tenantId))||[...contactMap].some(([a,b])=>a!==b)||[...leaseMap].some(([id,l])=>id!==l.id);
+      if(record.editData){
+       const edit=JSON.parse(JSON.stringify(record.editData)),fields=edit.fields||{};
+       const oldFields=oldObject?.fields||{};
+       for(const [key,role,preferred] of [['billingLandlord','Vermieter/in',object.fields.objectLandlord],['billingObjectLandlord','Vermieter/in',object.fields.objectLandlord],['tenantContact','Mieter/in',lease?.tenantId],['billingUnitTenant','Mieter/in',lease?.tenantId]]){
+        if(!Object.hasOwn(fields,key)||fields[key]==='')continue;
+        // A legacy export has no full contact snapshot. A landlord must be
+        // backed by the imported object's explicit assignment, not a bare index.
+        const oldRole=role==='Vermieter/in'?'objectLandlord':'';
+        const supported=oldRole&&String(oldFields[oldRole]??'')===String(fields[key])&&preferred!==undefined&&preferred!=='';
+        if(!sourceMaster&&!contactMap.has(String(fields[key]))&&!supported){
+         const sameIndex=contacts[Number(fields[key])];
+         if(!changed&&sameIndex?.[0]===role)continue;
+         if(role==='Vermieter/in'){
+          const candidates=contacts.flatMap((c,i)=>c?.[0]===role?[{id:String(i),contact:c}]:[]);
+          const picked=choose('legacy-owner:'+record.objectId+':'+fields[key],'Vermieter für '+object.fields.propertyName,candidates,x=>[contactName(x.contact),x.contact[4],x.contact[5]].filter(Boolean).join(' · '));
+          bindContact(fields[key],picked.id);fields[key]=picked.id;continue;
+         }
+        }
+        fields[key]=mapContact(fields[key],role,null,supported?preferred:undefined);
+       }
+       if(fields.objectMatch)fields.objectMatch=object.id;
+       if(fields.billingUnit)fields.billingUnit=unit.id;
+       if(fields.objectName)fields.objectName=object.fields.propertyName;
+       if(fields.reviewUnit)fields.reviewUnit=unit.name;
+       const mapLease=id=>{if(!id)return id;const target=leaseMap.get(id);if(!target)throw Error('Mietverhältnis in Berechnungsdaten nicht zugeordnet.');return target.id;};
+       const mapSegment=key=>{const parts=readKey(key,4);if(parts[0]!==record.unitId)throw Error('Einheitenkennung in Verbrauchsdaten widersprüchlich.');parts[0]=unit.id;parts[1]=mapLease(parts[1]);return JSON.stringify(parts);};
+       if(edit.payments)edit.payments=Object.fromEntries(Object.entries(edit.payments).map(([key,value])=>{const parts=readKey(key,3);parts[0]=mapLease(parts[0]);return [JSON.stringify(parts),value];}));
+       for(const row of edit.rows||[]){
+        const timing=row[3];if(!timing)continue;
+        if(timing.meter)timing.meter=Object.fromEntries(Object.entries(timing.meter).map(([key,value])=>[mapSegment(key),value]));
+        if(timing.externalTarget){const parts=JSON.parse(timing.externalTarget);if(parts.length===4)timing.externalTarget=mapSegment(timing.externalTarget);else if(parts.length===7){parts[0]=object.fields.propertyName;parts[1]=unit.name;parts[4]=mapContact(parts[4],'Mieter/in');timing.externalTarget=JSON.stringify(parts);}else throw Error('Unbekannte zeitliche Zuordnung.');}
+       }
+       if(oldMaster.length){
+        // Keep the historical snapshot, not today's financial conditions.
+        const oldFieldsCopy={...oldMaster[0].fields};
+        for(const [key,role] of [['objectLandlord','Vermieter/in'],['objectManager','Verwalter/in']])if(oldFieldsCopy[key]!==undefined&&oldFieldsCopy[key]!=='')oldFieldsCopy[key]=mapContact(oldFieldsCopy[key],role,null,object.fields[key]);
+        const oldUnitCopy={...oldMaster[1],id:unit.id,objectId:object.id};
+        if(oldUnitCopy.tenant!==undefined&&oldUnitCopy.tenant!=='')oldUnitCopy.tenant=mapContact(oldUnitCopy.tenant,'Mieter/in');
+        edit.master=JSON.stringify([{...oldMaster[0],id:object.id,fields:oldFieldsCopy},oldUnitCopy,sourceLeases.map(old=>({...old,id:mapLease(old.id),unitId:unit.id,tenantId:String(leaseMap.get(old.id).tenantId)}))]);
+       }
+       mapped.editData=edit;
+      }
+      if(record.history)mapped.history=record.history.map(previous=>resolveRecord(previous));
+      if(!changed&&same(mapped.editData,record.editData)&&same(mapped.history,record.history))return record;
+      if(changed){
+       mapped.id=JSON.stringify(lease?[String(record.year),lease.id,record.periodStart,record.periodEnd]:['owner',String(record.year),unit.id,record.periodStart,record.periodEnd]);
+      }
+      return mapped;
+     }
+     const control=makeImportEl('div',undefined,'form-grid');
+     function updateControl(){
+      control.replaceChildren();
+      for(const record of records){
+       const row=makeImportEl('div',undefined,'full');
+       row.append(makeImportEl('p',[record.year,record.objectName,record.unit,record.tenantName].filter(Boolean).join(' · ')));
+       try{
+        const mapped=resolveRecord(record);
+        row.append(makeImportEl('p',same(mapped,record)?'Stammdaten eindeutig erkannt.':'Stammdaten eindeutig zugeordnet; interne Kennungen angepasst.','muted'));
+       }catch(error){
+        row.append(makeImportEl('p',error.message,'muted'));
+        if(error.assignment){
+         const {key,label,candidates,display}=error.assignment;
+         const field=makeImportEl('label',label,'field full'),select=document.createElement('select');
+         select.add(new Option('Bitte zuordnen',''));
+         for(const candidate of candidates)select.add(new Option(display(candidate),String(candidate.id)));
+         select.value=selections.get(key)||'';
+         select.addEventListener('change',()=>{selections.set(key,select.value);updateControl();});
+         field.append(select);row.append(field);
+        }
+       }
+       control.append(row);
+      }
+     }
      const applyArchive=action('Abrechnungen übernehmen',async()=>{
       applyArchive.disabled=true;
       try{
        checkAccess();
        const current=JSON.parse(settlementStorage.getItem(archiveKey)||'[]');
        const existing=new Map(current.map(record=>[record.id,record]));
-       const additional=records.filter(record=>{
-        const stored=existing.get(record.id);
-        if(stored&&JSON.stringify(stored)!==JSON.stringify(record)){
-         throw Error('Eine vorhandene Abrechnung hat einen anderen Stand. Das Archiv wurde nicht überschrieben.');
-        }
-        if(stored)return false;
-        if(record.unitId&&!savedUnits.some(unit=>unit.id===record.unitId&&unit.objectId===record.objectId)||
-          record.leaseId&&!savedLeases.some(lease=>lease.id===record.leaseId&&lease.unitId===record.unitId&&String(lease.tenantId)===String(record.tenantId))){
-         throw Error('Zu einer Abrechnung fehlen passende Stammdaten. Importiere zuerst den zugehörigen Stammdatenexport.');
-        }
-        return true;
+       const resolved=records.map(resolveRecord);
+       if(new Set(resolved.map(x=>x.id)).size!==resolved.length)throw Error('Mehrere Abrechnungen führen zur gleichen Zuordnung. Import abgebrochen.');
+       const additional=resolved.filter(record=>{
+        const stored=existing.get(record.id)||current.find(x=>x.unitId===record.unitId&&String(x.year)===String(record.year)&&String(x.leaseId||'')===String(record.leaseId||'')&&x.periodStart===record.periodStart&&x.periodEnd===record.periodEnd);
+        if(stored&&!same(stored,record))throw Error('Eine vorhandene Abrechnung hat einen anderen Stand. Das Archiv wurde nicht überschrieben.');
+        return !stored;
        });
        if(!additional.length){status.textContent='Alle Abrechnungen sind bereits vorhanden.';return;}
        const next=[...current,...additional];
@@ -5482,7 +5626,8 @@ ${form.elements.fromName.value}`;
       try{
        checkAccess();
        if(!draft)return;
-       const fields=draft.fields;
+       const fields={...draft.fields};
+       if(sourceMaster){for(const [key,role] of [['tenantContact','Mieter/in'],['billingUnitTenant','Mieter/in'],['billingLandlord','Vermieter/in'],['billingObjectLandlord','Vermieter/in']])if(fields[key])fields[key]=contactMatch(fields[key],role);}
        const object=fields.objectMatch?savedObjects.find(item=>item.id===fields.objectMatch):objectByName(fields.objectName);
        const selectedContacts=['tenantContact','billingUnitTenant','billingLandlord','billingObjectLandlord'];
        if(fields.objectMatch&&!object||
@@ -5509,7 +5654,8 @@ ${form.elements.fromName.value}`;
      });
      importPanel.replaceChildren(makeImportEl('h3','Mieterabrechnungsdaten'),
       makeImportEl('p',records.length+' archivierte Abrechnungen'+(draft?' · 1 Entwurf':'')),
-      makeImportEl('p','Versandstatus und Historie werden aus der Datei übernommen. PDFs und Originalbelege sind separat gespeichert.','muted'));
+      makeImportEl('p','Versandstatus und Historie werden aus der Datei übernommen. PDFs und Originalbelege sind separat gespeichert.','muted'),control);
+     updateControl();
      const actions=makeImportEl('div',undefined,'foot-actions');
      actions.append(action('Schließen',clearImportTransient));
      if(records.length)actions.append(applyArchive);
