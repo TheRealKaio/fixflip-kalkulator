@@ -84,6 +84,10 @@ function nic_mail_payload(array $smtp, string $to, string $subject, string $body
             $parts[]="Content-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"$name\"\r\nContent-Transfer-Encoding: base64\r\n\r\n".$encode($attachment['bytes']);
         }
         $text="--$boundary\r\n".implode("\r\n--$boundary\r\n",$parts)."\r\n--$boundary--";
+    } else {
+        $headers[]='Content-Type: text/plain; charset=UTF-8';
+        $headers[]='Content-Transfer-Encoding: base64';
+        $text=$encode($body);
     }
     return ['recipients'=>array_values(array_unique($recipients)), 'message'=>implode("\r\n",$headers)."\r\n\r\n".$text];
 }
