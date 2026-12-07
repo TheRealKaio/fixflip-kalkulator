@@ -585,7 +585,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 ## Einheitlicher PDF-Seitenstandard
 
 - Alle intern erzeugten PDF-Dokumente: A4 Hochformat, 10 mm links und rechts, 12 mm oben und unten; Inhaltsfläche 190 × 273 mm. Vorschau, Druck und Download folgen demselben Standard. Externe Anlagen behalten ihre Originalseiten.
-- Die Vermieter-Gesamtübersicht beginnt jeden Mietabschnitt und den abschließenden Vermieterteil auf einer neuen Seite mit vollständigem Betriebskosten-Header. Überlange Tabellen dürfen auf Folgeseiten weiterlaufen. Die Verteilungsangaben zeigen Bezeichnung: Wert nebeneinander. Fußzeile über die gesamte Inhaltsbreite, keine Prüfvorschau- oder Rundungsrest-Hinweise.
+- Die Vermieter-Gesamtübersicht beginnt jeden Mietabschnitt und den abschließenden Vermieterteil auf einer neuen Seite mit vollständigem Betriebskosten-Header. Überlange Tabellen dürfen auf Folgeseiten weiterlaufen. Die Verteilungsangaben zeigen Bezeichnung: Wert nebeneinander. Fußzeile über die gesamte Inhaltsbreite mit Vermietername, Anschrift und Kontaktdaten, ohne Bankverbindung (Kontoinhaber, Kreditinstitut, IBAN, BIC). Gilt für neu erstellte Mieter- und Vermieterabrechnungen; vorhandene archivierte Original-PDFs bleiben unverändert. Bankdaten in Stammdaten und ausdrücklich verwendeten Anschreiben-Datenfeldern bleiben verfügbar. Keine Prüfvorschau- oder Rundungsrest-Hinweise.
 
 ## Portrait: Konto- und Authentifizierungsdialoge
 

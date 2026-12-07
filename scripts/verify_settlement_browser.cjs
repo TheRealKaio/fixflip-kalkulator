@@ -30,7 +30,7 @@ await page.addInitScript(()=>{
   ['umlagefaehig',['Warmwasseraufbereitung','Objektvorgabe','','','','0,00'],['position']],
   ['umlagefaehig',['Heizkosten','Wohnfläche','','','','0,00']],
   ['nicht_umlagefaehig',['Nur Vermieter','Direktzuordnung','20,00','','','20,00']]],
- contacts:[contact('Mieter/in','Anna'),contact('Mieter/in','Ben'),contact('Vermieter/in','Eva')],
+ contacts:[contact('Mieter/in','Anna'),contact('Mieter/in','Ben'),Object.assign(contact('Vermieter/in','Eva'),{8:'Eva Test',9:'Fixture Bank',10:'DE00123456789012345678',11:'FIXTDE00'})],
  }));
 });
 await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
@@ -256,6 +256,13 @@ await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 const automaticArchive = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
 assert.deepEqual(automaticArchive.filter(record => record.report && record.leaseId).map(record => record.leaseId).sort(), ['a','b']);
+const footerTexts=await page.evaluate(records=>{
+ const walk=(node)=>typeof node==='string'?node:node[3].map(walk).join(' ');
+ const footers=(node)=>typeof node==='string'?[]:(String(node[1]).split(/\s+/).includes('a4-footer')?[walk(node)]:node[3].flatMap(footers));
+ return records.filter(record=>record.report).flatMap(record=>footers(record.report));
+},automaticArchive);
+assert.equal(footerTexts.length,3,'Every new statement has a footer');
+for(const footer of footerTexts){assert.match(footer,/Vermieter\/in.*Eva Test/);assert.doesNotMatch(footer,/Bankverbindung|Fixture Bank|DE00123456789012345678|FIXTDE00/);}
 const archiveRow=name=>savedSettlements.locator('.settlement-archive-row').filter({hasText:name});
 // Download icon must be font-independent and match the other archive controls.
 for(const width of [1440,820,390]){
