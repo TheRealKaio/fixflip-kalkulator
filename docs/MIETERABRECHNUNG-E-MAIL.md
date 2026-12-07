@@ -221,3 +221,9 @@ SMTP-Konten. Vor Freigabe den tatsächlichen Branchstand erneut prüfen.
 
 Bestehende Dokumentation früherer Implementierungsstände ist historisch zu
 lesen; dieser Folgeauftrag ist die aktuelle Produktentscheidung.
+
+## Implementierungsstand: persönliche SMTP-Grundlage
+
+Der nächste Vorbereitungsschritt ergänzt den bestehenden TLS-Transport um operatorseitig zugelassene SMTP-Profile, einen separaten AES-256-GCM-Schlüssel mit Bindung an Nutzer, Anbieter und bestätigte Adresse sowie öffentliches DNS/IP-Pinning bei persönlichen SMTP-Verbindungen. Die zentrale SMTP-Konfiguration bleibt unverändert. Die Konfigurationsvorlage enthält keine realen Zugangsdaten und keine aktivierten Anbieter. Synthetische Tests prüfen Profilfreigaben, verschlüsselte Zugangsdaten, manipulierte Grants und gesperrte IP-Bereiche.
+
+Noch nicht angeschlossen: persönliche SMTP-Verbindungsroute mit bestätigtem Testversand, Speicherung im geschützten gemeinsamen Kontonamespace, gemeinsame UI, Versanddispatch, Backup-/Restore- und Kontolösch-Roundtrips sowie externe Anbieterabnahme. Die Hilfsfunktionen sind deshalb noch nicht öffentlich erreichbar; keine Anbieterfreigabe. Vor Anschluss offizielle Anbietervorgaben prüfen und den vollständigen Folgeauftrag oben abschließen. Für LIVE ist neben dem Frontend-Release auch eine separat geprüfte Backend-Auslieferung erforderlich; der normale STRATO-Publisher ändert das Backend nicht.
