@@ -23,7 +23,8 @@ return [
             'yahoo' => ['label'=>'Yahoo','enabled'=>false,'host'=>'smtp.mail.yahoo.com','port'=>465,'encryption'=>'tls','delivery_ready'=>false],
             'strato' => ['label'=>'STRATO','enabled'=>false,'host'=>'smtp.strato.de','port'=>465,'encryption'=>'tls','delivery_ready'=>false],
             'ionos' => ['label'=>'IONOS','enabled'=>false,'host'=>'smtp.ionos.de','port'=>465,'encryption'=>'tls','delivery_ready'=>false],
-            // Custom provider: operator-approved hostname only, no browser-supplied host.
+            // Customer-supplied public SMTP endpoint. Enable after pilot acceptance.
+            'custom' => ['label'=>'Anderer SMTP-Anbieter','enabled'=>false,'delivery_ready'=>false],
             // For a controlled test, set enabled=true and test_account/test_recipient to approved synthetic addresses.
         ],
     ],
