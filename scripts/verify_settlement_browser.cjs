@@ -257,6 +257,18 @@ await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',time
 const automaticArchive = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
 assert.deepEqual(automaticArchive.filter(record => record.report && record.leaseId).map(record => record.leaseId).sort(), ['a','b']);
 const archiveRow=name=>savedSettlements.locator('.settlement-archive-row').filter({hasText:name});
+// Download icon must be font-independent and match the other archive controls.
+for(const width of [1440,820,390]){
+ await page.setViewportSize({width,height:900});
+ const archiveDownload=archiveRow('Anna Test').getByRole('button',{name:'Gespeichertes PDF mit Anlagen herunterladen'});
+ const archivePrint=archiveRow('Anna Test').getByRole('button',{name:'Abrechnung drucken'});
+ assert.equal(await archiveDownload.locator('svg').count(),1);
+ assert.equal(await archiveDownload.locator('svg').getAttribute('viewBox'),'0 0 24 24');
+ assert.equal(await archiveDownload.locator('svg').getAttribute('aria-hidden'),'true');
+ const metrics=button=>button.evaluate(el=>{const svg=el.querySelector('svg'),r=svg.getBoundingClientRect(),style=getComputedStyle(svg),b=el.getBoundingClientRect();return [r.width,r.height,style.strokeWidth,b.width,b.height];});
+ assert.deepEqual(await metrics(archiveDownload),await metrics(archivePrint),'Download and print use identical icon and button sizes');
+}
+await page.setViewportSize(originalSize);
 const archiveDetail=page.locator('.settlement-archive').filter({has:page.getByRole('button',{name:'Schließen',exact:true})});
 let openedName;
  const openArchived=async name=>{

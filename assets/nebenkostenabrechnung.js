@@ -2965,6 +2965,7 @@ ${form.elements.fromName.value}`;
      finally{settlementSending.delete(record.id);}
     }
     const printIcon = '<path d="M6 9V3h12v6M6 17H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M6 14h12v7H6zM6 12h1"/>';
+    const archiveDownloadIcon = '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>';
     const sendIcon = '<path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/>';
     const archivePencilIcon='<path d="m16 3 5 5M4 20l4-1 13-13a2 2 0 0 0-4-4L4 15z"/>';
     function archiveEditData(unit) {
@@ -3051,12 +3052,12 @@ ${form.elements.fromName.value}`;
       edit.disabled=!record.editData;if(edit.disabled)edit.title='Ursprüngliche Bearbeitungsdaten fehlen.';
       addControl('', 'Vorschau öffnen', () => showArchivedSettlement(record), previewIcon);
       if(settlementAccess('download')!=='hidden')addControl('', 'Abrechnung drucken', () => {if(permitSettlement('download'))void printSettlementPdf(reportTitle(record),()=>archivedPdf(record));}, printIcon);
-      if(settlementAccess('download')!=='hidden')addControl('↓', 'Gespeichertes PDF mit Anlagen herunterladen', async () => {
+      if(settlementAccess('download')!=='hidden')addControl('', 'Gespeichertes PDF mit Anlagen herunterladen', async () => {
        if(!permitSettlement('download'))return;
        try {
         downloadHeating({name: reportTitle(record) + '.pdf', pdf: await archivedPdf(record)});
        } catch (error) { settlementNotice(error.message || 'PDF konnte nicht erstellt werden.'); }
-      });
+      }, archiveDownloadIcon);
      }
      if (redraw && record) {
       const canSend = !record.editing && Boolean(record.report) && record.tenantId != null && record.tenantId !== '';
