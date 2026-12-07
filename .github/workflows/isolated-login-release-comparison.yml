@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        revision: [4c08e4148b1e16ef7f3f276fe76a344030706127, 5fca2925c846d2dbe267313191baf69679d593f7]
+        revision: [4c08e4148b1e16ef7f3f276fe76a344030706127, 5fca2925c846d2dbe267313191baf69679d593f7, b37fb02b32c6ab780571b9f81ba2a49594471d18]
     services:
       mariadb:
         image: mariadb:11.8
@@ -35,6 +35,7 @@ jobs:
       - name: Exercise central login through loopback SMTP
         env:
           NIC_DISPOSABLE_DB: '1'
+          NIC_EXPECT_MIME_HEADERS: ${{ matrix.revision == 'b37fb02b32c6ab780571b9f81ba2a49594471d18' }}
         run: |
           sudo sysctl -w net.ipv4.ip_unprivileged_port_start=465
           python3 - <<'PY'
@@ -56,7 +57,11 @@ jobs:
                       while (line := lines.readline()) != b".\r\n":
                           assert line, "SMTP connection closed before DATA completed"
                           message.extend(line)
-                      body = email.message_from_bytes(message, policy=email.policy.default).get_body().get_content()
+                      parsed = email.message_from_bytes(message, policy=email.policy.default)
+                      if os.environ["NIC_EXPECT_MIME_HEADERS"] == "true":
+                          assert parsed["Content-Type"] is not None
+                          assert parsed["Content-Transfer-Encoding"] == "base64"
+                      body = parsed.get_body().get_content()
                       if "Content-Transfer-Encoding: base64" in body:
                           body = base64.b64decode(re.split(r"\r?\n\r?\n", body, maxsplit=1)[1]).decode()
                       code = re.search(r"(?<!\d)\d{8}(?!\d)", body).group()
