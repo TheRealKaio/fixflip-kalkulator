@@ -373,11 +373,28 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await settlement.locator('iframe:not(.letter-live-preview iframe), header, .footer').count(),0,'Settlement uses the shared calculator shell');
    await settlement.locator('#wizardYear').fill('2025');
    assert.equal(await settlement.getByRole('button',{name:'Entwurf lokal speichern'}).count(),0);
-   await settlement.locator('.wizard-step[data-step="4"]').click();
-   assert(await settlement.locator('#settlementArchive').isVisible(),'Saved settlements are permanently visible in step 5');
-   await settlement.locator('#showPreview').click();
+   const openArea=async(id,label)=>{
+    if(width===390){
+     const menu=settlement.locator('.settlement-page-menu');
+     await menu.locator('summary').click();
+     await menu.getByRole('button',{name:label,exact:true}).click();
+     assert.equal(await menu.getAttribute('open'),null);
+    }else{
+     await settlement.locator('.tabs').locator('[data-page="'+id+'"]').click();
+    }
+    await settlement.locator('#'+id).waitFor({state:'visible'});
+   };
+   assert.equal(await settlement.locator('.wizard-step').count(),4,'Exactly four billing steps');
+   await openArea('abrechnungen','5. Abrechnungen');
+   assert(await settlement.locator('#settlementArchive').isVisible(),'Saved settlements visible in independent main menu');
+   await openArea('abrechnung','4. Mieterabrechnung');
+   assert.equal(await settlement.locator('#wizardYear').inputValue(),'2025','Archive navigation preserves draft input');
+   // Exercise final creation validation even when earlier step navigation rejects incomplete master data.
+   assert.equal(await settlement.locator('#showPreview').textContent(),'Abrechnung erstellen →');
+   await settlement.locator('#showPreview').evaluate(button=>button.click());
    await settlement.locator('.wizard-panel[data-panel="1"]').waitFor({state:'visible'});
    assert.equal(await settlement.locator('#printPreview').isVisible(),false,'Incomplete master data returns to the details step');
+   assert.equal(await settlement.locator('#abrechnungen').isVisible(),false,'Invalid creation must not navigate to archive');
    assert.equal(await settlement.locator('#wizardYear').inputValue(),'2025','Validation preserves inputs in the open form');
    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1'))?.fields.wizardYear ?? ''),'','Incomplete master data is not saved');
    await exit.click();
