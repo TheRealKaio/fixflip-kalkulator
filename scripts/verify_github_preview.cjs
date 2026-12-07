@@ -254,6 +254,10 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     const dropdownGroup=page.locator('#nicNavigationVisibilityFields details');
     assert.equal(await dropdownGroup.count(),1,'One dropdown accordion');
     assert.equal(await dropdownGroup.evaluate(el=>el.open),false,'Dropdown accordion initially collapsed');
+    const titleSpacing=await dropdownGroup.evaluate(el=>{const a=getComputedStyle(el.parentElement.querySelectorAll(':scope > h4.nic-navigation-admin-group')[1]),b=getComputedStyle(el.querySelector('summary'));return {previous:a.marginTop,next:b.marginTop,previousBottom:a.marginBottom,nextBottom:b.marginBottom};});
+    assert.equal(titleSpacing.next,titleSpacing.previous,'All section titles have matching top spacing');
+    assert.equal(titleSpacing.nextBottom,titleSpacing.previousBottom,'All section titles have matching bottom spacing');
+    assert(parseFloat(titleSpacing.next)>0,'Dropdown title has space above it');
     await dropdownGroup.locator('summary').click();
     assert.equal(await dropdownGroup.evaluate(el=>el.open),true,'Dropdown accordion opens');
     const tableLayout=await dropdownGroup.evaluate(el=>{
