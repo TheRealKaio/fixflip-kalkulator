@@ -1442,33 +1442,41 @@ function nic_run(): void {
         nic_reply(['ok'=>true,$oauth?'providerAccepted':'smtpAccepted'=>true,'sentAt'=>$sentAt]);
     }
     if ($route==='request-code' && $method==='POST') {
-        $email=nic_email($input['email']??null);
-        nic_limit($db,$c,'email', $email,600,4);
-        nic_limit($db,$c,'ip',$_SERVER['REMOTE_ADDR']??'',900,20);
-        $first=$last='';
-        if (($input['register']??false)===true) {$first=nic_name($input['first_name']??null);$last=nic_name($input['last_name']??null);}
-        $u=nic_query($db,'SELECT id,status,role,verified_at FROM nic_users WHERE email=?',[$email])->fetch(PDO::FETCH_ASSOC);
-        if(($maintenance||$maintenanceAuth)&&(($input['register']??false)===true||!$u||$u['role']!=='admin'||$u['status']!=='active'||empty($u['verified_at'])||!nic_query($db,'SELECT enabled FROM nic_totp WHERE user_id=?',[$u['id']])->fetchColumn())){
-            nic_reply(['ok'=>true,'challenge'=>bin2hex(random_bytes(32)),'message'=>'Wenn das Konto nutzbar ist, erhältst du einen Code per E-Mail.']);
-        }
-        if (!nic_auth_allowed(nic_auth_settings($db),$u?:null,!$u || empty($u['verified_at']))) nic_fail('Registrierung oder Anmeldung ist derzeit gesperrt.',403);
-        if (!$u && ($input['register']??false)===true) {
-            $id=bin2hex(random_bytes(16));
-            nic_query($db,'INSERT IGNORE INTO nic_users(id,email,first_name,last_name,created_at) VALUES (?,?,?,?,?)',[$id,$email,$first,$last,nic_now()]);
+        $stage='account-check';
+        try {
+            $email=nic_email($input['email']??null);
+            nic_limit($db,$c,'email', $email,600,4);
+            nic_limit($db,$c,'ip',$_SERVER['REMOTE_ADDR']??'',900,20);
+            $first=$last='';
+            if (($input['register']??false)===true) {$first=nic_name($input['first_name']??null);$last=nic_name($input['last_name']??null);}
             $u=nic_query($db,'SELECT id,status,role,verified_at FROM nic_users WHERE email=?',[$email])->fetch(PDO::FETCH_ASSOC);
+            if(($maintenance||$maintenanceAuth)&&(($input['register']??false)===true||!$u||$u['role']!=='admin'||$u['status']!=='active'||empty($u['verified_at'])||!nic_query($db,'SELECT enabled FROM nic_totp WHERE user_id=?',[$u['id']])->fetchColumn())){
+                nic_reply(['ok'=>true,'challenge'=>bin2hex(random_bytes(32)),'message'=>'Wenn das Konto nutzbar ist, erhältst du einen Code per E-Mail.']);
+            }
+            if (!nic_auth_allowed(nic_auth_settings($db),$u?:null,!$u || empty($u['verified_at']))) nic_fail('Registrierung oder Anmeldung ist derzeit gesperrt.',403);
+            if (!$u && ($input['register']??false)===true) {
+                $id=bin2hex(random_bytes(16));
+                nic_query($db,'INSERT IGNORE INTO nic_users(id,email,first_name,last_name,created_at) VALUES (?,?,?,?,?)',[$id,$email,$first,$last,nic_now()]);
+                $u=nic_query($db,'SELECT id,status,role,verified_at FROM nic_users WHERE email=?',[$email])->fetch(PDO::FETCH_ASSOC);
+            }
+            $challenge=bin2hex(random_bytes(32));
+            if ($u && $u['status']==='active') {
+                $code=(string)random_int(10000000,99999999);
+                $stage='challenge-write';
+                $db->beginTransaction();
+                nic_query($db,'SELECT id FROM nic_users WHERE id=? FOR UPDATE',[$u['id']]);
+                nic_query($db,'DELETE FROM nic_challenges WHERE user_id=?',[$u['id']]);
+                nic_query($db,'INSERT INTO nic_challenges(id,user_id,code_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[$challenge,$u['id'],nic_hash($challenge.'|'.$code,$c),nic_now(600),nic_now()]);
+                $db->commit();
+                $stage='smtp-send';
+                try {nic_send_code($c['smtp'],$email,$code);} catch (Throwable $e) {nic_query($db,'DELETE FROM nic_challenges WHERE id=?',[$challenge]);throw $e;}
+            }
+            // Unknown and blocked accounts deliberately get the same response.
+            nic_reply(['ok'=>true,'challenge'=>$challenge,'message'=>'Wenn das Konto nutzbar ist, erhältst du einen Code per E-Mail.']);
+        } catch (Throwable $e) {
+            error_log('ImmoCheck request-code failed at '.$stage.': '.get_class($e));
+            throw $e;
         }
-        $challenge=bin2hex(random_bytes(32));
-        if ($u && $u['status']==='active') {
-            $code=(string)random_int(10000000,99999999);
-            $db->beginTransaction();
-            nic_query($db,'SELECT id FROM nic_users WHERE id=? FOR UPDATE',[$u['id']]);
-            nic_query($db,'DELETE FROM nic_challenges WHERE user_id=?',[$u['id']]);
-            nic_query($db,'INSERT INTO nic_challenges(id,user_id,code_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[$challenge,$u['id'],nic_hash($challenge.'|'.$code,$c),nic_now(600),nic_now()]);
-            $db->commit();
-            try {nic_send_code($c['smtp'],$email,$code);} catch (Throwable $e) {nic_query($db,'DELETE FROM nic_challenges WHERE id=?',[$challenge]);throw $e;}
-        }
-        // Unknown and blocked accounts deliberately get the same response.
-        nic_reply(['ok'=>true,'challenge'=>$challenge,'message'=>'Wenn das Konto nutzbar ist, erhältst du einen Code per E-Mail.']);
     }
     if (in_array($route,['totp-status','totp-start','totp-confirm'],true)) {
         $u=nic_session($db,$c);nic_totp_table($db);$owner=$u['id'];if($route==='totp-confirm')nic_email_change_table($db);
