@@ -334,7 +334,13 @@ Mit freundlichen Grüßen
     button.className = 'contact-edit';
     button.textContent = 'Bearbeiten';
     button.setAttribute('aria-label', 'Wenn-dann-Baustein bearbeiten');
-    block.append('Wenn–dann · Abrechnungsergebnis ', button);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'contact-delete letter-block-remove';
+    remove.innerHTML = deleteIcon;
+    remove.setAttribute('aria-label', 'Wenn-dann-Baustein entfernen');
+    remove.title = 'Baustein entfernen';
+    block.append('Wenn–dann · Abrechnungsergebnis ', button, remove);
     return block;
   }
   function letterContent(html, values) {
@@ -7246,6 +7252,25 @@ ${form.elements.fromName.value}`;
     editor.addEventListener('click', event => {
       const block = event.target.closest('.letter-outcome');
       if (!block || !event.target.closest('button')) return;
+      if (event.target.closest('.letter-block-remove')) {
+        event.preventDefault();
+        if (!window.confirm('Baustein wirklich entfernen?')) return;
+        const range = document.createRange();
+        range.setStartBefore(block);
+        range.collapse(true);
+        block.remove();
+        editedOutcome = null;
+        lastRange = range;
+        status.textContent = '';
+        editor.focus();
+        const current = selection();
+        if (current) {
+          current.removeAllRanges();
+          current.addRange(range);
+        }
+        lastRange = range.cloneRange();
+        return;
+      }
       editedOutcome = block;
       for (const [key, text] of Object.entries(letterOutcomeTexts(block))) outcomeForm.elements[key].value = text;
       outcomeStatus.textContent = '';
@@ -7604,7 +7629,8 @@ ${form.elements.fromName.value}`;
       .letter-formatting button{display:grid;place-items:center;min-width:44px;padding:4px}
       .letter-formatting input[type="color"]{width:44px;padding:4px;cursor:pointer}
       #settlementLetterTemplate{width:100%;box-sizing:border-box;min-height:14em;padding:12px;border:1px solid var(--nic-border);border-radius:10px;font:inherit;hyphens:auto;overflow-wrap:anywhere}
-      .letter-outcome{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;background:#e5f2fb}
+      .letter-outcome{position:relative;display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 52px 8px 12px;box-sizing:border-box;max-width:100%;border-radius:8px;background:#e5f2fb}
+      .letter-outcome .letter-block-remove{position:absolute;top:0;right:0;display:grid;place-items:center;width:44px;height:44px;padding:0}
       .letter-outcome-dialog{width:min(560px,calc(100% - 24px));max-height:90dvh;overflow:auto}
       .letter-outcome-case{display:grid;gap:6px;margin-block:12px}
       .letter-outcome-case textarea{display:block;width:100%;box-sizing:border-box;font:inherit}

@@ -612,3 +612,5 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 - Gäste speichern die Vorlage ausschließlich im Browser. Angemeldete Nutzer speichern den formatierten HTML-Inhalt im persönlichen `settlement-state` und Logos über die persönliche Dokumenten-API. Die Erfolgsmeldung für angemeldete Nutzer erfolgt erst nach bestätigter Serverrevision; bei Fehlern keine Erfolgsmeldung. Vorhandene Vorlagen und Logos bleiben erhalten.
 - Änderungen an Kontaktreitern müssen in den Modul-, Navigations- und isolierten Vorschautests gleichzeitig berücksichtigt werden; keine Positionsselektoren für das kontaktbezogene Archiv verwenden.
+
+- In der Anschreibenvorlage erhält jeder eingefügte Wenn-dann-Baustein das vorhandene rote Mülleimersymbol rechts oben mit 44 × 44 px Bedienfläche. Nach Bestätigung wird nur der gewählte Baustein einschließlich seiner Bedingungen entfernt; übriger Text und Formatierungen bleiben erhalten. Die Live-PDF-Vorschau aktualisiert sich automatisch. Erneutes Einfügen bleibt möglich; dauerhaft gespeichert wird über die bestehende Vorlagen-Speicherfunktion.
