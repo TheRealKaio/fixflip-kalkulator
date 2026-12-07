@@ -231,3 +231,26 @@ Noch nicht angeschlossen: persönliche SMTP-Verbindungsroute mit bestätigtem Te
 ## Anschluss persönlicher SMTP-Konten
 
 Persönliche SMTP-Konten verwenden den bestehenden geschützten Kontonamespace und denselben serverseitigen Versandpfad. Die Verbindung erfolgt ausschließlich in der E-Mail-Konfiguration, mit bestätigter Adresse und App-Passwort, einem kontrollierten SMTP-Testversand ohne Abrechnungsdaten und anschließender verschlüsselter Speicherung. Ein Anbieter muss explizit konfiguriert sein und eine freigegebene Test- oder Versandpolicy haben. Der Versanddialog verwendet dieselbe Verbindung; der vorhandene API-Vertrag `providerAccepted` für eigene Konten bleibt bestehen. Kein zentraler Fallback bei Fehlern. Die reale Anbieterabnahme, vollständige Integrationstests einschließlich Backend-Staging und externe Registrierung stehen weiterhin aus.
+
+## Anbieterprofile und Betreiber-Abnahme (07.12.2026)
+
+Die Konfigurationsvorlage enthält acht deaktivierte SMTP-Profile. Serverdaten anhand der offiziellen Anbieterhilfen vorbereitet; tatsächliche AUTH-LOGIN-Unterstützung, App-Passwort, vollständiger Benutzername und Erreichbarkeit aus STRATO je Testkonto bestätigen. Apple und Yahoo: Port-/Authentifizierungsdetails vor Aktivierung nochmals direkt in der Anbieterhilfe bestätigen. Keine Zugangsdaten oder Freigaben im Repository.
+
+| Anbieter | SMTP | Port | Transport | Offizielle Hilfe |
+|---|---|---|---|---|
+| GMX | mail.gmx.net | 587 | starttls | https://hilfe.gmx.net/pop-imap/imap/imap-serverdaten.html |
+| WEB.DE | smtp.web.de | 587 | starttls | https://hilfe.web.de/pop-imap/imap/imap-serverdaten.html |
+| freenet | mx.freenet.de | 587 | starttls | https://kundenservice.freenet.de/faq/e-mail-client-mail/einstellungen-serverdaten-fuer-alle-e-mail-programme/ |
+| Apple / iCloud | smtp.mail.me.com | 587 | starttls | https://support.apple.com/de-de/102525 |
+| Telekom / T-Online | securesmtp.t-online.de | 465 | tls | https://www.telekom.de/hilfe/apps-dienste/e-mail/posteingang-postausgang-server |
+| Yahoo | smtp.mail.yahoo.com | 465 | tls | https://help.yahoo.com/kb/SLN4075.html |
+| STRATO | smtp.strato.de | 465 | tls | https://www.strato.de/faq/mail/e-mailserver-adressen-ports-ssl-tls/ |
+| IONOS | smtp.ionos.de | 465 | tls | https://www.ionos.de/hilfe/e-mail/allgemeine-themen/serverinformationen-fuer-imap-pop3-und-smtp/ |
+
+### Freigabereihenfolge
+
+1. Geschützte HTTPS-Testumgebung mit separater Datenbank, synthetischen Konten, separater Konfiguration und echten Rückrufpfaden bereitstellen. Keine OAuth-Tests über die öffentliche Vorschau mit produktiven Nutzerdaten.
+2. Google Cloud und Entra Web-Apps anlegen, delegierte Rechte wie oben beschrieben, getrennte Test-/Produktionsregistrierungen. Keine Secrets in Git oder Chat eingeben.
+3. Je SMTP-Anbieter genehmigtes Testkonto und Testempfänger vorgeben. Separaten Credential-Key auf dem Server erzeugen. Nur das jeweilige Testkonto per enabled/test_account/test_recipient zulassen, delivery_ready=false beibehalten.
+4. Zentrale und eigene Konten mit synthetischen PDF-Abrechnungen prüfen, inklusive falscher Anmeldedaten, Trennen, erneuter Anmeldung, Nutzerisolation, Backup/Restore, Kontolöschung, Token-Erneuerung, Admin-Sperren, Limits und unklarer SMTP-Annahme. Erfolgreicher Frontend-Testupload beweist keine Backend- oder Providerabnahme.
+5. Erst nach dokumentierter Abnahme Backend und Frontend nach AGENTS.md/STRATO-Regeln veröffentlichen, Anbieter einzeln freischalten und öffentlichen Funktionscheck durchführen. Keine Freigabe ungetesteter Anbieter.

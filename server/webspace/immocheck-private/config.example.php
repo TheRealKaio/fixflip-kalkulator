@@ -11,8 +11,23 @@ return [
     'settlement_mail_smtp' => [
         'credential_key' => '',
         'providers' => [
-            // 'gmx' => ['enabled'=>false,'host'=>'','port'=>465,'encryption'=>'tls','delivery_ready'=>false],
+            'gmx' => ['label'=>'GMX','enabled'=>false,'host'=>'mail.gmx.net','port'=>587,'encryption'=>'starttls','delivery_ready'=>false],
+            'webde' => ['label'=>'WEB.DE','enabled'=>false,'host'=>'smtp.web.de','port'=>587,'encryption'=>'starttls','delivery_ready'=>false],
+            'freenet' => ['label'=>'freenet','enabled'=>false,'host'=>'mx.freenet.de','port'=>587,'encryption'=>'starttls','delivery_ready'=>false],
+            'icloud' => ['label'=>'Apple / iCloud','enabled'=>false,'host'=>'smtp.mail.me.com','port'=>587,'encryption'=>'starttls','delivery_ready'=>false],
+            'telekom' => ['label'=>'Telekom / T-Online','enabled'=>false,'host'=>'securesmtp.t-online.de','port'=>465,'encryption'=>'tls','delivery_ready'=>false],
+            'yahoo' => ['label'=>'Yahoo','enabled'=>false,'host'=>'smtp.mail.yahoo.com','port'=>465,'encryption'=>'tls','delivery_ready'=>false],
+            'strato' => ['label'=>'STRATO','enabled'=>false,'host'=>'smtp.strato.de','port'=>465,'encryption'=>'tls','delivery_ready'=>false],
+            'ionos' => ['label'=>'IONOS','enabled'=>false,'host'=>'smtp.ionos.de','port'=>465,'encryption'=>'tls','delivery_ready'=>false],
+            // Custom provider: operator-approved hostname only, no browser-supplied host.
+            // For a controlled test, set enabled=true and test_account/test_recipient to approved synthetic addresses.
         ],
+    ],
+    // OAuth web application registrations: fill only on the server.
+    'settlement_mail_oauth' => [
+        'credential_key' => '',
+        'google' => ['client_id'=>'','client_secret'=>'','redirect_uri'=>'','delivery_ready'=>false],
+        'microsoft' => ['client_id'=>'','client_secret'=>'','redirect_uri'=>'','delivery_ready'=>false],
     ],
     'admin' => ['first_name' => '', 'last_name' => '', 'email' => ''],
     // Generate independently: at least 64 random characters each. Keep both secret.
