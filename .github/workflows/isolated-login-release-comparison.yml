@@ -58,8 +58,8 @@ jobs:
                           message.extend(line)
                       body = email.message_from_bytes(message, policy=email.policy.default).get_body().get_content()
                       if "Content-Transfer-Encoding: base64" in body:
-                        body = base64.b64decode(re.split(r"\r?\n\r?\n", body, maxsplit=1)[1]).decode()
-                    code = re.search(r"(?<!\d)\d{8}(?!\d)", body).group()
+                          body = base64.b64decode(re.split(r"\r?\n\r?\n", body, maxsplit=1)[1]).decode()
+                      code = re.search(r"(?<!\d)\d{8}(?!\d)", body).group()
                       conn.sendall(b"250 delivered\r\n")
                       assert lines.readline().strip() == b"QUIT"
                       conn.sendall(b"221 bye\r\n")
