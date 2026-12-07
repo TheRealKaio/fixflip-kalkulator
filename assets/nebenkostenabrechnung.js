@@ -633,6 +633,7 @@ Mit freundlichen Grüßen
       const id = button.dataset.page;
       if(!permitSettlement(settlementPageRule[id]||'module'))return;
       const openingUnits = id === 'einheiten' && !button.classList.contains('active');
+      if(id!=='abrechnung' && root.getElementById('abrechnung').classList.contains('active') && activeWizardStep===3 && !savePaymentEditors())return;
       for (const tab of pageButtons) tab.classList.toggle('active', tab === button);
       for (const page of root.querySelectorAll('.page')) page.classList.toggle('active', page.id === id);
       pageMenu.setActive(id);
@@ -684,7 +685,8 @@ Mit freundlichen Grüßen
      }
     });
     function setWizardStep(index, moveFocus=false){
-     if(activeWizardStep===3 && index!==3 && !savePaymentEditors())return;
+     // Re-selecting the distribution step also rebuilds its editors. Save first.
+     if(activeWizardStep===3 && !savePaymentEditors())return;
      if (activeWizardStep === 2 && index >= 3 && !saveReviewedPositions()) return;
      activeWizardStep=Math.max(0,Math.min(3,index));
      previewOverlay.classList.remove('open');
