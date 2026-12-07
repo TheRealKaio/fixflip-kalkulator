@@ -1139,8 +1139,43 @@ for (const [width, height] of [[1200, 600], [600, 1200]]) {
 }
 await uploadLogo('logo.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="green"/></svg>'));
 await logoPage.getByText('Logo in diesem Browser gespeichert.').waitFor();
-await chooseSection(settingsMenu, 'vorlagen');
+await page.setViewportSize({width:1440,height:1000});
+await settingsTabs.getByRole('button', {name:'3. Vorlagen'}).click();
 const editor = settings.locator('#settlementLetterTemplate');
+const letterLayout = settings.locator('.letter-template-layout');
+const letterEditorPane = settings.locator('.letter-editor-pane');
+const letterLivePreview = settings.locator('.letter-live-preview');
+assert.equal(await letterLayout.evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), 1, 'Letter editor and preview use one column on desktop');
+assert.ok((await letterLivePreview.boundingBox()).y > (await letterEditorPane.boundingBox()).y, 'Live preview is below the editor');
+assert.equal(await settings.getByLabel('Schriftart', {exact:true}).count(),1,'The main font selection remains available');
+assert.equal(await settings.getByLabel('Schriftgröße', {exact:true}).count(),1,'The main font size selection remains available');
+assert.deepEqual(await settings.getByLabel('Baustein einfügen', {exact:true}).locator('option').allTextContents(),['Baustein einfügen','Wenn–dann: Abrechnungsergebnis']);
+const colorToolbarBox=await settings.getByLabel('Textfarbe').boundingBox();
+const insertBlockToolbarBox=await settings.getByLabel('Baustein einfügen',{exact:true}).boundingBox();
+assert.ok(Math.abs(colorToolbarBox.y-insertBlockToolbarBox.y)<2 && insertBlockToolbarBox.x>=colorToolbarBox.x+colorToolbarBox.width-1,'Block selector stays to the right of text color on the same toolbar row');
+assert.deepEqual(await settings.locator('.letter-preview-outcome option').allTextContents(),['Guthaben','Nachzahlung','Ausgeglichen']);
+const livePreviewPages = letterLivePreview.locator('.letter-live-pages');
+await livePreviewPages.locator('canvas.letter-live-page').first().waitFor({state:'visible'});
+assert.ok(await letterLivePreview.locator('.letter-live-frame').evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1),'All PDF pages fit inside the live preview without scrollbars');
+if (process.env.SETTLEMENT_SCREENSHOT_DIR) {
+ fs.mkdirSync(process.env.SETTLEMENT_SCREENSHOT_DIR,{recursive:true});
+ await page.screenshot({path:path.join(process.env.SETTLEMENT_SCREENSHOT_DIR,'anschreiben-desktop.png'),fullPage:true});
+}
+for (const [width,height] of [[768,1024],[390,844],[844,390]]) {
+ await page.setViewportSize({width,height});
+ assert.ok(await letterLayout.evaluate(el => el.scrollWidth <= el.clientWidth + 1), `No horizontal overflow at ${width}×${height}`);
+ const editorBox=await letterEditorPane.boundingBox(),previewBox=await letterLivePreview.boundingBox();
+ assert.ok(previewBox.y > editorBox.y, `Preview stays below editor at ${width}×${height}`);
+ assert.ok(Math.abs(editorBox.width-previewBox.width) <= 2, `Editor and preview use the available width at ${width}×${height}`);
+ if (process.env.SETTLEMENT_SCREENSHOT_DIR && width === 390) await page.screenshot({path:path.join(process.env.SETTLEMENT_SCREENSHOT_DIR,'anschreiben-smartphone.png'),fullPage:true});
+}
+await page.setViewportSize({width:1440,height:1000});
+await letterLivePreview.locator('.letter-live-open').click();
+const enlargedLetterPreview=page.locator('.letter-preview-dialog');
+await enlargedLetterPreview.waitFor({state:'visible'});
+assert.match(await enlargedLetterPreview.locator('iframe').getAttribute('src'),/#toolbar=0&navpanes=0&zoom=page-fit/,'The preview click opens the real PDF in the enlarged viewer');
+await enlargedLetterPreview.getByRole('button',{name:'Schließen'}).click();
+await enlargedLetterPreview.waitFor({state:'hidden'});
 await editor.press('Control+Home');
 await settings.getByRole('button', {name:'Logo einfügen'}).click();
 const logo = editor.locator('.letter-logo');
@@ -1154,15 +1189,40 @@ await editor.press('Control+End');
 await settings.getByLabel('Baustein einfügen', {exact:true}).selectOption('outcome');
 await editor.getByRole('button', {name:'Wenn-dann-Baustein bearbeiten'}).click();
 const outcomeDialog = page.getByRole('dialog', {name:'Wenn–dann · Abrechnungsergebnis'});
-const paymentText = outcomeDialog.getByLabel('Nachzahlung', {exact:true});
+const paymentText = outcomeDialog.locator('[data-outcome-editor="payment"]');
+assert.equal(await outcomeDialog.locator('[data-outcome-editor]').count(), 3, 'All three outcome branches remain available');
+assert.equal(await outcomeDialog.locator('.letter-outcome-formatting').count(), 3, 'Each outcome branch has an independent formatting toolbar');
+const availableMainFields = await settings.locator('.letter-template-fields select.letter-field-select').evaluateAll(selects => [...new Set(selects.flatMap(select => [...select.options].filter(option => option.value).map(option => option.value)))]);
+for (const branchSelect of await outcomeDialog.locator('[data-outcome-field]').all()) {
+ assert.deepEqual(await branchSelect.locator('option').evaluateAll(options => options.filter(option => option.value).map(option => option.value)), availableMainFields, 'Every branch keeps the full dynamic field list');
+}
 await paymentText.fill('Nachzahlung: ');
 await outcomeDialog.getByLabel('Datenfeld einfügen für Nachzahlung').selectOption('Betrag');
-assert.equal(await paymentText.inputValue(), 'Nachzahlung: {{Betrag}}');
+assert.equal(await paymentText.innerText(), 'Nachzahlung: {{Betrag}}');
+await paymentText.evaluate(element => {
+ const text=element.firstChild, range=document.createRange(), selection=window.getSelection();
+ range.setStart(text,0); range.setEnd(text,11); selection.removeAllRanges(); selection.addRange(range);
+});
+await outcomeDialog.getByRole('button', {name:'Fett für payment'}).click();
+assert.equal(await paymentText.locator('b').first().textContent(), 'Nachzahlung');
+const creditText = outcomeDialog.locator('[data-outcome-editor="credit"]');
+await creditText.evaluate(element => {
+ element.textContent='Guthaben: ';
+ const range=document.createRange(), selection=window.getSelection(); range.selectNodeContents(element); selection.removeAllRanges(); selection.addRange(range);
+});
+await outcomeDialog.getByRole('button', {name:'Kursiv für credit'}).click();
+assert.equal((await creditText.locator('i').first().textContent()).trim(), 'Guthaben:');
 await outcomeDialog.getByRole('button', {name:'Übernehmen'}).click();
 await editor.press('Control+End');
 await settings.getByLabel('Baustein einfügen', {exact:true}).selectOption('outcome');
 const blocks = editor.locator('.letter-outcome');
 assert.equal(await blocks.count(), 2);
+const firstBlockBefore = await blocks.first().getAttribute('data-letter-outcome');
+await blocks.last().getByRole('button', {name:'Wenn-dann-Baustein bearbeiten'}).click();
+await outcomeDialog.locator('[data-outcome-editor="payment"]').fill('Nur zweiter Baustein');
+await outcomeDialog.getByRole('button', {name:'Übernehmen'}).click();
+assert.equal(await blocks.first().getAttribute('data-letter-outcome'), firstBlockBefore, 'Editing a later block does not change the first block');
+assert.notEqual(await blocks.last().getAttribute('data-letter-outcome'), firstBlockBefore, 'Each block stores its own branch formatting');
 const removeBlock = blocks.last().getByRole('button', {name:'Wenn-dann-Baustein entfernen'});
 page.once('dialog', dialog => dialog.dismiss());
 await removeBlock.click();
@@ -1176,7 +1236,13 @@ assert.equal(await editor.locator('.letter-logo').count(), 1);
 await settings.getByRole('button', {name:'Vorlage speichern'}).click();
 const savedLetter = await page.evaluate(() => localStorage.getItem('nic-settlement-letter-format-v1'));
 assert.match(savedLetter, /data-letter-logo=/);
-assert.match(savedLetter, /data-letter-outcome=.*Nachzahlung: \{\{Betrag\}\}/);
+const savedOutcome = await page.evaluate(source => {
+ const template=document.createElement('template');template.innerHTML=source;
+ return JSON.parse(template.content.querySelector('.letter-outcome').dataset.letterOutcome);
+}, savedLetter);
+assert.match(savedOutcome.payment.html, /<b>Nachzahlung<\/b>/);
+assert.match(savedOutcome.credit.html, /<i>Guthaben:\s*<\/i>/);
+assert.match(savedOutcome.payment.html, /\{\{Betrag\}\}/);
 assert.doesNotMatch(savedLetter, /data:image/);
 await settings.locator('.settings-close').click();
 await page.evaluate(() => {
@@ -1265,6 +1331,10 @@ await page.reload();
 await page.locator('.settings-gear').click();
 await settings.getByRole('button', {name:'3. Vorlagen'}).click();
 await logo.waitFor();
+await editor.getByRole('button', {name:'Wenn-dann-Baustein bearbeiten'}).click();
+assert.match(await outcomeDialog.locator('[data-outcome-editor="payment"]').innerHTML(), /<b>Nachzahlung<\/b>/, 'Formatted branch text survives save and reload');
+assert.match(await outcomeDialog.locator('[data-outcome-editor="credit"]').innerHTML(), /<i>Guthaben:\s*<\/i>/, 'Formatting in other branches stays independent');
+await outcomeDialog.getByRole('button', {name:'Abbrechen'}).click();
 assert.equal(await logo.getAttribute('data-align'), 'left');
 assert.equal(await logo.evaluate(async image => { await image.decode(); return image.naturalWidth; }), 827);
 await settings.getByRole('button', {name:'4. Logo'}).click();

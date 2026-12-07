@@ -1,6 +1,12 @@
 name: STRATO Testversion hochladen
 
 on:
+  push:
+    branches: [develop]
+    paths:
+      - assets/nebenkostenabrechnung.js
+      - scripts/verify_settlement_browser.cjs
+      - .github/workflows/strato-stage.yml
   workflow_dispatch:
 
 permissions:
@@ -13,7 +19,7 @@ concurrency:
 
 jobs:
   stage:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:

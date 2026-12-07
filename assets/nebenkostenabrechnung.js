@@ -320,9 +320,22 @@ Mit freundlichen Grüßen
   function letterOutcomeTexts(block) {
     try {
       const texts = JSON.parse(block?.dataset.letterOutcome);
-      if (Object.keys(letterOutcomeCases).every(key => typeof texts?.[key] === 'string')) return texts;
+      if (Object.keys(letterOutcomeCases).every(key => typeof texts?.[key] === 'string' || typeof texts?.[key]?.html === 'string')) return texts;
     } catch {}
     return Object.fromEntries(Object.entries(letterOutcomeCases).map(([key, [, text]]) => [key, text]));
+  }
+  function legacyOutcomeHtml(text) {
+    const fragment = document.createDocumentFragment();
+    for (const [index, line] of String(text).split(/\r?\n/).entries()) {
+      if (index) fragment.append(document.createElement('br'));
+      fragment.append(document.createTextNode(line));
+    }
+    const wrapper = document.createElement('div');
+    wrapper.append(fragment);
+    return wrapper.innerHTML;
+  }
+  function outcomeCaseHtml(value) {
+    return typeof value === 'string' ? legacyOutcomeHtml(value) : value?.html || '';
   }
   function letterOutcomeBlock(texts) {
     const block = document.createElement('span');
@@ -359,11 +372,9 @@ Mit freundlichen Grüßen
           if (!values) {
             destination.append(letterOutcomeBlock(texts));
           } else if (Object.hasOwn(letterOutcomeCases, values.outcome)) {
-            const lines = texts[values.outcome].split(/\r?\n/);
-            lines.forEach((line, index) => {
-              if (index) destination.append(document.createElement('br'));
-              destination.append(line);
-            });
+            const branch = document.createElement('template');
+            branch.innerHTML = outcomeCaseHtml(texts[values.outcome]);
+            copy(branch.content, destination);
           }
           continue;
         }
@@ -7236,7 +7247,7 @@ ${form.elements.fromName.value}`;
       </div>
       <section class="letter-live-preview" aria-label="Live-PDF-Vorschau"><h3>Live-Vorschau · A4</h3><label>Abrechnungsergebnis <select class="letter-preview-outcome">
         ${Object.entries(letterOutcomeCases).map(([key, [label]]) => `<option value="${key}">${label}</option>`).join('')}
-        </select></label><p>Mit Beispieldaten. Zeilen- und Seitenumbrüche entsprechen dem erzeugten PDF.</p><p class="letter-live-status" role="status"></p><iframe title="Live-Vorschau des Anschreibens als PDF" hidden></iframe></section></div>
+        </select></label><p>Mit Beispieldaten. Zeilen- und Seitenumbrüche entsprechen dem erzeugten PDF.</p><p class="letter-live-status" role="status"></p><div class="letter-live-frame" hidden><div class="letter-live-pages" role="img" aria-label="Alle Seiten der Anschreiben-PDF"></div><button type="button" class="letter-live-open" aria-label="PDF vergrößert anzeigen" title="PDF vergrößert anzeigen"><span>PDF vergrößern</span></button></div></section></div>
     </article>`;
     const editor = templates.querySelector('[contenteditable]');
     const status = templates.querySelector('[role="status"]');
@@ -7385,13 +7396,27 @@ ${form.elements.fromName.value}`;
     outcomeDialog.innerHTML = `<form>
       <h3 id="letterOutcomeTitle">Wenn–dann · Abrechnungsergebnis</h3>
       ${Object.entries(letterOutcomeCases).map(([key, [label]]) => `<div class="letter-outcome-case">
-        <label>${label}<textarea name="${key}" rows="3"></textarea></label>
-        <select aria-label="Datenfeld einfügen für ${label}">
-          <option value="">Datenfeld einfügen</option>
-          ${Object.entries(letterFieldGroups).map(([group, fields]) => `<optgroup label="${group}">
-            ${fields.map(field => `<option>${field}</option>`).join('')}
-          </optgroup>`).join('')}
-        </select>
+        <h4>${label}</h4>
+        <div class="letter-formatting letter-outcome-formatting" role="group" aria-label="Formatierung für ${label}">
+          <select aria-label="Schriftart für ${label}" data-outcome-format="fontName">
+            <option value="" selected disabled>Schriftart</option>
+            ${Object.keys(letterFonts).map(name => `<option>${name}</option>`).join('')}
+          </select>
+          <select aria-label="Schriftgröße für ${label}" data-outcome-format="fontSize">
+            <option value="" selected disabled>Schriftgröße</option>
+            ${letterSizes.map((size, index) => `<option value="${index + 1}">${size} pt</option>`).join('')}
+          </select>
+          ${formatting.map(([command, label, icon]) =>
+            `<button type="button" class="btn" data-outcome-format="${command}" aria-label="${label} für ${key}" title="${label}">${icon}</button>`).join('')}
+          <input type="color" aria-label="Textfarbe für ${label}" title="Textfarbe" data-outcome-format="foreColor">
+          <select aria-label="Datenfeld einfügen für ${label}" data-outcome-field>
+            <option value="">Datenfeld einfügen</option>
+            ${Object.entries(letterFieldGroups).map(([group, fields]) => `<optgroup label="${group}">
+              ${fields.map(field => `<option value="${field}">${field}</option>`).join('')}
+            </optgroup>`).join('')}
+          </select>
+        </div>
+        <div class="letter-outcome-editor" data-outcome-editor="${key}" contenteditable="true" role="textbox" aria-label="${label}" aria-multiline="true"></div>
       </div>`).join('')}
       <p role="status"></p>
       <div class="foot-actions">
@@ -7402,13 +7427,47 @@ ${form.elements.fromName.value}`;
     const outcomeStatus = outcomeForm.querySelector('[role="status"]');
     let editedOutcome;
     for (const section of outcomeForm.querySelectorAll('.letter-outcome-case')) {
-      const textarea = section.querySelector('textarea');
-      const select = section.querySelector('select');
+      const fieldEditor = section.querySelector('[contenteditable]');
+      const select = section.querySelector('[data-outcome-field]');
+      let fieldRange;
+      const currentSelection = () => root.getSelection?.() || document.getSelection();
+      const rememberFieldRange = () => {
+        const current = currentSelection();
+        if (current.rangeCount && fieldEditor.contains(current.getRangeAt(0).commonAncestorContainer)) {
+          fieldRange = current.getRangeAt(0).cloneRange();
+        }
+      };
+      const applyFieldFormat = (command, value) => {
+        fieldEditor.focus();
+        if (fieldRange && fieldEditor.contains(fieldRange.commonAncestorContainer)) {
+          const current = currentSelection();
+          current.removeAllRanges();
+          current.addRange(fieldRange);
+        }
+        document.execCommand(command, false, value);
+        rememberFieldRange();
+      };
+      for (const event of ['input', 'pointerup', 'keyup', 'focusout']) fieldEditor.addEventListener(event, rememberFieldRange);
+      fieldEditor.addEventListener('paste', event => {
+        event.preventDefault();
+        rememberFieldRange();
+        applyFieldFormat('insertText', event.clipboardData.getData('text/plain'));
+      });
+      fieldEditor.addEventListener('drop', event => event.preventDefault());
+      section.querySelectorAll('[data-outcome-format]').forEach(control => {
+        control.addEventListener('pointerdown', event => {
+          rememberFieldRange();
+          if (control.matches('button')) event.preventDefault();
+        });
+        control.addEventListener(control.matches('button') ? 'click' : 'change', () => {
+          applyFieldFormat(control.dataset.outcomeFormat, control.value);
+          if (control.matches('select')) control.selectedIndex = 0;
+        });
+      });
       select.addEventListener('change', () => {
         if (!select.value) return;
-        textarea.setRangeText('{{' + select.value + '}}', textarea.selectionStart, textarea.selectionEnd, 'end');
+        applyFieldFormat('insertText', '{{' + select.value + '}}');
         select.selectedIndex = 0;
-        textarea.focus();
       });
     }
     editor.addEventListener('click', event => {
@@ -7434,15 +7493,19 @@ ${form.elements.fromName.value}`;
         return;
       }
       editedOutcome = block;
-      for (const [key, text] of Object.entries(letterOutcomeTexts(block))) outcomeForm.elements[key].value = text;
+      for (const [key, value] of Object.entries(letterOutcomeTexts(block))) {
+        const fieldEditor = outcomeForm.querySelector(`[data-outcome-editor="${key}"]`);
+        fieldEditor.innerHTML = letterContent(outcomeCaseHtml(value)).innerHTML;
+      }
       outcomeStatus.textContent = '';
       outcomeDialog.showModal();
     });
     outcomeForm.querySelector('[data-cancel]').addEventListener('click', () => outcomeDialog.close());
     outcomeForm.addEventListener('submit', event => {
       event.preventDefault();
-      const texts = Object.fromEntries(new FormData(outcomeForm));
-      const unknown = Object.values(texts).flatMap(text => [...text.matchAll(letterPlaceholder)])
+      const texts = Object.fromEntries([...outcomeForm.querySelectorAll('[data-outcome-editor]')]
+        .map(fieldEditor => [fieldEditor.dataset.outcomeEditor, {html:letterContent(fieldEditor.innerHTML).innerHTML}]));
+      const unknown = Object.values(texts).flatMap(({html}) => [...letterContent(html).textContent.matchAll(letterPlaceholder)])
         .find(([, field]) => !letterFieldNames.includes(field));
       if (unknown) {
         outcomeStatus.textContent = 'Unbekanntes Datenfeld: ' + unknown[1];
@@ -7519,7 +7582,7 @@ ${form.elements.fromName.value}`;
         previewUrl = URL.createObjectURL(pdf);
         previewFrame = document.createElement('iframe');
         previewFrame.title = 'Anschreiben als A4-PDF';
-        previewFrame.src = previewUrl;
+        previewFrame.src = previewUrl + '#toolbar=0&navpanes=0&zoom=page-fit';
         letterPreview.append(previewFrame);
         letterPreview.showModal();
       } catch {
@@ -7550,16 +7613,61 @@ ${form.elements.fromName.value}`;
         ['div', letterContent(html, values).innerHTML, 'letter-body', 'formatted']
       ]});
     }
-    const liveFrame = templates.querySelector('.letter-live-preview iframe');
+    const liveFrame = templates.querySelector('.letter-live-pages');
     const liveStatus = templates.querySelector('.letter-live-status');
-    let liveTimer, liveUrl, liveRevision = 0;
+    let liveTimer, livePdf, livePdfJs, liveResizeTimer, liveRevision = 0, liveRenderRevision = 0;
+    async function renderLivePdf(pdfBlob) {
+      const renderRevision = ++liveRenderRevision;
+      if (!livePdfJs) {
+        const path = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
+        livePdfJs = import(path + 'pdf.mjs').then(module => {
+          module.GlobalWorkerOptions.workerSrc = path + 'pdf.worker.mjs';
+          return module;
+        });
+      }
+      const pdfjs = await livePdfJs;
+      const pdf = await pdfjs.getDocument({data:new Uint8Array(await pdfBlob.arrayBuffer()),isEvalSupported:false}).promise;
+      try {
+        const pages = [];
+        let totalHeight = 0, maxWidth = 0;
+        for (let index = 1; index <= pdf.numPages; index++) {
+          const page = await pdf.getPage(index);
+          const viewport = page.getViewport({scale:1});
+          pages.push({page, width:viewport.width, height:viewport.height});
+          totalHeight += viewport.height;
+          maxWidth = Math.max(maxWidth, viewport.width);
+        }
+        const gap = 8;
+        const scale = liveFrame.clientWidth / maxWidth;
+        if (!(scale > 0) || !Number.isFinite(scale)) throw new Error('PDF-Seiten können nicht in den Vorschaurahmen eingepasst werden.');
+        liveFrame.style.height = (totalHeight * scale + gap * (pages.length - 1)) + 'px';
+        liveFrame.replaceChildren();
+        const ratio = Math.min(window.devicePixelRatio || 1, 2);
+        for (const {page, width, height} of pages) {
+          if (renderRevision !== liveRenderRevision) return;
+          const cssWidth = width * scale, cssHeight = height * scale;
+          const canvas = document.createElement('canvas');
+          canvas.className = 'letter-live-page';
+          canvas.width = Math.ceil(cssWidth * ratio);
+          canvas.height = Math.ceil(cssHeight * ratio);
+          canvas.style.width = cssWidth + 'px';
+          canvas.style.height = cssHeight + 'px';
+          liveFrame.append(canvas);
+          await page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport:page.getViewport({scale:scale * ratio})}).promise;
+        }
+      } finally {
+        await pdf.destroy();
+      }
+    }
     function stopLivePreview() {
       clearTimeout(liveTimer);
+      clearTimeout(liveResizeTimer);
       liveRevision++;
-      liveFrame.hidden = true;
-      liveFrame.removeAttribute('src');
-      if (liveUrl) URL.revokeObjectURL(liveUrl);
-      liveUrl = null;
+      liveFrame.closest('.letter-live-frame').hidden = true;
+      liveRenderRevision++;
+      liveFrame.replaceChildren();
+      liveFrame.style.height = '';
+      livePdf = null;
     }
     function scheduleLivePreview() {
       if (!settings.open || !templates.classList.contains('settings-active')) return;
@@ -7571,21 +7679,28 @@ ${form.elements.fromName.value}`;
           const html = letterContent(editor.innerHTML).innerHTML;
           const pdf = await renderLetterPreview(html);
           if (revision !== liveRevision || !settings.open) return;
-          const previous = liveUrl;
-          liveUrl = URL.createObjectURL(pdf);
-          liveFrame.src = liveUrl + '#toolbar=0&navpanes=0';
-          liveFrame.hidden = false;
-          if (previous) URL.revokeObjectURL(previous);
+          livePdf = pdf;
+          liveFrame.closest('.letter-live-frame').hidden = false;
+          await renderLivePdf(pdf);
           liveStatus.textContent = '';
         } catch {
           if (revision === liveRevision) {
-            liveFrame.hidden = true;
+            liveFrame.closest('.letter-live-frame').hidden = true;
             liveStatus.textContent = 'Live-Vorschau konnte nicht erstellt werden.';
           }
         }
       }, 450);
     }
+    window.addEventListener('resize', () => {
+      clearTimeout(liveResizeTimer);
+      if (livePdf && !liveFrame.closest('.letter-live-frame').hidden) {
+        liveResizeTimer = setTimeout(() => renderLivePdf(livePdf).catch(() => {
+          liveStatus.textContent = 'Live-Vorschau konnte nicht angepasst werden.';
+        }), 120);
+      }
+    });
     previewOutcome.addEventListener('change', scheduleLivePreview);
+    templates.querySelector('.letter-live-open').addEventListener('click', () => previewButton.click());
     new MutationObserver(scheduleLivePreview).observe(editor, {
       subtree:true, childList:true, characterData:true, attributes:true,
       attributeFilter:['style','data-align','data-letter-logo','data-letter-outcome','align','color','face','size']
@@ -7757,6 +7872,7 @@ ${form.elements.fromName.value}`;
       .settlement-exit{padding:10px 20px 0;display:flex;align-items:center;justify-content:space-between}
       .settings-gear{padding:6px;color:var(--nic-green)}
       :is(.settings-dialog,.letter-preview-dialog){width:min(1100px,94vw);max-height:90dvh;box-sizing:border-box;border:1px solid var(--nic-border);border-radius:16px;background:#fff;color:inherit;padding:20px;overflow:hidden}
+      .letter-preview-dialog{width:min(1600px,98vw);max-width:98vw;max-height:96dvh;padding:14px}
       :is(.settings-dialog,.letter-preview-dialog)[open]{display:flex;flex-direction:column}
       .settings-dialog > .entry-heading,.settings-dialog > .settings-tabs{flex:none}
       .settings-body{flex:1 1 auto;min-height:0;overflow:auto;scrollbar-gutter:stable}
@@ -7786,28 +7902,48 @@ ${form.elements.fromName.value}`;
       .letter-preview-button svg,.letter-formatting svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6}
       .letter-template-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19em),1fr));gap:8px}
       .letter-template-fields :is(select,button){width:100%;height:44px;min-width:0;font:inherit}
-      .letter-formatting{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-block:6px}
+      .letter-formatting{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-block:6px}
       .letter-formatting :is(button,select,input){width:auto;height:44px;min-height:44px;font:inherit}
-      .letter-formatting button{display:grid;place-items:center;min-width:44px;padding:4px}
+      .letter-formatting .letter-insert-outcome{flex:0 1 165px;width:165px;max-width:100%}
+      .letter-formatting button{display:grid;place-items:center;min-width:34px;padding:4px}
       .letter-formatting input[type="color"]{width:44px;padding:4px;cursor:pointer}
       #settlementLetterTemplate{width:100%;box-sizing:border-box;min-height:14em;padding:12px;border:1px solid var(--nic-border);border-radius:10px;font:inherit;hyphens:auto;overflow-wrap:anywhere}
       .letter-outcome{position:relative;display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 52px 8px 12px;box-sizing:border-box;max-width:100%;border-radius:8px;background:#e5f2fb}
       .letter-outcome .letter-block-remove{position:absolute;top:0;right:0;display:grid;place-items:center;width:44px;height:44px;padding:0}
-      .letter-outcome-dialog{width:min(560px,calc(100% - 24px));max-height:90dvh;overflow:auto}
-      .letter-outcome-case{display:grid;gap:6px;margin-block:12px}
-      .letter-outcome-case textarea{display:block;width:100%;box-sizing:border-box;font:inherit}
+      .letter-outcome-dialog{width:min(1100px,98vw);max-width:98vw;max-height:96dvh;overflow:auto;padding:16px}
+      .letter-outcome-case{display:grid;gap:6px;margin-block:16px;padding:12px 0;border-bottom:1px solid var(--nic-border);min-width:0}
+      .letter-outcome-case h4{margin:0;font-size:1em}
+      .letter-outcome-formatting{margin:0}
+      .letter-outcome-formatting select{max-width:100%;min-width:0}
+      .letter-outcome-editor{width:100%;min-width:0;min-height:8em;padding:12px;border:1px solid var(--nic-border);border-radius:10px;background:#fff;overflow-wrap:anywhere;white-space:pre-wrap}
+      .letter-outcome-editor:focus{outline:2px solid #a9c5e5;outline-offset:1px}
       .letter-outcome-dialog select,.letter-insert-outcome,.letter-preview-outcome{max-width:100%}
-      .letter-preview-dialog{height:88dvh}
+      .letter-preview-dialog{height:96dvh}
       .letter-preview-dialog iframe{border:0;width:100%;flex:1;min-height:0;margin-top:12px}
       .letter-template-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
       .letter-editor-pane,.letter-live-preview{min-width:0}
-      .letter-live-preview{padding:12px;border-radius:10px;background:#e5f2fb}
-      @media(min-width:1050px){
-        .letter-template-layout{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
-      }
-      .letter-live-preview iframe{display:block;width:100%;height:70dvh;border:0;background:#f5f5f5}
-      .letter-live-preview iframe[hidden],.letter-live-status:empty{display:none}
+      .letter-live-preview{width:100%;padding:12px;border:1px solid var(--nic-border);border-radius:10px;background:#e5f2fb}
+      .letter-live-frame{position:relative;width:100%;height:auto;min-height:0;overflow:hidden;background:#f5f5f5}
+      .letter-live-pages{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:100%;height:100%;overflow:hidden}
+      .letter-live-page{display:block;flex:0 1 auto;max-width:100%;max-height:100%;object-fit:contain;background:#fff}
+      .letter-live-frame[hidden],.letter-live-status:empty{display:none}
+      .letter-live-open{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:flex-end;padding:8px;border:0;background:transparent;cursor:zoom-in}
+      .letter-live-open span{padding:6px 10px;border-radius:8px;background:#fff;color:var(--nic-green);font-weight:700;box-shadow:0 2px 8px rgba(15,23,42,.14)}
+      .letter-live-open:focus-visible{outline:2px solid #a9c5e5;outline-offset:-3px}
       .letter-live-preview p{margin:6px 0}
+      @media(max-width:700px){
+        .letter-template-layout{gap:12px}
+        .letter-template-heading{gap:8px}
+        .letter-editor-pane .card{padding:12px}
+        .letter-formatting{gap:5px}
+        .letter-formatting :is(button,select,input){max-width:100%;min-height:42px;height:42px}
+        .letter-formatting select{flex:1 1 130px}
+        .letter-formatting .letter-insert-outcome{flex:1 1 170px;width:auto}
+        .letter-outcome-dialog{padding:12px}
+        .letter-outcome-case{padding:8px 0}
+        .letter-live-preview{padding:8px}
+        .letter-live-frame{height:auto;min-height:0}
+      }
       .settlement-letter div.letter-body{white-space:normal;hyphens:auto}
       ${letterLogoCss}
       .settings-logo-preview{position:relative;width:100px;height:100px;max-width:100%;margin:0 auto 10px 0;align-self:flex-start}
