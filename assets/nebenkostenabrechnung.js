@@ -2937,7 +2937,7 @@ ${form.elements.fromName.value}`;
        if(!response.ok||result.ok!==true)throw Error(result.error||'Die Antwortadresse konnte nicht bestätigt werden.');
        return result;
       },modes,unavailableModes,session.settlementMailPersonalReplyReady===true,{
-       providers:session.settlementMailOAuthProviders||{},
+       providers:Object.fromEntries(Object.entries(session.settlementMailOAuthProviders||{}).filter(([key])=>!(session.settlementMailSMTPProviders||[]).includes(key))),
        connection:session.settlementMailOAuthConnection||null,
        async request(fields){
         if(privateSettlementStore!==store||(store&&window.NICAccess?.user?.id!==owner))throw Error('Benutzerkonto gewechselt.');
@@ -7740,7 +7740,7 @@ ${form.elements.fromName.value}`;
       <p class="muted export-status" role="status"></p>
     </div>`;
     const mailPage=document.createElement('section');mailPage.className='page';mailPage.id='mailkonfiguration';
-    mailPage.innerHTML='<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><div class="field full" data-central><span>Zentraler E-Mail-Versand</span><p class="mini">Standardversand über ImmoCheck.</p></div><div class="field full" data-account><span>Eigenes E-Mail-Konto</span><p data-status role="status"></p><div class="mail-provider-actions"><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect>E-Mail-Konto verbinden</button></div><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>';
+    mailPage.innerHTML='<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><div class="field full" data-central><span>Zentraler E-Mail-Versand</span><p class="mini">Standardversand über ImmoCheck.</p></div><div class="field full" data-account><span>Eigenes E-Mail-Konto</span><p data-status role="status"></p><div class="mail-provider-actions"><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect>E-Mail-Konto verbinden</button></div><div class="form-grid" data-smtp-fields hidden><label class="field full">Bestätigte E-Mail-Adresse<input data-smtp-email type="email" readonly></label><label class="field full">App-Passwort / SMTP-Passwort<input data-smtp-password type="password" autocomplete="new-password" maxlength="1024"></label><p class="mini full">Beim Verbinden wird eine Test-E-Mail ohne Abrechnungsdaten versendet. Das Passwort wird nur verschlüsselt auf dem Server gespeichert.</p></div><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>';
     let mailGeneration=0;
     function mailSettingsVisible(){return !settlementMailMethodHidden('central')||!settlementMailMethodHidden('account');}
     function mailSettingsAllowed(method){const rules=window.NICSettings?.current?.access?.mail||{};return !settlementMailMethodHidden(method)&&!!window.NICAccess?.user?.id&&rules.module!=='hidden'&&rules[method]!=='hidden'&&settlementAccess('share')==='all';}
@@ -7753,6 +7753,8 @@ ${form.elements.fromName.value}`;
     async function renderMailSettings(){
      const generation=++mailGeneration,owner=window.NICAccess?.user?.id;
      const account=mailPage.querySelector('[data-account]'),central=mailPage.querySelector('[data-central]'),message=mailPage.querySelector('[data-message]'),status=mailPage.querySelector('[data-status]'),provider=mailPage.querySelector('[data-provider]'),connect=mailPage.querySelector('[data-connect]'),disconnect=mailPage.querySelector('[data-disconnect]');
+     const smtpFields=mailPage.querySelector('[data-smtp-fields]'),smtpEmail=mailPage.querySelector('[data-smtp-email]'),smtpPassword=mailPage.querySelector('[data-smtp-password]');
+     smtpFields.hidden=true;smtpEmail.value='';smtpPassword.value='';provider.onchange=null;
      central.hidden=settlementMailMethodHidden('central');account.hidden=settlementMailMethodHidden('account');connect.disabled=true;connect.hidden=true;disconnect.hidden=true;provider.replaceChildren();provider.closest('label').hidden=true;status.textContent='';message.textContent='';connect.onclick=null;disconnect.onclick=null;
      if(!owner){message.textContent='Bitte melde dich an, um den E-Mail-Versand einzurichten.';return;}
      if(!mailSettingsAllowed('account')){account.hidden=true;return;}
@@ -7765,7 +7767,17 @@ ${form.elements.fromName.value}`;
       status.textContent=settlementMailConnectionStatus(linked,provider.options.length);
       provider.closest('label').hidden=!!linked||!provider.options.length;connect.hidden=!!linked||!provider.options.length;connect.disabled=!provider.options.length;disconnect.hidden=!linked;
       const request=async fields=>{if(!current())throw Error('Berechtigung oder Benutzerkonto geändert.');const result=await fetch('/api/index.php?r=settlement-mail-oauth',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-NIC-Request':'1','X-NIC-CSRF':session.csrf},body:JSON.stringify(fields)});const data=await result.json();if(!result.ok||data.ok!==true)throw Error(data.error||'Kontoverbindung nicht bestätigt.');return data;};
-      connect.onclick=async()=>{connect.disabled=true;try{const data=await request({provider:provider.value});if(current())location.assign(data.authorizationUrl);}catch(error){status.textContent=error.message;connect.disabled=false;}};
+      const smtpProviders=session.settlementMailSMTPProviders||[];
+      const isSmtp=()=>smtpProviders.includes(provider.value);
+      const refreshFields=()=>{smtpPassword.value='';smtpEmail.value=session.user.mailReplyTo||session.user.email||'';smtpFields.hidden=!!linked||!isSmtp();};
+      provider.onchange=refreshFields;refreshFields();
+      connect.onclick=async()=>{connect.disabled=true;try{
+       if(isSmtp()){
+        if(!smtpPassword.value)throw Error('Bitte das App-Passwort eingeben.');
+        const fields={action:'smtp-connect',provider:provider.value,email:smtpEmail.value,password:smtpPassword.value};smtpPassword.value='';
+        await request(fields);if(current())await renderMailSettings();
+       }else{const data=await request({provider:provider.value});if(current())location.assign(data.authorizationUrl);}
+      }catch(error){status.textContent=error.message;connect.disabled=false;}finally{smtpPassword.value='';}};
       disconnect.onclick=async()=>{if(!window.confirm('E-Mail-Kontoverbindung wirklich trennen?'))return;disconnect.disabled=true;try{await request({action:'disconnect'});if(current())await renderMailSettings();}catch(error){status.textContent=error.message;}finally{disconnect.disabled=false;}};
      }catch(error){if(generation===mailGeneration)message.textContent=error.message;}
     }
@@ -7776,7 +7788,7 @@ ${form.elements.fromName.value}`;
     root.append(settings);
     function selectSettings(id) {
       if(id==='mailkonfiguration'&&!mailSettingsVisible())id='einstellungen';
-      if(id==='mailkonfiguration')void renderMailSettings();else ++mailGeneration;
+      if(id==='mailkonfiguration')void renderMailSettings();else {++mailGeneration;mailPage.querySelector('[data-smtp-password]').value='';}
       for (const page of settingsPages) page.classList.toggle('settings-active', page.id === id);
       for (const button of settingsButtons) {
         const active = button.dataset.settingsPage === id;
@@ -7790,6 +7802,7 @@ ${form.elements.fromName.value}`;
     }
     settingsButtons.forEach(button => button.addEventListener('click', () => selectSettings(button.dataset.settingsPage)));
     settings.querySelector('.settings-close').addEventListener('click',()=>settings.close());
+    settings.addEventListener('close',()=>{++mailGeneration;mailPage.querySelector('[data-smtp-password]').value='';});
     function sizeSettings(){
      if(!settings.open)return;
      const active=settingsPages.find(page=>page.classList.contains('settings-active'));

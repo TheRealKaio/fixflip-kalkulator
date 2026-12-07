@@ -111,3 +111,8 @@ foreach([
     check($rejected,'Reject mismatched or modified SMTP grant');
 }
 echo "Personal SMTP foundation: profile gating, encryption and network address restrictions passed.\n";
+
+$personal['settlement_mail_smtp']['providers']['fixture']['test_account']='owner@example.test';
+$personal['settlement_mail_smtp']['providers']['fixture']['test_recipient']='receiver@example.test';
+check(nic_mail_oauth_delivery_policy($personal,'fixture','owner@example.test')===['deliveryReady'=>true,'testRecipient'=>'receiver@example.test'],'Personal SMTP restricted test policy');
+check(nic_mail_oauth_delivery_policy($personal,'fixture','other@example.test')===['deliveryReady'=>false],'Personal SMTP not publicly released');
