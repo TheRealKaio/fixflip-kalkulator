@@ -84,7 +84,7 @@
     return result?.result;
   }
   function settlementNotice(message,options) {
-    if(typeof window.NICNotice==='function')return window.NICNotice(message,options);
+    if(typeof window.NICNotice==='function')return window.NICNotice(message,{...options,fullWidth:true});
     window.alert(message);
   }
   let privateSettlementStore=null,storageOwner=null,storageReady=false,storageLoading=null,storageError=null,storageNotice=null;
@@ -2660,10 +2660,10 @@ Mit freundlichen Grüßen
        }
        if(!heatingCandidates(y).some(x=>x.id===l.id&&String(x.tenantId)===String(l.tenantId)&&x.unitId===l.unitId))throw Error('Mietverhältnis nicht mehr gültig.');
        const existing=(await heatingRecords()).filter(item=>item.year===y&&item.leaseId===l.id&&item.tenantId===String(l.tenantId)&&item.unitId===l.unitId);
-       const archive=settlementArchive.find(item=>String(item.year)===y&&item.leaseId===l.id&&item.unitId===l.unitId&&item.report);
-       const base=archive ? (await createSettlementPdf(archive,[])).size : 1000000;
+       // Attachments can be stored before a statement exists. Rendering an old archive is not an upload prerequisite.
+       const base=1000000;
        const estimate=settlementMailSize(base+[...existing.map(item=>item.pdf),...files].reduce((sum,pdf)=>sum+pdf.size,0));
-       const estimateText='Voraussichtliche E-Mail-Größe: '+mailMB(estimate)+(archive?'':' (mit 1 MB Reserve für die noch nicht erstellte Abrechnung)');
+       const estimateText='Voraussichtliche E-Mail-Größe: '+mailMB(estimate)+' (mit 1 MB Reserve für die Abrechnung)';
        if(estimate>settlementMailLimit)throw Error(estimateText+'. Das Versandlimit von 15 MB wird überschritten. Bitte verkleinere die PDF-Anlagen.');
        if(estimate>settlementMailWarning){
         status.textContent=estimateText+'. Bitte verkleinere deine PDF-Anlagen, damit die E-Mail möglichst unter 10 MB bleibt.';
@@ -2678,7 +2678,9 @@ Mit freundlichen Grüßen
         for (const record of records) request = store.add(record);
         return request;
        });
-       resultStatus.textContent=records.length+' PDF-Anlagen gespeichert · '+estimateText+(estimate>settlementMailWarning?' · Bitte Anlagen verkleinern (empfohlen: 10 MB).':'');
+       const confirmed=await heatingRecords();
+       if(!records.every(record=>confirmed.some(item=>item.id===record.id&&item.leaseId===record.leaseId&&item.tenantId===record.tenantId&&item.unitId===record.unitId&&item.year===record.year&&item.pdf instanceof Blob&&item.pdf.size===record.pdf.size)))throw Error('Anlagenspeicherung konnte nicht bestätigt werden. Bitte vor erneutem Upload das Archiv prüfen.');
+       resultStatus.textContent=records.length===1?'1 PDF-Anlage gespeichert.':records.length+' PDF-Anlagen gespeichert.';
        renderTenantSettlementHistory(editingContact);dialog.close();
       }catch(e){status.textContent=e.message||'PDF konnte nicht gespeichert werden.';}
       finally{busy=false;upload.disabled=false;year.disabled=false;}
@@ -5881,7 +5883,7 @@ ${form.elements.fromName.value}`;
      const button=action('+ Anlage',()=>openHeatingDialog(lease,status));
      button.classList.add('settlement-highlight','distribution-attachment-button');
      button.setAttribute('aria-label','Anlagen hinzufügen für '+tenantLabel(lease.tenantId));
-     cell.append(button,status);
+     cell.append(button);return status;
     }
     function renderManualDistributionSummary(rows, tenantId, period) {
      if (!rows) return;
@@ -5920,7 +5922,7 @@ ${form.elements.fromName.value}`;
       row.insertCell().textContent = formatDate(start) + ' – ' + formatDate(end);
       const payment = row.insertCell();
       const balance = row.insertCell();
-      renderDistributionAttachment(row.insertCell(),lease);
+      const attachmentStatus=renderDistributionAttachment(row.insertCell(),lease);
       const costs = timelineCosts(positions, index);
       const updateBalance = (enteredAmount) => {
        const paid = lease ? enteredAmount ?? advanceCents(lease, start, end) : null;
@@ -5932,18 +5934,16 @@ ${form.elements.fromName.value}`;
        const amount = germanMoney(Math.abs(difference) / 100);
        setDistributionBalance(balance,amount,lease?(difference===0?'':difference>0?'Nachzahlung':'Guthaben'):'Eigentümeranteil');
       };
-      if (lease) renderPaymentEditor(payment, lease, start, end, updateBalance);
+      if (lease) renderPaymentEditor(payment, lease, start, end, updateBalance,attachmentStatus);
       else payment.textContent = '–';
       updateBalance();
      }
     }
-    function renderPaymentEditor(cell, lease, start, end, updateBalance) {
+    function renderPaymentEditor(cell, lease, start, end, updateBalance,attachmentStatus) {
      const paymentRow = cell.parentElement;
      const messageRow = paymentRow.parentElement.insertRow(paymentRow.sectionRowIndex + 1);
      messageRow.className = 'distribution-payment-message';
-     messageRow.insertCell().colSpan = 2;
-     const messageCell = messageRow.insertCell();
-     messageRow.insertCell().colSpan=2;
+     const messageCell = messageRow.insertCell();messageCell.colSpan=5;
      const editor = document.createElement('div');
      editor.className = 'distribution-payment-editor field';
      const input = document.createElement('input');
@@ -5988,7 +5988,7 @@ ${form.elements.fromName.value}`;
      const amountField=document.createElement('span');amountField.className='distribution-amount-field';amountField.append(input);
      editor.append(amountField, button);
      cell.append(editor);
-     messageCell.append(status, warning);
+     messageCell.append(status, warning);if(attachmentStatus)messageCell.append(attachmentStatus);
      check();
     }
     function paymentInputCents(value) {
@@ -6807,9 +6807,11 @@ ${form.elements.fromName.value}`;
        record.attachmentSignature=await pdfAttachmentSignature(record,attachments);
        const unchanged=previous&&settlementContent(previous)===settlementContent(record)&&previous.attachmentSignature===record.attachmentSignature;
        if(unchanged&&previous.pdfId&&(previous.sentAt||previous.pdfLayoutVersion===settlementPdfLayoutVersion)){
-        // Never silently reuse an archive entry whose PDF is absent.
-        await archivedPdf(previous);
-        next[idx]={...previous,editData:record.editData,editing:false};continue;
+        // A missing unsent PDF may be recreated from the current validated draft.
+        // Do not swallow storage failures or replace a sent original with a reconstruction.
+        const existing=await settlementPdfTransaction('readonly',target=>target.get(previous.pdfId));
+        if(existing?.pdf instanceof Blob){next[idx]={...previous,editData:record.editData,editing:false};continue;}
+        if(previous.sentAt)throw Error('Die bereits versendete Original-PDF für '+record.tenantName+' fehlt. Bitte stelle sie aus einer Sicherung wieder her.');
        }
        if(previous&&settlementSending.has(previous.id)){settlementNotice('Eine Abrechnung wird gerade versendet. Bitte danach erneut erstellen.');return false;}
        if(previous?.sentAt&&!window.confirm('Die Abrechnung für '+record.tenantName+' wurde bereits versendet. Möchtest du eine Korrektur speichern?'))return false;
@@ -8461,7 +8463,7 @@ ${form.elements.fromName.value}`;
       .distribution-summary th:nth-child(5){width:10%}
       .distribution-summary .distribution-attachment-cell{text-align:right}
       .distribution-attachment-button.btn{padding:4px 7px;min-width:0;max-width:100%;min-height:0;font-size:.8em;white-space:normal;overflow-wrap:normal}
-      .distribution-attachment-status:not(:empty){display:block;margin-top:5px;text-align:left;overflow-wrap:anywhere}
+      .distribution-attachment-status:not(:empty){display:block;text-align:left;overflow-wrap:anywhere}
       .distribution-balance-money{display:inline-block;min-width:var(--balance-money-width,0ch);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
       .distribution-balance-label{white-space:normal;overflow-wrap:normal}
       @container (max-width:760px){.distribution-balance-label{display:block}.distribution-summary th:first-child{width:18%}.distribution-summary th:nth-child(2){width:20%}.distribution-summary th:nth-child(3){width:28%}.distribution-summary th:nth-child(4){width:22%}.distribution-summary th:nth-child(5){width:12%}}
@@ -8474,6 +8476,8 @@ ${form.elements.fromName.value}`;
       }
       .distribution-payment-editor input.payment-pending{border-color:var(--nic-red)}
       .distribution-payment-editor .btn{padding:4px 7px;min-width:0;max-width:100%;min-height:0;font-size:.8em;white-space:normal;overflow-wrap:anywhere}
+      .distribution-summary :is(.distribution-payment-editor .btn,.distribution-attachment-button.btn){width:8em;min-width:8em;max-width:none;box-sizing:border-box;white-space:nowrap;overflow-wrap:normal}
+      .distribution-summary th:nth-child(5){width:calc(8em + 12px)}
       .distribution-payment-message:not(:has(span:not(:empty))){display:none}
       .distribution-summary tr:has(+ .distribution-payment-message span:not(:empty)) td{border-bottom:0;padding-block:8px}
       .distribution-summary .distribution-payment-message td{padding-block:0 8px}
@@ -8546,12 +8550,12 @@ ${form.elements.fromName.value}`;
         #timeDistribution .distribution-summary tr:not(.distribution-payment-message) td:nth-child(4)::before{content:'Saldo';margin-inline-end:auto;font-weight:700}
         #timeDistribution .distribution-attachment-cell:empty{display:none}
         #timeDistribution .distribution-attachment-cell{text-align:right}
-        #timeDistribution .distribution-attachment-button.btn{min-height:36px;font-size:var(--nic-subtext-font-size,14px);padding-inline:10px}
+        #timeDistribution .distribution-attachment-button.btn{min-height:var(--nic-field-height);height:var(--nic-field-height);font-size:var(--nic-subtext-font-size,14px);padding-inline:10px}
         #timeDistribution .distribution-balance-money{min-width:0}
         #timeDistribution .distribution-balance-label{display:inline}
         #timeDistribution .distribution-payment-editor{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
         #timeDistribution .distribution-payment-editor.field input{width:100%;min-width:0;max-width:100%;height:var(--nic-field-height);min-height:var(--nic-field-height);padding-inline-end:30px}
-        #timeDistribution .distribution-payment-editor .btn{width:auto;min-height:var(--nic-field-height);height:var(--nic-field-height);padding-inline:10px;font-size:var(--nic-subtext-font-size,14px);white-space:nowrap}
+        #timeDistribution .distribution-payment-editor .btn{width:8em;min-height:var(--nic-field-height);height:var(--nic-field-height);padding-inline:10px;font-size:var(--nic-subtext-font-size,14px);white-space:nowrap}
         #timeDistribution .distribution-payment-editor .input-with-unit{min-width:0}
         #timeDistribution .distribution-payment-message:has(span:not(:empty)){display:block;padding:0 0 12px}
         #timeDistribution .distribution-payment-message td:empty{display:none}

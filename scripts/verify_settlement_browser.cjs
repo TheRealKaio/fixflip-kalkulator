@@ -176,6 +176,9 @@ for(const width of [1280,820,390]){
  await page.setViewportSize({width,height:844});
  assert.equal(await attachmentButtons.first().isVisible(),true);
  assert.equal(await attachmentButtons.last().isVisible(),true);
+ const row=attachmentButtons.first().locator('xpath=../..');
+ const sizes=await row.evaluate(el=>[...el.querySelectorAll('.distribution-payment-editor button,.distribution-attachment-button')].map(button=>button.getBoundingClientRect().width));
+ assert.ok(sizes.length===2&&Math.abs(sizes[0]-sizes[1])<=1,'Equal action widths: '+sizes);
 }
 await page.setViewportSize(originalSize);
 await page.getByRole('button',{name:'Anlagen hinzufügen für Anna Test',exact:true}).click();
@@ -199,7 +202,9 @@ await attachments.locator('input[type=file]').setInputFiles(
  ['heizkosten-2024-anna-test.pdf', 'wasser-2024-anna-test.pdf'].map(fixturePath)
 );
 await attachments.waitFor({state:'hidden'});
-assert.match(await page.locator('.distribution-attachment-status').first().textContent(), /2 PDF-Anlagen gespeichert/);
+assert.equal(await page.locator('.distribution-attachment-status').first().textContent(),'2 PDF-Anlagen gespeichert.');
+assert.equal(await page.locator('.distribution-attachment-cell .distribution-attachment-status').count(),0);
+assert.equal(await page.locator('.distribution-attachment-status').first().evaluate(el=>el.closest('td').colSpan),5);
 await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
 const savedSettlements = page.locator('#settlementArchive');
 await savedSettlements.waitFor({state:'visible'});
