@@ -4200,6 +4200,14 @@ ${form.elements.fromName.value}`;
      ['propertyArea','billingObjectArea'], ['propertyUnits','billingObjectUnits'],
      ['propertyOwnershipShare','billingObjectShare'], ['propertyBuildYear','billingBuildYear'], ['objectLandlord','billingObjectLandlord']
     ];
+    // All selection paths share one mapping; restoring a draft fills only missing fields.
+    function applyBillingUnitFields(unit,onlyMissing=false){
+     if(!unit)return;
+     for(const [id,value] of Object.entries({reviewUnit:unit.name,unitLocation:unit.floor,billingUnitArea:unit.area,billingUnitObjectArea:unit.objectArea,billingUnitShare:unit.share})){
+      const field=byId(id);
+      if(!onlyMissing||!field.value.trim())field.value=value??'';
+     }
+    }
     function refreshBillingChoices(){
      const object=objectByName(byId('objectName').value),keySelect=byId('keyObjectSelect');
      setObjectOptions(byId('objectMatch'),'Objekt auswählen',object?.id);
@@ -4207,7 +4215,9 @@ ${form.elements.fromName.value}`;
      setObjectOptions(keySelect,'Objekt wählen',selectedKeyObject);loadObjectMappings();
      const unitSelect=byId('billingUnit');unitSelect.replaceChildren(new Option('Wohnung auswählen',''));
      for(const u of savedUnits.filter(u=>u.objectId===object?.id))unitSelect.add(new Option(u.name,u.id));
-     unitSelect.value=savedUnits.find(u=>u.objectId===object?.id&&canonical(u.name)===canonical(byId('reviewUnit').value))?.id||'';
+     const selected=savedUnits.find(u=>u.objectId===object?.id&&canonical(u.name)===canonical(byId('reviewUnit').value));
+     unitSelect.value=selected?.id||'';
+     applyBillingUnitFields(selected,true);
     }
     byId('objectMatch').addEventListener('change',event=>{
      const o=savedObjects.find(x=>x.id===event.target.value);if(!o)return;
@@ -4223,10 +4233,15 @@ ${form.elements.fromName.value}`;
     byId('billingUnit').addEventListener('change', event => {
      const unit = savedUnits.find(item => item.id === event.target.value);
      if (!unit) return;
-     for (const [id,value] of Object.entries({
-      reviewUnit:unit.name, unitLocation:unit.floor, billingUnitArea:unit.area,billingUnitObjectArea:unit.objectArea,
-      billingUnitShare:unit.share, tenantContact:currentLease(unit.id,byId('wizardFrom').value||todayISO())?.tenantId||''
-     })) byId(id).value = value ?? '';
+     applyBillingUnitFields(unit);
+     byId('tenantContact').value=currentLease(unit.id,byId('wizardFrom').value||todayISO())?.tenantId??'';
+     renderBillingContacts();refreshPositionAllocations();
+    });
+    byId('reviewUnit').addEventListener('change',()=>{
+     const unit=billingUnitRecord();
+     if(!unit)return;
+     byId('billingUnit').value=unit.id;
+     applyBillingUnitFields(unit);
      renderBillingContacts();refreshPositionAllocations();
     });
     function appendBillingDetails(container, entries) {
@@ -5257,7 +5272,7 @@ ${form.elements.fromName.value}`;
      if(data.length===1&&firstImported&&!hasActiveBillingDraft()){
       const {o,unit,lease}=firstImported;
       for(const [source,target] of objectFields)byId(target).value=o.fields[source]||'';
-      for(const [id,value] of Object.entries({reviewUnit:unit.name,unitLocation:unit.floor,billingUnitArea:unit.area,billingUnitShare:unit.share,tenantContact:lease.tenantId}))byId(id).value=value||'';
+      applyBillingUnitFields(unit);byId('tenantContact').value=lease.tenantId??'';
       if(st.year)byId('wizardYear').value=st.year;syncBillingPeriodFields();refreshBillingChoices();renderBillingContacts();
      }
      recordImportLog(st,accepted,rejected);
