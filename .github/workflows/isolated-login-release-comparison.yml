@@ -38,7 +38,7 @@ jobs:
         run: |
           sudo sysctl -w net.ipv4.ip_unprivileged_port_start=465
           python3 - <<'PY'
-          import email, email.policy, json, os, pathlib, re, shutil, socket, ssl, subprocess, tempfile, time, urllib.request
+          import base64, email, email.policy, json, os, pathlib, re, shutil, socket, ssl, subprocess, tempfile, time, urllib.request
           from concurrent.futures import ThreadPoolExecutor
           
           def smtp(listener, context):
@@ -57,7 +57,9 @@ jobs:
                           assert line, "SMTP connection closed before DATA completed"
                           message.extend(line)
                       body = email.message_from_bytes(message, policy=email.policy.default).get_body().get_content()
-                      code = re.search(r"(?<!\d)\d{8}(?!\d)", body).group()
+                      if "Content-Transfer-Encoding: base64" in body:
+                        body = base64.b64decode(re.split(r"\r?\n\r?\n", body, maxsplit=1)[1]).decode()
+                    code = re.search(r"(?<!\d)\d{8}(?!\d)", body).group()
                       conn.sendall(b"250 delivered\r\n")
                       assert lines.readline().strip() == b"QUIT"
                       conn.sendall(b"221 bye\r\n")
