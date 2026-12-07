@@ -85,10 +85,10 @@ jobs:
                              stdout=subprocess.DEVNULL)
               config = private / "config.php"
               config.write_text(config.read_text().replace("<?php return ", "<?php $config = ") +
-                  "\n$config['smtp'] = ['host'=>'localhost','port'=>465,'encryption'=>'tls','user'=>'fixture','password'=>'fixture','from'=>'sender@example.test','from_name'=>'ImmoCheck CI']; return $config;\n")
+                  "\n$config['smtp'] = ['host'=>'127.0.0.1','port'=>465,'encryption'=>'tls','user'=>'fixture','password'=>'fixture','from'=>'sender@example.test','from_name'=>'ImmoCheck CI']; return $config;\n")
               cert, key = root / "cert.pem", root / "key.pem"
               subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-                              "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost",
+                              "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1",
                               "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True)
               context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
               context.load_cert_chain(cert, key)
@@ -120,7 +120,7 @@ jobs:
                       print("PASS: request-code and central SMTP DATA acceptance")
                       result, headers = call("verify-code", {"challenge": challenge, "code": code})
                       cookie = next(c.split(";")[0] for c in headers.get_all("Set-Cookie") if c.startswith("__Host-nic_session="))
-                      assert result["ok"] and call("me", cookie=cookie)[0]["user"]["email"] == "a@example.test"
+                      assert result["user"]["email"] == "a@example.test" and call("me", cookie=cookie)[0]["user"]["email"] == "a@example.test"
                       print("PASS: verify-code and authenticated session")
                   except BaseException:
                       log.seek(0)
