@@ -336,9 +336,9 @@ function buildNavigationControls(){
  for(const section of S.navigationSections){
   let target=root;
   if(section==='dropdown'){
-   const details=document.createElement('details');details.className='form-card admin-page';
-   const summary=document.createElement('summary');summary.textContent=navigationSectionTitles[section];details.append(summary);
-   target=document.createElement('fieldset');details.append(target);root.append(details);
+   const details=document.createElement('details');details.className='nic-navigation-admin-dropdown';
+   const summary=document.createElement('summary');summary.className='nic-navigation-admin-group';const title=document.createElement('h4');title.textContent=navigationSectionTitles[section];summary.append(title);details.append(summary);
+   target=document.createElement('div');target.className='nic-navigation-admin-table';details.append(target);root.append(details);
   }else{
    const title=document.createElement('h4');title.className='nic-navigation-admin-group';title.textContent=navigationSectionTitles[section];root.append(title);
   }

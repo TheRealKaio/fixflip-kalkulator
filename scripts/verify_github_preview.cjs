@@ -242,6 +242,12 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     assert.equal(await dropdownGroup.evaluate(el=>el.open),false,'Dropdown accordion initially collapsed');
     await dropdownGroup.locator('summary').click();
     assert.equal(await dropdownGroup.evaluate(el=>el.open),true,'Dropdown accordion opens');
+    const tableLayout=await dropdownGroup.evaluate(el=>{
+     const root=el.parentElement,header=root.querySelector(':scope > .nic-navigation-admin-row'),row=el.querySelector('.nic-navigation-admin-row');
+     const a=header.getBoundingClientRect(),b=row.getBoundingClientRect(),style=getComputedStyle(el);
+     return {left:a.left-b.left,width:a.width-b.width,border:parseFloat(style.borderTopWidth),radius:parseFloat(style.borderTopLeftRadius),columns:getComputedStyle(header).gridTemplateColumns===getComputedStyle(row).gridTemplateColumns};
+    });
+    assert.ok(Math.abs(tableLayout.left)<=1&&Math.abs(tableLayout.width)<=1&&tableLayout.border===0&&tableLayout.radius===0&&tableLayout.columns,'Dropdown is a flat aligned table: '+JSON.stringify(tableLayout));
     const bulk=dropdownGroup.getByRole('checkbox',{name:'Alle Seiten · '+screen,exact:true});
     assert.equal(await bulk.count(),1,'One bulk switch per device');
     await dropdownGroup.locator('summary').click();
