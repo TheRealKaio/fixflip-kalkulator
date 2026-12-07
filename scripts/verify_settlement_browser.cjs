@@ -145,7 +145,7 @@ for (const width of [320,390]) {
   const box = button.getBoundingClientRect();
   return {label:button.textContent, x:box.x, y:box.y, width:box.width, available:button.parentElement.clientWidth, font:getComputedStyle(button).fontSize};
  }));
- assert.equal(layout.length, 4);
+ assert.equal(layout.length, 3);
  assert.equal(await page.locator('#wegUploadButton').textContent(), '＋Daten importieren');
  assert.equal(await page.locator('#startManual').textContent(), '＋Manuell erfassen');
  assert.equal(await page.locator('#wegUploadInput').getAttribute('accept'), '.pdf,.xlsx,.csv,image/*');
@@ -154,7 +154,7 @@ for (const width of [320,390]) {
  assert.equal(await forward.isVisible(), true);
  assert.equal(await forward.evaluate(button => button.parentElement === button.closest('.wizard-panel').lastElementChild), true);
  assert.equal((await forward.boundingBox()).y, Math.max(...layout.map(button => button.y)));
- assert.equal(new Set(layout.map(button => button.y)).size, 4);
+ assert.equal(new Set(layout.map(button => button.y)).size, 3);
  assert.equal(new Set(layout.map(button => button.font)).size, 1);
  assert.ok(layout.every(button => Math.abs(button.width - button.available) <= 1 && button.x === layout[0].x), JSON.stringify(layout));
 }
@@ -168,9 +168,21 @@ assert.equal(await unitMenu.isVisible(), false);
 assert.equal(await nativeUnitSelect.isVisible(), true);
 await areaTabs.getByRole('button',{name:'4. Mieterabrechnung'}).click();
 await page.setViewportSize(originalSize);
-await page.getByRole('button',{name:'＋ Anlagen hinzufügen',exact:true}).click();
+assert.equal(await page.locator('#heaterUpload').count(),0);
+await page.locator('.wizard-step').nth(3).click();
+const attachmentButtons=page.locator('.distribution-attachment-button');
+assert.equal(await attachmentButtons.count(),2,'One attachment action per tenancy, none for vacancy');
+for(const width of [1280,820,390]){
+ await page.setViewportSize({width,height:844});
+ assert.equal(await attachmentButtons.first().isVisible(),true);
+ assert.equal(await attachmentButtons.last().isVisible(),true);
+}
+await page.setViewportSize(originalSize);
+await page.getByRole('button',{name:'Anlagen hinzufügen für Anna Test',exact:true}).click();
 const attachments = page.getByRole('dialog');
-await attachments.getByRole('combobox').selectOption('a');
+assert.equal(await attachments.getByRole('combobox').inputValue(),'a');
+assert.equal(await attachments.getByRole('combobox').isDisabled(),true);
+assert.equal(await attachments.getByRole('spinbutton').inputValue(),'2024');
 const pdfLibPath = process.env.IMMO_PDF_LIB;
 if (pdfLibPath) {
  // Exercise PDF generation even when the optional hyphenation service is unavailable.
@@ -187,7 +199,7 @@ await attachments.locator('input[type=file]').setInputFiles(
  ['heizkosten-2024-anna-test.pdf', 'wasser-2024-anna-test.pdf'].map(fixturePath)
 );
 await attachments.waitFor({state:'hidden'});
-assert.match(await page.locator('#heatingSelection').textContent(), /2 PDF-Anlagen gespeichert/);
+assert.match(await page.locator('.distribution-attachment-status').first().textContent(), /2 PDF-Anlagen gespeichert/);
 await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
 const savedSettlements = page.locator('#settlementArchive');
 await savedSettlements.waitFor({state:'visible'});
@@ -1262,7 +1274,7 @@ const manualDistribution = page.locator('.distribution-summary tbody');
 await manualDistribution.waitFor({state:'visible'});
 assert.equal(await manualDistribution.locator('tr').count(), 1);
 assert.equal(await manualDistribution.locator('td').first().textContent(), 'Anna Test');
-assert.equal(await manualDistribution.locator('td').last().textContent(), 'Offen');
+assert.equal(await manualDistribution.locator('td').nth(3).textContent(), 'Offen');
 await page.setViewportSize({width:1440,height:900});
 await page.locator('[data-page="kontakte"]').click();
 const contactList = page.locator('#kontakte .grid article').first();
