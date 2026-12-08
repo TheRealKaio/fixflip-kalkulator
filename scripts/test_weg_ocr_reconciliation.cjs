@@ -1,0 +1,64 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const source = fs.readFileSync('assets/nebenkostenabrechnung.js', 'utf8');
+function section(start, end) {
+ const begin = source.indexOf(start);
+ const stop = source.indexOf(end, begin + start.length);
+ assert.ok(begin >= 0 && stop > begin, start);
+ return source.slice(begin, stop);
+}
+const api = vm.runInNewContext([
+ section('    const standardSections=', '    // User-defined defaults'),
+ section('    function parseGermanNumber(', '\n'),
+ section('    function normalizedLabel(', '    function pdfTextLines('),
+ section('    function assessOcrText(', '    // Cross-check account/name'),
+ section('    function ocrRowIdentity(', '    function recoverVerifiedSectionRows('),
+ '({extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic})'
+].join('\n'));
+function run() {
+ const {extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic} = api;
+   const reference = [
+    'Wohngeldeinzelabrechnung',
+    'Abrechnungsposition Gesamtbetrag Umlageschlüssel Basis Anteil Ihr Betrag',
+    'Einnahmen',
+    'Waschgeld -10,00 € MEA 100,0000 9,0000 -0,90 €',
+    'Zwischensumme -10,00 € -0,90 €',
+    'Umlagefähige Kosten',
+    'Hausmeister 714,61 € MEA 10.000,0000 73,0000 5,22 €',
+    'Hausstrom 100,00 € Wohnflache Hs, 2–4 100,0000 0,0000 0,00 €',
+    'Hausstrom 200,00 € Wohnfäche Hs. 6–8 100,0000 0,0000 0,00 €',
+    'Zwischensumme 1.014,61 € 5,22 €',
+    'Summe 1.004,61 € 4,32 €'
+   ].join('\n');
+   const damaged = reference.replace('9,0000 -0,90 €', '9,0000 0,90 €')
+    .replace('10.000,0000 73,0000 5,22 €', '10,000,0000 73,0000 522 €');
+   const rows = extractRows(damaged);
+   const references = assessOcrText(damaged).references;
+   const reading = text => ({model:'PaddleOCR Tiny',rows:extractRows(text),references:assessOcrText(text).references});
+   const corrected = reconcileOcrSections(rows,references,[reading(reference)]);
+   const switched = reference.replace('Hs, 2–4','Hs, 12–14');
+   const scopeConflict = reconcileOcrSections(rows,references,[reading(switched)]);
+   const disputed = reference.replace('100,0000 0,0000 0,00 €','100,0000 0,0000 1,00 €')
+    .replace('73,0000 5,22 €','73,0000 4,22 €');
+   const unclear = reconcileOcrSections(rows,references,[reading(reference),reading(disputed)]);
+   const arithmetic = reconcileOcrArithmetic(rows,references);
+   return {corrected,scopeConflict,unclear,arithmetic,verification:assessOcrText(damaged,[],corrected.rows)};
+}
+function verifyReconciliation(){
+  const result=JSON.parse(JSON.stringify(run()));
+  assert.equal(result.corrected.rows.length,4);
+  assert.deepEqual(result.corrected.rows.map(row => row.share), ['-0,90','5,22','0,00','0,00']);
+  assert.equal(result.corrected.rows[1].base,'10.000,0000');
+  assert.deepEqual(result.corrected.corrections.map(change => change.from), ['0,90','522','10,000,0000']);
+  assert.ok(result.verification.sections.every(section => section.difference.every(value => value===0)));
+  assert.equal(result.scopeConflict.rows[1].share,'');
+  assert.equal(result.unclear.rows[1].share,'');
+  assert.equal(result.arithmetic.rows[1].share,'5,22');
+  console.log('OCR reconciliation passed: signed amounts, missing decimals, malformed basis, zero shares and scope conflicts.');
+}
+if(require.main===module)verifyReconciliation();
+module.exports={...api,verifyReconciliation};

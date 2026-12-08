@@ -6,6 +6,12 @@ Diese Datei enthält die vereinbarten, aktuellen Darstellungs- und Verhaltensreg
 Ausdrückliche neue Vorgaben des Nutzers haben Vorrang; die betroffenen Standards
 anschließend im selben Änderungssatz aktualisieren.
 
+- Ergänzender verbindlicher UI-Standard: Automatische persönliche Datenspeicherung
+  in der Mieterabrechnung erfolgt ohne sichtbare Fortschritts- oder Erfolgsmeldung.
+  Nur Speicherfehler mit Wiederholungsaktion bleiben sichtbar; bei erfolgreicher
+  Wiederholung verschwindet der gesamte Hinweisbereich ohne Leerraum. Die
+  Speicherlogik und ausdrückliche Bestätigungen einzelner Aktionen bleiben unverändert.
+
 - Gemeinsame Komponenten und Admin-Einstellungen wiederverwenden; keine eigene
   Header-, Typografie-, Button- oder Footer-Variante je Route einführen.
 - Änderungen in den gepflegten Quellen unter `assets/` und `scripts/` vornehmen.

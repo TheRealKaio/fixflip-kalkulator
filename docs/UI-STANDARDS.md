@@ -597,6 +597,8 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 ## E-Mail-Konfiguration der Mieterabrechnung (06.12.2026)
 
+- Unter „Standardversand über ImmoCheck.“ steht mit 12 px Abstand „CC: Hinterlegte Standardadresse“. Die Checkbox steht rechts vom Text. Für angemeldete Nutzer ist sie standardmäßig aktiv, sofern der Admin CC und BCC freigibt. Eine deaktivierte Einstellung bleibt gespeichert. Bei aktivierter Einstellung wird die bestätigte Antwortadresse im zentralen Versanddialog als bearbeitbarer CC-Wert vorausgefüllt, sofern Kopien freigegeben sind.
+
 - Genau zwei Versandarten: zentraler ImmoCheck-Versand und eigenes verifiziertes E-Mail-Konto (OAuth oder zugelassener SMTP-Anbieter). Kein lokales Mailprogramm als Abrechnungsversandoption. Kontaktlinks, PDF-Download und Druck bleiben erhalten.
 - Einstellungen: Überschrift „Eigenes E-Mail-Konto“, Anbieterwahl und Verbindungsstatus; keine leeren Dropdowns und keine nutzlosen Verbindungsbuttons. Verbindungsstatus zeigt Testfreigabe, tatsächliche Versandfreigabe oder fehlende Freigabe korrekt an. Anbieterabhängige Eingaben verwenden die gemeinsamen Formular-/Buttonstandards. Die technische Umsetzung und Freischaltung richtet sich nach docs/MIETERABRECHNUNG-E-MAIL.md.
 - Wenn „Anderer SMTP-Anbieter“ freigegeben ist, zeigt das Formular SMTP-Server, Port mit Verschlüsselung und SMTP-Benutzernamen. Die bestätigte Absenderadresse bleibt schreibgeschützt. Benutzername und Passwort werden erst nach erfolgreichem Testversand gespeichert.

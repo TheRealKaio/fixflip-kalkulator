@@ -253,7 +253,7 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
 // A missing complete cost row can be restored by an independently confirmed section even if another section differs.
 {
  const ctx=vm.createContext({parseGermanNumber:v=>Number(String(v||'0').replaceAll('.','').replace(',','.')),ocrNorm:v=>String(v).toLowerCase(),ocrKnownPosition:()=>true});
- vm.runInContext(section('    function recoverVerifiedSectionRows(', '    function verifyStructuredRows('),ctx);
+ vm.runInContext(section('    function ocrRowIdentity(', '    function ocrCents(')+section('    function recoverVerifiedSectionRows(', '    function verifyStructuredRows('),ctx);
  const reserve={block:'ruecklage',name:'Zuführung zur Erhaltungsrücklage',key:'Wohnfläche',total:'130.000,00',share:'723,23',base:'7754,38',part:'43,14'};
  const other={block:'umlagefaehig',name:'Gartenpflege',total:'100,00',share:'1,00'};
  const refs={ruecklage:['130.000,00','723,23'],umlagefaehig:['101,00','2,00']};
@@ -292,3 +292,5 @@ console.log('Einheitenstammdaten ohne direkte Mieterzuordnung geprüft.');
  const handler=section('    const saveLetterButton=', '    const letterPreview =');assert.ok(handler.indexOf('await confirmSettlementStorage(')<handler.indexOf('Vorlage im persönlichen Kundenkonto gespeichert.'));
  console.log('Letter template: confirmed persistence, reload and offline failure tested.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+require('./test_weg_ocr_reconciliation.cjs').verifyReconciliation();
