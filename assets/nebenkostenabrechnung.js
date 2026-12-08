@@ -2565,7 +2565,7 @@ Mit freundlichen Grüßen
       const selectedObject=masterContext.object?savedObjects.find(o=>o.id===masterContext.object):null;
       const previousMapping=selectedObject?.allocationMapping,previousSources=selectedObject?.allocationSources;
       const ocrKeys=new Map(),ambiguous=new Set();
-      for(const item of extracted){if(!item.block||!allocationKeys.includes(item.key))continue;const key=item.block+'|'+normalizedLabel(item.name);if(ocrKeys.has(key)&&ocrKeys.get(key)!==item.key)ambiguous.add(key);ocrKeys.set(key,item.key);}
+      for(const item of extracted){if(!item.block||!allocationKeys.includes(item.key))continue;const key=ocrRowIdentity(item);if(ocrKeys.has(key)&&ocrKeys.get(key)!==item.key)ambiguous.add(key);ocrKeys.set(key,item.key);}
       if(selectedObject){selectedObject.allocationMapping={...defaultMappings(),...previousMapping};selectedObject.allocationSources={...previousSources};}
       for (const item of extracted) {
        if (!item.block) continue;
@@ -2575,11 +2575,11 @@ Mit freundlichen Grüßen
        row.dataset.ocrOriginal=item.originalName;row.dataset.ocrInitial=item.name;row.dataset.ocrValues=JSON.stringify(item);attachWegLabelReview(row);
        if(item.suggestion){const input=row.querySelector('.review-position');input.title+=' · Vorschlag: '+item.suggestion;flagReviewField(input);}
        const mapKey=item.block+'|'+normalizedLabel(item.name);
-       const manual=selectedObject?.allocationSources?.[mapKey]==='manual';
+       const manual=!item.scoped&&selectedObject?.allocationSources?.[mapKey]==='manual';
        const conflict=manual&&item.key&&selectedObject.allocationMapping[mapKey]!==item.key;
-       const uncertain=ambiguous.has(mapKey);
+       const uncertain=ambiguous.has(ocrRowIdentity(item));
        if(selectedObject&&objectKeyFields.has(mapKey)&&allocationKeys.includes(item.key)&&!manual&&!uncertain&&!item.scoped&&!item.external){selectedObject.allocationMapping[mapKey]=item.key;selectedObject.allocationSources[mapKey]='ocr';}
-       const effective=item.external?'Direktzuordnung':manual?selectedObject.allocationMapping[mapKey]:(!uncertain&&item.key)||selectedObject?.allocationMapping?.[mapKey]||defaultObjectKeys.get(mapKey)||'';
+       const effective=item.external?'Direktzuordnung':manual?selectedObject.allocationMapping[mapKey]:(!uncertain&&item.key)||(!item.scoped&&(selectedObject?.allocationMapping?.[mapKey]||defaultObjectKeys.get(mapKey)))||'';
        const keyField=row.querySelector('.review-key');keyField.value=effective||'Objektvorgabe';
        const keyConflict=conflict||uncertain||(!item.external&&!!effective&&effective!==item.key);
        const reviewNeeded=keyConflict||item.unresolved;
