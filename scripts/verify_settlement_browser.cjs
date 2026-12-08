@@ -10,9 +10,12 @@ const page=await browser.newPage();page.setDefaultTimeout(3500);
 const pageErrors = [];
 page.on('pageerror', error => pageErrors.push(error.message));
 const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
-await page.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')
- ? {contentType:'text/javascript; charset=utf-8',body:source}
- : {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+await page.route('http://localhost/**',route=>{
+ const file=new URL(route.request().url()).pathname;
+ if(file.endsWith('.js'))return route.fulfill({contentType:'text/javascript; charset=utf-8',body:source});
+ if(file==='/checkbox.css')return route.fulfill({contentType:'text/css',path:'assets/checkbox.css'});
+ return route.fulfill({contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><link rel="stylesheet" href="/checkbox.css" data-nic-checkboxes><main id="nicContentView"></main><script src="/app.js"></script></html>'});
+});
 await page.addInitScript(()=>{
  window.nicWegImportEndpoint='/ocr-test';
  localStorage.setItem('nic-settlement-archive-v1',JSON.stringify([{
@@ -898,23 +901,25 @@ await page.locator('.settings-gear').click();
 const settings=page.locator('.settings-dialog');
 await settings.waitFor({state:'visible'}).catch(error=>{throw Error(error.message+'; browser errors: '+JSON.stringify(pageErrors));});
 const settingsMenu = settings.locator('.settings-menu');
-const settingsTabs = settings.locator('.settings-tabs');
+const checkbox = page.locator('.unit-feature-checks input[type=checkbox]').first();
+assert.deepEqual(await checkbox.evaluate(el=>{
+ const css=getComputedStyle(el);
+ return [css.width,css.height,css.backgroundColor,css.borderTopColor];
+}),['22.5px','22.5px','rgb(255, 255, 255)','rgb(107, 117, 135)']);
 const settingsIds = ['einstellungen', 'schluessel', 'vorlagen', 'logo', 'datenexport', 'mailkonfiguration'];
 for (const [width, height] of [[1440,900], [768,900], [690,390], [320,740], [390,900]]) {
  const mobilePortrait = width <= 700 && height >= width;
  await page.setViewportSize({width,height});
  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
  const before = await settings.boundingBox();
- assert.equal(await settingsMenu.isVisible(), mobilePortrait);
- assert.equal(await settingsTabs.isVisible(), !mobilePortrait);
- if (mobilePortrait) await verifyDropdownWidth(settingsMenu, settingsIds);
+ assert.equal(await settingsMenu.isVisible(), true);
+ await verifyDropdownWidth(settingsMenu, settingsIds);
  for (const id of settingsIds) {
-  if (mobilePortrait) await chooseSection(settingsMenu, id);
-  else await settings.locator(`[data-settings-page="${id}"]`).click();
+  await chooseSection(settingsMenu, id);
   assert.equal(await activeSection(settingsMenu), id);
   const card = settings.locator(`#${id} .card`).first();
   const bounds = await card.boundingBox();
-  const navigation = await (mobilePortrait ? settingsMenu : settingsTabs).boundingBox();
+  const navigation = await settingsMenu.boundingBox();
   assert.equal(bounds.y - navigation.y - navigation.height, 16);
   assert.ok(Math.abs(before.height-(await settings.boundingBox()).height)<1,'Settings height changed at '+width);
   if (id === 'mailkonfiguration') {
@@ -1188,7 +1193,7 @@ for (const [width, height] of [[1200, 600], [600, 1200]]) {
 await uploadLogo('logo.svg', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="green"/></svg>'));
 await logoPage.getByText('Logo in diesem Browser gespeichert.').waitFor();
 await page.setViewportSize({width:1440,height:1000});
-await settingsTabs.getByRole('button', {name:'3. Vorlagen'}).click();
+await chooseSection(settingsMenu, 'vorlagen');
 const editor = settings.locator('#settlementLetterTemplate');
 const letterLayout = settings.locator('.letter-template-layout');
 const letterEditorPane = settings.locator('.letter-editor-pane');
@@ -1198,9 +1203,9 @@ assert.ok((await letterLivePreview.boundingBox()).y > (await letterEditorPane.bo
 assert.equal(await settings.getByLabel('Schriftart', {exact:true}).count(),1,'The main font selection remains available');
 assert.equal(await settings.getByLabel('Schriftgröße', {exact:true}).count(),1,'The main font size selection remains available');
 assert.deepEqual(await settings.getByLabel('Baustein einfügen', {exact:true}).locator('option').allTextContents(),['Baustein einfügen','Wenn–dann: Abrechnungsergebnis']);
-const colorToolbarBox=await settings.getByLabel('Textfarbe').boundingBox();
 const insertBlockToolbarBox=await settings.getByLabel('Baustein einfügen',{exact:true}).boundingBox();
-assert.ok(Math.abs(colorToolbarBox.y-insertBlockToolbarBox.y)<2 && insertBlockToolbarBox.x>=colorToolbarBox.x+colorToolbarBox.width-1,'Block selector stays to the right of text color on the same toolbar row');
+const letterEditorBox=await settings.locator('#settlementLetterTemplate').boundingBox();
+assert.ok(Math.abs(insertBlockToolbarBox.x+insertBlockToolbarBox.width-letterEditorBox.x-letterEditorBox.width)<2,'Block selector ends at the right edge of the editor');
 assert.deepEqual(await settings.locator('.letter-preview-outcome option').allTextContents(),['Guthaben','Nachzahlung','Ausgeglichen']);
 const livePreviewPages = letterLivePreview.locator('.letter-live-pages');
 await livePreviewPages.locator('canvas.letter-live-page').first().waitFor({state:'visible'});
@@ -1375,7 +1380,7 @@ await page.evaluate(()=>{
  }),request:async()=>{throw Error('SMTP-Testfehler');}}};
  window.restoreSmtpFixtureAccess=()=>{window.NICAccess=access;delete window.restoreSmtpFixtureAccess;};
 });
-await page.locator('[data-settings-page="mailkonfiguration"]').click();
+await chooseSection(settingsMenu, 'mailkonfiguration');
 const smtpSettings=page.locator('#mailkonfiguration');
 await smtpSettings.getByText('Wähle den Anbieter für dein bestätigtes E-Mail-Konto.',{exact:true}).waitFor();
 const smtpProvider=smtpSettings.locator('[data-provider]');
@@ -1392,7 +1397,7 @@ assert.equal(await smtpPassword.inputValue(),'','Do not retain a submitted passw
 await smtpProvider.selectOption('custom');
 await page.getByRole('button',{name:'Einstellungen schließen',exact:true}).click();
 await page.getByRole('button',{name:'Einstellungen öffnen',exact:true}).click();
-await page.locator('[data-settings-page="mailkonfiguration"]').click();
+await chooseSection(settingsMenu, 'mailkonfiguration');
 await smtpSettings.getByText('SMTP-Server',{exact:true}).waitFor();
 assert.equal(await smtpSettings.locator('[data-smtp-username]').inputValue(),'smtp@example.test');
 await page.evaluate(()=>window.restoreSmtpFixtureAccess());
@@ -1406,7 +1411,7 @@ assert.equal(await unitEditor.getByRole('button',{name:'1 löschen',exact:true})
 assert.equal(await unitEditor.getByRole('button',{name:'Abbrechen',exact:true}).count(),0);
 await page.reload();
 await page.locator('.settings-gear').click();
-await settings.getByRole('button', {name:'3. Vorlagen'}).click();
+await chooseSection(settingsMenu, 'vorlagen');
 await logo.waitFor();
 await editor.getByRole('button', {name:'Wenn-dann-Baustein bearbeiten'}).click();
 assert.match(await outcomeDialog.locator('[data-outcome-editor="payment"]').innerHTML(), /<b>Nachzahlung<\/b>/, 'Formatted branch text survives save and reload');
@@ -1414,7 +1419,7 @@ assert.match(await outcomeDialog.locator('[data-outcome-editor="credit"]').inner
 await outcomeDialog.getByRole('button', {name:'Abbrechen'}).click();
 assert.equal(await logo.getAttribute('data-align'), 'left');
 assert.equal(await logo.evaluate(async image => { await image.decode(); return image.naturalWidth; }), 827);
-await settings.getByRole('button', {name:'4. Logo'}).click();
+await chooseSection(settingsMenu, 'logo');
 const removeLogo = logoPage.getByRole('button', {name:'Gespeichertes Logo löschen'});
 let logoDeletePrompt;
 page.once('dialog', async dialog => {
@@ -1429,14 +1434,14 @@ await removeLogo.click();
 await logoPage.getByText('Logo entfernt.', {exact:true}).waitFor();
 assert.equal(await logoBox.isVisible(), false);
 assert.equal(await logoTooltip.textContent(), '');
-await settings.getByRole('button', {name:'3. Vorlagen'}).click();
+await chooseSection(settingsMenu, 'vorlagen');
 assert.equal(await settings.getByRole('button', {name:'Logo einfügen'}).isDisabled(), true);
 await logo.waitFor();
 await page.reload();
 await page.locator('.settings-gear').click();
-await settings.getByRole('button', {name:'4. Logo'}).click();
+await chooseSection(settingsMenu, 'logo');
 assert.equal(await logoBox.isVisible(), false);
-await settings.getByRole('button', {name:'3. Vorlagen'}).click();
+await chooseSection(settingsMenu, 'vorlagen');
 await logo.waitFor();
 assert.equal(await logo.evaluate(async image => { await image.decode(); return image.naturalWidth; }), 827);
 if (pdfLibPath) {
@@ -1714,7 +1719,7 @@ try {
  await newAssignment.waitFor();
  await newAssignment.getByLabel('Vorhandene Objektstammdaten aktualisieren?').selectOption('keep');
  await newAssignment.getByRole('button',{name:'Zuordnung bestätigen',exact:true}).click();
- await importPage.locator('.import-progress-dialog').waitFor({state:'detached',timeout:7000});
+ await importPage.waitForFunction(()=>JSON.parse(localStorage.getItem('nic-settlement-import-logs-v1')||'[]')[0]?.name.endsWith(' neue-einheit.csv'));
  const importedDraft=await importPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
  assert.ok(!importedDraft.units.some(u=>u.name==='149'),'Abgewiesener Datensatz darf keine Einheit hinterlassen');
  const logs=await importPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-import-logs-v1')));
