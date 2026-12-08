@@ -487,6 +487,18 @@ if (pdfLibPath) {
  const send=savedBen.getByRole('button',{name:'Abrechnung versenden'});
  let sentRequests=0;
  let centralMailReady=true;
+ await page.evaluate(()=>{
+  window.NICAccess??={};
+  window.NICAccess.settlementMail={
+   status:async()=> (await fetch('/api/index.php?r=me')).json(),
+   async request(route,body,session){
+    const response=await fetch('/api/index.php?r='+route,{method:'POST',headers:{'Content-Type':'application/json','X-NIC-CSRF':session.csrf},body:JSON.stringify(body)});
+    const result=await response.json();
+    if(!response.ok)throw Error(result.error||'Anfrage fehlgeschlagen.');
+    return result;
+   }
+  };
+ });
  await page.route('http://localhost/api/index.php?r=me',route=>route.fulfill({json:{settlementMailPersonalReplyReady:centralMailReady,csrf:'test-csrf',user:{id:'test-owner',email:'owner@example.test',first_name:'Test',last_name:'Vermieter'}}}));
  await page.route('http://localhost/api/index.php?r=settlement-send',async route=>{
   sentRequests++;
