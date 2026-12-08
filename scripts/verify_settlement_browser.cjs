@@ -10,6 +10,27 @@ const page=await browser.newPage();page.setDefaultTimeout(3500);
 const pageErrors = [];
 page.on('pageerror', error => pageErrors.push(error.message));
 const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+
+ // Exercise the real status renderer independently of server persistence.
+ const storageRenderer=source.slice(source.indexOf('  function renderStorageStatus('),source.indexOf('  async function prepareSettlementStorage('));
+ const message={textContent:''},retry={hidden:true};
+ const notice={isConnected:true,hidden:false,querySelector:selector=>selector==='button'?retry:message};
+ const renderStatus=new Function('storageNotice','settlementErrorMessage',storageRenderer+'\nreturn renderStorageStatus;')(notice,error=>String(error));
+ for(const state of ['pending','saved']){
+   renderStatus(state);
+   assert.equal(notice.hidden,true);
+   assert.equal(message.textContent,'');
+   assert.equal(retry.hidden,true);
+ }
+ renderStatus('error','Testfehler');
+ assert.equal(notice.hidden,false);
+ assert.match(message.textContent,/Speicherung nicht bestätigt.*Testfehler/);
+ assert.equal(retry.hidden,false);
+ renderStatus('saved');
+ assert.equal(notice.hidden,true);
+ assert.equal(message.textContent,'');
+ assert.equal(retry.hidden,true);
+
 await page.route('http://localhost/**',route=>{
  const file=new URL(route.request().url()).pathname;
  if(file.endsWith('.js'))return route.fulfill({contentType:'text/javascript; charset=utf-8',body:source});
