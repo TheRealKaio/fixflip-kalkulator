@@ -181,8 +181,9 @@
   }
   function renderStorageStatus(state,error){
     if(!storageNotice?.isConnected)return;
+    storageNotice.hidden=state!=='error';
     const message=storageNotice.querySelector('[data-storage-message]');
-    if(message)message.textContent=state==='error'?'Speicherung nicht bestätigt. Deine Eingaben bleiben in dieser Sitzung erhalten. '+settlementErrorMessage(error):state==='pending'?'Persönliche Daten werden gespeichert …':'Persönliche Daten auf dem Server gespeichert.';
+    if(message)message.textContent=state==='error'?'Speicherung nicht bestätigt. Deine Eingaben bleiben in dieser Sitzung erhalten. '+settlementErrorMessage(error):'';
     const retry=storageNotice.querySelector('button');if(retry)retry.hidden=state!=='error';
   }
   async function prepareSettlementStorage(){
