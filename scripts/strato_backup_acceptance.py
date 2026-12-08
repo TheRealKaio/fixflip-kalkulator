@@ -24,6 +24,7 @@ def run(sftp, root, token, ips):
     secret = secrets.token_hex(32)
     digest = hashlib.sha256(secret.encode()).hexdigest()
     freenet_transport_test = os.environ.get('NIC_FREENET_TRANSPORT_TEST') == 'true'
+    icloud_transport_test = os.environ.get('NIC_ICLOUD_TRANSPORT_TEST') == 'true'
     mail_test = os.environ.get('NIC_SETTLEMENT_MAIL_TEST') == 'true'
     envelope_test = os.environ.get('NIC_SETTLEMENT_ENVELOPE_TEST') == 'true'
     code = r'''<?php
@@ -38,12 +39,12 @@ try{
  $private=dirname(__DIR__,2).'/immocheck-private';
  $probe=$private.'/SUFFIX';
  require $probe.'/app.php';
- if(ALLOW_FREENET_TRANSPORT_TEST&&($_GET['freenetTransportProbe']??'')==='1'){
+ if(ALLOW_PROVIDER_TRANSPORT_TEST&&($_GET['providerTransportProbe']??'')==='1'){
   $family=($_GET['family']??'')==='6'?6:4;
   $index=filter_var($_GET['address']??'0',FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>7]]);
   if($index===false){http_response_code(400);exit;}
-  $result=['freenetTransportProbe'=>true,'family'=>$family,'addressIndex'=>$index,'ports'=>[]];
-  $host='mx.freenet.de';
+  $result=['providerTransportProbe'=>true,'family'=>$family,'addressIndex'=>$index,'ports'=>[]];
+  $host='TRANSPORT_HOST';
   $records=@dns_get_record($host,$family===6?DNS_AAAA:DNS_A);
   if(!is_array($records)){echo json_encode($result+['stage'=>'dns-unavailable']);exit;}
   $addresses=array_values(array_filter(array_column($records,$family===6?'ipv6':'ip'),'nic_personal_smtp_public_ip'));
@@ -54,7 +55,7 @@ try{
   if(!isset($addresses[$index])){echo json_encode($result+['stage'=>'address-no-longer-in-dns']);exit;}
   $ip=$addresses[$index];
   $destination=str_contains($ip,':')?'['.$ip.']':$ip;
-  foreach([465,587] as $port){
+  foreach([TRANSPORT_PORTS] as $port){
    $context=stream_context_create(['ssl'=>['verify_peer'=>true,'verify_peer_name'=>true,'peer_name'=>$host,'allow_self_signed'=>false]]);
    $phase='tcp-connect';
    $socket=@stream_socket_client('tcp://'.$destination.':'.$port,$errno,$errstr,4,STREAM_CLIENT_CONNECT,$context);
@@ -163,7 +164,7 @@ try{
  try{nic_maintenance_set(true);if(!nic_maintenance_active())throw new RuntimeException('Marker');nic_maintenance_set(false);if(nic_maintenance_active())throw new RuntimeException('Marker cleanup');}finally{if(nic_maintenance_active())nic_maintenance_set(false);flock($exclusive,LOCK_UN);fclose($exclusive);}
  echo json_encode(['ok'=>true,'php'=>PHP_VERSION,'databaseReadOnly'=>true,'missingTables'=>$missing,'unknownTables'=>$unknown,'innodb'=>$engines,'multipart'=>true,'tamperRejected'=>true,'privateFileRoundtrip'=>true,'isolatedMaintenanceLock'=>true,'isolatedMarker'=>true,'smtpConfigured'=>$smtpConfigured,'settlementMailPersonalReplyReady'=>($config['settlement_mail_personal_reply_ready']??false)===true,'approvedRecipientAvailable'=>$approvedRecipientAvailable]);
 }catch(Throwable $e){http_response_code(500);echo json_encode(['ok'=>false,'errorType'=>get_class($e)]);}
-'''.replace('ALLOW_FREENET_TRANSPORT_TEST', 'true' if freenet_transport_test else 'false').replace('ALLOW_ENVELOPE_TEST', 'true' if envelope_test else 'false').replace('ALLOW_MAIL_TEST', 'true' if mail_test else 'false').replace('EXPIRY',str(int(time.time())+600)).replace('DIGEST',digest).replace('SUFFIX',suffix).encode()
+'''.replace('ALLOW_PROVIDER_TRANSPORT_TEST', 'true' if freenet_transport_test or icloud_transport_test else 'false').replace('TRANSPORT_HOST', 'smtp.mail.me.com' if icloud_transport_test else 'mx.freenet.de').replace('TRANSPORT_PORTS', '587' if icloud_transport_test else '465,587').replace('ALLOW_ENVELOPE_TEST', 'true' if envelope_test else 'false').replace('ALLOW_MAIL_TEST', 'true' if mail_test else 'false').replace('EXPIRY',str(int(time.time())+600)).replace('DIGEST',digest).replace('SUFFIX',suffix).encode()
     created=[]
     if existing(sftp,directory) is not None or existing(sftp,endpoint) is not None:
         raise CheckError('Probe path collision.')
@@ -195,19 +196,20 @@ try{
                     if result['missingTables']:
                         print('Schema prerequisites still missing; production restore not approved.',flush=True)
                         raise CheckError('Database schema not complete.')
-            if freenet_transport_test:
+            if freenet_transport_test or icloud_transport_test:
+                provider_name = 'iCloud' if icloud_transport_test else 'Freenet'
                 for family in (4, 6):
                     address_count = 1
                     index = 0
                     while index < address_count:
                         status, _, body, _ = origin_request(
-                            WWW, next(iter(ips)), f'/api/{suffix}.php?freenetTransportProbe=1&family={family}&address={index}',
+                            WWW, next(iter(ips)), f'/api/{suffix}.php?providerTransportProbe=1&family={family}&address={index}',
                             'GET', preview_token=secret)
                         result = json.loads(body)
-                        if status != 200 or result.get('freenetTransportProbe') is not True:
-                            raise CheckError('The protected Freenet transport probe did not return its marker.')
-                        print('Freenet transport probe: '+json.dumps(result,ensure_ascii=False),flush=True)
-                        address_count = min(result.get('publicAddresses', 0), 8)
+                        if status != 200 or result.get('providerTransportProbe') is not True:
+                            raise CheckError('The protected provider transport probe did not return its marker.')
+                        print(provider_name+' transport probe: '+json.dumps(result,ensure_ascii=False),flush=True)
+                        address_count = min(result.get('publicAddresses', 0), 2 if icloud_transport_test else 8)
                         index += 1
             if envelope_test:
                 status, _, body, _ = origin_request(WWW, next(iter(ips)), '/api/'+suffix+'.php?smtpEnvelopeProbe=1', 'GET', preview_token=secret)
