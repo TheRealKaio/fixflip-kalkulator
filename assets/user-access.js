@@ -34,10 +34,10 @@ function showMaintenance(){
  document.body.append(overlay);
 }
 setInterval(async()=>{if(!config?.apiUrl||document.getElementById('nic-maintenance-overlay'))return;try{const state=await api('maintenance-status');if(state.maintenance){const me=await api('me');user=me.user;csrf=me.csrf;if(user?.role!=='admin')showMaintenance();}}catch(_){}},5000);
-async function api(route,body,query=''){
+async function api(route,body,query='',csrfToken=csrf){
  const url=new URL(config.apiUrl);url.searchParams.set('r',route);if(query)for(const [k,v]of new URLSearchParams(query))url.searchParams.set(k,v);
- const headers={'X-NIC-Request':'1'};if(body!==undefined){headers['Content-Type']='application/json';if(csrf)headers['X-NIC-CSRF']=csrf;}
- const response=await fetch(url,{method:body===undefined?'GET':'POST',credentials:'include',headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(['email-change-start','email-change-approve','email-change-resend','request-code','system-backup'].includes(route)?60000:15000)});
+ const headers={'X-NIC-Request':'1'};if(body!==undefined){headers['Content-Type']='application/json';if(csrfToken)headers['X-NIC-CSRF']=csrfToken;}
+ const response=await fetch(url,{method:body===undefined?'GET':'POST',credentials:'include',headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(['email-change-start','email-change-approve','email-change-resend','request-code','system-backup','settlement-send','settlement-mail-address','settlement-mail-oauth'].includes(route)?60000:15000)});
  let data;try{data=await response.json();}catch(_){throw Error('Die Schnittstelle liefert keine gültige Antwort.');}
  if(!response.ok){if(data.maintenance&&user?.role!=='admin'&&!document.body.hasAttribute('data-nic-admin-entry'))showMaintenance();const error=Error(data.error||'Anfrage fehlgeschlagen.');error.status=response.status;error.code=data.code;if(response.status===401){user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));}throw error;}
  return data;
@@ -328,7 +328,18 @@ async function privateDocuments(kind,action,body,expectedOwner){
  const active=await refresh();if(!active?.id||!csrf||active.id!==expectedOwner)throw Error('Benutzerkonto gewechselt.');
  return api('user-documents',{kind,action,...body,owner:expectedOwner});
 }
-window.NICAccess={privateDocuments,privateData,init,authorize,requireAdmin,loadSettings,refresh,saveSettings,mountUsers,logout,login,saveOwn:async values=>{const r=await api('profile',values);user=r.user;return user;},deleteOwn:async()=>{if(user?.role!=='user')throw Error('Administratorkonten werden über die Benutzerverwaltung verwaltet.');const result=await api('delete-own-account',{confirm:true,secondFactor:await sensitiveFactor()});user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},resendEmailChange:()=>api('email-change-resend',{}),emailChangeStatus:()=>api('email-change-status'),startEmailChange:async email=>api('email-change-start',{email,secondFactor:await sensitiveFactor()}),approveEmailChange:token=>api('email-change-approve',{token}),finishEmailChange:async code=>{const result=await api('email-change-finish',{code});if(result.loggedOut!==true||typeof result.email!=='string')throw Error('Bitte die aktuelle app.php auf STRATO hochladen und die Seite neu laden.');user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},uploadMedia,mediaUrl:id=>{const u=new URL(config.apiUrl);u.searchParams.set('r','media');u.searchParams.set('id',id);return u.href;},get enabled(){return config?.enabled===true;},get user(){return user;}};
+const settlementMail={
+ async status(){
+  if(!await init())throw Error('E-Mail-Versand ist in dieser Vorschau deaktiviert.');
+  return api('me');
+ },
+ async request(route,body,session){
+  if(!session.user?.id||user?.id!==session.user.id||!session.csrf)throw Error('Benutzerkonto gewechselt.');
+  if(!['settlement-mail-address','settlement-mail-oauth','settlement-send'].includes(route))throw Error('Unbekannte Versandfunktion.');
+  return api(route,body,'',session.csrf);
+ }
+};
+window.NICAccess={privateDocuments,privateData,settlementMail,init,authorize,requireAdmin,loadSettings,refresh,saveSettings,mountUsers,logout,login,saveOwn:async values=>{const r=await api('profile',values);user=r.user;return user;},deleteOwn:async()=>{if(user?.role!=='user')throw Error('Administratorkonten werden über die Benutzerverwaltung verwaltet.');const result=await api('delete-own-account',{confirm:true,secondFactor:await sensitiveFactor()});user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},resendEmailChange:()=>api('email-change-resend',{}),emailChangeStatus:()=>api('email-change-status'),startEmailChange:async email=>api('email-change-start',{email,secondFactor:await sensitiveFactor()}),approveEmailChange:token=>api('email-change-approve',{token}),finishEmailChange:async code=>{const result=await api('email-change-finish',{code});if(result.loggedOut!==true||typeof result.email!=='string')throw Error('Bitte die aktuelle app.php auf STRATO hochladen und die Seite neu laden.');user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},uploadMedia,mediaUrl:id=>{const u=new URL(config.apiUrl);u.searchParams.set('r','media');u.searchParams.set('id',id);return u.href;},get enabled(){return config?.enabled===true;},get user(){return user;}};
 // Pointer modality is shared by the account trigger and every auth dialog; keyboard focus remains visible.
 let pointerFocus=false;
 const setFocusModality=pointer=>{pointerFocus=pointer;document.documentElement?.classList.toggle('nic-pointer-focus',pointer);};

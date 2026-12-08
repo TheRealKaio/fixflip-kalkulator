@@ -13,7 +13,7 @@ function environment(enabled,role='admin',totp=false){
  const document={currentScript:{src:'https://www.neustart-immocheck.de/user-access.js'},createElement:el,head:{append(){}},body:{classList:{contains:()=>true}},addEventListener(){},getElementById:()=>null};
  const ctx={URL,AbortSignal,console,document,prompt:()=> '123456',Event:class{},setInterval(){},dispatchEvent(){},fetch:async(url,options={})=>{
   const u=new URL(url);if(u.pathname.endsWith('backend-config.json'))return{ok:true,json:async()=>({enabled,apiUrl:config.apiUrl})};
-  calls.push({route:u.searchParams.get('r'),options});const r=u.searchParams.get('r');
+  calls.push({url:u.href,route:u.searchParams.get('r'),options});const r=u.searchParams.get('r');
   if(r==='me')return{ok:true,json:async()=>({user:{id:'u',first_name:'Test',last_name:'Person',email:'test@example.com',role},csrf:'test-csrf'})};
   if(r==='settings'&&options.method==='POST'){const body=JSON.parse(options.body);assert.equal(body.revision,revision);assert.equal(options.headers['X-NIC-CSRF'],'test-csrf');const {content,...retained}=body.settings;settings=retained;revision++;return{ok:true,json:async()=>({settings,revision})};}
   if(r==='settings')return{ok:true,json:async()=>({settings,revision})};
@@ -21,6 +21,7 @@ function environment(enabled,role='admin',totp=false){
   if(r==='delete-own-account'){assert.equal(JSON.parse(options.body).secondFactor,totp?'123456':undefined);return{ok:true,json:async()=>({ok:true})};}
   if(r==='email-change-start'){assert.equal(JSON.parse(options.body).secondFactor,totp?'123456':undefined);return{ok:true,json:async()=>({ok:true})};}
   if(r==='email-change-finish')return{ok:true,json:async()=>({ok:true,email:'new@example.test',loggedOut:true})};
+  if(['settlement-mail-oauth','settlement-mail-address','settlement-send'].includes(r))return{ok:true,json:async()=>({ok:true})};
   if(r==='authorize')return{ok:true,json:async()=>({ok:true})};
   throw Error('Unexpected route '+r);
  }};ctx.window=ctx;vm.createContext(ctx);vm.runInContext(source,ctx);return{A:ctx.NICAccess,calls,ctx,settings};
@@ -32,6 +33,21 @@ function environment(enabled,role='admin',totp=false){
  const cancelled=environment(true,'user',true);await cancelled.A.init();cancelled.ctx.prompt=()=>null;await assert.rejects(cancelled.A.deleteOwn(),/abgebrochen/);assert(!cancelled.calls.some(x=>x.route==='delete-own-account'),'cancelled factor must prevent deletion');
  const off=environment(false);assert.equal(await off.A.init(),false);assert.equal(await off.A.authorize('pdfDownload'),true);assert.equal(off.calls.length,0);
  await assert.rejects(off.A.uploadMedia(null,'00000000-0000-4000-8000-000000000000'),/Medienuploads sind in dieser Vorschau deaktiviert/);assert.equal(off.calls.length,0,'disabled preview must never transmit media to the production API');
+ const mail=environment(true,'user');await mail.A.init();
+ const mailSession=await mail.A.settlementMail.status();
+ for(const route of ['settlement-mail-oauth','settlement-mail-address','settlement-send']){
+  await mail.A.settlementMail.request(route,{},mailSession);
+ }
+ const mailCalls=mail.calls.slice(-4);
+ assert.deepEqual(mailCalls.map(call=>call.route),['me','settlement-mail-oauth','settlement-mail-address','settlement-send']);
+ for(const {url,options,route} of mailCalls){
+  assert.equal(new URL(url).origin,'https://neustart-immocheck.de');
+  assert.equal(options.credentials,'include');
+  if(route!=='me')assert.equal(options.headers['X-NIC-CSRF'],'test-csrf');
+ }
+ await assert.rejects(mail.A.settlementMail.request('settlement-send',{}, {...mailSession,user:{id:'another'}}),/Benutzerkonto gewechselt/);
+ await assert.rejects(off.A.settlementMail.status(),/in dieser Vorschau deaktiviert/);
+ assert.equal(off.calls.length,0);
  const normal=environment(true,'user');assert.equal(await normal.A.requireAdmin(),false);assert.equal(normal.calls.filter(x=>x.route==='settings').length,0);
  const admin=environment(true);await admin.A.init();await assert.rejects(admin.A.deleteOwn(),/Administratorkonten/);assert(!admin.calls.some(x=>x.route==='delete-own-account'),'admin self deletion must never reach API');assert.equal(await admin.A.requireAdmin(),true);await admin.A.loadSettings();
  const content=JSON.parse(JSON.stringify(admin.settings.content));
