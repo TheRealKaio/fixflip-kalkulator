@@ -23,6 +23,7 @@ def run(sftp, root, token, ips):
     endpoint = root + '/api/' + suffix + '.php'
     secret = secrets.token_hex(32)
     digest = hashlib.sha256(secret.encode()).hexdigest()
+    freenet_transport_test = os.environ.get('NIC_FREENET_TRANSPORT_TEST') == 'true'
     mail_test = os.environ.get('NIC_SETTLEMENT_MAIL_TEST') == 'true'
     envelope_test = os.environ.get('NIC_SETTLEMENT_ENVELOPE_TEST') == 'true'
     code = r'''<?php
@@ -37,6 +38,49 @@ try{
  $private=dirname(__DIR__,2).'/immocheck-private';
  $probe=$private.'/SUFFIX';
  require $probe.'/app.php';
+ if(ALLOW_FREENET_TRANSPORT_TEST&&($_GET['freenetTransportProbe']??'')==='1'){
+  $result=['freenetTransportProbe'=>true,'ports'=>[]];
+  $host='mx.freenet.de';
+  try{$ip=nic_personal_smtp_pin($host);}
+  catch(Throwable $e){
+   $reason=match($e->getMessage()){
+    'SMTP host unavailable.'=>'dns-unavailable',
+    'SMTP destination prohibited.'=>'dns-address-rejected',
+    default=>'dns-error',
+   };
+   echo json_encode($result+['stage'=>$reason,'globalRangeFilter'=>defined('FILTER_FLAG_GLOBAL_RANGE')]);exit;
+  }
+  $destination=str_contains($ip,':')?'['.$ip.']':$ip;
+  foreach([465,587] as $port){
+   $context=stream_context_create(['ssl'=>['verify_peer'=>true,'verify_peer_name'=>true,'peer_name'=>$host,'allow_self_signed'=>false]]);
+   $phase='tcp-connect';
+   $socket=@stream_socket_client('tcp://'.$destination.':'.$port,$errno,$errstr,4,STREAM_CLIENT_CONNECT,$context);
+   if(!$socket){$result['ports'][$port]=['stage'=>$phase,'socketError'=>$errno];continue;}
+   stream_set_timeout($socket,4);
+   $read=static function()use($socket): int {
+    for($i=0;$i<32;$i++){
+     $line=fgets($socket,4096);
+     if(!is_string($line)||!preg_match('/\A([2-5][0-9]{2})([ -])/',$line,$reply))return 0;
+     if($reply[2]===' ')return (int)$reply[1];
+    }
+    return 0;
+   };
+   try{
+    if($port===587){
+     $phase='smtp-greeting';if($read()!==220)throw new RuntimeException();
+     $phase='ehlo';if(!fwrite($socket,"EHLO immocheck.local\r\n")||$read()!==250)throw new RuntimeException();
+     $phase='starttls';if(!fwrite($socket,"STARTTLS\r\n")||$read()!==220)throw new RuntimeException();
+    }
+    $phase='tls';if(@stream_socket_enable_crypto($socket,true,STREAM_CRYPTO_METHOD_TLS_CLIENT)!==true)throw new RuntimeException();
+    if($port===465){$phase='smtp-greeting';if($read()!==220)throw new RuntimeException();}
+    $phase='encrypted-ehlo';if(!fwrite($socket,"EHLO immocheck.local\r\n")||$read()!==250)throw new RuntimeException();
+    $result['ports'][$port]=['stage'=>'tls-and-smtp-ok'];
+    @fwrite($socket,"QUIT\r\n");
+   }catch(Throwable $e){$result['ports'][$port]=['stage'=>$phase,'timedOut'=>stream_get_meta_data($socket)['timed_out']];}
+   finally{fclose($socket);}
+  }
+  echo json_encode($result);exit;
+ }
  $config=require $private.'/config.php';
  $db=nic_db($config);
  $testRecipient='fixture@example.test';
@@ -116,7 +160,7 @@ try{
  try{nic_maintenance_set(true);if(!nic_maintenance_active())throw new RuntimeException('Marker');nic_maintenance_set(false);if(nic_maintenance_active())throw new RuntimeException('Marker cleanup');}finally{if(nic_maintenance_active())nic_maintenance_set(false);flock($exclusive,LOCK_UN);fclose($exclusive);}
  echo json_encode(['ok'=>true,'php'=>PHP_VERSION,'databaseReadOnly'=>true,'missingTables'=>$missing,'unknownTables'=>$unknown,'innodb'=>$engines,'multipart'=>true,'tamperRejected'=>true,'privateFileRoundtrip'=>true,'isolatedMaintenanceLock'=>true,'isolatedMarker'=>true,'smtpConfigured'=>$smtpConfigured,'settlementMailPersonalReplyReady'=>($config['settlement_mail_personal_reply_ready']??false)===true,'approvedRecipientAvailable'=>$approvedRecipientAvailable]);
 }catch(Throwable $e){http_response_code(500);echo json_encode(['ok'=>false,'errorType'=>get_class($e)]);}
-'''.replace('ALLOW_ENVELOPE_TEST', 'true' if envelope_test else 'false').replace('ALLOW_MAIL_TEST', 'true' if mail_test else 'false').replace('EXPIRY',str(int(time.time())+600)).replace('DIGEST',digest).replace('SUFFIX',suffix).encode()
+'''.replace('ALLOW_FREENET_TRANSPORT_TEST', 'true' if freenet_transport_test else 'false').replace('ALLOW_ENVELOPE_TEST', 'true' if envelope_test else 'false').replace('ALLOW_MAIL_TEST', 'true' if mail_test else 'false').replace('EXPIRY',str(int(time.time())+600)).replace('DIGEST',digest).replace('SUFFIX',suffix).encode()
     created=[]
     if existing(sftp,directory) is not None or existing(sftp,endpoint) is not None:
         raise CheckError('Probe path collision.')
@@ -148,6 +192,12 @@ try{
                     if result['missingTables']:
                         print('Schema prerequisites still missing; production restore not approved.',flush=True)
                         raise CheckError('Database schema not complete.')
+            if freenet_transport_test:
+                status, _, body, _ = origin_request(WWW, next(iter(ips)), '/api/'+suffix+'.php?freenetTransportProbe=1', 'GET', preview_token=secret)
+                result = json.loads(body)
+                if status != 200 or result.get('freenetTransportProbe') is not True:
+                    raise CheckError('The protected Freenet transport probe did not return its marker.')
+                print('Freenet transport probe: '+json.dumps(result,ensure_ascii=False),flush=True)
             if envelope_test:
                 status, _, body, _ = origin_request(WWW, next(iter(ips)), '/api/'+suffix+'.php?smtpEnvelopeProbe=1', 'GET', preview_token=secret)
                 result=json.loads(body)
