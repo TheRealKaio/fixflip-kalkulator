@@ -84,7 +84,7 @@
     return result?.result;
   }
   function settlementNotice(message,options) {
-    if(typeof window.NICNotice==='function')return window.NICNotice(message,{...options,fullWidth:true});
+    if(typeof window.NICNotice==='function')return window.NICNotice(message,options);
     window.alert(message);
   }
   let privateSettlementStore=null,storageOwner=null,storageReady=false,storageLoading=null,storageError=null,storageNotice=null;
@@ -2658,8 +2658,18 @@ Mit freundlichen Grüßen
       busy=true;upload.disabled=true;year.disabled=true;select.disabled=true;status.textContent='Anlagen werden gespeichert …';
       try{
        for (const pdf of files) {
-        if (pdf.size > 20000000 || pdf.size < 5 || await pdf.slice(0, 5).text() !== '%PDF-') {
-         throw Error('Ungültige PDF-Datei oder größer als 20 MB: ' + pdf.name);
+        let title, message;
+        if(pdf.size>20000000){
+         title='PDF ist zu groß';
+         message='Die Anlage wurde nicht gespeichert. Verkleinere das PDF auf höchstens 20 MB oder wähle eine andere Datei.';
+        }else if(pdf.size<5||await pdf.slice(0,5).text()!=='%PDF-'){
+         title='PDF kann nicht gelesen werden';
+         message='Die Anlage wurde nicht gespeichert. Öffne die Datei zur Kontrolle oder wähle ein gültiges PDF.';
+        }
+        if(message){
+         status.textContent=message;
+         settlementNotice(message,{title,details:pdf.name});
+         return;
         }
        }
        if(!heatingCandidates(y).some(x=>x.id===l.id&&String(x.tenantId)===String(l.tenantId)&&x.unitId===l.unitId))throw Error('Mietverhältnis nicht mehr gültig.');
@@ -5159,15 +5169,20 @@ ${form.elements.fromName.value}`;
       }
       if (dialog.open) dialog.close();
       else dialog.remove();
-      const progress=document.createElement('dialog');progress.className='card import-progress-dialog';progress.setAttribute('aria-label','Importstatus');const message=makeImportEl('p','Der Import wird jetzt durchgeführt!');message.setAttribute('role','status');progress.append(message);root.append(progress);progress.addEventListener('cancel',event=>event.preventDefault());progress.addEventListener('close',()=>progress.remove(),{once:true});progress.showModal();
-      // Start after the browser has painted the modal. Keep its original message
-      // visible for five seconds, or until a longer import actually finishes.
+      const progress=window.NICNotice?.('Die ausgewählten Daten werden übernommen.',{
+       title:'Import läuft',legacyClass:'import-progress-dialog'
+      });
+      // Give the browser a frame to show progress without blocking the rest of the form.
       requestAnimationFrame(()=>requestAnimationFrame(()=>{
-       const shownAt=performance.now();
        let failure='';
-       try{applyImport(st,st.assignmentStatus,{objects,units,chosen});if(importState===st)failure=st.assignmentStatus.textContent||'Import konnte nicht abgeschlossen werden.';}
-       catch(error){console.error(error);failure='Import konnte nicht abgeschlossen werden.';}
-       setTimeout(()=>{if(!progress.open)return;if(failure){message.textContent=failure;const close=action('Schließen',()=>progress.close());progress.append(close);close.focus();}else progress.close();},Math.max(0,5000-(performance.now()-shownAt)));
+       try{applyImport(st,st.assignmentStatus,{objects,units,chosen});if(importState===st)failure=st.assignmentStatus.textContent||'Bitte prüfe die Quelldatei und versuche es erneut.';}
+       catch(error){console.error(error);failure='Bitte prüfe die Quelldatei und versuche es erneut.';}
+       if(failure){
+        st.assignmentStatus.textContent=failure;
+        if(progress?.isConnected)settlementNotice(failure,{title:'Import nicht abgeschlossen'});
+       }else{
+        progress?.dismiss();
+       }
       }));
      }
      if (controls.every(control => control.select.value === '__new__')) validate();
@@ -6678,7 +6693,7 @@ ${form.elements.fromName.value}`;
        const attachment = await PDFDocument.load(await record.pdf.arrayBuffer());
        for (const attachmentPage of await pdf.copyPages(attachment, attachment.getPageIndices())) pdf.addPage(attachmentPage);
       } catch {
-       throw Error('Anlage konnte nicht übernommen werden: ' + record.name);
+       throw Object.assign(Error('Öffne das Anlagen-PDF zur Kontrolle oder lade eine neue Version hoch.'),{attachmentName:record.name});
       }
      }
      return new Blob([await pdf.save()], {type:'application/pdf'});
@@ -6694,6 +6709,7 @@ ${form.elements.fromName.value}`;
       downloadStatus.textContent = 'PDF erstellt.';
      } catch (error) {
       downloadStatus.textContent = error.message || 'PDF konnte nicht erstellt werden.';
+      if(error.attachmentName)settlementNotice(error.message,{title:'PDF-Anlage fehlt in der Ausgabe',details:error.attachmentName});
      } finally {
       downloadSettlement.disabled = !yearlyDocument;
      }
@@ -8363,7 +8379,6 @@ ${form.elements.fromName.value}`;
       .import-log-section{margin-block:20px}.import-log-section h3{margin:0}.import-log-section [hidden]{display:none!important}.import-log-detail{padding:8px 0 12px}.import-log-detail p{overflow-wrap:anywhere}.import-log-entry .contact-delete{margin-inline-start:auto}
       .import-object-heading{display:grid;gap:4px}.import-object-heading h4,.import-object-heading p{margin:0}.import-assignment-dialog .import-object-heading h4{font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.4}
       .import-assignment-group label.field{font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.4}.import-assignment-group label.field :is(input,select){font-weight:400}
-      .import-progress-dialog{width:min(480px,calc(100% - 32px));border:1px solid var(--nic-border);border-radius:12px;background:white;color:var(--nic-ink);padding:20px}.import-progress-dialog::backdrop{background:rgba(15,23,42,.35)}.import-progress-dialog p{margin:0;font-size:var(--nic-body-font-size,16px);font-weight:700}.import-progress-dialog button{margin-top:16px}
       .import-assignment-dialog .foot-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
       .import-assignment-dialog [role=status]{color:var(--nic-red)}
 

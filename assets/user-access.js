@@ -2,17 +2,121 @@
 'use strict';
 const ROOT=new URL('.',document.currentScript.src);
 let config=null,boot=null,user=null,csrf=null,revision=null,authPending=null,requestPending=false,authControlsVersion=0,totpRequiredReady=false,maintenanceActive=false;
-// Shared nonmodal notification surface; confirmations remain separate.
-function showNotice(message,{persistent=true,legacyClass='',fullWidth=false}={}){
- const previous=document.querySelector('.nic-global-notice');if(previous)previous.remove();
- const box=document.createElement('div');box.className='nic-global-notice'+(legacyClass?' '+legacyClass:'');
- box.setAttribute('role',persistent?'alert':'status');
- box.style.cssText='position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;right:auto;width:fit-content;max-width:min(760px,calc(100vw - 24px));transform:translateX(-50%);box-sizing:border-box;z-index:2147483646;margin:0;padding:14px 12px;display:grid;grid-template-columns:minmax(0,1fr) 32px;align-items:center;gap:8px;border:1px solid #b89400;border-radius:12px;background:#facc15;color:#172033;box-shadow:0 6px 24px #0f172a20;font:inherit;line-height:1.45;text-align:center;max-height:70vh;overflow:auto';
- if(fullWidth){box.style.width='calc(100vw - 24px)';box.style.maxWidth='none';}
- const text=document.createElement('span');text.textContent=String(message??'');text.style.cssText='min-width:0;white-space:pre-wrap;overflow-wrap:anywhere';
- const close=document.createElement('button');close.type='button';close.setAttribute('aria-label','Hinweis schließen');close.textContent='×';close.style.cssText='all:unset;box-sizing:border-box;display:grid;place-items:center;width:32px;height:32px;cursor:pointer;font:24px/1 system-ui;color:#172033';close.addEventListener('click',()=>box.remove());
- box.append(text,close);(document.querySelector('dialog[open]:last-of-type')||document.body).append(box);
- if(!persistent)setTimeout(()=>box.remove(),6000);
+// Keep notifications dismissible even when the action originated inside a modal.
+let dismissNotice;
+function showNotice(message,{persistent=true,legacyClass='',title='',details=''}={}){
+ dismissNotice?.();
+ const workspace=document.querySelector('[data-settlement]')?.shadowRoot;
+ const modal=[...document.querySelectorAll('dialog:modal'),
+  ...(workspace?.querySelectorAll('dialog:modal')||[])].at(-1);
+ const host=modal||document.body;
+ const box=element('div',null,{class:'nic-global-notice'+(legacyClass?' '+legacyClass:'')});
+ const announcement=element('div',null,{role:persistent?'alert':'status'});
+ const heading=title?element('strong',title):null;
+ const text=element('div');
+ const close=element('button','×',{type:'button','aria-label':'Hinweis schließen'});
+ const controls=element('div',null,{'aria-label':'Hinweisseiten'});
+ const previous=element('button','Zurück',{type:'button'});
+ const next=element('button','Weiter',{type:'button'});
+ const counter=element('span',null,{'aria-live':'polite'});
+ const listeners=new AbortController();
+ const {signal}=listeners;
+ const focusBefore=host.getRootNode().activeElement;
+ const viewport=window.visualViewport;
+ let page=0,detailsPage,frame,timer,pages=[];
+ const body=String(message??'');
+ box.style.cssText='position:fixed;inset:auto;top:12px;left:50%;transform:translateX(-50%);box-sizing:border-box;z-index:2147483646;margin:0;padding:12px;display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-areas:"message close" "controls controls";align-items:start;gap:6px 12px;border:1px solid #b89400;border-radius:12px;background:#fff0a8;color:#172033;box-shadow:0 6px 24px #0f172a30;font:inherit;font-size:var(--nic-hint-font-size,15px);line-height:1.45;text-align:left;overflow:hidden';
+ announcement.style.cssText='grid-area:message;min-width:0;align-self:center;overflow-wrap:anywhere';
+ text.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';
+ if(heading){heading.style.display='block';announcement.append(heading);}
+ announcement.append(text);
+ close.style.cssText='all:unset;grid-area:close;display:grid;place-items:center;width:44px;height:44px;cursor:pointer;font:24px/1 system-ui;color:inherit;outline-offset:-3px';
+ controls.style.cssText='grid-area:controls;display:flex;align-items:center;justify-content:space-between;gap:6px';
+ for(const button of [previous,next]){
+  button.style.cssText='appearance:none;border:1px solid #967800;border-radius:8px;background:#fffbe4;color:#172033;min-height:44px;padding:0 8px;font:inherit;cursor:pointer';
+ }
+ controls.append(previous,counter,next);
+ box.append(announcement,close,controls);
+ const dismiss=()=>{
+  const focused=box.contains(host.getRootNode().activeElement);
+  listeners.abort();clearTimeout(timer);cancelAnimationFrame(frame);box.remove();
+  if(dismissNotice===dismiss)dismissNotice=null;
+  if(focused)focusBefore?.focus({preventScroll:true});
+ };
+ dismissNotice=dismiss;
+ function renderPage(){
+  text.textContent=pages[page];
+  controls.style.display=pages.length>1?'flex':'none';
+  previous.disabled=page===0;next.disabled=page===pages.length-1;
+  next.textContent=page+1===detailsPage?'Dateidetails':'Weiter';
+  counter.textContent=(page+1)+' / '+pages.length;
+ }
+ function layout(){
+  const viewWidth=viewport?.width??document.documentElement.clientWidth;
+  const viewHeight=viewport?.height??window.innerHeight;
+  const viewLeft=viewport?.offsetLeft??0;
+  const viewTop=viewport?.offsetTop??0;
+  const header=document.querySelector('#nicBrandBar,.nic-brand-bar')||document.querySelector('.app > .hero,body > header');
+  const bounds=header?.getBoundingClientRect();
+  const fallback=document.querySelector('.app')?.getBoundingClientRect();
+  const widthBounds=bounds?.width?bounds:fallback?.width?fallback:null;
+  const left=Math.max(viewLeft+12,widthBounds?.left??0);
+  const right=Math.min(viewLeft+viewWidth-12,widthBounds?.right??Infinity);
+  const zoom=box.currentCSSZoom||1;
+  const available=right>left?right-left:viewWidth-24;
+  const center=right>left?(left+right)/2:viewLeft+viewWidth/2;
+  const below=bounds?.height&&bounds.bottom>viewTop?bounds.bottom+8:viewTop+12;
+  const top=viewTop+viewHeight-below>=200?below:viewTop+12;
+  box.style.left=center/zoom+'px';box.style.top=top/zoom+'px';
+  box.style.width=Math.min(600*zoom,available)/zoom+'px';
+  const contentHeight=Math.max(parseFloat(getComputedStyle(text).lineHeight),
+   Math.min(120,(viewTop+viewHeight-top-12)/zoom-86-(heading?.offsetHeight||0)));
+  const chunks=[body,...(details?['Dateidetails\n'+details]:[])];
+  pages=[];detailsPage=undefined;
+  for(const [index,chunk] of chunks.entries()){
+   if(index===1)detailsPage=pages.length;
+   let remaining=chunk;
+   do {
+    text.textContent=remaining;
+    if(text.offsetHeight<=contentHeight){pages.push(remaining);break;}
+    const chars=Array.from(remaining);
+    let low=1,high=chars.length;
+    while(low<high){
+     const mid=Math.ceil((low+high)/2);
+     text.textContent=chars.slice(0,mid).join('');
+     if(text.offsetHeight<=contentHeight)low=mid;else high=mid-1;
+    }
+    const prefix=chars.slice(0,low).join('');
+    const wordEnd=prefix.search(/\s+\S*$/);
+    const end=wordEnd>prefix.length*0.65?wordEnd:prefix.length;
+    pages.push(remaining.slice(0,end));
+    remaining=remaining.slice(end).trimStart();
+   }while(remaining);
+  }
+  page=Math.min(page,pages.length-1);
+  renderPage();
+ }
+ close.addEventListener('focus',()=>{close.style.outline='2px solid currentColor';});
+ close.addEventListener('blur',()=>{close.style.outline='';});
+ close.addEventListener('click',dismiss);
+ previous.addEventListener('click',()=>{if(page>0){page--;renderPage();if(previous.disabled)next.focus();}});
+ next.addEventListener('click',()=>{if(page<pages.length-1){page++;renderPage();if(next.disabled)previous.focus();}});
+ window.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&box.isConnected){
+   event.preventDefault();event.stopPropagation();dismiss();
+  }
+ },{capture:true,signal});
+ modal?.addEventListener('close',dismiss,{once:true,signal});
+ const scheduleLayout=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(layout);};
+ window.addEventListener('resize',scheduleLayout,{signal});
+ viewport?.addEventListener('resize',scheduleLayout,{signal});
+ viewport?.addEventListener('scroll',scheduleLayout,{signal});
+ if(typeof box.showPopover==='function')box.setAttribute('popover','manual');
+ host.append(box);
+ if(box.hasAttribute('popover'))box.showPopover();
+ layout();
+ if(!persistent&&pages.length===1)timer=setTimeout(dismiss,6000);
+ box.dismiss=dismiss;
  return box;
 }
 window.NICNotice=showNotice;
