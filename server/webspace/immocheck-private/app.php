@@ -1199,12 +1199,14 @@ function nic_run(): void {
                     [$u['id'],json_encode($grant,JSON_THROW_ON_ERROR),nic_now()]);
             }catch(Throwable $e){
                 $smtpCode=$e instanceof NicSmtpRejected?$e->getCode():null;
-                error_log('ImmoCheck SMTP connect failed at '.$phase.': '.get_class($e).($smtpCode===null?'':' SMTP '.$smtpCode));
+                $timeoutPhase=preg_match('/^SMTP timeout: (dns|connect|greeting|starttls|auth|envelope|data)$/D',$e->getMessage(),$timeoutMatch)?$timeoutMatch[1]:null;
+                error_log('ImmoCheck SMTP connect failed at '.$phase.': '.get_class($e).($smtpCode===null?'':' SMTP '.$smtpCode).($timeoutPhase===null?'':' timeout '.$timeoutPhase));
                 $message=match(true){
                     $phase==='save'=>'Der Mailserver hat die Testmail angenommen. Die Verbindung konnte in ImmoCheck nicht gespeichert werden.',
                     in_array($smtpCode,[534,535],true)=>'Der Mailserver hat die SMTP-Anmeldung abgelehnt. Prüfe den SMTP-Benutzernamen und das für externe Mailprogramme gültige Passwort.',
                     $smtpCode!==null=>'Der Mailserver hat den Testversand abgelehnt (SMTP '.$smtpCode.').',
                     $e instanceof NicSmtpOutcomeUnknown=>'Die Zustellung der Testmail konnte nicht bestätigt werden. Prüfe dein Postfach vor einem weiteren Versuch.',
+                    $timeoutPhase!==null=>'Der Mailserver antwortet nicht rechtzeitig. Bitte prüfe die Erreichbarkeit und versuche es später erneut.',
                     $phase==='test-send'=>'Die Verbindung zum Mailserver konnte nicht bestätigt werden. Prüfe SMTP-Server, Port und Verschlüsselung.',
                     default=>'Die SMTP-Zugangsdaten konnten in ImmoCheck nicht verarbeitet werden.',
                 };
