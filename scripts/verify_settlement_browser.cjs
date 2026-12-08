@@ -25,7 +25,7 @@ await page.addInitScript(()=>{
  }]));
  const contact=(role,name)=>[role,name,'Test','',name.toLowerCase()+'@example.test','','','','','','',''];
  localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({
- modelVersion:2,objects:[{id:'o',fields:{propertyName:'Testobjekt',propertyUnits:'1'},allocationMapping:{'umlagefaehig|warmwasseraufbereitung':'Wohnfläche'},timeMapping:{'umlagefaehig|warmwasseraufbereitung':'review'}}],
+ modelVersion:2,objects:[{id:'o',fields:{propertyName:'Testobjekt',propertyUnits:'1',propertyStreet:'Musterstraße 12',propertyCity:'Musterstadt'},allocationMapping:{'umlagefaehig|warmwasseraufbereitung':'Wohnfläche'},timeMapping:{'umlagefaehig|warmwasseraufbereitung':'review'}}],
  units:[{id:'u',objectId:'o',name:'1',objectArea:'78,50',share:'125,50'}],
  leases:[{id:'a',unitId:'u',tenantId:'0',start:'2024-01-01',end:'2024-02-29',periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'10',heatingCosts:'5'}]},{id:'b',unitId:'u',tenantId:'1',start:'2024-04-01',end:'',periods:[{validFrom:'2024-04-01',coldRent:'600',operatingCosts:'20',heatingCosts:'10'}]}],
  fields:{objectName:'Testobjekt',reviewUnit:'1',wizardYear:'2024',wizardFrom:'2024-01-01',wizardTo:'2024-12-31',billingLandlord:'2'},
