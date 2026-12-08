@@ -88,65 +88,22 @@ check(nic_mail_oauth_delivery_policy($policyConfig,'microsoft','other@example.te
 echo "SMTP message checks passed\n";
 
 
-// Personal SMTP foundation: operator allowlist, encrypted owner-bound credentials, public destinations.
-$personal=['settlement_mail_smtp'=>['credential_key'=>str_repeat('ab',32),'providers'=>[
-    'fixture'=>['enabled'=>true,'host'=>'smtp.example.test','port'=>465,'encryption'=>'tls','delivery_ready'=>false],
-    'disabled'=>['enabled'=>false,'host'=>'smtp.example.test','port'=>465,'encryption'=>'tls'],
-    'unsafe'=>['enabled'=>true,'host'=>'127.0.0.1','port'=>465,'encryption'=>'tls'],
-    'clear'=>['enabled'=>true,'host'=>'smtp.example.test','port'=>25,'encryption'=>'none'],
-]]];
-check(nic_personal_smtp_profile($personal,'fixture')!==null,'Configured TLS provider');
-foreach(['disabled','unsafe','clear','google','unknown'] as $provider)check(nic_personal_smtp_profile($personal,$provider)===null,'Reject unavailable profile '.$provider);
 foreach(['127.0.0.1','10.1.2.3','169.254.169.254','192.168.1.1','100.64.0.1','::1','::ffff:127.0.0.1','fe80::1','fc00::1','2002:7f00:1::1'] as $ip)check(!nic_personal_smtp_public_ip($ip),'Reject non-public IP '.$ip);
-$grant=nic_personal_smtp_seal($personal,'owner-a','fixture','owner@example.test','synthetic-password');
-check(!str_contains(json_encode($grant),'synthetic-password'),'No plaintext grant');
-$opened=nic_personal_smtp_open($personal,'owner-a',$grant,'owner@example.test');
-check($opened['password']==='synthetic-password'&&$opened['from']==='owner@example.test'&&$opened['personal_account']===true,'Owner-bound SMTP credentials');
-foreach([
-    fn()=>nic_personal_smtp_open($personal,'owner-b',$grant,'owner@example.test'),
-    fn()=>nic_personal_smtp_open($personal,'owner-a',$grant,'other@example.test'),
-    fn()=>nic_personal_smtp_open($personal,'owner-a',array_replace($grant,['tag'=>base64_encode(str_repeat('x',16))]),'owner@example.test'),
-] as $attempt){
-    $rejected=false;try{$attempt();}catch(RuntimeException $e){$rejected=true;}
-    check($rejected,'Reject mismatched or modified SMTP grant');
-}
-echo "Personal SMTP foundation: profile gating, encryption and network address restrictions passed.\n";
 
-$personal['settlement_mail_smtp']['providers']['fixture']['test_account']='owner@example.test';
-$personal['settlement_mail_smtp']['providers']['fixture']['test_recipient']='receiver@example.test';
-check(nic_mail_oauth_delivery_policy($personal,'fixture','owner@example.test')===['deliveryReady'=>true,'testRecipient'=>'receiver@example.test'],'Personal SMTP restricted test policy');
-check(nic_mail_oauth_delivery_policy($personal,'fixture','other@example.test')===['deliveryReady'=>false],'Personal SMTP not publicly released');
+$personal=['settlement_mail_oauth'=>['google'=>['delivery_ready'=>false]]];
+$personal['settlement_mail_oauth']['google']['test_account']='owner@example.test';
+$personal['settlement_mail_oauth']['google']['test_recipient']='receiver@example.test';
+check(nic_mail_oauth_delivery_policy($personal,'google','owner@example.test')===['deliveryReady'=>true,'testRecipient'=>'receiver@example.test'],'OAuth restricted test policy');
+check(nic_mail_oauth_delivery_policy($personal,'google','other@example.test')===['deliveryReady'=>false],'OAuth not publicly released');
 
 // Shared-database pilot is fail-closed even if an operator enables a provider prematurely.
-$personal['settlement_mail_smtp']['providers']['fixture']['delivery_ready']=true;
-check(nic_mail_account_policy($personal,'owner-a','fixture','owner@example.test')===['deliveryReady'=>false],'Default pilot denies unlisted owner');
+$personal['settlement_mail_oauth']['google']['delivery_ready']=true;
+check(nic_mail_account_policy($personal,'owner-a','google','owner@example.test')===['deliveryReady'=>false],'Default pilot denies unlisted owner');
 $personal['settlement_mail_pilot_owners']=['owner-a'];
-check(nic_mail_account_policy($personal,'owner-a','fixture','owner@example.test')===['deliveryReady'=>true,'testRecipient'=>'receiver@example.test'],'Pilot enforces fixed recipient even when delivery_ready true');
-check(nic_mail_account_policy($personal,'owner-b','fixture','owner@example.test')===['deliveryReady'=>false],'Pilot rejects different owner with same address');
-check(nic_mail_account_policy($personal,'owner-a','fixture','other@example.test')===['deliveryReady'=>false],'Pilot rejects different sender');
+check(nic_mail_account_policy($personal,'owner-a','google','owner@example.test')===['deliveryReady'=>true,'testRecipient'=>'receiver@example.test'],'Pilot enforces fixed recipient even when delivery_ready true');
+check(nic_mail_account_policy($personal,'owner-b','google','owner@example.test')===['deliveryReady'=>false],'Pilot rejects different owner with same address');
+check(nic_mail_account_policy($personal,'owner-a','google','other@example.test')===['deliveryReady'=>false],'Pilot rejects different sender');
 $personal['settlement_mail_account_mode']='invalid';
-check(nic_mail_account_policy($personal,'owner-a','fixture','owner@example.test')===['deliveryReady'=>false],'Unknown mode denies');
+check(nic_mail_account_policy($personal,'owner-a','google','owner@example.test')===['deliveryReady'=>false],'Unknown mode denies');
 $personal['settlement_mail_account_mode']='released';
-check(nic_mail_account_policy($personal,'owner-b','fixture','other@example.test')===['deliveryReady'=>true],'Explicit released mode uses provider policy');
-
-$personal['settlement_mail_smtp']['providers']['custom']=['enabled'=>true];
-$connection=['host'=>'SMTP.Example.test','port'=>587,'encryption'=>'starttls','username'=>'fixture-user'];
-check(nic_personal_smtp_available($personal,'custom')&&nic_personal_smtp_profile($personal,'custom')===null,'Custom availability never supplies a default endpoint');
-foreach([
-    ['host'=>'127.0.0.1'], ['host'=>'localhost'], ['host'=>'https://smtp.example.test'],
-    ['host'=>'user@smtp.example.test'], ['port'=>25], ['encryption'=>'tls'], ['username'=>"user\r\nQUIT"],
-] as $invalid){
-    check(nic_personal_smtp_custom_connection(array_replace($connection,$invalid))===null,'Reject unsafe custom connection');
-}
-$grant=nic_personal_smtp_seal($personal,'owner-a','custom','owner@example.test','synthetic-password',$connection);
-$serialized=json_encode($grant,JSON_THROW_ON_ERROR);
-foreach(['smtp.example.test','fixture-user','synthetic-password'] as $privateValue){
-    check(!str_contains($serialized,$privateValue),'Custom connection details encrypted');
-}
-$opened=nic_personal_smtp_open($personal,'owner-a',$grant,'owner@example.test');
-check($opened['host']==='smtp.example.test'&&$opened['port']===587&&$opened['encryption']==='starttls','Encrypted custom endpoint round trip');
-check($opened['user']==='fixture-user'&&$opened['from']==='owner@example.test'&&$opened['password']==='synthetic-password','Custom username separate from verified sender');
-$personal['settlement_mail_smtp']['providers']['custom']['enabled']=false;
-$rejected=false;
-try{nic_personal_smtp_open($personal,'owner-a',$grant,'owner@example.test');}catch(RuntimeException $e){$rejected=true;}
-check($rejected,'Disabling custom SMTP blocks saved grants');
+check(nic_mail_account_policy($personal,'owner-b','google','other@example.test')===['deliveryReady'=>true],'Explicit released mode uses provider policy');

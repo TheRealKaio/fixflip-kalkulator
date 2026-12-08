@@ -153,9 +153,8 @@ setInterval(async()=>{if(!config?.apiUrl||document.getElementById('nic-maintenan
 async function api(route,body,query='',csrfToken=csrf){
  const url=new URL(config.apiUrl);url.searchParams.set('r',route);if(query)for(const [k,v]of new URLSearchParams(query))url.searchParams.set(k,v);
  const headers={'X-NIC-Request':'1'};if(body!==undefined){headers['Content-Type']='application/json';if(csrfToken)headers['X-NIC-CSRF']=csrfToken;}
- const smtpConnect=route==='settlement-mail-oauth'&&body?.action==='smtp-connect';
- const signal=AbortSignal.timeout(smtpConnect?90000:['email-change-start','email-change-approve','email-change-resend','request-code','system-backup','settlement-send','settlement-mail-address','settlement-mail-oauth'].includes(route)?60000:15000);
- let response;try{response=await fetch(url,{method:body===undefined?'GET':'POST',credentials:'include',headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',signal});}catch(error){if(!smtpConnect)throw error;throw Error(signal.aborted?'Zeitüberschreitung bei der Mailserver-Prüfung. Bitte prüfe den Verbindungsstatus und dein Postfach vor einem weiteren Versuch.':'Die Verbindung zum ImmoCheck-Server wurde unterbrochen. Bitte prüfe den Verbindungsstatus und dein Postfach vor einem weiteren Versuch.');}
+ const signal=AbortSignal.timeout(['email-change-start','email-change-approve','email-change-resend','request-code','system-backup','settlement-send','settlement-mail-address','settlement-mail-oauth'].includes(route)?60000:15000);
+ const response=await fetch(url,{method:body===undefined?'GET':'POST',credentials:'include',headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',signal});
  let data;try{data=await response.json();}catch(_){throw Error('Die Schnittstelle liefert keine gültige Antwort.');}
  if(!response.ok){if(data.maintenance&&user?.role!=='admin'&&!document.body.hasAttribute('data-nic-admin-entry'))showMaintenance();const error=Error(data.error||'Anfrage fehlgeschlagen.');error.status=response.status;error.code=data.code;if(response.status===401){user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));}throw error;}
  return data;

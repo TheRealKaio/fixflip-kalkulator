@@ -629,6 +629,14 @@ Mit freundlichen Grüßen
     if(notify)settlementNotice(decision==='users'?'Bitte melde dich an, um diese Funktion zu nutzen.':'Diese Funktion ist deaktiviert.');
     return false;
   }
+  function settlementOAuthProviders(session){
+   const providers=session.settlementMailOAuthProviders||{};
+   return Object.fromEntries(['google','microsoft'].filter(key=>Object.hasOwn(providers,key)).map(key=>[key,providers[key]]));
+  }
+  function settlementOAuthConnection(session,providers){
+   const linked=session.settlementMailOAuthConnection;
+   return linked&&Object.hasOwn(providers,linked.provider)?linked:null;
+  }
   function settlementMailConnectionStatus(connected,providerCount){
    if(connected)return connected.email+(connected.testRecipient?' verbunden. Testversand an '+connected.testRecipient+'.':connected.deliveryReady?' verbunden. Versand freigegeben.':' verbunden. Versand: Prüfen.');
    return providerCount?'Wähle den Anbieter für dein bestätigtes E-Mail-Konto.':'E-Mail-Anbieter noch nicht eingerichtet.';
@@ -3141,11 +3149,13 @@ ${form.elements.fromName.value}`;
       const user=session.csrf&&session.user?.id?session.user:null;
       const owner=store?.owner||user?.id;
       if((store&&user?.id!==owner)||privateSettlementStore!==store)throw Error('Benutzerkonto gewechselt.');
+      const providers=settlementOAuthProviders(session);
+      const connection=settlementOAuthConnection(session,providers);
       const modes=[];
       const unavailableModes=[];
       if(user&&!settlementMailMethodHidden('central'))modes.push('central');
       if(user&&!settlementMailMethodHidden('account')){
-       (session.settlementMailOAuthConnection?.deliveryReady===true?modes:unavailableModes).push('account');
+       (connection?.deliveryReady===true?modes:unavailableModes).push('account');
       }
       if(!modes.length&&!unavailableModes.length)throw Error(user?'E-Mail-Versand ist deaktiviert.':'Bitte zuerst anmelden.');
 
@@ -3174,8 +3184,8 @@ ${form.elements.fromName.value}`;
        if(result.ok!==true)throw Error(result.error||'Die Antwortadresse konnte nicht bestätigt werden.');
        return result;
       },modes,unavailableModes,session.settlementMailPersonalReplyReady===true,{
-       providers:Object.fromEntries(Object.entries(session.settlementMailOAuthProviders||{}).filter(([key])=>!(session.settlementMailSMTPProviders||[]).includes(key))),
-       connection:session.settlementMailOAuthConnection||null,
+       providers,
+       connection,
        async request(fields){
         if(privateSettlementStore!==store||(store&&window.NICAccess?.user?.id!==owner))throw Error('Benutzerkonto gewechselt.');
         if(!permitSettlement('share',false)||settlementMailMethodHidden('account'))throw Error('Kontoverbindung wurde deaktiviert.');
@@ -3853,6 +3863,12 @@ ${form.elements.fromName.value}`;
     }
     const positionTable = byId('unitReviewTable');
     const positionWrap = positionTable.closest('.position-table-wrap');
+    const positionScrollHint = document.createElement('p');
+    positionScrollHint.className = 'mini position-scroll-hint';
+    positionScrollHint.id = 'positionScrollHint';
+    positionScrollHint.textContent = 'Tabelle seitlich scrollen, um alle Spalten zu sehen.';
+    positionScrollHint.hidden = true;
+    positionWrap.before(positionScrollHint);
     positionWrap.after(balancePanel);
     const positionColumns = [...positionTable.tHead.rows[0].cells];
     const positionMeasure = document.createElement('canvas').getContext('2d');
@@ -3885,10 +3901,10 @@ ${form.elements.fromName.value}`;
       key.title = key.selectedOptions[0]?.textContent ?? '';
      }
      const numberColumns = [
-      {index: 2, input: '.review-money', sums: '.subtotal-total,.grand-total,.section-summary-total', sample: '88.888.888,88'},
+      {index: 2, input: '.review-money', sums: '.subtotal-total,.grand-total,.section-summary-total', sample: '0,00'},
       {index: 3, input: '.review-base', sample: '8888,88'},
       {index: 4, input: '.review-share', sample: '888,88'},
-      {index: 5, input: '.review-result', sums: '.subtotal-share,.grand-share,.section-summary-share', sample: '888.888,88'},
+      {index: 5, input: '.review-result', sums: '.subtotal-share,.grand-share,.section-summary-share', sample: '0,00'},
      ];
      const widths = positionColumns.map(column => Math.ceil(measure(column, [column.textContent])) + 12);
      const firstInput = rows[0]?.querySelector('.review-position') ?? positionColumns[0];
@@ -3899,7 +3915,7 @@ ${form.elements.fromName.value}`;
      const positionNames=rows.map(row=>row.querySelector('.review-position').value).filter(Boolean);
      // Name text, input padding, two controls, two gaps and cell padding.
      const minimumPositionWidth = Math.max(132, Math.ceil(measure(firstInput, positionNames.length ? positionNames : ['Position'], '88') + 98));
-     const preferredPositionWidth = Math.ceil(oldPositionWidth + measure(firstInput, ['88']) - 11);
+     const preferredPositionWidth = Math.ceil(Math.min(oldPositionWidth + measure(firstInput, ['88']) - 11, width * .28));
      widths[6] = 44;
      let widestNumberField = 0;
      for (const {index, input, sums, sample} of numberColumns) {
@@ -3916,7 +3932,7 @@ ${form.elements.fromName.value}`;
         content = Math.max(content, measure(sum, [value], '88. €'));
        }
       }
-      const fieldWidth = Math.ceil(content) + 20;
+      const fieldWidth = Math.ceil(content) + (sums ? 26 : 36);
       widestNumberField = Math.max(widestNumberField, fieldWidth);
       widths[index] = Math.max(widths[index], fieldWidth + 12);
      }
@@ -3927,7 +3943,19 @@ ${form.elements.fromName.value}`;
      const stacked = window.matchMedia('(max-width: 700px)').matches;
      positionTable.classList.toggle('position-table-stacked', stacked);
      positionTable.style.setProperty('--position-card-field-width', widestNumberField + 12 + 'px');
-     if (stacked) { positionTable.style.removeProperty('min-width'); return; }
+     if (stacked) positionTable.style.removeProperty('min-width');
+     const scrollable = !stacked && widths.reduce((sum, track) => sum + track, 0) > width;
+     positionScrollHint.hidden = !scrollable;
+     positionWrap.classList.toggle('position-table-scrollable', scrollable);
+     if (scrollable) {
+      positionWrap.tabIndex = 0;
+      positionWrap.setAttribute('role', 'region');
+      positionWrap.setAttribute('aria-label', 'Kostenpositionen');
+      positionWrap.setAttribute('aria-describedby', positionScrollHint.id);
+     } else {
+      for (const attr of ['tabindex', 'role', 'aria-label', 'aria-describedby']) positionWrap.removeAttribute(attr);
+     }
+     if (stacked) return;
      widths[2] += Math.ceil(spare / 2);
      widths[5] += Math.floor(spare / 2);
      positionTable.style.minWidth = widths.reduce((sum,track)=>sum+track,0)+'px';
@@ -6137,7 +6165,7 @@ ${form.elements.fromName.value}`;
       updateSubtotals();
      }
     } catch { notes.textContent = 'Der gespeicherte Entwurf konnte nicht geladen werden.'; }
-    
+
     renderUnits();
     if(modelBlocked)notes.textContent='Altdaten enthalten einen Konflikt. Originaldaten wurden gesichert; Änderungen sind gesperrt.';
     renderBillingContacts();
@@ -8095,10 +8123,9 @@ ${form.elements.fromName.value}`;
       <p class="muted export-status" role="status"></p>
     </div>`;
     const mailPage=document.createElement('section');mailPage.className='page';mailPage.id='mailkonfiguration';
-    mailPage.innerHTML='<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><div class="field full" data-central><span>Zentraler E-Mail-Versand</span><p class="mini">Standardversand über ImmoCheck.</p><label class="settlement-check-row" data-default-cc-row hidden>CC: Hinterlegte Standardadresse <input type="checkbox" data-default-cc></label><p class="mini" data-default-cc-status role="status" hidden></p></div><div class="field full" data-account><span>Eigenes E-Mail-Konto</span><p data-status role="status"></p><div class="mail-provider-actions"><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect>E-Mail-Konto verbinden</button></div><div class="form-grid" data-smtp-fields hidden><label class="field full">Bestätigte E-Mail-Adresse<input data-smtp-email type="email" readonly></label><div class="field full" data-smtp-custom hidden><div class="form-grid"><label class="field full">SMTP-Server<input data-smtp-host type="text" placeholder="smtp.example.com" maxlength="253" autocapitalize="off" spellcheck="false"></label><label class="field full">Port und Verschlüsselung<select data-smtp-security><option value="587">587 · STARTTLS</option><option value="465">465 · TLS</option></select></label><label class="field full">SMTP-Benutzername<input data-smtp-username type="text" maxlength="254" autocomplete="off" autocapitalize="off" spellcheck="false"></label></div></div><label class="field full">Passwort<input data-smtp-password type="password" autocomplete="new-password" maxlength="1024"></label><p class="mini full">Beim Verbinden wird eine Test-E-Mail ohne Abrechnungsdaten versendet. Das Passwort wird nur verschlüsselt auf dem Server gespeichert.</p></div><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>';
+    mailPage.innerHTML='<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><div class="field full" data-central><strong>Zentraler E-Mail-Versand über ImmoCheck</strong><label class="settlement-check-row" data-default-cc-row hidden>CC: Hinterlegte Standardadresse <input type="checkbox" data-default-cc></label><p class="mini" data-default-cc-status role="status" hidden></p></div><div class="field full" data-account><strong>Eigenes E-Mail-Konto</strong><p data-status role="status"></p><p class="mini" data-google-unavailable hidden>Google / Gmail ist für dieses Konto derzeit nicht freigegeben.</p><div class="mail-provider-actions"><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect>E-Mail-Konto verbinden</button></div><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>';
     let mailGeneration=0,renderedMailContext=null,mailConnecting=null;
     const mailContext=()=>JSON.stringify([window.NICAccess?.user?.id,window.NICAccess?.user?.email,window.NICAccess?.user?.mailReplyTo,mailSettingsAllowed('account'),settlementMailMethodHidden('central'),window.NICSettings?.current?.access?.mailLimits?.allowCopies]);
-    const smtpPreferenceKey=owner=>'nic-settlement-smtp-provider:'+owner;
     function mailSettingsVisible(){return !settlementMailMethodHidden('central')||!settlementMailMethodHidden('account');}
     function mailSettingsAllowed(method){const rules=window.NICSettings?.current?.access?.mail||{};return !settlementMailMethodHidden(method)&&!!window.NICAccess?.user?.id&&rules.module!=='hidden'&&rules[method]!=='hidden'&&settlementAccess('share')==='all';}
     function refreshMailMenu(){
@@ -8111,12 +8138,9 @@ ${form.elements.fromName.value}`;
      const generation=++mailGeneration,owner=window.NICAccess?.user?.id;
      renderedMailContext=mailContext();
      const account=mailPage.querySelector('[data-account]'),central=mailPage.querySelector('[data-central]'),message=mailPage.querySelector('[data-message]'),status=mailPage.querySelector('[data-status]'),provider=mailPage.querySelector('[data-provider]'),connect=mailPage.querySelector('[data-connect]'),disconnect=mailPage.querySelector('[data-disconnect]');
-     const smtpFields=mailPage.querySelector('[data-smtp-fields]'),smtpEmail=mailPage.querySelector('[data-smtp-email]'),smtpPassword=mailPage.querySelector('[data-smtp-password]');
-     const customFields=mailPage.querySelector('[data-smtp-custom]');
-     const smtpHost=customFields.querySelector('[data-smtp-host]'),smtpSecurity=customFields.querySelector('[data-smtp-security]'),smtpUsername=customFields.querySelector('[data-smtp-username]');
-     customFields.hidden=true;smtpHost.value='';smtpSecurity.value='587';smtpUsername.value='';
-     smtpFields.hidden=true;smtpEmail.value='';smtpPassword.value='';provider.disabled=false;provider.onchange=null;
-     central.hidden=settlementMailMethodHidden('central');account.hidden=settlementMailMethodHidden('account');connect.disabled=true;connect.hidden=true;disconnect.hidden=true;provider.replaceChildren();provider.closest('label').hidden=true;status.textContent='';message.textContent='';connect.onclick=null;disconnect.onclick=null;
+     const googleUnavailable=account.querySelector('[data-google-unavailable]');
+     googleUnavailable.hidden=true;
+     central.hidden=settlementMailMethodHidden('central');account.hidden=settlementMailMethodHidden('account');connect.disabled=true;connect.hidden=true;disconnect.hidden=true;provider.replaceChildren();provider.disabled=false;provider.closest('label').hidden=true;status.textContent='';message.textContent='';connect.onclick=null;disconnect.onclick=null;
      const ccRow=central.querySelector('[data-default-cc-row]'),cc=ccRow.querySelector('input'),ccStatus=central.querySelector('[data-default-cc-status]');
      const store=privateSettlementStore;
      ccRow.hidden=!owner||!store||store.owner!==owner||!mailSettingsAllowed('central')||window.NICSettings?.current?.access?.mailLimits?.allowCopies===false;
@@ -8137,12 +8161,10 @@ ${form.elements.fromName.value}`;
       const session=await mail.status();
       const current=()=>generation===mailGeneration&&window.NICAccess?.user?.id===owner&&mailSettingsAllowed('account');
       if(!current())return;if(session.user?.id!==owner||!session.csrf)throw Error('Anmeldung nicht bestätigt.');
-      for(const [key,label] of Object.entries(session.settlementMailOAuthProviders||{}))provider.add(new Option(label,key));
-      const smtpProviders=session.settlementMailSMTPProviders||[];
-      const preferred=sessionStorage.getItem(smtpPreferenceKey(owner));
-      if(Array.from(provider.options).some(option=>option.value===preferred))provider.value=preferred;
-      else if(provider.value==='custom')provider.value=smtpProviders.find(value=>value!=='custom')||'custom';
-      const linked=session.settlementMailOAuthConnection;
+      const providers=settlementOAuthProviders(session);
+      for(const [key,label] of Object.entries(providers))provider.add(new Option(label,key));
+      const linked=settlementOAuthConnection(session,providers);
+      googleUnavailable.hidden=!!linked||Object.hasOwn(providers,'google');
       status.textContent=settlementMailConnectionStatus(linked,provider.options.length);
       provider.closest('label').hidden=!!linked||!provider.options.length;connect.hidden=!!linked||!provider.options.length;connect.disabled=!provider.options.length;disconnect.hidden=!linked;
       const request=async fields=>{
@@ -8151,25 +8173,20 @@ ${form.elements.fromName.value}`;
        if(data.ok!==true)throw Error(data.error||'Die Kontoverbindung konnte nicht geändert werden.');
        return data;
       };
-      const isSmtp=()=>smtpProviders.includes(provider.value);
-      const refreshFields=()=>{
-      smtpPassword.value='';smtpEmail.value=session.user.mailReplyTo||session.user.email||'';
-      smtpFields.hidden=!!linked||!isSmtp();customFields.hidden=smtpFields.hidden||provider.value!=='custom';
-      if(!customFields.hidden&&!smtpUsername.value)smtpUsername.value=smtpEmail.value;
-     };
-      provider.onchange=()=>{sessionStorage.setItem(smtpPreferenceKey(owner),provider.value);refreshFields();};refreshFields();
-      connect.onclick=async()=>{if(mailConnecting?.context===mailContext())return;const operation={context:mailContext()};mailConnecting=operation;connect.disabled=true;provider.disabled=true;status.textContent='Verbindung wird geprüft …';try{
-       if(isSmtp()){
-        if(!smtpPassword.value)throw Error('Bitte das Passwort eingeben.');
-        const fields={action:'smtp-connect',provider:provider.value,email:smtpEmail.value,password:smtpPassword.value};smtpPassword.value='';
-        if(provider.value==='custom'){
-         const host=smtpHost.value.trim(),username=smtpUsername.value.trim(),port=Number(smtpSecurity.value);
-         if(!host||!username)throw Error('Bitte SMTP-Server und Benutzernamen eingeben.');
-         Object.assign(fields,{host,username,port,encryption:port===465?'tls':'starttls'});
-        }
-        await request(fields);if(mailConnecting===operation)mailConnecting=null;if(current())await renderMailSettings();
-       }else{const data=await request({provider:provider.value});if(current())location.assign(data.authorizationUrl);}
-      }catch(error){if(current()){status.textContent=error.message;connect.disabled=false;}}finally{if(mailConnecting===operation)mailConnecting=null;if(current()){provider.disabled=false;smtpPassword.value='';}else if(settings.open&&mailPage.classList.contains('settings-active')&&!mailConnecting&&renderedMailContext!==mailContext())void renderMailSettings();}};
+      connect.onclick=async()=>{
+       if(mailConnecting?.context===mailContext())return;
+       const operation={context:mailContext()};
+       mailConnecting=operation;connect.disabled=true;provider.disabled=true;status.textContent='Verbindung wird geöffnet …';
+       try{
+        const data=await request({provider:provider.value});
+        if(current())location.assign(data.authorizationUrl);
+       }catch(error){if(current()){status.textContent=error.message;connect.disabled=false;}}
+       finally{
+        if(mailConnecting===operation)mailConnecting=null;
+        if(current())provider.disabled=false;
+        else if(settings.open&&mailPage.classList.contains('settings-active')&&!mailConnecting&&renderedMailContext!==mailContext())void renderMailSettings();
+       }
+      };
       disconnect.onclick=async()=>{if(!window.confirm('E-Mail-Kontoverbindung wirklich trennen?'))return;disconnect.disabled=true;try{await request({action:'disconnect'});if(current())await renderMailSettings();}catch(error){status.textContent=error.message;}finally{disconnect.disabled=false;}};
      }catch(error){if(generation===mailGeneration)message.textContent=error.message;}
     }
@@ -8180,7 +8197,7 @@ ${form.elements.fromName.value}`;
     root.append(settings);
     function selectSettings(id) {
       if(id==='mailkonfiguration'&&!mailSettingsVisible())id='einstellungen';
-      if(id==='mailkonfiguration')void renderMailSettings();else {if(!mailConnecting)++mailGeneration;mailPage.querySelector('[data-smtp-password]').value='';}
+      if(id==='mailkonfiguration')void renderMailSettings();else {if(!mailConnecting)++mailGeneration;}
       for (const page of settingsPages) page.classList.toggle('settings-active', page.id === id);
       settingsNavigation.setActive(id);
       settingsBody.scrollTop = 0;
@@ -8188,7 +8205,7 @@ ${form.elements.fromName.value}`;
       else stopLivePreview();
     }
     settings.querySelector('.settings-close').addEventListener('click',()=>settings.close());
-    settings.addEventListener('close',()=>{if(!mailConnecting)++mailGeneration;mailPage.querySelector('[data-smtp-password]').value='';});
+    settings.addEventListener('close',()=>{if(!mailConnecting)++mailGeneration;});
     function sizeSettings(){
      if(!settings.open)return;
      const active=settingsPages.find(page=>page.classList.contains('settings-active'));
@@ -8295,11 +8312,10 @@ ${form.elements.fromName.value}`;
       #mailkonfiguration [data-default-cc-row]{margin-block-start:12px}
       #mailkonfiguration [data-default-cc-row][hidden]{display:none}
       #mailkonfiguration .mail-provider-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;min-width:0}
-      #mailkonfiguration [data-smtp-fields]:not([hidden]){margin-block-start:16px}
       #mailkonfiguration .mail-provider-actions > .field{min-width:0;margin:0}
       #mailkonfiguration .mail-provider-actions select{width:100%;min-width:0;max-width:100%}
       #mailkonfiguration .mail-provider-actions > .btn{min-height:46px;max-width:100%;margin:0;white-space:normal}
-      #mailkonfiguration .mail-provider-actions > [hidden],#mailkonfiguration [data-smtp-fields][hidden],#mailkonfiguration [data-smtp-custom][hidden]{display:none!important}
+      #mailkonfiguration .mail-provider-actions > [hidden]{display:none!important}
       #mailkonfiguration .mail-provider-actions:has(> .field[hidden]){grid-template-columns:minmax(0,1fr)}
       @media(max-width:700px) and (orientation:portrait){
         #mailkonfiguration .mail-provider-actions{grid-template-columns:minmax(0,1fr)}
@@ -8502,7 +8518,8 @@ ${form.elements.fromName.value}`;
       .archive-icon-button svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
       .settlement-archive .a4-page{display:block;width:auto;min-height:0;margin-block:12px;box-shadow:none}
       .settlement-archive .settlement-letter{white-space:pre-line}
-      .settlement-attachment-note:not(:empty){box-sizing:border-box;align-self:stretch;width:100%;margin-block-start:16px;text-align:left}
+      .settlement-attachment-note:not(:empty){box-sizing:border-box;width:min(100%,210mm);margin:16px auto 0;padding-inline:min(calc(100% / 21),10mm);text-align:left}
+      @media screen and (max-width:850px){.preview-overlay > .settlement-attachment-note:not(:empty){padding-inline:18px}}
       .archive-block{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}
       .shell > .page{padding-inline:0;width:100%;max-width:none;box-sizing:border-box}
       .settlement-archive{margin-top:16px;width:100%;max-width:none;box-sizing:border-box}
@@ -8552,7 +8569,17 @@ ${form.elements.fromName.value}`;
       .billing-contact-group > .billing-contact-fields{margin:0}
       .billing-contact-group:nth-child(2) .billing-contact-fields > div:first-child{grid-column:1/-1}
       #abrechnung .wizard-panel[data-panel="2"] .position-table-wrap{overflow:visible;max-height:none;container-type:inline-size}
-      @media(min-width:701px){#abrechnung .wizard-panel[data-panel="2"] .position-table-wrap{overflow-x:auto;max-height:none}}
+      @media(min-width:701px){#abrechnung .wizard-panel[data-panel="2"] .position-table-wrap{overflow-x:auto;max-height:none;min-width:0;max-width:100%}}
+      .position-scroll-hint{margin-block:0 6px}
+      .position-table-scrollable{scroll-padding-inline-end:44px}
+      #abrechnung .position-table-scrollable #unitReviewTable .position-action-cell{
+        position:sticky;inset-inline-end:0;z-index:3;background:var(--nic-settlement-surface)
+      }
+      #abrechnung .position-table-scrollable #unitReviewTable thead .position-action-cell{background:#fff}
+      .position-scroll-hint,#mailkonfiguration :is([data-central],[data-account]) > strong{
+        max-inline-size:none;hyphens:auto;overflow-wrap:break-word;
+      }
+      #mailkonfiguration [data-default-cc-row] input{flex-shrink:0}
       .position-table{min-width:0;table-layout:fixed;--position-euro-width:1.35em}
       .position-table th{white-space:nowrap;font-size:var(--nic-subtext-font-size,14px)}
       .position-table .group-row td{padding:0;background:#fff;border:0;box-shadow:inset 0 0 0 1px var(--nic-border);border-radius:12px;overflow:hidden}
@@ -8593,7 +8620,7 @@ ${form.elements.fromName.value}`;
       #unitReviewTable .position-drop-after td{box-shadow:inset 0 -3px #3279c8}
       .position-suggestions{position:absolute;z-index:21;inset-block-start:calc(100% + 4px);inset-inline-start:0;width:max-content;min-width:min(100%,calc(100cqw - 24px));max-width:calc(100cqw - 24px);max-height:14rem;overflow:auto;box-sizing:border-box;padding:4px;border:1px solid var(--nic-border);border-radius:8px;background:#fff;box-shadow:var(--nic-shadow)}
       .position-suggestions[hidden]{display:none}
-      .position-suggestions [role="option"]{padding:6px 10px;border-radius:4px;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+      .position-suggestions [role="option"]{padding:6px 10px;border-radius:4px;cursor:pointer;white-space:normal;hyphens:auto;overflow-wrap:break-word}
       .position-suggestions [role="option"]:is(:hover,[aria-selected="true"]){background:var(--nic-settlement-surface)}
       .position-note{flex:0 0 auto}
       .position-note-toggle{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;background:transparent;box-shadow:none;color:var(--nic-green);font-size:20px;font-weight:700;line-height:1}
@@ -8601,12 +8628,9 @@ ${form.elements.fromName.value}`;
       .position-note .review-note{position:absolute;z-index:20;top:calc(100% + 6px);left:0;width:23em;box-sizing:border-box;max-width:calc(100cqw - 24px);padding:10px;border:1px solid var(--nic-border);border-radius:8px;background:#fff;box-shadow:var(--nic-shadow);font:inherit}
       .position-note .review-note[hidden]{display:none!important}
       #unitReviewTable .review-confirmation-slot{height:20px;box-sizing:border-box;padding-top:1px;min-width:0}
+      #unitReviewTable .review-position-row td:first-child .review-confirmation-slot{margin-inline-start:29px}
       #unitReviewTable .review-confirmation-slot .confirm-review-field{height:19px;min-height:0;padding-block:0;max-width:100%;box-sizing:border-box;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
       #positionReviewStatus:empty{display:none}
-      #abrechnung #unitReviewTable:not(.position-table-stacked) .position-action-cell{
-        position:sticky;inset-inline-end:0;z-index:3;background:var(--nic-settlement-surface);
-      }
-      #abrechnung #unitReviewTable:not(.position-table-stacked) thead .position-action-cell{background:#fff}
       #unitReviewTable .review-position-row .remove-position{display:inline-flex;align-items:center;justify-content:center;vertical-align:top;width:32px;height:var(--nic-review-field-height);padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--nic-red);font-size:1.3em;line-height:1;cursor:pointer}
       #unitReviewTable .review-position-row .remove-position:is(:hover,:active){border:0;background:transparent;box-shadow:none;transform:none;filter:none}
       .nic-delete-icon{display:inline-block;width:22px;height:22px;vertical-align:middle;flex:none;color:#b42318}
@@ -8627,7 +8651,7 @@ ${form.elements.fromName.value}`;
       #abrechnung .position-table .add-row td{padding-inline:0}
       #abrechnung #positionModeHint[hidden]{display:none!important}
       .position-section-toggle{display:grid;grid-template-columns:var(--position-column-tracks);align-items:center;justify-content:space-between;gap:0;width:100%;border:0;background:transparent;color:inherit;font:inherit;text-align:left;padding:10px 0;cursor:pointer;box-shadow:none}
-      .position-section-toggle .section-summary-title{grid-column:1/3;min-width:0;overflow-wrap:anywhere;padding-inline:9px}
+      .position-section-toggle .section-summary-title{grid-column:1/3;min-width:0;overflow-wrap:break-word;hyphens:auto;padding-inline:9px}
       .position-section-toggle .section-summary-total{grid-column:3}
       .position-section-toggle .section-summary-share{grid-column:6}
       .position-section-toggle :is(.section-summary-total,.section-summary-share){min-width:0;padding-inline:9px;color:var(--nic-ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
