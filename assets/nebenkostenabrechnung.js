@@ -608,6 +608,10 @@ Mit freundlichen Grüßen
     if(notify)settlementNotice(decision==='users'?'Bitte melde dich an, um diese Funktion zu nutzen.':'Diese Funktion ist deaktiviert.');
     return false;
   }
+  function settlementMailConnectionStatus(connected,providerCount){
+   if(connected)return connected.email+(connected.testRecipient?' verbunden. Testversand an '+connected.testRecipient+'.':connected.deliveryReady?' verbunden. Versand freigegeben.':' verbunden. Versand: Prüfen.');
+   return providerCount?'Wähle den Anbieter für dein bestätigtes E-Mail-Konto.':'E-Mail-Anbieter noch nicht eingerichtet.';
+  }
   const settlementPageRule={kontakte:'contacts',objekte:'objects',einheiten:'units',abrechnung:'billing',abrechnungen:'reports'};
   function initialize(root) {
     const detailsPanel = root.querySelector('#abrechnung [data-panel="1"]');
@@ -2733,10 +2737,6 @@ Mit freundlichen Grüßen
      if(redraw)redraw();else if(byId('abrechnungen').classList.contains('active'))renderSettlementList();
     }
     const settlementSending = new Set();
-    function settlementMailConnectionStatus(connected,providerCount){
-     if(connected)return connected.email+(connected.testRecipient?' verbunden. Testversand an '+connected.testRecipient+'.':connected.deliveryReady?' verbunden. Versand freigegeben.':' verbunden. Versand: Prüfen.');
-     return providerCount?'Wähle den Anbieter für dein bestätigtes E-Mail-Konto.':'E-Mail-Anbieter noch nicht eingerichtet.';
-    }
     function settlementMailDialog(record, recipient, user, pdf, updateReplyAddress, modes, unavailableModes, personalReplyReady, oauth) {
      const dialog=document.createElement('dialog');
      dialog.className='card import-assignment-dialog settlement-mail-dialog';

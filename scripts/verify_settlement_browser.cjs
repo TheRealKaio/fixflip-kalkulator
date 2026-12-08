@@ -1367,6 +1367,20 @@ assert.equal(await taxAllocation.isVisible(),true);
 assert.equal(await taxAllocation.inputValue(),'Direktzuordnung');
 assert.equal(await taxAllocation.locator('option:checked').textContent(),'Direktzuordnung');
 assert.equal(await taxAllocation.locator('option[value="Wohneinheit"]').textContent(),'Gleicher Anteil je Einheit');
+await page.evaluate(()=>{
+ const access=window.NICAccess;
+ const user={id:'smtp-fixture',email:'smtp@example.test'};
+ window.NICAccess={...access,user,settlementMail:{status:async()=>({
+  user,csrf:'test-csrf',settlementMailOAuthProviders:{custom:'Anderer SMTP-Anbieter'},settlementMailSMTPProviders:['custom']
+ })}};
+ window.restoreSmtpFixtureAccess=()=>{window.NICAccess=access;delete window.restoreSmtpFixtureAccess;};
+});
+await page.locator('[data-settings-page="mailkonfiguration"]').click();
+const smtpSettings=page.locator('#mailkonfiguration');
+await smtpSettings.getByText('Wähle den Anbieter für dein bestätigtes E-Mail-Konto.',{exact:true}).waitFor();
+await smtpSettings.getByText('SMTP-Server',{exact:true}).waitFor();
+assert.equal(await smtpSettings.locator('[data-smtp-username]').inputValue(),'smtp@example.test');
+await page.evaluate(()=>window.restoreSmtpFixtureAccess());
 await page.getByRole('button',{name:'Einstellungen schließen',exact:true}).click();
 
 await page.locator('[data-page="einheiten"]').click();
