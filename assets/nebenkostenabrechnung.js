@@ -2897,10 +2897,9 @@ ${form.elements.fromName.value}`;
      const store=privateSettlementStore;
      settlementSending.add(record.id);
      try {
-      const api='/api/index.php?r=';
-      const me=await fetch(api+'me',{credentials:'same-origin',cache:'no-store'});
-      const session=await me.json();
-      const user=me.ok&&session.csrf&&session.user?.id?session.user:null;
+      const mail=window.NICAccess.settlementMail;
+      const session=await mail.status();
+      const user=session.csrf&&session.user?.id?session.user:null;
       const owner=store?.owner||user?.id;
       if((store&&user?.id!==owner)||privateSettlementStore!==store)throw Error('Benutzerkonto gewechselt.');
       const modes=[];
@@ -2914,7 +2913,7 @@ ${form.elements.fromName.value}`;
       if(store)await store.flush();
       const pdf=await archivedPdf(current);
       const mailSize=settlementMailSize(pdf.size);
-      const post=(route,body)=>fetch(api+route,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-NIC-Request':'1','X-NIC-CSRF':session.csrf},body:JSON.stringify(body)});
+      const post=(route,body)=>mail.request(route,body,session);
       const saveDelivery=async (sentAt,sentTo,sentBy)=>{
        if(privateSettlementStore!==store)throw Error('Benutzerkonto gewechselt.');
        const entries=JSON.parse(settlementStorage.getItem(archiveKey)||'[]');
@@ -2932,9 +2931,8 @@ ${form.elements.fromName.value}`;
       const message=await settlementMailDialog(current,recipient,user,pdf,async fields=>{
        if(privateSettlementStore!==store||(store&&window.NICAccess?.user?.id!==owner))throw Error('Benutzerkonto gewechselt.');
        if(!permitSettlement('share',false)||settlementMailMethodHidden('central'))throw Error('E-Mail-Versand wurde deaktiviert.');
-       const response=await post('settlement-mail-address',fields);
-       const result=await response.json();
-       if(!response.ok||result.ok!==true)throw Error(result.error||'Die Antwortadresse konnte nicht bestätigt werden.');
+       const result=await post('settlement-mail-address',fields);
+       if(result.ok!==true)throw Error(result.error||'Die Antwortadresse konnte nicht bestätigt werden.');
        return result;
       },modes,unavailableModes,session.settlementMailPersonalReplyReady===true,{
        providers:Object.fromEntries(Object.entries(session.settlementMailOAuthProviders||{}).filter(([key])=>!(session.settlementMailSMTPProviders||[]).includes(key))),
@@ -2942,9 +2940,8 @@ ${form.elements.fromName.value}`;
        async request(fields){
         if(privateSettlementStore!==store||(store&&window.NICAccess?.user?.id!==owner))throw Error('Benutzerkonto gewechselt.');
         if(!permitSettlement('share',false)||settlementMailMethodHidden('account'))throw Error('Kontoverbindung wurde deaktiviert.');
-        const response=await post('settlement-mail-oauth',fields);
-        const result=await response.json();
-        if(!response.ok||result.ok!==true)throw Error(result.error||'Die Kontoverbindung konnte nicht geändert werden.');
+        const result=await post('settlement-mail-oauth',fields);
+        if(result.ok!==true)throw Error(result.error||'Die Kontoverbindung konnte nicht geändert werden.');
         return result;
        }
       });
@@ -2954,10 +2951,9 @@ ${form.elements.fromName.value}`;
       if(largeMailConfirmed&&!window.confirm('Die E-Mail ist voraussichtlich '+mailMB(mailSize)+' groß und überschreitet die empfohlenen 10 MB. Bitte verkleinere die Anlagen, um eine Ablehnung zu vermeiden. Trotzdem versenden?'))return;
       if(privateSettlementStore!==store||(store&&window.NICAccess?.user?.id!==owner))throw Error('Benutzerkonto gewechselt.');
       if(!permitSettlement('share',false)||settlementMailMethodHidden(message.method))throw Error('E-Mail-Versand wurde deaktiviert.');
-      const response=await post('settlement-send',{owner,...message,attempt:crypto.randomUUID(),pdfId:current.pdfId,savedAt:current.savedAt,largeMailConfirmed});
-      const result=await response.json();
+      const result=await post('settlement-send',{owner,...message,attempt:crypto.randomUUID(),pdfId:current.pdfId,savedAt:current.savedAt,largeMailConfirmed});
       const oauthDelivery=message.method==='account';
-      if(!response.ok||(oauthDelivery?result.providerAccepted:result.smtpAccepted)!==true||typeof result.sentAt!=='string')throw Error(result.error||'Der Versand konnte nicht bestätigt werden.');
+      if((oauthDelivery?result.providerAccepted:result.smtpAccepted)!==true||typeof result.sentAt!=='string')throw Error(result.error||'Der Versand konnte nicht bestätigt werden.');
       try { await saveDelivery(result.sentAt,message.recipient,oauthDelivery?'oauth':'smtp'); }
       catch { throw Error('Der Mailserver hat die Abrechnung angenommen. Der Archivstatus konnte nicht bestätigt werden.'); }
       settlementNotice('Die Abrechnung wurde vom Mailserver angenommen.',{persistent:false});
@@ -7762,14 +7758,20 @@ ${form.elements.fromName.value}`;
      if(!owner){message.textContent='Bitte melde dich an, um den E-Mail-Versand einzurichten.';return;}
      if(!mailSettingsAllowed('account')){account.hidden=true;return;}
      try{
-      const response=await fetch('/api/index.php?r=me',{credentials:'same-origin',cache:'no-store'});const session=await response.json();
+      const mail=window.NICAccess.settlementMail;
+      const session=await mail.status();
       const current=()=>generation===mailGeneration&&window.NICAccess?.user?.id===owner&&mailSettingsAllowed('account');
-      if(!current())return;if(!response.ok||session.user?.id!==owner||!session.csrf)throw Error('Anmeldung nicht bestätigt.');
+      if(!current())return;if(session.user?.id!==owner||!session.csrf)throw Error('Anmeldung nicht bestätigt.');
       for(const [key,label] of Object.entries(session.settlementMailOAuthProviders||{}))provider.add(new Option(label,key));
       const linked=session.settlementMailOAuthConnection;
       status.textContent=settlementMailConnectionStatus(linked,provider.options.length);
       provider.closest('label').hidden=!!linked||!provider.options.length;connect.hidden=!!linked||!provider.options.length;connect.disabled=!provider.options.length;disconnect.hidden=!linked;
-      const request=async fields=>{if(!current())throw Error('Berechtigung oder Benutzerkonto geändert.');const result=await fetch('/api/index.php?r=settlement-mail-oauth',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-NIC-Request':'1','X-NIC-CSRF':session.csrf},body:JSON.stringify(fields)});const data=await result.json();if(!result.ok||data.ok!==true)throw Error(data.error||'Kontoverbindung nicht bestätigt.');return data;};
+      const request=async fields=>{
+       if(!current())throw Error('Berechtigung oder Benutzerkonto geändert.');
+       const data=await mail.request('settlement-mail-oauth',fields,session);
+       if(data.ok!==true)throw Error(data.error||'Die Kontoverbindung konnte nicht geändert werden.');
+       return data;
+      };
       const smtpProviders=session.settlementMailSMTPProviders||[];
       const isSmtp=()=>smtpProviders.includes(provider.value);
       const refreshFields=()=>{
