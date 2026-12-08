@@ -610,6 +610,7 @@ if (pdfLibPath) {
  assert.equal(sentRequests,1);
  let oauthDeliveryRequests=0;
  await page.route('http://localhost/api/index.php?r=me',route=>route.fulfill({json:{
+  settlementMailOAuthProviders:{google:'Google / Gmail'},
   settlementMailOAuthConnection:{email:'reply@example.test',provider:'google',deliveryReady:true,testRecipient:'test-receiver@example.test'},
   csrf:'test-csrf',user:{id:'test-owner',email:'owner@example.test',mailReplyTo:'reply@example.test',first_name:'Test',last_name:'Vermieter'}
  }}));
@@ -1426,35 +1427,26 @@ assert.equal(await taxAllocation.locator('option:checked').textContent(),'Direkt
 assert.equal(await taxAllocation.locator('option[value="Wohneinheit"]').textContent(),'Gleicher Anteil je Einheit');
 await page.evaluate(()=>{
  const access=window.NICAccess;
- const user={id:'smtp-fixture',email:'smtp@example.test'};
+ const user={id:'oauth-fixture',email:'account@example.test'};
  window.NICAccess={...access,user,settlementMail:{status:async()=>({
-  user,csrf:'test-csrf',settlementMailOAuthProviders:{custom:'Anderer SMTP-Anbieter',freenet:'Freenet'},settlementMailSMTPProviders:['custom','freenet']
- }),request:async()=>{throw Error('SMTP-Testfehler');}}};
- window.restoreSmtpFixtureAccess=()=>{window.NICAccess=access;delete window.restoreSmtpFixtureAccess;};
+  user,csrf:'test-csrf',settlementMailOAuthProviders:{custom:'Anderer SMTP-Anbieter',freenet:'Freenet',google:'Google / Gmail'},
+  settlementMailOAuthConnection:{provider:'freenet',deliveryReady:true}
+ }),request:async(route,fields)=>{
+  if(route!=='settlement-mail-oauth'||JSON.stringify(fields)!==JSON.stringify({provider:'google'}))throw Error('Unerwartete OAuth-Anfrage');
+  throw Error('OAuth-Testfehler');
+ }}};
+ window.restoreOAuthFixtureAccess=()=>{window.NICAccess=access;delete window.restoreOAuthFixtureAccess;};
 });
 await chooseSection(settingsMenu, 'mailkonfiguration');
-const smtpSettings=page.locator('#mailkonfiguration');
-await smtpSettings.getByText('Wähle den Anbieter für dein bestätigtes E-Mail-Konto.',{exact:true}).waitFor();
-await smtpSettings.getByText('Google / Gmail ist für dieses Konto derzeit nicht freigegeben.',{exact:true}).waitFor();
-assert.equal(await smtpSettings.locator('option[value=google]').count(),0);
-const smtpProvider=smtpSettings.locator('[data-provider]');
-assert.equal(await smtpProvider.inputValue(),'freenet','The configured Freenet profile is chosen before the custom form');
-const smtpPassword=smtpSettings.locator('[data-smtp-password]');
-await smtpPassword.fill('synthetic-password');
-await page.evaluate(()=>window.dispatchEvent(new Event('nic-settings-updated')));
-assert.equal(await smtpProvider.inputValue(),'freenet');
-assert.equal(await smtpPassword.inputValue(),'synthetic-password','A background refresh preserves the in-progress entry');
-await smtpSettings.locator('[data-connect]').click();
-await smtpSettings.getByText('SMTP-Testfehler',{exact:true}).waitFor();
-assert.equal(await smtpProvider.inputValue(),'freenet','A failed SMTP connection preserves the selected provider');
-assert.equal(await smtpPassword.inputValue(),'','Do not retain a submitted password');
-await smtpProvider.selectOption('custom');
-await page.getByRole('button',{name:'Einstellungen schließen',exact:true}).click();
-await page.getByRole('button',{name:'Einstellungen öffnen',exact:true}).click();
-await chooseSection(settingsMenu, 'mailkonfiguration');
-await smtpSettings.getByText('SMTP-Server',{exact:true}).waitFor();
-assert.equal(await smtpSettings.locator('[data-smtp-username]').inputValue(),'smtp@example.test');
-await page.evaluate(()=>window.restoreSmtpFixtureAccess());
+const oauthSettings=page.locator('#mailkonfiguration');
+await oauthSettings.getByText('Wähle den Anbieter für dein bestätigtes E-Mail-Konto.',{exact:true}).waitFor();
+assert.deepEqual(await oauthSettings.locator('[data-provider] option').allTextContents(),['Google / Gmail']);
+assert.equal(await oauthSettings.locator('input[type=password]').count(),0);
+assert.equal(await oauthSettings.locator('[data-google-unavailable]').isVisible(),false);
+await oauthSettings.locator('[data-connect]').click();
+await oauthSettings.getByText('OAuth-Testfehler',{exact:true}).waitFor();
+assert.equal(await oauthSettings.locator('[data-provider]').inputValue(),'google');
+await page.evaluate(()=>window.restoreOAuthFixtureAccess());
 await page.getByRole('button',{name:'Einstellungen schließen',exact:true}).click();
 
 await page.locator('[data-page="einheiten"]').click();

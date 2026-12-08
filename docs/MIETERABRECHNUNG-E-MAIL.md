@@ -71,9 +71,7 @@ Anwendungsgrenzen. Die Kapazität des STRATO-Pakets wurde noch nicht bestätigt.
 - Auswahl und separate Übertragung der Zusatzanlagen, persönliche Einstellungen,
   getrennte Versandarten und administrative Freigaben gehören
   zur weiteren Umsetzung. Für Gmail und Microsoft
-  sind OAuth-Anwendungsregistrierungen und Versandberechtigungen nötig. Für
-  weitere Anbieter sind im Betrieb zugelassene SMTP-Ziele und ein Schlüssel
-  für verschlüsselte Zugangsdaten erforderlich.
+  sind OAuth-Anwendungsregistrierungen und Versandberechtigungen nötig.
 
 
 ## Registrierung bei Google und Microsoft
@@ -152,111 +150,12 @@ kennen bereits nur central/account. Vor Abschluss weitere aktive Quellen,
 Build-Patches, Admin und Tests auf überholte Versandpfade prüfen; nur belegbar
 ungenutzten Code entfernen. Keine pauschale Löschung historischer Daten.
 
-### Noch umzusetzen: SMTP für eigene Konten
+### Eigene Konten
 
-- Google/Gmail und Microsoft/Outlook weiterhin über vorhandenes OAuth.
-  GMX, WEB.DE, freenet, iCloud, Telekom/T-Online, Yahoo, STRATO, IONOS und
-  sonstige zugelassene SMTP-Anbieter unter demselben Konto-Menü integrieren.
-  Pro Anbieter aktuelle offizielle Server-/Authentifizierungsvorgaben prüfen
-  (App-Passwort bevorzugen, OAuth falls vom Anbieter zwingend verlangt).
-- Bestehenden TLS-SMTP-Transport und MIME-/PDF-Logik wiederverwenden.
-  Anbieterprofile zentral definieren; Host/Port/Verfahren nicht aus einem
-  unkontrollierten Client-Request übernehmen. Individuelle Server nur mit
-  Betreiberfreigabe und verifizierten öffentlichen IP-Zielen; Schutz vor SSRF,
-  DNS-Rebinding, internen/privaten/Loopback/Link-local/Metadaten-Zielen und
-  Umgehung durch IPv6; TLS-Peername gegen den freigegebenen Host prüfen.
-  Keine Klartextverbindung oder unsichere Zertifikatsausnahme.
-- Nur bestätigte Absenderadresse des angemeldeten Kontos zulassen. SMTP-
-  Anmeldung plus kontrollierte Absender-/Testversandprüfung vor Speicherung
-  bzw. Versandfreigabe. Kein beliebiges From, keine Postfach-Leserechte.
-  Zugangsdaten ausschließlich serverseitig authentifiziert verschlüsseln,
-  mit separatem geschütztem Schlüssel, an Nutzer/Provider/Adresse binden.
-  Kein Passwort in Browser-Persistenz, URL, Log, Export oder Git.
-- Gemeinsame Kontoverbindungslogik, genau eine aktive Verbindung pro Nutzer,
-  auch beim Wechsel OAuth/SMTP. Bestehende OAuth-Namespace-/Backup-Regeln
-  nicht unkontrolliert ändern. Neue Geheimnis-Namespace(s) ausdrücklich in
-  Backup-Ausschluss, Restore-Neuverbindung, Kontolöschung, Kontowechsel,
-  Trennen, Admin-Sperre und Fremdzugriffstests einbeziehen.
-- Im Einstellungen-Dialog die Anbieterwahl und passende Eingabefelder je
-  Verfahren anbieten; OAuth ohne Passwort; SMTP mit E-Mail-Adresse,
-  ggf. Benutzername/App-Passwort, bei freigegebenen eigenen Servern zusätzliche
-  Felder. Ein gemeinsamer Verbindungs-/Trennstatus; keine leeren Dropdowns,
-  kein aktiver Button ohne konfigurierten Anbieter. Im Archivdialog gemeinsame
-  Einstellungen verwenden, keine zweite unabhängige Kontoverwaltung.
-- Bestehende Versandlimits, PDF-Eigentümer-/Versionsprüfung, CSRF, Rate-Limits,
-  unbekannte Zustellung, Versandprotokoll und serverseitige Admin-Freigaben
-  für beide Transportarten beibehalten; keine Gast-Speicherung, kein Versand
-  bei fehlender Berechtigung. Unterscheide SMTP-Annahme/Providerannahme
-  von tatsächlicher Zustellung. Keine stillen Fallbacks auf einen anderen Absender.
-- Tests: SMTP-Anmeldung und Absenderprüfung, falsches Passwort, fremde Adresse,
-  TLS-/DNS-Fehler, SSRF, fehlende Admin-Freigabe, Nutzer A/B, Gast, Kontolöschung,
-  Sicherung/Restore ohne Credentials, Wechsel zwischen Transporten,
-  PDF-Anhang/CC/BCC, Limits, unklarer Versand, Rücknahme und Mobilansicht.
-
-### Übergabe an Work: Abnahme und Freischaltung
-
-Ausgangspunkt ist develop; main bleibt bis zur erfolgreichen Abnahme unverändert.
-Dieser Vorbereitungsschritt korrigiert die bestehende Statusanzeige und
-reduziert doppelte Statuslogik. Er implementiert noch keine persönlichen
-SMTP-Konten. Vor Freigabe den tatsächlichen Branchstand erneut prüfen.
-
-1. Vorhandene OAuth-Implementierung, SMTP-Transport, UI-Standards,
-   DATENSICHERUNG.md und STRATO-Deployment-Regeln weiterverwenden.
-2. SMTP-Kontoerweiterung vollständig implementieren und automatisiert testen.
-3. Über Cloud-Browser Google Cloud und Microsoft Entra registrieren,
-   benötigte Senderechte einrichten, Callback exakt anhand der vorhandenen
-   Route und geschützten Test-/Live-URLs prüfen. Secrets nur in geschützter
-   STRATO-Konfiguration hinterlegen. Keine Zugangsdaten im Repo.
-4. Isoliertes HTTPS-Testbackend bereitstellen; zentrale und eigene SMTP-
-   Konten sowie OAuth mit synthetischen Abrechnungen und echten, genehmigten
-   Testempfängern testen. Providerlimits, Tokenrotation, Kontentrennung,
-   Admin-Freigaben, Disconnect und Wiederherstellung verifizieren.
-   Anbieter ohne bestandene Abnahme bleiben gesperrt (delivery_ready=false).
-5. CI und geschützte Vorschau gemäß AGENTS.md prüfen, danach einen gemeinsamen
-   abschließenden Implementierungscommit erstellen, develop nach main
-   überführen und atomar auf LIVE ausliefern; öffentliche Funktionskontrolle
-   und Rückweg nachweisen. Nur bestätigte Ergebnisse als erledigt melden.
-6. Nutzer nur bei notwendiger persönlicher Anmeldung, Identitätsbestätigung,
-   fehlender Berechtigung oder fehlendem genehmigtem Testkonto einbeziehen.
-
-Bestehende Dokumentation früherer Implementierungsstände ist historisch zu
-lesen; dieser Folgeauftrag ist die aktuelle Produktentscheidung.
-
-## Implementierungsstand: persönliche SMTP-Grundlage
-
-Der nächste Vorbereitungsschritt ergänzt den bestehenden TLS-Transport um operatorseitig zugelassene SMTP-Profile, einen separaten AES-256-GCM-Schlüssel mit Bindung an Nutzer, Anbieter und bestätigte Adresse sowie öffentliches DNS/IP-Pinning bei persönlichen SMTP-Verbindungen. Die zentrale SMTP-Konfiguration bleibt unverändert. Die Konfigurationsvorlage enthält keine realen Zugangsdaten und keine aktivierten Anbieter. Synthetische Tests prüfen Profilfreigaben, verschlüsselte Zugangsdaten, manipulierte Grants und gesperrte IP-Bereiche.
-
-Noch nicht angeschlossen: persönliche SMTP-Verbindungsroute mit bestätigtem Testversand, Speicherung im geschützten gemeinsamen Kontonamespace, gemeinsame UI, Versanddispatch, Backup-/Restore- und Kontolösch-Roundtrips sowie externe Anbieterabnahme. Die Hilfsfunktionen sind deshalb noch nicht öffentlich erreichbar; keine Anbieterfreigabe. Vor Anschluss offizielle Anbietervorgaben prüfen und den vollständigen Folgeauftrag oben abschließen. Für LIVE ist neben dem Frontend-Release auch eine separat geprüfte Backend-Auslieferung erforderlich; der normale STRATO-Publisher ändert das Backend nicht.
-
-## Anschluss persönlicher SMTP-Konten
-
-Persönliche SMTP-Konten verwenden den bestehenden geschützten Kontonamespace und denselben serverseitigen Versandpfad. Die Verbindung erfolgt ausschließlich in der E-Mail-Konfiguration, mit bestätigter Adresse und App-Passwort, einem kontrollierten SMTP-Testversand ohne Abrechnungsdaten und anschließender verschlüsselter Speicherung. Ein Anbieter muss explizit konfiguriert sein und eine freigegebene Test- oder Versandpolicy haben. Der Versanddialog verwendet dieselbe Verbindung; der vorhandene API-Vertrag `providerAccepted` für eigene Konten bleibt bestehen. Kein zentraler Fallback bei Fehlern. Die reale Anbieterabnahme, vollständige Integrationstests einschließlich Backend-Staging und externe Registrierung stehen weiterhin aus.
-
-## Anbieterprofile und Betreiber-Abnahme (07.12.2026)
-
-Die Konfigurationsvorlage enthält acht deaktivierte SMTP-Profile. Serverdaten anhand der offiziellen Anbieterhilfen vorbereitet; tatsächliche AUTH-LOGIN-Unterstützung, App-Passwort, vollständiger Benutzername und Erreichbarkeit aus STRATO je Testkonto bestätigen. Apple und Yahoo: Port-/Authentifizierungsdetails vor Aktivierung nochmals direkt in der Anbieterhilfe bestätigen. Keine Zugangsdaten oder Freigaben im Repository.
-
-| Anbieter | SMTP | Port | Transport | Offizielle Hilfe |
-|---|---|---|---|---|
-| GMX | mail.gmx.net | 587 | starttls | https://hilfe.gmx.net/pop-imap/imap/imap-serverdaten.html |
-| WEB.DE | smtp.web.de | 587 | starttls | https://hilfe.web.de/pop-imap/imap/imap-serverdaten.html |
-| freenet | mx.freenet.de | 587 | starttls | https://kundenservice.freenet.de/faq/e-mail-client-mail/einstellungen-serverdaten-fuer-alle-e-mail-programme/ |
-| Apple / iCloud | smtp.mail.me.com | 587 | starttls | https://support.apple.com/de-de/102525 |
-| Telekom / T-Online | securesmtp.t-online.de | 465 | tls | https://www.telekom.de/hilfe/apps-dienste/e-mail/posteingang-postausgang-server |
-| Yahoo | smtp.mail.yahoo.com | 465 | tls | https://help.yahoo.com/kb/SLN4075.html |
-| STRATO | smtp.strato.de | 465 | tls | https://www.strato.de/faq/mail/e-mailserver-adressen-ports-ssl-tls/ |
-| IONOS | smtp.ionos.de | 465 | tls | https://www.ionos.de/hilfe/e-mail/allgemeine-themen/serverinformationen-fuer-imap-pop3-und-smtp/ |
-
-### Freigabereihenfolge
-
-1. Geschützte HTTPS-Testumgebung mit separater Datenbank, synthetischen Konten, separater Konfiguration und echten Rückrufpfaden bereitstellen. Keine OAuth-Tests über die öffentliche Vorschau mit produktiven Nutzerdaten.
-2. Google Cloud und Entra Web-Apps anlegen, delegierte Rechte wie oben beschrieben, getrennte Test-/Produktionsregistrierungen. Keine Secrets in Git oder Chat eingeben.
-3. Je SMTP-Anbieter genehmigtes Testkonto und Testempfänger vorgeben. Separaten Credential-Key auf dem Server erzeugen. Nur das jeweilige Testkonto per enabled/test_account/test_recipient zulassen, delivery_ready=false beibehalten.
-4. Zentrale und eigene Konten mit synthetischen PDF-Abrechnungen prüfen, inklusive falscher Anmeldedaten, Trennen, erneuter Anmeldung, Nutzerisolation, Backup/Restore, Kontolöschung, Token-Erneuerung, Admin-Sperren, Limits und unklarer SMTP-Annahme. Erfolgreicher Frontend-Testupload beweist keine Backend- oder Providerabnahme.
-5. Erst nach dokumentierter Abnahme Backend und Frontend nach AGENTS.md/STRATO-Regeln veröffentlichen, Anbieter einzeln freischalten und öffentlichen Funktionscheck durchführen. Keine Freigabe ungetesteter Anbieter.
+Eigene E-Mail-Konten verwenden die freigegebenen OAuth-Anbieter Google und Microsoft. Die Anmeldedaten werden beim jeweiligen Anbieter eingegeben.
 
 ## Kontrollierter Testbetrieb auf bestehender STRATO-Datenbank
 
-Betreiberentscheidung: bestehende Datenbank, ausschließlich synthetische Testkonten und Abrechnungen. Dies ist ein Produktionsbackend-Pilot, keine isolierte Testumgebung. Die neue serverseitige Policy `settlement_mail_account_mode` ist standardmäßig `pilot`, auch wenn der Eintrag in einer älteren config.php fehlt. `settlement_mail_pilot_owners` enthält ausschließlich explizit genehmigte interne Testnutzer-IDs. Ein Anbieter muss zusätzlich die bestätigte Test-Absenderadresse und einen festen `test_recipient` enthalten. Selbst `delivery_ready=true` hebt im Pilotmodus die Empfängerbeschränkung nicht auf. Die Policy gilt bei Anbieteranzeige, Verbindungsstart, OAuth-Rückruf, SMTP-Verbindung und Abrechnungsversand. CC/BCC bleiben im Testversand ausgeschlossen. Erst nach dokumentierter Abnahme bewusst auf `released` umstellen und Anbieter einzeln freigeben. Der zentrale Versand bleibt unverändert. Keine tatsächlichen Kundendaten in Pilotkonten verwenden.
+Betreiberentscheidung: bestehende Datenbank, ausschließlich synthetische Testkonten und Abrechnungen. Dies ist ein Produktionsbackend-Pilot, keine isolierte Testumgebung. Die neue serverseitige Policy `settlement_mail_account_mode` ist standardmäßig `pilot`, auch wenn der Eintrag in einer älteren config.php fehlt. `settlement_mail_pilot_owners` enthält ausschließlich explizit genehmigte interne Testnutzer-IDs. Ein Anbieter muss zusätzlich die bestätigte Test-Absenderadresse und einen festen `test_recipient` enthalten. Selbst `delivery_ready=true` hebt im Pilotmodus die Empfängerbeschränkung nicht auf. Die Policy gilt bei Anbieteranzeige, Verbindungsstart, OAuth-Rückruf und Abrechnungsversand. CC/BCC bleiben im Testversand ausgeschlossen. Erst nach dokumentierter Abnahme bewusst auf `released` umstellen und Anbieter einzeln freigeben. Der zentrale Versand bleibt unverändert. Keine tatsächlichen Kundendaten in Pilotkonten verwenden.
 
 Vor Backend-Auslieferung: aktuelle Datenbanksicherung erstellen und Wiederherstellbarkeit bestätigen; vorhandenen Backend-Workflow auf main ausschließlich mit erfolgreicher identischer develop-Vorschau und bestätigter Sicherung starten. Private config.php bleibt unangetastet. Anschließend Frontend-Release gemäß STRATO-Deployment-Regeln, Anmelde-/Speicherprüfung, dann kontrollierte Anbieterregistrierung und geschützte Konfiguration. Noch keine Testnutzer oder Provider-Secrets provisioniert. Kein LIVE-Versandtest durchgeführt.
