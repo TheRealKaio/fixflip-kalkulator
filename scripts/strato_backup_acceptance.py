@@ -39,17 +39,15 @@ try{
  $probe=$private.'/SUFFIX';
  require $probe.'/app.php';
  if(ALLOW_FREENET_TRANSPORT_TEST&&($_GET['freenetTransportProbe']??'')==='1'){
-  $result=['freenetTransportProbe'=>true,'ports'=>[]];
+  $family=($_GET['family']??'')==='6'?6:4;
+  $result=['freenetTransportProbe'=>true,'family'=>$family,'ports'=>[]];
   $host='mx.freenet.de';
-  try{$ip=nic_personal_smtp_pin($host);}
-  catch(Throwable $e){
-   $reason=match($e->getMessage()){
-    'SMTP host unavailable.'=>'dns-unavailable',
-    'SMTP destination prohibited.'=>'dns-address-rejected',
-    default=>'dns-error',
-   };
-   echo json_encode($result+['stage'=>$reason,'globalRangeFilter'=>defined('FILTER_FLAG_GLOBAL_RANGE')]);exit;
-  }
+  $records=@dns_get_record($host,$family===6?DNS_AAAA:DNS_A);
+  if(!is_array($records)){echo json_encode($result+['stage'=>'dns-unavailable']);exit;}
+  $addresses=array_values(array_filter(array_column($records,$family===6?'ipv6':'ip'),'nic_personal_smtp_public_ip'));
+  if(!$addresses){echo json_encode($result+['stage'=>'no-public-address']);exit;}
+  $result['publicAddresses']=count($addresses);
+  $ip=$addresses[0];
   $destination=str_contains($ip,':')?'['.$ip.']':$ip;
   foreach([465,587] as $port){
    $context=stream_context_create(['ssl'=>['verify_peer'=>true,'verify_peer_name'=>true,'peer_name'=>$host,'allow_self_signed'=>false]]);
@@ -193,11 +191,14 @@ try{
                         print('Schema prerequisites still missing; production restore not approved.',flush=True)
                         raise CheckError('Database schema not complete.')
             if freenet_transport_test:
-                status, _, body, _ = origin_request(WWW, next(iter(ips)), '/api/'+suffix+'.php?freenetTransportProbe=1', 'GET', preview_token=secret)
-                result = json.loads(body)
-                if status != 200 or result.get('freenetTransportProbe') is not True:
-                    raise CheckError('The protected Freenet transport probe did not return its marker.')
-                print('Freenet transport probe: '+json.dumps(result,ensure_ascii=False),flush=True)
+                for family in (4, 6):
+                    status, _, body, _ = origin_request(
+                        WWW, next(iter(ips)), f'/api/{suffix}.php?freenetTransportProbe=1&family={family}',
+                        'GET', preview_token=secret)
+                    result = json.loads(body)
+                    if status != 200 or result.get('freenetTransportProbe') is not True:
+                        raise CheckError('The protected Freenet transport probe did not return its marker.')
+                    print('Freenet transport probe: '+json.dumps(result,ensure_ascii=False),flush=True)
             if envelope_test:
                 status, _, body, _ = origin_request(WWW, next(iter(ips)), '/api/'+suffix+'.php?smtpEnvelopeProbe=1', 'GET', preview_token=secret)
                 result=json.loads(body)
