@@ -982,9 +982,12 @@ try {
  await roundtripPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')
   ? {contentType:'text/javascript; charset=utf-8',body:source}
   : {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
- await roundtripPage.addInitScript(()=>localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({
-  modelVersion:2,objects:[],units:[],leases:[],contacts:[],fields:{wizardYear:'2030'},rows:[]
- })));
+ await roundtripPage.addInitScript(()=>{
+  const key='nic-settlement-draft-v1';
+  if(localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify({
+   modelVersion:2,objects:[],units:[],leases:[],contacts:[],fields:{wizardYear:'2030'},rows:[]
+  }));
+ });
  await roundtripPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  const draft=()=>roundtripPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
  const upload=roundtripPage.locator('#wegUploadInput');
@@ -1017,6 +1020,9 @@ try {
   localStorage.setItem(key,JSON.stringify(state));
  });
  await roundtripPage.reload();
+ const modified=await draft();
+ assert.equal(modified.objects[0].fields.propertyStreet,'Teststraße 987','Reload must preserve changed local street for conflict test');
+ assert.equal(modified.objects[0].fields.propertyCity,'Teststadt unverändert','Reload must preserve changed local city for conflict test');
  await upload.setInputFiles(file);
  await apply.waitFor();
  const street=roundtripPage.getByRole('checkbox',{name:/Objekt .* Straße übernehmen/});
