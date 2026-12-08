@@ -25,7 +25,7 @@ await page.addInitScript(()=>{
  }]));
  const contact=(role,name)=>[role,name,'Test','',name.toLowerCase()+'@example.test','','','','','','',''];
  localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({
- modelVersion:2,objects:[{id:'o',fields:{propertyName:'Testobjekt',propertyUnits:'1'},allocationMapping:{'umlagefaehig|warmwasseraufbereitung':'Wohnfläche'},timeMapping:{'umlagefaehig|warmwasseraufbereitung':'review'}}],
+ modelVersion:2,objects:[{id:'o',fields:{propertyName:'Testobjekt',propertyUnits:'1',propertyStreet:'Musterstraße 12',propertyCity:'Musterstadt'},allocationMapping:{'umlagefaehig|warmwasseraufbereitung':'Wohnfläche'},timeMapping:{'umlagefaehig|warmwasseraufbereitung':'review'}}],
  units:[{id:'u',objectId:'o',name:'1',objectArea:'78,50',share:'125,50'}],
  leases:[{id:'a',unitId:'u',tenantId:'0',start:'2024-01-01',end:'2024-02-29',periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'10',heatingCosts:'5'}]},{id:'b',unitId:'u',tenantId:'1',start:'2024-04-01',end:'',periods:[{validFrom:'2024-04-01',coldRent:'600',operatingCosts:'20',heatingCosts:'10'}]}],
  fields:{objectName:'Testobjekt',reviewUnit:'1',wizardYear:'2024',wizardFrom:'2024-01-01',wizardTo:'2024-12-31',billingLandlord:'2'},
@@ -982,9 +982,12 @@ try {
  await roundtripPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')
   ? {contentType:'text/javascript; charset=utf-8',body:source}
   : {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
- await roundtripPage.addInitScript(()=>localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({
-  modelVersion:2,objects:[],units:[],leases:[],contacts:[],fields:{wizardYear:'2030'},rows:[]
- })));
+ await roundtripPage.addInitScript(()=>{
+  const key='nic-settlement-draft-v1';
+  if(localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify({
+   modelVersion:2,objects:[],units:[],leases:[],contacts:[],fields:{wizardYear:'2030'},rows:[]
+  }));
+ });
  await roundtripPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  const draft=()=>roundtripPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
  const upload=roundtripPage.locator('#wegUploadInput');
@@ -993,22 +996,50 @@ try {
  await roundtripPage.getByText('Keine gültige XLSX-Datei.').waitFor();
  assert.equal((await draft()).fields.wizardYear,'2030');
  await upload.setInputFiles(file);
- const apply=roundtripPage.getByRole('button',{name:'Stammdaten übernehmen'});
+ const apply=roundtripPage.getByRole('button',{name:/^Auswahl übernehmen/});
  await apply.waitFor();
  assert.equal((await draft()).objects.length,0);
  await roundtripPage.getByRole('button',{name:'Abbrechen',exact:true}).filter({visible:true}).click();
  assert.equal((await draft()).objects.length,0);
  await upload.setInputFiles(file);
  await apply.click();
- await roundtripPage.getByText(/neue Stammdatensätze übernommen/).waitFor();
+ await roundtripPage.getByText(/neue Datensätze · 0 Felder aktualisiert/).waitFor();
  const imported=await draft();
  const {objects,units,leases,contacts,fields}=imported;
  assert.deepEqual({objects,units,leases,contacts},masterSnapshot);
  assert.equal(fields.wizardYear,'2030');
  await upload.setInputFiles(file);
  await apply.click();
- await roundtripPage.getByText('Alle Stammdaten sind bereits vorhanden.').waitFor();
+ await roundtripPage.getByText('Keine Änderungen ausgewählt.').waitFor();
  assert.deepEqual(await draft(),imported);
+ // Compare changed local fields with the original workbook, then select only one.
+ await roundtripPage.evaluate(()=>{
+  const key='nic-settlement-draft-v1',state=JSON.parse(localStorage.getItem(key));
+  state.objects[0].fields.propertyCity='Teststadt unverändert';
+  state.objects[0].fields.propertyStreet='Teststraße 987';
+  localStorage.setItem(key,JSON.stringify(state));
+ });
+ await roundtripPage.reload();
+ const modified=await draft();
+ assert.equal(modified.objects[0].fields.propertyStreet,'Teststraße 987','Reload must preserve changed local street for conflict test');
+ assert.equal(modified.objects[0].fields.propertyCity,'Teststadt unverändert','Reload must preserve changed local city for conflict test');
+ await upload.setInputFiles(file);
+ await apply.waitFor();
+ const street=roundtripPage.getByRole('checkbox',{name:/Objekt .* Straße übernehmen/});
+ const city=roundtripPage.getByRole('checkbox',{name:/Objekt .* Ort übernehmen/});
+ await street.waitFor();await city.waitFor();
+ assert.equal(await street.isChecked(),false);
+ assert.equal(await city.isChecked(),false);
+ await street.check();
+ assert.equal(await apply.textContent(),'Auswahl übernehmen (1)');
+ await apply.click();
+ await roundtripPage.getByText(/1 Felder aktualisiert/).waitFor();
+ const updated=await draft();
+ assert.equal(updated.objects[0].fields.propertyStreet,masterSnapshot.objects[0].fields.propertyStreet);
+ assert.equal(updated.objects[0].fields.propertyCity,'Teststadt unverändert');
+ assert.equal(updated.objects[0].id,masterSnapshot.objects[0].id);
+ assert.deepEqual(updated.units,masterSnapshot.units);
+ assert.deepEqual(updated.leases,masterSnapshot.leases);
 } finally { await roundtripPage.close(); }
 const [exportDownload]=await Promise.all([page.waitForEvent('download'),settings.locator('[data-export="archive"]').click()]);
 assert.equal(exportDownload.suggestedFilename(),'ImmoCheck_Mieterabrechnungsdaten.xlsx');

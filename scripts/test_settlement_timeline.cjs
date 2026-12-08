@@ -172,14 +172,17 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
 (async()=>{
  const start=source.indexOf('  function createPrivateSettlementStore('),end=source.indexOf('  let privateSettlementStore=',start);
  const create=vm.runInNewContext(source.slice(start,end)+';createPrivateSettlementStore');
- const calls=[];let revision=0;let fail=false;
- const transport=async(ns,payload,rev,owner)=>{assert.equal(owner,'owner-a');assert.equal(ns,'settlement-state');if(payload===undefined)return {payload:null,revision:0};calls.push([rev,JSON.parse(JSON.stringify(payload))]);if(fail)throw Error('offline');assert.equal(rev,revision);return {ok:true,revision:++revision};};
+ const calls=[];let revision=0;let fail=false;let persisted=null;let loseAck=false;
+ const transport=async(ns,payload,rev,owner)=>{assert.equal(owner,'owner-a');assert.equal(ns,'settlement-state');if(payload===undefined)return {payload:persisted,revision};calls.push([rev,JSON.parse(JSON.stringify(payload))]);if(fail)throw Error('offline');assert.equal(rev,revision);persisted=JSON.parse(JSON.stringify(payload));revision++;if(loseAck)throw Error('offline');return {ok:true,revision};};
  const states=[];const store=create(transport,'owner-a',state=>states.push(state));
  await store.load();assert.equal(store.getItem('guest'),null);
  store.setItem('draft','one');store.setItem('draft','two');await store.flush();
  assert.equal(store.getItem('draft'),'two');assert.equal(calls.at(-1)[1].values.draft,'two');assert.equal(store.unsaved,false);
  fail=true;store.setItem('draft','three');await assert.rejects(store.flush(),/offline/);assert.equal(store.unsaved,true);assert.equal(states.at(-1),'error');
- fail=false;await store.flush();assert.equal(store.unsaved,false);store.close();assert.throws(()=>store.getItem('draft'),/Benutzerkonto/);
+ fail=false;await store.flush();assert.equal(store.unsaved,false);
+ loseAck=true;store.setItem('draft','four');await assert.rejects(store.flush(),/offline/);const writes=calls.length;loseAck=false;await store.flush();assert.equal(calls.length,writes);assert.equal(store.unsaved,false);
+ loseAck=true;store.setItem('draft','five');await assert.rejects(store.flush(),/offline/);loseAck=false;store.setItem('draft','six');await store.flush();assert.equal(persisted.values.draft,'six');
+ fail=true;store.setItem('draft','seven');await assert.rejects(store.flush(),/offline/);fail=false;revision++;persisted={values:{draft:'other device'}};await assert.rejects(store.flush(),/Speicherkonflikt/);assert.equal(store.getItem('draft'),'seven');assert.equal(persisted.values.draft,'other device');store.close();assert.throws(()=>store.getItem('draft'),/Benutzerkonto/);
  console.log('Private settlement state: owner binding, serialized revisions, retry, and closed-account isolation passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 
@@ -198,7 +201,7 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  const confirm=vm.runInNewContext(section('  async function confirmSettlementStorage(', '  function renderStorageStatus(')+';confirmSettlementStorage');
  let revision=0, release, fail=false, persisted=null;
  const transport=async(ns,payload,rev)=>{
-  if(payload===undefined)return {revision:0,payload:null};
+  if(payload===undefined)return {revision,payload:persisted};
   await new Promise(resolve=>{release=resolve;});
   if(fail)throw Error('offline');
   assert.equal(rev,revision);persisted=payload;return {ok:true,revision:++revision};
@@ -214,7 +217,7 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  const failed=confirm(store,'a',()=>store,()=> 'a');
  release();await assert.rejects(failed,/offline/);
  assert.equal(store.unsaved,true);assert.equal(persisted.values.archive,'new');
- fail=false;const retry=confirm(store,'a',()=>store,()=> 'a');release();await retry;
+ fail=false;release=null;const retry=confirm(store,'a',()=>store,()=> 'a');while(!release)await Promise.resolve();release();await retry;
  assert.equal(persisted.values.archive,'next');
  await assert.rejects(confirm(store,'a',()=>store,()=> 'b'),/Benutzerkonto/);
  const flow=section('    async function showYearlyPreview(', '    previewModes.append');

@@ -193,18 +193,29 @@ function nic_send_message(array $smtp, string $to, string $subject, string $body
     $starttls = $smtp['encryption'] === 'starttls' && (int)$smtp['port'] === 587;
     if (!$implicit && !$starttls) throw new RuntimeException('SMTP TLS required');
     $ctx = stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'peer_name' => $smtp['host'], 'allow_self_signed' => false]]);
+    $deadline=microtime(true)+45;
+    $phase='dns';
     $destination=$smtp['host'];
     if(($smtp['personal_account']??false)===true){
         $ip=nic_personal_smtp_pin($destination);
         $destination=str_contains($ip,':')?'['.$ip.']':$ip;
     }
-    $socket = stream_socket_client(($implicit ? 'tls://' : 'tcp://') . $destination . ':' . $smtp['port'], $errno, $errstr, 15, STREAM_CLIENT_CONNECT, $ctx);
+    $phase='connect';
+    if(microtime(true)>=$deadline)throw new RuntimeException('SMTP timeout: dns');
+    $socket = @stream_socket_client(($implicit ? 'tls://' : 'tcp://') . $destination . ':' . $smtp['port'], $errno, $errstr, min(15,max(0.001,$deadline-microtime(true))), STREAM_CLIENT_CONNECT, $ctx);
     if (!$socket) throw new RuntimeException('SMTP unavailable');
-    stream_set_timeout($socket, 15);
-    $read = function (array $allowed) use ($socket): void {
+    $setTimeout=function()use($socket,$deadline,&$phase):void{
+        $remaining=min(15,$deadline-microtime(true));
+        if($remaining<=0)throw new RuntimeException('SMTP timeout: '.$phase);
+        $seconds=(int)$remaining;
+        stream_set_timeout($socket,$seconds,(int)(($remaining-$seconds)*1000000));
+    };
+    $read = function (array $allowed) use ($socket,$setTimeout,&$phase): void {
         $lines = 0;
         do {
+            $setTimeout();
             $line = fgets($socket, 4096);
+            if(stream_get_meta_data($socket)['timed_out'])throw new RuntimeException('SMTP timeout: '.$phase);
             if ($line === false || ++$lines > 100) throw new RuntimeException('SMTP response');
             if (!preg_match('/\A[2-5][0-9]{2}[ -]/',$line)) throw new RuntimeException('Invalid SMTP response');
             $status = (int)substr($line, 0, 3);
@@ -213,33 +224,35 @@ function nic_send_message(array $smtp, string $to, string $subject, string $body
         if ($status>=400) throw NicSmtpRejected::fromReply($status,$line);
         if (!in_array($status, $allowed, true)) throw new RuntimeException('Unexpected SMTP response');
     };
-    $write = function (string $data) use ($socket): void {
+    $write = function (string $data) use ($socket,$setTimeout,&$phase): void {
         $offset = 0;
         while ($offset < strlen($data)) {
+            $setTimeout();
             $n = fwrite($socket, substr($data, $offset));
+            if(stream_get_meta_data($socket)['timed_out'])throw new RuntimeException('SMTP timeout: '.$phase);
             if (!$n) throw new RuntimeException('SMTP write');
             $offset += $n;
         }
     };
     $command = function (string $line, array $allowed) use ($write, $read): void { $write($line . "\r\n"); $read($allowed); };
     try {
-        $read([220]); $command('EHLO immocheck.local', [250]);
+        $phase='greeting';$read([220]); $command('EHLO immocheck.local', [250]);
         if ($starttls) {
-            $command('STARTTLS', [220]);
+            $phase='starttls';$command('STARTTLS', [220]);$setTimeout();
             if (stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT) !== true) throw new RuntimeException('SMTP TLS');
             $command('EHLO immocheck.local', [250]);
         }
-        $command('AUTH LOGIN', [334]);
+        $phase='auth';$command('AUTH LOGIN', [334]);
         $command(base64_encode($smtp['user']), [334]);
         $command(base64_encode($smtp['password']), [235]);
-        $command('MAIL FROM:<' . $smtp['from'] . '>', [250]);
+        $phase='envelope';$command('MAIL FROM:<' . $smtp['from'] . '>', [250]);
         foreach ($payload['recipients'] as $recipient) $command('RCPT TO:'.nic_mailbox($recipient),[250,251]);
         if ($envelopeOnly) {
             $command('RSET', [250]);
             try { $command('QUIT', [221]); } catch (Throwable $ignored) {}
             return;
         }
-        $command('DATA', [354]);
+        $phase='data';$command('DATA', [354]);
         try { $command($payload['message']."\r\n.",[250]); }
         catch (NicSmtpRejected $e) { throw new NicSmtpRejected('SMTP DATA rejected',$e->getCode(),$e->enhancedStatus,$e->category,$e); }
         catch (Throwable $e) { throw new NicSmtpOutcomeUnknown('SMTP acceptance unknown',0,$e); }
