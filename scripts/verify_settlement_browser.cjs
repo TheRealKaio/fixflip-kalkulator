@@ -1371,13 +1371,28 @@ await page.evaluate(()=>{
  const access=window.NICAccess;
  const user={id:'smtp-fixture',email:'smtp@example.test'};
  window.NICAccess={...access,user,settlementMail:{status:async()=>({
-  user,csrf:'test-csrf',settlementMailOAuthProviders:{custom:'Anderer SMTP-Anbieter'},settlementMailSMTPProviders:['custom']
- })}};
+  user,csrf:'test-csrf',settlementMailOAuthProviders:{custom:'Anderer SMTP-Anbieter',freenet:'Freenet'},settlementMailSMTPProviders:['custom','freenet']
+ }),request:async()=>{throw Error('SMTP-Testfehler');}}};
  window.restoreSmtpFixtureAccess=()=>{window.NICAccess=access;delete window.restoreSmtpFixtureAccess;};
 });
 await page.locator('[data-settings-page="mailkonfiguration"]').click();
 const smtpSettings=page.locator('#mailkonfiguration');
 await smtpSettings.getByText('Wähle den Anbieter für dein bestätigtes E-Mail-Konto.',{exact:true}).waitFor();
+const smtpProvider=smtpSettings.locator('[data-provider]');
+assert.equal(await smtpProvider.inputValue(),'freenet','The configured Freenet profile is chosen before the custom form');
+const smtpPassword=smtpSettings.locator('[data-smtp-password]');
+await smtpPassword.fill('synthetic-password');
+await page.evaluate(()=>window.dispatchEvent(new Event('nic-settings-updated')));
+assert.equal(await smtpProvider.inputValue(),'freenet');
+assert.equal(await smtpPassword.inputValue(),'synthetic-password','A background refresh preserves the in-progress entry');
+await smtpSettings.locator('[data-connect]').click();
+await smtpSettings.getByText('SMTP-Testfehler',{exact:true}).waitFor();
+assert.equal(await smtpProvider.inputValue(),'freenet','A failed SMTP connection preserves the selected provider');
+assert.equal(await smtpPassword.inputValue(),'','Do not retain a submitted password');
+await smtpProvider.selectOption('custom');
+await page.getByRole('button',{name:'Einstellungen schließen',exact:true}).click();
+await page.getByRole('button',{name:'Einstellungen öffnen',exact:true}).click();
+await page.locator('[data-settings-page="mailkonfiguration"]').click();
 await smtpSettings.getByText('SMTP-Server',{exact:true}).waitFor();
 assert.equal(await smtpSettings.locator('[data-smtp-username]').inputValue(),'smtp@example.test');
 await page.evaluate(()=>window.restoreSmtpFixtureAccess());
