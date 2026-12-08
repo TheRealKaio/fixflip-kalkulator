@@ -2387,10 +2387,6 @@ Mit freundlichen Grüßen
          if(candidate.trim()&&!quality.issues.length)break;
         }catch(error){failedPaddleVariants.add(variant);report.variants[variant]='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);report.paddle=report.variants[variant];renderOcrImportAudit();saveDraft(notes,'');}
        }
-       if(primaryQuality&&!primaryQuality.issues.length){
-        report.selected='PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny');
-        return primary;
-       }
        try{
         importStatus.textContent='Erfasste Angaben werden nochmals geprüft …';
         if (!worker) {
