@@ -1719,7 +1719,7 @@ try {
  await newAssignment.waitFor();
  await newAssignment.getByLabel('Vorhandene Objektstammdaten aktualisieren?').selectOption('keep');
  await newAssignment.getByRole('button',{name:'Zuordnung bestätigen',exact:true}).click();
- await importPage.locator('.import-progress-dialog').waitFor({state:'detached',timeout:7000});
+ await importPage.waitForFunction(()=>JSON.parse(localStorage.getItem('nic-settlement-import-logs-v1')||'[]')[0]?.name.endsWith(' neue-einheit.csv'));
  const importedDraft=await importPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
  assert.ok(!importedDraft.units.some(u=>u.name==='149'),'Abgewiesener Datensatz darf keine Einheit hinterlassen');
  const logs=await importPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-import-logs-v1')));
