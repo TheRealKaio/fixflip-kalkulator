@@ -3158,7 +3158,7 @@ ${form.elements.fromName.value}`;
      for(const block of record.blocks||[]){
       const part=document.createElement('div');part.className='archive-block';part.textContent=block;archiveDetail.append(part);
      }
-     const attachments=document.createElement('div');archiveDetail.append(attachments);
+     const attachments=document.createElement('div');attachments.className='settlement-attachment-note';archiveDetail.append(attachments);
      if(record.leaseId)void showHeatingAttachments(attachments,x=>x.year===String(record.year)&&x.leaseId===record.leaseId&&x.tenantId===String(record.tenantId)&&x.unitId===record.unitId);
      archiveDetail.scrollIntoView({block:'start'});
     }
@@ -5935,7 +5935,7 @@ ${form.elements.fromName.value}`;
     byId('unitReviewTable').addEventListener('click', updateBalance);
     const previewModes = previewOverlay.querySelector('.preview-modes');
     let landlordMode = false;
-    const heatingPreview=document.createElement('div');heatingPreview.className='mini';previewOverlay.append(heatingPreview);
+    const heatingPreview=document.createElement('div');heatingPreview.className='mini settlement-attachment-note';previewOverlay.append(heatingPreview);
     function updateHeatingPreview(){
      const year=byId('wizardYear').value,tenant=byId('tenantContact').value,unit=byId('billingUnit').value,from=byId('tenantFrom').value,to=byId('tenantTo').value;
      const leases=heatingCandidates(year).filter(l=>String(l.tenantId)===tenant&&l.unitId===unit&&from&&to&&l.start<=from&&(!l.end||l.end>=to));
@@ -8276,6 +8276,7 @@ ${form.elements.fromName.value}`;
       .archive-icon-button svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
       .settlement-archive .a4-page{display:block;width:auto;min-height:0;margin-block:12px;box-shadow:none}
       .settlement-archive .settlement-letter{white-space:pre-line}
+      .settlement-attachment-note:not(:empty){box-sizing:border-box;align-self:stretch;width:100%;margin-block-start:16px;text-align:left}
       .archive-block{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}
       .shell > .page{padding-inline:0;width:100%;max-width:none;box-sizing:border-box}
       .settlement-archive{margin-top:16px;width:100%;max-width:none;box-sizing:border-box}
