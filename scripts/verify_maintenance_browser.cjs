@@ -2,9 +2,56 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {chromium}=require('playwright');
+async function verifyNoticeLayout(browser){
+ const page=await browser.newPage();
+ try{
+  await page.route('https://notice.test/**',route=>{
+   const pathname=new URL(route.request().url()).pathname;
+   if(pathname==='/user-access.js')return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('assets/user-access.js','utf8')});
+   if(pathname==='/backend-config.json')return route.fulfill({json:{enabled:false}});
+   return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>body{margin:0}header{width:calc(100% - 34px);max-width:530px;height:60px;margin:auto}@media(min-width:1200px){body{zoom:.75}}</style>
+    <header id="nicBrandBar">Neustart ImmoCheck</header><button style="position:fixed;bottom:0" onclick="this.textContent='Erfasst'">Eingabe übernehmen</button>
+    <section data-settlement></section><script src="/user-access.js"></script>`});
+  });
+  for(const viewport of [{width:390,height:844},{width:1024,height:600},{width:1440,height:900}]){
+   await page.setViewportSize(viewport);
+   await page.goto('https://notice.test/');
+   await page.evaluate(()=>window.NICNotice('Anlage gespeichert.'));
+   const notice=page.locator('.nic-global-notice');
+   const short=await notice.boundingBox();
+   const header=await page.locator('#nicBrandBar').boundingBox();
+   assert(short.x>=header.x-1&&short.x+short.width<=header.x+header.width+1,JSON.stringify({viewport,header,short}));
+   await page.evaluate(()=>window.NICNotice('Die Anlage wurde nicht gespeichert. Bitte prüfe die Dateigröße. '.repeat(24),{details:'Anlage_2025_'+ 'lang'.repeat(48)+'.pdf'}));
+   const long=await notice.boundingBox();
+   assert.equal(long.width,short.width);
+   assert(long.y+long.height<=viewport.height);
+   const more=notice.getByRole('button',{name:'Weiter',exact:true});
+   const index=await notice.locator('[aria-live="polite"]').textContent();
+   await more.click();
+   assert.notEqual(await notice.locator('[aria-live="polite"]').textContent(),index);
+   await page.getByRole('button',{name:'Eingabe übernehmen'}).click();
+   await page.getByRole('button',{name:'Erfasst',exact:true}).waitFor();
+   await page.keyboard.press('Escape');
+   assert.equal(await notice.count(),0);
+   await page.evaluate(()=>{
+    const root=document.querySelector('[data-settlement]').attachShadow({mode:'open'});
+    const dialog=document.createElement('dialog');
+    dialog.textContent='PDF-Upload';root.append(dialog);dialog.showModal();
+    window.NICNotice('Bitte wähle ein gültiges PDF.',{title:'Datei kann nicht gelesen werden',details:'Heizkostenabrechnung_2025.pdf'});
+   });
+   await notice.getByRole('button',{name:'Dateidetails'}).click();
+   await notice.getByText('Heizkostenabrechnung_2025.pdf',{exact:false}).waitFor();
+   await notice.getByRole('button',{name:'Hinweis schließen'}).click();
+   assert.equal(await notice.count(),0);
+   assert.equal(await page.locator('dialog[open]').count(),1);
+  }
+ }finally{await page.close();}
+}
 (async()=>{
  const browser=await chromium.launch({headless:true});
  try {
+ await verifyNoticeLayout(browser);
  for(const viewport of [{width:1280,height:900},{width:390,height:844}]){
   const page=await browser.newPage({viewport});
   let signed=false,active=true;const calls=[];
