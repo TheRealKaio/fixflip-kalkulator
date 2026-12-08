@@ -1435,6 +1435,8 @@ await page.evaluate(()=>{
 await chooseSection(settingsMenu, 'mailkonfiguration');
 const smtpSettings=page.locator('#mailkonfiguration');
 await smtpSettings.getByText('Wähle den Anbieter für dein bestätigtes E-Mail-Konto.',{exact:true}).waitFor();
+await smtpSettings.getByText('Google / Gmail ist für dieses Konto derzeit nicht freigegeben.',{exact:true}).waitFor();
+assert.equal(await smtpSettings.locator('option[value=google]').count(),0);
 const smtpProvider=smtpSettings.locator('[data-provider]');
 assert.equal(await smtpProvider.inputValue(),'freenet','The configured Freenet profile is chosen before the custom form');
 const smtpPassword=smtpSettings.locator('[data-smtp-password]');
@@ -1696,9 +1698,16 @@ try {
      return Math.abs(grip.top - input.top) <= 1 && Math.round(input.left - grip.right) === 5;
     })(),
     deleteVisible: (() => {
+     const container = element.parentElement;
+     const previousScroll = container.scrollLeft;
+     if (container.scrollWidth > container.clientWidth) container.scrollLeft = container.scrollWidth;
+     const action = row.querySelector('.position-action-cell');
+     const stickyWhenScrollable = (getComputedStyle(action).position === 'sticky') === (!stacked && container.scrollWidth > container.clientWidth);
      const button = row.querySelector('.remove-position').getBoundingClientRect();
-     const wrap = element.parentElement.getBoundingClientRect();
-     return button.width > 0 && button.right <= wrap.right + 1;
+     const amount = row.querySelector('.review-result').getBoundingClientRect();
+     const wrap = container.getBoundingClientRect();
+     container.scrollLeft = previousScroll;
+     return stickyWhenScrollable && button.width > 0 && button.right <= wrap.right + 1 && (stacked || amount.right <= button.left);
     })(),
     oneLine: stacked || [...element.tHead.rows[0].cells].every(cell => getComputedStyle(cell).whiteSpace === 'nowrap'),
    };
