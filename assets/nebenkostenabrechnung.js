@@ -7737,7 +7737,9 @@ ${form.elements.fromName.value}`;
     </div>`;
     const mailPage=document.createElement('section');mailPage.className='page';mailPage.id='mailkonfiguration';
     mailPage.innerHTML='<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><div class="field full" data-central><span>Zentraler E-Mail-Versand</span><p class="mini">Standardversand über ImmoCheck.</p></div><div class="field full" data-account><span>Eigenes E-Mail-Konto</span><p data-status role="status"></p><div class="mail-provider-actions"><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect>E-Mail-Konto verbinden</button></div><div class="form-grid" data-smtp-fields hidden><label class="field full">Bestätigte E-Mail-Adresse<input data-smtp-email type="email" readonly></label><div class="field full" data-smtp-custom hidden><div class="form-grid"><label class="field full">SMTP-Server<input data-smtp-host type="text" placeholder="smtp.example.com" maxlength="253" autocapitalize="off" spellcheck="false"></label><label class="field full">Port und Verschlüsselung<select data-smtp-security><option value="587">587 · STARTTLS</option><option value="465">465 · TLS</option></select></label><label class="field full">SMTP-Benutzername<input data-smtp-username type="text" maxlength="254" autocomplete="off" autocapitalize="off" spellcheck="false"></label></div></div><label class="field full">App-Passwort / SMTP-Passwort<input data-smtp-password type="password" autocomplete="new-password" maxlength="1024"></label><p class="mini full">Beim Verbinden wird eine Test-E-Mail ohne Abrechnungsdaten versendet. Das Passwort wird nur verschlüsselt auf dem Server gespeichert.</p></div><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>';
-    let mailGeneration=0;
+    let mailGeneration=0,renderedMailContext=null;
+    const mailContext=()=>JSON.stringify([window.NICAccess?.user?.id,window.NICAccess?.user?.email,window.NICAccess?.user?.mailReplyTo,mailSettingsAllowed('account'),settlementMailMethodHidden('central')]);
+    const smtpPreferenceKey=owner=>'nic-settlement-smtp-provider:'+owner;
     function mailSettingsVisible(){return !settlementMailMethodHidden('central')||!settlementMailMethodHidden('account');}
     function mailSettingsAllowed(method){const rules=window.NICSettings?.current?.access?.mail||{};return !settlementMailMethodHidden(method)&&!!window.NICAccess?.user?.id&&rules.module!=='hidden'&&rules[method]!=='hidden'&&settlementAccess('share')==='all';}
     function refreshMailMenu(){
@@ -7748,12 +7750,13 @@ ${form.elements.fromName.value}`;
     }
     async function renderMailSettings(){
      const generation=++mailGeneration,owner=window.NICAccess?.user?.id;
+     renderedMailContext=mailContext();
      const account=mailPage.querySelector('[data-account]'),central=mailPage.querySelector('[data-central]'),message=mailPage.querySelector('[data-message]'),status=mailPage.querySelector('[data-status]'),provider=mailPage.querySelector('[data-provider]'),connect=mailPage.querySelector('[data-connect]'),disconnect=mailPage.querySelector('[data-disconnect]');
      const smtpFields=mailPage.querySelector('[data-smtp-fields]'),smtpEmail=mailPage.querySelector('[data-smtp-email]'),smtpPassword=mailPage.querySelector('[data-smtp-password]');
      const customFields=mailPage.querySelector('[data-smtp-custom]');
      const smtpHost=customFields.querySelector('[data-smtp-host]'),smtpSecurity=customFields.querySelector('[data-smtp-security]'),smtpUsername=customFields.querySelector('[data-smtp-username]');
      customFields.hidden=true;smtpHost.value='';smtpSecurity.value='587';smtpUsername.value='';
-     smtpFields.hidden=true;smtpEmail.value='';smtpPassword.value='';provider.onchange=null;
+     smtpFields.hidden=true;smtpEmail.value='';smtpPassword.value='';provider.disabled=false;provider.onchange=null;
      central.hidden=settlementMailMethodHidden('central');account.hidden=settlementMailMethodHidden('account');connect.disabled=true;connect.hidden=true;disconnect.hidden=true;provider.replaceChildren();provider.closest('label').hidden=true;status.textContent='';message.textContent='';connect.onclick=null;disconnect.onclick=null;
      if(!owner){message.textContent='Bitte melde dich an, um den E-Mail-Versand einzurichten.';return;}
      if(!mailSettingsAllowed('account')){account.hidden=true;return;}
@@ -7763,6 +7766,10 @@ ${form.elements.fromName.value}`;
       const current=()=>generation===mailGeneration&&window.NICAccess?.user?.id===owner&&mailSettingsAllowed('account');
       if(!current())return;if(session.user?.id!==owner||!session.csrf)throw Error('Anmeldung nicht bestätigt.');
       for(const [key,label] of Object.entries(session.settlementMailOAuthProviders||{}))provider.add(new Option(label,key));
+      const smtpProviders=session.settlementMailSMTPProviders||[];
+      const preferred=sessionStorage.getItem(smtpPreferenceKey(owner));
+      if(Array.from(provider.options).some(option=>option.value===preferred))provider.value=preferred;
+      else if(provider.value==='custom')provider.value=smtpProviders.find(value=>value!=='custom')||'custom';
       const linked=session.settlementMailOAuthConnection;
       status.textContent=settlementMailConnectionStatus(linked,provider.options.length);
       provider.closest('label').hidden=!!linked||!provider.options.length;connect.hidden=!!linked||!provider.options.length;connect.disabled=!provider.options.length;disconnect.hidden=!linked;
@@ -7772,15 +7779,14 @@ ${form.elements.fromName.value}`;
        if(data.ok!==true)throw Error(data.error||'Die Kontoverbindung konnte nicht geändert werden.');
        return data;
       };
-      const smtpProviders=session.settlementMailSMTPProviders||[];
       const isSmtp=()=>smtpProviders.includes(provider.value);
       const refreshFields=()=>{
       smtpPassword.value='';smtpEmail.value=session.user.mailReplyTo||session.user.email||'';
       smtpFields.hidden=!!linked||!isSmtp();customFields.hidden=smtpFields.hidden||provider.value!=='custom';
       if(!customFields.hidden&&!smtpUsername.value)smtpUsername.value=smtpEmail.value;
      };
-      provider.onchange=refreshFields;refreshFields();
-      connect.onclick=async()=>{connect.disabled=true;try{
+      provider.onchange=()=>{sessionStorage.setItem(smtpPreferenceKey(owner),provider.value);refreshFields();};refreshFields();
+      connect.onclick=async()=>{connect.disabled=true;provider.disabled=true;try{
        if(isSmtp()){
         if(!smtpPassword.value)throw Error('Bitte das App-Passwort eingeben.');
         const fields={action:'smtp-connect',provider:provider.value,email:smtpEmail.value,password:smtpPassword.value};smtpPassword.value='';
@@ -7791,7 +7797,7 @@ ${form.elements.fromName.value}`;
         }
         await request(fields);if(current())await renderMailSettings();
        }else{const data=await request({provider:provider.value});if(current())location.assign(data.authorizationUrl);}
-      }catch(error){status.textContent=error.message;connect.disabled=false;}finally{smtpPassword.value='';}};
+      }catch(error){if(current()){status.textContent=error.message;connect.disabled=false;}}finally{if(current()){provider.disabled=false;smtpPassword.value='';}}};
       disconnect.onclick=async()=>{if(!window.confirm('E-Mail-Kontoverbindung wirklich trennen?'))return;disconnect.disabled=true;try{await request({action:'disconnect'});if(current())await renderMailSettings();}catch(error){status.textContent=error.message;}finally{disconnect.disabled=false;}};
      }catch(error){if(generation===mailGeneration)message.textContent=error.message;}
     }
@@ -7835,8 +7841,12 @@ ${form.elements.fromName.value}`;
      settings.style.height=originalHeight;
      settings.style.height=Math.ceil(tallest+chrome)+'px';
     }
-    window.addEventListener('nic-settings-updated',()=>{refreshMailMenu();if(mailPage.classList.contains('settings-active'))void renderMailSettings();});
-    window.addEventListener('nic-auth-changed',()=>{refreshMailMenu();if(mailPage.classList.contains('settings-active'))void renderMailSettings();});
+    const updateMailSettings=()=>{
+     refreshMailMenu();
+     if(settings.open&&mailPage.classList.contains('settings-active')&&renderedMailContext!==mailContext())void renderMailSettings();
+    };
+    window.addEventListener('nic-settings-updated',updateMailSettings);
+    window.addEventListener('nic-auth-changed',updateMailSettings);
     gear.addEventListener('click',()=>{selectSettings('einstellungen');settings.showModal();refreshMailMenu();sizeSettings();settingsBody.scrollTop=0;});
     window.addEventListener('resize',sizeSettings);
     const portrait = window.matchMedia('(max-width:700px) and (orientation:portrait)');
@@ -7918,6 +7928,7 @@ ${form.elements.fromName.value}`;
       .settings-dialog > .entry-heading,.settings-dialog > .settings-tabs{flex:none}
       .settings-body{flex:1 1 auto;min-height:0;overflow:auto;scrollbar-gutter:stable}
       #mailkonfiguration .mail-provider-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;min-width:0}
+      #mailkonfiguration [data-smtp-fields]:not([hidden]){margin-block-start:16px}
       #mailkonfiguration .mail-provider-actions > .field{min-width:0;margin:0}
       #mailkonfiguration .mail-provider-actions select{width:100%;min-width:0;max-width:100%}
       #mailkonfiguration .mail-provider-actions > .btn{min-height:46px;max-width:100%;margin:0;white-space:normal}
