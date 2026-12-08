@@ -41,12 +41,12 @@ assert.equal(menuCalls,1,'ordinary portal link opens the account menu');
 clickHandler({target:{closest:selector=>['#nicAccountLink,.nic-account-link','[data-nic-account-menu]'].includes(selector)?{}:null},button:0,preventDefault(){},stopImmediatePropagation(){}});
 await new Promise(setImmediate);assert.equal(menuCalls,2,'explicit menu link must open the account menu');
 
-const profileSource=fs.readFileSync('assets/user-data.js','utf8');
- const begin=profileSource.indexOf("yes.addEventListener('click',async()=>");
- const callback=profileSource.slice(begin+"yes.addEventListener('click',".length,profileSource.indexOf(');actions.append',begin));
- const deletion={A:{deleteOwn:async()=>({ok:true})},yes:{},no:{},choice:{checked:true},notice:{},URL,document:{baseURI:'https://www.neustart-immocheck.de/user-data.html?embedded=1'},window:{top:{location:{replace(url){destination=url}}}}};
+const menuSource=source.slice(source.indexOf('async function openDeleteAccount()'));
+ const begin=menuSource.indexOf("yes.addEventListener('click',async()=>");
+ const callback=menuSource.slice(begin+"yes.addEventListener('click',".length,menuSource.indexOf(");\n",begin));
+ const deletion={yes:{},no:{},status:{},URL,ROOT:'https://www.neustart-immocheck.de/',window:{NICAccess:{deleteOwn:async()=>({ok:true})},top:{location:{replace(url){destination=url}}}}};
  vm.createContext(deletion);await vm.runInContext('('+callback+')()',deletion);
  assert.equal(destination,'https://www.neustart-immocheck.de/?account-deleted=1','deletion must leave iframe and restore top-level homepage');
- assert.equal(deletion.notice.textContent,undefined,'successful deletion must not report an error');
+ assert.equal(deletion.status.textContent,undefined,'successful deletion must not report an error');
  console.log('Account navigation passed: admin and standard logins open the role-specific account menu; logout and account deletion return safely.');
 })().catch(error=>{console.error(error);process.exitCode=1});

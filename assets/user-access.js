@@ -357,7 +357,7 @@ const css=element('style');css.textContent=`
 .nic-auth-dialog input:not([type=checkbox]){display:block;width:100%;box-sizing:border-box;font:inherit;padding:11px 12px;border:1px solid var(--line,#cbd5e1);border-radius:10px;background:#fff!important;color:var(--ink,#172033)}
 .nic-auth-dialog input[autocomplete=one-time-code],.nic-auth-dialog input[name=secondFactor]{background:#fff!important;color:#172033!important;border-color:#94a3b8}
 .nic-auth-dialog .nic-register-choice{display:flex;align-items:center;gap:10px;cursor:pointer}.nic-auth-dialog .nic-register-choice input[type=checkbox]{appearance:auto;-webkit-appearance:checkbox;flex:0 0 10px;width:10px;height:10px;min-width:10px;min-height:10px;padding:0;margin:0}.nic-auth-dialog .nic-register-choice span{flex:1;text-align:left}
-.nic-auth-dialog input[type=checkbox]{accent-color:var(--nic-button-bg,#0f172a)}
+
 .nic-auth-dialog input:not([type=checkbox]):focus,.nic-auth-dialog input:not([type=checkbox]):focus-visible{outline:none;box-shadow:none;border-color:#4b5563}
 .nic-auth-dialog .nic-auth-actions{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:12px;margin-top:24px;align-items:stretch}
 .nic-auth-dialog button,.nic-auth-dialog a.nic-auth-button,.nic-auth-dialog a.nic-auth-button:visited{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:0;min-height:46px;font:inherit;font-weight:700;line-height:1.35;text-align:center;text-decoration:none;text-shadow:none;padding:12px 14px;margin:0;border:1px solid var(--nic-button-bg,#0f172a);border-radius:11px;background:var(--nic-button-bg,#0f172a);color:var(--nic-button-text,#fff);cursor:pointer;white-space:normal;overflow-wrap:anywhere}
@@ -379,7 +379,7 @@ const css=element('style');css.textContent=`
 .nic-auth-dialog :is([role=status],[role=alert],.nic-hint),.nic-user-admin-card [role=status],.nic-user-backup-tools [role=status]{font-size:var(--nic-hint-font-size,.9em);overflow-wrap:anywhere}
 .nic-auth-dialog :is(input:not([type=checkbox]),select,textarea,button,a.nic-auth-button){font-family:var(--nic-body-font-family,inherit);font-size:var(--nic-body-font-size,1rem);border-radius:var(--nic-control-radius,10px)}
 .nic-auth-dialog :is(input:not([type=checkbox]),select,textarea):focus-visible{outline:2px solid currentColor;outline-offset:2px}
-.nic-auth-dialog .nic-register-choice input[type=checkbox]{flex:0 0 1em;width:1em;height:1em;min-width:1em;min-height:1em}
+
 .nic-auth-dialog .nic-register-choice{min-height:44px}
 .nic-user-admin-card,.nic-user-backup-tools{font-family:var(--nic-body-font-family,inherit);font-size:var(--nic-body-font-size,1rem)}
 .nic-user-admin-card h3{font-size:var(--nic-h3-font-size,1.1em)}

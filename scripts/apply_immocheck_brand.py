@@ -2,7 +2,9 @@
 from pathlib import Path
 import re
 import sys
+import shutil
 def run(site):
+    shutil.copyfile('assets/checkbox.css', Path(site) / 'checkbox.css')
     for page in Path(site).rglob('*.html'):
         source=page.read_text()
         scripts=re.findall(r"<script\b[^>]*>.*?</script>",source,flags=re.S)
@@ -33,6 +35,7 @@ def run(site):
                 source=source.replace('</head>','<script defer src="/immocheck-ui-details.js"></script></head>',1)
             if 'immocheck-brand-theme' not in source:
                 source=source.replace('</head>','<link rel="stylesheet" href="/immocheck-brand-theme.css"></head>',1)
+        source=source.replace('</head>', '<link rel="stylesheet" href="/checkbox.css" data-nic-checkboxes></head>', 1)
         page.write_text(source)
 if __name__ == '__main__':
     run(sys.argv[1] if len(sys.argv)>1 else '_site')
