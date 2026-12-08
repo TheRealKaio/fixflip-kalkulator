@@ -4174,7 +4174,7 @@ ${form.elements.fromName.value}`;
      loadObjectMappings();
      mappingGrid.querySelector('.allocation-mapping-group').open = true;
      root.querySelector('.settings-gear').click();
-     root.querySelector('[data-settings-page="schluessel"]').click();
+     root.querySelector('.settings-menu [data-section-option="schluessel"]').click();
      objectSelect.focus();
     });
     objectAllocationButton.hidden = true;
@@ -7102,6 +7102,8 @@ ${form.elements.fromName.value}`;
     `;
     root.innerHTML = markup;
     root.prepend(style);
+    const checkboxStyles = document.querySelector('link[data-nic-checkboxes]');
+    if (checkboxStyles) root.append(checkboxStyles.cloneNode());
     const exit = document.createElement('button');
     exit.type = 'button';
     exit.className = 'settlement-exit-button';
@@ -7125,14 +7127,10 @@ ${form.elements.fromName.value}`;
       ['datenexport', '5. Datenexport'],
       ['mailkonfiguration', '7. E-Mail-Konfiguration']
     ];
-    settings.innerHTML = `<div class="entry-heading"><h2 id="settingsWindowTitle">Einstellungen</h2><button type="button" class="contact-edit settings-close" aria-label="Einstellungen schließen">×</button></div>
-      <nav class="settings-tabs" aria-label="Einstellungsbereiche">
-        ${settingsMenu.map(([id, label]) => `<button type="button" class="contact-edit" data-settings-page="${id}">${label}</button>`).join('')}
-      </nav>`;
+    settings.innerHTML = `<div class="entry-heading"><h2 id="settingsWindowTitle">Einstellungen</h2><button type="button" class="contact-edit settings-close" aria-label="Einstellungen schließen">×</button></div>`;
     const settingsNavigation = createSectionMenu(settingsMenu, 'Einstellungsbereich', selectSettings);
     settingsNavigation.element.classList.add('settings-menu');
     settings.append(settingsNavigation.element);
-    const settingsButtons = settings.querySelectorAll('[data-settings-page]');
     const settingsPages=['einstellungen','schluessel'].map(id=>root.getElementById(id));
     const logoPage = document.createElement('section');
     logoPage.className = 'page';
@@ -7760,7 +7758,6 @@ ${form.elements.fromName.value}`;
     function mailSettingsAllowed(method){const rules=window.NICSettings?.current?.access?.mail||{};return !settlementMailMethodHidden(method)&&!!window.NICAccess?.user?.id&&rules.module!=='hidden'&&rules[method]!=='hidden'&&settlementAccess('share')==='all';}
     function refreshMailMenu(){
      const visible=mailSettingsVisible();
-     for(const button of settingsButtons)if(button.dataset.settingsPage==='mailkonfiguration')button.hidden=!visible;
      const item=settingsNavigation.element.querySelector('[data-section-option="mailkonfiguration"]');if(item)item.parentElement.hidden=!visible;
      if(!visible&&mailPage.classList.contains('settings-active'))selectSettings('einstellungen');
     }
@@ -7826,17 +7823,11 @@ ${form.elements.fromName.value}`;
       if(id==='mailkonfiguration'&&!mailSettingsVisible())id='einstellungen';
       if(id==='mailkonfiguration')void renderMailSettings();else {++mailGeneration;mailPage.querySelector('[data-smtp-password]').value='';}
       for (const page of settingsPages) page.classList.toggle('settings-active', page.id === id);
-      for (const button of settingsButtons) {
-        const active = button.dataset.settingsPage === id;
-        button.classList.toggle('settings-selected', active);
-        button.setAttribute('aria-pressed', String(active));
-      }
       settingsNavigation.setActive(id);
       settingsBody.scrollTop = 0;
       if (id === 'vorlagen') scheduleLivePreview();
       else stopLivePreview();
     }
-    settingsButtons.forEach(button => button.addEventListener('click', () => selectSettings(button.dataset.settingsPage)));
     settings.querySelector('.settings-close').addEventListener('click',()=>settings.close());
     settings.addEventListener('close',()=>{++mailGeneration;mailPage.querySelector('[data-smtp-password]').value='';});
     function sizeSettings(){
@@ -7941,7 +7932,6 @@ ${form.elements.fromName.value}`;
       :is(.settings-dialog,.letter-preview-dialog){width:min(1100px,94vw);max-height:90dvh;box-sizing:border-box;border:1px solid var(--nic-border);border-radius:16px;background:#fff;color:inherit;padding:20px;overflow:hidden}
       .letter-preview-dialog{width:min(1600px,98vw);max-width:98vw;max-height:96dvh;padding:14px}
       :is(.settings-dialog,.letter-preview-dialog)[open]{display:flex;flex-direction:column}
-      .settings-dialog > .entry-heading,.settings-dialog > .settings-tabs{flex:none}
       .settings-body{flex:1 1 auto;min-height:0;overflow:auto;scrollbar-gutter:stable}
       #mailkonfiguration .mail-provider-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;min-width:0}
       #mailkonfiguration [data-smtp-fields]:not([hidden]){margin-block-start:16px}
@@ -7972,7 +7962,7 @@ ${form.elements.fromName.value}`;
       .letter-template-fields :is(select,button){width:100%;height:44px;min-width:0;font:inherit}
       .letter-formatting{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-block:6px}
       .letter-formatting :is(button,select,input){width:auto;height:44px;min-height:44px;font:inherit}
-      .letter-formatting .letter-insert-outcome{flex:0 1 165px;width:165px;max-width:100%}
+      .letter-formatting .letter-insert-outcome{flex:1 0 auto;max-width:100%;box-sizing:border-box}
       .letter-formatting button{display:grid;place-items:center;min-width:34px;padding:4px}
       .letter-formatting input[type="color"]{width:44px;padding:4px;cursor:pointer}
       #settlementLetterTemplate{width:100%;box-sizing:border-box;min-height:14em;padding:12px;border:1px solid var(--nic-border);border-radius:10px;font:inherit;hyphens:auto;overflow-wrap:anywhere}
@@ -8006,7 +7996,6 @@ ${form.elements.fromName.value}`;
         .letter-formatting{gap:5px}
         .letter-formatting :is(button,select,input){max-width:100%;min-height:42px;height:42px}
         .letter-formatting select{flex:1 1 130px}
-        .letter-formatting .letter-insert-outcome{flex:1 1 170px;width:auto}
         .letter-outcome-dialog{padding:12px}
         .letter-outcome-case{padding:8px 0}
         .letter-live-preview{padding:8px}
@@ -8034,14 +8023,12 @@ ${form.elements.fromName.value}`;
       .letter-logo-selected{outline:2px solid var(--nic-green);outline-offset:2px}
       .letter-logo-remove{position:absolute;z-index:2;display:grid;place-items:center;width:44px;height:44px;padding:0;translate:-100% 0;border:1px solid var(--nic-border);border-radius:5px;background:white;color:#b42318;font-size:22px;line-height:1;cursor:pointer}
       .letter-logo-remove[hidden]{display:none}
-      .settings-tabs{display:flex;flex-wrap:wrap;gap:16px;border-bottom:1px solid var(--nic-border);margin-top:12px}
       .export-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px}
       .export-tiles article{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:16px;border:1px solid var(--nic-border);border-radius:var(--nic-radius,14px);background:var(--nic-settlement-surface)}
       .export-tiles :is(h4,p){margin:0}
       .export-tiles article p{flex:1}
       .export-tiles .btn{max-width:100%;white-space:normal;text-align:left;margin-top:auto;min-height:44px;box-sizing:border-box}
       .export-status:empty{display:none}
-      .settings-selected{color:var(--nic-green);border-bottom:3px solid var(--nic-green)}
       .settings-dialog .page{display:none;padding:16px 0 0}
       .settings-dialog .page.settings-active{display:block}
       #schluessel .object-switcher{margin:0 0 12px}
@@ -8166,11 +8153,6 @@ ${form.elements.fromName.value}`;
       .unit-feature-checks{display:flex;flex-direction:row;flex-wrap:wrap;gap:12px 18px;grid-column:1/-1}
       .unit-feature-checks label{display:flex;align-items:center;gap:6px;cursor:pointer}
       .settlement-check-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:400}
-      :is(.unit-feature-checks,.settlement-mail-dialog,.table-import-panel,.import-assignment-dialog) input[type=checkbox]{appearance:none;-webkit-appearance:none;display:inline-grid;place-content:center;box-sizing:border-box;width:18px;height:18px;min-width:18px;min-height:18px;max-width:18px;max-height:18px;margin:0;padding:0;flex:0 0 18px;border:1.5px solid #94a3b8;border-radius:4px;background:#fff;cursor:pointer}
-      :is(.unit-feature-checks,.settlement-mail-dialog,.table-import-panel,.import-assignment-dialog) input[type=checkbox]:checked{border-color:#075c55;background:#075c55}
-      :is(.unit-feature-checks,.settlement-mail-dialog,.table-import-panel,.import-assignment-dialog) input[type=checkbox]:checked::before{content:"";width:9px;height:5px;border:solid #fff;border-width:0 0 2px 2px;transform:rotate(-45deg) translate(1px,-1px)}
-      :is(.unit-feature-checks,.settlement-mail-dialog,.table-import-panel,.import-assignment-dialog) input[type=checkbox]:focus-visible{outline:2px solid #075c55;outline-offset:2px}
-      :is(.unit-feature-checks,.settlement-mail-dialog,.table-import-panel,.import-assignment-dialog) input[type=checkbox]:disabled{opacity:.55;cursor:not-allowed}
       #abrechnung .wizard-panel[data-panel="1"] .billing-unit-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
       .billing-unit-grid .field{min-width:0}
       .billing-unit-area-row{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;min-width:0}
@@ -8400,7 +8382,7 @@ ${form.elements.fromName.value}`;
         #abrechnung .wizard-panel[data-panel="1"] .field select{font-size:16px}
       }
       .settlement-section-menu{display:none;position:relative;font-size:max(16px,var(--nic-body-font-size,16px))}
-      .settings-menu{margin:12px 0 0;flex:none;z-index:10}
+      .settlement-section-menu.settings-menu{display:block;align-self:stretch;margin:12px 0 0;flex:none;z-index:10}
       #wegUploadButton,#startManual{min-height:var(--nic-field-height);display:inline-flex;align-items:center;justify-content:center}
       .intake-button-label{display:grid;grid-template-columns:1.2em minmax(0,1fr);gap:8px;align-items:center;width:16ch;max-width:100%;text-align:left;white-space:nowrap}
       .intake-button-label > span:first-child{text-align:center}
@@ -8453,7 +8435,6 @@ ${form.elements.fromName.value}`;
         .settings-dialog .settings-body{padding-inline:4px;box-sizing:border-box}
         .settings-dialog #schluessel .field{min-width:0}
         .settings-dialog #schluessel .field :is(input,select){min-width:0;max-width:100%;width:100%;box-sizing:border-box}
-        .settings-dialog > .settings-tabs{display:none}
         .settings-body{scrollbar-gutter:auto}
         .settings-dialog #schluessel select{font-size:max(16px,var(--nic-body-font-size,16px))}
         #schluessel > .card{border:0;box-shadow:none;padding:0}

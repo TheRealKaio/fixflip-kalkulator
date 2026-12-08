@@ -244,7 +244,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.locator('#tab-layout').click();
    const checkboxSizes=await page.locator('#nicNavigationVisibilityFields input[type="checkbox"]').evaluateAll(nodes=>nodes.map(el=>{
     const box=el.getBoundingClientRect(),style=getComputedStyle(el);
-    return {id:el.id,w:box.width,h:box.height,cssW:parseFloat(style.width),cssH:parseFloat(style.height)};
+    return {id:el.id,w:box.width,h:box.height,cssW:parseFloat(style.width),cssH:parseFloat(style.height),background:style.backgroundColor,tick:style.backgroundImage};
    }));
    const navPages=await page.evaluate(()=>window.NICSettings.navigationPages);
     assert.equal(new Set(navPages).size,22,'Every configured page has a separate dropdown setting');
@@ -269,8 +269,11 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     const bulk=dropdownGroup.getByRole('checkbox',{name:'Alle Seiten · '+screen,exact:true});
     assert.equal(await bulk.count(),1,'One bulk switch per device');
     await dropdownGroup.locator('summary').click();
-   assert(checkboxSizes.every(box=>box.cssW===18&&box.cssH===18),'Admin checkbox CSS follows the 18x18 standard: '+screen+' '+JSON.stringify(checkboxSizes));
-   assert(checkboxSizes.every(box=>box.w<=19&&box.h<=19),'Admin checkboxes never enlarge to button size: '+screen+' '+JSON.stringify(checkboxSizes));
+   assert(checkboxSizes.every(box=>box.cssW===22.5&&box.cssH===22.5),'Admin checkbox CSS follows the 22.5x22.5 standard: '+screen+' '+JSON.stringify(checkboxSizes));
+   const checkboxSize=22.5*(width>=1024?.75:1);
+   assert(checkboxSizes.filter(box=>box.w>0).every(box=>Math.abs(box.w-checkboxSize)<.5&&Math.abs(box.h-checkboxSize)<.5),'Visible admin checkbox follows desktop density');
+   assert(checkboxSizes.every(box=>box.background==='rgb(255, 255, 255)'),'All admin checkbox backgrounds are white');
+   assert(checkboxSizes.some(box=>box.tick.includes('172033')),'Checked admin inputs render the shared dark checkmark');
    const visibilityBox=page.locator('#nic-navigation-calculator-'+screen+'-flip');
    assert.equal(await visibilityBox.isChecked(),true,'Calculator flip initially enabled in Admin: '+screen);
    await visibilityBox.uncheck();

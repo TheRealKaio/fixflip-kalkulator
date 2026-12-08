@@ -307,7 +307,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
     return {size:rect(root.querySelector('#mail-sizeLimit')),choice:rect(root.querySelector('.mail-copy-choice')),checkbox:rect(root.querySelector('#mail-allowCopies')),label:rect(root.querySelector('.mail-copy-choice span'))};
    });
    const scale=viewport.width>=1024?.75:1;
-   assert(Math.abs(copyLayout.checkbox.width-18*scale)<.5,'Standard checkbox size at shared desktop density');
+   assert(Math.abs(copyLayout.checkbox.width-22.5*scale)<.5,'Standard checkbox size at shared desktop density');
    assert(copyLayout.label.x-copyLayout.checkbox.right>=11*scale,'CC/BCC checkbox precedes label');
    if(viewport.width<=700&&viewport.height>viewport.width){
     assert(copyLayout.choice.y>=copyLayout.size.bottom,'CC/BCC own portrait row');
@@ -323,7 +323,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
     });
     for(const cell of matrix.headers)assert(cell.lines.every(r=>r.left>=cell.left-.5&&r.right<=cell.right+.5),'Admin heading overlaps another column at '+viewport.width+': '+JSON.stringify(matrix));
     assert(matrix.labels.every(el=>el.hyphens==='auto'&&el.wordBreak==='normal'),'German content labels use word/syllable wrapping');
-    assert(matrix.checkboxes.every(w=>w<=20),'Compact checkboxes retained');
+    assert(matrix.checkboxes.every(w=>Math.abs(w-22.5*scale)<.5),'Content-access checkboxes use the shared size');
    }
   }
   await page.setViewportSize({width,height:900});
