@@ -1187,14 +1187,29 @@ function nic_run(): void {
                 $connection=nic_personal_smtp_custom_connection($input);
                 if(!$connection)nic_fail('Bitte einen SMTP-Server, Port 587 mit STARTTLS oder Port 465 mit TLS und einen gültigen Benutzernamen eingeben.');
             }
+            $phase='credentials';
             try{
                 $grant=nic_personal_smtp_seal($c,$u['id'],$name,$email,$password,$connection);
                 $smtp=nic_personal_smtp_open($c,$u['id'],$grant,$email);
+                $phase='test-send';
                 nic_send_message($smtp,$policy['testRecipient']??$email,'ImmoCheck – E-Mail-Verbindung','Dies ist eine Test-E-Mail zur Bestätigung deiner E-Mail-Verbindung. Keine Abrechnungsdaten.');
+                $phase='save';
                 if(nic_mail_reply_address($db,$u)!==$email)throw new RuntimeException('Reply address changed.');
                 nic_query($db,"INSERT INTO nic_user_data (user_id,namespace,payload,revision,updated_at) VALUES (?,'settlement-mail-oauth-connection',?,1,?) ON DUPLICATE KEY UPDATE payload=VALUES(payload),revision=revision+1,updated_at=VALUES(updated_at)",
                     [$u['id'],json_encode($grant,JSON_THROW_ON_ERROR),nic_now()]);
-            }catch(Throwable $e){nic_fail('SMTP-Verbindung oder Testversand konnte nicht bestätigt werden.',502);}
+            }catch(Throwable $e){
+                $smtpCode=$e instanceof NicSmtpRejected?$e->getCode():null;
+                error_log('ImmoCheck SMTP connect failed at '.$phase.': '.get_class($e).($smtpCode===null?'':' SMTP '.$smtpCode));
+                $message=match(true){
+                    $phase==='save'=>'Der Mailserver hat die Testmail angenommen. Die Verbindung konnte in ImmoCheck nicht gespeichert werden.',
+                    in_array($smtpCode,[534,535],true)=>'Der Mailserver hat die SMTP-Anmeldung abgelehnt. Prüfe den SMTP-Benutzernamen und das für externe Mailprogramme gültige Passwort.',
+                    $smtpCode!==null=>'Der Mailserver hat den Testversand abgelehnt (SMTP '.$smtpCode.').',
+                    $e instanceof NicSmtpOutcomeUnknown=>'Die Zustellung der Testmail konnte nicht bestätigt werden. Prüfe dein Postfach vor einem weiteren Versuch.',
+                    $phase==='test-send'=>'Die Verbindung zum Mailserver konnte nicht bestätigt werden. Prüfe SMTP-Server, Port und Verschlüsselung.',
+                    default=>'Die SMTP-Zugangsdaten konnten in ImmoCheck nicht verarbeitet werden.',
+                };
+                nic_fail($message,502);
+            }
             nic_reply(['ok'=>true]);
         }
         $session=$_COOKIE['__Host-nic_session'];
