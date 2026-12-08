@@ -261,6 +261,7 @@ Mit freundlichen Grüßen
 
   const richLetterKey = 'nic-settlement-letter-format-v1';
   const defaultCcKey = 'nic-settlement-default-cc-v1';
+  const defaultCcEnabled = store => Boolean(store)&&store.getItem(defaultCcKey)!=='false';
   const settlementReportWidths = [23, 12, 13, 15, 13, 11, 13];
   const pdfMargins = Object.freeze({horizontal:10, vertical:12});
   const settlementLetterMargins = Object.freeze({left:25, right:20, top:25, bottom:20});
@@ -2980,7 +2981,7 @@ ${form.elements.fromName.value}`;
         if(result.ok!==true)throw Error(result.error||'Die Kontoverbindung konnte nicht geändert werden.');
         return result;
        }
-      },store?.getItem(defaultCcKey)==='true');
+      },defaultCcEnabled(store));
       if(!message)return;
       if(mailSize>settlementMailLimit)throw Error('Die E-Mail einschließlich Abrechnung und Anlagen ist '+mailMB(mailSize)+' groß. Das Versandlimit beträgt 15 MB. Bitte verkleinere deine PDF-Anlagen.');
       const largeMailConfirmed=mailSize>settlementMailWarning;
@@ -7917,7 +7918,7 @@ ${form.elements.fromName.value}`;
      const ccRow=central.querySelector('[data-default-cc-row]'),cc=ccRow.querySelector('input'),ccStatus=central.querySelector('[data-default-cc-status]');
      const store=privateSettlementStore;
      ccRow.hidden=!owner||!store||store.owner!==owner||!mailSettingsAllowed('central')||window.NICSettings?.current?.access?.mailLimits?.allowCopies===false;
-     ccStatus.hidden=true;ccStatus.textContent='';cc.checked=!ccRow.hidden&&store.getItem(defaultCcKey)==='true';cc.disabled=false;cc.onchange=null;
+     ccStatus.hidden=true;ccStatus.textContent='';cc.checked=!ccRow.hidden&&defaultCcEnabled(store);cc.disabled=false;cc.onchange=null;
      if(!ccRow.hidden)cc.onchange=async()=>{
       cc.disabled=true;
       try{
