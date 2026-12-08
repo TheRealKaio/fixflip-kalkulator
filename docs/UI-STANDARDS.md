@@ -18,7 +18,7 @@ jeweiligen Einstellungen für Überschriften, Fließtext, Untertexte und Hinweis
 Das gilt auch in eingebetteten Arbeitsbereichen wie der Mieterabrechnung.
 Das Drucklayout für PDFs hat eigene Einstellungen.
 
-- Gelbe Hinweis-Pop-ups haben bei gleicher Ansicht unabhängig vom Text dieselbe Breite. Sie nutzen höchstens 600 CSS-Pixel, halten mindestens 12 px Abstand zum sichtbaren Fensterrand und bleiben innerhalb der horizontalen Header-Kanten. Kurze Hinweise bleiben niedrig. Längere Hinweise und Dateidetails werden bei Bedarf auf Seiten mit „Zurück“ und „Weiter“ verteilt. Es gibt keinen Scrollbereich. Die Box bleibt per Schließen-Kreuz und Escape schließbar. Importfortschritt verwendet dieselbe Oberfläche ohne modale Sperre.
+- Gelbe Hinweis-Pop-ups haben bei gleicher Ansicht unabhängig vom Text dieselbe Breite. Sie nutzen höchstens 600 CSS-Pixel, halten mindestens 12 px Abstand zum sichtbaren Fensterrand und bleiben innerhalb der horizontalen Header-Kanten. Kurze Hinweise bleiben niedrig. Längere Hinweise und Dateidetails werden bei Bedarf auf Seiten mit „Zurück“ und „Weiter“ verteilt. Die Seitenaktionen erscheinen als unterstrichene Textlinks ohne Rahmen und Hintergrund, mit mindestens 44 px hoher Tippfläche und sichtbarem Tastaturfokus. Es gibt keinen Scrollbereich. Die Box bleibt per Schließen-Kreuz und Escape schließbar. Importfortschritt verwendet dieselbe Oberfläche ohne modale Sperre.
 
 ## 1. Gemeinsame Anwendung und Container
 

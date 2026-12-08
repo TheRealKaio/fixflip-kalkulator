@@ -33,7 +33,11 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details=''}
  close.style.cssText='all:unset;grid-area:close;display:grid;place-items:center;width:44px;height:44px;cursor:pointer;font:24px/1 system-ui;color:inherit;outline-offset:-3px';
  controls.style.cssText='grid-area:controls;display:flex;align-items:center;justify-content:space-between;gap:6px';
  for(const button of [previous,next]){
-  button.style.cssText='appearance:none;border:1px solid #967800;border-radius:8px;background:#fffbe4;color:#172033;min-height:44px;padding:0 8px;font:inherit;cursor:pointer';
+  button.style.cssText='all:unset;display:inline-flex;align-items:center;min-height:44px;padding-inline:8px;color:inherit;font:inherit;font-weight:650;text-underline-offset:3px;outline-offset:-2px';
+  button.addEventListener('focus',()=>{
+   if(button.matches(':focus-visible'))button.style.outline='2px solid currentColor';
+  });
+  button.addEventListener('blur',()=>{button.style.outline='';});
  }
  controls.append(previous,counter,next);
  box.append(announcement,close,controls);
@@ -49,6 +53,11 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details=''}
   controls.style.display=pages.length>1?'flex':'none';
   previous.disabled=page===0;next.disabled=page===pages.length-1;
   next.textContent=page+1===detailsPage?'Dateidetails':'Weiter';
+  for(const button of [previous,next]){
+   button.style.textDecoration=button.disabled?'none':'underline';
+   button.style.opacity=button.disabled?'0.65':'1';
+   button.style.cursor=button.disabled?'default':'pointer';
+  }
   counter.textContent=(page+1)+' / '+pages.length;
  }
  function layout(){
