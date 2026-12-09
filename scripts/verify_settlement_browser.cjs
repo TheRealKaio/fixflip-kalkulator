@@ -540,6 +540,8 @@ if (pdfLibPath) {
   assert.equal(payload.recipient,'ben@example.test');
   assert.equal(payload.owner,'test-owner');
   assert.equal(payload.cc,'copy@example.test');
+  assert.equal(payload.bcc,'blind@example.test');
+  assert.equal(payload.subject,'Betriebskostenabrechnung 2024 – Testobjekt');
   assert.equal(payload.copyToSelf,true);
   assert.equal(payload.replyTo,undefined);
   assert.equal(payload.expectedReplyTo,'reply@example.test');
@@ -587,6 +589,7 @@ if (pdfLibPath) {
  assert.equal(sentRequests,0);
 
  await mailDialog.getByLabel('CC',{exact:true}).fill('copy@example.test');
+ await mailDialog.getByLabel('BCC',{exact:true}).fill('blind@example.test');
  await mailDialog.getByLabel('Kopie an mich selbst senden').check();
  await mailDialog.getByRole('button',{name:'Versenden',exact:true}).click();
  await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
@@ -595,6 +598,7 @@ if (pdfLibPath) {
  assert.equal(await mailDialog.getByLabel('Versandart').inputValue(),'central');
  assert.equal(await mailDialog.locator('option[value=central]').evaluate(option=>option.disabled),false);
  await mailDialog.getByText('Persönliche Antwortadresse und Testversand: Prüfen.',{exact:false}).waitFor();
+ assert.equal(await mailDialog.getByRole('button',{name:'Versenden',exact:true}).isDisabled(),true);
  assert.deepEqual(await mailDialog.locator('select[name=method] option').evaluateAll(options=>options.map(option=>option.value)),['central','account']);
  assert.equal(await mailDialog.locator('option[value=account]').evaluate(option=>option.disabled),true);
  await mailDialog.locator('[data-mail-connect]').waitFor({state:'hidden'});
