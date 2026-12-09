@@ -107,7 +107,8 @@ const verifyDropdownWidth = async (menu, ids) => {
   assert.ok(Math.abs(box.width - list.width) <= 2);
   assert.equal(await option.evaluate(button => {
    const text = document.createRange();
-   text.selectNodeContents(button);
+   // Measure the label itself, not the decorative SVG or its flex wrapper.
+   text.selectNodeContents(button.querySelector('.settlement-menu-label') || button);
    return text.getClientRects().length;
   }), 1);
  }
@@ -122,6 +123,14 @@ assert.equal(await areaTabs.isVisible(), false);
 assert.equal(await activeSection(areaMenu), 'abrechnung');
 const areas = ['kontakte', 'objekte', 'einheiten', 'abrechnung', 'abrechnungen'];
 await verifyDropdownWidth(areaMenu, areas);
+await areaMenu.locator('summary').click();
+for (const option of await sectionOptions(areaMenu).all()) {
+ assert.equal(await option.locator('.settlement-menu-icon svg').count(), 1);
+ assert.equal(await option.locator('.settlement-menu-icon').getAttribute('aria-hidden'), 'true');
+ assert.ok(await option.locator('.settlement-menu-label').isVisible());
+}
+assert.equal(await areaMenu.locator('summary .settlement-menu-icon svg').count(), 1);
+await areaMenu.locator('summary').press('Escape');
 const unitMenu = page.locator('.unit-object-menu');
 const nativeUnitSelect = page.locator('#unitObjectSelect');
 for (const area of areas) {
