@@ -36,7 +36,7 @@ function scanPdf(images){
    const pathname=new URL(route.request().url()).pathname;
    if(pathname.startsWith('/ocr-runtime/')){
     const local=require('node:path').resolve('_site',pathname.slice(1));
-    return route.fulfill({path:local,contentType:pathname.endsWith('.wasm')?'application/wasm':'text/javascript'});
+    return route.fulfill({path:local,contentType:pathname.endsWith('.wasm')?'application/wasm':pathname.endsWith('.js')||pathname.endsWith('.mjs')?'text/javascript':'application/octet-stream'});
    }
    return route.fulfill(pathname.endsWith('.js')?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script>'});
   });

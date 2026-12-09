@@ -6,6 +6,9 @@ on:
     paths:
       - assets/nebenkostenabrechnung.js
       - scripts/verify_settlement_browser.cjs
+      - scripts/build_paddle_runtime.mjs
+      - scripts/verify_real_ocr_browser.cjs
+      - .github/actions/build-site/action.yml
       - scripts/verify_desktop_density.cjs
       - assets/immocheck-brand-theme.css
       - assets/admin.css
