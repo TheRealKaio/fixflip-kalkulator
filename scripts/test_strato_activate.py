@@ -26,6 +26,19 @@ class ActivationTests(unittest.TestCase):
         sftp.renames.clear()
         return sftp
 
+    def test_large_ocr_wasm_release_is_hash_verified_and_served(self):
+        path = self.site / 'ocr-runtime/assets/ort-wasm-simd-threaded.jsep-C887KxcQ.wasm'
+        path.parent.mkdir(parents=True)
+        with path.open('wb') as stream:
+            stream.write(b'\x00asm\x01\x00\x00\x00')
+            stream.truncate(25_014_754)
+        sftp = self.fixture()
+        before = dict(sftp.files)
+        switch(sftp, ROOT, 'check', RELEASE, '321-1', [])
+        self.assertEqual(sftp.files, before)
+        manifest = json.loads(sftp.files[STORE + '/' + RELEASE + '/.ready.json'])
+        self.assertIn(b'AddType application/wasm .wasm', render_rules(manifest, '321-1'))
+
     def test_check_performs_no_writes(self):
         sftp = self.fixture()
         before = dict(sftp.files)

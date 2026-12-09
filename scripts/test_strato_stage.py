@@ -194,6 +194,29 @@ class StagingTests(unittest.TestCase):
         (self.site / '.nojekyll').touch()
         self.assertEqual(set(collect_files(self.site)), REQUIRED)
 
+    def test_ocr_wasm_is_scoped_and_size_limited(self):
+        path = self.site / 'ocr-runtime/assets/ort-wasm-simd-threaded.jsep-C887KxcQ.wasm'
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b'\x00asm\x01\x00\x00\x00')
+        self.assertIn(path.relative_to(self.site).as_posix(), collect_files(self.site))
+        for name in ['other.wasm', 'ocr-runtime/assets/custom.wasm']:
+            bad = self.site / name
+            bad.write_bytes(path.read_bytes())
+            with self.assertRaises(CheckError):
+                collect_files(self.site)
+            bad.unlink()
+        path.write_bytes(b'not wasm')
+        with self.assertRaises(CheckError):
+            collect_files(self.site)
+        with path.open('wb') as stream:
+            stream.write(b'\x00asm\x01\x00\x00\x00')
+            stream.truncate(25_014_754)
+        self.assertIn(path.relative_to(self.site).as_posix(), collect_files(self.site))
+        with path.open('ab') as stream:
+            stream.truncate(32_000_001)
+        with self.assertRaises(CheckError):
+            collect_files(self.site)
+
     def test_release_id_and_file_paths_cannot_escape(self):
         for release in ['../api', '/immocheck-private', 'a' * 40, RELEASE + '/../../api']:
             with self.assertRaises(CheckError):

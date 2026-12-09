@@ -32,8 +32,16 @@ SKIP_FILES = {'CNAME', '.nojekyll', '.release-version', '.asset-manifest.json',
               '.calculator-css-baseline.json'}
 
 
+def is_ocr_wasm(relative):
+    return bool(re.fullmatch(r'ocr-runtime/assets/ort-wasm-[A-Za-z0-9_.-]+\.wasm', relative))
+
+
+def frontend_file_limit(relative):
+    return 32_000_000 if is_ocr_wasm(relative) else 12_000_000
+
+
 def validate_file(relative):
-    if (Path(relative).suffix.lower() not in EXTENSIONS
+    if ((Path(relative).suffix.lower() not in EXTENSIONS and not is_ocr_wasm(relative))
             or any(not re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_.-]*', part)
                    or part.lower() in {'api', 'immocheck-private'}
                    for part in relative.split('/'))
@@ -68,6 +76,12 @@ def collect_files(site):
         if not path.is_file():
             raise CheckError('Build enthaelt keine regulaere Datei.')
         validate_file(relative)
+        if path.stat().st_size > frontend_file_limit(relative):
+            raise CheckError('Frontend-Datei ueberschreitet Groessenlimit: ' + relative)
+        if is_ocr_wasm(relative):
+            with path.open('rb') as stream:
+                if stream.read(8) != b'\x00asm\x01\x00\x00\x00':
+                    raise CheckError('OCR-WebAssembly hat ungueltigen Dateikopf.')
         files[relative] = path
     if not REQUIRED.issubset(files):
         raise CheckError('Build ist unvollstaendig: Startseite, Rechner oder Informationsseiten fehlen.')
