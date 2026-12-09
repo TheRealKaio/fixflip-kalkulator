@@ -1652,7 +1652,7 @@ Mit freundlichen Grüßen
     function ocrMasterSignature(){
      return JSON.stringify([...objectFields.map(([,id])=>byId(id).value.trim()),...['reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare'].map(id=>byId(id).value.trim())]);
     }
-    function ocrMasterApproved(){return ocrImportAudit?.masterContext?.approval===ocrMasterSignature();}
+    function ocrMasterApproved(){const c=ocrImportAudit?.masterContext;if(!c||c.approval!==ocrMasterSignature())return false;const o=objectByName(byId('objectName').value),u=billingUnitRecord();return (c.approvedObject==='__new__'?!o:o?.id===c.approvedObject)&&(c.approvedUnit==='__new__'?!u:u?.id===c.approvedUnit);}
     function showOcrMasterAssignment(){
      if(root.querySelector('[data-ocr-master-assignment]'))return;
      const context=ocrImportAudit?.masterContext;if(!context)return;
@@ -1663,9 +1663,11 @@ Mit freundlichen Grüßen
      const intro=makeImportEl('p','Erkannte Angaben sind nur Vorschläge. Bestehende Stammdaten bleiben unverändert. Neue Datensätze werden erst nach deiner ausdrücklichen Bestätigung angelegt.');
      const detected=makeImportEl('p',Object.entries(context.fields||{}).map(([id,value])=>(byId(id)?.labels?.[0]?.textContent||byId(id)?.getAttribute('aria-label')||({objectName:'Objekt',reviewUnit:'Wohnung',objectStreet:'Straße',objectPostal:'PLZ',objectCity:'Ort',billingObjectArea:'Objektfläche',billingUnitArea:'Wohnfläche',billingObjectUnits:'Einheiten',billingObjectShare:'Gesamtanteile',billingUnitShare:'Eigentumsanteil',billingBuildYear:'Baujahr'}[id]||id))+': '+value).join(' · '),'muted');
      const objectSelect=document.createElement('select'),unitSelect=document.createElement('select');
+     objectSelect.id='ocrMasterObject';unitSelect.id='ocrMasterUnit';
+     objectSelect.setAttribute('aria-label','Objekt');unitSelect.setAttribute('aria-label','Wohnung / Einheit');
      const objectLabel=makeImportEl('label','Objekt','field'),unitLabel=makeImportEl('label','Wohnung / Einheit','field');
      const info=makeImportEl('p','','muted'),error=makeImportEl('p');error.setAttribute('role','status');
-     const norm=v=>ocrNorm(String(v||'').replace(/^\\s*WEG\\s+/i,'').replace(/str\\.(?=\\s|$)/gi,'straße'));
+     const norm=v=>ocrNorm(String(v||'').replace(/^\s*WEG\s+/i,'').replace(/str\.(?=\s|$)/gi,'straße'));
      const f=context.fields||{};
      const matches=o=>Boolean(f.objectName&&norm(o.fields.propertyName)===norm(f.objectName)||f.objectStreet&&norm(o.fields.propertyStreet)===norm(f.objectStreet)&&(!f.objectPostal||!o.fields.propertyPostal||f.objectPostal===o.fields.propertyPostal)&&(!f.objectCity||!o.fields.propertyCity||norm(f.objectCity)===norm(o.fields.propertyCity)));
      objectSelect.add(new Option('Bitte auswählen',''));
@@ -1685,7 +1687,7 @@ Mit freundlichen Grüßen
       info.textContent=(o?'Vorhandenes Objekt: '+o.fields.propertyName+' · '+units.length+' gespeicherte Einheiten.':objectSelect.value==='__new__'?'Neuanlage: '+(byId('objectName').value||'Objektbezeichnung bitte ergänzen')+'.':'Bitte Objekt auswählen.')+' '+(matching.length?'Passende Wohnung gefunden.':'');
      };
      objectSelect.addEventListener('change',refreshUnits);refreshUnits();
-     objectLabel.append(objectSelect);unitLabel.append(unitSelect);
+     objectLabel.htmlFor=objectSelect.id;unitLabel.htmlFor=unitSelect.id;objectLabel.append(objectSelect);unitLabel.append(unitSelect);
      const actions=makeImportEl('div',undefined,'foot-actions');
      const cancel=action('Noch nicht übernehmen',()=>dialog.close());
      const confirm=action('Auswahl bestätigen',()=>{
@@ -1694,10 +1696,10 @@ Mit freundlichen Grüßen
       const o=savedObjects.find(x=>x.id===objectSelect.value),u=savedUnits.find(x=>x.id===unitSelect.value);
       if(objectSelect.value!=='__new__'&&!o||unitSelect.value!=='__new__'&&(!u||u.objectId!==o?.id)){error.textContent='Zuordnung nicht mehr verfügbar.';return;}
       if(!o&&objectByName(byId('objectName').value)){error.textContent='Objektbezeichnung bereits vorhanden. Bitte vorhandenes Objekt auswählen.';return;}
-      if(o&&unitSelect.value==='__new__'&&savedUnits.some(x=>x.objectId===o.id&&canonical(x.name)===canonical(byId('reviewUnit').value))){error.textContent='Wohnung bereits vorhanden. Bitte zuordnen.';return;}
+      if(o&&unitSelect.value==='__new__'&&savedUnits.some(x=>x.objectId===o.id&&norm(x.name)===norm(f.reviewUnit||byId('reviewUnit').value))){error.textContent='Wohnung bereits vorhanden. Bitte zuordnen.';return;}
       if(o){for(const [source,target] of objectFields)byId(target).value=o.fields[source]||'';byId('billingLandlord').value=o.fields.objectLandlord||'';}
       if(u)applyBillingUnitFields(u);
-      else if(f.reviewUnit)byId('reviewUnit').value=f.reviewUnit;
+      else if(!byId('reviewUnit').value&&f.reviewUnit)byId('reviewUnit').value=f.reviewUnit;
       refreshBillingChoices();renderBillingContacts();refreshPositionAllocations();
       context.approval=ocrMasterSignature();
       context.approvedObject=o?.id||'__new__';context.approvedUnit=u?.id||'__new__';
@@ -4941,6 +4943,7 @@ ${form.elements.fromName.value}`;
      if(!u)savedUnits=[...savedUnits,unit];
      const error=modelError(savedObjects,savedUnits,savedLeases);
      if(error||!saveDraft(status,'Stammdaten und Abrechnungsangaben gespeichert.')){[savedObjects,savedUnits]=previous;if(error)return fail(error);return false;}
+     if(ocrImportAudit?.masterContext){const c=ocrImportAudit.masterContext;c.approvedObject=objectId;c.approvedUnit=unit.id;c.approval=ocrMasterSignature();saveDraft(status,'');}
      renderUnits();renderBillingContacts();return true;
     }
     let settlementPayments = {};
