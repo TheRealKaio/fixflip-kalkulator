@@ -30,6 +30,12 @@ class MemoryFile(io.BytesIO):
             raise FileNotFoundError(errno.ENOENT, 'missing')
         super().__init__(b'' if self.writing else sftp.files[path])
 
+    def set_pipelined(self, enabled):
+        self.sftp.pipelined.append((self.path, enabled))
+
+    def prefetch(self, file_size, max_concurrent_requests):
+        self.sftp.prefetched.append((self.path, file_size, max_concurrent_requests))
+
     def close(self):
         if self.writing and not self.closed:
             value = self.getvalue()
@@ -48,6 +54,7 @@ class MemorySFTP:
                       ROOT + '/config.php': b'do not touch'}
         self.links, self.writes, self.removals = set(), [], []
         self.renames = []
+        self.pipelined, self.prefetched = [], []
         self.atomic_supported, self.corrupt, self.closed = True, False, False
 
     def lstat(self, path):
@@ -111,6 +118,20 @@ class StagingTests(unittest.TestCase):
         self.assertEqual(set(marker['files']), REQUIRED)
         self.assertEqual(marker['commit'], 'a' * 40)
         self.assertEqual(sftp.files[STORE + '/.htaccess'], GUARD)
+
+    def test_large_file_uses_pipelining_and_bounded_prefetch(self):
+        path = self.site / 'large.js'
+        payload = b'// test\n' * 32768
+        path.write_bytes(payload)
+        sftp = MemorySFTP()
+        stage(sftp, ROOT, RELEASE, collect_files(self.site))
+        remote = TARGET + '/large.js'
+        self.assertIn((remote, True), sftp.pipelined)
+        self.assertIn((remote, len(payload), 32), sftp.prefetched)
+        self.assertEqual(sftp.files[remote], payload)
+        marker = json.loads(sftp.files[TARGET + '/.ready.json'])
+        import hashlib
+        self.assertEqual(marker['files']['large.js']['sha256'], hashlib.sha256(payload).hexdigest())
 
     def test_corrupt_transfer_never_marks_release_ready(self):
         sftp = MemorySFTP()
