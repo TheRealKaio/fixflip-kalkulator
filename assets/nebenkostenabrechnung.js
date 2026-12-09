@@ -3083,12 +3083,18 @@ Mit freundlichen Grüßen
        <label class="field full" data-central-mail>Antwortadresse<input name="replyTo" type="email" readonly></label>
        <details class="full" data-central-mail>
         <summary>Antwortadresse ändern</summary>
-        <label class="field">Persönliche E-Mail-Adresse<input name="verificationEmail" type="email"></label>
-        <button type="button" class="btn" data-mail-address="request">Code senden</button>
-        <label class="field">Bestätigungscode<input name="verificationCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
-        <button type="button" class="btn" data-mail-address="verify">Adresse bestätigen</button>
-        <button type="button" class="btn" data-mail-address="test">Test-E-Mail an mich senden</button>
-        <p role="status" data-mail-verification-status></p>
+        <div class="mail-verification-fields">
+         <div class="mail-verification-row">
+          <label class="field">Persönliche E-Mail-Adresse<input name="verificationEmail" type="email"></label>
+          <button type="button" class="btn" data-mail-address="request">Code senden</button>
+         </div>
+         <div class="mail-verification-row">
+          <label class="field">Bestätigungscode<input name="verificationCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+          <button type="button" class="btn" data-mail-address="verify">Adresse bestätigen</button>
+         </div>
+         <button type="button" class="btn" data-mail-address="test">Test-E-Mail an mich senden</button>
+         <p role="status" data-mail-verification-status></p>
+        </div>
        </details>
        <label class="field full">Empfänger<input name="recipient" type="email" required></label>
        <label class="field full">CC<input name="cc" type="email" multiple></label>
@@ -8836,10 +8842,24 @@ ${form.elements.fromName.value}`;
       .btn.settlement-highlight{background:#f6c944;border-color:#e1b52b;color:#302600}
       .btn.settlement-highlight:enabled:hover{background:#edbd2f;filter:none}
       .import-assignment-dialog{width:min(760px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--nic-border);border-radius:12px;background:white;color:var(--nic-ink);padding:20px}
-      .settlement-mail-dialog .form-grid{grid-template-columns:minmax(0,1fr)}
+      .settlement-mail-dialog .form-grid{grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+      .settlement-mail-dialog .field{display:grid;gap:6px;min-width:0;margin:0}
+      .settlement-mail-dialog .field :is(input,select,textarea){box-sizing:border-box;width:100%;min-width:0;max-width:100%}
       .settlement-mail-dialog textarea{display:block;width:100%;font:inherit;color:inherit;padding:10px 12px;border:1px solid var(--nic-border);border-radius:10px;resize:vertical}
-      .settlement-mail-dialog .foot-actions .btn{min-height:46px}
-      @media(max-width:700px) and (orientation:portrait){.settlement-mail-dialog .foot-actions{display:grid;grid-template-columns:1fr;gap:12px}}
+      .settlement-mail-dialog .mail-verification-fields{display:grid;gap:12px;min-width:0;padding-block-start:12px;justify-items:start}
+      .settlement-mail-dialog .mail-verification-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;min-width:0;width:100%}
+      .settlement-mail-dialog [data-mail-connection]:not([hidden]){display:grid;gap:12px;min-width:0;justify-items:start}
+      .settlement-mail-dialog [data-mail-connection] > .field{width:100%}
+      .settlement-mail-dialog :is([data-mail-verification-status],[data-mail-connection-status],[data-mail-standard-reply],[data-mail-attachment]){margin:0;overflow-wrap:anywhere}
+      .settlement-mail-dialog [data-mail-verification-status]:empty{display:none}
+      .settlement-mail-dialog .btn{box-sizing:border-box;min-height:var(--nic-field-height,46px);margin:0;max-width:100%;min-width:0;white-space:normal;text-align:center;hyphens:auto}
+      .import-assignment-dialog.settlement-mail-dialog .foot-actions{gap:12px}
+      .settlement-mail-dialog [hidden]{display:none!important}
+      @media(max-width:700px) and (orientation:portrait),(max-width:950px) and (max-height:600px){
+       .settlement-mail-dialog .mail-verification-row{grid-template-columns:minmax(0,1fr)}
+       .settlement-mail-dialog .btn{width:100%;justify-content:center}
+       .import-assignment-dialog.settlement-mail-dialog .foot-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+      }
       .import-assignment-dialog::backdrop{background:rgba(15,23,42,.35)}
       .import-assignment-group{border-top:1px solid var(--nic-border);padding:16px 0;display:grid;gap:20px}
       .import-assignment-group [hidden]{display:none!important}

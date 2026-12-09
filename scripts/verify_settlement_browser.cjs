@@ -594,6 +594,24 @@ if (pdfLibPath) {
  }
  await page.setViewportSize(mailOriginalViewport);
  await mailDialog.getByText('Antwortadresse ändern',{exact:true}).click();
+ for(const [width,height] of [[320,640],[390,844],[844,390],[932,430],[768,1024],[1440,900]]){
+  await page.setViewportSize({width,height});
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const mobile=(width<=700&&height>=width)||(width<=950&&height<=600);
+  const geometry=await mailDialog.evaluate(el=>{
+   const rect=node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height};};
+   return {overflow:el.scrollWidth-el.clientWidth,rows:[...el.querySelectorAll('.mail-verification-row')].map(row=>({row:rect(row),input:rect(row.querySelector('input')),button:rect(row.querySelector('button'))})),test:rect(el.querySelector('[data-mail-address=test]')),body:rect(el.querySelector('.mail-verification-fields')),footer:rect(el.querySelector('.foot-actions')),actions:[...el.querySelectorAll('.foot-actions button')].map(rect)};
+  });
+  assert.ok(geometry.overflow<=1,'Expanded mail dialog must not overflow '+width+'×'+height);
+  for(const row of geometry.rows){
+   assert.ok(row.button.height+1>=row.input.height,'Shared mail button height '+width);
+   if(mobile){assert.ok(Math.abs(row.button.width-row.row.width)<=1&&row.button.y-row.input.bottom>=11,'Full-width stacked mail controls '+JSON.stringify({width,row}));}
+   else{assert.ok(row.button.x-row.input.right>=11&&Math.abs(row.button.bottom-row.input.bottom)<=1,'Aligned desktop mail controls '+JSON.stringify({width,row}));}
+  }
+  assert.ok(geometry.rows[1].row.y-geometry.rows[0].row.bottom>=11&&geometry.test.y-geometry.rows[1].row.bottom>=11,'Verification rows retain 12px spacing');
+  if(mobile){assert.ok(Math.abs(geometry.test.width-geometry.body.width)<=1&&geometry.actions.every(button=>Math.abs(button.width-geometry.footer.width)<=1),'All mobile mail buttons fill available width');}
+ }
+ await page.setViewportSize(mailOriginalViewport);
  await mailDialog.getByLabel('Persönliche E-Mail-Adresse').fill('reply@example.test');
  await mailDialog.getByRole('button',{name:'Code senden'}).click();
  await mailDialog.getByText('Ein Bestätigungscode wurde an die eingegebene Adresse gesendet.').waitFor();
