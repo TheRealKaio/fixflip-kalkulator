@@ -556,9 +556,9 @@ if (pdfLibPath) {
   assert.equal(payload.recipient,'ben@example.test');
   assert.equal(payload.owner,'test-owner');
   assert.equal(payload.cc,'copy@example.test');
-  assert.equal(payload.bcc,'blind@example.test');
+  assert.equal(payload.bcc,'blind@example.test, reply@example.test');
   assert.equal(payload.subject,'Betriebskostenabrechnung 2024 – Testobjekt');
-  assert.equal(payload.copyToSelf,true);
+  assert.equal(payload.copyToSelf,undefined,'Standard or manual copies travel exclusively in BCC');
   assert.equal(payload.replyTo,undefined);
   assert.equal(payload.expectedReplyTo,'reply@example.test');
   assert.match(payload.pdfId,/^[a-f0-9-]{36}$/);
@@ -623,8 +623,8 @@ if (pdfLibPath) {
  assert.equal(sentRequests,0);
 
  await mailDialog.getByLabel('CC',{exact:true}).fill('copy@example.test');
- await mailDialog.getByLabel('BCC',{exact:true}).fill('blind@example.test');
- await mailDialog.getByLabel('Kopie an mich selbst senden').check();
+ assert.equal(await mailDialog.locator('input[name=copyToSelf]').count(),0,'No redundant self-copy checkbox');
+ await mailDialog.getByLabel('BCC',{exact:true}).fill('blind@example.test, reply@example.test');
  await mailDialog.getByRole('button',{name:'Versenden',exact:true}).click();
  await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
  centralMailReady=false;
@@ -669,7 +669,7 @@ if (pdfLibPath) {
   assert.equal(payload.recipient,'test-receiver@example.test');
   assert.equal(payload.cc,undefined);
   assert.equal(payload.bcc,undefined);
-  assert.equal(payload.copyToSelf,false);
+  assert.equal(payload.copyToSelf,undefined);
   assert.equal(payload.pdf,undefined);
   oauthDeliveryRequests++;
   await route.fulfill({json:{ok:true,providerAccepted:true,sentAt:'2025-01-02T00:00:00Z'}});

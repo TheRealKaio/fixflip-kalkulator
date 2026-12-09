@@ -3099,7 +3099,6 @@ Mit freundlichen Grüßen
        <label class="field full">Empfänger<input name="recipient" type="email" required></label>
        <label class="field full">CC<input name="cc" type="email" multiple></label>
        <label class="field full">BCC<input name="bcc" type="email" multiple></label>
-       <label class="full settlement-check-row">Kopie an mich selbst senden <input type="checkbox" name="copyToSelf"></label>
        <label class="field full">Betreff<input name="subject" required maxlength="160"></label>
        <label class="field full">Nachricht<textarea name="message" rows="6" required maxlength="8000"></textarea></label>
        <p class="full" data-mail-attachment></p>
@@ -3175,11 +3174,10 @@ ${form.elements.fromName.value}`;
       form.elements.fromName.required=personal;
       form.querySelector('[data-mail-standard-reply]').hidden=method.value!=='central'||personal;
       const copiesAllowed=!testRecipient&&window.NICSettings?.current?.access?.mailLimits?.allowCopies!==false;
-      for(const field of [form.elements.cc,form.elements.bcc,form.elements.copyToSelf]){
+      for(const field of [form.elements.cc,form.elements.bcc]){
        field.closest('label').hidden=!copiesAllowed;
        field.disabled=!copiesAllowed;
       }
-      form.elements.copyToSelf.disabled||=!form.elements.replyTo.value;
       if(!bccEdited&&bccField.value===automaticBcc){
        automaticBcc=defaultCc&&copiesAllowed&&method.value==='central'?form.elements.replyTo.value:'';
        bccField.value=automaticBcc;
@@ -3220,7 +3218,7 @@ ${form.elements.fromName.value}`;
        event.preventDefault();
        if(submit.disabled)return;
        const {replyTo,verificationEmail,verificationCode,oauthProvider,...fields}=Object.fromEntries(new FormData(form));
-       result={...fields,expectedReplyTo:replyTo,copyToSelf:!form.elements.copyToSelf.disabled&&form.elements.copyToSelf.checked};
+       result={...fields,expectedReplyTo:replyTo};
        dialog.close();
       });
       dialog.addEventListener('close',()=>{dialog.remove();resolve(result);},{once:true});
