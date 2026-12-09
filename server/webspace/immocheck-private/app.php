@@ -1131,7 +1131,7 @@ function nic_run(): void {
         if($u&&!$maintenance)$u['mailReplyTo']=nic_mail_reply_address($db,$u);
         $response=['user'=>$u,'csrf'=>$u?nic_hash('csrf|'.$_COOKIE['__Host-nic_session'],$c):null,'maintenance'=>$maintenance];
         if($u&&!$maintenance){
-            $response['settlementMailPersonalReplyReady']=($c['settlement_mail_personal_reply_ready']??false)===true;
+            $response['settlementMailPersonalReplyReady']=true;
             $settings=json_decode(nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn(),true,16,JSON_THROW_ON_ERROR);
             if(nic_mail_access($settings,'account',true)&&nic_settlement_access($settings,'share',true)){
                 $providers=[];
@@ -1215,7 +1215,6 @@ function nic_run(): void {
     }
     if ($route==='settlement-mail-address' && $method==='POST') {
         $u=nic_session($db,$c);
-        if(($c['settlement_mail_personal_reply_ready']??false)!==true)nic_fail('Persönliche Antwortadresse: Prüfen.',503);
         nic_require_settlement_access($db,'share');
         $settings=nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn();
         if(!nic_mail_access(json_decode($settings,true,16,JSON_THROW_ON_ERROR),'central',true))nic_fail('Der zentrale E-Mail-Versand ist deaktiviert.',403);
@@ -1284,7 +1283,6 @@ function nic_run(): void {
     }
     if ($route==='settlement-send' && $method==='POST') {
         $u=nic_session($db,$c);
-        $personalReplyReady=($c['settlement_mail_personal_reply_ready']??false)===true;
         nic_require_settlement_access($db,'billing');nic_require_settlement_access($db,'share');
         $settings=json_decode(nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn(),true,16,JSON_THROW_ON_ERROR);
         $transport=$input['method']??'central';
@@ -1330,8 +1328,8 @@ function nic_run(): void {
         if(!$found)nic_fail('Diese gespeicherte Abrechnungsversion ist nicht verfügbar.',404);
         $pdf=nic_query($db,"SELECT binary_data FROM nic_user_documents WHERE user_id=? AND kind='pdfs' AND document_key=? AND mime_type='application/pdf'",[$u['id'],$pdfId])->fetchColumn();
         if(!is_string($pdf)||!str_starts_with($pdf,'%PDF-'))nic_fail('Das gespeicherte PDF ist nicht verfügbar.',404);
-        $fromName=($personalReplyReady||$oauth)?($input['fromName']??trim($u['first_name'].' '.$u['last_name'])):$c['smtp']['from_name'];
-        $smtpOptions=$personalReplyReady?['fromName'=>trim(is_string($fromName)?$fromName:''),'replyTo'=>$replyTo]:[];
+        $fromName=$input['fromName']??trim($u['first_name'].' '.$u['last_name']);
+        $smtpOptions=['fromName'=>trim(is_string($fromName)?$fromName:''),'replyTo'=>$replyTo];
         $body=$input['message']??"Guten Tag,\n\nim Anhang finden Sie Ihre Betriebskostenabrechnung.\n\nFreundliche Grüße";
         if(!is_string($fromName)||trim($fromName)===''||strlen($fromName)>240||preg_match('/[\x00-\x1f\x7f]/',$fromName))nic_fail('Ungültiger Absendername.');
         if(!is_string($body)||trim($body)===''||strlen($body)>16000||str_contains($body,"\0"))nic_fail('Ungültige Nachricht.');
@@ -1344,6 +1342,7 @@ function nic_run(): void {
         if(($input['copyToSelf']??false)===true)$copies['bcc'][]=$replyTo;
         if($testRecipient!==null&&($copies['cc']||$copies['bcc']))nic_fail('Im OAuth-Testbetrieb sind keine Kopien zulässig.',403);
         if(!$limits['allowCopies']&&($copies['cc']||$copies['bcc']))nic_fail('CC und BCC sind für den zentralen Versand deaktiviert.',403);
+        $copies['bcc']=array_values(array_unique($copies['bcc']));
         if(count(array_unique([$recipient,...$copies['cc'],...$copies['bcc']]))>$limits['recipientLimit'])nic_fail('Zu viele Empfänger. Erlaubt sind '.$limits['recipientLimit'].' pro E-Mail.');
         $encodedSize=4*(int)ceil(strlen($pdf)/3);
         $mailSize=$encodedSize+2*(int)ceil($encodedSize/76)+4*(int)ceil(strlen($body)/3)+8192;
@@ -1370,7 +1369,7 @@ function nic_run(): void {
                 $index=count($events);
                 $events[]=[
                     'id'=>$attempt,'method'=>$transport,'at'=>gmdate('c'),'status'=>'pending',
-                    'sender'=>$oauth?$replyTo:$c['smtp']['from'],'fromName'=>trim($fromName),'replyTo'=>$personalReplyReady?$replyTo:null,
+                    'sender'=>$oauth?$replyTo:$c['smtp']['from'],'fromName'=>trim($fromName),'replyTo'=>$replyTo,
                     'recipient'=>$recipient,'cc'=>$copies['cc'],'bcc'=>$copies['bcc'],'subject'=>$subject,
                     'pdfId'=>$pdfId,'pdfSha256'=>hash('sha256',$pdf),'savedAt'=>$savedAt,
                 ];

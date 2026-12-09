@@ -62,9 +62,9 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             assert disabled_config!=enabled_config
             config_path.write_text(disabled_config)
             try:
-                assert call("me",who="a")[0]["settlementMailPersonalReplyReady"] is False
+                assert call("me",who="a")[0]["settlementMailPersonalReplyReady"] is True
                 call("settlement-send",{},"a",status=400)
-                call("settlement-mail-address",{"action":"test"},"a",status=503)
+                call("settlement-mail-address",{"action":"test"},"a",status=409)
             finally:
                 config_path.write_text(enabled_config)
             mail={"owner":owner("a"),"pdfId":"test","savedAt":"2026-01-01T10:00:00Z",

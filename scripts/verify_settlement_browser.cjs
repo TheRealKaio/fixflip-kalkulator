@@ -79,6 +79,22 @@ await page.locator('#billingUnit').evaluate(el=>{el.value='u';el.dispatchEvent(n
 assert.equal(await page.locator('#billingUnitObjectArea').inputValue(),'78,50','Selecting a saved unit copies its property area');
 assert.equal(await page.locator('#billingUnitShare').inputValue(),'125,50','Selecting a saved unit copies its ownership share');
 assert.equal(await page.locator('#tenantContact').isDisabled(),true);
+const dateViewport=page.viewportSize();
+const dateGroup=page.locator('.billing-group').filter({has:page.locator('#tenantFrom')});
+const dateGroupWasOpen=await dateGroup.evaluate(el=>el.open);
+await dateGroup.evaluate(el=>{el.open=true;});
+for(const [width,height] of [[844,390],[932,430],[690,390],[390,844],[820,1180],[1440,900]]){
+ await page.setViewportSize({width,height});
+ const dateFit=await dateGroup.evaluate(group=>{
+  const from=group.querySelector('#tenantFrom'),to=group.querySelector('#tenantTo');
+  const a=from.getBoundingClientRect(),b=to.getBoundingClientRect(),g=group.getBoundingClientRect();
+  const inside=(input,r)=>{const f=input.closest('.field').getBoundingClientRect();return r.width>0&&r.left>=f.left-1&&r.right<=f.right+1&&r.right<=g.right+1;};
+  return inside(from,a)&&inside(to,b)&&(a.right<=b.left-1||a.bottom<=b.top-1);
+ });
+ assert.equal(dateFit,true,'Tenant dates must not overlap or overflow at '+width+'×'+height);
+}
+await dateGroup.evaluate((el,open)=>{el.open=open;},dateGroupWasOpen);
+await page.setViewportSize(dateViewport);
 assert.match(await page.locator('#billingTenancySummary').textContent(),/Anna.*Leerstand.*Ben/);
 const sectionOptions = menu => menu.locator('[data-section-option]');
 const activeSection = menu => menu.locator('[aria-current="true"]').getAttribute('data-section-option');
@@ -107,7 +123,8 @@ const verifyDropdownWidth = async (menu, ids) => {
   assert.ok(Math.abs(box.width - list.width) <= 2);
   assert.equal(await option.evaluate(button => {
    const text = document.createRange();
-   text.selectNodeContents(button);
+   // Measure the label itself, not the decorative SVG or its flex wrapper.
+   text.selectNodeContents(button.querySelector('.settlement-menu-label') || button);
    return text.getClientRects().length;
   }), 1);
  }
@@ -122,6 +139,14 @@ assert.equal(await areaTabs.isVisible(), false);
 assert.equal(await activeSection(areaMenu), 'abrechnung');
 const areas = ['kontakte', 'objekte', 'einheiten', 'abrechnung', 'abrechnungen'];
 await verifyDropdownWidth(areaMenu, areas);
+await areaMenu.locator('summary').click();
+for (const option of await sectionOptions(areaMenu).all()) {
+ assert.equal(await option.locator('.settlement-menu-icon svg').count(), 1);
+ assert.equal(await option.locator('.settlement-menu-icon').getAttribute('aria-hidden'), 'true');
+ assert.ok(await option.locator('.settlement-menu-label').isVisible());
+}
+assert.equal(await areaMenu.locator('summary .settlement-menu-icon svg').count(), 1);
+await areaMenu.locator('summary').press('Escape');
 const unitMenu = page.locator('.unit-object-menu');
 const nativeUnitSelect = page.locator('#unitObjectSelect');
 for (const area of areas) {
@@ -190,7 +215,7 @@ assert.equal(await activeSection(areaMenu), 'kontakte');
 await areaTabs.getByRole('button',{name:'3. Einheiten'}).click();
 assert.equal(await unitMenu.isVisible(), false);
 assert.equal(await nativeUnitSelect.isVisible(), true);
-await areaTabs.getByRole('button',{name:'4. Mieterabrechnung'}).click();
+await areaTabs.getByRole('button',{name:'4. Abrechnung erstellen'}).click();
 await page.setViewportSize(originalSize);
 assert.equal(await page.locator('#heaterUpload').count(),0);
 await page.locator('.wizard-step').nth(3).click();
@@ -531,6 +556,8 @@ if (pdfLibPath) {
   assert.equal(payload.recipient,'ben@example.test');
   assert.equal(payload.owner,'test-owner');
   assert.equal(payload.cc,'copy@example.test');
+  assert.equal(payload.bcc,'blind@example.test');
+  assert.equal(payload.subject,'Betriebskostenabrechnung 2024 – Testobjekt');
   assert.equal(payload.copyToSelf,true);
   assert.equal(payload.replyTo,undefined);
   assert.equal(payload.expectedReplyTo,'reply@example.test');
@@ -578,6 +605,7 @@ if (pdfLibPath) {
  assert.equal(sentRequests,0);
 
  await mailDialog.getByLabel('CC',{exact:true}).fill('copy@example.test');
+ await mailDialog.getByLabel('BCC',{exact:true}).fill('blind@example.test');
  await mailDialog.getByLabel('Kopie an mich selbst senden').check();
  await mailDialog.getByRole('button',{name:'Versenden',exact:true}).click();
  await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
@@ -586,6 +614,7 @@ if (pdfLibPath) {
  assert.equal(await mailDialog.getByLabel('Versandart').inputValue(),'central');
  assert.equal(await mailDialog.locator('option[value=central]').evaluate(option=>option.disabled),false);
  await mailDialog.getByText('Persönliche Antwortadresse und Testversand: Prüfen.',{exact:false}).waitFor();
+ assert.equal(await mailDialog.getByRole('button',{name:'Versenden',exact:true}).isDisabled(),true);
  assert.deepEqual(await mailDialog.locator('select[name=method] option').evaluateAll(options=>options.map(option=>option.value)),['central','account']);
  assert.equal(await mailDialog.locator('option[value=account]').evaluate(option=>option.disabled),true);
  await mailDialog.locator('[data-mail-connect]').waitFor({state:'hidden'});
@@ -895,6 +924,18 @@ assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
  assert.equal(columnDraft.fields.billingObjectUnits,'8');
  assert.equal(columnDraft.fields.billingUnitArea,'50,00');
  assert.equal(columnDraft.objects.length,0);
+ const newAssignment=columnPage.getByRole('dialog',{name:'Erkannte Stammdaten zuordnen'});
+ await newAssignment.waitFor({state:'visible'});
+ assert.equal(await newAssignment.locator('#ocrMasterObject').inputValue(),'');
+ await newAssignment.locator('#ocrMasterObject').selectOption('__new__');
+ await newAssignment.locator('#ocrMasterUnit').selectOption('__new__');
+ await newAssignment.getByRole('button',{name:'Auswahl bestätigen'}).click();
+ await newAssignment.waitFor({state:'detached'});
+ const approvedNew=await columnPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+ assert.equal(approvedNew.ocrImportAudit.masterContext.approvedObject,'__new__');
+ assert.equal(approvedNew.ocrImportAudit.masterContext.approvedUnit,'__new__');
+ assert.equal(approvedNew.objects.length,0,'Confirmation prepares the master data; creation occurs only when proceeding with valid data');
+ assert.equal(approvedNew.units.length,0);
  const scoped=columnRows.find(row=>row[3].ocrValues.name==='Hausstrom Haus 5-11');
  assert.equal(scoped[3].ocrValues.base,'500,0000');assert.equal(scoped[3].ocrValues.part,'50,0000');assert.equal(scoped[3].ocrValues.sourceKey,'wohnfäche Hs. 5-11');
  assert.equal(columnDraft.ocrImportAudit.verification.checked,5);
@@ -919,6 +960,26 @@ assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
 
 assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
 assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
+const ocrAssignment=page.getByRole('dialog',{name:'Erkannte Stammdaten zuordnen'});
+await ocrAssignment.waitFor({state:'visible'});
+const beforeAssignment=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+await ocrAssignment.getByRole('button',{name:'Noch nicht übernehmen'}).click();
+await ocrAssignment.waitFor({state:'detached'});
+const afterCancel=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+assert.deepEqual(afterCancel.objects,beforeAssignment.objects);
+assert.deepEqual(afterCancel.units,beforeAssignment.units);
+assert.deepEqual(afterCancel.rows,beforeAssignment.rows);
+await page.locator('.wizard-step').nth(2).click();
+await ocrAssignment.waitFor({state:'visible'});
+await ocrAssignment.locator('#ocrMasterObject').selectOption('o');
+await ocrAssignment.locator('#ocrMasterUnit').selectOption('u');
+await ocrAssignment.getByRole('button',{name:'Auswahl bestätigen'}).click();
+await ocrAssignment.waitFor({state:'detached'});
+const assignedExisting=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+assert.equal(assignedExisting.ocrImportAudit.masterContext.approvedObject,'o');
+assert.equal(assignedExisting.ocrImportAudit.masterContext.approvedUnit,'u');
+assert.equal(assignedExisting.objects.length,beforeAssignment.objects.length);
+assert.equal(assignedExisting.units.length,beforeAssignment.units.length);
 await page.locator('.settings-gear').click();
 const settings=page.locator('.settings-dialog');
 await settings.waitFor({state:'visible'}).catch(error=>{throw Error(error.message+'; browser errors: '+JSON.stringify(pageErrors));});
@@ -1364,6 +1425,17 @@ await page.locator('#tenantContact').evaluate(select => {
  select.dispatchEvent(new Event('change', {bubbles:true}));
 });
 await page.locator('.wizard-step').nth(3).click();
+await ocrAssignment.waitFor({state:'visible'});
+// An edited target must require a fresh approval, including manual creation.
+const editedTargetBefore=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+const editedObjectOptions=await ocrAssignment.locator('#ocrMasterObject option').evaluateAll(options=>options.map(o=>({value:o.value,label:o.textContent})));
+const editedObject=editedTargetBefore.objects.find(o=>o.fields.propertyName==='WEG Importtest');
+await ocrAssignment.locator('#ocrMasterObject').selectOption(editedObject?.id||'__new__');
+await ocrAssignment.locator('#ocrMasterUnit').selectOption('__new__');
+await ocrAssignment.getByRole('button',{name:'Auswahl bestätigen'}).click();
+await ocrAssignment.waitFor({state:'detached'});
+await page.locator('#tenantContact').evaluate(select=>{select.value='0';select.dispatchEvent(new Event('change',{bubbles:true}));});
+await page.locator('.wizard-step').nth(3).click();
 const manualDistribution = page.locator('.distribution-summary tbody');
 await manualDistribution.waitFor({state:'visible'});
 assert.equal(await manualDistribution.locator('tr').count(), 1);
@@ -1654,6 +1726,8 @@ try {
  await heating.locator('.review-share').fill('432100,123');
  const table = manualPage.locator('#unitReviewTable');
  const verifyPositionLayout = async stacked => {
+  // ResizeObserver and the scheduled column layout must finish before measuring.
+  await manualPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
   await manualPage.waitForFunction(expected => document.querySelector('[data-settlement]').shadowRoot
    .getElementById('unitReviewTable').classList.contains('position-table-stacked') === expected, stacked);
   return table.evaluate((element, stacked) => {
