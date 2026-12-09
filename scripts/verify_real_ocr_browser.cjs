@@ -2,6 +2,25 @@
 const {chromium,devices}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
+// Image-only PDF fixture with two pages and no personal data or text layer.
+function scanPdf(images){
+ const objects=[null,null,null];
+ const pageIds=[];
+ for(const jpeg of images){
+  const pageId=objects.length,imageId=pageId+1,contentId=pageId+2;
+  pageIds.push(pageId);
+  objects.push(Buffer.from('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 720 400] /Resources << /XObject << /Scan '+imageId+' 0 R >> >> /Contents '+contentId+' 0 R >>'));
+  objects.push(Buffer.concat([Buffer.from('<< /Type /XObject /Subtype /Image /Width 1800 /Height 1000 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpeg.length+' >>\nstream\n'),jpeg,Buffer.from('\nendstream')]));
+  const content='q 720 0 0 400 0 0 cm /Scan Do Q';
+  objects.push(Buffer.from('<< /Length '+content.length+' >>\nstream\n'+content+'\nendstream'));
+ }
+ objects[1]=Buffer.from('<< /Type /Catalog /Pages 2 0 R >>');
+ objects[2]=Buffer.from('<< /Type /Pages /Count '+pageIds.length+' /Kids ['+pageIds.map(id=>id+' 0 R').join(' ')+'] >>');
+ const parts=[Buffer.from('%PDF-1.4\n')],offsets=[0];let offset=parts[0].length;
+ for(let i=1;i<objects.length;i++){offsets.push(offset);const part=Buffer.concat([Buffer.from(i+' 0 obj\n'),objects[i],Buffer.from('\nendobj\n')]);parts.push(part);offset+=part.length;}
+ parts.push(Buffer.from('xref\n0 '+objects.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+objects.length+' /Root 1 0 R >>\nstartxref\n'+offset+'\n%%EOF\n'));
+ return Buffer.concat(parts);
+}
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
  try{
@@ -86,10 +105,17 @@ const fs=require('node:fs');
    const lines=['Einzelabrechnung 2025','Verteilerschlüssel                         Ihr Betrag','Umlagefähige Kosten','Hausmeister 100,00 € Direktzuordnung 100,00 €','Gartenpflege 200,00 € Direktzuordnung 200,00 €','Müllgebühren 300,00 € Direktzuordnung 300,00 €','Kosten umlagefähig 600,00 € 600,00 €'];
    lines.forEach((s,i)=>g.fillText(s,70,100+i*110));return c.toDataURL('image/jpeg',0.95).split(',')[1];
   });
+  const workerNames=[];
+  page.on('worker',worker=>workerNames.push(worker.url()));
+  await page.evaluate(()=>{window.__ocrHeartbeat={last:performance.now(),max:0};setInterval(()=>{const now=performance.now(),h=window.__ocrHeartbeat;h.max=Math.max(h.max,now-h.last);h.last=now;},100);});
   const chooserPromise=page.waitForEvent('filechooser',{timeout:15000});
   await page.locator('[data-nic-settlement-action="upload"]').click();
   const chooser=await chooserPromise;
-  await chooser.setFiles({name:'synthetischer-ocr-beleg.jpg',mimeType:'image/jpeg',buffer:Buffer.from(img,'base64')});
+  const first=Buffer.from(img,'base64');
+  if(device==='desktop'){
+   const second=Buffer.from(await page.evaluate(()=>{const c=document.createElement('canvas');c.width=1800;c.height=1000;const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,c.width,c.height);g.fillStyle='black';g.font='44px Arial';g.fillText('Hinweise zur Abrechnung',70,100);g.fillText('Bitte bewahren Sie dieses Dokument auf.',70,220);return c.toDataURL('image/jpeg',0.95).split(',')[1];}),'base64');
+   await chooser.setFiles({name:'synthetischer-scan.pdf',mimeType:'application/pdf',buffer:scanPdf([first,second])});
+  }else await chooser.setFiles({name:'synthetischer-ocr-beleg.jpg',mimeType:'image/jpeg',buffer:first});
   try{
    await page.waitForFunction(()=>{const root=document.querySelector('[data-settlement]')?.shadowRoot;return !!root&&root.getElementById('wegUploadButton')?.disabled===false&&!!root.getElementById('ocrIntakeLog')?.textContent?.includes('Positionen übernommen');},null,{timeout:600000});
   }finally{
@@ -103,6 +129,10 @@ const fs=require('node:fs');
    assert(!/PaddleOCR|Tesseract|ONNX|Qwen|KI-Texterkennung|Bilderkennung:/i.test(publicStatus.text),'Public status must not reveal recognition technology');
    assert(publicStatus.logsHidden&&publicStatus.detailHidden,'Technical import log must not open automatically');
    assert.equal(report.recognitionLog?.[0]?.tesseract,'Text erkannt','Independent second reading must run');
+   assert.ok(workerNames.some(url=>url.startsWith('blob:')),'Dedicated worker must be launched');
+   const heartbeat=await page.evaluate(()=>window.__ocrHeartbeat.max);
+   assert.ok(heartbeat<10000,'Browser event loop stalled for '+heartbeat+' ms');
+   if(device==='desktop')assert.equal(report.recognitionLog.length,2,'Both scanned PDF pages must be processed');
    assert.equal(report.imported,3,'Three photographed rows must be imported');
    assert.equal(report.total,600);assert.equal(report.share,600);
   }

@@ -2110,21 +2110,75 @@ Mit freundlichen Grüßen
      if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0)throw Error('Ungültige Seitengröße');
      return Math.min(requested,3200/Math.max(width,height),Math.sqrt(6000000/(width*height)));
     }
-    async function releasePaddleEngine(variant){
-     const pending=paddleEnginePromises.get(variant);
-     if(!pending)return;
-     paddleEnginePromises.delete(variant);
-     const disposal=pending.then(engine=>engine.dispose());
-     await ocrDeadline(disposal,5000,'OCR-Speicher freigeben');
-    }
     function ocrDeadline(promise,ms,label){let timer;return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Object.assign(new Error(label+' – Zeitlimit erreicht'),{ocrTimeout:true})),ms);})]).finally(()=>clearTimeout(timer));}
-    function loadPaddleEngine(variant){
-     if(!['small','tiny'].includes(variant))throw new Error('Unbekanntes OCR-Modell');
-     if(!paddleEnginePromises.has(variant))paddleEnginePromises.set(variant,import('https://cdn.jsdelivr.net/npm/@paddleocr/paddleocr-js@0.4.2/+esm').then(({PaddleOCR})=>PaddleOCR.create({
-      textDetectionModelName:'PP-OCRv6_'+variant+'_det',textRecognitionModelName:'PP-OCRv6_'+variant+'_rec',textDetectionBatchSize:1,textRecognitionBatchSize:1,
-      ortOptions:{backend:'wasm',numThreads:1,wasmPaths:'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.3/dist/'}
-     })).catch(error=>{paddleEnginePromises.delete(variant);throw error;}));
-     return paddleEnginePromises.get(variant);
+    // A dedicated module worker owns the entire Paddle runtime. Termination also
+    // releases WASM memory on timeout, rather than waiting for blocked inference.
+    function paddleWorkerMain(){
+     let engine;
+     self.onmessage=async({data})=>{
+      const {id,action,variant,image}=data;
+      try{
+       if(action==='init'){
+        const {PaddleOCR}=await import('https://cdn.jsdelivr.net/npm/@paddleocr/paddleocr-js@0.4.2/+esm');
+        engine=await PaddleOCR.create({
+         textDetectionModelName:'PP-OCRv6_'+variant+'_det',textRecognitionModelName:'PP-OCRv6_'+variant+'_rec',textDetectionBatchSize:1,textRecognitionBatchSize:1,
+         ortOptions:{backend:'wasm',numThreads:1,wasmPaths:'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.3/dist/'}
+        });
+        self.postMessage({id,ok:true});return;
+       }
+       if(action!=='predict'||!engine)throw Error('OCR-Modell nicht bereit');
+       try{
+        const result=await engine.predict(image,{textRecScoreThresh:0.3});
+        self.postMessage({id,ok:true,result:result.map(page=>({items:page.items||[]}))});
+       }finally{image?.close();}
+      }catch(error){self.postMessage({id,ok:false,error:String(error?.message||error)});}
+     };
+    }
+    function createPaddleWorker(variant){
+     const url=URL.createObjectURL(new Blob(['('+paddleWorkerMain.toString()+')();'],{type:'text/javascript'}));
+     let worker;
+     try{worker=new Worker(url,{type:'module',name:'nic-paddle-'+variant});}catch(error){URL.revokeObjectURL(url);throw error;}
+     let serial=0,pending=null,closed=false;
+     const stop=error=>{
+      if(closed)return;
+      closed=true;worker.terminate();URL.revokeObjectURL(url);
+      if(pending){clearTimeout(pending.timer);const reject=pending.reject;pending=null;reject(error||Error('OCR beendet'));}
+     };
+     worker.onmessage=({data})=>{
+      if(!pending||data.id!==pending.id)return;
+      const request=pending;pending=null;clearTimeout(request.timer);
+      if(data.ok)request.resolve(data.result);else request.reject(Error(data.error||'OCR-Worker fehlgeschlagen'));
+     };
+     worker.onerror=event=>{event.preventDefault();stop(Error(event.message||'OCR-Worker konnte nicht geladen werden'));};
+     worker.onmessageerror=()=>stop(Error('OCR-Worker Antwort konnte nicht gelesen werden'));
+     const call=(action,args,transfer,label)=>new Promise((resolve,reject)=>{
+      if(closed||pending){reject(Error('OCR-Worker nicht verfügbar'));return;}
+      const id=++serial;
+      const timer=setTimeout(()=>stop(Object.assign(Error(label+' – Zeitlimit erreicht'),{ocrTimeout:true})),90000);
+      pending={id,resolve,reject,timer};
+      try{worker.postMessage({id,action,...args},transfer);}catch(error){stop(error);}
+     });
+     return {
+      ready:()=>call('init',{variant},[],'OCR Modell'),
+      async predict(image){
+       const bitmap=await ocrDeadline(createImageBitmap(image),15000,'OCR Bildübergabe');
+       try{return await call('predict',{image:bitmap},[bitmap],'OCR Bilderkennung');}finally{bitmap.close();}
+      },
+      dispose:stop
+     };
+    }
+    async function releasePaddleEngine(variant){
+     const engine=paddleEnginePromises.get(variant);
+     if(!engine)return;
+     paddleEnginePromises.delete(variant);
+     engine.dispose();
+    }
+    async function loadPaddleEngine(variant){
+     if(!['small','tiny'].includes(variant))throw Error('Unbekanntes OCR-Modell');
+     if(paddleEnginePromises.has(variant))return paddleEnginePromises.get(variant);
+     const engine=createPaddleWorker(variant);
+     paddleEnginePromises.set(variant,engine);
+     try{await engine.ready();return engine;}catch(error){await releasePaddleEngine(variant);throw error;}
     }
     // Correct the skew of photographed tables before assigning cells to rows.
     function ocrSpatialBoxes(items){
@@ -2491,10 +2545,10 @@ Mit freundlichen Grüßen
         try{
          importStatus.textContent='Beleginhalte werden erfasst …';
          report.variants[variant]='Modell wird geladen';report.paddle=model+' wird geladen';renderOcrImportAudit();
-         const engine=await ocrDeadline(loadPaddleEngine(variant),90000,model+' Modell');
+         const engine=await loadPaddleEngine(variant);
          importStatus.textContent='Angaben und Beträge werden gelesen …';
          report.variants[variant]='Bild wird erkannt';renderOcrImportAudit();
-         const [result]=await ocrDeadline(engine.predict(image,{textRecScoreThresh:0.3}),90000,model+' Bilderkennung');
+         const [result]=await engine.predict(image);
          const raw=(result.items||[]).map(item=>item.text).join('\n').slice(0,100000);
          const table=structuredWegTable(result.items||[]);if(table){report.tables=report.tables||{};report.tables[variant]=table;}
          const baseline=paddleReadingLines(result.items||[])||raw;
@@ -2512,7 +2566,7 @@ Mit freundlichen Grüßen
           if(primary&&candidate!==primary)proposals.push({Hinweis:'Abweichende PaddleOCR-Modelle: Beträge mit dem Original vergleichen.',model:variant,text:candidate.slice(0,50000)});
           if(better){primary=candidate;primaryQuality=quality;report.rawPaddle=raw;report.paddleModel=variant;}
          }
-         renderOcrImportAudit();saveDraft(notes,'');
+         renderOcrImportAudit();
          if(candidate.trim()&&!quality.issues.length)break;
         }catch(error){if(error?.ocrTimeout)throw error;failedPaddleVariants.add(variant);report.variants[variant]='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);report.paddle=report.variants[variant];renderOcrImportAudit();saveDraft(notes,'');}finally{await releasePaddleEngine(variant);}
         await new Promise(resolve=>setTimeout(resolve,0));
@@ -2531,7 +2585,7 @@ Mit freundlichen Grüßen
         const structured=paddleReadingLines(words),plain=data.text||'';
         const secondary=extractRows(structured).length>extractRows(plain).length?structured:plain;
         readings.Tesseract=secondary;
-        report.rawTesseract=secondary.slice(0,100000);renderOcrImportAudit();saveDraft(notes,'');
+        report.rawTesseract=secondary.slice(0,100000);renderOcrImportAudit();
         report.tesseract=secondary.trim()?'Text erkannt':'kein Text erkannt';
         if(!primary){report.quality.tesseract=assessOcrText(secondary);report.selected='Tesseract';return secondary;}
         const first=extractRows(primary),second=extractRows(secondary);
@@ -2618,7 +2672,7 @@ Mit freundlichen Grüßen
           canvas.width = Math.ceil(viewport.width);
           canvas.height = Math.ceil(viewport.height);
           const render=page.render({canvasContext: canvas.getContext('2d',{alpha:false}), viewport});
-          try{await ocrDeadline(render.promise,45000,'PDF-Bild aufbereiten');pages.push(await recognize(canvas));}catch(error){render.cancel();throw error;}finally{canvas.width=0;canvas.height=0;page.cleanup();}
+          try{await ocrDeadline(render.promise,45000,'PDF-Bild aufbereiten');pages.push(await recognize(canvas));saveDraft(notes,'');}catch(error){render.cancel();throw error;}finally{canvas.width=0;canvas.height=0;page.cleanup();}
          }
         } finally { await ocrDeadline(pdf.destroy(),5000,'PDF schließen'); }
        } else {

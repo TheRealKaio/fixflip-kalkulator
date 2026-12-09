@@ -31,6 +31,8 @@ jobs:
           fetch-depth: 0
       - name: Check deployment boundaries and host-key verification
         run: python -m unittest discover -s scripts -p 'test_strato_*.py'
+      - name: Verify mail footer MIME (no delivery)
+        run: php -f server/tests/smtp_message.php
       - name: Build and verify website
         uses: ./.github/actions/build-site
       - name: Install SFTP client
