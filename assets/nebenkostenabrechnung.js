@@ -548,7 +548,27 @@ Mit freundlichen Grüßen
     }
   }
 
-  function createSectionMenu(items, label, onSelect) {
+  const settlementPageIcons = {
+    kontakte: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2Z"/>',
+    objekte: '<path d="m3 10 9-7 9 7v11H3Z"/><path d="M9 21v-8h6v8"/>',
+    einheiten: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+    abrechnung: '<path d="M13 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M7 7h6M7 11h5M7 15h2"/><path d="m12 18 7-7 3 3-7 7-4 1Z"/>',
+    abrechnungen: '<path d="M11 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M7 9l2 2 4-4"/><path d="m11 15 11-4-4 11-3-5-4-2Zm4 2 7-6"/>'
+  };
+  function renderSettlementMenuLabel(target, id, label, icons) {
+    target.textContent = label;
+    if (!icons?.[id]) return;
+    const icon = document.createElement('span');
+    icon.className = 'settlement-menu-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">' + icons[id] + '</svg>';
+    const text = document.createElement('span');
+    text.className = 'settlement-menu-label';
+    text.textContent = label;
+    target.replaceChildren(icon, text);
+  }
+
+  function createSectionMenu(items, label, onSelect, icons = null) {
     const element = document.createElement('details');
     element.className = 'settlement-section-menu';
     const trigger = document.createElement('summary');
@@ -565,7 +585,7 @@ Mit freundlichen Grüßen
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'contact-edit';
-        button.textContent = text;
+        renderSettlementMenuLabel(button, id, text, icons);
         button.dataset.sectionOption = id;
         button.addEventListener('click', () => {
           onSelect(id);
@@ -597,7 +617,7 @@ Mit freundlichen Grüßen
     });
     function setActive(id) {
       const selected=options.get(id);if(!selected)return;
-      current.textContent = selected.textContent;
+      renderSettlementMenuLabel(current, id, selected.textContent, icons);
       trigger.setAttribute('aria-label', label + ' · ' + current.textContent);
       for (const [value, button] of options) {
         button.setAttribute('aria-current', value === id ? 'true' : 'false');
@@ -667,7 +687,8 @@ Mit freundlichen Grüßen
     const pageMenu = createSectionMenu(
      pageButtons.map(button => [button.dataset.page, button.textContent]),
      tabs.getAttribute('aria-label'),
-     id => pageButtons.find(button => button.dataset.page === id).click()
+     id => pageButtons.find(button => button.dataset.page === id).click(),
+     settlementPageIcons
     );
     pageMenu.element.classList.add('settlement-page-menu');
     tabs.after(pageMenu.element);
@@ -8798,6 +8819,13 @@ ${form.elements.fromName.value}`;
         color:var(--nic-green);background:var(--nic-settlement-surface);
       }
       .settlement-section-menu button:focus-visible{outline-offset:-2px}
+      .settlement-page-menu > summary > span,.settlement-page-menu li > button{display:flex;align-items:center;gap:12px;min-width:0;text-align:left}
+      .settlement-page-menu .settlement-menu-icon{display:inline-flex;flex:0 0 1.25em;width:1.25em;height:1.25em;align-items:center;justify-content:center}
+      .settlement-page-menu .settlement-menu-icon svg{display:block;width:100%;height:100%}
+      .settlement-page-menu .settlement-menu-label{min-width:0;overflow-wrap:normal;word-break:normal;hyphens:auto}
+      .settlement-page-menu > summary{padding-inline:12px;gap:8px}
+      .settlement-page-menu > ul{padding-block:4px;overflow-x:hidden}
+      .settlement-page-menu li > button{padding-inline:12px;min-height:44px}
       @media (max-width:700px) and (orientation:portrait){
         .shell > .tabs{display:none}
         .settlement-section-menu{display:block}
