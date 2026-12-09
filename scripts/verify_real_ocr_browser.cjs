@@ -32,7 +32,14 @@ function scanPdf(images){
   page.on('pageerror',e=>console.log('Page error:',e.message));
   page.on('requestfailed',r=>console.log('Network failure:',new URL(r.url()).hostname,r.failure()?.errorText));
   const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8').replace('    const paddleEnginePromises=new Map();','    window.__ocrRegression={reconcileOcrReadings,assessOcrText,paddleAccountLines,extractRows,structuredWegTable,ocrCatalogMatch,ocrKeyRole}; const paddleEnginePromises=new Map();');
-  await page.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script>'}));
+  await page.route('http://localhost/**',route=>{
+   const pathname=new URL(route.request().url()).pathname;
+   if(pathname.startsWith('/ocr-runtime/')){
+    const local=require('node:path').resolve('_site',pathname.slice(1));
+    return route.fulfill({path:local,contentType:pathname.endsWith('.wasm')?'application/wasm':'text/javascript'});
+   }
+   return route.fulfill(pathname.endsWith('.js')?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script>'});
+  });
   await page.goto('http://localhost/nebenkostenabrechnung/');
   // Exercise shifted amounts and subtotal contamination without storing private source data.
   if(device==='desktop'){
@@ -129,7 +136,7 @@ function scanPdf(images){
    assert(!/PaddleOCR|Tesseract|ONNX|Qwen|KI-Texterkennung|Bilderkennung:/i.test(publicStatus.text),'Public status must not reveal recognition technology');
    assert(publicStatus.logsHidden&&publicStatus.detailHidden,'Technical import log must not open automatically');
    assert.equal(report.recognitionLog?.[0]?.tesseract,'Text erkannt','Independent second reading must run');
-   assert.ok(workerNames.some(url=>url.startsWith('blob:')),'Dedicated worker must be launched');
+   assert.ok(workerNames.some(url=>/\/ocr-runtime\/.*worker-entry/i.test(url)),'Dedicated worker must be launched');
    const heartbeat=await page.evaluate(()=>window.__ocrHeartbeat.max);
    assert.ok(heartbeat<10000,'Browser event loop stalled for '+heartbeat+' ms');
    if(device==='desktop')assert.equal(report.recognitionLog.length,2,'Both scanned PDF pages must be processed');
