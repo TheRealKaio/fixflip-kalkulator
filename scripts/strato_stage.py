@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import socket
 import stat
+import time
 
 from strato_sftp_check import CheckError, fingerprint, inspect_target, validate_host, validate_root
 
@@ -32,8 +33,16 @@ SKIP_FILES = {'CNAME', '.nojekyll', '.release-version', '.asset-manifest.json',
               '.calculator-css-baseline.json'}
 
 
+def is_ocr_wasm(relative):
+    return bool(re.fullmatch(r'ocr-runtime/assets/ort-wasm-[A-Za-z0-9_.-]+\.wasm', relative))
+
+
+def frontend_file_limit(relative):
+    return 32_000_000 if is_ocr_wasm(relative) else 12_000_000
+
+
 def validate_file(relative):
-    if (Path(relative).suffix.lower() not in EXTENSIONS
+    if ((Path(relative).suffix.lower() not in EXTENSIONS and not is_ocr_wasm(relative))
             or any(not re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_.-]*', part)
                    or part.lower() in {'api', 'immocheck-private'}
                    for part in relative.split('/'))
@@ -68,6 +77,12 @@ def collect_files(site):
         if not path.is_file():
             raise CheckError('Build enthaelt keine regulaere Datei.')
         validate_file(relative)
+        if path.stat().st_size > frontend_file_limit(relative):
+            raise CheckError('Frontend-Datei ueberschreitet Groessenlimit: ' + relative)
+        if is_ocr_wasm(relative):
+            with path.open('rb') as stream:
+                if stream.read(8) != b'\x00asm\x01\x00\x00\x00':
+                    raise CheckError('OCR-WebAssembly hat ungueltigen Dateikopf.')
         files[relative] = path
     if not REQUIRED.issubset(files):
         raise CheckError('Build ist unvollstaendig: Startseite, Rechner oder Informationsseiten fehlen.')
@@ -97,6 +112,9 @@ def ensure_directory(sftp, path):
 def write_new(sftp, path, payload):
     # Exclusive creation: do not overwrite even unexpected files in our store.
     with sftp.open(path, 'wx') as stream:
+        # Pipeline large writes instead of waiting for a network round trip per packet.
+        if len(payload) >= 131_072 and hasattr(stream, 'set_pipelined'):
+            stream.set_pipelined(True)
         stream.write(payload)
 
 
@@ -107,6 +125,9 @@ def read_regular(sftp, path, limit=None):
     if limit is not None and entry.st_size > limit:
         raise CheckError('Release-Metadaten sind unerwartet gross.')
     with sftp.open(path, 'rb') as stream:
+        # Bounded parallel read requests accelerate full byte-for-byte verification.
+        if entry.st_size >= 131_072 and hasattr(stream, 'prefetch'):
+            stream.prefetch(file_size=entry.st_size, max_concurrent_requests=32)
         return stream.read() if limit is None else stream.read(limit + 1)
 
 
@@ -144,7 +165,11 @@ def stage(sftp, root, release, files):
 
     manifest = {'release': release, 'commit': release[:40], 'files': {}}
     directories = {target}
-    for relative, local in files.items():
+    total_bytes = sum(local.stat().st_size for local in files.values())
+    verified_bytes = 0
+    started = time.monotonic()
+    print(f'SFTP: {len(files)} Dateien, {total_bytes / 1_000_000:.2f} MB; isolierter Release {release}', flush=True)
+    for number, (relative, local) in enumerate(files.items(), 1):
         remote = target + '/' + relative
         parent = remote.rsplit('/', 1)[0]
         parts = parent[len(target):].strip('/').split('/') if parent != target else []
@@ -155,12 +180,19 @@ def stage(sftp, root, release, files):
                 ensure_directory(sftp, current)
                 directories.add(current)
         payload = local.read_bytes()
+        if len(payload) > frontend_file_limit(relative):
+            raise CheckError('Frontend-Datei ueberschreitet Groessenlimit: ' + relative)
+        file_started = time.monotonic()
+        print(f'[{number}/{len(files)}] Upload {relative} ({len(payload):,} Bytes)', flush=True)
         write_new(sftp, remote, payload)
+        print(f'[{number}/{len(files)}] SHA256-Pruefung {relative}', flush=True)
         digest = hashlib.sha256(payload).hexdigest()
-        actual = hashlib.sha256(read_regular(sftp, remote)).hexdigest()
+        actual = hashlib.sha256(read_regular(sftp, remote, len(payload))).hexdigest()
         if not hmac.compare_digest(digest, actual):
             raise CheckError('Uebertragungspruefung fehlgeschlagen. Release wird nicht als fertig markiert.')
         manifest['files'][relative] = {'sha256': digest, 'bytes': len(payload)}
+        verified_bytes += len(payload)
+        print(f'[{number}/{len(files)}] Verifiziert: {verified_bytes / 1_000_000:.2f}/{total_bytes / 1_000_000:.2f} MB; Datei {time.monotonic()-file_started:.1f}s; Gesamt {time.monotonic()-started:.1f}s', flush=True)
     # Only a complete hash-verified upload receives this marker. No live pointer.
     write_new(sftp, target + '/.ready.json', (json.dumps(manifest, indent=2) + '\n').encode())
     return ['Release: `' + release + '`',
@@ -203,6 +235,7 @@ def run(site):
     transport.auth_timeout = 15
     try:
         transport.start_client(timeout=20)
+        transport.set_keepalive(30)
         return stage_session(transport, os.environ.get('STRATO_SFTP_FINGERPRINT', ''),
                              os.environ.get('STRATO_SFTP_USER', ''),
                              os.environ.get('STRATO_SFTP_PASSWORD', ''),

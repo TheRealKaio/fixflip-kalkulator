@@ -13,7 +13,8 @@ import stat
 
 from strato_sftp_check import CheckError, fingerprint, inspect_target, validate_host, validate_root
 from strato_stage import (ACTIVE_GUARD, GUARD, REQUIRED, STORE, ensure_directory,
-                          existing, read_regular, validate_file, validate_release, write_new)
+                          existing, read_regular, validate_file, validate_release, write_new,
+                          frontend_file_limit, is_ocr_wasm)
 
 APEX = 'neustart-immocheck.de'
 WWW = 'www.' + APEX
@@ -115,7 +116,7 @@ def load_release(sftp, root, release, contents=None):
             if parent not in checked_dirs:
                 real_directory(sftp, parent)
                 checked_dirs.add(parent)
-        if not isinstance(meta.get('bytes'), int) or not 0 <= meta['bytes'] <= 12_000_000 or not re.fullmatch('[a-f0-9]{64}', meta.get('sha256', '')):
+        if not isinstance(meta.get('bytes'), int) or not 0 <= meta['bytes'] <= frontend_file_limit(name) or not re.fullmatch('[a-f0-9]{64}', meta.get('sha256', '')):
             raise CheckError('Ungueltige Release-Pruefsummen.')
         payload = read_regular(sftp, target + '/' + name, meta['bytes'])
         if len(payload) != meta['bytes'] or not hmac.compare_digest(hashlib.sha256(payload).hexdigest(), meta['sha256']):
@@ -195,6 +196,8 @@ def render_rules(manifest, backup, direct=False, version=1, retained=()):
             # Immutable, content-hashed assets are installed before entry pages.
             # Keep both old and new hashes addressable during deploy/rollback.
             rules.append(r'RewriteRule ^[A-Za-z0-9_-][A-Za-z0-9_.-]*\.[a-f0-9]{16}\.(?:js|css)$ - [L]')
+    if any(is_ocr_wasm(name) for name in files):
+        rules.extend(['<IfModule mod_mime.c>', 'AddType application/wasm .wasm', '</IfModule>'])
     server_gate = direct and 'content-gate.php' in files
     if server_gate:
         # Keep PHP endpoint directly executable and route every public HTML
@@ -280,7 +283,7 @@ def backup_direct_files(sftp, root, manifest, token):
         entry = existing(sftp, live)
         previous_hash = None
         if entry is not None:
-            previous = read_regular(sftp, live, 12_000_000)
+            previous = read_regular(sftp, live, frontend_file_limit(name))
             previous_hash = hashlib.sha256(previous).hexdigest()
             if previous_hash == meta['sha256']:
                 continue
@@ -303,7 +306,7 @@ def install_direct_files(sftp, root, snapshot, contents, token, names=None):
         live = root + '/' + name
         entry = snapshot['changes'][name]
         present = existing(sftp, live)
-        digest = hashlib.sha256(read_regular(sftp, live, 12_000_000)).hexdigest() if present is not None else None
+        digest = hashlib.sha256(read_regular(sftp, live, frontend_file_limit(name))).hexdigest() if present is not None else None
         if digest != entry['previous']:
             raise CheckError('Frontend-Datei zwischen Sicherung und Uebertragung geaendert; nicht ueberschreiben.')
         atomic_replace(sftp, root + '/' + name, contents[name], token)
@@ -327,7 +330,7 @@ def restore_direct_files(sftp, root, token, preserve_assets=False):
         current = existing(sftp, live)
         if current is None and entry['previous'] is None:
             continue
-        digest = hashlib.sha256(read_regular(sftp, live, 12_000_000)).hexdigest() if current is not None else None
+        digest = hashlib.sha256(read_regular(sftp, live, frontend_file_limit(name))).hexdigest() if current is not None else None
         if digest == entry['previous']:
             continue
         if digest not in {None, entry['installed']}:
@@ -337,7 +340,7 @@ def restore_direct_files(sftp, root, token, preserve_assets=False):
                 sftp.remove(live)  # Only an unchanged file created by this operation.
         else:
             real_directory(sftp, base)
-            previous = read_regular(sftp, base + '/' + name, 12_000_000)
+            previous = read_regular(sftp, base + '/' + name, frontend_file_limit(name))
             if hashlib.sha256(previous).hexdigest() != entry['previous']:
                 raise CheckError('Frontend-Sicherung hat eine abweichende Pruefsumme.')
             atomic_replace(sftp, live, previous, token + '0')

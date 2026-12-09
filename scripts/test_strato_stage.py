@@ -30,6 +30,12 @@ class MemoryFile(io.BytesIO):
             raise FileNotFoundError(errno.ENOENT, 'missing')
         super().__init__(b'' if self.writing else sftp.files[path])
 
+    def set_pipelined(self, enabled):
+        self.sftp.pipelined.append((self.path, enabled))
+
+    def prefetch(self, file_size, max_concurrent_requests):
+        self.sftp.prefetched.append((self.path, file_size, max_concurrent_requests))
+
     def close(self):
         if self.writing and not self.closed:
             value = self.getvalue()
@@ -48,6 +54,7 @@ class MemorySFTP:
                       ROOT + '/config.php': b'do not touch'}
         self.links, self.writes, self.removals = set(), [], []
         self.renames = []
+        self.pipelined, self.prefetched = [], []
         self.atomic_supported, self.corrupt, self.closed = True, False, False
 
     def lstat(self, path):
@@ -111,6 +118,20 @@ class StagingTests(unittest.TestCase):
         self.assertEqual(set(marker['files']), REQUIRED)
         self.assertEqual(marker['commit'], 'a' * 40)
         self.assertEqual(sftp.files[STORE + '/.htaccess'], GUARD)
+
+    def test_large_file_uses_pipelining_and_bounded_prefetch(self):
+        path = self.site / 'large.js'
+        payload = b'// test\n' * 32768
+        path.write_bytes(payload)
+        sftp = MemorySFTP()
+        stage(sftp, ROOT, RELEASE, collect_files(self.site))
+        remote = TARGET + '/large.js'
+        self.assertIn((remote, True), sftp.pipelined)
+        self.assertIn((remote, len(payload), 32), sftp.prefetched)
+        self.assertEqual(sftp.files[remote], payload)
+        marker = json.loads(sftp.files[TARGET + '/.ready.json'])
+        import hashlib
+        self.assertEqual(marker['files']['large.js']['sha256'], hashlib.sha256(payload).hexdigest())
 
     def test_corrupt_transfer_never_marks_release_ready(self):
         sftp = MemorySFTP()
@@ -193,6 +214,29 @@ class StagingTests(unittest.TestCase):
         (self.site / 'CNAME').write_text('www.neustart-immocheck.de')
         (self.site / '.nojekyll').touch()
         self.assertEqual(set(collect_files(self.site)), REQUIRED)
+
+    def test_ocr_wasm_is_scoped_and_size_limited(self):
+        path = self.site / 'ocr-runtime/assets/ort-wasm-simd-threaded.jsep-C887KxcQ.wasm'
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b'\x00asm\x01\x00\x00\x00')
+        self.assertIn(path.relative_to(self.site).as_posix(), collect_files(self.site))
+        for name in ['other.wasm', 'ocr-runtime/assets/custom.wasm']:
+            bad = self.site / name
+            bad.write_bytes(path.read_bytes())
+            with self.assertRaises(CheckError):
+                collect_files(self.site)
+            bad.unlink()
+        path.write_bytes(b'not wasm')
+        with self.assertRaises(CheckError):
+            collect_files(self.site)
+        with path.open('wb') as stream:
+            stream.write(b'\x00asm\x01\x00\x00\x00')
+            stream.truncate(25_014_754)
+        self.assertIn(path.relative_to(self.site).as_posix(), collect_files(self.site))
+        with path.open('ab') as stream:
+            stream.truncate(32_000_001)
+        with self.assertRaises(CheckError):
+            collect_files(self.site)
 
     def test_release_id_and_file_paths_cannot_escape(self):
         for release in ['../api', '/immocheck-private', 'a' * 40, RELEASE + '/../../api']:

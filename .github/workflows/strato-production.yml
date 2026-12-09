@@ -25,7 +25,7 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main' && !startsWith(github.event.head_commit.message, 'Backend only:')
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     environment:
       name: strato-production
       url: https://www.neustart-immocheck.de/

@@ -1027,6 +1027,13 @@ assert.equal(assignedExisting.ocrImportAudit.masterContext.approvedObject,'o');
 assert.equal(assignedExisting.ocrImportAudit.masterContext.approvedUnit,'u');
 assert.equal(assignedExisting.objects.length,beforeAssignment.objects.length);
 assert.equal(assignedExisting.units.length,beforeAssignment.units.length);
+// Editing a non-identity field must not invalidate the accepted object/unit.
+const oldArea=await page.locator('#billingUnitArea').inputValue();
+await page.locator('#billingUnitArea').evaluate(el=>{el.value='123,45';el.dispatchEvent(new Event('input',{bubbles:true}));});
+await page.locator('.wizard-step').nth(2).click();
+assert.equal(await ocrAssignment.count(),0,'No duplicate assignment after editing area');
+await page.locator('.wizard-step').nth(1).click();
+await page.locator('#billingUnitArea').evaluate((el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));},oldArea);
 await page.locator('.settings-gear').click();
 const settings=page.locator('.settings-dialog');
 await settings.waitFor({state:'visible'}).catch(error=>{throw Error(error.message+'; browser errors: '+JSON.stringify(pageErrors));});
@@ -1776,8 +1783,7 @@ try {
  await manualPage.locator('.wizard-step').nth(3).click();
  await manualPage.locator('.wizard-panel[data-panel="3"]').waitFor({state:'visible'});
  const costNotices=await manualPage.evaluate(()=>window.__costNotices);
- assert.equal(costNotices.at(-1).options.title,'Hinweis zu den Kostenpositionen');
- assert.equal(costNotices.at(-1).options.persistent,false);
+ assert.equal(costNotices.length,0,'No repeated advisory notices on proceeding');
  const zeroCreditDraft=await manualPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
  assert.ok(zeroCreditDraft.rows.some(row=>row[1][0]==='Winterdienst'&&row[1][5]==='0,00'));
  assert.ok(zeroCreditDraft.rows.some(row=>row[1][0]==='Hausmeister'&&row[1][5]==='-12,50'));

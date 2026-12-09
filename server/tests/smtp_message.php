@@ -50,6 +50,8 @@ check(strlen($branded['message'])<250000,'MIME overhead fits conservative size a
 check(!preg_match('/^Bcc:/mi',$brandedHeaders),'Branded SMTP still hides BCC');
 $oauthBranded=nic_mail_payload($config,'tenant@example.test','Abrechnung 2025',$body,['settlementFooter'=>true,'includeBccHeader'=>true,...$options]);
 check(str_contains($oauthBranded['message'],'Bcc: <landlord@example.test>'),'OAuth BCC header retained');
+check(str_contains($oauthBranded['message'],'multipart/related')&&str_contains($oauthBranded['message'],'Content-ID: <immocheck-'),'OAuth includes embedded footer logo');
+check(str_contains($oauthBranded['message'],'filename="immocheck-icon.png"'),'OAuth includes inline PNG');
 $plain=nic_mail_payload($config,'tenant@example.test','Anmeldecode','123456',[]);
 check(!str_contains($plain['message'],'multipart/'),'Plain login message remains supported');
 $invalid=[
