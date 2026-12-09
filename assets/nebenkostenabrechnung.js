@@ -773,7 +773,7 @@ Mit freundlichen Grüßen
       }
       refreshPositionAllocations();
      }
-     if(activeWizardStep===3){refreshPositionAllocations();renderTimeDistribution();if(positionWarningPending){const message=positionWarningPending;positionWarningPending='';if(typeof window.NICNotice==='function')settlementNotice(message,{title:'Hinweis zu den Kostenpositionen',persistent:false});}}
+     if(activeWizardStep===3){refreshPositionAllocations();renderTimeDistribution();}
      if (moveFocus) {
       const heading=wizardPanels[activeWizardStep].querySelector('.step-heading h3');
       heading.tabIndex=-1;
@@ -1156,7 +1156,6 @@ Mit freundlichen Grüßen
       result.dataset.calculated='true';
      }else if(result.dataset.calculated){result.value='';delete result.dataset.calculated}
     }
-    let positionWarningPending='';
     function showPositionProblem(message,row=null,input=null){
      const status=byId('positionReviewStatus');
      status.textContent=message;
@@ -1173,15 +1172,12 @@ Mit freundlichen Grüßen
      refreshPositionAllocations();
      const status = byId('positionReviewStatus');
      status.classList.remove('position-review-error');
-     positionWarningPending='';
-     const reviewedFields = [],warnings=[];
      for (const row of reviewRows()) {
       const [name, , total, , , result] = valuesOf(row);
       if (!total.trim() && !result.trim()) continue;
       const label=name.trim()||'Position ohne Bezeichnung';
       const billable = row.dataset.category === 'umlagefaehig';
       const totalValid=validReviewNumber(total),resultValid=validReviewNumber(result);
-      const zeroOrCredit=[total,result].some(value=>validReviewNumber(value)&&parseGermanNumber(value)<=0);
       if(!name.trim())return showPositionProblem(label+' · Bitte eine Bezeichnung eingeben oder die Position löschen.',row,row.querySelector('.review-position'));
       if(total.trim()&&!totalValid)return showPositionProblem(label+' · Der Gesamtbetrag ist keine gültige Zahl. Bitte korrigieren.',row,row.querySelector('.review-money'));
       if(result.trim()&&!resultValid)return showPositionProblem(label+' · Ihr Betrag ist keine gültige Zahl. Bitte korrigieren.',row,row.querySelector('.review-result'));
@@ -1189,26 +1185,13 @@ Mit freundlichen Grüßen
        if(totalValid&&parseGermanNumber(total)===0){row.querySelector('.review-result').value='0,00';}
        else return showPositionProblem(label+' · Ihr Betrag fehlt. Bitte Betrag eingeben oder die Position löschen.',row,row.querySelector('.review-result'));
       }
-      if(normalizedLabel(name)==='co2gutschriftvermieteranteil'&&[total,result].some(value=>validReviewNumber(value)&&parseGermanNumber(value)>0)){
-       return showPositionProblem('CO₂-Gutschrift bitte als negativen Betrag erfassen. Nur abziehen, wenn der Vermieteranteil noch nicht in den Heizkosten berücksichtigt wurde.',row,row.querySelector('.review-result'));
-      }
-      let source=null;try{source=JSON.parse(row.dataset.ocrValues||'null');}catch{}
-      const pending=[...row.querySelectorAll('.review-input[aria-invalid="true"]')];
-      if(source?.scoped&&pending.length&&!zeroOrCredit){
-       return showPositionProblem(label+' · Gebäudebezogenen Verteilerschlüssel, Basis und Anteil mit dem Beleg abgleichen und bestätigen.',row,pending[0]);
-      }
-      if(zeroOrCredit)warnings.push(label);
-      // Do not falsely mark unresolved source fields as checked.
-      if(!zeroOrCredit)reviewedFields.push(...pending);
+      // OCR uncertainty, scoped allocation keys and signed amounts are advisory.
+      // Keep the original flags and entered values; navigation is not a review acknowledgement.
      }
-     reviewedFields.forEach(input => input.removeAttribute('aria-invalid'));
      if (!saveDraft(status, '')) {
-      reviewedFields.forEach(input => input.setAttribute('aria-invalid', 'true'));
       return showPositionProblem(status.textContent||'Die Kostenpositionen konnten nicht gespeichert werden.');
      }
-     if(warnings.length)positionWarningPending='Null- und Minusbeträge wurden übernommen. Bitte gleiche diese gegebenenfalls mit der Originalabrechnung ab.';
      completeWizardStep(2);
-     reviewedFields.forEach(input => input.closest('td')?.querySelector('.confirm-review-field')?.remove());
      return true;
     }
     function updateSubtotals(){
@@ -1671,17 +1654,17 @@ Mit freundlichen Grüßen
     }
     function ocrMasterNeedsAssignment(){return Boolean(Object.keys(ocrImportAudit?.masterContext?.fields||{}).length);}
     function ocrMasterSignature(){
-     return JSON.stringify([...objectFields.map(([,id])=>byId(id).value.trim()),...['reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare'].map(id=>byId(id).value.trim())]);
+     return JSON.stringify(['identity-v2',canonical(byId('objectName').value),canonical(byId('reviewUnit').value)]);
     }
     function ocrMasterApproved(){const c=ocrImportAudit?.masterContext;if(!c||c.approval!==ocrMasterSignature())return false;const o=objectByName(byId('objectName').value),u=billingUnitRecord();return (c.approvedObject==='__new__'?!o:o?.id===c.approvedObject)&&(c.approvedUnit==='__new__'?!u:u?.id===c.approvedUnit);}
     function showOcrMasterAssignment(){
-     if(root.querySelector('[data-ocr-master-assignment]'))return;
+     if(ocrMasterApproved()||root.querySelector('[data-ocr-master-assignment]'))return;
      const context=ocrImportAudit?.masterContext;if(!context)return;
      const ownerStore=privateSettlementStore;
      const dialog=document.createElement('dialog');dialog.className='card import-assignment-dialog';dialog.dataset.ocrMasterAssignment='';
      dialog.setAttribute('aria-label','Erkannte Stammdaten zuordnen');
      const title=makeImportEl('h3','Erkannte Stammdaten zuordnen');
-     const intro=makeImportEl('p','Erkannte Angaben sind nur Vorschläge. Bestehende Stammdaten bleiben unverändert. Neue Datensätze werden erst nach deiner ausdrücklichen Bestätigung angelegt.');
+     const intro=makeImportEl('p',ocrImportAudit?.reviewRequired?'Belegimport abgeschlossen. Einige Angaben sollten anhand des Originalbelegs geprüft werden. Markierte Felder bleiben sichtbar; weitere fachliche Bestätigungen sind nicht erforderlich. Bestehende Stammdaten bleiben unverändert.':'Belegimport abgeschlossen. Bitte bestätige Objekt und Wohnung einmalig. Bestehende Stammdaten bleiben unverändert.');
      const detected=makeImportEl('p',Object.entries(context.fields||{}).map(([id,value])=>(byId(id)?.labels?.[0]?.textContent||byId(id)?.getAttribute('aria-label')||({objectName:'Objekt',reviewUnit:'Wohnung',objectStreet:'Straße',objectPostal:'PLZ',objectCity:'Ort',billingObjectArea:'Objektfläche',billingUnitArea:'Wohnfläche',billingObjectUnits:'Einheiten',billingObjectShare:'Gesamtanteile',billingUnitShare:'Eigentumsanteil',billingBuildYear:'Baujahr'}[id]||id))+': '+value).join(' · '),'muted');
      const objectSelect=document.createElement('select'),unitSelect=document.createElement('select');
      objectSelect.id='ocrMasterObject';unitSelect.id='ocrMasterUnit';
@@ -2749,9 +2732,9 @@ Mit freundlichen Grüßen
       }
       verification.issues=[...new Set(verification.issues)];
       const sumsUnconfirmed=!verification.checked||verification.issues.some(issue=>/Summenabweichung|Belegsumme|Gesamtbetrag fehlt/.test(issue))||verification.sections.some(section=>section.difference.includes(null));
-      const requiresReview=sumsUnconfirmed||conflicts>0||masterContext.issues.length>0||extracted.some(item=>!item.key||!item.total||!item.share||item.uncertainTotal||item.uncertainShare||item.uncertainBase||item.unresolved&&!item.scoped)||rejectedNames.length>0;
+      const requiresReview=sumsUnconfirmed||conflicts>0||masterContext.issues.length>0||extracted.some(item=>!item.key||!item.total||!item.share||item.uncertainTotal||item.uncertainShare||item.uncertainBase||item.unresolved||item.scoped||[item.total,item.share].some(v=>validReviewNumber(v)&&parseGermanNumber(v)<=0))||rejectedNames.length>0;
       const phase=sumsUnconfirmed?'Prüfung erforderlich – Belegsummen nicht bestätigt':requiresReview?'Prüfung erforderlich':'abgeschlossen';
-      ocrImportAudit={phase,verification,masterContext,fileInfo,rawText,recognitionLog,recognized:extracted.length,corrections,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();
+      ocrImportAudit={phase,reviewRequired:requiresReview,verification,masterContext,fileInfo,rawText,recognitionLog,recognized:extracted.length,corrections,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();
       importStatus.textContent = selectedPages.length+' von '+pages.length+' Seiten ausgewertet. '+imported + ' Positionen übernommen. Vergleiche Beträge und Zuordnung mit dem Beleg. ' +
        (extracted.length - imported ? (extracted.length - imported) + ' Zeilen ohne eindeutigen Kostenblock stehen im erkannten Belegtext.' : '');
       if(rejectedNames.length)importStatus.textContent+=' '+rejectedNames.length+' nicht zugeordnete Text-/Betragsfragmente. Dies ist nicht die Anzahl fehlender Kostenpositionen. Bitte im erkannten Belegtext prüfen.';
@@ -2774,6 +2757,7 @@ Mit freundlichen Grüßen
         completeWizardStep(0);
         setWizardStep(1,true);
         if(Object.keys(masterContext.fields||{}).length)showOcrMasterAssignment();
+        else if(requiresReview)settlementNotice('Belegimport abgeschlossen. Einige Angaben sollten anhand des Originalbelegs geprüft werden. Markierte Felder bleiben sichtbar. Du kannst anschließend ohne weitere fachliche Bestätigungen weiterarbeiten.',{title:'Hinweis zum Belegimport'});
        }
       }
      } catch (error) {
