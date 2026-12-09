@@ -3,15 +3,7 @@
 ## Versandarten
 
 Der zentrale Transport ist die Vorauswahl, sofern administrativ freigegeben.
-Bei fehlender Freigabe der persönlichen Antwortadresse nutzt er den technischen
-Absender einschließlich des in der geschützten SMTP-Konfiguration hinterlegten
-Absendernamens. Der Dialog kennzeichnet persönliche Antwortadresse und
-Testversand mit „Prüfen“. Nach erfolgreicher STRATO-Abnahme kann der Betreiber
-die persönliche Antwortadresse separat per
-`settlement_mail_personal_reply_ready` aktivieren. Der zentrale Transport
-selbst ist von dieser Freigabe unabhängig. Die Annahme der Basiskonfiguration
-für eine Abrechnungs-E-Mail über das freigegebene Testpostfach muss auf STRATO
-noch bestätigt werden.
+Der zentrale Versand verwendet immer den persönlichen Absendernamen und die bestätigte Antwortadresse. Der alte Konfigurationsschalter `settlement_mail_personal_reply_ready` ist nicht mehr maßgeblich; kein Rückfall auf unpersönlichen Versand. Der technische SMTP-Absender bleibt unverändert. Die bisher gespeicherte Standardkopie-Einstellung wird als BCC statt CC übernommen (Beschriftung: „BCC Kopie an hinterlegte Standardmail“). Der Standardbetreff lautet Betriebskostenabrechnung + Jahr + Objektbezeichnung; PDF-Dateinamen bleiben unverändert.
 
 „Eigenes E-Mail-Konto verbinden“ ist für angemeldete Konten vorgesehen.
 Die Autorisierung beginnt erst nach Auswahl des Anbieters und ausdrücklicher

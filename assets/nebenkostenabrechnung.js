@@ -3011,7 +3011,7 @@ Mit freundlichen Grüßen
         <button type="button" class="btn" data-mail-connect>Eigenes E-Mail-Konto verbinden</button>
         <button type="button" class="btn" data-mail-disconnect hidden>Verbindung trennen</button>
        </div>
-       <p class="full" data-mail-standard-reply hidden>Versand über die ImmoCheck-Absenderadresse. Persönliche Antwortadresse und Testversand: Prüfen.</p>
+       <p class="full" data-mail-standard-reply hidden>Zentraler Versand derzeit nicht verfügbar: Persönliche Antwortadresse und Testversand: Prüfen.</p>
        <label class="field full" data-central-mail>Absendername<input name="fromName" required maxlength="120"></label>
        <label class="field full" data-central-mail>Antwortadresse<input name="replyTo" type="email" readonly></label>
        <details class="full" data-central-mail>
@@ -3037,7 +3037,7 @@ Mit freundlichen Grüßen
      form.elements.replyTo.value=user?.mailReplyTo||user?.email||'';
      form.elements.verificationEmail.value=form.elements.replyTo.value;
      form.elements.recipient.value=recipient;
-     form.elements.subject.value=reportTitle(record);
+     form.elements.subject.value=['Betriebskostenabrechnung '+record.year,record.objectName].filter(Boolean).join(' – ').replace(/[\r\n\x00]/g,' ').slice(0,160);
      form.elements.message.value=`Guten Tag ${record.tenantName||''},
 
 anbei erhalten Sie Ihre Betriebskostenabrechnung für den Zeitraum ${String(record.periodStart||'').split('-').reverse().join('.')} bis ${String(record.periodEnd||'').split('-').reverse().join('.')}.
@@ -3088,12 +3088,12 @@ ${form.elements.fromName.value}`;
      }
 
      const submit=form.querySelector('[type=submit]');
-     const ccField=form.elements.cc;
-     let automaticCc='',ccEdited=false;
-     ccField.addEventListener('input',()=>{ccEdited=true;});
+     const bccField=form.elements.bcc;
+     let automaticBcc='',bccEdited=false;
+     bccField.addEventListener('input',()=>{bccEdited=true;});
      const refreshMethod=()=>{
       const testRecipient=method.value==='account'?oauth.connection?.testRecipient:'';
-      submit.disabled=!modes.includes(method.value)||method.value==='account'&&!oauth.connection?.deliveryReady;
+      submit.disabled=!modes.includes(method.value)||method.value==='account'&&!oauth.connection?.deliveryReady||method.value==='central'&&!personalReplyReady;
       const recipientField=form.elements.recipient;
       if(testRecipient){recipientField.value=testRecipient;recipientField.readOnly=true;}
       else if(recipientField.readOnly){recipientField.value=recipient;recipientField.readOnly=false;}
@@ -3107,9 +3107,9 @@ ${form.elements.fromName.value}`;
        field.disabled=!copiesAllowed;
       }
       form.elements.copyToSelf.disabled||=!form.elements.replyTo.value;
-      if(!ccEdited&&ccField.value===automaticCc){
-       automaticCc=defaultCc&&copiesAllowed&&method.value==='central'?form.elements.replyTo.value:'';
-       ccField.value=automaticCc;
+      if(!bccEdited&&bccField.value===automaticBcc){
+       automaticBcc=defaultCc&&copiesAllowed&&method.value==='central'?form.elements.replyTo.value:'';
+       bccField.value=automaticBcc;
       }
      };
      method.addEventListener('change',refreshMethod);
@@ -8144,7 +8144,7 @@ ${form.elements.fromName.value}`;
       <p class="muted export-status" role="status"></p>
     </div>`;
     const mailPage=document.createElement('section');mailPage.className='page';mailPage.id='mailkonfiguration';
-    mailPage.innerHTML='<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><div class="field full" data-central><strong>Zentraler E-Mail-Versand über ImmoCheck</strong><label class="settlement-check-row" data-default-cc-row hidden>CC: Hinterlegte Standardadresse <input type="checkbox" data-default-cc></label><p class="mini" data-default-cc-status role="status" hidden></p></div><div class="field full" data-account><strong>Eigenes E-Mail-Konto</strong><p data-status role="status"></p><p class="mini" data-google-unavailable hidden>Google / Gmail ist für dieses Konto derzeit nicht freigegeben.</p><div class="mail-provider-actions"><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect>E-Mail-Konto verbinden</button></div><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>';
+    mailPage.innerHTML='<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><div class="field full" data-central><strong>Zentraler E-Mail-Versand über ImmoCheck</strong><label class="settlement-check-row" data-default-cc-row hidden>BCC Kopie an hinterlegte Standardmail <input type="checkbox" data-default-cc></label><p class="mini" data-default-cc-status role="status" hidden></p></div><div class="field full" data-account><strong>Eigenes E-Mail-Konto</strong><p data-status role="status"></p><p class="mini" data-google-unavailable hidden>Google / Gmail ist für dieses Konto derzeit nicht freigegeben.</p><div class="mail-provider-actions"><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect>E-Mail-Konto verbinden</button></div><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>';
     let mailGeneration=0,renderedMailContext=null,mailConnecting=null;
     const mailContext=()=>JSON.stringify([window.NICAccess?.user?.id,window.NICAccess?.user?.email,window.NICAccess?.user?.mailReplyTo,mailSettingsAllowed('account'),settlementMailMethodHidden('central'),window.NICSettings?.current?.access?.mailLimits?.allowCopies]);
     function mailSettingsVisible(){return !settlementMailMethodHidden('central')||!settlementMailMethodHidden('account');}
