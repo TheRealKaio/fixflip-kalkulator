@@ -14,6 +14,8 @@ anschließend im selben Änderungssatz aktualisieren.
 
 - Ergänzender UI-Standard E-Mail-Konfiguration: „BCC Kopie an hinterlegte Standardmail“ ersetzt die bisherige CC-Option mit unverändertem gespeicherten Schalter. Automatische Kopien ausschließlich als BCC, Standardbetreff Betriebskostenabrechnung + Jahr + Objektbezeichnung. Persönlicher Absender und bestätigte Antwortadresse beim zentralen Versand obligatorisch; kein unbemerkter No-Reply-Rückfall. PDF-Dateinamen unverändert. Diese Regel ersetzt widersprechende ältere UI-Vorgaben.
 
+- Ergänzender UI-Standard: Datumsfelder im Bereich Mietzeitraum der Mieterabrechnung bleiben in allen Ausrichtungen innerhalb ihrer Grid-Spalte; im Querformat zwei Spalten mit Abstand, im schmalen Hochformat untereinander. Native iOS-Datumsfelder dürfen nicht überlaufen. Keine Änderung der Datums- oder Mietverhältnislogik.
+
 - Gemeinsame Komponenten und Admin-Einstellungen wiederverwenden; keine eigene
   Header-, Typografie-, Button- oder Footer-Variante je Route einführen.
 - Änderungen in den gepflegten Quellen unter `assets/` und `scripts/` vornehmen.

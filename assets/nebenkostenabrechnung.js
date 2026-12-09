@@ -8575,6 +8575,11 @@ ${form.elements.fromName.value}`;
       .billing-object-row:has(#wizardFrom){gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
       .billing-object-row input[type=date]{display:block;-webkit-appearance:none;appearance:none;min-inline-size:0;max-inline-size:100%}
       .billing-object-row input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0}
+      #abrechnung .billing-group > .form-grid{grid-template-columns:repeat(2,minmax(0,1fr));min-width:0;gap:12px}
+      #abrechnung .billing-group > .form-grid > .field{min-width:0;max-width:100%}
+      #abrechnung .billing-group .field input[type=date]{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-inline-size:0;max-inline-size:100%;-webkit-appearance:none;appearance:none}
+      #abrechnung .billing-group .field input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0;min-height:1.5em}
+      @media(max-width:700px) and (orientation:portrait){#abrechnung .billing-group > .form-grid{grid-template-columns:minmax(0,1fr)}}
       @container(max-width:520px){.billing-object-row:has(#wizardFrom){grid-template-columns:minmax(0,1fr)}}
       @media(max-width:700px) and (orientation:portrait){.billing-object-row:has(#wizardFrom){grid-template-columns:minmax(0,1fr)}}
       .contact-document-actions{display:flex;flex-wrap:wrap;gap:12px;margin-block:12px;min-width:0}

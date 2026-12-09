@@ -79,6 +79,22 @@ await page.locator('#billingUnit').evaluate(el=>{el.value='u';el.dispatchEvent(n
 assert.equal(await page.locator('#billingUnitObjectArea').inputValue(),'78,50','Selecting a saved unit copies its property area');
 assert.equal(await page.locator('#billingUnitShare').inputValue(),'125,50','Selecting a saved unit copies its ownership share');
 assert.equal(await page.locator('#tenantContact').isDisabled(),true);
+const dateViewport=page.viewportSize();
+const dateGroup=page.locator('.billing-group').filter({has:page.locator('#tenantFrom')});
+const dateGroupWasOpen=await dateGroup.evaluate(el=>el.open);
+await dateGroup.evaluate(el=>{el.open=true;});
+for(const [width,height] of [[844,390],[932,430],[690,390],[390,844],[820,1180],[1440,900]]){
+ await page.setViewportSize({width,height});
+ const dateFit=await dateGroup.evaluate(group=>{
+  const from=group.querySelector('#tenantFrom'),to=group.querySelector('#tenantTo');
+  const a=from.getBoundingClientRect(),b=to.getBoundingClientRect(),g=group.getBoundingClientRect();
+  const inside=(input,r)=>{const f=input.closest('.field').getBoundingClientRect();return r.width>0&&r.left>=f.left-1&&r.right<=f.right+1&&r.right<=g.right+1;};
+  return inside(from,a)&&inside(to,b)&&(a.right<=b.left-1||a.bottom<=b.top-1);
+ });
+ assert.equal(dateFit,true,'Tenant dates must not overlap or overflow at '+width+'×'+height);
+}
+await dateGroup.evaluate((el,open)=>{el.open=open;},dateGroupWasOpen);
+await page.setViewportSize(dateViewport);
 assert.match(await page.locator('#billingTenancySummary').textContent(),/Anna.*Leerstand.*Ben/);
 const sectionOptions = menu => menu.locator('[data-section-option]');
 const activeSection = menu => menu.locator('[aria-current="true"]').getAttribute('data-section-option');
