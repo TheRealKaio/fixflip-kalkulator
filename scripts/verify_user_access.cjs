@@ -86,3 +86,8 @@ assert(source.includes(".nic-auth-dialog input[autocomplete=one-time-code],.nic-
 
 // Keep field labels separate from their controls, including narrow mobile layouts.
 assert(source.includes(".nic-auth-dialog label > :is(input:not([type=checkbox]),select,textarea){margin-top:8px}"));
+
+// All global notices use German browser hyphenation and normal word boundaries.
+assert(source.includes("(legacyClass?' '+legacyClass:''),lang:'de'"));
+assert(source.includes("white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;hyphens:auto;-webkit-hyphens:auto"));
+assert(!source.includes('wordEnd>prefix.length*0.65'),'Do not split normal words at page boundaries');
