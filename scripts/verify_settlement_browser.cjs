@@ -199,7 +199,7 @@ assert.equal(await activeSection(areaMenu), 'kontakte');
 await areaTabs.getByRole('button',{name:'3. Einheiten'}).click();
 assert.equal(await unitMenu.isVisible(), false);
 assert.equal(await nativeUnitSelect.isVisible(), true);
-await areaTabs.getByRole('button',{name:'4. Mieterabrechnung'}).click();
+await areaTabs.getByRole('button',{name:'4. Abrechnung erstellen'}).click();
 await page.setViewportSize(originalSize);
 assert.equal(await page.locator('#heaterUpload').count(),0);
 await page.locator('.wizard-step').nth(3).click();
