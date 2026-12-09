@@ -138,6 +138,9 @@ assert.equal(await areaMenu.isVisible(), true);
 assert.equal(await areaTabs.isVisible(), false);
 assert.equal(await activeSection(areaMenu), 'abrechnung');
 const areas = ['kontakte', 'objekte', 'einheiten', 'abrechnung', 'abrechnungen'];
+const expectedAreaLabels = ['Kontakte', 'Objekte', 'Einheiten', 'Abrechnung erstellen', 'Prüfen + Senden'];
+assert.deepEqual(await areaTabs.locator('[data-page] .settlement-menu-label').allTextContents(),expectedAreaLabels);
+assert.deepEqual(await areaMenu.locator('[data-section-option] .settlement-menu-label').allTextContents(),expectedAreaLabels);
 await verifyDropdownWidth(areaMenu, areas);
 await areaMenu.locator('summary').click();
 for (const option of await sectionOptions(areaMenu).all()) {
@@ -223,12 +226,12 @@ for (const viewport of [{width:690,height:390},{width:820,height:1180},{width:11
  }
 }
 await page.setViewportSize({width:690,height:390});
-await areaTabs.getByRole('button',{name:'1. Kontakte'}).click();
+await areaTabs.getByRole('button',{name:'Kontakte'}).click();
 assert.equal(await activeSection(areaMenu), 'kontakte');
-await areaTabs.getByRole('button',{name:'3. Einheiten'}).click();
+await areaTabs.getByRole('button',{name:'Einheiten'}).click();
 assert.equal(await unitMenu.isVisible(), false);
 assert.equal(await nativeUnitSelect.isVisible(), true);
-await areaTabs.getByRole('button',{name:'4. Abrechnung erstellen'}).click();
+await areaTabs.getByRole('button',{name:'Abrechnung erstellen'}).click();
 await page.setViewportSize(originalSize);
 assert.equal(await page.locator('#heaterUpload').count(),0);
 await page.locator('.wizard-step').nth(3).click();
