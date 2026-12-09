@@ -214,6 +214,19 @@ for (const viewport of [{width:690,height:390},{width:820,height:1180},{width:11
  await page.setViewportSize(viewport);
  assert.equal(await areaMenu.isVisible(), false);
  assert.equal(await areaTabs.isVisible(), true);
+ if (viewport.width === 690 || viewport.width === 820) {
+  const layout = await areaTabs.evaluate(nav => {
+   const css = getComputedStyle(nav);
+   return {gap:css.columnGap, padding:css.paddingInlineStart, tabs:[...nav.querySelectorAll('.tab')].map(tab => {
+    const style=getComputedStyle(tab);const rect=tab.getBoundingClientRect();const label=tab.querySelector('.settlement-menu-label');
+    return {gap:style.columnGap,padding:style.paddingInlineStart,font:style.fontSize,top:rect.top,right:rect.right,overflow:label.scrollWidth>label.clientWidth+1};
+   }),right:nav.getBoundingClientRect().right};
+  });
+  assert.equal(layout.gap,'2px');
+  assert.equal(layout.padding,'6px');
+  assert.ok(layout.tabs.every(tab=>tab.gap==='5px'&&tab.padding==='6px'&&!tab.overflow&&tab.right<=layout.right+1),JSON.stringify(layout));
+ }
+
  for (const area of areas) {
   const tab=areaTabs.locator('[data-page="'+area+'"]');
   const option=areaMenu.locator('[data-section-option="'+area+'"]');

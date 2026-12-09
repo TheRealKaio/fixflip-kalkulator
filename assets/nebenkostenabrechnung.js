@@ -8968,6 +8968,11 @@ ${form.elements.fromName.value}`;
       .settlement-section-menu button:focus-visible{outline-offset:-2px}
       .settlement-page-menu > summary > span,.settlement-page-menu li > button{display:flex;align-items:center;gap:12px;min-width:0;text-align:left}
       .tabs > .tab{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:0;text-align:center}
+      /* Compact horizontal navigation without changing the existing dropdown breakpoint. */
+      @container (max-width:900px){
+        .shell > .tabs{gap:2px;padding-inline:6px}
+        .shell > .tabs > .tab{gap:5px;padding-inline:6px}
+      }
       :is(.tabs,.settlement-page-menu) .settlement-menu-icon{display:inline-flex;flex:0 0 1.25em;width:1.25em;height:1.25em;align-items:center;justify-content:center}
       :is(.tabs,.settlement-page-menu) .settlement-menu-icon svg{display:block;width:100%;height:100%}
       :is(.tabs,.settlement-page-menu) .settlement-menu-label{min-width:0;overflow-wrap:normal;word-break:normal;hyphens:auto}
