@@ -3964,8 +3964,17 @@ ${form.elements.fromName.value}`;
      const stacked = window.matchMedia('(max-width: 700px)').matches;
      positionTable.classList.toggle('position-table-stacked', stacked);
      positionTable.style.setProperty('--position-card-field-width', widestNumberField + 12 + 'px');
-     if (stacked) positionTable.style.removeProperty('min-width');
-     const scrollable = !stacked && widths.reduce((sum, track) => sum + track, 0) > width;
+     if (stacked) {
+      positionTable.style.removeProperty('min-width');
+     } else {
+      widths[2] += Math.ceil(spare / 2);
+      widths[5] += Math.floor(spare / 2);
+      positionTable.style.minWidth = widths.reduce((sum,track)=>sum+track,0)+'px';
+      positionColumns.forEach((column, index) => { column.style.width = widths[index] + 'px'; });
+      positionTable.style.setProperty('--position-column-tracks', widths.map(track => track + 'px').join(' '));
+     }
+     // Use actual rendered overflow, including browser table sizing and rounding.
+     const scrollable = !stacked && positionWrap.scrollWidth > positionWrap.clientWidth;
      positionScrollHint.hidden = !scrollable;
      positionWrap.classList.toggle('position-table-scrollable', scrollable);
      if (scrollable) {
@@ -3976,12 +3985,7 @@ ${form.elements.fromName.value}`;
      } else {
       for (const attr of ['tabindex', 'role', 'aria-label', 'aria-describedby']) positionWrap.removeAttribute(attr);
      }
-     if (stacked) return;
-     widths[2] += Math.ceil(spare / 2);
-     widths[5] += Math.floor(spare / 2);
-     positionTable.style.minWidth = widths.reduce((sum,track)=>sum+track,0)+'px';
-     positionColumns.forEach((column, index) => { column.style.width = widths[index] + 'px'; });
-     positionTable.style.setProperty('--position-column-tracks', widths.map(track => track + 'px').join(' '));
+
     }
     function updateBalance() {
      for (const {id} of balanceBlocks) {
@@ -8593,8 +8597,8 @@ ${form.elements.fromName.value}`;
       @media(min-width:701px){#abrechnung .wizard-panel[data-panel="2"] .position-table-wrap{overflow-x:auto;max-height:none;min-width:0;max-width:100%}}
       .position-scroll-hint{margin-block:0 6px}
       .position-table-scrollable{scroll-padding-inline-end:44px}
-      #abrechnung .position-table-scrollable #unitReviewTable .position-action-cell{
-        position:sticky;inset-inline-end:0;z-index:3;background:var(--nic-settlement-surface)
+      #abrechnung [data-panel="2"] .position-table-scrollable #unitReviewTable .position-action-cell{
+        position:sticky;inset-inline-end:0;z-index:3;background:var(--nic-settlement-surface);background-clip:padding-box
       }
       #abrechnung .position-table-scrollable #unitReviewTable thead .position-action-cell{background:#fff}
       .position-scroll-hint,#mailkonfiguration :is([data-central],[data-account]) > strong{

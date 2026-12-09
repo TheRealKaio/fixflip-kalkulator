@@ -1667,6 +1667,8 @@ try {
  await heating.locator('.review-share').fill('432100,123');
  const table = manualPage.locator('#unitReviewTable');
  const verifyPositionLayout = async stacked => {
+  // ResizeObserver and the scheduled column layout must finish before measuring.
+  await manualPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
   await manualPage.waitForFunction(expected => document.querySelector('[data-settlement]').shadowRoot
    .getElementById('unitReviewTable').classList.contains('position-table-stacked') === expected, stacked);
   return table.evaluate((element, stacked) => {
