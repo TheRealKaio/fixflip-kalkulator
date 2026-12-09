@@ -2952,7 +2952,7 @@ Mit freundlichen Grüßen
     const settlementMailWarning=10000000, settlementMailLimit=15000000;
     function settlementMailSize(pdfBytes){
      const encoded=4*Math.ceil(pdfBytes/3);
-     return encoded+2*Math.ceil(encoded/76)+8192;
+     return encoded+2*Math.ceil(encoded/76)+250000;
     }
     const mailMB=bytes=>(bytes/1000000).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' MB';
     function openHeatingDialog(targetLease, resultStatus){

@@ -264,7 +264,7 @@ function nic_mail_oauth_deliver(array $config,string $owner,array $grant,string 
     $access=$tokens['access_token']??null;
     if(!is_string($access)||!preg_match('/\A[A-Za-z0-9._~+\/=-]+\z/',$access))throw new RuntimeException('Invalid OAuth token.');
     $payload=nic_mail_payload(['from'=>$email,'from_name'=>$fromName],$recipient,$subject,$body,[
-        ...$copies,'includeBccHeader'=>true,'attachments'=>[['name'=>'Abrechnung.pdf','bytes'=>$pdf]],
+        ...$copies,'includeBccHeader'=>true,'settlementFooter'=>true,'attachments'=>[['name'=>'Abrechnung.pdf','bytes'=>$pdf]],
     ]);
     $gmail=$name==='google';
     $message=base64_encode($payload['message']);
@@ -1329,7 +1329,7 @@ function nic_run(): void {
         $pdf=nic_query($db,"SELECT binary_data FROM nic_user_documents WHERE user_id=? AND kind='pdfs' AND document_key=? AND mime_type='application/pdf'",[$u['id'],$pdfId])->fetchColumn();
         if(!is_string($pdf)||!str_starts_with($pdf,'%PDF-'))nic_fail('Das gespeicherte PDF ist nicht verfügbar.',404);
         $fromName=$input['fromName']??trim($u['first_name'].' '.$u['last_name']);
-        $smtpOptions=['fromName'=>trim(is_string($fromName)?$fromName:''),'replyTo'=>$replyTo];
+        $smtpOptions=['fromName'=>trim(is_string($fromName)?$fromName:''),'replyTo'=>$replyTo,'settlementFooter'=>true];
         $body=$input['message']??"Guten Tag,\n\nim Anhang finden Sie Ihre Betriebskostenabrechnung.\n\nFreundliche Grüße";
         if(!is_string($fromName)||trim($fromName)===''||strlen($fromName)>240||preg_match('/[\x00-\x1f\x7f]/',$fromName))nic_fail('Ungültiger Absendername.');
         if(!is_string($body)||trim($body)===''||strlen($body)>16000||str_contains($body,"\0"))nic_fail('Ungültige Nachricht.');
@@ -1345,7 +1345,7 @@ function nic_run(): void {
         $copies['bcc']=array_values(array_unique($copies['bcc']));
         if(count(array_unique([$recipient,...$copies['cc'],...$copies['bcc']]))>$limits['recipientLimit'])nic_fail('Zu viele Empfänger. Erlaubt sind '.$limits['recipientLimit'].' pro E-Mail.');
         $encodedSize=4*(int)ceil(strlen($pdf)/3);
-        $mailSize=$encodedSize+2*(int)ceil($encodedSize/76)+4*(int)ceil(strlen($body)/3)+8192;
+        $mailSize=$encodedSize+2*(int)ceil($encodedSize/76)+250000; // Conservative allowance for both text/HTML parts, inline icon and MIME headers.
         if($mailSize>$limits['sizeLimit']*1000000)nic_fail('Die E-Mail überschreitet das Versandlimit von '.$limits['sizeLimit'].' MB. Bitte verkleinere die PDF-Anlagen.',413);
         if($mailSize>10000000&&($input['largeMailConfirmed']??false)!==true)nic_fail('Die E-Mail überschreitet 10 MB. Bitte verkleinere die Anlagen oder bestätige den Versand.',409);
         $attempt=$input['attempt']??null;

@@ -8,6 +8,7 @@ const entry=JSON.parse(run(['-f',path.join(root,'immocheck-web/api/index.php')])
 for(const mode of ['normal','admin','ordinary','blocked','expired','unknown','csrf-invalid','settings-invalid','email-invalid','totp-required-missing','totp-required-disabled','totp-required-active']){
  const text=run(['-f',path.join(__dirname,'policies.php'),'--',mode]);if(['normal','admin','totp-required-active'].includes(mode))assert(text.includes('PASS'),text);else assert(JSON.parse(text).error,mode);
 }
+console.log(run(['-f',path.join(__dirname,'smtp_message.php')]).trim());
 console.log('PHP API checks passed: syntax, configuration validation, normal/admin roles, blocked/expired/unknown sessions and CSRF checks. SQLite fixtures, no live MariaDB or SMTP connection.');
 const importTemp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'nic-import-test-'));
 try{
