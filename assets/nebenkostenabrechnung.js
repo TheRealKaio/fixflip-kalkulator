@@ -2105,11 +2105,22 @@ Mit freundlichen Grüßen
      return candidate;
     }
     const paddleEnginePromises=new Map();
-    function ocrDeadline(promise,ms,label){let timer;return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' – Zeitlimit erreicht')),ms);})]).finally(()=>clearTimeout(timer));}
+    function boundedOcrScale(width,height,requested=2.6){
+     if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0)throw Error('Ungültige Seitengröße');
+     return Math.min(requested,3200/Math.max(width,height),Math.sqrt(6000000/(width*height)));
+    }
+    async function releasePaddleEngine(variant){
+     const pending=paddleEnginePromises.get(variant);
+     if(!pending)return;
+     paddleEnginePromises.delete(variant);
+     const disposal=pending.then(engine=>engine.dispose());
+     await ocrDeadline(disposal,5000,'OCR-Speicher freigeben');
+    }
+    function ocrDeadline(promise,ms,label){let timer;return Promise.race([Promise.resolve(promise),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Object.assign(new Error(label+' – Zeitlimit erreicht'),{ocrTimeout:true})),ms);})]).finally(()=>clearTimeout(timer));}
     function loadPaddleEngine(variant){
      if(!['small','tiny'].includes(variant))throw new Error('Unbekanntes OCR-Modell');
      if(!paddleEnginePromises.has(variant))paddleEnginePromises.set(variant,import('https://cdn.jsdelivr.net/npm/@paddleocr/paddleocr-js@0.4.2/+esm').then(({PaddleOCR})=>PaddleOCR.create({
-      textDetectionModelName:'PP-OCRv6_'+variant+'_det',textRecognitionModelName:'PP-OCRv6_'+variant+'_rec',
+      textDetectionModelName:'PP-OCRv6_'+variant+'_det',textRecognitionModelName:'PP-OCRv6_'+variant+'_rec',textDetectionBatchSize:1,textRecognitionBatchSize:1,
       ortOptions:{backend:'wasm',numThreads:1,wasmPaths:'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.24.3/dist/'}
      })).catch(error=>{paddleEnginePromises.delete(variant);throw error;}));
      return paddleEnginePromises.get(variant);
@@ -2465,8 +2476,11 @@ Mit freundlichen Grüßen
      try {
       const failedPaddleVariants=new Set(),deviceProfile=ocrDeviceProfile();
       const recognize = async image => {
+       const originalImage=image;
        // Decode the original file once, including browser-supported photo formats, and limit pixel memory.
-       if(image instanceof Blob){const url=URL.createObjectURL(image);try{const decoded=new Image();decoded.src=url;await ocrDeadline(decoded.decode(),15000,'Bilddekodierung');const factor=Math.min(1,3200/Math.max(decoded.naturalWidth,decoded.naturalHeight));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(decoded.naturalWidth*factor));canvas.height=Math.max(1,Math.round(decoded.naturalHeight*factor));canvas.getContext('2d').drawImage(decoded,0,0,canvas.width,canvas.height);image=canvas;}finally{URL.revokeObjectURL(url);}}
+       if(image instanceof Blob){const url=URL.createObjectURL(image);try{const decoded=new Image();decoded.src=url;await ocrDeadline(decoded.decode(),15000,'Bilddekodierung');const factor=boundedOcrScale(decoded.naturalWidth,decoded.naturalHeight,1);const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(decoded.naturalWidth*factor));canvas.height=Math.max(1,Math.round(decoded.naturalHeight*factor));canvas.getContext('2d').drawImage(decoded,0,0,canvas.width,canvas.height);image=canvas;}finally{URL.revokeObjectURL(url);}}
+       const ownedCanvas=image instanceof HTMLCanvasElement&&image!==originalImage;
+       try{
        let primary='',primaryQuality=null;
        const readings={};pageReadings.set(pages.length,readings);
        const report={primary:'PaddleOCR / ONNX',paddle:'nicht ausgeführt',device:deviceProfile.device,order:deviceProfile.order,variants:{},quality:{},tesseract:'nicht ausgeführt',selected:'offen'};recognitionLog.push(report);
@@ -2499,7 +2513,8 @@ Mit freundlichen Grüßen
          }
          renderOcrImportAudit();saveDraft(notes,'');
          if(candidate.trim()&&!quality.issues.length)break;
-        }catch(error){failedPaddleVariants.add(variant);report.variants[variant]='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);report.paddle=report.variants[variant];renderOcrImportAudit();saveDraft(notes,'');}
+        }catch(error){if(error?.ocrTimeout)throw error;failedPaddleVariants.add(variant);report.variants[variant]='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);report.paddle=report.variants[variant];renderOcrImportAudit();saveDraft(notes,'');}finally{await releasePaddleEngine(variant);}
+        await new Promise(resolve=>setTimeout(resolve,0));
        }
        try{
         importStatus.textContent='Erfasste Angaben werden nochmals geprüft …';
@@ -2546,7 +2561,8 @@ Mit freundlichen Grüßen
         if(primaryQuality?.signature!==report.quality.tesseract.signature)report.reviewRequired=true;
         if(alternate.trim()&&alternate.trim()!==selected.trim())proposals.push({Hinweis:'Abweichende OCR-Zweitlesung: mit dem Original vergleichen.',text:alternate.slice(0,50000)});
         return selected;
-       }catch(error){report.tesseract='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);renderOcrImportAudit();if(primary){report.selected='PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny');return primary;}throw error;}
+       }catch(error){if(error?.ocrTimeout)throw error;report.tesseract='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);renderOcrImportAudit();if(primary){report.selected='PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny');return primary;}throw error;}
+       }finally{if(ownedCanvas){image.width=0;image.height=0;}if(worker){const current=worker;worker=null;await ocrDeadline(current.terminate(),5000,'OCR Beenden');}}
       };
       const endpoint = window.nicWegImportEndpoint;
       const proposals = [];
@@ -2580,27 +2596,30 @@ Mit freundlichen Grüßen
          pdfjs = await import(path + 'pdf.mjs');
          pdfjs.GlobalWorkerOptions.workerSrc = path + 'pdf.worker.mjs';
         }
-        const pdf = await pdfjs.getDocument({data: await file.arrayBuffer(), isEvalSupported:false}).promise;
+        const task=pdfjs.getDocument({data: await file.arrayBuffer(), isEvalSupported:false});
+        let pdf;
+        try{pdf=await ocrDeadline(task.promise,45000,'PDF öffnen');}catch(error){void task.destroy().catch(()=>{});throw error;}
         try {
          for (let i = 1; i <= pdf.numPages; i++) {
           importStatus.textContent = 'PDF-Seite ' + i + ' von ' + pdf.numPages + ' wird gelesen …';
           await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-          const page = await pdf.getPage(i);
-          const content = await page.getTextContent();
+          const page = await ocrDeadline(pdf.getPage(i),30000,'PDF-Seite öffnen');
+          const content = await ocrDeadline(page.getTextContent(),30000,'PDF-Text lesen');
           const embedded = pdfTextLines(content.items);
           if (selectWegPages([embedded]).length && extractRows(embedded).length) {
            pages.push(embedded);
            page.cleanup();
            continue;
           }
-          const viewport = page.getViewport({scale: 2.6});
+          const natural=page.getViewport({scale:1});
+          const viewport = page.getViewport({scale:boundedOcrScale(natural.width,natural.height)});
           const canvas = document.createElement('canvas');
           canvas.width = Math.ceil(viewport.width);
           canvas.height = Math.ceil(viewport.height);
-          await page.render({canvasContext: canvas.getContext('2d'), viewport}).promise;
-          try{pages.push(await recognize(canvas));}finally{canvas.width=0;canvas.height=0;page.cleanup();}
+          const render=page.render({canvasContext: canvas.getContext('2d',{alpha:false}), viewport});
+          try{await ocrDeadline(render.promise,45000,'PDF-Bild aufbereiten');pages.push(await recognize(canvas));}catch(error){render.cancel();throw error;}finally{canvas.width=0;canvas.height=0;page.cleanup();}
          }
-        } finally { await pdf.destroy(); }
+        } finally { await ocrDeadline(pdf.destroy(),5000,'PDF schließen'); }
        } else {
         importStatus.textContent = 'Bild ' + (pages.length + 1) + ' wird gelesen …';
         pages.push(await recognize(file));
@@ -2751,7 +2770,8 @@ Mit freundlichen Grüßen
        }
       }
      } catch (error) {
-      importStatus.textContent = 'Der Beleg konnte nicht vollständig eingelesen werden. Bitte prüfe die Datei und versuche es erneut oder erfasse die Angaben manuell.';
+      importStatus.textContent = error?.ocrTimeout?'Die Verarbeitung wurde wegen einer Zeitüberschreitung beendet. Bitte versuche es mit einzelnen PDF-Seiten.':'Der Beleg konnte nicht vollständig eingelesen werden. Bitte prüfe die Datei und versuche es erneut oder erfasse die Angaben manuell.';
+      if(typeof window.NICNotice==='function')settlementNotice(importStatus.textContent,{title:'Belegimport nicht abgeschlossen'});
       ocrImportAudit={...(ocrImportAudit||{imported:0,rejected:[],conflicts:0,total:0,share:0}),phase:'Fehlgeschlagen',error:String(error?.message||error?.name||error),recognitionLog};renderOcrImportAudit();saveDraft(notes,'');
      } finally {
       try { if(worker)await ocrDeadline(worker.terminate(),5000,'OCR Beenden').catch(()=>{}); }

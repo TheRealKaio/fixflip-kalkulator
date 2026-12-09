@@ -62,3 +62,6 @@ function verifyReconciliation(){
 }
 if(require.main===module)verifyReconciliation();
 module.exports={...api,verifyReconciliation};
+
+// Keep ordinary scan resolution but cap pathological PDF canvas sizes.
+{const scale=vm.runInNewContext(section('    function boundedOcrScale(', '    async function releasePaddleEngine(')+'\n boundedOcrScale');assert.equal(scale(595,842),2.6);assert.ok(scale(10000,10000)<=Math.sqrt(6000000/100000000));assert.throws(()=>scale(0,842));}
