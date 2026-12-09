@@ -4068,7 +4068,12 @@ ${form.elements.fromName.value}`;
       widths[index] = Math.max(widths[index], fieldWidth + 12);
      }
      const remainingPositionWidth = width - widths.slice(1).reduce((sum, track) => sum + track, 0);
-     widths[0] = Math.max(minimumPositionWidth, Math.min(preferredPositionWidth, remainingPositionWidth));
+     const desktopPositionLayout = window.matchMedia('screen and (min-width:1025px) and (hover:hover) and (pointer:fine)').matches;
+     // Keep numeric tracks intact; exceptionally long names retain their full title.
+     const effectivePositionMinimum = desktopPositionLayout
+      ? Math.min(minimumPositionWidth, Math.max(132, remainingPositionWidth))
+      : minimumPositionWidth;
+     widths[0] = Math.max(effectivePositionMinimum, Math.min(preferredPositionWidth, remainingPositionWidth));
      const spare = Math.max(0,width - widths.reduce((sum, track) => sum + track, 0));
      // Only phone-sized viewports use cards. Wider screens keep all seven table columns.
      const stacked = window.matchMedia('(max-width: 700px)').matches;
@@ -4084,7 +4089,7 @@ ${form.elements.fromName.value}`;
       positionTable.style.setProperty('--position-column-tracks', widths.map(track => track + 'px').join(' '));
      }
      // Use actual rendered overflow, including browser table sizing and rounding.
-     const scrollable = !stacked && positionWrap.scrollWidth > positionWrap.clientWidth;
+     const scrollable = !stacked && positionWrap.scrollWidth > positionWrap.clientWidth + 1;
      positionScrollHint.hidden = !scrollable;
      positionWrap.classList.toggle('position-table-scrollable', scrollable);
      if (scrollable) {
@@ -8717,7 +8722,12 @@ ${form.elements.fromName.value}`;
       #abrechnung [data-panel="2"] .position-table-scrollable #unitReviewTable .position-action-cell{
         position:sticky;inset-inline-end:0;z-index:3;background:var(--nic-settlement-surface);background-clip:padding-box
       }
-      #abrechnung .position-table-scrollable #unitReviewTable thead .position-action-cell{background:#fff}
+      #abrechnung [data-panel="2"] #unitReviewTable thead .position-action-cell{position:static;background:#fff;z-index:auto;box-shadow:none}
+      @media screen and (min-width:1025px) and (hover:hover) and (pointer:fine){
+        /* Desktop: never let the action track cover the amount field. */
+        #abrechnung [data-panel="2"] .position-table-scrollable #unitReviewTable .position-action-cell{position:static;inset-inline-end:auto;z-index:auto;background:transparent}
+        #abrechnung [data-panel="2"] .position-table-scrollable #unitReviewTable thead .position-action-cell{background:#fff}
+      }
       .position-scroll-hint,#mailkonfiguration :is([data-central],[data-account]) > strong{
         max-inline-size:none;hyphens:auto;overflow-wrap:break-word;
       }

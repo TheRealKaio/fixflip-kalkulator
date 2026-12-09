@@ -266,3 +266,5 @@ body.nic-admin .content-media-panel input[type=file]::file-selector-button{margi
 @media(max-width:700px) and (orientation:portrait){
  #panel-users #mailLimitFields{grid-template-columns:minmax(0,1fr);gap:20px}
 }
+
+@media screen and (min-width:1025px) and (hover:hover) and (pointer:fine){html:not(.nic-admin-embedded) .admin-shell{max-width:1166px}}
