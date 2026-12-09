@@ -207,9 +207,22 @@ for (const width of [320,390]) {
  assert.equal(new Set(layout.map(button => button.font)).size, 1);
  assert.ok(layout.every(button => Math.abs(button.width - button.available) <= 1 && button.x === layout[0].x), JSON.stringify(layout));
 }
+for (const viewport of [{width:690,height:390},{width:820,height:1180},{width:1180,height:820},{width:1440,height:900}]) {
+ await page.setViewportSize(viewport);
+ assert.equal(await areaMenu.isVisible(), false);
+ assert.equal(await areaTabs.isVisible(), true);
+ for (const area of areas) {
+  const tab=areaTabs.locator('[data-page="'+area+'"]');
+  const option=areaMenu.locator('[data-section-option="'+area+'"]');
+  assert.equal(await tab.locator('.settlement-menu-icon svg').count(),1);
+  assert.equal(await tab.locator('.settlement-menu-icon').getAttribute('aria-hidden'),'true');
+  assert.ok(await tab.locator('.settlement-menu-icon svg').isVisible());
+  assert.ok(await tab.locator('.settlement-menu-label').isVisible());
+  assert.equal(await tab.locator('svg').innerHTML(),await option.locator('svg').innerHTML());
+  assert.equal(await tab.locator('.settlement-menu-label').textContent(),await option.locator('.settlement-menu-label').textContent());
+ }
+}
 await page.setViewportSize({width:690,height:390});
-assert.equal(await areaMenu.isVisible(), false);
-assert.equal(await areaTabs.isVisible(), true);
 await areaTabs.getByRole('button',{name:'1. Kontakte'}).click();
 assert.equal(await activeSection(areaMenu), 'kontakte');
 await areaTabs.getByRole('button',{name:'3. Einheiten'}).click();

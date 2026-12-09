@@ -694,6 +694,7 @@ Mit freundlichen Grüßen
     tabs.after(pageMenu.element);
     pageMenu.setActive(pageButtons.find(button => button.classList.contains('active')).dataset.page);
     for (const button of pageButtons) {
+     renderSettlementMenuLabel(button, button.dataset.page, button.textContent, settlementPageIcons);
      button.addEventListener('click', () => {
       const id = button.dataset.page;
       if(!permitSettlement(settlementPageRule[id]||'module'))return;
@@ -8966,9 +8967,10 @@ ${form.elements.fromName.value}`;
       }
       .settlement-section-menu button:focus-visible{outline-offset:-2px}
       .settlement-page-menu > summary > span,.settlement-page-menu li > button{display:flex;align-items:center;gap:12px;min-width:0;text-align:left}
-      .settlement-page-menu .settlement-menu-icon{display:inline-flex;flex:0 0 1.25em;width:1.25em;height:1.25em;align-items:center;justify-content:center}
-      .settlement-page-menu .settlement-menu-icon svg{display:block;width:100%;height:100%}
-      .settlement-page-menu .settlement-menu-label{min-width:0;overflow-wrap:normal;word-break:normal;hyphens:auto}
+      .tabs > .tab{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:0;text-align:center}
+      :is(.tabs,.settlement-page-menu) .settlement-menu-icon{display:inline-flex;flex:0 0 1.25em;width:1.25em;height:1.25em;align-items:center;justify-content:center}
+      :is(.tabs,.settlement-page-menu) .settlement-menu-icon svg{display:block;width:100%;height:100%}
+      :is(.tabs,.settlement-page-menu) .settlement-menu-label{min-width:0;overflow-wrap:normal;word-break:normal;hyphens:auto}
       .settlement-page-menu > summary{padding-inline:12px;gap:8px}
       .settlement-page-menu > ul{padding-block:4px;overflow-x:hidden}
       .settlement-page-menu li > button{padding-inline:12px;min-height:44px}
