@@ -1674,14 +1674,17 @@ Mit freundlichen Grüßen
      for(const o of savedObjects)objectSelect.add(new Option((matches(o)?'Möglicher Treffer: ':'')+[o.fields.propertyName,o.fields.propertyStreet,o.fields.propertyPostal,o.fields.propertyCity].filter(Boolean).join(' · '),o.id));
      objectSelect.add(new Option('Neues Objekt anlegen','__new__'));
      const candidates=savedObjects.filter(matches);
-     if(candidates.length===1)objectSelect.value=candidates[0].id;
+     const currentObject=objectByName(byId('objectName').value);
+     if(currentObject)objectSelect.value=currentObject.id;
+     else if(candidates.length===1)objectSelect.value=candidates[0].id;
      const refreshUnits=()=>{
       unitSelect.replaceChildren(new Option('Bitte auswählen',''));
       const o=savedObjects.find(x=>x.id===objectSelect.value);
       const units=savedUnits.filter(u=>u.objectId===o?.id);
       for(const u of units)unitSelect.add(new Option((f.reviewUnit&&norm(u.name)===norm(f.reviewUnit)?'Möglicher Treffer: ':'')+u.name+(u.area?' · '+u.area+' m²':''),u.id));
       if(objectSelect.value)unitSelect.add(new Option('Neue Wohnung anlegen','__new__'));
-      const matching=units.filter(u=>f.reviewUnit&&norm(u.name)===norm(f.reviewUnit));
+      const proposedUnit=byId('reviewUnit').value.trim()||f.reviewUnit;
+      const matching=units.filter(u=>proposedUnit&&norm(u.name)===norm(proposedUnit));
       if(matching.length===1)unitSelect.value=matching[0].id;
       unitSelect.disabled=!objectSelect.value;
       info.textContent=(o?'Vorhandenes Objekt: '+o.fields.propertyName+' · '+units.length+' gespeicherte Einheiten.':objectSelect.value==='__new__'?'Neuanlage: '+(byId('objectName').value||'Objektbezeichnung bitte ergänzen')+'.':'Bitte Objekt auswählen.')+' '+(matching.length?'Passende Wohnung gefunden.':'');
@@ -1696,8 +1699,8 @@ Mit freundlichen Grüßen
       const o=savedObjects.find(x=>x.id===objectSelect.value),u=savedUnits.find(x=>x.id===unitSelect.value);
       if(objectSelect.value!=='__new__'&&!o||unitSelect.value!=='__new__'&&(!u||u.objectId!==o?.id)){error.textContent='Zuordnung nicht mehr verfügbar.';return;}
       if(!o&&objectByName(byId('objectName').value)){error.textContent='Objektbezeichnung bereits vorhanden. Bitte vorhandenes Objekt auswählen.';return;}
-      if(o&&unitSelect.value==='__new__'&&savedUnits.some(x=>x.objectId===o.id&&norm(x.name)===norm(f.reviewUnit||byId('reviewUnit').value))){error.textContent='Wohnung bereits vorhanden. Bitte zuordnen.';return;}
-      if(o){for(const [source,target] of objectFields)byId(target).value=o.fields[source]||'';byId('billingLandlord').value=o.fields.objectLandlord||'';}
+      if(o&&unitSelect.value==='__new__'&&savedUnits.some(x=>x.objectId===o.id&&norm(x.name)===norm(byId('reviewUnit').value||f.reviewUnit))){error.textContent='Wohnung bereits vorhanden. Bitte zuordnen.';return;}
+      if(o){const landlord=byId('billingLandlord').value;for(const [source,target] of objectFields)byId(target).value=o.fields[source]||'';byId('billingLandlord').value=o.fields.objectLandlord||landlord;}
       if(u)applyBillingUnitFields(u);
       else if(!byId('reviewUnit').value&&f.reviewUnit)byId('reviewUnit').value=f.reviewUnit;
       refreshBillingChoices();renderBillingContacts();refreshPositionAllocations();

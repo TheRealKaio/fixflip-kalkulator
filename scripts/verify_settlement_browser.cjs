@@ -1425,6 +1425,17 @@ await page.locator('#tenantContact').evaluate(select => {
  select.dispatchEvent(new Event('change', {bubbles:true}));
 });
 await page.locator('.wizard-step').nth(3).click();
+await ocrAssignment.waitFor({state:'visible'});
+// An edited target must require a fresh approval, including manual creation.
+const editedTargetBefore=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+const editedObjectOptions=await ocrAssignment.locator('#ocrMasterObject option').evaluateAll(options=>options.map(o=>({value:o.value,label:o.textContent})));
+const editedObject=editedTargetBefore.objects.find(o=>o.fields.propertyName==='WEG Importtest');
+await ocrAssignment.locator('#ocrMasterObject').selectOption(editedObject?.id||'__new__');
+await ocrAssignment.locator('#ocrMasterUnit').selectOption('__new__');
+await ocrAssignment.getByRole('button',{name:'Auswahl bestätigen'}).click();
+await ocrAssignment.waitFor({state:'detached'});
+await page.locator('#tenantContact').evaluate(select=>{select.value='0';select.dispatchEvent(new Event('change',{bubbles:true}));});
+await page.locator('.wizard-step').nth(3).click();
 const manualDistribution = page.locator('.distribution-summary tbody');
 await manualDistribution.waitFor({state:'visible'});
 assert.equal(await manualDistribution.locator('tr').count(), 1);
