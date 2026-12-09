@@ -771,7 +771,7 @@ Mit freundlichen Grüßen
       }
       refreshPositionAllocations();
      }
-     if(activeWizardStep===3){refreshPositionAllocations();renderTimeDistribution();}
+     if(activeWizardStep===3){refreshPositionAllocations();renderTimeDistribution();if(positionWarningPending){const message=positionWarningPending;positionWarningPending='';if(typeof window.NICNotice==='function')settlementNotice(message,{title:'Hinweis zu den Kostenpositionen',persistent:false});}}
      if (moveFocus) {
       const heading=wizardPanels[activeWizardStep].querySelector('.step-heading h3');
       heading.tabIndex=-1;
@@ -823,7 +823,7 @@ Mit freundlichen Grüßen
       importStatus.focus();
       return false;
      }
-     if(destination>=2&&ocrImportAudit?.masterContext&&!ocrMasterApproved()){showOcrMasterAssignment();return false;}
+     if(destination>=2&&ocrMasterNeedsAssignment()&&!ocrMasterApproved()){if(activeWizardStep!==1)setWizardStep(1,true);byId('billingMasterStatus').textContent='Bitte bestätige zuerst die Zuordnung von Objekt und Wohnung.';showOcrMasterAssignment();return false;}
      const needsMasterData = !billingUnitRecord() || !byId('billingLandlord').value;
      if (destination >= 2 && needsMasterData && !saveBillingMasterData()) {
       showBillingMasterError();
@@ -837,10 +837,7 @@ Mit freundlichen Grüßen
      }
      if (destination >= 3 && !hasPositions) {
       setWizardStep(2, true);
-      const status = byId('positionReviewStatus');
-      status.textContent = 'Bitte erfasse mindestens eine Kostenposition.';
-      status.focus();
-      return false;
+      return showPositionProblem('Bitte erfasse mindestens eine Kostenposition. Auch ein ausdrücklich eingetragener Nullbetrag ist zulässig.');
      }
      if (destination >= 2 && activeWizardStep === 1 && !needsMasterData) {
       refreshPositionAllocations();
@@ -1157,36 +1154,57 @@ Mit freundlichen Grüßen
       result.dataset.calculated='true';
      }else if(result.dataset.calculated){result.value='';delete result.dataset.calculated}
     }
+    let positionWarningPending='';
+    function showPositionProblem(message,row=null,input=null){
+     const status=byId('positionReviewStatus');
+     status.textContent=message;
+     status.classList.add('position-review-error');
+     if(activeWizardStep!==2)setWizardStep(2,true);
+     if(row)setPositionSectionExpanded(row.dataset.category,true);
+     status.focus({preventScroll:true});
+     status.scrollIntoView({block:'center'});
+     if(input){input.focus({preventScroll:true});input.scrollIntoView({block:'center',inline:'nearest'});}
+     settlementNotice(message,{title:'Kostenpositionen prüfen'});
+     return false;
+    }
     function saveReviewedPositions() {
      refreshPositionAllocations();
      const status = byId('positionReviewStatus');
-     const reviewedFields = [];
+     status.classList.remove('position-review-error');
+     positionWarningPending='';
+     const reviewedFields = [],warnings=[];
      for (const row of reviewRows()) {
       const [name, , total, , , result] = valuesOf(row);
       if (!total.trim() && !result.trim()) continue;
-      if(normalizedLabel(name)==='co2gutschriftvermieteranteil'&&[total,result].some(value=>validReviewNumber(value)&&parseGermanNumber(value)>0)){
-       status.textContent='CO₂-Gutschrift bitte als negativen Betrag erfassen. Nur abziehen, wenn der Vermieteranteil noch nicht in den Heizkosten berücksichtigt wurde.';status.focus();return false;
-      }
+      const label=name.trim()||'Position ohne Bezeichnung';
       const billable = row.dataset.category === 'umlagefaehig';
+      const totalValid=validReviewNumber(total),resultValid=validReviewNumber(result);
+      const zeroOrCredit=[total,result].some(value=>validReviewNumber(value)&&parseGermanNumber(value)<=0);
+      if(!name.trim())return showPositionProblem(label+' · Bitte eine Bezeichnung eingeben oder die Position löschen.',row,row.querySelector('.review-position'));
+      if(total.trim()&&!totalValid)return showPositionProblem(label+' · Der Gesamtbetrag ist keine gültige Zahl. Bitte korrigieren.',row,row.querySelector('.review-money'));
+      if(result.trim()&&!resultValid)return showPositionProblem(label+' · Ihr Betrag ist keine gültige Zahl. Bitte korrigieren.',row,row.querySelector('.review-result'));
+      if(billable&&!resultValid){
+       if(totalValid&&parseGermanNumber(total)===0){row.querySelector('.review-result').value='0,00';}
+       else return showPositionProblem(label+' · Ihr Betrag fehlt. Bitte Betrag eingeben oder die Position löschen.',row,row.querySelector('.review-result'));
+      }
+      if(normalizedLabel(name)==='co2gutschriftvermieteranteil'&&[total,result].some(value=>validReviewNumber(value)&&parseGermanNumber(value)>0)){
+       return showPositionProblem('CO₂-Gutschrift bitte als negativen Betrag erfassen. Nur abziehen, wenn der Vermieteranteil noch nicht in den Heizkosten berücksichtigt wurde.',row,row.querySelector('.review-result'));
+      }
       let source=null;try{source=JSON.parse(row.dataset.ocrValues||'null');}catch{}
-      if(source?.scoped&&row.querySelector('.review-input[aria-invalid="true"]')){
-       setPositionSectionExpanded(row.dataset.category,true);status.textContent=name+' · Gebäudebezogenen Verteilerschlüssel, Basis und Anteil einzeln mit dem Beleg abgleichen und bestätigen.';status.focus();return false;
+      const pending=[...row.querySelectorAll('.review-input[aria-invalid="true"]')];
+      if(source?.scoped&&pending.length&&!zeroOrCredit){
+       return showPositionProblem(label+' · Gebäudebezogenen Verteilerschlüssel, Basis und Anteil mit dem Beleg abgleichen und bestätigen.',row,pending[0]);
       }
-      if (!name.trim() || (total.trim() && !validReviewNumber(total)) ||
-          ((billable || result.trim()) && !validReviewNumber(result))) {
-       setPositionSectionExpanded(row.dataset.category, true);
-       status.textContent = (name.trim() || 'Position ohne Bezeichnung') + ' · Bitte Bezeichnung und Beträge vervollständigen.';
-       status.focus();
-       return false;
-      }
-      reviewedFields.push(...row.querySelectorAll('.review-input[aria-invalid="true"]'));
+      if(zeroOrCredit)warnings.push(label);
+      // Do not falsely mark unresolved source fields as checked.
+      if(!zeroOrCredit)reviewedFields.push(...pending);
      }
      reviewedFields.forEach(input => input.removeAttribute('aria-invalid'));
      if (!saveDraft(status, '')) {
       reviewedFields.forEach(input => input.setAttribute('aria-invalid', 'true'));
-      status.focus();
-      return false;
+      return showPositionProblem(status.textContent||'Die Kostenpositionen konnten nicht gespeichert werden.');
      }
+     if(warnings.length)positionWarningPending='Null- und Minusbeträge wurden übernommen. Bitte gleiche diese gegebenenfalls mit der Originalabrechnung ab.';
      completeWizardStep(2);
      reviewedFields.forEach(input => input.closest('td')?.querySelector('.confirm-review-field')?.remove());
      return true;
@@ -1250,7 +1268,7 @@ Mit freundlichen Grüßen
      const sectionToggle=event.target.closest('[data-toggle-position-section]');
      if(sectionToggle){setPositionSectionExpanded(sectionToggle.dataset.togglePositionSection,sectionToggle.getAttribute('aria-expanded')!=='true');return}
      const removeButton=event.target.closest('.remove-position');
-     if(removeButton){if(!window.confirm('Diese Kostenposition wirklich löschen?'))return;invalidateWizardSteps(2);removeButton.closest('.review-position-row')?.remove();updateSubtotals();return}
+     if(removeButton){if(!window.confirm('Diese Kostenposition wirklich löschen?'))return;const row=removeButton.closest('.review-position-row');if(!row)return;const next=row.nextElementSibling,parent=row.parentNode;row.remove();updateSubtotals();const status=byId('positionReviewStatus');if(!saveDraft(status,'')){parent.insertBefore(row,next);updateSubtotals();showPositionProblem(status.textContent||'Löschen konnte nicht gespeichert werden.');return;}invalidateWizardSteps(2);status.classList.remove('position-review-error');status.textContent='';return}
      const button=event.target.closest('[data-add-position]');if(!button)return;
      const sectionId=button.dataset.addPosition;
      setPositionSectionExpanded(sectionId,true);
@@ -1649,6 +1667,7 @@ Mit freundlichen Grüßen
      common('Wohnfläche','base','billingObjectArea');common('Wohnfläche','part','billingUnitArea');common('Wohneinheit','base','billingObjectUnits');common('MEA','base','billingObjectShare');common('MEA','part','billingUnitShare');
      return {fields,issues};
     }
+    function ocrMasterNeedsAssignment(){return Boolean(Object.keys(ocrImportAudit?.masterContext?.fields||{}).length);}
     function ocrMasterSignature(){
      return JSON.stringify([...objectFields.map(([,id])=>byId(id).value.trim()),...['reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare'].map(id=>byId(id).value.trim())]);
     }
@@ -4930,7 +4949,7 @@ ${form.elements.fromName.value}`;
      const status=byId('billingMasterStatus');
      status.classList.remove('billing-master-error');
      const fail=message=>{status.textContent=message;return false;};
-     if(ocrImportAudit?.masterContext&&!ocrMasterApproved()){showOcrMasterAssignment();return fail('Bitte die Stammdatenzuordnung bestätigen.');}
+     if(ocrMasterNeedsAssignment()&&!ocrMasterApproved()){showOcrMasterAssignment();return fail('Bitte die Stammdatenzuordnung bestätigen.');}
      const fields=Object.fromEntries(objectFields.map(([source,target])=>[source,byId(target).value.trim()]));
      fields.objectLandlord=byId('billingLandlord').value||fields.objectLandlord;
      const name=byId('reviewUnit').value.trim();
@@ -8734,6 +8753,7 @@ ${form.elements.fromName.value}`;
       #unitReviewTable .review-position-row td:first-child .review-confirmation-slot{margin-inline-start:29px}
       #unitReviewTable .review-confirmation-slot .confirm-review-field{height:19px;min-height:0;padding-block:0;max-width:100%;box-sizing:border-box;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
       #positionReviewStatus:empty{display:none}
+       #positionReviewStatus.position-review-error{color:#b42318;font-weight:600;overflow-wrap:anywhere;scroll-margin-block:20px}
       #unitReviewTable .review-position-row .remove-position{display:inline-flex;align-items:center;justify-content:center;vertical-align:top;width:32px;height:var(--nic-review-field-height);padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--nic-red);font-size:1.3em;line-height:1;cursor:pointer}
       #unitReviewTable .review-position-row .remove-position:is(:hover,:active){border:0;background:transparent;box-shadow:none;transform:none;filter:none}
       .nic-delete-icon{display:inline-block;width:22px;height:22px;vertical-align:middle;flex:none;color:#b42318}

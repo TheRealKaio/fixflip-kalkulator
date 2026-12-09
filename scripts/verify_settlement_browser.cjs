@@ -556,7 +556,7 @@ if (pdfLibPath) {
   assert.equal(payload.recipient,'ben@example.test');
   assert.equal(payload.owner,'test-owner');
   assert.equal(payload.cc,'copy@example.test');
-  assert.equal(payload.bcc,'blind@example.test, reply@example.test');
+  assert.deepEqual(payload.bcc.split(',').map(address=>address.trim()),['blind@example.test','reply@example.test']);
   assert.equal(payload.subject,'Betriebskostenabrechnung 2024 – Testobjekt');
   assert.equal(payload.copyToSelf,undefined,'Standard or manual copies travel exclusively in BCC');
   assert.equal(payload.replyTo,undefined);
@@ -1735,6 +1735,26 @@ try {
  heating=await rowByPosition('Heizung – Grundkosten');
  assert.equal(await heating.locator('.review-result').inputValue(),'200,00');
  assert.equal(await rows.evaluateAll(nodes=>nodes.some(row=>row.querySelector('.review-position').value==='Gartenpflege')),false);
+ // Zero and credit amounts, including scoped OCR flags, are advisory.
+ await manualPage.evaluate(()=>{window.__costNotices=[];window.NICNotice=(message,options)=>window.__costNotices.push({message,options});});
+ const retainedZero=await rowByPosition('Winterdienst');
+ const retainedCredit=await rowByPosition('Hausmeister');
+ await retainedZero.locator('.review-money').evaluate(el=>{el.value='0,00';el.dispatchEvent(new Event('input',{bubbles:true}));});
+ await retainedZero.locator('.review-result').evaluate(el=>{el.value='0,00';el.dispatchEvent(new Event('input',{bubbles:true}));});
+ await retainedCredit.locator('.review-money').evaluate(el=>{el.value='-12,50';el.dispatchEvent(new Event('input',{bubbles:true}));});
+ await retainedCredit.locator('.review-result').evaluate(el=>{el.value='-12,50';el.dispatchEvent(new Event('input',{bubbles:true}));});
+ for(const row of [retainedZero,retainedCredit])await row.evaluate(el=>{el.dataset.ocrValues=JSON.stringify({scoped:true});el.querySelector('.review-result').setAttribute('aria-invalid','true');});
+ await manualPage.locator('.wizard-step').nth(3).click();
+ await manualPage.locator('.wizard-panel[data-panel="3"]').waitFor({state:'visible'});
+ const costNotices=await manualPage.evaluate(()=>window.__costNotices);
+ assert.equal(costNotices.at(-1).options.title,'Hinweis zu den Kostenpositionen');
+ assert.equal(costNotices.at(-1).options.persistent,false);
+ const zeroCreditDraft=await manualPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+ assert.ok(zeroCreditDraft.rows.some(row=>row[1][0]==='Winterdienst'&&row[1][5]==='0,00'));
+ assert.ok(zeroCreditDraft.rows.some(row=>row[1][0]==='Hausmeister'&&row[1][5]==='-12,50'));
+ await manualPage.locator('.wizard-step').nth(2).click();
+ for(const row of [retainedZero,retainedCredit])await row.evaluate(el=>{delete el.dataset.ocrValues;el.querySelector('.review-result').removeAttribute('aria-invalid');for(const selector of ['.review-money','.review-result']){const field=el.querySelector(selector);field.value='';delete field.dataset.calculated;}});
+
 
  const group = manualPage.locator('[data-toggle-position-section="umlagefaehig"]');
  if (await group.getAttribute('aria-expanded') === 'false') await group.click();
