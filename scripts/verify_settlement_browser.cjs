@@ -138,6 +138,9 @@ assert.equal(await areaMenu.isVisible(), true);
 assert.equal(await areaTabs.isVisible(), false);
 assert.equal(await activeSection(areaMenu), 'abrechnung');
 const areas = ['kontakte', 'objekte', 'einheiten', 'abrechnung', 'abrechnungen'];
+const expectedAreaLabels = ['Kontakte', 'Objekte', 'Einheiten', 'Abrechnung erstellen', 'Prüfen + Senden'];
+assert.deepEqual(await areaTabs.locator('[data-page] .settlement-menu-label').allTextContents(),expectedAreaLabels);
+assert.deepEqual(await areaMenu.locator('[data-section-option] .settlement-menu-label').allTextContents(),expectedAreaLabels);
 await verifyDropdownWidth(areaMenu, areas);
 await areaMenu.locator('summary').click();
 for (const option of await sectionOptions(areaMenu).all()) {
@@ -207,15 +210,41 @@ for (const width of [320,390]) {
  assert.equal(new Set(layout.map(button => button.font)).size, 1);
  assert.ok(layout.every(button => Math.abs(button.width - button.available) <= 1 && button.x === layout[0].x), JSON.stringify(layout));
 }
+for (const viewport of [{width:690,height:390},{width:820,height:1180},{width:1180,height:820},{width:1440,height:900}]) {
+ await page.setViewportSize(viewport);
+ assert.equal(await areaMenu.isVisible(), false);
+ assert.equal(await areaTabs.isVisible(), true);
+ if (viewport.width === 690 || viewport.width === 820) {
+  const layout = await areaTabs.evaluate(nav => {
+   const css = getComputedStyle(nav);
+   return {gap:css.columnGap, padding:css.paddingInlineStart, tabs:[...nav.querySelectorAll('.tab')].map(tab => {
+    const style=getComputedStyle(tab);const rect=tab.getBoundingClientRect();const label=tab.querySelector('.settlement-menu-label');
+    return {gap:style.columnGap,padding:style.paddingInlineStart,font:style.fontSize,top:rect.top,right:rect.right,overflow:label.scrollWidth>label.clientWidth+1};
+   }),right:nav.getBoundingClientRect().right};
+  });
+  assert.equal(layout.gap,'2px');
+  assert.equal(layout.padding,'6px');
+  assert.ok(layout.tabs.every(tab=>tab.gap==='5px'&&tab.padding==='6px'&&!tab.overflow&&tab.right<=layout.right+1),JSON.stringify(layout));
+ }
+
+ for (const area of areas) {
+  const tab=areaTabs.locator('[data-page="'+area+'"]');
+  const option=areaMenu.locator('[data-section-option="'+area+'"]');
+  assert.equal(await tab.locator('.settlement-menu-icon svg').count(),1);
+  assert.equal(await tab.locator('.settlement-menu-icon').getAttribute('aria-hidden'),'true');
+  assert.ok(await tab.locator('.settlement-menu-icon svg').isVisible());
+  assert.ok(await tab.locator('.settlement-menu-label').isVisible());
+  assert.equal(await tab.locator('svg').innerHTML(),await option.locator('svg').innerHTML());
+  assert.equal(await tab.locator('.settlement-menu-label').textContent(),await option.locator('.settlement-menu-label').textContent());
+ }
+}
 await page.setViewportSize({width:690,height:390});
-assert.equal(await areaMenu.isVisible(), false);
-assert.equal(await areaTabs.isVisible(), true);
-await areaTabs.getByRole('button',{name:'1. Kontakte'}).click();
+await areaTabs.getByRole('button',{name:'Kontakte'}).click();
 assert.equal(await activeSection(areaMenu), 'kontakte');
-await areaTabs.getByRole('button',{name:'3. Einheiten'}).click();
+await areaTabs.getByRole('button',{name:'Einheiten'}).click();
 assert.equal(await unitMenu.isVisible(), false);
 assert.equal(await nativeUnitSelect.isVisible(), true);
-await areaTabs.getByRole('button',{name:'4. Abrechnung erstellen'}).click();
+await areaTabs.getByRole('button',{name:'Abrechnung erstellen'}).click();
 await page.setViewportSize(originalSize);
 assert.equal(await page.locator('#heaterUpload').count(),0);
 await page.locator('.wizard-step').nth(3).click();
@@ -556,9 +585,9 @@ if (pdfLibPath) {
   assert.equal(payload.recipient,'ben@example.test');
   assert.equal(payload.owner,'test-owner');
   assert.equal(payload.cc,'copy@example.test');
-  assert.equal(payload.bcc,'blind@example.test');
+  assert.deepEqual(payload.bcc.split(',').map(address=>address.trim()),['blind@example.test','reply@example.test']);
   assert.equal(payload.subject,'Betriebskostenabrechnung 2024 – Testobjekt');
-  assert.equal(payload.copyToSelf,true);
+  assert.equal(payload.copyToSelf,undefined,'Standard or manual copies travel exclusively in BCC');
   assert.equal(payload.replyTo,undefined);
   assert.equal(payload.expectedReplyTo,'reply@example.test');
   assert.match(payload.pdfId,/^[a-f0-9-]{36}$/);
@@ -594,6 +623,24 @@ if (pdfLibPath) {
  }
  await page.setViewportSize(mailOriginalViewport);
  await mailDialog.getByText('Antwortadresse ändern',{exact:true}).click();
+ for(const [width,height] of [[320,640],[390,844],[844,390],[932,430],[768,1024],[1440,900]]){
+  await page.setViewportSize({width,height});
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const mobile=(width<=700&&height>=width)||(width<=950&&height<=600);
+  const geometry=await mailDialog.evaluate(el=>{
+   const rect=node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height};};
+   return {overflow:el.scrollWidth-el.clientWidth,rows:[...el.querySelectorAll('.mail-verification-row')].map(row=>({row:rect(row),input:rect(row.querySelector('input')),button:rect(row.querySelector('button'))})),test:rect(el.querySelector('[data-mail-address=test]')),body:rect(el.querySelector('.mail-verification-fields')),footer:rect(el.querySelector('.foot-actions')),actions:[...el.querySelectorAll('.foot-actions button')].map(rect)};
+  });
+  assert.ok(geometry.overflow<=1,'Expanded mail dialog must not overflow '+width+'×'+height);
+  for(const row of geometry.rows){
+   assert.ok(row.button.height+1>=row.input.height,'Shared mail button height '+width);
+   if(mobile){assert.ok(Math.abs(row.button.width-row.row.width)<=1&&row.button.y-row.input.bottom>=11,'Full-width stacked mail controls '+JSON.stringify({width,row}));}
+   else{assert.ok(row.button.x-row.input.right>=11&&Math.abs(row.button.bottom-row.input.bottom)<=1,'Aligned desktop mail controls '+JSON.stringify({width,row}));}
+  }
+  assert.ok(geometry.rows[1].row.y-geometry.rows[0].row.bottom>=11&&geometry.test.y-geometry.rows[1].row.bottom>=11,'Verification rows retain 12px spacing');
+  if(mobile){assert.ok(Math.abs(geometry.test.width-geometry.body.width)<=1&&geometry.actions.every(button=>Math.abs(button.width-geometry.footer.width)<=1),'All mobile mail buttons fill available width');}
+ }
+ await page.setViewportSize(mailOriginalViewport);
  await mailDialog.getByLabel('Persönliche E-Mail-Adresse').fill('reply@example.test');
  await mailDialog.getByRole('button',{name:'Code senden'}).click();
  await mailDialog.getByText('Ein Bestätigungscode wurde an die eingegebene Adresse gesendet.').waitFor();
@@ -605,8 +652,8 @@ if (pdfLibPath) {
  assert.equal(sentRequests,0);
 
  await mailDialog.getByLabel('CC',{exact:true}).fill('copy@example.test');
- await mailDialog.getByLabel('BCC',{exact:true}).fill('blind@example.test');
- await mailDialog.getByLabel('Kopie an mich selbst senden').check();
+ assert.equal(await mailDialog.locator('input[name=copyToSelf]').count(),0,'No redundant self-copy checkbox');
+ await mailDialog.getByLabel('BCC',{exact:true}).fill('blind@example.test, reply@example.test');
  await mailDialog.getByRole('button',{name:'Versenden',exact:true}).click();
  await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
  centralMailReady=false;
@@ -651,7 +698,7 @@ if (pdfLibPath) {
   assert.equal(payload.recipient,'test-receiver@example.test');
   assert.equal(payload.cc,undefined);
   assert.equal(payload.bcc,undefined);
-  assert.equal(payload.copyToSelf,false);
+  assert.equal(payload.copyToSelf,undefined);
   assert.equal(payload.pdf,undefined);
   oauthDeliveryRequests++;
   await route.fulfill({json:{ok:true,providerAccepted:true,sentAt:'2025-01-02T00:00:00Z'}});
@@ -1717,6 +1764,26 @@ try {
  heating=await rowByPosition('Heizung – Grundkosten');
  assert.equal(await heating.locator('.review-result').inputValue(),'200,00');
  assert.equal(await rows.evaluateAll(nodes=>nodes.some(row=>row.querySelector('.review-position').value==='Gartenpflege')),false);
+ // Zero and credit amounts, including scoped OCR flags, are advisory.
+ await manualPage.evaluate(()=>{window.__costNotices=[];window.NICNotice=(message,options)=>window.__costNotices.push({message,options});});
+ const retainedZero=await rowByPosition('Winterdienst');
+ const retainedCredit=await rowByPosition('Hausmeister');
+ await retainedZero.locator('.review-money').evaluate(el=>{el.value='0,00';el.dispatchEvent(new Event('input',{bubbles:true}));});
+ await retainedZero.locator('.review-result').evaluate(el=>{el.value='0,00';el.dispatchEvent(new Event('input',{bubbles:true}));});
+ await retainedCredit.locator('.review-money').evaluate(el=>{el.value='-12,50';el.dispatchEvent(new Event('input',{bubbles:true}));});
+ await retainedCredit.locator('.review-result').evaluate(el=>{el.value='-12,50';el.dispatchEvent(new Event('input',{bubbles:true}));});
+ for(const row of [retainedZero,retainedCredit])await row.evaluate(el=>{el.dataset.ocrValues=JSON.stringify({scoped:true});el.querySelector('.review-result').setAttribute('aria-invalid','true');});
+ await manualPage.locator('.wizard-step').nth(3).click();
+ await manualPage.locator('.wizard-panel[data-panel="3"]').waitFor({state:'visible'});
+ const costNotices=await manualPage.evaluate(()=>window.__costNotices);
+ assert.equal(costNotices.at(-1).options.title,'Hinweis zu den Kostenpositionen');
+ assert.equal(costNotices.at(-1).options.persistent,false);
+ const zeroCreditDraft=await manualPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+ assert.ok(zeroCreditDraft.rows.some(row=>row[1][0]==='Winterdienst'&&row[1][5]==='0,00'));
+ assert.ok(zeroCreditDraft.rows.some(row=>row[1][0]==='Hausmeister'&&row[1][5]==='-12,50'));
+ await manualPage.locator('.wizard-step').nth(2).click();
+ for(const row of [retainedZero,retainedCredit])await row.evaluate(el=>{delete el.dataset.ocrValues;el.querySelector('.review-result').removeAttribute('aria-invalid');for(const selector of ['.review-money','.review-result']){const field=el.querySelector(selector);field.value='';delete field.dataset.calculated;}});
+
 
  const group = manualPage.locator('[data-toggle-position-section="umlagefaehig"]');
  if (await group.getAttribute('aria-expanded') === 'false') await group.click();

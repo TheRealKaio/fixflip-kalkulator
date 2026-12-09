@@ -10,7 +10,7 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details=''}
  const modal=[...document.querySelectorAll('dialog:modal'),
   ...(workspace?.querySelectorAll('dialog:modal')||[])].at(-1);
  const host=modal||document.body;
- const box=element('div',null,{class:'nic-global-notice'+(legacyClass?' '+legacyClass:'')});
+ const box=element('div',null,{class:'nic-global-notice'+(legacyClass?' '+legacyClass:''),lang:'de'});
  const announcement=element('div',null,{role:persistent?'alert':'status'});
  const heading=title?element('strong',title):null;
  const text=element('div');
@@ -26,9 +26,9 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details=''}
  let page=0,detailsPage,frame,timer,pages=[];
  const body=String(message??'');
  box.style.cssText='position:fixed;inset:auto;top:12px;left:50%;transform:translateX(-50%);box-sizing:border-box;z-index:2147483646;margin:0;padding:12px;display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-areas:"message close" "controls controls";align-items:start;gap:6px 12px;border:1px solid #b89400;border-radius:12px;background:#fff0a8;color:#172033;box-shadow:0 6px 24px #0f172a30;font:inherit;font-size:var(--nic-hint-font-size,15px);line-height:1.45;text-align:left;overflow:hidden';
- announcement.style.cssText='grid-area:message;min-width:0;align-self:center;overflow-wrap:anywhere';
- text.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';
- if(heading){heading.style.display='block';announcement.append(heading);}
+ announcement.style.cssText='grid-area:message;min-width:0;align-self:center;overflow-wrap:break-word;word-break:normal;hyphens:auto;-webkit-hyphens:auto';
+ text.style.cssText='white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;hyphens:auto;-webkit-hyphens:auto';
+ if(heading){heading.style.cssText='display:block;white-space:normal;word-break:normal;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto';announcement.append(heading);}
  announcement.append(text);
  close.style.cssText='all:unset;grid-area:close;display:grid;place-items:center;width:44px;height:44px;cursor:pointer;font:650 1.5em/1 var(--nic-body-font-family,system-ui);color:var(--nic-ink,#172033);outline:none';
  controls.style.cssText='grid-area:controls;display:flex;align-items:center;justify-content:space-between;gap:6px';
@@ -95,10 +95,14 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details=''}
      text.textContent=chars.slice(0,mid).join('');
      if(text.offsetHeight<=contentHeight)low=mid;else high=mid-1;
     }
+    // Prefer complete words at page boundaries; use code-point offsets for Unicode.
     const prefix=chars.slice(0,low).join('');
-    const wordEnd=prefix.search(/\s+\S*$/);
-    const end=wordEnd>prefix.length*0.65?wordEnd:prefix.length;
-    pages.push(remaining.slice(0,end));
+    let end=prefix.length;
+    if(!/^\s/u.test(remaining.slice(end))&&!/\s$/u.test(prefix)){
+     const wordEnd=prefix.search(/\s+\S*$/u);
+     if(wordEnd>0)end=wordEnd;
+    }
+    pages.push(remaining.slice(0,end).trimEnd());
     remaining=remaining.slice(end).trimStart();
    }while(remaining);
   }

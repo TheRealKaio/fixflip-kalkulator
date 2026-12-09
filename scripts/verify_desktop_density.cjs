@@ -35,7 +35,10 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    const before=await measure(),scale=width>=1024?.75:1;
    assert.equal(before.scale,scale,'Desktop-only scale at '+width);
    assert(Math.abs(before.logo-(width>=1024?250:width<=700?176:250)*scale)<1,'Logo scales once at '+width+': '+JSON.stringify(before));
-   if(width>=1024)assert(before.app<=916,'Compact desktop container');
+   if(width>=1024){
+    const expectedWidth=width>=1025?1220*1.1*.75:1220*.75;
+    assert(Math.abs(before.app-expectedWidth)<=1.5,'Desktop container width at '+width+': '+JSON.stringify(before));
+   }
    const expectedButtonHeight=44*scale;
    if(before.button>0)assert(Math.abs(before.button-expectedButtonHeight)<1,'Controls scale once at '+width+': '+JSON.stringify(before));
    assert(!before.overflow,'No horizontal overflow at '+width);

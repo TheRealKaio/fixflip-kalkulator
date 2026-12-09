@@ -966,3 +966,9 @@ body:not(.nic-embed) .footer-note{padding-top:5px!important}
   margin-bottom:0 !important;
  }
 }
+
+/* Temporary shared desktop width increase; keep tablet, phone and print unchanged. */
+@media screen and (min-width:1025px) and (hover:hover) and (pointer:fine){
+ body:not(.nic-embed) .app{max-width:calc((var(--nic-app-max-width, 1200px) + 20px) * 1.1)!important}
+ html[data-nic-page] body:not(.nic-embed) .app main.nic-content-main{max-width:1298px!important}
+}

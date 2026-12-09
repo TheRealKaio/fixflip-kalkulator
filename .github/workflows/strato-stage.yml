@@ -6,6 +6,9 @@ on:
     paths:
       - assets/nebenkostenabrechnung.js
       - scripts/verify_settlement_browser.cjs
+      - scripts/verify_desktop_density.cjs
+      - assets/immocheck-brand-theme.css
+      - assets/admin.css
       - .github/workflows/strato-stage.yml
   workflow_dispatch:
 

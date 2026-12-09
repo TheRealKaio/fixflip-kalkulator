@@ -384,10 +384,10 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     if (width === 390) {
      const menu = settlement.locator('.settlement-page-menu');
      await menu.locator('summary').click();
-     await menu.getByRole('button',{name:'1. Kontakte',exact:true}).click();
+     await menu.getByRole('button',{name:'Kontakte',exact:true}).click();
      assert.equal(await menu.getAttribute('open'),null,'Mobile area menu closes after selection');
     } else {
-     await settlement.locator('.tabs').getByRole('button',{name:'1. Kontakte',exact:true}).click();
+     await settlement.locator('.tabs').getByRole('button',{name:'Kontakte',exact:true}).click();
     }
     await settlement.locator('#kontakte').waitFor({state:'visible'});
    };
@@ -414,9 +414,9 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     await settlement.locator('#'+id).waitFor({state:'visible'});
    };
    assert.equal(await settlement.locator('.wizard-step').count(),4,'Exactly four billing steps');
-   await openArea('abrechnungen','5. Prüfen + Senden');
+   await openArea('abrechnungen','Prüfen + Senden');
    assert(await settlement.locator('#settlementArchive').isVisible(),'Saved settlements visible in independent main menu');
-   await openArea('abrechnung','4. Abrechnung erstellen');
+   await openArea('abrechnung','Abrechnung erstellen');
    assert.equal(await settlement.locator('#wizardYear').inputValue(),'2025','Archive navigation preserves draft input');
    // Exercise final creation validation even when earlier step navigation rejects incomplete master data.
    assert.equal(await settlement.locator('#showPreview').textContent(),'Abrechnung erstellen →');

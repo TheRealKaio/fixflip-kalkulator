@@ -31,6 +31,25 @@ foreach ($files as $file) {
     check(str_contains($content,'filename="'.$file['name'].'"'),'PDF name');
     check(str_contains($content,base64_encode($file['bytes'])),'Unmodified PDF bytes');
 }
+$branded=nic_mail_payload($config,'tenant@example.test','Abrechnung 2025',"<script>Test</script>\n\nMit freundlichen Grüßen\nMüller",['settlementFooter'=>true,...$options]);
+[$brandedHeaders,$brandedContent]=explode("\r\n\r\n",$branded['message'],2);
+check(str_contains($brandedHeaders,'multipart/mixed'),'Branded message retains mixed PDF attachments');
+check(str_contains($brandedContent,'multipart/alternative')&&str_contains($brandedContent,'multipart/related'),'Plain and HTML alternatives with related logo');
+preg_match_all('/Content-Transfer-Encoding: base64\r\n\r\n([A-Za-z0-9+\/=\r\n]+?)(?=\r\n--nic-)/',$brandedContent,$encodedParts);
+$decoded=array_map(fn($part)=>base64_decode(preg_replace('/\s/','',$part),true),$encodedParts[1]);
+check(count($decoded)===5,'Five MIME leaf parts');
+check(str_contains($decoded[0],"Müller\n\n\nDiese Abrechnung wurde mit ImmoCheck.de erstellt."),'Plain footer with spacing');
+check(str_contains($decoded[1],'&lt;script&gt;Test&lt;/script&gt;')&&!str_contains($decoded[1],'<script>'),'HTML body safely escaped');
+check(str_contains($decoded[1],'padding-bottom:32px')&&str_contains($decoded[1],'width="24" height="24"'),'Signature spacing and small logo');
+check(str_contains($decoded[1],'href="https://www.neustart-immocheck.de/"'),'Footer link');
+preg_match('/Content-ID: <([^>]+)>/',$brandedContent,$cid);
+check(isset($cid[1])&&str_contains($decoded[1],'cid:'.$cid[1]),'Inline logo CID matches');
+check($decoded[2]===base64_decode(NIC_SETTLEMENT_MAIL_ICON,true)&&str_starts_with($decoded[2],"\x89PNG\r\n\x1a\n"),'Embedded original PNG');
+check($decoded[3]===$files[0]['bytes']&&$decoded[4]===$files[1]['bytes'],'PDF contents unchanged');
+check(strlen($branded['message'])<250000,'MIME overhead fits conservative size allowance');
+check(!preg_match('/^Bcc:/mi',$brandedHeaders),'Branded SMTP still hides BCC');
+$oauthBranded=nic_mail_payload($config,'tenant@example.test','Abrechnung 2025',$body,['settlementFooter'=>true,'includeBccHeader'=>true,...$options]);
+check(str_contains($oauthBranded['message'],'Bcc: <landlord@example.test>'),'OAuth BCC header retained');
 $plain=nic_mail_payload($config,'tenant@example.test','Anmeldecode','123456',[]);
 check(!str_contains($plain['message'],'multipart/'),'Plain login message remains supported');
 $invalid=[
