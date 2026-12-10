@@ -1670,8 +1670,15 @@ try {
    contacts:[['Vermieter/in','Eva','Test','','','','','','','','','']]
   }));
  });
- await manualPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+ await manualPage.goto('http://localhost/nebenkostenabrechnung/');
+ await manualPage.locator('[data-nic-settlement-action="manual"]').click();
  await manualPage.locator('#billingLandlord').waitFor({state:'attached'});
+ assert.equal(await manualPage.locator('#abrechnung').evaluate(el=>el.classList.contains('active')),true);
+ assert.equal(await manualPage.locator('.wizard-panel.active').getAttribute('data-panel'),'1');
+ await manualPage.locator('.wizard-step').nth(0).click();
+ await manualPage.locator('#startManual').click();
+ assert.equal(await manualPage.locator('.wizard-panel.active').getAttribute('data-panel'),'1');
+ assert.equal(await manualPage.locator('.billing-master-group').first().evaluate(el=>el.open),true);
  assert.equal(await manualPage.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
  const billingError=manualPage.locator('#billingMasterStatus');
  for (const index of [2, 3]) {

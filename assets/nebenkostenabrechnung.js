@@ -867,8 +867,15 @@ Mit freundlichen Grüßen
      }
     }
     root.getElementById('wegUploadButton')?.addEventListener('click',()=>{if(!permitSettlement('import'))return;setEntryMode('upload');root.getElementById('wegUploadInput')?.click()});
-    const startManual = (moveFocus = true) => setEntryMode('manual', moveFocus);
+    const startManual = (moveFocus = true) => {
+     if(!permitSettlement('manual'))return;
+     // Both entry points must activate the billing page, not just its hidden wizard.
+     root.querySelector('[data-page="abrechnung"]').click();
+     if(!byId('abrechnung').classList.contains('active'))return;
+     setEntryMode('manual', moveFocus);
+    };
     root.getElementById('startManual')?.addEventListener('click', () => { if (permitSettlement('manual')&&beginBillingIntake()) startManual(); });
+    root.getElementById('startManual')?.addEventListener('nic-resume-manual',()=>startManual());
     // The OCR handler alone controls the selected-file lifecycle and wizard navigation.
     function showBillingMasterError(){
      if(activeWizardStep!==1)setWizardStep(1);
@@ -8214,6 +8221,7 @@ ${form.elements.fromName.value}`;
     }
     if (savedWorkspace) {
       placeWorkspace(host, savedWorkspace);
+      if(mode==='manuell' && settlementAccess('manual')==='all') savedWorkspace.shadowRoot.getElementById('startManual')?.dispatchEvent(new CustomEvent('nic-resume-manual'));
       return;
     }
     const workspace = document.createElement('section');
@@ -9950,9 +9958,12 @@ ${form.elements.fromName.value}`;
     if (mode === 'manuell' && settlementAccess('manual')==='all') {
       const layoutReady = window.NICInitialLayout?.ready;
       startManual(!layoutReady);
-      // The shared shell is hidden until its settings and layout have been applied.
+      // After layout readiness, focus the existing step without restarting the flow.
       layoutReady?.then(() => {
-        if (workspace.isConnected && document.activeElement === document.body) startManual();
+        if (workspace.isConnected && document.activeElement === document.body && root.querySelector('[data-panel="1"].active')) {
+          const heading=root.querySelector('[data-panel="1"] .step-heading h3');
+          heading?.focus({preventScroll:true});heading?.scrollIntoView({block:'center'});
+        }
       });
     }
   }
