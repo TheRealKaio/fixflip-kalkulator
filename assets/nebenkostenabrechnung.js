@@ -7817,11 +7817,13 @@ ${form.elements.fromName.value}`;
         </select>
         ${formatting.map(([command, label, icon]) =>
           `<button type="button" class="btn" data-format="${command}" aria-label="${label}" title="${label}">${icon}</button>`).join('')}
-        <input type="color" aria-label="Textfarbe" title="Textfarbe" data-format="foreColor">
-        <select class="letter-insert-outcome" aria-label="Baustein einfügen">
-          <option value="">Baustein einfügen</option>
-          <option value="outcome">Wenn–dann: Abrechnungsergebnis</option>
-        </select>
+        <div class="letter-color-and-block">
+          <input type="color" aria-label="Textfarbe" title="Textfarbe" data-format="foreColor">
+          <select class="letter-insert-outcome" aria-label="Baustein einfügen">
+            <option value="">Baustein einfügen</option>
+            <option value="outcome">Wenn–dann: Abrechnungsergebnis</option>
+          </select>
+        </div>
       </div>
       <div id="settlementLetterTemplate" lang="de" contenteditable="true" role="textbox"
         aria-multiline="true" aria-labelledby="settlementLetterLabel"></div>
@@ -8531,7 +8533,7 @@ ${form.elements.fromName.value}`;
       .letter-template-fields :is(select,button){width:100%;height:44px;min-width:0;font:inherit}
       .letter-formatting{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-block:6px}
       .letter-formatting :is(button,select,input){width:auto;height:44px;min-height:44px;font:inherit}
-      .letter-formatting .letter-insert-outcome{flex:1 0 auto;max-width:100%;box-sizing:border-box}
+      .letter-formatting .letter-insert-outcome{flex:1 1 0;min-width:0;max-width:100%;box-sizing:border-box}
       .letter-formatting button{display:grid;place-items:center;min-width:34px;padding:4px}
       .letter-formatting input[type="color"]{width:44px;padding:4px;cursor:pointer}
       #settlementLetterTemplate{width:100%;box-sizing:border-box;min-height:14em;padding:12px;border:1px solid var(--nic-border);border-radius:10px;font:inherit;hyphens:auto;overflow-wrap:anywhere}
@@ -9253,6 +9255,38 @@ ${form.elements.fromName.value}`;
       #abrechnung .intake-button-label > span:last-child{min-width:0;overflow-wrap:break-word}
       @container (max-width:480px){
         #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual){flex:1 0 100%;width:100%}
+      }
+
+      /* Same action dimensions for all area headers and wizard forward buttons. */
+      :host{--nic-primary-action-width: max(300px,19rem);--nic-primary-action-height:46px;--nic-primary-action-font:14px}
+      :is(#kontakte,#objekte,#einheiten,#abrechnung) > .page-head > .actions{
+        display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;min-width:0;max-width:100%;
+      }
+      #abrechnung > .page-head > .actions{flex:0 1 auto}
+      :is(#kontakte,#objekte,#einheiten,#abrechnung) > .page-head > .actions > .btn,
+      #abrechnung .wizard-panel .step-heading :is(button[data-next],#showPreview),
+      #abrechnung .wizard-panel .step-footer-actions > :is(button[data-next],#showPreview){
+        box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;
+        flex:0 0 auto;width:min(100%,var(--nic-primary-action-width));max-width:100%;min-width:0;
+        height:var(--nic-primary-action-height);min-height:var(--nic-primary-action-height);
+        padding:8px 12px;font-size:var(--nic-primary-action-font);line-height:1.2;
+        white-space:nowrap;hyphens:none;overflow-wrap:normal;word-break:normal;text-align:center;
+      }
+      #abrechnung .wizard-panel .step-heading :is(button[data-next],#showPreview){margin-inline-start:auto}
+      #vorlagen .letter-formatting:not(.letter-outcome-formatting){min-width:0;gap:6px;align-items:center}
+      #vorlagen .letter-formatting:not(.letter-outcome-formatting) > select{flex:0 1 auto;min-width:0;width:auto;max-width:100%}
+      #vorlagen .letter-formatting:not(.letter-outcome-formatting) > button{flex:0 0 34px;width:34px;min-width:34px}
+      #vorlagen .letter-color-and-block{display:flex;align-items:center;flex:1 1 200px;gap:6px;min-width:0;max-width:100%}
+      #vorlagen .letter-color-and-block > input[type="color"]{flex:0 0 44px;width:44px;min-width:44px;box-sizing:border-box}
+      #vorlagen .letter-color-and-block > .letter-insert-outcome{flex:1 1 0;width:0;min-width:0;max-width:100%;box-sizing:border-box}
+      @media (max-width:700px) and (orientation:portrait){
+        :is(#kontakte,#objekte,#einheiten,#abrechnung) > .page-head > .actions{width:100%;flex-basis:100%}
+        :is(#kontakte,#objekte,#einheiten,#abrechnung) > .page-head > .actions > .btn,
+        #abrechnung .wizard-panel .step-heading :is(button[data-next],#showPreview),
+        #abrechnung .wizard-panel .step-footer-actions > :is(button[data-next],#showPreview){
+          width:100%;max-width:100%;padding-inline:6px;font-size:clamp(11px,3.5vw,14px);
+        }
+        #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual){font-size:clamp(11px,3.5vw,14px)}
       }
     `;
 

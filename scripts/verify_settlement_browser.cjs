@@ -222,8 +222,8 @@ for (const viewport of [{width:690,height:390},{width:820,height:1180},{width:11
     return {gap:style.columnGap,padding:style.paddingInlineStart,font:style.fontSize,top:rect.top,right:rect.right,overflow:label.scrollWidth>label.clientWidth+1};
    }),right:nav.getBoundingClientRect().right};
   });
-  assert.equal(layout.gap,'2px');
-  assert.equal(layout.padding,'6px');
+  assert.equal(layout.gap,'8px');
+  assert.equal(layout.padding,'8px');
   assert.ok(layout.tabs.every(tab=>tab.gap==='5px'&&tab.padding==='6px'&&!tab.overflow&&tab.right<=layout.right+1),JSON.stringify(layout));
  }
 
@@ -1400,6 +1400,9 @@ for (const [width,height] of [[768,1024],[390,844],[844,390]]) {
  await page.setViewportSize({width,height});
  assert.ok(await letterLayout.evaluate(el => el.scrollWidth <= el.clientWidth + 1), `No horizontal overflow at ${width}×${height}`);
  const editorBox=await letterEditorPane.boundingBox(),previewBox=await letterLivePreview.boundingBox();
+ const colorBox=await settings.getByLabel('Textfarbe',{exact:true}).boundingBox();
+ const blockBox=await settings.getByLabel('Baustein einfügen',{exact:true}).boundingBox();
+ assert.ok(blockBox.x>=colorBox.x+colorBox.width-1&&Math.abs((blockBox.y+blockBox.height/2)-(colorBox.y+colorBox.height/2))<=2,'Color and block selector stay adjacent at '+width+'×'+height);
  assert.ok(previewBox.y > editorBox.y, `Preview stays below editor at ${width}×${height}`);
  assert.ok(Math.abs(editorBox.width-previewBox.width) <= 2, `Editor and preview use the available width at ${width}×${height}`);
  if (process.env.SETTLEMENT_SCREENSHOT_DIR && width === 390) await page.screenshot({path:path.join(process.env.SETTLEMENT_SCREENSHOT_DIR,'anschreiben-smartphone.png'),fullPage:true});
