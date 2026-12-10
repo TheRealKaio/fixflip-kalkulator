@@ -427,19 +427,36 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      await module.locator('#reviewUnit').fill('Wohnung 2');
      assert.equal(await objectSummary.locator('..').getAttribute('open'),null,'Opening Wohnung closes Objekt');
      assert.equal(await module.locator('#billingObjectUnits').inputValue(),'2','Closing Objekt preserves its values');
-     await module.locator('summary').filter({hasText:'3. Mieter'}).click();
-     await module.locator('#tenantContact').locator('..').getByRole('button',{name:'+ Kontakt hinzufügen'}).click();
      const contact=module.locator('#kontakte');
-     await contact.getByLabel('Vorname').fill('Testmieter');
-     await contact.locator('#tenantDetails > details').first().locator('summary').click();
-     await contact.getByLabel('Mietbeginn').fill('2025-01-01');
-     await contact.getByRole('button',{name:'Kontakt übernehmen'}).click();
-     assert.notEqual(await module.locator('#tenantContact').inputValue(),'','New tenant selected after return');
-     await module.locator('summary').filter({hasText:'4. Vermieter'}).click();
+     const openGroup=async label=>{
+      const summary=module.locator('summary').filter({hasText:label});
+      if(!await summary.locator('..').evaluate(el=>el.open))await summary.click();
+      assert(await summary.locator('..').evaluate(el=>el.open),'Master data group opened: '+label);
+     };
+     // A new unit requires an owner before a lease can be created.
+     await openGroup('3. Mieter');
+     await module.locator('#tenantContact').locator('..').getByRole('button',{name:'+ Kontakt hinzufügen'}).click();
+     assert.match(await module.locator('#billingMasterStatus').innerText(),/Vermieter/,'Missing owner is reported before tenant creation');
+     assert.equal(await contact.isVisible(),false,'Incomplete master data must not open tenant editor');
+     await openGroup('4. Vermieter');
      await module.locator('#billingLandlord').locator('..').getByRole('button',{name:'+ Kontakt hinzufügen'}).click();
+     assert(await contact.isVisible(),'Owner contact page opened');
+     assert(await contact.getByLabel('Vorname').isVisible(),'Owner editor opened');
      await contact.getByLabel('Vorname').fill('Testvermieter');
      await contact.getByRole('button',{name:'Kontakt übernehmen'}).click();
+     assert(await module.locator('#billingLandlord').isVisible(),'Returned to owner section');
      assert.notEqual(await module.locator('#billingLandlord').inputValue(),'','New landlord selected after return');
+     await openGroup('3. Mieter');
+     await module.locator('#tenantContact').locator('..').getByRole('button',{name:'+ Kontakt hinzufügen'}).click();
+     assert(await contact.isVisible(),'Tenant contact page opened: '+await module.locator('#billingMasterStatus').textContent());
+     assert(await contact.getByLabel('Vorname').isVisible(),'Tenant editor opened');
+     await contact.getByLabel('Vorname').fill('Testmieter');
+     assert(await contact.getByLabel('Mietbeginn').isVisible(),'Tenant start date automatically opened');
+     await contact.getByLabel('Mietbeginn').fill('2025-01-01');
+     await contact.getByRole('button',{name:'Kontakt übernehmen'}).click();
+     assert(await module.locator('#tenantContact').isVisible(),'Returned to tenant section');
+     assert.notEqual(await module.locator('#tenantContact').inputValue(),'','New tenant selected after return');
+     assert.match(await module.locator('#billingTenancySummary').innerText(),/Testmieter/,'Created tenancy is displayed');
      await module.locator('[data-panel="1"] [data-next]').click();
      assert(await module.locator('[data-panel="2"]').isVisible(),'Confirmed master data permits next step');
      assert(await module.locator('.position-table-wrap').evaluate(el=>getComputedStyle(el).maxHeight==='none'&&el.scrollHeight<=el.clientHeight+1),'Positions grow in the page flow');
@@ -496,23 +513,16 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      assert.equal(await row.locator('.review-money').inputValue(),'125,50','Collapsing preserves entered amount');
      assert.equal(await row.locator('.review-result').inputValue(),'25,10');
      await module.locator('[data-panel="2"] [data-next]').click();
-     // Register the lease explicitly in the fixture: the billing wizard creates only object/unit.
-     // Persist the edited positions before reloading to register the fixture lease.
-     const positionDraft=await module.locator('.review-position-row').evaluateAll(rows=>rows.map(row=>[
-      row.dataset.category,
-      ['position','key','money','base','share','result'].map(name=>row.querySelector('.review-'+name).value),
-      [],{basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),note:row.querySelector('.review-note').value,manualFields:['base','share'],calculated:row.querySelector('.review-result').dataset.calculated==='true'}
-     ]));
+     assert(await module.locator('[data-panel="3"]').isVisible(),'Valid positions permit distribution');
      const draft=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
      const unit=draft.units.find(u=>u.name==='Wohnung 2');
      const tenantId=draft.fields.tenantContact;
      assert(unit&&tenantId!=='','Billing master data saved');
-     await page.evaluate(({unit,tenantId,positionDraft})=>{
-      const key='nic-settlement-draft-v1',data=JSON.parse(localStorage.getItem(key));
-      data.rows=positionDraft;
-      data.leases.push({id:'navigation-test-lease',unitId:unit.id,tenantId,start:'2025-01-01',end:'',periods:[{validFrom:'2025-01-01',coldRent:'0',operatingCosts:'0',heatingCosts:'0'}]});
-      localStorage.setItem(key,JSON.stringify(data));
-     },{unit,tenantId,positionDraft});
+     const leases=draft.leases.filter(l=>l.unitId===unit.id);
+     assert.equal(leases.length,1,'Exactly one lease created through the contact UI');
+     assert.equal(String(leases[0].tenantId),String(tenantId));
+     assert.equal(leases[0].start,'2025-01-01');
+     assert(draft.rows.some(row=>row[1][0]==='Hausmeister'&&row[1][2]==='125,50'),'Edited positions persisted by application');
      await page.reload();
      await module.locator('.wizard-step').nth(3).click();
      assert(await module.locator('.review-money').evaluateAll(inputs=>inputs.some(input=>input.value==='125,50')),'Edited cost survived fixture reload');
