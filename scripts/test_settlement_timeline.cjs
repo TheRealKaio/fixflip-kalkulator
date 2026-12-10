@@ -111,12 +111,41 @@ assert.equal(advances(rates,'2024-01-01','2024-11-30'),275000);
 assert.equal(advances(rates,'2024-12-01','2024-12-31'),25000);
 assert.equal(advances(rates,'2024-02-15','2024-02-29'),12931);
 assert.equal(advances([...rates,{validFrom:'2024-07-01',operatingCosts:'200',heatingCosts:'100'}],'2024-01-01','2024-12-31'),330000);
-assert.equal(advances([], '2024-01-01','2024-01-31'),null);
+assert.equal(advances([], '2024-01-01','2024-01-31'),0);
+assert.equal(vm.runInContext('scheduledAdvanceCents(null,dateDay("2024-01-01"),dateDay("2024-01-31"))',context),0);
+assert.equal(advances([{validFrom:'2024-07-01',operatingCosts:'150',heatingCosts:'100'}],'2024-01-01','2024-12-31'),150000);
+assert.equal(advances([{validFrom:'2024-01-01',heatingCosts:'100'}],'2024-01-01','2024-01-31'),10000);
+assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'',heatingCosts:''}],'2024-01-01','2024-01-31'),0);
+assert.equal(advances(rates,'2024-02-01','2024-01-31'),null);
+assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'invalid'}],'2024-01-01','2024-01-31'),null);
 assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'0',heatingCosts:'0'}],'2024-01-01','2024-01-31'),0);
 assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'150',heatingCosts:''}],'2024-01-01','2024-01-31'),15000);
 assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'150'}],'2024-01-01','2024-01-31'),15000);
 assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'150',heatingCosts:'-1'}],'2024-01-01','2024-01-31'),null);
 console.log('Vorauszahlungen: Volljahr, Mieterwechsel, Teilmonat im Schaltjahr, Anpassung, Nullbetrag und fehlende Werte geprüft.');
+{
+ const amountPatternLine=source.match(/^    const amountPattern = .*;$/m);
+ assert.ok(amountPatternLine);
+ const paymentContext=vm.createContext({byId:id=>fields[id],settlementPayments:{},lease:{id:'payment-test',periods:rates}});
+ vm.runInContext([
+  section('    const gtzMonths=', '    function billingUnitRecord'),
+  amountPatternLine[0],
+  section('    function cents(value)', '    const balanceBlocks'),
+  section('    function settlementPaymentKey(', '    function timelineCosts(')
+ ].join('\n'),paymentContext);
+ const paid=()=>vm.runInContext('advanceCents(lease,dateDay("2024-01-01"),dateDay("2024-12-31"))',paymentContext);
+ assert.equal(paid(),300000);
+ vm.runInContext('settlementPayments[settlementPaymentKey(lease)]="123,45"',paymentContext);
+ assert.equal(paid(),12345);
+ vm.runInContext('settlementPayments=JSON.parse(JSON.stringify(settlementPayments))',paymentContext);
+ assert.equal(paid(),12345);
+ vm.runInContext('settlementPayments[settlementPaymentKey(lease)]="0,00"',paymentContext);
+ assert.equal(paid(),0);
+ vm.runInContext('settlementPayments[settlementPaymentKey(lease)]=""',paymentContext);
+ assert.equal(paid(),300000);
+ console.log('Manuelle Vorauszahlungen, Null-Überschreibung, serialisierte Speicherung und Rückkehr zum Vorschlag geprüft.');
+}
+
 
  // Re-saving an existing change must never create a second successor or lose its history.
  vm.runInContext(section('    function prepareLeaseChange(', '    leaseEditor.append(leaseStatus)'), context);
