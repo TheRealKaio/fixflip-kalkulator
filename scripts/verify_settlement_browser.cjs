@@ -972,12 +972,17 @@ assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
  assert.equal(columnDraft.fields.billingUnitArea,'50,00');
  assert.equal(columnDraft.objects.length,0);
  const newAssignment=columnPage.getByRole('dialog',{name:'Erkannte Stammdaten zuordnen'});
+ assert.equal(await newAssignment.count(),0,'No assignment dialog during import');
+ await columnPage.locator('.wizard-step').nth(2).click();
  await newAssignment.waitFor({state:'visible'});
  assert.equal(await newAssignment.locator('#ocrMasterObject').inputValue(),'');
  await newAssignment.locator('#ocrMasterObject').selectOption('__new__');
  await newAssignment.locator('#ocrMasterUnit').selectOption('__new__');
  await newAssignment.getByRole('button',{name:'Auswahl bestätigen'}).click();
  await newAssignment.waitFor({state:'detached'});
+ await columnPage.locator('.wizard-step').nth(2).click();
+ assert.equal(await newAssignment.count(),0,'New identity is confirmed only once');
+ assert.equal(await columnPage.locator('.wizard-panel.active').getAttribute('data-panel'),'1','Missing landlord prevents advancement');
  const approvedNew=await columnPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
  assert.equal(approvedNew.ocrImportAudit.masterContext.approvedObject,'__new__');
  assert.equal(approvedNew.ocrImportAudit.masterContext.approvedUnit,'__new__');
@@ -1009,7 +1014,8 @@ assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel
 assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
 const ocrAssignment=page.getByRole('dialog',{name:'Erkannte Stammdaten zuordnen'});
 // An unambiguous import is accepted automatically; ambiguous imports require confirmation on advancing.
-if(!await ocrAssignment.count()){await page.locator('.wizard-step').nth(2).click();}
+assert.equal(await ocrAssignment.count(),0,'Import does not open a second confirmation automatically');
+await page.locator('.wizard-step').nth(2).click();
 if(!await ocrAssignment.count()){
  await page.locator('.wizard-step').nth(1).click();
  const autoAssigned=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));

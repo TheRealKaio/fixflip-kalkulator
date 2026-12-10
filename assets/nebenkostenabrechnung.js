@@ -827,6 +827,7 @@ Mit freundlichen Grüßen
      if(activeWizardStep!==1)setWizardStep(1);
      const status=root.getElementById('billingMasterStatus');
      status.classList.add('billing-master-error');
+     renderMasterOverview(true);
      status.tabIndex=-1;
      status.focus({preventScroll:true});
      status.scrollIntoView({block:'center'});
@@ -872,7 +873,7 @@ Mit freundlichen Grüßen
        return false;
       }
      }
-     if(destination>=2&&!billingTimeline()?.length){if(activeWizardStep!==1)setWizardStep(1,true);detailsGroups[2].open=true;byId('billingMasterStatus').textContent='Bitte ein Mietverhältnis zuordnen oder vollständigen Leerstand ausdrücklich bestätigen.';showBillingMasterError();return false;}
+     if(destination>=2&&!billingTimeline()?.length){if(activeWizardStep!==1)setWizardStep(1,true);byId('billingMasterStatus').textContent='Bitte ein Mietverhältnis zuordnen oder vollständigen Leerstand ausdrücklich bestätigen.';showBillingMasterError();detailsGroups[2].open=true;return false;}
      if (destination >= 2) {completeWizardStep(0);completeWizardStep(1);}
      return true;
     }
