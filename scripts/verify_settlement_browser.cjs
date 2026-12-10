@@ -86,7 +86,7 @@ await dateGroup.evaluate(el=>{el.open=true;});
 for(const [width,height] of [[844,390],[932,430],[690,390],[390,844],[820,1180],[1440,900]]){
  await page.setViewportSize({width,height});
  const dateFit=await dateGroup.evaluate(group=>{
-  const from=group.querySelector('#tenantFrom'),to=group.querySelector('#tenantTo');
+  const from=group.querySelector('#tenantFromDisplay'),to=group.querySelector('#tenantToDisplay');
   const a=from.getBoundingClientRect(),b=to.getBoundingClientRect(),g=group.getBoundingClientRect();
   const inside=(input,r)=>{const f=input.closest('.field').getBoundingClientRect();return r.width>0&&r.left>=f.left-1&&r.right<=f.right+1&&r.right<=g.right+1;};
   return inside(from,a)&&inside(to,b)&&(a.right<=b.left-1||a.bottom<=b.top-1);
@@ -189,8 +189,8 @@ for (const width of [320,390]) {
   const box = button.getBoundingClientRect();
   return {x:box.x, y:box.y, width:box.width, gridWidth:button.parentElement.clientWidth};
  }));
- assert.equal(steps.length, 4);
- assert.equal(new Set(steps.map(step => step.y)).size, 4);
+ assert.equal(steps.length, 5);
+ assert.equal(new Set(steps.map(step => step.y)).size, 5);
  assert.ok(steps.every(step => step.x === steps[0].x && Math.abs(step.width - step.gridWidth) <= 1));
  const actions = page.locator('.wizard-panel[data-panel="0"] :is(.step-heading,.actions,.step-footer-actions) > .btn:visible');
  const layout = await actions.evaluateAll(buttons => buttons.map(button => {
@@ -1951,6 +1951,8 @@ try {
 // A tenant created directly from billing must become a persisted lease, not merely a contact.
 const recoveryPage=await browser.newPage();
 try{
+ if(pdfLibPath) await recoveryPage.route('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js',route=>
+  route.fulfill({path:pdfLibPath,contentType:'application/javascript'}));
  await recoveryPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
  await recoveryPage.addInitScript(()=>{
   if(localStorage.getItem('nic-settlement-draft-v1'))return;
@@ -1970,12 +1972,19 @@ try{
  }
  await recoveryPage.locator('.wizard-step').nth(1).click();
  const tenantSelect=recoveryPage.locator('#tenantContact');
- await tenantSelect.evaluate(el=>el.closest('details').open=true);
- await tenantSelect.locator('..').getByRole('button',{name:'+ Kontakt hinzufügen',exact:true}).click();
- await recoveryPage.locator('#settlementContactField1').fill('Neu');
- await recoveryPage.locator('#settlementContactField2').fill('Test');
- await recoveryPage.locator('#tenantStart').fill('2025-01-01');
- await recoveryPage.getByRole('button',{name:'Kontakt übernehmen',exact:true}).click();
+ const groups=recoveryPage.locator('.billing-master-group');
+ assert.deepEqual(await groups.locator('summary > span').evaluateAll(nodes=>nodes.map(node=>node.firstChild.textContent)),[
+  '1. Vermieter','2. Objekt','3. Mieter','4. Wohnung'
+ ]);
+ await groups.nth(2).evaluate(el=>el.open=true);
+ await recoveryPage.locator('#tenantContactField1').fill('Neu');
+ await recoveryPage.locator('#tenantContactField2').fill('Test');
+ await groups.nth(2).getByRole('button',{name:'Daten übernehmen',exact:true}).click();
+ assert.equal(await tenantSelect.inputValue(),'1');
+ assert.equal((await recoveryPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')))).leases.length,0);
+ await groups.nth(3).getByLabel('Mietbeginn',{exact:true}).fill('01.01.2025');
+ assert.equal(await recoveryPage.getByLabel('Mietende (optional)',{exact:true}).inputValue(),'');
+ await groups.nth(3).getByRole('button',{name:'Daten übernehmen',exact:true}).click();
  await recoveryPage.locator('.wizard-panel[data-panel="1"]').waitFor({state:'visible'});
  const linked=await recoveryPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
  assert.equal(linked.leases.length,1);assert.equal(linked.leases[0].unitId,'recovery-unit');assert.equal(linked.leases[0].tenantId,'1');

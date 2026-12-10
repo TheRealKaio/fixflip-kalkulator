@@ -395,9 +395,10 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await settlement.count(),0,'Settlement starts on its information page');
    await manual.click();
    await page.waitForURL('**/nebenkostenabrechnung/?modus=manuell');
-   const objectSummary=settlement.locator('summary').filter({hasText:'1. Objekt'});
+   const objectSummary=settlement.locator('summary').filter({hasText:'2. Objekt'});
    await objectSummary.waitFor({state:'visible'});
-   assert.equal(await objectSummary.locator('..').getAttribute('open'),'','Manual entry automatically opens incomplete object details');
+   assert.equal(await settlement.locator('.billing-master-group').first().getAttribute('open'),'','Manual entry opens the landlord section');
+   await objectSummary.click();
    await settlement.locator('#wizardYear').waitFor({state:'visible'});
    assert.equal(await settlement.locator('#entryModeState').isVisible(),false,'Manual entry omits the upload hint');
    assert.equal(await settlement.locator('iframe:not(.letter-live-preview iframe), header, .footer').count(),0,'Settlement uses the shared calculator shell');
@@ -416,7 +417,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     }
     await settlement.locator('#'+id).waitFor({state:'visible'});
    };
-   assert.equal(await settlement.locator('.wizard-step').count(),4,'Exactly four billing steps');
+   assert.equal(await settlement.locator('.wizard-step').count(),5,'Exactly five billing steps');
    await openArea('abrechnungen','Prüfen + Senden');
    assert(await settlement.locator('#settlementArchive').isVisible(),'Saved settlements visible in independent main menu');
    await openArea('abrechnung','Abrechnung erstellen');
@@ -467,9 +468,10 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.reload({waitUntil:'networkidle'});
    await manual.click();
    await page.waitForURL('**/nebenkostenabrechnung/?modus=manuell');
-   const reopenedObjectSummary=settlement.locator('summary').filter({hasText:'1. Objekt'});
+   const reopenedObjectSummary=settlement.locator('summary').filter({hasText:'2. Objekt'});
    await reopenedObjectSummary.waitFor({state:'visible'});
-   assert.equal(await reopenedObjectSummary.locator('..').getAttribute('open'),'','Reopened manual entry automatically opens object details');
+   assert.equal(await settlement.locator('.billing-master-group').first().getAttribute('open'),'','Reopened manual entry opens the landlord section');
+   await reopenedObjectSummary.click();
    await settlement.locator('#wizardYear').waitFor({state:'visible'});
    assert.equal(await settlement.locator('#wizardYear').inputValue(),'','Reopening after leaving an unvalidated form starts without those values');
    await openContacts();

@@ -59,6 +59,28 @@ assert.equal(vm.runInContext('dateDay("2024-03-01") - dateDay("2024-02-28")', co
 assert.ok(Math.abs(vm.runInContext('gtzWeight(dateDay("2024-01-01"), dateDay("2024-12-31"))', context) - 1000) < 1e-8);
 console.log('Mietzeiträume, Leerstand, Schaltjahr, Überschneidung, Gradtagsgewicht und Cent-Verteilung geprüft.');
 
+const periodFields = Object.fromEntries(
+  ['wizardYear', 'wizardFrom', 'wizardTo', 'tenantFrom', 'tenantTo']
+    .map(id => [id, {value: '', dataset: {}}]),
+);
+const periodContext = vm.createContext({byId: id => periodFields[id]});
+vm.runInContext(section('    function syncBillingPeriodFields()', "    root.getElementById('wizardYear')"), periodContext);
+const setBillingYear = year => {
+  periodFields.wizardYear.value = year;
+  vm.runInContext('syncBillingPeriodFields()', periodContext);
+};
+setBillingYear('2025');
+assert.equal(periodFields.wizardFrom.value, '2025-01-01');
+assert.equal(periodFields.wizardTo.value, '2025-12-31');
+periodFields.wizardFrom.value = '2025-04-01';
+periodFields.wizardFrom.dataset.userEdited = 'true';
+setBillingYear('202');
+assert.equal(periodFields.wizardFrom.value, '2025-04-01');
+assert.equal(periodFields.wizardTo.value, '');
+setBillingYear('2025');
+assert.equal(periodFields.wizardFrom.value, '2025-04-01');
+assert.equal(periodFields.wizardTo.value, '2025-12-31');
+
 vm.runInContext(section('    function pdfTextLines', '    let ocrRunning'), context);
 vm.runInContext(section('    function parseCsv', '    const importFile='), context);
 vm.runInContext(section('    function readLegacyMasterWorkbook', '    function showMasterWorkbook'), context);
@@ -97,6 +119,21 @@ assert.equal(vm.runInContext('parseCsv("Wohnung,Betrag\\n1,\\"123,45\\"")[1][1]'
 assert.equal(vm.runInContext('parseCsv("Wohnung\\tBetrag\\n1\\t123,45")[1][1]', context), '123,45');
 assert.equal(vm.runInContext('importDate("29.02.2024")', context), '2024-02-29');
 assert.equal(vm.runInContext('importDate("29.02.2025")', context), '');
+periodContext.importDate=value=>vm.runInContext('importDate('+JSON.stringify(value)+')',context);
+vm.runInContext(section('    function applyOcrBillingPeriod(', '    function normalizeWegReversedRows('),periodContext);
+const applyRecognizedPeriod=text=>vm.runInContext('applyOcrBillingPeriod('+JSON.stringify(text)+')',periodContext);
+delete periodFields.wizardFrom.dataset.userEdited;
+periodFields.wizardYear.value='';
+periodFields.wizardFrom.value='';
+periodFields.wizardTo.value='';
+assert.equal(applyRecognizedPeriod('Abrechnungsjahr: 2025\nAbrechnungszeitraum: 01.04.2025 bis 31.03.2026'), '');
+assert.equal(periodFields.wizardYear.value,'2025');
+assert.equal(periodFields.wizardFrom.value,'2025-04-01');
+assert.equal(periodFields.wizardTo.value,'2026-03-31');
+assert.match(applyRecognizedPeriod('Abrechnungsperiode: 01.01.2025 – 31.12.2025'),/weicht/);
+assert.equal(periodFields.wizardTo.value,'2026-03-31');
+assert.match(applyRecognizedPeriod('Abrechnungszeitraum: 01.01.2025 – 31.12.2025\nAbrechnungsperiode: 01.01.2024 – 31.12.2024'),/Mehrere/);
+
 assert.equal(vm.runInContext('importNumber("1.234,56 €")', context), '1234.56');
 assert.equal(vm.runInContext('importNumber("1.234", "xlsx")', context), '1.234');
 assert.equal(vm.runInContext('allocateTimelineAmount(100, [0, 0])', context), null);

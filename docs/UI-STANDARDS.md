@@ -76,13 +76,19 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Klick öffnet importierte und abgewiesene Zeilen samt Fehlergrund.
   Abrechnungsverknüpfungen entstehen erst nach erfolgreich erstellter
   Mietervorschau und entfallen beim Laden per Bleistift oder Löschen.
-- „Angaben“ in der Mieterabrechnung gliedert Objekt, Wohnung, Mieter und
-  Vermieter in aufklappbare Bereiche mit Plus rechts neben dem Titel.
-  Gespeicherte Objekt- und Wohnungsdaten können übernommen werden,
-  Kontaktdaten erscheinen zur gewählten Person. Angaben, Positionen,
-  Verteilung und die eingebettete Vorschau wachsen im Dokumentfluss.
-  Der gemeinsame Footer rückt mit und der Arbeitsbereich scrollt nicht separat.
-- Bei fehlenden Pflichtangaben führen der Weiter-Button in „Angaben“ und die Reiter „Position“ und „Verteilung“ zum hervorgehobenen Hinweis in „Angaben“. Sind die Pflichtangaben vollständig, öffnen beide Reiter die gewählte Maske.
+- „Stammdaten“ gliedert sich in Vermieter, Objekt, Mieter und Wohnung. Das
+  Accordion zeigt jeweils einen geöffneten Bereich, Plus oder Minus sowie die
+  Bezeichnung des übernommenen Datensatzes. Übernommene Datensätze erhalten
+  eine grüne Hervorhebung. Bestandsauswahl und Erfassung verwenden die
+  vorhandenen Kontaktdaten, Objekt- und Einheitenreferenzen. Die Verwalterrolle
+  ist optional. Die Kontaktanlage kehrt zur Objektmaske zurück.
+- Jeder Stammdatenbereich verwendet den gelben Standardbutton „Daten
+  übernehmen“. Der Wechsel zu den Positionen prüft den vollständigen
+  Abrechnungskontext. Bei Fehlern öffnet sich die betroffene Maske. Im schmalen
+  Hochformat stehen die Eingaben untereinander. Bei ausreichender Breite stehen
+  zusammengehörige Felder nebeneinander. Datumsfelder zeigen TT.MM.JJJJ.
+  Stammdaten, Positionen, Vorauszahlungen und Vorschau wachsen im
+  Dokumentfluss. Der gemeinsame Footer rückt mit.
 - Unter „Positionen“ ist unter jedem prüfbaren Eingabefeld ein gleich hoher Platz für „Geprüft“ reserviert. Ein- und Ausblenden sowie Bestätigen ändern weder Zeilenhöhe noch Feldposition. Beim Wechsel zu „Verteilung“ oder einem späteren Schritt bleibt der Hinweis auch bei Rückkehr und Fokus unsichtbar; offene Prüfmarkierungen (rote Umrandung) bleiben erhalten.
 - Unter „Positionen“ lassen sich ganze Zeilen ausschließlich innerhalb ihrer Kostengruppe per Verschiebegriff (Maus, Touch oder Pfeiltasten) umsortieren. Der Griff steht links mit 5 px Abstand auf der Höhe des Positionsfelds. Die Spaltenbreite berücksichtigt Griff, Plus und den längsten Positionsnamen. Neue Abrechnungen und Importe behalten ihre Standardsortierung; Entwurf, Archivbearbeitung und PDF übernehmen die individuelle Reihenfolge. Berechnungen und Verteilerschlüssel bleiben unverändert.
 - Unter „Positionen“ steht in der Aktionsspalte ausschließlich das rote Mülleimersymbol zum Löschen, auf Höhe der Eingabefelder. Kein zusätzlicher Verteilungsbereich-Dialog; die regulären Verteilerschlüssel und importierten Werte bleiben erhalten.

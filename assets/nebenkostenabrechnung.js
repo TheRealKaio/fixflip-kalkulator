@@ -720,18 +720,66 @@ Mit freundlichen Grüßen
     highlightIntake(new URLSearchParams(location.search).get('modus'));
     let manualTemplatePrepared=false;
     const wizardSteps=[...root.querySelectorAll('.wizard-step')];
+    const finishStep=action('',()=>{
+     if (activeWizardStep!==3) {
+      if(!checkWizardInputs(3))return;
+      setWizardStep(3,true);
+     }
+     if(activeWizardStep===3)void openSettlementPreview();
+    });
+    finishStep.className='wizard-step wizard-finish-step';
+    finishStep.innerHTML='<b>5 · Prüfen + Senden</b><span>Vorschau und Versand</span>';
+    root.querySelector('.wizard-steps').append(finishStep);
     const wizardPanels=[...root.querySelectorAll('.wizard-panel')];
     const completedSteps = new Set();
     const wizardProgress=document.createElement('div');wizardProgress.className='assistant-progress';wizardProgress.setAttribute('role','status');
     const progressText=document.createElement('span'),progressTrack=document.createElement('div');progressTrack.className='assistant-progress-track';progressTrack.setAttribute('aria-hidden','true');
     const progressParts=Array.from({length:5},()=>{const part=document.createElement('span');progressTrack.append(part);return part;});wizardProgress.append(progressText,progressTrack);root.querySelector('.wizard-steps').before(wizardProgress);
     function updateAssistantProgress(){progressText.textContent='Schritt '+(activeWizardStep+1)+' von 5';progressParts.forEach((part,i)=>{part.classList.toggle('done',completedSteps.has(i));part.classList.toggle('current',i===activeWizardStep);});}
-    function assistantRow(label,value,ready,open){const row=document.createElement('button');row.type='button';row.className='assistant-summary-row';const info=document.createElement('span'),title=document.createElement('strong'),detail=document.createElement('span');title.textContent=label;detail.textContent=value||'Noch zu ergänzen';info.append(title,detail);const mark=document.createElement('span');mark.className=ready?'assistant-ok':'assistant-open';mark.textContent=ready?'✓':'!';row.append(info,mark);row.addEventListener('click',open);return row;}
-    const masterOverview=document.createElement('div');masterOverview.className='assistant-overview';masterOverview.setAttribute('aria-label','Vollständigkeit der Stammdaten');detailsPanel.querySelector('#billingMasterStatus').after(masterOverview);
-    function renderMasterOverview(openMissing=false){
-     const unit=billingUnitRecord(),timeline=billingTimeline(),landlord=byId('billingLandlord').value;
-     const items=[['Objekt',byId('objectName').value,!!byId('objectName').value&&Number(byId('billingObjectUnits').value)>0,0],['Wohnung',byId('reviewUnit').value,!!unit||!!byId('reviewUnit').value,1],['Abrechnungszeitraum',[byId('wizardFrom').value,byId('wizardTo').value].filter(Boolean).join(' – '),validBillingPeriod(),0],['Mieter / Mietverhältnis',timeline?.length?timeline.map(segmentLabel).join(' · '):'',!!timeline?.length,2],['Vermieter',landlord!==''?contactName(contacts[Number(landlord)]):'',landlord!==''&&contacts[Number(landlord)]?.[0]==='Vermieter/in',3]];
-     masterOverview.replaceChildren(...items.map(([label,value,ready,index])=>assistantRow(label,value,ready,()=>{detailsGroups[index].open=true;detailsGroups[index].scrollIntoView({block:'nearest'});})));if(openMissing){const missing=items.find(item=>!item[2]);if(missing)detailsGroups[missing[3]].open=true;}
+    const masterAccordionGroups = [detailsGroups[3], detailsGroups[0], detailsGroups[2], detailsGroups[1]];
+    const masterTitles = ['Vermieter','Objekt','Mieter','Wohnung'];
+    const masterLabels = masterAccordionGroups.map((group,index) => {
+     const label = document.createElement('span');
+     const name = document.createElement('small');
+     label.append((index+1)+'. '+masterTitles[index],name);
+     group.querySelector('summary').replaceChildren(label);
+     group.classList.add('billing-master-group');
+     group.lang = 'de';
+     detailsPanel.append(group);
+     return name;
+    });
+    const detailsNavigation=detailsPanel.querySelector('[data-next]').parentElement;
+    detailsNavigation.classList.add('billing-master-navigation');
+    detailsPanel.append(detailsNavigation);
+    const masterIntro=document.createElement('p');
+    masterIntro.className='wizard-intro billing-master-intro';
+    masterIntro.textContent='Vorhandene Daten übernehmen oder fehlende Angaben ergänzen.';
+    detailsPanel.querySelector('.step-heading').after(masterIntro);
+    function masterState() {
+     const owner = byId('billingLandlord').value;
+     const tenant = byId('tenantContact').value;
+     const object = objectByName(byId('objectName').value);
+     const unit = billingUnitRecord();
+     const timeline = billingTimeline();
+     return [
+      [owner!=='' && contacts[Number(owner)]?.[0]==='Vermieter/in' && !contactMasterDirty('billingLandlord'), contactName(contacts[owner])],
+      [!!object && validBillingPeriod() && objectFields.every(([key,id]) => String(object.fields[key]??'')===byId(id).value), byId('objectName').value],
+      [(tenant!=='' && contacts[Number(tenant)]?.[0]==='Mieter/in' && !contactMasterDirty('tenantContact')) || !!timeline?.length && timeline.every(segment=>!segment.lease), contactName(contacts[tenant]) || timeline?.map(segmentLabel).join(' · ')],
+      [!!unit && !!timeline?.length, byId('reviewUnit').value],
+     ];
+    }
+    function renderMasterOverview(openMissing=false) {
+     if (!contactMasterForms.size) return;
+     const states = masterState();
+     states.forEach(([ready,name], index) => {
+      masterAccordionGroups[index].classList.toggle('billing-master-done',!!ready);
+      masterLabels[index].textContent=name||'';
+     });
+     if (openMissing) {
+      const missing=states.findIndex(([ready])=>!ready);
+      if (missing>=0) masterAccordionGroups[missing].open=true;
+      else for(const group of masterAccordionGroups) group.open=false;
+     }
     }
     const positionOverview=document.createElement('div');positionOverview.className='assistant-overview';const positionCount=document.createElement('p');positionCount.className='mini';positionCount.setAttribute('role','status');const positionFilter=document.createElement('div');positionFilter.className='assistant-pair';const allPositions=action('Alle Positionen',()=>setPositionFilter(false)),flaggedPositions=action('Nur auffällige',()=>setPositionFilter(true));positionFilter.append(allPositions,flaggedPositions);positionOverview.append(positionCount,positionFilter);root.querySelector('#positionReviewStatus').after(positionOverview);
     let onlyFlagged=false;
@@ -852,6 +900,11 @@ Mit freundlichen Grüßen
      const owner=objectByName(byId('objectName').value)?.fields.objectLandlord;
      if(byId('billingLandlord').value===''&&owner!==undefined&&owner!==''&&contacts[Number(owner)]?.[0]==='Vermieter/in'){byId('billingLandlord').value=String(owner);byId('billingObjectLandlord').value=String(owner);renderBillingContacts();}
      const needsMasterData = !billingUnitRecord() || !byId('billingLandlord').value;
+     if(destination>=2 && (contactMasterDirty('billingLandlord')||contactMasterDirty('tenantContact'))){
+      const id=contactMasterDirty('billingLandlord')?'billingLandlord':'tenantContact';
+      if(activeWizardStep!==1)setWizardStep(1);
+      return billingMasterError(contactMasterForms.get(id).inputs.get(2).id,'Bitte die Kontaktangaben übernehmen.');
+     }
      if (destination >= 2 && needsMasterData && !saveBillingMasterData()) {
       showBillingMasterError();
       return false;
@@ -859,7 +912,7 @@ Mit freundlichen Grüßen
      if (destination >= 2 && !validBillingPeriod()) {
       byId('billingMasterStatus').textContent = 'Bitte gib einen gültigen Abrechnungszeitraum ein.';
       showBillingMasterError();
-      byId('wizardFrom').focus();
+      focusMasterDate('wizardFrom');
       return false;
      }
      if (destination >= 3 && !hasPositions) {
@@ -873,7 +926,7 @@ Mit freundlichen Grüßen
        return false;
       }
      }
-     if(destination>=2&&!billingTimeline()?.length){if(activeWizardStep!==1)setWizardStep(1,true);byId('billingMasterStatus').textContent='Bitte ein Mietverhältnis zuordnen oder vollständigen Leerstand ausdrücklich bestätigen.';showBillingMasterError();detailsGroups[2].open=true;return false;}
+     if(destination>=2&&!billingTimeline()?.length){if(activeWizardStep!==1)setWizardStep(1,true);byId('billingMasterStatus').textContent='Bitte ein Mietverhältnis zuordnen oder vollständigen Leerstand ausdrücklich bestätigen.';showBillingMasterError();detailsGroups[1].open=true;return false;}
      if (destination >= 2) {completeWizardStep(0);completeWizardStep(1);}
      return true;
     }
@@ -1239,21 +1292,12 @@ Mit freundlichen Grüßen
      if(grandRow){grandRow.querySelector('.grand-total').textContent=sumDisplay(rows,'.review-money',grandTotal);grandRow.querySelector('.grand-share').textContent=sumDisplay(rows,'.review-result',grandShare)}
     }
     function syncBillingPeriodFields(){
-     const year=String(root.getElementById('wizardYear')?.value||'').trim();
-     const wegFrom=root.getElementById('wizardFrom');
-     const wegTo=root.getElementById('wizardTo');
-     const tenantFrom=root.getElementById('tenantFrom');
-     const tenantTo=root.getElementById('tenantTo');
-     if(!/^\d{4}$/.test(year)){
-      if(wegFrom)wegFrom.value='';if(wegTo)wegTo.value='';
-      if(tenantFrom&&!tenantFrom.dataset.userEdited)tenantFrom.value='';
-      if(tenantTo&&!tenantTo.dataset.userEdited)tenantTo.value='';
-      return;
+     const year=byId('wizardYear').value.trim();
+     const validYear=/^[1-9]\d{3}$/.test(year);
+     for(const [id,suffix] of [['wizardFrom','-01-01'],['wizardTo','-12-31']]){
+      const field=byId(id);
+      if(field&&!field.dataset.userEdited)field.value=validYear?year+suffix:'';
      }
-     if(wegFrom&&!wegFrom.dataset.userEdited)wegFrom.value=year+'-01-01';
-     if(wegTo&&!wegTo.dataset.userEdited)wegTo.value=year+'-12-31';
-     if(tenantFrom&&!tenantFrom.dataset.userEdited)tenantFrom.value=year+'-01-01';
-     if(tenantTo&&!tenantTo.dataset.userEdited)tenantTo.value=year+'-12-31';
     }
     root.getElementById('wizardYear')?.addEventListener('input',syncBillingPeriodFields);
     root.getElementById('wizardYear')?.addEventListener('change',syncBillingPeriodFields);
@@ -1676,7 +1720,17 @@ Mit freundlichen Grüßen
      unique('billingBuildYear',capture(/^\s*Baujahr\s*[:=]?\s*(\d{4})\s*$/i));
      function common(key,field,id){if(fields[id])return;unique(id,rows.filter(r=>r.key===key&&!r.scoped&&!r.external&&!r.unresolved&&r[field]&&parseGermanNumber(r[field])>0).map(r=>String(parseGermanNumber(r[field])).replace('.',',')));}
      common('Wohnfläche','base','billingObjectArea');common('Wohnfläche','part','billingUnitArea');common('Wohneinheit','base','billingObjectUnits');common('MEA','base','billingObjectShare');common('MEA','part','billingUnitShare');
-     return {fields,issues};
+     const names={};
+     for(const [role,pattern] of [
+      ['billingLandlord',/^\s*(?:Vermieter(?:\/in)?|Eigentümer(?:\/in)?)\s*:\s*(.+)$/i],
+      ['billingObjectManager',/^\s*(?:Hausverwaltung|Verwalter(?:\/in)?)\s*:\s*(.+)$/i],
+      ['tenantContact',/^\s*Mieter(?:\/in)?\s*:\s*(.+)$/i],
+     ]){
+      const values=[...new Set(capture(pattern).map(name=>name.trim()))];
+      if(values.length===1)names[role]=values[0];
+      if(values.length>1)issues.push('Mehrere unterschiedliche Kontakte für '+({billingLandlord:'Vermieter',billingObjectManager:'Hausverwaltung',tenantContact:'Mieter'}[role])+' erkannt.');
+     }
+     return {fields,issues,names};
     }
     function ocrMasterNeedsAssignment(){return Boolean(Object.keys(ocrImportAudit?.masterContext?.fields||{}).length);}
     function ocrMasterSignature(){
@@ -1744,7 +1798,7 @@ Mit freundlichen Grüßen
      dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();
     }
     function applyOcrMasterContext(text,rows){
-     const {fields,issues}=ocrMasterContext(text,rows);
+     const {fields,issues,names}=ocrMasterContext(text,rows);
      const norm=v=>ocrNorm(String(v||'').replace(/^\s*WEG\s+/i,'').replace(/str\.(?=\s|$)/gi,'straße'));
      const name=fields.objectName,unitName=fields.reviewUnit;
      const candidates=name?savedObjects.filter(o=>norm(o.fields.propertyName)===norm(name)||fields.objectPostal&&fields.objectStreet&&norm(o.fields.propertyStreet)===norm(fields.objectStreet)&&o.fields.propertyPostal===fields.objectPostal&&norm(o.fields.propertyCity)===norm(fields.objectCity)):[];
@@ -1760,8 +1814,43 @@ Mit freundlichen Grüßen
       if(units.length<=1){fill('reviewUnit',unitName,unit?.name);fill('billingUnitArea',fields.billingUnitArea,unit?.area);fill('billingUnitObjectArea','',unit?.objectArea);fill('billingUnitShare',fields.billingUnitShare,unit?.share);fill('unitLocation','',unit?.floor);}
      }
      refreshBillingChoices();renderBillingContacts();
+     for(const [id,name] of Object.entries(names||{})){
+      const selected=byId(id);
+      const matches=masterRecords[id]().filter(([,label])=>norm(label)===norm(name));
+      if(matches.length===1 && !selected.value){
+       selected.value=matches[0][0];
+       if(id==='billingLandlord')byId('billingObjectLandlord').value=selected.value;
+      }else if(matches.length>1 || selected.value && matches[0]?.[0]!==selected.value){
+       issues.push('Abweichender Kontakt im Beleg: '+name);
+      }else if(!matches.length && !selected.value && contactMasterForms.has(id)){
+       const form=contactMasterForms.get(id);
+       if(!contactMasterDirty(id))form.inputs.get(2).value=name;
+      }
+     }
+     renderBillingContacts();
      byId('billingMasterStatus').textContent=[object?'Vorhandenes Objekt erkannt.':name&&candidates.length===0?'Neues Objekt zur Übernahme vorbereitet.':'Objekt bitte prüfen.',unit?'Vorhandene Einheit erkannt.':unitName&&units.length===0?'Neue Einheit zur Übernahme vorbereitet.':'',...issues].filter(Boolean).join(' ');
      return {object:object?.id||'',unit:unit?.id||'',fields,issues};
+    }
+    function applyOcrBillingPeriod(text) {
+     const dates=[...text.matchAll(/(?:Abrechnungszeitraum|Abrechnungsperiode|Abrechnung vom)\s*:?\s*(\d{1,2}\.\d{1,2}\.\d{4})\s*(?:[-–—]|bis)\s*(\d{1,2}\.\d{1,2}\.\d{4})/gi)]
+      .map(match=>[importDate(match[1]),importDate(match[2])]).filter(([from,to])=>from&&to&&from<=to);
+     const distinct=[...new Map(dates.map(pair=>[pair.join('/'),pair])).values()];
+     const year=text.match(/(?:Abrechnungsjahr\s*:?\s*|01\.01\.)(20\d{2})(?=\s|$)/i)?.[1];
+     const [from,to]=distinct.length===1?distinct[0]:[];
+     if(distinct.length>1)return 'Mehrere unterschiedliche Abrechnungsperioden erkannt. Bitte Zeitraum prüfen.';
+     if(!byId('wizardYear').value && (from||year)){
+      byId('wizardYear').value=year||from.slice(0,4);
+      syncBillingPeriodFields();
+     }
+     if(!from)return '';
+     if([['wizardFrom',from],['wizardTo',to]].some(([id,value])=>byId(id).dataset.userEdited&&byId(id).value!==value)){
+      return 'Der erkannte Abrechnungszeitraum weicht von der vorhandenen Eingabe ab.';
+     }
+     for(const [id,value] of [['wizardFrom',from],['wizardTo',to]]){
+      byId(id).value=value;
+      byId(id).dataset.userEdited='true';
+     }
+     return '';
     }
     function normalizeWegReversedRows(text){
      const lines=String(text).split(/\r?\n/),out=[];
@@ -1942,8 +2031,13 @@ Mit freundlichen Grüßen
     function clearBillingImportDraft(){
      ocrImportAudit=null;renderOcrImportAudit();
      renderStandardTemplate();
-     for(const id of ['objectName','objectStreet','objectPostal','objectCity','billingObjectArea','billingObjectUnits','billingObjectShare','billingBuildYear','billingObjectLandlord','objectMatch','reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare','billingUnit','tenantContact','billingUnitTenant','billingLandlord','wizardYear','wizardFrom','wizardTo','tenantFrom','tenantTo']){const field=byId(id);field.value='';delete field.dataset.userEdited;}
+     for(const id of ['objectName','objectStreet','objectPostal','objectCity','billingObjectArea','billingObjectUnits','billingObjectShare','billingBuildYear','billingObjectLandlord','billingObjectManager','billingOperatingCosts','billingHeatingCosts','objectMatch','reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare','billingUnit','tenantContact','billingUnitTenant','billingLandlord','wizardYear','wizardFrom','wizardTo','tenantFrom','tenantTo']){const field=byId(id);field.value='';delete field.dataset.userEdited;}
      for(const fields of Object.values(balanceFields))for(const {input} of fields)input.value='';
+     clearBillingLeaseFields();
+     for(const form of contactMasterForms.values()){
+      form.loaded=null;
+      for(const input of form.inputs.values())input.value='';
+     }
      byId('billingMasterStatus').textContent='';tenantContent.replaceChildren();previewOverlay.classList.remove('open');refreshBillingChoices();renderBillingContacts();updateBalance();
     }
     function resetActiveBilling() {
@@ -2702,11 +2796,11 @@ Mit freundlichen Grüßen
        return;
       }
       if (units.length === 1 && !byId('reviewUnit').value) byId('reviewUnit').value = units[0];
-      const year = recognized.match(/01\.01\.(20\d{2})\s*[-–]\s*31\.12\.\1/);
-      if (year && !byId('wizardYear').value) { byId('wizardYear').value = year[1]; syncBillingPeriodFields(); }
+      const periodIssue=applyOcrBillingPeriod(recognized);
       let imported = 0, conflicts=0;
       // Only persist OCR mappings when the bill has an explicitly selected saved object.
       const masterContext=applyOcrMasterContext(recognized,extracted);
+      if(periodIssue)masterContext.issues.push(periodIssue);
       // OCR suggestions must never modify saved object mappings before explicit assignment.
       const selectedObject=null;
       const previousMapping=selectedObject?.allocationMapping,previousSources=selectedObject?.allocationSources;
@@ -2782,7 +2876,7 @@ Mit freundlichen Grüßen
 
         completeWizardStep(0);
         setWizardStep(1,true);
-        if(masterContext.object&&masterContext.unit&&billingUnitRecord()?.id===masterContext.unit&&objectByName(byId('objectName').value)?.id===masterContext.object&&!masterContext.issues.some(issue=>issue.startsWith('Mehrere passende'))){masterContext.approval=ocrMasterSignature();masterContext.approvedObject=masterContext.object;masterContext.approvedUnit=masterContext.unit;if(!saveDraft(byId('billingMasterStatus'),'')){delete masterContext.approval;showOcrMasterAssignment();}}
+        if(masterContext.object&&masterContext.unit&&billingUnitRecord()?.id===masterContext.unit&&objectByName(byId('objectName').value)?.id===masterContext.object&&!masterContext.issues.length){masterContext.approval=ocrMasterSignature();masterContext.approvedObject=masterContext.object;masterContext.approvedUnit=masterContext.unit;if(!saveDraft(byId('billingMasterStatus'),'')){delete masterContext.approval;showOcrMasterAssignment();}}
         renderMasterOverview(true);
         if(requiresReview)settlementNotice('Belegimport abgeschlossen. Einige Angaben sollten anhand des Originalbelegs geprüft werden. Markierte Felder bleiben sichtbar. Du kannst anschließend ohne weitere fachliche Bestätigungen weiterarbeiten.',{title:'Hinweis zum Belegimport'});
        }
@@ -3843,7 +3937,16 @@ ${form.elements.fromName.value}`;
      contactStatus.textContent = '';
      const contact = contactFields.map(field => field.value.trim());
      const company = Object.fromEntries(companyFields.map(field => [field.name, field.value.trim()]));
-     if (!contact[0] || !(contact[1] || contact[2] || company.name)) { contactRole.focus(); return; }
+     if (!contact[0] || !(contact[1] || contact[2] || company.name)) {
+      contactStatus.textContent='Bitte Kontaktrolle und Namen eingeben.';
+      (contact[0]?contactFields[2]:contactRole).focus();
+      return;
+     }
+     if(contactReturnTarget==='billingObjectManager' && contact[0]!=='Verwalter/in'){
+      contactStatus.textContent='Bitte die Kontaktrolle Verwalter/in wählen.';
+      contactRole.focus();
+      return;
+     }
      if (contact[0] === 'Mieter/in') {
       const tenancy = savedLeases.some(x=>String(x.tenantId)===String(editingContact)) ? (contacts[editingContact]?.[contactFields.length]||{start:'',end:'',periods:[]}) : readTenancy();
       if (!tenancy) return;
@@ -3851,6 +3954,15 @@ ${form.elements.fromName.value}`;
      }
      if (Object.values(company).some(Boolean)) contact[companyIndex] = company;
      if(contactInternalNote.value.trim())contact[contactNoteIndex]=contactInternalNote.value.slice(0,200);
+     const managerDuplicate=contactReturnTarget==='billingObjectManager' ? contacts.findIndex(candidate=>candidate?.[0]==='Verwalter/in' &&
+      canonical(contactName(candidate))===canonical(contactName(contact)) &&
+      [4,5,6,7].every(i=>canonical(candidate[i])===canonical(contact[i]))) : -1;
+     if(managerDuplicate>=0){
+      billingManager.value=String(managerDuplicate);
+      returnFromBillingManager();
+      renderBillingContacts();
+      return;
+     }
      const index = editingContact ?? contacts.length;
      const previous=contacts,previousLeases=savedLeases,linked=savedLeases.filter(x=>String(x.tenantId)===String(index));
      let newLease=null;
@@ -3874,7 +3986,11 @@ ${form.elements.fromName.value}`;
      updateContacts();
      renderContacts();
      renderUnits();
-     if(returnTarget){
+     if(returnTarget==='billingObjectManager'){
+      billingManager.value=String(index);
+      returnFromBillingManager();
+      renderBillingContacts();
+     }else if(returnTarget){
       byId(returnTarget).value=String(index);
       if(returnTarget==='billingLandlord')byId('billingObjectLandlord').value=String(index);
       renderBillingContacts();
@@ -4528,8 +4644,8 @@ ${form.elements.fromName.value}`;
     function allocationValues(key){
      const val=id=>byId(id).value;
      if(key==='Objektfläche der Verwaltungseinheit')return ['',decimalFromMaster(val('billingUnitObjectArea'))];
-     if(key==='Objektfläche')return [decimalFromMaster(val('billingObjectArea'),true),decimalFromMaster(val('billingUnitObjectArea'))];
-     if(key==='Wohnfläche')return [decimalFromMaster(val('billingObjectArea'),true),decimalFromMaster(val('billingUnitArea'))];
+     if(key==='Objektfläche')return [decimalFromMaster(val('billingObjectArea')),decimalFromMaster(val('billingUnitObjectArea'))];
+     if(key==='Wohnfläche')return [decimalFromMaster(val('billingObjectArea')),decimalFromMaster(val('billingUnitArea'))];
      // Person counts, person-days and parking counts are document-specific; do not infer them from contacts or a parking checkbox.
      if(key==='Wohneinheit')return [decimalFromMaster(val('billingObjectUnits'),true),val('reviewUnit').trim()?'1':''];
      if(key==='MEA'){
@@ -4686,7 +4802,7 @@ ${form.elements.fromName.value}`;
     const objectFields = [
      ['propertyName','objectName'], ['propertyStreet','objectStreet'],
      ['propertyPostal','objectPostal'], ['propertyCity','objectCity'],
-     ['propertyArea','billingObjectArea'], ['propertyUnits','billingObjectUnits'],
+     ['propertyArea','billingObjectArea'], ['propertyUnits','billingObjectUnits'], ['objectManager','billingObjectManager'],
      ['propertyOwnershipShare','billingObjectShare'], ['propertyBuildYear','billingBuildYear'], ['objectLandlord','billingObjectLandlord']
     ];
     // All selection paths share one mapping; restoring a draft fills only missing fields.
@@ -4703,16 +4819,26 @@ ${form.elements.fromName.value}`;
      const selectedKeyObject=keySelect.value||object?.id||(savedObjects.length===1?savedObjects[0].id:'');
      setObjectOptions(keySelect,'Objekt wählen',selectedKeyObject);loadObjectMappings();
      const unitSelect=byId('billingUnit');unitSelect.replaceChildren(new Option('Wohnung auswählen',''));
-     for(const u of savedUnits.filter(u=>u.objectId===object?.id))unitSelect.add(new Option(u.name,u.id));
+     for(const u of savedUnits)unitSelect.add(new Option(u.name,u.id));
      const selected=savedUnits.find(u=>u.objectId===object?.id&&canonical(u.name)===canonical(byId('reviewUnit').value));
      unitSelect.value=selected?.id||'';
      applyBillingUnitFields(selected,true);
     }
     byId('objectMatch').addEventListener('change',event=>{
      const o=savedObjects.find(x=>x.id===event.target.value);if(!o)return;
+     const conflict = objectFields.some(([source,target]) => {
+      const value=byId(target).value;
+      return value && value!==String(o.fields[source]??'');
+     }) || byId('reviewUnit').value;
+     if (conflict && activeWizardStep===1 && !window.confirm('Abweichende Objekt- und Wohnungsangaben durch die Auswahl ersetzen?')) {
+      refreshBillingChoices();
+      renderBillingContacts();
+      return;
+     }
      for(const [source,target] of objectFields)byId(target).value=o.fields[source]||'';
      byId('billingLandlord').value=byId('billingObjectLandlord').value;
-     for(const id of ['reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare','tenantContact'])byId(id).value='';
+     for(const id of ['reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare'])byId(id).value='';
+     clearBillingLeaseFields();
      refreshBillingChoices();renderBillingContacts();applyLearnedWegLabels(o);refreshPositionAllocations();
     });
     byId('billingObjectLandlord').addEventListener('change', () => {
@@ -4722,8 +4848,24 @@ ${form.elements.fromName.value}`;
     byId('billingUnit').addEventListener('change', event => {
      const unit = savedUnits.find(item => item.id === event.target.value);
      if (!unit) return;
+     const object = savedObjects.find(record => record.id === unit.objectId);
+     if (object && object.id !== byId('objectMatch').value) {
+      byId('objectMatch').value = object.id;
+      byId('objectMatch').dispatchEvent(new Event('change'));
+      if (byId('objectMatch').value !== object.id) return;
+     }
+     const previousUnit=billingUnitRecord();
+     if (previousUnit?.id!==unit.id && byId('reviewUnit').value &&
+         !window.confirm('Abweichende Wohnungsangaben durch die Auswahl ersetzen?')) {
+      refreshBillingChoices();
+      renderBillingContacts();
+      return;
+     }
      applyBillingUnitFields(unit);
-     byId('tenantContact').value=currentLease(unit.id,byId('wizardFrom').value||todayISO())?.tenantId??'';
+     byId('billingUnit').value = unit.id;
+     const lease=billingTimeline()?.find(segment=>segment.lease)?.lease;
+     if(lease) byId('tenantContact').value=String(lease.tenantId);
+     if(!lease && previousUnit?.id!==unit.id) clearBillingLeaseFields();
      renderBillingContacts();refreshPositionAllocations();
     });
     byId('reviewUnit').addEventListener('change',()=>{
@@ -4747,49 +4889,46 @@ ${form.elements.fromName.value}`;
      }
      container.append(list);
     }
+    function clearBillingLeaseFields() {
+     for (const id of ['tenantFrom','tenantTo']) {
+      const field=byId(id);
+      field.value='';
+      delete field.dataset.leaseId;
+      delete field.dataset.leaseUnit;
+     }
+     for(const id of ['billingOperatingCosts','billingHeatingCosts'])byId(id).value='0,00';
+    }
     function renderBillingContacts() {
      const timeline = billingTimeline();
      const segment = timeline?.find(item => item.lease);
-     for (const id of ['tenantContact', 'billingUnitTenant', 'tenantFrom', 'tenantTo']) {
-      byId(id).disabled = timeline !== null;
+     byId('tenantContact').disabled = !!timeline?.some(item=>item.lease);
+
+     if (timeline !== null && ((segment?.lease.id || '') !== byId('tenantFrom').dataset.leaseId || byId('tenantFrom').dataset.leaseUnit !== billingUnitRecord()?.id)) {
+      if (segment) byId('tenantContact').value = String(segment.lease.tenantId);
+      byId('tenantFrom').value = segment?.lease.start || '';
+      byId('tenantTo').value = segment?.lease.end || '';
+      byId('tenantFrom').dataset.leaseId = segment?.lease.id || '';
+      byId('tenantFrom').dataset.leaseUnit = billingUnitRecord()?.id || '';
+      const period=segment?.lease.periods?.filter(p=>p.validFrom<=segmentDate(segment.start)).sort((a,b)=>b.validFrom.localeCompare(a.validFrom))[0];
+      for(const [id,key] of [['billingOperatingCosts','operatingCosts'],['billingHeatingCosts','heatingCosts']]){
+       const payment=byId(id);
+       if(payment) payment.value=germanMoney(Number(period?.[key]||0)).replace(' €','');
+      }
      }
-     if (timeline !== null) {
-      byId('tenantContact').value = segment ? String(segment.lease.tenantId) : '';
-      byId('tenantFrom').value = segment ? segmentDate(segment.start) : '';
-      byId('tenantTo').value = segment ? segmentDate(segment.end) : '';
-     }
+     ownerLink?.setAttribute('data-value',contactName(contacts[byId('billingLandlord').value]));
+     tenantLink?.setAttribute('data-value',contactName(contacts[byId('tenantContact').value]));
+     objectLink?.setAttribute('data-value',byId('objectName').value);
      byId('billingUnitTenant').value = byId('tenantContact').value;
      const vacancy=byId('assistantVacancy');if(vacancy){const explicit=!!billingUnitRecord()&&confirmedVacancy===vacancyKey();vacancy.hidden=!explicit&&(timeline!==null||!validBillingPeriod());vacancy.textContent=explicit?'Leerstand rückgängig machen':'Gesamter Zeitraum: Leerstand';}
-     const addTenant = byId('tenantContact').nextElementSibling;
-     if (addTenant) addTenant.hidden = timeline !== null;
      const linkTenant=byId('billingLinkTenant');if(linkTenant)linkTenant.hidden=timeline!==null||byId('tenantContact').value==='';
      byId('billingTenancySummary').textContent = timeline
       ? timeline.map(segmentLabel).join(' | ') || 'Abrechnungszeitraum prüfen.'
       : '';
-     for (const [selectId,containerId] of [['tenantContact','billingTenantDetails'],['billingLandlord','billingLandlordDetails']]) {
-      const container = byId(containerId);
-      container.replaceChildren();
-      const index = byId(selectId).value;
-      const contact = index === '' ? null : contacts[Number(index)];
-      for (const [title,indices] of [['Name',[1,2]],['Anschrift',[5,6,7]],['Kontakt',[3,4]],['Bankverbindung',[8,9,10,11]]]) {
-       const group = document.createElement('section');
-       group.className = 'billing-contact-group';
-       const heading = document.createElement('h4');
-       heading.className = 'section-title';
-       heading.textContent = title;
-       group.append(heading);
-       appendBillingDetails(group,indices.map(i => [contactFields[i].previousElementSibling.textContent,contact?.[i]]));
-       container.append(group);
-      }
-      if (selectId === 'tenantContact') {
-       const tenancy = timeline === null ? contact?.[contactFields.length] : segment?.lease;
-       appendBillingDetails(container,[['Mietbeginn',tenancy?.start?.split('-').reverse().join('.')],['Mietende',tenancy?.end?.split('-').reverse().join('.')]]);
-       for (const period of tenancy?.periods ?? []) {
-        appendBillingDetails(container,rentFields.map(([key,label]) => [label,key === 'validFrom' ?
-         period[key].split('-').reverse().join('.') : period[key] && germanMoney(Number(period[key]))]));
-       }
-      }
-     }
+     syncInlineContact('billingLandlord');
+     syncInlineContact('tenantContact');
+     for (const picker of masterPickers.values()) picker.refresh();
+     syncMasterDateDisplays();
+     renderMasterOverview();
     }
     const billingTenancySummary = document.createElement('p');
     billingTenancySummary.id = 'billingTenancySummary';
@@ -4799,17 +4938,423 @@ ${form.elements.fromName.value}`;
     for (const id of ['wizardFrom', 'wizardTo', 'wizardYear', 'reviewUnit', 'objectName']) {
      byId(id).addEventListener('input', renderBillingContacts);
     }
-    for (const id of ['tenantContact','billingLandlord']){
-     const select=byId(id),line=document.createElement('div');line.className='billing-contact-select-line';select.before(line);line.append(select);
-     const add=action('+ Kontakt hinzufügen',()=>{
-      if(id==='tenantContact'&&!billingUnitRecord()&&!saveBillingMasterData()){showBillingMasterError();return;}
-      const unitId=id==='tenantContact'?billingUnitRecord()?.id||'':'';
-      root.querySelector('[data-page="kontakte"]').click();openContact();contactReturnTarget=id;contactReturnUnit=unitId;contactRole.value=id==='tenantContact'?'Mieter/in':'Vermieter/in';syncTenancyPanel();
-      if(id==='tenantContact'){tenantStart.closest('details').open=true;const hint=document.createElement('span');hint.textContent='Mietbeginn für die ausgewählte Wohnung eingeben.';contactStatus.textContent=hint.textContent;}
-     });add.className='contact-edit';line.append(add);
-     select.addEventListener('change',()=>{if(id==='billingLandlord')byId('billingObjectLandlord').value=select.value;renderBillingContacts();});
+    const billingManager = document.createElement('select');
+    billingManager.id = 'billingObjectManager';
+    contactSelections.push([billingManager.id, 'Verwalter/in']);
+    detailsGroups[0].append(billingManager);
+
+    const masterRecords = {
+     billingLandlord: () => billingContactRecords('Vermieter/in'),
+     objectMatch: () => savedObjects.map(({id, fields:f}) => [id, f.propertyName, [f.propertyStreet, f.propertyPostal, f.propertyCity]]),
+     tenantContact: () => billingContactRecords('Mieter/in'),
+     billingUnit: () => savedUnits.map(u => {
+      const o = savedObjects.find(record => record.id === u.objectId)?.fields;
+      return [u.id, [u.name, u.floor].filter(Boolean).join(' · '), [o?.propertyName, o?.propertyStreet, o?.propertyPostal, o?.propertyCity]];
+     }),
+     billingObjectManager: () => billingContactRecords('Verwalter/in'),
+    };
+    function billingContactRecords(role) {
+     return contacts.flatMap((contact, index) => contact?.[0] === role ?
+      [[String(index), contactName(contact), [...contact.slice(5, 8), contact[companyIndex]?.name]]] : []);
+    }
+    const masterPickers = new Map();
+    function createMasterPicker(id, placeholder, addManager) {
+     const select = byId(id);
+     const wrapper = document.createElement('div');
+     wrapper.className = 'billing-master-picker';
+     const trigger = action(placeholder, () => {
+      const opening = menu.hidden;
+      close();
+      if (opening) {
+       menu.hidden = false;
+       trigger.setAttribute('aria-expanded', 'true');
+       search.value = '';
+       showMatches();
+       search.focus();
+      }
+     });
+     trigger.classList.add('billing-master-trigger');
+     const menu = document.createElement('div');
+     menu.className = 'billing-master-menu';
+     const search = document.createElement('input');
+     search.type = 'search';
+     search.placeholder = 'Suchen…';
+     search.setAttribute('aria-label', placeholder + ' – Bestand durchsuchen');
+     const results = document.createElement('div');
+     results.className = 'billing-master-results';
+     function close() {
+      menu.hidden = true;
+      trigger.setAttribute('aria-expanded', 'false');
+     }
+     function choose(value) {
+      if (value!==select.value && contactMasterForms.has(id) && contactMasterDirty(id) &&
+       !window.confirm('Geänderte Kontaktangaben durch die Auswahl ersetzen?')) return;
+      select.value = value;
+      select.dispatchEvent(new Event('change', {bubbles:true}));
+      refresh();
+      trigger.focus();
+     }
+     function showMatches() {
+      const terms = canonical(search.value).split(' ');
+      const matches = masterRecords[id]().filter(([, label, detail]) =>
+       terms.every(term => canonical([label, ...detail].join(' ')).includes(term)));
+      results.replaceChildren(...matches.map(([value, label, detail]) => {
+       const button = action(label, () => choose(value));
+       button.className = 'contact-edit billing-master-choice';
+       const subtitle = document.createElement('small');
+       subtitle.textContent = detail.filter(Boolean).join(' · ');
+       button.append(subtitle);
+       return button;
+      }));
+      if (!matches.length) results.textContent = 'Keine passenden Datensätze gefunden.';
+     }
+     const remove = addManager && action('Zuordnung entfernen', () => choose(''));
+     const add = addManager && action('+ Verwalterkontakt anlegen', addManager);
+     const detach = !addManager && action('Auswahl lösen', () => {
+      if (contactMasterForms.has(id)) {
+       choose('');
+      } else {
+       select.value='';
+       refresh();
+      }
+     });
+     if(detach) detach.className='contact-edit';
+     function refresh() {
+      close();
+      const records = masterRecords[id]();
+      trigger.hidden = !records.length;
+      if(detach)detach.hidden=!select.value;
+      trigger.textContent = records.find(([key]) => key === select.value)?.[1] || placeholder;
+      if (add) {
+       remove.hidden = !select.value;
+       (records.length ? menu : wrapper).append(add);
+      }
+     }
+     search.addEventListener('input', showMatches);
+     wrapper.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !menu.hidden) { event.stopPropagation(); close(); trigger.focus(); }
+     });
+     wrapper.addEventListener('focusout', event => {
+      if (event.relatedTarget && !wrapper.contains(event.relatedTarget)) close();
+     });
+     menu.append(search, results);
+     if (remove) menu.append(remove);
+     wrapper.append(trigger, menu);
+     if(detach) wrapper.append(detach);
+     select.before(wrapper);
+     select.hidden = true;
+     if (select.labels?.length) for (const label of select.labels) label.hidden = true;
+     masterPickers.set(id, {refresh, focus: () => (trigger.hidden ? add : trigger)?.focus()});
+     refresh();
+    }
+    const contactMasterForms = new Map();
+    function createBillingContactForm(id, fields, hasBank) {
+     const container = byId(id === 'billingLandlord' ? 'billingLandlordDetails' : 'billingTenantDetails');
+     const grid = document.createElement('div');
+     grid.className = 'form-grid billing-master-grid';
+     const inputs = new Map();
+     function addField(index, target) {
+      const field = contactFields[index].parentElement.cloneNode(true);
+      const input = field.querySelector('input');
+      input.id = id + 'Field' + index;
+      input.value = '';
+      field.querySelector('label').htmlFor = input.id;
+      field.classList.toggle('full', index === 5 || (hasBank && [4,8,9,10].includes(index)));
+      target.append(field);
+      inputs.set(index,input);
+     }
+     fields.forEach(index => addField(index, grid));
+     container.append(grid);
+     if (hasBank) {
+      const bank = document.createElement('details');
+      bank.className = 'billing-group billing-master-bank';
+      const summary = document.createElement('summary');
+      summary.textContent = 'Bankverbindung';
+      const bankGrid = grid.cloneNode(false);
+      for (const index of [8,9,10,11]) addField(index, bankGrid);
+      bank.append(summary, bankGrid);
+      container.append(bank);
+     }
+     contactMasterForms.set(id, {inputs, loaded:null});
+    }
+    function syncInlineContact(id) {
+     const form = contactMasterForms.get(id);
+     if (!form) return;
+     const key = byId(id).value;
+     const contact = key === '' ? null : contacts[Number(key)];
+     if (form.loaded === contact) return;
+     form.loaded = contact;
+     for (const [index,input] of form.inputs) input.value = contact?.[index] || '';
+    }
+    function contactMasterDirty(id) {
+     const form = contactMasterForms.get(id);
+     return [...form.inputs].some(([index,input]) => input.value.trim() !== (form.loaded?.[index] || ''));
+    }
+    function takeBillingContact(id) {
+     const form = contactMasterForms.get(id);
+     const select = byId(id);
+     const status = byId('billingMasterStatus');
+     const role = id === 'billingLandlord' ? 'Vermieter/in' : 'Mieter/in';
+     const contact = form.loaded?.slice() || [role];
+     for (const [index,input] of form.inputs) contact[index] = input.value.trim();
+     if (!contactName(contact)) {
+      status.textContent = 'Bitte einen Namen eingeben.';
+      form.inputs.get(2).focus();
+      return false;
+     }
+     const duplicate = contacts.findIndex(candidate => candidate?.[0] === role &&
+      [1,2,4,5,6,7].every(index => canonical(candidate[index]) === canonical(contact[index])));
+     if (select.value!=='' && contactMasterDirty(id) && !window.confirm('Änderungen für den vorhandenen Kontakt übernehmen?')) return false;
+     if (select.value !== '' && duplicate >= 0 && duplicate !== Number(select.value)) {
+      status.textContent = 'Dieser Kontakt ist bereits vorhanden. Bitte wähle ihn aus dem Bestand.';
+      return false;
+     }
+     const index = select.value === '' ? (duplicate < 0 ? contacts.length : duplicate) : Number(select.value);
+     const previous = contacts;
+     if (duplicate < 0 || select.value !== '') {
+      contacts = contacts.slice();
+      contacts[index] = contact;
+     }
+     const old = select.value;
+     updateContacts();
+     select.value = String(index);
+     if (id === 'billingLandlord') byId('billingObjectLandlord').value = select.value;
+     if (!saveDraft(status, '')) {
+      contacts = previous;
+      updateContacts();
+      select.value = old;
+      if (id === 'billingLandlord') byId('billingObjectLandlord').value = old;
+      renderBillingContacts();
+      return false;
+     }
+     renderContacts();
+     renderBillingContacts();
+     return true;
+    }
+    function beginBillingManager() {
+     root.querySelector('[data-page="kontakte"]').click();
+     openContact();
+     contactReturnTarget = billingManager.id;
+     contactRole.value = 'Verwalter/in';
+     syncTenancyPanel();
+     cancelBillingManager.hidden = false;
+     contactFields[1].focus();
+    }
+    function returnFromBillingManager() {
+     cancelBillingManager.hidden = true;
+     root.querySelector('[data-page="abrechnung"]').click();
+     setWizardStep(1);
+     detailsGroups[0].open = true;
+     masterPickers.get(billingManager.id).focus();
+    }
+    const cancelBillingManager = action('Abbrechen', returnFromBillingManager);
+    cancelBillingManager.hidden = true;
+    contactActions.append(cancelBillingManager);
+    for (const [id,label] of [['billingLandlord','Vermieter'],['objectMatch','Objekt'],['tenantContact','Mieter'],['billingUnit','Wohnung'],[billingManager.id,'Verwaltung']]) {
+     createMasterPicker(id,'Bitte '+label+' wählen',id === billingManager.id ? beginBillingManager : null);
+    }
+    createBillingContactForm('billingLandlord',[1,2,5,6,7,3,4],true);
+    createBillingContactForm('tenantContact',[1,2,3,4,5,6,7],false);
+    for (const id of ['billingLandlord','tenantContact']) {
+     byId(id).addEventListener('change', () => {
+      if (id === 'billingLandlord') byId('billingObjectLandlord').value = byId(id).value;
+      syncInlineContact(id);
+      renderMasterOverview();
+     });
     }
     const linkTenant=action('Mieter der Wohnung zuordnen',()=>{const id=byId('tenantContact').value;if(id==='')return;if(!billingUnitRecord()&&!saveBillingMasterData()){showBillingMasterError();return;}editContactLease(Number(id),null,true);});linkTenant.id='billingLinkTenant';linkTenant.hidden=true;byId('tenantContact').parentElement.after(linkTenant);
+    const billingMasterStatus = byId('billingMasterStatus');
+    const masterSave = [
+     () => takeBillingContact('billingLandlord'),
+     () => saveBillingObject(),
+     () => takeBillingContact('tenantContact'),
+     () => saveBillingMasterData(true),
+    ];
+    masterAccordionGroups.forEach((group,index) => {
+     const button = action('Daten übernehmen', () => {
+      billingMasterStatus.textContent = '';
+      if (!masterSave[index]()) {
+       if(!masterAccordionGroups.some(candidate=>candidate.open))group.open=true;
+       return;
+      }
+      renderMasterOverview();
+      const next = masterState().findIndex(([ready], nextIndex) => nextIndex>index && !ready);
+      group.open=false;
+      if (next>=0) {
+       masterAccordionGroups[next].open=true;
+       masterAccordionGroups[next].querySelector('summary').focus();
+      } else {
+       detailsNavigation.querySelector('[data-next]').focus();
+      }
+     });
+     button.classList.add('settlement-highlight','billing-master-save');
+     group.append(button);
+    });
+    function compactBillingLink(id, label) {
+     const select=byId(id);
+     const field=select.closest('.field');
+     const output=document.createElement('p');
+     output.className='billing-master-link';
+     output.dataset.label=label;
+     field.replaceWith(output);
+     output.append(select);
+     select.hidden=true;
+     return output;
+    }
+    const ownerLink=compactBillingLink('billingObjectLandlord','Vermieter');
+    const tenantLink=compactBillingLink('billingUnitTenant','Mieter');
+    const objectLink=document.createElement('p');
+    objectLink.className='billing-master-link';
+    objectLink.dataset.label='Objekt';
+    tenantLink.before(objectLink);
+    for(const id of ['objectMatch','tenantContact','billingLandlord','billingUnit']){
+     const select=byId(id);
+     const field=select.closest('.field');
+     const picker=select.previousElementSibling;
+     const group=select.closest('.billing-master-group');
+     group.querySelector('summary').after(picker);
+     picker.append(select);
+     field.remove();
+    }
+    const unitGrid=byId('reviewUnit').closest('.form-grid');
+    unitGrid.classList.add('billing-master-grid');
+    for (const id of ['reviewUnit','unitLocation','billingUnitShare']) byId(id).closest('.field').classList.add('full');
+    unitGrid.append(...byId('billingUnitArea').closest('.billing-unit-area-row').children);
+    unitGrid.querySelector('.billing-unit-area-row').remove();
+    const dateGrid=byId('tenantFrom').closest('.form-grid');
+    dateGrid.previousElementSibling.remove();
+    for (const [id,label] of [['tenantFrom','Mietbeginn'],['tenantTo','Mietende (optional)']]) {
+     byId(id).labels[0].textContent=label;
+     unitGrid.append(byId(id).closest('.field'));
+    }
+    dateGrid.remove();
+    unitGrid.before(objectLink,tenantLink);
+    const combinedCostsHint=document.createElement('p');
+    combinedCostsHint.className='mini';
+    combinedCostsHint.textContent='Sind die Heizkosten bereits in den Betriebskosten enthalten, bleiben die Heizkosten bei 0,00 €.';
+    unitGrid.after(combinedCostsHint,billingTenancySummary,vacancyButton,linkTenant);
+    for(const [id,label] of [['billingOperatingCosts','Betriebskosten'],['billingHeatingCosts','Heizkosten']]){
+     const field=document.createElement('div');
+     field.className='field';
+     field.innerHTML='<label for="'+id+'">'+label+'</label><div class="input-with-unit" data-unit="€/mtl."><input id="'+id+'" inputmode="decimal" value="0,00"></div>';
+     unitGrid.append(field);
+     draftFields.push(field.querySelector('input'));
+    }
+    draftFields.push(billingManager);
+    const objectGrid=byId('objectName').closest('.billing-object-grid');
+    objectGrid.classList.add('form-grid','billing-master-grid');
+    for (const row of [...objectGrid.children]) {
+     const fields=[...row.querySelectorAll('.field')];
+     if (fields.length===1) fields[0].classList.add('full');
+     row.replaceWith(...fields);
+    }
+    objectGrid.before(ownerLink);
+    for(const [id,label] of [['billingObjectArea','Objektfläche gesamt'],['billingUnitObjectArea','Objektfläche der Einheit']]) byId(id).labels[0].textContent=label;
+    const masterDateDisplay = new Map();
+    function syncMasterDateDisplays() {
+     for (const [id, input] of masterDateDisplay) {
+      if (root.activeElement === input && input.value && !Number.isFinite(dateDay(byId(id).value))) continue;
+      input.setCustomValidity('');
+      input.value = byId(id).value.split('-').reverse().join('.');
+     }
+    }
+    function focusMasterDate(id) {
+     (masterDateDisplay.get(id)||byId(id)).focus();
+    }
+    for (const id of ['wizardFrom','wizardTo','tenantFrom','tenantTo']) {
+     const canonicalDate = byId(id);
+     const display = document.createElement('input');
+     display.type = 'text';
+     display.id = id+'Display';
+     display.inputMode = 'numeric';
+     display.placeholder = id==='tenantTo'?'Optional':'TT.MM.JJJJ';
+     display.autocomplete = 'off';
+     canonicalDate.labels[0].htmlFor = display.id;
+     canonicalDate.hidden = true;
+     canonicalDate.after(display);
+     masterDateDisplay.set(id, display);
+     display.addEventListener('input', () => {
+      const digits=display.value.replace(/\D/g,'').slice(0,8);
+      display.value=[digits.slice(0,2),digits.slice(2,4),digits.slice(4)].filter(Boolean).join('.');
+      const iso=importDate(display.value);
+      canonicalDate.value=iso;
+      display.setCustomValidity(!display.value||iso?'':'Bitte ein gültiges Datum als TT.MM.JJJJ eingeben.');
+      canonicalDate.dispatchEvent(new Event('input',{bubbles:true}));
+     });
+    }
+    const unitCount=byId('billingObjectUnits');
+    const countWrap=document.createElement('div');
+    countWrap.className='input-with-unit';
+    countWrap.dataset.unit='WE';
+    unitCount.before(countWrap);
+    countWrap.append(unitCount);
+
+    function masterDecimal(value, machine=false) {
+     const raw=String(value??'').trim();
+     if(!raw) return '';
+     if(!/^\d+(?:[.,]\d+)?$/.test(raw) && !/^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(raw)) return null;
+     return Number(raw.includes(',') ? raw.replace(/\./g,'').replace(',','.') :
+      !machine && /^\d{1,3}(?:\.\d{3})+$/.test(raw) ? raw.replace(/\./g,'') : raw);
+    }
+    const masterDecimalIds=['billingObjectArea','billingObjectShare','billingUnitArea','billingUnitObjectArea','billingUnitShare','billingOperatingCosts','billingHeatingCosts'];
+    byId('billingObjectArea').type='text';
+    for (const id of masterDecimalIds) {
+     const field=byId(id);
+     field.inputMode='decimal';
+     field.addEventListener('blur', () => {
+      const value=masterDecimal(field.value);
+      if (value!==null && value!=='') field.value=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(value);
+     });
+    }
+    function billingMasterError(id, message) {
+     billingMasterStatus.textContent=message;
+     const field=masterDateDisplay.get(id)||byId(id);
+     field.closest('.billing-master-group').open=true;
+     field.setAttribute('aria-invalid','true');
+     const error=document.createElement('small');
+     error.id='billingMasterFieldError';
+     error.className='billing-master-field-error';
+     error.textContent=message;
+     byId(error.id)?.remove();
+     field.closest('.field').append(error);
+     field.setAttribute('aria-describedby',error.id);
+     field.addEventListener('input',()=>{
+      error.remove();
+      field.removeAttribute('aria-invalid');
+      field.removeAttribute('aria-describedby');
+     },{once:true});
+     field.focus();
+     return false;
+    }
+    function saveBillingObject() {
+     const fields=Object.fromEntries(objectFields.map(([key,id])=>[key,byId(id).value.trim()]));
+     if(!fields.propertyName) return billingMasterError('objectName','Bitte die Objektbezeichnung eingeben.');
+     if(!Number.isInteger(Number(fields.propertyUnits))||Number(fields.propertyUnits)<1) return billingMasterError('billingObjectUnits','Bitte die Anzahl der Wohneinheiten eingeben.');
+     if(!byId('billingBuildYear').checkValidity()) return billingMasterError('billingBuildYear','Bitte ein vierstelliges Baujahr eingeben.');
+     if(!validBillingPeriod()) return billingMasterError(!byId('wizardFrom').value?'wizardFrom':'wizardTo','Bitte einen gültigen Abrechnungszeitraum eingeben.');
+     for(const id of ['billingObjectArea','billingObjectShare']) if(masterDecimal(byId(id).value)===null) return billingMasterError(id,'Bitte eine gültige Zahl eingeben.');
+     const old=savedObjects;
+     const selected=savedObjects.find(o=>o.id===byId('objectMatch').value);
+     const named=objectByName(fields.propertyName);
+     if(selected && objectFields.some(([key,id])=>String(selected.fields[key]??'')!==byId(id).value) &&
+       !window.confirm('Änderungen für das vorhandene Objekt übernehmen?')) return false;
+     if(named && named!==selected && selected) return billingMasterError('objectName','Ein anderes Objekt verwendet bereits diese Bezeichnung.');
+     const existing=selected||named;
+     if(existing && !selected && !objectFields.every(([key,id])=>String(existing.fields[key]??'')===byId(id).value)) return billingMasterError('objectName','Bitte das vorhandene Objekt aus dem Bestand auswählen.');
+     if(existing && fields.objectLandlord==='' && existing.fields.objectLandlord) return billingMasterError('objectName','Bitte den Vermieter auswählen.');
+     const record=existing ? {...existing,fields:{...existing.fields,...fields}} : {id:modelId(),fields,allocationMapping:defaultMappings()};
+     savedObjects=existing?savedObjects.map(o=>o.id===record.id?record:o):[...savedObjects,record];
+     const error=modelError(savedObjects,savedUnits,savedLeases);
+     if(error||!saveDraft(billingMasterStatus,'')){
+      savedObjects=old;
+      if(error) billingMasterError('billingObjectUnits',error);
+      return false;
+     }
+     refreshBillingChoices();
+     renderUnits();
+     renderBillingContacts();
+     return true;
+    }
     root.querySelectorAll('.tab').forEach(tab=>tab.addEventListener('click',()=>{contactReturnTarget='';contactReturnUnit='';}));
     byId('billingUnitTenant').addEventListener('change',event => {
      byId('tenantContact').value = event.target.value;
@@ -5014,7 +5559,7 @@ ${form.elements.fromName.value}`;
      if(!saveDraft(status,'')){savedUnits=previous;savedLeases=previousLeases;contacts=previousContacts;for(const [id,value] of Object.entries(oldBilling))byId(id).value=value;return;}
      if(pendingChange){updateContacts();renderContacts();}editUnit();toggleUnitEntry(false);renderUnits();if(billingMatches){renderBillingContacts();refreshPositionAllocations();}
     });
-    function saveBillingMasterData(){
+    function saveBillingMasterData(saveLease=false){
      const status=byId('billingMasterStatus');
      status.classList.remove('billing-master-error');
      const fail=message=>{status.textContent=message;return false;};
@@ -5032,12 +5577,41 @@ ${form.elements.fromName.value}`;
      const u=savedUnits.find(x=>x.objectId===objectId&&canonical(x.name)===canonical(name));
      if(byId('billingUnit').value&&byId('billingUnit').value!==u?.id)return fail('Wohnungsbezeichnung stimmt nicht mit der Auswahl überein.');
      const unit={id:u?.id||modelId(),objectId,name,floor:byId('unitLocation').value.trim(),area:byId('billingUnitArea').value.trim(),objectArea:byId('billingUnitObjectArea').value.trim(),share:byId('billingUnitShare').value.trim(),tenant:'',rooms:'',gardenArea:'',balcony:false,cellar:false,parking:false};
-     const previous=[savedObjects,savedUnits];
-     // Billing may register a new object or unit. Tenancies are managed in Units.
+     const previous=[savedObjects,savedUnits,savedLeases];
+     if(saveLease){
+      for(const id of masterDecimalIds.slice(2)) if(masterDecimal(byId(id).value)===null) return billingMasterError(id,'Bitte eine gültige Zahl eingeben.');
+      const tenant=byId('tenantContact').value;
+      const start=byId('tenantFrom').value;
+      const end=byId('tenantTo').value;
+      const leaseId=byId('tenantFrom').dataset.leaseId;
+      const existing=savedLeases.find(lease=>lease.id===leaseId&&lease.unitId===unit.id&&lease.tenantId===tenant);
+      const hasLeases=savedLeases.some(lease=>lease.unitId===unit.id);
+      if(tenant!=='' && (start || end || !hasLeases)){
+       if(!Number.isFinite(dateDay(start)))return billingMasterError('tenantFrom','Bitte einen gültigen Mietbeginn eingeben.');
+       if(!masterDateDisplay.get('tenantTo').checkValidity() || end && (!Number.isFinite(dateDay(end)) || end<start))return billingMasterError('tenantTo','Mietende muss am oder nach dem Mietbeginn liegen.');
+       const operatingCosts=masterDecimal(byId('billingOperatingCosts').value)||0;
+       const heatingCosts=masterDecimal(byId('billingHeatingCosts').value)||0;
+       const periods=existing?.periods||[];
+       const effective=existing ? [start,byId('wizardFrom').value].sort().at(-1) : start;
+       const current=periods.filter(p=>p.validFrom<=effective).sort((a,b)=>b.validFrom.localeCompare(a.validFrom))[0];
+       const changed=operatingCosts!==Number(current?.operatingCosts||0)||heatingCosts!==Number(current?.heatingCosts||0);
+       const newPeriod={...current,validFrom:effective,coldRent:current?.coldRent||0,operatingCosts,heatingCosts};
+       const lease={...existing,id:existing?.id||modelId(),unitId:unit.id,tenantId:tenant,start,end,
+        periods:changed?[...periods.filter(period=>period.validFrom!==effective),newPeriod].sort((a,b)=>a.validFrom.localeCompare(b.validFrom)):periods};
+       const issue=leaseError(lease,savedLeases);
+       if(issue)return billingMasterError('tenantFrom',issue);
+       savedLeases=existing?savedLeases.map(item=>item.id===existing.id?lease:item):[...savedLeases,lease];
+      }
+     }
      if(!o)savedObjects=[...savedObjects,{id:objectId,fields,allocationMapping:defaultMappings()}];
      if(!u)savedUnits=[...savedUnits,unit];
+     else if(saveLease)savedUnits=savedUnits.map(item=>item.id===u.id?{...u,name:unit.name,floor:unit.floor,area:unit.area,objectArea:unit.objectArea,share:unit.share}:item);
      const error=modelError(savedObjects,savedUnits,savedLeases);
-     if(error||!saveDraft(status,'Stammdaten und Abrechnungsangaben gespeichert.')){[savedObjects,savedUnits]=previous;if(error)return fail(error);return false;}
+     if(error||!saveDraft(status,'Stammdaten und Abrechnungsangaben gespeichert.')){
+      [savedObjects,savedUnits,savedLeases]=previous;
+      if(error)return fail(error);
+      return false;
+     }
      if(ocrImportAudit?.masterContext){const c=ocrImportAudit.masterContext;c.approvedObject=objectId;c.approvedUnit=unit.id;c.approval=ocrMasterSignature();saveDraft(status,'');}
      renderUnits();renderBillingContacts();return true;
     }
@@ -6344,6 +6918,16 @@ ${form.elements.fromName.value}`;
        repairAllocationDefaults(o);
       }
       if (!Object.hasOwn(saved.fields,'billingLandlord')) byId('billingLandlord').value = byId('objectLandlord').value;
+      const billingObject=objectByName(byId('objectName').value);
+      for(const [key,id] of objectFields){
+       if(!Object.hasOwn(saved.fields,id) && billingObject?.fields[key]!=null)byId(id).value=billingObject.fields[key];
+      }
+      if(byId('billingObjectLandlord').value===''&&byId('billingLandlord').value!=='')byId('billingObjectLandlord').value=byId('billingLandlord').value;
+      const year=byId('wizardYear').value;
+      for(const [id,suffix] of [['wizardFrom','-01-01'],['wizardTo','-12-31']]){
+       const field=byId(id);
+       if(field.value&&field.value!==year+suffix)field.dataset.userEdited='true';
+      }
       byId('positionTemplateBody').querySelectorAll('.review-position-row').forEach(row => row.remove());
       for (const [block, values, flagged = [], timing = {}] of saved.rows) {
        if(!manualTemplatePrepared&&!values.slice(2).some(v=>String(v??'').trim())&&standardSections.find(section=>section.id===block)?.positions.includes(values[0]))continue;
@@ -8428,7 +9012,7 @@ ${form.elements.fromName.value}`;
     window.addEventListener('resize',sizeSettings);
     const portrait = window.matchMedia('(max-width:700px) and (orientation:portrait)');
     const stepFooterActions = Array.from(
-      root.querySelectorAll('#abrechnung .wizard-panel .step-heading :is([data-next], #showPreview)'),
+      root.querySelectorAll('#abrechnung .wizard-panel:not([data-panel="1"]) .step-heading :is([data-next], #showPreview)'),
       button => {
         const panel = button.closest('.wizard-panel');
         const originalPosition = document.createComment('step action position');
@@ -8787,6 +9371,34 @@ ${form.elements.fromName.value}`;
       .position-table{min-width:0;table-layout:fixed;--position-euro-width:1.35em}
       .position-table th{white-space:nowrap;font-size:var(--nic-subtext-font-size,14px)}
       .position-table .group-row td{padding:0;background:#fff;border:0;box-shadow:inset 0 0 0 1px var(--nic-border);border-radius:12px;overflow:hidden}
+      #abrechnung .wizard-steps{grid-template-columns:repeat(5,minmax(0,1fr))}
+      #abrechnung .wizard-finish-step b{hyphens:auto;overflow-wrap:break-word}
+      #abrechnung .billing-master-group > summary span{min-width:0;hyphens:auto;overflow-wrap:anywhere}
+      #abrechnung .billing-master-group > summary small{display:block;font-weight:400}
+      #abrechnung .billing-master-group > summary small:empty{display:none}
+      #abrechnung .billing-master-group{container-type:inline-size}
+      #abrechnung .billing-master-group .billing-master-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+      #abrechnung .billing-master-grid > .full{grid-column:1/-1}
+      #abrechnung .billing-master-group .field input{text-align:right}
+      #abrechnung .billing-master-group [hidden]{display:none!important}
+      #abrechnung .billing-master-group .field label{hyphens:auto;overflow-wrap:break-word}
+      #abrechnung .billing-master-bank{border:0;padding:0}
+      #abrechnung .billing-master-save{width:100%;white-space:nowrap;justify-content:center}
+      #abrechnung [data-panel="1"] [data-next]{white-space:nowrap;max-width:100%}
+      #abrechnung [data-panel="1"] > .step-heading-actions{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+      #abrechnung .billing-master-picker .btn{width:100%;background:var(--nic-settlement-surface);justify-content:space-between}
+      #abrechnung .billing-master-picker .billing-master-trigger{display:flex;text-align:left;gap:8px;white-space:normal;overflow-wrap:anywhere}
+      #abrechnung .billing-master-trigger::after{content:'⌄';margin-inline-start:auto}
+      #abrechnung .billing-master-trigger[aria-expanded="true"]::after{content:'⌃'}
+      #abrechnung .billing-master-menu{background:#fff;border:1px solid var(--nic-border);border-radius:12px;padding:8px;margin-top:4px}
+      #abrechnung .billing-master-results{max-block-size:15rem;overflow:auto}
+      #abrechnung .billing-master-choice{display:block;width:100%;text-align:left;padding-block:8px}
+      #abrechnung .billing-master-choice small{display:block}
+      #abrechnung .billing-master-link{display:flex;justify-content:space-between;gap:12px;margin:0 0 12px}
+      #abrechnung .billing-master-link:not([data-value]),#abrechnung .billing-master-link[data-value=""]{display:none}
+      #abrechnung .billing-master-link::before{content:attr(data-label)}
+      #abrechnung .billing-master-link::after{content:attr(data-value);text-align:right}
+      @container (max-width:510px){#abrechnung .billing-master-group .billing-master-grid{grid-template-columns:minmax(0,1fr)}}
       #abrechnung [data-panel="1"] .billing-group{background:#fff}
       #abrechnung [data-panel="1"] .billing-group[open]{background:var(--nic-settlement-surface)}
       #abrechnung [data-panel="2"] .position-section-toggle[aria-expanded="true"]{background:var(--nic-settlement-surface)}
@@ -9273,6 +9885,12 @@ ${form.elements.fromName.value}`;
         white-space:nowrap;hyphens:none;overflow-wrap:normal;word-break:normal;text-align:center;
       }
       #abrechnung .wizard-panel .step-heading :is(button[data-next],#showPreview){margin-inline-start:auto}
+      #abrechnung [data-panel="1"] .billing-master-group.billing-master-done > summary{background:color-mix(in srgb,var(--nic-green) 13%,white)}
+      #abrechnung [data-panel="1"] .billing-master-group .field .input-with-unit input{padding-inline-end:48px}
+      #abrechnung [data-panel="1"] .billing-master-intro{margin:0 0 12px}
+      #abrechnung [data-panel="1"] .billing-master-navigation{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+      #abrechnung [data-panel="1"] .billing-master-navigation [data-next]{flex:1}
+      #abrechnung [data-panel="1"] .billing-master-field-error{color:var(--nic-red);display:block}
       #vorlagen .letter-formatting:not(.letter-outcome-formatting){min-width:0;gap:6px;align-items:center}
       #vorlagen .letter-formatting:not(.letter-outcome-formatting) > select{flex:0 1 auto;min-width:0;width:auto;max-width:100%}
       #vorlagen .letter-formatting:not(.letter-outcome-formatting) > button{flex:0 0 34px;width:34px;min-width:34px}

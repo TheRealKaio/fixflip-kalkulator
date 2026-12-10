@@ -809,6 +809,7 @@ runs:
       run: |
         npm install --prefix /tmp/nic-browser playwright@1.56.1 pdf-lib@1.17.1 pdfjs-dist@4.10.38 --silent
         /tmp/nic-browser/node_modules/.bin/playwright install --with-deps chromium
+        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_settlement_master_data.cjs
         NODE_PATH=/tmp/nic-browser/node_modules IMMO_PDF_LIB=/tmp/nic-browser/node_modules/pdf-lib/dist/pdf-lib.min.js node scripts/verify_settlement_browser.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_content_section_access.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_maintenance_browser.cjs
