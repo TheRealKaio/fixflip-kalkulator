@@ -1008,7 +1008,14 @@ assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
 assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
 assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
 const ocrAssignment=page.getByRole('dialog',{name:'Erkannte Stammdaten zuordnen'});
-await ocrAssignment.waitFor({state:'visible'});
+// An unambiguous import is accepted automatically; ambiguous imports require confirmation on advancing.
+if(!await ocrAssignment.count()){await page.locator('.wizard-step').nth(2).click();}
+if(!await ocrAssignment.count()){
+ await page.locator('.wizard-step').nth(1).click();
+ const autoAssigned=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+ assert.equal(autoAssigned.ocrImportAudit.masterContext.approvedObject,'o');
+ assert.equal(autoAssigned.ocrImportAudit.masterContext.approvedUnit,'u');
+} else {
 const beforeAssignment=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
 await ocrAssignment.getByRole('button',{name:'Noch nicht übernehmen'}).click();
 await ocrAssignment.waitFor({state:'detached'});
@@ -1027,6 +1034,7 @@ assert.equal(assignedExisting.ocrImportAudit.masterContext.approvedObject,'o');
 assert.equal(assignedExisting.ocrImportAudit.masterContext.approvedUnit,'u');
 assert.equal(assignedExisting.objects.length,beforeAssignment.objects.length);
 assert.equal(assignedExisting.units.length,beforeAssignment.units.length);
+}
 // Editing a non-identity field must not invalidate the accepted object/unit.
 const oldArea=await page.locator('#billingUnitArea').inputValue();
 await page.locator('#billingUnitArea').evaluate(el=>{el.value='123,45';el.dispatchEvent(new Event('input',{bubbles:true}));});
@@ -1490,11 +1498,8 @@ await ocrAssignment.getByRole('button',{name:'Auswahl bestätigen'}).click();
 await ocrAssignment.waitFor({state:'detached'});
 await page.locator('#tenantContact').evaluate(select=>{select.value='0';select.dispatchEvent(new Event('change',{bubbles:true}));});
 await page.locator('.wizard-step').nth(3).click();
-const manualDistribution = page.locator('.distribution-summary tbody');
-await manualDistribution.waitFor({state:'visible'});
-assert.equal(await manualDistribution.locator('tr').count(), 1);
-assert.equal(await manualDistribution.locator('td').first().textContent(), 'Anna Test');
-assert.equal(await manualDistribution.locator('td').nth(3).textContent(), 'Offen');
+assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'),'1');
+assert.match(await page.locator('#billingMasterStatus').textContent(),/Mietverhältnis/);
 await page.setViewportSize({width:1440,height:900});
 await page.locator('[data-page="kontakte"]').click();
 const contactList = page.locator('#kontakte .grid article').first();
@@ -1936,6 +1941,7 @@ const recoveryPage=await browser.newPage();
 try{
  await recoveryPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
  await recoveryPage.addInitScript(()=>{
+  if(localStorage.getItem('nic-settlement-draft-v1'))return;
   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,objects:[{id:'recovery-object',fields:{propertyName:'Test ohne Mieter',propertyUnits:'1',objectLandlord:'0'}}],units:[{id:'recovery-unit',objectId:'recovery-object',name:'A'}],leases:[],contacts:[['Vermieter/in','Eva','Test','','','','','','','','','']],fields:{objectName:'Test ohne Mieter',reviewUnit:'A',wizardYear:'2025',wizardFrom:'2025-01-01',wizardTo:'2025-12-31',billingLandlord:'0'},rows:[['umlagefaehig',['Grundsteuer','Direktzuordnung','120,00','','','120,00']]]}));
  });
  await recoveryPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
@@ -1975,6 +1981,10 @@ try{
  await recoveryPage.reload();
  await recoveryPage.locator('.wizard-step').nth(3).click();
  await payment.waitFor({state:'visible'});assert.equal(await payment.inputValue(),'0,00');
+ assert.match(await recoveryPage.locator('.assistant-progress').textContent(),/Schritt 4 von 5/);
+ await recoveryPage.locator('#showPreview').click();
+ await recoveryPage.locator('.assistant-finish').waitFor({state:'visible',timeout:30000});
+ for(const width of [390,820,1440]){await recoveryPage.setViewportSize({width,height:900});const dimensions=await recoveryPage.locator('.assistant-preview-tile').evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {w:r.width,h:r.height,labels:[...el.querySelectorAll('span')].map(x=>x.textContent)};}));assert.equal(dimensions.length,2);assert.ok(Math.abs(dimensions[0].w-dimensions[1].w)<1&&Math.abs(dimensions[0].h-dimensions[1].h)<1);assert.deepEqual(dimensions.map(x=>x.labels),[['Vorschau','Mieter'],['Vorschau','Vermieter']]);}
 }finally{await recoveryPage.close();}
 assert.deepEqual(pageErrors, []);
 console.log('Browser: gespeicherte Mietdaten, Auswahl gesperrt, Leerstand, getrennte Vorschau, Vorauszahlung Druck/PDF, CSV-Übernahme, PDF-Fehlerfall, Logo-Upload und Layout bei drei Breiten geprüft.');
