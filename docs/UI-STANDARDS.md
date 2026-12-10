@@ -78,8 +78,9 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Mietervorschau und entfallen beim Laden per Bleistift oder Löschen.
 - „Stammdaten“ gliedert sich in Vermieter, Objekt, Mieter und Wohnung. Das
   Accordion zeigt jeweils einen geöffneten Bereich, Plus oder Minus sowie die
-  Bezeichnung des übernommenen Datensatzes. Übernommene Datensätze erhalten
-  eine grüne Hervorhebung. Bestandsauswahl und Erfassung verwenden die
+  Bezeichnung des übernommenen Datensatzes. Die Karte ist geschlossen weiß
+  und geöffnet durchgehend hellblau. Das grüne Plus oder Minus steht rechts.
+  Bestandsauswahl und Erfassung verwenden die
   vorhandenen Kontaktdaten, Objekt- und Einheitenreferenzen. Die Verwalterrolle
   ist optional. Die Kontaktanlage kehrt zur Objektmaske zurück.
 - Jeder Stammdatenbereich verwendet den gelben Standardbutton „Daten

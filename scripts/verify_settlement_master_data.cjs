@@ -56,6 +56,36 @@ const path=require('node:path');
  assert.equal(Number(saved.leases[0].periods[0].operatingCosts),150);
  assert.equal(Number(saved.leases[0].periods[0].heatingCosts),90);
  assert.equal(saved.contacts.length,3);
+ const overviewColors=()=>groups.evaluateAll(cards=>cards.map(card=>{
+  const summary=card.querySelector(':scope > summary');
+  return {
+   open:card.open,
+   fill:getComputedStyle(card).backgroundColor,
+   headerFill:getComputedStyle(summary).backgroundColor,
+   symbol:getComputedStyle(summary,'::after').content,
+   symbolColor:getComputedStyle(summary,'::after').color,
+  };
+ }));
+ const title=index=>groups.nth(index).locator(':scope > summary');
+ await title(1).click();
+ const first=await overviewColors();
+ assert.deepEqual(first.map(card=>card.open),[false,true,false,false]);
+ assert.notEqual(first[1].fill,'rgb(255, 255, 255)');
+ assert.equal(first[1].headerFill,'rgba(0, 0, 0, 0)');
+ assert.equal(first[1].symbol,'"−"');
+ assert.equal(first[1].symbolColor,'rgb(7, 92, 85)');
+ await title(3).press('Enter');
+ const second=await overviewColors();
+ assert.deepEqual(second.map(card=>card.open),[false,false,false,true]);
+ assert.equal(second[3].fill,first[1].fill);
+ assert.equal(second[3].headerFill,'rgba(0, 0, 0, 0)');
+ assert.equal(second[1].fill,'rgb(255, 255, 255)');
+ assert.equal(second[1].headerFill,second[1].fill);
+ assert.equal(second[1].symbol,'"+"');
+ assert.equal(second[1].symbolColor,first[1].symbolColor);
+ assert.equal(await page.locator('#objectName').inputValue(),'WEG Beispiel 10');
+ await title(3).press('Enter');
+ assert.deepEqual((await overviewColors()).map(card=>card.open),[false,false,false,false]);
  assert.deepEqual(errors,[]);
  const screens=process.env.IMMO_STAMMDATEN_SCREENSHOTS;
  if(screens)fs.mkdirSync(screens,{recursive:true});
@@ -74,7 +104,6 @@ const path=require('node:path');
    const start=el.querySelector('#tenantFromDisplay'),end=el.querySelector('#tenantToDisplay');
    return {
     overflow:[...fields].some(field=>field.scrollWidth>field.clientWidth+1),
-    radius:getComputedStyle(el.querySelector(':scope > summary')).borderTopLeftRadius,
     groupRadius:getComputedStyle(el).borderTopLeftRadius,
     summaryGap:getComputedStyle(el.querySelector(':scope > summary')).marginBlockEnd,
     sameRow:start&&end ? Math.abs(start.getBoundingClientRect().top-end.getBoundingClientRect().top)<=1 : null,
@@ -83,7 +112,7 @@ const path=require('node:path');
    };
   });
   assert.equal(measured.overflow,false,'No clipped fields at '+width+'×'+height);
-  assert.equal(measured.radius,measured.groupRadius,'Accordion header inherits the existing radius');
+  assert.equal(measured.groupRadius,'12px','Accordion uses the existing rounded card');
   assert.equal(measured.summaryGap,'12px','Accordion uses the standard gap before its fields');
   assert.ok(Math.abs(measured.button-measured.content)<=1,'Full-width action at '+width+'×'+height);
   if(group===3)assert.equal(measured.sameRow,width>=820,'Responsive date pair at '+width+'×'+height);

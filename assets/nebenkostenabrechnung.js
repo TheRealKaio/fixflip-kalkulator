@@ -771,8 +771,7 @@ Mit freundlichen Grüßen
     function renderMasterOverview(openMissing=false) {
      if (!contactMasterForms.size) return;
      const states = masterState();
-     states.forEach(([ready,name], index) => {
-      masterAccordionGroups[index].classList.toggle('billing-master-done',!!ready);
+     states.forEach(([,name], index) => {
       masterLabels[index].textContent=name||'';
      });
      if (openMissing) {
@@ -9886,11 +9885,7 @@ ${form.elements.fromName.value}`;
         white-space:nowrap;hyphens:none;overflow-wrap:normal;word-break:normal;text-align:center;
       }
       #abrechnung .wizard-panel .step-heading :is(button[data-next],#showPreview){margin-inline-start:auto}
-      #abrechnung [data-panel="1"] .billing-master-group > summary{
-        width:calc(100% + 24px);margin-inline:-12px;padding-inline:12px;border-radius:12px;
-      }
       #abrechnung [data-panel="1"] .billing-master-group[open] > summary{margin-block-end:12px}
-      #abrechnung [data-panel="1"] .billing-master-group.billing-master-done > summary{background:color-mix(in srgb,var(--nic-green) 13%,white)}
       #abrechnung [data-panel="1"] .billing-master-group .field .input-with-unit input{padding-inline-end:48px}
       #abrechnung [data-panel="1"] .billing-master-navigation{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
       #abrechnung [data-panel="1"] .billing-master-navigation [data-next]{flex:1}
