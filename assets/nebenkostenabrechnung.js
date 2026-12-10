@@ -752,7 +752,7 @@ Mit freundlichen Grüßen
     detailsNavigation.classList.add('billing-master-navigation');
     detailsPanel.append(detailsNavigation);
     const masterIntro=document.createElement('p');
-    masterIntro.className='wizard-intro billing-master-intro';
+    masterIntro.className='wizard-intro';
     masterIntro.textContent='Vorhandene Daten übernehmen oder fehlende Angaben ergänzen.';
     detailsPanel.querySelector('.step-heading').after(masterIntro);
     function masterState() {
@@ -5023,6 +5023,7 @@ ${form.elements.fromName.value}`;
       close();
       const records = masterRecords[id]();
       trigger.hidden = !records.length;
+      wrapper.hidden = !records.length && !add;
       if(detach)detach.hidden=!select.value;
       trigger.textContent = records.find(([key]) => key === select.value)?.[1] || placeholder;
       if (add) {
@@ -5607,7 +5608,7 @@ ${form.elements.fromName.value}`;
      if(!u)savedUnits=[...savedUnits,unit];
      else if(saveLease)savedUnits=savedUnits.map(item=>item.id===u.id?{...u,name:unit.name,floor:unit.floor,area:unit.area,objectArea:unit.objectArea,share:unit.share}:item);
      const error=modelError(savedObjects,savedUnits,savedLeases);
-     if(error||!saveDraft(status,'Stammdaten und Abrechnungsangaben gespeichert.')){
+     if(error||!saveDraft(status,'')){
       [savedObjects,savedUnits,savedLeases]=previous;
       if(error)return fail(error);
       return false;
@@ -9885,10 +9886,13 @@ ${form.elements.fromName.value}`;
         white-space:nowrap;hyphens:none;overflow-wrap:normal;word-break:normal;text-align:center;
       }
       #abrechnung .wizard-panel .step-heading :is(button[data-next],#showPreview){margin-inline-start:auto}
+      #abrechnung [data-panel="1"] .billing-master-group > summary{
+        width:calc(100% + 24px);margin-inline:-12px;padding-inline:12px;border-radius:12px;
+      }
+      #abrechnung [data-panel="1"] .billing-master-group[open] > summary{margin-block-end:12px}
       #abrechnung [data-panel="1"] .billing-master-group.billing-master-done > summary{background:color-mix(in srgb,var(--nic-green) 13%,white)}
       #abrechnung [data-panel="1"] .billing-master-group .field .input-with-unit input{padding-inline-end:48px}
-      #abrechnung [data-panel="1"] .billing-master-intro{margin:0 0 12px}
-      #abrechnung [data-panel="1"] .billing-master-navigation{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+      #abrechnung [data-panel="1"] .billing-master-navigation{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
       #abrechnung [data-panel="1"] .billing-master-navigation [data-next]{flex:1}
       #abrechnung [data-panel="1"] .billing-master-field-error{color:var(--nic-red);display:block}
       #vorlagen .letter-formatting:not(.letter-outcome-formatting){min-width:0;gap:6px;align-items:center}

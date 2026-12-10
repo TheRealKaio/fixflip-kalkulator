@@ -74,12 +74,17 @@ const path=require('node:path');
    const start=el.querySelector('#tenantFromDisplay'),end=el.querySelector('#tenantToDisplay');
    return {
     overflow:[...fields].some(field=>field.scrollWidth>field.clientWidth+1),
+    radius:getComputedStyle(el.querySelector(':scope > summary')).borderTopLeftRadius,
+    groupRadius:getComputedStyle(el).borderTopLeftRadius,
+    summaryGap:getComputedStyle(el.querySelector(':scope > summary')).marginBlockEnd,
     sameRow:start&&end ? Math.abs(start.getBoundingClientRect().top-end.getBoundingClientRect().top)<=1 : null,
     button:el.querySelector('.billing-master-save').getBoundingClientRect().width,
     content:el.clientWidth-parseFloat(getComputedStyle(el).paddingInlineStart)-parseFloat(getComputedStyle(el).paddingInlineEnd),
    };
   });
   assert.equal(measured.overflow,false,'No clipped fields at '+width+'×'+height);
+  assert.equal(measured.radius,measured.groupRadius,'Accordion header inherits the existing radius');
+  assert.equal(measured.summaryGap,'12px','Accordion uses the standard gap before its fields');
   assert.ok(Math.abs(measured.button-measured.content)<=1,'Full-width action at '+width+'×'+height);
   if(group===3)assert.equal(measured.sameRow,width>=820,'Responsive date pair at '+width+'×'+height);
   if(screens&&file) await page.locator('.wizard-panel[data-panel="1"]').screenshot({path:path.join(screens,file)});
