@@ -431,7 +431,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      const groups=module.locator('.billing-master-group');
      const openGroup=async index=>{
       const group=groups.nth(index);
-      if(!await group.evaluate(el=>el.open))await group.locator('summary').click();
+      if(!await group.evaluate(el=>el.open))await group.locator(':scope > summary').click();
       assert(await group.evaluate(el=>el.open),'Master data group opened: '+index);
      };
      const takeGroup=index=>groups.nth(index).getByRole('button',{name:'Daten übernehmen',exact:true}).click();
