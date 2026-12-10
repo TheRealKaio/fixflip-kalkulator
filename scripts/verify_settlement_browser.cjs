@@ -1931,6 +1931,51 @@ try {
  assert.match(await importPage.locator('#settlementImportLogs').textContent(),/Nicht importiert.*Mietbeginn/s);
 
 } finally { await importPage.close(); }
+// A tenant created directly from billing must become a persisted lease, not merely a contact.
+const recoveryPage=await browser.newPage();
+try{
+ await recoveryPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+ await recoveryPage.addInitScript(()=>{
+  localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,objects:[{id:'recovery-object',fields:{propertyName:'Test ohne Mieter',propertyUnits:'1',objectLandlord:'0'}}],units:[{id:'recovery-unit',objectId:'recovery-object',name:'A'}],leases:[],contacts:[['Vermieter/in','Eva','Test','','','','','','','','','']],fields:{objectName:'Test ohne Mieter',reviewUnit:'A',wizardYear:'2025',wizardFrom:'2025-01-01',wizardTo:'2025-12-31',billingLandlord:'0'},rows:[['umlagefaehig',['Grundsteuer','Direktzuordnung','120,00','','','120,00']]]}));
+ });
+ await recoveryPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+ await recoveryPage.locator('#tenantContact').waitFor({state:'attached'});
+ // Reserve two lines at every width, even if the message only needs one.
+ for(const width of [390,820,1440]){
+  await recoveryPage.setViewportSize({width,height:900});
+  const heights=await recoveryPage.locator('#uploadSelection').evaluate(el=>{
+   el.hidden=false;el.textContent='Einlesen …';const a=getComputedStyle(el);const h1=parseFloat(a.height),line=parseFloat(a.lineHeight);
+   el.textContent='Ein längerer Statushinweis '.repeat(30);const h2=parseFloat(getComputedStyle(el).height);
+   return [h1,h2,line];
+  });
+  assert.equal(heights[0],heights[1]);assert.ok(Math.abs(heights[0]-2*heights[2])<1);
+ }
+ await recoveryPage.locator('.wizard-step').nth(1).click();
+ const tenantSelect=recoveryPage.locator('#tenantContact');
+ await tenantSelect.evaluate(el=>el.closest('details').open=true);
+ await tenantSelect.locator('..').getByRole('button',{name:'+ Kontakt hinzufügen',exact:true}).click();
+ await recoveryPage.locator('#settlementContactField1').fill('Neu');
+ await recoveryPage.locator('#settlementContactField2').fill('Test');
+ await recoveryPage.locator('#tenantStart').fill('2025-01-01');
+ await recoveryPage.getByRole('button',{name:'Kontakt übernehmen',exact:true}).click();
+ await recoveryPage.locator('.wizard-panel[data-panel="1"]').waitFor({state:'visible'});
+ const linked=await recoveryPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+ assert.equal(linked.leases.length,1);assert.equal(linked.leases[0].unitId,'recovery-unit');assert.equal(linked.leases[0].tenantId,'1');
+ assert.equal(linked.leases[0].start,'2025-01-01');assert.equal(linked.rows.length,1);
+ assert.equal(await tenantSelect.inputValue(),'1');
+ await recoveryPage.locator('.wizard-step').nth(2).click();
+ await recoveryPage.locator('.wizard-step').nth(3).click();
+ const payment=recoveryPage.getByRole('textbox',{name:'Geleistete Vorauszahlung für Neu Test in Euro',exact:true});
+ await payment.waitFor({state:'visible'});assert.equal(await payment.inputValue(),'');
+ await payment.fill('0');
+ await recoveryPage.getByRole('button',{name:'Vorauszahlung für Neu Test übernehmen',exact:true}).click();
+ assert.equal(await payment.inputValue(),'0,00');
+ const paid=await recoveryPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+ assert.equal(paid.settlementPayments[JSON.stringify([paid.leases[0].id,'2025-01-01','2025-12-31'])],'0,00');
+ await recoveryPage.reload();
+ await recoveryPage.locator('.wizard-step').nth(3).click();
+ await payment.waitFor({state:'visible'});assert.equal(await payment.inputValue(),'0,00');
+}finally{await recoveryPage.close();}
 assert.deepEqual(pageErrors, []);
 console.log('Browser: gespeicherte Mietdaten, Auswahl gesperrt, Leerstand, getrennte Vorschau, Vorauszahlung Druck/PDF, CSV-Übernahme, PDF-Fehlerfall, Logo-Upload und Layout bei drei Breiten geprüft.');
 } finally {await browser.close();}
