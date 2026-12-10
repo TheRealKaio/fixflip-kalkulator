@@ -1981,7 +1981,17 @@ try{
  await recoveryPage.locator('.wizard-step').nth(2).click();
  await recoveryPage.locator('.wizard-step').nth(3).click();
  const payment=recoveryPage.getByRole('textbox',{name:'Geleistete Vorauszahlung für Neu Test in Euro',exact:true});
- await payment.waitFor({state:'visible'});assert.equal(await payment.inputValue(),'');
+ await payment.waitFor({state:'visible'});assert.equal(await payment.inputValue(),'0,00','Missing rent conditions default to zero');
+ assert.doesNotMatch(await payment.getAttribute('class')||'',/payment-pending/);
+ const balance=()=>payment.locator('xpath=ancestor::tr').locator('.distribution-balance-money').textContent();
+ assert.match(await balance(),/120,00/);
+ await payment.fill('25');
+ await recoveryPage.getByRole('button',{name:'Vorauszahlung für Neu Test übernehmen',exact:true}).click();
+ assert.equal(await payment.inputValue(),'25,00');
+ assert.match(await balance(),/95,00/);
+ await recoveryPage.reload();
+ await recoveryPage.locator('.wizard-step').nth(3).click();
+ await payment.waitFor({state:'visible'});assert.equal(await payment.inputValue(),'25,00');
  await payment.fill('0');
  await recoveryPage.getByRole('button',{name:'Vorauszahlung für Neu Test übernehmen',exact:true}).click();
  assert.equal(await payment.inputValue(),'0,00');
