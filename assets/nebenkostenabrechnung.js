@@ -9237,6 +9237,23 @@ ${form.elements.fromName.value}`;
           min-height:var(--nic-field-height);height:auto;white-space:normal;
         }
       }
+
+      /* Distribute the visible area navigation over the entire shell, without changing its mobile dropdown. */
+      .shell > .tabs{box-sizing:border-box;width:100%;justify-content:space-between;gap:8px;padding-inline:8px}
+      .shell > .tabs > .tab{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 6px;white-space:normal;line-height:1.25}
+      .shell > .tabs > .tab .settlement-menu-label{white-space:normal;overflow-wrap:break-word}
+      /* Intake actions must size to their labels rather than a fixed character width. */
+      #abrechnung .wizard-panel[data-panel="0"] .actions{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;min-width:0;width:100%;box-sizing:border-box}
+      #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual){
+        box-sizing:border-box;flex:0 1 220px;width:220px;min-width:0;max-width:100%;
+        height:auto;min-height:max(44px,var(--nic-field-height));padding:10px 14px;white-space:normal;line-height:1.25;margin:0;
+      }
+      #abrechnung .intake-button-label{display:flex;justify-content:center;align-items:center;gap:8px;width:auto;max-width:100%;min-width:0;white-space:normal;text-align:center}
+      #abrechnung .intake-button-label > span:first-child{flex:none}
+      #abrechnung .intake-button-label > span:last-child{min-width:0;overflow-wrap:break-word}
+      @container (max-width:480px){
+        #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual){flex:1 0 100%;width:100%}
+      }
     `;
 
     if (!document.getElementById('settlement-print-style')) {

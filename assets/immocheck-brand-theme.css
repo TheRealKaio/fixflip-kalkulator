@@ -972,3 +972,25 @@ body:not(.nic-embed) .footer-note{padding-top:5px!important}
  body:not(.nic-embed) .app{max-width:calc((var(--nic-app-max-width, 1200px) + 20px) * 1.1)!important}
  html[data-nic-page] body:not(.nic-embed) .app main.nic-content-main{max-width:1298px!important}
 }
+
+/* Touch devices use the complete viewport in both orientations; desktop keeps its configured shell. */
+@media screen and (max-width:700px), screen and (pointer:coarse), screen and (hover:none) {
+ html body:not(.nic-embed):not(.nic-admin) {
+  zoom:1!important;min-height:100dvh!important;
+ }
+ html body:not(.nic-embed):not(.nic-admin)>.app {
+  box-sizing:border-box!important;width:100%!important;max-width:none!important;min-width:0!important;
+  margin-inline:0!important;padding-inline:max(6px,env(safe-area-inset-left,0px)) max(6px,env(safe-area-inset-right,0px))!important;
+  min-height:100dvh!important;
+ }
+ html[data-nic-page] body:not(.nic-embed):not(.nic-admin) .app main.nic-content-main,
+ html body:not(.nic-embed):not(.nic-admin)>.app>main {
+  box-sizing:border-box!important;width:100%!important;max-width:none!important;min-width:0!important;
+  margin-inline:0!important;padding-inline:0!important;
+ }
+ html body:not(.nic-embed):not(.nic-admin)>.app>:is(.nic-brand-bar,.hero,.footer-note,.nic-shared-footer),
+ html body:not(.nic-embed):not(.nic-admin) #nicContentView {
+  box-sizing:border-box!important;width:100%!important;max-width:none!important;min-width:0!important;margin-inline:0!important;
+ }
+ html body:not(.nic-embed):not(.nic-admin) #nicContentView.nic-content-card {padding-inline:clamp(8px,1.2vw,18px)!important}
+}
