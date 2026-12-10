@@ -416,7 +416,9 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      await objectSummary.waitFor({state:'visible'});
      assert.equal(await module.locator('iframe:not(.letter-live-preview iframe), header, .footer').count(),0,'Settlement uses the outer header and footer');
      assert(await module.locator('[data-panel="1"] h3').evaluate(el=>el.getRootNode().activeElement===el),'Manual entry focuses the next step');
-     await objectSummary.click();
+     // Manual entry opens the first incomplete master-data section automatically.
+     assert.equal(await objectSummary.locator('..').getAttribute('open'),'','Manual entry opens the incomplete Objekt section');
+     await module.locator('#wizardYear').waitFor({state:'visible'});
      await module.locator('#wizardYear').fill('2025');
      await module.locator('#objectName').fill('Testobjekt');
      await module.locator('#billingObjectUnits').fill('2');
