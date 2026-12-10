@@ -422,7 +422,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await openArea('abrechnung','Abrechnung erstellen');
    assert.equal(await settlement.locator('#wizardYear').inputValue(),'2025','Archive navigation preserves draft input');
    // Exercise final creation validation even when earlier step navigation rejects incomplete master data.
-   assert.equal(await settlement.locator('#showPreview').textContent(),'Abrechnung erstellen →');
+   assert.equal(await settlement.locator('#showPreview').textContent(),'Weiter zu Prüfen + Senden →');
    await settlement.locator('#showPreview').evaluate(button=>button.click());
    await settlement.locator('.wizard-panel[data-panel="1"]').waitFor({state:'visible'});
    assert.equal(await settlement.locator('#printPreview').isVisible(),false,'Incomplete master data returns to the details step');
