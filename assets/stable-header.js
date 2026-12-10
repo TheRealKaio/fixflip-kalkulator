@@ -35,8 +35,10 @@ function measure(){
  // Inert/aria-hidden alone do not isolate native radio groups.
  probe.querySelectorAll('[name]').forEach(el=>el.removeAttribute('name'));
  probe.removeAttribute('id');probe.setAttribute('aria-hidden','true');probe.inert=true;
- Object.assign(probe.style,{position:'fixed',left:'-20000px',top:'0',visibility:'hidden',pointerEvents:'none',boxSizing:'border-box',width:width+'px',display:'flow-root'});
+ Object.assign(probe.style,{position:'fixed',left:'-20000px',top:'0',visibility:'hidden',pointerEvents:'none',boxSizing:'border-box',display:'flow-root'});
  for(const [property,value] of [['height','auto'],['min-height','0px'],['max-height','none']])probe.style.setProperty(property,value,'important');
+ // A fixed-position probe must ignore viewport-width rules for the real hero.
+ for(const property of ['width','min-width','max-width'])probe.style.setProperty(property,width+'px','important');
  // Keep the same ancestor styles and inherited typography as the visible header.
  hero.parentElement.append(probe);
  try{

@@ -16,6 +16,7 @@ on:
       - scripts/test_strato_activate.py
       - scripts/verify_real_ocr_browser.cjs
       - .github/actions/build-site/action.yml
+      - assets/stable-header.js
       - scripts/verify_desktop_density.cjs
       - assets/immocheck-brand-theme.css
       - assets/admin.css
