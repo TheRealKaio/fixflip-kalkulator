@@ -739,7 +739,7 @@ Mit freundlichen Grüßen
     function positionFlagged(row){return positionHasData(row)&&(!!row.querySelector('[aria-invalid="true"]')||!validAllocatedPosition(row)||!resolvedAllocationKey(row));}
     function updatePositionOverview(){const rows=reviewRows(),flags=rows.filter(positionFlagged);positionCount.textContent=rows.filter(positionHasData).length+' erfasste Positionen · '+flags.length+' zur Prüfung';allPositions.classList.toggle('settlement-highlight',!onlyFlagged);flaggedPositions.classList.toggle('settlement-highlight',onlyFlagged);allPositions.setAttribute('aria-pressed',String(!onlyFlagged));flaggedPositions.setAttribute('aria-pressed',String(onlyFlagged));for(const row of rows)row.classList.toggle('assistant-filtered',onlyFlagged&&!positionFlagged(row));}
     function setPositionFilter(value){onlyFlagged=value;const body=byId('positionTemplateBody');if(value){for(const section of standardSections){const expanded=reviewRows().some(row=>row.dataset.category===section.id&&positionFlagged(row));body.classList.toggle('collapsed-'+section.id,!expanded);body.querySelector('[data-toggle-position-section="'+section.id+'"]')?.setAttribute('aria-expanded',String(expanded));}}else{setPositionSectionExpanded(standardSections[0].id,true);}updatePositionOverview();}
-    detailsPanel.addEventListener('input',()=>renderMasterOverview());detailsPanel.addEventListener('change',()=>renderMasterOverview());
+    detailsPanel.addEventListener('input',()=>queueMicrotask(()=>renderMasterOverview()));detailsPanel.addEventListener('change',()=>queueMicrotask(()=>renderMasterOverview()));
     root.querySelector('#unitReviewTable').addEventListener('input',()=>queueMicrotask(updatePositionOverview));root.querySelector('#unitReviewTable').addEventListener('click',()=>queueMicrotask(updatePositionOverview));
     const completionMarks = wizardSteps.map(button => {
      const mark = document.createElement('i');
@@ -873,7 +873,7 @@ Mit freundlichen Grüßen
       }
      }
      if(destination>=2&&!billingTimeline()?.length){if(activeWizardStep!==1)setWizardStep(1,true);detailsGroups[2].open=true;byId('billingMasterStatus').textContent='Bitte ein Mietverhältnis zuordnen oder vollständigen Leerstand ausdrücklich bestätigen.';showBillingMasterError();return false;}
-     if (destination >= 2) completeWizardStep(1);
+     if (destination >= 2) {completeWizardStep(0);completeWizardStep(1);}
      return true;
     }
     wizardSteps.forEach(button => button.addEventListener('click', () => {
@@ -4758,7 +4758,7 @@ ${form.elements.fromName.value}`;
       byId('tenantTo').value = segment ? segmentDate(segment.end) : '';
      }
      byId('billingUnitTenant').value = byId('tenantContact').value;
-     const vacancy=byId('assistantVacancy');if(vacancy)vacancy.hidden=timeline!==null||!validBillingPeriod();
+     const vacancy=byId('assistantVacancy');if(vacancy){const explicit=!!billingUnitRecord()&&confirmedVacancy===vacancyKey();vacancy.hidden=!explicit&&(timeline!==null||!validBillingPeriod());vacancy.textContent=explicit?'Leerstand rückgängig machen':'Gesamter Zeitraum: Leerstand';}
      const addTenant = byId('tenantContact').nextElementSibling;
      if (addTenant) addTenant.hidden = timeline !== null;
      const linkTenant=byId('billingLinkTenant');if(linkTenant)linkTenant.hidden=timeline!==null||byId('tenantContact').value==='';
@@ -4794,7 +4794,7 @@ ${form.elements.fromName.value}`;
     billingTenancySummary.id = 'billingTenancySummary';
     billingTenancySummary.className = 'mini';
     byId('billingTenantDetails').before(billingTenancySummary);
-    const vacancyButton=action('Gesamter Zeitraum: Leerstand',()=>{if(!billingUnitRecord()&&!saveBillingMasterData()){showBillingMasterError();return;}if(!validBillingPeriod())return;const old=confirmedVacancy;confirmedVacancy=vacancyKey();if(!saveDraft(byId('billingMasterStatus'),'Leerstand bestätigt.')){confirmedVacancy=old;return;}renderBillingContacts();renderMasterOverview();});vacancyButton.classList.add('contact-edit');vacancyButton.id='assistantVacancy';billingTenancySummary.after(vacancyButton);
+    const vacancyButton=action('Gesamter Zeitraum: Leerstand',()=>{if(!billingUnitRecord()&&!saveBillingMasterData()){showBillingMasterError();return;}if(!validBillingPeriod())return;const old=confirmedVacancy;confirmedVacancy=old===vacancyKey()?'':vacancyKey();if(!saveDraft(byId('billingMasterStatus'),confirmedVacancy?'Leerstand bestätigt.':'Leerstand aufgehoben.')){confirmedVacancy=old;return;}renderBillingContacts();renderMasterOverview();});vacancyButton.classList.add('contact-edit');vacancyButton.id='assistantVacancy';billingTenancySummary.after(vacancyButton);
     for (const id of ['wizardFrom', 'wizardTo', 'wizardYear', 'reviewUnit', 'objectName']) {
      byId(id).addEventListener('input', renderBillingContacts);
     }

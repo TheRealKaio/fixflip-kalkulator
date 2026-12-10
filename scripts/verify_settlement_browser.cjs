@@ -1681,6 +1681,9 @@ try {
   for(const [id,value] of Object.entries(values))root.getElementById(id).value=value;
  });
  await manualPage.locator('[data-panel="1"] [data-next]').click();
+ assert.equal(await manualPage.locator('.wizard-panel.active').getAttribute('data-panel'),'1');
+ await manualPage.locator('#assistantVacancy').click();
+ await manualPage.locator('[data-panel="1"] [data-next]').click();
  assert.match(await manualPage.locator('.wizard-step').nth(1).getAttribute('class'), /completed/);
  const rows=manualPage.locator('.review-position-row');
  await rows.first().waitFor({state:'attached'});

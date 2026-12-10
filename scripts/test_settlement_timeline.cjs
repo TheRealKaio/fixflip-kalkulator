@@ -19,7 +19,8 @@ const section = (start, end) => {
 
 vm.runInContext([
   section('    const gtzMonths=', '    function billingUnitRecord'),
-  section('    function billingTimeline()', '    function segmentLabel'),
+  section('    function vacancyKey()', '    function segmentLabel'),
+  section('    function validBillingPeriod()', '    function checkWizardInputs('),
   section('    const overlaps=', '    function currentLease'),
   section('    function allocateTimelineAmount', '    function yearlyPositions'),
 ].join('\n'), context);
@@ -30,6 +31,10 @@ const timeline = () => JSON.parse(JSON.stringify(vm.runInContext(
   context,
 )));
 assert.equal(timeline(), null);
+vm.runInContext('confirmedVacancy=vacancyKey()',context);
+assert.deepEqual(timeline(),[['2024-01-01','2024-12-31',null]]);
+fields.wizardTo.value='2024-12-30';assert.equal(timeline(),null);
+fields.wizardTo.value='2024-12-31';vm.runInContext('confirmedVacancy=""',context);
 leases.push(lease('A', '2023-01-01'));
 assert.deepEqual(timeline(), [['2024-01-01', '2024-12-31', 'A']]);
 leases[0].end = '2024-02-29';
