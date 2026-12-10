@@ -6410,14 +6410,15 @@ ${form.elements.fromName.value}`;
      return JSON.stringify([lease.id, byId('wizardFrom').value, byId('wizardTo').value]);
     }
     function scheduledAdvanceCents(lease,start,end) {
-     if(!lease||!Number.isFinite(start)||!Number.isFinite(end)||end<start)return null;
+     if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)return null;
+     if(!lease)return 0;
      const periods=(lease.periods||[]).map(p=>({...p,day:dateDay(p.validFrom)})).filter(p=>Number.isFinite(p.day)).sort((a,b)=>a.day-b.day);
      let total=0, index=-1;
      for(let day=start;day<=end;day++){
       while(index+1<periods.length&&periods[index+1].day<=day)index++;
       const p=periods[index];
-      if (!p || p.operatingCosts == null || p.operatingCosts === '') return null;
-      const operatingCosts = Number(p.operatingCosts);
+      if (!p) continue;
+      const operatingCosts = Number(p.operatingCosts ?? 0);
       const heatingCosts = Number(p.heatingCosts ?? 0);
       if ([operatingCosts, heatingCosts].some(value => !Number.isFinite(value) || value < 0)) return null;
       const date=new Date(day*dayMs);
@@ -6464,7 +6465,7 @@ ${form.elements.fromName.value}`;
      const displayDate = day => segmentDate(day).split('-').reverse().join('.');
      row.insertCell().textContent = period ? displayDate(period.start) + ' – ' + displayDate(period.end) : 'Offen';
      const tenancy = contacts[Number(tenantId)]?.[contactFields.length];
-     const paid = period && tenancy ? scheduledAdvanceCents(tenancy, period.start, period.end) : null;
+     const paid = period ? scheduledAdvanceCents(tenancy, period.start, period.end) : null;
      const payment=row.insertCell();payment.textContent=paid===null?'Offen':germanMoney(paid/100);
      const assign=action('Mietverhältnis zuordnen',()=>{if(!billingUnitRecord()){setWizardStep(1,true);return;}editContactLease(Number(tenantId),null,true);});assign.classList.add('settlement-highlight');payment.append(assign);
      const positions = timeRelevantRows();
@@ -6507,7 +6508,7 @@ ${form.elements.fromName.value}`;
        setDistributionBalance(balance,amount,lease?(difference===0?'':difference>0?'Nachzahlung':'Guthaben'):'Eigentümeranteil');
       };
       if (lease) renderPaymentEditor(payment, lease, start, end, updateBalance,attachmentStatus);
-      else payment.textContent = '–';
+      else payment.textContent = germanMoney(0);
       updateBalance();
      }
     }
@@ -6527,7 +6528,7 @@ ${form.elements.fromName.value}`;
      };
      input.placeholder = 'Offen';
      const paymentKey = settlementPaymentKey(lease);
-     input.classList.toggle('payment-pending', !settlementPayments[paymentKey]);
+     input.classList.toggle('payment-pending', advanceCents(lease, start, end) === null);
      showSavedAmount();
      const status = document.createElement('span');
      status.setAttribute('role', 'status');
