@@ -476,16 +476,22 @@ const selectedMail=page.getByRole('dialog',{name:'Abrechnung per E-Mail versende
 assert.equal(await selectedMail.locator('[name=recipient]').inputValue(),'ben@example.test');
 for(const [width,height] of [[1440,768],[1024,768],[390,740]]){
  await page.setViewportSize({width,height});
+ await selectedMail.locator('[name=recipient]').press('Tab');
  const layout=await selectedMail.evaluate(dialog=>{
   const field=name=>dialog.querySelector('[name="'+name+'"]');
   const message=field('message');
   message.value='Lange Nachricht\n'.repeat(100);
   const footer=dialog.querySelector('.foot-actions').getBoundingClientRect();
-  return {scroll:dialog.scrollHeight-dialog.clientHeight+dialog.querySelector("form").scrollHeight-dialog.querySelector("form").clientHeight,cc:field('cc').getBoundingClientRect().bottom,
+  const cc=field('cc'),form=cc.form;
+  const outline=getComputedStyle(cc),reach=parseFloat(outline.outlineWidth)+parseFloat(outline.outlineOffset);
+  const fieldRect=cc.getBoundingClientRect(),formRect=form.getBoundingClientRect();
+  const focusFits=cc.matches(':focus-visible') && reach>0 &&
+   fieldRect.left-reach>=formRect.left && fieldRect.right+reach<=formRect.left+form.clientWidth;
+  return {focusFits,scroll:dialog.scrollHeight-dialog.clientHeight+dialog.querySelector("form").scrollHeight-dialog.querySelector("form").clientHeight,cc:field('cc').getBoundingClientRect().bottom,
    bcc:field('bcc').getBoundingClientRect().top,footer:footer.bottom,messageScroll:message.scrollHeight>message.clientHeight};
  });
  assert.ok(layout.scroll<=1,JSON.stringify({width,height,...layout}));
- assert.ok(layout.cc<layout.bcc && layout.footer<=height && layout.messageScroll,JSON.stringify(layout));
+ assert.ok(layout.cc<layout.bcc && layout.footer<=height && layout.messageScroll && layout.focusFits,JSON.stringify(layout));
 }
 await page.setViewportSize(originalSize);
 await selectedMail.getByRole('button',{name:'Abbrechen',exact:true}).click();

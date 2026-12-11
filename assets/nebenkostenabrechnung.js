@@ -9882,7 +9882,11 @@ ${form.elements.fromName.value}`;
        padding:clamp(10px,2vw,20px);
       }
       .settlement-mail-dialog > h3,.settlement-mail-dialog .settlement-mail-preview-notice{margin:0}
-      .settlement-mail-dialog .form-grid{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0;overflow:auto}
+      .settlement-mail-dialog .form-grid{
+       --mail-focus-space:5px;
+       display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0;overflow:auto;
+       margin-inline:calc(-1 * var(--mail-focus-space));padding:var(--mail-focus-space);
+      }
       .settlement-mail-dialog .form-grid > :not(.settlement-mail-message){flex:none}
       .settlement-mail-dialog .field.settlement-mail-message{display:flex;flex-direction:column;min-height:4em}
       .settlement-mail-dialog .settlement-mail-message textarea{min-height:0;resize:none;overflow:auto}
@@ -9897,7 +9901,7 @@ ${form.elements.fromName.value}`;
       .settlement-mail-dialog [data-mail-verification-status]:empty{display:none}
       .settlement-mail-dialog .btn{box-sizing:border-box;min-height:var(--nic-field-height,46px);margin:0;max-width:100%;min-width:0;white-space:normal;text-align:center;hyphens:auto}
       .import-assignment-dialog.settlement-mail-dialog .foot-actions{
-       position:sticky;bottom:0;gap:8px;background:white;margin:0
+       position:sticky;bottom:var(--mail-focus-space);gap:8px;background:white;margin:0
       }
       .settlement-mail-dialog [hidden]{display:none!important}
       @media(max-width:700px) and (orientation:portrait),(max-width:950px) and (max-height:600px){
