@@ -212,6 +212,16 @@ for (const width of [320,390]) {
  assert.equal(new Set(layout.map(button => button.font)).size, 1);
  assert.ok(layout.every(button => Math.abs(button.width - button.available) <= 1 && button.x === layout[0].x), JSON.stringify(layout));
 }
+for (const width of [690,844,932]){
+ await page.setViewportSize({width,height:390});
+ const compact=await page.locator('.wizard-step').evaluateAll(buttons=>buttons.map(button=>{
+  const number=button.querySelector('.wizard-pano-number'),title=button.querySelector('.wizard-pano-title');
+  return {x:number.getBoundingClientRect().x,y:number.getBoundingClientRect().y,width:number.getBoundingClientRect().width,height:number.getBoundingClientRect().height,titleVisible:title.getClientRects().length>0,descriptionHidden:getComputedStyle(button.querySelector('span')).display==='none'};
+ }));
+ assert.equal(compact.length,5);
+ assert.ok(compact.every(step=>step.y===compact[0].y&&step.width===step.height&&step.width===42&&step.titleVisible&&step.descriptionHidden),'Compact landscape stepper at '+width);
+ assert.equal(await page.locator('.assistant-progress-track').isVisible(),false);
+}
 for (const viewport of [{width:690,height:390},{width:820,height:1180},{width:1180,height:820},{width:1440,height:900}]) {
  await page.setViewportSize(viewport);
  assert.equal(await areaMenu.isVisible(), false);
@@ -1936,6 +1946,9 @@ try {
  await group.click();
  await manualPage.setViewportSize({width:820,height:1180});
  assert.deepEqual(await verifyPositionLayout(false), expectedLayout);
+ await manualPage.setViewportSize({width:932,height:430});
+ await manualPage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await manualPage.locator('#unitReviewTable thead .position-action-cell').evaluate(cell=>getComputedStyle(cell).backgroundColor),'rgb(255, 255, 255)','Blank action header uses white even when the table scrolls');
  await manualPage.setViewportSize({width:390,height:844});
  assert.deepEqual(await verifyPositionLayout(true), expectedLayout);
  // The position action column contains only the original delete action.

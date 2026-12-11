@@ -127,6 +127,17 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Admin-Grundschrift. Wie unter „Beleg“ erhält er oberhalb eine und unterhalb zwei zusätzliche Textzeilenhöhen Abstand. Name, Zeitraum, geleistete Vorauszahlung und Saldo stehen
   in vier bündigen Inhaltsspalten; die separate Anlagenspalte entfällt im mobilen Querformat. Fehlende Beträge stehen als offen in der Übersicht.
   Das aktuell laufende Mietverhältnis ist in der Namensspalte gekennzeichnet.
+- Mobil-Panorama bis 1023 px Breite und 600 px Höhe: die fünf bestehenden
+  Abrechnungsschritte erscheinen als kompakte horizontale Leiste mit Kreisen,
+  Verbindungslinie und kurzen beschrifteten Tabs. Erledigt grün mit Häkchen,
+  aktuell gelber Kreis und hellblauer Tab, offen neutral. Die zusätzliche
+  Fortschrittslinie und Untertitel entfallen nur in dieser Ansicht; die
+  vorhandene Schrittüberschrift bleibt erhalten. Desktop, Tablet außerhalb
+  des Breakpoints und Hochformat bleiben unverändert. Navigation und
+  Abschlusslogik bleiben unverändert.
+- Die leere Kopfzelle der Aktionsspalte der Positionstabelle ist weiß wie
+  die restliche Kopfzeile, auch beim horizontalen Scrollen. Sticky-Verhalten
+  der eigentlichen Aktionszellen bleibt unverändert.
 - Der Footer steht einmal als eigenes Element in `.app`, außerhalb von `main`.
 - Die Anwendung füllt mindestens die Viewporthöhe. Kurze Inhalte wachsen zum
   Footer; lange Inhalte scrollen natürlich. Kein zusätzlicher innerer Seiten-Scrollbereich.

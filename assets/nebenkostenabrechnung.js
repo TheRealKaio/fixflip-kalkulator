@@ -730,6 +730,20 @@ Mit freundlichen Grüßen
     finishStep.className='wizard-step wizard-finish-step';
     finishStep.innerHTML='<b>5 · Prüfen + Senden</b><span>Vorschau und Versand</span>';
     root.querySelector('.wizard-steps').append(finishStep);
+    // Keep the existing five actions and status logic; add a presentation-only
+    // number and short title for the compact mobile landscape stepper.
+    [...wizardSteps,finishStep].forEach((button,index)=>{
+     const number=document.createElement('i');
+     number.className='wizard-pano-number';
+     number.setAttribute('aria-hidden','true');
+     number.textContent=String(index+1);
+     const title=document.createElement('strong');
+     title.className='wizard-pano-title';
+     title.setAttribute('aria-hidden','true');
+     title.textContent=button.querySelector('b').textContent.replace(/^\d+\s*·\s*/,'');
+     button.setAttribute('aria-label',button.querySelector('b').textContent+' – '+button.querySelector('span').textContent);
+     button.prepend(number,title);
+    });
     const wizardPanels=[...root.querySelectorAll('.wizard-panel')];
     const completedSteps = new Set();
     const wizardProgress=document.createElement('div');wizardProgress.className='assistant-progress';wizardProgress.setAttribute('role','status');
@@ -9549,7 +9563,7 @@ ${form.elements.fromName.value}`;
       #abrechnung [data-panel="2"] .position-table-scrollable #unitReviewTable .position-action-cell{
         position:sticky;inset-inline-end:0;z-index:3;background:var(--nic-settlement-surface);background-clip:padding-box
       }
-      #abrechnung [data-panel="2"] #unitReviewTable thead .position-action-cell{position:static;background:#fff;z-index:auto;box-shadow:none}
+      #abrechnung [data-panel="2"] #unitReviewTable thead .position-action-cell,#abrechnung [data-panel="2"] .position-table-scrollable #unitReviewTable thead .position-action-cell{position:static;inset-inline-end:auto;background:#fff;z-index:auto;box-shadow:none}
       @media screen and (min-width:1025px) and (hover:hover) and (pointer:fine){
         /* Desktop: never let the action track cover the amount field. */
         #abrechnung [data-panel="2"] .position-table-scrollable #unitReviewTable .position-action-cell{position:static;inset-inline-end:auto;z-index:auto;background:transparent}
@@ -9564,6 +9578,25 @@ ${form.elements.fromName.value}`;
       .position-table .group-row td{padding:0;background:#fff;border:0;box-shadow:inset 0 0 0 1px var(--nic-border);border-radius:12px;overflow:hidden}
       #abrechnung .wizard-steps{grid-template-columns:repeat(5,minmax(0,1fr))}
       #abrechnung .wizard-finish-step b{hyphens:auto;overflow-wrap:break-word}
+      #abrechnung .wizard-step :is(.wizard-pano-number,.wizard-pano-title){display:none}
+      @media (orientation:landscape) and (max-width:1023px) and (max-height:600px){
+        #abrechnung .assistant-progress{margin-block:0 6px}
+        #abrechnung .assistant-progress-track{display:none}
+        #abrechnung .wizard-steps{position:relative;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-block:8px 14px;isolation:isolate}
+        #abrechnung .wizard-steps::before{content:'';position:absolute;inset-inline:10%;top:20px;height:3px;background:var(--nic-border);z-index:-1}
+        #abrechnung .wizard-step{position:relative;display:grid;grid-template-rows:42px minmax(36px,auto);justify-items:center;align-content:start;gap:8px;min-width:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;text-align:center;white-space:normal}
+        #abrechnung .wizard-step:is(.active,.completed,:hover){background:transparent;box-shadow:none;border:0}
+        #abrechnung .wizard-step :is(b,span,.wizard-completion-mark){display:none}
+        #abrechnung .wizard-step .wizard-pano-number{display:grid;place-items:center;width:42px;height:42px;box-sizing:border-box;border:3px solid #fff;border-radius:50%;background:#edf0ef;color:var(--nic-muted);font-style:normal;font-weight:700;font-size:var(--nic-body-font-size,16px);line-height:1}
+        #abrechnung .wizard-step.completed .wizard-pano-number{background:var(--nic-green);color:#fff;font-size:0}
+        #abrechnung .wizard-step.completed .wizard-pano-number::after{content:'✓';font-size:var(--nic-body-font-size,16px)}
+        #abrechnung .wizard-step.active .wizard-pano-number{background:var(--nic-yellow,#f5cf48);color:var(--nic-ink);font-size:var(--nic-body-font-size,16px)}
+        #abrechnung .wizard-step.active .wizard-pano-number::after{content:none}
+        #abrechnung .wizard-step .wizard-pano-title{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-width:0;min-height:36px;border:1px solid var(--nic-border);border-radius:999px;padding:5px 3px;font-size:var(--nic-subtext-font-size,14px);line-height:1.2;font-weight:500;hyphens:auto;overflow-wrap:break-word}
+        #abrechnung .wizard-step.completed .wizard-pano-title{background:#e7f4eb;border-color:#a9cfb4;color:var(--nic-green)}
+        #abrechnung .wizard-step.active .wizard-pano-title{background:var(--nic-settlement-surface);border-color:#a9c5e5;color:var(--nic-ink);font-weight:700}
+        #abrechnung .wizard-step:focus-visible{outline:2px solid var(--nic-green);outline-offset:3px}
+      }
       #abrechnung .billing-master-group > summary span{min-width:0;hyphens:auto;overflow-wrap:anywhere}
       #abrechnung .billing-master-group > summary small{display:block;font-weight:400}
       #abrechnung .billing-master-group > summary small:empty{display:none}
