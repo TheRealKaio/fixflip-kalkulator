@@ -3633,7 +3633,7 @@ ${form.elements.fromName.value}`;
          const viewport=page.getViewport({scale:1.75});
          const canvas=document.createElement('canvas');
          canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
-         canvas.style.cssText='display:block;width:100%;max-width:210mm;height:auto;margin:0 auto;background:white;box-shadow:0 1px 5px #0003;';
+         canvas.style.cssText='display:block;width:100%;max-width:var(--settlement-pdf-preview-width, 210mm);height:auto;margin:0 auto;background:white;box-shadow:0 1px 5px #0003;';
          canvas.setAttribute('role','img');canvas.setAttribute('aria-label','PDF-Seite '+i+' von '+pdf.numPages);
          await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
          if(preview.isConnected)preview.append(canvas);
@@ -9348,8 +9348,8 @@ ${form.elements.fromName.value}`;
       .settlement-archive-row .archive-link{white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%}
       #tenantSettlementHistory,#contactDocumentList{min-width:0;max-width:100%}
       #contactDocumentList .contact-edit{min-width:0;white-space:normal;overflow-wrap:anywhere}
-      .settlement-direct-preview{width:min(calc(100% - 24px),850px);max-height:calc(100dvh - 24px);overflow:auto}
-      .settlement-preview-send{display:block;width:100%;margin:0 0 12px}
+      .settlement-direct-preview{--settlement-pdf-preview-width:210mm;width:min(calc(100% - 24px),850px);max-height:calc(100dvh - 24px);overflow:auto}
+      .settlement-preview-send{display:block;width:100%;max-width:var(--settlement-pdf-preview-width);margin:0 auto 12px}
       .archive-preview-heading{justify-content:flex-end}
       .archive-preview-heading .contact-edit{white-space:nowrap;hyphens:none;flex:none;width:auto}
       @media(max-width:700px) and (orientation:portrait){.settlement-archive-row .archive-link{flex-basis:100%}.archive-actions{flex:1 1 100%;max-width:100%;flex-wrap:wrap}}

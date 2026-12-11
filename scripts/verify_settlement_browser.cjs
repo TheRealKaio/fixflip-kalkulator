@@ -1965,6 +1965,10 @@ const recoveryPage=await browser.newPage();
 try{
  if(pdfLibPath) await recoveryPage.route('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js',route=>
   route.fulfill({path:pdfLibPath,contentType:'application/javascript'}));
+ await recoveryPage.route('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/*.mjs',route=>{
+  const file=path.basename(new URL(route.request().url()).pathname);
+  return route.fulfill({path:require.resolve('pdfjs-dist/build/'+file),contentType:'text/javascript',headers:{'access-control-allow-origin':'*'}});
+ });
  await recoveryPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
  await recoveryPage.addInitScript(()=>{
   if(localStorage.getItem('nic-settlement-draft-v1'))return;
@@ -2043,7 +2047,13 @@ try{
   assert.equal(await recoveryPage.locator('.assistant-finish').isVisible(),true);
   const send=pdf.getByRole('button',{name:'Jetzt senden',exact:true});
   assert.equal(await send.isVisible(),true);
-  assert.ok(await send.evaluate(el=>Math.abs(el.offsetWidth-(el.parentElement.clientWidth-2*parseFloat(getComputedStyle(el.parentElement).paddingLeft)))<=1));
+  const pdfPage=pdf.locator('canvas').first();
+  await pdfPage.waitFor({state:'visible'});
+  for(const width of [1440,820,390]){
+   await recoveryPage.setViewportSize({width,height:900});
+   const [button,page]=await Promise.all([send.boundingBox(),pdfPage.boundingBox()]);
+   assert.ok(Math.abs(button.x-page.x)<=1&&Math.abs(button.width-page.width)<=1,'Send button aligns with the PDF at '+width+'px');
+  }
   await send.click();
   const mail=recoveryPage.getByRole('dialog',{name:'Abrechnung per E-Mail versenden',exact:true});
   await mail.waitFor({state:'visible'});
