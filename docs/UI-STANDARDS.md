@@ -98,7 +98,12 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Wohnung öffnet die Suche im Mieterbestand. Bei der Importzuordnung stehen
   gespeicherte Objekte zur Auswahl. Die Neuanlage zeigt die Objektbezeichnung
   aus der aktuellen Erfassung. Ist ein Bestandsobjekt ausgewählt, listet die
-  Wohnungsauswahl nur dessen Einheiten.
+  Wohnungsauswahl nur dessen Einheiten. Die Importzuordnung bietet bei
+  „Neue Wohnung anlegen“ ein Feld für die neue Bezeichnung. Nach „Daten
+  übernehmen“ werden bestätigte Wohnung und eingegebenes Mietverhältnis
+  gemeinsam gespeichert und sofort in den Stammdaten angezeigt. Bei
+  unterjährigem Mietbeginn verwendet die Verteilung die gespeicherten
+  Mietzeiträume sowie die vorhandenen Regeln für unvermietete Tage.
   Stammdaten, Positionen, Vorauszahlungen und Vorschau wachsen im
   Dokumentfluss. Der gemeinsame Footer rückt mit.
 - Der Abgleich der Zwischen- und Endsummen startet beim Öffnen von „Positionen“ auf allen Geräten geschlossen. Der Import füllt die Werte und lässt den Bereich geschlossen.

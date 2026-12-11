@@ -1992,6 +1992,54 @@ try {
  assert.match(await importPage.locator('#settlementImportLogs').textContent(),/Nicht importiert.*Mietbeginn/s);
 
 } finally { await importPage.close(); }
+// A new unit and a mid-year tenancy can be confirmed together after a receipt import.
+const newUnitPage=await browser.newPage();
+try{
+ await newUnitPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+ await newUnitPage.addInitScript(()=>{
+  if(localStorage.getItem('nic-settlement-draft-v1'))return;
+  localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({
+   modelVersion:2,objects:[{id:'o',fields:{propertyName:'Objekt Bestand',propertyUnits:'2',objectLandlord:'0'}}],
+   units:[{id:'old',objectId:'o',name:'Wohnung A',area:'75'}],leases:[],
+   contacts:[['Vermieter/in','Eva','Test']],
+   fields:{objectName:'Objekt Bestand',reviewUnit:'Wohnung A',wizardYear:'2025',wizardFrom:'2025-01-01',wizardTo:'2025-12-31',billingLandlord:'0',billingObjectLandlord:'0',billingObjectUnits:'2'},
+   rows:[['umlagefaehig',['Grundsteuer','Direktzuordnung','365,00','','','365,00'],[],{method:'days'}]],
+   ocrImportAudit:{masterContext:{fields:{objectName:'Objekt Bestand',reviewUnit:'Wohnung A'},issues:[]}}
+  }));
+ });
+ await newUnitPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+ const groups=newUnitPage.locator('.billing-master-group');
+ await groups.nth(2).evaluate(el=>el.open=true);
+ await newUnitPage.locator('#tenantContactField2').fill('Neuer Mieter');
+ await groups.nth(2).getByRole('button',{name:'Daten übernehmen',exact:true}).click();
+ await groups.nth(3).getByLabel('Mietbeginn',{exact:true}).fill('01.07.2025');
+ await groups.nth(3).getByRole('button',{name:'Daten übernehmen',exact:true}).click();
+ const assignment=newUnitPage.getByRole('dialog',{name:'Erkannte Stammdaten zuordnen'});
+ await assignment.locator('#ocrMasterUnit').selectOption('__new__');
+ const newName=assignment.getByLabel('Bezeichnung der neuen Wohnung');
+ const confirm=assignment.getByRole('button',{name:'Auswahl bestätigen'});
+ await confirm.click();
+ assert.match(await assignment.getByRole('status').textContent(),/Wohnung bereits vorhanden/);
+ await newName.fill('Wohnung B');
+ await confirm.click();
+ await assignment.waitFor({state:'detached'});
+ const readDraft=()=>newUnitPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+ const draft=await readDraft();
+ const unit=draft.units.find(u=>u.name==='Wohnung B');
+ assert.equal(unit.objectId,'o');
+ assert.equal(draft.units.find(u=>u.id==='old').area,'75');
+ assert.deepEqual(draft.leases.map(l=>[l.unitId,l.tenantId,l.start,l.end]),[[unit.id,'1','2025-07-01','']]);
+ assert.equal(draft.ocrImportAudit.masterContext.approvedUnit,unit.id);
+ assert.equal(await newUnitPage.locator('#billingUnit').inputValue(),unit.id);
+ assert.match(await groups.nth(3).locator('summary').textContent(),/Wohnung B/);
+ await newUnitPage.reload();
+ await newUnitPage.locator('.wizard-step').nth(3).click();
+ const distribution=newUnitPage.locator('#timeDistribution');
+ await distribution.waitFor({state:'visible'});
+ assert.match(await distribution.textContent(),/Leerstand/);
+ const tenantPayment=newUnitPage.getByRole('textbox',{name:'Geleistete Vorauszahlung für Neuer Mieter in Euro',exact:true});
+ assert.match(await tenantPayment.locator('xpath=ancestor::tr').locator('.distribution-balance-money').textContent(),/184,00/);
+}finally{await newUnitPage.close();}
 // A tenant created directly from billing must become a persisted lease, not merely a contact.
 const recoveryPage=await browser.newPage();
 try{

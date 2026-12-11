@@ -912,8 +912,10 @@ Mit freundlichen Grüßen
       if(activeWizardStep!==1)setWizardStep(1);
       return billingMasterError(contactMasterForms.get(id).inputs.get(2).id,'Bitte die Kontaktangaben übernehmen.');
      }
-     if (destination >= 2 && needsMasterData && !saveBillingMasterData()) {
-      showBillingMasterError();
+     const pendingTenancy=activeWizardStep===1 && !billingTimeline()?.some(segment=>segment.lease) &&
+      byId('tenantContact').value!=='' && Boolean(masterDateDisplay.get('tenantFrom').value || masterDateDisplay.get('tenantTo').value);
+     if(destination>=2 && (needsMasterData||pendingTenancy) && !saveBillingMasterData(pendingTenancy)){
+      if(!pendingTenancy)showBillingMasterError();
       return false;
      }
      if (destination >= 2 && !validBillingPeriod()) {
@@ -1746,7 +1748,7 @@ Mit freundlichen Grüßen
      return JSON.stringify(['identity-v2',canonical(byId('objectName').value),canonical(byId('reviewUnit').value)]);
     }
     function ocrMasterApproved(){const c=ocrImportAudit?.masterContext;if(!c||c.approval!==ocrMasterSignature())return false;const o=objectByName(byId('objectName').value),u=billingUnitRecord();return (c.approvedObject==='__new__'?!o:o?.id===c.approvedObject)&&(c.approvedUnit==='__new__'?!u:u?.id===c.approvedUnit);}
-    function showOcrMasterAssignment(){
+    function showOcrMasterAssignment(onConfirmed){
      if(ocrMasterApproved()||root.querySelector('[data-ocr-master-assignment]'))return;
      const context=ocrImportAudit?.masterContext;if(!context)return;
      const ownerStore=privateSettlementStore;
@@ -1760,6 +1762,16 @@ Mit freundlichen Grüßen
      objectSelect.setAttribute('aria-label','Objekt');unitSelect.setAttribute('aria-label','Wohnung / Einheit');
      const objectLabel=makeImportEl('label','Objekt','field'),unitLabel=makeImportEl('label','Wohnung / Einheit','field');
      const info=makeImportEl('p','','muted'),error=makeImportEl('p');error.setAttribute('role','status');
+     const newUnitLabel=makeImportEl('label','Bezeichnung der neuen Wohnung','field');
+     const newUnitName=document.createElement('input');
+     newUnitName.type='text';
+     newUnitName.value=byId('reviewUnit').value.trim()||context.fields?.reviewUnit||'';
+     newUnitLabel.append(newUnitName);
+     const refreshNewUnitName=()=>{newUnitLabel.hidden=unitSelect.value!=='__new__';};
+     unitSelect.addEventListener('change',()=>{
+      refreshNewUnitName();
+      if(!newUnitLabel.hidden)newUnitName.focus();
+     });
      const norm=v=>ocrNorm(String(v||'').replace(/^\s*WEG\s+/i,'').replace(/str\.(?=\s|$)/gi,'straße'));
      const f=context.fields||{};
      const matches=o=>Boolean(f.objectName&&norm(o.fields.propertyName)===norm(f.objectName)||f.objectStreet&&norm(o.fields.propertyStreet)===norm(f.objectStreet)&&(!f.objectPostal||!o.fields.propertyPostal||f.objectPostal===o.fields.propertyPostal)&&(!f.objectCity||!o.fields.propertyCity||norm(f.objectCity)===norm(o.fields.propertyCity)));
@@ -1781,6 +1793,7 @@ Mit freundlichen Grüßen
       const matching=units.filter(u=>proposedUnit&&norm(u.name)===norm(proposedUnit));
       if(matching.length===1)unitSelect.value=matching[0].id;
       unitSelect.disabled=!objectSelect.value;
+      refreshNewUnitName();
       info.textContent=(o?'Vorhandenes Objekt: '+o.fields.propertyName+' · '+units.length+' gespeicherte Einheiten.':objectSelect.value==='__new__'?'Neuanlage: '+(byId('objectName').value||'Objektbezeichnung bitte ergänzen')+'.':'Bitte Objekt auswählen.')+' '+(matching.length?'Passende Wohnung gefunden.':'');
      };
      objectSelect.addEventListener('change',refreshUnits);refreshUnits();
@@ -1793,18 +1806,21 @@ Mit freundlichen Grüßen
       const o=savedObjects.find(x=>x.id===objectSelect.value),u=savedUnits.find(x=>x.id===unitSelect.value);
       if(objectSelect.value!=='__new__'&&!o||unitSelect.value!=='__new__'&&(!u||u.objectId!==o?.id)){error.textContent='Zuordnung nicht mehr verfügbar.';return;}
       if(!o&&objectByName(byId('objectName').value)){error.textContent='Objektbezeichnung bereits vorhanden. Bitte vorhandenes Objekt auswählen.';return;}
-      if(o&&unitSelect.value==='__new__'&&savedUnits.some(x=>x.objectId===o.id&&norm(x.name)===norm(byId('reviewUnit').value||f.reviewUnit))){error.textContent='Wohnung bereits vorhanden. Bitte zuordnen.';return;}
+      const name=newUnitName.value.trim();
+      if(!u && !name){error.textContent='Bitte gib die Bezeichnung der neuen Wohnung ein.';newUnitName.focus();return;}
+      if(o&&!u&&savedUnits.some(x=>x.objectId===o.id&&(canonical(x.name)===canonical(name)||norm(x.name)===norm(name)))){error.textContent='Wohnung bereits vorhanden. Bitte zuordnen oder eine andere Bezeichnung eingeben.';newUnitName.focus();return;}
       if(o){const landlord=byId('billingLandlord').value;for(const [source,target] of objectFields)byId(target).value=o.fields[source]||'';byId('billingLandlord').value=o.fields.objectLandlord||landlord;}
       if(u)applyBillingUnitFields(u);
-      else if(!byId('reviewUnit').value&&f.reviewUnit)byId('reviewUnit').value=f.reviewUnit;
+      else byId('reviewUnit').value=name;
       refreshBillingChoices();renderBillingContacts();refreshPositionAllocations();
       context.approval=ocrMasterSignature();
       context.approvedObject=o?.id||'__new__';context.approvedUnit=u?.id||'__new__';
       if(!saveDraft(byId('billingMasterStatus'),'')){delete context.approval;error.textContent='Freigabe konnte nicht gespeichert werden.';return;}
       byId('billingMasterStatus').textContent='Zuordnung bestätigt. Prüfe die Angaben und gehe anschließend weiter.';
       dialog.close();
+      onConfirmed?.();
      });confirm.classList.add('settlement-highlight');
-     actions.append(cancel,confirm);dialog.append(title,intro,detected,objectLabel,unitLabel,info,error,actions);
+     actions.append(cancel,confirm);dialog.append(title,intro,detected,objectLabel,unitLabel,newUnitLabel,info,error,actions);
      dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();
     }
     function applyOcrMasterContext(text,rows){
@@ -4920,8 +4936,8 @@ ${form.elements.fromName.value}`;
     });
     byId('reviewUnit').addEventListener('change',()=>{
      const unit=billingUnitRecord();
-     if(!unit)return;
-     byId('billingUnit').value=unit.id;
+     byId('billingUnit').value=unit?.id||'';
+     if(!unit){renderBillingContacts();refreshPositionAllocations();return;}
      applyBillingUnitFields(unit);
      renderBillingContacts();refreshPositionAllocations();
     });
@@ -5239,6 +5255,10 @@ ${form.elements.fromName.value}`;
     masterAccordionGroups.forEach((group,index) => {
      const button = action('Daten übernehmen', () => {
       billingMasterStatus.textContent = '';
+      if(index===3 && ocrMasterNeedsAssignment()&&!ocrMasterApproved()){
+       showOcrMasterAssignment(()=>button.click());
+       return;
+      }
       if (!masterSave[index]()) {
        if(!masterAccordionGroups.some(candidate=>candidate.open))group.open=true;
        return;
@@ -5683,12 +5703,17 @@ ${form.elements.fromName.value}`;
      if(!u)savedUnits=[...savedUnits,unit];
      else if(saveLease)savedUnits=savedUnits.map(item=>item.id===u.id?{...u,name:unit.name,floor:unit.floor,area:unit.area,objectArea:unit.objectArea,share:unit.share}:item);
      const error=modelError(savedObjects,savedUnits,savedLeases);
+     const masterContext=ocrImportAudit?.masterContext;
+     const previousApproval=masterContext && {
+      approvedObject:masterContext.approvedObject,approvedUnit:masterContext.approvedUnit,approval:masterContext.approval
+     };
+     if(!error&&masterContext)Object.assign(masterContext,{approvedObject:objectId,approvedUnit:unit.id,approval:ocrMasterSignature()});
      if(error||!saveDraft(status,'')){
       [savedObjects,savedUnits,savedLeases]=previous;
+      if(masterContext)Object.assign(masterContext,previousApproval);
       if(error)return fail(error);
       return false;
      }
-     if(ocrImportAudit?.masterContext){const c=ocrImportAudit.masterContext;c.approvedObject=objectId;c.approvedUnit=unit.id;c.approval=ocrMasterSignature();saveDraft(status,'');}
      renderUnits();renderBillingContacts();return true;
     }
     let settlementPayments = {};
