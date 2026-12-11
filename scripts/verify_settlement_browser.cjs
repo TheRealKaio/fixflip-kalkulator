@@ -481,17 +481,19 @@ for(const [width,height] of [[1440,768],[1024,768],[390,740]]){
   const field=name=>dialog.querySelector('[name="'+name+'"]');
   const message=field('message');
   message.value='Lange Nachricht\n'.repeat(100);
-  const footer=dialog.querySelector('.foot-actions').getBoundingClientRect();
   const cc=field('cc'),form=cc.form;
   const outline=getComputedStyle(cc),reach=parseFloat(outline.outlineWidth)+parseFloat(outline.outlineOffset);
   const fieldRect=cc.getBoundingClientRect(),formRect=form.getBoundingClientRect();
   const focusFits=cc.matches(':focus-visible') && reach>0 &&
    fieldRect.left-reach>=formRect.left && fieldRect.right+reach<=formRect.left+form.clientWidth;
-  return {focusFits,scroll:dialog.scrollHeight-dialog.clientHeight+dialog.querySelector("form").scrollHeight-dialog.querySelector("form").clientHeight,cc:field('cc').getBoundingClientRect().bottom,
-   bcc:field('bcc').getBoundingClientRect().top,footer:footer.bottom,messageScroll:message.scrollHeight>message.clientHeight};
+  const style=getComputedStyle(message);
+  const fiveLinesFit=message.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)+1>=5*parseFloat(style.lineHeight);
+  return {focusFits,fiveLinesFit,outerScroll:dialog.scrollHeight-dialog.clientHeight,
+   cc:field('cc').getBoundingClientRect().bottom,bcc:field('bcc').getBoundingClientRect().top,
+   messageScroll:message.scrollHeight>message.clientHeight};
  });
- assert.ok(layout.scroll<=1,JSON.stringify({width,height,...layout}));
- assert.ok(layout.cc<layout.bcc && layout.footer<=height && layout.messageScroll && layout.focusFits,JSON.stringify(layout));
+ assert.ok(layout.outerScroll<=1 && layout.fiveLinesFit,JSON.stringify({width,height,...layout}));
+ assert.ok(layout.cc<layout.bcc && layout.messageScroll && layout.focusFits,JSON.stringify(layout));
 }
 await page.setViewportSize(originalSize);
 await selectedMail.getByRole('button',{name:'Abbrechen',exact:true}).click();
@@ -787,8 +789,17 @@ if (pdfLibPath) {
  const mailOriginalViewport=page.viewportSize();
  for(const [width,height] of [[320,640],[390,844],[844,390],[768,1024],[1440,900]]){
   await page.setViewportSize({width,height});
-  const layout=await mailDialog.evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,overflow:el.scrollWidth-el.clientWidth}));
+  const layout=await mailDialog.evaluate(el=>{
+   const form=el.querySelector('form'),message=form.elements.message;
+   message.scrollIntoView({block:'center'});
+   const field=message.getBoundingClientRect(),body=form.getBoundingClientRect();
+   return {width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,
+    overflow:form.scrollWidth-form.clientWidth,messageFits:field.top>=body.top-1&&field.bottom<=body.bottom+1,
+    formScroll:form.scrollHeight-form.clientHeight};
+  });
   assert.ok(layout.width<=width&&layout.height<=height&&layout.overflow<=1,'Mail dialog must fit '+width+'×'+height);
+  assert.ok(layout.messageFits,'Entire message field must be reachable '+width+'×'+height);
+  if(height<=640)assert.ok(layout.formScroll>0,'Short viewports scroll the form');
  }
  await page.setViewportSize(mailOriginalViewport);
  await mailDialog.getByText('Antwortadresse ändern',{exact:true}).click();
@@ -835,7 +846,7 @@ if (pdfLibPath) {
  assert.equal(await mailDialog.locator('option[value=account]').evaluate(option=>option.disabled),true);
  await mailDialog.locator('[data-mail-connect]').waitFor({state:'hidden'});
  assert.equal(await mailDialog.locator('[data-mail-connect]').isDisabled(),true);
- await mailDialog.getByText('E-Mail-Anbieter noch nicht eingerichtet.',{exact:true}).waitFor();
+ await mailDialog.locator('[data-mail-connection]').waitFor({state:'hidden'});
  await mailDialog.getByRole('button',{name:'Abbrechen'}).click();
  await mailDialog.waitFor({state:'detached'});
  const savedMailSettings=await page.evaluate(()=>{

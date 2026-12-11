@@ -3335,7 +3335,7 @@ Mit freundlichen Grüßen
        <label class="field full">CC<input name="cc" type="email" multiple></label>
        <label class="field full">BCC<input name="bcc" type="email" multiple></label>
        <label class="field full">Betreff<input name="subject" required maxlength="160"></label>
-       <label class="field full settlement-mail-message">Nachricht<textarea name="message" rows="6" required maxlength="8000"></textarea></label>
+       <label class="field full settlement-mail-message">Nachricht<textarea name="message" rows="5" required maxlength="8000"></textarea></label>
        <p class="full" data-mail-attachment></p>
        <div class="foot-actions full"><button type="button" class="btn" data-mail-cancel>Abbrechen</button><button type="submit" class="btn settlement-highlight">Versenden</button></div>
       </form>`;
@@ -3364,7 +3364,6 @@ ${form.elements.fromName.value}`;
      method.value=modes[0]||'';
      if(unavailableModes.includes('account')||modes.includes('account')){
       const connection=form.querySelector('[data-mail-connection]');
-      connection.hidden=false;
       const status=form.querySelector('[data-mail-connection-status]');
       const provider=form.elements.oauthProvider;
       const connect=form.querySelector('[data-mail-connect]');
@@ -3372,7 +3371,8 @@ ${form.elements.fromName.value}`;
       for(const [key,label] of Object.entries(oauth.providers))provider.add(new Option(label,key));
       const refreshConnection=()=>{
        const connected=oauth.connection;
-       status.textContent=settlementMailConnectionStatus(connected,provider.options.length);
+       connection.hidden=!connected&&!provider.options.length;
+       status.textContent=connection.hidden?'':settlementMailConnectionStatus(connected,provider.options.length);
        connect.disabled=!provider.options.length;
        connect.hidden=Boolean(connected)||!provider.options.length;
        provider.closest('label').hidden=Boolean(connected)||!provider.options.length;
@@ -3466,6 +3466,7 @@ ${form.elements.fromName.value}`;
       dialog.addEventListener('close',()=>{dialog.remove();resolve(result);},{once:true});
       root.append(dialog);
       dialog.showModal();
+      form.scrollTop=0;
      });
     }
     async function sendArchivedSettlement(record,redraw) {
@@ -9887,12 +9888,14 @@ ${form.elements.fromName.value}`;
        display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0;overflow:auto;
        margin-inline:calc(-1 * var(--mail-focus-space));padding:var(--mail-focus-space);
       }
-      .settlement-mail-dialog .form-grid > :not(.settlement-mail-message){flex:none}
-      .settlement-mail-dialog .field.settlement-mail-message{display:flex;flex-direction:column;min-height:4em}
-      .settlement-mail-dialog .settlement-mail-message textarea{min-height:0;resize:none;overflow:auto}
+      .settlement-mail-dialog .form-grid > *{flex:none}
       .settlement-mail-dialog .field{display:grid;gap:6px;min-width:0;margin:0}
       .settlement-mail-dialog .field :is(input,select,textarea){box-sizing:border-box;width:100%;min-width:0;max-width:100%}
-      .settlement-mail-dialog textarea{display:block;width:100%;font:inherit;color:inherit;padding:10px 12px;border:1px solid var(--nic-border);border-radius:10px}
+      .settlement-mail-dialog .settlement-mail-message textarea{
+       display:block;font:inherit;line-height:1.5;color:inherit;padding:10px 12px;
+       border:1px solid var(--nic-border);border-radius:10px;
+       min-height:calc(7.5em + 22px);resize:none;overflow:auto
+      }
       .settlement-mail-dialog .mail-verification-fields{display:grid;gap:12px;min-width:0;padding-block-start:12px;justify-items:start}
       .settlement-mail-dialog .mail-verification-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;min-width:0;width:100%}
       .settlement-mail-dialog [data-mail-connection]:not([hidden]){display:grid;gap:12px;min-width:0;justify-items:start}
@@ -9901,7 +9904,7 @@ ${form.elements.fromName.value}`;
       .settlement-mail-dialog [data-mail-verification-status]:empty{display:none}
       .settlement-mail-dialog .btn{box-sizing:border-box;min-height:var(--nic-field-height,46px);margin:0;max-width:100%;min-width:0;white-space:normal;text-align:center;hyphens:auto}
       .import-assignment-dialog.settlement-mail-dialog .foot-actions{
-       position:sticky;bottom:var(--mail-focus-space);gap:8px;background:white;margin:0
+       position:static;gap:8px;margin:0
       }
       .settlement-mail-dialog [hidden]{display:none!important}
       @media(max-width:700px) and (orientation:portrait),(max-width:950px) and (max-height:600px){
