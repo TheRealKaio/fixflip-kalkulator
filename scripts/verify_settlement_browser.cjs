@@ -426,6 +426,33 @@ await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 const automaticArchive = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
 assert.deepEqual(automaticArchive.filter(record => record.report && record.leaseId).map(record => record.leaseId).sort(), ['a','b']);
+for(const [width,height] of [[1440,900],[820,1180],[1180,820],[390,844],[932,430]]){
+ await page.setViewportSize({width,height});
+ const wide=width>height?width>=1024:width>=701;
+ const finish=page.locator('.assistant-finish');
+ assert.equal(await finish.getByText('Schritt 5 von 5 · Prüfen + Senden',{exact:true}).isVisible(),!wide);
+ assert.equal(await finish.getByRole('button',{name:'Zur Abrechnungsübersicht',exact:true}).isVisible(),!wide);
+ if(wide){
+  const archive=page.locator('#settlementArchive');
+  assert.equal(await archive.evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
+  const spacing=await archive.evaluate(el=>el.querySelector('.archive-filter-heading').getBoundingClientRect().top-el.querySelector('.assistant-pair').getBoundingClientRect().bottom);
+  assert.ok(spacing>=44);
+  const title=finish.getByRole('heading',{name:'Abrechnung erstellt und gespeichert'});
+  const metrics=el=>{const box=el.getBoundingClientRect();return [getComputedStyle(el).fontSize,box.x,box.y-el.closest('.page').getBoundingClientRect().top];};
+  const reference=await title.evaluate(el=>{
+   const other=el.getRootNode().getElementById('einheiten');
+   const current=el.closest('.page');
+   const reference=other.querySelector('.page-head h2');
+   current.classList.remove('active');other.classList.add('active');
+   const box=reference.getBoundingClientRect();
+   const result=[getComputedStyle(reference).fontSize,box.x,box.y-other.getBoundingClientRect().top];
+   other.classList.remove('active');current.classList.add('active');
+   return result;
+  });
+  assert.deepEqual(await title.evaluate(metrics),reference);
+ }
+}
+await page.setViewportSize(originalSize);
 const previewPicker=page.getByRole('combobox',{name:'Erstellte Mieterabrechnung auswählen'});
 const previewTenant=page.getByRole('button',{name:'Vorschau Mieter',exact:true});
 assert.equal(await previewPicker.inputValue(),'');

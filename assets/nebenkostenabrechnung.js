@@ -3769,7 +3769,7 @@ ${form.elements.fromName.value}`;
      const tenants=records.filter(r=>r.leaseId).sort((a,b)=>a.periodStart.localeCompare(b.periodStart));
      const owner=records.find(r=>!r.leaseId);
      assistantFinish.append(
-      makeImportEl('p','Schritt 5 von 5 · Prüfen + Senden','mini'),
+      makeImportEl('p','Schritt 5 von 5 · Prüfen + Senden','mini assistant-finish-progress'),
       makeImportEl('h3','Abrechnung erstellt und gespeichert'),
       makeImportEl('p','✓ Stammdaten · Kosten · Vorauszahlungen vollständig','assistant-ok')
      );
@@ -3805,7 +3805,7 @@ ${form.elements.fromName.value}`;
      else if(tenants.length===1)assistantFinish.append(makeImportEl('p',tenants[0].tenantName+' · '+tenantReportPeriod(tenants[0])));
      tiles.append(tenant,landlord);
      const close=action('Zur Abrechnungsübersicht',()=>{assistantRecordIds=[];renderAssistantFinish();});
-     close.className='contact-edit';
+     close.className='contact-edit assistant-finish-return';
      assistantFinish.append(tiles,close);
     }
     byId('abrechnungen').append(archivePanel,archiveDetail);
@@ -10095,6 +10095,12 @@ ${form.elements.fromName.value}`;
       .assistant-pair>.btn{width:100%;min-width:0;min-height:var(--nic-field-height,46px);height:auto;white-space:normal;hyphens:auto;overflow-wrap:break-word}
       .assistant-preview-tile{display:grid;grid-template-rows:28px auto auto;justify-items:center;align-content:center;gap:3px;padding:12px 4px;line-height:1.35}.assistant-preview-tile svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.6}.assistant-preview-tile span{display:block;text-align:center}
       .assistant-finish[hidden]{display:none}.assistant-finish .field select{width:100%;min-width:0}
+      @media (min-width:701px) and (orientation:portrait), (min-width:1024px) and (orientation:landscape){
+        #settlementArchive{margin:0;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent}
+        .assistant-finish{margin-block:0 44px}
+        .assistant-finish > :is(.assistant-finish-progress,.assistant-finish-return){display:none}
+        #settlementArchive .assistant-finish > h3{margin:0 0 3px;color:var(--nic-ink);font-size:var(--nic-h2-font-size,22px);line-height:1.25}
+      }
       #abrechnung .assistant-overview .mini:empty,#assistantDistributionStatus:empty{display:none}
       @media(max-width:700px) and (orientation:portrait){.assistant-overview,.assistant-progress{padding-inline:0;width:100%;box-sizing:border-box}.assistant-pair{gap:6px}.assistant-summary-row{padding-inline:0}}
       .wizard-intro{margin:0 0 16px;font-family:var(--nic-body-font-family,var(--nic-font));font-size:var(--nic-body-font-size,16px);line-height:1.5;hyphens:auto}
