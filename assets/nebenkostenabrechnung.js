@@ -7240,7 +7240,7 @@ ${form.elements.fromName.value}`;
        if(attachment&&target&&attachment.parentElement!==target)target.append(attachment);
       }
      }
-     window.matchMedia('(orientation:landscape) and (max-width:1023px)').addEventListener('change',alignDistributionActions);
+     if(typeof window!=='undefined') window.matchMedia('(orientation:landscape) and (max-width:1023px)').addEventListener('change',alignDistributionActions);
      function renderDistributionSummary(rows, timeline) {
      const positions = yearlyPositions(timeline);
      const activeLease = currentLease(billingUnitRecord()?.id);
