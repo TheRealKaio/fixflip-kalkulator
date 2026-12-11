@@ -83,7 +83,10 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Bestandsauswahl und Erfassung verwenden die
   vorhandenen Kontaktdaten, Objekt- und Einheitenreferenzen. Die Verwalterrolle
   ist optional. Die Kontaktanlage kehrt zur Objektmaske zurück.
-  Bestandslisten und ihre Auswahlschaltflächen sind weiß. Die aufklappbare
+  Bestandslisten und ihre Auswahlschaltflächen sind weiß. Suchfeld und
+  Ergebnisse nutzen die volle Listenbreite, mit Text links und Lupe rechts.
+  Das Suchfeld hat einen dezenten Rahmen und einen sichtbaren Tastaturfokus.
+  Namen und Adressen stehen links, numerische Werte rechts. Die aufklappbare
   Bankverbindung übernimmt die Kartenfarbe. Einheiten haben Platz rechts
   neben den Werten. Hinweise nutzen deutsche Silbentrennung.
 - Jeder Stammdatenbereich verwendet den gelben Standardbutton „Daten

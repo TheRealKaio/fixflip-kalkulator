@@ -4988,6 +4988,7 @@ ${form.elements.fromName.value}`;
      trigger.setAttribute('aria-expanded', 'false');
      const search = document.createElement('input');
      search.type = 'search';
+     search.className = 'billing-master-search';
      search.placeholder = 'Suchen…';
      search.setAttribute('aria-label', placeholder + ' – Bestand durchsuchen');
      const results = document.createElement('div');
@@ -5280,6 +5281,7 @@ ${form.elements.fromName.value}`;
      const display = document.createElement('input');
      display.type = 'text';
      display.id = id+'Display';
+     display.className = 'billing-master-date';
      display.inputMode = 'numeric';
      display.placeholder = id==='tenantTo'?'Optional':'TT.MM.JJJJ';
      display.autocomplete = 'off';
@@ -9394,7 +9396,8 @@ ${form.elements.fromName.value}`;
       #abrechnung .billing-master-group{container-type:inline-size}
       #abrechnung .billing-master-group .billing-master-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
       #abrechnung .billing-master-grid > .full{grid-column:1/-1}
-      #abrechnung .billing-master-group .field input{text-align:right}
+      #abrechnung .billing-master-group .field input{text-align:start}
+      #abrechnung .billing-master-group .field :is(.input-with-unit > input,input[type=number],.billing-master-date){text-align:end}
       #abrechnung .billing-master-group [hidden]{display:none!important}
       #abrechnung .billing-master-group .field label{hyphens:auto;overflow-wrap:break-word}
       #abrechnung .billing-master-bank{border:0;padding:0;background:transparent}
@@ -9407,8 +9410,16 @@ ${form.elements.fromName.value}`;
       #abrechnung .billing-master-trigger::after{content:'⌄';margin-inline-start:auto}
       #abrechnung .billing-master-trigger[aria-expanded="true"]::after{content:'⌃'}
       #abrechnung .billing-master-menu{background:#fff;border:1px solid var(--nic-border);border-radius:12px;padding:8px;margin-top:4px}
+      #abrechnung .billing-master-search{
+        display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;
+        min-block-size:var(--nic-field-height);padding:10px 40px 10px 12px;
+        border:1px solid var(--nic-border);border-radius:10px;
+        background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23596674' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='5.5'/%3E%3Cpath d='m15 15 4 4'/%3E%3C/svg%3E") right 12px center / 20px no-repeat;
+        appearance:none;-webkit-appearance:none;font:inherit;color:var(--nic-ink);text-align:start;
+      }
+      #abrechnung .billing-master-search:focus{border-color:#a9c5e5;outline:2px solid #a9c5e5;outline-offset:1px}
       #abrechnung .billing-master-results{max-block-size:15rem;overflow:auto}
-      #abrechnung .billing-master-choice{display:block;width:100%;text-align:left;padding-block:8px}
+      #abrechnung .billing-master-choice{display:block;width:100%;text-align:start;padding:8px 12px;overflow-wrap:anywhere}
       #abrechnung .billing-master-choice small{display:block}
       #abrechnung .billing-master-link{display:flex;justify-content:space-between;gap:12px;margin:0 0 12px}
       #abrechnung .billing-master-link:not([data-value]),#abrechnung .billing-master-link[data-value=""]{display:none}

@@ -37,6 +37,7 @@ const path=require('node:path');
  assert.equal(await bank.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
  assert.equal(await bank.locator('input').first().isVisible(),true);
  await bankHeading.click();
+ assert.match(await page.locator('#billingLandlordField1').evaluate(el=>getComputedStyle(el).textAlign),/^(start|left)$/);
  await page.locator('#billingLandlordField1').fill('Eva');
  await page.locator('#billingLandlordField2').fill('Test');
  await save(0);
@@ -71,6 +72,7 @@ const path=require('node:path');
  for(const id of ['billingOperatingCosts','billingHeatingCosts','billingUnitArea','billingUnitObjectArea','billingUnitShare']){
   const padding=await page.locator('#'+id).evaluate(el=>parseFloat(getComputedStyle(el).paddingInlineEnd));
   assert.ok(padding>=44,'Space reserved for the unit in '+id);
+  assert.match(await page.locator('#'+id).evaluate(el=>getComputedStyle(el).textAlign),/^(end|right)$/);
  }
  const guide=page.locator('.billing-master-group').nth(3).locator('p').filter({hasText:'Sind die Heizkosten'});
  assert.equal(await guide.evaluate(el=>getComputedStyle(el).hyphens),'auto');
@@ -153,6 +155,7 @@ const path=require('node:path');
   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify(saved));
  },saved);
  await populated.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+ await populated.setViewportSize({width:390,height:844});
  const populatedGroups=populated.locator('.billing-master-group');
  for(const [index,id,query] of [[0,'billingLandlord','Eva Test'],[1,'objectMatch','WEG Beispiel 10'],[2,'tenantContact','Anna Test'],[3,'billingUnit','WE 1']]){
   const group=populatedGroups.nth(index);
@@ -163,11 +166,27 @@ const path=require('node:path');
   assert.equal(await trigger.isVisible(),true,id+' shows its saved records');
   assert.equal(await trigger.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
   await trigger.click();
-  await picker.getByRole('searchbox').fill(query);
+  const search=picker.getByRole('searchbox');
+  const layout=await search.evaluate(input=>{
+   const style=getComputedStyle(input);
+   const results=input.nextElementSibling;
+   return {
+    widthDifference:Math.abs(input.getBoundingClientRect().width-results.getBoundingClientRect().width),
+    align:style.textAlign,
+    border:style.borderInlineStartWidth,
+    image:style.backgroundImage,
+   };
+  });
+  assert.ok(layout.widthDifference<=1,id+' search and results have the same width');
+  assert.match(layout.align,/^(start|left)$/);
+  assert.equal(layout.border,'1px');
+  assert.match(layout.image,/data:image/);
+  await search.fill(query);
   assert.equal(await picker.locator('.billing-master-choice').count(),1);
   assert.match(await picker.locator('.billing-master-choice').first().innerText(),new RegExp(query));
   await picker.getByRole('searchbox').press('Escape');
  }
+ await populated.setViewportSize({width:1180,height:820});
  const object=populated.locator('.billing-master-group').nth(1);
  if(!await object.evaluate(el=>el.open))await object.locator('summary').click();
  const manager=object.locator('.billing-master-picker').last();
