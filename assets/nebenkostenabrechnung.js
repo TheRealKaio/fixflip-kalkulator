@@ -765,6 +765,16 @@ Mit freundlichen Grüßen
     const detailsNavigation=detailsPanel.querySelector('[data-next]').parentElement;
     detailsNavigation.classList.add('billing-master-navigation');
     detailsPanel.append(detailsNavigation);
+    const detailsHeading=detailsPanel.querySelector('.step-heading');
+    const wideStepLayout=window.matchMedia('(min-width:701px) and (orientation:portrait), (min-width:1024px) and (orientation:landscape)');
+    function positionDetailsNavigation(){
+     const focused=detailsNavigation.contains(root.activeElement)?root.activeElement:null;
+     detailsNavigation.classList.toggle('step-heading-actions',wideStepLayout.matches);
+     (wideStepLayout.matches?detailsHeading:detailsPanel).append(detailsNavigation);
+     focused?.focus({preventScroll:true});
+    }
+    wideStepLayout.addEventListener('change',positionDetailsNavigation);
+    positionDetailsNavigation();
     const masterIntro=document.createElement('p');
     masterIntro.className='wizard-intro';
     masterIntro.textContent='Vorhandene Daten übernehmen oder fehlende Angaben ergänzen.';
@@ -10232,6 +10242,21 @@ ${form.elements.fromName.value}`;
           width:100%;max-width:100%;padding-inline:6px;font-size:clamp(11px,3.5vw,14px);
         }
         #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual){font-size:clamp(11px,3.5vw,14px)}
+      }
+      @media (min-width:701px) and (orientation:portrait), (min-width:1024px) and (orientation:landscape){
+        #abrechnung .wizard-panel > .step-heading{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px}
+        #abrechnung .step-heading > h3{grid-column:1/-1;width:100%;margin:0;text-align:start}
+        #abrechnung .step-heading > .step-heading-actions{
+          grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:12px;width:100%;margin:0
+        }
+        #abrechnung .step-heading > [data-next],
+        #abrechnung .step-heading > .step-heading-actions > :is(.back-step,[data-next],#showPreview){
+          box-sizing:border-box;display:flex;align-items:center;width:min(100%,var(--nic-primary-action-width));
+          min-width:0;max-width:100%;min-height:var(--nic-primary-action-height);height:auto;padding:8px 10px;margin:0;
+          font-size:var(--nic-primary-action-font);line-height:1.25;white-space:normal;overflow-wrap:anywhere;hyphens:auto
+        }
+        #abrechnung .step-heading > .step-heading-actions > .back-step{grid-column:1;justify-self:start;justify-content:flex-start;padding-inline-start:0;text-align:start}
+        #abrechnung .step-heading :is([data-next],#showPreview){grid-column:2;justify-self:end;justify-content:center;text-align:center;align-self:stretch}
       }
       :is(#kontakte,#objekte,#einheiten) > .page-head > .actions{flex:none;width:204px;max-width:100%}
       :is(#kontakte,#objekte,#einheiten) > .page-head > .actions > .btn{

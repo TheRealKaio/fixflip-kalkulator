@@ -215,6 +215,35 @@ for (const width of [320,390]) {
 for (const viewport of [{width:320,height:844},{width:390,height:844},{width:690,height:390},{width:844,height:390},{width:932,height:430},{width:820,height:1180},{width:1180,height:820},{width:1440,height:900}]){
  await page.setViewportSize(viewport);
  const vertical=viewport.width<=700&&viewport.height>viewport.width;
+ const wide=viewport.width>viewport.height?viewport.width>=1024:viewport.width>=701;
+ const navInHeader=page.locator('[data-panel="1"] > .step-heading .billing-master-navigation');
+ await navInHeader.waitFor({state:wide?'attached':'detached'});
+ if(wide){
+  const headers=await page.locator('#abrechnung .wizard-panel').evaluateAll(panels=>{
+   const active=panels.find(panel=>panel.classList.contains('active'));
+   active.classList.remove('active');
+   const results=panels.map(panel=>{
+    panel.classList.add('active');
+    const header=panel.querySelector('.step-heading');
+    const actions=header.getBoundingClientRect();
+    const title=header.querySelector('h3').getBoundingClientRect();
+    const next=header.querySelector('[data-next],#showPreview').getBoundingClientRect();
+    const back=header.querySelector('[data-prev]')?.getBoundingClientRect();
+    panel.classList.remove('active');
+    return {titleWidth:title.width,titleX:title.x,titleBottom:title.bottom,left:actions.left,right:actions.right,width:next.width,
+     nextRight:next.right,nextY:next.y,nextHeight:next.height,back:back&&{left:back.left,width:back.width,y:back.y,height:back.height}};
+   });
+   active.classList.add('active');
+   return results;
+  });
+  for(const header of headers){
+   assert.ok(Math.abs(header.titleX-header.left)<=1&&Math.abs(header.titleWidth-headers[0].titleWidth)<=1,JSON.stringify(headers));
+   assert.ok(header.titleBottom<=header.nextY&&Math.abs(header.nextRight-header.right)<=1);
+   assert.ok(Math.abs(header.width-headers[0].width)<=1);
+   if(header.back)assert.ok(Math.abs(header.back.left-header.left)<=1&&Math.abs(header.back.y-header.nextY)<=1&&Math.abs(header.back.width-header.width)<=1&&Math.abs(header.back.height-header.nextHeight)<=1,JSON.stringify(header));
+  }
+ }else assert.equal(await page.locator('[data-panel="1"] > .billing-master-navigation').count(),1);
+
  const steps=await page.locator('.wizard-step').evaluateAll(buttons=>buttons.map(button=>{
   const number=button.querySelector('.wizard-step-number'),title=button.querySelector('.wizard-step-title');
   const box=number.getBoundingClientRect(),pill=title.getBoundingClientRect();
