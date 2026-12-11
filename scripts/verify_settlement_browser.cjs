@@ -59,6 +59,9 @@ await page.addInitScript(()=>{
 });
 await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
 await page.locator('#tenantContact').waitFor({state:'attached'});
+const receiptIntro=page.locator('#abrechnung [data-panel="0"] .wizard-intro');
+assert.match(await receiptIntro.textContent(),/PDF-Belege.*hinzufügen\. Du kannst PDF-Dateien und Handyfotos.*CSV-Dateien hochladen\. Importvorlage: /);
+assert.equal(await receiptIntro.getByRole('link',{name:'Objekt- und Mieterdaten',includeHidden:true}).count(),1);
 await page.evaluate(() => {
  const layout = document.createElement('style');
  layout.id = 'test-admin-layout';
@@ -2082,6 +2085,12 @@ try{
    await recoveryPage.setViewportSize({width,height:900});
    const [button,page]=await Promise.all([send.boundingBox(),pdfPage.boundingBox()]);
    assert.ok(Math.abs(button.x-page.x)<=1&&Math.abs(button.width-page.width)<=1,'Send button aligns with the PDF at '+width+'px');
+   const [close,dialog,shell]=await Promise.all([
+    pdf.getByRole('button',{name:'Schließen',exact:true}).boundingBox(),
+    pdf.boundingBox(),recoveryPage.locator('.shell').boundingBox()
+   ]);
+   assert.ok(dialog.width<=shell.width+1);
+   assert.ok(Math.abs(close.x+close.width-button.x-button.width)<=1&&close.y+close.height<=button.y);
   }
   await send.click();
   const mail=recoveryPage.getByRole('dialog',{name:'Abrechnung per E-Mail versenden',exact:true});
@@ -2091,6 +2100,13 @@ try{
   await pdf.getByRole('button',{name:'Schließen',exact:true}).click();
   assert.equal(await pdf.count(),0);
  }
+ await recoveryPage.evaluate(()=>{window.NICAccess.init=async()=>false;});
+ await recoveryPage.getByRole('button',{name:'Vorschau Mieter',exact:true}).click();
+ await recoveryPage.getByRole('button',{name:'Jetzt senden',exact:true}).click();
+ const previewMail=recoveryPage.getByRole('dialog',{name:'Abrechnung per E-Mail versenden',exact:true});
+ await previewMail.getByText('Dies ist eine Testvorschau.',{exact:false}).waitFor();
+ assert.equal(await previewMail.getByRole('button',{name:'Versenden',exact:true}).isDisabled(),true);
+ await previewMail.getByRole('button',{name:'Abbrechen',exact:true}).click();
 }finally{await recoveryPage.close();}
 assert.deepEqual(pageErrors, []);
 console.log('Browser: gespeicherte Mietdaten, Auswahl gesperrt, Leerstand, getrennte Vorschau, Vorauszahlung Druck/PDF, CSV-Übernahme, PDF-Fehlerfall, Logo-Upload und Layout bei drei Breiten geprüft.');

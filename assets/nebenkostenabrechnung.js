@@ -3227,7 +3227,7 @@ Mit freundlichen Grüßen
      if(redraw)redraw();else if(byId('abrechnungen').classList.contains('active'))renderSettlementList();
     }
     const settlementSending = new Set();
-    function settlementMailDialog(record, recipient, user, pdf, updateReplyAddress, modes, unavailableModes, personalReplyReady, oauth, defaultCc) {
+    function settlementMailDialog(record, recipient, user, pdf, updateReplyAddress, modes, unavailableModes, personalReplyReady, oauth, defaultCc, previewOnly=false) {
      const dialog=document.createElement('dialog');
      dialog.className='card import-assignment-dialog settlement-mail-dialog';
      dialog.setAttribute('aria-labelledby','settlementMailTitle');
@@ -3348,6 +3348,13 @@ ${form.elements.fromName.value}`;
      method.addEventListener('change',refreshMethod);
      refreshMethod();
      dialog.querySelector('[data-mail-attachment]').textContent='PDF-Abrechnung einschließlich archivierter Anlagen · '+mailMB(pdf.size);
+     if(previewOnly){
+      method.closest('label').hidden=true;
+      const notice=document.createElement('p');
+      notice.className='full';
+      notice.textContent='Dies ist eine Testvorschau. Der E-Mail-Versand ist hier deaktiviert.';
+      form.prepend(notice);
+     }
      return new Promise(resolve=>{
       let result=null;
       const status=form.querySelector('[data-mail-verification-status]');
@@ -3388,7 +3395,7 @@ ${form.elements.fromName.value}`;
       dialog.showModal();
      });
     }
-    async function sendArchivedSettlement(record,redraw) {
+    async function sendArchivedSettlement(record,redraw,fromPreview=false) {
      if(!permitSettlement('share'))return;
      if(settlementSending.has(record.id))return;
      const current=settlementArchive.find(item=>item.id===record.id);
@@ -3399,7 +3406,13 @@ ${form.elements.fromName.value}`;
      const store=privateSettlementStore;
      settlementSending.add(record.id);
      try {
-      const mail=window.NICAccess.settlementMail;
+      const access=window.NICAccess;
+      if(fromPreview && access?.init && await access.init()===false){
+       const pdf=await archivedPdf(current);
+       await settlementMailDialog(current,recipient,null,pdf,null,[],[],false,null,false,true);
+       return;
+      }
+      const mail=access.settlementMail;
       const session=await mail.status();
       const user=session.csrf&&session.user?.id?session.user:null;
       const owner=store?.owner||user?.id;
@@ -3609,7 +3622,7 @@ ${form.elements.fromName.value}`;
      header.append(closeArchive);detail.append(header);
      if(direct && record.pdfId && !record.editing && settlementAccess('share')!=='hidden' &&
        (!settlementMailMethodHidden('central') || !settlementMailMethodHidden('account'))){
-      const send=action('Jetzt senden',()=>sendArchivedSettlement(record,renderSettlementList));
+      const send=action('Jetzt senden',()=>sendArchivedSettlement(record,renderSettlementList,true));
       send.classList.add('settlement-highlight','settlement-preview-send');
       detail.append(send);
      }
@@ -6037,7 +6050,7 @@ ${form.elements.fromName.value}`;
     }
     const masterGuide=['ImmoCheck | Importanleitung','Die Musterzeile vor dem Upload überschreiben oder löschen.','Eine Zeile pro Einheit und Mieter; beide Kopfzeilen unverändert lassen.','Objektkennung und Anschrift bei allen Einheiten desselben Objekts identisch angeben.','Einheitenkennung innerhalb des Objekts eindeutig vergeben; Wohnungsnummer als Text belassen.','Vorname, Nachname, Anschrift, Telefon und E-Mail möglichst vollständig erfassen.','Datumsangaben als JJJJ-MM-TT, Mietende bei laufendem Vertrag leer lassen. Beträge in Euro, Flächen in m².'];
     const templateLink=document.createElement('a');templateLink.href='#';templateLink.textContent='Objekt- und Mieterdaten';templateLink.addEventListener('click',event=>{event.preventDefault();downloadWorkbook('ImmoCheck_Objekt_und_Mieterdaten.xlsx',masterHeaders,masterGroups,[['OBJ-001','WEG – Musterstraße','Musterstraße','12','20095','Hamburg',12,840,10000,1965,'WE-001','092','2. OG links',70,70,833,3,0,'MI-001','Herr','Max','Mustermann','040 000000','max.mustermann@example.com','Musterstraße','12','20095','Hamburg','2025-01-01','','2025-01-01',750,150,90,2250,'MUSTER-001','Kaltwasser','Bad','m³']],masterGuide);});
-    const templateIntro=wizardPanels[0].querySelector('.wizard-intro');if(templateIntro){templateIntro.append(document.createTextNode(' Importvorlage: '),templateLink);}
+    const templateIntro=wizardPanels[0].querySelector('.wizard-intro');if(templateIntro){templateIntro.append(document.createTextNode(' Du kannst PDF-Dateien und Handyfotos als JPG/JPEG, PNG oder WebP sowie Excel-Dateien (XLSX) und CSV-Dateien hochladen. Importvorlage: '),templateLink);}
 
     const importPanel=document.createElement('section');importPanel.className='card table-import-panel';importPanel.hidden=true;
     wizardPanels[0].append(importPanel);
@@ -9351,9 +9364,10 @@ ${form.elements.fromName.value}`;
       .settlement-archive-row .archive-link{white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%}
       #tenantSettlementHistory,#contactDocumentList{min-width:0;max-width:100%}
       #contactDocumentList .contact-edit{min-width:0;white-space:normal;overflow-wrap:anywhere}
-      .settlement-direct-preview{--settlement-pdf-preview-width:210mm;width:min(calc(100% - 24px),850px);max-height:calc(100dvh - 24px);overflow:auto}
+      .settlement-archive.settlement-direct-preview{--settlement-pdf-preview-width:210mm;width:min(100cqi,calc(100vw - 24px));max-height:calc(100dvh - 24px);margin:auto;overflow:auto}
       .settlement-preview-send{display:block;width:100%;max-width:var(--settlement-pdf-preview-width);margin:0 auto 12px}
       .archive-preview-heading{justify-content:flex-end}
+      .settlement-direct-preview .archive-preview-heading{width:100%;max-width:var(--settlement-pdf-preview-width);margin-inline:auto}
       .archive-preview-heading .contact-edit{white-space:nowrap;hyphens:none;flex:none;width:auto}
       @media(max-width:700px) and (orientation:portrait){.settlement-archive-row .archive-link{flex-basis:100%}.archive-actions{flex:1 1 100%;max-width:100%;flex-wrap:wrap}}
       .settlement-archive-row .archive-delete{display:inline-flex!important;visibility:visible!important;align-items:center;justify-content:center;flex:0 0 32px;margin-inline-start:auto;color:var(--nic-red);background:transparent;border:0}
