@@ -8519,6 +8519,7 @@ ${form.elements.fromName.value}`;
       button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)){transition:filter .14s ease,box-shadow .14s ease,transform .12s ease}
       button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.wizard-step)):not(:where(.open-object,.settings-logo-remove,.letter-logo-remove,#closePreview,.letter-preview-dialog .entry-heading > button)):enabled:hover{filter:brightness(.94);box-shadow:0 5px 12px rgba(15,23,42,.16)}
       button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)):enabled:active{transform:translateY(2px);filter:brightness(.88);box-shadow:0 1px 2px rgba(15,23,42,.16)}
+      :where(button,select,input,textarea,a,summary,[tabindex]):focus-visible{outline:2px solid var(--nic-green);outline-offset:2px}
       :is(.tab,.contact-edit,.settlement-exit-button,.back-step,.add-rent-period):is(:hover,:focus-visible){color:var(--nic-green)}
       .btn:not(.primary,.settlement-highlight):enabled:hover{background-color:var(--nic-settlement-surface)}
       #abrechnung [data-panel="0"] .actions > .btn:not(.settlement-highlight):enabled:hover:not(:active){filter:none}
@@ -9381,10 +9382,10 @@ ${form.elements.fromName.value}`;
       .letter-template-heading{margin-bottom:12px}
       .letter-template-heading h3{margin:0}
       .letter-preview-button{margin-inline-start:auto;display:grid;place-items:center;min-width:44px;min-height:44px}
-      :is(.letter-preview-button,.letter-preview-dialog .entry-heading > button,#closePreview):is(:focus,:active){outline:none!important;box-shadow:none!important}
-      :is(.letter-preview-button,.letter-preview-dialog .entry-heading > button,#closePreview):focus-visible{outline:none!important;text-decoration:underline;text-underline-offset:4px;color:var(--nic-green)}
+      :is(.letter-preview-button,.letter-preview-dialog .entry-heading > button,.archive-preview-heading > button,#closePreview):is(:focus,:active){outline:none!important;box-shadow:none!important}
+      :is(.letter-preview-button,.letter-preview-dialog .entry-heading > button,.archive-preview-heading > button,#closePreview):focus-visible{outline:none!important;text-decoration:underline;text-underline-offset:4px;color:var(--nic-green)}
       .letter-preview-dialog .entry-heading > button{margin-inline-start:auto;border:0!important;background:transparent!important;box-shadow:none!important;outline:0!important;font-weight:700}
-      .letter-preview-dialog .entry-heading > button:is(:focus,:focus-visible,:active){outline:0!important;box-shadow:none!important;border:0!important;text-decoration:none;color:var(--nic-green)}
+      .letter-preview-dialog .entry-heading > button:is(:focus,:focus-visible,:active){outline:0!important;box-shadow:none!important;border:0!important;color:var(--nic-green)}
       .letter-preview-button svg,.letter-formatting svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6}
       .letter-template-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19em),1fr));gap:8px}
       .letter-template-fields :is(select,button){width:100%;height:44px;min-width:0;font:inherit}
@@ -9402,7 +9403,7 @@ ${form.elements.fromName.value}`;
       .letter-outcome-formatting{margin:0}
       .letter-outcome-formatting select{max-width:100%;min-width:0}
       .letter-outcome-editor{width:100%;min-width:0;min-height:8em;padding:12px;border:1px solid var(--nic-border);border-radius:10px;background:#fff;overflow-wrap:anywhere;white-space:pre-wrap}
-      .letter-outcome-editor:focus{outline:2px solid #a9c5e5;outline-offset:1px}
+      .letter-outcome-editor:focus{outline:2px solid var(--nic-green);outline-offset:1px}
       .letter-outcome-dialog select,.letter-insert-outcome,.letter-preview-outcome{max-width:100%}
       .letter-preview-dialog{height:96dvh}
       .letter-preview-dialog iframe{border:0;width:100%;flex:1;min-height:0;margin-top:12px}
@@ -9415,7 +9416,7 @@ ${form.elements.fromName.value}`;
       .letter-live-frame[hidden],.letter-live-status:empty{display:none}
       .letter-live-open{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:flex-end;padding:8px;border:0;background:transparent;cursor:zoom-in}
       .letter-live-open span{padding:6px 10px;border-radius:8px;background:#fff;color:var(--nic-green);font-weight:700;box-shadow:0 2px 8px rgba(15,23,42,.14)}
-      .letter-live-open:focus-visible{outline:2px solid #a9c5e5;outline-offset:-3px}
+      .letter-live-open:focus-visible{outline:2px solid var(--nic-green);outline-offset:-3px}
       .letter-live-preview p{margin:6px 0}
       @media(max-width:700px){
         .letter-template-layout{gap:12px}
@@ -9710,7 +9711,7 @@ ${form.elements.fromName.value}`;
         background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23596674' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='5.5'/%3E%3Cpath d='m15 15 4 4'/%3E%3C/svg%3E") right 12px center / 20px no-repeat;
         appearance:none;-webkit-appearance:none;font:inherit;color:var(--nic-ink);text-align:start;
       }
-      #abrechnung .billing-master-search:focus{border-color:#a9c5e5;outline:2px solid #a9c5e5;outline-offset:1px}
+      #abrechnung .billing-master-search:focus{border-color:var(--nic-green);outline:2px solid var(--nic-green);outline-offset:1px}
       #abrechnung .billing-master-results{max-block-size:15rem;overflow:auto}
       #abrechnung .billing-master-choice{display:block;width:100%;text-align:start;padding:8px 12px;overflow-wrap:anywhere}
       #abrechnung .billing-master-choice small{display:block}

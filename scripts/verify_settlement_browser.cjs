@@ -460,6 +460,12 @@ assert.equal(await previewTenant.isDisabled(),true);
 await previewPicker.selectOption(automaticArchive.find(record=>record.leaseId==='a').id);
 await previewTenant.click();
 const tenantPdf=page.locator('.settlement-direct-preview[open]');
+const previewClose=tenantPdf.getByRole('button',{name:'Schließen',exact:true});
+assert.equal(await previewClose.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
+await previewClose.press('Tab');
+await page.keyboard.press('Shift+Tab');
+assert.equal(await previewClose.evaluate(el=>getComputedStyle(el).textDecorationLine),'underline');
+
 assert.match(await tenantPdf.getByRole('status').textContent(),/Anna Test · 1 von 2/);
 await tenantPdf.getByRole('button',{name:'Nächster Mieter',exact:true}).click();
 assert.match(await tenantPdf.getByRole('status').textContent(),/Ben Test · 2 von 2/);
