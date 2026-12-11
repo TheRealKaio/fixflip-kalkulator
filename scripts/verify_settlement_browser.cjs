@@ -286,10 +286,17 @@ for(const width of [1280,820,390]){
  await page.setViewportSize({width,height:844});
  assert.equal(await attachmentButtons.first().isVisible(),true);
  assert.equal(await attachmentButtons.last().isVisible(),true);
- const row=attachmentButtons.first().locator('xpath=../..');
+ const row=attachmentButtons.first().locator('xpath=ancestor::tr');
  const sizes=await row.evaluate(el=>[...el.querySelectorAll('.distribution-payment-editor button,.distribution-attachment-button')].map(button=>button.getBoundingClientRect().width));
  assert.ok(sizes.length===2&&Math.abs(sizes[0]-sizes[1])<=1,'Equal action widths: '+sizes);
 }
+await page.setViewportSize({width:932,height:430});
+for(const button of await attachmentButtons.all()){
+ const row=button.locator('xpath=ancestor::tr');
+ const [apply,attach]=await Promise.all([row.locator('.distribution-payment-editor button').first().boundingBox(),button.boundingBox()]);
+ assert.ok(apply&&attach&&Math.abs(apply.y-attach.y)<=1&&Math.abs(apply.width-attach.width)<=1,'Landscape actions share a line and width');
+}
+assert.equal(await page.locator('#billingOperatingCosts,#billingHeatingCosts').count(),0);
 await page.setViewportSize(originalSize);
 await page.getByRole('button',{name:'Anlagen hinzufügen für Anna Test',exact:true}).click();
 const attachments = page.getByRole('dialog');

@@ -108,6 +108,14 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   zu einem vorhandenen Mieterkontakt oder zur Erfassung von Anschrift und
   Mietverhältnis. Gespeicherte Zeiträume derselben Wohnung werden erneut
   berechnet. Überschneidungen werden beim Speichern geprüft.
+  Redundante monatliche Betriebs- und Heizkostenfelder in den Abrechnungsstammdaten entfallen.
+  Mietkonditionen bleiben getrennt im Mietverhältnis; der Assistent überschreibt sie nicht.
+  Abrechnungsperiode standardmäßig 01.01.–31.12. des gewählten Jahres.
+  Kalendertage als Standard für geeignete Wohnungsbeträge; ungeklärte Heiz-/Warmwasserbeträge
+  bleiben prüfpflichtig. Gradtagszahlen nur für geeignete reine Heizkosten.
+  Individuelle Zuordnung und Zwischenablesungen bleiben erhalten. Dropdowns hellblau.
+  Im mobilen Querformat stehen Übernehmen und + Anlage gleich breit auf einer
+  Linie unter dem Betragsfeld, im Hochformat bleibt die bisherige Darstellung.
   Stammdaten, Positionen, Vorauszahlungen und Vorschau wachsen im
   Dokumentfluss. Der gemeinsame Footer rückt mit.
 - Der Abgleich der Zwischen- und Endsummen startet beim Öffnen von „Positionen“ auf allen Geräten geschlossen. Der Import füllt die Werte und lässt den Bereich geschlossen.
