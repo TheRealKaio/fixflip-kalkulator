@@ -1764,9 +1764,10 @@ Mit freundlichen Grüßen
      const matches=o=>Boolean(f.objectName&&norm(o.fields.propertyName)===norm(f.objectName)||f.objectStreet&&norm(o.fields.propertyStreet)===norm(f.objectStreet)&&(!f.objectPostal||!o.fields.propertyPostal||f.objectPostal===o.fields.propertyPostal)&&(!f.objectCity||!o.fields.propertyCity||norm(f.objectCity)===norm(o.fields.propertyCity)));
      objectSelect.add(new Option('Bitte auswählen',''));
      for(const o of savedObjects)objectSelect.add(new Option((matches(o)?'Möglicher Treffer: ':'')+[o.fields.propertyName,o.fields.propertyStreet,o.fields.propertyPostal,o.fields.propertyCity].filter(Boolean).join(' · '),o.id));
-     objectSelect.add(new Option('Neues Objekt anlegen','__new__'));
+     const currentName=byId('objectName').value.trim();
+     const currentObject=objectByName(currentName);
+     objectSelect.add(new Option(currentName&&!currentObject?'Neues Objekt anlegen: '+currentName:'Neues Objekt anlegen','__new__'));
      const candidates=savedObjects.filter(matches);
-     const currentObject=objectByName(byId('objectName').value);
      if(currentObject)objectSelect.value=currentObject.id;
      else if(candidates.length===1)objectSelect.value=candidates[0].id;
      const refreshUnits=()=>{
@@ -2042,6 +2043,7 @@ Mit freundlichen Grüßen
      for(const id of ['objectName','objectStreet','objectPostal','objectCity','billingObjectArea','billingObjectUnits','billingObjectShare','billingBuildYear','billingObjectLandlord','billingObjectManager','billingOperatingCosts','billingHeatingCosts','objectMatch','reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare','billingUnit','tenantContact','billingUnitTenant','billingLandlord','wizardYear','wizardFrom','wizardTo','tenantFrom','tenantTo']){const field=byId(id);field.value='';delete field.dataset.userEdited;}
      for(const fields of Object.values(balanceFields))for(const {input} of fields)input.value='';
      clearBillingLeaseFields();
+     for(const id of ['wizardFrom','wizardTo']) masterDateDisplay.get(id).setCustomValidity('');
      for(const form of contactMasterForms.values()){
       form.loaded=null;
       for(const input of form.inputs.values())input.value='';
@@ -4903,6 +4905,7 @@ ${form.elements.fromName.value}`;
       field.value='';
       delete field.dataset.leaseId;
       delete field.dataset.leaseUnit;
+      masterDateDisplay.get(id).setCustomValidity('');
      }
      for(const id of ['billingOperatingCosts','billingHeatingCosts'])byId(id).value='0,00';
     }
@@ -4915,6 +4918,7 @@ ${form.elements.fromName.value}`;
       if (segment) byId('tenantContact').value = String(segment.lease.tenantId);
       byId('tenantFrom').value = segment?.lease.start || '';
       byId('tenantTo').value = segment?.lease.end || '';
+      for(const id of ['tenantFrom','tenantTo'])masterDateDisplay.get(id).setCustomValidity('');
       byId('tenantFrom').dataset.leaseId = segment?.lease.id || '';
       byId('tenantFrom').dataset.leaseUnit = billingUnitRecord()?.id || '';
       const period=segment?.lease.periods?.filter(p=>p.validFrom<=segmentDate(segment.start)).sort((a,b)=>b.validFrom.localeCompare(a.validFrom))[0];
@@ -4928,7 +4932,7 @@ ${form.elements.fromName.value}`;
      objectLink?.setAttribute('data-value',byId('objectName').value);
      byId('billingUnitTenant').value = byId('tenantContact').value;
      const vacancy=byId('assistantVacancy');if(vacancy){const explicit=!!billingUnitRecord()&&confirmedVacancy===vacancyKey();vacancy.hidden=!explicit&&(timeline!==null||!validBillingPeriod());vacancy.textContent=explicit?'Leerstand rückgängig machen':'Gesamter Zeitraum: Leerstand';}
-     const linkTenant=byId('billingLinkTenant');if(linkTenant)linkTenant.hidden=timeline!==null||byId('tenantContact').value==='';
+     const linkTenant=byId('billingLinkTenant');if(linkTenant)linkTenant.hidden=timeline!==null||!masterRecords.tenantContact().length;
      byId('billingTenancySummary').textContent = timeline
       ? timeline.map(segmentLabel).join(' | ') || 'Abrechnungszeitraum prüfen.'
       : '';
@@ -4970,17 +4974,7 @@ ${form.elements.fromName.value}`;
      const select = byId(id);
      const wrapper = document.createElement('div');
      wrapper.className = 'billing-master-picker';
-     const trigger = action(placeholder, () => {
-      const opening = menu.hidden;
-      close();
-      if (opening) {
-       menu.hidden = false;
-       trigger.setAttribute('aria-expanded', 'true');
-       search.value = '';
-       showMatches();
-       search.focus();
-      }
-     });
+     const trigger = action(placeholder, () => menu.hidden ? open() : close());
      trigger.classList.add('billing-master-trigger');
      const menu = document.createElement('div');
      menu.className = 'billing-master-menu';
@@ -4993,6 +4987,14 @@ ${form.elements.fromName.value}`;
      search.setAttribute('aria-label', placeholder + ' – Bestand durchsuchen');
      const results = document.createElement('div');
      results.className = 'billing-master-results';
+     function open() {
+      if (trigger.hidden) return;
+      menu.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      search.value = '';
+      showMatches();
+      search.focus();
+     }
      function close() {
       menu.hidden = true;
       trigger.setAttribute('aria-expanded', 'false');
@@ -5059,7 +5061,7 @@ ${form.elements.fromName.value}`;
      select.hidden = true;
      const label = fieldLabel(id);
      if (label) label.hidden = true;
-     masterPickers.set(id, {refresh, focus: () => (trigger.hidden ? add : trigger)?.focus()});
+     masterPickers.set(id, {refresh, open, focus: () => (trigger.hidden ? add : trigger)?.focus()});
      refresh();
     }
     const contactMasterForms = new Map();
@@ -5177,7 +5179,12 @@ ${form.elements.fromName.value}`;
       renderMasterOverview();
      });
     }
-    const linkTenant=action('Mieter der Wohnung zuordnen',()=>{const id=byId('tenantContact').value;if(id==='')return;if(!billingUnitRecord()&&!saveBillingMasterData()){showBillingMasterError();return;}editContactLease(Number(id),null,true);});linkTenant.id='billingLinkTenant';linkTenant.hidden=true;byId('tenantContact').parentElement.after(linkTenant);
+    const linkTenant=action('Mieter der Wohnung zuordnen',()=>{
+     masterAccordionGroups[2].open=true;
+     masterPickers.get('tenantContact').open();
+    });
+    linkTenant.id='billingLinkTenant';
+    linkTenant.hidden=true;
     const billingMasterStatus = byId('billingMasterStatus');
     const masterSave = [
      () => takeBillingContact('billingLandlord'),
@@ -5268,7 +5275,7 @@ ${form.elements.fromName.value}`;
     const masterDateDisplay = new Map();
     function syncMasterDateDisplays() {
      for (const [id, input] of masterDateDisplay) {
-      if (root.activeElement === input && input.value && !Number.isFinite(dateDay(byId(id).value))) continue;
+      if (input.validity.customError && !byId(id).value) continue;
       input.setCustomValidity('');
       input.value = byId(id).value.split('-').reverse().join('.');
      }
@@ -5283,16 +5290,19 @@ ${form.elements.fromName.value}`;
      display.id = id+'Display';
      display.className = 'billing-master-date';
      display.inputMode = 'numeric';
-     display.placeholder = id==='tenantTo'?'Optional':'TT.MM.JJJJ';
+     display.placeholder = 'TT.MM.JJJJ';
      display.autocomplete = 'off';
      fieldLabel(id).htmlFor = display.id;
      canonicalDate.hidden = true;
      canonicalDate.after(display);
      masterDateDisplay.set(id, display);
      display.addEventListener('input', () => {
-      const digits=display.value.replace(/\D/g,'').slice(0,8);
-      display.value=[digits.slice(0,2),digits.slice(2,4),digits.slice(4)].filter(Boolean).join('.');
-      const iso=importDate(display.value);
+      const raw=display.value.trim();
+      const digits=raw.replace(/\D/g,'').slice(0,8);
+      const formatted=[digits.slice(0,2),digits.slice(2,4),digits.slice(4)].filter(Boolean).join('.');
+      const iso=/^(?:\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.\d{4})$/.test(raw)
+       ? importDate(raw) : digits.length===8 ? importDate(formatted) : '';
+      display.value=iso ? iso.split('-').reverse().join('.') : formatted;
       canonicalDate.value=iso;
       display.setCustomValidity(!display.value||iso?'':'Bitte ein gültiges Datum als TT.MM.JJJJ eingeben.');
       canonicalDate.dispatchEvent(new Event('input',{bubbles:true}));
@@ -5602,9 +5612,10 @@ ${form.elements.fromName.value}`;
       const leaseId=byId('tenantFrom').dataset.leaseId;
       const existing=savedLeases.find(lease=>lease.id===leaseId&&lease.unitId===unit.id&&lease.tenantId===tenant);
       const hasLeases=savedLeases.some(lease=>lease.unitId===unit.id);
+      if(tenant!=='' && !masterDateDisplay.get('tenantTo').checkValidity())return billingMasterError('tenantTo','Bitte ein gültiges Mietende als TT.MM.JJJJ eingeben oder das Feld leer lassen.');
       if(tenant!=='' && (start || end || !hasLeases)){
        if(!Number.isFinite(dateDay(start)))return billingMasterError('tenantFrom','Bitte einen gültigen Mietbeginn eingeben.');
-       if(!masterDateDisplay.get('tenantTo').checkValidity() || end && (!Number.isFinite(dateDay(end)) || end<start))return billingMasterError('tenantTo','Mietende muss am oder nach dem Mietbeginn liegen.');
+       if(end && (!Number.isFinite(dateDay(end)) || end<start))return billingMasterError('tenantTo','Mietende muss am oder nach dem Mietbeginn liegen.');
        const operatingCosts=masterDecimal(byId('billingOperatingCosts').value)||0;
        const heatingCosts=masterDecimal(byId('billingHeatingCosts').value)||0;
        const periods=existing?.periods||[];

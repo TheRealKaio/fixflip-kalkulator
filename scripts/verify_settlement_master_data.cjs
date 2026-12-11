@@ -66,7 +66,25 @@ const path=require('node:path');
  assert.equal((await draft()).leases.length,0);
  assert.match((await open())[0],/Wohnung/);
  await page.locator('#reviewUnit').fill('WE 1');
- await page.locator('#tenantFromDisplay').fill('01.02.2025');
+ await page.locator('#billingLinkTenant').click();
+ assert.match((await open())[0],/Mieter/);
+ const tenantSearch=groups.nth(2).getByRole('searchbox');
+ assert.equal(await tenantSearch.evaluate(el=>el.getRootNode().activeElement===el),true);
+ await groups.nth(2).getByRole('button',{name:'Anna Test',exact:true}).last().click();
+ await groups.nth(3).locator(':scope > summary').click();
+ const start=page.locator('#tenantFromDisplay'),end=page.locator('#tenantToDisplay');
+ for(const field of [start,end]){
+  assert.equal(await field.getAttribute('placeholder'),'TT.MM.JJJJ');
+  assert.match(await field.evaluate(el=>getComputedStyle(el).textAlign),/^(end|right)$/);
+ }
+ await start.fill('01022025');
+ assert.equal(await start.inputValue(),'01.02.2025');
+ assert.equal(await page.locator('#tenantFrom').inputValue(),'2025-02-01');
+ await end.fill('31.02.2025');
+ assert.equal(await end.evaluate(el=>el.checkValidity()),false);
+ await end.fill('2025-12-31');
+ assert.equal(await end.inputValue(),'31.12.2025');
+ await end.clear();
  await page.locator('#billingOperatingCosts').fill('150');
  await page.locator('#billingHeatingCosts').fill('90');
  for(const id of ['billingOperatingCosts','billingHeatingCosts','billingUnitArea','billingUnitObjectArea','billingUnitShare']){

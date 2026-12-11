@@ -93,7 +93,11 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   übernehmen“. Der Wechsel zu den Positionen prüft den vollständigen
   Abrechnungskontext. Bei Fehlern öffnet sich die betroffene Maske. Im schmalen
   Hochformat stehen die Eingaben untereinander. Bei ausreichender Breite stehen
-  zusammengehörige Felder nebeneinander. Datumsfelder zeigen TT.MM.JJJJ.
+  zusammengehörige Felder nebeneinander. Datumsfelder zeigen TT.MM.JJJJ
+  rechtsbündig, auch beim optionalen Mietende. Die Mieterauswahl aus der
+  Wohnung öffnet die Suche im Mieterbestand. Bei der Importzuordnung stehen
+  gespeicherte Objekte zur Auswahl. Die Neuanlage zeigt die Objektbezeichnung
+  aus der aktuellen Erfassung.
   Stammdaten, Positionen, Vorauszahlungen und Vorschau wachsen im
   Dokumentfluss. Der gemeinsame Footer rückt mit.
 - Unter „Positionen“ ist unter jedem prüfbaren Eingabefeld ein gleich hoher Platz für „Geprüft“ reserviert. Ein- und Ausblenden sowie Bestätigen ändern weder Zeilenhöhe noch Feldposition. Beim Wechsel zu „Verteilung“ oder einem späteren Schritt bleibt der Hinweis auch bei Rückkehr und Fokus unsichtbar; offene Prüfmarkierungen (rote Umrandung) bleiben erhalten.
