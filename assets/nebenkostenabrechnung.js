@@ -7232,16 +7232,7 @@ ${form.elements.fromName.value}`;
      if(difference===null)balance.textContent='Offen';else setDistributionBalance(balance,germanMoney(Math.abs(difference)/100),difference>0?'Nachzahlung':difference<0?'Guthaben':'');
      renderDistributionAttachment(row.insertCell(),null);
     }
-    function alignDistributionActions(){
-      const landscape=window.matchMedia('(orientation:landscape) and (max-width:1023px)').matches;
-      for(const row of root.querySelectorAll('.distribution-summary tbody tr')){
-       const attachment=row.querySelector('.distribution-attachment-button');
-       const target=landscape?row.querySelector('.distribution-payment-editor'):row.querySelector('.distribution-attachment-cell');
-       if(attachment&&target&&attachment.parentElement!==target)target.append(attachment);
-      }
-     }
-     if(typeof window!=='undefined') window.matchMedia('(orientation:landscape) and (max-width:1023px)').addEventListener('change',alignDistributionActions);
-     function renderDistributionSummary(rows, timeline) {
+    function renderDistributionSummary(rows, timeline) {
      const positions = yearlyPositions(timeline);
      const activeLease = currentLease(billingUnitRecord()?.id);
      const formatDate = day => segmentDate(day).split('-').reverse().join('.');
@@ -7275,7 +7266,7 @@ ${form.elements.fromName.value}`;
       else payment.textContent = germanMoney(0);
       updateBalance();
      }
-     alignDistributionActions();
+
     }
     function renderPaymentEditor(cell, lease, start, end, updateBalance,attachmentStatus) {
      const paymentRow = cell.parentElement;
@@ -7325,6 +7316,10 @@ ${form.elements.fromName.value}`;
      button.setAttribute('aria-label', 'Vorauszahlung für ' + tenantLabel(lease.tenantId) + ' übernehmen');
      const amountField=document.createElement('span');amountField.className='distribution-amount-field';amountField.append(input);
      editor.append(amountField, button);
+     const landscapeAttachment=action('+ Anlage',()=>openHeatingDialog(lease,attachmentStatus));
+     landscapeAttachment.classList.add('settlement-highlight','distribution-pano-attachment');
+     landscapeAttachment.setAttribute('aria-label','Anlagen hinzufügen für '+tenantLabel(lease.tenantId));
+     editor.append(landscapeAttachment);
      cell.append(editor);
      messageCell.append(status, warning);if(attachmentStatus)messageCell.append(attachmentStatus);
      check();
@@ -9971,6 +9966,8 @@ ${form.elements.fromName.value}`;
          #timeDistribution .distribution-payment-editor .btn{width:100%;min-width:0;max-width:100%;height:var(--nic-field-height);min-height:var(--nic-field-height);padding-inline:3px;font-size:var(--nic-subtext-font-size,14px)}
        }
        .distribution-summary + fieldset{margin-block-start:16px}
+       #timeDistribution .distribution-pano-attachment{display:none}
+       @media (orientation:landscape) and (max-width:1023px){#timeDistribution .distribution-pano-attachment{display:inline-flex}}
       @container (max-width:520px){
         .distribution-summary th,.distribution-summary td{padding-inline:3px}
       }
