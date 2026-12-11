@@ -306,6 +306,12 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  assert.deepEqual(Array.from(split({hyphenateSync:correct},word)),['Gesamt','kosten']);
  assert.deepEqual(Array.from(split({default:{hyphenateSync:correct}},word)),['Gesamt','kosten']);
  console.log('German hyphenation: named/default exports, missing library and invalid results safely handled.');
+ const wrap=vm.runInNewContext(section('  function germanSyllables(', '  const pdfMm')+';wrapGermanPdfText');
+ const fits=value=>value.length<=21;
+ assert.deepEqual(Array.from(wrap('Warmwasseraufbereitung',fits,null)),['Warmwasseraufberei-','tung']);
+ assert.deepEqual(Array.from(wrap('Heizung Entlüftung',value=>value.length<=10,{hyphenateSync:word=>word==='Entlüftung'?'Ent\u00adlüf\u00adtung':word})),['Heizung','Entlüftung']);
+ assert.deepEqual(Array.from(wrap('Abrechnung',value=>value.length<=10,{hyphenateSync:()=> 'Abrechnun\u00adg'})),['Abrechnung']);
+ assert.deepEqual(Array.from(wrap('Leerstand\n\nEigentümer',fits,null)),['Leerstand','','Eigentümer']);
 }
 
 // Confirm reset before clearing visible fields; restore draft/payment state on failure.

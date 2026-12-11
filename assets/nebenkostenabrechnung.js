@@ -267,7 +267,7 @@ Mit freundlichen Grüßen
   const settlementReportWidths = [23, 12, 13, 15, 13, 11, 13];
   const pdfMargins = Object.freeze({horizontal:10, vertical:12});
   const settlementLetterMargins = Object.freeze({left:25, right:20, top:25, bottom:20});
-  const settlementPdfLayoutVersion = 6;
+  const settlementPdfLayoutVersion = 7;
   const settlementDistributionSpacing = Object.freeze({headingGap:2, rowGap:1, sectionGap:4});
   function germanSyllables(module,word){
     const api=typeof module?.hyphenateSync==='function'?module:module?.default;
@@ -286,8 +286,38 @@ Mit freundlichen Grüßen
    Hinweis:['Hin','weis'],
    Schlüssel:['Schlüs','sel'],
    Anteil:['An','teil'],
-   Betrag:['Be','trag']
+   Betrag:['Be','trag'],
+   Warmwasseraufbereitung:['Warm','was','ser','auf','be','rei','tung']
   });
+  function germanBreakPoints(module,word){
+    const fromDictionary=germanSyllables(module,word);
+    const parts=fromDictionary.length===1&&Object.hasOwn(settlementHeadingParts,word)?settlementHeadingParts[word]:fromDictionary;
+    let offset=0;
+    return parts.slice(0,-1).map(part=>offset+=part.length).filter(point=>
+      word.slice(0,point).replace(/[^\p{L}\p{N}]/gu,'').length>=2 &&
+      word.slice(point).replace(/[^\p{L}\p{N}]/gu,'').length>=2).reverse();
+  }
+  function wrapGermanPdfText(text,fits,hyphenation){
+    const lines=[];
+    for(const paragraph of String(text).replace(/\r\n?/g,'\n').split('\n')){
+      let line='';
+      for(let word of paragraph.trim().split(/\s+/).filter(Boolean)){
+        while(!fits(line?line+' '+word:word)){
+          const prefix=line?line+' ':'';
+          const point=germanBreakPoints(hyphenation,word).find(index=>fits(prefix+word.slice(0,index)+'-'));
+          if(point){
+            lines.push(prefix+word.slice(0,point)+'-');
+            word=word.slice(point);
+            line='';
+          }else if(line){lines.push(line);line='';}
+          else break;
+        }
+        line=line?line+' '+word:word;
+      }
+      lines.push(line);
+    }
+    return lines;
+  }
   const pdfMm = value => value * 72 / 25.4;
   const settlementReportCss = `
    .settlement-report { font: var(--nic-subtext-font-size,14px)/1.35 var(--nic-body-font-family,Arial,sans-serif); }
@@ -7700,8 +7730,7 @@ ${form.elements.fromName.value}`;
      const letter = statement.letter;
      const [{PDFDocument, StandardFonts, rgb}, records, german] = await Promise.all([
       loadSettlementPdfLibrary(), statement.report ? (attachmentOverride ?? heatingRecords()) : [],
-      letter.some(([, , , format]) => format === 'formatted')
-       ? import('https://cdn.jsdelivr.net/npm/hyphen@1.10.6/de-1996/+esm').catch(() => null) : null
+      import('https://cdn.jsdelivr.net/npm/hyphen@1.10.6/de-1996/+esm').catch(() => null)
      ]);
      const pdf = await PDFDocument.create();
      pdf.setTitle(title);
@@ -7719,57 +7748,27 @@ ${form.elements.fromName.value}`;
        if (char === '\n') return char;
        try { face.encodeText(char); return char; } catch { return '?'; }
       }).join('');
-      const lines = [];
-      for (let paragraph of supported.split('\n')) {
-       do {
-        let count = paragraph.length;
-        while (count > 1 && face.widthOfTextAtSize(paragraph.slice(0, count), size) > width) count--;
-        if (count < paragraph.length) {
-         const split = paragraph.lastIndexOf(' ', count - 1);
-         if (split > 0) count = split;
-        }
-        lines.push(paragraph.slice(0, count));
-        paragraph = paragraph.slice(count).trimStart();
-       } while (paragraph);
-      }
-      return lines;
+      return wrapGermanPdfText(supported,value=>face.widthOfTextAtSize(value,size)<=width,german);
+     }
+     function fittedSize(text,size,face,width){
+      const measured=face.widthOfTextAtSize(text,size);
+      return measured>width?size*width/measured:size;
      }
      // Reports retain the compact margins; letters have their own asymmetric text area.
      const letterLeft=pdfMm(settlementLetterMargins.left), letterRight=pdfMm(settlementLetterMargins.right);
      const letterTop=pdfMm(settlementLetterMargins.top), letterBottom=pdfMm(settlementLetterMargins.bottom);
      const letterMargin = pdfMm(pdfMargins.horizontal);
-     function wrapHeading(text,size,face,width){
-      const lines=[];
-      let current='';
-      const fits=value=>face.widthOfTextAtSize(value,size)<=width;
-      for(let word of String(text).trim().split(/\s+/)){
-       if(!word)continue;
-       if(fits(current?current+' '+word:word)){current=current?current+' '+word:word;continue;}
-       if(current){lines.push(current);current='';}
-       const parts=settlementHeadingParts[word];
-       if(!parts||fits(word)){current=word;continue;}
-       let rest=[...parts];
-       while(rest.length>1&&!fits(rest.join(''))){
-        let n=rest.length-1;
-        while(n>0&&!fits(rest.slice(0,n).join('')+'-'))n--;
-        if(!n)break;
-        lines.push(rest.splice(0,n).join('')+'-');
-       }
-       current=rest.join('');
-      }
-      if(current||!lines.length)lines.push(current);
-      return lines;
-     }
      const verticalMargin = pdfMm(pdfMargins.vertical);
      const reportWidth = 595.28 - 2 * letterMargin;
      const reportRight = 595.28 - letterMargin;
      function line(text, size = 10, face = font, margin = letterMargin, color) {
-      for (const value of wrap(text, size, face, page.getWidth() - margin - (drawingLetter?letterRight:margin))) {
+      const width=page.getWidth() - margin - (drawingLetter?letterRight:margin);
+      for (const value of wrap(text,size,face,width)) {
        if (y < (drawingLetter?letterBottom:reportBottom) + size) {
         newPage();
         y = page.getHeight() - (drawingLetter?letterTop:verticalMargin) - size;
        }
-       if (value) page.drawText(value, {x:margin, y, size, font:face, color});
+       if (value) page.drawText(value, {x:margin, y, size:fittedSize(value,size,face,width), font:face, color});
        y -= size + 4;
       }
      }
@@ -7786,7 +7785,7 @@ ${form.elements.fromName.value}`;
        return [...row.cells].map(cell => {
         const width = widths.slice(index, index + cell.colSpan).reduce((total, value) => total + value, 0);
         index += cell.colSpan;
-        return {width, lines:(cell.matches('th')?wrapHeading:wrap)(cell.textContent, size, face, width - padding * 2), right:cell.classList.contains('num')};
+        return {width, lines:wrap(cell.textContent, size, face, width - padding * 2), right:cell.classList.contains('num')};
        });
       };
       const heading = prepare(table.tHead.rows[0], heavy);
@@ -7804,8 +7803,9 @@ ${form.elements.fromName.value}`;
         for (const {width, lines, right} of cells) {
          lines.slice(first, end).forEach((value, n) => {
           if (!value) return;
-          const offset = right ? width - padding - face.widthOfTextAtSize(value, size) : padding;
-          page.drawText(value, {x:x + offset, y:y - padding - size - n * leading, size, font:face});
+          const fitted=fittedSize(value,size,face,width-2*padding);
+          const offset = right ? width - padding - face.widthOfTextAtSize(value,fitted) : padding;
+          page.drawText(value, {x:x + offset, y:y - padding - size - n * leading, size:fitted, font:face});
          });
          x += width;
         }
@@ -7859,7 +7859,7 @@ ${form.elements.fromName.value}`;
         const baselineOffset = distribution ? regular.heightAtSize(subtext,{descender:false}) : 0;
         if (y - height < reportBottom) newPage();
         row.forEach((lines, column) => lines.forEach((value, n) => {
-         if (value) page.drawText(value, {x:letterMargin + column * width, y:y - baselineOffset - n * leading, size:subtext, font:regular});
+         if (value) page.drawText(value, {x:letterMargin + column * width, y:y - baselineOffset - n * leading, size:fittedSize(value,subtext,regular,width-8), font:regular});
         }));
         y -= height + (distribution ? pdfMm(i + cols >= fields.length ? settlementDistributionSpacing.sectionGap : settlementDistributionSpacing.rowGap) : 4);
        }
@@ -7880,7 +7880,7 @@ ${form.elements.fromName.value}`;
        reportBottom=footerTop+pdfMm(5);
        reportFooter=target=>{
         target.drawLine({start:{x:letterMargin,y:footerTop},end:{x:reportRight,y:footerTop},thickness:.5,color:rgb(.8,.83,.82)});
-        footerLines.forEach((value,i)=>target.drawText(value,{x:letterMargin,y:footerTop-pdfMm(2)-footerSize-i*footerLeading,size:footerSize,font:regular}));
+        footerLines.forEach((value,i)=>target.drawText(value,{x:letterMargin,y:footerTop-pdfMm(2)-footerSize-i*footerLeading,size:fittedSize(value,footerSize,regular,reportWidth),font:regular}));
        };
        reportFooter(page);
       }
@@ -7897,12 +7897,12 @@ ${form.elements.fromName.value}`;
         const next=element.nextElementSibling;
         if(next?.matches('table')){
          const widths=settlementReportWidths.map(p=>reportWidth*p/100);
-         const rowHeight=(row,face)=>Math.max(...[...row.cells].map((cell,i)=>(cell.matches('th')?wrapHeading:wrap)(cell.textContent,hint,face,Math.max(1,widths[i]-pdfMm(2))).length))*hint*1.2+pdfMm(2);
+         const rowHeight=(row,face)=>Math.max(...[...row.cells].map((cell,i)=>wrap(cell.textContent,hint,face,Math.max(1,widths[i]-pdfMm(2))).length))*hint*1.2+pdfMm(2);
          reserve=rowHeight(next.tHead.rows[0],heavy)+(next.tBodies[0]?.rows[0]?Math.min(rowHeight(next.tBodies[0].rows[0],regular),hint*3.6+pdfMm(2)):0);
         }
         if(y-height-pdfMm(2)-reserve<reportBottom)newPage();
         page.drawRectangle({x:letterMargin,y:y-height,width:reportWidth,height,color:rgb(.91,.94,.93)});
-        lines.forEach((value,i)=>page.drawText(value,{x:letterMargin+6,y:y-pad-h2-i*leading,size:h2,font:heavy}));
+        lines.forEach((value,i)=>page.drawText(value,{x:letterMargin+6,y:y-pad-h2-i*leading,size:fittedSize(value,h2,heavy,reportWidth-12),font:heavy}));
         y-=height+pdfMm(next?.classList.contains('settlement-distribution') ? settlementDistributionSpacing.headingGap : 2);
        } else if (element.textContent) line(element.textContent, subtext, regular);
       }
@@ -7995,7 +7995,6 @@ ${form.elements.fromName.value}`;
          break;
         }
         const word = pending.map(item => item.value).join('');
-        const syllables = germanSyllables(german,word);
         function take(count) {
          const left = [], right = [];
          for (const item of pending) {
@@ -8007,8 +8006,8 @@ ${form.elements.fromName.value}`;
          return [left, right];
         }
         let split = null;
-        for (let n = syllables.length - 1; n > 0; n--) {
-         const [left, right] = take(syllables.slice(0, n).join('').length);
+        for (const point of germanBreakPoints(german,word)) {
+         const [left, right] = take(point);
          const dash = run('-', left.at(-1));
          if (measure(left) + dash.width <= available) {
           split = [[...left, dash], right];
@@ -8019,11 +8018,13 @@ ${form.elements.fromName.value}`;
          runs.push(...split[0]);
          pending = split[1];
         } else if (!runs.length) {
-         let count = word.length - 1;
-         split = take(count);
-         while (count > 1 && measure(split[0]) > available) split = take(--count);
-         runs.push(...split[0]);
-         pending = split[1];
+         if(logoFloat && y>logoFloat.bottom){
+          y=logoFloat.bottom;
+          continue;
+         }
+         const factor=Math.min(1,available/measure(pending));
+         runs.push(...pending.map(item=>run(item.value,{...item,size:item.size*factor})));
+         pending=[];
         }
         drawLine(false);
        }
