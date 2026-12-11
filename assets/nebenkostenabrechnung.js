@@ -3888,6 +3888,7 @@ ${form.elements.fromName.value}`;
     contactRole.addEventListener('change', syncTenancyPanel);
 
     function openContact(index = null) {
+     cancelDistributionTenant.hidden=true;
      editingContact = index;
      const contact = contacts[index];
      const tenancy = contact?.[contactFields.length];
@@ -3966,6 +3967,76 @@ ${form.elements.fromName.value}`;
      }
      const add=action('+ Weiteres Mietverhältnis hinzufügen',()=>editContactLease(index,null));add.className='btn settlement-highlight';contactLeasePanel.append(add);
     }
+    function openDistributionTenant() {
+     const unit=billingUnitRecord();
+     if(!unit || !savePaymentEditors())return;
+     const dialog=document.createElement('dialog');
+     dialog.className='card import-assignment-dialog';
+     dialog.setAttribute('aria-label','Weiteren Mieter zur Abrechnung hinzufügen');
+     const title=makeImportEl('h3','Weiteren Mieter zur Abrechnung hinzufügen');
+     const tenantLabelField=makeImportEl('label','Vorhandenen Mieter auswählen','field');
+     const tenant=document.createElement('select');
+     tenant.setAttribute('aria-label','Vorhandenen Mieter auswählen');
+     tenant.add(new Option('Mieter auswählen',''));
+     contacts.forEach((contact,index)=>{if(contact?.[0]==='Mieter/in')tenant.add(new Option(tenantLabel(index),String(index)));});
+     tenantLabelField.append(tenant);
+     tenantLabelField.hidden=tenant.options.length===1;
+     const leaseLabel=makeImportEl('label','Mietverhältnis','field');
+     const lease=document.createElement('select');
+     lease.setAttribute('aria-label','Mietverhältnis');
+     leaseLabel.append(lease);
+     const apply=action('Weiter',()=>{
+      if(tenant.value==='')return;
+      dialog.close();
+      if(lease.value==='__new__')editContactLease(Number(tenant.value),null,'distribution');
+      else restoreDistribution('Das gewählte Mietverhältnis ist bereits in der Verteilung enthalten.');
+     });
+     apply.classList.add('settlement-highlight');
+     function updateLeases(){
+      lease.replaceChildren(new Option('Neues Mietverhältnis erfassen','__new__'));
+      for(const segment of billingTimeline()||[]){
+       if(segment.lease && String(segment.lease.tenantId)===tenant.value){
+        const date=value=>value.split('-').reverse().join('.');
+        lease.add(new Option(date(segmentDate(segment.start))+' bis '+date(segmentDate(segment.end)),segment.lease.id));
+       }
+      }
+      leaseLabel.hidden=tenant.value==='';
+      apply.hidden=tenant.value==='';
+     }
+     tenant.addEventListener('change',updateLeases);
+     updateLeases();
+     const create=action('Neue Adresse und Mietverhältnis erfassen',()=>{
+      if(!permitSettlement('contacts'))return;
+      dialog.close();
+      root.querySelector('[data-page="kontakte"]').click();
+      if(!byId('kontakte').classList.contains('active'))return;
+      openContact();
+      contactReturnTarget='distributionTenant';
+      contactReturnUnit=unit.id;
+      contactRole.value='Mieter/in';
+      syncTenancyPanel();
+      contactFields[5].closest('details').open=true;
+      tenantStart.closest('details').open=true;
+      cancelDistributionTenant.hidden=false;
+      contactFields[1].focus();
+     });
+     const actions=makeImportEl('div',undefined,'foot-actions');
+     actions.append(action('Abbrechen',()=>dialog.close()),apply);
+     dialog.append(title,tenantLabelField,leaseLabel,create,actions);
+     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+     root.append(dialog);
+     dialog.showModal();
+    }
+    function restoreDistribution(message=''){
+     cancelDistributionTenant.hidden=true;
+     root.querySelector('[data-page="abrechnung"]').click();
+     setWizardStep(3);
+     byId('assistantDistributionStatus').textContent=message;
+     byId('addDistributionTenant')?.focus();
+    }
+    function leaseIntersectsBillingPeriod(lease){
+     return overlaps(lease,{start:byId('wizardFrom').value,end:byId('wizardTo').value});
+    }
     function editContactLease(index,existing,fromBilling=false){
      const owner=contacts[index];if(!owner||owner[0]!=='Mieter/in')return;
      const dialog=document.createElement('dialog');dialog.className='card import-assignment-dialog';
@@ -3974,7 +4045,7 @@ ${form.elements.fromName.value}`;
      const field=(caption,type,value='')=>{const label=document.createElement('label');label.className='field full';const span=document.createElement('span');span.textContent=caption;const input=document.createElement(type==='select'?'select':'input');if(type!=='select')input.type=type;input.value=value;label.append(span,input);form.append(label);return input;};
      const unit=field('Objekt und Einheit','select');unit.add(new Option('Einheit auswählen',''));
      for(const u of savedUnits){const o=savedObjects.find(x=>x.id===u.objectId);unit.add(new Option([o?.fields?.propertyName,u.name].filter(Boolean).join(' · '),u.id));}
-     const defaults=fromBilling?owner[contactFields.length]||{}:{};
+     const defaults=fromBilling===true?owner[contactFields.length]||{}:{};
      unit.required=true;unit.value=existing?.unitId||(fromBilling?billingUnitRecord()?.id:'')||'';unit.disabled=!!existing||fromBilling;
      const start=field('Mietbeginn','date',existing?.start||defaults.start||''),end=field('Mietende (optional)','date',existing?.end||defaults.end||'');start.required=true;
      const periods=document.createElement('div');periods.className='full';form.append(periods);
@@ -3990,9 +4061,10 @@ ${form.elements.fromName.value}`;
      form.addEventListener('submit',async e=>{e.preventDefault();if(contacts[index]!==owner){status.textContent='Kontakt wurde geändert. Bitte erneut öffnen.';return;}
       const next={...(existing||{}),id:existing?.id||modelId(),unitId:unit.value,tenantId:String(index),start:start.value,end:end.value,periods:[...periods.querySelectorAll('fieldset')].map(group=>Object.fromEntries([...group.querySelectorAll('input')].map(i=>[i.name,i.value])))};
       if(existing&&settlementArchive.some(record=>record.leaseId===existing.id)){status.textContent='Für dieses Mietverhältnis existieren gespeicherte Abrechnungen. Änderungen bitte über die bestehende Abrechnungskorrektur prüfen.';return;}
+      if(fromBilling==='distribution'&&!leaseIntersectsBillingPeriod(next)){status.textContent='Der Mietzeitraum muss mindestens einen Tag in der Abrechnungsperiode liegen.';return;}
       const before=savedLeases;const candidate=existing?before.map(l=>l.id===existing.id?next:l):[...before,next];const error=modelError(savedObjects,savedUnits,candidate);if(error){status.textContent=error;return;}
       savedLeases=candidate;if(!saveDraft(status,'')){savedLeases=before;return;}save.disabled=true;
-      try{if(privateSettlementStore)await privateSettlementStore.flush();dialog.close();syncTenancyPanel();renderContactLeases(index);renderUnits();renderBillingContacts();if(fromBilling){setWizardStep(1);byId('billingMasterStatus').textContent='Mietverhältnis übernommen. Bitte weiter zur Belegprüfung.';saveDraft(byId('billingMasterStatus'),byId('billingMasterStatus').textContent);}}catch(error){status.textContent=settlementErrorMessage(error,'Speicherung nicht bestätigt.');save.disabled=false;}
+      try{if(privateSettlementStore)await privateSettlementStore.flush();dialog.close();syncTenancyPanel();renderContactLeases(index);renderUnits();renderBillingContacts();if(fromBilling==='distribution'){restoreDistribution('Mietverhältnis übernommen.');}else if(fromBilling){setWizardStep(1);byId('billingMasterStatus').textContent='Mietverhältnis übernommen. Bitte weiter zur Belegprüfung.';saveDraft(byId('billingMasterStatus'),byId('billingMasterStatus').textContent);}}catch(error){status.textContent=settlementErrorMessage(error,'Speicherung nicht bestätigt.');save.disabled=false;}
      });
      dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();
     }
@@ -4033,11 +4105,12 @@ ${form.elements.fromName.value}`;
      const index = editingContact ?? contacts.length;
      const previous=contacts,previousLeases=savedLeases,linked=savedLeases.filter(x=>String(x.tenantId)===String(index));
      let newLease=null;
-     if(contactReturnTarget==='tenantContact'){
+     if(contactReturnTarget==='tenantContact'||contactReturnTarget==='distributionTenant'){
       const unit=billingUnitRecord(),tenancy=contact[contactFields.length];
       if(contact[0]!=='Mieter/in'||!unit||unit.id!==contactReturnUnit){contactStatus.textContent='Bitte die Wohnung und den Mieterkontakt prüfen.';return;}
       if(!tenancy||!Number.isFinite(dateDay(tenancy.start))){contactStatus.textContent='Bitte den tatsächlichen Mietbeginn eingeben.';tenantStart.closest('details').open=true;tenantStart.focus();return;}
       newLease={id:modelId(),unitId:unit.id,tenantId:String(index),start:tenancy.start,end:tenancy.end||'',periods:tenancy.periods||[]};
+      if(contactReturnTarget==='distributionTenant'&&!leaseIntersectsBillingPeriod(newLease)){contactStatus.textContent='Der Mietzeitraum muss mindestens einen Tag in der Abrechnungsperiode liegen.';return;}
      }
      
      if(linked.length&&contact[0]!=='Mieter/in'){contactStatus.textContent='Kontakt ist einem Mietverhältnis zugeordnet.';return;}
@@ -4057,6 +4130,9 @@ ${form.elements.fromName.value}`;
       billingManager.value=String(index);
       returnFromBillingManager();
       renderBillingContacts();
+     }else if(returnTarget==='distributionTenant'){
+      renderBillingContacts();
+      restoreDistribution('Mieter und Mietverhältnis übernommen.');
      }else if(returnTarget){
       byId(returnTarget).value=String(index);
       if(returnTarget==='billingLandlord')byId('billingObjectLandlord').value=String(index);
@@ -4071,7 +4147,9 @@ ${form.elements.fromName.value}`;
     const removeContact = editorDeleteButton(() => {
      if (editingContact !== null) deleteContact(editingContact, contactName(contacts[editingContact]));
     });
-    contactActions.append(removeContact, contactStatus, saveContact);
+    const cancelDistributionTenant=action('Zurück zur Verteilung',()=>restoreDistribution());
+    cancelDistributionTenant.hidden=true;
+    contactActions.append(cancelDistributionTenant,removeContact, contactStatus, saveContact);
     contactCard.append(contactActions);
     const contactForm=document.createElement('div');contactForm.id='contactEntryBody';
     for(const child of [...contactCard.children])if(child!==contactTitle)contactForm.append(child);
@@ -4496,6 +4574,12 @@ ${form.elements.fromName.value}`;
        panel.append(heading);
       }
       panel.append(table);
+      if(billingUnitRecord()){
+       const addTenant=action('+ Weiteren Mieter zur Abrechnung hinzufügen',openDistributionTenant);
+       addTenant.id='addDistributionTenant';
+       addTenant.className='contact-edit distribution-add-tenant';
+       panel.append(addTenant);
+      }
       if(timeline ? timeline.length>1 : p?.partial)renderDirectAssignments(panel,timeline,updateSummary);
       updateSummary();
       if (timeline) {
@@ -5445,7 +5529,7 @@ ${form.elements.fromName.value}`;
      renderBillingContacts();
      return true;
     }
-    root.querySelectorAll('.tab').forEach(tab=>tab.addEventListener('click',()=>{contactReturnTarget='';contactReturnUnit='';}));
+    root.querySelectorAll('.tab').forEach(tab=>tab.addEventListener('click',()=>{contactReturnTarget='';contactReturnUnit='';cancelDistributionTenant.hidden=true;}));
     byId('billingUnitTenant').addEventListener('change',event => {
      byId('tenantContact').value = event.target.value;
      renderBillingContacts();
@@ -9852,6 +9936,7 @@ ${form.elements.fromName.value}`;
       .step-heading h3[tabindex="-1"]:focus{outline:none}
       .distribution-inner{border:0;border-radius:0;background:transparent;padding:0;width:100%;min-width:0;box-sizing:border-box}
       #timeDistribution{container-type:inline-size;width:100%;min-width:0}
+      #timeDistribution .distribution-add-tenant{color:var(--nic-ink);margin-block:8px;white-space:normal}
       #timeDistribution .direct-time-assignment{margin-block:16px 8px;width:100%}
       #timeDistribution .direct-time-hint{margin-block:0 16px}
       :is(.field,.object-switcher,.letter-template-fields,.archive-filter-fields) select,#timeDistribution select{box-sizing:border-box;width:100%;max-width:100%;min-width:0}

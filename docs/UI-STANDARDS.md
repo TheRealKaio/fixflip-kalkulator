@@ -104,6 +104,10 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   gemeinsam gespeichert und sofort in den Stammdaten angezeigt. Bei
   unterjährigem Mietbeginn verwendet die Verteilung die gespeicherten
   Mietzeiträume sowie die vorhandenen Regeln für unvermietete Tage.
+  Unter der Zeittabelle in „Vorauszahlungen“ führt ein schwarzer Textlink
+  zu einem vorhandenen Mieterkontakt oder zur Erfassung von Anschrift und
+  Mietverhältnis. Gespeicherte Zeiträume derselben Wohnung werden erneut
+  berechnet. Überschneidungen werden beim Speichern geprüft.
   Stammdaten, Positionen, Vorauszahlungen und Vorschau wachsen im
   Dokumentfluss. Der gemeinsame Footer rückt mit.
 - Der Abgleich der Zwischen- und Endsummen startet beim Öffnen von „Positionen“ auf allen Geräten geschlossen. Der Import füllt die Werte und lässt den Bereich geschlossen.

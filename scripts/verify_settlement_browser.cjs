@@ -2001,7 +2001,7 @@ try{
   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({
    modelVersion:2,objects:[{id:'o',fields:{propertyName:'Objekt Bestand',propertyUnits:'2',objectLandlord:'0'}}],
    units:[{id:'old',objectId:'o',name:'Wohnung A',area:'75'}],leases:[],
-   contacts:[['Vermieter/in','Eva','Test']],
+   contacts:[['Vermieter/in','Eva','Test'],['Mieter/in','Erster','Mieter']],
    fields:{objectName:'Objekt Bestand',reviewUnit:'Wohnung A',wizardYear:'2025',wizardFrom:'2025-01-01',wizardTo:'2025-12-31',billingLandlord:'0',billingObjectLandlord:'0',billingObjectUnits:'2'},
    rows:[['umlagefaehig',['Grundsteuer','Direktzuordnung','365,00','','','365,00'],[],{method:'days'}]],
    ocrImportAudit:{masterContext:{fields:{objectName:'Objekt Bestand',reviewUnit:'Wohnung A'},issues:[]}}
@@ -2028,7 +2028,7 @@ try{
  const unit=draft.units.find(u=>u.name==='Wohnung B');
  assert.equal(unit.objectId,'o');
  assert.equal(draft.units.find(u=>u.id==='old').area,'75');
- assert.deepEqual(draft.leases.map(l=>[l.unitId,l.tenantId,l.start,l.end]),[[unit.id,'1','2025-07-01','']]);
+ assert.deepEqual(draft.leases.map(l=>[l.unitId,l.tenantId,l.start,l.end]),[[unit.id,'2','2025-07-01','']]);
  assert.equal(draft.ocrImportAudit.masterContext.approvedUnit,unit.id);
  assert.equal(await newUnitPage.locator('#billingUnit').inputValue(),unit.id);
  assert.match(await groups.nth(3).locator('summary').textContent(),/Wohnung B/);
@@ -2039,6 +2039,43 @@ try{
  assert.match(await distribution.textContent(),/Leerstand/);
  const tenantPayment=newUnitPage.getByRole('textbox',{name:'Geleistete Vorauszahlung für Neuer Mieter in Euro',exact:true});
  assert.match(await tenantPayment.locator('xpath=ancestor::tr').locator('.distribution-balance-money').textContent(),/184,00/);
+ const addTenant=newUnitPage.getByRole('button',{name:'+ Weiteren Mieter zur Abrechnung hinzufügen',exact:true});
+ const picker=newUnitPage.getByRole('dialog',{name:'Weiteren Mieter zur Abrechnung hinzufügen',exact:true});
+ await addTenant.click();
+ await picker.getByLabel('Vorhandenen Mieter auswählen').selectOption('2');
+ await picker.getByLabel('Mietverhältnis',{exact:true}).selectOption(draft.leases[0].id);
+ await picker.getByRole('button',{name:'Weiter',exact:true}).click();
+ assert.equal((await readDraft()).leases.length,1);
+ await addTenant.click();
+ await picker.getByLabel('Vorhandenen Mieter auswählen').selectOption('1');
+ await picker.getByRole('button',{name:'Weiter',exact:true}).click();
+ const tenancy=newUnitPage.locator('dialog').filter({hasText:'Mietverhältnis hinzufügen'});
+ await tenancy.getByLabel('Mietbeginn',{exact:true}).fill('2025-01-01');
+ await tenancy.getByLabel('Mietende (optional)',{exact:true}).fill('2025-03-31');
+ await tenancy.getByRole('button',{name:'Speichern',exact:true}).click();
+ await tenancy.waitFor({state:'detached'});
+ assert.match(await distribution.textContent(),/Erster Mieter/);
+ assert.match(await distribution.textContent(),/Leerstand/);
+ await addTenant.click();
+ await picker.getByRole('button',{name:'Neue Adresse und Mietverhältnis erfassen',exact:true}).click();
+ await newUnitPage.locator('#settlementContactField2').fill('Zweiter Mieter');
+ await newUnitPage.locator('#settlementContactField5').fill('Musterstraße 1');
+ await newUnitPage.locator('#tenantStart').fill('2025-03-01');
+ await newUnitPage.locator('#tenantEnd').fill('2025-06-30');
+ const saveContact=newUnitPage.getByRole('button',{name:'Kontakt übernehmen',exact:true});
+ await saveContact.click();
+ assert.match(await newUnitPage.locator('#kontakte .foot-actions [role=status]').textContent(),/Überschneidung/);
+ assert.equal((await readDraft()).leases.length,2);
+ await newUnitPage.locator('#tenantStart').fill('2025-04-01');
+ await saveContact.click();
+ await distribution.waitFor({state:'visible'});
+ assert.match(await distribution.textContent(),/Zweiter Mieter/);
+ assert.doesNotMatch(await distribution.locator('tbody').textContent(),/Leerstand/);
+ const filled=await readDraft();
+ assert.equal(filled.leases.length,3);
+ assert.equal(filled.contacts[3][5],'Musterstraße 1');
+ assert.ok(filled.leases.every(l=>l.unitId===unit.id));
+
 }finally{await newUnitPage.close();}
 // A tenant created directly from billing must become a persisted lease, not merely a contact.
 const recoveryPage=await browser.newPage();
