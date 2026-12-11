@@ -3613,24 +3613,33 @@ ${form.elements.fromName.value}`;
       detail.hidden=false;
       detail.replaceChildren();
      }
+     const content=direct?document.createElement('div'):detail;
+     if(direct){
+      content.className='settlement-preview-scroll';
+      content.tabIndex=0;
+      content.setAttribute('role','region');
+      content.setAttribute('aria-label','PDF-Seiten');
+      detail.append(content);
+     }
      const header=document.createElement('div');header.className='entry-heading archive-preview-heading';
      const closeArchive=action('Schließen',()=>{
       if(direct){detail.close();return;}
       detail.hidden=true;detail.replaceChildren();archivePanel.scrollIntoView({block:'start'});
      });
      closeArchive.className='contact-edit';
-     header.append(closeArchive);detail.append(header);
+     if(direct)closeArchive.autofocus=true;
+     header.append(closeArchive);content.append(header);
      if(direct && record.pdfId && !record.editing && settlementAccess('share')!=='hidden' &&
        (!settlementMailMethodHidden('central') || !settlementMailMethodHidden('account'))){
       const send=action('Jetzt senden',()=>sendArchivedSettlement(record,renderSettlementList,true));
       send.classList.add('settlement-highlight','settlement-preview-send');
-      detail.append(send);
+      content.append(send);
      }
      if (record.report) {
       const preview=document.createElement('div');
       preview.style.cssText='display:grid;gap:12px;min-width:0;width:100%;';
       preview.textContent='PDF-Vorschau wird geladen …';
-      detail.append(preview);
+      content.append(preview);
       void (async()=>{
        let pdf;
        try{
@@ -3661,9 +3670,9 @@ ${form.elements.fromName.value}`;
       })();
      }
      for(const block of record.blocks||[]){
-      const part=document.createElement('div');part.className='archive-block';part.textContent=block;detail.append(part);
+      const part=document.createElement('div');part.className='archive-block';part.textContent=block;content.append(part);
      }
-     const attachments=document.createElement('div');attachments.className='settlement-attachment-note';detail.append(attachments);
+     const attachments=document.createElement('div');attachments.className='settlement-attachment-note';content.append(attachments);
      if(record.leaseId)void showHeatingAttachments(attachments,x=>x.year===String(record.year)&&x.leaseId===record.leaseId&&x.tenantId===String(record.tenantId)&&x.unitId===record.unitId);
      if(direct)detail.showModal();
      else detail.scrollIntoView({block:'start'});
@@ -9364,7 +9373,19 @@ ${form.elements.fromName.value}`;
       .settlement-archive-row .archive-link{white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%}
       #tenantSettlementHistory,#contactDocumentList{min-width:0;max-width:100%}
       #contactDocumentList .contact-edit{min-width:0;white-space:normal;overflow-wrap:anywhere}
-      .settlement-archive.settlement-direct-preview{--settlement-pdf-preview-width:210mm;width:min(100cqi,calc(100vw - 24px));max-height:calc(100dvh - 24px);margin:auto;overflow:auto}
+      .settlement-archive.settlement-direct-preview{--settlement-pdf-preview-width:210mm;width:min(100cqi,calc(100vw - 24px));max-height:calc(100dvh - 24px);margin:auto;overflow:hidden}
+      .settlement-direct-preview[open]{display:flex;flex-direction:column}
+      .settlement-preview-scroll{min-width:0;min-height:0;overflow:auto;scrollbar-width:thin}
+      @media (forced-colors:none){
+        .settlement-preview-scroll{scrollbar-color:#87918d transparent}
+        @supports selector(::-webkit-scrollbar){
+          .settlement-preview-scroll{scrollbar-width:auto;scrollbar-color:auto}
+          .settlement-preview-scroll::-webkit-scrollbar{width:10px;height:10px}
+          .settlement-preview-scroll::-webkit-scrollbar-button{display:none}
+          .settlement-preview-scroll::-webkit-scrollbar-track{background:transparent}
+          .settlement-preview-scroll::-webkit-scrollbar-thumb{background:#87918d;border:2px solid transparent;background-clip:padding-box;border-radius:999px}
+        }
+      }
       .settlement-preview-send{display:block;width:100%;max-width:var(--settlement-pdf-preview-width);margin:0 auto 12px}
       .archive-preview-heading{justify-content:flex-end}
       .settlement-direct-preview .archive-preview-heading{width:100%;max-width:var(--settlement-pdf-preview-width);margin-inline:auto}

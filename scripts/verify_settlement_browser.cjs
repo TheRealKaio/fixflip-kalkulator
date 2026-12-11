@@ -2092,6 +2092,14 @@ try{
    assert.ok(dialog.width<=shell.width+1);
    assert.ok(Math.abs(close.x+close.width-button.x-button.width)<=1&&close.y+close.height<=button.y);
   }
+  const scroll=pdf.getByRole('region',{name:'PDF-Seiten'});
+  assert.equal(await pdf.evaluate(el=>getComputedStyle(el).overflowY),'hidden');
+  assert.ok(await scroll.evaluate(el=>{
+   el.scrollTop=100;
+   const scrolled=el.scrollTop>0;
+   el.scrollTop=0;
+   return scrolled&&getComputedStyle(el,'::-webkit-scrollbar-thumb').borderRadius==='999px';
+  }));
   await send.click();
   const mail=recoveryPage.getByRole('dialog',{name:'Abrechnung per E-Mail versenden',exact:true});
   await mail.waitFor({state:'visible'});
