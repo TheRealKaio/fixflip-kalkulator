@@ -4005,7 +4005,7 @@ ${form.elements.fromName.value}`;
      }
      tenant.addEventListener('change',updateLeases);
      updateLeases();
-     const create=action('Neue Adresse und Mietverhältnis erfassen',()=>{
+     const create=action('Neues Mietverhältnis erfassen',()=>{
       if(!permitSettlement('contacts'))return;
       dialog.close();
       root.querySelector('[data-page="kontakte"]').click();
