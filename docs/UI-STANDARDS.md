@@ -71,7 +71,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Erfolgsmeldung. Fehler bleiben bis zum Schließen sichtbar. Nicht importierte
   Datensätze dürfen keinerlei Stammdatenreste oder Verknüpfungen hinterlassen.
   Unter den Beleg-Aktionsbuttons stehen die letzten zehn Importprotokolle,
-  aufklappbar über ein rahmenloses Plus/Minus rechts neben dem Titel.
+  aufklappbar über den gesamten Titel einschließlich des rahmenlosen Plus-/Minus-Symbols rechts. Der Titel bleibt ohne Unterstreichung.
   Jede Zeile: Import JJJJMMTT HH:MM:SS Dateiname, rechts ein rotes Mülleimersymbol.
   Klick öffnet importierte und abgewiesene Zeilen samt Fehlergrund.
   Abrechnungsverknüpfungen entstehen erst nach erfolgreich erstellter
@@ -97,9 +97,11 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   rechtsbündig, auch beim optionalen Mietende. Die Mieterauswahl aus der
   Wohnung öffnet die Suche im Mieterbestand. Bei der Importzuordnung stehen
   gespeicherte Objekte zur Auswahl. Die Neuanlage zeigt die Objektbezeichnung
-  aus der aktuellen Erfassung.
+  aus der aktuellen Erfassung. Ist ein Bestandsobjekt ausgewählt, listet die
+  Wohnungsauswahl nur dessen Einheiten.
   Stammdaten, Positionen, Vorauszahlungen und Vorschau wachsen im
   Dokumentfluss. Der gemeinsame Footer rückt mit.
+- Der Abgleich der Zwischen- und Endsummen startet beim Öffnen von „Positionen“ auf allen Geräten geschlossen. Der Import füllt die Werte und lässt den Bereich geschlossen.
 - Unter „Positionen“ ist unter jedem prüfbaren Eingabefeld ein gleich hoher Platz für „Geprüft“ reserviert. Ein- und Ausblenden sowie Bestätigen ändern weder Zeilenhöhe noch Feldposition. Beim Wechsel zu „Verteilung“ oder einem späteren Schritt bleibt der Hinweis auch bei Rückkehr und Fokus unsichtbar; offene Prüfmarkierungen (rote Umrandung) bleiben erhalten.
 - Unter „Positionen“ lassen sich ganze Zeilen ausschließlich innerhalb ihrer Kostengruppe per Verschiebegriff (Maus, Touch oder Pfeiltasten) umsortieren. Der Griff steht links mit 5 px Abstand auf der Höhe des Positionsfelds. Die Spaltenbreite berücksichtigt Griff, Plus und den längsten Positionsnamen. Neue Abrechnungen und Importe behalten ihre Standardsortierung; Entwurf, Archivbearbeitung und PDF übernehmen die individuelle Reihenfolge. Berechnungen und Verteilerschlüssel bleiben unverändert.
 - Unter „Positionen“ steht in der Aktionsspalte ausschließlich das rote Mülleimersymbol zum Löschen, auf Höhe der Eingabefelder. Kein zusätzlicher Verteilungsbereich-Dialog; die regulären Verteilerschlüssel und importierten Werte bleiben erhalten.
@@ -594,6 +596,8 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 - Unter Einstellungen → 4. Logo lässt sich ein Logo als JPG, PNG oder SVG bis 5 MB lokal im Browser speichern. Es gibt keine Pixelobergrenze für den Upload. Die proportionale Vorschau ist 100 × 100 px groß, per Klick auf bis zu 413 × 236 px vergrößerbar und per erneutem Klick verkleinerbar. Der Dateiname erscheint als eingeblendeter Tooltip an der Logo-Vorschau, solange der Mauszeiger darauf liegt. Die Logo-Vorschau erhält unterhalb 10 px zusätzlichen Abstand zur Schaltfläche „Logo hochladen und speichern“. Das rote Mülleimersymbol oben rechts entfernt das aktuelle Logo nach Bestätigung, ohne bestehende Vorlagen oder Archive zu verändern. Über „Logo einfügen“ kann es an der Cursorposition in das Anschreiben übernommen und per Ausrichtungswerkzeug links, mittig oder rechts platziert werden. Die maximalen Maße betragen proportional 70 × 40 mm innerhalb der Seitenränder. Links oder rechts platziertes Logo wird vom Text umflossen. Mittig platziertes Logo steht in einer eigenen Zeile. Der Mindestabstand zum Text beträgt 5 px. Archivierte und bestehende Vorlagen behalten das jeweils eingefügte Logo.
 - Unter Einstellungen → 5. Datenexport stehen nach „4. Logo“ zwei responsive Kacheln für Objekt- und Kundendaten (mit Excel-Vorlage V4) und gespeicherte Mieterabrechnungsdaten. Die Abrechnungstabelle enthält je gespeichertem Datensatz eine Zeile mit Objekt, Einheit, Abrechnungsjahr, Rolle, Name, Zeitraum und Status.
 - Beim Öffnen vollständiger Mietervorschauen wird je Mietverhältnis und Abrechnungszeitraum eine lokale Vorschau gespeichert. Die Vermieterübersicht wird je Einheit und Abrechnungszeitraum gespeichert. Dieselbe Vorschau wird bei erneutem Öffnen überschrieben. Die Liste bietet Vorschau, Druck, PDF-Download mit den zugeordneten Anlagen und Löschen. Die archivierte Einzelvorschau hat „Schließen“.
+
+- Der Wechsel von „Vorauszahlungen“ zu „Prüfen + Senden“ erstellt und speichert die Abrechnungen. Beide Vorschaukacheln öffnen das gespeicherte PDF direkt im Dialog. Unter „Schließen“ steht der vollbreite Button „Jetzt senden“, der den vorhandenen E-Mail-Dialog öffnet.
 
 - Die Vorschau-Schaltflächen (Auge im Vorlageneditor, Schließen in Anschreiben- und Abrechnungsvorschau) zeigen keinen blauen Fokusrahmen. Tastaturfokus bleibt durch Unterstreichung beziehungsweise Hervorhebung des Augensymbols erkennbar. Standard-Hover bleibt erhalten.
 
