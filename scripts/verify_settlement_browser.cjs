@@ -287,11 +287,13 @@ for(const width of [1280,820,390]){
  assert.equal(await attachmentButtons.first().isVisible(),true);
  assert.equal(await attachmentButtons.last().isVisible(),true);
  const row=attachmentButtons.first().locator('xpath=ancestor::tr');
- const sizes=await row.evaluate(el=>[...el.querySelectorAll('.distribution-payment-editor button,.distribution-attachment-button')].map(button=>button.getBoundingClientRect().width));
+ const sizes=await row.evaluate(el=>[...el.querySelectorAll('.distribution-payment-editor button,.distribution-attachment-button')].filter(button=>button.getClientRects().length>0).map(button=>button.getBoundingClientRect().width));
  assert.ok(sizes.length===2&&Math.abs(sizes[0]-sizes[1])<=1,'Equal action widths: '+sizes);
 }
 await page.setViewportSize({width:932,height:430});
-for(const button of await page.locator('.distribution-pano-attachment').all()){
+assert.equal(await page.locator('.distribution-pano-attachment:visible').count(),2);
+assert.equal(await page.locator('.distribution-attachment-button:visible').count(),0);
+for(const button of await page.locator('.distribution-pano-attachment:visible').all()){
  const row=button.locator('xpath=ancestor::tr');
  const [apply,attach]=await Promise.all([row.locator('.distribution-payment-editor button').first().boundingBox(),button.boundingBox()]);
  assert.ok(apply&&attach&&Math.abs(apply.y-attach.y)<=1&&Math.abs(apply.width-attach.width)<=1,'Landscape actions share a line and width');
