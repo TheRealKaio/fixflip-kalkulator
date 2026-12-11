@@ -1718,7 +1718,7 @@ Mit freundlichen Grüßen
     }
     function ocrMasterContext(text,rows){
      const fields={},issues=[],lines=text.split(/\r?\n/);
-     function unique(id,values){const v=[...new Set(values.filter(Boolean).map(x=>x.trim()))];if(v.length===1)fields[id]=v[0];else if(v.length>1)issues.push('Mehrdeutige Angabe: '+id);}
+     function unique(id,values){const v=[...new Set(values.filter(Boolean).map(x=>x.trim()))];if(v.length===1)fields[id]=v[0];else if(v.length>1)issues.push('Mehrdeutige Angabe: '+(fieldLabel(id)?.textContent || 'Stammdaten'));}
      const capture=p=>lines.flatMap(line=>{const m=line.match(p);return m?[m[1]]:[];});
      unique('objectName',capture(/^\s*(?:Objekt(?:bezeichnung)?|Liegenschaft|WEG)\s*:\s*(.+)$/i));
      unique('reviewUnit',capture(/^\s*(?:Wohnungsnummer|Wohnung|Einheitsnummer|Einheit|Vertragsnummer)\s*:\s*(.+)$/i));
@@ -4984,6 +4984,8 @@ ${form.elements.fromName.value}`;
      trigger.classList.add('billing-master-trigger');
      const menu = document.createElement('div');
      menu.className = 'billing-master-menu';
+     menu.hidden = true;
+     trigger.setAttribute('aria-expanded', 'false');
      const search = document.createElement('input');
      search.type = 'search';
      search.placeholder = 'Suchen…';
@@ -4997,6 +4999,7 @@ ${form.elements.fromName.value}`;
      function choose(value) {
       if (value!==select.value && contactMasterForms.has(id) && contactMasterDirty(id) &&
        !window.confirm('Geänderte Kontaktangaben durch die Auswahl ersetzen?')) return;
+      close();
       select.value = value;
       select.dispatchEvent(new Event('change', {bubbles:true}));
       refresh();
@@ -5028,15 +5031,16 @@ ${form.elements.fromName.value}`;
      });
      if(detach) detach.className='contact-edit';
      function refresh() {
-      close();
       const records = masterRecords[id]();
+      if (!records.length) close();
       trigger.hidden = !records.length;
       wrapper.hidden = !records.length && !add;
       if(detach)detach.hidden=!select.value;
       trigger.textContent = records.find(([key]) => key === select.value)?.[1] || placeholder;
       if (add) {
        remove.hidden = !select.value;
-       (records.length ? menu : wrapper).append(add);
+       const container = records.length ? menu : wrapper;
+       if (add.parentElement !== container) container.append(add);
       }
      }
      search.addEventListener('input', showMatches);
@@ -9236,7 +9240,7 @@ ${form.elements.fromName.value}`;
       .allocation-mapping-group > summary::after{font-weight:700}
       .allocation-mapping-group > summary:hover{box-shadow:none;background:transparent}
       .billing-group summary::after{content:'+';margin-inline-start:auto;flex:none;color:var(--nic-green)}
-      .billing-group[open] summary::after{content:'−'}
+      .billing-group[open] > summary::after{content:'−'}
       .billing-group > :not(summary){margin-bottom:12px}
       .billing-group .field{min-width:0}
       .table-import-panel{margin-top:16px;min-width:0}
@@ -9393,11 +9397,12 @@ ${form.elements.fromName.value}`;
       #abrechnung .billing-master-group .field input{text-align:right}
       #abrechnung .billing-master-group [hidden]{display:none!important}
       #abrechnung .billing-master-group .field label{hyphens:auto;overflow-wrap:break-word}
-      #abrechnung .billing-master-bank{border:0;padding:0}
+      #abrechnung .billing-master-bank{border:0;padding:0;background:transparent}
       #abrechnung .billing-master-save{width:100%;white-space:nowrap;justify-content:center}
       #abrechnung [data-panel="1"] [data-next]{white-space:nowrap;max-width:100%}
       #abrechnung [data-panel="1"] > .step-heading-actions{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
       #abrechnung .billing-master-picker .btn{width:100%;background:var(--nic-settlement-surface);justify-content:space-between}
+      #abrechnung .billing-master-picker :is(.billing-master-trigger,.billing-master-menu .btn){background:#fff}
       #abrechnung .billing-master-picker .billing-master-trigger{display:flex;text-align:left;gap:8px;white-space:normal;overflow-wrap:anywhere}
       #abrechnung .billing-master-trigger::after{content:'⌄';margin-inline-start:auto}
       #abrechnung .billing-master-trigger[aria-expanded="true"]::after{content:'⌃'}
@@ -9410,10 +9415,10 @@ ${form.elements.fromName.value}`;
       #abrechnung .billing-master-link::before{content:attr(data-label)}
       #abrechnung .billing-master-link::after{content:attr(data-value);text-align:right}
       @container (max-width:510px){#abrechnung .billing-master-group .billing-master-grid{grid-template-columns:minmax(0,1fr)}}
-      #abrechnung [data-panel="1"] .billing-group{background:#fff}
-      #abrechnung [data-panel="1"] .billing-group[open]{background:var(--nic-settlement-surface)}
+      #abrechnung [data-panel="1"] > .billing-group{background:#fff}
+      #abrechnung [data-panel="1"] > .billing-group[open]{background:var(--nic-settlement-surface)}
       #abrechnung [data-panel="2"] .position-section-toggle[aria-expanded="true"]{background:var(--nic-settlement-surface)}
-      #abrechnung [data-panel="1"] .billing-group:not([open]) > summary,
+      #abrechnung [data-panel="1"] > .billing-group:not([open]) > summary,
       #abrechnung [data-panel="2"] .position-section-toggle[aria-expanded="false"]{background:#fff}
       #abrechnung [data-panel="2"] .position-table{border-spacing:0}
       #abrechnung [data-panel="2"] .position-table .group-row td{border-radius:12px}
@@ -9546,7 +9551,7 @@ ${form.elements.fromName.value}`;
       #abrechnung .wizard-panel[data-panel="1"] .field input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),
       #abrechnung .wizard-panel[data-panel="1"] .field select{
         box-sizing:border-box;height:var(--nic-field-height);min-height:var(--nic-field-height);padding:10px 12px;
-        font:inherit;line-height:1.5;min-width:0;
+        padding-inline-end:var(--nic-field-end-padding,12px);font:inherit;line-height:1.5;min-width:0;
       }
       select.field,.field select,.object-switcher select,select.review-input{
         appearance:none;-webkit-appearance:none;
@@ -9897,7 +9902,16 @@ ${form.elements.fromName.value}`;
       }
       #abrechnung .wizard-panel .step-heading :is(button[data-next],#showPreview){margin-inline-start:auto}
       #abrechnung [data-panel="1"] .billing-master-group[open] > summary{margin-block-end:12px}
-      #abrechnung [data-panel="1"] .billing-master-group .field .input-with-unit input{padding-inline-end:48px}
+      #abrechnung [data-panel="1"] .billing-master-group .input-with-unit{--nic-field-end-padding:calc(4ch + 24px)}
+      #abrechnung [data-panel="1"] .billing-master-group .input-with-unit[data-unit="€/mtl."]{--nic-field-end-padding:calc(7ch + 24px)}
+      #abrechnung [data-panel="1"] :is(.wizard-intro,#billingMasterStatus,.billing-master-group p,.billing-master-field-error){
+        -webkit-hyphens:auto;hyphens:auto;word-break:normal;overflow-wrap:break-word;text-align:start;
+      }
+      @media(min-width:390px){
+        #abrechnung [data-panel="1"] :is(.wizard-intro,#billingMasterStatus,.billing-master-group p:not(.billing-master-link)){
+          text-align:justify;
+        }
+      }
       #abrechnung [data-panel="1"] .billing-master-navigation{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
       #abrechnung [data-panel="1"] .billing-master-navigation [data-next]{flex:1}
       #abrechnung [data-panel="1"] .billing-master-field-error{color:var(--nic-red);display:block}
