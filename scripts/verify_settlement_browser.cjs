@@ -225,11 +225,20 @@ for (const viewport of [{width:320,height:844},{width:390,height:844},{width:690
  assert.ok(steps.every(step=>vertical?Math.abs(step.x-steps[0].x)<=1&&step.pillX>step.x:Math.abs(step.y-steps[0].y)<=1&&step.pillY>step.y),'Shared responsive stepper '+JSON.stringify(viewport));
  assert.equal(await page.locator('.assistant-progress-track').count(),0);
 }
-for (const viewport of [{width:690,height:390},{width:820,height:1180},{width:1180,height:820},{width:1440,height:900}]) {
+for (const width of [690,844,932]){
+ await page.setViewportSize({width,height:390});
+ assert.equal(await areaMenu.isVisible(),true);
+ assert.equal(await areaTabs.isVisible(),false);
+ const [field,content]=await Promise.all([areaMenu.locator('summary').boundingBox(),page.locator('.shell > .page.active').boundingBox()]);
+ assert.equal(field.x,content.x);
+ assert.equal(field.width,content.width);
+ await verifyDropdownWidth(areaMenu,areas);
+}
+for (const viewport of [{width:820,height:1180},{width:1180,height:820},{width:1440,height:900}]) {
  await page.setViewportSize(viewport);
  assert.equal(await areaMenu.isVisible(), false);
  assert.equal(await areaTabs.isVisible(), true);
- if (viewport.width === 690 || viewport.width === 820) {
+ if (viewport.width === 820) {
   const layout = await areaTabs.evaluate(nav => {
    const css = getComputedStyle(nav);
    return {gap:css.columnGap, padding:css.paddingInlineStart, tabs:[...nav.querySelectorAll('.tab')].map(tab => {
@@ -254,9 +263,9 @@ for (const viewport of [{width:690,height:390},{width:820,height:1180},{width:11
  }
 }
 await page.setViewportSize({width:690,height:390});
-await areaTabs.getByRole('button',{name:'Kontakte'}).click();
+await chooseSection(areaMenu,'kontakte');
 assert.equal(await activeSection(areaMenu), 'kontakte');
-await areaTabs.getByRole('button',{name:'Einheiten'}).click();
+await chooseSection(areaMenu,'einheiten');
 assert.equal(await unitMenu.isVisible(), true);
 assert.equal(await nativeUnitSelect.isVisible(), false);
 assert.equal(await page.locator('#einheiten > .summary .metric').count(),3);
@@ -289,7 +298,7 @@ const wrapping = await unitMenu.locator('[data-section-option="o"]').evaluate(bu
 assert.equal(wrapping,true,'Full property name wraps inside the mobile dropdown');
 await unitMenu.locator('summary').press('Escape');
 await page.setViewportSize({width:690,height:390});
-await areaTabs.getByRole('button',{name:'Abrechnung erstellen'}).click();
+await chooseSection(areaMenu,'abrechnung');
 await page.setViewportSize(originalSize);
 assert.equal(await page.locator('#heaterUpload').count(),0);
 await page.locator('.wizard-step').nth(3).click();
@@ -388,6 +397,26 @@ await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 const automaticArchive = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
 assert.deepEqual(automaticArchive.filter(record => record.report && record.leaseId).map(record => record.leaseId).sort(), ['a','b']);
+const previewPicker=page.getByRole('combobox',{name:'Erstellte Mieterabrechnung auswählen'});
+const previewTenant=page.getByRole('button',{name:'Vorschau Mieter',exact:true});
+assert.equal(await previewPicker.inputValue(),'');
+assert.equal(await previewTenant.isDisabled(),true);
+await previewPicker.selectOption(automaticArchive.find(record=>record.leaseId==='a').id);
+await previewTenant.click();
+const tenantPdf=page.locator('.settlement-direct-preview[open]');
+assert.match(await tenantPdf.getByRole('status').textContent(),/Anna Test · 1 von 2/);
+await tenantPdf.getByRole('button',{name:'Nächster Mieter',exact:true}).click();
+assert.match(await tenantPdf.getByRole('status').textContent(),/Ben Test · 2 von 2/);
+assert.equal(await tenantPdf.getByRole('button',{name:'Nächster Mieter',exact:true}).isDisabled(),true);
+await page.evaluate(()=>{window.NICAccess={init:async()=>false};});
+await tenantPdf.getByRole('button',{name:'Jetzt senden',exact:true}).click();
+const selectedMail=page.getByRole('dialog',{name:'Abrechnung per E-Mail versenden',exact:true});
+assert.equal(await selectedMail.locator('[name=recipient]').inputValue(),'ben@example.test');
+await selectedMail.getByRole('button',{name:'Abbrechen',exact:true}).click();
+await page.evaluate(()=>{delete window.NICAccess;});
+await tenantPdf.getByRole('button',{name:'Vorheriger Mieter',exact:true}).click();
+assert.match(await tenantPdf.getByRole('status').textContent(),/Anna Test · 1 von 2/);
+await tenantPdf.getByRole('button',{name:'Schließen',exact:true}).click();
 const footerTexts=await page.evaluate(records=>{
  const walk=(node)=>typeof node==='string'?node:node[3].map(walk).join(' ');
  const footers=(node)=>typeof node==='string'?[]:(String(node[1]).split(/\s+/).includes('a4-footer')?[walk(node)]:node[3].flatMap(footers));

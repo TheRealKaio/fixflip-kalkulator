@@ -3632,15 +3632,18 @@ ${form.elements.fromName.value}`;
       link.className='contact-edit archive-link';appendArchiveRow(container,link,record,redraw);
      }
     }
-    function showArchivedSettlement(record, direct=false){
+    function showArchivedSettlement(record, direct=false, tenantReports=[], openDialog=null){
      if(!permitSettlement('reports'))return;
      previewOverlay.classList.remove('open');
-     const detail=direct?document.createElement('dialog'):archiveDetail;
+     const detail=direct?(openDialog||document.createElement('dialog')):archiveDetail;
      if(direct){
       detail.className='card settlement-archive settlement-direct-preview';
       detail.setAttribute('aria-label','PDF-Vorschau '+record.tenantName);
-      detail.addEventListener('close',()=>detail.remove(),{once:true});
-      root.append(detail);
+      if(openDialog)detail.replaceChildren();
+      else{
+       detail.addEventListener('close',()=>detail.remove(),{once:true});
+       root.append(detail);
+      }
      }else{
       root.querySelector('[data-page="abrechnungen"]').click();
       detail.hidden=false;
@@ -3662,6 +3665,23 @@ ${form.elements.fromName.value}`;
      closeArchive.className='contact-edit';
      if(direct)closeArchive.autofocus=true;
      header.append(closeArchive);content.append(header);
+     if(tenantReports.length>1){
+      const index=tenantReports.findIndex(item=>item.id===record.id);
+      const navigation=makeImportEl('div',undefined,'settlement-tenant-preview-navigation');
+      const move=step=>showArchivedSettlement(tenantReports[index+step],true,tenantReports,detail);
+      const previous=action('‹ Vorheriger',()=>move(-1));
+      const next=action('Nächster ›',()=>move(1));
+      previous.setAttribute('aria-label','Vorheriger Mieter');
+      next.setAttribute('aria-label','Nächster Mieter');
+      previous.disabled=index===0;
+      next.disabled=index===tenantReports.length-1;
+      const position=makeImportEl('div');
+      position.setAttribute('role','status');
+      position.append(makeImportEl('strong',record.tenantName+' · '+(index+1)+' von '+tenantReports.length),
+       makeImportEl('small',tenantReportPeriod(record)));
+      navigation.append(previous,position,next);
+      content.append(navigation);
+     }
      if(direct && record.pdfId && !record.editing && settlementAccess('share')!=='hidden' &&
        (!settlementMailMethodHidden('central') || !settlementMailMethodHidden('account'))){
       const send=action('Jetzt senden',()=>sendArchivedSettlement(record,renderSettlementList,true));
@@ -3707,7 +3727,8 @@ ${form.elements.fromName.value}`;
      }
      const attachments=document.createElement('div');attachments.className='settlement-attachment-note';content.append(attachments);
      if(record.leaseId)void showHeatingAttachments(attachments,x=>x.year===String(record.year)&&x.leaseId===record.leaseId&&x.tenantId===String(record.tenantId)&&x.unitId===record.unitId);
-     if(direct)detail.showModal();
+     if(openDialog)closeArchive.focus();
+     else if(direct)detail.showModal();
      else detail.scrollIntoView({block:'start'});
     }
     const archivePanel=document.createElement('article');archivePanel.className='card settlement-archive';
@@ -3727,7 +3748,56 @@ ${form.elements.fromName.value}`;
     archiveToggle.addEventListener('click',()=>setArchiveFiltersOpen(!archiveFiltersOpen));
     const assistantFinish=document.createElement('section');assistantFinish.className='assistant-overview assistant-finish';assistantFinish.hidden=true;archivePanel.append(assistantFinish,archiveHeading,archiveContent);
     let assistantRecordIds=[];
-    function renderAssistantFinish(){assistantFinish.replaceChildren();const records=assistantRecordIds.map(id=>settlementArchive.find(r=>r.id===id)).filter(Boolean);assistantFinish.hidden=!records.length;if(!records.length)return;const progress=document.createElement('p');progress.className='mini';progress.textContent='Schritt 5 von 5 · Prüfen + Senden';const title=document.createElement('h3');title.textContent='Abrechnung erstellt und gespeichert';const checks=document.createElement('p');checks.className='assistant-ok';checks.textContent='✓ Stammdaten · Kosten · Vorauszahlungen vollständig';const selection=document.createElement('select');selection.setAttribute('aria-label','Erstellte Mieterabrechnung auswählen');const tenants=records.filter(r=>r.leaseId),owner=records.find(r=>!r.leaseId);for(const r of tenants)selection.add(new Option(r.tenantName+' · '+r.periodStart+' – '+r.periodEnd,r.id));const selected=()=>tenants.find(r=>r.id===selection.value)||owner;const tiles=document.createElement('div');tiles.className='assistant-pair';function tile(label,icon,handler){const b=action('',handler);b.classList.add('assistant-preview-tile');const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.innerHTML=icon;const first=document.createElement('span');first.textContent='Vorschau';const second=document.createElement('span');second.textContent=label;b.append(svg,first,second);b.setAttribute('aria-label','Vorschau '+label);return b;}const tenant=tile('Mieter',previewIcon,()=>{const record=selected();if(record?.leaseId)showArchivedSettlement(record,true);});tenant.disabled=!tenants.length;const landlord=tile('Vermieter',previewIcon,()=>{if(owner)showArchivedSettlement(owner,true);});landlord.disabled=!owner;tiles.append(tenant,landlord);assistantFinish.append(progress,title,checks);if(tenants.length>1){const field=document.createElement('label');field.className='field';field.textContent='Mieter';field.append(selection);assistantFinish.append(field);}else if(tenants.length===1){const name=document.createElement('p');name.textContent=tenants[0].tenantName;assistantFinish.append(name);}assistantFinish.append(tiles);const close=action('Zur Abrechnungsübersicht',()=>{assistantRecordIds=[];renderAssistantFinish();});close.className='contact-edit';assistantFinish.append(close);}
+    function tenantReportPeriod(record){
+     return [record.periodStart,record.periodEnd].map(date=>String(date||'').split('-').reverse().join('.')).filter(Boolean).join(' bis ');
+    }
+    function renderAssistantFinish(){
+     assistantFinish.replaceChildren();
+     const records=assistantRecordIds.map(id=>settlementArchive.find(r=>r.id===id)).filter(Boolean);
+     assistantFinish.hidden=!records.length;
+     if(!records.length)return;
+     const tenants=records.filter(r=>r.leaseId).sort((a,b)=>a.periodStart.localeCompare(b.periodStart));
+     const owner=records.find(r=>!r.leaseId);
+     assistantFinish.append(
+      makeImportEl('p','Schritt 5 von 5 · Prüfen + Senden','mini'),
+      makeImportEl('h3','Abrechnung erstellt und gespeichert'),
+      makeImportEl('p','✓ Stammdaten · Kosten · Vorauszahlungen vollständig','assistant-ok')
+     );
+     const selection=document.createElement('select');
+     selection.className='assistant-tenant-selection';
+     selection.setAttribute('aria-label','Erstellte Mieterabrechnung auswählen');
+     const prompt=new Option('Bitte Mieter wählen','');
+     prompt.disabled=true;
+     selection.add(prompt);
+     for(const record of tenants)selection.add(new Option(record.tenantName+' · '+tenantReportPeriod(record),record.id));
+     selection.value='';
+     const tiles=makeImportEl('div',undefined,'assistant-pair');
+     function tile(label,handler){
+      const button=action('',handler);
+      button.classList.add('assistant-preview-tile');
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox','0 0 24 24');
+      svg.setAttribute('aria-hidden','true');
+      svg.innerHTML=previewIcon;
+      button.append(svg,makeImportEl('span','Vorschau'),makeImportEl('span',label));
+      button.setAttribute('aria-label','Vorschau '+label);
+      return button;
+     }
+     const tenant=tile('Mieter',()=>{
+      const record=tenants.length===1?tenants[0]:tenants.find(r=>r.id===selection.value);
+      if(record)showArchivedSettlement(record,true,tenants);
+     });
+     const landlord=tile('Vermieter',()=>{if(owner)showArchivedSettlement(owner,true);});
+     tenant.disabled=tenants.length!==1;
+     landlord.disabled=!owner;
+     selection.addEventListener('change',()=>{tenant.disabled=!selection.value;});
+     if(tenants.length>1)assistantFinish.append(selection);
+     else if(tenants.length===1)assistantFinish.append(makeImportEl('p',tenants[0].tenantName+' · '+tenantReportPeriod(tenants[0])));
+     tiles.append(tenant,landlord);
+     const close=action('Zur Abrechnungsübersicht',()=>{assistantRecordIds=[];renderAssistantFinish();});
+     close.className='contact-edit';
+     assistantFinish.append(tiles,close);
+    }
     byId('abrechnungen').append(archivePanel,archiveDetail);
     function appendCombinedSettlements(container,records) {
      const groups=new Map();
@@ -4545,9 +4615,11 @@ ${form.elements.fromName.value}`;
     function externalSegmentTarget(segment){return meterSegmentKey(segment);}
     function renderDirectAssignments(panel,timeline,updateSummary){
      for(const row of timeRelevantRows().filter(isDirectImported)){
-      const label=document.createElement('label');label.className='field';label.classList.add('direct-time-assignment');label.textContent=row.querySelector('.review-position').value+' · Zeitliche Zuordnung';
-      const select=document.createElement('select');select.setAttribute('aria-label',label.textContent);
-      const name=row.querySelector('.review-position').value;
+      const label=document.createElement('label');label.className='field';label.classList.add('direct-time-assignment');const positionName=row.querySelector('.review-position').value;
+      const hideTitle=positionName.trim().toLowerCase()==='heizkosten';
+      label.textContent=hideTitle?'':positionName+' · Zeitliche Zuordnung';
+      const select=document.createElement('select');select.setAttribute('aria-label',positionName+' · Zeitliche Zuordnung');
+      const name=positionName;
       select.add(new Option('Automatisch / Grundlage prüfen',''));
       select.add(new Option('Wohnungsbetrag nach Kalendertagen (Standard)','method:days'));
       if(/heiz/i.test(name)&&!/wasser|verbrauch/i.test(name))select.add(new Option('Wohnungsbetrag nach Gradtagszahlen (nur geeignete Heizkosten)','method:gtz'));
@@ -9491,6 +9563,10 @@ ${form.elements.fromName.value}`;
         }
       }
       .settlement-preview-send{display:block;width:100%;max-width:var(--settlement-pdf-preview-width);margin:0 auto 12px}
+      .assistant-tenant-selection{box-sizing:border-box;display:block;width:100%;min-height:44px;margin:12px 0 16px;padding:8px 12px;background:#f4f5f5;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);font:inherit;color:inherit}
+      .settlement-tenant-preview-navigation{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:6px;max-width:var(--settlement-pdf-preview-width);margin:0 auto 12px;text-align:center;overflow-wrap:anywhere}
+      .settlement-tenant-preview-navigation small{display:block}
+      .settlement-tenant-preview-navigation button{min-width:0;white-space:normal}
       .archive-preview-heading{justify-content:flex-end}
       .settlement-direct-preview .archive-preview-heading{width:100%;max-width:var(--settlement-pdf-preview-width);margin-inline:auto}
       .archive-preview-heading .contact-edit{white-space:nowrap;hyphens:none;flex:none;width:auto}
@@ -9877,10 +9953,12 @@ ${form.elements.fromName.value}`;
       .settlement-page-menu > summary{padding-inline:12px;gap:8px}
       .settlement-page-menu > ul{padding-block:4px;overflow-x:hidden}
       .settlement-page-menu li > button{padding-inline:12px;min-height:44px}
-      @media (max-width:700px) and (orientation:portrait){
+      @media (max-width:700px) and (orientation:portrait), (max-width:1023px) and (orientation:landscape){
         .shell > .tabs{display:none}
+        .settlement-page-menu{display:block;width:100%;margin:12px 0}
+      }
+      @media (max-width:700px) and (orientation:portrait){
         .settlement-section-menu{display:block}
-        .settlement-page-menu{margin:12px 0}
         #abrechnung .wizard-panel :is(.step-heading,.step-heading-actions,.actions,.foot-actions){width:100%}
         #abrechnung .step-heading-actions .back-step{text-align:start;padding-inline-start:0}
         #abrechnung .step-footer-actions{margin-block-start:16px}
