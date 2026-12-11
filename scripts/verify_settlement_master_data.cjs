@@ -85,21 +85,21 @@ const path=require('node:path');
  await end.fill('2025-12-31');
  assert.equal(await end.inputValue(),'31.12.2025');
  await end.clear();
- await page.locator('#billingOperatingCosts').fill('150');
- await page.locator('#billingHeatingCosts').fill('90');
- for(const id of ['billingOperatingCosts','billingHeatingCosts','billingUnitArea','billingUnitObjectArea','billingUnitShare']){
+ assert.equal(await page.locator('#billingOperatingCosts,#billingHeatingCosts').count(),0);
+ for(const id of ['billingUnitArea','billingUnitObjectArea','billingUnitShare']){
   const padding=await page.locator('#'+id).evaluate(el=>parseFloat(getComputedStyle(el).paddingInlineEnd));
   assert.ok(padding>=44,'Space reserved for the unit in '+id);
   assert.match(await page.locator('#'+id).evaluate(el=>getComputedStyle(el).textAlign),/^(end|right)$/);
  }
- const guide=page.locator('.billing-master-group').nth(3).locator('p').filter({hasText:'Sind die Heizkosten'});
- assert.equal(await guide.evaluate(el=>getComputedStyle(el).hyphens),'auto');
  await save(3);
  const saved=await draft();
  assert.equal(saved.leases.length,1);
  assert.equal(saved.leases[0].end,'');
- assert.equal(Number(saved.leases[0].periods[0].operatingCosts),150);
- assert.equal(Number(saved.leases[0].periods[0].heatingCosts),90);
+ assert.deepEqual(saved.leases[0].periods,[],'Billing master must not invent rental terms');
+ assert.equal(Object.hasOwn(saved.fields,'billingOperatingCosts'),false);
+ assert.equal(Object.hasOwn(saved.fields,'billingHeatingCosts'),false);
+ // A separate restored fixture below verifies that existing rental terms survive billing master saves.
+ saved.leases[0].periods=[{validFrom:'2025-02-01',coldRent:'500',operatingCosts:'150',heatingCosts:'90'}];
  assert.equal(saved.contacts.length,3);
  const overviewColors=()=>groups.evaluateAll(cards=>cards.map(card=>{
   const summary=card.querySelector(':scope > summary');
@@ -218,6 +218,11 @@ const path=require('node:path');
  await manager.locator('.billing-master-trigger').click();
  await manager.getByRole('button',{name:'Zuordnung entfernen',exact:true}).click();
  assert.equal(await populated.locator('#billingObjectManager').inputValue(),'');
+ const existingUnit=populatedGroups.nth(3);
+ if(!await existingUnit.evaluate(el=>el.open))await existingUnit.locator('summary').click();
+ await existingUnit.getByRole('button',{name:'Daten übernehmen',exact:true}).click();
+ const restored=await populated.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+ assert.deepEqual(restored.leases[0].periods,saved.leases[0].periods,'Existing operating and heating terms must remain unchanged');
  await populated.close();
  console.log('Stammdaten: Erfassung, Verwaltung, Zeitraum, Vorauszahlungen, Bestandssuche und fünf Bildschirmformate geprüft.');
  }finally{await browser.close()}
