@@ -59,13 +59,16 @@ await page.addInitScript(()=>{
 });
 await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
 await page.locator('#tenantContact').waitFor({state:'attached'});
+const receiptIntro=page.locator('#abrechnung [data-panel="0"] .wizard-intro');
+assert.match(await receiptIntro.textContent(),/PDF-Belege.*hinzufügen\. Du kannst PDF-Dateien und Handyfotos.*CSV-Dateien hochladen\. Importvorlage: /);
+assert.equal(await receiptIntro.getByRole('link',{name:'Objekt- und Mieterdaten',includeHidden:true}).count(),1);
 await page.evaluate(() => {
  const layout = document.createElement('style');
  layout.id = 'test-admin-layout';
  layout.textContent = ':root{--nic-body-font-family:serif;--nic-body-font-size:19px;--nic-subtext-font-size:17px;--nic-hint-font-size:15px;--nic-h3-font-size:24px}';
  document.head.append(layout);
 });
-for (const [selector, size] of [['.wizard-intro','19px'], ['.subtle','17px'], ['.wizard-step span','15px'], ['.step-heading h3','24px']]) {
+for (const [selector, size] of [['.wizard-intro','19px'], ['.subtle','17px'], ['.wizard-step-title','17px'], ['.step-heading h3','24px']]) {
  const style = await page.locator(selector).first().evaluate(el => {
   const {fontFamily,fontSize} = getComputedStyle(el);
   return {fontFamily,fontSize};
@@ -86,7 +89,7 @@ await dateGroup.evaluate(el=>{el.open=true;});
 for(const [width,height] of [[844,390],[932,430],[690,390],[390,844],[820,1180],[1440,900]]){
  await page.setViewportSize({width,height});
  const dateFit=await dateGroup.evaluate(group=>{
-  const from=group.querySelector('#tenantFrom'),to=group.querySelector('#tenantTo');
+  const from=group.querySelector('#tenantFromDisplay'),to=group.querySelector('#tenantToDisplay');
   const a=from.getBoundingClientRect(),b=to.getBoundingClientRect(),g=group.getBoundingClientRect();
   const inside=(input,r)=>{const f=input.closest('.field').getBoundingClientRect();return r.width>0&&r.left>=f.left-1&&r.right<=f.right+1&&r.right<=g.right+1;};
   return inside(from,a)&&inside(to,b)&&(a.right<=b.left-1||a.bottom<=b.top-1);
@@ -164,14 +167,13 @@ for (const area of areas) {
  assert.equal(await nativeUnitSelect.isVisible(), false);
  for (const width of [320,390]) {
   await page.setViewportSize({width,height:844});
-  const header = await page.locator('#einheiten > .page-head').boundingBox();
+  const overview = await page.locator('.unit-overview-card').boundingBox();
   const field = await unitMenu.locator('summary').boundingBox();
   const button = await page.locator('#addUnit').boundingBox();
-  assert.equal(field.x, header.x);
-  assert.equal(button.x, header.x);
-  assert.equal(field.width, header.width);
-  assert.equal(button.width, header.width);
-  assert.ok(button.y >= field.y + field.height);
+  assert.equal(field.x, overview.x);
+  assert.equal(field.width, overview.width);
+  assert.ok(field.y + field.height <= overview.y);
+  assert.ok(button.y + button.height <= field.y);
   await verifyDropdownWidth(unitMenu, ['', 'o']);
  }
  await chooseSection(unitMenu, 'o');
@@ -189,8 +191,8 @@ for (const width of [320,390]) {
   const box = button.getBoundingClientRect();
   return {x:box.x, y:box.y, width:box.width, gridWidth:button.parentElement.clientWidth};
  }));
- assert.equal(steps.length, 4);
- assert.equal(new Set(steps.map(step => step.y)).size, 4);
+ assert.equal(steps.length, 5);
+ assert.equal(new Set(steps.map(step => step.y)).size, 5);
  assert.ok(steps.every(step => step.x === steps[0].x && Math.abs(step.width - step.gridWidth) <= 1));
  const actions = page.locator('.wizard-panel[data-panel="0"] :is(.step-heading,.actions,.step-footer-actions) > .btn:visible');
  const layout = await actions.evaluateAll(buttons => buttons.map(button => {
@@ -210,11 +212,62 @@ for (const width of [320,390]) {
  assert.equal(new Set(layout.map(button => button.font)).size, 1);
  assert.ok(layout.every(button => Math.abs(button.width - button.available) <= 1 && button.x === layout[0].x), JSON.stringify(layout));
 }
-for (const viewport of [{width:690,height:390},{width:820,height:1180},{width:1180,height:820},{width:1440,height:900}]) {
+for (const viewport of [{width:320,height:844},{width:390,height:844},{width:690,height:390},{width:844,height:390},{width:932,height:430},{width:820,height:1180},{width:1180,height:820},{width:1440,height:900}]){
+ await page.setViewportSize(viewport);
+ const vertical=viewport.width<=700&&viewport.height>viewport.width;
+ const wide=viewport.width>viewport.height?viewport.width>=1024:viewport.width>=701;
+ const navInHeader=page.locator('[data-panel="1"] > .step-heading .billing-master-navigation');
+ await navInHeader.waitFor({state:wide?'attached':'detached'});
+ if(wide){
+  const headers=await page.locator('#abrechnung .wizard-panel').evaluateAll(panels=>{
+   const active=panels.find(panel=>panel.classList.contains('active'));
+   active.classList.remove('active');
+   const results=panels.map(panel=>{
+    panel.classList.add('active');
+    const header=panel.querySelector('.step-heading');
+    const actions=header.getBoundingClientRect();
+    const title=header.querySelector('h3').getBoundingClientRect();
+    const next=header.querySelector('[data-next],#showPreview').getBoundingClientRect();
+    const back=header.querySelector('[data-prev]')?.getBoundingClientRect();
+    panel.classList.remove('active');
+    return {titleWidth:title.width,titleX:title.x,titleBottom:title.bottom,left:actions.left,right:actions.right,width:next.width,
+     nextRight:next.right,nextY:next.y,nextHeight:next.height,back:back&&{left:back.left,width:back.width,y:back.y,height:back.height}};
+   });
+   active.classList.add('active');
+   return results;
+  });
+  for(const header of headers){
+   assert.ok(Math.abs(header.titleX-header.left)<=1&&Math.abs(header.titleWidth-headers[0].titleWidth)<=1,JSON.stringify(headers));
+   assert.ok(header.titleBottom<=header.nextY&&Math.abs(header.nextRight-header.right)<=1);
+   assert.ok(Math.abs(header.width-headers[0].width)<=1);
+   if(header.back)assert.ok(Math.abs(header.back.left-header.left)<=1&&Math.abs(header.back.y-header.nextY)<=1&&Math.abs(header.back.width-header.width)<=1&&Math.abs(header.back.height-header.nextHeight)<=1,JSON.stringify(header));
+  }
+ }else assert.equal(await page.locator('[data-panel="1"] > .billing-master-navigation').count(),1);
+
+ const steps=await page.locator('.wizard-step').evaluateAll(buttons=>buttons.map(button=>{
+  const number=button.querySelector('.wizard-step-number'),title=button.querySelector('.wizard-step-title');
+  const box=number.getBoundingClientRect(),pill=title.getBoundingClientRect();
+  return {x:box.x,y:box.y,width:box.width,height:box.height,pillWidth:pill.width,pillHeight:pill.height,pillX:pill.x,pillY:pill.y,background:getComputedStyle(button).backgroundColor,overflow:title.scrollWidth>title.clientWidth+1};
+ }));
+ assert.equal(steps.length,5);
+ assert.ok(steps.every(step=>Math.abs(step.width-step.height)<=1&&step.pillWidth>0&&!step.overflow&&step.background==='rgba(0, 0, 0, 0)'),JSON.stringify(steps));
+ assert.ok(steps.every(step=>vertical?Math.abs(step.x-steps[0].x)<=1&&step.pillX>step.x:Math.abs(step.y-steps[0].y)<=1&&step.pillY>step.y),'Shared responsive stepper '+JSON.stringify(viewport));
+ assert.equal(await page.locator('.assistant-progress-track').count(),0);
+}
+for (const width of [690,844,932]){
+ await page.setViewportSize({width,height:390});
+ assert.equal(await areaMenu.isVisible(),true);
+ assert.equal(await areaTabs.isVisible(),false);
+ const [field,content]=await Promise.all([areaMenu.locator('summary').boundingBox(),page.locator('.shell > .page.active').boundingBox()]);
+ assert.equal(field.x,content.x);
+ assert.equal(field.width,content.width);
+ await verifyDropdownWidth(areaMenu,areas);
+}
+for (const viewport of [{width:820,height:1180},{width:1180,height:820},{width:1440,height:900}]) {
  await page.setViewportSize(viewport);
  assert.equal(await areaMenu.isVisible(), false);
  assert.equal(await areaTabs.isVisible(), true);
- if (viewport.width === 690 || viewport.width === 820) {
+ if (viewport.width === 820) {
   const layout = await areaTabs.evaluate(nav => {
    const css = getComputedStyle(nav);
    return {gap:css.columnGap, padding:css.paddingInlineStart, tabs:[...nav.querySelectorAll('.tab')].map(tab => {
@@ -222,8 +275,8 @@ for (const viewport of [{width:690,height:390},{width:820,height:1180},{width:11
     return {gap:style.columnGap,padding:style.paddingInlineStart,font:style.fontSize,top:rect.top,right:rect.right,overflow:label.scrollWidth>label.clientWidth+1};
    }),right:nav.getBoundingClientRect().right};
   });
-  assert.equal(layout.gap,'2px');
-  assert.equal(layout.padding,'6px');
+  assert.equal(layout.gap,'8px');
+  assert.equal(layout.padding,'8px');
   assert.ok(layout.tabs.every(tab=>tab.gap==='5px'&&tab.padding==='6px'&&!tab.overflow&&tab.right<=layout.right+1),JSON.stringify(layout));
  }
 
@@ -239,12 +292,42 @@ for (const viewport of [{width:690,height:390},{width:820,height:1180},{width:11
  }
 }
 await page.setViewportSize({width:690,height:390});
-await areaTabs.getByRole('button',{name:'Kontakte'}).click();
+await chooseSection(areaMenu,'kontakte');
 assert.equal(await activeSection(areaMenu), 'kontakte');
-await areaTabs.getByRole('button',{name:'Einheiten'}).click();
-assert.equal(await unitMenu.isVisible(), false);
-assert.equal(await nativeUnitSelect.isVisible(), true);
-await areaTabs.getByRole('button',{name:'Abrechnung erstellen'}).click();
+await chooseSection(areaMenu,'einheiten');
+assert.equal(await unitMenu.isVisible(), true);
+assert.equal(await nativeUnitSelect.isVisible(), false);
+assert.equal(await page.locator('#einheiten > .summary .metric').count(),3);
+for(const [width,height] of [[320,844],[390,844],[690,390],[820,1180],[1440,900]]){
+ await page.setViewportSize({width,height});
+ const sizes=[];
+ for(const [area,id] of [['kontakte','addContact'],['objekte','addObject'],['einheiten','addUnit']]){
+  if(await areaMenu.isVisible())await chooseSection(areaMenu,area);
+  else await page.locator('.tabs > [data-page="'+area+'"]').click();
+  const button=page.locator('#'+id);
+  sizes.push((await button.boundingBox()).width);
+  assert.ok(await button.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ }
+ assert.ok(sizes.every(size=>Math.abs(size-sizes[0])<=1),'Same add-button width at '+width+'px: '+sizes.join(', '));
+ const [field,overview]=await Promise.all([unitMenu.locator('summary').boundingBox(),page.locator('.unit-overview-card').boundingBox()]);
+ assert.equal(field.x,overview.x);
+ assert.equal(field.width,overview.width);
+ await verifyDropdownWidth(unitMenu,['','o']);
+}
+await page.setViewportSize({width:320,height:844});
+await unitMenu.locator('summary').click();
+const wrapping = await unitMenu.locator('[data-section-option="o"]').evaluate(button=>{
+ const initial=button.textContent;
+ const height=button.offsetHeight;
+ button.textContent='Wohnungseigentümergemeinschaft Am Alten Wasserwerk und Lindenhof';
+ const fits=button.scrollWidth<=button.clientWidth+1&&button.offsetHeight>height;
+ button.textContent=initial;
+ return fits;
+});
+assert.equal(wrapping,true,'Full property name wraps inside the mobile dropdown');
+await unitMenu.locator('summary').press('Escape');
+await page.setViewportSize({width:690,height:390});
+await chooseSection(areaMenu,'abrechnung');
 await page.setViewportSize(originalSize);
 assert.equal(await page.locator('#heaterUpload').count(),0);
 await page.locator('.wizard-step').nth(3).click();
@@ -254,10 +337,19 @@ for(const width of [1280,820,390]){
  await page.setViewportSize({width,height:844});
  assert.equal(await attachmentButtons.first().isVisible(),true);
  assert.equal(await attachmentButtons.last().isVisible(),true);
- const row=attachmentButtons.first().locator('xpath=../..');
- const sizes=await row.evaluate(el=>[...el.querySelectorAll('.distribution-payment-editor button,.distribution-attachment-button')].map(button=>button.getBoundingClientRect().width));
+ const row=attachmentButtons.first().locator('xpath=ancestor::tr');
+ const sizes=await row.evaluate(el=>[...el.querySelectorAll('.distribution-payment-editor button,.distribution-attachment-button')].filter(button=>button.getClientRects().length>0).map(button=>button.getBoundingClientRect().width));
  assert.ok(sizes.length===2&&Math.abs(sizes[0]-sizes[1])<=1,'Equal action widths: '+sizes);
 }
+await page.setViewportSize({width:932,height:430});
+assert.equal(await page.locator('.distribution-pano-attachment:visible').count(),2);
+assert.equal(await page.locator('.distribution-attachment-button:visible').count(),0);
+for(const button of await page.locator('.distribution-pano-attachment:visible').all()){
+ const row=button.locator('xpath=ancestor::tr');
+ const [apply,attach]=await Promise.all([row.locator('.distribution-payment-editor button').first().boundingBox(),button.boundingBox()]);
+ assert.ok(apply&&attach&&Math.abs(apply.y-attach.y)<=1&&Math.abs(apply.width-attach.width)<=1,'Landscape actions share a line and width');
+}
+assert.equal(await page.locator('#billingOperatingCosts,#billingHeatingCosts').count(),0);
 await page.setViewportSize(originalSize);
 await page.getByRole('button',{name:'Anlagen hinzufügen für Anna Test',exact:true}).click();
 const attachments = page.getByRole('dialog');
@@ -334,6 +426,78 @@ await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 const automaticArchive = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
 assert.deepEqual(automaticArchive.filter(record => record.report && record.leaseId).map(record => record.leaseId).sort(), ['a','b']);
+for(const [width,height] of [[1440,900],[820,1180],[1180,820],[390,844],[932,430]]){
+ await page.setViewportSize({width,height});
+ const wide=width>height?width>=1024:width>=701;
+ const finish=page.locator('.assistant-finish');
+ assert.equal(await finish.getByText('Schritt 5 von 5 · Prüfen + Senden',{exact:true}).isVisible(),!wide);
+ assert.equal(await finish.getByRole('button',{name:'Zur Abrechnungsübersicht',exact:true}).isVisible(),!wide);
+ if(wide){
+  const archive=page.locator('#settlementArchive');
+  assert.equal(await archive.evaluate(el=>getComputedStyle(el).borderTopWidth),'0px');
+  const spacing=await archive.evaluate(el=>el.querySelector('.archive-filter-heading').getBoundingClientRect().top-el.querySelector('.assistant-pair').getBoundingClientRect().bottom);
+  assert.ok(spacing>=44);
+  const title=finish.getByRole('heading',{name:'Abrechnung erstellt und gespeichert'});
+  const metrics=el=>{const box=el.getBoundingClientRect();return [getComputedStyle(el).fontSize,box.x,box.y-el.closest('.page').getBoundingClientRect().top];};
+  const reference=await title.evaluate(el=>{
+   const other=el.getRootNode().getElementById('einheiten');
+   const current=el.closest('.page');
+   const reference=other.querySelector('.page-head h2');
+   current.classList.remove('active');other.classList.add('active');
+   const box=reference.getBoundingClientRect();
+   const result=[getComputedStyle(reference).fontSize,box.x,box.y-other.getBoundingClientRect().top];
+   other.classList.remove('active');current.classList.add('active');
+   return result;
+  });
+  assert.deepEqual(await title.evaluate(metrics),reference);
+ }
+}
+await page.setViewportSize(originalSize);
+const previewPicker=page.getByRole('combobox',{name:'Erstellte Mieterabrechnung auswählen'});
+const previewTenant=page.getByRole('button',{name:'Vorschau Mieter',exact:true});
+assert.equal(await previewPicker.inputValue(),'');
+assert.equal(await previewTenant.isDisabled(),true);
+await previewPicker.selectOption(automaticArchive.find(record=>record.leaseId==='a').id);
+await previewTenant.click();
+const tenantPdf=page.locator('.settlement-direct-preview[open]');
+const previewClose=tenantPdf.getByRole('button',{name:'Schließen',exact:true});
+assert.equal(await previewClose.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
+await previewClose.press('Tab');
+await page.keyboard.press('Shift+Tab');
+assert.equal(await previewClose.evaluate(el=>getComputedStyle(el).textDecorationLine),'underline');
+
+assert.match(await tenantPdf.getByRole('status').textContent(),/Anna Test · 1 von 2/);
+await tenantPdf.getByRole('button',{name:'Nächster Mieter',exact:true}).click();
+assert.match(await tenantPdf.getByRole('status').textContent(),/Ben Test · 2 von 2/);
+assert.equal(await tenantPdf.getByRole('button',{name:'Nächster Mieter',exact:true}).isDisabled(),true);
+await page.evaluate(()=>{window.NICAccess={init:async()=>false};});
+await tenantPdf.getByRole('button',{name:'Jetzt senden',exact:true}).click();
+const selectedMail=page.getByRole('dialog',{name:'Abrechnung per E-Mail versenden',exact:true});
+assert.equal(await selectedMail.locator('[name=recipient]').inputValue(),'ben@example.test');
+for(const [width,height] of [[1440,768],[1024,768],[390,740]]){
+ await page.setViewportSize({width,height});
+ await selectedMail.locator('[name=recipient]').press('Tab');
+ const layout=await selectedMail.evaluate(dialog=>{
+  const field=name=>dialog.querySelector('[name="'+name+'"]');
+  const message=field('message');
+  message.value='Lange Nachricht\n'.repeat(100);
+  const footer=dialog.querySelector('.foot-actions').getBoundingClientRect();
+  const cc=field('cc'),form=cc.form;
+  const outline=getComputedStyle(cc),reach=parseFloat(outline.outlineWidth)+parseFloat(outline.outlineOffset);
+  const fieldRect=cc.getBoundingClientRect(),formRect=form.getBoundingClientRect();
+  const focusFits=cc.matches(':focus-visible') && reach>0 &&
+   fieldRect.left-reach>=formRect.left && fieldRect.right+reach<=formRect.left+form.clientWidth;
+  return {focusFits,scroll:dialog.scrollHeight-dialog.clientHeight+dialog.querySelector("form").scrollHeight-dialog.querySelector("form").clientHeight,cc:field('cc').getBoundingClientRect().bottom,
+   bcc:field('bcc').getBoundingClientRect().top,footer:footer.bottom,messageScroll:message.scrollHeight>message.clientHeight};
+ });
+ assert.ok(layout.scroll<=1,JSON.stringify({width,height,...layout}));
+ assert.ok(layout.cc<layout.bcc && layout.footer<=height && layout.messageScroll && layout.focusFits,JSON.stringify(layout));
+}
+await page.setViewportSize(originalSize);
+await selectedMail.getByRole('button',{name:'Abbrechen',exact:true}).click();
+await tenantPdf.getByRole('button',{name:'Vorheriger Mieter',exact:true}).click();
+assert.match(await tenantPdf.getByRole('status').textContent(),/Anna Test · 1 von 2/);
+await tenantPdf.getByRole('button',{name:'Schließen',exact:true}).click();
 const footerTexts=await page.evaluate(records=>{
  const walk=(node)=>typeof node==='string'?node:node[3].map(walk).join(' ');
  const footers=(node)=>typeof node==='string'?[]:(String(node[1]).split(/\s+/).includes('a4-footer')?[walk(node)]:node[3].flatMap(footers));
@@ -342,6 +506,11 @@ const footerTexts=await page.evaluate(records=>{
 assert.equal(footerTexts.length,3,'Every new statement has a footer');
 for(const footer of footerTexts){assert.match(footer,/Vermieter\/in.*Eva Test/);assert.doesNotMatch(footer,/Bankverbindung|Fixture Bank|DE00123456789012345678|FIXTDE00/);}
 const archiveRow=name=>savedSettlements.locator('.settlement-archive-row').filter({hasText:name});
+await archiveRow('Ben Test').getByRole('button',{name:'Abrechnung versenden',exact:true}).click();
+assert.equal(await selectedMail.locator('[name=recipient]').inputValue(),'ben@example.test');
+assert.equal(await selectedMail.locator('button[type=submit]').isDisabled(),true);
+await selectedMail.getByRole('button',{name:'Abbrechen',exact:true}).click();
+await page.evaluate(()=>{delete window.NICAccess;});
 // Download icon must be font-independent and match the other archive controls.
 for(const width of [1440,820,390]){
  await page.setViewportSize({width,height:900});
@@ -798,6 +967,7 @@ assert.equal(await positionMapping.locator('xpath=../..').locator('td').first().
 assert.equal(await page.getByText('Sichtbare auswählen').locator('input').isChecked(), true);
 await page.getByRole('button',{name:'Import übernehmen',exact:true}).click();
 assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
+assert.equal(await page.locator('.position-balance-panel').getAttribute('open'),null);
 assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
 assert.ok(await page.locator('.review-result').evaluateAll(fields => fields.some(field => field.value === '12,34')));
 await page.route('http://localhost/ocr-test', route => route.fulfill({
@@ -809,10 +979,12 @@ await page.locator('#wegUploadInput').setInputFiles({
 });
 await page.getByText('Keine eindeutig erkennbare Einzelabrechnung gefunden.',{exact:false}).waitFor();
 assert.equal(await page.locator('#ocrIntakeLog textarea').inputValue(),'Heizkostenabrechnung\nKeine Einzelabrechnung');
-const importLogToggle=page.getByRole('button',{name:'Importprotokolle ein- oder ausblenden'});
+const importLogToggle=page.getByRole('button',{name:'Importprotokolle',exact:true});
 const activeLogDetail=page.locator('#ocrIntakeLog');
 assert.equal(await activeLogDetail.isVisible(),false);
-await importLogToggle.click();
+await importLogToggle.click({position:{x:12,y:12}});
+assert.equal(await importLogToggle.getAttribute('aria-expanded'),'true');
+assert.equal(await importLogToggle.evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
 await activeLogDetail.locator('..').locator('.contact-row button').filter({hasText:'Import '}).click();
 await activeLogDetail.getByRole('button',{name:'Importprotokoll herunterladen'}).waitFor({state:'visible'});
 await importLogToggle.click();
@@ -972,12 +1144,18 @@ assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
  assert.equal(columnDraft.fields.billingUnitArea,'50,00');
  assert.equal(columnDraft.objects.length,0);
  const newAssignment=columnPage.getByRole('dialog',{name:'Erkannte Stammdaten zuordnen'});
+ assert.equal(await newAssignment.count(),0,'No assignment dialog during import');
+ await columnPage.locator('.wizard-step').nth(2).click();
  await newAssignment.waitFor({state:'visible'});
  assert.equal(await newAssignment.locator('#ocrMasterObject').inputValue(),'');
+ assert.match(await newAssignment.locator('#ocrMasterObject option[value="__new__"]').textContent(),/WEG Musterstraße 12/);
  await newAssignment.locator('#ocrMasterObject').selectOption('__new__');
  await newAssignment.locator('#ocrMasterUnit').selectOption('__new__');
  await newAssignment.getByRole('button',{name:'Auswahl bestätigen'}).click();
  await newAssignment.waitFor({state:'detached'});
+ await columnPage.locator('.wizard-step').nth(2).click();
+ assert.equal(await newAssignment.count(),0,'New identity is confirmed only once');
+ assert.equal(await columnPage.locator('.wizard-panel.active').getAttribute('data-panel'),'1','Missing landlord prevents advancement');
  const approvedNew=await columnPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
  assert.equal(approvedNew.ocrImportAudit.masterContext.approvedObject,'__new__');
  assert.equal(approvedNew.ocrImportAudit.masterContext.approvedUnit,'__new__');
@@ -1008,7 +1186,15 @@ assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
 assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
 assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
 const ocrAssignment=page.getByRole('dialog',{name:'Erkannte Stammdaten zuordnen'});
-await ocrAssignment.waitFor({state:'visible'});
+// An unambiguous import is accepted automatically; ambiguous imports require confirmation on advancing.
+assert.equal(await ocrAssignment.count(),0,'Import does not open a second confirmation automatically');
+await page.locator('.wizard-step').nth(2).click();
+if(!await ocrAssignment.count()){
+ await page.locator('.wizard-step').nth(1).click();
+ const autoAssigned=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+ assert.equal(autoAssigned.ocrImportAudit.masterContext.approvedObject,'o');
+ assert.equal(autoAssigned.ocrImportAudit.masterContext.approvedUnit,'u');
+} else {
 const beforeAssignment=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
 await ocrAssignment.getByRole('button',{name:'Noch nicht übernehmen'}).click();
 await ocrAssignment.waitFor({state:'detached'});
@@ -1018,6 +1204,7 @@ assert.deepEqual(afterCancel.units,beforeAssignment.units);
 assert.deepEqual(afterCancel.rows,beforeAssignment.rows);
 await page.locator('.wizard-step').nth(2).click();
 await ocrAssignment.waitFor({state:'visible'});
+assert.ok(await ocrAssignment.locator('#ocrMasterObject option[value="o"]').count(),'Saved object is offered for OCR assignment');
 await ocrAssignment.locator('#ocrMasterObject').selectOption('o');
 await ocrAssignment.locator('#ocrMasterUnit').selectOption('u');
 await ocrAssignment.getByRole('button',{name:'Auswahl bestätigen'}).click();
@@ -1027,6 +1214,7 @@ assert.equal(assignedExisting.ocrImportAudit.masterContext.approvedObject,'o');
 assert.equal(assignedExisting.ocrImportAudit.masterContext.approvedUnit,'u');
 assert.equal(assignedExisting.objects.length,beforeAssignment.objects.length);
 assert.equal(assignedExisting.units.length,beforeAssignment.units.length);
+}
 // Editing a non-identity field must not invalidate the accepted object/unit.
 const oldArea=await page.locator('#billingUnitArea').inputValue();
 await page.locator('#billingUnitArea').evaluate(el=>{el.value='123,45';el.dispatchEvent(new Event('input',{bubbles:true}));});
@@ -1386,6 +1574,9 @@ for (const [width,height] of [[768,1024],[390,844],[844,390]]) {
  await page.setViewportSize({width,height});
  assert.ok(await letterLayout.evaluate(el => el.scrollWidth <= el.clientWidth + 1), `No horizontal overflow at ${width}×${height}`);
  const editorBox=await letterEditorPane.boundingBox(),previewBox=await letterLivePreview.boundingBox();
+ const colorBox=await settings.getByLabel('Textfarbe',{exact:true}).boundingBox();
+ const blockBox=await settings.getByLabel('Baustein einfügen',{exact:true}).boundingBox();
+ assert.ok(blockBox.x>=colorBox.x+colorBox.width-1&&Math.abs((blockBox.y+blockBox.height/2)-(colorBox.y+colorBox.height/2))<=2,'Color and block selector stay adjacent at '+width+'×'+height);
  assert.ok(previewBox.y > editorBox.y, `Preview stays below editor at ${width}×${height}`);
  assert.ok(Math.abs(editorBox.width-previewBox.width) <= 2, `Editor and preview use the available width at ${width}×${height}`);
  if (process.env.SETTLEMENT_SCREENSHOT_DIR && width === 390) await page.screenshot({path:path.join(process.env.SETTLEMENT_SCREENSHOT_DIR,'anschreiben-smartphone.png'),fullPage:true});
@@ -1490,11 +1681,8 @@ await ocrAssignment.getByRole('button',{name:'Auswahl bestätigen'}).click();
 await ocrAssignment.waitFor({state:'detached'});
 await page.locator('#tenantContact').evaluate(select=>{select.value='0';select.dispatchEvent(new Event('change',{bubbles:true}));});
 await page.locator('.wizard-step').nth(3).click();
-const manualDistribution = page.locator('.distribution-summary tbody');
-await manualDistribution.waitFor({state:'visible'});
-assert.equal(await manualDistribution.locator('tr').count(), 1);
-assert.equal(await manualDistribution.locator('td').first().textContent(), 'Anna Test');
-assert.equal(await manualDistribution.locator('td').nth(3).textContent(), 'Offen');
+assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'),'1');
+assert.match(await page.locator('#billingMasterStatus').textContent(),/Mietverhältnis/);
 await page.setViewportSize({width:1440,height:900});
 await page.locator('[data-page="kontakte"]').click();
 const contactList = page.locator('#kontakte .grid article').first();
@@ -1656,8 +1844,15 @@ try {
    contacts:[['Vermieter/in','Eva','Test','','','','','','','','','']]
   }));
  });
- await manualPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+ await manualPage.goto('http://localhost/nebenkostenabrechnung/');
+ await manualPage.locator('[data-nic-settlement-action="manual"]').click();
  await manualPage.locator('#billingLandlord').waitFor({state:'attached'});
+ assert.equal(await manualPage.locator('#abrechnung').evaluate(el=>el.classList.contains('active')),true);
+ assert.equal(await manualPage.locator('.wizard-panel.active').getAttribute('data-panel'),'1');
+ await manualPage.locator('.wizard-step').nth(0).click();
+ await manualPage.locator('#startManual').click();
+ assert.equal(await manualPage.locator('.wizard-panel.active').getAttribute('data-panel'),'1');
+ assert.equal(await manualPage.locator('.billing-master-group').first().evaluate(el=>el.open),true);
  assert.equal(await manualPage.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
  const billingError=manualPage.locator('#billingMasterStatus');
  for (const index of [2, 3]) {
@@ -1675,6 +1870,9 @@ try {
   const values={objectName:'Neue WEG',billingObjectUnits:'10',billingObjectArea:'1000',billingObjectShare:'1000',reviewUnit:'A',billingUnitArea:'100',billingUnitShare:'100',billingLandlord:'0',wizardYear:'2025',wizardFrom:'2025-01-01',wizardTo:'2025-12-31'};
   for(const [id,value] of Object.entries(values))root.getElementById(id).value=value;
  });
+ await manualPage.locator('[data-panel="1"] [data-next]').click();
+ assert.equal(await manualPage.locator('.wizard-panel.active').getAttribute('data-panel'),'1');
+ await manualPage.locator('#assistantVacancy').click();
  await manualPage.locator('[data-panel="1"] [data-next]').click();
  assert.match(await manualPage.locator('.wizard-step').nth(1).getAttribute('class'), /completed/);
  const rows=manualPage.locator('.review-position-row');
@@ -1866,6 +2064,9 @@ try {
  await group.click();
  await manualPage.setViewportSize({width:820,height:1180});
  assert.deepEqual(await verifyPositionLayout(false), expectedLayout);
+ await manualPage.setViewportSize({width:932,height:430});
+ await manualPage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(await manualPage.locator('#unitReviewTable thead .position-action-cell').evaluate(cell=>getComputedStyle(cell).backgroundColor),'rgb(255, 255, 255)','Blank action header uses white even when the table scrolls');
  await manualPage.setViewportSize({width:390,height:844});
  assert.deepEqual(await verifyPositionLayout(true), expectedLayout);
  // The position action column contains only the original delete action.
@@ -1926,11 +2127,220 @@ try {
  assert.equal(logs[0].accepted.length,0);
  assert.equal(logs[0].rejected.length,1);
  assert.match(logs[0].rejected[0].reason,/Mietbeginn/);
- await importPage.getByRole('button',{name:'Importprotokolle ein- oder ausblenden'}).click();
+ await importPage.getByRole('button',{name:'Importprotokolle',exact:true}).click();
  await importPage.getByRole('button',{name:/^Import .*neue-einheit.csv$/}).click();
  assert.match(await importPage.locator('#settlementImportLogs').textContent(),/Nicht importiert.*Mietbeginn/s);
 
 } finally { await importPage.close(); }
+// A new unit and a mid-year tenancy can be confirmed together after a receipt import.
+const newUnitPage=await browser.newPage();
+try{
+ await newUnitPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+ await newUnitPage.addInitScript(()=>{
+  if(localStorage.getItem('nic-settlement-draft-v1'))return;
+  localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({
+   modelVersion:2,objects:[{id:'o',fields:{propertyName:'Objekt Bestand',propertyUnits:'2',objectLandlord:'0'}}],
+   units:[{id:'old',objectId:'o',name:'Wohnung A',area:'75'}],leases:[],
+   contacts:[['Vermieter/in','Eva','Test'],['Mieter/in','Erster','Mieter']],
+   fields:{objectName:'Objekt Bestand',reviewUnit:'Wohnung A',wizardYear:'2025',wizardFrom:'2025-01-01',wizardTo:'2025-12-31',billingLandlord:'0',billingObjectLandlord:'0',billingObjectUnits:'2'},
+   rows:[['umlagefaehig',['Grundsteuer','Direktzuordnung','365,00','','','365,00'],[],{method:'days'}]],
+   ocrImportAudit:{masterContext:{fields:{objectName:'Objekt Bestand',reviewUnit:'Wohnung A'},issues:[]}}
+  }));
+ });
+ await newUnitPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+ const groups=newUnitPage.locator('.billing-master-group');
+ await groups.nth(2).evaluate(el=>el.open=true);
+ await newUnitPage.locator('#tenantContactField2').fill('Neuer Mieter');
+ await groups.nth(2).getByRole('button',{name:'Daten übernehmen',exact:true}).click();
+ await groups.nth(3).getByLabel('Mietbeginn',{exact:true}).fill('01.07.2025');
+ await groups.nth(3).getByRole('button',{name:'Daten übernehmen',exact:true}).click();
+ const assignment=newUnitPage.getByRole('dialog',{name:'Erkannte Stammdaten zuordnen'});
+ await assignment.locator('#ocrMasterUnit').selectOption('__new__');
+ const newName=assignment.getByLabel('Bezeichnung der neuen Wohnung');
+ const confirm=assignment.getByRole('button',{name:'Auswahl bestätigen'});
+ await confirm.click();
+ assert.match(await assignment.getByRole('status').textContent(),/Wohnung bereits vorhanden/);
+ await newName.fill('Wohnung B');
+ await confirm.click();
+ await assignment.waitFor({state:'detached'});
+ const readDraft=()=>newUnitPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+ const draft=await readDraft();
+ const unit=draft.units.find(u=>u.name==='Wohnung B');
+ assert.equal(unit.objectId,'o');
+ assert.equal(draft.units.find(u=>u.id==='old').area,'75');
+ assert.deepEqual(draft.leases.map(l=>[l.unitId,l.tenantId,l.start,l.end]),[[unit.id,'2','2025-07-01','']]);
+ assert.equal(draft.ocrImportAudit.masterContext.approvedUnit,unit.id);
+ assert.equal(await newUnitPage.locator('#billingUnit').inputValue(),unit.id);
+ assert.match(await groups.nth(3).locator('summary').textContent(),/Wohnung B/);
+ await newUnitPage.reload();
+ await newUnitPage.locator('.wizard-step').nth(3).click();
+ const distribution=newUnitPage.locator('#timeDistribution');
+ await distribution.waitFor({state:'visible'});
+ assert.match(await distribution.textContent(),/Leerstand/);
+ const tenantPayment=newUnitPage.getByRole('textbox',{name:'Geleistete Vorauszahlung für Neuer Mieter in Euro',exact:true});
+ assert.match(await tenantPayment.locator('xpath=ancestor::tr').locator('.distribution-balance-money').textContent(),/184,00/);
+ const addTenant=newUnitPage.getByRole('button',{name:'+ Weiteren Mieter zur Abrechnung hinzufügen',exact:true});
+ const picker=newUnitPage.getByRole('dialog',{name:'Weiteren Mieter zur Abrechnung hinzufügen',exact:true});
+ await addTenant.click();
+ await picker.getByLabel('Vorhandenen Mieter auswählen').selectOption('2');
+ await picker.getByLabel('Mietverhältnis',{exact:true}).selectOption(draft.leases[0].id);
+ await picker.getByRole('button',{name:'Weiter',exact:true}).click();
+ assert.equal((await readDraft()).leases.length,1);
+ await addTenant.click();
+ await picker.getByLabel('Vorhandenen Mieter auswählen').selectOption('1');
+ await picker.getByRole('button',{name:'Weiter',exact:true}).click();
+ const tenancy=newUnitPage.locator('dialog').filter({hasText:'Mietverhältnis hinzufügen'});
+ await tenancy.getByLabel('Mietbeginn',{exact:true}).fill('2025-01-01');
+ await tenancy.getByLabel('Mietende (optional)',{exact:true}).fill('2025-03-31');
+ await tenancy.getByRole('button',{name:'Speichern',exact:true}).click();
+ await tenancy.waitFor({state:'detached'});
+ assert.match(await distribution.textContent(),/Erster Mieter/);
+ assert.match(await distribution.textContent(),/Leerstand/);
+ await addTenant.click();
+ await picker.getByRole('button',{name:'Neues Mietverhältnis erfassen',exact:true}).click();
+ await newUnitPage.locator('#settlementContactField2').fill('Zweiter Mieter');
+ await newUnitPage.locator('#settlementContactField5').fill('Musterstraße 1');
+ await newUnitPage.locator('#tenantStart').fill('2025-03-01');
+ await newUnitPage.locator('#tenantEnd').fill('2025-06-30');
+ const saveContact=newUnitPage.getByRole('button',{name:'Kontakt übernehmen',exact:true});
+ await saveContact.click();
+ assert.match(await newUnitPage.locator('#kontakte .foot-actions [role=status]').textContent(),/Überschneidung/);
+ assert.equal((await readDraft()).leases.length,2);
+ await newUnitPage.locator('#tenantStart').fill('2025-04-01');
+ await saveContact.click();
+ await distribution.waitFor({state:'visible'});
+ assert.match(await distribution.textContent(),/Zweiter Mieter/);
+ assert.doesNotMatch(await distribution.locator('tbody').textContent(),/Leerstand/);
+ const filled=await readDraft();
+ assert.equal(filled.leases.length,3);
+ assert.equal(filled.contacts[3][5],'Musterstraße 1');
+ assert.ok(filled.leases.every(l=>l.unitId===unit.id));
+
+}finally{await newUnitPage.close();}
+// A tenant created directly from billing must become a persisted lease, not merely a contact.
+const recoveryPage=await browser.newPage();
+try{
+ if(pdfLibPath) await recoveryPage.route('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js',route=>
+  route.fulfill({path:pdfLibPath,contentType:'application/javascript'}));
+ await recoveryPage.route('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/*.mjs',route=>{
+  const file=path.basename(new URL(route.request().url()).pathname);
+  return route.fulfill({path:require.resolve('pdfjs-dist/build/'+file),contentType:'text/javascript',headers:{'access-control-allow-origin':'*'}});
+ });
+ await recoveryPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+ await recoveryPage.addInitScript(()=>{
+  if(localStorage.getItem('nic-settlement-draft-v1'))return;
+  localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,objects:[{id:'recovery-object',fields:{propertyName:'Test ohne Mieter',propertyUnits:'1',objectLandlord:'0'}},{id:'other',fields:{propertyName:'Anderes Objekt',propertyUnits:'1'}}],units:[{id:'recovery-unit',objectId:'recovery-object',name:'A'},{id:'other-unit',objectId:'other',name:'Andere Wohnung'}],leases:[],contacts:[['Vermieter/in','Eva','Test','','','','','','','','','']],fields:{objectName:'Test ohne Mieter',reviewUnit:'A',wizardYear:'2025',wizardFrom:'2025-01-01',wizardTo:'2025-12-31',billingLandlord:'0'},rows:[['umlagefaehig',['Grundsteuer','Direktzuordnung','120,00','','','120,00']]]}));
+ });
+ await recoveryPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+ await recoveryPage.locator('#tenantContact').waitFor({state:'attached'});
+ // Reserve two lines at every width, even if the message only needs one.
+ for(const width of [390,820,1440]){
+  await recoveryPage.setViewportSize({width,height:900});
+  const heights=await recoveryPage.locator('#uploadSelection').evaluate(el=>{
+   el.hidden=false;el.textContent='Einlesen …';const a=getComputedStyle(el);const h1=parseFloat(a.height),line=parseFloat(a.lineHeight);
+   el.textContent='Ein längerer Statushinweis '.repeat(30);const h2=parseFloat(getComputedStyle(el).height);
+   return [h1,h2,line];
+  });
+  assert.equal(heights[0],heights[1]);assert.ok(Math.abs(heights[0]-2*heights[2])<1);
+ }
+ await recoveryPage.locator('.wizard-step').nth(1).click();
+ const tenantSelect=recoveryPage.locator('#tenantContact');
+ assert.deepEqual(await recoveryPage.locator('#billingUnit option').evaluateAll(nodes=>nodes.map(el=>el.value)),['','recovery-unit']);
+ const groups=recoveryPage.locator('.billing-master-group');
+ assert.deepEqual(await groups.locator('summary > span').evaluateAll(nodes=>nodes.map(node=>node.firstChild.textContent)),[
+  '1. Vermieter','2. Objekt','3. Mieter','4. Wohnung'
+ ]);
+ await groups.nth(2).evaluate(el=>el.open=true);
+ await recoveryPage.locator('#tenantContactField1').fill('Neu');
+ await recoveryPage.locator('#tenantContactField2').fill('Test');
+ await groups.nth(2).getByRole('button',{name:'Daten übernehmen',exact:true}).click();
+ assert.equal(await tenantSelect.inputValue(),'1');
+ assert.equal((await recoveryPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')))).leases.length,0);
+ await groups.nth(3).getByLabel('Mietbeginn',{exact:true}).fill('01.01.2025');
+ assert.equal(await recoveryPage.getByLabel('Mietende (optional)',{exact:true}).inputValue(),'');
+ await groups.nth(3).getByRole('button',{name:'Daten übernehmen',exact:true}).click();
+ await recoveryPage.locator('.wizard-panel[data-panel="1"]').waitFor({state:'visible'});
+ const linked=await recoveryPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+ assert.equal(linked.leases.length,1);assert.equal(linked.leases[0].unitId,'recovery-unit');assert.equal(linked.leases[0].tenantId,'1');
+ assert.equal(linked.leases[0].start,'2025-01-01');assert.equal(linked.rows.length,1);
+ assert.equal(await tenantSelect.inputValue(),'1');
+ await recoveryPage.locator('.wizard-step').nth(2).click();
+ await recoveryPage.locator('.wizard-step').nth(3).click();
+ const payment=recoveryPage.getByRole('textbox',{name:'Geleistete Vorauszahlung für Neu Test in Euro',exact:true});
+ await payment.waitFor({state:'visible'});assert.equal(await payment.inputValue(),'0,00','Missing rent conditions default to zero');
+ assert.doesNotMatch(await payment.getAttribute('class')||'',/payment-pending/);
+ const balance=()=>payment.locator('xpath=ancestor::tr').locator('.distribution-balance-money').textContent();
+ assert.match(await balance(),/120,00/);
+ await payment.fill('25');
+ await recoveryPage.getByRole('button',{name:'Vorauszahlung für Neu Test übernehmen',exact:true}).click();
+ assert.equal(await payment.inputValue(),'25,00');
+ assert.match(await balance(),/95,00/);
+ await recoveryPage.reload();
+ await recoveryPage.locator('.wizard-step').nth(3).click();
+ await payment.waitFor({state:'visible'});assert.equal(await payment.inputValue(),'25,00');
+ await payment.fill('0');
+ await recoveryPage.getByRole('button',{name:'Vorauszahlung für Neu Test übernehmen',exact:true}).click();
+ assert.equal(await payment.inputValue(),'0,00');
+ const paid=await recoveryPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+ assert.equal(paid.settlementPayments[JSON.stringify([paid.leases[0].id,'2025-01-01','2025-12-31'])],'0,00');
+ await recoveryPage.reload();
+ await recoveryPage.locator('.wizard-step').nth(3).click();
+ await payment.waitFor({state:'visible'});assert.equal(await payment.inputValue(),'0,00');
+ assert.match(await recoveryPage.locator('.assistant-progress').textContent(),/Schritt 4 von 5/);
+ await recoveryPage.getByRole('button',{name:/5 · Prüfen \+ Senden/}).click();
+ await recoveryPage.locator('.assistant-finish').waitFor({state:'visible',timeout:30000});
+ for(const width of [390,820,1440]){await recoveryPage.setViewportSize({width,height:900});const dimensions=await recoveryPage.locator('.assistant-preview-tile').evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {w:r.width,h:r.height,labels:[...el.querySelectorAll('span')].map(x=>x.textContent)};}));assert.equal(dimensions.length,2);assert.ok(Math.abs(dimensions[0].w-dimensions[1].w)<1&&Math.abs(dimensions[0].h-dimensions[1].h)<1);assert.deepEqual(dimensions.map(x=>x.labels),[['Vorschau','Mieter'],['Vorschau','Vermieter']]);}
+ await recoveryPage.evaluate(()=>{
+  window.NICAccess??={};
+  window.NICAccess.settlementMail={
+   status:async()=>({csrf:'test-csrf',user:{id:'test-owner',email:'owner@example.test'},settlementMailPersonalReplyReady:true}),
+   request:()=>{throw Error('Opening the dialog must not send email');}
+  };
+ });
+ for(const role of ['Mieter','Vermieter']){
+  await recoveryPage.getByRole('button',{name:'Vorschau '+role,exact:true}).click();
+  const pdf=recoveryPage.locator('.settlement-direct-preview[open]');
+  await pdf.waitFor({state:'visible'});
+  assert.equal(await recoveryPage.locator('.assistant-finish').isVisible(),true);
+  const send=pdf.getByRole('button',{name:'Jetzt senden',exact:true});
+  assert.equal(await send.isVisible(),true);
+  const pdfPage=pdf.locator('canvas').first();
+  await pdfPage.waitFor({state:'visible'});
+  for(const width of [1440,820,390]){
+   await recoveryPage.setViewportSize({width,height:900});
+   const [button,page]=await Promise.all([send.boundingBox(),pdfPage.boundingBox()]);
+   assert.ok(Math.abs(button.x-page.x)<=1&&Math.abs(button.width-page.width)<=1,'Send button aligns with the PDF at '+width+'px');
+   const [close,dialog,shell]=await Promise.all([
+    pdf.getByRole('button',{name:'Schließen',exact:true}).boundingBox(),
+    pdf.boundingBox(),recoveryPage.locator('.shell').boundingBox()
+   ]);
+   assert.ok(dialog.width<=shell.width+1);
+   assert.ok(Math.abs(close.x+close.width-button.x-button.width)<=1&&close.y+close.height<=button.y);
+  }
+  const scroll=pdf.getByRole('region',{name:'PDF-Seiten'});
+  assert.equal(await pdf.evaluate(el=>getComputedStyle(el).overflowY),'hidden');
+  assert.ok(await scroll.evaluate(el=>{
+   el.scrollTop=100;
+   const scrolled=el.scrollTop>0;
+   el.scrollTop=0;
+   return scrolled&&getComputedStyle(el,'::-webkit-scrollbar-thumb').borderRadius==='999px';
+  }));
+  await send.click();
+  const mail=recoveryPage.getByRole('dialog',{name:'Abrechnung per E-Mail versenden',exact:true});
+  await mail.waitFor({state:'visible'});
+  await mail.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  assert.equal(await pdf.isVisible(),true);
+  await pdf.getByRole('button',{name:'Schließen',exact:true}).click();
+  assert.equal(await pdf.count(),0);
+ }
+ await recoveryPage.evaluate(()=>{window.NICAccess.init=async()=>false;});
+ await recoveryPage.getByRole('button',{name:'Vorschau Mieter',exact:true}).click();
+ await recoveryPage.getByRole('button',{name:'Jetzt senden',exact:true}).click();
+ const previewMail=recoveryPage.getByRole('dialog',{name:'Abrechnung per E-Mail versenden',exact:true});
+ await previewMail.getByText('Dies ist eine Testvorschau.',{exact:false}).waitFor();
+ assert.equal(await previewMail.getByRole('button',{name:'Versenden',exact:true}).isDisabled(),true);
+ await previewMail.getByRole('button',{name:'Abbrechen',exact:true}).click();
+}finally{await recoveryPage.close();}
 assert.deepEqual(pageErrors, []);
 console.log('Browser: gespeicherte Mietdaten, Auswahl gesperrt, Leerstand, getrennte Vorschau, Vorauszahlung Druck/PDF, CSV-Übernahme, PDF-Fehlerfall, Logo-Upload und Layout bei drei Breiten geprüft.');
 } finally {await browser.close();}

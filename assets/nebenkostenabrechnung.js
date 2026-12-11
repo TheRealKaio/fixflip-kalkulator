@@ -214,7 +214,7 @@
   const templateUrl = new URL('ImmoCheck_Objekt_und_Mieterdaten_V4.xlsx', document.currentScript?.src || location.href);
   const paddleRuntimeUrl = new URL('ocr-runtime/entry.js', document.currentScript?.src || location.href);
   const previewIcon = '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>';
-  const markup = "<main class=\"wrap\"><div class=\"shell\"><nav class=\"tabs\" aria-label=\"Bereiche\"><button type=\"button\" class=\"tab\" data-page=\"kontakte\">Kontakte</button><button type=\"button\" class=\"tab\" data-page=\"objekte\">Objekte</button><button type=\"button\" class=\"tab\" data-page=\"einheiten\">Einheiten</button><button type=\"button\" class=\"tab active\" data-page=\"abrechnung\">Abrechnung erstellen</button><button type=\"button\" class=\"tab\" data-page=\"abrechnungen\">Prüfen + Senden</button></nav>\n<section class=\"page\" id=\"objekte\"><div class=\"page-head\"><div><h2>Objekte</h2><div class=\"subtle\">Objekte werden bei Bedarf aus einer WEG-Abrechnung erkannt oder manuell erfasst.</div></div><div class=\"actions\"><button class=\"btn settlement-highlight\" id=\"addObject\">＋ Objekt hinzufügen</button></div></div><div class=\"grid two object-entry-grid\"><article class=\"card\" id=\"objectOverview\"><h3>Noch keine Objekte vorhanden</h3><p class=\"muted\">Beim Belegeinlesen wird nur das erkannte Objekt übernommen. Die Adresse kannst du vor dem Speichern korrigieren.</p></article><article class=\"card object-detail\" id=\"objectDetailPanel\"><div class=\"split\"><div><h3 id=\"objectDetailTitle\">Objekt erfassen</h3><div class=\"muted\">Objektadresse und Verantwortliche</div></div><button type=\"button\" class=\"contact-edit entry-toggle\" id=\"closeObjectDetail\" aria-expanded=\"false\" aria-controls=\"objectEntryBody\" aria-label=\"Objekterfassung öffnen\">+</button></div><div id=\"objectEntryBody\" hidden><div class=\"form-grid\"><div class=\"field full\"><label for=\"propertyName\">Objektbezeichnung · WEG + Straße</label><input id=\"propertyName\" placeholder=\"Zum Beispiel WEG + Straßenname\"></div><div class=\"field full\"><label for=\"propertyStreet\">Straße und Hausnummer</label><input id=\"propertyStreet\" placeholder=\"Wird aus dem WEG-Beleg übernommen\"></div><div class=\"field\"><label for=\"propertyPostal\">Postleitzahl</label><input id=\"propertyPostal\" placeholder=\"z. B. 20095\"></div><div class=\"field\"><label for=\"propertyCity\">Ort</label><input id=\"propertyCity\" placeholder=\"z. B. Hamburg\"></div><div class=\"field\"><label for=\"propertyArea\">Objektfläche Gesamt (m²)</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"propertyArea\" type=\"number\" inputmode=\"decimal\" min=\"0\" step=\"0.01\"></div></div><div class=\"field\"><label for=\"propertyUnits\">Anzahl Wohneinheiten</label><input id=\"propertyUnits\" type=\"number\" inputmode=\"numeric\" min=\"1\" step=\"1\" placeholder=\"z. B. 6\"></div><div class=\"field\"><label for=\"propertyOwnershipShare\">Eigentumsanteil</label><div class=\"input-with-unit\" data-unit=\"MEA\"><input id=\"propertyOwnershipShare\" type=\"text\"></div></div><div class=\"field\"><label for=\"propertyBuildYear\">Baujahr</label><input id=\"propertyBuildYear\" type=\"number\" min=\"1000\" max=\"9999\" step=\"1\" inputmode=\"numeric\"></div><div class=\"field object-contact-first\"><label for=\"objectLandlord\">Vermieter/in</label><select id=\"objectLandlord\"><option value=\"\">Kontakt auswählen</option></select></div><div class=\"field\"><label for=\"objectManager\">Hausverwaltung</label><select id=\"objectManager\"><option value=\"\">Kontakt auswählen</option></select></div></div><div class=\"foot-actions\"><span id=\"propertySaveStatus\" role=\"status\"></span><button class=\"btn settlement-highlight\" type=\"button\" id=\"saveProperty\">Objekt speichern</button></div></div></article></div></section>\n<section class=\"page\" id=\"einheiten\"><div class=\"page-head\"><div><h2>Einheiten</h2><div class=\"subtle\">Wohnungen werden aus vorhandenen Objektdaten übernommen oder einzeln erfasst.</div></div><div class=\"actions object-header-actions\"><div class=\"object-switcher\"><select id=\"unitObjectSelect\" aria-label=\"Objekt wählen\"><option value=\"\">Objekt wählen</option></select></div><button class=\"btn settlement-highlight\" type=\"button\" id=\"addUnit\">＋ Einheit hinzufügen</button></div></div><div class=\"summary\"><div class=\"metric\"><span>Wohneinheiten</span><strong id=\"unitCount\">0</strong></div><div class=\"metric\"><span>Aktuell vermietet</span><strong id=\"rentedCount\">0</strong></div><div class=\"metric\"><span>Leerstand im Jahr</span><strong id=\"vacantCount\">0</strong></div><div class=\"metric\"><span>Abrechnungszeitraum</span><strong></strong></div></div><div class=\"grid two\"><article class=\"card\"><h3>Einheitenübersicht</h3><table class=\"table\"><thead><tr><th>Wohnungsnummer / Einheit</th><th>Etage / Lage</th><th>Fläche</th><th>MEA</th><th>Mieter/in</th><th class=\"record-edit-cell\" aria-label=\"Aktionen\"></th></tr></thead><tbody id=\"unitRows\"><tr><td colspan=\"6\" class=\"muted\">Noch keine Einheiten erfasst. Beim Einlesen wird nur die eindeutig erkannte Wohnung ergänzt.</td></tr></tbody></table></article><article class=\"card\" id=\"unitEntryCard\"><div class=\"entry-heading\"><div><h3>Einheit erfassen</h3><div class=\"muted\">Angaben zur Wohneinheit</div></div><button type=\"button\" class=\"contact-edit entry-toggle\" id=\"unitEntryToggle\" aria-controls=\"unitEntryBody\" aria-expanded=\"false\" aria-label=\"Einheitenerfassung öffnen\">+</button></div><div id=\"unitEntryBody\" hidden><div class=\"form-grid\"><div class=\"field full\"><label for=\"unitName\">Bezeichnung der Wohnungseinheit</label><input id=\"unitName\" placeholder=\"Wohnungsnummer, Einheit oder Vertragsnummer\"></div><div class=\"field full\"><label for=\"unitFloor\">Etage / Lagezusatz · optional</label><input id=\"unitFloor\" type=\"text\" placeholder=\"Nur eintragen, wenn bekannt\"></div><div class=\"field full\"><label for=\"unitArea\">Wohnfläche</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"unitArea\" inputmode=\"decimal\"></div></div><div class=\"field full\"><label for=\"unitObjectArea\">Objektfläche der Einheit (m²)</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"unitObjectArea\" inputmode=\"decimal\"></div></div><div class=\"field full\"><label for=\"unitShare\">Eigentumsanteil</label><div class=\"input-with-unit\" data-unit=\"MEA\"><input id=\"unitShare\"></div></div></div><details class=\"billing-group unit-features\"><summary>Ausstattungsmerkmale</summary><div class=\"form-grid\"><div class=\"field\"><label for=\"unitRooms\">Anzahl Zimmer</label><input id=\"unitRooms\" type=\"number\" min=\"0\" step=\"0.5\" inputmode=\"decimal\"></div><div class=\"field\"><label for=\"unitGardenArea\">Garten-Nutzfläche</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"unitGardenArea\" type=\"number\" min=\"0\" step=\"0.01\" inputmode=\"decimal\"></div></div><div class=\"field full unit-feature-checks\"><label><input id=\"unitBalcony\" type=\"checkbox\"> Balkon</label><label><input id=\"unitCellar\" type=\"checkbox\"> Keller</label><label><input id=\"unitParking\" type=\"checkbox\"> Stellplatz</label></div></div></details><div class=\"foot-actions\"><button class=\"btn settlement-highlight\" type=\"button\" id=\"saveUnit\">Einheit übernehmen</button></div><p id=\"unitSaveStatus\" role=\"status\" hidden></p></div></article></div></section>\n<section class=\"page\" id=\"kontakte\"><div class=\"page-head\"><div><h2>Kontakte</h2><div class=\"subtle\">Zentrale Kontaktverwaltung für Vermieter, Verwalter und Mieter</div></div><div class=\"actions\"><button class=\"btn settlement-highlight\" type=\"button\" id=\"addContact\">＋ Kontakt hinzufügen</button></div></div><div class=\"grid two\"><article class=\"card\"><h3>Noch keine Kontakte vorhanden</h3><p class=\"muted\">Kontakte werden einmal zentral angelegt und anschließend einem Objekt oder einer Wohnung zugeordnet.</p></article><article class=\"card\"><h3>Kontakt erfassen</h3><div class=\"form-grid\"><div class=\"field full\"><label>Kontaktrolle</label><select><option value=\"\">Rolle auswählen</option><option>Vermieter/in</option><option>Verwalter/in</option><option>Mieter/in</option></select></div><div class=\"field full\"><label>Vorname</label><input></div><div class=\"field full\"><label>Name</label><input></div><div class=\"field full\"><label>Telefon</label><input></div><div class=\"field full\"><label>E-Mail</label><input></div></div><details class=\"billing-group contact-detail-group\"><summary>Anschrift</summary><div class=\"form-grid\"><div class=\"field full\"><label>Straße und Hausnummer</label><input></div><div class=\"field full\"><label>Postleitzahl</label><input inputmode=\"numeric\"></div><div class=\"field full\"><label>Ort</label><input></div></div></details><details class=\"billing-group contact-detail-group\"><summary>Bankverbindung</summary><div class=\"form-grid\"><div class=\"field full\"><label>Kontoinhaber/in</label><input></div><div class=\"field full\"><label>Kreditinstitut</label><input></div><div class=\"field full\"><label>IBAN</label><input autocomplete=\"off\"></div><div class=\"field full\"><label>BIC</label><input autocomplete=\"off\"></div></div></details></article></div></section>\n<section class=\"page\" id=\"schluessel\"><article class=\"card\"><h3>Noch keine objektbezogenen Zuordnungen</h3><p class=\"muted\">Nach Auswahl eines Objekts ordnest du den vorhandenen globalen Schlüsseln die benötigten Kostenpositionen zu. Die Wohnung liefert ihren jeweiligen Anteil.</p><div class=\"object-switcher\"><select id=\"keyObjectSelect\" aria-label=\"Objekt wählen\"><option value=\"\">Objekt wählen</option></select></div></article></section>\n<section class=\"page\" id=\"einstellungen\"><div class=\"grid two\"><article class=\"card\"><div class=\"split\"><div><h3>Verfügbare Verteilerschlüssel</h3><div class=\"muted\">Ein zentraler Katalog, aus dem jedes Objekt die benötigten Schlüssel auswählt.</div></div></div><table class=\"table\"><thead><tr><th>Verteilerschlüssel</th><th>Bezugsgröße</th><th>Einheit</th></tr></thead><tbody><tr><td><span class=\"name\">Wohnfläche</span></td><td>Fläche der Einheit</td><td>m²</td></tr><tr><td><span class=\"name\">Wohneinheit</span></td><td>Gleicher Anteil je Einheit</td><td>Einheit</td></tr><tr><td><span class=\"name\">Eigentumsanteil (MEA)</span></td><td>Miteigentumsanteile</td><td>MEA</td></tr><tr><td><span class=\"name\">Verbrauch</span></td><td>Messwerte der Einheit</td><td>Messgröße</td></tr><tr><td><span class=\"name\">Direktzuordnung</span></td><td>Direktzuordnung</td><td>Euro</td></tr><tr><td><span class=\"name\">Objektfläche gesamt</span></td><td>Objektfläche gesamt</td><td>m²</td></tr><tr><td><span class=\"name\">Objektfläche der Einheit</span></td><td>Objektfläche der Einheit</td><td>m²</td></tr><tr><td><span class=\"name\">Personenanzahl</span></td><td>Anzahl der Bewohner</td><td>Personen</td></tr><tr><td><span class=\"name\">Personentage</span></td><td>Bewohner × Tage</td><td>Personentage</td></tr><tr><td><span class=\"name\">Stellplätze</span></td><td>Anzahl der Stellplätze</td><td>Anzahl</td></tr></tbody></table><p class=\"mini\">Die Zuordnung zu Kostenarten und Objekten bleibt separat.</p></article><article class=\"card\"><h3>Zeitliche Kostenverteilung</h3><p>Bei einem Mieterwechsel innerhalb der Abrechnungsperiode können die Heizungsgrundkosten anhand der Gradtagszahlen (GTZ) zeitlich aufgeteilt werden. Die Tabelle gewichtet die Heizmonate unterschiedlich und umfasst insgesamt 1.000 ‰ pro Jahr.</p><p class=\"muted\">Unter „Verteilerschlüssel-Zuordnung“ legst du den Zeitverteiler je Kostenposition fest. Unter „Mieterabrechnung → Verteilung“ prüfst du den automatisch aus dem Mietzeitraum berechneten Anteil. Bereits mieterbezogene Heizkostenbeträge werden nicht erneut aufgeteilt. Verbrauchskosten werden grundsätzlich anhand der Zwischenablesung zugeordnet; Warmwassergrundkosten zeitanteilig.</p><details><summary>Gradtagszahlentabelle anzeigen</summary><table class=\"table\"><tbody><tr><td>Januar</td><td>170 ‰</td></tr><tr><td>Februar</td><td>150 ‰</td></tr><tr><td>März</td><td>130 ‰</td></tr><tr><td>April</td><td>80 ‰</td></tr><tr><td>Mai</td><td>40 ‰</td></tr><tr><td>Juni–August</td><td>40 ‰</td></tr><tr><td>September</td><td>30 ‰</td></tr><tr><td>Oktober</td><td>80 ‰</td></tr><tr><td>November</td><td>120 ‰</td></tr><tr><td>Dezember</td><td>160 ‰</td></tr></tbody></table></details></article></div></section>\n<section class=\"page active\" id=\"abrechnung\"><div class=\"page-head\"><div><h2>Mieterabrechnung</h2><div class=\"subtle\">Abrechnung aus einem WEG-Beleg einlesen oder manuell erfassen</div></div></div>\n\n<div class=\"wizard-steps\" role=\"tablist\" aria-label=\"Abrechnungsschritte\"><button class=\"wizard-step active\" type=\"button\" data-step=\"0\"><b>1 · Beleg</b><span>Hochladen und erkennen</span></button><button class=\"wizard-step\" type=\"button\" data-step=\"1\"><b>2 · Angaben</b><span>Objekt, Einheit, Kontakt</span></button><button class=\"wizard-step\" type=\"button\" data-step=\"2\"><b>3 · Positionen</b><span>Zuordnen und erfassen</span></button><button class=\"wizard-step\" type=\"button\" data-step=\"3\"><b>4 · Verteilung</b><span>Bei Mieterwechsel prüfen</span></button></div>\n<div class=\"wizard-panel active\" data-panel=\"0\"><div class=\"step-heading\"><h3>1. Beleg hochladen oder manuell erfassen</h3><button class=\"btn settlement-highlight\" data-next>Weiter zu den Angaben →</button></div><p class=\"wizard-intro\">Lese hier deine WEG-Verwalterabrechnung ein oder Importiere Objekt und Mieterdaten. Auch kannst Du hier PDF-Belege für den Nebenkostenversand hinzufügen.</p>\n<div id=\"uploadSelection\" aria-live=\"polite\"></div><div class=\"actions\"><button class=\"btn settlement-highlight\" type=\"button\" id=\"wegUploadButton\"><span class=\"intake-button-label\"><span aria-hidden=\"true\">＋</span><span>Daten importieren</span></span></button><input id=\"wegUploadInput\" type=\"file\" accept=\".pdf,.xlsx,.csv,image/*\" multiple hidden><button class=\"btn\" type=\"button\" id=\"startManual\"><span class=\"intake-button-label\"><span aria-hidden=\"true\">＋</span><span>Manuell erfassen</span></span></button></div></div>\n<div class=\"wizard-panel\" data-panel=\"1\"><div class=\"step-heading\"><h3>2. Angaben zur Abrechnung</h3><div class=\"step-heading-actions\"><button class=\"btn back-step\" data-prev>← Zurück</button><button class=\"btn settlement-highlight\" data-next>Weiter zu den Positionen →</button></div></div>\n<div id=\"billingMasterStatus\" role=\"status\" class=\"mini\"></div><details class=\"billing-group\">\n <summary>1. Objekt</summary>\n<div class=\"billing-object-grid\"><div class=\"billing-object-row billing-object-row-2\"><div class=\"field\"><label for=\"objectMatch\">Vorhandenes Objekt übernehmen</label><select id=\"objectMatch\"><option value=\"\">Objekt auswählen</option></select></div><div class=\"field\"><label for=\"billingObjectLandlord\">Vermieter/in</label><select id=\"billingObjectLandlord\"></select></div></div><div class=\"billing-object-row billing-object-row-1\"><div class=\"field\"><label for=\"objectName\">Objektbezeichnung · WEG + Straße</label><input id=\"objectName\" type=\"text\"></div></div><div class=\"billing-object-row billing-object-row-1\"><div class=\"field\"><label for=\"objectStreet\">Straße und Hausnummer</label><input id=\"objectStreet\" type=\"text\"></div></div><div class=\"billing-object-row billing-object-row-2\"><div class=\"field\"><label for=\"objectPostal\">Postleitzahl</label><input id=\"objectPostal\" type=\"text\" inputmode=\"numeric\"></div><div class=\"field\"><label for=\"objectCity\">Ort</label><input id=\"objectCity\" type=\"text\"></div></div><div class=\"billing-object-row billing-object-row-4\"><div class=\"field\"><label for=\"billingObjectArea\">Objektfläche Gesamt (m²)</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"billingObjectArea\" type=\"number\" min=\"0\" step=\"0.01\" inputmode=\"decimal\"></div></div><div class=\"field\"><label for=\"billingObjectUnits\">Anzahl Wohneinheiten</label><input id=\"billingObjectUnits\" type=\"number\" min=\"1\" step=\"1\" inputmode=\"numeric\"></div><div class=\"field\"><label for=\"billingObjectShare\">Eigentumsanteil</label><div class=\"input-with-unit\" data-unit=\"MEA\"><input id=\"billingObjectShare\"></div></div><div class=\"field\"><label for=\"billingBuildYear\">Baujahr</label><input id=\"billingBuildYear\" type=\"number\" min=\"1000\" max=\"9999\" step=\"1\" inputmode=\"numeric\"></div></div><div class=\"billing-object-row billing-object-row-2\"><div class=\"field\"><label for=\"wizardYear\">Abrechnungsjahr</label><input id=\"wizardYear\" type=\"number\" placeholder=\"z. B. 2025\"></div></div><div class=\"billing-object-row billing-object-row-2\"><div class=\"field\"><label for=\"wizardFrom\">Abrechnungsperiode Beginn</label><input id=\"wizardFrom\" type=\"date\"></div><div class=\"field\"><label for=\"wizardTo\">Abrechnungsperiode Ende</label><input id=\"wizardTo\" type=\"date\"></div></div></div>\n</details>\n<details class=\"billing-group\">\n <summary>2. Wohnung</summary>\n <div class=\"form-grid billing-unit-grid\">\n  <div class=\"field\"><label for=\"billingUnit\">Vorhandene Wohnung übernehmen</label><select id=\"billingUnit\"><option value=\"\">Wohnung auswählen</option></select></div>\n  <div class=\"field\"><label for=\"billingUnitTenant\">Mieter/in</label><select id=\"billingUnitTenant\"></select></div>\n  <div class=\"field\"><label for=\"reviewUnit\">Bezeichnung der Wohnungseinheit</label><input id=\"reviewUnit\" type=\"text\"></div>\n  <div class=\"field\"><label for=\"unitLocation\">Etage / Lagezusatz</label><input id=\"unitLocation\" type=\"text\"></div>\n  <div class=\"billing-unit-area-row\"><div class=\"field\"><label for=\"billingUnitArea\">Wohnfläche</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"billingUnitArea\" inputmode=\"decimal\"></div></div><div class=\"field\"><label for=\"billingUnitObjectArea\">Objektfläche der Einheit (m²)</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"billingUnitObjectArea\" inputmode=\"decimal\"></div></div><div class=\"field\"><label for=\"billingUnitShare\">Eigentumsanteil</label><div class=\"input-with-unit\" data-unit=\"MEA\"><input id=\"billingUnitShare\"></div></div></div>\n  \n </div>\n</details>\n<details class=\"billing-group\">\n <summary>3. Mieter</summary>\n <div class=\"form-grid\">\n  <div class=\"field full\"><label for=\"tenantContact\">Mieter/in</label><select id=\"tenantContact\"></select></div>\n </div>\n <div id=\"billingTenantDetails\"></div>\n <div class=\"section-title\">Mietzeitraum für die Abrechnung</div>\n <div class=\"form-grid\">\n  <div class=\"field\"><label for=\"tenantFrom\">Beginn des Mietzeitraums</label><input id=\"tenantFrom\" type=\"date\"></div>\n  <div class=\"field\"><label for=\"tenantTo\">Ende des Mietzeitraums</label><input id=\"tenantTo\" type=\"date\"></div>\n </div>\n</details>\n<details class=\"billing-group\">\n <summary>4. Vermieter</summary>\n <div class=\"form-grid\">\n  <div class=\"field full\"><label for=\"billingLandlord\">Vermieter/in</label><select id=\"billingLandlord\"></select></div>\n </div>\n <div id=\"billingLandlordDetails\"></div>\n</details></div>\n<div class=\"wizard-panel\" data-panel=\"2\"><div class=\"step-heading\"><h3>3. Positionen zuordnen und erfassen</h3><div class=\"step-heading-actions\"><button class=\"btn back-step\" data-prev>← Zurück</button><button class=\"btn settlement-highlight\" data-next>Weiter zur Verteilung →</button></div></div><p class=\"muted\" id=\"positionModeHint\">Beim Upload werden erkannte Positionen und Beträge hier eingetragen. Bei manueller Erfassung bleiben die Betragsfelder leer; Standardpositionen sind bereits vorbereitet.</p><p id=\"positionReviewStatus\" role=\"status\" tabindex=\"-1\"></p><div class=\"position-table-wrap\"><table class=\"table review-table position-table\" id=\"unitReviewTable\"><thead><tr><th>Position</th><th>Verteilerschlüssel</th><th>Gesamtbetrag</th><th>Gesamtverteiler</th><th>Ihr Anteil</th><th>Ihr Betrag</th><th class=\"position-action-cell\" aria-label=\"Aktion\"></th></tr></thead><tbody id=\"positionTemplateBody\"></tbody></table></div></div>\n<div class=\"wizard-panel\" data-panel=\"3\"><div class=\"step-heading\"><h3>4. Zeitliche Verteilung bei Mieterwechsel</h3><div class=\"step-heading-actions\"><button class=\"btn back-step\" data-prev>← Zurück</button><button class=\"btn settlement-highlight\" id=\"showPreview\">Abrechnung erstellen →</button></div></div><p class=\"wizard-intro\">Prüfe bei einem Mieterwechsel oder einem unterjährigen Mietzeitraum, welcher Anteil der Wohnungskosten auf den ausgewählten Mieter entfällt. Die Abrechnung umfasst folgende Miet- und Leerstandszeiträume. Die Prüfvorschau zeigt die Anteile je Zeitraum und markiert offene Betragsgrundlagen.</p><div class=\"distribution-inner\" style=\"margin-top:14px\"><div id=\"timeDistribution\"></div></div><div class=\"wizard-nav\"></div></div>\n</section>\n<section class=\"page\" id=\"abrechnungen\"></section>\n</div></main>\n<div class=\"preview-overlay\" id=\"printPreview\" role=\"region\" aria-label=\"A4-Abrechnungsvorschau\">\n  <div class=\"preview-toolbar\"><span>Abrechnungsvorschau · A4 Hochformat</span><div><button class=\"btn\" id=\"closePreview\">Schließen</button><button class=\"btn primary\" id=\"printPreviewButton\">Drucken / PDF</button></div></div>\n  <div class=\"preview-modes\"><button class=\"btn active\" data-preview-mode=\"tenant\">Mietervorschau · ausgewählte Wohnung</button></div>\n  <section class=\"a4-page tenant-doc\"><div class=\"a4-head\"><div><h2>Betriebskostenabrechnung</h2><p><b>Mietervorschau · ausgewählte Wohnung</b></p><p>Objekt und Anschrift werden aus den bestätigten Angaben übernommen.</p></div><div class=\"a4-meta\">Abrechnungszeitraum<br><b>Zeitraum aus den bestätigten Angaben</b></div></div><div class=\"tenant-content\"></div><div class=\"a4-note\">Diese Mietervorschau enthält ausschließlich als umlagefähig gekennzeichnete Positionen. Vorauszahlungen und das daraus entstehende Guthaben oder die Nachzahlung werden in der fertigen Mieterabrechnung zusätzlich berücksichtigt.</div><footer class=\"a4-footer\"><p><b>Vermieter/in</b> · [Name] · [Anschrift]<br>[Telefon] · [E-Mail]</p></footer></section>\n</div>";
+  const markup = "<main class=\"wrap\"><div class=\"shell\"><nav class=\"tabs\" aria-label=\"Bereiche\"><button type=\"button\" class=\"tab\" data-page=\"kontakte\">Kontakte</button><button type=\"button\" class=\"tab\" data-page=\"objekte\">Objekte</button><button type=\"button\" class=\"tab\" data-page=\"einheiten\">Einheiten</button><button type=\"button\" class=\"tab active\" data-page=\"abrechnung\">Abrechnung erstellen</button><button type=\"button\" class=\"tab\" data-page=\"abrechnungen\">Prüfen + Senden</button></nav>\n<section class=\"page\" id=\"objekte\"><div class=\"page-head\"><div><h2>Objekte</h2><div class=\"subtle\">Objekte werden bei Bedarf aus einer WEG-Abrechnung erkannt oder manuell erfasst.</div></div><div class=\"actions\"><button class=\"btn settlement-highlight\" id=\"addObject\">＋ Objekt hinzufügen</button></div></div><div class=\"grid two object-entry-grid\"><article class=\"card\" id=\"objectOverview\"><h3>Noch keine Objekte vorhanden</h3><p class=\"muted\">Beim Belegeinlesen wird nur das erkannte Objekt übernommen. Die Adresse kannst du vor dem Speichern korrigieren.</p></article><article class=\"card object-detail\" id=\"objectDetailPanel\"><div class=\"split\"><div><h3 id=\"objectDetailTitle\">Objekt erfassen</h3><div class=\"muted\">Objektadresse und Verantwortliche</div></div><button type=\"button\" class=\"contact-edit entry-toggle\" id=\"closeObjectDetail\" aria-expanded=\"false\" aria-controls=\"objectEntryBody\" aria-label=\"Objekterfassung öffnen\">+</button></div><div id=\"objectEntryBody\" hidden><div class=\"form-grid\"><div class=\"field full\"><label for=\"propertyName\">Objektbezeichnung · WEG + Straße</label><input id=\"propertyName\" placeholder=\"Zum Beispiel WEG + Straßenname\"></div><div class=\"field full\"><label for=\"propertyStreet\">Straße und Hausnummer</label><input id=\"propertyStreet\" placeholder=\"Wird aus dem WEG-Beleg übernommen\"></div><div class=\"field\"><label for=\"propertyPostal\">Postleitzahl</label><input id=\"propertyPostal\" placeholder=\"z. B. 20095\"></div><div class=\"field\"><label for=\"propertyCity\">Ort</label><input id=\"propertyCity\" placeholder=\"z. B. Hamburg\"></div><div class=\"field\"><label for=\"propertyArea\">Objektfläche Gesamt (m²)</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"propertyArea\" type=\"number\" inputmode=\"decimal\" min=\"0\" step=\"0.01\"></div></div><div class=\"field\"><label for=\"propertyUnits\">Anzahl Wohneinheiten</label><input id=\"propertyUnits\" type=\"number\" inputmode=\"numeric\" min=\"1\" step=\"1\" placeholder=\"z. B. 6\"></div><div class=\"field\"><label for=\"propertyOwnershipShare\">Eigentumsanteil</label><div class=\"input-with-unit\" data-unit=\"MEA\"><input id=\"propertyOwnershipShare\" type=\"text\"></div></div><div class=\"field\"><label for=\"propertyBuildYear\">Baujahr</label><input id=\"propertyBuildYear\" type=\"number\" min=\"1000\" max=\"9999\" step=\"1\" inputmode=\"numeric\"></div><div class=\"field object-contact-first\"><label for=\"objectLandlord\">Vermieter/in</label><select id=\"objectLandlord\"><option value=\"\">Kontakt auswählen</option></select></div><div class=\"field\"><label for=\"objectManager\">Hausverwaltung</label><select id=\"objectManager\"><option value=\"\">Kontakt auswählen</option></select></div></div><div class=\"foot-actions\"><span id=\"propertySaveStatus\" role=\"status\"></span><button class=\"btn settlement-highlight\" type=\"button\" id=\"saveProperty\">Objekt speichern</button></div></div></article></div></section>\n<section class=\"page\" id=\"einheiten\"><div class=\"page-head\"><div><h2>Einheiten</h2><div class=\"subtle\">Wohnungen werden aus vorhandenen Objektdaten übernommen oder einzeln erfasst.</div></div><div class=\"actions object-header-actions\"><div class=\"object-switcher\"><select id=\"unitObjectSelect\" aria-label=\"Objekt wählen\"><option value=\"\">Objekt wählen</option></select></div><button class=\"btn settlement-highlight\" type=\"button\" id=\"addUnit\">＋ Einheit hinzufügen</button></div></div><div class=\"summary\"><div class=\"metric\"><span>Wohneinheiten</span><strong id=\"unitCount\">0</strong></div><div class=\"metric\"><span>Aktuell vermietet</span><strong id=\"rentedCount\">0</strong></div><div class=\"metric\"><span>Leerstand im Jahr</span><strong id=\"vacantCount\">0</strong></div></div><div class=\"grid two\"><article class=\"card\"><h3>Einheitenübersicht</h3><table class=\"table\"><thead><tr><th>Wohnungsnummer / Einheit</th><th>Etage / Lage</th><th>Fläche</th><th>MEA</th><th>Mieter/in</th><th class=\"record-edit-cell\" aria-label=\"Aktionen\"></th></tr></thead><tbody id=\"unitRows\"><tr><td colspan=\"6\" class=\"muted\">Noch keine Einheiten erfasst. Beim Einlesen wird nur die eindeutig erkannte Wohnung ergänzt.</td></tr></tbody></table></article><article class=\"card\" id=\"unitEntryCard\"><div class=\"entry-heading\"><div><h3>Einheit erfassen</h3><div class=\"muted\">Angaben zur Wohneinheit</div></div><button type=\"button\" class=\"contact-edit entry-toggle\" id=\"unitEntryToggle\" aria-controls=\"unitEntryBody\" aria-expanded=\"false\" aria-label=\"Einheitenerfassung öffnen\">+</button></div><div id=\"unitEntryBody\" hidden><div class=\"form-grid\"><div class=\"field full\"><label for=\"unitName\">Bezeichnung der Wohnungseinheit</label><input id=\"unitName\" placeholder=\"Wohnungsnummer, Einheit oder Vertragsnummer\"></div><div class=\"field full\"><label for=\"unitFloor\">Etage / Lagezusatz · optional</label><input id=\"unitFloor\" type=\"text\" placeholder=\"Nur eintragen, wenn bekannt\"></div><div class=\"field full\"><label for=\"unitArea\">Wohnfläche</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"unitArea\" inputmode=\"decimal\"></div></div><div class=\"field full\"><label for=\"unitObjectArea\">Objektfläche der Einheit (m²)</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"unitObjectArea\" inputmode=\"decimal\"></div></div><div class=\"field full\"><label for=\"unitShare\">Eigentumsanteil</label><div class=\"input-with-unit\" data-unit=\"MEA\"><input id=\"unitShare\"></div></div></div><details class=\"billing-group unit-features\"><summary>Ausstattungsmerkmale</summary><div class=\"form-grid\"><div class=\"field\"><label for=\"unitRooms\">Anzahl Zimmer</label><input id=\"unitRooms\" type=\"number\" min=\"0\" step=\"0.5\" inputmode=\"decimal\"></div><div class=\"field\"><label for=\"unitGardenArea\">Garten-Nutzfläche</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"unitGardenArea\" type=\"number\" min=\"0\" step=\"0.01\" inputmode=\"decimal\"></div></div><div class=\"field full unit-feature-checks\"><label><input id=\"unitBalcony\" type=\"checkbox\"> Balkon</label><label><input id=\"unitCellar\" type=\"checkbox\"> Keller</label><label><input id=\"unitParking\" type=\"checkbox\"> Stellplatz</label></div></div></details><div class=\"foot-actions\"><button class=\"btn settlement-highlight\" type=\"button\" id=\"saveUnit\">Einheit übernehmen</button></div><p id=\"unitSaveStatus\" role=\"status\" hidden></p></div></article></div></section>\n<section class=\"page\" id=\"kontakte\"><div class=\"page-head\"><div><h2>Kontakte</h2><div class=\"subtle\">Zentrale Kontaktverwaltung für Vermieter, Verwalter und Mieter</div></div><div class=\"actions\"><button class=\"btn settlement-highlight\" type=\"button\" id=\"addContact\">＋ Kontakt hinzufügen</button></div></div><div class=\"grid two\"><article class=\"card\"><h3>Noch keine Kontakte vorhanden</h3><p class=\"muted\">Kontakte werden einmal zentral angelegt und anschließend einem Objekt oder einer Wohnung zugeordnet.</p></article><article class=\"card\"><h3>Kontakt erfassen</h3><div class=\"form-grid\"><div class=\"field full\"><label>Kontaktrolle</label><select><option value=\"\">Rolle auswählen</option><option>Vermieter/in</option><option>Verwalter/in</option><option>Mieter/in</option></select></div><div class=\"field full\"><label>Vorname</label><input></div><div class=\"field full\"><label>Name</label><input></div><div class=\"field full\"><label>Telefon</label><input></div><div class=\"field full\"><label>E-Mail</label><input></div></div><details class=\"billing-group contact-detail-group\"><summary>Anschrift</summary><div class=\"form-grid\"><div class=\"field full\"><label>Straße und Hausnummer</label><input></div><div class=\"field full\"><label>Postleitzahl</label><input inputmode=\"numeric\"></div><div class=\"field full\"><label>Ort</label><input></div></div></details><details class=\"billing-group contact-detail-group\"><summary>Bankverbindung</summary><div class=\"form-grid\"><div class=\"field full\"><label>Kontoinhaber/in</label><input></div><div class=\"field full\"><label>Kreditinstitut</label><input></div><div class=\"field full\"><label>IBAN</label><input autocomplete=\"off\"></div><div class=\"field full\"><label>BIC</label><input autocomplete=\"off\"></div></div></details></article></div></section>\n<section class=\"page\" id=\"schluessel\"><article class=\"card\"><h3>Noch keine objektbezogenen Zuordnungen</h3><p class=\"muted\">Nach Auswahl eines Objekts ordnest du den vorhandenen globalen Schlüsseln die benötigten Kostenpositionen zu. Die Wohnung liefert ihren jeweiligen Anteil.</p><div class=\"object-switcher\"><select id=\"keyObjectSelect\" aria-label=\"Objekt wählen\"><option value=\"\">Objekt wählen</option></select></div></article></section>\n<section class=\"page\" id=\"einstellungen\"><div class=\"grid two\"><article class=\"card\"><div class=\"split\"><div><h3>Verfügbare Verteilerschlüssel</h3><div class=\"muted\">Ein zentraler Katalog, aus dem jedes Objekt die benötigten Schlüssel auswählt.</div></div></div><table class=\"table\"><thead><tr><th>Verteilerschlüssel</th><th>Bezugsgröße</th><th>Einheit</th></tr></thead><tbody><tr><td><span class=\"name\">Wohnfläche</span></td><td>Fläche der Einheit</td><td>m²</td></tr><tr><td><span class=\"name\">Wohneinheit</span></td><td>Gleicher Anteil je Einheit</td><td>Einheit</td></tr><tr><td><span class=\"name\">Eigentumsanteil (MEA)</span></td><td>Miteigentumsanteile</td><td>MEA</td></tr><tr><td><span class=\"name\">Verbrauch</span></td><td>Messwerte der Einheit</td><td>Messgröße</td></tr><tr><td><span class=\"name\">Direktzuordnung</span></td><td>Direktzuordnung</td><td>Euro</td></tr><tr><td><span class=\"name\">Objektfläche gesamt</span></td><td>Objektfläche gesamt</td><td>m²</td></tr><tr><td><span class=\"name\">Objektfläche der Einheit</span></td><td>Objektfläche der Einheit</td><td>m²</td></tr><tr><td><span class=\"name\">Personenanzahl</span></td><td>Anzahl der Bewohner</td><td>Personen</td></tr><tr><td><span class=\"name\">Personentage</span></td><td>Bewohner × Tage</td><td>Personentage</td></tr><tr><td><span class=\"name\">Stellplätze</span></td><td>Anzahl der Stellplätze</td><td>Anzahl</td></tr></tbody></table><p class=\"mini\">Die Zuordnung zu Kostenarten und Objekten bleibt separat.</p></article><article class=\"card\"><h3>Zeitliche Kostenverteilung</h3><p>Bei einem Mieterwechsel innerhalb der Abrechnungsperiode können die Heizungsgrundkosten anhand der Gradtagszahlen (GTZ) zeitlich aufgeteilt werden. Die Tabelle gewichtet die Heizmonate unterschiedlich und umfasst insgesamt 1.000 ‰ pro Jahr.</p><p class=\"muted\">Unter „Verteilerschlüssel-Zuordnung“ legst du den Zeitverteiler je Kostenposition fest. Unter „Mieterabrechnung → Verteilung“ prüfst du den automatisch aus dem Mietzeitraum berechneten Anteil. Bereits mieterbezogene Heizkostenbeträge werden nicht erneut aufgeteilt. Verbrauchskosten werden grundsätzlich anhand der Zwischenablesung zugeordnet; Warmwassergrundkosten zeitanteilig.</p><details><summary>Gradtagszahlentabelle anzeigen</summary><table class=\"table\"><tbody><tr><td>Januar</td><td>170 ‰</td></tr><tr><td>Februar</td><td>150 ‰</td></tr><tr><td>März</td><td>130 ‰</td></tr><tr><td>April</td><td>80 ‰</td></tr><tr><td>Mai</td><td>40 ‰</td></tr><tr><td>Juni–August</td><td>40 ‰</td></tr><tr><td>September</td><td>30 ‰</td></tr><tr><td>Oktober</td><td>80 ‰</td></tr><tr><td>November</td><td>120 ‰</td></tr><tr><td>Dezember</td><td>160 ‰</td></tr></tbody></table></details></article></div></section>\n<section class=\"page active\" id=\"abrechnung\"><div class=\"page-head\"><div><h2>Mieterabrechnung</h2><div class=\"subtle\">Abrechnung aus einem WEG-Beleg einlesen oder manuell erfassen</div></div></div>\n\n<div class=\"wizard-steps\" role=\"tablist\" aria-label=\"Abrechnungsschritte\"><button class=\"wizard-step active\" type=\"button\" data-step=\"0\"><b>1 · Beleg</b><span>Hochladen und erkennen</span></button><button class=\"wizard-step\" type=\"button\" data-step=\"1\"><b>2 · Stammdaten</b><span>Objekt, Wohnung, Kontakte</span></button><button class=\"wizard-step\" type=\"button\" data-step=\"2\"><b>3 · Positionen</b><span>Zuordnen und erfassen</span></button><button class=\"wizard-step\" type=\"button\" data-step=\"3\"><b>4 · Vorauszahlungen</b><span>Zeiträume und Saldo</span></button></div>\n<div class=\"wizard-panel active\" data-panel=\"0\"><div class=\"step-heading\"><h3>1. Beleg erfassen</h3><button class=\"btn settlement-highlight\" data-next>Weiter zu den Angaben →</button></div><p class=\"wizard-intro\">Lese hier deine WEG-Verwalterabrechnung ein oder Importiere Objekt und Mieterdaten. Auch kannst Du hier PDF-Belege für den Nebenkostenversand hinzufügen.</p>\n<div id=\"uploadSelection\" aria-live=\"polite\"></div><div class=\"actions\"><button class=\"btn settlement-highlight\" type=\"button\" id=\"wegUploadButton\"><span class=\"intake-button-label\"><span aria-hidden=\"true\">＋</span><span>Daten importieren</span></span></button><input id=\"wegUploadInput\" type=\"file\" accept=\".pdf,.xlsx,.csv,image/*\" multiple hidden><button class=\"btn\" type=\"button\" id=\"startManual\"><span class=\"intake-button-label\"><span aria-hidden=\"true\">＋</span><span>Manuell erfassen</span></span></button></div></div>\n<div class=\"wizard-panel\" data-panel=\"1\"><div class=\"step-heading\"><h3>2. Stammdaten prüfen</h3><div class=\"step-heading-actions\"><button class=\"btn back-step\" data-prev>← Zurück</button><button class=\"btn settlement-highlight\" data-next>Weiter zu den Positionen →</button></div></div>\n<div id=\"billingMasterStatus\" role=\"status\" class=\"mini\"></div><details class=\"billing-group\">\n <summary>1. Objekt</summary>\n<div class=\"billing-object-grid\"><div class=\"billing-object-row billing-object-row-2\"><div class=\"field\"><label for=\"objectMatch\">Vorhandenes Objekt übernehmen</label><select id=\"objectMatch\"><option value=\"\">Objekt auswählen</option></select></div><div class=\"field\"><label for=\"billingObjectLandlord\">Vermieter/in</label><select id=\"billingObjectLandlord\"></select></div></div><div class=\"billing-object-row billing-object-row-1\"><div class=\"field\"><label for=\"objectName\">Objektbezeichnung · WEG + Straße</label><input id=\"objectName\" type=\"text\"></div></div><div class=\"billing-object-row billing-object-row-1\"><div class=\"field\"><label for=\"objectStreet\">Straße und Hausnummer</label><input id=\"objectStreet\" type=\"text\"></div></div><div class=\"billing-object-row billing-object-row-2\"><div class=\"field\"><label for=\"objectPostal\">Postleitzahl</label><input id=\"objectPostal\" type=\"text\" inputmode=\"numeric\"></div><div class=\"field\"><label for=\"objectCity\">Ort</label><input id=\"objectCity\" type=\"text\"></div></div><div class=\"billing-object-row billing-object-row-4\"><div class=\"field\"><label for=\"billingObjectArea\">Objektfläche Gesamt (m²)</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"billingObjectArea\" type=\"number\" min=\"0\" step=\"0.01\" inputmode=\"decimal\"></div></div><div class=\"field\"><label for=\"billingObjectUnits\">Anzahl Wohneinheiten</label><input id=\"billingObjectUnits\" type=\"number\" min=\"1\" step=\"1\" inputmode=\"numeric\"></div><div class=\"field\"><label for=\"billingObjectShare\">Eigentumsanteil</label><div class=\"input-with-unit\" data-unit=\"MEA\"><input id=\"billingObjectShare\"></div></div><div class=\"field\"><label for=\"billingBuildYear\">Baujahr</label><input id=\"billingBuildYear\" type=\"number\" min=\"1000\" max=\"9999\" step=\"1\" inputmode=\"numeric\"></div></div><div class=\"billing-object-row billing-object-row-2\"><div class=\"field\"><label for=\"wizardYear\">Abrechnungsjahr</label><input id=\"wizardYear\" type=\"number\" placeholder=\"z. B. 2025\"></div></div><div class=\"billing-object-row billing-object-row-2\"><div class=\"field\"><label for=\"wizardFrom\">Abrechnungsperiode Beginn</label><input id=\"wizardFrom\" type=\"date\"></div><div class=\"field\"><label for=\"wizardTo\">Abrechnungsperiode Ende</label><input id=\"wizardTo\" type=\"date\"></div></div></div>\n</details>\n<details class=\"billing-group\">\n <summary>2. Wohnung</summary>\n <div class=\"form-grid billing-unit-grid\">\n  <div class=\"field\"><label for=\"billingUnit\">Vorhandene Wohnung übernehmen</label><select id=\"billingUnit\"><option value=\"\">Wohnung auswählen</option></select></div>\n  <div class=\"field\"><label for=\"billingUnitTenant\">Mieter/in</label><select id=\"billingUnitTenant\"></select></div>\n  <div class=\"field\"><label for=\"reviewUnit\">Bezeichnung der Wohnungseinheit</label><input id=\"reviewUnit\" type=\"text\"></div>\n  <div class=\"field\"><label for=\"unitLocation\">Etage / Lagezusatz</label><input id=\"unitLocation\" type=\"text\"></div>\n  <div class=\"billing-unit-area-row\"><div class=\"field\"><label for=\"billingUnitArea\">Wohnfläche</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"billingUnitArea\" inputmode=\"decimal\"></div></div><div class=\"field\"><label for=\"billingUnitObjectArea\">Objektfläche der Einheit (m²)</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"billingUnitObjectArea\" inputmode=\"decimal\"></div></div><div class=\"field\"><label for=\"billingUnitShare\">Eigentumsanteil</label><div class=\"input-with-unit\" data-unit=\"MEA\"><input id=\"billingUnitShare\"></div></div></div>\n  \n </div>\n</details>\n<details class=\"billing-group\">\n <summary>3. Mieter</summary>\n <div class=\"form-grid\">\n  <div class=\"field full\"><label for=\"tenantContact\">Mieter/in</label><select id=\"tenantContact\"></select></div>\n </div>\n <div id=\"billingTenantDetails\"></div>\n <div class=\"section-title\">Mietzeitraum für die Abrechnung</div>\n <div class=\"form-grid\">\n  <div class=\"field\"><label for=\"tenantFrom\">Beginn des Mietzeitraums</label><input id=\"tenantFrom\" type=\"date\"></div>\n  <div class=\"field\"><label for=\"tenantTo\">Ende des Mietzeitraums</label><input id=\"tenantTo\" type=\"date\"></div>\n </div>\n</details>\n<details class=\"billing-group\">\n <summary>4. Vermieter</summary>\n <div class=\"form-grid\">\n  <div class=\"field full\"><label for=\"billingLandlord\">Vermieter/in</label><select id=\"billingLandlord\"></select></div>\n </div>\n <div id=\"billingLandlordDetails\"></div>\n</details></div>\n<div class=\"wizard-panel\" data-panel=\"2\"><div class=\"step-heading\"><h3>3. Kostenpositionen prüfen</h3><div class=\"step-heading-actions\"><button class=\"btn back-step\" data-prev>← Zurück</button><button class=\"btn settlement-highlight\" data-next>Weiter zu den Vorauszahlungen →</button></div></div><p class=\"muted\" id=\"positionModeHint\">Beim Upload werden erkannte Positionen und Beträge hier eingetragen. Bei manueller Erfassung bleiben die Betragsfelder leer; Standardpositionen sind bereits vorbereitet.</p><p id=\"positionReviewStatus\" role=\"status\" tabindex=\"-1\"></p><div class=\"position-table-wrap\"><table class=\"table review-table position-table\" id=\"unitReviewTable\"><thead><tr><th>Position</th><th>Verteilerschlüssel</th><th>Gesamtbetrag</th><th>Gesamtverteiler</th><th>Ihr Anteil</th><th>Ihr Betrag</th><th class=\"position-action-cell\" aria-label=\"Aktion\"></th></tr></thead><tbody id=\"positionTemplateBody\"></tbody></table></div></div>\n<div class=\"wizard-panel\" data-panel=\"3\"><div class=\"step-heading\"><h3>4. Vorauszahlungen und Saldo</h3><div class=\"step-heading-actions\"><button class=\"btn back-step\" data-prev>← Zurück</button><button class=\"btn settlement-highlight\" id=\"showPreview\">Weiter zu Prüfen + Senden →</button></div></div><p class=\"wizard-intro\">Prüfe bei einem Mieterwechsel oder einem unterjährigen Mietzeitraum, welcher Anteil der Wohnungskosten auf den ausgewählten Mieter entfällt. Die Abrechnung umfasst folgende Miet- und Leerstandszeiträume. Die Prüfvorschau zeigt die Anteile je Zeitraum und markiert offene Betragsgrundlagen.</p><div class=\"distribution-inner\" style=\"margin-top:14px\"><div id=\"timeDistribution\"></div></div><div class=\"wizard-nav\"></div></div>\n</section>\n<section class=\"page\" id=\"abrechnungen\"></section>\n</div></main>\n<div class=\"preview-overlay\" id=\"printPreview\" role=\"region\" aria-label=\"A4-Abrechnungsvorschau\">\n  <div class=\"preview-toolbar\"><span>Abrechnungsvorschau · A4 Hochformat</span><div><button class=\"btn\" id=\"closePreview\">Schließen</button><button class=\"btn primary\" id=\"printPreviewButton\">Drucken / PDF</button></div></div>\n  <div class=\"preview-modes\"><button class=\"btn active\" data-preview-mode=\"tenant\">Mietervorschau · ausgewählte Wohnung</button></div>\n  <section class=\"a4-page tenant-doc\"><div class=\"a4-head\"><div><h2>Betriebskostenabrechnung</h2><p><b>Mietervorschau · ausgewählte Wohnung</b></p><p>Objekt und Anschrift werden aus den bestätigten Angaben übernommen.</p></div><div class=\"a4-meta\">Abrechnungszeitraum<br><b>Zeitraum aus den bestätigten Angaben</b></div></div><div class=\"tenant-content\"></div><div class=\"a4-note\">Diese Mietervorschau enthält ausschließlich als umlagefähig gekennzeichnete Positionen. Vorauszahlungen und das daraus entstehende Guthaben oder die Nachzahlung werden in der fertigen Mieterabrechnung zusätzlich berücksichtigt.</div><footer class=\"a4-footer\"><p><b>Vermieter/in</b> · [Name] · [Anschrift]<br>[Telefon] · [E-Mail]</p></footer></section>\n</div>";
   const styles = "\n:host{--nic-font:system-ui,-apple-system,\"Segoe UI\",sans-serif;--nic-h1-size:45px;--nic-h2-size:22px;--nic-brand-radius:22px;--nic-background:#F5F7FB;--nic-outer-background:#F6F1E9;--nic-ink:#172033;--nic-green:#075C55;--nic-teal:#16867A;--nic-mint:#DDECE8;--nic-border:#E2E9E5;--nic-button:#0F172A;--nic-muted:#687385;--nic-red:#B42318;--nic-red-bg:#FEECEB;--nic-yellow:#FDE68A;--nic-card:#fff;--nic-shadow:0 10px 30px rgba(23,32,51,.07)}\n*{box-sizing:border-box}:host{display:block;min-width:0;color:var(--nic-ink);font:400 var(--nic-body-font-size,16px)/1.5 var(--nic-font)}button,input,select{font:inherit;color:inherit}button{cursor:pointer}.brandbar{background:#fff;border-bottom:1px solid #e9e1d6}.brand-inner{max-width:1240px;margin:auto;padding:14px 28px;min-height:86px;display:grid;grid-template-columns:250px 1fr auto;gap:22px;align-items:center}.brand{display:flex;align-items:center;gap:10px;color:var(--nic-green);font-weight:800;letter-spacing:-.04em;font-size:20px;white-space:nowrap}.brand-mark{width:34px;height:34px;border:3px solid var(--nic-green);border-radius:10px 10px 10px 2px;display:grid;place-items:center;font-size:17px}.brand-desc{border-left:1px solid #cbd2cf;padding-left:18px;font-size:13px;line-height:1.45;color:#52605e}.topnav{display:flex;align-items:center;gap:24px;font-size:14px;white-space:nowrap}.topnav a{color:var(--nic-ink);text-decoration:none}.topnav .portal{border-radius:14px;background:var(--nic-green);color:white;padding:9px 15px;font-weight:700}.hero{background:linear-gradient(95deg,#f6f1e9 0%,#f2eee8 53%,#e4ece6 100%);border-bottom:1px solid rgba(7,92,85,.08)}.hero-inner{max-width:1184px;margin:auto;padding:30px 28px 27px}.eyebrow{color:var(--nic-green);font-size:var(--nic-subtext-font-size,14px);font-weight:700;letter-spacing:.06em;text-transform:uppercase}.hero h1{font-size:var(--nic-h1-size);line-height:1.1;letter-spacing:-.035em;margin:5px 0 8px;color:var(--nic-green)}.hero p{margin:0;color:#354543;max-width:820px}.wrap{width:100%;max-width:none;margin:0;padding:0}.shell{background:var(--nic-card);border:1px solid var(--nic-border);border-radius:var(--nic-brand-radius);box-shadow:var(--nic-shadow);overflow:visible}.tabs{display:flex;gap:4px;padding:14px 20px 0;border-radius:21px 21px 0 0;border-bottom:1px solid var(--nic-border);background:#fff}.tab{border:0;background:transparent;padding:11px 18px 13px;color:#596674;border-bottom:3px solid transparent;font-weight:650}.tab.active{color:var(--nic-green);border-color:var(--nic-green)}.page{display:none;padding:24px}.page.active{display:block}.page-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:20px}.object-switcher{display:flex;align-items:center;gap:10px;margin-top:12px}.object-switcher label{font-size:var(--nic-subtext-font-size,14px);font-weight:650;color:#596674}.object-switcher select{min-width:310px;border:1px solid #d8dfdc;border-radius:10px;background:#fff;padding:9px 12px;min-height:42px}.page-head h2{margin:0 0 3px;color:var(--nic-ink);font-size:var(--nic-h2-size);line-height:1.25}.subtle{color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px)}.actions{display:flex;gap:10px;flex-wrap:wrap}.btn{border:1px solid var(--nic-border);background:#fff;border-radius:var(--nic-bottom-button-radius,12px);padding:9px 14px;font-weight:650;font-size:var(--nic-subtext-font-size,14px)}.btn.primary{border-color:var(--nic-green);background:var(--nic-green);color:#fff}.btn.soft{color:var(--nic-green);background:#f2f8f6}#abrechnung>.page-head .actions{flex-wrap:nowrap;gap:8px}#abrechnung>.page-head .actions>.btn{flex:0 1 204px;width:204px;min-width:190px;padding:8px;font-size:13px;white-space:nowrap;text-align:center}#abrechnung [data-panel=\"0\"] .actions{flex-wrap:nowrap}#abrechnung [data-panel=\"0\"] .actions>.btn{flex:0 0 240px;width:240px;min-width:240px;white-space:nowrap;text-align:center}#abrechnung .wizard-step{white-space:nowrap}.grid{display:grid;gap:18px}.grid.two{grid-template-columns:1.15fr .85fr}.grid.equal{grid-template-columns:1fr 1fr}.card{background:#fff;border:1px solid var(--nic-border);border-radius:16px;padding:18px}.card h3{margin:0 0 14px;font-size:18px;line-height:1.25}.card h4{margin:0 0 10px;font-size:15px}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px 16px}.field label{display:block;font-size:var(--nic-subtext-font-size,14px);color:#596674;margin-bottom:5px}.field input,.field select{width:100%;border:1px solid #d8dfdc;border-radius:10px;background:#fff;padding:10px 12px;min-height:42px}.field .hint{display:block;margin-top:4px;color:var(--nic-muted);font-size:var(--nic-hint-font-size,12px)}.full{grid-column:1/-1}.toolbar{display:flex;gap:12px;align-items:center;margin-bottom:16px}.search{flex:1;max-width:400px;border:1px solid #d8dfdc;background:#f7f8f9;border-radius:11px;padding:10px 13px}.table{width:100%;border-collapse:collapse;font-size:var(--nic-subtext-font-size,14px)}.table th{text-align:left;color:#687385;font-size:12px;font-weight:700;border-bottom:1px solid var(--nic-border);padding:10px 9px}.table td{padding:12px 9px;border-bottom:1px solid #edf0ef;vertical-align:middle}.table tr:last-child td{border-bottom:0}.name{font-weight:680;color:var(--nic-ink)}.muted{color:var(--nic-muted)}.badge{display:inline-flex;align-items:center;border-radius:999px;padding:4px 10px;background:var(--nic-mint);color:var(--nic-green);font-size:12px;font-weight:750;white-space:nowrap}.badge.warn{background:#fff4d7;color:#7b5700}.badge.red{background:var(--nic-red-bg);color:var(--nic-red)}.section-title{display:flex;align-items:center;gap:9px;color:var(--nic-green);font-weight:750;margin:18px 0 10px}.section-title:first-child{margin-top:0}.icon{width:25px;height:25px;border-radius:8px;background:var(--nic-mint);display:inline-grid;place-items:center;color:var(--nic-green);font-size:14px}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}.metric{border:1px solid var(--nic-border);border-radius:13px;background:#fbfcfc;padding:12px 14px}.metric span{display:block;color:var(--nic-muted);font-size:12px}.metric strong{font-size:17px}.meter-list{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.meter{border:1px solid var(--nic-border);border-radius:12px;padding:12px}.meter b{display:block;font-size:14px}.meter small{color:var(--nic-muted)}.callout{padding:12px 14px;background:#f1f8f6;border-left:3px solid var(--nic-green);border-radius:8px;color:#40514e;font-size:var(--nic-subtext-font-size,14px)}.split{display:flex;align-items:center;justify-content:space-between;gap:12px}.mini{font-size:12px;color:var(--nic-muted)}.footer{max-width:1184px;margin:16px auto 30px;padding:14px 28px;color:#64716e;font-size:12px;display:flex;justify-content:space-between}.badge-count{margin-left:6px;background:#e9eef1;color:#41515a;border-radius:999px;padding:2px 8px;font-size:12px}.screen-note{font-size:11px;color:#74817f;margin-top:12px}.keyline{display:grid;grid-template-columns:minmax(150px,1.1fr) minmax(190px,1.15fr) minmax(200px,1.2fr) minmax(100px,.75fr) 72px;gap:10px;align-items:center;padding:12px 10px;border-bottom:1px solid #edf0ef;font-size:var(--nic-subtext-font-size,14px)}.keyline>*{min-width:0;text-align:left;justify-self:stretch}.keyline.head{color:#687385;font-size:12px;font-weight:700}.keyline.head>*{text-align:left}.keyline select{text-align:left;text-align-last:left}.keyline:last-child{border-bottom:0}.grid.two>.card{min-width:0}.rent-history{width:100%;max-width:100%;min-width:0}.rent-history .keyline{grid-template-columns:minmax(0,1.55fr) minmax(0,.9fr) repeat(3,minmax(0,.85fr));gap:4px;min-width:0;padding:8px 3px;font-size:10px}.rent-history .keyline>*{white-space:normal;overflow-wrap:anywhere;line-height:1.3}.rent-history .keyline.head{display:grid}.control{color:var(--nic-green);font-weight:700}.bank{font-family:ui-monospace,monospace;font-size:12px}.right{text-align:right}.smallcaps{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#71807d}.foot-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:16px}\n.open-object{border:0;background:transparent;padding:0;font:inherit}.open-object:hover{text-decoration:underline}.object-detail{scroll-margin-top:20px}.review-toolbar{display:grid;grid-template-columns:1fr 1fr 150px;gap:14px;align-items:end;margin:12px 0}.review-period{border:1px solid var(--nic-border);border-radius:10px;padding:8px 12px;min-height:42px}.review-period span,.review-period strong{display:block}.review-period strong{font-size:15px}.review-table-wrap{width:100%;max-height:520px;overflow:auto}.position-table-wrap{width:100%;max-height:520px;overflow:auto;overscroll-behavior:contain}.position-table{width:100%;border-collapse:separate;border-spacing:0}.position-table thead th{position:sticky;top:0;background:#fff;z-index:5;box-shadow:0 1px 0 var(--nic-border)}.position-table .group-row td{background:#f1f8f6;color:var(--nic-green);font-weight:750}.position-table .subtotal-row td{background:var(--nic-settlement-surface);font-weight:700}.position-table .add-row td{padding:5px 9px}.position-table .review-input{min-width:0}.review-table{min-width:900px;table-layout:fixed}.review-table th:nth-child(1){width:16%}.review-table th:nth-child(2){width:17%}.review-table th:nth-child(3){width:19%}.review-table th:nth-child(4){width:16%}.review-table th:nth-child(5){width:13%}.review-table th:nth-child(6){width:13%}.review-table th:nth-child(7){width:6%}.position-action-cell{text-align:center!important;padding-left:2px!important;padding-right:2px!important}.remove-position{width:25px;height:25px;padding:0;border:1px solid #d8dfdc;border-radius:50%;background:#fff;color:#687385;font-size:18px;line-height:1}.remove-position:hover{border-color:#b42318;background:#feeceb;color:#b42318}.review-input{width:100%;min-width:0;min-height:38px;border:1px solid #d8dfdc;border-radius:8px;padding:7px 8px;background:#fff;font-size:13px}.wizard-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:4px 0 12px}.wizard-step{border:1px solid var(--nic-border);background:#fff;border-radius:14px;padding:11px 12px;text-align:left;color:var(--nic-ink)}.wizard-step b,.wizard-step span{display:block}.wizard-step span{font-size:12px;color:var(--nic-muted);margin-top:3px}.wizard-step.active,.wizard-step:focus-visible{border-color:#a9c5e5;background:var(--nic-settlement-surface);color:var(--nic-ink)}@media(hover:hover){.wizard-step:enabled:hover{border-color:#a9c5e5;background:var(--nic-settlement-surface);color:var(--nic-ink);filter:none}}.wizard-panel{display:none;height:420px;border:1px solid var(--nic-border);border-radius:16px;padding:18px;margin-bottom:18px;background:#fff}.wizard-panel.active{display:flex;flex-direction:column}#abrechnung .wizard-panel[data-panel=\"1\"]{height:auto;min-height:420px}#abrechnung .wizard-panel[data-panel=\"1\"] .form-grid{gap:8px 12px}#abrechnung .wizard-panel[data-panel=\"1\"] .field label{margin-bottom:3px}#abrechnung .wizard-panel[data-panel=\"1\"] .field input,#abrechnung .wizard-panel[data-panel=\"1\"] .field select{min-height:36px;padding:7px 9px}#abrechnung .wizard-panel[data-panel=\"2\"]{height:auto;min-height:420px}#abrechnung .wizard-panel[data-panel=\"2\"] .position-table-wrap{flex:none;min-height:0;max-height:520px;overflow:auto;overscroll-behavior:contain}.wizard-panel h3{margin:0;font-size:18px}.wizard-panel .step-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}.step-heading-actions{display:flex;align-items:center;gap:14px;flex:0 0 auto}.step-heading-actions .back-step{font-size:13px;padding:7px 11px;min-height:36px;white-space:nowrap}.wizard-panel .step-heading h3{flex:1;min-width:0}.wizard-panel .step-heading button[data-next],.wizard-panel .step-heading #showPreview{width:220px;min-width:220px;flex:0 0 220px;white-space:nowrap;text-align:center;background:#f6c944;border-color:#e1b52b;color:#302600}.wizard-panel .step-heading button[data-next]:hover,.wizard-panel .step-heading #showPreview:hover{background:#edbd2f}.wizard-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto;padding-top:18px}.wizard-nav .mini{flex:1}@media(max-width:850px){#abrechnung .wizard-panel[data-panel=\"1\"] .form-grid{grid-template-columns:1fr}.wizard-panel{height:520px}.review-toolbar{grid-template-columns:1fr}.review-table{min-width:860px}.wizard-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.wizard-nav{flex-wrap:wrap}.wizard-nav .mini{flex-basis:100%;order:3}}\n.preview-overlay{display:none;position:fixed;inset:0;z-index:50;background:rgba(18,28,39,.72);overflow:auto;padding:24px}.preview-overlay.open{display:block}.preview-toolbar{max-width:210mm;margin:0 auto 14px;display:flex;justify-content:space-between;align-items:center;color:#fff}.preview-toolbar .btn{margin-left:8px;color:#172033}.preview-toolbar .btn.primary{color:#fff}.preview-modes{display:flex;gap:8px;margin:0 auto 14px;max-width:210mm}.preview-modes .btn.active{background:#dceeea;border-color:#8bbeb5;color:#075c55}.preview-overlay.landlord-mode .tenant-doc{display:none}.preview-overlay.tenant-mode .landlord-doc{display:none}.tenant-doc{display:none}.preview-overlay.tenant-mode .tenant-doc{display:block}.a4-page{position:relative;width:210mm;min-height:297mm;margin:0 auto 18px;padding:12mm 10mm;background:white;box-shadow:0 12px 44px rgba(0,0,0,.24);color:#172033;font:10px/1.35 Arial,sans-serif}.a4-head{display:flex;justify-content:space-between;gap:12px;border-bottom:2px solid #075c55;padding-bottom:8px;margin-bottom:9px}.a4-head h2{font-size:19px;margin:0 0 4px;color:#075c55}.a4-head p{margin:2px 0}.a4-meta{text-align:right;font-size:9px}.a4-section{margin:8px 0 3px;padding:4px 6px;background:#e9efed;color:#172033;font-weight:bold}.a4-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:8px;line-height:1.2}.a4-table th{background:#f2f4f4;text-align:left;font-size:7px;padding:4px 3px;border:1px solid #cfd6d3}.a4-table td{padding:3px;border-bottom:1px solid #e3e7e5;vertical-align:top;overflow-wrap:anywhere}.a4-table .num{text-align:right;white-space:nowrap}.a4-table .total td{font-weight:bold;border-top:1px solid #89938f;background:#f8f9f9}.a4-summary{margin-top:9px;border-top:2px solid #075c55;padding-top:6px;display:flex;justify-content:space-between;font-size:10px;font-weight:bold}.a4-note{font-size:8px;color:#596674;margin-top:8px}.a4-footer{position:absolute;left:10mm;right:10mm;bottom:12mm;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding-top:6px;border-top:1px solid #ccd5d2;font-size:8px;line-height:1.35;color:#596674}.a4-footer p{margin:0}.a4-page{padding-bottom:24mm}@media(max-width:850px){.preview-overlay{padding:10px}.a4-page{width:100%;min-height:0;padding:18px 18px 92px;overflow-x:auto}.a4-footer{left:18px;right:18px;bottom:16px;grid-template-columns:minmax(0,1fr);gap:4px}.preview-toolbar{padding:0 4px}}@media print{.preview-overlay{display:block!important;position:static;padding:0;background:white;overflow:visible}.preview-toolbar,.preview-modes,:host-context(body.settlement-printing) .wrap{display:none!important}.preview-overlay.landlord-mode .tenant-doc{display:none!important}.preview-overlay.tenant-mode .landlord-doc{display:none!important}.preview-overlay.tenant-mode .tenant-doc{display:block!important}.preview-overlay.landlord-mode .landlord-doc:nth-of-type(2){page-break-after:auto}.preview-overlay.tenant-mode .tenant-doc{page-break-after:auto}.a4-page{width:210mm;height:297mm;min-height:297mm;margin:0;box-shadow:none;page-break-after:always;overflow:hidden;padding:12mm 10mm}.a4-footer{left:10mm;right:10mm;bottom:12mm}.a4-page:last-child{page-break-after:auto}}\n@media(max-width:850px){.brand-inner{grid-template-columns:1fr auto}.brand-desc,.topnav a:not(.portal){display:none}.topnav{gap:8px}.hero h1{font-size:34px}.wrap{padding:0}.hero-inner{padding:22px 16px}.grid.two,.grid.equal{grid-template-columns:1fr}.summary{grid-template-columns:repeat(2,1fr)}.page{padding:16px}.keyline{grid-template-columns:1fr 1fr}.keyline.head{display:none}.footer{padding:12px 16px}}\n\n\n#unitReviewTable [aria-invalid=\"true\"]{border:2px solid #b42318;outline-offset:2px}\n#unitReviewTable .confirm-review-field{display:block;font-size:.75rem;margin-top:.25rem;padding:.2rem .35rem}\n\n.shell { border:0; border-radius:0; box-shadow:none; }\n.preview-overlay { z-index:10000; }\n@media print { .preview-overlay:not(.open) { display:none!important; } }\n\n@media screen {\n .tabs { flex-wrap:wrap; }\n}\n@container (max-width: 900px) {\n .tabs { padding-inline: 10px; }\n .page-head, .wizard-panel .step-heading { flex-direction:column; align-items:stretch; gap:10px; }\n .wizard-panel { height:auto; min-height:0; }\n #abrechnung .wizard-panel[data-panel=\"1\"], #abrechnung .wizard-panel[data-panel=\"2\"] { min-height:0; }\n #abrechnung > .page-head .actions, #abrechnung [data-panel=\"0\"] .actions, .step-heading-actions { flex-wrap:wrap; gap:8px; }\n #abrechnung > .page-head .actions > .btn, #abrechnung [data-panel=\"0\"] .actions > .btn,\n .wizard-panel .step-heading button[data-next], .wizard-panel .step-heading #showPreview {\n  flex:0 1 auto; min-width:0; width:auto; max-width:100%; white-space:normal;\n }\n}\n\n@media screen {\n :host { container-type:inline-size; }\n .object-switcher select { min-width:0; max-width:100%; }\n #abrechnung .wizard-steps { grid-template-columns:repeat(auto-fit,minmax(min(100%, 112px),1fr)); }\n #abrechnung .wizard-step { min-width:0; white-space:normal; overflow-wrap:anywhere; }\n}\n\n.btn.settlement-highlight {\n background: var(--nic-highlight-bg, #FDE68A);\n border-color: var(--nic-highlight-bg, #FDE68A);\n color: var(--nic-highlight-text, #172033);\n}\n.foot-actions { align-items:center; flex-wrap:wrap; }\n";
 
   const letterTemplateKey = 'nic-settlement-letter-template-v1';
@@ -267,7 +267,7 @@ Mit freundlichen Grüßen
   const settlementReportWidths = [23, 12, 13, 15, 13, 11, 13];
   const pdfMargins = Object.freeze({horizontal:10, vertical:12});
   const settlementLetterMargins = Object.freeze({left:25, right:20, top:25, bottom:20});
-  const settlementPdfLayoutVersion = 6;
+  const settlementPdfLayoutVersion = 7;
   const settlementDistributionSpacing = Object.freeze({headingGap:2, rowGap:1, sectionGap:4});
   function germanSyllables(module,word){
     const api=typeof module?.hyphenateSync==='function'?module:module?.default;
@@ -286,8 +286,38 @@ Mit freundlichen Grüßen
    Hinweis:['Hin','weis'],
    Schlüssel:['Schlüs','sel'],
    Anteil:['An','teil'],
-   Betrag:['Be','trag']
+   Betrag:['Be','trag'],
+   Warmwasseraufbereitung:['Warm','was','ser','auf','be','rei','tung']
   });
+  function germanBreakPoints(module,word){
+    const fromDictionary=germanSyllables(module,word);
+    const parts=fromDictionary.length===1&&Object.hasOwn(settlementHeadingParts,word)?settlementHeadingParts[word]:fromDictionary;
+    let offset=0;
+    return parts.slice(0,-1).map(part=>offset+=part.length).filter(point=>
+      word.slice(0,point).replace(/[^\p{L}\p{N}]/gu,'').length>=2 &&
+      word.slice(point).replace(/[^\p{L}\p{N}]/gu,'').length>=2).reverse();
+  }
+  function wrapGermanPdfText(text,fits,hyphenation){
+    const lines=[];
+    for(const paragraph of String(text).replace(/\r\n?/g,'\n').split('\n')){
+      let line='';
+      for(let word of paragraph.trim().split(/\s+/).filter(Boolean)){
+        while(!fits(line?line+' '+word:word)){
+          const prefix=line?line+' ':'';
+          const point=germanBreakPoints(hyphenation,word).find(index=>fits(prefix+word.slice(0,index)+'-'));
+          if(point){
+            lines.push(prefix+word.slice(0,point)+'-');
+            word=word.slice(point);
+            line='';
+          }else if(line){lines.push(line);line='';}
+          else break;
+        }
+        line=line?line+' '+word:word;
+      }
+      lines.push(line);
+    }
+    return lines;
+  }
   const pdfMm = value => value * 72 / 25.4;
   const settlementReportCss = `
    .settlement-report { font: var(--nic-subtext-font-size,14px)/1.35 var(--nic-body-font-family,Arial,sans-serif); }
@@ -720,22 +750,116 @@ Mit freundlichen Grüßen
     highlightIntake(new URLSearchParams(location.search).get('modus'));
     let manualTemplatePrepared=false;
     const wizardSteps=[...root.querySelectorAll('.wizard-step')];
+    const finishStep=action('',()=>{
+     if (activeWizardStep!==3) {
+      if(!checkWizardInputs(3))return;
+      setWizardStep(3,true);
+     }
+     if(activeWizardStep===3)void openSettlementPreview();
+    });
+    finishStep.className='wizard-step wizard-finish-step';
+    finishStep.innerHTML='<b>5 · Prüfen + Senden</b><span>Vorschau und Versand</span>';
+    root.querySelector('.wizard-steps').append(finishStep);
+    // One responsive stepper: the same controls and status in every viewport.
+    [...wizardSteps,finishStep].forEach((button,index)=>{
+     const titleText=button.querySelector('b').textContent.replace(/^\d+\s*·\s*/,'');
+     const description=button.querySelector('span').textContent;
+     const number=document.createElement('i');
+     number.className='wizard-step-number';
+     number.setAttribute('aria-hidden','true');
+     const digit=document.createElement('span');digit.className='wizard-step-digit';digit.textContent=String(index+1);
+     number.append(digit);
+     const title=document.createElement('strong');
+     title.className='wizard-step-title';
+     title.textContent=titleText;
+     button.setAttribute('aria-label',(index+1)+' · '+titleText+' – '+description);
+     button.replaceChildren(number,title);
+    });
     const wizardPanels=[...root.querySelectorAll('.wizard-panel')];
     const completedSteps = new Set();
+    const wizardProgress=document.createElement('div');wizardProgress.className='assistant-progress';wizardProgress.setAttribute('role','status');
+    root.querySelector('.wizard-steps').before(wizardProgress);
+    function updateAssistantProgress(){wizardProgress.textContent='Schritt '+(activeWizardStep+1)+' von 5';}
+    const masterAccordionGroups = [detailsGroups[3], detailsGroups[0], detailsGroups[2], detailsGroups[1]];
+    const masterTitles = ['Vermieter','Objekt','Mieter','Wohnung'];
+    const masterLabels = masterAccordionGroups.map((group,index) => {
+     const label = document.createElement('span');
+     const name = document.createElement('small');
+     label.append((index+1)+'. '+masterTitles[index],name);
+     group.querySelector('summary').replaceChildren(label);
+     group.classList.add('billing-master-group');
+     group.lang = 'de';
+     detailsPanel.append(group);
+     return name;
+    });
+    const detailsNavigation=detailsPanel.querySelector('[data-next]').parentElement;
+    detailsNavigation.classList.add('billing-master-navigation');
+    detailsPanel.append(detailsNavigation);
+    const detailsHeading=detailsPanel.querySelector('.step-heading');
+    const wideStepLayout=window.matchMedia('(min-width:701px) and (orientation:portrait), (min-width:1024px) and (orientation:landscape)');
+    function positionDetailsNavigation(){
+     const focused=detailsNavigation.contains(root.activeElement)?root.activeElement:null;
+     detailsNavigation.classList.toggle('step-heading-actions',wideStepLayout.matches);
+     (wideStepLayout.matches?detailsHeading:detailsPanel).append(detailsNavigation);
+     focused?.focus({preventScroll:true});
+    }
+    wideStepLayout.addEventListener('change',positionDetailsNavigation);
+    positionDetailsNavigation();
+    const masterIntro=document.createElement('p');
+    masterIntro.className='wizard-intro';
+    masterIntro.textContent='Vorhandene Daten übernehmen oder fehlende Angaben ergänzen.';
+    detailsPanel.querySelector('.step-heading').after(masterIntro);
+    function masterState() {
+     const owner = byId('billingLandlord').value;
+     const tenant = byId('tenantContact').value;
+     const object = objectByName(byId('objectName').value);
+     const unit = billingUnitRecord();
+     const timeline = billingTimeline();
+     return [
+      [owner!=='' && contacts[Number(owner)]?.[0]==='Vermieter/in' && !contactMasterDirty('billingLandlord'), contactName(contacts[owner])],
+      [!!object && validBillingPeriod() && objectFields.every(([key,id]) => String(object.fields[key]??'')===byId(id).value), byId('objectName').value],
+      [(tenant!=='' && contacts[Number(tenant)]?.[0]==='Mieter/in' && !contactMasterDirty('tenantContact')) || !!timeline?.length && timeline.every(segment=>!segment.lease), contactName(contacts[tenant]) || timeline?.map(segmentLabel).join(' · ')],
+      [!!unit && !!timeline?.length, byId('reviewUnit').value],
+     ];
+    }
+    function renderMasterOverview(openMissing=false) {
+     if (!contactMasterForms.size) return;
+     const states = masterState();
+     states.forEach(([,name], index) => {
+      masterLabels[index].textContent=name||'';
+     });
+     if (openMissing) {
+      const missing=states.findIndex(([ready])=>!ready);
+      if (missing>=0) masterAccordionGroups[missing].open=true;
+      else for(const group of masterAccordionGroups) group.open=false;
+     }
+    }
+    const positionOverview=document.createElement('div');positionOverview.className='assistant-overview';const positionCount=document.createElement('p');positionCount.className='mini';positionCount.setAttribute('role','status');const positionFilter=document.createElement('div');positionFilter.className='assistant-pair';const allPositions=action('Alle Positionen',()=>setPositionFilter(false)),flaggedPositions=action('Nur auffällige',()=>setPositionFilter(true));positionFilter.append(allPositions,flaggedPositions);positionOverview.append(positionCount,positionFilter);root.querySelector('#positionReviewStatus').after(positionOverview);
+    let onlyFlagged=false;
+    function positionHasData(row){return valuesOf(row).slice(2,6).some(v=>v.trim());}
+    function positionFlagged(row){return positionHasData(row)&&(!!row.querySelector('[aria-invalid="true"]')||!validAllocatedPosition(row)||!resolvedAllocationKey(row));}
+    function updatePositionOverview(){const rows=reviewRows(),flags=rows.filter(positionFlagged);positionCount.textContent=rows.filter(positionHasData).length+' erfasste Positionen · '+flags.length+' zur Prüfung';allPositions.classList.toggle('settlement-highlight',!onlyFlagged);flaggedPositions.classList.toggle('settlement-highlight',onlyFlagged);allPositions.setAttribute('aria-pressed',String(!onlyFlagged));flaggedPositions.setAttribute('aria-pressed',String(onlyFlagged));for(const row of rows)row.classList.toggle('assistant-filtered',onlyFlagged&&!positionFlagged(row));}
+    function setPositionFilter(value){onlyFlagged=value;const body=byId('positionTemplateBody');if(value){for(const section of standardSections){const expanded=reviewRows().some(row=>row.dataset.category===section.id&&positionFlagged(row));body.classList.toggle('collapsed-'+section.id,!expanded);body.querySelector('[data-toggle-position-section="'+section.id+'"]')?.setAttribute('aria-expanded',String(expanded));}}else{setPositionSectionExpanded(standardSections[0].id,true);}updatePositionOverview();}
+    detailsPanel.addEventListener('input',()=>queueMicrotask(()=>renderMasterOverview()));detailsPanel.addEventListener('change',()=>queueMicrotask(()=>renderMasterOverview()));
+    root.querySelector('#unitReviewTable').addEventListener('input',()=>queueMicrotask(updatePositionOverview));root.querySelector('#unitReviewTable').addEventListener('click',()=>queueMicrotask(updatePositionOverview));
     const completionMarks = wizardSteps.map(button => {
      const mark = document.createElement('i');
      mark.className = 'wizard-completion-mark';
      mark.setAttribute('aria-label', 'Erledigt');
-     mark.textContent = '✓';
+     mark.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11l5 5L19 6"/></svg>';
      mark.hidden = true;
-     button.append(mark);
+     button.querySelector('.wizard-step-number').append(mark);
      return mark;
     });
     function renderWizardCompletion() {
+     updateAssistantProgress();
      wizardSteps.forEach((button, index) => {
       const complete = completedSteps.has(index);
       button.classList.toggle('completed', complete);
       completionMarks[index].hidden = !complete;
+      button.querySelector('.wizard-step-digit').hidden=complete;
+      const label=button.getAttribute('aria-label').replace(/ · Erledigt$/,'');
+      button.setAttribute('aria-label',label+(complete?' · Erledigt':''));
      });
     }
     function completeWizardStep(index) {
@@ -765,13 +889,16 @@ Mit freundlichen Grüßen
       button.setAttribute('aria-selected',i===activeWizardStep?'true':'false');
      });
      wizardPanels.forEach((panel,i)=>panel.classList.toggle('active',i===activeWizardStep));
+     updateAssistantProgress();
+     if(activeWizardStep===1){renderBillingContacts();renderMasterOverview(true);}
      if(activeWizardStep===2){
+      balancePanel.open=false;
       if(entryMode==='manual'&&!manualTemplatePrepared&&!reviewRows().length){
        prepareManualTemplate();
        const status=root.getElementById('billingMasterStatus');
        if(!saveDraft(status,'')){setWizardStep(1);return;}
       }
-      refreshPositionAllocations();
+      refreshPositionAllocations();updatePositionOverview();
      }
      if(activeWizardStep===3){refreshPositionAllocations();renderTimeDistribution();}
      if (moveFocus) {
@@ -798,13 +925,21 @@ Mit freundlichen Grüßen
      }
     }
     root.getElementById('wegUploadButton')?.addEventListener('click',()=>{if(!permitSettlement('import'))return;setEntryMode('upload');root.getElementById('wegUploadInput')?.click()});
-    const startManual = (moveFocus = true) => setEntryMode('manual', moveFocus);
+    const startManual = (moveFocus = true) => {
+     if(!permitSettlement('manual'))return;
+     // Both entry points must activate the billing page, not just its hidden wizard.
+     root.querySelector('[data-page="abrechnung"]').click();
+     if(!byId('abrechnung').classList.contains('active'))return;
+     setEntryMode('manual', moveFocus);
+    };
     root.getElementById('startManual')?.addEventListener('click', () => { if (permitSettlement('manual')&&beginBillingIntake()) startManual(); });
+    root.getElementById('startManual')?.addEventListener('nic-resume-manual',()=>startManual());
     // The OCR handler alone controls the selected-file lifecycle and wizard navigation.
     function showBillingMasterError(){
      if(activeWizardStep!==1)setWizardStep(1);
      const status=root.getElementById('billingMasterStatus');
      status.classList.add('billing-master-error');
+     renderMasterOverview(true);
      status.tabIndex=-1;
      status.focus({preventScroll:true});
      status.scrollIntoView({block:'center'});
@@ -826,15 +961,24 @@ Mit freundlichen Grüßen
       return false;
      }
      if(destination>=2&&ocrMasterNeedsAssignment()&&!ocrMasterApproved()){if(activeWizardStep!==1)setWizardStep(1,true);byId('billingMasterStatus').textContent='Bitte bestätige zuerst die Zuordnung von Objekt und Wohnung.';showOcrMasterAssignment();return false;}
+     const owner=objectByName(byId('objectName').value)?.fields.objectLandlord;
+     if(byId('billingLandlord').value===''&&owner!==undefined&&owner!==''&&contacts[Number(owner)]?.[0]==='Vermieter/in'){byId('billingLandlord').value=String(owner);byId('billingObjectLandlord').value=String(owner);renderBillingContacts();}
      const needsMasterData = !billingUnitRecord() || !byId('billingLandlord').value;
-     if (destination >= 2 && needsMasterData && !saveBillingMasterData()) {
-      showBillingMasterError();
+     if(destination>=2 && (contactMasterDirty('billingLandlord')||contactMasterDirty('tenantContact'))){
+      const id=contactMasterDirty('billingLandlord')?'billingLandlord':'tenantContact';
+      if(activeWizardStep!==1)setWizardStep(1);
+      return billingMasterError(contactMasterForms.get(id).inputs.get(2).id,'Bitte die Kontaktangaben übernehmen.');
+     }
+     const pendingTenancy=activeWizardStep===1 && !billingTimeline()?.some(segment=>segment.lease) &&
+      byId('tenantContact').value!=='' && Boolean(masterDateDisplay.get('tenantFrom').value || masterDateDisplay.get('tenantTo').value);
+     if(destination>=2 && (needsMasterData||pendingTenancy) && !saveBillingMasterData(pendingTenancy)){
+      if(!pendingTenancy)showBillingMasterError();
       return false;
      }
      if (destination >= 2 && !validBillingPeriod()) {
       byId('billingMasterStatus').textContent = 'Bitte gib einen gültigen Abrechnungszeitraum ein.';
       showBillingMasterError();
-      byId('wizardFrom').focus();
+      focusMasterDate('wizardFrom');
       return false;
      }
      if (destination >= 3 && !hasPositions) {
@@ -848,7 +992,8 @@ Mit freundlichen Grüßen
        return false;
       }
      }
-     if (destination >= 2) completeWizardStep(1);
+     if(destination>=2&&!billingTimeline()?.length){if(activeWizardStep!==1)setWizardStep(1,true);byId('billingMasterStatus').textContent='Bitte ein Mietverhältnis zuordnen oder vollständigen Leerstand ausdrücklich bestätigen.';showBillingMasterError();detailsGroups[1].open=true;return false;}
+     if (destination >= 2) {completeWizardStep(0);completeWizardStep(1);}
      return true;
     }
     wizardSteps.forEach(button => button.addEventListener('click', () => {
@@ -1157,6 +1302,7 @@ Mit freundlichen Grüßen
      }else if(result.dataset.calculated){result.value='';delete result.dataset.calculated}
     }
     function showPositionProblem(message,row=null,input=null){
+     if(onlyFlagged)setPositionFilter(false);
      const status=byId('positionReviewStatus');
      status.textContent=message;
      status.classList.add('position-review-error');
@@ -1165,7 +1311,6 @@ Mit freundlichen Grüßen
      status.focus({preventScroll:true});
      status.scrollIntoView({block:'center'});
      if(input){input.focus({preventScroll:true});input.scrollIntoView({block:'center',inline:'nearest'});}
-     settlementNotice(message,{title:'Kostenpositionen prüfen'});
      return false;
     }
     function saveReviewedPositions() {
@@ -1213,21 +1358,12 @@ Mit freundlichen Grüßen
      if(grandRow){grandRow.querySelector('.grand-total').textContent=sumDisplay(rows,'.review-money',grandTotal);grandRow.querySelector('.grand-share').textContent=sumDisplay(rows,'.review-result',grandShare)}
     }
     function syncBillingPeriodFields(){
-     const year=String(root.getElementById('wizardYear')?.value||'').trim();
-     const wegFrom=root.getElementById('wizardFrom');
-     const wegTo=root.getElementById('wizardTo');
-     const tenantFrom=root.getElementById('tenantFrom');
-     const tenantTo=root.getElementById('tenantTo');
-     if(!/^\d{4}$/.test(year)){
-      if(wegFrom)wegFrom.value='';if(wegTo)wegTo.value='';
-      if(tenantFrom&&!tenantFrom.dataset.userEdited)tenantFrom.value='';
-      if(tenantTo&&!tenantTo.dataset.userEdited)tenantTo.value='';
-      return;
+     const year=byId('wizardYear').value.trim();
+     const validYear=/^[1-9]\d{3}$/.test(year);
+     for(const [id,suffix] of [['wizardFrom','-01-01'],['wizardTo','-12-31']]){
+      const field=byId(id);
+      if(field&&!field.dataset.userEdited)field.value=validYear?year+suffix:'';
      }
-     if(wegFrom&&!wegFrom.dataset.userEdited)wegFrom.value=year+'-01-01';
-     if(wegTo&&!wegTo.dataset.userEdited)wegTo.value=year+'-12-31';
-     if(tenantFrom&&!tenantFrom.dataset.userEdited)tenantFrom.value=year+'-01-01';
-     if(tenantTo&&!tenantTo.dataset.userEdited)tenantTo.value=year+'-12-31';
     }
     root.getElementById('wizardYear')?.addEventListener('input',syncBillingPeriodFields);
     root.getElementById('wizardYear')?.addEventListener('change',syncBillingPeriodFields);
@@ -1376,6 +1512,8 @@ Mit freundlichen Grüßen
     });
 
     const byId = id => root.getElementById(id);
+    // WebKit exposes no associated labels while this shadow root is detached.
+    const fieldLabel = id => root.querySelector('label[for="'+CSS.escape(id)+'"]');
     
     function flagReviewField(input) {
      const slot=input.closest('td')?.querySelector('.review-confirmation-slot');
@@ -1640,7 +1778,7 @@ Mit freundlichen Grüßen
     }
     function ocrMasterContext(text,rows){
      const fields={},issues=[],lines=text.split(/\r?\n/);
-     function unique(id,values){const v=[...new Set(values.filter(Boolean).map(x=>x.trim()))];if(v.length===1)fields[id]=v[0];else if(v.length>1)issues.push('Mehrdeutige Angabe: '+id);}
+     function unique(id,values){const v=[...new Set(values.filter(Boolean).map(x=>x.trim()))];if(v.length===1)fields[id]=v[0];else if(v.length>1)issues.push('Mehrdeutige Angabe: '+(fieldLabel(id)?.textContent || 'Stammdaten'));}
      const capture=p=>lines.flatMap(line=>{const m=line.match(p);return m?[m[1]]:[];});
      unique('objectName',capture(/^\s*(?:Objekt(?:bezeichnung)?|Liegenschaft|WEG)\s*:\s*(.+)$/i));
      unique('reviewUnit',capture(/^\s*(?:Wohnungsnummer|Wohnung|Einheitsnummer|Einheit|Vertragsnummer)\s*:\s*(.+)$/i));
@@ -1650,14 +1788,24 @@ Mit freundlichen Grüßen
      unique('billingBuildYear',capture(/^\s*Baujahr\s*[:=]?\s*(\d{4})\s*$/i));
      function common(key,field,id){if(fields[id])return;unique(id,rows.filter(r=>r.key===key&&!r.scoped&&!r.external&&!r.unresolved&&r[field]&&parseGermanNumber(r[field])>0).map(r=>String(parseGermanNumber(r[field])).replace('.',',')));}
      common('Wohnfläche','base','billingObjectArea');common('Wohnfläche','part','billingUnitArea');common('Wohneinheit','base','billingObjectUnits');common('MEA','base','billingObjectShare');common('MEA','part','billingUnitShare');
-     return {fields,issues};
+     const names={};
+     for(const [role,pattern] of [
+      ['billingLandlord',/^\s*(?:Vermieter(?:\/in)?|Eigentümer(?:\/in)?)\s*:\s*(.+)$/i],
+      ['billingObjectManager',/^\s*(?:Hausverwaltung|Verwalter(?:\/in)?)\s*:\s*(.+)$/i],
+      ['tenantContact',/^\s*Mieter(?:\/in)?\s*:\s*(.+)$/i],
+     ]){
+      const values=[...new Set(capture(pattern).map(name=>name.trim()))];
+      if(values.length===1)names[role]=values[0];
+      if(values.length>1)issues.push('Mehrere unterschiedliche Kontakte für '+({billingLandlord:'Vermieter',billingObjectManager:'Hausverwaltung',tenantContact:'Mieter'}[role])+' erkannt.');
+     }
+     return {fields,issues,names};
     }
     function ocrMasterNeedsAssignment(){return Boolean(Object.keys(ocrImportAudit?.masterContext?.fields||{}).length);}
     function ocrMasterSignature(){
      return JSON.stringify(['identity-v2',canonical(byId('objectName').value),canonical(byId('reviewUnit').value)]);
     }
     function ocrMasterApproved(){const c=ocrImportAudit?.masterContext;if(!c||c.approval!==ocrMasterSignature())return false;const o=objectByName(byId('objectName').value),u=billingUnitRecord();return (c.approvedObject==='__new__'?!o:o?.id===c.approvedObject)&&(c.approvedUnit==='__new__'?!u:u?.id===c.approvedUnit);}
-    function showOcrMasterAssignment(){
+    function showOcrMasterAssignment(onConfirmed){
      if(ocrMasterApproved()||root.querySelector('[data-ocr-master-assignment]'))return;
      const context=ocrImportAudit?.masterContext;if(!context)return;
      const ownerStore=privateSettlementStore;
@@ -1665,20 +1813,31 @@ Mit freundlichen Grüßen
      dialog.setAttribute('aria-label','Erkannte Stammdaten zuordnen');
      const title=makeImportEl('h3','Erkannte Stammdaten zuordnen');
      const intro=makeImportEl('p',ocrImportAudit?.reviewRequired?'Belegimport abgeschlossen. Einige Angaben sollten anhand des Originalbelegs geprüft werden. Markierte Felder bleiben sichtbar; weitere fachliche Bestätigungen sind nicht erforderlich. Bestehende Stammdaten bleiben unverändert.':'Belegimport abgeschlossen. Bitte bestätige Objekt und Wohnung einmalig. Bestehende Stammdaten bleiben unverändert.');
-     const detected=makeImportEl('p',Object.entries(context.fields||{}).map(([id,value])=>(byId(id)?.labels?.[0]?.textContent||byId(id)?.getAttribute('aria-label')||({objectName:'Objekt',reviewUnit:'Wohnung',objectStreet:'Straße',objectPostal:'PLZ',objectCity:'Ort',billingObjectArea:'Objektfläche',billingUnitArea:'Wohnfläche',billingObjectUnits:'Einheiten',billingObjectShare:'Gesamtanteile',billingUnitShare:'Eigentumsanteil',billingBuildYear:'Baujahr'}[id]||id))+': '+value).join(' · '),'muted');
+     const detected=makeImportEl('p',Object.entries(context.fields||{}).map(([id,value])=>(fieldLabel(id)?.textContent||byId(id)?.getAttribute('aria-label')||({objectName:'Objekt',reviewUnit:'Wohnung',objectStreet:'Straße',objectPostal:'PLZ',objectCity:'Ort',billingObjectArea:'Objektfläche',billingUnitArea:'Wohnfläche',billingObjectUnits:'Einheiten',billingObjectShare:'Gesamtanteile',billingUnitShare:'Eigentumsanteil',billingBuildYear:'Baujahr'}[id]||id))+': '+value).join(' · '),'muted');
      const objectSelect=document.createElement('select'),unitSelect=document.createElement('select');
      objectSelect.id='ocrMasterObject';unitSelect.id='ocrMasterUnit';
      objectSelect.setAttribute('aria-label','Objekt');unitSelect.setAttribute('aria-label','Wohnung / Einheit');
      const objectLabel=makeImportEl('label','Objekt','field'),unitLabel=makeImportEl('label','Wohnung / Einheit','field');
      const info=makeImportEl('p','','muted'),error=makeImportEl('p');error.setAttribute('role','status');
+     const newUnitLabel=makeImportEl('label','Bezeichnung der neuen Wohnung','field');
+     const newUnitName=document.createElement('input');
+     newUnitName.type='text';
+     newUnitName.value=byId('reviewUnit').value.trim()||context.fields?.reviewUnit||'';
+     newUnitLabel.append(newUnitName);
+     const refreshNewUnitName=()=>{newUnitLabel.hidden=unitSelect.value!=='__new__';};
+     unitSelect.addEventListener('change',()=>{
+      refreshNewUnitName();
+      if(!newUnitLabel.hidden)newUnitName.focus();
+     });
      const norm=v=>ocrNorm(String(v||'').replace(/^\s*WEG\s+/i,'').replace(/str\.(?=\s|$)/gi,'straße'));
      const f=context.fields||{};
      const matches=o=>Boolean(f.objectName&&norm(o.fields.propertyName)===norm(f.objectName)||f.objectStreet&&norm(o.fields.propertyStreet)===norm(f.objectStreet)&&(!f.objectPostal||!o.fields.propertyPostal||f.objectPostal===o.fields.propertyPostal)&&(!f.objectCity||!o.fields.propertyCity||norm(f.objectCity)===norm(o.fields.propertyCity)));
      objectSelect.add(new Option('Bitte auswählen',''));
      for(const o of savedObjects)objectSelect.add(new Option((matches(o)?'Möglicher Treffer: ':'')+[o.fields.propertyName,o.fields.propertyStreet,o.fields.propertyPostal,o.fields.propertyCity].filter(Boolean).join(' · '),o.id));
-     objectSelect.add(new Option('Neues Objekt anlegen','__new__'));
+     const currentName=byId('objectName').value.trim();
+     const currentObject=objectByName(currentName);
+     objectSelect.add(new Option(currentName&&!currentObject?'Neues Objekt anlegen: '+currentName:'Neues Objekt anlegen','__new__'));
      const candidates=savedObjects.filter(matches);
-     const currentObject=objectByName(byId('objectName').value);
      if(currentObject)objectSelect.value=currentObject.id;
      else if(candidates.length===1)objectSelect.value=candidates[0].id;
      const refreshUnits=()=>{
@@ -1691,6 +1850,7 @@ Mit freundlichen Grüßen
       const matching=units.filter(u=>proposedUnit&&norm(u.name)===norm(proposedUnit));
       if(matching.length===1)unitSelect.value=matching[0].id;
       unitSelect.disabled=!objectSelect.value;
+      refreshNewUnitName();
       info.textContent=(o?'Vorhandenes Objekt: '+o.fields.propertyName+' · '+units.length+' gespeicherte Einheiten.':objectSelect.value==='__new__'?'Neuanlage: '+(byId('objectName').value||'Objektbezeichnung bitte ergänzen')+'.':'Bitte Objekt auswählen.')+' '+(matching.length?'Passende Wohnung gefunden.':'');
      };
      objectSelect.addEventListener('change',refreshUnits);refreshUnits();
@@ -1703,22 +1863,25 @@ Mit freundlichen Grüßen
       const o=savedObjects.find(x=>x.id===objectSelect.value),u=savedUnits.find(x=>x.id===unitSelect.value);
       if(objectSelect.value!=='__new__'&&!o||unitSelect.value!=='__new__'&&(!u||u.objectId!==o?.id)){error.textContent='Zuordnung nicht mehr verfügbar.';return;}
       if(!o&&objectByName(byId('objectName').value)){error.textContent='Objektbezeichnung bereits vorhanden. Bitte vorhandenes Objekt auswählen.';return;}
-      if(o&&unitSelect.value==='__new__'&&savedUnits.some(x=>x.objectId===o.id&&norm(x.name)===norm(byId('reviewUnit').value||f.reviewUnit))){error.textContent='Wohnung bereits vorhanden. Bitte zuordnen.';return;}
+      const name=newUnitName.value.trim();
+      if(!u && !name){error.textContent='Bitte gib die Bezeichnung der neuen Wohnung ein.';newUnitName.focus();return;}
+      if(o&&!u&&savedUnits.some(x=>x.objectId===o.id&&(canonical(x.name)===canonical(name)||norm(x.name)===norm(name)))){error.textContent='Wohnung bereits vorhanden. Bitte zuordnen oder eine andere Bezeichnung eingeben.';newUnitName.focus();return;}
       if(o){const landlord=byId('billingLandlord').value;for(const [source,target] of objectFields)byId(target).value=o.fields[source]||'';byId('billingLandlord').value=o.fields.objectLandlord||landlord;}
       if(u)applyBillingUnitFields(u);
-      else if(!byId('reviewUnit').value&&f.reviewUnit)byId('reviewUnit').value=f.reviewUnit;
+      else byId('reviewUnit').value=name;
       refreshBillingChoices();renderBillingContacts();refreshPositionAllocations();
       context.approval=ocrMasterSignature();
       context.approvedObject=o?.id||'__new__';context.approvedUnit=u?.id||'__new__';
       if(!saveDraft(byId('billingMasterStatus'),'')){delete context.approval;error.textContent='Freigabe konnte nicht gespeichert werden.';return;}
       byId('billingMasterStatus').textContent='Zuordnung bestätigt. Prüfe die Angaben und gehe anschließend weiter.';
       dialog.close();
+      onConfirmed?.();
      });confirm.classList.add('settlement-highlight');
-     actions.append(cancel,confirm);dialog.append(title,intro,detected,objectLabel,unitLabel,info,error,actions);
+     actions.append(cancel,confirm);dialog.append(title,intro,detected,objectLabel,unitLabel,newUnitLabel,info,error,actions);
      dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();
     }
     function applyOcrMasterContext(text,rows){
-     const {fields,issues}=ocrMasterContext(text,rows);
+     const {fields,issues,names}=ocrMasterContext(text,rows);
      const norm=v=>ocrNorm(String(v||'').replace(/^\s*WEG\s+/i,'').replace(/str\.(?=\s|$)/gi,'straße'));
      const name=fields.objectName,unitName=fields.reviewUnit;
      const candidates=name?savedObjects.filter(o=>norm(o.fields.propertyName)===norm(name)||fields.objectPostal&&fields.objectStreet&&norm(o.fields.propertyStreet)===norm(fields.objectStreet)&&o.fields.propertyPostal===fields.objectPostal&&norm(o.fields.propertyCity)===norm(fields.objectCity)):[];
@@ -1734,8 +1897,43 @@ Mit freundlichen Grüßen
       if(units.length<=1){fill('reviewUnit',unitName,unit?.name);fill('billingUnitArea',fields.billingUnitArea,unit?.area);fill('billingUnitObjectArea','',unit?.objectArea);fill('billingUnitShare',fields.billingUnitShare,unit?.share);fill('unitLocation','',unit?.floor);}
      }
      refreshBillingChoices();renderBillingContacts();
+     for(const [id,name] of Object.entries(names||{})){
+      const selected=byId(id);
+      const matches=masterRecords[id]().filter(([,label])=>norm(label)===norm(name));
+      if(matches.length===1 && !selected.value){
+       selected.value=matches[0][0];
+       if(id==='billingLandlord')byId('billingObjectLandlord').value=selected.value;
+      }else if(matches.length>1 || selected.value && matches[0]?.[0]!==selected.value){
+       issues.push('Abweichender Kontakt im Beleg: '+name);
+      }else if(!matches.length && !selected.value && contactMasterForms.has(id)){
+       const form=contactMasterForms.get(id);
+       if(!contactMasterDirty(id))form.inputs.get(2).value=name;
+      }
+     }
+     renderBillingContacts();
      byId('billingMasterStatus').textContent=[object?'Vorhandenes Objekt erkannt.':name&&candidates.length===0?'Neues Objekt zur Übernahme vorbereitet.':'Objekt bitte prüfen.',unit?'Vorhandene Einheit erkannt.':unitName&&units.length===0?'Neue Einheit zur Übernahme vorbereitet.':'',...issues].filter(Boolean).join(' ');
      return {object:object?.id||'',unit:unit?.id||'',fields,issues};
+    }
+    function applyOcrBillingPeriod(text) {
+     const dates=[...text.matchAll(/(?:Abrechnungszeitraum|Abrechnungsperiode|Abrechnung vom)\s*:?\s*(\d{1,2}\.\d{1,2}\.\d{4})\s*(?:[-–—]|bis)\s*(\d{1,2}\.\d{1,2}\.\d{4})/gi)]
+      .map(match=>[importDate(match[1]),importDate(match[2])]).filter(([from,to])=>from&&to&&from<=to);
+     const distinct=[...new Map(dates.map(pair=>[pair.join('/'),pair])).values()];
+     const year=text.match(/(?:Abrechnungsjahr\s*:?\s*|01\.01\.)(20\d{2})(?=\s|$)/i)?.[1];
+     const [from,to]=distinct.length===1?distinct[0]:[];
+     if(distinct.length>1)return 'Mehrere unterschiedliche Abrechnungsperioden erkannt. Bitte Zeitraum prüfen.';
+     if(!byId('wizardYear').value && (from||year)){
+      byId('wizardYear').value=year||from.slice(0,4);
+      syncBillingPeriodFields();
+     }
+     if(!from)return '';
+     if([['wizardFrom',from],['wizardTo',to]].some(([id,value])=>byId(id).dataset.userEdited&&byId(id).value!==value)){
+      return 'Der erkannte Abrechnungszeitraum weicht von der vorhandenen Eingabe ab.';
+     }
+     for(const [id,value] of [['wizardFrom',from],['wizardTo',to]]){
+      byId(id).value=value;
+      byId(id).dataset.userEdited='true';
+     }
+     return '';
     }
     function normalizeWegReversedRows(text){
      const lines=String(text).split(/\r?\n/),out=[];
@@ -1916,8 +2114,14 @@ Mit freundlichen Grüßen
     function clearBillingImportDraft(){
      ocrImportAudit=null;renderOcrImportAudit();
      renderStandardTemplate();
-     for(const id of ['objectName','objectStreet','objectPostal','objectCity','billingObjectArea','billingObjectUnits','billingObjectShare','billingBuildYear','billingObjectLandlord','objectMatch','reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare','billingUnit','tenantContact','billingUnitTenant','billingLandlord','wizardYear','wizardFrom','wizardTo','tenantFrom','tenantTo']){const field=byId(id);field.value='';delete field.dataset.userEdited;}
+     for(const id of ['objectName','objectStreet','objectPostal','objectCity','billingObjectArea','billingObjectUnits','billingObjectShare','billingBuildYear','billingObjectLandlord','billingObjectManager','objectMatch','reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare','billingUnit','tenantContact','billingUnitTenant','billingLandlord','wizardYear','wizardFrom','wizardTo','tenantFrom','tenantTo']){const field=byId(id);field.value='';delete field.dataset.userEdited;}
      for(const fields of Object.values(balanceFields))for(const {input} of fields)input.value='';
+     clearBillingLeaseFields();
+     for(const id of ['wizardFrom','wizardTo']) masterDateDisplay.get(id).setCustomValidity('');
+     for(const form of contactMasterForms.values()){
+      form.loaded=null;
+      for(const input of form.inputs.values())input.value='';
+     }
      byId('billingMasterStatus').textContent='';tenantContent.replaceChildren();previewOverlay.classList.remove('open');refreshBillingChoices();renderBillingContacts();updateBalance();
     }
     function resetActiveBilling() {
@@ -1941,7 +2145,7 @@ Mit freundlichen Grüßen
      byId('positionReviewStatus').textContent = '';
      byId('timeDistribution').replaceChildren();
      paymentEditors.clear();
-     entryMode = '';
+     entryMode = '';confirmedVacancy='';onlyFlagged=false;
      invalidateWizardSteps(0);
     }
     // Keep the form and payments intact until the reset itself is confirmed.
@@ -2456,7 +2660,7 @@ Mit freundlichen Grüßen
      importStatus.hidden=false;
      importStatus.setAttribute('role','status');
      importStatus.textContent = 'Dateien werden vorbereitet …';
-     logList.hidden=true;logToggle.textContent='+';logToggle.setAttribute('aria-expanded','false');
+     setImportLogsOpen(false);
      // Yield to the browser so the first status is painted before PDF decoding begins.
      await new Promise(resolve=>setTimeout(resolve,0));
      let worker, pdfjs;
@@ -2676,11 +2880,11 @@ Mit freundlichen Grüßen
        return;
       }
       if (units.length === 1 && !byId('reviewUnit').value) byId('reviewUnit').value = units[0];
-      const year = recognized.match(/01\.01\.(20\d{2})\s*[-–]\s*31\.12\.\1/);
-      if (year && !byId('wizardYear').value) { byId('wizardYear').value = year[1]; syncBillingPeriodFields(); }
+      const periodIssue=applyOcrBillingPeriod(recognized);
       let imported = 0, conflicts=0;
       // Only persist OCR mappings when the bill has an explicitly selected saved object.
       const masterContext=applyOcrMasterContext(recognized,extracted);
+      if(periodIssue)masterContext.issues.push(periodIssue);
       // OCR suggestions must never modify saved object mappings before explicit assignment.
       const selectedObject=null;
       const previousMapping=selectedObject?.allocationMapping,previousSources=selectedObject?.allocationSources;
@@ -2756,8 +2960,9 @@ Mit freundlichen Grüßen
 
         completeWizardStep(0);
         setWizardStep(1,true);
-        if(Object.keys(masterContext.fields||{}).length)showOcrMasterAssignment();
-        else if(requiresReview)settlementNotice('Belegimport abgeschlossen. Einige Angaben sollten anhand des Originalbelegs geprüft werden. Markierte Felder bleiben sichtbar. Du kannst anschließend ohne weitere fachliche Bestätigungen weiterarbeiten.',{title:'Hinweis zum Belegimport'});
+        if(masterContext.object&&masterContext.unit&&billingUnitRecord()?.id===masterContext.unit&&objectByName(byId('objectName').value)?.id===masterContext.object&&!masterContext.issues.length){masterContext.approval=ocrMasterSignature();masterContext.approvedObject=masterContext.object;masterContext.approvedUnit=masterContext.unit;if(!saveDraft(byId('billingMasterStatus'),'')){delete masterContext.approval;showOcrMasterAssignment();}}
+        renderMasterOverview(true);
+        if(requiresReview)settlementNotice('Belegimport abgeschlossen. Einige Angaben sollten anhand des Originalbelegs geprüft werden. Markierte Felder bleiben sichtbar. Du kannst anschließend ohne weitere fachliche Bestätigungen weiterarbeiten.',{title:'Hinweis zum Belegimport'});
        }
       }
      } catch (error) {
@@ -2920,7 +3125,7 @@ Mit freundlichen Grüßen
      ['operatingCosts', 'Betriebskosten (€)'], ['heatingCosts', 'Heizkosten (€)']
     ];
     let editingContact = null;
-    let contactReturnTarget='';
+    let contactReturnTarget='',contactReturnUnit='';
     const archiveKey='nic-settlement-archive-v1';
     let settlementArchive=[];
     try{const records=JSON.parse(settlementStorage.getItem(archiveKey)||'[]');if(Array.isArray(records))settlementArchive=records;}catch{}
@@ -3095,7 +3300,7 @@ Mit freundlichen Grüßen
      if(redraw)redraw();else if(byId('abrechnungen').classList.contains('active'))renderSettlementList();
     }
     const settlementSending = new Set();
-    function settlementMailDialog(record, recipient, user, pdf, updateReplyAddress, modes, unavailableModes, personalReplyReady, oauth, defaultCc) {
+    function settlementMailDialog(record, recipient, user, pdf, updateReplyAddress, modes, unavailableModes, personalReplyReady, oauth, defaultCc, previewOnly=false) {
      const dialog=document.createElement('dialog');
      dialog.className='card import-assignment-dialog settlement-mail-dialog';
      dialog.setAttribute('aria-labelledby','settlementMailTitle');
@@ -3130,7 +3335,7 @@ Mit freundlichen Grüßen
        <label class="field full">CC<input name="cc" type="email" multiple></label>
        <label class="field full">BCC<input name="bcc" type="email" multiple></label>
        <label class="field full">Betreff<input name="subject" required maxlength="160"></label>
-       <label class="field full">Nachricht<textarea name="message" rows="6" required maxlength="8000"></textarea></label>
+       <label class="field full settlement-mail-message">Nachricht<textarea name="message" rows="6" required maxlength="8000"></textarea></label>
        <p class="full" data-mail-attachment></p>
        <div class="foot-actions full"><button type="button" class="btn" data-mail-cancel>Abbrechen</button><button type="submit" class="btn settlement-highlight">Versenden</button></div>
       </form>`;
@@ -3216,6 +3421,13 @@ ${form.elements.fromName.value}`;
      method.addEventListener('change',refreshMethod);
      refreshMethod();
      dialog.querySelector('[data-mail-attachment]').textContent='PDF-Abrechnung einschließlich archivierter Anlagen · '+mailMB(pdf.size);
+     if(previewOnly){
+      method.closest('label').hidden=true;
+      const notice=document.createElement('p');
+      notice.className='full settlement-mail-preview-notice';
+      notice.textContent='Dies ist eine Testvorschau. Der E-Mail-Versand ist hier deaktiviert.';
+      form.prepend(notice);
+     }
      return new Promise(resolve=>{
       let result=null;
       const status=form.querySelector('[data-mail-verification-status]');
@@ -3261,12 +3473,19 @@ ${form.elements.fromName.value}`;
      if(settlementSending.has(record.id))return;
      const current=settlementArchive.find(item=>item.id===record.id);
      if(!current || current.editing || current.savedAt!==record.savedAt){settlementNotice('Die Abrechnung wurde geändert. Bitte erneut auswählen.');return;}
-     const contact=record.tenantId != null ? contacts[Number(record.tenantId)] : null;
-     const recipient=contact?.[0]==='Mieter/in' ? String(contact[4]||'').trim() : '';
+     const ownerId=savedObjects.find(object=>object.id===record.objectId)?.fields.objectLandlord;
+     const contact=record.leaseId ? contacts[record.tenantId] : contacts[ownerId];
+     const recipient=contact?.[0]===(record.leaseId?'Mieter/in':'Vermieter/in') ? String(contact[4]||'').trim() : '';
      const store=privateSettlementStore;
      settlementSending.add(record.id);
      try {
-      const mail=window.NICAccess.settlementMail;
+      const access=window.NICAccess;
+      if(access?.init && await access.init()===false){
+       const pdf=await archivedPdf(current);
+       await settlementMailDialog(current,recipient,null,pdf,null,[],[],false,null,false,true);
+       return;
+      }
+      const mail=access.settlementMail;
       const session=await mail.status();
       const user=session.csrf&&session.user?.id?session.user:null;
       const owner=store?.owner||user?.id;
@@ -3453,22 +3672,67 @@ ${form.elements.fromName.value}`;
       link.className='contact-edit archive-link';appendArchiveRow(container,link,record,redraw);
      }
     }
-    function showArchivedSettlement(record){
+    function showArchivedSettlement(record, direct=false, tenantReports=[], openDialog=null){
      if(!permitSettlement('reports'))return;
      previewOverlay.classList.remove('open');
-     root.querySelector('[data-page="abrechnungen"]').click();
-     archiveDetail.hidden=false;
-     archiveDetail.replaceChildren();
-     const header=document.createElement('div');header.className='entry-heading';
-     header.classList.add('archive-preview-heading');
-     const closeArchive=action('Schließen',()=>{archiveDetail.hidden=true;archiveDetail.replaceChildren();archivePanel.scrollIntoView({block:'start'});});
+     const detail=direct?(openDialog||document.createElement('dialog')):archiveDetail;
+     if(direct){
+      detail.className='card settlement-archive settlement-direct-preview';
+      detail.setAttribute('aria-label','PDF-Vorschau '+record.tenantName);
+      if(openDialog)detail.replaceChildren();
+      else{
+       detail.addEventListener('close',()=>detail.remove(),{once:true});
+       root.append(detail);
+      }
+     }else{
+      root.querySelector('[data-page="abrechnungen"]').click();
+      detail.hidden=false;
+      detail.replaceChildren();
+     }
+     const content=direct?document.createElement('div'):detail;
+     if(direct){
+      content.className='settlement-preview-scroll';
+      content.tabIndex=0;
+      content.setAttribute('role','region');
+      content.setAttribute('aria-label','PDF-Seiten');
+      detail.append(content);
+     }
+     const header=document.createElement('div');header.className='entry-heading archive-preview-heading';
+     const closeArchive=action('Schließen',()=>{
+      if(direct){detail.close();return;}
+      detail.hidden=true;detail.replaceChildren();archivePanel.scrollIntoView({block:'start'});
+     });
      closeArchive.className='contact-edit';
-     header.append(closeArchive);archiveDetail.append(header);
+     if(direct)closeArchive.autofocus=true;
+     header.append(closeArchive);content.append(header);
+     if(tenantReports.length>1){
+      const index=tenantReports.findIndex(item=>item.id===record.id);
+      const navigation=makeImportEl('div',undefined,'settlement-tenant-preview-navigation');
+      const move=step=>showArchivedSettlement(tenantReports[index+step],true,tenantReports,detail);
+      const previous=action('‹ Vorheriger',()=>move(-1));
+      const next=action('Nächster ›',()=>move(1));
+      previous.setAttribute('aria-label','Vorheriger Mieter');
+      next.setAttribute('aria-label','Nächster Mieter');
+      previous.disabled=index===0;
+      next.disabled=index===tenantReports.length-1;
+      const position=makeImportEl('div');
+      position.setAttribute('role','status');
+      position.append(makeImportEl('strong',record.tenantName+' · '+(index+1)+' von '+tenantReports.length),
+       makeImportEl('small',tenantReportPeriod(record)));
+      navigation.append(previous,position,next);
+      content.append(navigation);
+     }
+     if(direct && record.pdfId && !record.editing && settlementAccess('share')!=='hidden' &&
+       (!settlementMailMethodHidden('central') || !settlementMailMethodHidden('account'))){
+      const send=action('Jetzt senden',()=>sendArchivedSettlement(record,renderSettlementList));
+      send.classList.add('settlement-highlight','settlement-preview-send');
+      content.append(send);
+     }
      if (record.report) {
       const preview=document.createElement('div');
       preview.style.cssText='display:grid;gap:12px;min-width:0;width:100%;';
       preview.textContent='PDF-Vorschau wird geladen …';
-      archiveDetail.append(preview);
+      content.append(preview);
       void (async()=>{
        let pdf;
        try{
@@ -3484,7 +3748,7 @@ ${form.elements.fromName.value}`;
          const viewport=page.getViewport({scale:1.75});
          const canvas=document.createElement('canvas');
          canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
-         canvas.style.cssText='display:block;width:100%;max-width:210mm;height:auto;margin:0 auto;background:white;box-shadow:0 1px 5px #0003;';
+         canvas.style.cssText='display:block;width:100%;max-width:var(--settlement-pdf-preview-width, 210mm);height:auto;margin:0 auto;background:white;box-shadow:0 1px 5px #0003;';
          canvas.setAttribute('role','img');canvas.setAttribute('aria-label','PDF-Seite '+i+' von '+pdf.numPages);
          await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
          if(preview.isConnected)preview.append(canvas);
@@ -3499,11 +3763,13 @@ ${form.elements.fromName.value}`;
       })();
      }
      for(const block of record.blocks||[]){
-      const part=document.createElement('div');part.className='archive-block';part.textContent=block;archiveDetail.append(part);
+      const part=document.createElement('div');part.className='archive-block';part.textContent=block;content.append(part);
      }
-     const attachments=document.createElement('div');attachments.className='settlement-attachment-note';archiveDetail.append(attachments);
+     const attachments=document.createElement('div');attachments.className='settlement-attachment-note';content.append(attachments);
      if(record.leaseId)void showHeatingAttachments(attachments,x=>x.year===String(record.year)&&x.leaseId===record.leaseId&&x.tenantId===String(record.tenantId)&&x.unitId===record.unitId);
-     archiveDetail.scrollIntoView({block:'start'});
+     if(openDialog)closeArchive.focus();
+     else if(direct)detail.showModal();
+     else detail.scrollIntoView({block:'start'});
     }
     const archivePanel=document.createElement('article');archivePanel.className='card settlement-archive';
     archivePanel.id='settlementArchive';
@@ -3520,7 +3786,58 @@ ${form.elements.fromName.value}`;
      archiveFiltersOpen=open;archiveToggle.setAttribute('aria-expanded',String(open));archivePanel.classList.toggle('archive-filters-open',open);
     };
     archiveToggle.addEventListener('click',()=>setArchiveFiltersOpen(!archiveFiltersOpen));
-    archivePanel.append(archiveHeading,archiveContent);
+    const assistantFinish=document.createElement('section');assistantFinish.className='assistant-overview assistant-finish';assistantFinish.hidden=true;archivePanel.append(assistantFinish,archiveHeading,archiveContent);
+    let assistantRecordIds=[];
+    function tenantReportPeriod(record){
+     return [record.periodStart,record.periodEnd].map(date=>String(date||'').split('-').reverse().join('.')).filter(Boolean).join(' bis ');
+    }
+    function renderAssistantFinish(){
+     assistantFinish.replaceChildren();
+     const records=assistantRecordIds.map(id=>settlementArchive.find(r=>r.id===id)).filter(Boolean);
+     assistantFinish.hidden=!records.length;
+     if(!records.length)return;
+     const tenants=records.filter(r=>r.leaseId).sort((a,b)=>a.periodStart.localeCompare(b.periodStart));
+     const owner=records.find(r=>!r.leaseId);
+     assistantFinish.append(
+      makeImportEl('p','Schritt 5 von 5 · Prüfen + Senden','mini assistant-finish-progress'),
+      makeImportEl('h3','Abrechnung erstellt und gespeichert'),
+      makeImportEl('p','✓ Stammdaten · Kosten · Vorauszahlungen vollständig','assistant-ok')
+     );
+     const selection=document.createElement('select');
+     selection.className='assistant-tenant-selection';
+     selection.setAttribute('aria-label','Erstellte Mieterabrechnung auswählen');
+     const prompt=new Option('Bitte Mieter wählen','');
+     prompt.disabled=true;
+     selection.add(prompt);
+     for(const record of tenants)selection.add(new Option(record.tenantName+' · '+tenantReportPeriod(record),record.id));
+     selection.value='';
+     const tiles=makeImportEl('div',undefined,'assistant-pair');
+     function tile(label,handler){
+      const button=action('',handler);
+      button.classList.add('assistant-preview-tile');
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox','0 0 24 24');
+      svg.setAttribute('aria-hidden','true');
+      svg.innerHTML=previewIcon;
+      button.append(svg,makeImportEl('span','Vorschau'),makeImportEl('span',label));
+      button.setAttribute('aria-label','Vorschau '+label);
+      return button;
+     }
+     const tenant=tile('Mieter',()=>{
+      const record=tenants.length===1?tenants[0]:tenants.find(r=>r.id===selection.value);
+      if(record)showArchivedSettlement(record,true,tenants);
+     });
+     const landlord=tile('Vermieter',()=>{if(owner)showArchivedSettlement(owner,true);});
+     tenant.disabled=tenants.length!==1;
+     landlord.disabled=!owner;
+     selection.addEventListener('change',()=>{tenant.disabled=!selection.value;});
+     if(tenants.length>1)assistantFinish.append(selection);
+     else if(tenants.length===1)assistantFinish.append(makeImportEl('p',tenants[0].tenantName+' · '+tenantReportPeriod(tenants[0])));
+     tiles.append(tenant,landlord);
+     const close=action('Zur Abrechnungsübersicht',()=>{assistantRecordIds=[];renderAssistantFinish();});
+     close.className='contact-edit assistant-finish-return';
+     assistantFinish.append(tiles,close);
+    }
     byId('abrechnungen').append(archivePanel,archiveDetail);
     function appendCombinedSettlements(container,records) {
      const groups=new Map();
@@ -3610,6 +3927,7 @@ ${form.elements.fromName.value}`;
      dialog.showModal();
     }
     function renderSettlementList(){
+     renderAssistantFinish();
      const previousFilters=[...archiveContent.querySelectorAll('select,input')].map(field=>field.value);
      archiveContent.replaceChildren();
      const objectSelect=document.createElement('select'),yearInput=document.createElement('select'),statusSelect=document.createElement('select');
@@ -3697,6 +4015,7 @@ ${form.elements.fromName.value}`;
     contactRole.addEventListener('change', syncTenancyPanel);
 
     function openContact(index = null) {
+     cancelDistributionTenant.hidden=true;
      editingContact = index;
      const contact = contacts[index];
      const tenancy = contact?.[contactFields.length];
@@ -3775,7 +4094,77 @@ ${form.elements.fromName.value}`;
      }
      const add=action('+ Weiteres Mietverhältnis hinzufügen',()=>editContactLease(index,null));add.className='btn settlement-highlight';contactLeasePanel.append(add);
     }
-    function editContactLease(index,existing){
+    function openDistributionTenant() {
+     const unit=billingUnitRecord();
+     if(!unit || !savePaymentEditors())return;
+     const dialog=document.createElement('dialog');
+     dialog.className='card import-assignment-dialog';
+     dialog.setAttribute('aria-label','Weiteren Mieter zur Abrechnung hinzufügen');
+     const title=makeImportEl('h3','Weiteren Mieter zur Abrechnung hinzufügen');
+     const tenantLabelField=makeImportEl('label','Vorhandenen Mieter auswählen','field');
+     const tenant=document.createElement('select');
+     tenant.setAttribute('aria-label','Vorhandenen Mieter auswählen');
+     tenant.add(new Option('Mieter auswählen',''));
+     contacts.forEach((contact,index)=>{if(contact?.[0]==='Mieter/in')tenant.add(new Option(tenantLabel(index),String(index)));});
+     tenantLabelField.append(tenant);
+     tenantLabelField.hidden=tenant.options.length===1;
+     const leaseLabel=makeImportEl('label','Mietverhältnis','field');
+     const lease=document.createElement('select');
+     lease.setAttribute('aria-label','Mietverhältnis');
+     leaseLabel.append(lease);
+     const apply=action('Weiter',()=>{
+      if(tenant.value==='')return;
+      dialog.close();
+      if(lease.value==='__new__')editContactLease(Number(tenant.value),null,'distribution');
+      else restoreDistribution('Das gewählte Mietverhältnis ist bereits in der Verteilung enthalten.');
+     });
+     apply.classList.add('settlement-highlight');
+     function updateLeases(){
+      lease.replaceChildren(new Option('Neues Mietverhältnis erfassen','__new__'));
+      for(const segment of billingTimeline()||[]){
+       if(segment.lease && String(segment.lease.tenantId)===tenant.value){
+        const date=value=>value.split('-').reverse().join('.');
+        lease.add(new Option(date(segmentDate(segment.start))+' bis '+date(segmentDate(segment.end)),segment.lease.id));
+       }
+      }
+      leaseLabel.hidden=tenant.value==='';
+      apply.hidden=tenant.value==='';
+     }
+     tenant.addEventListener('change',updateLeases);
+     updateLeases();
+     const create=action('Neues Mietverhältnis erfassen',()=>{
+      if(!permitSettlement('contacts'))return;
+      dialog.close();
+      root.querySelector('[data-page="kontakte"]').click();
+      if(!byId('kontakte').classList.contains('active'))return;
+      openContact();
+      contactReturnTarget='distributionTenant';
+      contactReturnUnit=unit.id;
+      contactRole.value='Mieter/in';
+      syncTenancyPanel();
+      contactFields[5].closest('details').open=true;
+      tenantStart.closest('details').open=true;
+      cancelDistributionTenant.hidden=false;
+      contactFields[1].focus();
+     });
+     const actions=makeImportEl('div',undefined,'foot-actions');
+     actions.append(action('Abbrechen',()=>dialog.close()),apply);
+     dialog.append(title,tenantLabelField,leaseLabel,create,actions);
+     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+     root.append(dialog);
+     dialog.showModal();
+    }
+    function restoreDistribution(message=''){
+     cancelDistributionTenant.hidden=true;
+     root.querySelector('[data-page="abrechnung"]').click();
+     setWizardStep(3);
+     byId('assistantDistributionStatus').textContent=message;
+     byId('addDistributionTenant')?.focus();
+    }
+    function leaseIntersectsBillingPeriod(lease){
+     return overlaps(lease,{start:byId('wizardFrom').value,end:byId('wizardTo').value});
+    }
+    function editContactLease(index,existing,fromBilling=false){
      const owner=contacts[index];if(!owner||owner[0]!=='Mieter/in')return;
      const dialog=document.createElement('dialog');dialog.className='card import-assignment-dialog';
      const title=document.createElement('h3');title.textContent=existing?'Mietverhältnis bearbeiten':'Mietverhältnis hinzufügen';dialog.append(title);
@@ -3783,24 +4172,26 @@ ${form.elements.fromName.value}`;
      const field=(caption,type,value='')=>{const label=document.createElement('label');label.className='field full';const span=document.createElement('span');span.textContent=caption;const input=document.createElement(type==='select'?'select':'input');if(type!=='select')input.type=type;input.value=value;label.append(span,input);form.append(label);return input;};
      const unit=field('Objekt und Einheit','select');unit.add(new Option('Einheit auswählen',''));
      for(const u of savedUnits){const o=savedObjects.find(x=>x.id===u.objectId);unit.add(new Option([o?.fields?.propertyName,u.name].filter(Boolean).join(' · '),u.id));}
-     unit.required=true;unit.value=existing?.unitId||'';unit.disabled=!!existing;
-     const start=field('Mietbeginn','date',existing?.start||''),end=field('Mietende (optional)','date',existing?.end||'');start.required=true;
+     const defaults=fromBilling===true?owner[contactFields.length]||{}:{};
+     unit.required=true;unit.value=existing?.unitId||(fromBilling?billingUnitRecord()?.id:'')||'';unit.disabled=!!existing||fromBilling;
+     const start=field('Mietbeginn','date',existing?.start||defaults.start||''),end=field('Mietende (optional)','date',existing?.end||defaults.end||'');start.required=true;
      const periods=document.createElement('div');periods.className='full';form.append(periods);
      function addTerms(values={}){
       const group=document.createElement('fieldset');group.className='form-grid';const legend=document.createElement('legend');legend.textContent='Mietkonditionen';group.append(legend);
       for(const [key,caption] of rentFields){const label=document.createElement('label');label.className='field';const span=document.createElement('span');span.textContent=caption;const input=document.createElement('input');input.name=key;input.type=key==='validFrom'?'date':'number';if(input.type==='number'){input.min='0';input.step='0.01';}input.value=values[key]??'';input.required=key!=='heatingCosts';label.append(span,input);group.append(label);}
       const remove=action('Mietkonditionen entfernen',()=>group.remove());remove.className='contact-edit';group.append(remove);periods.append(group);
      }
-     for(const p of existing?.periods||[])addTerms(p);
+     for(const p of existing?.periods||defaults.periods||[])addTerms(p);
      const add=action('+ Mietkonditionen hinzufügen',()=>addTerms({validFrom:start.value}));add.className='btn full';form.append(add);
      const status=document.createElement('p');status.className='full';status.setAttribute('role','status');form.append(status);
      const cancel=action('Abbrechen',()=>dialog.close());cancel.className='btn';const save=document.createElement('button');save.type='submit';save.className='btn settlement-highlight';save.textContent='Speichern';form.append(cancel,save);
      form.addEventListener('submit',async e=>{e.preventDefault();if(contacts[index]!==owner){status.textContent='Kontakt wurde geändert. Bitte erneut öffnen.';return;}
       const next={...(existing||{}),id:existing?.id||modelId(),unitId:unit.value,tenantId:String(index),start:start.value,end:end.value,periods:[...periods.querySelectorAll('fieldset')].map(group=>Object.fromEntries([...group.querySelectorAll('input')].map(i=>[i.name,i.value])))};
       if(existing&&settlementArchive.some(record=>record.leaseId===existing.id)){status.textContent='Für dieses Mietverhältnis existieren gespeicherte Abrechnungen. Änderungen bitte über die bestehende Abrechnungskorrektur prüfen.';return;}
+      if(fromBilling==='distribution'&&!leaseIntersectsBillingPeriod(next)){status.textContent='Der Mietzeitraum muss mindestens einen Tag in der Abrechnungsperiode liegen.';return;}
       const before=savedLeases;const candidate=existing?before.map(l=>l.id===existing.id?next:l):[...before,next];const error=modelError(savedObjects,savedUnits,candidate);if(error){status.textContent=error;return;}
       savedLeases=candidate;if(!saveDraft(status,'')){savedLeases=before;return;}save.disabled=true;
-      try{if(privateSettlementStore)await privateSettlementStore.flush();dialog.close();syncTenancyPanel();renderContactLeases(index);renderUnits();renderBillingContacts();}catch(error){status.textContent=settlementErrorMessage(error,'Speicherung nicht bestätigt.');save.disabled=false;}
+      try{if(privateSettlementStore)await privateSettlementStore.flush();dialog.close();syncTenancyPanel();renderContactLeases(index);renderUnits();renderBillingContacts();if(fromBilling==='distribution'){restoreDistribution('Mietverhältnis übernommen.');}else if(fromBilling){setWizardStep(1);byId('billingMasterStatus').textContent='Mietverhältnis übernommen. Bitte weiter zur Belegprüfung.';saveDraft(byId('billingMasterStatus'),byId('billingMasterStatus').textContent);}}catch(error){status.textContent=settlementErrorMessage(error,'Speicherung nicht bestätigt.');save.disabled=false;}
      });
      dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();
     }
@@ -3812,7 +4203,16 @@ ${form.elements.fromName.value}`;
      contactStatus.textContent = '';
      const contact = contactFields.map(field => field.value.trim());
      const company = Object.fromEntries(companyFields.map(field => [field.name, field.value.trim()]));
-     if (!contact[0] || !(contact[1] || contact[2] || company.name)) { contactRole.focus(); return; }
+     if (!contact[0] || !(contact[1] || contact[2] || company.name)) {
+      contactStatus.textContent='Bitte Kontaktrolle und Namen eingeben.';
+      (contact[0]?contactFields[2]:contactRole).focus();
+      return;
+     }
+     if(contactReturnTarget==='billingObjectManager' && contact[0]!=='Verwalter/in'){
+      contactStatus.textContent='Bitte die Kontaktrolle Verwalter/in wählen.';
+      contactRole.focus();
+      return;
+     }
      if (contact[0] === 'Mieter/in') {
       const tenancy = savedLeases.some(x=>String(x.tenantId)===String(editingContact)) ? (contacts[editingContact]?.[contactFields.length]||{start:'',end:'',periods:[]}) : readTenancy();
       if (!tenancy) return;
@@ -3820,35 +4220,63 @@ ${form.elements.fromName.value}`;
      }
      if (Object.values(company).some(Boolean)) contact[companyIndex] = company;
      if(contactInternalNote.value.trim())contact[contactNoteIndex]=contactInternalNote.value.slice(0,200);
+     const managerDuplicate=contactReturnTarget==='billingObjectManager' ? contacts.findIndex(candidate=>candidate?.[0]==='Verwalter/in' &&
+      canonical(contactName(candidate))===canonical(contactName(contact)) &&
+      [4,5,6,7].every(i=>canonical(candidate[i])===canonical(contact[i]))) : -1;
+     if(managerDuplicate>=0){
+      billingManager.value=String(managerDuplicate);
+      returnFromBillingManager();
+      renderBillingContacts();
+      return;
+     }
      const index = editingContact ?? contacts.length;
      const previous=contacts,previousLeases=savedLeases,linked=savedLeases.filter(x=>String(x.tenantId)===String(index));
+     let newLease=null;
+     if(contactReturnTarget==='tenantContact'||contactReturnTarget==='distributionTenant'){
+      const unit=billingUnitRecord(),tenancy=contact[contactFields.length];
+      if(contact[0]!=='Mieter/in'||!unit||unit.id!==contactReturnUnit){contactStatus.textContent='Bitte die Wohnung und den Mieterkontakt prüfen.';return;}
+      if(!tenancy||!Number.isFinite(dateDay(tenancy.start))){contactStatus.textContent='Bitte den tatsächlichen Mietbeginn eingeben.';tenantStart.closest('details').open=true;tenantStart.focus();return;}
+      newLease={id:modelId(),unitId:unit.id,tenantId:String(index),start:tenancy.start,end:tenancy.end||'',periods:tenancy.periods||[]};
+      if(contactReturnTarget==='distributionTenant'&&!leaseIntersectsBillingPeriod(newLease)){contactStatus.textContent='Der Mietzeitraum muss mindestens einen Tag in der Abrechnungsperiode liegen.';return;}
+     }
      
      if(linked.length&&contact[0]!=='Mieter/in'){contactStatus.textContent='Kontakt ist einem Mietverhältnis zugeordnet.';return;}
      contacts=contacts.slice();contacts[index]=contact;
      if(linked.length)contact[contactFields.length]=previous[index]?.[contactFields.length]||{start:'',end:'',periods:[]};
+     if(newLease)savedLeases=[...savedLeases,newLease];
      const error=modelError(savedObjects,savedUnits,savedLeases);
      if(error){contacts=previous;savedLeases=previousLeases;contactStatus.textContent=error;return;}
      if(!saveDraft(contactStatus,'')){contacts=previous;savedLeases=previousLeases;return;}
      const returnTarget=contactReturnTarget;
-     contactReturnTarget='';
+     contactReturnTarget='';contactReturnUnit='';
      openContact(editingContact === null ? null : index);
      updateContacts();
      renderContacts();
      renderUnits();
-     if(returnTarget){
+     if(returnTarget==='billingObjectManager'){
+      billingManager.value=String(index);
+      returnFromBillingManager();
+      renderBillingContacts();
+     }else if(returnTarget==='distributionTenant'){
+      renderBillingContacts();
+      restoreDistribution('Mieter und Mietverhältnis übernommen.');
+     }else if(returnTarget){
       byId(returnTarget).value=String(index);
       if(returnTarget==='billingLandlord')byId('billingObjectLandlord').value=String(index);
       renderBillingContacts();
       root.querySelector('[data-page="abrechnung"]').click();setWizardStep(1);
       byId(returnTarget).closest('details').open=true;byId(returnTarget).focus();
-      saveDraft(contactStatus,'');
+      if(newLease){byId('billingMasterStatus').textContent='Mieter und Mietverhältnis übernommen. '+(billingTimeline()?.some(segment=>segment.lease?.id===newLease.id)?'':'Mietzeitraum liegt außerhalb der Abrechnungsperiode. Bitte prüfen.');}
+      saveDraft(byId('billingMasterStatus'),byId('billingMasterStatus').textContent);
      }
     });
     saveContact.classList.add('settlement-highlight');
     const removeContact = editorDeleteButton(() => {
      if (editingContact !== null) deleteContact(editingContact, contactName(contacts[editingContact]));
     });
-    contactActions.append(removeContact, contactStatus, saveContact);
+    const cancelDistributionTenant=action('Zurück zur Verteilung',()=>restoreDistribution());
+    cancelDistributionTenant.hidden=true;
+    contactActions.append(cancelDistributionTenant,removeContact, contactStatus, saveContact);
     contactCard.append(contactActions);
     const contactForm=document.createElement('div');contactForm.id='contactEntryBody';
     for(const child of [...contactCard.children])if(child!==contactTitle)contactForm.append(child);
@@ -4129,7 +4557,6 @@ ${form.elements.fromName.value}`;
       const values = [...line.matchAll(/(?<![\d.,])([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2})(?![\d.,])(?:\s*(?:€|EUR))?/gi)];
       if (values.length !== 2) continue;
       balanceFields[match[1]].forEach(({input},i) => { if (!input.value) input.value = values[i][1]; });
-      balancePanel.open = true;
      }
      updateBalance();
     }
@@ -4159,11 +4586,13 @@ ${form.elements.fromName.value}`;
      return savedUnits.find(unit => unit.objectId === object?.id &&
       canonical(unit.name) === canonical(byId('reviewUnit').value));
     }
+    function vacancyKey(){return JSON.stringify([billingUnitRecord()?.id||'',byId('wizardFrom').value,byId('wizardTo').value]);}
+    let confirmedVacancy='';
     function billingTimeline() {
      const unit = billingUnitRecord();
      const leases = savedLeases.filter(lease => lease.unitId === unit?.id)
       .sort((a, b) => a.start.localeCompare(b.start));
-     if (!leases.length) return null;
+     if (!leases.length){if(unit&&confirmedVacancy===vacancyKey()&&validBillingPeriod())return [{start:dateDay(byId('wizardFrom').value),end:dateDay(byId('wizardTo').value)}];return null;}
      const from = dateDay(byId('wizardFrom').value), to = dateDay(byId('wizardTo').value);
      if (!Number.isFinite(from) || !Number.isFinite(to) || to < from || to - from > 3660 ||
          leases.some(lease => leaseError(lease, leases))) return [];
@@ -4226,27 +4655,27 @@ ${form.elements.fromName.value}`;
     function externalSegmentTarget(segment){return meterSegmentKey(segment);}
     function renderDirectAssignments(panel,timeline,updateSummary){
      for(const row of timeRelevantRows().filter(isDirectImported)){
-      const label=document.createElement('label');label.className='field';label.classList.add('direct-time-assignment');label.textContent=row.querySelector('.review-position').value+' · Zeitliche Zuordnung';
-      const select=document.createElement('select');select.setAttribute('aria-label',label.textContent);
-      const name=row.querySelector('.review-position').value;
+      const label=document.createElement('label');label.className='field';label.classList.add('direct-time-assignment');const positionName=row.querySelector('.review-position').value;
+      const hideTitle=positionName.trim().toLowerCase()==='heizkosten';
+      label.textContent=hideTitle?'':positionName+' · Zeitliche Zuordnung';
+      const select=document.createElement('select');select.setAttribute('aria-label',positionName+' · Zeitliche Zuordnung');
+      const name=positionName;
       select.add(new Option('Automatisch / Grundlage prüfen',''));
-      select.add(new Option('Wohnungsbetrag nach Kalendertagen','method:days'));
-      if(/heiz|warmwasser/i.test(name))select.add(new Option('Wohnungsbetrag nach Gradtagszahlen (nur geeignete Heizkosten)','method:gtz'));
+      select.add(new Option('Wohnungsbetrag nach Kalendertagen (Standard)','method:days'));
+      if(/heiz/i.test(name)&&!/wasser|verbrauch/i.test(name))select.add(new Option('Wohnungsbetrag nach Gradtagszahlen (nur geeignete Heizkosten)','method:gtz'));
       if(timeline){for(const segment of timeline)select.add(new Option('Personenbezogen / zeitraumbezogen: '+segmentLabel(segment),'target:'+externalSegmentTarget(segment)));}
       else if(byId('tenantContact').value!=='')select.add(new Option('Personenbezogen / zeitraumbezogen: '+tenantLabel(byId('tenantContact').value),'target:'+externalManualTarget()));
-      const selected=timeline?.filter(segment=>segment.lease)||[];
-      const target=selected.length===1?externalSegmentTarget(selected[0]):timeline===null&&byId('tenantContact').value!==''?externalManualTarget():'';
-      if(!row.dataset.externalTarget&&!row.dataset.timeMethod&&target&&/heiz|warmwasser/i.test(name))row.dataset.externalTarget=target;
-      select.value=row.dataset.externalTarget?'target:'+row.dataset.externalTarget:row.dataset.timeMethod?'method:'+row.dataset.timeMethod:'';
+      select.value=row.dataset.externalTarget?'target:'+row.dataset.externalTarget:row.dataset.timeMethod?'method:'+row.dataset.timeMethod:directDefaultTimeMethod(name)==='days'?'method:days':'';
       label.append(select);panel.append(label);
       if(/heiz|warmwasser/i.test(name)){const hint=document.createElement('p');hint.className='muted direct-time-hint';hint.textContent='Bei Mieterwechsel bitte die detaillierte Heizkostenabrechnung prüfen. Gradtagszahlen nicht pauschal für zusammengefasste Heiz- und Warmwasserkosten verwenden.';panel.append(hint);}
-      select.addEventListener('change',()=>{const oldTarget=row.dataset.externalTarget||'',oldMethod=row.dataset.timeMethod||'';row.dataset.externalTarget=select.value.startsWith('target:')?select.value.slice(7):'';row.dataset.timeMethod=select.value.startsWith('method:')?select.value.slice(7):'';const status=document.createElement('span');if(!saveDraft(status,'')){row.dataset.externalTarget=oldTarget;row.dataset.timeMethod=oldMethod;select.value=oldTarget?'target:'+oldTarget:oldMethod?'method:'+oldMethod:'';settlementNotice(status.textContent);}updateSummary();});
+      select.addEventListener('change',()=>{if(!savePaymentEditors())return;const oldTarget=row.dataset.externalTarget||'',oldMethod=row.dataset.timeMethod||'';row.dataset.externalTarget=select.value.startsWith('target:')?select.value.slice(7):'';row.dataset.timeMethod=select.value.startsWith('method:')?select.value.slice(7):'';const status=document.createElement('span');if(!saveDraft(status,'')){row.dataset.externalTarget=oldTarget;row.dataset.timeMethod=oldMethod;select.value=oldTarget?'target:'+oldTarget:oldMethod?'method:'+oldMethod:'';settlementNotice(status.textContent);}updateSummary();});
      }
     }
     function renderTimeDistribution(){
      const panel=byId('timeDistribution');if(!panel)return;
      paymentEditors.clear();
      panel.replaceChildren();const p=timePeriod();
+     const distributionStatus=document.createElement('p');distributionStatus.id='assistantDistributionStatus';distributionStatus.className='mini';distributionStatus.setAttribute('role','status');distributionStatus.tabIndex=-1;panel.append(distributionStatus);
      const timeline = billingTimeline();
      const selectedTenant = byId('tenantContact').value;
      if (timeline?.length || timeline === null && selectedTenant !== '') {
@@ -4271,6 +4700,12 @@ ${form.elements.fromName.value}`;
        panel.append(heading);
       }
       panel.append(table);
+      if(billingUnitRecord()){
+       const addTenant=action('+ Weiteren Mieter zur Abrechnung hinzufügen',openDistributionTenant);
+       addTenant.id='addDistributionTenant';
+       addTenant.className='contact-edit distribution-add-tenant';
+       panel.append(addTenant);
+      }
       if(timeline ? timeline.length>1 : p?.partial)renderDirectAssignments(panel,timeline,updateSummary);
       updateSummary();
       if (timeline) {
@@ -4283,6 +4718,7 @@ ${form.elements.fromName.value}`;
       info.textContent = 'Abrechnungszeitraum und gespeicherte Mietverhältnisse prüfen.';
       return;
      }
+     if(selectedTenant===''){info.textContent='Bitte zuerst einen Mieter und ein Mietverhältnis zur Wohnung erfassen.';const back=action('Mieter erfassen',()=>setWizardStep(1,true));back.classList.add('settlement-highlight');panel.append(back);return;}
      if(!p){info.textContent='Bitte gültigen Abrechnungs- und Mietzeitraum eingeben.';return;}
      if(!p.partial){info.textContent='Mietzeitraum entspricht der Abrechnungsperiode. Keine zeitliche Kürzung.';return;}
      info.textContent=p.days+' von '+p.total+' Tagen · Bitte je Position bestätigen, ob der Betrag für die gesamte Abrechnungsperiode der Wohnung oder bereits für den Mieter gilt.';
@@ -4484,8 +4920,8 @@ ${form.elements.fromName.value}`;
     function allocationValues(key){
      const val=id=>byId(id).value;
      if(key==='Objektfläche der Verwaltungseinheit')return ['',decimalFromMaster(val('billingUnitObjectArea'))];
-     if(key==='Objektfläche')return [decimalFromMaster(val('billingObjectArea'),true),decimalFromMaster(val('billingUnitObjectArea'))];
-     if(key==='Wohnfläche')return [decimalFromMaster(val('billingObjectArea'),true),decimalFromMaster(val('billingUnitArea'))];
+     if(key==='Objektfläche')return [decimalFromMaster(val('billingObjectArea')),decimalFromMaster(val('billingUnitObjectArea'))];
+     if(key==='Wohnfläche')return [decimalFromMaster(val('billingObjectArea')),decimalFromMaster(val('billingUnitArea'))];
      // Person counts, person-days and parking counts are document-specific; do not infer them from contacts or a parking checkbox.
      if(key==='Wohneinheit')return [decimalFromMaster(val('billingObjectUnits'),true),val('reviewUnit').trim()?'1':''];
      if(key==='MEA'){
@@ -4642,7 +5078,7 @@ ${form.elements.fromName.value}`;
     const objectFields = [
      ['propertyName','objectName'], ['propertyStreet','objectStreet'],
      ['propertyPostal','objectPostal'], ['propertyCity','objectCity'],
-     ['propertyArea','billingObjectArea'], ['propertyUnits','billingObjectUnits'],
+     ['propertyArea','billingObjectArea'], ['propertyUnits','billingObjectUnits'], ['objectManager','billingObjectManager'],
      ['propertyOwnershipShare','billingObjectShare'], ['propertyBuildYear','billingBuildYear'], ['objectLandlord','billingObjectLandlord']
     ];
     // All selection paths share one mapping; restoring a draft fills only missing fields.
@@ -4659,16 +5095,26 @@ ${form.elements.fromName.value}`;
      const selectedKeyObject=keySelect.value||object?.id||(savedObjects.length===1?savedObjects[0].id:'');
      setObjectOptions(keySelect,'Objekt wählen',selectedKeyObject);loadObjectMappings();
      const unitSelect=byId('billingUnit');unitSelect.replaceChildren(new Option('Wohnung auswählen',''));
-     for(const u of savedUnits.filter(u=>u.objectId===object?.id))unitSelect.add(new Option(u.name,u.id));
+     for(const u of billingUnitChoices())unitSelect.add(new Option(u.name,u.id));
      const selected=savedUnits.find(u=>u.objectId===object?.id&&canonical(u.name)===canonical(byId('reviewUnit').value));
      unitSelect.value=selected?.id||'';
      applyBillingUnitFields(selected,true);
     }
     byId('objectMatch').addEventListener('change',event=>{
      const o=savedObjects.find(x=>x.id===event.target.value);if(!o)return;
+     const conflict = objectFields.some(([source,target]) => {
+      const value=byId(target).value;
+      return value && value!==String(o.fields[source]??'');
+     }) || byId('reviewUnit').value;
+     if (conflict && activeWizardStep===1 && !window.confirm('Abweichende Objekt- und Wohnungsangaben durch die Auswahl ersetzen?')) {
+      refreshBillingChoices();
+      renderBillingContacts();
+      return;
+     }
      for(const [source,target] of objectFields)byId(target).value=o.fields[source]||'';
      byId('billingLandlord').value=byId('billingObjectLandlord').value;
-     for(const id of ['reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare','tenantContact'])byId(id).value='';
+     for(const id of ['reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare'])byId(id).value='';
+     clearBillingLeaseFields();
      refreshBillingChoices();renderBillingContacts();applyLearnedWegLabels(o);refreshPositionAllocations();
     });
     byId('billingObjectLandlord').addEventListener('change', () => {
@@ -4676,16 +5122,32 @@ ${form.elements.fromName.value}`;
      renderBillingContacts();
     });
     byId('billingUnit').addEventListener('change', event => {
-     const unit = savedUnits.find(item => item.id === event.target.value);
+     const unit = billingUnitChoices().find(item => item.id === event.target.value);
      if (!unit) return;
+     const object = savedObjects.find(record => record.id === unit.objectId);
+     if (object && object.id !== byId('objectMatch').value) {
+      byId('objectMatch').value = object.id;
+      byId('objectMatch').dispatchEvent(new Event('change'));
+      if (byId('objectMatch').value !== object.id) return;
+     }
+     const previousUnit=billingUnitRecord();
+     if (previousUnit?.id!==unit.id && byId('reviewUnit').value &&
+         !window.confirm('Abweichende Wohnungsangaben durch die Auswahl ersetzen?')) {
+      refreshBillingChoices();
+      renderBillingContacts();
+      return;
+     }
      applyBillingUnitFields(unit);
-     byId('tenantContact').value=currentLease(unit.id,byId('wizardFrom').value||todayISO())?.tenantId??'';
+     byId('billingUnit').value = unit.id;
+     const lease=billingTimeline()?.find(segment=>segment.lease)?.lease;
+     if(lease) byId('tenantContact').value=String(lease.tenantId);
+     if(!lease && previousUnit?.id!==unit.id) clearBillingLeaseFields();
      renderBillingContacts();refreshPositionAllocations();
     });
     byId('reviewUnit').addEventListener('change',()=>{
      const unit=billingUnitRecord();
-     if(!unit)return;
-     byId('billingUnit').value=unit.id;
+     byId('billingUnit').value=unit?.id||'';
+     if(!unit){renderBillingContacts();refreshPositionAllocations();return;}
      applyBillingUnitFields(unit);
      renderBillingContacts();refreshPositionAllocations();
     });
@@ -4703,61 +5165,481 @@ ${form.elements.fromName.value}`;
      }
      container.append(list);
     }
+    function clearBillingLeaseFields() {
+     for (const id of ['tenantFrom','tenantTo']) {
+      const field=byId(id);
+      field.value='';
+      delete field.dataset.leaseId;
+      delete field.dataset.leaseUnit;
+      masterDateDisplay.get(id).setCustomValidity('');
+     }
+    }
     function renderBillingContacts() {
      const timeline = billingTimeline();
      const segment = timeline?.find(item => item.lease);
-     for (const id of ['tenantContact', 'billingUnitTenant', 'tenantFrom', 'tenantTo']) {
-      byId(id).disabled = timeline !== null;
+     byId('tenantContact').disabled = !!timeline?.some(item=>item.lease);
+
+     if (timeline !== null && ((segment?.lease.id || '') !== byId('tenantFrom').dataset.leaseId || byId('tenantFrom').dataset.leaseUnit !== billingUnitRecord()?.id)) {
+      if (segment) byId('tenantContact').value = String(segment.lease.tenantId);
+      byId('tenantFrom').value = segment?.lease.start || '';
+      byId('tenantTo').value = segment?.lease.end || '';
+      for(const id of ['tenantFrom','tenantTo'])masterDateDisplay.get(id).setCustomValidity('');
+      byId('tenantFrom').dataset.leaseId = segment?.lease.id || '';
+      byId('tenantFrom').dataset.leaseUnit = billingUnitRecord()?.id || '';
      }
-     if (timeline !== null) {
-      byId('tenantContact').value = segment ? String(segment.lease.tenantId) : '';
-      byId('tenantFrom').value = segment ? segmentDate(segment.start) : '';
-      byId('tenantTo').value = segment ? segmentDate(segment.end) : '';
-     }
+     ownerLink?.setAttribute('data-value',contactName(contacts[byId('billingLandlord').value]));
+     tenantLink?.setAttribute('data-value',contactName(contacts[byId('tenantContact').value]));
+     objectLink?.setAttribute('data-value',byId('objectName').value);
      byId('billingUnitTenant').value = byId('tenantContact').value;
-     const addTenant = byId('tenantContact').nextElementSibling;
-     if (addTenant) addTenant.hidden = timeline !== null;
+     const vacancy=byId('assistantVacancy');if(vacancy){const explicit=!!billingUnitRecord()&&confirmedVacancy===vacancyKey();vacancy.hidden=!explicit&&(timeline!==null||!validBillingPeriod());vacancy.textContent=explicit?'Leerstand rückgängig machen':'Gesamter Zeitraum: Leerstand';}
+     const linkTenant=byId('billingLinkTenant');if(linkTenant)linkTenant.hidden=timeline!==null||!masterRecords.tenantContact().length;
      byId('billingTenancySummary').textContent = timeline
       ? timeline.map(segmentLabel).join(' | ') || 'Abrechnungszeitraum prüfen.'
       : '';
-     for (const [selectId,containerId] of [['tenantContact','billingTenantDetails'],['billingLandlord','billingLandlordDetails']]) {
-      const container = byId(containerId);
-      container.replaceChildren();
-      const index = byId(selectId).value;
-      const contact = index === '' ? null : contacts[Number(index)];
-      for (const [title,indices] of [['Name',[1,2]],['Anschrift',[5,6,7]],['Kontakt',[3,4]],['Bankverbindung',[8,9,10,11]]]) {
-       const group = document.createElement('section');
-       group.className = 'billing-contact-group';
-       const heading = document.createElement('h4');
-       heading.className = 'section-title';
-       heading.textContent = title;
-       group.append(heading);
-       appendBillingDetails(group,indices.map(i => [contactFields[i].previousElementSibling.textContent,contact?.[i]]));
-       container.append(group);
-      }
-      if (selectId === 'tenantContact') {
-       const tenancy = timeline === null ? contact?.[contactFields.length] : segment?.lease;
-       appendBillingDetails(container,[['Mietbeginn',tenancy?.start?.split('-').reverse().join('.')],['Mietende',tenancy?.end?.split('-').reverse().join('.')]]);
-       for (const period of tenancy?.periods ?? []) {
-        appendBillingDetails(container,rentFields.map(([key,label]) => [label,key === 'validFrom' ?
-         period[key].split('-').reverse().join('.') : period[key] && germanMoney(Number(period[key]))]));
-       }
-      }
-     }
+     syncInlineContact('billingLandlord');
+     syncInlineContact('tenantContact');
+     for (const picker of masterPickers.values()) picker.refresh();
+     syncMasterDateDisplays();
+     renderMasterOverview();
     }
     const billingTenancySummary = document.createElement('p');
     billingTenancySummary.id = 'billingTenancySummary';
     billingTenancySummary.className = 'mini';
     byId('billingTenantDetails').before(billingTenancySummary);
+    const vacancyButton=action('Gesamter Zeitraum: Leerstand',()=>{if(!billingUnitRecord()&&!saveBillingMasterData()){showBillingMasterError();return;}if(!validBillingPeriod())return;const old=confirmedVacancy;confirmedVacancy=old===vacancyKey()?'':vacancyKey();if(!saveDraft(byId('billingMasterStatus'),confirmedVacancy?'Leerstand bestätigt.':'Leerstand aufgehoben.')){confirmedVacancy=old;return;}renderBillingContacts();renderMasterOverview();});vacancyButton.classList.add('contact-edit');vacancyButton.id='assistantVacancy';billingTenancySummary.after(vacancyButton);
     for (const id of ['wizardFrom', 'wizardTo', 'wizardYear', 'reviewUnit', 'objectName']) {
      byId(id).addEventListener('input', renderBillingContacts);
     }
-    for (const id of ['tenantContact','billingLandlord']){
-     const select=byId(id),line=document.createElement('div');line.className='billing-contact-select-line';select.before(line);line.append(select);
-     const add=action('+ Kontakt hinzufügen',()=>{root.querySelector('[data-page="kontakte"]').click();openContact();contactReturnTarget=id;contactRole.value=id==='tenantContact'?'Mieter/in':'Vermieter/in';syncTenancyPanel();});add.className='contact-edit';line.append(add);
-     select.addEventListener('change',()=>{if(id==='billingLandlord')byId('billingObjectLandlord').value=select.value;renderBillingContacts();});
+    const billingManager = document.createElement('select');
+    billingManager.id = 'billingObjectManager';
+    contactSelections.push([billingManager.id, 'Verwalter/in']);
+    detailsGroups[0].append(billingManager);
+
+    function billingUnitChoices(){
+     const object=objectByName(byId('objectName').value);
+     return object ? savedUnits.filter(unit=>unit.objectId===object.id) : savedUnits;
     }
-    root.querySelectorAll('.tab').forEach(tab=>tab.addEventListener('click',()=>{contactReturnTarget='';}));
+    const masterRecords = {
+     billingLandlord: () => billingContactRecords('Vermieter/in'),
+     objectMatch: () => savedObjects.map(({id, fields:f}) => [id, f.propertyName, [f.propertyStreet, f.propertyPostal, f.propertyCity]]),
+     tenantContact: () => billingContactRecords('Mieter/in'),
+     billingUnit: () => billingUnitChoices().map(u => {
+      const o = savedObjects.find(record => record.id === u.objectId)?.fields;
+      return [u.id, [u.name, u.floor].filter(Boolean).join(' · '), [o?.propertyName, o?.propertyStreet, o?.propertyPostal, o?.propertyCity]];
+     }),
+     billingObjectManager: () => billingContactRecords('Verwalter/in'),
+    };
+    function billingContactRecords(role) {
+     return contacts.flatMap((contact, index) => contact?.[0] === role ?
+      [[String(index), contactName(contact), [...contact.slice(5, 8), contact[companyIndex]?.name]]] : []);
+    }
+    const masterPickers = new Map();
+    function createMasterPicker(id, placeholder, addManager) {
+     const select = byId(id);
+     const wrapper = document.createElement('div');
+     wrapper.className = 'billing-master-picker';
+     const trigger = action(placeholder, () => menu.hidden ? open() : close());
+     trigger.classList.add('billing-master-trigger');
+     const menu = document.createElement('div');
+     menu.className = 'billing-master-menu';
+     menu.hidden = true;
+     trigger.setAttribute('aria-expanded', 'false');
+     const search = document.createElement('input');
+     search.type = 'search';
+     search.className = 'billing-master-search';
+     search.placeholder = 'Suchen…';
+     search.setAttribute('aria-label', placeholder + ' – Bestand durchsuchen');
+     const results = document.createElement('div');
+     results.className = 'billing-master-results';
+     function open() {
+      if (trigger.hidden) return;
+      menu.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      search.value = '';
+      showMatches();
+      search.focus();
+     }
+     function close() {
+      menu.hidden = true;
+      trigger.setAttribute('aria-expanded', 'false');
+     }
+     function choose(value) {
+      if (value!==select.value && contactMasterForms.has(id) && contactMasterDirty(id) &&
+       !window.confirm('Geänderte Kontaktangaben durch die Auswahl ersetzen?')) return;
+      close();
+      select.value = value;
+      select.dispatchEvent(new Event('change', {bubbles:true}));
+      refresh();
+      trigger.focus();
+     }
+     function showMatches() {
+      const terms = canonical(search.value).split(' ');
+      const matches = masterRecords[id]().filter(([, label, detail]) =>
+       terms.every(term => canonical([label, ...detail].join(' ')).includes(term)));
+      results.replaceChildren(...matches.map(([value, label, detail]) => {
+       const button = action(label, () => choose(value));
+       button.className = 'contact-edit billing-master-choice';
+       const subtitle = document.createElement('small');
+       subtitle.textContent = detail.filter(Boolean).join(' · ');
+       button.append(subtitle);
+       return button;
+      }));
+      if (!matches.length) results.textContent = 'Keine passenden Datensätze gefunden.';
+     }
+     const remove = addManager && action('Zuordnung entfernen', () => choose(''));
+     const add = addManager && action('+ Verwalterkontakt anlegen', addManager);
+     const detach = !addManager && action('Auswahl lösen', () => {
+      if (contactMasterForms.has(id)) {
+       choose('');
+      } else {
+       select.value='';
+       refresh();
+      }
+     });
+     if(detach) detach.className='contact-edit';
+     function refresh() {
+      const records = masterRecords[id]();
+      if (!records.length) close();
+      trigger.hidden = !records.length;
+      wrapper.hidden = !records.length && !add;
+      if(detach)detach.hidden=!select.value;
+      trigger.textContent = records.find(([key]) => key === select.value)?.[1] || placeholder;
+      if (add) {
+       remove.hidden = !select.value;
+       const container = records.length ? menu : wrapper;
+       if (add.parentElement !== container) container.append(add);
+      }
+     }
+     search.addEventListener('input', showMatches);
+     wrapper.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !menu.hidden) { event.stopPropagation(); close(); trigger.focus(); }
+     });
+     wrapper.addEventListener('focusout', event => {
+      if (event.relatedTarget && !wrapper.contains(event.relatedTarget)) close();
+     });
+     menu.append(search, results);
+     if (remove) menu.append(remove);
+     wrapper.append(trigger, menu);
+     if(detach) wrapper.append(detach);
+     select.before(wrapper);
+     select.hidden = true;
+     const label = fieldLabel(id);
+     if (label) label.hidden = true;
+     masterPickers.set(id, {refresh, open, focus: () => (trigger.hidden ? add : trigger)?.focus()});
+     refresh();
+    }
+    const contactMasterForms = new Map();
+    function createBillingContactForm(id, fields, hasBank) {
+     const container = byId(id === 'billingLandlord' ? 'billingLandlordDetails' : 'billingTenantDetails');
+     const grid = document.createElement('div');
+     grid.className = 'form-grid billing-master-grid';
+     const inputs = new Map();
+     function addField(index, target) {
+      const field = contactFields[index].parentElement.cloneNode(true);
+      const input = field.querySelector('input');
+      input.id = id + 'Field' + index;
+      input.value = '';
+      field.querySelector('label').htmlFor = input.id;
+      field.classList.toggle('full', index === 5 || (hasBank && [4,8,9,10].includes(index)));
+      target.append(field);
+      inputs.set(index,input);
+     }
+     fields.forEach(index => addField(index, grid));
+     container.append(grid);
+     if (hasBank) {
+      const bank = document.createElement('details');
+      bank.className = 'billing-group billing-master-bank';
+      const summary = document.createElement('summary');
+      summary.textContent = 'Bankverbindung';
+      const bankGrid = grid.cloneNode(false);
+      for (const index of [8,9,10,11]) addField(index, bankGrid);
+      bank.append(summary, bankGrid);
+      container.append(bank);
+     }
+     contactMasterForms.set(id, {inputs, loaded:null});
+    }
+    function syncInlineContact(id) {
+     const form = contactMasterForms.get(id);
+     if (!form) return;
+     const key = byId(id).value;
+     const contact = key === '' ? null : contacts[Number(key)];
+     if (form.loaded === contact) return;
+     form.loaded = contact;
+     for (const [index,input] of form.inputs) input.value = contact?.[index] || '';
+    }
+    function contactMasterDirty(id) {
+     const form = contactMasterForms.get(id);
+     return [...form.inputs].some(([index,input]) => input.value.trim() !== (form.loaded?.[index] || ''));
+    }
+    function takeBillingContact(id) {
+     const form = contactMasterForms.get(id);
+     const select = byId(id);
+     const status = byId('billingMasterStatus');
+     const role = id === 'billingLandlord' ? 'Vermieter/in' : 'Mieter/in';
+     const contact = form.loaded?.slice() || [role];
+     for (const [index,input] of form.inputs) contact[index] = input.value.trim();
+     if (!contactName(contact)) {
+      status.textContent = 'Bitte einen Namen eingeben.';
+      form.inputs.get(2).focus();
+      return false;
+     }
+     const duplicate = contacts.findIndex(candidate => candidate?.[0] === role &&
+      [1,2,4,5,6,7].every(index => canonical(candidate[index]) === canonical(contact[index])));
+     if (select.value!=='' && contactMasterDirty(id) && !window.confirm('Änderungen für den vorhandenen Kontakt übernehmen?')) return false;
+     if (select.value !== '' && duplicate >= 0 && duplicate !== Number(select.value)) {
+      status.textContent = 'Dieser Kontakt ist bereits vorhanden. Bitte wähle ihn aus dem Bestand.';
+      return false;
+     }
+     const index = select.value === '' ? (duplicate < 0 ? contacts.length : duplicate) : Number(select.value);
+     const previous = contacts;
+     if (duplicate < 0 || select.value !== '') {
+      contacts = contacts.slice();
+      contacts[index] = contact;
+     }
+     const old = select.value;
+     updateContacts();
+     select.value = String(index);
+     if (id === 'billingLandlord') byId('billingObjectLandlord').value = select.value;
+     if (!saveDraft(status, '')) {
+      contacts = previous;
+      updateContacts();
+      select.value = old;
+      if (id === 'billingLandlord') byId('billingObjectLandlord').value = old;
+      renderBillingContacts();
+      return false;
+     }
+     renderContacts();
+     renderBillingContacts();
+     return true;
+    }
+    function beginBillingManager() {
+     root.querySelector('[data-page="kontakte"]').click();
+     openContact();
+     contactReturnTarget = billingManager.id;
+     contactRole.value = 'Verwalter/in';
+     syncTenancyPanel();
+     cancelBillingManager.hidden = false;
+     contactFields[1].focus();
+    }
+    function returnFromBillingManager() {
+     cancelBillingManager.hidden = true;
+     root.querySelector('[data-page="abrechnung"]').click();
+     setWizardStep(1);
+     detailsGroups[0].open = true;
+     masterPickers.get(billingManager.id).focus();
+    }
+    const cancelBillingManager = action('Abbrechen', returnFromBillingManager);
+    cancelBillingManager.hidden = true;
+    contactActions.append(cancelBillingManager);
+    for (const [id,label] of [['billingLandlord','Vermieter'],['objectMatch','Objekt'],['tenantContact','Mieter'],['billingUnit','Wohnung'],[billingManager.id,'Verwaltung']]) {
+     createMasterPicker(id,'Bitte '+label+' wählen',id === billingManager.id ? beginBillingManager : null);
+    }
+    createBillingContactForm('billingLandlord',[1,2,5,6,7,3,4],true);
+    createBillingContactForm('tenantContact',[1,2,3,4,5,6,7],false);
+    for (const id of ['billingLandlord','tenantContact']) {
+     byId(id).addEventListener('change', () => {
+      if (id === 'billingLandlord') byId('billingObjectLandlord').value = byId(id).value;
+      syncInlineContact(id);
+      renderMasterOverview();
+     });
+    }
+    const linkTenant=action('Mieter der Wohnung zuordnen',()=>{
+     masterAccordionGroups[2].open=true;
+     masterPickers.get('tenantContact').open();
+    });
+    linkTenant.id='billingLinkTenant';
+    linkTenant.hidden=true;
+    const billingMasterStatus = byId('billingMasterStatus');
+    const masterSave = [
+     () => takeBillingContact('billingLandlord'),
+     () => saveBillingObject(),
+     () => takeBillingContact('tenantContact'),
+     () => saveBillingMasterData(true),
+    ];
+    masterAccordionGroups.forEach((group,index) => {
+     const button = action('Daten übernehmen', () => {
+      billingMasterStatus.textContent = '';
+      if(index===3 && ocrMasterNeedsAssignment()&&!ocrMasterApproved()){
+       showOcrMasterAssignment(()=>button.click());
+       return;
+      }
+      if (!masterSave[index]()) {
+       if(!masterAccordionGroups.some(candidate=>candidate.open))group.open=true;
+       return;
+      }
+      renderMasterOverview();
+      const next = masterState().findIndex(([ready], nextIndex) => nextIndex>index && !ready);
+      group.open=false;
+      if (next>=0) {
+       masterAccordionGroups[next].open=true;
+       masterAccordionGroups[next].querySelector('summary').focus();
+      } else {
+       detailsNavigation.querySelector('[data-next]').focus();
+      }
+     });
+     button.classList.add('settlement-highlight','billing-master-save');
+     group.append(button);
+    });
+    function compactBillingLink(id, label) {
+     const select=byId(id);
+     const field=select.closest('.field');
+     const output=document.createElement('p');
+     output.className='billing-master-link';
+     output.dataset.label=label;
+     field.replaceWith(output);
+     output.append(select);
+     select.hidden=true;
+     return output;
+    }
+    const ownerLink=compactBillingLink('billingObjectLandlord','Vermieter');
+    const tenantLink=compactBillingLink('billingUnitTenant','Mieter');
+    const objectLink=document.createElement('p');
+    objectLink.className='billing-master-link';
+    objectLink.dataset.label='Objekt';
+    tenantLink.before(objectLink);
+    for(const id of ['objectMatch','tenantContact','billingLandlord','billingUnit']){
+     const select=byId(id);
+     const field=select.closest('.field');
+     const picker=select.previousElementSibling;
+     const group=select.closest('.billing-master-group');
+     group.querySelector('summary').after(picker);
+     picker.append(select);
+     field.remove();
+    }
+    const unitGrid=byId('reviewUnit').closest('.form-grid');
+    unitGrid.classList.add('billing-master-grid');
+    for (const id of ['reviewUnit','unitLocation','billingUnitShare']) byId(id).closest('.field').classList.add('full');
+    unitGrid.append(...byId('billingUnitArea').closest('.billing-unit-area-row').children);
+    unitGrid.querySelector('.billing-unit-area-row').remove();
+    const dateGrid=byId('tenantFrom').closest('.form-grid');
+    dateGrid.previousElementSibling.remove();
+    for (const [id,label] of [['tenantFrom','Mietbeginn'],['tenantTo','Mietende (optional)']]) {
+     fieldLabel(id).textContent=label;
+     unitGrid.append(byId(id).closest('.field'));
+    }
+    dateGrid.remove();
+    unitGrid.before(objectLink,tenantLink);
+    unitGrid.after(billingTenancySummary,vacancyButton,linkTenant);
+    draftFields.push(billingManager);
+    const objectGrid=byId('objectName').closest('.billing-object-grid');
+    objectGrid.classList.add('form-grid','billing-master-grid');
+    for (const row of [...objectGrid.children]) {
+     const fields=[...row.querySelectorAll('.field')];
+     if (fields.length===1) fields[0].classList.add('full');
+     row.replaceWith(...fields);
+    }
+    objectGrid.before(ownerLink);
+    for(const [id,label] of [['billingObjectArea','Objektfläche gesamt'],['billingUnitObjectArea','Objektfläche der Einheit']]) fieldLabel(id).textContent=label;
+    const masterDateDisplay = new Map();
+    function syncMasterDateDisplays() {
+     for (const [id, input] of masterDateDisplay) {
+      if (input.validity.customError && !byId(id).value) continue;
+      input.setCustomValidity('');
+      input.value = byId(id).value.split('-').reverse().join('.');
+     }
+    }
+    function focusMasterDate(id) {
+     (masterDateDisplay.get(id)||byId(id)).focus();
+    }
+    for (const id of ['wizardFrom','wizardTo','tenantFrom','tenantTo']) {
+     const canonicalDate = byId(id);
+     const display = document.createElement('input');
+     display.type = 'text';
+     display.id = id+'Display';
+     display.className = 'billing-master-date';
+     display.inputMode = 'numeric';
+     display.placeholder = 'TT.MM.JJJJ';
+     display.autocomplete = 'off';
+     fieldLabel(id).htmlFor = display.id;
+     canonicalDate.hidden = true;
+     canonicalDate.after(display);
+     masterDateDisplay.set(id, display);
+     display.addEventListener('input', () => {
+      const raw=display.value.trim();
+      const digits=raw.replace(/\D/g,'').slice(0,8);
+      const formatted=[digits.slice(0,2),digits.slice(2,4),digits.slice(4)].filter(Boolean).join('.');
+      const iso=/^(?:\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.\d{4})$/.test(raw)
+       ? importDate(raw) : digits.length===8 ? importDate(formatted) : '';
+      display.value=iso ? iso.split('-').reverse().join('.') : formatted;
+      canonicalDate.value=iso;
+      display.setCustomValidity(!display.value||iso?'':'Bitte ein gültiges Datum als TT.MM.JJJJ eingeben.');
+      canonicalDate.dispatchEvent(new Event('input',{bubbles:true}));
+     });
+    }
+    const unitCount=byId('billingObjectUnits');
+    const countWrap=document.createElement('div');
+    countWrap.className='input-with-unit';
+    countWrap.dataset.unit='WE';
+    unitCount.before(countWrap);
+    countWrap.append(unitCount);
+
+    function masterDecimal(value, machine=false) {
+     const raw=String(value??'').trim();
+     if(!raw) return '';
+     if(!/^\d+(?:[.,]\d+)?$/.test(raw) && !/^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(raw)) return null;
+     return Number(raw.includes(',') ? raw.replace(/\./g,'').replace(',','.') :
+      !machine && /^\d{1,3}(?:\.\d{3})+$/.test(raw) ? raw.replace(/\./g,'') : raw);
+    }
+    const masterDecimalIds=['billingObjectArea','billingObjectShare','billingUnitArea','billingUnitObjectArea','billingUnitShare'];
+    byId('billingObjectArea').type='text';
+    for (const id of masterDecimalIds) {
+     const field=byId(id);
+     field.inputMode='decimal';
+     field.addEventListener('blur', () => {
+      const value=masterDecimal(field.value);
+      if (value!==null && value!=='') field.value=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(value);
+     });
+    }
+    function billingMasterError(id, message) {
+     billingMasterStatus.textContent=message;
+     const field=masterDateDisplay.get(id)||byId(id);
+     field.closest('.billing-master-group').open=true;
+     field.setAttribute('aria-invalid','true');
+     const error=document.createElement('small');
+     error.id='billingMasterFieldError';
+     error.className='billing-master-field-error';
+     error.textContent=message;
+     byId(error.id)?.remove();
+     field.closest('.field').append(error);
+     field.setAttribute('aria-describedby',error.id);
+     field.addEventListener('input',()=>{
+      error.remove();
+      field.removeAttribute('aria-invalid');
+      field.removeAttribute('aria-describedby');
+     },{once:true});
+     field.focus();
+     return false;
+    }
+    function saveBillingObject() {
+     const fields=Object.fromEntries(objectFields.map(([key,id])=>[key,byId(id).value.trim()]));
+     if(!fields.propertyName) return billingMasterError('objectName','Bitte die Objektbezeichnung eingeben.');
+     if(!Number.isInteger(Number(fields.propertyUnits))||Number(fields.propertyUnits)<1) return billingMasterError('billingObjectUnits','Bitte die Anzahl der Wohneinheiten eingeben.');
+     if(!byId('billingBuildYear').checkValidity()) return billingMasterError('billingBuildYear','Bitte ein vierstelliges Baujahr eingeben.');
+     if(!validBillingPeriod()) return billingMasterError(!byId('wizardFrom').value?'wizardFrom':'wizardTo','Bitte einen gültigen Abrechnungszeitraum eingeben.');
+     for(const id of ['billingObjectArea','billingObjectShare']) if(masterDecimal(byId(id).value)===null) return billingMasterError(id,'Bitte eine gültige Zahl eingeben.');
+     const old=savedObjects;
+     const selected=savedObjects.find(o=>o.id===byId('objectMatch').value);
+     const named=objectByName(fields.propertyName);
+     if(selected && objectFields.some(([key,id])=>String(selected.fields[key]??'')!==byId(id).value) &&
+       !window.confirm('Änderungen für das vorhandene Objekt übernehmen?')) return false;
+     if(named && named!==selected && selected) return billingMasterError('objectName','Ein anderes Objekt verwendet bereits diese Bezeichnung.');
+     const existing=selected||named;
+     if(existing && !selected && !objectFields.every(([key,id])=>String(existing.fields[key]??'')===byId(id).value)) return billingMasterError('objectName','Bitte das vorhandene Objekt aus dem Bestand auswählen.');
+     if(existing && fields.objectLandlord==='' && existing.fields.objectLandlord) return billingMasterError('objectName','Bitte den Vermieter auswählen.');
+     const record=existing ? {...existing,fields:{...existing.fields,...fields}} : {id:modelId(),fields,allocationMapping:defaultMappings()};
+     savedObjects=existing?savedObjects.map(o=>o.id===record.id?record:o):[...savedObjects,record];
+     const error=modelError(savedObjects,savedUnits,savedLeases);
+     if(error||!saveDraft(billingMasterStatus,'')){
+      savedObjects=old;
+      if(error) billingMasterError('billingObjectUnits',error);
+      return false;
+     }
+     refreshBillingChoices();
+     renderUnits();
+     renderBillingContacts();
+     return true;
+    }
+    root.querySelectorAll('.tab').forEach(tab=>tab.addEventListener('click',()=>{contactReturnTarget='';contactReturnUnit='';cancelDistributionTenant.hidden=true;}));
     byId('billingUnitTenant').addEventListener('change',event => {
      byId('tenantContact').value = event.target.value;
      renderBillingContacts();
@@ -4829,6 +5711,7 @@ ${form.elements.fromName.value}`;
      unitObjectSelect.dispatchEvent(new Event('change'));
     });
     unitObjectMenu.element.classList.add('unit-object-menu');
+    unitObjectSelect.hidden=true;
     unitObjectSelect.after(unitObjectMenu.element);
     function editUnit(unit=null){
      editingUnitId=unit?.id||'';toggleUnitEntry(true);
@@ -4849,6 +5732,10 @@ ${form.elements.fromName.value}`;
     const removeUnit = editorDeleteButton(() => deleteUnit(editingUnitId));
     byId('saveUnit').before(removeUnit);
     const unitRows=byId('unitRows'),unitOverviewTable=unitRows.closest('table'),unitOverviewCard=unitOverviewTable.closest('article');
+    const unitOverviewColumn=document.createElement('div');
+    unitOverviewColumn.className='unit-overview-column';
+    unitOverviewCard.before(unitOverviewColumn);
+    unitOverviewColumn.append(unitObjectSelect.closest('.object-switcher'),unitOverviewCard);
     const mobileUnits=document.createElement('div');mobileUnits.className='mobile-unit-overview';
     const mobileUnitTools=document.createElement('div');mobileUnitTools.className='mobile-unit-tools';
     const mobileUnitCount=document.createElement('span');mobileUnitCount.className='mini';
@@ -4961,7 +5848,7 @@ ${form.elements.fromName.value}`;
      if(!saveDraft(status,'')){savedUnits=previous;savedLeases=previousLeases;contacts=previousContacts;for(const [id,value] of Object.entries(oldBilling))byId(id).value=value;return;}
      if(pendingChange){updateContacts();renderContacts();}editUnit();toggleUnitEntry(false);renderUnits();if(billingMatches){renderBillingContacts();refreshPositionAllocations();}
     });
-    function saveBillingMasterData(){
+    function saveBillingMasterData(saveLease=false){
      const status=byId('billingMasterStatus');
      status.classList.remove('billing-master-error');
      const fail=message=>{status.textContent=message;return false;};
@@ -4979,13 +5866,42 @@ ${form.elements.fromName.value}`;
      const u=savedUnits.find(x=>x.objectId===objectId&&canonical(x.name)===canonical(name));
      if(byId('billingUnit').value&&byId('billingUnit').value!==u?.id)return fail('Wohnungsbezeichnung stimmt nicht mit der Auswahl überein.');
      const unit={id:u?.id||modelId(),objectId,name,floor:byId('unitLocation').value.trim(),area:byId('billingUnitArea').value.trim(),objectArea:byId('billingUnitObjectArea').value.trim(),share:byId('billingUnitShare').value.trim(),tenant:'',rooms:'',gardenArea:'',balcony:false,cellar:false,parking:false};
-     const previous=[savedObjects,savedUnits];
-     // Billing may register a new object or unit. Tenancies are managed in Units.
+     const previous=[savedObjects,savedUnits,savedLeases];
+     if(saveLease){
+      for(const id of masterDecimalIds.slice(2)) if(masterDecimal(byId(id).value)===null) return billingMasterError(id,'Bitte eine gültige Zahl eingeben.');
+      const tenant=byId('tenantContact').value;
+      const start=byId('tenantFrom').value;
+      const end=byId('tenantTo').value;
+      const leaseId=byId('tenantFrom').dataset.leaseId;
+      const existing=savedLeases.find(lease=>lease.id===leaseId&&lease.unitId===unit.id&&lease.tenantId===tenant);
+      const hasLeases=savedLeases.some(lease=>lease.unitId===unit.id);
+      if(tenant!=='' && !masterDateDisplay.get('tenantTo').checkValidity())return billingMasterError('tenantTo','Bitte ein gültiges Mietende als TT.MM.JJJJ eingeben oder das Feld leer lassen.');
+      if(tenant!=='' && (start || end || !hasLeases)){
+       if(!Number.isFinite(dateDay(start)))return billingMasterError('tenantFrom','Bitte einen gültigen Mietbeginn eingeben.');
+       if(end && (!Number.isFinite(dateDay(end)) || end<start))return billingMasterError('tenantTo','Mietende muss am oder nach dem Mietbeginn liegen.');
+       const contactTerms=contacts[Number(tenant)]?.[contactFields.length]?.periods||[];
+       const periods=existing?.periods||contactTerms.filter(period=>period.validFrom>=start&&(!end||period.validFrom<=end));
+       const lease={...existing,id:existing?.id||modelId(),unitId:unit.id,tenantId:tenant,start,end,periods};
+       const issue=leaseError(lease,savedLeases);
+       if(issue)return billingMasterError('tenantFrom',issue);
+       savedLeases=existing?savedLeases.map(item=>item.id===existing.id?lease:item):[...savedLeases,lease];
+      }
+     }
      if(!o)savedObjects=[...savedObjects,{id:objectId,fields,allocationMapping:defaultMappings()}];
      if(!u)savedUnits=[...savedUnits,unit];
+     else if(saveLease)savedUnits=savedUnits.map(item=>item.id===u.id?{...u,name:unit.name,floor:unit.floor,area:unit.area,objectArea:unit.objectArea,share:unit.share}:item);
      const error=modelError(savedObjects,savedUnits,savedLeases);
-     if(error||!saveDraft(status,'Stammdaten und Abrechnungsangaben gespeichert.')){[savedObjects,savedUnits]=previous;if(error)return fail(error);return false;}
-     if(ocrImportAudit?.masterContext){const c=ocrImportAudit.masterContext;c.approvedObject=objectId;c.approvedUnit=unit.id;c.approval=ocrMasterSignature();saveDraft(status,'');}
+     const masterContext=ocrImportAudit?.masterContext;
+     const previousApproval=masterContext && {
+      approvedObject:masterContext.approvedObject,approvedUnit:masterContext.approvedUnit,approval:masterContext.approval
+     };
+     if(!error&&masterContext)Object.assign(masterContext,{approvedObject:objectId,approvedUnit:unit.id,approval:ocrMasterSignature()});
+     if(error||!saveDraft(status,'')){
+      [savedObjects,savedUnits,savedLeases]=previous;
+      if(masterContext)Object.assign(masterContext,previousApproval);
+      if(error)return fail(error);
+      return false;
+     }
      renderUnits();renderBillingContacts();return true;
     }
     let settlementPayments = {};
@@ -4993,7 +5909,7 @@ ${form.elements.fromName.value}`;
      try {
       if(modelBlocked){status.textContent='Altdatenkonflikt: Speicherung gesperrt. Bitte Daten prüfen.';return false;}
       settlementStorage.setItem(storageKey, JSON.stringify({
-       modelVersion:2, ocrImportAudit:resetBilling?null:ocrImportAudit, objects:savedObjects, leases:savedLeases, settlementPayments, manualTemplatePrepared: !resetBilling && manualTemplatePrepared,
+       modelVersion:2, confirmedVacancy:resetBilling?'':confirmedVacancy, ocrImportAudit:resetBilling?null:ocrImportAudit, objects:savedObjects, leases:savedLeases, settlementPayments, manualTemplatePrepared: !resetBilling && manualTemplatePrepared,
        fields: Object.fromEntries(draftFields.filter(field=>!field.id.startsWith('objectPositionKey') && (!resetBilling || !field.closest('#abrechnung'))).map(field => [field.id, field.value])),
        references: resetBilling ? {} : Object.fromEntries(Object.entries(balanceFields).map(([key, fields]) => [key, fields.map(field => field.input.value)])),
        contacts, units: savedUnits, rows: resetBilling ? [] : reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{scope:row.dataset.allocationScope||'',basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),externalTarget:row.dataset.externalTarget||'',directImported:row.dataset.directImported==='true',ocrOriginal:row.dataset.ocrOriginal||'',ocrInitial:row.dataset.ocrInitial||'',ocrValues:JSON.parse(row.dataset.ocrValues||'null'),note:row.querySelector('.review-note').value.trim(),autoFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.autoValue!==undefined),manualFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.manualValue),calculated:row.querySelector('.review-result').dataset.calculated==='true'}])
@@ -5356,7 +6272,7 @@ ${form.elements.fromName.value}`;
     }
     const masterGuide=['ImmoCheck | Importanleitung','Die Musterzeile vor dem Upload überschreiben oder löschen.','Eine Zeile pro Einheit und Mieter; beide Kopfzeilen unverändert lassen.','Objektkennung und Anschrift bei allen Einheiten desselben Objekts identisch angeben.','Einheitenkennung innerhalb des Objekts eindeutig vergeben; Wohnungsnummer als Text belassen.','Vorname, Nachname, Anschrift, Telefon und E-Mail möglichst vollständig erfassen.','Datumsangaben als JJJJ-MM-TT, Mietende bei laufendem Vertrag leer lassen. Beträge in Euro, Flächen in m².'];
     const templateLink=document.createElement('a');templateLink.href='#';templateLink.textContent='Objekt- und Mieterdaten';templateLink.addEventListener('click',event=>{event.preventDefault();downloadWorkbook('ImmoCheck_Objekt_und_Mieterdaten.xlsx',masterHeaders,masterGroups,[['OBJ-001','WEG – Musterstraße','Musterstraße','12','20095','Hamburg',12,840,10000,1965,'WE-001','092','2. OG links',70,70,833,3,0,'MI-001','Herr','Max','Mustermann','040 000000','max.mustermann@example.com','Musterstraße','12','20095','Hamburg','2025-01-01','','2025-01-01',750,150,90,2250,'MUSTER-001','Kaltwasser','Bad','m³']],masterGuide);});
-    const templateIntro=wizardPanels[0].querySelector('.wizard-intro');if(templateIntro){templateIntro.append(document.createTextNode(' Importvorlage: '),templateLink);}
+    const templateIntro=wizardPanels[0].querySelector('.wizard-intro');if(templateIntro){templateIntro.append(document.createTextNode(' Du kannst PDF-Dateien und Handyfotos als JPG/JPEG, PNG oder WebP sowie Excel-Dateien (XLSX) und CSV-Dateien hochladen. Importvorlage: '),templateLink);}
 
     const importPanel=document.createElement('section');importPanel.className='card table-import-panel';importPanel.hidden=true;
     wizardPanels[0].append(importPanel);
@@ -5364,11 +6280,21 @@ ${form.elements.fromName.value}`;
     let importLogs=[];try{const stored=JSON.parse(settlementStorage.getItem(importLogKey)||'[]');if(Array.isArray(stored))importLogs=stored.slice(0,10);}catch{}
     const logSection=document.createElement('section');logSection.className='import-log-section';
     const logHead=document.createElement('div');logHead.className='entry-heading';
-    const logTitle=document.createElement('h3');logTitle.textContent='Importprotokolle';
+    const logTitle=document.createElement('h3');
     const logList=document.createElement('div');logList.id='settlementImportLogs';logList.hidden=true;
-    const logToggle=action('+',()=>{logList.hidden=!logList.hidden;logToggle.textContent=logList.hidden?'+':'−';logToggle.setAttribute('aria-expanded',String(!logList.hidden));});
-    logToggle.className='contact-edit entry-toggle';logToggle.setAttribute('aria-label','Importprotokolle ein- oder ausblenden');logToggle.setAttribute('aria-controls',logList.id);logToggle.setAttribute('aria-expanded','false');
-    logHead.append(logTitle,logToggle);logSection.append(logHead,logList);importPanel.before(logSection);
+    const logToggle=action('Importprotokolle',()=>setImportLogsOpen(logList.hidden));
+    function setImportLogsOpen(open){
+     logList.hidden=!open;
+     logSymbol.textContent=open?'−':'+';
+     logToggle.setAttribute('aria-expanded',String(open));
+    }
+    logToggle.className='contact-edit import-log-toggle';
+    logToggle.setAttribute('aria-controls',logList.id);
+    logToggle.setAttribute('aria-expanded','false');
+    const logSymbol=document.createElement('span');logSymbol.textContent='+';
+    logSymbol.setAttribute('aria-hidden','true');
+    logToggle.append(logSymbol);logTitle.append(logToggle);
+    logHead.append(logTitle);logSection.append(logHead,logList);importPanel.before(logSection);
     function saveImportLogs(next){try{settlementStorage.setItem(importLogKey,JSON.stringify(next));importLogs=next;renderImportLogs();return true;}catch{notes.textContent='Importprotokoll konnte nicht gespeichert werden.';return false;}}
     function importLogName(filename){
      const now=new Date(),pad=n=>String(n).padStart(2,'0');
@@ -6264,6 +7190,7 @@ ${form.elements.fromName.value}`;
     try {
      const saved = JSON.parse(settlementStorage.getItem(storageKey));
      if (saved) {
+      confirmedVacancy=typeof saved.confirmedVacancy==='string'?saved.confirmedVacancy:'';
       settlementPayments = saved.settlementPayments || {};
       ocrImportAudit=saved.ocrImportAudit||null;renderOcrImportAudit();
       manualTemplatePrepared=saved.manualTemplatePrepared===true;
@@ -6290,6 +7217,16 @@ ${form.elements.fromName.value}`;
        repairAllocationDefaults(o);
       }
       if (!Object.hasOwn(saved.fields,'billingLandlord')) byId('billingLandlord').value = byId('objectLandlord').value;
+      const billingObject=objectByName(byId('objectName').value);
+      for(const [key,id] of objectFields){
+       if(!Object.hasOwn(saved.fields,id) && billingObject?.fields[key]!=null)byId(id).value=billingObject.fields[key];
+      }
+      if(byId('billingObjectLandlord').value===''&&byId('billingLandlord').value!=='')byId('billingObjectLandlord').value=byId('billingLandlord').value;
+      const year=byId('wizardYear').value;
+      for(const [id,suffix] of [['wizardFrom','-01-01'],['wizardTo','-12-31']]){
+       const field=byId(id);
+       if(field.value&&field.value!==year+suffix)field.dataset.userEdited='true';
+      }
       byId('positionTemplateBody').querySelectorAll('.review-position-row').forEach(row => row.remove());
       for (const [block, values, flagged = [], timing = {}] of saved.rows) {
        if(!manualTemplatePrepared&&!values.slice(2).some(v=>String(v??'').trim())&&standardSections.find(section=>section.id===block)?.positions.includes(values[0]))continue;
@@ -6356,14 +7293,15 @@ ${form.elements.fromName.value}`;
      return JSON.stringify([lease.id, byId('wizardFrom').value, byId('wizardTo').value]);
     }
     function scheduledAdvanceCents(lease,start,end) {
-     if(!lease||!Number.isFinite(start)||!Number.isFinite(end)||end<start)return null;
+     if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)return null;
+     if(!lease)return 0;
      const periods=(lease.periods||[]).map(p=>({...p,day:dateDay(p.validFrom)})).filter(p=>Number.isFinite(p.day)).sort((a,b)=>a.day-b.day);
      let total=0, index=-1;
      for(let day=start;day<=end;day++){
       while(index+1<periods.length&&periods[index+1].day<=day)index++;
       const p=periods[index];
-      if (!p || p.operatingCosts == null || p.operatingCosts === '') return null;
-      const operatingCosts = Number(p.operatingCosts);
+      if (!p) continue;
+      const operatingCosts = Number(p.operatingCosts ?? 0);
       const heatingCosts = Number(p.heatingCosts ?? 0);
       if ([operatingCosts, heatingCosts].some(value => !Number.isFinite(value) || value < 0)) return null;
       const date=new Date(day*dayMs);
@@ -6410,8 +7348,9 @@ ${form.elements.fromName.value}`;
      const displayDate = day => segmentDate(day).split('-').reverse().join('.');
      row.insertCell().textContent = period ? displayDate(period.start) + ' – ' + displayDate(period.end) : 'Offen';
      const tenancy = contacts[Number(tenantId)]?.[contactFields.length];
-     const paid = period && tenancy ? scheduledAdvanceCents(tenancy, period.start, period.end) : null;
-     row.insertCell().textContent = paid === null ? 'Offen' : germanMoney(paid / 100);
+     const paid = period ? scheduledAdvanceCents(tenancy, period.start, period.end) : null;
+     const payment=row.insertCell();payment.textContent=paid===null?'Offen':germanMoney(paid/100);
+     const assign=action('Mietverhältnis zuordnen',()=>{if(!billingUnitRecord()){setWizardStep(1,true);return;}editContactLease(Number(tenantId),null,true);});assign.classList.add('settlement-highlight');payment.append(assign);
      const positions = timeRelevantRows();
      const allocations = positions.map(position => timeRow(position, period).amount);
      const costs = allocations.length && allocations.every(amount => amount !== null)
@@ -6452,9 +7391,10 @@ ${form.elements.fromName.value}`;
        setDistributionBalance(balance,amount,lease?(difference===0?'':difference>0?'Nachzahlung':'Guthaben'):'Eigentümeranteil');
       };
       if (lease) renderPaymentEditor(payment, lease, start, end, updateBalance,attachmentStatus);
-      else payment.textContent = '–';
+      else payment.textContent = germanMoney(0);
       updateBalance();
      }
+
     }
     function renderPaymentEditor(cell, lease, start, end, updateBalance,attachmentStatus) {
      const paymentRow = cell.parentElement;
@@ -6472,7 +7412,7 @@ ${form.elements.fromName.value}`;
      };
      input.placeholder = 'Offen';
      const paymentKey = settlementPaymentKey(lease);
-     input.classList.toggle('payment-pending', !settlementPayments[paymentKey]);
+     input.classList.toggle('payment-pending', advanceCents(lease, start, end) === null);
      showSavedAmount();
      const status = document.createElement('span');
      status.setAttribute('role', 'status');
@@ -6504,6 +7444,10 @@ ${form.elements.fromName.value}`;
      button.setAttribute('aria-label', 'Vorauszahlung für ' + tenantLabel(lease.tenantId) + ' übernehmen');
      const amountField=document.createElement('span');amountField.className='distribution-amount-field';amountField.append(input);
      editor.append(amountField, button);
+     const landscapeAttachment=action('+ Anlage',()=>openHeatingDialog(lease,attachmentStatus));
+     landscapeAttachment.classList.add('settlement-highlight','distribution-pano-attachment');
+     landscapeAttachment.setAttribute('aria-label','Anlagen hinzufügen für '+tenantLabel(lease.tenantId));
+     editor.append(landscapeAttachment);
      cell.append(editor);
      messageCell.append(status, warning);if(attachmentStatus)messageCell.append(attachmentStatus);
      check();
@@ -6786,8 +7730,7 @@ ${form.elements.fromName.value}`;
      const letter = statement.letter;
      const [{PDFDocument, StandardFonts, rgb}, records, german] = await Promise.all([
       loadSettlementPdfLibrary(), statement.report ? (attachmentOverride ?? heatingRecords()) : [],
-      letter.some(([, , , format]) => format === 'formatted')
-       ? import('https://cdn.jsdelivr.net/npm/hyphen@1.10.6/de-1996/+esm').catch(() => null) : null
+      import('https://cdn.jsdelivr.net/npm/hyphen@1.10.6/de-1996/+esm').catch(() => null)
      ]);
      const pdf = await PDFDocument.create();
      pdf.setTitle(title);
@@ -6805,57 +7748,27 @@ ${form.elements.fromName.value}`;
        if (char === '\n') return char;
        try { face.encodeText(char); return char; } catch { return '?'; }
       }).join('');
-      const lines = [];
-      for (let paragraph of supported.split('\n')) {
-       do {
-        let count = paragraph.length;
-        while (count > 1 && face.widthOfTextAtSize(paragraph.slice(0, count), size) > width) count--;
-        if (count < paragraph.length) {
-         const split = paragraph.lastIndexOf(' ', count - 1);
-         if (split > 0) count = split;
-        }
-        lines.push(paragraph.slice(0, count));
-        paragraph = paragraph.slice(count).trimStart();
-       } while (paragraph);
-      }
-      return lines;
+      return wrapGermanPdfText(supported,value=>face.widthOfTextAtSize(value,size)<=width,german);
+     }
+     function fittedSize(text,size,face,width){
+      const measured=face.widthOfTextAtSize(text,size);
+      return measured>width?size*width/measured:size;
      }
      // Reports retain the compact margins; letters have their own asymmetric text area.
      const letterLeft=pdfMm(settlementLetterMargins.left), letterRight=pdfMm(settlementLetterMargins.right);
      const letterTop=pdfMm(settlementLetterMargins.top), letterBottom=pdfMm(settlementLetterMargins.bottom);
      const letterMargin = pdfMm(pdfMargins.horizontal);
-     function wrapHeading(text,size,face,width){
-      const lines=[];
-      let current='';
-      const fits=value=>face.widthOfTextAtSize(value,size)<=width;
-      for(let word of String(text).trim().split(/\s+/)){
-       if(!word)continue;
-       if(fits(current?current+' '+word:word)){current=current?current+' '+word:word;continue;}
-       if(current){lines.push(current);current='';}
-       const parts=settlementHeadingParts[word];
-       if(!parts||fits(word)){current=word;continue;}
-       let rest=[...parts];
-       while(rest.length>1&&!fits(rest.join(''))){
-        let n=rest.length-1;
-        while(n>0&&!fits(rest.slice(0,n).join('')+'-'))n--;
-        if(!n)break;
-        lines.push(rest.splice(0,n).join('')+'-');
-       }
-       current=rest.join('');
-      }
-      if(current||!lines.length)lines.push(current);
-      return lines;
-     }
      const verticalMargin = pdfMm(pdfMargins.vertical);
      const reportWidth = 595.28 - 2 * letterMargin;
      const reportRight = 595.28 - letterMargin;
      function line(text, size = 10, face = font, margin = letterMargin, color) {
-      for (const value of wrap(text, size, face, page.getWidth() - margin - (drawingLetter?letterRight:margin))) {
+      const width=page.getWidth() - margin - (drawingLetter?letterRight:margin);
+      for (const value of wrap(text,size,face,width)) {
        if (y < (drawingLetter?letterBottom:reportBottom) + size) {
         newPage();
         y = page.getHeight() - (drawingLetter?letterTop:verticalMargin) - size;
        }
-       if (value) page.drawText(value, {x:margin, y, size, font:face, color});
+       if (value) page.drawText(value, {x:margin, y, size:fittedSize(value,size,face,width), font:face, color});
        y -= size + 4;
       }
      }
@@ -6872,7 +7785,7 @@ ${form.elements.fromName.value}`;
        return [...row.cells].map(cell => {
         const width = widths.slice(index, index + cell.colSpan).reduce((total, value) => total + value, 0);
         index += cell.colSpan;
-        return {width, lines:(cell.matches('th')?wrapHeading:wrap)(cell.textContent, size, face, width - padding * 2), right:cell.classList.contains('num')};
+        return {width, lines:wrap(cell.textContent, size, face, width - padding * 2), right:cell.classList.contains('num')};
        });
       };
       const heading = prepare(table.tHead.rows[0], heavy);
@@ -6890,8 +7803,9 @@ ${form.elements.fromName.value}`;
         for (const {width, lines, right} of cells) {
          lines.slice(first, end).forEach((value, n) => {
           if (!value) return;
-          const offset = right ? width - padding - face.widthOfTextAtSize(value, size) : padding;
-          page.drawText(value, {x:x + offset, y:y - padding - size - n * leading, size, font:face});
+          const fitted=fittedSize(value,size,face,width-2*padding);
+          const offset = right ? width - padding - face.widthOfTextAtSize(value,fitted) : padding;
+          page.drawText(value, {x:x + offset, y:y - padding - size - n * leading, size:fitted, font:face});
          });
          x += width;
         }
@@ -6945,7 +7859,7 @@ ${form.elements.fromName.value}`;
         const baselineOffset = distribution ? regular.heightAtSize(subtext,{descender:false}) : 0;
         if (y - height < reportBottom) newPage();
         row.forEach((lines, column) => lines.forEach((value, n) => {
-         if (value) page.drawText(value, {x:letterMargin + column * width, y:y - baselineOffset - n * leading, size:subtext, font:regular});
+         if (value) page.drawText(value, {x:letterMargin + column * width, y:y - baselineOffset - n * leading, size:fittedSize(value,subtext,regular,width-8), font:regular});
         }));
         y -= height + (distribution ? pdfMm(i + cols >= fields.length ? settlementDistributionSpacing.sectionGap : settlementDistributionSpacing.rowGap) : 4);
        }
@@ -6966,7 +7880,7 @@ ${form.elements.fromName.value}`;
        reportBottom=footerTop+pdfMm(5);
        reportFooter=target=>{
         target.drawLine({start:{x:letterMargin,y:footerTop},end:{x:reportRight,y:footerTop},thickness:.5,color:rgb(.8,.83,.82)});
-        footerLines.forEach((value,i)=>target.drawText(value,{x:letterMargin,y:footerTop-pdfMm(2)-footerSize-i*footerLeading,size:footerSize,font:regular}));
+        footerLines.forEach((value,i)=>target.drawText(value,{x:letterMargin,y:footerTop-pdfMm(2)-footerSize-i*footerLeading,size:fittedSize(value,footerSize,regular,reportWidth),font:regular}));
        };
        reportFooter(page);
       }
@@ -6983,12 +7897,12 @@ ${form.elements.fromName.value}`;
         const next=element.nextElementSibling;
         if(next?.matches('table')){
          const widths=settlementReportWidths.map(p=>reportWidth*p/100);
-         const rowHeight=(row,face)=>Math.max(...[...row.cells].map((cell,i)=>(cell.matches('th')?wrapHeading:wrap)(cell.textContent,hint,face,Math.max(1,widths[i]-pdfMm(2))).length))*hint*1.2+pdfMm(2);
+         const rowHeight=(row,face)=>Math.max(...[...row.cells].map((cell,i)=>wrap(cell.textContent,hint,face,Math.max(1,widths[i]-pdfMm(2))).length))*hint*1.2+pdfMm(2);
          reserve=rowHeight(next.tHead.rows[0],heavy)+(next.tBodies[0]?.rows[0]?Math.min(rowHeight(next.tBodies[0].rows[0],regular),hint*3.6+pdfMm(2)):0);
         }
         if(y-height-pdfMm(2)-reserve<reportBottom)newPage();
         page.drawRectangle({x:letterMargin,y:y-height,width:reportWidth,height,color:rgb(.91,.94,.93)});
-        lines.forEach((value,i)=>page.drawText(value,{x:letterMargin+6,y:y-pad-h2-i*leading,size:h2,font:heavy}));
+        lines.forEach((value,i)=>page.drawText(value,{x:letterMargin+6,y:y-pad-h2-i*leading,size:fittedSize(value,h2,heavy,reportWidth-12),font:heavy}));
         y-=height+pdfMm(next?.classList.contains('settlement-distribution') ? settlementDistributionSpacing.headingGap : 2);
        } else if (element.textContent) line(element.textContent, subtext, regular);
       }
@@ -7081,7 +7995,6 @@ ${form.elements.fromName.value}`;
          break;
         }
         const word = pending.map(item => item.value).join('');
-        const syllables = germanSyllables(german,word);
         function take(count) {
          const left = [], right = [];
          for (const item of pending) {
@@ -7093,8 +8006,8 @@ ${form.elements.fromName.value}`;
          return [left, right];
         }
         let split = null;
-        for (let n = syllables.length - 1; n > 0; n--) {
-         const [left, right] = take(syllables.slice(0, n).join('').length);
+        for (const point of germanBreakPoints(german,word)) {
+         const [left, right] = take(point);
          const dash = run('-', left.at(-1));
          if (measure(left) + dash.width <= available) {
           split = [[...left, dash], right];
@@ -7105,11 +8018,13 @@ ${form.elements.fromName.value}`;
          runs.push(...split[0]);
          pending = split[1];
         } else if (!runs.length) {
-         let count = word.length - 1;
-         split = take(count);
-         while (count > 1 && measure(split[0]) > available) split = take(--count);
-         runs.push(...split[0]);
-         pending = split[1];
+         if(logoFloat && y>logoFloat.bottom){
+          y=logoFloat.bottom;
+          continue;
+         }
+         const factor=Math.min(1,available/measure(pending));
+         runs.push(...pending.map(item=>run(item.value,{...item,size:item.size*factor})));
+         pending=[];
         }
         drawLine(false);
        }
@@ -7364,10 +8279,13 @@ ${form.elements.fromName.value}`;
      catch(error){settlementNotice('Die Abrechnung ist gespeichert. Der Arbeitsstand bleibt zur Sicherheit erhalten. '+(error.message||''));renderSettlementList();return false;}
      previewOverlay.classList.remove('open');
      archiveDetail.hidden=true;
+     assistantRecordIds=records.map(record=>record.id);
      root.querySelector('[data-page="abrechnungen"]').click();
      const filters=archiveContent.querySelectorAll('select,input');
      if(filters.length===3){filters[0].value='';filters[1].value=year;filters[2].value='';filters[1].dispatchEvent(new Event('change'));}
-     archivePanel.scrollIntoView({block:'start'});
+     const finishHeading=assistantFinish.querySelector('h3');
+     if(finishHeading){finishHeading.tabIndex=-1;finishHeading.focus({preventScroll:true});}
+     assistantFinish.scrollIntoView({block:'start'});
      return true;
     }
     previewModes.append(action('Vermietervorschau', () => { landlordMode = true; fillPreview(); }));
@@ -7393,6 +8311,7 @@ ${form.elements.fromName.value}`;
      if(!saveDraft(notes, '')){settlementNotice(notes.textContent);return;}
      landlordMode = false;
      const timeline = billingTimeline();
+     if(timeline?.length){const positions=yearlyPositions(timeline);const missing=timeline.find(segment=>segment.lease&&advanceCents(segment.lease,segment.start,segment.end)===null);if(!positions.length||positions.some(position=>!position.shares)||missing){setWizardStep(3,true);const status=byId('assistantDistributionStatus');status.textContent=missing?'Bitte die tatsächlich geleistete Vorauszahlung für '+tenantLabel(missing.lease.tenantId)+' erfassen (auch 0,00 € möglich).':distributionIssue(positions);status.focus();return;}}
      yearlyChoices.replaceChildren();
      yearlyDocument = null;
      downloadSettlement.disabled = true;
@@ -7572,10 +8491,12 @@ ${form.elements.fromName.value}`;
     }
     if (savedWorkspace) {
       placeWorkspace(host, savedWorkspace);
+      if(mode==='manuell' && settlementAccess('manual')==='all') savedWorkspace.shadowRoot.getElementById('startManual')?.dispatchEvent(new CustomEvent('nic-resume-manual'));
       return;
     }
     const workspace = document.createElement('section');
     workspace.dataset.settlement = '';
+    workspace.lang='de';
     workspace.setAttribute('aria-label', 'Nebenkostenabrechnung');
     const root = workspace.attachShadow({mode: 'open'});
     const style = document.createElement('style');
@@ -7585,7 +8506,7 @@ ${form.elements.fromName.value}`;
       .page-head h2{font-size:var(--nic-h2-font-size,22px)}
       .wizard-panel h3,.card h3{font-size:var(--nic-h3-font-size,18px)}
       .card h4{font-size:var(--nic-h4-font-size,15px)}
-      .mini,.table th,.keyline.head,.metric span,.wizard-step span{font-size:var(--nic-hint-font-size,12px)}
+      .mini,.table th,.keyline.head,.metric span{font-size:var(--nic-hint-font-size,12px)}
       .review-input,.step-heading-actions .back-step{font-size:var(--nic-subtext-font-size,14px)}
       @media print{.settlement-payment-editor{display:none!important}}
       .contact-row{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--nic-border);padding:4px 0}
@@ -7598,9 +8519,8 @@ ${form.elements.fromName.value}`;
       #einheiten .record-edit-cell{text-align:right;width:36px;padding-inline:0;vertical-align:middle}
       button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)){transition:filter .14s ease,box-shadow .14s ease,transform .12s ease}
       button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.wizard-step)):not(:where(.open-object,.settings-logo-remove,.letter-logo-remove,#closePreview,.letter-preview-dialog .entry-heading > button)):enabled:hover{filter:brightness(.94);box-shadow:0 5px 12px rgba(15,23,42,.16)}
-      #abrechnung .wizard-step.active,#abrechnung .wizard-step:focus-visible{background:var(--nic-settlement-surface);border-color:#a9c5e5;color:var(--nic-ink)}
-      @media(hover:hover){#abrechnung .wizard-step:enabled:hover{background:var(--nic-settlement-surface);border-color:#a9c5e5;color:var(--nic-ink);filter:none;box-shadow:none}}
       button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)):enabled:active{transform:translateY(2px);filter:brightness(.88);box-shadow:0 1px 2px rgba(15,23,42,.16)}
+      :where(button,select,input,textarea,a,summary,[tabindex]):focus-visible{outline:2px solid var(--nic-green);outline-offset:2px}
       :is(.tab,.contact-edit,.settlement-exit-button,.back-step,.add-rent-period):is(:hover,:focus-visible){color:var(--nic-green)}
       .btn:not(.primary,.settlement-highlight):enabled:hover{background-color:var(--nic-settlement-surface)}
       #abrechnung [data-panel="0"] .actions > .btn:not(.settlement-highlight):enabled:hover:not(:active){filter:none}
@@ -7758,11 +8678,13 @@ ${form.elements.fromName.value}`;
         </select>
         ${formatting.map(([command, label, icon]) =>
           `<button type="button" class="btn" data-format="${command}" aria-label="${label}" title="${label}">${icon}</button>`).join('')}
-        <input type="color" aria-label="Textfarbe" title="Textfarbe" data-format="foreColor">
-        <select class="letter-insert-outcome" aria-label="Baustein einfügen">
-          <option value="">Baustein einfügen</option>
-          <option value="outcome">Wenn–dann: Abrechnungsergebnis</option>
-        </select>
+        <div class="letter-color-and-block">
+          <input type="color" aria-label="Textfarbe" title="Textfarbe" data-format="foreColor">
+          <select class="letter-insert-outcome" aria-label="Baustein einfügen">
+            <option value="">Baustein einfügen</option>
+            <option value="outcome">Wenn–dann: Abrechnungsergebnis</option>
+          </select>
+        </div>
       </div>
       <div id="settlementLetterTemplate" lang="de" contenteditable="true" role="textbox"
         aria-multiline="true" aria-labelledby="settlementLetterLabel"></div>
@@ -8367,7 +9289,7 @@ ${form.elements.fromName.value}`;
     window.addEventListener('resize',sizeSettings);
     const portrait = window.matchMedia('(max-width:700px) and (orientation:portrait)');
     const stepFooterActions = Array.from(
-      root.querySelectorAll('#abrechnung .wizard-panel .step-heading :is([data-next], #showPreview)'),
+      root.querySelectorAll('#abrechnung .wizard-panel:not([data-panel="1"]) .step-heading :is([data-next], #showPreview)'),
       button => {
         const panel = button.closest('.wizard-panel');
         const originalPosition = document.createComment('step action position');
@@ -8430,8 +9352,6 @@ ${form.elements.fromName.value}`;
       #einheiten > .page-head{flex-direction:row;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px 16px}
       #einheiten > .page-head > div:first-child{flex:1 1 180px;min-width:0}
       .object-header-actions{display:flex;flex:0 1 auto;justify-content:flex-end;align-items:center;margin-inline-start:auto;max-width:100%;gap:8px}
-      .object-header-actions .object-switcher{margin:0;min-width:0;max-width:100%}
-      .object-header-actions .object-switcher select{width:204px;max-width:100%;min-width:0}
       .object-header-actions .btn{white-space:nowrap;min-height:46px}
       @container (max-width:520px){
         .object-header-actions{flex-wrap:wrap}
@@ -8463,16 +9383,16 @@ ${form.elements.fromName.value}`;
       .letter-template-heading{margin-bottom:12px}
       .letter-template-heading h3{margin:0}
       .letter-preview-button{margin-inline-start:auto;display:grid;place-items:center;min-width:44px;min-height:44px}
-      :is(.letter-preview-button,.letter-preview-dialog .entry-heading > button,#closePreview):is(:focus,:active){outline:none!important;box-shadow:none!important}
-      :is(.letter-preview-button,.letter-preview-dialog .entry-heading > button,#closePreview):focus-visible{outline:none!important;text-decoration:underline;text-underline-offset:4px;color:var(--nic-green)}
+      :is(.letter-preview-button,.letter-preview-dialog .entry-heading > button,.archive-preview-heading > button,#closePreview):is(:focus,:active){outline:none!important;box-shadow:none!important}
+      :is(.letter-preview-button,.letter-preview-dialog .entry-heading > button,.archive-preview-heading > button,#closePreview):focus-visible{outline:none!important;text-decoration:underline;text-underline-offset:4px;color:var(--nic-green)}
       .letter-preview-dialog .entry-heading > button{margin-inline-start:auto;border:0!important;background:transparent!important;box-shadow:none!important;outline:0!important;font-weight:700}
-      .letter-preview-dialog .entry-heading > button:is(:focus,:focus-visible,:active){outline:0!important;box-shadow:none!important;border:0!important;text-decoration:none;color:var(--nic-green)}
+      .letter-preview-dialog .entry-heading > button:is(:focus,:focus-visible,:active){outline:0!important;box-shadow:none!important;border:0!important;color:var(--nic-green)}
       .letter-preview-button svg,.letter-formatting svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6}
       .letter-template-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19em),1fr));gap:8px}
       .letter-template-fields :is(select,button){width:100%;height:44px;min-width:0;font:inherit}
       .letter-formatting{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-block:6px}
       .letter-formatting :is(button,select,input){width:auto;height:44px;min-height:44px;font:inherit}
-      .letter-formatting .letter-insert-outcome{flex:1 0 auto;max-width:100%;box-sizing:border-box}
+      .letter-formatting .letter-insert-outcome{flex:1 1 0;min-width:0;max-width:100%;box-sizing:border-box}
       .letter-formatting button{display:grid;place-items:center;min-width:34px;padding:4px}
       .letter-formatting input[type="color"]{width:44px;padding:4px;cursor:pointer}
       #settlementLetterTemplate{width:100%;box-sizing:border-box;min-height:14em;padding:12px;border:1px solid var(--nic-border);border-radius:10px;font:inherit;hyphens:auto;overflow-wrap:anywhere}
@@ -8484,7 +9404,7 @@ ${form.elements.fromName.value}`;
       .letter-outcome-formatting{margin:0}
       .letter-outcome-formatting select{max-width:100%;min-width:0}
       .letter-outcome-editor{width:100%;min-width:0;min-height:8em;padding:12px;border:1px solid var(--nic-border);border-radius:10px;background:#fff;overflow-wrap:anywhere;white-space:pre-wrap}
-      .letter-outcome-editor:focus{outline:2px solid #a9c5e5;outline-offset:1px}
+      .letter-outcome-editor:focus{outline:2px solid var(--nic-green);outline-offset:1px}
       .letter-outcome-dialog select,.letter-insert-outcome,.letter-preview-outcome{max-width:100%}
       .letter-preview-dialog{height:96dvh}
       .letter-preview-dialog iframe{border:0;width:100%;flex:1;min-height:0;margin-top:12px}
@@ -8497,7 +9417,7 @@ ${form.elements.fromName.value}`;
       .letter-live-frame[hidden],.letter-live-status:empty{display:none}
       .letter-live-open{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:flex-end;padding:8px;border:0;background:transparent;cursor:zoom-in}
       .letter-live-open span{padding:6px 10px;border-radius:8px;background:#fff;color:var(--nic-green);font-weight:700;box-shadow:0 2px 8px rgba(15,23,42,.14)}
-      .letter-live-open:focus-visible{outline:2px solid #a9c5e5;outline-offset:-3px}
+      .letter-live-open:focus-visible{outline:2px solid var(--nic-green);outline-offset:-3px}
       .letter-live-preview p{margin:6px 0}
       @media(max-width:700px){
         .letter-template-layout{gap:12px}
@@ -8580,7 +9500,7 @@ ${form.elements.fromName.value}`;
       .allocation-mapping-group > summary::after{font-weight:700}
       .allocation-mapping-group > summary:hover{box-shadow:none;background:transparent}
       .billing-group summary::after{content:'+';margin-inline-start:auto;flex:none;color:var(--nic-green)}
-      .billing-group[open] summary::after{content:'−'}
+      .billing-group[open] > summary::after{content:'−'}
       .billing-group > :not(summary){margin-bottom:12px}
       .billing-group .field{min-width:0}
       .table-import-panel{margin-top:16px;min-width:0}
@@ -8641,7 +9561,26 @@ ${form.elements.fromName.value}`;
       .settlement-archive-row .archive-link{white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%}
       #tenantSettlementHistory,#contactDocumentList{min-width:0;max-width:100%}
       #contactDocumentList .contact-edit{min-width:0;white-space:normal;overflow-wrap:anywhere}
+      .settlement-archive.settlement-direct-preview{--settlement-pdf-preview-width:210mm;width:min(100cqi,calc(100vw - 24px));max-height:calc(100dvh - 24px);margin:auto;overflow:hidden}
+      .settlement-direct-preview[open]{display:flex;flex-direction:column}
+      .settlement-preview-scroll{min-width:0;min-height:0;overflow:auto;scrollbar-width:thin}
+      @media (forced-colors:none){
+        .settlement-preview-scroll{scrollbar-color:#87918d transparent}
+        @supports selector(::-webkit-scrollbar){
+          .settlement-preview-scroll{scrollbar-width:auto;scrollbar-color:auto}
+          .settlement-preview-scroll::-webkit-scrollbar{width:10px;height:10px}
+          .settlement-preview-scroll::-webkit-scrollbar-button{display:none}
+          .settlement-preview-scroll::-webkit-scrollbar-track{background:transparent}
+          .settlement-preview-scroll::-webkit-scrollbar-thumb{background:#87918d;border:2px solid transparent;background-clip:padding-box;border-radius:999px}
+        }
+      }
+      .settlement-preview-send{display:block;width:100%;max-width:var(--settlement-pdf-preview-width);margin:0 auto 12px}
+      .assistant-tenant-selection{box-sizing:border-box;display:block;width:100%;min-height:44px;margin:12px 0 16px;padding:8px 12px;background:#f4f5f5;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);font:inherit;color:inherit}
+      .settlement-tenant-preview-navigation{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:6px;max-width:var(--settlement-pdf-preview-width);margin:0 auto 12px;text-align:center;overflow-wrap:anywhere}
+      .settlement-tenant-preview-navigation small{display:block}
+      .settlement-tenant-preview-navigation button{min-width:0;white-space:normal}
       .archive-preview-heading{justify-content:flex-end}
+      .settlement-direct-preview .archive-preview-heading{width:100%;max-width:var(--settlement-pdf-preview-width);margin-inline:auto}
       .archive-preview-heading .contact-edit{white-space:nowrap;hyphens:none;flex:none;width:auto}
       @media(max-width:700px) and (orientation:portrait){.settlement-archive-row .archive-link{flex-basis:100%}.archive-actions{flex:1 1 100%;max-width:100%;flex-wrap:wrap}}
       .settlement-archive-row .archive-delete{display:inline-flex!important;visibility:visible!important;align-items:center;justify-content:center;flex:0 0 32px;margin-inline-start:auto;color:var(--nic-red);background:transparent;border:0}
@@ -8713,7 +9652,7 @@ ${form.elements.fromName.value}`;
       #abrechnung [data-panel="2"] .position-table-scrollable #unitReviewTable .position-action-cell{
         position:sticky;inset-inline-end:0;z-index:3;background:var(--nic-settlement-surface);background-clip:padding-box
       }
-      #abrechnung [data-panel="2"] #unitReviewTable thead .position-action-cell{position:static;background:#fff;z-index:auto;box-shadow:none}
+      #abrechnung [data-panel="2"] #unitReviewTable thead .position-action-cell,#abrechnung [data-panel="2"] .position-table-scrollable #unitReviewTable thead .position-action-cell{position:static;inset-inline-end:auto;background:#fff;z-index:auto;box-shadow:none}
       @media screen and (min-width:1025px) and (hover:hover) and (pointer:fine){
         /* Desktop: never let the action track cover the amount field. */
         #abrechnung [data-panel="2"] .position-table-scrollable #unitReviewTable .position-action-cell{position:static;inset-inline-end:auto;z-index:auto;background:transparent}
@@ -8726,10 +9665,66 @@ ${form.elements.fromName.value}`;
       .position-table{min-width:0;table-layout:fixed;--position-euro-width:1.35em}
       .position-table th{white-space:nowrap;font-size:var(--nic-subtext-font-size,14px)}
       .position-table .group-row td{padding:0;background:#fff;border:0;box-shadow:inset 0 0 0 1px var(--nic-border);border-radius:12px;overflow:hidden}
-      #abrechnung [data-panel="1"] .billing-group{background:#fff}
-      #abrechnung [data-panel="1"] .billing-group[open]{background:var(--nic-settlement-surface)}
+      #abrechnung .wizard-steps{--step-circle:44px;position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-block:8px 16px;isolation:isolate}
+      #abrechnung .wizard-steps::before{content:'';position:absolute;inset-inline:10%;top:calc(var(--step-circle) / 2 - 1px);height:2px;background:var(--nic-border);z-index:-1}
+      #abrechnung .wizard-steps .wizard-step{position:relative;display:grid;grid-template-rows:var(--step-circle) minmax(44px,auto);justify-items:center;align-content:stretch;gap:8px;min-width:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;text-align:center;white-space:normal;color:var(--nic-ink)}
+      #abrechnung .wizard-steps .wizard-step:is(.active,.completed,:hover,:focus-visible){background:transparent;border:0;box-shadow:none;filter:none}
+      #abrechnung .wizard-step-number{display:grid;place-items:center;box-sizing:border-box;width:var(--step-circle);height:var(--step-circle);border:3px solid #fff;border-radius:50%;background:#edf0ef;color:var(--nic-muted);font-style:normal;font-weight:700;font-size:var(--nic-body-font-size,16px);line-height:1}
+      #abrechnung .wizard-step-number .wizard-step-digit{display:block;color:inherit;font:inherit;margin:0}
+      #abrechnung .wizard-step-number :is(.wizard-step-digit,.wizard-completion-mark)[hidden]{display:none}
+      #abrechnung .wizard-completion-mark{display:grid;place-items:center;width:24px;height:24px;color:inherit;font-style:normal}
+      #abrechnung .wizard-completion-mark svg{display:block;width:24px;height:24px}
+      #abrechnung .wizard-step.completed .wizard-step-number{background:var(--nic-green);color:#fff}
+      #abrechnung .wizard-step.active:not(.completed) .wizard-step-number{background:var(--nic-yellow,#f5cf48);color:var(--nic-ink)}
+      #abrechnung .wizard-step-title{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-width:0;min-height:44px;border:1px solid var(--nic-border);border-radius:999px;padding:5px 6px;background:#fff;font-size:var(--nic-subtext-font-size,14px);line-height:1.2;font-weight:500;hyphens:auto;overflow-wrap:break-word}
+      #abrechnung .wizard-step.completed .wizard-step-title{background:#e7f4eb;border-color:#a9cfb4;color:var(--nic-green)}
+      #abrechnung .wizard-step.active .wizard-step-title{background:var(--nic-settlement-surface);border-color:#a9c5e5;color:var(--nic-ink);font-weight:700}
+      #abrechnung .wizard-step:focus-visible{outline:2px solid var(--nic-green);outline-offset:3px}
+      @media (max-width:700px) and (orientation:portrait), (max-width:560px){
+        #abrechnung .wizard-steps{grid-template-columns:minmax(0,1fr);gap:8px}
+        #abrechnung .wizard-steps::before{inset-inline-start:calc(var(--step-circle) / 2 - 1px);inset-inline-end:auto;top:calc(var(--step-circle) / 2);bottom:calc(var(--step-circle) / 2);width:2px;height:auto}
+        #abrechnung .wizard-steps .wizard-step{grid-template-columns:var(--step-circle) minmax(0,1fr);grid-template-rows:auto;align-items:center;gap:12px;width:100%}
+      }
+      #abrechnung .billing-master-group > summary span{min-width:0;hyphens:auto;overflow-wrap:anywhere}
+      #abrechnung .billing-master-group > summary small{display:block;font-weight:400}
+      #abrechnung .billing-master-group > summary small:empty{display:none}
+      #abrechnung .billing-master-group{container-type:inline-size}
+      #abrechnung .billing-master-group .billing-master-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+      #abrechnung .billing-master-grid > .full{grid-column:1/-1}
+      #abrechnung .billing-master-group .field input{text-align:start}
+      #abrechnung .billing-master-group .field :is(.input-with-unit > input,input[type=number],.billing-master-date){text-align:end}
+      #abrechnung .billing-master-group [hidden]{display:none!important}
+      #abrechnung .billing-master-group .field label{hyphens:auto;overflow-wrap:break-word}
+      #abrechnung .billing-master-bank{border:0;padding:0;background:transparent}
+      #abrechnung .billing-master-save{width:100%;white-space:nowrap;justify-content:center}
+      #abrechnung [data-panel="1"] [data-next]{white-space:nowrap;max-width:100%}
+      #abrechnung [data-panel="1"] > .step-heading-actions{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+      #abrechnung .billing-master-picker .btn{width:100%;background:var(--nic-settlement-surface);justify-content:space-between}
+      #abrechnung .billing-master-picker :is(.billing-master-trigger,.billing-master-menu .btn){background:#fff}
+      #abrechnung .billing-master-picker .billing-master-trigger{display:flex;text-align:left;gap:8px;white-space:normal;overflow-wrap:anywhere}
+      #abrechnung .billing-master-trigger::after{content:'⌄';margin-inline-start:auto}
+      #abrechnung .billing-master-trigger[aria-expanded="true"]::after{content:'⌃'}
+      #abrechnung .billing-master-menu{background:#fff;border:1px solid var(--nic-border);border-radius:12px;padding:8px;margin-top:4px}
+      #abrechnung .billing-master-search{
+        display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;
+        min-block-size:var(--nic-field-height);padding:10px 40px 10px 12px;
+        border:1px solid var(--nic-border);border-radius:10px;
+        background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23596674' stroke-width='1.7' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='5.5'/%3E%3Cpath d='m15 15 4 4'/%3E%3C/svg%3E") right 12px center / 20px no-repeat;
+        appearance:none;-webkit-appearance:none;font:inherit;color:var(--nic-ink);text-align:start;
+      }
+      #abrechnung .billing-master-search:focus{border-color:var(--nic-green);outline:2px solid var(--nic-green);outline-offset:1px}
+      #abrechnung .billing-master-results{max-block-size:15rem;overflow:auto}
+      #abrechnung .billing-master-choice{display:block;width:100%;text-align:start;padding:8px 12px;overflow-wrap:anywhere}
+      #abrechnung .billing-master-choice small{display:block}
+      #abrechnung .billing-master-link{display:flex;justify-content:space-between;gap:12px;margin:0 0 12px}
+      #abrechnung .billing-master-link:not([data-value]),#abrechnung .billing-master-link[data-value=""]{display:none}
+      #abrechnung .billing-master-link::before{content:attr(data-label)}
+      #abrechnung .billing-master-link::after{content:attr(data-value);text-align:right}
+      @container (max-width:510px){#abrechnung .billing-master-group .billing-master-grid{grid-template-columns:minmax(0,1fr)}}
+      #abrechnung [data-panel="1"] > .billing-group{background:#fff}
+      #abrechnung [data-panel="1"] > .billing-group[open]{background:var(--nic-settlement-surface)}
       #abrechnung [data-panel="2"] .position-section-toggle[aria-expanded="true"]{background:var(--nic-settlement-surface)}
-      #abrechnung [data-panel="1"] .billing-group:not([open]) > summary,
+      #abrechnung [data-panel="1"] > .billing-group:not([open]) > summary,
       #abrechnung [data-panel="2"] .position-section-toggle[aria-expanded="false"]{background:#fff}
       #abrechnung [data-panel="2"] .position-table{border-spacing:0}
       #abrechnung [data-panel="2"] .position-table .group-row td{border-radius:12px}
@@ -8862,7 +9857,7 @@ ${form.elements.fromName.value}`;
       #abrechnung .wizard-panel[data-panel="1"] .field input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),
       #abrechnung .wizard-panel[data-panel="1"] .field select{
         box-sizing:border-box;height:var(--nic-field-height);min-height:var(--nic-field-height);padding:10px 12px;
-        font:inherit;line-height:1.5;min-width:0;
+        padding-inline-end:var(--nic-field-end-padding,12px);font:inherit;line-height:1.5;min-width:0;
       }
       select.field,.field select,.object-switcher select,select.review-input{
         appearance:none;-webkit-appearance:none;
@@ -8881,10 +9876,23 @@ ${form.elements.fromName.value}`;
       .btn.settlement-highlight{background:#f6c944;border-color:#e1b52b;color:#302600}
       .btn.settlement-highlight:enabled:hover{background:#edbd2f;filter:none}
       .import-assignment-dialog{width:min(760px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--nic-border);border-radius:12px;background:white;color:var(--nic-ink);padding:20px}
-      .settlement-mail-dialog .form-grid{grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+      .import-assignment-dialog.settlement-mail-dialog[open]{
+       box-sizing:border-box;display:flex;flex-direction:column;gap:8px;
+       width:min(760px,calc(100% - 16px));max-height:calc(100dvh - 16px);
+       padding:clamp(10px,2vw,20px);
+      }
+      .settlement-mail-dialog > h3,.settlement-mail-dialog .settlement-mail-preview-notice{margin:0}
+      .settlement-mail-dialog .form-grid{
+       --mail-focus-space:5px;
+       display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0;overflow:auto;
+       margin-inline:calc(-1 * var(--mail-focus-space));padding:var(--mail-focus-space);
+      }
+      .settlement-mail-dialog .form-grid > :not(.settlement-mail-message){flex:none}
+      .settlement-mail-dialog .field.settlement-mail-message{display:flex;flex-direction:column;min-height:4em}
+      .settlement-mail-dialog .settlement-mail-message textarea{min-height:0;resize:none;overflow:auto}
       .settlement-mail-dialog .field{display:grid;gap:6px;min-width:0;margin:0}
       .settlement-mail-dialog .field :is(input,select,textarea){box-sizing:border-box;width:100%;min-width:0;max-width:100%}
-      .settlement-mail-dialog textarea{display:block;width:100%;font:inherit;color:inherit;padding:10px 12px;border:1px solid var(--nic-border);border-radius:10px;resize:vertical}
+      .settlement-mail-dialog textarea{display:block;width:100%;font:inherit;color:inherit;padding:10px 12px;border:1px solid var(--nic-border);border-radius:10px}
       .settlement-mail-dialog .mail-verification-fields{display:grid;gap:12px;min-width:0;padding-block-start:12px;justify-items:start}
       .settlement-mail-dialog .mail-verification-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;min-width:0;width:100%}
       .settlement-mail-dialog [data-mail-connection]:not([hidden]){display:grid;gap:12px;min-width:0;justify-items:start}
@@ -8892,16 +9900,21 @@ ${form.elements.fromName.value}`;
       .settlement-mail-dialog :is([data-mail-verification-status],[data-mail-connection-status],[data-mail-standard-reply],[data-mail-attachment]){margin:0;overflow-wrap:anywhere}
       .settlement-mail-dialog [data-mail-verification-status]:empty{display:none}
       .settlement-mail-dialog .btn{box-sizing:border-box;min-height:var(--nic-field-height,46px);margin:0;max-width:100%;min-width:0;white-space:normal;text-align:center;hyphens:auto}
-      .import-assignment-dialog.settlement-mail-dialog .foot-actions{gap:12px}
+      .import-assignment-dialog.settlement-mail-dialog .foot-actions{
+       position:sticky;bottom:var(--mail-focus-space);gap:8px;background:white;margin:0
+      }
       .settlement-mail-dialog [hidden]{display:none!important}
       @media(max-width:700px) and (orientation:portrait),(max-width:950px) and (max-height:600px){
        .settlement-mail-dialog .mail-verification-row{grid-template-columns:minmax(0,1fr)}
        .settlement-mail-dialog .btn{width:100%;justify-content:center}
-       .import-assignment-dialog.settlement-mail-dialog .foot-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+       .import-assignment-dialog.settlement-mail-dialog .foot-actions{display:grid;grid-template-columns:minmax(0,1fr)}
       }
       .import-assignment-dialog::backdrop{background:rgba(15,23,42,.35)}
       .import-assignment-group{border-top:1px solid var(--nic-border);padding:16px 0;display:grid;gap:20px}
       .import-assignment-group [hidden]{display:none!important}
+      .import-log-section .entry-heading h3{width:100%}
+      .import-log-section .import-log-toggle{display:flex;width:100%;align-items:center;justify-content:space-between;font:inherit;text-align:start;text-decoration:none}
+      .import-log-section .import-log-toggle:hover{text-decoration:none}
       .import-log-section{margin-block:20px}.import-log-section h3{margin:0}.import-log-section [hidden]{display:none!important}.import-log-detail{padding:8px 0 12px}.import-log-detail p{overflow-wrap:anywhere}.import-log-entry .contact-delete{margin-inline-start:auto}
       .import-object-heading{display:grid;gap:4px}.import-object-heading h4,.import-object-heading p{margin:0}.import-assignment-dialog .import-object-heading h4{font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.4}
       .import-assignment-group label.field{font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.4}.import-assignment-group label.field :is(input,select){font-weight:400}
@@ -8909,8 +9922,6 @@ ${form.elements.fromName.value}`;
       .import-assignment-dialog [role=status]{color:var(--nic-red)}
 
 
-      #abrechnung .wizard-step.completed{position:relative;background:#e7f4eb;border-color:#a9cfb4;color:var(--nic-ink)}
-      .wizard-completion-mark{position:absolute;inset-block-start:4px;inset-inline-end:6px;font-style:normal;color:var(--nic-green)}
       .step-heading-actions .back-step:focus-visible{outline:2px solid var(--nic-green);outline-offset:2px}
       .wizard-panel .step-heading button[data-next],.wizard-panel .step-heading #showPreview{
         box-sizing:border-box;width:var(--nic-next-width);min-width:0;max-width:100%;flex:0 0 auto;
@@ -8969,12 +9980,12 @@ ${form.elements.fromName.value}`;
       .settlement-page-menu > summary{padding-inline:12px;gap:8px}
       .settlement-page-menu > ul{padding-block:4px;overflow-x:hidden}
       .settlement-page-menu li > button{padding-inline:12px;min-height:44px}
-      @media (max-width:700px) and (orientation:portrait){
+      @media (max-width:700px) and (orientation:portrait), (max-width:1023px) and (orientation:landscape){
         .shell > .tabs{display:none}
+        .settlement-page-menu{display:block;width:100%;margin:12px 0}
+      }
+      @media (max-width:700px) and (orientation:portrait){
         .settlement-section-menu{display:block}
-        .settlement-page-menu{margin:12px 0}
-        #abrechnung .wizard-steps{grid-template-columns:minmax(0,1fr)}
-        #abrechnung .wizard-step{width:100%;min-width:0;padding-inline-end:24px}
         #abrechnung .wizard-panel :is(.step-heading,.step-heading-actions,.actions,.foot-actions){width:100%}
         #abrechnung .step-heading-actions .back-step{text-align:start;padding-inline-start:0}
         #abrechnung .step-footer-actions{margin-block-start:16px}
@@ -9020,27 +10031,30 @@ ${form.elements.fromName.value}`;
         #abrechnung > .page-head > .actions{flex-basis:100%;gap:4px}
         :is(#kontakte,#objekte,#einheiten,#abrechnung) > .page-head > .actions > .btn{padding-inline:3px}
       }
+      #einheiten > .summary{grid-template-columns:repeat(3,minmax(0,1fr))}
+      #einheiten > .summary .metric{min-width:0;overflow-wrap:anywhere;hyphens:auto}
+      .unit-overview-column{display:grid;min-width:0;gap:12px}
+      .unit-overview-column > .object-switcher{margin:0;min-width:0}
+      .unit-overview-column #unitObjectSelect{display:none}
+      .unit-overview-column .unit-object-menu{display:block;width:100%;min-width:0}
+      .unit-object-menu > summary > span{min-width:0}
+      .unit-object-menu li > button{white-space:normal;overflow-wrap:anywhere;text-align:start}
       @media (max-width:700px) and (orientation:portrait){
-        #einheiten > .page-head > div:first-child{flex-basis:100%}
-        #einheiten > .page-head > .object-header-actions{
-          width:100%;flex:0 0 100%;flex-direction:column;align-items:stretch;margin-inline:0;
+        :is(#kontakte,#objekte,#einheiten) > .page-head{display:grid;grid-template-columns:minmax(0,1fr)}
+        :is(#kontakte,#objekte,#einheiten) > .page-head > .actions{
+          justify-self:start;justify-content:flex-start;margin-inline:0
         }
-        .object-header-actions .object-switcher{width:100%}
-        .object-header-actions #unitObjectSelect{display:none}
-        .unit-object-menu{width:100%;min-width:0}
-        .unit-object-menu > summary{font-weight:400}
-        #einheiten > .page-head > .actions > .btn{
-          width:100%;max-width:100%;flex:none;padding-inline:10px;
-          font-size:var(--nic-subtext-font-size,14px);white-space:normal;
-        }
+        #einheiten > .summary{gap:6px}
+        #einheiten > .summary .metric{padding-inline:8px}
       }
       .step-heading h3[tabindex="-1"]:focus{outline:none}
       .distribution-inner{border:0;border-radius:0;background:transparent;padding:0;width:100%;min-width:0;box-sizing:border-box}
       #timeDistribution{container-type:inline-size;width:100%;min-width:0}
+      #timeDistribution .distribution-add-tenant{color:var(--nic-ink);margin-block:8px;white-space:normal}
       #timeDistribution .direct-time-assignment{margin-block:16px 8px;width:100%}
       #timeDistribution .direct-time-hint{margin-block:0 16px}
       :is(.field,.object-switcher,.letter-template-fields,.archive-filter-fields) select,#timeDistribution select{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
-      #timeDistribution .direct-time-assignment select{display:block;margin-top:6px}
+      #timeDistribution .direct-time-assignment select{display:block;margin-top:8px;background-color:var(--nic-settlement-surface)}
       #timeDistribution .direct-time-hint{padding:0}
       .settlement-section-menu{max-width:100%;min-width:0}
       .settlement-section-menu > ul{box-sizing:border-box;width:100%}
@@ -9076,10 +10090,36 @@ ${form.elements.fromName.value}`;
       @container (min-width:760px){
         .distribution-summary td:first-child{overflow-wrap:normal}
       }
-      .distribution-summary + fieldset{margin-block-start:16px}
+      @media (orientation:landscape) and (max-width:1023px){
+         #timeDistribution .distribution-summary th:nth-child(3){width:40%}
+         #timeDistribution .distribution-summary :is(th,td):nth-child(5){display:none}
+         #timeDistribution .distribution-payment-editor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;min-width:0}
+         #timeDistribution .distribution-amount-field{display:block;grid-column:1/-1;min-width:0}
+         #timeDistribution .distribution-payment-editor.field input{width:100%;min-width:0;max-width:100%}
+         #timeDistribution .distribution-payment-editor .btn{width:100%;min-width:0;max-width:100%;height:var(--nic-field-height);min-height:var(--nic-field-height);padding-inline:3px;font-size:var(--nic-subtext-font-size,14px)}
+       }
+       .distribution-summary + fieldset{margin-block-start:16px}
+       #timeDistribution .distribution-pano-attachment{display:none}
+       @media (orientation:landscape) and (max-width:1023px){#timeDistribution .distribution-pano-attachment{display:inline-flex}}
       @container (max-width:520px){
         .distribution-summary th,.distribution-summary td{padding-inline:3px}
       }
+      .assistant-progress,.assistant-overview{min-width:0;max-width:100%;margin-block:0 12px;hyphens:auto;overflow-wrap:break-word;word-break:normal}
+      .assistant-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+      .assistant-summary-row{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;text-align:left;background:none;border:0;border-bottom:1px solid var(--nic-border);padding:8px 0;font:inherit;color:inherit;min-width:0}
+      .assistant-summary-row>span:first-child{min-width:0;flex:1}.assistant-summary-row strong,.assistant-summary-row>span:first-child>span{display:block}.assistant-summary-row>span:first-child>span{font-size:var(--nic-subtext-font-size,14px)}
+      .assistant-ok{color:var(--nic-green)}.assistant-open{color:var(--nic-red);font-weight:700}.assistant-filtered{display:none!important}
+      .assistant-pair>.btn{width:100%;min-width:0;min-height:var(--nic-field-height,46px);height:auto;white-space:normal;hyphens:auto;overflow-wrap:break-word}
+      .assistant-preview-tile{display:grid;grid-template-rows:28px auto auto;justify-items:center;align-content:center;gap:3px;padding:12px 4px;line-height:1.35}.assistant-preview-tile svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.6}.assistant-preview-tile span{display:block;text-align:center}
+      .assistant-finish[hidden]{display:none}.assistant-finish .field select{width:100%;min-width:0}
+      @media (min-width:701px) and (orientation:portrait), (min-width:1024px) and (orientation:landscape){
+        #settlementArchive{margin:0;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent}
+        .assistant-finish{margin-block:0 44px}
+        .assistant-finish > :is(.assistant-finish-progress,.assistant-finish-return){display:none}
+        #settlementArchive .assistant-finish > h3{margin:0 0 3px;color:var(--nic-ink);font-size:var(--nic-h2-font-size,22px);line-height:1.25}
+      }
+      #abrechnung .assistant-overview .mini:empty,#assistantDistributionStatus:empty{display:none}
+      @media(max-width:700px) and (orientation:portrait){.assistant-overview,.assistant-progress{padding-inline:0;width:100%;box-sizing:border-box}.assistant-pair{gap:6px}.assistant-summary-row{padding-inline:0}}
       .wizard-intro{margin:0 0 16px;font-family:var(--nic-body-font-family,var(--nic-font));font-size:var(--nic-body-font-size,16px);line-height:1.5;hyphens:auto}
       #abrechnung .wizard-panel .step-heading{margin-block-end:calc(12px + 1.5 * var(--nic-body-font-size,16px))}
       #abrechnung .wizard-panel .wizard-intro{padding-block-end:3em}
@@ -9098,8 +10138,8 @@ ${form.elements.fromName.value}`;
       #abrechnung :is(.billing-group > summary,.position-section-toggle){font-family:var(--nic-body-font-family,var(--nic-font));font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.5;color:var(--nic-ink)}
       #abrechnung .position-table .group-row td{font-weight:700;color:var(--nic-ink)}
       #abrechnung .position-table thead th{text-align:left}
-      #uploadSelection{margin:0 0 16px;font-size:var(--nic-body-font-size,16px);line-height:1.5}
-      #uploadSelection:empty{display:none}
+      #uploadSelection{margin:0 0 16px;font-size:var(--nic-body-font-size,16px);line-height:1.5;height:3em;box-sizing:content-box;overflow-y:auto;overflow-wrap:anywhere;align-self:start;scrollbar-width:thin}
+      #uploadSelection:empty{display:block}
       #tenantDetails{margin-block-start:16px}
       #tenantDetails .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
       #tenantDetails .field,#tenantDetails .field input{min-width:0}
@@ -9146,7 +10186,6 @@ ${form.elements.fromName.value}`;
         #timeDistribution .distribution-payment-editor{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
         #timeDistribution .distribution-payment-editor.field input{width:100%;min-width:0;max-width:100%;height:var(--nic-field-height);min-height:var(--nic-field-height);padding-inline-end:30px}
         #timeDistribution .distribution-payment-editor .btn{width:8em;min-height:var(--nic-field-height);height:var(--nic-field-height);padding-inline:10px;font-size:var(--nic-subtext-font-size,14px);white-space:nowrap}
-        #timeDistribution .distribution-payment-editor .input-with-unit{min-width:0}
         #timeDistribution .distribution-payment-message:has(span:not(:empty)){display:block;padding:0 0 12px}
         #timeDistribution .distribution-payment-message td:empty{display:none}
         #timeDistribution .distribution-summary tr:has(+ .distribution-payment-message span:not(:empty)) td{padding-block:0}
@@ -9165,6 +10204,88 @@ ${form.elements.fromName.value}`;
           min-height:var(--nic-field-height);height:auto;white-space:normal;
         }
       }
+
+      /* Distribute the visible area navigation over the entire shell, without changing its mobile dropdown. */
+      .shell > .tabs{box-sizing:border-box;width:100%;justify-content:space-between;gap:8px;padding-inline:8px}
+      .shell > .tabs > .tab{flex:1 1 auto;min-width:0;min-height:44px;padding:8px 6px;white-space:normal;line-height:1.25}
+      .shell > .tabs > .tab .settlement-menu-label{white-space:normal;overflow-wrap:break-word}
+      /* Intake actions must size to their labels rather than a fixed character width. */
+      #abrechnung .wizard-panel[data-panel="0"] .actions{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;min-width:0;width:100%;box-sizing:border-box}
+      #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual){
+        box-sizing:border-box;flex:0 1 220px;width:220px;min-width:0;max-width:100%;
+        height:auto;min-height:max(44px,var(--nic-field-height));padding:10px 14px;white-space:normal;line-height:1.25;margin:0;
+      }
+      #abrechnung .intake-button-label{display:flex;justify-content:center;align-items:center;gap:8px;width:auto;max-width:100%;min-width:0;white-space:normal;text-align:center}
+      #abrechnung .intake-button-label > span:first-child{flex:none}
+      #abrechnung .intake-button-label > span:last-child{min-width:0;overflow-wrap:break-word}
+      @container (max-width:480px){
+        #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual){flex:1 0 100%;width:100%}
+      }
+
+      /* Same action dimensions for all area headers and wizard forward buttons. */
+      :host{--nic-primary-action-width: max(300px,19rem);--nic-primary-action-height:46px;--nic-primary-action-font:14px}
+      :is(#kontakte,#objekte,#einheiten,#abrechnung) > .page-head > .actions{
+        display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;min-width:0;max-width:100%;
+      }
+      #abrechnung > .page-head > .actions{flex:0 1 auto}
+      :is(#kontakte,#objekte,#einheiten,#abrechnung) > .page-head > .actions > .btn,
+      #abrechnung .wizard-panel .step-heading :is(button[data-next],#showPreview),
+      #abrechnung .wizard-panel .step-footer-actions > :is(button[data-next],#showPreview){
+        box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;
+        flex:0 0 auto;width:min(100%,var(--nic-primary-action-width));max-width:100%;min-width:0;
+        height:var(--nic-primary-action-height);min-height:var(--nic-primary-action-height);
+        padding:8px 12px;font-size:var(--nic-primary-action-font);line-height:1.2;
+        white-space:nowrap;hyphens:none;overflow-wrap:normal;word-break:normal;text-align:center;
+      }
+      #abrechnung .wizard-panel .step-heading :is(button[data-next],#showPreview){margin-inline-start:auto}
+      #abrechnung [data-panel="1"] .billing-master-group[open] > summary{margin-block-end:12px}
+      #abrechnung [data-panel="1"] .billing-master-group .input-with-unit{--nic-field-end-padding:calc(4ch + 24px)}
+      #abrechnung [data-panel="1"] :is(.wizard-intro,#billingMasterStatus,.billing-master-group p,.billing-master-field-error){
+        -webkit-hyphens:auto;hyphens:auto;word-break:normal;overflow-wrap:break-word;text-align:start;
+      }
+      @media(min-width:390px){
+        #abrechnung [data-panel="1"] :is(.wizard-intro,#billingMasterStatus,.billing-master-group p:not(.billing-master-link)){
+          text-align:justify;
+        }
+      }
+      #abrechnung [data-panel="1"] .billing-master-navigation{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}
+      #abrechnung [data-panel="1"] .billing-master-navigation [data-next]{flex:1}
+      #abrechnung [data-panel="1"] .billing-master-field-error{color:var(--nic-red);display:block}
+      #vorlagen .letter-formatting:not(.letter-outcome-formatting){min-width:0;gap:6px;align-items:center}
+      #vorlagen .letter-formatting:not(.letter-outcome-formatting) > select{flex:0 1 auto;min-width:0;width:auto;max-width:100%}
+      #vorlagen .letter-formatting:not(.letter-outcome-formatting) > button{flex:0 0 34px;width:34px;min-width:34px}
+      #vorlagen .letter-color-and-block{display:flex;align-items:center;flex:1 1 200px;gap:6px;min-width:0;max-width:100%}
+      #vorlagen .letter-color-and-block > input[type="color"]{flex:0 0 44px;width:44px;min-width:44px;box-sizing:border-box}
+      #vorlagen .letter-color-and-block > .letter-insert-outcome{flex:1 1 0;width:0;min-width:0;max-width:100%;box-sizing:border-box}
+      @media (max-width:700px) and (orientation:portrait){
+        :is(#kontakte,#objekte,#einheiten,#abrechnung) > .page-head > .actions{width:100%;flex-basis:100%}
+        :is(#kontakte,#objekte,#einheiten,#abrechnung) > .page-head > .actions > .btn,
+        #abrechnung .wizard-panel .step-heading :is(button[data-next],#showPreview),
+        #abrechnung .wizard-panel .step-footer-actions > :is(button[data-next],#showPreview){
+          width:100%;max-width:100%;padding-inline:6px;font-size:clamp(11px,3.5vw,14px);
+        }
+        #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual){font-size:clamp(11px,3.5vw,14px)}
+      }
+      @media (min-width:701px) and (orientation:portrait), (min-width:1024px) and (orientation:landscape){
+        #abrechnung .wizard-panel > .step-heading{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px}
+        #abrechnung .step-heading > h3{grid-column:1/-1;width:100%;margin:0;text-align:start}
+        #abrechnung .step-heading > .step-heading-actions{
+          grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:12px;width:100%;margin:0
+        }
+        #abrechnung .step-heading > [data-next],
+        #abrechnung .step-heading > .step-heading-actions > :is(.back-step,[data-next],#showPreview){
+          box-sizing:border-box;display:flex;align-items:center;width:min(100%,var(--nic-primary-action-width));
+          min-width:0;max-width:100%;min-height:var(--nic-primary-action-height);height:auto;padding:8px 10px;margin:0;
+          font-size:var(--nic-primary-action-font);line-height:1.25;white-space:normal;overflow-wrap:anywhere;hyphens:auto
+        }
+        #abrechnung .step-heading > .step-heading-actions > .back-step{grid-column:1;justify-self:start;justify-content:flex-start;padding-inline-start:0;text-align:start}
+        #abrechnung .step-heading :is([data-next],#showPreview){grid-column:2;justify-self:end;justify-content:center;text-align:center;align-self:stretch}
+      }
+      :is(#kontakte,#objekte,#einheiten) > .page-head > .actions{flex:none;width:204px;max-width:100%}
+      :is(#kontakte,#objekte,#einheiten) > .page-head > .actions > .btn{
+        width:100%;padding-inline:8px;font-size:var(--nic-subtext-font-size,14px)
+      }
+
     `;
 
     if (!document.getElementById('settlement-print-style')) {
@@ -9190,10 +10311,13 @@ ${form.elements.fromName.value}`;
       landing.searchParams.delete('modus');
       history.replaceState(history.state, '', landing.href);
       prepareLanding(host);
-      const notice = document.createElement('p');
-      notice.setAttribute('role','alert');
-      notice.textContent = 'Die Nebenkostenabrechnung konnte nicht geöffnet werden. Bitte versuche es erneut.';
-      host.append(notice);
+      if (!host.querySelector('[data-settlement-start-error]')) {
+        const notice = document.createElement('p');
+        notice.dataset.settlementStartError = '';
+        notice.setAttribute('role','alert');
+        notice.textContent = 'Die Nebenkostenabrechnung konnte nicht geöffnet werden. Bitte versuche es erneut.';
+        host.append(notice);
+      }
       return;
     }
     savedWorkspace = workspace;
@@ -9210,9 +10334,12 @@ ${form.elements.fromName.value}`;
     if (mode === 'manuell' && settlementAccess('manual')==='all') {
       const layoutReady = window.NICInitialLayout?.ready;
       startManual(!layoutReady);
-      // The shared shell is hidden until its settings and layout have been applied.
+      // After layout readiness, focus the existing step without restarting the flow.
       layoutReady?.then(() => {
-        if (workspace.isConnected && document.activeElement === document.body) startManual();
+        if (workspace.isConnected && document.activeElement === document.body && root.querySelector('[data-panel="1"].active')) {
+          const heading=root.querySelector('[data-panel="1"] .step-heading h3');
+          heading?.focus({preventScroll:true});heading?.scrollIntoView({block:'center'});
+        }
       });
     }
   }

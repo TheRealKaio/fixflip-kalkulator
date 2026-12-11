@@ -404,7 +404,14 @@ const assert=require('node:assert/strict');
    }
    assert(await page.locator('.nic-tile-active').evaluate(el=>getComputedStyle(el).borderWidth==='2px'),'Active border is shared, including finance');
    assert(await page.locator('.deal-type-option').evaluateAll(els=>els.every(el=>Math.abs(el.getBoundingClientRect().height-els[0].getBoundingClientRect().height)<1)),'All five tile heights must be identical');
-   assert(await page.locator('.nic-brand-bar').evaluate(bar=>[...bar.children].every(el=>{const r=el.getBoundingClientRect(),b=bar.getBoundingClientRect();return r.left>=b.left-1&&r.right<=b.right+1})), 'Brand bar content must stay inside its width');
+   assert(await page.locator('.nic-brand-bar').evaluate(bar=>{
+    const bounds=bar.getBoundingClientRect();
+    const rendered=[...bar.children].filter(element=>element.getClientRects().length);
+    return rendered.length>0&&rendered.every(element=>{
+     const rect=element.getBoundingClientRect();
+     return rect.left>=bounds.left-1&&rect.right<=bounds.right+1;
+    });
+   }), 'Rendered brand bar content must stay inside its width');
    const shell=await page.evaluate(()=>{
     const box=e=>{const r=e.getBoundingClientRect();return [r.x,r.width,r.height].map(v=>Math.round(v));};
     return {header:box(document.querySelector('.hero')),menu:box(document.querySelector('.deal-type-row')),tiles:[...document.querySelectorAll('.deal-type-option')].map(box)};

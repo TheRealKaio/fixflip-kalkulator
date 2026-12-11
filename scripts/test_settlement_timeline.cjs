@@ -19,7 +19,8 @@ const section = (start, end) => {
 
 vm.runInContext([
   section('    const gtzMonths=', '    function billingUnitRecord'),
-  section('    function billingTimeline()', '    function segmentLabel'),
+  section('    function vacancyKey()', '    function segmentLabel'),
+  section('    function validBillingPeriod()', '    function checkWizardInputs('),
   section('    const overlaps=', '    function currentLease'),
   section('    function allocateTimelineAmount', '    function yearlyPositions'),
 ].join('\n'), context);
@@ -30,6 +31,10 @@ const timeline = () => JSON.parse(JSON.stringify(vm.runInContext(
   context,
 )));
 assert.equal(timeline(), null);
+vm.runInContext('confirmedVacancy=vacancyKey()',context);
+assert.deepEqual(timeline(),[['2024-01-01','2024-12-31',null]]);
+fields.wizardTo.value='2024-12-30';assert.equal(timeline(),null);
+fields.wizardTo.value='2024-12-31';vm.runInContext('confirmedVacancy=""',context);
 leases.push(lease('A', '2023-01-01'));
 assert.deepEqual(timeline(), [['2024-01-01', '2024-12-31', 'A']]);
 leases[0].end = '2024-02-29';
@@ -53,6 +58,28 @@ assert.deepEqual(Array.from(vm.runInContext('allocateTimelineAmount(-100, [1, 1,
 assert.equal(vm.runInContext('dateDay("2024-03-01") - dateDay("2024-02-28")', context), 2);
 assert.ok(Math.abs(vm.runInContext('gtzWeight(dateDay("2024-01-01"), dateDay("2024-12-31"))', context) - 1000) < 1e-8);
 console.log('Mietzeiträume, Leerstand, Schaltjahr, Überschneidung, Gradtagsgewicht und Cent-Verteilung geprüft.');
+
+const periodFields = Object.fromEntries(
+  ['wizardYear', 'wizardFrom', 'wizardTo', 'tenantFrom', 'tenantTo']
+    .map(id => [id, {value: '', dataset: {}}]),
+);
+const periodContext = vm.createContext({byId: id => periodFields[id]});
+vm.runInContext(section('    function syncBillingPeriodFields()', "    root.getElementById('wizardYear')"), periodContext);
+const setBillingYear = year => {
+  periodFields.wizardYear.value = year;
+  vm.runInContext('syncBillingPeriodFields()', periodContext);
+};
+setBillingYear('2025');
+assert.equal(periodFields.wizardFrom.value, '2025-01-01');
+assert.equal(periodFields.wizardTo.value, '2025-12-31');
+periodFields.wizardFrom.value = '2025-04-01';
+periodFields.wizardFrom.dataset.userEdited = 'true';
+setBillingYear('202');
+assert.equal(periodFields.wizardFrom.value, '2025-04-01');
+assert.equal(periodFields.wizardTo.value, '');
+setBillingYear('2025');
+assert.equal(periodFields.wizardFrom.value, '2025-04-01');
+assert.equal(periodFields.wizardTo.value, '2025-12-31');
 
 vm.runInContext(section('    function pdfTextLines', '    let ocrRunning'), context);
 vm.runInContext(section('    function parseCsv', '    const importFile='), context);
@@ -92,6 +119,21 @@ assert.equal(vm.runInContext('parseCsv("Wohnung,Betrag\\n1,\\"123,45\\"")[1][1]'
 assert.equal(vm.runInContext('parseCsv("Wohnung\\tBetrag\\n1\\t123,45")[1][1]', context), '123,45');
 assert.equal(vm.runInContext('importDate("29.02.2024")', context), '2024-02-29');
 assert.equal(vm.runInContext('importDate("29.02.2025")', context), '');
+periodContext.importDate=value=>vm.runInContext('importDate('+JSON.stringify(value)+')',context);
+vm.runInContext(section('    function applyOcrBillingPeriod(', '    function normalizeWegReversedRows('),periodContext);
+const applyRecognizedPeriod=text=>vm.runInContext('applyOcrBillingPeriod('+JSON.stringify(text)+')',periodContext);
+delete periodFields.wizardFrom.dataset.userEdited;
+periodFields.wizardYear.value='';
+periodFields.wizardFrom.value='';
+periodFields.wizardTo.value='';
+assert.equal(applyRecognizedPeriod('Abrechnungsjahr: 2025\nAbrechnungszeitraum: 01.04.2025 bis 31.03.2026'), '');
+assert.equal(periodFields.wizardYear.value,'2025');
+assert.equal(periodFields.wizardFrom.value,'2025-04-01');
+assert.equal(periodFields.wizardTo.value,'2026-03-31');
+assert.match(applyRecognizedPeriod('Abrechnungsperiode: 01.01.2025 – 31.12.2025'),/weicht/);
+assert.equal(periodFields.wizardTo.value,'2026-03-31');
+assert.match(applyRecognizedPeriod('Abrechnungszeitraum: 01.01.2025 – 31.12.2025\nAbrechnungsperiode: 01.01.2024 – 31.12.2024'),/Mehrere/);
+
 assert.equal(vm.runInContext('importNumber("1.234,56 €")', context), '1234.56');
 assert.equal(vm.runInContext('importNumber("1.234", "xlsx")', context), '1.234');
 assert.equal(vm.runInContext('allocateTimelineAmount(100, [0, 0])', context), null);
@@ -106,12 +148,41 @@ assert.equal(advances(rates,'2024-01-01','2024-11-30'),275000);
 assert.equal(advances(rates,'2024-12-01','2024-12-31'),25000);
 assert.equal(advances(rates,'2024-02-15','2024-02-29'),12931);
 assert.equal(advances([...rates,{validFrom:'2024-07-01',operatingCosts:'200',heatingCosts:'100'}],'2024-01-01','2024-12-31'),330000);
-assert.equal(advances([], '2024-01-01','2024-01-31'),null);
+assert.equal(advances([], '2024-01-01','2024-01-31'),0);
+assert.equal(vm.runInContext('scheduledAdvanceCents(null,dateDay("2024-01-01"),dateDay("2024-01-31"))',context),0);
+assert.equal(advances([{validFrom:'2024-07-01',operatingCosts:'150',heatingCosts:'100'}],'2024-01-01','2024-12-31'),150000);
+assert.equal(advances([{validFrom:'2024-01-01',heatingCosts:'100'}],'2024-01-01','2024-01-31'),10000);
+assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'',heatingCosts:''}],'2024-01-01','2024-01-31'),0);
+assert.equal(advances(rates,'2024-02-01','2024-01-31'),null);
+assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'invalid'}],'2024-01-01','2024-01-31'),null);
 assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'0',heatingCosts:'0'}],'2024-01-01','2024-01-31'),0);
 assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'150',heatingCosts:''}],'2024-01-01','2024-01-31'),15000);
 assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'150'}],'2024-01-01','2024-01-31'),15000);
 assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'150',heatingCosts:'-1'}],'2024-01-01','2024-01-31'),null);
 console.log('Vorauszahlungen: Volljahr, Mieterwechsel, Teilmonat im Schaltjahr, Anpassung, Nullbetrag und fehlende Werte geprüft.');
+{
+ const amountPatternLine=source.match(/^    const amountPattern = .*;$/m);
+ assert.ok(amountPatternLine);
+ const paymentContext=vm.createContext({byId:id=>fields[id],settlementPayments:{},lease:{id:'payment-test',periods:rates}});
+ vm.runInContext([
+  section('    const gtzMonths=', '    function billingUnitRecord'),
+  amountPatternLine[0],
+  section('    function cents(value)', '    const balanceBlocks'),
+  section('    function settlementPaymentKey(', '    function timelineCosts(')
+ ].join('\n'),paymentContext);
+ const paid=()=>vm.runInContext('advanceCents(lease,dateDay("2024-01-01"),dateDay("2024-12-31"))',paymentContext);
+ assert.equal(paid(),300000);
+ vm.runInContext('settlementPayments[settlementPaymentKey(lease)]="123,45"',paymentContext);
+ assert.equal(paid(),12345);
+ vm.runInContext('settlementPayments=JSON.parse(JSON.stringify(settlementPayments))',paymentContext);
+ assert.equal(paid(),12345);
+ vm.runInContext('settlementPayments[settlementPaymentKey(lease)]="0,00"',paymentContext);
+ assert.equal(paid(),0);
+ vm.runInContext('settlementPayments[settlementPaymentKey(lease)]=""',paymentContext);
+ assert.equal(paid(),300000);
+ console.log('Manuelle Vorauszahlungen, Null-Überschreibung, serialisierte Speicherung und Rückkehr zum Vorschlag geprüft.');
+}
+
 
  // Re-saving an existing change must never create a second successor or lose its history.
  vm.runInContext(section('    function prepareLeaseChange(', '    leaseEditor.append(leaseStatus)'), context);
@@ -235,6 +306,12 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  assert.deepEqual(Array.from(split({hyphenateSync:correct},word)),['Gesamt','kosten']);
  assert.deepEqual(Array.from(split({default:{hyphenateSync:correct}},word)),['Gesamt','kosten']);
  console.log('German hyphenation: named/default exports, missing library and invalid results safely handled.');
+ const wrap=vm.runInNewContext(section('  function germanSyllables(', '  const pdfMm')+';wrapGermanPdfText');
+ const fits=value=>value.length<=21;
+ assert.deepEqual(Array.from(wrap('Warmwasseraufbereitung',fits,null)),['Warmwasseraufberei-','tung']);
+ assert.deepEqual(Array.from(wrap('Heizung Entlüftung',value=>value.length<=10,{hyphenateSync:word=>word==='Entlüftung'?'Ent\u00adlüf\u00adtung':word})),['Heizung','Entlüftung']);
+ assert.deepEqual(Array.from(wrap('Abrechnung',value=>value.length<=10,{hyphenateSync:()=> 'Abrechnun\u00adg'})),['Abrechnung']);
+ assert.deepEqual(Array.from(wrap('Leerstand\n\nEigentümer',fits,null)),['Leerstand','','Eigentümer']);
 }
 
 // Confirm reset before clearing visible fields; restore draft/payment state on failure.

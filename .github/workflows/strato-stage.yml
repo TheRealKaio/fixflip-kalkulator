@@ -6,6 +6,10 @@ on:
     paths:
       - assets/nebenkostenabrechnung.js
       - scripts/verify_settlement_browser.cjs
+      - scripts/verify_settlement_master_data.cjs
+      - scripts/clear_calculator_input_hints.py
+      - scripts/verify_original_browser.cjs
+      - scripts/verify_unified_navigation.cjs
       - scripts/build_paddle_runtime.mjs
       - scripts/strato_stage.py
       - scripts/strato_activate.py
@@ -13,6 +17,7 @@ on:
       - scripts/test_strato_activate.py
       - scripts/verify_real_ocr_browser.cjs
       - .github/actions/build-site/action.yml
+      - assets/stable-header.js
       - scripts/verify_desktop_density.cjs
       - assets/immocheck-brand-theme.css
       - assets/admin.css
