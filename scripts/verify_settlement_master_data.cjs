@@ -11,6 +11,16 @@ const path=require('node:path');
  page.on('pageerror',e=>errors.push(e.message));
  const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
  await page.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+ // WebKit returns no associated labels before the workspace is attached.
+ await page.addInitScript(()=>{
+  for(const type of [HTMLInputElement,HTMLSelectElement]){
+   const nativeLabels=Object.getOwnPropertyDescriptor(type.prototype,'labels');
+   Object.defineProperty(type.prototype,'labels',{
+    ...nativeLabels,
+    get(){return this.isConnected?nativeLabels.get.call(this):[];},
+   });
+  }
+ });
  await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  const groups=page.locator('.billing-master-group');
  const open=()=>groups.filter({has:page.locator('summary')}).evaluateAll(nodes=>nodes.filter(n=>n.open).map(n=>n.querySelector('summary').innerText));

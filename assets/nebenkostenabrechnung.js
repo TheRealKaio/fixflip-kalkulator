@@ -1452,6 +1452,8 @@ Mit freundlichen Grüßen
     });
 
     const byId = id => root.getElementById(id);
+    // WebKit exposes no associated labels while this shadow root is detached.
+    const fieldLabel = id => root.querySelector('label[for="'+CSS.escape(id)+'"]');
     
     function flagReviewField(input) {
      const slot=input.closest('td')?.querySelector('.review-confirmation-slot');
@@ -1751,7 +1753,7 @@ Mit freundlichen Grüßen
      dialog.setAttribute('aria-label','Erkannte Stammdaten zuordnen');
      const title=makeImportEl('h3','Erkannte Stammdaten zuordnen');
      const intro=makeImportEl('p',ocrImportAudit?.reviewRequired?'Belegimport abgeschlossen. Einige Angaben sollten anhand des Originalbelegs geprüft werden. Markierte Felder bleiben sichtbar; weitere fachliche Bestätigungen sind nicht erforderlich. Bestehende Stammdaten bleiben unverändert.':'Belegimport abgeschlossen. Bitte bestätige Objekt und Wohnung einmalig. Bestehende Stammdaten bleiben unverändert.');
-     const detected=makeImportEl('p',Object.entries(context.fields||{}).map(([id,value])=>(byId(id)?.labels?.[0]?.textContent||byId(id)?.getAttribute('aria-label')||({objectName:'Objekt',reviewUnit:'Wohnung',objectStreet:'Straße',objectPostal:'PLZ',objectCity:'Ort',billingObjectArea:'Objektfläche',billingUnitArea:'Wohnfläche',billingObjectUnits:'Einheiten',billingObjectShare:'Gesamtanteile',billingUnitShare:'Eigentumsanteil',billingBuildYear:'Baujahr'}[id]||id))+': '+value).join(' · '),'muted');
+     const detected=makeImportEl('p',Object.entries(context.fields||{}).map(([id,value])=>(fieldLabel(id)?.textContent||byId(id)?.getAttribute('aria-label')||({objectName:'Objekt',reviewUnit:'Wohnung',objectStreet:'Straße',objectPostal:'PLZ',objectCity:'Ort',billingObjectArea:'Objektfläche',billingUnitArea:'Wohnfläche',billingObjectUnits:'Einheiten',billingObjectShare:'Gesamtanteile',billingUnitShare:'Eigentumsanteil',billingBuildYear:'Baujahr'}[id]||id))+': '+value).join(' · '),'muted');
      const objectSelect=document.createElement('select'),unitSelect=document.createElement('select');
      objectSelect.id='ocrMasterObject';unitSelect.id='ocrMasterUnit';
      objectSelect.setAttribute('aria-label','Objekt');unitSelect.setAttribute('aria-label','Wohnung / Einheit');
@@ -5050,7 +5052,8 @@ ${form.elements.fromName.value}`;
      if(detach) wrapper.append(detach);
      select.before(wrapper);
      select.hidden = true;
-     if (select.labels?.length) for (const label of select.labels) label.hidden = true;
+     const label = fieldLabel(id);
+     if (label) label.hidden = true;
      masterPickers.set(id, {refresh, focus: () => (trigger.hidden ? add : trigger)?.focus()});
      refresh();
     }
@@ -5231,7 +5234,7 @@ ${form.elements.fromName.value}`;
     const dateGrid=byId('tenantFrom').closest('.form-grid');
     dateGrid.previousElementSibling.remove();
     for (const [id,label] of [['tenantFrom','Mietbeginn'],['tenantTo','Mietende (optional)']]) {
-     byId(id).labels[0].textContent=label;
+     fieldLabel(id).textContent=label;
      unitGrid.append(byId(id).closest('.field'));
     }
     dateGrid.remove();
@@ -5256,7 +5259,7 @@ ${form.elements.fromName.value}`;
      row.replaceWith(...fields);
     }
     objectGrid.before(ownerLink);
-    for(const [id,label] of [['billingObjectArea','Objektfläche gesamt'],['billingUnitObjectArea','Objektfläche der Einheit']]) byId(id).labels[0].textContent=label;
+    for(const [id,label] of [['billingObjectArea','Objektfläche gesamt'],['billingUnitObjectArea','Objektfläche der Einheit']]) fieldLabel(id).textContent=label;
     const masterDateDisplay = new Map();
     function syncMasterDateDisplays() {
      for (const [id, input] of masterDateDisplay) {
@@ -5276,7 +5279,7 @@ ${form.elements.fromName.value}`;
      display.inputMode = 'numeric';
      display.placeholder = id==='tenantTo'?'Optional':'TT.MM.JJJJ';
      display.autocomplete = 'off';
-     canonicalDate.labels[0].htmlFor = display.id;
+     fieldLabel(id).htmlFor = display.id;
      canonicalDate.hidden = true;
      canonicalDate.after(display);
      masterDateDisplay.set(id, display);
@@ -9938,10 +9941,13 @@ ${form.elements.fromName.value}`;
       landing.searchParams.delete('modus');
       history.replaceState(history.state, '', landing.href);
       prepareLanding(host);
-      const notice = document.createElement('p');
-      notice.setAttribute('role','alert');
-      notice.textContent = 'Die Nebenkostenabrechnung konnte nicht geöffnet werden. Bitte versuche es erneut.';
-      host.append(notice);
+      if (!host.querySelector('[data-settlement-start-error]')) {
+        const notice = document.createElement('p');
+        notice.dataset.settlementStartError = '';
+        notice.setAttribute('role','alert');
+        notice.textContent = 'Die Nebenkostenabrechnung konnte nicht geöffnet werden. Bitte versuche es erneut.';
+        host.append(notice);
+      }
       return;
     }
     savedWorkspace = workspace;
