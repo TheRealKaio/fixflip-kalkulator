@@ -2066,7 +2066,7 @@ try{
  assert.match(await distribution.textContent(),/Erster Mieter/);
  assert.match(await distribution.textContent(),/Leerstand/);
  await addTenant.click();
- await picker.getByRole('button',{name:'Neue Adresse und Mietverhältnis erfassen',exact:true}).click();
+ await picker.getByRole('button',{name:'Neues Mietverhältnis erfassen',exact:true}).click();
  await newUnitPage.locator('#settlementContactField2').fill('Zweiter Mieter');
  await newUnitPage.locator('#settlementContactField5').fill('Musterstraße 1');
  await newUnitPage.locator('#tenantStart').fill('2025-03-01');

@@ -5044,7 +5044,6 @@ ${form.elements.fromName.value}`;
       delete field.dataset.leaseUnit;
       masterDateDisplay.get(id).setCustomValidity('');
      }
-     
     }
     function renderBillingContacts() {
      const timeline = billingTimeline();
@@ -5058,7 +5057,7 @@ ${form.elements.fromName.value}`;
       for(const id of ['tenantFrom','tenantTo'])masterDateDisplay.get(id).setCustomValidity('');
       byId('tenantFrom').dataset.leaseId = segment?.lease.id || '';
       byId('tenantFrom').dataset.leaseUnit = billingUnitRecord()?.id || '';
-           }
+     }
      ownerLink?.setAttribute('data-value',contactName(contacts[byId('billingLandlord').value]));
      tenantLink?.setAttribute('data-value',contactName(contacts[byId('tenantContact').value]));
      objectLink?.setAttribute('data-value',byId('objectName').value);
@@ -10050,7 +10049,6 @@ ${form.elements.fromName.value}`;
         #timeDistribution .distribution-payment-editor{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
         #timeDistribution .distribution-payment-editor.field input{width:100%;min-width:0;max-width:100%;height:var(--nic-field-height);min-height:var(--nic-field-height);padding-inline-end:30px}
         #timeDistribution .distribution-payment-editor .btn{width:8em;min-height:var(--nic-field-height);height:var(--nic-field-height);padding-inline:10px;font-size:var(--nic-subtext-font-size,14px);white-space:nowrap}
-        #timeDistribution .distribution-payment-editor .input-with-unit{min-width:0}
         #timeDistribution .distribution-payment-message:has(span:not(:empty)){display:block;padding:0 0 12px}
         #timeDistribution .distribution-payment-message td:empty{display:none}
         #timeDistribution .distribution-summary tr:has(+ .distribution-payment-message span:not(:empty)) td{padding-block:0}
@@ -10105,7 +10103,6 @@ ${form.elements.fromName.value}`;
       #abrechnung .wizard-panel .step-heading :is(button[data-next],#showPreview){margin-inline-start:auto}
       #abrechnung [data-panel="1"] .billing-master-group[open] > summary{margin-block-end:12px}
       #abrechnung [data-panel="1"] .billing-master-group .input-with-unit{--nic-field-end-padding:calc(4ch + 24px)}
-      #abrechnung [data-panel="1"] .billing-master-group .input-with-unit[data-unit="€/mtl."]{--nic-field-end-padding:calc(7ch + 24px)}
       #abrechnung [data-panel="1"] :is(.wizard-intro,#billingMasterStatus,.billing-master-group p,.billing-master-field-error){
         -webkit-hyphens:auto;hyphens:auto;word-break:normal;overflow-wrap:break-word;text-align:start;
       }

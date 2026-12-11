@@ -105,8 +105,8 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   unterjährigem Mietbeginn verwendet die Verteilung die gespeicherten
   Mietzeiträume sowie die vorhandenen Regeln für unvermietete Tage.
   Unter der Zeittabelle in „Vorauszahlungen“ führt ein schwarzer Textlink
-  zu einem vorhandenen Mieterkontakt oder zur Erfassung von Anschrift und
-  Mietverhältnis. Gespeicherte Zeiträume derselben Wohnung werden erneut
+  zu einem vorhandenen Mieterkontakt oder über „Neues Mietverhältnis erfassen“
+  zur Erfassung von Kontakt und Mietverhältnis. Gespeicherte Zeiträume derselben Wohnung werden erneut
   berechnet. Überschneidungen werden beim Speichern geprüft.
   Redundante monatliche Betriebs- und Heizkostenfelder in den Abrechnungsstammdaten entfallen.
   Mietkonditionen bleiben getrennt im Mietverhältnis; der Assistent überschreibt sie nicht.
@@ -125,7 +125,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 - Die Vorschlagsliste unter „Positionen“ zeigt jeden Namen vollständig und lässt freie Eingaben zu. In der Standardvorlage steht die Grundsteuer unter „Umlagefähige Kosten“ mit „Direktzuordnung“. Über „Kostenpositionen und Verteilerschlüssel“ in der Objektbearbeitung öffnet sich die Zuordnung für das ausgewählte Objekt. Der Schlüssel für die Verteilung nach Einheiten heißt „Gleicher Anteil je Einheit“.
 - Unter „Verteilung“ folgt auf die Überschrift ein Einleitungstext in der zentralen
   Admin-Grundschrift. Wie unter „Beleg“ erhält er oberhalb eine und unterhalb zwei zusätzliche Textzeilenhöhen Abstand. Name, Zeitraum, geleistete Vorauszahlung und Saldo stehen
-  in vier bündigen Spalten. Fehlende Beträge stehen als offen in der Übersicht.
+  in vier bündigen Inhaltsspalten; die separate Anlagenspalte entfällt im mobilen Querformat. Fehlende Beträge stehen als offen in der Übersicht.
   Das aktuell laufende Mietverhältnis ist in der Namensspalte gekennzeichnet.
 - Der Footer steht einmal als eigenes Element in `.app`, außerhalb von `main`.
 - Die Anwendung füllt mindestens die Viewporthöhe. Kurze Inhalte wachsen zum
@@ -591,7 +591,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 
 ## Mietkaution und Vorauszahlungen
 - Mieterkontakte enthalten unter den Mietkonditionen ein separates, optionales Mietkautionsfeld mit zwei Nachkommastellen und zentraler Layout-Typografie. Die Kaution ist keine laufende Mietkondition.
-- Die Verteilung und Mietervorschau übernehmen die Betriebs- und Heizkostenvorauszahlungen aus dem zeitlich gültigen Mietkonditionenverlauf innerhalb des Abrechnungs- und Mietzeitraums. Teilmonate werden nach Kalendertagen anteilig berechnet; fehlende Konditionen bleiben offen. Die Heizkostenvorauszahlung ist optional. Ist sie leer, wird nur die Betriebskostenvorauszahlung angesetzt. Im Schritt „Verteilung“ steht über der vorhandenen Tabelle „Tatsächliche Vorauszahlung korrigieren?“. Unter „Geleistete Vorauszahlung“ ist je Mietverhältnis der vorausgefüllte Betrag direkt editierbar. Ein roter Rahmen markiert offene Übernahmen. Rechts vom Betrag steht der kompakte Button „Übernehmen“. Die kompakten Betragsfelder verwenden die abgerundete Standardgestaltung und zeigen zwei Nachkommastellen. Bei „Übernehmen“ und vor der Abrechnungserstellung werden gültige Eingaben gespeichert. Der Saldo verwendet die zugeordneten umlagefähigen Kosten dieses Mietverhältnisses und seine Vorauszahlung. Fehlt eine Zuordnung, wird die betroffene Position samt Ursache angezeigt. Kaltmiete und Kaution bleiben ausgeschlossen.
+- Die Verteilung und Mietervorschau übernehmen die Betriebs- und Heizkostenvorauszahlungen aus dem zeitlich gültigen Mietkonditionenverlauf innerhalb des Abrechnungs- und Mietzeitraums. Teilmonate werden nach Kalendertagen anteilig berechnet; fehlende Konditionen bleiben offen. Die Heizkostenvorauszahlung ist optional. Ist sie leer, wird nur die Betriebskostenvorauszahlung angesetzt. Im Schritt „Verteilung“ steht über der vorhandenen Tabelle „Tatsächliche Vorauszahlung korrigieren?“. Unter „Geleistete Vorauszahlung“ ist je Mietverhältnis der vorausgefüllte Betrag direkt editierbar. Ein roter Rahmen markiert offene Übernahmen. Im Hochformat steht der kompakte Button „Übernehmen“ rechts vom Betrag; im mobilen Querformat steht er neben „+ Anlage“ unter dem Betragsfeld. Die kompakten Betragsfelder verwenden die abgerundete Standardgestaltung und zeigen zwei Nachkommastellen. Bei „Übernehmen“ und vor der Abrechnungserstellung werden gültige Eingaben gespeichert. Der Saldo verwendet die zugeordneten umlagefähigen Kosten dieses Mietverhältnisses und seine Vorauszahlung. Fehlt eine Zuordnung, wird die betroffene Position samt Ursache angezeigt. Kaltmiete und Kaution bleiben ausgeschlossen.
 
 - Unter „5. Mietervorschau“ erscheint der Einführungstext ohne farbige Box als Fließtext in der zentralen Admin-Grundschrift, mit einer zusätzlichen Zeilenhöhe oberhalb und zwei zusätzlichen Zeilenhöhen unterhalb, entsprechend „Beleg“ und „Verteilung“.
 
@@ -660,7 +660,7 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 - Rechner-Dropdown: eine standardmäßig geschlossene Admin-Accordion-Gruppe mit Plus/Minus, Seitenliste und getrennten Mobil-/Desktop-Checkboxen einschließlich Sammelauswahl. Alte Startseiten-/Rest-Regeln werden pro Seite übernommen. Abrechnungsanlagen zeigen Jahr, Objektbezeichnung und Originaldateiname; interne Mietverhältniszuordnungen bleiben erhalten. Einstiegskacheln gehören nicht in den aktiven Abrechnungsarbeitsbereich. Zeitliche Zuordnungsfelder erscheinen nur bei Teilzeiträumen, Mieterwechsel oder Leerstand. Zentraler Versandhinweis ohne Hostinganbieter.
 
-- Mieterabrechnung: vier Erfassungsschritte; Schritt 4 enthält „Abrechnung erstellen →“. Erst nach erfolgreicher Speicherung öffnet sich Hauptmenü 5 „Abrechnungen“ mit unverändertem Archiv, Aktionen und Filter. Bearbeiten öffnet die Positionen. Vorauszahlung übernehmen speichert ohne Menüwechsel. Bei Heiz-/Warmwasser-Direktbeträgen wird eine eindeutige personenbezogene Zuordnung vorgeschlagen; mehrere mögliche Mieter bleiben zur Prüfung offen, keine willkürliche Zuordnung. Vorhandene explizite Zuordnungen bleiben erhalten. Dropdowns nutzen die verfügbare Feldbreite.
+- Mieterabrechnung: vier Erfassungsschritte; Schritt 4 enthält „Abrechnung erstellen →“. Erst nach erfolgreicher Speicherung öffnet sich Hauptmenü 5 „Abrechnungen“ mit unverändertem Archiv, Aktionen und Filter. Bearbeiten öffnet die Positionen. Vorauszahlung übernehmen speichert ohne Menüwechsel. Bei ungeklärten Heiz-/Warmwasser-Direktbeträgen bleibt die zeitliche Zuordnung zur Prüfung offen; keine automatische personenbezogene Zuordnung. Vorhandene explizite Zuordnungen bleiben erhalten. Dropdowns nutzen die verfügbare Feldbreite.
 
 - Excel-Abrechnungsimport: Stammdaten vor Übernahme pro Abrechnung prüfen. Objekt, Einheit, Mietverhältnis und Kontakte eindeutig im aktuellen Nutzerbestand abgleichen; abweichende Kennungen in historischen Bearbeitungsdaten, Vorauszahlungs-/Verbrauchsschlüsseln und Archivhistorie konsistent zuordnen. Mehrdeutige Zuordnungen explizit auswählen; fehlende oder widersprüchliche Daten blockieren die Übernahme. Neu exportierte Abrechnungsdateien enthalten einen Stammdaten-Snapshot zur Identitätsprüfung. Keine fremden Daten, keine Überschreibung bestehender abweichender Abrechnungen. PDF-Originale bleiben separate Sicherungsdateien.
 
@@ -672,5 +672,5 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 ## Anlagen je Mietverhältnis in der Verteilung
 
-- Kein globaler Anlagen-Upload im Schritt Beleg. In Verteilung je gespeichertes Mietverhältnis rechts vom Saldo ein kompakter gelber Button „+ Anlage“; mobil unter dem Saldo rechts. Kein Upload für Leerstand oder eine nicht gespeicherte manuelle Zuordnung.
+- Kein globaler Anlagen-Upload im Schritt Beleg. In Verteilung je gespeichertes Mietverhältnis ein kompakter gelber Button „+ Anlage“: auf Desktop rechts vom Saldo, im mobilen Hochformat unter dem Saldo rechts, im mobilen Querformat neben „Übernehmen“ unter dem Betragsfeld. Kein Upload für Leerstand oder eine nicht gespeicherte manuelle Zuordnung.
 - Bestehenden PDF-Upload und Größenprüfung wiederverwenden. Abrechnungsjahr, Mietverhältnis, Mieter und Einheit sind durch die gewählte Zeile fest vorgegeben. Bestehende Speicherung, Archivzuordnung und Nutzerisolation unverändert. Kurze bestätigte Rückmeldung in einer Hinweiszeile über alle fünf Spalten; keine Dateinamen oder Größenangaben unter dem Button. „+ Anlage“ und „Übernehmen“ gleich breit. Upload unabhängig von älteren Abrechnungs-PDFs; fehlende noch nicht versendete PDFs bei erneuter Erstellung aus dem aktuellen Entwurf regenerieren, versendete Originale nicht ersetzen. Hinweis-Pop-ups der Mieterabrechnung nutzen den globalen Standard. Bei Dateiproblemen stehen Ergebnis und nächste Aktion zuerst. Der Originaldateiname erscheint unter Dateidetails.
