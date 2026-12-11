@@ -400,6 +400,10 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await settlement.locator('.billing-master-group').first().getAttribute('open'),'','Manual entry opens the landlord section');
    await objectSummary.click();
    await settlement.locator('#wizardYear').waitFor({state:'visible'});
+   for(const id of ['wizardFromDisplay','wizardToDisplay','tenantFromDisplay','tenantToDisplay']){
+    assert.equal(await settlement.locator('#'+id).getAttribute('placeholder'),'TT.MM.JJJJ',
+     'The built preview retains the date format hint for '+id);
+   }
    assert.equal(await settlement.locator('#entryModeState').isVisible(),false,'Manual entry omits the upload hint');
    assert.equal(await settlement.locator('iframe:not(.letter-live-preview iframe), header, .footer').count(),0,'Settlement uses the shared calculator shell');
    await settlement.locator('#wizardYear').fill('2025');

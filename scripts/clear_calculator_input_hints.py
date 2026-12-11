@@ -13,6 +13,7 @@ SCRIPT = r'''<script id="nic-clear-calculator-input-hints">
     if(root.querySelectorAll)fields.push(...root.querySelectorAll('input[placeholder],textarea[placeholder]'));
     fields.forEach(field=>{
       if(field.closest('#ownBudgetTransferCard, #nicContentView .nic-abc'))return;
+      if(field.matches('#abrechnung .billing-master-group :is(.billing-master-date, .billing-master-search)'))return;
       field.removeAttribute('placeholder');
     });
     // Financing has its own open Shadow DOM, outside document selectors.
@@ -47,4 +48,4 @@ for path in SITE.rglob('*.html'):
     pages+=1
 if not pages:
     raise SystemExit('No generated calculator pages found')
-print(f'Calculator input hints cleared on {pages} pages; household budget import stays excluded')
+print(f'Calculator input hints cleared on {pages} pages; household budget import and settlement date/search hints retained')
