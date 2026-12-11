@@ -474,6 +474,20 @@ await page.evaluate(()=>{window.NICAccess={init:async()=>false};});
 await tenantPdf.getByRole('button',{name:'Jetzt senden',exact:true}).click();
 const selectedMail=page.getByRole('dialog',{name:'Abrechnung per E-Mail versenden',exact:true});
 assert.equal(await selectedMail.locator('[name=recipient]').inputValue(),'ben@example.test');
+for(const [width,height] of [[1440,768],[1024,768],[390,740]]){
+ await page.setViewportSize({width,height});
+ const layout=await selectedMail.evaluate(dialog=>{
+  const field=name=>dialog.querySelector('[name="'+name+'"]');
+  const message=field('message');
+  message.value='Lange Nachricht\n'.repeat(100);
+  const footer=dialog.querySelector('.foot-actions').getBoundingClientRect();
+  return {scroll:dialog.scrollHeight-dialog.clientHeight+dialog.querySelector("form").scrollHeight-dialog.querySelector("form").clientHeight,cc:field('cc').getBoundingClientRect().bottom,
+   bcc:field('bcc').getBoundingClientRect().top,footer:footer.bottom,messageScroll:message.scrollHeight>message.clientHeight};
+ });
+ assert.ok(layout.scroll<=1,JSON.stringify({width,height,...layout}));
+ assert.ok(layout.cc<layout.bcc && layout.footer<=height && layout.messageScroll,JSON.stringify(layout));
+}
+await page.setViewportSize(originalSize);
 await selectedMail.getByRole('button',{name:'Abbrechen',exact:true}).click();
 await tenantPdf.getByRole('button',{name:'Vorheriger Mieter',exact:true}).click();
 assert.match(await tenantPdf.getByRole('status').textContent(),/Anna Test · 1 von 2/);

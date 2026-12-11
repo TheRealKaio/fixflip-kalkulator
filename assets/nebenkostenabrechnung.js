@@ -3335,7 +3335,7 @@ Mit freundlichen Grüßen
        <label class="field full">CC<input name="cc" type="email" multiple></label>
        <label class="field full">BCC<input name="bcc" type="email" multiple></label>
        <label class="field full">Betreff<input name="subject" required maxlength="160"></label>
-       <label class="field full">Nachricht<textarea name="message" rows="6" required maxlength="8000"></textarea></label>
+       <label class="field full settlement-mail-message">Nachricht<textarea name="message" rows="6" required maxlength="8000"></textarea></label>
        <p class="full" data-mail-attachment></p>
        <div class="foot-actions full"><button type="button" class="btn" data-mail-cancel>Abbrechen</button><button type="submit" class="btn settlement-highlight">Versenden</button></div>
       </form>`;
@@ -3424,7 +3424,7 @@ ${form.elements.fromName.value}`;
      if(previewOnly){
       method.closest('label').hidden=true;
       const notice=document.createElement('p');
-      notice.className='full';
+      notice.className='full settlement-mail-preview-notice';
       notice.textContent='Dies ist eine Testvorschau. Der E-Mail-Versand ist hier deaktiviert.';
       form.prepend(notice);
      }
@@ -9876,10 +9876,19 @@ ${form.elements.fromName.value}`;
       .btn.settlement-highlight{background:#f6c944;border-color:#e1b52b;color:#302600}
       .btn.settlement-highlight:enabled:hover{background:#edbd2f;filter:none}
       .import-assignment-dialog{width:min(760px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--nic-border);border-radius:12px;background:white;color:var(--nic-ink);padding:20px}
-      .settlement-mail-dialog .form-grid{grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+      .import-assignment-dialog.settlement-mail-dialog[open]{
+       box-sizing:border-box;display:flex;flex-direction:column;gap:8px;
+       width:min(760px,calc(100% - 16px));max-height:calc(100dvh - 16px);
+       padding:clamp(10px,2vw,20px);
+      }
+      .settlement-mail-dialog > h3,.settlement-mail-dialog .settlement-mail-preview-notice{margin:0}
+      .settlement-mail-dialog .form-grid{display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0;overflow:auto}
+      .settlement-mail-dialog .form-grid > :not(.settlement-mail-message){flex:none}
+      .settlement-mail-dialog .field.settlement-mail-message{display:flex;flex-direction:column;min-height:4em}
+      .settlement-mail-dialog .settlement-mail-message textarea{min-height:0;resize:none;overflow:auto}
       .settlement-mail-dialog .field{display:grid;gap:6px;min-width:0;margin:0}
       .settlement-mail-dialog .field :is(input,select,textarea){box-sizing:border-box;width:100%;min-width:0;max-width:100%}
-      .settlement-mail-dialog textarea{display:block;width:100%;font:inherit;color:inherit;padding:10px 12px;border:1px solid var(--nic-border);border-radius:10px;resize:vertical}
+      .settlement-mail-dialog textarea{display:block;width:100%;font:inherit;color:inherit;padding:10px 12px;border:1px solid var(--nic-border);border-radius:10px}
       .settlement-mail-dialog .mail-verification-fields{display:grid;gap:12px;min-width:0;padding-block-start:12px;justify-items:start}
       .settlement-mail-dialog .mail-verification-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;min-width:0;width:100%}
       .settlement-mail-dialog [data-mail-connection]:not([hidden]){display:grid;gap:12px;min-width:0;justify-items:start}
@@ -9887,12 +9896,14 @@ ${form.elements.fromName.value}`;
       .settlement-mail-dialog :is([data-mail-verification-status],[data-mail-connection-status],[data-mail-standard-reply],[data-mail-attachment]){margin:0;overflow-wrap:anywhere}
       .settlement-mail-dialog [data-mail-verification-status]:empty{display:none}
       .settlement-mail-dialog .btn{box-sizing:border-box;min-height:var(--nic-field-height,46px);margin:0;max-width:100%;min-width:0;white-space:normal;text-align:center;hyphens:auto}
-      .import-assignment-dialog.settlement-mail-dialog .foot-actions{gap:12px}
+      .import-assignment-dialog.settlement-mail-dialog .foot-actions{
+       position:sticky;bottom:0;gap:8px;background:white;margin:0
+      }
       .settlement-mail-dialog [hidden]{display:none!important}
       @media(max-width:700px) and (orientation:portrait),(max-width:950px) and (max-height:600px){
        .settlement-mail-dialog .mail-verification-row{grid-template-columns:minmax(0,1fr)}
        .settlement-mail-dialog .btn{width:100%;justify-content:center}
-       .import-assignment-dialog.settlement-mail-dialog .foot-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+       .import-assignment-dialog.settlement-mail-dialog .foot-actions{display:grid;grid-template-columns:minmax(0,1fr)}
       }
       .import-assignment-dialog::backdrop{background:rgba(15,23,42,.35)}
       .import-assignment-group{border-top:1px solid var(--nic-border);padding:16px 0;display:grid;gap:20px}
