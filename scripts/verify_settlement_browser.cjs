@@ -475,7 +475,6 @@ await tenantPdf.getByRole('button',{name:'Jetzt senden',exact:true}).click();
 const selectedMail=page.getByRole('dialog',{name:'Abrechnung per E-Mail versenden',exact:true});
 assert.equal(await selectedMail.locator('[name=recipient]').inputValue(),'ben@example.test');
 await selectedMail.getByRole('button',{name:'Abbrechen',exact:true}).click();
-await page.evaluate(()=>{delete window.NICAccess;});
 await tenantPdf.getByRole('button',{name:'Vorheriger Mieter',exact:true}).click();
 assert.match(await tenantPdf.getByRole('status').textContent(),/Anna Test · 1 von 2/);
 await tenantPdf.getByRole('button',{name:'Schließen',exact:true}).click();
@@ -487,6 +486,11 @@ const footerTexts=await page.evaluate(records=>{
 assert.equal(footerTexts.length,3,'Every new statement has a footer');
 for(const footer of footerTexts){assert.match(footer,/Vermieter\/in.*Eva Test/);assert.doesNotMatch(footer,/Bankverbindung|Fixture Bank|DE00123456789012345678|FIXTDE00/);}
 const archiveRow=name=>savedSettlements.locator('.settlement-archive-row').filter({hasText:name});
+await archiveRow('Ben Test').getByRole('button',{name:'Abrechnung versenden',exact:true}).click();
+assert.equal(await selectedMail.locator('[name=recipient]').inputValue(),'ben@example.test');
+assert.equal(await selectedMail.locator('button[type=submit]').isDisabled(),true);
+await selectedMail.getByRole('button',{name:'Abbrechen',exact:true}).click();
+await page.evaluate(()=>{delete window.NICAccess;});
 // Download icon must be font-independent and match the other archive controls.
 for(const width of [1440,820,390]){
  await page.setViewportSize({width,height:900});

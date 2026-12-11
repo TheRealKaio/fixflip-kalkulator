@@ -3468,7 +3468,7 @@ ${form.elements.fromName.value}`;
       dialog.showModal();
      });
     }
-    async function sendArchivedSettlement(record,redraw,fromPreview=false) {
+    async function sendArchivedSettlement(record,redraw) {
      if(!permitSettlement('share'))return;
      if(settlementSending.has(record.id))return;
      const current=settlementArchive.find(item=>item.id===record.id);
@@ -3480,7 +3480,7 @@ ${form.elements.fromName.value}`;
      settlementSending.add(record.id);
      try {
       const access=window.NICAccess;
-      if(fromPreview && access?.init && await access.init()===false){
+      if(access?.init && await access.init()===false){
        const pdf=await archivedPdf(current);
        await settlementMailDialog(current,recipient,null,pdf,null,[],[],false,null,false,true);
        return;
@@ -3724,7 +3724,7 @@ ${form.elements.fromName.value}`;
      }
      if(direct && record.pdfId && !record.editing && settlementAccess('share')!=='hidden' &&
        (!settlementMailMethodHidden('central') || !settlementMailMethodHidden('account'))){
-      const send=action('Jetzt senden',()=>sendArchivedSettlement(record,renderSettlementList,true));
+      const send=action('Jetzt senden',()=>sendArchivedSettlement(record,renderSettlementList));
       send.classList.add('settlement-highlight','settlement-preview-send');
       content.append(send);
      }
