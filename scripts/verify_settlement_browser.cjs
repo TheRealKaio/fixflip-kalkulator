@@ -68,7 +68,7 @@ await page.evaluate(() => {
  layout.textContent = ':root{--nic-body-font-family:serif;--nic-body-font-size:19px;--nic-subtext-font-size:17px;--nic-hint-font-size:15px;--nic-h3-font-size:24px}';
  document.head.append(layout);
 });
-for (const [selector, size] of [['.wizard-intro','19px'], ['.subtle','17px'], ['.wizard-step span','15px'], ['.step-heading h3','24px']]) {
+for (const [selector, size] of [['.wizard-intro','19px'], ['.subtle','17px'], ['.wizard-step-title','17px'], ['.step-heading h3','24px']]) {
  const style = await page.locator(selector).first().evaluate(el => {
   const {fontFamily,fontSize} = getComputedStyle(el);
   return {fontFamily,fontSize};
@@ -212,15 +212,18 @@ for (const width of [320,390]) {
  assert.equal(new Set(layout.map(button => button.font)).size, 1);
  assert.ok(layout.every(button => Math.abs(button.width - button.available) <= 1 && button.x === layout[0].x), JSON.stringify(layout));
 }
-for (const width of [690,844,932]){
- await page.setViewportSize({width,height:390});
- const compact=await page.locator('.wizard-step').evaluateAll(buttons=>buttons.map(button=>{
-  const number=button.querySelector('.wizard-pano-number'),title=button.querySelector('.wizard-pano-title');
-  return {x:number.getBoundingClientRect().x,y:number.getBoundingClientRect().y,width:number.getBoundingClientRect().width,height:number.getBoundingClientRect().height,titleVisible:title.getClientRects().length>0,descriptionHidden:getComputedStyle(button.querySelector('span')).display==='none'};
+for (const viewport of [{width:320,height:844},{width:390,height:844},{width:690,height:390},{width:844,height:390},{width:932,height:430},{width:820,height:1180},{width:1180,height:820},{width:1440,height:900}]){
+ await page.setViewportSize(viewport);
+ const vertical=viewport.width<=700&&viewport.height>viewport.width;
+ const steps=await page.locator('.wizard-step').evaluateAll(buttons=>buttons.map(button=>{
+  const number=button.querySelector('.wizard-step-number'),title=button.querySelector('.wizard-step-title');
+  const box=number.getBoundingClientRect(),pill=title.getBoundingClientRect();
+  return {x:box.x,y:box.y,width:box.width,height:box.height,pillWidth:pill.width,pillHeight:pill.height,pillX:pill.x,pillY:pill.y,background:getComputedStyle(button).backgroundColor,overflow:title.scrollWidth>title.clientWidth+1};
  }));
- assert.equal(compact.length,5);
- assert.ok(compact.every(step=>step.y===compact[0].y&&step.width===step.height&&step.width===42&&step.titleVisible&&step.descriptionHidden),'Compact landscape stepper at '+width);
- assert.equal(await page.locator('.assistant-progress-track').isVisible(),false);
+ assert.equal(steps.length,5);
+ assert.ok(steps.every(step=>Math.abs(step.width-step.height)<=1&&step.pillWidth>0&&!step.overflow&&step.background==='rgba(0, 0, 0, 0)'),JSON.stringify(steps));
+ assert.ok(steps.every(step=>vertical?Math.abs(step.x-steps[0].x)<=1&&step.pillX>step.x:Math.abs(step.y-steps[0].y)<=1&&step.pillY>step.y),'Shared responsive stepper '+JSON.stringify(viewport));
+ assert.equal(await page.locator('.assistant-progress-track').count(),0);
 }
 for (const viewport of [{width:690,height:390},{width:820,height:1180},{width:1180,height:820},{width:1440,height:900}]) {
  await page.setViewportSize(viewport);

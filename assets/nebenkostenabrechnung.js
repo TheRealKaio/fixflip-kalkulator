@@ -730,26 +730,26 @@ Mit freundlichen Grüßen
     finishStep.className='wizard-step wizard-finish-step';
     finishStep.innerHTML='<b>5 · Prüfen + Senden</b><span>Vorschau und Versand</span>';
     root.querySelector('.wizard-steps').append(finishStep);
-    // Keep the existing five actions and status logic; add a presentation-only
-    // number and short title for the compact mobile landscape stepper.
+    // One responsive stepper: the same controls and status in every viewport.
     [...wizardSteps,finishStep].forEach((button,index)=>{
+     const titleText=button.querySelector('b').textContent.replace(/^\d+\s*·\s*/,'');
+     const description=button.querySelector('span').textContent;
      const number=document.createElement('i');
-     number.className='wizard-pano-number';
+     number.className='wizard-step-number';
      number.setAttribute('aria-hidden','true');
-     number.textContent=String(index+1);
+     const digit=document.createElement('span');digit.className='wizard-step-digit';digit.textContent=String(index+1);
+     number.append(digit);
      const title=document.createElement('strong');
-     title.className='wizard-pano-title';
-     title.setAttribute('aria-hidden','true');
-     title.textContent=button.querySelector('b').textContent.replace(/^\d+\s*·\s*/,'');
-     button.setAttribute('aria-label',button.querySelector('b').textContent+' – '+button.querySelector('span').textContent);
-     button.prepend(number,title);
+     title.className='wizard-step-title';
+     title.textContent=titleText;
+     button.setAttribute('aria-label',(index+1)+' · '+titleText+' – '+description);
+     button.replaceChildren(number,title);
     });
     const wizardPanels=[...root.querySelectorAll('.wizard-panel')];
     const completedSteps = new Set();
     const wizardProgress=document.createElement('div');wizardProgress.className='assistant-progress';wizardProgress.setAttribute('role','status');
-    const progressText=document.createElement('span'),progressTrack=document.createElement('div');progressTrack.className='assistant-progress-track';progressTrack.setAttribute('aria-hidden','true');
-    const progressParts=Array.from({length:5},()=>{const part=document.createElement('span');progressTrack.append(part);return part;});wizardProgress.append(progressText,progressTrack);root.querySelector('.wizard-steps').before(wizardProgress);
-    function updateAssistantProgress(){progressText.textContent='Schritt '+(activeWizardStep+1)+' von 5';progressParts.forEach((part,i)=>{part.classList.toggle('done',completedSteps.has(i));part.classList.toggle('current',i===activeWizardStep);});}
+    root.querySelector('.wizard-steps').before(wizardProgress);
+    function updateAssistantProgress(){wizardProgress.textContent='Schritt '+(activeWizardStep+1)+' von 5';}
     const masterAccordionGroups = [detailsGroups[3], detailsGroups[0], detailsGroups[2], detailsGroups[1]];
     const masterTitles = ['Vermieter','Objekt','Mieter','Wohnung'];
     const masterLabels = masterAccordionGroups.map((group,index) => {
@@ -806,9 +806,9 @@ Mit freundlichen Grüßen
      const mark = document.createElement('i');
      mark.className = 'wizard-completion-mark';
      mark.setAttribute('aria-label', 'Erledigt');
-     mark.textContent = '✓';
+     mark.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11l5 5L19 6"/></svg>';
      mark.hidden = true;
-     button.append(mark);
+     button.querySelector('.wizard-step-number').append(mark);
      return mark;
     });
     function renderWizardCompletion() {
@@ -817,6 +817,9 @@ Mit freundlichen Grüßen
       const complete = completedSteps.has(index);
       button.classList.toggle('completed', complete);
       completionMarks[index].hidden = !complete;
+      button.querySelector('.wizard-step-digit').hidden=complete;
+      const label=button.getAttribute('aria-label').replace(/ · Erledigt$/,'');
+      button.setAttribute('aria-label',label+(complete?' · Erledigt':''));
      });
     }
     function completeWizardStep(index) {
@@ -8420,7 +8423,7 @@ ${form.elements.fromName.value}`;
       .page-head h2{font-size:var(--nic-h2-font-size,22px)}
       .wizard-panel h3,.card h3{font-size:var(--nic-h3-font-size,18px)}
       .card h4{font-size:var(--nic-h4-font-size,15px)}
-      .mini,.table th,.keyline.head,.metric span,.wizard-step span{font-size:var(--nic-hint-font-size,12px)}
+      .mini,.table th,.keyline.head,.metric span{font-size:var(--nic-hint-font-size,12px)}
       .review-input,.step-heading-actions .back-step{font-size:var(--nic-subtext-font-size,14px)}
       @media print{.settlement-payment-editor{display:none!important}}
       .contact-row{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--nic-border);padding:4px 0}
@@ -8433,8 +8436,6 @@ ${form.elements.fromName.value}`;
       #einheiten .record-edit-cell{text-align:right;width:36px;padding-inline:0;vertical-align:middle}
       button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)){transition:filter .14s ease,box-shadow .14s ease,transform .12s ease}
       button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.wizard-step)):not(:where(.open-object,.settings-logo-remove,.letter-logo-remove,#closePreview,.letter-preview-dialog .entry-heading > button)):enabled:hover{filter:brightness(.94);box-shadow:0 5px 12px rgba(15,23,42,.16)}
-      #abrechnung .wizard-step.active,#abrechnung .wizard-step:focus-visible{background:var(--nic-settlement-surface);border-color:#a9c5e5;color:var(--nic-ink)}
-      @media(hover:hover){#abrechnung .wizard-step:enabled:hover{background:var(--nic-settlement-surface);border-color:#a9c5e5;color:var(--nic-ink);filter:none;box-shadow:none}}
       button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)):enabled:active{transform:translateY(2px);filter:brightness(.88);box-shadow:0 1px 2px rgba(15,23,42,.16)}
       :is(.tab,.contact-edit,.settlement-exit-button,.back-step,.add-rent-period):is(:hover,:focus-visible){color:var(--nic-green)}
       .btn:not(.primary,.settlement-highlight):enabled:hover{background-color:var(--nic-settlement-surface)}
@@ -9576,26 +9577,25 @@ ${form.elements.fromName.value}`;
       .position-table{min-width:0;table-layout:fixed;--position-euro-width:1.35em}
       .position-table th{white-space:nowrap;font-size:var(--nic-subtext-font-size,14px)}
       .position-table .group-row td{padding:0;background:#fff;border:0;box-shadow:inset 0 0 0 1px var(--nic-border);border-radius:12px;overflow:hidden}
-      #abrechnung .wizard-steps{grid-template-columns:repeat(5,minmax(0,1fr))}
-      #abrechnung .wizard-finish-step b{hyphens:auto;overflow-wrap:break-word}
-      #abrechnung .wizard-step :is(.wizard-pano-number,.wizard-pano-title){display:none}
-      @media (orientation:landscape) and (max-width:1023px) and (max-height:600px){
-        #abrechnung .assistant-progress{margin-block:0 6px}
-        #abrechnung .assistant-progress-track{display:none}
-        #abrechnung .wizard-steps{position:relative;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-block:8px 14px;isolation:isolate}
-        #abrechnung .wizard-steps::before{content:'';position:absolute;inset-inline:10%;top:20px;height:3px;background:var(--nic-border);z-index:-1}
-        #abrechnung .wizard-step{position:relative;display:grid;grid-template-rows:42px minmax(36px,auto);justify-items:center;align-content:start;gap:8px;min-width:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;text-align:center;white-space:normal}
-        #abrechnung .wizard-step:is(.active,.completed,:hover){background:transparent;box-shadow:none;border:0}
-        #abrechnung .wizard-step :is(b,span,.wizard-completion-mark){display:none}
-        #abrechnung .wizard-step .wizard-pano-number{display:grid;place-items:center;width:42px;height:42px;box-sizing:border-box;border:3px solid #fff;border-radius:50%;background:#edf0ef;color:var(--nic-muted);font-style:normal;font-weight:700;font-size:var(--nic-body-font-size,16px);line-height:1}
-        #abrechnung .wizard-step.completed .wizard-pano-number{background:var(--nic-green);color:#fff;font-size:0}
-        #abrechnung .wizard-step.completed .wizard-pano-number::after{content:'✓';font-size:var(--nic-body-font-size,16px)}
-        #abrechnung .wizard-step.active .wizard-pano-number{background:var(--nic-yellow,#f5cf48);color:var(--nic-ink);font-size:var(--nic-body-font-size,16px)}
-        #abrechnung .wizard-step.active .wizard-pano-number::after{content:none}
-        #abrechnung .wizard-step .wizard-pano-title{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-width:0;min-height:36px;border:1px solid var(--nic-border);border-radius:999px;padding:5px 3px;font-size:var(--nic-subtext-font-size,14px);line-height:1.2;font-weight:500;hyphens:auto;overflow-wrap:break-word}
-        #abrechnung .wizard-step.completed .wizard-pano-title{background:#e7f4eb;border-color:#a9cfb4;color:var(--nic-green)}
-        #abrechnung .wizard-step.active .wizard-pano-title{background:var(--nic-settlement-surface);border-color:#a9c5e5;color:var(--nic-ink);font-weight:700}
-        #abrechnung .wizard-step:focus-visible{outline:2px solid var(--nic-green);outline-offset:3px}
+      #abrechnung .wizard-steps{--step-circle:44px;position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-block:8px 16px;isolation:isolate}
+      #abrechnung .wizard-steps::before{content:'';position:absolute;inset-inline:10%;top:calc(var(--step-circle) / 2 - 1px);height:2px;background:var(--nic-border);z-index:-1}
+      #abrechnung .wizard-steps .wizard-step{position:relative;display:grid;grid-template-rows:var(--step-circle) minmax(44px,auto);justify-items:center;align-content:stretch;gap:8px;min-width:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;text-align:center;white-space:normal;color:var(--nic-ink)}
+      #abrechnung .wizard-steps .wizard-step:is(.active,.completed,:hover,:focus-visible){background:transparent;border:0;box-shadow:none;filter:none}
+      #abrechnung .wizard-step-number{display:grid;place-items:center;box-sizing:border-box;width:var(--step-circle);height:var(--step-circle);border:3px solid #fff;border-radius:50%;background:#edf0ef;color:var(--nic-muted);font-style:normal;font-weight:700;font-size:var(--nic-body-font-size,16px);line-height:1}
+      #abrechnung .wizard-step-number .wizard-step-digit{display:block;color:inherit;font:inherit;margin:0}
+      #abrechnung .wizard-step-number :is(.wizard-step-digit,.wizard-completion-mark)[hidden]{display:none}
+      #abrechnung .wizard-completion-mark{display:grid;place-items:center;width:24px;height:24px;color:inherit;font-style:normal}
+      #abrechnung .wizard-completion-mark svg{display:block;width:24px;height:24px}
+      #abrechnung .wizard-step.completed .wizard-step-number{background:var(--nic-green);color:#fff}
+      #abrechnung .wizard-step.active:not(.completed) .wizard-step-number{background:var(--nic-yellow,#f5cf48);color:var(--nic-ink)}
+      #abrechnung .wizard-step-title{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-width:0;min-height:44px;border:1px solid var(--nic-border);border-radius:999px;padding:5px 6px;background:#fff;font-size:var(--nic-subtext-font-size,14px);line-height:1.2;font-weight:500;hyphens:auto;overflow-wrap:break-word}
+      #abrechnung .wizard-step.completed .wizard-step-title{background:#e7f4eb;border-color:#a9cfb4;color:var(--nic-green)}
+      #abrechnung .wizard-step.active .wizard-step-title{background:var(--nic-settlement-surface);border-color:#a9c5e5;color:var(--nic-ink);font-weight:700}
+      #abrechnung .wizard-step:focus-visible{outline:2px solid var(--nic-green);outline-offset:3px}
+      @media (max-width:700px) and (orientation:portrait), (max-width:560px){
+        #abrechnung .wizard-steps{grid-template-columns:minmax(0,1fr);gap:8px}
+        #abrechnung .wizard-steps::before{inset-inline-start:calc(var(--step-circle) / 2 - 1px);inset-inline-end:auto;top:calc(var(--step-circle) / 2);bottom:calc(var(--step-circle) / 2);width:2px;height:auto}
+        #abrechnung .wizard-steps .wizard-step{grid-template-columns:var(--step-circle) minmax(0,1fr);grid-template-rows:auto;align-items:center;gap:12px;width:100%}
       }
       #abrechnung .billing-master-group > summary span{min-width:0;hyphens:auto;overflow-wrap:anywhere}
       #abrechnung .billing-master-group > summary small{display:block;font-weight:400}
@@ -9819,8 +9819,6 @@ ${form.elements.fromName.value}`;
       .import-assignment-dialog [role=status]{color:var(--nic-red)}
 
 
-      #abrechnung .wizard-step.completed{position:relative;background:#e7f4eb;border-color:#a9cfb4;color:var(--nic-ink)}
-      .wizard-completion-mark{position:absolute;inset-block-start:4px;inset-inline-end:6px;font-style:normal;color:var(--nic-green)}
       .step-heading-actions .back-step:focus-visible{outline:2px solid var(--nic-green);outline-offset:2px}
       .wizard-panel .step-heading button[data-next],.wizard-panel .step-heading #showPreview{
         box-sizing:border-box;width:var(--nic-next-width);min-width:0;max-width:100%;flex:0 0 auto;
@@ -9883,8 +9881,6 @@ ${form.elements.fromName.value}`;
         .shell > .tabs{display:none}
         .settlement-section-menu{display:block}
         .settlement-page-menu{margin:12px 0}
-        #abrechnung .wizard-steps{grid-template-columns:minmax(0,1fr)}
-        #abrechnung .wizard-step{width:100%;min-width:0;padding-inline-end:24px}
         #abrechnung .wizard-panel :is(.step-heading,.step-heading-actions,.actions,.foot-actions){width:100%}
         #abrechnung .step-heading-actions .back-step{text-align:start;padding-inline-start:0}
         #abrechnung .step-footer-actions{margin-block-start:16px}
@@ -10004,10 +10000,7 @@ ${form.elements.fromName.value}`;
         .distribution-summary th,.distribution-summary td{padding-inline:3px}
       }
       .assistant-progress,.assistant-overview{min-width:0;max-width:100%;margin-block:0 12px;hyphens:auto;overflow-wrap:break-word;word-break:normal}
-      .assistant-progress-track,.assistant-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
-      .assistant-progress-track{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:6px}
-      .assistant-progress-track span{height:5px;border-radius:4px;background:var(--nic-border)}
-      .assistant-progress-track .done{background:var(--nic-green)}.assistant-progress-track .current{background:var(--nic-yellow,#f5cf48)}
+      .assistant-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
       .assistant-summary-row{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;text-align:left;background:none;border:0;border-bottom:1px solid var(--nic-border);padding:8px 0;font:inherit;color:inherit;min-width:0}
       .assistant-summary-row>span:first-child{min-width:0;flex:1}.assistant-summary-row strong,.assistant-summary-row>span:first-child>span{display:block}.assistant-summary-row>span:first-child>span{font-size:var(--nic-subtext-font-size,14px)}
       .assistant-ok{color:var(--nic-green)}.assistant-open{color:var(--nic-red);font-weight:700}.assistant-filtered{display:none!important}

@@ -127,14 +127,15 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Admin-Grundschrift. Wie unter „Beleg“ erhält er oberhalb eine und unterhalb zwei zusätzliche Textzeilenhöhen Abstand. Name, Zeitraum, geleistete Vorauszahlung und Saldo stehen
   in vier bündigen Inhaltsspalten; die separate Anlagenspalte entfällt im mobilen Querformat. Fehlende Beträge stehen als offen in der Übersicht.
   Das aktuell laufende Mietverhältnis ist in der Namensspalte gekennzeichnet.
-- Mobil-Panorama bis 1023 px Breite und 600 px Höhe: die fünf bestehenden
-  Abrechnungsschritte erscheinen als kompakte horizontale Leiste mit Kreisen,
-  Verbindungslinie und kurzen beschrifteten Tabs. Erledigt grün mit Häkchen,
-  aktuell gelber Kreis und hellblauer Tab, offen neutral. Die zusätzliche
-  Fortschrittslinie und Untertitel entfallen nur in dieser Ansicht; die
-  vorhandene Schrittüberschrift bleibt erhalten. Desktop, Tablet außerhalb
-  des Breakpoints und Hochformat bleiben unverändert. Navigation und
-  Abschlusslogik bleiben unverändert.
+- Einheitliche Schritt-Navigation auf allen Ansichten: fünf Kreise mit
+  Verbindungslinie und beschrifteten Pills. Desktop, Tablet und Mobil-Panorama
+  horizontal, schmales Hochformat vertikal (Kreis links, Pill rechts).
+  Abgeschlossen: dunkelgrüner Kreis mit mittig platziertem weißem SVG-Haken
+  und hellgrünem Pill. Aktiv: gelber Kreis und hellblaues Pill; ein bereits
+  abgeschlossener aktiver Schritt behält seinen Haken. Offen: grauer Kreis
+  und weißes Pill. Die gesamte Schaltfläche bleibt transparent.
+  „Schritt X von 5“ bleibt, zusätzliche Fortschrittsbalken und sichtbare
+  Untertitel entfallen überall. Navigation und Abschlusslogik unverändert.
 - Die leere Kopfzelle der Aktionsspalte der Positionstabelle ist weiß wie
   die restliche Kopfzeile, auch beim horizontalen Scrollen. Sticky-Verhalten
   der eigentlichen Aktionszellen bleibt unverändert.
@@ -606,14 +607,14 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 
 - Unter „5. Mietervorschau“ erscheint der Einführungstext ohne farbige Box als Fließtext in der zentralen Admin-Grundschrift, mit einer zusätzlichen Zeilenhöhe oberhalb und zwei zusätzlichen Zeilenhöhen unterhalb, entsprechend „Beleg“ und „Verteilung“.
 
-- Im mobilen Hochformat bis 700 px sind Kontakte, Objekte, Einheiten und Mieterabrechnung über ein Dropdown erreichbar. „Kontakt hinzufügen“, „Objekt hinzufügen“ und „Einheit hinzufügen“ verwenden in jeder Ansicht dieselbe Breite, bemessen an der breitesten Beschriftung. Die Objektauswahl steht direkt über der Einheitenübersicht und schließt links und rechts bündig mit ihr ab. Lange Objektnamen werden im Auswahlfeld und in der Liste vollständig umgebrochen. Die Einheitenübersicht zeigt drei Kennzahlen. Das Dropdown der Hauptnavigation ist bündig mit dem Inhaltsbereich. Die geöffneten Listen der Hauptnavigation, der Objektauswahl unter „Einheiten“ und der Einstellungen nutzen dieselbe Breite wie ihre Auswahlfelder. Die vier Abrechnungsschritte stehen einzeln über die volle Breite. Texteingaben, Betragsfelder, Dropdowns und Datumsfelder haben dieselbe Höhe. Formularfelder und Aktionsbuttons nutzen die volle verfügbare Breite. Die Aktionsbuttons in den Abrechnungsschritten verwenden dieselbe zentrale Schriftgröße für Untertexte. In dieser Ansicht stehen die gelben Weiter-Buttons und „Abrechnung erstellen →“ am Ende der jeweiligen Maske unter allen Eingabefeldern und angezeigten Daten.
+- Im mobilen Hochformat bis 700 px sind Kontakte, Objekte, Einheiten und Mieterabrechnung über ein Dropdown erreichbar. „Kontakt hinzufügen“, „Objekt hinzufügen“ und „Einheit hinzufügen“ verwenden in jeder Ansicht dieselbe Breite, bemessen an der breitesten Beschriftung. Die Objektauswahl steht direkt über der Einheitenübersicht und schließt links und rechts bündig mit ihr ab. Lange Objektnamen werden im Auswahlfeld und in der Liste vollständig umgebrochen. Die Einheitenübersicht zeigt drei Kennzahlen. Das Dropdown der Hauptnavigation ist bündig mit dem Inhaltsbereich. Die geöffneten Listen der Hauptnavigation, der Objektauswahl unter „Einheiten“ und der Einstellungen nutzen dieselbe Breite wie ihre Auswahlfelder. Die fünf Schritte verwenden den vertikalen Stepper mit Kreis links und Beschriftung rechts. Texteingaben, Betragsfelder, Dropdowns und Datumsfelder haben dieselbe Höhe. Formularfelder und Aktionsbuttons nutzen die volle verfügbare Breite. Die Aktionsbuttons in den Abrechnungsschritten verwenden dieselbe zentrale Schriftgröße für Untertexte. In dieser Ansicht stehen die gelben Weiter-Buttons und „Abrechnung erstellen →“ am Ende der jeweiligen Maske unter allen Eingabefeldern und angezeigten Daten.
 
 - Alle fünf Schritte der Mieterabrechnung verwenden denselben Abstand zwischen Schrittüberschrift/Weiter-Aktion und folgendem Inhalt, entsprechend „Beleg“ (12 px Grundabstand plus eine Zeilenhöhe der Admin-Grundschrift). Einleitungstexte behalten zwei zusätzliche Zeilenhöhen darunter. Die aufklappbaren Positionsgruppen übernehmen Schriftfamilie, Größe, Gewicht, Zeilenhöhe und Textfarbe der Angaben-Reiter; Pluszeichen bleiben grün. Spaltenüberschriften der Positionstabelle sind linksbündig, Zahlenwerte behalten ihre Ausrichtung.
 
 ## Vorschau und Positionsgruppen der Mieterabrechnung
 
-- Abgeschlossene Erfassungsschritte erhalten eine zartgrüne Kachel mit Häkchen. Nach erfolgreichem Beleg- oder Tabellenimport und bei Auswahl von „Manuell erfassen“ öffnet sich „Angaben“. Änderungen nehmen den Abschluss des betroffenen Schritts und seiner Folgeschritte zurück. Nach erfolgreicher Speicherung im Abrechnungsarchiv werden die Kacheln neutral dargestellt.
-- Erfassungskacheln, aufgeklappte Positions- und Angabengruppen sowie Hoverflächen für neutrale Buttons verwenden das zarte Blau der Objekterfassung. Die Weiter-Aktionen behalten das vereinbarte Gelb.
+- Abgeschlossene Erfassungsschritte erhalten einen grünen Kreis mit weißem Haken und hellgrünes Pill. Nach erfolgreichem Beleg- oder Tabellenimport und bei Auswahl von „Manuell erfassen“ öffnet sich „Angaben“. Änderungen nehmen den Abschluss des betroffenen Schritts und seiner Folgeschritte zurück. Nach erfolgreicher Speicherung im Abrechnungsarchiv werden die Schritte neutral dargestellt.
+- Aktive Schritt-Pills, aufgeklappte Positions- und Angabengruppen sowie Hoverflächen für neutrale Buttons verwenden das zarte Blau der Objekterfassung. Die Weiter-Aktionen behalten das vereinbarte Gelb.
 - Positionsgruppen verwenden „Weitere Position hinzufügen“, „Zwischensumme“ und „Gesamtsumme“. Die Prüfstatus-Tabelle ist linksbündig und zeigt auch bei manueller Einzelabrechnung den gewählten Mieter. Offene Angaben bleiben erkennbar. Das Eurozeichen bleibt am Betragsfeld ausgerichtet. Beim Wechsel von „Position“ zu „Verteilung“ prüfen und speichern die Kachel und der Weiter-Button die erfassten Positionen auf demselben Weg. Vollständige Positionen gelten nach erfolgreicher Speicherung als bestätigt. Fehler in Bezeichnung oder Beträgen erscheinen vor dem Wechsel. Die Zellen der Positions- und Verteilungstabellen sind auf der Zeilenmitte ausgerichtet. „Übernehmen“ nutzt den gemeinsamen Button-Radius. Der Verteilerschlüssel heißt „Objektfläche der Einheit“. Über „Hinweis“ mit Plus lassen sich Anmerkungen je Position ergänzen. Sie erscheinen in einer eigenen Spalte in Vorschau und PDF.
 - Das Betriebskosten-PDF verwendet „Admin → Layout“ für die Schriftfamilie, H1 für „Betriebskosten“, H2 für die grauen Abschnittsbalken und „Untertexte (px)“ für die übrigen Texte außerhalb der Tabellen sowie „Hinweistexte (px)“ für Tabellenüberschriften und Tabelleninhalte. Unter der Trennlinie stehen Rolle, Name, Abrechnungszeitraum und Anzahl Tage. Eine Leerzeile trennt diese Angaben von Gesamtkosten, Vorauszahlung und Saldo; danach folgen zwei zusätzliche Leerzeilen vor den Verteilungsangaben. Ein positiver Saldo ist ein Guthaben, ein negativer eine Nachzahlung.
 - Die Angaben zur Verteilung zeigen je eine Zeile für Wohnfläche, Einheiten und Miteigentumsanteil, jeweils mit Gesamt- und Einzelwert. Das PDF übernimmt die befüllten Positionsgruppen mit ihren Spalten, Hinweisen, Einzelwerten und Summen. PDF-Spalten: Position, Hinweis, Schlüssel, Gesamtkosten, Gesamtanteil, Ihr Anteil, Ihr Betrag. Spaltenüberschriften, Zwischen- und Gesamtsummen sind fett. In der Mietervorschau stehen die umlagefähigen Kosten des jeweiligen Mietzeitraums.
