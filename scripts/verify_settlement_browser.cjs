@@ -164,14 +164,13 @@ for (const area of areas) {
  assert.equal(await nativeUnitSelect.isVisible(), false);
  for (const width of [320,390]) {
   await page.setViewportSize({width,height:844});
-  const header = await page.locator('#einheiten > .page-head').boundingBox();
+  const overview = await page.locator('.unit-overview-card').boundingBox();
   const field = await unitMenu.locator('summary').boundingBox();
   const button = await page.locator('#addUnit').boundingBox();
-  assert.equal(field.x, header.x);
-  assert.equal(button.x, header.x);
-  assert.equal(field.width, header.width);
-  assert.equal(button.width, header.width);
-  assert.ok(button.y >= field.y + field.height);
+  assert.equal(field.x, overview.x);
+  assert.equal(field.width, overview.width);
+  assert.ok(field.y + field.height <= overview.y);
+  assert.ok(button.y + button.height <= field.y);
   await verifyDropdownWidth(unitMenu, ['', 'o']);
  }
  await chooseSection(unitMenu, 'o');
@@ -242,8 +241,38 @@ await page.setViewportSize({width:690,height:390});
 await areaTabs.getByRole('button',{name:'Kontakte'}).click();
 assert.equal(await activeSection(areaMenu), 'kontakte');
 await areaTabs.getByRole('button',{name:'Einheiten'}).click();
-assert.equal(await unitMenu.isVisible(), false);
-assert.equal(await nativeUnitSelect.isVisible(), true);
+assert.equal(await unitMenu.isVisible(), true);
+assert.equal(await nativeUnitSelect.isVisible(), false);
+assert.equal(await page.locator('#einheiten > .summary .metric').count(),3);
+for(const [width,height] of [[320,844],[390,844],[690,390],[820,1180],[1440,900]]){
+ await page.setViewportSize({width,height});
+ const sizes=[];
+ for(const [area,id] of [['kontakte','addContact'],['objekte','addObject'],['einheiten','addUnit']]){
+  if(await areaMenu.isVisible())await chooseSection(areaMenu,area);
+  else await page.locator('.tabs > [data-page="'+area+'"]').click();
+  const button=page.locator('#'+id);
+  sizes.push((await button.boundingBox()).width);
+  assert.ok(await button.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ }
+ assert.ok(sizes.every(size=>Math.abs(size-sizes[0])<=1),'Same add-button width at '+width+'px: '+sizes.join(', '));
+ const [field,overview]=await Promise.all([unitMenu.locator('summary').boundingBox(),page.locator('.unit-overview-card').boundingBox()]);
+ assert.equal(field.x,overview.x);
+ assert.equal(field.width,overview.width);
+ await verifyDropdownWidth(unitMenu,['','o']);
+}
+await page.setViewportSize({width:320,height:844});
+await unitMenu.locator('summary').click();
+const wrapping = await unitMenu.locator('[data-section-option="o"]').evaluate(button=>{
+ const initial=button.textContent;
+ const height=button.offsetHeight;
+ button.textContent='Wohnungseigentümergemeinschaft Am Alten Wasserwerk und Lindenhof';
+ const fits=button.scrollWidth<=button.clientWidth+1&&button.offsetHeight>height;
+ button.textContent=initial;
+ return fits;
+});
+assert.equal(wrapping,true,'Full property name wraps inside the mobile dropdown');
+await unitMenu.locator('summary').press('Escape');
+await page.setViewportSize({width:690,height:390});
 await areaTabs.getByRole('button',{name:'Abrechnung erstellen'}).click();
 await page.setViewportSize(originalSize);
 assert.equal(await page.locator('#heaterUpload').count(),0);
