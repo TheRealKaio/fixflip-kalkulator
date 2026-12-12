@@ -1342,8 +1342,9 @@ Mit freundlichen Grüßen
      return true;
     }
     function updateSubtotals(){
+     const allRows=reviewRows();
      standardSections.forEach(section=>{
-      const rows=reviewRows().filter(row=>row.dataset.category===section.id);
+      const rows=allRows.filter(row=>row.dataset.category===section.id);
       const total=rows.reduce((sum,row)=>sum+parseGermanNumber(row.querySelector('.review-money')?.value),0);
       const share=rows.reduce((sum,row)=>sum+parseGermanNumber(row.querySelector('.review-result')?.value),0);
       const subtotal=root.querySelector('[data-subtotal="'+section.id+'"]');
@@ -1352,7 +1353,7 @@ Mit freundlichen Grüßen
       const toggle=root.querySelector('[data-toggle-position-section="'+section.id+'"]');
       if(toggle){toggle.querySelector('.section-summary-total').textContent=totalText;toggle.querySelector('.section-summary-share').textContent=shareText}
      });
-     const rows=reviewRows();
+     const rows=allRows;
      schedulePositionLayout();
      const grandTotal=rows.reduce((sum,row)=>sum+parseGermanNumber(row.querySelector('.review-money')?.value),0);
      const grandShare=rows.reduce((sum,row)=>sum+parseGermanNumber(row.querySelector('.review-result')?.value),0);
@@ -2671,6 +2672,10 @@ Mit freundlichen Grüßen
      ocrImportAudit={phase:'Datei angenommen',fileInfo,recognitionLog,imported:0,rejected:[],conflicts:0,total:0,share:0};renderOcrImportAudit();saveDraft(notes,'');
      try {
       const failedPaddleVariants=new Set(),deviceProfile=ocrDeviceProfile();
+      // Retain at most one Paddle model on capable desktops for this import only.
+      // Mobile and unknown/low-memory devices retain the previous release policy.
+      const reuseWorkers=deviceProfile.device==='desktop'&&Number(navigator.deviceMemory)>=8&&!(navigator.maxTouchPoints>0);
+      let retainedPaddle=null;
       const recognize = async image => {
        const originalImage=image;
        // Decode the original file once, including browser-supported photo formats, and limit pixel memory.
@@ -2686,7 +2691,9 @@ Mit freundlichen Grüßen
         try{
          importStatus.textContent='Beleginhalte werden erfasst …';
          report.variants[variant]='Modell wird geladen';report.paddle=model+' wird geladen';renderOcrImportAudit();
+         if(retainedPaddle&&retainedPaddle!==variant){await releasePaddleEngine(retainedPaddle);retainedPaddle=null;}
          const engine=await loadPaddleEngine(variant);
+         retainedPaddle=variant;
          importStatus.textContent='Angaben und Beträge werden gelesen …';
          report.variants[variant]='Bild wird erkannt';renderOcrImportAudit();
          const [result]=await ocrDeadline(engine.predict(image,{textRecScoreThresh:0.3}),90000,model+' Bilderkennung');
@@ -2694,9 +2701,12 @@ Mit freundlichen Grüßen
          const table=structuredWegTable(result.items||[]);if(table){report.tables=report.tables||{};report.tables[variant]=table;}
          const baseline=paddleReadingLines(result.items||[])||raw;
          const reconstructed=paddleAccountLines(result.items||[]);
-         const candidate=reconstructed&&preferOcrQuality(assessOcrText(reconstructed,result.items||[]),assessOcrText(baseline,result.items||[]))?reconstructed:baseline;
-         report.reconstruction=report.reconstruction||{};report.reconstruction[variant]={baseline:assessOcrText(baseline).rows,accountAnchored:reconstructed?assessOcrText(reconstructed).rows:0,used:candidate!==baseline};
-         const quality=assessOcrText(candidate,result.items||[]);
+         const baselineQuality=assessOcrText(baseline,result.items||[]);
+         const reconstructedQuality=reconstructed?assessOcrText(reconstructed,result.items||[]):null;
+         const useReconstructed=!!reconstructedQuality&&preferOcrQuality(reconstructedQuality,baselineQuality);
+         const candidate=useReconstructed?reconstructed:baseline;
+         report.reconstruction=report.reconstruction||{};report.reconstruction[variant]={baseline:baselineQuality.rows,accountAnchored:reconstructedQuality?.rows||0,used:candidate!==baseline};
+         const quality=useReconstructed?reconstructedQuality:baselineQuality;
          report.quality[variant]=quality;
          report.variants[variant]=candidate.trim()?'Text erkannt':'kein Text erkannt';
          report.paddle=report.variants[variant];report.textBlocks=result.items?.length||0;
@@ -2709,7 +2719,7 @@ Mit freundlichen Grüßen
          }
          renderOcrImportAudit();
          if(candidate.trim()&&!quality.issues.length)break;
-        }catch(error){if(error?.ocrTimeout)throw error;failedPaddleVariants.add(variant);report.variants[variant]='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);report.paddle=report.variants[variant];renderOcrImportAudit();saveDraft(notes,'');}finally{await releasePaddleEngine(variant);}
+        }catch(error){if(error?.ocrTimeout)throw error;failedPaddleVariants.add(variant);report.variants[variant]='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);report.paddle=report.variants[variant];renderOcrImportAudit();saveDraft(notes,'');}finally{if(!reuseWorkers||failedPaddleVariants.has(variant)||retainedPaddle!==variant){await releasePaddleEngine(variant);if(retainedPaddle===variant)retainedPaddle=null;}}
         await new Promise(resolve=>setTimeout(resolve,0));
        }
        try{
@@ -2724,16 +2734,16 @@ Mit freundlichen Grüßen
         const data=(await ocrDeadline(worker.recognize(image,{}, {text:true,blocks:true}),90000,'Tesseract Bilderkennung')).data;
         const words=(data.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>(p.lines||[]).flatMap(l=>l.words||[]))).filter(w=>w.bbox&&w.text).map(w=>({text:w.text,score:w.confidence/100,poly:[[w.bbox.x0,w.bbox.y0],[w.bbox.x1,w.bbox.y0],[w.bbox.x1,w.bbox.y1],[w.bbox.x0,w.bbox.y1]]}));
         const structured=paddleReadingLines(words),plain=data.text||'';
-        const secondary=extractRows(structured).length>extractRows(plain).length?structured:plain;
+        const structuredRows=extractRows(structured),plainRows=structured===plain?structuredRows:extractRows(plain);
+        const secondary=structuredRows.length>plainRows.length?structured:plain;
         readings.Tesseract=secondary;
         report.rawTesseract=secondary.slice(0,100000);renderOcrImportAudit();
         report.tesseract=secondary.trim()?'Text erkannt':'kein Text erkannt';
         if(!primary){report.quality.tesseract=assessOcrText(secondary);report.selected='Tesseract';return secondary;}
-        const first=extractRows(primary),second=extractRows(secondary);
         report.quality.tesseract=assessOcrText(secondary);
         // Never combine unverified duplicate rows or silently replace disagreeing amounts.
-        const firstValid=selectWegPages([primary]).length&&first.length;
-        const secondValid=selectWegPages([secondary]).length&&second.length;
+        const firstValid=primaryQuality?.valid;
+        const secondValid=report.quality.tesseract.valid;
         let selected=secondValid&&(!firstValid||preferOcrQuality(report.quality.tesseract,primaryQuality))?secondary:primary;
         const structuredTable=Object.values(report.tables||{}).sort((a,b)=>a.issues.length-b.issues.length||b.score-a.score||b.rows.length-a.rows.length)[0];
         if(structuredTable){
@@ -2750,15 +2760,16 @@ Mit freundlichen Grüßen
           }
          }
         const reconciliation=reconcileOcrReadings(primary,plain);
-        const reconciled=reconciliation&&preferOcrQuality(assessOcrText(reconciliation),assessOcrText(selected))?reconciliation:'';
-        if(reconciled){report.quality.reconciled=assessOcrText(reconciled);selected=reconciled;}
+        const reconciliationQuality=reconciliation?assessOcrText(reconciliation):null;
+        const reconciled=reconciliationQuality&&preferOcrQuality(reconciliationQuality,assessOcrText(selected))?reconciliation:'';
+        if(reconciled){report.quality.reconciled=reconciliationQuality;selected=reconciled;}
         report.selected=reconciled?'PaddleOCR + Tesseract (Summenabgleich)':selected===primary?'PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny'):'Tesseract';
         const alternate=selected===primary?secondary:primary;
         if(primaryQuality?.signature!==report.quality.tesseract.signature)report.reviewRequired=true;
         if(alternate.trim()&&alternate.trim()!==selected.trim())proposals.push({Hinweis:'Abweichende OCR-Zweitlesung: mit dem Original vergleichen.',text:alternate.slice(0,50000)});
         return selected;
-       }catch(error){if(error?.ocrTimeout)throw error;report.tesseract='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);renderOcrImportAudit();if(primary){report.selected='PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny');return primary;}throw error;}
-       }finally{if(ownedCanvas){image.width=0;image.height=0;}if(worker){const current=worker;worker=null;await ocrDeadline(current.terminate(),5000,'OCR Beenden');}}
+       }catch(error){if(worker){const current=worker;worker=null;await ocrDeadline(current.terminate(),5000,'OCR Beenden').catch(()=>{});}if(error?.ocrTimeout)throw error;report.tesseract='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);renderOcrImportAudit();if(primary){report.selected='PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny');return primary;}throw error;}
+       }finally{if(ownedCanvas){image.width=0;image.height=0;}if(worker&&!reuseWorkers){const current=worker;worker=null;await ocrDeadline(current.terminate(),5000,'OCR Beenden');}}
       };
       const endpoint = window.nicWegImportEndpoint;
       const proposals = [];
@@ -2884,15 +2895,12 @@ Mit freundlichen Grüßen
       if (units.length === 1 && !byId('reviewUnit').value) byId('reviewUnit').value = units[0];
       const periodIssue=applyOcrBillingPeriod(recognized);
       let imported = 0, conflicts=0;
-      // Only persist OCR mappings when the bill has an explicitly selected saved object.
+      // Object mappings are persisted only by the explicit assignment workflow.
       const masterContext=applyOcrMasterContext(recognized,extracted);
       if(periodIssue)masterContext.issues.push(periodIssue);
       // OCR suggestions must never modify saved object mappings before explicit assignment.
-      const selectedObject=null;
-      const previousMapping=selectedObject?.allocationMapping,previousSources=selectedObject?.allocationSources;
       const ocrKeys=new Map(),ambiguous=new Set();
       for(const item of extracted){if(!item.block||!allocationKeys.includes(item.key))continue;const key=ocrRowIdentity(item);if(ocrKeys.has(key)&&ocrKeys.get(key)!==item.key)ambiguous.add(key);ocrKeys.set(key,item.key);}
-      if(selectedObject){selectedObject.allocationMapping={...defaultMappings(),...previousMapping};selectedObject.allocationSources={...previousSources};}
       for (const item of extracted) {
        if (!item.block) continue;
        const existing = reviewRows().find(row => row.dataset.category === item.block &&
@@ -2901,13 +2909,10 @@ Mit freundlichen Grüßen
        row.dataset.ocrOriginal=item.originalName;row.dataset.ocrInitial=item.name;row.dataset.ocrValues=JSON.stringify(item);attachWegLabelReview(row);
        if(item.suggestion){const input=row.querySelector('.review-position');input.title+=' · Vorschlag: '+item.suggestion;flagReviewField(input);}
        const mapKey=item.block+'|'+normalizedLabel(item.name);
-       const manual=!item.scoped&&selectedObject?.allocationSources?.[mapKey]==='manual';
-       const conflict=manual&&item.key&&selectedObject.allocationMapping[mapKey]!==item.key;
        const uncertain=ambiguous.has(ocrRowIdentity(item));
-       if(selectedObject&&objectKeyFields.has(mapKey)&&allocationKeys.includes(item.key)&&!manual&&!uncertain&&!item.scoped&&!item.external){selectedObject.allocationMapping[mapKey]=item.key;selectedObject.allocationSources[mapKey]='ocr';}
-       const effective=item.external?'Direktzuordnung':manual?selectedObject.allocationMapping[mapKey]:(!uncertain&&item.key)||(!item.scoped&&(selectedObject?.allocationMapping?.[mapKey]||defaultObjectKeys.get(mapKey)))||'';
+       const effective=item.external?'Direktzuordnung':(!uncertain&&item.key)||(!item.scoped&&defaultObjectKeys.get(mapKey))||'';
        const keyField=row.querySelector('.review-key');keyField.value=effective||'Objektvorgabe';
-       const keyConflict=conflict||uncertain||(!item.external&&!!effective&&effective!==item.key);
+       const keyConflict=uncertain||(!item.external&&!!effective&&effective!==item.key);
        const reviewNeeded=keyConflict||item.unresolved;
        if(keyConflict)conflicts++;
        if(reviewNeeded){keyField.title='Belegschlüssel: '+(item.sourceKey||item.key||'unbekannt')+'. Bitte prüfen.';flagReviewField(keyField);}
@@ -2947,14 +2952,10 @@ Mit freundlichen Grüßen
       if(conflicts)importStatus.textContent+=' '+conflicts+' abweichende oder mehrdeutige Verteilerschlüssel bitte prüfen; manuelle Vorgaben bleiben erhalten.';
       if(imported){readBalanceReferences(recognized);for(const [block,values] of Object.entries(verification.references)){if(balanceFields[block])balanceFields[block].forEach(({input},i)=>{input.value=values[i];});}updateBalance();}
       if(sumsUnconfirmed){importStatus.textContent+=' ACHTUNG: Belegsummen nicht bestätigt. Bitte Beträge unter Positionen prüfen.';byId('positionReviewStatus').textContent='Belegsummen nicht bestätigt. Bitte mit dem Original abgleichen.';}
-      let saved = false;
-      if(imported&&selectedObject){const status=document.createElement('span');saved=saveDraft(status,'');if(!saved){selectedObject.allocationMapping=previousMapping;selectedObject.allocationSources=previousSources;importStatus.textContent+=' Objektzuordnungen konnten nicht gespeichert werden.';}else if(byId('keyObjectSelect').value===selectedObject.id)loadObjectMappings();}
-      if(imported&&!selectedObject)importStatus.textContent+=' Kein gespeichertes Objekt ausgewählt: erkannte Schlüssel gelten zunächst nur für diese Abrechnung.';
+      if(imported)importStatus.textContent+=' Kein gespeichertes Objekt ausgewählt: erkannte Schlüssel gelten zunächst nur für diese Abrechnung.';
       if (imported) {
-       if (!selectedObject) {
-        saved = saveDraft(notes, '');
-        if (!saved) importStatus.textContent += ' ' + notes.textContent;
-       }
+       const saved = saveDraft(notes, '');
+       if (!saved) importStatus.textContent += ' ' + notes.textContent;
        if (saved) {
         const persisted=JSON.parse(settlementStorage.getItem(storageKey)||'{}');
         if(JSON.stringify(persisted.rows?.map(r=>[r[0],r[1],r[3]?.ocrValues]))!==JSON.stringify(reviewRows().map(row=>[row.dataset.category,valuesOf(row),JSON.parse(row.dataset.ocrValues||'null')]))||persisted.ocrImportAudit?.imported!==imported){importStatus.textContent+=' Speicherkontrolle fehlgeschlagen. Bitte nicht fortfahren.';return;}
@@ -2972,7 +2973,7 @@ Mit freundlichen Grüßen
       if(typeof window.NICNotice==='function')settlementNotice(importStatus.textContent,{title:'Belegimport nicht abgeschlossen'});
       ocrImportAudit={...(ocrImportAudit||{imported:0,rejected:[],conflicts:0,total:0,share:0}),phase:'Fehlgeschlagen',error:String(error?.message||error?.name||error),recognitionLog};renderOcrImportAudit();saveDraft(notes,'');
      } finally {
-      try { if(worker)await ocrDeadline(worker.terminate(),5000,'OCR Beenden').catch(()=>{}); }
+      try { if(worker)await ocrDeadline(worker.terminate(),5000,'OCR Beenden').catch(()=>{});for(const variant of [...paddleEnginePromises.keys()])await releasePaddleEngine(variant).catch(()=>{}); }
       finally { ocrRunning = false; byId('wegUploadButton').disabled = false; }
      }
     }
@@ -3342,7 +3343,7 @@ Mit freundlichen Grüßen
       unmount();startManual();
      });
     }
-    function settlementMailDialog(record, recipient, user, pdf, updateReplyAddress, modes, unavailableModes, personalReplyReady, oauth, defaultCc, previewOnly=false) {
+    function settlementMailDialog(record, recipient, user, pdf, modes, personalReplyReady, connection, defaultCc, previewOnly=false) {
      const dialog=document.createElement('section');
      dialog.className='card settlement-mail-page settlement-mail-dialog';
      dialog.setAttribute('aria-labelledby','settlementMailTitle');
@@ -3361,7 +3362,7 @@ Mit freundlichen Grüßen
      const form=dialog.querySelector('form');
      form.elements.fromName.value=[user?.first_name,user?.last_name].filter(Boolean).join(' ');
      const method=defaultMailMethod(privateSettlementStore);
-     const replyTo=method==='account'?(oauth?.connection?.email||''):(user?.mailReplyTo||user?.email||'');
+     const replyTo=method==='account'?(connection?.email||''):(user?.mailReplyTo||user?.email||'');
      form.querySelector('[data-reply-value]').textContent=replyTo;
      form.elements.recipient.value=recipient;
      form.elements.subject.value=['Betriebskostenabrechnung '+record.year,record.objectName].filter(Boolean).join(' – ').replace(/[\r\n\x00]/g,' ').slice(0,160);
@@ -3375,8 +3376,8 @@ Mit freundlichen Grüßen
 
 ${form.elements.fromName.value}`;
      const submit=form.querySelector('[type=submit]');
-     const testRecipient=method==='account'?oauth?.connection?.testRecipient:'';
-     const ready=!previewOnly&&modes.includes(method)&&(method==='account'?oauth?.connection?.deliveryReady:personalReplyReady);
+     const testRecipient=method==='account'?connection?.testRecipient:'';
+     const ready=!previewOnly&&modes.includes(method)&&(method==='account'?connection?.deliveryReady:personalReplyReady);
      submit.disabled=!ready;
      if(testRecipient){form.elements.recipient.value=testRecipient;form.elements.recipient.readOnly=true;}
      form.querySelector('[data-central-mail]').hidden=method!=='central';
@@ -3431,7 +3432,7 @@ ${form.elements.fromName.value}`;
       const access=window.NICAccess;
       if(access?.init && await access.init()===false){
        const pdf=await archivedPdf(current);
-       await settlementMailDialog(current,recipient,null,pdf,null,[],[],false,null,false,true);
+       await settlementMailDialog(current,recipient,null,pdf,[],false,null,false,true);
        return;
       }
       const mail=access.settlementMail;
@@ -3467,23 +3468,7 @@ ${form.elements.fromName.value}`;
        if(store)await store.flush();
        redraw();
       };
-      const message=await settlementMailDialog(current,recipient,user,pdf,async fields=>{
-       if(privateSettlementStore!==store||(store&&window.NICAccess?.user?.id!==owner))throw Error('Benutzerkonto gewechselt.');
-       if(!permitSettlement('share',false)||settlementMailMethodHidden('central'))throw Error('E-Mail-Versand wurde deaktiviert.');
-       const result=await post('settlement-mail-address',fields);
-       if(result.ok!==true)throw Error(result.error||'Die Antwortadresse konnte nicht bestätigt werden.');
-       return result;
-      },modes,unavailableModes,session.settlementMailPersonalReplyReady===true,{
-       providers,
-       connection,
-       async request(fields){
-        if(privateSettlementStore!==store||(store&&window.NICAccess?.user?.id!==owner))throw Error('Benutzerkonto gewechselt.');
-        if(!permitSettlement('share',false)||settlementMailMethodHidden('account'))throw Error('Kontoverbindung wurde deaktiviert.');
-        const result=await post('settlement-mail-oauth',fields);
-        if(result.ok!==true)throw Error(result.error||'Die Kontoverbindung konnte nicht geändert werden.');
-        return result;
-       }
-      },defaultCcEnabled(store));
+      const message=await settlementMailDialog(current,recipient,user,pdf,modes,session.settlementMailPersonalReplyReady===true,connection,defaultCcEnabled(store));
       if(!message)return;
       if(mailSize>settlementMailLimit)throw Error('Die E-Mail einschließlich Abrechnung und Anlagen ist '+mailMB(mailSize)+' groß. Das Versandlimit beträgt 15 MB. Bitte verkleinere deine PDF-Anlagen.');
       const largeMailConfirmed=mailSize>settlementMailWarning;
@@ -9911,11 +9896,6 @@ ${form.elements.fromName.value}`;
       .btn.settlement-highlight{background:#f6c944;border-color:#e1b52b;color:#302600}
       .btn.settlement-highlight:enabled:hover{background:#edbd2f;filter:none}
       .import-assignment-dialog{width:min(760px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--nic-border);border-radius:12px;background:white;color:var(--nic-ink);padding:20px}
-      .import-assignment-dialog.settlement-mail-dialog[open]{
-       box-sizing:border-box;display:flex;flex-direction:column;gap:8px;
-       width:min(760px,calc(100% - 16px));max-height:calc(100dvh - 16px);
-       padding:clamp(10px,2vw,20px);
-      }
       .settlement-mail-dialog > h3,.settlement-mail-dialog .settlement-mail-preview-notice{margin:0}
       .settlement-mail-dialog .form-grid{
        --mail-focus-space:5px;
@@ -9930,16 +9910,8 @@ ${form.elements.fromName.value}`;
        border:1px solid var(--nic-border);border-radius:10px;
        min-height:calc(7.5em + 22px);resize:none;overflow:auto
       }
-      .settlement-mail-dialog .mail-verification-fields{display:grid;gap:12px;min-width:0;padding-block-start:12px;justify-items:start}
-      .settlement-mail-dialog .mail-verification-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;min-width:0;width:100%}
-      .settlement-mail-dialog [data-mail-connection]:not([hidden]){display:grid;gap:12px;min-width:0;justify-items:start}
-      .settlement-mail-dialog [data-mail-connection] > .field{width:100%}
       .settlement-mail-dialog :is([data-mail-verification-status],[data-mail-connection-status],[data-mail-standard-reply],[data-mail-attachment]){margin:0;overflow-wrap:anywhere}
-      .settlement-mail-dialog [data-mail-verification-status]:empty{display:none}
       .settlement-mail-dialog .btn{box-sizing:border-box;min-height:var(--nic-field-height,46px);margin:0;max-width:100%;min-width:0;white-space:normal;text-align:center;hyphens:auto}
-      .import-assignment-dialog.settlement-mail-dialog .foot-actions{
-       position:static;gap:8px;margin:0
-      }
       .settlement-mail-dialog [hidden]{display:none!important}
       .shell.settlement-mail-active > .page{display:none!important}
       .settlement-mail-page{box-sizing:border-box;width:100%;max-width:none;min-width:0;margin:12px 0;padding:16px;display:grid;gap:12px;hyphens:auto}
@@ -9971,9 +9943,7 @@ ${form.elements.fromName.value}`;
       }
       @media print{.settlement-mail-page{display:none!important}}
       @media(max-width:700px) and (orientation:portrait),(max-width:950px) and (max-height:600px){
-       .settlement-mail-dialog .mail-verification-row{grid-template-columns:minmax(0,1fr)}
        .settlement-mail-dialog .btn{width:100%;justify-content:center}
-       .import-assignment-dialog.settlement-mail-dialog .foot-actions{display:grid;grid-template-columns:minmax(0,1fr)}
       }
       .import-assignment-dialog::backdrop{background:rgba(15,23,42,.35)}
       .import-assignment-group{border-top:1px solid var(--nic-border);padding:16px 0;display:grid;gap:20px}
