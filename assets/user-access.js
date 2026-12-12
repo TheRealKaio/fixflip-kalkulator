@@ -48,7 +48,7 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details='',
  if(actions){
   box.style.gridTemplateAreas='"message close" "controls controls" "actions actions"';
   actions.style.cssText='grid-area:actions;display:flex;justify-content:flex-end;align-items:center;gap:12px;flex-wrap:wrap';
-  cancel.style.cssText='all:unset;display:inline-flex;align-items:center;min-height:44px;padding-inline:8px;color:var(--nic-green,#14624a);font:inherit;font-weight:650;text-decoration:underline;text-underline-offset:3px;cursor:pointer';
+  cancel.style.cssText='all:unset;display:inline-flex;align-items:center;min-height:44px;padding-inline:8px;color:var(--nic-green,#14624a);font:inherit;font-weight:650;text-decoration:underline;text-underline-offset:3px;outline:none;cursor:pointer';
   cancel.addEventListener('focus',()=>{if(cancel.matches(':focus-visible'))cancel.style.textDecorationThickness='3px';});
   cancel.addEventListener('blur',()=>{cancel.style.textDecorationThickness='';});
   accept.style.cssText='box-sizing:border-box;min-height:44px;max-width:100%;padding:8px 16px;border:1px solid #d5ad32;border-radius:var(--nic-corner-radius,22px);background:var(--nic-highlight-bg,#f7ca43);color:#302400;font:inherit;font-weight:700;cursor:pointer';
