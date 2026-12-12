@@ -9429,6 +9429,7 @@ ${form.elements.fromName.value}`;
       .letter-outcome-case h4{margin:0;font-size:1em}
       .letter-outcome-formatting{margin:0}
       .letter-outcome-formatting select{max-width:100%;min-width:0}
+      .letter-outcome-formatting > select[data-outcome-field]{flex:1 1 200px;min-width:0;max-width:100%;box-sizing:border-box}
       .letter-outcome-editor{width:100%;min-width:0;min-height:8em;padding:12px;border:1px solid var(--nic-border);border-radius:10px;background:#fff;overflow-wrap:anywhere;white-space:pre-wrap}
       .letter-outcome-editor:focus{outline:2px solid var(--nic-green);outline-offset:1px}
       .letter-outcome-dialog select,.letter-insert-outcome,.letter-preview-outcome{max-width:100%}
@@ -9444,6 +9445,7 @@ ${form.elements.fromName.value}`;
       .letter-live-open{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:flex-end;padding:8px;border:0;background:transparent;cursor:zoom-in}
       .letter-live-open span{padding:6px 10px;border-radius:8px;background:#fff;color:var(--nic-green);font-weight:700;box-shadow:0 2px 8px rgba(15,23,42,.14)}
       .letter-live-open:focus-visible{outline:2px solid var(--nic-green);outline-offset:-3px}
+      .letter-live-preview > label{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
       .letter-live-preview p{margin:6px 0}
       @media(max-width:700px){
         .letter-template-layout{gap:12px}
