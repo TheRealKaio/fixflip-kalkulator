@@ -202,7 +202,7 @@ for (const width of [320,390]) {
  assert.equal(layout.length, 3);
  assert.equal(await page.locator('#wegUploadButton').textContent(), '＋Daten importieren');
  assert.equal(await page.locator('#startManual').textContent(), '＋Manuell erfassen');
- assert.equal(await page.locator('#wegUploadInput').getAttribute('accept'), '.pdf,.xlsx,.csv,image/*');
+ assert.equal(await page.locator('#wegUploadInput').getAttribute('accept'), '.pdf,.xlsx,.csv,.zip,image/*');
  assert.equal(await page.locator('#wegUploadButton,#startManual').evaluateAll(buttons=>buttons.filter(button=>button.classList.contains('settlement-highlight')).length),1);
  const forward = page.locator('.wizard-panel[data-panel="0"] .step-footer-actions > [data-next]');
  assert.equal(await forward.isVisible(), true);
