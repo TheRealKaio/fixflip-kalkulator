@@ -216,6 +216,18 @@ const path=require('node:path');
  await manager.getByRole('button',{name:/Verwaltung 224/}).click();
  assert.equal(await populated.locator('#billingObjectManager').inputValue(),'227');
  await manager.locator('.billing-master-trigger').click();
+ // Both manager actions retain standard spacing, equal widths and heights at every layout.
+ for(const [width,height] of [[390,844],[844,390],[820,1180],[1180,820],[1440,1000]]){
+  await populated.setViewportSize({width,height});
+  const geometry=await manager.locator('.billing-master-menu').evaluate(menu=>{
+   const [remove,add]=[...menu.querySelectorAll('.billing-master-manager-action:not([hidden])')].map(el=>el.getBoundingClientRect());
+   const bounds=menu.getBoundingClientRect();
+   return {gap:add.top-remove.bottom,widthDiff:Math.abs(add.width-remove.width),heightDiff:Math.abs(add.height-remove.height),inside:remove.left>=bounds.left&&add.right<=bounds.right};
+  });
+  assert.ok(geometry.gap>=12-0.5,'Manager action gap at '+width+'×'+height+': '+JSON.stringify(geometry));
+  assert.ok(geometry.widthDiff<=1&&geometry.heightDiff<=1&&geometry.inside,'Aligned manager actions at '+width+'×'+height+': '+JSON.stringify(geometry));
+ }
+ await populated.setViewportSize({width:1180,height:820});
  await manager.getByRole('button',{name:'Zuordnung entfernen',exact:true}).click();
  assert.equal(await populated.locator('#billingObjectManager').inputValue(),'');
  const existingUnit=populatedGroups.nth(3);
