@@ -9518,6 +9518,10 @@ ${form.elements.fromName.value}`;
       .letter-live-open span{padding:6px 10px;border-radius:8px;background:#fff;color:var(--nic-green);font-weight:700;box-shadow:0 2px 8px rgba(15,23,42,.14)}
       .letter-live-open:focus-visible{outline:2px solid var(--nic-green);outline-offset:-3px}
       .letter-live-preview > label{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+      @media(max-width:700px) and (orientation:portrait){
+        .letter-live-preview > label{display:flex;flex-direction:column;align-items:stretch}
+        .letter-live-preview > label > .letter-preview-outcome{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+      }
       .letter-live-preview p{margin:6px 0}
       @media(max-width:700px){
         .letter-template-layout{gap:12px}
