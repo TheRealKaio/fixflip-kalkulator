@@ -4,7 +4,7 @@ const ROOT=new URL('.',document.currentScript.src);
 let config=null,boot=null,user=null,csrf=null,revision=null,authPending=null,requestPending=false,authControlsVersion=0,totpRequiredReady=false,maintenanceActive=false;
 // Keep notifications dismissible even when the action originated inside a modal.
 let dismissNotice;
-function showNotice(message,{persistent=true,legacyClass='',title='',details=''}={}){
+function showNotice(message,{persistent=true,legacyClass='',title='',details='',confirmation=null}={}){
  dismissNotice?.();
  const workspace=document.querySelector('[data-settlement]')?.shadowRoot;
  const modal=[...document.querySelectorAll('dialog:modal'),
@@ -41,11 +41,27 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details=''}
  }
  controls.append(previous,counter,next);
  box.append(announcement,close,controls);
+ const actions=confirmation?element('div'):null;
+ const cancel=confirmation?element('button','Abbrechen',{type:'button'}):null;
+ const accept=confirmation?element('button',confirmation.label,{type:'button'}):null;
+ let confirmed=false;
+ if(actions){
+  box.style.gridTemplateAreas='"message close" "controls controls" "actions actions"';
+  actions.style.cssText='grid-area:actions;display:flex;justify-content:flex-end;align-items:center;gap:12px;flex-wrap:wrap';
+  cancel.style.cssText='all:unset;display:inline-flex;align-items:center;min-height:44px;padding-inline:8px;color:var(--nic-green,#14624a);font:inherit;font-weight:650;text-decoration:underline;text-underline-offset:3px;cursor:pointer';
+  cancel.addEventListener('focus',()=>{if(cancel.matches(':focus-visible'))cancel.style.textDecorationThickness='3px';});
+  cancel.addEventListener('blur',()=>{cancel.style.textDecorationThickness='';});
+  accept.style.cssText='box-sizing:border-box;min-height:44px;max-width:100%;padding:8px 16px;border:1px solid #d5ad32;border-radius:var(--nic-corner-radius,22px);background:var(--nic-highlight-bg,#f7ca43);color:#302400;font:inherit;font-weight:700;cursor:pointer';
+  accept.addEventListener('focus',()=>{if(accept.matches(':focus-visible'))accept.style.outline='2px solid currentColor';});
+  accept.addEventListener('blur',()=>{accept.style.outline='';});
+  actions.append(cancel,accept);box.append(actions);
+ }
  const dismiss=()=>{
   const focused=box.contains(host.getRootNode().activeElement);
   listeners.abort();clearTimeout(timer);cancelAnimationFrame(frame);box.remove();
   if(dismissNotice===dismiss)dismissNotice=null;
   if(focused)focusBefore?.focus({preventScroll:true});
+  confirmation?.resolve(confirmed);
  };
  dismissNotice=dismiss;
  function renderPage(){
@@ -59,6 +75,7 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details=''}
    button.style.cursor=button.disabled?'default':'pointer';
   }
   counter.textContent=(page+1)+' / '+pages.length;
+  if(accept)accept.disabled=page!==pages.length-1;
  }
  function layout(){
   const viewWidth=viewport?.width??document.documentElement.clientWidth;
@@ -78,8 +95,9 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details=''}
   const top=viewTop+viewHeight-below>=200?below:viewTop+12;
   box.style.left=center/zoom+'px';box.style.top=top/zoom+'px';
   box.style.width=Math.min(600*zoom,available)/zoom+'px';
+  const actionHeight=actions?actions.offsetHeight+12:0;
   const contentHeight=Math.max(parseFloat(getComputedStyle(text).lineHeight),
-   Math.min(120,(viewTop+viewHeight-top-12)/zoom-86-(heading?.offsetHeight||0)));
+   Math.min(120,(viewTop+viewHeight-top-12)/zoom-86-actionHeight-(heading?.offsetHeight||0)));
   const chunks=[body,...(details?['Dateidetails\n'+details]:[])];
   pages=[];detailsPage=undefined;
   for(const [index,chunk] of chunks.entries()){
@@ -115,6 +133,8 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details=''}
   close.addEventListener(event,updateCloseColor);
  }
  close.addEventListener('click',dismiss);
+ cancel?.addEventListener('click',dismiss);
+ accept?.addEventListener('click',()=>{if(!accept.disabled){confirmed=true;dismiss();}});
  previous.addEventListener('click',()=>{if(page>0){page--;renderPage();if(previous.disabled)next.focus();}});
  next.addEventListener('click',()=>{if(page<pages.length-1){page++;renderPage();if(next.disabled)previous.focus();}});
  window.addEventListener('keydown',event=>{
@@ -136,6 +156,7 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details=''}
  return box;
 }
 window.NICNotice=showNotice;
+window.NICConfirm=(message,{title='',action='Bestätigen'}={})=>new Promise(resolve=>showNotice(message,{title,confirmation:{label:action,resolve}}));
 function showMaintenance(){
  maintenanceActive=true;
  if(document.getElementById('nic-maintenance-overlay'))return;

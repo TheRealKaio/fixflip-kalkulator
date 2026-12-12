@@ -24,6 +24,8 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 
 - Anschreiben: persönliche Vorlagen haben Vorrang vor der ausdrücklich veröffentlichten Admin-Standardvorlage. Rücksetzen mit Bestätigung unten links, Speichern rechts; im schmalen Hochformat Speichern vor Rücksetzen. Persönliche Logos werden nicht global veröffentlicht. Archivierte PDFs bleiben unverändert.
 
+- Bestätigungen zum Veröffentlichen und Zurücksetzen der Anschreibenvorlage verwenden die zentrale gelbe Hinweiskomponente. Abbrechen ist ein rahmenloser unterstrichener Textlink mit verstärkter Unterstreichung bei Tastaturfokus; die Bestätigungsaktion ist ein gelber abgerundeter Button. Schließen und Escape brechen ab.
+
 ## 1. Gemeinsame Anwendung und Container
 
 - Startseite, fünf Rechner sowie Mieterabrechnung, Preise, Warum ImmoCheck?
