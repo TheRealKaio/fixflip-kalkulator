@@ -5946,10 +5946,10 @@ ${form.elements.fromName.value}`;
     const pdfDocumentLimit=12000000;
     async function readZip(file,packageFile=false){
      const bytes=new Uint8Array(await file.arrayBuffer()), view=new DataView(bytes.buffer), files=new Map();
-     if(bytes.length<22)throw Error('Keine gültige ZIP- oder XLSX-Datei.');
+     if(bytes.length<22)throw Error(packageFile?'Keine gültige ZIP-Datei.':'Keine gültige XLSX-Datei.');
      let end=bytes.length-22;
      while(end>=Math.max(0,bytes.length-65557)&&view.getUint32(end,true)!==0x06054b50)end--;
-     if(end<0||view.getUint32(end,true)!==0x06054b50||end+22+view.getUint16(end+20,true)!==bytes.length)throw Error('Keine gültige ZIP- oder XLSX-Datei.');
+     if(end<0||view.getUint32(end,true)!==0x06054b50||end+22+view.getUint16(end+20,true)!==bytes.length)throw Error(packageFile?'Keine gültige ZIP-Datei.':'Keine gültige XLSX-Datei.');
      let offset=view.getUint32(end+16,true), count=view.getUint16(end+10,true);
      if(count>3000)throw Error('Zu viele Excel-Dateibestandteile.');
      let totalRawSize=0;
