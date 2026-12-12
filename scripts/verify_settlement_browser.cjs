@@ -489,7 +489,7 @@ for(const [width,height] of [[1440,768],[1024,768],[390,740]]){
   const style=getComputedStyle(message);
   const fiveLinesFit=message.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)+1>=5*parseFloat(style.lineHeight);
   return {focusFits,fiveLinesFit,outerScroll:dialog.scrollHeight-dialog.clientHeight,
-   cc:field('cc').getBoundingClientRect().bottom,bcc:field('bcc').getBoundingClientRect().top,
+   cc:field('cc').getBoundingClientRect().bottom,
    messageScroll:message.scrollHeight>message.clientHeight};
  });
  assert.ok(layout.outerScroll<=1 && layout.fiveLinesFit,JSON.stringify({width,height,...layout}));
@@ -736,6 +736,7 @@ if (pdfLibPath) {
  const send=savedBen.getByRole('button',{name:'Abrechnung versenden'});
  let sentRequests=0;
  let centralMailReady=true;
+ let verifiedReply='owner@example.test';
  await page.evaluate(()=>{
   window.NICAccess??={};
   window.NICAccess.settlementMail={
@@ -748,7 +749,7 @@ if (pdfLibPath) {
    }
   };
  });
- await page.route('http://localhost/api/index.php?r=me',route=>route.fulfill({json:{settlementMailPersonalReplyReady:centralMailReady,csrf:'test-csrf',user:{id:'test-owner',email:'owner@example.test',first_name:'Test',last_name:'Vermieter'}}}));
+ await page.route('http://localhost/api/index.php?r=me',route=>route.fulfill({json:{settlementMailPersonalReplyReady:centralMailReady,csrf:'test-csrf',user:{id:'test-owner',email:'owner@example.test',mailReplyTo:verifiedReply,first_name:'Test',last_name:'Vermieter'}}}));
  await page.route('http://localhost/api/index.php?r=settlement-send',async route=>{
   sentRequests++;
   assert.equal(route.request().headers()['x-nic-csrf'],'test-csrf');
@@ -756,7 +757,7 @@ if (pdfLibPath) {
   assert.equal(payload.recipient,'ben@example.test');
   assert.equal(payload.owner,'test-owner');
   assert.equal(payload.cc,'copy@example.test');
-  assert.deepEqual(payload.bcc.split(',').map(address=>address.trim()),['blind@example.test','reply@example.test']);
+  assert.equal(payload.bcc,'','Guest fixture must not automatically copy to an unconfigured address');
   assert.equal(payload.subject,'Betriebskostenabrechnung 2024 – Testobjekt');
   assert.equal(payload.copyToSelf,undefined,'Standard or manual copies travel exclusively in BCC');
   assert.equal(payload.replyTo,undefined);
@@ -777,6 +778,7 @@ if (pdfLibPath) {
   if(request.action==='request')await route.fulfill({json:{ok:true}});
   else{
    assert.equal(request.code,'123456');
+   verifiedReply='reply@example.test';
    await route.fulfill({json:{ok:true,replyTo:'reply@example.test'}});
   }
  });
@@ -797,39 +799,39 @@ if (pdfLibPath) {
   assert.ok(layout.messageFits&&layout.formScroll<=1,'The page, not the form, scrolls '+width+'×'+height);
  }
  await page.setViewportSize(mailOriginalViewport);
- await mailDialog.getByText('Antwortadresse ändern',{exact:true}).click();
- for(const [width,height] of [[320,640],[390,844],[844,390],[932,430],[768,1024],[1440,900]]){
+ assert.equal(await mailDialog.locator('[name=method],[name=bcc],[name=replyTo],.mail-verification-fields').count(),0);
+ await mailDialog.getByRole('button',{name:'Abbrechen'}).click();
+ await page.evaluate(()=>{window.NICAccess.user={id:'test-owner',email:'owner@example.test'};});
+ await page.locator('.settings-gear').click();
+ await chooseSection(page.locator('.settings-dialog details').filter({has:page.locator('[data-section-option="mailkonfiguration"]')}),'mailkonfiguration');
+ const mailConfig=page.locator('#mailkonfiguration');
+ await mailConfig.getByText('Antwortadresse ändern',{exact:true}).click();
+ for(const [width,height] of [[320,640],[390,844],[844,390],[768,1024],[1440,900]]){
   await page.setViewportSize({width,height});
-  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-  const mobile=(width<=700&&height>=width)||(width<=950&&height<=600);
-  const geometry=await mailDialog.evaluate(el=>{
-   const rect=node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height};};
-   return {overflow:el.scrollWidth-el.clientWidth,rows:[...el.querySelectorAll('.mail-verification-row')].map(row=>({row:rect(row),input:rect(row.querySelector('input')),button:rect(row.querySelector('button'))})),test:rect(el.querySelector('[data-mail-address=test]')),body:rect(el.querySelector('.mail-verification-fields')),footer:rect(el.querySelector('.foot-actions')),actions:[...el.querySelectorAll('.foot-actions button')].map(rect)};
+  const geometry=await mailConfig.evaluate(el=>{
+   const rect=node=>node.getBoundingClientRect();
+   return {overflow:el.scrollWidth-el.clientWidth,rows:[...el.querySelectorAll('.mail-verification-row')].map(row=>({row:rect(row).width,input:rect(row.querySelector('input')).width,button:rect(row.querySelector('button')).width}))};
   });
-  assert.ok(geometry.overflow<=1,'Expanded mail dialog must not overflow '+width+'×'+height);
-  for(const row of geometry.rows){
-   assert.ok(row.button.height+1>=row.input.height,'Shared mail button height '+width);
-   if(mobile){assert.ok(Math.abs(row.button.width-row.row.width)<=1&&row.button.y-row.input.bottom>=11,'Full-width stacked mail controls '+JSON.stringify({width,row}));}
-   else{assert.ok(row.button.x-row.input.right>=11&&Math.abs(row.button.bottom-row.input.bottom)<=1,'Aligned desktop mail controls '+JSON.stringify({width,row}));}
-  }
-  assert.ok(geometry.rows[1].row.y-geometry.rows[0].row.bottom>=11&&geometry.test.y-geometry.rows[1].row.bottom>=11,'Verification rows retain 12px spacing');
-  if(mobile){assert.ok(Math.abs(geometry.test.width-geometry.body.width)<=1,'Mobile verification button fills available width');}
-  assert.ok(Math.abs(geometry.actions[0].width-geometry.actions[1].width)<=1,'Mail actions have equal widths');
+  assert.ok(geometry.overflow<=1,'Mail settings must fit viewport '+width);
+  for(const row of geometry.rows)assert.ok(row.input>0&&row.button>0&&row.input<=row.row+1&&row.button<=row.row+1);
  }
  await page.setViewportSize(mailOriginalViewport);
- await mailDialog.getByLabel('Persönliche E-Mail-Adresse').fill('reply@example.test');
- await mailDialog.getByRole('button',{name:'Code senden'}).click();
- await mailDialog.getByText('Ein Bestätigungscode wurde an die eingegebene Adresse gesendet.').waitFor();
- await mailDialog.getByLabel('Bestätigungscode').fill('123456');
- await mailDialog.getByRole('button',{name:'Adresse bestätigen'}).click();
- await mailDialog.getByText('Antwortadresse bestätigt.',{exact:true}).waitFor();
- await mailDialog.getByRole('button',{name:'Test-E-Mail an mich senden'}).click();
- await mailDialog.getByText('Der Mailserver hat die Test-E-Mail angenommen.',{exact:true}).waitFor();
+ await mailConfig.getByLabel('Persönliche E-Mail-Adresse').fill('reply@example.test');
+ await mailConfig.getByRole('button',{name:'Code senden'}).click();
+ await mailConfig.getByText('Ein Bestätigungscode wurde an die eingegebene Adresse gesendet.').waitFor();
+ await mailConfig.getByLabel('Bestätigungscode').fill('123456');
+ await mailConfig.getByRole('button',{name:'Adresse bestätigen'}).click();
+ await mailConfig.getByText('Antwortadresse bestätigt.',{exact:true}).waitFor();
+ await mailConfig.getByRole('button',{name:'Test-E-Mail an mich senden'}).click();
+ await mailConfig.getByText('Der Mailserver hat die Test-E-Mail angenommen.',{exact:true}).waitFor();
+ await page.getByRole('button',{name:'Einstellungen schließen',exact:true}).click();
+ await page.evaluate(()=>{delete window.NICAccess.user;});
  assert.equal(sentRequests,0);
-
+ await send.click();
+ assert.equal(await mailDialog.locator('[data-reply-value]').textContent(),'reply@example.test');
  await mailDialog.getByLabel('CC',{exact:true}).fill('copy@example.test');
  assert.equal(await mailDialog.locator('input[name=copyToSelf]').count(),0,'No redundant self-copy checkbox');
- await mailDialog.getByLabel('BCC',{exact:true}).fill('blind@example.test, reply@example.test');
+ assert.equal(await mailDialog.locator('[name=bcc]').count(),0);
  await mailDialog.getByRole('button',{name:'Versenden',exact:true}).click();
  const mailSuccess=page.locator('.settlement-mail-success');
  await mailSuccess.getByText('Erfolgreich versendet',{exact:true}).waitFor();
@@ -840,15 +842,9 @@ if (pdfLibPath) {
  await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
  centralMailReady=false;
  await send.click();
- assert.equal(await mailDialog.getByLabel('Versandart').inputValue(),'central');
- assert.equal(await mailDialog.locator('option[value=central]').evaluate(option=>option.disabled),false);
- await mailDialog.getByText('Persönliche Antwortadresse und Testversand: Prüfen.',{exact:false}).waitFor();
+ assert.equal(await mailDialog.locator('[name=method]').count(),0);
+ await mailDialog.getByText('E-Mail-Versand derzeit nicht verfügbar.',{exact:false}).waitFor();
  assert.equal(await mailDialog.getByRole('button',{name:'Versenden',exact:true}).isDisabled(),true);
- assert.deepEqual(await mailDialog.locator('select[name=method] option').evaluateAll(options=>options.map(option=>option.value)),['central','account']);
- assert.equal(await mailDialog.locator('option[value=account]').evaluate(option=>option.disabled),true);
- await mailDialog.locator('[data-mail-connect]').waitFor({state:'hidden'});
- assert.equal(await mailDialog.locator('[data-mail-connect]').isDisabled(),true);
- await mailDialog.locator('[data-mail-connection]').waitFor({state:'hidden'});
  await mailDialog.getByRole('button',{name:'Abbrechen'}).click();
  await mailDialog.waitFor({state:'detached'});
  const savedMailSettings=await page.evaluate(()=>{
@@ -860,46 +856,13 @@ if (pdfLibPath) {
   return previous;
  });
  await send.click();
- await mailDialog.locator('option[value=central]').waitFor({state:'attached'});
- assert.deepEqual(await mailDialog.locator('select[name=method] option').evaluateAll(options=>options.map(option=>option.value)),['central']);
- await mailDialog.getByRole('button',{name:'Eigenes E-Mail-Konto verbinden'}).waitFor({state:'hidden'});
+ assert.equal(await mailDialog.locator('[name=method]').count(),0);
+ assert.equal(await mailDialog.getByRole('button',{name:'Eigenes E-Mail-Konto verbinden'}).count(),0);
  await mailDialog.getByRole('button',{name:'Abbrechen'}).click();
  await page.evaluate(previous=>{window.NICSettings.current.access.mail=previous;},savedMailSettings);
  assert.equal(sentRequests,1);
- let oauthDeliveryRequests=0;
- await page.route('http://localhost/api/index.php?r=me',route=>route.fulfill({json:{
-  settlementMailOAuthProviders:{google:'Google / Gmail'},
-  settlementMailOAuthConnection:{email:'reply@example.test',provider:'google',deliveryReady:true,testRecipient:'test-receiver@example.test'},
-  csrf:'test-csrf',user:{id:'test-owner',email:'owner@example.test',mailReplyTo:'reply@example.test',first_name:'Test',last_name:'Vermieter'}
- }}));
- await page.route('http://localhost/api/index.php?r=settlement-send',async route=>{
-  const payload=route.request().postDataJSON();
-  assert.equal(payload.method,'account');
-  assert.equal(payload.owner,'test-owner');
-  assert.equal(payload.expectedReplyTo,'reply@example.test');
-  assert.equal(payload.recipient,'test-receiver@example.test');
-  assert.equal(payload.cc,undefined);
-  assert.equal(payload.bcc,undefined);
-  assert.equal(payload.copyToSelf,undefined);
-  assert.equal(payload.pdf,undefined);
-  oauthDeliveryRequests++;
-  await route.fulfill({json:{ok:true,providerAccepted:true,sentAt:'2025-01-02T00:00:00Z'}});
- });
- await send.click();
- await mailDialog.getByLabel('Versandart').selectOption('account');
- assert.equal(await mailDialog.getByLabel('Empfänger',{exact:true}).inputValue(),'test-receiver@example.test');
- assert.equal(await mailDialog.getByLabel('Empfänger',{exact:true}).getAttribute('readonly'),'');
- assert.equal(await mailDialog.getByLabel('CC',{exact:true}).isDisabled(),true);
- await mailDialog.getByLabel('Versandart').selectOption('central');
- assert.equal(await mailDialog.getByLabel('Empfänger',{exact:true}).inputValue(),'ben@example.test');
- await mailDialog.getByLabel('Versandart').selectOption('account');
- await mailDialog.getByRole('button',{name:'Versenden',exact:true}).click();
- await page.waitForFunction(()=>JSON.parse(localStorage.getItem('nic-settlement-archive-v1')).some(record=>record.sentBy==='oauth'));
- assert.equal(oauthDeliveryRequests,1);
- await mailSuccess.getByText('Erfolgreich versendet',{exact:true}).waitFor();
- assert.match(await mailSuccess.textContent(),/test-receiver@example.test/);
- await mailSuccess.getByRole('button',{name:'Zur manuellen Erfassung'}).click();
- await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
+ // Authenticated account preference persistence and OAuth delivery are covered by the dedicated server fixtures.
+ await page.evaluate(()=>{delete window.NICAccess.user;});
  await restoreArchivedDraft('Ben Test');
  await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
  await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());

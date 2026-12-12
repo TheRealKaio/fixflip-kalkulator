@@ -262,6 +262,8 @@ Mit freundlichen Grüßen
   }
 
   const richLetterKey = 'nic-settlement-letter-format-v1';
+  const defaultMailMethodKey = 'nic-settlement-default-mail-method-v1';
+  const defaultMailMethod = store => store?.getItem(defaultMailMethodKey)==='account'?'account':'central';
   const defaultCcKey = 'nic-settlement-default-cc-v1';
   const defaultCcEnabled = store => Boolean(store)&&store.getItem(defaultCcKey)!=='false';
   const settlementReportWidths = [23, 12, 13, 15, 13, 11, 13];
@@ -1340,8 +1342,9 @@ Mit freundlichen Grüßen
      return true;
     }
     function updateSubtotals(){
+     const allRows=reviewRows();
      standardSections.forEach(section=>{
-      const rows=reviewRows().filter(row=>row.dataset.category===section.id);
+      const rows=allRows.filter(row=>row.dataset.category===section.id);
       const total=rows.reduce((sum,row)=>sum+parseGermanNumber(row.querySelector('.review-money')?.value),0);
       const share=rows.reduce((sum,row)=>sum+parseGermanNumber(row.querySelector('.review-result')?.value),0);
       const subtotal=root.querySelector('[data-subtotal="'+section.id+'"]');
@@ -1350,7 +1353,7 @@ Mit freundlichen Grüßen
       const toggle=root.querySelector('[data-toggle-position-section="'+section.id+'"]');
       if(toggle){toggle.querySelector('.section-summary-total').textContent=totalText;toggle.querySelector('.section-summary-share').textContent=shareText}
      });
-     const rows=reviewRows();
+     const rows=allRows;
      schedulePositionLayout();
      const grandTotal=rows.reduce((sum,row)=>sum+parseGermanNumber(row.querySelector('.review-money')?.value),0);
      const grandShare=rows.reduce((sum,row)=>sum+parseGermanNumber(row.querySelector('.review-result')?.value),0);
@@ -2669,6 +2672,10 @@ Mit freundlichen Grüßen
      ocrImportAudit={phase:'Datei angenommen',fileInfo,recognitionLog,imported:0,rejected:[],conflicts:0,total:0,share:0};renderOcrImportAudit();saveDraft(notes,'');
      try {
       const failedPaddleVariants=new Set(),deviceProfile=ocrDeviceProfile();
+      // Retain at most one Paddle model on capable desktops for this import only.
+      // Mobile and unknown/low-memory devices retain the previous release policy.
+      const reuseWorkers=deviceProfile.device==='desktop'&&Number(navigator.deviceMemory)>=8&&!(navigator.maxTouchPoints>0);
+      let retainedPaddle=null;
       const recognize = async image => {
        const originalImage=image;
        // Decode the original file once, including browser-supported photo formats, and limit pixel memory.
@@ -2684,7 +2691,9 @@ Mit freundlichen Grüßen
         try{
          importStatus.textContent='Beleginhalte werden erfasst …';
          report.variants[variant]='Modell wird geladen';report.paddle=model+' wird geladen';renderOcrImportAudit();
+         if(retainedPaddle&&retainedPaddle!==variant){await releasePaddleEngine(retainedPaddle);retainedPaddle=null;}
          const engine=await loadPaddleEngine(variant);
+         retainedPaddle=variant;
          importStatus.textContent='Angaben und Beträge werden gelesen …';
          report.variants[variant]='Bild wird erkannt';renderOcrImportAudit();
          const [result]=await ocrDeadline(engine.predict(image,{textRecScoreThresh:0.3}),90000,model+' Bilderkennung');
@@ -2692,9 +2701,12 @@ Mit freundlichen Grüßen
          const table=structuredWegTable(result.items||[]);if(table){report.tables=report.tables||{};report.tables[variant]=table;}
          const baseline=paddleReadingLines(result.items||[])||raw;
          const reconstructed=paddleAccountLines(result.items||[]);
-         const candidate=reconstructed&&preferOcrQuality(assessOcrText(reconstructed,result.items||[]),assessOcrText(baseline,result.items||[]))?reconstructed:baseline;
-         report.reconstruction=report.reconstruction||{};report.reconstruction[variant]={baseline:assessOcrText(baseline).rows,accountAnchored:reconstructed?assessOcrText(reconstructed).rows:0,used:candidate!==baseline};
-         const quality=assessOcrText(candidate,result.items||[]);
+         const baselineQuality=assessOcrText(baseline,result.items||[]);
+         const reconstructedQuality=reconstructed?assessOcrText(reconstructed,result.items||[]):null;
+         const useReconstructed=!!reconstructedQuality&&preferOcrQuality(reconstructedQuality,baselineQuality);
+         const candidate=useReconstructed?reconstructed:baseline;
+         report.reconstruction=report.reconstruction||{};report.reconstruction[variant]={baseline:baselineQuality.rows,accountAnchored:reconstructedQuality?.rows||0,used:candidate!==baseline};
+         const quality=useReconstructed?reconstructedQuality:baselineQuality;
          report.quality[variant]=quality;
          report.variants[variant]=candidate.trim()?'Text erkannt':'kein Text erkannt';
          report.paddle=report.variants[variant];report.textBlocks=result.items?.length||0;
@@ -2707,7 +2719,7 @@ Mit freundlichen Grüßen
          }
          renderOcrImportAudit();
          if(candidate.trim()&&!quality.issues.length)break;
-        }catch(error){if(error?.ocrTimeout)throw error;failedPaddleVariants.add(variant);report.variants[variant]='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);report.paddle=report.variants[variant];renderOcrImportAudit();saveDraft(notes,'');}finally{await releasePaddleEngine(variant);}
+        }catch(error){if(error?.ocrTimeout)throw error;failedPaddleVariants.add(variant);report.variants[variant]='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);report.paddle=report.variants[variant];renderOcrImportAudit();saveDraft(notes,'');}finally{if(!reuseWorkers||failedPaddleVariants.has(variant)||retainedPaddle!==variant){await releasePaddleEngine(variant);if(retainedPaddle===variant)retainedPaddle=null;}}
         await new Promise(resolve=>setTimeout(resolve,0));
        }
        try{
@@ -2722,16 +2734,16 @@ Mit freundlichen Grüßen
         const data=(await ocrDeadline(worker.recognize(image,{}, {text:true,blocks:true}),90000,'Tesseract Bilderkennung')).data;
         const words=(data.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>(p.lines||[]).flatMap(l=>l.words||[]))).filter(w=>w.bbox&&w.text).map(w=>({text:w.text,score:w.confidence/100,poly:[[w.bbox.x0,w.bbox.y0],[w.bbox.x1,w.bbox.y0],[w.bbox.x1,w.bbox.y1],[w.bbox.x0,w.bbox.y1]]}));
         const structured=paddleReadingLines(words),plain=data.text||'';
-        const secondary=extractRows(structured).length>extractRows(plain).length?structured:plain;
+        const structuredRows=extractRows(structured),plainRows=structured===plain?structuredRows:extractRows(plain);
+        const secondary=structuredRows.length>plainRows.length?structured:plain;
         readings.Tesseract=secondary;
         report.rawTesseract=secondary.slice(0,100000);renderOcrImportAudit();
         report.tesseract=secondary.trim()?'Text erkannt':'kein Text erkannt';
         if(!primary){report.quality.tesseract=assessOcrText(secondary);report.selected='Tesseract';return secondary;}
-        const first=extractRows(primary),second=extractRows(secondary);
         report.quality.tesseract=assessOcrText(secondary);
         // Never combine unverified duplicate rows or silently replace disagreeing amounts.
-        const firstValid=selectWegPages([primary]).length&&first.length;
-        const secondValid=selectWegPages([secondary]).length&&second.length;
+        const firstValid=primaryQuality?.valid;
+        const secondValid=report.quality.tesseract.valid;
         let selected=secondValid&&(!firstValid||preferOcrQuality(report.quality.tesseract,primaryQuality))?secondary:primary;
         const structuredTable=Object.values(report.tables||{}).sort((a,b)=>a.issues.length-b.issues.length||b.score-a.score||b.rows.length-a.rows.length)[0];
         if(structuredTable){
@@ -2748,15 +2760,16 @@ Mit freundlichen Grüßen
           }
          }
         const reconciliation=reconcileOcrReadings(primary,plain);
-        const reconciled=reconciliation&&preferOcrQuality(assessOcrText(reconciliation),assessOcrText(selected))?reconciliation:'';
-        if(reconciled){report.quality.reconciled=assessOcrText(reconciled);selected=reconciled;}
+        const reconciliationQuality=reconciliation?assessOcrText(reconciliation):null;
+        const reconciled=reconciliationQuality&&preferOcrQuality(reconciliationQuality,assessOcrText(selected))?reconciliation:'';
+        if(reconciled){report.quality.reconciled=reconciliationQuality;selected=reconciled;}
         report.selected=reconciled?'PaddleOCR + Tesseract (Summenabgleich)':selected===primary?'PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny'):'Tesseract';
         const alternate=selected===primary?secondary:primary;
         if(primaryQuality?.signature!==report.quality.tesseract.signature)report.reviewRequired=true;
         if(alternate.trim()&&alternate.trim()!==selected.trim())proposals.push({Hinweis:'Abweichende OCR-Zweitlesung: mit dem Original vergleichen.',text:alternate.slice(0,50000)});
         return selected;
-       }catch(error){if(error?.ocrTimeout)throw error;report.tesseract='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);renderOcrImportAudit();if(primary){report.selected='PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny');return primary;}throw error;}
-       }finally{if(ownedCanvas){image.width=0;image.height=0;}if(worker){const current=worker;worker=null;await ocrDeadline(current.terminate(),5000,'OCR Beenden');}}
+       }catch(error){if(worker){const current=worker;worker=null;await ocrDeadline(current.terminate(),5000,'OCR Beenden').catch(()=>{});}if(error?.ocrTimeout)throw error;report.tesseract='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);renderOcrImportAudit();if(primary){report.selected='PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny');return primary;}throw error;}
+       }finally{if(ownedCanvas){image.width=0;image.height=0;}if(worker&&!reuseWorkers){const current=worker;worker=null;await ocrDeadline(current.terminate(),5000,'OCR Beenden');}}
       };
       const endpoint = window.nicWegImportEndpoint;
       const proposals = [];
@@ -2882,15 +2895,12 @@ Mit freundlichen Grüßen
       if (units.length === 1 && !byId('reviewUnit').value) byId('reviewUnit').value = units[0];
       const periodIssue=applyOcrBillingPeriod(recognized);
       let imported = 0, conflicts=0;
-      // Only persist OCR mappings when the bill has an explicitly selected saved object.
+      // Object mappings are persisted only by the explicit assignment workflow.
       const masterContext=applyOcrMasterContext(recognized,extracted);
       if(periodIssue)masterContext.issues.push(periodIssue);
       // OCR suggestions must never modify saved object mappings before explicit assignment.
-      const selectedObject=null;
-      const previousMapping=selectedObject?.allocationMapping,previousSources=selectedObject?.allocationSources;
       const ocrKeys=new Map(),ambiguous=new Set();
       for(const item of extracted){if(!item.block||!allocationKeys.includes(item.key))continue;const key=ocrRowIdentity(item);if(ocrKeys.has(key)&&ocrKeys.get(key)!==item.key)ambiguous.add(key);ocrKeys.set(key,item.key);}
-      if(selectedObject){selectedObject.allocationMapping={...defaultMappings(),...previousMapping};selectedObject.allocationSources={...previousSources};}
       for (const item of extracted) {
        if (!item.block) continue;
        const existing = reviewRows().find(row => row.dataset.category === item.block &&
@@ -2899,13 +2909,10 @@ Mit freundlichen Grüßen
        row.dataset.ocrOriginal=item.originalName;row.dataset.ocrInitial=item.name;row.dataset.ocrValues=JSON.stringify(item);attachWegLabelReview(row);
        if(item.suggestion){const input=row.querySelector('.review-position');input.title+=' · Vorschlag: '+item.suggestion;flagReviewField(input);}
        const mapKey=item.block+'|'+normalizedLabel(item.name);
-       const manual=!item.scoped&&selectedObject?.allocationSources?.[mapKey]==='manual';
-       const conflict=manual&&item.key&&selectedObject.allocationMapping[mapKey]!==item.key;
        const uncertain=ambiguous.has(ocrRowIdentity(item));
-       if(selectedObject&&objectKeyFields.has(mapKey)&&allocationKeys.includes(item.key)&&!manual&&!uncertain&&!item.scoped&&!item.external){selectedObject.allocationMapping[mapKey]=item.key;selectedObject.allocationSources[mapKey]='ocr';}
-       const effective=item.external?'Direktzuordnung':manual?selectedObject.allocationMapping[mapKey]:(!uncertain&&item.key)||(!item.scoped&&(selectedObject?.allocationMapping?.[mapKey]||defaultObjectKeys.get(mapKey)))||'';
+       const effective=item.external?'Direktzuordnung':(!uncertain&&item.key)||(!item.scoped&&defaultObjectKeys.get(mapKey))||'';
        const keyField=row.querySelector('.review-key');keyField.value=effective||'Objektvorgabe';
-       const keyConflict=conflict||uncertain||(!item.external&&!!effective&&effective!==item.key);
+       const keyConflict=uncertain||(!item.external&&!!effective&&effective!==item.key);
        const reviewNeeded=keyConflict||item.unresolved;
        if(keyConflict)conflicts++;
        if(reviewNeeded){keyField.title='Belegschlüssel: '+(item.sourceKey||item.key||'unbekannt')+'. Bitte prüfen.';flagReviewField(keyField);}
@@ -2945,14 +2952,10 @@ Mit freundlichen Grüßen
       if(conflicts)importStatus.textContent+=' '+conflicts+' abweichende oder mehrdeutige Verteilerschlüssel bitte prüfen; manuelle Vorgaben bleiben erhalten.';
       if(imported){readBalanceReferences(recognized);for(const [block,values] of Object.entries(verification.references)){if(balanceFields[block])balanceFields[block].forEach(({input},i)=>{input.value=values[i];});}updateBalance();}
       if(sumsUnconfirmed){importStatus.textContent+=' ACHTUNG: Belegsummen nicht bestätigt. Bitte Beträge unter Positionen prüfen.';byId('positionReviewStatus').textContent='Belegsummen nicht bestätigt. Bitte mit dem Original abgleichen.';}
-      let saved = false;
-      if(imported&&selectedObject){const status=document.createElement('span');saved=saveDraft(status,'');if(!saved){selectedObject.allocationMapping=previousMapping;selectedObject.allocationSources=previousSources;importStatus.textContent+=' Objektzuordnungen konnten nicht gespeichert werden.';}else if(byId('keyObjectSelect').value===selectedObject.id)loadObjectMappings();}
-      if(imported&&!selectedObject)importStatus.textContent+=' Kein gespeichertes Objekt ausgewählt: erkannte Schlüssel gelten zunächst nur für diese Abrechnung.';
+      if(imported)importStatus.textContent+=' Kein gespeichertes Objekt ausgewählt: erkannte Schlüssel gelten zunächst nur für diese Abrechnung.';
       if (imported) {
-       if (!selectedObject) {
-        saved = saveDraft(notes, '');
-        if (!saved) importStatus.textContent += ' ' + notes.textContent;
-       }
+       const saved = saveDraft(notes, '');
+       if (!saved) importStatus.textContent += ' ' + notes.textContent;
        if (saved) {
         const persisted=JSON.parse(settlementStorage.getItem(storageKey)||'{}');
         if(JSON.stringify(persisted.rows?.map(r=>[r[0],r[1],r[3]?.ocrValues]))!==JSON.stringify(reviewRows().map(row=>[row.dataset.category,valuesOf(row),JSON.parse(row.dataset.ocrValues||'null')]))||persisted.ocrImportAudit?.imported!==imported){importStatus.textContent+=' Speicherkontrolle fehlgeschlagen. Bitte nicht fortfahren.';return;}
@@ -2970,7 +2973,7 @@ Mit freundlichen Grüßen
       if(typeof window.NICNotice==='function')settlementNotice(importStatus.textContent,{title:'Belegimport nicht abgeschlossen'});
       ocrImportAudit={...(ocrImportAudit||{imported:0,rejected:[],conflicts:0,total:0,share:0}),phase:'Fehlgeschlagen',error:String(error?.message||error?.name||error),recognitionLog};renderOcrImportAudit();saveDraft(notes,'');
      } finally {
-      try { if(worker)await ocrDeadline(worker.terminate(),5000,'OCR Beenden').catch(()=>{}); }
+      try { if(worker)await ocrDeadline(worker.terminate(),5000,'OCR Beenden').catch(()=>{});for(const variant of [...paddleEnginePromises.keys()])await releasePaddleEngine(variant).catch(()=>{}); }
       finally { ocrRunning = false; byId('wegUploadButton').disabled = false; }
      }
     }
@@ -3340,40 +3343,17 @@ Mit freundlichen Grüßen
       unmount();startManual();
      });
     }
-    function settlementMailDialog(record, recipient, user, pdf, updateReplyAddress, modes, unavailableModes, personalReplyReady, oauth, defaultCc, previewOnly=false) {
+    function settlementMailDialog(record, recipient, user, pdf, modes, personalReplyReady, connection, defaultCc, previewOnly=false) {
      const dialog=document.createElement('section');
      dialog.className='card settlement-mail-page settlement-mail-dialog';
      dialog.setAttribute('aria-labelledby','settlementMailTitle');
      dialog.innerHTML=`<h3 id="settlementMailTitle">Abrechnung per E-Mail versenden</h3>
       <form class="form-grid">
-       <label class="field full">Versandart<select name="method"></select></label>
-       <div class="full" data-mail-connection hidden>
-        <p data-mail-connection-status role="status"></p>
-        <label class="field" data-mail-provider hidden>Anbieter<select name="oauthProvider"></select></label>
-        <button type="button" class="btn" data-mail-connect>Eigenes E-Mail-Konto verbinden</button>
-        <button type="button" class="btn" data-mail-disconnect hidden>Verbindung trennen</button>
-       </div>
-       <p class="full" data-mail-standard-reply hidden>Zentraler Versand derzeit nicht verfügbar: Persönliche Antwortadresse und Testversand: Prüfen.</p>
+       <p class="full" data-mail-standard-reply hidden>E-Mail-Versand derzeit nicht verfügbar. Bitte E-Mail-Konfiguration in den Einstellungen prüfen.</p>
        <label class="field full" data-central-mail>Absendername<input name="fromName" required maxlength="120"></label>
-       <label class="field full" data-central-mail>Antwortadresse<input name="replyTo" type="email" readonly></label>
-       <details class="full" data-central-mail>
-        <summary>Antwortadresse ändern</summary>
-        <div class="mail-verification-fields">
-         <div class="mail-verification-row">
-          <label class="field">Persönliche E-Mail-Adresse<input name="verificationEmail" type="email"></label>
-          <button type="button" class="btn" data-mail-address="request">Code senden</button>
-         </div>
-         <div class="mail-verification-row">
-          <label class="field">Bestätigungscode<input name="verificationCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
-          <button type="button" class="btn" data-mail-address="verify">Adresse bestätigen</button>
-         </div>
-         <button type="button" class="btn" data-mail-address="test">Test-E-Mail an mich senden</button>
-         <p role="status" data-mail-verification-status></p>
-        </div>
-       </details>
+       <div class="field full" data-reply-info>Antwortadresse<span data-reply-value></span></div>
        <label class="field full">Empfänger<input name="recipient" type="email" required></label>
        <label class="field full">CC<input name="cc" type="email" multiple></label>
-       <label class="field full">BCC<input name="bcc" type="email" multiple></label>
        <label class="field full">Betreff<input name="subject" required maxlength="160"></label>
        <label class="field full settlement-mail-message">Nachricht<textarea name="message" rows="5" required maxlength="8000"></textarea></label>
        <p class="full" data-mail-attachment></p>
@@ -3381,8 +3361,9 @@ Mit freundlichen Grüßen
       </form>`;
      const form=dialog.querySelector('form');
      form.elements.fromName.value=[user?.first_name,user?.last_name].filter(Boolean).join(' ');
-     form.elements.replyTo.value=user?.mailReplyTo||user?.email||'';
-     form.elements.verificationEmail.value=form.elements.replyTo.value;
+     const method=defaultMailMethod(privateSettlementStore);
+     const replyTo=method==='account'?(connection?.email||''):(user?.mailReplyTo||user?.email||'');
+     form.querySelector('[data-reply-value]').textContent=replyTo;
      form.elements.recipient.value=recipient;
      form.elements.subject.value=['Betriebskostenabrechnung '+record.year,record.objectName].filter(Boolean).join(' – ').replace(/[\r\n\x00]/g,' ').slice(0,160);
      form.elements.message.value=`Guten Tag ${record.tenantName||''},
@@ -3394,75 +3375,20 @@ Bei Rückfragen stehe ich Ihnen gerne zur Verfügung.
 Mit freundlichen Grüßen
 
 ${form.elements.fromName.value}`;
-     const method=form.elements.method;
-     for(const [value,label] of [['central','Zentraler E-Mail-Versand'],['account','Eigenes E-Mail-Konto']]){
-      if(!modes.includes(value)&&!unavailableModes.includes(value))continue;
-      const option=new Option(unavailableModes.includes(value)?label+' – Prüfen':label,value);
-      option.disabled=unavailableModes.includes(value);
-      method.add(option);
-     }
-     method.value=modes[0]||'';
-     if(unavailableModes.includes('account')||modes.includes('account')){
-      const connection=form.querySelector('[data-mail-connection]');
-      const status=form.querySelector('[data-mail-connection-status]');
-      const provider=form.elements.oauthProvider;
-      const connect=form.querySelector('[data-mail-connect]');
-      const disconnect=form.querySelector('[data-mail-disconnect]');
-      for(const [key,label] of Object.entries(oauth.providers))provider.add(new Option(label,key));
-      const refreshConnection=()=>{
-       const connected=oauth.connection;
-       connection.hidden=!connected&&!provider.options.length;
-       status.textContent=connection.hidden?'':settlementMailConnectionStatus(connected,provider.options.length);
-       connect.disabled=!provider.options.length;
-       connect.hidden=Boolean(connected)||!provider.options.length;
-       provider.closest('label').hidden=Boolean(connected)||!provider.options.length;
-       disconnect.hidden=!connected;
-      };
-      refreshConnection();
-      connect.addEventListener('click',async()=>{
-       connect.disabled=true;
-       try{
-        const result=await oauth.request({provider:provider.value});
-        window.location.assign(result.authorizationUrl);
-       }catch(error){status.textContent=error.message;connect.disabled=false;}
-      });
-      disconnect.addEventListener('click',async()=>{
-       disconnect.disabled=true;
-       try{await oauth.request({action:'disconnect'});oauth.connection=null;refreshConnection();refreshMethod();}
-       catch(error){status.textContent=error.message;}
-       finally{disconnect.disabled=false;}
-      });
-     }
-
      const submit=form.querySelector('[type=submit]');
-     const bccField=form.elements.bcc;
-     let automaticBcc='',bccEdited=false;
-     bccField.addEventListener('input',()=>{bccEdited=true;});
-     const refreshMethod=()=>{
-      const testRecipient=method.value==='account'?oauth.connection?.testRecipient:'';
-      submit.disabled=!modes.includes(method.value)||method.value==='account'&&!oauth.connection?.deliveryReady||method.value==='central'&&!personalReplyReady;
-      const recipientField=form.elements.recipient;
-      if(testRecipient){recipientField.value=testRecipient;recipientField.readOnly=true;}
-      else if(recipientField.readOnly){recipientField.value=recipient;recipientField.readOnly=false;}
-      const personal=method.value==='central'&&personalReplyReady;
-      for(const field of form.querySelectorAll('[data-central-mail]'))field.hidden=!personal;
-      form.elements.fromName.required=personal;
-      form.querySelector('[data-mail-standard-reply]').hidden=method.value!=='central'||personal;
-      const copiesAllowed=!testRecipient&&window.NICSettings?.current?.access?.mailLimits?.allowCopies!==false;
-      for(const field of [form.elements.cc,form.elements.bcc]){
-       field.closest('label').hidden=!copiesAllowed;
-       field.disabled=!copiesAllowed;
-      }
-      if(!bccEdited&&bccField.value===automaticBcc){
-       automaticBcc=defaultCc&&copiesAllowed&&method.value==='central'?form.elements.replyTo.value:'';
-       bccField.value=automaticBcc;
-      }
-     };
-     method.addEventListener('change',refreshMethod);
-     refreshMethod();
+     const testRecipient=method==='account'?connection?.testRecipient:'';
+     const ready=!previewOnly&&modes.includes(method)&&(method==='account'?connection?.deliveryReady:personalReplyReady);
+     submit.disabled=!ready;
+     if(testRecipient){form.elements.recipient.value=testRecipient;form.elements.recipient.readOnly=true;}
+     form.querySelector('[data-central-mail]').hidden=method!=='central';
+     form.elements.fromName.required=method==='central';
+     form.querySelector('[data-mail-standard-reply]').hidden=ready||previewOnly;
+     const copiesAllowed=!testRecipient&&window.NICSettings?.current?.access?.mailLimits?.allowCopies!==false;
+     form.elements.cc.closest('label').hidden=!copiesAllowed;
+     form.elements.cc.disabled=!copiesAllowed;
+     const automaticBcc=defaultCc&&copiesAllowed&&method==='central'?replyTo:'';
      dialog.querySelector('[data-mail-attachment]').textContent='PDF-Abrechnung einschließlich archivierter Anlagen · '+mailMB(pdf.size);
      if(previewOnly){
-      method.closest('label').hidden=true;
       const notice=document.createElement('p');
       notice.className='full settlement-mail-preview-notice';
       notice.textContent='Dies ist eine Testvorschau. Der E-Mail-Versand ist hier deaktiviert.';
@@ -3470,39 +3396,14 @@ ${form.elements.fromName.value}`;
      }
      return new Promise(resolve=>{
       let result=null;
-      const status=form.querySelector('[data-mail-verification-status]');
-      const addressButtons=[...form.querySelectorAll('[data-mail-address]')];
-      for(const button of addressButtons)button.addEventListener('click',async()=>{
-       const action=button.dataset.mailAddress;
-       const email=form.elements.verificationEmail;
-       if(action!=='test'&&(!email.value||!email.reportValidity())){status.textContent='Bitte eine gültige E-Mail-Adresse eingeben.';return;}
-       submit.disabled=true;
-       addressButtons.forEach(control=>control.disabled=true);
-       try{
-        const request=action==='test'?{action,expectedReplyTo:form.elements.replyTo.value}:{action,email:email.value,code:form.elements.verificationCode.value};
-        const response=await updateReplyAddress(request);
-        if(action==='test'){
-         if(response.smtpAccepted!==true)throw Error('Der Mailserver hat den Testversand nicht bestätigt.');
-         status.textContent='Der Mailserver hat die Test-E-Mail angenommen.';
-         return;
-        }
-        if(response.replyTo)form.elements.replyTo.value=response.replyTo;
-        status.textContent=response.replyTo?'Antwortadresse bestätigt.':response.alreadyVerified?'Die Registrierungsadresse ist bereits bestätigt. Wähle „Adresse bestätigen“, um sie zu übernehmen.':'Ein Bestätigungscode wurde an die eingegebene Adresse gesendet.';
-       }catch(error){status.textContent=error.message||'Die Antwortadresse konnte nicht bestätigt werden.';}
-       finally{
-        refreshMethod();
-        addressButtons.forEach(control=>control.disabled=false);
-       }
-      });
-
       let unmount;
       const finish=(restore=false)=>{unmount(restore);resolve(result);};
       dialog.querySelector('[data-mail-cancel]').addEventListener('click',()=>finish(true));
       form.addEventListener('submit',event=>{
        event.preventDefault();
        if(submit.disabled)return;
-       const {replyTo,verificationEmail,verificationCode,oauthProvider,...fields}=Object.fromEntries(new FormData(form));
-       result={...fields,expectedReplyTo:replyTo};
+       const fields=Object.fromEntries(new FormData(form));
+       result={...fields,method,bcc:automaticBcc,expectedReplyTo:replyTo};
        finish();
       });
       unmount=mountSettlementMailPage(dialog,()=>finish());
@@ -3531,7 +3432,7 @@ ${form.elements.fromName.value}`;
       const access=window.NICAccess;
       if(access?.init && await access.init()===false){
        const pdf=await archivedPdf(current);
-       await settlementMailDialog(current,recipient,null,pdf,null,[],[],false,null,false,true);
+       await settlementMailDialog(current,recipient,null,pdf,[],false,null,false,true);
        return;
       }
       const mail=access.settlementMail;
@@ -3567,23 +3468,7 @@ ${form.elements.fromName.value}`;
        if(store)await store.flush();
        redraw();
       };
-      const message=await settlementMailDialog(current,recipient,user,pdf,async fields=>{
-       if(privateSettlementStore!==store||(store&&window.NICAccess?.user?.id!==owner))throw Error('Benutzerkonto gewechselt.');
-       if(!permitSettlement('share',false)||settlementMailMethodHidden('central'))throw Error('E-Mail-Versand wurde deaktiviert.');
-       const result=await post('settlement-mail-address',fields);
-       if(result.ok!==true)throw Error(result.error||'Die Antwortadresse konnte nicht bestätigt werden.');
-       return result;
-      },modes,unavailableModes,session.settlementMailPersonalReplyReady===true,{
-       providers,
-       connection,
-       async request(fields){
-        if(privateSettlementStore!==store||(store&&window.NICAccess?.user?.id!==owner))throw Error('Benutzerkonto gewechselt.');
-        if(!permitSettlement('share',false)||settlementMailMethodHidden('account'))throw Error('Kontoverbindung wurde deaktiviert.');
-        const result=await post('settlement-mail-oauth',fields);
-        if(result.ok!==true)throw Error(result.error||'Die Kontoverbindung konnte nicht geändert werden.');
-        return result;
-       }
-      },defaultCcEnabled(store));
+      const message=await settlementMailDialog(current,recipient,user,pdf,modes,session.settlementMailPersonalReplyReady===true,connection,defaultCcEnabled(store));
       if(!message)return;
       if(mailSize>settlementMailLimit)throw Error('Die E-Mail einschließlich Abrechnung und Anlagen ist '+mailMB(mailSize)+' groß. Das Versandlimit beträgt 15 MB. Bitte verkleinere deine PDF-Anlagen.');
       const largeMailConfirmed=mailSize>settlementMailWarning;
@@ -9227,7 +9112,21 @@ ${form.elements.fromName.value}`;
       <p class="muted export-status" role="status"></p>
     </div>`;
     const mailPage=document.createElement('section');mailPage.className='page';mailPage.id='mailkonfiguration';
-    mailPage.innerHTML='<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><div class="field full" data-central><strong>Zentraler E-Mail-Versand über ImmoCheck</strong><label class="settlement-check-row" data-default-cc-row hidden>BCC Kopie an hinterlegte Standardmail <input type="checkbox" data-default-cc></label><p class="mini" data-default-cc-status role="status" hidden></p></div><div class="field full" data-account><strong>Eigenes E-Mail-Konto</strong><p data-status role="status"></p><p class="mini" data-google-unavailable hidden>Google / Gmail ist für dieses Konto derzeit nicht freigegeben.</p><div class="mail-provider-actions"><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect>E-Mail-Konto verbinden</button></div><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>';
+    mailPage.innerHTML=`<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><label class="field full" data-default-method-row hidden>Standardversandart<select data-default-method></select></label><div class="field full" data-central><strong>Zentraler E-Mail-Versand über <span style="white-space:nowrap;hyphens:none">ImmoCheck</span></strong><label class="settlement-check-row" data-default-cc-row hidden><span>BCC-Kopie an hinterlegte Standardmail</span><input type="checkbox" data-default-cc></label><p class="mini" data-default-cc-status role="status" hidden></p><div class="field" data-current-reply hidden>Aktuelle Antwortadresse<span data-current-reply-value></span></div><details class="mail-reply-settings">
+        <summary>Antwortadresse ändern</summary>
+        <div class="mail-verification-fields">
+         <div class="mail-verification-row">
+          <label class="field">Persönliche E-Mail-Adresse<input name="verificationEmail" type="email"></label>
+          <button type="button" class="btn settlement-highlight" data-mail-address="request">Code senden</button>
+         </div>
+         <div class="mail-verification-row">
+          <label class="field">Bestätigungscode<input name="verificationCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+          <button type="button" class="btn settlement-highlight" data-mail-address="verify">Adresse bestätigen</button>
+         </div>
+         <button type="button" class="btn settlement-highlight" data-mail-address="test">Test-E-Mail an mich senden</button>
+         <p role="status" data-mail-verification-status></p>
+        </div>
+       </details></div><div class="field full" data-account><strong>Eigenes E-Mail-Konto</strong><p data-status role="status"></p><p class="mini" data-google-unavailable hidden>Google / Gmail ist für dieses Konto derzeit nicht freigegeben.</p><div class="mail-provider-actions"><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect>E-Mail-Konto verbinden</button></div><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>`;
     let mailGeneration=0,renderedMailContext=null,mailConnecting=null;
     const mailContext=()=>JSON.stringify([window.NICAccess?.user?.id,window.NICAccess?.user?.email,window.NICAccess?.user?.mailReplyTo,mailSettingsAllowed('account'),settlementMailMethodHidden('central'),window.NICSettings?.current?.access?.mailLimits?.allowCopies]);
     function mailSettingsVisible(){return !settlementMailMethodHidden('central')||!settlementMailMethodHidden('account');}
@@ -9247,6 +9146,9 @@ ${form.elements.fromName.value}`;
      central.hidden=settlementMailMethodHidden('central');account.hidden=settlementMailMethodHidden('account');connect.disabled=true;connect.hidden=true;disconnect.hidden=true;provider.replaceChildren();provider.disabled=false;provider.closest('label').hidden=true;status.textContent='';message.textContent='';connect.onclick=null;disconnect.onclick=null;
      const ccRow=central.querySelector('[data-default-cc-row]'),cc=ccRow.querySelector('input'),ccStatus=central.querySelector('[data-default-cc-status]');
      const store=privateSettlementStore;
+     mailPage.querySelector('[data-default-method-row]').hidden=true;
+     central.querySelector('.mail-reply-settings').hidden=true;
+     central.querySelector('[data-current-reply]').hidden=true;
      ccRow.hidden=!owner||!store||store.owner!==owner||!mailSettingsAllowed('central')||window.NICSettings?.current?.access?.mailLimits?.allowCopies===false;
      ccStatus.hidden=true;ccStatus.textContent='';cc.checked=!ccRow.hidden&&defaultCcEnabled(store);cc.disabled=false;cc.onchange=null;
      if(!ccRow.hidden)cc.onchange=async()=>{
@@ -9259,20 +9161,76 @@ ${form.elements.fromName.value}`;
       finally{if(generation===mailGeneration)cc.disabled=false;}
      };
      if(!owner){message.textContent='Bitte melde dich an, um den E-Mail-Versand einzurichten.';return;}
-     if(!mailSettingsAllowed('account')){account.hidden=true;return;}
      try{
       const mail=window.NICAccess.settlementMail;
       const session=await mail.status();
-      const current=()=>generation===mailGeneration&&window.NICAccess?.user?.id===owner&&mailSettingsAllowed('account');
+      const current=()=>generation===mailGeneration&&window.NICAccess?.user?.id===owner;
       if(!current())return;if(session.user?.id!==owner||!session.csrf)throw Error('Anmeldung nicht bestätigt.');
       const providers=settlementOAuthProviders(session);
       for(const [key,label] of Object.entries(providers))provider.add(new Option(label,key));
       const linked=settlementOAuthConnection(session,providers);
+      const methodSelect=mailPage.querySelector('[data-default-method]');
+      const methodRow=methodSelect.closest('label');
+      methodRow.hidden=!store||store.owner!==owner;
+      methodSelect.replaceChildren(new Option('Zentraler E-Mail-Versand','central'));
+      methodSelect.options[0].disabled=!mailSettingsAllowed('central');
+      if(mailSettingsAllowed('account')||defaultMailMethod(store)==='account'){
+       const opt=new Option('Eigenes E-Mail-Konto','account');
+       opt.disabled=!mailSettingsAllowed('account')||!linked?.deliveryReady;
+       methodSelect.add(opt);
+      }
+      methodSelect.value=defaultMailMethod(store);
+      methodSelect.onchange=async()=>{
+       if(!current()||privateSettlementStore!==store||!store)return;
+       const previous=defaultMailMethod(store);
+       const value=methodSelect.value;
+       if(!mailSettingsAllowed(value)||value==='account'&&!linked?.deliveryReady){methodSelect.value=previous;return;}
+       methodSelect.disabled=true;
+       try{store.setItem(defaultMailMethodKey,value);await confirmSettlementStorage(store,owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);}
+       catch(error){store.setItem(defaultMailMethodKey,previous);methodSelect.value=previous;message.textContent=settlementErrorMessage(error);}
+       finally{methodSelect.disabled=false;}
+      };
+      const replyDetails=central.querySelector('.mail-reply-settings');
+      const replyInfo=central.querySelector('[data-current-reply]');
+      const replyValue=replyInfo.querySelector('[data-current-reply-value]');
+      const email=replyDetails.querySelector('[name=verificationEmail]');
+      const code=replyDetails.querySelector('[name=verificationCode]');
+      const replyStatus=replyDetails.querySelector('[data-mail-verification-status]');
+      const addressButtons=[...replyDetails.querySelectorAll('[data-mail-address]')];
+      replyDetails.hidden=replyInfo.hidden=!mailSettingsAllowed('central');
+      replyValue.textContent=session.user.mailReplyTo||session.user.email||'';
+      email.value=replyValue.textContent;code.value='';replyStatus.textContent='';
+      for(const button of addressButtons){
+       button.disabled=false;
+       button.onclick=async()=>{
+        if(!current()||!mailSettingsAllowed('central'))return;
+        const action=button.dataset.mailAddress;
+        if(action!=='test'&&(!email.value||!email.reportValidity())){replyStatus.textContent='Bitte eine gültige E-Mail-Adresse eingeben.';return;}
+        addressButtons.forEach(control=>control.disabled=true);
+        try{
+         const fresh=await mail.status();
+         if(!current()||fresh.user?.id!==owner||!fresh.csrf||!mailSettingsAllowed('central'))throw Error('Anmeldung oder Berechtigung geändert.');
+         const fields=action==='test'?{action,expectedReplyTo:replyValue.textContent}:{action,email:email.value,code:code.value};
+         const response=await mail.request('settlement-mail-address',fields,fresh);
+         if(response.ok!==true)throw Error(response.error||'Die Antwortadresse konnte nicht bestätigt werden.');
+         if(!current())return;
+         if(action==='test'){
+          if(response.smtpAccepted!==true)throw Error('Der Mailserver hat den Testversand nicht bestätigt.');
+          replyStatus.textContent='Der Mailserver hat die Test-E-Mail angenommen.';
+         }else{
+          if(response.replyTo)replyValue.textContent=response.replyTo;
+          replyStatus.textContent=response.replyTo?'Antwortadresse bestätigt.':response.alreadyVerified?'Die Registrierungsadresse ist bereits bestätigt. Wähle „Adresse bestätigen“, um sie zu übernehmen.':'Ein Bestätigungscode wurde an die eingegebene Adresse gesendet.';
+         }
+        }catch(error){if(current())replyStatus.textContent=settlementErrorMessage(error);}
+        finally{if(current())addressButtons.forEach(control=>control.disabled=false);}
+       };
+      }
+      if(!mailSettingsAllowed('account')){account.hidden=true;return;}
       googleUnavailable.hidden=!!linked||Object.hasOwn(providers,'google');
       status.textContent=settlementMailConnectionStatus(linked,provider.options.length);
       provider.closest('label').hidden=!!linked||!provider.options.length;connect.hidden=!!linked||!provider.options.length;connect.disabled=!provider.options.length;disconnect.hidden=!linked;
       const request=async fields=>{
-       if(!current())throw Error('Berechtigung oder Benutzerkonto geändert.');
+       if(!current()||!mailSettingsAllowed('account'))throw Error('Berechtigung oder Benutzerkonto geändert.');
        const data=await mail.request('settlement-mail-oauth',fields,session);
        if(data.ok!==true)throw Error(data.error||'Die Kontoverbindung konnte nicht geändert werden.');
        return data;
@@ -9411,7 +9369,20 @@ ${form.elements.fromName.value}`;
       .letter-preview-dialog{width:min(1600px,98vw);max-width:98vw;max-height:96dvh;padding:14px}
       :is(.settings-dialog,.letter-preview-dialog)[open]{display:flex;flex-direction:column}
       .settings-body{flex:1 1 auto;min-height:0;overflow:auto;scrollbar-gutter:stable}
-      #mailkonfiguration [data-default-cc-row]{margin-block-start:12px}
+      #mailkonfiguration [data-default-cc-row]{margin-block-start:12px;gap:20px;align-items:center}
+      #mailkonfiguration [data-default-cc-row] span{flex:1;min-width:0}
+      #mailkonfiguration [data-default-cc-row] input{flex:none;border-radius:3px}
+      #mailkonfiguration [data-current-reply]{margin-top:16px;overflow-wrap:anywhere}
+      #mailkonfiguration .mail-reply-settings{margin-top:12px;min-width:0}
+      #mailkonfiguration .mail-reply-settings summary{cursor:pointer;padding:8px 0}
+      #mailkonfiguration .mail-verification-fields{display:grid;gap:12px;padding:12px 0}
+      #mailkonfiguration .mail-verification-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}
+      #mailkonfiguration .mail-verification-row .btn{min-height:var(--nic-field-height,46px);white-space:normal}
+      #mailkonfiguration [data-mail-verification-status]{overflow-wrap:anywhere;margin:0}
+      #mailkonfiguration [data-mail-verification-status]:empty{display:none}
+      .settlement-mail-page [data-reply-value]{overflow-wrap:anywhere;font-weight:400}
+      @media(max-width:700px) and (orientation:portrait){#mailkonfiguration .mail-verification-row{grid-template-columns:minmax(0,1fr)}#mailkonfiguration .mail-verification-fields .btn{width:100%}}
+
       #mailkonfiguration [data-default-cc-row][hidden]{display:none}
       #mailkonfiguration .mail-provider-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;min-width:0}
       #mailkonfiguration .mail-provider-actions > .field{min-width:0;margin:0}
@@ -9925,11 +9896,6 @@ ${form.elements.fromName.value}`;
       .btn.settlement-highlight{background:#f6c944;border-color:#e1b52b;color:#302600}
       .btn.settlement-highlight:enabled:hover{background:#edbd2f;filter:none}
       .import-assignment-dialog{width:min(760px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--nic-border);border-radius:12px;background:white;color:var(--nic-ink);padding:20px}
-      .import-assignment-dialog.settlement-mail-dialog[open]{
-       box-sizing:border-box;display:flex;flex-direction:column;gap:8px;
-       width:min(760px,calc(100% - 16px));max-height:calc(100dvh - 16px);
-       padding:clamp(10px,2vw,20px);
-      }
       .settlement-mail-dialog > h3,.settlement-mail-dialog .settlement-mail-preview-notice{margin:0}
       .settlement-mail-dialog .form-grid{
        --mail-focus-space:5px;
@@ -9944,16 +9910,8 @@ ${form.elements.fromName.value}`;
        border:1px solid var(--nic-border);border-radius:10px;
        min-height:calc(7.5em + 22px);resize:none;overflow:auto
       }
-      .settlement-mail-dialog .mail-verification-fields{display:grid;gap:12px;min-width:0;padding-block-start:12px;justify-items:start}
-      .settlement-mail-dialog .mail-verification-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;min-width:0;width:100%}
-      .settlement-mail-dialog [data-mail-connection]:not([hidden]){display:grid;gap:12px;min-width:0;justify-items:start}
-      .settlement-mail-dialog [data-mail-connection] > .field{width:100%}
       .settlement-mail-dialog :is([data-mail-verification-status],[data-mail-connection-status],[data-mail-standard-reply],[data-mail-attachment]){margin:0;overflow-wrap:anywhere}
-      .settlement-mail-dialog [data-mail-verification-status]:empty{display:none}
       .settlement-mail-dialog .btn{box-sizing:border-box;min-height:var(--nic-field-height,46px);margin:0;max-width:100%;min-width:0;white-space:normal;text-align:center;hyphens:auto}
-      .import-assignment-dialog.settlement-mail-dialog .foot-actions{
-       position:static;gap:8px;margin:0
-      }
       .settlement-mail-dialog [hidden]{display:none!important}
       .shell.settlement-mail-active > .page{display:none!important}
       .settlement-mail-page{box-sizing:border-box;width:100%;max-width:none;min-width:0;margin:12px 0;padding:16px;display:grid;gap:12px;hyphens:auto}
@@ -9985,9 +9943,7 @@ ${form.elements.fromName.value}`;
       }
       @media print{.settlement-mail-page{display:none!important}}
       @media(max-width:700px) and (orientation:portrait),(max-width:950px) and (max-height:600px){
-       .settlement-mail-dialog .mail-verification-row{grid-template-columns:minmax(0,1fr)}
        .settlement-mail-dialog .btn{width:100%;justify-content:center}
-       .import-assignment-dialog.settlement-mail-dialog .foot-actions{display:grid;grid-template-columns:minmax(0,1fr)}
       }
       .import-assignment-dialog::backdrop{background:rgba(15,23,42,.35)}
       .import-assignment-group{border-top:1px solid var(--nic-border);padding:16px 0;display:grid;gap:20px}
