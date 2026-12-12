@@ -22,3 +22,7 @@ Entfernt: separater Stage-/Aktivierungsworkflow, historischer Login-Vergleich, d
 ## Übergabeprüfung
 
 Vor Freigabe erfolgreichen Pages-Lauf zum exakten Commit prüfen, responsive Ansichten visuell abnehmen, Dokumentations-PDF aus aktualisierten Quellen neu erzeugen und historische Abschnitte in den Langdokumenten konsolidieren. Kein Live-Deploy ohne ausdrückliche Freigabe. Git-Historie bleibt erhalten.
+
+## Konsolidierte historische Build-Kette
+
+Die aufeinanderfolgenden historischen Transformationen werden über `scripts/apply_legacy_build.py` und `scripts/legacy_build_steps.json` zentral in ihrer bisherigen Reihenfolge und mit unveränderten Argumenten ausgeführt. Die Einzeldateien bleiben als aktive Abhängigkeiten bestehen. Dies konsolidiert den Aufruf, nicht die fachliche Implementierung. Die Versionsermittlung bleibt unverändert. Eine vollständige Ablösung durch einen nachweislich bytegleichen, gepflegten Ausgangsstand sowie die semantische CSS-Bereinigung bleiben offen; keine ungeprüfte Löschung.
