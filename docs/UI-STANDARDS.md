@@ -22,6 +22,8 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 
 - Vorlageneditoren der Mieterabrechnung: In der Live-PDF-Vorschau stehen Beschriftung und Ergebnis-Dropdown mit 12 px Abstand vertikal mittig. In allen Wenn-dann-Editoren wächst das Dropdown „Datenfeld einfügen“ bis zur rechten Editorkante; bei Platzmangel bricht die Werkzeugleiste um. Inhalte und Funktionen bleiben unverändert.
 
+- Anschreiben: persönliche Vorlagen haben Vorrang vor der ausdrücklich veröffentlichten Admin-Standardvorlage. Rücksetzen mit Bestätigung unten links, Speichern rechts; im schmalen Hochformat Speichern vor Rücksetzen. Persönliche Logos werden nicht global veröffentlicht. Archivierte PDFs bleiben unverändert.
+
 ## 1. Gemeinsame Anwendung und Container
 
 - Startseite, fünf Rechner sowie Mieterabrechnung, Preise, Warum ImmoCheck?

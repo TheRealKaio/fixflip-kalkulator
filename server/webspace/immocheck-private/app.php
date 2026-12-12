@@ -319,9 +319,12 @@ function nic_media_table(PDO $db): void {
 }
 function nic_clean_settings(mixed $raw): array {
     if (!is_array($raw) || ($raw['version'] ?? null) !== 1) nic_fail('Ungültige Einstellungen.');
-    $keys = ['version','company','layout','social','meta','favicon','websiteLogo','appleTouchIcon','imageAlts','sharing','reporting','legal','access','contentSections','navigationVisibility','seoIndexing','mediaLibrary'];
+    $keys = ['version','company','layout','social','meta','favicon','websiteLogo','appleTouchIcon','imageAlts','sharing','reporting','legal','access','contentSections','navigationVisibility','seoIndexing','mediaLibrary','settlementLetterDefault'];
     $s = array_intersect_key($raw, array_flip($keys));
     foreach (['company','layout','social','meta','imageAlts','sharing','reporting','legal','access','seoIndexing'] as $key) if (isset($s[$key]) && !is_array($s[$key])) nic_fail('Ungültiges Einstellungsfeld: ' . $key);
+    $letter = $s['settlementLetterDefault'] ?? '';
+    if (!is_string($letter) || strlen($letter)>400000 || !preg_match('//u',$letter)) nic_fail('Ungültige Standardvorlage.');
+    $s['settlementLetterDefault']=$letter;
     $media = $s['mediaLibrary'] ?? [];
     if (!is_array($media) || count($media) > 100) nic_fail('Ungültige Medienbibliothek.');
     $cleanMedia = [];
