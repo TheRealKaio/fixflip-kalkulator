@@ -3300,9 +3300,49 @@ Mit freundlichen Grüßen
      if(redraw)redraw();else if(byId('abrechnungen').classList.contains('active'))renderSettlementList();
     }
     const settlementSending = new Set();
+    function mountSettlementMailPage(page, onCancel){
+     const shell=tabs.parentElement;
+     const previous=root.querySelector('.settlement-direct-preview[open]');
+     if(previous){previous.dataset.mailSuspended='true';previous.close();}
+     shell.classList.add('settlement-mail-active');
+     pageMenu.element.after(page);
+     const heading=page.querySelector('h3');
+     heading.tabIndex=-1;
+     heading.focus({preventScroll:true});
+     page.scrollIntoView({block:'start'});
+     const cancelNavigation=()=>onCancel();
+     pageButtons.forEach(button=>button.addEventListener('click',cancelNavigation,{capture:true}));
+     return (restorePreview=false)=>{
+      pageButtons.forEach(button=>button.removeEventListener('click',cancelNavigation,{capture:true}));
+      page.remove();shell.classList.remove('settlement-mail-active');
+      if(previous){
+       delete previous.dataset.mailSuspended;
+       if(restorePreview&&previous.isConnected)previous.showModal();else previous.remove();
+      }
+     };
+    }
+    function settlementMailSuccess(message,pdf,sentAt){
+     const page=document.createElement('section');
+     page.className='card settlement-mail-page settlement-mail-success';
+     page.setAttribute('aria-labelledby','settlementMailSuccessTitle');
+     page.innerHTML='<h3 id="settlementMailSuccessTitle">Betriebskostenabrechnung versenden</h3><div class="settlement-mail-success-banner" role="status"><span class="settlement-mail-success-check" aria-hidden="true">✓</span><div><h4>Erfolgreich versendet</h4><p>Die Betriebskostenabrechnung wurde vom Mailserver angenommen.</p></div></div><dl class="settlement-mail-summary"></dl><div class="foot-actions"><button type="button" class="btn settlement-highlight">Zur manuellen Erfassung</button></div>';
+     const summary=page.querySelector('dl');
+     const date=new Date(sentAt);
+     for(const [label,value] of [['Empfänger',message.recipient],['Betreff',message.subject],['Anlagen','PDF-Abrechnung einschließlich archivierter Anlagen · '+mailMB(pdf.size)],['Versandzeit',Number.isNaN(date.getTime())?sentAt:date.toLocaleString('de-DE')],['Status','Versendet']]){
+      const row=document.createElement('div'),term=document.createElement('dt'),description=document.createElement('dd');
+      term.textContent=label;description.textContent=value;
+      if(label==='Status')description.className='settlement-mail-success-status';
+      row.append(term,description);summary.append(row);
+     }
+     const unmount=mountSettlementMailPage(page,()=>unmount());
+     page.querySelector('button').addEventListener('click',()=>{
+      if(!permitSettlement('manual'))return;
+      unmount();startManual();
+     });
+    }
     function settlementMailDialog(record, recipient, user, pdf, updateReplyAddress, modes, unavailableModes, personalReplyReady, oauth, defaultCc, previewOnly=false) {
-     const dialog=document.createElement('dialog');
-     dialog.className='card import-assignment-dialog settlement-mail-dialog';
+     const dialog=document.createElement('section');
+     dialog.className='card settlement-mail-page settlement-mail-dialog';
      dialog.setAttribute('aria-labelledby','settlementMailTitle');
      dialog.innerHTML=`<h3 id="settlementMailTitle">Abrechnung per E-Mail versenden</h3>
       <form class="form-grid">
@@ -3455,18 +3495,26 @@ ${form.elements.fromName.value}`;
        }
       });
 
-      dialog.querySelector('[data-mail-cancel]').addEventListener('click',()=>dialog.close());
+      let unmount;
+      const finish=(restore=false)=>{unmount(restore);resolve(result);};
+      dialog.querySelector('[data-mail-cancel]').addEventListener('click',()=>finish(true));
       form.addEventListener('submit',event=>{
        event.preventDefault();
        if(submit.disabled)return;
        const {replyTo,verificationEmail,verificationCode,oauthProvider,...fields}=Object.fromEntries(new FormData(form));
        result={...fields,expectedReplyTo:replyTo};
-       dialog.close();
+       finish();
       });
-      dialog.addEventListener('close',()=>{dialog.remove();resolve(result);},{once:true});
-      root.append(dialog);
-      dialog.showModal();
-      form.scrollTop=0;
+      unmount=mountSettlementMailPage(dialog,()=>finish());
+      const messageField=form.elements.message;
+      const grow=()=>{messageField.style.height='auto';messageField.style.height=(messageField.scrollHeight+messageField.offsetHeight-messageField.clientHeight)+'px';};
+      messageField.addEventListener('input',grow);
+      const observer=new ResizeObserver(()=>{const width=messageField.clientWidth;if(width!==lastWidth){lastWidth=width;grow();}});
+      let lastWidth=messageField.clientWidth;
+      observer.observe(messageField);
+      const originalUnmount=unmount;
+      unmount=restore=>{observer.disconnect();originalUnmount(restore);};
+      grow();
      });
     }
     async function sendArchivedSettlement(record,redraw) {
@@ -3547,7 +3595,7 @@ ${form.elements.fromName.value}`;
       if((oauthDelivery?result.providerAccepted:result.smtpAccepted)!==true||typeof result.sentAt!=='string')throw Error(result.error||'Der Versand konnte nicht bestätigt werden.');
       try { await saveDelivery(result.sentAt,message.recipient,oauthDelivery?'oauth':'smtp'); }
       catch { throw Error('Der Mailserver hat die Abrechnung angenommen. Der Archivstatus konnte nicht bestätigt werden.'); }
-      settlementNotice('Die Abrechnung wurde vom Mailserver angenommen.',{persistent:false});
+      settlementMailSuccess(message,pdf,result.sentAt);
      }catch(error){settlementNotice(error.message||'Der Versand konnte nicht bestätigt werden.');}
      finally{settlementSending.delete(record.id);}
     }
@@ -3682,7 +3730,7 @@ ${form.elements.fromName.value}`;
       detail.setAttribute('aria-label','PDF-Vorschau '+record.tenantName);
       if(openDialog)detail.replaceChildren();
       else{
-       detail.addEventListener('close',()=>detail.remove(),{once:true});
+       detail.addEventListener('close',()=>{if(!detail.dataset.mailSuspended&& !detail.open)detail.remove();});
        root.append(detail);
       }
      }else{
@@ -9907,6 +9955,35 @@ ${form.elements.fromName.value}`;
        position:static;gap:8px;margin:0
       }
       .settlement-mail-dialog [hidden]{display:none!important}
+      .shell.settlement-mail-active > .page{display:none!important}
+      .settlement-mail-page{box-sizing:border-box;width:100%;max-width:none;min-width:0;margin:12px 0;padding:16px;display:grid;gap:12px;hyphens:auto}
+      .settlement-mail-page > h3{margin:0}
+      .settlement-mail-page .form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;padding:4px;overflow:visible}
+      .settlement-mail-page .form-grid > .full{grid-column:1/-1}
+      .settlement-mail-page .form-grid > label:has(> :is([name=method],[name=fromName],[name=replyTo],[name=recipient],[name=cc],[name=bcc])){grid-column:auto}
+      .settlement-mail-page .settlement-mail-message textarea{font-size:max(16px,1em);overflow:hidden;min-height:calc(7.5em + 22px);max-height:none}
+      .settlement-mail-page .foot-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;position:static}
+      .settlement-mail-page .foot-actions .btn{width:100%;min-height:var(--nic-field-height,46px);justify-content:center;white-space:normal}
+      .settlement-mail-success-banner{display:flex;align-items:center;justify-content:center;gap:20px;padding:20px;background:#e5f4e9;border:1px solid #cce5d2;border-radius:12px;color:#164b2b}
+      .settlement-mail-success-banner h4,.settlement-mail-success-banner p{margin:0}
+      .settlement-mail-success-banner h4{font-size:clamp(20px,3vw,30px);margin-bottom:6px}
+      .settlement-mail-success-check{display:grid;place-items:center;flex:none;width:52px;height:52px;border-radius:50%;background:#258345;color:white;font-size:32px;font-weight:700}
+      .settlement-mail-summary{margin:0;padding:8px 14px;border:1px solid var(--nic-border);border-radius:12px;min-width:0}
+      .settlement-mail-summary > div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--nic-border)}
+      .settlement-mail-summary > div:last-child{border-bottom:0}
+      .settlement-mail-summary dt{font-weight:700}
+      .settlement-mail-summary dd{margin:0;overflow-wrap:anywhere}
+      .settlement-mail-success-status{color:#258345;font-weight:700}
+      .settlement-mail-success .foot-actions{display:flex;justify-content:center}
+      .settlement-mail-success .foot-actions .btn{width:auto;min-width:min(100%,320px);padding-inline:20px}
+      @media(max-width:700px) and (orientation:portrait){
+       .settlement-mail-page{padding:8px}
+       .settlement-mail-page .form-grid{grid-template-columns:minmax(0,1fr)}
+       .settlement-mail-success-banner{flex-direction:column;text-align:center;gap:10px}
+       .settlement-mail-summary > div{grid-template-columns:minmax(0,1fr);gap:4px}
+       .settlement-mail-success .foot-actions .btn{width:100%}
+      }
+      @media print{.settlement-mail-page{display:none!important}}
       @media(max-width:700px) and (orientation:portrait),(max-width:950px) and (max-height:600px){
        .settlement-mail-dialog .mail-verification-row{grid-template-columns:minmax(0,1fr)}
        .settlement-mail-dialog .btn{width:100%;justify-content:center}
@@ -10100,6 +10177,9 @@ ${form.elements.fromName.value}`;
          #timeDistribution .distribution-amount-field{display:block;grid-column:1/-1;min-width:0}
          #timeDistribution .distribution-payment-editor.field input{width:100%;min-width:0;max-width:100%}
          #timeDistribution .distribution-payment-editor .btn{width:100%;min-width:0;max-width:100%;height:var(--nic-field-height);min-height:var(--nic-field-height);padding-inline:3px;font-size:var(--nic-subtext-font-size,14px)}
+         #timeDistribution .distribution-payment-editor > button:not(.distribution-pano-attachment){grid-area:2 / 1 / 3 / 2}
+         #timeDistribution .distribution-payment-editor > button.distribution-pano-attachment{grid-area:2 / 2 / 3 / 3}
+         #timeDistribution .distribution-payment-editor > button.btn{box-sizing:border-box;align-self:stretch;justify-self:stretch;margin:0;min-width:0;max-width:100%;width:100%;line-height:1.2;white-space:normal;display:inline-flex;align-items:center;justify-content:center}
        }
        .distribution-summary + fieldset{margin-block-start:16px}
        #timeDistribution .distribution-pano-attachment{display:none}

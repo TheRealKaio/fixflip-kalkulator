@@ -472,7 +472,7 @@ assert.match(await tenantPdf.getByRole('status').textContent(),/Ben Test · 2 vo
 assert.equal(await tenantPdf.getByRole('button',{name:'Nächster Mieter',exact:true}).isDisabled(),true);
 await page.evaluate(()=>{window.NICAccess={init:async()=>false};});
 await tenantPdf.getByRole('button',{name:'Jetzt senden',exact:true}).click();
-const selectedMail=page.getByRole('dialog',{name:'Abrechnung per E-Mail versenden',exact:true});
+const selectedMail=page.getByRole('region',{name:'Abrechnung per E-Mail versenden',exact:true});
 assert.equal(await selectedMail.locator('[name=recipient]').inputValue(),'ben@example.test');
 for(const [width,height] of [[1440,768],[1024,768],[390,740]]){
  await page.setViewportSize({width,height});
@@ -480,7 +480,7 @@ for(const [width,height] of [[1440,768],[1024,768],[390,740]]){
  const layout=await selectedMail.evaluate(dialog=>{
   const field=name=>dialog.querySelector('[name="'+name+'"]');
   const message=field('message');
-  message.value='Lange Nachricht\n'.repeat(100);
+  message.value='Lange Nachricht\n'.repeat(20);message.dispatchEvent(new Event('input',{bubbles:true}));
   const cc=field('cc'),form=cc.form;
   const outline=getComputedStyle(cc),reach=parseFloat(outline.outlineWidth)+parseFloat(outline.outlineOffset);
   const fieldRect=cc.getBoundingClientRect(),formRect=form.getBoundingClientRect();
@@ -493,7 +493,7 @@ for(const [width,height] of [[1440,768],[1024,768],[390,740]]){
    messageScroll:message.scrollHeight>message.clientHeight};
  });
  assert.ok(layout.outerScroll<=1 && layout.fiveLinesFit,JSON.stringify({width,height,...layout}));
- assert.ok(layout.cc<layout.bcc && layout.messageScroll && layout.focusFits,JSON.stringify(layout));
+ assert.ok(!layout.messageScroll && layout.focusFits,JSON.stringify(layout));
 }
 await page.setViewportSize(originalSize);
 await selectedMail.getByRole('button',{name:'Abbrechen',exact:true}).click();
@@ -780,12 +780,8 @@ if (pdfLibPath) {
    await route.fulfill({json:{ok:true,replyTo:'reply@example.test'}});
   }
  });
- page.once('dialog',async dialog=>{
-  assert.match(dialog.message(),/vom Mailserver angenommen/);
-  await dialog.dismiss();
- });
  await send.click();
- const mailDialog=page.getByRole('dialog',{name:'Abrechnung per E-Mail versenden'});
+ const mailDialog=page.getByRole('region',{name:'Abrechnung per E-Mail versenden'});
  const mailOriginalViewport=page.viewportSize();
  for(const [width,height] of [[320,640],[390,844],[844,390],[768,1024],[1440,900]]){
   await page.setViewportSize({width,height});
@@ -797,9 +793,8 @@ if (pdfLibPath) {
     overflow:form.scrollWidth-form.clientWidth,messageFits:field.top>=body.top-1&&field.bottom<=body.bottom+1,
     formScroll:form.scrollHeight-form.clientHeight};
   });
-  assert.ok(layout.width<=width&&layout.height<=height&&layout.overflow<=1,'Mail dialog must fit '+width+'×'+height);
-  assert.ok(layout.messageFits,'Entire message field must be reachable '+width+'×'+height);
-  if(height<=640)assert.ok(layout.formScroll>0,'Short viewports scroll the form');
+  assert.ok(layout.width<=width&&layout.overflow<=1,'Mail page must fit width '+width+'×'+height);
+  assert.ok(layout.messageFits&&layout.formScroll<=1,'The page, not the form, scrolls '+width+'×'+height);
  }
  await page.setViewportSize(mailOriginalViewport);
  await mailDialog.getByText('Antwortadresse ändern',{exact:true}).click();
@@ -818,7 +813,8 @@ if (pdfLibPath) {
    else{assert.ok(row.button.x-row.input.right>=11&&Math.abs(row.button.bottom-row.input.bottom)<=1,'Aligned desktop mail controls '+JSON.stringify({width,row}));}
   }
   assert.ok(geometry.rows[1].row.y-geometry.rows[0].row.bottom>=11&&geometry.test.y-geometry.rows[1].row.bottom>=11,'Verification rows retain 12px spacing');
-  if(mobile){assert.ok(Math.abs(geometry.test.width-geometry.body.width)<=1&&geometry.actions.every(button=>Math.abs(button.width-geometry.footer.width)<=1),'All mobile mail buttons fill available width');}
+  if(mobile){assert.ok(Math.abs(geometry.test.width-geometry.body.width)<=1,'Mobile verification button fills available width');}
+  assert.ok(Math.abs(geometry.actions[0].width-geometry.actions[1].width)<=1,'Mail actions have equal widths');
  }
  await page.setViewportSize(mailOriginalViewport);
  await mailDialog.getByLabel('Persönliche E-Mail-Adresse').fill('reply@example.test');
@@ -835,6 +831,12 @@ if (pdfLibPath) {
  assert.equal(await mailDialog.locator('input[name=copyToSelf]').count(),0,'No redundant self-copy checkbox');
  await mailDialog.getByLabel('BCC',{exact:true}).fill('blind@example.test, reply@example.test');
  await mailDialog.getByRole('button',{name:'Versenden',exact:true}).click();
+ const mailSuccess=page.locator('.settlement-mail-success');
+ await mailSuccess.getByText('Erfolgreich versendet',{exact:true}).waitFor();
+ assert.match(await mailSuccess.textContent(),/ben@example.test/);
+ await mailSuccess.getByRole('button',{name:'Zur manuellen Erfassung'}).click();
+ await page.locator('#abrechnung [data-panel="1"].active').waitFor({state:'visible'});
+ await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
  await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
  centralMailReady=false;
  await send.click();
@@ -883,7 +885,6 @@ if (pdfLibPath) {
   oauthDeliveryRequests++;
   await route.fulfill({json:{ok:true,providerAccepted:true,sentAt:'2025-01-02T00:00:00Z'}});
  });
- page.once('dialog',dialog=>dialog.dismiss());
  await send.click();
  await mailDialog.getByLabel('Versandart').selectOption('account');
  assert.equal(await mailDialog.getByLabel('Empfänger',{exact:true}).inputValue(),'test-receiver@example.test');
@@ -895,6 +896,10 @@ if (pdfLibPath) {
  await mailDialog.getByRole('button',{name:'Versenden',exact:true}).click();
  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('nic-settlement-archive-v1')).some(record=>record.sentBy==='oauth'));
  assert.equal(oauthDeliveryRequests,1);
+ await mailSuccess.getByText('Erfolgreich versendet',{exact:true}).waitFor();
+ assert.match(await mailSuccess.textContent(),/test-receiver@example.test/);
+ await mailSuccess.getByRole('button',{name:'Zur manuellen Erfassung'}).click();
+ await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
  await restoreArchivedDraft('Ben Test');
  await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
  await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
@@ -2337,7 +2342,7 @@ try{
    return scrolled&&getComputedStyle(el,'::-webkit-scrollbar-thumb').borderRadius==='999px';
   }));
   await send.click();
-  const mail=recoveryPage.getByRole('dialog',{name:'Abrechnung per E-Mail versenden',exact:true});
+  const mail=recoveryPage.getByRole('region',{name:'Abrechnung per E-Mail versenden',exact:true});
   await mail.waitFor({state:'visible'});
   await mail.getByRole('button',{name:'Abbrechen',exact:true}).click();
   assert.equal(await pdf.isVisible(),true);
@@ -2347,7 +2352,7 @@ try{
  await recoveryPage.evaluate(()=>{window.NICAccess.init=async()=>false;});
  await recoveryPage.getByRole('button',{name:'Vorschau Mieter',exact:true}).click();
  await recoveryPage.getByRole('button',{name:'Jetzt senden',exact:true}).click();
- const previewMail=recoveryPage.getByRole('dialog',{name:'Abrechnung per E-Mail versenden',exact:true});
+ const previewMail=recoveryPage.getByRole('region',{name:'Abrechnung per E-Mail versenden',exact:true});
  await previewMail.getByText('Dies ist eine Testvorschau.',{exact:false}).waitFor();
  assert.equal(await previewMail.getByRole('button',{name:'Versenden',exact:true}).isDisabled(),true);
  await previewMail.getByRole('button',{name:'Abbrechen',exact:true}).click();
