@@ -20,9 +20,11 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 
 - Gelbe Hinweis-Pop-ups haben bei gleicher Ansicht unabhängig vom Text dieselbe Breite. Sie nutzen höchstens 600 CSS-Pixel, halten mindestens 12 px Abstand zum sichtbaren Fensterrand und bleiben innerhalb der horizontalen Header-Kanten. Kurze Hinweise bleiben niedrig. Längere Hinweise und Dateidetails werden bei Bedarf auf Seiten mit „Zurück“ und „Weiter“ verteilt. Die Seitenaktionen erscheinen als unterstrichene Textlinks ohne Rahmen und Hintergrund, mit mindestens 44 px hoher Tippfläche. Der Tastaturfokus verstärkt die Unterstreichung. Das freistehende Schließkreuz übernimmt den Farbwechsel aus den Einstellungen der Mieterabrechnung. Es gibt keinen Scrollbereich. Die Box bleibt per Schließen-Kreuz und Escape schließbar. Importfortschritt verwendet dieselbe Oberfläche ohne modale Sperre.
 
-- Vorlageneditoren der Mieterabrechnung: In der Live-PDF-Vorschau stehen Beschriftung und Ergebnis-Dropdown mit 12 px Abstand vertikal mittig. In allen Wenn-dann-Editoren wächst das Dropdown „Datenfeld einfügen“ bis zur rechten Editorkante; bei Platzmangel bricht die Werkzeugleiste um. Inhalte und Funktionen bleiben unverändert.
+- Vorlageneditoren der Mieterabrechnung: In der Live-PDF-Vorschau stehen Beschriftung und Ergebnis-Dropdown mit 12 px Abstand vertikal mittig. Im mobilen Hochformat bis 700 px steht das Ergebnis-Dropdown unter der Beschriftung und nutzt die gesamte Innenbreite der Live-Vorschau, bündig mit dem PDF-Rahmen. In allen Wenn-dann-Editoren wächst das Dropdown „Datenfeld einfügen“ bis zur rechten Editorkante; bei Platzmangel bricht die Werkzeugleiste um. Inhalte und Funktionen bleiben unverändert.
 
 - Anschreiben: persönliche Vorlagen haben Vorrang vor der ausdrücklich veröffentlichten Admin-Standardvorlage. Rücksetzen mit Bestätigung unten links, Speichern rechts; im schmalen Hochformat Speichern vor Rücksetzen. Persönliche Logos werden nicht global veröffentlicht. Archivierte PDFs bleiben unverändert.
+
+- Bestätigungen zum Veröffentlichen und Zurücksetzen der Anschreibenvorlage verwenden die zentrale gelbe Hinweiskomponente. Abbrechen ist ein rahmenloser unterstrichener Textlink mit verstärkter Unterstreichung bei Tastaturfokus; die Bestätigungsaktion ist ein gelber abgerundeter Button. Schließen und Escape brechen ab.
 
 ## 1. Gemeinsame Anwendung und Container
 

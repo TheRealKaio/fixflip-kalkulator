@@ -8943,21 +8943,9 @@ ${form.elements.fromName.value}`;
     const resetLetterButton=templates.querySelector('.letter-reset-standard');
     const publishLetterButton=templates.querySelector('.letter-publish-standard');
     publishLetterButton.hidden=window.NICAccess?.user?.role!=='admin';
-    const confirmDialog=document.createElement('dialog');
-    confirmDialog.className='letter-standard-confirm';
-    confirmDialog.innerHTML='<h3>Vorlage zurücksetzen?</h3><p></p><div class="letter-confirm-actions"><button type="button" class="contact-edit">Abbrechen</button><button type="button" class="btn settlement-highlight">Zurücksetzen</button></div>';
-    root.append(confirmDialog);
     function confirmTemplate(title,message,action){
-      confirmDialog.querySelector('h3').textContent=title;
-      confirmDialog.querySelector('p').textContent=message;
-      const buttons=confirmDialog.querySelectorAll('button');
-      buttons[1].textContent=action;
-      return new Promise(resolve=>{
-        confirmDialog.addEventListener('close',()=>resolve(confirmDialog.returnValue==='yes'),{once:true});
-        buttons[0].onclick=()=>confirmDialog.close('no');
-        buttons[1].onclick=()=>confirmDialog.close('yes');
-        confirmDialog.returnValue='no';confirmDialog.showModal();
-      });
+      if(typeof window.NICConfirm==='function')return window.NICConfirm(message,{title,action});
+      return Promise.resolve(window.confirm(title+'\n\n'+message));
     }
     resetLetterButton.addEventListener('click',async()=>{
       if(!await confirmTemplate('Vorlage zurücksetzen?','Deine persönliche Vorlage wird durch die aktuelle Standardvorlage ersetzt. Deine individuellen Anpassungen gehen dabei verloren.','Zurücksetzen'))return;
@@ -9474,9 +9462,6 @@ ${form.elements.fromName.value}`;
       .letter-reset-standard{border:0!important;background:transparent!important;box-shadow:none!important;color:var(--nic-green);font:inherit;text-align:left;min-height:44px;padding:0;cursor:pointer;margin-inline-end:auto}
       .letter-reset-standard:focus-visible{text-decoration:underline}
       .letter-publish-standard[hidden]{display:none!important}
-      .letter-standard-confirm{width:min(540px,calc(100% - 24px));background:#fff1ba;border:1px solid var(--nic-border);border-radius:12px;padding:20px;box-sizing:border-box}
-      .letter-standard-confirm::backdrop{background:rgba(15,23,42,.35)}
-      .letter-confirm-actions{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}
       @media(max-width:700px) and (orientation:portrait){.letter-editor-pane > .foot-actions{flex-direction:column;align-items:stretch}.letter-reset-standard{order:3;margin:0;text-align:center}.letter-save-personal{width:100%}}
       .letter-template-heading{margin-bottom:12px}
       .letter-template-heading h3{margin:0}
@@ -9518,6 +9503,10 @@ ${form.elements.fromName.value}`;
       .letter-live-open span{padding:6px 10px;border-radius:8px;background:#fff;color:var(--nic-green);font-weight:700;box-shadow:0 2px 8px rgba(15,23,42,.14)}
       .letter-live-open:focus-visible{outline:2px solid var(--nic-green);outline-offset:-3px}
       .letter-live-preview > label{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+      @media(max-width:700px) and (orientation:portrait){
+        .letter-live-preview > label{display:flex;flex-direction:column;align-items:stretch}
+        .letter-live-preview > label > .letter-preview-outcome{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+      }
       .letter-live-preview p{margin:6px 0}
       @media(max-width:700px){
         .letter-template-layout{gap:12px}
