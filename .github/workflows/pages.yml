@@ -25,6 +25,8 @@ jobs:
           fetch-depth: 0
       - name: Build and verify website
         uses: ./.github/actions/build-site
+      - name: Verify homepage and mobile purchase-field layout
+        run: NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_requested_mobile_layout.cjs
       - name: Verify STRATO deployment tooling before publishing preview
         run: |
           python -m unittest discover -s scripts -p 'test_strato_*.py'

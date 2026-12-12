@@ -17,7 +17,7 @@ AGENTS.md und DATENSICHERUNG.md gelten unverändert: Gastdaten browserlokal, ang
 
 ## Bereinigung
 
-Entfernt: separater Stage-/Aktivierungsworkflow, historischer Login-Vergleich, doppelte TOTP-/OCR-Runtime-Workflows (Hosting und Runtime jetzt in gemeinsamer Diagnose). Historische UI- und Backup-Abnahme nur manuell. Die übrigen Betriebsdiagnosen und Backend-Workflows bleiben vorerst erhalten; keine Deaktivierung von Sicherheitsprüfungen. Die Stage-/Aktivierungsskripte, Diagnose-Skripte und 135 Patch-Dateien bleiben bis zur vollständigen Build-Abhängigkeitsprüfung erhalten: die Build-Aktion ruft zahlreiche historische Patches ausdrücklich auf. Ein ungeprüftes Löschen würde den Build oder die Rechner verändern. Keine Änderung an Live, Datenbank, DNS oder produktiven Dateien.
+Entfernt: separater Stage-/Aktivierungsworkflow, historischer Login-Vergleich, doppelte TOTP-/OCR-Runtime-Workflows (Hosting und Runtime jetzt in gemeinsamer Diagnose). Historischer separater UI-Workflow entfernt; dessen zusätzlicher Mobil-/Startseitentest läuft nun im regulären Pages-Workflow. Backup-Abnahme bleibt separat manuell. Die übrigen Betriebsdiagnosen und Backend-Workflows bleiben vorerst erhalten; keine Deaktivierung von Sicherheitsprüfungen. Die Stage-/Aktivierungsskripte, Diagnose-Skripte und 135 Patch-Dateien bleiben bis zur vollständigen Build-Abhängigkeitsprüfung erhalten: die Build-Aktion ruft zahlreiche historische Patches ausdrücklich auf. Ein ungeprüftes Löschen würde den Build oder die Rechner verändern. Keine Änderung an Live, Datenbank, DNS oder produktiven Dateien.
 
 ## Übergabeprüfung
 
