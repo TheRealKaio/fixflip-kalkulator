@@ -825,6 +825,7 @@ if (pdfLibPath) {
  await mailConfig.getByRole('button',{name:'Test-E-Mail an mich senden'}).click();
  await mailConfig.getByText('Der Mailserver hat die Test-E-Mail angenommen.',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Einstellungen schließen',exact:true}).click();
+ await page.evaluate(()=>{delete window.NICAccess.user;});
  assert.equal(sentRequests,0);
  await send.click();
  assert.equal(await mailDialog.locator('[data-reply-value]').textContent(),'reply@example.test');
