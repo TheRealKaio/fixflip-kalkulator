@@ -20,6 +20,7 @@ Für Anmeldung, zentrale Einstellungen und Statistiken liegt ein optionales PHP-
 
 - [Verbindliche UI-Standards: Header, Inhaltsseiten, Texte und Footer](docs/UI-STANDARDS.md)
 - [Arbeitsregeln für künftige Änderungen](AGENTS.md)
+- [Aktueller Übergabe- und Bereinigungsstand](docs/UEBERGABE.md)
 
 - [Vollständige Projektdokumentation (Markdown)](docs/PROJEKTSTATUS.md)
 - [Projektdokumentation als PDF](docs/README-Projektdokumentation.pdf)
@@ -44,7 +45,7 @@ Die gemeinsame Desktopdarstellung ist ab 1024 px Fensterbreite auf 75 % verdicht
 
 Neue Assets werden vor den Einstiegsseiten übertragen, ersetzte Dateien gesichert und einzeln atomar ausgetauscht. Bei Fehlern wird die vorherige Version wiederhergestellt. API, private Konfiguration und Datenbank werden nicht mit dem Frontend ersetzt. Bytegleiche Builds benötigen keinen erneuten Upload.
 
-Der Branch `develop` veröffentlicht automatisch eine getrennte GitHub-Pages-Entwicklungsvorschau unter <https://therealkaio.github.io/fixflip-kalkulator/>. Änderungen dort sind noch nicht live; erst die Übernahme nach `main` und der manuelle Produktionsworkflow veröffentlichen auf STRATO. Die Vorschau verwendet eigene Unterpfade, ist für Suchmaschinen gesperrt und greift nicht auf die produktive Anmeldung oder Datenbank zu. Der Pages-Workflow läuft auf `develop` automatisch und kann dort manuell gestartet werden. Ein separater automatischer STRATO-Testupload ist nicht erforderlich. Der Produktionsworkflow prüft sein eigenes geschütztes Release vor der Aktivierung und unterstützt Rollback. Historische Aktivierungswerkzeuge bleiben bis zur vollständigen Abhängigkeitsprüfung erhalten. Details: [server/MIGRATION_WEBSITE_STRATO.md](server/MIGRATION_WEBSITE_STRATO.md).
+Der Branch `develop` veröffentlicht automatisch eine getrennte GitHub-Pages-Entwicklungsvorschau unter <https://therealkaio.github.io/fixflip-kalkulator/>. Änderungen dort sind noch nicht live; erst die Übernahme nach `main` und der manuelle Produktionsworkflow veröffentlichen auf STRATO. Die Vorschau verwendet eigene Unterpfade, ist für Suchmaschinen gesperrt und greift nicht auf die produktive Anmeldung oder Datenbank zu. Der Pages-Workflow läuft auf `develop` automatisch und kann dort manuell gestartet werden. Ein separater automatischer STRATO-Testupload ist nicht erforderlich. Der Produktionsworkflow prüft sein eigenes geschütztes Release vor der Aktivierung und unterstützt Rollback. Die alten separaten Stage- und Aktivierungsworkflows wurden auf develop entfernt; ihre Skripte und Tests bleiben als technische Kompatibilitätswerkzeuge erhalten. Backend-Auslieferung und manuelle Betriebsdiagnosen gehören zur STRATO-Produktion, nicht zu einer dritten Testumgebung. Details: [server/MIGRATION_WEBSITE_STRATO.md](server/MIGRATION_WEBSITE_STRATO.md).
 
 Live: <https://www.neustart-immocheck.de/>  
 Repository: <https://github.com/TheRealKaio/fixflip-kalkulator>

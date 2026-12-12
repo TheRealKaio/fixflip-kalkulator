@@ -1,11 +1,6 @@
 name: STRATO praktische Abnahme (ohne Live-Import)
 on:
   workflow_dispatch:
-  push:
-    branches: [develop]
-    paths:
-      - '.github/workflows/strato-backup-acceptance.yml'
-      - 'scripts/strato_backup_acceptance.py'
 permissions:
   contents: read
 concurrency:

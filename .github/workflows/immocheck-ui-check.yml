@@ -1,8 +1,6 @@
 name: Original backup restoration checks (no deploy)
 on:
   workflow_dispatch:
-  push:
-    branches: [main, restore/original-with-current-brand-2026-11, layout/home-intro-first-and-hint-text]
 permissions:
   contents: read
 jobs:

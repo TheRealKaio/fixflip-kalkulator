@@ -1,6 +1,12 @@
-name: STRATO OCR Hosting Diagnose
+name: STRATO Hosting Diagnose (OCR und TOTP)
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [hosting, runtime]
+        default: hosting
+        required: true
 permissions:
   contents: read
 concurrency:
@@ -22,4 +28,10 @@ jobs:
           STRATO_SFTP_PASSWORD: ${{ secrets.STRATO_SFTP_PASSWORD }}
           STRATO_SFTP_FINGERPRINT: ${{ secrets.STRATO_SFTP_FINGERPRINT }}
           STRATO_SFTP_ROOT: ${{ vars.STRATO_SFTP_ROOT || '/immocheck-web' }}
-        run: python scripts/strato_ocr_diagnose.py
+          NIC_DIAGNOSTIC_MODE: ${{ inputs.mode }}
+        run: |
+          case "$NIC_DIAGNOSTIC_MODE" in
+            hosting) python scripts/strato_ocr_diagnose.py ;;
+            runtime) python scripts/strato_ocr_runtime.py ;;
+            *) exit 1 ;;
+          esac

@@ -23,3 +23,7 @@ Die Berechtigungsmatrix Art / Anzeigen / Nur Nutzer ist die verbindliche visuell
 ## E-Mail-Versand: Ausnahme für CC/BCC
 
 Die Option „CC und BCC zulassen“ steht mit der unveränderten 18-Pixel-Standardcheckbox links vor dem Text (12 px Abstand). Außerhalb Mobil-Portrait steht die Option rechts neben „Maximale E-Mail-Größe (MB)“ auf Höhe des Eingabefelds. Mobil-Portrait bis 700 px: eigene Zeile. Die Berechtigungsmatrix und alle übrigen Einzeloptionen bleiben unverändert.
+
+## Ergänzung 12.12.2026 – persönliche E-Mail-Konfiguration
+
+Die persönliche Standard-BCC-Option ist nicht mit der administrativen CC/BCC-Freigabe zu verwechseln. Text links, Checkbox rechts; 18 × 18 px als allgemeine Referenz. Die aktuelle Antwortadresse erhält einen eigenen fettgedruckten Titel und darunter die Adresse mit 8 px Abstand; der Änderungsbereich bleibt aufklappbar. Maßgeblich sind die aktiven Regeln in `assets/nebenkostenabrechnung.js` und `assets/checkbox.css`. Keine Änderung an Versand oder Berechtigung.
