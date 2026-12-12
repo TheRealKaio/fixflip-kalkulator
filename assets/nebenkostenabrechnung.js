@@ -10177,6 +10177,9 @@ ${form.elements.fromName.value}`;
          #timeDistribution .distribution-amount-field{display:block;grid-column:1/-1;min-width:0}
          #timeDistribution .distribution-payment-editor.field input{width:100%;min-width:0;max-width:100%}
          #timeDistribution .distribution-payment-editor .btn{width:100%;min-width:0;max-width:100%;height:var(--nic-field-height);min-height:var(--nic-field-height);padding-inline:3px;font-size:var(--nic-subtext-font-size,14px)}
+         #timeDistribution .distribution-payment-editor > button:not(.distribution-pano-attachment){grid-area:2 / 1 / 3 / 2}
+         #timeDistribution .distribution-payment-editor > button.distribution-pano-attachment{grid-area:2 / 2 / 3 / 3}
+         #timeDistribution .distribution-payment-editor > button.btn{box-sizing:border-box;align-self:stretch;justify-self:stretch;margin:0;min-width:0;max-width:100%;width:100%;line-height:1.2;white-space:normal;display:inline-flex;align-items:center;justify-content:center}
        }
        .distribution-summary + fieldset{margin-block-start:16px}
        #timeDistribution .distribution-pano-attachment{display:none}
