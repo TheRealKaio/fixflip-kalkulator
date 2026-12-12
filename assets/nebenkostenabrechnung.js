@@ -3350,10 +3350,10 @@ Mit freundlichen Grüßen
      dialog.innerHTML=`<h3 id="settlementMailTitle">Abrechnung per E-Mail versenden</h3>
       <form class="form-grid">
        <p class="full" data-mail-standard-reply hidden>E-Mail-Versand derzeit nicht verfügbar. Bitte E-Mail-Konfiguration in den Einstellungen prüfen.</p>
-       <label class="field full" data-central-mail>Absendername<input name="fromName" required maxlength="120"></label>
-       <div class="field full" data-reply-info>Antwortadresse<span data-reply-value></span></div>
-       <label class="field full">Empfänger<input name="recipient" type="email" required></label>
-       <label class="field full">CC<input name="cc" type="email" multiple></label>
+       <label class="field full" data-central-mail><strong>Absendername</strong><input name="fromName" required maxlength="120"></label>
+       <div class="field full" data-reply-info><strong>Antwortadresse</strong><span data-reply-value></span></div>
+       <label class="field full"><strong>Empfänger</strong><input name="recipient" type="email" required></label>
+       <label class="field full"><strong>CC</strong><input name="cc" type="email" multiple></label>
        <label class="field full">Betreff<input name="subject" required maxlength="160"></label>
        <label class="field full settlement-mail-message">Nachricht<textarea name="message" rows="5" required maxlength="8000"></textarea></label>
        <p class="full" data-mail-attachment></p>
@@ -9112,7 +9112,7 @@ ${form.elements.fromName.value}`;
       <p class="muted export-status" role="status"></p>
     </div>`;
     const mailPage=document.createElement('section');mailPage.className='page';mailPage.id='mailkonfiguration';
-    mailPage.innerHTML=`<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><label class="field full" data-default-method-row hidden>Standardversandart<select data-default-method></select></label><div class="field full" data-central><strong>Zentraler E-Mail-Versand über <span style="white-space:nowrap;hyphens:none">ImmoCheck</span></strong><label class="settlement-check-row" data-default-cc-row hidden><span>BCC-Kopie an hinterlegte Standardmail</span><input type="checkbox" data-default-cc></label><p class="mini" data-default-cc-status role="status" hidden></p><div class="field" data-current-reply hidden>Aktuelle Antwortadresse<span data-current-reply-value></span></div><details class="mail-reply-settings">
+    mailPage.innerHTML=`<article class="card"><h3>E-Mail-Konfiguration</h3><div class="form-grid"><label class="field full" data-default-method-row hidden>Standardversandart<select data-default-method></select></label><div class="field full" data-central><strong>Zentraler E-Mail-Versand über <span style="white-space:nowrap;hyphens:none">ImmoCheck</span></strong><label class="settlement-check-row" data-default-cc-row hidden><span>BCC-Kopie an hinterlegte Standardmail</span><input type="checkbox" data-default-cc></label><p class="mini" data-default-cc-status role="status" hidden></p><div class="field" data-current-reply hidden><strong>Aktuelle Antwortadresse</strong><span data-current-reply-value></span></div><details class="mail-reply-settings">
         <summary>Antwortadresse ändern</summary>
         <div class="mail-verification-fields">
          <div class="mail-verification-row">
@@ -9369,12 +9369,16 @@ ${form.elements.fromName.value}`;
       .letter-preview-dialog{width:min(1600px,98vw);max-width:98vw;max-height:96dvh;padding:14px}
       :is(.settings-dialog,.letter-preview-dialog)[open]{display:flex;flex-direction:column}
       .settings-body{flex:1 1 auto;min-height:0;overflow:auto;scrollbar-gutter:stable}
-      #mailkonfiguration [data-default-cc-row]{margin-block-start:12px;gap:20px;align-items:center}
-      #mailkonfiguration [data-default-cc-row] span{flex:1;min-width:0}
-      #mailkonfiguration [data-default-cc-row] input{flex:none;border-radius:3px}
-      #mailkonfiguration [data-current-reply]{margin-top:16px;overflow-wrap:anywhere}
-      #mailkonfiguration .mail-reply-settings{margin-top:12px;min-width:0}
-      #mailkonfiguration .mail-reply-settings summary{cursor:pointer;padding:8px 0}
+      #mailkonfiguration [data-default-cc-row]:not([hidden]){display:grid!important;grid-template-columns:minmax(0,1fr) max-content;column-gap:20px!important;align-items:center;justify-items:stretch;width:100%;box-sizing:border-box;margin-block:12px 0}
+      #mailkonfiguration [data-default-cc-row] > span{display:block;min-width:0;margin:0;white-space:normal;overflow-wrap:anywhere;hyphens:auto}
+      #mailkonfiguration [data-default-cc-row] > input[type=checkbox]{justify-self:end;flex:none;margin:0!important;border-radius:3px}
+      #mailkonfiguration [data-current-reply]:not([hidden]){display:grid!important;grid-template-columns:minmax(0,1fr);gap:8px!important;min-width:0;margin-block:16px 0}
+      #mailkonfiguration [data-current-reply] > strong{display:block;font-weight:700}
+      #mailkonfiguration [data-current-reply-value]{display:block;min-width:0;margin:0;overflow-wrap:anywhere;hyphens:none;font-weight:400}
+      #mailkonfiguration [data-default-method]{background-color:#edf2fc}
+      #mailkonfiguration .mail-reply-settings{margin-top:16px;min-width:0}
+      #mailkonfiguration .mail-reply-settings > summary{cursor:pointer;box-sizing:border-box;padding:12px;border:1px solid var(--nic-border);border-radius:10px;font-weight:400;line-height:1.4}
+      #mailkonfiguration .mail-reply-settings[hidden],#mailkonfiguration [data-current-reply][hidden]{display:none!important}
       #mailkonfiguration .mail-verification-fields{display:grid;gap:12px;padding:12px 0}
       #mailkonfiguration .mail-verification-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}
       #mailkonfiguration .mail-verification-row .btn{min-height:var(--nic-field-height,46px);white-space:normal}
@@ -9916,9 +9920,15 @@ ${form.elements.fromName.value}`;
       .shell.settlement-mail-active > .page{display:none!important}
       .settlement-mail-page{box-sizing:border-box;width:100%;max-width:none;min-width:0;margin:12px 0;padding:16px;display:grid;gap:12px;hyphens:auto}
       .settlement-mail-page > h3{margin:0}
-      .settlement-mail-page .form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;padding:4px;overflow:visible}
+      .settlement-mail-page .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;row-gap:16px;margin:0;padding:4px;overflow:visible}
       .settlement-mail-page .form-grid > .full{grid-column:1/-1}
-      .settlement-mail-page .form-grid > label:has(> :is([name=method],[name=fromName],[name=replyTo],[name=recipient],[name=cc],[name=bcc])){grid-column:auto}
+      .settlement-mail-page .form-grid > label:has(> :is([name=fromName],[name=recipient])){grid-column:1}
+      .settlement-mail-page .form-grid > label:has(> [name=cc]){grid-column:2}
+      .settlement-mail-page .form-grid > [data-reply-info]{display:grid;gap:8px;grid-column:1/-1;min-width:0}
+      .settlement-mail-page .form-grid > [data-reply-info] > strong{font-weight:700}
+      .settlement-mail-page .form-grid > [data-reply-info] > span{display:block;overflow-wrap:anywhere;hyphens:none}
+      .settlement-mail-page .form-grid > label > strong{font-weight:700}
+      .settlement-mail-page .form-grid > label:has(> :is([name=fromName],[name=recipient],[name=cc])){min-width:0;width:100%;max-width:none;box-sizing:border-box}
       .settlement-mail-page .settlement-mail-message textarea{font-size:max(16px,1em);overflow:hidden;min-height:calc(7.5em + 22px);max-height:none}
       .settlement-mail-page .foot-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;position:static}
       .settlement-mail-page .foot-actions .btn{width:100%;min-height:var(--nic-field-height,46px);justify-content:center;white-space:normal}
@@ -9937,6 +9947,7 @@ ${form.elements.fromName.value}`;
       @media(max-width:700px) and (orientation:portrait){
        .settlement-mail-page{padding:8px}
        .settlement-mail-page .form-grid{grid-template-columns:minmax(0,1fr)}
+       .settlement-mail-page .form-grid > label:has(> :is([name=fromName],[name=recipient],[name=cc])){grid-column:1/-1}
        .settlement-mail-success-banner{flex-direction:column;text-align:center;gap:10px}
        .settlement-mail-summary > div{grid-template-columns:minmax(0,1fr);gap:4px}
        .settlement-mail-success .foot-actions .btn{width:100%}
