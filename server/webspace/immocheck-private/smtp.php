@@ -57,9 +57,10 @@ function nic_settlement_mail_body(string $body): array {
     $cid='immocheck-'.bin2hex(random_bytes(12)).'@neustart-immocheck.de';
     $safe=nl2br(htmlspecialchars($body,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'),false);
     $html='<!doctype html><html lang="de"><head><meta charset="UTF-8"></head><body style="margin:0;padding:0;font-family:Arial,sans-serif;font-size:15px;line-height:1.55;color:#17212c">'
+        .'<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%"><tr><td style="padding:0 24px">'
         .'<div style="padding-bottom:32px">'.$safe.'</div>'
         .'<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-top:1px solid #e1e4e8;"><tr><td style="padding:20px 10px 24px 0;width:24px;vertical-align:middle"><img src="cid:'.$cid.'" alt="" width="24" height="24" style="display:block;width:24px;height:24px;border:0"></td>'
-        .'<td style="padding:20px 0 24px;font-family:Arial,sans-serif;font-size:12px;line-height:1.5;color:#59636f;vertical-align:middle">Diese Abrechnung wurde mit <a href="https://www.neustart-immocheck.de/" style="color:#075b50;text-decoration:underline">ImmoCheck.de</a> erstellt.</td></tr></table></body></html>';
+        .'<td style="padding:20px 0 24px;font-family:Arial,sans-serif;font-size:12px;line-height:1.5;color:#59636f;vertical-align:middle">Diese Abrechnung wurde mit <a href="https://www.neustart-immocheck.de/" style="color:#075b50;text-decoration:underline">ImmoCheck.de</a> erstellt.</td></tr></table></td></tr></table></body></html>';
     return ['plain'=>$plain,'html'=>$html,'cid'=>$cid];
 }
 
