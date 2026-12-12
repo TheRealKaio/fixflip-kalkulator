@@ -5222,6 +5222,8 @@ ${form.elements.fromName.value}`;
      }
      const remove = addManager && action('Zuordnung entfernen', () => choose(''));
      const add = addManager && action('+ Verwalterkontakt anlegen', addManager);
+     if(remove)remove.classList.add('billing-master-manager-action');
+     if(add)add.classList.add('billing-master-manager-action');
      const detach = !addManager && action('Auswahl lösen', () => {
       if (contactMasterForms.has(id)) {
        choose('');
@@ -9729,6 +9731,8 @@ ${form.elements.fromName.value}`;
       #abrechnung .billing-master-trigger::after{content:'⌄';margin-inline-start:auto}
       #abrechnung .billing-master-trigger[aria-expanded="true"]::after{content:'⌃'}
       #abrechnung .billing-master-menu{background:#fff;border:1px solid var(--nic-border);border-radius:12px;padding:8px;margin-top:4px}
+      #abrechnung .billing-master-menu > .billing-master-manager-action:not([hidden]){display:flex;justify-content:center;box-sizing:border-box;min-height:var(--nic-field-height,46px);margin:12px 0 0!important;white-space:normal;hyphens:auto;text-align:center}
+      #abrechnung .billing-master-menu > .billing-master-manager-action[hidden]{display:none!important}
       #abrechnung .billing-master-search{
         display:block;box-sizing:border-box;inline-size:100%;min-inline-size:0;
         min-block-size:var(--nic-field-height);padding:10px 40px 10px 12px;
