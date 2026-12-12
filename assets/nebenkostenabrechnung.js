@@ -492,13 +492,23 @@ Mit freundlichen Grüßen
     }
     return result;
   }
+  function standardRichLetter() {
+    const html=window.NICSettings?.published?.settlementLetterDefault;
+    if(html){const result=letterContent(html);result.querySelectorAll('img[data-letter-logo]').forEach(node=>node.remove());return result;}
+    return plainRichLetter(defaultLetterTemplate);
+  }
   function readRichLetter() {
     try {
       const saved = settlementStorage.getItem(richLetterKey);
+      if (saved === '') return standardRichLetter();
       if (saved !== null) return letterContent(saved);
+      if (settlementStorage.getItem(letterTemplateKey) === null) return standardRichLetter();
     } catch {}
+    return plainRichLetter(readLetterTemplate());
+  }
+  function plainRichLetter(text) {
     const result = document.createElement('div');
-    for (const line of readLetterTemplate().split(/\r?\n/)) {
+    for (const line of text.split(/\r?\n/)) {
       const block = document.createElement('div');
       block.append(line || document.createElement('br'));
       result.append(block);
@@ -8630,7 +8640,9 @@ ${form.elements.fromName.value}`;
       </div>
       <div class="foot-actions">
         <span role="status"></span>
-        <button type="button" class="btn settlement-highlight">Vorlage speichern</button>
+        <button type="button" class="letter-reset-standard">↶ Vorlage auf Standard zurücksetzen</button>
+        <button type="button" class="btn letter-publish-standard" hidden>Als Admin-Standard veröffentlichen</button>
+        <button type="button" class="btn settlement-highlight letter-save-personal">Vorlage speichern</button>
       </div>
       </div>
       <section class="letter-live-preview" aria-label="Live-PDF-Vorschau"><h3>Live-Vorschau · A4</h3><label>Abrechnungsergebnis <select class="letter-preview-outcome">
@@ -8927,7 +8939,57 @@ ${form.elements.fromName.value}`;
       }
       return letterContent(editor.innerHTML);
     }
-    const saveLetterButton=templates.querySelector('.foot-actions button');
+    const saveLetterButton=templates.querySelector('.letter-save-personal');
+    const resetLetterButton=templates.querySelector('.letter-reset-standard');
+    const publishLetterButton=templates.querySelector('.letter-publish-standard');
+    publishLetterButton.hidden=window.NICAccess?.user?.role!=='admin';
+    const confirmDialog=document.createElement('dialog');
+    confirmDialog.className='letter-standard-confirm';
+    confirmDialog.innerHTML='<h3>Vorlage zurücksetzen?</h3><p></p><div class="letter-confirm-actions"><button type="button" class="contact-edit">Abbrechen</button><button type="button" class="btn settlement-highlight">Zurücksetzen</button></div>';
+    root.append(confirmDialog);
+    function confirmTemplate(title,message,action){
+      confirmDialog.querySelector('h3').textContent=title;
+      confirmDialog.querySelector('p').textContent=message;
+      const buttons=confirmDialog.querySelectorAll('button');
+      buttons[1].textContent=action;
+      return new Promise(resolve=>{
+        confirmDialog.addEventListener('close',()=>resolve(confirmDialog.returnValue==='yes'),{once:true});
+        buttons[0].onclick=()=>confirmDialog.close('no');
+        buttons[1].onclick=()=>confirmDialog.close('yes');
+        confirmDialog.returnValue='no';confirmDialog.showModal();
+      });
+    }
+    resetLetterButton.addEventListener('click',async()=>{
+      if(!await confirmTemplate('Vorlage zurücksetzen?','Deine persönliche Vorlage wird durch die aktuelle Standardvorlage ersetzt. Deine individuellen Anpassungen gehen dabei verloren.','Zurücksetzen'))return;
+      const store=privateSettlementStore,owner=store?.owner;
+      resetLetterButton.disabled=saveLetterButton.disabled=true;
+      try{
+        if(window.NICSettings)await window.NICSettings.init();
+        if(store!==privateSettlementStore||owner!==privateSettlementStore?.owner)throw Error('Benutzerkonto gewechselt.');
+        selectLogo(null);lastRange=null;
+        settlementStorage.setItem(richLetterKey,'');
+        await confirmSettlementStorage(store,owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
+        editor.replaceChildren(...standardRichLetter().childNodes);
+        status.textContent='Aktuelle Standardvorlage übernommen.';
+      }catch(error){status.textContent='Zurücksetzen nicht bestätigt. '+error.message;}
+      finally{resetLetterButton.disabled=saveLetterButton.disabled=false;}
+    });
+    publishLetterButton.addEventListener('click',async()=>{
+      if(window.NICAccess?.user?.role!=='admin')return;
+      const letter=validatedLetter();if(!letter)return;
+      if(letter.querySelector('img[data-letter-logo]')){status.textContent='Bitte entferne persönliche Logos vor der Veröffentlichung der Standardvorlage.';return;}
+      if(!await confirmTemplate('Standardvorlage veröffentlichen?','Der Text einschließlich Formatierungen und Bausteinen wird allen Nutzern ohne eigene Vorlage bereitgestellt. Bitte veröffentliche keine persönlichen Angaben.','Veröffentlichen'))return;
+      publishLetterButton.disabled=true;
+      try{
+        const S=window.NICSettings;
+        const latest=await S.init();
+        if(window.NICAccess?.user?.role!=='admin')throw Error('Admin-Anmeldung erforderlich.');
+        const saved=await S.saveGlobal({...latest,settlementLetterDefault:letter.innerHTML});
+        if(saved.settlementLetterDefault!==letter.innerHTML)throw Error('Server unterstützt die Standardvorlage noch nicht.');
+        status.textContent='Admin-Standardvorlage veröffentlicht.';
+      }catch(error){status.textContent='Standardvorlage nicht veröffentlicht. '+error.message;}
+      finally{publishLetterButton.disabled=false;}
+    });
     saveLetterButton.addEventListener('click', async () => {
       const letter = validatedLetter();
       if (!letter) return;
@@ -9406,6 +9468,16 @@ ${form.elements.fromName.value}`;
       .settings-close{font-size:1.5em}
       .settings-close:is(:focus,:focus-visible,:active){outline:none;box-shadow:none;border-color:transparent}
       .settings-close:focus-visible{color:var(--nic-green)}
+      .letter-editor-pane > .foot-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+      .letter-editor-pane > .foot-actions > [role="status"]{flex:1 0 100%}
+      .letter-editor-pane > .foot-actions > [role="status"]:empty{display:none}
+      .letter-reset-standard{border:0!important;background:transparent!important;box-shadow:none!important;color:var(--nic-green);font:inherit;text-align:left;min-height:44px;padding:0;cursor:pointer;margin-inline-end:auto}
+      .letter-reset-standard:focus-visible{text-decoration:underline}
+      .letter-publish-standard[hidden]{display:none!important}
+      .letter-standard-confirm{width:min(540px,calc(100% - 24px));background:#fff1ba;border:1px solid var(--nic-border);border-radius:12px;padding:20px;box-sizing:border-box}
+      .letter-standard-confirm::backdrop{background:rgba(15,23,42,.35)}
+      .letter-confirm-actions{display:flex;justify-content:flex-end;gap:12px;flex-wrap:wrap}
+      @media(max-width:700px) and (orientation:portrait){.letter-editor-pane > .foot-actions{flex-direction:column;align-items:stretch}.letter-reset-standard{order:3;margin:0;text-align:center}.letter-save-personal{width:100%}}
       .letter-template-heading{margin-bottom:12px}
       .letter-template-heading h3{margin:0}
       .letter-preview-button{margin-inline-start:auto;display:grid;place-items:center;min-width:44px;min-height:44px}
@@ -9429,6 +9501,7 @@ ${form.elements.fromName.value}`;
       .letter-outcome-case h4{margin:0;font-size:1em}
       .letter-outcome-formatting{margin:0}
       .letter-outcome-formatting select{max-width:100%;min-width:0}
+      .letter-outcome-formatting > select[data-outcome-field]{flex:1 1 200px;min-width:0;max-width:100%;box-sizing:border-box}
       .letter-outcome-editor{width:100%;min-width:0;min-height:8em;padding:12px;border:1px solid var(--nic-border);border-radius:10px;background:#fff;overflow-wrap:anywhere;white-space:pre-wrap}
       .letter-outcome-editor:focus{outline:2px solid var(--nic-green);outline-offset:1px}
       .letter-outcome-dialog select,.letter-insert-outcome,.letter-preview-outcome{max-width:100%}
@@ -9444,6 +9517,7 @@ ${form.elements.fromName.value}`;
       .letter-live-open{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:flex-end;padding:8px;border:0;background:transparent;cursor:zoom-in}
       .letter-live-open span{padding:6px 10px;border-radius:8px;background:#fff;color:var(--nic-green);font-weight:700;box-shadow:0 2px 8px rgba(15,23,42,.14)}
       .letter-live-open:focus-visible{outline:2px solid var(--nic-green);outline-offset:-3px}
+      .letter-live-preview > label{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
       .letter-live-preview p{margin:6px 0}
       @media(max-width:700px){
         .letter-template-layout{gap:12px}

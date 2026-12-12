@@ -31,17 +31,18 @@ Die Root-Regeln leiten HTTP und den Domainnamen ohne `www` dauerhaft mit 301 auf
 HTTPS und `www` um. Pfad und Query bleiben erhalten. `/api/` und `/.well-known/`
 werden vorher ausgenommen, damit API-Aufrufe und Zertifikatsprüfung funktionieren.
 
-## Automatische Veröffentlichung
+## Aktuelle Veröffentlichung (12.12.2026)
+
+Maßgeblich ist [STRATO-DEPLOYMENT](../docs/STRATO-DEPLOYMENT.md). Die folgenden älteren Dateitauschdetails sind historische Migrationsbeschreibung. Heute verwendet der Produktionsworkflow den atomaren Release-Publisher; GitHub Pages ist das einzige reguläre Testsystem.
 
 `.github/workflows/strato-production.yml` heißt **STRATO automatisch veroeffentlichen**.
-Jeder Push auf `main` startet denselben vollständigen Build und dieselben
+Ein manueller Start auf `main` mit erfolgreicher Preview-Run-ID startet den vollständigen Build und die
 bestehenden Rechner-, PDF-, PHP-, Browser- und Layoutprüfungen wie bisher.
 Danach laufen die SFTP-/Rückwegtests und echte Apache-Tests der Auslieferungsregeln.
 Nur nach erfolgreichen Prüfungen darf der getestete Build auf STRATO gelangen.
 
 Entwicklung erfolgt im Branch `develop` oder in Arbeitsbranches, die nach `develop` übernommen werden. `develop` veröffentlicht automatisch die getrennte Vorschau auf <https://therealkaio.github.io/fixflip-kalkulator/>. Das Übernehmen
-nach `main` veröffentlicht automatisch. Der Workflow lässt sich auf `main` auch
-manuell starten. Ein zuletzt überholter Commit wird unmittelbar vor dem
+nach `main` allein veröffentlicht nicht. Der Workflow muss auf `main` manuell gestartet werden; bei publish sind erfolgreicher Preview-Lauf und identischer Quellbaum Pflicht. Ein zuletzt überholter Commit wird unmittelbar vor dem
 Serverzugriff erkannt und übersprungen; ein neuerer Lauf übernimmt die Auslieferung.
 
 Alle schreibenden STRATO-Workflows teilen die Sperre `strato-production-v2` und

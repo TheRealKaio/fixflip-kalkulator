@@ -1,7 +1,7 @@
 # Neustart ImmoCheck – Projektdokumentation
 
 **Repository:** `TheRealKaio/fixflip-kalkulator`  
-**Stand:** Veröffentlichung aktualisiert 12.11.2026; Rechnerreferenz 26.10.2026
+**Stand:** Ergänzung vom 12.12.2026; historische Rechnerreferenz 26.10.2026
 **Produktivadresse:** <https://www.neustart-immocheck.de/>  
 **GitHub-Pages-Adresse:** <https://therealkaio.github.io/fixflip-kalkulator/>
 
@@ -10,6 +10,8 @@ Diese Dokumentation beschreibt den Repository-Stand, die Menüpunkte und die tat
 Die veröffentlichte App wird im GitHub-Actions-Workflow aus der aufgeteilten gzip/Base64-Quelle unter `source/` gebaut und mit Dateien aus `assets/` sowie Verarbeitungsskripten aus `scripts/` ergänzt. Änderungen gehören in die jeweilige Quellkomponente; generierte `_site/`-Dateien werden beim Build neu erstellt.
 
 ## 1. Aktueller Stand
+
+Aktueller Entwicklungs- und Übergabestand vom 12.12.2026: siehe [Übergabe](UEBERGABE.md). Die folgenden älteren Release-Angaben sind historisch und kein aktueller Live-Nachweis. GitHub Pages ist das einzige reguläre Testsystem; STRATO ist Produktion. Die Übernahme nach main allein veröffentlicht nicht; die manuelle Veröffentlichung benötigt einen erfolgreichen Pages-Lauf mit identischem Quellbaum.
 
 Stand: 25. November 2026. Auf STRATO ist V8.410 mit dem überarbeiteten PDF-Layout und dem Laufzeitregler live. Der Finanzierungsrechner wurde nach einem Browser-Refresh auf der Live-Domain geprüft. [Produktionslauf](https://github.com/TheRealKaio/fixflip-kalkulator/actions/runs/45561863915).
 
@@ -35,7 +37,7 @@ Im Entwicklungszweig bleibt „Gespeicherte Abrechnungen“ unter „5. Vorschau
 
 ### Arbeitsrahmen für künftige Änderungen
 
-- Dieses GitHub-Repository ist der maßgebliche aktuelle Quellstand. Vor Änderungen den Stand auf `main` prüfen; generierte `_site/`-Dateien nicht als Quelle bearbeiten. Rechner, Adminbereich und bestehende Funktionen bleiben erhalten, sofern eine Änderung sie nicht ausdrücklich betrifft.
+- Dieses GitHub-Repository ist der maßgebliche aktuelle Quellstand. Vor Änderungen `develop` und den Stand auf `main` vergleichen; generierte `_site/`-Dateien nicht als Quelle bearbeiten. Rechner, Adminbereich und bestehende Funktionen bleiben erhalten, sofern eine Änderung sie nicht ausdrücklich betrifft.
 - Die fünf Rechner bleiben über eigene Routen erreichbar. Neue oder geänderte Rechnerlogik muss Eingaben und gespeicherte Werte der übrigen Rechner erhalten. Finanzierungslogik und sonstige Formeln nicht stillschweigend vereinfachen oder ändern.
 - Änderungen an der Hauptseite gehören in `source/` bzw. in die vorgesehenen Build-Patches; die eigenständige Finanzierungsseite liegt in `assets/financing.html`. Gemeinsame PDF-Berichte nutzen `assets/pdf-reports.js`. Release-Versionen werden durch den höchsten Patch-Dateinamen `scripts/patch*_v8*.py` festgelegt; der nächste Patch braucht deshalb eine höhere V8-Nummer.
 - Admin-Vorschauen und „Lokal speichern“ ändern nur den aktuellen Browser. Globale Einstellungen werden über `assets/site-settings.json` veröffentlicht: Konfiguration exportieren, Datei im Repository ersetzen, committen und erfolgreichen STRATO-Produktionsworkflow abwarten.
