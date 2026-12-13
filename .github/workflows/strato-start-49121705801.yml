@@ -1,0 +1,20 @@
+name: Start verified STRATO release 49121705801
+on:
+  push:
+    branches: [codex/strato-start-49121705801]
+permissions:
+  actions: write
+  contents: read
+jobs:
+  dispatch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Confirm preview and dispatch the existing production workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "2c495a417e774cd1c642a73950e6c741eaf153f5"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/49121705801" | jq -e '.head_branch == "develop" and .head_sha == "03d48fca1fc499997f1689b80372c8d5b88fdfab" and .path == ".github/workflows/pages.yml" and .status == "completed" and .conclusion == "success"'
+          gh workflow run strato-production.yml --repo "$GITHUB_REPOSITORY" --ref main -f action=publish -f preview_run_id=49121705801
