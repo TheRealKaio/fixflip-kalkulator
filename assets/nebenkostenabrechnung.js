@@ -1805,7 +1805,7 @@ Mit freundlichen Grüßen
        annual.allocatable+=row.allocatableCents;annual.owner+=amount-row.allocatableCents;
       }else if(row.status==='Grundsätzlich umlagefähig')annual.allocatable+=amount;
       else if(row.status==='Nicht umlagefähig')annual.owner+=amount;
-      else {annual.pending+=amount;pendingRows++;}
+      else if(amount!==0){annual.pending+=amount;pendingRows++;}
      }
      const reference=plan.sections.find(sum=>sum.section==='wohngeld');
      const recognized=annual.allocatable+annual.owner+annual.pending;
@@ -1828,7 +1828,7 @@ Mit freundlichen Grüßen
     function appendPlanMonthlyOverview(container,plan,openPending){
      const overview=makeImportEl('dl');
      overview.className='economic-plan-monthly';
-     const comparison=makeImportEl('p');
+     const comparison=makeImportEl('div');
      comparison.setAttribute('role','status');
      container.append(makeImportEl('h4','Monatliche Planwerte der Wohnung'),overview,comparison);
      const labels={totalMonthly:'Gesamtwohngeld inkl. Rücklage',allocatable:'Grundsätzlich umlagefähig',owner:'Nicht umlagefähig inkl. Rücklage'};
@@ -1848,8 +1848,20 @@ Mit freundlichen Grüßen
       if(values.pendingRows){
        const button=makeImportEl('button','Noch zu prüfen');
        button.type='button';button.className='economic-plan-pending';
-       button.addEventListener('click',openPending);
-       comparison.append(' Offener Anteil im Gesamtwohngeld: '+germanMoney(values.pending/100)+' · ',button);
+       const list=makeImportEl('ul');
+       list.hidden=true;
+       for(const row of plan.rows){
+        if(row.section!=='wohngeld'||row.status!=='Prüfen'||Number.isSafeInteger(row.allocatableCents)||!ocrCents(row.share))continue;
+        list.append(makeImportEl('li',row.name+' · '+row.share+' €/Jahr'));
+       }
+       button.setAttribute('aria-expanded','false');
+       button.addEventListener('click',()=>{
+        list.hidden=!list.hidden;
+        button.setAttribute('aria-expanded',String(!list.hidden));
+        button.textContent=list.hidden?'Noch zu prüfen':'Liste schließen';
+        if(!list.hidden)openPending();
+       });
+       comparison.append(' Offener Anteil im Gesamtwohngeld: '+germanMoney(values.pending/100)+' monatlich · ',button,list);
       }
      };
      update();
@@ -1868,10 +1880,9 @@ Mit freundlichen Grüßen
       if(plan.issues.length)container.append(makeImportEl('p',plan.issues.join(' · ')));
       const details=makeImportEl('details');
       details.open=false;
-      const pendingFields=[];
       const updateMonthly=onChange&&appendPlanMonthlyOverview(container,plan,()=>{
        details.open=true;
-       pendingFields.find(({row})=>!Number.isSafeInteger(row.allocatableCents))?.field.focus();
+
       });
       details.append(makeImportEl('summary',plan.rows.length+' Planpositionen · '+(plan.issues.length?'Bitte prüfen':'Belegsummen bestätigt')));
       for(const subtotal of plan.sections){
@@ -1883,7 +1894,7 @@ Mit freundlichen Grüßen
       const table=makeImportEl('table');
       table.className='table';
       const header=makeImportEl('tr');
-      for(const label of ['Position','Gesamtkosten','Schlüssel','Basis','Anteil','Wohnungsbetrag','Umlage'])header.append(makeImportEl('th',label));
+      for(const label of ['Position','Gesamtkosten','Schlüssel','Basis','Anteil','Wohnungsbetrag','Umlagefähig'])header.append(makeImportEl('th',label));
       const head=makeImportEl('thead');head.append(header);table.append(head);
       const body=makeImportEl('tbody');
       for(const row of plan.rows){
@@ -1891,30 +1902,63 @@ Mit freundlichen Grüßen
        for(const value of [row.name,row.total+' €',row.sourceKey,row.base,row.part,row.share+' €'])tr.append(makeImportEl('td',value));
        const allocation=makeImportEl('td');
        allocation.append(makeImportEl('span',row.status));
-       if(row.section==='wohngeld'&&row.status==='Prüfen'&&onChange){
+       if(row.section==='wohngeld'&&onChange&&ocrCents(row.share)!==0){
+        const amount=ocrCents(row.share);
+        const box=makeImportEl('input');
+        box.type='checkbox';
+        box.setAttribute('aria-label','Umlagefähig: '+row.name);
+        const note=makeImportEl('span');
+        const no=makeImportEl('button','Nicht umlagefähig');
+        no.type='button';no.className='economic-plan-pending';
+        no.setAttribute('aria-label',row.name+' als nicht umlagefähig bestätigen');
+        const partial=makeImportEl('details');
         const field=makeImportEl('input');
+        const label=makeImportEl('label','Umlagefähiger Betrag (€/Jahr)');
+        label.append(field);
+        partial.append(makeImportEl('summary','Teilweise umlagefähig'),label);
+        partial.addEventListener('toggle',()=>{
+         if(partial.open){field.focus();return;}
+         field.value=box.indeterminate?germanMoney(row.allocatableCents/100).replace(/\s*€$/,''):'';
+         field.setCustomValidity('');
+        });
+        const refresh=()=>{
+         const assigned=Number.isSafeInteger(row.allocatableCents);
+         const pending=!assigned&&row.status==='Prüfen';
+         box.checked=assigned?row.allocatableCents===amount:row.status==='Grundsätzlich umlagefähig';
+         box.indeterminate=assigned&&!box.checked&&row.allocatableCents!==0;
+         partial.open=box.indeterminate;
+         no.hidden=!pending;
+         note.textContent=pending?'Noch zu prüfen':box.indeterminate?germanMoney(row.allocatableCents/100)+' umlagefähig':box.checked?'Ja':'Nein';
+         field.value=box.indeterminate?germanMoney(row.allocatableCents/100).replace(/\s*€$/,''):'';
+         field.setCustomValidity('');
+        };
+        const assign=value=>{
+         if(value===null)delete row.allocatableCents;
+         else row.allocatableCents=value;
+         refresh();updateMonthly();onChange();
+        };
+        box.addEventListener('change',()=>assign(box.checked?amount:0));
+        no.addEventListener('click',()=>assign(0));
+        refresh();
         field.inputMode='decimal';
         field.setAttribute('aria-label','Jährlicher umlagefähiger Betrag für '+row.name);
-        field.placeholder='Umlagefähig pro Jahr (€)';
-        pendingFields.push({row,field});
-        if(Number.isSafeInteger(row.allocatableCents))field.value=germanMoney(row.allocatableCents/100).replace(/\s*€$/,'');
+        field.placeholder='0,00';
         field.addEventListener('input',()=>field.setCustomValidity(''));
         field.addEventListener('change',()=>{
          const amount=ocrCents(row.share),entered=field.value.trim();
-         const parsed=entered&&validReviewNumber(entered)?Math.round(parseGermanNumber(entered)*100):NaN;
+         const parsed=validReviewNumber(entered)&&!/,\d{3,}$/.test(entered)?Math.round(parseGermanNumber(entered)*100):NaN;
          if(entered&&(!Number.isSafeInteger(parsed)||parsed<Math.min(0,amount)||parsed>Math.max(0,amount))){
-          field.setCustomValidity('Bitte einen Betrag zwischen null und dem Wohnungsbetrag eingeben.');
+          field.setCustomValidity('Bitte nur den umlagefähigen Anteil zwischen 0 € und '+germanMoney(amount/100)+' mit maximal zwei Nachkommastellen eingeben.');
           field.reportValidity();return;
          }
-         if(entered)row.allocatableCents=parsed;
-         else delete row.allocatableCents;
-         updateMonthly();onChange();
+         assign(entered?parsed:null);
         });
-        allocation.replaceChildren(field);
+        allocation.replaceChildren(box,' ',note,no,partial);
+       }else if(row.section==='wohngeld'&&ocrCents(row.share)===0){
+        allocation.textContent='Kein Anteil';
        }else if(Number.isSafeInteger(row.allocatableCents)){
         allocation.textContent=germanMoney(row.allocatableCents/100)+' umlagefähig';
-       }else if(row.status==='Prüfen'&&row.section==='wohngeld'){
-        allocation.tabIndex=-1;pendingFields.push({row,field:allocation});
+
        }
        tr.append(allocation);body.append(tr);
       }
@@ -2336,7 +2380,7 @@ Mit freundlichen Grüßen
     function appendOcrLogDetail(detail,audit){
      if(audit.economicPlans?.length)appendEconomicPlanPreview(detail,audit.economicPlans);
      const phase=audit.phase||'abgeschlossen';
-     const lines=[audit.fileInfo||'',phase,audit.error||'',...(audit.recognitionLog||[]).map((e,i)=>'Bild '+(i+1)+': PaddleOCR – '+e.paddle+'; Gerät: '+(e.device||'unbekannt')+'; Reihenfolge: '+(e.order||[]).join(' → ')+'; Modelle: '+JSON.stringify(e.variants||{})+'; Tesseract – '+e.tesseract+'; übernommen: '+e.selected), (audit.imported||0)+' Positionen übernommen', (audit.rejected||[]).length+' nicht zugeordnete Text-/Betragsfragmente (keine Anzahl fehlender Positionen)', (audit.conflicts||0)+' Schlüsselkonflikte','Erkannte Gesamtbeträge: '+germanMoney(audit.total||0)+' · Ihr Betrag laut Beleg: '+germanMoney(audit.share||0)].filter(Boolean);
+     const lines=[audit.fileInfo||'',phase,audit.error||'',...(audit.recognitionLog||[]).map((e,i)=>'Bild '+(i+1)+': PaddleOCR – '+e.paddle+'; Gerät: '+(e.device||'unbekannt')+'; Reihenfolge: '+(e.order||[]).join(' → ')+'; Modelle: '+JSON.stringify(e.variants||{})+'; Tesseract – '+e.tesseract+'; übernommen: '+e.selected), audit.economicPlans?.length?'Planwerte zur Vorschau · keine Übernahme als Ist-Kosten':(audit.imported||0)+' Positionen übernommen', (audit.rejected||[]).length+' nicht zugeordnete Text-/Betragsfragmente (keine Anzahl fehlender Positionen)', (audit.conflicts||0)+' Schlüsselkonflikte',audit.economicPlans?.length?'':'Erkannte Gesamtbeträge: '+germanMoney(audit.total||0)+' · Ihr Betrag laut Beleg: '+germanMoney(audit.share||0)].filter(Boolean);
      if(Number.isFinite(audit.durationMs))lines.push('Einlesedauer: '+(audit.durationMs/1000).toLocaleString('de-DE',{maximumFractionDigits:1})+' s');
      for(const e of audit.recognitionLog||[])for(const [m,q] of Object.entries(e.quality||{}))lines.push(m+': '+q.rows+' Positionen, '+q.checked+' Summen geprüft, '+(q.issues.join('; ')||'keine Auffälligkeiten'));
      for(const e of audit.recognitionLog||[])if(e.tableEvidence)lines.push('Tabellenidentifikation: '+e.tableEvidence.score+'/100 · '+e.tableEvidence.columns.join(', '));
@@ -2977,11 +3021,16 @@ Mit freundlichen Grüßen
           if(better){primary=candidate;primaryQuality=quality;report.rawPaddle=raw;report.paddleModel=variant;}
          }
          renderOcrImportAudit();
+         // On phones keep a balanced plan when only OCR confidence is low.
+         if(deviceProfile.device==='smartphone'&&quality.plan&&quality.valid&&quality.checked>0&&quality.issues.length===1&&quality.issues[0]==='Niedrige Erkennungssicherheit'){
+          report.tesseract='Plansummen bestätigt, Sichtprüfung empfohlen';report.selected=model;
+          report.planConfidenceWarning=true;return candidate;
+         }
          if(ocrReadingReady(quality)){
           if(allowEarlyPreview){report.tesseract='bei bestätigten Belegsummen übersprungen';report.selected=model;return candidate;}
           break;
          }
-        }catch(error){if(error?.ocrTimeout)throw error;failedPaddleVariants.add(variant);report.variants[variant]='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);report.paddle=report.variants[variant];renderOcrImportAudit();saveDraft(notes,'');}finally{if(!reuseWorkers||failedPaddleVariants.has(variant)||retainedPaddle!==variant){await releasePaddleEngine(variant);if(retainedPaddle===variant)retainedPaddle=null;}}
+        }catch(error){if(error?.ocrTimeout&&!primaryQuality?.valid)throw error;failedPaddleVariants.add(variant);report.variants[variant]='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);report.paddle=report.variants[variant];renderOcrImportAudit();saveDraft(notes,'');}finally{if(!reuseWorkers||failedPaddleVariants.has(variant)||retainedPaddle!==variant){await releasePaddleEngine(variant);if(retainedPaddle===variant)retainedPaddle=null;}}
         await new Promise(resolve=>setTimeout(resolve,0));
        }
        try{
@@ -3030,7 +3079,7 @@ Mit freundlichen Grüßen
         if(primaryQuality?.signature!==report.quality.tesseract.signature)report.reviewRequired=true;
         if(alternate.trim()&&alternate.trim()!==selected.trim())proposals.push({Hinweis:'Abweichende OCR-Zweitlesung: mit dem Original vergleichen.',text:alternate.slice(0,50000)});
         return selected;
-       }catch(error){if(worker){const current=worker;worker=null;await ocrDeadline(current.terminate(),5000,'OCR Beenden').catch(()=>{});}if(error?.ocrTimeout)throw error;report.tesseract='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);renderOcrImportAudit();if(primary){report.selected='PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny');return primary;}throw error;}
+       }catch(error){if(worker){const current=worker;worker=null;await ocrDeadline(current.terminate(),5000,'OCR Beenden').catch(()=>{});}if(error?.ocrTimeout&&!primaryQuality?.valid)throw error;report.tesseract='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);renderOcrImportAudit();if(primary){report.selected='PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny');return primary;}throw error;}
        }finally{if(ownedCanvas){image.width=0;image.height=0;}if(worker&&!reuseWorkers){const current=worker;worker=null;await ocrDeadline(current.terminate(),5000,'OCR Beenden');}}
       };
       const endpoint = window.nicWegImportEndpoint;
@@ -3103,6 +3152,9 @@ Mit freundlichen Grüßen
       const planDocuments=sourceDocuments.filter(isIndividualEconomicPlan);
       if(planDocuments.length){
        const economicPlans=planDocuments.map(readIndividualEconomicPlan);
+       if(recognitionLog.some(report=>report.planConfidenceWarning)){
+        for(const plan of economicPlans)plan.issues.push('Summen bestätigt. Einzelne Angaben sind unsicher. Bitte mit dem Original vergleichen.');
+       }
        if(recognitionLog.some(report=>report.reviewRequired&&Object.values(report.quality).some(quality=>quality.plan))){
         for(const plan of economicPlans)plan.issues.push('OCR-Lesungen weichen voneinander ab. Bitte mit dem Original vergleichen.');
        }
@@ -10768,7 +10820,13 @@ ${form.elements.fromName.value}`;
        .economic-plan-monthly > :nth-child(n+3){border-inline-start:1px solid var(--nic-border,#d5e0eb)}
       }
       .economic-plan-total{font-weight:700}
-      .economic-plan-pending{font:inherit;color:inherit;background:transparent;border:0;padding:0;min-height:44px;text-decoration:underline;cursor:pointer}
+      .economic-plan-preview button.economic-plan-pending:is(:hover,:active,:focus,button){box-shadow:none!important;background:transparent!important;transform:none!important;border:none!important;color:inherit!important}
+      .economic-plan-preview button.economic-plan-pending[hidden]{display:none!important}
+      .economic-plan-preview td button.economic-plan-pending:not([hidden]){display:block}
+      .economic-plan-preview td details{margin-block:6px}
+      .economic-plan-preview td details label{display:grid;gap:6px;margin-block-start:10px}
+      .economic-plan-preview td details input{min-width:9em;text-align:right;font-variant-numeric:tabular-nums}
+      .economic-plan-preview button.economic-plan-pending{font:inherit;color:inherit;background:transparent;border:0;padding:0;min-height:44px;text-decoration:underline;cursor:pointer}
       #uploadSelection{margin:0 0 16px;font-size:var(--nic-body-font-size,16px);line-height:1.5;height:3em;box-sizing:content-box;overflow-y:auto;overflow-wrap:anywhere;align-self:start;scrollbar-width:thin}
       #uploadSelection:empty{display:block}
       #tenantDetails{margin-block-start:16px}

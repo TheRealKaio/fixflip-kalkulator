@@ -87,7 +87,7 @@ function verifyEconomicPlan(){
  assert.equal(plan.rows[5].part,'10,00');
  assert.equal(plan.checked,2);
  const totals=()=>JSON.parse(JSON.stringify(api.economicPlanMonthlyTotals(plan)));
- assert.deepEqual(totals(),{allocatable:542,owner:166,pending:83,wohngeld:708,hasReserve:true,reserveMonthly:83,totalMonthly:791,pendingRows:2,difference:0,confirmed:true});
+ assert.deepEqual(totals(),{allocatable:542,owner:166,pending:83,wohngeld:708,hasReserve:true,reserveMonthly:83,totalMonthly:791,pendingRows:1,difference:0,confirmed:true});
  plan.rows[1].allocatableCents=0;
  plan.rows[3].allocatableCents=600;
  const assigned=totals();
