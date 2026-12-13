@@ -702,3 +702,4 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 - Einzelwirtschaftsplan im Belegimport: Umlagefähigkeit pro Wohnungsbetrag per Standardcheckbox, bei „Teilweise umlagefähig“ nur den umlagefähigen Jahresbetrag eingeben und den Rest automatisch zuordnen. Offene Zuordnungen ausdrücklich markieren und als Jahresbeträge direkt unter der Monatsübersicht auflisten. „Noch zu prüfen“ bleibt beim Überfahren ohne Hintergrund und Schatten, der Tastaturfokus bleibt sichtbar. Nullanteile und Rücklagen benötigen keine Auswahl.
 - Wirtschaftsplan im Import: Jede Kostenposition erhält einen Ja- oder Nein-Vorschlag. Prüfhinweise ändern die Summen nicht. Unklare Leistungen starten mit Nein, bedingt umlagefähige mit Ja. Rechtsgrundlagen sind aufklappbar.
+- „Noch zu prüfen“ reagiert auf die Maus nur mit einer kräftigeren Unterstreichung. Kein Button-Schatten, Helligkeitsfilter oder Versatz beim Drücken. Tastaturfokus sichtbar lassen.
