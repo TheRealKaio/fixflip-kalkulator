@@ -5863,6 +5863,35 @@ ${form.elements.fromName.value}`;
     leaseEditor.append(leaseStatus);
     root.querySelector('.unit-features').after(leaseEditor);leaseEditor.hidden=true;
 
+    const unitPropertyTax=makeImportEl('input');
+    unitPropertyTax.id='unitPropertyTax';
+    unitPropertyTax.inputMode='decimal';
+    const propertyTaxField=byId('unitShare').closest('.field').cloneNode(false);
+    const propertyTaxLabel=makeImportEl('label','Grundsteuer');
+    propertyTaxLabel.htmlFor=unitPropertyTax.id;
+    const propertyTaxInput=makeImportEl('div');
+    propertyTaxInput.className='input-with-unit annual-tax-input';
+    propertyTaxInput.dataset.unit='Euro/Jahr';
+    const propertyTaxUnit=makeImportEl('span','Euro/Jahr');
+    propertyTaxUnit.id='unitPropertyTaxUnit';
+    propertyTaxUnit.className='annual-tax-unit';
+    unitPropertyTax.setAttribute('aria-describedby',propertyTaxUnit.id);
+    propertyTaxInput.append(unitPropertyTax,propertyTaxUnit);
+    propertyTaxField.append(propertyTaxLabel,propertyTaxInput);
+    byId('unitShare').closest('.field').after(propertyTaxField);
+
+    function formatAnnualPropertyTax(value){
+     const text=String(value??'').trim();
+     if(!text)return '';
+     const localized=/^\d+\.\d{1,2}$/.test(text)?text.replace('.',','):text;
+     if(!validReviewNumber(localized)||localized.startsWith('-')||localized.startsWith('−'))return null;
+     const number=Number(localized.replace(/\./g,'').replace(',','.'));
+     return Number.isSafeInteger(Math.round(number*100))?germanMoney(number).replace(/\s*€$/u,''):null;
+    }
+    unitPropertyTax.addEventListener('blur',()=>{
+     const formatted=formatAnnualPropertyTax(unitPropertyTax.value);
+     if(formatted!==null)unitPropertyTax.value=formatted;
+    });
     const unitType=document.createElement('select');unitType.id='unitType';for(const kind of ['Wohnung','Garage','Stellplatz','Gewerbeeinheit','Sonstige Einheit'])unitType.add(new Option(kind,kind));const unitTypeField=document.createElement('div');unitTypeField.className='field full';const unitTypeLabel=document.createElement('label');unitTypeLabel.htmlFor='unitType';unitTypeLabel.textContent='Einheitenart';unitTypeField.append(unitTypeLabel,unitType);byId('unitShare').closest('.form-grid').append(unitTypeField);
     const unitEditFields={unitName:'name',unitFloor:'floor',unitArea:'area',unitObjectArea:'objectArea',unitShare:'share',unitRooms:'rooms',unitGardenArea:'gardenArea'};
     const unitObjectSelect = byId('unitObjectSelect');
@@ -5880,6 +5909,7 @@ ${form.elements.fromName.value}`;
       unitObjectMenu.setActive(unitObjectSelect.value);
      }
      for(const [id,key] of Object.entries(unitEditFields))byId(id).value=unit?.[key]??'';
+     unitPropertyTax.value=formatAnnualPropertyTax(unit?.annualPropertyTax)??'';
      unitType.value=unit?.type==='Tiefgarage'?'Garage':unit?.type||'Wohnung';
      for(const [id,key] of [['unitBalcony','balcony'],['unitCellar','cellar'],['unitParking','parking']])byId(id).checked=!!unit?.[key];
      byId('saveUnit').textContent=unit?'Änderungen speichern':'Einheit übernehmen';
@@ -5991,7 +6021,12 @@ ${form.elements.fromName.value}`;
       status.textContent = 'Speichere zuerst ein Objekt mit einer Bezeichnung.';
       return;
      }
-     const unit = {type:unitType.value,name:byId('unitName').value.trim(), floor:byId('unitFloor').value.trim(),
+     const annualPropertyTax=formatAnnualPropertyTax(unitPropertyTax.value);
+     if(annualPropertyTax===null){
+      status.textContent='Gib die Grundsteuer als gültigen Jahresbetrag ein.';
+      unitPropertyTax.focus();return;
+     }
+     const unit = {annualPropertyTax,type:unitType.value,name:byId('unitName').value.trim(), floor:byId('unitFloor').value.trim(),
       area:byId('unitArea').value.trim(),objectArea:byId('unitObjectArea').value.trim(), share:byId('unitShare').value.trim(),
       rooms:byId('unitRooms').value, gardenArea:byId('unitGardenArea').value,
       balcony:byId('unitBalcony').checked, cellar:byId('unitCellar').checked, parking:byId('unitParking').checked};
@@ -7025,7 +7060,7 @@ ${form.elements.fromName.value}`;
      const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
      const snapshot=JSON.stringify(original);
      const changes=[];
-     const labels={propertyName:'Objektbezeichnung',propertyStreet:'Straße',propertyPostal:'PLZ',propertyCity:'Ort',propertyUnits:'Anzahl Einheiten',propertyArea:'Wohnfläche gesamt',propertyOwnershipShare:'Miteigentumsanteile gesamt',propertyBuildYear:'Baujahr',objectLandlord:'Vermieter/in',objectManager:'Verwalter/in',name:'Bezeichnung',floor:'Etage',area:'Wohnfläche',objectArea:'Objektfläche',share:'Miteigentumsanteil',rooms:'Zimmer',gardenArea:'Gartenfläche',type:'Einheitenart',start:'Mietbeginn',end:'Mietende',tenantId:'Mieter/in',tenant:'Mieter/in',active:'Aktiv',periods:'Mietkonditionen',validFrom:'Gültig ab',coldRent:'Kaltmiete',operatingCosts:'Betriebskostenvorauszahlung',heatingCosts:'Heizkostenvorauszahlung',taxNumber:'Steuer-Nr.',taxId:'Steuer-ID',hra:'HRA',hrb:'HRB',deposit:'Kaution',allocationMapping:'Verteilerschlüssel',allocationSources:'Verteilungsgrundlagen'};
+     const labels={propertyName:'Objektbezeichnung',propertyStreet:'Straße',propertyPostal:'PLZ',propertyCity:'Ort',propertyUnits:'Anzahl Einheiten',propertyArea:'Wohnfläche gesamt',propertyOwnershipShare:'Miteigentumsanteile gesamt',propertyBuildYear:'Baujahr',objectLandlord:'Vermieter/in',objectManager:'Verwalter/in',name:'Bezeichnung',floor:'Etage',area:'Wohnfläche',objectArea:'Objektfläche',share:'Miteigentumsanteil',rooms:'Zimmer',gardenArea:'Gartenfläche',annualPropertyTax:'Grundsteuer',type:'Einheitenart',start:'Mietbeginn',end:'Mietende',tenantId:'Mieter/in',tenant:'Mieter/in',active:'Aktiv',periods:'Mietkonditionen',validFrom:'Gültig ab',coldRent:'Kaltmiete',operatingCosts:'Betriebskostenvorauszahlung',heatingCosts:'Heizkostenvorauszahlung',taxNumber:'Steuer-Nr.',taxId:'Steuer-ID',hra:'HRA',hrb:'HRB',deposit:'Kaution',allocationMapping:'Verteilerschlüssel',allocationSources:'Verteilungsgrundlagen'};
      const nameFor=(path,kind)=>{
       if(kind==='Kontakt'){
        const n=Number(path[0]);
@@ -10507,6 +10542,11 @@ ${form.elements.fromName.value}`;
       .input-with-unit{position:relative;width:100%;min-width:0}
       .input-with-unit::after{content:attr(data-unit);position:absolute;inset-inline-end:12px;top:50%;transform:translateY(-50%);color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px);line-height:1;pointer-events:none}
       .field .input-with-unit input,#abrechnung .wizard-panel[data-panel="1"] .field .input-with-unit input{padding-inline-end:48px}
+      .annual-tax-input{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center}
+      .annual-tax-input::after{content:none}
+      .annual-tax-input > *{grid-row:1}
+      #einheiten .annual-tax-input #unitPropertyTax{grid-column:1/-1;text-align:right;padding-inline-end:calc(18px + 7ch)}
+      .annual-tax-unit{grid-column:2;z-index:1;margin-inline-end:12px;color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px);pointer-events:none}
       .input-with-unit input[type=number]{appearance:textfield;-moz-appearance:textfield}
       .input-with-unit input[type=number]::-webkit-inner-spin-button,.input-with-unit input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
       /* One shared size for all top-level menu header action buttons. */
