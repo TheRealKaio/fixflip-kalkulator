@@ -1498,6 +1498,7 @@ Mit freundlichen Grüßen
      const grandShare=rows.reduce((sum,row)=>sum+parseGermanNumber(row.querySelector('.review-result')?.value),0);
      const grandRow=root.querySelector('.grand-total-row');
      if(grandRow){grandRow.querySelector('.grand-total').textContent=sumDisplay(rows,'.review-money',grandTotal);grandRow.querySelector('.grand-share').textContent=sumDisplay(rows,'.review-result',grandShare)}
+     refreshActualCostOverview();
     }
     function syncBillingPeriodFields(){
      const year=byId('wizardYear').value.trim();
@@ -1509,6 +1510,7 @@ Mit freundlichen Grüßen
     }
     root.getElementById('wizardYear')?.addEventListener('input',syncBillingPeriodFields);
     root.getElementById('wizardYear')?.addEventListener('change',syncBillingPeriodFields);
+    for(const id of ['wizardFrom','wizardTo','wizardYear'])for(const event of ['input','change'])byId(id)?.addEventListener(event,refreshActualCostOverview);
     ['tenantFrom','tenantTo','wizardFrom','wizardTo'].forEach(id=>root.getElementById(id)?.addEventListener('input',event=>{event.target.dataset.userEdited='true'}));
     let positionLayoutFrame = 0;
     renderStandardTemplate();
@@ -1993,12 +1995,23 @@ Mit freundlichen Grüßen
      panel.append(details);
      container.append(panel);
     }
+    function refreshActualCostOverview(){
+     if(!root.querySelector('.wizard-panel .imported-actual-overview')&&!root.querySelector('.imported-actual-overview[data-live-costs]'))return;
+     const rows=reviewRows().filter(row=>row.dataset.ocrOriginal||['money','result'].some(field=>row.querySelector('.review-'+field)?.value.trim())).map(row=>({name:row.querySelector('.review-position').value,block:row.dataset.category,share:validReviewNumber(row.querySelector('.review-result').value)?germanMoney(parseGermanNumber(row.querySelector('.review-result').value)).replace(' €',''):''}));
+     const values=importedActualCostTotals(rows);
+     const months=importedPeriodMonths(byId('wizardFrom').value,byId('wizardTo').value);
+     for(const panel of root.querySelectorAll('.imported-actual-overview[data-live-costs]')){
+      renderImportedCostTotals(panel.querySelector('dl'),{total:'Gesamtkosten der Wohnung',allocatable:'Grundsätzlich umlagefähig',owner:'Nicht umlagefähig inkl. Rücklage'},values,months,true);
+      const status=panel.querySelector('[role=status]');if(status)status.textContent='Aktuelle Kostenpositionen · ursprüngliche Belegprüfung siehe Importprotokoll.'+(values.incomplete?' Wohnungsbeträge fehlen oder sind ungültig.':'');
+      const details=panel.querySelector('details');if(details){const summary=makeImportEl('summary',rows.length+' Einzelpositionen · Aktueller Stand');details.replaceChildren(summary);for(const row of rows)details.append(makeImportEl('p',row.name+' · '+(ocrCents(row.share)===null?'Betrag offen':germanMoney(ocrCents(row.share)/100))+' · '+(standardSections.find(section=>section.id===row.block)?.title||'Zuordnung offen')));}
+     }
+    }
     function showActualCostOverview(audit){
      for(const panel of wizardPanels.slice(0,3)){
       panel.querySelector(':scope > .imported-actual-overview')?.remove();
       appendActualCostOverview(panel,audit?.costRows?{...audit,periodFrom:byId('wizardFrom').value||audit.periodFrom,periodTo:byId('wizardTo').value||audit.periodTo}:audit);
       const overview=panel.querySelector(':scope > .imported-actual-overview');
-      if(overview&&panel!==wizardPanels[0])panel.prepend(overview);
+      if(overview){overview.dataset.liveCosts='true';if(panel!==wizardPanels[0])panel.prepend(overview);}
      }
     }
     function appendPlanMonthlyOverview(container,plan,openPending){
