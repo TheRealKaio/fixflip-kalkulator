@@ -2160,7 +2160,7 @@ Mit freundlichen Grüßen
       const catalogColumns=text.split(/\r?\n/).flatMap(l=>Object.entries(ocrCatalogs.columns).filter(([,aliases])=>aliases.some(a=>ocrNorm(a).length>=7&&ocrNorm(l).includes(ocrNorm(a)))).map(([role])=>role));
       const tableEvidence=(personal&&distributor&&cost||catalogColumns.includes('share')&&catalogColumns.includes('total')&&catalogColumns.includes('name')&&cost)&&amounts;
       const continuation=cost&&amounts || personal&&distributor&&amounts || text.split(/\r?\n/).some(columnWegHeader)&&amounts;
-      if(individual||tableEvidence){active=true;selected.push({index:i,text});}
+      if(individual||tableEvidence||amounts&&text.split(/\r?\n/).some(annualMonthlyHeader)){active=true;selected.push({index:i,text});}
       else if(active&&continuation)selected.push({index:i,text});
       else active=false;
      }
@@ -2382,7 +2382,7 @@ Mit freundlichen Grüßen
      const dates=[...text.matchAll(/(?:Abrechnungszeitraum|Abrechnungsperiode|Abrechnung vom)\s*:?\s*(\d{1,2}\.\d{1,2}\.\d{4})\s*(?:[-–—]|bis)\s*(\d{1,2}\.\d{1,2}\.\d{4})/gi)]
       .map(match=>[importDate(match[1]),importDate(match[2])]).filter(([from,to])=>from&&to&&from<=to);
      const distinct=[...new Map(dates.map(pair=>[pair.join('/'),pair])).values()];
-     const year=text.match(/(?:Abrechnungsjahr\s*:?\s*|01\.01\.)(20\d{2})(?=\s|$)/i)?.[1];
+     const year=text.match(/(?:Abrechnungsjahr\s*:?\s*|01\.01\.|(?:Abr\.?|Abrechnung)\s+Hausgeldvorschüsse\s+)(20\d{2})(?=\s|$)/i)?.[1];
      const [from,to]=distinct.length===1?distinct[0]:[];
      if(distinct.length>1)return 'Mehrere unterschiedliche Abrechnungsperioden erkannt. Bitte Zeitraum prüfen.';
      if(!byId('wizardYear').value && (from||year)){
@@ -2423,7 +2423,46 @@ Mit freundlichen Grüßen
      }
      return out.join('\n');
     }
+    // Annual/monthly columns are two views of the same unit expense, not two expenses.
+    function annualMonthlyHeader(line){
+     const n=ocrNorm(line);
+     return /kosten(?:bezeichnung|bazeichnung|art|position)|abrechnungsposition/.test(n)&&/gesamtkosten|gesamtbetrag/.test(n)&&/kostenpa|jahreskosten|jahrlich/.test(n)&&/kostenpm|monatskosten|monatlich/.test(n);
+    }
+    function annualMonthlyRows(text,rejected){
+     const lines=text.split(/\r?\n/),rows=[];
+     let active=false,seen=false;
+     const currency=/[-−]?(?:\d{1,3}(?:[. ]\d{3})+|\d+)[,.]\d{2}\s*€/gu;
+     const normalizeMoney=value=>value.replace(/\s*€$/,'').replace(/ /g,'.').replace(/−/g,'-').replace(/([.,])(\d{2})$/,',$2');
+     for(const raw of lines){
+      const line=raw.trim(),n=ocrNorm(line);
+      if(annualMonthlyHeader(line)){active=true;seen=true;continue;}
+      if(!active)continue;
+      if(/^(?:gesamtsumm|gesamtzahl|ihregeleisteten|gezahlteshausgeld|anzurechnende|nachzahlung|abrechnungsspitze|anteillohnkosten|kontoauszug|nicdocumentboundary)/.test(n)||wegExcludedHeading(line)){active=false;continue;}
+      if(!line)continue;
+      const amounts=[...line.matchAll(currency)];
+      if(amounts.length!==3){if(/\d/.test(line))rejected.push(line);continue;}
+      const [first,annual,monthly]=amounts;
+      if(line.slice(monthly.index+monthly[0].length).trim()){rejected.push(line);continue;}
+      const originalName=line.slice(0,first.index).trim().replace(/[*”"“]+$/u,'').trim();
+      const name=validateWegPositionName(originalName,'');
+      if(!name||/hausgeld|erstattung|gutschrift|zahlung|summe|rucklage/i.test(ocrNorm(name))){rejected.push(line);continue;}
+      const total=normalizeMoney(first[0]),share=normalizeMoney(annual[0]),month=normalizeMoney(monthly[0]);
+      const cents=ocrCents(share),monthlyCents=ocrCents(month);
+      if(cents===null||monthlyCents===null||Math.abs(cents/12-monthlyCents)>2){rejected.push(line);continue;}
+      const distribution=line.slice(first.index+first[0].length,annual.index).trim();
+      const ratio=distribution.match(/^(qm|m²|m2|whg\.?|wohneinheiten?|mea)\s+([\d.,]+)\s*\/\s*([\d., ]+)$/iu);
+      const external=/^(?:brunata|ista|techem|kalo)$/iu.test(distribution);
+      const key=external?'Direktzuordnung':ratio?(/^whg|^wohn/i.test(ratio[1])?'Wohneinheit':/^mea/i.test(ratio[1])?'MEA':'Wohnfläche'):'';
+      const suggestion=planCostSuggestion(name,'');
+      const block=suggestion.status==='Grundsätzlich umlagefähig'?'umlagefaehig':'nicht_umlagefaehig';
+      const match=wegLabelMatch(name,block);
+      rows.push({name:match.name,originalName,sourceKey:distribution,external,block,key,base:ratio?ratio[3].trim().replace(/ /g,'.'):'',part:ratio?ratio[2]:'',total,share,suggestion:match.suggestion||'',unresolved:true});
+     }
+     return seen?rows:null;
+    }
     function extractRows(text, rejected=[]) {
+     const annualMonthly=annualMonthlyRows(text,rejected);
+     if(annualMonthly!==null)return annualMonthly;
      text=normalizeWegReversedRows(text);
      let category = '',columnLayout=false;
      const rows = [];
