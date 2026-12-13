@@ -1928,12 +1928,25 @@ Mit freundlichen Grüßen
      return {...monthly,owner,wohngeld,hasReserve,reserveMonthly,totalMonthly,pendingRows,difference,confirmed:reference?.confirmed===true};
     }
     // Shared presentation for every recognized cost import, regardless of document title.
-    function renderImportedCostTotals(overview,labels,values){
+    function importedPeriodMonths(from,to){
+     if(!/^\d{4}-\d{2}-\d{2}$/.test(from||'')||!/^\d{4}-\d{2}-\d{2}$/.test(to||'')||from>to)return null;
+     const start=new Date(from+'T00:00:00Z'),end=new Date(to+'T00:00:00Z');
+     if(!Number.isFinite(+start)||!Number.isFinite(+end)||start.toISOString().slice(0,10)!==from||end.toISOString().slice(0,10)!==to)return null;
+     let months=0;
+     for(let cursor=new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth(),1));cursor<=end;){
+      const next=new Date(Date.UTC(cursor.getUTCFullYear(),cursor.getUTCMonth()+1,1));
+      months+=(Math.min(+next,+end+86400000)-Math.max(+cursor,+start))/(+next-+cursor);
+      cursor=next;
+     }
+     return months>0?months:null;
+    }
+    function renderImportedCostTotals(overview,labels,values,months=null,showMonthly=false){
      overview.replaceChildren();
      for(const [key,label] of Object.entries(labels)){
       const term=makeImportEl('dt',label);
       const amount=makeImportEl('dd',values[key]===null?'Offen':germanMoney(values[key]/100));
       if(key===Object.keys(labels)[0]){term.className='economic-plan-total';amount.className='economic-plan-total';}
+      if(showMonthly){const monthly=makeImportEl('small',months&&Number.isFinite(values[key])?germanMoney(values[key]/100/months)+' / Mtl.':'Offen / Mtl.','imported-cost-monthly-value');amount.append(monthly);}
       overview.append(term,amount);
      }
     }
@@ -1962,7 +1975,7 @@ Mit freundlichen Grüßen
      panel.append(makeImportEl('h3','Kostenübersicht – Abrechnungswerte'),
       makeImportEl('p','Erkannte Kostenanteile der Wohnung im Abrechnungszeitraum. Die Zuordnungen sind Vorschläge. Bitte prüfe sie anhand von Mietvertrag und Leistungsumfang.'),
       overview);
-     renderImportedCostTotals(overview,{total:'Gesamtkosten der Wohnung',allocatable:'Grundsätzlich umlagefähig',owner:'Nicht umlagefähig inkl. Rücklage'},values);
+     renderImportedCostTotals(overview,{total:'Gesamtkosten der Wohnung',allocatable:'Grundsätzlich umlagefähig',owner:'Nicht umlagefähig inkl. Rücklage'},values,importedPeriodMonths(audit.periodFrom,audit.periodTo),true);
      const verification=audit.verification;
      const confirmed=verification?.checked>0&&verification.sections?.length>0&&verification.sections.every(section=>section.difference.every(value=>value!==null&&Math.abs(value)<=1))&&!verification.issues?.some(issue=>/Summenabweichung|Belegsumme|Gesamtbetrag fehlt/.test(issue));
      const status=makeImportEl('p',confirmed?'Erkannte Belegsummen bestätigt.':'Belegsummen nicht oder nicht vollständig bestätigt. Bitte Original prüfen.');
@@ -1983,7 +1996,7 @@ Mit freundlichen Grüßen
     function showActualCostOverview(audit){
      for(const panel of wizardPanels.slice(0,3)){
       panel.querySelector(':scope > .imported-actual-overview')?.remove();
-      appendActualCostOverview(panel,audit);
+      appendActualCostOverview(panel,audit?.costRows?{...audit,periodFrom:byId('wizardFrom').value||audit.periodFrom,periodTo:byId('wizardTo').value||audit.periodTo}:audit);
       const overview=panel.querySelector(':scope > .imported-actual-overview');
       if(overview&&panel!==wizardPanels[0])panel.prepend(overview);
      }
@@ -3438,7 +3451,7 @@ Mit freundlichen Grüßen
       const sumsUnconfirmed=!verification.checked||verification.issues.some(issue=>/Summenabweichung|Belegsumme|Gesamtbetrag fehlt/.test(issue))||verification.sections.some(section=>section.difference.includes(null));
       const requiresReview=sumsUnconfirmed||conflicts>0||masterContext.issues.length>0||extracted.some(item=>!item.key||!item.total||!item.share||item.uncertainTotal||item.uncertainShare||item.uncertainBase||item.unresolved||item.scoped||[item.total,item.share].some(v=>validReviewNumber(v)&&parseGermanNumber(v)<=0))||rejectedNames.length>0;
       const phase=sumsUnconfirmed?'Prüfung erforderlich – Belegsummen nicht bestätigt':requiresReview?'Prüfung erforderlich':'abgeschlossen';
-      ocrImportAudit={phase,costRows:extracted.map(item=>({name:item.name,block:item.block||'',share:item.share,review:[item.unresolved?'Zuordnung offen':'',item.uncertainShare?'Wohnungsbetrag unsicher':'',!item.key&&!item.external?'Verteilerschlüssel offen':'',planCostSuggestion(item.name,item.block).review||''].filter(Boolean).join(' · ')})),durationMs:Math.round(performance.now()-startedAt),reviewRequired:requiresReview,verification,masterContext,fileInfo,rawText,recognitionLog,recognized:extracted.length,corrections,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();showActualCostOverview(ocrImportAudit);
+      ocrImportAudit={phase,periodFrom:byId('wizardFrom').value,periodTo:byId('wizardTo').value,costRows:extracted.map(item=>({name:item.name,block:item.block||'',share:item.share,review:[item.unresolved?'Zuordnung offen':'',item.uncertainShare?'Wohnungsbetrag unsicher':'',!item.key&&!item.external?'Verteilerschlüssel offen':'',planCostSuggestion(item.name,item.block).review||''].filter(Boolean).join(' · ')})),durationMs:Math.round(performance.now()-startedAt),reviewRequired:requiresReview,verification,masterContext,fileInfo,rawText,recognitionLog,recognized:extracted.length,corrections,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();showActualCostOverview(ocrImportAudit);
       importStatus.textContent = selectedPages.length+' von '+pages.length+' Seiten ausgewertet. '+imported + ' Positionen übernommen. Vergleiche Beträge und Zuordnung mit dem Beleg. ' +
        (extracted.length - imported ? (extracted.length - imported) + ' Zeilen ohne eindeutigen Kostenblock stehen im erkannten Belegtext.' : '');
       if(rejectedNames.length)importStatus.textContent+=' '+rejectedNames.length+' nicht zugeordnete Text-/Betragsfragmente. Dies ist nicht die Anzahl fehlender Kostenpositionen. Bitte im erkannten Belegtext prüfen.';
@@ -7172,7 +7185,7 @@ ${form.elements.fromName.value}`;
       }
       updateSubtotals();if(!saveDraft(status,''))return;
       const costRows=reviewRows().map(row=>({name:row.querySelector('.review-position').value,block:row.dataset.category,share:row.querySelector('.review-result').value}));
-     recordImportLog(st,data.map((d,i)=>({line:st.sourceLines?.[chosen[i]],reason:d.position+' übernommen'})),[],costRows);clearImportTransient();showActualCostOverview({costRows,reviewRequired:true});completeWizardStep(0);setWizardStep(1,true);return;
+     recordImportLog(st,data.map((d,i)=>({line:st.sourceLines?.[chosen[i]],reason:d.position+' übernommen'})),[],costRows);clearImportTransient();showActualCostOverview({costRows,reviewRequired:true,periodFrom:byId('wizardFrom').value,periodTo:byId('wizardTo').value});completeWizardStep(0);setWizardStep(1,true);return;
      }
      if(!assignment){st.assignmentStatus=status;chooseImportTargets(st,data,chosen);return;}
      if(JSON.stringify(chosen)!==JSON.stringify(assignment.chosen)){status.textContent='Auswahl wurde geändert. Bitte erneut zuordnen.';return;}
@@ -7870,6 +7883,7 @@ ${form.elements.fromName.value}`;
        restorePositionRow(block,values,flagged,timing,true);
       }
       updateSubtotals();
+      showActualCostOverview(ocrImportAudit);
      }
     } catch { notes.textContent = 'Der gespeicherte Entwurf konnte nicht geladen werden.'; }
 
@@ -11017,6 +11031,7 @@ ${form.elements.fromName.value}`;
        .economic-plan-monthly > :nth-child(n+3){border-inline-start:1px solid var(--nic-border,#d5e0eb)}
       }
       .economic-plan-total{font-weight:700}
+      .imported-cost-monthly-value{display:block;margin-top:3px;font-size:var(--nic-subtext-font-size,13px);line-height:1.35;font-weight:400;color:var(--nic-muted,#546b83);white-space:nowrap}
       .economic-plan-preview button.economic-plan-pending{appearance:none;box-shadow:none!important;background:transparent!important;filter:none!important;transform:none!important;border:none!important;color:inherit!important;transition:none!important;text-underline-offset:.18em}
       .economic-plan-preview button.economic-plan-pending:hover{text-decoration-thickness:2px}
       .economic-plan-preview button.economic-plan-pending:focus-visible{outline:2px solid currentColor;outline-offset:3px}
