@@ -847,7 +847,19 @@ Mit freundlichen Grüßen
       else for(const group of masterAccordionGroups) group.open=false;
      }
     }
-    const positionOverview=document.createElement('div');positionOverview.className='assistant-overview';const positionCount=document.createElement('p');positionCount.className='mini';positionCount.setAttribute('role','status');const positionFilter=document.createElement('div');positionFilter.className='assistant-pair';const allPositions=action('Alle Positionen',()=>setPositionFilter(false)),flaggedPositions=action('Nur auffällige',()=>setPositionFilter(true));positionFilter.append(allPositions,flaggedPositions);positionOverview.append(positionCount,positionFilter);root.querySelector('#positionReviewStatus').after(positionOverview);
+    const positionOverview=document.createElement('div');positionOverview.className='assistant-overview';const positionCount=document.createElement('p');positionCount.className='mini';positionCount.setAttribute('role','status');const positionFilter=document.createElement('div');positionFilter.className='assistant-pair';const allPositions=action('Alle Positionen',()=>setPositionFilter(false)),flaggedPositions=action('Nur auffällige',()=>setPositionFilter(true));positionFilter.append(allPositions,flaggedPositions);positionOverview.append(positionCount,positionFilter);
+    const guidanceButton=action('Was ist umlagefähig?',()=>{
+      const settings=window.NICSettings;const data=settings?.current||settings?.published;
+      const guidance=data?.content?.settlement?.guidance||settings?.contentPageDefaults?.settlement?.guidance;
+      if(!guidance||!settings?.contentFragment)return;
+      const dialog=document.createElement('dialog');dialog.className='card import-assignment-dialog';dialog.lang='de';dialog.setAttribute('aria-label','Umlagefähigkeit von Betriebskosten');
+      dialog.style.cssText='box-sizing:border-box;width:min(760px,calc(100% - 24px));max-width:100%;max-height:85dvh;overflow:auto;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word;';
+      const heading=document.createElement('h2');heading.textContent='Was ist umlagefähig?';
+      const body=document.createElement('div');body.append(settings.contentFragment(guidance,data||{}));
+      for(const link of body.querySelectorAll('a[href]')){link.target='_blank';link.rel='noopener noreferrer';}
+      const footer=document.createElement('div');footer.className='foot-actions';const close=action('Zurück zu den Positionen',()=>dialog.close());close.classList.add('settlement-highlight');footer.append(close);dialog.append(heading,body,footer);root.append(dialog);
+      dialog.addEventListener('close',()=>{dialog.remove();guidanceButton.focus();},{once:true});dialog.showModal();
+    });guidanceButton.style.width='100%';positionOverview.append(guidanceButton);root.querySelector('#positionReviewStatus').after(positionOverview);
     let onlyFlagged=false;
     function positionHasData(row){return valuesOf(row).slice(2,6).some(v=>v.trim());}
     function positionFlagged(row){return positionHasData(row)&&(!!row.querySelector('[aria-invalid="true"]')||!validAllocatedPosition(row)||!resolvedAllocationKey(row));}
