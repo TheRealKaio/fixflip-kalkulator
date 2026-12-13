@@ -44,7 +44,8 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Beschreibung, Inhaltsmarkup und SEO-Metadaten. Sie starten die gemeinsame Anwendung.
 - Der Aufruf `/` zeigt die Startseite, auch wenn zuvor ein Rechner verwendet wurde.
 - Die Nebenkostenabrechnung startet mit ihrer Informationsseite und den beiden
-  Erfassungswegen. Links über den Menüpunkten führt „Beenden“
+  Erfassungswegen. Die beiden Einstiegskacheln stehen ausschließlich auf der
+  Informationsseite. Links über den Menüpunkten führt „Beenden“
   als gut lesbare, rahmenlose Schaltfläche mit Linkspfeil zurück zu dieser
   Seite. Manuelle Erfassung beginnt bei den Abrechnungsdetails.
 - Kontakte öffnen sich per Klick auf ihren Namen. Die Zeilen werden durch
@@ -266,7 +267,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 - Schriftfamilie und Größen für Fließtext, H1–H4, Untertexte und Hinweise kommen
   aus Admin → Layout und den gemeinsamen CSS-Variablen. Keine unabhängigen
   Schriftwerte nur für eine Informationsroute einführen.
-- Auf Smartphones bleibt die Rechner-Buttonleiste im Hoch- und Querformat beim Scrollen 5 px oberhalb des unteren sicheren Bildschirmrands fixiert. Der Footer lässt sich vollständig oberhalb der Leiste anzeigen.
+- Auf Smartphones bleibt die Rechner-Buttonleiste im Hoch- und Querformat beim Scrollen 5 px oberhalb des unteren sicheren Bildschirmrands fixiert. Am Scrollende steht der Footer mit 16 px Abstand über der sichtbaren Buttonleiste. Die Reserve folgt der tatsächlichen Leistenhöhe und berücksichtigt den sicheren Bildschirmrand einmal.
 - Farben, Button-Hintergrund, Button-Textfarbe und Button-Radius werden aus
   den zentralen Admin-Einstellungen übernommen, auch in Nutzer-/Profilansichten.
   Keine neuen fest kodierten dunklen Standardbuttons als Ersatz.

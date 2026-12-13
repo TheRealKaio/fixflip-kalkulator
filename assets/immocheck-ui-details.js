@@ -99,6 +99,14 @@ window.addEventListener('nic-settings-ready',scheduleChartLabels);
 document.fonts?.ready.then(scheduleChartLabels);
 scheduleChartLabels();
 
+const viewportActionRows = new ResizeObserver(entries=>{
+ for(const {target} of entries){
+  const app=target.closest('.app');
+  const height=target.getBoundingClientRect().height;
+  if(app && height>0)app.style.setProperty('--nic-visible-action-height', height+'px');
+ }
+});
+
 /* Shared action bar: one initialization, with original calculator event handlers retained. */
 function setupCalculatorActions(){
  const footer=document.querySelector('.footer-note, .nic-shared-footer');
@@ -118,6 +126,7 @@ function setupCalculatorActions(){
    footer.before(bar);
    bar.classList.add('nic-actions-above-footer');
   }
+  viewportActionRows.observe(actions);
   // One confirmation for every calculator. Existing synchronous reset handlers
   // keep their own actions; suppress any redundant legacy confirm for this click.
   if(reset.dataset.nicConfirmReset!=='1'){
