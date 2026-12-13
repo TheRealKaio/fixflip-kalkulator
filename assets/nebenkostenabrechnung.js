@@ -761,6 +761,7 @@ Mit freundlichen Grüßen
     function highlightIntake(mode){root.getElementById('wegUploadButton').classList.toggle('settlement-highlight',mode==='upload');root.getElementById('startManual').classList.toggle('settlement-highlight',mode!=='upload');}
     highlightIntake(new URLSearchParams(location.search).get('modus'));
     let manualTemplatePrepared=false;
+    let taxDraftUnit='';
     const wizardSteps=[...root.querySelectorAll('.wizard-step')];
     const finishStep=action('',()=>{
      if (activeWizardStep!==3) {
@@ -910,6 +911,7 @@ Mit freundlichen Grüßen
        const status=root.getElementById('billingMasterStatus');
        if(!saveDraft(status,'')){setWizardStep(1);return;}
       }
+      if(!syncUnitPropertyTax(false))return;
       refreshPositionAllocations();updatePositionOverview();
      }
      if(activeWizardStep===3){refreshPositionAllocations();renderTimeDistribution();}
@@ -1325,6 +1327,59 @@ Mit freundlichen Grüßen
      if(input){input.focus({preventScroll:true});input.scrollIntoView({block:'center',inline:'nearest'});}
      return false;
     }
+    function syncUnitPropertyTax(reviewed){
+     const savePositions=()=>saveDraft(byId('positionReviewStatus'),'');
+     const unit=billingUnitRecord();
+     if(!unit||taxDraftUnit==='archive'||ocrImportAudit?.economicPlans?.length)return !reviewed||savePositions();
+     if(ocrMasterNeedsAssignment()&&!ocrMasterApproved())return !reviewed||savePositions();
+     const rows=reviewRows().filter(row=>/^grundsteuerb?$/.test(normalizedLabel(valuesOf(row)[0])));
+     if(rows.length>1)return !reviewed||savePositions();
+     let row=rows[0];
+     if(row&&row.dataset.category!=='umlagefaehig')return !reviewed||savePositions();
+     const previousUnit=taxDraftUnit;
+     const previousUnits=savedUnits;
+     const amount=formatAnnualPropertyTax(unit.annualPropertyTax);
+     const source=row?.dataset.taxSource;
+     const original=row&&valuesOf(row);
+     const untouched=source&&original[2]===source&&original[5]===source;
+     const blank=row&&!original[2]&&!original[5]&&!row.dataset.ocrValues;
+     if(!reviewed){
+      if(!row&&previousUnit===unit.id)return true;
+      if(row&&previousUnit&&previousUnit!==unit.id&&!blank&&!untouched){
+       flagReviewField(row.querySelector('.review-result'));
+       byId('positionReviewStatus').textContent='Grundsteuer nach dem Wechsel der Einheit prüfen.';
+       return true;
+      }
+      if(amount&&(!row||blank||untouched)){
+       row??=insertPosition('umlagefaehig','Grundsteuer');
+       row.querySelector('.review-key').value='Direktzuordnung';
+       row.querySelector('.review-money').value=amount;
+       row.dataset.taxSource=amount;
+       applyPositionAllocation(row,true);
+      }else if(untouched&&!amount){
+       row.querySelector('.review-money').value='';
+       row.querySelector('.review-result').value='';
+       delete row.dataset.taxSource;
+      }
+      if(row)root.querySelector('[data-subtotal="umlagefaehig"]').before(row);
+     }
+     if(row&&(reviewed||!previousUnit)){
+      const result=valuesOf(row)[5].trim();
+      const value=formatAnnualPropertyTax(result);
+      const imported=!!row.dataset.ocrValues&&row.querySelector('.review-result').getAttribute('aria-invalid')!=='true';
+      const sameUnit=!previousUnit||previousUnit===unit.id;
+      if(value&&sameUnit&&(reviewed||imported)&&!untouched&&value!==amount){
+       savedUnits=savedUnits.map(item=>item.id===unit.id?{...item,annualPropertyTax:value}:item);
+       if(editingUnitId===unit.id&&unitPropertyTax.value===(amount||''))unitPropertyTax.value=value;
+      }
+     }
+     taxDraftUnit=unit.id;
+     if(savePositions())return true;
+     if(editingUnitId===unit.id)unitPropertyTax.value=amount||'';
+     savedUnits=previousUnits;
+     taxDraftUnit=previousUnit;
+     return false;
+    }
     function saveReviewedPositions() {
      refreshPositionAllocations();
      const status = byId('positionReviewStatus');
@@ -1345,7 +1400,7 @@ Mit freundlichen Grüßen
       // OCR uncertainty, scoped allocation keys and signed amounts are advisory.
       // Keep the original flags and entered values; navigation is not a review acknowledgement.
      }
-     if (!saveDraft(status, '')) {
+     if (!syncUnitPropertyTax(true)) {
       return showPositionProblem(status.textContent||'Die Kostenpositionen konnten nicht gespeichert werden.');
      }
      completeWizardStep(2);
@@ -2334,6 +2389,7 @@ Mit freundlichen Grüßen
      return true;
     }
     function clearConfirmedBilling(){
+     taxDraftUnit='';
      clearImportTransient();
      byId('wegUploadInput').value = '';
      clearBillingImportDraft();
@@ -3735,6 +3791,7 @@ ${form.elements.fromName.value}`;
      if(timing.calculated)row.querySelector('.review-result').dataset.calculated='true';
      row.dataset.timeBasis=timing.basis||'';row.dataset.timeMethod=timing.method||'';
      if(timing.meter)row.dataset.meter=JSON.stringify(timing.meter);
+     if(timing.taxSource)row.dataset.taxSource=timing.taxSource;
      if(timing.directImported)row.dataset.directImported='true';
      if(typeof timing.externalTarget==='string')row.dataset.externalTarget=timing.externalTarget;
      row.querySelector('.review-note').value=normalizeNote?(typeof timing.note==='string'?timing.note.slice(0,500):''):(timing.note||'');
@@ -3762,6 +3819,7 @@ ${form.elements.fromName.value}`;
      archiveDetail.hidden=true;
      previewOverlay.classList.remove('open');
      for(const field of draftFields)if(field.closest('#abrechnung')&&Object.hasOwn(data.fields,field.id))field.value=data.fields[field.id]??'';
+     taxDraftUnit='archive';
      manualTemplatePrepared=data.manualTemplatePrepared===true;
      for(const lease of savedLeases.filter(l=>l.unitId===unit.id))delete settlementPayments[settlementPaymentKey(lease)];
      Object.assign(settlementPayments,data.payments);
@@ -6117,10 +6175,10 @@ ${form.elements.fromName.value}`;
      try {
       if(modelBlocked){status.textContent='Altdatenkonflikt: Speicherung gesperrt. Bitte Daten prüfen.';return false;}
       settlementStorage.setItem(storageKey, JSON.stringify({
-       modelVersion:2, confirmedVacancy:resetBilling?'':confirmedVacancy, ocrImportAudit:resetBilling?null:ocrImportAudit, objects:savedObjects, leases:savedLeases, settlementPayments, manualTemplatePrepared: !resetBilling && manualTemplatePrepared,
+       modelVersion:2, taxDraftUnit:resetBilling?'':taxDraftUnit, confirmedVacancy:resetBilling?'':confirmedVacancy, ocrImportAudit:resetBilling?null:ocrImportAudit, objects:savedObjects, leases:savedLeases, settlementPayments, manualTemplatePrepared: !resetBilling && manualTemplatePrepared,
        fields: Object.fromEntries(draftFields.filter(field=>!field.id.startsWith('objectPositionKey') && (!resetBilling || !field.closest('#abrechnung'))).map(field => [field.id, field.value])),
        references: resetBilling ? {} : Object.fromEntries(Object.entries(balanceFields).map(([key, fields]) => [key, fields.map(field => field.input.value)])),
-       contacts, units: savedUnits, rows: resetBilling ? [] : reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{scope:row.dataset.allocationScope||'',basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),externalTarget:row.dataset.externalTarget||'',directImported:row.dataset.directImported==='true',ocrOriginal:row.dataset.ocrOriginal||'',ocrInitial:row.dataset.ocrInitial||'',ocrValues:JSON.parse(row.dataset.ocrValues||'null'),note:row.querySelector('.review-note').value.trim(),autoFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.autoValue!==undefined),manualFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.manualValue),calculated:row.querySelector('.review-result').dataset.calculated==='true'}])
+       contacts, units: savedUnits, rows: resetBilling ? [] : reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{taxSource:row.dataset.taxSource||'',scope:row.dataset.allocationScope||'',basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),externalTarget:row.dataset.externalTarget||'',directImported:row.dataset.directImported==='true',ocrOriginal:row.dataset.ocrOriginal||'',ocrInitial:row.dataset.ocrInitial||'',ocrValues:JSON.parse(row.dataset.ocrValues||'null'),note:row.querySelector('.review-note').value.trim(),autoFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.autoValue!==undefined),manualFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.manualValue),calculated:row.querySelector('.review-result').dataset.calculated==='true'}])
       }));
       status.textContent = privateSettlementStore?(message?'Änderung übernommen – Serverbestätigung beachten.':''):message;
       return true;
@@ -6186,6 +6244,7 @@ ${form.elements.fromName.value}`;
       ['billingUnitArea', "Wohnfläche", ['wohnfläche','wohnflaeche','wohnungsfläche','wohnfläche (m²)']],
       ['billingUnitObjectArea', "Objektfläche der Einheit (m²)", ['objektfläche der einheit','objektfläche der einheit (m²)','objektflaeche der einheit']],
       ['billingUnitShare', "Eigentumsanteil", ['mea','eigentumsanteil','miteigentumsanteil']],
+      ['annualPropertyTax','Grundsteuer (Euro/Jahr)',['grundsteuer','grundsteuer (euro/jahr)','grundsteuer (€/jahr)','grundsteuer jährlich']],
       ['rooms', "Anzahl Zimmer", ['anzahl zimmer','zimmer']],
       ['gardenArea', "Garten-Nutzfläche", ['garten-nutzfläche','gartenfläche']],
      ]],
@@ -6924,6 +6983,11 @@ ${form.elements.fromName.value}`;
       else if(d.billingUnitArea&&unit.area&&importNumber(unit.area)!==readNumber(d.billingUnitArea)){reject('Abweichende Wohnfläche. Bitte Stammdaten prüfen.');continue;}
       if(d.billingUnitObjectArea&&unit.objectArea&&importNumber(unit.objectArea)!==readNumber(d.billingUnitObjectArea)){reject('Abweichende Objektfläche der Einheit. Bitte Stammdaten prüfen.');continue;}
       if(d.billingUnitObjectArea&&!unit.objectArea)unit.objectArea=readNumber(d.billingUnitObjectArea).replace('.',',');
+      if(String(d.annualPropertyTax??'').trim()){
+       const tax=formatAnnualPropertyTax(d.annualPropertyTax);
+       if(tax===null){reject('Ungültiger Jahresbetrag für die Grundsteuer.');continue;}
+       unit.annualPropertyTax=tax;
+      }
       if(masterOnly){if(target.update)o.fields={...target.fields};importedObjects.add(o.id);importedUnits.add(unit.id);accept('Objekt- und Einheitenstammdaten übernommen');continue;}
       if(!masterOnly&&(!hasTenant||!importDate(d.start))){reject('Mieter oder Mietbeginn fehlt bzw. ist ungültig.');continue;}
       if(d.end&&!importDate(d.end)||d.validFrom&&!importDate(d.validFrom)){reject('Ungültiges Datum.');continue;}
@@ -7550,6 +7614,7 @@ ${form.elements.fromName.value}`;
       confirmedVacancy=typeof saved.confirmedVacancy==='string'?saved.confirmedVacancy:'';
       settlementPayments = saved.settlementPayments || {};
       ocrImportAudit=saved.ocrImportAudit||null;renderOcrImportAudit();
+      taxDraftUnit=saved.taxDraftUnit||'';
       manualTemplatePrepared=saved.manualTemplatePrepared===true;
       if(manualTemplatePrepared)entryMode='manual';
       contacts = Array.isArray(saved.contacts) ? saved.contacts : [];
