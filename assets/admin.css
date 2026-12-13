@@ -268,3 +268,8 @@ body.nic-admin .content-media-panel input[type=file]::file-selector-button{margi
 }
 
 @media screen and (min-width:1025px) and (hover:hover) and (pointer:fine){html:not(.nic-admin-embedded) .admin-shell{max-width:1166px}}
+body.nic-admin [data-admin-page="hausgeld"] {hyphens:auto;-webkit-hyphens:auto;overflow-wrap:anywhere}
+@media (max-width:700px) and (orientation:portrait){
+ body.nic-admin [data-admin-page="hausgeld"] .content-tool-row{grid-template-columns:minmax(0,1fr)}
+ body.nic-admin [data-admin-page="hausgeld"] :is(select,.content-media-actions){box-sizing:border-box;width:100%;min-width:0;max-width:none}
+}

@@ -741,6 +741,10 @@ Mit freundlichen Grüßen
      button.addEventListener('click', () => {
       const id = button.dataset.page;
       if(!permitSettlement(settlementPageRule[id]||'module'))return;
+      if(!guide.hidden){
+       const url=new URL(location.href);url.searchParams.delete('info');
+       history.replaceState(history.state,'',url);hideGuide(false);
+      }
       const openingUnits = id === 'einheiten' && !button.classList.contains('active');
       if(id!=='abrechnung' && root.getElementById('abrechnung').classList.contains('active') && activeWizardStep===3 && !savePaymentEditors())return;
       for (const tab of pageButtons) tab.classList.toggle('active', tab === button);
@@ -848,18 +852,76 @@ Mit freundlichen Grüßen
      }
     }
     const positionOverview=document.createElement('div');positionOverview.className='assistant-overview';const positionCount=document.createElement('p');positionCount.className='mini';positionCount.setAttribute('role','status');const positionFilter=document.createElement('div');positionFilter.className='assistant-pair';const allPositions=action('Alle Positionen',()=>setPositionFilter(false)),flaggedPositions=action('Nur auffällige',()=>setPositionFilter(true));positionFilter.append(allPositions,flaggedPositions);positionOverview.append(positionCount,positionFilter);
-    const guidanceButton=action('Was ist umlagefähig?',()=>{
-      const settings=window.NICSettings;const data=settings?.current||settings?.published;
-      const guidance=data?.content?.settlement?.guidance||settings?.contentPageDefaults?.settlement?.guidance;
-      if(!guidance||!settings?.contentFragment)return;
-      const dialog=document.createElement('dialog');dialog.className='card import-assignment-dialog';dialog.lang='de';dialog.setAttribute('aria-label','Umlagefähigkeit von Betriebskosten');
-      dialog.style.cssText='box-sizing:border-box;width:min(760px,calc(100% - 24px));max-width:100%;max-height:85dvh;overflow:auto;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word;';
-      const heading=document.createElement('h2');heading.textContent='Was ist umlagefähig?';
-      const body=document.createElement('div');body.append(settings.contentFragment(guidance,data||{}));
-      for(const link of body.querySelectorAll('a[href]')){link.target='_blank';link.rel='noopener noreferrer';}
-      const footer=document.createElement('div');footer.className='foot-actions';const close=action('Zurück zu den Positionen',()=>dialog.close());close.classList.add('settlement-highlight');footer.append(close);dialog.append(heading,body,footer);root.append(dialog);
-      dialog.addEventListener('close',()=>{dialog.remove();guidanceButton.focus();},{once:true});dialog.showModal();
-    });guidanceButton.style.width='100%';positionOverview.append(guidanceButton);root.querySelector('#positionReviewStatus').after(positionOverview);
+    const guideKey='umlagefaehigkeit-hausgeld';
+    const guide=document.createElement('section');
+    guide.className='hausgeld-guide';guide.lang='de';guide.hidden=true;
+    const shell=tabs.parentElement;
+    pageMenu.element.after(guide);
+    let guideOrigin=null;
+    function guideLink(label){
+     const link=makeImportEl('a',label);
+     const url=new URL(location.href);
+     url.searchParams.set('info',guideKey);
+     link.href=url.href;link.className='hausgeld-link';
+     link.addEventListener('click',event=>{
+      if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey||event.button)return;
+      event.preventDefault();
+      guideOrigin={link,url:location.href,x:scrollX,y:scrollY};
+      history.pushState({...history.state,hausgeldGuide:true},'',url);
+      showGuide();
+     });
+     return link;
+    }
+    function hideGuide(restore){
+     if(guide.hidden)return;
+     guide.hidden=true;shell.classList.remove('reading-hausgeld');
+     const settings=window.NICSettings;
+     if(settings?.current){settings.applyHeader('settlement');settings.applyMeta(settings.current,'settlement');}
+     if(restore&&guideOrigin){
+      const origin=guideOrigin;
+      requestAnimationFrame(()=>{
+       if(!guide.hidden)return;
+       origin.link.focus({preventScroll:true});
+       window.scrollTo({left:origin.x,top:origin.y,behavior:'instant'});
+      });
+     }
+    }
+    function showGuide(){
+     const settings=window.NICSettings,data=settings?.current||settings?.published;
+     const content=data?.content?.hausgeld||settings?.contentPageDefaults?.hausgeld;
+     if(!content)return;
+     const header=makeImportEl('div',undefined,'hausgeld-title');
+     const title=makeImportEl('h1',content.title);title.tabIndex=-1;
+     const back=makeImportEl('a','← Zurück','hausgeld-link');
+     const fallback=new URL(location.href);fallback.searchParams.delete('info');
+     back.href=guideOrigin?.url||fallback.href;
+     back.addEventListener('click',event=>{
+      if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+      event.preventDefault();
+      if(guideOrigin&&history.state?.hausgeldGuide){history.back();return;}
+      history.replaceState(history.state,'',fallback);hideGuide(true);
+     });
+     header.append(title,back);
+     const article=makeImportEl('article',undefined,'card');
+     article.append(makeImportEl('h2',content.boxTitle),settings.contentFragment(content.description,data));
+     for(const link of article.querySelectorAll('a[href]')){link.target='_blank';link.rel='noopener noreferrer';}
+     guide.replaceChildren(header,article);guide.hidden=false;shell.classList.add('reading-hausgeld');
+     if(settings.current){settings.applyHeader('hausgeld');settings.applyMeta(data,'hausgeld');}
+     requestAnimationFrame(()=>{
+      if(guide.hidden)return;
+      title.focus({preventScroll:true});tabs.parentElement.scrollIntoView({block:'start',behavior:'instant'});
+     });
+    }
+    function syncGuide(){
+     if(!root.host.isConnected)return;
+     if(new URLSearchParams(location.search).get('info')===guideKey)showGuide();
+     else hideGuide(true);
+    }
+    window.addEventListener('popstate',syncGuide);
+    window.addEventListener('nic-settings-updated',syncGuide);
+    queueMicrotask(syncGuide);
+    positionOverview.append(guideLink('Was ist umlagefähig?'));
+    root.querySelector('#positionReviewStatus').after(positionOverview);
     let onlyFlagged=false;
     function positionHasData(row){return valuesOf(row).slice(2,6).some(v=>v.trim());}
     function positionFlagged(row){return positionHasData(row)&&(!!row.querySelector('[aria-invalid="true"]')||!validAllocatedPosition(row)||!resolvedAllocationKey(row));}
@@ -1756,12 +1818,39 @@ Mit freundlichen Grüßen
     function isIndividualEconomicPlan(text){
      return text.split(/\r?\n/).slice(0,30).some(line=>/^einzelwirtschaftsplan(?:20\d{2})?$/.test(normalizedLabel(line)));
     }
-    function planCostStatus(name,section){
-     if(section==='ruecklage')return 'Rücklage';
-     const label=normalizedLabel(name);
-     if(/^(?:verwaltergebuhr|verwaltungskosten|bankspesen|kontofuhrungsgebuhr|reparaturen|instandsetzung|instandhaltung|mieterauch(?:warn)?melder|vermogensschaden)/.test(label))return 'Nicht umlagefähig';
-     if(/^(?:mullgebuhr|regenwasser|treppenhausreinigung|gartenpflege|gebaudevers|haftpflichtversicherung|heizenergie|allgemeinstrom|hausbeleuchtung)/.test(label))return 'Grundsätzlich umlagefähig';
-     return 'Prüfen';
+    // Plan suggestions only. Explicit exceptions take precedence over the shared catalog.
+    function planCostSuggestion(name,section){
+     if(section==='ruecklage')return {status:'Rücklage'};
+     const key=normalizedLabel(name);
+     const yes='Grundsätzlich umlagefähig',no='Nicht umlagefähig';
+     if(/^(?:kabelfernsehen|breitbandkabel|kabelanschluss|kabelgebuhr|kabeltv)/.test(key))
+      return {status:no,review:'§ 2 Nr. 15 BetrKV · Kabelgebühren und Abrechnungszeitraum prüfen. Seit Juli 2024 sind übliche Kabelentgelte ausgeschlossen.'};
+     if(/(?:miete|anmietung|leasing|anschaffung|kauf).*rauch(?:warn)?melder|rauch(?:warn)?melder.*(?:miete|leasing|kauf|anschaffung)/.test(key))return {status:no};
+     if(/^(?:verwaltergebuhr|verwaltungskosten|bankspesen|kontofuhrungsgebuhr|reparaturen|instandsetzung|instandhaltung|vermogensschaden|co2gutschriftvermieteranteil)/.test(key))return {status:no};
+     if(/^(?:stromhaus|stromhs|hausstrom|allgemeinstrom)\d*[a-z]?$/.test(key))
+      return {status:yes,review:'§ 2 Nr. 11 BetrKV · Prüfen, ob der Strom für Gemeinschaftsbeleuchtung verwendet wird.'};
+     if(/^(?:objektbetreuungwinterdienst|winterdienstobjektbetreuung|hausmeisterwinterdienst|hausmeister|objektbetreuung|hauswart|hausmeisterdienst|hausmeisterkosten|hauswartkosten|hauswartservice)$/.test(key))
+      return {status:yes,review:'§ 2 Nr. 8 und 14 BetrKV · Verwaltung und Reparaturen herausrechnen. Bei gemischten Kosten nur den umlagefähigen Teilbetrag eintragen.'};
+     if(/^dachrinnenreinigung/.test(key))
+      return {status:yes,review:'§ 2 Nr. 17 BetrKV · Regelmäßige Reinigung und ausdrückliche Vereinbarung im Mietvertrag prüfen.'};
+     if(/^(?:(?:wartung|prufung)(?:der)?rauch(?:warn)?melder|rauch(?:warn)?melder(?:wartung|service|prufung))$/.test(key))
+      return {status:yes,review:'§ 2 Nr. 17 BetrKV · Regelmäßige Wartung und Vereinbarung im Mietvertrag prüfen.'};
+     if(!/^(?:sonstige|diverse|verschiedene)/.test(key)){
+      for(const category of ['nicht_umlagefaehig','umlagefaehig']){
+       const positions=standardSections.find(group=>group.id===category)?.positions||[];
+       if(positions.some(position=>normalizedLabel(position)===key)||Object.hasOwn(wegAliases[category],key))
+        return {status:category==='umlagefaehig'?yes:no};
+      }
+      if(/^(?:mullgebuhr|regenwasser|treppenhausreinigung|gartenpflege|gebaudevers|haftpflichtversicherung|heizenergie|hausbeleuchtung|winterdienst|schneeraumung|streudienst)/.test(key))return {status:yes};
+     }
+     return {status:no,review:'§§ 1 und 2 BetrKV · Leistungsinhalt im Beleg prüfen. Bis zur Klärung dem Eigentümer zugeordnet.'};
+    }
+    function planPositionLabel(raw){
+     // Only repair known whole-label OCR substitutions. Preserve ambiguous labels.
+     const key=normalizedLabel(raw);
+     if(/^malli(?:ge)?gebuhr(en)?$/.test(key))return key.endsWith('en')?'Müllgebühren':'Müllgebühr';
+     if(key==='kabelfemsehen')return 'Kabelfernsehen';
+     return raw;
     }
     function readIndividualEconomicPlan(text){
      const rows=[],rejected=[],sections=[];
@@ -1791,8 +1880,9 @@ Mit freundlichen Grüßen
       }
       const match=line.match(rowPattern);
       if(match){
-       const [,name,total,sourceKey,base,part,share]=match;
-       rows.push({section,name,total,sourceKey,base,part:part.trim(),share,status:planCostStatus(name,section)});
+       const [,rawName,total,sourceKey,base,part,share]=match;
+       const name=section==='wohngeld'?planPositionLabel(rawName):rawName;
+       rows.push({section,name,...(name!==rawName?{rawName}:{}),total,sourceKey,base,part:part.trim(),share,...planCostSuggestion(name,section)});
       }else if(line)rejected.push(line);
      }
      const checked=sections.length;
@@ -1817,7 +1907,7 @@ Mit freundlichen Grüßen
        annual.allocatable+=row.allocatableCents;annual.owner+=amount-row.allocatableCents;
       }else if(row.status==='Grundsätzlich umlagefähig')annual.allocatable+=amount;
       else if(row.status==='Nicht umlagefähig')annual.owner+=amount;
-      else {annual.pending+=amount;pendingRows++;}
+      else if(amount!==0){annual.pending+=amount;pendingRows++;}
      }
      const reference=plan.sections.find(sum=>sum.section==='wohngeld');
      const recognized=annual.allocatable+annual.owner+annual.pending;
@@ -1840,7 +1930,7 @@ Mit freundlichen Grüßen
     function appendPlanMonthlyOverview(container,plan,openPending){
      const overview=makeImportEl('dl');
      overview.className='economic-plan-monthly';
-     const comparison=makeImportEl('p');
+     const comparison=makeImportEl('div');
      comparison.setAttribute('role','status');
      container.append(makeImportEl('h4','Monatliche Planwerte der Wohnung'),overview,comparison);
      const labels={totalMonthly:'Gesamtwohngeld inkl. Rücklage',allocatable:'Grundsätzlich umlagefähig',owner:'Nicht umlagefähig inkl. Rücklage'};
@@ -1857,11 +1947,23 @@ Mit freundlichen Grüßen
        values.difference?'Abweichung zur jährlichen Wohngeldsumme · '+germanMoney(Math.abs(values.difference)/100):
        values.confirmed?'Belegsumme stimmt.':'Wohnungsbetrag stimmt. Bitte die WEG-Gesamtsumme prüfen.';
       if(values.hasReserve&&values.reserveMonthly===null)comparison.textContent+=' Die Rücklagensumme ist noch offen.';
-      if(values.pendingRows){
+      const reviewRows=plan.rows.filter(row=>row.review&&ocrCents(row.share)&&!Number.isSafeInteger(row.allocatableCents));
+      if(reviewRows.length){
        const button=makeImportEl('button','Noch zu prüfen');
        button.type='button';button.className='economic-plan-pending';
-       button.addEventListener('click',openPending);
-       comparison.append(' Offener Anteil im Gesamtwohngeld: '+germanMoney(values.pending/100)+' · ',button);
+       const list=makeImportEl('ul');
+       list.hidden=true;
+       for(const row of reviewRows){
+        list.append(makeImportEl('li',row.name+' · '+row.share+' €/Jahr · '+row.review));
+       }
+       button.setAttribute('aria-expanded','false');
+       button.addEventListener('click',()=>{
+        list.hidden=!list.hidden;
+        button.setAttribute('aria-expanded',String(!list.hidden));
+        button.textContent=list.hidden?'Noch zu prüfen':'Liste schließen';
+        if(!list.hidden)openPending();
+       });
+       comparison.append(' '+reviewRows.length+' Vorschläge zur Prüfung · ',button,list);
       }
      };
      update();
@@ -1875,15 +1977,16 @@ Mit freundlichen Grüßen
       container.append(preview);
       container=preview;
      }
-     container.append(makeImportEl('h3','Einzelwirtschaftsplan – Planwerte'),makeImportEl('p','Die Beträge dienen der Planung. Die mögliche Umlage hängt auch vom Mietvertrag ab. Für die Mieterabrechnung gelten die tatsächlichen Kosten.'));
+     const intro=makeImportEl('p','Die Beträge dienen der Planung. Die Zuordnungen sind Vorschläge. Bitte prüfe sie anhand von Mietvertrag und Leistungsumfang. Für die Mieterabrechnung gelten die tatsächlichen Kosten. Die Betriebskostenverordnung (BetrKV) definiert in § 2 insgesamt 17 Kostenarten. ');
+     intro.append(guideLink('Hier erfährst du mehr zu den umlegbaren Kosten.'));
+     container.append(makeImportEl('h3','Einzelwirtschaftsplan – Planwerte'),intro);
      for(const plan of plans){
       if(plan.issues.length)container.append(makeImportEl('p',plan.issues.join(' · ')));
       const details=makeImportEl('details');
       details.open=false;
-      const pendingFields=[];
       const updateMonthly=onChange&&appendPlanMonthlyOverview(container,plan,()=>{
        details.open=true;
-       pendingFields.find(({row})=>!Number.isSafeInteger(row.allocatableCents))?.field.focus();
+
       });
       details.append(makeImportEl('summary',plan.rows.length+' Planpositionen · '+(plan.issues.length?'Bitte prüfen':'Belegsummen bestätigt')));
       for(const subtotal of plan.sections){
@@ -1895,38 +1998,71 @@ Mit freundlichen Grüßen
       const table=makeImportEl('table');
       table.className='table';
       const header=makeImportEl('tr');
-      for(const label of ['Position','Gesamtkosten','Schlüssel','Basis','Anteil','Wohnungsbetrag','Umlage'])header.append(makeImportEl('th',label));
+      for(const label of ['Position','Gesamtkosten','Schlüssel','Basis','Anteil','Wohnungsbetrag','Umlagefähig'])header.append(makeImportEl('th',label));
       const head=makeImportEl('thead');head.append(header);table.append(head);
       const body=makeImportEl('tbody');
       for(const row of plan.rows){
        const tr=makeImportEl('tr');
        for(const value of [row.name,row.total+' €',row.sourceKey,row.base,row.part,row.share+' €'])tr.append(makeImportEl('td',value));
+       if(row.rawName)tr.firstElementChild.append(makeImportEl('br'),makeImportEl('small','Scan: '+row.rawName));
        const allocation=makeImportEl('td');
        allocation.append(makeImportEl('span',row.status));
-       if(row.section==='wohngeld'&&row.status==='Prüfen'&&onChange){
+       if(row.section==='wohngeld'&&onChange&&ocrCents(row.share)!==0){
+        const amount=ocrCents(row.share);
+        const box=makeImportEl('input');
+        box.type='checkbox';
+        box.setAttribute('aria-label','Umlagefähig: '+row.name);
+        const note=makeImportEl('span');
+        const partial=makeImportEl('details');
         const field=makeImportEl('input');
+        const label=makeImportEl('label','Umlagefähiger Betrag (€/Jahr)');
+        label.append(field);
+        partial.append(makeImportEl('summary','Teilweise umlagefähig'),label);
+        partial.addEventListener('toggle',()=>{
+         if(partial.open){field.focus();return;}
+         field.value=box.indeterminate?germanMoney(row.allocatableCents/100).replace(/\s*€$/,''):'';
+         field.setCustomValidity('');
+        });
+        const refresh=()=>{
+         const assigned=Number.isSafeInteger(row.allocatableCents);
+         box.checked=assigned?row.allocatableCents===amount:row.status==='Grundsätzlich umlagefähig';
+         box.indeterminate=assigned&&!box.checked&&row.allocatableCents!==0;
+         partial.open=box.indeterminate;
+         note.textContent=box.indeterminate?germanMoney(row.allocatableCents/100)+' umlagefähig':box.checked?'Ja':'Nein';
+         field.value=box.indeterminate?germanMoney(row.allocatableCents/100).replace(/\s*€$/,''):'';
+         field.setCustomValidity('');
+        };
+        const assign=value=>{
+         if(value===null)delete row.allocatableCents;
+         else row.allocatableCents=value;
+         refresh();updateMonthly();onChange();
+        };
+        box.addEventListener('change',()=>assign(box.checked?amount:0));
+        refresh();
         field.inputMode='decimal';
         field.setAttribute('aria-label','Jährlicher umlagefähiger Betrag für '+row.name);
-        field.placeholder='Umlagefähig pro Jahr (€)';
-        pendingFields.push({row,field});
-        if(Number.isSafeInteger(row.allocatableCents))field.value=germanMoney(row.allocatableCents/100).replace(/\s*€$/,'');
+        field.placeholder='0,00';
         field.addEventListener('input',()=>field.setCustomValidity(''));
         field.addEventListener('change',()=>{
          const amount=ocrCents(row.share),entered=field.value.trim();
-         const parsed=entered&&validReviewNumber(entered)?Math.round(parseGermanNumber(entered)*100):NaN;
+         const parsed=validReviewNumber(entered)&&!/,\d{3,}$/.test(entered)?Math.round(parseGermanNumber(entered)*100):NaN;
          if(entered&&(!Number.isSafeInteger(parsed)||parsed<Math.min(0,amount)||parsed>Math.max(0,amount))){
-          field.setCustomValidity('Bitte einen Betrag zwischen null und dem Wohnungsbetrag eingeben.');
+          field.setCustomValidity('Bitte nur den umlagefähigen Anteil zwischen 0 € und '+germanMoney(amount/100)+' mit maximal zwei Nachkommastellen eingeben.');
           field.reportValidity();return;
          }
-         if(entered)row.allocatableCents=parsed;
-         else delete row.allocatableCents;
-         updateMonthly();onChange();
+         assign(entered?parsed:null);
         });
-        allocation.replaceChildren(field);
+        allocation.replaceChildren(box,' ',note,partial);
+       }else if(row.section==='wohngeld'&&ocrCents(row.share)===0){
+        allocation.textContent=(row.status==='Grundsätzlich umlagefähig'?'Ja':'Nein')+' · Kein Anteil';
        }else if(Number.isSafeInteger(row.allocatableCents)){
         allocation.textContent=germanMoney(row.allocatableCents/100)+' umlagefähig';
-       }else if(row.status==='Prüfen'&&row.section==='wohngeld'){
-        allocation.tabIndex=-1;pendingFields.push({row,field:allocation});
+
+       }
+       if(row.review&&ocrCents(row.share)){
+        const hint=makeImportEl('details');
+        hint.append(makeImportEl('summary','Bitte prüfen'),makeImportEl('small',row.review));
+        allocation.append(hint);
        }
        tr.append(allocation);body.append(tr);
       }
@@ -2348,7 +2484,7 @@ Mit freundlichen Grüßen
     function appendOcrLogDetail(detail,audit){
      if(audit.economicPlans?.length)appendEconomicPlanPreview(detail,audit.economicPlans);
      const phase=audit.phase||'abgeschlossen';
-     const lines=[audit.fileInfo||'',phase,audit.error||'',...(audit.recognitionLog||[]).map((e,i)=>'Bild '+(i+1)+': PaddleOCR – '+e.paddle+'; Gerät: '+(e.device||'unbekannt')+'; Reihenfolge: '+(e.order||[]).join(' → ')+'; Modelle: '+JSON.stringify(e.variants||{})+'; Tesseract – '+e.tesseract+'; übernommen: '+e.selected), (audit.imported||0)+' Positionen übernommen', (audit.rejected||[]).length+' nicht zugeordnete Text-/Betragsfragmente (keine Anzahl fehlender Positionen)', (audit.conflicts||0)+' Schlüsselkonflikte','Erkannte Gesamtbeträge: '+germanMoney(audit.total||0)+' · Ihr Betrag laut Beleg: '+germanMoney(audit.share||0)].filter(Boolean);
+     const lines=[audit.fileInfo||'',phase,audit.error||'',...(audit.recognitionLog||[]).map((e,i)=>'Bild '+(i+1)+': PaddleOCR – '+e.paddle+'; Gerät: '+(e.device||'unbekannt')+'; Reihenfolge: '+(e.order||[]).join(' → ')+'; Modelle: '+JSON.stringify(e.variants||{})+'; Tesseract – '+e.tesseract+'; übernommen: '+e.selected), audit.economicPlans?.length?'Planwerte zur Vorschau · keine Übernahme als Ist-Kosten':(audit.imported||0)+' Positionen übernommen', (audit.rejected||[]).length+' nicht zugeordnete Text-/Betragsfragmente (keine Anzahl fehlender Positionen)', (audit.conflicts||0)+' Schlüsselkonflikte',audit.economicPlans?.length?'':'Erkannte Gesamtbeträge: '+germanMoney(audit.total||0)+' · Ihr Betrag laut Beleg: '+germanMoney(audit.share||0)].filter(Boolean);
      if(Number.isFinite(audit.durationMs))lines.push('Einlesedauer: '+(audit.durationMs/1000).toLocaleString('de-DE',{maximumFractionDigits:1})+' s');
      for(const e of audit.recognitionLog||[])for(const [m,q] of Object.entries(e.quality||{}))lines.push(m+': '+q.rows+' Positionen, '+q.checked+' Summen geprüft, '+(q.issues.join('; ')||'keine Auffälligkeiten'));
      for(const e of audit.recognitionLog||[])if(e.tableEvidence)lines.push('Tabellenidentifikation: '+e.tableEvidence.score+'/100 · '+e.tableEvidence.columns.join(', '));
@@ -2989,11 +3125,16 @@ Mit freundlichen Grüßen
           if(better){primary=candidate;primaryQuality=quality;report.rawPaddle=raw;report.paddleModel=variant;}
          }
          renderOcrImportAudit();
+         // On phones keep a balanced plan when only OCR confidence is low.
+         if(deviceProfile.device==='smartphone'&&quality.plan&&quality.valid&&quality.checked>0&&quality.issues.length===1&&quality.issues[0]==='Niedrige Erkennungssicherheit'){
+          report.tesseract='Plansummen bestätigt, Sichtprüfung empfohlen';report.selected=model;
+          report.planConfidenceWarning=true;return candidate;
+         }
          if(ocrReadingReady(quality)){
           if(allowEarlyPreview){report.tesseract='bei bestätigten Belegsummen übersprungen';report.selected=model;return candidate;}
           break;
          }
-        }catch(error){if(error?.ocrTimeout)throw error;failedPaddleVariants.add(variant);report.variants[variant]='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);report.paddle=report.variants[variant];renderOcrImportAudit();saveDraft(notes,'');}finally{if(!reuseWorkers||failedPaddleVariants.has(variant)||retainedPaddle!==variant){await releasePaddleEngine(variant);if(retainedPaddle===variant)retainedPaddle=null;}}
+        }catch(error){if(error?.ocrTimeout&&!primaryQuality?.valid)throw error;failedPaddleVariants.add(variant);report.variants[variant]='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);report.paddle=report.variants[variant];renderOcrImportAudit();saveDraft(notes,'');}finally{if(!reuseWorkers||failedPaddleVariants.has(variant)||retainedPaddle!==variant){await releasePaddleEngine(variant);if(retainedPaddle===variant)retainedPaddle=null;}}
         await new Promise(resolve=>setTimeout(resolve,0));
        }
        try{
@@ -3042,7 +3183,7 @@ Mit freundlichen Grüßen
         if(primaryQuality?.signature!==report.quality.tesseract.signature)report.reviewRequired=true;
         if(alternate.trim()&&alternate.trim()!==selected.trim())proposals.push({Hinweis:'Abweichende OCR-Zweitlesung: mit dem Original vergleichen.',text:alternate.slice(0,50000)});
         return selected;
-       }catch(error){if(worker){const current=worker;worker=null;await ocrDeadline(current.terminate(),5000,'OCR Beenden').catch(()=>{});}if(error?.ocrTimeout)throw error;report.tesseract='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);renderOcrImportAudit();if(primary){report.selected='PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny');return primary;}throw error;}
+       }catch(error){if(worker){const current=worker;worker=null;await ocrDeadline(current.terminate(),5000,'OCR Beenden').catch(()=>{});}if(error?.ocrTimeout&&!primaryQuality?.valid)throw error;report.tesseract='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);renderOcrImportAudit();if(primary){report.selected='PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny');return primary;}throw error;}
        }finally{if(ownedCanvas){image.width=0;image.height=0;}if(worker&&!reuseWorkers){const current=worker;worker=null;await ocrDeadline(current.terminate(),5000,'OCR Beenden');}}
       };
       const endpoint = window.nicWegImportEndpoint;
@@ -3115,6 +3256,9 @@ Mit freundlichen Grüßen
       const planDocuments=sourceDocuments.filter(isIndividualEconomicPlan);
       if(planDocuments.length){
        const economicPlans=planDocuments.map(readIndividualEconomicPlan);
+       if(recognitionLog.some(report=>report.planConfidenceWarning)){
+        for(const plan of economicPlans)plan.issues.push('Summen bestätigt. Einzelne Angaben sind unsicher. Bitte mit dem Original vergleichen.');
+       }
        if(recognitionLog.some(report=>report.reviewRequired&&Object.values(report.quality).some(quality=>quality.plan))){
         for(const plan of economicPlans)plan.issues.push('OCR-Lesungen weichen voneinander ab. Bitte mit dem Original vergleichen.');
        }
@@ -4125,7 +4269,7 @@ ${form.elements.fromName.value}`;
        const line=(text,weight=font,size=11)=>{
         // Standard PDF fonts have a limited glyph set; the original documents retain their own fonts.
         let encoded='';
-        for(const letter of String(text)){try{weight.encodeText(letter);encoded+=letter;}catch{encoded+='?';}}
+        for(const letter of String(text).replace(/CO₂/g,'CO2')){try{weight.encodeText(letter);encoded+=letter;}catch{encoded+='?';}}
         while(encoded.length&&weight.widthOfTextAtSize(encoded,size)>483)encoded=encoded.slice(0,-1);
         cover.drawText(encoded,{x:56,y,size,font:weight});y-=size+12;
        };
@@ -8178,7 +8322,7 @@ ${form.elements.fromName.value}`;
       if(reportFooter)reportFooter(page);
      }
      function wrap(text, size, face, width) {
-      const supported = Array.from(String(text).replace(/\r\n?/g, '\n'), char => {
+      const supported = Array.from(String(text).replace(/CO₂/g,'CO2').replace(/\r\n?/g, '\n'), char => {
        if (char === '\n') return char;
        try { face.encodeText(char); return char; } catch { return '?'; }
       }).join('');
@@ -8395,7 +8539,7 @@ ${form.elements.fromName.value}`;
       const measure = items => items.reduce((sum, item) => sum + item.width, 0);
       function run(text, style) {
        const face = faces[style.family + (style.bold ? 'Bold' : '') + (style.italic ? 'Italic' : '')];
-       const value = Array.from(text, char => {
+       const value = Array.from(String(text).replace(/CO₂/g,'CO2'), char => {
         try { face.encodeText(char); return char; } catch { return '?'; }
        }).join('');
        return {...style, face, value, width:face.widthOfTextAtSize(value, style.size)};
@@ -8952,14 +9096,14 @@ ${form.elements.fromName.value}`;
       .foot-actions .editor-delete{margin-inline-end:auto}
       .foot-actions .editor-delete[hidden]{display:none}
       #einheiten .record-edit-cell{text-align:right;width:36px;padding-inline:0;vertical-align:middle}
-      button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)){transition:filter .14s ease,box-shadow .14s ease,transform .12s ease}
-      button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.wizard-step)):not(:where(.open-object,.settings-logo-remove,.letter-logo-remove,#closePreview,.letter-preview-dialog .entry-heading > button)):enabled:hover{filter:brightness(.94);box-shadow:0 5px 12px rgba(15,23,42,.16)}
-      button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)):enabled:active{transform:translateY(2px);filter:brightness(.88);box-shadow:0 1px 2px rgba(15,23,42,.16)}
+      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)){transition:filter .14s ease,box-shadow .14s ease,transform .12s ease}
+      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.wizard-step)):not(:where(.open-object,.settings-logo-remove,.letter-logo-remove,#closePreview,.letter-preview-dialog .entry-heading > button)):enabled:hover{filter:brightness(.94);box-shadow:0 5px 12px rgba(15,23,42,.16)}
+      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)):enabled:active{transform:translateY(2px);filter:brightness(.88);box-shadow:0 1px 2px rgba(15,23,42,.16)}
       :where(button,select,input,textarea,a,summary,[tabindex]):focus-visible{outline:2px solid var(--nic-green);outline-offset:2px}
       :is(.tab,.contact-edit,.settlement-exit-button,.back-step,.add-rent-period):is(:hover,:focus-visible){color:var(--nic-green)}
       .btn:not(.primary,.settlement-highlight):enabled:hover{background-color:var(--nic-settlement-surface)}
       #abrechnung [data-panel="0"] .actions > .btn:not(.settlement-highlight):enabled:hover:not(:active){filter:none}
-      @media(prefers-reduced-motion:reduce){button{transition:none}button:not(:is(.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)):enabled:active{transform:none}}
+      @media(prefers-reduced-motion:reduce){button{transition:none}button:not(:is(.economic-plan-pending,.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)):enabled:active{transform:none}}
     `;
     root.innerHTML = markup;
     root.prepend(style);
@@ -10645,6 +10789,40 @@ ${form.elements.fromName.value}`;
       }
       #einheiten > .summary{grid-template-columns:repeat(3,minmax(0,1fr))}
       #einheiten > .summary .metric{min-width:0;overflow-wrap:anywhere;hyphens:auto}
+      /* 57.5% of the width after the 18px gap, plus 20px for the overview. */
+      @media(min-width:851px){
+       #einheiten > .grid.two{grid-template-columns:calc(57.5% + 9.65px) minmax(0,1fr)}
+       #einheiten .unit-overview-card td:nth-child(5){hyphens:none;overflow-wrap:anywhere}
+      }
+      .shell.reading-hausgeld > .page,.hausgeld-guide[hidden]{display:none!important}
+      .hausgeld-link{color:var(--nic-green-bg,#075c55);text-decoration:underline;text-underline-offset:.18em;cursor:pointer}
+      .hausgeld-link:hover{text-decoration-thickness:2px}
+      .hausgeld-guide{box-sizing:border-box;width:100%;min-width:0;padding:24px 8px;line-height:1.55;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:anywhere}
+      .hausgeld-title{display:flex;align-items:baseline;justify-content:space-between;gap:12px 24px;margin-bottom:20px}
+      .hausgeld-title a{white-space:nowrap;font-weight:650}
+      .hausgeld-title h1{margin:0;font-size:var(--nic-h1-font-size,28px);line-height:1.25}
+      .hausgeld-guide article.card{padding:clamp(16px,2.4vw,32px);width:100%;box-sizing:border-box}
+      .hausgeld-guide article h2,.hausgeld-guide article h3{line-height:1.35;margin:26px 0 12px}
+      .hausgeld-guide article h2:first-child,.hausgeld-guide article h3:first-child{margin-top:0}
+      .hausgeld-guide article p{margin:0 0 14px}
+      .hausgeld-guide article :last-child{margin-bottom:0}
+      .hausgeld-guide ul{padding-inline-start:1.3em;margin:10px 0}
+      .hausgeld-guide li{margin-block:6px}
+      .hausgeld-guide article a{color:#075c55;text-decoration:underline}
+      .hausgeld-guide .nic-content-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 32px;margin-block:24px}
+      .hausgeld-guide .nic-content-columns-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+      .hausgeld-example{background:var(--nic-settlement-surface);padding:18px;border-radius:12px;margin:22px 0}
+      .hausgeld-guide details{width:100%;border-bottom:1px solid #d5dfda}
+      .hausgeld-guide summary{display:list-item;cursor:pointer;padding:14px 0;font-weight:650;white-space:normal}
+      .hausgeld-guide img{max-width:100%;height:auto}
+      @media(max-width:700px),(orientation:portrait) and (max-width:900px){
+       .hausgeld-guide{padding:16px 0}
+       .hausgeld-title{flex-direction:column-reverse;gap:12px;padding-inline:4px}
+       .hausgeld-title a{align-self:flex-end}
+       .hausgeld-guide .nic-content-columns{grid-template-columns:minmax(0,1fr)}
+       .hausgeld-guide article.card{padding:16px 12px}
+       .hausgeld-guide select,.hausgeld-guide summary{box-sizing:border-box;width:100%;max-width:100%}
+      }
       .unit-overview-column{display:grid;min-width:0;gap:12px}
       .unit-overview-column > .object-switcher{margin:0;min-width:0}
       .unit-overview-column #unitObjectSelect{display:none}
@@ -10780,7 +10958,13 @@ ${form.elements.fromName.value}`;
        .economic-plan-monthly > :nth-child(n+3){border-inline-start:1px solid var(--nic-border,#d5e0eb)}
       }
       .economic-plan-total{font-weight:700}
-      .economic-plan-pending{font:inherit;color:inherit;background:transparent;border:0;padding:0;min-height:44px;text-decoration:underline;cursor:pointer}
+      .economic-plan-preview button.economic-plan-pending{appearance:none;box-shadow:none!important;background:transparent!important;filter:none!important;transform:none!important;border:none!important;color:inherit!important;transition:none!important;text-underline-offset:.18em}
+      .economic-plan-preview button.economic-plan-pending:hover{text-decoration-thickness:2px}
+      .economic-plan-preview button.economic-plan-pending:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+      .economic-plan-preview td details{margin-block:6px}
+      .economic-plan-preview td details label{display:grid;gap:6px;margin-block-start:10px}
+      .economic-plan-preview td details input{min-width:9em;text-align:right;font-variant-numeric:tabular-nums}
+      .economic-plan-preview button.economic-plan-pending{font:inherit;color:inherit;background:transparent;border:0;padding:0;min-height:44px;text-decoration:underline;cursor:pointer}
       #uploadSelection{margin:0 0 16px;font-size:var(--nic-body-font-size,16px);line-height:1.5;height:3em;box-sizing:content-box;overflow-y:auto;overflow-wrap:anywhere;align-self:start;scrollbar-width:thin}
       #uploadSelection:empty{display:block}
       #tenantDetails{margin-block-start:16px}
