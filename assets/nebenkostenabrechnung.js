@@ -1739,12 +1739,72 @@ Mit freundlichen Grüßen
     function ocrReadingReady(quality){
      return quality?.valid&&quality.checked>0&&!quality.issues.length;
     }
-    function appendEconomicPlanPreview(container,plans){
+    function economicPlanMonthlyTotals(plan){
+     const annual={allocatable:0,owner:0,pending:0};
+     let pendingRows=0;
+     for(const row of plan.rows){
+      if(row.section!=='wohngeld')continue;
+      const amount=ocrCents(row.share);
+      if(amount===null)continue;
+      if(Number.isSafeInteger(row.allocatableCents)){
+       annual.allocatable+=row.allocatableCents;annual.owner+=amount-row.allocatableCents;
+      }else if(row.status==='Grundsätzlich umlagefähig')annual.allocatable+=amount;
+      else if(row.status==='Nicht umlagefähig')annual.owner+=amount;
+      else {annual.pending+=amount;pendingRows++;}
+     }
+     const reference=plan.sections.find(sum=>sum.section==='wohngeld');
+     const recognized=annual.allocatable+annual.owner+annual.pending;
+     const reported=reference?.expected[1]??null;
+     const difference=reported===null?null:reported-recognized;
+     const month=cents=>Math.sign(cents)*Math.round(Math.abs(cents)/12);
+     const monthly={allocatable:month(annual.allocatable),owner:month(annual.owner),pending:month(annual.pending)};
+     // Put the rounding cent in the largest component so zero amounts stay zero.
+     const largest=Object.keys(annual).reduce((a,b)=>Math.abs(annual[b])>Math.abs(annual[a])?b:a);
+     monthly[largest]+=month(recognized)-monthly.allocatable-monthly.owner-monthly.pending;
+     return {...monthly,wohngeld:reported===null?null:month(reported),pendingRows,difference,confirmed:reference?.confirmed===true};
+    }
+    function appendPlanMonthlyOverview(container,plan,openPending){
+     const overview=makeImportEl('dl');
+     overview.className='economic-plan-monthly';
+     const comparison=makeImportEl('p');
+     comparison.setAttribute('role','status');
+     container.append(makeImportEl('h4','Monatliche Planwerte der Wohnung'),overview,comparison);
+     const labels={wohngeld:'Wohngeld laut Beleg',allocatable:'Grundsätzlich umlagefähig',owner:'Nicht umlagefähig',pending:'Noch zu prüfen'};
+     const update=()=>{
+      const values=economicPlanMonthlyTotals(plan);
+      overview.replaceChildren();
+      for(const [key,label] of Object.entries(labels)){
+       if(key==='pending'&&!values.pendingRows)continue;
+       const term=makeImportEl('dt');
+       if(key==='pending'){
+        const button=makeImportEl('button',label);
+        button.type='button';button.className='economic-plan-pending';
+        button.addEventListener('click',openPending);
+        term.append(button);
+       }else term.textContent=label;
+       const amount=makeImportEl('dd',values[key]===null?'Offen':germanMoney(values[key]/100));
+       if(key==='wohngeld'){term.className='economic-plan-total';amount.className='economic-plan-total';}
+       overview.append(term,amount);
+      }
+      comparison.textContent=values.difference===null?'Die Wohngeldsumme fehlt im erkannten Beleg.':
+       values.difference?'Abweichung zur jährlichen Wohngeldsumme · '+germanMoney(Math.abs(values.difference)/100):
+       values.confirmed?'Belegsumme stimmt.':'Wohnungsbetrag stimmt. Bitte die WEG-Gesamtsumme prüfen.';
+      if(values.pendingRows)comparison.textContent+=' Das Wohngeld enthält die noch offenen Positionen.';
+     };
+     update();
+     return update;
+    }
+    function appendEconomicPlanPreview(container,plans,onChange){
      container.append(makeImportEl('h3','Einzelwirtschaftsplan – Planwerte'),makeImportEl('p','Die Beträge dienen der Planung. Die mögliche Umlage hängt auch vom Mietvertrag ab. Für die Mieterabrechnung gelten die tatsächlichen Kosten.'));
      for(const plan of plans){
       if(plan.issues.length)container.append(makeImportEl('p',plan.issues.join(' · ')));
       const details=makeImportEl('details');
-      details.open=true;
+      details.open=false;
+      const pendingFields=[];
+      const updateMonthly=appendPlanMonthlyOverview(container,plan,()=>{
+       details.open=true;
+       pendingFields.find(({row})=>!Number.isSafeInteger(row.allocatableCents))?.field.focus();
+      });
       details.append(makeImportEl('summary',plan.rows.length+' Planpositionen · '+(plan.issues.length?'Bitte prüfen':'Belegsummen bestätigt')));
       for(const subtotal of plan.sections){
        const label=subtotal.section==='ruecklage'?'Rücklage':'Wohngeld';
@@ -1760,8 +1820,35 @@ Mit freundlichen Grüßen
       const body=makeImportEl('tbody');
       for(const row of plan.rows){
        const tr=makeImportEl('tr');
-       for(const value of [row.name,row.total+' €',row.sourceKey,row.base,row.part,row.share+' €',row.status])tr.append(makeImportEl('td',value));
-       body.append(tr);
+       for(const value of [row.name,row.total+' €',row.sourceKey,row.base,row.part,row.share+' €'])tr.append(makeImportEl('td',value));
+       const allocation=makeImportEl('td');
+       allocation.append(makeImportEl('span',row.status));
+       if(row.section==='wohngeld'&&row.status==='Prüfen'&&onChange){
+        const field=makeImportEl('input');
+        field.inputMode='decimal';
+        field.setAttribute('aria-label','Jährlicher umlagefähiger Betrag für '+row.name);
+        field.placeholder='Umlagefähig pro Jahr (€)';
+        pendingFields.push({row,field});
+        if(Number.isSafeInteger(row.allocatableCents))field.value=germanMoney(row.allocatableCents/100).replace(/\s*€$/,'');
+        field.addEventListener('input',()=>field.setCustomValidity(''));
+        field.addEventListener('change',()=>{
+         const amount=ocrCents(row.share),entered=field.value.trim();
+         const parsed=entered&&validReviewNumber(entered)?Math.round(parseGermanNumber(entered)*100):NaN;
+         if(entered&&(!Number.isSafeInteger(parsed)||parsed<Math.min(0,amount)||parsed>Math.max(0,amount))){
+          field.setCustomValidity('Bitte einen Betrag zwischen null und dem Wohnungsbetrag eingeben.');
+          field.reportValidity();return;
+         }
+         if(entered)row.allocatableCents=parsed;
+         else delete row.allocatableCents;
+         updateMonthly();onChange();
+        });
+        allocation.replaceChildren(field);
+       }else if(Number.isSafeInteger(row.allocatableCents)){
+        allocation.textContent=germanMoney(row.allocatableCents/100)+' umlagefähig';
+       }else if(row.status==='Prüfen'&&row.section==='wohngeld'){
+        allocation.tabIndex=-1;pendingFields.push({row,field:allocation});
+       }
+       tr.append(allocation);body.append(tr);
       }
       table.append(body);wrapper.append(table);details.append(wrapper);container.append(details);
      }
@@ -2953,7 +3040,7 @@ Mit freundlichen Grüßen
        const rejected=economicPlans.flatMap(plan=>plan.rejected);
        const recognized=economicPlans.reduce((count,plan)=>count+plan.rows.length,0);
        importPanel.hidden=false;
-       appendEconomicPlanPreview(importPanel,economicPlans);
+       appendEconomicPlanPreview(importPanel,economicPlans,()=>{renderOcrImportAudit();saveDraft(notes,'');});
        importStatus.textContent='Einzelwirtschaftsplan erkannt. '+recognized+' Planpositionen in der Vorschau.';
        if(planDocuments.length!==sourceDocuments.length)importStatus.textContent+=' Bitte lade die übrigen Abrechnungsdateien einzeln hoch.';
        ocrImportAudit={phase:'Einzelwirtschaftsplan – Planwerte',fileInfo,rawText,recognitionLog,economicPlans,recognized,imported:0,rejected,durationMs:Math.round(performance.now()-startedAt)};
@@ -10536,6 +10623,10 @@ ${form.elements.fromName.value}`;
       #abrechnung :is(.billing-group > summary,.position-section-toggle){font-family:var(--nic-body-font-family,var(--nic-font));font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.5;color:var(--nic-ink)}
       #abrechnung .position-table .group-row td{font-weight:700;color:var(--nic-ink)}
       #abrechnung .position-table thead th{text-align:left}
+      .economic-plan-monthly{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:6px 12px;max-width:36rem;margin:0}
+      .economic-plan-monthly dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+      .economic-plan-total{font-weight:700}
+      .economic-plan-pending{font:inherit;color:inherit;background:transparent;border:0;padding:0;min-height:44px;text-decoration:underline;cursor:pointer}
       #uploadSelection{margin:0 0 16px;font-size:var(--nic-body-font-size,16px);line-height:1.5;height:3em;box-sizing:content-box;overflow-y:auto;overflow-wrap:anywhere;align-self:start;scrollbar-width:thin}
       #uploadSelection:empty{display:block}
       #tenantDetails{margin-block-start:16px}

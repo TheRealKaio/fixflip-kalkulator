@@ -17,7 +17,7 @@ const api = vm.runInNewContext([
  section('    function normalizedLabel(', '    function pdfTextLines('),
  section('    function assessOcrText(', '    // Cross-check account/name'),
  section('    function ocrRowIdentity(', '    function recoverVerifiedSectionRows('),
- '({extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady})'
+ '({extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady,economicPlanMonthlyTotals})'
 ].join('\n'));
 function run() {
  const {extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic} = api;
@@ -86,6 +86,15 @@ function verifyEconomicPlan(){
  assert.equal(plan.rows[1].sourceKey,'MEA Hs. 7');
  assert.equal(plan.rows[5].part,'10,00');
  assert.equal(plan.checked,2);
+ const totals=()=>JSON.parse(JSON.stringify(api.economicPlanMonthlyTotals(plan)));
+ assert.deepEqual(totals(),{allocatable:542,owner:83,pending:83,wohngeld:708,pendingRows:2,difference:0,confirmed:true});
+ plan.rows[1].allocatableCents=0;
+ plan.rows[3].allocatableCents=600;
+ const assigned=totals();
+ assert.equal(assigned.pendingRows,0);
+ assert.equal(assigned.allocatable+assigned.owner,assigned.wohngeld);
+ assert.equal(assigned.wohngeld,708);
+
  assert.equal(api.extractRows(document).length,0,'Planwerte dürfen nicht als Ist-Kosten importiert werden');
  assert.ok(api.ocrReadingReady(api.assessOcrText(document)));
  assert.ok(!api.ocrReadingReady(api.assessOcrText(document.replace('950,00 € 85,00','950,00 € 80,00'))));
