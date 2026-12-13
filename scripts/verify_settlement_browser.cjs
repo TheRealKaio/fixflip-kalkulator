@@ -298,6 +298,7 @@ await chooseSection(areaMenu,'einheiten');
 assert.equal(await unitMenu.isVisible(), true);
 assert.equal(await nativeUnitSelect.isVisible(), false);
 assert.equal(await page.locator('#einheiten > .summary .metric').count(),3);
+assert.equal(await page.locator('#vacantCount').textContent(),'1','One unit has a gap between its stored leases');
 const workspaceURL=page.url();
 await page.evaluate(()=>{
  const url=new URL(location.href);

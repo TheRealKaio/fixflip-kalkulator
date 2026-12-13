@@ -33,6 +33,8 @@ jobs:
         run: |
           python -m unittest discover -s scripts -p 'test_strato_*.py'
           python -m py_compile scripts/strato_backend_full.py
+      - name: Verify OCR reconciliation and economic plans
+        run: node scripts/test_weg_ocr_reconciliation.cjs
       - name: Verify actual browser JPEG recognition (PaddleOCR and landing picker)
         run: NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_real_ocr_browser.cjs
       - name: Prepare isolated project preview
