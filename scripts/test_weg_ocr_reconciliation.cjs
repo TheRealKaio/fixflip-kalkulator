@@ -94,16 +94,25 @@ function verifyEconomicPlan(){
  }
  const cable=api.readIndividualEconomicPlan(document.replace('Gartenpflege','Kabelfemsehen')).rows[0];
  assert.equal(cable.name,'Kabelfernsehen');
- assert.equal(cable.status,'Prüfen');
+ assert.equal(cable.status,'Nicht umlagefähig');
+ for(const name of ['Winterdienst','Strom Haus 7','Wartung Rauchmelder','Rauchwarnmelderwartung','Dachrinnenreinigung','Objektbetreuung/Winterdienst','Grundsteuer','Hauswart']){
+  const row=api.readIndividualEconomicPlan(document.replace('Gartenpflege',name)).rows[0];
+  assert.equal(row.status,'Grundsätzlich umlagefähig',name);
+  if(name!=='Winterdienst'&&name!=='Grundsteuer')assert.ok(row.review,name);
+ }
+ for(const name of ['Miete Rauchwarnmelder','Rauchmeldermiete','Breitbandkabelgebühren','Sonstige Kosten','Sonstige Betriebskosten','Unbekannt']){
+  const row=api.readIndividualEconomicPlan(document.replace('Gartenpflege',name)).rows[0];
+  assert.equal(row.status,'Nicht umlagefähig',name);
+ }
  assert.deepEqual(plan.rows.map(row=>row.share),['10,00','0,00','10,00','10,00','55,00','10,00']);
  assert.deepEqual(plan.rows.map(row=>row.status),[
-  'Grundsätzlich umlagefähig','Prüfen','Nicht umlagefähig','Prüfen','Grundsätzlich umlagefähig','Rücklage'
+  'Grundsätzlich umlagefähig','Grundsätzlich umlagefähig','Nicht umlagefähig','Grundsätzlich umlagefähig','Grundsätzlich umlagefähig','Rücklage'
  ]);
  assert.equal(plan.rows[1].sourceKey,'MEA Hs. 7');
  assert.equal(plan.rows[5].part,'10,00');
  assert.equal(plan.checked,2);
  const totals=()=>JSON.parse(JSON.stringify(api.economicPlanMonthlyTotals(plan)));
- assert.deepEqual(totals(),{allocatable:542,owner:166,pending:83,wohngeld:708,hasReserve:true,reserveMonthly:83,totalMonthly:791,pendingRows:1,difference:0,confirmed:true});
+ assert.deepEqual(totals(),{allocatable:625,owner:166,pending:0,wohngeld:708,hasReserve:true,reserveMonthly:83,totalMonthly:791,pendingRows:0,difference:0,confirmed:true});
  plan.rows[1].allocatableCents=0;
  plan.rows[3].allocatableCents=600;
  const assigned=totals();

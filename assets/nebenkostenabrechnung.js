@@ -1744,12 +1744,32 @@ Mit freundlichen Grüßen
     function isIndividualEconomicPlan(text){
      return text.split(/\r?\n/).slice(0,30).some(line=>/^einzelwirtschaftsplan(?:20\d{2})?$/.test(normalizedLabel(line)));
     }
-    function planCostStatus(name,section){
-     if(section==='ruecklage')return 'Rücklage';
-     const label=normalizedLabel(name);
-     if(/^(?:verwaltergebuhr|verwaltungskosten|bankspesen|kontofuhrungsgebuhr|reparaturen|instandsetzung|instandhaltung|mieterauch(?:warn)?melder|vermogensschaden)/.test(label))return 'Nicht umlagefähig';
-     if(/^(?:mullgebuhr|regenwasser|treppenhausreinigung|gartenpflege|gebaudevers|haftpflichtversicherung|heizenergie|allgemeinstrom|hausbeleuchtung)/.test(label))return 'Grundsätzlich umlagefähig';
-     return 'Prüfen';
+    // Plan suggestions only. Explicit exceptions take precedence over the shared catalog.
+    function planCostSuggestion(name,section){
+     if(section==='ruecklage')return {status:'Rücklage'};
+     const key=normalizedLabel(name);
+     const yes='Grundsätzlich umlagefähig',no='Nicht umlagefähig';
+     if(/^(?:kabelfernsehen|breitbandkabel|kabelanschluss|kabelgebuhr|kabeltv)/.test(key))
+      return {status:no,review:'§ 2 Nr. 15 BetrKV · Kabelgebühren und Abrechnungszeitraum prüfen. Seit Juli 2024 sind übliche Kabelentgelte ausgeschlossen.'};
+     if(/(?:miete|anmietung|leasing|anschaffung|kauf).*rauch(?:warn)?melder|rauch(?:warn)?melder.*(?:miete|leasing|kauf|anschaffung)/.test(key))return {status:no};
+     if(/^(?:verwaltergebuhr|verwaltungskosten|bankspesen|kontofuhrungsgebuhr|reparaturen|instandsetzung|instandhaltung|vermogensschaden|co2gutschriftvermieteranteil)/.test(key))return {status:no};
+     if(/^(?:stromhaus|stromhs|hausstrom|allgemeinstrom)\d*[a-z]?$/.test(key))
+      return {status:yes,review:'§ 2 Nr. 11 BetrKV · Prüfen, ob der Strom für Gemeinschaftsbeleuchtung verwendet wird.'};
+     if(/^(?:objektbetreuungwinterdienst|winterdienstobjektbetreuung|hausmeisterwinterdienst|hausmeister|objektbetreuung|hauswart|hausmeisterdienst|hausmeisterkosten|hauswartkosten|hauswartservice)$/.test(key))
+      return {status:yes,review:'§ 2 Nr. 8 und 14 BetrKV · Verwaltung und Reparaturen herausrechnen. Bei gemischten Kosten nur den umlagefähigen Teilbetrag eintragen.'};
+     if(/^dachrinnenreinigung/.test(key))
+      return {status:yes,review:'§ 2 Nr. 17 BetrKV · Regelmäßige Reinigung und ausdrückliche Vereinbarung im Mietvertrag prüfen.'};
+     if(/^(?:(?:wartung|prufung)(?:der)?rauch(?:warn)?melder|rauch(?:warn)?melder(?:wartung|service|prufung))$/.test(key))
+      return {status:yes,review:'§ 2 Nr. 17 BetrKV · Regelmäßige Wartung und Vereinbarung im Mietvertrag prüfen.'};
+     if(!/^(?:sonstige|diverse|verschiedene)/.test(key)){
+      for(const category of ['nicht_umlagefaehig','umlagefaehig']){
+       const positions=standardSections.find(group=>group.id===category)?.positions||[];
+       if(positions.some(position=>normalizedLabel(position)===key)||Object.hasOwn(wegAliases[category],key))
+        return {status:category==='umlagefaehig'?yes:no};
+      }
+      if(/^(?:mullgebuhr|regenwasser|treppenhausreinigung|gartenpflege|gebaudevers|haftpflichtversicherung|heizenergie|hausbeleuchtung|winterdienst|schneeraumung|streudienst)/.test(key))return {status:yes};
+     }
+     return {status:no,review:'§§ 1 und 2 BetrKV · Leistungsinhalt im Beleg prüfen. Bis zur Klärung dem Eigentümer zugeordnet.'};
     }
     function planPositionLabel(raw){
      // Only repair known whole-label OCR substitutions. Preserve ambiguous labels.
@@ -1788,7 +1808,7 @@ Mit freundlichen Grüßen
       if(match){
        const [,rawName,total,sourceKey,base,part,share]=match;
        const name=section==='wohngeld'?planPositionLabel(rawName):rawName;
-       rows.push({section,name,...(name!==rawName?{rawName}:{}),total,sourceKey,base,part:part.trim(),share,status:planCostStatus(name,section)});
+       rows.push({section,name,...(name!==rawName?{rawName}:{}),total,sourceKey,base,part:part.trim(),share,...planCostSuggestion(name,section)});
       }else if(line)rejected.push(line);
      }
      const checked=sections.length;
@@ -1853,14 +1873,14 @@ Mit freundlichen Grüßen
        values.difference?'Abweichung zur jährlichen Wohngeldsumme · '+germanMoney(Math.abs(values.difference)/100):
        values.confirmed?'Belegsumme stimmt.':'Wohnungsbetrag stimmt. Bitte die WEG-Gesamtsumme prüfen.';
       if(values.hasReserve&&values.reserveMonthly===null)comparison.textContent+=' Die Rücklagensumme ist noch offen.';
-      if(values.pendingRows){
+      const reviewRows=plan.rows.filter(row=>row.review&&ocrCents(row.share)&&!Number.isSafeInteger(row.allocatableCents));
+      if(reviewRows.length){
        const button=makeImportEl('button','Noch zu prüfen');
        button.type='button';button.className='economic-plan-pending';
        const list=makeImportEl('ul');
        list.hidden=true;
-       for(const row of plan.rows){
-        if(row.section!=='wohngeld'||row.status!=='Prüfen'||Number.isSafeInteger(row.allocatableCents)||!ocrCents(row.share))continue;
-        list.append(makeImportEl('li',row.name+' · '+row.share+' €/Jahr'));
+       for(const row of reviewRows){
+        list.append(makeImportEl('li',row.name+' · '+row.share+' €/Jahr · '+row.review));
        }
        button.setAttribute('aria-expanded','false');
        button.addEventListener('click',()=>{
@@ -1869,7 +1889,7 @@ Mit freundlichen Grüßen
         button.textContent=list.hidden?'Noch zu prüfen':'Liste schließen';
         if(!list.hidden)openPending();
        });
-       comparison.append(' Offener Anteil im Gesamtwohngeld: '+germanMoney(values.pending/100)+' monatlich · ',button,list);
+       comparison.append(' '+reviewRows.length+' Vorschläge zur Prüfung · ',button,list);
       }
      };
      update();
@@ -1883,7 +1903,18 @@ Mit freundlichen Grüßen
       container.append(preview);
       container=preview;
      }
-     container.append(makeImportEl('h3','Einzelwirtschaftsplan – Planwerte'),makeImportEl('p','Die Beträge dienen der Planung. Die mögliche Umlage hängt auch vom Mietvertrag ab. Für die Mieterabrechnung gelten die tatsächlichen Kosten.'));
+     container.append(makeImportEl('h3','Einzelwirtschaftsplan – Planwerte'),makeImportEl('p','Die Beträge dienen der Planung. Alle Zuordnungen sind Vorschläge. Bitte prüfe sie anhand von Mietvertrag und Leistungsumfang. Auch markierte Prüffälle sind bereits in den Monatswerten enthalten. Für die Mieterabrechnung gelten die tatsächlichen Kosten.'));
+     if(onChange){
+      const sources=makeImportEl('details');
+      sources.append(makeImportEl('summary','Rechtsgrundlagen der Vorschläge'));
+      for(const [title,path] of [['§ 1 BetrKV – Definition und Ausschlüsse','betrkv/__1'],['§ 2 BetrKV – Betriebskostenkatalog','betrkv/__2'],['§ 556 BGB – Vereinbarung im Mietvertrag','bgb/__556']]){
+       const link=makeImportEl('a',title);
+       link.href='https://www.gesetze-im-internet.de/'+path+'.html';
+       link.target='_blank';link.rel='noopener noreferrer';
+       const line=makeImportEl('p');line.append(link);sources.append(line);
+      }
+      container.append(sources);
+     }
      for(const plan of plans){
       if(plan.issues.length)container.append(makeImportEl('p',plan.issues.join(' · ')));
       const details=makeImportEl('details');
@@ -1917,9 +1948,6 @@ Mit freundlichen Grüßen
         box.type='checkbox';
         box.setAttribute('aria-label','Umlagefähig: '+row.name);
         const note=makeImportEl('span');
-        const no=makeImportEl('button','Nicht umlagefähig');
-        no.type='button';no.className='economic-plan-pending';
-        no.setAttribute('aria-label',row.name+' als nicht umlagefähig bestätigen');
         const partial=makeImportEl('details');
         const field=makeImportEl('input');
         const label=makeImportEl('label','Umlagefähiger Betrag (€/Jahr)');
@@ -1932,12 +1960,10 @@ Mit freundlichen Grüßen
         });
         const refresh=()=>{
          const assigned=Number.isSafeInteger(row.allocatableCents);
-         const pending=!assigned&&row.status==='Prüfen';
          box.checked=assigned?row.allocatableCents===amount:row.status==='Grundsätzlich umlagefähig';
          box.indeterminate=assigned&&!box.checked&&row.allocatableCents!==0;
          partial.open=box.indeterminate;
-         no.hidden=!pending;
-         note.textContent=pending?'Noch zu prüfen':box.indeterminate?germanMoney(row.allocatableCents/100)+' umlagefähig':box.checked?'Ja':'Nein';
+         note.textContent=box.indeterminate?germanMoney(row.allocatableCents/100)+' umlagefähig':box.checked?'Ja':'Nein';
          field.value=box.indeterminate?germanMoney(row.allocatableCents/100).replace(/\s*€$/,''):'';
          field.setCustomValidity('');
         };
@@ -1947,7 +1973,6 @@ Mit freundlichen Grüßen
          refresh();updateMonthly();onChange();
         };
         box.addEventListener('change',()=>assign(box.checked?amount:0));
-        no.addEventListener('click',()=>assign(0));
         refresh();
         field.inputMode='decimal';
         field.setAttribute('aria-label','Jährlicher umlagefähiger Betrag für '+row.name);
@@ -1962,12 +1987,17 @@ Mit freundlichen Grüßen
          }
          assign(entered?parsed:null);
         });
-        allocation.replaceChildren(box,' ',note,no,partial);
+        allocation.replaceChildren(box,' ',note,partial);
        }else if(row.section==='wohngeld'&&ocrCents(row.share)===0){
-        allocation.textContent='Kein Anteil';
+        allocation.textContent=(row.status==='Grundsätzlich umlagefähig'?'Ja':'Nein')+' · Kein Anteil';
        }else if(Number.isSafeInteger(row.allocatableCents)){
         allocation.textContent=germanMoney(row.allocatableCents/100)+' umlagefähig';
 
+       }
+       if(row.review&&ocrCents(row.share)){
+        const hint=makeImportEl('details');
+        hint.append(makeImportEl('summary','Bitte prüfen'),makeImportEl('small',row.review));
+        allocation.append(hint);
        }
        tr.append(allocation);body.append(tr);
       }
