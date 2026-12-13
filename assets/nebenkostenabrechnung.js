@@ -1686,6 +1686,86 @@ Mit freundlichen Grüßen
      if(/^(?:umbuchungen|umbuchungzwischen|umbuchungenzwischen|finanzkonten|geldbewegungen|kontenentwicklung|vermogensbericht|vermogensaufstellung|gesamtjahresabrechnung|jahresgesamtabrechnung|gesamtabrechnung|einzelwirtschaftsplan|wirtschaftsplan|kontenblatt|kontoauszug|entwicklungder(?:erhaltungs|instandhaltungs)rucklage|einnahmenausgabenrechnung)/.test(heading))return true;
      return false;
     }
+    function isIndividualEconomicPlan(text){
+     return text.split(/\r?\n/).slice(0,30).some(line=>/^einzelwirtschaftsplan(?:20\d{2})?$/.test(normalizedLabel(line)));
+    }
+    function planCostStatus(name,section){
+     if(section==='ruecklage')return 'Rücklage';
+     const label=normalizedLabel(name);
+     if(/^(?:verwaltergebuhr|verwaltungskosten|bankspesen|kontofuhrungsgebuhr|reparaturen|instandsetzung|instandhaltung|mieterauch(?:warn)?melder|vermogensschaden)/.test(label))return 'Nicht umlagefähig';
+     if(/^(?:mullgebuhr|regenwasser|treppenhausreinigung|gartenpflege|gebaudevers|haftpflichtversicherung|heizenergie|allgemeinstrom|hausbeleuchtung)/.test(label))return 'Grundsätzlich umlagefähig';
+     return 'Prüfen';
+    }
+    function readIndividualEconomicPlan(text){
+     const rows=[],rejected=[],sections=[];
+     const amount=String.raw`[-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}`;
+     const quantity=String.raw`\d+(?:\.\d{3})*(?:,\d{1,4})?`;
+     const rowPattern=new RegExp(String.raw`^(.+?)\s+(${amount})\s*(?:€|EUR)?\s*[|]?\s*(\p{L}.*?)\s+(${quantity})\s+(\s*${quantity})\s*[\]|]?\s+(${amount})\s*(?:€|EUR)?$`,'iu');
+     const sumPattern=new RegExp(String.raw`^Summe\s+(${amount})\s*(?:€|EUR)?\s+(${amount})\s*(?:€|EUR)?$`,'iu');
+     const cents=value=>Math.round(parseGermanNumber(value.replace('−','-'))*100);
+     let section='',hasColumns=false;
+     const seen=new Set();
+     for(const raw of text.split(/\r?\n/)){
+      const line=raw.trim(),label=normalizedLabel(line);
+      if(/^kostenartgesamtkostenumlageschlusselbasisanteil(?:ihr)?betrag$/.test(label)){hasColumns=true;continue;}
+      if(!hasColumns)continue;
+      if(label==='wohngeld'||label==='rucklage'){
+       if(section)rejected.push(line);
+       section=label==='rucklage'?'ruecklage':label;seen.add(section);continue;
+      }
+      if(!section)continue;
+      const sum=line.match(sumPattern);
+      if(sum){
+       const expected=sum.slice(1).map(cents);
+       const group=rows.filter(row=>row.section===section);
+       const actual=['total','share'].map(field=>group.reduce((result,row)=>result+cents(row[field]),0));
+       sections.push({section,expected,actual,confirmed:group.length>0&&expected.every((value,index)=>value===actual[index])});
+       section='';continue;
+      }
+      const match=line.match(rowPattern);
+      if(match){
+       const [,name,total,sourceKey,base,part,share]=match;
+       rows.push({section,name,total,sourceKey,base,part:part.trim(),share,status:planCostStatus(name,section)});
+      }else if(line)rejected.push(line);
+     }
+     const checked=sections.length;
+     const issues=[];
+     if(!rows.length)issues.push('Keine Planpositionen erkannt');
+     if(rejected.length)issues.push('Nicht zugeordnete Planzeilen: '+rejected.length);
+     if(!seen.has('wohngeld')||checked!==seen.size||section)issues.push('Belegsumme für einen Planabschnitt fehlt');
+     if(sections.some(sum=>!sum.confirmed))issues.push('Summenabweichung im Wirtschaftsplan');
+     return {plan:true,rows,rejected,sections,issues,checked,valid:rows.length>0};
+    }
+    function ocrReadingReady(quality){
+     return quality?.valid&&quality.checked>0&&!quality.issues.length;
+    }
+    function appendEconomicPlanPreview(container,plans){
+     container.append(makeImportEl('h3','Einzelwirtschaftsplan – Planwerte'),makeImportEl('p','Die Beträge dienen der Planung. Die mögliche Umlage hängt auch vom Mietvertrag ab. Für die Mieterabrechnung gelten die tatsächlichen Kosten.'));
+     for(const plan of plans){
+      if(plan.issues.length)container.append(makeImportEl('p',plan.issues.join(' · ')));
+      const details=makeImportEl('details');
+      details.open=true;
+      details.append(makeImportEl('summary',plan.rows.length+' Planpositionen · '+(plan.issues.length?'Bitte prüfen':'Belegsummen bestätigt')));
+      for(const subtotal of plan.sections){
+       const label=subtotal.section==='ruecklage'?'Rücklage':'Wohngeld';
+       details.append(makeImportEl('p',label+' laut Beleg · Gesamt '+germanMoney(subtotal.expected[0]/100)+' · Wohnungsbetrag '+germanMoney(subtotal.expected[1]/100)));
+      }
+      const wrapper=makeImportEl('div');
+      wrapper.style.overflowX='auto';
+      const table=makeImportEl('table');
+      table.className='table';
+      const header=makeImportEl('tr');
+      for(const label of ['Position','Gesamtkosten','Schlüssel','Basis','Anteil','Wohnungsbetrag','Umlage'])header.append(makeImportEl('th',label));
+      const head=makeImportEl('thead');head.append(header);table.append(head);
+      const body=makeImportEl('tbody');
+      for(const row of plan.rows){
+       const tr=makeImportEl('tr');
+       for(const value of [row.name,row.total+' €',row.sourceKey,row.base,row.part,row.share+' €',row.status])tr.append(makeImportEl('td',value));
+       body.append(tr);
+      }
+      table.append(body);wrapper.append(table);details.append(wrapper);container.append(details);
+     }
+    }
     function selectWegPages(pages,starts=[0]){
      const selected=[];let active=false;
      for(let i=0;i<pages.length;i++){
@@ -2099,8 +2179,10 @@ Mit freundlichen Grüßen
 
     }
     function appendOcrLogDetail(detail,audit){
+     if(audit.economicPlans?.length)appendEconomicPlanPreview(detail,audit.economicPlans);
      const phase=audit.phase||'abgeschlossen';
      const lines=[audit.fileInfo||'',phase,audit.error||'',...(audit.recognitionLog||[]).map((e,i)=>'Bild '+(i+1)+': PaddleOCR – '+e.paddle+'; Gerät: '+(e.device||'unbekannt')+'; Reihenfolge: '+(e.order||[]).join(' → ')+'; Modelle: '+JSON.stringify(e.variants||{})+'; Tesseract – '+e.tesseract+'; übernommen: '+e.selected), (audit.imported||0)+' Positionen übernommen', (audit.rejected||[]).length+' nicht zugeordnete Text-/Betragsfragmente (keine Anzahl fehlender Positionen)', (audit.conflicts||0)+' Schlüsselkonflikte','Erkannte Gesamtbeträge: '+germanMoney(audit.total||0)+' · Ihr Betrag laut Beleg: '+germanMoney(audit.share||0)].filter(Boolean);
+     if(Number.isFinite(audit.durationMs))lines.push('Einlesedauer: '+(audit.durationMs/1000).toLocaleString('de-DE',{maximumFractionDigits:1})+' s');
      for(const e of audit.recognitionLog||[])for(const [m,q] of Object.entries(e.quality||{}))lines.push(m+': '+q.rows+' Positionen, '+q.checked+' Summen geprüft, '+(q.issues.join('; ')||'keine Auffälligkeiten'));
      for(const e of audit.recognitionLog||[])if(e.tableEvidence)lines.push('Tabellenidentifikation: '+e.tableEvidence.score+'/100 · '+e.tableEvidence.columns.join(', '));
      if(audit.verification){lines.push('Übernommenes Ergebnis: '+audit.verification.checked+' Summen geprüft · '+(audit.verification.issues.join('; ')||'keine Auffälligkeiten'));for(const [block,values] of Object.entries(audit.verification.references||{}))lines.push('Belegsumme '+block+': '+values.join(' / ')+' €');}
@@ -2195,7 +2277,9 @@ Mit freundlichen Grüßen
      return {device:mobile?'smartphone':'desktop',order:mobile?['tiny','small']:['small','tiny']};
     }
     function preferOcrQuality(next,previous){
-     if(!previous)return true;if(next.valid!==previous.valid)return next.valid;
+     if(!previous)return true;
+     if(Boolean(next.plan)!==Boolean(previous.plan))return Boolean(next.plan);
+     if(next.valid!==previous.valid)return next.valid;
      const mismatches=q=>q.issues.filter(i=>i.startsWith('Summenabweichung')).length;
      const clean=q=>q.checked>0&&mismatches(q)===0&&!q.issues.some(i=>/Nicht zugeordnete Betragszeilen|Gesamtbetrag fehlt/.test(i));
      if(clean(next)!==clean(previous))return clean(next);
@@ -2205,11 +2289,18 @@ Mit freundlichen Grüßen
      return next.issues.length<previous.issues.length;
     }
     function assessOcrText(text,items=[],finalRows=null){
+     if(isIndividualEconomicPlan(text)){
+      const plan=readIndividualEconomicPlan(text);
+      const issues=[...plan.issues];
+      if(items.some(i=>Number.isFinite(Number(i.score))&&Number(i.score)<0.8&&/\d/.test(i.text||'')))issues.push('Niedrige Erkennungssicherheit');
+      return {plan:true,rows:plan.rows.length,checked:plan.checked,issues,valid:plan.valid,signature:JSON.stringify(plan.rows)};
+     }
      const rejected=[],rows=finalRows||extractRows(text,rejected),issues=[],corrections=[];
      if(!selectWegPages([text]).length)issues.push('Einzelabrechnung nicht eindeutig');
      if(!rows.length)issues.push('Keine Kostenpositionen');
      if(rejected.length)issues.push('Nicht zugeordnete Betragszeilen: '+rejected.length);
      if(rows.some(r=>!r.key&&!r.external))issues.push('Verteilerschlüssel fehlen');
+     if(rows.some(r=>!r.share||r.uncertainShare||r.uncertainBase||(r.unresolved&&!r.scoped)))issues.push('Einzelwerte müssen geprüft werden');
      for(const row of rows)if(row.uncertainTotal)issues.push('Gesamtbetrag fehlt: '+row.name);
      if(items.some(i=>Number.isFinite(Number(i.score))&&Number(i.score)<0.8))issues.push('Niedrige Erkennungssicherheit');
      const patterns=[[/^(?:summe )?kosten nicht umlag|^summe nicht umlag/i,'nicht_umlagefaehig'],[/^(?:summe )?kosten umlag|^summe umlag/i,'umlagefaehig'],[/^summe (?:erhaltungsrücklage|zuführung)|^beiträge zur rücklage/i,'ruecklage'],[/^summe einnahmen/i,'einnahmen'],[/^abrechnungssumme\b/i,'all']];
@@ -2676,6 +2767,7 @@ Mit freundlichen Grüßen
      setImportLogsOpen(false);
      // Yield to the browser so the first status is painted before PDF decoding begins.
      await new Promise(resolve=>setTimeout(resolve,0));
+     const startedAt=performance.now();
      let worker, pdfjs;
      const pages = [], pageStarts=[], recognitionLog=[],pageTables=new Map(),pageReadings=new Map();
      const fileInfo=files.map(f=>f.name+' ('+f.size+' Bytes, '+(f.type||'unbekannter Dateityp')+')').join('; ');
@@ -2686,7 +2778,7 @@ Mit freundlichen Grüßen
       // Mobile and unknown/low-memory devices retain the previous release policy.
       const reuseWorkers=deviceProfile.device==='desktop'&&Number(navigator.deviceMemory)>=8&&!(navigator.maxTouchPoints>0);
       let retainedPaddle=null;
-      const recognize = async image => {
+      const recognize = async (image,allowEarlyPreview) => {
        const originalImage=image;
        // Decode the original file once, including browser-supported photo formats, and limit pixel memory.
        if(image instanceof Blob){const url=URL.createObjectURL(image);try{const decoded=new Image();decoded.src=url;await ocrDeadline(decoded.decode(),15000,'Bilddekodierung');const factor=boundedOcrScale(decoded.naturalWidth,decoded.naturalHeight,1);const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(decoded.naturalWidth*factor));canvas.height=Math.max(1,Math.round(decoded.naturalHeight*factor));canvas.getContext('2d').drawImage(decoded,0,0,canvas.width,canvas.height);image=canvas;}finally{URL.revokeObjectURL(url);}}
@@ -2711,6 +2803,7 @@ Mit freundlichen Grüßen
          const table=structuredWegTable(result.items||[]);if(table){report.tables=report.tables||{};report.tables[variant]=table;}
          const baseline=paddleReadingLines(result.items||[])||raw;
          const reconstructed=paddleAccountLines(result.items||[]);
+         importStatus.textContent='Positionen und Summen werden geprüft …';
          const baselineQuality=assessOcrText(baseline,result.items||[]);
          const reconstructedQuality=reconstructed?assessOcrText(reconstructed,result.items||[]):null;
          const useReconstructed=!!reconstructedQuality&&preferOcrQuality(reconstructedQuality,baselineQuality);
@@ -2728,12 +2821,15 @@ Mit freundlichen Grüßen
           if(better){primary=candidate;primaryQuality=quality;report.rawPaddle=raw;report.paddleModel=variant;}
          }
          renderOcrImportAudit();
-         if(candidate.trim()&&!quality.issues.length)break;
+         if(ocrReadingReady(quality)){
+          if(allowEarlyPreview){report.tesseract='bei bestätigten Belegsummen übersprungen';report.selected=model;return candidate;}
+          break;
+         }
         }catch(error){if(error?.ocrTimeout)throw error;failedPaddleVariants.add(variant);report.variants[variant]='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);report.paddle=report.variants[variant];renderOcrImportAudit();saveDraft(notes,'');}finally{if(!reuseWorkers||failedPaddleVariants.has(variant)||retainedPaddle!==variant){await releasePaddleEngine(variant);if(retainedPaddle===variant)retainedPaddle=null;}}
         await new Promise(resolve=>setTimeout(resolve,0));
        }
        try{
-        importStatus.textContent='Erfasste Angaben werden nochmals geprüft …';
+        importStatus.textContent='Zweitprüfung läuft …';
         if (!worker) {
          report.tesseract='Modell wird geladen';renderOcrImportAudit();
          const engine = await ocrDeadline(loadEngine(),30000,'Tesseract Bibliothek');
@@ -2744,19 +2840,19 @@ Mit freundlichen Grüßen
         const data=(await ocrDeadline(worker.recognize(image,{}, {text:true,blocks:true}),90000,'Tesseract Bilderkennung')).data;
         const words=(data.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>(p.lines||[]).flatMap(l=>l.words||[]))).filter(w=>w.bbox&&w.text).map(w=>({text:w.text,score:w.confidence/100,poly:[[w.bbox.x0,w.bbox.y0],[w.bbox.x1,w.bbox.y0],[w.bbox.x1,w.bbox.y1],[w.bbox.x0,w.bbox.y1]]}));
         const structured=paddleReadingLines(words),plain=data.text||'';
-        const structuredRows=extractRows(structured),plainRows=structured===plain?structuredRows:extractRows(plain);
-        const secondary=structuredRows.length>plainRows.length?structured:plain;
+        const plainQuality=assessOcrText(plain);
+        const structuredQuality=structured&&structured!==plain?assessOcrText(structured):null;
+        const useStructured=structuredQuality&&preferOcrQuality(structuredQuality,plainQuality);
+        const secondary=useStructured?structured:plain;
         readings.Tesseract=secondary;
         report.rawTesseract=secondary.slice(0,100000);renderOcrImportAudit();
         report.tesseract=secondary.trim()?'Text erkannt':'kein Text erkannt';
-        if(!primary){report.quality.tesseract=assessOcrText(secondary);report.selected='Tesseract';return secondary;}
-        report.quality.tesseract=assessOcrText(secondary);
+        if(!primary){report.quality.tesseract=useStructured?structuredQuality:plainQuality;report.selected='Tesseract';return secondary;}
+        report.quality.tesseract=useStructured?structuredQuality:plainQuality;
         // Never combine unverified duplicate rows or silently replace disagreeing amounts.
-        const firstValid=primaryQuality?.valid;
-        const secondValid=report.quality.tesseract.valid;
-        let selected=secondValid&&(!firstValid||preferOcrQuality(report.quality.tesseract,primaryQuality))?secondary:primary;
+        let selected=preferOcrQuality(report.quality.tesseract,primaryQuality)?secondary:primary;
         const structuredTable=Object.values(report.tables||{}).sort((a,b)=>a.issues.length-b.issues.length||b.score-a.score||b.rows.length-a.rows.length)[0];
-        if(structuredTable){
+        if(structuredTable&&!primaryQuality?.plan&&!report.quality.tesseract.plan){
           const checked=verifyStructuredRows(structuredTable,primary,plain);
           report.tableEvidence={score:checked.score,features:checked.evidence,columns:checked.columns.map(c=>c.role)};
           const tableQuality={rows:checked.rows.length,checked:Object.keys(checked.references).length,issues:[...checked.issues],valid:checked.rows.length>0&&!!selectWegPages([primary||plain]).length};
@@ -2823,7 +2919,8 @@ Mit freundlichen Grüßen
           const page = await ocrDeadline(pdf.getPage(i),30000,'PDF-Seite öffnen');
           const content = await ocrDeadline(page.getTextContent(),30000,'PDF-Text lesen');
           const embedded = pdfTextLines(content.items);
-          if (selectWegPages([embedded]).length && extractRows(embedded).length) {
+          if ((selectWegPages([embedded]).length && extractRows(embedded).length)||
+           (isIndividualEconomicPlan(embedded)&&ocrReadingReady(assessOcrText(embedded)))) {
            pages.push(embedded);
            page.cleanup();
            continue;
@@ -2834,18 +2931,35 @@ Mit freundlichen Grüßen
           canvas.width = Math.ceil(viewport.width);
           canvas.height = Math.ceil(viewport.height);
           const render=page.render({canvasContext: canvas.getContext('2d',{alpha:false}), viewport});
-          try{await ocrDeadline(render.promise,45000,'PDF-Bild aufbereiten');pages.push(await recognize(canvas));saveDraft(notes,'');}catch(error){render.cancel();throw error;}finally{canvas.width=0;canvas.height=0;page.cleanup();}
+          try{await ocrDeadline(render.promise,45000,'PDF-Bild aufbereiten');pages.push(await recognize(canvas,files.length===1&&pdf.numPages===1));saveDraft(notes,'');}catch(error){render.cancel();throw error;}finally{canvas.width=0;canvas.height=0;page.cleanup();}
          }
         } finally { await ocrDeadline(pdf.destroy(),5000,'PDF schließen'); }
        } else {
         importStatus.textContent = 'Bild ' + (pages.length + 1) + ' wird gelesen …';
-        pages.push(await recognize(file));
+        pages.push(await recognize(file,files.length===1));
        }
       }
       importStatus.textContent='Relevante Abrechnungsseiten werden ausgewählt …';
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       const selectedPages=selectWegPages(pages,pageStarts);
       const rawText=pages.join('\n\n').slice(0,200000);
+      const sourceDocuments=pageStarts.map((start,index)=>pages.slice(start,pageStarts[index+1]).join('\n'));
+      const planDocuments=sourceDocuments.filter(isIndividualEconomicPlan);
+      if(planDocuments.length){
+       const economicPlans=planDocuments.map(readIndividualEconomicPlan);
+       if(recognitionLog.some(report=>report.reviewRequired&&Object.values(report.quality).some(quality=>quality.plan))){
+        for(const plan of economicPlans)plan.issues.push('OCR-Lesungen weichen voneinander ab. Bitte mit dem Original vergleichen.');
+       }
+       const rejected=economicPlans.flatMap(plan=>plan.rejected);
+       const recognized=economicPlans.reduce((count,plan)=>count+plan.rows.length,0);
+       importPanel.hidden=false;
+       appendEconomicPlanPreview(importPanel,economicPlans);
+       importStatus.textContent='Einzelwirtschaftsplan erkannt. '+recognized+' Planpositionen in der Vorschau.';
+       if(planDocuments.length!==sourceDocuments.length)importStatus.textContent+=' Bitte lade die übrigen Abrechnungsdateien einzeln hoch.';
+       ocrImportAudit={phase:'Einzelwirtschaftsplan – Planwerte',fileInfo,rawText,recognitionLog,economicPlans,recognized,imported:0,rejected,durationMs:Math.round(performance.now()-startedAt)};
+       renderOcrImportAudit();saveDraft(notes,'');
+       return;
+      }
       const recognized=selectedPages.map((p,i)=>(i&& (p.index!==selectedPages[i-1].index+1||pageStarts.includes(p.index))?'\nNIC_DOCUMENT_BOUNDARY\n':'')+p.text).join('\n\n');
       if(!selectedPages.length){ocrImportAudit={phase:'Keine Einzelabrechnung erkannt',fileInfo,rawText,recognitionLog,imported:0,rejected:pages.flatMap(page=>page.split(/\r?\n/).filter(line=>/\d,\d{2}/.test(line))),conflicts:0,total:0,share:0};renderOcrImportAudit();if(!saveDraft(notes,'')){importStatus.textContent=notes.textContent;return;}importStatus.textContent='Keine eindeutig erkennbare Einzelabrechnung gefunden. Bitte die relevanten Seiten mit Überschrift hochladen.';return;}
       importStatus.textContent='Kostenpositionen und Verteilerschlüssel werden zugeordnet …';
@@ -2955,7 +3069,7 @@ Mit freundlichen Grüßen
       const sumsUnconfirmed=!verification.checked||verification.issues.some(issue=>/Summenabweichung|Belegsumme|Gesamtbetrag fehlt/.test(issue))||verification.sections.some(section=>section.difference.includes(null));
       const requiresReview=sumsUnconfirmed||conflicts>0||masterContext.issues.length>0||extracted.some(item=>!item.key||!item.total||!item.share||item.uncertainTotal||item.uncertainShare||item.uncertainBase||item.unresolved||item.scoped||[item.total,item.share].some(v=>validReviewNumber(v)&&parseGermanNumber(v)<=0))||rejectedNames.length>0;
       const phase=sumsUnconfirmed?'Prüfung erforderlich – Belegsummen nicht bestätigt':requiresReview?'Prüfung erforderlich':'abgeschlossen';
-      ocrImportAudit={phase,reviewRequired:requiresReview,verification,masterContext,fileInfo,rawText,recognitionLog,recognized:extracted.length,corrections,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();
+      ocrImportAudit={phase,durationMs:Math.round(performance.now()-startedAt),reviewRequired:requiresReview,verification,masterContext,fileInfo,rawText,recognitionLog,recognized:extracted.length,corrections,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();
       importStatus.textContent = selectedPages.length+' von '+pages.length+' Seiten ausgewertet. '+imported + ' Positionen übernommen. Vergleiche Beträge und Zuordnung mit dem Beleg. ' +
        (extracted.length - imported ? (extracted.length - imported) + ' Zeilen ohne eindeutigen Kostenblock stehen im erkannten Belegtext.' : '');
       if(rejectedNames.length)importStatus.textContent+=' '+rejectedNames.length+' nicht zugeordnete Text-/Betragsfragmente. Dies ist nicht die Anzahl fehlender Kostenpositionen. Bitte im erkannten Belegtext prüfen.';

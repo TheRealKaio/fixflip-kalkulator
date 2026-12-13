@@ -135,7 +135,14 @@ function scanPdf(images){
    const publicStatus=await page.evaluate(()=>{const root=document.querySelector('[data-settlement]').shadowRoot;return {text:root.getElementById('uploadSelection').textContent,logsHidden:root.getElementById('settlementImportLogs').hidden,detailHidden:root.getElementById('ocrIntakeLog').hidden};});
    assert(!/PaddleOCR|Tesseract|ONNX|Qwen|KI-Texterkennung|Bilderkennung:/i.test(publicStatus.text),'Public status must not reveal recognition technology');
    assert(publicStatus.logsHidden&&publicStatus.detailHidden,'Technical import log must not open automatically');
-   assert.equal(report.recognitionLog?.[0]?.tesseract,'Text erkannt','Independent second reading must run');
+   const reading=report.recognitionLog[0];
+   assert.ok(report.durationMs>0,'Import log must record time to preview');
+   if(device==='smartphone'&&reading.quality[preferred].valid&&reading.quality[preferred].checked>0&&!reading.quality[preferred].issues.length){
+    assert.equal(reading.tesseract,'bei bestätigten Belegsummen übersprungen');
+    assert.equal(Object.keys(reading.variants).length,1,'A confirmed first reading must skip the second PaddleOCR model');
+   }else{
+    assert.equal(reading.tesseract,'Text erkannt','Independent second reading is required for uncertain or multipage inputs');
+   }
    assert.ok(workerNames.some(url=>/\/ocr-runtime\/.*worker-entry/i.test(url)),'Dedicated worker must be launched');
    const heartbeat=await page.evaluate(()=>window.__ocrHeartbeat.max);
    assert.ok(heartbeat<10000,'Browser event loop stalled for '+heartbeat+' ms');

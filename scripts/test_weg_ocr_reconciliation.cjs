@@ -17,7 +17,7 @@ const api = vm.runInNewContext([
  section('    function normalizedLabel(', '    function pdfTextLines('),
  section('    function assessOcrText(', '    // Cross-check account/name'),
  section('    function ocrRowIdentity(', '    function recoverVerifiedSectionRows('),
- '({extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic})'
+ '({extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady})'
 ].join('\n'));
 function run() {
  const {extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic} = api;
@@ -60,7 +60,40 @@ function verifyReconciliation(){
   assert.equal(result.arithmetic.rows[1].share,'5,22');
   console.log('OCR reconciliation passed: signed amounts, missing decimals, malformed basis, zero shares and scope conflicts.');
 }
-if(require.main===module)verifyReconciliation();
+function verifyEconomicPlan(){
+ const document=[
+  'Einzelwirtschaftsplan 2025',
+  'Kostenart Gesamtkosten Umlageschlüssel Basis Anteil Betrag',
+  'Wohngeld',
+  'Gartenpflege 100,00 €|Anteile 100,00 10,00 10,00 €',
+  'Strom Haus 7 50,00 €MEA Hs. 7 100,00 0,00 0,00 €',
+  'Verwaltergebühr 200,00 €Anzahl WE 20,00 1,00 10,00 €',
+  'Objektbetreuung/Winterdienst 100,00 €Anteile 100,00 10,00 10,00 €',
+  'Heizenergie 500,00 €Heizkosten Wirtschaftsplan 500,00 55,00 55,00 €',
+  'Summe 950,00 € 85,00 €',
+  'Kostenart Gesamtkosten Umlageschlüssel Basis Anteil Betrag',
+  'Rücklage',
+  'Zuführung Rücklage 100,00 €|Anteile 100,00 10,00] 10,00 €',
+  'Summe 100,00 € 10,00 €',
+  'Das neue Wohngeld inkl. Rücklage beträgt: 7,92 €'
+ ].join('\n');
+ const plan=JSON.parse(JSON.stringify(api.readIndividualEconomicPlan(document)));
+ assert.equal(plan.rows.length,6);
+ assert.deepEqual(plan.rows.map(row=>row.share),['10,00','0,00','10,00','10,00','55,00','10,00']);
+ assert.deepEqual(plan.rows.map(row=>row.status),[
+  'Grundsätzlich umlagefähig','Prüfen','Nicht umlagefähig','Prüfen','Grundsätzlich umlagefähig','Rücklage'
+ ]);
+ assert.equal(plan.rows[1].sourceKey,'MEA Hs. 7');
+ assert.equal(plan.rows[5].part,'10,00');
+ assert.equal(plan.checked,2);
+ assert.equal(api.extractRows(document).length,0,'Planwerte dürfen nicht als Ist-Kosten importiert werden');
+ assert.ok(api.ocrReadingReady(api.assessOcrText(document)));
+ assert.ok(!api.ocrReadingReady(api.assessOcrText(document.replace('950,00 € 85,00','950,00 € 80,00'))));
+ assert.ok(!api.ocrReadingReady(api.assessOcrText(document.replace('Summe 100,00 € 10,00 €',''))));
+ assert.ok(!api.ocrReadingReady(api.assessOcrText(document,[{text:'85,00',score:0.5}])));
+ console.log('Economic plan passed: source columns, zero amounts, classification, reserves, sum checks and OCR fallback.');
+}
+if(require.main===module){verifyReconciliation();verifyEconomicPlan();}
 module.exports={...api,verifyReconciliation};
 
 // Keep ordinary scan resolution but cap pathological PDF canvas sizes.
