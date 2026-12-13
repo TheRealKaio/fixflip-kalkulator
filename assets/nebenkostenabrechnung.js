@@ -1801,6 +1801,13 @@ Mit freundlichen Grüßen
      return update;
     }
     function appendEconomicPlanPreview(container,plans,onChange){
+     if(onChange){
+      const preview=makeImportEl('section');
+      preview.className='economic-plan-preview';
+      preview.lang='de';
+      container.append(preview);
+      container=preview;
+     }
      container.append(makeImportEl('h3','Einzelwirtschaftsplan – Planwerte'),makeImportEl('p','Die Beträge dienen der Planung. Die mögliche Umlage hängt auch vom Mietvertrag ab. Für die Mieterabrechnung gelten die tatsächlichen Kosten.'));
      for(const plan of plans){
       if(plan.issues.length)container.append(makeImportEl('p',plan.issues.join(' · ')));
@@ -10629,8 +10636,32 @@ ${form.elements.fromName.value}`;
       #abrechnung :is(.billing-group > summary,.position-section-toggle){font-family:var(--nic-body-font-family,var(--nic-font));font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.5;color:var(--nic-ink)}
       #abrechnung .position-table .group-row td{font-weight:700;color:var(--nic-ink)}
       #abrechnung .position-table thead th{text-align:left}
+      .economic-plan-preview{container-type:inline-size}
+      .economic-plan-preview > h3{margin:0 0 12px}
+      .economic-plan-preview > h4{margin:0 0 8px}
+      .economic-plan-preview > p{margin:0 0 16px}
+      .economic-plan-preview > p[role="status"]{margin:12px 0}
+      .economic-plan-preview > details + h4{margin-block-start:18px}
       .economic-plan-monthly{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:6px 12px;max-width:36rem;margin:0}
+      .economic-plan-monthly dt{min-width:0;hyphens:auto;overflow-wrap:anywhere}
       .economic-plan-monthly dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+      @container (min-width:34rem){
+       .economic-plan-monthly{
+        grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto auto;
+        gap:8px 0;max-width:none;padding-block:14px;
+        border-radius:calc(var(--nic-brand-radius,20px) / 2);
+        background:color-mix(in srgb,var(--nic-background,#f5f7fb) 78%,#e0ebfa);
+       }
+       .economic-plan-monthly > :is(dt,dd){padding-inline:clamp(10px,2cqw,16px)}
+       .economic-plan-monthly dt{grid-row:1;align-self:start;font-size:var(--nic-subtext-font-size,14px)}
+       .economic-plan-monthly dd{
+        grid-row:2;align-self:baseline;text-align:left;
+        font-size:var(--nic-h2-size,22px);line-height:1.25;white-space:normal;
+       }
+       .economic-plan-monthly > :nth-child(3),.economic-plan-monthly > :nth-child(4){grid-column:2}
+       .economic-plan-monthly > :nth-child(5),.economic-plan-monthly > :nth-child(6){grid-column:3}
+       .economic-plan-monthly > :nth-child(n+3){border-inline-start:1px solid var(--nic-border,#d5e0eb)}
+      }
       .economic-plan-total{font-weight:700}
       .economic-plan-pending{font:inherit;color:inherit;background:transparent;border:0;padding:0;min-height:44px;text-decoration:underline;cursor:pointer}
       #uploadSelection{margin:0 0 16px;font-size:var(--nic-body-font-size,16px);line-height:1.5;height:3em;box-sizing:content-box;overflow-y:auto;overflow-wrap:anywhere;align-self:start;scrollbar-width:thin}
