@@ -1751,6 +1751,13 @@ Mit freundlichen Grüßen
      if(/^(?:mullgebuhr|regenwasser|treppenhausreinigung|gartenpflege|gebaudevers|haftpflichtversicherung|heizenergie|allgemeinstrom|hausbeleuchtung)/.test(label))return 'Grundsätzlich umlagefähig';
      return 'Prüfen';
     }
+    function planPositionLabel(raw){
+     // Only repair known whole-label OCR substitutions. Preserve ambiguous labels.
+     const key=normalizedLabel(raw);
+     if(/^malli(?:ge)?gebuhr(en)?$/.test(key))return key.endsWith('en')?'Müllgebühren':'Müllgebühr';
+     if(key==='kabelfemsehen')return 'Kabelfernsehen';
+     return raw;
+    }
     function readIndividualEconomicPlan(text){
      const rows=[],rejected=[],sections=[];
      const amount=String.raw`[-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}`;
@@ -1779,8 +1786,9 @@ Mit freundlichen Grüßen
       }
       const match=line.match(rowPattern);
       if(match){
-       const [,name,total,sourceKey,base,part,share]=match;
-       rows.push({section,name,total,sourceKey,base,part:part.trim(),share,status:planCostStatus(name,section)});
+       const [,rawName,total,sourceKey,base,part,share]=match;
+       const name=section==='wohngeld'?planPositionLabel(rawName):rawName;
+       rows.push({section,name,...(name!==rawName?{rawName}:{}),total,sourceKey,base,part:part.trim(),share,status:planCostStatus(name,section)});
       }else if(line)rejected.push(line);
      }
      const checked=sections.length;
@@ -1900,6 +1908,7 @@ Mit freundlichen Grüßen
       for(const row of plan.rows){
        const tr=makeImportEl('tr');
        for(const value of [row.name,row.total+' €',row.sourceKey,row.base,row.part,row.share+' €'])tr.append(makeImportEl('td',value));
+       if(row.rawName)tr.firstElementChild.append(makeImportEl('br'),makeImportEl('small','Scan: '+row.rawName));
        const allocation=makeImportEl('td');
        allocation.append(makeImportEl('span',row.status));
        if(row.section==='wohngeld'&&onChange&&ocrCents(row.share)!==0){

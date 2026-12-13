@@ -79,6 +79,22 @@ function verifyEconomicPlan(){
  ].join('\n');
  const plan=JSON.parse(JSON.stringify(api.readIndividualEconomicPlan(document)));
  assert.equal(plan.rows.length,6);
+ for(const raw of ['Malligebühr','mallige Gebühr','Malli Gebühr']){
+  const corrected=api.readIndividualEconomicPlan(document.replace('Gartenpflege',raw));
+  assert.equal(corrected.rows[0].name,'Müllgebühr');
+  assert.equal(corrected.rows[0].rawName,raw);
+  assert.equal(corrected.rows[0].status,'Grundsätzlich umlagefähig');
+  assert.equal(corrected.rows[0].share,'10,00');
+  assert.equal(corrected.issues.length,0);
+ }
+ for(const raw of ['Müllgebühr','Mahngebühr','Sonstige Gebühr','Malligebühr Verwaltung']){
+  const row=api.readIndividualEconomicPlan(document.replace('Gartenpflege',raw)).rows[0];
+  assert.equal(row.name,raw);
+  assert.equal(row.rawName,undefined);
+ }
+ const cable=api.readIndividualEconomicPlan(document.replace('Gartenpflege','Kabelfemsehen')).rows[0];
+ assert.equal(cable.name,'Kabelfernsehen');
+ assert.equal(cable.status,'Prüfen');
  assert.deepEqual(plan.rows.map(row=>row.share),['10,00','0,00','10,00','10,00','55,00','10,00']);
  assert.deepEqual(plan.rows.map(row=>row.status),[
   'Grundsätzlich umlagefähig','Prüfen','Nicht umlagefähig','Prüfen','Grundsätzlich umlagefähig','Rücklage'
