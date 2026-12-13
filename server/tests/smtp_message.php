@@ -41,7 +41,7 @@ check(count($decoded)===5,'Five MIME leaf parts');
 check(str_contains($decoded[0],"Müller\n\n\nDiese Abrechnung wurde mit neustart-immocheck.de erstellt."),'Plain footer with spacing');
 check(str_contains($decoded[1],'&lt;script&gt;Test&lt;/script&gt;')&&!str_contains($decoded[1],'<script>'),'HTML body safely escaped');
 check(str_contains($decoded[1],'padding-bottom:32px')&&str_contains($decoded[1],'width="24" height="24"'),'Signature spacing and small logo');
-check(str_contains($decoded[1],'href="https://www.neustart-immocheck.de/">neustart-immocheck.de</a>'),'Footer link');
+check(preg_match('~<a href="https://www\.neustart-immocheck\.de/"[^>]*>neustart-immocheck\.de</a>~',$decoded[1])===1,'Footer link');
 preg_match('/Content-ID: <([^>]+)>/',$brandedContent,$cid);
 check(isset($cid[1])&&str_contains($decoded[1],'cid:'.$cid[1]),'Inline logo CID matches');
 check($decoded[2]===base64_decode(NIC_SETTLEMENT_MAIL_ICON,true)&&str_starts_with($decoded[2],"\x89PNG\r\n\x1a\n"),'Embedded original PNG');
