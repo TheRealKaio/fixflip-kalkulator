@@ -1765,8 +1765,10 @@ Mit freundlichen Grüßen
      const hasReserve=Boolean(reserve)||plan.rows.some(row=>row.section==='ruecklage');
      const wohngeld=reported===null?null:month(reported);
      const reserveMonthly=reserve?month(reserve.expected[1]):null;
-     const totalMonthly=wohngeld===null||reserveMonthly===null?null:wohngeld+reserveMonthly;
-     return {...monthly,wohngeld,hasReserve,reserveMonthly,totalMonthly,pendingRows,difference,confirmed:reference?.confirmed===true};
+     const reserveMissing=hasReserve&&reserveMonthly===null;
+     const owner=reserveMissing?null:monthly.owner+(reserveMonthly??0);
+     const totalMonthly=wohngeld===null||reserveMissing?null:wohngeld+(reserveMonthly??0);
+     return {...monthly,owner,wohngeld,hasReserve,reserveMonthly,totalMonthly,pendingRows,difference,confirmed:reference?.confirmed===true};
     }
     function appendPlanMonthlyOverview(container,plan,openPending){
      const overview=makeImportEl('dl');
@@ -1774,29 +1776,26 @@ Mit freundlichen Grüßen
      const comparison=makeImportEl('p');
      comparison.setAttribute('role','status');
      container.append(makeImportEl('h4','Monatliche Planwerte der Wohnung'),overview,comparison);
-     const labels={wohngeld:'Wohngeld ohne Rücklage',allocatable:'Grundsätzlich umlagefähig',owner:'Nicht umlagefähig',pending:'Noch zu prüfen',
-      reserveMonthly:'Zuführung zur Rücklage',totalMonthly:'Gesamtwohngeld inkl. Rücklage'};
+     const labels={totalMonthly:'Gesamtwohngeld inkl. Rücklage',allocatable:'Grundsätzlich umlagefähig',owner:'Nicht umlagefähig inkl. Rücklage'};
      const update=()=>{
       const values=economicPlanMonthlyTotals(plan);
       overview.replaceChildren();
       for(const [key,label] of Object.entries(labels)){
-       if(key==='pending'&&!values.pendingRows)continue;
-       if((key==='reserveMonthly'||key==='totalMonthly')&&!values.hasReserve)continue;
-       const term=makeImportEl('dt');
-       if(key==='pending'){
-        const button=makeImportEl('button',label);
-        button.type='button';button.className='economic-plan-pending';
-        button.addEventListener('click',openPending);
-        term.append(button);
-       }else term.textContent=label;
+       const term=makeImportEl('dt',label);
        const amount=makeImportEl('dd',values[key]===null?'Offen':germanMoney(values[key]/100));
-       if(key==='wohngeld'||key==='totalMonthly'){term.className='economic-plan-total';amount.className='economic-plan-total';}
+       if(key==='totalMonthly'){term.className='economic-plan-total';amount.className='economic-plan-total';}
        overview.append(term,amount);
       }
       comparison.textContent=values.difference===null?'Die Wohngeldsumme fehlt im erkannten Beleg.':
        values.difference?'Abweichung zur jährlichen Wohngeldsumme · '+germanMoney(Math.abs(values.difference)/100):
        values.confirmed?'Belegsumme stimmt.':'Wohnungsbetrag stimmt. Bitte die WEG-Gesamtsumme prüfen.';
-      if(values.pendingRows)comparison.textContent+=' Das Wohngeld enthält die noch offenen Positionen.';
+      if(values.hasReserve&&values.reserveMonthly===null)comparison.textContent+=' Die Rücklagensumme ist noch offen.';
+      if(values.pendingRows){
+       const button=makeImportEl('button','Noch zu prüfen');
+       button.type='button';button.className='economic-plan-pending';
+       button.addEventListener('click',openPending);
+       comparison.append(' Offener Anteil im Gesamtwohngeld: '+germanMoney(values.pending/100)+' · ',button);
+      }
      };
      update();
      return update;
@@ -1808,7 +1807,7 @@ Mit freundlichen Grüßen
       const details=makeImportEl('details');
       details.open=false;
       const pendingFields=[];
-      const updateMonthly=appendPlanMonthlyOverview(container,plan,()=>{
+      const updateMonthly=onChange&&appendPlanMonthlyOverview(container,plan,()=>{
        details.open=true;
        pendingFields.find(({row})=>!Number.isSafeInteger(row.allocatableCents))?.field.focus();
       });
