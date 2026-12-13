@@ -8567,6 +8567,11 @@ ${form.elements.fromName.value}`;
       return;
     }
     if(gate){gate.remove();for(const child of host.children){child.inert=false;child.hidden=false;}}
+    // The mounted workspace takes precedence over a missing or changed landing mode.
+    if (host.querySelector('[data-settlement]')) {
+      for(const child of [...host.children])if(!child.matches('[data-settlement]'))child.remove();
+      return;
+    }
     if (!entryActions.some(action => action.mode === mode)) {
       prepareLanding(host);
       return;
@@ -8580,10 +8585,6 @@ ${form.elements.fromName.value}`;
       if(!storageReady){showStorageGate(host);return;}
     }
     if(host.querySelector('[data-settlement-storage-gate]'))host.replaceChildren();
-    if (host.querySelector('[data-settlement]')) {
-      for(const child of [...host.children])if(!child.matches('[data-settlement]'))child.remove();
-      return;
-    }
     if (savedWorkspace) {
       placeWorkspace(host, savedWorkspace);
       if(mode==='manuell' && settlementAccess('manual')==='all') savedWorkspace.shadowRoot.getElementById('startManual')?.dispatchEvent(new CustomEvent('nic-resume-manual'));

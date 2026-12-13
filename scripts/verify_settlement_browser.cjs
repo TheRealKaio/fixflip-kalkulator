@@ -298,12 +298,20 @@ await chooseSection(areaMenu,'einheiten');
 assert.equal(await unitMenu.isVisible(), true);
 assert.equal(await nativeUnitSelect.isVisible(), false);
 assert.equal(await page.locator('#einheiten > .summary .metric').count(),3);
+const workspaceURL=page.url();
+await page.evaluate(()=>{
+ const url=new URL(location.href);
+ url.searchParams.delete('modus');
+ history.replaceState(history.state,'',url);
+ window.dispatchEvent(new Event('nic-route-changed'));
+});
 for(const [width,height] of [[320,844],[390,844],[690,390],[820,1180],[1440,900]]){
  await page.setViewportSize({width,height});
  const sizes=[];
  for(const [area,id] of [['kontakte','addContact'],['objekte','addObject'],['einheiten','addUnit']]){
   if(await areaMenu.isVisible())await chooseSection(areaMenu,area);
   else await page.locator('.tabs > [data-page="'+area+'"]').click();
+  assert.equal(await page.locator('#nicContentView [data-nic-settlement-action]').count(),0,'Landing actions stay out of '+area+' at '+width+'px');
   const button=page.locator('#'+id);
   sizes.push((await button.boundingBox()).width);
   assert.ok(await button.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -314,6 +322,7 @@ for(const [width,height] of [[320,844],[390,844],[690,390],[820,1180],[1440,900]
  assert.equal(field.width,overview.width);
  await verifyDropdownWidth(unitMenu,['','o']);
 }
+await page.evaluate(url=>history.replaceState(history.state,'',url),workspaceURL);
 await page.setViewportSize({width:320,height:844});
 await unitMenu.locator('summary').click();
 const wrapping = await unitMenu.locator('[data-section-option="o"]').evaluate(button=>{
