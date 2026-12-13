@@ -41,6 +41,15 @@ class ExplanationTests(unittest.TestCase):
         defaults=json.loads(re.search(r'const contentPageDefaults=(.*?);\n',source)[1])
         self.assertEqual(defaults,json.loads(Path('assets/site-settings.json').read_text())['content'])
 
+    def test_settlement_guidance_is_separate_from_teaser(self):
+        config=json.loads(Path('assets/site-settings.json').read_text())
+        guidance=config['content']['settlement']['guidance']
+        parsed=Markup();parsed.feed(guidance)
+        self.assertIn('Nicht umlagefähige Eigentümerkosten',guidance)
+        self.assertIn('https://www.gesetze-im-internet.de/betrkv/__1.html',parsed.links)
+        self.assertIn('https://www.gesetze-im-internet.de/bgb/__556a.html',parsed.links)
+        self.assertNotIn(guidance,templates(config)['settlement'])
+
     def test_custom_content_is_static_and_safe(self):
         config=json.loads(Path('assets/site-settings.json').read_text())
         config['content']['budget'].update(title='Mein Budget',description='<p>Eigene Einleitung</p><h3>Mehr</h3><p>Eigener Text <a href="/eigennutzung/">weiter</a><script>alert(1)</script></p>')
