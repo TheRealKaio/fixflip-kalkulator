@@ -1510,7 +1510,7 @@ Mit freundlichen Grüßen
     }
     root.getElementById('wizardYear')?.addEventListener('input',syncBillingPeriodFields);
     root.getElementById('wizardYear')?.addEventListener('change',syncBillingPeriodFields);
-    for(const id of ['wizardFrom','wizardTo','wizardYear'])for(const event of ['input','change'])byId(id)?.addEventListener(event,refreshActualCostOverview);
+    for(const id of ['wizardFrom','wizardTo','wizardYear'])for(const event of ['input','change'])root.getElementById(id)?.addEventListener(event,refreshActualCostOverview);
     ['tenantFrom','tenantTo','wizardFrom','wizardTo'].forEach(id=>root.getElementById(id)?.addEventListener('input',event=>{event.target.dataset.userEdited='true'}));
     let positionLayoutFrame = 0;
     renderStandardTemplate();
