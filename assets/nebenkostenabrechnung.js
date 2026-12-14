@@ -2445,6 +2445,7 @@ Mit freundlichen Grüßen
      const lines=text.split(/\r?\n/),rows=[];
      let active=false,seen=false;
      const currency=/[-−]?(?:\d{1,3}(?:[. ]\d{3})+|\d+)[,.]\d{2}\s*€/gu;
+     const trailingAmount=/(?<![\d.,])([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+)[,.]\d{2})\s*€/gu;
      const normalizeMoney=value=>value.replace(/\s*€$/,'').replace(/ /g,'.').replace(/−/g,'-').replace(/([.,])(\d{2})$/,',$2');
      for(const raw of lines){
       const line=raw.trim(),n=ocrNorm(line);
@@ -2452,24 +2453,27 @@ Mit freundlichen Grüßen
       if(!active)continue;
       if(/^(?:gesamtsumm|gesamtzahl|ihregeleisteten|gezahlteshausgeld|anzurechnende|nachzahlung|abrechnungsspitze|anteillohnkosten|kontoauszug|nicdocumentboundary)/.test(n)||wegExcludedHeading(line)){active=false;continue;}
       if(!line)continue;
-      const amounts=[...line.matchAll(currency)];
+      const firstMatch=currency.exec(line);currency.lastIndex=0;
+      const amounts=firstMatch?[firstMatch,...Array.from(line.slice(firstMatch.index+firstMatch[0].length).matchAll(trailingAmount),m=>{m.index+=firstMatch.index+firstMatch[0].length;return m;})]:[];
       if(amounts.length!==3){if(/\d/.test(line))rejected.push(line);continue;}
       const [first,annual,monthly]=amounts;
       if(line.slice(monthly.index+monthly[0].length).trim()){rejected.push(line);continue;}
       const originalName=line.slice(0,first.index).trim().replace(/[*”"“]+$/u,'').trim();
-      const name=validateWegPositionName(originalName,'');
+      const name=validateWegPositionName(originalName,'')||(/^[\p{L}][\p{L}\p{M}\p{N} ,./&()+–—-]{3,100}$/u.test(originalName)&&/\p{L}{3}/u.test(originalName)?originalName:'');
       if(!name||/hausgeld|erstattung|gutschrift|zahlung|summe|rucklage/i.test(ocrNorm(name))){rejected.push(line);continue;}
       const total=normalizeMoney(first[0]),share=normalizeMoney(annual[0]),month=normalizeMoney(monthly[0]);
       const cents=ocrCents(share),monthlyCents=ocrCents(month);
-      if(cents===null||monthlyCents===null||Math.abs(cents/12-monthlyCents)>2){rejected.push(line);continue;}
+      if(cents===null||monthlyCents===null){rejected.push(line);continue;}
+      const monthlyMismatch=Math.abs(cents/12-monthlyCents)>2;
       const distribution=line.slice(first.index+first[0].length,annual.index).trim();
       const ratio=distribution.match(/^(qm|m²|m2|whg\.?|wohneinheiten?|mea)\s+([\d.,]+)\s*\/\s*([\d., ]+)$/iu);
+      const quantity=value=>value.trim().replace(/ /g,'.').replace(/\.(\d{2})$/,',$1');
       const external=/^(?:brunata|ista|techem|kalo)$/iu.test(distribution);
       const key=external?'Direktzuordnung':ratio?(/^whg|^wohn/i.test(ratio[1])?'Wohneinheit':/^mea/i.test(ratio[1])?'MEA':'Wohnfläche'):'';
       const suggestion=planCostSuggestion(name,'');
       const block=suggestion.status==='Grundsätzlich umlagefähig'?'umlagefaehig':'nicht_umlagefaehig';
       const match=wegLabelMatch(name,block);
-      rows.push({name:match.name,originalName,sourceKey:distribution,external,block,key,base:ratio?ratio[3].trim().replace(/ /g,'.'):'',part:ratio?ratio[2]:'',total,share,suggestion:match.suggestion||'',unresolved:true});
+      rows.push({name:match.name,originalName,sourceKey:distribution,external,block,key,base:ratio?quantity(ratio[3]):'',part:ratio?quantity(ratio[2]):'',total,share,suggestion:match.suggestion||'',monthlyMismatch,unresolved:true});
      }
      return seen?rows:null;
     }
@@ -2743,6 +2747,16 @@ Mit freundlichen Grüßen
        const actual=group.reduce((sum,row)=>sum+Math.round(parseGermanNumber(row[field])*100),0);
        if(!Number.isFinite(expected)||!Number.isFinite(actual)||Math.abs(expected-actual)>1)issues.push('Summenabweichung '+match[1]+' '+field);
       }
+     }
+     if(text.split(/\r?\n/).some(annualMonthlyHeader)){
+      const sumLines=text.split(/\r?\n/).filter(line=>/^gesamtsumm/.test(ocrNorm(line)));
+      const candidates=sumLines.map(line=>[...line.matchAll(/[-−]?(?:\d{1,3}(?:[. ]\d{3})+|\d+)[,.]\d{2}\s*€/gu)].map(m=>m[0].replace(/\s*€$/,'').replace(/ /g,'.').replace(/−/g,'-').replace(/([.,])(\d{2})$/,',$2'))).filter(a=>a.length===3&&a.every(v=>ocrCents(v)!==null)&&Math.abs(ocrCents(a[1])/12-ocrCents(a[2]))<=2);
+      if(candidates.length===1){
+       references.all=candidates[0].slice(0,2);checked++;
+       const actual=ocrSectionAmounts(rows);
+       for(const [i,field] of ['total','share'].entries())if(actual[i]===null||Math.abs(actual[i]-ocrCents(references.all[i]))>1)issues.push('Summenabweichung all '+field);
+      }
+      if(rows.some(row=>row.monthlyMismatch))issues.push('Jahres-/Monatsbetrag weicht ab – Original prüfen');
      }
      if(text.split(/\r?\n/).some(columnWegHeader)){const q=columnWegReferences(text,rows);checked+=q.checked;Object.assign(references,q.references);issues.push(...q.issues);corrections.push(...q.corrections);}
      if(!checked)issues.push('Keine eindeutige Belegsumme zum Abgleich');
