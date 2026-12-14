@@ -185,6 +185,14 @@ function verifyAnnualMonthlyImport(){
  }
  assert.equal(api.actualCostSuggestion('Kabelgebühren',2022).status,'Grundsätzlich umlagefähig');
  assert.equal(api.actualCostSuggestion('Kabelgebühren',2025).status,'Nicht umlagefähig');
+ for(const provider of ['Brunata','Brunata Metrona','Kalo','Techem','ista','Minol','Metrona','Abrechnung Minol','lt. Techem','Externe Verbrauchsabrechnung']){
+  const row=api.annualMonthlyRows(doc.replace('Gartenpfilege 120,00 € qm 10 / 100','Heizung 120,00 € '+provider),[])[0];
+  assert.equal(row.external,true,provider);
+  assert.equal(row.key,'Direktzuordnung',provider);
+  assert.equal(row.share,'12,00',provider);
+ }
+ const unknown=api.annualMonthlyRows(doc.replace('qm 10 / 100','Brunata Wohnfläche 10 / 100'),[])[0];
+ assert.equal(unknown.external,false);
  console.log('Annual/monthly OCR passed: classification, missing shares, explicit zero, reserves and historical cable costs.');
 }
 
