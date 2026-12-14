@@ -19,7 +19,7 @@ const api = vm.runInNewContext([
  section('    function preferOcrQuality(', '    // Cross-check account/name'),
  section('    function ocrSpatialBoxes(', '    function structuredWegTable('),
  section('    function ocrRowIdentity(', '    function recoverVerifiedSectionRows('),
- '({annualMonthlyRefundEvidence,reconcileAnnualMonthlyRows,extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady,economicPlanMonthlyTotals,actualCostSuggestion,separateReserveEvidence,annualMonthlyRows,importedActualCostTotals,preferOcrQuality})'
+ '({annualMonthlyRefundEvidence,reconcileAnnualMonthlyRows,extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady,economicPlanMonthlyTotals,actualCostSuggestion,classifyImportedCostRow,separateReserveEvidence,annualMonthlyRows,importedActualCostTotals,preferOcrQuality})'
 ].join('\n'));
 function run() {
  const {extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic} = api;
@@ -306,6 +306,16 @@ function verifyAnnualMonthlyImport(){
   assert.equal(api.actualCostSuggestion(label,2024).status,'Grundsätzlich umlagefähig');
   assert.ok(api.actualCostSuggestion(label,2024).review);
  }
+ const cable=api.classifyImportedCostRow({name:'Kabelgebühren',block:'umlagefaehig',total:'100,00'},2024);
+ assert.equal(cable.block,'nicht_umlagefaehig');
+ assert.equal(cable.total,'100,00');
+ assert.match(cable.allocationReview,/Beleggruppe weicht/u);
+ const owner=api.classifyImportedCostRow({name:'Hausmeister',block:'nicht_umlagefaehig'},2024);
+ assert.equal(owner.block,'nicht_umlagefaehig');
+ assert.match(owner.allocationReview,/Beleggruppe weicht/u);
+ const water=api.classifyImportedCostRow({name:'Wasser / Abwasser / RWM',key:'Direktzuordnung',external:true},2024);
+ assert.equal(water.block,'umlagefaehig');
+ assert.equal(water.key,'Direktzuordnung');
  assert.equal(api.actualCostSuggestion('Kabelgebühren',2024).status,'Nicht umlagefähig');
  assert.match(api.actualCostSuggestion('Kabelgebühren',2024).review,/belegten umlagefähigen Anteil bis zum 30. Juni 2024/u);
  assert.equal(api.actualCostSuggestion('Kabelgebühren',2025).status,'Nicht umlagefähig');

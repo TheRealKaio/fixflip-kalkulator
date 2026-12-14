@@ -1847,6 +1847,16 @@ Mit freundlichen Grüßen
      const result=planCostSuggestion(canonical,'',year);
      return {name:canonical,...result};
     }
+    function classifyImportedCostRow(row,year){
+     if(row.allocationStatus||row.auditOnly||['ruecklage','einnahmen'].includes(row.block))return row;
+     const classification=actualCostSuggestion(row.originalName||row.name,year);
+     const proposed=classification.status==='Grundsätzlich umlagefähig'?'umlagefaehig':'nicht_umlagefaehig';
+     // Preserve an explicit owner classification until the discrepancy is reviewed.
+     const block=row.block==='nicht_umlagefaehig'?'nicht_umlagefaehig':proposed;
+     const disagreement=row.block&&row.block!==proposed;
+     return {...row,block,allocationStatus:block==='umlagefaehig'?'Grundsätzlich umlagefähig':'Nicht umlagefähig',
+      allocationReview:[row.allocationReview,classification.review,disagreement?'Beleggruppe weicht von der vorgeschlagenen Zuordnung ab. Bitte prüfen.':''].filter(Boolean).join(' · ')};
+    }
     // Shared allocation suggestions; a review note is independent of the cost category.
     function planCostSuggestion(name,section,year=null){
      if(section==='ruecklage')return {status:'Rücklage'};
@@ -3715,7 +3725,8 @@ Mit freundlichen Grüßen
         :{rows,corrections:[]};
        const reconciled=reconcileOcrSections(annual.rows,quality.references,alternate);
        const arithmetic=reconcileOcrArithmetic(reconciled.rows,quality.references);
-       extracted.push(...arithmetic.rows);
+       const year=costStatementYear(documentText);
+       extracted.push(...arithmetic.rows.map(row=>classifyImportedCostRow(row,year)));
        corrections.push(...quality.corrections,...annual.corrections,...reconciled.corrections,...arithmetic.corrections);
        for(const fragment of new Set(fragments))if(!annual.resolvedFragments?.includes(fragment))rejectedNames.push(fragment);
        documentVerifications.push(assessOcrText(documentText,[],arithmetic.rows));
