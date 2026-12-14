@@ -2472,14 +2472,23 @@ Mit freundlichen Grüßen
      const trailingAmount=/(?<![\d.,])([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+)[,.]\d{2})\s*€/gu;
      const normalizeMoney=value=>value.replace(/\s*€$/,'').replace(/ /g,'.').replace(/−/g,'-').replace(/([.,])(\d{2})$/,',$2');
      for(const raw of lines){
-      const line=raw.trim(),n=ocrNorm(line);
+      // Explicit dash cells are zero; bare currency symbols remain unknown.
+      const line=raw.trim().replace(/(?<![\d.,])[-–—−]\s*€/gu,'0,00 €'),n=ocrNorm(line);
       if(annualMonthlyHeader(line)){active=true;seen=true;continue;}
       if(!active)continue;
       if(/^(?:gesamtsumm|gesamtzahl|ihregeleisteten|gezahlteshausgeld|anzurechnende|nachzahlung|abrechnungsspitze|anteillohnkosten|kontoauszug|nicdocumentboundary)/.test(n)||wegExcludedHeading(line)){active=false;continue;}
       if(!line)continue;
       const firstMatch=currency.exec(line);currency.lastIndex=0;
       const amounts=firstMatch?[firstMatch,...Array.from(line.slice(firstMatch.index+firstMatch[0].length).matchAll(trailingAmount),m=>{m.index+=firstMatch.index+firstMatch[0].length;return m;})]:[];
-      if(amounts.length!==3){if(/\d/.test(line))rejected.push(line);continue;}
+      if(amounts.length===1){
+       const first=amounts[0],label=line.slice(0,first.index).trim().replace(/[*”"“]+$/u,'').trim();
+       const tail=line.slice(first.index+first[0].length).trim();
+       if(/^[\p{L}][\p{L}\p{M}\p{N} ,./&()+–—-]{3,100}$/u.test(label)&&!/hausgeld|erstattung|gutschrift|zahlung|summe|rucklage/i.test(ocrNorm(label))&&/^(?:qm|m²|m2|whg\.?|wohneinheiten?|mea)(?:\s|$)/iu.test(tail)){
+        const classification=actualCostSuggestion(label,costStatementYear(text));
+        rows.push({name:classification.name,originalName:label,block:classification.status==='Grundsätzlich umlagefähig'?'umlagefaehig':'nicht_umlagefaehig',total:normalizeMoney(first[0]),share:'',key:'',base:'',part:'',sourceKey:tail,allocationStatus:classification.status,allocationReview:classification.review||'',auditOnly:true,unresolved:true});continue;
+       }
+      }
+      if(amounts.length!==3){if(/\d/.test(line))rejected.push(raw.trim());continue;}
       const [first,annual,monthly]=amounts;
       if(line.slice(monthly.index+monthly[0].length).trim()){rejected.push(line);continue;}
       const originalName=line.slice(0,first.index).trim().replace(/[*”"“]+$/u,'').trim();
@@ -2780,7 +2789,10 @@ Mit freundlichen Grüßen
       if(candidates.length===1){
        references.all=candidates[0].slice(0,2);checked++;
        const actual=ocrSectionAmounts(rows);
-       for(const [i,field] of ['total','share'].entries())if(actual[i]===null||Math.abs(actual[i]-ocrCents(references.all[i]))>1)issues.push('Summenabweichung all '+field);
+       const knownShare=rows.filter(row=>!row.auditOnly).reduce((sum,row)=>sum+(ocrCents(row.share)??0),0);
+       if(actual[0]===null||Math.abs(actual[0]-ocrCents(references.all[0]))>1)issues.push('Summenabweichung all total');
+       if(actual[1]===null){issues.push('Wohnungsanteile fehlen – bekannte Teilbeträge: '+germanMoney(knownShare/100));}
+       else if(Math.abs(actual[1]-ocrCents(references.all[1]))>1)issues.push('Summenabweichung all share');
       }
       if(rows.some(row=>row.monthlyMismatch))issues.push('Jahres-/Monatsbetrag weicht ab – Original prüfen');
      }
@@ -2788,7 +2800,7 @@ Mit freundlichen Grüßen
      if(!checked)issues.push('Keine eindeutige Belegsumme zum Abgleich');
      const sections=Object.entries(references).map(([block,values])=>{
       const actual=ocrSectionAmounts(rows.filter(row=>block==='all'||(block==='wohngeld'?row.block!=='ruecklage':row.block===block)));
-      return {block,expected:values,actual,difference:actual.map((value,i)=>value===null?null:value-ocrCents(values[i]))};
+      return {block,expected:values,actual,difference:actual.map((value,i)=>value===null?null:value-ocrCents(values[i])),fieldStatus:actual.map((value,i)=>value===null?'offen':Math.abs(value-ocrCents(values[i]))<=1?'bestätigt':i===1&&Math.abs(value-ocrCents(values[i]))<=2?'geringfügige Abweichung':'Abweichung')};
      });
      return {rows:rows.length,checked,references,sections,corrections,issues:[...new Set(issues)],valid:selectWegPages([text]).length>0&&rows.length>0,signature:JSON.stringify(rows.map(r=>[r.block,r.name,r.total,r.share,r.key,r.base,r.part]))};
     }
@@ -3500,7 +3512,7 @@ Mit freundlichen Grüßen
       const ocrKeys=new Map(),ambiguous=new Set();
       for(const item of extracted){if(!item.block||!allocationKeys.includes(item.key))continue;const key=ocrRowIdentity(item);if(ocrKeys.has(key)&&ocrKeys.get(key)!==item.key)ambiguous.add(key);ocrKeys.set(key,item.key);}
       for (const item of extracted) {
-       if (!item.block) continue;
+       if (!item.block||item.auditOnly) continue;
        const existing = reviewRows().find(row => row.dataset.category === item.block &&
         normalizedLabel(valuesOf(row)[0]) === normalizedLabel(item.name) && !valuesOf(row)[2] && !valuesOf(row)[5]);
        const row = existing || insertPosition(item.block, item.name);
@@ -3543,7 +3555,7 @@ Mit freundlichen Grüßen
       const sumsUnconfirmed=!verification.checked||verification.issues.some(issue=>/Summenabweichung|Belegsumme|Gesamtbetrag fehlt/.test(issue))||verification.sections.some(section=>section.difference.includes(null));
       const requiresReview=sumsUnconfirmed||conflicts>0||masterContext.issues.length>0||extracted.some(item=>!item.key||!item.total||!item.share||item.uncertainTotal||item.uncertainShare||item.uncertainBase||item.unresolved||item.scoped||[item.total,item.share].some(v=>validReviewNumber(v)&&parseGermanNumber(v)<=0))||rejectedNames.length>0;
       const phase=sumsUnconfirmed?'Prüfung erforderlich – Belegsummen nicht bestätigt':requiresReview?'Prüfung erforderlich':'abgeschlossen';
-      ocrImportAudit={phase,periodFrom:byId('wizardFrom').value,periodTo:byId('wizardTo').value,costRows:extracted.map(item=>({name:item.name,block:item.block||'',share:item.share,allocationStatus:item.allocationStatus,review:[item.allocationReview||'',item.unresolved?'Einzelwerte prüfen':'',item.uncertainShare?'Wohnungsbetrag unsicher':'',!item.key&&!item.external?'Verteilerschlüssel offen':'',(!item.allocationStatus?planCostSuggestion(item.name,item.block).review:'')||''].filter(Boolean).join(' · ')})),durationMs:Math.round(performance.now()-startedAt),reviewRequired:requiresReview,verification,masterContext,fileInfo,rawText,recognitionLog,recognized:extracted.length,corrections,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();showActualCostOverview(ocrImportAudit);
+      ocrImportAudit={phase,periodFrom:byId('wizardFrom').value,periodTo:byId('wizardTo').value,costRows:extracted.filter(item=>!item.auditOnly).map(item=>({name:item.name,block:item.block||'',share:item.share,allocationStatus:item.allocationStatus,review:[item.allocationReview||'',item.unresolved?'Einzelwerte prüfen':'',item.uncertainShare?'Wohnungsbetrag unsicher':'',!item.key&&!item.external?'Verteilerschlüssel offen':'',(!item.allocationStatus?planCostSuggestion(item.name,item.block).review:'')||''].filter(Boolean).join(' · ')})),durationMs:Math.round(performance.now()-startedAt),reviewRequired:requiresReview,verification,masterContext,fileInfo,rawText,recognitionLog,recognized:extracted.length,corrections,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();showActualCostOverview(ocrImportAudit);
       importStatus.textContent = selectedPages.length+' von '+pages.length+' Seiten ausgewertet. '+imported + ' Positionen übernommen. Vergleiche Beträge und Zuordnung mit dem Beleg. ' +
        (extracted.length - imported ? (extracted.length - imported) + ' Zeilen ohne eindeutigen Kostenblock stehen im erkannten Belegtext.' : '');
       if(rejectedNames.length)importStatus.textContent+=' '+rejectedNames.length+' nicht zugeordnete Text-/Betragsfragmente. Dies ist nicht die Anzahl fehlender Kostenpositionen. Bitte im erkannten Belegtext prüfen.';
