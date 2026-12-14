@@ -7270,9 +7270,15 @@ ${form.elements.fromName.value}`;
       const updates = [];
       for(const d of data){
        const original=String(d.position).trim();
-       const candidates=standardSections.map(section=>({section,match:wegLabelMatch(validateWegPositionName(cleanWegPositionName(original),section.id),section.id)})).filter(({section,match})=>section.positions.includes(match.name));
-       const matches=candidates.map(x=>x.section);
-       const canonicalName=candidates.length===1?candidates[0].match.name:original;
+       const canonical=canonicalCostLabel(original);
+       const candidates=standardSections.map(section=>({section,match:wegLabelMatch(validateWegPositionName(cleanWegPositionName(canonical),section.id),section.id)})).filter(({section,match})=>section.positions.includes(match.name));
+       const classified=actualCostSuggestion(canonical,null);
+       const reserve=/^(?:erhaltungsrucklage|instandhaltungsrucklage|rucklage|rucklagenzufuhrung|zufuhrungzur.*rucklage)/.test(ocrNorm(canonical));
+       const income=candidates.length===1&&candidates[0].section.id==='einnahmen';
+       const target=reserve?'ruecklage':income?'einnahmen':classified.status==='Grundsätzlich umlagefähig'?'umlagefaehig':'nicht_umlagefaehig';
+       const matches=standardSections.filter(section=>section.id===target);
+       const canonicalName=candidates.find(x=>x.section.id===target)?.match.name||canonical;
+       if(!validateWegPositionName(cleanWegPositionName(canonicalName),target)){status.textContent='Kostenbezeichnung nicht eindeutig: '+original;return;}
        const name=normalizedLabel(canonicalName);
        if(matches.length!==1 || seen.has(name)){
         status.textContent='Unbekannte, doppelte oder nicht eindeutige Kostenposition: '+d.position+'.';
@@ -7285,13 +7291,14 @@ ${form.elements.fromName.value}`;
         status.textContent='Ungültiger Betrag oder Verteiler für '+d.position+'.';
         return;
        }
-       updates.push({section:matches[0],name:canonicalName,original,values:d.key ? {...values,key:d.key} : values});
+       updates.push({section:matches[0],name:canonicalName,original,review:income||reserve?'':classified.review||'',values:d.key ? {...values,key:d.key} : values});
       }
       if(!confirmReplaceBilling())return;
       clearBillingImportDraft();
-      for(const {section,name,original,values} of updates){
+      for(const {section,name,original,values,review} of updates){
        const row = insertPosition(section.id, name);
        row.dataset.ocrOriginal=original;row.dataset.ocrInitial=name;attachWegLabelReview(row);
+       if(review){const field=row.querySelector('.review-position');field.title+=' · '+review;flagReviewField(field);}
        setPositionSectionExpanded(section.id, true);
        for(const [key,value] of Object.entries(values)){
         const field=row.querySelector('.review-'+key);field.value=value;
