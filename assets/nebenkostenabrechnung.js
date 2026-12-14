@@ -7293,16 +7293,13 @@ ${form.elements.fromName.value}`;
       .nic-example-tile strong{font-size:var(--nic-subtext-font-size,14px);line-height:1.35;hyphens:auto;overflow-wrap:anywhere}
       .nic-example-tile img{width:100%;height:104px;object-fit:contain;display:block;margin:auto}
       .nic-example-tile:hover,.nic-example-tile:focus-visible{border-color:var(--nic-green);outline-offset:3px}
-      .nic-example-dialog{width:min(720px,94vw);max-height:90vh;padding:20px;border:1px solid var(--nic-border);border-radius:16px;background:var(--nic-card,#fff);color:var(--nic-ink);overflow:auto;font:inherit}
+      .nic-example-dialog{box-sizing:border-box;width:min(720px,94vw);max-height:90vh;padding:20px;border:1px solid var(--nic-border);border-radius:16px;background:var(--nic-card,#fff);color:var(--nic-ink);overflow:auto;font:inherit}
       .nic-example-dialog::backdrop{background:rgba(18,28,39,.55)}
       .nic-example-dialog img{display:block;width:100%;height:auto;margin:12px 0}
       .nic-example-dialog .nic-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
       .nic-example-dialog .nic-dialog-head h3{margin:0}
       #abrechnung .wizard-panel[data-panel="0"]{height:auto;min-height:420px}
-      @container (max-width:760px){.nic-example-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-      @container (max-width:310px){.nic-example-grid{grid-template-columns:1fr}}
-      @media(max-width:760px){.nic-example-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-      @media(max-width:310px){.nic-example-grid{grid-template-columns:1fr}}
+      @media(max-width:1023px){.nic-example-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
     `;
     examples.append(examplesStyle);
     const exampleHeading=document.createElement('h3');exampleHeading.textContent='Welche Belege kann ich importieren?';examples.append(exampleHeading);
@@ -7313,54 +7310,18 @@ ${form.elements.fromName.value}`;
     const sampleClose=action('Schließen',()=>sampleDialog.close());
     const sampleImage=document.createElement('img');sampleImage.alt='';
     const sampleDownload=action('Excel-Importvorlage herunterladen',()=>templateLink.click());
+    sampleDownload.hidden=true;
     sampleHead.append(sampleTitle,sampleClose);sampleDialog.append(sampleHead,sampleImage,sampleDownload);root.append(sampleDialog);
     const sampleSpecs=[
-      ['WEG-Jahresabrechnung','Hausgeldvorschüsse',false],
-      ['WEG-Einzelabrechnung','Einzeljahresabrechnung',false],
-      ['Betriebskostenabrechnung','Gemischte Kostenpositionen',false],
-      ['Kontakte- und Objektdaten','Excel / CSV',true]
+      ['WEG-Jahresabrechnung','Hausgeldvorschüsse','weg-jahresabrechnung.png',false],
+      ['WEG-Einzelabrechnung','Einzeljahresabrechnung','weg-einzelabrechnung.png',false],
+      ['Betriebskostenabrechnung','Gemischte Kostenpositionen','betriebskostenabrechnung.png',false],
+      ['Kontakte- und Objektdaten','Excel / CSV','kontakte-objekte.png',true]
     ];
-    function exampleImage(index){
-      // Render deterministic fictional examples locally; no customer data or network requests.
-      const canvas=document.createElement('canvas');canvas.width=700;canvas.height=990;
-      const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,700,990);ctx.fillStyle='#222';
-      const text=(value,x,y,size=16,bold=false)=>{ctx.font=(bold?'bold ':'')+size+'px Arial';ctx.fillText(String(value),x,y);};
-      const line=(y)=>{ctx.strokeStyle='#bbb';ctx.beginPath();ctx.moveTo(40,y);ctx.lineTo(660,y);ctx.stroke();};
-      const bar=(y,label,color='#ddd')=>{ctx.fillStyle=color;ctx.fillRect(40,y,620,28);ctx.fillStyle=color==='#ddd'?'#222':'#fff';text(label,46,y+20,15,true);ctx.fillStyle='#222';};
-      if(index===3){
-        text('ImmoCheck – Objekt- und Mieterdaten',40,65,24,true);text('Fiktive Musterzeile · Excel / CSV',40,92);
-        let y=125,offset=0;
-        const values=['OBJ-001','WEG – Musterstraße','Musterstraße','12','20095','Hamburg',12,840,10000,1965,'WE-001','092','2. OG links',70,70,833,3,0,'MI-001','Herr','Max','Mustermann','040 000000','max.mustermann@example.com','Musterstraße','12','20095','Hamburg','2025-01-01','','2025-01-01',750,150,90,2250,'MUSTER-001','Kaltwasser','Bad','m³'];
-        for(const [name,count,color] of masterGroups){
-          bar(y,name,'#'+color);y+=43;
-          for(let j=0;j<count;j+=2){
-            for(let k=j;k<Math.min(j+2,count);k++){const x=46+(k%2)*310;text(masterHeaders[offset+k],x,y,13,true);text(values[offset+k]||'–',x,y+17,13);}
-            y+=35;
-          }
-          offset+=count;y+=9;
-        }
-      }else{
-        text('VERWALTUNG MUSTERMANN GmbH',270,65,20,true);text('Immobilienverwaltung · Musterweg 12',270,88,14);
-        text('Max Mustermann',40,145,17);text('Musterstraße 12 · Musterstadt',40,170,15);text('Datum: 15.03.2026',455,170,15);
-        const titles=['Abr. Hausgeldvorschüsse 2025','Einzeljahresabrechnung 2025','Betriebskostenabrechnung 2025'];
-        if(index===1)bar(205,titles[index]);else text(titles[index],40,230,25,true);
-        text('WEG Musterstraße · Wohnung 092',40,270,16,true);text('Wohnfläche: 70 m² · Gesamtfläche: 840 m²',40,295,15);
-        text('Kostenposition',40,340,15,true);text('Gesamt €',330,340,15,true);text('Ihr Anteil €',455,340,15,true);text('p. M. €',590,340,15,true);line(348);
-        const costs=[['Abwasser',2400],['Beiratsvergütung',120],['Gartenpflege',1800],['Gebäudereinigung',3600],['Hausmeister',2400],['Heizung',14400],['Kontoführung',120],['Müllgebühren',1800],['Reparaturen',4800],['Strom',960],['Verwaltervergütung',3600],['Versicherungen',4200],['Winterdienst',720]];
-        const groups=index===1?[['Umlagefähige Kosten',costs.filter(r=>!['Beiratsvergütung','Kontoführung','Reparaturen','Verwaltervergütung'].includes(r[0]))],['Nicht umlagefähige Kosten',costs.filter(r=>['Beiratsvergütung','Kontoführung','Reparaturen','Verwaltervergütung'].includes(r[0]))]]:[['',costs]];
-        const fmt=n=>n.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
-        let y=370;
-        for(const [group,rows] of groups){if(group){bar(y-19,group);y+=25;}for(const [name,amount] of rows){text(name,40,y,15);text(fmt(amount),330,y,15);text(fmt(amount/12),455,y,15);text(fmt(amount/144),590,y,14);y+=24;}}
-        const total=costs.reduce((sum,r)=>sum+r[1],0);line(y-8);text('Gesamtsumme',40,y+12,17,true);text(fmt(total),330,y+12,16,true);text(fmt(total/12),455,y+12,16,true);y+=47;
-        text('Hausgeldvorschüsse',40,y,15);text(fmt(3300),455,y,15);y+=34;ctx.strokeStyle='#222';ctx.strokeRect(40,y-19,620,33);text(total/12>=3300?'Nachzahlung':'Guthaben',49,y+3,17,true);text(fmt(Math.abs(total/12-3300)),455,y+3,17,true);
-      }
-      ctx.fillStyle='#666';text('Fiktives Muster · keine Zahlungsaufforderung',40,965,13);
-      return canvas.toDataURL('image/png');
-    }
-    sampleSpecs.forEach(([label,description,spreadsheet],index)=>{
+    sampleSpecs.forEach(([label,description,file,spreadsheet])=>{
       const tile=document.createElement('button');tile.type='button';tile.className='nic-example-tile';tile.lang='de';tile.setAttribute('aria-label',label+' – Muster ansehen');
       const heading=document.createElement('strong');heading.textContent=label;
-      const img=document.createElement('img');img.src=exampleImage(index);img.alt=description;img.loading='lazy';
+      const img=document.createElement('img');img.src=new URL('import-samples/'+file,templateUrl).href;img.alt=description;img.loading='lazy';
       tile.append(heading,img);tile.addEventListener('click',()=>{sampleTitle.textContent=label;sampleImage.src=img.src;sampleImage.alt=description;sampleDownload.hidden=!spreadsheet;sampleDialog.showModal();});exampleGrid.append(tile);
     });
     logSection.before(examples);

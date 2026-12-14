@@ -1,5 +1,6 @@
 // Exercise the real project subpath, without allowing production backend calls.
 const {chromium}=require('playwright');
+const {verifyImportSamples}=require('./verify_import_samples.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 (async()=>{
  const browser=await chromium.launch({headless:true});
@@ -461,6 +462,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     const state=await page.evaluate(()=>({status:document.querySelector('[data-settlement]')?.shadowRoot?.getElementById('uploadSelection')?.textContent,audit:JSON.parse(localStorage.getItem('nic-settlement-draft-v1')||'{}').ocrImportAudit,documentToken:window.__landingDocumentToken,url:location.href}));
     throw new Error('Landing import diagnostic: '+JSON.stringify({received,state,errors})+'; '+error.message);
    }
+   await verifyImportSamples(page,width);
    assert.equal(received,1,'Landing selection reaches the import exactly once');
    assert.equal(await page.evaluate(()=>window.__landingDocumentToken),'keep-document','No full reload during file selection');
    await page.unroute('**/landing-ocr-test');
