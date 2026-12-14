@@ -17,8 +17,9 @@ const api = vm.runInNewContext([
  section('function germanMoney(value)', '\n'),
  section('    function normalizedLabel(', '    function pdfTextLines('),
  section('    function preferOcrQuality(', '    // Cross-check account/name'),
+ section('    function ocrSpatialBoxes(', '    function structuredWegTable('),
  section('    function ocrRowIdentity(', '    function recoverVerifiedSectionRows('),
- '({extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady,economicPlanMonthlyTotals,actualCostSuggestion,separateReserveEvidence,annualMonthlyRows,importedActualCostTotals,preferOcrQuality})'
+ '({annualMonthlyRefundEvidence,reconcileAnnualMonthlyRows,extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady,economicPlanMonthlyTotals,actualCostSuggestion,separateReserveEvidence,annualMonthlyRows,importedActualCostTotals,preferOcrQuality})'
 ].join('\n'));
 function run() {
  const {extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic} = api;
@@ -217,6 +218,45 @@ function verifyAnnualMonthlyImport(){
  assert.equal(blankRow.auditOnly,true);
  assert.equal(api.assessOcrText(blankUnit).sections[0].difference[0],0);
  assert.equal(api.assessOcrText(blankUnit).sections[0].difference[1],null);
+ const positiveRefund=doc.replace('Gesamtsummen 600,00','Hausgelderstattung 10,00 €\nGesamtsummen 610,00');
+ const boxes=[];
+ const box=(text,x,y,w)=>boxes.push({text,poly:[[x,y],[x+w,y],[x+w,y+8],[x,y+8]]});
+ box('Kostenbezeichnung Gesamtkosten Grundlage Kosten p.a. Kosten p.M',0,10,380);
+ for(let i=0;i<3;i++){
+  const y=30+i*20;
+  box('Testkosten',0,y,60);box('120,00 €',110,y,50);box('qm 10 / 100',175,y,68);
+  box('12,00 €',260,y,45);box('1,00 €',325,y,45);
+ }
+ box('Hausgelderstattung',0,90,90);box('10,00 €',118,90,42);
+ box('Gesamtsummen',0,110,100);
+ const evidence=api.annualMonthlyRefundEvidence(boxes);
+ assert.deepEqual(Array.from(evidence),['10,00']);
+ assert.equal(api.extractRows(positiveRefund).at(-1).refundEvidence,true);
+ const positive=api.extractRows(positiveRefund,[],evidence);
+ assert.equal(positive.at(-1).total,'10,00');
+ assert.equal(positive.at(-1).auditOnly,true);
+ assert.equal(api.assessOcrText(positiveRefund,[],positive).sections[0].difference[0],0);
+ assert.equal(api.extractRows(positiveRefund.replace('610,00','611,00'),[],evidence).at(-1).total,'');
+ for(const point of boxes.at(-2).poly)point[0]+=145;
+ assert.equal(api.annualMonthlyRefundEvidence(boxes).length,0);
+ const combined=[
+  'Kostenbezeichnung Gesamtkosten Grundlage Kosten p.a. Kosten p.M',
+  'Treppenhausreinigung* Randtext 130,00 € qm 10 / 100 13,00 € 1,08 €',
+  'Versicherungen* Randtext 320,00 € qm 10 / 100 12,00 € 1,00 €',
+  'Hausgelderstattung 10,00 €',
+  'Gesamtsummen 260,00 € 25,00 € 2,08 €'
+ ].join('\n');
+ const primary=api.extractRows(combined,[],evidence);
+ const secondary=api.extractRows(combined.replace(/Treppenhausreinigung[^\n]*\n/u,'').replace('320,00','120,00'),[],evidence);
+ const combinedResult=api.reconcileAnnualMonthlyRows(secondary,{all:['260,00','25,00']},[primary]);
+ assert.equal(combinedResult.rows.length,3);
+ assert.equal(combinedResult.corrections.length,2);
+ assert.equal(api.assessOcrText(combined,[],combinedResult.rows).sections[0].difference[0],0);
+ assert.equal(api.reconcileAnnualMonthlyRows(secondary,{all:['261,00','25,00']},[primary]).corrections.length,0);
+ assert.equal(api.reconcileAnnualMonthlyRows(primary,{all:['260,00','25,00']},[secondary]).rows[1].total,'120,00');
+ const annotated=api.extractRows(doc.replace('Gartenpfilege','Treppenhausreinigung* WaM').replace('Gehwegreinigung','Versicherungen* WaM~?h'));
+ assert.equal(annotated[0].name,'Gebäudereinigung');
+ assert.equal(annotated[1].name,'Versicherungen');
  const refundDoc=doc.replace('Gesamtsummen','Hausgelderstattung -59,44 €\nGesamtsummen');
  const refundRows=api.annualMonthlyRows(refundDoc,[]);
  const refund=refundRows.find(r=>r.refundEvidence);

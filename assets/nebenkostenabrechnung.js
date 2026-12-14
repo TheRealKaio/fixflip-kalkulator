@@ -2481,7 +2481,7 @@ Mit freundlichen Grüßen
       const sumLines=text.split(/\r?\n/).filter(line=>/^gesamtsumm/.test(ocrNorm(line)));
       return sumLines.map(line=>[...line.matchAll(/[-−]?(?:\d{1,3}(?:[. ]\d{3})+|\d+)[,.]\d{2}\s*€/gu)].map(m=>m[0].replace(/\s*€$/,'').replace(/ /g,'.').replace(/−/g,'-').replace(/([.,])(\d{2})$/,',$2'))).filter(a=>a.length===3&&a.every(v=>ocrCents(v)!==null));
     }
-    function annualMonthlyRows(text,rejected){
+    function annualMonthlyRows(text,rejected,refundEvidence=[]){
      const lines=text.split(/\r?\n/),rows=[];
      let active=false,seen=false;
      const currency=/[-−]?(?:\d{1,3}(?:[. ]\d{3})+|\d+)[,.]\d{2}\s*€/gu;
@@ -2511,7 +2511,9 @@ Mit freundlichen Grüßen
       if(amounts.length){
        const first=amounts[0],label=line.slice(0,first.index).trim();
        // Explicit empty yearly and monthly cells anchor a signed WEG refund.
-       if(ocrNorm(label)==='hausgelderstattung'&&/^[-−]/u.test(first[0])&&/^\s*\|?\s*€\s*\|?\s*€\s*$/u.test(line.slice(first.index+first[0].length))){
+       const tail=line.slice(first.index+first[0].length);
+       const spatial=refundEvidence.includes(normalizeMoney(first[0]))&&lines.filter(value=>/^hausgelderstattung/.test(ocrNorm(value))).length===1&&/^\s*[€|]*\s*$/u.test(tail);
+       if(ocrNorm(label)==='hausgelderstattung'&&(spatial||/^[-−]/u.test(first[0])&&/^\s*\|?\s*€\s*\|?\s*€\s*$/u.test(tail))){
         rows.push({name:label,originalName:label,block:'nicht_umlagefaehig',total:normalizeMoney(first[0]),share:'',key:'',base:'',part:'',auditOnly:true,refundTotalCandidate:true});continue;
        }
       }
@@ -2533,7 +2535,11 @@ Mit freundlichen Grüßen
       if(amounts.length!==3){if(/\d/.test(line))rejected.push(raw.trim());continue;}
       const [first,annual,monthly]=amounts;
       if(line.slice(monthly.index+monthly[0].length).trim()){rejected.push(line);continue;}
-      const originalName=line.slice(0,first.index).trim().replace(/[*”"“]+$/u,'').trim();
+      const label=line.slice(0,first.index).trim();
+      const annotated=label.match(/^(.+?)[*”"“]+\s+\S.*$/u);
+      const knownLabel=annotated?.[1].trim();
+      const originalName=knownLabel&&(ocrKnownPosition(knownLabel)||/^(?:versicherungen|treppenhausreinigung)$/u.test(ocrNorm(knownLabel)))
+       ?knownLabel:label.replace(/[*”"“]+$/u,'').trim();
       const name=validateWegPositionName(originalName,'')||(/^[\p{L}][\p{L}\p{M}\p{N} ,./&()+–—-]{3,100}$/u.test(originalName)&&/\p{L}{3}/u.test(originalName)?originalName:'');
       if(!name||/hausgeld|erstattung|gutschrift|zahlung|summe/i.test(ocrNorm(name))||/entnahme|entwicklung|bestand/i.test(ocrNorm(name))&&/rucklage/i.test(ocrNorm(name))){rejected.push(line);continue;}
       const total=normalizeMoney(first[0]),share=normalizeMoney(annual[0]),month=normalizeMoney(monthly[0]);
@@ -2577,8 +2583,8 @@ Mit freundlichen Grüßen
      const included=amounts.length===1&&recorded.length>0&&ocrSectionAmounts(recorded)[1]===amounts[0];
      return {amounts, included, note:included?'Rücklagenanteil bereits in Positionen enthalten; nicht erneut addiert.':'Separater Rücklagenanteil erkannt; nicht erneut addiert, da Einbeziehung in die Belegsumme nicht eindeutig belegt ist.'};
     }
-    function extractRows(text, rejected=[]) {
-     const annualMonthly=annualMonthlyRows(text,rejected);
+    function extractRows(text, rejected=[], refundEvidence=[]) {
+     const annualMonthly=annualMonthlyRows(text,rejected,refundEvidence);
      if(annualMonthly!==null)return annualMonthly;
      text=normalizeWegReversedRows(text);
      let category = '',columnLayout=false;
@@ -3014,7 +3020,32 @@ Mit freundlichen Grüßen
       for(const line of lines){const d=Math.abs(line.y-box.y);if(d<=Math.min(line.h,box.h)*0.65&&d<dist){best=line;dist=d;}}
       if(best)best.boxes.push(box);else lines.push({y:box.y,h:box.h,boxes:[box]});
      }
-     return lines.map(line=>({y:line.y,text:line.boxes.sort((a,b)=>a.x-b.x).map(box=>box.text).join(' ')}));
+     return lines.map(line=>({y:line.y,h:line.h,boxes:line.boxes.sort((a,b)=>a.x-b.x),text:line.boxes.map(box=>box.text).join(' ')}));
+    }
+    function annualMonthlyRefundEvidence(items){
+     const lines=groupOcrLines(ocrSpatialBoxes(items)).sort((a,b)=>a.y-b.y);
+     const header=lines.findIndex(line=>annualMonthlyHeader(line.text));
+     if(header<0)return [];
+     const end=lines.findIndex((line,i)=>i>header&&/^gesamtsumm/.test(ocrNorm(line.text)));
+     if(end<0)return [];
+     const body=lines.slice(header+1,end);
+     const money=/^[-−]?(?:\d{1,3}(?:[. ]\d{3})+|\d+)[,.]\d{2}\s*€?$/u;
+     const amounts=line=>line.boxes.flatMap((box,i)=>{
+      if(!money.test(box.text))return [];
+      const next=line.boxes[i+1];
+      if(!box.text.endsWith('€')&&next?.text!=='€')return [];
+      return [{...box,right:box.text.endsWith('€')?box.right:next.right}];
+     });
+     const candidates=body.filter(line=>/^hausgelderstattung/.test(ocrNorm(line.text)));
+     if(candidates.length!==1)return [];
+     const refund=amounts(candidates[0]);
+     if(refund.length!==1)return [];
+     const witnesses=body.map(amounts).filter(values=>values.length===3&&
+      values[1].x>values[0].right+refund[0].h&&values[2].x>values[1].right+refund[0].h);
+     const aligned=witnesses.filter(values=>Math.abs(values[0].right-refund[0].right)<=refund[0].h&&
+      values[1].x>refund[0].right+refund[0].h);
+     if(aligned.length<3||aligned.length*2<=witnesses.length)return [];
+     return [refund[0].text.replace(/\s*€$/,'').replace(/ /g,'.').replace('−','-').replace(/\.(\d{2})$/,',$1')];
     }
     function structuredWegTable(items){
      const boxes=ocrSpatialBoxes(items),norm=b=>normalizedLabel(b.text);
@@ -3166,6 +3197,44 @@ Mit freundlichen Grüßen
       indexes.forEach((index,i)=>{result[index]=group[i];});
       corrections.push(...changes);
      }
+     return {rows:result,corrections};
+    }
+    function reconcileAnnualMonthlyRows(rows,references,readings){
+     const expected=ocrCents(references.all?.[0]);
+     if(expected===null||ocrSectionAmounts(rows)[0]===expected)return {rows,corrections:[]};
+     const candidates=new Map();
+     for(const source of [rows,...readings]){
+      const ids=source.map(ocrRowIdentity);
+      if(new Set(ids).size!==ids.length||rows.some(row=>!ids.includes(ocrRowIdentity(row))))continue;
+      const updated=source.map(row=>{
+       if(row.refundEvidence&&row.refundTotalCandidate)return {...row,total:row.unplacedAmount,refundEvidence:false,unresolved:false};
+       const check=ocrAllocationCheck(row);
+       if(!check||Math.abs(check.difference)<=2)return row;
+       const alternatives=[rows,...readings].flat().filter(candidate=>
+        ocrRowIdentity(candidate)===ocrRowIdentity(row)&&candidate.key===row.key&&
+        candidate.base===row.base&&candidate.part===row.part&&ocrCents(candidate.share)===ocrCents(row.share)&&
+        ocrAllocationCheck(candidate)?.difference===0);
+       if(new Set(alternatives.map(candidate=>ocrCents(candidate.total))).size!==1)return row;
+       return {...row,total:alternatives[0].total,calculatedShare:ocrCents(row.share),allocationDifference:0};
+      });
+      if(ocrSectionAmounts(updated.filter(row=>!row.refundEvidence))[0]!==expected)continue;
+      if(updated.some(row=>{
+       const previous=rows.find(value=>ocrRowIdentity(value)===ocrRowIdentity(row));
+       if(row.refundTotalCandidate)return false;
+       if(!previous)return ocrAllocationCheck(row)?.difference!==0;
+       if(ocrCents(previous.total)===ocrCents(row.total)&&ocrCents(previous.share)===ocrCents(row.share))return false;
+       return ocrCents(previous.share)!==ocrCents(row.share)||previous.key!==row.key||previous.base!==row.base||
+        previous.part!==row.part||ocrAllocationCheck(row)?.difference!==0||Math.abs(ocrAllocationCheck(previous)?.difference??0)<=2;
+      }))continue;
+      candidates.set(JSON.stringify(updated.map(row=>[ocrRowIdentity(row),ocrCents(row.total),ocrCents(row.share)]).sort()),updated);
+     }
+     if(candidates.size!==1)return {rows,corrections:[]};
+     const result=[...candidates.values()][0];
+     const corrections=result.flatMap(row=>{
+      const previous=rows.find(value=>ocrRowIdentity(value)===ocrRowIdentity(row));
+      if(ocrCents(previous?.total)===ocrCents(row.total))return [];
+      return [{row:row.name,field:previous?'total':'Position',from:previous?.total||'',to:row.total,source:'OCR-Tabellenzeilen und WEG-Summe',reason:'Belegwerte und WEG-Gesamtsumme abgeglichen'}];
+     });
      return {rows:result,corrections};
     }
     function reconcileOcrSections(rows,references,readings){
@@ -3348,7 +3417,7 @@ Mit freundlichen Grüßen
      await new Promise(resolve=>setTimeout(resolve,0));
      const startedAt=performance.now();
      let worker, pdfjs;
-     const pages = [], pageStarts=[], recognitionLog=[],pageTables=new Map(),pageReadings=new Map();
+     const pages = [], pageStarts=[], recognitionLog=[],pageTables=new Map(),pageReadings=new Map(),pageRefundEvidence=new Map();
      const fileInfo=files.map(f=>f.name+' ('+f.size+' Bytes, '+(f.type||'unbekannter Dateityp')+')').join('; ');
      ocrImportAudit={phase:'Datei angenommen',fileInfo,recognitionLog,imported:0,rejected:[],conflicts:0,total:0,share:0};renderOcrImportAudit();saveDraft(notes,'');
      try {
@@ -3379,6 +3448,8 @@ Mit freundlichen Grüßen
          report.variants[variant]='Bild wird erkannt';renderOcrImportAudit();
          const [result]=await ocrDeadline(engine.predict(image,{textRecScoreThresh:0.3}),90000,model+' Bilderkennung');
          const raw=(result.items||[]).map(item=>item.text).join('\n').slice(0,100000);
+         const refundEvidence=annualMonthlyRefundEvidence(result.items||[]);
+         if(refundEvidence.length)pageRefundEvidence.set(pages.length,[...(pageRefundEvidence.get(pages.length)||[]),...refundEvidence]);
          const table=structuredWegTable(result.items||[]);if(table){report.tables=report.tables||{};report.tables[variant]=table;}
          const baseline=paddleReadingLines(result.items||[])||raw;
          const reconstructed=paddleAccountLines(result.items||[]);
@@ -3557,15 +3628,19 @@ Mit freundlichen Grüßen
        if(!documentPages.length)return;
        const documentText=documentPages.map(page=>page.text).join('\n');
        const rows=[],fragments=[];
+       const refundEvidence=documentPages.flatMap(page=>pageRefundEvidence.get(page.index)||[]);
        let textBatch=[];
        const flushText=()=>{
-        if(textBatch.length)rows.push(...extractRows(textBatch.join('\n'),fragments));
+        if(textBatch.length){
+         const evidence=textBatch.flatMap(page=>pageRefundEvidence.get(page.index)||[]);
+         rows.push(...extractRows(textBatch.map(page=>page.text).join('\n'),fragments,evidence));
+        }
         textBatch=[];
        };
        for(const page of documentPages){
         const table=pageTables.get(page.index);
         if(table){flushText();rows.push(...table.rows);fragments.push(...table.unassigned);}
-        else textBatch.push(page.text);
+        else textBatch.push(page);
        }
        flushText();
        const quality=assessOcrText(documentText,[],rows);
@@ -3576,13 +3651,16 @@ Mit freundlichen Grüßen
         // on the other pages so sections spanning a page break stay intact.
         const text=documentPages.map(page=>pageReadings.get(page.index)?.[model]||page.text).join('\n');
         if(text===documentText)continue;
-        const otherRows=extractRows(text);
+        const otherRows=extractRows(text,[],refundEvidence);
         alternate.push({model,rows:otherRows,references:assessOcrText(text,[],otherRows).references});
        }
-       const reconciled=reconcileOcrSections(rows,quality.references,alternate);
+       const annual=documentText.split(/\r?\n/).some(annualMonthlyHeader)
+        ?reconcileAnnualMonthlyRows(rows,quality.references,alternate.filter(reading=>reading.references.all?.[0]===quality.references.all?.[0]).map(reading=>reading.rows))
+        :{rows,corrections:[]};
+       const reconciled=reconcileOcrSections(annual.rows,quality.references,alternate);
        const arithmetic=reconcileOcrArithmetic(reconciled.rows,quality.references);
        extracted.push(...arithmetic.rows);
-       corrections.push(...quality.corrections,...reconciled.corrections,...arithmetic.corrections);
+       corrections.push(...quality.corrections,...annual.corrections,...reconciled.corrections,...arithmetic.corrections);
        for(const fragment of new Set(fragments))rejectedNames.push(fragment);
        documentVerifications.push(assessOcrText(documentText,[],arithmetic.rows));
        documentPages=[];
