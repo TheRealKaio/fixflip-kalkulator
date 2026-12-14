@@ -712,3 +712,7 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - Die vier Kacheln zeigen WEG-Jahresabrechnung, Einzelabrechnung, Mieterabrechnung und Stammdaten ohne weitere Musterlinks. Auf Smartphones im Hoch- und Querformat schließt ein × mit zugänglicher Beschriftung „Schließen“ die Vorschau. Auf größeren Geräten bleibt der Text sichtbar.
 - Im Schritt „Beleg erfassen“ stehen die aufklappbaren Importprotokolle immer zuletzt, auch unter der dynamischen Kostenübersicht.
 - Das mobile Schließsymbol der Mustervorschau ist rahmenlos und 14 bis 18 px groß. Die Tippfläche bleibt mindestens 44 × 44 px groß. Tastaturfokus hebt das Symbol durch Farbe und Strichstärke hervor.
+
+## Korrektur gespeicherter Abrechnungen
+- Änderungen an abrechnungsbezogenen Stammdaten sperren das Laden einer vorhandenen, eindeutig zugeordneten Abrechnung nicht. Nur abweichende Formularfelder zeigen den aktuellen Wert mit rotem Rahmen, hellgelbem Hintergrund und „Prüfen“. Für weitere Mietzeiträume dient die Mietübersicht als Prüfziel.
+- Prüfung oder Eingabe entfernt die jeweilige Markierung. Keine Gegenüberstellung oder zusätzliche Auswahl. Der normale Belegimport erhält keinen gelben Feldhintergrund. Die bisherige Archivversion und die gespeicherten Stammdaten bleiben beim Laden erhalten.

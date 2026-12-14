@@ -31,12 +31,13 @@ const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
  assert.equal(message.textContent,'');
  assert.equal(retry.hidden,true);
 
-await page.route('http://localhost/**',route=>{
+const serveSettlement=route=>{
  const file=new URL(route.request().url()).pathname;
  if(file.endsWith('.js'))return route.fulfill({contentType:'text/javascript; charset=utf-8',body:source});
  if(file==='/checkbox.css')return route.fulfill({contentType:'text/css',path:'assets/checkbox.css'});
  return route.fulfill({contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><link rel="stylesheet" href="/checkbox.css" data-nic-checkboxes><main id="nicContentView"></main><script src="/app.js"></script></html>'});
-});
+};
+await page.route('http://localhost/**',serveSettlement);
 await page.addInitScript(()=>{
  window.nicWegImportEndpoint='/ocr-test';
  localStorage.setItem('nic-settlement-archive-v1',JSON.stringify([{
@@ -436,6 +437,41 @@ await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 const automaticArchive = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
 assert.deepEqual(automaticArchive.filter(record => record.report && record.leaseId).map(record => record.leaseId).sort(), ['a','b']);
+// Edit a historical snapshot in an isolated browser context with changed master data.
+{
+ const correction=await browser.newPage({viewport:{width:390,height:844}});
+ try{
+  correction.setDefaultTimeout(5000);
+  await correction.route('http://localhost/**',serveSettlement);
+  const draft=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+  draft.units.find(u=>u.id==='u').area='63,50';
+  draft.objects.find(o=>o.id==='o').fields.propertyCity='Teststadt';
+  await correction.addInitScript(({draft,archive})=>{
+   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify(draft));
+   localStorage.setItem('nic-settlement-archive-v1',JSON.stringify(archive));
+   window.NICNotice=message=>{window.lastNotice=message;};
+  },{draft,archive:automaticArchive});
+  await correction.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+  await correction.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
+  await correction.getByRole('button',{name:'Abrechnungen filtern',exact:true}).click();
+  await correction.locator('#settlementArchive').getByLabel('Jahr',{exact:true}).selectOption('2024');
+  correction.once('dialog',d=>d.accept());
+  await correction.locator('#settlementArchive .settlement-archive-row').filter({hasText:'Anna Test'}).getByRole('button',{name:'Abrechnung korrigieren'}).click();
+  const area=correction.locator('#billingUnitArea.archive-changed');
+  await area.waitFor({state:"attached"});
+  assert.equal(await area.inputValue(),'63,50');
+  assert.equal(await area.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 244, 194)');
+  assert.equal(await correction.locator('#objectCity.archive-changed').inputValue(),'Teststadt');
+  assert.equal(await correction.locator('.archive-changed').count(),2);
+  assert.match(await correction.evaluate(()=>window.lastNotice),/Stammdaten/);
+  await correction.locator('#objectCity').fill('Neuer Ort');
+  await correction.locator('.billing-master-group').filter({has:area}).locator('summary').click();
+  await correction.locator('.billing-master-group').filter({has:area}).locator('.archive-check').click();
+  assert.equal(await area.count(),0);
+  assert.equal(await correction.locator('.archive-changed,.archive-check').count(),0);
+  assert.equal(await correction.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).objects.find(o=>o.id==='o').fields.propertyCity),'Teststadt');
+ }finally{await correction.close();}
+}
 for(const [width,height] of [[1440,900],[820,1180],[1180,820],[390,844],[932,430]]){
  await page.setViewportSize({width,height});
  const wide=width>height?width>=1024:width>=701;

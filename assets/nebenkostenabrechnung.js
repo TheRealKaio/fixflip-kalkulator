@@ -977,7 +977,7 @@ Mit freundlichen Grüßen
      });
      wizardPanels.forEach((panel,i)=>panel.classList.toggle('active',i===activeWizardStep));
      updateAssistantProgress();
-     if(activeWizardStep===1){renderBillingContacts();renderMasterOverview(true);}
+     if(activeWizardStep===1){renderBillingContacts();renderMasterOverview(true);focusArchiveReview();}
      if(activeWizardStep===2){
       balancePanel.open=false;
       if(entryMode==='manual'&&!manualTemplatePrepared&&!reviewRows().length){
@@ -998,6 +998,7 @@ Mit freundlichen Grüßen
     }
     function setEntryMode(mode, moveFocus = true){
      if(!permitSettlement(mode==='manual'?'manual':'import'))return;
+     clearArchiveReviews();
      entryMode=mode;highlightIntake(mode);
      const detailsHint=root.getElementById('detailsModeHint');
      const positionHint=root.getElementById('positionModeHint');
@@ -2752,6 +2753,7 @@ Mit freundlichen Grüßen
      importStatus.textContent='';root.querySelector('[data-import-rejected]')?.remove();
     }
     function clearBillingImportDraft(){
+     clearArchiveReviews();
      ocrImportAudit=null;renderOcrImportAudit();showActualCostOverview(null);
      renderStandardTemplate();
      for(const id of ['objectName','objectStreet','objectPostal','objectCity','billingObjectArea','billingObjectUnits','billingObjectShare','billingBuildYear','billingObjectLandlord','billingObjectManager','objectMatch','reviewUnit','unitLocation','billingUnitArea','billingUnitObjectArea','billingUnitShare','billingUnit','tenantContact','billingUnitTenant','billingLandlord','wizardYear','wizardFrom','wizardTo','tenantFrom','tenantTo']){const field=byId(id);field.value='';delete field.dataset.userEdited;}
@@ -4416,13 +4418,91 @@ ${form.elements.fromName.value}`;
      for(const field of flagged)if(positionFields.includes(field))flagReviewField(row.querySelector('.review-'+field));
      if(isDirectImported(row))applyPositionAllocation(row);
     }
+    function archiveMasterChanges(data,object,unit,leases){
+     let snapshot;
+     try{snapshot=JSON.parse(data.master);}catch{return null;}
+     if(!Array.isArray(snapshot))return null;
+     const [oldObject,oldUnit,oldLeases]=snapshot;
+     if(!oldObject?.fields||!oldUnit||!Array.isArray(oldLeases)||oldLeases.some(l=>!l?.id))return null;
+     const changes=new Map();
+     const text=value=>String(value??'').trim();
+     const decimal=value=>text(value).replace(/^(\d+)[.,](\d*?)0*$/,(_,n,f)=>f?n+'.'+f:n);
+     function compare(before,after,mapping){
+      for(const [key,id] of mapping){
+       const normalize=/Area|Share|Units|BuildYear/.test(id)?decimal:text;
+       if(normalize(before[key])!==normalize(after[key]))changes.set(id,text(after[key]));
+      }
+     }
+     compare(oldObject.fields,object.fields,objectFields);
+     compare(oldUnit,unit,[['name','reviewUnit'],['floor','unitLocation'],['area','billingUnitArea'],['objectArea','billingUnitObjectArea'],['share','billingUnitShare']]);
+     const {wizardFrom:from,wizardTo:to}=data.fields;
+     const relevant=list=>list.filter(l=>l.start<=to&&(!l.end||l.end>=from)).sort((a,b)=>a.start.localeCompare(b.start));
+     const previous=relevant(oldLeases),current=relevant(leases);
+     function terms(l){
+      const periods=(l.periods||[]).filter(p=>p.validFrom<=to&&(!l.end||p.validFrom<=l.end)).sort((a,b)=>a.validFrom.localeCompare(b.validFrom));
+      return JSON.stringify(periods.filter((p,i)=>!periods[i+1]||periods[i+1].validFrom>from).map(p=>[p.validFrom,decimal(p.coldRent),decimal(p.operatingCosts),decimal(p.heatingCosts)]));
+     }
+     // Only the first tenant has individual inputs. Later segments share the timeline.
+     for(const lease of current){
+      const old=previous.find(l=>l.id===lease.id);
+      if(!old||terms(old)!==terms(lease))changes.set('billingTenancySummary',null);
+      if(!old)continue;
+      for(const [key,id] of [['start','tenantFrom'],['end','tenantTo'],['tenantId','tenantContact']]){
+       if(text(old[key])!==text(lease[key]))changes.set(lease===current[0]?id:'billingTenancySummary',null);
+      }
+     }
+     if(previous.some(old=>!current.some(l=>l.id===old.id)))changes.set('billingTenancySummary',null);
+     return changes;
+    }
+    const archiveReviews=new Map();
+    function clearArchiveReviews(){
+     for(const clear of archiveReviews.values())clear();
+    }
+    function focusArchiveReview(){
+     const first=detailsPanel.querySelector('.archive-changed');
+     if(!first)return;
+     const group=first.closest('details');
+     if(group)group.open=true;
+     first.scrollIntoView({block:'center'});
+    }
+    function markArchiveChanges(changes){
+     for(const id of changes.keys()){
+      const input=byId(id==='billingObjectLandlord'?'billingLandlord':id);
+      const picker=input.closest('.billing-master-picker');
+      const target=masterDateDisplay.get(id)||picker?.querySelector('.billing-master-trigger:not([hidden])')||picker||input;
+      const group=target.closest('details');
+      group?.classList.add('archive-review-pending');
+      target.classList.add('archive-changed');
+      const clear=()=>{
+       target.classList.remove('archive-changed');
+       target.removeEventListener('input',clear);
+       input.removeEventListener('change',clear);
+       check.remove();
+       archiveReviews.delete(target);
+       if(!group?.querySelector('.archive-changed'))group?.classList.remove('archive-review-pending');
+      };
+      const check=action('Prüfen',()=>{clear();focusArchiveReview();});
+      check.className='contact-edit archive-check';
+      check.title='Angabe als geprüft markieren';
+      (picker||target.closest('.input-with-unit')||target).after(check);
+      target.addEventListener('input',clear);
+      input.addEventListener('change',clear);
+      archiveReviews.set(target,clear);
+     }
+     focusArchiveReview();
+     settlementNotice('Die Stammdaten haben sich geändert. Bitte prüfe die markierten Angaben.');
+    }
     function editArchivedSettlement(record) {
      if(!permitSettlement('billing'))return;
      const current=settlementArchive.find(item=>item.id===record.id);
      if(!current?.editData){settlementNotice('Für diese ältere Abrechnung sind keine ursprünglichen Bearbeitungsdaten gespeichert.');return;}
      const data=current.editData;
      const unit=savedUnits.find(u=>u.id===current.unitId&&u.objectId===current.objectId);
-     if(!unit||archiveEditData(unit).master!==data.master){settlementNotice('Die zugehörigen Objekt-, Wohnungs- oder Mietvertragsdaten haben sich geändert. Bitte prüfe die Stammdaten, bevor du diese historische Abrechnung korrigierst.');return;}
+     const object=savedObjects.find(o=>o.id===current.objectId);
+     if(!object||!unit){settlementNotice('Das ursprüngliche Objekt oder die Wohnung fehlt. Bitte stelle die Zuordnung vor der Korrektur wieder her.');return;}
+     const leases=savedLeases.filter(l=>l.unitId===unit.id);
+     const changes=archiveMasterChanges(data,object,unit,leases);
+     if(!changes){settlementNotice('Der ursprüngliche Stammdatenstand ist unvollständig.');return;}
      if(!window.confirm('Gespeicherte Abrechnung zur Bearbeitung laden? Der aktuelle Erfassungsstand wird ersetzt. Die bisherige PDF-Version bleibt erhalten, die Abrechnungsverknüpfung wird bis zur erneuten Erstellung aufgehoben.'))return;
      invalidateWizardSteps(0);
      completeWizardStep(0);
@@ -4430,10 +4510,25 @@ ${form.elements.fromName.value}`;
      archiveDetail.hidden=true;
      previewOverlay.classList.remove('open');
      for(const field of draftFields)if(field.closest('#abrechnung')&&Object.hasOwn(data.fields,field.id))field.value=data.fields[field.id]??'';
+     clearArchiveReviews();
+     clearImportTransient();
+     ocrImportAudit=null;activeOcrLogId=null;
+     for(const [id,value] of changes)if(value!==null)byId(id).value=value;
+     if(changes.has('billingObjectLandlord'))byId('billingLandlord').value=byId('billingObjectLandlord').value;
+     if(changes.size){
+      clearBillingLeaseFields();
+      byId('tenantContact').value='';
+      refreshBillingChoices();
+     }
      taxDraftUnit='archive';
      manualTemplatePrepared=data.manualTemplatePrepared===true;
-     for(const lease of savedLeases.filter(l=>l.unitId===unit.id))delete settlementPayments[settlementPaymentKey(lease)];
-     Object.assign(settlementPayments,data.payments);
+     const originals=JSON.parse(data.master)[2];
+     for(const lease of leases){
+      if(!originals.some(old=>old.id===lease.id&&String(old.tenantId)===String(lease.tenantId)))continue;
+      const key=settlementPaymentKey(lease);
+      if(Object.hasOwn(data.payments||{},key))settlementPayments[key]=data.payments[key];
+      else delete settlementPayments[key];
+     }
      for(const [key,fields] of Object.entries(balanceFields))fields.forEach(({input},index)=>{input.value=data.references?.[key]?.[index]||'';});
      byId('positionTemplateBody').querySelectorAll('.review-position-row').forEach(row=>row.remove());
      for(const [block,values,flagged=[],timing={}] of data.rows)restorePositionRow(block,values,flagged,timing);
@@ -4441,7 +4536,8 @@ ${form.elements.fromName.value}`;
      if(!saveDraft(notes,'')){settlementNotice(notes.textContent);return;}
      const next=settlementArchive.map(r=>r.objectId===current.objectId&&r.unitId===current.unitId&&String(r.year)===String(current.year)?{...r,editing:true}:r);
      try{settlementStorage.setItem(archiveKey,JSON.stringify(next));settlementArchive=next;}catch{settlementNotice('Bearbeitungsstatus konnte nicht gespeichert werden.');return;}
-     setWizardStep(2,true);
+     setWizardStep(changes.size?1:2,true);
+     if(changes.size)markArchiveChanges(changes);
     }
     function appendArchiveRow(container,link,record,redraw){
      const row=document.createElement('div');row.className='contact-row settlement-archive-row';
@@ -11197,6 +11293,9 @@ ${form.elements.fromName.value}`;
       .import-assignment-dialog::backdrop{background:rgba(15,23,42,.35)}
       .import-assignment-group{border-top:1px solid var(--nic-border);padding:16px 0;display:grid;gap:20px}
       .import-assignment-group [hidden]{display:none!important}
+      #abrechnung .archive-review-pending:not([open]) > summary > span::after{content:' · Prüfen';color:#b42318}
+      #abrechnung .billing-master-group .archive-changed{background-color:#fff4c2!important;border:2px solid #b42318!important}
+      #abrechnung .billing-master-group .archive-check{display:block;color:#b42318;font-weight:600;margin-top:4px}
       .import-log-section .entry-heading h3{width:100%}
       .import-log-section .import-log-toggle{display:flex;width:100%;align-items:center;justify-content:space-between;font:inherit;text-align:start;text-decoration:none}
       .import-log-section .import-log-toggle:hover{text-decoration:none}
