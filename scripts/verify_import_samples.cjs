@@ -73,6 +73,17 @@ async function verifyImportSamples(page, width) {
     const mobile=width<768 || (width<1024 && page.viewportSize().height<=540);
     assert.equal(await close.locator('.nic-close-icon').isVisible(),mobile);
     assert.equal(await close.locator('.nic-close-label').isVisible(),!mobile);
+    if(mobile){
+      await close.focus();
+      const style=await close.evaluate(button=>{
+        const css=getComputedStyle(button);
+        return [css.outlineStyle,css.borderTopWidth,css.boxShadow];
+      });
+      assert.deepEqual(style,['none','0px','none']);
+      const icon=await close.locator('.nic-close-icon').boundingBox();
+      const target=await close.boundingBox();
+      assert(icon.width>=14 && icon.width<=18 && target.width>=44 && target.height>=44);
+    }
     await close.click();
     assert.equal(await dialog.evaluate(el => el.open),false);
   }

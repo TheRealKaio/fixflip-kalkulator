@@ -7301,8 +7301,10 @@ ${form.elements.fromName.value}`;
       .nic-example-close .nic-close-icon{display:none}
       @media(max-width:767px),(max-width:1023px) and (max-height:540px){
         .nic-example-dialog .nic-dialog-head .nic-example-close{flex:0 0 44px;width:44px;min-width:44px;height:44px;padding:0;display:grid;place-items:center}
+        .nic-example-dialog .nic-dialog-head button.nic-example-close{appearance:none;border:0!important;background:transparent!important;outline:none!important;box-shadow:none!important}
         .nic-example-close .nic-close-label{display:none}
-        .nic-example-close .nic-close-icon{display:block;font-size:26px;line-height:1}
+        .nic-example-close .nic-close-icon{display:block;width:clamp(14px,4vmin,18px);height:auto}
+        .nic-example-close:focus-visible .nic-close-icon{color:var(--nic-green);stroke-width:2.5}
       }
       #abrechnung .wizard-panel[data-panel="0"]{height:auto;min-height:420px}
       @media(max-width:1023px){.nic-example-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -7316,7 +7318,7 @@ ${form.elements.fromName.value}`;
     const sampleClose=action('Schließen',()=>sampleDialog.close());
     sampleClose.classList.add('nic-example-close');
     sampleClose.setAttribute('aria-label','Schließen');
-    sampleClose.innerHTML='<span class="nic-close-label">Schließen</span><span class="nic-close-icon" aria-hidden="true">×</span>';
+    sampleClose.innerHTML='<span class="nic-close-label">Schließen</span><svg class="nic-close-icon" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4L16 16M16 4L4 16"/></svg>';
     const sampleImage=document.createElement('img');sampleImage.alt='';
     const sampleDownload=action('Excel-Importvorlage herunterladen',()=>templateLink.click());
     sampleDownload.hidden=true;
