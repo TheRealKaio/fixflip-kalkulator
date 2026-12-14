@@ -2557,7 +2557,7 @@ Mit freundlichen Grüßen
       const reserve=/^(?:erhaltungsrucklage|instandhaltungsrucklage|rucklage|rucklagenzufuhrung|zufuhrungzur.*rucklage)/.test(ocrNorm(name));
       const block=reserve?'ruecklage':classification.status==='Grundsätzlich umlagefähig'?'umlagefaehig':'nicht_umlagefaehig';
       const match=wegLabelMatch(classification.name,block);
-      rows.push({name:match.name,originalName,sourceKey:distribution,external,block,key,base,part,total,share,suggestion:match.suggestion||'',allocationStatus:classification.status,allocationReview:[classification.review,possibleExternalMeteringKey(distribution)?'Mögliche Direktzuordnung durch externen Messdienstleister prüfen.':''].filter(Boolean).join(' · '),monthlyMismatch,calculatedShare:allocation?.expected??null,allocationDifference:allocation?.difference??null,unresolved:true});
+      rows.push({name:match.name,originalName,sourceKey:distribution,external,block,key,base,part,total,share,suggestion:match.suggestion||'',allocationStatus:classification.status,allocationReview:[classification.review,possibleExternalMeteringKey(distribution)?'Mögliche Direktzuordnung durch externen Messdienstleister prüfen.':''].filter(Boolean).join(' · '),month,monthlyMismatch,calculatedShare:allocation?.expected??null,allocationDifference:allocation?.difference??null,unresolved:true});
      }
      const refundRows=rows.filter(row=>row.refundTotalCandidate);
      if(refundRows.length){
@@ -3199,10 +3199,11 @@ Mit freundlichen Grüßen
      }
      return {rows:result,corrections};
     }
-    function reconcileAnnualMonthlyRows(rows,references,readings){
+    function reconcileAnnualMonthlyRows(rows,references,readings,text=''){
      const expected=ocrCents(references.all?.[0]);
      if(expected===null||ocrSectionAmounts(rows)[0]===expected)return {rows,corrections:[]};
      const candidates=new Map();
+     let resolvedFragments=[];
      for(const source of [rows,...readings]){
       const ids=source.map(ocrRowIdentity);
       if(new Set(ids).size!==ids.length||rows.some(row=>!ids.includes(ocrRowIdentity(row))))continue;
@@ -3228,14 +3229,40 @@ Mit freundlichen Grüßen
       }))continue;
       candidates.set(JSON.stringify(updated.map(row=>[ocrRowIdentity(row),ocrCents(row.total),ocrCents(row.share)]).sort()),updated);
      }
+     if(!candidates.size){
+      // A text reading may keep all amounts on a line while losing its label.
+      // Recover it only when another reading names that exact distribution row.
+      const orphans=text.split(/\r?\n/).filter(line=>/^\s*\d/.test(line)).flatMap(line=>
+       (annualMonthlyRows('Kostenbezeichnung Gesamtkosten Grundlage Kosten p.a. Kosten p.M\nPrüfposition '+line,[])||[]).map(row=>({...row,fragment:line.trim()})));
+      const signature=row=>JSON.stringify([row.key,parseGermanNumber(row.base),parseGermanNumber(row.part),ocrCents(row.total),ocrCents(row.share),row.month]);
+      const unresolvedRefunds=rows.filter(row=>row.refundEvidence);
+      const refund=unresolvedRefunds.length===1?ocrCents(unresolvedRefunds[0].unplacedAmount):null;
+      const byEvidence=new Map();
+      for(const row of readings.flat()){
+       if(!row.month||row.monthlyMismatch||ocrAllocationCheck(row)?.difference!==0||
+        rows.some(existing=>ocrRowIdentity(existing)===ocrRowIdentity(row)||signature(existing)===signature(row)))continue;
+       const key=signature(row);
+       if(orphans.filter(orphan=>signature(orphan)===key).length!==1)continue;
+       if(!byEvidence.has(key))byEvidence.set(key,new Map());
+       byEvidence.get(key).set(ocrRowIdentity(row),row);
+      }
+      const added=[...byEvidence.values()].filter(matches=>matches.size===1).map(matches=>[...matches.values()][0]);
+      const recovered=[...rows,...added];
+      const sum=ocrSectionAmounts(recovered.filter(row=>!row.refundEvidence))[0];
+      if(added.length&&sum!==null&&(sum===expected||refund!==null&&expected-sum===refund)){
+       candidates.set('orphanRows',recovered);
+       const recoveredKeys=new Set(added.map(signature));
+       resolvedFragments=orphans.filter(row=>recoveredKeys.has(signature(row))).map(row=>row.fragment);
+      }
+     }
      if(candidates.size!==1)return {rows,corrections:[]};
      const result=[...candidates.values()][0];
      const corrections=result.flatMap(row=>{
       const previous=rows.find(value=>ocrRowIdentity(value)===ocrRowIdentity(row));
       if(ocrCents(previous?.total)===ocrCents(row.total))return [];
-      return [{row:row.name,field:previous?'total':'Position',from:previous?.total||'',to:row.total,source:'OCR-Tabellenzeilen und WEG-Summe',reason:'Belegwerte und WEG-Gesamtsumme abgeglichen'}];
+      return [{row:row.name,field:previous?'total':'Position',from:previous?.total||'',to:row.total,source:'OCR-Tabellenzeilen und WEG-Summe',reason:row.refundTotalCandidate?'Position der Erstattung und WEG-Summe bestätigt':'Betragszeile und Verteilungsrechnung abgeglichen'}];
      });
-     return {rows:result,corrections};
+     return {rows:result,corrections,resolvedFragments};
     }
     function reconcileOcrSections(rows,references,readings){
      const result=rows.slice(),corrections=[];
@@ -3655,13 +3682,13 @@ Mit freundlichen Grüßen
         alternate.push({model,rows:otherRows,references:assessOcrText(text,[],otherRows).references});
        }
        const annual=documentText.split(/\r?\n/).some(annualMonthlyHeader)
-        ?reconcileAnnualMonthlyRows(rows,quality.references,alternate.filter(reading=>reading.references.all?.[0]===quality.references.all?.[0]).map(reading=>reading.rows))
+        ?reconcileAnnualMonthlyRows(rows,quality.references,alternate.filter(reading=>reading.references.all?.[0]===quality.references.all?.[0]).map(reading=>reading.rows),documentText)
         :{rows,corrections:[]};
        const reconciled=reconcileOcrSections(annual.rows,quality.references,alternate);
        const arithmetic=reconcileOcrArithmetic(reconciled.rows,quality.references);
        extracted.push(...arithmetic.rows);
        corrections.push(...quality.corrections,...annual.corrections,...reconciled.corrections,...arithmetic.corrections);
-       for(const fragment of new Set(fragments))rejectedNames.push(fragment);
+       for(const fragment of new Set(fragments))if(!annual.resolvedFragments?.includes(fragment))rejectedNames.push(fragment);
        documentVerifications.push(assessOcrText(documentText,[],arithmetic.rows));
        documentPages=[];
       };

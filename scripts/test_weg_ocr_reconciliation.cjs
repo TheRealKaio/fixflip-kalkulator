@@ -254,6 +254,16 @@ function verifyAnnualMonthlyImport(){
  assert.equal(api.assessOcrText(combined,[],combinedResult.rows).sections[0].difference[0],0);
  assert.equal(api.reconcileAnnualMonthlyRows(secondary,{all:['261,00','25,00']},[primary]).corrections.length,0);
  assert.equal(api.reconcileAnnualMonthlyRows(primary,{all:['260,00','25,00']},[secondary]).rows[1].total,'120,00');
+ const missingLabel=combined.replace('Treppenhausreinigung* Randtext ','').replace('320,00','120,00');
+ const unmatched=api.extractRows(missingLabel);
+ const recovery=api.reconcileAnnualMonthlyRows(unmatched,{all:['260,00','25,00']},[api.extractRows(combined)],missingLabel);
+ assert.equal(recovery.rows[0].total,'120,00');
+ assert.equal(recovery.rows.at(-1).name,'Gebäudereinigung');
+ assert.equal(recovery.rows.at(-1).share,'13,00');
+ assert.equal(recovery.rows.find(row=>row.name==='Hausgelderstattung').total,'');
+ assert.equal(recovery.resolvedFragments.length,1);
+ assert.equal(api.reconcileAnnualMonthlyRows(unmatched,{all:['261,00','25,00']},[api.extractRows(combined)],missingLabel).corrections.length,0);
+ assert.equal(api.reconcileAnnualMonthlyRows(unmatched,{all:['260,00','25,00']},[api.extractRows(combined)],missingLabel.replace('1,08 €','1,09 €')).corrections.length,0);
  const annotated=api.extractRows(doc.replace('Gartenpfilege','Treppenhausreinigung* WaM').replace('Gehwegreinigung','Versicherungen* WaM~?h'));
  assert.equal(annotated[0].name,'Gebäudereinigung');
  assert.equal(annotated[1].name,'Versicherungen');
