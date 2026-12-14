@@ -2514,12 +2514,17 @@ Mit freundlichen Grüßen
       const ratio=distribution.match(/^(qm|m²|m2|whg\.?|wohneinheiten?|mea)\s+([\d.,]+)\s*\/\s*([\d., ]+)$/iu);
       const quantity=value=>value.trim().replace(/ /g,'.').replace(/\.(\d{2})$/,',$1');
       const external=externalMeteringKey(distribution);
+      // Independent arithmetic check: never overwrite the recognized unit amount.
+      const numerator=ratio?parseGermanNumber(quantity(ratio[2])):0;
+      const denominator=ratio?parseGermanNumber(quantity(ratio[3])):0;
+      const calculatedShare=ratio&&denominator>0&&numerator>=0&&numerator<=denominator?Math.round(ocrCents(total)*numerator/denominator):null;
+      const allocationDifference=calculatedShare===null?null:cents-calculatedShare;
       const key=external?'Direktzuordnung':ratio?(/^whg|^wohn/i.test(ratio[1])?'Wohneinheit':/^mea/i.test(ratio[1])?'MEA':'Wohnfläche'):'';
       const classification=actualCostSuggestion(name,costStatementYear(text));
       const reserve=/^(?:erhaltungsrucklage|instandhaltungsrucklage|rucklage|rucklagenzufuhrung|zufuhrungzur.*rucklage)/.test(ocrNorm(name));
       const block=reserve?'ruecklage':classification.status==='Grundsätzlich umlagefähig'?'umlagefaehig':'nicht_umlagefaehig';
       const match=wegLabelMatch(classification.name,block);
-      rows.push({name:match.name,originalName,sourceKey:distribution,external,block,key,base:ratio?quantity(ratio[3]):'',part:ratio?quantity(ratio[2]):'',total,share,suggestion:match.suggestion||'',allocationStatus:classification.status,allocationReview:classification.review||'',monthlyMismatch,unresolved:true});
+      rows.push({name:match.name,originalName,sourceKey:distribution,external,block,key,base:ratio?quantity(ratio[3]):'',part:ratio?quantity(ratio[2]):'',total,share,suggestion:match.suggestion||'',allocationStatus:classification.status,allocationReview:classification.review||'',monthlyMismatch,calculatedShare,allocationDifference,unresolved:true});
      }
      return seen?rows:null;
     }
@@ -2770,6 +2775,17 @@ Mit freundlichen Grüßen
      if(!previous)return true;
      if(Boolean(next.plan)!==Boolean(previous.plan))return Boolean(next.plan);
      if(next.valid!==previous.valid)return next.valid;
+     // A complete WEG total column takes priority over unit shares and row count.
+     const wegTotalQuality=q=>{
+      const all=q.sections?.find(section=>section.block==='all');
+      if(!all||all.difference?.[0]==null)return null;
+      const expected=ocrCents(all.expected[0]);
+      const difference=Math.abs(all.difference[0]);
+      return {confirmed:difference===0,relative:difference/Math.max(1,Math.abs(expected??0))};
+     };
+     const a=wegTotalQuality(next),b=wegTotalQuality(previous);
+     if(a?.confirmed!==b?.confirmed&&(a?.confirmed||b?.confirmed))return Boolean(a?.confirmed);
+     if(a&&b&&a.relative!==b.relative)return a.relative<b.relative;
      const mismatches=q=>q.issues.filter(i=>i.startsWith('Summenabweichung')).length;
      const clean=q=>q.checked>0&&mismatches(q)===0&&!q.issues.some(i=>/Nicht zugeordnete Betragszeilen|Gesamtbetrag fehlt/.test(i));
      if(clean(next)!==clean(previous))return clean(next);
@@ -2822,6 +2838,7 @@ Mit freundlichen Grüßen
        else if(Math.abs(actual[1]-ocrCents(references.all[1]))>1)issues.push('Summenabweichung all share');
       }
       if(rows.some(row=>row.monthlyMismatch))issues.push('Jahres-/Monatsbetrag weicht ab – Original prüfen');
+      for(const row of rows)if(Number.isFinite(row.allocationDifference)&&Math.abs(row.allocationDifference)>2)issues.push('Verteilungsrechnung prüfen: '+row.name+' · rechnerischer Anteil '+germanMoney(row.calculatedShare/100)+' · erkannt '+row.share+' € · Differenz '+germanMoney(row.allocationDifference/100));
       const reserve=separateReserveEvidence(text,rows);if(reserve&&!reserve.included)issues.push(reserve.note+' '+reserve.amounts.map(c=>germanMoney(c/100)).join(' / '));
      }
      if(text.split(/\r?\n/).some(columnWegHeader)){const q=columnWegReferences(text,rows);checked+=q.checked;Object.assign(references,q.references);issues.push(...q.issues);corrections.push(...q.corrections);}
