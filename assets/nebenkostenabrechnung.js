@@ -4159,6 +4159,42 @@ Mit freundlichen Grüßen
      if(redraw)redraw();else if(byId('abrechnungen').classList.contains('active'))renderSettlementList();
     }
     const settlementSending = new Set();
+    function canSendArchivedSettlement(record){
+     return !record.editing&&Boolean(record.report)&&(record.leaseId?record.tenantId!=null&&record.tenantId!=='':Boolean(record.objectId));
+    }
+    async function updateArchivedDelivery(record,store,redraw,delivery){
+     if(privateSettlementStore!==store)throw Error('Benutzerkonto gewechselt.');
+     const entries=JSON.parse(settlementStorage.getItem(archiveKey)||'[]');
+     const index=entries.findIndex(item=>item.id===record.id&&item.savedAt===record.savedAt&&!item.editing);
+     if(index<0)throw Error('Die Abrechnung wurde inzwischen geändert.');
+     const current=entries[index],confirmations=[...(current.mailConfirmations||[])];
+     const marking=delivery.sentBy==='user';
+     const clearing=!delivery.sentAt;
+     if(marking&&current.sentAt)return false;
+     if(clearing&&(current.sentBy!=='user'||current.sentAt!==record.sentAt))return false;
+     if(delivery.sentAt&&delivery.sentBy!=='user'&&!confirmations.some(entry=>
+      entry.sentAt===delivery.sentAt&&entry.sentTo===delivery.sentTo&&entry.sentBy===delivery.sentBy)){
+      confirmations.push(delivery);
+     }
+     entries[index]={...current,...delivery,mailConfirmations:confirmations};
+     settlementStorage.setItem(archiveKey,JSON.stringify(entries));
+     settlementArchive=entries;
+     try{if(store)await store.flush();}
+     finally{if(privateSettlementStore===store)redraw();}
+     return true;
+    }
+    async function toggleArchivedManualDelivery(record,redraw){
+     if(!record.report||record.editing||settlementSending.has(record.id))return;
+     const undo=record.sentBy==='user'&&!!record.sentAt;
+     if(record.sentAt&&!undo)return;
+     settlementSending.add(record.id);
+     try{
+      await updateArchivedDelivery(record,privateSettlementStore,redraw,{
+       sentAt:undo?null:new Date().toISOString(),sentTo:null,sentBy:undo?null:'user'
+      });
+     }catch(error){settlementNotice(error.message||'Die Versandmarkierung konnte nicht gespeichert werden.');}
+     finally{settlementSending.delete(record.id);}
+    }
     function mountSettlementMailPage(page, onCancel){
      const shell=tabs.parentElement;
      const previous=root.querySelector('.settlement-direct-preview[open]');
@@ -4199,7 +4235,7 @@ Mit freundlichen Grüßen
       unmount();startManual();
      });
     }
-    function settlementMailDialog(record, recipient, user, pdf, modes, personalReplyReady, connection, defaultCc, previewOnly=false) {
+    function settlementMailDialog(record, recipient, user, pdf, modes, personalReplyReady, connection, defaultCc, previewOnly=false, alternateRecipient='') {
      const dialog=document.createElement('section');
      dialog.className='card settlement-mail-page settlement-mail-dialog';
      dialog.setAttribute('aria-labelledby','settlementMailTitle');
@@ -4221,8 +4257,15 @@ Mit freundlichen Grüßen
      const replyTo=method==='account'?(connection?.email||''):(user?.mailReplyTo||user?.email||'');
      form.querySelector('[data-reply-value]').textContent=replyTo;
      form.elements.recipient.value=recipient;
+     if(alternateRecipient&&alternateRecipient!==recipient){
+      const addresses=document.createElement('datalist');
+      addresses.id='settlementMailRecipientOptions';
+      addresses.append(new Option('E-Mail meines Nutzerkontos',alternateRecipient),new Option('E-Mail des Vermieterkontakts',recipient));
+      form.elements.recipient.setAttribute('list',addresses.id);
+      form.append(addresses);
+     }
      form.elements.subject.value=['Betriebskostenabrechnung '+record.year,record.objectName].filter(Boolean).join(' – ').replace(/[\r\n\x00]/g,' ').slice(0,160);
-     form.elements.message.value=`Guten Tag ${record.tenantName||''},
+     form.elements.message.value=`Guten Tag${record.leaseId&&record.tenantName?' '+record.tenantName:''},
 
 anbei erhalten Sie Ihre Betriebskostenabrechnung für den Zeitraum ${String(record.periodStart||'').split('-').reverse().join('.')} bis ${String(record.periodEnd||'').split('-').reverse().join('.')}.
 
@@ -4279,9 +4322,11 @@ ${form.elements.fromName.value}`;
      if(settlementSending.has(record.id))return;
      const current=settlementArchive.find(item=>item.id===record.id);
      if(!current || current.editing || current.savedAt!==record.savedAt){settlementNotice('Die Abrechnung wurde geändert. Bitte erneut auswählen.');return;}
-     const ownerId=savedObjects.find(object=>object.id===record.objectId)?.fields.objectLandlord;
-     const contact=record.leaseId ? contacts[record.tenantId] : contacts[ownerId];
-     const recipient=contact?.[0]===(record.leaseId?'Mieter/in':'Vermieter/in') ? String(contact[4]||'').trim() : '';
+     const role=current.leaseId?'Mieter/in':'Vermieter/in';
+     const objectOwner=savedObjects.find(object=>object.id===current.objectId)?.fields.objectLandlord;
+     const recipientIds=current.leaseId?[current.tenantId]:[current.editData?.fields?.billingLandlord,objectOwner];
+     const recipient=recipientIds.map(id=>contacts[id]).flatMap(contact=>
+      contact?.[0]===role&&String(contact[4]||'').trim()?[String(contact[4]).trim()]:[])[0]||'';
      const store=privateSettlementStore;
      settlementSending.add(record.id);
      try {
@@ -4310,21 +4355,9 @@ ${form.elements.fromName.value}`;
       const pdf=await archivedPdf(current);
       const mailSize=settlementMailSize(pdf.size);
       const post=(route,body)=>mail.request(route,body,session);
-      const saveDelivery=async (sentAt,sentTo,sentBy)=>{
-       if(privateSettlementStore!==store)throw Error('Benutzerkonto gewechselt.');
-       const entries=JSON.parse(settlementStorage.getItem(archiveKey)||'[]');
-       const index=entries.findIndex(item=>item.id===current.id&&item.savedAt===current.savedAt&&!item.editing);
-       if(index<0)throw Error('Die Abrechnung wurde inzwischen geändert.');
-       const previous=entries[index];
-       const confirmations=[...(previous.mailConfirmations||[])];
-       if(!confirmations.some(entry=>entry.sentAt===sentAt&&entry.sentTo===sentTo&&entry.sentBy===sentBy))confirmations.push({sentAt,sentTo,sentBy});
-       entries[index]={...previous,sentAt,sentTo,sentBy,mailConfirmations:confirmations};
-       settlementStorage.setItem(archiveKey,JSON.stringify(entries));
-       settlementArchive=entries;
-       if(store)await store.flush();
-       redraw();
-      };
-      const message=await settlementMailDialog(current,recipient,user,pdf,modes,session.settlementMailPersonalReplyReady===true,connection,defaultCcEnabled(store));
+      const accountEmail=String(user?.email||'').trim();
+      const message=await settlementMailDialog(current,recipient||(!record.leaseId?accountEmail:''),user,pdf,modes,
+       session.settlementMailPersonalReplyReady===true,connection,defaultCcEnabled(store),false,!record.leaseId?accountEmail:'');
       if(!message)return;
       if(mailSize>settlementMailLimit)throw Error('Die E-Mail einschließlich Abrechnung und Anlagen ist '+mailMB(mailSize)+' groß. Das Versandlimit beträgt 15 MB. Bitte verkleinere deine PDF-Anlagen.');
       const largeMailConfirmed=mailSize>settlementMailWarning;
@@ -4334,7 +4367,7 @@ ${form.elements.fromName.value}`;
       const result=await post('settlement-send',{owner,...message,attempt:crypto.randomUUID(),pdfId:current.pdfId,savedAt:current.savedAt,largeMailConfirmed});
       const oauthDelivery=message.method==='account';
       if((oauthDelivery?result.providerAccepted:result.smtpAccepted)!==true||typeof result.sentAt!=='string')throw Error(result.error||'Der Versand konnte nicht bestätigt werden.');
-      try { await saveDelivery(result.sentAt,message.recipient,oauthDelivery?'oauth':'smtp'); }
+      try { await updateArchivedDelivery(current,store,redraw,{sentAt:result.sentAt,sentTo:message.recipient,sentBy:oauthDelivery?'oauth':'smtp'}); }
       catch { throw Error('Der Mailserver hat die Abrechnung angenommen. Der Archivstatus konnte nicht bestätigt werden.'); }
       settlementMailSuccess(message,pdf,result.sentAt);
      }catch(error){settlementNotice(error.message||'Der Versand konnte nicht bestätigt werden.');}
@@ -4343,6 +4376,8 @@ ${form.elements.fromName.value}`;
     const printIcon = '<path d="M6 9V3h12v6M6 17H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M6 14h12v7H6zM6 12h1"/>';
     const archiveDownloadIcon = '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/>';
     const sendIcon = '<path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/>';
+    const archiveConfirmIcon='<path d="M5 12l4 4L19 6"/>';
+    const archiveUndoIcon='<path d="M9 10H4V5m0 5 4-4a7 7 0 1 1 0 11"/>';
     const archivePencilIcon='<path d="m16 3 5 5M4 20l4-1 13-13a2 2 0 0 0-4-4L4 15z"/>';
     function archiveEditData(unit) {
      const saved=JSON.parse(settlementStorage.getItem(storageKey)||'{}');
@@ -4438,11 +4473,16 @@ ${form.elements.fromName.value}`;
       }, archiveDownloadIcon);
      }
      if (redraw && record) {
-      const canSend = !record.editing && Boolean(record.report) && record.tenantId != null && record.tenantId !== '';
+      const canSend = canSendArchivedSettlement(record);
       const send = addControl('', 'Abrechnung versenden', () => sendArchivedSettlement(record, redraw), sendIcon);
       send.disabled = !canSend;
       send.hidden=settlementMailMethodHidden('central')&&settlementMailMethodHidden('account');
-      if (!canSend) send.title = 'Versand ist für vollständige Mieterabrechnungen verfügbar.';
+      if (!canSend) send.title = 'Versand ist für vollständig gespeicherte Abrechnungen verfügbar.';
+      if(record.report&&!record.editing&&(!record.sentAt||record.sentBy==='user')){
+       const undo=record.sentBy==='user'&&!!record.sentAt;
+       addControl('',undo?'Versandmarkierung zurücknehmen':'Als versendet markieren',
+        ()=>toggleArchivedManualDelivery(record,redraw),undo?archiveUndoIcon:archiveConfirmIcon);
+      }
       const remove = recordRemoveButton('Mieterabrechnung ' + record.year, () => deleteArchivedSettlement(record,redraw));
       remove.classList.add('archive-delete');
       controls.append(remove);
@@ -4514,7 +4554,7 @@ ${form.elements.fromName.value}`;
       navigation.append(previous,position,next);
       content.append(navigation);
      }
-     if(direct && record.pdfId && !record.editing && settlementAccess('share')!=='hidden' &&
+     if(direct && record.pdfId && canSendArchivedSettlement(record) && settlementAccess('share')!=='hidden' &&
        (!settlementMailMethodHidden('central') || !settlementMailMethodHidden('account'))){
       const send=action('Jetzt senden',()=>sendArchivedSettlement(record,renderSettlementList));
       send.classList.add('settlement-highlight','settlement-preview-send');
