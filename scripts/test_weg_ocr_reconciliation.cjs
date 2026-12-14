@@ -302,6 +302,12 @@ function verifyAnnualMonthlyImport(){
   assert.ok(!result.review,name);
  }
  assert.equal(api.actualCostSuggestion('Kabelgebühren',2022).status,'Grundsätzlich umlagefähig');
+ for(const label of ['Wasser / Abwasser / RWM','Hausmeister','Strom','Versicherungen']){
+  assert.equal(api.actualCostSuggestion(label,2024).status,'Grundsätzlich umlagefähig');
+  assert.ok(api.actualCostSuggestion(label,2024).review);
+ }
+ assert.equal(api.actualCostSuggestion('Kabelgebühren',2024).status,'Nicht umlagefähig');
+ assert.match(api.actualCostSuggestion('Kabelgebühren',2024).review,/belegten umlagefähigen Anteil bis zum 30. Juni 2024/u);
  assert.equal(api.actualCostSuggestion('Kabelgebühren',2025).status,'Nicht umlagefähig');
  for(const provider of ['Brunata','Brunata Metrona','Kalo','Techem','ista','Minol','Metrona','Abrechnung Minol','lt. Techem','gemäß externer Heizkostenabrechnung Techem','Innotec','Externer Messdienstleister','Externe Verbrauchsabrechnung']){
   const row=api.annualMonthlyRows(doc.replace('Gartenpfilege 120,00 € qm 10 / 100','Heizung 120,00 € '+provider),[])[0];

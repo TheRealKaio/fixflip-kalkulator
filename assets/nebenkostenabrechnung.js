@@ -1855,7 +1855,7 @@ Mit freundlichen Grüßen
      if(/^(?:rucklage|erhaltungsrucklage|instandhaltungsrucklage|zufuhrungzur.*rucklage|rucklagenzufuhrung)/.test(key))return {status:no};
      if(/^(?:sonstige|diverse|verschiedene|nichtnaherbezeichnete)(?:kosten|betriebskosten|aufwendungen)$|^kostensonstige$|^hausgelderstattung$/.test(key))return {status:no};
      if(/^(?:kabelfernsehen|breitbandkabel|kabelanschluss|kabelgebuhr|kabeltv)/.test(key))
-      return {status:Number.isInteger(year)&&year<=2024?yes:no,review:'§ 2 Nr. 15 BetrKV · Bestandsanlage, Mietvertrag und Abrechnungszeitraum prüfen. Übliche Kabelentgelte ab Juli 2024 nicht umlagefähig.'};
+      return {status:Number.isInteger(year)&&year<2024?yes:no,review:year===2024?'§ 2 Nr. 15 BetrKV · Den Jahresbetrag vorläufig nicht umlegen. Nur den belegten umlagefähigen Anteil bis zum 30. Juni 2024 nach Prüfung von Mietvertrag und Bestandsanlage übernehmen.':'§ 2 Nr. 15 BetrKV · Bestandsanlage, Mietvertrag und Abrechnungszeitraum prüfen. Übliche Kabelentgelte ab Juli 2024 nicht umlagefähig.'};
      if(/^(?:strom|hausstrom|allgemeinstrom|versicherungen|versicherung)$/.test(key))
       return {status:yes,review:'Leistungsinhalt prüfen: nur umlagefähige Sach-/Haftpflichtversicherungen bzw. Gemeinschaftsbeleuchtung.'};
      if(/^(?:heizung|heizkosten|warmwasser|wasserabwasser|wasserabwasserrwm|kaltwasser|abwasser|wasser)$/.test(key))
