@@ -439,6 +439,11 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.waitForURL('**/nebenkostenabrechnung/');
    await manual.waitFor({state:'visible'});
    assert.equal(await settlement.count(),0,'Leaving manual entry returns to the start page');
+   await page.goto('http://localhost/fixflip-kalkulator/nebenkostenabrechnung/?modus=upload');
+   await verifyImportSamples(page,width);
+   await exit.click();
+   await page.waitForURL('**/nebenkostenabrechnung/');
+   await upload.waitFor({state:'visible'});
    // Exercise the real shared navigation AND native chooser, with an isolated OCR
    // endpoint to verify the exact selected bytes reach the workspace.
    const expectedBytes=Buffer.from('synthetic file chooser regression');
@@ -462,7 +467,6 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     const state=await page.evaluate(()=>({status:document.querySelector('[data-settlement]')?.shadowRoot?.getElementById('uploadSelection')?.textContent,audit:JSON.parse(localStorage.getItem('nic-settlement-draft-v1')||'{}').ocrImportAudit,documentToken:window.__landingDocumentToken,url:location.href}));
     throw new Error('Landing import diagnostic: '+JSON.stringify({received,state,errors})+'; '+error.message);
    }
-   await verifyImportSamples(page,width);
    assert.equal(received,1,'Landing selection reaches the import exactly once');
    assert.equal(await page.evaluate(()=>window.__landingDocumentToken),'keep-document','No full reload during file selection');
    await page.unroute('**/landing-ocr-test');
