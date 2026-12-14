@@ -1846,12 +1846,12 @@ Mit freundlichen Grüßen
      const key=normalizedLabel(canonicalCostLabel(name));
      const yes='Grundsätzlich umlagefähig',no='Nicht umlagefähig';
      if(/^(?:rucklage|erhaltungsrucklage|instandhaltungsrucklage|zufuhrungzur.*rucklage|rucklagenzufuhrung)/.test(key))return {status:no};
-     if(/^(?:sonstige|diverse|verschiedene|nichtnaherbezeichnete)(?:kosten|betriebskosten|aufwendungen)$|^kostensonstige$/.test(key))return {status:no};
+     if(/^(?:sonstige|diverse|verschiedene|nichtnaherbezeichnete)(?:kosten|betriebskosten|aufwendungen)$|^kostensonstige$|^hausgelderstattung$/.test(key))return {status:no};
      if(/^(?:kabelfernsehen|breitbandkabel|kabelanschluss|kabelgebuhr|kabeltv)/.test(key))
       return {status:Number.isInteger(year)&&year<=2024?yes:no,review:'§ 2 Nr. 15 BetrKV · Bestandsanlage, Mietvertrag und Abrechnungszeitraum prüfen. Übliche Kabelentgelte ab Juli 2024 nicht umlagefähig.'};
      if(/^(?:strom|hausstrom|allgemeinstrom|versicherungen|versicherung)$/.test(key))
       return {status:yes,review:'Leistungsinhalt prüfen: nur umlagefähige Sach-/Haftpflichtversicherungen bzw. Gemeinschaftsbeleuchtung.'};
-     if(/^(?:heizung|heizkosten|warmwasser|wasserabwasser|wasserabwasser[rw][wm]|kaltwasser|abwasser|wasser)$/.test(key))
+     if(/^(?:heizung|heizkosten|warmwasser|wasserabwasser|wasserabwasserrwm|kaltwasser|abwasser|wasser)$/.test(key))
       return {status:yes,review:'Heiz-/Wasserkostenabrechnung und enthaltene Leistungen prüfen.'};
      if(/^(?:rauchwarnmelderprufung|rauchmelderprufung)$/.test(key))
       return {status:yes,review:'Regelmäßige Prüfung und entsprechende Mietvereinbarung prüfen.'};
@@ -2490,6 +2490,11 @@ Mit freundlichen Grüßen
        const tail=line.slice(first.index+first[0].length).trim();
        // Currency signs without digits are missing cells, not zero amounts.
        const cleanTail=tail.replace(/\s*[€|]+\s*/g,' ').trim();
+       // A single refund amount inside the cost table has no reliable unit/WEG column
+       // assignment or accounting sign. Preserve as evidence, not as a new expense.
+       if(ocrNorm(label)==='hausgelderstattung'&&!cleanTail){
+        rows.push({name:'Hausgelderstattung',originalName:label,block:'nicht_umlagefaehig',total:'',share:'',key:'',base:'',part:'',sourceKey:'',allocationStatus:'Nicht umlagefähig',allocationReview:'',auditOnly:true,unresolved:true,uncertainTotal:normalizeMoney(first[0]),unplacedAmount:normalizeMoney(first[0]),refundEvidence:true});continue;
+       }
        if(/^[\p{L}][\p{L}\p{M}\p{N} ,./&()+–—-]{3,100}$/u.test(label)&&!/hausgeld|erstattung|gutschrift|zahlung|summe|rucklage/i.test(ocrNorm(label))&&/^(?:qm|m²|m2|whg\.?|wohneinheiten?|mea)(?:\s|$)/iu.test(cleanTail)){
         const classification=actualCostSuggestion(label,costStatementYear(text));
         rows.push({name:classification.name,originalName:label,block:classification.status==='Grundsätzlich umlagefähig'?'umlagefaehig':'nicht_umlagefaehig',total:normalizeMoney(first[0]),share:'',key:'',base:'',part:'',sourceKey:cleanTail,allocationStatus:classification.status,allocationReview:classification.review||'',auditOnly:true,unresolved:true});continue;
@@ -2788,7 +2793,7 @@ Mit freundlichen Grüßen
      if(rejected.length)issues.push('Nicht zugeordnete Betragszeilen: '+rejected.length);
      if(rows.some(r=>!r.key&&!r.external))issues.push('Verteilerschlüssel fehlen');
      if(rows.some(r=>!r.share||r.uncertainShare||r.uncertainBase||(r.unresolved&&!r.scoped)))issues.push('Einzelwerte müssen geprüft werden');
-     for(const row of rows)if(row.uncertainTotal)issues.push('Gesamtbetrag fehlt: '+row.name);
+     for(const row of rows)if(row.refundEvidence)issues.push('Hausgelderstattung: '+row.unplacedAmount+' € erkannt; Betragsspalte und buchhalterisches Vorzeichen am Original prüfen. Nicht als zusätzliche Kosten übernommen.');else if(row.uncertainTotal)issues.push('Gesamtbetrag fehlt: '+row.name);
      if(items.some(i=>Number.isFinite(Number(i.score))&&Number(i.score)<0.8))issues.push('Niedrige Erkennungssicherheit');
      const patterns=[[/^(?:summe )?kosten nicht umlag|^summe nicht umlag/i,'nicht_umlagefaehig'],[/^(?:summe )?kosten umlag|^summe umlag/i,'umlagefaehig'],[/^summe (?:erhaltungsrücklage|zuführung)|^beiträge zur rücklage/i,'ruecklage'],[/^summe einnahmen/i,'einnahmen'],[/^abrechnungssumme\b/i,'all']];
      let checked=0;const references={};
@@ -2810,7 +2815,7 @@ Mit freundlichen Grüßen
       const candidates=sumLines.map(line=>[...line.matchAll(/[-−]?(?:\d{1,3}(?:[. ]\d{3})+|\d+)[,.]\d{2}\s*€/gu)].map(m=>m[0].replace(/\s*€$/,'').replace(/ /g,'.').replace(/−/g,'-').replace(/([.,])(\d{2})$/,',$2'))).filter(a=>a.length===3&&a.every(v=>ocrCents(v)!==null)&&Math.abs(ocrCents(a[1])/12-ocrCents(a[2]))<=2);
       if(candidates.length===1){
        references.all=candidates[0].slice(0,2);checked++;
-       const actual=ocrSectionAmounts(rows);
+       const actual=ocrSectionAmounts(rows.filter(row=>!row.refundEvidence));
        const knownShare=rows.filter(row=>!row.auditOnly).reduce((sum,row)=>sum+(ocrCents(row.share)??0),0);
        if(actual[0]===null||Math.abs(actual[0]-ocrCents(references.all[0]))>1)issues.push('Summenabweichung all total');
        if(actual[1]===null){const delta=knownShare-ocrCents(references.all[1]);issues.push('Wohnungsanteile fehlen – bekannte Teilbeträge: '+germanMoney(knownShare/100)+' · Differenz der bekannten Beträge zur Belegsumme: '+germanMoney(delta/100)+(Math.abs(delta)<=2?' (geringfügig; fehlende Anteile bleiben offen)':''));}
@@ -2822,7 +2827,7 @@ Mit freundlichen Grüßen
      if(text.split(/\r?\n/).some(columnWegHeader)){const q=columnWegReferences(text,rows);checked+=q.checked;Object.assign(references,q.references);issues.push(...q.issues);corrections.push(...q.corrections);}
      if(!checked)issues.push('Keine eindeutige Belegsumme zum Abgleich');
      const sections=Object.entries(references).map(([block,values])=>{
-      const actual=ocrSectionAmounts(rows.filter(row=>block==='all'||(block==='wohngeld'?row.block!=='ruecklage':row.block===block)));
+      const actual=ocrSectionAmounts(rows.filter(row=>!row.refundEvidence&&(block==='all'||(block==='wohngeld'?row.block!=='ruecklage':row.block===block))));
       return {block,expected:values,actual,difference:actual.map((value,i)=>value===null?null:value-ocrCents(values[i])),fieldStatus:actual.map((value,i)=>value===null?'offen':Math.abs(value-ocrCents(values[i]))<=1?'bestätigt':i===1&&Math.abs(value-ocrCents(values[i]))<=2?'geringfügige Abweichung':'Abweichung')};
      });
      return {rows:rows.length,checked,references,sections,corrections,issues:[...new Set(issues)],valid:selectWegPages([text]).length>0&&rows.length>0,signature:JSON.stringify(rows.map(r=>[r.block,r.name,r.total,r.share,r.key,r.base,r.part]))};
