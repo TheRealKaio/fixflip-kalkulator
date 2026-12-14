@@ -164,6 +164,12 @@ function verifyAnnualMonthlyImport(){
  assert.equal(rows[4].share,'');
  assert.equal(rows[5].share,'0,00');
  assert.equal(api.separateReserveEvidence(doc,rows).included,true);
+ assert.equal(api.separateReserveEvidence(doc.replace('Ihr zugeführter Anteil','Ihr zugeführter Antell'),rows).included,true);
+ const missing=api.annualMonthlyRows(doc.replace('Reparaturen WEG 3 120,00 € qm','Rauchwarnmelder (Prüfung)* 120,00 € qm 10 / 100 € €'),[]);
+ assert.equal(missing.length,6);
+ assert.equal(missing[4].auditOnly,true);
+ assert.equal(missing[4].total,'120,00');
+ assert.equal(missing[4].share,'');
  assert.equal(api.separateReserveEvidence(doc,rows.filter(r=>r.block!=='ruecklage')).included,false);
  const amounts=api.importedActualCostTotals(rows.filter(r=>!r.auditOnly));
  assert.equal(amounts.total,4800);
