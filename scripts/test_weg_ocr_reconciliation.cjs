@@ -17,7 +17,7 @@ const api = vm.runInNewContext([
  section('    function normalizedLabel(', '    function pdfTextLines('),
  section('    function assessOcrText(', '    // Cross-check account/name'),
  section('    function ocrRowIdentity(', '    function recoverVerifiedSectionRows('),
- '({extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady,economicPlanMonthlyTotals})'
+ '({extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady,economicPlanMonthlyTotals,actualCostSuggestion,separateReserveEvidence,annualMonthlyRows,importedActualCostTotals})'
 ].join('\n'));
 function run() {
  const {extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic} = api;
@@ -140,7 +140,49 @@ function verifyEconomicPlan(){
  assert.ok(!api.ocrReadingReady(api.assessOcrText(document,[{text:'85,00',score:0.5}])));
  console.log('Economic plan passed: source columns, zero amounts, classification, reserves, sum checks and OCR fallback.');
 }
-if(require.main===module){verifyReconciliation();verifyEconomicPlan();}
+
+function verifyAnnualMonthlyImport(){
+ const doc=[
+ 'Abr. Hausgeldvorschüsse 2022',
+ 'Kostenbezeichnung Gesamtkosten Abr Nach Grundlage Kosten p.a. Kosten p.M',
+ 'Gartenpfilege 120,00 € qm 10 / 100 12,00 € 1,00 €',
+ 'Gehwegreinigung 120,00 € qm 10 / 100 12,00 € 1,00 €',
+ 'Sonstige Kosten 120,00 € qm 10 / 100 12,00 € 1,00 €',
+ 'Erhaltungsrücklage 120,00 € qm 10 / 100 12,00 € 1,00 €',
+ 'Reparaturen WEG 3 120,00 € qm',
+ 'Abwasser 0,00 € qm 10 / 100 – € – €',
+ 'Gesamtsummen 600,00 € 48,00 € 4,00 €',
+ 'Ihr zugeführter Anteil zur Erhaltungsrücklage: 12,00 €'
+ ].join('\n');
+ const rows=api.annualMonthlyRows(doc,[]);
+ assert.equal(rows.length,6);
+ assert.equal(rows[0].block,'umlagefaehig');
+ assert.equal(rows[1].block,'umlagefaehig');
+ assert.equal(rows[2].block,'nicht_umlagefaehig');
+ assert.equal(rows[3].block,'ruecklage');
+ assert.equal(rows[4].auditOnly,true);
+ assert.equal(rows[4].share,'');
+ assert.equal(rows[5].share,'0,00');
+ assert.equal(api.separateReserveEvidence(doc,rows).included,true);
+ assert.equal(api.separateReserveEvidence(doc,rows.filter(r=>r.block!=='ruecklage')).included,false);
+ const amounts=api.importedActualCostTotals(rows.filter(r=>!r.auditOnly));
+ assert.equal(amounts.total,4800);
+ assert.equal(amounts.allocatable,2400);
+ assert.equal(amounts.owner,2400);
+ for(const name of ['Heizung','Wasser','Hausmeister','Strom','Versicherungen','Gartenpfilege','Gehwegreinigung']){
+  assert.equal(api.actualCostSuggestion(name,2022).status,'Grundsätzlich umlagefähig',name);
+ }
+ for(const name of ['Sonstige Kosten','Kosten, sonstige','Diverse Kosten','Erhaltungsrücklage','Reparaturen','Verwaltervergütung']){
+  const result=api.actualCostSuggestion(name,2022);
+  assert.equal(result.status,'Nicht umlagefähig',name);
+  assert.ok(!result.review,name);
+ }
+ assert.equal(api.actualCostSuggestion('Kabelgebühren',2022).status,'Grundsätzlich umlagefähig');
+ assert.equal(api.actualCostSuggestion('Kabelgebühren',2025).status,'Nicht umlagefähig');
+ console.log('Annual/monthly OCR passed: classification, missing shares, explicit zero, reserves and historical cable costs.');
+}
+
+if(require.main===module){verifyReconciliation();verifyEconomicPlan();verifyAnnualMonthlyImport();}
 module.exports={...api,verifyReconciliation};
 
 // Keep ordinary scan resolution but cap pathological PDF canvas sizes.
