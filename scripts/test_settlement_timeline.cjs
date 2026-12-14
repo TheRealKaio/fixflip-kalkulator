@@ -371,3 +371,24 @@ console.log('Einheitenstammdaten ohne direkte Mieterzuordnung geprüft.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 
 require('./test_weg_ocr_reconciliation.cjs').verifyReconciliation();
+
+{
+ const compare=vm.runInNewContext([
+  section('    const objectFields = [','    // All selection paths'),
+  section('    function archiveMasterChanges(', '    const archiveReviews='),
+  'archiveMasterChanges'
+ ].join('\n'));
+ const obj={fields:{propertyArea:'800,00',propertyName:'A'}},unit={area:'50,00',floor:'EG'};
+ const first={id:'a',tenantId:'1',start:'2024-01-01',end:'2024-06-30'};
+ const second={id:'b',tenantId:'2',start:'2024-07-01',end:''};
+ const data={master:JSON.stringify([obj,unit,[first,second]]),fields:{wizardFrom:'2024-01-01',wizardTo:'2024-12-31'}};
+ const changed=(list)=>[...compare(data,obj,unit,list).keys()];
+ assert.deepEqual(changed([second,first,{id:'c',start:'2026-01-01'}]),[]);
+ assert.deepEqual(changed([{...first,end:'2024-06-29'},second]),['tenantTo']);
+ assert.deepEqual(changed([first,{...second,tenantId:'3'}]),['billingTenancySummary']);
+ assert.deepEqual(changed([first]),['billingTenancySummary']);
+ assert.deepEqual(changed([first,{...second,periods:[{validFrom:'2024-08-01',operatingCosts:'80'}]}]),['billingTenancySummary']);
+ assert.deepEqual([...compare(data,obj,{...unit,area:'50.0'},[first,second]).keys()],[]);
+ assert.deepEqual([...compare(data,{fields:{...obj.fields,propertyName:'B'}},{...unit,area:'55'},[first,second]).keys()],['objectName','billingUnitArea']);
+ assert.equal(compare({...data,master:'invalid'},obj,unit,[]),null);
+}
