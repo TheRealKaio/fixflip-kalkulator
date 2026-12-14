@@ -17,6 +17,7 @@ async function verifyImportSamples(page, width) {
   const excel = dialog.getByRole('button', {name:'Excel-Importvorlage herunterladen'});
   await tiles.first().waitFor({state:'visible'});
   assert.equal(await tiles.count(), 4);
+  assert.equal(await page.locator('.import-log-section').evaluate(el=>!el.nextElementSibling || (el.nextElementSibling?.matches('.step-footer-actions') && !el.nextElementSibling.nextElementSibling)),true,'Importprotokolle stehen am Ende');
   assert.equal(await page.locator('.nic-import-examples button').count(),4);
   const columns = await page.locator('.nic-example-grid').evaluate(
     grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length

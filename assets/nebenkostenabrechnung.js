@@ -2057,7 +2057,7 @@ Mit freundlichen Grüßen
       panel.querySelector(':scope > .imported-actual-overview')?.remove();
       appendActualCostOverview(panel,audit?.costRows?{...audit,periodFrom:byId('wizardFrom').value||audit.periodFrom,periodTo:byId('wizardTo').value||audit.periodTo}:audit);
       const overview=panel.querySelector(':scope > .imported-actual-overview');
-      if(overview){overview.dataset.liveCosts='true';if(panel!==wizardPanels[0])panel.prepend(overview);}
+      if(overview){overview.dataset.liveCosts='true';if(panel===wizardPanels[0])logSection.before(overview);else panel.prepend(overview);}
      }
     }
     function appendPlanMonthlyOverview(container,plan,openPending){
@@ -7280,7 +7280,7 @@ ${form.elements.fromName.value}`;
     const logSymbol=document.createElement('span');logSymbol.textContent='+';
     logSymbol.setAttribute('aria-hidden','true');
     logToggle.append(logSymbol);logTitle.append(logToggle);
-    logHead.append(logTitle);logSection.append(logHead,logList);importPanel.before(logSection);
+    logHead.append(logTitle);logSection.append(logHead,logList);importPanel.after(logSection);
     // Import examples: isolated from recognition and billing state.
     const examples=document.createElement('section');
     examples.className='nic-import-examples';
@@ -7341,7 +7341,7 @@ ${form.elements.fromName.value}`;
       const img=document.createElement('img');img.src=new URL('import-samples/'+file,templateUrl).href;img.alt=description;img.loading='lazy';
       tile.append(heading,img);tile.addEventListener('click',()=>showExample(label,description,file,spreadsheet));exampleGrid.append(tile);
     });
-    logSection.before(examples);
+    importPanel.before(examples);
 
     function saveImportLogs(next){try{settlementStorage.setItem(importLogKey,JSON.stringify(next));importLogs=next;renderImportLogs();return true;}catch{notes.textContent='Importprotokoll konnte nicht gespeichert werden.';return false;}}
     function importLogName(filename){
