@@ -1716,7 +1716,7 @@ Mit freundlichen Grüßen
     // Only interpret provider names in an allocation-key cell, never in arbitrary document prose.
     function externalMeteringKey(value){
      const n=ocrNorm(value);
-     return /^(?:(?:laut|lt|it|t)?(?:abrechnung|abrg|abr))?(?:brunata(?:metrona)?|metrona|ista|kalo|techem|minol|innotec|beyer(?:messdienst)?|messtechnik)(?:abrechnung|heizkostenabrechnung|verbrauchsabrechnung|messdienst)?$/.test(n)||/^(?:externe(?:heizkosten|verbrauchs|warmwasser|wasser)?abrechnung)$/.test(n);
+     return /^(?:laut|lt|it|t)?(?:abrechnung|abrg|abr)?(?:brunata(?:metrona)?|metrona|ista|kalo|techem|minol|innotec|beyer(?:messdienst)?|messtechnik)(?:abrechnung|heizkostenabrechnung|verbrauchsabrechnung|messdienst)?$/.test(n)||/^(?:externe(?:heizkosten|verbrauchs|warmwasser|wasser)?abrechnung)$/.test(n);
     }
     function ocrKeyRole(value){if(externalMeteringKey(value))return 'external';const scoped=scopedOcrKey(value);if(scoped)return scoped;const n=ocrNorm(String(value??'').replace(/m[²2?]/gi,'m2')).replace(/^wohnfache/,'wohnflache');if(/^(?:m2)?wohnfl(?:ache)?(?:ges(?:amt)?|(?:hs|haus)[a-z0-9]+|\d+)?$/.test(n))return 'Wohnfläche';if(n==='meatiefgarage')return 'MEA';if(/^einheit(?:en)?$/.test(n))return 'Wohneinheit';if(n==='kostensondereigentum')return 'Direktzuordnung';if(/^(?:lt|it|t)?abrg(?:ista|kalo|techem|brunata)$/.test(n))return 'external';return ocrCatalogMatch('keys',value);}
     function ocrKnownPosition(value){const n=ocrNorm(cleanWegPositionName(value));return standardSections.some(section=>section.positions.some(p=>ocrNorm(p)===n)||Object.keys(wegAliases[section.id]||{}).some(p=>ocrNorm(p)===n));}
