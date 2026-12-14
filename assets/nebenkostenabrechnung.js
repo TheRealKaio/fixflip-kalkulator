@@ -3030,22 +3030,46 @@ Mit freundlichen Grüßen
      if(end<0)return [];
      const body=lines.slice(header+1,end);
      const money=/^[-−]?(?:\d{1,3}(?:[. ]\d{3})+|\d+)[,.]\d{2}\s*€?$/u;
-     const amounts=line=>line.boxes.flatMap((box,i)=>{
-      if(!money.test(box.text))return [];
-      const next=line.boxes[i+1];
-      if(!box.text.endsWith('€')&&next?.text!=='€')return [];
-      return [{...box,right:box.text.endsWith('€')?box.right:next.right}];
-     });
+     const amounts=line=>{
+      const found=[];
+      for(let i=0;i<line.boxes.length;i++){
+       const box=line.boxes[i],next=line.boxes[i+1],after=line.boxes[i+2];
+       const positionLabel=/^Hausgeld\s*erstattung\s*[:.]?\s*/iu;
+       const start=box.text.replace(positionLabel,'').trim();
+       if(!start)continue;
+       let value=start,last=box;
+       // Some engines split the thousands group into a separate word box.
+       if(/^[-−]?\d{1,3}$/u.test(start)&&next&&/^[\d.,]+\s*€?$/u.test(next.text)&&next.x-box.right<=box.h){
+        value+=' '+next.text;last=next;
+       }
+       if(!money.test(value))continue;
+       if(!value.endsWith('€')){
+        const symbol=last===box?next:after;
+        if(symbol?.text!=='€'||symbol.x-last.right>box.h*2)continue;
+        last=symbol;
+       }
+       found.push({...box,text:value,right:last.right});
+       if(last!==box)i+=last===after?2:1;
+      }
+      return found;
+     };
      const candidates=body.filter(line=>/^hausgelderstattung/.test(ocrNorm(line.text)));
      if(candidates.length!==1)return [];
      const refund=amounts(candidates[0]);
      if(refund.length!==1)return [];
-     const witnesses=body.map(amounts).filter(values=>values.length===3&&
-      values[1].x>values[0].right+refund[0].h&&values[2].x>values[1].right+refund[0].h);
-     const aligned=witnesses.filter(values=>Math.abs(values[0].right-refund[0].right)<=refund[0].h&&
-      values[1].x>refund[0].right+refund[0].h);
-     if(aligned.length<3||aligned.length*2<=witnesses.length)return [];
-     return [refund[0].text.replace(/\s*€$/,'').replace(/ /g,'.').replace('−','-').replace(/\.(\d{2})$/,',$1')];
+     const value=refund[0];
+     const witnesses=body.map(amounts).filter(values=>values.length>=2&&values[1].x>values[0].right+value.h);
+     const aligned=witnesses.filter(values=>Math.abs(values[0].right-value.right)<=value.h&&
+      values[1].x>value.right+value.h);
+     // A separately read column header supplies the boundary even when
+     // OCR joins some cells or omits currency signs in neighboring rows.
+     const labels=lines[header].boxes;
+     const total=labels.find(box=>/^(?:gesamtkosten|gesamtbetrag)$/.test(ocrNorm(box.text)));
+     const following=total&&labels.find(box=>box.x>=total.right&&/^(?:abrnach|abr|grundlage|kostenpa)$/.test(ocrNorm(box.text)));
+     const withinTotal=total&&following&&value.right>=total.x&&value.right<following.x&&
+      aligned.filter(values=>values[0].right<following.x).length>=2;
+     if(!withinTotal&&(aligned.length<3||aligned.length*2<=witnesses.length))return [];
+     return [value.text.replace(/\s*€$/,'').replace(/ /g,'.').replace('−','-').replace(/\.(\d{2})$/,',$1')];
     }
     function structuredWegTable(items){
      const boxes=ocrSpatialBoxes(items),norm=b=>normalizedLabel(b.text);
@@ -3250,7 +3274,10 @@ Mit freundlichen Grüßen
       const recovered=[...rows,...added];
       const sum=ocrSectionAmounts(recovered.filter(row=>!row.refundEvidence))[0];
       if(added.length&&sum!==null&&(sum===expected||refund!==null&&expected-sum===refund)){
-       candidates.set('orphanRows',recovered);
+       const checked=recovered.map(row=>row===unresolvedRefunds[0]&&row.refundTotalCandidate&&expected-sum===refund
+        ?{...row,total:row.unplacedAmount,refundEvidence:false,unresolved:false}
+        :row);
+       candidates.set('orphanRows',checked);
        const recoveredKeys=new Set(added.map(signature));
        resolvedFragments=orphans.filter(row=>recoveredKeys.has(signature(row))).map(row=>row.fragment);
       }
@@ -3521,6 +3548,8 @@ Mit freundlichen Grüßen
         report.tesseract='Bild wird erkannt';renderOcrImportAudit();
         const data=(await ocrDeadline(worker.recognize(image,{}, {text:true,blocks:true}),90000,'Tesseract Bilderkennung')).data;
         const words=(data.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>(p.lines||[]).flatMap(l=>l.words||[]))).filter(w=>w.bbox&&w.text).map(w=>({text:w.text,score:w.confidence/100,poly:[[w.bbox.x0,w.bbox.y0],[w.bbox.x1,w.bbox.y0],[w.bbox.x1,w.bbox.y1],[w.bbox.x0,w.bbox.y1]]}));
+        const refundEvidence=annualMonthlyRefundEvidence(words);
+        if(refundEvidence.length)pageRefundEvidence.set(pages.length,[...(pageRefundEvidence.get(pages.length)||[]),...refundEvidence]);
         const structured=paddleReadingLines(words),plain=data.text||'';
         const plainQuality=assessOcrText(plain);
         const structuredQuality=structured&&structured!==plain?assessOcrText(structured):null;

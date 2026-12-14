@@ -239,6 +239,9 @@ function verifyAnnualMonthlyImport(){
  assert.equal(api.extractRows(positiveRefund.replace('610,00','611,00'),[],evidence).at(-1).total,'');
  for(const point of boxes.at(-2).poly)point[0]+=145;
  assert.equal(api.annualMonthlyRefundEvidence(boxes).length,0);
+ const merged=boxes.map(item=>({...item,poly:item.poly.map(point=>point.slice())}));
+ merged.splice(-3,2,{text:'Hausgelderstattung 10,00 €',poly:[[0,90],[160,90],[160,98],[0,98]]});
+ assert.deepEqual(Array.from(api.annualMonthlyRefundEvidence(merged)),['10,00']);
  const combined=[
   'Kostenbezeichnung Gesamtkosten Grundlage Kosten p.a. Kosten p.M',
   'Treppenhausreinigung* Randtext 130,00 € qm 10 / 100 13,00 € 1,08 €',
@@ -262,6 +265,12 @@ function verifyAnnualMonthlyImport(){
  assert.equal(recovery.rows.at(-1).share,'13,00');
  assert.equal(recovery.rows.find(row=>row.name==='Hausgelderstattung').total,'');
  assert.equal(recovery.resolvedFragments.length,1);
+ const spatialRecovery=api.reconcileAnnualMonthlyRows(api.extractRows(missingLabel,[],evidence),
+  {all:['260,00','25,00']},[api.extractRows(combined,[],evidence)],missingLabel);
+ assert.equal(spatialRecovery.rows.find(row=>row.name==='Hausgelderstattung').total,'10,00');
+ assert.equal(spatialRecovery.rows.find(row=>row.name==='Hausgelderstattung').auditOnly,true);
+ assert.equal(api.assessOcrText(combined,[],spatialRecovery.rows).sections[0].difference[0],0);
+
  assert.equal(api.reconcileAnnualMonthlyRows(unmatched,{all:['261,00','25,00']},[api.extractRows(combined)],missingLabel).corrections.length,0);
  assert.equal(api.reconcileAnnualMonthlyRows(unmatched,{all:['260,00','25,00']},[api.extractRows(combined)],missingLabel.replace('1,08 €','1,09 €')).corrections.length,0);
  const annotated=api.extractRows(doc.replace('Gartenpfilege','Treppenhausreinigung* WaM').replace('Gehwegreinigung','Versicherungen* WaM~?h'));
