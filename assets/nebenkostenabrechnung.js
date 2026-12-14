@@ -1998,7 +1998,7 @@ Mit freundlichen Grüßen
      panel.append(makeImportEl('h3','Kostenübersicht – Abrechnungswerte'),
       makeImportEl('p','Erkannte Kostenanteile der Wohnung im Abrechnungszeitraum. Die Zuordnungen sind Vorschläge. Bitte prüfe sie anhand von Mietvertrag und Leistungsumfang.'),
       overview);
-     renderImportedCostTotals(overview,{total:'Gesamtkosten der Wohnung',allocatable:'Grundsätzlich umlagefähig',owner:'Nicht umlagefähig inkl. Rücklage'},values,importedPeriodMonths(audit.periodFrom,audit.periodTo),true);
+     renderImportedCostTotals(overview,{total:'Gesamtkosten der Wohnung',allocatable:'Grundsätzlich umlagefähig',owner:'Nicht umlagefähig'},values,importedPeriodMonths(audit.periodFrom,audit.periodTo),true);
      const verification=audit.verification;
      const confirmed=verification?.checked>0&&verification.sections?.length>0&&verification.sections.every(section=>section.difference.every(value=>value!==null&&Math.abs(value)<=1))&&!verification.issues?.some(issue=>/Summenabweichung|Belegsumme|Gesamtbetrag fehlt/.test(issue));
      const status=makeImportEl('p',confirmed?'Erkannte Belegsummen bestätigt.':'Belegsummen nicht oder nicht vollständig bestätigt. Bitte Original prüfen.');
@@ -2022,7 +2022,7 @@ Mit freundlichen Grüßen
      const values=importedActualCostTotals(rows);
      const months=importedPeriodMonths(byId('wizardFrom').value,byId('wizardTo').value);
      for(const panel of root.querySelectorAll('.imported-actual-overview[data-live-costs]')){
-      renderImportedCostTotals(panel.querySelector('dl'),{total:'Gesamtkosten der Wohnung',allocatable:'Grundsätzlich umlagefähig',owner:'Nicht umlagefähig inkl. Rücklage'},values,months,true);
+      renderImportedCostTotals(panel.querySelector('dl'),{total:'Gesamtkosten der Wohnung',allocatable:'Grundsätzlich umlagefähig',owner:'Nicht umlagefähig'},values,months,true);
       const status=panel.querySelector('[role=status]');if(status)status.textContent='Aktuelle Kostenpositionen · ursprüngliche Belegprüfung siehe Importprotokoll.'+(values.incomplete?' Wohnungsbeträge fehlen oder sind ungültig.':'')+(values.unassigned?' Zuordnung offen / bedingt: '+germanMoney(values.pending/100)+'.':'');
       const details=panel.querySelector('details');if(details){const summary=makeImportEl('summary',rows.length+' Einzelpositionen · Aktueller Stand');details.replaceChildren(summary);for(const row of rows)details.append(makeImportEl('p',row.name+' · '+(ocrCents(row.share)===null?'Betrag offen':germanMoney(ocrCents(row.share)/100))+' · '+(standardSections.find(section=>section.id===row.block)?.title||'Zuordnung offen')));}
      }
@@ -2041,7 +2041,7 @@ Mit freundlichen Grüßen
      const comparison=makeImportEl('div');
      comparison.setAttribute('role','status');
      container.append(makeImportEl('h4','Monatliche Planwerte der Wohnung'),overview,comparison);
-     const labels={totalMonthly:'Gesamtwohngeld inkl. Rücklage',allocatable:'Grundsätzlich umlagefähig',owner:'Nicht umlagefähig inkl. Rücklage'};
+     const labels={totalMonthly:'Gesamtwohngeld inkl. Rücklage',allocatable:'Grundsätzlich umlagefähig',owner:'Nicht umlagefähig'};
      const update=()=>{
       const values=economicPlanMonthlyTotals(plan);
       renderImportedCostTotals(overview,labels,values);
@@ -2734,6 +2734,8 @@ Mit freundlichen Grüßen
      const mismatches=q=>q.issues.filter(i=>i.startsWith('Summenabweichung')).length;
      const clean=q=>q.checked>0&&mismatches(q)===0&&!q.issues.some(i=>/Nicht zugeordnete Betragszeilen|Gesamtbetrag fehlt/.test(i));
      if(clean(next)!==clean(previous))return clean(next);
+     // Missing reference totals are not evidence of fewer discrepancies.
+     if((next.checked>0)!==(previous.checked>0))return next.checked>0;
      if(mismatches(next)!==mismatches(previous))return mismatches(next)<mismatches(previous);
      if(next.rows!==previous.rows)return next.rows>previous.rows;
      if(next.checked!==previous.checked)return next.checked>previous.checked;
