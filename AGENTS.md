@@ -119,3 +119,22 @@ Gültig für sämtliche bestehenden und zukünftigen Felder, Module, Rechner, AP
 - Abnahme mit anonymisierten Belegvarianten, einschließlich Jahres-/Monatsspalten, fehlender Anteile, getrennten Rücklagen und abweichenden Zeiträumen; keine privaten Originalbelege im Repository.
 
 - Verbindliche Standardzuordnung für neue Kostenimporte: Heizung, Warmwasser, Wasser, Abwasser, Hausmeister, allgemeine Sach-/Haftpflichtversicherungen und Gemeinschaftsstrom grundsätzlich umlagefähig (bei Bedarf Leistungsumfang/Mietvertrag prüfen); Verwaltung, Reparaturen, Rücklagenzuführungen sowie nicht näher bezeichnete sonstige/diverse/verschiedene Kosten nicht umlagefähig. Für Rücklagen und undefinierte sonstige Kosten kein zusätzlicher Hinweis zur Umlagefähigkeit. Kabelentgelte nach Abrechnungszeitraum prüfen. Bestehende explizite Beleggliederung und manuelle Entscheidungen nicht stillschweigend überschreiben; Konflikte nachvollziehbar kennzeichnen. Nullbeträge von fehlenden Beträgen unterscheiden; WEG-Gesamtsumme und Wohnungsanteil getrennt prüfen; keine erzwungene Summenanpassung. Diese Vorgaben gelten unabhängig von OCR-Modell, Dateiformat und Verwalter. Umsetzung in sämtlichen Importpfaden und anonymisierte Regressionstests vor Live-Freigabe nachweisen.
+
+## Verbindlicher Standard: OCR-Belegprüfung
+
+- Vollständige Belegpositionen und wohnungsbezogene Kosten getrennt verarbeiten.
+  Vorrang beim Modellvergleich haben Vollständigkeit und Übereinstimmung der
+  WEG-Spalte, danach die Wohnungsspalte, Verteilungsrechnung und Jahres-/Monatswerte.
+  Erst danach Erkennungssicherheit und Positionsanzahl heranziehen. Ein fehlender
+  oder unlesbarer Betrag ist offen. Eine ausdrücklich ausgewiesene Null zählt als Null.
+- Nummerierte WEGs, Häuser, Kostenstellen, Gebäudeteile und Verteilungsbereiche
+  gehören zur Positionsidentität. Nummern im Positionsnamen dürfen bei
+  verdichteten OCR-Zeilen nicht als Tausendergruppe in den Betrag wandern.
+- Eine zentrale Messdienstleistererkennung wertet Namen und Sprachmerkmale im
+  Verteilungsfeld aus. Einen eindeutig individuell ausgewiesenen Betrag direkt
+  zuordnen. Unbekannte Dienstleister als Prüfhinweis kennzeichnen.
+- Hausgelderstattungen gehören bei bestätigter Betragsspalte, eindeutigem
+  Vorzeichen und rechnerischer Bestätigung in den WEG-Abgleich. Sie bleiben
+  außerhalb der Mieterkosten. Einzelabweichungen mit Originalwerten, Schlüssel,
+  Bezugsgrößen und Rechenergebnis protokollieren. Beträge nie allein anhand
+  einer gewünschten Summe ändern.

@@ -1716,7 +1716,14 @@ Mit freundlichen Grüßen
     // Only interpret provider names in an allocation-key cell, never in arbitrary document prose.
     function externalMeteringKey(value){
      const n=ocrNorm(value);
-     return /^(?:laut|lt|it|t)?(?:abrechnung|abrg|abr)?(?:brunata(?:metrona)?|metrona|ista|kalo|techem|minol|innotec|beyer(?:messdienst)?|messtechnik)(?:abrechnung|heizkostenabrechnung|verbrauchsabrechnung|messdienst)?$/.test(n)||/^(?:externe(?:heizkosten|verbrauchs|warmwasser|wasser)?abrechnung)$/.test(n);
+     const provider='(?:brunata(?:metrona)?|metrona|ista|kalo|techem|minol|innotec|beyer(?:messdienst)?|messtechnik)';
+     const kind='(?:extern(?:e|er|en))?(?:(?:heizkosten|verbrauchs|warmwasser|wasser)?abrechnung|messdienstleister)';
+     const prefix='(?:laut|gemass?|lt|it|t)?';
+     const descriptor='(?:'+kind+'|abrg|abr)';
+     return new RegExp('^'+prefix+'(?:'+descriptor+'?'+provider+'(?:'+descriptor+'|messdienst)?|extern(?:e(?:heizkosten|verbrauchs|warmwasser|wasser)?abrechnung|ermessdienstleister))$').test(n);
+    }
+    function possibleExternalMeteringKey(value){
+     return !externalMeteringKey(value)&&/^\s*(?:(?:lt\.?|laut|gemäß|gemaess)\s+|(?:externe\s+)?(?:Heizkosten|Verbrauchs)?abrechnung\s+|externer\s+Messdienstleister\s+)/iu.test(value);
     }
     function ocrKeyRole(value){if(externalMeteringKey(value))return 'external';const scoped=scopedOcrKey(value);if(scoped)return scoped;const n=ocrNorm(String(value??'').replace(/m[²2?]/gi,'m2')).replace(/^wohnfache/,'wohnflache');if(/^(?:m2)?wohnfl(?:ache)?(?:ges(?:amt)?|(?:hs|haus)[a-z0-9]+|\d+)?$/.test(n))return 'Wohnfläche';if(n==='meatiefgarage')return 'MEA';if(/^einheit(?:en)?$/.test(n))return 'Wohneinheit';if(n==='kostensondereigentum')return 'Direktzuordnung';if(/^(?:lt|it|t)?abrg(?:ista|kalo|techem|brunata)$/.test(n))return 'external';return ocrCatalogMatch('keys',value);}
     function ocrKnownPosition(value){const n=ocrNorm(cleanWegPositionName(value));return standardSections.some(section=>section.positions.some(p=>ocrNorm(p)===n)||Object.keys(wegAliases[section.id]||{}).some(p=>ocrNorm(p)===n));}
@@ -2470,6 +2477,10 @@ Mit freundlichen Grüßen
      const n=ocrNorm(line);
      return /kosten(?:bezeichnung|bazeichnung|art|position)|abrechnungsposition/.test(n)&&/gesamtkosten|gesamtbetrag/.test(n)&&/kostenpa|jahreskosten|jahrlich/.test(n)&&/kostenpm|monatskosten|monatlich/.test(n);
     }
+    function annualMonthlyReferences(text){
+      const sumLines=text.split(/\r?\n/).filter(line=>/^gesamtsumm/.test(ocrNorm(line)));
+      return sumLines.map(line=>[...line.matchAll(/[-−]?(?:\d{1,3}(?:[. ]\d{3})+|\d+)[,.]\d{2}\s*€/gu)].map(m=>m[0].replace(/\s*€$/,'').replace(/ /g,'.').replace(/−/g,'-').replace(/([.,])(\d{2})$/,',$2'))).filter(a=>a.length===3&&a.every(v=>ocrCents(v)!==null));
+    }
     function annualMonthlyRows(text,rejected){
      const lines=text.split(/\r?\n/),rows=[];
      let active=false,seen=false;
@@ -2484,7 +2495,20 @@ Mit freundlichen Grüßen
       if(/^(?:gesamtsumm|gesamtzahl|ihregeleisteten|gezahlteshausgeld|anzurechnende|nachzahlung|abrechnungsspitze|anteillohnkosten|kontoauszug|nicdocumentboundary)/.test(n)||wegExcludedHeading(line)){active=false;continue;}
       if(!line)continue;
       const firstMatch=currency.exec(line);currency.lastIndex=0;
+      // A scope number belongs to the label. With flattened OCR text it can
+      // otherwise look like the thousands group of the adjacent currency cell.
+      if(firstMatch&&/\b(?:WEG|Haus|Hs\.?|Gebäude|Gebaeude|Kostenstelle|Block|Aufgang)\s*$/iu.test(line.slice(0,firstMatch.index))){
+       const scope=firstMatch[0].match(/^\d{1,3} +/);
+       if(scope){firstMatch[0]=firstMatch[0].slice(scope[0].length);firstMatch.index+=scope[0].length;}
+      }
       const amounts=firstMatch?[firstMatch,...Array.from(line.slice(firstMatch.index+firstMatch[0].length).matchAll(trailingAmount),m=>{m.index+=firstMatch.index+firstMatch[0].length;return m;})]:[];
+      if(amounts.length){
+       const first=amounts[0],label=line.slice(0,first.index).trim();
+       // Explicit empty yearly and monthly cells anchor a signed WEG refund.
+       if(ocrNorm(label)==='hausgelderstattung'&&/^[-−]/u.test(first[0])&&/^\s*\|?\s*€\s*\|?\s*€\s*$/u.test(line.slice(first.index+first[0].length))){
+        rows.push({name:label,originalName:label,block:'nicht_umlagefaehig',total:normalizeMoney(first[0]),share:'',key:'',base:'',part:'',auditOnly:true,refundTotalCandidate:true});continue;
+       }
+      }
       if(amounts.length===1){
        const first=amounts[0],label=line.slice(0,first.index).trim().replace(/[*”"“]+$/u,'').trim();
        const tail=line.slice(first.index+first[0].length).trim();
@@ -2514,17 +2538,22 @@ Mit freundlichen Grüßen
       const ratio=distribution.match(/^(qm|m²|m2|whg\.?|wohneinheiten?|mea)\s+([\d.,]+)\s*\/\s*([\d., ]+)$/iu);
       const quantity=value=>value.trim().replace(/ /g,'.').replace(/\.(\d{2})$/,',$1');
       const external=externalMeteringKey(distribution);
-      // Independent arithmetic check: never overwrite the recognized unit amount.
-      const numerator=ratio?parseGermanNumber(quantity(ratio[2])):0;
-      const denominator=ratio?parseGermanNumber(quantity(ratio[3])):0;
-      const calculatedShare=ratio&&denominator>0&&numerator>=0&&numerator<=denominator?Math.round(ocrCents(total)*numerator/denominator):null;
-      const allocationDifference=calculatedShare===null?null:cents-calculatedShare;
       const key=external?'Direktzuordnung':ratio?(/^whg|^wohn/i.test(ratio[1])?'Wohneinheit':/^mea/i.test(ratio[1])?'MEA':'Wohnfläche'):'';
+      const base=ratio?quantity(ratio[3]):'',part=ratio?quantity(ratio[2]):'';
+      const allocation=ocrAllocationCheck({total,share,base,part,key,external});
       const classification=actualCostSuggestion(name,costStatementYear(text));
       const reserve=/^(?:erhaltungsrucklage|instandhaltungsrucklage|rucklage|rucklagenzufuhrung|zufuhrungzur.*rucklage)/.test(ocrNorm(name));
       const block=reserve?'ruecklage':classification.status==='Grundsätzlich umlagefähig'?'umlagefaehig':'nicht_umlagefaehig';
       const match=wegLabelMatch(classification.name,block);
-      rows.push({name:match.name,originalName,sourceKey:distribution,external,block,key,base:ratio?quantity(ratio[3]):'',part:ratio?quantity(ratio[2]):'',total,share,suggestion:match.suggestion||'',allocationStatus:classification.status,allocationReview:classification.review||'',monthlyMismatch,calculatedShare,allocationDifference,unresolved:true});
+      rows.push({name:match.name,originalName,sourceKey:distribution,external,block,key,base,part,total,share,suggestion:match.suggestion||'',allocationStatus:classification.status,allocationReview:[classification.review,possibleExternalMeteringKey(distribution)?'Mögliche Direktzuordnung durch externen Messdienstleister prüfen.':''].filter(Boolean).join(' · '),monthlyMismatch,calculatedShare:allocation?.expected??null,allocationDifference:allocation?.difference??null,unresolved:true});
+     }
+     const refundRows=rows.filter(row=>row.refundTotalCandidate);
+     if(refundRows.length){
+      const references=annualMonthlyReferences(text);
+      const total=ocrSectionAmounts(rows.filter(row=>!row.refundEvidence))[0];
+      if(references.length!==1||total!==ocrCents(references[0][0])){
+       for(const row of refundRows)Object.assign(row,{unplacedAmount:row.total,total:'',refundEvidence:true,unresolved:true});
+      }
      }
      return seen?rows:null;
     }
@@ -2792,6 +2821,12 @@ Mit freundlichen Grüßen
      // Missing reference totals are not evidence of fewer discrepancies.
      if((next.checked>0)!==(previous.checked>0))return next.checked>0;
      if(mismatches(next)!==mismatches(previous))return mismatches(next)<mismatches(previous);
+     const unitDelta=q=>Math.abs(q.sections?.find(section=>section.block==='all')?.difference?.[1]??Infinity);
+     if(unitDelta(next)!==unitDelta(previous))return unitDelta(next)<unitDelta(previous);
+     for(const prefix of ['Verteilungsrechnung prüfen','Jahres-/Monatsbetrag','Niedrige Erkennungssicherheit']){
+      const count=q=>q.issues.filter(issue=>issue.startsWith(prefix)).length;
+      if(count(next)!==count(previous))return count(next)<count(previous);
+     }
      if(next.rows!==previous.rows)return next.rows>previous.rows;
      if(next.checked!==previous.checked)return next.checked>previous.checked;
      return next.issues.length<previous.issues.length;
@@ -2827,10 +2862,10 @@ Mit freundlichen Grüßen
       }
      }
      if(text.split(/\r?\n/).some(annualMonthlyHeader)){
-      const sumLines=text.split(/\r?\n/).filter(line=>/^gesamtsumm/.test(ocrNorm(line)));
-      const candidates=sumLines.map(line=>[...line.matchAll(/[-−]?(?:\d{1,3}(?:[. ]\d{3})+|\d+)[,.]\d{2}\s*€/gu)].map(m=>m[0].replace(/\s*€$/,'').replace(/ /g,'.').replace(/−/g,'-').replace(/([.,])(\d{2})$/,',$2'))).filter(a=>a.length===3&&a.every(v=>ocrCents(v)!==null)&&Math.abs(ocrCents(a[1])/12-ocrCents(a[2]))<=2);
+      const candidates=annualMonthlyReferences(text);
       if(candidates.length===1){
        references.all=candidates[0].slice(0,2);checked++;
+       if(Math.abs(ocrCents(candidates[0][1])/12-ocrCents(candidates[0][2]))>2)issues.push('Jahres-/Monatsbetrag der Belegsumme weicht ab – Original prüfen');
        const actual=ocrSectionAmounts(rows.filter(row=>!row.refundEvidence));
        const knownShare=rows.filter(row=>!row.auditOnly).reduce((sum,row)=>sum+(ocrCents(row.share)??0),0);
        if(actual[0]===null||Math.abs(actual[0]-ocrCents(references.all[0]))>1)issues.push('Summenabweichung all total');
@@ -2838,10 +2873,15 @@ Mit freundlichen Grüßen
        else if(Math.abs(actual[1]-ocrCents(references.all[1]))>1)issues.push('Summenabweichung all share');
       }
       if(rows.some(row=>row.monthlyMismatch))issues.push('Jahres-/Monatsbetrag weicht ab – Original prüfen');
-      for(const row of rows)if(Number.isFinite(row.allocationDifference)&&Math.abs(row.allocationDifference)>2)issues.push('Verteilungsrechnung prüfen: '+row.name+' · rechnerischer Anteil '+germanMoney(row.calculatedShare/100)+' · erkannt '+row.share+' € · Differenz '+germanMoney(row.allocationDifference/100));
+
       const reserve=separateReserveEvidence(text,rows);if(reserve&&!reserve.included)issues.push(reserve.note+' '+reserve.amounts.map(c=>germanMoney(c/100)).join(' / '));
      }
      if(text.split(/\r?\n/).some(columnWegHeader)){const q=columnWegReferences(text,rows);checked+=q.checked;Object.assign(references,q.references);issues.push(...q.issues);corrections.push(...q.corrections);}
+     for(const row of rows){
+      const allocation=ocrAllocationCheck(row);
+      if(!allocation||Math.abs(allocation.difference)<=2)continue;
+      issues.push('Verteilungsrechnung prüfen: '+(row.originalName||row.name)+' · WEG '+row.total+' € · '+(row.sourceKey||row.key)+' · Gesamtbezugsgröße '+row.base+' · Wohnungsbezugsgröße '+row.part+' · rechnerischer Anteil '+germanMoney(allocation.expected/100)+' · erkannt '+row.share+' € · Differenz '+germanMoney(allocation.difference/100)+' · Mögliche Ursache: erkannter Betrag, Bezugsgröße oder Rundung');
+     }
      if(!checked)issues.push('Keine eindeutige Belegsumme zum Abgleich');
      const sections=Object.entries(references).map(([block,values])=>{
       const actual=ocrSectionAmounts(rows.filter(row=>!row.refundEvidence&&(block==='all'||(block==='wohngeld'?row.block!=='ruecklage':row.block===block))));
@@ -3054,7 +3094,7 @@ Mit freundlichen Grüßen
       .replace(/^(wohnfl(?:ache)?)\s*(?:hs|haus|gebaude)\.?[,]?\s*/,'wohnflache hs ')
       .replace(/[–—]/g,'-').replace(/\s*-\s*/g,'-').trim():'';
      // Keep a suffix in the original label even when a catalogue alias has removed it.
-     const building=String(row.originalName||row.name).match(/\b(?:hs\.?|haus|gebäude)\s*(\d+(?:\s*[-–]\s*\d+)?|[a-z]\b)|\((tg)\)/iu);
+     const building=String(row.originalName||row.name).match(/\b(?:weg|kostenstelle|block|aufgang|hs\.?|haus|gebäude)\s*(\d+(?:\s*[-–]\s*\d+)?|[a-z]\b)|\((tg)\)/iu);
      const area=building?.[1]?.replace(/\s+/g,'').replace('–','-').toLowerCase()||building?.[2]?.toLowerCase()||'';
      return JSON.stringify([row.block,ocrNorm(row.name),scope,area]);
     }
@@ -3062,9 +3102,19 @@ Mit freundlichen Grüßen
      return typeof value==='string'&&/^[-−]?(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}$/.test(value)
       ?Math.round(parseGermanNumber(value)*100):null;
     }
+    function ocrAllocationCheck(row){
+     if(row.external||row.key==='Direktzuordnung'||!row.key)return null;
+     const quantity=/^(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?$/u;
+     if(!quantity.test(row.base)||!quantity.test(row.part))return null;
+     const total=ocrCents(row.total),share=ocrCents(row.share);
+     const base=parseGermanNumber(row.base),part=parseGermanNumber(row.part);
+     if(total===null||share===null||base<=0||part>base)return null;
+     const expected=Math.round(total*part/base);
+     return {expected,difference:share-expected};
+    }
     function ocrSectionAmounts(rows){
      return ['total','share'].map(field=>{
-      const amounts=rows.map(row=>ocrCents(row[field]));
+      const amounts=rows.filter(row=>field!=='share'||!row.refundTotalCandidate).map(row=>ocrCents(row[field]));
       return amounts.includes(null)?null:amounts.reduce((sum,value)=>sum+value,0);
      });
     }
@@ -3559,7 +3609,7 @@ Mit freundlichen Grüßen
       for (const item of extracted) {
        if (!item.block||item.auditOnly) continue;
        const existing = reviewRows().find(row => row.dataset.category === item.block &&
-        normalizedLabel(valuesOf(row)[0]) === normalizedLabel(item.name) && !valuesOf(row)[2] && !valuesOf(row)[5]);
+        normalizedLabel(valuesOf(row)[0]) === normalizedLabel(item.name) && !row.dataset.ocrValues && !valuesOf(row)[2] && !valuesOf(row)[5]);
        const row = existing || insertPosition(item.block, item.name);
        row.dataset.ocrOriginal=item.originalName;row.dataset.ocrInitial=item.name;row.dataset.ocrValues=JSON.stringify(item);attachWegLabelReview(row);
        if(item.suggestion||item.allocationReview){const input=row.querySelector('.review-position');input.title+=' · '+[item.suggestion?'Vorschlag: '+item.suggestion:'',item.allocationStatus,item.allocationReview].filter(Boolean).join(' · ');flagReviewField(input);}
