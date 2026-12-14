@@ -2493,7 +2493,7 @@ Mit freundlichen Grüßen
       if(line.slice(monthly.index+monthly[0].length).trim()){rejected.push(line);continue;}
       const originalName=line.slice(0,first.index).trim().replace(/[*”"“]+$/u,'').trim();
       const name=validateWegPositionName(originalName,'')||(/^[\p{L}][\p{L}\p{M}\p{N} ,./&()+–—-]{3,100}$/u.test(originalName)&&/\p{L}{3}/u.test(originalName)?originalName:'');
-      if(!name||/hausgeld|erstattung|gutschrift|zahlung|summe|rucklage/i.test(ocrNorm(name))){rejected.push(line);continue;}
+      if(!name||/hausgeld|erstattung|gutschrift|zahlung|summe/i.test(ocrNorm(name))||/entnahme|entwicklung|bestand/i.test(ocrNorm(name))&&/rucklage/i.test(ocrNorm(name))){rejected.push(line);continue;}
       const total=normalizeMoney(first[0]),share=normalizeMoney(annual[0]),month=normalizeMoney(monthly[0]);
       const cents=ocrCents(share),monthlyCents=ocrCents(month);
       if(cents===null||monthlyCents===null){rejected.push(line);continue;}
@@ -2504,11 +2504,26 @@ Mit freundlichen Grüßen
       const external=/^(?:brunata|ista|techem|kalo)$/iu.test(distribution);
       const key=external?'Direktzuordnung':ratio?(/^whg|^wohn/i.test(ratio[1])?'Wohneinheit':/^mea/i.test(ratio[1])?'MEA':'Wohnfläche'):'';
       const classification=actualCostSuggestion(name,costStatementYear(text));
-      const block=classification.status==='Grundsätzlich umlagefähig'?'umlagefaehig':'nicht_umlagefaehig';
+      const reserve=/^(?:erhaltungsrucklage|instandhaltungsrucklage|rucklage|rucklagenzufuhrung|zufuhrungzur.*rucklage)/.test(ocrNorm(name));
+      const block=reserve?'ruecklage':classification.status==='Grundsätzlich umlagefähig'?'umlagefaehig':'nicht_umlagefaehig';
       const match=wegLabelMatch(classification.name,block);
       rows.push({name:match.name,originalName,sourceKey:distribution,external,block,key,base:ratio?quantity(ratio[3]):'',part:ratio?quantity(ratio[2]):'',total,share,suggestion:match.suggestion||'',allocationStatus:classification.status,allocationReview:classification.review||'',monthlyMismatch,unresolved:true});
      }
      return seen?rows:null;
+    }
+    // A repeated reserve disclosure is not automatically an additional expense.
+    function separateReserveEvidence(text,rows){
+     if(!text.split(/\r?\n/).some(annualMonthlyHeader))return null;
+     const values=[];
+     for(const line of text.split(/\r?\n/)){
+      const match=line.match(/^\s*(?:Ihr\s+(?:zugeführter\s+)?Anteil\s+(?:zur|an der)\s+(?:Erhaltungs|Instandhaltungs)rücklage|(?:Zuführung zur|Beitrag zur)\s+(?:Erhaltungs|Instandhaltungs)rücklage)\s*[:=]?\s*([-−]?\d[\d.]*,\d{2})\s*€/iu);
+      if(match&&ocrCents(match[1])!==null)values.push(match[1]);
+     }
+     if(!values.length)return null;
+     const amounts=[...new Set(values.map(ocrCents))];
+     const recorded=rows.filter(row=>row.block==='ruecklage'&&!row.auditOnly);
+     const included=amounts.length===1&&recorded.length>0&&ocrSectionAmounts(recorded)[1]===amounts[0];
+     return {amounts, included, note:included?'Rücklagenanteil bereits in Positionen enthalten; nicht erneut addiert.':'Separater Rücklagenanteil erkannt; nicht erneut addiert, da Einbeziehung in die Belegsumme nicht eindeutig belegt ist.'};
     }
     function extractRows(text, rejected=[]) {
      const annualMonthly=annualMonthlyRows(text,rejected);
@@ -2795,6 +2810,7 @@ Mit freundlichen Grüßen
        else if(Math.abs(actual[1]-ocrCents(references.all[1]))>1)issues.push('Summenabweichung all share');
       }
       if(rows.some(row=>row.monthlyMismatch))issues.push('Jahres-/Monatsbetrag weicht ab – Original prüfen');
+      const reserve=separateReserveEvidence(text,rows);if(reserve&&!reserve.included)issues.push(reserve.note+' '+reserve.amounts.map(c=>germanMoney(c/100)).join(' / '));
      }
      if(text.split(/\r?\n/).some(columnWegHeader)){const q=columnWegReferences(text,rows);checked+=q.checked;Object.assign(references,q.references);issues.push(...q.issues);corrections.push(...q.corrections);}
      if(!checked)issues.push('Keine eindeutige Belegsumme zum Abgleich');
