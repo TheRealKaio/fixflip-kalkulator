@@ -27,7 +27,7 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details='',
  const body=String(message??'');
  box.style.cssText='position:fixed;inset:auto;top:12px;left:50%;transform:translateX(-50%);box-sizing:border-box;z-index:2147483646;margin:0;padding:12px;display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-areas:"message close" "controls controls";align-items:start;gap:6px 12px;border:1px solid #b89400;border-radius:12px;background:#fff0a8;color:#172033;box-shadow:0 6px 24px #0f172a30;font:inherit;font-size:var(--nic-hint-font-size,15px);line-height:1.45;text-align:left;overflow:hidden';
  announcement.style.cssText='grid-area:message;min-width:0;align-self:center;overflow-wrap:break-word;word-break:normal;hyphens:auto;-webkit-hyphens:auto';
- text.style.cssText='white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;hyphens:auto;-webkit-hyphens:auto';
+ text.style.cssText='white-space:normal;overflow-wrap:break-word;word-break:normal;hyphens:auto;-webkit-hyphens:auto';
  if(heading){heading.style.cssText='display:block;white-space:normal;word-break:normal;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto';announcement.append(heading);}
  announcement.append(text);
  close.style.cssText='all:unset;grid-area:close;display:grid;place-items:center;width:44px;height:44px;cursor:pointer;font:650 1.5em/1 var(--nic-body-font-family,system-ui);color:var(--nic-ink,#172033);outline:none';
@@ -98,7 +98,7 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details='',
   const actionHeight=actions?actions.offsetHeight+12:0;
   const contentHeight=Math.max(parseFloat(getComputedStyle(text).lineHeight),
    Math.min(120,(viewTop+viewHeight-top-12)/zoom-86-actionHeight-(heading?.offsetHeight||0)));
-  const chunks=[body,...(details?['Dateidetails\n'+details]:[])];
+  const chunks=[body,...(details?['Dateidetails · '+details]:[])];
   pages=[];detailsPage=undefined;
   for(const [index,chunk] of chunks.entries()){
    if(index===1)detailsPage=pages.length;

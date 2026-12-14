@@ -705,3 +705,10 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - „Noch zu prüfen“ reagiert auf die Maus nur mit einer kräftigeren Unterstreichung. Kein Button-Schatten, Helligkeitsfilter oder Versatz beim Drücken. Tastaturfokus sichtbar lassen.
 - Seiten & Meta → Mieterabrechnung → Umlagefähigkeit Hausgeld verwendet den gemeinsamen Seiteneditor. Die Informationsansicht bleibt unter der Bereichsnavigation. „Zurück“ oben rechts stellt den Ausgangszustand wieder her. Porträt nutzt eine volle Spalte mit deutscher Silbentrennung.
 - Einheiten ab 851 px: Übersicht um 20 px verbreitern und Erfassungsformular entsprechend verkleinern. Einspaltige Ansicht unverändert. In PDF-Standardschriften CO2 statt der nicht unterstützten tiefgestellten Ziffer ausgeben.
+
+## Muster im Belegimport
+
+- Vier freigegebene fiktive Original-PNGs unverändert anzeigen, vier Kacheln ab 1024 CSS-Pixeln und zwei darunter. Vorschauen ohne Beschnitt; Klick öffnet dasselbe Bild vergrößert. Die Excel-Importvorlage ist nur in der vergrößerten Ansicht für Kontakte und Objektdaten verfügbar. OCR- und Stammdatenimport bleiben unverändert.
+- Die vier Kacheln zeigen WEG-Jahresabrechnung, Einzelabrechnung, Mieterabrechnung und Stammdaten ohne weitere Musterlinks. Auf Smartphones im Hoch- und Querformat schließt ein × mit zugänglicher Beschriftung „Schließen“ die Vorschau. Auf größeren Geräten bleibt der Text sichtbar.
+- Im Schritt „Beleg erfassen“ stehen die aufklappbaren Importprotokolle immer zuletzt, auch unter der dynamischen Kostenübersicht.
+- Das mobile Schließsymbol der Mustervorschau ist rahmenlos und 14 bis 18 px groß. Die Tippfläche bleibt mindestens 44 × 44 px groß. Tastaturfokus hebt das Symbol durch Farbe und Strichstärke hervor.

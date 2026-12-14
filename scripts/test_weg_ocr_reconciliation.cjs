@@ -14,10 +14,12 @@ function section(start, end) {
 const api = vm.runInNewContext([
  section('    const standardSections=', '    // User-defined defaults'),
  section('    function parseGermanNumber(', '\n'),
+ section('function germanMoney(value)', '\n'),
  section('    function normalizedLabel(', '    function pdfTextLines('),
- section('    function assessOcrText(', '    // Cross-check account/name'),
+ section('    function preferOcrQuality(', '    // Cross-check account/name'),
+ section('    function ocrSpatialBoxes(', '    function structuredWegTable('),
  section('    function ocrRowIdentity(', '    function recoverVerifiedSectionRows('),
- '({extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady,economicPlanMonthlyTotals})'
+ '({annualMonthlyRefundEvidence,reconcileAnnualMonthlyRows,extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady,economicPlanMonthlyTotals,actualCostSuggestion,classifyImportedCostRow,separateReserveEvidence,annualMonthlyRows,importedActualCostTotals,preferOcrQuality})'
 ].join('\n'));
 function run() {
  const {extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic} = api;
@@ -140,7 +142,199 @@ function verifyEconomicPlan(){
  assert.ok(!api.ocrReadingReady(api.assessOcrText(document,[{text:'85,00',score:0.5}])));
  console.log('Economic plan passed: source columns, zero amounts, classification, reserves, sum checks and OCR fallback.');
 }
-if(require.main===module){verifyReconciliation();verifyEconomicPlan();}
+
+function verifyAnnualMonthlyImport(){
+ const doc=[
+ 'Abr. Hausgeldvorschüsse 2022',
+ 'Kostenbezeichnung Gesamtkosten Abr Nach Grundlage Kosten p.a. Kosten p.M',
+ 'Gartenpfilege 120,00 € qm 10 / 100 12,00 € 1,00 €',
+ 'Gehwegreinigung 120,00 € qm 10 / 100 12,00 € 1,00 €',
+ 'Sonstige Kosten 120,00 € qm 10 / 100 12,00 € 1,00 €',
+ 'Erhaltungsrücklage 120,00 € qm 10 / 100 12,00 € 1,00 €',
+ 'Reparaturen WEG 3 120,00 € qm',
+ 'Abwasser 0,00 € qm 10 / 100 – € – €',
+ 'Gesamtsummen 600,00 € 48,00 € 4,00 €',
+ 'Ihr zugeführter Anteil zur Erhaltungsrücklage: 12,00 €'
+ ].join('\n');
+ const rows=api.annualMonthlyRows(doc,[]);
+ assert.equal(rows.length,6);
+ assert.equal(rows[0].block,'umlagefaehig');
+ assert.equal(rows[0].allocationDifference,0);
+ const scoped = [
+  'Kostenbezeichnung Gesamtkosten Grundlage Kosten p.a. Kosten p.M',
+  'Reparaturen WEG 1 101,10 € qm 1 / 10 10,11 € 0,84 €',
+  'Reparaturen WEG 2 703,76 € qm 43,14 / 1.896,23 16,01 € 1,33 €',
+  'Reparaturen WEG 3 2 310,00 € qm 1 / 10 231,00 € 19,25 €',
+  'Allgemeine Reparaturen 50,00 € qm 1 / 10 5,00 € 0,42 €',
+  'Rauchwarnmelderprüfung 500,00 € qm 1 / 10 € €',
+  'Hausgelderstattung -10,00 € € €',
+  'Gesamtsummen 3.654,86 € 262,12 € 21,84 €'
+ ].join('\n');
+ const scopedRows=api.extractRows(scoped);
+ assert.deepEqual(Array.from(scopedRows.slice(0,4),row=>row.name),[
+  'Reparaturen WEG 1','Reparaturen WEG 2','Reparaturen WEG 3','Allgemeine Reparaturen'
+ ]);
+ assert.equal(scopedRows[1].total,'703,76');
+ assert.equal(scopedRows[1].allocationDifference,0);
+ assert.equal(scopedRows[2].total,'2.310,00');
+ assert.equal(scopedRows[4].auditOnly,true);
+ assert.equal(scopedRows[5].total,'-10,00');
+ assert.equal(scopedRows[5].auditOnly,true);
+ const reconciliation=api.assessOcrText(scoped);
+ assert.equal(reconciliation.sections[0].difference[0],0);
+ assert.equal(reconciliation.sections[0].difference[1],null);
+ assert.equal(api.extractRows(scoped.replace('3.654,86','3.664,86'))[5].total,'');
+ assert.equal(api.extractRows(scoped.replace('-10,00','10,00'))[5].total,'');
+ const wrong=api.annualMonthlyRows(doc.replace('12,00 € 1,00 €','20,00 € 1,67 €'),[])[0];
+ assert.equal(wrong.calculatedShare,1200);
+ assert.equal(wrong.allocationDifference,800);
+ const wrongIssue=api.assessOcrText(doc.replace('12,00 € 1,00 €','20,00 € 1,67 €')).issues.find(issue=>issue.startsWith('Verteilungsrechnung prüfen'));
+ assert.match(wrongIssue,/Gartenpfilege.*WEG 120,00.*Gesamtbezugsgröße 100.*Wohnungsbezugsgröße 10.*Differenz 8,00/u);
+ const monthlyConflict=api.assessOcrText(scoped.replace('262,12 € 21,84 €','262,12 € 99,00 €'));
+ assert.equal(monthlyConflict.sections[0].difference[0],0);
+ assert.ok(monthlyConflict.issues.some(issue=>issue.startsWith('Jahres-/Monatsbetrag der Belegsumme')));
+ const quality=(delta,rows)=>({valid:true,checked:1,rows,issues:delta?['Summenabweichung all total']:[],sections:[{block:'all',expected:['600,00','48,00'],difference:[delta,null]}]});
+ assert.ok(api.preferOcrQuality(quality(0,5),quality(100,10)));
+ assert.ok(api.preferOcrQuality(quality(100,5),quality(200,10)));
+ assert.ok(!api.preferOcrQuality(quality(200,10),quality(100,5)));
+ assert.equal(rows[1].block,'umlagefaehig');
+ assert.equal(rows[2].block,'nicht_umlagefaehig');
+ assert.equal(rows[3].block,'ruecklage');
+ assert.equal(rows[4].auditOnly,true);
+ assert.equal(rows[4].share,'');
+ assert.equal(rows[5].share,'0,00');
+ assert.equal(api.separateReserveEvidence(doc,rows).included,true);
+ assert.equal(api.separateReserveEvidence(doc.replace('Ihr zugeführter Anteil','Ihr zugeführter Antell'),rows).included,true);
+ const missing=api.annualMonthlyRows(doc.replace('Reparaturen WEG 3 120,00 € qm','Rauchwarnmelder (Prüfung)* 120,00 € qm 10 / 100 € €'),[]);
+ assert.equal(missing.length,6);
+ assert.equal(missing[4].auditOnly,true);
+ assert.equal(missing[4].total,'120,00');
+ assert.equal(missing[4].share,'');
+ assert.equal(missing[4].block,'umlagefaehig');
+ const blankUnit=doc.replace('Reparaturen WEG 3 120,00 € qm','Rauchwarnmelder (Prüfung)* 120,00 € qm 43,14 / 7.754,58 € €');
+ const blankRow=api.annualMonthlyRows(blankUnit,[])[4];
+ assert.equal(blankRow.total,'120,00');
+ assert.equal(blankRow.share,'');
+ assert.equal(blankRow.auditOnly,true);
+ assert.equal(api.assessOcrText(blankUnit).sections[0].difference[0],0);
+ assert.equal(api.assessOcrText(blankUnit).sections[0].difference[1],null);
+ const positiveRefund=doc.replace('Gesamtsummen 600,00','Hausgelderstattung 10,00 €\nGesamtsummen 610,00');
+ const boxes=[];
+ const box=(text,x,y,w)=>boxes.push({text,poly:[[x,y],[x+w,y],[x+w,y+8],[x,y+8]]});
+ box('Kostenbezeichnung Gesamtkosten Grundlage Kosten p.a. Kosten p.M',0,10,380);
+ for(let i=0;i<3;i++){
+  const y=30+i*20;
+  box('Testkosten',0,y,60);box('120,00 €',110,y,50);box('qm 10 / 100',175,y,68);
+  box('12,00 €',260,y,45);box('1,00 €',325,y,45);
+ }
+ box('Hausgelderstattung',0,90,90);box('10,00 €',118,90,42);
+ box('Gesamtsummen',0,110,100);
+ const evidence=api.annualMonthlyRefundEvidence(boxes);
+ assert.deepEqual(Array.from(evidence),['10,00']);
+ assert.equal(api.extractRows(positiveRefund).at(-1).refundEvidence,true);
+ const positive=api.extractRows(positiveRefund,[],evidence);
+ assert.equal(positive.at(-1).total,'10,00');
+ assert.equal(positive.at(-1).auditOnly,true);
+ assert.equal(api.assessOcrText(positiveRefund,[],positive).sections[0].difference[0],0);
+ assert.equal(api.extractRows(positiveRefund.replace('610,00','611,00'),[],evidence).at(-1).total,'');
+ for(const point of boxes.at(-2).poly)point[0]+=145;
+ assert.equal(api.annualMonthlyRefundEvidence(boxes).length,0);
+ const merged=boxes.map(item=>({...item,poly:item.poly.map(point=>point.slice())}));
+ merged.splice(-3,2,{text:'Hausgelderstattung 10,00 €',poly:[[0,90],[160,90],[160,98],[0,98]]});
+ assert.deepEqual(Array.from(api.annualMonthlyRefundEvidence(merged)),['10,00']);
+ const combined=[
+  'Kostenbezeichnung Gesamtkosten Grundlage Kosten p.a. Kosten p.M',
+  'Treppenhausreinigung* Randtext 130,00 € qm 10 / 100 13,00 € 1,08 €',
+  'Versicherungen* Randtext 320,00 € qm 10 / 100 12,00 € 1,00 €',
+  'Hausgelderstattung 10,00 €',
+  'Gesamtsummen 260,00 € 25,00 € 2,08 €'
+ ].join('\n');
+ const primary=api.extractRows(combined,[],evidence);
+ const secondary=api.extractRows(combined.replace(/Treppenhausreinigung[^\n]*\n/u,'').replace('320,00','120,00'),[],evidence);
+ const combinedResult=api.reconcileAnnualMonthlyRows(secondary,{all:['260,00','25,00']},[primary]);
+ assert.equal(combinedResult.rows.length,3);
+ assert.equal(combinedResult.corrections.length,2);
+ assert.equal(api.assessOcrText(combined,[],combinedResult.rows).sections[0].difference[0],0);
+ assert.equal(api.reconcileAnnualMonthlyRows(secondary,{all:['261,00','25,00']},[primary]).corrections.length,0);
+ assert.equal(api.reconcileAnnualMonthlyRows(primary,{all:['260,00','25,00']},[secondary]).rows[1].total,'120,00');
+ const missingLabel=combined.replace('Treppenhausreinigung* Randtext ','').replace('320,00','120,00');
+ const unmatched=api.extractRows(missingLabel);
+ const recovery=api.reconcileAnnualMonthlyRows(unmatched,{all:['260,00','25,00']},[api.extractRows(combined)],missingLabel);
+ assert.equal(recovery.rows[0].total,'120,00');
+ assert.equal(recovery.rows.at(-1).name,'Gebäudereinigung');
+ assert.equal(recovery.rows.at(-1).share,'13,00');
+ assert.equal(recovery.rows.find(row=>row.name==='Hausgelderstattung').total,'');
+ assert.equal(recovery.resolvedFragments.length,1);
+ const spatialRecovery=api.reconcileAnnualMonthlyRows(api.extractRows(missingLabel,[],evidence),
+  {all:['260,00','25,00']},[api.extractRows(combined,[],evidence)],missingLabel);
+ assert.equal(spatialRecovery.rows.find(row=>row.name==='Hausgelderstattung').total,'10,00');
+ assert.equal(spatialRecovery.rows.find(row=>row.name==='Hausgelderstattung').auditOnly,true);
+ assert.equal(api.assessOcrText(combined,[],spatialRecovery.rows).sections[0].difference[0],0);
+
+ assert.equal(api.reconcileAnnualMonthlyRows(unmatched,{all:['261,00','25,00']},[api.extractRows(combined)],missingLabel).corrections.length,0);
+ assert.equal(api.reconcileAnnualMonthlyRows(unmatched,{all:['260,00','25,00']},[api.extractRows(combined)],missingLabel.replace('1,08 €','1,09 €')).corrections.length,0);
+ const annotated=api.extractRows(doc.replace('Gartenpfilege','Treppenhausreinigung* WaM').replace('Gehwegreinigung','Versicherungen* WaM~?h'));
+ assert.equal(annotated[0].name,'Gebäudereinigung');
+ assert.equal(annotated[1].name,'Versicherungen');
+ const refundDoc=doc.replace('Gesamtsummen','Hausgelderstattung -59,44 €\nGesamtsummen');
+ const refundRows=api.annualMonthlyRows(refundDoc,[]);
+ const refund=refundRows.find(r=>r.refundEvidence);
+ assert.ok(refund);
+ assert.equal(refund.block,'nicht_umlagefaehig');
+ assert.equal(refund.unplacedAmount,'-59,44');
+ assert.equal(refund.share,'');
+ assert.equal(refund.total,'');
+ assert.equal(refund.auditOnly,true);
+ assert.equal(api.actualCostSuggestion('Hausgelderstattung',2022).review,undefined);
+ assert.equal(api.actualCostSuggestion('Wasser / Abwasser / RWM',2022).status,'Grundsätzlich umlagefähig');
+ assert.ok(api.assessOcrText(refundDoc).issues.some(i=>i.includes('Hausgelderstattung: -59,44')));
+ assert.equal(api.separateReserveEvidence(doc,rows.filter(r=>r.block!=='ruecklage')).included,false);
+ const amounts=api.importedActualCostTotals(rows.filter(r=>!r.auditOnly));
+ assert.equal(amounts.total,4800);
+ assert.equal(amounts.allocatable,2400);
+ assert.equal(amounts.owner,2400);
+ for(const name of ['Heizung','Wasser','Hausmeister','Strom','Versicherungen','Gartenpfilege','Gehwegreinigung']){
+  assert.equal(api.actualCostSuggestion(name,2022).status,'Grundsätzlich umlagefähig',name);
+ }
+ for(const name of ['Sonstige Kosten','Kosten, sonstige','Diverse Kosten','Erhaltungsrücklage','Reparaturen','Verwaltervergütung']){
+  const result=api.actualCostSuggestion(name,2022);
+  assert.equal(result.status,'Nicht umlagefähig',name);
+  assert.ok(!result.review,name);
+ }
+ assert.equal(api.actualCostSuggestion('Kabelgebühren',2022).status,'Grundsätzlich umlagefähig');
+ for(const label of ['Wasser / Abwasser / RWM','Hausmeister','Strom','Versicherungen']){
+  assert.equal(api.actualCostSuggestion(label,2024).status,'Grundsätzlich umlagefähig');
+  assert.ok(api.actualCostSuggestion(label,2024).review);
+ }
+ const cable=api.classifyImportedCostRow({name:'Kabelgebühren',block:'umlagefaehig',total:'100,00'},2024);
+ assert.equal(cable.block,'nicht_umlagefaehig');
+ assert.equal(cable.total,'100,00');
+ assert.match(cable.allocationReview,/Beleggruppe weicht/u);
+ const owner=api.classifyImportedCostRow({name:'Hausmeister',block:'nicht_umlagefaehig'},2024);
+ assert.equal(owner.block,'nicht_umlagefaehig');
+ assert.match(owner.allocationReview,/Beleggruppe weicht/u);
+ const water=api.classifyImportedCostRow({name:'Wasser / Abwasser / RWM',key:'Direktzuordnung',external:true},2024);
+ assert.equal(water.block,'umlagefaehig');
+ assert.equal(water.key,'Direktzuordnung');
+ assert.equal(api.actualCostSuggestion('Kabelgebühren',2024).status,'Nicht umlagefähig');
+ assert.match(api.actualCostSuggestion('Kabelgebühren',2024).review,/belegten umlagefähigen Anteil bis zum 30. Juni 2024/u);
+ assert.equal(api.actualCostSuggestion('Kabelgebühren',2025).status,'Nicht umlagefähig');
+ for(const provider of ['Brunata','Brunata Metrona','Kalo','Techem','ista','Minol','Metrona','Abrechnung Minol','lt. Techem','gemäß externer Heizkostenabrechnung Techem','Innotec','Externer Messdienstleister','Externe Verbrauchsabrechnung']){
+  const row=api.annualMonthlyRows(doc.replace('Gartenpfilege 120,00 € qm 10 / 100','Heizung 120,00 € '+provider),[])[0];
+  assert.equal(row.external,true,provider);
+  assert.equal(row.key,'Direktzuordnung',provider);
+  assert.equal(row.share,'12,00',provider);
+ }
+ const unknown=api.annualMonthlyRows(doc.replace('qm 10 / 100','Brunata Wohnfläche 10 / 100'),[])[0];
+ assert.equal(unknown.external,false);
+ const proposed=api.annualMonthlyRows(doc.replace('qm 10 / 100','laut Abrechnung Beispieldienst'),[])[0];
+ assert.equal(proposed.external,false);
+ assert.equal(proposed.key,'');
+ assert.match(proposed.allocationReview,/Mögliche Direktzuordnung/);
+ console.log('Annual/monthly OCR passed: classification, missing shares, explicit zero, reserves and historical cable costs.');
+}
+
+if(require.main===module){verifyReconciliation();verifyEconomicPlan();verifyAnnualMonthlyImport();}
 module.exports={...api,verifyReconciliation};
 
 // Keep ordinary scan resolution but cap pathological PDF canvas sizes.

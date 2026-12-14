@@ -522,6 +522,20 @@ await archiveRow('Ben Test').getByRole('button',{name:'Abrechnung versenden',exa
 assert.equal(await selectedMail.locator('[name=recipient]').inputValue(),'ben@example.test');
 assert.equal(await selectedMail.locator('button[type=submit]').isDisabled(),true);
 await selectedMail.getByRole('button',{name:'Abbrechen',exact:true}).click();
+const ownerArchiveRow=archiveRow('Vermieter gesamt');
+const ownerSend=ownerArchiveRow.getByRole('button',{name:'Abrechnung versenden',exact:true});
+assert.equal(await ownerSend.isEnabled(),true);
+await ownerSend.click();
+assert.equal(await selectedMail.locator('[name=recipient]').inputValue(),'eva@example.test');
+await selectedMail.getByRole('button',{name:'Abbrechen',exact:true}).click();
+await ownerArchiveRow.getByRole('button',{name:'Als versendet markieren',exact:true}).click();
+await ownerArchiveRow.getByText('Versand selbst bestätigt',{exact:true}).waitFor();
+const manual=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-archive-v1')).find(row=>!row.leaseId));
+assert.equal(manual.sentBy,'user');
+assert.ok(Number.isFinite(Date.parse(manual.sentAt)));
+assert.equal(manual.mailConfirmations.length,0);
+await ownerArchiveRow.getByRole('button',{name:'Versandmarkierung zurücknehmen',exact:true}).click();
+await ownerArchiveRow.getByText('Nicht versendet',{exact:true}).waitFor();
 await page.evaluate(()=>{delete window.NICAccess;});
 // Download icon must be font-independent and match the other archive controls.
 for(const width of [1440,820,390]){

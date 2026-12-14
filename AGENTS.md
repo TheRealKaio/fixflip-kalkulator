@@ -108,6 +108,33 @@ Gültig für sämtliche bestehenden und zukünftigen Felder, Module, Rechner, AP
 
 - Kostenpositionsprüfung: gültige Null- und negative Geldbeträge in allen Kostenblöcken erhalten, nicht allein wegen Betragshöhe blockieren. Nach Übergang zur zeitlichen Verteilung den bestehenden gelben globalen Hinweis (NICNotice, persistent:false, Schließen und automatisches Ausblenden) verwenden. Notwendige Pflichtangaben/ungültige Zahlen klar mit Positionsnamen und sichtbarem Hinweis melden. Bestätigtes Löschen einer Kostenposition sofort im Entwurf speichern, bei Speicherfehler wiederherstellen. Keine neuen OCR-Stammdaten ohne Freigabe.
 
-- Globale gelbe Hinweise: explizite deutsche Sprachkennzeichnung (`lang=de`), automatische deutsche Silbentrennung einschließlich Safari, normale Wortumbrüche; Seitenwechsel bevorzugt an Wortgrenzen, Notumbruch nur bei überlangen Einzelwörtern. Bestehende Schließfunktion und Anzeigedauer unverändert.
+- Globale gelbe Hinweise: explizite deutsche Sprachkennzeichnung (`lang=de`), automatische deutsche Silbentrennung einschließlich Safari, Fließtext ohne erzwungene Absätze oder Zeilenumbrüche, normale Wortumbrüche; Seitenwechsel bevorzugt an Wortgrenzen, Notumbruch nur bei überlangen Einzelwörtern. Bestehende Schließfunktion und Anzeigedauer unverändert.
 
 - PDF-/OCR-Import: normale Scanauflösung beibehalten, Canvas auf 3200 px längste Seite bzw. 6 Mio. Pixel begrenzen; OCR-Modelle sequenziell mit Batchgröße 1 verwenden und nach Nutzung freigeben; PDF-Render-Timeout abbrechen und Ressourcen aufräumen. Bei Zeitüberschreitung keine weiteren OCR-Modelle starten; vorhandenen gelben Hinweis verwenden. Private Originalbelege nicht in CI übernehmen.
+
+## Verbindlicher Standard: Kostenübersicht Hausgeldabrechnungen (13.12.2026)
+
+- Alle erkannten tatsächlichen Hausgeldabrechnungen verwenden die gemeinsame blaue Kostenübersicht mit Gesamtkosten der Wohnung, grundsätzlich umlagefähigen und nicht umlagefähigen Kosten (Rücklagen darin enthalten; Anzeige ohne Zusatz). Direkt unter jedem Zeitraum-Betrag steht kleiner der rechnerische Monatsdurchschnitt im Format `194,79 € / Mtl.`. Die Darstellung gilt geräteübergreifend und unabhängig vom Verwalter oder Beleglayout. Unbekannte Beträge oder Zeiträume bleiben offen. Bereits monatliche Planwerte nicht erneut teilen.
+- Änderungen an Positionen und Abrechnungszeitraum aktualisieren die Übersicht; ursprüngliche OCR-Belegprüfung bleibt im Importprotokoll erhalten. Jahres- und Monatsspalten beschreiben dieselbe Ausgabe und werden nicht addiert. Separat ausgewiesene Rücklagen nur nach eindeutiger Abgrenzung zur Belegsumme berücksichtigen. Keine Zahlungen, Nachzahlungen, steuerlichen Hinweise oder Kontoauszüge als zusätzliche Kosten importieren. Prüfhinweise und Kostenzuordnung getrennt halten; Summenabweichungen sichtbar zur Prüfung markieren.
+- Abnahme mit anonymisierten Belegvarianten, einschließlich Jahres-/Monatsspalten, fehlender Anteile, getrennten Rücklagen und abweichenden Zeiträumen; keine privaten Originalbelege im Repository.
+
+- Verbindliche Standardzuordnung für neue Kostenimporte: Heizung, Warmwasser, Wasser, Abwasser, Hausmeister, allgemeine Sach-/Haftpflichtversicherungen und Gemeinschaftsstrom grundsätzlich umlagefähig (bei Bedarf Leistungsumfang/Mietvertrag prüfen); Verwaltung, Reparaturen, Rücklagenzuführungen sowie nicht näher bezeichnete sonstige/diverse/verschiedene Kosten nicht umlagefähig. Für Rücklagen und undefinierte sonstige Kosten kein zusätzlicher Hinweis zur Umlagefähigkeit. Kabelentgelte nach Abrechnungszeitraum prüfen. Bestehende explizite Beleggliederung und manuelle Entscheidungen nicht stillschweigend überschreiben; Konflikte nachvollziehbar kennzeichnen. Nullbeträge von fehlenden Beträgen unterscheiden; WEG-Gesamtsumme und Wohnungsanteil getrennt prüfen; keine erzwungene Summenanpassung. Diese Vorgaben gelten unabhängig von OCR-Modell, Dateiformat und Verwalter. Umsetzung in sämtlichen Importpfaden und anonymisierte Regressionstests vor Live-Freigabe nachweisen.
+
+## Verbindlicher Standard: OCR-Belegprüfung
+
+- Vollständige Belegpositionen und wohnungsbezogene Kosten getrennt verarbeiten.
+  Vorrang beim Modellvergleich haben Vollständigkeit und Übereinstimmung der
+  WEG-Spalte, danach die Wohnungsspalte, Verteilungsrechnung und Jahres-/Monatswerte.
+  Erst danach Erkennungssicherheit und Positionsanzahl heranziehen. Ein fehlender
+  oder unlesbarer Betrag ist offen. Eine ausdrücklich ausgewiesene Null zählt als Null.
+- Nummerierte WEGs, Häuser, Kostenstellen, Gebäudeteile und Verteilungsbereiche
+  gehören zur Positionsidentität. Nummern im Positionsnamen dürfen bei
+  verdichteten OCR-Zeilen nicht als Tausendergruppe in den Betrag wandern.
+- Eine zentrale Messdienstleistererkennung wertet Namen und Sprachmerkmale im
+  Verteilungsfeld aus. Einen eindeutig individuell ausgewiesenen Betrag direkt
+  zuordnen. Unbekannte Dienstleister als Prüfhinweis kennzeichnen.
+- Hausgelderstattungen gehören bei bestätigter Betragsspalte, eindeutigem
+  Vorzeichen und rechnerischer Bestätigung in den WEG-Abgleich. Sie bleiben
+  außerhalb der Mieterkosten. Einzelabweichungen mit Originalwerten, Schlüssel,
+  Bezugsgrößen und Rechenergebnis protokollieren. Beträge nie allein anhand
+  einer gewünschten Summe ändern.

@@ -1,5 +1,6 @@
 // Exercise the real project subpath, without allowing production backend calls.
 const {chromium}=require('playwright');
+const {verifyImportSamples}=require('./verify_import_samples.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 (async()=>{
  const browser=await chromium.launch({headless:true});
@@ -438,6 +439,11 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.waitForURL('**/nebenkostenabrechnung/');
    await manual.waitFor({state:'visible'});
    assert.equal(await settlement.count(),0,'Leaving manual entry returns to the start page');
+   await page.goto('http://localhost/fixflip-kalkulator/nebenkostenabrechnung/?modus=upload');
+   await verifyImportSamples(page,width);
+   await exit.click();
+   await page.waitForURL('**/nebenkostenabrechnung/');
+   await upload.waitFor({state:'visible'});
    // Exercise the real shared navigation AND native chooser, with an isolated OCR
    // endpoint to verify the exact selected bytes reach the workspace.
    const expectedBytes=Buffer.from('synthetic file chooser regression');
