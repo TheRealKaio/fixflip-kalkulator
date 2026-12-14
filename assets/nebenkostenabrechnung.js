@@ -2501,7 +2501,13 @@ Mit freundlichen Grüßen
        const scope=firstMatch[0].match(/^\d{1,3} +/);
        if(scope){firstMatch[0]=firstMatch[0].slice(scope[0].length);firstMatch.index+=scope[0].length;}
       }
-      const amounts=firstMatch?[firstMatch,...Array.from(line.slice(firstMatch.index+firstMatch[0].length).matchAll(trailingAmount),m=>{m.index+=firstMatch.index+firstMatch[0].length;return m;})]:[];
+      const tailStart=firstMatch?firstMatch.index+firstMatch[0].length:0;
+      // The final number of a ratio is a quantity even if the following
+      // unreadable money cell consists solely of a currency sign.
+      const basis=line.slice(tailStart).match(/^\s*(?:qm|m[²2]|whg\.?|wohneinheiten?|mea)\s+[\d.,]+\s*\/\s*[\d.,]+(?:[ \u00a0]\d{3}(?:[.,]\d+)?)*(?=\s|€|$)/iu);
+      const tailAmounts=Array.from(line.slice(tailStart).matchAll(trailingAmount),match=>{match.index+=tailStart;return match;});
+      // If both currency columns were read, keep their original boundaries.
+      const amounts=firstMatch?[firstMatch,...tailAmounts.filter(match=>tailAmounts.length>=2||match.index>=tailStart+(basis?.[0].length??0))]:[];
       if(amounts.length){
        const first=amounts[0],label=line.slice(0,first.index).trim();
        // Explicit empty yearly and monthly cells anchor a signed WEG refund.
@@ -2703,7 +2709,7 @@ Mit freundlichen Grüßen
      if(audit.economicPlans?.length)appendEconomicPlanPreview(detail,audit.economicPlans);
      else appendActualCostOverview(detail,audit);
      const phase=audit.phase||'abgeschlossen';
-     const lines=[audit.fileInfo||'',phase,audit.error||'',...(audit.recognitionLog||[]).map((e,i)=>'Bild '+(i+1)+': PaddleOCR – '+e.paddle+'; Gerät: '+(e.device||'unbekannt')+'; Reihenfolge: '+(e.order||[]).join(' → ')+'; Modelle: '+JSON.stringify(e.variants||{})+'; Tesseract – '+e.tesseract+'; übernommen: '+e.selected), audit.economicPlans?.length?'Planwerte zur Vorschau · keine Übernahme als Ist-Kosten':(audit.imported||0)+' Positionen übernommen', (audit.rejected||[]).length+' nicht zugeordnete Text-/Betragsfragmente (keine Anzahl fehlender Positionen)', (audit.conflicts||0)+' Schlüsselkonflikte',audit.economicPlans?.length?'':'Erkannte Gesamtbeträge: '+germanMoney(audit.total||0)+' · Ihr Betrag laut Beleg: '+germanMoney(audit.share||0)].filter(Boolean);
+     const lines=[audit.fileInfo||'',phase,audit.error||'',...(audit.recognitionLog||[]).map((e,i)=>'Bild '+(i+1)+': PaddleOCR – '+e.paddle+'; Gerät: '+(e.device||'unbekannt')+'; Reihenfolge: '+(e.order||[]).join(' → ')+'; Modelle: '+JSON.stringify(e.variants||{})+'; Tesseract – '+e.tesseract+'; übernommen: '+e.selected), audit.economicPlans?.length?'Planwerte zur Vorschau · keine Übernahme als Ist-Kosten':(audit.imported||0)+' Positionen übernommen', (audit.rejected||[]).length+' nicht zugeordnete Text-/Betragsfragmente (keine Anzahl fehlender Positionen)', (audit.conflicts||0)+' Schlüsselkonflikte',audit.economicPlans?.length?'':'Erkannte Gesamtbeträge: '+germanMoney(audit.total||0)+' · Summe bekannter Wohnungsbeträge: '+germanMoney(audit.share||0)].filter(Boolean);
      if(Number.isFinite(audit.durationMs))lines.push('Einlesedauer: '+(audit.durationMs/1000).toLocaleString('de-DE',{maximumFractionDigits:1})+' s');
      for(const e of audit.recognitionLog||[])for(const [m,q] of Object.entries(e.quality||{}))lines.push(m+': '+q.rows+' Positionen, '+q.checked+' Summen geprüft, '+(q.issues.join('; ')||'keine Auffälligkeiten'));
      for(const e of audit.recognitionLog||[])if(e.tableEvidence)lines.push('Tabellenidentifikation: '+e.tableEvidence.score+'/100 · '+e.tableEvidence.columns.join(', '));

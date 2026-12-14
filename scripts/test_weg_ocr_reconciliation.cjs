@@ -210,6 +210,13 @@ function verifyAnnualMonthlyImport(){
  assert.equal(missing[4].total,'120,00');
  assert.equal(missing[4].share,'');
  assert.equal(missing[4].block,'umlagefaehig');
+ const blankUnit=doc.replace('Reparaturen WEG 3 120,00 € qm','Rauchwarnmelder (Prüfung)* 120,00 € qm 43,14 / 7.754,58 € €');
+ const blankRow=api.annualMonthlyRows(blankUnit,[])[4];
+ assert.equal(blankRow.total,'120,00');
+ assert.equal(blankRow.share,'');
+ assert.equal(blankRow.auditOnly,true);
+ assert.equal(api.assessOcrText(blankUnit).sections[0].difference[0],0);
+ assert.equal(api.assessOcrText(blankUnit).sections[0].difference[1],null);
  const refundDoc=doc.replace('Gesamtsummen','Hausgelderstattung -59,44 €\nGesamtsummen');
  const refundRows=api.annualMonthlyRows(refundDoc,[]);
  const refund=refundRows.find(r=>r.refundEvidence);
