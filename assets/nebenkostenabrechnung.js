@@ -1826,27 +1826,31 @@ Mit freundlichen Grüßen
      const aliases={gartenpfilege:'Gartenpflege',gartenpfiege:'Gartenpflege',gartenpfege:'Gartenpflege',gehwegreinigung:'Straßenreinigung',burgersteigreinigung:'Straßenreinigung',gehwegreinigungskosten:'Straßenreinigung',schadlingsbekampfung:'Ungezieferbekämpfung',schadlingsbekampfungskosten:'Ungezieferbekämpfung',beiratsverg0tung:'Beiratsaufwandsentschädigung',beiratsvergutung:'Beiratsaufwandsentschädigung',kostendesgeldverkehrs:'Kontoführungsgebühren',rechtsberatungskosten:'Rechtsberatung',wegversammlung:'Raumkosten Eigentümerversammlung',rauchwammeldermiete:'Rauchwarnmelder (Miete)',rauchwarmmeldermiete:'Rauchwarnmelder (Miete)'};
      return aliases[key]||name;
     }
-    function actualCostSuggestion(name){
-     const canonical=canonicalCostLabel(name),key=normalizedLabel(canonical);
-     const yes='Grundsätzlich umlagefähig',conditional='Bedingt umlagefähig',no='Nicht umlagefähig',open='Zuordnung offen';
-     if(/^(?:rucklage|erhaltungsrucklage|instandhaltungsrucklage|zufuhrungzur.*rucklage)/.test(key))return {name:canonical,status:no,review:'Rücklagen getrennt vom laufenden Aufwand abgrenzen.'};
-     if(/^(?:kabelfernsehen|breitbandkabel|kabelanschluss|kabelgebuhr|kabeltv)/.test(key))return {name:canonical,status:conditional,review:'Abrechnungszeitraum und Mietvertrag prüfen; übliche Kabelentgelte seit Juli 2024 nicht umlagefähig.'};
-     if(/^(?:strom|hausstrom|allgemeinstrom|versicherungen|versicherung|sonstigekosten|kostensonstige|sonstigebetriebskosten)$/.test(key))return {name:canonical,status:open,review:'Leistungsinhalt prüfen; keine automatische Umlage.'};
-     if(/^(?:heizung|heizkosten|wasserabwasser|wasserabwasser[rw][wm])/.test(key))return {name:canonical,status:conditional,review:'Heiz-/Wasserkostenabrechnung und enthaltene Leistungen prüfen.'};
-     if(/^(?:hausmeister|hauswart|objektbetreuung|rauchwarnmelderprufung|rauchmelderprufung)/.test(key))return {name:canonical,status:conditional,review:'Regelmäßige umlagefähige Leistungen von Verwaltung, Reparatur und Anschaffung trennen.'};
-     if(/^(?:reparatur|instandsetzung|instandhaltung|verwaltervergutung|beiratsaufwand|raumkosteneigentumerversammlung|rechtsberatung|kontofuhrungsgebuhr)/.test(key))return {name:canonical,status:no};
-     const result=planCostSuggestion(canonical,'');
-     if(result.status===yes)return {name:canonical,status:result.review?conditional:yes,review:result.review||''};
-     if(result.review?.includes('Bis zur Klärung'))return {name:canonical,status:open,review:'Kostenart nicht eindeutig erkannt; Leistungsinhalt und Mietvertrag prüfen.'};
+    function costStatementYear(text){
+     const years=[...String(text).matchAll(/(?:Abrechnungsjahr\s*:?\s*|(?:Abr\.?|Abrechnung)\s+Hausgeldvorschüsse\s+|(?:Einzel)?Wirtschaftsplan\s+)(20\d{2})\b/gi)].map(m=>Number(m[1]));
+     return new Set(years).size===1?years[0]:null;
+    }
+    function actualCostSuggestion(name,year=null){
+     const canonical=canonicalCostLabel(name);
+     const result=planCostSuggestion(canonical,'',year);
      return {name:canonical,...result};
     }
-    // Explicit exceptions take precedence over the shared catalog.
-    function planCostSuggestion(name,section){
+    // Shared allocation suggestions; a review note is independent of the cost category.
+    function planCostSuggestion(name,section,year=null){
      if(section==='ruecklage')return {status:'Rücklage'};
      const key=normalizedLabel(canonicalCostLabel(name));
      const yes='Grundsätzlich umlagefähig',no='Nicht umlagefähig';
+     if(/^(?:rucklage|erhaltungsrucklage|instandhaltungsrucklage|zufuhrungzur.*rucklage|rucklagenzufuhrung)/.test(key))return {status:no};
+     if(/^(?:sonstige|diverse|verschiedene|nichtnaherbezeichnete)(?:kosten|betriebskosten|aufwendungen)$|^kostensonstige$/.test(key))return {status:no};
      if(/^(?:kabelfernsehen|breitbandkabel|kabelanschluss|kabelgebuhr|kabeltv)/.test(key))
-      return {status:no,review:'§ 2 Nr. 15 BetrKV · Kabelgebühren und Abrechnungszeitraum prüfen. Seit Juli 2024 sind übliche Kabelentgelte ausgeschlossen.'};
+      return {status:Number.isInteger(year)&&year<=2024?yes:no,review:'§ 2 Nr. 15 BetrKV · Bestandsanlage, Mietvertrag und Abrechnungszeitraum prüfen. Übliche Kabelentgelte ab Juli 2024 nicht umlagefähig.'};
+     if(/^(?:strom|hausstrom|allgemeinstrom|versicherungen|versicherung)$/.test(key))
+      return {status:yes,review:'Leistungsinhalt prüfen: nur umlagefähige Sach-/Haftpflichtversicherungen bzw. Gemeinschaftsbeleuchtung.'};
+     if(/^(?:heizung|heizkosten|warmwasser|wasserabwasser|wasserabwasser[rw][wm]|kaltwasser|abwasser|wasser)$/.test(key))
+      return {status:yes,review:'Heiz-/Wasserkostenabrechnung und enthaltene Leistungen prüfen.'};
+     if(/^(?:rauchwarnmelderprufung|rauchmelderprufung)$/.test(key))
+      return {status:yes,review:'Regelmäßige Prüfung und entsprechende Mietvereinbarung prüfen.'};
+     if(/^(?:reparatur|instandsetzung|instandhaltung|verwaltervergutung|beiratsaufwand|raumkosteneigentumerversammlung|rechtsberatung|kontofuhrungsgebuhr)/.test(key))return {status:no};
      if(/(?:miete|anmietung|leasing|anschaffung|kauf).*rauch(?:warn)?melder|rauch(?:warn)?melder.*(?:miete|leasing|kauf|anschaffung)/.test(key))return {status:no};
      if(/^(?:verwaltergebuhr|verwaltungskosten|bankspesen|kontofuhrungsgebuhr|reparaturen|instandsetzung|instandhaltung|vermogensschaden|co2gutschriftvermieteranteil)/.test(key))return {status:no};
      if(/^(?:stromhaus|stromhs|hausstrom|allgemeinstrom)\d*[a-z]?$/.test(key))
@@ -1904,7 +1908,7 @@ Mit freundlichen Grüßen
       if(match){
        const [,rawName,total,sourceKey,base,part,share]=match;
        const name=section==='wohngeld'?planPositionLabel(rawName):rawName;
-       rows.push({section,name,...(name!==rawName?{rawName}:{}),total,sourceKey,base,part:part.trim(),share,...planCostSuggestion(name,section)});
+       rows.push({section,name,...(name!==rawName?{rawName}:{}),total,sourceKey,base,part:part.trim(),share,...planCostSuggestion(name,section,costStatementYear(text))});
       }else if(line)rejected.push(line);
      }
      const checked=sections.length;
@@ -1980,8 +1984,7 @@ Mit freundlichen Grüßen
       if(row.block==='einnahmen')continue;
       const amount=ocrCents(row.share);
       if(amount===null){incomplete=true;continue;}
-      if(['Zuordnung offen','Bedingt umlagefähig'].includes(row.allocationStatus)){groups.pending+=amount;unassigned++;}
-      else if(row.block==='umlagefaehig')groups.allocatable+=amount;
+      if(row.block==='umlagefaehig')groups.allocatable+=amount;
       else if(['nicht_umlagefaehig','ruecklage'].includes(row.block))groups.owner+=amount;
       else{groups.pending+=amount;unassigned++;}
      }
@@ -2491,7 +2494,7 @@ Mit freundlichen Grüßen
       const quantity=value=>value.trim().replace(/ /g,'.').replace(/\.(\d{2})$/,',$1');
       const external=/^(?:brunata|ista|techem|kalo)$/iu.test(distribution);
       const key=external?'Direktzuordnung':ratio?(/^whg|^wohn/i.test(ratio[1])?'Wohneinheit':/^mea/i.test(ratio[1])?'MEA':'Wohnfläche'):'';
-      const classification=actualCostSuggestion(name);
+      const classification=actualCostSuggestion(name,costStatementYear(text));
       const block=classification.status==='Grundsätzlich umlagefähig'?'umlagefaehig':'nicht_umlagefaehig';
       const match=wegLabelMatch(classification.name,block);
       rows.push({name:match.name,originalName,sourceKey:distribution,external,block,key,base:ratio?quantity(ratio[3]):'',part:ratio?quantity(ratio[2]):'',total,share,suggestion:match.suggestion||'',allocationStatus:classification.status,allocationReview:classification.review||'',monthlyMismatch,unresolved:true});
