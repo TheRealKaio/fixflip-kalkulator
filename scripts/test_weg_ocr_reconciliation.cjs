@@ -14,10 +14,11 @@ function section(start, end) {
 const api = vm.runInNewContext([
  section('    const standardSections=', '    // User-defined defaults'),
  section('    function parseGermanNumber(', '\n'),
+ section('function germanMoney(value)', '\n'),
  section('    function normalizedLabel(', '    function pdfTextLines('),
  section('    function assessOcrText(', '    // Cross-check account/name'),
  section('    function ocrRowIdentity(', '    function recoverVerifiedSectionRows('),
- '({extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady,economicPlanMonthlyTotals,actualCostSuggestion,separateReserveEvidence,annualMonthlyRows,importedActualCostTotals})'
+ '({extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady,economicPlanMonthlyTotals,actualCostSuggestion,separateReserveEvidence,annualMonthlyRows,importedActualCostTotals,preferOcrQuality})'
 ].join('\n'));
 function run() {
  const {extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic} = api;
@@ -157,6 +158,14 @@ function verifyAnnualMonthlyImport(){
  const rows=api.annualMonthlyRows(doc,[]);
  assert.equal(rows.length,6);
  assert.equal(rows[0].block,'umlagefaehig');
+ assert.equal(rows[0].allocationDifference,0);
+ const wrong=api.annualMonthlyRows(doc.replace('12,00 € 1,00 €','20,00 € 1,67 €'),[])[0];
+ assert.equal(wrong.calculatedShare,1200);
+ assert.equal(wrong.allocationDifference,800);
+ const quality=(delta,rows)=>({valid:true,checked:1,rows,issues:delta?['Summenabweichung all total']:[],sections:[{block:'all',expected:['600,00','48,00'],difference:[delta,null]}]});
+ assert.ok(api.preferOcrQuality(quality(0,5),quality(100,10)));
+ assert.ok(api.preferOcrQuality(quality(100,5),quality(200,10)));
+ assert.ok(!api.preferOcrQuality(quality(200,10),quality(100,5)));
  assert.equal(rows[1].block,'umlagefaehig');
  assert.equal(rows[2].block,'nicht_umlagefaehig');
  assert.equal(rows[3].block,'ruecklage');
