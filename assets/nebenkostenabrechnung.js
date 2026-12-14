@@ -7289,8 +7289,6 @@ ${form.elements.fromName.value}`;
       .nic-import-examples{margin:20px 0 0;min-width:0}
       .nic-import-examples h3{margin:0 0 12px}
       .nic-example-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
-      .nic-more-examples{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px}
-      .nic-more-examples button{max-width:100%;white-space:normal;hyphens:auto;overflow-wrap:anywhere}
       .nic-example-tile{min-width:0;border:1px solid var(--nic-border);border-radius:12px;background:var(--nic-card,#fff);padding:12px;text-align:left;display:flex;flex-direction:column;gap:8px;color:inherit;font:inherit}
       .nic-example-tile strong{font-size:var(--nic-subtext-font-size,14px);line-height:1.35;hyphens:auto;overflow-wrap:anywhere}
       .nic-example-tile img{width:100%;height:104px;object-fit:contain;display:block;margin:auto}
@@ -7299,7 +7297,13 @@ ${form.elements.fromName.value}`;
       .nic-example-dialog::backdrop{background:rgba(18,28,39,.55)}
       .nic-example-dialog img{display:block;object-fit:contain;width:100%;height:auto;margin:12px 0}
       .nic-example-dialog .nic-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
-      .nic-example-dialog .nic-dialog-head h3{margin:0}
+      .nic-example-dialog .nic-dialog-head h3{margin:0;min-width:0;overflow-wrap:anywhere}
+      .nic-example-close .nic-close-icon{display:none}
+      @media(max-width:767px),(max-width:1023px) and (max-height:540px){
+        .nic-example-dialog .nic-dialog-head .nic-example-close{flex:0 0 44px;width:44px;min-width:44px;height:44px;padding:0;display:grid;place-items:center}
+        .nic-example-close .nic-close-label{display:none}
+        .nic-example-close .nic-close-icon{display:block;font-size:26px;line-height:1}
+      }
       #abrechnung .wizard-panel[data-panel="0"]{height:auto;min-height:420px}
       @media(max-width:1023px){.nic-example-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
     `;
@@ -7310,6 +7314,9 @@ ${form.elements.fromName.value}`;
     const sampleHead=document.createElement('div');sampleHead.className='nic-dialog-head';
     const sampleTitle=document.createElement('h3');sampleTitle.id='nic-example-title';
     const sampleClose=action('Schließen',()=>sampleDialog.close());
+    sampleClose.classList.add('nic-example-close');
+    sampleClose.setAttribute('aria-label','Schließen');
+    sampleClose.innerHTML='<span class="nic-close-label">Schließen</span><span class="nic-close-icon" aria-hidden="true">×</span>';
     const sampleImage=document.createElement('img');sampleImage.alt='';
     const sampleDownload=action('Excel-Importvorlage herunterladen',()=>templateLink.click());
     sampleDownload.hidden=true;
@@ -7334,17 +7341,6 @@ ${form.elements.fromName.value}`;
       const img=document.createElement('img');img.src=new URL('import-samples/'+file,templateUrl).href;img.alt=description;img.loading='lazy';
       tile.append(heading,img);tile.addEventListener('click',()=>showExample(label,description,file,spreadsheet));exampleGrid.append(tile);
     });
-    const moreExamples=document.createElement('div');
-    moreExamples.className='nic-more-examples';
-    for(const [label,description,file] of [
-      ['Einzelwirtschaftsplan','Geplante Jahreskosten, Rücklage und monatliches Hausgeld','wirtschaftsplan.png'],
-      ['Weitere Hausgeldabrechnung','Hausgeldvorschüsse mit gemischten Kostenpositionen','betriebskostenabrechnung.png']
-    ]){
-      const button=action(label,()=>showExample(label,description,file));
-      button.className='contact-edit';
-      moreExamples.append(button);
-    }
-    examples.append(moreExamples);
     logSection.before(examples);
 
     function saveImportLogs(next){try{settlementStorage.setItem(importLogKey,JSON.stringify(next));importLogs=next;renderImportLogs();return true;}catch{notes.textContent='Importprotokoll konnte nicht gespeichert werden.';return false;}}

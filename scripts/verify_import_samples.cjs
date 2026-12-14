@@ -8,8 +8,6 @@ const files = [
   'weg-einzelabrechnung.png',
   'mieterabrechnung.png',
   'kontakte-objekte.png',
-  'wirtschaftsplan.png',
-  'betriebskostenabrechnung.png',
 ];
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -19,18 +17,15 @@ async function verifyImportSamples(page, width) {
   const excel = dialog.getByRole('button', {name:'Excel-Importvorlage herunterladen'});
   await tiles.first().waitFor({state:'visible'});
   assert.equal(await tiles.count(), 4);
-  const extra=page.locator('.nic-more-examples button');
-  assert.equal(await extra.count(),2);
+  assert.equal(await page.locator('.nic-import-examples button').count(),4);
   const columns = await page.locator('.nic-example-grid').evaluate(
     grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length
   );
   assert.equal(columns, width >= 1024 ? 4 : 2);
 
   for (const [index, file] of files.entries()) {
-    const tile = index<4 ? tiles.nth(index) : extra.nth(index-4);
-    if(index>=4) await tile.click();
-    const source = index<4 ? tile : dialog;
-    const thumbnail = source.locator('img');
+    const tile = tiles.nth(index);
+    const thumbnail = tile.locator('img');
     await thumbnail.scrollIntoViewIfNeeded();
     const details = await thumbnail.evaluate(async image => {
       await image.decode();
@@ -50,7 +45,7 @@ async function verifyImportSamples(page, width) {
     }, asset.href);
     assert.equal(hash,digest(fs.readFileSync(path.join('assets/import-samples',file))));
 
-    if(index<4) await tile.click();
+    await tile.click();
     assert.equal(await dialog.evaluate(el => el.open),true);
     const full = await dialog.locator('img').evaluate(async image => {
       await image.decode();
@@ -59,7 +54,7 @@ async function verifyImportSamples(page, width) {
     });
     assert.equal(full.url,details.url);
     assert(Math.abs(full.width/full.height - 1191/1684) < 0.01,'Original aspect ratio in enlarged preview');
-    assert(full.height > (await tiles.first().locator('img').boundingBox()).height,'Enlarged image must be larger than its thumbnail');
+    assert(full.height > (await thumbnail.boundingBox()).height,'Enlarged image must be larger than its thumbnail');
     assert.equal(await excel.isVisible(),index === 3);
     if(index === 3){
       const promisedDownload = page.waitForEvent('download');
@@ -73,7 +68,11 @@ async function verifyImportSamples(page, width) {
       assert(workbook.includes(Buffer.from('Anleitung')));
       if(process.env.IMMO_EXCEL_OUTPUT) fs.copyFileSync(await download.path(),process.env.IMMO_EXCEL_OUTPUT);
     }
-    await dialog.getByRole('button',{name:'Schließen',exact:true}).click();
+    const close=dialog.getByRole('button',{name:'Schließen',exact:true});
+    const mobile=width<768 || (width<1024 && page.viewportSize().height<=540);
+    assert.equal(await close.locator('.nic-close-icon').isVisible(),mobile);
+    assert.equal(await close.locator('.nic-close-label').isVisible(),!mobile);
+    await close.click();
     assert.equal(await dialog.evaluate(el => el.open),false);
   }
   console.log('Import samples, enlarged previews and Excel verified at '+width+'px');
