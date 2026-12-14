@@ -7289,13 +7289,15 @@ ${form.elements.fromName.value}`;
       .nic-import-examples{margin:20px 0 0;min-width:0}
       .nic-import-examples h3{margin:0 0 12px}
       .nic-example-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+      .nic-more-examples{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px}
+      .nic-more-examples button{max-width:100%;white-space:normal;hyphens:auto;overflow-wrap:anywhere}
       .nic-example-tile{min-width:0;border:1px solid var(--nic-border);border-radius:12px;background:var(--nic-card,#fff);padding:12px;text-align:left;display:flex;flex-direction:column;gap:8px;color:inherit;font:inherit}
       .nic-example-tile strong{font-size:var(--nic-subtext-font-size,14px);line-height:1.35;hyphens:auto;overflow-wrap:anywhere}
       .nic-example-tile img{width:100%;height:104px;object-fit:contain;display:block;margin:auto}
       .nic-example-tile:hover,.nic-example-tile:focus-visible{border-color:var(--nic-green);outline-offset:3px}
       .nic-example-dialog{box-sizing:border-box;width:min(720px,94vw);max-height:90vh;padding:20px;border:1px solid var(--nic-border);border-radius:16px;background:var(--nic-card,#fff);color:var(--nic-ink);overflow:auto;font:inherit}
       .nic-example-dialog::backdrop{background:rgba(18,28,39,.55)}
-      .nic-example-dialog img{display:block;width:100%;height:auto;margin:12px 0}
+      .nic-example-dialog img{display:block;object-fit:contain;width:100%;height:auto;margin:12px 0}
       .nic-example-dialog .nic-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
       .nic-example-dialog .nic-dialog-head h3{margin:0}
       #abrechnung .wizard-panel[data-panel="0"]{height:auto;min-height:420px}
@@ -7315,15 +7317,34 @@ ${form.elements.fromName.value}`;
     const sampleSpecs=[
       ['WEG-Jahresabrechnung','Hausgeldvorschüsse','weg-jahresabrechnung.png',false],
       ['WEG-Einzelabrechnung','Einzeljahresabrechnung','weg-einzelabrechnung.png',false],
-      ['Betriebskostenabrechnung','Gemischte Kostenpositionen','betriebskostenabrechnung.png',false],
-      ['Kontakte- und Objektdaten','Excel / CSV','kontakte-objekte.png',true]
+      ['Betriebskostenabrechnung','Mieteranteile, Vorauszahlungen und Guthaben','mieterabrechnung.png',false],
+      ['Kontakte und Objektdaten','Excel / CSV','kontakte-objekte.png',true]
     ];
+    function showExample(label,description,file,spreadsheet=false){
+      sampleTitle.textContent=label;
+      sampleImage.src=new URL('import-samples/'+file,templateUrl).href;
+      sampleImage.alt=description;
+      sampleDownload.hidden=!spreadsheet;
+      sampleDialog.showModal();
+      sampleDialog.scrollTop=0;
+    }
     sampleSpecs.forEach(([label,description,file,spreadsheet])=>{
       const tile=document.createElement('button');tile.type='button';tile.className='nic-example-tile';tile.lang='de';tile.setAttribute('aria-label',label+' – Muster ansehen');
       const heading=document.createElement('strong');heading.textContent=label;
       const img=document.createElement('img');img.src=new URL('import-samples/'+file,templateUrl).href;img.alt=description;img.loading='lazy';
-      tile.append(heading,img);tile.addEventListener('click',()=>{sampleTitle.textContent=label;sampleImage.src=img.src;sampleImage.alt=description;sampleDownload.hidden=!spreadsheet;sampleDialog.showModal();});exampleGrid.append(tile);
+      tile.append(heading,img);tile.addEventListener('click',()=>showExample(label,description,file,spreadsheet));exampleGrid.append(tile);
     });
+    const moreExamples=document.createElement('div');
+    moreExamples.className='nic-more-examples';
+    for(const [label,description,file] of [
+      ['Einzelwirtschaftsplan','Geplante Jahreskosten, Rücklage und monatliches Hausgeld','wirtschaftsplan.png'],
+      ['Weitere Hausgeldabrechnung','Hausgeldvorschüsse mit gemischten Kostenpositionen','betriebskostenabrechnung.png']
+    ]){
+      const button=action(label,()=>showExample(label,description,file));
+      button.className='contact-edit';
+      moreExamples.append(button);
+    }
+    examples.append(moreExamples);
     logSection.before(examples);
 
     function saveImportLogs(next){try{settlementStorage.setItem(importLogKey,JSON.stringify(next));importLogs=next;renderImportLogs();return true;}catch{notes.textContent='Importprotokoll konnte nicht gespeichert werden.';return false;}}

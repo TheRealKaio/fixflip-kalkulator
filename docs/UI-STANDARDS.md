@@ -709,3 +709,4 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 ## Muster im Belegimport
 
 - Vier freigegebene fiktive Original-PNGs unverändert anzeigen, vier Kacheln ab 1024 CSS-Pixeln und zwei darunter. Vorschauen ohne Beschnitt; Klick öffnet dasselbe Bild vergrößert. Die Excel-Importvorlage ist nur in der vergrößerten Ansicht für Kontakte und Objektdaten verfügbar. OCR- und Stammdatenimport bleiben unverändert.
+- Die vier Kacheln zeigen WEG-Jahresabrechnung, Einzelabrechnung, Mieterabrechnung und Stammdaten. Einzelwirtschaftsplan und das bisherige weitere Hausgeldmuster öffnen sich darunter im gleichen Dialog. Alle sechs fiktiven Seiten bleiben unverändert und werden ohne Nutzerdaten angezeigt.

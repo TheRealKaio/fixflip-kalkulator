@@ -6,8 +6,10 @@ const {createHash} = require('node:crypto');
 const files = [
   'weg-jahresabrechnung.png',
   'weg-einzelabrechnung.png',
-  'betriebskostenabrechnung.png',
+  'mieterabrechnung.png',
   'kontakte-objekte.png',
+  'wirtschaftsplan.png',
+  'betriebskostenabrechnung.png',
 ];
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -16,15 +18,19 @@ async function verifyImportSamples(page, width) {
   const dialog = page.locator('.nic-example-dialog');
   const excel = dialog.getByRole('button', {name:'Excel-Importvorlage herunterladen'});
   await tiles.first().waitFor({state:'visible'});
-  assert.equal(await tiles.count(), files.length);
+  assert.equal(await tiles.count(), 4);
+  const extra=page.locator('.nic-more-examples button');
+  assert.equal(await extra.count(),2);
   const columns = await page.locator('.nic-example-grid').evaluate(
     grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length
   );
   assert.equal(columns, width >= 1024 ? 4 : 2);
 
   for (const [index, file] of files.entries()) {
-    const tile = tiles.nth(index);
-    const thumbnail = tile.locator('img');
+    const tile = index<4 ? tiles.nth(index) : extra.nth(index-4);
+    if(index>=4) await tile.click();
+    const source = index<4 ? tile : dialog;
+    const thumbnail = source.locator('img');
     await thumbnail.scrollIntoViewIfNeeded();
     const details = await thumbnail.evaluate(async image => {
       await image.decode();
@@ -44,7 +50,7 @@ async function verifyImportSamples(page, width) {
     }, asset.href);
     assert.equal(hash,digest(fs.readFileSync(path.join('assets/import-samples',file))));
 
-    await tile.click();
+    if(index<4) await tile.click();
     assert.equal(await dialog.evaluate(el => el.open),true);
     const full = await dialog.locator('img').evaluate(async image => {
       await image.decode();
@@ -53,7 +59,7 @@ async function verifyImportSamples(page, width) {
     });
     assert.equal(full.url,details.url);
     assert(Math.abs(full.width/full.height - 1191/1684) < 0.01,'Original aspect ratio in enlarged preview');
-    assert(full.height > (await thumbnail.boundingBox()).height,'Enlarged image must be larger than its thumbnail');
+    assert(full.height > (await tiles.first().locator('img').boundingBox()).height,'Enlarged image must be larger than its thumbnail');
     assert.equal(await excel.isVisible(),index === 3);
     if(index === 3){
       const promisedDownload = page.waitForEvent('download');
