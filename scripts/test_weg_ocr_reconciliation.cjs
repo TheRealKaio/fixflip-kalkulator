@@ -16,7 +16,7 @@ const api = vm.runInNewContext([
  section('    function parseGermanNumber(', '\n'),
  section('function germanMoney(value)', '\n'),
  section('    function normalizedLabel(', '    function pdfTextLines('),
- section('    function assessOcrText(', '    // Cross-check account/name'),
+ section('    function preferOcrQuality(', '    // Cross-check account/name'),
  section('    function ocrRowIdentity(', '    function recoverVerifiedSectionRows('),
  '({extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady,economicPlanMonthlyTotals,actualCostSuggestion,separateReserveEvidence,annualMonthlyRows,importedActualCostTotals,preferOcrQuality})'
 ].join('\n'));
