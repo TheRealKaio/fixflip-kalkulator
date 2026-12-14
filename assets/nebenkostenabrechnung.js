@@ -3754,7 +3754,7 @@ Mit freundlichen Grüßen
         setWizardStep(1,true);
         if(masterContext.object&&masterContext.unit&&billingUnitRecord()?.id===masterContext.unit&&objectByName(byId('objectName').value)?.id===masterContext.object&&!masterContext.issues.length){masterContext.approval=ocrMasterSignature();masterContext.approvedObject=masterContext.object;masterContext.approvedUnit=masterContext.unit;if(!saveDraft(byId('billingMasterStatus'),'')){delete masterContext.approval;showOcrMasterAssignment();}}
         renderMasterOverview(true);
-        if(requiresReview)settlementNotice('Der Beleg ist eingelesen. Bitte prüfe die markierten Angaben am Original.\n\nDu kannst direkt weiterarbeiten.',{title:'Hinweis zum Belegimport'});
+        if(requiresReview)settlementNotice('Der Beleg ist eingelesen und du kannst direkt weiterarbeiten, solltest aber die markierten Angaben am Original prüfen.',{title:'Hinweis zum Belegimport'});
        }
       }
      } catch (error) {
