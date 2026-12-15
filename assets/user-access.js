@@ -665,9 +665,9 @@ function mountUsers(){
  const usersPane=element('section',null,{'aria-label':'Benutzerübersicht'});
  const rolesPane=element('section',null,{'aria-label':'Rollen & Rechte'});
  const policyScope=element('select',null,{'aria-label':'Mitarbeiter auswählen'});
- const policyForm=element('form',null,{class:'admin-field'});
+ const policyForm=element('form',null,{class:'admin-field nic-employee-policy'});
  const policyStatus=element('p',null,{role:'status'});
- const policyLabel=element('label','Mitarbeiter auswählen',{class:'admin-field'});
+ const policyLabel=element('label','Mitarbeiter auswählen',{class:'admin-field nic-employee-policy-scope'});
  policyScope.append(element('option','Standardrechte für alle Mitarbeiter',{value:''}));
  policyLabel.append(policyScope);
  rolesPane.append(element('h4','Rollen & Rechte'),policyLabel,policyForm,policyStatus);
@@ -695,7 +695,8 @@ function mountUsers(){
    const result=await api('employee-policy',undefined,owner?new URLSearchParams({id:owner}):'');
    if(request!==policyRequest)return;
    const group=element('details',null,{open:''});
-   group.append(element('summary','Benutzerverwaltung'));
+   const rightGrid=element('div',null,{class:'field-grid'});
+   group.append(element('summary','Benutzerverwaltung'),rightGrid);
    const fields=Object.entries(result.rights).map(([key,title])=>{
     const label=element('label',title);
     const field=owner?element('select'):element('input',null,{type:'checkbox'});
@@ -710,7 +711,7 @@ function mountUsers(){
      label.classList.add('user-access-choice');
      label.replaceChildren(field,element('span',title));
     }
-    group.append(label);
+    rightGrid.append(label);
     return [key,field];
    });
    policyForm.append(group);
@@ -725,7 +726,9 @@ function mountUsers(){
     const limitGroup=element('details');
     limitGroup.append(element('summary','Grenzwerte für Freischaltungen und Gutscheine'),
      element('p','Für die jeweilige Mitarbeiteraktion muss ein passender Grenzwert gesetzt sein. Gutscheinentwürfe werden durch Administratoren aktiviert.'));
-    for(const [,label] of limits)limitGroup.append(label);
+    const limitGrid=element('div',null,{class:'field-grid'});
+    for(const [,label] of limits)limitGrid.append(label);
+    limitGroup.append(limitGrid);
     policyForm.append(limitGroup);
    }
    const save=element('button','Rechte speichern',{type:'submit',class:'nic-user-admin-action'});
@@ -1001,7 +1004,7 @@ const css=element('style');css.textContent=`
 .nic-user-sections svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @container(max-width:620px){.nic-user-sections button{min-height:48px}.nic-user-sections button span{display:none}}
 .nic-user-admin-card section>h4{margin:0 0 12px}.nic-user-admin-card input[type=search]{width:100%;margin-bottom:10px}
-.nic-user-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:start;padding:14px 0;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere}.nic-user-admin-tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.nic-user-admin-card :is(.nic-user-admin-action){appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:46px;padding:11px 18px;border:1px solid var(--nic-green-bg,#075c55);border-radius:var(--nic-control-radius,10px);background:var(--nic-green-bg,#075c55);color:var(--nic-green-text,#fff);font:700 var(--nic-body-font-size,16px)/1.35 var(--nic-body-font-family,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);text-align:center;text-shadow:none;cursor:pointer;white-space:normal;overflow-wrap:anywhere}.nic-user-admin-card .nic-user-admin-action--danger{border-color:var(--nic-red-bg,#b42318);background:var(--nic-red-bg,#b42318);color:var(--nic-red-text,#fff)}.nic-user-admin-card .nic-user-admin-action:hover{filter:brightness(.92)}.nic-user-admin-card .nic-user-admin-action:focus-visible{outline:3px solid var(--nic-green-bg,#075c55);outline-offset:3px}.nic-user-admin-card .nic-user-admin-action--danger:focus-visible{outline-color:var(--nic-red-bg,#b42318)}.nic-user-admin-card .nic-user-admin-action:disabled{opacity:.55;cursor:not-allowed}.nic-user-admin-card .nic-load-more,.nic-auth-dialog .nic-load-more{margin-block-start:16px}.nic-user-summary>*{display:block}.nic-user-actions{display:flex;flex-wrap:nowrap;gap:4px;align-self:start;margin-top:8px}.nic-user-admin-card .nic-user-icon{display:grid;place-items:center;width:40px;height:44px;padding:0;border:0;border-radius:var(--nic-control-radius,10px);background:transparent;color:var(--nic-green-bg,#075c55)}.nic-user-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.nic-user-admin-card .nic-user-icon[data-action=delete]{color:var(--nic-red-bg,#b42318)}.nic-user-admin-card .nic-user-icon:disabled{opacity:.42;cursor:not-allowed}.nic-user-admin-card>p:first-of-type{overflow-wrap:anywhere;margin:0 0 12px}
+.nic-user-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:start;padding:14px 0;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere}.nic-user-admin-tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.nic-user-admin-card :is(.nic-user-admin-action){appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:46px;padding:11px 18px;border:1px solid var(--nic-green-bg,#075c55);border-radius:var(--nic-control-radius,10px);background:var(--nic-green-bg,#075c55);color:var(--nic-green-text,#fff);font:700 var(--nic-body-font-size,16px)/1.35 var(--nic-body-font-family,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);text-align:center;text-shadow:none;cursor:pointer;white-space:normal;overflow-wrap:anywhere}.nic-user-admin-card .nic-user-admin-action--danger{border-color:var(--nic-red-bg,#b42318);background:var(--nic-red-bg,#b42318);color:var(--nic-red-text,#fff)}.nic-user-admin-card .nic-user-admin-action:hover{filter:brightness(.92)}.nic-user-admin-card .nic-user-admin-action:focus-visible{outline:3px solid var(--nic-green-bg,#075c55);outline-offset:3px}.nic-user-admin-card .nic-user-admin-action--danger:focus-visible{outline-color:var(--nic-red-bg,#b42318)}.nic-user-admin-card .nic-user-admin-action:disabled{opacity:.55;cursor:not-allowed}.nic-user-admin-card .nic-load-more,.nic-auth-dialog .nic-load-more{margin-block-start:16px}.nic-employee-policy-scope{display:grid;gap:8px}.nic-employee-policy{display:grid;justify-items:start;gap:20px;margin-block-start:20px}.nic-employee-policy details{width:100%;min-width:0}.nic-employee-policy .field-grid{grid-template-columns:minmax(0,1fr);margin-block:16px 0}.nic-employee-policy .field-grid>label{display:grid;gap:8px;min-width:0}.nic-user-summary>*{display:block}.nic-user-actions{display:flex;flex-wrap:nowrap;gap:4px;align-self:start;margin-top:8px}.nic-user-admin-card .nic-user-icon{display:grid;place-items:center;width:40px;height:44px;padding:0;border:0;border-radius:var(--nic-control-radius,10px);background:transparent;color:var(--nic-green-bg,#075c55)}.nic-user-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.nic-user-admin-card .nic-user-icon[data-action=delete]{color:var(--nic-red-bg,#b42318)}.nic-user-admin-card .nic-user-icon:disabled{opacity:.42;cursor:not-allowed}.nic-user-admin-card>p:first-of-type{overflow-wrap:anywhere;margin:0 0 12px}
 @media(max-width:600px){.nic-user-admin-card>.nic-user-admin-action{width:100%}.nic-user-admin-tools{display:grid;grid-template-columns:1fr}.nic-user-admin-tools>.nic-user-admin-action{width:100%}}@media(max-width:480px){.nic-auth-dialog{padding:20px}.nic-auth-dialog .nic-auth-actions{grid-auto-flow:row;grid-template-columns:1fr}}
 
  .nic-account-menu-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
