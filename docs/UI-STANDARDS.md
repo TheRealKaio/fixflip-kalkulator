@@ -149,6 +149,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   die restliche Kopfzeile, auch beim horizontalen Scrollen. Sticky-Verhalten
   der eigentlichen Aktionszellen bleibt unverändert.
 - Der Footer steht einmal als eigenes Element in `.app`, außerhalb von `main`.
+- Nur die aktive Arbeitsansicht der Nebenkostenabrechnung blendet den gemeinsamen Footer aus. Beim Wechsel zur Startseite oder zu anderen Rechnern bleibt er auch bei zwischengespeicherter Abrechnung sichtbar.
 - Die Anwendung füllt mindestens die Viewporthöhe. Kurze Inhalte wachsen zum
   Footer; lange Inhalte scrollen natürlich. Kein zusätzlicher innerer Seiten-Scrollbereich.
 - Admin- und Nutzeransichten verwenden den nativen Dokumentfluss und die
