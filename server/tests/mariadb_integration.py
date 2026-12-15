@@ -15,6 +15,12 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
     temp=pathlib.Path(temp)
     shutil.copytree(ROOT/"webspace",temp/"webspace")
     keys=json.loads(fixture("seed",temp/"webspace/immocheck-private"))
+    migration = temp/"webspace/immocheck-private/migrate-admin.php"
+    fixture("legacy-admin-schema")
+    check = subprocess.run(["php",str(migration),"--check","nic_ci"],capture_output=True)
+    assert check.returncode != 0
+    for operation in ("--apply","--check","--apply","--check"):
+        subprocess.run(["php",str(migration),operation,"nic_ci"],check=True)
     env=dict(os.environ,NIC_TEST_WEB=str(temp/"webspace/immocheck-web"))
     with open(temp/"server.log","w+") as log:
         proc=subprocess.Popen(["php","-S","127.0.0.1:18765",str(ROOT/"tests/mariadb_router.php")],env=env,stdout=log,stderr=log)

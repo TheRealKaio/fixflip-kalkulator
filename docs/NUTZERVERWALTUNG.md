@@ -162,3 +162,14 @@ verbuchen.
 
 Auf bestehenden Datenbanken nach den bisherigen Produktmigrationen
 `20261216-product-usage.sql` anwenden. Die Erfolgshistorie beginnt leer.
+
+### Bestehende MariaDB aktualisieren
+
+Nach verifizierter Datenbanksicherung das Migrationsskript und das
+Verzeichnis `migrations/` zusammen mit dem passenden `app.php` in einem
+privaten Arbeitsverzeichnis mit der geschützten Zielkonfiguration verwenden.
+`php migrate-admin.php --apply DATENBANKNAME` führt die Skripte in der
+vorgesehenen Reihenfolge aus. `php migrate-admin.php --check DATENBANKNAME`
+prüft das Ergebnis. Die Migration kann nach einem Abbruch nach Behebung der
+Ursache wiederholt werden. MariaDB schreibt DDL-Schritte einzeln fest.
+Der Strato-SFTP-Workflow führt das Migrationsskript nicht automatisch aus.

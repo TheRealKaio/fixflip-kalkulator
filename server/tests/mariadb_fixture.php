@@ -21,6 +21,10 @@ if(($argv[1]??'')==='seed'){
  $destination=$argv[2]??'';if(!is_dir($destination)||file_exists($destination.'/config.php'))throw new RuntimeException('Invalid fixture path');
  file_put_contents($destination.'/config.php','<?php return '.var_export($c,true).';');
  echo json_encode(['a'=>nic_hash('csrf|'.str_repeat('a',64),$c),'b'=>nic_hash('csrf|'.str_repeat('b',64),$c)]);
+}elseif(($argv[1]??'')==='legacy-admin-schema'){
+ foreach(['nic_product_usage','nic_product_grants','nic_coupons','nic_employee_permissions','nic_employee_defaults'] as $table)
+  $db->exec('DROP TABLE '.$table);
+ $db->exec("ALTER TABLE nic_users MODIFY COLUMN role ENUM('user','admin') NOT NULL DEFAULT 'user'");
 }elseif(($argv[1]??'')==='mail-access'){
  $mode=$argv[2]??'users';
  if(!in_array($mode,['hidden','users'],true))throw new RuntimeException('Invalid fixture mode');
