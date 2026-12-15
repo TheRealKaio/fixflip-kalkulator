@@ -412,7 +412,7 @@ async function mountProductAdministration(pane,route,createOnly=false){
  if(owner){
   owner.append(element('option','Benutzer auswählen',{value:''}));
   const search=workspaceField(form,'Benutzer nach Name oder E-Mail suchen','search',{maxlength:'250'});
-  const find=element('button','Benutzer suchen',{type:'button'});
+  const find=element('button','Benutzer suchen',{type:'button',class:'nic-user-admin-action'});
   find.onclick=async()=>{
    find.disabled=true;
    try{
@@ -434,7 +434,7 @@ async function mountProductAdministration(pane,route,createOnly=false){
  }
  if(type)type.onchange=syncType;
  syncType();
- form.append(element('button',coupons?'Gutschein speichern':'Freischaltung speichern',{type:'submit'}));
+ form.append(element('button',coupons?'Gutschein speichern':'Freischaltung speichern',{type:'submit',class:'nic-user-admin-action'}));
  pane.append(form,status,list);
  async function load(){
   const result=await api(createOnly?'product-catalog':route);
@@ -450,7 +450,7 @@ async function mountProductAdministration(pane,route,createOnly=false){
    if(coupons||row.revoked_at===null){
     const action=coupons?(Number(row.enabled)?'disable':'enable'):'revoke';
     const title={disable:'Deaktivieren',enable:'Aktivieren',revoke:'Widerrufen'}[action];
-    const button=element('button',title,{type:'button'});
+    const button=element('button',title,{type:'button',class:'nic-user-admin-action'});
     button.onclick=async()=>{
      if(action!=='enable'&&!confirm(title+' bestätigen?'))return;
      button.disabled=true;
@@ -728,7 +728,7 @@ function mountUsers(){
     for(const [,label] of limits)limitGroup.append(label);
     policyForm.append(limitGroup);
    }
-   const save=element('button','Rechte speichern',{type:'submit'});
+   const save=element('button','Rechte speichern',{type:'submit',class:'nic-user-admin-action'});
    policyForm.append(save);
    policyStatus.textContent='';
    policyForm.onsubmit=async event=>{
