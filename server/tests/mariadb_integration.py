@@ -23,8 +23,9 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
         subprocess.run(["php",str(migration),operation,"nic_ci"],check=True)
     env=dict(os.environ,NIC_TEST_WEB=str(temp/"webspace/immocheck-web"))
     with open(temp/"server.log","w+") as log:
-        # The fixture rewrites config.php between requests within one timestamp tick.
-        proc=subprocess.Popen(["php","-d","opcache.enable_cli=0","-S","127.0.0.1:18765",str(ROOT/"tests/mariadb_router.php")],env=env,stdout=log,stderr=log)
+        def start_server():
+            return subprocess.Popen(["php","-S","127.0.0.1:18765",str(ROOT/"tests/mariadb_router.php")],env=env,stdout=log,stderr=log)
+        proc=start_server()
         try:
             def call(route,body=None,who=None,query=None,status=200,token=None,csrf=None):
                 params={"r":route,**(query or {})}
@@ -304,10 +305,19 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             state["payload"]["values"]["nic-settlement-archive-v1"]=json.dumps([record])
             call("user-data",state,"b",query("b"))
             grant_before=[g["remaining"] for g in call("product-access",who="b")[0]["grants"] if g["product"]=="settlement"]
-            marker="'settlement_mail_personal_reply_ready' => true"
-            assert enabled_config.count(marker)==1 and "'pdf_quota_enabled'" not in enabled_config
-            config_path.write_text(enabled_config.replace(marker,marker+", 'pdf_quota_enabled' => true"))
+            proc.terminate()
+            proc.wait(timeout=10)
+            config_path.write_text(enabled_config.replace("<?php return ","<?php $settings = ",1)
+                                   + "\n$settings['pdf_quota_enabled'] = true; return $settings;")
             try:
+                subprocess.run(["php","-r","$settings = require $argv[1]; exit(($settings['pdf_quota_enabled'] ?? false) === true ? 0 : 1);",str(config_path)],check=True)
+                proc=start_server()
+                for _ in range(50):
+                    try:
+                        assert call("health")[0]["ready"]
+                        break
+                    except (OSError,urllib.error.URLError):
+                        time.sleep(.2)
                 call("settlement-pdf-download",{"pdfId":"test"},"e",status=404)
                 assert call("settlement-pdf-download",{"pdfId":"test"},"b")[0]["ok"]
                 assert call("settlement-pdf-download",{"pdfId":"test"},"b")[0]["ok"]
