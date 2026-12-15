@@ -145,3 +145,20 @@ die Gutscheinentwürfe.
 Auf bestehenden Datenbanken nach den Produkttabellen
 `20261216-coupon-settlement-limit.sql` anwenden. Alte Gutscheine und
 Sicherungen erhalten für die neue optionale Grenze den Wert NULL.
+
+### Kontingentverbrauch und Rabattberechnung
+
+`nic_fulfill_product_grant` ist für serverseitige Leistungserbringung
+vorgesehen. Ergebnis und Kontingentverbrauch werden in derselben
+Transaktion gespeichert. Dieselbe Auslieferungs-ID kann erneut verarbeitet
+werden, ohne eine Einheit zusätzlich zu verbrauchen. Die bestehende
+Browser-PDF-Erzeugung ruft diese Funktion noch nicht auf.
+
+`nic_checkout_coupon_quote` berechnet den Rabatt für einen serverseitig
+ermittelten Produktpreis in Cent. Ein Angebot verändert das
+Einlösungskontingent nicht. Ein späterer Checkout muss beim verbindlichen
+Abschluss die Gültigkeit erneut prüfen und die Einlösung transaktional
+verbuchen.
+
+Auf bestehenden Datenbanken nach den bisherigen Produktmigrationen
+`20261216-product-usage.sql` anwenden. Die Erfolgshistorie beginnt leer.

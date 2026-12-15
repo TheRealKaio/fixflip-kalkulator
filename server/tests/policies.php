@@ -7,6 +7,9 @@ $c=['pepper'=>str_repeat('t',64)];
 if($mode==='settings-invalid'){nic_clean_settings(['version'=>1,'access'=>['pdfShare'=>'false']]);throw new RuntimeException('invalid accepted');}
 if($mode==='email-invalid'){nic_email("x@example.com\r\nBcc: y@example.com");throw new RuntimeException('header injection accepted');}
 if($mode==='normal'){
+ check(nic_coupon_discount(1499,'percent',50)===750,'half cents round up');
+ check(nic_coupon_discount(400,'fixed',500)===400,'fixed rebate capped at subtotal');
+ check(nic_coupon_discount(1500,'percent',100)===1500,'full discount');
  $change=['old_email'=>'old@example.test','stage'=>'pending','expires_at'=>nic_now(60),'attempts'=>0];
  check(nic_email_change_valid($change,'old@example.test','pending'),'pending old confirmation');
  check(!nic_email_change_valid($change,'old@example.test','approved'),'new code requires old approval');

@@ -286,6 +286,7 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             call("coupons",{"action":"enable","id":staff_id},"c",token=admin_token)
             call("coupon-redeem",{"code":"STAFF-FREE"},"e",status=409)
             assert call("coupon-redeem",{"code":"STAFF-FREE"},"b")[0]["ok"]
+            print(fixture("product-fulfillment"))
             print(fixture("backup-current"))
             print(fixture("backup-v2"))
 

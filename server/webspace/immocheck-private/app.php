@@ -189,6 +189,49 @@ function nic_product_status(array $grant,string $now): string {
     if($grant['remaining']!==null&&(int)$grant['remaining']===0)return 'Aufgebraucht';
     return 'Aktiv';
 }
+// Use only from trusted fulfillment handlers, inside the transaction that
+// persists the successful result. A stable fulfillment ID survives retries.
+function nic_fulfill_product_grant(PDO $db,string $owner,string $product,string $fulfillmentId): bool {
+    if(!$db->inTransaction())throw new LogicException('Product fulfillment requires a transaction');
+    if($fulfillmentId===''||!isset(nic_products()[$product]))throw new InvalidArgumentException('Invalid fulfillment');
+    if(nic_query($db,"SELECT id FROM nic_users WHERE id=? AND status='active' FOR UPDATE",[$owner])->fetchColumn()===false)
+        return false;
+    $key=hash('sha256',$fulfillmentId);
+    if(nic_query($db,'SELECT 1 FROM nic_product_usage WHERE user_id=? AND product=? AND fulfillment_key=? FOR UPDATE',
+        [$owner,$product,$key])->fetchColumn()!==false)return true;
+
+    $now=nic_now();
+    $grant=nic_query($db,'SELECT id,remaining FROM nic_product_grants
+        WHERE user_id=? AND product=? AND starts_at<=? AND (ends_at IS NULL OR ends_at>?)
+        AND revoked_at IS NULL AND (remaining IS NULL OR remaining>0)
+        ORDER BY remaining IS NOT NULL,ends_at IS NULL,ends_at,id LIMIT 1 FOR UPDATE',
+        [$owner,$product,$now,$now])->fetch(PDO::FETCH_ASSOC);
+    if(!$grant)return false;
+    if($grant['remaining']!==null)
+        nic_query($db,'UPDATE nic_product_grants SET remaining=remaining-1 WHERE id=?',[$grant['id']]);
+    nic_query($db,'INSERT INTO nic_product_usage(user_id,product,fulfillment_key,fulfilled_at) VALUES (?,?,?,?)',
+        [$owner,$product,$key,$now]);
+    return true;
+}
+function nic_coupon_discount(int $subtotalCents,string $kind,int $value): int {
+    if($subtotalCents<0||$subtotalCents>100000000||$value<1
+        ||!in_array($kind,['percent','fixed'],true)||($kind==='percent'&&$value>100))
+        throw new InvalidArgumentException('Invalid checkout discount');
+    if($kind==='fixed')return min($subtotalCents,$value);
+    return intdiv($subtotalCents*$value+50,100);
+}
+// The caller supplies the product and subtotal from the server-side order.
+// A quote never redeems a code. Settlement must revalidate under a coupon lock.
+function nic_checkout_coupon_quote(PDO $db,string $code,string $product,int $subtotalCents): ?array {
+    $now=nic_now();
+    $coupon=nic_query($db,"SELECT id,kind,value FROM nic_coupons WHERE code=? AND product=?
+        AND kind IN ('percent','fixed') AND enabled=1 AND starts_at<=?
+        AND (ends_at IS NULL OR ends_at>?) AND used<max_uses",
+        [strtoupper(trim($code)),$product,$now,$now])->fetch(PDO::FETCH_ASSOC);
+    if(!$coupon)return null;
+    $discount=nic_coupon_discount($subtotalCents,$coupon['kind'],(int)$coupon['value']);
+    return ['couponId'=>$coupon['id'],'discountCents'=>$discount,'totalCents'=>$subtotalCents-$discount];
+}
 function nic_employee_limit(array $limits,string $key,int $amount): void {
     if(!isset($limits[$key])||$amount>$limits[$key])
         nic_fail('Der persönliche Grenzwert fehlt oder wird überschritten.',403);
@@ -751,7 +794,7 @@ function nic_backup_json(mixed $v): string {
     return json_encode($v,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
 }
 function nic_backup_schema(PDO $db): array {
-    $classes=['nic_users'=>'data','nic_coupons'=>'data','nic_product_grants'=>'data','nic_employee_defaults'=>'data','nic_employee_permissions'=>'data','nic_settings'=>'data','nic_audit'=>'data','nic_statistics_daily'=>'data','nic_media'=>'data','nic_user_data'=>'data','nic_user_documents'=>'data','nic_totp'=>'security','nic_totp_reset_required'=>'security','nic_sessions'=>'temporary','nic_challenges'=>'temporary','nic_rate_limits'=>'temporary','nic_email_changes'=>'temporary'];
+    $classes=['nic_users'=>'data','nic_coupons'=>'data','nic_product_grants'=>'data','nic_product_usage'=>'data','nic_employee_defaults'=>'data','nic_employee_permissions'=>'data','nic_settings'=>'data','nic_audit'=>'data','nic_statistics_daily'=>'data','nic_media'=>'data','nic_user_data'=>'data','nic_user_documents'=>'data','nic_totp'=>'security','nic_totp_reset_required'=>'security','nic_sessions'=>'temporary','nic_challenges'=>'temporary','nic_rate_limits'=>'temporary','nic_email_changes'=>'temporary'];
     $out=[];
     foreach(nic_query($db,"SELECT TABLE_NAME,ENGINE,TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME")->fetchAll(PDO::FETCH_ASSOC) as $row){
         $name=$row['TABLE_NAME'];
@@ -894,7 +937,7 @@ function nic_backup_migrate(array $snapshot,array $target): array {
     if(array_diff_key($source,$target))throw new InvalidArgumentException('Tabellenänderung benötigt eine explizite Migration.');
     $newTables=array_diff_key($target,$source);
     foreach($newTables as $name=>$spec){
-        if(!in_array($name,['nic_employee_defaults','nic_employee_permissions','nic_coupons','nic_product_grants'],true))
+        if(!in_array($name,['nic_employee_defaults','nic_employee_permissions','nic_coupons','nic_product_grants','nic_product_usage'],true))
             throw new InvalidArgumentException('Tabellenänderung benötigt eine explizite Migration.');
         $snapshot['tables'][$name]=['rows'=>[],'count'=>0,'sha256'=>hash('sha256','[]')];
     }
@@ -932,7 +975,7 @@ function nic_backup_migrate(array $snapshot,array $target): array {
     }
     $snapshot['tables']=array_replace(array_intersect_key($target,$snapshot['tables']),$snapshot['tables']);
     $snapshot['schema']=$target;$snapshot['schemaHash']=hash('sha256',nic_backup_json($target));
-    $snapshot['migration']=['version'=>$newTables?'20261216-product-access':($roleExpanded?'20261215-user-roles':'nullable-additions-v1'),'columns'=>$changed];
+    $snapshot['migration']=['version'=>isset($newTables['nic_product_usage'])?'20261216-product-usage':($newTables?'20261216-product-access':($roleExpanded?'20261215-user-roles':'nullable-additions-v1')),'columns'=>$changed];
     nic_backup_validate($snapshot,$target);
     return $snapshot;
 }

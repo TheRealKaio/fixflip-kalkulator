@@ -153,6 +153,31 @@ if(($argv[1]??'')==='seed'){
   try{nic_restore_resume_check($db);throw new LogicException('Ambiguous database accepted');}catch(RuntimeException $expected){}
  }finally{if(is_file(nic_restore_journal_path()))unlink(nic_restore_journal_path());nic_maintenance_set(false);}
  echo 'PASS: multipart encryption, reordered/tampered part rejection, nullable migration and interrupted restore verification';
+}elseif(($argv[1]??'')==='product-fulfillment'){
+ $owner=str_repeat('e',32);
+ $product='settlement';
+ $remaining=static fn()=> (int)nic_query($db,"SELECT SUM(remaining) FROM nic_product_grants WHERE user_id=? AND product='settlement' AND revoked_at IS NULL",[$owner])->fetchColumn();
+ if($remaining()!==2)throw new RuntimeException('Unexpected test quota');
+ $db->beginTransaction();
+ if(!nic_fulfill_product_grant($db,$owner,$product,'failed-delivery'))throw new RuntimeException('Grant unavailable');
+ $db->rollBack();
+ if($remaining()!==2)throw new RuntimeException('Failed output charged quota');
+ $db->beginTransaction();
+ if(!nic_fulfill_product_grant($db,$owner,$product,'first-output')||
+    !nic_fulfill_product_grant($db,$owner,$product,'first-output')||
+    !nic_fulfill_product_grant($db,$owner,$product,'second-output')||
+    nic_fulfill_product_grant($db,$owner,$product,'third-output'))throw new RuntimeException('Invalid fulfillment state');
+ $db->commit();
+ if($remaining()!==0)throw new RuntimeException('Incorrect remaining quota');
+ $draft=nic_checkout_coupon_quote($db,'STAFF-2026','own-report',1490);
+ if($draft!==null)throw new RuntimeException('Draft voucher accepted');
+ nic_query($db,'UPDATE nic_coupons SET enabled=1 WHERE code=?',['STAFF-2026']);
+ $quote=nic_checkout_coupon_quote($db,'staff-2026','own-report',1490);
+ if($quote['totalCents']!==1192||$quote['discountCents']!==298||
+    nic_checkout_coupon_quote($db,'STAFF-2026','settlement',1490)!==null||
+    (int)nic_query($db,'SELECT used FROM nic_coupons WHERE code=?',['STAFF-2026'])->fetchColumn()!==0)
+    throw new RuntimeException('Invalid checkout quote');
+ echo 'PASS: rollback, idempotent fulfillment, quota exhaustion and scoped coupon quote';
 }elseif(($argv[1]??'')==='backup-current'){
  $snapshot=nic_backup_snapshot($db);
  $db->exec("UPDATE nic_user_data SET backup_probe='changed'");
