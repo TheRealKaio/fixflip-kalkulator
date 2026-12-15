@@ -307,7 +307,7 @@ function nic_auth_allowed(array $settings, ?array $user, bool $register): bool {
     return true;
 }
 function nic_totp_required(array $settings,string $role): bool {
-    return ($settings['access']['totp'][$role]??'optional')==='required';
+    return $role === 'employee' || ($settings['access']['totp'][$role]??'optional')==='required';
 }
 function nic_auth_settings(PDO $db): array {
     $payload=nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn();
@@ -654,12 +654,24 @@ function nic_backup_migrate(array $snapshot,array $target): array {
     if($source===$target)return $snapshot;
     if(array_keys($source)!==array_keys($target))throw new InvalidArgumentException('Tabellenänderung benötigt eine explizite Migration.');
     $changed=[];
+    $roleExpanded=false;
     foreach($target as $name=>$spec){
         $old=$source[$name];$oldColumns=$old['columns'];$newColumns=$spec['columns'];
         unset($old['columns']);$without=$spec;unset($without['columns']);
         if($old!==$without)throw new InvalidArgumentException('Schlüssel- oder Strukturänderung benötigt eine explizite Migration.');
         $oldMap=array_column($oldColumns,null,'COLUMN_NAME');$newMap=array_column($newColumns,null,'COLUMN_NAME');
-        foreach($oldMap as $column=>$definition)if(($newMap[$column]??null)!==$definition)throw new InvalidArgumentException('Spaltenänderung benötigt eine explizite Migration.');
+        foreach($oldMap as $column=>$definition){
+            if(($newMap[$column]??null)===$definition)continue;
+            if($name==='nic_users' && $column==='role' && $definition['COLUMN_TYPE']==="enum('user','admin')"){
+                $definition['COLUMN_TYPE']="enum('user','admin','employee')";
+                if(($newMap[$column]??null)===$definition){
+                    $changed[]='nic_users.role';
+                    $roleExpanded=true;
+                    continue;
+                }
+            }
+            throw new InvalidArgumentException('Spaltenänderung benötigt eine explizite Migration.');
+        }
         foreach(array_diff_key($newMap,$oldMap) as $column=>$definition){
             if($definition['IS_NULLABLE']!=='YES'||!in_array($definition['COLUMN_DEFAULT'],[null,'NULL'],true)||$definition['EXTRA']!=='')throw new InvalidArgumentException('Neue Pflichtspalte benötigt eine explizite Migration.');
             $changed[]=$name.'.'.$column;
@@ -673,7 +685,7 @@ function nic_backup_migrate(array $snapshot,array $target): array {
         $snapshot['tables'][$name]=['rows'=>$rows,'count'=>count($rows),'sha256'=>hash('sha256',nic_backup_json($rows))];
     }
     $snapshot['schema']=$target;$snapshot['schemaHash']=hash('sha256',nic_backup_json($target));
-    $snapshot['migration']=['version'=>'nullable-additions-v1','columns'=>$changed];
+    $snapshot['migration']=['version'=>$roleExpanded?'20261215-user-roles':'nullable-additions-v1','columns'=>$changed];
     nic_backup_validate($snapshot,$target);
     return $snapshot;
 }
@@ -1736,7 +1748,7 @@ function nic_run(): void {
         }
         $role = $_GET['role'] ?? '';
         if ($role !== '') {
-            if (!in_array($role, ['admin', 'user'], true)) nic_fail('Ungültige Benutzerrolle.');
+            if (!in_array($role, ['admin', 'employee', 'user'], true)) nic_fail('Ungültige Benutzerrolle.');
             $where[] = 'u.role = ?';
             $params[] = $role;
         }
@@ -1796,6 +1808,37 @@ function nic_run(): void {
             nic_audit($db,$admin['id'],'users-import');$db->commit();
         }catch(Throwable $error){if($db->inTransaction())$db->rollBack();throw $error;}
         nic_reply(['ok'=>true,'created'=>$created,'updated'=>$updated]);
+    }
+    if ($route==='user-role' && $method==='POST') {
+        $target = $input['id'] ?? null;
+        $role = $input['role'] ?? null;
+        if (!is_string($target) || !preg_match('/^[a-f0-9]{32}$/D', $target) ||
+            !in_array($role, ['admin','employee','user'], true)) nic_fail('Ungültige Benutzerrolle.');
+        if ($target === $admin['id']) nic_fail('Die eigene Administratorrolle kann hier nicht geändert werden.',409);
+        nic_require_fresh_totp($db,$c,$admin,$input['secondFactor']??null,true);
+        $db->beginTransaction();
+        try {
+            nic_query($db, 'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');
+            $admin = nic_admin($db,$c);
+            $account = nic_query($db, 'SELECT role,status,verified_at FROM nic_users WHERE id=? FOR UPDATE', [$target])->fetch(PDO::FETCH_ASSOC);
+            if (!$account) nic_fail('Benutzer nicht gefunden.',404);
+            if ($account['role'] === $role) {
+                $db->commit();
+                nic_reply(['ok'=>true]);
+            }
+            if ($role !== 'user' && ($account['status'] !== 'active' || !$account['verified_at'])) {
+                nic_fail('Für diese Rolle ist ein aktives, verifiziertes Konto erforderlich.',409);
+            }
+            nic_query($db, 'UPDATE nic_users SET role=? WHERE id=?', [$role,$target]);
+            nic_query($db, 'DELETE FROM nic_sessions WHERE user_id=?', [$target]);
+            nic_query($db, 'DELETE FROM nic_challenges WHERE user_id=?', [$target]);
+            nic_audit($db,$admin['id'],'role-'.$account['role'].'-to-'.$role,$target);
+            $db->commit();
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $error;
+        }
+        nic_reply(['ok'=>true]);
     }
     if ($route==='user-edit' && $method==='POST') {
         $target = $input['id'] ?? null;

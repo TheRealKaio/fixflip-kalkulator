@@ -43,6 +43,7 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             query=lambda x:{"owner":owner(x),"namespace":"settlement-state"}
             call("user-data",query=query("a"),status=401)
             call("users",who="a",status=403)
+            call("user-role",{"id":owner("a"),"role":"admin"},"a",status=403)
             call("user-edit",{"id":owner("a"),"first_name":"Changed","last_name":"Fixture"},"a",status=403)
             letter_key="nic-settlement-letter-format-v1"
             def letter(x):
@@ -208,6 +209,8 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 print("PASS: maintenance on/off, invalid state and CSRF, lock contention, leading zero, replay and post-authentication failure")
             finally:marker.unlink(missing_ok=True)
             assert call("maintenance-status")[0]["maintenance"] is False
+            call("user-role",{"id":owner("c"),"role":"user"},"c",token=admin_token,status=409)
+            call("user-role",{"id":owner("e"),"role":"employee"},"c",token=admin_token,status=403)
             edit_user={"id":owner("e"),"first_name":"Edited","last_name":"Fixture"}
             call("user-edit",edit_user,"c",token=admin_token,csrf="invalid",status=403)
             assert call("user-edit",edit_user,"c",token=admin_token)[0]["ok"]

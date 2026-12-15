@@ -2,7 +2,7 @@ CREATE TABLE IF NOT EXISTS nic_users (
  id CHAR(32) PRIMARY KEY,
  email VARCHAR(254) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL UNIQUE,
  first_name VARCHAR(100) NOT NULL, last_name VARCHAR(100) NOT NULL,
- role ENUM('user','admin') NOT NULL DEFAULT 'user',
+ role ENUM('user','admin','employee') NOT NULL DEFAULT 'user',
  status ENUM('active','blocked') NOT NULL DEFAULT 'active',
  verified_at DATETIME NULL, created_at DATETIME NOT NULL,
  INDEX(status)

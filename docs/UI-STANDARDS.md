@@ -200,6 +200,10 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   aufklappbare „Admin-Menü“ mit aktivem Bereich im Auslöser und senkrechter Liste.
   Die Liste startet geschlossen und schließt nach Auswahl, Escape oder Außenklick.
   Keine dauerhafte horizontale Tab-Leiste nur auf Desktop.
+- Innerhalb der Benutzerverwaltung stehen vier gleich breite Bereichsbuttons in
+  einer Reihe. Bei wenig Platz bleiben die Symbole mit zugänglichen Namen
+  sichtbar. Bearbeiten, Sperren und Löschen stehen als Symbole am rechten
+  Rand des Benutzereintrags.
 - Mobile Hauptnavigation über das gemeinsame Burger-Menü; keine zusätzliche
   seiteneigene Navigation. Das aufgeklappte Menü sitzt unter der Markenleiste.
 - Die drei Beschriftungen „Jetzt anmelden“, „Zum Nutzerportal“ und „Zum Adminportal“
