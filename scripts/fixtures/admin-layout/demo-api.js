@@ -2,6 +2,7 @@ const demoUsers=[
  {id:'demo-admin',first_name:'Admin',last_name:'ImmoCheck',email:'admin@example.test',role:'admin',totpEnabled:true},
  {id:'demo-user',first_name:'Max',last_name:'Mustermann',email:'max@example.test',role:'user',totpEnabled:false},
  {id:'demo-employee',first_name:'Anna',last_name:'Musterfrau',email:'anna@example.test',role:'employee',totpEnabled:true},
+ {id:'demo-extra',first_name:'Lea',last_name:'Beispiel',email:'lea@example.test',role:'user',totpEnabled:false},
 ].map(row=>({...row,status:'active',verified_at:'2026-12-01 10:00:00',created_at:'2026-12-01 10:00:00',recoveryRemaining:0}));
 const demoProducts={
  settlement:'Nebenkostenabrechnung','finance-report':'Finanzierungsbericht','budget-report':'Bericht zur Immobilienleistbarkeit',
@@ -17,7 +18,8 @@ async function api(route,body,query=''){
   const totp=params.get('totp');
   const users=demoUsers.filter(row=>(!role||role===row.role)&&(!status||status===row.status)&&
    (!totp||totp===String(Number(row.totpEnabled)))&&[row.first_name,row.last_name,row.email].join(' ').toLowerCase().includes(term));
-  return {users,more:false};
+  const offset=Number(params.get('page')??0)*3;
+  return {users:users.slice(offset,offset+3),more:users.length>offset+3};
  }
  if(route==='employee-policy'){
   const employee=params.has('id');

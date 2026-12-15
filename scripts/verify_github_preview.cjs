@@ -30,6 +30,10 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    const demo=page.locator('#panel-users');
    await demo.getByText('Max Mustermann',{exact:true}).waitFor();
    assert.equal(await demo.locator('.nic-user-row summary').count(),0);
+   const loadMore=demo.getByRole('button',{name:'Weitere Benutzer laden'});
+   assert.equal(await loadMore.evaluate(button=>getComputedStyle(button).marginBlockStart),'16px');
+   await loadMore.click();
+   await demo.getByText('Lea Beispiel',{exact:true}).waitFor();
    await demo.getByRole('button',{name:'Bearbeiten · Max Mustermann',exact:true}).click();
    const editDemo=page.getByRole('dialog',{name:'Benutzer bearbeiten'});
    await editDemo.getByText(/^Registriert am/).waitFor();
