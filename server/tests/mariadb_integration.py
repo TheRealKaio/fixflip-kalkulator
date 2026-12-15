@@ -217,8 +217,25 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             edited=call("users",who="c",token=admin_token,query={"q":"Edited Fixture"})[0]["users"]
             assert [(account["id"],account["role"]) for account in edited]==[(owner("e"),"user")]
             call("system-backup",{"action":"restore","passphrase":"synthetic password fixture","confirm":"RESTORE EMPTY DATABASE"},"b",status=403)
+            keys["f"]=fixture("employee-policy","seed")
+            call("users",who="f",status=403)
+            call("employee-policy",who="f",status=403)
+            call("employee-policy",{"rights":{"users.read":"allow"}},"f",status=403)
+            assert call("employee-policy",who="c",token=admin_token)[0]["policy"]["rights"]==[]
+            call("employee-policy",{"rights":{"users.read":"allow"}},"c",token=admin_token,status=403)
+            fixture("employee-policy","allow")
+            accounts=call("users",who="f")[0]["users"]
+            assert accounts and all(account["role"]=="user" for account in accounts)
+            assert call("user-edit",edit_user,"f")[0]["ok"]
+            call("user-edit",{**edit_user,"id":owner("c")},"f",status=403)
+            call("user-action",{"id":owner("c"),"action":"block"},"f",status=403)
+            call("user-action",{"id":owner("e"),"action":"delete"},"f",status=403)
+            call("user-action",{"id":owner("e"),"action":"unblock"},"f",status=403)
+            fixture("employee-policy","deny")
+            call("users",who="f",status=403)
             print(fixture("backup-current"))
             print(fixture("backup-v2"))
+
             print("PASS: maintenance blocks read/write/login; MariaDB, real PHP API, owner isolation, revisions, document export, recovery reenrollment and deletion")
         finally:
             proc.terminate();proc.wait(timeout=10)

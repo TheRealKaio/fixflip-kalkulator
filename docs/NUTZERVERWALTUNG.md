@@ -97,3 +97,20 @@ Der develop-Workflow enthält einen isolierten MariaDB-11.8-Test mit realer PHP-
 ## Aktuelle Präzisierung des Speicherumfangs (02.12.2026)
 
 Maßgeblich sind AGENTS.md und docs/DATENSICHERUNG.md: Rechnerdaten und Rechnerberichte bleiben auch bei Anmeldung ohne dauerhafte Serverablage; Berichte werden zum Download/Teilen erzeugt. Dauerhafte persönliche Speicherung betrifft registrierte Konten und die Mieterabrechnung bei aktiver Anmeldung. Priorität hat die vollständige Admin-Datensicherung mit JSON-Export und kontrolliertem Import. Frühere allgemeinere Aussagen zur dauerhaften Speicherung aller Rechnereingaben sind entsprechend eingeschränkt. Weitere Funktionen nach Entscheidung über Bezahlung und Vermarktung.
+
+### Mitarbeiterrechte
+
+Unter „Rollen & Rechte“ kann ein Administrator Standardrechte und abweichende
+Entscheidungen für Mitarbeiterkonten speichern. Änderungen erfordern einen
+frischen Authenticator-Code. Die API delegiert das Einsehen, die
+Namensbearbeitung und das Sperren oder Entsperren regulärer Benutzerkonten.
+Rollenwechsel, Löschung und Systemfunktionen bleiben Administratoren vorbehalten.
+Eine ausdrückliche Verweigerung überschreibt die Standardfreigabe. Die
+Mitarbeiteransicht und die Anwendung der gespeicherten wirtschaftlichen
+Grenzwerte folgen mit den jeweiligen Arbeitsabläufen.
+
+Bei einem bestehenden Backend zuerst die Migration
+`20261215-user-roles.sql` und anschließend
+`20261215-employee-permissions.sql` ausführen. Neue Installationen und der
+MariaDB-Test verwenden das vollständige Schema. Ältere Systemsicherungen
+erhalten bei der Migration leere Tabellen für Mitarbeiterfreigaben.

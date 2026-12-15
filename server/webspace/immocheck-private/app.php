@@ -99,6 +99,53 @@ function nic_admin(PDO $db, array $c): array {
     if ($u['role'] !== 'admin') nic_fail('Nur für Administratoren verfügbar.', 403);
     return $u;
 }
+function nic_employee_rights(): array {
+    return [
+        'users.read' => 'Benutzer einsehen',
+        'users.edit' => 'Benutzernamen bearbeiten',
+        'users.block' => 'Benutzer sperren',
+        'users.unblock' => 'Benutzer entsperren',
+    ];
+}
+function nic_employee_limits(): array {
+    return [
+        'accessDays' => ['Maximale Zugangsdauer in Tagen', 36500],
+        'settlements' => ['Maximale kostenlose Abrechnungen pro Benutzer', 1000000],
+        'discountPercent' => ['Maximaler Gutscheinrabatt in Prozent', 100],
+        'discountCents' => ['Maximaler Gutscheinwert in Cent', 100000000],
+        'redemptions' => ['Maximale Einlösungen pro Gutschein', 1000000],
+    ];
+}
+function nic_employee_policy(PDO $db, ?string $owner): array {
+    $payload = $owner === null
+        ? nic_query($db, 'SELECT policy FROM nic_employee_defaults WHERE id=1')->fetchColumn()
+        : nic_query($db, 'SELECT policy FROM nic_employee_permissions WHERE user_id=?', [$owner])->fetchColumn();
+    return $payload === false ? ['rights' => [], 'limits' => []] : json_decode($payload,true,16,JSON_THROW_ON_ERROR);
+}
+function nic_require_employee_right(PDO $db,array $c,string $right): array {
+    $user = nic_session($db,$c);
+    if ($user['role']==='admin') return $user;
+    if ($user['role']!=='employee' || !isset(nic_employee_rights()[$right])) nic_fail('Zugriff verweigert.',403);
+    $mode = nic_employee_policy($db,$user['id'])['rights'][$right] ?? 'inherit';
+    if ($mode==='allow' || ($mode==='inherit' && (nic_employee_policy($db,null)['rights'][$right]??null)==='allow')) return $user;
+    nic_fail('Zugriff verweigert.',403);
+}
+function nic_clean_employee_policy(array $input,bool $defaults): array {
+    $rights = $input['rights'] ?? [];
+    $limits = $input['limits'] ?? [];
+    if (!is_array($rights) || !is_array($limits) || ($defaults && $limits)) nic_fail('Ungültige Mitarbeiterrechte.');
+    $clean = ['rights' => [], 'limits' => []];
+    foreach ($rights as $key => $mode) {
+        if (!isset(nic_employee_rights()[$key]) || !in_array($mode, ['inherit','allow','deny'],true)) nic_fail('Unbekanntes Mitarbeiterrecht.');
+        if ($mode==='allow' || (!$defaults && $mode==='deny')) $clean['rights'][$key] = $mode;
+    }
+    foreach ($limits as $key => $value) {
+        $limit = nic_employee_limits()[$key] ?? null;
+        if ($limit===null || !is_int($value) || $value<0 || $value>$limit[1]) nic_fail('Ungültiger Mitarbeitergrenzwert.');
+        $clean['limits'][$key] = $value;
+    }
+    return $clean;
+}
 function nic_audit(PDO $db, ?string $actor, string $action, ?string $target = null): void {
     nic_query($db, 'INSERT INTO nic_audit(actor_id,action,target_id,created_at) VALUES (?,?,?,?)', [$actor,$action,$target,nic_now()]);
 }
@@ -512,7 +559,7 @@ function nic_backup_json(mixed $v): string {
     return json_encode($v,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
 }
 function nic_backup_schema(PDO $db): array {
-    $classes=['nic_users'=>'data','nic_settings'=>'data','nic_audit'=>'data','nic_statistics_daily'=>'data','nic_media'=>'data','nic_user_data'=>'data','nic_user_documents'=>'data','nic_totp'=>'security','nic_totp_reset_required'=>'security','nic_sessions'=>'temporary','nic_challenges'=>'temporary','nic_rate_limits'=>'temporary','nic_email_changes'=>'temporary'];
+    $classes=['nic_users'=>'data','nic_employee_defaults'=>'data','nic_employee_permissions'=>'data','nic_settings'=>'data','nic_audit'=>'data','nic_statistics_daily'=>'data','nic_media'=>'data','nic_user_data'=>'data','nic_user_documents'=>'data','nic_totp'=>'security','nic_totp_reset_required'=>'security','nic_sessions'=>'temporary','nic_challenges'=>'temporary','nic_rate_limits'=>'temporary','nic_email_changes'=>'temporary'];
     $out=[];
     foreach(nic_query($db,"SELECT TABLE_NAME,ENGINE,TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME")->fetchAll(PDO::FETCH_ASSOC) as $row){
         $name=$row['TABLE_NAME'];
@@ -652,10 +699,17 @@ function nic_backup_migrate(array $snapshot,array $target): array {
     if(!is_array($source))throw new InvalidArgumentException('Quellschema fehlt.');
     nic_backup_validate($snapshot,$source);
     if($source===$target)return $snapshot;
-    if(array_keys($source)!==array_keys($target))throw new InvalidArgumentException('Tabellenänderung benötigt eine explizite Migration.');
-    $changed=[];
+    if(array_diff_key($source,$target))throw new InvalidArgumentException('Tabellenänderung benötigt eine explizite Migration.');
+    $newTables=array_diff_key($target,$source);
+    foreach($newTables as $name=>$spec){
+        if(!in_array($name,['nic_employee_defaults','nic_employee_permissions'],true))
+            throw new InvalidArgumentException('Tabellenänderung benötigt eine explizite Migration.');
+        $snapshot['tables'][$name]=['rows'=>[],'count'=>0,'sha256'=>hash('sha256','[]')];
+    }
+    $changed=array_keys($newTables);
     $roleExpanded=false;
     foreach($target as $name=>$spec){
+        if(!isset($source[$name]))continue;
         $old=$source[$name];$oldColumns=$old['columns'];$newColumns=$spec['columns'];
         unset($old['columns']);$without=$spec;unset($without['columns']);
         if($old!==$without)throw new InvalidArgumentException('Schlüssel- oder Strukturänderung benötigt eine explizite Migration.');
@@ -684,8 +738,9 @@ function nic_backup_migrate(array $snapshot,array $target): array {
         }
         $snapshot['tables'][$name]=['rows'=>$rows,'count'=>count($rows),'sha256'=>hash('sha256',nic_backup_json($rows))];
     }
+    $snapshot['tables']=array_replace(array_intersect_key($target,$snapshot['tables']),$snapshot['tables']);
     $snapshot['schema']=$target;$snapshot['schemaHash']=hash('sha256',nic_backup_json($target));
-    $snapshot['migration']=['version'=>$roleExpanded?'20261215-user-roles':'nullable-additions-v1','columns'=>$changed];
+    $snapshot['migration']=['version'=>$newTables?'20261215-employee-permissions':($roleExpanded?'20261215-user-roles':'nullable-additions-v1'),'columns'=>$changed];
     nic_backup_validate($snapshot,$target);
     return $snapshot;
 }
@@ -1688,7 +1743,42 @@ function nic_run(): void {
         $dimensionHash=hash('sha256',json_encode([$section,$calculator,$device,$system,$source],JSON_THROW_ON_ERROR));nic_query($db,'INSERT INTO nic_statistics_daily(stat_date,event_name,dimension_hash,section_name,calculator,device,operating_system,source,hits) VALUES (?,?,?,?,?,?,?,?,1) ON DUPLICATE KEY UPDATE hits=hits+1',[$today,$event,$dimensionHash,$section,$calculator,$device,$system,$source]);
         nic_reply(['ok'=>true]);
     }
-    $admin=nic_admin($db,$c);
+    $right = match ([$route,$method]) {
+        ['users','GET'] => 'users.read',
+        ['user-edit','POST'] => 'users.edit',
+        ['user-action','POST'] => match($input['action']??null) {
+            'block' => 'users.block',
+            'unblock' => 'users.unblock',
+            default => null,
+        },
+        default => null,
+    };
+    $admin = $right===null ? nic_admin($db,$c) : nic_require_employee_right($db,$c,$right);
+    if ($route==='employee-policy' && in_array($method,['GET','POST'],true)) {
+        $owner = $method==='GET' ? ($_GET['id']??null) : ($input['id']??null);
+        if ($owner!==null && (!is_string($owner) || !preg_match('/^[a-f0-9]{32}$/D',$owner))) nic_fail('Ungültiger Mitarbeiter.');
+        if ($method==='GET') {
+            if ($owner!==null && nic_query($db,'SELECT role FROM nic_users WHERE id=?',[$owner])->fetchColumn()!=='employee') nic_fail('Mitarbeiter nicht gefunden.',404);
+            nic_reply(['policy'=>nic_employee_policy($db,$owner),'rights'=>nic_employee_rights(),'limits'=>nic_employee_limits()]);
+        }
+        $policy = nic_clean_employee_policy($input,$owner===null);
+        nic_require_fresh_totp($db,$c,$admin,$input['secondFactor']??null,true);
+        $db->beginTransaction();
+        try {
+            nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');
+            $admin = nic_admin($db,$c);
+            if ($owner!==null && nic_query($db,'SELECT role FROM nic_users WHERE id=? FOR UPDATE',[$owner])->fetchColumn()!=='employee') nic_fail('Mitarbeiter nicht gefunden.',404);
+            $payload = json_encode($policy,JSON_THROW_ON_ERROR);
+            if ($owner===null) nic_query($db,'INSERT INTO nic_employee_defaults(id,policy) VALUES (1,?) ON DUPLICATE KEY UPDATE policy=VALUES(policy)',[$payload]);
+            else nic_query($db,'INSERT INTO nic_employee_permissions(user_id,policy) VALUES (?,?) ON DUPLICATE KEY UPDATE policy=VALUES(policy)',[$owner,$payload]);
+            nic_audit($db,$admin['id'],$owner===null?'employee-defaults':'employee-policy',$owner);
+            $db->commit();
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $error;
+        }
+        nic_reply(['ok'=>true]);
+    }
     if ($route==='statistics' && $method==='GET') {
         nic_statistics_table($db);$days=(int)($_GET['days']??30);if(!in_array($days,[7,30,90],true))nic_fail('Ungültiger Statistikzeitraum.');
         $today=new DateTimeImmutable('today',new DateTimeZone('Europe/Berlin'));$from=$today->modify('-'.($days-1).' days')->format('Y-m-d');
@@ -1768,6 +1858,7 @@ function nic_run(): void {
             $where[] = 'COALESCE(t.enabled, 0) = ?';
             $params[] = $totp;
         }
+        if ($admin['role']==='employee') $where[] = "u.role='user'";
         $predicate = $where ? ' WHERE ' . implode(' AND ', $where) : '';
         $users = nic_query($db, 'SELECT u.id,u.email,u.first_name,u.last_name,u.role,u.status,u.verified_at,u.created_at,
             COALESCE(t.enabled,0) AS totpEnabled,t.recovery_hashes
@@ -1830,6 +1921,7 @@ function nic_run(): void {
                 nic_fail('Für diese Rolle ist ein aktives, verifiziertes Konto erforderlich.',409);
             }
             nic_query($db, 'UPDATE nic_users SET role=? WHERE id=?', [$role,$target]);
+            if ($account['role']==='employee' && $role!=='employee') nic_query($db,'DELETE FROM nic_employee_permissions WHERE user_id=?',[$target]);
             nic_query($db, 'DELETE FROM nic_sessions WHERE user_id=?', [$target]);
             nic_query($db, 'DELETE FROM nic_challenges WHERE user_id=?', [$target]);
             nic_audit($db,$admin['id'],'role-'.$account['role'].'-to-'.$role,$target);
@@ -1847,11 +1939,14 @@ function nic_run(): void {
         $last = nic_name($input['last_name'] ?? null);
         $db->beginTransaction();
         try {
-            $record = nic_query($db, 'SELECT first_name,last_name FROM nic_users WHERE id=? FOR UPDATE', [$target])->fetch(PDO::FETCH_ASSOC);
+            nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');
+            $admin = nic_require_employee_right($db,$c,'users.edit');
+            $record = nic_query($db, 'SELECT first_name,last_name,role FROM nic_users WHERE id=? FOR UPDATE', [$target])->fetch(PDO::FETCH_ASSOC);
             if (!$record) {
                 $db->rollBack();
                 nic_fail('Benutzer nicht gefunden.',404);
             }
+            if ($admin['role']==='employee' && $record['role']!=='user') nic_fail('Zugriff verweigert.',403);
             if ($record['first_name'] !== $first || $record['last_name'] !== $last) {
                 nic_query($db, 'UPDATE nic_users SET first_name=?,last_name=? WHERE id=?', [$first,$last,$target]);
                 nic_audit($db,$admin['id'],'user-edit',$target);
@@ -1869,7 +1964,9 @@ function nic_run(): void {
         $db->beginTransaction();
         // Serialize all administrative deletions/blocks with the settings singleton.
         nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');
+        $admin = $right===null ? nic_admin($db,$c) : nic_require_employee_right($db,$c,$right);
         $u=nic_query($db,'SELECT id,role,status FROM nic_users WHERE id=? FOR UPDATE',[$target])->fetch(PDO::FETCH_ASSOC);
+        if($admin['role']==='employee' && ($u['role']??null)!=='user')nic_fail('Zugriff verweigert.',403);
         if(!$u){$db->rollBack();nic_fail('Benutzer nicht gefunden.',404);}
         if($target===$admin['id']){$db->rollBack();nic_fail('Das eigene Admin-Konto kann hier nicht gesperrt oder gelöscht werden.',409);}
         if($u['role']==='admin' && $u['status']==='active' && $action!=='unblock') {

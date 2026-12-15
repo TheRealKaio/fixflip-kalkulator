@@ -74,3 +74,15 @@ CREATE TABLE IF NOT EXISTS nic_user_documents (user_id CHAR(32) NOT NULL, kind V
 CREATE TABLE IF NOT EXISTS nic_totp (user_id CHAR(32) PRIMARY KEY, secret_cipher VARBINARY(256) NOT NULL, enabled TINYINT NOT NULL DEFAULT 0, last_step BIGINT NOT NULL DEFAULT -1, recovery_hashes TEXT NOT NULL, expires_at DATETIME NULL, FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS nic_totp_reset_required (user_id CHAR(32) PRIMARY KEY, created_at DATETIME NOT NULL, FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS nic_employee_defaults (
+ id TINYINT PRIMARY KEY,
+ policy LONGTEXT NOT NULL,
+ CONSTRAINT nic_employee_defaults_json CHECK(JSON_VALID(policy))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS nic_employee_permissions (
+ user_id CHAR(32) PRIMARY KEY,
+ policy LONGTEXT NOT NULL,
+ FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE,
+ CONSTRAINT nic_employee_permissions_json CHECK(JSON_VALID(policy))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

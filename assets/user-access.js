@@ -453,11 +453,89 @@ function mountUsers(){
  const navigation=element('nav',null,{class:'nic-user-sections','aria-label':'Benutzerverwaltung'});
  const usersPane=element('section',null,{'aria-label':'Benutzerübersicht'});
  const rolesPane=element('section',null,{'aria-label':'Rollen & Rechte'});
- rolesPane.append(element('h4','Rollen & Rechte'),
-  element('p','Administrator · Administrativer Zugriff'),
-  element('p','Mitarbeiter · Anmeldung mit 2FA, administrative Einzelrechte in Vorbereitung'),
-  element('p','Benutzer · Regulärer Kontozugang'),
-  element('p','Die Kontorolle lässt sich über den Stift in der Benutzerübersicht ändern.'));
+ const policyScope=element('select',null,{'aria-label':'Mitarbeiter auswählen'});
+ const policyForm=element('form',null,{class:'admin-field'});
+ const policyStatus=element('p',null,{role:'status'});
+ const policyLabel=element('label','Mitarbeiter auswählen',{class:'admin-field'});
+ policyScope.append(element('option','Standardrechte für alle Mitarbeiter',{value:''}));
+ policyLabel.append(policyScope);
+ rolesPane.append(element('h4','Rollen & Rechte'),policyLabel,policyForm,policyStatus);
+ let policyMounted=false, policyRequest=0;
+ async function openPolicies(){
+  if(policyMounted)return;
+  policyMounted=true;
+  try{
+   for(let pageNumber=0;;pageNumber++){
+    const response=await api('users',undefined,new URLSearchParams({role:'employee',page:pageNumber}));
+    for(const employee of response.users){
+     policyScope.append(element('option',employee.first_name+' '+employee.last_name+' · '+employee.email,{value:employee.id}));
+    }
+    if(!response.more)break;
+   }
+   await loadPolicy();
+  }catch(error){policyMounted=false;policyStatus.textContent=error.message;}
+ }
+ async function loadPolicy(){
+  const request=++policyRequest;
+  const owner=policyScope.value;
+  policyForm.replaceChildren();
+  policyStatus.textContent='Mitarbeiterrechte werden geladen …';
+  try{
+   const result=await api('employee-policy',undefined,owner?new URLSearchParams({id:owner}):'');
+   if(request!==policyRequest)return;
+   const group=element('details',null,{open:''});
+   group.append(element('summary','Benutzerverwaltung'));
+   const fields=Object.entries(result.rights).map(([key,title])=>{
+    const label=element('label',title);
+    const field=owner?element('select'):element('input',null,{type:'checkbox'});
+    if(owner){
+     for(const [value,name] of [['inherit','Standard übernehmen'],['allow','Erlauben'],['deny','Verweigern']]){
+      field.append(element('option',name,{value}));
+     }
+     field.value=result.policy.rights[key]??'inherit';
+     label.append(field);
+    }else{
+     field.checked=result.policy.rights[key]==='allow';
+     label.prepend(field);
+    }
+    group.append(label);
+    return [key,field];
+   });
+   policyForm.append(group);
+   const limits=owner?Object.entries(result.limits).map(([key,[title,max]])=>{
+    const label=element('label',title);
+    const field=element('input',null,{type:'number',min:'0',max:String(max),step:'1'});
+    field.value=result.policy.limits[key]??'';
+    label.append(field);
+    return [key,label,field];
+   }):[];
+   if(owner){
+    const limitGroup=element('details');
+    limitGroup.append(element('summary','Grenzwerte für Freischaltungen und Gutscheine'),
+     element('p','Die Grenzwerte werden gespeichert. Die Prüfung greift mit der jeweiligen Produktfunktion.'));
+    for(const [,label] of limits)limitGroup.append(label);
+    policyForm.append(limitGroup);
+   }
+   const save=element('button','Rechte speichern',{type:'submit'});
+   policyForm.append(save);
+   policyStatus.textContent='';
+   policyForm.onsubmit=async event=>{
+    event.preventDefault();
+    save.disabled=true;
+    policyScope.disabled=true;
+    try{
+     const rights=Object.fromEntries(fields.map(([key,field])=>[key,owner?field.value:field.checked?'allow':'inherit']));
+     const values=Object.fromEntries(limits.filter(([, ,field])=>field.value!=='').map(([key,,field])=>[key,field.valueAsNumber]));
+     const secondFactor=await sensitiveFactor();
+     if(!secondFactor)throw Error('Eigene 2FA erforderlich.');
+     await api('employee-policy',{id:owner||null,rights,limits:values,secondFactor});
+     policyStatus.textContent='Mitarbeiterrechte gespeichert.';
+    }catch(error){policyStatus.textContent=error.message;}
+    finally{save.disabled=false;policyScope.disabled=false;}
+   };
+  }catch(error){if(request===policyRequest)policyStatus.textContent=error.message;}
+ }
+ policyScope.onchange=loadPolicy;
  usersPane.append(element('h4','Benutzerübersicht'),search,status,list,more);
  const panes=[usersPane,rolesPane,...sections.slice(2).map(([label])=>{
   const pane=element('section',null,{'aria-label':label});
@@ -470,6 +548,7 @@ function mountUsers(){
   button.onclick=()=>{
    panes.forEach((pane,i)=>{pane.hidden=i!==index;});
    navigationButtons.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i===index)));
+   if(index===1)openPolicies();
   };
   return button;
  });

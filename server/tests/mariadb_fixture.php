@@ -96,6 +96,27 @@ if(($argv[1]??'')==='seed'){
   nic_query($db,'INSERT INTO nic_challenges(id,user_id,code_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[$id,str_repeat($label,32),nic_hash($id.'|'.$code,$c),nic_now(600),nic_now()]);
  }
  echo json_encode(['step'=>$step,'factors'=>$codes,'code'=>$code]);
+}elseif(($argv[1]??'')==='employee-policy'){
+ $owner=str_repeat('f',32);$token=str_repeat('f',64);$csrf=nic_hash('csrf|'.$token,$c);
+ $mode=$argv[2]??'seed';
+ if($mode==='seed'){
+  nic_query($db,'INSERT INTO nic_users(id,email,first_name,last_name,role,verified_at,created_at) VALUES (?,?,?,?,?,?,?)',[$owner,'employee@example.test','Employee','Test','employee',nic_now(),nic_now()]);
+  nic_query($db,"INSERT INTO nic_totp(user_id,secret_cipher,enabled,recovery_hashes) VALUES (?,?,1,'[]')",[$owner,nic_totp_encrypt(random_bytes(20),$c)]);
+  nic_query($db,'INSERT INTO nic_sessions(token_hash,user_id,csrf_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[nic_hash('session|'.$token,$c),$owner,hash('sha256',$csrf),nic_now(3600),nic_now()]);
+  echo $csrf;
+ }elseif($mode==='allow'){
+  nic_query($db,'INSERT INTO nic_employee_defaults(id,policy) VALUES (1,?)',[json_encode(['rights'=>['users.read'=>'allow','users.edit'=>'allow','users.block'=>'allow'],'limits'=>[]])]);
+ }elseif($mode==='deny'){
+  nic_query($db,'INSERT INTO nic_employee_permissions(user_id,policy) VALUES (?,?)',[$owner,json_encode(['rights'=>['users.read'=>'deny'],'limits'=>['accessDays'=>90]])]);
+  $snapshot=nic_backup_snapshot($db);
+  $table=$snapshot['tables']['nic_employee_permissions'];
+  if($table['count']!==1)throw new RuntimeException('Employee policy missing from backup');
+  $old=$snapshot;
+  foreach(['nic_employee_permissions','nic_employee_defaults'] as $name)unset($old['schema'][$name],$old['tables'][$name]);
+  $old['schemaHash']=hash('sha256',nic_backup_json($old['schema']));
+  $migrated=nic_backup_migrate($old,$snapshot['schema']);
+  if($migrated['tables']['nic_employee_permissions']['count']!==0)throw new RuntimeException('Legacy backup implicitly grants employee rights');
+ }else throw new RuntimeException('Unknown employee fixture');
 }elseif(($argv[1]??'')==='maintenance-on'){
  nic_maintenance_set(true);echo 'on';
 }elseif(($argv[1]??'')==='maintenance-off'){
