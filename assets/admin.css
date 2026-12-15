@@ -273,3 +273,15 @@ body.nic-admin [data-admin-page="hausgeld"] {hyphens:auto;-webkit-hyphens:auto;o
  body.nic-admin [data-admin-page="hausgeld"] .content-tool-row{grid-template-columns:minmax(0,1fr)}
  body.nic-admin [data-admin-page="hausgeld"] :is(select,.content-media-actions){box-sizing:border-box;width:100%;min-width:0;max-width:none}
 }
+
+/* Benutzerverwaltung: Feldtitel und Eingabe in getrennten Zeilen. */
+#panel-users .nic-user-admin-card label:not([hidden]):has(> :is(input:not([type=checkbox],[type=radio]),select,textarea)){
+ display:flex!important;flex-direction:column!important;align-items:stretch!important;
+ gap:8px;min-width:0;width:100%;font-weight:400!important;text-align:left!important;word-break:normal;overflow-wrap:normal;
+}
+#panel-users .nic-user-admin-card label > :is(input:not([type=checkbox],[type=radio]),select,textarea){
+ display:block;flex:none;width:100%;max-width:100%;min-width:0;box-sizing:border-box;margin:0;font-weight:400!important;
+}
+@media(max-width:760px){
+ #panel-users .nic-user-admin-card .field-grid{grid-template-columns:minmax(0,1fr)}
+}

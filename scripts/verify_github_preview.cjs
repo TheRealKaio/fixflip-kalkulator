@@ -38,17 +38,33 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    const editDemo=page.getByRole('dialog',{name:'Benutzer bearbeiten'});
    await editDemo.getByText(/^Registriert am/).waitFor();
    await editDemo.getByRole('button',{name:'Abbrechen'}).click();
+   async function verifyFieldLayout(){
+    const fields=demo.locator('.nic-user-admin-card label > :is(input:not([type=checkbox],[type=radio]),select,textarea):visible');
+    assert.ok(await fields.count());
+    for(const field of await fields.all()){
+     const layout=await field.evaluate(input=>{
+      const label=input.parentElement,style=getComputedStyle(label);
+      const rect=input.getBoundingClientRect(),box=label.getBoundingClientRect();
+      return [style.fontWeight,style.textAlign,getComputedStyle(input).fontWeight,
+       rect.top-box.top>15,Math.abs(rect.width-box.width)<1,rect.right<=innerWidth];
+     });
+     assert.deepEqual(layout,['400','left','400',true,true,true]);
+    }
+   }
    const demoTabs=demo.getByRole('navigation',{name:'Benutzerverwaltung'});
    await demoTabs.getByRole('button',{name:'Rollen & Rechte',exact:true}).click();
    const right=demo.getByRole('checkbox',{name:'Benutzer einsehen'});
    await right.waitFor();
+   await verifyFieldLayout();
    assert.equal(await right.evaluate(box=>getComputedStyle(box).backgroundColor),'rgb(255, 255, 255)');
    await demo.getByRole('combobox',{name:'Mitarbeiter auswählen'}).selectOption('demo-employee');
    await demo.getByText('Grenzwerte für Freischaltungen und Gutscheine',{exact:true}).waitFor();
    await demoTabs.getByRole('button',{name:'Freischaltungen',exact:true}).click();
    await demo.getByText(/max@example.test · Nebenkostenabrechnung/).waitFor();
+   await verifyFieldLayout();
    await demoTabs.getByRole('button',{name:'Gutscheine',exact:true}).click();
    await demo.getByText(/BEISPIEL2026/).waitFor();
+   await verifyFieldLayout();
    assert.equal(await demo.locator('.nic-user-sections button').count(),4);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
    for(const slug of ['','budget/','eigennutzung/','vermietung/','fix-flip/','finanzierungsrechner/','nebenkostenabrechnung/','preise/','warum-immocheck/','immobilien-abc/','ueber-uns/','kontakt/','anmelden/']){
