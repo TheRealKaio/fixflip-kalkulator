@@ -707,7 +707,8 @@ function mountUsers(){
      label.append(field);
     }else{
      field.checked=result.policy.rights[key]==='allow';
-     label.prepend(field);
+     label.classList.add('user-access-choice');
+     label.replaceChildren(field,element('span',title));
     }
     group.append(label);
     return [key,field];
@@ -827,7 +828,28 @@ function mountUsers(){
   const save=element('button','Speichern',{type:'submit'});
   const actions=element('div',null,{class:'nic-auth-actions'});
   actions.append(cancel,save);
-  form.append(element('h2','Benutzer bearbeiten'),element('p',row.email),...fields,roleLabel,result,actions);
+  form.append(element('h2','Benutzer bearbeiten'),element('p',row.email));
+  if(row.created_at){
+   const registered=new Date(row.created_at.replace(' ','T')+'Z');
+   if(Number.isFinite(registered.getTime()))form.append(element('p','Registriert am '+new Intl.DateTimeFormat('de-DE',{dateStyle:'medium',timeZone:'Europe/Berlin'}).format(registered)));
+  }
+  if(row.totpEnabled)form.append(element('p',row.recoveryRemaining+' Wiederherstellungscodes'));
+  if(row.totpEnabled&&row.role!=='admin'&&row.id!==user.id){
+    const reset=element('button','2FA zurücksetzen',{type:'button',class:'nic-user-admin-action nic-user-admin-action--danger'});
+    reset.addEventListener('click',async()=>{
+     if(!confirm('Identität unabhängig von der E-Mail-Adresse geprüft? Alle Sitzungen und Wiederherstellungscodes werden ungültig. Kontodaten bleiben erhalten.'))return;
+     reset.disabled=true;
+     try{
+      const secondFactor=await sensitiveFactor();
+      if(!secondFactor)throw Error('Eigene 2FA erforderlich.');
+      await api('totp-admin-reset',{id:row.id,identityVerified:true,secondFactor});
+      dialog.close();
+      await resetList();
+     }catch(error){status.textContent=error.message;reset.disabled=false;}
+    });
+    form.append(reset);
+   }
+  form.append(...fields,roleLabel,result,actions);
   cancel.onclick=()=>dialog.close();
   form.addEventListener('submit',async event=>{
    event.preventDefault();
@@ -855,17 +877,10 @@ function mountUsers(){
   list.replaceChildren();
   for(const row of rows){
    const item=element('div',null,{class:'nic-user-row'});
-   const details=element('details');
-   const summary=element('summary');
+   const summary=element('div',null,{class:'nic-user-summary'});
    const accountStatus=row.status==='blocked'?'Gesperrt':row.verified_at?'Aktiv':'E-Mail noch nicht bestätigt';
    summary.append(element('strong',row.first_name+' '+row.last_name),element('span',row.email),
     element('small',[roles[row.role]??row.role,accountStatus,row.totpEnabled?'2FA aktiv':'2FA nicht aktiv'].join(' · ')));
-   details.append(summary);
-   if(row.created_at){
-    const registered=new Date(row.created_at.replace(' ','T')+'Z');
-    if(Number.isFinite(registered.getTime()))details.append(element('p','Registriert am '+new Intl.DateTimeFormat('de-DE',{dateStyle:'medium',timeZone:'Europe/Berlin'}).format(registered)));
-   }
-   if(row.totpEnabled)details.append(element('p',row.recoveryRemaining+' Wiederherstellungscodes'));
    const actions=element('div',null,{class:'nic-user-actions',role:'group','aria-label':'Benutzeraktionen'});
    const edit=iconAction('edit','Bearbeiten',row);
    edit.onclick=()=>editUser(row);
@@ -882,21 +897,7 @@ function mountUsers(){
     });
     actions.append(button);
    }
-   if(row.totpEnabled&&row.role!=='admin'&&row.id!==user.id){
-    const reset=element('button','2FA zurücksetzen',{type:'button',class:'nic-user-admin-action nic-user-admin-action--danger'});
-    reset.addEventListener('click',async()=>{
-     if(!confirm('Identität unabhängig von der E-Mail-Adresse geprüft? Alle Sitzungen und Wiederherstellungscodes werden ungültig. Kontodaten bleiben erhalten.'))return;
-     reset.disabled=true;
-     try{
-      const secondFactor=await sensitiveFactor();
-      if(!secondFactor)throw Error('Eigene 2FA erforderlich.');
-      await api('totp-admin-reset',{id:row.id,identityVerified:true,secondFactor});
-      await resetList();
-     }catch(error){status.textContent=error.message;reset.disabled=false;}
-    });
-    details.append(reset);
-   }
-   item.append(details,actions);
+   item.append(summary,actions);
    list.append(item);
   }
  }
@@ -1000,7 +1001,7 @@ const css=element('style');css.textContent=`
 .nic-user-sections svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @container(max-width:620px){.nic-user-sections button{min-height:48px}.nic-user-sections button span{display:none}}
 .nic-user-admin-card section>h4{margin:0 0 12px}.nic-user-admin-card input[type=search]{width:100%;margin-bottom:10px}
-.nic-user-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:start;padding:14px 0;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere}.nic-user-admin-tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.nic-user-admin-card :is(.nic-user-admin-action){appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:46px;padding:11px 18px;border:1px solid var(--nic-green-bg,#075c55);border-radius:var(--nic-control-radius,10px);background:var(--nic-green-bg,#075c55);color:var(--nic-green-text,#fff);font:700 var(--nic-body-font-size,16px)/1.35 var(--nic-body-font-family,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);text-align:center;text-shadow:none;cursor:pointer;white-space:normal;overflow-wrap:anywhere}.nic-user-admin-card .nic-user-admin-action--danger{border-color:var(--nic-red-bg,#b42318);background:var(--nic-red-bg,#b42318);color:var(--nic-red-text,#fff)}.nic-user-admin-card .nic-user-admin-action:hover{filter:brightness(.92)}.nic-user-admin-card .nic-user-admin-action:focus-visible{outline:3px solid var(--nic-green-bg,#075c55);outline-offset:3px}.nic-user-admin-card .nic-user-admin-action--danger:focus-visible{outline-color:var(--nic-red-bg,#b42318)}.nic-user-admin-card .nic-user-admin-action:disabled{opacity:.55;cursor:not-allowed}.nic-user-row summary{cursor:pointer;position:relative;padding-inline-end:18px;list-style:none}.nic-user-row summary::-webkit-details-marker{display:none}.nic-user-row summary>*{display:block}.nic-user-row summary::after{content:"";position:absolute;inset-inline-end:3px;top:50%;width:7px;height:7px;border:solid var(--nic-green-bg,#075c55);border-width:0 2px 2px 0;transform:rotate(45deg)}.nic-user-row details[open] summary::after{transform:rotate(225deg)}.nic-user-actions{display:flex;flex-wrap:nowrap;gap:4px;align-self:start;margin-top:8px}.nic-user-admin-card .nic-user-icon{display:grid;place-items:center;width:40px;height:44px;padding:0;border:0;border-radius:var(--nic-control-radius,10px);background:transparent;color:var(--nic-green-bg,#075c55)}.nic-user-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.nic-user-admin-card .nic-user-icon[data-action=delete]{color:var(--nic-red-bg,#b42318)}.nic-user-admin-card .nic-user-icon:disabled{opacity:.42;cursor:not-allowed}.nic-user-admin-card>p:first-of-type{overflow-wrap:anywhere;margin:0 0 12px}
+.nic-user-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:start;padding:14px 0;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere}.nic-user-admin-tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.nic-user-admin-card :is(.nic-user-admin-action){appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:46px;padding:11px 18px;border:1px solid var(--nic-green-bg,#075c55);border-radius:var(--nic-control-radius,10px);background:var(--nic-green-bg,#075c55);color:var(--nic-green-text,#fff);font:700 var(--nic-body-font-size,16px)/1.35 var(--nic-body-font-family,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);text-align:center;text-shadow:none;cursor:pointer;white-space:normal;overflow-wrap:anywhere}.nic-user-admin-card .nic-user-admin-action--danger{border-color:var(--nic-red-bg,#b42318);background:var(--nic-red-bg,#b42318);color:var(--nic-red-text,#fff)}.nic-user-admin-card .nic-user-admin-action:hover{filter:brightness(.92)}.nic-user-admin-card .nic-user-admin-action:focus-visible{outline:3px solid var(--nic-green-bg,#075c55);outline-offset:3px}.nic-user-admin-card .nic-user-admin-action--danger:focus-visible{outline-color:var(--nic-red-bg,#b42318)}.nic-user-admin-card .nic-user-admin-action:disabled{opacity:.55;cursor:not-allowed}.nic-user-summary>*{display:block}.nic-user-actions{display:flex;flex-wrap:nowrap;gap:4px;align-self:start;margin-top:8px}.nic-user-admin-card .nic-user-icon{display:grid;place-items:center;width:40px;height:44px;padding:0;border:0;border-radius:var(--nic-control-radius,10px);background:transparent;color:var(--nic-green-bg,#075c55)}.nic-user-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.nic-user-admin-card .nic-user-icon[data-action=delete]{color:var(--nic-red-bg,#b42318)}.nic-user-admin-card .nic-user-icon:disabled{opacity:.42;cursor:not-allowed}.nic-user-admin-card>p:first-of-type{overflow-wrap:anywhere;margin:0 0 12px}
 @media(max-width:600px){.nic-user-admin-card>.nic-user-admin-action{width:100%}.nic-user-admin-tools{display:grid;grid-template-columns:1fr}.nic-user-admin-tools>.nic-user-admin-action{width:100%}}@media(max-width:480px){.nic-auth-dialog{padding:20px}.nic-auth-dialog .nic-auth-actions{grid-auto-flow:row;grid-template-columns:1fr}}
 
  .nic-account-menu-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}

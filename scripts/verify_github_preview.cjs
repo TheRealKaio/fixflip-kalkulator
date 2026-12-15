@@ -29,8 +29,16 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.goto('http://localhost/fixflip-kalkulator/admin-benutzerverwaltung/');
    const demo=page.locator('#panel-users');
    await demo.getByText('Max Mustermann',{exact:true}).waitFor();
+   assert.equal(await demo.locator('.nic-user-row summary').count(),0);
+   await demo.getByRole('button',{name:'Bearbeiten · Max Mustermann',exact:true}).click();
+   const editDemo=page.getByRole('dialog',{name:'Benutzer bearbeiten'});
+   await editDemo.getByText(/^Registriert am/).waitFor();
+   await editDemo.getByRole('button',{name:'Abbrechen'}).click();
    const demoTabs=demo.getByRole('navigation',{name:'Benutzerverwaltung'});
    await demoTabs.getByRole('button',{name:'Rollen & Rechte',exact:true}).click();
+   const right=demo.getByRole('checkbox',{name:'Benutzer einsehen'});
+   await right.waitFor();
+   assert.equal(await right.evaluate(box=>getComputedStyle(box).backgroundColor),'rgb(255, 255, 255)');
    await demo.getByRole('combobox',{name:'Mitarbeiter auswählen'}).selectOption('demo-employee');
    await demo.getByText('Grenzwerte für Freischaltungen und Gutscheine',{exact:true}).waitFor();
    await demoTabs.getByRole('button',{name:'Freischaltungen',exact:true}).click();
