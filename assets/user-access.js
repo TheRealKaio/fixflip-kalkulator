@@ -407,7 +407,50 @@ async function mountProductAdministration(pane,route,createOnly=false){
   type.append(element('option',title,{value:id}));
  }
  const label=workspaceField(form,coupons?'Bezeichnung':'Grund der Freischaltung','text',{required:'',maxlength:'100'});
- const product=workspaceField(form,'Leistung','select',{required:''});
+ const product=coupons?workspaceField(form,'Leistung','select',{required:''}):null;
+ const picker=element('details',null,{class:'nic-grant-picker'});
+ const summaryField=element('summary','Leistungen auswählen');
+ const choices=element('div');
+ const selectedProducts=()=>Array.from(choices.querySelectorAll('input:checked'));
+ if(!coupons){
+  picker.replaceChildren(summaryField,choices);
+  form.append(element('span','Leistung'),picker);
+ }
+ function populateProducts(products){
+  if(product){
+   const selected=product.value;
+   product.replaceChildren(...Object.entries(products).map(([id,title])=>element('option',title,{value:id})));
+   if(selected)product.value=selected;
+   return;
+  }
+  const previous=new Set(selectedProducts().map(box=>box.value));
+  choices.replaceChildren();
+  function choice(parent,title,value){
+   const row=element('label',null,{class:'user-access-choice'});
+   const box=element('input',null,{type:'checkbox',value});
+   row.append(box,element('span',title));
+   parent.append(row);
+   return box;
+  }
+  picker.replaceChildren(summaryField);
+  const all=choice(picker,'Alle verfügbaren Leistungen','');
+  picker.append(choices);
+  const boxes=Object.entries(products).map(([id,title])=>{
+   const box=choice(choices,title,id);
+   box.checked=previous.has(id);
+   return box;
+  });
+  function sync(){
+   const selected=selectedProducts();
+   all.checked=boxes.length>0&&selected.length===boxes.length;
+   all.indeterminate=selected.length>0&&!all.checked;
+   summaryField.textContent=all.checked?'Alle Leistungen ('+boxes.length+')':selected.length===1?
+    products[selected[0].value]:selected.length?selected.length+' Leistungen ausgewählt':'Leistungen auswählen';
+  }
+  all.onchange=()=>{for(const box of boxes)box.checked=all.checked;sync();};
+  choices.onchange=sync;
+  sync();
+ }
  const number=(label,max)=>workspaceField(form,label,'number',{min:'1',max:String(max),step:'1'});
  const validity=coupons?number('Einlösbar für Tage ab Erstellung',36500):null;
  const maxUses=coupons?number('Maximale Einlösungen insgesamt',1000000):null;
@@ -430,7 +473,7 @@ async function mountProductAdministration(pane,route,createOnly=false){
   search.parentElement.after(find);
  }
  const days=number(coupons?'Zugangsdauer nach Einlösung in Tagen':'Gültigkeit in Tagen · optional',36500);
- const quantity=number('Nutzungskontingent · optional',1000000);
+ const quantity=number(coupons?'Nutzungskontingent · optional':'Nutzungskontingent je Leistung · optional',1000000);
  const value=coupons?number('Rabatt in Prozent oder Cent',100000000):null;
  function syncType(){
   const discount=type&&type.value!=='access';
@@ -443,9 +486,7 @@ async function mountProductAdministration(pane,route,createOnly=false){
  pane.append(form,status,list);
  async function load(){
   const result=await api(createOnly?'product-catalog':route);
-  const selected=product.value;
-  product.replaceChildren(...Object.entries(result.products).map(([id,title])=>element('option',title,{value:id})));
-  if(selected)product.value=selected;
+  populateProducts(result.products);
   list.replaceChildren();
   for(const row of result.rows??[]){
    const item=element('div',null,{class:'nic-user-row'});
@@ -474,15 +515,23 @@ async function mountProductAdministration(pane,route,createOnly=false){
  }
  const amount=field=>field&&!field.disabled&&field.value!==''?field.valueAsNumber:null;
  workspaceSubmit(form,status,async()=>{
-  const values={action:'create',product:product.value,days:amount(days),quantity:amount(quantity)};
-  if(coupons)Object.assign(values,{kind:type.value,label:label.value,code:code.value,validDays:amount(validity),maxUses:amount(maxUses),value:amount(value)});
+  const values={action:'create',days:amount(days),quantity:amount(quantity)};
+  if(coupons)Object.assign(values,{product:product.value,kind:type.value,label:label.value,code:code.value,validDays:amount(validity),maxUses:amount(maxUses),value:amount(value)});
   else{
-   const summary=[owner.selectedOptions[0]?.textContent,product.selectedOptions[0]?.textContent,days.value?days.value+' Tage':'Unbefristet',quantity.value?quantity.value+' Nutzungen':'Ohne Kontingent'].join(' · ');
+   const selected=selectedProducts();
+   if(!selected.length){picker.open=true;summaryField.focus();throw Error('Bitte mindestens eine Leistung auswählen.');}
+   const names=selected.map(box=>box.parentElement.textContent);
+   const summary=[owner.selectedOptions[0]?.textContent,names.join(', '),days.value?days.value+' Tage':'Unbefristet',quantity.value?quantity.value+' Nutzungen je Leistung':'Ohne Kontingent'].join(' · ');
    if(!confirm(summary))return;
    Object.assign(values,{owner:owner.value,reason:label.value});
+   if(selected.length===1)values.product=selected[0].value;
+   else values.products=selected.map(box=>box.value);
   }
   await api(route,values);
   form.reset();
+  picker.open=false;
+  if(!coupons)choices.onchange?.();
+  summaryField.textContent='Leistungen auswählen';
   syncType();
   status.textContent=coupons?'Gutschein als Entwurf gespeichert.':'Freischaltung gespeichert.';
  },load);
@@ -1017,6 +1066,10 @@ const css=element('style');css.textContent=`
 .nic-user-sections button[aria-pressed=true]{background:var(--nic-green-bg,#075c55);color:var(--nic-green-text,#fff)}
 .nic-user-sections svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @container(max-width:620px){.nic-user-sections button{min-height:48px}.nic-user-sections button span{display:none}}
+.nic-grant-picker{width:100%;min-width:0}
+.nic-grant-picker>summary{cursor:pointer;box-sizing:border-box;width:100%;padding:11px 12px;border:1px solid #cfd8e3;border-radius:var(--nic-control-radius,10px);background:#fbfcfe;font-weight:400;text-align:left;overflow-wrap:anywhere}
+.nic-grant-picker label.user-access-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;margin:0;font-weight:400!important;cursor:pointer}
+.nic-grant-picker .user-access-choice input[type=checkbox]{width:auto;min-height:0;flex:none}
 .nic-user-admin-card section>h4{margin:0 0 12px}.nic-user-admin-card input[type=search]{width:100%;margin-bottom:10px}
 .nic-user-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:start;padding:14px 0;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere}.nic-user-admin-tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.nic-user-admin-card :is(.nic-user-admin-action){appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:46px;padding:11px 18px;border:1px solid var(--nic-green-bg,#075c55);border-radius:var(--nic-control-radius,10px);background:var(--nic-green-bg,#075c55);color:var(--nic-green-text,#fff);font:700 var(--nic-body-font-size,16px)/1.35 var(--nic-body-font-family,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);text-align:center;text-shadow:none;cursor:pointer;white-space:normal;overflow-wrap:anywhere}.nic-user-admin-card .nic-user-admin-action--danger{border-color:var(--nic-red-bg,#b42318);background:var(--nic-red-bg,#b42318);color:var(--nic-red-text,#fff)}.nic-user-admin-card .nic-user-admin-action:hover{filter:brightness(.92)}.nic-user-admin-card .nic-user-admin-action:focus-visible{outline:3px solid var(--nic-green-bg,#075c55);outline-offset:3px}.nic-user-admin-card .nic-user-admin-action--danger:focus-visible{outline-color:var(--nic-red-bg,#b42318)}.nic-user-admin-card .nic-user-admin-action:disabled{opacity:.55;cursor:not-allowed}.nic-user-admin-card .nic-load-more,.nic-auth-dialog .nic-load-more{margin-block-start:16px}.nic-employee-policy-scope{display:grid;gap:8px}.nic-employee-policy{display:grid;justify-items:start;gap:20px;margin-block-start:20px}.nic-employee-policy details{width:100%;min-width:0}.nic-employee-policy .field-grid{grid-template-columns:minmax(0,1fr);margin-block:16px 0}.nic-employee-policy .field-grid>label{display:grid;gap:8px;min-width:0}.nic-user-summary>*{display:block}.nic-user-actions{display:flex;flex-wrap:nowrap;gap:4px;align-self:start;margin-top:8px}.nic-user-admin-card .nic-user-icon{display:grid;place-items:center;width:40px;height:44px;padding:0;border:0;border-radius:var(--nic-control-radius,10px);background:transparent;color:var(--nic-green-bg,#075c55)}.nic-user-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.nic-user-admin-card .nic-user-icon[data-action=delete]{color:var(--nic-red-bg,#b42318)}.nic-user-admin-card .nic-user-icon:disabled{opacity:.42;cursor:not-allowed}.nic-user-admin-card>p:first-of-type{overflow-wrap:anywhere;margin:0 0 12px}
 @media(max-width:600px){.nic-user-admin-card>.nic-user-admin-action{width:100%}.nic-user-admin-tools{display:grid;grid-template-columns:1fr}.nic-user-admin-tools>.nic-user-admin-action{width:100%}}@media(max-width:480px){.nic-auth-dialog{padding:20px}.nic-auth-dialog .nic-auth-actions{grid-auto-flow:row;grid-template-columns:1fr}}
