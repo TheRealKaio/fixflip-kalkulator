@@ -23,7 +23,8 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
         subprocess.run(["php",str(migration),operation,"nic_ci"],check=True)
     env=dict(os.environ,NIC_TEST_WEB=str(temp/"webspace/immocheck-web"))
     with open(temp/"server.log","w+") as log:
-        proc=subprocess.Popen(["php","-S","127.0.0.1:18765",str(ROOT/"tests/mariadb_router.php")],env=env,stdout=log,stderr=log)
+        # The fixture rewrites config.php between requests within one timestamp tick.
+        proc=subprocess.Popen(["php","-d","opcache.enable_cli=0","-S","127.0.0.1:18765",str(ROOT/"tests/mariadb_router.php")],env=env,stdout=log,stderr=log)
         try:
             def call(route,body=None,who=None,query=None,status=200,token=None,csrf=None):
                 params={"r":route,**(query or {})}
