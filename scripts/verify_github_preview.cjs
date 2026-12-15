@@ -26,6 +26,19 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     if(!fs.existsSync(file)){missing.push(u.pathname);return route.fulfill({status:404,body:''});}
     await route.fulfill({body:fs.readFileSync(file),contentType:({'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp'})[path.extname(file)]||'application/octet-stream'});
    });
+   await page.goto('http://localhost/fixflip-kalkulator/admin-benutzerverwaltung/');
+   const demo=page.locator('#panel-users');
+   await demo.getByText('Max Mustermann',{exact:true}).waitFor();
+   const demoTabs=demo.getByRole('navigation',{name:'Benutzerverwaltung'});
+   await demoTabs.getByRole('button',{name:'Rollen & Rechte',exact:true}).click();
+   await demo.getByRole('combobox',{name:'Mitarbeiter auswählen'}).selectOption('demo-employee');
+   await demo.getByText('Grenzwerte für Freischaltungen und Gutscheine',{exact:true}).waitFor();
+   await demoTabs.getByRole('button',{name:'Freischaltungen',exact:true}).click();
+   await demo.getByText(/max@example.test · Nebenkostenabrechnung/).waitFor();
+   await demoTabs.getByRole('button',{name:'Gutscheine',exact:true}).click();
+   await demo.getByText(/BEISPIEL2026/).waitFor();
+   assert.equal(await demo.locator('.nic-user-sections button').count(),4);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
    for(const slug of ['','budget/','eigennutzung/','vermietung/','fix-flip/','finanzierungsrechner/','nebenkostenabrechnung/','preise/','warum-immocheck/','immobilien-abc/','ueber-uns/','kontakt/','anmelden/']){
     await page.goto('http://localhost/fixflip-kalkulator/'+slug,{waitUntil:'networkidle'});
     await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady);
