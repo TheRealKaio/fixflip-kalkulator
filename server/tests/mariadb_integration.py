@@ -42,6 +42,8 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             owner=lambda x:x*32
             query=lambda x:{"owner":owner(x),"namespace":"settlement-state"}
             call("user-data",query=query("a"),status=401)
+            call("users",who="a",status=403)
+            call("user-edit",{"id":owner("a"),"first_name":"Changed","last_name":"Fixture"},"a",status=403)
             letter_key="nic-settlement-letter-format-v1"
             def letter(x):
                 return '<div><strong>Brief '+x+'</strong><img data-letter-logo="logo-'+x+'" data-align="left"></div>'
@@ -159,6 +161,14 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 keys["c"]=admin["csrf"]
                 assert call("me",who="c",token=admin_token)[0]["user"]["role"]=="admin"
                 call("settings",who="c",token=admin_token,status=200)
+                accounts=call("users",who="c",token=admin_token,
+                              query={"q":"Admin Test","role":"admin","status":"active","totp":"1"})[0]["users"]
+                assert [account["id"] for account in accounts]==[owner("c")]
+                assert accounts[0]["totpEnabled"] is True and accounts[0]["recoveryRemaining"]==0
+                assert "recovery_hashes" not in accounts[0]
+                assert call("users",who="c",token=admin_token,query={"q":"%_"})[0]["users"]==[]
+                assert call("users",who="c",token=admin_token,query={"role":"user","totp":"0"})[0]["users"]
+                call("users",who="c",token=admin_token,query={"totp":"unknown"},status=400)
                 journal=marker.with_name("restore-pending.json")
                 journal.write_text("{}")
                 try:
@@ -198,6 +208,11 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 print("PASS: maintenance on/off, invalid state and CSRF, lock contention, leading zero, replay and post-authentication failure")
             finally:marker.unlink(missing_ok=True)
             assert call("maintenance-status")[0]["maintenance"] is False
+            edit_user={"id":owner("e"),"first_name":"Edited","last_name":"Fixture"}
+            call("user-edit",edit_user,"c",token=admin_token,csrf="invalid",status=403)
+            assert call("user-edit",edit_user,"c",token=admin_token)[0]["ok"]
+            edited=call("users",who="c",token=admin_token,query={"q":"Edited Fixture"})[0]["users"]
+            assert [(account["id"],account["role"]) for account in edited]==[(owner("e"),"user")]
             call("system-backup",{"action":"restore","passphrase":"synthetic password fixture","confirm":"RESTORE EMPTY DATABASE"},"b",status=403)
             print(fixture("backup-current"))
             print(fixture("backup-v2"))

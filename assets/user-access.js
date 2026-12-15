@@ -443,11 +443,153 @@ function mountUsers(){
  const who=element('p','Angemeldet als '+user.first_name+' '+user.last_name+' ('+user.email+')');card.append(who);
  const out=element('button','Abmelden',{type:'button',class:'nic-user-admin-action'});out.addEventListener('click',async()=>{try{await logout();}catch(e){message(e.message);}});
  const search=element('input',null,{type:'search',placeholder:'Name oder E-Mail filtern','aria-label':'Benutzer filtern'}),list=element('div'),status=element('p',null,{role:'status'}),more=element('button','Weitere Benutzer laden',{type:'button',class:'nic-user-admin-action'});const userTools=element('div',null,{class:'nic-user-admin-tools'});userTools.append(out);card.append(userTools);card.append(search,status,list,more);panel.append(card);
- let page=0,rows=[];
- function render(){list.replaceChildren();const q=search.value.trim().toLowerCase();for(const row of rows){if(![row.first_name,row.last_name,row.email].join(' ').toLowerCase().includes(q))continue;const item=element('div',null,{class:'nic-user-row'});item.append(element('strong',row.first_name+' '+row.last_name),element('p',row.email+' · '+(row.role==='admin'?'Administrator':'Benutzer')+' · '+(row.status==='blocked'?'Gesperrt':row.verified_at?'Aktiv':'E-Mail noch nicht bestätigt')));item.append(element('p',row.totpEnabled?'2FA aktiv · '+row.recoveryRemaining+' Wiederherstellungscodes':'2FA nicht aktiv'));const actions=element('div',null,{class:'nic-user-actions'});
- for(const [action,title]of [[row.status==='blocked'?'unblock':'block',row.status==='blocked'?'Freigeben':'Sperren'],['delete','Löschen']]){const button=element('button',title,{type:'button',class:'nic-user-admin-action'+(action==='delete'?' nic-user-admin-action--danger':'')});button.disabled=row.id===user.id;button.addEventListener('click',async()=>{if(!confirm(row.email+' wirklich '+title.toLowerCase()+'?'+(action==='delete'?' Das Konto und seine Sitzungen werden endgültig gelöscht.':'')))return;button.disabled=true;try{await api('user-action',{id:row.id,action});page=0;rows=[];await load();}catch(error){status.textContent=error.message;button.disabled=false;}});actions.append(button);}if(row.totpEnabled&&row.role!=='admin'&&row.id!==user.id){const reset=element('button','2FA zurücksetzen',{type:'button',class:'nic-user-admin-action nic-user-admin-action--danger'});reset.addEventListener('click',async()=>{if(!confirm('Identität unabhängig von der E-Mail-Adresse geprüft? Alle Sitzungen und Wiederherstellungscodes werden ungültig. Kontodaten bleiben erhalten.'))return;reset.disabled=true;try{const secondFactor=await sensitiveFactor();if(!secondFactor)throw Error('Eigene 2FA erforderlich.');await api('totp-admin-reset',{id:row.id,identityVerified:true,secondFactor});page=0;rows=[];await load();}catch(error){status.textContent=error.message;reset.disabled=false;}});actions.append(reset);}item.append(actions);list.append(item);}}
- async function load(){more.disabled=true;try{const data=await api('users',undefined,'page='+page);rows.push(...data.users);page++;more.hidden=!data.more;status.textContent=rows.length+' Benutzer geladen.';render();}catch(error){status.textContent=error.message;}finally{more.disabled=false;}}
- search.addEventListener('input',render);more.addEventListener('click',load);load();
+ const filters=element('div',null,{class:'nic-user-admin-tools admin-field'});
+ const filterFields=[
+  ['role','Benutzerrolle',[['','Alle Rollen'],['admin','Administrator'],['user','Benutzer']]],
+  ['status','Kontostatus',[['','Alle Kontostatus'],['active','Aktiv'],['unverified','E-Mail unbestätigt'],['blocked','Gesperrt']]],
+  ['totp','2FA-Status',[['','Alle 2FA-Status'],['1','2FA aktiv'],['0','2FA nicht aktiv']]],
+ ].map(([name,label,options])=>{
+  const field=element('select',null,{name,'aria-label':label});
+  for(const [value,title] of options)field.append(element('option',title,{value}));
+  filters.append(field);
+  return field;
+ });
+ search.after(filters);
+ search.maxLength=250;
+ let page=0,rows=[],generation=0,searchTimer;
+ const userIcons={
+  edit:'m16 3 5 5M4 20l4-1 13-13a2 2 0 0 0-4-4L4 15z',
+  block:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2',
+  unblock:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0M12 15v2',
+  delete:'M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6M14 10v6',
+ };
+ function iconAction(action,label,row){
+  const title=label+' · '+row.first_name+' '+row.last_name;
+  const button=element('button',null,{type:'button',class:'nic-user-icon','data-action':action,'aria-label':title,title});
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('aria-hidden','true');
+  const path=document.createElementNS(svg.namespaceURI,'path');
+  path.setAttribute('d',userIcons[action]);
+  svg.append(path);
+  button.append(svg);
+  return button;
+ }
+ function editUser(row){
+  const dialog=element('dialog',null,{class:'nic-auth-dialog','aria-label':'Benutzer bearbeiten'});
+  const form=element('form');
+  const fields=[['first_name','Vorname'],['last_name','Nachname']].map(([key,title])=>{
+   const label=element('label',title);
+   const input=element('input',null,{name:key,required:'',maxlength:'100'});
+   input.value=row[key];
+   label.append(input);
+   return label;
+  });
+  const result=element('p',null,{role:'status'});
+  const cancel=element('button','Abbrechen',{type:'button'});
+  const save=element('button','Speichern',{type:'submit'});
+  const actions=element('div',null,{class:'nic-auth-actions'});
+  actions.append(cancel,save);
+  form.append(element('h2','Benutzer bearbeiten'),element('p',row.email),...fields,result,actions);
+  cancel.onclick=()=>dialog.close();
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();
+   save.disabled=true;
+   try{
+    await api('user-edit',{id:row.id,...Object.fromEntries(new FormData(form))});
+    dialog.close();
+    await resetList();
+   }catch(error){result.textContent=error.message;save.disabled=false;}
+  });
+  dialog.append(form);
+  document.body.append(dialog);
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  dialog.showModal();
+ }
+ function render(){
+  list.replaceChildren();
+  for(const row of rows){
+   const item=element('div',null,{class:'nic-user-row'});
+   const details=element('details');
+   const summary=element('summary');
+   const accountStatus=row.status==='blocked'?'Gesperrt':row.verified_at?'Aktiv':'E-Mail noch nicht bestätigt';
+   summary.append(element('strong',row.first_name+' '+row.last_name),element('span',row.email),
+    element('small',[row.role==='admin'?'Administrator':'Benutzer',accountStatus,row.totpEnabled?'2FA aktiv':'2FA nicht aktiv'].join(' · ')));
+   details.append(summary);
+   if(row.created_at){
+    const registered=new Date(row.created_at.replace(' ','T')+'Z');
+    if(Number.isFinite(registered.getTime()))details.append(element('p','Registriert am '+new Intl.DateTimeFormat('de-DE',{dateStyle:'medium',timeZone:'Europe/Berlin'}).format(registered)));
+   }
+   if(row.totpEnabled)details.append(element('p',row.recoveryRemaining+' Wiederherstellungscodes'));
+   const actions=element('div',null,{class:'nic-user-actions',role:'group','aria-label':'Benutzeraktionen'});
+   const edit=iconAction('edit','Bearbeiten',row);
+   edit.onclick=()=>editUser(row);
+   actions.append(edit);
+   const blocked=row.status==='blocked';
+   for(const [action,title] of [[blocked?'unblock':'block',blocked?'Entsperren':'Sperren'],['delete','Löschen']]){
+    const button=iconAction(action,title,row);
+    button.disabled=row.id===user.id;
+    button.addEventListener('click',async()=>{
+     if(!confirm(row.email+' wirklich '+title.toLowerCase()+'?'+(action==='delete'?' Das Konto und seine Sitzungen werden endgültig gelöscht.':'')))return;
+     button.disabled=true;
+     try{await api('user-action',{id:row.id,action});await resetList();}
+     catch(error){status.textContent=error.message;button.disabled=false;}
+    });
+    actions.append(button);
+   }
+   if(row.totpEnabled&&row.role!=='admin'&&row.id!==user.id){
+    const reset=element('button','2FA zurücksetzen',{type:'button',class:'nic-user-admin-action nic-user-admin-action--danger'});
+    reset.addEventListener('click',async()=>{
+     if(!confirm('Identität unabhängig von der E-Mail-Adresse geprüft? Alle Sitzungen und Wiederherstellungscodes werden ungültig. Kontodaten bleiben erhalten.'))return;
+     reset.disabled=true;
+     try{
+      const secondFactor=await sensitiveFactor();
+      if(!secondFactor)throw Error('Eigene 2FA erforderlich.');
+      await api('totp-admin-reset',{id:row.id,identityVerified:true,secondFactor});
+      await resetList();
+     }catch(error){status.textContent=error.message;reset.disabled=false;}
+    });
+    details.append(reset);
+   }
+   item.append(details,actions);
+   list.append(item);
+  }
+ }
+ async function load(){
+  const request=generation;
+  const query=new URLSearchParams({page,q:search.value.trim()});
+  for(const field of filterFields)query.set(field.name,field.value);
+  more.disabled=true;
+  try{
+   const data=await api('users',undefined,query.toString());
+   if(request!==generation)return;
+   rows.push(...data.users);
+   page++;
+   more.hidden=!data.more;
+   status.textContent=rows.length?rows.length+' Benutzer geladen.':'Keine passenden Benutzer gefunden.';
+   render();
+  }catch(error){if(request===generation)status.textContent=error.message;}
+  finally{if(request===generation)more.disabled=false;}
+ }
+ function resetList(){
+  clearTimeout(searchTimer);
+  generation++;
+  page=0;
+  rows=[];
+  list.replaceChildren();
+  more.hidden=true;
+  status.textContent='Benutzer werden geladen …';
+  return load();
+ }
+ search.addEventListener('input',()=>{
+  clearTimeout(searchTimer);
+  generation++;
+  more.disabled=true;
+  searchTimer=setTimeout(resetList,250);
+ });
+ for(const field of filterFields)field.addEventListener('change',resetList);
+ more.addEventListener('click',load);
+ resetList();
 }
 // The page's initial /me response already establishes the active account.
 // Rechecking on each click can turn a valid in-memory login into a false login prompt.
@@ -507,8 +649,8 @@ const css=element('style');css.textContent=`
 .nic-auth-dialog :is(button,a.nic-auth-button):hover{filter:brightness(.92)}
 .nic-auth-dialog :is(button,a.nic-auth-button):focus-visible{outline:2px solid currentColor;outline-offset:-5px}
 .nic-auth-dialog button:disabled{opacity:.65;cursor:wait}
-.nic-user-row{padding:14px 0;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere}.nic-user-admin-tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.nic-user-admin-card :is(.nic-user-admin-action){appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:46px;padding:11px 18px;border:1px solid var(--nic-green-bg,#075c55);border-radius:var(--nic-control-radius,10px);background:var(--nic-green-bg,#075c55);color:var(--nic-green-text,#fff);font:700 var(--nic-body-font-size,16px)/1.35 var(--nic-body-font-family,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);text-align:center;text-shadow:none;cursor:pointer;white-space:normal;overflow-wrap:anywhere}.nic-user-admin-card .nic-user-admin-action--danger{border-color:var(--nic-red-bg,#b42318);background:var(--nic-red-bg,#b42318);color:var(--nic-red-text,#fff)}.nic-user-admin-card .nic-user-admin-action:hover{filter:brightness(.92)}.nic-user-admin-card .nic-user-admin-action:focus-visible{outline:3px solid var(--nic-green-bg,#075c55);outline-offset:3px}.nic-user-admin-card .nic-user-admin-action--danger:focus-visible{outline-color:var(--nic-red-bg,#b42318)}.nic-user-admin-card .nic-user-admin-action:disabled{opacity:.55;cursor:not-allowed}.nic-user-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.nic-user-admin-card>p:first-of-type{overflow-wrap:anywhere;margin:0 0 12px}
-@media(max-width:600px){.nic-user-admin-card>.nic-user-admin-action{width:100%}.nic-user-admin-tools{display:grid;grid-template-columns:1fr}.nic-user-admin-tools>.nic-user-admin-action{width:100%}.nic-user-actions>*{flex:1 1 132px}}@media(max-width:480px){.nic-auth-dialog{padding:20px}.nic-auth-dialog .nic-auth-actions{grid-auto-flow:row;grid-template-columns:1fr}}
+.nic-user-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:start;padding:14px 0;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere}.nic-user-admin-tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.nic-user-admin-card :is(.nic-user-admin-action){appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:46px;padding:11px 18px;border:1px solid var(--nic-green-bg,#075c55);border-radius:var(--nic-control-radius,10px);background:var(--nic-green-bg,#075c55);color:var(--nic-green-text,#fff);font:700 var(--nic-body-font-size,16px)/1.35 var(--nic-body-font-family,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);text-align:center;text-shadow:none;cursor:pointer;white-space:normal;overflow-wrap:anywhere}.nic-user-admin-card .nic-user-admin-action--danger{border-color:var(--nic-red-bg,#b42318);background:var(--nic-red-bg,#b42318);color:var(--nic-red-text,#fff)}.nic-user-admin-card .nic-user-admin-action:hover{filter:brightness(.92)}.nic-user-admin-card .nic-user-admin-action:focus-visible{outline:3px solid var(--nic-green-bg,#075c55);outline-offset:3px}.nic-user-admin-card .nic-user-admin-action--danger:focus-visible{outline-color:var(--nic-red-bg,#b42318)}.nic-user-admin-card .nic-user-admin-action:disabled{opacity:.55;cursor:not-allowed}.nic-user-row summary{cursor:pointer;position:relative;padding-inline-end:18px;list-style:none}.nic-user-row summary::-webkit-details-marker{display:none}.nic-user-row summary>*{display:block}.nic-user-row summary::after{content:"";position:absolute;inset-inline-end:3px;top:50%;width:7px;height:7px;border:solid var(--nic-green-bg,#075c55);border-width:0 2px 2px 0;transform:rotate(45deg)}.nic-user-row details[open] summary::after{transform:rotate(225deg)}.nic-user-actions{display:flex;flex-wrap:nowrap;gap:4px;align-self:start;margin-top:8px}.nic-user-admin-card .nic-user-icon{display:grid;place-items:center;width:40px;height:44px;padding:0;border:0;border-radius:var(--nic-control-radius,10px);background:transparent;color:var(--nic-green-bg,#075c55)}.nic-user-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.nic-user-admin-card .nic-user-icon[data-action=delete]{color:var(--nic-red-bg,#b42318)}.nic-user-admin-card .nic-user-icon:disabled{opacity:.42;cursor:not-allowed}.nic-user-admin-card>p:first-of-type{overflow-wrap:anywhere;margin:0 0 12px}
+@media(max-width:600px){.nic-user-admin-card>.nic-user-admin-action{width:100%}.nic-user-admin-tools{display:grid;grid-template-columns:1fr}.nic-user-admin-tools>.nic-user-admin-action{width:100%}}@media(max-width:480px){.nic-auth-dialog{padding:20px}.nic-auth-dialog .nic-auth-actions{grid-auto-flow:row;grid-template-columns:1fr}}
 
  .nic-account-menu-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
  /* Account and authentication surfaces follow central Admin > Layout tokens. */

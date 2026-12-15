@@ -1720,9 +1720,57 @@ function nic_run(): void {
         nic_audit($db,$admin['id'],'settings');$db->commit();nic_reply(['ok'=>true,'revision'=>$revision+1,'settings'=>$s]);
     }
     if ($route==='users' && $method==='GET') {
-        $page=max(0,min(100000,(int)($_GET['page']??0)));$offset=$page*50;
-        $users=nic_query($db,'SELECT id,email,first_name,last_name,role,status,verified_at,created_at FROM nic_users ORDER BY created_at,id LIMIT 51 OFFSET '.$offset)->fetchAll(PDO::FETCH_ASSOC);
-        nic_totp_table($db);$more=count($users)>50;$users=array_slice($users,0,50);foreach($users as &$record){$factor=nic_query($db,'SELECT enabled,recovery_hashes FROM nic_totp WHERE user_id=?',[$record['id']])->fetch(PDO::FETCH_ASSOC);$record['totpEnabled']=(bool)($factor['enabled']??false);$record['recoveryRemaining']=$record['totpEnabled']?count(json_decode($factor['recovery_hashes'],true)):0;}unset($record);nic_reply(['users'=>$users,'more'=>$more]);
+        $page = max(0, min(100000, (int)($_GET['page'] ?? 0)));
+        $offset = $page * 50;
+        nic_totp_table($db);
+        $where = [];
+        $params = [];
+        foreach (['q', 'role', 'status', 'totp'] as $filter) {
+            if (isset($_GET[$filter]) && !is_string($_GET[$filter])) nic_fail('Ungültiger Benutzerfilter.');
+        }
+        $search = trim($_GET['q'] ?? '');
+        if ($search !== '') {
+            if (strlen($search) > 1024) nic_fail('Der Suchbegriff ist zu lang.');
+            $where[] = "CONCAT_WS(' ', u.first_name, u.last_name, u.email) LIKE ? ESCAPE '!'";
+            $params[] = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+        }
+        $role = $_GET['role'] ?? '';
+        if ($role !== '') {
+            if (!in_array($role, ['admin', 'user'], true)) nic_fail('Ungültige Benutzerrolle.');
+            $where[] = 'u.role = ?';
+            $params[] = $role;
+        }
+        $status = $_GET['status'] ?? '';
+        $statuses = [
+            'active' => "u.status = 'active' AND u.verified_at IS NOT NULL",
+            'unverified' => "u.status = 'active' AND u.verified_at IS NULL",
+            'blocked' => "u.status = 'blocked'",
+        ];
+        if ($status !== '') {
+            if (!isset($statuses[$status])) nic_fail('Ungültiger Kontostatus.');
+            $where[] = $statuses[$status];
+        }
+        $totp = $_GET['totp'] ?? '';
+        if ($totp !== '') {
+            if (!in_array($totp, ['0', '1'], true)) nic_fail('Ungültiger 2FA-Status.');
+            $where[] = 'COALESCE(t.enabled, 0) = ?';
+            $params[] = $totp;
+        }
+        $predicate = $where ? ' WHERE ' . implode(' AND ', $where) : '';
+        $users = nic_query($db, 'SELECT u.id,u.email,u.first_name,u.last_name,u.role,u.status,u.verified_at,u.created_at,
+            COALESCE(t.enabled,0) AS totpEnabled,t.recovery_hashes
+            FROM nic_users u LEFT JOIN nic_totp t ON t.user_id=u.id' . $predicate .
+            ' ORDER BY u.created_at,u.id LIMIT 51 OFFSET ' . $offset, $params)->fetchAll(PDO::FETCH_ASSOC);
+        $more = count($users) > 50;
+        $users = array_slice($users, 0, 50);
+        foreach ($users as &$record) {
+            $record['totpEnabled'] = (bool)$record['totpEnabled'];
+            $codes = $record['totpEnabled'] ? json_decode($record['recovery_hashes'], true) : null;
+            $record['recoveryRemaining'] = is_array($codes) ? count($codes) : 0;
+            unset($record['recovery_hashes']);
+        }
+        unset($record);
+        nic_reply(['users' => $users, 'more' => $more]);
     }
     if ($route==='users-import' && $method==='POST') {
         $rows=$input['users']??null;
@@ -1748,6 +1796,29 @@ function nic_run(): void {
             nic_audit($db,$admin['id'],'users-import');$db->commit();
         }catch(Throwable $error){if($db->inTransaction())$db->rollBack();throw $error;}
         nic_reply(['ok'=>true,'created'=>$created,'updated'=>$updated]);
+    }
+    if ($route==='user-edit' && $method==='POST') {
+        $target = $input['id'] ?? null;
+        if (!is_string($target) || !preg_match('/^[a-f0-9]{32}$/D', $target)) nic_fail('Ungültiger Benutzer.');
+        $first = nic_name($input['first_name'] ?? null);
+        $last = nic_name($input['last_name'] ?? null);
+        $db->beginTransaction();
+        try {
+            $record = nic_query($db, 'SELECT first_name,last_name FROM nic_users WHERE id=? FOR UPDATE', [$target])->fetch(PDO::FETCH_ASSOC);
+            if (!$record) {
+                $db->rollBack();
+                nic_fail('Benutzer nicht gefunden.',404);
+            }
+            if ($record['first_name'] !== $first || $record['last_name'] !== $last) {
+                nic_query($db, 'UPDATE nic_users SET first_name=?,last_name=? WHERE id=?', [$first,$last,$target]);
+                nic_audit($db,$admin['id'],'user-edit',$target);
+            }
+            $db->commit();
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $error;
+        }
+        nic_reply(['ok'=>true]);
     }
     if ($route==='user-action' && $method==='POST') {
         $target=$input['id']??'';$action=$input['action']??'';
