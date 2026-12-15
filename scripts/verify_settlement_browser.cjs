@@ -418,6 +418,9 @@ await archiveFilterToggle.click();
 await page.setViewportSize(originalSize);
 assert.equal(await archiveYear.isVisible(),true);
 assert.equal(await archiveFilterToggle.isVisible(),false);
+const historicalCheck=savedSettlements.getByRole('button',{name:'Als versendet markieren',exact:true});
+await historicalCheck.click();
+await savedSettlements.getByRole('button',{name:'Versandmarkierung zurücknehmen'}).click();
 await savedSettlements.getByRole('button',{name:/Anna Test · Nicht versendet/}).click();
 await page.getByText('Archivierte Vorschau Anna Test',{exact:true}).waitFor({state:'visible'});
 await page.getByRole('button',{name:'Schließen',exact:true}).filter({visible:true}).click();
@@ -444,6 +447,7 @@ assert.deepEqual(automaticArchive.filter(record => record.report && record.lease
   correction.setDefaultTimeout(5000);
   await correction.route('http://localhost/**',serveSettlement);
   const draft=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+  draft.leases.find(l=>l.id==='a').periods[0].operatingCosts='75';
   draft.units.find(u=>u.id==='u').area='63,50';
   draft.objects.find(o=>o.id==='o').fields.propertyCity='Teststadt';
   await correction.addInitScript(({draft,archive})=>{
@@ -462,15 +466,55 @@ assert.deepEqual(automaticArchive.filter(record => record.report && record.lease
   assert.equal(await area.inputValue(),'63,50');
   assert.equal(await area.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 244, 194)');
   assert.equal(await correction.locator('#objectCity.archive-changed').inputValue(),'Teststadt');
-  assert.equal(await correction.locator('.archive-changed').count(),2);
+  assert.equal(await correction.locator('.billing-master-group .archive-changed').count(),3);
+  assert.equal(await correction.locator('#billingTenancySummary.archive-changed').count(),1);
+  assert.equal(await correction.locator('.review-share.archive-changed').count(),2);
   assert.match(await correction.evaluate(()=>window.lastNotice),/Stammdaten/);
   await correction.locator('#objectCity').fill('Neuer Ort');
   await correction.locator('.billing-master-group').filter({has:area}).locator('summary').click();
-  await correction.locator('.billing-master-group').filter({has:area}).locator('.archive-check').click();
+  await correction.locator('.billing-master-group').filter({has:area}).locator('.archive-check').first().click();
+  await correction.locator('#billingTenancySummary + .archive-check').click();
   assert.equal(await area.count(),0);
-  assert.equal(await correction.locator('.archive-changed,.archive-check').count(),0);
+  assert.equal(await correction.locator('.billing-master-group').locator('.archive-changed,.archive-check').count(),0);
   assert.equal(await correction.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).objects.find(o=>o.id==='o').fields.propertyCity),'Teststadt');
+  await correction.locator('.wizard-step').nth(3).click();
+  await correction.locator('.distribution-payment-editor input.archive-changed').waitFor();
+  assert.match(await correction.locator('.distribution-payment-editor input.archive-changed').getAttribute('aria-label'),/Anna Test/);
  }finally{await correction.close();}
+}
+{
+ const taxPage=await browser.newPage();
+ try{
+  taxPage.setDefaultTimeout(5000);
+  await taxPage.route('http://localhost/**',serveSettlement);
+  const draft=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+  draft.units.find(u=>u.id==='u').annualPropertyTax='170,00';
+  const record=structuredClone(automaticArchive.find(r=>r.leaseId==='a'));
+  const data=record.editData;
+  const snapshot=JSON.parse(data.master);
+  snapshot[1].annualPropertyTax='120,00';
+  data.master=JSON.stringify(snapshot);
+  data.rows.push(['umlagefaehig',['Grundsteuer','Direktzuordnung','120,00','1','1','120,00'],[],{taxSource:'120,00'}]);
+  await taxPage.addInitScript(({draft,record})=>{
+   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify(draft));
+   localStorage.setItem('nic-settlement-archive-v1',JSON.stringify([record]));
+   window.NICNotice=message=>{window.lastNotice=message;};
+  },{draft,record});
+  await taxPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+  await taxPage.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
+  const list=taxPage.locator('#settlementArchive');
+  await list.getByLabel('Jahr',{exact:true}).selectOption('2024');
+  taxPage.once('dialog',d=>d.accept());
+  await list.getByRole('button',{name:'Abrechnung korrigieren'}).click();
+  const amount=taxPage.locator('.review-money.archive-changed');
+  await amount.waitFor();
+  assert.equal(await amount.inputValue(),'120,00');
+  assert.equal(await amount.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 244, 194)');
+  assert.match(await taxPage.evaluate(()=>window.lastNotice),/Stammdaten/);
+  await amount.fill('170,00');
+  assert.equal(await amount.count(),0);
+  assert.equal(await taxPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).units.find(u=>u.id==='u').annualPropertyTax),'170,00');
+ }finally{await taxPage.close();}
 }
 for(const [width,height] of [[1440,900],[820,1180],[1180,820],[390,844],[932,430]]){
  await page.setViewportSize({width,height});
