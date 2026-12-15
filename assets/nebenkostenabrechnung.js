@@ -924,7 +924,7 @@ Mit freundlichen Grüßen
     root.querySelector('#positionReviewStatus').after(positionOverview);
     let onlyFlagged=false;
     function positionHasData(row){return valuesOf(row).slice(2,6).some(v=>v.trim());}
-    function positionFlagged(row){return positionHasData(row)&&(!!row.querySelector('[aria-invalid="true"]')||!validAllocatedPosition(row)||!resolvedAllocationKey(row));}
+    function positionFlagged(row){return !!row.querySelector('.archive-changed')||positionHasData(row)&&(!!row.querySelector('[aria-invalid="true"]')||!validAllocatedPosition(row)||!resolvedAllocationKey(row));}
     function updatePositionOverview(){const rows=reviewRows(),flags=rows.filter(positionFlagged);positionCount.textContent=rows.filter(positionHasData).length+' erfasste Positionen · '+flags.length+' zur Prüfung';allPositions.classList.toggle('settlement-highlight',!onlyFlagged);flaggedPositions.classList.toggle('settlement-highlight',onlyFlagged);allPositions.setAttribute('aria-pressed',String(!onlyFlagged));flaggedPositions.setAttribute('aria-pressed',String(onlyFlagged));for(const row of rows)row.classList.toggle('assistant-filtered',onlyFlagged&&!positionFlagged(row));}
     function setPositionFilter(value){onlyFlagged=value;const body=byId('positionTemplateBody');if(value){for(const section of standardSections){const expanded=reviewRows().some(row=>row.dataset.category===section.id&&positionFlagged(row));body.classList.toggle('collapsed-'+section.id,!expanded);body.querySelector('[data-toggle-position-section="'+section.id+'"]')?.setAttribute('aria-expanded',String(expanded));}}else{setPositionSectionExpanded(standardSections[0].id,true);}updatePositionOverview();}
     detailsPanel.addEventListener('input',()=>queueMicrotask(()=>renderMasterOverview()));detailsPanel.addEventListener('change',()=>queueMicrotask(()=>renderMasterOverview()));
@@ -986,7 +986,7 @@ Mit freundlichen Grüßen
        if(!saveDraft(status,'')){setWizardStep(1);return;}
       }
       if(!syncUnitPropertyTax(false))return;
-      refreshPositionAllocations();updatePositionOverview();
+      refreshPositionAllocations();updatePositionOverview();focusArchiveReview();
      }
      if(activeWizardStep===3){refreshPositionAllocations();renderTimeDistribution();}
      if (moveFocus) {
@@ -4186,7 +4186,7 @@ Mit freundlichen Grüßen
      return true;
     }
     async function toggleArchivedManualDelivery(record,redraw){
-     if(!record.report||record.editing||settlementSending.has(record.id))return;
+     if(!record.id||record.editing||settlementSending.has(record.id))return;
      const undo=record.sentBy==='user'&&!!record.sentAt;
      if(record.sentAt&&!undo)return;
      settlementSending.add(record.id);
@@ -4385,7 +4385,13 @@ ${form.elements.fromName.value}`;
      const saved=JSON.parse(settlementStorage.getItem(storageKey)||'{}');
      const leases=savedLeases.filter(lease=>lease.unitId===unit.id);
      const keys=leases.map(settlementPaymentKey);
+     const rows=reviewRows(),relevant=timeRelevantRows();
+     const distribution=yearlyPositions(billingTimeline()||[]);
      return {fields:Object.fromEntries(draftFields.filter(field=>field.closest('#abrechnung')).map(field=>[field.id,field.value])),
+      contactSnapshot:archiveContacts(savedObjects.find(o=>o.id===unit.objectId),leases),
+      resolvedKeys:rows.map(resolvedAllocationKey),
+      timeMethods:rows.map(row=>timeRow(row,null).method),
+      distributions:rows.map(row=>distribution[relevant.indexOf(row)]?.shares??null),
       rows:saved.rows,references:saved.references,ocrVerification:saved.ocrImportAudit?.verification||null,manualTemplatePrepared,
       payments:Object.fromEntries(keys.filter(key=>Object.hasOwn(settlementPayments,key)).map(key=>[key,settlementPayments[key]])),
       master:JSON.stringify([savedObjects.find(o=>o.id===unit.objectId),unit,leases])};
@@ -4417,6 +4423,7 @@ ${form.elements.fromName.value}`;
      }
      for(const field of flagged)if(positionFields.includes(field))flagReviewField(row.querySelector('.review-'+field));
      if(isDirectImported(row))applyPositionAllocation(row);
+     return row;
     }
     function archiveMasterChanges(data,object,unit,leases){
      let snapshot;
@@ -4455,42 +4462,135 @@ ${form.elements.fromName.value}`;
      return changes;
     }
     const archiveReviews=new Map();
+    // Keep only the contact fields actually used by this billing period.
+    function archiveContacts(object,leases,ownerId=byId('billingLandlord').value){
+     const read=(id,end)=>id==null||id===''?null:contacts[Number(id)]?.slice(1,end).map(v=>String(v??'').trim())||null;
+     return {
+      owner:read(ownerId,12),
+      manager:read(object?.fields.objectManager,8),
+      tenants:leases.filter(leaseIntersectsBillingPeriod).map(l=>({id:l.id,fields:read(l.tenantId,8)}))
+     };
+    }
+    function compareArchiveContacts(data,object,leases,changes){
+     const old=data.contactSnapshot;
+     if(!old)return;
+     const now=archiveContacts(object,leases,changes.get('billingObjectLandlord')??data.fields.billingLandlord??'');
+     function compare(before,after,prefix,fallback){
+      if(!before||!after){if(before!==after)changes.set(fallback,null);return;}
+      before.forEach((value,i)=>{
+       if(value!==after[i])changes.set(prefix?prefix+'Field'+(i+1):fallback,null);
+      });
+     }
+     compare(old.owner,now.owner,'billingLandlord','billingLandlord');
+     compare(old.manager,now.manager,null,'billingObjectManager');
+     const first=leases.filter(leaseIntersectsBillingPeriod).sort((a,b)=>a.start.localeCompare(b.start))[0];
+     for(const tenant of now.tenants){
+      const previous=old.tenants?.find(t=>t.id===tenant.id);
+      if(previous)compare(previous.fields,tenant.fields,first?.id===tenant.id?'tenantContact':null,'billingTenancySummary');
+     }
+    }
+    const archivePaymentChecks=new Set();
+    function flagArchiveInput(target,input=target,onReview=()=>{}){
+     if(archiveReviews.has(target))return;
+     const group=target.closest('.billing-master-group');
+     group?.classList.add('archive-review-pending');
+     target.classList.add('archive-changed');
+     const clear=()=>{
+      target.classList.remove('archive-changed');
+      target.removeEventListener('input',confirm);
+      input.removeEventListener('change',confirm);
+      check.remove();
+      archiveReviews.delete(target);
+      if(!group?.querySelector('.archive-changed'))group?.classList.remove('archive-review-pending');
+     };
+     const confirm=()=>{clear();onReview();updatePositionOverview();};
+     const check=action('Prüfen',()=>{confirm();focusArchiveReview();});
+     check.className='contact-edit archive-check';
+     check.title='Angabe als geprüft markieren';
+     const slot=target.closest('.review-position-row td')?.querySelector('.review-confirmation-slot');
+     if(slot){
+      slot.append(check);
+      slot.closest('td').querySelector('.confirm-review-field')?.addEventListener('click',()=>{
+       if(!target.hasAttribute('aria-invalid'))confirm();
+      },{once:true});
+     }
+     else (target.closest('.billing-master-picker,.input-with-unit,.distribution-amount-field')||target).after(check);
+     target.addEventListener('input',confirm);
+     input.addEventListener('change',confirm);
+     archiveReviews.set(target,clear);
+    }
+    function reviewArchiveCalculations(data,unit,rows){
+     const [oldObject,oldUnit,oldLeases]=JSON.parse(data.master);
+     const tax=formatAnnualPropertyTax(unit.annualPropertyTax);
+     const taxChanged=formatAnnualPropertyTax(oldUnit.annualPropertyTax)!==tax;
+     const timeline=billingTimeline()||[];
+     const allocations=timeline.length?yearlyPositions(timeline):[];
+     const relevant=timeRelevantRows();
+     for(const segment of timeline){
+      if(!segment.lease)continue;
+      const lease=segment.lease,old=oldLeases.find(l=>l.id===lease.id);
+      const oldStart=old&&Math.max(dateDay(old.start),dateDay(data.fields.wizardFrom));
+      const oldEnd=old&&Math.min(dateDay(old.end||data.fields.wizardTo),dateDay(data.fields.wizardTo));
+      if(!old||old.tenantId!==lease.tenantId||oldStart!==segment.start||oldEnd!==segment.end||
+         scheduledAdvanceCents(old,oldStart,oldEnd)!==scheduledAdvanceCents(lease,segment.start,segment.end)){
+       archivePaymentChecks.add(settlementPaymentKey(lease));
+      }
+     }
+     let hasTax=false;
+     rows.forEach((row,i)=>{
+      const [block,values]=data.rows[i];
+      const name=normalizedLabel(values[0]),current=valuesOf(row);
+      const flag=field=>flagArchiveInput(row.querySelector('.review-'+field));
+      if(/^grundsteuerb?$/.test(name)){
+       hasTax=true;
+       if(taxChanged)flag(values[2]||!values[5]?'money':'result');
+      }
+      if(!positionHasData(row)&&!values.slice(2).some(Boolean))return;
+      const mapKey=block+'|'+name;
+      const previousKey=data.resolvedKeys?.[i]??oldObject.allocationMapping?.[mapKey]??defaultObjectKeys.get(mapKey)??'';
+      if(values[1]==='Objektvorgabe'&&previousKey!==resolvedAllocationKey(row))flag('key');
+      for(const index of [2,3,4,5]){
+       if(current[index]!==values[index]&&(!current[index]||!values[index]||parseGermanNumber(current[index])!==parseGermanNumber(values[index])))flag(positionFields[index]);
+      }
+      const previousMethod=data.timeMethods?.[i]??oldObject.timeMapping?.[mapKey];
+      if(previousMethod&&!row.dataset.timeMethod&&previousMethod!==timeRow(row,null).method)flag('key');
+      const previous=data.distributions?.[i];
+      if(previous&&JSON.stringify(previous)!==JSON.stringify(allocations[relevant.indexOf(row)]?.shares))flag('result');
+     });
+     if(taxChanged&&tax&&!hasTax){
+      const row=insertPosition('umlagefaehig','Grundsteuer');
+      row.querySelector('.review-key').value='Direktzuordnung';
+      flagArchiveInput(row.querySelector('.review-money'));
+     }
+     updatePositionOverview();
+    }
+
     function clearArchiveReviews(){
+     archivePaymentChecks.clear();
      for(const clear of archiveReviews.values())clear();
     }
     function focusArchiveReview(){
-     const first=detailsPanel.querySelector('.archive-changed');
+     const first=wizardPanels[activeWizardStep]?.querySelector('.archive-changed');
      if(!first)return;
-     const group=first.closest('details');
-     if(group)group.open=true;
+     for(let group=first.closest('details');group;group=group.parentElement.closest('details'))group.open=true;
+     const row=first.closest('.review-position-row');
+     if(row)setPositionSectionExpanded(row.dataset.category,true);
      first.scrollIntoView({block:'center'});
     }
     function markArchiveChanges(changes){
      for(const id of changes.keys()){
       const input=byId(id==='billingObjectLandlord'?'billingLandlord':id);
-      const picker=input.closest('.billing-master-picker');
-      const target=masterDateDisplay.get(id)||picker?.querySelector('.billing-master-trigger:not([hidden])')||picker||input;
-      const group=target.closest('details');
-      group?.classList.add('archive-review-pending');
-      target.classList.add('archive-changed');
-      const clear=()=>{
-       target.classList.remove('archive-changed');
-       target.removeEventListener('input',clear);
-       input.removeEventListener('change',clear);
-       check.remove();
-       archiveReviews.delete(target);
-       if(!group?.querySelector('.archive-changed'))group?.classList.remove('archive-review-pending');
-      };
-      const check=action('Prüfen',()=>{clear();focusArchiveReview();});
-      check.className='contact-edit archive-check';
-      check.title='Angabe als geprüft markieren';
-      (picker||target.closest('.input-with-unit')||target).after(check);
-      target.addEventListener('input',clear);
-      input.addEventListener('change',clear);
-      archiveReviews.set(target,clear);
+      const picker=input.closest('.billing-master-picker')||(id==='billingObjectManager'?input.previousElementSibling:null);
+      const target=picker?.hidden?input.closest('.billing-master-group').querySelector('summary'):
+       masterDateDisplay.get(id)||picker?.querySelector('.billing-master-trigger:not([hidden])')||picker||input;
+      flagArchiveInput(target,input);
      }
      focusArchiveReview();
-     settlementNotice('Die Stammdaten haben sich geändert. Bitte prüfe die markierten Angaben.');
+     const sections=[];
+     if(changes.size)sections.push('Stammdaten');
+     if(reviewRows().some(row=>row.querySelector('.archive-changed')))sections.push('Positionen');
+     if(archivePaymentChecks.size)sections.push('Vorauszahlungen');
+     settlementNotice('Stammdaten oder Berechnungsgrundlagen haben sich geändert. Bitte prüfe die markierten Angaben ('+sections.join(', ')+').');
     }
     function editArchivedSettlement(record) {
      if(!permitSettlement('billing'))return;
@@ -4503,6 +4603,7 @@ ${form.elements.fromName.value}`;
      const leases=savedLeases.filter(l=>l.unitId===unit.id);
      const changes=archiveMasterChanges(data,object,unit,leases);
      if(!changes){settlementNotice('Der ursprüngliche Stammdatenstand ist unvollständig.');return;}
+     compareArchiveContacts(data,object,leases,changes);
      if(!window.confirm('Gespeicherte Abrechnung zur Bearbeitung laden? Der aktuelle Erfassungsstand wird ersetzt. Die bisherige PDF-Version bleibt erhalten, die Abrechnungsverknüpfung wird bis zur erneuten Erstellung aufgehoben.'))return;
      invalidateWizardSteps(0);
      completeWizardStep(0);
@@ -4526,18 +4627,22 @@ ${form.elements.fromName.value}`;
      for(const lease of leases){
       if(!originals.some(old=>old.id===lease.id&&String(old.tenantId)===String(lease.tenantId)))continue;
       const key=settlementPaymentKey(lease);
+      if(Object.hasOwn(settlementPayments,key)&&settlementPayments[key]!==''&&
+         paymentInputCents(String(settlementPayments[key]))!==paymentInputCents(String(data.payments?.[key]??'')))archivePaymentChecks.add(key);
       if(Object.hasOwn(data.payments||{},key))settlementPayments[key]=data.payments[key];
       else delete settlementPayments[key];
      }
      for(const [key,fields] of Object.entries(balanceFields))fields.forEach(({input},index)=>{input.value=data.references?.[key]?.[index]||'';});
      byId('positionTemplateBody').querySelectorAll('.review-position-row').forEach(row=>row.remove());
-     for(const [block,values,flagged=[],timing={}] of data.rows)restorePositionRow(block,values,flagged,timing);
+     const restored=data.rows.map(([block,values,flagged=[],timing={}])=>restorePositionRow(block,values,flagged,timing));
      renderUnits();renderBillingContacts();updateSubtotals();updateBalance();
      if(!saveDraft(notes,'')){settlementNotice(notes.textContent);return;}
      const next=settlementArchive.map(r=>r.objectId===current.objectId&&r.unitId===current.unitId&&String(r.year)===String(current.year)?{...r,editing:true}:r);
      try{settlementStorage.setItem(archiveKey,JSON.stringify(next));settlementArchive=next;}catch{settlementNotice('Bearbeitungsstatus konnte nicht gespeichert werden.');return;}
      setWizardStep(changes.size?1:2,true);
-     if(changes.size)markArchiveChanges(changes);
+     if(changes.size)refreshPositionAllocations();
+     reviewArchiveCalculations(data,unit,restored);
+     if(changes.size||archiveReviews.size||archivePaymentChecks.size)markArchiveChanges(changes);
     }
     function appendArchiveRow(container,link,record,redraw){
      const row=document.createElement('div');row.className='contact-row settlement-archive-row';
@@ -4574,10 +4679,14 @@ ${form.elements.fromName.value}`;
       send.disabled = !canSend;
       send.hidden=settlementMailMethodHidden('central')&&settlementMailMethodHidden('account');
       if (!canSend) send.title = 'Versand ist für vollständig gespeicherte Abrechnungen verfügbar.';
-      if(record.report&&!record.editing&&(!record.sentAt||record.sentBy==='user')){
+      {
+       const locked=record.sentAt&&record.sentBy!=='user';
        const undo=record.sentBy==='user'&&!!record.sentAt;
-       addControl('',undo?'Versandmarkierung zurücknehmen':'Als versendet markieren',
+       const mark=addControl('',locked?'Bereits per E-Mail versendet':undo?'Versandmarkierung zurücknehmen':'Als versendet markieren',
         ()=>toggleArchivedManualDelivery(record,redraw),undo?archiveUndoIcon:archiveConfirmIcon);
+       mark.disabled=!!locked||!!record.editing||!record.id;
+       if(record.editing)mark.title='Bitte zuerst die Korrektur abschließen.';
+       else if(!record.id)mark.title='Eindeutige Abrechnungskennung fehlt.';
       }
       const remove = recordRemoveButton('Mieterabrechnung ' + record.year, () => deleteArchivedSettlement(record,redraw));
       remove.classList.add('archive-delete');
@@ -5601,6 +5710,7 @@ ${form.elements.fromName.value}`;
     }
     function renderTimeDistribution(){
      const panel=byId('timeDistribution');if(!panel)return;
+     for(const {input} of paymentEditors.values())archiveReviews.get(input)?.();
      paymentEditors.clear();
      panel.replaceChildren();const p=timePeriod();
      const distributionStatus=document.createElement('p');distributionStatus.id='assistantDistributionStatus';distributionStatus.className='mini';distributionStatus.setAttribute('role','status');distributionStatus.tabIndex=-1;panel.append(distributionStatus);
@@ -8211,6 +8321,7 @@ ${form.elements.fromName.value}`;
        if(fields.reviewUnit)fields.reviewUnit=unit.name;
        const mapLease=id=>{if(!id)return id;const target=leaseMap.get(id);if(!target)throw Error('Mietverhältnis in Berechnungsdaten nicht zugeordnet.');return target.id;};
        const mapSegment=key=>{const parts=readKey(key,4);if(parts[0]!==record.unitId)throw Error('Einheitenkennung in Verbrauchsdaten widersprüchlich.');parts[0]=unit.id;parts[1]=mapLease(parts[1]);return JSON.stringify(parts);};
+       if(edit.contactSnapshot?.tenants)for(const tenant of edit.contactSnapshot.tenants)tenant.id=mapLease(tenant.id);
        if(edit.payments)edit.payments=Object.fromEntries(Object.entries(edit.payments).map(([key,value])=>{const parts=readKey(key,3);parts[0]=mapLease(parts[0]);return [JSON.stringify(parts),value];}));
        for(const row of edit.rows||[]){
         const timing=row[3];if(!timing)continue;
@@ -8657,6 +8768,7 @@ ${form.elements.fromName.value}`;
      landscapeAttachment.setAttribute('aria-label','Anlagen hinzufügen für '+tenantLabel(lease.tenantId));
      editor.append(landscapeAttachment);
      cell.append(editor);
+     if(archivePaymentChecks.has(paymentKey))flagArchiveInput(input,input,()=>archivePaymentChecks.delete(paymentKey));
      messageCell.append(status, warning);if(attachmentStatus)messageCell.append(attachmentStatus);
      check();
     }
@@ -11294,8 +11406,10 @@ ${form.elements.fromName.value}`;
       .import-assignment-group{border-top:1px solid var(--nic-border);padding:16px 0;display:grid;gap:20px}
       .import-assignment-group [hidden]{display:none!important}
       #abrechnung .archive-review-pending:not([open]) > summary > span::after{content:' · Prüfen';color:#b42318}
-      #abrechnung .billing-master-group .archive-changed{background-color:#fff4c2!important;border:2px solid #b42318!important}
-      #abrechnung .billing-master-group .archive-check{display:block;color:#b42318;font-weight:600;margin-top:4px}
+      #abrechnung .archive-changed{background-color:#fff4c2!important;border:2px solid #b42318!important}
+      #abrechnung #unitReviewTable .review-confirmation-slot:has(.archive-check){height:auto;min-height:20px}
+      #abrechnung #unitReviewTable .archive-check{padding:0;margin:0;min-height:19px;line-height:1.2}
+      #abrechnung .archive-check{display:block;color:#b42318;font-weight:600;margin-top:4px}
       .import-log-section .entry-heading h3{width:100%}
       .import-log-section .import-log-toggle{display:flex;width:100%;align-items:center;justify-content:space-between;font:inherit;text-align:start;text-decoration:none}
       .import-log-section .import-log-toggle:hover{text-decoration:none}

@@ -392,3 +392,20 @@ require('./test_weg_ocr_reconciliation.cjs').verifyReconciliation();
  assert.deepEqual([...compare(data,{fields:{...obj.fields,propertyName:'B'}},{...unit,area:'55'},[first,second]).keys()],['objectName','billingUnitArea']);
  assert.equal(compare({...data,master:'invalid'},obj,unit,[]),null);
 }
+
+{
+ const contacts=[['Mieter/in','Tina','Test','','a@example.test'],['Vermieter/in','Erik','Muster'],['Verwalter/in','Eva','Haus']];
+ const {archiveContacts,compareArchiveContacts}=vm.runInNewContext(
+  section('    function archiveContacts(', '    const archivePaymentChecks=')+'\n({archiveContacts,compareArchiveContacts})',
+  {contacts,leaseIntersectsBillingPeriod:l=>l.start<'2025-01-01'});
+ const object={fields:{objectManager:'2'}};
+ const leases=[{id:'one',start:'2024-01-01',tenantId:'0'},{id:'later',start:'2026-01-01',tenantId:'0'}];
+ const data={fields:{billingLandlord:'1'},contactSnapshot:archiveContacts(object,leases,'1')};
+ assert.equal(data.contactSnapshot.tenants.length,1);
+ const changes=new Map();
+ compareArchiveContacts(data,object,leases,changes);
+ assert.equal(changes.size,0);
+ contacts[0][4]='neu@example.test';contacts[1][2]='Test';contacts[2][1]='Erika';
+ compareArchiveContacts(data,object,leases,changes);
+ assert.deepEqual([...changes.keys()],['billingLandlordField2','billingObjectManager','tenantContactField4']);
+}
