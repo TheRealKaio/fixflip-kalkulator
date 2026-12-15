@@ -599,7 +599,10 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
     assert.equal(await footer.count(),1);
     assert(await footer.isHidden(),'Active settlement hides the shared footer');
     if(width<=700)await page.locator('#nicMobileCalculatorSelect').selectOption('budget');
-    else await page.locator('.deal-type-option[data-calculator="budget"]').click();
+    else {
+     await page.locator("#nicMobileCalculatorTrigger").click();
+     await page.locator('.nic-mobile-calculator-option[data-value="budget"]').click();
+    }
     await page.waitForFunction(()=>window.NICCalculators?.active==='budget');
     await footer.waitFor({state:'visible'});
    }
