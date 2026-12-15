@@ -105,9 +105,7 @@ Entscheidungen für Mitarbeiterkonten speichern. Änderungen erfordern einen
 frischen Authenticator-Code. Die API delegiert das Einsehen, die
 Namensbearbeitung und das Sperren oder Entsperren regulärer Benutzerkonten.
 Rollenwechsel, Löschung und Systemfunktionen bleiben Administratoren vorbehalten.
-Eine ausdrückliche Verweigerung überschreibt die Standardfreigabe. Die
-Mitarbeiteransicht und die Anwendung der gespeicherten wirtschaftlichen
-Grenzwerte folgen mit den jeweiligen Arbeitsabläufen.
+Eine ausdrückliche Verweigerung überschreibt die Standardfreigabe.
 
 Bei einem bestehenden Backend zuerst die Migration
 `20261215-user-roles.sql` und anschließend
@@ -126,9 +124,24 @@ Einlösungskontingent werden gemeinsam als Transaktion geschrieben.
 Gutscheinrabatte sind Stammdaten für den späteren Bezahlvorgang.
 Die bestehenden Abrechnungs- und Berichtsfunktionen verbrauchen
 keine Kontingente. Eine Freischaltung ändert deshalb derzeit nicht
-das Verhalten dieser Funktionen. Wirtschaftliche Mitarbeitergrenzwerte
-werden erst mit den entsprechenden delegierten Produktaktionen geprüft.
+das Verhalten dieser Funktionen.
 
 Für ein bestehendes Backend die Migration `20261216-product-access.sql`
 nach den Mitarbeiterrechten anwenden. Alte Sicherungen werden mit
 leeren Gutschein- und Freischaltungstabellen ergänzt.
+
+### Wirtschaftliche Mitarbeitergrenzwerte
+
+Administratoren können die Vergabe von Freischaltungen und das Erstellen
+von Gutscheinentwürfen getrennt delegieren. Eine unbefristete Freischaltung
+erfordert ein zusätzliches Recht. Delegierte Freischaltungen sind für reguläre
+Benutzerkonten verfügbar. Die API prüft Zugangsdauer, Abrechnungskontingent,
+Rabatt und maximale Einlösungen bei der Erstellung. Fehlende Grenzwerte
+sperren die jeweilige Aktion. Bei Abrechnungen zählt das noch verfügbare,
+aktive Kontingent des Kundenkontos mit. Für Mitarbeiter-Leistungsgutscheine
+wird diese Grenze auch bei Einlösung geprüft. Administratoren aktivieren
+die Gutscheinentwürfe.
+
+Auf bestehenden Datenbanken nach den Produkttabellen
+`20261216-coupon-settlement-limit.sql` anwenden. Alte Gutscheine und
+Sicherungen erhalten für die neue optionale Grenze den Wert NULL.

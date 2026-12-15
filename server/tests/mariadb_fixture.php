@@ -106,6 +106,11 @@ if(($argv[1]??'')==='seed'){
   echo $csrf;
  }elseif($mode==='allow'){
   nic_query($db,'INSERT INTO nic_employee_defaults(id,policy) VALUES (1,?)',[json_encode(['rights'=>['users.read'=>'allow','users.edit'=>'allow','users.block'=>'allow'],'limits'=>[]])]);
+ }elseif($mode==='commerce'){
+  $policy=['rights'=>['users.read'=>'allow','grants.create'=>'allow','coupons.create'=>'allow'],
+   'limits'=>['accessDays'=>30,'settlements'=>3,'discountPercent'=>20,'discountCents'=>500,'redemptions'=>2]];
+  nic_query($db,'INSERT INTO nic_employee_permissions(user_id,policy) VALUES (?,?) ON DUPLICATE KEY UPDATE policy=VALUES(policy)',
+   [$owner,json_encode($policy,JSON_THROW_ON_ERROR)]);
  }elseif($mode==='deny'){
   nic_query($db,'INSERT INTO nic_employee_permissions(user_id,policy) VALUES (?,?)',[$owner,json_encode(['rights'=>['users.read'=>'deny'],'limits'=>['accessDays'=>90]])]);
   $snapshot=nic_backup_snapshot($db);

@@ -264,6 +264,28 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             call("coupon-redeem",{"code":"SUPPORT-2026"},"e",status=409)
             assert call("product-access",who="b")[0]["grants"][0]["status"]=="Aktiv"
             call("coupons",{**coupon,"kind":"percent","code":"SAVE-2026","value":101},"c",token=admin_token,status=400)
+            fixture("employee-policy","commerce")
+            delegate=call("employee-workspace",who="f")[0]["rights"]
+            assert delegate["grants.create"] and delegate["coupons.create"] and not delegate["grants.permanent"]
+            shorter={**grant,"days":30,"quantity":2}
+            call("product-grants",grant,"f",status=403)
+            call("product-grants",{**shorter,"days":None},"f",status=403)
+            call("product-grants",{**shorter,"quantity":None},"f",status=403)
+            call("product-grants",{**shorter,"owner":owner("c")},"f",status=403)
+            assert call("product-grants",shorter,"f")[0]["ok"]
+            call("product-grants",shorter,"f",status=409)
+            call("product-grants",who="f",status=403)
+            discount={**coupon,"kind":"percent","code":"STAFF-2026","value":21}
+            call("coupons",discount,"f",status=403)
+            call("coupons",{**discount,"kind":"fixed","value":501},"f",status=403)
+            call("coupons",{**discount,"value":20,"maxUses":3},"f",status=403)
+            draft=call("coupons",{**discount,"value":20},"f")[0]["id"]
+            call("coupons",{"action":"enable","id":draft},"f",status=403)
+            staff_coupon={**coupon,"product":"settlement","code":"STAFF-FREE","quantity":2}
+            staff_id=call("coupons",staff_coupon,"f")[0]["id"]
+            call("coupons",{"action":"enable","id":staff_id},"c",token=admin_token)
+            call("coupon-redeem",{"code":"STAFF-FREE"},"e",status=409)
+            assert call("coupon-redeem",{"code":"STAFF-FREE"},"b")[0]["ok"]
             print(fixture("backup-current"))
             print(fixture("backup-v2"))
 

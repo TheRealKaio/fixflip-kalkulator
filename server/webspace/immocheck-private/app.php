@@ -105,6 +105,9 @@ function nic_employee_rights(): array {
         'users.edit' => 'Benutzernamen bearbeiten',
         'users.block' => 'Benutzer sperren',
         'users.unblock' => 'Benutzer entsperren',
+        'grants.create' => 'Kostenlose Freischaltungen vergeben',
+        'grants.permanent' => 'Unbefristete Freischaltungen vergeben',
+        'coupons.create' => 'Gutscheinentwürfe erstellen',
     ];
 }
 function nic_employee_limits(): array {
@@ -186,6 +189,27 @@ function nic_product_status(array $grant,string $now): string {
     if($grant['remaining']!==null&&(int)$grant['remaining']===0)return 'Aufgebraucht';
     return 'Aktiv';
 }
+function nic_employee_limit(array $limits,string $key,int $amount): void {
+    if(!isset($limits[$key])||$amount>$limits[$key])
+        nic_fail('Der persönliche Grenzwert fehlt oder wird überschritten.',403);
+}
+// The caller holds the account row lock for both manual grants and redemptions.
+function nic_settlement_grant_limit(PDO $db,string $owner,int $limit,int $quantity): void {
+    $existing=nic_query($db,
+        "SELECT COALESCE(SUM(remaining),0) AS quantity, COUNT(*)-COUNT(remaining) AS uncapped
+         FROM nic_product_grants WHERE user_id=? AND product='settlement' AND revoked_at IS NULL
+         AND (ends_at IS NULL OR ends_at>?)",[$owner,nic_now()])->fetch(PDO::FETCH_ASSOC);
+    if((int)$existing['uncapped']>0||$quantity+(int)$existing['quantity']>$limit)
+        nic_fail('Das Abrechnungskontingent für dieses Konto ist ausgeschöpft.',409);
+}
+function nic_product_actor(PDO $db,array $c,string $route,string $method,mixed $action): array {
+    if($method==='POST'&&$action==='create'){
+        $actor=nic_require_employee_right($db,$c,$route==='coupons'?'coupons.create':'grants.create');
+        if($actor['role']==='employee'&&$route==='product-grants')nic_require_employee_right($db,$c,'users.read');
+        return $actor;
+    }
+    return nic_admin($db,$c);
+}
 function nic_product_routes(PDO $db,array $c,string $route,string $method,array $input): void {
     if(!in_array($route,['product-access','product-grants','coupons','coupon-redeem'],true))return;
     if($route==='product-access'&&$method==='GET'){
@@ -213,6 +237,8 @@ function nic_product_routes(PDO $db,array $c,string $route,string $method,array 
             if($coupon['kind']!=='access')nic_fail('Dieser Rabattcode ist für den späteren Bezahlvorgang vorgesehen.',409);
             if(nic_query($db,'SELECT id FROM nic_product_grants WHERE coupon_id=? AND user_id=?',[$coupon['id'],$user['id']])->fetchColumn())
                 nic_fail('Du hast den Gutschein bereits eingelöst.',409);
+            if($coupon['settlement_limit']!==null)
+                nic_settlement_grant_limit($db,$user['id'],(int)$coupon['settlement_limit'],(int)$coupon['quantity']);
             $id=nic_product_grant($db,$user['id'],$coupon['product'],$coupon['days']===null?null:(int)$coupon['days'],
                 $coupon['quantity']===null?null:(int)$coupon['quantity'],'Gutschein',$coupon['id']);
             nic_query($db,'UPDATE nic_coupons SET used=used+1 WHERE id=?',[$coupon['id']]);
@@ -222,7 +248,8 @@ function nic_product_routes(PDO $db,array $c,string $route,string $method,array 
         nic_reply(['ok'=>true]);
     }
     if(!in_array($route,['product-grants','coupons'],true))nic_fail('Nicht gefunden.',404);
-    $actor=nic_admin($db,$c);
+    $action=$input['action']??'';
+    $actor=nic_product_actor($db,$c,$route,$method,$action);
     if($method==='GET'){
         if($route==='coupons'){
             $rows=nic_query($db,'SELECT * FROM nic_coupons ORDER BY created_at DESC,id LIMIT 200')->fetchAll(PDO::FETCH_ASSOC);
@@ -235,19 +262,29 @@ function nic_product_routes(PDO $db,array $c,string $route,string $method,array 
         nic_reply(['products'=>nic_products(),'rows'=>$rows]);
     }
     if($method!=='POST')nic_fail('Nicht gefunden.',404);
-    $action=$input['action']??'';
     $db->beginTransaction();
     try{
         nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');
-        $actor=nic_admin($db,$c);
+        $actor=nic_product_actor($db,$c,$route,$method,$action);
+        $limits=$actor['role']==='employee'?nic_employee_policy($db,$actor['id'])['limits']:null;
         if($route==='product-grants'&&$action==='create'){
             $owner=nic_product_id($input['owner']??null);
             $product=nic_product_key($input['product']??null);
             $reason=nic_name($input['reason']??null);
             $days=nic_product_number($input['days']??null,36500);
             $quantity=nic_product_number($input['quantity']??null,1000000);
-            if(nic_query($db,'SELECT id FROM nic_users WHERE id=? FOR UPDATE',[$owner])->fetchColumn()===false)
-                nic_fail('Benutzer nicht gefunden.',404);
+            $targetRole=nic_query($db,'SELECT role FROM nic_users WHERE id=? FOR UPDATE',[$owner])->fetchColumn();
+            if($targetRole===false)nic_fail('Benutzer nicht gefunden.',404);
+            if($limits!==null){
+                if($targetRole!=='user')nic_fail('Zugriff verweigert.',403);
+                if($days===null)nic_require_employee_right($db,$c,'grants.permanent');
+                else nic_employee_limit($limits,'accessDays',$days);
+                if($product==='settlement'){
+                    if($quantity===null)nic_fail('Für Abrechnungen ist ein Nutzungskontingent erforderlich.',403);
+                    nic_employee_limit($limits,'settlements',$quantity);
+                    nic_settlement_grant_limit($db,$owner,$limits['settlements'],$quantity);
+                }
+            }
             $id=nic_product_grant($db,$owner,$product,$days,$quantity,$reason);
             nic_audit($db,$actor['id'],'product-grant-create',$id);
         }elseif($route==='product-grants'&&$action==='revoke'){
@@ -271,10 +308,25 @@ function nic_product_routes(PDO $db,array $c,string $route,string $method,array 
             $value=$kind==='access'?null:nic_product_number($input['value']??null,$kind==='percent'?100:100000000,false);
             $uses=nic_product_number($input['maxUses']??null,1000000,false);
             $validity=nic_product_number($input['validDays']??null,36500);
+            $settlementLimit=null;
+            if($limits!==null){
+                nic_employee_limit($limits,'redemptions',$uses);
+                if($kind==='percent')nic_employee_limit($limits,'discountPercent',$value);
+                elseif($kind==='fixed')nic_employee_limit($limits,'discountCents',$value);
+                else{
+                    if($days===null)nic_fail('Für Mitarbeiter-Gutscheine ist eine Zugangsdauer erforderlich.',403);
+                    nic_employee_limit($limits,'accessDays',$days);
+                    if($product==='settlement'){
+                        if($quantity===null)nic_fail('Für Abrechnungen ist ein Nutzungskontingent erforderlich.',403);
+                        nic_employee_limit($limits,'settlements',$quantity);
+                        $settlementLimit=$limits['settlements'];
+                    }
+                }
+            }
             $id=bin2hex(random_bytes(16));
             $now=nic_now();
-            nic_query($db,'INSERT INTO nic_coupons(id,code,label,product,kind,value,days,quantity,starts_at,ends_at,max_uses,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
-                [$id,$code,$label,$product,$kind,$value,$days,$quantity,$now,nic_product_until($validity,$now),$uses,$now]);
+            nic_query($db,'INSERT INTO nic_coupons(id,code,label,product,kind,value,days,quantity,starts_at,ends_at,max_uses,created_at,settlement_limit) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                [$id,$code,$label,$product,$kind,$value,$days,$quantity,$now,nic_product_until($validity,$now),$uses,$now,$settlementLimit]);
             nic_audit($db,$actor['id'],'coupon-create',$id);
         }elseif($route==='coupons'&&in_array($action,['enable','disable'],true)){
             $id=nic_product_id($input['id']??null);
@@ -1884,6 +1936,10 @@ function nic_run(): void {
         nic_reply(['ok'=>true]);
     }
     nic_product_routes($db,$c,$route,$method,$input);
+    if($route==='product-catalog'&&$method==='GET'){
+        nic_session($db,$c);
+        nic_reply(['products'=>nic_products()]);
+    }
     if($route==='employee-workspace'&&$method==='GET'){
         $employee=nic_session($db,$c);
         if($employee['role']!=='employee')nic_fail('Zugriff verweigert.',403);

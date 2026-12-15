@@ -305,6 +305,21 @@ function workspaceSubmit(form,status,action,after){
 async function openEmployeeWorkspace(){
  const {rights}=await api('employee-workspace');
  const {content,status}=accountWorkspace('Benutzerverwaltung');
+ for(const [route,title,allowed] of [
+  ['product-grants','Freischaltung vergeben',rights['grants.create']&&rights['users.read']],
+  ['coupons','Gutscheinentwurf erstellen',rights['coupons.create']],
+ ]){
+  if(!allowed)continue;
+  const section=element('details');
+  section.append(element('summary',title));
+  const open=()=>{
+   if(!section.open)return;
+   section.removeEventListener('toggle',open);
+   mountProductAdministration(section,route,true);
+  };
+  section.addEventListener('toggle',open);
+  content.append(section);
+ }
  if(!rights['users.read']){
   status.textContent='Für dein Konto ist die Benutzerübersicht nicht freigegeben.';
   return;
@@ -377,7 +392,7 @@ async function openProductAccess(){
  },load);
  try{await load();}catch(error){status.textContent=error.message;}
 }
-async function mountProductAdministration(pane,route){
+async function mountProductAdministration(pane,route,createOnly=false){
  const coupons=route==='coupons';
  const form=element('form',null,{class:'admin-field'});
  const status=element('p',null,{role:'status'});
@@ -422,12 +437,12 @@ async function mountProductAdministration(pane,route){
  form.append(element('button',coupons?'Gutschein speichern':'Freischaltung speichern',{type:'submit'}));
  pane.append(form,status,list);
  async function load(){
-  const result=await api(route);
+  const result=await api(createOnly?'product-catalog':route);
   const selected=product.value;
   product.replaceChildren(...Object.entries(result.products).map(([id,title])=>element('option',title,{value:id})));
   if(selected)product.value=selected;
   list.replaceChildren();
-  for(const row of result.rows){
+  for(const row of result.rows??[]){
    const item=element('div',null,{class:'nic-user-row'});
    const info=coupons?[row.label,row.code,result.products[row.product],row.enabled===1||row.enabled==='1'?'Aktiviert':'Deaktiviert',row.used+' / '+row.max_uses+' Einlösungen']:
     [row.email,result.products[row.product],row.status,row.ends_at?'bis '+row.ends_at.slice(0,10):'unbefristet',row.remaining===null?'':row.remaining+' verbleibend'];
@@ -708,7 +723,7 @@ function mountUsers(){
    if(owner){
     const limitGroup=element('details');
     limitGroup.append(element('summary','Grenzwerte für Freischaltungen und Gutscheine'),
-     element('p','Die Grenzwerte werden gespeichert. Die Prüfung greift mit der jeweiligen Produktfunktion.'));
+     element('p','Für die jeweilige Mitarbeiteraktion muss ein passender Grenzwert gesetzt sein. Gutscheinentwürfe werden durch Administratoren aktiviert.'));
     for(const [,label] of limits)limitGroup.append(label);
     policyForm.append(limitGroup);
    }
