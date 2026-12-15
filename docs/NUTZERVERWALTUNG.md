@@ -114,3 +114,21 @@ Bei einem bestehenden Backend zuerst die Migration
 `20261215-employee-permissions.sql` ausführen. Neue Installationen und der
 MariaDB-Test verwenden das vollständige Schema. Ältere Systemsicherungen
 erhalten bei der Migration leere Tabellen für Mitarbeiterfreigaben.
+
+### Mitarbeiteransicht, Freischaltungen und Gutscheine
+
+Mitarbeiter öffnen die Benutzerverwaltung über das Kontomenü. Die Ansicht
+fragt die effektiven Rechte ab und verwendet die freigegebenen
+Benutzeraktionen. Administratoren pflegen Freischaltungen und Gutscheine
+in der zentralen Benutzerverwaltung. Leistungsgutscheine erzeugen bei
+Einlösung eine kontobezogene Freischaltung. Einlösung und globales
+Einlösungskontingent werden gemeinsam als Transaktion geschrieben.
+Gutscheinrabatte sind Stammdaten für den späteren Bezahlvorgang.
+Die bestehenden Abrechnungs- und Berichtsfunktionen verbrauchen
+keine Kontingente. Eine Freischaltung ändert deshalb derzeit nicht
+das Verhalten dieser Funktionen. Wirtschaftliche Mitarbeitergrenzwerte
+werden erst mit den entsprechenden delegierten Produktaktionen geprüft.
+
+Für ein bestehendes Backend die Migration `20261216-product-access.sql`
+nach den Mitarbeiterrechten anwenden. Alte Sicherungen werden mit
+leeren Gutschein- und Freischaltungstabellen ergänzt.

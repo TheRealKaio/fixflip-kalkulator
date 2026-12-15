@@ -146,6 +146,146 @@ function nic_clean_employee_policy(array $input,bool $defaults): array {
     }
     return $clean;
 }
+function nic_products(): array {
+    return [
+        'settlement' => 'Nebenkostenabrechnung',
+        'finance-report' => 'Finanzierungsbericht',
+        'budget-report' => 'Bericht zur Immobilienleistbarkeit',
+        'own-report' => 'Eigenheim-Bericht',
+        'rent-report' => 'Kapitalanlage-Bericht',
+        'flip-report' => 'Fix-&-Flip-Bericht',
+    ];
+}
+function nic_product_number(mixed $value,int $max,bool $optional=true): ?int {
+    if($value===null && $optional)return null;
+    if(!is_int($value)||$value<1||$value>$max)nic_fail('Ungültiger Wert für Laufzeit, Menge oder Rabatt.');
+    return $value;
+}
+function nic_product_id(mixed $id): string {
+    if(!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id))nic_fail('Ungültige Datensatz-ID.');
+    return $id;
+}
+function nic_product_key(mixed $product): string {
+    if(!is_string($product)||!isset(nic_products()[$product]))nic_fail('Unbekannte Leistung.');
+    return $product;
+}
+function nic_product_until(?int $days,string $start): ?string {
+    return $days===null?null:(new DateTimeImmutable($start,new DateTimeZone('UTC')))->modify('+'.$days.' days')->format('Y-m-d H:i:s');
+}
+function nic_product_grant(PDO $db,string $owner,string $product,?int $days,?int $quantity,string $reason,?string $coupon=null): string {
+    $id=bin2hex(random_bytes(16));
+    $now=nic_now();
+    nic_query($db,'INSERT INTO nic_product_grants(id,user_id,coupon_id,product,starts_at,ends_at,remaining,reason,created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+        [$id,$owner,$coupon,$product,$now,nic_product_until($days,$now),$quantity,$reason,$now]);
+    return $id;
+}
+function nic_product_status(array $grant,string $now): string {
+    if($grant['revoked_at']!==null)return 'Widerrufen';
+    if($grant['starts_at']>$now)return 'Geplant';
+    if($grant['ends_at']!==null&&$grant['ends_at']<=$now)return 'Abgelaufen';
+    if($grant['remaining']!==null&&(int)$grant['remaining']===0)return 'Aufgebraucht';
+    return 'Aktiv';
+}
+function nic_product_routes(PDO $db,array $c,string $route,string $method,array $input): void {
+    if(!in_array($route,['product-access','product-grants','coupons','coupon-redeem'],true))return;
+    if($route==='product-access'&&$method==='GET'){
+        $user=nic_session($db,$c);
+        $grants=nic_query($db,'SELECT product,starts_at,ends_at,remaining,revoked_at FROM nic_product_grants WHERE user_id=? ORDER BY created_at DESC,id',[$user['id']])->fetchAll(PDO::FETCH_ASSOC);
+        $now=nic_now();
+        foreach($grants as &$grant)$grant['status']=nic_product_status($grant,$now);
+        unset($grant);
+        nic_reply(['products'=>nic_products(),'grants'=>$grants]);
+    }
+    if($route==='coupon-redeem'&&$method==='POST'){
+        $user=nic_session($db,$c);
+        $code=is_string($input['code']??null)?strtoupper(trim($input['code'])):'';
+        if(!preg_match('/^[A-Z0-9][A-Z0-9-]{5,47}$/D',$code))nic_fail('Ungültiger Gutscheincode.');
+        nic_limit($db,$c,'coupon-redeem',$user['id'],600,20);
+        $db->beginTransaction();
+        try{
+            nic_query($db,'SELECT id FROM nic_users WHERE id=? FOR UPDATE',[$user['id']]);
+            nic_assert_locked_owner($db,$c,$user['id']);
+            $coupon=nic_query($db,'SELECT * FROM nic_coupons WHERE code=? FOR UPDATE',[$code])->fetch(PDO::FETCH_ASSOC);
+            $now=nic_now();
+            if(!$coupon||!$coupon['enabled']||$coupon['starts_at']>$now||
+              ($coupon['ends_at']!==null&&$coupon['ends_at']<=$now)||(int)$coupon['used']>=(int)$coupon['max_uses'])
+                nic_fail('Der Gutschein ist derzeit nicht einlösbar.',409);
+            if($coupon['kind']!=='access')nic_fail('Dieser Rabattcode ist für den späteren Bezahlvorgang vorgesehen.',409);
+            if(nic_query($db,'SELECT id FROM nic_product_grants WHERE coupon_id=? AND user_id=?',[$coupon['id'],$user['id']])->fetchColumn())
+                nic_fail('Du hast den Gutschein bereits eingelöst.',409);
+            $id=nic_product_grant($db,$user['id'],$coupon['product'],$coupon['days']===null?null:(int)$coupon['days'],
+                $coupon['quantity']===null?null:(int)$coupon['quantity'],'Gutschein',$coupon['id']);
+            nic_query($db,'UPDATE nic_coupons SET used=used+1 WHERE id=?',[$coupon['id']]);
+            nic_audit($db,$user['id'],'coupon-redeem',$id);
+            $db->commit();
+        }catch(Throwable $error){if($db->inTransaction())$db->rollBack();throw $error;}
+        nic_reply(['ok'=>true]);
+    }
+    if(!in_array($route,['product-grants','coupons'],true))nic_fail('Nicht gefunden.',404);
+    $actor=nic_admin($db,$c);
+    if($method==='GET'){
+        if($route==='coupons'){
+            $rows=nic_query($db,'SELECT * FROM nic_coupons ORDER BY created_at DESC,id LIMIT 200')->fetchAll(PDO::FETCH_ASSOC);
+        }else{
+            $rows=nic_query($db,'SELECT g.*,u.email FROM nic_product_grants g JOIN nic_users u ON u.id=g.user_id ORDER BY g.created_at DESC,g.id LIMIT 200')->fetchAll(PDO::FETCH_ASSOC);
+            $now=nic_now();
+            foreach($rows as &$row)$row['status']=nic_product_status($row,$now);
+            unset($row);
+        }
+        nic_reply(['products'=>nic_products(),'rows'=>$rows]);
+    }
+    if($method!=='POST')nic_fail('Nicht gefunden.',404);
+    $action=$input['action']??'';
+    $db->beginTransaction();
+    try{
+        nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');
+        $actor=nic_admin($db,$c);
+        if($route==='product-grants'&&$action==='create'){
+            $owner=nic_product_id($input['owner']??null);
+            $product=nic_product_key($input['product']??null);
+            $reason=nic_name($input['reason']??null);
+            $days=nic_product_number($input['days']??null,36500);
+            $quantity=nic_product_number($input['quantity']??null,1000000);
+            if(nic_query($db,'SELECT id FROM nic_users WHERE id=? FOR UPDATE',[$owner])->fetchColumn()===false)
+                nic_fail('Benutzer nicht gefunden.',404);
+            $id=nic_product_grant($db,$owner,$product,$days,$quantity,$reason);
+            nic_audit($db,$actor['id'],'product-grant-create',$id);
+        }elseif($route==='product-grants'&&$action==='revoke'){
+            $id=nic_product_id($input['id']??null);
+            if(nic_query($db,'UPDATE nic_product_grants SET revoked_at=? WHERE id=? AND revoked_at IS NULL',[nic_now(),$id])->rowCount()!==1)
+                nic_fail('Die Freischaltung ist nicht mehr änderbar.',409);
+            nic_audit($db,$actor['id'],'product-grant-revoke',$id);
+        }elseif($route==='coupons'&&$action==='create'){
+            $product=nic_product_key($input['product']??null);
+            $label=nic_name($input['label']??null);
+            $kind=$input['kind']??null;
+            if(!in_array($kind,['access','percent','fixed'],true))nic_fail('Ungültige Gutscheinart.');
+            $raw=$input['code']??'';
+            $code=is_string($raw)?strtoupper(trim($raw)):'';
+            if($code==='')$code=strtoupper(bin2hex(random_bytes(12)));
+            if(!preg_match('/^[A-Z0-9][A-Z0-9-]{5,47}$/D',$code))nic_fail('Bitte 6 bis 48 Buchstaben, Ziffern oder Bindestriche verwenden.');
+            if(nic_query($db,'SELECT id FROM nic_coupons WHERE code=?',[$code])->fetchColumn())nic_fail('Der Gutscheincode existiert bereits.',409);
+            $days=$kind==='access'?nic_product_number($input['days']??null,36500):null;
+            $quantity=$kind==='access'?nic_product_number($input['quantity']??null,1000000):null;
+            if($kind==='access'&&$days===null&&$quantity===null)nic_fail('Für Leistungsgutscheine ist eine Laufzeit oder Menge erforderlich.');
+            $value=$kind==='access'?null:nic_product_number($input['value']??null,$kind==='percent'?100:100000000,false);
+            $uses=nic_product_number($input['maxUses']??null,1000000,false);
+            $validity=nic_product_number($input['validDays']??null,36500);
+            $id=bin2hex(random_bytes(16));
+            $now=nic_now();
+            nic_query($db,'INSERT INTO nic_coupons(id,code,label,product,kind,value,days,quantity,starts_at,ends_at,max_uses,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+                [$id,$code,$label,$product,$kind,$value,$days,$quantity,$now,nic_product_until($validity,$now),$uses,$now]);
+            nic_audit($db,$actor['id'],'coupon-create',$id);
+        }elseif($route==='coupons'&&in_array($action,['enable','disable'],true)){
+            $id=nic_product_id($input['id']??null);
+            if(nic_query($db,'UPDATE nic_coupons SET enabled=? WHERE id=?',[$action==='enable'?1:0,$id])->rowCount()!==1)
+                nic_fail('Der Gutscheinstatus wurde bereits geändert oder der Gutschein fehlt.',409);
+            nic_audit($db,$actor['id'],'coupon-'.$action,$id);
+        }else nic_fail('Unbekannte Aktion.');
+        $db->commit();
+    }catch(Throwable $error){if($db->inTransaction())$db->rollBack();throw $error;}
+    nic_reply(['ok'=>true,'id'=>$id]);
+}
 function nic_audit(PDO $db, ?string $actor, string $action, ?string $target = null): void {
     nic_query($db, 'INSERT INTO nic_audit(actor_id,action,target_id,created_at) VALUES (?,?,?,?)', [$actor,$action,$target,nic_now()]);
 }
@@ -559,7 +699,7 @@ function nic_backup_json(mixed $v): string {
     return json_encode($v,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
 }
 function nic_backup_schema(PDO $db): array {
-    $classes=['nic_users'=>'data','nic_employee_defaults'=>'data','nic_employee_permissions'=>'data','nic_settings'=>'data','nic_audit'=>'data','nic_statistics_daily'=>'data','nic_media'=>'data','nic_user_data'=>'data','nic_user_documents'=>'data','nic_totp'=>'security','nic_totp_reset_required'=>'security','nic_sessions'=>'temporary','nic_challenges'=>'temporary','nic_rate_limits'=>'temporary','nic_email_changes'=>'temporary'];
+    $classes=['nic_users'=>'data','nic_coupons'=>'data','nic_product_grants'=>'data','nic_employee_defaults'=>'data','nic_employee_permissions'=>'data','nic_settings'=>'data','nic_audit'=>'data','nic_statistics_daily'=>'data','nic_media'=>'data','nic_user_data'=>'data','nic_user_documents'=>'data','nic_totp'=>'security','nic_totp_reset_required'=>'security','nic_sessions'=>'temporary','nic_challenges'=>'temporary','nic_rate_limits'=>'temporary','nic_email_changes'=>'temporary'];
     $out=[];
     foreach(nic_query($db,"SELECT TABLE_NAME,ENGINE,TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME")->fetchAll(PDO::FETCH_ASSOC) as $row){
         $name=$row['TABLE_NAME'];
@@ -702,7 +842,7 @@ function nic_backup_migrate(array $snapshot,array $target): array {
     if(array_diff_key($source,$target))throw new InvalidArgumentException('Tabellenänderung benötigt eine explizite Migration.');
     $newTables=array_diff_key($target,$source);
     foreach($newTables as $name=>$spec){
-        if(!in_array($name,['nic_employee_defaults','nic_employee_permissions'],true))
+        if(!in_array($name,['nic_employee_defaults','nic_employee_permissions','nic_coupons','nic_product_grants'],true))
             throw new InvalidArgumentException('Tabellenänderung benötigt eine explizite Migration.');
         $snapshot['tables'][$name]=['rows'=>[],'count'=>0,'sha256'=>hash('sha256','[]')];
     }
@@ -740,7 +880,7 @@ function nic_backup_migrate(array $snapshot,array $target): array {
     }
     $snapshot['tables']=array_replace(array_intersect_key($target,$snapshot['tables']),$snapshot['tables']);
     $snapshot['schema']=$target;$snapshot['schemaHash']=hash('sha256',nic_backup_json($target));
-    $snapshot['migration']=['version'=>$newTables?'20261215-employee-permissions':($roleExpanded?'20261215-user-roles':'nullable-additions-v1'),'columns'=>$changed];
+    $snapshot['migration']=['version'=>$newTables?'20261216-product-access':($roleExpanded?'20261215-user-roles':'nullable-additions-v1'),'columns'=>$changed];
     nic_backup_validate($snapshot,$target);
     return $snapshot;
 }
@@ -1742,6 +1882,19 @@ function nic_run(): void {
         nic_limit($db,$c,'statistics-event',$_SERVER['REMOTE_ADDR']??'',60,120);nic_statistics_table($db);$today=(new DateTimeImmutable('now',new DateTimeZone('Europe/Berlin')))->format('Y-m-d');
         $dimensionHash=hash('sha256',json_encode([$section,$calculator,$device,$system,$source],JSON_THROW_ON_ERROR));nic_query($db,'INSERT INTO nic_statistics_daily(stat_date,event_name,dimension_hash,section_name,calculator,device,operating_system,source,hits) VALUES (?,?,?,?,?,?,?,?,1) ON DUPLICATE KEY UPDATE hits=hits+1',[$today,$event,$dimensionHash,$section,$calculator,$device,$system,$source]);
         nic_reply(['ok'=>true]);
+    }
+    nic_product_routes($db,$c,$route,$method,$input);
+    if($route==='employee-workspace'&&$method==='GET'){
+        $employee=nic_session($db,$c);
+        if($employee['role']!=='employee')nic_fail('Zugriff verweigert.',403);
+        $defaults=nic_employee_policy($db,null)['rights'];
+        $overrides=nic_employee_policy($db,$employee['id'])['rights'];
+        $rights=[];
+        foreach(nic_employee_rights() as $key=>$label){
+            $mode=$overrides[$key]??'inherit';
+            $rights[$key]=$mode==='allow'||($mode==='inherit'&&($defaults[$key]??null)==='allow');
+        }
+        nic_reply(['rights'=>$rights]);
     }
     $right = match ([$route,$method]) {
         ['users','GET'] => 'users.read',

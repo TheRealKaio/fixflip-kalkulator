@@ -233,6 +233,37 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             call("user-action",{"id":owner("e"),"action":"unblock"},"f",status=403)
             fixture("employee-policy","deny")
             call("users",who="f",status=403)
+            assert call("employee-workspace",who="f")[0]["rights"]["users.read"] is False
+            call("employee-workspace",who="b",status=403)
+            grant={"action":"create","owner":owner("e"),"product":"settlement","reason":"Kulanz","days":90,"quantity":3}
+            call("product-grants",grant,"f",status=403)
+            call("product-grants",{**grant,"product":"unknown"},"c",token=admin_token,status=400)
+            grant_id=call("product-grants",grant,"c",token=admin_token)[0]["id"]
+            assert call("product-access",who="b")[0]["grants"]==[]
+            assert call("product-access",who="e")[0]["grants"][0]["status"]=="Aktiv"
+            call("product-grants",{"action":"revoke","id":grant_id},"c",token=admin_token)
+            assert call("product-access",who="e")[0]["grants"][0]["status"]=="Widerrufen"
+            coupon={"action":"create","product":"own-report","label":"Supportaktion","code":"SUPPORT-2026",
+                    "kind":"access","days":30,"maxUses":2,"validDays":7}
+            coupon_id=call("coupons",coupon,"c",token=admin_token)[0]["id"]
+            call("coupons",coupon,"c",token=admin_token,status=409)
+            call("coupon-redeem",{"code":"SUPPORT-2026"},"b",status=409)
+            call("coupons",{"action":"enable","id":coupon_id},"c",token=admin_token)
+            from concurrent.futures import ThreadPoolExecutor
+            def redeem():
+                try:
+                    call("coupon-redeem",{"code":"support-2026"},"b")
+                    return True
+                except AssertionError as error:
+                    assert error.args[0][1]==409,error
+                    return False
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                wins=list(pool.map(lambda _:redeem(),range(2)))
+            assert wins.count(True)==1
+            call("coupons",{"action":"disable","id":coupon_id},"c",token=admin_token)
+            call("coupon-redeem",{"code":"SUPPORT-2026"},"e",status=409)
+            assert call("product-access",who="b")[0]["grants"][0]["status"]=="Aktiv"
+            call("coupons",{**coupon,"kind":"percent","code":"SAVE-2026","value":101},"c",token=admin_token,status=400)
             print(fixture("backup-current"))
             print(fixture("backup-v2"))
 
