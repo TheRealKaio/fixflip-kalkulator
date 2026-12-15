@@ -303,7 +303,9 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             state["payload"]["values"]["nic-settlement-archive-v1"]=json.dumps([record])
             call("user-data",state,"b",query("b"))
             grant_before=[g["remaining"] for g in call("product-access",who="b")[0]["grants"] if g["product"]=="settlement"]
-            config_path.write_text(enabled_config.replace("return array (","return array (\n  'pdf_quota_enabled' => true,"))
+            marker="'settlement_mail_personal_reply_ready' => true"
+            assert enabled_config.count(marker)==1 and "'pdf_quota_enabled'" not in enabled_config
+            config_path.write_text(enabled_config.replace(marker,marker+", 'pdf_quota_enabled' => true"))
             try:
                 call("settlement-pdf-download",{"pdfId":"test"},"e",status=404)
                 assert call("settlement-pdf-download",{"pdfId":"test"},"b")[0]["ok"]
