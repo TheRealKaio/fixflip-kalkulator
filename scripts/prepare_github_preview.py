@@ -51,6 +51,44 @@ def preview_layout(defaults, opener=urlopen):
     return dict(defaults)
 
 
+
+def prepare_admin_layout(target):
+    """Mount the actual admin component against an isolated in-memory fixture."""
+    source = target / 'user-access.js'
+    if not source.exists():
+        return
+    fixture = Path(__file__).with_name('fixtures') / 'admin-layout'
+    script = source.read_text()
+    api_start = script.index('async function api(')
+    api_end = script.index('async function uploadMedia(', api_start)
+    script = script[:api_start] + (fixture / 'demo-api.js').read_text() + script[api_end:]
+    backup_start = script.index(" const backup=element('section'", script.index('function mountUsers('))
+    backup_end = script.index(" const card=element('div',null,{class:'form-card nic-user-admin-card'});", backup_start)
+    script = script[:backup_start] + script[backup_end:]
+    script = script.replace('userTools.append(out);', 'out.hidden=true;')
+    startup = script.rfind('init().then(async enabled=>')
+    if startup < 0:
+        raise ValueError('Admin layout preview startup changed')
+    script = script[:startup] + """
+config={enabled:true};
+boot=Promise.resolve(true);
+user=demoUsers[0];
+mountUsers();
+})();
+"""
+    (target / 'admin-layout-demo.js').write_text(script)
+    page = target / 'admin-benutzerverwaltung'
+    page.mkdir()
+    shutil.copyfile(fixture / 'index.html', page / 'index.html')
+    link = '<p><a href="' + PREFIX + 'admin-benutzerverwaltung/" target="_top">Benutzerverwaltung als Layout-Vorschau öffnen</a></p>'
+    for path in target.rglob('*.html'):
+        if path == page / 'index.html':
+            continue
+        html = path.read_text()
+        html, replacements = re.subn(r'(<section\b[^>]*\bid="panel-users"[^>]*>)', lambda match: match[0] + link, html)
+        if replacements:
+            path.write_text(html)
+
 def prepare(source, target, live_layout=False):
     if source.resolve() == target.resolve() or source.resolve() in target.resolve().parents:
         raise ValueError('Preview must use a separate output directory')
@@ -143,6 +181,7 @@ def prepare(source, target, live_layout=False):
         preview_dir = target / 'wartung'
         preview_dir.mkdir(exist_ok=True)
         (preview_dir / 'index.html').write_text(maintenance, encoding='utf-8')
+    prepare_admin_layout(target)
     (target / 'backend-config.json').write_text(json.dumps({'enabled': False, 'apiUrl': ''}) + '\n')
     fixtures = Path(__file__).with_name('fixtures') / 'mieterabrechnung'
     shutil.copytree(fixtures, target / 'testbelege')

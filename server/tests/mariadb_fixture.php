@@ -21,6 +21,10 @@ if(($argv[1]??'')==='seed'){
  $destination=$argv[2]??'';if(!is_dir($destination)||file_exists($destination.'/config.php'))throw new RuntimeException('Invalid fixture path');
  file_put_contents($destination.'/config.php','<?php return '.var_export($c,true).';');
  echo json_encode(['a'=>nic_hash('csrf|'.str_repeat('a',64),$c),'b'=>nic_hash('csrf|'.str_repeat('b',64),$c)]);
+}elseif(($argv[1]??'')==='legacy-admin-schema'){
+ foreach(['nic_product_usage','nic_product_grants','nic_coupons','nic_employee_permissions','nic_employee_defaults'] as $table)
+  $db->exec('DROP TABLE '.$table);
+ $db->exec("ALTER TABLE nic_users MODIFY COLUMN role ENUM('user','admin') NOT NULL DEFAULT 'user'");
 }elseif(($argv[1]??'')==='mail-access'){
  $mode=$argv[2]??'users';
  if(!in_array($mode,['hidden','users'],true))throw new RuntimeException('Invalid fixture mode');
@@ -96,6 +100,32 @@ if(($argv[1]??'')==='seed'){
   nic_query($db,'INSERT INTO nic_challenges(id,user_id,code_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[$id,str_repeat($label,32),nic_hash($id.'|'.$code,$c),nic_now(600),nic_now()]);
  }
  echo json_encode(['step'=>$step,'factors'=>$codes,'code'=>$code]);
+}elseif(($argv[1]??'')==='employee-policy'){
+ $owner=str_repeat('f',32);$token=str_repeat('f',64);$csrf=nic_hash('csrf|'.$token,$c);
+ $mode=$argv[2]??'seed';
+ if($mode==='seed'){
+  nic_query($db,'INSERT INTO nic_users(id,email,first_name,last_name,role,verified_at,created_at) VALUES (?,?,?,?,?,?,?)',[$owner,'employee@example.test','Employee','Test','employee',nic_now(),nic_now()]);
+  nic_query($db,"INSERT INTO nic_totp(user_id,secret_cipher,enabled,recovery_hashes) VALUES (?,?,1,'[]')",[$owner,nic_totp_encrypt(random_bytes(20),$c)]);
+  nic_query($db,'INSERT INTO nic_sessions(token_hash,user_id,csrf_hash,expires_at,created_at) VALUES (?,?,?,?,?)',[nic_hash('session|'.$token,$c),$owner,hash('sha256',$csrf),nic_now(3600),nic_now()]);
+  echo $csrf;
+ }elseif($mode==='allow'){
+  nic_query($db,'INSERT INTO nic_employee_defaults(id,policy) VALUES (1,?)',[json_encode(['rights'=>['users.read'=>'allow','users.edit'=>'allow','users.block'=>'allow'],'limits'=>[]])]);
+ }elseif($mode==='commerce'){
+  $policy=['rights'=>['users.read'=>'allow','grants.create'=>'allow','coupons.create'=>'allow'],
+   'limits'=>['accessDays'=>30,'settlements'=>3,'discountPercent'=>20,'discountCents'=>500,'redemptions'=>2]];
+  nic_query($db,'INSERT INTO nic_employee_permissions(user_id,policy) VALUES (?,?) ON DUPLICATE KEY UPDATE policy=VALUES(policy)',
+   [$owner,json_encode($policy,JSON_THROW_ON_ERROR)]);
+ }elseif($mode==='deny'){
+  nic_query($db,'INSERT INTO nic_employee_permissions(user_id,policy) VALUES (?,?)',[$owner,json_encode(['rights'=>['users.read'=>'deny'],'limits'=>['accessDays'=>90]])]);
+  $snapshot=nic_backup_snapshot($db);
+  $table=$snapshot['tables']['nic_employee_permissions'];
+  if($table['count']!==1)throw new RuntimeException('Employee policy missing from backup');
+  $old=$snapshot;
+  foreach(['nic_employee_permissions','nic_employee_defaults'] as $name)unset($old['schema'][$name],$old['tables'][$name]);
+  $old['schemaHash']=hash('sha256',nic_backup_json($old['schema']));
+  $migrated=nic_backup_migrate($old,$snapshot['schema']);
+  if($migrated['tables']['nic_employee_permissions']['count']!==0)throw new RuntimeException('Legacy backup implicitly grants employee rights');
+ }else throw new RuntimeException('Unknown employee fixture');
 }elseif(($argv[1]??'')==='maintenance-on'){
  nic_maintenance_set(true);echo 'on';
 }elseif(($argv[1]??'')==='maintenance-off'){
@@ -127,6 +157,31 @@ if(($argv[1]??'')==='seed'){
   try{nic_restore_resume_check($db);throw new LogicException('Ambiguous database accepted');}catch(RuntimeException $expected){}
  }finally{if(is_file(nic_restore_journal_path()))unlink(nic_restore_journal_path());nic_maintenance_set(false);}
  echo 'PASS: multipart encryption, reordered/tampered part rejection, nullable migration and interrupted restore verification';
+}elseif(($argv[1]??'')==='product-fulfillment'){
+ $owner=str_repeat('e',32);
+ $product='settlement';
+ $remaining=static fn()=> (int)nic_query($db,"SELECT SUM(remaining) FROM nic_product_grants WHERE user_id=? AND product='settlement' AND revoked_at IS NULL",[$owner])->fetchColumn();
+ if($remaining()!==2)throw new RuntimeException('Unexpected test quota');
+ $db->beginTransaction();
+ if(!nic_fulfill_product_grant($db,$owner,$product,'failed-delivery'))throw new RuntimeException('Grant unavailable');
+ $db->rollBack();
+ if($remaining()!==2)throw new RuntimeException('Failed output charged quota');
+ $db->beginTransaction();
+ if(!nic_fulfill_product_grant($db,$owner,$product,'first-output')||
+    !nic_fulfill_product_grant($db,$owner,$product,'first-output')||
+    !nic_fulfill_product_grant($db,$owner,$product,'second-output')||
+    nic_fulfill_product_grant($db,$owner,$product,'third-output'))throw new RuntimeException('Invalid fulfillment state');
+ $db->commit();
+ if($remaining()!==0)throw new RuntimeException('Incorrect remaining quota');
+ $draft=nic_checkout_coupon_quote($db,'STAFF-2026','own-report',1490);
+ if($draft!==null)throw new RuntimeException('Draft voucher accepted');
+ nic_query($db,'UPDATE nic_coupons SET enabled=1 WHERE code=?',['STAFF-2026']);
+ $quote=nic_checkout_coupon_quote($db,'staff-2026','own-report',1490);
+ if($quote['totalCents']!==1192||$quote['discountCents']!==298||
+    nic_checkout_coupon_quote($db,'STAFF-2026','settlement',1490)!==null||
+    (int)nic_query($db,'SELECT used FROM nic_coupons WHERE code=?',['STAFF-2026'])->fetchColumn()!==0)
+    throw new RuntimeException('Invalid checkout quote');
+ echo 'PASS: rollback, idempotent fulfillment, quota exhaustion and scoped coupon quote';
 }elseif(($argv[1]??'')==='backup-current'){
  $snapshot=nic_backup_snapshot($db);
  $db->exec("UPDATE nic_user_data SET backup_probe='changed'");

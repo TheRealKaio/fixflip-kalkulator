@@ -117,7 +117,7 @@ async function verifyNoticeLayout(browser){
   const on=page.getByRole('button',{name:'Wartungsmodus aktivieren'});
   const off=page.getByRole('button',{name:'Wartungsmodus beenden'});
   const changes=()=>calls.filter(x=>x.r==='maintenance-control').map(x=>x.body);
-  await page.getByText('0 Benutzer geladen.',{exact:true}).waitFor();
+  await page.getByText('Keine passenden Benutzer gefunden.',{exact:true}).waitFor();
   usersBusy=true;
   await page.getByRole('button',{name:'Weitere Benutzer laden'}).click();
   await page.getByText('Wartungsarbeiten',{exact:true}).waitFor();

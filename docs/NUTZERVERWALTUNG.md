@@ -97,3 +97,96 @@ Der develop-Workflow enthält einen isolierten MariaDB-11.8-Test mit realer PHP-
 ## Aktuelle Präzisierung des Speicherumfangs (02.12.2026)
 
 Maßgeblich sind AGENTS.md und docs/DATENSICHERUNG.md: Rechnerdaten und Rechnerberichte bleiben auch bei Anmeldung ohne dauerhafte Serverablage; Berichte werden zum Download/Teilen erzeugt. Dauerhafte persönliche Speicherung betrifft registrierte Konten und die Mieterabrechnung bei aktiver Anmeldung. Priorität hat die vollständige Admin-Datensicherung mit JSON-Export und kontrolliertem Import. Frühere allgemeinere Aussagen zur dauerhaften Speicherung aller Rechnereingaben sind entsprechend eingeschränkt. Weitere Funktionen nach Entscheidung über Bezahlung und Vermarktung.
+
+### Mitarbeiterrechte
+
+Unter „Rollen & Rechte“ kann ein Administrator Standardrechte und abweichende
+Entscheidungen für Mitarbeiterkonten speichern. Änderungen erfordern einen
+frischen Authenticator-Code. Die API delegiert das Einsehen, die
+Namensbearbeitung und das Sperren oder Entsperren regulärer Benutzerkonten.
+Rollenwechsel, Löschung und Systemfunktionen bleiben Administratoren vorbehalten.
+Eine ausdrückliche Verweigerung überschreibt die Standardfreigabe.
+
+Bei einem bestehenden Backend zuerst die Migration
+`20261215-user-roles.sql` und anschließend
+`20261215-employee-permissions.sql` ausführen. Neue Installationen und der
+MariaDB-Test verwenden das vollständige Schema. Ältere Systemsicherungen
+erhalten bei der Migration leere Tabellen für Mitarbeiterfreigaben.
+
+### Mitarbeiteransicht, Freischaltungen und Gutscheine
+
+Mitarbeiter öffnen die Benutzerverwaltung über das Kontomenü. Die Ansicht
+fragt die effektiven Rechte ab und verwendet die freigegebenen
+Benutzeraktionen. Administratoren pflegen Freischaltungen und Gutscheine
+in der zentralen Benutzerverwaltung. Leistungsgutscheine erzeugen bei
+Einlösung eine kontobezogene Freischaltung. Einlösung und globales
+Einlösungskontingent werden gemeinsam als Transaktion geschrieben.
+Gutscheinrabatte sind Stammdaten für den späteren Bezahlvorgang.
+Die bestehenden Abrechnungs- und Berichtsfunktionen verbrauchen
+keine Kontingente. Eine Freischaltung ändert deshalb derzeit nicht
+das Verhalten dieser Funktionen.
+
+Für ein bestehendes Backend die Migration `20261216-product-access.sql`
+nach den Mitarbeiterrechten anwenden. Alte Sicherungen werden mit
+leeren Gutschein- und Freischaltungstabellen ergänzt.
+
+### Wirtschaftliche Mitarbeitergrenzwerte
+
+Administratoren können die Vergabe von Freischaltungen und das Erstellen
+von Gutscheinentwürfen getrennt delegieren. Eine unbefristete Freischaltung
+erfordert ein zusätzliches Recht. Delegierte Freischaltungen sind für reguläre
+Benutzerkonten verfügbar. Die API prüft Zugangsdauer, Abrechnungskontingent,
+Rabatt und maximale Einlösungen bei der Erstellung. Fehlende Grenzwerte
+sperren die jeweilige Aktion. Bei Abrechnungen zählt das noch verfügbare,
+aktive Kontingent des Kundenkontos mit. Für Mitarbeiter-Leistungsgutscheine
+wird diese Grenze auch bei Einlösung geprüft. Administratoren aktivieren
+die Gutscheinentwürfe.
+
+Auf bestehenden Datenbanken nach den Produkttabellen
+`20261216-coupon-settlement-limit.sql` anwenden. Alte Gutscheine und
+Sicherungen erhalten für die neue optionale Grenze den Wert NULL.
+
+### Kontingentverbrauch und Rabattberechnung
+
+`nic_fulfill_product_grant` ist für serverseitige Leistungserbringung
+vorgesehen. Ergebnis und Kontingentverbrauch werden in derselben
+Transaktion gespeichert. Dieselbe Auslieferungs-ID kann erneut verarbeitet
+werden, ohne eine Einheit zusätzlich zu verbrauchen. Die bestehende
+Browser-PDF-Erzeugung ruft diese Funktion noch nicht auf.
+
+`nic_checkout_coupon_quote` berechnet den Rabatt für einen serverseitig
+ermittelten Produktpreis in Cent. Ein Angebot verändert das
+Einlösungskontingent nicht. Ein späterer Checkout muss beim verbindlichen
+Abschluss die Gültigkeit erneut prüfen und die Einlösung transaktional
+verbuchen.
+
+Auf bestehenden Datenbanken nach den bisherigen Produktmigrationen
+`20261216-product-usage.sql` anwenden. Die Erfolgshistorie beginnt leer.
+
+### Bestehende MariaDB aktualisieren
+
+Nach verifizierter Datenbanksicherung das Migrationsskript und das
+Verzeichnis `migrations/` zusammen mit dem passenden `app.php` in einem
+privaten Arbeitsverzeichnis mit der geschützten Zielkonfiguration verwenden.
+`php migrate-admin.php --apply DATENBANKNAME` führt die Skripte in der
+vorgesehenen Reihenfolge aus. `php migrate-admin.php --check DATENBANKNAME`
+prüft das Ergebnis. Die Migration kann nach einem Abbruch nach Behebung der
+Ursache wiederholt werden. MariaDB schreibt DDL-Schritte einzeln fest.
+Der Strato-SFTP-Workflow führt das Migrationsskript nicht automatisch aus.
+
+### Vorbereitung für den Kaufstart
+
+Kauf und Rabatt im Kundenkonto sowie die Aktivierung von Rabattentwürfen
+sind in der aktuellen Oberfläche deaktiviert. Leistungsgutscheine bleiben
+wie bisher verfügbar. Der Rabatt-Abfrageendpunkt liest Preise ausschließlich
+aus der privaten Konfiguration und ist hinter `checkout_enabled` gesperrt.
+Vollrabatte können nach späterer Freigabe serverseitig eingelöst werden.
+Für einen positiven Restbetrag fehlt weiterhin die Zahlungsintegration.
+
+Der archivierte Abrechnungsdownload kann unmittelbar vor der Ausgabe das
+Kontingent über die API prüfen. Erst ein gespeichertes PDF im eigenen Archiv
+ist berechtigt. Erneute Downloads desselben Abrechnungszeitraums für dieselbe
+Einheit belasten das Kontingent einmal. Bis zur Freigabe bleibt
+`pdf_quota_enabled` im Backend sowie `pdfQuotaEnabled` im Frontend aus.
+Vor dem Einschalten müssen die weiteren Exportwege und die lokal erzeugten
+Rechnerberichte in den bezahlten Ablauf eingebunden werden.

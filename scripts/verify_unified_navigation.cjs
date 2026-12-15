@@ -594,6 +594,18 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
    }else{
     assert(await page.locator('[data-nic-site-nav] a[href="/preise/"]').isVisible(),'Desktop navigation missing on '+routeName);
    }
+   if(routeName==='nebenkostenabrechnung'){
+    const footer=page.locator('.app > .footer-note');
+    assert.equal(await footer.count(),1);
+    assert(await footer.isHidden(),'Active settlement hides the shared footer');
+    if(width<=700)await page.locator('#nicMobileCalculatorSelect').selectOption('budget');
+    else {
+     await page.locator("#nicMobileCalculatorTrigger").click();
+     await page.locator('.nic-mobile-calculator-option[data-value="budget"]').click();
+    }
+    await page.waitForFunction(()=>window.NICCalculators?.active==='budget');
+    await footer.waitFor({state:'visible'});
+   }
   }
   await page.unroute('**/backend-config.json');
   await page.route('**/api/index.php?r=settings',route=>route.fulfill({status:503,json:{error:'offline fixture'}}));

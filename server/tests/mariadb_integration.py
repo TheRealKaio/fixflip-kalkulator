@@ -15,9 +15,17 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
     temp=pathlib.Path(temp)
     shutil.copytree(ROOT/"webspace",temp/"webspace")
     keys=json.loads(fixture("seed",temp/"webspace/immocheck-private"))
+    migration = temp/"webspace/immocheck-private/migrate-admin.php"
+    fixture("legacy-admin-schema")
+    check = subprocess.run(["php",str(migration),"--check","nic_ci"],capture_output=True)
+    assert check.returncode != 0
+    for operation in ("--apply","--check","--apply","--check"):
+        subprocess.run(["php",str(migration),operation,"nic_ci"],check=True)
     env=dict(os.environ,NIC_TEST_WEB=str(temp/"webspace/immocheck-web"))
     with open(temp/"server.log","w+") as log:
-        proc=subprocess.Popen(["php","-S","127.0.0.1:18765",str(ROOT/"tests/mariadb_router.php")],env=env,stdout=log,stderr=log)
+        def start_server():
+            return subprocess.Popen(["php","-S","127.0.0.1:18765",str(ROOT/"tests/mariadb_router.php")],env=env,stdout=log,stderr=log)
+        proc=start_server()
         try:
             def call(route,body=None,who=None,query=None,status=200,token=None,csrf=None):
                 params={"r":route,**(query or {})}
@@ -42,6 +50,9 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             owner=lambda x:x*32
             query=lambda x:{"owner":owner(x),"namespace":"settlement-state"}
             call("user-data",query=query("a"),status=401)
+            call("users",who="a",status=403)
+            call("user-role",{"id":owner("a"),"role":"admin"},"a",status=403)
+            call("user-edit",{"id":owner("a"),"first_name":"Changed","last_name":"Fixture"},"a",status=403)
             letter_key="nic-settlement-letter-format-v1"
             def letter(x):
                 return '<div><strong>Brief '+x+'</strong><img data-letter-logo="logo-'+x+'" data-align="left"></div>'
@@ -159,6 +170,14 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 keys["c"]=admin["csrf"]
                 assert call("me",who="c",token=admin_token)[0]["user"]["role"]=="admin"
                 call("settings",who="c",token=admin_token,status=200)
+                accounts=call("users",who="c",token=admin_token,
+                              query={"q":"Admin Test","role":"admin","status":"active","totp":"1"})[0]["users"]
+                assert [account["id"] for account in accounts]==[owner("c")]
+                assert accounts[0]["totpEnabled"] is True and accounts[0]["recoveryRemaining"]==0
+                assert "recovery_hashes" not in accounts[0]
+                assert call("users",who="c",token=admin_token,query={"q":"%_"})[0]["users"]==[]
+                assert call("users",who="c",token=admin_token,query={"role":"user","totp":"0"})[0]["users"]
+                call("users",who="c",token=admin_token,query={"totp":"unknown"},status=400)
                 journal=marker.with_name("restore-pending.json")
                 journal.write_text("{}")
                 try:
@@ -198,9 +217,117 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 print("PASS: maintenance on/off, invalid state and CSRF, lock contention, leading zero, replay and post-authentication failure")
             finally:marker.unlink(missing_ok=True)
             assert call("maintenance-status")[0]["maintenance"] is False
+            call("user-role",{"id":owner("c"),"role":"user"},"c",token=admin_token,status=409)
+            call("user-role",{"id":owner("e"),"role":"employee"},"c",token=admin_token,status=403)
+            edit_user={"id":owner("e"),"first_name":"Edited","last_name":"Fixture"}
+            call("user-edit",edit_user,"c",token=admin_token,csrf="invalid",status=403)
+            assert call("user-edit",edit_user,"c",token=admin_token)[0]["ok"]
+            edited=call("users",who="c",token=admin_token,query={"q":"Edited Fixture"})[0]["users"]
+            assert [(account["id"],account["role"]) for account in edited]==[(owner("e"),"user")]
             call("system-backup",{"action":"restore","passphrase":"synthetic password fixture","confirm":"RESTORE EMPTY DATABASE"},"b",status=403)
+            keys["f"]=fixture("employee-policy","seed")
+            call("users",who="f",status=403)
+            call("employee-policy",who="f",status=403)
+            call("employee-policy",{"rights":{"users.read":"allow"}},"f",status=403)
+            assert call("employee-policy",who="c",token=admin_token)[0]["policy"]["rights"]==[]
+            call("employee-policy",{"rights":{"users.read":"allow"}},"c",token=admin_token,status=403)
+            fixture("employee-policy","allow")
+            accounts=call("users",who="f")[0]["users"]
+            assert accounts and all(account["role"]=="user" for account in accounts)
+            assert call("user-edit",edit_user,"f")[0]["ok"]
+            call("user-edit",{**edit_user,"id":owner("c")},"f",status=403)
+            call("user-action",{"id":owner("c"),"action":"block"},"f",status=403)
+            call("user-action",{"id":owner("e"),"action":"delete"},"f",status=403)
+            call("user-action",{"id":owner("e"),"action":"unblock"},"f",status=403)
+            fixture("employee-policy","deny")
+            call("users",who="f",status=403)
+            assert call("employee-workspace",who="f")[0]["rights"]["users.read"] is False
+            call("employee-workspace",who="b",status=403)
+            grant={"action":"create","owner":owner("e"),"product":"settlement","reason":"Kulanz","days":90,"quantity":3}
+            call("product-grants",grant,"f",status=403)
+            call("product-grants",{**grant,"product":"unknown"},"c",token=admin_token,status=400)
+            grant_id=call("product-grants",grant,"c",token=admin_token)[0]["id"]
+            assert call("product-access",who="b")[0]["grants"]==[]
+            assert call("product-access",who="e")[0]["grants"][0]["status"]=="Aktiv"
+            call("product-grants",{"action":"revoke","id":grant_id},"c",token=admin_token)
+            assert call("product-access",who="e")[0]["grants"][0]["status"]=="Widerrufen"
+            coupon={"action":"create","product":"own-report","label":"Supportaktion","code":"SUPPORT-2026",
+                    "kind":"access","days":30,"maxUses":2,"validDays":7}
+            coupon_id=call("coupons",coupon,"c",token=admin_token)[0]["id"]
+            call("coupons",coupon,"c",token=admin_token,status=409)
+            call("coupon-redeem",{"code":"SUPPORT-2026"},"b",status=409)
+            call("coupons",{"action":"enable","id":coupon_id},"c",token=admin_token)
+            from concurrent.futures import ThreadPoolExecutor
+            def redeem():
+                try:
+                    call("coupon-redeem",{"code":"support-2026"},"b")
+                    return True
+                except AssertionError as error:
+                    assert error.args[0][1]==409,error
+                    return False
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                wins=list(pool.map(lambda _:redeem(),range(2)))
+            assert wins.count(True)==1
+            call("coupons",{"action":"disable","id":coupon_id},"c",token=admin_token)
+            call("coupon-redeem",{"code":"SUPPORT-2026"},"e",status=409)
+            assert call("product-access",who="b")[0]["grants"][0]["status"]=="Aktiv"
+            call("coupons",{**coupon,"kind":"percent","code":"SAVE-2026","value":101},"c",token=admin_token,status=400)
+            fixture("employee-policy","commerce")
+            delegate=call("employee-workspace",who="f")[0]["rights"]
+            assert delegate["grants.create"] and delegate["coupons.create"] and not delegate["grants.permanent"]
+            shorter={**grant,"days":30,"quantity":2}
+            call("product-grants",grant,"f",status=403)
+            call("product-grants",{**shorter,"days":None},"f",status=403)
+            call("product-grants",{**shorter,"quantity":None},"f",status=403)
+            call("product-grants",{**shorter,"owner":owner("c")},"f",status=403)
+            assert call("product-grants",shorter,"f")[0]["ok"]
+            call("product-grants",shorter,"f",status=409)
+            call("product-grants",who="f",status=403)
+            discount={**coupon,"kind":"percent","code":"STAFF-2026","value":21}
+            call("coupons",discount,"f",status=403)
+            call("coupons",{**discount,"kind":"fixed","value":501},"f",status=403)
+            call("coupons",{**discount,"value":20,"maxUses":3},"f",status=403)
+            draft=call("coupons",{**discount,"value":20},"f")[0]["id"]
+            call("coupons",{"action":"enable","id":draft},"f",status=403)
+            staff_coupon={**coupon,"product":"settlement","code":"STAFF-FREE","quantity":2}
+            staff_id=call("coupons",staff_coupon,"f")[0]["id"]
+            call("coupons",{"action":"enable","id":staff_id},"c",token=admin_token)
+            call("coupon-redeem",{"code":"STAFF-FREE"},"e",status=409)
+            assert call("coupon-redeem",{"code":"STAFF-FREE"},"b")[0]["ok"]
+            call("coupons",{"action":"enable","id":draft},"c",token=admin_token,status=409)
+            call("coupon-quote",{"code":"STAFF-2026","product":"own-report"},"b",status=409)
+            call("settlement-pdf-download",{"pdfId":"test"},"b",status=409)
+            print(fixture("product-fulfillment"))
+            download_doc={**doc,"owner":owner("b")}
+            assert call("user-documents",download_doc,"b")[0]["ok"]
+            state=call("user-data",who="b",query=query("b"))[0]
+            record={"pdfId":"test","unitId":"unit-1","year":"2026","periodStart":"2026-01-01","periodEnd":"2026-12-31"}
+            state["payload"]["values"]["nic-settlement-archive-v1"]=json.dumps([record])
+            call("user-data",state,"b",query("b"))
+            grant_before=[g["remaining"] for g in call("product-access",who="b")[0]["grants"] if g["product"]=="settlement"]
+            proc.terminate()
+            proc.wait(timeout=10)
+            config_path.write_text(enabled_config.replace("<?php return ","<?php $settings = ",1)
+                                   + "\n$settings['pdf_quota_enabled'] = true; return $settings;")
+            try:
+                subprocess.run(["php","-r","$settings = require $argv[1]; exit(($settings['pdf_quota_enabled'] ?? false) === true ? 0 : 1);",str(config_path)],check=True)
+                proc=start_server()
+                for _ in range(50):
+                    try:
+                        assert call("health")[0]["ready"]
+                        break
+                    except (OSError,urllib.error.URLError):
+                        time.sleep(.2)
+                call("settlement-pdf-download",{"pdfId":"test"},"e",status=404)
+                assert call("settlement-pdf-download",{"pdfId":"test"},"b")[0]["ok"]
+                assert call("settlement-pdf-download",{"pdfId":"test"},"b")[0]["ok"]
+                grant_after=[g["remaining"] for g in call("product-access",who="b")[0]["grants"] if g["product"]=="settlement"]
+                assert grant_before==[2] and grant_after==[1]
+            finally:
+                config_path.write_text(enabled_config)
             print(fixture("backup-current"))
             print(fixture("backup-v2"))
+
             print("PASS: maintenance blocks read/write/login; MariaDB, real PHP API, owner isolation, revisions, document export, recovery reenrollment and deletion")
         finally:
             proc.terminate();proc.wait(timeout=10)

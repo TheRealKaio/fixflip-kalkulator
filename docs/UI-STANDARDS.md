@@ -149,6 +149,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   die restliche Kopfzeile, auch beim horizontalen Scrollen. Sticky-Verhalten
   der eigentlichen Aktionszellen bleibt unverändert.
 - Der Footer steht einmal als eigenes Element in `.app`, außerhalb von `main`.
+- Nur die aktive Arbeitsansicht der Nebenkostenabrechnung blendet den gemeinsamen Footer aus. Beim Wechsel zur Startseite oder zu anderen Rechnern bleibt er auch bei zwischengespeicherter Abrechnung sichtbar.
 - Die Anwendung füllt mindestens die Viewporthöhe. Kurze Inhalte wachsen zum
   Footer; lange Inhalte scrollen natürlich. Kein zusätzlicher innerer Seiten-Scrollbereich.
 - Admin- und Nutzeransichten verwenden den nativen Dokumentfluss und die
@@ -199,6 +200,10 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   aufklappbare „Admin-Menü“ mit aktivem Bereich im Auslöser und senkrechter Liste.
   Die Liste startet geschlossen und schließt nach Auswahl, Escape oder Außenklick.
   Keine dauerhafte horizontale Tab-Leiste nur auf Desktop.
+- Innerhalb der Benutzerverwaltung stehen vier gleich breite Bereichsbuttons in
+  einer Reihe. Bei wenig Platz bleiben die Symbole mit zugänglichen Namen
+  sichtbar. Bearbeiten, Sperren und Löschen stehen als Symbole am rechten
+  Rand des Benutzereintrags.
 - Mobile Hauptnavigation über das gemeinsame Burger-Menü; keine zusätzliche
   seiteneigene Navigation. Das aufgeklappte Menü sitzt unter der Markenleiste.
 - Die drei Beschriftungen „Jetzt anmelden“, „Zum Nutzerportal“ und „Zum Adminportal“

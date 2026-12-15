@@ -2,7 +2,7 @@ CREATE TABLE IF NOT EXISTS nic_users (
  id CHAR(32) PRIMARY KEY,
  email VARCHAR(254) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL UNIQUE,
  first_name VARCHAR(100) NOT NULL, last_name VARCHAR(100) NOT NULL,
- role ENUM('user','admin') NOT NULL DEFAULT 'user',
+ role ENUM('user','admin','employee') NOT NULL DEFAULT 'user',
  status ENUM('active','blocked') NOT NULL DEFAULT 'active',
  verified_at DATETIME NULL, created_at DATETIME NOT NULL,
  INDEX(status)
@@ -74,3 +74,57 @@ CREATE TABLE IF NOT EXISTS nic_user_documents (user_id CHAR(32) NOT NULL, kind V
 CREATE TABLE IF NOT EXISTS nic_totp (user_id CHAR(32) PRIMARY KEY, secret_cipher VARBINARY(256) NOT NULL, enabled TINYINT NOT NULL DEFAULT 0, last_step BIGINT NOT NULL DEFAULT -1, recovery_hashes TEXT NOT NULL, expires_at DATETIME NULL, FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS nic_totp_reset_required (user_id CHAR(32) PRIMARY KEY, created_at DATETIME NOT NULL, FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS nic_employee_defaults (
+ id TINYINT PRIMARY KEY,
+ policy LONGTEXT NOT NULL,
+ CONSTRAINT nic_employee_defaults_json CHECK(JSON_VALID(policy))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS nic_employee_permissions (
+ user_id CHAR(32) PRIMARY KEY,
+ policy LONGTEXT NOT NULL,
+ FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE,
+ CONSTRAINT nic_employee_permissions_json CHECK(JSON_VALID(policy))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS nic_coupons (
+ id CHAR(32) PRIMARY KEY,
+ code VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+ label VARCHAR(100) NOT NULL,
+ product VARCHAR(40) NOT NULL,
+ kind ENUM('access','percent','fixed') NOT NULL,
+ value INT UNSIGNED NULL,
+ days INT UNSIGNED NULL,
+ quantity INT UNSIGNED NULL,
+ starts_at DATETIME NOT NULL,
+ ends_at DATETIME NULL,
+ max_uses INT UNSIGNED NOT NULL,
+ used INT UNSIGNED NOT NULL DEFAULT 0,
+ enabled TINYINT NOT NULL DEFAULT 0,
+ created_at DATETIME NOT NULL,
+ settlement_limit INT UNSIGNED NULL DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS nic_product_grants (
+ id CHAR(32) PRIMARY KEY,
+ user_id CHAR(32) NOT NULL,
+ coupon_id CHAR(32) NULL,
+ product VARCHAR(40) NOT NULL,
+ starts_at DATETIME NOT NULL,
+ ends_at DATETIME NULL,
+ remaining INT UNSIGNED NULL,
+ reason VARCHAR(100) NOT NULL,
+ created_at DATETIME NOT NULL,
+ revoked_at DATETIME NULL,
+ UNIQUE KEY nic_coupon_owner(coupon_id,user_id),
+ INDEX nic_product_owner(user_id,product),
+ FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE,
+ FOREIGN KEY(coupon_id) REFERENCES nic_coupons(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS nic_product_usage (
+ user_id CHAR(32) NOT NULL,
+ product VARCHAR(40) NOT NULL,
+ fulfillment_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ fulfilled_at DATETIME NOT NULL,
+ PRIMARY KEY(user_id,product,fulfillment_key),
+ FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

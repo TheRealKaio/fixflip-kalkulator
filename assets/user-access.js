@@ -268,10 +268,230 @@ async function profile(){
  if(!user&&!await login())return;
  return openAccountMenu();
 }
+function accountTool(menu,actions,label,open){
+ const button=element('button',label,{type:'button'});
+ button.onclick=()=>{menu.close();open().catch(error=>showNotice(error.message));};
+ actions.append(button);
+}
+function accountWorkspace(title){
+ const dialog=element('dialog',null,{class:'nic-auth-dialog','aria-label':title});
+ const content=element('div');
+ const status=element('p',null,{role:'status'});
+ const close=element('button','Schließen',{type:'button'});
+ close.onclick=()=>dialog.close();
+ dialog.append(element('h2',title),content,status,close);
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ document.body.append(dialog);
+ dialog.showModal();
+ return {content,status};
+}
+function workspaceField(form,title,type,options={}){
+ const label=element('label',title);
+ const input=element(type==='select'?'select':'input',null,type==='select'?options:{type,...options});
+ label.append(input);
+ form.append(label);
+ return input;
+}
+function workspaceSubmit(form,status,action,after){
+ const save=form.querySelector('button[type=submit]');
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  save.disabled=true;
+  try{await action();if(after)await after();}
+  catch(error){status.textContent=error.message;}
+  finally{save.disabled=false;}
+ });
+}
+async function openEmployeeWorkspace(){
+ const {rights}=await api('employee-workspace');
+ const {content,status}=accountWorkspace('Benutzerverwaltung');
+ for(const [route,title,allowed] of [
+  ['product-grants','Freischaltung vergeben',rights['grants.create']&&rights['users.read']],
+  ['coupons','Gutscheinentwurf erstellen',rights['coupons.create']],
+ ]){
+  if(!allowed)continue;
+  const section=element('details');
+  section.append(element('summary',title));
+  const open=()=>{
+   if(!section.open)return;
+   section.removeEventListener('toggle',open);
+   mountProductAdministration(section,route,true);
+  };
+  section.addEventListener('toggle',open);
+  content.append(section);
+ }
+ if(!rights['users.read']){
+  status.textContent='Für dein Konto ist die Benutzerübersicht nicht freigegeben.';
+  return;
+ }
+ const filter=element('form');
+ const search=workspaceField(filter,'Name oder E-Mail suchen','search',{maxlength:'250'});
+ filter.append(element('button','Suchen',{type:'submit'}));
+ const list=element('div');
+ const more=element('button','Weitere Benutzer laden',{type:'button',class:'nic-load-more'});
+ more.hidden=true;
+ content.append(filter,list,more);
+ let page=0,query='';
+ async function load(reset=false){
+  if(reset){page=0;query=search.value.trim();list.replaceChildren();}
+  more.disabled=true;
+  try{
+   const result=await api('users',undefined,new URLSearchParams({q:query,page}));
+   for(const row of result.users){
+    const entry=element('details');
+    entry.append(element('summary',[row.first_name,row.last_name,row.email,row.status==='blocked'?'Gesperrt':''].filter(Boolean).join(' · ')));
+    if(rights['users.edit']){
+     const form=element('form');
+     const first=workspaceField(form,'Vorname','text',{required:'',maxlength:'100'});
+     const last=workspaceField(form,'Nachname','text',{required:'',maxlength:'100'});
+     first.value=row.first_name;last.value=row.last_name;
+     form.append(element('button','Namen speichern',{type:'submit'}));
+     workspaceSubmit(form,status,()=>api('user-edit',{id:row.id,first_name:first.value,last_name:last.value}),()=>load(true));
+     entry.append(form);
+    }
+    const action=row.status==='blocked'?'unblock':'block';
+    if(rights['users.'+action]){
+     const label=action==='block'?'Benutzer sperren':'Benutzer entsperren';
+     const button=element('button',label,{type:'button'});
+     button.onclick=async()=>{
+      if(!confirm(label+'?'))return;
+      button.disabled=true;
+      try{await api('user-action',{id:row.id,action});await load(true);}
+      catch(error){status.textContent=error.message;}
+      finally{button.disabled=false;}
+     };
+     entry.append(button);
+    }
+    list.append(entry);
+   }
+   status.textContent=list.childElementCount?'':'Keine passenden Benutzer gefunden.';
+   page++;
+   more.hidden=!result.more;
+  }catch(error){status.textContent=error.message;}
+  finally{more.disabled=false;}
+ }
+ workspaceSubmit(filter,status,()=>load(true));
+ more.onclick=()=>load();
+ await load(true);
+}
+async function openProductAccess(){
+ const {content,status}=accountWorkspace('Freischaltungen und Gutscheine');
+ const form=element('form');
+ const code=workspaceField(form,'Gutscheincode','text',{required:'',maxlength:'48',autocomplete:'off'});
+ form.append(element('button','Gutschein einlösen',{type:'submit'}));
+ const list=element('ul');
+ const purchase=element('fieldset',null,{disabled:''});
+ purchase.append(element('legend','Kauf und Rabattgutscheine'));
+ workspaceField(purchase,'Rabattgutschein','text',{maxlength:'48'});
+ purchase.append(element('button','Rabatt anwenden',{type:'button',disabled:''}),
+  element('p','Der Kaufablauf ist noch nicht verfügbar.'));
+ content.append(form,list,purchase);
+ async function load(){
+  const {products,grants}=await api('product-access');
+  list.replaceChildren(...grants.map(row=>element('li',[products[row.product],row.status,row.ends_at?'bis '+row.ends_at.slice(0,10):'',row.remaining===null?'':row.remaining+' verbleibend'].filter(Boolean).join(' · '))));
+ }
+ workspaceSubmit(form,status,async()=>{
+  await api('coupon-redeem',{code:code.value});
+  code.value='';
+  status.textContent='Gutschein eingelöst.';
+ },load);
+ try{await load();}catch(error){status.textContent=error.message;}
+}
+async function mountProductAdministration(pane,route,createOnly=false){
+ const coupons=route==='coupons';
+ const form=element('form',null,{class:'admin-field'});
+ const status=element('p',null,{role:'status'});
+ const list=element('div');
+ const type=coupons?workspaceField(form,'Gutscheinart','select'):null;
+ if(type)for(const [id,title] of [['access','Leistungsgutschein'],['percent','Prozentualer Rabatt'],['fixed','Fester Rabattbetrag']]){
+  type.append(element('option',title,{value:id}));
+ }
+ const label=workspaceField(form,coupons?'Bezeichnung':'Grund der Freischaltung','text',{required:'',maxlength:'100'});
+ const product=workspaceField(form,'Leistung','select',{required:''});
+ const number=(label,max)=>workspaceField(form,label,'number',{min:'1',max:String(max),step:'1'});
+ const validity=coupons?number('Einlösbar für Tage ab Erstellung',36500):null;
+ const maxUses=coupons?number('Maximale Einlösungen insgesamt',1000000):null;
+ if(maxUses){maxUses.required=true;maxUses.value='1';}
+ const code=coupons?workspaceField(form,'Gutscheincode · optional','text',{maxlength:'48'}):null;
+ const owner=coupons?null:workspaceField(form,'Benutzer','select',{required:''});
+ if(owner){
+  owner.append(element('option','Benutzer auswählen',{value:''}));
+  const search=workspaceField(form,'Benutzer nach Name oder E-Mail suchen','search',{maxlength:'250'});
+  const find=element('button','Benutzer suchen',{type:'button',class:'nic-user-admin-action'});
+  find.onclick=async()=>{
+   find.disabled=true;
+   try{
+    const response=await api('users',undefined,new URLSearchParams({q:search.value}));
+    owner.replaceChildren(element('option','Benutzer auswählen',{value:''}),...response.users.map(row=>
+     element('option',row.first_name+' '+row.last_name+' · '+row.email,{value:row.id})));
+    status.textContent=response.more?'Bitte grenze die Suche weiter ein.':'';
+   }catch(error){status.textContent=error.message;}finally{find.disabled=false;}
+  };
+  search.parentElement.after(find);
+ }
+ const days=number(coupons?'Zugangsdauer nach Einlösung in Tagen':'Gültigkeit in Tagen · optional',36500);
+ const quantity=number('Nutzungskontingent · optional',1000000);
+ const value=coupons?number('Rabatt in Prozent oder Cent',100000000):null;
+ function syncType(){
+  const discount=type&&type.value!=='access';
+  for(const field of [days,quantity]){field.parentElement.hidden=!!discount;field.disabled=!!discount;}
+  if(value){value.parentElement.hidden=!discount;value.disabled=!discount;value.required=!!discount;}
+ }
+ if(type)type.onchange=syncType;
+ syncType();
+ form.append(element('button',coupons?'Gutschein speichern':'Freischaltung speichern',{type:'submit',class:'nic-user-admin-action'}));
+ pane.append(form,status,list);
+ async function load(){
+  const result=await api(createOnly?'product-catalog':route);
+  const selected=product.value;
+  product.replaceChildren(...Object.entries(result.products).map(([id,title])=>element('option',title,{value:id})));
+  if(selected)product.value=selected;
+  list.replaceChildren();
+  for(const row of result.rows??[]){
+   const item=element('div',null,{class:'nic-user-row'});
+   const info=coupons?[row.label,row.code,result.products[row.product],row.enabled===1||row.enabled==='1'?'Aktiviert':'Deaktiviert',row.used+' / '+row.max_uses+' Einlösungen']:
+    [row.email,result.products[row.product],row.status,row.ends_at?'bis '+row.ends_at.slice(0,10):'unbefristet',row.remaining===null?'':row.remaining+' verbleibend'];
+   item.append(element('p',info.filter(Boolean).join(' · ')));
+   if(coupons||row.revoked_at===null){
+    const action=coupons?(Number(row.enabled)?'disable':'enable'):'revoke';
+    const title={disable:'Deaktivieren',enable:'Aktivieren',revoke:'Widerrufen'}[action];
+    const button=element('button',title,{type:'button',class:'nic-user-admin-action'});
+    if(coupons&&action==='enable'&&['percent','fixed'].includes(row.kind)&&result.checkoutEnabled!==true){
+     button.disabled=true;
+     item.append(element('p','Aktivierung verfügbar, sobald der Kaufablauf freigegeben ist.'));
+    }
+    button.onclick=async()=>{
+     if(action!=='enable'&&!confirm(title+' bestätigen?'))return;
+     button.disabled=true;
+     try{await api(route,{id:row.id,action});await load();}
+     catch(error){status.textContent=error.message;}
+     finally{button.disabled=false;}
+    };
+    item.append(button);
+   }
+   list.append(item);
+  }
+ }
+ const amount=field=>field&&!field.disabled&&field.value!==''?field.valueAsNumber:null;
+ workspaceSubmit(form,status,async()=>{
+  const values={action:'create',product:product.value,days:amount(days),quantity:amount(quantity)};
+  if(coupons)Object.assign(values,{kind:type.value,label:label.value,code:code.value,validDays:amount(validity),maxUses:amount(maxUses),value:amount(value)});
+  else{
+   const summary=[owner.selectedOptions[0]?.textContent,product.selectedOptions[0]?.textContent,days.value?days.value+' Tage':'Unbefristet',quantity.value?quantity.value+' Nutzungen':'Ohne Kontingent'].join(' · ');
+   if(!confirm(summary))return;
+   Object.assign(values,{owner:owner.value,reason:label.value});
+  }
+  await api(route,values);
+  form.reset();
+  syncType();
+  status.textContent=coupons?'Gutschein als Entwurf gespeichert.':'Freischaltung gespeichert.';
+ },load);
+ try{await load();}catch(error){status.textContent=error.message;}
+}
 async function openAccountMenu(){
  if(!await init())return;
  if(!user)return profile();
- const trigger=document.querySelector?.('#nicAccountLink');if(document.querySelector?.('.nic-account-menu[open]'))return;const modal=element('dialog',null,{'aria-label':'Mein Kundenkonto'});modal.className='nic-auth-dialog nic-account-menu';const title=element('h2','Mein Kundenkonto');const name=element('p',[user.first_name,user.last_name].filter(Boolean).join(' '));const menuOwner=user.id;readPreferences(menuOwner).then(prefs=>{if(user?.id===menuOwner&&!prefs.showFullName)name.textContent=user.first_name;}).catch(()=>{});const actions=element('div',null,{class:'nic-account-menu-actions'});const go=(label,hash)=>{const button=element('button',label,{type:'button'});button.addEventListener('click',()=>{modal.close();location.hash=hash;});actions.append(button);};go('Persönliche Daten','#account');const security=element('button','Sicherheit & 2FA',{type:'button'});security.addEventListener('click',()=>{modal.close();openSecurity().catch(error=>showNotice(error.message));});actions.append(security);const recovery=element('button','Wiederherstellungscodes',{type:'button'});recovery.addEventListener('click',()=>{modal.close();openRecoveryCodes().catch(error=>showNotice(error.message));});actions.append(recovery);const sessions=element('button','Aktive Anmeldesitzungen',{type:'button'});sessions.addEventListener('click',()=>{modal.close();openSessions().catch(error=>showNotice(error.message));});actions.append(sessions);const prefs=element('button','Persönliche Einstellungen',{type:'button'});prefs.addEventListener('click',()=>{modal.close();openPreferences().catch(error=>showNotice(error.message));});actions.append(prefs);const exportButton=element('button','Meine Daten exportieren',{type:'button'});exportButton.addEventListener('click',()=>{modal.close();openAccountExport().catch(error=>showNotice(error.message));});actions.append(exportButton);if(user.role==='user'){const remove=element('button','Kundenkonto löschen',{type:'button'});remove.addEventListener('click',()=>{modal.close();openDeleteAccount().catch(error=>showNotice(error.message));});actions.append(remove);}if(user.role==='admin')go('Zum Adminportal','#admin');const out=element('button','Abmelden',{type:'button'});out.addEventListener('click',async()=>{out.disabled=true;try{await logout();}catch(error){out.disabled=false;notice.textContent=error.message;}});const close=element('button','Schließen',{type:'button'});close.addEventListener('click',()=>modal.close());const notice=element('p',null,{role:'status'});actions.append(out,close);modal.append(title,name,actions,notice);modal.addEventListener('close',()=>{modal.remove();if(trigger){trigger.setAttribute('aria-expanded','false');const label=trigger.querySelector('span');if(label)label.textContent=label.textContent.replace(/ −$/,' +');trigger.focus({preventScroll:true});}},{once:true});document.body.append(modal);modal.showModal();if(trigger){trigger.setAttribute('aria-expanded','true');const label=trigger.querySelector('span');if(label)label.textContent=label.textContent.replace(/ \+$/,' −');}
+ const trigger=document.querySelector?.('#nicAccountLink');if(document.querySelector?.('.nic-account-menu[open]'))return;const modal=element('dialog',null,{'aria-label':'Mein Kundenkonto'});modal.className='nic-auth-dialog nic-account-menu';const title=element('h2','Mein Kundenkonto');const name=element('p',[user.first_name,user.last_name].filter(Boolean).join(' '));const menuOwner=user.id;readPreferences(menuOwner).then(prefs=>{if(user?.id===menuOwner&&!prefs.showFullName)name.textContent=user.first_name;}).catch(()=>{});const actions=element('div',null,{class:'nic-account-menu-actions'});const go=(label,hash)=>{const button=element('button',label,{type:'button'});button.addEventListener('click',()=>{modal.close();location.hash=hash;});actions.append(button);};go('Persönliche Daten','#account');accountTool(modal,actions,'Freischaltungen und Gutscheine',openProductAccess);if(user.role==='employee')accountTool(modal,actions,'Benutzerverwaltung',openEmployeeWorkspace);const security=element('button','Sicherheit & 2FA',{type:'button'});security.addEventListener('click',()=>{modal.close();openSecurity().catch(error=>showNotice(error.message));});actions.append(security);const recovery=element('button','Wiederherstellungscodes',{type:'button'});recovery.addEventListener('click',()=>{modal.close();openRecoveryCodes().catch(error=>showNotice(error.message));});actions.append(recovery);const sessions=element('button','Aktive Anmeldesitzungen',{type:'button'});sessions.addEventListener('click',()=>{modal.close();openSessions().catch(error=>showNotice(error.message));});actions.append(sessions);const prefs=element('button','Persönliche Einstellungen',{type:'button'});prefs.addEventListener('click',()=>{modal.close();openPreferences().catch(error=>showNotice(error.message));});actions.append(prefs);const exportButton=element('button','Meine Daten exportieren',{type:'button'});exportButton.addEventListener('click',()=>{modal.close();openAccountExport().catch(error=>showNotice(error.message));});actions.append(exportButton);if(user.role!=='admin'){const remove=element('button','Kundenkonto löschen',{type:'button'});remove.addEventListener('click',()=>{modal.close();openDeleteAccount().catch(error=>showNotice(error.message));});actions.append(remove);}if(user.role==='admin')go('Zum Adminportal','#admin');const out=element('button','Abmelden',{type:'button'});out.addEventListener('click',async()=>{out.disabled=true;try{await logout();}catch(error){out.disabled=false;notice.textContent=error.message;}});const close=element('button','Schließen',{type:'button'});close.addEventListener('click',()=>modal.close());const notice=element('p',null,{role:'status'});actions.append(out,close);modal.append(title,name,actions,notice);modal.addEventListener('close',()=>{modal.remove();if(trigger){trigger.setAttribute('aria-expanded','false');const label=trigger.querySelector('span');if(label)label.textContent=label.textContent.replace(/ −$/,' +');trigger.focus({preventScroll:true});}},{once:true});document.body.append(modal);modal.showModal();if(trigger){trigger.setAttribute('aria-expanded','true');const label=trigger.querySelector('span');if(label)label.textContent=label.textContent.replace(/ \+$/,' −');}
 }
 async function readPreferences(owner){const response=await privateData('account-preferences',undefined,undefined,owner);return {confirmDownloads:response.payload?.confirmDownloads!==false,showFullName:response.payload?.showFullName!==false,revision:response.revision};}
 async function openPreferences(){
@@ -307,7 +527,7 @@ async function openRecoveryCodes(){
  close.addEventListener('click',()=>modal.close());modal.addEventListener('close',()=>modal.remove(),{once:true});modal.append(close);document.body.append(modal);modal.showModal();
 }
 async function openDeleteAccount(){
- if(user?.role!=='user')throw Error('Administratorkonten werden über die Benutzerverwaltung verwaltet.');
+ if(!user||user.role==='admin')throw Error('Administratorkonten werden über die Benutzerverwaltung verwaltet.');
  const modal=element('dialog',null,{'aria-label':'Kundenkonto löschen'});modal.className='nic-auth-dialog';const status=element('p',null,{role:'status'}),yes=element('button','Konto endgültig löschen',{type:'button'}),no=element('button','Abbrechen',{type:'button'}),actions=element('div',null,{class:'nic-auth-actions'});
  modal.append(element('h2','Kundenkonto löschen'),element('p','Dein Kundenkonto und die zugehörigen gespeicherten Daten werden unwiderruflich gelöscht. Sichern benötigter Unterlagen vorab wird empfohlen.'),status,actions);actions.append(yes,no);no.addEventListener('click',()=>modal.close());
  yes.addEventListener('click',async()=>{yes.disabled=no.disabled=true;try{await window.NICAccess.deleteOwn();window.top.location.replace(new URL('./?account-deleted=1',ROOT).href);}catch(error){status.textContent=error.message;yes.disabled=no.disabled=false;}});
@@ -442,12 +662,292 @@ function mountUsers(){
  const card=element('div',null,{class:'form-card nic-user-admin-card'});card.append(element('h3','Benutzerverwaltung'));
  const who=element('p','Angemeldet als '+user.first_name+' '+user.last_name+' ('+user.email+')');card.append(who);
  const out=element('button','Abmelden',{type:'button',class:'nic-user-admin-action'});out.addEventListener('click',async()=>{try{await logout();}catch(e){message(e.message);}});
- const search=element('input',null,{type:'search',placeholder:'Name oder E-Mail filtern','aria-label':'Benutzer filtern'}),list=element('div'),status=element('p',null,{role:'status'}),more=element('button','Weitere Benutzer laden',{type:'button',class:'nic-user-admin-action'});const userTools=element('div',null,{class:'nic-user-admin-tools'});userTools.append(out);card.append(userTools);card.append(search,status,list,more);panel.append(card);
- let page=0,rows=[];
- function render(){list.replaceChildren();const q=search.value.trim().toLowerCase();for(const row of rows){if(![row.first_name,row.last_name,row.email].join(' ').toLowerCase().includes(q))continue;const item=element('div',null,{class:'nic-user-row'});item.append(element('strong',row.first_name+' '+row.last_name),element('p',row.email+' · '+(row.role==='admin'?'Administrator':'Benutzer')+' · '+(row.status==='blocked'?'Gesperrt':row.verified_at?'Aktiv':'E-Mail noch nicht bestätigt')));item.append(element('p',row.totpEnabled?'2FA aktiv · '+row.recoveryRemaining+' Wiederherstellungscodes':'2FA nicht aktiv'));const actions=element('div',null,{class:'nic-user-actions'});
- for(const [action,title]of [[row.status==='blocked'?'unblock':'block',row.status==='blocked'?'Freigeben':'Sperren'],['delete','Löschen']]){const button=element('button',title,{type:'button',class:'nic-user-admin-action'+(action==='delete'?' nic-user-admin-action--danger':'')});button.disabled=row.id===user.id;button.addEventListener('click',async()=>{if(!confirm(row.email+' wirklich '+title.toLowerCase()+'?'+(action==='delete'?' Das Konto und seine Sitzungen werden endgültig gelöscht.':'')))return;button.disabled=true;try{await api('user-action',{id:row.id,action});page=0;rows=[];await load();}catch(error){status.textContent=error.message;button.disabled=false;}});actions.append(button);}if(row.totpEnabled&&row.role!=='admin'&&row.id!==user.id){const reset=element('button','2FA zurücksetzen',{type:'button',class:'nic-user-admin-action nic-user-admin-action--danger'});reset.addEventListener('click',async()=>{if(!confirm('Identität unabhängig von der E-Mail-Adresse geprüft? Alle Sitzungen und Wiederherstellungscodes werden ungültig. Kontodaten bleiben erhalten.'))return;reset.disabled=true;try{const secondFactor=await sensitiveFactor();if(!secondFactor)throw Error('Eigene 2FA erforderlich.');await api('totp-admin-reset',{id:row.id,identityVerified:true,secondFactor});page=0;rows=[];await load();}catch(error){status.textContent=error.message;reset.disabled=false;}});actions.append(reset);}item.append(actions);list.append(item);}}
- async function load(){more.disabled=true;try{const data=await api('users',undefined,'page='+page);rows.push(...data.users);page++;more.hidden=!data.more;status.textContent=rows.length+' Benutzer geladen.';render();}catch(error){status.textContent=error.message;}finally{more.disabled=false;}}
- search.addEventListener('input',render);more.addEventListener('click',load);load();
+ const search=element('input',null,{type:'search',placeholder:'Name oder E-Mail filtern','aria-label':'Benutzer filtern'}),list=element('div'),status=element('p',null,{role:'status'}),more=element('button','Weitere Benutzer laden',{type:'button',class:'nic-user-admin-action nic-load-more'});const userTools=element('div',null,{class:'nic-user-admin-tools'});userTools.append(out);card.append(userTools);card.append(search,status,list,more);panel.append(card);
+ const roles={admin:'Administrator',employee:'Mitarbeiter',user:'Benutzer'};
+ const sections=[
+  ['Benutzer','M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-4m-3-11a4 4 0 0 1 0 8M9 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8'],
+  ['Rollen & Rechte','m12 2 8 4v6c0 5-4 8-8 10-4-2-8-5-8-10V6zM8 12l3 3 5-6'],
+  ['Freischaltungen','M21 7a6 6 0 0 1-7 6l-7 7H3v-4l7-7A6 6 0 0 1 21 7ZM17 7h1'],
+  ['Gutscheine','M3 6h18v3a3 3 0 0 0 0 6v3H3v-3a3 3 0 0 0 0-6ZM13 7v2m0 2v2m0 2v2'],
+ ];
+ const navigation=element('nav',null,{class:'nic-user-sections','aria-label':'Benutzerverwaltung'});
+ const usersPane=element('section',null,{'aria-label':'Benutzerübersicht'});
+ const rolesPane=element('section',null,{'aria-label':'Rollen & Rechte'});
+ const policyScope=element('select',null,{'aria-label':'Mitarbeiter auswählen'});
+ const policyForm=element('form',null,{class:'admin-field nic-employee-policy'});
+ const policyStatus=element('p',null,{role:'status'});
+ const policyLabel=element('label','Mitarbeiter auswählen',{class:'admin-field nic-employee-policy-scope'});
+ policyScope.append(element('option','Standardrechte für alle Mitarbeiter',{value:''}));
+ policyLabel.append(policyScope);
+ rolesPane.append(element('h4','Rollen & Rechte'),policyLabel,policyForm,policyStatus);
+ let policyMounted=false, policyRequest=0;
+ async function openPolicies(){
+  if(policyMounted)return;
+  policyMounted=true;
+  try{
+   for(let pageNumber=0;;pageNumber++){
+    const response=await api('users',undefined,new URLSearchParams({role:'employee',page:pageNumber}));
+    for(const employee of response.users){
+     policyScope.append(element('option',employee.first_name+' '+employee.last_name+' · '+employee.email,{value:employee.id}));
+    }
+    if(!response.more)break;
+   }
+   await loadPolicy();
+  }catch(error){policyMounted=false;policyStatus.textContent=error.message;}
+ }
+ async function loadPolicy(){
+  const request=++policyRequest;
+  const owner=policyScope.value;
+  policyForm.replaceChildren();
+  policyStatus.textContent='Mitarbeiterrechte werden geladen …';
+  try{
+   const result=await api('employee-policy',undefined,owner?new URLSearchParams({id:owner}):'');
+   if(request!==policyRequest)return;
+   const group=element('details',null,{open:''});
+   const rightGrid=element('div',null,{class:'field-grid'});
+   group.append(element('summary','Benutzerverwaltung'),rightGrid);
+   const fields=Object.entries(result.rights).map(([key,title])=>{
+    const label=element('label',title);
+    const field=owner?element('select'):element('input',null,{type:'checkbox'});
+    if(owner){
+     for(const [value,name] of [['inherit','Standard übernehmen'],['allow','Erlauben'],['deny','Verweigern']]){
+      field.append(element('option',name,{value}));
+     }
+     field.value=result.policy.rights[key]??'inherit';
+     label.append(field);
+    }else{
+     field.checked=result.policy.rights[key]==='allow';
+     label.classList.add('user-access-choice');
+     label.replaceChildren(field,element('span',title));
+    }
+    rightGrid.append(label);
+    return [key,field];
+   });
+   policyForm.append(group);
+   const limits=owner?Object.entries(result.limits).map(([key,[title,max]])=>{
+    const label=element('label',title);
+    const field=element('input',null,{type:'number',min:'0',max:String(max),step:'1'});
+    field.value=result.policy.limits[key]??'';
+    label.append(field);
+    return [key,label,field];
+   }):[];
+   if(owner){
+    const limitGroup=element('details');
+    limitGroup.append(element('summary','Grenzwerte für Freischaltungen und Gutscheine'),
+     element('p','Für die jeweilige Mitarbeiteraktion muss ein passender Grenzwert gesetzt sein. Gutscheinentwürfe werden durch Administratoren aktiviert.'));
+    const limitGrid=element('div',null,{class:'field-grid'});
+    for(const [,label] of limits)limitGrid.append(label);
+    limitGroup.append(limitGrid);
+    policyForm.append(limitGroup);
+   }
+   const save=element('button','Rechte speichern',{type:'submit',class:'nic-user-admin-action'});
+   policyForm.append(save);
+   policyStatus.textContent='';
+   policyForm.onsubmit=async event=>{
+    event.preventDefault();
+    save.disabled=true;
+    policyScope.disabled=true;
+    try{
+     const rights=Object.fromEntries(fields.map(([key,field])=>[key,owner?field.value:field.checked?'allow':'inherit']));
+     const values=Object.fromEntries(limits.filter(([, ,field])=>field.value!=='').map(([key,,field])=>[key,field.valueAsNumber]));
+     const secondFactor=await sensitiveFactor();
+     if(!secondFactor)throw Error('Eigene 2FA erforderlich.');
+     await api('employee-policy',{id:owner||null,rights,limits:values,secondFactor});
+     policyStatus.textContent='Mitarbeiterrechte gespeichert.';
+    }catch(error){policyStatus.textContent=error.message;}
+    finally{save.disabled=false;policyScope.disabled=false;}
+   };
+  }catch(error){if(request===policyRequest)policyStatus.textContent=error.message;}
+ }
+ policyScope.onchange=loadPolicy;
+ usersPane.append(element('h4','Benutzerübersicht'),search,status,list,more);
+ const panes=[usersPane,rolesPane,...sections.slice(2).map(([label])=>{
+  const pane=element('section',null,{'aria-label':label});
+  pane.append(element('h4',label));
+  return pane;
+ })];
+ const productPanes=new Set();
+ const navigationButtons=sections.map(([label,shape],index)=>{
+  const button=element('button',null,{type:'button','aria-label':label,'aria-pressed':String(index===0),title:label});
+  button.append(userIcon(shape),element('span',label));
+  button.onclick=()=>{
+   panes.forEach((pane,i)=>{pane.hidden=i!==index;});
+   navigationButtons.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i===index)));
+   if(index===1)openPolicies();
+   if(index>=2&&!productPanes.has(index)){
+    productPanes.add(index);
+    mountProductAdministration(panes[index],index===2?'product-grants':'coupons');
+   }
+  };
+  return button;
+ });
+ navigation.append(...navigationButtons);
+ panes.slice(1).forEach(pane=>{pane.hidden=true;});
+ card.append(navigation,...panes);
+ const filters=element('div',null,{class:'nic-user-admin-tools admin-field'});
+ const filterFields=[
+  ['role','Benutzerrolle',[['','Alle Rollen'],['admin','Administrator'],['employee','Mitarbeiter'],['user','Benutzer']]],
+  ['status','Kontostatus',[['','Alle Kontostatus'],['active','Aktiv'],['unverified','E-Mail unbestätigt'],['blocked','Gesperrt']]],
+  ['totp','2FA-Status',[['','Alle 2FA-Status'],['1','2FA aktiv'],['0','2FA nicht aktiv']]],
+ ].map(([name,label,options])=>{
+  const field=element('select',null,{name,'aria-label':label});
+  for(const [value,title] of options)field.append(element('option',title,{value}));
+  filters.append(field);
+  return field;
+ });
+ search.after(filters);
+ search.maxLength=250;
+ let page=0,rows=[],generation=0,searchTimer;
+ const userIcons={
+  edit:'m16 3 5 5M4 20l4-1 13-13a2 2 0 0 0-4-4L4 15z',
+  block:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2',
+  unblock:'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0M12 15v2',
+  delete:'M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6M14 10v6',
+ };
+ function iconAction(action,label,row){
+  const title=label+' · '+row.first_name+' '+row.last_name;
+  const button=element('button',null,{type:'button',class:'nic-user-icon','data-action':action,'aria-label':title,title});
+  button.append(userIcon(userIcons[action]));
+  return button;
+ }
+ function userIcon(shape){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('aria-hidden','true');
+  const path=document.createElementNS(svg.namespaceURI,'path');
+  path.setAttribute('d',shape);
+  svg.append(path);
+  return svg;
+ }
+ function editUser(row){
+  const dialog=element('dialog',null,{class:'nic-auth-dialog','aria-label':'Benutzer bearbeiten'});
+  const form=element('form');
+  const fields=[['first_name','Vorname'],['last_name','Nachname']].map(([key,title])=>{
+   const label=element('label',title);
+   const input=element('input',null,{name:key,required:'',maxlength:'100'});
+   input.value=row[key];
+   label.append(input);
+   return label;
+  });
+  const roleField=element('select',null,{name:'role'});
+  for(const [role,title] of Object.entries(roles))roleField.append(element('option',title,{value:role}));
+  roleField.value=row.role;
+  roleField.disabled=row.id===user.id;
+  const roleLabel=element('label','Benutzerrolle',{class:'admin-field'});
+  roleLabel.append(roleField);
+  const result=element('p',null,{role:'status'});
+  const cancel=element('button','Abbrechen',{type:'button'});
+  const save=element('button','Speichern',{type:'submit'});
+  const actions=element('div',null,{class:'nic-auth-actions'});
+  actions.append(cancel,save);
+  form.append(element('h2','Benutzer bearbeiten'),element('p',row.email));
+  if(row.created_at){
+   const registered=new Date(row.created_at.replace(' ','T')+'Z');
+   if(Number.isFinite(registered.getTime()))form.append(element('p','Registriert am '+new Intl.DateTimeFormat('de-DE',{dateStyle:'medium',timeZone:'Europe/Berlin'}).format(registered)));
+  }
+  if(row.totpEnabled)form.append(element('p',row.recoveryRemaining+' Wiederherstellungscodes'));
+  if(row.totpEnabled&&row.role!=='admin'&&row.id!==user.id){
+    const reset=element('button','2FA zurücksetzen',{type:'button',class:'nic-user-admin-action nic-user-admin-action--danger'});
+    reset.addEventListener('click',async()=>{
+     if(!confirm('Identität unabhängig von der E-Mail-Adresse geprüft? Alle Sitzungen und Wiederherstellungscodes werden ungültig. Kontodaten bleiben erhalten.'))return;
+     reset.disabled=true;
+     try{
+      const secondFactor=await sensitiveFactor();
+      if(!secondFactor)throw Error('Eigene 2FA erforderlich.');
+      await api('totp-admin-reset',{id:row.id,identityVerified:true,secondFactor});
+      dialog.close();
+      await resetList();
+     }catch(error){status.textContent=error.message;reset.disabled=false;}
+    });
+    form.append(reset);
+   }
+  form.append(...fields,roleLabel,result,actions);
+  cancel.onclick=()=>dialog.close();
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();
+   save.disabled=true;
+   try{
+    const names=Object.fromEntries(new FormData(form));
+    if(!roleField.disabled&&roleField.value!==row.role){
+     if(!confirm('Rolle zu „'+roles[roleField.value]+'“ ändern? Die bestehenden Sitzungen des Kontos werden beendet.'))return;
+     const secondFactor=await sensitiveFactor();
+     if(!secondFactor)throw Error('Eigene 2FA erforderlich.');
+     await api('user-role',{id:row.id,role:roleField.value,secondFactor});
+     row.role=roleField.value;
+    }
+    await api('user-edit',{id:row.id,first_name:names.first_name,last_name:names.last_name});
+    dialog.close();
+    await resetList();
+   }catch(error){result.textContent=error.message;}finally{save.disabled=false;}
+  });
+  dialog.append(form);
+  document.body.append(dialog);
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  dialog.showModal();
+ }
+ function render(){
+  list.replaceChildren();
+  for(const row of rows){
+   const item=element('div',null,{class:'nic-user-row'});
+   const summary=element('div',null,{class:'nic-user-summary'});
+   const accountStatus=row.status==='blocked'?'Gesperrt':row.verified_at?'Aktiv':'E-Mail noch nicht bestätigt';
+   summary.append(element('strong',row.first_name+' '+row.last_name),element('span',row.email),
+    element('small',[roles[row.role]??row.role,accountStatus,row.totpEnabled?'2FA aktiv':'2FA nicht aktiv'].join(' · ')));
+   const actions=element('div',null,{class:'nic-user-actions',role:'group','aria-label':'Benutzeraktionen'});
+   const edit=iconAction('edit','Bearbeiten',row);
+   edit.onclick=()=>editUser(row);
+   actions.append(edit);
+   const blocked=row.status==='blocked';
+   for(const [action,title] of [[blocked?'unblock':'block',blocked?'Entsperren':'Sperren'],['delete','Löschen']]){
+    const button=iconAction(action,title,row);
+    button.disabled=row.id===user.id;
+    button.addEventListener('click',async()=>{
+     if(!confirm(row.email+' wirklich '+title.toLowerCase()+'?'+(action==='delete'?' Das Konto und seine Sitzungen werden endgültig gelöscht.':'')))return;
+     button.disabled=true;
+     try{await api('user-action',{id:row.id,action});await resetList();}
+     catch(error){status.textContent=error.message;button.disabled=false;}
+    });
+    actions.append(button);
+   }
+   item.append(summary,actions);
+   list.append(item);
+  }
+ }
+ async function load(){
+  const request=generation;
+  const query=new URLSearchParams({page,q:search.value.trim()});
+  for(const field of filterFields)query.set(field.name,field.value);
+  more.disabled=true;
+  try{
+   const data=await api('users',undefined,query.toString());
+   if(request!==generation)return;
+   rows.push(...data.users);
+   page++;
+   more.hidden=!data.more;
+   status.textContent=rows.length?rows.length+' Benutzer geladen.':'Keine passenden Benutzer gefunden.';
+   render();
+  }catch(error){if(request===generation)status.textContent=error.message;}
+  finally{if(request===generation)more.disabled=false;}
+ }
+ function resetList(){
+  clearTimeout(searchTimer);
+  generation++;
+  page=0;
+  rows=[];
+  list.replaceChildren();
+  more.hidden=true;
+  status.textContent='Benutzer werden geladen …';
+  return load();
+ }
+ search.addEventListener('input',()=>{
+  clearTimeout(searchTimer);
+  generation++;
+  more.disabled=true;
+  searchTimer=setTimeout(resetList,250);
+ });
+ for(const field of filterFields)field.addEventListener('change',resetList);
+ more.addEventListener('click',load);
+ resetList();
 }
 // The page's initial /me response already establishes the active account.
 // Rechecking on each click can turn a valid in-memory login into a false login prompt.
@@ -481,7 +981,12 @@ const settlementMail={
   return api(route,body,'',session.csrf);
  }
 };
-window.NICAccess={privateDocuments,privateData,settlementMail,init,authorize,requireAdmin,loadSettings,refresh,saveSettings,mountUsers,logout,login,saveOwn:async values=>{const r=await api('profile',values);user=r.user;return user;},deleteOwn:async()=>{if(user?.role!=='user')throw Error('Administratorkonten werden über die Benutzerverwaltung verwaltet.');const result=await api('delete-own-account',{confirm:true,secondFactor:await sensitiveFactor()});user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},resendEmailChange:()=>api('email-change-resend',{}),emailChangeStatus:()=>api('email-change-status'),startEmailChange:async email=>api('email-change-start',{email,secondFactor:await sensitiveFactor()}),approveEmailChange:token=>api('email-change-approve',{token}),finishEmailChange:async code=>{const result=await api('email-change-finish',{code});if(result.loggedOut!==true||typeof result.email!=='string')throw Error('Bitte die aktuelle app.php auf STRATO hochladen und die Seite neu laden.');user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},uploadMedia,mediaUrl:id=>{const u=new URL(config.apiUrl);u.searchParams.set('r','media');u.searchParams.set('id',id);return u.href;},get enabled(){return config?.enabled===true;},get user(){return user;}};
+async function authorizeSettlementPdfDownload(pdfId){
+ if(config?.pdfQuotaEnabled!==true)return;
+ const download=await api('settlement-pdf-download',{pdfId});
+ if(download.ok!==true)throw Error('Der PDF-Download konnte nicht freigegeben werden.');
+}
+window.NICAccess={authorizeSettlementPdfDownload,privateDocuments,privateData,settlementMail,init,authorize,requireAdmin,loadSettings,refresh,saveSettings,mountUsers,logout,login,saveOwn:async values=>{const r=await api('profile',values);user=r.user;return user;},deleteOwn:async()=>{if(!user||user.role==='admin')throw Error('Administratorkonten werden über die Benutzerverwaltung verwaltet.');const result=await api('delete-own-account',{confirm:true,secondFactor:await sensitiveFactor()});user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},resendEmailChange:()=>api('email-change-resend',{}),emailChangeStatus:()=>api('email-change-status'),startEmailChange:async email=>api('email-change-start',{email,secondFactor:await sensitiveFactor()}),approveEmailChange:token=>api('email-change-approve',{token}),finishEmailChange:async code=>{const result=await api('email-change-finish',{code});if(result.loggedOut!==true||typeof result.email!=='string')throw Error('Bitte die aktuelle app.php auf STRATO hochladen und die Seite neu laden.');user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},uploadMedia,mediaUrl:id=>{const u=new URL(config.apiUrl);u.searchParams.set('r','media');u.searchParams.set('id',id);return u.href;},get enabled(){return config?.enabled===true;},get user(){return user;}};
 // Pointer modality is shared by the account trigger and every auth dialog; keyboard focus remains visible.
 let pointerFocus=false;
 const setFocusModality=pointer=>{pointerFocus=pointer;document.documentElement?.classList.toggle('nic-pointer-focus',pointer);};
@@ -507,8 +1012,14 @@ const css=element('style');css.textContent=`
 .nic-auth-dialog :is(button,a.nic-auth-button):hover{filter:brightness(.92)}
 .nic-auth-dialog :is(button,a.nic-auth-button):focus-visible{outline:2px solid currentColor;outline-offset:-5px}
 .nic-auth-dialog button:disabled{opacity:.65;cursor:wait}
-.nic-user-row{padding:14px 0;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere}.nic-user-admin-tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.nic-user-admin-card :is(.nic-user-admin-action){appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:46px;padding:11px 18px;border:1px solid var(--nic-green-bg,#075c55);border-radius:var(--nic-control-radius,10px);background:var(--nic-green-bg,#075c55);color:var(--nic-green-text,#fff);font:700 var(--nic-body-font-size,16px)/1.35 var(--nic-body-font-family,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);text-align:center;text-shadow:none;cursor:pointer;white-space:normal;overflow-wrap:anywhere}.nic-user-admin-card .nic-user-admin-action--danger{border-color:var(--nic-red-bg,#b42318);background:var(--nic-red-bg,#b42318);color:var(--nic-red-text,#fff)}.nic-user-admin-card .nic-user-admin-action:hover{filter:brightness(.92)}.nic-user-admin-card .nic-user-admin-action:focus-visible{outline:3px solid var(--nic-green-bg,#075c55);outline-offset:3px}.nic-user-admin-card .nic-user-admin-action--danger:focus-visible{outline-color:var(--nic-red-bg,#b42318)}.nic-user-admin-card .nic-user-admin-action:disabled{opacity:.55;cursor:not-allowed}.nic-user-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.nic-user-admin-card>p:first-of-type{overflow-wrap:anywhere;margin:0 0 12px}
-@media(max-width:600px){.nic-user-admin-card>.nic-user-admin-action{width:100%}.nic-user-admin-tools{display:grid;grid-template-columns:1fr}.nic-user-admin-tools>.nic-user-admin-action{width:100%}.nic-user-actions>*{flex:1 1 132px}}@media(max-width:480px){.nic-auth-dialog{padding:20px}.nic-auth-dialog .nic-auth-actions{grid-auto-flow:row;grid-template-columns:1fr}}
+.nic-user-sections{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 20px;padding-bottom:16px;border-bottom:1px solid #e2e8f0;container-type:inline-size}
+.nic-user-sections button{display:grid;justify-items:center;align-content:center;gap:6px;min-height:70px;min-width:0;padding:6px 2px;border:1px solid #dfe8e4;border-radius:var(--nic-control-radius,10px);background:#e8efeb;color:var(--nic-green-bg,#075c55);font:inherit;white-space:nowrap;cursor:pointer}
+.nic-user-sections button[aria-pressed=true]{background:var(--nic-green-bg,#075c55);color:var(--nic-green-text,#fff)}
+.nic-user-sections svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@container(max-width:620px){.nic-user-sections button{min-height:48px}.nic-user-sections button span{display:none}}
+.nic-user-admin-card section>h4{margin:0 0 12px}.nic-user-admin-card input[type=search]{width:100%;margin-bottom:10px}
+.nic-user-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:start;padding:14px 0;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere}.nic-user-admin-tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.nic-user-admin-card :is(.nic-user-admin-action){appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:46px;padding:11px 18px;border:1px solid var(--nic-green-bg,#075c55);border-radius:var(--nic-control-radius,10px);background:var(--nic-green-bg,#075c55);color:var(--nic-green-text,#fff);font:700 var(--nic-body-font-size,16px)/1.35 var(--nic-body-font-family,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);text-align:center;text-shadow:none;cursor:pointer;white-space:normal;overflow-wrap:anywhere}.nic-user-admin-card .nic-user-admin-action--danger{border-color:var(--nic-red-bg,#b42318);background:var(--nic-red-bg,#b42318);color:var(--nic-red-text,#fff)}.nic-user-admin-card .nic-user-admin-action:hover{filter:brightness(.92)}.nic-user-admin-card .nic-user-admin-action:focus-visible{outline:3px solid var(--nic-green-bg,#075c55);outline-offset:3px}.nic-user-admin-card .nic-user-admin-action--danger:focus-visible{outline-color:var(--nic-red-bg,#b42318)}.nic-user-admin-card .nic-user-admin-action:disabled{opacity:.55;cursor:not-allowed}.nic-user-admin-card .nic-load-more,.nic-auth-dialog .nic-load-more{margin-block-start:16px}.nic-employee-policy-scope{display:grid;gap:8px}.nic-employee-policy{display:grid;justify-items:start;gap:20px;margin-block-start:20px}.nic-employee-policy details{width:100%;min-width:0}.nic-employee-policy .field-grid{grid-template-columns:minmax(0,1fr);margin-block:16px 0}.nic-employee-policy .field-grid>label{display:grid;gap:8px;min-width:0}.nic-user-summary>*{display:block}.nic-user-actions{display:flex;flex-wrap:nowrap;gap:4px;align-self:start;margin-top:8px}.nic-user-admin-card .nic-user-icon{display:grid;place-items:center;width:40px;height:44px;padding:0;border:0;border-radius:var(--nic-control-radius,10px);background:transparent;color:var(--nic-green-bg,#075c55)}.nic-user-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.nic-user-admin-card .nic-user-icon[data-action=delete]{color:var(--nic-red-bg,#b42318)}.nic-user-admin-card .nic-user-icon:disabled{opacity:.42;cursor:not-allowed}.nic-user-admin-card>p:first-of-type{overflow-wrap:anywhere;margin:0 0 12px}
+@media(max-width:600px){.nic-user-admin-card>.nic-user-admin-action{width:100%}.nic-user-admin-tools{display:grid;grid-template-columns:1fr}.nic-user-admin-tools>.nic-user-admin-action{width:100%}}@media(max-width:480px){.nic-auth-dialog{padding:20px}.nic-auth-dialog .nic-auth-actions{grid-auto-flow:row;grid-template-columns:1fr}}
 
  .nic-account-menu-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
  /* Account and authentication surfaces follow central Admin > Layout tokens. */

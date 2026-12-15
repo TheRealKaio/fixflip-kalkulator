@@ -99,6 +99,314 @@ function nic_admin(PDO $db, array $c): array {
     if ($u['role'] !== 'admin') nic_fail('Nur für Administratoren verfügbar.', 403);
     return $u;
 }
+function nic_employee_rights(): array {
+    return [
+        'users.read' => 'Benutzer einsehen',
+        'users.edit' => 'Benutzernamen bearbeiten',
+        'users.block' => 'Benutzer sperren',
+        'users.unblock' => 'Benutzer entsperren',
+        'grants.create' => 'Kostenlose Freischaltungen vergeben',
+        'grants.permanent' => 'Unbefristete Freischaltungen vergeben',
+        'coupons.create' => 'Gutscheinentwürfe erstellen',
+    ];
+}
+function nic_employee_limits(): array {
+    return [
+        'accessDays' => ['Maximale Zugangsdauer in Tagen', 36500],
+        'settlements' => ['Maximale kostenlose Abrechnungen pro Benutzer', 1000000],
+        'discountPercent' => ['Maximaler Gutscheinrabatt in Prozent', 100],
+        'discountCents' => ['Maximaler Gutscheinwert in Cent', 100000000],
+        'redemptions' => ['Maximale Einlösungen pro Gutschein', 1000000],
+    ];
+}
+function nic_employee_policy(PDO $db, ?string $owner): array {
+    $payload = $owner === null
+        ? nic_query($db, 'SELECT policy FROM nic_employee_defaults WHERE id=1')->fetchColumn()
+        : nic_query($db, 'SELECT policy FROM nic_employee_permissions WHERE user_id=?', [$owner])->fetchColumn();
+    return $payload === false ? ['rights' => [], 'limits' => []] : json_decode($payload,true,16,JSON_THROW_ON_ERROR);
+}
+function nic_require_employee_right(PDO $db,array $c,string $right): array {
+    $user = nic_session($db,$c);
+    if ($user['role']==='admin') return $user;
+    if ($user['role']!=='employee' || !isset(nic_employee_rights()[$right])) nic_fail('Zugriff verweigert.',403);
+    $mode = nic_employee_policy($db,$user['id'])['rights'][$right] ?? 'inherit';
+    if ($mode==='allow' || ($mode==='inherit' && (nic_employee_policy($db,null)['rights'][$right]??null)==='allow')) return $user;
+    nic_fail('Zugriff verweigert.',403);
+}
+function nic_clean_employee_policy(array $input,bool $defaults): array {
+    $rights = $input['rights'] ?? [];
+    $limits = $input['limits'] ?? [];
+    if (!is_array($rights) || !is_array($limits) || ($defaults && $limits)) nic_fail('Ungültige Mitarbeiterrechte.');
+    $clean = ['rights' => [], 'limits' => []];
+    foreach ($rights as $key => $mode) {
+        if (!isset(nic_employee_rights()[$key]) || !in_array($mode, ['inherit','allow','deny'],true)) nic_fail('Unbekanntes Mitarbeiterrecht.');
+        if ($mode==='allow' || (!$defaults && $mode==='deny')) $clean['rights'][$key] = $mode;
+    }
+    foreach ($limits as $key => $value) {
+        $limit = nic_employee_limits()[$key] ?? null;
+        if ($limit===null || !is_int($value) || $value<0 || $value>$limit[1]) nic_fail('Ungültiger Mitarbeitergrenzwert.');
+        $clean['limits'][$key] = $value;
+    }
+    return $clean;
+}
+function nic_products(): array {
+    return [
+        'settlement' => 'Nebenkostenabrechnung',
+        'finance-report' => 'Finanzierungsbericht',
+        'budget-report' => 'Bericht zur Immobilienleistbarkeit',
+        'own-report' => 'Eigenheim-Bericht',
+        'rent-report' => 'Kapitalanlage-Bericht',
+        'flip-report' => 'Fix-&-Flip-Bericht',
+    ];
+}
+function nic_product_number(mixed $value,int $max,bool $optional=true): ?int {
+    if($value===null && $optional)return null;
+    if(!is_int($value)||$value<1||$value>$max)nic_fail('Ungültiger Wert für Laufzeit, Menge oder Rabatt.');
+    return $value;
+}
+function nic_product_id(mixed $id): string {
+    if(!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id))nic_fail('Ungültige Datensatz-ID.');
+    return $id;
+}
+function nic_product_key(mixed $product): string {
+    if(!is_string($product)||!isset(nic_products()[$product]))nic_fail('Unbekannte Leistung.');
+    return $product;
+}
+function nic_product_until(?int $days,string $start): ?string {
+    return $days===null?null:(new DateTimeImmutable($start,new DateTimeZone('UTC')))->modify('+'.$days.' days')->format('Y-m-d H:i:s');
+}
+function nic_product_grant(PDO $db,string $owner,string $product,?int $days,?int $quantity,string $reason,?string $coupon=null): string {
+    $id=bin2hex(random_bytes(16));
+    $now=nic_now();
+    nic_query($db,'INSERT INTO nic_product_grants(id,user_id,coupon_id,product,starts_at,ends_at,remaining,reason,created_at) VALUES (?,?,?,?,?,?,?,?,?)',
+        [$id,$owner,$coupon,$product,$now,nic_product_until($days,$now),$quantity,$reason,$now]);
+    return $id;
+}
+function nic_product_status(array $grant,string $now): string {
+    if($grant['revoked_at']!==null)return 'Widerrufen';
+    if($grant['starts_at']>$now)return 'Geplant';
+    if($grant['ends_at']!==null&&$grant['ends_at']<=$now)return 'Abgelaufen';
+    if($grant['remaining']!==null&&(int)$grant['remaining']===0)return 'Aufgebraucht';
+    return 'Aktiv';
+}
+// Use only from trusted fulfillment handlers, inside the transaction that
+// persists the successful result. A stable fulfillment ID survives retries.
+function nic_fulfill_product_grant(PDO $db,string $owner,string $product,string $fulfillmentId): bool {
+    if(!$db->inTransaction())throw new LogicException('Product fulfillment requires a transaction');
+    if($fulfillmentId===''||!isset(nic_products()[$product]))throw new InvalidArgumentException('Invalid fulfillment');
+    if(nic_query($db,"SELECT id FROM nic_users WHERE id=? AND status='active' FOR UPDATE",[$owner])->fetchColumn()===false)
+        return false;
+    $key=hash('sha256',$fulfillmentId);
+    if(nic_query($db,'SELECT 1 FROM nic_product_usage WHERE user_id=? AND product=? AND fulfillment_key=? FOR UPDATE',
+        [$owner,$product,$key])->fetchColumn()!==false)return true;
+
+    $now=nic_now();
+    $grant=nic_query($db,'SELECT id,remaining FROM nic_product_grants
+        WHERE user_id=? AND product=? AND starts_at<=? AND (ends_at IS NULL OR ends_at>?)
+        AND revoked_at IS NULL AND (remaining IS NULL OR remaining>0)
+        ORDER BY remaining IS NOT NULL,ends_at IS NULL,ends_at,id LIMIT 1 FOR UPDATE',
+        [$owner,$product,$now,$now])->fetch(PDO::FETCH_ASSOC);
+    if(!$grant)return false;
+    if($grant['remaining']!==null)
+        nic_query($db,'UPDATE nic_product_grants SET remaining=remaining-1 WHERE id=?',[$grant['id']]);
+    nic_query($db,'INSERT INTO nic_product_usage(user_id,product,fulfillment_key,fulfilled_at) VALUES (?,?,?,?)',
+        [$owner,$product,$key,$now]);
+    return true;
+}
+function nic_coupon_discount(int $subtotalCents,string $kind,int $value): int {
+    if($subtotalCents<0||$subtotalCents>100000000||$value<1
+        ||!in_array($kind,['percent','fixed'],true)||($kind==='percent'&&$value>100))
+        throw new InvalidArgumentException('Invalid checkout discount');
+    if($kind==='fixed')return min($subtotalCents,$value);
+    return intdiv($subtotalCents*$value+50,100);
+}
+// The caller supplies the product and subtotal from the server-side order.
+// A quote never redeems a code. Settlement must revalidate under a coupon lock.
+function nic_checkout_coupon_quote(PDO $db,string $code,string $product,int $subtotalCents): ?array {
+    $now=nic_now();
+    $coupon=nic_query($db,"SELECT id,kind,value FROM nic_coupons WHERE code=? AND product=?
+        AND kind IN ('percent','fixed') AND enabled=1 AND starts_at<=?
+        AND (ends_at IS NULL OR ends_at>?) AND used<max_uses",
+        [strtoupper(trim($code)),$product,$now,$now])->fetch(PDO::FETCH_ASSOC);
+    if(!$coupon)return null;
+    $discount=nic_coupon_discount($subtotalCents,$coupon['kind'],(int)$coupon['value']);
+    return ['couponId'=>$coupon['id'],'discountCents'=>$discount,'totalCents'=>$subtotalCents-$discount];
+}
+function nic_employee_limit(array $limits,string $key,int $amount): void {
+    if(!isset($limits[$key])||$amount>$limits[$key])
+        nic_fail('Der persönliche Grenzwert fehlt oder wird überschritten.',403);
+}
+// The caller holds the account row lock for both manual grants and redemptions.
+function nic_settlement_grant_limit(PDO $db,string $owner,int $limit,int $quantity): void {
+    $existing=nic_query($db,
+        "SELECT COALESCE(SUM(remaining),0) AS quantity, COUNT(*)-COUNT(remaining) AS uncapped
+         FROM nic_product_grants WHERE user_id=? AND product='settlement' AND revoked_at IS NULL
+         AND (ends_at IS NULL OR ends_at>?)",[$owner,nic_now()])->fetch(PDO::FETCH_ASSOC);
+    if((int)$existing['uncapped']>0||$quantity+(int)$existing['quantity']>$limit)
+        nic_fail('Das Abrechnungskontingent für dieses Konto ist ausgeschöpft.',409);
+}
+function nic_product_actor(PDO $db,array $c,string $route,string $method,mixed $action): array {
+    if($method==='POST'&&$action==='create'){
+        $actor=nic_require_employee_right($db,$c,$route==='coupons'?'coupons.create':'grants.create');
+        if($actor['role']==='employee'&&$route==='product-grants')nic_require_employee_right($db,$c,'users.read');
+        return $actor;
+    }
+    return nic_admin($db,$c);
+}
+function nic_product_routes(PDO $db,array $c,string $route,string $method,array $input): void {
+    if(!in_array($route,['product-access','product-grants','coupons','coupon-redeem','coupon-quote'],true))return;
+    if($route==='product-access'&&$method==='GET'){
+        $user=nic_session($db,$c);
+        $grants=nic_query($db,'SELECT product,starts_at,ends_at,remaining,revoked_at FROM nic_product_grants WHERE user_id=? ORDER BY created_at DESC,id',[$user['id']])->fetchAll(PDO::FETCH_ASSOC);
+        $now=nic_now();
+        foreach($grants as &$grant)$grant['status']=nic_product_status($grant,$now);
+        unset($grant);
+        nic_reply(['products'=>nic_products(),'grants'=>$grants]);
+    }
+    if($route==='coupon-quote'&&$method==='POST'){
+        $user=nic_session($db,$c);
+        if(($c['checkout_enabled']??false)!==true)nic_fail('Der Kaufablauf ist noch deaktiviert.',409);
+        nic_limit($db,$c,'coupon-quote',$user['id'],600,30);
+        $product=nic_product_key($input['product']??null);
+        $code=is_string($input['code']??null)?trim($input['code']):'';
+        $price=$c['checkout_prices_cents'][$product]??null;
+        if(!is_int($price)||$price<1||$price>100000000)nic_fail('Für diese Leistung ist der Checkout noch nicht freigegeben.',409);
+        if(!preg_match('/^[A-Za-z0-9][A-Za-z0-9-]{5,47}$/D',$code))nic_fail('Ungültiger Gutscheincode.');
+        $quote=nic_checkout_coupon_quote($db,$code,$product,$price);
+        if(!$quote)nic_fail('Der Rabattgutschein ist für diese Leistung nicht verfügbar.',409);
+        unset($quote['couponId']);
+        nic_reply($quote+['subtotalCents'=>$price]);
+    }
+    if($route==='coupon-redeem'&&$method==='POST'){
+        $user=nic_session($db,$c);
+        $code=is_string($input['code']??null)?strtoupper(trim($input['code'])):'';
+        if(!preg_match('/^[A-Z0-9][A-Z0-9-]{5,47}$/D',$code))nic_fail('Ungültiger Gutscheincode.');
+        nic_limit($db,$c,'coupon-redeem',$user['id'],600,20);
+        $db->beginTransaction();
+        try{
+            nic_query($db,'SELECT id FROM nic_users WHERE id=? FOR UPDATE',[$user['id']]);
+            nic_assert_locked_owner($db,$c,$user['id']);
+            $coupon=nic_query($db,'SELECT * FROM nic_coupons WHERE code=? FOR UPDATE',[$code])->fetch(PDO::FETCH_ASSOC);
+            $now=nic_now();
+            if(!$coupon||!$coupon['enabled']||$coupon['starts_at']>$now||
+              ($coupon['ends_at']!==null&&$coupon['ends_at']<=$now)||(int)$coupon['used']>=(int)$coupon['max_uses'])
+                nic_fail('Der Gutschein ist derzeit nicht einlösbar.',409);
+            $isDiscount=$coupon['kind']!=='access';
+            if($isDiscount){
+                if(($c['checkout_enabled']??false)!==true)nic_fail('Rabattgutscheine sind verfügbar, sobald der Kaufablauf freigegeben ist.',409);
+                $price=$c['checkout_prices_cents'][$coupon['product']]??null;
+                if(($input['confirmedProduct']??null)!==$coupon['product']||!is_int($price)||$price<1||$price>100000000)
+                    nic_fail('Bitte den Rabatt zuerst im Checkout prüfen.',409);
+                if(nic_coupon_discount($price,$coupon['kind'],(int)$coupon['value'])!==$price)
+                    nic_fail('Für den Restbetrag ist eine Zahlung erforderlich. Der Gutschein wurde nicht eingelöst.',409);
+            }
+            if(nic_query($db,'SELECT id FROM nic_product_grants WHERE coupon_id=? AND user_id=?',[$coupon['id'],$user['id']])->fetchColumn())
+                nic_fail('Du hast den Gutschein bereits eingelöst.',409);
+            if($coupon['settlement_limit']!==null)
+                nic_settlement_grant_limit($db,$user['id'],(int)$coupon['settlement_limit'],(int)$coupon['quantity']);
+            $id=nic_product_grant($db,$user['id'],$coupon['product'],$coupon['days']===null?null:(int)$coupon['days'],
+                $isDiscount?1:($coupon['quantity']===null?null:(int)$coupon['quantity']),'Gutschein',$coupon['id']);
+            nic_query($db,'UPDATE nic_coupons SET used=used+1 WHERE id=?',[$coupon['id']]);
+            nic_audit($db,$user['id'],'coupon-redeem',$id);
+            $db->commit();
+        }catch(Throwable $error){if($db->inTransaction())$db->rollBack();throw $error;}
+        nic_reply(['ok'=>true]);
+    }
+    if(!in_array($route,['product-grants','coupons'],true))nic_fail('Nicht gefunden.',404);
+    $action=$input['action']??'';
+    $actor=nic_product_actor($db,$c,$route,$method,$action);
+    if($method==='GET'){
+        if($route==='coupons'){
+            $rows=nic_query($db,'SELECT * FROM nic_coupons ORDER BY created_at DESC,id LIMIT 200')->fetchAll(PDO::FETCH_ASSOC);
+        }else{
+            $rows=nic_query($db,'SELECT g.*,u.email FROM nic_product_grants g JOIN nic_users u ON u.id=g.user_id ORDER BY g.created_at DESC,g.id LIMIT 200')->fetchAll(PDO::FETCH_ASSOC);
+            $now=nic_now();
+            foreach($rows as &$row)$row['status']=nic_product_status($row,$now);
+            unset($row);
+        }
+        nic_reply(['products'=>nic_products(),'rows'=>$rows,'checkoutEnabled'=>($c['checkout_enabled']??false)===true]);
+    }
+    if($method!=='POST')nic_fail('Nicht gefunden.',404);
+    $db->beginTransaction();
+    try{
+        nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');
+        $actor=nic_product_actor($db,$c,$route,$method,$action);
+        $limits=$actor['role']==='employee'?nic_employee_policy($db,$actor['id'])['limits']:null;
+        if($route==='product-grants'&&$action==='create'){
+            $owner=nic_product_id($input['owner']??null);
+            $product=nic_product_key($input['product']??null);
+            $reason=nic_name($input['reason']??null);
+            $days=nic_product_number($input['days']??null,36500);
+            $quantity=nic_product_number($input['quantity']??null,1000000);
+            $targetRole=nic_query($db,'SELECT role FROM nic_users WHERE id=? FOR UPDATE',[$owner])->fetchColumn();
+            if($targetRole===false)nic_fail('Benutzer nicht gefunden.',404);
+            if($limits!==null){
+                if($targetRole!=='user')nic_fail('Zugriff verweigert.',403);
+                if($days===null)nic_require_employee_right($db,$c,'grants.permanent');
+                else nic_employee_limit($limits,'accessDays',$days);
+                if($product==='settlement'){
+                    if($quantity===null)nic_fail('Für Abrechnungen ist ein Nutzungskontingent erforderlich.',403);
+                    nic_employee_limit($limits,'settlements',$quantity);
+                    nic_settlement_grant_limit($db,$owner,$limits['settlements'],$quantity);
+                }
+            }
+            $id=nic_product_grant($db,$owner,$product,$days,$quantity,$reason);
+            nic_audit($db,$actor['id'],'product-grant-create',$id);
+        }elseif($route==='product-grants'&&$action==='revoke'){
+            $id=nic_product_id($input['id']??null);
+            if(nic_query($db,'UPDATE nic_product_grants SET revoked_at=? WHERE id=? AND revoked_at IS NULL',[nic_now(),$id])->rowCount()!==1)
+                nic_fail('Die Freischaltung ist nicht mehr änderbar.',409);
+            nic_audit($db,$actor['id'],'product-grant-revoke',$id);
+        }elseif($route==='coupons'&&$action==='create'){
+            $product=nic_product_key($input['product']??null);
+            $label=nic_name($input['label']??null);
+            $kind=$input['kind']??null;
+            if(!in_array($kind,['access','percent','fixed'],true))nic_fail('Ungültige Gutscheinart.');
+            $raw=$input['code']??'';
+            $code=is_string($raw)?strtoupper(trim($raw)):'';
+            if($code==='')$code=strtoupper(bin2hex(random_bytes(12)));
+            if(!preg_match('/^[A-Z0-9][A-Z0-9-]{5,47}$/D',$code))nic_fail('Bitte 6 bis 48 Buchstaben, Ziffern oder Bindestriche verwenden.');
+            if(nic_query($db,'SELECT id FROM nic_coupons WHERE code=?',[$code])->fetchColumn())nic_fail('Der Gutscheincode existiert bereits.',409);
+            $days=$kind==='access'?nic_product_number($input['days']??null,36500):null;
+            $quantity=$kind==='access'?nic_product_number($input['quantity']??null,1000000):null;
+            if($kind==='access'&&$days===null&&$quantity===null)nic_fail('Für Leistungsgutscheine ist eine Laufzeit oder Menge erforderlich.');
+            $value=$kind==='access'?null:nic_product_number($input['value']??null,$kind==='percent'?100:100000000,false);
+            $uses=nic_product_number($input['maxUses']??null,1000000,false);
+            $validity=nic_product_number($input['validDays']??null,36500);
+            $settlementLimit=null;
+            if($limits!==null){
+                nic_employee_limit($limits,'redemptions',$uses);
+                if($kind==='percent')nic_employee_limit($limits,'discountPercent',$value);
+                elseif($kind==='fixed')nic_employee_limit($limits,'discountCents',$value);
+                else{
+                    if($days===null)nic_fail('Für Mitarbeiter-Gutscheine ist eine Zugangsdauer erforderlich.',403);
+                    nic_employee_limit($limits,'accessDays',$days);
+                    if($product==='settlement'){
+                        if($quantity===null)nic_fail('Für Abrechnungen ist ein Nutzungskontingent erforderlich.',403);
+                        nic_employee_limit($limits,'settlements',$quantity);
+                        $settlementLimit=$limits['settlements'];
+                    }
+                }
+            }
+            $id=bin2hex(random_bytes(16));
+            $now=nic_now();
+            nic_query($db,'INSERT INTO nic_coupons(id,code,label,product,kind,value,days,quantity,starts_at,ends_at,max_uses,created_at,settlement_limit) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                [$id,$code,$label,$product,$kind,$value,$days,$quantity,$now,nic_product_until($validity,$now),$uses,$now,$settlementLimit]);
+            nic_audit($db,$actor['id'],'coupon-create',$id);
+        }elseif($route==='coupons'&&in_array($action,['enable','disable'],true)){
+            $id=nic_product_id($input['id']??null);
+            if($action==='enable'&&($c['checkout_enabled']??false)!==true){
+                $kind=nic_query($db,'SELECT kind FROM nic_coupons WHERE id=?',[$id])->fetchColumn();
+                if(in_array($kind,['percent','fixed'],true))nic_fail('Rabattgutscheine können nach Freigabe des Kaufablaufs aktiviert werden.',409);
+            }
+            if(nic_query($db,'UPDATE nic_coupons SET enabled=? WHERE id=?',[$action==='enable'?1:0,$id])->rowCount()!==1)
+                nic_fail('Der Gutscheinstatus wurde bereits geändert oder der Gutschein fehlt.',409);
+            nic_audit($db,$actor['id'],'coupon-'.$action,$id);
+        }else nic_fail('Unbekannte Aktion.');
+        $db->commit();
+    }catch(Throwable $error){if($db->inTransaction())$db->rollBack();throw $error;}
+    nic_reply(['ok'=>true,'id'=>$id]);
+}
 function nic_audit(PDO $db, ?string $actor, string $action, ?string $target = null): void {
     nic_query($db, 'INSERT INTO nic_audit(actor_id,action,target_id,created_at) VALUES (?,?,?,?)', [$actor,$action,$target,nic_now()]);
 }
@@ -307,7 +615,7 @@ function nic_auth_allowed(array $settings, ?array $user, bool $register): bool {
     return true;
 }
 function nic_totp_required(array $settings,string $role): bool {
-    return ($settings['access']['totp'][$role]??'optional')==='required';
+    return $role === 'employee' || ($settings['access']['totp'][$role]??'optional')==='required';
 }
 function nic_auth_settings(PDO $db): array {
     $payload=nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn();
@@ -512,7 +820,7 @@ function nic_backup_json(mixed $v): string {
     return json_encode($v,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
 }
 function nic_backup_schema(PDO $db): array {
-    $classes=['nic_users'=>'data','nic_settings'=>'data','nic_audit'=>'data','nic_statistics_daily'=>'data','nic_media'=>'data','nic_user_data'=>'data','nic_user_documents'=>'data','nic_totp'=>'security','nic_totp_reset_required'=>'security','nic_sessions'=>'temporary','nic_challenges'=>'temporary','nic_rate_limits'=>'temporary','nic_email_changes'=>'temporary'];
+    $classes=['nic_users'=>'data','nic_coupons'=>'data','nic_product_grants'=>'data','nic_product_usage'=>'data','nic_employee_defaults'=>'data','nic_employee_permissions'=>'data','nic_settings'=>'data','nic_audit'=>'data','nic_statistics_daily'=>'data','nic_media'=>'data','nic_user_data'=>'data','nic_user_documents'=>'data','nic_totp'=>'security','nic_totp_reset_required'=>'security','nic_sessions'=>'temporary','nic_challenges'=>'temporary','nic_rate_limits'=>'temporary','nic_email_changes'=>'temporary'];
     $out=[];
     foreach(nic_query($db,"SELECT TABLE_NAME,ENGINE,TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME")->fetchAll(PDO::FETCH_ASSOC) as $row){
         $name=$row['TABLE_NAME'];
@@ -652,14 +960,33 @@ function nic_backup_migrate(array $snapshot,array $target): array {
     if(!is_array($source))throw new InvalidArgumentException('Quellschema fehlt.');
     nic_backup_validate($snapshot,$source);
     if($source===$target)return $snapshot;
-    if(array_keys($source)!==array_keys($target))throw new InvalidArgumentException('Tabellenänderung benötigt eine explizite Migration.');
-    $changed=[];
+    if(array_diff_key($source,$target))throw new InvalidArgumentException('Tabellenänderung benötigt eine explizite Migration.');
+    $newTables=array_diff_key($target,$source);
+    foreach($newTables as $name=>$spec){
+        if(!in_array($name,['nic_employee_defaults','nic_employee_permissions','nic_coupons','nic_product_grants','nic_product_usage'],true))
+            throw new InvalidArgumentException('Tabellenänderung benötigt eine explizite Migration.');
+        $snapshot['tables'][$name]=['rows'=>[],'count'=>0,'sha256'=>hash('sha256','[]')];
+    }
+    $changed=array_keys($newTables);
+    $roleExpanded=false;
     foreach($target as $name=>$spec){
+        if(!isset($source[$name]))continue;
         $old=$source[$name];$oldColumns=$old['columns'];$newColumns=$spec['columns'];
         unset($old['columns']);$without=$spec;unset($without['columns']);
         if($old!==$without)throw new InvalidArgumentException('Schlüssel- oder Strukturänderung benötigt eine explizite Migration.');
         $oldMap=array_column($oldColumns,null,'COLUMN_NAME');$newMap=array_column($newColumns,null,'COLUMN_NAME');
-        foreach($oldMap as $column=>$definition)if(($newMap[$column]??null)!==$definition)throw new InvalidArgumentException('Spaltenänderung benötigt eine explizite Migration.');
+        foreach($oldMap as $column=>$definition){
+            if(($newMap[$column]??null)===$definition)continue;
+            if($name==='nic_users' && $column==='role' && $definition['COLUMN_TYPE']==="enum('user','admin')"){
+                $definition['COLUMN_TYPE']="enum('user','admin','employee')";
+                if(($newMap[$column]??null)===$definition){
+                    $changed[]='nic_users.role';
+                    $roleExpanded=true;
+                    continue;
+                }
+            }
+            throw new InvalidArgumentException('Spaltenänderung benötigt eine explizite Migration.');
+        }
         foreach(array_diff_key($newMap,$oldMap) as $column=>$definition){
             if($definition['IS_NULLABLE']!=='YES'||!in_array($definition['COLUMN_DEFAULT'],[null,'NULL'],true)||$definition['EXTRA']!=='')throw new InvalidArgumentException('Neue Pflichtspalte benötigt eine explizite Migration.');
             $changed[]=$name.'.'.$column;
@@ -672,8 +999,9 @@ function nic_backup_migrate(array $snapshot,array $target): array {
         }
         $snapshot['tables'][$name]=['rows'=>$rows,'count'=>count($rows),'sha256'=>hash('sha256',nic_backup_json($rows))];
     }
+    $snapshot['tables']=array_replace(array_intersect_key($target,$snapshot['tables']),$snapshot['tables']);
     $snapshot['schema']=$target;$snapshot['schemaHash']=hash('sha256',nic_backup_json($target));
-    $snapshot['migration']=['version'=>'nullable-additions-v1','columns'=>$changed];
+    $snapshot['migration']=['version'=>isset($newTables['nic_product_usage'])?'20261216-product-usage':($newTables?'20261216-product-access':($roleExpanded?'20261215-user-roles':'nullable-additions-v1')),'columns'=>$changed];
     nic_backup_validate($snapshot,$target);
     return $snapshot;
 }
@@ -978,6 +1306,37 @@ function nic_run(): void {
         nic_fail('Unbekannter Exportvorgang.');
     }
     // Private application data: the owner is always derived from the verified session.
+    if ($route==='settlement-pdf-download' && $method==='POST') {
+        $u=nic_session($db,$c);
+        nic_require_settlement_access($db,'module');
+        nic_require_settlement_access($db,'download');
+        if(($c['pdf_quota_enabled']??false)!==true)nic_fail('Die Kontingentprüfung beim PDF-Download ist noch deaktiviert.',409);
+        $pdfId=$input['pdfId']??null;
+        if(!is_string($pdfId)||!preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$pdfId))nic_fail('Ungültige PDF-ID.');
+        $db->beginTransaction();
+        try{
+            nic_query($db,'SELECT id FROM nic_users WHERE id=? FOR UPDATE',[$u['id']]);
+            nic_assert_locked_owner($db,$c,$u['id']);
+            $state=nic_query($db,"SELECT payload FROM nic_user_data WHERE user_id=? AND namespace='settlement-state'",[$u['id']])->fetchColumn();
+            $archive= $state===false?[]:json_decode($state,true,64,JSON_THROW_ON_ERROR);
+            $records=json_decode($archive['values']['nic-settlement-archive-v1']??'[]',true,64,JSON_THROW_ON_ERROR);
+            $record=null;
+            foreach($records as $candidate){
+                if(($candidate['pdfId']??null)===$pdfId){$record=$candidate;break;}
+            }
+            if($record===null||nic_query($db,"SELECT 1 FROM nic_user_documents WHERE user_id=? AND kind='pdfs' AND document_key=? AND mime_type='application/pdf' AND binary_data IS NOT NULL",[$u['id'],$pdfId])->fetchColumn()===false)
+                nic_fail('Gespeicherte Abrechnung nicht gefunden.',404);
+            $billingPeriod=[];
+            foreach(['unitId','year','periodStart','periodEnd'] as $field){
+                if(!is_string($record[$field]??null)&&!is_int($record[$field]??null))nic_fail('Abrechnungszeitraum unvollständig.',409);
+                $billingPeriod[]=(string)$record[$field];
+            }
+            if(!nic_fulfill_product_grant($db,$u['id'],'settlement',json_encode($billingPeriod,JSON_THROW_ON_ERROR)))
+                nic_fail('Für diese Abrechnung ist kein Kontingent verfügbar.',409);
+            $db->commit();
+        }catch(Throwable $error){if($db->inTransaction())$db->rollBack();throw $error;}
+        nic_reply(['ok'=>true]);
+    }
     if ($route === 'user-documents' && $method === 'POST') {
         $u=nic_session($db,$c);nic_require_settlement_access($db,'module');
         $owner=$input['owner']??null;$kind=$input['kind']??null;$action=$input['action']??null;
@@ -1676,7 +2035,59 @@ function nic_run(): void {
         $dimensionHash=hash('sha256',json_encode([$section,$calculator,$device,$system,$source],JSON_THROW_ON_ERROR));nic_query($db,'INSERT INTO nic_statistics_daily(stat_date,event_name,dimension_hash,section_name,calculator,device,operating_system,source,hits) VALUES (?,?,?,?,?,?,?,?,1) ON DUPLICATE KEY UPDATE hits=hits+1',[$today,$event,$dimensionHash,$section,$calculator,$device,$system,$source]);
         nic_reply(['ok'=>true]);
     }
-    $admin=nic_admin($db,$c);
+    nic_product_routes($db,$c,$route,$method,$input);
+    if($route==='product-catalog'&&$method==='GET'){
+        nic_session($db,$c);
+        nic_reply(['products'=>nic_products()]);
+    }
+    if($route==='employee-workspace'&&$method==='GET'){
+        $employee=nic_session($db,$c);
+        if($employee['role']!=='employee')nic_fail('Zugriff verweigert.',403);
+        $defaults=nic_employee_policy($db,null)['rights'];
+        $overrides=nic_employee_policy($db,$employee['id'])['rights'];
+        $rights=[];
+        foreach(nic_employee_rights() as $key=>$label){
+            $mode=$overrides[$key]??'inherit';
+            $rights[$key]=$mode==='allow'||($mode==='inherit'&&($defaults[$key]??null)==='allow');
+        }
+        nic_reply(['rights'=>$rights]);
+    }
+    $right = match ([$route,$method]) {
+        ['users','GET'] => 'users.read',
+        ['user-edit','POST'] => 'users.edit',
+        ['user-action','POST'] => match($input['action']??null) {
+            'block' => 'users.block',
+            'unblock' => 'users.unblock',
+            default => null,
+        },
+        default => null,
+    };
+    $admin = $right===null ? nic_admin($db,$c) : nic_require_employee_right($db,$c,$right);
+    if ($route==='employee-policy' && in_array($method,['GET','POST'],true)) {
+        $owner = $method==='GET' ? ($_GET['id']??null) : ($input['id']??null);
+        if ($owner!==null && (!is_string($owner) || !preg_match('/^[a-f0-9]{32}$/D',$owner))) nic_fail('Ungültiger Mitarbeiter.');
+        if ($method==='GET') {
+            if ($owner!==null && nic_query($db,'SELECT role FROM nic_users WHERE id=?',[$owner])->fetchColumn()!=='employee') nic_fail('Mitarbeiter nicht gefunden.',404);
+            nic_reply(['policy'=>nic_employee_policy($db,$owner),'rights'=>nic_employee_rights(),'limits'=>nic_employee_limits()]);
+        }
+        $policy = nic_clean_employee_policy($input,$owner===null);
+        nic_require_fresh_totp($db,$c,$admin,$input['secondFactor']??null,true);
+        $db->beginTransaction();
+        try {
+            nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');
+            $admin = nic_admin($db,$c);
+            if ($owner!==null && nic_query($db,'SELECT role FROM nic_users WHERE id=? FOR UPDATE',[$owner])->fetchColumn()!=='employee') nic_fail('Mitarbeiter nicht gefunden.',404);
+            $payload = json_encode($policy,JSON_THROW_ON_ERROR);
+            if ($owner===null) nic_query($db,'INSERT INTO nic_employee_defaults(id,policy) VALUES (1,?) ON DUPLICATE KEY UPDATE policy=VALUES(policy)',[$payload]);
+            else nic_query($db,'INSERT INTO nic_employee_permissions(user_id,policy) VALUES (?,?) ON DUPLICATE KEY UPDATE policy=VALUES(policy)',[$owner,$payload]);
+            nic_audit($db,$admin['id'],$owner===null?'employee-defaults':'employee-policy',$owner);
+            $db->commit();
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $error;
+        }
+        nic_reply(['ok'=>true]);
+    }
     if ($route==='statistics' && $method==='GET') {
         nic_statistics_table($db);$days=(int)($_GET['days']??30);if(!in_array($days,[7,30,90],true))nic_fail('Ungültiger Statistikzeitraum.');
         $today=new DateTimeImmutable('today',new DateTimeZone('Europe/Berlin'));$from=$today->modify('-'.($days-1).' days')->format('Y-m-d');
@@ -1720,9 +2131,58 @@ function nic_run(): void {
         nic_audit($db,$admin['id'],'settings');$db->commit();nic_reply(['ok'=>true,'revision'=>$revision+1,'settings'=>$s]);
     }
     if ($route==='users' && $method==='GET') {
-        $page=max(0,min(100000,(int)($_GET['page']??0)));$offset=$page*50;
-        $users=nic_query($db,'SELECT id,email,first_name,last_name,role,status,verified_at,created_at FROM nic_users ORDER BY created_at,id LIMIT 51 OFFSET '.$offset)->fetchAll(PDO::FETCH_ASSOC);
-        nic_totp_table($db);$more=count($users)>50;$users=array_slice($users,0,50);foreach($users as &$record){$factor=nic_query($db,'SELECT enabled,recovery_hashes FROM nic_totp WHERE user_id=?',[$record['id']])->fetch(PDO::FETCH_ASSOC);$record['totpEnabled']=(bool)($factor['enabled']??false);$record['recoveryRemaining']=$record['totpEnabled']?count(json_decode($factor['recovery_hashes'],true)):0;}unset($record);nic_reply(['users'=>$users,'more'=>$more]);
+        $page = max(0, min(100000, (int)($_GET['page'] ?? 0)));
+        $offset = $page * 50;
+        nic_totp_table($db);
+        $where = [];
+        $params = [];
+        foreach (['q', 'role', 'status', 'totp'] as $filter) {
+            if (isset($_GET[$filter]) && !is_string($_GET[$filter])) nic_fail('Ungültiger Benutzerfilter.');
+        }
+        $search = trim($_GET['q'] ?? '');
+        if ($search !== '') {
+            if (strlen($search) > 1024) nic_fail('Der Suchbegriff ist zu lang.');
+            $where[] = "CONCAT_WS(' ', u.first_name, u.last_name, u.email) LIKE ? ESCAPE '!'";
+            $params[] = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+        }
+        $role = $_GET['role'] ?? '';
+        if ($role !== '') {
+            if (!in_array($role, ['admin', 'employee', 'user'], true)) nic_fail('Ungültige Benutzerrolle.');
+            $where[] = 'u.role = ?';
+            $params[] = $role;
+        }
+        $status = $_GET['status'] ?? '';
+        $statuses = [
+            'active' => "u.status = 'active' AND u.verified_at IS NOT NULL",
+            'unverified' => "u.status = 'active' AND u.verified_at IS NULL",
+            'blocked' => "u.status = 'blocked'",
+        ];
+        if ($status !== '') {
+            if (!isset($statuses[$status])) nic_fail('Ungültiger Kontostatus.');
+            $where[] = $statuses[$status];
+        }
+        $totp = $_GET['totp'] ?? '';
+        if ($totp !== '') {
+            if (!in_array($totp, ['0', '1'], true)) nic_fail('Ungültiger 2FA-Status.');
+            $where[] = 'COALESCE(t.enabled, 0) = ?';
+            $params[] = $totp;
+        }
+        if ($admin['role']==='employee') $where[] = "u.role='user'";
+        $predicate = $where ? ' WHERE ' . implode(' AND ', $where) : '';
+        $users = nic_query($db, 'SELECT u.id,u.email,u.first_name,u.last_name,u.role,u.status,u.verified_at,u.created_at,
+            COALESCE(t.enabled,0) AS totpEnabled,t.recovery_hashes
+            FROM nic_users u LEFT JOIN nic_totp t ON t.user_id=u.id' . $predicate .
+            ' ORDER BY u.created_at,u.id LIMIT 51 OFFSET ' . $offset, $params)->fetchAll(PDO::FETCH_ASSOC);
+        $more = count($users) > 50;
+        $users = array_slice($users, 0, 50);
+        foreach ($users as &$record) {
+            $record['totpEnabled'] = (bool)$record['totpEnabled'];
+            $codes = $record['totpEnabled'] ? json_decode($record['recovery_hashes'], true) : null;
+            $record['recoveryRemaining'] = is_array($codes) ? count($codes) : 0;
+            unset($record['recovery_hashes']);
+        }
+        unset($record);
+        nic_reply(['users' => $users, 'more' => $more]);
     }
     if ($route==='users-import' && $method==='POST') {
         $rows=$input['users']??null;
@@ -1749,13 +2209,73 @@ function nic_run(): void {
         }catch(Throwable $error){if($db->inTransaction())$db->rollBack();throw $error;}
         nic_reply(['ok'=>true,'created'=>$created,'updated'=>$updated]);
     }
+    if ($route==='user-role' && $method==='POST') {
+        $target = $input['id'] ?? null;
+        $role = $input['role'] ?? null;
+        if (!is_string($target) || !preg_match('/^[a-f0-9]{32}$/D', $target) ||
+            !in_array($role, ['admin','employee','user'], true)) nic_fail('Ungültige Benutzerrolle.');
+        if ($target === $admin['id']) nic_fail('Die eigene Administratorrolle kann hier nicht geändert werden.',409);
+        nic_require_fresh_totp($db,$c,$admin,$input['secondFactor']??null,true);
+        $db->beginTransaction();
+        try {
+            nic_query($db, 'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');
+            $admin = nic_admin($db,$c);
+            $account = nic_query($db, 'SELECT role,status,verified_at FROM nic_users WHERE id=? FOR UPDATE', [$target])->fetch(PDO::FETCH_ASSOC);
+            if (!$account) nic_fail('Benutzer nicht gefunden.',404);
+            if ($account['role'] === $role) {
+                $db->commit();
+                nic_reply(['ok'=>true]);
+            }
+            if ($role !== 'user' && ($account['status'] !== 'active' || !$account['verified_at'])) {
+                nic_fail('Für diese Rolle ist ein aktives, verifiziertes Konto erforderlich.',409);
+            }
+            nic_query($db, 'UPDATE nic_users SET role=? WHERE id=?', [$role,$target]);
+            if ($account['role']==='employee' && $role!=='employee') nic_query($db,'DELETE FROM nic_employee_permissions WHERE user_id=?',[$target]);
+            nic_query($db, 'DELETE FROM nic_sessions WHERE user_id=?', [$target]);
+            nic_query($db, 'DELETE FROM nic_challenges WHERE user_id=?', [$target]);
+            nic_audit($db,$admin['id'],'role-'.$account['role'].'-to-'.$role,$target);
+            $db->commit();
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $error;
+        }
+        nic_reply(['ok'=>true]);
+    }
+    if ($route==='user-edit' && $method==='POST') {
+        $target = $input['id'] ?? null;
+        if (!is_string($target) || !preg_match('/^[a-f0-9]{32}$/D', $target)) nic_fail('Ungültiger Benutzer.');
+        $first = nic_name($input['first_name'] ?? null);
+        $last = nic_name($input['last_name'] ?? null);
+        $db->beginTransaction();
+        try {
+            nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');
+            $admin = nic_require_employee_right($db,$c,'users.edit');
+            $record = nic_query($db, 'SELECT first_name,last_name,role FROM nic_users WHERE id=? FOR UPDATE', [$target])->fetch(PDO::FETCH_ASSOC);
+            if (!$record) {
+                $db->rollBack();
+                nic_fail('Benutzer nicht gefunden.',404);
+            }
+            if ($admin['role']==='employee' && $record['role']!=='user') nic_fail('Zugriff verweigert.',403);
+            if ($record['first_name'] !== $first || $record['last_name'] !== $last) {
+                nic_query($db, 'UPDATE nic_users SET first_name=?,last_name=? WHERE id=?', [$first,$last,$target]);
+                nic_audit($db,$admin['id'],'user-edit',$target);
+            }
+            $db->commit();
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $error;
+        }
+        nic_reply(['ok'=>true]);
+    }
     if ($route==='user-action' && $method==='POST') {
         $target=$input['id']??'';$action=$input['action']??'';
         if(!is_string($target)||!preg_match('/^[a-f0-9]{32}$/D',$target)||!in_array($action,['block','unblock','delete'],true))nic_fail('Ungültige Benutzeraktion.');
         $db->beginTransaction();
         // Serialize all administrative deletions/blocks with the settings singleton.
         nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');
+        $admin = $right===null ? nic_admin($db,$c) : nic_require_employee_right($db,$c,$right);
         $u=nic_query($db,'SELECT id,role,status FROM nic_users WHERE id=? FOR UPDATE',[$target])->fetch(PDO::FETCH_ASSOC);
+        if($admin['role']==='employee' && ($u['role']??null)!=='user')nic_fail('Zugriff verweigert.',403);
         if(!$u){$db->rollBack();nic_fail('Benutzer nicht gefunden.',404);}
         if($target===$admin['id']){$db->rollBack();nic_fail('Das eigene Admin-Konto kann hier nicht gesperrt oder gelöscht werden.',409);}
         if($u['role']==='admin' && $u['status']==='active' && $action!=='unblock') {
