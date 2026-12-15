@@ -334,7 +334,12 @@ function nic_product_routes(PDO $db,array $c,string $route,string $method,array 
         $limits=$actor['role']==='employee'?nic_employee_policy($db,$actor['id'])['limits']:null;
         if($route==='product-grants'&&$action==='create'){
             $owner=nic_product_id($input['owner']??null);
-            $product=nic_product_key($input['product']??null);
+            $products=array_key_exists('products',$input)?$input['products']:[$input['product']??null];
+            if(!is_array($products)||!$products||array_keys($products)!==range(0,count($products)-1)
+                ||count($products)>count(nic_products())||(isset($input['product'])&&isset($input['products'])))
+                nic_fail('Bitte Leistungen eindeutig auswählen.');
+            $products=array_map('nic_product_key',$products);
+            if(count(array_unique($products))!==count($products))nic_fail('Leistung doppelt ausgewählt.');
             $reason=nic_name($input['reason']??null);
             $days=nic_product_number($input['days']??null,36500);
             $quantity=nic_product_number($input['quantity']??null,1000000);
@@ -344,14 +349,18 @@ function nic_product_routes(PDO $db,array $c,string $route,string $method,array 
                 if($targetRole!=='user')nic_fail('Zugriff verweigert.',403);
                 if($days===null)nic_require_employee_right($db,$c,'grants.permanent');
                 else nic_employee_limit($limits,'accessDays',$days);
-                if($product==='settlement'){
+                if(in_array('settlement',$products,true)){
                     if($quantity===null)nic_fail('Für Abrechnungen ist ein Nutzungskontingent erforderlich.',403);
                     nic_employee_limit($limits,'settlements',$quantity);
                     nic_settlement_grant_limit($db,$owner,$limits['settlements'],$quantity);
                 }
             }
-            $id=nic_product_grant($db,$owner,$product,$days,$quantity,$reason);
-            nic_audit($db,$actor['id'],'product-grant-create',$id);
+            $ids=[];
+            foreach($products as $product){
+                $id=nic_product_grant($db,$owner,$product,$days,$quantity,$reason);
+                $ids[]=$id;
+                nic_audit($db,$actor['id'],'product-grant-create',$id);
+            }
         }elseif($route==='product-grants'&&$action==='revoke'){
             $id=nic_product_id($input['id']??null);
             if(nic_query($db,'UPDATE nic_product_grants SET revoked_at=? WHERE id=? AND revoked_at IS NULL',[nic_now(),$id])->rowCount()!==1)
@@ -405,7 +414,7 @@ function nic_product_routes(PDO $db,array $c,string $route,string $method,array 
         }else nic_fail('Unbekannte Aktion.');
         $db->commit();
     }catch(Throwable $error){if($db->inTransaction())$db->rollBack();throw $error;}
-    nic_reply(['ok'=>true,'id'=>$id]);
+    nic_reply(isset($ids)?['ok'=>true,'id'=>$ids[0],'ids'=>$ids]:['ok'=>true,'id'=>$id]);
 }
 function nic_audit(PDO $db, ?string $actor, string $action, ?string $target = null): void {
     nic_query($db, 'INSERT INTO nic_audit(actor_id,action,target_id,created_at) VALUES (?,?,?,?)', [$actor,$action,$target,nic_now()]);

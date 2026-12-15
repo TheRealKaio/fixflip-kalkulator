@@ -325,6 +325,17 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 assert grant_before==[2] and grant_after==[1]
             finally:
                 config_path.write_text(enabled_config)
+            batch={k:v for k,v in shorter.items() if k!="product"}
+            before=call("product-access",who="e")[0]["grants"]
+            for invalid in [[],["own-report","unknown"],["own-report","own-report"]]:
+                call("product-grants",{**batch,"products":invalid},"c",token=admin_token,status=400)
+            call("product-grants",{**batch,"quantity":None,"products":["own-report","settlement"]},"f",status=403)
+            assert len(call("product-access",who="e")[0]["grants"])==len(before)
+            catalog=list(call("product-grants",who="c",token=admin_token)[0]["products"])
+            created=call("product-grants",{**batch,"products":catalog},"c",token=admin_token)[0]["ids"]
+            assert len(set(created))==len(catalog)
+            rows=call("product-grants",who="c",token=admin_token)[0]["rows"]
+            assert {g["product"] for g in rows if g["id"] in created and int(g["remaining"])==2}==set(catalog)
             print(fixture("backup-current"))
             print(fixture("backup-v2"))
 
