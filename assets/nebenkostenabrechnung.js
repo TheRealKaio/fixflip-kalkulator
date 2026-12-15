@@ -4669,7 +4669,9 @@ ${form.elements.fromName.value}`;
       if(settlementAccess('download')!=='hidden')addControl('', 'Gespeichertes PDF mit Anlagen herunterladen', async () => {
        if(!permitSettlement('download'))return;
        try {
-        downloadHeating({name: reportTitle(record) + '.pdf', pdf: await archivedPdf(record)});
+        const pdf=await archivedPdf(record);
+        await window.NICAccess?.authorizeSettlementPdfDownload?.(record.pdfId);
+        downloadHeating({name: reportTitle(record) + '.pdf', pdf});
        } catch (error) { settlementNotice(error.message || 'PDF konnte nicht erstellt werden.'); }
       }, archiveDownloadIcon);
      }

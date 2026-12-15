@@ -254,7 +254,7 @@ function nic_product_actor(PDO $db,array $c,string $route,string $method,mixed $
     return nic_admin($db,$c);
 }
 function nic_product_routes(PDO $db,array $c,string $route,string $method,array $input): void {
-    if(!in_array($route,['product-access','product-grants','coupons','coupon-redeem'],true))return;
+    if(!in_array($route,['product-access','product-grants','coupons','coupon-redeem','coupon-quote'],true))return;
     if($route==='product-access'&&$method==='GET'){
         $user=nic_session($db,$c);
         $grants=nic_query($db,'SELECT product,starts_at,ends_at,remaining,revoked_at FROM nic_product_grants WHERE user_id=? ORDER BY created_at DESC,id',[$user['id']])->fetchAll(PDO::FETCH_ASSOC);
@@ -262,6 +262,20 @@ function nic_product_routes(PDO $db,array $c,string $route,string $method,array 
         foreach($grants as &$grant)$grant['status']=nic_product_status($grant,$now);
         unset($grant);
         nic_reply(['products'=>nic_products(),'grants'=>$grants]);
+    }
+    if($route==='coupon-quote'&&$method==='POST'){
+        $user=nic_session($db,$c);
+        if(($c['checkout_enabled']??false)!==true)nic_fail('Der Kaufablauf ist noch deaktiviert.',409);
+        nic_limit($db,$c,'coupon-quote',$user['id'],600,30);
+        $product=nic_product_key($input['product']??null);
+        $code=is_string($input['code']??null)?trim($input['code']):'';
+        $price=$c['checkout_prices_cents'][$product]??null;
+        if(!is_int($price)||$price<1||$price>100000000)nic_fail('Für diese Leistung ist der Checkout noch nicht freigegeben.',409);
+        if(!preg_match('/^[A-Za-z0-9][A-Za-z0-9-]{5,47}$/D',$code))nic_fail('Ungültiger Gutscheincode.');
+        $quote=nic_checkout_coupon_quote($db,$code,$product,$price);
+        if(!$quote)nic_fail('Der Rabattgutschein ist für diese Leistung nicht verfügbar.',409);
+        unset($quote['couponId']);
+        nic_reply($quote+['subtotalCents'=>$price]);
     }
     if($route==='coupon-redeem'&&$method==='POST'){
         $user=nic_session($db,$c);
@@ -277,13 +291,21 @@ function nic_product_routes(PDO $db,array $c,string $route,string $method,array 
             if(!$coupon||!$coupon['enabled']||$coupon['starts_at']>$now||
               ($coupon['ends_at']!==null&&$coupon['ends_at']<=$now)||(int)$coupon['used']>=(int)$coupon['max_uses'])
                 nic_fail('Der Gutschein ist derzeit nicht einlösbar.',409);
-            if($coupon['kind']!=='access')nic_fail('Dieser Rabattcode ist für den späteren Bezahlvorgang vorgesehen.',409);
+            $isDiscount=$coupon['kind']!=='access';
+            if($isDiscount){
+                if(($c['checkout_enabled']??false)!==true)nic_fail('Rabattgutscheine sind verfügbar, sobald der Kaufablauf freigegeben ist.',409);
+                $price=$c['checkout_prices_cents'][$coupon['product']]??null;
+                if(($input['confirmedProduct']??null)!==$coupon['product']||!is_int($price)||$price<1||$price>100000000)
+                    nic_fail('Bitte den Rabatt zuerst im Checkout prüfen.',409);
+                if(nic_coupon_discount($price,$coupon['kind'],(int)$coupon['value'])!==$price)
+                    nic_fail('Für den Restbetrag ist eine Zahlung erforderlich. Der Gutschein wurde nicht eingelöst.',409);
+            }
             if(nic_query($db,'SELECT id FROM nic_product_grants WHERE coupon_id=? AND user_id=?',[$coupon['id'],$user['id']])->fetchColumn())
                 nic_fail('Du hast den Gutschein bereits eingelöst.',409);
             if($coupon['settlement_limit']!==null)
                 nic_settlement_grant_limit($db,$user['id'],(int)$coupon['settlement_limit'],(int)$coupon['quantity']);
             $id=nic_product_grant($db,$user['id'],$coupon['product'],$coupon['days']===null?null:(int)$coupon['days'],
-                $coupon['quantity']===null?null:(int)$coupon['quantity'],'Gutschein',$coupon['id']);
+                $isDiscount?1:($coupon['quantity']===null?null:(int)$coupon['quantity']),'Gutschein',$coupon['id']);
             nic_query($db,'UPDATE nic_coupons SET used=used+1 WHERE id=?',[$coupon['id']]);
             nic_audit($db,$user['id'],'coupon-redeem',$id);
             $db->commit();
@@ -302,7 +324,7 @@ function nic_product_routes(PDO $db,array $c,string $route,string $method,array 
             foreach($rows as &$row)$row['status']=nic_product_status($row,$now);
             unset($row);
         }
-        nic_reply(['products'=>nic_products(),'rows'=>$rows]);
+        nic_reply(['products'=>nic_products(),'rows'=>$rows,'checkoutEnabled'=>($c['checkout_enabled']??false)===true]);
     }
     if($method!=='POST')nic_fail('Nicht gefunden.',404);
     $db->beginTransaction();
@@ -373,6 +395,10 @@ function nic_product_routes(PDO $db,array $c,string $route,string $method,array 
             nic_audit($db,$actor['id'],'coupon-create',$id);
         }elseif($route==='coupons'&&in_array($action,['enable','disable'],true)){
             $id=nic_product_id($input['id']??null);
+            if($action==='enable'&&($c['checkout_enabled']??false)!==true){
+                $kind=nic_query($db,'SELECT kind FROM nic_coupons WHERE id=?',[$id])->fetchColumn();
+                if(in_array($kind,['percent','fixed'],true))nic_fail('Rabattgutscheine können nach Freigabe des Kaufablaufs aktiviert werden.',409);
+            }
             if(nic_query($db,'UPDATE nic_coupons SET enabled=? WHERE id=?',[$action==='enable'?1:0,$id])->rowCount()!==1)
                 nic_fail('Der Gutscheinstatus wurde bereits geändert oder der Gutschein fehlt.',409);
             nic_audit($db,$actor['id'],'coupon-'.$action,$id);
@@ -1280,6 +1306,37 @@ function nic_run(): void {
         nic_fail('Unbekannter Exportvorgang.');
     }
     // Private application data: the owner is always derived from the verified session.
+    if ($route==='settlement-pdf-download' && $method==='POST') {
+        $u=nic_session($db,$c);
+        nic_require_settlement_access($db,'module');
+        nic_require_settlement_access($db,'download');
+        if(($c['pdf_quota_enabled']??false)!==true)nic_fail('Die Kontingentprüfung beim PDF-Download ist noch deaktiviert.',409);
+        $pdfId=$input['pdfId']??null;
+        if(!is_string($pdfId)||!preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$pdfId))nic_fail('Ungültige PDF-ID.');
+        $db->beginTransaction();
+        try{
+            nic_query($db,'SELECT id FROM nic_users WHERE id=? FOR UPDATE',[$u['id']]);
+            nic_assert_locked_owner($db,$c,$u['id']);
+            $state=nic_query($db,"SELECT payload FROM nic_user_data WHERE user_id=? AND namespace='settlement-state'",[$u['id']])->fetchColumn();
+            $archive= $state===false?[]:json_decode($state,true,64,JSON_THROW_ON_ERROR);
+            $records=json_decode($archive['values']['nic-settlement-archive-v1']??'[]',true,64,JSON_THROW_ON_ERROR);
+            $record=null;
+            foreach($records as $candidate){
+                if(($candidate['pdfId']??null)===$pdfId){$record=$candidate;break;}
+            }
+            if($record===null||nic_query($db,"SELECT 1 FROM nic_user_documents WHERE user_id=? AND kind='pdfs' AND document_key=? AND mime_type='application/pdf' AND binary_data IS NOT NULL",[$u['id'],$pdfId])->fetchColumn()===false)
+                nic_fail('Gespeicherte Abrechnung nicht gefunden.',404);
+            $billingPeriod=[];
+            foreach(['unitId','year','periodStart','periodEnd'] as $field){
+                if(!is_string($record[$field]??null)&&!is_int($record[$field]??null))nic_fail('Abrechnungszeitraum unvollständig.',409);
+                $billingPeriod[]=(string)$record[$field];
+            }
+            if(!nic_fulfill_product_grant($db,$u['id'],'settlement',json_encode($billingPeriod,JSON_THROW_ON_ERROR)))
+                nic_fail('Für diese Abrechnung ist kein Kontingent verfügbar.',409);
+            $db->commit();
+        }catch(Throwable $error){if($db->inTransaction())$db->rollBack();throw $error;}
+        nic_reply(['ok'=>true]);
+    }
     if ($route === 'user-documents' && $method === 'POST') {
         $u=nic_session($db,$c);nic_require_settlement_access($db,'module');
         $owner=$input['owner']??null;$kind=$input['kind']??null;$action=$input['action']??null;

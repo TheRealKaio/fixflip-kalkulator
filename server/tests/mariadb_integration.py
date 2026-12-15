@@ -292,7 +292,26 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             call("coupons",{"action":"enable","id":staff_id},"c",token=admin_token)
             call("coupon-redeem",{"code":"STAFF-FREE"},"e",status=409)
             assert call("coupon-redeem",{"code":"STAFF-FREE"},"b")[0]["ok"]
+            call("coupons",{"action":"enable","id":draft},"c",token=admin_token,status=409)
+            call("coupon-quote",{"code":"STAFF-2026","product":"own-report"},"b",status=409)
+            call("settlement-pdf-download",{"pdfId":"test"},"b",status=409)
             print(fixture("product-fulfillment"))
+            download_doc={**doc,"owner":owner("b")}
+            assert call("user-documents",download_doc,"b")[0]["ok"]
+            state=call("user-data",who="b",query=query("b"))[0]
+            record={"pdfId":"test","unitId":"unit-1","year":"2026","periodStart":"2026-01-01","periodEnd":"2026-12-31"}
+            state["payload"]["values"]["nic-settlement-archive-v1"]=json.dumps([record])
+            call("user-data",state,"b",query("b"))
+            grant_before=[g["remaining"] for g in call("product-access",who="b")[0]["grants"] if g["product"]=="settlement"]
+            config_path.write_text(enabled_config.replace("return array (","return array (\n  'pdf_quota_enabled' => true,"))
+            try:
+                call("settlement-pdf-download",{"pdfId":"test"},"e",status=404)
+                assert call("settlement-pdf-download",{"pdfId":"test"},"b")[0]["ok"]
+                assert call("settlement-pdf-download",{"pdfId":"test"},"b")[0]["ok"]
+                grant_after=[g["remaining"] for g in call("product-access",who="b")[0]["grants"] if g["product"]=="settlement"]
+                assert grant_before==[2] and grant_after==[1]
+            finally:
+                config_path.write_text(enabled_config)
             print(fixture("backup-current"))
             print(fixture("backup-v2"))
 

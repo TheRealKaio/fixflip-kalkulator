@@ -173,3 +173,20 @@ vorgesehenen Reihenfolge aus. `php migrate-admin.php --check DATENBANKNAME`
 prüft das Ergebnis. Die Migration kann nach einem Abbruch nach Behebung der
 Ursache wiederholt werden. MariaDB schreibt DDL-Schritte einzeln fest.
 Der Strato-SFTP-Workflow führt das Migrationsskript nicht automatisch aus.
+
+### Vorbereitung für den Kaufstart
+
+Kauf und Rabatt im Kundenkonto sowie die Aktivierung von Rabattentwürfen
+sind in der aktuellen Oberfläche deaktiviert. Leistungsgutscheine bleiben
+wie bisher verfügbar. Der Rabatt-Abfrageendpunkt liest Preise ausschließlich
+aus der privaten Konfiguration und ist hinter `checkout_enabled` gesperrt.
+Vollrabatte können nach späterer Freigabe serverseitig eingelöst werden.
+Für einen positiven Restbetrag fehlt weiterhin die Zahlungsintegration.
+
+Der archivierte Abrechnungsdownload kann unmittelbar vor der Ausgabe das
+Kontingent über die API prüfen. Erst ein gespeichertes PDF im eigenen Archiv
+ist berechtigt. Erneute Downloads desselben Abrechnungszeitraums für dieselbe
+Einheit belasten das Kontingent einmal. Bis zur Freigabe bleibt
+`pdf_quota_enabled` im Backend sowie `pdfQuotaEnabled` im Frontend aus.
+Vor dem Einschalten müssen die weiteren Exportwege und die lokal erzeugten
+Rechnerberichte in den bezahlten Ablauf eingebunden werden.

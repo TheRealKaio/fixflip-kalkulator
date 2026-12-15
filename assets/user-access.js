@@ -380,7 +380,12 @@ async function openProductAccess(){
  const code=workspaceField(form,'Gutscheincode','text',{required:'',maxlength:'48',autocomplete:'off'});
  form.append(element('button','Gutschein einlösen',{type:'submit'}));
  const list=element('ul');
- content.append(form,list);
+ const purchase=element('fieldset',null,{disabled:''});
+ purchase.append(element('legend','Kauf und Rabattgutscheine'));
+ workspaceField(purchase,'Rabattgutschein','text',{maxlength:'48'});
+ purchase.append(element('button','Rabatt anwenden',{type:'button',disabled:''}),
+  element('p','Der Kaufablauf ist noch nicht verfügbar.'));
+ content.append(form,list,purchase);
  async function load(){
   const {products,grants}=await api('product-access');
   list.replaceChildren(...grants.map(row=>element('li',[products[row.product],row.status,row.ends_at?'bis '+row.ends_at.slice(0,10):'',row.remaining===null?'':row.remaining+' verbleibend'].filter(Boolean).join(' · '))));
@@ -451,6 +456,10 @@ async function mountProductAdministration(pane,route,createOnly=false){
     const action=coupons?(Number(row.enabled)?'disable':'enable'):'revoke';
     const title={disable:'Deaktivieren',enable:'Aktivieren',revoke:'Widerrufen'}[action];
     const button=element('button',title,{type:'button',class:'nic-user-admin-action'});
+    if(coupons&&action==='enable'&&['percent','fixed'].includes(row.kind)&&result.checkoutEnabled!==true){
+     button.disabled=true;
+     item.append(element('p','Aktivierung verfügbar, sobald der Kaufablauf freigegeben ist.'));
+    }
     button.onclick=async()=>{
      if(action!=='enable'&&!confirm(title+' bestätigen?'))return;
      button.disabled=true;
@@ -972,7 +981,12 @@ const settlementMail={
   return api(route,body,'',session.csrf);
  }
 };
-window.NICAccess={privateDocuments,privateData,settlementMail,init,authorize,requireAdmin,loadSettings,refresh,saveSettings,mountUsers,logout,login,saveOwn:async values=>{const r=await api('profile',values);user=r.user;return user;},deleteOwn:async()=>{if(!user||user.role==='admin')throw Error('Administratorkonten werden über die Benutzerverwaltung verwaltet.');const result=await api('delete-own-account',{confirm:true,secondFactor:await sensitiveFactor()});user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},resendEmailChange:()=>api('email-change-resend',{}),emailChangeStatus:()=>api('email-change-status'),startEmailChange:async email=>api('email-change-start',{email,secondFactor:await sensitiveFactor()}),approveEmailChange:token=>api('email-change-approve',{token}),finishEmailChange:async code=>{const result=await api('email-change-finish',{code});if(result.loggedOut!==true||typeof result.email!=='string')throw Error('Bitte die aktuelle app.php auf STRATO hochladen und die Seite neu laden.');user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},uploadMedia,mediaUrl:id=>{const u=new URL(config.apiUrl);u.searchParams.set('r','media');u.searchParams.set('id',id);return u.href;},get enabled(){return config?.enabled===true;},get user(){return user;}};
+async function authorizeSettlementPdfDownload(pdfId){
+ if(config?.pdfQuotaEnabled!==true)return;
+ const download=await api('settlement-pdf-download',{pdfId});
+ if(download.ok!==true)throw Error('Der PDF-Download konnte nicht freigegeben werden.');
+}
+window.NICAccess={authorizeSettlementPdfDownload,privateDocuments,privateData,settlementMail,init,authorize,requireAdmin,loadSettings,refresh,saveSettings,mountUsers,logout,login,saveOwn:async values=>{const r=await api('profile',values);user=r.user;return user;},deleteOwn:async()=>{if(!user||user.role==='admin')throw Error('Administratorkonten werden über die Benutzerverwaltung verwaltet.');const result=await api('delete-own-account',{confirm:true,secondFactor:await sensitiveFactor()});user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},resendEmailChange:()=>api('email-change-resend',{}),emailChangeStatus:()=>api('email-change-status'),startEmailChange:async email=>api('email-change-start',{email,secondFactor:await sensitiveFactor()}),approveEmailChange:token=>api('email-change-approve',{token}),finishEmailChange:async code=>{const result=await api('email-change-finish',{code});if(result.loggedOut!==true||typeof result.email!=='string')throw Error('Bitte die aktuelle app.php auf STRATO hochladen und die Seite neu laden.');user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},uploadMedia,mediaUrl:id=>{const u=new URL(config.apiUrl);u.searchParams.set('r','media');u.searchParams.set('id',id);return u.href;},get enabled(){return config?.enabled===true;},get user(){return user;}};
 // Pointer modality is shared by the account trigger and every auth dialog; keyboard focus remains visible.
 let pointerFocus=false;
 const setFocusModality=pointer=>{pointerFocus=pointer;document.documentElement?.classList.toggle('nic-pointer-focus',pointer);};
