@@ -6523,7 +6523,7 @@ ${form.elements.fromName.value}`;
      const timeline=billingTimeline();
      const current=permitSettlement('heating',false)&&permitSettlement('meters',false)&&
       from===year+'-01-01'&&to===year+'-12-31'&&timeline?.length===1&&timeline[0].lease&&currentHeat(object,year);
-     const conflict=rows.some(row=>!row.dataset.heatingSource&&positionHasData(row)&&/heiz|warmwasser|fernwärme|brennstoff|wärmepumpe|co₂|co2/i.test(valuesOf(row)[0]));
+     const conflict=rows.some(row=>!row.dataset.heatingSource&&[2,5].some(i=>valuesOf(row)[i].trim())&&/heiz|warmwasser|fernwärme|brennstoff|wärmepumpe|co₂|co2/i.test(valuesOf(row)[0]));
      const entry=current?.result?.units[unit.id];
      if(entry&&!conflict&&automatic.length===2&&automatic.every(row=>{
       const source=JSON.parse(row.dataset.heatingSource);
