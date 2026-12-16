@@ -1815,7 +1815,7 @@ await page.locator('[data-page="objekte"]').click();
 assert.equal(await page.locator('#objectOverview .contact-delete').count(),0);
 await page.locator('#objectOverview').getByRole('button',{name:'Testobjekt bearbeiten'}).click();
 assert.equal(await page.locator('#objectDetailPanel').getByRole('button',{name:'Testobjekt löschen'}).isVisible(),true);
-await page.getByRole('button',{name:'Kostenpositionen und Verteilerschlüssel',exact:true}).click();
+await page.locator('#objectDetailPanel .foot-actions').getByRole('button',{name:'Kostenpositionen und Verteilerschlüssel für das Objekt',exact:true}).click();
 assert.equal(await page.locator('#keyObjectSelect').inputValue(),'o');
 const taxAllocation = page.locator('#schluessel').getByLabel('Grundsteuer',{exact:true});
 assert.equal(await taxAllocation.isVisible(),true);
