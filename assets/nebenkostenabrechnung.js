@@ -6377,7 +6377,7 @@ ${form.elements.fromName.value}`;
      const isObject=scope==='objects',feature=isObject?'objectHeating':'unitHeating';
      if(!permitSettlement(scope)||!permitSettlement(feature))return;
      const store=privateSettlementStore;
-     if(!store){settlementNotice('Bitte melde dich an.');return;}
+     if(!store&&window.NICAccess?.user?.id){settlementNotice('Persönlicher Speicher noch nicht verfügbar.');return;}
      const id=isObject?editingObjectId:editingUnitId;
      const records=()=>isObject?savedObjects:savedUnits;
      const record=records().find(r=>r.id===id);if(!record)return;
@@ -6411,14 +6411,14 @@ ${form.elements.fromName.value}`;
      const count=el('span','meter-note-count');const update=()=>count.textContent=note.value.length+' / 200';note.addEventListener('input',update);update();noteLabel.append(el('span','meter-field-label','Kurznotiz (optional)'),note,count);form.append(noteLabel);
      const status=el('p','meter-status');status.setAttribute('role','status');form.append(status);
      const footer=el('div','foot-actions meter-editor-footer'),cancel=action('Abbrechen',()=>{if(!busy)dialog.close();}),save=el('button','btn primary meter-save','Speichern');save.type='submit';footer.append(cancel,save);form.append(footer);
-     form.addEventListener('submit',async e=>{e.preventDefault();if(busy||!permitSettlement(scope)||!permitSettlement(feature)||store!==privateSettlementStore)return;
+     form.addEventListener('submit',async e=>{e.preventDefault();if(busy||!permitSettlement(scope)||!permitSettlement(feature)||store!==privateSettlementStore||(!store&&!!window.NICAccess?.user?.id))return;
       const old=records(),show=!energy.row.hidden;
       const heatingMaster={supply:supply.control.value,energy:show?energy.control.value:'',technology:show?technology.control.value:'',water:water.control.value,note:note.value.trim()};
       if(!heatingMaster.supply||!heatingMaster.water||(show&&(!heatingMaster.energy||!heatingMaster.technology))){status.textContent='Bitte Heizungsversorgung und Warmwasserbereitung vollständig auswählen.';return;}
       const next=old.map(r=>r.id===id?{...r,heatingMaster}:r);if(isObject)savedObjects=next;else savedUnits=next;
       if(!saveDraft(status,'')){if(isObject)savedObjects=old;else savedUnits=old;return;}
       busy=true;form.inert=true;close.disabled=true;
-      try{await confirmSettlementStorage(store,store.owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);dialog.close();}
+      try{await confirmSettlementStorage(store,store?.owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);dialog.close();}
       catch(error){status.textContent=settlementErrorMessage(error);}finally{busy=false;form.inert=false;close.disabled=false;}
      });
      dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});dialog.addEventListener('close',()=>dialog.remove(),{once:true});body.append(form);dialog.append(header,body);root.append(dialog);dialog.showModal();
@@ -6426,7 +6426,7 @@ ${form.elements.fromName.value}`;
     function openPropertyHeating(scope,initialYear,objectId){
      if(!permitSettlement(scope)||!permitSettlement('heating')||!permitSettlement('meters'))return;
      const store=privateSettlementStore;
-     if(!store){settlementNotice('Bitte melde dich für die Heizkostenverwaltung an.');return;}
+     if(!store&&window.NICAccess?.user?.id){settlementNotice('Persönlicher Speicher noch nicht verfügbar.');return;}
      const unit=scope==='units'?savedUnits.find(u=>u.id===editingUnitId):null;
      const object=savedObjects.find(o=>o.id===(objectId||(scope==='units'?unit?.objectId:editingObjectId)));
      if(!object)return;
@@ -6529,7 +6529,7 @@ ${form.elements.fromName.value}`;
      year.addEventListener('change',render);enabled.addEventListener('change',()=>{panel.hidden=!enabled.checked;});
      footer.append(action('Schließen',()=>{if(!busy)dialog.close();}));
      async function save(calculate){
-      if(unit||busy||store!==privateSettlementStore||!permitSettlement('objects')||!permitSettlement('heating')||!permitSettlement('meters'))return;
+      if(unit||busy||store!==privateSettlementStore||(!store&&!!window.NICAccess?.user?.id)||!permitSettlement('objects')||!permitSettlement('heating')||!permitSettlement('meters'))return;
       const next={...object,heating:config};
       if(calculate){
        if(!form.reportValidity())return;
@@ -6544,7 +6544,7 @@ ${form.elements.fromName.value}`;
       if(!saveDraft(status,'')){savedObjects=previous;return;}
       busy=true;form.inert=true;
       try{
-       await confirmSettlementStorage(store,store.owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
+       await confirmSettlementStorage(store,store?.owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
        dialog.close();if(calculate)openPropertyHeating(scope,selected.year,object.id);
       }catch(error){status.textContent=settlementErrorMessage(error);}
       finally{busy=false;form.inert=false;}
@@ -6602,7 +6602,7 @@ ${form.elements.fromName.value}`;
     function openMeterEditor(scope){
      if(!permitSettlement(scope)||!permitSettlement(scope==='objects'?'objectMeters':'unitMeters'))return;
      const store=privateSettlementStore;
-     if(!store){settlementNotice('Melde dich an, um Zähler zu verwalten.');return;}
+     if(!store&&window.NICAccess?.user?.id){settlementNotice('Persönlicher Speicher noch nicht verfügbar.');return;}
      const objectScope=scope==='objects';
      const records=()=>objectScope?savedObjects:savedUnits;
      const setRecords=next=>{if(objectScope)savedObjects=next;else savedUnits=next;};
@@ -6802,7 +6802,7 @@ ${form.elements.fromName.value}`;
       form.addEventListener('invalid',event=>{const parent=event.target.closest('details');if(parent)parent.open=true;},true);
       form.addEventListener('submit',async event=>{
        event.preventDefault();
-       if(busy||!permitSettlement(scope)||!permitSettlement(scope==='objects'?'objectMeters':'unitMeters')||privateSettlementStore!==store||
+       if(busy||!permitSettlement(scope)||!permitSettlement(scope==='objects'?'objectMeters':'unitMeters')||privateSettlementStore!==store||(!store&&!!window.NICAccess?.user?.id)||
           !records().some(record=>record.id===id))return;
        meter.kind=kind.value;meter.number=number.value.trim();meter.location=location.value.trim();
        if(unitInput)meter.unit=unitInput.value.trim();
@@ -6827,12 +6827,12 @@ ${form.elements.fromName.value}`;
        }
        const previous=records();
        const nextMeters=currentMeters().map(item=>item.id===meter.id?structuredClone(meter):item);
-       if(!original)nextMeters.push(structuredClone(meter));
+       if(!currentMeters().some(item=>item.id===meter.id))nextMeters.push(structuredClone(meter));
        setRecords(previous.map(record=>record.id===id?{...record,meters:nextMeters}:record));
        if(!saveDraft(status,'')){setRecords(previous);return;}
        busy=true;form.inert=true;close.disabled=true;
        try{
-        await confirmSettlementStorage(store,store.owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
+        await confirmSettlementStorage(store,store?.owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
         dialog.close();
        }catch(error){status.textContent=settlementErrorMessage(error);}
        finally{busy=false;form.inert=false;close.disabled=false;}
