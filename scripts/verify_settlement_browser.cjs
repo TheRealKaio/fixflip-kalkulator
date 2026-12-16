@@ -156,6 +156,14 @@ assert.equal(await areaMenu.locator('summary .settlement-menu-icon svg').count()
 await areaMenu.locator('summary').press('Escape');
 const unitMenu = page.locator('.unit-object-menu');
 const nativeUnitSelect = page.locator('#unitObjectSelect');
+const verifyRecordPicker = async menu => {
+ const input=menu.getByRole('combobox'),list=menu.getByRole('listbox');
+ await input.click();
+ const [field,options]=await Promise.all([input.boundingBox(),list.boundingBox()]);
+ assert.ok(field&&options&&Math.abs(field.x-options.x)<=2&&Math.abs(field.width-options.width)<=2);
+ await input.press('Escape');
+ assert.equal(await list.isVisible(),false);
+};
 for (const area of areas) {
  await chooseSection(areaMenu, area);
  const activePage = page.locator('.shell > .page.active');
@@ -169,17 +177,17 @@ for (const area of areas) {
  for (const width of [320,390]) {
   await page.setViewportSize({width,height:844});
   const overview = await page.locator('.unit-overview-column').boundingBox();
-  const field = await unitMenu.locator('summary').boundingBox();
+  const field = await unitMenu.getByRole('combobox').boundingBox();
   const button = await page.locator('#addUnit').boundingBox();
   assert.ok(field.x >= overview.x);
   assert.ok(field.width <= overview.width);
   assert.ok(field.y + field.height <= overview.y);
   assert.ok(button.y + button.height <= field.y);
-  await verifyDropdownWidth(unitMenu, ['', 'o']);
+  await verifyRecordPicker(unitMenu);
  }
- await chooseSection(unitMenu, 'o');
+ await unitMenu.getByRole('combobox').fill('Testobjekt');
+ await unitMenu.getByRole('option',{name:'Testobjekt',exact:true}).click();
  assert.equal(await nativeUnitSelect.inputValue(), 'o');
- assert.equal(await activeSection(unitMenu), 'o');
  assert.equal(await page.locator('#unitName').inputValue(), '1');
 }
 await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
@@ -314,21 +322,24 @@ for(const [width,height] of [[320,844],[390,844],[690,390],[820,1180],[1440,900]
   if(await areaMenu.isVisible())await chooseSection(areaMenu,area);
   else await page.locator('.tabs > [data-page="'+area+'"]').click();
   assert.equal(await page.locator('#nicContentView [data-nic-settlement-action]').count(),0,'Landing actions stay out of '+area+' at '+width+'px');
+  if(area==='objekte'&&!await page.locator('#objectEntryBody').isVisible())await page.locator('#closeObjectDetail').click();
+  if(area==='einheiten'&&!await page.locator('#unitEntryBody').isVisible())await page.locator('#unitEntryToggle').click();
   const button=page.locator('#'+id);
   sizes.push((await button.boundingBox()).width);
   assert.ok(await button.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
  }
- assert.ok(sizes.every(size=>Math.abs(size-sizes[0])<=1),'Same add-button width at '+width+'px: '+sizes.join(', '));
- const [field,overview,editor]=await Promise.all([unitMenu.locator('summary').boundingBox(),page.locator('.unit-overview-column').boundingBox(),page.locator('#unitEntryCard').boundingBox()]);
+ assert.ok(Math.abs(sizes[1]-sizes[2])<=1,'Same editor add-button width at '+width+'px: '+sizes.join(', '));
+ if(width>700)assert.ok(Math.abs(sizes[0]-sizes[1])<=1,'Same standard button width at '+width+'px');
+ const [field,overview,editor]=await Promise.all([unitMenu.getByRole('combobox').boundingBox(),page.locator('.unit-overview-column').boundingBox(),page.locator('#unitEntryCard').boundingBox()]);
  assert.ok(field.x >= overview.x);
  assert.ok(field.width <= overview.width);
  assert.ok(editor.y + editor.height <= overview.y);
- await verifyDropdownWidth(unitMenu,['','o']);
+ await verifyRecordPicker(unitMenu);
 }
 await page.evaluate(url=>history.replaceState(history.state,'',url),workspaceURL);
 await page.setViewportSize({width:320,height:844});
-await unitMenu.locator('summary').click();
-const wrapping = await unitMenu.locator('[data-section-option="o"]').evaluate(button=>{
+await unitMenu.getByRole('combobox').fill('Testobjekt');
+const wrapping = await unitMenu.getByRole('option',{name:'Testobjekt',exact:true}).evaluate(button=>{
  const initial=button.textContent;
  const height=button.offsetHeight;
  button.textContent='Wohnungseigentümergemeinschaft Am Alten Wasserwerk und Lindenhof';
@@ -337,7 +348,7 @@ const wrapping = await unitMenu.locator('[data-section-option="o"]').evaluate(bu
  return fits;
 });
 assert.equal(wrapping,true,'Full property name wraps inside the mobile dropdown');
-await unitMenu.locator('summary').press('Escape');
+await unitMenu.getByRole('combobox').press('Escape');
 await page.setViewportSize({width:690,height:390});
 await chooseSection(areaMenu,'abrechnung');
 await page.setViewportSize(originalSize);

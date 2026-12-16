@@ -827,23 +827,102 @@ Mit freundlichen Grüßen
      field?.focus({preventScroll:true});
      panel?.scrollIntoView({block:'start',behavior:'instant'});
     }
-    const objectOverviewGroup=document.createElement('details');
+    let masterPickerSequence=0;
+    function createEditorRecordPicker(label,placeholder,onSelect){
+     const element=document.createElement('div');element.className='master-picker';
+     const input=document.createElement('input');input.type='search';input.className='master-picker-input';
+     input.placeholder=placeholder;input.setAttribute('aria-label',label);
+     input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-expanded','false');
+     const decoration=document.createElement('span');decoration.className='master-picker-decoration';decoration.setAttribute('aria-hidden','true');
+     decoration.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>';
+     const list=document.createElement('ul');list.className='master-picker-list';list.id='master-picker-list-'+(++masterPickerSequence);
+     list.setAttribute('role','listbox');list.setAttribute('aria-label',label);list.hidden=true;
+     input.setAttribute('aria-controls',list.id);element.append(decoration,input,list);
+     let items=[],selected='',query='',matches=[],active=-1;
+     const normalize=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('de');
+     const display=()=>items.find(([id])=>id===selected)?.[1]||'';
+     function close(){
+      list.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');
+      query='';active=-1;input.value=display();
+     }
+     function highlight(index,scroll=false){
+      active=index;
+      [...list.children].forEach((row,i)=>row.classList.toggle('is-active',i===active));
+      const row=list.children[active];
+      if(row&&matches.length){input.setAttribute('aria-activedescendant',row.id);if(scroll)row.scrollIntoView({block:'nearest'});}
+      else input.removeAttribute('aria-activedescendant');
+     }
+     function choose(id){
+      if(onSelect(id)!==false)selected=id;
+      close();
+     }
+     function render(){
+      const term=normalize(query.trim());
+      matches=items.filter(([,text])=>!term||normalize(text).includes(term));
+      list.replaceChildren();
+      if(!matches.length){
+       const empty=document.createElement('li');empty.className='master-picker-empty';empty.textContent='Keine passenden Einträge';list.append(empty);
+      }
+      matches.forEach(([id,text],index)=>{
+       const row=document.createElement('li');row.id=list.id+'-option-'+index;row.setAttribute('role','option');
+       row.setAttribute('aria-selected',String(id===selected));row.textContent=text;
+       row.addEventListener('pointerdown',event=>event.preventDefault());
+       row.addEventListener('click',()=>choose(id));list.append(row);
+      });
+      highlight(matches.findIndex(([id])=>id===selected));
+     }
+     function open(){
+      if(!items.length&&input.disabled)return;
+      if(!list.hidden)return;
+      query='';list.hidden=false;input.setAttribute('aria-expanded','true');render();
+     }
+     input.addEventListener('focus',()=>{open();input.select();});
+     input.addEventListener('click',open);
+     input.addEventListener('input',()=>{
+      if(list.hidden){list.hidden=false;input.setAttribute('aria-expanded','true');}
+      query=input.value;render();if(matches.length)highlight(0);
+     });
+     input.addEventListener('keydown',event=>{
+      if(event.key==='Escape'&&!list.hidden){event.preventDefault();event.stopPropagation();close();return;}
+      if(event.key==='Tab'){close();return;}
+      if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+       event.preventDefault();if(list.hidden)open();
+       if(matches.length)highlight(active<0?(event.key==='ArrowDown'?0:matches.length-1):(active+(event.key==='ArrowDown'?1:-1)+matches.length)%matches.length,true);
+      }else if(event.key==='Enter'&&!list.hidden&&matches[active]){
+       event.preventDefault();choose(matches[active][0]);
+      }
+     });
+     element.addEventListener('focusout',event=>{if(!element.contains(event.relatedTarget))close();});
+     return {element,input,
+      replaceItems(next){items=next;input.disabled=!items.length;close();},
+      setActive(id){selected=id||'';close();}
+     };
+    }
+    function mountMasterTools(bodyId,picker,buttonId,label){
+     const body=byId(bodyId),button=byId(buttonId),previous=button.parentElement;
+     const tools=document.createElement('div');tools.className='master-editor-tools';
+     const caption=document.createElement('span');caption.className='master-editor-tools-label';caption.textContent=label;
+     tools.append(caption,picker.element,button);body.prepend(tools);
+     if(previous.classList.contains('actions')&&!previous.children.length)previous.remove();
+    }
+    const objectOverviewGroup=document.createElement('div');
     objectOverviewGroup.className='editor-overview-group object-overview-group';
-    const objectOverviewSummary=document.createElement('summary');
-    objectOverviewSummary.textContent='Gespeicherte Objekte';
     const objectOverview=root.getElementById('objectOverview');
     objectOverview.before(objectOverviewGroup);
-    objectOverviewGroup.append(objectOverviewSummary,objectOverview);
-    objectOverviewGroup.open=true;
+    objectOverviewGroup.append(objectOverview);
     objectOverviewGroup.before(root.getElementById('objectDetailPanel'));
     function toggleObjectEntry(open){
      const body=root.getElementById('objectEntryBody'),button=root.getElementById('closeObjectDetail');
-     body.hidden=!open;if(!open)objectOverviewGroup.open=true;
+     body.hidden=!open;
+     byId('objectDetailTitle').textContent=open&&!editingObjectId?'Objekt erfassen':'Objekt bearbeiten';
      root.querySelector('.object-entry-grid').classList.toggle('entry-open',open);
      button.textContent=open?'−':'+';button.setAttribute('aria-expanded',String(open));
      button.setAttribute('aria-label',open?'Objekterfassung schließen':'Objekterfassung öffnen');
     }
-    root.getElementById('closeObjectDetail')?.addEventListener('click',()=>toggleObjectEntry(root.getElementById('objectEntryBody').hidden));
+    root.getElementById('closeObjectDetail')?.addEventListener('click',()=>{
+     if(byId('objectEntryBody').hidden&&!editingObjectId&&!objectEditorDirty())editObject(sortedObjects()[0]||null);
+     else toggleObjectEntry(byId('objectEntryBody').hidden);
+    });
     const tenantContent=previewOverlay?.querySelector('.tenant-content');
     let activeWizardStep=0;
     const paymentEditors = new Map();
@@ -6130,8 +6209,26 @@ ${form.elements.fromName.value}`;
     }
     function setObjectOptions(select,placeholder,selected){select.replaceChildren(new Option(placeholder,''));for(const o of savedObjects)select.add(new Option(o.fields.propertyName,o.id));select.value=selected||'';}
     function propertySnapshot(){return Object.fromEntries([...root.querySelectorAll('#objectDetailPanel input[id],#objectDetailPanel select[id]')].map(f=>[f.id,f.value]));}
-    let editingObjectId='';
-    function editObject(o){editingObjectId=o?.id||'';byId('objectDetailTitle').textContent=o?'Objekt bearbeiten':'Objekt erfassen';for(const id of Object.keys(propertySnapshot()))if(byId(id))byId(id).value=o?.fields?.[id]||'';setEditorDeleteTarget(removeObject,o?.fields.propertyName??null);objectAllocationButton.hidden=!o;toggleObjectEntry(true);}
+    let editingObjectId='',objectEditorBaseline=null;
+    const objectMasterPicker=createEditorRecordPicker('Objekt auswählen','Objekt suchen oder auswählen',id=>{
+     const object=savedObjects.find(o=>o.id===id);
+     if(!object||!requestObjectEdit(object))return false;
+     revealMasterEditor('objectDetailPanel','propertyName');return true;
+    });
+    mountMasterTools('objectEntryBody',objectMasterPicker,'addObject','Objekt auswählen');
+    function objectEditorDirty(){return objectEditorBaseline!==null&&JSON.stringify(propertySnapshot())!==objectEditorBaseline;}
+    function requestObjectEdit(object){
+     if(object&&object.id===editingObjectId){toggleObjectEntry(true);return true;}
+     if(objectEditorDirty()&&!window.confirm('Ungespeicherte Änderungen am Objekt verwerfen?'))return false;
+     editObject(object);return true;
+    }
+    function editObject(o){
+     editingObjectId=o?.id||'';
+     for(const id of Object.keys(propertySnapshot()))if(byId(id))byId(id).value=o?.fields?.[id]||'';
+     setEditorDeleteTarget(removeObject,o?.fields.propertyName??null);objectAllocationButton.hidden=!o;
+     objectMasterPicker.setActive(editingObjectId);toggleObjectEntry(true);
+     objectEditorBaseline=JSON.stringify(propertySnapshot());
+    }
     function recordEditButton(name, callback) {
      const button = action('', callback);
      button.className = 'contact-edit record-edit';
@@ -6224,11 +6321,24 @@ ${form.elements.fromName.value}`;
      if(editingUnitId===id){editUnit();toggleUnitEntry(false);byId('addUnit').focus();}
      renderUnits();renderBillingContacts();refreshPositionAllocations();
     }
+    function sortedObjects(){
+     return savedObjects.slice().sort((a,b)=>a.fields.propertyName.localeCompare(b.fields.propertyName,'de',{numeric:true,sensitivity:'base'}));
+    }
     function renderObjects(){
      const list=byId('objectOverview');list.replaceChildren();
-     objectOverviewSummary.textContent='Gespeicherte Objekte · '+savedObjects.length;
+     const objects=sortedObjects();
+     objectMasterPicker.replaceItems(objects.map(o=>[o.id,o.fields.propertyName]));
+     objectMasterPicker.setActive(editingObjectId);
      if(!savedObjects.length){list.textContent='Noch keine Objekte vorhanden';return;}
-     for(const o of savedObjects){const row=document.createElement('div');row.className='contact-row';const open=()=>{editObject(o);revealMasterEditor('objectDetailPanel','propertyName');};const link=action(o.fields.propertyName,open);link.className='contact-edit';row.append(link,recordEditButton(o.fields.propertyName,open));list.append(row);}
+     for(const o of objects){
+      list.append(masterListButton(o.fields.propertyName,()=>{if(requestObjectEdit(o))revealMasterEditor('objectDetailPanel','propertyName');}));
+     }
+    }
+    function masterListButton(name,open){
+     const button=action('',open);button.className='master-list-button';button.setAttribute('aria-label',name+' bearbeiten');
+     const title=document.createElement('span');title.textContent=name;
+     const plus=document.createElement('span');plus.className='master-list-plus';plus.setAttribute('aria-hidden','true');plus.textContent='+';
+     button.append(title,plus);return button;
     }
     const objectFields = [
      ['propertyName','objectName'], ['propertyStreet','objectStreet'],
@@ -6801,9 +6911,16 @@ ${form.elements.fromName.value}`;
      byId('tenantContact').value = event.target.value;
      renderBillingContacts();
     });
-    function toggleUnitEntry(open){const body=byId('unitEntryBody'),button=byId('unitEntryToggle');body.hidden=!open;button.textContent=open?'−':'+';button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Einheitenerfassung schließen':'Einheitenerfassung öffnen');}
-    byId('unitEntryToggle').addEventListener('click',()=>toggleUnitEntry(byId('unitEntryBody').hidden));
-    let editingUnitId='';
+    function toggleUnitEntry(open){
+     const body=byId('unitEntryBody'),button=byId('unitEntryToggle');body.hidden=!open;
+     byId('unitEntryCard').querySelector('.entry-heading h3').textContent=open&&!editingUnitId?'Einheit erfassen':'Einheit bearbeiten';
+     button.textContent=open?'−':'+';button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Einheitenerfassung schließen':'Einheitenerfassung öffnen');
+    }
+    byId('unitEntryToggle').addEventListener('click',()=>{
+     if(byId('unitEntryBody').hidden&&unitEditorBaseline===null)editUnit();
+     else toggleUnitEntry(byId('unitEntryBody').hidden);
+    });
+    let editingUnitId='',unitEditorBaseline=null,unitPageInitialized=false;
     const leaseEditor=document.createElement('details');leaseEditor.className='billing-group';
     const leaseSummary=document.createElement('summary');leaseSummary.textContent='Mietverhältnisse';leaseEditor.append(leaseSummary);
     const leaseHistory=document.createElement('div');leaseEditor.append(leaseHistory);
@@ -6893,9 +7010,10 @@ ${form.elements.fromName.value}`;
     const unitEditFields={unitName:'name',unitFloor:'floor',unitArea:'area',unitObjectArea:'objectArea',unitShare:'share',unitRooms:'rooms',unitGardenArea:'gardenArea'};
     const unitObjectSelect = byId('unitObjectSelect');
     const oldUnitObjectSwitcher=unitObjectSelect.closest('.object-switcher');
-    const unitObjectMenu = createSectionMenu([], unitObjectSelect.getAttribute('aria-label'), id => {
-     unitObjectSelect.value = id;
-     unitObjectSelect.dispatchEvent(new Event('change'));
+    const unitObjectMenu=createEditorRecordPicker('Objekt wählen','Objekt suchen oder auswählen',id=>{
+     if(id===unitObjectSelect.value)return true;
+     if(editingUnitId&&!canReplaceUnit())return false;
+     unitObjectSelect.value=id;unitObjectSelect.dispatchEvent(new Event('change'));return true;
     });
     unitObjectMenu.element.classList.add('unit-object-menu');
     unitObjectSelect.hidden=true;
@@ -6906,6 +7024,31 @@ ${form.elements.fromName.value}`;
     unitObjectField.append(unitObjectLabel,unitObjectMenu.element,unitObjectSelect);
     byId('unitEntryBody').prepend(unitObjectField);
     oldUnitObjectSwitcher.remove();
+    const unitMasterPicker=createEditorRecordPicker('Einheit auswählen','Einheit suchen oder auswählen',id=>{
+     const unit=savedUnits.find(u=>u.id===id);
+     if(!unit||!requestUnitEdit(unit))return false;
+     revealMasterEditor('unitEntryCard','unitName');return true;
+    });
+    mountMasterTools('unitEntryBody',unitMasterPicker,'addUnit','Einheit auswählen');
+    function unitEditorState(){
+     return JSON.stringify([unitObjectSelect.value,...Object.keys(unitEditFields).map(id=>byId(id).value),
+      unitPropertyTax.value,unitType.value,...['unitBalcony','unitCellar','unitParking'].map(id=>byId(id).checked),
+      previousTenant.value,previousEnd.value,nextTenant.value,nextStart.value]);
+    }
+    function canReplaceUnit(){
+     return unitEditorBaseline===null||unitEditorState()===unitEditorBaseline||
+      window.confirm('Ungespeicherte Änderungen an der Einheit verwerfen?');
+    }
+    function requestUnitEdit(unit){
+     if(unit&&unit.id===editingUnitId){toggleUnitEntry(true);return true;}
+     if(!canReplaceUnit())return false;
+     editUnit(unit);return true;
+    }
+    function refreshUnitMasterPicker(){
+     const units=savedUnits.filter(u=>u.objectId===unitObjectSelect.value)
+      .sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true,sensitivity:'base'}));
+     unitMasterPicker.replaceItems(units.map(u=>[u.id,u.name]));unitMasterPicker.setActive(editingUnitId);
+    }
     function editUnit(unit=null){
      editingUnitId=unit?.id||'';toggleUnitEntry(true);
      if (unit) {
@@ -6916,6 +7059,8 @@ ${form.elements.fromName.value}`;
        else if(rows.id==='unitRows')rows.removeAttribute('id');
       }
      }
+     refreshUnitMasterPicker();
+     updateUnitMetrics();
      for(const [id,key] of Object.entries(unitEditFields))byId(id).value=unit?.[key]??'';
      unitPropertyTax.value=formatAnnualPropertyTax(unit?.annualPropertyTax)??'';
      unitType.value=unit?.type==='Tiefgarage'?'Garage':unit?.type||'Wohnung';
@@ -6926,12 +7071,12 @@ ${form.elements.fromName.value}`;
      byId('unitSaveStatus').hidden=true;
      root.querySelector('.unit-features').open=false;
      refreshLeaseEditor(unit);
+     unitEditorBaseline=unitEditorState();
     }
     const removeUnit = editorDeleteButton(() => deleteUnit(editingUnitId));
     byId('saveUnit').before(removeUnit);
     addPreparationActions(byId('saveUnit'),'die Einheit');
     const unitOverviewTable=byId('unitRows').closest('table'),unitOverviewCard=unitOverviewTable.closest('article');
-    const unitTableHead=unitOverviewTable.tHead.cloneNode(true);
     const unitOverviewColumn=document.createElement('div');
     unitOverviewColumn.className='unit-overview-column';
     byId('unitEntryCard').after(unitOverviewColumn);
@@ -6972,21 +7117,15 @@ ${form.elements.fromName.value}`;
       const group=document.createElement('details');group.className='unit-building-group';group.dataset.objectId=object.id;
       const summary=document.createElement('summary');summary.textContent=object.fields.propertyName;group.append(summary);
       const table=document.createElement('table');table.className='table';table.setAttribute('aria-label','Einheiten · '+object.fields.propertyName);
-      table.append(unitTableHead.cloneNode(true));
       const rows=table.createTBody();if(object.id===unitObjectSelect.value)rows.id='unitRows';
       let populated=false;
       const populate=()=>{
        if(populated)return;populated=true;
        for(const u of matches){
-        const row=rows.insertRow(),lease=currentLease(u.id),contact=lease?contacts[Number(lease.tenantId)]:null;
-        const open=()=>{editUnit(u);revealMasterEditor('unitEntryCard','unitName');};
-        const nameCell=row.insertCell(),edit=action(u.name,open);edit.className='contact-edit';nameCell.append(edit);
-        for(const [label,value] of [['Etage / Lage',u.floor],['Fläche',u.area?u.area+' m²':''],['MEA',u.share],['Mieter/in',contact?contactName(contact):'']]){
-         const cell=row.insertCell();cell.dataset.label=label;cell.textContent=value||'–';
-        }
-        const cell=row.insertCell();cell.className='record-edit-cell';cell.append(recordEditButton(u.name,open));
+        const cell=rows.insertRow().insertCell();
+        cell.append(masterListButton(u.name,()=>{if(requestUnitEdit(u))revealMasterEditor('unitEntryCard','unitName');}));
        }
-       if(!matches.length){const cell=rows.insertRow().insertCell();cell.colSpan=6;cell.textContent='Noch keine Einheiten erfasst.';cell.className='muted';}
+       if(!matches.length){const cell=rows.insertRow().insertCell();cell.textContent='Noch keine Einheiten erfasst.';cell.className='muted';}
       };
       summary.addEventListener('click',()=>{if(!group.open)populate();});
       group.addEventListener('toggle',()=>{if(group.open)populate();});
@@ -7009,12 +7148,17 @@ ${form.elements.fromName.value}`;
      }
      return false;
     }
+    function updateUnitMetrics(){
+     const units=savedUnits.filter(u=>u.objectId===unitObjectSelect.value);
+     byId('unitCount').textContent=units.length;byId('rentedCount').textContent=units.filter(u=>currentLease(u.id)).length;
+     byId('vacantCount').textContent=units.filter(unit=>hasLeaseGap(unit.id)).length;
+    }
     function renderUnits(){
      const select=byId('unitObjectSelect'),previous=select.value;
      setObjectOptions(select,'Objekt wählen',savedObjects.some(o=>o.id===previous)?previous:(savedObjects[0]?.id||''));
-     unitObjectMenu.replaceItems(Array.from(select.options, option => [option.value, option.text]));
+     unitObjectMenu.replaceItems(Array.from(select.options).filter(option=>option.value).map(option=>[option.value,option.text]));
      unitObjectMenu.setActive(select.value);
-     const units=savedUnits.filter(u=>u.objectId===select.value);
+     refreshUnitMasterPicker();
      unitListTools.hidden=savedUnits.length<=8;
      if(unitListTools.hidden){unitListSearch.value='';unitListStatus.value='';}
      const previousFloor=unitListFloor.value;
@@ -7022,18 +7166,19 @@ ${form.elements.fromName.value}`;
      for(const floor of [...new Set(savedUnits.map(u=>String(u.floor??'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'de',{numeric:true})))unitListFloor.add(new Option(floor,floor));
      if(Array.from(unitListFloor.options).some(option=>option.value===previousFloor)&&!unitListTools.hidden)unitListFloor.value=previousFloor;
      renderUnitGroups();
-     byId('unitCount').textContent=units.length;byId('rentedCount').textContent=units.filter(u=>currentLease(u.id)).length;
-     byId('vacantCount').textContent=units.filter(unit=>hasLeaseGap(unit.id)).length;
+     updateUnitMetrics();
      renderObjects();refreshBillingChoices();
     }
-    function openUnitsPage(){
+    function openUnitsPage(force=false){
+     if(unitPageInitialized&&!force){renderUnits();return;}
+     unitPageInitialized=true;
      const selected=byId('unitObjectSelect').value;const firstUnit=savedUnits.filter(u=>!selected||u.objectId===selected).sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true,sensitivity:'base'}))[0];
      editUnit(firstUnit);
      renderUnits();
     }
-    byId('unitObjectSelect').addEventListener('change',()=>{if(editingUnitId)openUnitsPage();else renderUnits();});
-    byId('addObject').addEventListener('click',()=>{editObject(null);revealMasterEditor('objectDetailPanel','propertyName');});
-    byId('addUnit').addEventListener('click', () => {editUnit();revealMasterEditor('unitEntryCard','unitName');});
+    byId('unitObjectSelect').addEventListener('change',()=>{if(editingUnitId)openUnitsPage(true);else renderUnits();});
+    byId('addObject').addEventListener('click',()=>{if(requestObjectEdit(null))revealMasterEditor('objectDetailPanel','propertyName');});
+    byId('addUnit').addEventListener('click',()=>{if(requestUnitEdit(null))revealMasterEditor('unitEntryCard','unitName');});
     byId('saveUnit').addEventListener('click', () => {
      const status = byId('unitSaveStatus');
      status.hidden = false;
@@ -7074,7 +7219,7 @@ ${form.elements.fromName.value}`;
      const oldBilling={};
      if(billingMatches)for(const [id,value] of Object.entries({reviewUnit:unit.name,unitLocation:unit.floor,billingUnitArea:unit.area,billingUnitObjectArea:unit.objectArea,billingUnitShare:unit.share})){oldBilling[id]=byId(id).value;byId(id).value=value;}
      if(!saveDraft(status,'')){savedUnits=previous;savedLeases=previousLeases;contacts=previousContacts;for(const [id,value] of Object.entries(oldBilling))byId(id).value=value;return;}
-     if(pendingChange){updateContacts();renderContacts();}editUnit();toggleUnitEntry(false);renderUnits();if(billingMatches){renderBillingContacts();refreshPositionAllocations();}
+     if(pendingChange){updateContacts();renderContacts();}editUnit(unit);toggleUnitEntry(false);renderUnits();if(billingMatches){renderBillingContacts();refreshPositionAllocations();}
     });
     function saveBillingMasterData(saveLease=false){
      const status=byId('billingMasterStatus');
@@ -8642,7 +8787,7 @@ ${form.elements.fromName.value}`;
      savedObjects=[...savedObjects.filter(o=>o.id!==id),{...savedObjects.find(o=>o.id===id),id,fields,allocationMapping:savedObjects.find(o=>o.id===id)?.allocationMapping??defaultMappings()}];
      const error=modelError(savedObjects,savedUnits,savedLeases);
      if(error){savedObjects=previous;status.textContent=error;return;}
-     if(saveDraft(status,'')){editingObjectId=id;renderUnits();toggleObjectEntry(false);byId('objectDetailTitle').textContent='Objekt erfassen';editingObjectId='';setEditorDeleteTarget(removeObject,null);for(const key of Object.keys(propertySnapshot()))byId(key).value='';}else savedObjects=previous;
+     if(saveDraft(status,'')){editObject(savedObjects.find(o=>o.id===id));toggleObjectEntry(false);renderUnits();}else savedObjects=previous;
     });
     try {
      const saved = JSON.parse(settlementStorage.getItem(storageKey));
@@ -12294,6 +12439,90 @@ ${form.elements.fromName.value}`;
         content:attr(data-label);display:block;color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px);
        }
        .unit-building-group > .table tbody .record-edit-cell{position:absolute;inset:4px 0 auto auto;width:auto}
+      }
+      /* Shared object and unit editors. */
+      :is(#objectDetailPanel,#unitEntryCard){
+       box-sizing:border-box;width:100%;min-width:0;padding:0;overflow:visible;
+       background:var(--nic-settlement-surface);border:0;
+       border-radius:var(--nic-radius,14px);
+      }
+      :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading){
+       padding:14px 18px;background:transparent;border:0;border-radius:inherit;
+      }
+      :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading) h3{margin:0 0 4px}
+      :is(#objectEntryBody,#unitEntryBody){padding:4px 18px 18px}
+      :is(#objectEntryBody,#unitEntryBody) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){
+       box-sizing:border-box;min-width:0;background-color:#fff;
+      }
+      .master-editor-tools{
+       display:grid;grid-template-columns:minmax(120px,auto) minmax(0,1fr) max-content;
+       align-items:center;gap:12px;margin:0 0 18px;position:relative;z-index:3;
+      }
+      .master-editor-tools-label,.unit-object-field > span{font-weight:650}
+      .master-editor-tools > .btn{
+       box-sizing:border-box;width:var(--nic-header-action-width,204px);min-width:0;max-width:100%;
+       height:var(--nic-header-action-height,46px);min-height:var(--nic-header-action-height,46px);
+       white-space:nowrap;line-height:1.2;
+      }
+      .master-picker{position:relative;display:block;width:100%;min-width:0}
+      :is(#objectDetailPanel,#unitEntryCard) .master-picker > .master-picker-input{
+       box-sizing:border-box;width:100%;min-width:0;height:var(--nic-field-height,46px);
+       min-height:var(--nic-field-height,46px);padding:8px 34px 8px 38px;
+       border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);
+       background:#fff;color:var(--nic-ink);font:inherit;text-align:start;
+      }
+      .master-picker-input::-webkit-search-cancel-button{display:none}
+      .master-picker-input:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
+      .master-picker-decoration{
+       position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);
+       width:18px;height:18px;pointer-events:none;color:var(--nic-muted,#526172);
+      }
+      .master-picker-decoration svg{display:block;width:100%;height:100%}
+      .master-picker::after{
+       content:'';position:absolute;inset-inline-end:13px;top:50%;transform:translateY(-70%);
+       border-inline:5px solid transparent;border-top:6px solid currentColor;pointer-events:none;
+      }
+      .master-picker:has([aria-expanded=true])::after{transform:translateY(-70%) rotate(180deg)}
+      .master-picker-list{
+       position:absolute;inset-inline:0;top:calc(100% + 3px);z-index:10;
+       box-sizing:border-box;max-height:min(300px,40vh);overflow:auto;
+       margin:0;padding:4px 0;list-style:none;background:#fff;color:var(--nic-ink);
+       border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);box-shadow:0 5px 16px #17203324;
+      }
+      .master-picker-list[hidden]{display:none!important}
+      .master-picker-list > li{padding:9px 12px;overflow-wrap:anywhere;line-height:1.35}
+      .master-picker-list > [role=option]{cursor:pointer}
+      .master-picker-list > [role=option]:hover,.master-picker-list > .is-active{background:var(--nic-settlement-surface)}
+      .master-picker-list > [aria-selected=true]{font-weight:650}
+      .master-picker-empty{color:var(--nic-muted,#526172)}
+      .object-overview-group{border:0;background:transparent;overflow:visible}
+      #objectOverview{padding:0;border:0;background:transparent;box-shadow:none}
+      .master-list-button{
+       display:flex;align-items:center;justify-content:space-between;gap:12px;
+       box-sizing:border-box;width:100%;min-height:46px;padding:8px 12px;
+       border:0;border-bottom:1px solid var(--nic-border);border-radius:0;
+       background:transparent;color:var(--nic-ink);font:inherit;text-align:start;cursor:pointer;
+      }
+      .master-list-button > span:first-child{min-width:0;overflow-wrap:anywhere}
+      .master-list-button:hover,.master-list-button:focus-visible{background:var(--nic-settlement-surface)}
+      .master-list-plus{flex:none;color:var(--nic-green);font-size:22px;line-height:1}
+      .unit-building-group > .table{display:table;width:100%;margin:0;border-collapse:collapse}
+      .unit-building-group > .table tbody{display:table-row-group}
+      .unit-building-group > .table tbody tr{display:table-row;padding:0;border:0}
+      .unit-building-group > .table tbody td{display:table-cell;padding:0;border:0;min-width:0}
+      .unit-building-group > .table tbody .master-list-button{padding-inline:12px}
+      .unit-building-group > .table tbody td.muted{padding:12px}
+      @media(max-width:900px){
+       .master-editor-tools{grid-template-columns:minmax(0,1fr) max-content}
+       .master-editor-tools-label{grid-column:1/-1}
+      }
+      @media(max-width:700px) and (orientation:portrait){
+       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading){padding:12px}
+       :is(#objectEntryBody,#unitEntryBody){padding:4px 12px 12px}
+       .master-editor-tools{grid-template-columns:minmax(0,1fr);gap:8px}
+       .master-editor-tools > .btn{width:100%}
+       .unit-building-group > .table,.unit-building-group > .table tbody,.unit-building-group > .table tbody tr,
+       .unit-building-group > .table tbody td{display:block;width:100%}
       }
     `;
 
