@@ -62,3 +62,13 @@ Admin-Import in die vorhandene Datenbank, nach frischer 2FA und dateigebundenem 
 ## Sammelpaket: Format v2, Schema-Migration und Wiederanlauf
 
 V2 komprimiert den Snapshot und verschlüsselt geordnete 1-MiB-Teile mit AES-GCM; Metadaten, Reihenfolge und Gesamtintegrität sind authentifiziert. V1 bleibt lesbar. Begrenzung auf 64 MB kodierte Zeilen, 72 MB entpacktes JSON; Browser-Upload bleibt bei 36 MB, größere Dateien über geschützte CLI export/verify beziehungsweise isolierten CLI-Import. Kein unbegrenztes Streaming. Migration nullable-additions-v1 übernimmt sämtliche bestehenden Daten und ergänzt ausschließlich neue nullable Spalten mit NULL-Default; andere Strukturänderungen werden sicher abgewiesen. Vor dem Import wird ein privates Journal mit Fingerabdrücken vor/nach Import geschrieben. Unterbrochene Vorgänge können mit `php backup-ops.php resume` im vertrauenswürdigen Terminal geprüft und erst bei eindeutigem Zustand freigegeben werden; Admin-UI kann ausstehendes Journal nicht umgehen. `php backup-ops.php verify DATEI` prüft eine Sicherung ohne Wiederherstellung. STRATO-Abnahme: private Datei-/Lockrechte prüfen, Export und read-only verify, Wiederanlauf und Restore ausschließlich mit synthetischen Testdaten; noch nicht auf STRATO ausgeführt. Tests für manipulierte und vertauschte Teile, Migration und Wiederanlauf ergänzt. Aktuelle Datenbank nicht verändert.
+
+
+## Heizungs- und Zählerstammdaten
+
+Der persönliche Katalog liegt als versionierter Wert
+`nic-settlement-heating-catalog-v1` im bestehenden Namespace
+`settlement-state`. Dadurch wird er mit den persönlichen Daten gesichert,
+wiederhergestellt und bei Kontolöschung entfernt. Die Gastübernahme berücksichtigt
+denselben Schlüssel nach Zustimmung. Der Server validiert Struktur, IDs und
+Maßeinheiten. Beim Zurücksetzen bleiben eigene IDs deaktiviert erhalten.

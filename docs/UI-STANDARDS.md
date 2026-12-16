@@ -724,3 +724,21 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - Der Versandhaken bleibt für jede gespeicherte Abrechnung sichtbar, auch bei älteren Einträgen ohne Berichtsdaten. Manuelle Bestätigungen sind rückgängig zu machen. Während der Bearbeitung, ohne eindeutige ID oder nach bestätigtem E-Mail-Versand ist der Haken gesperrt.
 - Der Änderungsvergleich bezieht Grundsteuer, tatsächlich verwendete Schlüssel, Verteilungsgrundlagen, berechnete Beträge, zeitliche Aufteilung, Vorauszahlungen und die zugeordneten Kontaktdaten ein. Die historische Grundsteuer nie ungefragt durch den aktuellen Wert ersetzen. Nur archivierte Vergleichswerte heranziehen. Bei fehlenden historischen Daten keine Änderung erfinden.
 - In der bestehenden Abrechnung werden bei der Erstellung zusätzlich die relevanten Kontaktfelder, Schlüssel, Zeitmethoden und centgenauen Verteilungen gesichert. Diese Angaben gehören zum gleichen Archivdatensatz und dessen Sicherung, Wiederherstellung und Löschung. Normale OCR-Prüfungen bleiben optisch getrennt.
+
+
+## Nebenkostenabrechnung – Heizen und Warmwasser
+
+- Einstellungen führen Heizen und Warmwasser als dritten Bereich. Vorlagen,
+  Logo, Datenexport und E-Mail-Konfiguration folgen mit den Nummern 4 bis 7.
+- Heizarten, Warmwasserbereitung und Zählerarten nutzen drei bedienbare Reiter.
+  Standardbezeichnungen sind bearbeitbar, Einträge aktivierbar und deaktivierbar.
+  Maßeinheiten werden angezeigt, eigene Heiz- und Zählerarten können mehrere
+  Einheiten erhalten. Heizkostenverteiler verwenden Einheiten.
+- „Vorlage auf Standard zurücksetzen“ fragt vorab nach. Standardwerte werden
+  wiederhergestellt, eigene Einträge bleiben mit ihrer ID deaktiviert erhalten.
+  Änderungen werden nach ausdrücklichem Speichern und bestätigter persönlicher
+  Speicherung als gespeichert angezeigt.
+- Bei gespeicherten Objekten und Einheiten stehen Papierkorb links und die
+  Symbole für Heizen und Warmwasser sowie Zählerverwaltung rechts auf derselben
+  Zeile. Die Symbole zeigen in Phase 1 einen Hinweis auf die spätere Funktion.
+  Ungespeicherte Datensätze zeigen diese Symbole noch nicht.

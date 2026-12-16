@@ -53,12 +53,24 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             call("users",who="a",status=403)
             call("user-role",{"id":owner("a"),"role":"admin"},"a",status=403)
             call("user-edit",{"id":owner("a"),"first_name":"Changed","last_name":"Fixture"},"a",status=403)
+            heating_key="nic-settlement-heating-catalog-v1"
+            heating=json.loads((ROOT/"tests/fixtures/heating-catalog-v1.json").read_text())
+            def heating_value(label):
+                value=json.loads(json.dumps(heating))
+                value["heating"][0]["label"]=label
+                return json.dumps(value,ensure_ascii=False)
+            invalid_heating=json.loads(heating_value("Ungültig"))
+            invalid_heating["meters"][2]["units"]=["kWh"]
             letter_key="nic-settlement-letter-format-v1"
             def letter(x):
                 return '<div><strong>Brief '+x+'</strong><img data-letter-logo="logo-'+x+'" data-align="left"></div>'
             for x in ("a","b"):
-                assert call("user-data",{"payload":{"values":{"test":x,letter_key:letter(x)}},"revision":0},x,query(x))[0]["revision"]==1
+                assert call("user-data",{"payload":{"values":{"test":x,letter_key:letter(x),heating_key:heating_value("Gas "+x)}},"revision":0},x,query(x))[0]["revision"]==1
                 assert call("user-data",who=x,query=query(x))[0]["payload"]["values"][letter_key]==letter(x)
+            call("user-data",{"payload":{"values":{heating_key:json.dumps(invalid_heating)}},"revision":1},"a",query("a"),status=400)
+            for x in ("a","b"):
+                stored=call("user-data",who=x,query=query(x))[0]
+                assert stored["revision"]==1 and json.loads(stored["payload"]["values"][heating_key])["heating"][0]["label"]=="Gas "+x
             call("user-data",query=query("a"),status=401)
             call("user-data",who="b",query=query("a"),status=409)
             call("user-data",{"payload":{"values":{"test":"overwrite"}},"revision":0},"a",query("a"),status=409)
@@ -127,6 +139,7 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             restored=call("user-data",who="a",query=query("a"),token=cookie,csrf=signed["csrf"])[0]
             assert restored["revision"]==1
             assert restored["payload"]["values"][letter_key]==letter("a")
+            assert json.loads(restored["payload"]["values"][heating_key])["heating"][0]["label"]=="Gas a"
             call("user-data",who="b",query=query("a"),status=409)
             print("PASS: formatted letter template persisted across new login and isolated by owner")
             # A different valid time step avoids the intentional replay guard.
@@ -141,6 +154,7 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 restored_values=call("user-data",who=x,query=query(x))[0]["payload"]["values"]
                 assert restored_values["test"]==x
                 if x=="b": assert restored_values[letter_key]==letter(x)
+                if x=="b": assert json.loads(restored_values[heating_key])["heating"][0]["label"]=="Gas b"
                 call("user-data",who=x,query=query(y),status=409)
                 own_doc={"kind":"pdfs","action":"get","key":"shared-key","owner":owner(x)}
                 assert base64.b64decode(call("user-documents",own_doc,x)[0]["record"]["binary"])==b"%PDF-1.4 fixture "+x.encode()+b"\x00\xff"

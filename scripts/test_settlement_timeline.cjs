@@ -260,10 +260,10 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
 // Guest migration only copies settlement-owned keys, never other browser data.
 {
  const start=source.indexOf('  function guestSettlementValues('),end=source.indexOf('  async function readGuestDocuments(',start);
- const collect=vm.runInNewContext(source.slice(start,end)+';guestSettlementValues');
- const data={'nic-settlement-draft-v1':'draft','nic-import-map-v2:[1]':'map','other-app-secret':'secret'};
+ const collect=vm.runInNewContext(source.slice(start,end)+';guestSettlementValues',{heatingCatalogKey:'nic-settlement-heating-catalog-v1'});
+ const data={'nic-settlement-draft-v1':'draft','nic-settlement-heating-catalog-v1':'catalog','nic-import-map-v2:[1]':'map','other-app-secret':'secret'};
  const keys=Object.keys(data),storage={length:keys.length,key:i=>keys[i],getItem:key=>data[key]};
- assert.deepEqual(JSON.parse(JSON.stringify(collect(storage))),{'nic-settlement-draft-v1':'draft','nic-import-map-v2:[1]':'map'});
+ assert.deepEqual(JSON.parse(JSON.stringify(collect(storage))),{'nic-settlement-draft-v1':'draft','nic-settlement-heating-catalog-v1':'catalog','nic-import-map-v2:[1]':'map'});
 }
 
 // Archive confirmation must wait for the real server response and reject failures.

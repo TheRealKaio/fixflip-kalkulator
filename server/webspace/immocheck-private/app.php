@@ -720,6 +720,61 @@ function nic_clean_settings(mixed $raw): array {
     if (strlen(json_encode($s, JSON_THROW_ON_ERROR)) > 4000000) nic_fail('Einstellungen zu groß.');
     return $s;
 }
+// The personal catalog is stored inside settlement-state with the other settlement data.
+function nic_heating_catalog_valid(mixed $raw): bool {
+    if (!is_string($raw) || strlen($raw)>100000) return false;
+    try {$catalog=json_decode($raw,true,16,JSON_THROW_ON_ERROR);}
+    catch (JsonException $error) {return false;}
+    if (!is_array($catalog) || ($catalog['version']??null)!==1 ||
+        array_diff(array_keys($catalog),['version','heating','water','meters'])) return false;
+    $standard=[
+        'heating'=>[
+            'heat-gas'=>['kWh','m³','Liter'],'heat-oil'=>['Liter'],'heat-district'=>['kWh','MWh'],
+            'heat-pump'=>['kWh'],'heat-biomass'=>['kg','t','m³'],'heat-electric'=>['kWh'],'heat-other'=>['Individuell']
+        ],
+        'water'=>[
+            'water-heating'=>[],'water-separate'=>[],'water-electric'=>[],'water-gas'=>[],'water-other'=>[]
+        ],
+        'meters'=>[
+            'meter-cold-water'=>['m³'],'meter-hot-water'=>['m³'],'meter-allocator'=>['Einheiten'],
+            'meter-heat'=>['kWh','MWh'],'meter-gas'=>['m³'],'meter-electric'=>['kWh']
+        ]
+    ];
+    $validText=static fn($value,$length)=>is_string($value) && $value!=='' &&
+        preg_match('/^\s|\s$|[\x00-\x1f\x7f]/uD',$value)===0 &&
+        preg_match('/^.{1,'.$length.'}$/usD',$value)===1;
+    $seen=[];
+    foreach($standard as $group=>$defaults){
+        $rows=$catalog[$group]??null;
+        if(!is_array($rows)||!array_is_list($rows)||count($rows)>100)return false;
+        $found=[];
+        foreach($rows as $row){
+            if(!is_array($row)||array_diff(array_keys($row),['id','label','units','active','source']))return false;
+            $id=$row['id']??null;$units=$row['units']??null;
+            if(!is_string($id)||isset($seen[$id])||!$validText($row['label']??null,80)||
+                !is_bool($row['active']??null)||!is_array($units)||!array_is_list($units)||count($units)>6)return false;
+            $seen[$id]=true;
+            foreach($units as $unit)if(!$validText($unit,24))return false;
+            if(count(array_unique($units))!==count($units))return false;
+            if(array_key_exists($id,$defaults)){
+                if(($row['source']??null)!=='standard'||$units!==$defaults[$id])return false;
+                $found[$id]=true;
+            }else{
+                if(($row['source']??null)!=='custom'||preg_match('/^custom-[a-f0-9]{32}$/D',$id)!==1||
+                    ($group==='water'?count($units)!==0:count($units)===0))return false;
+            }
+        }
+        if(count($found)!==count($defaults))return false;
+    }
+    return true;
+}
+function nic_validate_heating_values(array $payload): void {
+    $values=$payload['values']??null;
+    if(is_array($values)&&array_key_exists('nic-settlement-heating-catalog-v1',$values)&&
+        !nic_heating_catalog_valid($values['nic-settlement-heating-catalog-v1']))
+        nic_fail('Ungültige Heizungs-, Warmwasser- oder Zählerstammdaten.');
+}
+
 function nic_user_data_table(PDO $db): void { $db->exec("CREATE TABLE IF NOT EXISTS nic_user_data (user_id CHAR(32) NOT NULL, namespace VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, payload LONGTEXT NOT NULL, revision BIGINT UNSIGNED NOT NULL DEFAULT 1, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,namespace), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE, CONSTRAINT nic_user_data_json CHECK(JSON_VALID(payload))) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"); }
 function nic_user_documents_table(PDO $db): void { $db->exec("CREATE TABLE IF NOT EXISTS nic_user_documents (user_id CHAR(32) NOT NULL, kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, document_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, metadata LONGTEXT NOT NULL, binary_data MEDIUMBLOB NULL, binary_field VARCHAR(8) NULL, mime_type VARCHAR(80) NULL, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,kind,document_key), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"); }
 function nic_write_private_documents(PDO $db,string $owner,array $operations,?string $fixedKind): void {
@@ -1357,9 +1412,10 @@ function nic_run(): void {
             nic_require_settlement_access($db,'import');
             $values=$input['values']??null;$operations=$input['documents']??null;
             if(!is_array($values)||!count($values)||!is_array($operations)||count($operations)>100)nic_fail('Ungültige Gastdaten.');
-            $allowed=['nic-settlement-draft-v1','nic-settlement-draft-v1-backup-v1','nic-settlement-archive-v1','nic-settlement-letter-template-v1','nic-settlement-letter-format-v1','nic-settlement-custom-positions-v1','nic-settlement-import-logs-v1'];
+            $allowed=['nic-settlement-draft-v1','nic-settlement-draft-v1-backup-v1','nic-settlement-archive-v1','nic-settlement-letter-template-v1','nic-settlement-letter-format-v1','nic-settlement-custom-positions-v1','nic-settlement-import-logs-v1','nic-settlement-heating-catalog-v1'];
             foreach($values as $key=>$value)if(!is_string($key)||!is_string($value)||(!in_array($key,$allowed,true)&&!str_starts_with($key,'nic-import-map-v2:')))nic_fail('Ungültiger Gastdatenschlüssel.');
             foreach($operations as $op)if(!is_array($op)||($op['action']??null)!=='add')nic_fail('Nur neue Dokumente können übernommen werden.');
+            nic_validate_heating_values(['values'=>$values]);
             $payload=json_encode(['values'=>$values],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
             if(strlen($payload)>3900000)nic_fail('Gastdaten zu groß.',413);
             nic_user_data_table($db);
@@ -1417,6 +1473,7 @@ function nic_run(): void {
         }
         $revision = $input['revision'] ?? null;
         if (!is_int($revision) || $revision < 0 || !array_key_exists('payload',$input) || !is_array($input['payload'])) nic_fail('Ungültige Speicherdaten.');
+        if($namespace==='settlement-state')nic_validate_heating_values($input['payload']);
         if($namespace==='account-preferences'){
             $prefs=$input['payload'];
             if(array_diff(array_keys($prefs),['confirmDownloads','showFullName'])||!is_bool($prefs['confirmDownloads']??null)||!is_bool($prefs['showFullName']??null))nic_fail('Ungültige persönliche Einstellungen.');

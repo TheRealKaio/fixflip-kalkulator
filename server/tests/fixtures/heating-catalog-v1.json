@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "heating": [
+    {
+      "id": "heat-gas",
+      "label": "Gasheizung",
+      "units": [
+        "kWh",
+        "m³",
+        "Liter"
+      ],
+      "active": true,
+      "source": "standard"
+    },
+    {
+      "id": "heat-oil",
+      "label": "Ölheizung",
+      "units": [
+        "Liter"
+      ],
+      "active": true,
+      "source": "standard"
+    },
+    {
+      "id": "heat-district",
+      "label": "Fern- und Nahwärme",
+      "units": [
+        "kWh",
+        "MWh"
+      ],
+      "active": true,
+      "source": "standard"
+    },
+    {
+      "id": "heat-pump",
+      "label": "Wärmepumpe",
+      "units": [
+        "kWh"
+      ],
+      "active": true,
+      "source": "standard"
+    },
+    {
+      "id": "heat-biomass",
+      "label": "Biomasseheizung",
+      "units": [
+        "kg",
+        "t",
+        "m³"
+      ],
+      "active": true,
+      "source": "standard"
+    },
+    {
+      "id": "heat-electric",
+      "label": "Elektroheizung",
+      "units": [
+        "kWh"
+      ],
+      "active": true,
+      "source": "standard"
+    },
+    {
+      "id": "heat-other",
+      "label": "Sonstige Heizsysteme",
+      "units": [
+        "Individuell"
+      ],
+      "active": true,
+      "source": "standard"
+    }
+  ],
+  "water": [
+    {
+      "id": "water-heating",
+      "label": "Zentral über Heizungsanlage",
+      "units": [],
+      "active": true,
+      "source": "standard"
+    },
+    {
+      "id": "water-separate",
+      "label": "Zentral über separate Anlage",
+      "units": [],
+      "active": true,
+      "source": "standard"
+    },
+    {
+      "id": "water-electric",
+      "label": "Dezentral – elektrisch",
+      "units": [],
+      "active": true,
+      "source": "standard"
+    },
+    {
+      "id": "water-gas",
+      "label": "Dezentral – gasbetrieben",
+      "units": [],
+      "active": true,
+      "source": "standard"
+    },
+    {
+      "id": "water-other",
+      "label": "Sonstige Warmwasserbereitung",
+      "units": [],
+      "active": true,
+      "source": "standard"
+    }
+  ],
+  "meters": [
+    {
+      "id": "meter-cold-water",
+      "label": "Kaltwasserzähler",
+      "units": [
+        "m³"
+      ],
+      "active": true,
+      "source": "standard"
+    },
+    {
+      "id": "meter-hot-water",
+      "label": "Warmwasserzähler",
+      "units": [
+        "m³"
+      ],
+      "active": true,
+      "source": "standard"
+    },
+    {
+      "id": "meter-allocator",
+      "label": "Heizkostenverteiler",
+      "units": [
+        "Einheiten"
+      ],
+      "active": true,
+      "source": "standard"
+    },
+    {
+      "id": "meter-heat",
+      "label": "Wärmemengenzähler",
+      "units": [
+        "kWh",
+        "MWh"
+      ],
+      "active": true,
+      "source": "standard"
+    },
+    {
+      "id": "meter-gas",
+      "label": "Gaszähler",
+      "units": [
+        "m³"
+      ],
+      "active": true,
+      "source": "standard"
+    },
+    {
+      "id": "meter-electric",
+      "label": "Stromzähler",
+      "units": [
+        "kWh"
+      ],
+      "active": true,
+      "source": "standard"
+    }
+  ]
+}
