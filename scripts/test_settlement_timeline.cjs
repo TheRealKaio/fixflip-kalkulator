@@ -409,3 +409,33 @@ require('./test_weg_ocr_reconciliation.cjs').verifyReconciliation();
  compareArchiveContacts(data,object,leases,changes);
  assert.deepEqual([...changes.keys()],['billingLandlordField2','billingObjectManager','tenantContactField4']);
 }
+
+vm.runInContext(section('  function meterReadingDifference(', '  function standardHeatingCatalog('), context);
+const meterReadingDifference = vm.runInContext('meterReadingDifference', context);
+const reading = (date, value) => ({date, value});
+assert.equal(meterReadingDifference(reading('2024-01-01', '100'), reading('2025-01-01', '150.5')), 50.5);
+assert.equal(meterReadingDifference(reading('2024-01-01', '0'), reading('2025-01-01', '0')), 0);
+assert.equal(meterReadingDifference(reading('2024-01-01', '100'), reading('2025-01-01', '90')), -10);
+assert.equal(meterReadingDifference(null, reading('2025-01-01', '0')), null);
+assert.equal(meterReadingDifference(reading('2024-01-01', ''), reading('2025-01-01', '0')), null);
+assert.equal(meterReadingDifference(reading('2025-01-01', '0'), reading('2025-01-01', '0')), null);
+console.log('Zählerdifferenzen, echter Nullverbrauch, fehlende und rückläufige Werte geprüft.');
+
+vm.runInContext(section('    function heatingResult(', '    function currentHeat('),context);
+const resultFor=vm.runInContext('heatingResult',context);
+const makeMeter=(kind,value)=>({kind,active:true,installed:'2020-01-01',readings:[
+ reading('2023-12-31','0'),reading('2024-12-31',String(value))]});
+const basis={year:'2024',area:100,count:2,config:{enabled:true,water:'water-separate',system:'central',metered:true,type:'heat-gas',fuel:'Gas'},
+ units:[{id:'a',area:40,meters:[makeMeter('meter-heat',1000),makeMeter('meter-hot-water',0)]},
+ {id:'b',area:60,meters:[makeMeter('meter-heat',3000),makeMeter('meter-hot-water',30)]}]};
+const inputs={confirmed:true,rule:'required',kg:'2700',heatRate:'70',waterRate:'60',heatCarbon:'100',waterCarbon:'20',
+ costs:[{kind:'heat',billable:true,amount:'1000'},{kind:'water',billable:true,amount:'300'},{kind:'heat',billable:false,amount:'200'}]};
+const calculated=resultFor(basis,inputs);
+assert.equal(calculated.percent,40);
+assert.equal(calculated.units.a.heat.total,28320);
+assert.equal(calculated.units.a.water.total,4672);
+assert.equal(Object.values(calculated.units).reduce((sum,u)=>sum+u.heat.total+u.water.total+u.heat.owner+u.water.owner,0),130000);
+assert.throws(()=>resultFor(basis,{...inputs,heatRate:'50'}),/Verbrauchsanteile/);
+basis.units[0].meters[1].readings.pop();
+assert.throws(()=>resultFor(basis,inputs),/Stichtagswerte/);
+console.log('Heizkosten, CO₂, Vorjahresstand und Cent-Ausgleich geprüft.');

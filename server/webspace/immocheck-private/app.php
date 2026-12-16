@@ -775,6 +775,118 @@ function nic_validate_heating_values(array $payload): void {
         nic_fail('Ungültige Heizungs-, Warmwasser- oder Zählerstammdaten.');
 }
 
+function nic_settlement_meter_records(array $payload, string $scope): array {
+    $raw=$payload['values']['nic-settlement-draft-v1']??null;
+    $draft=is_string($raw)?json_decode($raw,true):null;
+    $records=[];
+    $objectIds=[];
+    foreach(($draft['objects']??[]) as $object) {
+        if(is_string($object['id']??null)) $objectIds[$object['id']]=true;
+    }
+    foreach(($draft[$scope]??[]) as $record) {
+        if(!array_key_exists('meters',$record)) continue;
+        $id=$record['id']??null;
+        $meters=$record['meters'];
+        if(!is_string($id)||$id===''||isset($records[$id])||!is_array($meters)||!array_is_list($meters)||
+            ($scope==='units'&&(!is_string($record['objectId']??null)||!isset($objectIds[$record['objectId']]))))
+            nic_fail('Zähler müssen eindeutig einem gespeicherten Objekt oder einer Einheit zugeordnet sein.');
+        $records[$id]=$meters;
+    }
+    ksort($records);
+    return $records;
+}
+
+function nic_validate_settlement_meters(array $records,string $scope): void {
+    $dateValid=static fn($value)=>is_string($value)&&preg_match('/^([1-9][0-9]{3})-([0-9]{2})-([0-9]{2})$/D',$value,$parts)&&
+        checkdate((int)$parts[2],(int)$parts[3],(int)$parts[1]);
+    $textValid=static fn($value)=>is_string($value)&&strlen($value)<=800;
+    $numberValid=static fn($value)=>is_string($value)&&is_numeric($value)&&is_finite((float)$value)&&(float)$value>=0;
+    $standardUnits=['meter-cold-water'=>['m³'],'meter-hot-water'=>['m³'],'meter-allocator'=>['Einheiten'],
+        'meter-heat'=>['kWh','MWh'],'meter-gas'=>['m³'],'meter-electric'=>['kWh']];
+    $ids=[];
+    foreach($records as $meters) {
+        $numbers=[];
+        foreach($meters as $meter) {
+            $id=$meter['id']??null;
+            $kind=$meter['kind']??null;
+            $number=$meter['number']??null;
+            $unit=$meter['unit']??null;
+            if(!is_string($id)||!preg_match('/^[a-zA-Z0-9-]{1,64}$/D',$id)||isset($ids[$id])||
+                !is_string($kind)||(!isset($standardUnits[$kind])&&!preg_match('/^custom-[a-f0-9]{32}$/D',$kind))||
+                ($scope==='objects'&&$kind==='meter-allocator')||($scope==='units'&&$kind==='meter-gas')||
+                !$textValid($unit)||trim($unit)===''||(isset($standardUnits[$kind])&&!in_array($unit,$standardUnits[$kind],true))||
+                !$textValid($number)||trim($number)===''||!$textValid($meter['label']??null)||trim($meter['label'])===''||
+                !$textValid($meter['location']??null)||trim($meter['location'])===''||
+                !is_bool($meter['active']??null)||!$dateValid($meter['installed']??null))
+                nic_fail('Ungültige Zählerstammdaten.');
+            $normalized=strtolower(preg_replace('/\s+/u',' ',trim($number)));
+            if(isset($numbers[$normalized])) nic_fail('Zählernummer ist bereits vorhanden.');
+            $numbers[$normalized]=true;
+            $ids[$id]=true;
+            if(($meter['calibration']??'')!==''&&(!$dateValid($meter['calibration'])||$meter['calibration']<$meter['installed']))
+                nic_fail('Ungültiges Eich- oder Austauschdatum.');
+            foreach(['note','room','radiator'] as $name)
+                if(isset($meter[$name])&&!$textValid($meter[$name])) nic_fail('Ungültige Zählerangabe.');
+            if((isset($meter['rated'])&&!is_bool($meter['rated']))||
+                (($meter['factor']??'')!==''&&(!$numberValid($meter['factor'])||(float)$meter['factor']<=0)))
+                nic_fail('Ungültige Bewertung des Heizkostenverteilers.');
+            $readings=$meter['readings']??null;
+            if(!is_array($readings)||!array_is_list($readings)) nic_fail('Ungültige Ablesehistorie.');
+            $dates=[];
+            foreach($readings as $reading) {
+                $date=$reading['date']??null;
+                if(!$dateValid($date)||$date<$meter['installed']||isset($dates[$date])||
+                    !$numberValid($reading['value']??null)||!$textValid($reading['note']??null)||
+                    !in_array($reading['method']??null,['Vor Ort','Fernablesung','Selbstablesung'],true))
+                    nic_fail('Ungültige oder doppelte Ablesung.');
+                $dates[$date]=true;
+            }
+        }
+    }
+}
+
+function nic_validate_settlement_meter_update(PDO $db,array $next,array $previous): void {
+    $extract=static function(array $payload): array {
+        $raw=$payload['values']['nic-settlement-draft-v1']??null;
+        $draft=is_string($raw)?json_decode($raw,true):null;
+        $data=[];
+        foreach(($draft['objects']??[]) as $object){
+            if(!isset($object['heating'])&&!isset($object['heatingPeriods']))continue;
+            $config=$object['heating']??null;
+            $id=$object['id']??null;
+            $periods=$object['heatingPeriods']??[];
+            if(!is_string($id)||$id===''||isset($data[$id])||!is_bool($config['enabled']??null)||
+               !is_array($config['meterIds']??null)||!is_array($periods))nic_fail('Ungültige Heizungsdaten.');
+            $meters=array_column($object['meters']??[],'id');
+            foreach($config['meterIds'] as $meter)
+                if(!is_string($meter)||!in_array($meter,$meters,true))nic_fail('Fremder Hauptzähler.');
+            foreach($periods as $year=>$period){
+                if(!is_int($year)||$year<2023||$year>9999||!is_string($period['basis']??null)||
+                   !is_array($period['history']??null)||!is_array($period['input']['costs']??null)||
+                   ($period['input']['confirmed']??null)!==true)nic_fail('Ungültige Jahresabrechnung.');
+                foreach($period['input']['costs'] as $cost){
+                    if(!is_string($cost['name']??null)||!is_numeric($cost['amount']??null)||$cost['amount']<0||
+                       !is_bool($cost['billable']??null)||!in_array($cost['kind']??null,['heat','water'],true))
+                        nic_fail('Ungültige Kostenposition.');
+                }
+            }
+            $data[$id]=[$config,$periods];
+        }
+        ksort($data);
+        return $data;
+    };
+    if($extract($next)!==$extract($previous)){
+        foreach(['objects','meters','heating'] as $feature)nic_require_settlement_access($db,$feature);
+    }
+    foreach(['objects','units'] as $scope) {
+        $records=nic_settlement_meter_records($next,$scope);
+        if($records===nic_settlement_meter_records($previous,$scope)) continue;
+        nic_require_settlement_access($db,'meters');
+        nic_require_settlement_access($db,$scope);
+        nic_validate_settlement_meters($records,$scope);
+    }
+}
+
 function nic_user_data_table(PDO $db): void { $db->exec("CREATE TABLE IF NOT EXISTS nic_user_data (user_id CHAR(32) NOT NULL, namespace VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, payload LONGTEXT NOT NULL, revision BIGINT UNSIGNED NOT NULL DEFAULT 1, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,namespace), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE, CONSTRAINT nic_user_data_json CHECK(JSON_VALID(payload))) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"); }
 function nic_user_documents_table(PDO $db): void { $db->exec("CREATE TABLE IF NOT EXISTS nic_user_documents (user_id CHAR(32) NOT NULL, kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, document_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, metadata LONGTEXT NOT NULL, binary_data MEDIUMBLOB NULL, binary_field VARCHAR(8) NULL, mime_type VARCHAR(80) NULL, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,kind,document_key), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"); }
 function nic_write_private_documents(PDO $db,string $owner,array $operations,?string $fixedKind): void {
@@ -1416,6 +1528,7 @@ function nic_run(): void {
             foreach($values as $key=>$value)if(!is_string($key)||!is_string($value)||(!in_array($key,$allowed,true)&&!str_starts_with($key,'nic-import-map-v2:')))nic_fail('Ungültiger Gastdatenschlüssel.');
             foreach($operations as $op)if(!is_array($op)||($op['action']??null)!=='add')nic_fail('Nur neue Dokumente können übernommen werden.');
             nic_validate_heating_values(['values'=>$values]);
+            nic_validate_settlement_meter_update($db,['values'=>$values],[]);
             $payload=json_encode(['values'=>$values],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
             if(strlen($payload)>3900000)nic_fail('Gastdaten zu groß.',413);
             nic_user_data_table($db);
@@ -1484,8 +1597,11 @@ function nic_run(): void {
         $owner = nic_query($db,'SELECT id FROM nic_users WHERE id=? AND status=\'active\' AND verified_at IS NOT NULL FOR UPDATE',[$u['id']])->fetchColumn();
         if (!$owner) { $db->rollBack(); nic_fail('Konto nicht verfügbar.',401); }
         nic_assert_locked_owner($db,$c,$u['id']);
-        $current = nic_query($db,'SELECT revision FROM nic_user_data WHERE user_id=? AND namespace=? FOR UPDATE',[$u['id'],$namespace])->fetchColumn();
+        $stored = nic_query($db,'SELECT revision,payload FROM nic_user_data WHERE user_id=? AND namespace=? FOR UPDATE',[$u['id'],$namespace])->fetch(PDO::FETCH_ASSOC);
+        $current=$stored===false?false:$stored['revision'];
         if ((int)$current !== $revision) { $db->rollBack(); nic_fail('Daten wurden zwischenzeitlich geändert. Bitte neu laden.',409); }
+        if($namespace==='settlement-state')nic_validate_settlement_meter_update($db,$input['payload'],
+            $stored===false?[]:json_decode($stored['payload'],true,64,JSON_THROW_ON_ERROR));
         $next = $revision + 1;
         if ($current === false) nic_query($db,'INSERT INTO nic_user_data(user_id,namespace,payload,revision,updated_at) VALUES (?,?,?,?,?)',[$u['id'],$namespace,$payload,$next,nic_now()]);
         else nic_query($db,'UPDATE nic_user_data SET payload=?,revision=?,updated_at=? WHERE user_id=? AND namespace=?',[$payload,$next,nic_now(),$u['id'],$namespace]);

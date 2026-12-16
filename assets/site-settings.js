@@ -237,7 +237,7 @@
     const allowCopies=raw.access?.mailLimits?.allowCopies??true;
     if(typeof allowCopies!=='boolean')throw Error('Ungültige Einstellung für CC und BCC.');
     s.access.mailLimits.allowCopies=allowCopies;
-    s.access.settlement={};for(const key of ["module","contacts","objects","units","billing","import","manual","reports","download","share"]){const value=raw.access?.settlement?.[key]??'all';if(!['all','users','hidden'].includes(value))throw new Error('Ungültiger Zugang zur Nebenkostenabrechnung.');s.access.settlement[key]=value;}
+    s.access.settlement={};for(const key of ["module","contacts","objects","units","heating","meters","billing","import","manual","reports","download","share"]){const value=raw.access?.settlement?.[key]??(['heating','meters'].includes(key)?'users':'all');if(!['all','users','hidden'].includes(value))throw new Error('Ungültiger Zugang zur Nebenkostenabrechnung.');s.access.settlement[key]=value;}
     s.contentSections={};const sectionSettings=raw.contentSections??{};if(!sectionSettings||typeof sectionSettings!=='object'||Array.isArray(sectionSettings)||Object.keys(sectionSettings).length>200)throw new Error('Ungültige Box-Einstellungen.');
     for(const [key,value] of Object.entries(sectionSettings)){if(!/^[a-z0-9][a-z0-9._-]{0,120}$/.test(key)||!value||typeof value!=='object'||Array.isArray(value))throw new Error('Ungültige Box-Einstellung: '+key);for(const field of ['visible','guestAllowed'])if(value[field]!==undefined&&typeof value[field]!=='boolean')throw new Error('Ungültige Box-Einstellung: '+key);s.contentSections[key]={visible:value.visible??true,guestAllowed:value.guestAllowed??true};}
     // Preserve rules saved before visible heading changes; canonical keys stay permanent.
