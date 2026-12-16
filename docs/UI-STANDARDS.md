@@ -809,26 +809,30 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 ## Objekt- und Einheitenerfassung
 
 - Die Objekt- und Einheitenerfassung steht auf allen Geräten oberhalb der
-  jeweiligen Übersicht. Ein Klick auf eine Bezeichnung oder das grüne Plus
+  jeweiligen Übersicht. Ein Klick auf eine Bezeichnung oder den Bearbeitungsstift
   öffnet die Maske, setzt den Fokus auf die Bezeichnung und scrollt zur Maske.
   Auch bei langen Listen bleibt der Bearbeitungsbereich an derselben Stelle.
 - Beide Masken bleiben getrennt und verwenden dieselbe Gestaltung. Im
   geschlossenen Zustand sind die Ecken ohne untere Trennlinie sichtbar. Im
   geöffneten Zustand ist die ganze Karte hellblau, die Eingabefelder sind weiß.
-- Im geöffneten Kopf stehen eine durchsuchbare Auswahl und die Schaltfläche
-  zum Hinzufügen. Bei Einheiten bezieht sich die Auswahl auf das gewählte
-  Objekt. Vor dem Verwerfen ungespeicherter Änderungen beim Wechsel wird
-  nachgefragt. Beim Schließen bleiben Eingaben erhalten.
+- Durchsuchbare Auswahlen stehen oberhalb der Bearbeitungsbox. Die gelben
+  Schaltflächen „Objekt hinzufügen“ und „Einheit hinzufügen“ stehen rechts im
+  jeweiligen Seitenkopf in der gemeinsamen Standardgröße. In der gespeicherten
+  Objektmaske steht rechts neben der Objektbezeichnung der unterstrichene
+  Textlink „Einheit hinzufügen“. Er öffnet eine neue Einheit für dieses Objekt.
+  Vor dem Verwerfen ungespeicherter Änderungen beim Wechsel wird nachgefragt.
+  Beim Schließen bleiben Eingaben erhalten.
 - Die Einheitenübersicht gruppiert nach Objekt. Der Objektname öffnet die
   darunterliegenden Einheiten direkt über das grüne Plus/Minus. Die beiden
   zusätzlichen Überschriften „Einheitenübersicht“ entfallen. Einzelne Einheiten
-  stehen als anklickbare Zeilen mit Trennlinie und grünem Plus ohne eigene
-  Karten. Die Objektauswahl steht in der Einheitenerfassung. Bei größeren
-  Beständen stehen Suche und Filter über der Gruppierung bereit.
+  stehen als anklickbare Zeilen mit Trennlinie und Bearbeitungsstift ohne eigene
+  Karten. Objekt- und Einheitenlisten erhalten auch beim Überfahren oder
+  Auswählen keine farbige Hervorhebung. Bei größeren Beständen stehen Suche
+  und Filter über der Gruppierung bereit.
 - Ab 701 CSS-Pixeln sowie im Querformat nutzen Übersicht und Erfassung die
   verfügbare Breite.
-- Felder stehen mit Abstand in zwei gleich breiten Spalten. Die
-  Objektbezeichnung nutzt die volle Breite. Bei sehr schmalem Querformat stehen
+- Felder stehen mit Abstand in zwei gleich breiten Spalten. Die Zeile mit der
+  Objektbezeichnung und dem Textlink nutzt die volle Breite. Bei sehr schmalem Querformat stehen
   die Felder untereinander und Speichern rechts in einer zweiten Zeile.
 - Lösch- und technische Symbole haben einheitlich 44 × 44 px Bedienfläche und
   22 × 22 px Symbolgröße. Das mobile Hochformat behält seine Anordnung mit

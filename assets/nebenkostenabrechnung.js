@@ -898,12 +898,10 @@ Mit freundlichen Grüßen
       setActive(id){selected=id||'';close();}
      };
     }
-    function mountMasterTools(bodyId,picker,buttonId,label){
-     const body=byId(bodyId),button=byId(buttonId),previous=button.parentElement;
-     const tools=document.createElement('div');tools.className='master-editor-tools';
-     const caption=document.createElement('span');caption.className='master-editor-tools-label';caption.textContent=label;
-     tools.append(caption,picker.element,button);body.prepend(tools);
-     if(previous.classList.contains('actions')&&!previous.children.length)previous.remove();
+    function mountMasterSelection(anchor,picker,label){
+     const selection=document.createElement('div');selection.className='master-selection';
+     const caption=document.createElement('span');caption.className='master-selection-label';caption.textContent=label;
+     selection.append(caption,picker.element);anchor.before(selection);return selection;
     }
     const objectOverviewGroup=document.createElement('div');
     objectOverviewGroup.className='editor-overview-group object-overview-group';
@@ -6215,7 +6213,20 @@ ${form.elements.fromName.value}`;
      if(!object||!requestObjectEdit(object))return false;
      revealMasterEditor('objectDetailPanel','propertyName');return true;
     });
-    mountMasterTools('objectEntryBody',objectMasterPicker,'addObject','Objekt auswählen');
+    const objectSelection=mountMasterSelection(root.querySelector('#objekte > .object-entry-grid'),objectMasterPicker,'Objekt auswählen');
+    const objectNameField=byId('propertyName').closest('.field');
+    const objectNameRow=document.createElement('div');objectNameRow.className='object-name-row';
+    const objectUnitLink=document.createElement('a');objectUnitLink.className='object-unit-link';
+    objectUnitLink.href='#einheiten';objectUnitLink.textContent='Einheit hinzufügen';objectUnitLink.hidden=true;
+    objectNameField.before(objectNameRow);objectNameRow.append(objectNameField,objectUnitLink);
+    objectUnitLink.addEventListener('click',event=>{
+     event.preventDefault();
+     if(!editingObjectId||!permitSettlement('units')||!canReplaceUnit())return;
+     unitObjectSelect.value=editingObjectId;unitPageInitialized=true;
+     editUnit();renderUnits();
+     pageButtons.find(button=>button.dataset.page==='einheiten').click();
+     revealMasterEditor('unitEntryCard','unitName');
+    });
     function objectEditorDirty(){return objectEditorBaseline!==null&&JSON.stringify(propertySnapshot())!==objectEditorBaseline;}
     function requestObjectEdit(object){
      if(object&&object.id===editingObjectId){toggleObjectEntry(true);return true;}
@@ -6226,7 +6237,8 @@ ${form.elements.fromName.value}`;
      editingObjectId=o?.id||'';
      for(const id of Object.keys(propertySnapshot()))if(byId(id))byId(id).value=o?.fields?.[id]||'';
      setEditorDeleteTarget(removeObject,o?.fields.propertyName??null);objectAllocationButton.hidden=!o;
-     objectMasterPicker.setActive(editingObjectId);toggleObjectEntry(true);
+     objectMasterPicker.setActive(editingObjectId);
+     objectUnitLink.hidden=!o||settlementAccess('units')!=='all';toggleObjectEntry(true);
      objectEditorBaseline=JSON.stringify(propertySnapshot());
     }
     function recordEditButton(name, callback) {
@@ -6329,16 +6341,16 @@ ${form.elements.fromName.value}`;
      const objects=sortedObjects();
      objectMasterPicker.replaceItems(objects.map(o=>[o.id,o.fields.propertyName]));
      objectMasterPicker.setActive(editingObjectId);
+     objectSelection.hidden=!objects.length;
      if(!savedObjects.length){list.textContent='Noch keine Objekte vorhanden';return;}
      for(const o of objects){
       list.append(masterListButton(o.fields.propertyName,()=>{if(requestObjectEdit(o))revealMasterEditor('objectDetailPanel','propertyName');}));
      }
     }
     function masterListButton(name,open){
-     const button=action('',open);button.className='master-list-button';button.setAttribute('aria-label',name+' bearbeiten');
+     const button=recordEditButton(name,open);button.className='master-list-button';
      const title=document.createElement('span');title.textContent=name;
-     const plus=document.createElement('span');plus.className='master-list-plus';plus.setAttribute('aria-hidden','true');plus.textContent='+';
-     button.append(title,plus);return button;
+     button.prepend(title);return button;
     }
     const objectFields = [
      ['propertyName','objectName'], ['propertyStreet','objectStreet'],
@@ -7010,7 +7022,7 @@ ${form.elements.fromName.value}`;
     const unitEditFields={unitName:'name',unitFloor:'floor',unitArea:'area',unitObjectArea:'objectArea',unitShare:'share',unitRooms:'rooms',unitGardenArea:'gardenArea'};
     const unitObjectSelect = byId('unitObjectSelect');
     const oldUnitObjectSwitcher=unitObjectSelect.closest('.object-switcher');
-    const unitObjectMenu=createEditorRecordPicker('Objekt wählen','Objekt suchen oder auswählen',id=>{
+    const unitObjectMenu=createEditorRecordPicker('Objekt auswählen','Objekt suchen oder auswählen',id=>{
      if(id===unitObjectSelect.value)return true;
      if(editingUnitId&&!canReplaceUnit())return false;
      unitObjectSelect.value=id;unitObjectSelect.dispatchEvent(new Event('change'));return true;
@@ -7018,18 +7030,18 @@ ${form.elements.fromName.value}`;
     unitObjectMenu.element.classList.add('unit-object-menu');
     unitObjectSelect.hidden=true;
     const unitObjectField=document.createElement('div');
-    unitObjectField.className='field full unit-object-field';
+    unitObjectField.className='master-selection unit-object-field';
     const unitObjectLabel=document.createElement('span');
-    unitObjectLabel.textContent='Objekt';
+    unitObjectLabel.className='master-selection-label';unitObjectLabel.textContent='Objekt auswählen';
     unitObjectField.append(unitObjectLabel,unitObjectMenu.element,unitObjectSelect);
-    byId('unitEntryBody').prepend(unitObjectField);
+    byId('unitEntryCard').parentElement.before(unitObjectField);
     oldUnitObjectSwitcher.remove();
     const unitMasterPicker=createEditorRecordPicker('Einheit auswählen','Einheit suchen oder auswählen',id=>{
      const unit=savedUnits.find(u=>u.id===id);
      if(!unit||!requestUnitEdit(unit))return false;
      revealMasterEditor('unitEntryCard','unitName');return true;
     });
-    mountMasterTools('unitEntryBody',unitMasterPicker,'addUnit','Einheit auswählen');
+    const unitSelection=mountMasterSelection(byId('unitEntryCard').parentElement,unitMasterPicker,'Einheit auswählen');
     function unitEditorState(){
      return JSON.stringify([unitObjectSelect.value,...Object.keys(unitEditFields).map(id=>byId(id).value),
       unitPropertyTax.value,unitType.value,...['unitBalcony','unitCellar','unitParking'].map(id=>byId(id).checked),
@@ -7048,6 +7060,7 @@ ${form.elements.fromName.value}`;
      const units=savedUnits.filter(u=>u.objectId===unitObjectSelect.value)
       .sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true,sensitivity:'base'}));
      unitMasterPicker.replaceItems(units.map(u=>[u.id,u.name]));unitMasterPicker.setActive(editingUnitId);
+     unitSelection.hidden=!units.length;
     }
     function editUnit(unit=null){
      editingUnitId=unit?.id||'';toggleUnitEntry(true);
@@ -7158,6 +7171,7 @@ ${form.elements.fromName.value}`;
      setObjectOptions(select,'Objekt wählen',savedObjects.some(o=>o.id===previous)?previous:(savedObjects[0]?.id||''));
      unitObjectMenu.replaceItems(Array.from(select.options).filter(option=>option.value).map(option=>[option.value,option.text]));
      unitObjectMenu.setActive(select.value);
+     unitObjectField.hidden=!savedObjects.length;
      refreshUnitMasterPicker();
      unitListTools.hidden=savedUnits.length<=8;
      if(unitListTools.hidden){unitListSearch.value='';unitListStatus.value='';}
@@ -12454,18 +12468,27 @@ ${form.elements.fromName.value}`;
       :is(#objectEntryBody,#unitEntryBody) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){
        box-sizing:border-box;min-width:0;background-color:#fff;
       }
-      .master-editor-tools{
-       display:grid;grid-template-columns:minmax(120px,auto) minmax(0,1fr) max-content;
-       align-items:center;gap:12px;margin:0 0 18px;position:relative;z-index:3;
+      .master-selection{
+       display:grid;grid-template-columns:minmax(145px,auto) minmax(0,1fr);
+       align-items:center;gap:12px;margin:0 0 16px;position:relative;z-index:3;
       }
-      .master-editor-tools-label,.unit-object-field > span{font-weight:650}
-      .master-editor-tools > .btn{
-       box-sizing:border-box;width:var(--nic-header-action-width,204px);min-width:0;max-width:100%;
-       height:var(--nic-header-action-height,46px);min-height:var(--nic-header-action-height,46px);
-       white-space:nowrap;line-height:1.2;
+      .master-selection[hidden]{display:none!important}
+      .master-selection:focus-within,.master-selection:has([aria-expanded=true]){z-index:5}
+      .master-selection-label{font-weight:650}
+      #objectDetailPanel .object-name-row{
+       grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) max-content;
+       gap:12px;align-items:end;min-width:0;
       }
+      #objectDetailPanel .object-name-row > .field{grid-column:auto;min-width:0}
+      .object-unit-link{
+       display:inline-flex;align-items:center;min-height:var(--nic-field-height,46px);
+       color:var(--nic-green);font-weight:650;text-decoration:underline;text-underline-offset:3px;
+       white-space:nowrap;
+      }
+      .object-unit-link[hidden]{display:none!important}
+      .object-unit-link:hover{text-decoration-thickness:2px}
       .master-picker{position:relative;display:block;width:100%;min-width:0}
-      :is(#objectDetailPanel,#unitEntryCard) .master-picker > .master-picker-input{
+      .master-selection .master-picker > .master-picker-input{
        box-sizing:border-box;width:100%;min-width:0;height:var(--nic-field-height,46px);
        min-height:var(--nic-field-height,46px);padding:8px 34px 8px 38px;
        border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);
@@ -12492,7 +12515,9 @@ ${form.elements.fromName.value}`;
       .master-picker-list[hidden]{display:none!important}
       .master-picker-list > li{padding:9px 12px;overflow-wrap:anywhere;line-height:1.35}
       .master-picker-list > [role=option]{cursor:pointer}
-      .master-picker-list > [role=option]:hover,.master-picker-list > .is-active{background:var(--nic-settlement-surface)}
+      .master-picker-list > [role=option]:hover,.master-picker-list > .is-active{
+       background:transparent;text-decoration:underline;text-underline-offset:3px;
+      }
       .master-picker-list > [aria-selected=true]{font-weight:650}
       .master-picker-empty{color:var(--nic-muted,#526172)}
       .object-overview-group{border:0;background:transparent;overflow:visible}
@@ -12504,23 +12529,25 @@ ${form.elements.fromName.value}`;
        background:transparent;color:var(--nic-ink);font:inherit;text-align:start;cursor:pointer;
       }
       .master-list-button > span:first-child{min-width:0;overflow-wrap:anywhere}
-      .master-list-button:hover,.master-list-button:focus-visible{background:var(--nic-settlement-surface)}
-      .master-list-plus{flex:none;color:var(--nic-green);font-size:22px;line-height:1}
+      .master-list-button:hover,.master-list-button:focus-visible{background:transparent}
+      .master-list-button:hover > span:first-child{text-decoration:underline;text-underline-offset:3px}
+      .master-list-button > svg{width:22px;height:22px;flex:none;color:var(--nic-green)}
+      .unit-building-group{border:0;border-radius:0;background:transparent}
+      .unit-building-group > summary,.unit-building-group > summary:hover,.unit-building-group[open] > summary{
+       background:transparent;border-radius:0;border-bottom:1px solid var(--nic-border);
+      }
       .unit-building-group > .table{display:table;width:100%;margin:0;border-collapse:collapse}
       .unit-building-group > .table tbody{display:table-row-group}
       .unit-building-group > .table tbody tr{display:table-row;padding:0;border:0}
       .unit-building-group > .table tbody td{display:table-cell;padding:0;border:0;min-width:0}
       .unit-building-group > .table tbody .master-list-button{padding-inline:12px}
       .unit-building-group > .table tbody td.muted{padding:12px}
-      @media(max-width:900px){
-       .master-editor-tools{grid-template-columns:minmax(0,1fr) max-content}
-       .master-editor-tools-label{grid-column:1/-1}
-      }
       @media(max-width:700px) and (orientation:portrait){
        :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading){padding:12px}
        :is(#objectEntryBody,#unitEntryBody){padding:4px 12px 12px}
-       .master-editor-tools{grid-template-columns:minmax(0,1fr);gap:8px}
-       .master-editor-tools > .btn{width:100%}
+       .master-selection{grid-template-columns:minmax(0,1fr);gap:4px}
+       #objectDetailPanel .object-name-row{gap:8px}
+       .object-unit-link{font-size:var(--nic-subtext-font-size,14px)}
        .unit-building-group > .table,.unit-building-group > .table tbody,.unit-building-group > .table tbody tr,
        .unit-building-group > .table tbody td{display:block;width:100%}
       }
