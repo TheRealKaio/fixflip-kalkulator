@@ -818,6 +818,9 @@ Mit freundlichen Grüßen
       for (const page of root.querySelectorAll('.page')) page.classList.toggle('active', page.id === id);
       pageMenu.setActive(id);
       if (id !== 'abrechnung') previewOverlay.classList.remove('open');
+      if(id==='objekte'&&objectEditorBaseline===null&&byId('objectEntryBody').hidden&&savedObjects.length){
+       editObject(sortedObjects()[0]);toggleObjectEntry(false);renderObjects();
+      }
       if (openingUnits) openUnitsPage();
       if(id==='abrechnungen')renderSettlementList();
      });
@@ -843,7 +846,7 @@ Mit freundlichen Grüßen
      const display=()=>items.find(([id])=>id===selected)?.[1]||'';
      function close(){
       list.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');
-      query='';active=-1;input.value=display();
+      delete element.dataset.keyboardNavigation;query='';active=-1;input.value=display();
      }
      function highlight(index,scroll=false){
       active=index;
@@ -879,6 +882,7 @@ Mit freundlichen Grüßen
      input.addEventListener('focus',()=>{open();input.select();});
      input.addEventListener('click',open);
      input.addEventListener('input',()=>{
+      delete element.dataset.keyboardNavigation;
       if(list.hidden){list.hidden=false;input.setAttribute('aria-expanded','true');}
       query=input.value;render();if(matches.length)highlight(0);
      });
@@ -887,11 +891,13 @@ Mit freundlichen Grüßen
       if(event.key==='Tab'){close();return;}
       if(event.key==='ArrowDown'||event.key==='ArrowUp'){
        event.preventDefault();if(list.hidden)open();
+       element.dataset.keyboardNavigation='';
        if(matches.length)highlight(active<0?(event.key==='ArrowDown'?0:matches.length-1):(active+(event.key==='ArrowDown'?1:-1)+matches.length)%matches.length,true);
       }else if(event.key==='Enter'&&!list.hidden&&matches[active]){
        event.preventDefault();choose(matches[active][0]);
       }
      });
+     element.addEventListener('pointermove',()=>{delete element.dataset.keyboardNavigation;});
      element.addEventListener('focusout',event=>{if(!element.contains(event.relatedTarget))close();});
      return {element,input,
       replaceItems(next){items=next;input.disabled=!items.length;close();},
@@ -6259,48 +6265,56 @@ ${form.elements.fromName.value}`;
      button.hidden = name === null;
      button.title = name === null ? '' : name + ' löschen';
      button.setAttribute('aria-label', button.title);
-     const preparation=button.parentElement?.querySelector('.editor-preparation-actions');
+     const preparation=button.closest('article')?.querySelector('.editor-preparation-actions');
      if(preparation)preparation.hidden=name===null;
     }
-    function addPreparationActions(saveButton,context){
+    function addPreparationActions(saveButton,context,heading){
      const footer=saveButton.closest('.foot-actions');
      const actions=heatingElementForEditor('div','editor-preparation-actions');actions.hidden=true;
      const icons=[
-      ['Heizen und Warmwasser','<path d="M12 22c4.4 0 7-3 7-6.8 0-3.5-2-5.8-4.1-7.6.1 2.2-1.1 3.2-2 3.9C13.2 7.4 10.4 4.5 8 2c.2 3.4-1.1 5.7-2.7 8.3C3.9 12.5 3 14.2 3 16.3 3 19.8 6.4 22 12 22Z"/>'],
-      ['Zählerverwaltung','<path d="M4.2 18a9 9 0 1 1 15.6 0H4.2Z"/><path d="m12 14 4-5M7 13h.1M9 8h.1M14 7h.1M18 12h.1"/><circle cx="12" cy="14" r="1"/>']
+      ['Heizen und Warmwasser','Heizung & Warmwasser','<path d="M12 22c4.4 0 7-3 7-6.8 0-3.5-2-5.8-4.1-7.6.1 2.2-1.1 3.2-2 3.9C13.2 7.4 10.4 4.5 8 2c.2 3.4-1.1 5.7-2.7 8.3C3.9 12.5 3 14.2 3 16.3 3 19.8 6.4 22 12 22Z"/>'],
+      ['Zählerverwaltung','Zähler','<path d="M4.2 18a9 9 0 1 1 15.6 0H4.2Z"/><path d="m12 14 4-5M7 13h.1M9 8h.1M14 7h.1M18 12h.1"/><circle cx="12" cy="14" r="1"/>']
      ];
-     for(const [label,path] of icons){
-      const button=document.createElement('button');button.type='button';button.className='contact-edit editor-preparation-button';
-      button.title=label;button.setAttribute('aria-label',label+' für '+context);
-      button.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+path+'</svg>';
+     for(const [label,caption,path] of icons){
+      const button=preparationButton(label,caption,path,context);
       button.addEventListener('click',()=>settlementNotice(label+' wird in einem späteren Schritt verfügbar.'));actions.append(button);
      }
      const remove=footer.querySelector('.editor-delete');
      const symbols=heatingElementForEditor('div','editor-footer-symbols');
      remove.before(symbols);
-     symbols.append(remove,actions);
+     symbols.append(remove);
+     heading.insertBefore(actions,heading.querySelector('.entry-toggle'));
+     return actions;
+    }
+    function preparationButton(label,caption,path,context){
+     const button=document.createElement('button');button.type='button';button.className='contact-edit editor-preparation-button';
+     button.title=label;button.setAttribute('aria-label',label+' für '+context);
+     button.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+path+'</svg>';
+     const text=document.createElement('span');text.className='editor-preparation-caption';text.textContent=caption;button.append(text);
+     return button;
     }
     function heatingElementForEditor(tag,cls){const element=document.createElement(tag);element.className=cls;return element;}
     const removeObject = editorDeleteButton(() => deleteObject(editingObjectId));
     byId('saveProperty').parentElement.prepend(removeObject);
-    addPreparationActions(byId('saveProperty'),'das Objekt');
+    const objectPreparation=addPreparationActions(byId('saveProperty'),'das Objekt',byId('objectDetailPanel').querySelector('.split'));
     byId('saveProperty').closest('.foot-actions').before(byId('propertySaveStatus'));
 
-    const objectAllocationButton = action('', () => {
+    function openObjectAllocation(objectId){
      const objectSelect = byId('keyObjectSelect');
-     objectSelect.value = editingObjectId;
+     if(!savedObjects.some(object=>object.id===objectId))return;
+     objectSelect.value = objectId;
      loadObjectMappings();
      mappingGrid.querySelector('.allocation-mapping-group').open = true;
      root.querySelector('.settings-gear').click();
      root.querySelector('.settings-menu [data-section-option="schluessel"]').click();
      objectSelect.focus();
-    });
-    objectAllocationButton.className='contact-edit editor-preparation-button';
-    objectAllocationButton.title='Kostenpositionen und Verteilerschlüssel';
-    objectAllocationButton.setAttribute('aria-label','Kostenpositionen und Verteilerschlüssel für das Objekt');
-    objectAllocationButton.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h2m4 0h10M4 10h2m4 0h10M4 15h2m4 0h10M10 20h10"/></svg>';
-    objectAllocationButton.hidden = true;
-    byId('saveProperty').closest('.foot-actions').querySelector('.editor-preparation-actions').append(objectAllocationButton);
+    }
+    const allocationPath='<path d="M4 5h2m4 0h10M4 10h2m4 0h10M4 15h2m4 0h10M10 20h10"/>';
+    function addAllocationAction(actions,context,getObjectId){
+     const button=preparationButton('Kostenpositionen und Verteilerschlüssel','Kosten & Schlüssel',allocationPath,context);
+     button.addEventListener('click',()=>openObjectAllocation(getObjectId()));actions.append(button);return button;
+    }
+    const objectAllocationButton=addAllocationAction(objectPreparation,'das Objekt',()=>editingObjectId);
     function recordRemoveButton(name,callback){
      const button=action('',callback);button.innerHTML=deleteIcon;button.className='contact-delete';button.setAttribute('aria-label',name+' löschen');button.title=name+' löschen';return button;
     }
@@ -6349,6 +6363,7 @@ ${form.elements.fromName.value}`;
     }
     function masterListButton(name,open){
      const button=recordEditButton(name,open);button.className='master-list-button';
+     button.removeAttribute('title');
      const title=document.createElement('span');title.textContent=name;
      button.prepend(title);return button;
     }
@@ -7088,7 +7103,8 @@ ${form.elements.fromName.value}`;
     }
     const removeUnit = editorDeleteButton(() => deleteUnit(editingUnitId));
     byId('saveUnit').before(removeUnit);
-    addPreparationActions(byId('saveUnit'),'die Einheit');
+    const unitPreparation=addPreparationActions(byId('saveUnit'),'die Einheit',byId('unitEntryCard').querySelector('.entry-heading'));
+    addAllocationAction(unitPreparation,'das zugehörige Objekt der Einheit',()=>unitObjectSelect.value);
     const unitOverviewTable=byId('unitRows').closest('table'),unitOverviewCard=unitOverviewTable.closest('article');
     const unitOverviewColumn=document.createElement('div');
     unitOverviewColumn.className='unit-overview-column';
@@ -10141,29 +10157,15 @@ ${form.elements.fromName.value}`;
       .heating-new[hidden]{display:none!important}
       .heating-status{flex:1 0 100%;font-size:var(--nic-subtext-font-size,14px)}
       .heating-status:empty{display:none}
-      .editor-preparation-actions{display:flex;align-items:center;gap:2px;flex:none}
-      .editor-preparation-actions[hidden]{display:none!important}
-      .editor-preparation-button{display:inline-flex;align-items:center;justify-content:center;width:36px;height:40px;padding:0;flex:none}
-      .editor-preparation-button[hidden]{display:none!important}
-      .editor-footer-symbols{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0}
-      .editor-footer-symbols:has(> .editor-delete[hidden]){display:none}
-      :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols){
-       display:grid;grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr);
-       gap:8px;align-items:center;
+      .editor-preparation-actions{display:flex;align-items:center;gap:4px;flex:none}
+      .editor-preparation-actions[hidden],.editor-preparation-button[hidden]{display:none!important}
+      .editor-preparation-button{
+       display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+       min-width:44px;min-height:44px;width:auto;height:auto;padding:4px 6px;flex:none;
+       color:var(--nic-green);text-align:center;white-space:nowrap;
       }
-      :is(#objectDetailPanel,#unitEntryCard) .editor-footer-symbols{grid-column:2;grid-row:1;justify-self:center}
-      :is(#objectDetailPanel,#unitEntryCard) .editor-footer-symbols > .editor-delete{margin-inline:0}
-      :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols) > .btn{
-       grid-column:3;grid-row:1;justify-self:end;min-width:0;max-width:100%;width:auto;white-space:normal;padding-inline:8px;
-      }
-      @media(max-width:700px) and (orientation:portrait){
-       :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols){grid-template-columns:minmax(0,1fr)}
-       :is(#objectDetailPanel,#unitEntryCard) .editor-footer-symbols{grid-column:1;grid-row:1;justify-self:stretch;justify-content:space-between}
-       :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols) > .btn{
-        grid-column:1;grid-row:2;justify-self:stretch;width:100%;padding-inline:12px;
-       }
-       :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols):not(:has(.editor-delete:not([hidden]))) > .btn{grid-row:1}
-      }
+      .editor-preparation-caption{font-size:var(--nic-hint-font-size,12px);font-weight:650;line-height:1.2}
+      .editor-footer-symbols:has(> .editor-delete[hidden]){display:none!important}
       @media(max-width:360px){.heating-tabs .tab{font-size:13px;padding-inline:1px}}
       @media(max-width:700px){
        .heating-row,.heating-row:has(> .heating-controls:nth-child(2)){grid-template-columns:minmax(0,1fr);gap:8px}
@@ -10185,9 +10187,9 @@ ${form.elements.fromName.value}`;
       .foot-actions .editor-delete{margin-inline-end:auto}
       .foot-actions .editor-delete[hidden]{display:none}
       #einheiten .record-edit-cell{text-align:right;width:36px;padding-inline:0;vertical-align:middle}
-      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)){transition:filter .14s ease,box-shadow .14s ease,transform .12s ease}
-      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.wizard-step)):not(:where(.open-object,.settings-logo-remove,.letter-logo-remove,#closePreview,.letter-preview-dialog .entry-heading > button)):enabled:hover{filter:brightness(.94);box-shadow:0 5px 12px rgba(15,23,42,.16)}
-      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)):enabled:active{transform:translateY(2px);filter:brightness(.88);box-shadow:0 1px 2px rgba(15,23,42,.16)}
+      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)){transition:filter .14s ease,box-shadow .14s ease,transform .12s ease}
+      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.wizard-step)):not(:where(.open-object,.settings-logo-remove,.letter-logo-remove,#closePreview,.letter-preview-dialog .entry-heading > button)):enabled:hover{filter:brightness(.94);box-shadow:0 5px 12px rgba(15,23,42,.16)}
+      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)):enabled:active{transform:translateY(2px);filter:brightness(.88);box-shadow:0 1px 2px rgba(15,23,42,.16)}
       :where(button,select,input,textarea,a,summary,[tabindex]):focus-visible{outline:2px solid var(--nic-green);outline-offset:2px}
       :is(.tab,.contact-edit,.settlement-exit-button,.back-step,.add-rent-period):is(:hover,:focus-visible){color:var(--nic-green)}
       .btn:not(.primary,.settlement-highlight):enabled:hover{background-color:var(--nic-settlement-surface)}
@@ -12338,9 +12340,6 @@ ${form.elements.fromName.value}`;
        width:44px;height:44px;min-width:44px;min-height:44px;padding:0;
       }
       :is(#objectDetailPanel,#unitEntryCard) .editor-delete[hidden]{display:none!important}
-      :is(#objectDetailPanel,#unitEntryCard) .editor-preparation-button{
-       box-sizing:border-box;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;
-      }
       :is(#objectDetailPanel,#unitEntryCard) .editor-footer-symbols svg{
        width:22px;height:22px;flex:none;stroke-width:1.8;
       }
@@ -12371,30 +12370,9 @@ ${form.elements.fromName.value}`;
        #unitEntryBody > .form-grid > .field.full{grid-column:auto}
        #unitEntryBody > .form-grid > .field:has(#unitName){grid-column:1/-1}
        :is(#objectEntryBody,#unitEntryBody) > .form-grid > .field{min-width:0}
-       :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols){
-        display:grid;grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr);
-        gap:8px;align-items:center;margin-top:18px;padding-top:12px;border-top:1px solid var(--nic-border);
-       }
-       :is(#objectDetailPanel,#unitEntryCard) .editor-footer-symbols{display:contents}
-       :is(#objectDetailPanel,#unitEntryCard) .editor-footer-symbols:has(> .editor-delete[hidden]){display:none}
-       :is(#objectDetailPanel,#unitEntryCard) .editor-footer-symbols > .editor-delete{
-        grid-column:1;grid-row:1;justify-self:start;margin:0;
-       }
-       :is(#objectDetailPanel,#unitEntryCard) .editor-preparation-actions{grid-column:2;grid-row:1;justify-self:center;gap:6px;margin:0}
-       :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols) > .btn{
-        grid-column:3;grid-row:1;justify-self:end;box-sizing:border-box;
-        width:var(--nic-header-action-width,204px);min-width:0;max-width:100%;
-        height:var(--nic-header-action-height,46px);min-height:var(--nic-header-action-height,46px);
-        padding:8px 6px;font-size:var(--nic-header-action-font,var(--nic-subtext-font-size,14px));
-        white-space:nowrap;line-height:1.2;
-       }
       }
       @media (max-width:670px) and (orientation:landscape){
        #objectEntryBody > .form-grid,#unitEntryBody > .form-grid{grid-template-columns:minmax(0,1fr)}
-       :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols){grid-template-columns:44px minmax(0,1fr) 44px}
-       :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols) > .btn{
-        grid-column:1/-1;grid-row:2;max-width:100%;justify-self:end;
-       }
       }
       /* Keep the editor above the lists, including on narrow screens. */
       #objekte > .object-entry-grid,#einheiten > .grid.two{
@@ -12468,6 +12446,61 @@ ${form.elements.fromName.value}`;
       :is(#objectEntryBody,#unitEntryBody) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){
        box-sizing:border-box;min-width:0;background-color:#fff;
       }
+      :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading){
+       display:flex;align-items:center;gap:10px;
+      }
+      :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading) > div:first-child{flex:1;min-width:0}
+      :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading) > .entry-toggle{flex:none;min-width:36px}
+      :is(#objectDetailPanel,#unitEntryCard) .editor-preparation-actions svg{
+       width:22px;height:22px;flex:none;
+      }
+      :is(#objectDetailPanel,#unitEntryCard) .editor-preparation-actions{gap:8px}
+      :is(#objectDetailPanel,#unitEntryCard) .editor-preparation-button{
+       box-sizing:border-box;color:var(--nic-green);
+      }
+      :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols){
+       display:flex;align-items:center;justify-content:space-between;gap:8px;
+       margin-top:18px;padding-top:12px;border-top:1px solid var(--nic-border);
+      }
+      .editor-footer-symbols{display:flex;align-items:center;justify-content:flex-start}
+      .editor-footer-symbols > .editor-delete{margin:0}
+      :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols) > .btn{
+       box-sizing:border-box;margin-inline-start:auto;width:var(--nic-header-action-width,204px);
+       max-width:100%;height:var(--nic-header-action-height,46px);
+       min-height:var(--nic-header-action-height,46px);padding:8px 6px;
+       font-size:var(--nic-header-action-font,var(--nic-subtext-font-size,14px));white-space:nowrap;
+      }
+      @media(max-width:700px) and (orientation:portrait){
+       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading){gap:4px}
+       :is(#objectDetailPanel,#unitEntryCard) .editor-preparation-actions{gap:0}
+       .editor-preparation-button{width:44px;height:44px;padding:0}
+       .editor-preparation-caption{display:none}
+       :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols){
+        display:grid;grid-template-columns:minmax(0,1fr);gap:8px;
+       }
+       :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols) > .btn{
+        grid-row:2;justify-self:stretch;width:100%;margin:0;
+       }
+       :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols):not(:has(.editor-delete:not([hidden]))) > .btn{grid-row:1}
+      }
+      @media(max-width:370px) and (orientation:portrait){
+       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])){
+        display:grid;grid-template-columns:minmax(0,1fr) auto;
+       }
+       :is(#objectDetailPanel,#unitEntryCard) .editor-preparation-actions{
+        grid-column:1/-1;grid-row:2;justify-self:end;
+       }
+       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading) > .entry-toggle{grid-column:2;grid-row:1}
+      }
+      @media(max-width:670px) and (orientation:landscape){
+       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])){
+        display:grid;grid-template-columns:minmax(0,1fr) auto;
+       }
+       :is(#objectDetailPanel,#unitEntryCard) .editor-preparation-actions{
+        grid-column:1/-1;grid-row:2;justify-self:end;
+       }
+       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading) > .entry-toggle{grid-column:2;grid-row:1}
+      }
       .master-selection{
        display:grid;grid-template-columns:minmax(145px,auto) minmax(0,1fr);
        align-items:center;gap:12px;margin:0 0 16px;position:relative;z-index:3;
@@ -12515,10 +12548,12 @@ ${form.elements.fromName.value}`;
       .master-picker-list[hidden]{display:none!important}
       .master-picker-list > li{padding:9px 12px;overflow-wrap:anywhere;line-height:1.35}
       .master-picker-list > [role=option]{cursor:pointer}
-      .master-picker-list > [role=option]:hover,.master-picker-list > .is-active{
-       background:transparent;text-decoration:underline;text-underline-offset:3px;
+      .master-picker-list > [role=option],.master-picker-list > [role=option]:is(:hover,.is-active,[aria-selected=true]){
+       background:transparent;color:inherit;font-weight:inherit;text-decoration:none;box-shadow:none;
       }
-      .master-picker-list > [aria-selected=true]{font-weight:650}
+      .master-picker[data-keyboard-navigation] .master-picker-list > .is-active{
+       outline:1px dotted currentColor;outline-offset:-3px;
+      }
       .master-picker-empty{color:var(--nic-muted,#526172)}
       .object-overview-group{border:0;background:transparent;overflow:visible}
       #objectOverview{padding:0;border:0;background:transparent;box-shadow:none}
@@ -12529,8 +12564,10 @@ ${form.elements.fromName.value}`;
        background:transparent;color:var(--nic-ink);font:inherit;text-align:start;cursor:pointer;
       }
       .master-list-button > span:first-child{min-width:0;overflow-wrap:anywhere}
-      .master-list-button:hover,.master-list-button:focus-visible{background:transparent}
-      .master-list-button:hover > span:first-child{text-decoration:underline;text-underline-offset:3px}
+      .master-list-button,.master-list-button:is(:hover,:active,:focus-visible){
+       background:transparent;box-shadow:none;filter:none;transform:none;text-decoration:none;
+      }
+      .master-list-button > span:first-child,.master-list-button:hover > span:first-child{text-decoration:none}
       .master-list-button > svg{width:22px;height:22px;flex:none;color:var(--nic-green)}
       .unit-building-group{border:0;border-radius:0;background:transparent}
       .unit-building-group > summary,.unit-building-group > summary:hover,.unit-building-group[open] > summary{

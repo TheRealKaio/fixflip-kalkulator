@@ -35,13 +35,22 @@ const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content=
   const unitSelection=page.locator('#einheiten > .master-selection:not(.unit-object-field)');
   const unitObjectSelection=page.locator('#einheiten > .unit-object-field');
   const picker=(panel,name)=>panel.getByRole('combobox',{name,exact:true});
+  const checkPlainOption=async option=>{
+   await option.hover();
+   const style=await option.evaluate(el=>{const s=getComputedStyle(el);return [s.textDecorationLine,s.backgroundColor,s.boxShadow,s.fontWeight];});
+   assert.deepEqual(style,['none','rgba(0, 0, 0, 0)','none','400']);
+  };
   await area('objekte');
   assert.equal(await page.locator('#objectEntryBody').isVisible(),false);
+  assert.equal(await objectPanel.locator('.split .editor-preparation-button:visible').count(),3,'Gespeichertes Objekt im geschlossenen Kopf');
   await page.locator('#closeObjectDetail').click();
   assert.equal(await page.locator('#propertyName').inputValue(),'WEG Alsterufer');
   const objectPicker=picker(objectSelection,'Objekt auswählen');
   await objectPicker.fill('Marmor');
   assert.equal(await objectSelection.getByRole('option').count(),1);
+  await checkPlainOption(objectSelection.getByRole('option',{name:'WEG Marmorweg'}));
+  await objectPicker.press('ArrowDown');
+  assert.equal(await objectSelection.locator('.is-active').evaluate(el=>getComputedStyle(el).outlineStyle),'dotted');
   await objectPicker.press('Enter');
   assert.equal(await page.locator('#propertyName').inputValue(),'WEG Marmorweg');
   await page.locator('#propertyName').fill('Marmorweg Entwurf');
@@ -84,8 +93,10 @@ const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content=
   assert.equal(await page.locator('#objectOverview').getByRole('button',{name:'WEG Neubau bearbeiten'}).count(),1);
   const checkNeutralList=async row=>{
    assert.equal(await row.locator('svg').count(),1,'Bearbeitungsstift vorhanden');
+   assert.equal(await row.getAttribute('title'),null,'Kein Browser-Hinweis');
    await row.hover();
-   assert.equal(await row.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+   const style=await row.evaluate(el=>{const s=getComputedStyle(el),t=getComputedStyle(el.firstElementChild);return [s.backgroundColor,s.boxShadow,s.filter,s.transform,t.textDecorationLine];});
+   assert.deepEqual(style,['rgba(0, 0, 0, 0)','none','none','none','none']);
   };
   await checkNeutralList(page.locator('#objectOverview').getByRole('button',{name:'WEG Neubau bearbeiten'}));
   await area('einheiten');
@@ -110,6 +121,7 @@ const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content=
   assert.equal(await unitGroup.locator('h3,thead').count(),0);
   const objectInUnit=unitObjectSelection.getByRole('combobox',{name:'Objekt auswählen'});
   await objectInUnit.fill('Alster');
+  await checkPlainOption(unitObjectSelection.getByRole('option',{name:'WEG Alsterufer'}));
   await unitObjectSelection.locator('.unit-object-menu').getByRole('option',{name:'WEG Alsterufer'}).click();
   assert.equal(await page.locator('#unitName').inputValue(),'Wohnung A');
   await page.locator('#addUnit').click();

@@ -115,39 +115,40 @@ let failWrite=false;
   await mobile.page.locator('#objectOverview').getByRole('button',{name:'Musterobjekt bearbeiten'}).click();
   const draftBefore=await mobile.page.evaluate(()=>localStorage.getItem('nic-settlement-draft-v1'));
   const footer=mobile.page.locator('#objectDetailPanel .foot-actions');
-  assert.equal(await footer.locator('.editor-preparation-button').count(),3);
+  assert.equal(await footer.locator('.editor-preparation-button').count(),0);
   assert.equal(await footer.locator('.editor-delete').isVisible(),true);
   const checkFooter=async (el,mobileLayout,label,stacked=false)=>{
    const boxes=await el.evaluate(footer=>{
-    const rect=node=>{const r=node.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width};};
-    return {footer:rect(footer),symbols:rect(footer.querySelector('.editor-footer-symbols')),
-     remove:rect(footer.querySelector('.editor-delete')),actions:rect(footer.querySelector('.editor-preparation-actions')),
-     save:rect(footer.querySelector(':scope > .btn')),
-     header:rect(footer.getRootNode().getElementById(footer.closest('article').id==='objectDetailPanel'?'addObject':'addUnit'))};
+    const rect=node=>{const r=node.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
+    const card=footer.closest('article'),heading=card.querySelector(':scope > :is(.split,.entry-heading)');
+    const actions=heading.querySelector('.editor-preparation-actions'),toggle=heading.querySelector('.entry-toggle');
+    const buttons=[...actions.querySelectorAll('button')].map(button=>({
+     button:rect(button),icon:rect(button.querySelector('svg')),caption:getComputedStyle(button.querySelector('span')).display
+    }));
+    const title=heading.firstElementChild;
+    return {footer:rect(footer),remove:rect(footer.querySelector('.editor-delete')),actions:rect(actions),
+     title:rect(title),titleOverflow:title.scrollWidth-title.clientWidth,
+     heading:rect(heading),toggle:rect(toggle),buttons,save:rect(footer.querySelector(':scope > .btn')),
+     header:rect(footer.getRootNode().getElementById(card.id==='objectDetailPanel'?'addObject':'addUnit'))};
    });
-   const {footer:f,symbols:s,remove:r,actions:a,save:b}=boxes;
-   assert(a.width>0,label+' symbols hidden '+JSON.stringify(boxes));
-   const sizes=await el.locator('.editor-footer-symbols button').evaluateAll(nodes=>nodes.map(b=>{
-    const r=b.getBoundingClientRect(),svg=b.querySelector('svg').getBoundingClientRect();
-    return [r.width,r.height,svg.width,svg.height];
-   }));
-   assert(sizes.every(([w,h,sw,sh])=>Math.abs(w-h)<1&&Math.abs(sw-sh)<1),label+' icon dimensions '+JSON.stringify(sizes));
-   assert(sizes.every(size=>size.every((value,i)=>Math.abs(value-sizes[0][i])<1)),label+' unequal icons '+JSON.stringify(sizes));
+   const {footer:f,remove:r,actions:a,save:b,heading:h,toggle:t,buttons}=boxes;
+   assert.equal(buttons.length,3,label+' action count');
+   assert(a.width>0&&a.left>=h.left-1&&a.right<=h.right+1,label+' actions inside header '+JSON.stringify(boxes));
+   assert(boxes.titleOverflow<=1,label+' title overflow '+JSON.stringify(boxes));
+   assert(a.right<=t.left+1||a.top>=t.bottom-1,label+' toggle overlap '+JSON.stringify(boxes));
+   for(const [i,item] of buttons.entries()){
+    assert(Math.abs(item.icon.width-22)<1&&Math.abs(item.icon.height-22)<1,label+' icon size '+JSON.stringify(item));
+    assert(item.button.width>=44&&item.button.height>=44,label+' touch target '+JSON.stringify(item));
+    assert.equal(item.caption==='none',mobileLayout,label+' caption visibility');
+    if(i)assert(item.button.left>=buttons[i-1].button.right-1,label+' action overlap '+JSON.stringify(boxes));
+   }
+   assert(Math.abs(r.left-f.left)<2,label+' delete left '+JSON.stringify(boxes));
    if(mobileLayout){
-    assert(s.width>0,label+' symbol row hidden '+JSON.stringify(boxes));
     assert(Math.abs(b.left-f.left)<2&&Math.abs(b.right-f.right)<2,label+' save width '+JSON.stringify(boxes));
-    assert(b.top>=s.bottom,label+' save row '+JSON.stringify(boxes));
-    assert(r.left<a.left,label+' mobile symbols '+JSON.stringify(boxes));
+    assert(b.top>=r.bottom,label+' save row '+JSON.stringify(boxes));
    }else{
-    assert(Math.abs((a.left+a.right)-(f.left+f.right))<4,label+' symbols center '+JSON.stringify(boxes));
-    assert(Math.abs(r.left-f.left)<2,label+' delete left '+JSON.stringify(boxes));
     assert(Math.abs(b.right-f.right)<2,label+' save right '+JSON.stringify(boxes));
     assert(Math.abs(b.width-boxes.header.width)<2,label+' save standard width '+JSON.stringify(boxes));
-    if(stacked)assert(b.top>=a.bottom,label+' save second row '+JSON.stringify(boxes));
-    else{
-     assert(b.left>=a.right-1,label+' overlap '+JSON.stringify(boxes));
-     assert(Math.abs((b.top+b.bottom)-(a.top+a.bottom))<4,label+' alignment '+JSON.stringify(boxes));
-    }
    }
   };
   const checkWideEditor=async(el,label)=>{
@@ -160,20 +161,21 @@ let failWrite=false;
    assert(Math.abs(state.form.width-state.fields[0].width)<2,label+' name field width '+JSON.stringify(state));
   };
   await checkFooter(footer,true,'object 390');
-  await footer.scrollIntoViewIfNeeded();await screenshot(mobile.page,'Objekt-Symbole.png');
-  await footer.getByRole('button',{name:'Kostenpositionen und Verteilerschlüssel für das Objekt'}).click();
+  await mobile.page.locator('#objectDetailPanel > .split').scrollIntoViewIfNeeded();await screenshot(mobile.page,'Objekt-Symbole.png');
+  await mobile.page.locator('#objectDetailPanel > .split').getByRole('button',{name:'Kostenpositionen und Verteilerschlüssel für das Objekt'}).click();
   assert.equal(await mobile.page.locator('#keyObjectSelect').inputValue(),'o');
   assert.equal(await mobile.page.locator('.allocation-mapping-group').first().evaluate(el=>el.open),true);
   await mobile.page.locator('.settings-close').click();
   await mobile.page.locator('.settlement-page-menu > summary').click();
   await mobile.page.locator('.settlement-page-menu [data-section-option="einheiten"]').click();
   const unitFooter=mobile.page.locator('#unitEntryCard .foot-actions');
-  assert.equal(await unitFooter.locator('.editor-preparation-button').count(),2);
-  const unitState=await unitFooter.evaluate(el=>({html:el.outerHTML,visible:[...el.querySelectorAll('button')].map(b=>[b.title,b.getClientRects().length])}));
-  assert.equal(await unitFooter.locator('.editor-preparation-button').first().isVisible(),true,JSON.stringify(unitState));
+  assert.equal(await mobile.page.locator('#unitEntryCard .entry-heading .editor-preparation-button').count(),3);
   await checkFooter(unitFooter,true,'unit 390');
-  await unitFooter.scrollIntoViewIfNeeded();await screenshot(mobile.page,'Einheit-Symbole.png');
-  await unitFooter.getByRole('button',{name:'Zählerverwaltung für die Einheit'}).click();
+  await mobile.page.locator('#unitEntryCard > .entry-heading').scrollIntoViewIfNeeded();await screenshot(mobile.page,'Einheit-Symbole.png');
+  await mobile.page.locator('#unitEntryCard .entry-heading').getByRole('button',{name:'Zählerverwaltung für die Einheit'}).click();
+  await mobile.page.locator('#unitEntryCard .entry-heading').getByRole('button',{name:'Kostenpositionen und Verteilerschlüssel für das zugehörige Objekt der Einheit'}).click();
+  assert.equal(await mobile.page.locator('#keyObjectSelect').inputValue(),'o');
+  await mobile.page.locator('.settings-close').click();
   assert.equal(await mobile.page.evaluate(()=>localStorage.getItem('nic-settlement-draft-v1')),draftBefore,'Preparation changed master data');
   async function navigateArea(name){
    const tab=mobile.page.locator('.tabs [data-page="'+name+'"]');
@@ -189,11 +191,11 @@ let failWrite=false;
    if(!await footer.isVisible())await mobile.page.locator('#objectOverview').getByRole('button',{name:'Musterobjekt bearbeiten'}).click();
    await checkFooter(footer,isMobile,'object '+width,stacked);
    if(!isMobile)await checkWideEditor(footer,'object '+width);
-   if(width===1440){await footer.scrollIntoViewIfNeeded();await screenshot(mobile.page,'Objekt-Desktop.png');}
+   if(width===1440){await mobile.page.locator('#objectDetailPanel > .split').scrollIntoViewIfNeeded();await screenshot(mobile.page,'Objekt-Desktop.png');}
    await navigateArea('einheiten');
    await checkFooter(unitFooter,isMobile,'unit '+width,stacked);
    if(!isMobile)await checkWideEditor(unitFooter,'unit '+width);
-   if(width===1440){await unitFooter.scrollIntoViewIfNeeded();await screenshot(mobile.page,'Einheit-Desktop.png');}
+   if(width===1440){await mobile.page.locator('#unitEntryCard > .entry-heading').scrollIntoViewIfNeeded();await screenshot(mobile.page,'Einheit-Desktop.png');}
   }
   const unitOverview=mobile.page.locator('.unit-building-group');
   assert.equal(await unitOverview.evaluate(el=>el.open),false,'Unit group starts collapsed');
@@ -217,10 +219,12 @@ let failWrite=false;
   assert.ok(await mobile.page.locator('#unitEntryCard').evaluate(el=>!!(el.compareDocumentPosition(el.parentElement.querySelector('.unit-overview-column'))&Node.DOCUMENT_POSITION_FOLLOWING)));
   await mobile.page.locator('#addObject').click();
   assert.equal(await footer.locator('.editor-footer-symbols').isVisible(),false);
+  assert.equal(await mobile.page.locator('#objectDetailPanel .editor-preparation-actions').isVisible(),false);
   assert.equal(await footer.locator('#saveProperty').isVisible(),true);
   await navigateArea('einheiten');
   await mobile.page.locator('#addUnit').click();
   assert.equal(await unitFooter.locator('.editor-footer-symbols').isVisible(),false);
+  assert.equal(await mobile.page.locator('#unitEntryCard .editor-preparation-actions').isVisible(),false);
   assert.equal(await unitFooter.locator('#saveUnit').isVisible(),true);
   assert.deepEqual(mobile.errors,[]);await mobile.page.close();
 

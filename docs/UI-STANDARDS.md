@@ -796,15 +796,19 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
   wiederhergestellt, eigene Einträge bleiben mit ihrer ID deaktiviert erhalten.
   Änderungen werden nach ausdrücklichem Speichern und bestätigter persönlicher
   Speicherung als gespeichert angezeigt.
-- Bei gespeicherten Objekten und Einheiten steht der Papierkorb links, die
-  technischen Symbole stehen mittig und der Speichern-Knopf rechts. Er nutzt
-  dieselbe Standardbreite und Höhe wie die obere Aktionsschaltfläche. Im mobilen
-  Hochformat steht der Papierkorb links und die weiteren Symbole rechts.
-  Der Speichern-Knopf steht darunter über die gesamte verfügbare Breite.
-  Objekt zeigt zusätzlich das Symbol „Kostenpositionen und Verteilerschlüssel“.
-  Es öffnet die Zuordnung für das ausgewählte Objekt. Heizen und Warmwasser
-  sowie Zählerverwaltung zeigen in Phase 1 einen Hinweis auf die spätere Funktion.
-  Ungespeicherte Datensätze zeigen diese Symbole noch nicht.
+- Bei gespeicherten Objekten und Einheiten stehen die technischen Symbole
+  rechts im blauen Kopf der geöffneten und geschlossenen Maske, links vom
+  Plus/Minus. Desktop, Tablet und Panorama zeigen darunter „Heizung &
+  Warmwasser“, „Zähler“ und „Kosten & Schlüssel“. Mobil im Hochformat
+  entfallen die sichtbaren Beschriftungen. Zugängliche Namen bleiben erhalten.
+  Bei sehr schmalen Geräten darf die Symbolgruppe rechts in eine zweite Zeile
+  des Kopfes wechseln. Die Symbole haben 22 × 22 px und mindestens 44 × 44 px
+  Bedienfläche. Ungespeicherte Datensätze zeigen die Symbolgruppe noch nicht.
+- „Kosten & Schlüssel“ öffnet die Zuordnung des Objekts, bei einer Einheit
+  die Zuordnung ihres Objekts. Heizen und Warmwasser sowie Zählerverwaltung
+  zeigen weiterhin den Hinweis auf die spätere Funktion.
+- Unten stehen Papierkorb links und Speichern rechts in Standardgröße.
+  Im mobilen Hochformat nutzt Speichern darunter die gesamte Breite.
 
 ## Objekt- und Einheitenerfassung
 
@@ -826,14 +830,16 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
   darunterliegenden Einheiten direkt über das grüne Plus/Minus. Die beiden
   zusätzlichen Überschriften „Einheitenübersicht“ entfallen. Einzelne Einheiten
   stehen als anklickbare Zeilen mit Trennlinie und Bearbeitungsstift ohne eigene
-  Karten. Objekt- und Einheitenlisten erhalten auch beim Überfahren oder
-  Auswählen keine farbige Hervorhebung. Bei größeren Beständen stehen Suche
-  und Filter über der Gruppierung bereit.
+  Karten. Objekt- und Einheitenlisten sowie die durchsuchbaren Auswahllisten
+  bleiben auch beim Überfahren und Auswählen ohne Unterstreichung, Farbwechsel,
+  Schatten oder sonstige Hervorhebung. Bei Tastaturbedienung bleibt der Fokus
+  sichtbar. Die Bearbeitungsstifte zeigen keinen zusätzlichen Browser-Hinweis.
+  Bei größeren Beständen stehen Suche und Filter über der Gruppierung bereit.
 - Ab 701 CSS-Pixeln sowie im Querformat nutzen Übersicht und Erfassung die
   verfügbare Breite.
 - Felder stehen mit Abstand in zwei gleich breiten Spalten. Die Zeile mit der
   Objektbezeichnung und dem Textlink nutzt die volle Breite. Bei sehr schmalem Querformat stehen
   die Felder untereinander und Speichern rechts in einer zweiten Zeile.
-- Lösch- und technische Symbole haben einheitlich 44 × 44 px Bedienfläche und
-  22 × 22 px Symbolgröße. Das mobile Hochformat behält seine Anordnung mit
-  vollbreitem Speichern unter den Symbolen.
+- Lösch- und technische Symbole haben mindestens 44 × 44 px Bedienfläche und
+  22 × 22 px Symbolgröße. Die technischen Symbole stehen im Kopf, der
+  Papierkorb bleibt unten.
