@@ -6569,7 +6569,7 @@ ${form.elements.fromName.value}`;
      const other={id:'meter-other',label:'Sonstiger Zähler',units:[],active:true};
      const order=['meter-electric','meter-gas','meter-cold-water','meter-hot-water','meter-heat','meter-allocator','meter-other'];
      const symbols={'meter-electric':['⚡','#d99c0b'],'meter-gas':['♨','#e59c1e'],'meter-cold-water':['💧','#167cb8'],'meter-hot-water':['♨','#dc5635'],'meter-heat':['≋','#dc5635'],'meter-allocator':['▥','#16834f'],'meter-other':['◴','#172033']};
-     const money=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:20});
+     const money=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
      const two=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
      const formatReading=value=>value!==''&&Number.isFinite(Number(value))?money.format(Number(value)):'';
      const allowedFor=meter=>{
@@ -6592,7 +6592,7 @@ ${form.elements.fromName.value}`;
      const title=element('h3','','Zähler erfassen');
      headingText.append(title,element('p','muted',context));
      const close=action('×',()=>{if(!busy)dialog.close();});close.className='contact-edit meter-close';close.setAttribute('aria-label','Schließen');
-     heading.append(headingText,close);
+     const headingIcon=element('span','meter-heading-icon');headingIcon.setAttribute('aria-hidden','true');headingIcon.innerHTML=objectScope?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 22V10l7-3v15M10 22V3l8-2v21M18 22V8l3 2v12M1 22h22M13 6v2m3-3v2m-3 3v2m3-3v2m-3 3v2m3-3v2M6 12v2m0 2v2"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m2 11 10-9 10 9M5 10v12h5v-8h4v8h5V10"/></svg>';heading.append(headingIcon,headingText,close);
      const body=element('div','meter-editor-body');
      dialog.append(heading,body);
      dialog.lang='de';dialog.setAttribute('aria-label',prefix+' verwalten');
@@ -6636,13 +6636,14 @@ ${form.elements.fromName.value}`;
       const choices=allowedFor(meter);
       const form=element('form','meter-form'),status=element('p','meter-status');status.setAttribute('role','status');
       body.replaceChildren(form);
-      const typeLabel=element('label','field');typeLabel.append(element('span','meter-field-label','Zählerart'),element('span','meter-required',' *'));
+      const typeLabel=element('label','field');const typeCaption=element('span','meter-field-label','Zählerart');typeCaption.append(element('span','meter-required',' *'));typeLabel.append(typeCaption);
       // Native select preserves keyboard navigation and device accessibility. Its options carry the same colored symbols as the list.
       const kind=element('select');kind.required=true;kind.append(new Option('Zählerart auswählen',''));
       for(const item of choices)kind.append(new Option((symbols[item.id]||symbols['meter-other'])[0]+'  '+item.label,item.id));
       kind.value=meter.kind;typeLabel.append(kind);form.append(typeLabel);
       const number=field(form,'Zählernummer','text',meter.number,true);
       const location=field(form,'Raum / Einbauort','text',meter.location,true);
+      const installed=field(form,'Einbaudatum (optional)','date',meter.installedInferred?'':meter.installed);
       const unitBox=element('div','meter-unit-choice');form.append(unitBox);
       let unitInput=null;
       function syncUnit(){
@@ -6669,10 +6670,15 @@ ${form.elements.fromName.value}`;
       const extra=element('details','meter-extra');
       const extraTitle=element('summary','','Weitere Angaben');extra.append(extraTitle);
       const extraFields=element('div','meter-extra-fields');extra.append(extraFields);form.append(extra);
-      const installed=field(extraFields,'Einbaudatum (optional)','date',meter.installed);
       const calibration=field(extraFields,'Eich- oder Austauschdatum','date',meter.calibration);
       const labelInput=field(extraFields,'Individuelle Bezeichnung','text',meter.label);
-      const note=field(extraFields,'Bemerkung','text',meter.note);
+      const noteLabel=element('label','field meter-note');
+      const noteTitle=element('span','meter-field-label','Kurznotiz (optional)');
+      const note=element('textarea');note.value=meter.note||'';note.maxLength=200;note.rows=2;note.placeholder='Hier kannst du eine kurze Notiz erfassen …';
+      const noteCount=element('span','meter-note-count');
+      const countNote=()=>{noteCount.textContent=note.value.length+' / 200';};
+      note.addEventListener('input',countNote);countNote();
+      noteLabel.append(noteTitle,note,noteCount);form.insertBefore(noteLabel,extra);
       const active=field(extraFields,'Aktiver Zähler','checkbox',meter.active!==false);
       const allocator=element('div','meter-extra-fields');extraFields.append(allocator);
       const radiator=field(allocator,'Heizkörper','text',meter.radiator);
@@ -6690,9 +6696,9 @@ ${form.elements.fromName.value}`;
        const year=end?.date?.slice(0,4);
        const annual=end?.date===year+'-12-31'&&(start?.date===year+'-01-01'||start?.date===(Number(year)-1)+'-12-31');
        consumption.classList.toggle('meter-consumption-warning',difference!==null&&difference<0);
-       consumption.textContent=difference===null?'Verbrauch wird aus zwei Ablesewerten ermittelt.':
-        difference<0?'Ablesewert ist rückläufig – bitte prüfen.':
-        (kind.value==='meter-allocator'?'Ablesedifferenz':annual?'Verbrauch '+year:'Verbrauch im Ablesezeitraum')+': '+two.format(difference)+' '+meter.unit;
+       consumption.replaceChildren();
+       if(difference===null||difference<0){consumption.textContent=difference===null?'Verbrauch wird aus zwei Ablesewerten ermittelt.':'Ablesewert ist rückläufig – bitte prüfen.';}
+       else{consumption.append(element('strong','meter-consumption-label',kind.value==='meter-allocator'?'Ablesedifferenz':annual?'Jahresverbrauch':'Verbrauch im Ablesezeitraum'),element('strong','meter-consumption-value',two.format(difference)+' '+meter.unit));}
       }
       function renderReadings(){
        history.replaceChildren();readingExtras.replaceChildren();
@@ -6754,13 +6760,14 @@ ${form.elements.fromName.value}`;
        meter.calibration=calibration.value;meter.note=note.value;meter.active=active.checked;
        const dates=meter.readings.map(r=>r.date).sort();
        meter.installed=installed.value||dates[0]||'';
+       meter.installedInferred=!installed.value;
        if(meter.kind==='meter-allocator'){
         meter.room=meter.location;meter.radiator=radiator.value;meter.rated=rated.checked;
         const raw=factor.value.trim().replace(',','.');
         meter.factor=raw;
        }
        const duplicate=currentMeters().some(item=>item.id!==meter.id&&canonical(item.number)===canonical(meter.number));
-       if(!selected||!meter.number||!meter.location||!meter.unit||duplicate||!meter.installed||
+       if(!selected||!meter.number||!meter.location||!meter.unit||duplicate||!meter.installed||(meter.note.length>200&&meter.note!==(original?.note||''))||
           new Set(dates).size!==dates.length||meter.readings.some(r=>!r.date||r.value===''||!Number.isFinite(Number(r.value))||Number(r.value)<0||r.date<meter.installed)||
           (meter.calibration&&meter.calibration<meter.installed)||
           (meter.kind==='meter-allocator'&&meter.factor&&(!Number.isFinite(Number(meter.factor))||Number(meter.factor)<=0))){
@@ -12386,6 +12393,17 @@ ${form.elements.fromName.value}`;
       .meter-form{display:grid;gap:14px;min-width:0}
       .meter-form .field{display:grid;gap:5px;min-width:0;margin:0}
       .meter-form .field>span{display:block}
+      .meter-form > .field:not(.meter-note){grid-template-columns:minmax(0,1fr) minmax(0,2fr);align-items:center;gap:12px}
+      .meter-form input[type=date]{text-align:right;font-variant-numeric:tabular-nums}
+      .meter-form input[type=date]::-webkit-datetime-edit{text-align:right}
+      .meter-form .meter-note{grid-template-columns:minmax(0,1fr);gap:5px;width:100%}
+      .meter-form .meter-note textarea{box-sizing:border-box;width:100%;min-width:0;max-width:100%;resize:vertical;min-height:64px;border:1px solid var(--nic-border);border-radius:8px;padding:10px;font:inherit;background:#fff;color:var(--nic-ink)}
+      .meter-note-count{text-align:right;color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px);font-variant-numeric:tabular-nums}
+      .meter-heading-icon{width:32px;height:32px;flex:none;color:var(--nic-green)}.meter-heading-icon svg{width:100%;height:100%}
+      .meter-editor-heading>div{flex:1;min-width:0}
+      .meter-consumption{display:flex;justify-content:space-between;align-items:center;gap:8px}.meter-consumption-value{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+      .meter-editor .meter-add-reading{color:var(--nic-green)}
+      @media(max-width:420px){.meter-form > .field:not(.meter-note){grid-template-columns:minmax(0,1fr);gap:5px}.meter-heading-icon{width:24px;height:24px}}
       .meter-form .meter-field-label{font-weight:650}
       .meter-form .meter-required{color:var(--nic-red);display:inline!important}
       .meter-form :is(input:not([type=checkbox]),select){width:100%;min-width:0;max-width:100%;height:var(--nic-field-height,44px);min-height:40px;padding:8px 10px;border:1px solid var(--nic-border);border-radius:8px;background:#fff;color:var(--nic-ink);font:inherit}
@@ -12393,12 +12411,12 @@ ${form.elements.fromName.value}`;
       .meter-editor :is(input,select,button):focus:not(:focus-visible){outline:none;box-shadow:none}
       .meter-editor .meter-unit-choice:empty{display:none}
       .meter-editor .meter-readings-title{border-top:1px solid var(--nic-border);padding-top:16px;margin:2px 0 0;font-size:var(--nic-h3-font-size,18px)}
-      .meter-history{border:1px solid var(--nic-border);border-radius:8px;overflow:hidden;padding-bottom:8px;min-width:0}
+      .meter-history{border:0;border-radius:0;overflow:hidden;padding-bottom:0;min-width:0}
       .meter-reading-row{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.2fr) 36px;gap:8px;align-items:center;padding:5px 8px;min-width:0}
-      .meter-reading-header{background:#f3f5f6;padding-block:9px;margin-bottom:4px;font-size:var(--nic-subtext-font-size,14px)}
+      .meter-reading-header{background:transparent;border-bottom:1px solid var(--nic-border);padding-block:9px;margin-bottom:4px;font-size:var(--nic-subtext-font-size,14px)}
       .meter-reading-value{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:stretch;min-width:0;border:1px solid var(--nic-border);border-radius:8px;overflow:hidden}
       .meter-reading-value input{border:0!important;border-radius:0!important;text-align:right;font-variant-numeric:tabular-nums;padding-inline:5px!important}
-      .meter-reading-unit{display:flex;align-items:center;justify-content:flex-end;max-width:7ch;overflow:hidden;padding:0 8px;background:#f0f2f3;border-inline-start:1px solid var(--nic-border);font-size:var(--nic-subtext-font-size,14px);white-space:nowrap}
+      .meter-reading-unit{display:flex;align-items:center;justify-content:flex-end;max-width:10ch;overflow:hidden;padding:0 10px 0 3px;background:transparent;border:0;font-size:var(--nic-subtext-font-size,14px);white-space:nowrap;pointer-events:none}
       .meter-editor .meter-reading-delete{width:36px;min-width:0;height:36px;min-height:0;padding:5px;margin:0;display:grid;place-items:center}
       .meter-editor .meter-reading-delete svg{width:18px;height:18px}
       .meter-editor .meter-add-reading{justify-self:start;margin:0;white-space:normal;text-align:left;max-width:100%}
