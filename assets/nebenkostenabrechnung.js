@@ -6147,7 +6147,10 @@ ${form.elements.fromName.value}`;
       button.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+path+'</svg>';
       button.addEventListener('click',()=>settlementNotice(label+' wird in einem späteren Schritt verfügbar.'));actions.append(button);
      }
-     footer.append(actions);
+     const remove=footer.querySelector('.editor-delete');
+     const symbols=heatingElementForEditor('div','editor-footer-symbols');
+     remove.before(symbols);
+     symbols.append(remove,actions);
     }
     function heatingElementForEditor(tag,cls){const element=document.createElement(tag);element.className=cls;return element;}
     const removeObject = editorDeleteButton(() => deleteObject(editingObjectId));
@@ -6155,7 +6158,7 @@ ${form.elements.fromName.value}`;
     addPreparationActions(byId('saveProperty'),'das Objekt');
     byId('saveProperty').closest('.foot-actions').before(byId('propertySaveStatus'));
 
-    const objectAllocationButton = action('Kostenpositionen und Verteilerschlüssel', () => {
+    const objectAllocationButton = action('', () => {
      const objectSelect = byId('keyObjectSelect');
      objectSelect.value = editingObjectId;
      loadObjectMappings();
@@ -6164,8 +6167,12 @@ ${form.elements.fromName.value}`;
      root.querySelector('.settings-menu [data-section-option="schluessel"]').click();
      objectSelect.focus();
     });
+    objectAllocationButton.className='contact-edit editor-preparation-button';
+    objectAllocationButton.title='Kostenpositionen und Verteilerschlüssel';
+    objectAllocationButton.setAttribute('aria-label','Kostenpositionen und Verteilerschlüssel für das Objekt');
+    objectAllocationButton.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h2m4 0h10M4 10h2m4 0h10M4 15h2m4 0h10M10 20h10"/></svg>';
     objectAllocationButton.hidden = true;
-    byId('saveProperty').closest('.foot-actions').before(objectAllocationButton);
+    byId('saveProperty').closest('.foot-actions').querySelector('.editor-preparation-actions').append(objectAllocationButton);
     function recordRemoveButton(name,callback){
      const button=action('',callback);button.innerHTML=deleteIcon;button.className='contact-delete';button.setAttribute('aria-label',name+' löschen');button.title=name+' löschen';return button;
     }
@@ -9933,11 +9940,29 @@ ${form.elements.fromName.value}`;
       .heating-new[hidden]{display:none!important}
       .heating-status{flex:1 0 100%;font-size:var(--nic-subtext-font-size,14px)}
       .heating-status:empty{display:none}
-      .editor-preparation-actions{display:flex;align-items:center;gap:2px;margin-inline-start:auto;flex:none}
+      .editor-preparation-actions{display:flex;align-items:center;gap:2px;flex:none}
       .editor-preparation-actions[hidden]{display:none!important}
       .editor-preparation-button{display:inline-flex;align-items:center;justify-content:center;width:36px;height:40px;padding:0;flex:none}
-      :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-preparation-actions){flex-wrap:nowrap;gap:6px;align-items:center}
-      :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-preparation-actions) > .btn{min-width:0;width:auto;white-space:normal;padding-inline:8px}
+      .editor-preparation-button[hidden]{display:none!important}
+      .editor-footer-symbols{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0}
+      .editor-footer-symbols:has(> .editor-delete[hidden]){display:none}
+      :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols){
+       display:grid;grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr);
+       gap:8px;align-items:center;
+      }
+      :is(#objectDetailPanel,#unitEntryCard) .editor-footer-symbols{grid-column:2;grid-row:1;justify-self:center}
+      :is(#objectDetailPanel,#unitEntryCard) .editor-footer-symbols > .editor-delete{margin-inline:0}
+      :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols) > .btn{
+       grid-column:3;grid-row:1;justify-self:end;min-width:0;max-width:100%;width:auto;white-space:normal;padding-inline:8px;
+      }
+      @media(max-width:700px) and (orientation:portrait){
+       :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols){grid-template-columns:minmax(0,1fr)}
+       :is(#objectDetailPanel,#unitEntryCard) .editor-footer-symbols{grid-column:1;grid-row:1;justify-self:stretch;justify-content:space-between}
+       :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols) > .btn{
+        grid-column:1;grid-row:2;justify-self:stretch;width:100%;padding-inline:12px;
+       }
+       :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols):not(:has(.editor-delete:not([hidden]))) > .btn{grid-row:1}
+      }
       @media(max-width:360px){.heating-tabs .tab{font-size:13px;padding-inline:1px}}
       @media(max-width:700px){
        .heating-row,.heating-row:has(> .heating-controls:nth-child(2)){grid-template-columns:minmax(0,1fr);gap:8px}

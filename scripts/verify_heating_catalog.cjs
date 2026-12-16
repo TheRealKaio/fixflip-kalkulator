@@ -115,24 +115,68 @@ let failWrite=false;
   await mobile.page.locator('#objectOverview').getByRole('button',{name:'Musterobjekt bearbeiten'}).click();
   const draftBefore=await mobile.page.evaluate(()=>localStorage.getItem('nic-settlement-draft-v1'));
   const footer=mobile.page.locator('#objectDetailPanel .foot-actions');
-  assert.equal(await footer.locator('.editor-preparation-button').count(),2);
+  assert.equal(await footer.locator('.editor-preparation-button').count(),3);
   assert.equal(await footer.locator('.editor-delete').isVisible(),true);
-  const sameLine=async el=>el.locator('button').evaluateAll(nodes=>{
-   const ys=nodes.filter(n=>n.getClientRects().length).map(n=>n.getBoundingClientRect().top);
-   return Math.max(...ys)-Math.min(...ys)<12;
-  });
-  assert(await sameLine(footer),'object footer wraps');
+  const checkFooter=async (el,mobileLayout,label)=>{
+   const boxes=await el.evaluate(footer=>{
+    const rect=node=>{const r=node.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width};};
+    return {footer:rect(footer),symbols:rect(footer.querySelector('.editor-footer-symbols')),
+     remove:rect(footer.querySelector('.editor-delete')),actions:rect(footer.querySelector('.editor-preparation-actions')),
+     save:rect(footer.querySelector(':scope > .btn'))};
+   });
+   const {footer:f,symbols:s,remove:r,actions:a,save:b}=boxes;
+   assert(s.width>0,label+' symbols hidden '+JSON.stringify(boxes));
+   if(mobileLayout){
+    assert(Math.abs(b.left-f.left)<2&&Math.abs(b.right-f.right)<2,label+' save width '+JSON.stringify(boxes));
+    assert(b.top>=s.bottom,label+' save row '+JSON.stringify(boxes));
+    assert(r.left<a.left,label+' mobile symbols '+JSON.stringify(boxes));
+   }else{
+    assert(Math.abs((s.left+s.right)-(f.left+f.right))<4,label+' symbols center '+JSON.stringify(boxes));
+    assert(Math.abs(b.right-f.right)<2,label+' save right '+JSON.stringify(boxes));
+    assert(b.left>=s.right-1,label+' overlap '+JSON.stringify(boxes));
+    assert(Math.abs((b.top+b.bottom)-(s.top+s.bottom))<4,label+' alignment '+JSON.stringify(boxes));
+   }
+  };
+  await checkFooter(footer,true,'object 390');
   await footer.scrollIntoViewIfNeeded();await screenshot(mobile.page,'Objekt-Symbole.png');
+  await footer.getByRole('button',{name:'Kostenpositionen und Verteilerschlüssel für das Objekt'}).click();
+  assert.equal(await mobile.page.locator('#keyObjectSelect').inputValue(),'o');
+  assert.equal(await mobile.page.locator('.allocation-mapping-group').first().evaluate(el=>el.open),true);
+  await mobile.page.locator('.settings-close').click();
   await mobile.page.locator('.settlement-page-menu > summary').click();
   await mobile.page.locator('.settlement-page-menu [data-section-option="einheiten"]').click();
   const unitFooter=mobile.page.locator('#unitEntryCard .foot-actions');
   assert.equal(await unitFooter.locator('.editor-preparation-button').count(),2);
   const unitState=await unitFooter.evaluate(el=>({html:el.outerHTML,visible:[...el.querySelectorAll('button')].map(b=>[b.title,b.getClientRects().length])}));
   assert.equal(await unitFooter.locator('.editor-preparation-button').first().isVisible(),true,JSON.stringify(unitState));
-  assert(await sameLine(unitFooter),'unit footer wraps');
+  await checkFooter(unitFooter,true,'unit 390');
   await unitFooter.scrollIntoViewIfNeeded();await screenshot(mobile.page,'Einheit-Symbole.png');
   await unitFooter.getByRole('button',{name:'Zählerverwaltung für die Einheit'}).click();
   assert.equal(await mobile.page.evaluate(()=>localStorage.getItem('nic-settlement-draft-v1')),draftBefore,'Preparation changed master data');
+  async function navigateArea(name){
+   const tab=mobile.page.locator('.tabs [data-page="'+name+'"]');
+   if(await tab.isVisible())await tab.click();
+   else{
+    await mobile.page.locator('.settlement-page-menu > summary').click();
+    await mobile.page.locator('.settlement-page-menu [data-section-option="'+name+'"]').click();
+   }
+  }
+  for(const [width,height,isMobile] of [[320,740,true],[700,900,true],[701,900,false],[768,1024,false],[1024,768,false],[1440,1000,false]]){
+   await mobile.page.setViewportSize({width,height});
+   await navigateArea('objekte');
+   if(!await footer.isVisible())await mobile.page.locator('#objectOverview').getByRole('button',{name:'Musterobjekt bearbeiten'}).click();
+   await checkFooter(footer,isMobile,'object '+width);
+   await navigateArea('einheiten');
+   await checkFooter(unitFooter,isMobile,'unit '+width);
+  }
+  await navigateArea('objekte');
+  await mobile.page.locator('#addObject').click();
+  assert.equal(await footer.locator('.editor-footer-symbols').isVisible(),false);
+  assert.equal(await footer.locator('#saveProperty').isVisible(),true);
+  await navigateArea('einheiten');
+  await mobile.page.locator('#addUnit').click();
+  assert.equal(await unitFooter.locator('.editor-footer-symbols').isVisible(),false);
+  assert.equal(await unitFooter.locator('#saveUnit').isVisible(),true);
   assert.deepEqual(mobile.errors,[]);await mobile.page.close();
 
   const auth=await setup({owner:'account-a'});
