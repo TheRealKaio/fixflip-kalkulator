@@ -13215,8 +13215,8 @@ ${form.elements.fromName.value}`;
        :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) h3{grid-column:1;grid-row:1;align-self:center;margin:0;hyphens:none;overflow-wrap:normal}
        :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) .muted{grid-column:1/-1;grid-row:2;margin:0;hyphens:none;overflow-wrap:normal}
        :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) > .editor-preparation-actions{grid-column:2;grid-row:1;align-self:center;gap:2px}
-       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) > .entry-toggle{grid-column:3;grid-row:1;align-self:center;margin-inline-start:4px;min-width:28px}
-       :is(#objectDetailPanel,#unitEntryCard) .editor-preparation-button{width:32px;height:40px}
+       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) > .entry-toggle{grid-column:3;grid-row:1;align-self:center;margin-inline-start:8px;min-width:36px}
+       :is(#objectDetailPanel,#unitEntryCard) .editor-preparation-button{width:44px;min-width:44px;height:44px;min-height:44px}
        #objectDetailPanel .object-name-row{grid-template-columns:minmax(0,1fr);gap:10px}
        #objectDetailPanel .object-name-row:has(.object-unit-link:not([hidden])){border-top:1px solid var(--nic-border);padding-top:8px}
        #objectDetailPanel .object-name-row > .field{grid-row:2}
@@ -13224,7 +13224,7 @@ ${form.elements.fromName.value}`;
        .object-unit-link{grid-row:1;justify-self:end;min-height:32px;font-size:var(--nic-subtext-font-size,14px);text-decoration:none}
        .object-unit-link::before{content:'+';font-size:20px;margin-inline-end:6px}
        .object-unit-link:hover{text-decoration:none}
-       @media(max-width:370px){:is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) h3{grid-column:1/-1;grid-row:1} :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) .muted{grid-row:2} :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) > .editor-preparation-actions{grid-row:3;grid-column:1/3;justify-self:end} :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) > .entry-toggle{grid-row:3;grid-column:3}}
+       @media(max-width:480px){:is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) h3{grid-column:1/-1;grid-row:1} :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) .muted{grid-row:2} :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) > .editor-preparation-actions{grid-row:3;grid-column:1/3;justify-self:end} :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) > .entry-toggle{grid-row:3;grid-column:3}}
        .unit-building-group > .table,.unit-building-group > .table tbody,.unit-building-group > .table tbody tr,
        .unit-building-group > .table tbody td{display:block;width:100%}
       }
