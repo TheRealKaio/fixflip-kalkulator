@@ -812,8 +812,8 @@ function nic_validate_settlement_meters(array $records,string $scope): void {
             $number=$meter['number']??null;
             $unit=$meter['unit']??null;
             if(!is_string($id)||!preg_match('/^[a-zA-Z0-9-]{1,64}$/D',$id)||isset($ids[$id])||
-                !is_string($kind)||(!isset($standardUnits[$kind])&&!preg_match('/^custom-[a-f0-9]{32}$/D',$kind))||
-                ($scope==='objects'&&$kind==='meter-allocator')||($scope==='units'&&$kind==='meter-gas')||
+                !is_string($kind)||(!isset($standardUnits[$kind])&&$kind!=='meter-other'&&!preg_match('/^custom-[a-f0-9]{32}$/D',$kind))||
+                ($scope==='objects'&&$kind==='meter-allocator')||
                 !$textValid($unit)||trim($unit)===''||(isset($standardUnits[$kind])&&!in_array($unit,$standardUnits[$kind],true))||
                 !$textValid($number)||trim($number)===''||!$textValid($meter['label']??null)||trim($meter['label'])===''||
                 !$textValid($meter['location']??null)||trim($meter['location'])===''||

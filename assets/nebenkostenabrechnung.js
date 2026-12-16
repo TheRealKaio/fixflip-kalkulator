@@ -6551,167 +6551,236 @@ ${form.elements.fromName.value}`;
      if(!permitSettlement(scope)||!permitSettlement('meters'))return;
      const store=privateSettlementStore;
      if(!store){settlementNotice('Melde dich an, um Zähler zu verwalten.');return;}
-     const records=()=>scope==='objects'?savedObjects:savedUnits;
-     const setRecords=next=>{if(scope==='objects')savedObjects=next;else savedUnits=next;};
-     const id=scope==='objects'?editingObjectId:editingUnitId;
+     const objectScope=scope==='objects';
+     const records=()=>objectScope?savedObjects:savedUnits;
+     const setRecords=next=>{if(objectScope)savedObjects=next;else savedUnits=next;};
+     const id=objectScope?editingObjectId:editingUnitId;
      const subject=records().find(record=>record.id===id);
      if(!subject)return;
-     const raw=settlementStorage.getItem(heatingCatalogKey);
      let catalog;
      try{
+      const raw=settlementStorage.getItem(heatingCatalogKey);
       catalog=raw?JSON.parse(raw):standardHeatingCatalog();
       if(!validateHeatingCatalog(catalog))throw Error();
-     }catch{
-      settlementNotice('Der Zählerarten-Katalog konnte nicht geladen werden.');return;
-     }
-     const meters=structuredClone(subject.meters||[]);
-     const dialog=heatingElementForEditor('dialog','card import-assignment-dialog');
-     dialog.innerHTML='<h3>Zähler</h3><p class="muted"></p><form><div class="form-grid"></div><p role="status"></p><div class="foot-actions"></div></form>';
-     dialog.lang='de';
-     dialog.setAttribute('aria-label','Zählerverwaltung');
-     dialog.querySelector('.muted').textContent=subject.fields?.propertyName||subject.name;
-     const form=dialog.querySelector('form'),grid=form.querySelector('.form-grid'),status=form.querySelector('[role=status]');
-     form.addEventListener('invalid',event=>{
-      const section=event.target.closest('details');
-      if(section)section.open=true;
-     },true);
-     function field(container,title,type,value,required=false){
-      const label=heatingElementForEditor('label','field');label.textContent=title;
-      const input=document.createElement(type==='select'?'select':'input');
-      if(type==='checkbox')input.checked=value;
-      else if(type!=='select'){input.type=type;input.value=value??'';}
-      input.required=required;
-      if(type==='text')input.maxLength=200;
-      if(type==='number'){input.min='0';input.step='any';}
-      if(type==='date'){input.min='1000-01-01';input.max='9999-12-31';}
-      label.append(input);container.append(label);return input;
-     }
-     function render(){
-      grid.replaceChildren();
-      for(const meter of meters){
-       const section=heatingElementForEditor('details','billing-group full');
-       section.open=!meter.number;
-       const summary=document.createElement('summary');summary.textContent=meter.label||'Neuer Zähler';
-       const fields=heatingElementForEditor('div','form-grid');
-       section.append(summary,fields);grid.append(section);
-       for(const [key,title,type,required] of [
-        ['label','Bezeichnung','text',true],['number','Zählernummer','text',true],
-        ['location','Einbauort','text',true],['installed','Einbaudatum','date',true],
-        ['calibration','Eich- oder Austauschdatum','date'],['note','Bemerkung','text'],['active','Aktiv','checkbox']
-       ]){
-        const input=field(fields,title,type,meter[key],required);
-        input.addEventListener('input',()=>{
-         meter[key]=type==='checkbox'?input.checked:input.value;
-         if(key==='label')summary.textContent=input.value||'Neuer Zähler';
-        });
-       }
-       const kind=field(fields,'Zählerart','select',null,true),unit=field(fields,'Maßeinheit','select',null,true);
-       const allowed=catalog.meters.filter(item=>item.id===meter.kind||
-        (item.active&&(scope==='objects'?item.id!=='meter-allocator':item.id!=='meter-gas')));
-       kind.add(new Option('Bitte auswählen',''));
-       for(const item of allowed)kind.add(new Option(item.label,item.id));
-       kind.value=meter.kind;
-       function syncUnit(){
-        const units=allowed.find(item=>item.id===meter.kind)?.units||[];
-        unit.replaceChildren(...[...new Set([...units,meter.unit].filter(Boolean))].map(value=>new Option(value,value)));
-        meter.unit=unit.value=meter.unit||units[0]||'';
-       }
-       syncUnit();
-       const allocator=heatingElementForEditor('div','form-grid full');fields.append(allocator);
-       allocator.hidden=meter.kind!=='meter-allocator';
-       for(const [key,title,type] of [['room','Raum','text'],['radiator','Heizkörper','text'],['factor','Bewertungsfaktor','number'],['rated','Werte bereits bewertet','checkbox']]){
-        const input=field(allocator,title,type,meter[key]);
-        input.addEventListener('input',()=>{meter[key]=type==='checkbox'?input.checked:input.value;});
-       }
-       kind.addEventListener('change',()=>{meter.kind=kind.value;meter.unit='';syncUnit();allocator.hidden=meter.kind!=='meter-allocator';});
-       unit.addEventListener('change',()=>{meter.unit=unit.value;});
-       const history=heatingElementForEditor('div','full');
-       fields.append(history);
-       function renderReadings(){
-        history.replaceChildren();
-        const title=document.createElement('h4');title.textContent='Ablesehistorie';history.append(title);
-        [...meter.readings].sort((a,b)=>a.date.localeCompare(b.date)).forEach(reading=>{
-         const row=heatingElementForEditor('div','form-grid');
-         const date=field(row,'Ablesedatum','date',reading.date,true);
-         const value=field(row,'Ablesewert','number',reading.value,true);
-         const method=field(row,'Ableseart','select',null,true);
-         for(const label of ['Vor Ort','Fernablesung','Selbstablesung'])method.add(new Option(label,label));
-         method.value=reading.method;
-         const note=field(row,'Bemerkung','text',reading.note);
-         const info=document.createElement('p');info.className='full';
-         function updateDifference(){
-          const previous=meter.readings.filter(item=>item.date&&item.date<reading.date)
-           .sort((a,b)=>b.date.localeCompare(a.date))[0];
-          const difference=meter.kind==='meter-allocator'?null:meterReadingDifference(previous,reading);
-          info.hidden=difference===null;
-          if(difference===null)return;
-          info.textContent=difference<0?'Ablesewert gegenüber dem vorherigen Stand gesunken.':
-           'Differenz seit '+previous.date+' · '+new Intl.NumberFormat('de-DE',{maximumFractionDigits:6}).format(difference)+' '+meter.unit;
-         }
-         for(const [key,input] of [['date',date],['value',value],['method',method],['note',note]]){
-          input.addEventListener('input',()=>{
-           reading[key]=input.value;
-           for(const item of history.children)item.dispatchEvent(new Event('meter-reading-updated'));
-          });
-         }
-         row.addEventListener('meter-reading-updated',updateDifference);
-         row.append(info);
-         if(!subject.meters?.find(item=>item.id===meter.id)?.readings.some(item=>item.date===reading.date)){
-          row.append(action('Neue Ablesung entfernen',()=>{
-           meter.readings=meter.readings.filter(item=>item!==reading);renderReadings();
-          }));
-         }
-         updateDifference();
-         history.append(row);
-        });
-        history.append(action('Ablesung hinzufügen',()=>{
-         meter.readings.push({date:'',value:'',method:'Vor Ort',note:''});renderReadings();
-         history.querySelector('div:last-of-type input')?.focus();
-        }));
-       }
-       renderReadings();
-       kind.addEventListener('change',renderReadings);
-       unit.addEventListener('change',renderReadings);
-       if(!subject.meters?.some(item=>item.id===meter.id)){
-        fields.append(action('Neuen Zähler entfernen',()=>{
-         meters.splice(meters.indexOf(meter),1);render();
-        }));
-       }
-      }
-     }
+     }catch{settlementNotice('Der Zählerarten-Katalog konnte nicht geladen werden.');return;}
+     const prefix=objectScope?'Objektzähler':'Einheitenzähler';
+     const context=objectScope?'Objekt · '+subject.fields.propertyName:
+      'Einheit · '+[subject.name,subject.floor].filter(Boolean).join(' · ');
+     const other={id:'meter-other',label:'Sonstiger Zähler',units:[],active:true};
+     const order=['meter-electric','meter-gas','meter-cold-water','meter-hot-water','meter-heat','meter-allocator','meter-other'];
+     const symbols={'meter-electric':['⚡','#d99c0b'],'meter-gas':['♨','#e59c1e'],'meter-cold-water':['💧','#167cb8'],'meter-hot-water':['♨','#dc5635'],'meter-heat':['≋','#dc5635'],'meter-allocator':['▥','#16834f'],'meter-other':['◴','#172033']};
+     const money=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:20});
+     const two=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
+     const formatReading=value=>value!==''&&Number.isFinite(Number(value))?money.format(Number(value)):'';
+     const allowedFor=meter=>{
+      const choices=[...catalog.meters,other].filter(item=>item.id===meter.kind||
+       (item.active&&(!objectScope||item.id!=='meter-allocator')));
+      if(meter.kind&&!choices.some(item=>item.id===meter.kind))
+       choices.push({id:meter.kind,label:meter.label||meter.kind,units:[meter.unit]});
+      return choices.sort((a,b)=>(order.indexOf(a.id)<0?99:order.indexOf(a.id))-(order.indexOf(b.id)<0?99:order.indexOf(b.id)));
+     };
+     const element=(tag,cls='',value='')=>{
+      const node=document.createElement(tag);node.className=cls;node.textContent=value;return node;
+     };
+     const iconFor=kind=>{
+      const [glyph,color]=symbols[kind]||symbols['meter-other'];
+      const node=element('span','meter-kind-icon',glyph);node.style.color=color;node.setAttribute('aria-hidden','true');return node;
+     };
+     const dialog=element('dialog','card import-assignment-dialog meter-editor');
+     const heading=element('header','meter-editor-heading');
+     const headingText=element('div');
+     const title=element('h3','','Zähler erfassen');
+     headingText.append(title,element('p','muted',context));
+     const close=action('×',()=>{if(!busy)dialog.close();});close.className='contact-edit meter-close';close.setAttribute('aria-label','Schließen');
+     heading.append(headingText,close);
+     const body=element('div','meter-editor-body');
+     dialog.append(heading,body);
+     dialog.lang='de';dialog.setAttribute('aria-label',prefix+' verwalten');
      let busy=false;
      dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
      dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-     const footer=form.querySelector('.foot-actions');
-     const submit=document.createElement('button');submit.type='submit';submit.className='btn settlement-highlight';submit.textContent='Speichern';
-     footer.append(action('Schließen',()=>{if(!busy)dialog.close();}),action('Zähler hinzufügen',()=>{
-      meters.push({id:modelId(),kind:'',unit:'',active:true,readings:[]});render();
-      grid.lastElementChild?.querySelector('input')?.focus();
-     }),submit);
-     form.addEventListener('submit',async event=>{
-      event.preventDefault();
-      if(busy||!permitSettlement(scope)||!permitSettlement('meters')||privateSettlementStore!==store||
-       !records().some(record=>record.id===id))return;
-      const numbers=meters.map(meter=>canonical(meter.number));
-      if(numbers.some(number=>!number)||new Set(numbers).size!==numbers.length||
-       meters.some(meter=>!meter.label.trim()||!meter.location.trim()||!meter.unit||
-        new Set(meter.readings.map(reading=>reading.date)).size!==meter.readings.length||
-        (meter.calibration&&meter.calibration<meter.installed)||
-        (meter.factor&&Number(meter.factor)<=0)||
-        meter.readings.some(reading=>reading.date<meter.installed))){
-       status.textContent='Bitte Zählerstammdaten und Ablesungen prüfen. Eich- und Ablesedaten müssen ab dem Einbaudatum liegen. Je Zähler ist eine Ablesung pro Datum möglich. Ein Bewertungsfaktor muss größer als null sein.';return;
+     function field(container,labelText,type,value,required=false){
+      const label=element('label','field');
+      const caption=element('span','meter-field-label',labelText);
+      if(required)caption.append(element('span','meter-required',' *'));
+      const input=element('input');input.type=type;
+      if(type==='checkbox')input.checked=!!value;else input.value=value??'';
+      if(type==='text')input.maxLength=200;
+      if(type==='date'){input.min='1000-01-01';input.max='9999-12-31';}
+      input.required=required;label.append(caption,input);container.append(label);return input;
+     }
+     function currentMeters(){return records().find(record=>record.id===id)?.meters||[];}
+     function makeFooter(form,back){
+      const footer=element('div','foot-actions meter-editor-footer');
+      const cancel=action('Abbrechen',back);
+      const submit=element('button','btn primary meter-save','Speichern');submit.type='submit';
+      footer.append(cancel,submit);form.append(footer);return footer;
+     }
+     function showList(){
+      title.textContent=prefix;dialog.setAttribute('aria-label',prefix);
+      body.replaceChildren();
+      for(const meter of currentMeters()){
+       const button=action('',()=>showForm(meter));button.className='meter-list-row';
+       const text=element('span','meter-list-text');
+       text.append(element('strong','',meter.label),element('small','muted',[meter.number,meter.location].filter(Boolean).join(' · ')));
+       const last=[...(meter.readings||[])].sort((a,b)=>b.date.localeCompare(a.date))[0];
+       button.append(iconFor(meter.kind),text,element('span','meter-list-value',last?formatReading(last.value)+' '+meter.unit:''),element('span','meter-list-edit','✎'));
+       body.append(button);
       }
-      const previous=records();
-      setRecords(previous.map(record=>record.id===id?{...record,meters:structuredClone(meters)}:record));
-      if(!saveDraft(status,'')){setRecords(previous);return;}
-      busy=true;form.inert=true;
-      try{
-       await confirmSettlementStorage(store,store.owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
-       dialog.close();
-      }catch(error){status.textContent=settlementErrorMessage(error);}
-      finally{busy=false;form.inert=false;}
-     });
-     render();root.append(dialog);dialog.showModal();
+      const add=action('+ Zähler hinzufügen',()=>showForm());add.className='btn primary meter-save meter-add';
+      body.append(add);
+     }
+     function showForm(original){
+      title.textContent=prefix+' erfassen';dialog.setAttribute('aria-label',title.textContent);
+      const meter=original?structuredClone(original):{id:modelId(),kind:'',label:'',number:'',location:'',unit:'',installed:'',active:true,readings:[]};
+      const choices=allowedFor(meter);
+      const form=element('form','meter-form'),status=element('p','meter-status');status.setAttribute('role','status');
+      body.replaceChildren(form);
+      const typeLabel=element('label','field');typeLabel.append(element('span','meter-field-label','Zählerart'),element('span','meter-required',' *'));
+      // Native select preserves keyboard navigation and device accessibility. Its options carry the same colored symbols as the list.
+      const kind=element('select');kind.required=true;kind.append(new Option('Zählerart auswählen',''));
+      for(const item of choices)kind.append(new Option((symbols[item.id]||symbols['meter-other'])[0]+'  '+item.label,item.id));
+      kind.value=meter.kind;typeLabel.append(kind);form.append(typeLabel);
+      const number=field(form,'Zählernummer','text',meter.number,true);
+      const location=field(form,'Raum / Einbauort','text',meter.location,true);
+      const unitBox=element('div','meter-unit-choice');form.append(unitBox);
+      let unitInput=null;
+      function syncUnit(){
+       const choice=choices.find(item=>item.id===kind.value),options=choice?.units||[];
+       unitBox.replaceChildren();unitInput=null;
+       if(kind.value==='meter-other'){
+        unitInput=field(unitBox,'Maßeinheit','text',meter.unit,true);
+        unitInput.maxLength=24;unitInput.placeholder='z. B. Liter';
+       }else if(options.length>1){
+        const label=element('label','field');label.append(element('span','meter-field-label','Maßeinheit'));
+        unitInput=element('select');for(const unit of options)unitInput.append(new Option(unit,unit));
+        if(!options.includes(meter.unit))meter.unit=options[0];
+        unitInput.value=meter.unit;label.append(unitInput);unitBox.append(label);
+       }else if(options.length===1){meter.unit=options[0];}
+       else if(!kind.value){meter.unit='';}
+       if(unitInput)unitInput.addEventListener('input',()=>{meter.unit=unitInput.value.trim();updateConsumption();});
+      }
+      const readingsTitle=element('h4','meter-readings-title','Ablesewerte');
+      const history=element('div','meter-history');
+      const consumption=element('div','meter-consumption');consumption.setAttribute('aria-live','polite');
+      const addReading=action('+ Weiteren Ablesewert hinzufügen',()=>{meter.readings.push({date:'',value:'',method:'Vor Ort',note:''});renderReadings();history.querySelector('.meter-reading-row:last-child input')?.focus();});
+      addReading.className='btn meter-add-reading';
+      form.append(readingsTitle,history,addReading,consumption);
+      const extra=element('details','meter-extra');
+      const extraTitle=element('summary','','Weitere Angaben');extra.append(extraTitle);
+      const extraFields=element('div','meter-extra-fields');extra.append(extraFields);form.append(extra);
+      const installed=field(extraFields,'Einbaudatum (optional)','date',meter.installed);
+      const calibration=field(extraFields,'Eich- oder Austauschdatum','date',meter.calibration);
+      const labelInput=field(extraFields,'Individuelle Bezeichnung','text',meter.label);
+      const note=field(extraFields,'Bemerkung','text',meter.note);
+      const active=field(extraFields,'Aktiver Zähler','checkbox',meter.active!==false);
+      const allocator=element('div','meter-extra-fields');extraFields.append(allocator);
+      const radiator=field(allocator,'Heizkörper','text',meter.radiator);
+      const factor=field(allocator,'Bewertungsfaktor','text',meter.factor);
+      factor.inputMode='decimal';
+      const rated=field(allocator,'Werte bereits bewertet','checkbox',meter.rated);
+      const readingExtras=element('div','meter-extra-fields');extraFields.append(readingExtras);
+      form.append(status);
+      makeFooter(form,()=>{if(!busy){if(currentMeters().length)showList();else dialog.close();}});
+      if(!meter.readings.length)meter.readings.push({date:'',value:'',method:'Vor Ort',note:''});
+      function updateConsumption(){
+       const completed=meter.readings.filter(r=>r.date&&r.value!==''&&Number.isFinite(Number(r.value))).sort((a,b)=>a.date.localeCompare(b.date));
+       const start=completed[0],end=completed[completed.length-1],difference=completed.length>1?meterReadingDifference(start,end):null;
+       for(const badge of history.querySelectorAll('.meter-reading-unit'))badge.textContent=meter.unit||'–';
+       const year=end?.date?.slice(0,4);
+       const annual=end?.date===year+'-12-31'&&(start?.date===year+'-01-01'||start?.date===(Number(year)-1)+'-12-31');
+       consumption.classList.toggle('meter-consumption-warning',difference!==null&&difference<0);
+       consumption.textContent=difference===null?'Verbrauch wird aus zwei Ablesewerten ermittelt.':
+        difference<0?'Ablesewert ist rückläufig – bitte prüfen.':
+        (kind.value==='meter-allocator'?'Ablesedifferenz':annual?'Verbrauch '+year:'Verbrauch im Ablesezeitraum')+': '+two.format(difference)+' '+meter.unit;
+      }
+      function renderReadings(){
+       history.replaceChildren();readingExtras.replaceChildren();
+       const header=element('div','meter-reading-row meter-reading-header');
+       header.append(element('strong','','Datum *'),element('strong','','Zählerstand *'),element('span'));history.append(header);
+       // Most recent reading first. Empty new rows stay at the bottom.
+       const ordered=[...meter.readings].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+       ordered.forEach((reading,index)=>{
+        const row=element('div','meter-reading-row');
+        const date=element('input');date.type='date';date.required=true;date.min='1000-01-01';date.max='9999-12-31';date.value=reading.date;date.setAttribute('aria-label','Datum der Ablesung '+(index+1));
+        const valueWrap=element('div','meter-reading-value');
+        const value=element('input');value.type='text';value.inputMode='decimal';value.required=true;value.value=formatReading(reading.value);value.setAttribute('aria-label','Zählerstand '+(index+1));
+        const unit=element('span','meter-reading-unit',meter.unit||'–');
+        valueWrap.append(value,unit);
+        const remove=action('',()=>{
+         if(original?.readings?.some(r=>r.date===reading.date)&&!window.confirm('Diese Ablesung wirklich löschen?'))return;
+         meter.readings=meter.readings.filter(r=>r!==reading);
+         if(!meter.readings.length)meter.readings.push({date:'',value:'',method:'Vor Ort',note:''});
+         renderReadings();
+        });remove.className='btn meter-reading-delete';remove.innerHTML=deleteIcon;remove.title='Ablesung löschen';remove.setAttribute('aria-label','Ablesung '+(index+1)+' löschen');
+        date.addEventListener('input',()=>{reading.date=date.value;updateConsumption();});
+        value.addEventListener('input',()=>{
+         const raw=value.value.trim();
+         const valid=/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/.test(raw);
+         const normalized=valid?Number(raw.replace(/\./g,'').replace(',','.')):NaN;
+         reading.value=raw&&Number.isFinite(normalized)&&normalized>=0?String(normalized):'';
+         value.setCustomValidity(raw&&!reading.value?'Bitte einen gültigen Zählerstand eingeben (z. B. 1.234,50).':'');
+         updateConsumption();
+        });
+        value.addEventListener('blur',()=>{if(reading.value!=='')value.value=formatReading(reading.value);});
+        row.append(date,valueWrap,remove);history.append(row);
+        // Existing reading details remain available without cluttering the main mask.
+        if(reading.note||reading.method!=='Vor Ort'){
+         const method=element('select');
+         for(const mode of ['Vor Ort','Fernablesung','Selbstablesung'])method.append(new Option(mode,mode));
+         method.value=reading.method||'Vor Ort';method.addEventListener('change',()=>{reading.method=method.value;});
+         const methodLabel=element('label','field');methodLabel.append(element('span','','Ableseart · '+(reading.date||'Neue Ablesung')),method);readingExtras.append(methodLabel);
+         const rn=field(readingExtras,'Ablesebemerkung','text',reading.note);rn.addEventListener('input',()=>{reading.note=rn.value;});
+        }
+       });
+       updateConsumption();
+      }
+      function syncKind(){
+       allocator.hidden=kind.value!=='meter-allocator';
+       syncUnit();updateConsumption();
+      }
+      kind.addEventListener('change',()=>{meter.kind=kind.value;meter.unit='';syncKind();});
+      syncKind();renderReadings();
+      form.addEventListener('invalid',event=>{const parent=event.target.closest('details');if(parent)parent.open=true;},true);
+      form.addEventListener('submit',async event=>{
+       event.preventDefault();
+       if(busy||!permitSettlement(scope)||!permitSettlement('meters')||privateSettlementStore!==store||
+          !records().some(record=>record.id===id))return;
+       meter.kind=kind.value;meter.number=number.value.trim();meter.location=location.value.trim();
+       if(unitInput)meter.unit=unitInput.value.trim();
+       const selected=choices.find(item=>item.id===meter.kind);
+       meter.label=labelInput.value.trim()||selected?.label||'Zähler';
+       if(original&&original.kind!==meter.kind&&meter.label===original.label)meter.label=selected?.label||meter.label;
+       meter.calibration=calibration.value;meter.note=note.value;meter.active=active.checked;
+       const dates=meter.readings.map(r=>r.date).sort();
+       meter.installed=installed.value||dates[0]||'';
+       if(meter.kind==='meter-allocator'){
+        meter.room=meter.location;meter.radiator=radiator.value;meter.rated=rated.checked;
+        const raw=factor.value.trim().replace(',','.');
+        meter.factor=raw;
+       }
+       const duplicate=currentMeters().some(item=>item.id!==meter.id&&canonical(item.number)===canonical(meter.number));
+       if(!selected||!meter.number||!meter.location||!meter.unit||duplicate||!meter.installed||
+          new Set(dates).size!==dates.length||meter.readings.some(r=>!r.date||r.value===''||!Number.isFinite(Number(r.value))||Number(r.value)<0||r.date<meter.installed)||
+          (meter.calibration&&meter.calibration<meter.installed)||
+          (meter.kind==='meter-allocator'&&meter.factor&&(!Number.isFinite(Number(meter.factor))||Number(meter.factor)<=0))){
+        status.textContent=duplicate?'Diese Zählernummer ist bereits vorhanden.':'Bitte Zählerart, Zählernummer, Einbauort und Ablesewerte prüfen. Je Datum ist nur eine Ablesung möglich.';return;
+       }
+       const previous=records();
+       const nextMeters=currentMeters().map(item=>item.id===meter.id?structuredClone(meter):item);
+       if(!original)nextMeters.push(structuredClone(meter));
+       setRecords(previous.map(record=>record.id===id?{...record,meters:nextMeters}:record));
+       if(!saveDraft(status,'')){setRecords(previous);return;}
+       busy=true;form.inert=true;close.disabled=true;
+       try{
+        await confirmSettlementStorage(store,store.owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
+        dialog.close();
+       }catch(error){status.textContent=settlementErrorMessage(error);}
+       finally{busy=false;form.inert=false;close.disabled=false;}
+      });
+     }
+     if(currentMeters().length)showList();else showForm();
+     root.append(dialog);dialog.showModal();
     }
     function preparationButton(label,caption,path,context){
      const button=document.createElement('button');button.type='button';button.className='contact-edit editor-preparation-button';
@@ -12308,6 +12377,49 @@ ${form.elements.fromName.value}`;
        .settlement-mail-dialog .btn{width:100%;justify-content:center}
       }
       .import-assignment-dialog::backdrop{background:rgba(15,23,42,.35)}
+      .meter-editor.import-assignment-dialog{width:min(560px,calc(100% - 24px));padding:0;border-radius:12px;box-shadow:0 12px 36px #17203330}
+      .meter-editor,.meter-editor *{box-sizing:border-box}
+      .meter-editor-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px;border-bottom:1px solid var(--nic-border)}
+      .meter-editor-heading h3,.meter-editor-heading p{margin:0}.meter-editor-heading p{margin-top:5px}
+      .meter-editor .meter-close{font-size:26px;font-weight:400;line-height:1;padding:2px 6px;min-width:32px;text-align:center}
+      .meter-editor-body{padding:20px;min-width:0}
+      .meter-form{display:grid;gap:14px;min-width:0}
+      .meter-form .field{display:grid;gap:5px;min-width:0;margin:0}
+      .meter-form .field>span{display:block}
+      .meter-form .meter-field-label{font-weight:650}
+      .meter-form .meter-required{color:var(--nic-red);display:inline!important}
+      .meter-form :is(input:not([type=checkbox]),select){width:100%;min-width:0;max-width:100%;height:var(--nic-field-height,44px);min-height:40px;padding:8px 10px;border:1px solid var(--nic-border);border-radius:8px;background:#fff;color:var(--nic-ink);font:inherit}
+      .meter-form input[type=checkbox]{width:14px;height:14px;accent-color:var(--nic-green)}
+      .meter-editor :is(input,select,button):focus:not(:focus-visible){outline:none;box-shadow:none}
+      .meter-editor .meter-unit-choice:empty{display:none}
+      .meter-editor .meter-readings-title{border-top:1px solid var(--nic-border);padding-top:16px;margin:2px 0 0;font-size:var(--nic-h3-font-size,18px)}
+      .meter-history{border:1px solid var(--nic-border);border-radius:8px;overflow:hidden;padding-bottom:8px;min-width:0}
+      .meter-reading-row{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.2fr) 36px;gap:8px;align-items:center;padding:5px 8px;min-width:0}
+      .meter-reading-header{background:#f3f5f6;padding-block:9px;margin-bottom:4px;font-size:var(--nic-subtext-font-size,14px)}
+      .meter-reading-value{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:stretch;min-width:0;border:1px solid var(--nic-border);border-radius:8px;overflow:hidden}
+      .meter-reading-value input{border:0!important;border-radius:0!important;text-align:right;font-variant-numeric:tabular-nums;padding-inline:5px!important}
+      .meter-reading-unit{display:flex;align-items:center;justify-content:flex-end;max-width:7ch;overflow:hidden;padding:0 8px;background:#f0f2f3;border-inline-start:1px solid var(--nic-border);font-size:var(--nic-subtext-font-size,14px);white-space:nowrap}
+      .meter-editor .meter-reading-delete{width:36px;min-width:0;height:36px;min-height:0;padding:5px;margin:0;display:grid;place-items:center}
+      .meter-editor .meter-reading-delete svg{width:18px;height:18px}
+      .meter-editor .meter-add-reading{justify-self:start;margin:0;white-space:normal;text-align:left;max-width:100%}
+      .meter-consumption{padding:10px 12px;background:var(--nic-mint);color:var(--nic-green);font-weight:650;border-radius:8px;overflow-wrap:anywhere}
+      .meter-consumption-warning{background:#fff1df;color:#8a4809}
+      .meter-extra{font-size:var(--nic-subtext-font-size,14px)}
+      .meter-extra summary{cursor:pointer;color:var(--nic-muted);font-weight:500}
+      .meter-extra-fields{display:grid;gap:10px;padding-top:8px;min-width:0}
+      .meter-editor [hidden]{display:none!important}
+      .meter-editor .meter-status{margin:0;overflow-wrap:anywhere}.meter-editor .meter-status:empty{display:none}
+      .meter-editor .meter-editor-footer{display:flex;flex-flow:row nowrap;justify-content:flex-end;gap:8px;border-top:1px solid var(--nic-border);margin:4px -20px -20px;padding:16px 20px}
+      .meter-editor .meter-editor-footer>.btn{width:auto;min-width:0;flex:0 1 auto;white-space:nowrap;hyphens:none;margin:0;text-align:center;padding-inline:16px}
+      .meter-editor .meter-save{background:var(--nic-green);color:#fff;border-color:var(--nic-green);font-weight:650}
+      .meter-editor .meter-list-row{display:flex;align-items:center;gap:10px;min-width:0;width:100%;border:0;border-bottom:1px solid var(--nic-border);background:#fff;text-align:left;padding:12px 0;color:var(--nic-ink)}
+      .meter-kind-icon{font-size:22px;flex:none;min-width:26px;text-align:center}
+      .meter-list-text{display:grid;gap:3px;flex:1;min-width:0;overflow-wrap:anywhere}
+      .meter-list-value{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:var(--nic-subtext-font-size,14px)}
+      .meter-list-edit{flex:none;color:var(--nic-muted)}
+      .meter-editor .meter-add{margin-top:16px;white-space:normal}
+      @media(max-width:420px){.meter-editor-heading,.meter-editor-body{padding:14px}.meter-editor .meter-editor-footer{margin:4px -14px -14px;padding:12px 14px}.meter-reading-row{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) 29px;gap:4px;padding-inline:4px}.meter-editor .meter-reading-delete{width:29px;height:32px}.meter-form .meter-reading-row input{font-size:12px;padding-inline:3px}.meter-reading-unit{font-size:12px;padding-inline:4px}.meter-list-value{white-space:normal;max-width:30%}}
+
       .import-assignment-group{border-top:1px solid var(--nic-border);padding:16px 0;display:grid;gap:20px}
       .import-assignment-group [hidden]{display:none!important}
       #abrechnung .archive-review-pending:not([open]) > summary > span::after{content:' · Prüfen';color:#b42318}
