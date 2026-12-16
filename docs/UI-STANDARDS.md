@@ -767,7 +767,7 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - Wirtschaftsplan im Import: Jede Kostenposition erhält einen Ja- oder Nein-Vorschlag. Prüfhinweise ändern die Summen nicht. Unklare Leistungen starten mit Nein, bedingt umlagefähige mit Ja. Rechtsgrundlagen sind aufklappbar.
 - „Noch zu prüfen“ reagiert auf die Maus nur mit einer kräftigeren Unterstreichung. Kein Button-Schatten, Helligkeitsfilter oder Versatz beim Drücken. Tastaturfokus sichtbar lassen.
 - Seiten & Meta → Mieterabrechnung → Umlagefähigkeit Hausgeld verwendet den gemeinsamen Seiteneditor. Die Informationsansicht bleibt unter der Bereichsnavigation. „Zurück“ oben rechts stellt den Ausgangszustand wieder her. Porträt nutzt eine volle Spalte mit deutscher Silbentrennung.
-- Einheiten ab 851 px: Übersicht um 20 px verbreitern und Erfassungsformular entsprechend verkleinern. Einspaltige Ansicht unverändert. In PDF-Standardschriften CO2 statt der nicht unterstützten tiefgestellten Ziffer ausgeben.
+- In PDF-Standardschriften CO2 statt der nicht unterstützten tiefgestellten Ziffer ausgeben.
 
 ## Muster im Belegimport
 
@@ -796,11 +796,26 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
   wiederhergestellt, eigene Einträge bleiben mit ihrer ID deaktiviert erhalten.
   Änderungen werden nach ausdrücklichem Speichern und bestätigter persönlicher
   Speicherung als gespeichert angezeigt.
-- Bei gespeicherten Objekten und Einheiten stehen die Symbole auf Desktop und
-  Tablet mittig in der Fußzeile. Der Speichern-Knopf steht rechts. Im mobilen
+- Bei gespeicherten Objekten und Einheiten steht der Papierkorb links, die
+  technischen Symbole stehen mittig und der Speichern-Knopf rechts. Er nutzt
+  dieselbe Standardbreite und Höhe wie die obere Aktionsschaltfläche. Im mobilen
   Hochformat steht der Papierkorb links und die weiteren Symbole rechts.
   Der Speichern-Knopf steht darunter über die gesamte verfügbare Breite.
   Objekt zeigt zusätzlich das Symbol „Kostenpositionen und Verteilerschlüssel“.
   Es öffnet die Zuordnung für das ausgewählte Objekt. Heizen und Warmwasser
   sowie Zählerverwaltung zeigen in Phase 1 einen Hinweis auf die spätere Funktion.
   Ungespeicherte Datensätze zeigen diese Symbole noch nicht.
+
+## Objekt- und Einheitenerfassung: breite Ansicht
+
+- Ab 701 CSS-Pixeln sowie im Querformat stehen Übersicht und Erfassung untereinander
+  über die verfügbare Breite. Beim Öffnen der Erfassung klappt die gespeicherte
+  Übersicht ein, beim Schließen wieder aus. Die Objektauswahl der Einheiten bleibt
+  erreichbar. Die Übersicht kann während der Bearbeitung aufgeklappt werden.
+- Die Erfassung erhält eine hellblaue Überschrift und einen weißen Formularbereich.
+  Felder stehen mit Abstand in zwei gleich breiten Spalten, die Bezeichnung nutzt
+  die volle Breite. Bei sehr schmalem Querformat stehen die Felder untereinander
+  und Speichern rechts in einer zweiten Zeile.
+- Lösch- und technische Symbole haben einheitlich 44 × 44 px Bedienfläche und
+  22 × 22 px Symbolgröße. Das mobile Hochformat behält seine Anordnung mit
+  vollbreitem Speichern unter den Symbolen.

@@ -168,7 +168,7 @@ for (const area of areas) {
  assert.equal(await nativeUnitSelect.isVisible(), false);
  for (const width of [320,390]) {
   await page.setViewportSize({width,height:844});
-  const overview = await page.locator('.unit-overview-card').boundingBox();
+  const overview = await page.locator('.unit-overview-group').boundingBox();
   const field = await unitMenu.locator('summary').boundingBox();
   const button = await page.locator('#addUnit').boundingBox();
   assert.equal(field.x, overview.x);
@@ -319,7 +319,7 @@ for(const [width,height] of [[320,844],[390,844],[690,390],[820,1180],[1440,900]
   assert.ok(await button.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
  }
  assert.ok(sizes.every(size=>Math.abs(size-sizes[0])<=1),'Same add-button width at '+width+'px: '+sizes.join(', '));
- const [field,overview]=await Promise.all([unitMenu.locator('summary').boundingBox(),page.locator('.unit-overview-card').boundingBox()]);
+ const [field,overview]=await Promise.all([unitMenu.locator('summary').boundingBox(),page.locator('.unit-overview-group').boundingBox()]);
  assert.equal(field.x,overview.x);
  assert.equal(field.width,overview.width);
  await verifyDropdownWidth(unitMenu,['','o']);
@@ -1848,6 +1848,8 @@ await page.getByRole('button',{name:'Einstellungen schließen',exact:true}).clic
 
 await page.locator('[data-page="einheiten"]').click();
 assert.equal(await page.locator('#unitRows .contact-delete').count(),0);
+if(!await page.locator('.unit-overview-group').evaluate(el=>el.open))
+ await page.locator('.unit-overview-group > summary').click();
 await page.locator('#unitRows').getByRole('button',{name:'1 bearbeiten',exact:true}).click();
 const unitEditor = page.locator('#unitEntryCard');
 assert.equal(await unitEditor.getByRole('button',{name:'1 löschen',exact:true}).isVisible(),true);

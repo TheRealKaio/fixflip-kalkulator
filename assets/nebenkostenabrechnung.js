@@ -823,7 +823,22 @@ Mit freundlichen Grüßen
      });
     }
     root.getElementById('addObject')?.addEventListener('click',()=>{const panel=root.getElementById('objectDetailPanel');if(panel){editObject(null);panel.scrollIntoView({behavior:'smooth',block:'start'});}});
-    function toggleObjectEntry(open){const body=root.getElementById('objectEntryBody'),button=root.getElementById('closeObjectDetail');body.hidden=!open;root.getElementById('objectOverview').hidden=open;root.querySelector('.object-entry-grid').classList.toggle('entry-open',open);button.textContent=open?'−':'+';button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Objekterfassung schließen':'Objekterfassung öffnen');}
+    const editorWide=window.matchMedia('(min-width: 701px), (orientation: landscape)');
+    const objectOverviewGroup=document.createElement('details');
+    objectOverviewGroup.className='editor-overview-group object-overview-group';
+    const objectOverviewSummary=document.createElement('summary');
+    objectOverviewSummary.textContent='Gespeicherte Objekte';
+    const objectOverview=root.getElementById('objectOverview');
+    objectOverview.before(objectOverviewGroup);
+    objectOverviewGroup.append(objectOverviewSummary,objectOverview);
+    objectOverviewGroup.open=true;
+    function toggleObjectEntry(open){
+     const body=root.getElementById('objectEntryBody'),button=root.getElementById('closeObjectDetail');
+     body.hidden=!open;objectOverviewGroup.open=!open||!editorWide.matches;
+     root.querySelector('.object-entry-grid').classList.toggle('entry-open',open);
+     button.textContent=open?'−':'+';button.setAttribute('aria-expanded',String(open));
+     button.setAttribute('aria-label',open?'Objekterfassung schließen':'Objekterfassung öffnen');
+    }
     root.getElementById('closeObjectDetail')?.addEventListener('click',()=>toggleObjectEntry(root.getElementById('objectEntryBody').hidden));
     const tenantContent=previewOverlay?.querySelector('.tenant-content');
     let activeWizardStep=0;
@@ -6207,8 +6222,9 @@ ${form.elements.fromName.value}`;
     }
     function renderObjects(){
      const list=byId('objectOverview');list.replaceChildren();
+     objectOverviewSummary.textContent='Gespeicherte Objekte · '+savedObjects.length;
      if(!savedObjects.length){list.textContent='Noch keine Objekte vorhanden';return;}
-     for(const o of savedObjects){const row=document.createElement('div');row.className='contact-row';const link=action(o.fields.propertyName,()=>editObject(o));link.className='contact-edit';row.append(link,recordEditButton(o.fields.propertyName,()=>{editObject(o);byId('propertyName').focus();}));list.append(row);}
+     for(const o of savedObjects){const row=document.createElement('div');row.className='contact-row';const open=()=>{editObject(o);byId('propertyName').focus();};const link=action(o.fields.propertyName,open);link.className='contact-edit';row.append(link,recordEditButton(o.fields.propertyName,open));list.append(row);}
     }
     const objectFields = [
      ['propertyName','objectName'], ['propertyStreet','objectStreet'],
@@ -6781,7 +6797,7 @@ ${form.elements.fromName.value}`;
      byId('tenantContact').value = event.target.value;
      renderBillingContacts();
     });
-    function toggleUnitEntry(open){const body=byId('unitEntryBody'),button=byId('unitEntryToggle');body.hidden=!open;button.textContent=open?'−':'+';button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Einheitenerfassung schließen':'Einheitenerfassung öffnen');}
+    function toggleUnitEntry(open){const body=byId('unitEntryBody'),button=byId('unitEntryToggle');body.hidden=!open;unitOverviewGroup.open=!open||!editorWide.matches;button.textContent=open?'−':'+';button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Einheitenerfassung schließen':'Einheitenerfassung öffnen');}
     byId('unitEntryToggle').addEventListener('click',()=>toggleUnitEntry(byId('unitEntryBody').hidden));
     let editingUnitId='';
     const leaseEditor=document.createElement('details');leaseEditor.className='billing-group';
@@ -6903,7 +6919,19 @@ ${form.elements.fromName.value}`;
     const unitOverviewColumn=document.createElement('div');
     unitOverviewColumn.className='unit-overview-column';
     unitOverviewCard.before(unitOverviewColumn);
-    unitOverviewColumn.append(unitObjectSelect.closest('.object-switcher'),unitOverviewCard);
+    const unitOverviewGroup=document.createElement('details');
+    unitOverviewGroup.className='editor-overview-group unit-overview-group';
+    const unitOverviewSummary=document.createElement('summary');
+    unitOverviewSummary.textContent='Einheitenübersicht';
+    unitOverviewGroup.append(unitOverviewSummary,unitOverviewCard);
+    unitOverviewGroup.open=true;
+    unitOverviewColumn.append(unitObjectSelect.closest('.object-switcher'),unitOverviewGroup);
+    const syncEditorOverview=()=>{
+     if(!root.host.isConnected){editorWide.removeEventListener('change',syncEditorOverview);return;}
+     objectOverviewGroup.open=root.getElementById('objectEntryBody').hidden||!editorWide.matches;
+     unitOverviewGroup.open=root.getElementById('unitEntryBody').hidden||!editorWide.matches;
+    };
+    editorWide.addEventListener('change',syncEditorOverview);
     const mobileUnits=document.createElement('div');mobileUnits.className='mobile-unit-overview';
     const mobileUnitTools=document.createElement('div');mobileUnitTools.className='mobile-unit-tools';
     const mobileUnitCount=document.createElement('span');mobileUnitCount.className='mini';
@@ -6966,6 +6994,7 @@ ${form.elements.fromName.value}`;
      unitObjectMenu.replaceItems(Array.from(select.options, option => [option.value, option.text]));
      unitObjectMenu.setActive(select.value);
      const units=savedUnits.filter(u=>u.objectId===select.value),rows=byId('unitRows');
+     unitOverviewSummary.textContent='Einheitenübersicht · '+units.length;
      rows.replaceChildren();
      for(const u of units){
       const row=rows.insertRow(),lease=currentLease(u.id),contact=lease?contacts[Number(lease.tenantId)]:null;
@@ -12159,6 +12188,77 @@ ${form.elements.fromName.value}`;
         width:100%;padding-inline:8px;font-size:var(--nic-subtext-font-size,14px)
       }
 
+      /* Object and unit editors share the full content width on larger layouts. */
+      .editor-overview-group{min-width:0}
+      .editor-overview-group > summary{list-style:none;cursor:pointer}
+      .editor-overview-group > summary::-webkit-details-marker{display:none}
+      :is(#objectDetailPanel,#unitEntryCard) .editor-delete{
+       display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
+       width:44px;height:44px;min-width:44px;min-height:44px;padding:0;
+      }
+      :is(#objectDetailPanel,#unitEntryCard) .editor-delete[hidden]{display:none!important}
+      :is(#objectDetailPanel,#unitEntryCard) .editor-preparation-button{
+       box-sizing:border-box;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;
+      }
+      :is(#objectDetailPanel,#unitEntryCard) .editor-footer-symbols svg{
+       width:22px;height:22px;flex:none;stroke-width:1.8;
+      }
+      @media (min-width:701px), (orientation:landscape){
+       #objekte > .object-entry-grid,#einheiten > .grid.two{
+        display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start;
+       }
+       .object-entry-grid.entry-open #objectDetailPanel{grid-column:1/-1}
+       .editor-overview-group{border:1px solid var(--nic-border);border-radius:var(--nic-radius,14px);background:white;overflow:hidden}
+       .editor-overview-group > summary{
+        display:flex;align-items:center;justify-content:space-between;gap:12px;
+        min-height:48px;box-sizing:border-box;padding:10px 18px;font-weight:650;
+       }
+       .editor-overview-group > summary::after{content:"+";color:var(--nic-green);font-size:20px;line-height:1}
+       .editor-overview-group[open] > summary::after{content:"−"}
+       .editor-overview-group > .card{
+        width:100%;box-sizing:border-box;border:0;border-top:1px solid var(--nic-border);
+        border-radius:0;box-shadow:none;background:white;
+       }
+       #objectDetailPanel,#unitEntryCard{width:100%;min-width:0;box-sizing:border-box;padding:0;background:white;overflow:hidden}
+       #objectDetailPanel > .split,#unitEntryCard > .entry-heading{
+        padding:18px;background:var(--nic-settlement-surface);border-bottom:1px solid var(--nic-border);
+       }
+       #objectEntryBody,#unitEntryBody{padding:18px}
+       #objectEntryBody > .form-grid,#unitEntryBody > .form-grid{
+        display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 20px;
+       }
+       #unitEntryBody > .form-grid > .field.full{grid-column:auto}
+       #unitEntryBody > .form-grid > .field:has(#unitName){grid-column:1/-1}
+       :is(#objectEntryBody,#unitEntryBody) > .form-grid > .field{min-width:0}
+       :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols){
+        display:grid;grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr);
+        gap:8px;align-items:center;margin-top:18px;padding-top:12px;border-top:1px solid var(--nic-border);
+       }
+       :is(#objectDetailPanel,#unitEntryCard) .editor-footer-symbols{display:contents}
+       :is(#objectDetailPanel,#unitEntryCard) .editor-footer-symbols:has(> .editor-delete[hidden]){display:none}
+       :is(#objectDetailPanel,#unitEntryCard) .editor-footer-symbols > .editor-delete{
+        grid-column:1;grid-row:1;justify-self:start;margin:0;
+       }
+       :is(#objectDetailPanel,#unitEntryCard) .editor-preparation-actions{grid-column:2;grid-row:1;justify-self:center;gap:6px;margin:0}
+       :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols) > .btn{
+        grid-column:3;grid-row:1;justify-self:end;box-sizing:border-box;
+        width:var(--nic-header-action-width,204px);min-width:0;max-width:100%;
+        height:var(--nic-header-action-height,46px);min-height:var(--nic-header-action-height,46px);
+        padding:8px 6px;font-size:var(--nic-header-action-font,var(--nic-subtext-font-size,14px));
+        white-space:nowrap;line-height:1.2;
+       }
+      }
+      @media (max-width:700px) and (orientation:portrait){
+       .editor-overview-group > summary{display:none}
+       .object-entry-grid.entry-open > .object-overview-group{display:none}
+      }
+      @media (max-width:670px) and (orientation:landscape){
+       #objectEntryBody > .form-grid,#unitEntryBody > .form-grid{grid-template-columns:minmax(0,1fr)}
+       :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols){grid-template-columns:44px minmax(0,1fr) 44px}
+       :is(#objectDetailPanel,#unitEntryCard) .foot-actions:has(.editor-footer-symbols) > .btn{
+        grid-column:1/-1;grid-row:2;max-width:100%;justify-self:end;
+       }
+      }
     `;
 
     if (!document.getElementById('settlement-print-style')) {

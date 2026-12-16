@@ -117,25 +117,47 @@ let failWrite=false;
   const footer=mobile.page.locator('#objectDetailPanel .foot-actions');
   assert.equal(await footer.locator('.editor-preparation-button').count(),3);
   assert.equal(await footer.locator('.editor-delete').isVisible(),true);
-  const checkFooter=async (el,mobileLayout,label)=>{
+  const checkFooter=async (el,mobileLayout,label,stacked=false)=>{
    const boxes=await el.evaluate(footer=>{
     const rect=node=>{const r=node.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width};};
     return {footer:rect(footer),symbols:rect(footer.querySelector('.editor-footer-symbols')),
      remove:rect(footer.querySelector('.editor-delete')),actions:rect(footer.querySelector('.editor-preparation-actions')),
-     save:rect(footer.querySelector(':scope > .btn'))};
+     save:rect(footer.querySelector(':scope > .btn')),
+     header:rect(footer.getRootNode().getElementById(footer.closest('article').id==='objectDetailPanel'?'addObject':'addUnit'))};
    });
    const {footer:f,symbols:s,remove:r,actions:a,save:b}=boxes;
-   assert(s.width>0,label+' symbols hidden '+JSON.stringify(boxes));
+   assert(a.width>0,label+' symbols hidden '+JSON.stringify(boxes));
+   const sizes=await el.locator('.editor-footer-symbols button').evaluateAll(nodes=>nodes.map(b=>{
+    const r=b.getBoundingClientRect(),svg=b.querySelector('svg').getBoundingClientRect();
+    return [r.width,r.height,svg.width,svg.height];
+   }));
+   assert(sizes.every(([w,h,sw,sh])=>Math.abs(w-h)<1&&Math.abs(sw-sh)<1),label+' icon dimensions '+JSON.stringify(sizes));
+   assert(sizes.every(size=>size.every((value,i)=>Math.abs(value-sizes[0][i])<1)),label+' unequal icons '+JSON.stringify(sizes));
    if(mobileLayout){
+    assert(s.width>0,label+' symbol row hidden '+JSON.stringify(boxes));
     assert(Math.abs(b.left-f.left)<2&&Math.abs(b.right-f.right)<2,label+' save width '+JSON.stringify(boxes));
     assert(b.top>=s.bottom,label+' save row '+JSON.stringify(boxes));
     assert(r.left<a.left,label+' mobile symbols '+JSON.stringify(boxes));
    }else{
-    assert(Math.abs((s.left+s.right)-(f.left+f.right))<4,label+' symbols center '+JSON.stringify(boxes));
+    assert(Math.abs((a.left+a.right)-(f.left+f.right))<4,label+' symbols center '+JSON.stringify(boxes));
+    assert(Math.abs(r.left-f.left)<2,label+' delete left '+JSON.stringify(boxes));
     assert(Math.abs(b.right-f.right)<2,label+' save right '+JSON.stringify(boxes));
-    assert(b.left>=s.right-1,label+' overlap '+JSON.stringify(boxes));
-    assert(Math.abs((b.top+b.bottom)-(s.top+s.bottom))<4,label+' alignment '+JSON.stringify(boxes));
+    assert(Math.abs(b.width-boxes.header.width)<2,label+' save standard width '+JSON.stringify(boxes));
+    if(stacked)assert(b.top>=a.bottom,label+' save second row '+JSON.stringify(boxes));
+    else{
+     assert(b.left>=a.right-1,label+' overlap '+JSON.stringify(boxes));
+     assert(Math.abs((b.top+b.bottom)-(a.top+a.bottom))<4,label+' alignment '+JSON.stringify(boxes));
+    }
    }
+  };
+  const checkWideEditor=async(el,label)=>{
+   const state=await el.evaluate(footer=>{
+    const card=footer.closest('article'),grid=card.parentElement,form=card.querySelector('.form-grid');
+    const bounds=n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width};};
+    return {card:bounds(card),grid:bounds(grid),form:bounds(form),fields:[...form.children].filter(n=>n.matches('.field')).map(bounds)};
+   });
+   assert(Math.abs(state.card.width-state.grid.width)<2,label+' editor width '+JSON.stringify(state));
+   assert(Math.abs(state.form.width-state.fields[0].width)<2,label+' name field width '+JSON.stringify(state));
   };
   await checkFooter(footer,true,'object 390');
   await footer.scrollIntoViewIfNeeded();await screenshot(mobile.page,'Objekt-Symbole.png');
@@ -161,15 +183,33 @@ let failWrite=false;
     await mobile.page.locator('.settlement-page-menu [data-section-option="'+name+'"]').click();
    }
   }
-  for(const [width,height,isMobile] of [[320,740,true],[700,900,true],[701,900,false],[768,1024,false],[1024,768,false],[1440,1000,false]]){
+  for(const [width,height,isMobile,stacked=false] of [[320,740,true],[700,900,true],[568,320,false,true],[690,390,false],[701,900,false],[768,1024,false],[1024,768,false],[1440,1000,false],[1920,1080,false]]){
    await mobile.page.setViewportSize({width,height});
    await navigateArea('objekte');
    if(!await footer.isVisible())await mobile.page.locator('#objectOverview').getByRole('button',{name:'Musterobjekt bearbeiten'}).click();
-   await checkFooter(footer,isMobile,'object '+width);
+   await checkFooter(footer,isMobile,'object '+width,stacked);
+   if(!isMobile)await checkWideEditor(footer,'object '+width);
+   if(width===1440){await footer.scrollIntoViewIfNeeded();await screenshot(mobile.page,'Objekt-Desktop.png');}
    await navigateArea('einheiten');
-   await checkFooter(unitFooter,isMobile,'unit '+width);
+   await checkFooter(unitFooter,isMobile,'unit '+width,stacked);
+   if(!isMobile)await checkWideEditor(unitFooter,'unit '+width);
+   if(width===1440){await unitFooter.scrollIntoViewIfNeeded();await screenshot(mobile.page,'Einheit-Desktop.png');}
   }
+  const unitOverview=mobile.page.locator('.unit-overview-group');
+  assert.equal(await unitOverview.evaluate(el=>el.open),false,'Unit overview should collapse while editing');
+  await unitOverview.locator('summary').click();
+  assert.equal(await unitOverview.evaluate(el=>el.open),true);
+  await mobile.page.locator('#unitEntryToggle').click();
+  assert.equal(await unitOverview.evaluate(el=>el.open),true,'Unit overview should open when editor closes');
+  await mobile.page.locator('#unitEntryToggle').click();
   await navigateArea('objekte');
+  const objectOverview=mobile.page.locator('.object-overview-group');
+  assert.equal(await objectOverview.evaluate(el=>el.open),false,'Object overview should collapse while editing');
+  await objectOverview.locator('summary').click();
+  assert.equal(await objectOverview.evaluate(el=>el.open),true);
+  await mobile.page.locator('#closeObjectDetail').click();
+  assert.equal(await objectOverview.evaluate(el=>el.open),true,'Object overview should open when editor closes');
+  await mobile.page.locator('#closeObjectDetail').click();
   await mobile.page.locator('#addObject').click();
   assert.equal(await footer.locator('.editor-footer-symbols').isVisible(),false);
   assert.equal(await footer.locator('#saveProperty').isVisible(),true);
