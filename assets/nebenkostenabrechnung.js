@@ -13208,8 +13208,23 @@ ${form.elements.fromName.value}`;
        :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading){padding:12px}
        :is(#objectEntryBody,#unitEntryBody){padding:4px 12px 12px}
        .master-selection{grid-template-columns:minmax(0,1fr);gap:4px}
-       #objectDetailPanel .object-name-row{gap:8px}
-       .object-unit-link{font-size:var(--nic-subtext-font-size,14px)}
+       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])){
+        display:grid;grid-template-columns:minmax(0,1fr) max-content max-content;gap:4px 6px;align-items:start;
+       }
+       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) > div:first-child{display:contents}
+       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) h3{grid-column:1;grid-row:1;align-self:center;margin:0;hyphens:none;overflow-wrap:normal}
+       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) .muted{grid-column:1/-1;grid-row:2;margin:0;hyphens:none;overflow-wrap:normal}
+       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) > .editor-preparation-actions{grid-column:2;grid-row:1;align-self:center;gap:2px}
+       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) > .entry-toggle{grid-column:3;grid-row:1;align-self:center;margin-inline-start:4px;min-width:28px}
+       :is(#objectDetailPanel,#unitEntryCard) .editor-preparation-button{width:32px;height:40px}
+       #objectDetailPanel .object-name-row{grid-template-columns:minmax(0,1fr);gap:10px}
+       #objectDetailPanel .object-name-row:has(.object-unit-link:not([hidden])){border-top:1px solid var(--nic-border);padding-top:8px}
+       #objectDetailPanel .object-name-row > .field{grid-row:2}
+       #objectDetailPanel .object-name-row:has(.object-unit-link[hidden]) > .field{grid-row:1}
+       .object-unit-link{grid-row:1;justify-self:end;min-height:32px;font-size:var(--nic-subtext-font-size,14px);text-decoration:none}
+       .object-unit-link::before{content:'+';font-size:20px;margin-inline-end:6px}
+       .object-unit-link:hover{text-decoration:none}
+       @media(max-width:370px){:is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) h3{grid-column:1/-1;grid-row:1} :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) .muted{grid-row:2} :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) > .editor-preparation-actions{grid-row:3;grid-column:1/3;justify-self:end} :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) > .entry-toggle{grid-row:3;grid-column:3}}
        .unit-building-group > .table,.unit-building-group > .table tbody,.unit-building-group > .table tbody tr,
        .unit-building-group > .table tbody td{display:block;width:100%}
       }
