@@ -808,10 +808,17 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 ## Objekt- und Einheitenerfassung: breite Ansicht
 
-- Ab 701 CSS-Pixeln sowie im Querformat stehen Übersicht und Erfassung untereinander
-  über die verfügbare Breite. Beim Öffnen der Erfassung klappt die gespeicherte
-  Übersicht ein, beim Schließen wieder aus. Die Objektauswahl der Einheiten bleibt
-  erreichbar. Die Übersicht kann während der Bearbeitung aufgeklappt werden.
+- Die Objekt- und Einheitenerfassung steht auf allen Geräten oberhalb der
+  jeweiligen Übersicht. Ein Klick auf Namen oder Bleistift öffnet die Maske,
+  setzt den Fokus auf die Bezeichnung und scrollt zur Maske. Auch bei langen
+  Listen bleibt der Bearbeitungsbereich an derselben Stelle.
+- Die Einheitenübersicht gruppiert nach Objekt. Der Objektname öffnet die
+  darunterliegenden Einheiten direkt über das grüne Plus/Minus. Die beiden
+  zusätzlichen Überschriften „Einheitenübersicht“ entfallen. Die Objektauswahl
+  für die Bearbeitung und Neuanlage steht in der Einheitenerfassung. Bei
+  größeren Beständen stehen Suche und Filter über der Gruppierung bereit.
+- Ab 701 CSS-Pixeln sowie im Querformat nutzen Übersicht und Erfassung die
+  verfügbare Breite.
 - Die Erfassung erhält eine hellblaue Überschrift und einen weißen Formularbereich.
   Felder stehen mit Abstand in zwei gleich breiten Spalten, die Bezeichnung nutzt
   die volle Breite. Bei sehr schmalem Querformat stehen die Felder untereinander

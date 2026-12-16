@@ -195,21 +195,29 @@ let failWrite=false;
    if(!isMobile)await checkWideEditor(unitFooter,'unit '+width);
    if(width===1440){await unitFooter.scrollIntoViewIfNeeded();await screenshot(mobile.page,'Einheit-Desktop.png');}
   }
-  const unitOverview=mobile.page.locator('.unit-overview-group');
-  assert.equal(await unitOverview.evaluate(el=>el.open),false,'Unit overview should collapse while editing');
+  const unitOverview=mobile.page.locator('.unit-building-group');
+  assert.equal(await unitOverview.evaluate(el=>el.open),false,'Unit group starts collapsed');
+  assert.equal(await unitOverview.locator('summary').textContent(),'Musterobjekt');
+  assert.equal(await unitOverview.locator('h3').count(),0,'No intermediate overview titles');
+  assert.equal(await unitOverview.locator('summary').evaluate(el=>getComputedStyle(el,'::after').content),'"+"');
   await unitOverview.locator('summary').click();
   assert.equal(await unitOverview.evaluate(el=>el.open),true);
+  assert.equal(await unitOverview.locator('summary').evaluate(el=>getComputedStyle(el,'::after').content),'"−"');
   await mobile.page.locator('#unitEntryToggle').click();
-  assert.equal(await unitOverview.evaluate(el=>el.open),true,'Unit overview should open when editor closes');
+  assert.equal(await unitOverview.evaluate(el=>el.open),true,'Closing editor preserves expanded group');
   await mobile.page.locator('#unitEntryToggle').click();
   await navigateArea('objekte');
   const objectOverview=mobile.page.locator('.object-overview-group');
-  assert.equal(await objectOverview.evaluate(el=>el.open),false,'Object overview should collapse while editing');
+  assert.equal(await objectOverview.evaluate(el=>el.open),true,'Object overview remains available');
+  await objectOverview.locator('summary').click();
+  assert.equal(await objectOverview.evaluate(el=>el.open),false);
   await objectOverview.locator('summary').click();
   assert.equal(await objectOverview.evaluate(el=>el.open),true);
   await mobile.page.locator('#closeObjectDetail').click();
   assert.equal(await objectOverview.evaluate(el=>el.open),true,'Object overview should open when editor closes');
   await mobile.page.locator('#closeObjectDetail').click();
+  assert.ok(await mobile.page.locator('#objectDetailPanel').evaluate(el=>!!(el.compareDocumentPosition(el.parentElement.querySelector('.object-overview-group'))&Node.DOCUMENT_POSITION_FOLLOWING)));
+  assert.ok(await mobile.page.locator('#unitEntryCard').evaluate(el=>!!(el.compareDocumentPosition(el.parentElement.querySelector('.unit-overview-column'))&Node.DOCUMENT_POSITION_FOLLOWING)));
   await mobile.page.locator('#addObject').click();
   assert.equal(await footer.locator('.editor-footer-symbols').isVisible(),false);
   assert.equal(await footer.locator('#saveProperty').isVisible(),true);
@@ -218,6 +226,50 @@ let failWrite=false;
   assert.equal(await unitFooter.locator('.editor-footer-symbols').isVisible(),false);
   assert.equal(await unitFooter.locator('#saveUnit').isVisible(),true);
   assert.deepEqual(mobile.errors,[]);await mobile.page.close();
+
+  const many=await setup();
+  await many.page.evaluate(()=>{
+   const objects=Array.from({length:12},(_,i)=>({id:'o'+i,fields:{propertyName:'WEG Haus '+(i+1)}}));
+   const units=objects.flatMap(o=>Array.from({length:15},(_,i)=>({id:o.id+'-u'+i,objectId:o.id,name:'Wohnung '+(i+1),floor:'2',area:'56',share:'73'})));
+   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,objects,units,leases:[],contacts:[]}));
+  });
+  await many.page.reload();await navigateMany('einheiten');
+  async function navigateMany(name){
+   const tab=many.page.locator('.tabs [data-page="'+name+'"]');
+   if(await tab.isVisible())await tab.click();
+   else{await many.page.locator('.settlement-page-menu > summary').click();await many.page.locator('.settlement-page-menu [data-section-option="'+name+'"]').click();}
+  }
+  for(const width of [1440,390]){
+   await many.page.setViewportSize({width,height:844});
+   const groups=many.page.locator('.unit-building-group');
+   assert.equal(await groups.count(),12);
+   assert.equal(await groups.first().locator('tbody tr').count(),0,'Collapsed groups defer rendering rows');
+   const group=groups.last();if(!await group.evaluate(el=>el.open))await group.locator('summary').click();
+   assert.equal(await group.locator('tbody tr').count(),15);
+   assert.equal(await group.locator('h3').count(),0);
+   await group.locator('tbody tr').first().scrollIntoViewIfNeeded();
+   await screenshot(many.page,'Einheiten-Liste-'+width+'.png');
+   await group.getByRole('button',{name:'Wohnung 15 bearbeiten'}).click();
+   assert.equal(await many.page.locator('#unitName').inputValue(),'Wohnung 15');
+   assert.equal(await many.page.locator('#unitName').evaluate(el=>el.getRootNode().activeElement===el),true);
+   assert.ok(Math.abs((await many.page.locator('#unitEntryCard').boundingBox()).y-16)<8,'Editor scrolls into view');
+   assert.ok(await many.page.locator('#unitEntryCard').evaluate(el=>!!(el.compareDocumentPosition(el.parentElement.querySelector('.unit-overview-column'))&Node.DOCUMENT_POSITION_FOLLOWING)));
+  }
+  await many.page.getByRole('searchbox',{name:'Einheiten suchen'}).fill('WEG Haus 12');
+  assert.equal(await many.page.locator('.unit-building-group').count(),1);
+  assert.equal(await many.page.locator('.unit-building-group tbody tr').count(),15);
+  await many.page.getByRole('searchbox',{name:'Einheiten suchen'}).fill('');
+  await many.page.locator('#addUnit').click();
+  await many.page.locator('#unitName').fill('Neue Wohnung');
+  await many.page.locator('.unit-object-menu > summary').click();
+  await many.page.locator('.unit-object-menu [data-section-option="o1"]').click();
+  assert.equal(await many.page.locator('#unitObjectSelect').inputValue(),'o1');
+  assert.equal(await many.page.locator('#unitName').inputValue(),'Neue Wohnung','Object selection preserves a new entry');
+  await navigateMany('objekte');
+  await many.page.locator('#objectOverview').getByRole('button',{name:'WEG Haus 12 bearbeiten'}).click();
+  assert.equal(await many.page.locator('#propertyName').inputValue(),'WEG Haus 12');
+  assert.ok(Math.abs((await many.page.locator('#objectDetailPanel').boundingBox()).y-16)<8,'Object editor scrolls into view');
+  assert.deepEqual(many.errors,[]);await many.page.close();
 
   const auth=await setup({owner:'account-a'});
   await openSettings(auth.page);
