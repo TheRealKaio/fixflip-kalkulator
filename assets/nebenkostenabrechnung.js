@@ -748,7 +748,8 @@ Mit freundlichen Grüßen
 
   // The global module rule always takes precedence over an individual feature.
   function settlementAccessDecision(settings, action, authenticated) {
-    const rules=settings?.access?.settlement||{};
+    const rules={...settings?.access?.settlement};
+    for(const [key,legacy] of [['objectHeating','heating'],['unitHeating','heating'],['objectMeters','meters'],['unitMeters','meters']])rules[key]??=rules[legacy]??'users';
     const keys=['module',action];
     if(['import','manual','reports','download','share'].includes(action))keys.push('billing');
     if(keys.some(key=>rules[key]==='hidden'))return 'hidden';
@@ -6289,7 +6290,8 @@ ${form.elements.fromName.value}`;
      ];
      for(const [label,caption,path] of icons){
       const button=preparationButton(label,caption,path,context);
-      button.addEventListener('click',()=>caption==='Zähler'?openMeterEditor(scope):openPropertyHeating(scope));
+      button.dataset.settlementFeature=caption==='Zähler'?(scope==='objects'?'objectMeters':'unitMeters'):(scope==='objects'?'objectHeating':'unitHeating');
+      button.addEventListener('click',()=>caption==='Zähler'?openMeterEditor(scope):openHeatingMaster(scope));
       actions.append(button);
      }
      const remove=footer.querySelector('.editor-delete');
@@ -6371,12 +6373,62 @@ ${form.elements.fromName.value}`;
      if(JSON.stringify(basis)!==period.basis)return;
      try{return {period,result:heatingResult(basis,period.input)};}catch{return;}
     }
-    function openPropertyHeating(scope,initialYear){
+    function openHeatingMaster(scope){
+     const isObject=scope==='objects',feature=isObject?'objectHeating':'unitHeating';
+     if(!permitSettlement(scope)||!permitSettlement(feature))return;
+     const store=privateSettlementStore;
+     if(!store){settlementNotice('Bitte melde dich an.');return;}
+     const id=isObject?editingObjectId:editingUnitId;
+     const records=()=>isObject?savedObjects:savedUnits;
+     const record=records().find(r=>r.id===id);if(!record)return;
+     const parent=isObject?null:savedObjects.find(o=>o.id===record.objectId);
+     const data=structuredClone(record.heatingMaster||{supply:isObject?'':'inherit',energy:'',technology:'',water:isObject?'':'inherit',note:''});
+     const supplies=[['','Bitte auswählen'],['central','Zentralheizung'],['floor','Etagenheizung'],['room','Einzelraumheizung'],['mixed','Gemischte Versorgung'],['none','Keine Heizungsanlage'],['unknown','Nicht bekannt']];
+     const energies=[['','Bitte auswählen'],['gas','Gas'],['oil','Heizöl'],['electric','Strom'],['district','Fern- und Nahwärme'],['wood','Holz / Biomasse'],['other','Sonstige']];
+     const technologies={gas:['Gastherme','Gaskessel','Gasbrennwertheizung','Gasofen'],oil:['Ölkessel','Ölbrennwertheizung','Ölofen'],electric:['Wärmepumpe','Nachtspeicherheizung','Infrarotheizung','Elektroheizung'],district:['Wärmeübergabestation'],wood:['Pelletheizung','Holzheizung','Hackschnitzelheizung'],other:['Sonstige Heiztechnik']};
+     const waters=[['','Bitte auswählen'],['combined','Über die vorhandene Heizungsanlage'],['separate','Zentral über separate Anlage'],['flow','Elektrischer Durchlauferhitzer'],['boiler','Elektrischer Warmwasserspeicher / Boiler'],['gas','Gas-Durchlauferhitzer'],['pump','Warmwasser-Wärmepumpe'],['mixed','Unterschiedlich je Einheit'],['other','Sonstige Warmwasserbereitung'],['unknown','Nicht bekannt'],['none','Keine Warmwasserbereitung']];
+     const el=(tag,cls='',value='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=value;return n;};
+     const dialog=el('dialog','card import-assignment-dialog meter-editor heating-master');dialog.lang='de';dialog.setAttribute('aria-label','Heizung & Warmwasser');
+     const header=el('header','meter-editor-heading'),title=el('div'),icon=el('span','meter-heading-icon');
+     icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 22c4.4 0 7-3 7-6.8 0-3.5-2-5.8-4.1-7.6.1 2.2-1.1 3.2-2 3.9C13.2 7.4 10.4 4.5 8 2c.2 3.4-1.1 5.7-2.7 8.3C3.9 12.5 3 14.2 3 16.3 3 19.8 6.4 22 12 22Z"/></svg>';
+     title.append(el('h3','','Heizung & Warmwasser'),el('p','muted',isObject?'Objekt · '+record.fields.propertyName:'Einheit · '+record.name));
+     let busy=false;
+     const close=action('×',()=>{if(!busy)dialog.close();});close.className='contact-edit meter-close';close.setAttribute('aria-label','Schließen');header.append(icon,title,close);
+     const body=el('div','meter-editor-body'),form=el('form','meter-form heating-master-form');form.append(el('h4','heating-master-section','Heizung'));
+     function select(label,choices,value){const row=el('label','field');row.append(el('span','meter-field-label',label));const control=el('select');for(const [v,t] of choices)control.add(new Option(t,v));control.value=value;row.append(control);form.append(row);return {row,control};}
+     const supply=select('Versorgungsart',isObject?supplies:[['inherit','Vom Objekt übernehmen'],...supplies],data.supply);
+     const energy=select('Energieträger',energies,data.energy),technology=select('Heiztechnik',[],data.technology);
+     const inherited=el('p','muted heating-master-inherited');form.append(inherited);
+     function refresh(reset=false){const show=!['','inherit','mixed','none','unknown'].includes(supply.control.value);energy.row.hidden=!show;technology.row.hidden=!show;
+      const previous=reset?'':technology.control.value||data.technology;technology.control.replaceChildren(new Option('Bitte auswählen',''));
+      for(const value of technologies[energy.control.value]||[])technology.control.add(new Option(value,value));
+      technology.control.value=[...technology.control.options].some(o=>o.value===previous)?previous:'';
+      inherited.hidden=supply.control.value!=='inherit';const p=parent?.heatingMaster;inherited.textContent=p?[supplies.find(x=>x[0]===p.supply)?.[1],energies.find(x=>x[0]===p.energy)?.[1],p.technology].filter(Boolean).join(' · ')||'Objektangaben noch nicht erfasst.':'Objektangaben noch nicht erfasst.';}
+     supply.control.addEventListener('change',()=>refresh());energy.control.addEventListener('change',()=>{data.technology='';refresh(true);});refresh();
+     form.append(el('h4','heating-master-section heating-master-divider','Warmwasser'));
+     const water=select('Warmwasserbereitung',isObject?waters:[['inherit','Vom Objekt übernehmen'],...waters],data.water);
+     const noteLabel=el('label','field meter-note'),note=el('textarea');note.maxLength=200;note.rows=2;note.value=data.note||'';note.placeholder='Hier kannst du eine kurze Notiz erfassen …';
+     const count=el('span','meter-note-count');const update=()=>count.textContent=note.value.length+' / 200';note.addEventListener('input',update);update();noteLabel.append(el('span','meter-field-label','Kurznotiz (optional)'),note,count);form.append(noteLabel);
+     const status=el('p','meter-status');status.setAttribute('role','status');form.append(status);
+     const footer=el('div','foot-actions meter-editor-footer'),cancel=action('Abbrechen',()=>{if(!busy)dialog.close();}),save=el('button','btn primary meter-save','Speichern');save.type='submit';footer.append(cancel,save);form.append(footer);
+     form.addEventListener('submit',async e=>{e.preventDefault();if(busy||!permitSettlement(scope)||!permitSettlement(feature)||store!==privateSettlementStore)return;
+      const old=records(),show=!energy.row.hidden;
+      const heatingMaster={supply:supply.control.value,energy:show?energy.control.value:'',technology:show?technology.control.value:'',water:water.control.value,note:note.value.trim()};
+      if(!heatingMaster.supply||!heatingMaster.water||(show&&(!heatingMaster.energy||!heatingMaster.technology))){status.textContent='Bitte Heizungsversorgung und Warmwasserbereitung vollständig auswählen.';return;}
+      const next=old.map(r=>r.id===id?{...r,heatingMaster}:r);if(isObject)savedObjects=next;else savedUnits=next;
+      if(!saveDraft(status,'')){if(isObject)savedObjects=old;else savedUnits=old;return;}
+      busy=true;form.inert=true;close.disabled=true;
+      try{await confirmSettlementStorage(store,store.owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);dialog.close();}
+      catch(error){status.textContent=settlementErrorMessage(error);}finally{busy=false;form.inert=false;close.disabled=false;}
+     });
+     dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});dialog.addEventListener('close',()=>dialog.remove(),{once:true});body.append(form);dialog.append(header,body);root.append(dialog);dialog.showModal();
+    }
+    function openPropertyHeating(scope,initialYear,objectId){
      if(!permitSettlement(scope)||!permitSettlement('heating')||!permitSettlement('meters'))return;
      const store=privateSettlementStore;
      if(!store){settlementNotice('Bitte melde dich für die Heizkostenverwaltung an.');return;}
      const unit=scope==='units'?savedUnits.find(u=>u.id===editingUnitId):null;
-     const object=savedObjects.find(o=>o.id===(scope==='units'?unit?.objectId:editingObjectId));
+     const object=savedObjects.find(o=>o.id===(objectId||(scope==='units'?unit?.objectId:editingObjectId)));
      if(!object)return;
      const catalog=JSON.parse(settlementStorage.getItem(heatingCatalogKey)||'null')||standardHeatingCatalog();
      const config=structuredClone(object.heating||{enabled:false,type:'',water:'',system:'',fuel:'',metered:false,meterIds:[]});
@@ -6493,7 +6545,7 @@ ${form.elements.fromName.value}`;
       busy=true;form.inert=true;
       try{
        await confirmSettlementStorage(store,store.owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
-       dialog.close();if(calculate)openPropertyHeating(scope,selected.year);
+       dialog.close();if(calculate)openPropertyHeating(scope,selected.year,object.id);
       }catch(error){status.textContent=settlementErrorMessage(error);}
       finally{busy=false;form.inert=false;}
      }
@@ -6548,7 +6600,7 @@ ${form.elements.fromName.value}`;
      return true;
     }
     function openMeterEditor(scope){
-     if(!permitSettlement(scope)||!permitSettlement('meters'))return;
+     if(!permitSettlement(scope)||!permitSettlement(scope==='objects'?'objectMeters':'unitMeters'))return;
      const store=privateSettlementStore;
      if(!store){settlementNotice('Melde dich an, um Zähler zu verwalten.');return;}
      const objectScope=scope==='objects';
@@ -6750,7 +6802,7 @@ ${form.elements.fromName.value}`;
       form.addEventListener('invalid',event=>{const parent=event.target.closest('details');if(parent)parent.open=true;},true);
       form.addEventListener('submit',async event=>{
        event.preventDefault();
-       if(busy||!permitSettlement(scope)||!permitSettlement('meters')||privateSettlementStore!==store||
+       if(busy||!permitSettlement(scope)||!permitSettlement(scope==='objects'?'objectMeters':'unitMeters')||privateSettlementStore!==store||
           !records().some(record=>record.id===id))return;
        meter.kind=kind.value;meter.number=number.value.trim();meter.location=location.value.trim();
        if(unitInput)meter.unit=unitInput.value.trim();
@@ -10482,7 +10534,17 @@ ${form.elements.fromName.value}`;
      }
     }
     byId('showPreview').addEventListener('click', () => openSettlementPreview());
+    const heatingDistributionButton=action('Heizkostenverteilung erstellen',()=>{
+     if(!permitSettlement('heating')||!permitSettlement('objects'))return;
+     const dialog=heatingElementForEditor('dialog','card import-assignment-dialog meter-editor');
+     const body=heatingElementForEditor('div','meter-editor-body');const title=document.createElement('h3');title.textContent='Heizkostenverteilung';
+     const label=document.createElement('label');label.className='field';label.textContent='Objekt auswählen';const select=document.createElement('select');select.add(new Option('Bitte auswählen',''));for(const o of savedObjects)select.add(new Option(o.fields.propertyName,o.id));label.append(select);
+     const footer=heatingElementForEditor('div','foot-actions');const go=action('Weiter',()=>{if(!select.value)return;dialog.close();openPropertyHeating('objects',undefined,select.value);});go.classList.add('meter-save');footer.append(action('Abbrechen',()=>dialog.close()),go);body.append(title,label,footer);dialog.append(body);dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();
+    });
+    heatingDistributionButton.id='startHeatingDistribution';byId('startManual').after(heatingDistributionButton);
     function refreshSettlementAccess(){
+     for(const button of root.querySelectorAll('[data-settlement-feature]'))button.hidden=settlementAccess(button.dataset.settlementFeature)==='hidden';
+     heatingDistributionButton.hidden=settlementAccess('heating')==='hidden'||settlementAccess('objects')==='hidden';
      for(const button of pageButtons){
       const rule=settlementPageRule[button.dataset.page]||'module';
       button.hidden=settlementAccess(rule)==='hidden';
@@ -12397,6 +12459,7 @@ ${form.elements.fromName.value}`;
       .meter-form input[type=date]{text-align:right;font-variant-numeric:tabular-nums}
       .meter-form input[type=date]::-webkit-datetime-edit{text-align:right}
       .meter-form .meter-note{grid-template-columns:minmax(0,1fr);gap:5px;width:100%}
+      .heating-master-form{gap:14px}.heating-master-form > .field:not(.meter-note){grid-template-columns:minmax(0,1fr);gap:5px;margin:0}.heating-master-form > .field select{height:var(--nic-field-height,44px);min-height:40px;margin:0}.heating-master-section{margin:0;font-size:var(--nic-h3-font-size,18px)}.heating-master-divider{border-top:1px solid var(--nic-border);padding-top:14px}.heating-master-inherited{margin:0}.heating-master-form [hidden]{display:none!important}
       .meter-form .meter-note textarea{box-sizing:border-box;width:100%;min-width:0;max-width:100%;resize:vertical;min-height:64px;border:1px solid var(--nic-border);border-radius:8px;padding:10px;font:inherit;background:#fff;color:var(--nic-ink)}
       .meter-note-count{text-align:right;color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px);font-variant-numeric:tabular-nums}
       .meter-heading-icon{width:32px;height:32px;flex:none;color:var(--nic-green)}.meter-heading-icon svg{width:100%;height:100%}

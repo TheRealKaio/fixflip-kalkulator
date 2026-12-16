@@ -460,7 +460,8 @@ function nic_settlement_access(array $settings, string $action, bool $authentica
     $rules=$settings['access']['settlement']??[];
     $keys=['module',$action];if(in_array($action,['import','manual','reports','download','share'],true))$keys[]='billing';
     foreach (array_unique($keys) as $key) {
-        $mode=$rules[$key]??'all';
+        $legacy=['objectHeating'=>'heating','unitHeating'=>'heating','objectMeters'=>'meters','unitMeters'=>'meters'];
+        $mode=$rules[$key]??(isset($legacy[$key])?($rules[$legacy[$key]]??'users'):'all');
         if ($mode==='hidden'||($mode==='users'&&!$authenticated)||!in_array($mode,['all','users','hidden'],true)) return false;
     }
     return true;
@@ -846,6 +847,18 @@ function nic_validate_settlement_meters(array $records,string $scope): void {
 }
 
 function nic_validate_settlement_meter_update(PDO $db,array $next,array $previous): void {
+    foreach(['objects'=>'objectHeating','units'=>'unitHeating'] as $scope=>$feature){
+        $masters=static function(array $payload)use($scope):array{
+            $raw=$payload['values']['nic-settlement-draft-v1']??null;$draft=is_string($raw)?json_decode($raw,true):null;$out=[];
+            foreach(($draft[$scope]??[]) as $r)if(isset($r['heatingMaster'])){
+                $m=$r['heatingMaster'];$id=$r['id']??null;
+                if(!is_string($id)||!is_array($m)||array_diff(array_keys($m),['supply','energy','technology','water','note']))nic_fail('Ungültige Heizungsstammdaten.');
+                foreach(['supply','energy','technology','water','note'] as $k)if(!is_string($m[$k]??null)||mb_strlen($m[$k])>200)nic_fail('Ungültige Heizungsstammdaten.');
+                $out[$id]=$m;
+            }ksort($out);return $out;
+        };
+        if($masters($next)!==$masters($previous)){nic_require_settlement_access($db,$scope);nic_require_settlement_access($db,$feature);}
+    }
     $extract=static function(array $payload): array {
         $raw=$payload['values']['nic-settlement-draft-v1']??null;
         $draft=is_string($raw)?json_decode($raw,true):null;
@@ -881,7 +894,7 @@ function nic_validate_settlement_meter_update(PDO $db,array $next,array $previou
     foreach(['objects','units'] as $scope) {
         $records=nic_settlement_meter_records($next,$scope);
         if($records===nic_settlement_meter_records($previous,$scope)) continue;
-        nic_require_settlement_access($db,'meters');
+        nic_require_settlement_access($db,$scope==='objects'?'objectMeters':'unitMeters');
         nic_require_settlement_access($db,$scope);
         nic_validate_settlement_meters($records,$scope);
     }
