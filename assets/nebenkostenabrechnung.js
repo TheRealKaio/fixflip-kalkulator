@@ -10544,7 +10544,7 @@ ${form.elements.fromName.value}`;
     heatingDistributionButton.id='startHeatingDistribution';byId('startManual').after(heatingDistributionButton);
     function refreshSettlementAccess(){
      for(const button of root.querySelectorAll('[data-settlement-feature]'))button.hidden=settlementAccess(button.dataset.settlementFeature)==='hidden';
-     heatingDistributionButton.hidden=settlementAccess('heating')==='hidden'||settlementAccess('objects')==='hidden';
+     heatingDistributionButton.hidden=settlementAccess('heating')==='hidden'||settlementAccess('objects')==='hidden'||settlementAccess('billing')==='hidden';
      for(const button of pageButtons){
       const rule=settlementPageRule[button.dataset.page]||'module';
       button.hidden=settlementAccess(rule)==='hidden';
@@ -12876,7 +12876,7 @@ ${form.elements.fromName.value}`;
       .shell > .tabs > .tab .settlement-menu-label{white-space:normal;overflow-wrap:break-word}
       /* Intake actions must size to their labels rather than a fixed character width. */
       #abrechnung .wizard-panel[data-panel="0"] .actions{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;min-width:0;width:100%;box-sizing:border-box}
-      #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual){
+      #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual,#startHeatingDistribution){
         box-sizing:border-box;flex:0 1 220px;width:220px;min-width:0;max-width:100%;
         height:auto;min-height:max(44px,var(--nic-field-height));padding:10px 14px;white-space:normal;line-height:1.25;margin:0;
       }
@@ -12884,7 +12884,7 @@ ${form.elements.fromName.value}`;
       #abrechnung .intake-button-label > span:first-child{flex:none}
       #abrechnung .intake-button-label > span:last-child{min-width:0;overflow-wrap:break-word}
       @container (max-width:480px){
-        #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual){flex:1 0 100%;width:100%}
+        #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual,#startHeatingDistribution){flex:1 0 100%;width:100%}
       }
 
       /* Same action dimensions for all area headers and wizard forward buttons. */
@@ -12929,7 +12929,7 @@ ${form.elements.fromName.value}`;
         #abrechnung .wizard-panel .step-footer-actions > :is(button[data-next],#showPreview){
           width:100%;max-width:100%;padding-inline:6px;font-size:clamp(11px,3.5vw,14px);
         }
-        #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual){font-size:clamp(11px,3.5vw,14px)}
+        #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual,#startHeatingDistribution){font-size:clamp(11px,3.5vw,14px)}
       }
       @media (min-width:701px) and (orientation:portrait), (min-width:1024px) and (orientation:landscape){
         #abrechnung .wizard-panel > .step-heading{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px}
