@@ -183,6 +183,16 @@ function markTerm(label,item,legacy,rich,displayTerm=item.term){
   if(!match)continue;
   const pos=match.start;
   const original=raw.slice(pos,pos+match.length);
+  // Preserve the original accessible field name before inserting an interactive glossary term.
+  if(label instanceof HTMLLabelElement){
+   const control=label.control||label.querySelector('input:not([type=hidden]),select,textarea');
+   if(control&&!control.hasAttribute('aria-label')&&!control.hasAttribute('aria-labelledby')){
+    const copy=label.cloneNode(true);
+    copy.querySelectorAll('input,select,textarea,button,.nic-abc-help,.info-dot,.info-btn,.inline-info,.rent-info-dot').forEach(node=>node.remove());
+    const name=copy.textContent.trim().replace(/\s+/g,' ');
+    if(name)control.setAttribute('aria-label',name);
+   }
+  }
   const button=element('button','nic-abc-term',original);
   button.type='button';button.setAttribute('aria-label',original+' erklären');
   button.addEventListener('click',async event=>{
