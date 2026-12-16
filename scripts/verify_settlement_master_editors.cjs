@@ -98,6 +98,7 @@ const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content=
    const style=await row.evaluate(el=>{const s=getComputedStyle(el),t=getComputedStyle(el.firstElementChild);return [s.backgroundColor,s.boxShadow,s.filter,s.transform,t.textDecorationLine];});
    assert.deepEqual(style,['rgba(0, 0, 0, 0)','none','none','none','none']);
   };
+  assert.equal(await page.locator('#objectOverview .master-list-button > span:first-child').first().evaluate(el=>getComputedStyle(el).fontWeight),'700','Objektbezeichnung fett');
   await checkNeutralList(page.locator('#objectOverview').getByRole('button',{name:'WEG Neubau bearbeiten'}));
   await area('einheiten');
   const unitPicker=picker(unitSelection,'Einheit auswählen');

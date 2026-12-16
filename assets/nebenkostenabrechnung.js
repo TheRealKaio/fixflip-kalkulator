@@ -12451,6 +12451,9 @@ ${form.elements.fromName.value}`;
       }
       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading) > div:first-child{flex:1;min-width:0}
       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading) > .entry-toggle{flex:none;min-width:36px}
+      :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) > .entry-toggle{
+       margin-inline-start:12px;
+      }
       :is(#objectDetailPanel,#unitEntryCard) .editor-preparation-actions svg{
        width:22px;height:22px;flex:none;
       }
@@ -12472,6 +12475,7 @@ ${form.elements.fromName.value}`;
       }
       @media(max-width:700px) and (orientation:portrait){
        :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading){gap:4px}
+       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) > .entry-toggle{margin-inline-start:8px}
        :is(#objectDetailPanel,#unitEntryCard) .editor-preparation-actions{gap:0}
        .editor-preparation-button{width:44px;height:44px;padding:0}
        .editor-preparation-caption{display:none}
@@ -12490,7 +12494,7 @@ ${form.elements.fromName.value}`;
        :is(#objectDetailPanel,#unitEntryCard) .editor-preparation-actions{
         grid-column:1/-1;grid-row:2;justify-self:end;
        }
-       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading) > .entry-toggle{grid-column:2;grid-row:1}
+       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) > .entry-toggle{grid-column:2;grid-row:1;margin-inline-start:0}
       }
       @media(max-width:670px) and (orientation:landscape){
        :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])){
@@ -12499,7 +12503,7 @@ ${form.elements.fromName.value}`;
        :is(#objectDetailPanel,#unitEntryCard) .editor-preparation-actions{
         grid-column:1/-1;grid-row:2;justify-self:end;
        }
-       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading) > .entry-toggle{grid-column:2;grid-row:1}
+       :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) > .entry-toggle{grid-column:2;grid-row:1;margin-inline-start:0}
       }
       .master-selection{
        display:grid;grid-template-columns:minmax(145px,auto) minmax(0,1fr);
@@ -12564,6 +12568,7 @@ ${form.elements.fromName.value}`;
        background:transparent;color:var(--nic-ink);font:inherit;text-align:start;cursor:pointer;
       }
       .master-list-button > span:first-child{min-width:0;overflow-wrap:anywhere}
+      #objectOverview .master-list-button > span:first-child{font-weight:700}
       .master-list-button,.master-list-button:is(:hover,:active,:focus-visible){
        background:transparent;box-shadow:none;filter:none;transform:none;text-decoration:none;
       }

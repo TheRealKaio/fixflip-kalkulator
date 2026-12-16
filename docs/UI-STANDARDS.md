@@ -804,6 +804,8 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
   Bei sehr schmalen Geräten darf die Symbolgruppe rechts in eine zweite Zeile
   des Kopfes wechseln. Die Symbole haben 22 × 22 px und mindestens 44 × 44 px
   Bedienfläche. Ungespeicherte Datensätze zeigen die Symbolgruppe noch nicht.
+- Zwischen Symbolgruppe und Plus/Minus bleiben bei gemeinsamer Zeile 22 px
+  Abstand, im mobilen Hochformat 12 px.
 - „Kosten & Schlüssel“ öffnet die Zuordnung des Objekts, bei einer Einheit
   die Zuordnung ihres Objekts. Heizen und Warmwasser sowie Zählerverwaltung
   zeigen weiterhin den Hinweis auf die spätere Funktion.
@@ -834,6 +836,8 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
   bleiben auch beim Überfahren und Auswählen ohne Unterstreichung, Farbwechsel,
   Schatten oder sonstige Hervorhebung. Bei Tastaturbedienung bleibt der Fokus
   sichtbar. Die Bearbeitungsstifte zeigen keinen zusätzlichen Browser-Hinweis.
+  Objektbezeichnungen in der Übersicht stehen wie die Objektgruppen der
+  Einheitenübersicht in Schriftstärke 700.
   Bei größeren Beständen stehen Suche und Filter über der Gruppierung bereit.
 - Ab 701 CSS-Pixeln sowie im Querformat nutzen Übersicht und Erfassung die
   verfügbare Breite.

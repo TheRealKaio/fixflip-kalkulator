@@ -134,6 +134,9 @@ let failWrite=false;
    const {footer:f,remove:r,actions:a,save:b,heading:h,toggle:t,buttons}=boxes;
    assert.equal(buttons.length,3,label+' action count');
    assert(a.width>0&&a.left>=h.left-1&&a.right<=h.right+1,label+' actions inside header '+JSON.stringify(boxes));
+   if(t.top<a.bottom&&t.bottom>a.top){
+    assert(t.left-a.right>=(mobileLayout?12:22)-1,label+' Abstand zum Aufklappen '+JSON.stringify(boxes));
+   }
    assert(boxes.titleOverflow<=1,label+' title overflow '+JSON.stringify(boxes));
    assert(a.right<=t.left+1||a.top>=t.bottom-1,label+' toggle overlap '+JSON.stringify(boxes));
    for(const [i,item] of buttons.entries()){
