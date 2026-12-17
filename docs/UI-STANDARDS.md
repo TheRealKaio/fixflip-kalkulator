@@ -847,3 +847,7 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - Lösch- und technische Symbole haben mindestens 44 × 44 px Bedienfläche und
   22 × 22 px Symbolgröße. Die technischen Symbole stehen im Kopf, der
   Papierkorb bleibt unten.
+
+## Smartphone-Fußnavigation der Mieterabrechnung
+
+- Nur auf Smartphones im Hoch- und Querformat ersetzt die fest am unteren Bildschirmrand positionierte bestehende Hauptnavigation das obere Bereichs-Dropdown. Die fünf ursprünglichen Buttons, Symbole, Zugangsregeln und Aktionen bleiben erhalten. Beschriftungen: Kontakte, Objekte, Einheiten, Abrechnung, Prüfen; jeweils einzeilig, im Hochformat unter dem Symbol und im Querformat daneben. Aktiver Bereich hellblau. Sicherheitsabstände und zusätzlicher Inhaltsabstand verhindern Überlagerungen. Desktop und Tablet behalten ihre bisherige Darstellung; Einstellungen, Belegschritte, Berechnungen und Speicherung bleiben unverändert.
