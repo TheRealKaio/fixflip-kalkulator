@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 13418)
-Total output lines: 532
-
 # Verbindliche UI-Standards für Neustart ImmoCheck
 
 Stand: 12. November 2026. Diese Regeln halten die abgestimmte Darstellung fest,
@@ -431,7 +428,68 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   keine zusätzlichen Serverabfragen oder nachträgliches Verschieben von DOM-Knoten.
   Mit Social-Einträgen gilt das bisherige Raster.
 - Mobil im Hochformat bis 700 px behalten die drei Bereiche ihre vorhandenen Aufklappfunktionen und Abstände. Vor den Überschriften stehen die Symbole Nutzergruppe, Blatt und Brief; die rechtlichen Links bleiben direkt sichtbar und zentriert.
-- Alle anderen Ansichten verwenden nebeneinanderliegende sichtbare Bereiche mit senkrechten Trenn…1418 tokens truncated…erneuten Aktivieren von „Mitfinanziert“ wird der für Kaufnebenkosten automatisch ergänzte Eigenkapitalbetrag zurückgenommen. Eine zwischenzeitliche manuelle Eingabe hat Vorrang.
+- Alle anderen Ansichten verwenden nebeneinanderliegende sichtbare Bereiche mit senkrechten Trennlinien. Ohne Social-Einträge stehen „Über uns“ links und „Kontakt“ rechts. Darunter steht ein eigener, zunächst geschlossener Bereich „Rechtliches“ mit Schildsymbol; er enthält dieselben rechtlichen Links und den vorhandenen Cookie-Hinweis. Beim Wechsel zurück zum mobilen Hochformat sind diese Links direkt sichtbar.
+- Sichtbarkeitsregeln, zentrale Farben/Schrift-/Plus-Einstellungen, der äußere Footer-Abstand und alle Linkziele bleiben erhalten.
+- Farben und Typografie kommen aus den gemeinsamen Einstellungen. Deutsche
+  Silbentrennung und normale Umbrüche auch im Footer erhalten.
+- Der gemeinsame Abstand zum Inhalt bleibt 16 px; keine lokale Nullsetzung.
+
+## 7. Zuständigkeiten im Code
+
+| Bereich | Gepflegte Quellen / Build-Schritte |
+| --- | --- |
+| Gemeinsame Routen und aktive Ansicht | `assets/unified-calculator-navigation.js`, `scripts/build_unified_navigation.py` |
+| Erklärboxen / mobiles Weiterlesen | `assets/site-settings.json`, `assets/calculator-explanations.js`, `.css`, `scripts/build_calculator_explanations.py` |
+| Gemeinsame Desktop-Skalierung | `assets/desktop-density.css`, Einbindung über `scripts/build_unified_navigation.py` |
+| Erste stabile Darstellung | `assets/initial-layout.js`, Einbindung über `scripts/build_unified_navigation.py` |
+| Bildheader und Höhenreservierung | `assets/stable-header.js`, `assets/stable-header.css` |
+| Markenleiste, Logo, responsiver Footer | `assets/immocheck-brand-theme.css`, `assets/header-layout.css` |
+| Einstellungen, Meta, Ansichtsanbindung | `assets/site-settings.js`, `assets/site-integration.js` |
+| Startseite und integrierte Informationskarten | `assets/homepage.html`, `assets/homepage.css` |
+| Direkte Inhaltsrouten und gemeinsame Shell | `scripts/build_settings_pages.py`, `scripts/finalize_shared_layout.py` |
+| Gemeinsame Typografie | `scripts/centralize_layout_typography.py` |
+| Verbindlicher Build und vollständige Prüfungen | `.github/actions/build-site/action.yml` |
+| GitHub-Entwicklungsvorschau (`develop`) | `.github/workflows/pages.yml`, `scripts/prepare_github_preview.py` |
+| Aktive STRATO-Veröffentlichung / isolierter Test | `.github/workflows/strato-production.yml`, `.github/workflows/strato-stage.yml` |
+
+Die komprimierte Ausgangsseite und aktive historische Build-Patches werden
+weiter verarbeitet. Deshalb die endgültige generierte Ausgabe prüfen; eine
+Änderung in einem frühen Build-Schritt allein genügt nicht. `_site/` nicht als
+Quellcode bearbeiten oder veröffentlichungsrelevante Änderungen nur dort ablegen.
+
+## 8. Abnahme gemeinsamer UI-Änderungen
+
+1. Startseite, alle fünf Rechner und alle drei Informationsseiten vergleichen.
+2. Desktop und Smartphone prüfen; bei Header-/Footer-Änderungen auch Querformat.
+3. Direkte URLs, interne Wechsel und Browser-Zurück/Vorwärts prüfen: richtige
+   Titel/Metadaten, gemeinsame Headerhöhe, kein sichtbarer fremder Rechnertitel.
+4. Schrift-/Farb-/Radius-Einstellungen aus dem Adminbereich berücksichtigen.
+5. Weiße Inhaltskarte bis Footer prüfen: 16 px Abstand, keine Überlagerung,
+   keine abgeschnittenen Texte oder horizontalen Überläufe.
+6. Die erforderlichen Prüfungen des STRATO-Produktionsworkflows bestehen lassen. Die
+   vorhandenen Browserprüfungen in `scripts/verify_unified_navigation.cjs` und
+   `scripts/verify_calculator_styles.cjs` decken gemeinsame Navigation und Styles ab.
+
+Weiterführende Architektur- und PDF-Beschreibung: [SHARED_LAYOUT.md](SHARED_LAYOUT.md).
+
+## Eigenheim und Eigennutzung
+
+- Die Route `/eigennutzung/` heißt in den Rechnerbuttons „Eigenheim & Eigennutzung“,
+  mit Untertext „Immobilie kaufen und selbst nutzen“.
+- Die H1 lautet „Kannst Du Dir Dein Eigenheim leisten?“. Die Seite erläutert
+  Hauskauf und Eigentumswohnung sowie die manuelle Erfassung laufender Kosten.
+- Der Budgetrechner prüft den allgemeinen Spielraum, der Eigenheim-Rechner eine
+  konkrete Immobilie. Der Einführungstext ist auf der direkten Route im HTML
+  vorhanden und bei internen Wechseln nur im Modus Eigennutzung sichtbar.
+
+## Finanzierung: Prozent-Schieberegler und automatisches Eigenkapital (Development)
+
+- Eigennutzung, Fix & Flip und Vermietung verwenden für das bestehende Finanzierungs-Prozentfeld einen Schieberegler, mit der bestehenden Berechnungs-ID.
+- Der Regler besitzt auf Mobil und Desktop eine eigene Rasterzeile über die volle verfügbare Breite. Die Texte darunter nutzen die Schriftgröße „Hinweistexte (px)“ aus Admin → Layout.
+- Die Skala umfasst mindestens 0–120 %, und bereits vorhandene höhere Werte müssen angezeigt und erhalten werden. Eingaben bleiben mit zwei Dezimalstellen kompatibel.
+- Ohne manuelle Eigenkapitaleingabe folgt das bestehende Eurofeld automatisch dem aus Finanzierungsquote und Projektkosten hergeleiteten Eigenkapitalbedarf. Veränderungen von Kaufpreis und Nebenkosten aktualisieren den automatischen Vorschlag.
+- Hat der Nutzer Eigenkapital selbst eingegeben, bleibt dieser Betrag auch bei Änderungen von Kaufpreis, Notar, Makler und Finanzierungsquote fix; bei einer Eigenkapitaländerung bestimmt er umgekehrt den Finanzierungsprozentsatz. Der manuelle Zustand bleibt getrennt für Eigennutzung, Fix & Flip und Vermietung gespeichert, bis eine erneute Eingabe oder ein bestätigter Rechner-Reset erfolgt.
+- In Fix & Flip zeigen Regler und hellgrauer Hinweis das tatsächliche Darlehen in Prozent des Kaufpreises. Eingetragenes Eigenkapital deckt einen Teil der Projektkosten, das Darlehen deckt den Rest einschließlich Halte- und Zinskosten. Beim Verschieben des Reglers wird das notwendige Eigenkapital ermittelt. Verkaufskosten werden beim Verkauf berücksichtigt. Beim erneuten Aktivieren von „Mitfinanziert“ wird der für Kaufnebenkosten automatisch ergänzte Eigenkapitalbetrag zurückgenommen. Eine zwischenzeitliche manuelle Eingabe hat Vorrang.
 - Der Regler unterstützt mindestens 0–120 % und besitzt bei 100 % eine Einrastzone von ±1 Prozentpunkt; ein bewusstes Weiterziehen über die Zone hinaus bleibt möglich.
 - Vor Übernahme nach main muss der Browser-Test beide relevanten Layoutbreiten, 0 % / 120 % und manuelle Eingaben prüfen. Keine automatische STRATO-Veröffentlichung auf develop.
 
@@ -709,7 +767,7 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - Wirtschaftsplan im Import: Jede Kostenposition erhält einen Ja- oder Nein-Vorschlag. Prüfhinweise ändern die Summen nicht. Unklare Leistungen starten mit Nein, bedingt umlagefähige mit Ja. Rechtsgrundlagen sind aufklappbar.
 - „Noch zu prüfen“ reagiert auf die Maus nur mit einer kräftigeren Unterstreichung. Kein Button-Schatten, Helligkeitsfilter oder Versatz beim Drücken. Tastaturfokus sichtbar lassen.
 - Seiten & Meta → Mieterabrechnung → Umlagefähigkeit Hausgeld verwendet den gemeinsamen Seiteneditor. Die Informationsansicht bleibt unter der Bereichsnavigation. „Zurück“ oben rechts stellt den Ausgangszustand wieder her. Porträt nutzt eine volle Spalte mit deutscher Silbentrennung.
-- Einheiten ab 851 px: Übersicht um 20 px verbreitern und Erfassungsformular entsprechend verkleinern. Einspaltige Ansicht unverändert. In PDF-Standardschriften CO2 statt der nicht unterstützten tiefgestellten Ziffer ausgeben.
+- In PDF-Standardschriften CO2 statt der nicht unterstützten tiefgestellten Ziffer ausgeben.
 
 ## Muster im Belegimport
 
@@ -724,3 +782,68 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - Der Versandhaken bleibt für jede gespeicherte Abrechnung sichtbar, auch bei älteren Einträgen ohne Berichtsdaten. Manuelle Bestätigungen sind rückgängig zu machen. Während der Bearbeitung, ohne eindeutige ID oder nach bestätigtem E-Mail-Versand ist der Haken gesperrt.
 - Der Änderungsvergleich bezieht Grundsteuer, tatsächlich verwendete Schlüssel, Verteilungsgrundlagen, berechnete Beträge, zeitliche Aufteilung, Vorauszahlungen und die zugeordneten Kontaktdaten ein. Die historische Grundsteuer nie ungefragt durch den aktuellen Wert ersetzen. Nur archivierte Vergleichswerte heranziehen. Bei fehlenden historischen Daten keine Änderung erfinden.
 - In der bestehenden Abrechnung werden bei der Erstellung zusätzlich die relevanten Kontaktfelder, Schlüssel, Zeitmethoden und centgenauen Verteilungen gesichert. Diese Angaben gehören zum gleichen Archivdatensatz und dessen Sicherung, Wiederherstellung und Löschung. Normale OCR-Prüfungen bleiben optisch getrennt.
+
+
+## Nebenkostenabrechnung – Heizen und Warmwasser
+
+- Einstellungen führen Heizen und Warmwasser als dritten Bereich. Vorlagen,
+  Logo, Datenexport und E-Mail-Konfiguration folgen mit den Nummern 4 bis 7.
+- Heizarten, Warmwasserbereitung und Zählerarten nutzen drei bedienbare Reiter.
+  Standardbezeichnungen sind bearbeitbar, Einträge aktivierbar und deaktivierbar.
+  Maßeinheiten werden angezeigt, eigene Heiz- und Zählerarten können mehrere
+  Einheiten erhalten. Heizkostenverteiler verwenden Einheiten.
+- „Vorlage auf Standard zurücksetzen“ fragt vorab nach. Standardwerte werden
+  wiederhergestellt, eigene Einträge bleiben mit ihrer ID deaktiviert erhalten.
+  Änderungen werden nach ausdrücklichem Speichern und bestätigter persönlicher
+  Speicherung als gespeichert angezeigt.
+- Bei gespeicherten Objekten und Einheiten stehen die technischen Symbole
+  rechts im blauen Kopf der geöffneten und geschlossenen Maske, links vom
+  Plus/Minus. Desktop, Tablet und Panorama zeigen darunter „Heizung &
+  Warmwasser“, „Zähler“ und „Kosten & Schlüssel“. Mobil im Hochformat
+  entfallen die sichtbaren Beschriftungen. Zugängliche Namen bleiben erhalten.
+  Bei sehr schmalen Geräten darf die Symbolgruppe rechts in eine zweite Zeile
+  des Kopfes wechseln. Die Symbole haben 22 × 22 px und mindestens 44 × 44 px
+  Bedienfläche. Ungespeicherte Datensätze zeigen die Symbolgruppe noch nicht.
+- Zwischen Symbolgruppe und Plus/Minus bleiben bei gemeinsamer Zeile 22 px
+  Abstand, im mobilen Hochformat 12 px.
+- „Kosten & Schlüssel“ öffnet die Zuordnung des Objekts, bei einer Einheit
+  die Zuordnung ihres Objekts. Heizen und Warmwasser sowie Zählerverwaltung
+  zeigen weiterhin den Hinweis auf die spätere Funktion.
+- Unten stehen Papierkorb links und Speichern rechts in Standardgröße.
+  Im mobilen Hochformat nutzt Speichern darunter die gesamte Breite.
+
+## Objekt- und Einheitenerfassung
+
+- Die Objekt- und Einheitenerfassung steht auf allen Geräten oberhalb der
+  jeweiligen Übersicht. Ein Klick auf eine Bezeichnung oder den Bearbeitungsstift
+  öffnet die Maske, setzt den Fokus auf die Bezeichnung und scrollt zur Maske.
+  Auch bei langen Listen bleibt der Bearbeitungsbereich an derselben Stelle.
+- Beide Masken bleiben getrennt und verwenden dieselbe Gestaltung. Im
+  geschlossenen Zustand sind die Ecken ohne untere Trennlinie sichtbar. Im
+  geöffneten Zustand ist die ganze Karte hellblau, die Eingabefelder sind weiß.
+- Durchsuchbare Auswahlen stehen oberhalb der Bearbeitungsbox. Die gelben
+  Schaltflächen „Objekt hinzufügen“ und „Einheit hinzufügen“ stehen rechts im
+  jeweiligen Seitenkopf in der gemeinsamen Standardgröße. In der gespeicherten
+  Objektmaske steht rechts neben der Objektbezeichnung der unterstrichene
+  Textlink „Einheit hinzufügen“. Er öffnet eine neue Einheit für dieses Objekt.
+  Vor dem Verwerfen ungespeicherter Änderungen beim Wechsel wird nachgefragt.
+  Beim Schließen bleiben Eingaben erhalten.
+- Die Einheitenübersicht gruppiert nach Objekt. Der Objektname öffnet die
+  darunterliegenden Einheiten direkt über das grüne Plus/Minus. Die beiden
+  zusätzlichen Überschriften „Einheitenübersicht“ entfallen. Einzelne Einheiten
+  stehen als anklickbare Zeilen mit Trennlinie und Bearbeitungsstift ohne eigene
+  Karten. Objekt- und Einheitenlisten sowie die durchsuchbaren Auswahllisten
+  bleiben auch beim Überfahren und Auswählen ohne Unterstreichung, Farbwechsel,
+  Schatten oder sonstige Hervorhebung. Bei Tastaturbedienung bleibt der Fokus
+  sichtbar. Die Bearbeitungsstifte zeigen keinen zusätzlichen Browser-Hinweis.
+  Objektbezeichnungen in der Übersicht stehen wie die Objektgruppen der
+  Einheitenübersicht in Schriftstärke 700.
+  Bei größeren Beständen stehen Suche und Filter über der Gruppierung bereit.
+- Ab 701 CSS-Pixeln sowie im Querformat nutzen Übersicht und Erfassung die
+  verfügbare Breite.
+- Felder stehen mit Abstand in zwei gleich breiten Spalten. Die Zeile mit der
+  Objektbezeichnung und dem Textlink nutzt die volle Breite. Bei sehr schmalem Querformat stehen
+  die Felder untereinander und Speichern rechts in einer zweiten Zeile.
+- Lösch- und technische Symbole haben mindestens 44 × 44 px Bedienfläche und
+  22 × 22 px Symbolgröße. Die technischen Symbole stehen im Kopf, der
+  Papierkorb bleibt unten.

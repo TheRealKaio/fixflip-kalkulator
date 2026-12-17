@@ -335,3 +335,122 @@ S.init().then(()=>{const page=document.documentElement.dataset.nicPage||'website
   if(typeof document.addEventListener==='function')document.addEventListener('click',()=>queueMicrotask(()=>{enhance();enhanceBudget();enhanceRent();tidyTotals();markBudgetTransferButtons();}));
 })();
 })();
+
+
+/* Shared dropdown interaction. The original select remains the form control:
+   native value, validation, labels, disabled state and calculation events are retained. */
+(function(){
+'use strict';
+if(window.NICDropdowns||typeof document.addEventListener!=='function'||typeof MutationObserver!=='function'||typeof HTMLSelectElement==='undefined')return;
+let active=null,serial=0;
+const roots=new WeakSet();
+function close(restore=false){
+ if(!active)return;
+ const {select,popup,expanded,controls}=active;active=null;
+ if(popup.matches(':popover-open'))popup.hidePopover();
+ popup.remove();
+ if(expanded===null)select.removeAttribute('aria-expanded');else select.setAttribute('aria-expanded',expanded);
+ if(controls===null)select.removeAttribute('aria-controls');else select.setAttribute('aria-controls',controls);
+ if(restore&&select.isConnected&&!select.disabled)select.focus({preventScroll:true});
+}
+function target(event){
+ const select=event.composedPath().find(node=>node instanceof HTMLSelectElement);
+ return select&&!select.multiple&&select.size<=1&&!select.matches(':disabled,[hidden],[data-native-dropdown]')?select:null;
+}
+function position(){
+ if(!active)return;
+ const {select,popup}=active;
+ if(!select.isConnected||select.matches(':disabled')||!select.getClientRects().length){close();return;}
+ const rect=select.getBoundingClientRect(),v=window.visualViewport;
+ const top=v?.offsetTop||0,bottom=top+(v?.height||innerHeight);
+ const below=bottom-rect.bottom-8,above=rect.top-top-8;
+ const upward=below<160&&above>below;
+ const height=Math.min(320,Math.max(60,upward?above:below));
+ Object.assign(popup.style,{left:rect.left+'px',width:rect.width+'px',maxHeight:height+'px',top:upward?'auto':rect.bottom+4+'px',bottom:upward?(innerHeight-rect.top+4)+'px':'auto'});
+}
+function open(select){
+ if(active?.select===select){close(true);return;}
+ close();
+ if(!select.options.length)return;
+ const popup=document.createElement('div');popup.id='nic-dropdown-'+(++serial);popup.className='nic-shared-dropdown';popup.setAttribute('role','listbox');popup.setAttribute('aria-label',select.getAttribute('aria-label')||select.labels?.[0]?.textContent.trim()||'Auswahl');
+ popup.setAttribute('popover','manual');
+ popup.style.cssText='position:fixed;inset:auto;margin:0;padding:4px 0;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;background:#fff;color:var(--nic-ink,#172033);border:1px solid var(--nic-border,#e2e9e5);border-radius:8px;box-shadow:0 6px 24px #17203324;z-index:2147482000;font:inherit;text-align:left;';
+ const items=[];
+ function choose(index){
+  if(!active||active.select!==select||select.matches(':disabled')){close();return;}
+  const option=select.options[index];if(!option||option.disabled||option.parentElement?.matches('optgroup:disabled'))return;
+  const changed=select.selectedIndex!==index;
+  select.selectedIndex=index;close(true);
+  if(changed){select.dispatchEvent(new Event('input',{bubbles:true,composed:true}));select.dispatchEvent(new Event('change',{bubbles:true}));}
+ }
+ for(const [index,option] of [...select.options].entries()){
+  if(option.hidden||option.parentElement?.hidden)continue;
+  const item=document.createElement('div');item.setAttribute('role','option');item.setAttribute('aria-selected',String(index===select.selectedIndex));item.tabIndex=-1;item.textContent=option.label;
+  const disabled=option.disabled||option.parentElement?.matches('optgroup:disabled');
+  if(disabled)item.setAttribute('aria-disabled','true');
+  item.style.cssText='display:block;width:100%;box-sizing:border-box;padding:10px 12px;min-height:44px;white-space:normal;overflow-wrap:anywhere;line-height:1.35;outline:none;border:0;text-align:left;cursor:'+(disabled?'default':'pointer')+';opacity:'+(disabled?'.45':'1')+';background:'+(index===select.selectedIndex?'#edf4f2':'transparent')+';';
+  item.addEventListener('pointerdown',e=>e.preventDefault());
+  item.addEventListener('click',()=>{if(!disabled)choose(index);});
+  item.addEventListener('focus',()=>{item.style.background='#edf4f2';});
+  item.addEventListener('blur',()=>{item.style.background=index===select.selectedIndex?'#edf4f2':'transparent';});
+  popup.append(item);if(!disabled)items.push({item,index});
+ }
+ if(!items.length)return;
+ const container=select.closest('dialog[open]')||select.getRootNode();
+ (container instanceof Document?container.body:container).append(popup);
+ active={select,popup,expanded:select.getAttribute('aria-expanded'),controls:select.getAttribute('aria-controls'),items};
+ select.setAttribute('aria-expanded','true');select.setAttribute('aria-controls',popup.id);
+ try{popup.showPopover();}catch{popup.removeAttribute('popover');}
+ position();
+ const first=items.find(entry=>entry.index===select.selectedIndex)||items[0];
+ first.item.focus({preventScroll:true});first.item.scrollIntoView({block:'nearest'});
+ popup.addEventListener('keydown',event=>{
+  const index=items.findIndex(entry=>entry.item===event.target);
+  let next=-1;
+  if(event.key==='ArrowDown')next=(index+1)%items.length;
+  else if(event.key==='ArrowUp')next=(index+items.length-1)%items.length;
+  else if(event.key==='Home')next=0;
+  else if(event.key==='End')next=items.length-1;
+  else if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();if(index>=0)choose(items[index].index);return;}
+  else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close(true);return;}
+  else if(event.key==='Tab'){close(true);return;}
+  else if(event.key.length===1){const char=event.key.toLocaleLowerCase('de');next=items.findIndex((entry,i)=>i>index&&entry.item.textContent.toLocaleLowerCase('de').startsWith(char));if(next<0)next=items.findIndex(entry=>entry.item.textContent.toLocaleLowerCase('de').startsWith(char));}
+  if(next>=0){event.preventDefault();event.stopPropagation();items[next].item.focus({preventScroll:true});items[next].item.scrollIntoView({block:'nearest'});}
+ });
+}
+function install(root){
+ if(roots.has(root))return;roots.add(root);
+ // The capture phase suppresses the OS picker, including iOS's selection checkmark.
+ root.addEventListener('pointerdown',event=>{
+  const select=target(event);
+  if(!select||event.button!==0||event.defaultPrevented)return;
+  event.preventDefault();select.focus({preventScroll:true});open(select);
+ },true);
+ root.addEventListener('mousedown',event=>{if(target(event))event.preventDefault();},true);
+ root.addEventListener('click',event=>{
+  const select=target(event);if(!select)return;
+  event.preventDefault();
+  // Keyboard/assistive-technology activation has no preceding pointerdown.
+  if(event.detail===0&&active?.select!==select)open(select);
+ },true);
+ root.addEventListener('keydown',event=>{
+  const select=target(event);if(!select)return;
+  if([' ','Enter','F4','ArrowDown','ArrowUp'].includes(event.key)){
+   event.preventDefault();event.stopPropagation();open(select);
+  }
+ },true);
+}
+function discover(){
+ install(document);
+ for(const host of document.querySelectorAll('[data-settlement]'))if(host.shadowRoot)install(host.shadowRoot);
+}
+document.addEventListener('pointerdown',event=>{
+ if(active&&!event.composedPath().includes(active.popup)&&!event.composedPath().includes(active.select))close();
+},true);
+window.addEventListener('resize',position);
+window.addEventListener('scroll',event=>{if(active&&!event.composedPath().includes(active.popup))position();},true);
+window.visualViewport?.addEventListener('resize',position);
+window.addEventListener('nic-route-changed',()=>{close();discover();});
+new MutationObserver(discover).observe(document.documentElement,{childList:true,subtree:true});
+discover();window.NICDropdowns={close};
+})();

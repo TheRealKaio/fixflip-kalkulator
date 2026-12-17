@@ -1,0 +1,171 @@
+'use strict';
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><main id="nicContentView"></main><script src="/app.js"></script></html>';
+
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
+ try{
+  const page=await browser.newPage({viewport:{width:1440,height:1000}});
+  page.setDefaultTimeout(8000);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  let answer='dismiss',prompts=[];
+  page.on('dialog',async dialog=>{prompts.push(dialog.message());await dialog[answer]();});
+  await page.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?
+   {contentType:'text/javascript',body:source}:{contentType:'text/html',body:html}));
+  await page.addInitScript(()=>{
+   if(localStorage.getItem('nic-settlement-draft-v1'))return;
+   const objects=[
+    {id:'o1',fields:{propertyName:'WEG Marmorweg',propertyUnits:'30',propertyStreet:'Marmorweg 7'}},
+    {id:'o2',fields:{propertyName:'WEG Alsterufer',propertyUnits:'2',propertyStreet:'Alsterufer 4'}}
+   ];
+   const units=Array.from({length:30},(_,i)=>({id:'u'+(i+1),objectId:'o1',name:'Wohnung '+(i+1),floor:'2'}));
+   units.push({id:'u31',objectId:'o2',name:'Wohnung A'});
+   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,objects,units,leases:[],contacts:[]}));
+  });
+  await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+  await page.locator('#objectDetailPanel').waitFor({state:'attached'});
+  const area=async id=>page.locator('.tabs [data-page="'+id+'"]').evaluate(el=>el.click());
+  const objectPanel=page.locator('#objectDetailPanel');
+  const unitPanel=page.locator('#unitEntryCard');
+  const objectSelection=page.locator('#objekte > .master-selection');
+  const unitSelection=page.locator('#einheiten > .master-selection:not(.unit-object-field)');
+  const unitObjectSelection=page.locator('#einheiten > .unit-object-field');
+  const picker=(panel,name)=>panel.getByRole('combobox',{name,exact:true});
+  const checkPlainOption=async option=>{
+   await option.hover();
+   const style=await option.evaluate(el=>{const s=getComputedStyle(el);return [s.textDecorationLine,s.backgroundColor,s.boxShadow,s.fontWeight];});
+   assert.deepEqual(style,['none','rgba(0, 0, 0, 0)','none','400']);
+  };
+  await area('objekte');
+  assert.equal(await page.locator('#objectEntryBody').isVisible(),false);
+  assert.equal(await objectPanel.locator('.split .editor-preparation-button:visible').count(),3,'Gespeichertes Objekt im geschlossenen Kopf');
+  await page.locator('#closeObjectDetail').click();
+  assert.equal(await page.locator('#propertyName').inputValue(),'WEG Alsterufer');
+  const objectPicker=picker(objectSelection,'Objekt auswählen');
+  await objectPicker.fill('Marmor');
+  assert.equal(await objectSelection.getByRole('option').count(),1);
+  await checkPlainOption(objectSelection.getByRole('option',{name:'WEG Marmorweg'}));
+  await objectPicker.press('ArrowDown');
+  assert.equal(await objectSelection.locator('.is-active').evaluate(el=>getComputedStyle(el).outlineStyle),'dotted');
+  await objectPicker.press('Enter');
+  assert.equal(await page.locator('#propertyName').inputValue(),'WEG Marmorweg');
+  await page.locator('#propertyName').fill('Marmorweg Entwurf');
+  await objectPicker.fill('Alster');
+  await objectSelection.getByRole('option',{name:'WEG Alsterufer'}).click();
+  assert.match(prompts.at(-1),/Objekt verwerfen/);
+  assert.equal(await page.locator('#propertyName').inputValue(),'Marmorweg Entwurf');
+  assert.equal(await objectPicker.inputValue(),'WEG Marmorweg');
+  await page.locator('#closeObjectDetail').click();
+  assert.equal(await page.locator('#objectEntryBody').isVisible(),false);
+  const closed=await objectPanel.evaluate(el=>({border:getComputedStyle(el).borderBottomWidth,radius:getComputedStyle(el).borderBottomLeftRadius,
+   headingBorder:getComputedStyle(el.querySelector('.split')).borderBottomWidth}));
+  assert.equal(closed.border,'0px');
+  assert.equal(closed.headingBorder,'0px');
+  assert.notEqual(closed.radius,'0px');
+  await page.locator('#closeObjectDetail').click();
+  assert.equal(await page.locator('#propertyName').inputValue(),'Marmorweg Entwurf');
+  answer='accept';
+  await objectPicker.fill('Alster');
+  await objectSelection.getByRole('option',{name:'WEG Alsterufer'}).click();
+  assert.equal(await page.locator('#propertyName').inputValue(),'WEG Alsterufer');
+  await objectPicker.fill('Marmor');
+  await objectSelection.getByRole('option',{name:'WEG Marmorweg'}).click();
+  const link=objectPanel.getByRole('link',{name:'Einheit hinzufügen'});
+  const [nameBox,linkBox]=await Promise.all([page.locator('#propertyName').boundingBox(),link.boundingBox()]);
+  assert.ok(linkBox.x>=nameBox.x+nameBox.width&&Math.abs(linkBox.y+linkBox.height/2-nameBox.y-nameBox.height/2)<2);
+  const checkAddLinkStyle=async()=>assert.deepEqual(await link.evaluate(el=>{
+   const style=getComputedStyle(el);return [style.textDecorationLine,style.backgroundColor,style.borderTopWidth,style.borderRightWidth,style.borderBottomWidth,style.borderLeftWidth,style.boxShadow,style.outlineStyle];
+  }),['none','rgba(0, 0, 0, 0)','0px','0px','0px','0px','none','none'],'Einheit hinzufügen ohne Unterstreichung, Rahmen, Hintergrund und Fokusrahmen');
+  await checkAddLinkStyle();
+  await link.hover();await checkAddLinkStyle();
+  await link.focus();await checkAddLinkStyle();
+  await link.click();
+  assert.equal(await page.locator('#unitObjectSelect').inputValue(),'o1');
+  assert.equal(await page.locator('#unitName').inputValue(),'');
+  assert.equal(await page.locator('#unitEntryBody').isVisible(),true);
+  await area('objekte');
+  await page.locator('#addObject').click();
+  assert.equal(await page.locator('#propertyName').inputValue(),'');
+  assert.equal(await objectPanel.getByRole('link',{name:'Einheit hinzufügen'}).isVisible(),false);
+  await page.locator('#propertyName').fill('WEG Neubau');
+  await page.locator('#propertyUnits').fill('1');
+  await page.locator('#saveProperty').click();
+  assert.equal(await page.locator('#objectEntryBody').isVisible(),false);
+  assert.equal(await page.locator('#objectOverview').getByRole('button',{name:'WEG Neubau bearbeiten'}).count(),1);
+  const checkNeutralList=async row=>{
+   assert.equal(await row.locator('svg').count(),1,'Bearbeitungsstift vorhanden');
+   assert.equal(await row.getAttribute('title'),null,'Kein Browser-Hinweis');
+   await row.hover();
+   const style=await row.evaluate(el=>{const s=getComputedStyle(el),t=getComputedStyle(el.firstElementChild);return [s.backgroundColor,s.boxShadow,s.filter,s.transform,t.textDecorationLine];});
+   assert.deepEqual(style,['rgba(0, 0, 0, 0)','none','none','none','none']);
+  };
+  assert.equal(await page.locator('#objectOverview .master-list-button > span:first-child').first().evaluate(el=>getComputedStyle(el).fontWeight),'700','Objektbezeichnung fett');
+  await checkNeutralList(page.locator('#objectOverview').getByRole('button',{name:'WEG Neubau bearbeiten'}));
+  await area('einheiten');
+  const unitPicker=picker(unitSelection,'Einheit auswählen');
+  await unitPicker.fill('Wohnung 12');
+  await unitSelection.getByRole('option',{name:'Wohnung 12',exact:true}).click();
+  assert.equal(await page.locator('#unitName').inputValue(),'Wohnung 12');
+  await page.locator('#unitName').fill('Wohnung Entwurf');
+  answer='dismiss';
+  await unitPicker.fill('Wohnung 20');
+  await unitSelection.getByRole('option',{name:'Wohnung 20',exact:true}).click();
+  assert.match(prompts.at(-1),/Einheit verwerfen/);
+  assert.equal(await page.locator('#unitName').inputValue(),'Wohnung Entwurf');
+  answer='accept';
+  const unitGroup=page.locator('.unit-building-group').filter({has:page.locator('summary').getByText('WEG Marmorweg',{exact:true})});
+  if(!await unitGroup.evaluate(el=>el.open))await unitGroup.locator('summary').click();
+  await checkNeutralList(unitGroup.getByRole('button',{name:'Wohnung 30 bearbeiten'}));
+  await unitGroup.getByRole('button',{name:'Wohnung 30 bearbeiten'}).click();
+  assert.equal(await page.locator('#unitName').inputValue(),'Wohnung 30');
+  assert.equal(await page.locator('#unitName').evaluate(el=>el.getRootNode().activeElement===el),true);
+  assert.equal(await unitGroup.locator('tbody tr').count(),30);
+  assert.equal(await unitGroup.locator('h3,thead').count(),0);
+  const objectInUnit=unitObjectSelection.getByRole('combobox',{name:'Objekt auswählen'});
+  await objectInUnit.fill('Alster');
+  await checkPlainOption(unitObjectSelection.getByRole('option',{name:'WEG Alsterufer'}));
+  await unitObjectSelection.locator('.unit-object-menu').getByRole('option',{name:'WEG Alsterufer'}).click();
+  assert.equal(await page.locator('#unitName').inputValue(),'Wohnung A');
+  await page.locator('#addUnit').click();
+  await page.locator('#unitName').fill('Wohnung B');
+  await page.locator('#saveUnit').click();
+  assert.equal(await page.locator('#unitEntryBody').isVisible(),false);
+  assert.equal(await unitGroup.count(),1);
+  assert.equal(await page.locator('.unit-building-group').filter({hasText:'WEG Alsterufer'}).count(),1);
+  await page.locator('#unitEntryToggle').click();
+  for(const [width,height] of [[320,844],[390,844],[690,390],[768,1024],[1024,768],[1440,1000]]){
+   await page.setViewportSize({width,height});
+   for(const [id,panel,body,save,add] of [
+    ['objekte',objectPanel,'#objectEntryBody','#saveProperty','#addObject'],
+    ['einheiten',unitPanel,'#unitEntryBody','#saveUnit','#addUnit']
+   ]){
+    await area(id);
+    if(!await page.locator(body).isVisible())await page.locator(id==='objekte'?'#closeObjectDetail':'#unitEntryToggle').click();
+    const layout=await panel.evaluate((el,{body,save,add})=>{
+     const rect=(n,label)=>{if(!n)throw Error('Layout-Element fehlt: '+el.id+' '+label);const r=n.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width};};
+     const field=el.querySelector(body).querySelector('.form-grid input:not([type=checkbox])');
+     return {card:rect(el),field:rect(field),body:rect(el.querySelector(body),body),save:rect(el.querySelector(save),save),add:rect(el.getRootNode().getElementById(add.slice(1)),add),
+      picker:rect(el.getRootNode().getElementById(el.id==='objectDetailPanel'?'objekte':'einheiten').querySelector('.master-selection:not(.unit-object-field) .master-picker')),background:getComputedStyle(el).backgroundColor,
+      inputBackground:getComputedStyle(field).backgroundColor,overflow:el.scrollWidth-el.clientWidth};
+    },{body,save,add});
+    assert.ok(layout.overflow<=1,id+' overflow at '+width+' '+JSON.stringify(layout));
+    assert.notEqual(layout.background,'rgba(0, 0, 0, 0)');
+    assert.equal(layout.inputBackground,'rgb(255, 255, 255)');
+    assert.ok(layout.field.left>=layout.card.left&&layout.field.right<=layout.card.right+1);
+    assert.ok(layout.picker.bottom<=layout.card.top+1,id+' Auswahl oberhalb der Box at '+width);
+    assert.ok(layout.add.bottom<=layout.card.top+1,id+' Hinzufügen im Seitenkopf at '+width);
+    if(width>700)assert.ok(Math.abs(layout.add.right-layout.card.right)<2,id+' rechtsbündig at '+width);
+    if(process.env.NIC_SCREENSHOT_DIR&&width===1440){
+     await panel.scrollIntoViewIfNeeded();
+     await page.screenshot({path:process.env.NIC_SCREENSHOT_DIR+'/'+id+'-Editor.png'});
+    }
+   }
+  }
+  assert.deepEqual(errors,[]);
+  console.log('Objekt- und Einheitenauswahl, Suche, Entwürfe, Listen und sechs Bildschirmformate geprüft.');
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

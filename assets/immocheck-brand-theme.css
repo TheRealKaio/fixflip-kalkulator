@@ -995,3 +995,7 @@ body:not(.nic-embed) .footer-note{padding-top:5px!important}
  }
  html body:not(.nic-embed):not(.nic-admin) #nicContentView.nic-content-card {padding-inline:clamp(8px,1.2vw,18px)!important}
 }
+
+/* Shared full-width dropdown fields; compact formatting toolbars remain independent. */
+.app main label:has(> select),.app main .field{min-width:0}
+.app main label > select,.app main .field > select{display:block;box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%!important;justify-self:stretch;align-self:stretch}

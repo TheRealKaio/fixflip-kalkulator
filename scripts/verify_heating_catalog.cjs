@@ -1,0 +1,305 @@
+'use strict';
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+const key='nic-settlement-heating-catalog-v1';
+const url='http://localhost/nebenkostenabrechnung/?modus=manuell';
+const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/checkbox.css" data-nic-checkboxes><main id="nicContentView"></main><script src="/app.js"></script></html>';
+const database=new Map();
+let failWrite=false;
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
+ try{
+  async function setup({width=1440,height=1100,owner=null,guestCatalog=null}={}){
+   const page=await browser.newPage({viewport:{width,height}});
+   page.setDefaultTimeout(10000);
+   const errors=[];page.on('pageerror',error=>errors.push(error.message));page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
+   page.on('dialog',dialog=>dialog.accept());
+   await page.route('http://localhost/**',route=>{
+    const url=route.request().url();
+    if(url.endsWith('/checkbox.css'))return route.fulfill({contentType:'text/css',path:'assets/checkbox.css'});
+    return route.fulfill(url.endsWith('.js')?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:html});
+   });
+   if(guestCatalog){
+    await page.addInitScript(({key,catalog})=>localStorage.setItem(key,JSON.stringify(catalog)),{key,catalog:guestCatalog});
+   }
+   if(owner){
+    await page.exposeFunction('fixtureMigrate',async(kind,action,payload,id)=>{
+     assert.equal(kind,'migration');assert.equal(action,'migrate');assert.equal(payload.owner,undefined);
+     assert(!database.has(id));assert.equal(payload.documents.length,0);
+     database.set(id,{payload:{values:payload.values},revision:1});return {ok:true,revision:1};
+    });
+    await page.exposeFunction('fixtureTransport',async (namespace,payload,revision,id)=>{
+     assert.equal(namespace,'settlement-state');
+     const current=database.get(id)||{payload:null,revision:0};
+     if(payload===undefined||payload===null)return current;
+     if(failWrite){failWrite=false;throw Error('Network unavailable');}
+     assert.equal(revision,current.revision);
+     database.set(id,{payload:JSON.parse(JSON.stringify(payload)),revision:revision+1});
+     return {ok:true,revision:revision+1};
+    });
+    await page.addInitScript(id=>{
+     window.NICAccess={enabled:true,user:{id},init:async()=>true,refresh:async()=>true,
+      privateData:(...args)=>window.fixtureTransport(...args),
+      privateDocuments:(...args)=>window.fixtureMigrate(...args,id)};
+    },owner);
+   }
+   await page.goto(url);await page.locator('.settings-gear').waitFor();
+   return {page,errors};
+  }
+  async function openSettings(page){
+   await page.locator('.settings-gear').click();
+   await page.locator('.settings-menu > summary').click();
+   await page.locator('[data-section-option="heizen-warmwasser"]').click();
+   await page.locator('#heizen-warmwasser').waitFor();
+  }
+  const screenshot=async(page,name)=>{
+   if(!process.env.NIC_SCREENSHOT_DIR)return;
+   fs.mkdirSync(process.env.NIC_SCREENSHOT_DIR,{recursive:true});
+   await page.screenshot({path:path.join(process.env.NIC_SCREENSHOT_DIR,name),animations:'disabled'});
+  };
+  const {page,errors}=await setup();
+  await openSettings(page);
+  assert.deepEqual(await page.locator('.settings-menu [data-section-option]').evaluateAll(nodes=>nodes.map(n=>n.textContent.trim())),
+   ['1. Verteilerschlüssel','2. Verteilerschlüssel-Zuordnung','3. Heizen und Warmwasser','4. Vorlagen','5. Logo','6. Datenexport','7. E-Mail-Konfiguration']);
+  assert.equal(await page.locator('.heating-row').count(),7);
+  await screenshot(page,'Heizen-Desktop.png');
+  await page.getByRole('tab',{name:'Warmwasser'}).click();assert.equal(await page.locator('.heating-row').count(),5);
+  await page.getByRole('tab',{name:'Zählerarten'}).click();assert.equal(await page.locator('.heating-row').count(),6);
+  assert.match(await page.locator('[data-record-id="meter-allocator"]').innerText(),/Einheiten/);
+  await page.getByRole('button',{name:'+ Eintrag hinzufügen'}).click();
+  await page.locator('.heating-new').getByLabel('Bezeichnung').fill('Solarzähler');
+  await page.locator('.heating-new').getByLabel('Maßeinheiten, durch Komma getrennt').fill('kWh, MWh');
+  await page.locator('.heating-new').getByRole('button',{name:'Hinzufügen'}).click();
+  assert.equal(await page.locator('.heating-row').count(),7);
+  await page.locator('[data-record-id="meter-cold-water"] input[type=text]').fill('Kaltwasser im Haus');
+  await page.locator('[data-record-id="meter-gas"] input[type=checkbox]').uncheck();
+  await page.getByRole('button',{name:'Stammdaten speichern'}).click();
+  await page.getByText('Stammdaten gespeichert.',{exact:true}).waitFor();
+  let catalog=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+  const custom=catalog.meters.at(-1).id;
+  assert.equal(catalog.meters[0].label,'Kaltwasser im Haus');assert.equal(catalog.meters[4].active,false);
+  await page.reload();await openSettings(page);
+  await page.getByRole('tab',{name:'Zählerarten'}).click();
+  assert.equal(await page.locator('[data-record-id="meter-cold-water"] input[type=text]').inputValue(),'Kaltwasser im Haus');
+  await page.getByRole('button',{name:'Vorlage auf Standard zurücksetzen'}).click();
+  await page.getByRole('button',{name:'Stammdaten speichern'}).click();
+  await page.getByText('Stammdaten gespeichert.',{exact:true}).waitFor();
+  catalog=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+  assert.equal(catalog.meters.at(-1).id,custom);assert.equal(catalog.meters.at(-1).active,false);
+  await page.locator('.settings-close').click();
+  assert.deepEqual(errors,[]);
+  await page.close();
+
+  const mobile=await setup({width:390,height:844});
+  await openSettings(mobile.page);
+  await screenshot(mobile.page,'Heizen-Smartphone.png');
+  for(const width of [320,390,768,1024]){
+   await mobile.page.setViewportSize({width,height:844});
+   for(const name of ['Heizarten','Warmwasser','Zählerarten']){
+    await mobile.page.getByRole('tab',{name}).click();
+    const tabSize=await mobile.page.locator('.heating-tabs').evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,children:[...el.children].map(c=>[c.clientWidth,c.scrollWidth,getComputedStyle(c).fontSize])}));
+    assert(tabSize.scroll<=tabSize.width+1,'tab overflow '+width+' '+JSON.stringify(tabSize));
+    assert(await mobile.page.locator('.heating-catalog').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'card overflow '+width);
+   }
+  }
+  await mobile.page.setViewportSize({width:390,height:844});
+  await mobile.page.locator('.settings-close').click();
+  await mobile.page.evaluate(()=>localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({
+   modelVersion:2,objects:[{id:'o',fields:{propertyName:'Musterobjekt',propertyUnits:'1'}}],
+   units:[{id:'u',objectId:'o',name:'Wohnung 1'}],leases:[],contacts:[]
+  })));
+  await mobile.page.reload();
+  await mobile.page.locator('.settlement-page-menu > summary').click();
+  await mobile.page.locator('.settlement-page-menu [data-section-option="objekte"]').click();
+  await mobile.page.locator('#objectOverview').getByRole('button',{name:'Musterobjekt bearbeiten'}).click();
+  const draftBefore=await mobile.page.evaluate(()=>localStorage.getItem('nic-settlement-draft-v1'));
+  const footer=mobile.page.locator('#objectDetailPanel .foot-actions');
+  assert.equal(await footer.locator('.editor-preparation-button').count(),0);
+  assert.equal(await footer.locator('.editor-delete').isVisible(),true);
+  const checkFooter=async (el,mobileLayout,label,stacked=false)=>{
+   const boxes=await el.evaluate(footer=>{
+    const rect=node=>{const r=node.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
+    const card=footer.closest('article'),heading=card.querySelector(':scope > :is(.split,.entry-heading)');
+    const actions=heading.querySelector('.editor-preparation-actions'),toggle=heading.querySelector('.entry-toggle');
+    const buttons=[...actions.querySelectorAll('button')].map(button=>({
+     button:rect(button),icon:rect(button.querySelector('svg')),caption:getComputedStyle(button.querySelector('span')).display
+    }));
+    const title=heading.firstElementChild;
+    return {footer:rect(footer),remove:rect(footer.querySelector('.editor-delete')),actions:rect(actions),
+     title:rect(title),titleOverflow:title.scrollWidth-title.clientWidth,
+     heading:rect(heading),toggle:rect(toggle),buttons,save:rect(footer.querySelector(':scope > .btn')),
+     header:rect(footer.getRootNode().getElementById(card.id==='objectDetailPanel'?'addObject':'addUnit'))};
+   });
+   const {footer:f,remove:r,actions:a,save:b,heading:h,toggle:t,buttons}=boxes;
+   assert.equal(buttons.length,3,label+' action count');
+   assert(a.width>0&&a.left>=h.left-1&&a.right<=h.right+1,label+' actions inside header '+JSON.stringify(boxes));
+   if(t.top<a.bottom&&t.bottom>a.top){
+    assert(t.left-a.right>=(mobileLayout?12:22)-1,label+' Abstand zum Aufklappen '+JSON.stringify(boxes));
+   }
+   assert(boxes.titleOverflow<=1,label+' title overflow '+JSON.stringify(boxes));
+   assert(a.right<=t.left+1||a.top>=t.bottom-1,label+' toggle overlap '+JSON.stringify(boxes));
+   for(const [i,item] of buttons.entries()){
+    assert(Math.abs(item.icon.width-22)<1&&Math.abs(item.icon.height-22)<1,label+' icon size '+JSON.stringify(item));
+    assert(item.button.width>=44&&item.button.height>=44,label+' touch target '+JSON.stringify(item));
+    assert.equal(item.caption==='none',mobileLayout,label+' caption visibility');
+    if(i)assert(item.button.left>=buttons[i-1].button.right-1,label+' action overlap '+JSON.stringify(boxes));
+   }
+   assert(Math.abs(r.left-f.left)<2,label+' delete left '+JSON.stringify(boxes));
+   if(mobileLayout){
+    assert(Math.abs(b.left-f.left)<2&&Math.abs(b.right-f.right)<2,label+' save width '+JSON.stringify(boxes));
+    assert(b.top>=r.bottom,label+' save row '+JSON.stringify(boxes));
+   }else{
+    assert(Math.abs(b.right-f.right)<2,label+' save right '+JSON.stringify(boxes));
+    assert(Math.abs(b.width-boxes.header.width)<2,label+' save standard width '+JSON.stringify(boxes));
+   }
+  };
+  const checkWideEditor=async(el,label)=>{
+   const state=await el.evaluate(footer=>{
+    const card=footer.closest('article'),grid=card.parentElement,form=card.querySelector('.form-grid');
+    const bounds=n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width};};
+    return {card:bounds(card),grid:bounds(grid),form:bounds(form),fields:[...form.children].filter(n=>n.matches('.field')).map(bounds)};
+   });
+   assert(Math.abs(state.card.width-state.grid.width)<2,label+' editor width '+JSON.stringify(state));
+   assert(Math.abs(state.form.width-state.fields[0].width)<2,label+' name field width '+JSON.stringify(state));
+  };
+  await checkFooter(footer,true,'object 390');
+  await mobile.page.locator('#objectDetailPanel > .split').scrollIntoViewIfNeeded();await screenshot(mobile.page,'Objekt-Symbole.png');
+  await mobile.page.locator('#objectDetailPanel > .split').getByRole('button',{name:'Kostenpositionen und Verteilerschlüssel für das Objekt'}).click();
+  assert.equal(await mobile.page.locator('#keyObjectSelect').inputValue(),'o');
+  assert.equal(await mobile.page.locator('.allocation-mapping-group').first().evaluate(el=>el.open),true);
+  await mobile.page.locator('.settings-close').click();
+  await mobile.page.locator('.settlement-page-menu > summary').click();
+  await mobile.page.locator('.settlement-page-menu [data-section-option="einheiten"]').click();
+  const unitFooter=mobile.page.locator('#unitEntryCard .foot-actions');
+  assert.equal(await mobile.page.locator('#unitEntryCard .entry-heading .editor-preparation-button').count(),3);
+  await checkFooter(unitFooter,true,'unit 390');
+  await mobile.page.locator('#unitEntryCard > .entry-heading').scrollIntoViewIfNeeded();await screenshot(mobile.page,'Einheit-Symbole.png');
+  await mobile.page.locator('#unitEntryCard .entry-heading').getByRole('button',{name:'Zählerverwaltung für die Einheit'}).click();
+  await mobile.page.locator('#unitEntryCard .entry-heading').getByRole('button',{name:'Kostenpositionen und Verteilerschlüssel für das zugehörige Objekt der Einheit'}).click();
+  assert.equal(await mobile.page.locator('#keyObjectSelect').inputValue(),'o');
+  await mobile.page.locator('.settings-close').click();
+  assert.equal(await mobile.page.evaluate(()=>localStorage.getItem('nic-settlement-draft-v1')),draftBefore,'Preparation changed master data');
+  async function navigateArea(name){
+   const tab=mobile.page.locator('.tabs [data-page="'+name+'"]');
+   if(await tab.isVisible())await tab.click();
+   else{
+    await mobile.page.locator('.settlement-page-menu > summary').click();
+    await mobile.page.locator('.settlement-page-menu [data-section-option="'+name+'"]').click();
+   }
+  }
+  for(const [width,height,isMobile,stacked=false] of [[320,740,true],[700,900,true],[568,320,false,true],[690,390,false],[701,900,false],[768,1024,false],[1024,768,false],[1440,1000,false],[1920,1080,false]]){
+   await mobile.page.setViewportSize({width,height});
+   await navigateArea('objekte');
+   if(!await footer.isVisible())await mobile.page.locator('#objectOverview').getByRole('button',{name:'Musterobjekt bearbeiten'}).click();
+   await checkFooter(footer,isMobile,'object '+width,stacked);
+   if(!isMobile)await checkWideEditor(footer,'object '+width);
+   if(width===1440){await mobile.page.locator('#objectDetailPanel > .split').scrollIntoViewIfNeeded();await screenshot(mobile.page,'Objekt-Desktop.png');}
+   await navigateArea('einheiten');
+   await checkFooter(unitFooter,isMobile,'unit '+width,stacked);
+   if(!isMobile)await checkWideEditor(unitFooter,'unit '+width);
+   if(width===1440){await mobile.page.locator('#unitEntryCard > .entry-heading').scrollIntoViewIfNeeded();await screenshot(mobile.page,'Einheit-Desktop.png');}
+  }
+  const unitOverview=mobile.page.locator('.unit-building-group');
+  assert.equal(await unitOverview.evaluate(el=>el.open),false,'Unit group starts collapsed');
+  assert.equal(await unitOverview.locator('summary').textContent(),'Musterobjekt');
+  assert.equal(await unitOverview.locator('h3').count(),0,'No intermediate overview titles');
+  assert.equal(await unitOverview.locator('summary').evaluate(el=>getComputedStyle(el,'::after').content),'"+"');
+  await unitOverview.locator('summary').click();
+  assert.equal(await unitOverview.evaluate(el=>el.open),true);
+  assert.equal(await unitOverview.locator('summary').evaluate(el=>getComputedStyle(el,'::after').content),'"−"');
+  await mobile.page.locator('#unitEntryToggle').click();
+  assert.equal(await unitOverview.evaluate(el=>el.open),true,'Closing editor preserves expanded group');
+  await mobile.page.locator('#unitEntryToggle').click();
+  await navigateArea('objekte');
+  const objectOverview=mobile.page.locator('.object-overview-group');
+  assert.equal(await objectOverview.isVisible(),true,'Object overview remains available');
+  assert.equal(await objectOverview.locator('summary').count(),0);
+  await mobile.page.locator('#closeObjectDetail').click();
+  assert.equal(await objectOverview.isVisible(),true,'Object overview remains visible when editor closes');
+  await mobile.page.locator('#closeObjectDetail').click();
+  assert.ok(await mobile.page.locator('#objectDetailPanel').evaluate(el=>!!(el.compareDocumentPosition(el.parentElement.querySelector('.object-overview-group'))&Node.DOCUMENT_POSITION_FOLLOWING)));
+  assert.ok(await mobile.page.locator('#unitEntryCard').evaluate(el=>!!(el.compareDocumentPosition(el.parentElement.querySelector('.unit-overview-column'))&Node.DOCUMENT_POSITION_FOLLOWING)));
+  await mobile.page.locator('#addObject').click();
+  assert.equal(await footer.locator('.editor-footer-symbols').isVisible(),false);
+  assert.equal(await mobile.page.locator('#objectDetailPanel .editor-preparation-actions').isVisible(),false);
+  assert.equal(await footer.locator('#saveProperty').isVisible(),true);
+  await navigateArea('einheiten');
+  await mobile.page.locator('#addUnit').click();
+  assert.equal(await unitFooter.locator('.editor-footer-symbols').isVisible(),false);
+  assert.equal(await mobile.page.locator('#unitEntryCard .editor-preparation-actions').isVisible(),false);
+  assert.equal(await unitFooter.locator('#saveUnit').isVisible(),true);
+  assert.deepEqual(mobile.errors,[]);await mobile.page.close();
+
+  const many=await setup();
+  await many.page.evaluate(()=>{
+   const objects=Array.from({length:12},(_,i)=>({id:'o'+i,fields:{propertyName:'WEG Haus '+(i+1)}}));
+   const units=objects.flatMap(o=>Array.from({length:15},(_,i)=>({id:o.id+'-u'+i,objectId:o.id,name:'Wohnung '+(i+1),floor:'2',area:'56',share:'73'})));
+   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,objects,units,leases:[],contacts:[]}));
+  });
+  await many.page.reload();await navigateMany('einheiten');
+  async function navigateMany(name){
+   const tab=many.page.locator('.tabs [data-page="'+name+'"]');
+   if(await tab.isVisible())await tab.click();
+   else{await many.page.locator('.settlement-page-menu > summary').click();await many.page.locator('.settlement-page-menu [data-section-option="'+name+'"]').click();}
+  }
+  for(const width of [1440,390]){
+   await many.page.setViewportSize({width,height:844});
+   const groups=many.page.locator('.unit-building-group');
+   assert.equal(await groups.count(),12);
+   assert.equal(await groups.first().locator('tbody tr').count(),0,'Collapsed groups defer rendering rows');
+   const group=groups.last();if(!await group.evaluate(el=>el.open))await group.locator('summary').click();
+   assert.equal(await group.locator('tbody tr').count(),15);
+   assert.equal(await group.locator('h3').count(),0);
+   await group.locator('tbody tr').first().scrollIntoViewIfNeeded();
+   await screenshot(many.page,'Einheiten-Liste-'+width+'.png');
+   await group.getByRole('button',{name:'Wohnung 15 bearbeiten'}).click();
+   assert.equal(await many.page.locator('#unitName').inputValue(),'Wohnung 15');
+   assert.equal(await many.page.locator('#unitName').evaluate(el=>el.getRootNode().activeElement===el),true);
+   assert.ok(Math.abs((await many.page.locator('#unitEntryCard').boundingBox()).y-16)<8,'Editor scrolls into view');
+   assert.ok(await many.page.locator('#unitEntryCard').evaluate(el=>!!(el.compareDocumentPosition(el.parentElement.querySelector('.unit-overview-column'))&Node.DOCUMENT_POSITION_FOLLOWING)));
+  }
+  await many.page.getByRole('searchbox',{name:'Einheiten suchen'}).fill('WEG Haus 12');
+  assert.equal(await many.page.locator('.unit-building-group').count(),1);
+  assert.equal(await many.page.locator('.unit-building-group tbody tr').count(),15);
+  await many.page.getByRole('searchbox',{name:'Einheiten suchen'}).fill('');
+  await many.page.locator('#addUnit').click();
+  await many.page.locator('#unitName').fill('Neue Wohnung');
+  await many.page.locator('.unit-object-menu').getByRole('combobox').fill('Haus 2');
+  await many.page.locator('.unit-object-menu').getByRole('option',{name:'WEG Haus 2',exact:true}).click();
+  assert.equal(await many.page.locator('#unitObjectSelect').inputValue(),'o1');
+  assert.equal(await many.page.locator('#unitName').inputValue(),'Neue Wohnung','Object selection preserves a new entry');
+  await navigateMany('objekte');
+  await many.page.locator('#objectOverview').getByRole('button',{name:'WEG Haus 12 bearbeiten'}).click();
+  assert.equal(await many.page.locator('#propertyName').inputValue(),'WEG Haus 12');
+  assert.ok(Math.abs((await many.page.locator('#objectDetailPanel').boundingBox()).y-16)<8,'Object editor scrolls into view');
+  assert.deepEqual(many.errors,[]);await many.page.close();
+
+  const auth=await setup({owner:'account-a'});
+  await openSettings(auth.page);
+  await auth.page.locator('[data-record-id="heat-gas"] input[type=text]').fill('Gas A');
+  failWrite=true;
+  await auth.page.getByRole('button',{name:'Stammdaten speichern'}).click();
+  await auth.page.getByText(/Speicherung nicht bestätigt. Bitte erneut versuchen/).waitFor();
+  assert(!database.has('account-a'));
+  await auth.page.getByRole('button',{name:'Stammdaten speichern'}).click();
+  await auth.page.getByText('Stammdaten gespeichert.',{exact:true}).waitFor();
+  assert.equal(JSON.parse(database.get('account-a').payload.values[key]).heating[0].label,'Gas A');
+  await auth.page.reload();await openSettings(auth.page);
+  assert.equal(await auth.page.locator('[data-record-id="heat-gas"] input[type=text]').inputValue(),'Gas A');
+  assert.deepEqual(auth.errors,[]);
+  const other=await setup({owner:'account-b'});await openSettings(other.page);
+  assert.equal(await other.page.locator('[data-record-id="heat-gas"] input[type=text]').inputValue(),'Gasheizung');
+  assert(!database.has('account-b'));
+  const guestCatalog=JSON.parse(fs.readFileSync('server/tests/fixtures/heating-catalog-v1.json','utf8'));
+  guestCatalog.heating[0].label='Gast Gas';
+  const migration=await setup({owner:'account-c',guestCatalog});
+  await openSettings(migration.page);
+  assert.equal(await migration.page.locator('[data-record-id="heat-gas"] input[type=text]').inputValue(),'Gast Gas');
+  assert.equal(JSON.parse(database.get('account-c').payload.values[key]).heating[0].label,'Gast Gas');
+  assert.deepEqual(migration.errors,[]);
+  await migration.page.close();
+  await other.page.close();await auth.page.close();
+  console.log('PASS: heating settings, responsive layout, prepared icons, persistence, retry and account isolation');
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

@@ -96,7 +96,8 @@ function contextClose(){
 function contextOpen(trigger,item,legacy,rich){
  contextClose();
  openTrigger=trigger;
- const wrap=element('div','nic-abc-context-backdrop');
+ const inModal=!!trigger.closest('dialog[open]');
+ const wrap=element(inModal?'dialog':'div','nic-abc-context-backdrop'+(inModal?' nic-abc-context-native':''));
  const dialog=element('section','nic-abc-context-dialog');
  dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label',item.term);
  const head=element('div','nic-abc-context-head');
@@ -130,7 +131,9 @@ function contextOpen(trigger,item,legacy,rich){
  }
  wrap.append(dialog);
  wrap.addEventListener('click',event=>{if(event.target===wrap)contextClose();});
- document.body.append(wrap);contextDialog=wrap;close.focus({preventScroll:true});
+ document.body.append(wrap);contextDialog=wrap;
+ if(inModal){wrap.addEventListener('cancel',event=>{event.preventDefault();contextClose();});wrap.showModal();}
+ close.focus({preventScroll:true});
 }
 document.addEventListener('keydown',event=>{
  if(!contextDialog)return;
@@ -180,6 +183,16 @@ function markTerm(label,item,legacy,rich,displayTerm=item.term){
   if(!match)continue;
   const pos=match.start;
   const original=raw.slice(pos,pos+match.length);
+  // Preserve the original accessible field name before inserting an interactive glossary term.
+  if(label instanceof HTMLLabelElement){
+   const control=label.control||label.querySelector('input:not([type=hidden]),select,textarea');
+   if(control&&!control.hasAttribute('aria-label')&&!control.hasAttribute('aria-labelledby')){
+    const copy=label.cloneNode(true);
+    copy.querySelectorAll('input,select,textarea,button,.nic-abc-help,.info-dot,.info-btn,.inline-info,.rent-info-dot').forEach(node=>node.remove());
+    const name=copy.textContent.trim().replace(/\s+/g,' ');
+    if(name)control.setAttribute('aria-label',name);
+   }
+  }
   const button=element('button','nic-abc-term',original);
   button.type='button';button.setAttribute('aria-label',original+' erklären');
   button.addEventListener('click',async event=>{
@@ -204,10 +217,12 @@ function markTerm(label,item,legacy,rich,displayTerm=item.term){
  }
  return false;
 }
-let hintRunning=false;
+let hintRunning=false,hintAgain=false;
 function showHints(){
- if(hintRunning||document.documentElement.dataset.nicPage==='immobilien-abc')return;
+ if(document.documentElement.dataset.nicPage==='immobilien-abc')return;
+ if(hintRunning){hintAgain=true;return;}
  const main=document.querySelector('.app>main.section');if(!main)return;
+ const shadows=settlementRoots();
  hintRunning=true;
  Promise.all([fetchEntries(),fetchContexts()]).then(([items,contexts])=>{
   if(!main.isConnected)return;
@@ -217,7 +232,7 @@ function showHints(){
   const byContext=new Map(contexts.map(x=>[normalize(x.term),x]));
   const byContextKey=new Map(contexts.filter(x=>x.key).map(x=>[x.key,x]));
   const terms=[...items].sort((a,b)=>b.term.length-a.term.length);
-  for(const label of main.querySelectorAll('label')){
+  for(const label of [...main.querySelectorAll('label'),...shadows.flatMap(root=>[...root.querySelectorAll('label,th')])]){
    // Navigation tiles are destinations, never glossary labels. In particular, the
    // word Sanierung in Fix & Flip must not steal the click from its calculator.
    if(label.closest('#nicContentView,.deal-type-card,.deal-type-option,#nic-home-intro,[data-nic-site-nav],.nic-mobile-calculator-controls')||label.querySelector('.nic-abc-term'))continue;
@@ -226,16 +241,18 @@ function showHints(){
    // name is considered a glossary match, not the icon text.
    const clone=label.cloneNode(true);
    clone.querySelectorAll('button,.nic-abc-help,.info-btn,.info-dot').forEach(x=>x.remove());
+   clone.querySelectorAll('select,input,textarea,option').forEach(node=>node.remove());
    const full=normalize(clone.textContent).trim();
    const key=Object.keys(aliases).sort((a,b)=>b.length-a.length).find(k=>full===normalize(k)||full.startsWith(normalize(k)+' ')||full.startsWith(normalize(k)+'('));
    const aliased=key&&byId.get(aliases[key]);
-   const entry=(aliased&&findTermMatch(full,aliased.term)&&aliased)
+   const settlementAlias=label.getRootNode() instanceof ShadowRoot&&[['Verteilerschlüssel','umlageschlussel'],['Vorauszahlungen','betriebskostenvorauszahlung'],['Mietkaution','kaution']].find(([name,id])=>byId.has(id)&&findTermMatch(full,name));
+   const entry=(settlementAlias&&byId.get(settlementAlias[1]))||(aliased&&findTermMatch(full,aliased.term)&&aliased)
     ||terms.find(x=>findTermMatch(full,x.term));
    if(!entry)continue;
    const rich=byContext.get(normalize(entry.term))||byContext.get(full);
    // A source key takes precedence over a similarly named generic term.
    const context=(legacy?.isReference&&byContextKey.get(legacy.detail))||rich||(key&&byContext.get(normalize(key)));
-   if(markTerm(label,entry,legacy,context)){
+   if(markTerm(label,entry,legacy,context,settlementAlias?settlementAlias[0]:entry.term)){
     label.querySelectorAll('.nic-abc-help').forEach(button=>button.remove());
    }
   }
@@ -261,12 +278,23 @@ function showHints(){
    markTerm(heading,entry,{control,detail:control.dataset.info,
     isReference:/^[A-Za-z][A-Za-z0-9_]*$/.test(control.dataset.info)},info);
   }
- }).catch(error=>console.warn('Kontexthilfe konnte nicht geladen werden:',error)).finally(()=>{hintRunning=false;});
+ }).catch(error=>console.warn('Kontexthilfe konnte nicht geladen werden:',error)).finally(()=>{hintRunning=false;if(hintAgain){hintAgain=false;queueHints();}});
 }
 let hintQueued=false;
 function queueHints(){
  if(hintQueued)return;hintQueued=true;
  requestAnimationFrame(()=>{hintQueued=false;showHints();});
+}
+const shadowObservers=new Map();
+function settlementRoots(){
+ const roots=[...document.querySelectorAll('[data-settlement]')].map(host=>host.shadowRoot).filter(Boolean);
+ for(const [root,observer] of shadowObservers){if(!root.host.isConnected){observer.disconnect();shadowObservers.delete(root);}}
+ for(const root of roots){if(shadowObservers.has(root))continue;
+  const link=element('link');link.rel='stylesheet';link.href=new URL('immobilien-abc.css',ROOT).href;root.append(link);
+  const observer=new MutationObserver(changes=>{if(changes.some(c=>[...c.addedNodes].some(n=>n.nodeType===1&&!n.matches?.('.nic-abc-term'))))queueHints();});
+  observer.observe(root,{childList:true,subtree:true});shadowObservers.set(root,observer);
+ }
+ return roots;
 }
 const observer=new MutationObserver(changes=>{
  if(changes.some(change=>[...change.addedNodes].some(n=>n.nodeType===1&&!n.closest?.('.nic-abc-context-backdrop'))))queueHints();
@@ -278,5 +306,6 @@ document.addEventListener('DOMContentLoaded',()=>{
 
 window.NICABC={render,showHints};
 window.addEventListener('nic-route-changed',()=>{contextClose();queueHints();});
+window.addEventListener('nic-settings-updated',queueHints);
 
 })();
