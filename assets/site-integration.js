@@ -341,7 +341,7 @@ S.init().then(()=>{const page=document.documentElement.dataset.nicPage||'website
    native value, validation, labels, disabled state and calculation events are retained. */
 (function(){
 'use strict';
-if(window.NICDropdowns)return;
+if(window.NICDropdowns||typeof document.addEventListener!=='function'||typeof MutationObserver!=='function'||typeof HTMLSelectElement==='undefined')return;
 let active=null,serial=0;
 const roots=new WeakSet();
 function close(restore=false){
