@@ -6781,7 +6781,9 @@ ${form.elements.fromName.value}`;
          updateConsumption();
         });
         value.addEventListener('blur',()=>{if(reading.value!=='')value.value=formatReading(reading.value);});
-        row.append(date,valueWrap,remove);history.append(row);
+        const dateCaption=element('span','meter-reading-mobile-label meter-reading-date-label','Datum *');dateCaption.setAttribute('aria-hidden','true');
+        const valueCaption=element('span','meter-reading-mobile-label meter-reading-value-label','Zählerstand *');valueCaption.setAttribute('aria-hidden','true');
+        row.append(dateCaption,date,valueCaption,valueWrap,remove);history.append(row);
         // Existing reading details remain available without cluttering the main mask.
         if(reading.note||reading.method!=='Vor Ort'){
          const method=element('select');
@@ -12471,7 +12473,8 @@ ${form.elements.fromName.value}`;
       .meter-form .meter-required{color:var(--nic-red);display:inline!important}
       .meter-form :is(input:not([type=checkbox]),select){width:100%;min-width:0;max-width:100%;height:var(--nic-field-height,44px);min-height:40px;padding:8px 10px;border:1px solid var(--nic-border);border-radius:8px;background:#fff;color:var(--nic-ink);font:inherit}
       .meter-form input[type=checkbox]{width:14px;height:14px;accent-color:var(--nic-green)}
-      .meter-editor :is(input,select,button):focus:not(:focus-visible){outline:none;box-shadow:none}
+      .meter-editor :is(input,select,textarea,button,summary):is(:focus,:focus-visible){outline:none!important;box-shadow:none!important}
+      .meter-editor .meter-close:is(:focus,:focus-visible,:active){border-color:transparent!important;background:transparent!important}
       .meter-editor .meter-unit-choice:empty{display:none}
       .meter-editor .meter-readings-title{border-top:1px solid var(--nic-border);padding-top:16px;margin:2px 0 0;font-size:var(--nic-h3-font-size,18px)}
       .meter-history{border:0;border-radius:0;overflow:hidden;padding-bottom:0;min-width:0}
@@ -12482,7 +12485,8 @@ ${form.elements.fromName.value}`;
       .meter-reading-unit{display:flex;align-items:center;justify-content:flex-end;max-width:10ch;overflow:hidden;padding:0 10px 0 3px;background:transparent;border:0;font-size:var(--nic-subtext-font-size,14px);white-space:nowrap;pointer-events:none}
       .meter-editor .meter-reading-delete{width:36px;min-width:0;height:36px;min-height:0;padding:5px;margin:0;display:grid;place-items:center}
       .meter-editor .meter-reading-delete svg{width:18px;height:18px}
-      .meter-editor .meter-add-reading{justify-self:start;margin:0;white-space:normal;text-align:left;max-width:100%}
+      .meter-editor .meter-add-reading{justify-self:start;margin:0;white-space:normal;text-align:left;max-width:100%;border:0!important;background:transparent!important;box-shadow:none!important;padding-inline:0!important;color:var(--nic-green)!important}
+      .meter-editor .meter-add-reading:is(:hover,:focus,:active){border:0!important;background:transparent!important;box-shadow:none!important}
       .meter-consumption{padding:10px 12px;background:var(--nic-mint);color:var(--nic-green);font-weight:650;border-radius:8px;overflow-wrap:anywhere}
       .meter-consumption-warning{background:#fff1df;color:#8a4809}
       .meter-extra{font-size:var(--nic-subtext-font-size,14px)}
@@ -12499,7 +12503,25 @@ ${form.elements.fromName.value}`;
       .meter-list-value{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:var(--nic-subtext-font-size,14px)}
       .meter-list-edit{flex:none;color:var(--nic-muted)}
       .meter-editor .meter-add{margin-top:16px;white-space:normal}
+      .meter-reading-mobile-label{display:none}
       @media(max-width:420px){.meter-editor-heading,.meter-editor-body{padding:14px}.meter-editor .meter-editor-footer{margin:4px -14px -14px;padding:12px 14px}.meter-reading-row{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) 29px;gap:4px;padding-inline:4px}.meter-editor .meter-reading-delete{width:29px;height:32px}.meter-form .meter-reading-row input{font-size:12px;padding-inline:3px}.meter-reading-unit{font-size:12px;padding-inline:4px}.meter-list-value{white-space:normal;max-width:30%}}
+      @media(max-width:700px) and (orientation:portrait){
+       .meter-editor .meter-form .field:not(:has(input[type=checkbox])){display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:5px!important;align-items:start!important;width:100%;min-width:0}
+       .meter-editor .meter-field-label{hyphens:none;overflow-wrap:normal}
+       .meter-editor .meter-form :is(input:not([type=checkbox]),select,textarea){width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important;margin:0!important}
+       .meter-editor .meter-form input[type=date]{display:block;min-inline-size:0!important;max-inline-size:100%!important;-webkit-min-logical-width:0}
+       .meter-editor .meter-reading-header{display:none!important}
+       .meter-editor .meter-reading-row:not(.meter-reading-header){display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-areas:"dateLabel dateLabel" "date date" "valueLabel valueLabel" "value remove";gap:5px 8px;padding:8px 0 12px;align-items:center;min-width:0}
+       .meter-editor .meter-reading-row:not(.meter-reading-header)+.meter-reading-row{border-top:1px solid var(--nic-border);padding-top:12px}
+       .meter-editor .meter-reading-mobile-label{display:block;font-weight:650;hyphens:none}
+       .meter-editor .meter-reading-date-label{grid-area:dateLabel}
+       .meter-editor .meter-reading-value-label{grid-area:valueLabel;margin-top:5px}
+       .meter-editor .meter-reading-row>input[type=date]{grid-area:date;min-width:0!important;width:100%!important;height:var(--nic-field-height,44px);font-size:inherit!important}
+       .meter-editor .meter-reading-value{grid-area:value;width:100%;min-width:0;height:var(--nic-field-height,44px)}
+       .meter-editor .meter-reading-value input{font-size:inherit!important;height:100%!important;min-height:0!important}
+       .meter-editor .meter-reading-delete{grid-area:remove;width:44px!important;height:44px!important;align-self:center;justify-self:end}
+       .meter-editor .meter-add-reading{justify-self:start;min-height:44px}
+      }
 
       .import-assignment-group{border-top:1px solid var(--nic-border);padding:16px 0;display:grid;gap:20px}
       .import-assignment-group [hidden]{display:none!important}
