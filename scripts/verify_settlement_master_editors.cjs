@@ -77,7 +77,12 @@ const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content=
   const link=objectPanel.getByRole('link',{name:'Einheit hinzufügen'});
   const [nameBox,linkBox]=await Promise.all([page.locator('#propertyName').boundingBox(),link.boundingBox()]);
   assert.ok(linkBox.x>=nameBox.x+nameBox.width&&Math.abs(linkBox.y+linkBox.height/2-nameBox.y-nameBox.height/2)<2);
-  assert.equal(await link.evaluate(el=>getComputedStyle(el).textDecorationLine),'underline');
+  const checkAddLinkStyle=async()=>assert.deepEqual(await link.evaluate(el=>{
+   const style=getComputedStyle(el);return [style.textDecorationLine,style.backgroundColor,style.borderTopWidth,style.borderRightWidth,style.borderBottomWidth,style.borderLeftWidth,style.boxShadow,style.outlineStyle];
+  }),['none','rgba(0, 0, 0, 0)','0px','0px','0px','0px','none','none'],'Einheit hinzufügen ohne Unterstreichung, Rahmen, Hintergrund und Fokusrahmen');
+  await checkAddLinkStyle();
+  await link.hover();await checkAddLinkStyle();
+  await link.focus();await checkAddLinkStyle();
   await link.click();
   assert.equal(await page.locator('#unitObjectSelect').inputValue(),'o1');
   assert.equal(await page.locator('#unitName').inputValue(),'');
