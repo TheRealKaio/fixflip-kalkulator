@@ -6394,11 +6394,21 @@ ${form.elements.fromName.value}`;
      title.append(el('h3','','Heizung & Warmwasser'),el('p','muted',isObject?'Objekt · '+record.fields.propertyName:'Einheit · '+record.name));
      let busy=false;
      const close=action('×',()=>{if(!busy)dialog.close();});close.className='contact-edit meter-close';close.setAttribute('aria-label','Schließen');header.append(icon,title,close);
-     const body=el('div','meter-editor-body'),form=el('form','meter-form heating-master-form');form.append(el('h4','heating-master-section','Heizung'));
-     function select(label,choices,value){const row=el('label','field');row.append(el('span','meter-field-label',label));const control=el('select');for(const [v,t] of choices)control.add(new Option(t,v));control.value=value;row.append(control);form.append(row);return {row,control};}
+     const body=el('div','meter-editor-body'),form=el('form','meter-form heating-master-form');
+     function select(label,choices,value,showLabel=true){const row=el('label','field');if(showLabel)row.append(el('span','meter-field-label',label));const control=el('select');if(!showLabel)control.setAttribute('aria-label',label);for(const [v,t] of choices)control.add(new Option(t,v));control.value=value;row.append(control);form.append(row);return {row,control};}
+     let energy=null;
+     if(isObject){
+      let catalog;
+      try{catalog=JSON.parse(settlementStorage.getItem(heatingCatalogKey)||'null')||standardHeatingCatalog();if(!validateHeatingCatalog(catalog))throw Error();}
+      catch{settlementNotice('Heizungsarten konnten nicht geladen werden.');return;}
+      const legacyEnergy={gas:'heat-gas',oil:'heat-oil',electric:'heat-electric',district:'heat-district',wood:'heat-biomass',other:'heat-other'};
+      const current=data.energy==='electric'&&data.technology==='Wärmepumpe'?'heat-pump':legacyEnergy[data.energy]||data.energy||'';
+      const choices=[['','Heizungsart auswählen'],...catalog.heating.filter(item=>item.active||item.id===current).map(item=>[item.id,item.label+(item.active?'':' (inaktiv)')])];
+      if(current&&!choices.some(item=>item[0]===current))choices.push([current,'Bisherige Heizungsart: '+current]);
+      energy=select('Heizungsart',choices,current,false);
+     }
      const supply=select('Heizungsversorgung',isObject?supplies:[['inherit','Vom Objekt übernehmen'],...supplies],data.supply);
      const inherited=el('p','muted heating-master-inherited');form.append(inherited);
-     form.append(el('h4','heating-master-section heating-master-divider','Warmwasser'));
      const water=select('Warmwasser-Erzeugung',isObject?waters:[['inherit','Vom Objekt übernehmen'],...waters],waterCategory(data.water));
      const inheritedWater=el('p','muted heating-master-inherited');form.append(inheritedWater);
      const explanation=el('p','muted heating-master-info');explanation.setAttribute('aria-live','polite');form.append(explanation);
@@ -6428,7 +6438,7 @@ ${form.elements.fromName.value}`;
      form.addEventListener('submit',async e=>{e.preventDefault();if(busy||!permitSettlement(scope)||!permitSettlement(feature)||store!==privateSettlementStore||(!store&&!!window.NICAccess?.user?.id))return;
       const old=records();
       // Retain historic technical values; do not overwrite them with blank selections.
-      const heatingMaster={...data,supply:supply.control.value,energy:data.energy||'',technology:data.technology||'',water:water.control.value,note:note.value.trim()};
+      const heatingMaster={...data,supply:supply.control.value,energy:isObject?energy.control.value:data.energy||'',technology:data.technology||'',water:water.control.value,note:note.value.trim()};
       if(waterCategory(data.water)===water.control.value&&data.water!==water.control.value)heatingMaster.water=data.water;
       if(!heatingMaster.supply||!heatingMaster.water){status.textContent='Bitte Heizungsversorgung und Warmwasser-Erzeugung auswählen.';return;}
       const next=old.map(r=>r.id===id?{...r,heatingMaster}:r);if(isObject)savedObjects=next;else savedUnits=next;
