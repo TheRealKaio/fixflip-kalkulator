@@ -6407,10 +6407,24 @@ ${form.elements.fromName.value}`;
       if(current&&!choices.some(item=>item[0]===current))choices.push([current,'Bisherige Heizungsart: '+current]);
       energy=select('Heizungsart',choices,current,false);
      }
-     const supply=select('Heizungsversorgung',isObject?supplies:[['inherit','Vom Objekt übernehmen'],...supplies],data.supply);
-     const inherited=el('p','muted heating-master-inherited');form.append(inherited);
-     const water=select('Warmwasser-Erzeugung',isObject?waters:[['inherit','Vom Objekt übernehmen'],...waters],waterCategory(data.water));
-     const inheritedWater=el('p','muted heating-master-inherited');form.append(inheritedWater);
+     const parentSupply=parent?.heatingMaster?.supply||'';
+     const parentWater=waterCategory(parent?.heatingMaster?.water||'');
+     const inheritedChoices=(choices,parentValue)=>{
+      const label=choices.find(item=>item[0]&&item[0]===parentValue)?.[1];
+      return [['inherit',label||'Objektangaben noch nicht erfasst'],...choices.filter(item=>item[0]).map(([v,t])=>[v,v===parentValue?t+' (individuell)':t])];
+     };
+     const supply=select('Heizungsversorgung',isObject?supplies:inheritedChoices(supplies,parentSupply),isObject?data.supply:(data.supply||'inherit'));
+     const water=select('Warmwasser-Erzeugung',isObject?waters:inheritedChoices(waters,parentWater),isObject?waterCategory(data.water):(waterCategory(data.water)||'inherit'));
+     function inheritedField(field){
+      const hint=el('span','muted heating-master-inherited','Vom Objekt übernommen');
+      hint.hidden=true;
+      if(!isObject){
+       const wrapper=el('div','heating-master-inherited-field');
+       field.row.append(wrapper);wrapper.append(field.control,hint);
+      }
+      return hint;
+     }
+     const inherited=inheritedField(supply),inheritedWater=inheritedField(water);
      const explanation=el('p','muted heating-master-info');explanation.setAttribute('aria-live','polite');form.append(explanation);
      const explanations={
       'water-heating':'Werden Heizwärme und Warmwasser gemeinsam erzeugt, müssen gemeinsame Kosten vor der Verteilung auf die Einheiten getrennt werden.',
@@ -6422,11 +6436,9 @@ ${form.elements.fromName.value}`;
      };
      function refresh(){
       const p=parent?.heatingMaster;
-      inherited.hidden=supply.control.value!=='inherit';
-      inherited.textContent=supplies.find(item=>item[0]===p?.supply&&item[0])?.[1]||'Objektangaben noch nicht erfasst.';
-      inheritedWater.hidden=water.control.value!=='inherit';
+      inherited.hidden=isObject||supply.control.value!=='inherit';
+      inheritedWater.hidden=isObject||water.control.value!=='inherit';
       const effective=water.control.value==='inherit'?waterCategory(p?.water||''):water.control.value;
-      inheritedWater.textContent=waters.find(item=>item[0]===effective&&item[0])?.[1]||'Objektangaben noch nicht erfasst.';
       explanation.textContent=explanations[effective]||'Diese Angaben helfen festzustellen, ob Heizungs- und Warmwasserkosten getrennt ermittelt werden müssen. Technische Details sind hierfür nicht erforderlich.';
      }
      supply.control.required=true;water.control.required=true;
@@ -12488,7 +12500,7 @@ ${form.elements.fromName.value}`;
       .meter-form input[type=date]{text-align:right;font-variant-numeric:tabular-nums}
       .meter-form input[type=date]::-webkit-datetime-edit{text-align:right}
       .meter-form .meter-note{grid-template-columns:minmax(0,1fr);gap:5px;width:100%}
-      .heating-master-form{gap:14px}.heating-master-form > .field:not(.meter-note){grid-template-columns:minmax(0,1fr);gap:5px;margin:0}.heating-master-form > .field select{height:var(--nic-field-height,44px);min-height:40px;margin:0}.heating-master-section{margin:0;font-size:var(--nic-h3-font-size,18px)}.heating-master-divider{border-top:1px solid var(--nic-border);padding-top:14px}.heating-master-inherited{margin:0}.heating-master-info{margin:0;line-height:1.45;hyphens:auto}.heating-master-form [hidden]{display:none!important}
+      .heating-master-form{gap:14px}.heating-master-form > .field:not(.meter-note){grid-template-columns:minmax(0,1fr);gap:5px;margin:0}.heating-master-form > .field select{height:var(--nic-field-height,44px);min-height:40px;margin:0}.heating-master-section{margin:0;font-size:var(--nic-h3-font-size,18px)}.heating-master-divider{border-top:1px solid var(--nic-border);padding-top:14px}.heating-master-inherited{display:block;margin:0;padding:0 10px 7px;font-size:.82em;line-height:1.3}.heating-master-inherited-field{min-width:0;width:100%;box-sizing:border-box;border:1px solid var(--nic-border);border-radius:8px;background:#fff;overflow:hidden}.heating-master-form .heating-master-inherited-field select{border:0!important;border-radius:0;background-color:transparent;width:100%;box-sizing:border-box}.heating-master-inherited-field:focus-within{border-color:var(--nic-border)}.heating-master-info{margin:0;line-height:1.45;hyphens:auto}.heating-master-form [hidden]{display:none!important}
       .meter-form .meter-note textarea{box-sizing:border-box;width:100%;min-width:0;max-width:100%;resize:vertical;min-height:64px;border:1px solid var(--nic-border);border-radius:8px;padding:10px;font:inherit;background:#fff;color:var(--nic-ink)}
       .meter-note-count{text-align:right;color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px);font-variant-numeric:tabular-nums}
       .meter-heading-icon{width:32px;height:32px;flex:none;color:var(--nic-green)}.meter-heading-icon svg{width:100%;height:100%}
