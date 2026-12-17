@@ -1165,7 +1165,6 @@ Mit freundlichen Grüßen
        if(!saveDraft(status,'')){setWizardStep(1);return;}
       }
       if(!syncUnitPropertyTax(false))return;
-      syncHeatingPositions();
       refreshPositionAllocations();updatePositionOverview();focusArchiveReview();
      }
      if(activeWizardStep===3){refreshPositionAllocations();renderTimeDistribution();}
@@ -1636,7 +1635,6 @@ Mit freundlichen Grüßen
      return false;
     }
     function saveReviewedPositions() {
-     if(!syncHeatingPositions())return false;
      refreshPositionAllocations();
      const status = byId('positionReviewStatus');
      status.classList.remove('position-review-error');
@@ -4593,7 +4591,8 @@ ${form.elements.fromName.value}`;
      if(timing.meter)row.dataset.meter=JSON.stringify(timing.meter);
      if(timing.taxSource)row.dataset.taxSource=timing.taxSource;
      if(timing.directImported)row.dataset.directImported='true';
-     if(timing.heatingSource)markHeatingRow(row,timing.heatingSource);
+     // Keep previously saved amounts as ordinary direct allocations, without recalculation.
+     if(timing.heatingSource)row.dataset.directImported='true';
      if(typeof timing.externalTarget==='string')row.dataset.externalTarget=timing.externalTarget;
      row.querySelector('.review-note').value=normalizeNote?(typeof timing.note==='string'?timing.note.slice(0,500):''):(timing.note||'');
      if(timing.ocrOriginal){
@@ -6301,78 +6300,6 @@ ${form.elements.fromName.value}`;
      heading.insertBefore(actions,heading.querySelector('.entry-toggle'));
      return actions;
     }
-    function heatingBasis(object,year){
-     const units=savedUnits.filter(u=>u.objectId===object.id).map(u=>({
-      id:u.id,area:parseGermanNumber(u.area),meters:(u.meters||[]).filter(m=>['meter-heat','meter-allocator','meter-hot-water'].includes(m.kind))
-     })).sort((a,b)=>a.id.localeCompare(b.id));
-     return {year,units,area:Number(String(object.fields.propertyArea).replace(',','.')),
-      count:Number(object.fields.propertyUnits),config:object.heating};
-    }
-    function heatingResult(basis,input){
-     const {year,units,area,count,config}=basis;
-     if(!config?.enabled||config.water!=='water-separate'||config.system!=='central'||!config.metered||
-        !['heat-gas','heat-district','heat-pump','heat-electric'].includes(config.type)||!config.fuel)
-      throw Error('Bitte getrennte zentrale Anlagen mit Verbrauchserfassung prüfen. Gemeinsame Anlagen, Lagerbestände und Sonderfälle benötigen eine externe Abrechnung.');
-     if(!units.length||units.length!==count||!area||units.some(u=>!(u.area>0))||
-        Math.abs(units.reduce((sum,u)=>sum+u.area,0)-area)>0.001)
-      throw Error('Bitte alle Wohnungen und die Gesamtwohnfläche abgleichen.');
-     if(!input.confirmed||!['required','standard'].includes(input.rule))throw Error('Bitte die Verteilungsregel und die Voraussetzungen prüfen.');
-     const kg=Number(input.kg);
-     if(!Number.isFinite(kg)||kg<0||input.kg==='')throw Error('CO₂-Ausstoß laut Beleg fehlt.');
-     const density=Math.round(kg/area*10)/10;
-     const stage=[12,17,22,27,32,37,42,47,52].filter(limit=>density>=limit).length;
-     const percent=stage===9?95:stage*10;
-     const result={density,percent,units:Object.fromEntries(units.map(u=>[u.id,{}]))};
-     const from=year+'-01-01',to=year+'-12-31';
-     const heatKinds=new Set(units.flatMap(u=>u.meters).filter(m=>m.kind!=='meter-hot-water'&&m.installed<=to).map(m=>m.kind));
-     if(heatKinds.size!==1)throw Error('Bitte einheitliche Wärmemessung für alle Wohnungen prüfen.');
-     let carbon=0;
-     for(const key of ['heat','water']){
-      const kind=key==='heat'?[...heatKinds][0]:'meter-hot-water';
-      const rate=Number(input[key+'Rate']);
-      const levy=Math.round(Number(input[key+'Carbon'])*100);
-      const cost=input.costs.filter(c=>c.kind===key&&c.billable).reduce((sum,c)=>sum+Math.round(Number(c.amount)*100),0);
-      if(![50,60,70].includes(rate)||key==='heat'&&input.rule==='required'&&rate!==70||
-         !Number.isSafeInteger(cost)||cost<=0||!Number.isSafeInteger(levy)||levy<0||levy>cost)
-       throw Error('Je Bereich sind positive umlagefähige Kosten, passende CO₂-Beträge und zulässige Verbrauchsanteile erforderlich.');
-      carbon+=levy;
-      const consumption=units.map(u=>{
-       const meters=u.meters.filter(m=>m.kind===kind&&m.installed<=to);
-       if(!meters.length)throw Error('Mindestens einer Wohnung fehlt ein Zähler.');
-       return meters.reduce((sum,m)=>{
-        if(!m.active||m.installed>from)throw Error('Bitte Zählerwechsel separat abrechnen.');
-        const start=m.readings.find(r=>r.date===from)||m.readings.find(r=>r.date===(Number(year)-1)+'-12-31');
-        const end=m.readings.find(r=>r.date===to);
-        const delta=meterReadingDifference(start,end);
-        if(delta===null||delta<0)throw Error('Stichtagswerte fehlen oder sind rückläufig. Bitte '+m.label+' prüfen.');
-        if(kind==='meter-allocator'&&!input.cumulative)throw Error('Bitte fortlaufende Werte ohne Geräte-Reset bestätigen.');
-        const factor=kind==='meter-allocator'&&!m.rated?Number(m.factor):m.unit==='MWh'?1000:1;
-        if(!Number.isFinite(factor)||factor<=0)throw Error('Bitte Bewertungsfaktor ergänzen.');
-        return sum+delta*factor;
-       },0);
-      });
-      const landlord=Math.round(levy*percent/100);
-      const variable=Math.round((cost-landlord)*rate/100);
-      const base=allocateTimelineAmount(cost-landlord-variable,units.map(u=>u.area));
-      const usage=allocateTimelineAmount(variable,consumption);
-      if(!usage)throw Error('Gesamtverbrauch ist null oder ungültig.');
-      const ownerUsage=allocateTimelineAmount(Math.round(landlord*rate/100),consumption);
-      const ownerBase=allocateTimelineAmount(landlord-Math.round(landlord*rate/100),units.map(u=>u.area));
-      units.forEach((unit,i)=>{
-       result.units[unit.id][key]={base:base[i],usage:usage[i],total:base[i]+usage[i],owner:ownerBase[i]+ownerUsage[i],
-        consumption:consumption[i],measure:kind==='meter-allocator'?'Einheiten':key==='heat'?'kWh':'m³'};
-      });
-     }
-     if(Boolean(kg)!==Boolean(carbon)||!carbon&&['heat-gas','heat-district'].includes(config.type))throw Error('CO₂-Kosten und Ausstoß bitte anhand der Belege prüfen.');
-     return result;
-    }
-    function currentHeat(object,year){
-     const period=object?.heatingPeriods?.[year];
-     if(!period||!object.heating?.enabled)return;
-     const basis=heatingBasis(object,year);
-     if(JSON.stringify(basis)!==period.basis)return;
-     try{return {period,result:heatingResult(basis,period.input)};}catch{return;}
-    }
     function openHeatingMaster(scope){
      const isObject=scope==='objects',feature=isObject?'objectHeating':'unitHeating';
      if(!permitSettlement(scope)||!permitSettlement(feature))return;
@@ -6384,9 +6311,18 @@ ${form.elements.fromName.value}`;
      const parent=isObject?null:savedObjects.find(o=>o.id===record.objectId);
      const data=structuredClone(record.heatingMaster||{supply:isObject?'':'inherit',energy:'',technology:'',water:isObject?'':'inherit',note:''});
      const supplies=[['','Bitte auswählen'],['central','Zentralheizung'],['floor','Etagenheizung'],['room','Einzelraumheizung'],['mixed','Gemischte Versorgung'],['none','Keine Heizungsanlage'],['unknown','Nicht bekannt']];
-     // Structural billing choices are independent of technical equipment catalogs.
-     const waterCategory=value=>({combined:'water-heating',separate:'water-separate',flow:'decentral',boiler:'decentral',gas:'decentral',pump:'decentral','water-electric':'decentral','water-gas':'decentral',other:'unknown','water-other':'unknown',mixed:'mixed'}[value]||(['','inherit','water-heating','water-separate','decentral','unknown','none'].includes(value)?value:'unknown'));
-     const waters=[['','Bitte auswählen'],['water-heating','Gemeinsam zentral mit Heizung'],['water-separate','Zentral, getrennt von der Heizung'],['decentral','Dezentral in den Einheiten'],['unknown','Nicht bekannt'],['none','Keine Warmwasserbereitung'],['mixed','Unterschiedlich je Einheit']];
+     let catalog;
+     try{catalog=JSON.parse(settlementStorage.getItem(heatingCatalogKey)||'null')||standardHeatingCatalog();if(!validateHeatingCatalog(catalog))throw Error();}
+     catch{settlementNotice('Heizungs- und Warmwasserarten konnten nicht geladen werden.');return;}
+     // Stable catalog IDs are saved; billing explanations are derived independently of editable labels.
+     const normalizeWater=value=>({combined:'water-heating',separate:'water-separate',flow:'decentral',boiler:'decentral',gas:'water-gas',pump:'decentral',other:'water-other'}[value]||value||'');
+     const waterCategory=value=>({'water-electric':'decentral','water-gas':'decentral','water-other':'unknown'}[normalizeWater(value)]||normalizeWater(value));
+     const currentWater=normalizeWater(data.water);
+     const parentWater=normalizeWater(parent?.heatingMaster?.water);
+     const structuralWater=[['decentral','Dezentral in den Einheiten (bisherige Angabe)'],['unknown','Nicht bekannt'],['none','Keine Warmwasserbereitung'],['mixed','Unterschiedlich je Einheit']];
+     const waterLabel=value=>catalog.water.find(item=>item.id===value)?.label||structuralWater.find(item=>item[0]===value)?.[1]||'Bisherige Warmwasserart: '+value;
+     const waters=[['','Bitte auswählen'],...catalog.water.filter(item=>item.active||item.id===currentWater).map(item=>[item.id,item.label+(item.active?'':' (inaktiv)')]),...structuralWater.filter(([v])=>v!=='decentral'||currentWater===v)];
+     if(currentWater&&currentWater!=='inherit'&&!waters.some(([v])=>v===currentWater))waters.push([currentWater,waterLabel(currentWater)]);
      const el=(tag,cls='',value='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=value;return n;};
      const dialog=el('dialog','card import-assignment-dialog meter-editor heating-master');dialog.lang='de';dialog.setAttribute('aria-label','Heizung & Warmwasser');
      const header=el('header','meter-editor-heading'),title=el('div'),icon=el('span','meter-heading-icon');
@@ -6398,9 +6334,6 @@ ${form.elements.fromName.value}`;
      function select(label,choices,value,showLabel=true){const row=el('label','field');if(showLabel)row.append(el('span','meter-field-label',label));const control=el('select');if(!showLabel)control.setAttribute('aria-label',label);for(const [v,t] of choices)control.add(new Option(t,v));control.value=value;row.append(control);form.append(row);return {row,control};}
      let energy=null;
      if(isObject){
-      let catalog;
-      try{catalog=JSON.parse(settlementStorage.getItem(heatingCatalogKey)||'null')||standardHeatingCatalog();if(!validateHeatingCatalog(catalog))throw Error();}
-      catch{settlementNotice('Heizungsarten konnten nicht geladen werden.');return;}
       const legacyEnergy={gas:'heat-gas',oil:'heat-oil',electric:'heat-electric',district:'heat-district',wood:'heat-biomass',other:'heat-other'};
       const current=data.energy==='electric'&&data.technology==='Wärmepumpe'?'heat-pump':legacyEnergy[data.energy]||data.energy||'';
       const choices=[['','Heizungsart auswählen'],...catalog.heating.filter(item=>item.active||item.id===current).map(item=>[item.id,item.label+(item.active?'':' (inaktiv)')])];
@@ -6408,13 +6341,12 @@ ${form.elements.fromName.value}`;
       energy=select('Heizungsart',choices,current,false);
      }
      const parentSupply=parent?.heatingMaster?.supply||'';
-     const parentWater=waterCategory(parent?.heatingMaster?.water||'');
-     const inheritedChoices=(choices,parentValue)=>{
-      const label=choices.find(item=>item[0]&&item[0]===parentValue)?.[1];
+     const inheritedChoices=(choices,parentValue,parentLabel)=>{
+      const label=parentLabel||choices.find(item=>item[0]&&item[0]===parentValue)?.[1];
       return [['inherit',label||'Objektangaben noch nicht erfasst'],...choices.filter(item=>item[0]).map(([v,t])=>[v,v===parentValue?t+' (individuell)':t])];
      };
      const supply=select('Heizungsversorgung',isObject?supplies:inheritedChoices(supplies,parentSupply),isObject?data.supply:(data.supply||'inherit'));
-     const water=select('Warmwasser-Erzeugung',isObject?waters:inheritedChoices(waters,parentWater),isObject?waterCategory(data.water):(waterCategory(data.water)||'inherit'));
+     const water=select('Warmwasser-Erzeugung',isObject?waters:inheritedChoices(waters,parentWater,parentWater&&parentWater!=='inherit'?waterLabel(parentWater):''),isObject?currentWater:(currentWater||'inherit'));
      function inheritedField(field){
       const hint=el('span','muted heating-master-inherited','Vom Objekt übernommen');
       hint.hidden=true;
@@ -6438,7 +6370,7 @@ ${form.elements.fromName.value}`;
       const p=parent?.heatingMaster;
       inherited.hidden=isObject||supply.control.value!=='inherit';
       inheritedWater.hidden=isObject||water.control.value!=='inherit';
-      const effective=water.control.value==='inherit'?waterCategory(p?.water||''):water.control.value;
+      const effective=waterCategory(water.control.value==='inherit'?p?.water:water.control.value);
       explanation.textContent=explanations[effective]||'Diese Angaben helfen festzustellen, ob Heizungs- und Warmwasserkosten getrennt ermittelt werden müssen. Technische Details sind hierfür nicht erforderlich.';
      }
      supply.control.required=true;water.control.required=true;
@@ -6451,7 +6383,7 @@ ${form.elements.fromName.value}`;
       const old=records();
       // Retain historic technical values; do not overwrite them with blank selections.
       const heatingMaster={...data,supply:supply.control.value,energy:isObject?energy.control.value:data.energy||'',technology:data.technology||'',water:water.control.value,note:note.value.trim()};
-      if(waterCategory(data.water)===water.control.value&&data.water!==water.control.value)heatingMaster.water=data.water;
+      if(currentWater===water.control.value&&data.water!==water.control.value)heatingMaster.water=data.water;
       if(!heatingMaster.supply||!heatingMaster.water){status.textContent='Bitte Heizungsversorgung und Warmwasser-Erzeugung auswählen.';return;}
       const next=old.map(r=>r.id===id?{...r,heatingMaster}:r);if(isObject)savedObjects=next;else savedUnits=next;
       if(!saveDraft(status,'')){if(isObject)savedObjects=old;else savedUnits=old;return;}
@@ -6460,182 +6392,6 @@ ${form.elements.fromName.value}`;
       catch(error){status.textContent=settlementErrorMessage(error);}finally{busy=false;form.inert=false;close.disabled=false;}
      });
      dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});dialog.addEventListener('close',()=>dialog.remove(),{once:true});body.append(form);dialog.append(header,body);root.append(dialog);dialog.showModal();
-    }
-    function openPropertyHeating(scope,initialYear,objectId){
-     if(!permitSettlement(scope)||!permitSettlement('heating')||!permitSettlement('meters'))return;
-     const store=privateSettlementStore;
-     if(!store&&window.NICAccess?.user?.id){settlementNotice('Persönlicher Speicher noch nicht verfügbar.');return;}
-     const unit=scope==='units'?savedUnits.find(u=>u.id===editingUnitId):null;
-     const object=savedObjects.find(o=>o.id===(objectId||(scope==='units'?unit?.objectId:editingObjectId)));
-     if(!object)return;
-     const catalog=JSON.parse(settlementStorage.getItem(heatingCatalogKey)||'null')||standardHeatingCatalog();
-     const config=structuredClone(object.heating||{enabled:false,type:'',water:'',system:'',fuel:'',metered:false,meterIds:[]});
-     const dialog=heatingElementForEditor('dialog','card import-assignment-dialog');
-     dialog.lang='de';dialog.setAttribute('aria-label','Heizung und Warmwasser');
-     dialog.innerHTML='<h3>Heizung &amp; Warmwasser</h3><p></p><form><div class="form-grid"></div><section></section><p role="status"></p><div class="foot-actions"></div></form>';
-     dialog.querySelector('p').textContent=[object.fields.propertyName,unit?.name,unit?unit.area+' m²':object.fields.propertyArea+' m²'].filter(Boolean).join(' · ');
-     const form=dialog.querySelector('form'),grid=form.querySelector('div'),panel=form.querySelector('section');
-     const status=form.querySelector('[role=status]'),footer=form.querySelector('.foot-actions');
-     function field(parent,title,data,key,type='text'){
-      const label=heatingElementForEditor('label','field');label.textContent=title;
-      const control=document.createElement(Array.isArray(type)?'select':'input');
-      if(Array.isArray(type))for(const [id,name] of type)control.add(new Option(name,id));
-      else control.type=type;
-      if(type==='checkbox')control.checked=!!data[key];
-      else control.value=data[key]??'';
-      if(type==='number'){control.min='0';control.step='0.01';}
-      control.addEventListener('input',()=>{data[key]=type==='checkbox'?control.checked:control.value;});
-      label.append(control);parent.append(label);return control;
-     }
-     const options=(group,value)=>[['','Bitte auswählen'],...catalog[group].filter(m=>m.active||m.id===value).map(m=>[m.id,m.label])];
-     const enabled=field(grid,'Eigene Berechnung aktivieren',config,'enabled','checkbox');
-     field(grid,'Heizungsart',config,'type',options('heating',config.type));
-     field(grid,'Anlage',config,'system',[['','Bitte auswählen'],['central','Zentral'],['local','Dezentral']]);
-     field(grid,'Energieträger',config,'fuel');
-     field(grid,'Warmwasser',config,'water',options('water',config.water));
-     field(grid,'Verbrauchserfassung vorhanden',config,'metered','checkbox');
-     for(const m of object.meters||[]){
-      const selected={value:config.meterIds.includes(m.id)};
-      field(grid,'Hauptzähler · '+m.label,selected,'value','checkbox').addEventListener('input',()=>{
-       config.meterIds=config.meterIds.filter(id=>id!==m.id);
-       if(selected.value)config.meterIds.push(m.id);
-      });
-     }
-     if(unit){
-      grid.querySelectorAll('input,select').forEach(el=>el.disabled=true);
-      const list=document.createElement('p');list.textContent=(unit.meters||[]).map(m=>m.label+' · '+m.number).join(', ');grid.append(list);
-     }
-     const selected={year:initialYear||byId('wizardYear').value||String(new Date().getFullYear()-1)};
-     const year=field(grid,'Kalenderjahr',selected,'year','number');year.min='2023';year.max='9999';year.step='1';year.required=true;
-     let input,busy=false;
-     function render(){
-      panel.replaceChildren();status.textContent='';
-      panel.hidden=!config.enabled;
-      const saved=object.heatingPeriods?.[selected.year];
-      input=structuredClone(saved?.input||{costs:[],heatRate:'70',waterRate:'70',kg:'',heatCarbon:'',waterCarbon:'',rule:'',confirmed:false,cumulative:false});
-      if(!config.enabled&&unit)return;
-      if(!unit){
-       const rows=document.createElement('div'),sum=document.createElement('p');
-       const totals=()=>{sum.textContent='Umlagefähig · '+germanMoney(input.costs.reduce((total,c)=>total+(c.billable?Number(c.amount):0),0));};
-       function draw(){
-        rows.replaceChildren();
-        for(const cost of input.costs){
-         const row=heatingElementForEditor('div','form-grid');
-         field(row,'Kostenart',cost,'name').required=true;
-         field(row,'Betrag (€)',cost,'amount','number').required=true;
-         field(row,'Zuordnung',cost,'kind',[['heat','Heizung'],['water','Warmwasser']]);
-         field(row,'Umlagefähig',cost,'billable','checkbox');
-         field(row,'Belegdatum',cost,'date','date');field(row,'Bemerkung',cost,'note');
-         row.append(action('Eintrag entfernen',()=>{input.costs.splice(input.costs.indexOf(cost),1);draw();}));
-         rows.append(row);
-        }
-        totals();
-       }
-       rows.addEventListener('input',totals);
-       const choice=document.createElement('select');choice.setAttribute('aria-label','Kostenart hinzufügen');
-       for(const name of [config.fuel||'Energie','Betriebsstrom','Heizungswartung','Messdienst','Ablesung','Verbrauchserfassung','Weitere Kosten'])choice.add(new Option(name,name));
-       panel.append(rows,choice,action('+ Kosten hinzufügen',()=>{
-        input.costs.push({name:choice.value,amount:'',kind:'heat',billable:false,date:'',note:''});draw();
-       }),sum);draw();
-       const rules=heatingElementForEditor('div','form-grid');panel.append(rules);
-       for(const [key,name] of [['heat','Heizung'],['water','Warmwasser']]){
-        field(rules,name+' · Verbrauch',input,key+'Rate',[['50','50 %'],['60','60 %'],['70','70 %']]);
-        field(rules,name+' · enthaltene CO₂-Kosten (€)',input,key+'Carbon','number');
-       }
-       field(rules,'CO₂-Ausstoß (kg/Jahr)',input,'kg','number');
-       field(rules,'Öl/Gas, Wärmeschutz 1994 unterschritten und freiliegende Leitungen überwiegend gedämmt?',input,'rule',[['','Bitte prüfen'],['required','Ja · 70 % Pflicht'],['standard','Nein']]);
-       field(rules,'Heizkostenverteiler ohne Geräte-Reset',input,'cumulative','checkbox');
-       field(rules,'Getrennte zentrale Anlagen, reine Wohnnutzung, Umlagefähigkeit und CO₂-Regelfall geprüft',input,'confirmed','checkbox');
-      }
-      const current=currentHeat(object,selected.year);
-      if(!current){status.textContent=saved?'Grundlagen geändert · bitte neu berechnen.':'Für dieses Jahr fehlt die Berechnung.';return;}
-      const summary=document.createElement('p');
-      summary.textContent='CO₂ · '+current.result.density+' kg/m²/a · Vermieter '+current.result.percent+' %';
-      panel.append(summary);
-      for(const [id,parts] of Object.entries(current.result.units)){
-       if(unit&&unit.id!==id)continue;
-       const item=document.createElement('p');
-       item.textContent=savedUnits.find(u=>u.id===id)?.name+' · '+germanMoney((parts.heat.total+parts.water.total)/100);
-       for(const [key,label] of [['heat','Heizung'],['water','Warmwasser']]){
-        const v=parts[key];
-        item.append(document.createElement('br'),label+' · '+v.consumption.toLocaleString('de-DE')+' '+v.measure+
-         ' · Grundkosten '+germanMoney(v.base/100)+' · Verbrauch '+germanMoney(v.usage/100)+' · CO₂-Vermieteranteil '+germanMoney(v.owner/100));
-       }
-       panel.append(item);
-      }
-     }
-     year.addEventListener('change',render);enabled.addEventListener('change',()=>{panel.hidden=!enabled.checked;});
-     footer.append(action('Schließen',()=>{if(!busy)dialog.close();}));
-     async function save(calculate){
-      if(unit||busy||store!==privateSettlementStore||(!store&&!!window.NICAccess?.user?.id)||!permitSettlement('objects')||!permitSettlement('heating')||!permitSettlement('meters'))return;
-      const next={...object,heating:config};
-      if(calculate){
-       if(!form.reportValidity())return;
-       const basis=heatingBasis(next,selected.year);
-       try{heatingResult(basis,input);}catch(error){status.textContent=error.message;return;}
-       const old=object.heatingPeriods?.[selected.year];
-       const history=old?[...old.history,{basis:old.basis,input:old.input,at:old.at}]:[];
-       next.heatingPeriods={...object.heatingPeriods,[selected.year]:{input,basis:JSON.stringify(basis),at:new Date().toISOString(),history}};
-      }
-      const previous=savedObjects;
-      savedObjects=previous.map(o=>o.id===object.id?next:o);
-      if(!saveDraft(status,'')){savedObjects=previous;return;}
-      busy=true;form.inert=true;
-      try{
-       await confirmSettlementStorage(store,store?.owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
-       dialog.close();if(calculate)openPropertyHeating(scope,selected.year,object.id);
-      }catch(error){status.textContent=settlementErrorMessage(error);}
-      finally{busy=false;form.inert=false;}
-     }
-     if(!unit){
-      const calculate=action('Berechnen und speichern',()=>save(true));
-      calculate.classList.add('settlement-highlight');
-      footer.append(action('Nur Anlage speichern',()=>save(false)),calculate);
-     }
-     form.addEventListener('submit',e=>e.preventDefault());
-     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-     render();root.append(dialog);dialog.showModal();
-    }
-    function markHeatingRow(row,source){
-     row.dataset.heatingSource=JSON.stringify(source);
-     const icon=document.createElement('span');icon.textContent='♨';icon.title='Objektberechnung '+source.year;
-     row.querySelector('.review-position').before(icon);
-     for(const name of ['position','money','result'])row.querySelector('.review-'+name).readOnly=true;
-     row.querySelector('.review-key').disabled=true;
-    }
-    function syncHeatingPositions(){
-     const unit=billingUnitRecord(),object=savedObjects.find(o=>o.id===unit?.objectId);
-     const year=byId('wizardYear').value,from=byId('wizardFrom').value,to=byId('wizardTo').value;
-     if(!unit||taxDraftUnit==='archive'||settlementArchive.some(r=>r.unitId===unit.id&&r.periodStart===from&&r.periodEnd===to&&!r.editing))return true;
-     const rows=reviewRows(),automatic=rows.filter(row=>row.dataset.heatingSource);
-     if(!object?.heating?.enabled&&!automatic.length)return true;
-     const status=byId('positionReviewStatus');
-     const timeline=billingTimeline();
-     const current=permitSettlement('heating',false)&&permitSettlement('meters',false)&&
-      from===year+'-01-01'&&to===year+'-12-31'&&timeline?.length===1&&timeline[0].lease&&currentHeat(object,year);
-     const conflict=rows.some(row=>!row.dataset.heatingSource&&[2,5].some(i=>valuesOf(row)[i].trim())&&/heiz|warmwasser|fernwärme|brennstoff|wärmepumpe|co₂|co2/i.test(valuesOf(row)[0]));
-     const entry=current?.result?.units[unit.id];
-     if(entry&&!conflict&&automatic.length===2&&automatic.every(row=>{
-      const source=JSON.parse(row.dataset.heatingSource);
-      return source.unit===unit.id&&source.at===current.period.at;
-     }))return true;
-     automatic.forEach(row=>row.remove());
-     if(entry&&!conflict){
-      for(const [kind,name] of [['heat','Heizkosten'],['water','Warmwasserkosten']]){
-       const source={unit:unit.id,year,kind,at:current.period.at};
-       const amount=(entry[kind].total/100).toFixed(2).replace('.',',');
-       restorePositionRow('umlagefaehig',[name,'Direktzuordnung','','','',amount],[],{directImported:true,heatingSource:source,
-        note:'Objekt '+year+' · CO₂ '+current.result.density+' kg/m²/a · Vermieter '+current.result.percent+' % ('+germanMoney(entry[kind].owner/100)+')'});
-      }
-     }
-     updateSubtotals();
-     if(!saveDraft(status,''))return false;
-     if(conflict&&entry)status.textContent='Vorhandene Heiz- oder Warmwasserkosten haben Vorrang. Für die eigene Berechnung bitte die betreffenden Einträge prüfen und entfernen.';
-     if(!entry&&object?.heating?.enabled&&!conflict){
-      status.textContent='Eigene Heizkosten fehlen oder sind veraltet. Bitte Anlage, Zeitraum und Mietverhältnis prüfen und neu berechnen oder externe Kosten erfassen.';
-      return false;
-     }
-     return true;
     }
     function openMeterEditor(scope){
      if(!permitSettlement(scope)||!permitSettlement(scope==='objects'?'objectMeters':'unitMeters'))return;
@@ -6728,7 +6484,7 @@ ${form.elements.fromName.value}`;
       const typeLabel=element('label','field');const typeCaption=element('span','meter-field-label','Zählerart');typeCaption.append(element('span','meter-required',' *'));typeLabel.append(typeCaption);
       // Native select preserves keyboard navigation and device accessibility. Its options carry the same colored symbols as the list.
       const kind=element('select');kind.required=true;kind.append(new Option('Zählerart auswählen',''));
-      for(const item of choices)kind.append(new Option((symbols[item.id]||symbols['meter-other'])[0]+'  '+item.label,item.id));
+      for(const item of choices)kind.append(new Option((symbols[item.id]||symbols['meter-other'])[0]+'  '+item.label+(item.active===false?' (inaktiv)':''),item.id));
       kind.value=meter.kind;typeLabel.append(kind);form.append(typeLabel);
       const number=field(form,'Zählernummer','text',meter.number,true);
       const location=field(form,'Raum / Einbauort','text',meter.location,true);
@@ -6736,7 +6492,8 @@ ${form.elements.fromName.value}`;
       const unitBox=element('div','meter-unit-choice');form.append(unitBox);
       let unitInput=null;
       function syncUnit(){
-       const choice=choices.find(item=>item.id===kind.value),options=choice?.units||[];
+       const choice=choices.find(item=>item.id===kind.value),options=[...(choice?.units||[])];
+       if(original&&kind.value===original.kind&&original.unit&&kind.value!=='meter-other'&&!options.includes(original.unit))options.push(original.unit);
        unitBox.replaceChildren();unitInput=null;
        if(kind.value==='meter-other'){
         unitInput=field(unitBox,'Maßeinheit','text',meter.unit,true);
@@ -7909,7 +7666,7 @@ ${form.elements.fromName.value}`;
        modelVersion:2, taxDraftUnit:resetBilling?'':taxDraftUnit, confirmedVacancy:resetBilling?'':confirmedVacancy, ocrImportAudit:resetBilling?null:ocrImportAudit, objects:savedObjects, leases:savedLeases, settlementPayments, manualTemplatePrepared: !resetBilling && manualTemplatePrepared,
        fields: Object.fromEntries(draftFields.filter(field=>!field.id.startsWith('objectPositionKey') && (!resetBilling || !field.closest('#abrechnung'))).map(field => [field.id, field.value])),
        references: resetBilling ? {} : Object.fromEntries(Object.entries(balanceFields).map(([key, fields]) => [key, fields.map(field => field.input.value)])),
-       contacts, units: savedUnits, rows: resetBilling ? [] : reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{taxSource:row.dataset.taxSource||'',scope:row.dataset.allocationScope||'',basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),externalTarget:row.dataset.externalTarget||'',directImported:row.dataset.directImported==='true',heatingSource:JSON.parse(row.dataset.heatingSource||'null'),ocrOriginal:row.dataset.ocrOriginal||'',ocrInitial:row.dataset.ocrInitial||'',ocrValues:JSON.parse(row.dataset.ocrValues||'null'),note:row.querySelector('.review-note').value.trim(),autoFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.autoValue!==undefined),manualFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.manualValue),calculated:row.querySelector('.review-result').dataset.calculated==='true'}])
+       contacts, units: savedUnits, rows: resetBilling ? [] : reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{taxSource:row.dataset.taxSource||'',scope:row.dataset.allocationScope||'',basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),externalTarget:row.dataset.externalTarget||'',directImported:row.dataset.directImported==='true',ocrOriginal:row.dataset.ocrOriginal||'',ocrInitial:row.dataset.ocrInitial||'',ocrValues:JSON.parse(row.dataset.ocrValues||'null'),note:row.querySelector('.review-note').value.trim(),autoFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.autoValue!==undefined),manualFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.manualValue),calculated:row.querySelector('.review-result').dataset.calculated==='true'}])
       }));
       status.textContent = privateSettlementStore?(message?'Änderung übernommen – Serverbestätigung beachten.':''):message;
       return true;
@@ -10573,17 +10330,8 @@ ${form.elements.fromName.value}`;
      }
     }
     byId('showPreview').addEventListener('click', () => openSettlementPreview());
-    const heatingDistributionButton=action('Heizkostenverteilung erstellen',()=>{
-     if(!permitSettlement('heating')||!permitSettlement('objects'))return;
-     const dialog=heatingElementForEditor('dialog','card import-assignment-dialog meter-editor');
-     const body=heatingElementForEditor('div','meter-editor-body');const title=document.createElement('h3');title.textContent='Heizkostenverteilung';
-     const label=document.createElement('label');label.className='field';label.textContent='Objekt auswählen';const select=document.createElement('select');select.add(new Option('Bitte auswählen',''));for(const o of savedObjects)select.add(new Option(o.fields.propertyName,o.id));label.append(select);
-     const footer=heatingElementForEditor('div','foot-actions');const go=action('Weiter',()=>{if(!select.value)return;dialog.close();openPropertyHeating('objects',undefined,select.value);});go.classList.add('meter-save');footer.append(action('Abbrechen',()=>dialog.close()),go);body.append(title,label,footer);dialog.append(body);dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();
-    });
-    heatingDistributionButton.id='startHeatingDistribution';byId('startManual').after(heatingDistributionButton);
     function refreshSettlementAccess(){
      for(const button of root.querySelectorAll('[data-settlement-feature]'))button.hidden=settlementAccess(button.dataset.settlementFeature)==='hidden';
-     heatingDistributionButton.hidden=settlementAccess('heating')==='hidden'||settlementAccess('objects')==='hidden'||settlementAccess('billing')==='hidden';
      for(const button of pageButtons){
       const rule=settlementPageRule[button.dataset.page]||'module';
       button.hidden=settlementAccess(rule)==='hidden';
@@ -12487,7 +12235,7 @@ ${form.elements.fromName.value}`;
        .settlement-mail-dialog .btn{width:100%;justify-content:center}
       }
       .import-assignment-dialog::backdrop{background:rgba(15,23,42,.35)}
-      .meter-editor.import-assignment-dialog{width:min(560px,calc(100% - 24px));padding:0;border-radius:12px;box-shadow:0 12px 36px #17203330}
+      .meter-editor.import-assignment-dialog{width:min(560px,calc(100% - 24px));max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;padding:0;border-radius:12px;box-shadow:0 12px 36px #17203330}
       .meter-editor,.meter-editor *{box-sizing:border-box}
       .meter-editor-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px;border-bottom:1px solid var(--nic-border)}
       .meter-editor-heading h3,.meter-editor-heading p{margin:0}.meter-editor-heading p{margin-top:5px}
@@ -12544,7 +12292,7 @@ ${form.elements.fromName.value}`;
       .meter-editor .meter-add{margin-top:16px;white-space:normal}
       .meter-reading-mobile-label{display:none}
       @media(max-width:420px){.meter-editor-heading,.meter-editor-body{padding:14px}.meter-editor .meter-editor-footer{margin:4px -14px -14px;padding:12px 14px}.meter-reading-row{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) 29px;gap:4px;padding-inline:4px}.meter-editor .meter-reading-delete{width:29px;height:32px}.meter-form .meter-reading-row input{font-size:12px;padding-inline:3px}.meter-reading-unit{font-size:12px;padding-inline:4px}.meter-list-value{white-space:normal;max-width:30%}}
-      @media(max-width:700px) and (orientation:portrait){
+      /* Meter forms use the same stacked layout on every viewport. */
        .meter-editor .meter-form .field:not(:has(input[type=checkbox])){display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:5px!important;align-items:start!important;width:100%;min-width:0}
        .meter-editor .meter-field-label{hyphens:none;overflow-wrap:normal}
        .meter-editor .meter-form :is(input:not([type=checkbox]),select,textarea){width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important;margin:0!important}
@@ -12560,7 +12308,6 @@ ${form.elements.fromName.value}`;
        .meter-editor .meter-reading-value input{font-size:inherit!important;height:100%!important;min-height:0!important}
        .meter-editor .meter-reading-delete{grid-area:remove;width:44px!important;height:44px!important;align-self:center;justify-self:end}
        .meter-editor .meter-add-reading{justify-self:start;min-height:44px}
-      }
 
       .import-assignment-group{border-top:1px solid var(--nic-border);padding:16px 0;display:grid;gap:20px}
       .import-assignment-group [hidden]{display:none!important}
@@ -12940,7 +12687,7 @@ ${form.elements.fromName.value}`;
       .shell > .tabs > .tab .settlement-menu-label{white-space:normal;overflow-wrap:break-word}
       /* Intake actions must size to their labels rather than a fixed character width. */
       #abrechnung .wizard-panel[data-panel="0"] .actions{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;min-width:0;width:100%;box-sizing:border-box}
-      #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual,#startHeatingDistribution){
+      #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual){
         box-sizing:border-box;flex:0 1 220px;width:220px;min-width:0;max-width:100%;
         height:auto;min-height:max(44px,var(--nic-field-height));padding:10px 14px;white-space:normal;line-height:1.25;margin:0;
       }
@@ -12948,7 +12695,7 @@ ${form.elements.fromName.value}`;
       #abrechnung .intake-button-label > span:first-child{flex:none}
       #abrechnung .intake-button-label > span:last-child{min-width:0;overflow-wrap:break-word}
       @container (max-width:480px){
-        #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual,#startHeatingDistribution){flex:1 0 100%;width:100%}
+        #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual){flex:1 0 100%;width:100%}
       }
 
       /* Same action dimensions for all area headers and wizard forward buttons. */
@@ -12993,7 +12740,7 @@ ${form.elements.fromName.value}`;
         #abrechnung .wizard-panel .step-footer-actions > :is(button[data-next],#showPreview){
           width:100%;max-width:100%;padding-inline:6px;font-size:clamp(11px,3.5vw,14px);
         }
-        #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual,#startHeatingDistribution){font-size:clamp(11px,3.5vw,14px)}
+        #abrechnung .wizard-panel[data-panel="0"] .actions > :is(#wegUploadButton,#startManual){font-size:clamp(11px,3.5vw,14px)}
       }
       @media (min-width:701px) and (orientation:portrait), (min-width:1024px) and (orientation:landscape){
         #abrechnung .wizard-panel > .step-heading{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px}
