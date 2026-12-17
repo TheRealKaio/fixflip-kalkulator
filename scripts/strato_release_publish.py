@@ -215,7 +215,7 @@ def check_raw_text(source, output):
 
 def verify_release(ips, manifest, preview_token=None, request=origin_request, source_files=None):
     names = [name for name in manifest['files'] if name.endswith('.html')]
-    names += [name for name in manifest['files'] if name.endswith(('.js', '.css', '.json', '.xlsx'))]
+    names += [name for name in manifest['files'] if name.endswith(('.js', '.css', '.json', '.xlsx', '.webmanifest')) or name.startswith('pwa-') and name.endswith('.png')]
     for ip in ips:
         for name in names:
             if preview_token:

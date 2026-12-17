@@ -752,6 +752,8 @@ runs:
             page.write_text(html.replace('</head>', tag + '</head>', 1), encoding='utf-8')
         print('Settlement workflow loaded with shared calculator navigation')
         PY
+        python scripts/build_pwa.py _site
+        node --check _site/pwa-install.js
         python scripts/fingerprint_assets.py _site
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_financing_percent_slider.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_own_flip_rate_width.cjs
