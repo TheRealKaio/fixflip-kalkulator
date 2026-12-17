@@ -208,9 +208,8 @@ for (const width of [320,390]) {
   const box = button.getBoundingClientRect();
   return {label:button.textContent, x:box.x, y:box.y, width:box.width, available:button.parentElement.clientWidth, font:getComputedStyle(button).fontSize};
  }));
- assert.equal(layout.length, 4);
-  assert.equal(await page.locator('#startHeatingDistribution').textContent(), 'Heizkostenverteilung erstellen');
-  assert.equal(await page.locator('#startHeatingDistribution').isVisible(), true);
+ assert.equal(layout.length, 3);
+ assert.equal(await page.locator('#startHeatingDistribution').count(), 0);
  assert.equal(await page.locator('#wegUploadButton').textContent(), '＋Daten importieren');
  assert.equal(await page.locator('#startManual').textContent(), '＋Manuell erfassen');
  assert.equal(await page.locator('#wegUploadInput').getAttribute('accept'), '.pdf,.xlsx,.csv,.zip,image/*');
@@ -219,7 +218,7 @@ for (const width of [320,390]) {
  assert.equal(await forward.isVisible(), true);
  assert.equal(await forward.evaluate(button => button.parentElement === button.closest('.wizard-panel').lastElementChild), true);
  assert.equal((await forward.boundingBox()).y, Math.max(...layout.map(button => button.y)));
- assert.equal(new Set(layout.map(button => button.y)).size, 4);
+ assert.equal(new Set(layout.map(button => button.y)).size, 3);
  assert.equal(new Set(layout.map(button => button.font)).size, 1);
  assert.ok(layout.every(button => Math.abs(button.width - button.available) <= 1 && button.x === layout[0].x), JSON.stringify(layout));
 }
