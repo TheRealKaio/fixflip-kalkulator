@@ -852,8 +852,9 @@ function nic_validate_settlement_meter_update(PDO $db,array $next,array $previou
             $raw=$payload['values']['nic-settlement-draft-v1']??null;$draft=is_string($raw)?json_decode($raw,true):null;$out=[];
             foreach(($draft[$scope]??[]) as $r)if(isset($r['heatingMaster'])){
                 $m=$r['heatingMaster'];$id=$r['id']??null;
-                if(!is_string($id)||!is_array($m)||array_diff(array_keys($m),['supply','energy','technology','water','note']))nic_fail('Ungültige Heizungsstammdaten.');
+                if(!is_string($id)||!is_array($m)||array_diff(array_keys($m),['supply','energy','technology','water','note','waterDetail']))nic_fail('Ungültige Heizungsstammdaten.');
                 foreach(['supply','energy','technology','water','note'] as $k)if(!is_string($m[$k]??null)||mb_strlen($m[$k])>200)nic_fail('Ungültige Heizungsstammdaten.');
+                if(isset($m['waterDetail'])&&(!is_string($m['waterDetail'])||mb_strlen($m['waterDetail'])>200))nic_fail('Ungültige Warmwassertechnik.');
                 $out[$id]=$m;
             }ksort($out);return $out;
         };

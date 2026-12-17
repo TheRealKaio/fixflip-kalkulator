@@ -6393,7 +6393,11 @@ ${form.elements.fromName.value}`;
      data.energy=resolveEnergy(data);
      const energies=[['','Bitte auswählen'],...catalog.heating.filter(item=>item.active||item.id===data.energy).map(item=>[item.id,item.label+(item.active?'':' (inaktiv)')])];
      const technologies={gas:['Gastherme','Gaskessel','Gasbrennwertheizung','Gasofen'],oil:['Ölkessel','Ölbrennwertheizung','Ölofen'],electric:['Wärmepumpe','Nachtspeicherheizung','Infrarotheizung','Elektroheizung'],district:['Wärmeübergabestation'],wood:['Pelletheizung','Holzheizung','Hackschnitzelheizung'],other:['Sonstige Heiztechnik']};
-     const waters=[['','Bitte auswählen'],['combined','Über die vorhandene Heizungsanlage'],['separate','Zentral über separate Anlage'],['flow','Elektrischer Durchlauferhitzer'],['boiler','Elektrischer Warmwasserspeicher / Boiler'],['gas','Gas-Durchlauferhitzer'],['pump','Warmwasser-Wärmepumpe'],['mixed','Unterschiedlich je Einheit'],['other','Sonstige Warmwasserbereitung'],['unknown','Nicht bekannt'],['none','Keine Warmwasserbereitung']];
+     const legacyWater={combined:['water-heating',''],separate:['water-separate',''],flow:['water-electric','Elektrischer Durchlauferhitzer'],boiler:['water-electric','Elektrischer Warmwasserspeicher / Boiler'],gas:['water-gas','Gas-Durchlauferhitzer'],pump:['water-electric','Warmwasser-Wärmepumpe'],other:['water-other','']};
+     const priorWater=legacyWater[data.water];
+     if(priorWater){data.water=priorWater[0];data.waterDetail=data.waterDetail||priorWater[1];}
+     const waters=[['','Bitte auswählen'],...catalog.water.filter(item=>item.active||item.id===data.water).map(item=>[item.id,item.label+(item.active?'':' (inaktiv)')]),['mixed','Unterschiedlich je Einheit'],['unknown','Nicht bekannt'],['none','Keine Warmwasserbereitung']];
+     const waterDetails={'water-electric':['Elektrischer Durchlauferhitzer','Elektrischer Warmwasserspeicher / Boiler','Warmwasser-Wärmepumpe'],'water-gas':['Gas-Durchlauferhitzer','Gas-Warmwasserspeicher']};
      const el=(tag,cls='',value='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=value;return n;};
      const dialog=el('dialog','card import-assignment-dialog meter-editor heating-master');dialog.lang='de';dialog.setAttribute('aria-label','Heizung & Warmwasser');
      const header=el('header','meter-editor-heading'),title=el('div'),icon=el('span','meter-heading-icon');
@@ -6411,21 +6415,34 @@ ${form.elements.fromName.value}`;
       const selected=catalog.heating.find(item=>item.id===energy.control.value);
       const available=energy.control.value==='heat-pump'?['Wärmepumpe']:(technologies[technologyGroup[energy.control.value]]||[]).filter(value=>value!=='Wärmepumpe');
       if(selected&&!available.length)available.push(selected.label);
-      if(previous&&selected&&!selected.active&&!available.includes(previous))available.push(previous);
+      if(previous&&selected&&!available.includes(previous))available.push(previous);
       for(const value of available)technology.control.add(new Option(value,value));
-      if(available.length===1&&!previous)technology.control.value=available[0];
       technology.control.value=[...technology.control.options].some(o=>o.value===previous)&&previous?previous:available.length===1?available[0]:'';
       inherited.hidden=supply.control.value!=='inherit';const p=parent?.heatingMaster;inherited.textContent=p?[supplies.find(x=>x[0]===p.supply)?.[1],catalog.heating.find(item=>item.id===resolveEnergy(p))?.label,p.technology].filter(Boolean).join(' · ')||'Objektangaben noch nicht erfasst.':'Objektangaben noch nicht erfasst.';}
      supply.control.addEventListener('change',()=>refresh());energy.control.addEventListener('change',()=>{data.technology='';refresh(true);});refresh();
      form.append(el('h4','heating-master-section heating-master-divider','Warmwasser'));
      const water=select('Warmwasserbereitung',isObject?waters:[['inherit','Vom Objekt übernehmen'],...waters],data.water);
+     const waterDetail=select('Warmwassertechnik (optional)',[],data.waterDetail||'');
+     const inheritedWater=el('p','muted heating-master-inherited');form.append(inheritedWater);
+     function refreshWater(reset=false){
+      const previous=reset?'':waterDetail.control.value||data.waterDetail||'';
+      const options=[...(waterDetails[water.control.value]||[])];
+      if(previous&&!options.includes(previous))options.push(previous);
+      waterDetail.control.replaceChildren(new Option('Bitte auswählen',''),...options.map(value=>new Option(value,value)));
+      waterDetail.control.value=previous;
+      waterDetail.row.hidden=!options.length;
+      inheritedWater.hidden=water.control.value!=='inherit';
+      const p=parent?.heatingMaster,legacy=legacyWater[p?.water];
+      inheritedWater.textContent=p?[catalog.water.find(item=>item.id===(legacy?.[0]||p.water))?.label||waters.find(item=>item[0]===p.water)?.[1],p.waterDetail||legacy?.[1]].filter(Boolean).join(' · ')||'Objektangaben noch nicht erfasst.':'Objektangaben noch nicht erfasst.';
+     }
+     water.control.addEventListener('change',()=>{data.waterDetail='';refreshWater(true);});refreshWater();
      const noteLabel=el('label','field meter-note'),note=el('textarea');note.maxLength=200;note.rows=2;note.value=data.note||'';note.placeholder='Hier kannst du eine kurze Notiz erfassen …';
      const count=el('span','meter-note-count');const update=()=>count.textContent=note.value.length+' / 200';note.addEventListener('input',update);update();noteLabel.append(el('span','meter-field-label','Kurznotiz (optional)'),note,count);form.append(noteLabel);
      const status=el('p','meter-status');status.setAttribute('role','status');form.append(status);
      const footer=el('div','foot-actions meter-editor-footer'),cancel=action('Abbrechen',()=>{if(!busy)dialog.close();}),save=el('button','btn primary meter-save','Speichern');save.type='submit';footer.append(cancel,save);form.append(footer);
      form.addEventListener('submit',async e=>{e.preventDefault();if(busy||!permitSettlement(scope)||!permitSettlement(feature)||store!==privateSettlementStore||(!store&&!!window.NICAccess?.user?.id))return;
       const old=records(),show=!energy.row.hidden;
-      const heatingMaster={supply:supply.control.value,energy:show?energy.control.value:'',technology:show?technology.control.value:'',water:water.control.value,note:note.value.trim()};
+      const heatingMaster={supply:supply.control.value,energy:show?energy.control.value:'',technology:show?technology.control.value:'',water:water.control.value,waterDetail:waterDetail.row.hidden?'':waterDetail.control.value,note:note.value.trim()};
       if(!heatingMaster.supply||!heatingMaster.water||(show&&(!heatingMaster.energy||!heatingMaster.technology))){status.textContent='Bitte Heizungsversorgung und Warmwasserbereitung vollständig auswählen.';return;}
       const next=old.map(r=>r.id===id?{...r,heatingMaster}:r);if(isObject)savedObjects=next;else savedUnits=next;
       if(!saveDraft(status,'')){if(isObject)savedObjects=old;else savedUnits=old;return;}
@@ -6634,7 +6651,6 @@ ${form.elements.fromName.value}`;
      const order=['meter-electric','meter-gas','meter-cold-water','meter-hot-water','meter-heat','meter-allocator','meter-other'];
      const symbols={'meter-electric':['⚡','#d99c0b'],'meter-gas':['♨','#e59c1e'],'meter-cold-water':['💧','#167cb8'],'meter-hot-water':['♨','#dc5635'],'meter-heat':['≋','#dc5635'],'meter-allocator':['▥','#16834f'],'meter-other':['◴','#172033']};
      const money=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
-     const two=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
      const formatReading=value=>value!==''&&Number.isFinite(Number(value))?money.format(Number(value)):'';
      const allowedFor=meter=>{
       const choices=[...catalog.meters,other].filter(item=>item.id===meter.kind||
@@ -6762,7 +6778,7 @@ ${form.elements.fromName.value}`;
        consumption.classList.toggle('meter-consumption-warning',difference!==null&&difference<0);
        consumption.replaceChildren();
        if(difference===null||difference<0){consumption.textContent=difference===null?'Verbrauch wird aus zwei Ablesewerten ermittelt.':'Ablesewert ist rückläufig – bitte prüfen.';}
-       else{consumption.append(element('strong','meter-consumption-label',kind.value==='meter-allocator'?'Ablesedifferenz':annual?'Jahresverbrauch':'Verbrauch im Ablesezeitraum'),element('strong','meter-consumption-value',two.format(difference)+' '+meter.unit));}
+       else{consumption.append(element('strong','meter-consumption-label',kind.value==='meter-allocator'?'Ablesedifferenz':annual?'Jahresverbrauch':'Verbrauch im Ablesezeitraum'),element('strong','meter-consumption-value',money.format(difference)+' '+meter.unit));}
       }
       function renderReadings(){
        history.replaceChildren();readingExtras.replaceChildren();
