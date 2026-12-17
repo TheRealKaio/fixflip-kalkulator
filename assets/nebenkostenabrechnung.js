@@ -12487,7 +12487,7 @@ ${form.elements.fromName.value}`;
        .settlement-mail-dialog .btn{width:100%;justify-content:center}
       }
       .import-assignment-dialog::backdrop{background:rgba(15,23,42,.35)}
-      .meter-editor.import-assignment-dialog{width:min(560px,calc(100% - 24px));padding:0;border-radius:12px;box-shadow:0 12px 36px #17203330}
+      .meter-editor.import-assignment-dialog{width:min(560px,calc(100% - 24px));max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;padding:0;border-radius:12px;box-shadow:0 12px 36px #17203330}
       .meter-editor,.meter-editor *{box-sizing:border-box}
       .meter-editor-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px;border-bottom:1px solid var(--nic-border)}
       .meter-editor-heading h3,.meter-editor-heading p{margin:0}.meter-editor-heading p{margin-top:5px}
@@ -12544,7 +12544,7 @@ ${form.elements.fromName.value}`;
       .meter-editor .meter-add{margin-top:16px;white-space:normal}
       .meter-reading-mobile-label{display:none}
       @media(max-width:420px){.meter-editor-heading,.meter-editor-body{padding:14px}.meter-editor .meter-editor-footer{margin:4px -14px -14px;padding:12px 14px}.meter-reading-row{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) 29px;gap:4px;padding-inline:4px}.meter-editor .meter-reading-delete{width:29px;height:32px}.meter-form .meter-reading-row input{font-size:12px;padding-inline:3px}.meter-reading-unit{font-size:12px;padding-inline:4px}.meter-list-value{white-space:normal;max-width:30%}}
-      @media(max-width:700px) and (orientation:portrait){
+      /* Meter forms use the same stacked layout on every viewport. */
        .meter-editor .meter-form .field:not(:has(input[type=checkbox])){display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:5px!important;align-items:start!important;width:100%;min-width:0}
        .meter-editor .meter-field-label{hyphens:none;overflow-wrap:normal}
        .meter-editor .meter-form :is(input:not([type=checkbox]),select,textarea){width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important;margin:0!important}
@@ -12560,7 +12560,6 @@ ${form.elements.fromName.value}`;
        .meter-editor .meter-reading-value input{font-size:inherit!important;height:100%!important;min-height:0!important}
        .meter-editor .meter-reading-delete{grid-area:remove;width:44px!important;height:44px!important;align-self:center;justify-self:end}
        .meter-editor .meter-add-reading{justify-self:start;min-height:44px}
-      }
 
       .import-assignment-group{border-top:1px solid var(--nic-border);padding:16px 0;display:grid;gap:20px}
       .import-assignment-group [hidden]{display:none!important}
