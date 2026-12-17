@@ -6384,7 +6384,14 @@ ${form.elements.fromName.value}`;
      const parent=isObject?null:savedObjects.find(o=>o.id===record.objectId);
      const data=structuredClone(record.heatingMaster||{supply:isObject?'':'inherit',energy:'',technology:'',water:isObject?'':'inherit',note:''});
      const supplies=[['','Bitte auswählen'],['central','Zentralheizung'],['floor','Etagenheizung'],['room','Einzelraumheizung'],['mixed','Gemischte Versorgung'],['none','Keine Heizungsanlage'],['unknown','Nicht bekannt']];
-     const energies=[['','Bitte auswählen'],['gas','Gas'],['oil','Heizöl'],['electric','Strom'],['district','Fern- und Nahwärme'],['wood','Holz / Biomasse'],['other','Sonstige']];
+     let catalog;
+     try{catalog=JSON.parse(settlementStorage.getItem(heatingCatalogKey)||'null')||standardHeatingCatalog();if(!validateHeatingCatalog(catalog))throw Error();}
+     catch{settlementNotice('Heizungsstammdaten konnten nicht geladen werden.');return;}
+     const legacyEnergy={gas:'heat-gas',oil:'heat-oil',electric:'heat-electric',district:'heat-district',wood:'heat-biomass',other:'heat-other'};
+     const technologyGroup={'heat-gas':'gas','heat-oil':'oil','heat-electric':'electric','heat-district':'district','heat-biomass':'wood','heat-other':'other'};
+     const resolveEnergy=p=>p?.energy==='electric'&&p?.technology==='Wärmepumpe'?'heat-pump':legacyEnergy[p?.energy]||p?.energy||'';
+     data.energy=resolveEnergy(data);
+     const energies=[['','Bitte auswählen'],...catalog.heating.filter(item=>item.active||item.id===data.energy).map(item=>[item.id,item.label+(item.active?'':' (inaktiv)')])];
      const technologies={gas:['Gastherme','Gaskessel','Gasbrennwertheizung','Gasofen'],oil:['Ölkessel','Ölbrennwertheizung','Ölofen'],electric:['Wärmepumpe','Nachtspeicherheizung','Infrarotheizung','Elektroheizung'],district:['Wärmeübergabestation'],wood:['Pelletheizung','Holzheizung','Hackschnitzelheizung'],other:['Sonstige Heiztechnik']};
      const waters=[['','Bitte auswählen'],['combined','Über die vorhandene Heizungsanlage'],['separate','Zentral über separate Anlage'],['flow','Elektrischer Durchlauferhitzer'],['boiler','Elektrischer Warmwasserspeicher / Boiler'],['gas','Gas-Durchlauferhitzer'],['pump','Warmwasser-Wärmepumpe'],['mixed','Unterschiedlich je Einheit'],['other','Sonstige Warmwasserbereitung'],['unknown','Nicht bekannt'],['none','Keine Warmwasserbereitung']];
      const el=(tag,cls='',value='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=value;return n;};
@@ -6397,13 +6404,18 @@ ${form.elements.fromName.value}`;
      const body=el('div','meter-editor-body'),form=el('form','meter-form heating-master-form');form.append(el('h4','heating-master-section','Heizung'));
      function select(label,choices,value){const row=el('label','field');row.append(el('span','meter-field-label',label));const control=el('select');for(const [v,t] of choices)control.add(new Option(t,v));control.value=value;row.append(control);form.append(row);return {row,control};}
      const supply=select('Versorgungsart',isObject?supplies:[['inherit','Vom Objekt übernehmen'],...supplies],data.supply);
-     const energy=select('Energieträger',energies,data.energy),technology=select('Heiztechnik',[],data.technology);
+     const energy=select('Heizungsart',energies,data.energy),technology=select('Heiztechnik',[],data.technology);
      const inherited=el('p','muted heating-master-inherited');form.append(inherited);
      function refresh(reset=false){const show=!['','inherit','mixed','none','unknown'].includes(supply.control.value);energy.row.hidden=!show;technology.row.hidden=!show;
       const previous=reset?'':technology.control.value||data.technology;technology.control.replaceChildren(new Option('Bitte auswählen',''));
-      for(const value of technologies[energy.control.value]||[])technology.control.add(new Option(value,value));
-      technology.control.value=[...technology.control.options].some(o=>o.value===previous)?previous:'';
-      inherited.hidden=supply.control.value!=='inherit';const p=parent?.heatingMaster;inherited.textContent=p?[supplies.find(x=>x[0]===p.supply)?.[1],energies.find(x=>x[0]===p.energy)?.[1],p.technology].filter(Boolean).join(' · ')||'Objektangaben noch nicht erfasst.':'Objektangaben noch nicht erfasst.';}
+      const selected=catalog.heating.find(item=>item.id===energy.control.value);
+      const available=energy.control.value==='heat-pump'?['Wärmepumpe']:(technologies[technologyGroup[energy.control.value]]||[]).filter(value=>value!=='Wärmepumpe');
+      if(selected&&!available.length)available.push(selected.label);
+      if(previous&&selected&&!selected.active&&!available.includes(previous))available.push(previous);
+      for(const value of available)technology.control.add(new Option(value,value));
+      if(available.length===1&&!previous)technology.control.value=available[0];
+      technology.control.value=[...technology.control.options].some(o=>o.value===previous)&&previous?previous:available.length===1?available[0]:'';
+      inherited.hidden=supply.control.value!=='inherit';const p=parent?.heatingMaster;inherited.textContent=p?[supplies.find(x=>x[0]===p.supply)?.[1],catalog.heating.find(item=>item.id===resolveEnergy(p))?.label,p.technology].filter(Boolean).join(' · ')||'Objektangaben noch nicht erfasst.':'Objektangaben noch nicht erfasst.';}
      supply.control.addEventListener('change',()=>refresh());energy.control.addEventListener('change',()=>{data.technology='';refresh(true);});refresh();
      form.append(el('h4','heating-master-section heating-master-divider','Warmwasser'));
      const water=select('Warmwasserbereitung',isObject?waters:[['inherit','Vom Objekt übernehmen'],...waters],data.water);
@@ -10722,6 +10734,8 @@ ${form.elements.fromName.value}`;
       .heating-controls .settlement-check-row{margin:0;gap:8px;justify-content:space-between}
       .heating-new{margin-top:12px;padding:12px;border:1px solid var(--nic-border);border-radius:12px}
       .heating-new[hidden]{display:none!important}
+      .heating-catalog .heating-add-entry,.heating-catalog .heating-add-entry:is(:hover,:focus,:focus-visible,:active),.object-unit-link,.object-unit-link:is(:hover,:focus,:focus-visible,:active){background:transparent!important;border:0!important;box-shadow:none!important;outline:none!important;color:var(--nic-green)!important;text-decoration:none!important}
+      .heating-catalog .heating-add-entry{padding-inline:0!important;margin-inline:0!important;text-align:left}
       .heating-status{flex:1 0 100%;font-size:var(--nic-subtext-font-size,14px)}
       .heating-status:empty{display:none}
       .editor-preparation-actions{display:flex;align-items:center;gap:4px;flex:none}
@@ -10877,7 +10891,7 @@ ${form.elements.fromName.value}`;
         checkbox.addEventListener('change',()=>{row.active=checkbox.checked;heatingChanged();});
         active.append(heatingElement('span','Aktiv'),checkbox);controls.append(origin,active);item.append(controls);list.append(item);
       }
-      const add=heatingElement('button','+ Eintrag hinzufügen','btn settlement-highlight');add.type='button';
+      const add=heatingElement('button','+ Eintrag hinzufügen','btn heating-add-entry');add.type='button';
       const editor=heatingElement('div',undefined,'heating-new');editor.hidden=true;
       const form=heatingElement('form',undefined,'form-grid');
       const nameLabel=heatingElement('label','Bezeichnung','field'),name=heatingElement('input');
