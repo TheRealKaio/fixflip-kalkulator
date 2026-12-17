@@ -12720,6 +12720,9 @@ ${form.elements.fromName.value}`;
       #timeDistribution .direct-time-assignment{margin-block:16px 8px;width:100%}
       #timeDistribution .direct-time-hint{margin-block:0 16px}
       :is(.field,.object-switcher,.letter-template-fields,.archive-filter-fields) select,#timeDistribution select{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
+      label:has(> select){min-width:0}
+      label > select,.heating-master-form > .field > select{display:block;box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%!important;justify-self:stretch;align-self:stretch}
+      .heating-master-form > .field:not(.meter-note){display:grid!important;grid-template-columns:minmax(0,1fr)!important;width:100%;min-width:0;justify-items:stretch}
       #timeDistribution .direct-time-assignment select{display:block;margin-top:8px;background-color:var(--nic-settlement-surface)}
       #timeDistribution .direct-time-hint{padding:0}
       .settlement-section-menu{max-width:100%;min-width:0}
