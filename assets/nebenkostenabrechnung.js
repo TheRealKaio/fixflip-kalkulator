@@ -10579,17 +10579,8 @@ ${form.elements.fromName.value}`;
      }
     }
     byId('showPreview').addEventListener('click', () => openSettlementPreview());
-    const heatingDistributionButton=action('Heizkostenverteilung erstellen',()=>{
-     if(!permitSettlement('heating')||!permitSettlement('objects'))return;
-     const dialog=heatingElementForEditor('dialog','card import-assignment-dialog meter-editor');
-     const body=heatingElementForEditor('div','meter-editor-body');const title=document.createElement('h3');title.textContent='Heizkostenverteilung';
-     const label=document.createElement('label');label.className='field';label.textContent='Objekt auswählen';const select=document.createElement('select');select.add(new Option('Bitte auswählen',''));for(const o of savedObjects)select.add(new Option(o.fields.propertyName,o.id));label.append(select);
-     const footer=heatingElementForEditor('div','foot-actions');const go=action('Weiter',()=>{if(!select.value)return;dialog.close();openPropertyHeating('objects',undefined,select.value);});go.classList.add('meter-save');footer.append(action('Abbrechen',()=>dialog.close()),go);body.append(title,label,footer);dialog.append(body);dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();
-    });
-    heatingDistributionButton.id='startHeatingDistribution';byId('startManual').after(heatingDistributionButton);
     function refreshSettlementAccess(){
      for(const button of root.querySelectorAll('[data-settlement-feature]'))button.hidden=settlementAccess(button.dataset.settlementFeature)==='hidden';
-     heatingDistributionButton.hidden=settlementAccess('heating')==='hidden'||settlementAccess('objects')==='hidden'||settlementAccess('billing')==='hidden';
      for(const button of pageButtons){
       const rule=settlementPageRule[button.dataset.page]||'module';
       button.hidden=settlementAccess(rule)==='hidden';
