@@ -24,7 +24,13 @@ const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content=
    ];
    const units=Array.from({length:30},(_,i)=>({id:'u'+(i+1),objectId:'o1',name:'Wohnung '+(i+1),floor:'2'}));
    units.push({id:'u31',objectId:'o2',name:'Wohnung A'});
-   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,objects,units,leases:[],contacts:[]}));
+   const contacts=[['Mieter/in','Anna','Test'],['Mieter/in','Ben','Test'],['Mieter/in','Clara','Test']];
+   const leases=[
+    {id:'l1',unitId:'u1',tenantId:'0',start:'2020-01-01',end:'',periods:[]},
+    {id:'l2',unitId:'u31',tenantId:'1',start:'2020-01-01',end:'',periods:[]},
+    {id:'l3',unitId:'u2',tenantId:'2',start:'2020-01-01',end:'2021-12-31',periods:[]}
+   ];
+   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,objects,units,leases,contacts}));
   });
   await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
   await page.locator('#objectDetailPanel').waitFor({state:'attached'});
@@ -108,6 +114,8 @@ const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content=
   assert.equal(await page.locator('#objectOverview .master-list-button > span:first-child').first().evaluate(el=>getComputedStyle(el).fontWeight),'700','Objektbezeichnung fett');
   await checkNeutralList(page.locator('#objectOverview').getByRole('button',{name:'WEG Neubau bearbeiten'}));
   await area('einheiten');
+  const metrics=async()=>Promise.all(['unitCount','rentedCount','vacantCount','openLeaseCount'].map(id=>page.locator('#'+id).textContent()));
+  assert.deepEqual(await metrics(),['31','2','29','2'],'Portfolio metrics across both objects');
   const unitPicker=picker(unitSelection,'Einheit auswählen');
   assert.equal(await unitPicker.inputValue(),'');
   assert.equal(await unitPicker.getAttribute('placeholder'),'Einheit wählen');
@@ -134,10 +142,12 @@ const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content=
   await checkPlainOption(unitObjectSelection.getByRole('option',{name:'WEG Alsterufer'}));
   await unitObjectSelection.locator('.unit-object-menu').getByRole('option',{name:'WEG Alsterufer'}).click();
   assert.equal(await page.locator('#unitName').inputValue(),'Wohnung A');
+  assert.deepEqual(await metrics(),['31','2','29','2'],'Object selection cannot change portfolio metrics');
   await page.locator('#addUnit').click();
   await page.locator('#unitName').fill('Wohnung B');
   await page.locator('#saveUnit').click();
   assert.equal(await page.locator('#unitEntryBody').isVisible(),false);
+  assert.deepEqual(await metrics(),['32','2','30','2'],'New unit updates portfolio vacancy');
   assert.equal(await unitGroup.count(),1);
   assert.equal(await page.locator('.unit-building-group').filter({hasText:'WEG Alsterufer'}).count(),1);
   await page.locator('#unitEntryToggle').click();

@@ -307,8 +307,8 @@ assert.equal(await activeSection(areaMenu), 'kontakte');
 await chooseSection(areaMenu,'einheiten');
 assert.equal(await unitMenu.isVisible(), true);
 assert.equal(await nativeUnitSelect.isVisible(), false);
-assert.equal(await page.locator('#einheiten > .summary .metric').count(),3);
-assert.equal(await page.locator('#vacantCount').textContent(),'1','One unit has a gap between its stored leases');
+assert.equal(await page.locator('#einheiten > .summary .metric').count(),4);
+assert.equal(Number(await page.locator('#rentedCount').textContent())+Number(await page.locator('#vacantCount').textContent()),Number(await page.locator('#unitCount').textContent()),'Current rented and vacant units cover portfolio');
 const workspaceURL=page.url();
 await page.evaluate(()=>{
  const url=new URL(location.href);
