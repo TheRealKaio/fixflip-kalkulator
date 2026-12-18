@@ -458,7 +458,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await demoStats.waitFor();
    const demoTiles=demoStats.locator('.portfolio-metrics [data-metric]');
    assert.equal(await demoTiles.count(),6);
-   assert.match(await demoTiles.first().innerText(),/8\.315,00.*Rechnerischer Überschuss/s);
+   assert.match(await demoTiles.first().innerText(),/9\.175,00.*Rechnerischer Überschuss/s);
    assert.match(await demoTiles.nth(2).innerText(),/3\.980,00.*Laufende Kosten/s);
    assert.match(await demoTiles.last().innerText(),/12,\d{2}\s*%.*Leerstandsquote/s);
    const lending=demoStats.locator('details[data-record-id="demo-a"]');

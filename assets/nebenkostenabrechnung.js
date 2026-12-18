@@ -265,9 +265,7 @@
     periodStart:year+'-01-01',periodEnd:year+'-12-31',savedAt:(year+1)+'-01-15T12:00:00Z',
     editData:{rows:[
       positions('umlagefaehig','Betriebs- und Heizkosten',i?'1.800,00':'1.500,00'),
-      positions('nicht_umlagefaehig','Verwalterkosten',i?'380,00':'300,00'),
-      positions('ruecklage','Erhaltungsrücklage',i?'540,00':'420,00'),
-      positions('einnahmen','Gutschrift',i?'60,00':'40,00')
+      positions('nicht_umlagefaehig','Verwalterkosten',i?'380,00':'300,00')
     ]}}));
    return new Map([
     ['nic-settlement-draft-v1',JSON.stringify({modelVersion:2,objects,units,leases,contacts,fields:{},rows:[]})],
@@ -887,7 +885,7 @@ Mit freundlichen Grüßen
     portfolioPage.setAttribute('aria-labelledby','portfolioTitle');
     portfolioPage.innerHTML=`
       <div class="page-head"><div><h2 id="portfolioTitle">Wirtschaftlichkeitsstatistik</h2>
-      <p class="muted">Mieten und Vorauszahlungen sind vertragliche Soll-Beträge, keine bestätigten Zahlungseingänge. Für die Rechnung gelten die aktuell hinterlegten Finanzierungsbeträge und die ausgewählten Abrechnungszeiträume.</p></div></div>
+      <p class="muted">Mieten und Vorauszahlungen sind vertragliche Soll-Beträge, keine bestätigten Zahlungseingänge. Aus Abrechnungen zählen nur umlagefähige und nicht umlagefähige Kosten. Die hinterlegte Finanzierung wird separat berücksichtigt.</p></div></div>
       <div class="form-grid portfolio-filters">
         <label class="field"><span>Objekt</span><select id="portfolioObject"></select></label>
         <label class="field"><span>Abrechnungsjahr</span><select id="portfolioYear"></select></label>
@@ -962,8 +960,8 @@ Mit freundlichen Grüßen
     const portfolioDetails=[
      ['area','Wohnfläche'],['occupancy','Vermietungsstatus'],['coldRent','Kaltmieteinnahmen'],
      ['operatingAdvance','Betriebskostenvorauszahlungen'],['heatingAdvance','Heizkostenvorauszahlungen'],
-     ['allocatable','Umlagebare Kosten'],['nonAllocatable','Nicht umlagebare Kosten'],['reserves','Rücklagenzuführungen'],
-     ['credits','Gutschriften'],['income','Einnahmen gesamt'],
+     ['allocatable','Umlagebare Kosten'],['nonAllocatable','Nicht umlagebare Kosten'],
+     ['income','Einnahmen gesamt'],
      ['expenses','Ausgaben gesamt (ohne Finanzierung)'],['rate','Finanzierungsraten'],['interest','Zinsen'],
      ['principal','Tilgung'],['depreciation','AfA'],['rentPerSqm','Ø monatliche Kaltmiete je m²'],
      ['beforeFinancing','Überschuss vor Finanzierung'],['afterFinancing','Rechnerischer Überschuss nach Finanzierung'],
@@ -1085,7 +1083,7 @@ Mit freundlichen Grüßen
       }
       entry.append(list);
       if(row.loanEstimates?.length)entry.append(makeImportEl('p','Rechnerische Schätzung mit gleichbleibendem Tilgungsanteil. Keine Sondertilgungen oder Anschlussfinanzierung; kein Bankstand.','mini'));
-      if(row.taxable!=null)entry.append(makeImportEl('p','Vereinfachte Betrachtung, keine Steuerberechnung. Zuführungen zur Rücklage sind nicht als Aufwand abgezogen.','mini'));
+      if(row.taxable!=null)entry.append(makeImportEl('p','Vereinfachte Betrachtung, keine Steuerberechnung.','mini'));
       if(row.issues?.length){
        const notes=makeImportEl('ul',undefined,'mini portfolio-issues');
        for(const issue of new Set(row.issues))notes.append(makeImportEl('li',issue));

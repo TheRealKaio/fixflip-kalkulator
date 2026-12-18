@@ -9,8 +9,11 @@
  const DAY=86400000;
  const rentKeys=['coldRent','operatingAdvance','heatingAdvance'];
  const rentInputs=['coldRent','operatingCosts','heatingCosts'];
- const costKeys=['allocatable','nonAllocatable','reserves','credits'];
- const costBlocks={umlagefaehig:'allocatable',nicht_umlagefaehig:'nonAllocatable',ruecklage:'reserves',einnahmen:'credits'};
+ const costKeys=['allocatable','nonAllocatable'];
+ const costBlocks={umlagefaehig:'allocatable',nicht_umlagefaehig:'nonAllocatable'};
+ // Only these two imported blocks contribute to the portfolio calculation.
+ const includedRows=record=>(Array.isArray(record.editData?.rows)?record.editData.rows:[])
+  .filter(row=>Object.hasOwn(costBlocks,row?.[0])&&Array.isArray(row[1])&&row[1].slice(2).some(value=>String(value??'').trim()));
  const financeKeys=['rate','interest','principal','depreciation'];
  const sumKeys=[...rentKeys,...costKeys,'costs','income','expenses','operatingExpenses',...financeKeys,'beforeFinancing','afterFinancing','beforePrincipalAndDepreciation','taxable'];
  const finite=v=>typeof v==='number'&&Number.isFinite(v);
@@ -80,14 +83,9 @@
  function snapshotCosts(record) {
   const costs=Object.fromEntries(costKeys.map(key=>[key,0]));
   const present=new Set(), uncertain=new Set(), seenHeating=new Map(), heatingNames=new Set();
-  const issues=[], rows=Array.isArray(record.editData?.rows)?record.editData.rows:[];
-  const creditSigns=new Set();
-  let unknownBlock=false;
-  for(const item of rows){
-   const [block,values,flags,timing]=Array.isArray(item)?item:[];
-   if(!Array.isArray(values)||!values.slice(2).some(value=>String(value??'').trim()))continue;
-   const key=Object.hasOwn(costBlocks,block)?costBlocks[block]:null;
-   if(!key){unknownBlock=true;continue;}
+  const issues=[];
+  for(const [block,values,flags,timing] of includedRows(record)){
+   const key=costBlocks[block];
    const [name,allocation,,, , raw]=values;
    const amount=asCents(deDecimal(raw));
    const normalized=label(name);
@@ -95,7 +93,7 @@
    if(!normalized||amount===null||(Array.isArray(flags)&&flags.some(field=>['position','key','money','result'].includes(field)))){
     uncertain.add(key);continue;
    }
-   if(/heiz|warmwasser|fernwarme|brennstoff/.test(normalized)&&key!=='reserves'){
+   if(/heiz|warmwasser|fernwarme|brennstoff/.test(normalized)){
     const target=timing?.externalTarget||'';
     const source=timing?.ocrValues?.sourceKey||'';
     const id=JSON.stringify([normalized,target]);
@@ -109,7 +107,7 @@
     seenHeating.set(id,{source,amount,key});
     if(key==='allocatable')heatingNames.add(normalized);
    }
-   if(timing?.basis==='tenant'&&!timing?.externalTarget&&key!=='credits'){
+   if(timing?.basis==='tenant'&&!timing?.externalTarget){
     // A tenant-only amount is not necessarily the cost of the unit for the period.
     uncertain.add(key);
     continue;
@@ -119,7 +117,6 @@
     continue;
    }
    costs[key]+=amount;
-   if(key==='credits'&&amount!==0)creditSigns.add(Math.sign(amount));
   }
   const combined=[...heatingNames].some(name=>/^(heiz und wasserkosten|heiz und warmwasserkosten|heizkosten|heizung|warmwasserkosten)( gesamt)?$/.test(name));
   const split=[...heatingNames].some(name=>/grundkosten|verbrauchskosten|fernwarme|brennstoff/.test(name));
@@ -127,23 +124,14 @@
    uncertain.add('allocatable');
    issues.push('Heizkostensumme und Einzelpositionen überschneiden sich möglicherweise.');
   }
-  if(unknownBlock)issues.push('Mindestens eine Kostenposition ist keinem eindeutigen Kostenblock zugeordnet.');
   for(const [block,key] of Object.entries(costBlocks)){
    const reference=asCents(deDecimal(record.editData?.references?.[block]?.[1]));
    if(!present.has(key))costs[key]=reference===0?0:null;
    else if(uncertain.has(key)||reference!==null&&Math.abs(costs[key]-reference)>1)costs[key]=null;
   }
-  const gross=sum(costKeys.slice(0,3).map(key=>costs[key]));
-  const overall=asCents(deDecimal(record.editData?.references?.all?.[1]));
-  // If a checked final unit amount matches all three cost blocks and no
-  // separate credit exists, the absence of credited entries is evidenced.
-  if(!present.has('credits')&&!unknownBlock&&gross!==null&&overall!==null&&gross===overall)costs.credits=0;
-  if(creditSigns.size>1)costs.credits=null;
-  else if(costs.credits!==null)costs.credits=Math.abs(costs.credits);
-  if(costs.credits===null)issues.push('Gutschriften sind nicht vollständig oder kein belegter Nullbetrag vorhanden.');
-  if(costKeys.slice(0,3).some(key=>costs[key]===null))
-   issues.push('Kostenpositionen, Kostenblöcke oder belegte Nullbeträge fehlen oder sind nicht eindeutig.');
-  return {...costs,completeClassification:!unknownBlock,issues};
+  if(costKeys.some(key=>costs[key]===null))
+   issues.push('Umlagefähige oder nicht umlagefähige Kosten fehlen oder sind nicht eindeutig.');
+  return {...costs,issues};
  }
  function validDraft(draft,unit,entity){
   const audit=draft?.ocrImportAudit,fields=draft?.fields;
@@ -164,9 +152,11 @@
  function costsFor(unit,entity,records,draft,from,to,latest){
   const issues=[], windows=new Map();
   const related=records.filter(r=>byId(r.unitId,unit.id)&&(r.objectId==null||byId(r.objectId,unit.objectId)));
-  const importRecord=validDraft(draft,unit,entity);
+  const draftRecord=validDraft(draft,unit,entity);
   const scopeYear=r=>Number(/^\d{4}$/.test(String(r.year))?r.year:r.periodEnd?.slice(0,4));
-  const usable=r=>Number.isFinite(day(r.periodStart))&&day(r.periodStart)<=day(r.periodEnd)&&Array.isArray(r.editData?.rows)&&r.editData.rows.some(row=>Array.isArray(row?.[1])&&row[1].slice(2).some(v=>String(v??'').trim()));
+  const usable=r=>Number.isFinite(day(r.periodStart))&&day(r.periodStart)<=day(r.periodEnd)&&
+   (includedRows(r).length>0||Object.keys(costBlocks).some(block=>deDecimal(r.editData?.references?.[block]?.[1])===0));
+  const importRecord=draftRecord&&usable(draftRecord)?draftRecord:null;
   let year;
   if(latest){
    const valid=related.filter(r=>!r.editing&&usable(r)).sort((a,b)=>day(b.periodEnd)-day(a.periodEnd)||compareSnapshots(a,b));
@@ -181,6 +171,7 @@
    const start=day(r.periodStart),end=day(r.periodEnd);
    if(!Number.isFinite(start)||!Number.isFinite(end)||start>end||!latest&&(start>to||end<from))continue;
    if(r.editing){editing=true;continue;}
+   if(!usable(r))continue;
    const key=JSON.stringify([start,end]);
    const options=windows.get(key)||[];
    options.push(r);windows.set(key,options);
@@ -190,7 +181,7 @@
    options.sort(compareSnapshots);
    const best=options[0];
    const conflicting=options.slice(1).some(other=>compareSnapshots(best,other)===0&&
-    JSON.stringify(best.editData?.rows)!==JSON.stringify(other.editData?.rows));
+    JSON.stringify(snapshotCosts(best))!==JSON.stringify(snapshotCosts(other)));
    if(conflicting){issues.push('Mehrere gleichrangige Abrechnungsstände widersprechen sich.');continue;}
    items.push(best);
   }
@@ -199,7 +190,7 @@
   const total=Object.fromEntries(costKeys.map(key=>[key,0]));
   const segments=items.map(record=>({record,start:day(record.periodStart),end:day(record.periodEnd)}))
    .filter(({start,end})=>Number.isFinite(start)&&Number.isFinite(end)&&start<=end&&(latest||start<=to&&end>=from)).sort((a,b)=>a.start-b.start);
-  let last=-Infinity,overlap=false,classified=true;
+  let last=-Infinity,overlap=false;
   const periods=[];
   for(const {record,start,end} of segments){
    const partFrom=latest?start:Math.max(start,from),partTo=latest?end:Math.min(end,to);
@@ -212,7 +203,6 @@
    for(const key of costKeys)
     total[key]=total[key]===null||snapshot[key]===null?null:total[key]+portion(snapshot[key],partTo-start+1)-portion(snapshot[key],partFrom-start);
    issues.push(...snapshot.issues);
-   classified&&=snapshot.completeClassification;
    if(!latest&&(start<from||end>to))issues.push('Jahresübergreifende Belegwerte wurden nach Kalendertagen abgegrenzt.');
   }
   if(overlap)issues.push('Abrechnungszeiträume überschneiden sich; Kosten können nicht ohne Doppelzählung zusammengeführt werden.');
@@ -221,9 +211,9 @@
    issues.push(latest?'Die Werte beziehen sich nur auf die angegebenen Abrechnungszeiträume.':'Kostenabrechnungen decken das Bezugsjahr nur teilweise ab.');
   if(overlap||editing||!segments.length||issues.some(issue=>issue.startsWith('Mehrere gleichrangige')))for(const key of costKeys)total[key]=null;
   if(importRecord&&items.includes(importRecord))issues.push('Kosten stammen aus dem geprüften Belegimport, nicht aus einer gespeicherten Mieterabrechnung.');
-  const amounts=costKeys.slice(0,3).map(key=>total[key]).filter(finite);
+  const amounts=costKeys.map(key=>total[key]).filter(finite);
   const costs=amounts.length?sum(amounts):null;
-  const partialCosts=costs!==null&&(!classified||amounts.length<3);
+  const partialCosts=costs!==null&&amounts.length<costKeys.length;
   return {...total,costs,partialCosts,periods:overlap||editing?[]:periods,year,issues:[...new Set(issues)]};
  }
  function financingProfile(entity){
@@ -291,12 +281,12 @@
   return declared!==null||Number.isSafeInteger(count)&&count>0?values:null;
  }
  function results(row){
-  const components=[...rentKeys,'credits'].map(key=>row[key]);
+  const components=rentKeys.map(key=>row[key]);
   const knownIncome=components.filter(finite);
   const income=sum(knownIncome);
   const partialIncome=income!==null&&knownIncome.length!==components.length;
   const expenses=row.costs;
-  const operatingExpenses=sum([row.allocatable,row.nonAllocatable]);
+  const operatingExpenses=expenses;
   const beforeFinancing=income===null||partialIncome||expenses===null||row.partialCosts?null:income-expenses;
   const afterFinancing=beforeFinancing===null||row.rate===null?null:beforeFinancing-row.rate;
   const beforePrincipalAndDepreciation=beforeFinancing===null||row.interest===null?null:beforeFinancing-row.interest;
@@ -316,7 +306,7 @@
  function annotate(row){
   const keys=[...sumKeys,'area','rentPerSqm'];
   const incomplete=key=>(key==='operatingExpenses'&&(row.allocatable===null||row.nonAllocatable===null||row.partialCosts))||(key==='expenses'&&row.partialCosts)||(key==='income'&&row.partialIncome)||
-   (row.partialYear&&['income','expenses','operatingExpenses','rentPerSqm'].includes(key));
+   ((row.partialYear||row.reportPeriodUnknown)&&['income','expenses','operatingExpenses','rentPerSqm'].includes(key));
   const rentPerSqmBasis=finite(row.rentPerSqm)?{rent:row.coldRent/(row.months??12),area:row.area}:null;
   return {...row,vacancyPercent:vacancyPercent(row.occupancyBasis),rentPerSqmBasis,coverage:Object.fromEntries(keys.map(key=>[key,{known:finite(row[key])&&!incomplete(key)?1:0,total:1}])),
    monthly:Object.fromEntries(sumKeys.map(key=>[key,finite(row[key])?round(row[key]/(row.months??12)):null]))};
@@ -398,7 +388,7 @@
      years:cost.year==null?[]:[cost.year],periods:periods.map(period=>({from:dateText(period.from),to:dateText(period.to)})),
      ...Object.fromEntries(rentKeys.map(key=>[key,sum(rents.map(rent=>rent[key]))])),
      ...Object.fromEntries([...costKeys,'costs'].map(key=>[key,cost[key]??null])),
-     ...finance,partialCosts:cost.partialCosts,partialYear:!latest&&months!==null&&months<12-1e-8,issues:[...new Set(issues)]});
+     ...finance,partialCosts:cost.partialCosts,reportPeriodUnknown:latest&&!periods.length,partialYear:!latest&&months!==null&&months<12-1e-8,issues:[...new Set(issues)]});
     return annotate(row);
    });
    const statuses=new Set(childRows.map(row=>row.occupancy));
