@@ -179,6 +179,8 @@ const database=new Map([[1,initial(true)],[2,initial()]]);
   assert.match(await metric('operatingExpenses').innerText(),/3\.980,00/);
   assert.match(await metric('rate').innerText(),/8\.640,00/);
   assert.match(await metric('rentPerSqm').innerText(),/10,86/);
+  assert.match(await demoMetrics.locator('[data-metric="rentPerSqm"]').innerText(),/Ø monatliche Kaltmiete je m²/);
+  assert.doesNotMatch(await demoMetrics.innerText(),/\(Soll|\(Ø\)/);
   const vacancy=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})
    .format(100*92/(2*(365+(new Date(Number(years.previous),1,29).getMonth()===1?1:0))));
   assert.equal(await metric('vacancyPercent').innerText(),vacancy+' %');
@@ -191,6 +193,8 @@ const database=new Map([[1,initial(true)],[2,initial()]]);
   const estimateRow=demoStats.locator('details[data-record-id="demo-a"]');
   await estimateRow.locator('summary').click();
   assert.match(await estimateRow.innerText(),/Restschuld \(geschätzt\).*126\.680,00/s);
+  assert.match(await estimateRow.innerText(),/Einnahmen gesamt/);
+  assert.doesNotMatch(await estimateRow.innerText(),/\(Soll|\(Ø\)/);
   await demoStats.locator('#portfolioYear').selectOption(years.current);
   assert.match(await estimateRow.innerText(),/Restschuld \(geschätzt\).*122\.240,00/s);
   await demoStats.locator('#portfolioYear').selectOption('latest');

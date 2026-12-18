@@ -948,24 +948,24 @@ Mit freundlichen Grüßen
     const portfolioCurrency=new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'});
     const portfolioNumber=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
     const portfolioSummary=financingDemo?[
-     ['afterFinancing','Rechnerischer Überschuss','Nach Kreditraten · auf Soll-Basis'],
-     ['coldRent','Kaltmieteinnahmen (Soll)'],
+     ['afterFinancing','Rechnerischer Überschuss','Nach Kreditraten'],
+     ['coldRent','Kaltmieteinnahmen'],
      ['operatingExpenses','Laufende Kosten','Ohne Rücklagen und Kreditraten'],
      ['rate','Kreditraten','Zinsen und Tilgung'],
-     ['rentPerSqm','Monatliche Kaltmiete je m² (Ø)'],
+     ['rentPerSqm','Ø monatliche Kaltmiete je m²'],
      ['vacancyPercent','Leerstandsquote','Laut erfassten Mietverhältnissen']
     ]:[
-     ['income','Einnahmen gesamt (Soll + Gutschriften)'],['expenses','Ausgaben gesamt (ohne Finanzierung)'],
-     ['coldRent','Kaltmieteinnahmen (Soll)'],['rate','Finanzierungsraten'],
-     ['afterFinancing','Rechnerischer Überschuss nach Finanzierung'],['rentPerSqm','Monatliche Kaltmiete je m² (Ø)']
+     ['income','Einnahmen gesamt'],['expenses','Ausgaben gesamt (ohne Finanzierung)'],
+     ['coldRent','Kaltmieteinnahmen'],['rate','Finanzierungsraten'],
+     ['afterFinancing','Rechnerischer Überschuss nach Finanzierung'],['rentPerSqm','Ø monatliche Kaltmiete je m²']
     ];
     const portfolioDetails=[
-     ['area','Wohnfläche'],['occupancy','Vermietungsstatus'],['coldRent','Kaltmieteinnahmen (Soll)'],
-     ['operatingAdvance','Betriebskostenvorauszahlungen (Soll)'],['heatingAdvance','Heizkostenvorauszahlungen (Soll)'],
+     ['area','Wohnfläche'],['occupancy','Vermietungsstatus'],['coldRent','Kaltmieteinnahmen'],
+     ['operatingAdvance','Betriebskostenvorauszahlungen'],['heatingAdvance','Heizkostenvorauszahlungen'],
      ['allocatable','Umlagebare Kosten'],['nonAllocatable','Nicht umlagebare Kosten'],['reserves','Rücklagenzuführungen'],
-     ['credits','Gutschriften'],['income','Einnahmen gesamt (Soll + Gutschriften)'],
+     ['credits','Gutschriften'],['income','Einnahmen gesamt'],
      ['expenses','Ausgaben gesamt (ohne Finanzierung)'],['rate','Finanzierungsraten'],['interest','Zinsen'],
-     ['principal','Tilgung'],['depreciation','AfA'],['rentPerSqm','Monatliche Kaltmiete je m² (Ø)'],
+     ['principal','Tilgung'],['depreciation','AfA'],['rentPerSqm','Ø monatliche Kaltmiete je m²'],
      ['beforeFinancing','Überschuss vor Finanzierung'],['afterFinancing','Rechnerischer Überschuss nach Finanzierung'],
      ['beforePrincipalAndDepreciation','Ergebnis vor Tilgung und AfA'],['taxable','Steuerliches Ergebnis (vereinfacht)']
     ];
