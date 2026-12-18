@@ -1,0 +1,98 @@
+'use strict';
+
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {chromium,devices}=require('playwright');
+const source=['assets/immo-profitability.js','assets/nebenkostenabrechnung.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n');
+const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><main id="nicContentView"></main><script src="/workspace.js"></script></html>';
+
+async function fixture(browser,options={},settings=null){
+ const page=await browser.newPage(options);
+ const errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ page.setDefaultTimeout(4500);
+ await page.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')
+  ?{contentType:'text/javascript; charset=utf-8',body:source}:{contentType:'text/html; charset=utf-8',body:html}));
+ await page.addInitScript(settings=>{
+  if(settings)window.NICSettings={current:{access:{settlement:settings}}};
+  localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,
+   objects:[{id:'one',fields:{propertyName:'Musterweg',propertyArea:'60',propertyUnits:'1'}},
+    {id:'two',fields:{propertyName:'Parkweg',propertyArea:'70',propertyUnits:'1'}}],
+   units:[{id:'u1',objectId:'one',name:'Wohnung 1',area:'60',financing:{2024:{status:'financed',principalCents:12500000,monthlyRateCents:15000,monthlyInterestCents:10000,annualDepreciationCents:30000}}},
+    {id:'u2',objectId:'two',name:'Wohnung 2',area:'70'}],
+   leases:[{id:'l1',unitId:'u1',tenantId:'0',start:'2024-01-01',end:'2024-12-31',
+    periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'100',heatingCosts:'10'}]}],
+   contacts:[['Mieter/in','Julia','Beispiel']]
+  }));
+ },settings);
+ await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+ await page.locator('#objectDetailPanel').waitFor({state:'attached'});
+ return {page,errors};
+}
+
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
+ try{
+  const {page,errors}=await fixture(browser,{viewport:{width:1440,height:900}});
+  const tab=page.getByRole('button',{name:'Statistik',exact:true});
+  const stats=page.locator('#statistik');
+  await tab.click();
+  await stats.waitFor({state:'visible'});
+  assert.equal(await page.locator('.tabs > .tab:visible').count(),6);
+  await page.locator('#portfolioObject').selectOption('one');
+  await page.locator('#portfolioYear').selectOption('2024');
+  assert.match(await stats.locator('.portfolio-metrics').textContent(),/6\.000,00/);
+  assert.match(await stats.locator('.portfolio-metrics').textContent(),/1\.800,00/);
+  assert.match(await stats.locator('.portfolio-metrics').textContent(),/Offen/);
+  assert.match(await stats.textContent(),/keine bestätigten Zahlungseingänge/);
+  await page.locator('#portfolioPeriod').selectOption('month');
+  assert.match(await stats.locator('.portfolio-metrics').textContent(),/500,00/);
+  assert.match(await stats.locator('.portfolio-metrics').textContent(),/150,00/);
+  await page.locator('#portfolioGrouping').selectOption('units');
+  await stats.getByText('Musterweg · Wohnung 1',{exact:true}).click();
+  assert.equal(await stats.locator('details[open]').count(),1);
+  assert.match(await stats.locator('details[open]').textContent(),/Tilgung.*50,00/);
+  await page.setViewportSize({width:820,height:1180});
+  assert.equal(await page.locator('.tabs > .tab:visible').count(),6);
+  assert.equal(await stats.locator('details[open]').count(),1);
+  for (const id of ['kontakte','objekte','einheiten','abrechnung','abrechnungen']){
+   await page.locator('.tabs > [data-page="'+id+'"]').click();
+   assert.equal(await page.locator('.shell > .page.active').getAttribute('id'),id);
+  }
+  assert.deepEqual(errors,[]);
+  await page.close();
+
+  const phone=await fixture(browser,{...devices['iPhone 13'],viewport:{width:390,height:844}});
+  const mobile=phone.page,foot=mobile.locator('.tabs'),mobileStats=mobile.locator('#statistik'),mobileTab=mobile.getByRole('button',{name:'Statistik',exact:true});
+  await mobileTab.waitFor();
+  assert.equal(await foot.locator('> button:visible').count(),5);
+  assert.equal(await mobile.locator('.settlement-exit > .portfolio-tab + .settings-gear').count(),1);
+  assert.equal(await mobileTab.locator('.settlement-menu-label').isVisible(),false);
+  await mobileTab.click();
+  await mobileStats.waitFor();
+  await mobile.locator('#portfolioYear').selectOption('2024');
+  await mobileTab.focus();
+  await mobile.setViewportSize({width:844,height:390});
+  await foot.locator('> [data-page="statistik"]:visible').waitFor();
+  assert.equal(await foot.locator('> button:visible').count(),6);
+  assert.equal(await mobileTab.getAttribute('aria-current'),'page');
+  assert.equal(await mobileTab.evaluate(el=>el.getRootNode().activeElement===el),true);
+  assert.equal(await mobile.locator('#portfolioYear').inputValue(),'2024');
+  await mobile.setViewportSize({width:590,height:360});
+  await mobile.locator('.settlement-exit > .portfolio-tab:visible').waitFor();
+  assert.equal(await foot.locator('> button:visible').count(),5);
+  await mobile.setViewportSize({width:320,height:680});
+  assert.equal(await mobileStats.isVisible(),true);
+  const fitting=await foot.evaluate(nav=>[...nav.children].every(button=>button.scrollWidth<=button.clientWidth+1));
+  assert.equal(fitting,true);
+  assert.deepEqual(phone.errors,[]);
+  await mobile.close();
+
+  const blocked=await fixture(browser,{viewport:{width:1440,height:900}},{statistics:'hidden'});
+  assert.equal(await blocked.page.locator('.portfolio-tab').isVisible(),false);
+  await blocked.page.locator('.portfolio-tab').evaluate(button=>button.click());
+  assert.equal(await blocked.page.locator('#statistik').isVisible(),false);
+  await blocked.page.close();
+  console.log('Settlement statistics: desktop, tablet, phone orientation, filters, incomplete data and hidden access verified.');
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

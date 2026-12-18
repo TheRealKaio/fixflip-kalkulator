@@ -850,7 +850,15 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 ## Smartphone-Fußnavigation der Mieterabrechnung
 
-- Nur auf Smartphones im Hoch- und Querformat ersetzt die fest am unteren Bildschirmrand positionierte bestehende Hauptnavigation das obere Bereichs-Dropdown. Die fünf ursprünglichen Buttons, Symbole, Zugangsregeln und Aktionen bleiben erhalten. Beschriftungen: Kontakte, Objekte, Einheiten, Abrechnung, Prüfen; jeweils einzeilig, im Hochformat unter dem Symbol und im Querformat daneben. Aktiver Bereich hellblau. Sicherheitsabstände und zusätzlicher Inhaltsabstand verhindern Überlagerungen. Desktop und Tablet behalten ihre bisherige Darstellung; Einstellungen, Belegschritte, Berechnungen und Speicherung bleiben unverändert.
+- Nur auf Smartphones im Hoch- und Querformat ersetzt die fest am unteren Bildschirmrand positionierte bestehende Hauptnavigation das obere Bereichs-Dropdown. Die fünf ursprünglichen Buttons, Symbole, Zugangsregeln und Aktionen bleiben erhalten. Beschriftungen: Kontakte, Objekte, Einheiten, Abrechnung, Prüfen; jeweils einzeilig, im Hochformat unter dem Symbol und im Querformat daneben. Aktiver Bereich hellblau. Sicherheitsabstände und zusätzlicher Inhaltsabstand verhindern Überlagerungen.
+- „Statistik“ folgt an sechster Stelle auf Desktop, Tablet und bei ausreichender Breite im Smartphone-Querformat. In Smartphone-Hochformat und schmalem Querformat steht ausschließlich das Diagrammsymbol unmittelbar links vom Einstellungszahnrad. Es trägt den zugänglichen Namen „Statistik“. Die fünf Fußsymbole behalten Größe und Anordnung. Beim Drehen bleiben die aktive Ansicht und Filter erhalten. Schmalere Tablet-/Desktop-Inhaltsbereiche bieten „Statistik“ auch im bestehenden Bereiche-Dropdown an.
+- Die Wirtschaftlichkeitsstatistik verwendet dieselben Feldhöhen, Farben und Schriften wie die Arbeitsmaske. Alle Beträge werden deutsch formatiert; fehlende Werte bleiben als „Offen“ gekennzeichnet. Soll-Mieten werden nicht als Zahlungseingänge bezeichnet.
+
+## Finanzierung in den Objekt- und Einheitenstammdaten
+
+- Das dritte Kopfsymbol verwendet ein Bankgebäude und öffnet „Finanzierung“ mit den bestehenden Dialogkomponenten. Die Zuordnung der Verteilerschlüssel bleibt in den Einstellungen.
+- Rechtsbündige Beträge in deutscher Schreibweise haben das Eurozeichen im Feld. Bei „Keine laufende Finanzierung“ bleiben nur Bezugsjahr, Status und AfA sichtbar. Finanzierung und AfA werden je Bezugsjahr im persönlichen Konto gespeichert; sie gehören nicht in die Gastdaten.
+- Die Portfolioansicht wertet historische Soll-Mieten und dokumentierte Kosten aus. Mieterduplikate derselben Jahreskosten und ältere Archivversionen werden nicht summiert. Eine Objektfinanzierung wird nur bei vollständiger Bezugsfläche auf Einheiten verteilt, im Objekt aber stets nur einmal gezählt. Nicht eindeutige oder fehlende Werte bleiben offen. Ohne geeignete Zahlungs- und Steuerdaten wird kein steuerliches Ergebnis ausgewiesen; Rücklagen sind keine automatisch abzugsfähigen Kosten.
 
 ## Mobile App-Installation (PWA)
 

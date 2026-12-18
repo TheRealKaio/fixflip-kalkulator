@@ -672,7 +672,8 @@ Mit freundlichen Grüßen
     objekte: '<path d="m3 10 9-7 9 7v11H3Z"/><path d="M9 21v-8h6v8"/>',
     einheiten: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
     abrechnung: '<path d="M13 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M7 7h6M7 11h5M7 15h2"/><path d="m12 18 7-7 3 3-7 7-4 1Z"/>',
-    abrechnungen: '<path d="M11 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M7 9l2 2 4-4"/><path d="m11 15 11-4-4 11-3-5-4-2Zm4 2 7-6"/>'
+    abrechnungen: '<path d="M11 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M7 9l2 2 4-4"/><path d="m11 15 11-4-4 11-3-5-4-2Zm4 2 7-6"/>',
+    statistik: '<path d="M3 3v18h18M8 16v-4m5 4V8m5 8V5"/>'
   };
   function renderSettlementMenuLabel(target, id, label, icons) {
     target.textContent = label;
@@ -746,12 +747,30 @@ Mit freundlichen Grüßen
     return {element, setActive, replaceItems};
   }
 
+  const propertyFinancingCentsMax=999999999999;
+  function parsePropertyFinancingMoney(value){
+   const raw=String(value??'').trim();
+   if(!raw)return null;
+   if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(raw))return undefined;
+   const [whole,fraction='']=raw.replace(/\./g,'').split(',');
+   const cents=Number(whole)*100+Number(fraction.padEnd(2,'0'));
+   return Number.isSafeInteger(cents)&&cents<=propertyFinancingCentsMax?cents:undefined;
+  }
+  function validPropertyFinancing(entry){
+   if(!entry||!['financed','unfinanced'].includes(entry.status))return false;
+   const {principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents}=entry;
+   if(![principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents].every(cents=>cents===null||
+    Number.isSafeInteger(cents)&&cents>=0&&cents<=propertyFinancingCentsMax))return false;
+   if(entry.status==='unfinanced')return principalCents===null&&monthlyRateCents===null&&monthlyInterestCents===null;
+   return monthlyInterestCents===null||(monthlyRateCents!==null&&monthlyInterestCents<=monthlyRateCents);
+  }
   // The global module rule always takes precedence over an individual feature.
   function settlementAccessDecision(settings, action, authenticated) {
     const rules={...settings?.access?.settlement};
     for(const [key,legacy] of [['objectHeating','heating'],['unitHeating','heating'],['objectMeters','meters'],['unitMeters','meters']])rules[key]??=rules[legacy]??'users';
     const keys=['module',action];
     if(['import','manual','reports','download','share'].includes(action))keys.push('billing');
+    if(action==='statistics')keys.push('objects','units','billing','reports');
     if(keys.some(key=>rules[key]==='hidden'))return 'hidden';
     if(!authenticated&&keys.some(key=>rules[key]==='users'))return 'users';
     return 'all';
@@ -781,7 +800,7 @@ Mit freundlichen Grüßen
    if(connected)return connected.email+(connected.testRecipient?' verbunden. Testversand an '+connected.testRecipient+'.':connected.deliveryReady?' verbunden. Versand freigegeben.':' verbunden. Versand: Prüfen.');
    return providerCount?'Wähle den Anbieter für dein bestätigtes E-Mail-Konto.':'E-Mail-Anbieter noch nicht eingerichtet.';
   }
-  const settlementPageRule={kontakte:'contacts',objekte:'objects',einheiten:'units',abrechnung:'billing',abrechnungen:'reports'};
+  const settlementPageRule={kontakte:'contacts',objekte:'objects',einheiten:'units',abrechnung:'billing',abrechnungen:'reports',statistik:'statistics'};
   function initialize(root) {
     const detailsPanel = root.querySelector('#abrechnung [data-panel="1"]');
     const detailsGroups = [...detailsPanel.querySelectorAll('details')].filter(group =>
@@ -803,6 +822,28 @@ Mit freundlichen Grüßen
     });
     const previewOverlay=root.getElementById('printPreview');
     const tabs = root.querySelector('.tabs');
+    const portfolioButton=document.createElement('button');
+    portfolioButton.type='button';portfolioButton.className='tab portfolio-tab';
+    portfolioButton.dataset.page='statistik';portfolioButton.textContent='Statistik';
+    portfolioButton.setAttribute('aria-label','Statistik');
+    portfolioButton.setAttribute('aria-controls','statistik');
+    tabs.append(portfolioButton);
+    const portfolioPage=document.createElement('section');
+    portfolioPage.id='statistik';portfolioPage.className='page';
+    portfolioPage.setAttribute('aria-labelledby','portfolioTitle');
+    portfolioPage.innerHTML=`
+      <div class="page-head"><div><h2 id="portfolioTitle">Wirtschaftlichkeitsstatistik</h2>
+      <p class="muted">Mieten und Vorauszahlungen sind vertragliche Soll-Beträge, keine bestätigten Zahlungseingänge. Nachzahlungen und Guthaben aus Mieterabrechnungen sind nicht im Überschuss enthalten.</p></div></div>
+      <div class="form-grid portfolio-filters">
+        <label class="field"><span>Objekt</span><select id="portfolioObject"></select></label>
+        <label class="field"><span>Bezugsjahr</span><select id="portfolioYear"></select></label>
+        <label class="field"><span>Zeitraum</span><select id="portfolioPeriod"><option value="year">Gesamtjahr</option><option value="month">Durchschnittlicher Monat</option></select></label>
+        <label class="field"><span>Ansicht</span><select id="portfolioGrouping"><option value="objects">Nach Objekten</option><option value="units">Nach Einheiten</option></select></label>
+      </div>
+      <p class="mini portfolio-status" role="status"></p>
+      <div class="portfolio-metrics" aria-label="Wirtschaftliche Übersicht"></div>
+      <div class="portfolio-rows"></div>`;
+    tabs.parentElement.append(portfolioPage);
     const pageButtons = [...tabs.querySelectorAll('[data-page]')];
     const pageMenu = createSectionMenu(
      pageButtons.map(button => [button.dataset.page, button.textContent]),
@@ -830,6 +871,8 @@ Mit freundlichen Grüßen
       const openingUnits = id === 'einheiten' && !button.classList.contains('active');
       if(id!=='abrechnung' && root.getElementById('abrechnung').classList.contains('active') && activeWizardStep===3 && !savePaymentEditors())return;
       for (const tab of pageButtons) tab.classList.toggle('active', tab === button);
+      if(id==='statistik')portfolioButton.setAttribute('aria-current','page');
+      else portfolioButton.removeAttribute('aria-current');
       for (const page of root.querySelectorAll('.page')) page.classList.toggle('active', page.id === id);
       pageMenu.setActive(id);
       if (id !== 'abrechnung') previewOverlay.classList.remove('open');
@@ -838,8 +881,120 @@ Mit freundlichen Grüßen
       }
       if (openingUnits) openUnitsPage();
       if(id==='abrechnungen')renderSettlementList();
+      if(id==='statistik')renderPortfolio(true);
      });
     }
+    const portfolioObject=portfolioPage.querySelector('#portfolioObject');
+    const portfolioYear=portfolioPage.querySelector('#portfolioYear');
+    const portfolioPeriod=portfolioPage.querySelector('#portfolioPeriod');
+    const portfolioGrouping=portfolioPage.querySelector('#portfolioGrouping');
+    const portfolioMetrics=portfolioPage.querySelector('.portfolio-metrics');
+    const portfolioRows=portfolioPage.querySelector('.portfolio-rows');
+    const portfolioStatus=portfolioPage.querySelector('.portfolio-status');
+    const portfolioCurrency=new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'});
+    const portfolioNumber=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
+    const portfolioSummary=[
+     ['coldRent','Kaltmieteinnahmen (Soll)'],['costs','Gesamtkosten'],['rate','Finanzierungsraten'],
+     ['afterFinancing','Rechnerischer Überschuss nach Finanzierung'],['rentPerSqm','Monatliche Kaltmiete je m² (Ø)']
+    ];
+    const portfolioDetails=[
+     ['area','Wohnfläche'],['occupancy','Vermietungsstatus'],['coldRent','Kaltmieteinnahmen (Soll)'],
+     ['operatingAdvance','Betriebskostenvorauszahlungen (Soll)'],['heatingAdvance','Heizkostenvorauszahlungen (Soll)'],
+     ['allocatable','Umlagebare Kosten'],['nonAllocatable','Nicht umlagebare Kosten'],['reserves','Rücklagenzuführungen'],
+     ['credits','Gutschriften'],['costs','Gesamtkosten'],['rate','Finanzierungsraten'],['interest','Zinsen'],
+     ['principal','Tilgung'],['depreciation','AfA'],['rentPerSqm','Monatliche Kaltmiete je m² (Ø)'],
+     ['beforeFinancing','Überschuss vor Finanzierung'],['afterFinancing','Rechnerischer Überschuss nach Finanzierung'],
+     ['beforePrincipalAndDepreciation','Ergebnis vor Tilgung und AfA'],['taxable','Steuerliches Ergebnis (vereinfacht)']
+    ];
+    function portfolioValue(key,value,monthly){
+     if(key==='occupancy')return value||'Offen';
+     if(!Number.isFinite(value))return 'Offen';
+     if(key==='area')return portfolioNumber.format(value)+' m²';
+     if(key==='rentPerSqm')return portfolioCurrency.format(value/100)+'/m²';
+     return portfolioCurrency.format(value/(monthly?1200:100));
+    }
+    function setPortfolioOptions(field,options,preferred){
+     const active=field.value||preferred;
+     field.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
+     if(options.some(([value])=>value===active))field.value=active;
+    }
+    function renderPortfolio(refreshFilters=false){
+     let draft=null;
+     try{draft=JSON.parse(settlementStorage.getItem(storageKey)||'null');}catch{}
+     if(refreshFilters){
+      const currentYear=String(new Date().getFullYear());
+      const years=new Set([currentYear]);
+      const sourceYear=value=>{const match=String(value??'').match(/^[1-9]\d{3}(?=-|$)/)?.[0];return match?Number(match):null;};
+      const addYear=value=>{const year=sourceYear(value);if(year!=null)years.add(String(year));};
+      let firstPeriodYear=Infinity,lastPeriodYear=0;
+      const addPeriod=(start,end)=>{
+       const first=sourceYear(start),last=sourceYear(end||currentYear);
+       if(first==null)return;
+       firstPeriodYear=Math.min(firstPeriodYear,first);
+       lastPeriodYear=Math.max(lastPeriodYear,first,last??0);
+      };
+      for(const row of [...savedObjects,...savedUnits])Object.keys(row.financing||{}).forEach(addYear);
+      for(const lease of savedLeases)addPeriod(lease.start,lease.end);
+      for(const record of settlementArchive){
+       const fields=record.data?.fields||record.fields||{};
+       addPeriod(record.periodStart||fields.wizardFrom,record.periodEnd||fields.wizardTo);
+       addYear(record.year);
+      }
+      addPeriod(draft?.fields?.wizardFrom,draft?.fields?.wizardTo);
+      for(let year=firstPeriodYear;year<=lastPeriodYear;year++)years.add(String(year));
+      const ordered=[...years].sort((a,b)=>Number(b)-Number(a));
+      setPortfolioOptions(portfolioYear,ordered.map(year=>[year,year]),currentYear);
+      setPortfolioOptions(portfolioObject,[['','Alle Objekte'],...sortedObjects().map(object=>[object.id,object.fields.propertyName||'Objekt ohne Bezeichnung'])],'');
+     }
+     portfolioMetrics.replaceChildren();
+     const previouslyOpen=new Set([...portfolioRows.querySelectorAll('details[open]')].map(row=>row.dataset.recordId));
+     portfolioRows.replaceChildren();
+     if(!window.NICProfitability?.build){portfolioStatus.textContent='Die Statistik konnte nicht geladen werden.';return;}
+     const monthly=portfolioPeriod.value==='month';
+     let report;
+     try{
+      report=window.NICProfitability.build({objects:savedObjects,units:savedUnits,leases:savedLeases,archive:settlementArchive,draft,
+       year:Number(portfolioYear.value),objectId:portfolioObject.value});
+     }catch(error){
+      console.error('Wirtschaftlichkeitsstatistik konnte nicht berechnet werden',error);
+      portfolioStatus.textContent='Die Statistik konnte mit diesen Daten nicht berechnet werden.';
+      return;
+     }
+     const rows=report[portfolioGrouping.value]||[];
+     if(!rows.length){portfolioStatus.textContent=portfolioGrouping.value==='units'?'Keine Einheiten in der Auswahl.':'Keine Objekte in der Auswahl.';return;}
+     portfolioStatus.textContent=portfolioSummary.some(([key])=>report.totals?.[key]==null)
+       ?'Einzelne Werte sind noch offen. Wo Angaben fehlen oder nicht eindeutig sind, wird kein Nullbetrag angesetzt.'
+       :monthly?'Durchschnittlicher Monat: Jahresbeträge geteilt durch zwölf.':'Jahressummen für das ausgewählte Bezugsjahr.';
+     for(const [key,label] of portfolioSummary){
+      const tile=makeImportEl('div',undefined,'metric');
+      tile.append(makeImportEl('b',portfolioValue(key,report.totals?.[key],monthly)),makeImportEl('span',label));
+      portfolioMetrics.append(tile);
+     }
+     const objectNames=new Map(savedObjects.map(object=>[object.id,object.fields.propertyName]));
+     for(const row of rows){
+      const entry=makeImportEl('details',undefined,'portfolio-record');
+      entry.dataset.recordId=String(row.id);entry.open=previouslyOpen.has(entry.dataset.recordId);
+      const name=portfolioGrouping.value==='units'&&objectNames.get(row.objectId)?objectNames.get(row.objectId)+' · '+row.name:row.name;
+      entry.append(makeImportEl('summary',name||'Ohne Bezeichnung'));
+      const list=makeImportEl('dl',undefined,'portfolio-detail-list');
+      for(const [key,label] of portfolioDetails){
+       if(key==='taxable'&&row[key]==null)continue;
+       const item=makeImportEl('div');
+       item.append(makeImportEl('dt',label),makeImportEl('dd',portfolioValue(key,row[key],monthly)));
+       list.append(item);
+      }
+      entry.append(list);
+      if(row.taxable!=null)entry.append(makeImportEl('p','Vereinfachte Betrachtung, keine Steuerberechnung. Zuführungen zur Rücklage sind nicht als Aufwand abgezogen.','mini'));
+      if(row.issues?.length){
+       const notes=makeImportEl('ul',undefined,'mini portfolio-issues');
+       for(const issue of new Set(row.issues))notes.append(makeImportEl('li',issue));
+       entry.append(notes);
+      }
+      portfolioRows.append(entry);
+     }
+    }
+    for(const filter of [portfolioObject,portfolioYear,portfolioPeriod,portfolioGrouping])
+     filter.addEventListener('change',()=>renderPortfolio());
     function revealMasterEditor(panelId,fieldId){
      const panel=root.getElementById(panelId),field=root.getElementById(fieldId);
      field?.focus({preventScroll:true});
@@ -4581,7 +4736,7 @@ ${form.elements.fromName.value}`;
       distributions:rows.map(row=>distribution[relevant.indexOf(row)]?.shares??null),
       rows:saved.rows,references:saved.references,ocrVerification:saved.ocrImportAudit?.verification||null,manualTemplatePrepared,
       payments:Object.fromEntries(keys.filter(key=>Object.hasOwn(settlementPayments,key)).map(key=>[key,settlementPayments[key]])),
-      master:JSON.stringify([savedObjects.find(o=>o.id===unit.objectId),unit,leases])};
+      master:JSON.stringify([billingMasterWithoutFinancing(savedObjects.find(o=>o.id===unit.objectId)),billingMasterWithoutFinancing(unit),leases])};
     }
     function restorePositionRow(block, values, flagged = [], timing = {}, normalizeNote = false) {
      const row = insertPosition(block, '');
@@ -6281,7 +6436,7 @@ ${form.elements.fromName.value}`;
     function editObject(o){
      editingObjectId=o?.id||'';
      for(const id of Object.keys(propertySnapshot()))if(byId(id))byId(id).value=o?.fields?.[id]||'';
-     setEditorDeleteTarget(removeObject,o?.fields.propertyName??null);objectAllocationButton.hidden=!o;
+     setEditorDeleteTarget(removeObject,o?.fields.propertyName??null);
      objectMasterPicker.setActive(editingObjectId);
      objectUnitLink.hidden=!o||settlementAccess('units')!=='all';toggleObjectEntry(true);
      objectEditorBaseline=JSON.stringify(propertySnapshot());
@@ -6677,22 +6832,149 @@ ${form.elements.fromName.value}`;
     const objectPreparation=addPreparationActions(byId('saveProperty'),'das Objekt',byId('objectDetailPanel').querySelector('.split'),'objects');
     byId('saveProperty').closest('.foot-actions').before(byId('propertySaveStatus'));
 
-    function openObjectAllocation(objectId){
-     const objectSelect = byId('keyObjectSelect');
-     if(!savedObjects.some(object=>object.id===objectId))return;
-     objectSelect.value = objectId;
-     loadObjectMappings();
-     mappingGrid.querySelector('.allocation-mapping-group').open = true;
-     root.querySelector('.settings-gear').click();
-     root.querySelector('.settings-menu [data-section-option="schluessel"]').click();
-     objectSelect.focus();
+    const financingIcon='<path d="m3 8 9-5 9 5v2H3zm2 2v8m5-8v8m4-8v8m5-8v8M3 18h18M2 21h20"/>';
+    function addFinancingAction(actions,context,scope){
+     const button=preparationButton('Finanzierung','Finanzierung',financingIcon,context);
+     button.addEventListener('click',()=>openPropertyFinancing(scope));actions.append(button);
     }
-    const allocationPath='<path d="M4 5h2m4 0h10M4 10h2m4 0h10M4 15h2m4 0h10M10 20h10"/>';
-    function addAllocationAction(actions,context,getObjectId){
-     const button=preparationButton('Kostenpositionen und Verteilerschlüssel','Kosten & Schlüssel',allocationPath,context);
-     button.addEventListener('click',()=>openObjectAllocation(getObjectId()));actions.append(button);return button;
+    function openPropertyFinancing(scope){
+     if(!permitSettlement(scope))return;
+     const store=privateSettlementStore, owner=window.NICAccess?.user?.id;
+     if(!owner){settlementNotice('Bitte melde dich an, um Finanzierungsdaten in deinem Kundenkonto zu speichern.');return;}
+     if(!store||store.owner!==owner){settlementNotice('Persönlicher Speicher noch nicht verfügbar.');return;}
+     const isObject=scope==='objects',id=isObject?editingObjectId:editingUnitId;
+     const records=()=>isObject?savedObjects:savedUnits;
+     const current=()=>records().find(record=>record.id===id);
+     const subject=current();if(!subject)return;
+     const setRecords=next=>{if(isObject)savedObjects=next;else savedUnits=next;};
+     const el=(tag,cls='',value='')=>{const node=document.createElement(tag);node.className=cls;node.textContent=value;return node;};
+     const format=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
+     const euro=value=>value==null?'–':format.format(value/100)+' €';
+     const dialog=el('dialog','card import-assignment-dialog meter-editor property-financing');dialog.lang='de';dialog.setAttribute('aria-label','Finanzierung');
+     const header=el('header','meter-editor-heading'),icon=el('span','meter-heading-icon'),title=el('div');
+     icon.setAttribute('aria-hidden','true');icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">'+financingIcon+'</svg>';
+     title.append(el('h3','','Finanzierung'),el('p','muted',isObject?'Objekt · '+subject.fields.propertyName:'Einheit · '+subject.name));
+     let busy=false;
+     const close=action('×',()=>{if(!busy)dialog.close();});close.className='contact-edit meter-close';close.setAttribute('aria-label','Schließen');header.append(icon,title,close);
+     const body=el('div','meter-editor-body'),form=el('form','meter-form heating-master-form');
+     const intro=el('p','muted',isObject?
+      'Die Angaben beziehen sich auf das gesamte Objekt einschließlich aller zugehörigen Einheiten. Finanzierungen einzelner Wohnungen hinterlegst du direkt bei der jeweiligen Einheit.':
+      'Die Angaben beziehen sich ausschließlich auf diese Einheit. Eine bereits beim übergeordneten Objekt hinterlegte Finanzierung oder AfA darf hier nicht erneut erfasst werden.');
+     const parallel=el('p','muted heating-master-info');parallel.setAttribute('aria-live','polite');form.append(intro,parallel);
+     let controlIndex=0;
+     const control=(parent,label,tag='input')=>{
+      const field=el('label','field'),caption=el('span','meter-field-label',label),input=el(tag);
+      caption.id='property-financing-label-'+(++controlIndex);input.setAttribute('aria-labelledby',caption.id);
+      field.append(caption,input);parent.append(field);return input;
+     };
+     const year=control(form,'Bezugsjahr');
+     year.inputMode='numeric';year.maxLength=4;year.pattern='[1-9][0-9]{3}';year.required=true;
+     const yearOptions=el('datalist');yearOptions.id='property-financing-years';year.setAttribute('list',yearOptions.id);form.append(yearOptions);
+     const status=control(form,'Finanzierungsstatus','select');
+     status.add(new Option('Immobilie ist finanziert','financed'));
+     status.add(new Option('Keine laufende Finanzierung','unfinanced'));
+     status.required=true;
+     const missing=el('p','muted','Für dieses Jahr sind noch keine Angaben gespeichert.');form.append(missing);
+     const debt=el('div','property-financing-debt');form.append(debt);
+     const controls={};
+     function amount(parent,label,key){
+      const input=control(parent,label);
+      input.type='text';input.inputMode='decimal';input.maxLength=23;
+      const wrapper=el('div','property-financing-amount');input.before(wrapper);
+      const unit=el('span','','€');unit.setAttribute('aria-hidden','true');wrapper.append(input,unit);
+      if(key)controls[key]=input;
+      input.addEventListener('input',refresh);
+      input.addEventListener('blur',()=>{const cents=parsePropertyFinancingMoney(input.value);if(Number.isInteger(cents))input.value=format.format(cents/100);});
+      return input;
+     }
+     amount(debt,'Finanzierte Summe','principalCents');
+     debt.append(el('p','muted','Die ursprünglich finanzierte Summe dient nur zur Information.'));
+     amount(debt,'Monatliche Kreditrate','monthlyRateCents');
+     amount(debt,'Davon Zinsen','monthlyInterestCents');
+     const amortization=amount(debt,'Davon Tilgung – automatisch berechnet');amortization.readOnly=true;
+     amount(form,'Jährliche Abschreibung (AfA)','annualDepreciationCents');
+     const summary=el('dl','property-financing-summary');summary.setAttribute('aria-live','polite');form.append(summary);
+     const message=el('p','meter-status');message.setAttribute('role','status');form.append(message);
+     const footer=el('div','foot-actions meter-editor-footer'),cancel=action('Abbrechen',()=>{if(!busy)dialog.close();}),save=el('button','btn primary meter-save','Speichern');save.type='submit';footer.append(cancel,save);form.append(footer);
+     const debtKeys=['principalCents','monthlyRateCents','monthlyInterestCents'];
+     const currentYear=String(new Date().getFullYear());
+     const history=()=>current()?.financing||{};
+     let activeYear=Object.hasOwn(history(),currentYear)?currentYear:Object.keys(history()).sort().at(-1)||currentYear;
+     let pristine='';
+     const state=()=>JSON.stringify([status.value,...Object.values(controls).map(input=>parsePropertyFinancingMoney(input.value)===undefined?input.value:parsePropertyFinancingMoney(input.value))]);
+     function loadYear(){
+      const entry=history()[activeYear];
+      yearOptions.replaceChildren(...Object.keys(history()).sort().reverse().map(key=>new Option(key,key)));
+      year.value=activeYear;
+      status.value=entry?.status||'';
+      for(const [key,input] of Object.entries(controls))input.value=Number.isInteger(entry?.[key])?format.format(entry[key]/100):'';
+      pristine=state();message.textContent='';
+      refresh();
+     }
+     function refresh(){
+      const financed=status.value==='financed';
+      const others=isObject?savedUnits.filter(u=>u.objectId===subject.id):savedObjects.filter(o=>o.id===subject.objectId);
+      const overlaps=others.some(record=>{const entry=record.financing?.[activeYear];return entry&&(entry.status==='financed'||entry.annualDepreciationCents>0);});
+      parallel.hidden=!overlaps;
+      parallel.textContent=isObject?
+       'Für dieses Jahr sind bei mindestens einer Einheit bereits Finanzierung oder AfA hinterlegt. Erfasse hier nur zusätzliche, eigenständige Beträge.':
+       'Für dieses Jahr sind beim Objekt bereits Finanzierung oder AfA hinterlegt. Erfasse hier nur zusätzliche, eigenständige Beträge.';
+      missing.hidden=Object.hasOwn(history(),activeYear);
+      debt.hidden=!financed;
+      const entry={status:status.value};
+      for(const [key,input] of Object.entries(controls)){
+       input.disabled=!financed&&debtKeys.includes(key);
+       entry[key]=input.disabled?null:parsePropertyFinancingMoney(input.value);
+       input.setCustomValidity(entry[key]===undefined?'Bitte einen nicht negativen Betrag mit höchstens zwei Nachkommastellen eingeben.':'');
+      }
+      const {monthlyRateCents:rate,monthlyInterestCents:interest,principalCents:principal,annualDepreciationCents:afa}=entry;
+      if(Number.isInteger(interest)&&(rate===null||(Number.isInteger(rate)&&interest>rate))){
+       controls.monthlyInterestCents.setCustomValidity(rate===null?'Bitte zuerst die monatliche Kreditrate angeben.':'Zinsen dürfen die Kreditrate nicht überschreiten.');
+      }
+      const repayment=Number.isInteger(rate)&&Number.isInteger(interest)&&rate>=interest?rate-interest:null;
+      amortization.value=repayment===null?'':format.format(repayment/100);
+      const annual=value=>Number.isInteger(value)?value*12:null;
+      const pct=value=>Number.isInteger(value)&&principal>0?format.format(value*1200/principal)+' %':'–';
+      summary.replaceChildren();
+      const line=(label,value)=>summary.append(el('dt','',label),el('dd','',value));
+      if(financed){
+       line('Jährliche Kreditbelastung',euro(annual(rate)));
+       line('Jährliche Zinsbelastung',euro(annual(interest)));
+       line('Jährliche Tilgung',euro(annual(repayment)));
+       line('Rechnerischer Zinssatz',pct(interest));
+       line('Rechnerischer Tilgungssatz',pct(repayment));
+      }
+      line('Monatliche AfA',euro(Number.isInteger(afa)?afa/12:null));
+      return entry;
+     }
+     function selectYear(){
+      if(!year.checkValidity()||year.value===activeYear)return year.value===activeYear;
+      if(state()!==pristine&&!window.confirm('Ungespeicherte Finanzierungsangaben für '+activeYear+' verwerfen?')){
+       year.value=activeYear;return false;
+      }
+      activeYear=year.value;loadYear();return false;
+     }
+     year.addEventListener('change',selectYear);status.addEventListener('change',refresh);
+     form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      if(busy||!selectYear()||!permitSettlement(scope)||store!==privateSettlementStore||owner!==window.NICAccess?.user?.id||!current())return;
+      const entry=refresh();if(!validPropertyFinancing(entry)||!form.reportValidity())return;
+      const previous=records();
+      setRecords(previous.map(record=>record.id===id?{...record,financing:{...record.financing,[activeYear]:entry}}:record));
+      if(!saveDraft(message,'')){setRecords(previous);return;}
+      busy=true;form.inert=true;close.disabled=true;
+      try{
+       await confirmSettlementStorage(store,owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
+       dialog.close();
+      }catch(error){message.textContent=settlementErrorMessage(error);}
+      finally{busy=false;form.inert=false;close.disabled=false;}
+     });
+     dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
+     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+     body.append(form);dialog.append(header,body);root.append(dialog);
+     loadYear();dialog.showModal();
     }
-    const objectAllocationButton=addAllocationAction(objectPreparation,'das Objekt',()=>editingObjectId);
+    addFinancingAction(objectPreparation,'das Objekt','objects');
     function recordRemoveButton(name,callback){
      const button=action('',callback);button.innerHTML=deleteIcon;button.className='contact-delete';button.setAttribute('aria-label',name+' löschen');button.title=name+' löschen';return button;
     }
@@ -7486,7 +7768,7 @@ ${form.elements.fromName.value}`;
     const removeUnit = editorDeleteButton(() => deleteUnit(editingUnitId));
     byId('saveUnit').before(removeUnit);
     const unitPreparation=addPreparationActions(byId('saveUnit'),'die Einheit',byId('unitEntryCard').querySelector('.entry-heading'),'units');
-    addAllocationAction(unitPreparation,'das zugehörige Objekt der Einheit',()=>unitObjectSelect.value);
+    addFinancingAction(unitPreparation,'die Einheit','units');
     const unitOverviewTable=byId('unitRows').closest('table'),unitOverviewCard=unitOverviewTable.closest('article');
     const unitOverviewColumn=document.createElement('div');
     unitOverviewColumn.className='unit-overview-column';
@@ -8028,6 +8310,80 @@ ${form.elements.fromName.value}`;
      }
      return JSON.parse(rows.slice(1).map(row=>row[1]).join(''));
     }
+    // Financing workbook v1: euro amounts in Excel, integer cents in personal data.
+    const financingHeaders=['Ebene','Objekt- oder Einheitenkennung','Bezeichnung','Bezugsjahr','Finanzierungsstatus',
+     'Kreditsumme (€)','Monatliche Kreditrate (€)','Monatliche Zinsen (€)','Monatliche Tilgung (€)','Jährliche AfA (€)'];
+    const financingStatuses={financed:'Immobilie ist finanziert',unfinanced:'Keine laufende Finanzierung'};
+    const financingAmountKeys=['principalCents','monthlyRateCents','monthlyInterestCents','annualDepreciationCents'];
+    function validFinancingYear(year){return /^[1-9]\d{3}$/.test(String(year));}
+    function financingWorkbookRecord(record){
+     if(!validPropertyFinancing(record)||Object.keys(record).some(key=>key!=='status'&&!financingAmountKeys.includes(key)))
+      throw Error('Ungültige Finanzierungsdaten oder widersprüchliche Monatsrate und Zinsen.');
+     const {status,principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents}=record;
+     return {status,principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents};
+    }
+    function checkFinancingHistory(history){
+     if(!history||typeof history!=='object'||Array.isArray(history))throw Error('Ungültige Finanzierungshistorie.');
+     return Object.fromEntries(Object.entries(history).map(([year,record])=>{
+      if(!validFinancingYear(year))throw Error('Ungültiges Bezugsjahr der Finanzierung.');
+      return [year,financingWorkbookRecord(record)];
+     }));
+    }
+    function financingWorkbookTab(objects,units){
+     const amount=v=>v===null?'':v/100;
+     const byScope=(scope,entities)=>entities.flatMap(entity=>Object.entries(checkFinancingHistory(entity.financing??{})).map(([year,r])=>{
+      const repayment=r.monthlyRateCents===null||r.monthlyInterestCents===null?null:r.monthlyRateCents-r.monthlyInterestCents;
+      return [scope,entity.id,entity.fields?.propertyName??entity.name,Number(year),financingStatuses[r.status],
+       ...[r.principalCents,r.monthlyRateCents,r.monthlyInterestCents,repayment,r.annualDepreciationCents].map(amount)];
+     }));
+     return {name:'Finanzierung',headers:financingHeaders,rows:[...byScope('Objekt',objects),...byScope('Einheit',units)]};
+    }
+    function financingExcelCents(value){
+     const text=String(value??'').trim();
+     if(!text)return null;
+     const normalized=text.includes(',')?text.replace(/\./g,'').replace(',','.'):text;
+     if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+),\d{1,2}$/.test(text)&&!/^[0-9]+(?:\.[0-9]{1,2})?$/.test(text))
+      throw Error('Ungültiger Eurobetrag im Blatt Finanzierung.');
+     const [whole,fraction='']=normalized.split('.');
+     const result=Number(whole)*100+Number(fraction.padEnd(2,'0'));
+     if(!Number.isSafeInteger(result)||result>999999999999)throw Error('Eurobetrag im Blatt Finanzierung ist zu groß.');
+     return result;
+    }
+    function importFinancingTab(incoming,rows){
+     const targets=new Map();
+     for(const [scope,records] of [['Objekt',incoming.objects],['Einheit',incoming.units]]){
+      if(!Array.isArray(records))throw Error('Ungültige Stammdaten zur Finanzierung.');
+      for(const entity of records){
+       if(!entity||typeof entity.id!=='string')throw Error('Ungültige Kennung zur Finanzierung.');
+       if(Object.hasOwn(entity,'financing'))entity.financing=checkFinancingHistory(entity.financing);
+       targets.set(JSON.stringify([scope,entity.id]),entity);
+      }
+     }
+     if(rows===undefined)return incoming;
+     if(!financingHeaders.every((heading,i)=>rows[0]?.[i]===heading)||rows[0].slice(financingHeaders.length).some(Boolean))
+      throw Error('Ungültige Kopfzeile im Blatt Finanzierung.');
+     const seen=new Set();
+     for(const [index,row] of rows.slice(1).entries()){
+      if(!row.some(value=>String(value??'').trim()))continue;
+      try{
+       const [scope,id,,year,statusLabel,principal,rate,interest,repayment,afa]=row;
+       const entity=targets.get(JSON.stringify([scope,id]));
+       const status=Object.keys(financingStatuses).find(key=>financingStatuses[key]===statusLabel);
+       const key=JSON.stringify([scope,id,year]);
+       if(!entity||!validFinancingYear(year)||seen.has(key)||row.slice(financingHeaders.length).some(Boolean))
+        throw Error('Zuordnung, Bezugsjahr oder doppelte Zeile prüfen.');
+       const info=financingWorkbookRecord({status,principalCents:financingExcelCents(principal),monthlyRateCents:financingExcelCents(rate),
+        monthlyInterestCents:financingExcelCents(interest),annualDepreciationCents:financingExcelCents(afa)});
+       const supplied=financingExcelCents(repayment);
+       if(supplied!==null&&(info.monthlyRateCents===null||info.monthlyInterestCents===null||supplied!==info.monthlyRateCents-info.monthlyInterestCents))
+        throw Error('Tilgung stimmt nicht mit Monatsrate und Zinsen überein.');
+       entity.financing={...entity.financing,[year]:info};
+       seen.add(key);
+      }catch(error){throw Error('Finanzierung, Zeile '+(index+2)+': '+error.message);}
+     }
+     return incoming;
+    }
+    // End financing workbook v1.
     function exportMasterData() {
      const rows = savedObjects.flatMap(object => {
       const f = object.fields;
@@ -8063,7 +8419,12 @@ ${form.elements.fromName.value}`;
       headers: ['Kontaktkennung', 'Kontaktrolle', 'Vorname', 'Name', 'Telefon', 'E-Mail', 'Straße und Hausnummer',
        'Postleitzahl', 'Ort', 'Kontoinhaber/in', 'Kreditinstitut', 'IBAN', 'BIC', 'Firma', 'Steuer-Nr.', 'Steuer-ID', 'HRA', 'HRB', 'Mietkaution'],
       rows: customers
-     },restoreTab('ImmoCheck-Stammdaten',{objects:savedObjects,units:savedUnits,leases:savedLeases,contacts})]);
+     },financingWorkbookTab(savedObjects,savedUnits),restoreTab('ImmoCheck-Stammdaten',{objects:savedObjects,units:savedUnits,leases:savedLeases,contacts})]);
+    }
+    function billingMasterWithoutFinancing(record){
+     if(!record)return record;
+     const {financing,...master}=record;
+     return master;
     }
     function exportSettlementData() {
      const records=JSON.parse(settlementStorage.getItem(archiveKey)||'[]');
@@ -8127,7 +8488,7 @@ ${form.elements.fromName.value}`;
      }
      if(hasDraft){
       const f=draft.fields||{},object=(draft.objects||[]).find(o=>o.fields?.propertyName===f.objectName),unit=(draft.units||[]).find(u=>u.objectId===object?.id&&u.name===f.reviewUnit);
-      addRecord({id:'Entwurf',objectId:object?.id,unitId:unit?.id,objectName:f.objectName,unit:f.reviewUnit,year:f.wizardYear,periodStart:f.wizardFrom,periodEnd:f.wizardTo,editData:{rows:draft.rows,references:draft.references,ocrVerification:draft.ocrImportAudit?.verification,payments:draft.settlementPayments,master:[object,unit,(draft.leases||[]).filter(l=>l.unitId===unit?.id)]}},'Entwurf');
+      addRecord({id:'Entwurf',objectId:object?.id,unitId:unit?.id,objectName:f.objectName,unit:f.reviewUnit,year:f.wizardYear,periodStart:f.wizardFrom,periodEnd:f.wizardTo,editData:{rows:draft.rows,references:draft.references,ocrVerification:draft.ocrImportAudit?.verification,payments:draft.settlementPayments,master:[billingMasterWithoutFinancing(object),billingMasterWithoutFinancing(unit),(draft.leases||[]).filter(l=>l.unitId===unit?.id)]}},'Entwurf');
      }
      const keys=['Nr.','Abrechnungs-ID','Version'],tab=(name,headers,rows)=>({name,headers:[...keys,...headers],rows});
      const workbook=buildWorkbook('ImmoCheck_Mieterabrechnungsdaten.xlsx',[...keys,'Objektkennung','Objektbezeichnung','Einheitenkennung','Einheit','Abrechnungsjahr','Rolle','Name','Mietverhältnis-ID','Kontaktkennung','Zeitraum von','Zeitraum bis','Status','Gespeichert am','Versendet am','Gesamtkosten (€)','Vorauszahlung (€)','Saldo (€)'],
@@ -8143,7 +8504,7 @@ ${form.elements.fromName.value}`;
       tab('Berechnungseingaben',['Positions-Nr.','Kostengruppe','Position','Schlüssel','Hinweis','Gesamtbetrag (€)','Gesamtanteil','Ihr Anteil','Einheitenbetrag (€)','Zeitbasis','Zeitmethode','Personenzuordnung','Offene Prüfungen','Originalschlüssel','Teilbereich','OCR Gesamtbetrag (€)','OCR Basis','OCR Anteil','OCR Ergebnis (€)'],inputs),
       restoreTab('ImmoCheck-Abrechnungen',{
        records,
-       master:{objects:savedObjects,units:savedUnits,leases:savedLeases,contacts},
+       master:{objects:savedObjects.map(billingMasterWithoutFinancing),units:savedUnits.map(billingMasterWithoutFinancing),leases:savedLeases,contacts},
        draft:hasDraft?{
         fields:Object.fromEntries(draftFields.filter(field=>field.closest('#abrechnung')&&Object.hasOwn(draft.fields||{},field.id)).map(field=>[field.id,draft.fields[field.id]])),
         rows:draft.rows||[],references:draft.references||{},payments:draft.settlementPayments||{},
@@ -8688,6 +9049,13 @@ ${form.elements.fromName.value}`;
     }
     function showMasterWorkbook(incoming,legacy=false,documents=[]){
      const {objects,units,leases,contacts:importedContacts}=incoming;
+     const financingScopes=[['objects',objects],['units',units]].filter(([,items])=>items.some(item=>Object.keys(item.financing??{}).length)).map(([scope])=>scope);
+     const financingStore=privateSettlementStore;
+     const checkFinancingImportAccess=()=>{
+      if(financingScopes.length&&(!financingStore||financingStore!==privateSettlementStore))throw Error('Bitte für den Import von Finanzierungen anmelden.');
+      if(financingScopes.some(scope=>!permitSettlement(scope,false)))throw Error('Der Import von Finanzierungen ist für diese Stammdaten gesperrt.');
+     };
+     checkFinancingImportAccess();
      const validId=value=>typeof value==='string'&&value.length>0&&value.length<=200;
      const contactRole=value=>/^(0|[1-9]\d*)$/.test(String(value))?importedContacts[Number(value)]?.[0]:undefined;
      for(const items of [objects,units,leases]){
@@ -8727,6 +9095,11 @@ ${form.elements.fromName.value}`;
      const matchedContacts=new Set();
      function compareFields(current,incoming,path,kind,record){
       if(equal(current,incoming))return;
+      // Select whole years so partial conflict choices cannot create an invalid rate/status combination.
+      if(path[0]==='financing'&&path.length===2){
+       changes.push({kind,record,path,label:'Finanzierung / '+path[1],old:current,next:incoming,plan:plans.length-1});
+       return;
+      }
       const plain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
       if(plain(incoming)&&(plain(current)||current==null)){
        for(const key of Object.keys(incoming)){
@@ -8792,6 +9165,11 @@ ${form.elements.fromName.value}`;
      const display=(value,change)=>{
       if(value===undefined||value===null||value==='')return 'Nicht angegeben';
       if(['tenant','tenantId','objectLandlord','objectManager'].includes(change.path.at(-1)))return contactName(nextContacts[Number(value)])||String(value);
+      if(change.path[0]==='financing'&&change.path.length===2){
+       const show=amount=>amount===null?'nicht angegeben':new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(amount/100);
+       return [financingStatuses[value.status],'Kreditsumme: '+show(value.principalCents),'Monatliche Rate: '+show(value.monthlyRateCents),
+        'Monatliche Zinsen: '+show(value.monthlyInterestCents),'Jährliche AfA: '+show(value.annualDepreciationCents)].join(' · ');
+      }
       if(typeof value==='object')return JSON.stringify(value);
       return String(value);
      };
@@ -8805,6 +9183,7 @@ ${form.elements.fromName.value}`;
       apply.disabled=true;
       try{
        if(modelBlocked||!permitSettlement('import'))throw Error('Der Stammdatenimport ist gesperrt.');
+       checkFinancingImportAccess();
        if(JSON.stringify([contacts,savedObjects,savedUnits,savedLeases])!==snapshot)throw Error('Stammdaten wurden inzwischen geändert. Bitte Importdatei erneut öffnen.');
        const next=structuredClone(base);
        for(const i of selected){
@@ -9154,17 +9533,19 @@ ${form.elements.fromName.value}`;
       if(generation!==tableImportGeneration)return;
       if(packet&&!sheets.has(packet.kind==='master'?'ImmoCheck-Stammdaten':'ImmoCheck-Abrechnungen'))throw Error('ZIP-Paket und Excel-Datei passen nicht zusammen.');
       if(sheets?.has('ImmoCheck-Stammdaten')&&packet?.kind!=='archive'){
-       showMasterWorkbook(readRestoreTab(sheets.get('ImmoCheck-Stammdaten'),'ImmoCheck-Stammdaten'),false,packet?.documents);
+       showMasterWorkbook(importFinancingTab(readRestoreTab(sheets.get('ImmoCheck-Stammdaten'),'ImmoCheck-Stammdaten'),sheets.get('Finanzierung')),false,packet?.documents);
        return;
       }
       if(sheets?.has('ImmoCheck-Abrechnungen')){
+       if(sheets.has('Finanzierung'))throw Error('Für den Import der Finanzierung ist der vollständige Objekt- und Kundendatenexport erforderlich.');
        showSettlementWorkbook(sheets.get('ImmoCheck-Abrechnungen'),file.name,packet?.documents);
        return;
       }
       if(sheets?.has('Kontakte')){
-       showMasterWorkbook(readLegacyMasterWorkbook(sheets),true);
+       showMasterWorkbook(importFinancingTab(readLegacyMasterWorkbook(sheets),sheets.get('Finanzierung')),true);
        return;
       }
+      if(sheets?.has('Finanzierung'))throw Error('Für den Import der Finanzierung ist der vollständige Objekt- und Kundendatenexport erforderlich.');
       if(sheets?.has('Abrechnungshistorie')){
        throw Error('Dieser ImmoCheck-Export enthält mehrere Datenbereiche und kann mit diesem Importstand nicht vollständig übernommen werden.');
       }
@@ -11409,7 +11790,7 @@ ${form.elements.fromName.value}`;
       <div class="export-tiles">
         <article>
           <h4>Objekt- und Kundendaten</h4>
-          <p>Gespeicherte Objekte, Einheiten, Kontakte und Mietverhältnisse exportieren.</p>
+          <p>Gespeicherte Objekte, Einheiten, Finanzierungen, Kontakte und Mietverhältnisse exportieren.</p>
           <label class="export-pdf-option"><input type="checkbox" data-export-pdfs="master"><span>PDF-Anhänge aus dem Kundenstamm mit exportieren</span></label>
           <button type="button" class="btn settlement-highlight" data-export="master">Excel herunterladen</button>
         </article>
@@ -12295,6 +12676,17 @@ ${form.elements.fromName.value}`;
       .meter-history{border:0;border-radius:0;overflow:hidden;padding-bottom:0;min-width:0}
       .meter-reading-row{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.2fr) 36px;gap:8px;align-items:center;padding:5px 8px;min-width:0}
       .meter-reading-header{background:transparent;border-bottom:1px solid var(--nic-border);padding-block:9px;margin-bottom:4px;font-size:var(--nic-subtext-font-size,14px)}
+      .property-financing .meter-form p{margin:0}
+      .property-financing-debt{display:grid;gap:14px;min-width:0}
+      .property-financing-debt[hidden]{display:none}
+      .property-financing .meter-form .field{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin:0;min-width:0}
+      .property-financing .meter-form :is(input,select){width:100%;height:var(--nic-field-height,44px);min-height:40px;margin:0}
+      .property-financing .meter-form input{text-align:right;font-variant-numeric:tabular-nums}
+      .property-financing-amount{position:relative;min-width:0}
+      .property-financing .meter-form .property-financing-amount input{padding-inline-end:2.5rem!important}
+      .property-financing-amount span{position:absolute;inset-inline-end:.8rem;top:50%;transform:translateY(-50%);pointer-events:none}
+      .property-financing-summary{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:6px 12px;margin:0}
+      .property-financing-summary dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
       .meter-reading-value{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:stretch;min-width:0;border:1px solid var(--nic-border);border-radius:8px;overflow:hidden}
       .meter-reading-value input{border:0!important;border-radius:0!important;text-align:right;font-variant-numeric:tabular-nums;padding-inline:5px!important}
       .meter-reading-unit{display:flex;align-items:center;justify-content:flex-end;max-width:10ch;overflow:hidden;padding:0 10px 0 3px;background:transparent;border:0;font-size:var(--nic-subtext-font-size,14px);white-space:nowrap;pointer-events:none}
@@ -13081,8 +13473,37 @@ ${form.elements.fromName.value}`;
       }
     `;
 
-    // Only the existing five area buttons change presentation; no duplicate routing.
+    // Keep the five original destinations unchanged. Statistik uses the same
+    // button and route in the footer and header, preserving the active panel.
     style.textContent += `
+      #statistik .portfolio-filters{margin-block:0 12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
+      #statistik .portfolio-filters :is(.field,select){min-width:0;width:100%}
+      #statistik .portfolio-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;margin-block:12px}
+      #statistik .portfolio-metrics .metric b{font-variant-numeric:tabular-nums}
+      #statistik .portfolio-record{border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);padding:0 12px;margin-block:8px}
+      #statistik .portfolio-record > summary{cursor:pointer;min-height:44px;padding-block:10px;font-weight:700;overflow-wrap:anywhere}
+      #statistik .portfolio-detail-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:6px 16px}
+      #statistik .portfolio-detail-list > div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;border-block-end:1px solid var(--nic-border);padding-block:3px}
+      #statistik .portfolio-detail-list dd{margin:0;text-align:end;max-width:38vw;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+      #statistik .portfolio-issues{padding-inline-start:20px}
+      .tab.portfolio-tab[hidden]{display:none!important}
+      .settlement-exit > .portfolio-tab{
+        display:inline-grid;place-items:center;min-height:44px;min-width:44px;padding:0;
+        margin-inline-start:auto;border:0;background:transparent;color:var(--nic-green);border-radius:8px;
+      }
+      .settlement-exit > .portfolio-tab.active{background:var(--nic-settlement-surface)}
+      .settlement-exit > .portfolio-tab .settlement-menu-icon{display:flex;width:24px;height:24px}
+      .settlement-exit > .portfolio-tab .settlement-menu-label{display:none}
+      @container (min-width:720px) {
+        :host(:not([data-settlement-phone])) .shell > .tabs{display:flex;flex-wrap:nowrap;overflow-x:auto}
+        :host(:not([data-settlement-phone])) .shell > .settlement-page-menu{display:none}
+        :host(:not([data-settlement-phone])) .tabs > .tab{flex-shrink:0}
+        :host(:not([data-settlement-phone])) .tabs > .tab .settlement-menu-label{white-space:nowrap;hyphens:none;overflow-wrap:normal}
+      }
+      @container (720px <= width <= 900px) {
+        :host(:not([data-settlement-phone])) .tabs > .tab{flex-direction:column}
+        :host(:not([data-settlement-phone])) .tabs > .tab .settlement-menu-icon{flex-basis:auto}
+      }
       .settlement-phone-label{display:none}
       @media screen {
         :host([data-settlement-phone]) .shell{padding-bottom:calc(76px + env(safe-area-inset-bottom, 0px))}
@@ -13103,6 +13524,7 @@ ${form.elements.fromName.value}`;
         :host([data-settlement-phone]) .tabs .settlement-menu-label{white-space:nowrap;overflow-wrap:normal;hyphens:none}
         :host([data-settlement-phone]) .tabs .tab:has(.settlement-phone-label) .settlement-menu-label{display:none}
         :host([data-settlement-phone]) .tabs .settlement-phone-label{display:inline;white-space:nowrap}
+        :host([data-settlement-phone]) .tabs:has(> .portfolio-tab:not([hidden])){grid-template-columns:repeat(6,minmax(0,1fr))}
       }
       @media screen and (orientation:landscape) {
         :host([data-settlement-phone]) .shell{padding-bottom:calc(60px + env(safe-area-inset-bottom,0px))}
@@ -13128,6 +13550,21 @@ ${form.elements.fromName.value}`;
     let startManual, createSettlementPdf;
     try {
       ({startManual, createSettlementPdf} = initialize(root));
+      if (phone) {
+        const landscapeWithRoom=window.matchMedia('(orientation: landscape) and (min-width: 640px)');
+        const stats=root.querySelector('.portfolio-tab');
+        const statisticsTabs=root.querySelector('.tabs');
+        const settingsGear=root.querySelector('.settings-gear');
+        const moveStatistics=()=>{
+          const target=landscapeWithRoom.matches?statisticsTabs:settingsGear.parentElement;
+          if(stats.parentElement===target)return;
+          const focused=root.activeElement===stats;
+          if(landscapeWithRoom.matches)statisticsTabs.append(stats);else settingsGear.before(stats);
+          if(focused)stats.focus({preventScroll:true});
+        };
+        moveStatistics();
+        landscapeWithRoom.addEventListener('change',moveStatistics);
+      }
     } catch (error) {
       console.error('Nebenkostenabrechnung konnte nicht initialisiert werden', error);
       const landing = new URL(location.href);

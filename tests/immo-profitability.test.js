@@ -1,0 +1,142 @@
+'use strict';
+const assert=require('node:assert/strict');
+const test=require('node:test');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const {build}=require('../assets/immo-profitability.js');
+const annual={periodStart:'2025-01-01',periodEnd:'2025-12-31'};
+const financing=(monthlyRateCents,monthlyInterestCents,annualDepreciationCents=0)=>
+ ({status:'financed',monthlyRateCents,monthlyInterestCents,annualDepreciationCents});
+function unit(id='u',area='50,00',own){
+ return {id,objectId:'o',name:'Wohnung '+id,area,...(own?{financing:{2025:own}}:{})};
+}
+function property({area='50.00',count='1',own}={}){
+ return {id:'o',fields:{propertyArea:area,propertyUnits:count,propertyName:'Objekt Nord'},...(own?{financing:{2025:own}}:{})};
+}
+function row(block,name,amount,timing={},flags=[]){
+ return [block,[name,'Direktzuordnung','10.000,00','','',amount],flags,timing];
+}
+function costRows(amount='1.000,00'){
+ return [
+  row('umlagefaehig','Wasser',amount),
+  row('nicht_umlagefaehig','Verwalter','120,00'),
+  row('ruecklage','Erhaltungsrücklage','240,00'),
+  row('einnahmen','Gutschrift','-10,00')
+ ];
+}
+function record(unitId='u',rows=costRows(),fields={}){
+ return {objectId:'o',unitId,savedAt:'2026-03-19T12:15:00Z',...annual,editData:{rows},...fields};
+}
+function lease(id,start,end,periods,unitId='u'){
+ return {id,unitId,start,end,periods:periods.map(([validFrom,coldRent,operatingCosts,heatingCosts])=>({validFrom,coldRent,operatingCosts,heatingCosts}))};
+}
+const buildOne=(overrides={})=>build({objects:[property()],units:[unit()],leases:[],archive:[record()],year:2025,...overrides});
+test('loads as a browser script without Node CommonJS globals',()=>{
+ const context=vm.createContext({});
+ vm.runInContext(fs.readFileSync(require.resolve('../assets/immo-profitability.js'),'utf8'),context);
+ assert.equal(typeof context.NICProfitability.build,'function');
+});
+test('actual lease intervals, rent increases, turnover and vacancy yield contractual annual amounts',()=>{
+ const a=lease('a','2024-10-01','2025-09-30',[['2024-10-01','500','50','20'],['2025-07-01','600','50','20']]);
+ const b=lease('b','2025-11-01','',[['2025-11-01','700','40','10']]);
+ const one=buildOne({leases:[a,b]}).units[0];
+ assert.equal(one.coldRent,620000);
+ assert.equal(one.operatingAdvance,53000);
+ assert.equal(one.heatingAdvance,20000);
+ assert.equal(one.occupancy,'Zeitweise vermietet');
+ assert.equal(one.rentPerSqm,1033);
+ assert.equal(one.beforeFinancing,558000);
+ assert.equal(one.afterFinancing,null);
+ assert.equal(one.taxable,null);
+});
+test('mid-month changes use calendar days and overlapping leases do not double count',()=>{
+ const a=lease('a','2024-02-15','2024-02-29',[['2024-02-15','580','0','0']]);
+ const one=buildOne({year:2024,leases:[a]}).units[0];
+ assert.equal(one.coldRent,30000);
+ const b=lease('b','2024-02-20','2024-02-29',[['2024-02-20','900','0','0']]);
+ assert.equal(buildOne({year:2024,leases:[a,b]}).units[0].coldRent,null);
+});
+test('newest active snapshot replaces earlier tenant/owner year costs; embedded history is never summed',()=>{
+ const base=record();
+ const duplicate=record('u',costRows(),{leaseId:'other'});
+ const corrected=record('u',costRows('1.234,00'),{leaseId:'new',version:1,savedAt:'2026-04-04T00:00:00Z',history:[base]});
+ const result=buildOne({archive:[duplicate,base,corrected]}).units[0];
+ assert.equal(result.allocatable,123400);
+ assert.equal(result.costs,159400);
+ assert.equal(result.credits,1000);
+ assert.equal(buildOne({archive:[base,{...corrected,editing:true}]}).units[0].costs,null);
+});
+test('non-overlapping periods are combined; cross-year costs are apportioned without duplicate cents',()=>{
+ const left=record('u',costRows('365,00'),{periodStart:'2024-07-01',periodEnd:'2025-06-30'});
+ const right=record('u',costRows('184,00'),{periodStart:'2025-07-01',periodEnd:'2025-12-31'});
+ const result=buildOne({archive:[left,right]}).units[0];
+ assert.equal(result.allocatable,36500);
+ assert(result.issues.some(value=>/Kalendertagen/.test(value)));
+ assert.equal(buildOne({archive:[left]}).units[0].costs,null);
+ assert.equal(buildOne({archive:[left,right,record()]}).units[0].costs,null);
+});
+test('a known zero balance is different from missing costs, classification or credits',()=>{
+ const allocatable=row('umlagefaehig','Wasser','499,00');
+ const refs={umlagefaehig:['20.000,00','499,00'],nicht_umlagefaehig:['0,00','0,00'],ruecklage:['0,00','0,00'],all:['20.000,00','499,00']};
+ const valid=record('u',[],{editData:{rows:[allocatable],references:refs}});
+ const complete=buildOne({archive:[valid]}).units[0];
+ assert.equal(complete.costs,49900);
+ assert.equal(complete.credits,0);
+ assert.equal(complete.beforeFinancing,-49900);
+ const noCreditTotal=record('u',[],{editData:{rows:[allocatable],references:{...refs,all:['','']}}});
+ const noCosts=record('u',[allocatable]);
+ assert.equal(buildOne({archive:[noCreditTotal]}).units[0].beforeFinancing,null);
+ assert.equal(buildOne({archive:[noCosts]}).units[0].costs,null);
+ const invalid=record('u',[...costRows(),row('offen','Außenreinigung','40,00')]);
+ assert.equal(buildOne({archive:[invalid]}).units[0].costs,null);
+});
+test('same imported heating line with a duplicate source key is counted once; ambiguous totals are withheld',()=>{
+ const original=row('umlagefaehig','Heizkosten','40,00',{ocrValues:{sourceKey:'beleg-1'}});
+ const other=row('umlagefaehig','Heizkosten – Verbrauchskosten','25,00');
+ assert.equal(buildOne({archive:[record('u',[...costRows(),original,original])]}).units[0].allocatable,104000);
+ assert.equal(buildOne({archive:[record('u',[...costRows(),original,other])]}).units[0].costs,null);
+});
+test('building finance is counted once and area-distributed with additive unit loan and reserves kept separate',()=>{
+ const obj=property({area:'100.00',count:'2',own:financing(20001,10000,100001)});
+ const u1=unit('u','40,00',financing(5000,3000,120));
+ const u2=unit('v','60,00');
+ const {objects,units,totals}=buildOne({objects:[obj],units:[u1,u2],archive:[record('u'),record('v')]});
+ assert.equal(objects[0].rate,300012);
+ assert.equal(objects[0].interest,156000);
+ assert.equal(objects[0].principal,144012);
+ assert.equal(objects[0].depreciation,100121);
+ assert.equal(objects[0].reserves,48000);
+ assert.equal(totals.rate,units[0].rate+units[1].rate);
+ assert.equal(totals.depreciation,units[0].depreciation+units[1].depreciation);
+ assert.equal(totals.afterFinancing,totals.beforeFinancing-totals.rate);
+ assert.equal(totals.beforePrincipalAndDepreciation,totals.beforeFinancing-totals.interest);
+});
+test('incomplete area prevents allocation; explicit non-financing still permits AfA',()=>{
+ const obj=property({area:'100.00',count:'2',own:financing(10000,5000)});
+ const noSplit=buildOne({objects:[obj]});
+ assert.equal(noSplit.totals.rate,120000);
+ assert.equal(noSplit.units[0].rate,null);
+ const afA=buildOne({units:[unit('u','50,00',{status:'unfinanced',annualDepreciationCents:75000})]});
+ assert.equal(afA.units[0].rate,0);
+ assert.equal(afA.units[0].depreciation,75000);
+ assert.equal(afA.units[0].afterFinancing,afA.units[0].beforeFinancing);
+ assert.equal(buildOne({year:2024,units:[unit('u','50,00',{status:'unfinanced',annualDepreciationCents:75000})]}).units[0].rate,null);
+});
+test('a verified and assigned document import can supply costs but not override a saved archive',()=>{
+ const draft={rows:costRows('2.100,00'),fields:{objectName:'Objekt Nord',reviewUnit:'Wohnung u',wizardFrom:annual.periodStart,wizardTo:annual.periodEnd},
+  ocrImportAudit:{...annual,periodFrom:annual.periodStart,periodTo:annual.periodEnd,reviewRequired:false,imported:4,
+   verification:{checked:4},masterContext:{approvedObject:'o',approvedUnit:'u',approval:JSON.stringify(['identity-v2','objekt nord','wohnung u'])}}};
+ assert.equal(buildOne({archive:[],draft}).units[0].allocatable,210000);
+ assert.equal(buildOne({draft}).units[0].allocatable,100000);
+ draft.ocrImportAudit.reviewRequired=true;
+ assert.equal(buildOne({archive:[],draft}).units[0].costs,null);
+});
+test('portfolio filter uses IDs and incomplete selected rows do not turn into zero',()=>{
+ const second={...property(),id:'other'};
+ const u2={...unit('other-unit'),objectId:'other'};
+ const all=buildOne({objects:[property(),second],units:[unit(),u2]});
+ assert.equal(all.totals.costs,null);
+ const filtered=buildOne({objects:[property(),second],units:[unit(),u2],objectId:'o'});
+ assert.equal(filtered.totals.costs,136000);
+ assert.equal(filtered.objects.length,1);
+});
