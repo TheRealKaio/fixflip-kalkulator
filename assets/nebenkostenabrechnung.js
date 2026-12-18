@@ -239,9 +239,44 @@
     await store.load();
     if(access.user?.id!==owner)throw Error('Benutzerkonto gewechselt.');
   }
+  // Only the isolated GitHub Pages build adds the opt-in marker. The demo
+  // neither impersonates a signed-in user nor reads/writes normal files or drafts.
+  const financingDemoAvailable=Boolean(document.querySelector?.('meta[name="nic-financing-demo"][content="enabled"]'));
+  const financingDemo=financingDemoAvailable&&
+   new URLSearchParams(location.search).get('demo')==='finanzierung';
+  const demoSettlementData=financingDemo?createFinancingDemoData():null;
+  function createFinancingDemoData(){
+   const year=new Date().getFullYear()-1;
+   const cash=(status,principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents,startYear=null)=>
+    ({status,startYear,principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents});
+   const objects=[
+    {id:'demo-a',fields:{propertyName:'Demo · Lindenhof',propertyUnits:'1',propertyArea:'60'},financingProfile:cash('financed',14000000,72000,35000,250000,year-2)},
+    {id:'demo-b',fields:{propertyName:'Demo · Parkblick',propertyUnits:'1',propertyArea:'80'}}
+   ];
+   const units=[
+    {id:'demo-a1',objectId:'demo-a',name:'Wohnung A',area:'60'},
+    {id:'demo-b1',objectId:'demo-b',name:'Wohnung B',area:'80',financingProfile:cash('unfinanced',null,null,null,220000)}
+   ];
+   const contacts=[['Mieter/in','Demo','A'],['Mieter/in','Demo','B']];
+   const leases=units.map((unit,i)=>({id:'demo-lease-'+i,tenantId:String(i),unitId:unit.id,start:year+'-01-01',end:i?year+'-09-30':'',
+    periods:[{validFrom:year+'-01-01',coldRent:i?'960':'800',operatingCosts:i?'130':'100',heatingCosts:i?'65':'50'}]}));
+   const positions=(block,label,amount)=>[block,[label,'Direktzuordnung','','','',amount],[],{}];
+   const archive=units.map((unit,i)=>({id:'demo-archive-'+i,objectId:unit.objectId,unitId:unit.id,year:String(year),
+    periodStart:year+'-01-01',periodEnd:year+'-12-31',savedAt:(year+1)+'-01-15T12:00:00Z',
+    editData:{rows:[
+      positions('umlagefaehig','Betriebs- und Heizkosten',i?'1.800,00':'1.500,00'),
+      positions('nicht_umlagefaehig','Verwalterkosten',i?'380,00':'300,00'),
+      positions('ruecklage','Erhaltungsrücklage',i?'540,00':'420,00'),
+      positions('einnahmen','Gutschrift',i?'60,00':'40,00')
+    ]}}));
+   return new Map([
+    ['nic-settlement-draft-v1',JSON.stringify({modelVersion:2,objects,units,leases,contacts,fields:{},rows:[]})],
+    ['nic-settlement-archive-v1',JSON.stringify(archive)]
+   ]);
+  }
   const settlementStorage={
-    getItem(key){if(privateSettlementStore)return privateSettlementStore.getItem(key);if(window.NICAccess?.user?.id)throw Error('Persönlicher Speicher noch nicht verfügbar.');return localStorage.getItem(key);},
-    setItem(key,value){if(privateSettlementStore)return privateSettlementStore.setItem(key,value);if(window.NICAccess?.user?.id)throw Error('Persönlicher Speicher noch nicht verfügbar.');return localStorage.setItem(key,value);}
+    getItem(key){if(demoSettlementData)return demoSettlementData.get(key)??null;if(privateSettlementStore)return privateSettlementStore.getItem(key);if(window.NICAccess?.user?.id)throw Error('Persönlicher Speicher noch nicht verfügbar.');return localStorage.getItem(key);},
+    setItem(key,value){if(demoSettlementData){demoSettlementData.set(key,value);return;}if(privateSettlementStore)return privateSettlementStore.setItem(key,value);if(window.NICAccess?.user?.id)throw Error('Persönlicher Speicher noch nicht verfügbar.');return localStorage.setItem(key,value);}
   };
   async function confirmSettlementStorage(store,owner,currentStore,currentOwner){
     if(!store)return;
@@ -263,6 +298,7 @@
     const retry=storageNotice.querySelector('button');if(retry)retry.hidden=state!=='error';
   }
   async function prepareSettlementStorage(){
+    if(financingDemo){storageOwner=null;storageReady=true;return;}
     const access=window.NICAccess;
     if(access){await access.init();if(access.enabled)await access.refresh();}
     const owner=access?.user?.id||null;
@@ -802,6 +838,7 @@ Mit freundlichen Grüßen
     return 'all';
   }
   function settlementAccess(action) {
+    if(financingDemo)return ['module','objects','units','statistics'].includes(action)?'all':'hidden';
     return settlementAccessDecision(window.NICSettings?.current,action,Boolean(window.NICAccess?.user));
   }
     function settlementMailMethodHidden(method){
@@ -6892,8 +6929,13 @@ ${form.elements.fromName.value}`;
     function openPropertyFinancing(scope){
      if(!permitSettlement(scope))return;
      const store=privateSettlementStore, owner=window.NICAccess?.user?.id;
-     if(!owner){settlementNotice('Bitte melde dich an, um Finanzierungsdaten in deinem Kundenkonto zu speichern.');return;}
-     if(!store||store.owner!==owner){settlementNotice('Persönlicher Speicher noch nicht verfügbar.');return;}
+     if(!financingDemo&&!owner){
+      settlementNotice(financingDemoAvailable?
+       'Die Vorschau speichert keine Kontodaten. Nutze die Finanzierungsdemo mit fiktiven Daten.':
+       'Bitte melde dich an, um Finanzierungsdaten in deinem Kundenkonto zu speichern.');
+      return;
+     }
+     if(!financingDemo&&(!store||store.owner!==owner)){settlementNotice('Persönlicher Speicher noch nicht verfügbar.');return;}
      const isObject=scope==='objects',id=isObject?editingObjectId:editingUnitId;
      const records=()=>isObject?savedObjects:savedUnits;
      const current=()=>records().find(record=>record.id===id);
@@ -7032,13 +7074,13 @@ ${form.elements.fromName.value}`;
      }
      status.addEventListener('change',refresh);
      async function persist(entry){
-      if(busy||!permitSettlement(scope)||store!==privateSettlementStore||owner!==window.NICAccess?.user?.id||!current())return;
+      if(busy||!permitSettlement(scope)||(!financingDemo&&(store!==privateSettlementStore||owner!==window.NICAccess?.user?.id))||!current())return;
       const previous=records();
       setRecords(previous.map(record=>record.id===id?{...record,financingProfile:entry}:record));
       if(!saveDraft(message,'')){setRecords(previous);return;}
       busy=true;form.inert=true;close.disabled=true;
       try{
-       await confirmSettlementStorage(store,owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
+       if(!financingDemo)await confirmSettlementStorage(store,owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
        dialog.close();
       }catch(error){message.textContent=settlementErrorMessage(error);}
       finally{busy=false;form.inert=false;close.disabled=false;}
@@ -10892,7 +10934,7 @@ ${form.elements.fromName.value}`;
       if(allowed)allowed.click();
      }
     }
-    const first=pageButtons.find(button=>button.dataset.page==='abrechnung'&&settlementAccess('billing')==='all')||pageButtons.find(button=>settlementAccess(settlementPageRule[button.dataset.page]||'module')==='all');
+    const first=financingDemo?portfolioButton:pageButtons.find(button=>button.dataset.page==='abrechnung'&&settlementAccess('billing')==='all')||pageButtons.find(button=>settlementAccess(settlementPageRule[button.dataset.page]||'module')==='all');
     if(first)first.click();
     setWizardStep(0);
     refreshSettlementAccess();
@@ -10952,6 +10994,14 @@ ${form.elements.fromName.value}`;
         fallback.append(control);
       }
     }
+    if(financingDemoAvailable&&!host.querySelector('[data-financing-demo-link]')){
+      const link=document.createElement('a'),destination=new URL(location.href);
+      destination.searchParams.delete('modus');destination.searchParams.set('demo','finanzierung');destination.hash='';
+      link.href=destination.href;link.dataset.financingDemoLink='';link.dataset.nicDocumentNavigation='';link.className='nic-copy-tile';
+      const label=document.createElement('strong');label.className='nic-copy-tile__title';label.textContent='Finanzierungsdemo öffnen';
+      const description=document.createElement('small');description.className='nic-copy-tile__description';description.textContent='Mit fiktiven Abrechnungen, ohne Anmeldung';
+      link.append(label,description);fallback.append(link);
+    }
     if (fallback.childElementCount) host.append(fallback);
   }
 
@@ -10990,7 +11040,7 @@ ${form.elements.fromName.value}`;
     // The direct route can render before the shared navigation finishes loading its settings.
     const host = document.getElementById('nicContentView');
     if (!host) return;
-    const mode = new URLSearchParams(location.search).get('modus');
+    const mode = financingDemo?'manuell':new URLSearchParams(location.search).get('modus');
     const decision=settlementAccess('module');
     let gate=host.querySelector('[data-settlement-access-gate]');
     if(decision!=='all'){
@@ -11026,6 +11076,7 @@ ${form.elements.fromName.value}`;
     }
     const workspace = document.createElement('section');
     workspace.dataset.settlement = '';
+    if(financingDemo)workspace.dataset.financingDemo='';
     // Phone-only presentation; tablets and desktop retain their existing navigation.
     const phone = /iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent) || navigator.userAgentData?.mobile === true;
     if (phone) workspace.dataset.settlementPhone = '';
@@ -11036,6 +11087,9 @@ ${form.elements.fromName.value}`;
     // The workspace uses a shadow root, so the shared page button states need a local rule.
     style.textContent = styles + settlementReportCss + `
       :host{font-family:var(--nic-body-font-family,var(--nic-font));--nic-settlement-surface:#edf4fc}
+      .financing-demo-notice{margin:8px 0 12px;background:var(--nic-settlement-surface)}
+      :host([data-financing-demo]) .settings-gear{display:none!important}
+      :host([data-financing-demo]) .tabs > .tab[hidden]{display:none!important}
       .heating-catalog,.heating-panel,.heating-list,.heating-row,.heating-new{min-width:0}
       .heating-catalog{hyphens:auto}
       .heating-tabs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.1fr);gap:4px;border-bottom:1px solid var(--nic-border);margin:16px 0}
@@ -11096,6 +11150,15 @@ ${form.elements.fromName.value}`;
       @media(prefers-reduced-motion:reduce){button{transition:none}button:not(:is(.economic-plan-pending,.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)):enabled:active{transform:none}}
     `;
     root.innerHTML = markup;
+    if(financingDemo){
+      const notice=document.createElement('aside');notice.className='card financing-demo-notice';
+      notice.setAttribute('aria-label','Finanzierungsdemo');
+      notice.textContent='GitHub-Demo mit fiktiven Daten. Unter Objekte oder Einheiten öffnet das Banksymbol die Finanzierung. Änderungen bleiben nur in diesem Tab bis zum Neuladen. Bitte keine echten Daten eingeben.';
+      const exitDemo=document.createElement('a'),destination=new URL(location.href);
+      destination.searchParams.delete('demo');destination.searchParams.delete('modus');destination.hash='';
+      exitDemo.href=destination.href;exitDemo.dataset.nicDocumentNavigation='';exitDemo.textContent='Demo verlassen';notice.append(document.createElement('br'),exitDemo);
+      root.querySelector('.shell').prepend(notice);
+    }
     root.prepend(style);
     const checkboxStyles = document.querySelector('link[data-nic-checkboxes]');
     if (checkboxStyles) root.append(checkboxStyles.cloneNode());
@@ -13753,6 +13816,7 @@ ${form.elements.fromName.value}`;
     window.addEventListener('nic-route-changed', mount);
     window.addEventListener('nic-settings-updated', mount);
     window.addEventListener('nic-auth-changed',()=>{
+      if(financingDemo)return;
       if(storageReady&&(window.NICAccess?.user?.id||null)!==storageOwner){
         if(privateSettlementStore?.unsaved)settlementNotice('Nicht bestätigte Änderungen können beim Kontowechsel verloren gehen.');
         privateSettlementStore?.close();savedWorkspace?.remove();savedWorkspace=null;

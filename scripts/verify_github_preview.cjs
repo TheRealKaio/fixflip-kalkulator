@@ -452,6 +452,14 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    };
    await manual.waitFor({state:'visible'});
    assert.equal(await settlement.count(),0,'Settlement starts on its information page');
+   await content.getByRole('link',{name:/Finanzierungsdemo öffnen/}).click();
+   await page.waitForURL('**/nebenkostenabrechnung/?demo=finanzierung');
+   const demoStats=settlement.locator('#statistik');
+   await demoStats.waitFor();
+   assert.match(await demoStats.locator('.portfolio-metrics').innerText(),/4\.940,00/);
+   await settlement.getByRole('link',{name:'Demo verlassen',exact:true}).click();
+   await page.waitForURL('**/nebenkostenabrechnung/');
+   await manual.waitFor({state:'visible'});
    await manual.click();
    await page.waitForURL('**/nebenkostenabrechnung/?modus=manuell');
    const objectSummary=settlement.locator('summary').filter({hasText:'2. Objekt'});
