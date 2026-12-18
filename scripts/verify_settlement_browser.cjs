@@ -1781,10 +1781,27 @@ assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel
 assert.match(await page.locator('#billingMasterStatus').textContent(),/Mietverhältnis/);
 await page.setViewportSize({width:1440,height:900});
 await page.locator('[data-page="kontakte"]').click();
-const contactList = page.locator('#kontakte .grid article').first();
+const contactList = page.locator('#contactOverview');
 const contactEditor = page.locator('#contactEntryBody');
 assert.equal(await contactList.locator('.contact-delete').count(), 0);
-await contactList.getByRole('button',{name:/Eva.*bearbeiten/}).click();
+const contactPicker=page.locator('#kontakte').getByRole('combobox',{name:'Kontakt auswählen',exact:true});
+assert.equal(await contactPicker.isVisible(),true);
+assert.equal(await page.locator('#contactDetailPanel > .entry-heading h3').textContent(),'Kontakt bearbeiten');
+for(const [width,height] of [[390,844],[844,390],[768,1024],[1440,900]]){
+ await page.setViewportSize({width,height});
+ const layout=await page.locator('#kontakte').evaluate(el=>{
+  const picker=el.querySelector('.master-selection').getBoundingClientRect();
+  const panel=el.querySelector('#contactDetailPanel').getBoundingClientRect();
+  const list=el.querySelector('#contactOverview').getBoundingClientRect();
+  return {pickerBottom:picker.bottom,panelTop:panel.top,panelBottom:panel.bottom,listTop:list.top,panelWidth:panel.width,listWidth:list.width};
+ });
+ assert.ok(layout.panelTop>=layout.pickerBottom-1,'Contact picker above editor');
+ assert.ok(layout.listTop>=layout.panelBottom-1,'Contact overview below editor');
+ assert.ok(Math.abs(layout.panelWidth-layout.listWidth)<2,'Editor and overview share width');
+}
+await contactPicker.fill('Eva');
+await page.locator('#kontakte').getByRole('option',{name:/Eva.*Test/}).click();
+assert.equal(await contactEditor.isVisible(),true);
 assert.equal(await contactEditor.getByLabel('Name',{exact:true}).inputValue(), 'Test');
 const contactSections = await contactEditor.locator(':scope > details > summary').allTextContents();
 assert.deepEqual(contactSections.slice(0,3), ['Anschrift','Firma','Bankverbindung']);
@@ -1805,6 +1822,9 @@ assert.equal(await deleteContact.isVisible(), true);
 const contactActions = contactEditor.locator('.foot-actions');
 assert.equal((await deleteContact.boundingBox()).x,(await contactActions.boundingBox()).x);
 assert.equal(await contactEditor.getByRole('button',{name:/duplizieren|abbrechen/i}).count(),0);
+await contactPicker.fill('Test GmbH');
+assert.equal(await page.locator('#kontakte').getByRole('option',{name:/Eva.*Test GmbH/}).count(),1,'Company name is searchable');
+await contactPicker.press('Escape');
 await contactList.getByRole('button',{name:/Ben.*bearbeiten/}).click();
 const tenantArchive=contactEditor.locator('details:has(> #tenantSettlementHistory)');
 assert.equal(await tenantArchive.count(),1,'Exactly one contact archive section');
@@ -1927,6 +1947,24 @@ assert.equal(await logo.count(), 1);
 page.once('dialog', dialog => dialog.accept());
 await deleteTemplateLogo.click({position:{x:4,y:4}});
 assert.equal(await logo.count(), 0);
+// Empty contact inventory: no selector until a real contact is saved.
+const emptyContactPage=await browser.newPage();
+try{
+ await emptyContactPage.route('http://localhost/**',serveSettlement);
+ await emptyContactPage.goto('http://localhost/nebenkostenabrechnung/');
+ await emptyContactPage.locator('[data-nic-settlement-action="manual"]').click();
+ await emptyContactPage.locator('[data-page="kontakte"]').click();
+ const emptyPicker=emptyContactPage.locator('#kontakte .master-selection');
+ assert.equal(await emptyPicker.isVisible(),false);
+ assert.equal(await emptyContactPage.locator('#contactOverview').textContent(),'Noch keine Kontakte vorhanden');
+ await emptyContactPage.locator('#addContact').click();
+ await emptyContactPage.locator('#settlementContactField0').selectOption({label:'Vermieter/in'});
+ await emptyContactPage.locator('#settlementContactField1').fill('Ada');
+ await emptyContactPage.locator('#settlementContactField2').fill('Muster');
+ await emptyContactPage.locator('#contactEntryBody').getByRole('button',{name:'Kontakt übernehmen',exact:true}).click();
+ assert.equal(await emptyPicker.isVisible(),true);
+ assert.equal(await emptyContactPage.locator('#contactOverview .master-list-button').count(),1);
+}finally{await emptyContactPage.close();}
 // New manual draft: the four groups use the same catalogue and allocation defaults.
 const manualPage=await browser.newPage();
 try {

@@ -77,6 +77,12 @@ const path=require('node:path');
   assert.equal(await field.getAttribute('placeholder'),'TT.MM.JJJJ');
   assert.match(await field.evaluate(el=>getComputedStyle(el).textAlign),/^(end|right)$/);
  }
+ // A selected tenant without a lease must direct the user to the actual missing date, not strand the assistant.
+ await page.locator('[data-panel="1"] [data-next]').click();
+ assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'),'1');
+ assert.match(await page.locator('#billingMasterStatus').textContent(),/Mietbeginn.*Mietverhältnis/);
+ assert.equal(await start.evaluate(el=>el.getRootNode().activeElement===el),true);
+ assert.equal(await page.locator('#tenantContact').inputValue(),'2');
  await start.fill('01022025');
  assert.equal(await start.inputValue(),'01.02.2025');
  assert.equal(await page.locator('#tenantFrom').inputValue(),'2025-02-01');
@@ -142,6 +148,13 @@ const path=require('node:path');
   [1440,1000,'Stammdaten-Desktop.png',1],
  ]){
   await page.setViewportSize({width,height});
+  const back=page.locator('[data-panel="1"] button[data-prev]');
+  for(const state of ['normal','hover','focus']){
+   if(state==='hover')await back.hover();
+   if(state==='focus')await back.focus();
+   const style=await back.evaluate(el=>{const s=getComputedStyle(el);return [s.backgroundColor,s.borderTopWidth,s.boxShadow];});
+   assert.deepEqual(style,['rgba(0, 0, 0, 0)','0px','none'],'Back action has no box at '+width+'×'+height+' '+state);
+  }
   const section=groups.nth(group);
   if(!await section.evaluate(el=>el.open))await section.locator('summary').click();
   const measured=await section.evaluate(el=>{

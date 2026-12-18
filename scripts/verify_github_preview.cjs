@@ -566,7 +566,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await rentGroup.locator('summary').click();
    const periods = contacts.locator('.tenant-rent-period');
    if (width === 390) {
-    const sizes = await contacts.locator('input:not([type=hidden],[type=checkbox],[type=radio]):visible, select:visible').evaluateAll(fields =>
+    const sizes = await contacts.locator('#contactEntryBody input:not([type=hidden],[type=checkbox],[type=radio]):visible, #contactEntryBody select:visible').evaluateAll(fields =>
      fields.map(field => ({
       height: field.getBoundingClientRect().height,
       width: field.getBoundingClientRect().width,
@@ -588,8 +588,10 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await contacts.getByRole('button',{name:'Kontakt übernehmen'}).click();
    await page.reload();
    await openContacts();
-   const edit = contacts.getByRole('button',{name:'Mara · Test · Mieter/in bearbeiten'});
-   await edit.click();
+   const edit = contacts.locator('#contactOverview').getByRole('button',{name:'Mara Test · Mieter/in bearbeiten',exact:true});
+   const contactPicker=contacts.getByRole('combobox',{name:'Kontakt auswählen',exact:true});
+   await contactPicker.fill('Mara Test');
+   await contacts.getByRole('option',{name:'Mara Test · Mieter/in',exact:true}).click();
    assert.equal(await contacts.getByLabel('Mietbeginn').inputValue(),'2025-01-01');
    assert.equal(await contacts.getByLabel('Mietende').inputValue(),'2026-10-31');
    assert.equal(await contacts.locator('#tenantActive').count(),0);
@@ -606,14 +608,14 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await contacts.getByLabel('Vorname').fill('Maria');
    await contacts.getByRole('button',{name:'Änderungen speichern'}).click();
    assert.equal(await edit.count(),0);
-   assert.equal(await contacts.getByRole('button',{name:'Maria · Test · Mieter/in bearbeiten'}).count(),1);
+   assert.equal(await contacts.getByRole('button',{name:'Maria Test · Mieter/in bearbeiten'}).count(),1);
    assert.equal(await contacts.getByText('Kontakt gespeichert.').count(),0);
    await contacts.getByRole('button',{name:'Kontakt hinzufügen'}).click();
    await contacts.getByLabel('Kontaktrolle').selectOption('Vermieter/in');
    await contacts.getByLabel('Vorname').fill('Zweiter Kontakt');
    await contacts.getByRole('button',{name:'Kontakt übernehmen'}).click();
-   const mariaEdit = contacts.getByRole('button',{name:'Maria · Test · Mieter/in bearbeiten'});
-   assert.equal(await contacts.locator('.contact-row .contact-delete').count(),0,'Overview has no delete buttons');
+   const mariaEdit = contacts.locator('#contactOverview').getByRole('button',{name:'Maria Test · Mieter/in bearbeiten',exact:true});
+   assert.equal(await contacts.locator('#contactOverview .contact-delete').count(),0,'Overview has no delete buttons');
    await mariaEdit.click();
    const removeContact = contacts.locator('#contactEntryBody').getByRole('button',{name:'Maria Test löschen',exact:true});
    page.once('dialog',dialog=>dialog.dismiss());

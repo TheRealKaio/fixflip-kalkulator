@@ -855,3 +855,12 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 ## Mobile App-Installation (PWA)
 
 - Öffentliche Seiten erhalten ein gemeinsames Standalone-Manifest mit dem freigegebenen Markenlogo, frei drehbarer Ansicht und relativen Start-/Scope-Pfaden. Installationshilfe nur auf Smartphones außerhalb der Arbeitsmaske, nicht im installierten Modus. Bestehende Online-Speicherung, Authentifizierung und Service-Worker-Strategie unverändert; keine neuen Offline-Kopien fachlicher Daten. GitHub Pages bleibt eine isolierte Vorschau ohne dauerhaften Service Worker. Build prüft Manifest und Icon-Abmessungen; reale iOS-/Android-Installation vor Live-Freigabe testen.
+
+## Kontaktverwaltung analog Objektverwaltung
+
+- Kontakte verwenden auf Smartphone, Tablet und Desktop die vorhandene gemeinsame Bearbeitungsbox und durchsuchbare Auswahlkomponente der Objektverwaltung. Die Box heißt immer „Kontakt bearbeiten“, steht in voller Inhaltsbreite oberhalb der alphabetischen Kontaktübersicht und nutzt dieselben Abstände, Farben, Rundungen und Plus/Minus-Bedienung. Leermeldung unterhalb der Box; Auswahlfeld nur bei mindestens einem gespeicherten Kontakt. Suche über Vorname, Nachname, Firmenname und Rolle, mit identischem Tastatur- und Auswahlverhalten. Die Auswahl oder Listenzeile öffnet die Maske und scrollt dorthin. Vor dem Verwerfen ungespeicherter Änderungen beim Wechsel nachfragen. Kontaktfelder, Rollen, Dokumente, Mietverhältnisse und Speicherung bleiben unverändert. Eingabefelder im Hochformat einspaltig, auf größeren Geräten zweispaltig wie bei Objekten.
+
+## Abrechnungsassistent: Zurück und Mieterzuordnung
+
+- Zurück-Schaltflächen bleiben bei allen Bildschirmformaten und Interaktionszuständen ohne Hintergrund, Rahmen oder Schatten. Tastaturfokus bleibt sichtbar.
+- Ein ausgewählter Mieter ohne zugeordnetes Mietverhältnis wird vor dem Weitergehen auf einen fehlenden tatsächlichen Mietbeginn geprüft. Die Wohnungsmaske öffnet sich mit gezieltem Feldhinweis; keine automatische Erfindung von Mietdaten. Beim Wechsel von einer noch nicht gespeicherten Wohnung auf eine Bestandswohnung ohne Mietverhältnis bleiben vorbereitete Mietdaten erhalten. Bestehende Mietverhältnisse und Leerstandsprüfung bleiben maßgeblich.
