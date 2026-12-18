@@ -18,12 +18,19 @@ async function fixture(browser,options={},settings=null){
   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,
    objects:[{id:'one',fields:{propertyName:'Musterweg',propertyArea:'60',propertyUnits:'1'}},
     {id:'two',fields:{propertyName:'Parkweg',propertyArea:'70',propertyUnits:'1'}}],
-   units:[{id:'u1',objectId:'one',name:'Wohnung 1',area:'60',financing:{2024:{status:'financed',principalCents:12500000,monthlyRateCents:15000,monthlyInterestCents:10000,annualDepreciationCents:30000}}},
+   units:[{id:'u1',objectId:'one',name:'Wohnung 1',area:'60',financingProfile:{startYear:2026,status:'financed',principalCents:12500000,monthlyRateCents:15000,monthlyInterestCents:10000,annualDepreciationCents:30000}},
     {id:'u2',objectId:'two',name:'Wohnung 2',area:'70'}],
    leases:[{id:'l1',unitId:'u1',tenantId:'0',start:'2024-01-01',end:'2024-12-31',
     periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'100',heatingCosts:'10'}]}],
    contacts:[['Mieter/in','Julia','Beispiel']]
   }));
+  const archive=(objectId,unitId,amount)=>({id:unitId+'-2025',objectId,unitId,year:'2025',
+   periodStart:'2025-01-01',periodEnd:'2025-12-31',savedAt:'2026-03-19T12:15:00Z',
+   editData:{rows:[
+    ['umlagefaehig',['Wasser','Direktzuordnung','','','',amount],[],{}],
+    ['nicht_umlagefaehig',['Verwalter','Direktzuordnung','','','','100,00'],[],{}]
+   ],references:{ruecklage:['','0,00'],einnahmen:['','0,00']}}});
+  localStorage.setItem('nic-settlement-archive-v1',JSON.stringify([archive('one','u1','900,00'),archive('two','u2','1.200,00')]));
  },settings);
  await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await page.locator('#objectDetailPanel').waitFor({state:'attached'});
@@ -39,6 +46,11 @@ async function fixture(browser,options={},settings=null){
   await tab.click();
   await stats.waitFor({state:'visible'});
   assert.equal(await page.locator('.tabs > .tab:visible').count(),6);
+  assert.equal(await page.locator('#portfolioYear').inputValue(),'latest');
+  assert.match(await stats.locator('.portfolio-status').textContent(),/Letzte gültige Abrechnung je Einheit: 2025/);
+  assert.match(await stats.locator('.portfolio-metrics').textContent(),/2\.300,00/);
+  assert.match(await stats.locator('.portfolio-metrics').textContent(),/1\.800,00/);
+  assert.match(await stats.locator('.portfolio-metrics').textContent(),/Teilbetrag · 1 von 2/);
   await page.locator('#portfolioObject').selectOption('one');
   await page.locator('#portfolioYear').selectOption('2024');
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/6\.000,00/);

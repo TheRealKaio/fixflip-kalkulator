@@ -857,8 +857,8 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 ## Finanzierung in den Objekt- und Einheitenstammdaten
 
 - Das dritte Kopfsymbol verwendet ein Bankgebäude und öffnet „Finanzierung“ mit den bestehenden Dialogkomponenten. Die Zuordnung der Verteilerschlüssel bleibt in den Einstellungen.
-- Rechtsbündige Beträge in deutscher Schreibweise haben das Eurozeichen im Feld. Bei „Keine laufende Finanzierung“ bleiben nur Bezugsjahr, Status und AfA sichtbar. Finanzierung und AfA werden je Bezugsjahr im persönlichen Konto gespeichert; sie gehören nicht in die Gastdaten.
-- Die Portfolioansicht wertet historische Soll-Mieten und dokumentierte Kosten aus. Mieterduplikate derselben Jahreskosten und ältere Archivversionen werden nicht summiert. Eine Objektfinanzierung wird nur bei vollständiger Bezugsfläche auf Einheiten verteilt, im Objekt aber stets nur einmal gezählt. Nicht eindeutige oder fehlende Werte bleiben offen. Ohne geeignete Zahlungs- und Steuerdaten wird kein steuerliches Ergebnis ausgewiesen; Rücklagen sind keine automatisch abzugsfähigen Kosten.
+- Rechtsbündige Beträge in deutscher Schreibweise haben das Eurozeichen im Feld. Bei „Keine laufende Finanzierung“ bleiben nur Finanzierungsbeginn, Status und AfA sichtbar. Einmalig erfasste Werte werden im persönlichen Konto gespeichert, lassen sich ändern oder entfernen und gelten unabhängig vom Abrechnungsjahr. Der optionale Finanzierungsbeginn dient nur zur Information; bestehende Jahresdaten bleiben im Bestand.
+- Die Portfolioansicht verwendet standardmäßig die letzten gültigen Abrechnungen je Einheit. Alternativ ist das Abrechnungsjahr auswählbar. Ausgewertete Zeiträume und Teilbeträge werden ausgewiesen; fehlende Werte zählen nicht als null. Mieterduplikate derselben Kosten und ältere Archivversionen werden nicht summiert. Eine Objektfinanzierung wird nur bei vollständiger Bezugsfläche auf Einheiten verteilt, im Objekt aber stets nur einmal gezählt. Ohne geeignete Zahlungs- und Steuerdaten wird kein steuerliches Ergebnis ausgewiesen; Rücklagen sind keine automatisch abzugsfähigen Kosten.
 
 ## Mobile App-Installation (PWA)
 

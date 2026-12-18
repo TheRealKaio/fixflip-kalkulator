@@ -161,13 +161,25 @@
   return String(b.savedAt||'').localeCompare(String(a.savedAt||''))||
    (Number(b.version)||0)-(Number(a.version)||0)||Number(!!a.leaseId)-Number(!!b.leaseId);
  }
- function costsFor(unit,entity,records,draft,from,to){
+ function costsFor(unit,entity,records,draft,from,to,latest){
   const issues=[], windows=new Map();
+  const related=records.filter(r=>byId(r.unitId,unit.id)&&(r.objectId==null||byId(r.objectId,unit.objectId)));
+  const importRecord=validDraft(draft,unit,entity);
+  const scopeYear=r=>Number(/^\d{4}$/.test(String(r.year))?r.year:r.periodEnd?.slice(0,4));
+  const usable=r=>Number.isFinite(day(r.periodStart))&&day(r.periodStart)<=day(r.periodEnd)&&Array.isArray(r.editData?.rows)&&r.editData.rows.some(row=>Array.isArray(row?.[1])&&row[1].slice(2).some(v=>String(v??'').trim()));
+  let year;
+  if(latest){
+   const valid=related.filter(r=>!r.editing&&usable(r)).sort((a,b)=>day(b.periodEnd)-day(a.periodEnd)||compareSnapshots(a,b));
+   year=valid.length?scopeYear(valid[0]):importRecord?scopeYear(importRecord):null;
+   related.splice(0,related.length,...related.filter(r=>scopeYear(r)===year));
+   from=day(String(year)+'-01-01');to=day(String(year)+'-12-31');
+   if(!Number.isFinite(from)||!Number.isFinite(to))return {costs:null,periods:[],issues:['Keine eindeutige Kostenabrechnung verfügbar.']};
+  }else year=Number(String(new Date(from*DAY).toISOString()).slice(0,4));
   let editing=false;
-  for(const r of records){
+  for(const r of related){
    if(!byId(r.unitId,unit.id)||(r.objectId!=null&&!byId(r.objectId,unit.objectId)))continue;
    const start=day(r.periodStart),end=day(r.periodEnd);
-   if(!Number.isFinite(start)||!Number.isFinite(end)||start>end||start>to||end<from)continue;
+   if(!Number.isFinite(start)||!Number.isFinite(end)||start>end||!latest&&(start>to||end<from))continue;
    if(r.editing){editing=true;continue;}
    const key=JSON.stringify([start,end]);
    const options=windows.get(key)||[];
@@ -182,33 +194,57 @@
    if(conflicting){issues.push('Mehrere gleichrangige Abrechnungsstände widersprechen sich.');continue;}
    items.push(best);
   }
-  const importRecord=validDraft(draft,unit,entity);
   if(!items.length&&!editing&&!issues.length&&importRecord)items.push(importRecord);
   if(editing)issues.push('Eine Abrechnung wird derzeit korrigiert.');
   const total=Object.fromEntries(costKeys.map(key=>[key,0]));
   const segments=items.map(record=>({record,start:day(record.periodStart),end:day(record.periodEnd)}))
-   .filter(({start,end})=>start<=to&&end>=from&&start<=end).sort((a,b)=>a.start-b.start);
-  let covered=0,last=from-1,overlap=false,classified=true;
+   .filter(({start,end})=>Number.isFinite(start)&&Number.isFinite(end)&&start<=end&&(latest||start<=to&&end>=from)).sort((a,b)=>a.start-b.start);
+  let last=-Infinity,overlap=false,classified=true;
+  const periods=[];
   for(const {record,start,end} of segments){
-   const partFrom=Math.max(start,from),partTo=Math.min(end,to);
+   const partFrom=latest?start:Math.max(start,from),partTo=latest?end:Math.min(end,to);
+   const prior=periods.at(-1);
+   if(prior&&prior.to+1===partFrom)prior.to=partTo;else periods.push({from:partFrom,to:partTo});
    if(partFrom<=last)overlap=true;
-   covered+=partTo-partFrom+1;last=partTo;
+   last=partTo;
    const snapshot=snapshotCosts(record);
    const portion=(value,dayCount)=>round(value*dayCount/(end-start+1));
    for(const key of costKeys)
     total[key]=total[key]===null||snapshot[key]===null?null:total[key]+portion(snapshot[key],partTo-start+1)-portion(snapshot[key],partFrom-start);
    issues.push(...snapshot.issues);
    classified&&=snapshot.completeClassification;
-   if(start<from||end>to)issues.push('Jahresübergreifende Belegwerte wurden nach Kalendertagen abgegrenzt.');
+   if(!latest&&(start<from||end>to))issues.push('Jahresübergreifende Belegwerte wurden nach Kalendertagen abgegrenzt.');
   }
   if(overlap)issues.push('Abrechnungszeiträume überschneiden sich; Kosten können nicht ohne Doppelzählung zusammengeführt werden.');
   if(!segments.length)issues.push('Für das Bezugsjahr liegt keine eindeutig zugeordnete Kostenabrechnung vor.');
-  else if(!overlap&&covered!==to-from+1)issues.push('Kostenabrechnungen decken das Bezugsjahr nur teilweise ab.');
-  if(overlap||editing||!segments.length||covered!==to-from+1)for(const key of costKeys)total[key]=null;
+  else if(!overlap&&periods.length&&!(periods.length===1&&periods[0].from===from&&periods[0].to===to))
+   issues.push(latest?'Die Werte beziehen sich nur auf die angegebenen Abrechnungszeiträume.':'Kostenabrechnungen decken das Bezugsjahr nur teilweise ab.');
+  if(overlap||editing||!segments.length||issues.some(issue=>issue.startsWith('Mehrere gleichrangige')))for(const key of costKeys)total[key]=null;
   if(importRecord&&items.includes(importRecord))issues.push('Kosten stammen aus dem geprüften Belegimport, nicht aus einer gespeicherten Mieterabrechnung.');
-  const costs=classified?sum(costKeys.slice(0,3).map(key=>total[key])):null;
-  return {...total,costs,issues:[...new Set(issues)]};
+  const amounts=costKeys.slice(0,3).map(key=>total[key]).filter(finite);
+  const costs=amounts.length?sum(amounts):null;
+  const partialCosts=costs!==null&&(!classified||amounts.length<3);
+  return {...total,costs,partialCosts,periods:overlap||editing?[]:periods,year,issues:[...new Set(issues)]};
  }
+ function financingProfile(entity){
+  if(Object.hasOwn(entity,'financingProfile'))return entity.financingProfile;
+  return Object.entries(entity.financing||{}).filter(([year,entry])=>/^[1-9]\d{3}$/.test(year)&&['financed','unfinanced'].includes(entry?.status)).sort((a,b)=>Number(b[0])-Number(a[0]))[0]?.[1];
+ }
+ function periodMonths(periods){
+  let months=0;
+  for(const {from,to} of periods)for(let current=from;current<=to;){
+   const date=new Date(current*DAY);
+   const start=Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),1)/DAY;
+   const end=Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,1)/DAY;
+   const days=Math.min(to+1,end)-current;
+   months+=days/(end-start);current+=days;
+  }
+  return months;
+ }
+ const scaleFinance=(value,months)=>value===null?null:round(value*(months??12)/12);
+ const comparable=rows=>rows.length>0&&rows[0].periods.length>0&&rows.every(row=>JSON.stringify(row.periods)===JSON.stringify(rows[0].periods));
+ const dateText=value=>new Date(value*DAY).toISOString().slice(0,10);
+ function uniquePeriods(rows){return [...new Map(rows.flatMap(row=>row.periods).map(period=>[JSON.stringify(period),period])).values()].sort((a,b)=>a.from.localeCompare(b.from)||a.to.localeCompare(b.to));}
  function financeFor(record){
   const depreciation=nonnegative(record?.annualDepreciationCents)?record.annualDepreciationCents:null;
   if(record?.status==='unfinanced')return {rate:0,interest:0,principal:0,depreciation};
@@ -239,75 +275,115 @@
  }
  function results(row){
   const revenues=sum(rentKeys.map(key=>row[key]));
-  const beforeFinancing=revenues===null||row.costs===null||row.credits===null?null:revenues-row.costs+row.credits;
+  const beforeFinancing=revenues===null||row.costs===null||row.partialCosts||row.credits===null?null:revenues-row.costs+row.credits;
   const afterFinancing=beforeFinancing===null||row.rate===null?null:beforeFinancing-row.rate;
   const beforePrincipalAndDepreciation=beforeFinancing===null||row.interest===null?null:beforeFinancing-row.interest;
-  const rentPerSqm=row.coldRent===null||!row.area?null:round(row.coldRent/12/row.area);
+  const rentPerSqm=row.coldRent===null||!row.area?null:round(row.coldRent/(row.months??12)/row.area);
   // This workspace does not capture verified cold-rent receipts and the tax
   // character of every expense; nominal rent and WEG categories are not proof.
   return {...row,rentPerSqm,beforeFinancing,afterFinancing,beforePrincipalAndDepreciation,taxable:null};
  }
- function rollup(rows,keys=sumKeys){
-  return Object.fromEntries(keys.map(key=>[key,sum(rows.map(row=>row[key]))]));
+
+ const outcomeKeys=['beforeFinancing','afterFinancing','beforePrincipalAndDepreciation','taxable'];
+ function annotate(row){
+  const keys=[...sumKeys,'area','rentPerSqm'];
+  return {...row,coverage:Object.fromEntries(keys.map(key=>[key,{known:finite(row[key])?1:0,total:1}])),
+   monthly:Object.fromEntries(sumKeys.map(key=>[key,finite(row[key])?round(row[key]/(row.months??12)):null]))};
  }
- function build({objects=[],units=[],leases=[],archive=[],draft=null,year,objectId=''}={}) {
+ function rollup(rows,overrides={}){
+  const periods=uniquePeriods(rows),years=[...new Set(rows.flatMap(row=>row.years))].sort();
+  const same=comparable(rows);
+  const months=same?rows[0].months:null;
+  const coverage={},monthly={},values={};
+  for(const key of [...sumKeys,'area']){
+   const known=rows.filter(row=>finite(row[key]));
+   coverage[key]={known:rows.reduce((n,row)=>n+(row.coverage[key]?.known||0),0),total:rows.reduce((n,row)=>n+(row.coverage[key]?.total||0),0)};
+   const forbidden=outcomeKeys.includes(key)&&(!same||coverage[key].known!==coverage[key].total);
+   values[key]=!known.length||forbidden?null:sum(known.map(row=>row[key]));
+   const monthlyValues=rows.map(row=>row.monthly[key]).filter(finite);
+   monthly[key]=forbidden||!monthlyValues.length?null:sum(monthlyValues);
+  }
+  const eligible=rows.filter(row=>finite(row.rentPerSqm)&&finite(row.area));
+  const weightedArea=sum(eligible.map(row=>row.area));
+  const rentPerSqm=weightedArea?round(sum(eligible.map(row=>row.rentPerSqm*row.area))/weightedArea):null;
+  coverage.rentPerSqm={known:rows.reduce((n,row)=>n+(row.coverage.rentPerSqm?.known||0),0),total:coverage.area.total};
+  const issues=[...new Set(rows.flatMap(row=>row.issues))];
+  if(rows.length>1&&!same)issues.push('Die Einheiten oder Objekte haben unterschiedliche Bezugszeiträume; ein gemeinsamer Überschuss wird nicht berechnet.');
+  return {...values,...overrides,periods,years,months,coverage,monthly,rentPerSqm,issues,partialCosts:rows.some(row=>row.partialCosts)};
+ }
+ function build({objects=[],units=[],leases=[],archive=[],draft=null,year='latest',objectId=''}={}) {
+  const latest=year==='latest';
   const from=day(String(year)+'-01-01'),to=day(String(year)+'-12-31');
   const unitRows=[],objectRows=[];
-  if(Number.isFinite(from)&&Number.isFinite(to))for(const entity of objects){
+  if(latest||Number.isFinite(from)&&Number.isFinite(to))for(const entity of objects){
    if(objectId&&!byId(entity.id,objectId))continue;
-   const children=units.filter(unit=>byId(unit.objectId,entity.id))
-    .sort((a,b)=>String(a.id).localeCompare(String(b.id)));
-   const ownRecord=entity.financing?.[year], own=financeFor(ownRecord);
+   const children=units.filter(unit=>byId(unit.objectId,entity.id)).sort((a,b)=>String(a.id).localeCompare(String(b.id)));
+   const ownRecord=financingProfile(entity),own=financeFor(ownRecord);
    const areaValues=objectAreas(entity,children);
    const split=Object.fromEntries(financeKeys.map(key=>[key,allocate(own[key],areaValues)]));
    if(split.interest&&split.principal)split.rate=split.interest.map((v,i)=>v+split.principal[i]);
    const standalone=[];
    const childRows=children.map((unit,i)=>{
-    const rent=rentFor(leases.filter(lease=>byId(lease.unitId,unit.id)),from,to);
-    const cost=costsFor(unit,entity,archive,draft,from,to);
-    const localRecord=unit.financing?.[year],local=financeFor(localRecord);
-    standalone.push(local);
-    const issues=[...rent.issues,...cost.issues];
+    const cost=costsFor(unit,entity,archive,draft,from,to,latest);
+    const periods=cost.periods.length?cost.periods:latest?[]:[{from,to}];
+    const months=periodMonths(periods)||null;
+    const leaseRows=leases.filter(lease=>byId(lease.unitId,unit.id));
+    const currentYear=new Date().getFullYear();
+    const rentPeriods=periods.length?periods:[{from:day(currentYear+'-01-01'),to:day(currentYear+'-12-31')}];
+    const rents=rentPeriods.map(period=>rentFor(leaseRows,period.from,period.to));
+    const occupancies=new Set(rents.map(rent=>rent.occupancy));
+    const occupancy=occupancies.size===1?[...occupancies][0]:occupancies.has('Mietverhältnisse prüfen')?'Mietverhältnisse prüfen':occupancies.size?'Zeitweise vermietet':'Offen';
+    const localRecord=financingProfile(unit),local=financeFor(localRecord);
+    standalone.push({record:localRecord,values:local});
+    const issues=[...rents.flatMap(rent=>rent.issues),...cost.issues];
+    if(latest&&!periods.length)issues.push('Ohne Abrechnungszeitraum werden Soll-Miete und Finanzierung auf das laufende Jahr bezogen.');
     if(ownRecord&&localRecord)issues.push('Zusätzliche Finanzierung der Einheit und anteilige Objektfinanzierung werden getrennt berücksichtigt.');
     if(ownRecord&&!areaValues&&financeKeys.some(key=>own[key]!==null&&own[key]!==0))
      issues.push('Objektfinanzierung oder Objekt-AfA kann mangels vollständiger Bezugsfläche nicht aufgeteilt werden.');
     const finance=Object.fromEntries(financeKeys.map(key=>{
-     if(!ownRecord)return [key,local[key]];
+     if(!ownRecord)return [key,scaleFinance(local[key],months)];
      const share=own[key]===0?0:split[key]?.[i]??null;
-     if(!localRecord)return [key,share];
-     // A blank AfA on the lower level is unresolved when no amount was
-     // documented on either level, not a second implicit depreciation.
-     if(key==='depreciation'&&(local[key]===null||own[key]===null))return [key,local[key]??share];
-     return [key,sum([share,local[key]])];
+     const annualValue=!localRecord?share:key==='depreciation'&&(local[key]===null||own[key]===null)?local[key]??share:sum([share,local[key]]);
+     return [key,scaleFinance(annualValue,months)];
     }));
-    if(finance.rate===null||finance.interest===null)issues.push('Finanzierungsangaben für das Jahr fehlen oder sind unvollständig.');
-    if(finance.depreciation===null)issues.push('AfA für das Jahr fehlt oder kann nicht eindeutig zugeordnet werden.');
+    if(finance.rate!==null&&finance.interest!==null)finance.principal=finance.rate-finance.interest;
+    if(finance.rate===null||finance.interest===null)issues.push('Aktuelle Finanzierungsangaben fehlen oder sind unvollständig.');
+    if(finance.depreciation===null)issues.push('AfA fehlt oder kann nicht eindeutig zugeordnet werden.');
     const area=areaOf(unit.area);
     if(area===null)issues.push('Wohnfläche fehlt.');
-    return results({id:unit.id,objectId:entity.id,name:unit.name||unit.id,area,occupancy:rent.occupancy,
-     ...Object.fromEntries(rentKeys.map(key=>[key,rent[key]])),
-     ...Object.fromEntries([...costKeys,'costs'].map(key=>[key,cost[key]])),
-     ...finance,issues:[...new Set(issues)]});
+    const row=results({id:unit.id,objectId:entity.id,name:unit.name||unit.id,area,occupancy,months,
+     years:cost.year==null?[]:[cost.year],periods:periods.map(period=>({from:dateText(period.from),to:dateText(period.to)})),
+     ...Object.fromEntries(rentKeys.map(key=>[key,sum(rents.map(rent=>rent[key]))])),
+     ...Object.fromEntries([...costKeys,'costs'].map(key=>[key,cost[key]??null])),
+     ...finance,partialCosts:cost.partialCosts,issues:[...new Set(issues)]});
+    return annotate(row);
    });
-   const finance=Object.fromEntries(financeKeys.map(key=>{
-    if(!ownRecord)return [key,sum(standalone.map(row=>row[key]))];
-    if(key==='depreciation'&&own[key]===null)return [key,sum(standalone.map(row=>row[key]))];
-    const additions=standalone.filter((row,i)=>children[i].financing?.[year]&&!(key==='depreciation'&&row[key]===null&&own[key]!==null));
-    return [key,sum([own[key],...additions.map(row=>row[key])])];
-   }));
-   const issues=[...new Set(childRows.flatMap(row=>row.issues))];
-   if(!childRows.length)issues.push('Keine Einheiten für dieses Objekt erfasst.');
-   if(finance.rate===null||finance.interest===null)issues.push('Finanzierungsangaben für das Jahr fehlen oder sind unvollständig.');
-   if(finance.depreciation===null)issues.push('AfA für das Jahr fehlt oder kann nicht eindeutig zugeordnet werden.');
    const statuses=new Set(childRows.map(row=>row.occupancy));
    const occupancy=statuses.size===1?[...statuses][0]:statuses.size?'Gemischter Vermietungsstatus':'Keine Einheiten';
-   objectRows.push(results({id:entity.id,objectId:entity.id,name:entity.fields?.propertyName||entity.id,
-    area:sum(childRows.map(row=>row.area)),occupancy,...rollup(childRows,[...rentKeys,...costKeys,'costs']),...finance,
-    issues:[...new Set(issues)]}));
-   unitRows.push(...childRows);
+   const row=rollup(childRows,{id:entity.id,objectId:entity.id,name:entity.fields?.propertyName||entity.id,occupancy});
+   if(!childRows.length)row.issues.push('Keine Einheiten für dieses Objekt erfasst.');
+   if(ownRecord&&(comparable(childRows)||childRows.every(unit=>!unit.periods.length))){
+    for(const key of financeKeys){
+     const additions=standalone.filter(item=>item.record&&!(key==='depreciation'&&item.values[key]===null&&own[key]!==null));
+     const known=[own[key],...additions.map(item=>item.values[key])].filter(finite);
+     const annualValue=known.length?sum(known):null;
+     row[key]=scaleFinance(annualValue,row.months);
+     row.monthly[key]=annualValue===null?null:round(annualValue/12);
+     row.coverage[key]=own[key]===null||additions.some(item=>item.values[key]===null)
+      ?{known:known.length?Math.min(row.coverage[key].known,Math.max(0,childRows.length-1)):0,total:Math.max(1,row.coverage[key].total)}
+      :{known:Math.max(1,childRows.length),total:Math.max(1,childRows.length)};
+    }
+    const balance=results(row);
+    for(const [key,financeKey] of [['afterFinancing','rate'],['beforePrincipalAndDepreciation','interest']]){
+     const coverage=row.coverage[financeKey];
+     row[key]=row.beforeFinancing!==null&&coverage.known===coverage.total?balance[key]:null;
+     row.monthly[key]=row[key]===null?null:round(row[key]/(row.months??12));
+     row.coverage[key]=row[key]===null?row.coverage[key]:{...row.coverage.beforeFinancing};
+    }
+   }
+   objectRows.push(row);unitRows.push(...childRows);
   }
-  const totals=results({area:sum(objectRows.map(row=>row.area)),...rollup(objectRows),issues:[...new Set(objectRows.flatMap(row=>row.issues))]});
-  return {totals,objects:objectRows,units:unitRows};
+  return {totals:rollup(objectRows),objects:objectRows,units:unitRows};
  }
  return Object.freeze({build});
 });

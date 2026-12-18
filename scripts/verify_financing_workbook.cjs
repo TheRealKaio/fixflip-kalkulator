@@ -15,8 +15,9 @@ const objectHistory={
  2025:finance('financed',15000000,97025,38700,234550)
 };
 const unitHistory={2025:finance('unfinanced',null,null,null,0),2026:finance('unfinanced',null,null,null,null)};
-const fixture={modelVersion:2,fields:{},rows:[],objects:[{id:'o',fields:{propertyName:'WEG Rundreise',propertyUnits:'1'},financing:objectHistory}],
- units:[{id:'u',objectId:'o',name:'Wohnung 1',financing:unitHistory}],contacts:[],leases:[]};
+const profile={...objectHistory[2025],startYear:2020};
+const fixture={modelVersion:2,fields:{},rows:[],objects:[{id:'o',fields:{propertyName:'WEG Rundreise',propertyUnits:'1'},financing:objectHistory,financingProfile:profile}],
+ units:[{id:'u',objectId:'o',name:'Wohnung 1',financing:unitHistory,financingProfile:null}],contacts:[],leases:[]};
 
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
@@ -57,18 +58,19 @@ const fixture={modelVersion:2,fields:{},rows:[],objects:[{id:'o',fields:{propert
   const original=await setup('owner-original',fixture);
   const xlsx=await getWorkbook(original.page);
   assert.match(xlsx.buffer.toString('utf8'),/sheet name="Finanzierung"/);
+  assert.match(xlsx.buffer.toString('utf8'),/sheet name="Finanzierungsprofil"/);
   assert.match(xlsx.buffer.toString('utf8'),/<v>560\.14<\/v>/,'calculated repayment is an Excel number');
   assert.match(xlsx.buffer.toString('utf8'),/<v>2345\.5<\/v>/,'depreciation is an Excel number');
 
   const empty=await setup('owner-restore');
   const restore=await setup('owner-conflict',{
    ...fixture,
-   objects:[{...fixture.objects[0],id:'different-o',financing:{
+   objects:[{...fixture.objects[0],id:'different-o',financingProfile:{...profile,startYear:2016},financing:{
     2024:{...objectHistory[2024],monthlyRateCents:88888},
     2025:{...objectHistory[2025],monthlyRateCents:88111},
     2023:finance('unfinanced',null,null,null,8000)
    }}],
-   units:[{...fixture.units[0],id:'different-u',objectId:'different-o'}]
+   units:[{...fixture.units[0],id:'different-u',objectId:'different-o',financingProfile:{...unitHistory[2025],startYear:null}}]
   });
   const put=({page})=>page.locator('#wegUploadInput').setInputFiles(xlsx);
   const submit=({page})=>page.getByRole('button',{name:/^Auswahl übernehmen/}).click();
@@ -77,6 +79,8 @@ const fixture={modelVersion:2,fields:{},rows:[],objects:[{id:'o',fields:{propert
   await empty.page.getByText(/2 neue Datensätze · 0 Felder aktualisiert/).waitFor();
   assert.deepEqual(read('owner-restore').objects[0].financing,objectHistory);
   assert.deepEqual(read('owner-restore').units[0].financing,unitHistory);
+  assert.deepEqual(read('owner-restore').objects[0].financingProfile,profile);
+  assert.equal(read('owner-restore').units[0].financingProfile,null);
   await empty.page.reload();
   const restoredWorkbook=await getWorkbook(empty.page);
   assert.match(restoredWorkbook.buffer.toString('utf8'),/<v>560\.14<\/v>/);
@@ -86,11 +90,14 @@ const fixture={modelVersion:2,fields:{},rows:[],objects:[{id:'o',fields:{propert
   await changes.first().waitFor();
   assert.equal(await changes.count(),2,'One conflict selection per year');
   await restore.page.getByRole('checkbox',{name:/^Objekt .* Finanzierung \/ 2024 übernehmen$/}).check();
+  await restore.page.getByRole('checkbox',{name:/^Einheit .* Finanzierungsprofil übernehmen$/}).check();
   await submit(restore);
-  await restore.page.getByText(/0 neue Datensätze · 1 Felder aktualisiert/).waitFor();
+  await restore.page.getByText(/0 neue Datensätze · 2 Felder aktualisiert/).waitFor();
   const updated=read('owner-conflict');
   assert.equal(updated.objects[0].id,'different-o');
   assert.equal(updated.units[0].objectId,'different-o');
+  assert.equal(updated.objects[0].financingProfile.startYear,2016);
+  assert.equal(updated.units[0].financingProfile,null);
   assert.deepEqual(updated.objects[0].financing[2024],objectHistory[2024]);
   assert.equal(updated.objects[0].financing[2025].monthlyRateCents,88111);
   assert.equal(updated.objects[0].financing[2023].annualDepreciationCents,8000);

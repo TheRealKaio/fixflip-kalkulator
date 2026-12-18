@@ -7,14 +7,19 @@ const draftKey='nic-settlement-draft-v1';
 const years={previous:String(new Date().getFullYear()-1),current:String(new Date().getFullYear())};
 const fixture={modelVersion:2,objects:[{id:'o',fields:{propertyName:'Musterobjekt',propertyUnits:'1',propertyArea:'60'}}],
  units:[{id:'u',objectId:'o',name:'Wohnung A',area:'60'}],leases:[],contacts:[],fields:{},rows:[]};
-const initial=()=>({revision:1,payload:{values:{[draftKey]:JSON.stringify(fixture)}}});
-const database=new Map([[1,initial()],[2,initial()]]);
+const historical={status:'financed',principalCents:15000000,monthlyRateCents:123456,monthlyInterestCents:23456,annualDepreciationCents:120000};
+const initial=(withHistory=false)=>{
+ const data=structuredClone(fixture);
+ if(withHistory)data.objects[0].financing={[years.previous]:historical};
+ return {revision:1,payload:{values:{[draftKey]:JSON.stringify(data)}}};
+};
+const database=new Map([[1,initial(true)],[2,initial()]]);
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
  try{
   async function pageFor(owner){
    const page=await browser.newPage({viewport:{width:1440,height:950}});
-   page.setDefaultTimeout(8000);const errors=[];page.on('pageerror',error=>{errors.push(error.message);console.error(error.stack);});page.on('dialog',dialog=>dialog.dismiss());
+   page.setDefaultTimeout(8000);const errors=[];page.on('pageerror',error=>{errors.push(error.message);console.error(error.stack);});page.on('dialog',dialog=>dialog.message().startsWith('Alle aktuellen Finanzierungsangaben')?dialog.accept():dialog.dismiss());
    await page.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript',body:source}:
     {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
    if(owner){
@@ -49,7 +54,10 @@ const database=new Map([[1,initial()],[2,initial()]]);
   const choice=()=>dlg.getByLabel('Finanzierungsstatus',{exact:true});
   const field=name=>dlg.getByLabel(name,{exact:true});
   assert.deepEqual(await choice().locator('option').allTextContents(),['Immobilie ist finanziert','Keine laufende Finanzierung']);
-  await field('Bezugsjahr').fill(years.previous);await field('Bezugsjahr').press('Tab');
+  const start='Beginn der Finanzierung (optional)';
+  assert.equal(await field(start).inputValue(),'');
+  assert.equal(await field('Monatliche Kreditrate').inputValue(),'1.234,56');
+  await field(start).fill(years.previous);await field(start).press('Tab');
   await choice().selectOption('financed');
   await field('Finanzierte Summe').fill('150000');
   await field('Monatliche Kreditrate').fill('1.234,56');
@@ -64,7 +72,7 @@ const database=new Map([[1,initial()],[2,initial()]]);
   await field('Davon Zinsen').fill('234,56');
   for(const [width,height] of [[320,660],[844,390],[810,1080],[1440,950]]){
    await page.setViewportSize({width,height});
-   await field('Bezugsjahr').focus();
+   await field(start).focus();
    const layout=await dlg.evaluate(el=>{
     const a=el.querySelector('input[inputmode=decimal]'),s=el.querySelector('select');
     return [getComputedStyle(a).textAlign,Math.abs(a.offsetHeight-s.offsetHeight),el.scrollWidth-el.clientWidth];
@@ -73,20 +81,28 @@ const database=new Map([[1,initial()],[2,initial()]]);
   }
   await dlg.getByRole('button',{name:'Speichern',exact:true}).click();await dlg.waitFor({state:'detached'});
   dlg=await open(page);
-  assert.equal(await field('Bezugsjahr').inputValue(),years.previous);
-  await field('Bezugsjahr').fill(years.current);await field('Bezugsjahr').press('Tab');
+  assert.equal(await field(start).inputValue(),years.previous);
+  await field(start).fill(years.current);await field(start).press('Tab');
+  assert.equal(await field('Monatliche Kreditrate').inputValue(),'1.234,56');
+  await field('Monatliche Kreditrate').fill('');
+  await dlg.getByRole('button',{name:'Speichern',exact:true}).click();
+  await dlg.waitFor({state:'detached'});
+  await page.reload();dlg=await open(page);
+  assert.equal(await field('Monatliche Kreditrate').inputValue(),'');
+  assert.equal(await field('Davon Zinsen').inputValue(),'234,56');
+  await field(start).fill('');
   await choice().selectOption('unfinanced');
   assert.equal(await field('Monatliche Kreditrate').isVisible(),false);
   await field('Jährliche Abschreibung (AfA)').fill('2.400,00');
   assert.match(await dlg.locator('dl').innerText(),/200,00\s*€/);
   await dlg.getByRole('button',{name:'Speichern',exact:true}).click();await dlg.waitFor({state:'detached'});
   await page.reload();dlg=await open(page,'einheiten');
-  assert.match(await dlg.locator('.heating-master-info').innerText(),/beim Objekt bereits/);
+  assert.match(await dlg.locator('.heating-master-info').innerText(),/Beim Objekt sind bereits/);
   await choice().selectOption('unfinanced');
   await field('Jährliche Abschreibung (AfA)').fill('500');
   await dlg.getByRole('button',{name:'Speichern',exact:true}).click();await dlg.waitFor({state:'detached'});
   dlg=await open(page);
-  assert.match(await dlg.locator('.heating-master-info').innerText(),/bei mindestens einer Einheit bereits/);
+  assert.match(await dlg.locator('.heating-master-info').innerText(),/Bei mindestens einer Einheit sind bereits/);
   assert.equal(await field('Jährliche Abschreibung (AfA)').inputValue(),'2.400,00');
   await dlg.getByRole('button',{name:'Schließen',exact:true}).click();
   await dlg.waitFor({state:'detached'});
@@ -96,8 +112,15 @@ const database=new Map([[1,initial()],[2,initial()]]);
   await page.locator('#objectEntryBody').waitFor({state:'hidden'});
   dlg=await open(page);assert.equal(await field('Jährliche Abschreibung (AfA)').inputValue(),'2.400,00');
   const record=JSON.parse(database.get(1).payload.values[draftKey]);
-  assert.deepEqual(record.objects[0].financing[years.previous],{status:'financed',principalCents:15000000,monthlyRateCents:123456,monthlyInterestCents:23456,annualDepreciationCents:120000});
-  assert.equal(record.units[0].financing[years.current].annualDepreciationCents,50000);
+  assert.deepEqual(record.objects[0].financing[years.previous],historical);
+  assert.deepEqual(record.objects[0].financingProfile,{status:'unfinanced',startYear:null,principalCents:null,monthlyRateCents:null,monthlyInterestCents:null,annualDepreciationCents:240000});
+  assert.equal(record.units[0].financingProfile.annualDepreciationCents,50000);
+  await dlg.getByRole('button',{name:'Angaben entfernen',exact:true}).click();
+  await dlg.waitFor({state:'detached'});
+  await page.reload();dlg=await open(page);
+  assert.equal(await choice().inputValue(),'');
+  assert.equal(await field('Jährliche Abschreibung (AfA)').inputValue(),'');
+  assert.equal(JSON.parse(database.get(1).payload.values[draftKey]).objects[0].financingProfile,null);
   assert.equal(await page.evaluate(k=>localStorage.getItem(k),draftKey),null);
   const other=await pageFor(2);const otherDialog=await open(other.page);
   assert.equal(await otherDialog.getByLabel('Jährliche Abschreibung (AfA)').inputValue(),'');
@@ -105,6 +128,6 @@ const database=new Map([[1,initial()],[2,initial()]]);
   assert.equal(await guest.page.locator('dialog.property-financing').count(),0);
   assert.equal(JSON.parse(await guest.page.evaluate(k=>localStorage.getItem(k),draftKey)).objects[0].financing,undefined);
   assert.deepEqual([...errors,...other.errors,...guest.errors],[]);
-  console.log('Finanzierungsdialoge, Eingabeprüfung, Jahreswechsel, Kontoroundtrip, Gastschutz und 4 Viewports geprüft.');
+  console.log('Finanzierungsdialoge, Eingabeprüfung, optionales Startjahr, Bearbeiten und Löschen, Kontoroundtrip, Gastschutz und 4 Viewports geprüft.');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});
