@@ -32,8 +32,8 @@ const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content=
   const objectPanel=page.locator('#objectDetailPanel');
   const unitPanel=page.locator('#unitEntryCard');
   const objectSelection=page.locator('#objekte > .master-selection');
-  const unitSelection=page.locator('#einheiten > .master-selection:not(.unit-object-field)');
-  const unitObjectSelection=page.locator('#einheiten > .unit-object-field');
+  const unitSelection=page.locator('#einheiten .unit-master-selectors > .master-selection:not(.unit-object-field)');
+  const unitObjectSelection=page.locator('#einheiten .unit-master-selectors > .unit-object-field');
   const picker=(panel,name)=>panel.getByRole('combobox',{name,exact:true});
   const checkPlainOption=async option=>{
    await option.hover();
@@ -46,6 +46,8 @@ const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content=
   await page.locator('#closeObjectDetail').click();
   assert.equal(await page.locator('#propertyName').inputValue(),'WEG Alsterufer');
   const objectPicker=picker(objectSelection,'Objekt auswählen');
+  assert.equal(await objectPicker.inputValue(),'');
+  assert.equal(await objectPicker.getAttribute('placeholder'),'Objekt wählen');
   await objectPicker.fill('Marmor');
   assert.equal(await objectSelection.getByRole('option').count(),1);
   await checkPlainOption(objectSelection.getByRole('option',{name:'WEG Marmorweg'}));
@@ -107,6 +109,8 @@ const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content=
   await checkNeutralList(page.locator('#objectOverview').getByRole('button',{name:'WEG Neubau bearbeiten'}));
   await area('einheiten');
   const unitPicker=picker(unitSelection,'Einheit auswählen');
+  assert.equal(await unitPicker.inputValue(),'');
+  assert.equal(await unitPicker.getAttribute('placeholder'),'Einheit wählen');
   await unitPicker.fill('Wohnung 12');
   await unitSelection.getByRole('option',{name:'Wohnung 12',exact:true}).click();
   assert.equal(await page.locator('#unitName').inputValue(),'Wohnung 12');
@@ -139,6 +143,11 @@ const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content=
   await page.locator('#unitEntryToggle').click();
   for(const [width,height] of [[320,844],[390,844],[690,390],[768,1024],[1024,768],[1440,1000]]){
    await page.setViewportSize({width,height});
+   await area('einheiten');
+   const pair=await page.locator('.unit-master-selectors').evaluate(el=>[...el.querySelectorAll('.master-picker-input')].map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};}));
+   assert.equal(pair.length,2);
+   if(width<=700)assert.ok(pair[1].y>=pair[0].y+pair[0].h-1);
+   else assert.ok(Math.abs(pair[0].y-pair[1].y)<2&&pair[1].x>=pair[0].x+pair[0].w-1);
    for(const [id,panel,body,save,add] of [
     ['objekte',objectPanel,'#objectEntryBody','#saveProperty','#addObject'],
     ['einheiten',unitPanel,'#unitEntryBody','#saveUnit','#addUnit']

@@ -864,3 +864,9 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 - Zurück-Schaltflächen bleiben bei allen Bildschirmformaten und Interaktionszuständen ohne Hintergrund, Rahmen oder Schatten. Tastaturfokus bleibt sichtbar.
 - Ein ausgewählter Mieter ohne zugeordnetes Mietverhältnis wird vor dem Weitergehen auf einen fehlenden tatsächlichen Mietbeginn geprüft. Die Wohnungsmaske öffnet sich mit gezieltem Feldhinweis; keine automatische Erfindung von Mietdaten. Beim Wechsel von einer noch nicht gespeicherten Wohnung auf eine Bestandswohnung ohne Mietverhältnis bleiben vorbereitete Mietdaten erhalten. Bestehende Mietverhältnisse und Leerstandsprüfung bleiben maßgeblich.
+
+## Stammdaten-Suche und Mietverhältnisse
+
+- Kontakt-, Objekt- und Einheitensuche starten ohne angezeigte Vorauswahl; Platzhalter „Kontakt wählen“, „Objekt wählen“, „Einheit wählen“ im Eingabefeld, keine zusätzliche Überschrift. Eine ausdrücklich gewählte Option bleibt angezeigt, solange der Datensatz unverändert ausgewählt ist. Interne Objektzuordnung und Schutz vor ungespeicherten Änderungen bleiben bestehen.
+- Objekt- und Einheitensuche innerhalb Einheiten stehen auf Tablet/Desktop nebeneinander, auf Smartphone untereinander. Mietbeginn/Mietende verwenden die gemeinsame Feldhöhe; Positionen bleiben unverändert.
+- Kennzahl „Aktive Mietverhältnisse“ zählt objektübergreifend gespeicherte Mietverhältnisse mit gültigem Beginn und ohne Mietende. Die Wohnungsmaske zeigt weiterhin ausschließlich die zu dieser Wohnung gehörenden Mietverhältnisse. Keine Änderung der Abrechnungs- oder Überschneidungslogik.
