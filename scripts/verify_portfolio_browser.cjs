@@ -21,7 +21,11 @@ async function fixture(browser,options={},settings=null){
    units:[{id:'u1',objectId:'one',name:'Wohnung 1',area:'60',financingProfile:{startYear:2026,status:'financed',principalCents:12500000,monthlyRateCents:15000,monthlyInterestCents:10000,annualDepreciationCents:30000}},
     {id:'u2',objectId:'two',name:'Wohnung 2',area:'70'}],
    leases:[{id:'l1',unitId:'u1',tenantId:'0',start:'2024-01-01',end:'2024-12-31',
-    periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'100',heatingCosts:'10'}]}],
+    periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'100',heatingCosts:'10'}]},
+    {id:'l2',unitId:'u1',tenantId:'0',start:'2025-01-01',end:'2025-12-31',
+     periods:[{validFrom:'2025-01-01',coldRent:'1000',operatingCosts:'100',heatingCosts:'10'}]},
+    {id:'l3',unitId:'u2',tenantId:'0',start:'2025-01-01',end:'2025-12-31',
+     periods:[{validFrom:'2025-01-01',coldRent:'500',operatingCosts:'50',heatingCosts:'10'}]}],
    contacts:[['Mieter/in','Julia','Beispiel']]
   }));
   const archive=(objectId,unitId,amount)=>({id:unitId+'-2025',objectId,unitId,year:'2025',
@@ -49,6 +53,12 @@ async function fixture(browser,options={},settings=null){
   assert.equal(await page.locator('#portfolioYear').inputValue(),'latest');
   assert.match(await stats.locator('.portfolio-status').textContent(),/Letzte gültige Abrechnung je Einheit: 2025/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/2\.300,00/);
+  const metrics=stats.locator('.portfolio-metrics');
+  assert.match(await metrics.textContent(),/Einnahmen gesamt/);
+  assert.match(await metrics.textContent(),/Ausgaben gesamt/);
+  assert.match(await metrics.textContent(),/20\.040,00/);
+  assert.match(await metrics.textContent(),/Ø pro Monat: 1\.670,00/);
+  assert.match(await metrics.textContent(),/11,54\s*€\/m²/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/1\.800,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/Teilbetrag · 1 von 2/);
   await page.locator('#portfolioObject').selectOption('one');
@@ -63,6 +73,7 @@ async function fixture(browser,options={},settings=null){
   await page.locator('#portfolioGrouping').selectOption('units');
   await stats.getByText('Musterweg · Wohnung 1',{exact:true}).click();
   assert.equal(await stats.locator('details[open]').count(),1);
+  assert.equal(await stats.locator('details[open]').getByText('Ganzjährig',{exact:true}).count(),1);
   assert.match(await stats.locator('details[open]').textContent(),/Tilgung.*50,00/);
   await page.setViewportSize({width:820,height:1180});
   assert.equal(await page.locator('.tabs > .tab:visible').count(),6);

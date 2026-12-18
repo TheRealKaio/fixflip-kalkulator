@@ -170,3 +170,30 @@ test('explicit financing removal suppresses legacy fallback, otherwise use most 
  assert.equal(buildOne({units:[{...legacy,financingProfile:null}]}).units[0].rate,null);
  assert.equal(buildOne({units:[{...legacy,financingProfile:financing(300,100)}]}).units[0].rate,3600);
 });
+test('income includes known contractual rent, advances and credits; expenses exclude separate financing',()=>{
+ const one=lease('a','2025-01-01','',[['2025-01-01','500','50','20']]);
+ const result=buildOne({year:2025,units:[{...unit(),financingProfile:financing(20000,10000)}],leases:[one]});
+ assert.equal(result.totals.income,685000);
+ assert.equal(result.totals.expenses,136000);
+ assert.equal(result.totals.rate,240000);
+ assert.equal(result.totals.monthly.income,57083);
+ assert.equal(result.totals.monthly.expenses,11333);
+ assert.equal(result.totals.rentPerSqm,1000);
+ assert.deepEqual(result.totals.coverage.expenses,{known:1,total:1});
+});
+test('selection sums only available totals, identifies partial coverage, and respects actual months',()=>{
+ const records=[record('u',costRows(),{year:'2025',periodStart:'2025-07-01',periodEnd:'2025-12-31'})];
+ const leases=[lease('a','2025-01-01','',[['2025-01-01','500','50','20']])];
+ const result=buildOne({year:'latest',units:[unit(),unit('v')],archive:records,leases});
+ assert.equal(result.totals.income,343000);
+ assert.equal(result.totals.expenses,136000);
+ assert.equal(result.totals.monthly.income,57167);
+ assert.equal(result.totals.rentPerSqm,500);
+ assert.deepEqual(result.totals.coverage.income,{known:1,total:2});
+ assert.deepEqual(result.totals.coverage.expenses,{known:1,total:2});
+ assert.equal(result.totals.afterFinancing,null);
+ const explicit=buildOne({year:2025,units:[unit()],archive:records,leases});
+ assert.equal(explicit.totals.income,343000);
+ assert.deepEqual(explicit.totals.coverage.income,{known:0,total:1});
+ assert.deepEqual(explicit.totals.coverage.expenses,{known:0,total:1});
+});
