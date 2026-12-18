@@ -5,7 +5,10 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
  const browser=await chromium.launch({headless:true});
  try{
   for(const width of [390,900,1440]){
-   const page=await browser.newPage({viewport:{width,height:900},serviceWorkers:'block'}),errors=[];
+   const mobile=width===390;
+   const page=await browser.newPage({viewport:{width,height:900},serviceWorkers:'block',...(mobile?{
+    hasTouch:true,userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)'
+   }:{})}),errors=[];
    page.on('pageerror',e=>errors.push(e.message));
    await page.route('**/*',async route=>{
     const u=new URL(route.request().url());
@@ -28,6 +31,20 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     }
     const key=route==='vermietung'?'rent':'own';
     await page.waitForFunction(k=>document.body.dataset.calculator===k && window.NICCalculators?.active===k,key,{timeout:25000});
+    if(mobile&&route==='vermietung'){
+     const state=page.locator('#rentState');
+     await state.waitFor({state:'visible'});
+     const previous=await state.inputValue();
+     const option=await state.evaluate(el=>[...el.options].find(o=>!o.disabled&&o.value&&o.value!==el.value)?.value);
+     const label=await state.evaluate((el,value)=>[...el.options].find(o=>o.value===value)?.label,option);
+     assert(label,'A second federal state must be available');
+     await state.tap();
+     const menu=page.locator('nic-one-tap-options');
+     await menu.getByRole('option',{name:label,exact:true}).tap();
+     assert.equal(await menu.count(),0,'Rental calculator must close after one tap');
+     assert.equal(await state.inputValue(),option);
+     await state.selectOption(previous);
+    }
     const range=page.locator('#'+input).locator('xpath=following-sibling::*[contains(@class,"nic-finance-percent-control")]//input[@type="range"]');
     // Parent may be an input-wrap; locate the shared field rather than assuming sibling order.
     const slider=page.locator('#'+input).locator('xpath=ancestor::*[contains(concat(" ",normalize-space(@class)," ")," field ")][1]').locator('.nic-finance-percent-range');

@@ -11090,6 +11090,7 @@ ${form.elements.fromName.value}`;
     workspace.lang='de';
     workspace.setAttribute('aria-label', 'Nebenkostenabrechnung');
     const root = workspace.attachShadow({mode: 'open'});
+    window.NICOneTapSelect?.bind(root);
     const style = document.createElement('style');
     // The workspace uses a shadow root, so the shared page button states need a local rule.
     style.textContent = styles + settlementReportCss + `

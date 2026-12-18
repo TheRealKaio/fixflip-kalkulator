@@ -736,6 +736,8 @@ runs:
                 page.write_text(html, encoding='utf-8')
         print(f'Mobile haptics loaded on {len(pages)} HTML pages')
         PY
+        cp assets/one-tap-select.js _site/one-tap-select.js
+        node --check _site/one-tap-select.js
         # Keep the settlement model and UI in one fingerprinted/PWA-cached asset.
         cat assets/immo-profitability.js assets/nebenkostenabrechnung.js > _site/nebenkostenabrechnung.js
         cp -R assets/import-samples _site/import-samples
@@ -747,14 +749,17 @@ runs:
         root = Path('_site')
         if not (root / 'nebenkostenabrechnung/index.html').exists():
             raise SystemExit('Missing Nebenkostenabrechnung route')
-        tag = '<script defer src="/nebenkostenabrechnung.js"></script>'
+        tags = ('<script defer src="/one-tap-select.js"></script>',
+                '<script defer src="/nebenkostenabrechnung.js"></script>')
         for page in root.rglob('*.html'):
             html = page.read_text(encoding='utf-8')
-            if 'calculator-navigation.js' not in html or tag in html:
+            if 'calculator-navigation.js' not in html:
                 continue
             if '</head>' not in html:
                 raise SystemExit(f'Missing head in {page}')
-            page.write_text(html.replace('</head>', tag + '</head>', 1), encoding='utf-8')
+            missing = ''.join(tag for tag in tags if tag not in html)
+            if missing:
+                page.write_text(html.replace('</head>', missing + '</head>', 1), encoding='utf-8')
         print('Settlement workflow loaded with shared calculator navigation')
         PY
         python scripts/build_pwa.py _site
