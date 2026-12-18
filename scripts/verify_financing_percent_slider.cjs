@@ -38,7 +38,9 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
      const option=await state.evaluate(el=>[...el.options].find(o=>!o.disabled&&o.value&&o.value!==el.value)?.value);
      const label=await state.evaluate((el,value)=>[...el.options].find(o=>o.value===value)?.label,option);
      assert(label,'A second federal state must be available');
+     assert.equal(await page.evaluate(()=>Boolean(window.NICDropdowns&&window.NICOneTapSelect)),true);
      await state.tap();
+     assert.equal(await page.locator('.nic-shared-dropdown').count(),0,'The two dropdown handlers must not open competing lists');
      const menu=page.locator('nic-one-tap-options');
      await menu.getByRole('option',{name:label,exact:true}).tap();
      assert.equal(await menu.count(),0,'Rental calculator must close after one tap');

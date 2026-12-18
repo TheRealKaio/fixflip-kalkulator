@@ -21,7 +21,7 @@
  `;
  function target(event){
   const node=event.composedPath().find(part=>part instanceof HTMLSelectElement);
-  if(!node||node.multiple||node.size>1||node.matches(':disabled,[aria-hidden="true"],[data-native-select]')||
+  if(!node||node.multiple||node.size>1||node.matches(':disabled,[aria-hidden="true"],[data-native-select],[data-native-dropdown]')||
    !node.options.length||!node.getClientRects().length)return null;
   return node;
  }
@@ -154,6 +154,7 @@
   },true);
  }
  window.NICOneTapSelect={bind};
+ window.NICDropdowns?.close();
  bind(document);
  window.addEventListener('resize',position);
  window.visualViewport?.addEventListener('resize',position);

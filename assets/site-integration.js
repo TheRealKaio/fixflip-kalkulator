@@ -354,6 +354,9 @@ function close(restore=false){
  if(restore&&select.isConnected&&!select.disabled)select.focus({preventScroll:true});
 }
 function target(event){
+ // The iOS touch handler shares these controls but cancels the later touch
+ // default. Only one picker may own the event, even when both assets load.
+ if(window.NICOneTapSelect)return null;
  const select=event.composedPath().find(node=>node instanceof HTMLSelectElement);
  return select&&!select.multiple&&select.size<=1&&!select.matches(':disabled,[hidden],[data-native-dropdown]')?select:null;
 }
