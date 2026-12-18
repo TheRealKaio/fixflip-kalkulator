@@ -11835,7 +11835,7 @@ ${form.elements.fromName.value}`;
       #contactEntryBody[hidden],#objectEntryBody[hidden],#unitEntryBody[hidden],#objectOverview[hidden]{display:none!important}
       .object-entry-grid.entry-open{grid-template-columns:minmax(0,1fr)}
       .object-entry-grid.entry-open #objectDetailPanel{grid-column:1/-1}
-      #contactDetailPanel,#contactDetailPanel,#objectDetailPanel,#unitEntryCard{background:var(--nic-settlement-surface)}
+      #contactDetailPanel,#objectDetailPanel,#unitEntryCard{background:var(--nic-settlement-surface)}
       .entry-heading h3{margin:0}
       #kontakte > .grid, .object-entry-grid, #einheiten > .grid{align-items:start}
       #contactDetailPanel, #objectDetailPanel, #unitEntryCard{align-self:start}
