@@ -1243,7 +1243,7 @@ Mit freundlichen Grüßen
       return billingMasterError(contactMasterForms.get(id).inputs.get(2).id,'Bitte die Kontaktangaben übernehmen.');
      }
      const pendingTenancy=activeWizardStep===1 && !billingTimeline()?.some(segment=>segment.lease) &&
-      byId('tenantContact').value!=='' && Boolean(masterDateDisplay.get('tenantFrom').value || masterDateDisplay.get('tenantTo').value);
+      byId('tenantContact').value!=='' && (Boolean(masterDateDisplay.get('tenantFrom').value || masterDateDisplay.get('tenantTo').value) || confirmedVacancy!==vacancyKey());
      if(destination>=2 && (needsMasterData||pendingTenancy) && !saveBillingMasterData(pendingTenancy)){
       if(!pendingTenancy)showBillingMasterError();
       return false;
@@ -6812,7 +6812,7 @@ ${form.elements.fromName.value}`;
      byId('billingUnit').value = unit.id;
      const lease=billingTimeline()?.find(segment=>segment.lease)?.lease;
      if(lease) byId('tenantContact').value=String(lease.tenantId);
-     if(!lease && previousUnit?.id!==unit.id) clearBillingLeaseFields();
+     if(!lease && previousUnit?.id && previousUnit.id!==unit.id) clearBillingLeaseFields();
      renderBillingContacts();refreshPositionAllocations();
     });
     byId('reviewUnit').addEventListener('change',()=>{
@@ -6851,10 +6851,14 @@ ${form.elements.fromName.value}`;
      byId('tenantContact').disabled = !!timeline?.some(item=>item.lease);
 
      if (timeline !== null && ((segment?.lease.id || '') !== byId('tenantFrom').dataset.leaseId || byId('tenantFrom').dataset.leaseUnit !== billingUnitRecord()?.id)) {
-      if (segment) byId('tenantContact').value = String(segment.lease.tenantId);
-      byId('tenantFrom').value = segment?.lease.start || '';
-      byId('tenantTo').value = segment?.lease.end || '';
-      for(const id of ['tenantFrom','tenantTo'])masterDateDisplay.get(id).setCustomValidity('');
+      if (segment) {
+       byId('tenantContact').value = String(segment.lease.tenantId);
+       byId('tenantFrom').value = segment.lease.start || '';
+       byId('tenantTo').value = segment.lease.end || '';
+       for(const id of ['tenantFrom','tenantTo'])masterDateDisplay.get(id).setCustomValidity('');
+      } else if(byId('tenantFrom').dataset.leaseId || byId('tenantContact').value==='') {
+       clearBillingLeaseFields();
+      }
       byId('tenantFrom').dataset.leaseId = segment?.lease.id || '';
       byId('tenantFrom').dataset.leaseUnit = billingUnitRecord()?.id || '';
      }
@@ -7658,8 +7662,8 @@ ${form.elements.fromName.value}`;
       const existing=savedLeases.find(lease=>lease.id===leaseId&&lease.unitId===unit.id&&lease.tenantId===tenant);
       const hasLeases=savedLeases.some(lease=>lease.unitId===unit.id);
       if(tenant!=='' && !masterDateDisplay.get('tenantTo').checkValidity())return billingMasterError('tenantTo','Bitte ein gültiges Mietende als TT.MM.JJJJ eingeben oder das Feld leer lassen.');
-      if(tenant!=='' && (start || end || !hasLeases)){
-       if(!Number.isFinite(dateDay(start)))return billingMasterError('tenantFrom','Bitte einen gültigen Mietbeginn eingeben.');
+      if(tenant!=='' && (start || end || !hasLeases || !billingTimeline()?.some(segment=>segment.lease))){
+       if(!Number.isFinite(dateDay(start)))return billingMasterError('tenantFrom','Bitte einen gültigen Mietbeginn für das Mietverhältnis eingeben.');
        if(end && (!Number.isFinite(dateDay(end)) || end<start))return billingMasterError('tenantTo','Mietende muss am oder nach dem Mietbeginn liegen.');
        const contactTerms=contacts[Number(tenant)]?.[contactFields.length]?.periods||[];
        const periods=existing?.periods||contactTerms.filter(period=>period.validFrom>=start&&(!end||period.validFrom<=end));
@@ -12204,8 +12208,8 @@ ${form.elements.fromName.value}`;
       select.review-input{padding-inline-end:30px}
       .wizard-panel .step-heading{flex-wrap:wrap}
       .step-heading-actions{justify-content:flex-end;flex-wrap:wrap;min-width:0;max-width:100%;margin-inline-start:auto}
-      .step-heading-actions .back-step{border:0;background:transparent;box-shadow:none}
-      :is(.step-heading-actions .back-step,.settlement-exit-button,.add-rent-period):is(:hover,:active){background:transparent;border-color:transparent;box-shadow:none;filter:none;transform:none;text-decoration:none}
+      #abrechnung button[data-prev].back-step{border:0;background:transparent;box-shadow:none}
+      :is(#abrechnung button[data-prev].back-step,.settlement-exit-button,.add-rent-period):is(:hover,:active,:focus-visible){background:transparent;border-color:transparent;box-shadow:none;filter:none;transform:none;text-decoration:none}
       .btn.settlement-highlight{background:#f6c944;border-color:#e1b52b;color:#302600}
       .btn.settlement-highlight:enabled:hover{background:#edbd2f;filter:none}
       .import-assignment-dialog{width:min(760px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--nic-border);border-radius:12px;background:white;color:var(--nic-ink);padding:20px}
@@ -12357,7 +12361,7 @@ ${form.elements.fromName.value}`;
       .import-assignment-dialog [role=status]{color:var(--nic-red)}
 
 
-      .step-heading-actions .back-step:focus-visible{outline:2px solid var(--nic-green);outline-offset:2px}
+      #abrechnung button[data-prev].back-step:focus-visible{outline:2px solid var(--nic-green);outline-offset:2px}
       .wizard-panel .step-heading button[data-next],.wizard-panel .step-heading #showPreview{
         box-sizing:border-box;width:var(--nic-next-width);min-width:0;max-width:100%;flex:0 0 auto;
         min-height:44px;margin-inline-start:auto;align-self:flex-end;white-space:normal;
