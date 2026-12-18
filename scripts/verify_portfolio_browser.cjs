@@ -73,6 +73,13 @@ async function fixture(browser,options={},settings=null){
   await page.locator('#portfolioGrouping').selectOption('units');
   await stats.getByText('Musterweg · Wohnung 1',{exact:true}).click();
   assert.equal(await stats.locator('details[open]').count(),1);
+  const openRow=stats.locator('details[open]');
+  assert.deepEqual(await openRow.getByRole('heading',{level:3}).allTextContents(),['Vermietung','Abrechnung','Finanzierung','Ergebnis']);
+  assert.equal(await openRow.locator('details').count(),0,'groups are not nested accordions');
+  assert.match(await openRow.locator('.portfolio-detail-highlight').innerText(),/Überschuss nach Finanzierung/);
+  const alignment=await openRow.locator('.portfolio-detail-highlight dd').evaluate(node=>getComputedStyle(node).textAlign);
+  assert.match(alignment,/^(end|right)$/);
+
   assert.equal(await stats.locator('details[open]').getByText('Ganzjährig',{exact:true}).count(),1);
   assert.match(await stats.locator('details[open]').textContent(),/Tilgung.*50,00/);
   await page.setViewportSize({width:820,height:1180});

@@ -194,6 +194,12 @@ const database=new Map([[1,initial(true)],[2,initial()]]);
   await estimateRow.locator('summary').click();
   assert.match(await estimateRow.innerText(),/Restschuld \(geschätzt\).*126\.680,00/s);
   assert.equal(await estimateRow.getByText('Restschuld (geschätzt)',{exact:true}).count(),1);
+  assert.deepEqual(await estimateRow.getByRole('heading',{level:3}).allTextContents(),['Vermietung','Abrechnung','Finanzierung','Ergebnis']);
+  assert.equal(await estimateRow.getByText('Restschuld (geschätzt)',{exact:true})
+   .locator('xpath=ancestor::section[1]/h3').innerText(),'Finanzierung');
+  assert.equal(await estimateRow.locator('details').count(),0);
+  assert(await estimateRow.evaluate(el=>el.scrollWidth<=el.clientWidth),'grouped phone details must not overflow');
+
   assert.doesNotMatch(await estimateRow.innerText(),/· Objektfinanzierung/);
   assert.match(await estimateRow.innerText(),/Einnahmen gesamt/);
   assert.doesNotMatch(await estimateRow.innerText(),/\(Soll|\(Ø\)/);

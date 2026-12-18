@@ -957,15 +957,22 @@ Mit freundlichen Grüßen
      ['coldRent','Kaltmieteinnahmen'],['rate','Finanzierungsraten'],
      ['afterFinancing','Rechnerischer Überschuss nach Finanzierung'],['rentPerSqm','Ø monatliche Kaltmiete je m²']
     ];
-    const portfolioDetails=[
-     ['area','Wohnfläche'],['occupancy','Vermietungsstatus'],['coldRent','Kaltmieteinnahmen'],
-     ['operatingAdvance','Betriebskostenvorauszahlungen'],['heatingAdvance','Heizkostenvorauszahlungen'],
-     ['allocatable','Umlagebare Kosten'],['nonAllocatable','Nicht umlagebare Kosten'],
-     ['income','Einnahmen gesamt'],
-     ['expenses','Ausgaben gesamt (ohne Finanzierung)'],['rate','Finanzierungsraten'],['interest','Zinsen'],
-     ['principal','Tilgung'],['depreciation','AfA'],['rentPerSqm','Ø monatliche Kaltmiete je m²'],
-     ['beforeFinancing','Überschuss vor Finanzierung'],['afterFinancing','Rechnerischer Überschuss nach Finanzierung'],
-     ['beforePrincipalAndDepreciation','Ergebnis vor Tilgung und AfA'],['taxable','Steuerliches Ergebnis (vereinfacht)']
+    const portfolioDetailGroups=[
+     ['Vermietung',[
+      ['area','Wohnfläche'],['occupancy','Vermietungsstatus'],['coldRent','Kaltmieteinnahmen'],
+      ['operatingAdvance','Betriebskostenvorauszahlungen'],['heatingAdvance','Heizkostenvorauszahlungen'],
+      ['rentPerSqm','Ø monatliche Kaltmiete je m²'],['income','Einnahmen gesamt']
+     ]],
+     ['Abrechnung',[
+      ['allocatable','Umlagebare Kosten'],['nonAllocatable','Nicht umlagebare Kosten'],['expenses','Ausgaben gesamt']
+     ]],
+     ['Finanzierung',[
+      ['rate','Finanzierungsraten'],['interest','Zinsen'],['principal','Tilgung'],['depreciation','AfA']
+     ]],
+     ['Ergebnis',[
+      ['beforeFinancing','Überschuss vor Finanzierung'],['beforePrincipalAndDepreciation','Ergebnis vor Tilgung und AfA'],
+      ['taxable','Steuerliches Ergebnis (vereinfacht)'],['afterFinancing','Rechnerischer Überschuss nach Finanzierung']
+     ]]
     ];
     function portfolioValue(key,row,monthly){
      const value=monthly&&row?.monthly&&Object.hasOwn(row.monthly,key)?row.monthly[key]:row?.[key];
@@ -1062,28 +1069,33 @@ Mit freundlichen Grüßen
        const date=value=>String(value).split('-').reverse().join('.');
        entry.append(makeImportEl('p','Ausgewertete Zeiträume: '+row.periods.map(({from,to})=>date(from)+' bis '+date(to)).join(' · '),'mini'));
       }
-      const list=makeImportEl('dl',undefined,'portfolio-detail-list');
-      for(const [key,label] of portfolioDetails){
-       if(key==='taxable'&&row[key]==null)continue;
-       const item=makeImportEl('div');
-       const value=makeImportEl('dd',portfolioValue(key,row,monthly)),coverage=portfolioCoverage(row,key);
-       if(coverage)value.append(makeImportEl('div',coverage,'mini'));
-       item.append(makeImportEl('dt',label),value);
-       list.append(item);
-      }
-      if(row.loanEstimates?.length){
-       for(const loan of row.loanEstimates){
+      for(const [heading,metrics] of portfolioDetailGroups){
+       const section=makeImportEl('section',undefined,'portfolio-detail-group');
+       const list=makeImportEl('dl',undefined,'portfolio-detail-list');
+       section.append(makeImportEl('h3',heading,'portfolio-detail-heading'),list);
+       for(const [key,label] of metrics){
+        if(key==='taxable'&&row[key]==null)continue;
         const item=makeImportEl('div');
-        const title='Restschuld (geschätzt)'+(loan.label?' · '+loan.label:'');
-        const date=loan.asOf.split('-').reverse().join('.');
-        const value=makeImportEl('dd',portfolioCurrency.format(loan.cents/100));
-        value.append(makeImportEl('div',(loan.termLimited?'Zum Laufzeitende am ':'Zum ')+date,'mini'));
-        item.append(makeImportEl('dt',title),value);list.append(item);
+        if(key==='afterFinancing')item.className='portfolio-detail-highlight';
+        const value=makeImportEl('dd',portfolioValue(key,row,monthly)),coverage=portfolioCoverage(row,key);
+        if(coverage)value.append(makeImportEl('div',coverage,'mini'));
+        item.append(makeImportEl('dt',label),value);
+        list.append(item);
        }
+       if(heading==='Finanzierung'&&row.loanEstimates?.length){
+        for(const loan of row.loanEstimates){
+         const item=makeImportEl('div');
+         const title='Restschuld (geschätzt)'+(loan.label?' · '+loan.label:'');
+         const date=loan.asOf.split('-').reverse().join('.');
+         const value=makeImportEl('dd',portfolioCurrency.format(loan.cents/100));
+         value.append(makeImportEl('div',(loan.termLimited?'Zum Laufzeitende am ':'Zum ')+date,'mini'));
+         item.append(makeImportEl('dt',title),value);list.append(item);
+        }
+        section.append(makeImportEl('p','Rechnerische Schätzung mit gleichbleibendem Tilgungsanteil. Keine Sondertilgungen oder Anschlussfinanzierung; kein Bankstand.','mini'));
+       }
+       if(heading==='Ergebnis'&&row.taxable!=null)section.append(makeImportEl('p','Vereinfachte Betrachtung, keine Steuerberechnung.','mini'));
+       entry.append(section);
       }
-      entry.append(list);
-      if(row.loanEstimates?.length)entry.append(makeImportEl('p','Rechnerische Schätzung mit gleichbleibendem Tilgungsanteil. Keine Sondertilgungen oder Anschlussfinanzierung; kein Bankstand.','mini'));
-      if(row.taxable!=null)entry.append(makeImportEl('p','Vereinfachte Betrachtung, keine Steuerberechnung.','mini'));
       if(row.issues?.length){
        const notes=makeImportEl('ul',undefined,'mini portfolio-issues');
        for(const issue of new Set(row.issues))notes.append(makeImportEl('li',issue));
@@ -13694,7 +13706,11 @@ ${form.elements.fromName.value}`;
 
       #statistik .portfolio-record{border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);padding:0 12px;margin-block:8px}
       #statistik .portfolio-record > summary{cursor:pointer;min-height:44px;padding-block:10px;font-weight:700;overflow-wrap:anywhere}
-      #statistik .portfolio-detail-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:6px 16px}
+      #statistik .portfolio-detail-group{margin-block:12px 16px;min-width:0}
+      #statistik .portfolio-detail-heading{margin:0 0 4px;font-size:var(--nic-subtext-font-size,14px);line-height:1.35;font-weight:700}
+      #statistik .portfolio-detail-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:6px 16px;margin:0}
+      #statistik .portfolio-detail-list > .portfolio-detail-highlight{grid-column:1/-1;background:var(--nic-settlement-surface);border:0;border-radius:var(--nic-radius,12px);padding:6px 8px;font-weight:700}
+
       #statistik .portfolio-detail-list > div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;border-block-end:1px solid var(--nic-border);padding-block:3px}
       #statistik .portfolio-detail-list dd{margin:0;text-align:end;max-width:38vw;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
       #statistik .portfolio-issues{padding-inline-start:20px}
