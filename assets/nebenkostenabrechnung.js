@@ -815,6 +815,11 @@ Mit freundlichen Grüßen
     pageMenu.setActive(pageButtons.find(button => button.classList.contains('active')).dataset.page);
     for (const button of pageButtons) {
      renderSettlementMenuLabel(button, button.dataset.page, button.textContent, settlementPageIcons);
+     const shortLabel = {abrechnung:'Abrechnung',abrechnungen:'Prüfen'}[button.dataset.page];
+     if(shortLabel){
+      const label=button.querySelector('.settlement-menu-label');
+      if(label){const short=document.createElement('span');short.className='settlement-phone-label';short.textContent=shortLabel;label.after(short);}
+     }
      button.addEventListener('click', () => {
       const id = button.dataset.page;
       if(!permitSettlement(settlementPageRule[id]||'module'))return;
@@ -10484,6 +10489,9 @@ ${form.elements.fromName.value}`;
     }
     const workspace = document.createElement('section');
     workspace.dataset.settlement = '';
+    // Phone-only presentation; tablets and desktop retain their existing navigation.
+    const phone = /iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent) || navigator.userAgentData?.mobile === true;
+    if (phone) workspace.dataset.settlementPhone = '';
     workspace.lang='de';
     workspace.setAttribute('aria-label', 'Nebenkostenabrechnung');
     const root = workspace.attachShadow({mode: 'open'});
@@ -13038,6 +13046,36 @@ ${form.elements.fromName.value}`;
        @media(max-width:480px){:is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) h3{grid-column:1/-1;grid-row:1} :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) .muted{grid-row:2} :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) > .editor-preparation-actions{grid-row:3;grid-column:1/3;justify-self:end} :is(#objectDetailPanel,#unitEntryCard) > :is(.split,.entry-heading):has(.editor-preparation-actions:not([hidden])) > .entry-toggle{grid-row:3;grid-column:3}}
        .unit-building-group > .table,.unit-building-group > .table tbody,.unit-building-group > .table tbody tr,
        .unit-building-group > .table tbody td{display:block;width:100%}
+      }
+    `;
+
+    // Only the existing five area buttons change presentation; no duplicate routing.
+    style.textContent += `
+      .settlement-phone-label{display:none}
+      @media screen {
+        :host([data-settlement-phone]) .shell{padding-bottom:calc(76px + env(safe-area-inset-bottom, 0px))}
+        :host([data-settlement-phone]) .shell > .settlement-page-menu{display:none!important}
+        :host([data-settlement-phone]) .shell > .tabs{
+          position:fixed;inset:auto 0 0;z-index:30;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
+          gap:2px;width:100%;margin:0;padding:5px max(5px,env(safe-area-inset-right,0px)) calc(5px + env(safe-area-inset-bottom,0px)) max(5px,env(safe-area-inset-left,0px));
+          box-sizing:border-box;border:0;border-top:1px solid var(--nic-border);border-radius:0;background:#fff;
+          box-shadow:0 -3px 14px rgba(23,32,51,.10);
+        }
+        :host([data-settlement-phone]) .shell > .tabs > .tab{
+          display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;
+          width:100%;min-width:0;min-height:56px;padding:5px 0;margin:0;border:0;border-radius:8px;
+          color:var(--nic-ink);font-size:clamp(10px,3vw,13px);line-height:1.2;white-space:nowrap;
+        }
+        :host([data-settlement-phone]) .shell > .tabs > .tab.active{background:var(--nic-settlement-surface);color:var(--nic-green)}
+        :host([data-settlement-phone]) .tabs .settlement-menu-icon{width:24px;height:24px;flex:0 0 24px}
+        :host([data-settlement-phone]) .tabs .settlement-menu-label{white-space:nowrap;overflow-wrap:normal;hyphens:none}
+        :host([data-settlement-phone]) .tabs .tab:has(.settlement-phone-label) .settlement-menu-label{display:none}
+        :host([data-settlement-phone]) .tabs .settlement-phone-label{display:inline;white-space:nowrap}
+      }
+      @media screen and (orientation:landscape) {
+        :host([data-settlement-phone]) .shell{padding-bottom:calc(60px + env(safe-area-inset-bottom,0px))}
+        :host([data-settlement-phone]) .shell > .tabs > .tab{flex-direction:row;gap:5px;min-height:44px;font-size:13px}
+        :host([data-settlement-phone]) .tabs .settlement-menu-icon{width:20px;height:20px;flex-basis:20px}
       }
     `;
 

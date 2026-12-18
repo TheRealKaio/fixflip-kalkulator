@@ -847,3 +847,11 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - Lösch- und technische Symbole haben mindestens 44 × 44 px Bedienfläche und
   22 × 22 px Symbolgröße. Die technischen Symbole stehen im Kopf, der
   Papierkorb bleibt unten.
+
+## Smartphone-Fußnavigation der Mieterabrechnung
+
+- Nur auf Smartphones im Hoch- und Querformat ersetzt die fest am unteren Bildschirmrand positionierte bestehende Hauptnavigation das obere Bereichs-Dropdown. Die fünf ursprünglichen Buttons, Symbole, Zugangsregeln und Aktionen bleiben erhalten. Beschriftungen: Kontakte, Objekte, Einheiten, Abrechnung, Prüfen; jeweils einzeilig, im Hochformat unter dem Symbol und im Querformat daneben. Aktiver Bereich hellblau. Sicherheitsabstände und zusätzlicher Inhaltsabstand verhindern Überlagerungen. Desktop und Tablet behalten ihre bisherige Darstellung; Einstellungen, Belegschritte, Berechnungen und Speicherung bleiben unverändert.
+
+## Mobile App-Installation (PWA)
+
+- Öffentliche Seiten erhalten ein gemeinsames Standalone-Manifest mit dem freigegebenen Markenlogo, frei drehbarer Ansicht und relativen Start-/Scope-Pfaden. Installationshilfe nur auf Smartphones außerhalb der Arbeitsmaske, nicht im installierten Modus. Bestehende Online-Speicherung, Authentifizierung und Service-Worker-Strategie unverändert; keine neuen Offline-Kopien fachlicher Daten. GitHub Pages bleibt eine isolierte Vorschau ohne dauerhaften Service Worker. Build prüft Manifest und Icon-Abmessungen; reale iOS-/Android-Installation vor Live-Freigabe testen.
