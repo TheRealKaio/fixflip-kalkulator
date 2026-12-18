@@ -13526,6 +13526,12 @@ ${form.elements.fromName.value}`;
         :host([data-settlement-phone]) .tabs .settlement-phone-label{display:inline;white-space:nowrap}
         :host([data-settlement-phone]) .tabs:has(> .portfolio-tab:not([hidden])){grid-template-columns:repeat(6,minmax(0,1fr))}
       }
+      @media screen and (orientation:portrait) and (max-width:360px) {
+        /* Reserve room for the longest label across system fonts. */
+        :host([data-settlement-phone]) .shell > .tabs{
+          grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.22fr) minmax(0,1fr);
+        }
+      }
       @media screen and (orientation:landscape) {
         :host([data-settlement-phone]) .shell{padding-bottom:calc(60px + env(safe-area-inset-bottom,0px))}
         :host([data-settlement-phone]) .shell > .tabs > .tab{flex-direction:row;gap:5px;min-height:44px;font-size:13px}

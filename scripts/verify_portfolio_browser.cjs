@@ -83,8 +83,17 @@ async function fixture(browser,options={},settings=null){
   assert.equal(await foot.locator('> button:visible').count(),5);
   await mobile.setViewportSize({width:320,height:680});
   assert.equal(await mobileStats.isVisible(),true);
-  const fitting=await foot.evaluate(nav=>[...nav.children].every(button=>button.scrollWidth<=button.clientWidth+1));
-  assert.equal(fitting,true);
+  await mobileTab.waitFor();
+  assert.equal(await foot.locator('> button:visible').count(),5);
+  // Exercise different system font metrics too, without changing production font sizes.
+  await foot.evaluate(nav=>{
+   for(const label of nav.querySelectorAll('.settlement-menu-label,.settlement-phone-label'))
+    label.style.letterSpacing='.35px';
+  });
+  const overflowing=await foot.evaluate(nav=>[...nav.children]
+   .filter(button=>button.scrollWidth>button.clientWidth+1)
+   .map(button=>[button.dataset.page,button.scrollWidth,button.clientWidth]));
+  assert.deepEqual(overflowing,[],'Fußnavigation muss im 320-px-Hochformat ohne Textüberlauf passen');
   assert.deepEqual(phone.errors,[]);
   await mobile.close();
 
