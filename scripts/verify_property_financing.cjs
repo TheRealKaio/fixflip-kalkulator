@@ -64,7 +64,7 @@ const database=new Map([[1,initial(true)],[2,initial()]]);
   await field('Davon Zinsen').fill('234,56');
   await field('Jährliche Abschreibung (AfA)').fill('1200');
   assert.equal(await field('Finanzierte Summe').inputValue(),'150.000,00');
-  assert.equal(await field('Davon Tilgung – automatisch berechnet').inputValue(),'1.000,00');
+  assert.equal(await field('Davon Tilgung').inputValue(),'1.000,00');
   const bin=dlg.getByRole('button',{name:'Finanzierungsdaten löschen',exact:true});
   assert.equal(await bin.locator('svg').count(),1);
   const binBox=await bin.boundingBox(),saveBox=await dlg.getByRole('button',{name:'Speichern',exact:true}).boundingBox();

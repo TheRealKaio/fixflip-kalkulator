@@ -6997,7 +6997,7 @@ ${form.elements.fromName.value}`;
      debt.append(el('p','muted','Die ursprüngliche Summe ist die Grundlage für die Restschuld-Schätzung.'));
      amount(debt,'Monatliche Kreditrate','monthlyRateCents');
      amount(debt,'Davon Zinsen','monthlyInterestCents');
-     const amortization=amount(debt,'Davon Tilgung – automatisch berechnet');amortization.readOnly=true;
+     const amortization=amount(debt,'Davon Tilgung');amortization.readOnly=true;
      amount(form,'Jährliche Abschreibung (AfA)','annualDepreciationCents');
      const summary=el('dl','property-financing-summary');summary.setAttribute('aria-live','polite');form.append(summary);
      const projection=el('details','billing-group property-financing-projection');
