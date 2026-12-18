@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const test=require('node:test');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const {build}=require('../assets/immo-profitability.js');
+const {build,estimateLoan}=require('../assets/immo-profitability.js');
 const annual={periodStart:'2025-01-01',periodEnd:'2025-12-31'};
 const financing=(monthlyRateCents,monthlyInterestCents,annualDepreciationCents=0)=>
  ({status:'financed',monthlyRateCents,monthlyInterestCents,annualDepreciationCents});
@@ -196,4 +196,17 @@ test('selection sums only available totals, identifies partial coverage, and res
  assert.equal(explicit.totals.income,343000);
  assert.deepEqual(explicit.totals.coverage.income,{known:0,total:1});
  assert.deepEqual(explicit.totals.coverage.expenses,{known:0,total:1});
+});
+
+test('restschuld estimates use report year, start month and term without assuming payoff at maturity',()=>{
+ const loan={status:'financed',startYear:2025,startMonth:7,termMonths:18,principalCents:14000000,
+  monthlyRateCents:72000,monthlyInterestCents:35000};
+ assert.equal(estimateLoan(loan,2024),null);
+ assert.deepEqual(estimateLoan(loan,2025),{cents:13778000,asOf:'2025-12-31',termLimited:false});
+ assert.deepEqual(estimateLoan(loan,2026),{cents:13334000,asOf:'2026-12-31',termLimited:false});
+ assert.deepEqual(estimateLoan(loan,2027),{cents:13334000,asOf:'2026-12-31',termLimited:true});
+ assert.equal(estimateLoan({...loan,startMonth:null,termMonths:null,principalCents:40000},2025).cents,0);
+ assert.equal(estimateLoan({...loan,status:'unfinanced'},2025),null);
+ assert.equal(estimateLoan({...loan,monthlyInterestCents:null},2025),null);
+ assert.equal(estimateLoan({...loan,termMonths:0},2025),null);
 });

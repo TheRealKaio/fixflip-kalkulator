@@ -247,10 +247,10 @@
   const demoSettlementData=financingDemo?createFinancingDemoData():null;
   function createFinancingDemoData(){
    const year=new Date().getFullYear()-1;
-   const cash=(status,principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents,startYear=null)=>
-    ({status,startYear,principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents});
+   const cash=(status,principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents,startYear=null,termMonths=null)=>
+    ({status,startYear,termMonths,principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents});
    const objects=[
-    {id:'demo-a',fields:{propertyName:'Demo · Lindenhof',propertyUnits:'1',propertyArea:'60'},financingProfile:cash('financed',14000000,72000,35000,250000,year-2)},
+    {id:'demo-a',fields:{propertyName:'Demo · Lindenhof',propertyUnits:'1',propertyArea:'60'},financingProfile:cash('financed',14000000,72000,35000,250000,year-2,360)},
     {id:'demo-b',fields:{propertyName:'Demo · Parkblick',propertyUnits:'1',propertyArea:'80'}}
    ];
    const units=[
@@ -802,7 +802,9 @@ Mit freundlichen Grüßen
   }
   function validPropertyFinancingProfile(entry){
    if(!entry||!['financed','unfinanced'].includes(entry.status)||
-    entry.startYear!=null&&(!Number.isInteger(entry.startYear)||entry.startYear<1000||entry.startYear>9999))return false;
+    entry.startYear!=null&&(!Number.isInteger(entry.startYear)||entry.startYear<1000||entry.startYear>9999)||
+    entry.startMonth!=null&&(!Number.isInteger(entry.startMonth)||entry.startMonth<1||entry.startMonth>12||entry.startYear==null||entry.status!=='financed')||
+    entry.termMonths!=null&&(!Number.isInteger(entry.termMonths)||entry.termMonths<1||entry.termMonths>1200||entry.status!=='financed'))return false;
    const {principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents}=entry;
    if(![principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents].every(cents=>cents===null||
     Number.isSafeInteger(cents)&&cents>=0&&cents<=propertyFinancingCentsMax))return false;
@@ -814,17 +816,6 @@ Mit freundlichen Grüßen
    if(Object.hasOwn(entity,'financingProfile'))return entity.financingProfile;
    const year=Object.keys(entity.financing||{}).filter(key=>/^[1-9]\d{3}$/.test(key)&&validPropertyFinancing(entity.financing[key])).sort().at(-1);
    return year?{...entity.financing[year],startYear:null}:null;
-  }
-  function projectPropertyFinancing(entry,year){
-   if(!validPropertyFinancingProfile(entry)||entry.status!=='financed'||!Number.isInteger(year)||
-    !Number.isInteger(entry.startYear)||year<entry.startYear||year>9999||
-    ![entry.principalCents,entry.monthlyRateCents,entry.monthlyInterestCents].every(Number.isInteger))return null;
-   const initial=entry.principalCents;
-   const annualPrincipal=(entry.monthlyRateCents-entry.monthlyInterestCents)*12;
-   const elapsed=year-entry.startYear;
-   const opening=annualPrincipal>0&&elapsed>=Math.ceil(initial/annualPrincipal)?0:initial-elapsed*annualPrincipal;
-   const principal=Math.min(opening,annualPrincipal);
-   return {opening,principal,closing:opening-principal};
   }
   // The global module rule always takes precedence over an individual feature.
   function settlementAccessDecision(settings, action, authenticated) {
@@ -1082,7 +1073,18 @@ Mit freundlichen Grüßen
        item.append(makeImportEl('dt',label),value);
        list.append(item);
       }
+      if(row.loanEstimates?.length){
+       for(const loan of row.loanEstimates){
+        const item=makeImportEl('div');
+        const title='Restschuld (geschätzt)'+(loan.label?' · '+loan.label:'');
+        const date=loan.asOf.split('-').reverse().join('.');
+        const value=makeImportEl('dd',portfolioCurrency.format(loan.cents/100));
+        value.append(makeImportEl('div',(loan.termLimited?'Zum Laufzeitende am ':'Zum ')+date,'mini'));
+        item.append(makeImportEl('dt',title),value);list.append(item);
+       }
+      }
       entry.append(list);
+      if(row.loanEstimates?.length)entry.append(makeImportEl('p','Rechnerische Schätzung mit gleichbleibendem Tilgungsanteil. Keine Sondertilgungen oder Anschlussfinanzierung; kein Bankstand.','mini'));
       if(row.taxable!=null)entry.append(makeImportEl('p','Vereinfachte Betrachtung, keine Steuerberechnung. Zuführungen zur Rücklage sind nicht als Aufwand abgezogen.','mini'));
       if(row.issues?.length){
        const notes=makeImportEl('ul',undefined,'mini portfolio-issues');
@@ -6971,10 +6973,6 @@ ${form.elements.fromName.value}`;
       caption.id='property-financing-label-'+(++controlIndex);input.setAttribute('aria-labelledby',caption.id);
       field.append(caption,input);parent.append(field);return input;
      };
-     const year=control(form,'Finanzierungsbeginn');
-     year.inputMode='numeric';year.maxLength=4;year.pattern='[1-9][0-9]{3}';year.placeholder='JJJJ';
-     const startNote=el('p','muted','Das Jahr ist optional. Es dient der Restschuld-Schätzung und schränkt die Statistik nicht ein.');
-     startNote.id='property-financing-start-note';year.setAttribute('aria-describedby',startNote.id);form.append(startNote);
      const status=control(form,'Finanzierungsstatus','select');
      status.add(new Option('Immobilie ist finanziert','financed'));
      status.add(new Option('Keine laufende Finanzierung','unfinanced'));
@@ -6982,6 +6980,16 @@ ${form.elements.fromName.value}`;
      const missing=el('p','muted','Es sind keine aktiven Finanzierungsangaben gespeichert.');form.append(missing);
      const legacy=el('p','muted','Die zuletzt hinterlegten Jahreswerte sind vorausgefüllt. Das tatsächliche Startjahr kannst du bei Bedarf ergänzen.');form.append(legacy);
      const debt=el('div','property-financing-debt');form.append(debt);
+     const year=control(debt,'Finanzierungsbeginn');
+     year.inputMode='numeric';year.maxLength=4;year.pattern='[1-9][0-9]{3}';year.placeholder='JJJJ';
+     const startMonth=control(debt,'Startmonat (optional)','select');
+     startMonth.add(new Option('Nicht angegeben (Januar)',''));
+     const monthName=new Intl.DateTimeFormat('de-DE',{month:'long',timeZone:'UTC'});
+     for(let month=1;month<=12;month++)startMonth.add(new Option(monthName.format(new Date(Date.UTC(2020,month-1,1))),String(month)));
+     const term=control(debt,'Laufzeit in Monaten');
+     term.inputMode='numeric';term.maxLength=4;term.pattern='[0-9]{1,4}';term.placeholder='Optional';
+     const startNote=el('p','muted','Beginn und Laufzeit dienen nur der Restschuld-Schätzung im Statistikbericht.');
+     startNote.id='property-financing-start-note';year.setAttribute('aria-describedby',startNote.id);term.setAttribute('aria-describedby',startNote.id);debt.append(startNote);
      const controls={};
      function amount(parent,label,key){
       const input=control(parent,label);
@@ -7000,18 +7008,9 @@ ${form.elements.fromName.value}`;
      const amortization=amount(debt,'Davon Tilgung');amortization.readOnly=true;
      amount(form,'Jährliche Abschreibung (AfA)','annualDepreciationCents');
      const summary=el('dl','property-financing-summary');summary.setAttribute('aria-live','polite');form.append(summary);
-     const projection=el('details','billing-group property-financing-projection');
-     projection.append(el('summary','','Restschuld fortschreiben (Schätzung)'));
-     const projectionBody=el('div','property-financing-projection-body');
-     projectionBody.append(el('p','muted','Rechnet ab Januar des Startjahres mit gleichbleibender Rate und gleichbleibendem Zinsanteil. Sondertilgungen und Änderungen sind nicht berücksichtigt. Das Ergebnis ist kein Bankstand.'));
-     const estimateYear=control(projectionBody,'Jahr der Schätzung');
-     estimateYear.inputMode='numeric';estimateYear.maxLength=4;
-     const estimated=el('dl','property-financing-summary');estimated.setAttribute('aria-live','polite');projectionBody.append(estimated);
-     const estimateHint=el('p','muted');projectionBody.append(estimateHint);
-     projection.append(projectionBody);form.append(projection);
-     let estimateYearEdited=false;
-     estimateYear.addEventListener('input',()=>{estimateYearEdited=true;refresh();});
      year.addEventListener('input',refresh);
+     startMonth.addEventListener('change',refresh);
+     term.addEventListener('input',refresh);
      const message=el('p','meter-status');message.setAttribute('role','status');form.append(message);
      const footer=el('div','foot-actions meter-editor-footer'),cancel=action('Abbrechen',()=>{if(!busy)dialog.close();}),save=el('button','btn primary meter-save','Speichern');save.type='submit';
      const remove=action('',()=>{
@@ -7024,6 +7023,8 @@ ${form.elements.fromName.value}`;
      function loadProfile(){
       const entry=currentPropertyFinancing(current());
       year.value=entry?.startYear??'';
+      startMonth.value=entry?.startMonth??'';
+      term.value=entry?.termMonths??'';
       status.value=entry?.status||'';
       for(const [key,input] of Object.entries(controls))input.value=Number.isInteger(entry?.[key])?format.format(entry[key]/100):'';
       refresh();
@@ -7040,7 +7041,13 @@ ${form.elements.fromName.value}`;
       missing.hidden=Boolean(existing);remove.hidden=!existing;
       legacy.hidden=!existing||Object.hasOwn(current(),'financingProfile');
       debt.hidden=!financed;
-      const entry={status:status.value,startYear:year.value===''?null:Number(year.value)};
+      year.disabled=startMonth.disabled=term.disabled=!financed;
+      year.setCustomValidity(financed&&startMonth.value&&!year.value?'Bitte auch das Startjahr eingeben.':'');
+      const invalidTerm=financed&&term.value&&(!/^[0-9]{1,4}$/.test(term.value)||Number(term.value)<1||Number(term.value)>1200);
+      term.setCustomValidity(invalidTerm?'Bitte eine Laufzeit von 1 bis 1.200 Monaten eingeben.':'');
+      const entry={status:status.value,startYear:financed&&year.value?Number(year.value):null};
+      if(financed&&startMonth.value)entry.startMonth=Number(startMonth.value);
+      if(financed&&term.value)entry.termMonths=Number(term.value);
       for(const [key,input] of Object.entries(controls)){
        input.disabled=!financed&&debtKeys.includes(key);
        entry[key]=input.disabled?null:parsePropertyFinancingMoney(input.value);
@@ -7064,22 +7071,6 @@ ${form.elements.fromName.value}`;
        line('Rechnerischer Tilgungssatz',pct(repayment));
       }
       line('Monatliche AfA',euro(Number.isInteger(afa)?afa/12:null));
-      projection.hidden=!financed;
-      estimateYear.disabled=!financed;
-      if(!estimateYearEdited)estimateYear.value=String(Math.max(new Date().getFullYear(),/^[1-9]\d{3}$/.test(year.value)?Number(year.value):0));
-      const projectionYear=Number(estimateYear.value);
-      const estimate=/^[1-9]\d{3}$/.test(estimateYear.value)?projectPropertyFinancing(entry,projectionYear):null;
-      estimated.replaceChildren();
-      estimateHint.hidden=Boolean(estimate);
-      estimateHint.textContent=entry.startYear!==null&&projectionYear>=1000&&projectionYear<entry.startYear
-       ?'Das Schätzjahr liegt vor dem Beginn der Finanzierung.'
-       :'Für die Schätzung braucht es Startjahr, finanzierte Summe, Kreditrate, Zinsen und ein gültiges Schätzjahr.';
-      if(estimate){
-       const estimateLine=(label,value)=>estimated.append(el('dt','',label),el('dd','',euro(value)));
-       estimateLine('Restschuld am 01.01.',estimate.opening);
-       estimateLine('Rechnerische Tilgung im Jahr',estimate.principal);
-       estimateLine('Geschätzte Restschuld am 31.12.',estimate.closing);
-      }
       return entry;
      }
      status.addEventListener('change',refresh);
@@ -8514,24 +8505,25 @@ ${form.elements.fromName.value}`;
      }
      return incoming;
     }
-    const financingProfileHeaders=financingHeaders.map((label,i)=>i===3?'Finanzierungsbeginn':label);
+    const legacyFinancingProfileHeaders=financingHeaders.map((label,i)=>i===3?'Finanzierungsbeginn':label);
+    const financingProfileHeaders=[...legacyFinancingProfileHeaders,'Startmonat','Laufzeit in Monaten'];
     const deletedFinancingProfileStatus='Gelöscht';
     function checkedWorkbookFinancingProfile(value){
      if(value===null)return null;
-     if(!validPropertyFinancingProfile(value)||Object.keys(value).some(k=>k!=='status'&&k!=='startYear'&&!financingAmountKeys.includes(k)))
+     if(!validPropertyFinancingProfile(value)||Object.keys(value).some(k=>!['status','startYear','startMonth','termMonths',...financingAmountKeys].includes(k)))
       throw Error('Ungültiges Finanzierungsprofil.');
-     return {status:value.status,startYear:value.startYear??null,...Object.fromEntries(financingAmountKeys.map(k=>[k,value[k]]))};
+     return {status:value.status,startYear:value.startYear??null,...Object.fromEntries([...financingAmountKeys,...['startMonth','termMonths'].filter(k=>value[k]!=null)].map(k=>[k,value[k]]))};
     }
     function financingProfileWorkbookTab(objects,units){
      const rows=[['Objekt',objects],['Einheit',units]].flatMap(([scope,items])=>items
       .filter(entity=>Object.hasOwn(entity,'financingProfile')).map(entity=>{
        const profile=checkedWorkbookFinancingProfile(entity.financingProfile);
        const key=[scope,entity.id,entity.fields?.propertyName??entity.name];
-       if(profile===null)return [...key,'',deletedFinancingProfileStatus,'','','','',''];
-       const {startYear,status,principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents}=profile;
+       if(profile===null)return [...key,'',deletedFinancingProfileStatus,'','','','','','',''];
+       const {startYear,startMonth,termMonths,status,principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents}=profile;
        const repayment=monthlyRateCents===null||monthlyInterestCents===null?null:monthlyRateCents-monthlyInterestCents;
        return [...key,startYear??'',financingStatuses[status],
-        ...[principalCents,monthlyRateCents,monthlyInterestCents,repayment,annualDepreciationCents].map(v=>v===null?'':v/100)];
+        ...[principalCents,monthlyRateCents,monthlyInterestCents,repayment,annualDepreciationCents].map(v=>v===null?'':v/100),startMonth??'',termMonths??''];
       }));
      return {name:'Finanzierungsprofil',headers:financingProfileHeaders,rows};
     }
@@ -8544,26 +8536,29 @@ ${form.elements.fromName.value}`;
       }
      }
      if(rows===undefined)return incoming;
-     if(!financingProfileHeaders.every((heading,i)=>rows[0]?.[i]===heading)||rows[0].slice(financingProfileHeaders.length).some(Boolean))
+     const headings=[financingProfileHeaders,legacyFinancingProfileHeaders].find(headers=>headers.every((heading,i)=>rows[0]?.[i]===heading)&&!rows[0].slice(headers.length).some(Boolean));
+     if(!headings)
       throw Error('Ungültige Kopfzeile im Blatt Finanzierungsprofil.');
      const seen=new Set();
      for(const [index,row] of rows.slice(1).entries()){
       if(!row.some(value=>String(value??'').trim()))continue;
       try{
-       const [scope,id,,year,statusLabel,principal,rate,interest,repayment,afa]=row;
+       const [scope,id,,year,statusLabel,principal,rate,interest,repayment,afa,month,term]=row;
        const key=JSON.stringify([scope,id]),entity=targets.get(key),startYear=year?Number(year):null;
-       if(!entity||seen.has(key)||(year&&!validFinancingYear(year))||row.slice(financingProfileHeaders.length).some(Boolean))
+       if(!entity||seen.has(key)||(year&&!validFinancingYear(year))||row.slice(headings.length).some(Boolean))
         throw Error('Zuordnung, Finanzierungsbeginn oder doppelte Zeile prüfen.');
+       if([month,term].some(value=>value!=null&&value!==''&&!/^\d+$/.test(String(value))))
+        throw Error('Startmonat und Laufzeit müssen ganze Zahlen sein.');
        const amounts=[principal,rate,interest,repayment,afa].map(financingExcelCents);
        if(statusLabel===deletedFinancingProfileStatus){
-        if(startYear!==null||amounts.some(v=>v!==null))throw Error('Gelöschte Profile dürfen keine Beträge oder Jahresangaben enthalten.');
+        if(startYear!==null||month||term||amounts.some(v=>v!==null))throw Error('Gelöschte Profile dürfen keine Beträge oder Jahresangaben enthalten.');
         entity.financingProfile=null;
        }else{
         const status=Object.keys(financingStatuses).find(k=>financingStatuses[k]===statusLabel);
         const [principalCents,monthlyRateCents,monthlyInterestCents,tilgung,annualDepreciationCents]=amounts;
         if(tilgung!==null&&(monthlyRateCents===null||monthlyInterestCents===null||tilgung!==monthlyRateCents-monthlyInterestCents))
          throw Error('Tilgung stimmt nicht mit Monatsrate und Zinsen überein.');
-        entity.financingProfile=checkedWorkbookFinancingProfile({status,startYear,principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents});
+        entity.financingProfile=checkedWorkbookFinancingProfile({status,startYear,...(month!==''&&month!=null?{startMonth:Number(month)}:{}),...(term!==''&&term!=null?{termMonths:Number(term)}:{}),principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents});
        }
        seen.add(key);
       }catch(error){throw Error('Finanzierungsprofil, Zeile '+(index+2)+': '+error.message);}
@@ -9355,7 +9350,7 @@ ${form.elements.fromName.value}`;
       if(['tenant','tenantId','objectLandlord','objectManager'].includes(change.path.at(-1)))return contactName(nextContacts[Number(value)])||String(value);
       if(change.path[0]==='financing'&&change.path.length===2||change.path[0]==='financingProfile'){
        const show=amount=>amount===null?'nicht angegeben':new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(amount/100);
-       return [financingStatuses[value.status],...(change.path[0]==='financingProfile'?['Finanzierungsbeginn: '+(value.startYear??'nicht angegeben')]:[]),'Kreditsumme: '+show(value.principalCents),'Monatliche Rate: '+show(value.monthlyRateCents),
+       return [financingStatuses[value.status],...(change.path[0]==='financingProfile'?['Finanzierungsbeginn: '+(value.startYear??'nicht angegeben')+(value.startMonth?' (Monat '+value.startMonth+')':''),'Laufzeit: '+(value.termMonths?value.termMonths+' Monate':'nicht angegeben')]:[]),'Kreditsumme: '+show(value.principalCents),'Monatliche Rate: '+show(value.monthlyRateCents),
         'Monatliche Zinsen: '+show(value.monthlyInterestCents),'Jährliche AfA: '+show(value.annualDepreciationCents)].join(' · ');
       }
       if(typeof value==='object')return JSON.stringify(value);
@@ -12896,9 +12891,8 @@ ${form.elements.fromName.value}`;
       .property-financing-amount span{position:absolute;inset-inline-end:.8rem;top:50%;transform:translateY(-50%);pointer-events:none}
       .property-financing-summary{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:6px 12px;margin:0}
       .property-financing-summary dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
-      .property-financing-projection-body{display:grid;gap:12px;padding:12px}
       .property-financing .property-financing-remove{margin-inline-end:auto;min-width:44px;min-height:44px}
-      .property-financing :is(.property-financing-remove,.property-financing-projection)[hidden]{display:none!important}
+      .property-financing .property-financing-remove[hidden]{display:none!important}
       .meter-reading-value{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:stretch;min-width:0;border:1px solid var(--nic-border);border-radius:8px;overflow:hidden}
       .meter-reading-value input{border:0!important;border-radius:0!important;text-align:right;font-variant-numeric:tabular-nums;padding-inline:5px!important}
       .meter-reading-unit{display:flex;align-items:center;justify-content:flex-end;max-width:10ch;overflow:hidden;padding:0 10px 0 3px;background:transparent;border:0;font-size:var(--nic-subtext-font-size,14px);white-space:nowrap;pointer-events:none}

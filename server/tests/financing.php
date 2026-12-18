@@ -34,6 +34,10 @@ $check(nic_property_financing_valid($profile,true),'Partial active finance profi
 $check(!nic_property_financing_valid($profile),'Profile used as a legacy record');
 $check(!nic_property_financing_valid(array_replace($profile,['startYear'=>'2019']),true),'Text start year accepted');
 $check(!nic_property_financing_valid(array_replace($profile,['monthlyRateCents'=>1]),true),'Interest above rate accepted');
+$check(nic_property_financing_valid(array_replace($profile,['startMonth'=>7,'termMonths'=>180]),true),'Month and term rejected');
+$check(!nic_property_financing_valid(array_replace($profile,['startMonth'=>13]),true),'Invalid start month accepted');
+$check(!nic_property_financing_valid(array_replace($profile,['termMonths'=>0]),true),'Invalid term accepted');
+$check(!nic_property_financing_valid(array_replace($profile,['termMonths'=>'180']),true),'Text term accepted');
 $model['objects'][0]['financingProfile']=$profile;
 $model['units'][0]['financingProfile']=null;
 $extracted=nic_settlement_financing_records($wrap($model));

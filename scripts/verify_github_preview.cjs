@@ -461,6 +461,9 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.match(await demoTiles.first().innerText(),/8\.315,00.*Rechnerischer Überschuss/s);
    assert.match(await demoTiles.nth(2).innerText(),/3\.980,00.*Laufende Kosten/s);
    assert.match(await demoTiles.last().innerText(),/12,\d{2}\s*%.*Leerstandsquote/s);
+   const lending=demoStats.locator('details[data-record-id="demo-a"]');
+   await lending.locator('summary').click();
+   assert.match(await lending.innerText(),/Restschuld \(geschätzt\).*126\.680,00/s);
    await settlement.getByRole('link',{name:'Demo verlassen',exact:true}).click();
    await page.waitForURL('**/nebenkostenabrechnung/');
    await manual.waitFor({state:'visible'});

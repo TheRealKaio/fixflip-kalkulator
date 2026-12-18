@@ -245,6 +245,23 @@
  const comparable=rows=>rows.length>0&&rows[0].periods.length>0&&rows.every(row=>JSON.stringify(row.periods)===JSON.stringify(rows[0].periods));
  const dateText=value=>new Date(value*DAY).toISOString().slice(0,10);
  function uniquePeriods(rows){return [...new Map(rows.flatMap(row=>row.periods).map(period=>[JSON.stringify(period),period])).values()].sort((a,b)=>a.from.localeCompare(b.from)||a.to.localeCompare(b.to));}
+ // Report-only: a constant principal payment is not a bank amortization plan.
+ function estimateLoan(record,year){
+  if(record?.status!=='financed'||!Number.isInteger(year)||year>9999||
+   !Number.isInteger(record.startYear)||record.startYear<1000||year<record.startYear)return null;
+  const {startYear,startMonth=1,termMonths,principalCents,monthlyRateCents,monthlyInterestCents}=record;
+  const month=startMonth??1;
+  if(!Number.isInteger(month)||month<1||month>12||
+   (termMonths!=null&&(!Number.isInteger(termMonths)||termMonths<1||termMonths>1200))||
+   ![principalCents,monthlyRateCents,monthlyInterestCents].every(nonnegative)||monthlyInterestCents>monthlyRateCents)return null;
+  const elapsed=(year-startYear)*12+13-month;
+  const months=Math.min(elapsed,termMonths??elapsed);
+  const repayment=monthlyRateCents-monthlyInterestCents;
+  const balance=repayment>0&&months>=Math.ceil(principalCents/repayment)?0:principalCents-months*repayment;
+  const termLimited=months<elapsed&&balance>0;
+  const asOf=termLimited?new Date(Date.UTC(startYear,month-1+months,0)).toISOString().slice(0,10):year+'-12-31';
+  return {cents:balance,asOf,termLimited};
+ }
  function financeFor(record){
   const depreciation=nonnegative(record?.annualDepreciationCents)?record.annualDepreciationCents:null;
   if(record?.status==='unfinanced')return {rate:0,interest:0,principal:0,depreciation};
@@ -339,6 +356,7 @@
    const split=Object.fromEntries(financeKeys.map(key=>[key,allocate(own[key],areaValues)]));
    if(split.interest&&split.principal)split.rate=split.interest.map((v,i)=>v+split.principal[i]);
    const standalone=[];
+   const ownEstimates=new Map();
    const childRows=children.map((unit,i)=>{
     const cost=costsFor(unit,entity,archive,draft,from,to,latest);
     const periods=cost.periods.length?cost.periods:latest?[]:[{from,to}];
@@ -350,7 +368,15 @@
     const occupancies=new Set(rents.map(rent=>rent.occupancy));
     const occupancy=occupancies.size===1?[...occupancies][0]:occupancies.has('Mietverhältnisse prüfen')?'Mietverhältnisse prüfen':occupancies.size?'Zeitweise vermietet':'Offen';
     const localRecord=financingProfile(unit),local=financeFor(localRecord);
-    standalone.push({record:localRecord,values:local});
+    const reportYear=latest?cost.year??null:Number(year);
+    const estimate=estimateLoan(localRecord,reportYear),buildingEstimate=estimateLoan(ownRecord,reportYear);
+    const loanEstimates=estimate?[estimate]:[];
+    if(buildingEstimate){
+     ownEstimates.set(reportYear,buildingEstimate);
+     const shares=allocate(buildingEstimate.cents,areaValues);
+     if(shares)loanEstimates.push({...buildingEstimate,cents:shares[i],label:'Anteil Objektfinanzierung'});
+    }
+    standalone.push({record:localRecord,values:local,estimate,name:unit.name||unit.id});
     const issues=[...rents.flatMap(rent=>rent.issues),...cost.issues];
     if(latest&&!periods.length)issues.push('Ohne Abrechnungszeitraum werden Soll-Miete und Finanzierung auf das laufende Jahr bezogen.');
     if(ownRecord&&localRecord)issues.push('Zusätzliche Finanzierung der Einheit und anteilige Objektfinanzierung werden getrennt berücksichtigt.');
@@ -367,7 +393,7 @@
     if(finance.depreciation===null)issues.push('AfA fehlt oder kann nicht eindeutig zugeordnet werden.');
     const area=areaOf(unit.area);
     if(area===null)issues.push('Wohnfläche fehlt.');
-    const row=results({id:unit.id,objectId:entity.id,name:unit.name||unit.id,area,occupancy,months,
+    const row=results({id:unit.id,objectId:entity.id,name:unit.name||unit.id,area,occupancy,months,loanEstimates,
      occupancyBasis:combineOccupancy(rents.map(rent=>rent.occupancyBasis)),
      years:cost.year==null?[]:[cost.year],periods:periods.map(period=>({from:dateText(period.from),to:dateText(period.to)})),
      ...Object.fromEntries(rentKeys.map(key=>[key,sum(rents.map(rent=>rent[key]))])),
@@ -377,7 +403,12 @@
    });
    const statuses=new Set(childRows.map(row=>row.occupancy));
    const occupancy=statuses.size===1?[...statuses][0]:statuses.size?'Gemischter Vermietungsstatus':'Keine Einheiten';
-   const row=rollup(childRows,{id:entity.id,objectId:entity.id,name:entity.fields?.propertyName||entity.id,occupancy});
+   if(!latest&&!childRows.length){
+    const estimate=estimateLoan(ownRecord,Number(year));if(estimate)ownEstimates.set(Number(year),estimate);
+   }
+   const loanEstimates=[...ownEstimates.values()].map(estimate=>({...estimate,label:'Objektfinanzierung'}));
+   for(const {estimate,name} of standalone)if(estimate)loanEstimates.push({...estimate,label:name});
+   const row=rollup(childRows,{id:entity.id,objectId:entity.id,name:entity.fields?.propertyName||entity.id,occupancy,loanEstimates});
    if(!childRows.length)row.issues.push('Keine Einheiten für dieses Objekt erfasst.');
    if(ownRecord&&(comparable(childRows)||childRows.every(unit=>!unit.periods.length))){
     for(const key of financeKeys){
@@ -402,5 +433,5 @@
   }
   return {totals:rollup(objectRows),objects:objectRows,units:unitRows};
  }
- return Object.freeze({build});
+ return Object.freeze({build,estimateLoan});
 });

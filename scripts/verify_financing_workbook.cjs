@@ -15,7 +15,7 @@ const objectHistory={
  2025:finance('financed',15000000,97025,38700,234550)
 };
 const unitHistory={2025:finance('unfinanced',null,null,null,0),2026:finance('unfinanced',null,null,null,null)};
-const profile={...objectHistory[2025],startYear:2020};
+const profile={...objectHistory[2025],startYear:2020,startMonth:4,termMonths:180};
 const fixture={modelVersion:2,fields:{},rows:[],objects:[{id:'o',fields:{propertyName:'WEG Rundreise',propertyUnits:'1'},financing:objectHistory,financingProfile:profile}],
  units:[{id:'u',objectId:'o',name:'Wohnung 1',financing:unitHistory,financingProfile:null}],contacts:[],leases:[]};
 
@@ -59,6 +59,7 @@ const fixture={modelVersion:2,fields:{},rows:[],objects:[{id:'o',fields:{propert
   const xlsx=await getWorkbook(original.page);
   assert.match(xlsx.buffer.toString('utf8'),/sheet name="Finanzierung"/);
   assert.match(xlsx.buffer.toString('utf8'),/sheet name="Finanzierungsprofil"/);
+  assert.match(xlsx.buffer.toString('utf8'),/Laufzeit in Monaten/);
   assert.match(xlsx.buffer.toString('utf8'),/<v>560\.14<\/v>/,'calculated repayment is an Excel number');
   assert.match(xlsx.buffer.toString('utf8'),/<v>2345\.5<\/v>/,'depreciation is an Excel number');
 
