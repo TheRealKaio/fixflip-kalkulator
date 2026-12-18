@@ -6980,16 +6980,18 @@ ${form.elements.fromName.value}`;
      const missing=el('p','muted','Es sind keine aktiven Finanzierungsangaben gespeichert.');form.append(missing);
      const legacy=el('p','muted','Die zuletzt hinterlegten Jahreswerte sind vorausgefüllt. Das tatsächliche Startjahr kannst du bei Bedarf ergänzen.');form.append(legacy);
      const debt=el('div','property-financing-debt');form.append(debt);
-     const year=control(debt,'Finanzierungsbeginn');
+     const startGroup=el('fieldset','property-financing-start');
+     const startFields=el('div','property-financing-start-fields');
+     startGroup.append(el('legend','meter-field-label','Finanzierungsbeginn'),startFields);debt.append(startGroup);
+     const startMonth=control(startFields,'Monat','select');
+     startMonth.add(new Option('–',''));
+     for(let month=1;month<=12;month++)startMonth.add(new Option(String(month),String(month)));
+     const year=control(startFields,'Jahr');
      year.inputMode='numeric';year.maxLength=4;year.pattern='[1-9][0-9]{3}';year.placeholder='JJJJ';
-     const startMonth=control(debt,'Startmonat (optional)','select');
-     startMonth.add(new Option('Nicht angegeben (Januar)',''));
-     const monthName=new Intl.DateTimeFormat('de-DE',{month:'long',timeZone:'UTC'});
-     for(let month=1;month<=12;month++)startMonth.add(new Option(monthName.format(new Date(Date.UTC(2020,month-1,1))),String(month)));
      const term=control(debt,'Laufzeit in Monaten');
      term.inputMode='numeric';term.maxLength=4;term.pattern='[0-9]{1,4}';term.placeholder='Optional';
-     const startNote=el('p','muted','Beginn und Laufzeit dienen nur der Restschuld-Schätzung im Statistikbericht.');
-     startNote.id='property-financing-start-note';year.setAttribute('aria-describedby',startNote.id);term.setAttribute('aria-describedby',startNote.id);debt.append(startNote);
+     const startNote=el('p','muted','Beginn und Laufzeit dienen nur der Restschuld-Schätzung. Ohne Monat rechnet der Bericht ab Januar.');
+     startNote.id='property-financing-start-note';startGroup.setAttribute('aria-describedby',startNote.id);term.setAttribute('aria-describedby',startNote.id);debt.append(startNote);
      const controls={};
      function amount(parent,label,key){
       const input=control(parent,label);
@@ -12883,6 +12885,9 @@ ${form.elements.fromName.value}`;
       .property-financing .meter-form p{margin:0}
       .property-financing-debt{display:grid;gap:14px;min-width:0}
       .property-financing-debt[hidden]{display:none}
+      .property-financing-start{border:0;margin:0;padding:0;min-inline-size:0}
+      .property-financing-start legend{padding:0;margin-block-end:6px}
+      .property-financing-start-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
       .property-financing .meter-form .field{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin:0;min-width:0}
       .property-financing .meter-form :is(input,select){width:100%;height:var(--nic-field-height,44px);min-height:40px;margin:0}
       .property-financing .meter-form input{text-align:right;font-variant-numeric:tabular-nums}
