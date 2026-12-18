@@ -956,7 +956,14 @@ Mit freundlichen Grüßen
     const portfolioStatus=portfolioPage.querySelector('.portfolio-status');
     const portfolioCurrency=new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'});
     const portfolioNumber=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
-    const portfolioSummary=[
+    const portfolioSummary=financingDemo?[
+     ['afterFinancing','Rechnerischer Überschuss','Nach Kreditraten · auf Soll-Basis'],
+     ['coldRent','Kaltmieteinnahmen (Soll)'],
+     ['operatingExpenses','Laufende Kosten','Ohne Rücklagen und Kreditraten'],
+     ['rate','Kreditraten','Zinsen und Tilgung'],
+     ['rentPerSqm','Monatliche Kaltmiete je m² (Ø)'],
+     ['vacancyPercent','Leerstandsquote','Laut erfassten Mietverhältnissen']
+    ]:[
      ['income','Einnahmen gesamt (Soll + Gutschriften)'],['expenses','Ausgaben gesamt (ohne Finanzierung)'],
      ['coldRent','Kaltmieteinnahmen (Soll)'],['rate','Finanzierungsraten'],
      ['afterFinancing','Rechnerischer Überschuss nach Finanzierung'],['rentPerSqm','Monatliche Kaltmiete je m² (Ø)']
@@ -979,13 +986,14 @@ Mit freundlichen Grüßen
      })[value]||'Offen';
      if(!Number.isFinite(value))return 'Offen';
      if(key==='area')return portfolioNumber.format(value)+' m²';
+     if(key==='vacancyPercent')return portfolioNumber.format(value)+' %';
      if(key==='rentPerSqm')return portfolioCurrency.format(value/100)+'/m²';
      return portfolioCurrency.format(value/100);
     }
     function portfolioCoverage(row,key){
      const coverage=row?.coverage?.[key];
      if(coverage&&coverage.known>0&&coverage.known<coverage.total)return 'Teilbetrag · '+coverage.known+' von '+coverage.total;
-     if((key==='costs'||key==='expenses')&&row?.partialCosts)return 'Teilbetrag · Kosten unvollständig';
+     if((key==='costs'||key==='expenses'||key==='operatingExpenses')&&row?.partialCosts)return 'Teilbetrag · Kosten unvollständig';
      if(key==='income'&&row?.partialIncome)return 'Teilbetrag · Einnahmen unvollständig';
      return coverage&&coverage.known<coverage.total&&Number.isFinite(row?.[key])?'Teilbetrag':'';
     }
@@ -1043,10 +1051,12 @@ Mit freundlichen Grüßen
       :'Zeitraum: '+portfolioYear.value+'.';
      const incomplete=portfolioSummary.some(([key])=>report.totals?.[key]==null||portfolioCoverage(report.totals,key));
      portfolioStatus.textContent=scopeNote+' '+(monthly?'Monatswerte beziehen sich je Einheit auf den ausgewerteten Zeitraum. ':'')+
-      (incomplete?'Teilbeträge zeigen nur bekannte Werte. Fehlende Angaben zählen nicht als 0 €.':'');
-     for(const [key,label] of portfolioSummary){
+      (incomplete?'Teilbeträge zeigen nur bekannte Werte. Fehlende Angaben zählen nicht als 0.':'');
+     for(const [key,label,hint] of portfolioSummary){
       const tile=makeImportEl('div',undefined,'metric');
+      if(financingDemo)tile.dataset.metric=key;
       tile.append(makeImportEl('b',portfolioValue(key,report.totals,monthly)),makeImportEl('span',label));
+      if(hint)tile.append(makeImportEl('span',hint,'mini'));
       const coverage=portfolioCoverage(report.totals,key);
       if(coverage)tile.append(makeImportEl('span',coverage,'mini'));
       if(!monthly&&['income','expenses'].includes(key)&&Number.isFinite(report.totals?.monthly?.[key]))
@@ -13682,6 +13692,8 @@ ${form.elements.fromName.value}`;
       #statistik .portfolio-filters :is(.field,select){min-width:0;width:100%}
       #statistik .portfolio-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;margin-block:12px}
       #statistik .portfolio-metrics .metric b{font-variant-numeric:tabular-nums}
+      :host([data-financing-demo]) #statistik .portfolio-metrics .metric[data-metric="afterFinancing"]{background:var(--nic-settlement-surface)}
+
       #statistik .portfolio-record{border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);padding:0 12px;margin-block:8px}
       #statistik .portfolio-record > summary{cursor:pointer;min-height:44px;padding-block:10px;font-weight:700;overflow-wrap:anywhere}
       #statistik .portfolio-detail-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:6px 16px}

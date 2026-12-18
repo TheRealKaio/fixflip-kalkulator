@@ -12,7 +12,7 @@
  const costKeys=['allocatable','nonAllocatable','reserves','credits'];
  const costBlocks={umlagefaehig:'allocatable',nicht_umlagefaehig:'nonAllocatable',ruecklage:'reserves',einnahmen:'credits'};
  const financeKeys=['rate','interest','principal','depreciation'];
- const sumKeys=[...rentKeys,...costKeys,'costs','income','expenses',...financeKeys,'beforeFinancing','afterFinancing','beforePrincipalAndDepreciation','taxable'];
+ const sumKeys=[...rentKeys,...costKeys,'costs','income','expenses','operatingExpenses',...financeKeys,'beforeFinancing','afterFinancing','beforePrincipalAndDepreciation','taxable'];
  const finite=v=>typeof v==='number'&&Number.isFinite(v);
  const cents=v=>Number.isSafeInteger(v);
  const nonnegative=v=>cents(v)&&v>=0;
@@ -74,7 +74,7 @@
   if(overlap)issues.push('Mietverhältnisse überschneiden sich.');
   if(invalid)issues.push('Mietzeiträume oder Gültigkeitsdaten sind nicht eindeutig.');
   if(!invalid&&!overlap&&rentKeys.some(key=>values[key]===null))issues.push('Mietkonditionen oder Vorauszahlungen fehlen für einen Teil der Mietzeit.');
-  return {...values,occupancy,issues};
+  return {...values,occupancy,issues,occupancyBasis:invalid||overlap?null:{days:to-from+1,vacantDays:to-from+1-occupied}};
  }
  const label=value=>String(value??'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,' ').trim();
  function snapshotCosts(record) {
@@ -279,22 +279,29 @@
   const income=sum(knownIncome);
   const partialIncome=income!==null&&knownIncome.length!==components.length;
   const expenses=row.costs;
+  const operatingExpenses=sum([row.allocatable,row.nonAllocatable]);
   const beforeFinancing=income===null||partialIncome||expenses===null||row.partialCosts?null:income-expenses;
   const afterFinancing=beforeFinancing===null||row.rate===null?null:beforeFinancing-row.rate;
   const beforePrincipalAndDepreciation=beforeFinancing===null||row.interest===null?null:beforeFinancing-row.interest;
   const rentPerSqm=row.coldRent===null||!row.area?null:round(row.coldRent/(row.months??12)/row.area);
   // This workspace does not capture verified cold-rent receipts and the tax
   // character of every expense; nominal rent and WEG categories are not proof.
-  return {...row,income,partialIncome,expenses,rentPerSqm,beforeFinancing,afterFinancing,beforePrincipalAndDepreciation,taxable:null};
+  return {...row,income,partialIncome,expenses,operatingExpenses,rentPerSqm,beforeFinancing,afterFinancing,beforePrincipalAndDepreciation,taxable:null};
  }
 
  const outcomeKeys=['beforeFinancing','afterFinancing','beforePrincipalAndDepreciation','taxable'];
+ // Weight the vacancy rate by available unit-days, not by an average of percentages.
+ function combineOccupancy(bases){
+  if(!bases.length||bases.some(basis=>!basis))return null;
+  return {days:sum(bases.map(basis=>basis.days)),vacantDays:sum(bases.map(basis=>basis.vacantDays))};
+ }
+ const vacancyPercent=basis=>basis&&basis.days>0?100*basis.vacantDays/basis.days:null;
  function annotate(row){
   const keys=[...sumKeys,'area','rentPerSqm'];
-  const incomplete=key=>(key==='expenses'&&row.partialCosts)||(key==='income'&&row.partialIncome)||
-   (row.partialYear&&['income','expenses','rentPerSqm'].includes(key));
+  const incomplete=key=>(key==='operatingExpenses'&&(row.allocatable===null||row.nonAllocatable===null||row.partialCosts))||(key==='expenses'&&row.partialCosts)||(key==='income'&&row.partialIncome)||
+   (row.partialYear&&['income','expenses','operatingExpenses','rentPerSqm'].includes(key));
   const rentPerSqmBasis=finite(row.rentPerSqm)?{rent:row.coldRent/(row.months??12),area:row.area}:null;
-  return {...row,rentPerSqmBasis,coverage:Object.fromEntries(keys.map(key=>[key,{known:finite(row[key])&&!incomplete(key)?1:0,total:1}])),
+  return {...row,vacancyPercent:vacancyPercent(row.occupancyBasis),rentPerSqmBasis,coverage:Object.fromEntries(keys.map(key=>[key,{known:finite(row[key])&&!incomplete(key)?1:0,total:1}])),
    monthly:Object.fromEntries(sumKeys.map(key=>[key,finite(row[key])?round(row[key]/(row.months??12)):null]))};
  }
  function rollup(rows,overrides={}){
@@ -314,9 +321,10 @@
   const rentPerSqmBasis=eligible.length?{rent:sum(eligible.map(basis=>basis.rent)),area:sum(eligible.map(basis=>basis.area))}:null;
   const rentPerSqm=rentPerSqmBasis?round(rentPerSqmBasis.rent/rentPerSqmBasis.area):null;
   coverage.rentPerSqm={known:rows.reduce((n,row)=>n+(row.coverage.rentPerSqm?.known||0),0),total:coverage.area.total};
+  const occupancyBasis=combineOccupancy(rows.map(row=>row.occupancyBasis));
   const issues=[...new Set(rows.flatMap(row=>row.issues))];
   if(rows.length>1&&!same)issues.push('Die Einheiten oder Objekte haben unterschiedliche Bezugszeiträume; ein gemeinsamer Überschuss wird nicht berechnet.');
-  return {...values,...overrides,periods,years,months,coverage,monthly,rentPerSqm,rentPerSqmBasis,issues,
+  return {...values,...overrides,periods,years,months,coverage,monthly,rentPerSqm,rentPerSqmBasis,occupancyBasis,vacancyPercent:vacancyPercent(occupancyBasis),issues,
    partialCosts:rows.some(row=>row.partialCosts),partialIncome:rows.some(row=>row.partialIncome)};
  }
  function build({objects=[],units=[],leases=[],archive=[],draft=null,year='latest',objectId=''}={}) {
@@ -360,6 +368,7 @@
     const area=areaOf(unit.area);
     if(area===null)issues.push('Wohnfläche fehlt.');
     const row=results({id:unit.id,objectId:entity.id,name:unit.name||unit.id,area,occupancy,months,
+     occupancyBasis:combineOccupancy(rents.map(rent=>rent.occupancyBasis)),
      years:cost.year==null?[]:[cost.year],periods:periods.map(period=>({from:dateText(period.from),to:dateText(period.to)})),
      ...Object.fromEntries(rentKeys.map(key=>[key,sum(rents.map(rent=>rent[key]))])),
      ...Object.fromEntries([...costKeys,'costs'].map(key=>[key,cost[key]??null])),
