@@ -948,7 +948,7 @@ Mit freundlichen Grüßen
     const portfolioSummary=financingDemo?[
      ['afterFinancing','Rechnerischer Überschuss','Nach Kreditraten'],
      ['coldRent','Kaltmieteinnahmen'],
-     ['operatingExpenses','Laufende Kosten','Ohne Rücklagen und Kreditraten'],
+     ['operatingExpenses','Laufende Betriebskosten'],
      ['rate','Kreditraten','Zinsen und Tilgung'],
      ['rentPerSqm','Ø monatliche Kaltmiete je m²'],
      ['vacancyPercent','Leerstandsquote','Laut erfassten Mietverhältnissen']

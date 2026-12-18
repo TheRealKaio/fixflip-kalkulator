@@ -177,6 +177,7 @@ const database=new Map([[1,initial(true)],[2,initial()]]);
   assert.match(await metric('afterFinancing').innerText(),/9\.175,00/);
   assert.match(await metric('coldRent').innerText(),/18\.240,00/);
   assert.match(await metric('operatingExpenses').innerText(),/3\.980,00/);
+  assert.deepEqual(await demoMetrics.locator('[data-metric="operatingExpenses"] span').allTextContents(),['Laufende Betriebskosten']);
   assert.match(await metric('rate').innerText(),/8\.640,00/);
   assert.match(await metric('rentPerSqm').innerText(),/10,86/);
   assert.match(await demoMetrics.locator('[data-metric="rentPerSqm"]').innerText(),/Ø monatliche Kaltmiete je m²/);
