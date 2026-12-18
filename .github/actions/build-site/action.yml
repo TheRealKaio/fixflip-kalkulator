@@ -8,6 +8,7 @@ runs:
       run: |
         node scripts/test_navigation_visibility.cjs
         node scripts/test_settlement_timeline.cjs
+        node --test tests/immo-profitability.test.js
         php -l server/webspace/immocheck-web/content-gate.php
         php -l server/webspace/immocheck-private/app.php
     - name: Build static site
@@ -681,8 +682,11 @@ runs:
         /tmp/nic-browser/node_modules/.bin/playwright install --with-deps chromium
         node scripts/test_heating_catalog.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_heating_catalog.cjs
+        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_financing_workbook.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_settlement_master_data.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_settlement_master_editors.cjs
+        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_property_financing.cjs
+        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_portfolio_browser.cjs
         NODE_PATH=/tmp/nic-browser/node_modules IMMO_PDF_LIB=/tmp/nic-browser/node_modules/pdf-lib/dist/pdf-lib.min.js node scripts/verify_settlement_browser.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_content_section_access.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_maintenance_browser.cjs
@@ -732,7 +736,8 @@ runs:
                 page.write_text(html, encoding='utf-8')
         print(f'Mobile haptics loaded on {len(pages)} HTML pages')
         PY
-        cp assets/nebenkostenabrechnung.js _site/nebenkostenabrechnung.js
+        # Keep the settlement model and UI in one fingerprinted/PWA-cached asset.
+        cat assets/immo-profitability.js assets/nebenkostenabrechnung.js > _site/nebenkostenabrechnung.js
         cp -R assets/import-samples _site/import-samples
         node scripts/build_paddle_runtime.mjs
         cp assets/ImmoCheck_Objekt_und_Mieterdaten_V4.xlsx _site/

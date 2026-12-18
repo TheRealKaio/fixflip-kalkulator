@@ -1,0 +1,32 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/../webspace/immocheck-private/app.php';
+
+$check=static function(bool $ok,string $label): void {
+    if(!$ok)throw new RuntimeException($label);
+};
+$record=['status'=>'financed','principalCents'=>15000000,'monthlyRateCents'=>97511,'monthlyInterestCents'=>60000,'annualDepreciationCents'=>null];
+$noLoan=['status'=>'unfinanced','principalCents'=>null,'monthlyRateCents'=>null,'monthlyInterestCents'=>null,'annualDepreciationCents'=>0];
+$check(nic_property_financing_valid($record),'Valid credit was rejected');
+$check(nic_property_financing_valid($noLoan),'Explicit non-financed with 0 AfA was rejected');
+foreach([
+    ['monthlyRateCents'=>-1],['monthlyInterestCents'=>97512],['monthlyRateCents'=>null],
+    ['annualDepreciationCents'=>1000000000000],['principalCents'=>'123'],['status'=>'maybe'],['futureField'=>null],
+] as $patch)$check(!nic_property_financing_valid(array_replace($record,$patch)),'Invalid financing: '.json_encode($patch));
+$check(!nic_property_financing_valid(array_replace($noLoan,['monthlyInterestCents'=>0])),'Unfinanced loan fields must be blank');
+
+$wrap=static fn(array $draft)=>['values'=>['nic-settlement-draft-v1'=>json_encode($draft,JSON_THROW_ON_ERROR)]];
+$model=['objects'=>[['id'=>'object','financing'=>[2024=>$record,2025=>$noLoan]]],
+    'units'=>[['id'=>'unit','objectId'=>'object','financing'=>[2026=>$noLoan]]]];
+$sorted=static function($r){ksort($r);return $r;};
+$extracted=nic_settlement_financing_records($wrap($model));
+$check($extracted===['objects'=>['object'=>['parent'=>null,'years'=>[2024=>$sorted($record),2025=>$sorted($noLoan)]]],
+    'units'=>['unit'=>['parent'=>'object','years'=>[2026=>$sorted($noLoan)]]]],'Wrong associations, cent values or years');
+$check(nic_settlement_financing_records([])===['objects'=>[],'units'=>[]],'Legacy state was rejected');
+foreach([
+ ['objects'=>[['id'=>'object'],['id'=>'object','financing'=>[2026=>$record]]]],
+ ['objects'=>[['id'=>'object','financing'=>[999=>$record]]]],
+ ['objects'=>[['id'=>'object','financing'=>null]]],
+ ['units'=>[['id'=>'unit','objectId'=>'foreign','financing'=>[2026=>$record]]]],
+] as $patch)$check(nic_settlement_financing_records($wrap(array_replace($model,$patch)))===null,'Invalid financing ownership or history accepted');
+echo "PASS: PHP financing amounts, statuses, years, object ownership and legacy payload compatibility\n";

@@ -776,6 +776,65 @@ function nic_validate_heating_values(array $payload): void {
         nic_fail('Ungültige Heizungs-, Warmwasser- oder Zählerstammdaten.');
 }
 
+// Financing remains nested in the same versioned, owner-scoped settlement draft.
+function nic_property_financing_valid($record): bool {
+    $fields=['principalCents','monthlyRateCents','monthlyInterestCents','annualDepreciationCents'];
+    if(!is_array($record)||array_diff(array_keys($record),['status',...$fields])||
+        !in_array($record['status']??null,['financed','unfinanced'],true))return false;
+    foreach($fields as $key){
+        if(!array_key_exists($key,$record))return false;
+        $amount=$record[$key];
+        if($amount!==null&&(!is_int($amount)||$amount<0||$amount>999999999999))return false;
+    }
+    if($record['status']==='unfinanced')return $record['principalCents']===null&&$record['monthlyRateCents']===null&&$record['monthlyInterestCents']===null;
+    return $record['monthlyInterestCents']===null||($record['monthlyRateCents']!==null&&$record['monthlyInterestCents']<=$record['monthlyRateCents']);
+}
+function nic_settlement_financing_records(array $payload): ?array {
+    $raw=$payload['values']['nic-settlement-draft-v1']??null;
+    $result=['objects'=>[],'units'=>[]];
+    if($raw===null)return $result;
+    if(!is_string($raw))return null;
+    $draft=json_decode($raw,true);
+    if(!is_array($draft))return null;
+    $objects=[];$units=[];
+    foreach(['objects','units'] as $scope){
+        if(!is_array($draft[$scope]??[]))return null;
+        $ids=&$objects;
+        if($scope==='units')$ids=&$units;
+        foreach($draft[$scope]??[] as $entity){
+            if(!is_array($entity))continue;
+            $id=$entity['id']??null;
+            if(is_string($id)&&$id!=='')$ids[$id]=($ids[$id]??0)+1;
+        }
+        foreach($draft[$scope]??[] as $entity){
+            if(!is_array($entity)||!array_key_exists('financing',$entity))continue;
+            $id=$entity['id']??null;$history=$entity['financing'];
+            if(!is_string($id)||$id===''||strlen($id)>800||($ids[$id]??0)!==1||!is_array($history))return null;
+            $parent=$entity['objectId']??null;
+            if($scope==='units'&&(!is_string($parent)||($objects[$parent]??0)!==1))return null;
+            if(!$history)continue;
+            foreach($history as $year=>&$record){
+                if(!is_int($year)||$year<1000||$year>9999||!nic_property_financing_valid($record))return null;
+                ksort($record);
+            }
+            unset($record);
+            ksort($history);
+            $result[$scope][$id]=['parent'=>$scope==='units'?$parent:null,'years'=>$history];
+        }
+        unset($ids);
+        ksort($result[$scope]);
+    }
+    return $result;
+}
+function nic_validate_settlement_financing_update(PDO $db,array $next,array $previous): void {
+    $after=nic_settlement_financing_records($next);
+    if($after===null)nic_fail('Ungültige objektspezifische Finanzierungsdaten.');
+    $before=nic_settlement_financing_records($previous)??['objects'=>[],'units'=>[]];
+    foreach($after as $scope=>$records){
+        if($records!==$before[$scope])nic_require_settlement_access($db,$scope);
+    }
+}
+
 function nic_settlement_meter_records(array $payload, string $scope): array {
     $raw=$payload['values']['nic-settlement-draft-v1']??null;
     $draft=is_string($raw)?json_decode($raw,true):null;
@@ -1543,6 +1602,7 @@ function nic_run(): void {
             foreach($operations as $op)if(!is_array($op)||($op['action']??null)!=='add')nic_fail('Nur neue Dokumente können übernommen werden.');
             nic_validate_heating_values(['values'=>$values]);
             nic_validate_settlement_meter_update($db,['values'=>$values],[]);
+            nic_validate_settlement_financing_update($db,['values'=>$values],[]);
             $payload=json_encode(['values'=>$values],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
             if(strlen($payload)>3900000)nic_fail('Gastdaten zu groß.',413);
             nic_user_data_table($db);
@@ -1614,8 +1674,11 @@ function nic_run(): void {
         $stored = nic_query($db,'SELECT revision,payload FROM nic_user_data WHERE user_id=? AND namespace=? FOR UPDATE',[$u['id'],$namespace])->fetch(PDO::FETCH_ASSOC);
         $current=$stored===false?false:$stored['revision'];
         if ((int)$current !== $revision) { $db->rollBack(); nic_fail('Daten wurden zwischenzeitlich geändert. Bitte neu laden.',409); }
-        if($namespace==='settlement-state')nic_validate_settlement_meter_update($db,$input['payload'],
-            $stored===false?[]:json_decode($stored['payload'],true,64,JSON_THROW_ON_ERROR));
+        if($namespace==='settlement-state'){
+            $previous=$stored===false?[]:json_decode($stored['payload'],true,64,JSON_THROW_ON_ERROR);
+            nic_validate_settlement_meter_update($db,$input['payload'],$previous);
+            nic_validate_settlement_financing_update($db,$input['payload'],$previous);
+        }
         $next = $revision + 1;
         if ($current === false) nic_query($db,'INSERT INTO nic_user_data(user_id,namespace,payload,revision,updated_at) VALUES (?,?,?,?,?)',[$u['id'],$namespace,$payload,$next,nic_now()]);
         else nic_query($db,'UPDATE nic_user_data SET payload=?,revision=?,updated_at=? WHERE user_id=? AND namespace=?',[$payload,$next,nic_now(),$u['id'],$namespace]);

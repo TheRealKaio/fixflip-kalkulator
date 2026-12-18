@@ -64,13 +64,32 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             letter_key="nic-settlement-letter-format-v1"
             def letter(x):
                 return '<div><strong>Brief '+x+'</strong><img data-letter-logo="logo-'+x+'" data-align="left"></div>'
+            draft_key="nic-settlement-draft-v1"
+            def financing_draft(x):
+                obj={"id":"obj-"+x,"financing":{"2025":{"status":"financed","principalCents":15000000,
+                     "monthlyRateCents":117355 if x=="a" else 87123,"monthlyInterestCents":42108,"annualDepreciationCents":280042}}}
+                unit={"id":"unit-"+x,"objectId":obj["id"],"financing":{"2026":{"status":"unfinanced","principalCents":None,
+                      "monthlyRateCents":None,"monthlyInterestCents":None,"annualDepreciationCents":0}}}
+                return {"modelVersion":2,"objects":[obj],"units":[unit]}
             for x in ("a","b"):
-                assert call("user-data",{"payload":{"values":{"test":x,letter_key:letter(x),heating_key:heating_value("Gas "+x)}},"revision":0},x,query(x))[0]["revision"]==1
+                values={"test":x,letter_key:letter(x),heating_key:heating_value("Gas "+x),draft_key:json.dumps(financing_draft(x))}
+                assert call("user-data",{"payload":{"values":values},"revision":0},x,query(x))[0]["revision"]==1
                 assert call("user-data",who=x,query=query(x))[0]["payload"]["values"][letter_key]==letter(x)
             call("user-data",{"payload":{"values":{heating_key:json.dumps(invalid_heating)}},"revision":1},"a",query("a"),status=400)
+            invalid=financing_draft("a")
+            invalid["objects"][0]["financing"]["2025"]["monthlyInterestCents"]=999999
+            call("user-data",{"payload":{"values":{draft_key:json.dumps(invalid)}},"revision":1},"a",query("a"),status=400)
+            valid_change=financing_draft("a")
+            valid_change["objects"][0]["financing"]["2025"]["monthlyInterestCents"]=42000
+            fixture("financing-object-access","hidden")
+            try:
+                call("user-data",{"payload":{"values":{draft_key:json.dumps(valid_change)}},"revision":1},"a",query("a"),status=403)
+            finally:
+                fixture("financing-object-access","users")
             for x in ("a","b"):
                 stored=call("user-data",who=x,query=query(x))[0]
                 assert stored["revision"]==1 and json.loads(stored["payload"]["values"][heating_key])["heating"][0]["label"]=="Gas "+x
+                assert json.loads(stored["payload"]["values"][draft_key])==financing_draft(x)
             call("user-data",query=query("a"),status=401)
             call("user-data",who="b",query=query("a"),status=409)
             call("user-data",{"payload":{"values":{"test":"overwrite"}},"revision":0},"a",query("a"),status=409)
@@ -141,7 +160,8 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             assert restored["payload"]["values"][letter_key]==letter("a")
             assert json.loads(restored["payload"]["values"][heating_key])["heating"][0]["label"]=="Gas a"
             call("user-data",who="b",query=query("a"),status=409)
-            print("PASS: formatted letter template persisted across new login and isolated by owner")
+            assert json.loads(restored["payload"]["values"][draft_key])==financing_draft("a")
+            print("PASS: letter template and financing persisted across new login and isolated by owner; invalid amounts and disabled-write requests rejected")
             # A different valid time step avoids the intentional replay guard.
             raw=base64.b32decode(secret);step=int(time.time())//30+1
             digest=hmac.new(raw,struct.pack(">Q",step),hashlib.sha1).digest();off=digest[-1]&15
@@ -155,6 +175,7 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 assert restored_values["test"]==x
                 if x=="b": assert restored_values[letter_key]==letter(x)
                 if x=="b": assert json.loads(restored_values[heating_key])["heating"][0]["label"]=="Gas b"
+                if x=="b": assert json.loads(restored_values[draft_key])==financing_draft("b")
                 call("user-data",who=x,query=query(y),status=409)
                 own_doc={"kind":"pdfs","action":"get","key":"shared-key","owner":owner(x)}
                 assert base64.b64decode(call("user-documents",own_doc,x)[0]["record"]["binary"])==b"%PDF-1.4 fixture "+x.encode()+b"\x00\xff"

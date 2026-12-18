@@ -1,0 +1,105 @@
+'use strict';
+
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+const draftKey='nic-settlement-draft-v1';
+const url='http://localhost/nebenkostenabrechnung/?modus=manuell';
+const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><main id="nicContentView"></main><script src="/app.js"></script></html>';
+const database=new Map();
+const finance=(status,principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents)=>
+ ({status,principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents});
+const objectHistory={
+ 2024:finance('financed',15000000,97025,41011,234550),
+ 2025:finance('financed',15000000,97025,38700,234550)
+};
+const unitHistory={2025:finance('unfinanced',null,null,null,0),2026:finance('unfinanced',null,null,null,null)};
+const fixture={modelVersion:2,fields:{},rows:[],objects:[{id:'o',fields:{propertyName:'WEG Rundreise',propertyUnits:'1'},financing:objectHistory}],
+ units:[{id:'u',objectId:'o',name:'Wohnung 1',financing:unitHistory}],contacts:[],leases:[]};
+
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
+ try{
+  async function setup(owner,state){
+   const page=await browser.newPage({viewport:{width:1440,height:1000}});
+   page.setDefaultTimeout(8000);
+   const errors=[];page.on('pageerror',error=>errors.push(error.message));
+   await page.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('/app.js')
+    ?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:html}));
+   if(owner){
+    if(state)database.set(owner,{revision:1,payload:{values:{[draftKey]:JSON.stringify(state)}}});
+    await page.exposeFunction('fixtureTransport',async (namespace,payload,revision,id)=>{
+     assert.equal(namespace,'settlement-state');
+     assert.equal(id,owner);
+     const current=database.get(id)||{payload:null,revision:0};
+     if(payload==null)return current;
+     assert.equal(revision,current.revision);
+     database.set(id,{payload:structuredClone(payload),revision:revision+1});
+     return {ok:true,revision:revision+1};
+    });
+    await page.addInitScript(id=>{
+     window.NICAccess={enabled:true,user:{id},init:async()=>true,refresh:async()=>true,
+      privateData:(...args)=>window.fixtureTransport(...args)};
+    },owner);
+   }
+   await page.goto(url);
+   await page.locator('.settings-gear').waitFor();
+   return {page,errors};
+  }
+  async function getWorkbook(page){
+   await page.locator('.settings-gear').click();
+   await page.locator('.settings-menu > summary').click();
+   await page.locator('[data-section-option="datenexport"]').click();
+   const [file]=await Promise.all([page.waitForEvent('download'),page.locator('[data-export="master"]').click()]);
+   return {name:file.suggestedFilename(),mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:fs.readFileSync(await file.path())};
+  }
+  const original=await setup('owner-original',fixture);
+  const xlsx=await getWorkbook(original.page);
+  assert.match(xlsx.buffer.toString('utf8'),/sheet name="Finanzierung"/);
+  assert.match(xlsx.buffer.toString('utf8'),/<v>560\.14<\/v>/,'calculated repayment is an Excel number');
+  assert.match(xlsx.buffer.toString('utf8'),/<v>2345\.5<\/v>/,'depreciation is an Excel number');
+
+  const empty=await setup('owner-restore');
+  const restore=await setup('owner-conflict',{
+   ...fixture,
+   objects:[{...fixture.objects[0],id:'different-o',financing:{
+    2024:{...objectHistory[2024],monthlyRateCents:88888},
+    2025:{...objectHistory[2025],monthlyRateCents:88111},
+    2023:finance('unfinanced',null,null,null,8000)
+   }}],
+   units:[{...fixture.units[0],id:'different-u',objectId:'different-o'}]
+  });
+  const put=({page})=>page.locator('#wegUploadInput').setInputFiles(xlsx);
+  const submit=({page})=>page.getByRole('button',{name:/^Auswahl übernehmen/}).click();
+  const read=id=>JSON.parse(database.get(id).payload.values[draftKey]);
+  await put(empty);await submit(empty);
+  await empty.page.getByText(/2 neue Datensätze · 0 Felder aktualisiert/).waitFor();
+  assert.deepEqual(read('owner-restore').objects[0].financing,objectHistory);
+  assert.deepEqual(read('owner-restore').units[0].financing,unitHistory);
+  await empty.page.reload();
+  const restoredWorkbook=await getWorkbook(empty.page);
+  assert.match(restoredWorkbook.buffer.toString('utf8'),/<v>560\.14<\/v>/);
+
+  await put(restore);
+  const changes=restore.page.getByRole('checkbox',{name:/^Objekt .* Finanzierung \/ \d{4} übernehmen$/});
+  await changes.first().waitFor();
+  assert.equal(await changes.count(),2,'One conflict selection per year');
+  await restore.page.getByRole('checkbox',{name:/^Objekt .* Finanzierung \/ 2024 übernehmen$/}).check();
+  await submit(restore);
+  await restore.page.getByText(/0 neue Datensätze · 1 Felder aktualisiert/).waitFor();
+  const updated=read('owner-conflict');
+  assert.equal(updated.objects[0].id,'different-o');
+  assert.equal(updated.units[0].objectId,'different-o');
+  assert.deepEqual(updated.objects[0].financing[2024],objectHistory[2024]);
+  assert.equal(updated.objects[0].financing[2025].monthlyRateCents,88111);
+  assert.equal(updated.objects[0].financing[2023].annualDepreciationCents,8000);
+
+  const guest=await setup(null);
+  await put(guest);await guest.page.getByText('Bitte für den Import von Finanzierungen anmelden.').waitFor();
+  assert.equal(await guest.page.evaluate(key=>!localStorage.getItem(key)?.includes('financing'),draftKey),true);
+  assert.equal(await original.page.evaluate(key=>!localStorage.getItem(key)?.includes('financing'),draftKey),true);
+  for(const entry of [original,empty,restore,guest])assert.deepEqual(entry.errors,[]);
+  console.log('PASS: Excel financing export, real XLSX restore, historical cent amounts, atomic yearly conflicts, mapped IDs and no guest finance persistence (simulated personal server).');
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

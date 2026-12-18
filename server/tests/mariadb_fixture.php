@@ -25,6 +25,12 @@ if(($argv[1]??'')==='seed'){
  foreach(['nic_product_usage','nic_product_grants','nic_coupons','nic_employee_permissions','nic_employee_defaults'] as $table)
   $db->exec('DROP TABLE '.$table);
  $db->exec("ALTER TABLE nic_users MODIFY COLUMN role ENUM('user','admin') NOT NULL DEFAULT 'user'");
+}elseif(($argv[1]??'')==='financing-object-access'){
+ $mode=$argv[2]??'users';
+ if(!in_array($mode,['hidden','users'],true))throw new RuntimeException('Invalid fixture mode');
+ $settings=json_decode(nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn(),true,32,JSON_THROW_ON_ERROR);
+ $settings['access']['settlement']['objects']=$mode;
+ nic_query($db,'UPDATE nic_settings SET payload=? WHERE id=1',[json_encode(nic_clean_settings($settings),JSON_THROW_ON_ERROR)]);
 }elseif(($argv[1]??'')==='mail-access'){
  $mode=$argv[2]??'users';
  if(!in_array($mode,['hidden','users'],true))throw new RuntimeException('Invalid fixture mode');

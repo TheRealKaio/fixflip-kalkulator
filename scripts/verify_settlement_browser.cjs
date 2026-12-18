@@ -141,8 +141,8 @@ await page.setViewportSize({width:390,height:844});
 assert.equal(await areaMenu.isVisible(), true);
 assert.equal(await areaTabs.isVisible(), false);
 assert.equal(await activeSection(areaMenu), 'abrechnung');
-const areas = ['kontakte', 'objekte', 'einheiten', 'abrechnung', 'abrechnungen'];
-const expectedAreaLabels = ['Kontakte', 'Objekte', 'Einheiten', 'Abrechnung erstellen', 'Prüfen + Senden'];
+const areas = ['kontakte', 'objekte', 'einheiten', 'abrechnung', 'abrechnungen','statistik'];
+const expectedAreaLabels = ['Kontakte', 'Objekte', 'Einheiten', 'Abrechnung erstellen', 'Prüfen + Senden','Statistik'];
 assert.deepEqual(await areaTabs.locator('[data-page] .settlement-menu-label').allTextContents(),expectedAreaLabels);
 assert.deepEqual(await areaMenu.locator('[data-section-option] .settlement-menu-label').allTextContents(),expectedAreaLabels);
 await verifyDropdownWidth(areaMenu, areas);
@@ -264,7 +264,7 @@ for (const viewport of [{width:320,height:844},{width:390,height:844},{width:690
  assert.ok(steps.every(step=>vertical?Math.abs(step.x-steps[0].x)<=1&&step.pillX>step.x:Math.abs(step.y-steps[0].y)<=1&&step.pillY>step.y),'Shared responsive stepper '+JSON.stringify(viewport));
  assert.equal(await page.locator('.assistant-progress-track').count(),0);
 }
-for (const width of [690,844,932]){
+for (const width of [680,690]){
  await page.setViewportSize({width,height:390});
  assert.equal(await areaMenu.isVisible(),true);
  assert.equal(await areaTabs.isVisible(),false);
@@ -273,7 +273,7 @@ for (const width of [690,844,932]){
  assert.equal(field.width,content.width);
  await verifyDropdownWidth(areaMenu,areas);
 }
-for (const viewport of [{width:820,height:1180},{width:1180,height:820},{width:1440,height:900}]) {
+for (const viewport of [{width:820,height:1180},{width:844,height:390},{width:932,height:390},{width:1180,height:820},{width:1440,height:900}]) {
  await page.setViewportSize(viewport);
  assert.equal(await areaMenu.isVisible(), false);
  assert.equal(await areaTabs.isVisible(), true);
@@ -1848,9 +1848,13 @@ await page.locator('[data-page="objekte"]').click();
 assert.equal(await page.locator('#objectOverview .contact-delete').count(),0);
 await page.locator('#objectOverview').getByRole('button',{name:'Testobjekt bearbeiten'}).click();
 assert.equal(await page.locator('#objectDetailPanel').getByRole('button',{name:'Testobjekt löschen'}).isVisible(),true);
-await page.locator('#objectDetailPanel > .split').getByRole('button',{name:'Kostenpositionen und Verteilerschlüssel für das Objekt',exact:true}).click();
+await page.locator('.settings-gear').click();
+await chooseSection(settingsMenu, 'schluessel');
+await page.locator('#keyObjectSelect').selectOption('o');
 assert.equal(await page.locator('#keyObjectSelect').inputValue(),'o');
 const taxAllocation = page.locator('#schluessel').getByLabel('Grundsteuer',{exact:true});
+const taxAllocationGroup=page.locator('#schluessel .allocation-mapping-group').filter({has:page.getByLabel('Grundsteuer',{exact:true})});
+if(!await taxAllocationGroup.evaluate(el=>el.open))await taxAllocationGroup.locator('summary').click();
 assert.equal(await taxAllocation.isVisible(),true);
 assert.equal(await taxAllocation.inputValue(),'Direktzuordnung');
 assert.equal(await taxAllocation.locator('option:checked').textContent(),'Direktzuordnung');
