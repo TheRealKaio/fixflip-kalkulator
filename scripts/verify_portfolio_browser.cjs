@@ -76,7 +76,7 @@ async function fixture(browser,options={},settings=null){
   const openRow=stats.locator('details[open]');
   assert.deepEqual(await openRow.getByRole('heading',{level:3}).allTextContents(),['Vermietung','Abrechnung','Finanzierung','Ergebnis']);
   assert.equal(await openRow.locator('details').count(),0,'groups are not nested accordions');
-  assert.match(await openRow.locator('.portfolio-detail-highlight').innerText(),/Überschuss nach Finanzierung/);
+  assert.equal(await openRow.locator('.portfolio-detail-highlight dt').innerText(),'Überschuss nach Finanzierung');
   const alignment=await openRow.locator('.portfolio-detail-highlight dd').evaluate(node=>getComputedStyle(node).textAlign);
   assert.match(alignment,/^(end|right)$/);
 

@@ -955,7 +955,7 @@ Mit freundlichen Grüßen
     ]:[
      ['income','Einnahmen gesamt'],['expenses','Ausgaben gesamt (ohne Finanzierung)'],
      ['coldRent','Kaltmieteinnahmen'],['rate','Finanzierungsraten'],
-     ['afterFinancing','Rechnerischer Überschuss nach Finanzierung'],['rentPerSqm','Ø monatliche Kaltmiete je m²']
+     ['afterFinancing','Überschuss nach Finanzierung'],['rentPerSqm','Ø monatliche Kaltmiete je m²']
     ];
     const portfolioDetailGroups=[
      ['Vermietung',[
@@ -971,7 +971,7 @@ Mit freundlichen Grüßen
      ]],
      ['Ergebnis',[
       ['beforeFinancing','Überschuss vor Finanzierung'],['beforePrincipalAndDepreciation','Ergebnis vor Tilgung und AfA'],
-      ['taxable','Steuerliches Ergebnis (vereinfacht)'],['afterFinancing','Rechnerischer Überschuss nach Finanzierung']
+      ['taxable','Steuerliches Ergebnis (vereinfacht)'],['afterFinancing','Überschuss nach Finanzierung']
      ]]
     ];
     function portfolioValue(key,row,monthly){
