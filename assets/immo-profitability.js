@@ -396,7 +396,7 @@
    if(!latest&&!childRows.length){
     const estimate=estimateLoan(ownRecord,Number(year));if(estimate)ownEstimates.set(Number(year),estimate);
    }
-   const loanEstimates=[...ownEstimates.values()].map(estimate=>({...estimate,label:'Objektfinanzierung'}));
+   const loanEstimates=[...ownEstimates.values()];
    for(const {estimate,name} of standalone)if(estimate)loanEstimates.push({...estimate,label:name});
    const row=rollup(childRows,{id:entity.id,objectId:entity.id,name:entity.fields?.propertyName||entity.id,occupancy,loanEstimates});
    if(!childRows.length)row.issues.push('Keine Einheiten für dieses Objekt erfasst.');

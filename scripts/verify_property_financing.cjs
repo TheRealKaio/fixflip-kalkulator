@@ -193,6 +193,8 @@ const database=new Map([[1,initial(true)],[2,initial()]]);
   const estimateRow=demoStats.locator('details[data-record-id="demo-a"]');
   await estimateRow.locator('summary').click();
   assert.match(await estimateRow.innerText(),/Restschuld \(geschätzt\).*126\.680,00/s);
+  assert.equal(await estimateRow.getByText('Restschuld (geschätzt)',{exact:true}).count(),1);
+  assert.doesNotMatch(await estimateRow.innerText(),/· Objektfinanzierung/);
   assert.match(await estimateRow.innerText(),/Einnahmen gesamt/);
   assert.doesNotMatch(await estimateRow.innerText(),/\(Soll|\(Ø\)/);
   assert.doesNotMatch(await estimateRow.innerText(),/Rücklagenzuführungen|Gutschriften/);
