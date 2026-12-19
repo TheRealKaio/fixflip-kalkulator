@@ -10713,8 +10713,8 @@ ${form.elements.fromName.value}`;
      const added=base.reduce((sum,items,i)=>sum+Object.keys(items).length-Object.keys(original[i]).length,0);
      const review=makeImportEl('section');review.style.cssText='display:grid;gap:12px;margin:16px 0;min-width:0;';
      const summary=makeImportEl('p');
-     const allLabel=makeImportEl('label');allLabel.style.cssText='display:flex;align-items:center;justify-content:flex-end;gap:8px;';
-     const all=document.createElement('input');all.type='checkbox';allLabel.append(all,document.createTextNode('Alle auswählen'));
+     const allLabel=makeImportEl('label',undefined,'master-import-choice master-import-choice-all');
+     const all=document.createElement('input');all.type='checkbox';allLabel.append(makeImportEl('span','Alle auswählen'),all);
      const checks=[];
      const display=(value,change)=>{
       if(value===null&&change.path[0]==='financingProfile')return deletedFinancingProfileStatus;
@@ -10857,9 +10857,9 @@ ${form.elements.fromName.value}`;
        const row=makeImportEl('div');row.style.cssText='display:grid;gap:6px;border-bottom:1px solid #ddd;padding:8px 0;min-width:0;';
        row.append(makeImportEl('strong',c.kind+' · '+c.record),makeImportEl('span',c.label));
        const old=makeImportEl('div','Bisheriger Wert: '+display(c.old,c));old.style.overflowWrap='anywhere';row.append(old);
-       const line=makeImportEl('label');line.style.cssText='display:flex;align-items:center;gap:12px;min-width:0;';
-       const value=makeImportEl('span', 'Importwert: '+display(c.next,c));value.style.cssText='flex:1;min-width:0;overflow-wrap:anywhere;';
-       const check=document.createElement('input');check.type='checkbox';check.setAttribute('aria-label',c.kind+' '+c.record+' '+c.label+' übernehmen');check.style.flexShrink='0';
+       const line=makeImportEl('label',undefined,'master-import-choice');
+       const value=makeImportEl('span','Importwert: '+display(c.next,c));
+       const check=document.createElement('input');check.type='checkbox';check.setAttribute('aria-label',c.kind+' '+c.record+' '+c.label+' übernehmen');
        check.addEventListener('change',()=>{if(check.checked)selected.add(i);else selected.delete(i);refresh();});
        checks.push(check);line.append(value,check);row.append(line);review.append(row);
       });
@@ -13951,6 +13951,10 @@ ${form.elements.fromName.value}`;
       .billing-group > :not(summary){margin-bottom:12px}
       .billing-group .field{min-width:0}
       .table-import-panel{margin-top:16px;min-width:0}
+      .master-import-choice{display:flex;align-items:center;gap:12px;min-width:0}
+      .master-import-choice > span{flex:1;min-width:0;overflow-wrap:anywhere}
+      .master-import-choice > input[type=checkbox]{flex:none;margin:0}
+      .master-import-choice-all > span{text-align:right}
       .table-import-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;margin:14px 0}
       .table-import-filters .field{min-width:0}
       .table-import-rows{display:grid;gap:5px;margin:12px 0}

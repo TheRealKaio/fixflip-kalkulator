@@ -11,7 +11,7 @@ const owner='fixture-owner';
 const original={
  modelVersion:2,
  contacts:[['Mieter/in','Anna','Bestand']],
- objects:[{id:'house',fields:{propertyName:'Objekt',propertyUnits:'1'}}],
+ objects:[{id:'house',fields:{propertyName:'Objekt',propertyUnits:'1',propertyStreet:'Musterweg 1',propertyCity:'Musterstadt'}}],
  units:[{id:'unit',objectId:'house',name:'Wohnung A'}],
  leases:[{id:'lease',unitId:'unit',tenantId:'0',start:'2025-01-01',end:'',periods:[]}],
  fields:{},references:{},rows:[],
@@ -178,6 +178,40 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   assert.notEqual(restoredId,newId);
   assert.equal(draft().contacts[restoredId][1],'Clara');
   assert.deepEqual(state.deletedContacts,[newId]);
+
+  // Compare a real exported workbook against changed fields on desktop and phone.
+  const changed=draft();
+  changed.objects[0].fields.propertyStreet='Teststraße 987';
+  changed.objects[0].fields.propertyCity='Teststadt';
+  state={...state,values:{...state.values,[draftKey]:JSON.stringify(changed)}};
+  await page.reload();
+  await page.locator('#contactOverview').waitFor({state:'attached'});
+  await page.locator('#wegUploadInput').setInputFiles(earlierWorkbook);
+  const review=page.locator('.table-import-panel');
+  const all=review.getByRole('checkbox',{name:'Alle auswählen',exact:true});
+  await all.waitFor();
+  const individual=review.locator('.master-import-choice:not(.master-import-choice-all) input');
+  assert.equal(await individual.count(),2);
+  for(const width of [1440,390,320]){
+   await page.setViewportSize({width,height:900});
+   const geometry=await review.locator('.master-import-choice').evaluateAll(labels=>labels.map(label=>{
+    const check=label.querySelector('input').getBoundingClientRect();
+    const text=document.createRange();text.selectNodeContents(label.querySelector('span'));
+    return [check.right,check.left,text.getBoundingClientRect().right,label.firstElementChild.tagName];
+   }));
+   for(const [right,left,textRight,first] of geometry){
+    assert.ok(Math.abs(right-geometry[0][0])<1,'Checkboxes share right edge at '+width+'px');
+    assert.ok(left-textRight>=7,'Text stays left of checkbox at '+width+'px');
+    assert.equal(first,'SPAN');
+   }
+   assert.ok(geometry[0][0]<=width,'Checkboxes fit the viewport at '+width+'px');
+  }
+  await review.getByText('Alle auswählen',{exact:true}).click();
+  assert.deepEqual(await individual.evaluateAll(checks=>checks.map(check=>check.checked)),[true,true]);
+  await individual.first().uncheck();
+  assert.equal(await all.evaluate(check=>check.indeterminate),true);
+  await page.setViewportSize({width:1440,height:1000});
+  await review.getByRole('button',{name:'Abbrechen',exact:true}).click();
 
   state={...state,values:{...state.values,[draftKey]:JSON.stringify({...draft(),objects:[],units:[],leases:[]})},
    deletedMasterRecords:{objects:['house'],units:['unit'],leases:['lease']}};

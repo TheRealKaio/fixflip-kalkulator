@@ -74,6 +74,9 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Nullen bleiben Teil der Kundennummer. Die vorhandene Kontaktrolle bleibt
   erhalten. Offene Rollen werden zuerst einzeln geprüft; die Sammelzuweisung
   füllt nur noch nicht ausgewählte Rollen neuer, ungeklärter Kontakte.
+  Im Abgleich „Objekt- und Kundendaten“ steht der Text „Alle auswählen“
+  direkt links neben der Sammelcheckbox. Ihre rechte Kante fluchtet auf
+  allen Bildschirmgrößen mit den Checkboxen der einzelnen Abweichungen.
   Im Zuordnungsdialog stehen Objektbezeichnung und Adresse mit 4 px Abstand;
   Objektbezeichnung und Feldbeschriftungen nutzen dieselbe zentrale Grundschrift
   in Fett. Zwischen den vier Bereichen liegen 20 px Abstand. Neue Einheiten
