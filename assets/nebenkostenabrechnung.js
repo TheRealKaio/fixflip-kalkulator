@@ -1054,11 +1054,11 @@ Mit freundlichen Grüßen
     portfolioPage.setAttribute('aria-labelledby','portfolioTitle');
     portfolioPage.innerHTML=`
       <div class="page-head"><div><h2 id="portfolioTitle">Wirtschaftlichkeitsstatistik</h2>
-      <p class="muted">Mieten und Vorauszahlungen sind vertragliche Soll-Beträge, keine bestätigten Zahlungseingänge. Aus Abrechnungen zählen nur umlagefähige und nicht umlagefähige Kosten. Nur hinterlegte Finanzierungen werden abgezogen. Ohne Finanzierungseintrag wird keine Kreditrate angesetzt.</p></div></div>
+      <p class="muted">Mieten und Vorauszahlungen sind vertragliche Soll-Beträge, keine bestätigten Zahlungseingänge. Aus Abrechnungen zählen umlagefähige und nicht umlagefähige Kosten, einschließlich der Rücklagenzuführung. Nur hinterlegte Finanzierungen werden abgezogen. Ohne Finanzierungseintrag wird keine Kreditrate angesetzt.</p></div></div>
       <div class="form-grid portfolio-filters">
         <label class="field"><span>Objekt</span><select id="portfolioObject"></select></label>
         <label class="field"><span>Abrechnungsjahr</span><select id="portfolioYear"></select></label>
-        <label class="field"><span>Darstellung</span><select id="portfolioPeriod"><option value="year">Gesamtzeitraum</option><option value="month">Durchschnittlicher Monat</option></select></label>
+        <label class="field"><span>Darstellung</span><select id="portfolioPeriod"><option value="year">Gesamtzeitraum</option><option value="month">Monatsdurchschnitt</option></select></label>
         <label class="field"><span>Ansicht</span><select id="portfolioGrouping"><option value="objects">Nach Objekten</option><option value="units">Nach Einheiten</option></select></label>
       </div>
       <p class="mini portfolio-status" role="status"></p>
@@ -1155,12 +1155,12 @@ Mit freundlichen Grüßen
     // Explain the actual data sources and calculation, not payment receipts.
     const portfolioInfo={
      income:['Mietverhältnisse und hinterlegte Mietkonditionen je Einheit im ausgewerteten Zeitraum. Es handelt sich um Soll-Einnahmen, nicht um bestätigte Zahlungseingänge.','Kaltmieteinnahmen + Betriebskostenvorauszahlungen + Heizkostenvorauszahlungen.'],
-     expenses:['Letzte gültige gespeicherte Abrechnung je Einheit bzw. ausgewähltes Abrechnungsjahr; falls verfügbar, geprüfter zugeordneter Belegimport. Rücklagenzuführungen, Gutschriften und separat hinterlegte Kreditraten sind nicht enthalten.','Umlagefähige Kosten + nicht umlagefähige Kosten der berücksichtigten Einheiten.'],
+     expenses:['Letzte gültige gespeicherte Abrechnung je Einheit bzw. ausgewähltes Abrechnungsjahr; falls verfügbar, geprüfter zugeordneter Belegimport. Rücklagenzuführungen sind in den nicht umlagefähigen Kosten enthalten. Gutschriften und Kreditraten sind nicht enthalten.','Umlagefähige Kosten + nicht umlagefähige Kosten der berücksichtigten Einheiten.'],
      coldRent:['Hinterlegte Kaltmieten aus den Mietverhältnissen und gültigen Mietkonditionen. Mietwechsel, Mietänderungen und Leerstand werden zeitanteilig berücksichtigt.','Summe der zeitanteiligen Kaltmieten aller ausgewählten Einheiten.'],
      rate:['Aktuell hinterlegte monatliche Kreditraten auf Objekt- und Einheitenebene. Objektfinanzierungen werden nicht doppelt gezählt; bei der Zuordnung zu Einheiten wird die Wohnfläche berücksichtigt. Ohne hinterlegte Finanzierung wird keine Rate angesetzt.','Summe der Kreditraten (Zinsen + Tilgung) im jeweils ausgewerteten Zeitraum.'],
      afterFinancing:['Rechnerisches Ergebnis aus den bekannten Einnahmen, Abrechnungskosten und Kreditraten. Keine Aussage über tatsächliche Zahlungseingänge oder Steuern.','Einnahmen gesamt − Ausgaben gesamt (ohne Finanzierung) − Finanzierungsraten.'],
      rentPerSqm:['Kaltmiete und Wohnfläche der Einheiten mit auswertbaren Angaben; unterschiedliche Abrechnungszeiträume werden auf Monatswerte umgerechnet.','Summe der durchschnittlichen monatlichen Kaltmieten ÷ Summe der zugehörigen Wohnflächen in m².'],
-     operatingExpenses:['Umlagefähige und nicht umlagefähige Kosten aus gültigen Abrechnungen oder geprüften zugeordneten Belegimporten. Rücklagen, Gutschriften und separat hinterlegte Kreditraten sind nicht enthalten.','Umlagefähige Kosten + nicht umlagefähige Kosten.'],
+     operatingExpenses:['Umlagefähige und nicht umlagefähige Kosten aus gültigen Abrechnungen oder geprüften zugeordneten Belegimporten. Rücklagenzuführungen sind in den nicht umlagefähigen Kosten enthalten. Gutschriften und Kreditraten sind nicht enthalten.','Umlagefähige Kosten + nicht umlagefähige Kosten.'],
      vacancyPercent:['Erfasste Mietverhältnisse im ausgewerteten Zeitraum. Die Quote wird nach verfügbaren Einheitentagen gewichtet.','Leerstandstage aller Einheiten ÷ verfügbare Einheitentage × 100.']
     };
     function openPortfolioInfo(trigger,key,label,row,monthly){
@@ -1201,7 +1201,7 @@ Mit freundlichen Grüßen
       ['rentPerSqm','Ø monatliche Kaltmiete je\u00a0m²'],['income','Einnahmen gesamt']
      ]],
      ['Abrechnung',[
-      ['allocatable','Umlagebare Kosten'],['nonAllocatable','Nicht umlagebare Kosten'],['expenses','Ausgaben gesamt']
+      ['allocatable','Umlagebare Kosten'],['nonAllocatable','Nicht umlagebare Kosten'],['reserves','Davon Zuführung zur Rücklage'],['expenses','Ausgaben gesamt']
      ]],
      ['Finanzierung',[
       ['rate','Finanzierungsraten'],['interest','Zinsen'],['principal','Tilgung'],['depreciation','AfA']
@@ -1296,6 +1296,10 @@ Mit freundlichen Grüßen
        tile.append(makeImportEl('span','Ø pro Monat: '+portfolioValue(key,report.totals,true),'mini'));
       tile.append(makeImportEl('span',label));
       if(hint)tile.append(makeImportEl('span',hint,'mini'));
+      if(key==='expenses'||key==='operatingExpenses'){
+       const reserveCoverage=portfolioCoverage(report.totals,'reserves');
+       tile.append(makeImportEl('span','Davon Zuführung zur Rücklage: '+portfolioValue('reserves',report.totals,monthly)+(reserveCoverage?' ('+reserveCoverage+')':''),'mini'));
+      }
       const coverage=portfolioCoverage(report.totals,key);
       if(coverage)tile.append(makeImportEl('span',coverage,'mini'));
       const infoButton=action('',()=>openPortfolioInfo(infoButton,key,label,report.totals,monthly));
@@ -2389,7 +2393,7 @@ Mit freundlichen Grüßen
     // Shared semantic catalog, separate from financial values and legal allocation decisions.
     const ocrCatalogs={
      documents:{individual:['Abr. Hausgeldvorschüsse','Abrechnung Hausgeldvorschüsse','Hausgeldabrechnung','HG-Abrechnung','Wohngeldeinzelabrechnung','Einzelabrechnung','Einzeljahresabrechnung','Jahreseinzelabrechnung','Wohnungsabrechnung','WEG Einzelabrechnung','Hausgeld Einzelabrechnung'],operating:['Betriebskostenabrechnung','Nebenkostenabrechnung','Betriebskostenaufstellung'],generic:['Jahresabrechnung','WEG Abrechnung','Hausgeldabrechnung'],excluded:['Gesamtabrechnung','Gesamtjahresabrechnung','Gesamtkostenabrechnung','Wirtschaftsplan','Einzelwirtschaftsplan','Gesamtwirtschaftsplan','Vermögensbericht','Vermögensübersicht','Vermögensaufstellung','Rücklagenentwicklung','Entwicklung der Erhaltungsrücklage','Entwicklung der Instandhaltungsrücklage','Kontenblatt','Kontoauszug','Heizkostenabrechnung','Finanzkonten','Umbuchungen','Geldbewegungen']},
-     sections:{nicht_umlagefaehig:['Nicht umlagefähige Kosten','Nicht umlagefähige Betriebskosten','Eigentümerkosten','Nicht umlegbare Kosten','Nicht umlagefähige Bewirtschaftungskosten','Nicht auf Mieter umlegbare Kosten'],umlagefaehig:['Umlagefähige Kosten','Umlagefähige Betriebskosten','Auf Mieter umlegbare Kosten','Üblicherweise umlagefähige Kosten','Umlegbare Betriebskosten'],ruecklage:['Zuführung zu Rücklagen','Zuführung zur Erhaltungsrücklage','Zuführung zur Instandhaltungsrücklage','Rücklagenzuführung','Erhaltungsrücklage','Instandhaltungsrücklage'],einnahmen:['Einnahmen und Gutschriften','Einnahmen / Gutschriften','Einnahmen','Gutschriften','Erträge','Rückvergütungen','Erstattungen']},
+     sections:{nicht_umlagefaehig:['Nicht umlagefähige Kosten','Nicht umlagefähige Betriebskosten','Eigentümerkosten','Nicht umlegbare Kosten','Nicht umlagefähige Bewirtschaftungskosten','Nicht auf Mieter umlegbare Kosten'],umlagefaehig:['Umlagefähige Kosten','Umlagefähige Betriebskosten','Auf Mieter umlegbare Kosten','Üblicherweise umlagefähige Kosten','Umlegbare Betriebskosten'],ruecklage:['Zuführung zu Rücklagen','Zuführung zur Erhaltungsrücklage','Zuführung zur Instandhaltungsrücklage','Zuführung zur Rücklage','Einzahlung in die Rücklage','Rücklagenzuführung','Erhaltungsrücklage','Instandhaltungsrücklage'],einnahmen:['Einnahmen und Gutschriften','Einnahmen / Gutschriften','Einnahmen','Gutschriften','Erträge','Rückvergütungen','Erstattungen']},
      columns:{account:['Konto','Kontonummer','Sachkonto','Kostenkonto','Kto'],name:['Abrechnungsposition','Bezeichnung','Kostenbezeichnung','Kostenart','Kostenposition','Buchungstext','Position','Kostenarten'],key:['Verteilerschlüssel','Umlageschlüssel','Umlageschlüsser','Verteilungsschlüssel','Verteilungsmaßstab','Umlagemaßstab','Verteiler'],total:['Verteilungsrelevante Beträge','Verteilungs','Gesamtbetrag','Gesamtkosten','Kosten gesamt','Gesamtaufwand','Betrag gesamt'],base:['Basis','Gesamtverteiler','Gesamtbezugsgröße','Gesamtmaßstab','Gesamtanteil','Umlagebasis','Gesamt'],part:['Anteil','Ihr Anteil','Ihr Verteiler','Ihre Bezugsgröße','Einzelanteil','Anteil Einheit'],share:['Ihr Betrag','Wohnungsbetrag','Ihre Kosten','Anteilige Kosten','Wohnungsanteil','Ihr Kostenanteil','Einzelbetrag','Betrag Wohnung']},
      positions:standardSections,
      keys:{'Wohnfläche':['Wohnfläche','m² Wohnfläche','Wohnfl','Wohnfläche ges','Wohnfläche gesamt'],'MEA':['MEA','Miteigentumsanteile','Miteigentumsanteil','ME Anteile','Tausendstel'],'Wohneinheit':['Wohneinheiten','Wohneinheit','WE','Einheiten','Anzahl Wohnungen'],'Verbrauch':['Verbrauch','Verbrauchseinheiten','Messwerte'],'Personenanzahl':['Personen','Personenanzahl','Bewohneranzahl'],'Personentage':['Personentage','Personentage gesamt','Bewohnertage'],'Direktzuordnung':['Direktzuordnung','Einzelzuordnung','Direkt zugeordnet'],'Objektfläche':['Objektfläche','Gesamtfläche','Nutzfläche'],'Stellplätze':['Stellplätze','Stellplatz','Garagen'],external:['Abrechnung Kalo','Abrechnung ista','Abrechnung Techem','Abrechnung Brunata','Externe Heizkostenabrechnung','Externe Abrechnung']},
@@ -2467,7 +2471,7 @@ Mit freundlichen Grüßen
     }
     const wegAliases={
      umlagefaehig:{hausmeisterdienst:'Hausmeister',hausmeisterkosten:'Hausmeister',hauswart:'Hausmeister',hauswartkosten:'Hausmeister',hauswartservice:'Hausmeister',treppenhausreinigung:'Gebäudereinigung',flurreinigung:'Gebäudereinigung',gemeinschaftsflachenreinigung:'Gebäudereinigung',allgemeinstrom:'Beleuchtung',hausstrom:'Beleuchtung',abfallentsorgung:'Müllgebühren',mullbeseitigung:'Müllgebühren',abwasser:'Entwässerung',schmutzwasser:'Entwässerung',grunflachenpflege:'Gartenpflege',wohngebaudeversicherung:'Gebäudeversicherung',gartenpflegekosten:'Gartenpflege',winterdienstkosten:'Winterdienst',strassenreinigungskosten:'Straßenreinigung',muellabfuhr:'Müllgebühren',mullabfuhr:'Müllgebühren',muellgebuehren:'Müllgebühren',gebaudeversicherung:'Gebäudeversicherung',gebaeudeversicherung:'Gebäudeversicherung',gebaeudereinigung:'Gebäudereinigung'},
-     ruecklage:{rucklagezufuhrung:'Zuführung zur Erhaltungsrücklage',rucklagenzufuhrung:'Zuführung zur Erhaltungsrücklage',rucklagenzufuehrung:'Zuführung zur Erhaltungsrücklage',ihrzufuhrung:'Zuführung zur Erhaltungsrücklage',erlzufuhrung:'Zuführung zur Erhaltungsrücklage',rucklagenbildung:'Zuführung zur Erhaltungsrücklage',ansparbetragrucklage:'Zuführung zur Erhaltungsrücklage',zufuhrungzurinstandhaltungsrucklage:'Zuführung zur Erhaltungsrücklage',instandhaltungsrucklagenzufuhrung:'Zuführung zur Erhaltungsrücklage',erhaltungsrucklagenzufuhrung:'Zuführung zur Erhaltungsrücklage'},
+     ruecklage:{rucklagezufuhrung:'Zuführung zur Erhaltungsrücklage',rucklagenzufuhrung:'Zuführung zur Erhaltungsrücklage',rucklagenzufuehrung:'Zuführung zur Erhaltungsrücklage',ihrzufuhrung:'Zuführung zur Erhaltungsrücklage',erlzufuhrung:'Zuführung zur Erhaltungsrücklage',zufuhrungzurrucklage:'Zuführung zur Erhaltungsrücklage',einzahlungindierucklage:'Zuführung zur Erhaltungsrücklage',rucklagenbildung:'Zuführung zur Erhaltungsrücklage',ansparbetragrucklage:'Zuführung zur Erhaltungsrücklage',zufuhrungzurinstandhaltungsrucklage:'Zuführung zur Erhaltungsrücklage',instandhaltungsrucklagenzufuhrung:'Zuführung zur Erhaltungsrücklage',erhaltungsrucklagenzufuhrung:'Zuführung zur Erhaltungsrücklage'},
      nicht_umlagefaehig:{verwalterhonorar:'Verwaltervergütung',verwaltungskosten:'Verwaltervergütung',verwaltergebuhren:'Verwaltervergütung',verwaltergebuehren:'Verwaltervergütung',verwalterverguetung:'Verwaltervergütung',kontofuhrungsgebuhren:'Kontoführungsgebühren',kontofuehrungsgebuehren:'Kontoführungsgebühren'}
     };
     function wegLabelMatch(name,category,object){
@@ -2559,7 +2563,7 @@ Mit freundlichen Grüßen
      if(section==='ruecklage')return {status:'Rücklage'};
      const key=normalizedLabel(canonicalCostLabel(name));
      const yes='Grundsätzlich umlagefähig',no='Nicht umlagefähig';
-     if(/^(?:rucklage|erhaltungsrucklage|instandhaltungsrucklage|zufuhrungzur.*rucklage|rucklagenzufuhrung)/.test(key))return {status:no};
+     if(/^(?:rucklage|erhaltungsrucklage|instandhaltungsrucklage|zufuhrungzur.*rucklage|einzahlungindie.*rucklage|rucklagenzufuhrung)/.test(key))return {status:no};
      if(/^(?:sonstige|diverse|verschiedene|nichtnaherbezeichnete)(?:kosten|betriebskosten|aufwendungen)$|^kostensonstige$|^hausgelderstattung$/.test(key))return {status:no};
      if(/^(?:kabelfernsehen|breitbandkabel|kabelanschluss|kabelgebuhr|kabeltv)/.test(key))
       return {status:Number.isInteger(year)&&year<2024?yes:no,review:year===2024?'§ 2 Nr. 15 BetrKV · Den Jahresbetrag vorläufig nicht umlegen. Nur den belegten umlagefähigen Anteil bis zum 30. Juni 2024 nach Prüfung von Mietvertrag und Bestandsanlage übernehmen.':'§ 2 Nr. 15 BetrKV · Bestandsanlage, Mietvertrag und Abrechnungszeitraum prüfen. Übliche Kabelentgelte ab Juli 2024 nicht umlagefähig.'};
@@ -3261,7 +3265,7 @@ Mit freundlichen Grüßen
       const base=ratio?quantity(ratio[3]):'',part=ratio?quantity(ratio[2]):'';
       const allocation=ocrAllocationCheck({total,share,base,part,key,external});
       const classification=actualCostSuggestion(name,costStatementYear(text));
-      const reserve=/^(?:erhaltungsrucklage|instandhaltungsrucklage|rucklage|rucklagenzufuhrung|zufuhrungzur.*rucklage)/.test(ocrNorm(name));
+      const reserve=/^(?:erhaltungsrucklage|instandhaltungsrucklage|rucklage|rucklagenzufuhrung|zufuhrungzur.*rucklage|einzahlungindie.*rucklage)/.test(ocrNorm(name));
       const block=reserve?'ruecklage':classification.status==='Grundsätzlich umlagefähig'?'umlagefaehig':'nicht_umlagefaehig';
       const match=wegLabelMatch(classification.name,block);
       rows.push({name:match.name,originalName,sourceKey:distribution,external,block,key,base,part,total,share,suggestion:match.suggestion||'',allocationStatus:classification.status,allocationReview:[classification.review,possibleExternalMeteringKey(distribution)?'Mögliche Direktzuordnung durch externen Messdienstleister prüfen.':''].filter(Boolean).join(' · '),month,monthlyMismatch,calculatedShare:allocation?.expected??null,allocationDifference:allocation?.difference??null,unresolved:true});
@@ -3329,7 +3333,7 @@ Mit freundlichen Grüßen
       if(semanticSum&&hasAmount){if(semanticSum!=='carry')category='';continue;}
       if (/^(?:nichtumlag|kostennichtumlag)/.test(heading)&&!hasAmount) { category = 'nicht_umlagefaehig'; continue; }
       if (/^(?:(?:ublicherweise)?umlag|kostenumlag)/.test(heading)&&!hasAmount) { category = 'umlagefaehig'; continue; }
-      if (/^(?:erhaltungsrucklage|instandhaltungsrucklage|zufuhrungzur(?:erhaltungs|instandhaltungs)rucklage|beitragezurrucklage|rucklagen)$/.test(heading)) { category = 'ruecklage'; continue; }
+      if (/^(?:erhaltungsrucklage|instandhaltungsrucklage|zufuhrungzur(?:erhaltungs|instandhaltungs)?rucklage|einzahlungindie(?:erhaltungs|instandhaltungs)?rucklage|rucklagenzufuhrung|beitragezurrucklage|rucklagen)$/.test(heading)) { category = 'ruecklage'; continue; }
       if (/^(?:einnahmen|ertrage|gutschriften|einnahmenundgutschriften)$/.test(heading)) { category = 'einnahmen'; continue; }
       if(!category){if(hasAmount)rejected.push(line);continue;}
       if(columnLayout){const row=columnWegRow(line,category,columnLayout);if(row){rows.push(row);continue;}if(hasAmount)rejected.push(line);continue;}
@@ -3378,7 +3382,7 @@ Mit freundlichen Grüßen
       if(/^(?:summe|zwischensumme|ubertrag|seitenubertrag|vortrag|gesamtsumme|abrechnungssumme|saldo|gesamtbetrag|kostenumlag|kostennichtumlag|beitragezurrucklage)/.test(n))continue;
       if(/^(?:zinsenfestgeld|festgeldzinsen|zinsertragefestgeld)$/.test(n))name='Zinsen Festgeld';
       else if(/^(?:waschgeld|waschmaschineneinnahmen|waschmaschinengeld)$/.test(n))name='Waschgeld';
-      else if(/^(?:zufuhrungzur(?:erhaltungs|instandhaltungs)rucklage|beitragezur(?:erhaltungs|instandhaltungs)?rucklage)$/.test(n))name='Zuführung zur Erhaltungsrücklage';
+      else if(/^(?:zufuhrungzur(?:erhaltungs|instandhaltungs)?rucklage|einzahlungindie(?:erhaltungs|instandhaltungs)?rucklage|rucklagenzufuhrung|beitragezur(?:erhaltungs|instandhaltungs)?rucklage)$/.test(n))name='Zuführung zur Erhaltungsrücklage';
       const candidates=standardSections.filter(section=>section.positions.some(label=>normalizedLabel(label)===normalizedLabel(name)));
       const canonicalSection=standardSections.find(section=>section.id===category)|| (candidates.length===1?candidates[0]:null);
       const canonicalName=canonicalSection?.positions.find(label=>normalizedLabel(label)===normalizedLabel(name));if(canonicalName)name=canonicalName;
@@ -3616,7 +3620,7 @@ Mit freundlichen Grüßen
      const money=new RegExp('('+amount+')\\s*€','g');
      const keyPattern=/\s+((?:m[²2?]\s*)?Wohnfläche(?:\s+(?:ges\.?|gesamt|\d+))?|Wohneinheiten|Abrechnung\s+Kalo|Mahngebühren)(?=\s+[-−]?\d)/iu;
      const amounts=s=>[...s.matchAll(money)].map(m=>m[1].replace('−','-'));
-     const headings=[[/^(?:\d+[.\s]*|[NnIlOo0]\s+)?nicht umlagefähige Kosten\s*$/i,'nicht_umlagefaehig'],[/^(?:\d+[.\s]*|[NnIlOo0]\s+)?umlagefähige Kosten\s*$/i,'umlagefaehig'],[/^Zuführung zur Erhaltungsrücklage(?:\s+\d+)?$/i,'ruecklage']];
+     const headings=[[/^(?:\d+[.\s]*|[NnIlOo0]\s+)?nicht umlagefähige Kosten\s*$/i,'nicht_umlagefaehig'],[/^(?:\d+[.\s]*|[NnIlOo0]\s+)?umlagefähige Kosten\s*$/i,'umlagefaehig'],[/^(?:Zuführung zur (?:Erhaltungs|Instandhaltungs)?rücklage|Einzahlung in die (?:Erhaltungs|Instandhaltungs)?rücklage|Rücklagenzuführung)(?:\s+\d+)?$/i,'ruecklage']];
      const labels={umlagefaehig:'Umlagefähige Kosten',nicht_umlagefaehig:'Nicht umlagefähige Kosten',ruecklage:'Zuführung zur Erhaltungsrücklage',einnahmen:'Einnahmen'};
      const refPatterns=[[/^(?:summe )?kosten nicht umlag|^summe nicht umlag/i,'nicht_umlagefaehig'],[/^(?:summe )?kosten umlag|^summe umlag/i,'umlagefaehig'],[/^summe (?:erhaltungsrücklage|zuführung)|^beiträge zur rücklage/i,'ruecklage'],[/^summe einnahmen/i,'einnahmen'],[/^abrechnungssumme\b/i,'all']];
      function scan(text){
@@ -3797,7 +3801,7 @@ Mit freundlichen Grüßen
      const centers=headers.map(b=>b.cx),bounds=centers.slice(1).map((x,i)=>(centers[i]+x)/2);
      const col=b=>{const i=bounds.findIndex(x=>b.cx<x);return headers[i<0?headers.length-1:i].index;};
      const body=boxes.filter(b=>b.y>bottom+h*.25);
-     const sections=[[/^\d*nichtumlagefahigekosten$/,'nicht_umlagefaehig'],[/^\d*umlagefahigekosten$/,'umlagefaehig'],[/^zufuhrungzurerhaltungsrucklage$/,'ruecklage'],[/^einnahmen(?:undgutschriften)?$/,'einnahmen']];
+     const sections=[[/^\d*nichtumlagefahigekosten$/,'nicht_umlagefaehig'],[/^\d*umlagefahigekosten$/,'umlagefaehig'],[/^(?:zufuhrungzur(?:erhaltungs|instandhaltungs)?rucklage|einzahlungindie(?:erhaltungs|instandhaltungs)?rucklage|rucklagenzufuhrung)$/,'ruecklage'],[/^einnahmen(?:undgutschriften)?$/,'einnahmen']];
      const sums=[[/^(?:summe)?kostennichtumlag|^summenichtumlag/,'nicht_umlagefaehig'],[/^(?:summe)?kostenumlag|^summeumlag/,'umlagefaehig'],[/^beitragezurrucklage|^summeerhaltungsrucklage/,'ruecklage'],[/^summeeinnahmen/,'einnahmen'],[/^abrechnungssumme/,'all'],[/^zwischensumme/,'intermediate']];
      const anchors=[];
      for(const b of body){const n=norm(b),sectionRole=ocrCatalogMatch('sections',b.text),sumRole=ocrCatalogMatch('sums',b.text),section=sectionRole?[null,sectionRole]:sections.find(([p])=>p.test(n)),sum=sumRole?[null,sumRole]:sums.find(([p])=>p.test(n));
@@ -4137,7 +4141,7 @@ Mit freundlichen Grüßen
      const heights=accounts.map(b=>b.h).sort((a,b)=>a-b),h=heights[Math.floor(heights.length/2)];
      const gaps=accounts.slice(1).map((b,i)=>b.y-accounts[i].y).filter(g=>g>h*0.5).sort((a,b)=>a-b);
      const tolerance=Math.min(h*0.9,gaps.length?gaps[Math.floor(gaps.length/2)]*0.43:h*0.9);
-     const boundaries=boxes.filter(b=>/^(?:\d[.\s]*)?(?:nicht umlagefähige kosten|umlagefähige kosten|zuführung zur erhaltungsrücklage|kosten (?:nicht )?umlagefähig|zwischensumme|beiträge zur rücklage|abrechnungssumme|verrechnet mit|abrechnungsspitze|nachrichtlich|ihr hausgeldsaldo|abrechnungssaldo)/i.test(b.text)&&!/^\d{5}/.test(b.text));
+     const boundaries=boxes.filter(b=>/^(?:\d[.\s]*)?(?:nicht umlagefähige kosten|umlagefähige kosten|zuführung zur (?:erhaltungs|instandhaltungs)?rücklage|einzahlung in die (?:erhaltungs|instandhaltungs)?rücklage|rücklagenzuführung|kosten (?:nicht )?umlagefähig|zwischensumme|beiträge zur rücklage|abrechnungssumme|verrechnet mit|abrechnungsspitze|nachrichtlich|ihr hausgeldsaldo|abrechnungssaldo)/i.test(b.text)&&!/^\d{5}/.test(b.text));
      const anchors=[...accounts,...boundaries].sort((a,b)=>a.y-b.y),groups=anchors.map(a=>({a,boxes:[a]})),used=new Set(anchors);
      for(const box of boxes){
       if(used.has(box))continue;
@@ -9718,7 +9722,7 @@ ${form.elements.fromName.value}`;
        const canonical=canonicalCostLabel(original);
        const candidates=standardSections.map(section=>({section,match:wegLabelMatch(validateWegPositionName(cleanWegPositionName(canonical),section.id),section.id)})).filter(({section,match})=>section.positions.includes(match.name));
        const classified=actualCostSuggestion(canonical,null);
-       const reserve=/^(?:erhaltungsrucklage|instandhaltungsrucklage|rucklage|rucklagenzufuhrung|zufuhrungzur.*rucklage)/.test(ocrNorm(canonical));
+       const reserve=/^(?:erhaltungsrucklage|instandhaltungsrucklage|rucklage|rucklagenzufuhrung|zufuhrungzur.*rucklage|einzahlungindie.*rucklage)/.test(ocrNorm(canonical));
        const income=candidates.length===1&&candidates[0].section.id==='einnahmen';
        const target=reserve?'ruecklage':income?'einnahmen':classified.status==='Grundsätzlich umlagefähig'?'umlagefaehig':'nicht_umlagefaehig';
        const matches=standardSections.filter(section=>section.id===target);
@@ -14625,6 +14629,7 @@ ${form.elements.fromName.value}`;
     // button and route in the footer and header, preserving the active panel.
     style.textContent += `
       #statistik .portfolio-filters{margin-block:0 12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
+      #statistik .portfolio-filters .field > span{font-weight:700}
       #statistik .portfolio-filters :is(.field,select){min-width:0;width:100%}
       #statistik .portfolio-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;margin-block:12px}
       #statistik .portfolio-metrics .metric{position:relative;min-width:0}
