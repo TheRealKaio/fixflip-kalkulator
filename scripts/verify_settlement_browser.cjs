@@ -1885,11 +1885,13 @@ await page.evaluate(()=>window.restoreOAuthFixtureAccess());
 await page.getByRole('button',{name:'Einstellungen schließen',exact:true}).click();
 
 await page.locator('[data-page="einheiten"]').click();
-assert.equal(await page.locator('#unitRows .contact-delete').count(),0);
-const selectedUnitGroup=page.locator('.unit-building-group:has(#unitRows)');
+const selectedUnitGroup=page.locator('.unit-building-group').filter({has:page.locator('summary').getByText('Testobjekt',{exact:true})});
 if(!await selectedUnitGroup.evaluate(el=>el.open))
  await selectedUnitGroup.locator('summary').click();
-await page.locator('#unitRows').getByRole('button',{name:'1 bearbeiten',exact:true}).click();
+assert.equal(await selectedUnitGroup.locator('tbody .contact-delete').count(),0);
+await selectedUnitGroup.getByRole('button',{name:'1 bearbeiten',exact:true}).click();
+assert.equal(await page.locator('#unitName').inputValue(),'1');
+assert.equal(await unitMenu.getByRole('combobox').inputValue(),'Testobjekt');
 const unitEditor = page.locator('#unitEntryCard');
 assert.equal(await unitEditor.getByRole('button',{name:'1 löschen',exact:true}).isVisible(),true);
 assert.equal(await unitEditor.getByRole('button',{name:'Abbrechen',exact:true}).count(),0);
