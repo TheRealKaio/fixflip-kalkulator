@@ -110,8 +110,18 @@ let failWrite=false;
    units:[{id:'u',objectId:'o',name:'Wohnung 1'}],leases:[],contacts:[]
   })));
   await mobile.page.reload();
-  await mobile.page.locator('.settlement-page-menu > summary').click();
-  await mobile.page.locator('.settlement-page-menu [data-section-option="objekte"]').click();
+async function openPropertyView(page,name){
+ const active=page.locator('.shell > .page.active');
+ const current=await active.getAttribute('id');
+ if(current!=='objekte'&&current!=='einheiten'){
+  const menu=page.locator('.settlement-page-menu');
+  if(await menu.isVisible()){await menu.locator('summary').click();await menu.locator('[data-section-option="objekte"]').click();}
+  else await page.locator('.tabs > [data-page="objekte"]').click();
+ }
+ if(await active.getAttribute('id')!==name)await active.locator('.immobilien-view-switch').getByRole('button',{name:name==='objekte'?'Objekte':'Einheiten',exact:true}).click();
+ assert.equal(await active.getAttribute('id'),name);
+}
+  await openPropertyView(mobile.page,'objekte');
   await mobile.page.locator('#objectOverview').getByRole('button',{name:'Musterobjekt bearbeiten'}).click();
   const draftBefore=await mobile.page.evaluate(()=>localStorage.getItem('nic-settlement-draft-v1'));
   const footer=mobile.page.locator('#objectDetailPanel .foot-actions');
@@ -172,8 +182,8 @@ let failWrite=false;
   await mobile.page.locator('#keyObjectSelect').selectOption('o');
   await mobile.page.locator('.allocation-mapping-group').first().waitFor();
   await mobile.page.locator('.settings-close').click();
-  await mobile.page.locator('.settlement-page-menu > summary').click();
-  await mobile.page.locator('.settlement-page-menu [data-section-option="einheiten"]').click();
+  await openPropertyView(mobile.page,'einheiten');
+  await mobile.page.locator('.unit-building-group').getByRole('button',{name:'Wohnung 1 bearbeiten',exact:true}).click();
   const unitFooter=mobile.page.locator('#unitEntryCard .foot-actions');
   assert.equal(await mobile.page.locator('#unitEntryCard .entry-heading .editor-preparation-button').count(),3);
   await checkFooter(unitFooter,true,'unit 390');
@@ -181,14 +191,7 @@ let failWrite=false;
   await mobile.page.locator('#unitEntryCard .entry-heading').getByRole('button',{name:'Zählerverwaltung für die Einheit'}).click();
   await mobile.page.locator('#unitEntryCard .entry-heading').getByRole('button',{name:/Finanzierung/}).waitFor();
   assert.equal(await mobile.page.evaluate(()=>localStorage.getItem('nic-settlement-draft-v1')),draftBefore,'Preparation changed master data');
-  async function navigateArea(name){
-   const tab=mobile.page.locator('.tabs [data-page="'+name+'"]');
-   if(await tab.isVisible())await tab.click();
-   else{
-    await mobile.page.locator('.settlement-page-menu > summary').click();
-    await mobile.page.locator('.settlement-page-menu [data-section-option="'+name+'"]').click();
-   }
-  }
+  async function navigateArea(name){await openPropertyView(mobile.page,name);}
   for(const [width,height,isMobile,stacked=false] of [[320,740,true],[700,900,true],[568,320,false,true],[690,390,false],[701,900,false],[768,1024,false],[1024,768,false],[1440,1000,false],[1920,1080,false]]){
    await mobile.page.setViewportSize({width,height});
    await navigateArea('objekte');
@@ -201,24 +204,25 @@ let failWrite=false;
    if(!isMobile)await checkWideEditor(unitFooter,'unit '+width);
    if(width===1440){await mobile.page.locator('#unitEntryCard > .entry-heading').scrollIntoViewIfNeeded();await screenshot(mobile.page,'Einheit-Desktop.png');}
   }
+  const unitFilter=mobile.page.locator('.unit-master-selectors .master-picker-input');
+  assert.equal(await unitFilter.count(),1);
+  await mobile.page.locator('#unitEntryToggle').click();
   const unitOverview=mobile.page.locator('.unit-building-group');
-  assert.equal(await unitOverview.evaluate(el=>el.open),false,'Unit group starts collapsed');
-  assert.equal(await unitOverview.locator('summary').textContent(),'Musterobjekt');
-  assert.equal(await unitOverview.locator('h3').count(),0,'No intermediate overview titles');
-  assert.equal(await unitOverview.locator('summary').evaluate(el=>getComputedStyle(el,'::after').content),'"+"');
-  await unitOverview.locator('summary').click();
   assert.equal(await unitOverview.evaluate(el=>el.open),true);
-  assert.equal(await unitOverview.locator('summary').evaluate(el=>getComputedStyle(el,'::after').content),'"−"');
+  assert.equal(await unitOverview.locator('summary').isVisible(),false);
+  assert.equal(await unitOverview.locator('.immobilien-unit-context').textContent(),'Musterobjekt');
+  assert.equal(await mobile.page.locator('#unitEntryCard').isVisible(),false);
+  await unitOverview.getByRole('button',{name:'Wohnung 1 bearbeiten'}).click();
+  assert.equal(await unitFooter.isVisible(),true);
   await mobile.page.locator('#unitEntryToggle').click();
-  assert.equal(await unitOverview.evaluate(el=>el.open),true,'Closing editor preserves expanded group');
-  await mobile.page.locator('#unitEntryToggle').click();
+  assert.equal(await unitFooter.isVisible(),false);
   await navigateArea('objekte');
   const objectOverview=mobile.page.locator('.object-overview-group');
   assert.equal(await objectOverview.isVisible(),true,'Object overview remains available');
   assert.equal(await objectOverview.locator('summary').count(),0);
-  await mobile.page.locator('#closeObjectDetail').click();
+  if(await footer.isVisible())await mobile.page.locator('#closeObjectDetail').click();
   assert.equal(await objectOverview.isVisible(),true,'Object overview remains visible when editor closes');
-  await mobile.page.locator('#closeObjectDetail').click();
+  await objectOverview.getByRole('button',{name:'Musterobjekt bearbeiten'}).click();
   assert.ok(await mobile.page.locator('#objectDetailPanel').evaluate(el=>!!(el.compareDocumentPosition(el.parentElement.querySelector('.object-overview-group'))&Node.DOCUMENT_POSITION_FOLLOWING)));
   assert.ok(await mobile.page.locator('#unitEntryCard').evaluate(el=>!!(el.compareDocumentPosition(el.parentElement.querySelector('.unit-overview-column'))&Node.DOCUMENT_POSITION_FOLLOWING)));
   await mobile.page.locator('#addObject').click();
@@ -239,16 +243,15 @@ let failWrite=false;
    localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,objects,units,leases:[],contacts:[]}));
   });
   await many.page.reload();await navigateMany('einheiten');
-  async function navigateMany(name){
-   const tab=many.page.locator('.tabs [data-page="'+name+'"]');
-   if(await tab.isVisible())await tab.click();
-   else{await many.page.locator('.settlement-page-menu > summary').click();await many.page.locator('.settlement-page-menu [data-section-option="'+name+'"]').click();}
-  }
+  async function navigateMany(name){await openPropertyView(many.page,name);}
   for(const width of [1440,390]){
    await many.page.setViewportSize({width,height:844});
+   const filter=many.page.locator('.unit-master-selectors .master-picker-input');
+   assert.equal(await filter.count(),1);
+   assert.equal(await filter.inputValue(),'Alle Objekte');
    const groups=many.page.locator('.unit-building-group');
    assert.equal(await groups.count(),12);
-   assert.equal(await groups.first().locator('tbody tr').count(),0,'Collapsed groups defer rendering rows');
+   assert.equal(await groups.first().locator('tbody tr').count(),15,'Flat unit list renders directly');
    const group=groups.last();if(!await group.evaluate(el=>el.open))await group.locator('summary').click();
    assert.equal(await group.locator('tbody tr').count(),15);
    assert.equal(await group.locator('h3').count(),0);
@@ -260,14 +263,17 @@ let failWrite=false;
    assert.ok(Math.abs((await many.page.locator('#unitEntryCard').boundingBox()).y-16)<8,'Editor scrolls into view');
    assert.ok(await many.page.locator('#unitEntryCard').evaluate(el=>!!(el.compareDocumentPosition(el.parentElement.querySelector('.unit-overview-column'))&Node.DOCUMENT_POSITION_FOLLOWING)));
   }
-  await many.page.getByRole('searchbox',{name:'Einheiten suchen'}).fill('WEG Haus 12');
+  const objectFilter=many.page.locator('.unit-master-selectors .master-picker-input');
+  await objectFilter.fill('WEG Haus 12');await many.page.locator('.unit-object-menu').getByRole('option',{name:'WEG Haus 12',exact:true}).click();
   assert.equal(await many.page.locator('.unit-building-group').count(),1);
   assert.equal(await many.page.locator('.unit-building-group tbody tr').count(),15);
-  await many.page.getByRole('searchbox',{name:'Einheiten suchen'}).fill('');
+  assert.equal(await many.page.locator('#unitEntryCard').isVisible(),false);
+  await navigateMany('objekte');assert.equal(await many.page.locator('#objekte > .master-selection .master-picker-input').inputValue(),'WEG Haus 12');
+  await navigateMany('einheiten');assert.equal(await objectFilter.inputValue(),'WEG Haus 12');
+  await objectFilter.fill('Alle Objekte');await many.page.getByRole('option',{name:'Alle Objekte',exact:true}).click();
   await many.page.locator('#addUnit').click();
   await many.page.locator('#unitName').fill('Neue Wohnung');
-  await many.page.locator('.unit-object-menu').getByRole('combobox').fill('Haus 2');
-  await many.page.locator('.unit-object-menu').getByRole('option',{name:'WEG Haus 2',exact:true}).click();
+  await many.page.locator('#unitAssignment').selectOption('o1');
   assert.equal(await many.page.locator('#unitObjectSelect').inputValue(),'o1');
   assert.equal(await many.page.locator('#unitName').inputValue(),'Neue Wohnung','Object selection preserves a new entry');
   await navigateMany('objekte');

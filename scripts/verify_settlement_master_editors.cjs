@@ -34,11 +34,21 @@ const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content=
   });
   await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
   await page.locator('#objectDetailPanel').waitFor({state:'attached'});
-  const area=async id=>page.locator('.tabs [data-page="'+id+'"]').evaluate(el=>el.click());
+async function openPropertyView(page,name){
+ const active=page.locator('.shell > .page.active');
+ const current=await active.getAttribute('id');
+ if(current!=='objekte'&&current!=='einheiten'){
+  const menu=page.locator('.settlement-page-menu');
+  if(await menu.isVisible()){await menu.locator('summary').click();await menu.locator('[data-section-option="objekte"]').click();}
+  else await page.locator('.tabs > [data-page="objekte"]').click();
+ }
+ if(await active.getAttribute('id')!==name)await active.locator('.immobilien-view-switch').getByRole('button',{name:name==='objekte'?'Objekte':'Einheiten',exact:true}).click();
+ assert.equal(await active.getAttribute('id'),name);
+}
+  const area=async id=>openPropertyView(page,id);
   const objectPanel=page.locator('#objectDetailPanel');
   const unitPanel=page.locator('#unitEntryCard');
   const objectSelection=page.locator('#objekte > .master-selection');
-  const unitSelection=page.locator('#einheiten .unit-master-selectors > .master-selection:not(.unit-object-field)');
   const unitObjectSelection=page.locator('#einheiten .unit-master-selectors > .unit-object-field');
   const picker=(panel,name)=>panel.getByRole('combobox',{name,exact:true});
   const checkPlainOption=async option=>{
@@ -48,18 +58,19 @@ const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content=
   };
   await area('objekte');
   assert.equal(await page.locator('#objectEntryBody').isVisible(),false);
-  assert.equal(await objectPanel.locator('.split .editor-preparation-button:visible').count(),3,'Gespeichertes Objekt im geschlossenen Kopf');
-  await page.locator('#closeObjectDetail').click();
-  assert.equal(await page.locator('#propertyName').inputValue(),'WEG Alsterufer');
+  assert.equal(await objectPanel.isVisible(),false,'Editor only opens after selection');
   const objectPicker=picker(objectSelection,'Objekt auswählen');
-  assert.equal(await objectPicker.inputValue(),'');
-  assert.equal(await objectPicker.getAttribute('placeholder'),'Objekt wählen');
+  assert.equal(await objectPicker.inputValue(),'Alle Objekte');
+  assert.equal(await objectPicker.getAttribute('placeholder'),'Alle Objekte');
   await objectPicker.fill('Marmor');
   assert.equal(await objectSelection.getByRole('option').count(),1);
   await checkPlainOption(objectSelection.getByRole('option',{name:'WEG Marmorweg'}));
   await objectPicker.press('ArrowDown');
   assert.equal(await objectSelection.locator('.is-active').evaluate(el=>getComputedStyle(el).outlineStyle),'dotted');
   await objectPicker.press('Enter');
+  assert.equal(await objectPanel.isVisible(),false,'Filtering does not open the editor');
+  assert.equal(await page.locator('#objectOverview .master-list-button').count(),1);
+  await page.locator('#objectOverview').getByRole('button',{name:'WEG Marmorweg bearbeiten'}).click();
   assert.equal(await page.locator('#propertyName').inputValue(),'WEG Marmorweg');
   await page.locator('#propertyName').fill('Marmorweg Entwurf');
   await objectPicker.fill('Alster');
@@ -69,19 +80,18 @@ const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content=
   assert.equal(await objectPicker.inputValue(),'WEG Marmorweg');
   await page.locator('#closeObjectDetail').click();
   assert.equal(await page.locator('#objectEntryBody').isVisible(),false);
-  const closed=await objectPanel.evaluate(el=>({border:getComputedStyle(el).borderBottomWidth,radius:getComputedStyle(el).borderBottomLeftRadius,
-   headingBorder:getComputedStyle(el.querySelector('.split')).borderBottomWidth}));
-  assert.equal(closed.border,'0px');
-  assert.equal(closed.headingBorder,'0px');
-  assert.notEqual(closed.radius,'0px');
-  await page.locator('#closeObjectDetail').click();
+  assert.equal(await objectPanel.isVisible(),false);
+  await page.locator('#objectOverview').getByRole('button',{name:'WEG Marmorweg bearbeiten'}).click();
   assert.equal(await page.locator('#propertyName').inputValue(),'Marmorweg Entwurf');
   answer='accept';
   await objectPicker.fill('Alster');
   await objectSelection.getByRole('option',{name:'WEG Alsterufer'}).click();
+  assert.equal(await objectPanel.isVisible(),false);
+  await page.locator('#objectOverview').getByRole('button',{name:'WEG Alsterufer bearbeiten'}).click();
   assert.equal(await page.locator('#propertyName').inputValue(),'WEG Alsterufer');
   await objectPicker.fill('Marmor');
   await objectSelection.getByRole('option',{name:'WEG Marmorweg'}).click();
+  await page.locator('#objectOverview').getByRole('button',{name:'WEG Marmorweg bearbeiten'}).click();
   const link=objectPanel.getByRole('link',{name:'Einheit hinzufügen'});
   const [nameBox,linkBox]=await Promise.all([page.locator('#propertyName').boundingBox(),link.boundingBox()]);
   assert.ok(linkBox.x>=nameBox.x+nameBox.width&&Math.abs(linkBox.y+linkBox.height/2-nameBox.y-nameBox.height/2)<2);
@@ -100,10 +110,16 @@ const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content=
   assert.equal(await page.locator('#propertyName').inputValue(),'');
   assert.equal(await objectPanel.getByRole('link',{name:'Einheit hinzufügen'}).isVisible(),false);
   await page.locator('#propertyName').fill('WEG Neubau');
-  await page.locator('#propertyUnits').fill('1');
+  await page.locator('#propertyUnits').fill('2');
   await page.locator('#saveProperty').click();
   assert.equal(await page.locator('#objectEntryBody').isVisible(),false);
   assert.equal(await page.locator('#objectOverview').getByRole('button',{name:'WEG Neubau bearbeiten'}).count(),1);
+  const next=page.locator('#objekte .immobilien-next');assert.equal(await next.isVisible(),true);
+  await next.getByRole('button',{name:'Einheit hinzufügen',exact:true}).click();
+  assert.equal(await page.locator('#unitEntryBody').isVisible(),true);
+  assert.equal(await page.locator('#unitAssignment option:checked').textContent(),'WEG Neubau');
+  await page.locator('#unitEntryToggle').click();
+  await area('objekte');
   const checkNeutralList=async row=>{
    assert.equal(await row.locator('svg').count(),1,'Bearbeitungsstift vorhanden');
    assert.equal(await row.getAttribute('title'),null,'Kein Browser-Hinweis');
@@ -114,61 +130,73 @@ const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content=
   assert.equal(await page.locator('#objectOverview .master-list-button > span:first-child').first().evaluate(el=>getComputedStyle(el).fontWeight),'700','Objektbezeichnung fett');
   await checkNeutralList(page.locator('#objectOverview').getByRole('button',{name:'WEG Neubau bearbeiten'}));
   await area('einheiten');
-  const metrics=async()=>Promise.all(['unitCount','rentedCount','vacantCount','openLeaseCount'].map(id=>page.locator('#'+id).textContent()));
-  assert.deepEqual(await metrics(),['31','2','29','2'],'Portfolio metrics across both objects');
-  const unitPicker=picker(unitSelection,'Einheit auswählen');
-  assert.equal(await unitPicker.inputValue(),'');
-  assert.equal(await unitPicker.getAttribute('placeholder'),'Einheit wählen');
-  await unitPicker.fill('Wohnung 12');
-  await unitSelection.getByRole('option',{name:'Wohnung 12',exact:true}).click();
+  const metrics=async()=>Promise.all(['immobilienObjectCount','unitCount','rentedCount','vacantCount'].map(id=>page.locator('#'+id).textContent()));
+  const objectInUnit=unitObjectSelection.getByRole('combobox',{name:'Objekt auswählen'});
+  assert.equal(await objectInUnit.inputValue(),'WEG Neubau','Selection persists when switching tabs');
+  assert.equal(await page.locator('#einheiten .unit-master-selectors input').count(),1);
+  assert.deepEqual(await metrics(),['3','31','2','29'],'Metrics cover whole portfolio');
+  await objectInUnit.fill('Alle Objekte');await unitObjectSelection.getByRole('option',{name:'Alle Objekte',exact:true}).click();
+  const unitGroup=page.locator('.unit-building-group').filter({has:page.locator('summary').getByText('WEG Marmorweg',{exact:true})});
+  await unitGroup.getByRole('button',{name:'Wohnung 12 bearbeiten',exact:true}).click();
   assert.equal(await page.locator('#unitName').inputValue(),'Wohnung 12');
   await page.locator('#unitName').fill('Wohnung Entwurf');
   answer='dismiss';
-  await unitPicker.fill('Wohnung 20');
-  await unitSelection.getByRole('option',{name:'Wohnung 20',exact:true}).click();
+  await unitGroup.getByRole('button',{name:'Wohnung 20 bearbeiten',exact:true}).click();
   assert.match(prompts.at(-1),/Einheit verwerfen/);
   assert.equal(await page.locator('#unitName').inputValue(),'Wohnung Entwurf');
   answer='accept';
-  const unitGroup=page.locator('.unit-building-group').filter({has:page.locator('summary').getByText('WEG Marmorweg',{exact:true})});
-  if(!await unitGroup.evaluate(el=>el.open))await unitGroup.locator('summary').click();
-  await checkNeutralList(unitGroup.getByRole('button',{name:'Wohnung 30 bearbeiten'}));
-  await unitGroup.getByRole('button',{name:'Wohnung 30 bearbeiten'}).click();
+  await unitGroup.getByRole('button',{name:'Wohnung 30 bearbeiten',exact:true}).click();
   assert.equal(await page.locator('#unitName').inputValue(),'Wohnung 30');
   assert.equal(await page.locator('#unitName').evaluate(el=>el.getRootNode().activeElement===el),true);
-  assert.equal(await unitGroup.locator('tbody tr').count(),30);
+  assert.equal(await unitGroup.locator('tbody tr').count(),30,'Editing never hides sibling units');
+  assert.equal(await objectInUnit.inputValue(),'Alle Objekte');
+  await checkNeutralList(unitGroup.getByRole('button',{name:'Wohnung 30 bearbeiten'}));
   assert.equal(await unitGroup.locator('h3,thead').count(),0);
-  const objectInUnit=unitObjectSelection.getByRole('combobox',{name:'Objekt auswählen'});
   await objectInUnit.fill('Alster');
   await checkPlainOption(unitObjectSelection.getByRole('option',{name:'WEG Alsterufer'}));
   await unitObjectSelection.locator('.unit-object-menu').getByRole('option',{name:'WEG Alsterufer'}).click();
-  assert.equal(await page.locator('#unitName').inputValue(),'Wohnung A');
-  assert.deepEqual(await metrics(),['31','2','29','2'],'Object selection cannot change portfolio metrics');
+  assert.equal(await page.locator('#unitEntryBody').isVisible(),false);
+  assert.equal(await page.locator('.unit-building-group').count(),1);
+  await area('objekte');
+  assert.equal(await objectPicker.inputValue(),'WEG Alsterufer');
+  assert.equal(await page.locator('#objectOverview .master-list-button').count(),1);
+  assert.equal(await page.locator('#objekte > .immobilien-summary').isVisible(),true);
+  assert.deepEqual(await metrics(),['3','31','2','29']);
+  await area('einheiten');
+  assert.equal(await objectInUnit.inputValue(),'WEG Alsterufer');
+  assert.equal(await page.locator('#einheiten > .immobilien-summary').isVisible(),true);
+  await objectInUnit.fill('Alle Objekte');await unitObjectSelection.getByRole('option',{name:'Alle Objekte',exact:true}).click();
+  assert.deepEqual(await metrics(),['3','31','2','29'],'Object selection cannot change portfolio metrics');
   await page.locator('#addUnit').click();
   await page.locator('#unitName').fill('Wohnung B');
   await page.locator('#saveUnit').click();
+  assert.equal(await page.locator('#unitEntryBody').isVisible(),true);
+  assert.equal(await page.locator('#unitSaveStatus').textContent(),'Objekt auswählen oder anlegen.');
+  await page.locator('#unitAssignment').selectOption('o2');
+  await page.locator('#saveUnit').click();
   assert.equal(await page.locator('#unitEntryBody').isVisible(),false);
-  assert.deepEqual(await metrics(),['32','2','30','2'],'New unit updates portfolio vacancy');
-  assert.equal(await unitGroup.count(),1);
+  assert.deepEqual(await metrics(),['3','32','2','30'],'New unit updates portfolio vacancy');
+  assert.equal(await unitGroup.count(),0);
   assert.equal(await page.locator('.unit-building-group').filter({hasText:'WEG Alsterufer'}).count(),1);
-  await page.locator('#unitEntryToggle').click();
+  await page.locator('.unit-building-group').getByRole('button',{name:'Wohnung B bearbeiten',exact:true}).click();
   for(const [width,height] of [[320,844],[390,844],[690,390],[768,1024],[1024,768],[1440,1000]]){
    await page.setViewportSize({width,height});
    await area('einheiten');
    const pair=await page.locator('.unit-master-selectors').evaluate(el=>[...el.querySelectorAll('.master-picker-input')].map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};}));
-   assert.equal(pair.length,2);
-   if(width<=700)assert.ok(pair[1].y>=pair[0].y+pair[0].h-1);
-   else assert.ok(Math.abs(pair[0].y-pair[1].y)<2&&pair[1].x>=pair[0].x+pair[0].w-1);
+   assert.equal(pair.length,1);
+   const placement=await page.locator('#einheiten').evaluate(el=>{const summary=el.querySelector('.immobilien-summary'),tabs=el.querySelector('.immobilien-view-switch'),filter=el.querySelector('.unit-master-selectors');return {metrics:summary.getBoundingClientRect().bottom,tabs:tabs.getBoundingClientRect(),filter:filter.getBoundingClientRect().top,overflow:summary.scrollWidth-summary.clientWidth};});
+   assert.ok(placement.metrics<=placement.tabs.top+1&&placement.tabs.bottom<=placement.filter+1&&placement.overflow<=1,'Metrics, tabs, filter order at '+width);
    for(const [id,panel,body,save,add] of [
     ['objekte',objectPanel,'#objectEntryBody','#saveProperty','#addObject'],
     ['einheiten',unitPanel,'#unitEntryBody','#saveUnit','#addUnit']
    ]){
     await area(id);
-    if(!await page.locator(body).isVisible())await page.locator(id==='objekte'?'#closeObjectDetail':'#unitEntryToggle').click();
+    if(!await page.locator(body).isVisible()){if(id==='objekte')await page.locator('#objectOverview').getByRole('button',{name:'WEG Alsterufer bearbeiten'}).click();else await page.locator('.unit-building-group').getByRole('button',{name:'Wohnung B bearbeiten',exact:true}).click();}
     const layout=await panel.evaluate((el,{body,save,add})=>{
      const rect=(n,label)=>{if(!n)throw Error('Layout-Element fehlt: '+el.id+' '+label);const r=n.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width};};
      const field=el.querySelector(body).querySelector('.form-grid input:not([type=checkbox])');
      return {card:rect(el),field:rect(field),body:rect(el.querySelector(body),body),save:rect(el.querySelector(save),save),add:rect(el.getRootNode().getElementById(add.slice(1)),add),
-      picker:rect(el.getRootNode().getElementById(el.id==='objectDetailPanel'?'objekte':'einheiten').querySelector('.master-selection:not(.unit-object-field) .master-picker')),background:getComputedStyle(el).backgroundColor,
+      picker:rect(el.getRootNode().getElementById(el.id==='objectDetailPanel'?'objekte':'einheiten').querySelector('.master-selection .master-picker')),background:getComputedStyle(el).backgroundColor,
       inputBackground:getComputedStyle(field).backgroundColor,overflow:el.scrollWidth-el.clientWidth};
     },{body,save,add});
     assert.ok(layout.overflow<=1,id+' overflow at '+width+' '+JSON.stringify(layout));
