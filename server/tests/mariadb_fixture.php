@@ -188,6 +188,47 @@ if(($argv[1]??'')==='seed'){
     (int)nic_query($db,'SELECT used FROM nic_coupons WHERE code=?',['STAFF-2026'])->fetchColumn()!==0)
     throw new RuntimeException('Invalid checkout quote');
  echo 'PASS: rollback, idempotent fulfillment, quota exhaustion and scoped coupon quote';
+}elseif(($argv[1]??'')==='guest-transfer-account'){
+ $owner=str_repeat('d',32);$token=str_repeat('d',64);$csrf=nic_hash('csrf|'.$token,$c);
+ nic_query($db,'INSERT INTO nic_users(id,email,first_name,last_name,role,verified_at,created_at) VALUES (?,?,?,?,?,?,?)',
+   [$owner,'guest-transfer@example.test','Test','Gast','user',nic_now(),nic_now()]);
+ nic_query($db,'INSERT INTO nic_sessions(token_hash,user_id,csrf_hash,expires_at,created_at) VALUES (?,?,?,?,?)',
+   [nic_hash('session|'.$token,$c),$owner,hash('sha256',$csrf),nic_now(3600),nic_now()]);
+ echo json_encode(['d'=>$csrf],JSON_THROW_ON_ERROR);
+}elseif(($argv[1]??'')==='backup-contact-guard'){
+ $snapshot=nic_backup_snapshot($db);
+ $cols=array_flip(array_column($snapshot['schema']['nic_user_data']['columns'],'COLUMN_NAME'));
+ $table=&$snapshot['tables']['nic_user_data'];
+ $removed=false;
+ foreach($table['rows'] as &$row){
+  if($row[$cols['namespace']]!==base64_encode('settlement-state'))continue;
+  $payload=json_decode(base64_decode($row[$cols['payload']],true),true,64,JSON_THROW_ON_ERROR);
+  if(empty($payload['deletedContacts']))continue;
+  unset($payload['deletedContacts']);
+  $row[$cols['payload']]=base64_encode(nic_backup_json($payload));
+  $removed=true;
+ }
+ unset($row);
+ if(!$removed)throw new RuntimeException('Kontakt-Löschregister aus Testbestand fehlt.');
+ $table['sha256']=hash('sha256',nic_backup_json($table['rows']));
+ try{nic_backup_replace($db,$snapshot);throw new RuntimeException('Veraltete Sicherung wurde übernommen.');}
+ catch(InvalidArgumentException $expected){if(!str_contains($expected->getMessage(),'Kontaktlöschung'))throw $expected;}
+ unset($table);
+ $snapshot=nic_backup_snapshot($db);$table=&$snapshot['tables']['nic_user_data'];$removed=false;
+ foreach($table['rows'] as &$row){
+  if($row[$cols['namespace']]!==base64_encode('settlement-state'))continue;
+  $payload=json_decode(base64_decode($row[$cols['payload']],true),true,64,JSON_THROW_ON_ERROR);
+  if(empty($payload['deletedMasterRecords']))continue;
+  unset($payload['deletedMasterRecords']);
+  $row[$cols['payload']]=base64_encode(nic_backup_json($payload));
+  $removed=true;
+ }
+ unset($row);
+ if(!$removed)throw new RuntimeException('Stammdaten-Löschregister aus Testbestand fehlt.');
+ $table['sha256']=hash('sha256',nic_backup_json($table['rows']));
+ try{nic_backup_replace($db,$snapshot);throw new RuntimeException('Veraltete Stammdaten wurden übernommen.');}
+ catch(InvalidArgumentException $expected){if(!str_contains($expected->getMessage(),'Stammdatenlöschung'))throw $expected;}
+ echo 'PASS: backup without current deletion registries refused';
 }elseif(($argv[1]??'')==='backup-current'){
  $snapshot=nic_backup_snapshot($db);
  $db->exec("UPDATE nic_user_data SET backup_probe='changed'");

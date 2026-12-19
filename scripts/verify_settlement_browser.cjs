@@ -1442,7 +1442,11 @@ try {
  await roundtripPage.getByText(/neue Datensätze · 0 Felder aktualisiert/).waitFor();
  const imported=await draft();
  const {objects,units,leases,contacts,fields}=imported;
- assert.deepEqual({objects,units,leases,contacts},masterSnapshot);
+ const withoutTermIds=items=>items.map(lease=>({...lease,periods:lease.periods.map(({id,...period})=>period)}));
+ assert.deepEqual({objects,units,leases:withoutTermIds(leases),contacts},{...masterSnapshot,leases:withoutTermIds(masterSnapshot.leases)});
+ const termIds=leases.flatMap(lease=>lease.periods.map(period=>period.id));
+ assert.ok(termIds.length>0&&termIds.every(id=>/^[a-f0-9-]{36}$/.test(id)));
+ assert.equal(new Set(termIds).size,termIds.length);
  assert.equal(fields.wizardYear,'2030');
  await upload.setInputFiles(file);
  await apply.click();
@@ -1475,7 +1479,23 @@ try {
  assert.equal(updated.objects[0].fields.propertyCity,'Teststadt unverändert');
  assert.equal(updated.objects[0].id,masterSnapshot.objects[0].id);
  assert.deepEqual(updated.units,masterSnapshot.units);
- assert.deepEqual(updated.leases,masterSnapshot.leases);
+ assert.deepEqual(updated.leases,leases);
+ await roundtripPage.evaluate(()=>{
+  const key='nic-settlement-draft-v1',state=JSON.parse(localStorage.getItem(key));
+  const person=state.contacts[0].slice();
+  person[5]='Zweite Anschrift 2';
+  state.contacts.push(person);
+  localStorage.setItem(key,JSON.stringify(state));
+ });
+ await roundtripPage.reload();
+ await upload.setInputFiles(file);
+ const conflict=roundtripPage.getByRole('combobox',{name:/Anna Test/});
+ await conflict.waitFor();
+ const keepLink=conflict.locator('option').filter({hasText:/^Zuordnen · Anna Test · anna@example\.test$/});
+ await conflict.selectOption(await keepLink.getAttribute('value'));
+ await roundtripPage.getByRole('button',{name:'Zuordnung bestätigen',exact:true}).click();
+ await apply.waitFor();
+ assert.equal((await draft()).leases[0].tenantId,masterSnapshot.leases[0].tenantId);
 } finally { await roundtripPage.close(); }
 const [exportDownload]=await Promise.all([page.waitForEvent('download'),settings.locator('[data-export="archive"]').click()]);
 assert.equal(exportDownload.suggestedFilename(),'ImmoCheck_Mieterabrechnungsdaten.xlsx');
@@ -2252,8 +2272,8 @@ try {
   await importPage.locator('.wizard-step').nth(0).click();
   await importPage.locator('#wegUploadInput').setInputFiles({
    name:'stammdaten.csv', mimeType:'text/csv',
-   buffer:Buffer.from('Objektbezeichnung;Wohnungsnummer;Anzahl Wohneinheiten;Gesamtfläche;Vorname;Nachname;Mietbeginn\n' +
-    'WEG Importtest;1;50;' + area + ';Max;Muster;01.01.2024'),
+   buffer:Buffer.from('Objektbezeichnung;Wohnungsnummer;Anzahl Wohneinheiten;Gesamtfläche;Vorname;Nachname;E-Mail;Mietbeginn\n' +
+    'WEG Importtest;1;50;' + area + ';Max;Muster;max@example.test;01.01.2024'),
   });
   await importPage.getByRole('button',{name:'Import übernehmen',exact:true}).click();
   const assignment = importPage.locator('.import-assignment-dialog');

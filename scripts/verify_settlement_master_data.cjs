@@ -247,7 +247,8 @@ const path=require('node:path');
  if(!await existingUnit.evaluate(el=>el.open))await existingUnit.locator('summary').click();
  await existingUnit.getByRole('button',{name:'Daten übernehmen',exact:true}).click();
  const restored=await populated.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
- assert.deepEqual(restored.leases[0].periods,saved.leases[0].periods,'Existing operating and heating terms must remain unchanged');
+ assert.deepEqual(restored.leases[0].periods.map(({id,...period})=>period),saved.leases[0].periods,'Existing operating and heating terms must remain unchanged');
+ assert.match(restored.leases[0].periods[0].id,/^[a-f0-9-]{36}$/);
  await populated.close();
  console.log('Stammdaten: Erfassung, Verwaltung, Zeitraum, Vorauszahlungen, Bestandssuche und fünf Bildschirmformate geprüft.');
  }finally{await browser.close()}

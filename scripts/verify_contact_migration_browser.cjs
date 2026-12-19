@@ -1,0 +1,159 @@
+'use strict';
+
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {chromium}=require('playwright');
+const {migrateAccountExport}=require('./migrate_settlement_contacts.cjs');
+
+const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+const draftKey='nic-settlement-draft-v1';
+const owner='fixture-owner';
+const original={
+ modelVersion:2,
+ contacts:[['Mieter/in','Anna','Bestand']],
+ objects:[{id:'house',fields:{propertyName:'Objekt',propertyUnits:'1'}}],
+ units:[{id:'unit',objectId:'house',name:'Wohnung A'}],
+ leases:[{id:'lease',unitId:'unit',tenantId:'0',start:'2025-01-01',end:'',periods:[]}],
+ fields:{},references:{},rows:[],
+};
+const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>';
+
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
+ try{
+  const page=await browser.newPage({viewport:{width:1440,height:1000}});
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  let revision=1,state={values:{[draftKey]:JSON.stringify(original)}},migrations=0;
+  const documentRequests=[];
+  await page.exposeFunction('fixturePrivateData',(namespace,payload,expected,id)=>{
+   assert.equal(namespace,'settlement-state');
+   assert.equal(id,owner);
+   if(payload==null)return {payload:state,revision};
+   assert.equal(expected,revision);
+   const previous=JSON.parse(state.values[draftKey]).contacts;
+   const current=JSON.parse(payload.values[draftKey]).contacts;
+   const removed=Object.keys(previous).filter(key=>!Object.hasOwn(current,key));
+   const deletedContacts=[...new Set([...(state.deletedContacts||[]),...removed])];
+   const deletedMasterRecords=state.deletedMasterRecords||{};
+   state={...payload,deletedContacts,deletedMasterRecords};
+   return {ok:true,revision:++revision,deletedContacts,deletedMasterRecords};
+  });
+  await page.exposeFunction('fixtureMigrate',(expected,id)=>{
+   assert.equal(expected,revision);
+   assert.equal(id,owner);
+   state=migrateAccountExport({
+    format:'neustart-immocheck-account-export-v1',
+    data:[{namespace:'settlement-state',payload:state}],documents:[],
+   }).data[0].payload;
+   migrations++;
+   return {ok:true,applied:true,changeRequired:true,revision:++revision};
+  });
+  await page.exposeFunction('fixturePrivateDocuments',(kind,action,body,id)=>{
+   assert.equal(id,owner);
+   assert.equal(kind,'contactdocs');
+   documentRequests.push(action);
+   const meta={id:'fixture-doc',contactId:JSON.parse(state.values[draftKey]).leases[0].tenantId,
+    name:'fixture.txt',createdAt:'2026-12-19T13:00:00Z'};
+   if(action==='list')return {records:body.contactId===meta.contactId?[meta]:[]};
+   assert.equal(action,'get');
+   assert.equal(body.key,meta.id);
+   return {record:{value:meta,binary:Buffer.from('fixture content').toString('base64'),field:'blob',mime:'text/plain'}};
+  });
+  await page.addInitScript(id=>{
+   window.NICAccess={
+    enabled:true,user:{id},settlementContactMigrationReady:true,
+    init:async()=>true,refresh:async()=>true,authorize:async()=>({ok:true}),
+    privateData:(...args)=>window.fixturePrivateData(...args),
+    privateDocuments:(...args)=>window.fixturePrivateDocuments(...args),
+    migrateSettlementContacts:(...args)=>window.fixtureMigrate(...args),
+   };
+  },owner);
+  await page.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('/app.js')
+   ?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:html}));
+  const draft=()=>JSON.parse(state.values[draftKey]);
+  await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+  await page.locator('#contactOverview').waitFor({state:'attached'});
+  assert.equal(migrations,1);
+  const oldId=draft().leases[0].tenantId;
+  assert.match(oldId,/^[a-f0-9-]{36}$/);
+  assert.deepEqual(draft().contacts[oldId],original.contacts[0]);
+  await page.locator('.tabs > [data-page="kontakte"]').click();
+  await page.locator('#addContact').click();
+  await page.locator('#settlementContactField0').selectOption({label:'Mieter/in'});
+  await page.locator('#settlementContactField1').fill('Clara');
+  await page.locator('#settlementContactField2').fill('Neu');
+  await page.getByRole('button',{name:'Kontakt übernehmen',exact:true}).click();
+  await page.locator('#contactOverview').getByRole('button',{name:/Clara Neu/}).waitFor();
+  await page.waitForLoadState('networkidle');
+  const current=draft(),newId=Object.keys(current.contacts).find(id=>id!==oldId);
+  assert.match(newId,/^[a-f0-9-]{36}$/);
+  assert.equal(current.contacts[newId][1],'Clara');
+  assert.equal(current.leases[0].tenantId,oldId);
+  await page.reload();
+  await page.locator('#contactOverview').waitFor({state:'attached'});
+  assert.equal(migrations,1);
+  assert.equal(draft().contacts[newId][1],'Clara');
+  await page.locator('.tabs > [data-page="kontakte"]').click();
+  await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
+  await page.locator('#contactEntryBody details').filter({has:page.getByText('Dokumente',{exact:true})}).locator('summary').click();
+  const attached=page.locator('#contactDocumentList').getByRole('button',{name:/^fixture\.txt ·/});
+  await attached.waitFor();
+  assert.ok(documentRequests.length&&documentRequests.every(action=>action==='list'));
+  const [document]=await Promise.all([page.waitForEvent('download'),attached.click()]);
+  assert.equal(fs.readFileSync(await document.path(),'utf8'),'fixture content');
+  assert.equal(documentRequests.filter(action=>action==='get').length,1);
+
+  await page.locator('.settings-gear').click();
+  await page.locator('.settings-menu > summary').click();
+  await page.locator('[data-section-option="datenexport"]').click();
+  const [file]=await Promise.all([page.waitForEvent('download'),page.locator('[data-export="master"]').click()]);
+  const earlierWorkbook={name:file.suggestedFilename(),mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:fs.readFileSync(await file.path())};
+  await page.locator('.settings-dialog .settings-close').click();
+  await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
+  await page.locator('#contactOverview').getByRole('button',{name:/Clara Neu/}).click();
+  page.once('dialog',dialog=>dialog.accept());
+  await page.locator('#contactEntryBody .editor-delete').click();
+  await page.locator('#contactOverview').getByRole('button',{name:/Clara Neu/}).waitFor({state:'detached'});
+  assert.deepEqual(state.deletedContacts,[newId]);
+  assert.equal(Object.hasOwn(draft().contacts,newId),false);
+
+  await page.locator('.tabs > [data-page="abrechnung"]').evaluate(el=>el.click());
+  await page.locator('#wegUploadInput').setInputFiles(earlierWorkbook);
+  const warning=page.getByText('Der gelöschte Kontakt „Clara Neu“ und seine verknüpften Importzeilen werden übersprungen.');
+  await warning.waitFor();
+  await page.getByRole('button',{name:/^Auswahl übernehmen/}).click();
+  await page.getByText('Keine Änderungen ausgewählt.').waitFor();
+  assert.equal(Object.keys(draft().contacts).length,1);
+  await page.getByRole('button',{name:'Kontakt neu anlegen',exact:true}).click();
+  await page.getByRole('button',{name:/^Auswahl übernehmen/}).click();
+  await page.getByText(/1 neue Datensätze · 0 Felder aktualisiert/).waitFor();
+  const restoredId=Object.keys(draft().contacts).find(id=>id!==oldId);
+  assert.notEqual(restoredId,newId);
+  assert.equal(draft().contacts[restoredId][1],'Clara');
+  assert.deepEqual(state.deletedContacts,[newId]);
+
+  state={...state,values:{...state.values,[draftKey]:JSON.stringify({...draft(),objects:[],units:[],leases:[]})},
+   deletedMasterRecords:{objects:['house'],units:['unit'],leases:['lease']}};
+  await page.reload();
+  await page.locator('#contactOverview').waitFor({state:'attached'});
+  await page.locator('#wegUploadInput').setInputFiles(earlierWorkbook);
+  await page.getByText('3 gelöschte Stammdatensätze und ihre abhängigen Importzeilen werden übersprungen.').waitFor();
+  await page.getByRole('button',{name:/^Auswahl übernehmen/}).click();
+  await page.getByText('Keine Änderungen ausgewählt.').waitFor();
+  assert.deepEqual(draft().objects,[]);
+  page.once('dialog',dialog=>dialog.accept());
+  await page.getByRole('button',{name:'Gelöschte Stammdaten als neu prüfen',exact:true}).click();
+  await page.getByRole('button',{name:/^Auswahl übernehmen/}).click();
+  await page.getByText(/3 neue Datensätze · 0 Felder aktualisiert/).waitFor();
+  const [property]=draft().objects,[unit]=draft().units,[lease]=draft().leases;
+  assert.notEqual(property.id,'house');
+  assert.notEqual(unit.id,'unit');
+  assert.notEqual(lease.id,'lease');
+  assert.equal(unit.objectId,property.id);
+  assert.equal(lease.unitId,unit.id);
+  assert.equal(lease.tenantId,oldId);
+  assert.deepEqual(errors,[]);
+  console.log('Browser: Kontaktmigration, UUID, Löschung sowie übersprungener und bestätigter Wiederimport geprüft.');
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});
