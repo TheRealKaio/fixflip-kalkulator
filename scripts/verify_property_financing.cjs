@@ -232,6 +232,12 @@ const database=new Map([[1,initial(true)],[2,initial()]]);
   await demo.setViewportSize({width:390,height:540});
   for(const [section,label,heading] of [['Objekte','das Objekt','Objekt'],['Einheiten','die Einheit','Einheit']]){
    await demo.getByRole('button',{name:section,exact:true}).click();
+   if(section==='Einheiten'){
+    const group=demo.locator('.unit-building-group').first();
+    if(!await group.evaluate(el=>el.open))await group.locator('summary').click();
+    await group.locator('tbody .master-list-button').first().click();
+    assert.equal(await demo.locator('#unitEntryBody').isVisible(),true);
+   }
    const trigger=demo.getByRole('button',{name:'Finanzierung für '+label,exact:true});
    const before=await trigger.evaluate(el=>{
     window.scrollTo(0,90);
