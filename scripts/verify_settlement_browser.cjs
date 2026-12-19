@@ -141,9 +141,9 @@ await page.setViewportSize({width:390,height:844});
 assert.equal(await areaMenu.isVisible(), true);
 assert.equal(await areaTabs.isVisible(), false);
 assert.equal(await activeSection(areaMenu), 'abrechnung');
-const areas = ['kontakte', 'objekte', 'einheiten', 'abrechnung', 'abrechnungen','statistik'];
-const expectedAreaLabels = ['Kontakte', 'Objekte', 'Einheiten', 'Abrechnung erstellen', 'Prüfen + Senden','Statistik'];
-assert.deepEqual(await areaTabs.locator('[data-page] .settlement-menu-label').allTextContents(),expectedAreaLabels);
+const areas = ['kontakte', 'objekte', 'abrechnung', 'abrechnungen','statistik'];
+const expectedAreaLabels = ['Kontakte', 'Immobilien', 'Abrechnung erstellen', 'Prüfen + Senden','Statistik'];
+assert.deepEqual(await areaTabs.locator('[data-page]:not(.immobilien-internal-tab) .settlement-menu-label').allTextContents(),expectedAreaLabels);
 assert.deepEqual(await areaMenu.locator('[data-section-option] .settlement-menu-label').allTextContents(),expectedAreaLabels);
 await verifyDropdownWidth(areaMenu, areas);
 await areaMenu.locator('summary').click();
@@ -164,8 +164,19 @@ const verifyRecordPicker = async menu => {
  await input.press('Escape');
  assert.equal(await list.isVisible(),false);
 };
-for (const area of areas) {
- await chooseSection(areaMenu, area);
+async function openPropertyView(page,name){
+ const active=page.locator('.shell > .page.active');
+ const current=await active.getAttribute('id');
+ if(current!=='objekte'&&current!=='einheiten'){
+  const menu=page.locator('.settlement-page-menu');
+  if(await menu.isVisible()){await menu.locator('summary').click();await menu.locator('[data-section-option="objekte"]').click();}
+  else await page.locator('.tabs > [data-page="objekte"]').click();
+ }
+ if(await active.getAttribute('id')!==name)await active.locator('.immobilien-view-switch').getByRole('button',{name:name==='objekte'?'Objekte':'Einheiten',exact:true}).click();
+ assert.equal(await active.getAttribute('id'),name);
+}
+for (const area of [...areas,'einheiten']) {
+ if(area==='einheiten')await openPropertyView(page,area);else await chooseSection(areaMenu, area);
  const activePage = page.locator('.shell > .page.active');
  assert.equal(await activePage.getAttribute('id'), area);
  const fieldBounds = await areaMenu.locator('summary').boundingBox();
@@ -281,7 +292,7 @@ for (const viewport of [{width:820,height:1180},{width:844,height:390},{width:93
  if (viewport.width === 820) {
   const layout = await areaTabs.evaluate(nav => {
    const css = getComputedStyle(nav);
-   return {gap:css.columnGap, padding:css.paddingInlineStart, tabs:[...nav.querySelectorAll('.tab')].map(tab => {
+   return {gap:css.columnGap, padding:css.paddingInlineStart, tabs:[...nav.querySelectorAll('.tab:not(.immobilien-internal-tab)')].map(tab => {
     const style=getComputedStyle(tab);const rect=tab.getBoundingClientRect();const label=tab.querySelector('.settlement-menu-label');
     return {gap:style.columnGap,padding:style.paddingInlineStart,font:style.fontSize,top:rect.top,right:rect.right,overflow:label.scrollWidth>label.clientWidth+1};
    }),right:nav.getBoundingClientRect().right};
@@ -305,7 +316,7 @@ for (const viewport of [{width:820,height:1180},{width:844,height:390},{width:93
 await page.setViewportSize({width:690,height:390});
 await chooseSection(areaMenu,'kontakte');
 assert.equal(await activeSection(areaMenu), 'kontakte');
-await chooseSection(areaMenu,'einheiten');
+await openPropertyView(page,'einheiten');
 assert.equal(await unitMenu.isVisible(), true);
 assert.equal(await nativeUnitSelect.isVisible(), false);
 assert.equal(await page.locator('#einheiten > .summary .metric').count(),4);
@@ -321,11 +332,12 @@ for(const [width,height] of [[320,844],[390,844],[690,390],[820,1180],[1440,900]
  await page.setViewportSize({width,height});
  const sizes=[];
  for(const [area,id] of [['kontakte','addContact'],['objekte','addObject'],['einheiten','addUnit']]){
-  if(await areaMenu.isVisible())await chooseSection(areaMenu,area);
+  if(area==='objekte'||area==='einheiten')await openPropertyView(page,area);
+  else if(await areaMenu.isVisible())await chooseSection(areaMenu,area);
   else await page.locator('.tabs > [data-page="'+area+'"]').click();
   assert.equal(await page.locator('#nicContentView [data-nic-settlement-action]').count(),0,'Landing actions stay out of '+area+' at '+width+'px');
-  if(area==='objekte'&&!await page.locator('#objectEntryBody').isVisible())await page.locator('#closeObjectDetail').click();
-  if(area==='einheiten'&&!await page.locator('#unitEntryBody').isVisible())await page.locator('#unitEntryToggle').click();
+  if(area==='objekte'&&!await page.locator('#objectEntryBody').isVisible())await page.locator('#addObject').click();
+  if(area==='einheiten'&&!await page.locator('#unitEntryBody').isVisible())await page.locator('#addUnit').click();
   const button=page.locator('#'+id);
   sizes.push((await button.boundingBox()).width);
   assert.ok(await button.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -1884,7 +1896,7 @@ assert.equal(await oauthSettings.locator('[data-provider]').inputValue(),'google
 await page.evaluate(()=>window.restoreOAuthFixtureAccess());
 await page.getByRole('button',{name:'Einstellungen schließen',exact:true}).click();
 
-await page.locator('[data-page="einheiten"]').click();
+await openPropertyView(page,'einheiten');
 const selectedUnitGroup=page.locator('.unit-building-group').filter({has:page.locator('summary').getByText('Testobjekt',{exact:true})});
 if(!await selectedUnitGroup.evaluate(el=>el.open))
  await selectedUnitGroup.locator('summary').click();
