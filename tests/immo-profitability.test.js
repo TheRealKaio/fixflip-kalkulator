@@ -46,7 +46,8 @@ test('actual lease intervals, rent increases, turnover and vacancy yield contrac
  assert.equal(one.occupancy,'Zeitweise vermietet');
  assert.equal(one.rentPerSqm,1033);
  assert.equal(one.beforeFinancing,581000);
- assert.equal(one.afterFinancing,null);
+ assert.equal(one.rate,0);
+ assert.equal(one.afterFinancing,581000);
  assert.equal(one.taxable,null);
 });
 test('mid-month changes use calendar days and overlapping leases do not double count',()=>{
@@ -168,7 +169,7 @@ test('latest mode selects one billing year per unit and uses each covered period
 test('explicit financing removal suppresses legacy fallback, otherwise use most recent legacy profile',()=>{
  const legacy={...unit(),financing:{2025:financing(100,50),2026:financing(200,100)}};
  assert.equal(buildOne({units:[legacy]}).units[0].rate,2400);
- assert.equal(buildOne({units:[{...legacy,financingProfile:null}]}).units[0].rate,null);
+ assert.equal(buildOne({units:[{...legacy,financingProfile:null}]}).units[0].rate,0);
  assert.equal(buildOne({units:[{...legacy,financingProfile:financing(300,100)}]}).units[0].rate,3600);
 });
 test('income includes contractual rent and advances; costs exclude credits, reserves and financing',()=>{
@@ -242,4 +243,21 @@ test('archived owner and tenant reports from the same calculation share the orig
  const replacement={...late,savedAt:'2026-04-04T00:00:00Z',version:1,editData:{...editData,rows:costRows('1.234,00')},history:[late]};
  assert.equal(buildOne({archive:[owner,early,replacement]}).units[0].costs,135400);
  assert.equal(buildOne({archive:[owner,early,{...replacement,editing:true}]}).units[0].costs,null);
+});
+
+test('unrecorded financing does not block portfolio surplus; a recorded loan must supply its rate',()=>{
+ const objects=[property(),{...property(),id:'p'}];
+ const units=[{...unit(),financingProfile:financing(15000,10000)}, {...unit('v'),objectId:'p'}];
+ const archive=[record('u'),record('v',costRows('1.300,00'),{objectId:'p'})];
+ const leases=[lease('a','2025-01-01','',[['2025-01-01','1000','100','10']]),
+  lease('b','2025-01-01','',[['2025-01-01','500','50','10']],'v')];
+ const run=(loan)=>build({objects,units:[units[0],{...units[1],...loan}],archive,leases,year:2025}).totals;
+ const none=run({});
+ assert.equal(none.rate,180000);
+ assert.equal(none.afterFinancing,1570000);
+ assert.deepEqual(none.coverage.rate,{known:2,total:2});
+ const withLoan=run({financingProfile:financing(5000,1000)});
+ assert.equal(withLoan.rate,240000);
+ assert.equal(withLoan.afterFinancing,1510000);
+ assert.equal(run({financingProfile:{status:'financed',monthlyRateCents:null}}).afterFinancing,null);
 });

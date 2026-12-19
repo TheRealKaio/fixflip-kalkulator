@@ -885,7 +885,7 @@ Mit freundlichen Grüßen
     portfolioPage.setAttribute('aria-labelledby','portfolioTitle');
     portfolioPage.innerHTML=`
       <div class="page-head"><div><h2 id="portfolioTitle">Wirtschaftlichkeitsstatistik</h2>
-      <p class="muted">Mieten und Vorauszahlungen sind vertragliche Soll-Beträge, keine bestätigten Zahlungseingänge. Aus Abrechnungen zählen nur umlagefähige und nicht umlagefähige Kosten. Die hinterlegte Finanzierung wird separat berücksichtigt.</p></div></div>
+      <p class="muted">Mieten und Vorauszahlungen sind vertragliche Soll-Beträge, keine bestätigten Zahlungseingänge. Aus Abrechnungen zählen nur umlagefähige und nicht umlagefähige Kosten. Nur hinterlegte Finanzierungen werden abgezogen. Ohne Finanzierungseintrag wird keine Kreditrate angesetzt.</p></div></div>
       <div class="form-grid portfolio-filters">
         <label class="field"><span>Objekt</span><select id="portfolioObject"></select></label>
         <label class="field"><span>Abrechnungsjahr</span><select id="portfolioYear"></select></label>
@@ -1048,7 +1048,7 @@ Mit freundlichen Grüßen
       :'Zeitraum: '+portfolioYear.value+'.';
      const incomplete=portfolioSummary.some(([key])=>report.totals?.[key]==null||portfolioCoverage(report.totals,key));
      portfolioStatus.textContent=scopeNote+' '+(monthly?'Monatswerte beziehen sich je Einheit auf den ausgewerteten Zeitraum. ':'')+
-      (incomplete?'Teilbeträge zeigen nur bekannte Werte. Fehlende Angaben zählen nicht als 0.':'');
+      (incomplete?'Teilbeträge zeigen nur bekannte Werte. Fehlende Miet- oder Kostenangaben zählen nicht als 0.':'');
      for(const [key,label,hint] of portfolioSummary){
       const tile=makeImportEl('div',undefined,'metric');
       if(financingDemo)tile.dataset.metric=key;
@@ -7056,7 +7056,7 @@ ${form.elements.fromName.value}`;
      const message=el('p','meter-status');message.setAttribute('role','status');form.append(message);
      const footer=el('div','foot-actions meter-editor-footer'),cancel=action('Abbrechen',()=>{if(!busy)dialog.close();}),save=el('button','btn primary meter-save','Speichern');save.type='submit';
      const remove=action('',()=>{
-      if(!busy&&currentPropertyFinancing(current())&&window.confirm('Alle aktuellen Finanzierungsangaben einschließlich AfA entfernen? Ohne neuen Eintrag wird die Finanzierung in der Statistik als offen angezeigt.'))persist(null);
+      if(!busy&&currentPropertyFinancing(current())&&window.confirm('Alle aktuellen Finanzierungsangaben einschließlich AfA entfernen? Ohne neuen Eintrag wird in der Statistik keine Kreditrate angesetzt.'))persist(null);
      });
      remove.className='contact-delete property-financing-remove';remove.innerHTML=deleteIcon;
      remove.setAttribute('aria-label','Finanzierungsdaten löschen');remove.title='Finanzierungsdaten löschen';

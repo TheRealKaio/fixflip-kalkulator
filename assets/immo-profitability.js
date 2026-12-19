@@ -265,7 +265,9 @@
  }
  function financeFor(record){
   const depreciation=nonnegative(record?.annualDepreciationCents)?record.annualDepreciationCents:null;
-  if(record?.status==='unfinanced')return {rate:0,interest:0,principal:0,depreciation};
+  // No profile (including an explicitly removed one) assumes no loan costs.
+  // An existing financed profile still needs a valid rate for the surplus.
+  if(record==null||record.status==='unfinanced')return {rate:0,interest:0,principal:0,depreciation};
   const financed=record?.status==='financed';
   const rate=financed?annual(record.monthlyRateCents):null;
   const raw=financed?annual(record.monthlyInterestCents):null;
