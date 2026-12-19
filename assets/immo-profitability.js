@@ -107,6 +107,13 @@
   });
   return subtotal!==null&&sum(amounts)===subtotal?subtotal:null;
  }
+ // The real report header contains its description inside a nested div.
+ // Walk the serialized DOM instead of assuming that p is a direct child.
+ function reportHasParagraph(node,expected){
+  if(!Array.isArray(node))return false;
+  return node[0]==='p'&&canonical(reportText(node))===expected||
+   reportChildren(node).some(child=>reportHasParagraph(child,expected));
+ }
  const ownerReportCache=new WeakMap();
  function ownerReportCosts(record){
   if(record.leaseId||record.editing||!Array.isArray(record.report))return null;
@@ -114,7 +121,7 @@
   const header=reportElement(record.report,'a4-head'),content=reportElement(record.report,'tenant-content');
   const from=day(record.periodStart),to=day(record.periodEnd);
   let result=null;
-  if(content&&Number.isFinite(from)&&from<=to&&reportChildren(header).some(node=>node?.[0]==='p'&&canonical(reportText(node))==='vermieterübersicht · mietverhältnisse und leerstand')){
+  if(content&&Number.isFinite(from)&&from<=to&&reportHasParagraph(header,'vermieterübersicht · mietverhältnisse und leerstand')){
    const segments=[],owner=[];
    let current=null;
    const items=reportChildren(content);
@@ -408,11 +415,14 @@
    const monthlyValues=rows.map(row=>row.monthly[key]).filter(finite);
    monthly[key]=forbidden||!monthlyValues.length?null:sum(monthlyValues);
   }
-  // Match the amounts displayed for the same selection, including rounding
-  // of the monthly component totals. Keep unavailable outcomes unavailable.
+  // Portfolio totals are the difference of the displayed known amounts, not
+  // the sum of only fully populated unit outcomes. Coverage remains partial
+  // if any unit is incomplete; a wholly unknown cost is never assumed zero.
+  // An entered loan with an unknown rate still blocks a financed balance.
   for(const [key,income,cost] of [['beforeFinancing','income','expenses'],['afterFinancing','beforeFinancing','rate'],['beforePrincipalAndDepreciation','beforeFinancing','interest']]){
+   const completeFinance=cost==='expenses'||coverage[cost].known===coverage[cost].total;
    for(const amounts of [values,monthly])
-    if(finite(amounts[key])&&finite(amounts[income])&&finite(amounts[cost]))amounts[key]=amounts[income]-amounts[cost];
+    amounts[key]=completeFinance&&finite(amounts[income])&&finite(amounts[cost])?amounts[income]-amounts[cost]:null;
   }
   const eligible=rows.flatMap(row=>row.rentPerSqmBasis?[row.rentPerSqmBasis]:[]);
   const rentPerSqmBasis=eligible.length?{rent:sum(eligible.map(basis=>basis.rent)),area:sum(eligible.map(basis=>basis.area))}:null;
@@ -503,12 +513,11 @@
       ?{known:known.length?Math.min(row.coverage[key].known,Math.max(0,childRows.length-1)):0,total:Math.max(1,row.coverage[key].total)}
       :{known:Math.max(1,childRows.length),total:Math.max(1,childRows.length)};
     }
-    const balance=results(row);
     for(const [key,financeKey] of [['afterFinancing','rate'],['beforePrincipalAndDepreciation','interest']]){
      const coverage=row.coverage[financeKey];
-     row[key]=row.beforeFinancing!==null&&coverage.known===coverage.total?balance[key]:null;
-     row.monthly[key]=row[key]===null?null:round(row[key]/(row.months??12));
-     row.coverage[key]=row[key]===null?row.coverage[key]:{...row.coverage.beforeFinancing};
+     row[key]=finite(row.beforeFinancing)&&finite(row[financeKey])&&coverage.known===coverage.total?row.beforeFinancing-row[financeKey]:null;
+     row.monthly[key]=finite(row[key])&&finite(row.monthly.beforeFinancing)&&finite(row.monthly[financeKey])?row.monthly.beforeFinancing-row.monthly[financeKey]:null;
+     row.coverage[key]=row[key]===null?{...row.coverage[key],known:0}:{...row.coverage.beforeFinancing};
     }
    }
    objectRows.push(row);unitRows.push(...childRows);
