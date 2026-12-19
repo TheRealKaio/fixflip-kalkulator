@@ -52,7 +52,7 @@ async function fixture(browser,options={},settings=null){
   const stats=page.locator('#statistik');
   await tab.click();
   await stats.waitFor({state:'visible'});
-  assert.equal(await page.locator('.tabs > .tab:visible').count(),6);
+  assert.equal(await page.locator('.tabs > .tab:visible').count(),5);
   assert.equal(await page.locator('#portfolioYear').inputValue(),'latest');
   assert.match(await stats.locator('.portfolio-status').textContent(),/Letzte gültige Abrechnung je Einheit: 2025/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/2\.300,00/);
@@ -115,10 +115,10 @@ async function fixture(browser,options={},settings=null){
   assert.equal(await stats.locator('details[open]').getByText('Ganzjährig',{exact:true}).count(),1);
   assert.match(await stats.locator('details[open]').textContent(),/Tilgung.*50,00/);
   await page.setViewportSize({width:820,height:1180});
-  assert.equal(await page.locator('.tabs > .tab:visible').count(),6);
+  assert.equal(await page.locator('.tabs > .tab:visible').count(),5);
   assert.equal(await stats.locator('details[open]').count(),1);
   for (const id of ['kontakte','objekte','einheiten','abrechnung','abrechnungen']){
-   await page.locator('.tabs > [data-page="'+id+'"]').click();
+   if(id==='einheiten')await page.locator('#objekte .immobilien-view-switch').getByRole('button',{name:'Einheiten',exact:true}).click();else await page.locator('.tabs > [data-page="'+id+'"]').click();
    assert.equal(await page.locator('.shell > .page.active').getAttribute('id'),id);
   }
   assert.deepEqual(errors,[]);
@@ -127,7 +127,7 @@ async function fixture(browser,options={},settings=null){
   const phone=await fixture(browser,{...devices['iPhone 13'],viewport:{width:390,height:844}});
   const mobile=phone.page,foot=mobile.locator('.tabs'),mobileStats=mobile.locator('#statistik'),mobileTab=mobile.getByRole('button',{name:'Statistik',exact:true});
   await mobileTab.waitFor();
-  assert.equal(await foot.locator('> button:visible').count(),5);
+  assert.equal(await foot.locator('> button:visible').count(),4);
   assert.equal(await mobile.locator('.settlement-exit > .portfolio-tab + .settings-gear').count(),1);
   assert.equal(await mobileTab.locator('.settlement-menu-label').isVisible(),false);
   await mobileTab.tap();
@@ -147,17 +147,17 @@ async function fixture(browser,options={},settings=null){
   assert.equal(await mobileTab.evaluate(el=>el.matches(':focus-visible')),true);
   await mobile.setViewportSize({width:844,height:390});
   await foot.locator('> [data-page="statistik"]:visible').waitFor();
-  assert.equal(await foot.locator('> button:visible').count(),6);
+  assert.equal(await foot.locator('> button:visible').count(),5);
   assert.equal(await mobileTab.getAttribute('aria-current'),'page');
   assert.equal(await mobileTab.evaluate(el=>el.getRootNode().activeElement===el),true);
   assert.equal(await mobile.locator('#portfolioYear').inputValue(),'2024');
   await mobile.setViewportSize({width:590,height:360});
   await mobile.locator('.settlement-exit > .portfolio-tab:visible').waitFor();
-  assert.equal(await foot.locator('> button:visible').count(),5);
+  assert.equal(await foot.locator('> button:visible').count(),4);
   await mobile.setViewportSize({width:320,height:680});
   assert.equal(await mobileStats.isVisible(),true);
   await mobileTab.waitFor();
-  assert.equal(await foot.locator('> button:visible').count(),5);
+  assert.equal(await foot.locator('> button:visible').count(),4);
   // Exercise different system font metrics too, without changing production font sizes.
   await foot.evaluate(nav=>{
    for(const label of nav.querySelectorAll('.settlement-menu-label,.settlement-phone-label'))
