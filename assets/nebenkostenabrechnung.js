@@ -983,8 +983,9 @@ Mit freundlichen Grüßen
      dialog.lang='de';dialog.setAttribute('aria-label',label);
      const heading=makeImportEl('header',undefined,'portfolio-info-heading');
      const close=action('×',()=>dialog.close());
-     close.className='portfolio-info-close';close.setAttribute('aria-label','Schließen');close.autofocus=true;
-     heading.append(makeImportEl('h3',label),close);
+     close.className='portfolio-info-close';close.setAttribute('aria-label','Schließen');
+     const title=makeImportEl('h3',label);title.tabIndex=-1;title.autofocus=true;
+     heading.append(title,close);
      const content=makeImportEl('div',undefined,'portfolio-info-content');
      function paragraph(title,value){
       const line=makeImportEl('p');line.append(makeImportEl('strong',title+' '),document.createTextNode(value));content.append(line);
@@ -14061,7 +14062,10 @@ ${form.elements.fromName.value}`;
       }
       #statistik .portfolio-info-button{position:absolute;inset-block-start:3px;inset-inline-end:3px;width:36px;height:36px}
       #statistik .portfolio-info-button svg{width:18px;height:18px;pointer-events:none}
-      #statistik .portfolio-info-button:focus-visible,.portfolio-info-dialog .portfolio-info-close:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
+      #statistik .portfolio-info-button:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
+      .portfolio-info-dialog .portfolio-info-heading h3:focus{outline:none}
+      .portfolio-info-dialog .portfolio-info-close:is(:hover,:focus,:focus-visible,:active){outline:none!important;box-shadow:none!important;border:0!important;background:transparent!important;filter:none;transform:none}
+      .portfolio-info-dialog .portfolio-info-close:focus-visible{color:var(--nic-green);text-decoration:underline;text-underline-offset:3px}
       .portfolio-info-dialog{
         box-sizing:border-box;position:fixed;inset:max(12px,env(safe-area-inset-top,0px)) 12px max(12px,env(safe-area-inset-bottom,0px));
         width:min(360px,calc(100% - 24px));max-width:calc(100% - 24px);
