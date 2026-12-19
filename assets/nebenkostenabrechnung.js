@@ -966,6 +966,47 @@ Mit freundlichen Grüßen
      ['coldRent','Kaltmieteinnahmen'],['rate','Finanzierungsraten'],
      ['afterFinancing','Überschuss nach Finanzierung'],['rentPerSqm','Ø monatliche Kaltmiete je\u00a0m²']
     ];
+    // Explain the actual data sources and calculation, not payment receipts.
+    const portfolioInfo={
+     income:['Mietverhältnisse und hinterlegte Mietkonditionen je Einheit im ausgewerteten Zeitraum. Es handelt sich um Soll-Einnahmen, nicht um bestätigte Zahlungseingänge.','Kaltmieteinnahmen + Betriebskostenvorauszahlungen + Heizkostenvorauszahlungen.'],
+     expenses:['Letzte gültige gespeicherte Abrechnung je Einheit bzw. ausgewähltes Abrechnungsjahr; falls verfügbar, geprüfter zugeordneter Belegimport. Rücklagenzuführungen, Gutschriften und separat hinterlegte Kreditraten sind nicht enthalten.','Umlagefähige Kosten + nicht umlagefähige Kosten der berücksichtigten Einheiten.'],
+     coldRent:['Hinterlegte Kaltmieten aus den Mietverhältnissen und gültigen Mietkonditionen. Mietwechsel, Mietänderungen und Leerstand werden zeitanteilig berücksichtigt.','Summe der zeitanteiligen Kaltmieten aller ausgewählten Einheiten.'],
+     rate:['Aktuell hinterlegte monatliche Kreditraten auf Objekt- und Einheitenebene. Objektfinanzierungen werden nicht doppelt gezählt; bei der Zuordnung zu Einheiten wird die Wohnfläche berücksichtigt. Ohne hinterlegte Finanzierung wird keine Rate angesetzt.','Summe der Kreditraten (Zinsen + Tilgung) im jeweils ausgewerteten Zeitraum.'],
+     afterFinancing:['Rechnerisches Ergebnis aus den bekannten Einnahmen, Abrechnungskosten und Kreditraten. Keine Aussage über tatsächliche Zahlungseingänge oder Steuern.','Einnahmen gesamt − Ausgaben gesamt (ohne Finanzierung) − Finanzierungsraten.'],
+     rentPerSqm:['Kaltmiete und Wohnfläche der Einheiten mit auswertbaren Angaben; unterschiedliche Abrechnungszeiträume werden auf Monatswerte umgerechnet.','Summe der durchschnittlichen monatlichen Kaltmieten ÷ Summe der zugehörigen Wohnflächen in m².'],
+     operatingExpenses:['Umlagefähige und nicht umlagefähige Kosten aus gültigen Abrechnungen oder geprüften zugeordneten Belegimporten. Rücklagen, Gutschriften und separat hinterlegte Kreditraten sind nicht enthalten.','Umlagefähige Kosten + nicht umlagefähige Kosten.'],
+     vacancyPercent:['Erfasste Mietverhältnisse im ausgewerteten Zeitraum. Die Quote wird nach verfügbaren Einheitentagen gewichtet.','Leerstandstage aller Einheiten ÷ verfügbare Einheitentage × 100.']
+    };
+    function openPortfolioInfo(trigger,key,label,row,monthly){
+     const info=portfolioInfo[key];if(!info)return;
+     const dialog=makeImportEl('dialog',undefined,'portfolio-info-dialog');
+     dialog.lang='de';dialog.setAttribute('aria-label',label);
+     const heading=makeImportEl('header',undefined,'portfolio-info-heading');
+     const close=action('×',()=>dialog.close());
+     close.className='portfolio-info-close';close.setAttribute('aria-label','Schließen');close.autofocus=true;
+     heading.append(makeImportEl('h3',label),close);
+     const content=makeImportEl('div',undefined,'portfolio-info-content');
+     function paragraph(title,value){
+      const line=makeImportEl('p');line.append(makeImportEl('strong',title+' '),document.createTextNode(value));content.append(line);
+     }
+     paragraph('Herkunft:',info[0]);paragraph('Formel:',info[1]);
+     paragraph('Angezeigter Wert:',portfolioValue(key,row,monthly));
+     if(key!=='rentPerSqm'&&key!=='vacancyPercent')paragraph('Monatswert:','Summe der Monatsdurchschnitte je Einheit, bezogen auf den ausgewerteten Zeitraum.');
+     const coverage=portfolioCoverage(row,key);
+     if(coverage||!Number.isFinite(row?.[key]))paragraph('Hinweis:',(coverage?coverage+'. ':'')+'Fehlende Miet- oder Kostenangaben zählen nicht als 0. Teilbeträge enthalten nur bekannte Werte; ein Teilüberschuss ist kein vollständiges Ergebnis.');
+     dialog.append(heading,content);root.append(dialog);
+     const bounds=trigger.getBoundingClientRect();
+     const vw=document.documentElement.clientWidth,vh=window.innerHeight;
+     if(vw>=640&&vh>=480){
+      dialog.classList.add('portfolio-info-anchored');
+      dialog.style.setProperty('--portfolio-info-left',Math.max(12,Math.min(bounds.right-360,vw-372))+'px');
+      dialog.style.setProperty('--portfolio-info-top',Math.max(12,Math.min(bounds.bottom+8,vh-360))+'px');
+     }
+     trigger.setAttribute('aria-expanded','true');
+     dialog.addEventListener('click',event=>{if(event.target===dialog){const rect=dialog.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dialog.close();}});
+     dialog.addEventListener('close',()=>{dialog.remove();trigger.setAttribute('aria-expanded','false');if(trigger.isConnected)trigger.focus({preventScroll:true});},{once:true});
+     try{showPropertyFinancingModal(dialog);}catch(error){dialog.remove();trigger.setAttribute('aria-expanded','false');throw error;}
+    }
     const portfolioDetailGroups=[
      ['Vermietung',[
       ['area','Wohnfläche'],['occupancy','Vermietungsstatus'],['coldRent','Kaltmieteinnahmen'],
@@ -1070,6 +1111,12 @@ Mit freundlichen Grüßen
       if(hint)tile.append(makeImportEl('span',hint,'mini'));
       const coverage=portfolioCoverage(report.totals,key);
       if(coverage)tile.append(makeImportEl('span',coverage,'mini'));
+      const infoButton=action('',()=>openPortfolioInfo(infoButton,key,label,report.totals,monthly));
+      infoButton.className='portfolio-info-button';
+      infoButton.setAttribute('aria-label','Information: '+label);
+      infoButton.setAttribute('aria-haspopup','dialog');infoButton.setAttribute('aria-expanded','false');
+      infoButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".75" fill="currentColor" stroke="none"/></svg>';
+      tile.append(infoButton);
       portfolioMetrics.append(tile);
      }
      const objectNames=new Map(savedObjects.map(object=>[object.id,object.fields.propertyName]));
@@ -6986,7 +7033,7 @@ ${form.elements.fromName.value}`;
      for(let node=dialog;node;node=node.parentNode||node.host){
       observer.observe(node,{childList:true});
      }
-     try{dialog.showModal();}catch(error){unlock();throw error;}
+     try{dialog.showModal();dialog.scrollTop=0;}catch(error){unlock();throw error;}
     }
     function openPropertyFinancing(scope){
      if(!permitSettlement(scope))return;
@@ -7011,7 +7058,7 @@ ${form.elements.fromName.value}`;
      icon.setAttribute('aria-hidden','true');icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">'+financingIcon+'</svg>';
      title.append(el('h3','','Finanzierung'),el('p','muted',isObject?'Objekt · '+subject.fields.propertyName:'Einheit · '+subject.name));
      let busy=false;
-     const close=action('×',()=>{if(!busy)dialog.close();});close.className='contact-edit meter-close';close.setAttribute('aria-label','Schließen');header.append(icon,title,close);
+     const close=action('×',()=>{if(!busy)dialog.close();});close.className='contact-edit meter-close';close.setAttribute('aria-label','Schließen');close.autofocus=true;header.append(icon,title,close);
      const body=el('div','meter-editor-body'),form=el('form','meter-form heating-master-form');
      const intro=el('p','muted',isObject?
       'Die Angaben beziehen sich auf das gesamte Objekt einschließlich aller zugehörigen Einheiten. Finanzierungen einzelner Wohnungen hinterlegst du direkt bei der jeweiligen Einheit.':
@@ -13185,7 +13232,19 @@ ${form.elements.fromName.value}`;
       .meter-history{border:0;border-radius:0;overflow:hidden;padding-bottom:0;min-width:0}
       .meter-reading-row{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.2fr) 36px;gap:8px;align-items:center;padding:5px 8px;min-width:0}
       .meter-reading-header{background:transparent;border-bottom:1px solid var(--nic-border);padding-block:9px;margin-bottom:4px;font-size:var(--nic-subtext-font-size,14px)}
-      .property-financing.import-assignment-dialog{overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+      .property-financing.import-assignment-dialog{
+        --nic-dialog-top:max(12px,env(safe-area-inset-top,0px));
+        --nic-dialog-bottom:max(12px,env(safe-area-inset-bottom,0px));
+        position:fixed;inset:var(--nic-dialog-top) max(12px,env(safe-area-inset-right,0px)) var(--nic-dialog-bottom) max(12px,env(safe-area-inset-left,0px));
+        margin:auto;max-height:calc(100vh - var(--nic-dialog-top) - var(--nic-dialog-bottom));
+        max-height:calc(100dvh - var(--nic-dialog-top) - var(--nic-dialog-bottom));
+        overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;scroll-padding-top:110px;
+      }
+      @media(display-mode:standalone){.property-financing.import-assignment-dialog{--nic-dialog-top:max(12px,env(safe-area-inset-top,0px),44px)}}
+      @media(display-mode:standalone) and (orientation:landscape){.property-financing.import-assignment-dialog{--nic-dialog-top:max(12px,env(safe-area-inset-top,0px))}}
+      .property-financing .meter-editor-heading{position:sticky;top:0;z-index:2;background:#fff;isolation:isolate}
+      .property-financing .meter-editor-heading>div{overflow-wrap:anywhere}
+      .property-financing .meter-close{min-width:44px;min-height:44px;flex-shrink:0}
       .property-financing .meter-form p{margin:0}
       .property-financing-debt{display:grid;gap:14px;min-width:0}
       .property-financing-debt[hidden]{display:none}
@@ -13994,7 +14053,30 @@ ${form.elements.fromName.value}`;
       #statistik .portfolio-filters{margin-block:0 12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
       #statistik .portfolio-filters :is(.field,select){min-width:0;width:100%}
       #statistik .portfolio-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;margin-block:12px}
-      #statistik .portfolio-metrics .metric b{font-variant-numeric:tabular-nums}
+      #statistik .portfolio-metrics .metric{position:relative;min-width:0}
+      #statistik .portfolio-metrics .metric b{font-variant-numeric:tabular-nums;padding-inline-end:30px;overflow-wrap:anywhere}
+      #statistik .portfolio-info-button,.portfolio-info-dialog .portfolio-info-close{
+        display:grid;place-items:center;min-width:0;min-height:0;margin:0;padding:0;
+        color:var(--nic-ink);background:transparent;border:0;box-shadow:none;cursor:pointer;border-radius:8px;
+      }
+      #statistik .portfolio-info-button{position:absolute;inset-block-start:3px;inset-inline-end:3px;width:36px;height:36px}
+      #statistik .portfolio-info-button svg{width:18px;height:18px;pointer-events:none}
+      #statistik .portfolio-info-button:focus-visible,.portfolio-info-dialog .portfolio-info-close:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
+      .portfolio-info-dialog{
+        box-sizing:border-box;position:fixed;inset:max(12px,env(safe-area-inset-top,0px)) 12px max(12px,env(safe-area-inset-bottom,0px));
+        width:min(360px,calc(100% - 24px));max-width:calc(100% - 24px);
+        max-height:calc(100dvh - max(12px,env(safe-area-inset-top,0px)) - max(12px,env(safe-area-inset-bottom,0px)));
+        margin:auto;padding:16px;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);
+        background:#fff;color:var(--nic-ink);font:inherit;overflow:auto;overscroll-behavior:contain;box-shadow:0 12px 32px #17203330;
+      }
+      .portfolio-info-dialog::backdrop{background:rgba(15,23,42,.14)}
+      .portfolio-info-dialog.portfolio-info-anchored{inset:var(--portfolio-info-top) auto auto var(--portfolio-info-left);margin:0;max-height:calc(100dvh - var(--portfolio-info-top) - 12px)}
+      .portfolio-info-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+      .portfolio-info-heading h3{margin:0;font-size:var(--nic-h3-font-size,18px);overflow-wrap:anywhere}
+      .portfolio-info-dialog .portfolio-info-close{font-size:24px;line-height:1;width:44px;height:44px;flex:none;margin:-8px -8px 0 0}
+      .portfolio-info-content{display:grid;gap:10px;overflow-wrap:anywhere}
+      .portfolio-info-content p{margin:0;line-height:1.5}
+      @media(max-width:420px){#statistik .portfolio-info-button{width:32px;height:36px;inset-inline-end:1px}#statistik .portfolio-metrics .metric b{padding-inline-end:24px}}
       #statistik :is(.portfolio-metrics .metric span,.portfolio-detail-list dt,.portfolio-detail-heading,.portfolio-record > summary,.portfolio-status){
         -webkit-hyphens:auto;hyphens:auto;word-break:normal;overflow-wrap:break-word
       }
