@@ -777,17 +777,20 @@ function nic_validate_heating_values(array $payload): void {
 }
 
 // Financing remains nested in the same versioned, owner-scoped settlement draft.
-function nic_property_financing_valid($record): bool {
+function nic_property_financing_valid($record,bool $profile=false): bool {
     $fields=['principalCents','monthlyRateCents','monthlyInterestCents','annualDepreciationCents'];
-    if(!is_array($record)||array_diff(array_keys($record),['status',...$fields])||
+    if(!is_array($record)||array_diff(array_keys($record),['status',...$fields,...($profile?['startYear','startMonth','termMonths']:[])])||
         !in_array($record['status']??null,['financed','unfinanced'],true))return false;
+    if($profile&&isset($record['startYear'])&&(!is_int($record['startYear'])||$record['startYear']<1000||$record['startYear']>9999))return false;
+    if($profile&&isset($record['startMonth'])&&(!is_int($record['startMonth'])||$record['startMonth']<1||$record['startMonth']>12||!isset($record['startYear'])||$record['status']!=='financed'))return false;
+    if($profile&&isset($record['termMonths'])&&(!is_int($record['termMonths'])||$record['termMonths']<1||$record['termMonths']>1200||$record['status']!=='financed'))return false;
     foreach($fields as $key){
         if(!array_key_exists($key,$record))return false;
         $amount=$record[$key];
         if($amount!==null&&(!is_int($amount)||$amount<0||$amount>999999999999))return false;
     }
     if($record['status']==='unfinanced')return $record['principalCents']===null&&$record['monthlyRateCents']===null&&$record['monthlyInterestCents']===null;
-    return $record['monthlyInterestCents']===null||($record['monthlyRateCents']!==null&&$record['monthlyInterestCents']<=$record['monthlyRateCents']);
+    return $record['monthlyInterestCents']===null||($record['monthlyRateCents']===null?$profile:$record['monthlyInterestCents']<=$record['monthlyRateCents']);
 }
 function nic_settlement_financing_records(array $payload): ?array {
     $raw=$payload['values']['nic-settlement-draft-v1']??null;
@@ -807,19 +810,25 @@ function nic_settlement_financing_records(array $payload): ?array {
             if(is_string($id)&&$id!=='')$ids[$id]=($ids[$id]??0)+1;
         }
         foreach($draft[$scope]??[] as $entity){
-            if(!is_array($entity)||!array_key_exists('financing',$entity))continue;
-            $id=$entity['id']??null;$history=$entity['financing'];
+            if(!is_array($entity))continue;
+            $hasHistory=array_key_exists('financing',$entity);
+            $hasProfile=array_key_exists('financingProfile',$entity);
+            if(!$hasHistory&&!$hasProfile)continue;
+            $id=$entity['id']??null;$history=$hasHistory?$entity['financing']:[];
+            $profile=$entity['financingProfile']??null;
+            if($profile!==null&&!nic_property_financing_valid($profile,true))return null;
+            if($profile!==null){$profile['startYear']??=null;foreach(['startMonth','termMonths'] as $key)if(!isset($profile[$key]))unset($profile[$key]);ksort($profile);}
             if(!is_string($id)||$id===''||strlen($id)>800||($ids[$id]??0)!==1||!is_array($history))return null;
             $parent=$entity['objectId']??null;
             if($scope==='units'&&(!is_string($parent)||($objects[$parent]??0)!==1))return null;
-            if(!$history)continue;
+            if(!$history&&!$hasProfile)continue;
             foreach($history as $year=>&$record){
                 if(!is_int($year)||$year<1000||$year>9999||!nic_property_financing_valid($record))return null;
                 ksort($record);
             }
             unset($record);
             ksort($history);
-            $result[$scope][$id]=['parent'=>$scope==='units'?$parent:null,'years'=>$history];
+            $result[$scope][$id]=['parent'=>$scope==='units'?$parent:null,'years'=>$history,...($hasProfile?['profile'=>$profile]:[])];
         }
         unset($ids);
         ksort($result[$scope]);

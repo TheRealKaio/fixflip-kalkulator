@@ -154,6 +154,8 @@ def prepare(source, target, live_layout=False):
             text = re.sub(r'(<a\b[^>]*class="nic-logo-link"[^>]*href=")[^"]*(")', r'\g<1>' + PREFIX + r'\2', text)
             text = re.sub(r'<meta\b[^>]*name=["\']robots["\'][^>]*>', '', text, flags=re.I)
             text = re.sub(r'<head\b[^>]*>', lambda m: m[0] + '<meta name="robots" content="noindex,nofollow">', text, count=1, flags=re.I)
+            if path.relative_to(target).as_posix() == 'nebenkostenabrechnung/index.html':
+                text = text.replace('</head>', '<meta name="nic-financing-demo" content="enabled"></head>', 1)
         path.write_text(text)
     for hashed in old_assets.values():
         (target / hashed).unlink(missing_ok=True)

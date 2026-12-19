@@ -14,6 +14,8 @@ class PreviewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory); source=root/'site'; target=root/'preview'; source.mkdir()
             (source/'budget').mkdir();(source/'budget/index.html').write_text('<head></head>')
+            (source/'nebenkostenabrechnung').mkdir()
+            (source/'nebenkostenabrechnung/index.html').write_text('<head></head>')
             js="const routes={'/budget/':'budget'};routes['/']='home';new URL('/',ROOT);p.split('/');u.startsWith('/');const outside='https://example.com/budget/';"
             (source/'app.js').write_text(js)
             (source/'site-settings.js').write_text("const KEY='nic_site_settings_v1';link.href=websiteUrl(website)||ROOT.href;link.href=websiteUrl(website)||ROOT.href;")
@@ -38,6 +40,10 @@ class PreviewTests(unittest.TestCase):
             self.assertIn("const KEY='nic_preview_site_settings_v2'",(target/'site-settings.js').read_text())
             self.assertIn("const KEY='nic_site_settings_v1'",(source/'site-settings.js').read_text())
             self.assertEqual(json.loads((target/'backend-config.json').read_text()),{'enabled':False,'apiUrl':''})
+            selector='<meta name="nic-financing-demo" content="enabled">'
+            self.assertIn(selector,(target/'nebenkostenabrechnung/index.html').read_text())
+            self.assertNotIn(selector,(source/'nebenkostenabrechnung/index.html').read_text())
+            self.assertNotIn(selector,(target/'index.html').read_text())
             output=(target/'app.js').read_text()
             self.assertIn("routes['"+PREFIX+"']",output)
             self.assertIn("new URL('"+PREFIX+"',ROOT)",output)

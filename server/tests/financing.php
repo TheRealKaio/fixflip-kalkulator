@@ -29,4 +29,19 @@ foreach([
  ['objects'=>[['id'=>'object','financing'=>null]]],
  ['units'=>[['id'=>'unit','objectId'=>'foreign','financing'=>[2026=>$record]]]],
 ] as $patch)$check(nic_settlement_financing_records($wrap(array_replace($model,$patch)))===null,'Invalid financing ownership or history accepted');
+$profile=array_replace($record,['startYear'=>2019,'monthlyRateCents'=>null]);
+$check(nic_property_financing_valid($profile,true),'Partial active finance profile rejected');
+$check(!nic_property_financing_valid($profile),'Profile used as a legacy record');
+$check(!nic_property_financing_valid(array_replace($profile,['startYear'=>'2019']),true),'Text start year accepted');
+$check(!nic_property_financing_valid(array_replace($profile,['monthlyRateCents'=>1]),true),'Interest above rate accepted');
+$check(nic_property_financing_valid(array_replace($profile,['startMonth'=>7,'termMonths'=>180]),true),'Month and term rejected');
+$check(!nic_property_financing_valid(array_replace($profile,['startMonth'=>13]),true),'Invalid start month accepted');
+$check(!nic_property_financing_valid(array_replace($profile,['termMonths'=>0]),true),'Invalid term accepted');
+$check(!nic_property_financing_valid(array_replace($profile,['termMonths'=>'180']),true),'Text term accepted');
+$model['objects'][0]['financingProfile']=$profile;
+$model['units'][0]['financingProfile']=null;
+$extracted=nic_settlement_financing_records($wrap($model));
+$check($extracted['objects']['object']['profile']===$sorted($profile),'Active profile not extracted');
+$check(array_key_exists('profile',$extracted['units']['unit'])&&$extracted['units']['unit']['profile']===null,'Explicit deletion lost');
+$check($extracted['objects']['object']['years'][2024]===$sorted($record),'Legacy history lost');
 echo "PASS: PHP financing amounts, statuses, years, object ownership and legacy payload compatibility\n";

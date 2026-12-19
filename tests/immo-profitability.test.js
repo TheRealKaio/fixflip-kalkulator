@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const test=require('node:test');
 const fs=require('node:fs');
 const vm=require('node:vm');
-const {build}=require('../assets/immo-profitability.js');
+const {build,estimateLoan}=require('../assets/immo-profitability.js');
 const annual={periodStart:'2025-01-01',periodEnd:'2025-12-31'};
 const financing=(monthlyRateCents,monthlyInterestCents,annualDepreciationCents=0)=>
  ({status:'financed',monthlyRateCents,monthlyInterestCents,annualDepreciationCents});
@@ -45,7 +45,7 @@ test('actual lease intervals, rent increases, turnover and vacancy yield contrac
  assert.equal(one.heatingAdvance,20000);
  assert.equal(one.occupancy,'Zeitweise vermietet');
  assert.equal(one.rentPerSqm,1033);
- assert.equal(one.beforeFinancing,558000);
+ assert.equal(one.beforeFinancing,581000);
  assert.equal(one.afterFinancing,null);
  assert.equal(one.taxable,null);
 });
@@ -62,8 +62,8 @@ test('newest active snapshot replaces earlier tenant/owner year costs; embedded 
  const corrected=record('u',costRows('1.234,00'),{leaseId:'new',version:1,savedAt:'2026-04-04T00:00:00Z',history:[base]});
  const result=buildOne({archive:[duplicate,base,corrected]}).units[0];
  assert.equal(result.allocatable,123400);
- assert.equal(result.costs,159400);
- assert.equal(result.credits,1000);
+ assert.equal(result.costs,135400);
+ assert.equal(result.credits,undefined);
  assert.equal(buildOne({archive:[base,{...corrected,editing:true}]}).units[0].costs,null);
 });
 test('non-overlapping periods are combined; cross-year costs are apportioned without duplicate cents',()=>{
@@ -72,31 +72,38 @@ test('non-overlapping periods are combined; cross-year costs are apportioned wit
  const result=buildOne({archive:[left,right]}).units[0];
  assert.equal(result.allocatable,36500);
  assert(result.issues.some(value=>/Kalendertagen/.test(value)));
- assert.equal(buildOne({archive:[left]}).units[0].costs,null);
+ assert.equal(buildOne({archive:[left]}).units[0].allocatable,18100);
+ assert.equal(buildOne({archive:[left]}).units[0].months,6);
  assert.equal(buildOne({archive:[left,right,record()]}).units[0].costs,null);
 });
-test('a known zero balance is different from missing costs, classification or credits',()=>{
+test('both included blocks need evidence; unrelated totals and classifications are ignored',()=>{
  const allocatable=row('umlagefaehig','Wasser','499,00');
  const refs={umlagefaehig:['20.000,00','499,00'],nicht_umlagefaehig:['0,00','0,00'],ruecklage:['0,00','0,00'],all:['20.000,00','499,00']};
  const valid=record('u',[],{editData:{rows:[allocatable],references:refs}});
  const complete=buildOne({archive:[valid]}).units[0];
  assert.equal(complete.costs,49900);
- assert.equal(complete.credits,0);
+ assert.equal(complete.nonAllocatable,0);
  assert.equal(complete.beforeFinancing,-49900);
  const noCreditTotal=record('u',[],{editData:{rows:[allocatable],references:{...refs,all:['','']}}});
  const noCosts=record('u',[allocatable]);
- assert.equal(buildOne({archive:[noCreditTotal]}).units[0].beforeFinancing,null);
- assert.equal(buildOne({archive:[noCosts]}).units[0].costs,null);
+ assert.equal(buildOne({archive:[noCreditTotal]}).units[0].beforeFinancing,-49900);
+ const partial=buildOne({archive:[noCosts]}).units[0];
+ assert.equal(partial.costs,49900);
+ assert.equal(partial.partialCosts,true);
+ assert.equal(partial.afterFinancing,null);
  const invalid=record('u',[...costRows(),row('offen','Außenreinigung','40,00')]);
- assert.equal(buildOne({archive:[invalid]}).units[0].costs,null);
+ assert.equal(buildOne({archive:[invalid]}).units[0].partialCosts,false);
 });
 test('same imported heating line with a duplicate source key is counted once; ambiguous totals are withheld',()=>{
  const original=row('umlagefaehig','Heizkosten','40,00',{ocrValues:{sourceKey:'beleg-1'}});
  const other=row('umlagefaehig','Heizkosten – Verbrauchskosten','25,00');
  assert.equal(buildOne({archive:[record('u',[...costRows(),original,original])]}).units[0].allocatable,104000);
- assert.equal(buildOne({archive:[record('u',[...costRows(),original,other])]}).units[0].costs,null);
+ const partial=buildOne({archive:[record('u',[...costRows(),original,other])]}).units[0];
+ assert.equal(partial.costs,12000);
+ assert.equal(partial.partialCosts,true);
+ assert.equal(partial.beforeFinancing,null);
 });
-test('building finance is counted once and area-distributed with additive unit loan and reserves kept separate',()=>{
+test('building finance is counted once and area-distributed with additive unit loan and excludes reserves',()=>{
  const obj=property({area:'100.00',count:'2',own:financing(20001,10000,100001)});
  const u1=unit('u','40,00',financing(5000,3000,120));
  const u2=unit('v','60,00');
@@ -105,7 +112,8 @@ test('building finance is counted once and area-distributed with additive unit l
  assert.equal(objects[0].interest,156000);
  assert.equal(objects[0].principal,144012);
  assert.equal(objects[0].depreciation,100121);
- assert.equal(objects[0].reserves,48000);
+ assert.equal(objects[0].costs,224000);
+ assert.equal(objects[0].reserves,undefined);
  assert.equal(totals.rate,units[0].rate+units[1].rate);
  assert.equal(totals.depreciation,units[0].depreciation+units[1].depreciation);
  assert.equal(totals.afterFinancing,totals.beforeFinancing-totals.rate);
@@ -120,7 +128,7 @@ test('incomplete area prevents allocation; explicit non-financing still permits 
  assert.equal(afA.units[0].rate,0);
  assert.equal(afA.units[0].depreciation,75000);
  assert.equal(afA.units[0].afterFinancing,afA.units[0].beforeFinancing);
- assert.equal(buildOne({year:2024,units:[unit('u','50,00',{status:'unfinanced',annualDepreciationCents:75000})]}).units[0].rate,null);
+ assert.equal(buildOne({year:2024,units:[unit('u','50,00',{status:'unfinanced',annualDepreciationCents:75000})]}).units[0].rate,0);
 });
 test('a verified and assigned document import can supply costs but not override a saved archive',()=>{
  const draft={rows:costRows('2.100,00'),fields:{objectName:'Objekt Nord',reviewUnit:'Wohnung u',wizardFrom:annual.periodStart,wizardTo:annual.periodEnd},
@@ -135,8 +143,84 @@ test('portfolio filter uses IDs and incomplete selected rows do not turn into ze
  const second={...property(),id:'other'};
  const u2={...unit('other-unit'),objectId:'other'};
  const all=buildOne({objects:[property(),second],units:[unit(),u2]});
- assert.equal(all.totals.costs,null);
+ assert.equal(all.totals.costs,112000);
+ assert.deepEqual(all.totals.coverage.costs,{known:1,total:2});
+ assert.equal(all.totals.beforeFinancing,null);
  const filtered=buildOne({objects:[property(),second],units:[unit(),u2],objectId:'o'});
- assert.equal(filtered.totals.costs,136000);
+ assert.equal(filtered.totals.costs,112000);
  assert.equal(filtered.objects.length,1);
+});
+test('latest mode selects one billing year per unit and uses each covered period, not 12 months',()=>{
+ const one=record('u',costRows('600,00'),{year:'2025',periodStart:'2025-07-01',periodEnd:'2025-12-31'});
+ const two=record('v',costRows('300,00'),{year:'2024',periodStart:'2024-01-01',periodEnd:'2024-03-31'});
+ const stale=record('u',costRows('999,00'),{year:'2024',periodStart:'2024-01-01',periodEnd:'2024-12-31'});
+ const contracts=[lease('a','2024-01-01','',[['2024-01-01','500','50','20']]),lease('b','2024-01-01','',[['2024-01-01','500','50','20']],'v')];
+ const u={...unit(),financingProfile:{...financing(20000,10000),startYear:2026}};
+ const v={...unit('v'),financingProfile:{...financing(30000,10000),startYear:null}};
+ const result=buildOne({year:'latest',units:[u,v],archive:[one,two,stale],leases:contracts});
+ assert.deepEqual(result.totals.years,[2024,2025]);
+ assert.deepEqual(result.units.map(x=>x.months),[6,3]);
+ assert.deepEqual(result.units.map(x=>x.coldRent),[300000,150000]);
+ assert.deepEqual(result.units.map(x=>x.rate),[120000,90000]);
+ assert.equal(result.totals.monthly.rate,50000);
+ assert.equal(result.totals.afterFinancing,null);
+});
+test('explicit financing removal suppresses legacy fallback, otherwise use most recent legacy profile',()=>{
+ const legacy={...unit(),financing:{2025:financing(100,50),2026:financing(200,100)}};
+ assert.equal(buildOne({units:[legacy]}).units[0].rate,2400);
+ assert.equal(buildOne({units:[{...legacy,financingProfile:null}]}).units[0].rate,null);
+ assert.equal(buildOne({units:[{...legacy,financingProfile:financing(300,100)}]}).units[0].rate,3600);
+});
+test('income includes contractual rent and advances; costs exclude credits, reserves and financing',()=>{
+ const one=lease('a','2025-01-01','',[['2025-01-01','500','50','20']]);
+ const result=buildOne({year:2025,units:[{...unit(),financingProfile:financing(20000,10000)}],leases:[one]});
+ assert.equal(result.totals.income,684000);
+ assert.equal(result.totals.expenses,112000);
+ assert.equal(result.totals.rate,240000);
+ assert.equal(result.totals.monthly.income,57000);
+ assert.equal(result.totals.monthly.expenses,9333);
+ assert.equal(result.totals.rentPerSqm,1000);
+ assert.deepEqual(result.totals.coverage.expenses,{known:1,total:1});
+});
+test('selection sums only available totals, identifies partial coverage, and respects actual months',()=>{
+ const records=[record('u',costRows(),{year:'2025',periodStart:'2025-07-01',periodEnd:'2025-12-31'})];
+ const leases=[lease('a','2025-01-01','',[['2025-01-01','500','50','20']])];
+ const result=buildOne({year:'latest',units:[unit(),unit('v')],archive:records,leases});
+ assert.equal(result.totals.income,342000);
+ assert.equal(result.totals.expenses,112000);
+ assert.equal(result.totals.monthly.income,57000);
+ assert.equal(result.totals.rentPerSqm,500);
+ assert.deepEqual(result.totals.coverage.income,{known:1,total:2});
+ assert.deepEqual(result.totals.coverage.expenses,{known:1,total:2});
+ assert.equal(result.totals.afterFinancing,null);
+ const explicit=buildOne({year:2025,units:[unit()],archive:records,leases});
+ assert.equal(explicit.totals.income,342000);
+ assert.deepEqual(explicit.totals.coverage.income,{known:0,total:1});
+ assert.deepEqual(explicit.totals.coverage.expenses,{known:0,total:1});
+});
+
+test('restschuld estimates use report year, start month and term without assuming payoff at maturity',()=>{
+ const loan={status:'financed',startYear:2025,startMonth:7,termMonths:18,principalCents:14000000,
+  monthlyRateCents:72000,monthlyInterestCents:35000};
+ assert.equal(estimateLoan(loan,2024),null);
+ assert.deepEqual(estimateLoan(loan,2025),{cents:13778000,asOf:'2025-12-31',termLimited:false});
+ assert.deepEqual(estimateLoan(loan,2026),{cents:13334000,asOf:'2026-12-31',termLimited:false});
+ assert.deepEqual(estimateLoan(loan,2027),{cents:13334000,asOf:'2026-12-31',termLimited:true});
+ assert.equal(estimateLoan({...loan,startMonth:null,termMonths:null,principalCents:40000},2025).cents,0);
+ assert.equal(estimateLoan({...loan,status:'unfinanced'},2025),null);
+ assert.equal(estimateLoan({...loan,monthlyInterestCents:null},2025),null);
+ assert.equal(estimateLoan({...loan,termMonths:0},2025),null);
+});
+
+test('extra-only snapshots never displace eligible costs, and equivalent included rows do not conflict',()=>{
+ const extra=row('ruecklage','Rücklage','999,00');
+ const credit=row('einnahmen','Gutschrift','999,00');
+ const newest=record('u',[extra,credit],{year:2026,periodStart:'2026-01-01',periodEnd:'2026-12-31'});
+ const onlyExtras=buildOne({year:'latest',archive:[newest]}).units[0];
+ assert.equal(onlyExtras.costs,null);
+ const mixed=buildOne({year:'latest',archive:[record(),newest,record('u',[...costRows().slice(0,2),extra,credit])]}).units[0];
+ assert.deepEqual(mixed.years,[2025]);
+ assert.equal(mixed.costs,112000);
+ assert.equal(mixed.beforeFinancing,-112000);
+ assert(!mixed.issues.some(issue=>issue.includes('widersprechen')));
 });

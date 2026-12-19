@@ -18,12 +18,23 @@ async function fixture(browser,options={},settings=null){
   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,
    objects:[{id:'one',fields:{propertyName:'Musterweg',propertyArea:'60',propertyUnits:'1'}},
     {id:'two',fields:{propertyName:'Parkweg',propertyArea:'70',propertyUnits:'1'}}],
-   units:[{id:'u1',objectId:'one',name:'Wohnung 1',area:'60',financing:{2024:{status:'financed',principalCents:12500000,monthlyRateCents:15000,monthlyInterestCents:10000,annualDepreciationCents:30000}}},
+   units:[{id:'u1',objectId:'one',name:'Wohnung 1',area:'60',financingProfile:{startYear:2026,status:'financed',principalCents:12500000,monthlyRateCents:15000,monthlyInterestCents:10000,annualDepreciationCents:30000}},
     {id:'u2',objectId:'two',name:'Wohnung 2',area:'70'}],
    leases:[{id:'l1',unitId:'u1',tenantId:'0',start:'2024-01-01',end:'2024-12-31',
-    periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'100',heatingCosts:'10'}]}],
+    periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'100',heatingCosts:'10'}]},
+    {id:'l2',unitId:'u1',tenantId:'0',start:'2025-01-01',end:'2025-12-31',
+     periods:[{validFrom:'2025-01-01',coldRent:'1000',operatingCosts:'100',heatingCosts:'10'}]},
+    {id:'l3',unitId:'u2',tenantId:'0',start:'2025-01-01',end:'2025-12-31',
+     periods:[{validFrom:'2025-01-01',coldRent:'500',operatingCosts:'50',heatingCosts:'10'}]}],
    contacts:[['Mieter/in','Julia','Beispiel']]
   }));
+  const archive=(objectId,unitId,amount)=>({id:unitId+'-2025',objectId,unitId,year:'2025',
+   periodStart:'2025-01-01',periodEnd:'2025-12-31',savedAt:'2026-03-19T12:15:00Z',
+   editData:{rows:[
+    ['umlagefaehig',['Wasser','Direktzuordnung','','','',amount],[],{}],
+    ['nicht_umlagefaehig',['Verwalter','Direktzuordnung','','','','100,00'],[],{}]
+   ],references:{ruecklage:['','0,00'],einnahmen:['','0,00']}}});
+  localStorage.setItem('nic-settlement-archive-v1',JSON.stringify([archive('one','u1','900,00'),archive('two','u2','1.200,00')]));
  },settings);
  await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await page.locator('#objectDetailPanel').waitFor({state:'attached'});
@@ -39,6 +50,17 @@ async function fixture(browser,options={},settings=null){
   await tab.click();
   await stats.waitFor({state:'visible'});
   assert.equal(await page.locator('.tabs > .tab:visible').count(),6);
+  assert.equal(await page.locator('#portfolioYear').inputValue(),'latest');
+  assert.match(await stats.locator('.portfolio-status').textContent(),/Letzte gültige Abrechnung je Einheit: 2025/);
+  assert.match(await stats.locator('.portfolio-metrics').textContent(),/2\.300,00/);
+  const metrics=stats.locator('.portfolio-metrics');
+  assert.match(await metrics.textContent(),/Einnahmen gesamt/);
+  assert.match(await metrics.textContent(),/Ausgaben gesamt/);
+  assert.match(await metrics.textContent(),/20\.040,00/);
+  assert.match(await metrics.textContent(),/Ø pro Monat: 1\.670,00/);
+  assert.match(await metrics.textContent(),/11,54\s*€\/m²/);
+  assert.match(await stats.locator('.portfolio-metrics').textContent(),/1\.800,00/);
+  assert.match(await stats.locator('.portfolio-metrics').textContent(),/Teilbetrag · 1 von 2/);
   await page.locator('#portfolioObject').selectOption('one');
   await page.locator('#portfolioYear').selectOption('2024');
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/6\.000,00/);
@@ -51,6 +73,14 @@ async function fixture(browser,options={},settings=null){
   await page.locator('#portfolioGrouping').selectOption('units');
   await stats.getByText('Musterweg · Wohnung 1',{exact:true}).click();
   assert.equal(await stats.locator('details[open]').count(),1);
+  const openRow=stats.locator('details[open]');
+  assert.deepEqual(await openRow.getByRole('heading',{level:3}).allTextContents(),['Vermietung','Abrechnung','Finanzierung','Ergebnis']);
+  assert.equal(await openRow.locator('details').count(),0,'groups are not nested accordions');
+  assert.equal(await openRow.locator('.portfolio-detail-highlight dt').innerText(),'Überschuss nach Finanzierung');
+  const alignment=await openRow.locator('.portfolio-detail-highlight dd').evaluate(node=>getComputedStyle(node).textAlign);
+  assert.match(alignment,/^(end|right)$/);
+
+  assert.equal(await stats.locator('details[open]').getByText('Ganzjährig',{exact:true}).count(),1);
   assert.match(await stats.locator('details[open]').textContent(),/Tilgung.*50,00/);
   await page.setViewportSize({width:820,height:1180});
   assert.equal(await page.locator('.tabs > .tab:visible').count(),6);

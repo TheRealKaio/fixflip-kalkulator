@@ -179,6 +179,7 @@ document.addEventListener('click',event=>{
  }
  if(bypass||event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
  const link=event.target.closest('a[href]');
+ if(link?.hasAttribute('data-nic-document-navigation'))return;
  if(link&&document.querySelector('.deal-type-card')){
   const url=new URL(link.href,location.href),key=routeKey(url.pathname);
   if(url.origin===location.origin&&key&&!url.hash&&!link.download&&(!link.target||link.target==='_self')){
