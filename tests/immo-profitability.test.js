@@ -282,3 +282,42 @@ test('portfolio totals combine objects while the object filter preserves individ
  assert.equal(filtered.totals.afterFinancing,156000);
  assert.equal(filtered.totals.mixedPeriods,false);
 });
+
+test('uses verified owner-report subtotals for the assigned unit, not WEG totals or reserves',()=>{
+ const node=(tag,cls='',...children)=>[tag,cls,null,children];
+ const textCell=(v)=>node('td','',v);
+ const h=(v)=>node('h2','a4-section',v);
+ const table=(amounts,subtotal,grandTotal=subtotal)=>node('table','a4-table',
+  node('thead','',node('tr','',...['Position','Hinweis','Schlüssel','Gesamtkosten','Gesamtanteil','Ihr Anteil','Ihr Betrag'].map(v=>node('th','',v)))),
+  node('tbody','',...amounts.map((v,i)=>node('tr','',...['Sachkosten '+i,'','Wohnfläche','12.345,00 €','1234','1',v].map(textCell))),
+   node('tr','total',...['Zwischensumme','12.345,00 €','','',subtotal].map(textCell)),
+   node('tr','total',...['Gesamtsumme','36.789,00 €','','',grandTotal].map(textCell))));
+ const part=(role,from,to)=>node('p','',role+': Beispiel · Abrechnungszeitraum: '+from+' – '+to+' / Anzahl Tage: 365');
+ const report=(...lines)=>node('section','a4-page tenant-doc settlement-report',
+  node('header','a4-head',node('p','','Vermieterübersicht · Mietverhältnisse und Leerstand')),
+  node('div','tenant-content',...lines));
+ const ownerReport=report(
+  part('Mieter/in','01.01.2025','30.06.2025'),h('Umlagefähige Kosten'),table(['1.000,00 €'],'1.000,00 €'),
+  part('Leerstand','01.07.2025','31.12.2025'),h('Umlagefähige Kosten'),table(['1.810,99 €'],'1.810,99 €'),
+  part('Vermieter/in','01.01.2025','31.12.2025'),h('Nicht umlagefähige Kosten'),
+  table(['439,65 €','1.961,23 €','-1.961,23 €'],'439,65 €','1.162,88 €'),
+  h('Zuführung zu Rücklagen'),table(['723,23 €'],'723,23 €'),
+  h('Einnahmen / Gutschriften'),table(['-10,00 €'],'-10,00 €'));
+ const editData={rows:costRows(),fields:{wizardFrom:'2025-01-01',wizardTo:'2025-12-31'},
+  references:{umlagefaehig:['','2.810,99'],nicht_umlagefaehig:['','1.162,88']}};
+ const owner=record('u',[],{report:ownerReport,editData});
+ const renter=record('u',[],{leaseId:'past',periodEnd:'2025-06-30',savedAt:'2026-03-19T12:15:01Z',editData});
+ const result=buildOne({archive:[owner,renter]}).units[0];
+ assert.equal(result.allocatable,281099);
+ assert.equal(result.nonAllocatable,43965);
+ assert.equal(result.costs,325064);
+ assert.equal(buildOne({archive:[{...owner,editData:undefined}]}).units[0].costs,325064);
+ assert.equal(buildOne({archive:[{...owner,editing:true}]}).units[0].costs,null);
+ assert.equal(buildOne({archive:[{...owner,unitId:'other'}]}).units[0].costs,null);
+ assert.equal(buildOne({archive:[{...renter,report:ownerReport,editData:undefined}]}).units[0].costs,null);
+ const corrected={...renter,version:1,editData:{...editData,rows:costRows('2.222,00'),references:{}}};
+ assert.equal(buildOne({archive:[owner,corrected]}).units[0].allocatable,222200);
+ const unreliable=report(part('Mieter/in','02.01.2025','31.12.2025'),h('Umlagefähige Kosten'),table(['2.810,99 €'],'2.810,99 €'),
+  part('Vermieter/in','01.01.2025','31.12.2025'),h('Nicht umlagefähige Kosten'),table(['439,65 €'],'440,65 €'));
+ assert.equal(buildOne({archive:[{...owner,editData:undefined,report:unreliable}]}).units[0].costs,null);
+});
