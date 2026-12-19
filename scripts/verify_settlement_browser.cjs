@@ -319,7 +319,9 @@ assert.equal(await activeSection(areaMenu), 'kontakte');
 await openPropertyView(page,'einheiten');
 assert.equal(await unitMenu.isVisible(), true);
 assert.equal(await nativeUnitSelect.isVisible(), false);
-assert.equal(await page.locator('#einheiten > .summary .metric').count(),4);
+assert.equal(await page.locator('#einheiten > .immobilien-summary .metric').count(),4);
+assert.equal(await page.locator('#einheiten .unit-master-selectors input').count(),1);
+assert.equal(await page.locator('#immobilienObjectCount').textContent(),'1');
 assert.equal(Number(await page.locator('#rentedCount').textContent())+Number(await page.locator('#vacantCount').textContent()),Number(await page.locator('#unitCount').textContent()),'Current rented and vacant units cover portfolio');
 const workspaceURL=page.url();
 await page.evaluate(()=>{
@@ -1897,6 +1899,8 @@ await page.evaluate(()=>window.restoreOAuthFixtureAccess());
 await page.getByRole('button',{name:'Einstellungen schließen',exact:true}).click();
 
 await openPropertyView(page,'einheiten');
+await unitMenu.getByRole('combobox').fill('Testobjekt');
+await unitMenu.getByRole('option',{name:'Testobjekt',exact:true}).click();
 const selectedUnitGroup=page.locator('.unit-building-group').filter({has:page.locator('summary').getByText('Testobjekt',{exact:true})});
 if(!await selectedUnitGroup.evaluate(el=>el.open))
  await selectedUnitGroup.locator('summary').click();
