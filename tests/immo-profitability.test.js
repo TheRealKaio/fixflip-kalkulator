@@ -146,7 +146,8 @@ test('portfolio filter uses IDs and incomplete selected rows do not turn into ze
  const all=buildOne({objects:[property(),second],units:[unit(),u2]});
  assert.equal(all.totals.costs,112000);
  assert.deepEqual(all.totals.coverage.costs,{known:1,total:2});
- assert.equal(all.totals.beforeFinancing,null);
+ assert.equal(all.totals.beforeFinancing,-112000);
+ assert.deepEqual(all.totals.coverage.beforeFinancing,{known:1,total:2});
  const filtered=buildOne({objects:[property(),second],units:[unit(),u2],objectId:'o'});
  assert.equal(filtered.totals.costs,112000);
  assert.equal(filtered.objects.length,1);
@@ -196,7 +197,8 @@ test('selection sums only available totals, identifies partial coverage, and res
  assert.equal(result.totals.rentPerSqm,500);
  assert.deepEqual(result.totals.coverage.income,{known:1,total:2});
  assert.deepEqual(result.totals.coverage.expenses,{known:1,total:2});
- assert.equal(result.totals.afterFinancing,null);
+ assert.equal(result.totals.afterFinancing,230000);
+ assert.deepEqual(result.totals.coverage.afterFinancing,{known:1,total:2});
  const explicit=buildOne({year:2025,units:[unit()],archive:records,leases});
  assert.equal(explicit.totals.income,342000);
  assert.deepEqual(explicit.totals.coverage.income,{known:0,total:1});
@@ -294,7 +296,9 @@ test('uses verified owner-report subtotals for the assigned unit, not WEG totals
    node('tr','total',...['Gesamtsumme','36.789,00 €','','',grandTotal].map(textCell))));
  const part=(role,from,to)=>node('p','',role+': Beispiel · Abrechnungszeitraum: '+from+' – '+to+' / Anzahl Tage: 365');
  const report=(...lines)=>node('section','a4-page tenant-doc settlement-report',
-  node('header','a4-head',node('p','','Vermieterübersicht · Mietverhältnisse und Leerstand')),
+  // Match prepareReportHeader() and the actual .tenant-doc markup.
+  node('div','a4-head',node('div','',node('h1','','Betriebskostenabrechnung 2025'),
+   node('p','','Vermieterübersicht · Mietverhältnisse und Leerstand'),node('p','','Objekt Nord · Wohnung u'))),
   node('div','tenant-content',...lines));
  const ownerReport=report(
   part('Mieter/in','01.01.2025','30.06.2025'),h('Umlagefähige Kosten'),table(['1.000,00 €'],'1.000,00 €'),
@@ -320,4 +324,23 @@ test('uses verified owner-report subtotals for the assigned unit, not WEG totals
  const unreliable=report(part('Mieter/in','02.01.2025','31.12.2025'),h('Umlagefähige Kosten'),table(['2.810,99 €'],'2.810,99 €'),
   part('Vermieter/in','01.01.2025','31.12.2025'),h('Nicht umlagefähige Kosten'),table(['439,65 €'],'440,65 €'));
  assert.equal(buildOne({archive:[{...owner,editData:undefined,report:unreliable}]}).units[0].costs,null);
+});
+
+test('portfolio surplus uses known income minus archived costs and financing, preserving partial coverage',()=>{
+ const objects=[property(),{...property(),id:'p'}];
+ const units=[{...unit(),financingProfile:financing(15000,10000)}, {...unit('v'),objectId:'p'}];
+ const archive=[record('u'),record('v',costRows(),{objectId:'p'})];
+ const leases=[lease('a','2025-01-01','',[['2025-01-01','1000','100','']]),
+  lease('b','2025-01-01','',[['2025-01-01','500','50','10']],'v')];
+ const {totals,units:details}=build({objects,units,archive,leases,year:'latest'});
+ assert.equal(totals.income,1992000);
+ assert.equal(totals.expenses,224000);
+ assert.equal(totals.rate,180000);
+ assert.equal(totals.afterFinancing,1588000);
+ assert.equal(totals.monthly.afterFinancing,totals.monthly.income-totals.monthly.expenses-totals.monthly.rate);
+ assert.deepEqual(totals.coverage.afterFinancing,{known:1,total:2});
+ assert.equal(details[0].afterFinancing,null);
+ const unavailable=build({objects,units,archive:[],leases,year:'latest'}).totals;
+ assert.equal(unavailable.expenses,null);
+ assert.equal(unavailable.afterFinancing,null);
 });
