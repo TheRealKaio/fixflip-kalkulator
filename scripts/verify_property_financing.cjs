@@ -39,8 +39,20 @@ const database=new Map([[1,initial(true)],[2,initial()]]);
    await page.locator('#objectDetailPanel').waitFor({state:'attached'});
    return {page,errors};
   }
+async function openPropertyView(page,name){
+ const active=page.locator('.shell > .page.active');
+ const current=await active.getAttribute('id');
+ if(current!=='objekte'&&current!=='einheiten'){
+  const menu=page.locator('.settlement-page-menu');
+  if(await menu.isVisible()){await menu.locator('summary').click();await menu.locator('[data-section-option="objekte"]').click();}
+  else await page.locator('.tabs > [data-page="objekte"]').click();
+ }
+ if(await active.getAttribute('id')!==name)await active.locator('.immobilien-view-switch').getByRole('button',{name:name==='objekte'?'Objekte':'Einheiten',exact:true}).click();
+ assert.equal(await active.getAttribute('id'),name);
+}
   async function open(page,scope='objekte'){
-   await page.locator('.tabs [data-page="'+scope+'"]').evaluate(button=>button.click());
+   await openPropertyView(page,scope);
+   if(scope==='objekte'&&!await page.locator('#objectDetailPanel').isVisible())await page.locator('#objectOverview .master-list-button').first().click();
    if(scope==='einheiten'){
     const group=page.locator('.unit-building-group').first();
     if(!await group.evaluate(el=>el.open))await group.locator('summary').click();
@@ -122,7 +134,7 @@ const database=new Map([[1,initial(true)],[2,initial()]]);
   assert.equal(await field('Jährliche Abschreibung (AfA)').inputValue(),'2.400,00');
   await dlg.getByRole('button',{name:'Schließen',exact:true}).click();
   await dlg.waitFor({state:'detached'});
-  await page.locator('#closeObjectDetail').click();
+  if(!await page.locator('#objectDetailPanel').isVisible())await page.locator('#objectOverview .master-list-button').first().click();
   await page.locator('#propertyName').fill('Musterobjekt umbenannt');
   await page.locator('#saveProperty').click();
   await page.locator('#objectEntryBody').waitFor({state:'hidden'});
@@ -231,7 +243,8 @@ const database=new Map([[1,initial(true)],[2,initial()]]);
   }
   await demo.setViewportSize({width:390,height:540});
   for(const [section,label,heading] of [['Objekte','das Objekt','Objekt'],['Einheiten','die Einheit','Einheit']]){
-   await demo.getByRole('button',{name:section,exact:true}).click();
+   await openPropertyView(demo,section==='Objekte'?'objekte':'einheiten');
+   if(section==='Objekte'&&!await demo.locator('#objectDetailPanel').isVisible())await demo.locator('#objectOverview .master-list-button').first().click();
    if(section==='Einheiten'){
     const group=demo.locator('.unit-building-group').first();
     if(!await group.evaluate(el=>el.open))await group.locator('summary').click();
@@ -267,7 +280,8 @@ const database=new Map([[1,initial(true)],[2,initial()]]);
    assert.notEqual(await demo.evaluate(()=>getComputedStyle(document.body).position),'fixed');
   }
   await demo.setViewportSize({width:390,height:844});
-  await demo.getByRole('button',{name:'Objekte',exact:true}).click();
+  await openPropertyView(demo,'objekte');
+  if(!await demo.locator('#objectDetailPanel').isVisible())await demo.locator('#objectOverview .master-list-button').first().click();
   let edit=demo.getByRole('dialog',{name:'Finanzierung',exact:true});
   await demo.getByRole('button',{name:'Finanzierung für das Objekt',exact:true}).click();
   const status=edit.getByLabel('Finanzierungsstatus',{exact:true});
@@ -295,7 +309,8 @@ const database=new Map([[1,initial(true)],[2,initial()]]);
   await demo.getByRole('button',{name:'Statistik',exact:true}).click();
   assert.match(await metric('rate').innerText(),/9\.600,00/);
   assert.match(await metric('afterFinancing').innerText(),/8\.215,00/);
-  await demo.getByRole('button',{name:'Objekte',exact:true}).click();
+  await openPropertyView(demo,'objekte');
+  if(!await demo.locator('#objectDetailPanel').isVisible())await demo.locator('#objectOverview .master-list-button').first().click();
   await demo.getByRole('button',{name:'Finanzierung für das Objekt',exact:true}).click();
   await edit.getByRole('button',{name:'Finanzierungsdaten löschen',exact:true}).click();
   await edit.waitFor({state:'detached'});
