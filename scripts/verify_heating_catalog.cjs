@@ -264,7 +264,7 @@ async function openPropertyView(page,name){
    assert.ok(await many.page.locator('#unitEntryCard').evaluate(el=>!!(el.compareDocumentPosition(el.parentElement.querySelector('.unit-overview-column'))&Node.DOCUMENT_POSITION_FOLLOWING)));
   }
   const objectFilter=many.page.locator('.unit-master-selectors .master-picker-input');
-  await objectFilter.fill('WEG Haus 12');await many.page.getByRole('option',{name:'WEG Haus 12',exact:true}).click();
+  await objectFilter.fill('WEG Haus 12');await many.page.locator('.unit-object-menu').getByRole('option',{name:'WEG Haus 12',exact:true}).click();
   assert.equal(await many.page.locator('.unit-building-group').count(),1);
   assert.equal(await many.page.locator('.unit-building-group tbody tr').count(),15);
   assert.equal(await many.page.locator('#unitEntryCard').isVisible(),false);
