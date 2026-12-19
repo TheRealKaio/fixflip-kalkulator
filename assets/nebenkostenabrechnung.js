@@ -1051,12 +1051,14 @@ Mit freundlichen Grüßen
      for(const [key,label,hint] of portfolioSummary){
       const tile=makeImportEl('div',undefined,'metric');
       if(financingDemo)tile.dataset.metric=key;
-      tile.append(makeImportEl('b',portfolioValue(key,report.totals,monthly)),makeImportEl('span',label));
+      tile.append(makeImportEl('b',portfolioValue(key,report.totals,monthly)));
+      const monthlyAmount=report.totals?.monthly?.[key];
+      if(!monthly&&key!=='rentPerSqm'&&key!=='vacancyPercent'&&Number.isFinite(report.totals?.[key])&&Number.isFinite(monthlyAmount))
+       tile.append(makeImportEl('span','Ø pro Monat: '+portfolioValue(key,report.totals,true),'mini'));
+      tile.append(makeImportEl('span',label));
       if(hint)tile.append(makeImportEl('span',hint,'mini'));
       const coverage=portfolioCoverage(report.totals,key);
       if(coverage)tile.append(makeImportEl('span',coverage,'mini'));
-      if(!monthly&&['income','expenses'].includes(key)&&Number.isFinite(report.totals?.monthly?.[key]))
-       tile.append(makeImportEl('span','Ø pro Monat: '+portfolioValue(key,report.totals,true),'mini'));
       portfolioMetrics.append(tile);
      }
      const objectNames=new Map(savedObjects.map(object=>[object.id,object.fields.propertyName]));
