@@ -1471,7 +1471,7 @@ try {
  assert.equal(await street.isChecked(),false);
  assert.equal(await city.isChecked(),false);
  await street.check();
- assert.equal(await apply.textContent(),'Auswahl übernehmen (1)');
+ assert.equal(await apply.textContent(),'Auswahl übernehmen');
  await apply.click();
  await roundtripPage.getByText(/1 Felder aktualisiert/).waitFor();
  const updated=await draft();

@@ -77,6 +77,10 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Im Abgleich „Objekt- und Kundendaten“ steht der Text „Alle auswählen“
   direkt links neben der Sammelcheckbox. Ihre rechte Kante fluchtet auf
   allen Bildschirmgrößen mit den Checkboxen der einzelnen Abweichungen.
+  In Importprüfungen und Zuordnungsdialogen stehen Abbrechen, Zurück oder
+  Schließen links und Übernehmen oder Bestätigen rechts in derselben
+  Aktionszeile, auch mobil. Die Anzahl ausgewählter Änderungen bleibt im
+  Abgleich sichtbar, steht aber nicht auf dem Übernehmen-Button.
   Im Zuordnungsdialog stehen Objektbezeichnung und Adresse mit 4 px Abstand;
   Objektbezeichnung und Feldbeschriftungen nutzen dieselbe zentrale Grundschrift
   in Fett. Zwischen den vier Bereichen liegen 20 px Abstand. Neue Einheiten

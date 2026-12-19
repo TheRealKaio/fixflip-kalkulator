@@ -9673,8 +9673,7 @@ ${form.elements.fromName.value}`;
        finally{apply.disabled=false;}
       });
       apply.classList.add('settlement-highlight');
-      if(selected.size)importPanel.append(apply);
-      importPanel.append(action('Schließen',clearImportTransient),status);
+      importPanel.append(importActionRow(action('Schließen',clearImportTransient),...(selected.size?[apply]:[])),status);
      });
      addGuestAction('Gast-Dateien prüfen',async()=>{
       const values=guestValues(),master=parseGuestMaster(values);
@@ -9756,8 +9755,7 @@ ${form.elements.fromName.value}`;
        finally{apply.disabled=false;}
       });
       apply.classList.add('settlement-highlight');
-      if(options.length)importPanel.append(apply);
-      importPanel.append(action('Schließen',clearImportTransient),status);
+      importPanel.append(importActionRow(action('Schließen',clearImportTransient),...(options.length?[apply]:[])),status);
       async function sameGuestFile(kind,value,candidate){
        if(typeof value==='string')return candidate===value;
        const field=kind==='attachments'?'pdf':'blob';
@@ -9937,6 +9935,13 @@ ${form.elements.fromName.value}`;
     renderImportLogs();
     let importState=null;
     function makeImportEl(tag,txt,cls){const el=document.createElement(tag);if(txt!==undefined)el.textContent=txt;if(cls)el.className=cls;return el;}
+    function importActionRow(cancel,...apply){
+     const row=makeImportEl('div',undefined,'import-action-row');
+     const primary=makeImportEl('div',undefined,'import-action-primary');
+     primary.append(...apply);
+     row.append(cancel,primary);
+     return row;
+    }
     function drawImport(){
      const st=importState;if(!st)return;
      importPanel.replaceChildren();
@@ -9975,11 +9980,11 @@ ${form.elements.fromName.value}`;
      });
      importPanel.append(mapTable,makeImportEl('p','Nicht erkannte Felder werden angezeigt, aber nicht importiert. Die Zuordnung kann manuell geändert werden.','muted'));
      const status=makeImportEl('p','');status.setAttribute('role','status');
-     const actions=makeImportEl('div',undefined,'foot-actions');
-     const cancel=action('Abbrechen',()=>clearImportTransient());
+     const secondary=makeImportEl('div',undefined,'import-action-tools');
+     const cancel=action('Abbrechen',clearImportTransient);
      const reset=action('Zurücksetzen',()=>{st.mapping=tableImportDefaults(st.headers);st.filters={};st.year='';st.search='';st.selected.clear();drawImport();});
      const template=action('Zuordnung speichern',()=>{try{settlementStorage.setItem('nic-import-map-v2:'+JSON.stringify(st.headers),JSON.stringify(st.mapping));status.textContent=privateSettlementStore?'Zuordnung übernommen – Serverbestätigung beachten.':'Zuordnung lokal gespeichert.';}catch{status.textContent='Zuordnung konnte nicht gespeichert werden.';}});
-     const apply=action('Import übernehmen',()=>applyImport(st,status));apply.classList.add('settlement-highlight');actions.append(cancel,reset,template,apply);importPanel.append(actions,status);
+     const apply=action('Import übernehmen',()=>applyImport(st,status));apply.classList.add('settlement-highlight');secondary.append(reset,template);importPanel.append(secondary,importActionRow(cancel,apply),status);
      function refresh(){
       const visible=st.rows.map((row,i)=>({row,i})).filter(({row})=>{
        if(filterControls.some(([key,index,sel])=>sel.value&&row[index]!==sel.value))return false;
@@ -10020,9 +10025,8 @@ ${form.elements.fromName.value}`;
      const title=makeImportEl('h3','Objekte und Einheiten zuordnen');
      const intro=makeImportEl('p','Prüfe die Zuordnung und entscheide bei bestehenden Objekten, ob die Objektstammdaten aktualisiert werden sollen.','muted');
      const content=makeImportEl('div'),error=makeImportEl('p');error.setAttribute('role','status');
-     const actions=makeImportEl('div',undefined,'foot-actions');
      const cancel=action('Zurück',()=>dialog.close()),confirm=action('Zuordnung bestätigen',validate);confirm.classList.add('settlement-highlight');
-     actions.append(cancel,confirm);dialog.append(title,intro,content,error,actions);root.append(dialog);
+     dialog.append(title,intro,content,error,importActionRow(cancel,confirm));root.append(dialog);
      dialog.addEventListener('close',()=>dialog.remove(),{once:true});
      const groups=new Map();
      for(const d of data){const key=importObjectKey(d);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(d);}
@@ -10215,7 +10219,7 @@ ${form.elements.fromName.value}`;
       try{switchToReview();}catch(error){status.textContent=error.message;}
      });
      confirm.classList.add('settlement-highlight');
-     importPanel.replaceChildren(makeImportEl('h3','Kontaktrollen prüfen'),...(pending.filter(item=>item.canBulk).length>1?[bulk]:[]),form,action('Abbrechen',clearImportTransient),confirm,status);
+     importPanel.replaceChildren(makeImportEl('h3','Kontaktrollen prüfen'),...(pending.filter(item=>item.canBulk).length>1?[bulk]:[]),form,importActionRow(action('Abbrechen',clearImportTransient),confirm),status);
     }
     function applyImport(st,status,assignment=null){
      if(st!==importState)return;
@@ -10656,7 +10660,7 @@ ${form.elements.fromName.value}`;
        catch(error){status.textContent=error.message;}
       });
       confirm.classList.add('settlement-highlight');
-      importPanel.replaceChildren(makeImportEl('h3','Kontakte zuordnen'),form,action('Abbrechen',clearImportTransient),confirm,status);
+      importPanel.replaceChildren(makeImportEl('h3','Kontakte zuordnen'),form,importActionRow(action('Abbrechen',clearImportTransient),confirm),status);
       return;
      }
      const skipped=value=>value!==undefined&&value!==''&&contactChoices.get(String(value))?.mode==='skip';
@@ -10731,9 +10735,8 @@ ${form.elements.fromName.value}`;
      const refresh=()=>{
       summary.textContent=changes.length+' Abweichung(en) · '+selected.size+' ausgewählt · '+added+' neue Datensätze';
       all.checked=changes.length>0&&selected.size===changes.length;all.indeterminate=selected.size>0&&selected.size<changes.length;
-      apply.textContent=documents.length?'Stammdaten und PDFs übernehmen':'Auswahl übernehmen ('+selected.size+')';
      };
-     const apply=action('Auswahl übernehmen',async()=>{
+     const apply=action(documents.length?'Stammdaten und PDFs übernehmen':'Auswahl übernehmen',async()=>{
       if(apply.disabled)return;
       apply.disabled=true;
       try{
@@ -10868,9 +10871,10 @@ ${form.elements.fromName.value}`;
      refresh();
      importPanel.replaceChildren(makeImportEl('h3','Objekt- und Kundendaten'),
       makeImportEl('p',objects.length+' Objekte · '+units.length+' Einheiten · '+leases.length+' Mietverhältnisse · '+Object.values(importedContacts).filter(Boolean).length+' Kontakte'),
-      review,action('Abbrechen',clearImportTransient),apply,status);
-     if(documents.length)importPanel.insertBefore(makeImportEl('p',documents.length+' PDF-Anhänge werden ihren Kontakten zugeordnet.'),apply);
-     if(legacy)importPanel.insertBefore(makeImportEl('p','Älterer Export. Enthaltene Stammdaten werden übernommen. Objekt-Kontakt-Zuordnungen, Einheitenarten und individuelle Verteilerschlüssel sind in dieser Datei nicht enthalten.','muted'),apply);
+      review);
+     if(documents.length)importPanel.append(makeImportEl('p',documents.length+' PDF-Anhänge werden ihren Kontakten zugeordnet.'));
+     if(legacy)importPanel.append(makeImportEl('p','Älterer Export. Enthaltene Stammdaten werden übernommen. Objekt-Kontakt-Zuordnungen, Einheitenarten und individuelle Verteilerschlüssel sind in dieser Datei nicht enthalten.','muted'));
+     importPanel.append(importActionRow(action('Abbrechen',clearImportTransient),apply),status);
     }
     function showSettlementWorkbook(rows,filename,documents=[],recreateDeleted=false,guest=null){
      const {records:sourceRecords,draft,master:sourceMaster}=readRestoreTab(rows,'ImmoCheck-Abrechnungen');
@@ -11191,17 +11195,13 @@ ${form.elements.fromName.value}`;
        catch(error){status.textContent=error.message;}
       }));
      }
-     const actions=makeImportEl('div',undefined,'foot-actions');
-     actions.append(action('Schließen',clearImportTransient));
-     if(records.length)actions.append(applyArchive);
      if(removeTransferredDraft){
       removeTransferredDraft.type='checkbox';
       const removal=makeImportEl('label',undefined,'field');
       removal.append(removeTransferredDraft,document.createTextNode('Lokalen Gastentwurf nach bestätigter Übernahme entfernen. Stammdaten bleiben für weitere Importe erhalten.'));
       importPanel.append(removal);
      }
-     if(draft)actions.append(applyDraft);
-     importPanel.append(actions,status);
+     importPanel.append(importActionRow(action('Schließen',clearImportTransient),...(records.length?[applyArchive]:[]),...(draft?[applyDraft]:[])),status);
     }
     async function readBillingTable(file){
      if(!file||ocrRunning||!permitSettlement('import'))return;
@@ -13964,7 +13964,11 @@ ${form.elements.fromName.value}`;
       .table-import-map td,.table-import-map th{overflow-wrap:anywhere;vertical-align:top}
       .table-import-map select{width:100%;min-width:0}
       .import-mapped{color:var(--nic-green)}
-      .table-import-panel .foot-actions{flex-wrap:wrap;gap:8px}
+      .import-action-row{display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr);align-items:start;gap:8px;margin-block-start:12px}
+      .import-action-primary,.import-action-tools{display:flex;flex-wrap:wrap;min-width:0;gap:8px}
+      .import-action-primary{justify-content:flex-end}
+      .import-action-row .btn{box-sizing:border-box;width:auto;min-width:0;max-width:100%;min-height:44px;margin:0;padding-inline:clamp(7px,2.4vw,14px);white-space:normal;overflow-wrap:anywhere}
+      .import-action-row > .btn{justify-self:start}
       @container(max-width:520px){.table-import-map,.table-import-map tbody,.table-import-map tr,.table-import-map td{display:block;width:100%}.table-import-map thead{display:none}.table-import-map tr{padding:8px 0;border-bottom:1px solid var(--nic-border)}}
 
       .archive-link{display:block;text-align:left;line-height:1.5;white-space:normal;overflow-wrap:anywhere;hyphens:none;flex:1 1 0;min-width:0;max-width:100%}
@@ -14479,7 +14483,6 @@ ${form.elements.fromName.value}`;
       .import-log-section{margin-block:20px}.import-log-section h3{margin:0}.import-log-section [hidden]{display:none!important}.import-log-detail{padding:8px 0 12px}.import-log-detail p{overflow-wrap:anywhere}.import-log-entry .contact-delete{margin-inline-start:auto}
       .import-object-heading{display:grid;gap:4px}.import-object-heading h4,.import-object-heading p{margin:0}.import-assignment-dialog .import-object-heading h4{font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.4}
       .import-assignment-group label.field{font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.4}.import-assignment-group label.field :is(input,select){font-weight:400}
-      .import-assignment-dialog .foot-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
       .import-assignment-dialog [role=status]{color:var(--nic-red)}
 
 

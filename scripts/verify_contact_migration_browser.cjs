@@ -124,6 +124,18 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('[data-section-option="datenexport"]').click();
   const [file]=await Promise.all([page.waitForEvent('download'),page.locator('[data-export="master"]').click()]);
   const earlierWorkbook={name:file.suggestedFilename(),mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:fs.readFileSync(await file.path())};
+  async function checkImportActions(panel,cancelName,applyName){
+   const row=panel.locator('.import-action-row');
+   const [bounds,cancel,apply]=await Promise.all([
+    row.boundingBox(),row.getByRole('button',{name:cancelName,exact:true}).boundingBox(),
+    row.getByRole('button',{name:applyName,exact:true}).boundingBox()
+   ]);
+   assert.ok(bounds&&cancel&&apply,'Both import actions visible');
+   assert.ok(Math.abs(cancel.y-apply.y)<1,'Cancel and apply use the same row');
+   assert.ok(Math.abs(cancel.x-bounds.x)<1,'Cancel aligns left');
+   assert.ok(Math.abs(apply.x+apply.width-(bounds.x+bounds.width))<1,'Apply aligns right');
+   assert.ok(cancel.x+cancel.width<apply.x,'Buttons do not overlap');
+  }
   await page.locator('[data-export-pdfs="master"]').check();
   const [zip]=await Promise.all([page.waitForEvent('download'),page.locator('[data-export="master"]').click()]);
   const earlierZip={name:zip.suggestedFilename(),mimeType:'application/zip',buffer:fs.readFileSync(await zip.path())};
@@ -139,6 +151,9 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('#wegUploadInput').setInputFiles(earlierZip);
   let takePdf=page.getByRole('button',{name:'Stammdaten und PDFs übernehmen',exact:true});
   await takePdf.waitFor();
+  await page.setViewportSize({width:320,height:900});
+  await checkImportActions(page.locator('.table-import-panel'),'Abbrechen','Stammdaten und PDFs übernehmen');
+  await page.setViewportSize({width:1440,height:1000});
   page.once('dialog',dialog=>dialog.dismiss());
   await takePdf.click();
   await page.getByText('1 gelöschte Dokumente übersprungen.',{exact:false}).last().waitFor();
@@ -192,7 +207,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await all.waitFor();
   const individual=review.locator('.master-import-choice:not(.master-import-choice-all) input');
   assert.equal(await individual.count(),2);
-  for(const width of [1440,390,320]){
+  for(const width of [1440,768,390,320]){
    await page.setViewportSize({width,height:900});
    const geometry=await review.locator('.master-import-choice').evaluateAll(labels=>labels.map(label=>{
     const check=label.querySelector('input').getBoundingClientRect();
@@ -205,11 +220,13 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
     assert.equal(first,'SPAN');
    }
    assert.ok(geometry[0][0]<=width,'Checkboxes fit the viewport at '+width+'px');
+   await checkImportActions(review,'Abbrechen','Auswahl übernehmen');
   }
   await review.getByText('Alle auswählen',{exact:true}).click();
   assert.deepEqual(await individual.evaluateAll(checks=>checks.map(check=>check.checked)),[true,true]);
   await individual.first().uncheck();
   assert.equal(await all.evaluate(check=>check.indeterminate),true);
+  await checkImportActions(review,'Abbrechen','Auswahl übernehmen');
   await page.setViewportSize({width:1440,height:1000});
   await review.getByRole('button',{name:'Abbrechen',exact:true}).click();
 
@@ -236,6 +253,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   // CSV contact-only import: bulk applies only to unresolved new contacts.
   const uploadContacts=async lines=>{
    await page.locator('#wegUploadInput').setInputFiles({name:'Kontakte.csv',mimeType:'text/csv',buffer:Buffer.from(lines.join('\n'))});
+   await checkImportActions(page.locator('.table-import-panel'),'Abbrechen','Import übernehmen');
    await page.getByText('Sichtbare auswählen',{exact:false}).getByRole('checkbox').check();
    await page.getByRole('button',{name:'Import übernehmen',exact:true}).click();
   };
@@ -244,6 +262,9 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
    'Mia;Nord;;ERP Nord;0007','Tara;Sued;;ERP Süd;0007','Ada;Firma;Verwalter/in;ERP Nord;0008'
   ]);
   await page.getByRole('heading',{name:'Kontaktrollen prüfen'}).waitFor();
+  await page.setViewportSize({width:320,height:900});
+  await checkImportActions(page.locator('.table-import-panel'),'Abbrechen','Kontaktrollen bestätigen');
+  await page.setViewportSize({width:1440,height:1000});
   await page.getByLabel('Rolle für ungeklärte neue Kontakte').selectOption({label:'Vermieter/in'});
   await page.getByRole('button',{name:'Kontaktrollen bestätigen',exact:true}).click();
   await page.getByRole('button',{name:/^Auswahl übernehmen/}).click();
