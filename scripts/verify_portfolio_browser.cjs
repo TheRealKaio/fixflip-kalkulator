@@ -34,7 +34,10 @@ async function fixture(browser,options={},settings=null){
     ['umlagefaehig',['Wasser','Direktzuordnung','','','',amount],[],{}],
     ['nicht_umlagefaehig',['Verwalter','Direktzuordnung','','','','100,00'],[],{}]
    ],references:{ruecklage:['','0,00'],einnahmen:['','0,00']}}});
-  localStorage.setItem('nic-settlement-archive-v1',JSON.stringify([archive('one','u1','900,00'),archive('two','u2','1.200,00')]));
+  const owner=archive('one','u1','900,00');
+  owner.editData.fields={wizardFrom:owner.periodStart,wizardTo:owner.periodEnd};
+  const renter={...owner,id:'u1-tenant-2025',leaseId:'previous-tenant',periodEnd:'2025-05-31'};
+  localStorage.setItem('nic-settlement-archive-v1',JSON.stringify([owner,renter,archive('two','u2','1.200,00')]));
  },settings);
  await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await page.locator('#objectDetailPanel').waitFor({state:'attached'});
@@ -98,10 +101,14 @@ async function fixture(browser,options={},settings=null){
   assert.equal(await foot.locator('> button:visible').count(),5);
   assert.equal(await mobile.locator('.settlement-exit > .portfolio-tab + .settings-gear').count(),1);
   assert.equal(await mobileTab.locator('.settlement-menu-label').isVisible(),false);
-  await mobileTab.click();
+  await mobileTab.tap();
   await mobileStats.waitFor();
+  assert.equal(await mobileTab.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+  assert.equal(await mobileTab.evaluate(el=>getComputedStyle(el).webkitTapHighlightColor),'rgba(0, 0, 0, 0)');
   await mobile.locator('#portfolioYear').selectOption('2024');
+  await mobile.keyboard.press('Tab');
   await mobileTab.focus();
+  assert.equal(await mobileTab.evaluate(el=>el.matches(':focus-visible')),true);
   await mobile.setViewportSize({width:844,height:390});
   await foot.locator('> [data-page="statistik"]:visible').waitFor();
   assert.equal(await foot.locator('> button:visible').count(),6);

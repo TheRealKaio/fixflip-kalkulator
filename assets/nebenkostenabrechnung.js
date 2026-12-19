@@ -13721,8 +13721,12 @@ ${form.elements.fromName.value}`;
       .settlement-exit > .portfolio-tab{
         display:inline-grid;place-items:center;min-height:44px;min-width:44px;padding:0;
         margin-inline-start:auto;border:0;background:transparent;color:var(--nic-green);border-radius:8px;
+        -webkit-tap-highlight-color:transparent;
       }
-      .settlement-exit > .portfolio-tab.active{background:var(--nic-settlement-surface)}
+      .settlement-exit > .portfolio-tab:is(.active,:hover,:active,:focus){
+        background:transparent;box-shadow:none;
+      }
+      .settlement-exit > .portfolio-tab:focus:not(:focus-visible){outline:none}
       .settlement-exit > .portfolio-tab .settlement-menu-icon{display:flex;width:24px;height:24px}
       .settlement-exit > .portfolio-tab .settlement-menu-label{display:none}
       @container (min-width:720px) {
@@ -13795,7 +13799,7 @@ ${form.elements.fromName.value}`;
         const moveStatistics=()=>{
           const target=landscapeWithRoom.matches?statisticsTabs:settingsGear.parentElement;
           if(stats.parentElement===target)return;
-          const focused=root.activeElement===stats;
+          const focused=root.activeElement===stats&&stats.matches(':focus-visible');
           if(landscapeWithRoom.matches)statisticsTabs.append(stats);else settingsGear.before(stats);
           if(focused)stats.focus({preventScroll:true});
         };

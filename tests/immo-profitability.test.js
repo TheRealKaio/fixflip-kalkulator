@@ -224,3 +224,22 @@ test('extra-only snapshots never displace eligible costs, and equivalent include
  assert.equal(mixed.beforeFinancing,-112000);
  assert(!mixed.issues.some(issue=>issue.includes('widersprechen')));
 });
+test('archived owner and tenant reports from the same calculation share the original cost period',()=>{
+ const rows=costRows();
+ const editData={rows,fields:{wizardFrom:'2025-01-01',wizardTo:'2025-12-31'}};
+ const owner=record('u',rows,{year:'2025',editData});
+ const early=record('u',rows,{year:'2025',leaseId:'past',periodEnd:'2025-05-31',editData});
+ const late=record('u',rows,{year:'2025',leaseId:'current',periodStart:'2025-06-01',editData});
+ for(const year of ['latest',2025]){
+  for(const archive of [[owner,early,late],[early,late],[late]]){
+   const result=buildOne({year,archive}).units[0];
+   assert.equal(result.allocatable,100000);
+   assert.equal(result.nonAllocatable,12000);
+   assert.equal(result.costs,112000);
+   assert.deepEqual(result.periods,[{from:'2025-01-01',to:'2025-12-31'}]);
+  }
+ }
+ const replacement={...late,savedAt:'2026-04-04T00:00:00Z',version:1,editData:{...editData,rows:costRows('1.234,00')},history:[late]};
+ assert.equal(buildOne({archive:[owner,early,replacement]}).units[0].costs,135400);
+ assert.equal(buildOne({archive:[owner,early,{...replacement,editing:true}]}).units[0].costs,null);
+});
