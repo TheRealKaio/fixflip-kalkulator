@@ -18,6 +18,12 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
   page.setDefaultTimeout(8000);
   let privateCalls=0,transfers=0,consent=false,fail=false,accountState=null,migrated=null,accountRevision=0;
   const pageErrors=[],personalPdfs=new Map();
+  const personalAttachments=new Map(), personalLogos=new Map(), writes=[];
+  const oldLogoId='9ad23bdd-31af-425f-9f2f-97aabb04425e';
+  const guestLogoId='c54e35d6-bdb3-4934-8d81-a869ec7aaab4';
+  const guestAttachmentId='fd5c876b-d95d-4489-8e61-78527293175b';
+  let failAttachments=false;
+
   page.on('pageerror',error=>pageErrors.push(error.message));
   page.on('dialog',dialog=>dialog.type()==='confirm'&&!consent?dialog.dismiss():dialog.accept());
   await page.exposeFunction('fixturePrivateData',(namespace,payload,revision,id)=>{
@@ -31,9 +37,22 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
   });
   await page.exposeFunction('fixturePrivateDocuments',(kind,action,payload,id)=>{
    assert.equal(id,owner);
-   if(kind==='logos'&&action==='get'){
-    const operation=migrated?.documents.find(record=>record.kind===kind&&record.key===payload.key);
-    return {record:operation||null};
+   if(action==='check-deleted')return {keys:[]};
+   if(kind==='logos'||kind==='attachments'){
+    const records=kind==='logos'?personalLogos:personalAttachments;
+    if(action==='get'){
+     const operation=records.get(payload.key)||migrated?.documents.find(record=>record.kind===kind&&record.key===payload.key);
+     return {record:operation||null};
+    }
+    assert.equal(action,'write');
+    if(kind==='attachments'&&failAttachments)throw Error('fixture offline');
+    for(const operation of payload.operations){
+     assert.equal(operation.action,'add');
+     assert.ok(!records.has(operation.key),'guest imports never replace an existing document');
+     records.set(operation.key,operation);
+     writes.push([kind,operation.key]);
+    }
+    return {ok:true};
    }
    if(kind==='pdfs'){
     if(action==='get')return {record:personalPdfs.get(payload.key)||null};
@@ -139,12 +158,16 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
    objects:[{id:'guest-property',fields:{propertyName:'Objekt Gast',propertyUnits:'1'}}],
    units:[{id:'guest-unit',objectId:'guest-property',name:'Wohnung A'}],
    leases:[{id:'guest-lease',unitId:'guest-unit',tenantId:second,start:'2025-01-01',end:'',periods:[]}],
+   fields:{objectMatch:'guest-property',billingUnit:'guest-unit',objectName:'Objekt Gast',reviewUnit:'Wohnung A',tenantContact:second,wizardYear:'2025',wizardFrom:'2025-01-01',wizardTo:'2025-12-31'},
+   rows:[['umlagefaehig',['Wasser','Direktzuordnung','10,00','','','10,00'],[],{meter:{[JSON.stringify(['guest-unit','guest-lease',1,2])]:'3'}}]],
+   settlementPayments:{[JSON.stringify(['guest-lease','2025-01-01','2025-12-31'])]:'25,00'},
   });
   const archivedPdfId='eba6c021-1119-4c75-9e68-ff46d2ee9c3d';
   const guestArchive=JSON.stringify([{id:'guest-invoice',pdfId:archivedPdfId,year:'2025',objectId:'guest-property',objectName:'Objekt Gast',
    unitId:'guest-unit',unit:'Wohnung A',leaseId:'guest-lease',tenantId:second,tenantName:'Clara Neu',
    periodStart:'2025-01-01',periodEnd:'2025-12-31',blocks:['Archivierter Beleg']}]);
-  await page.evaluate(async({key,value,fileKey,pdfId,archive})=>{
+  personalLogos.set('current',{value:oldLogoId});
+  await page.evaluate(async({key,value,fileKey,pdfId,archive,guestLogoId,guestAttachmentId,tenantId,logoBinary})=>{
    sessionStorage.setItem(key,value);
    sessionStorage.setItem('nic-settlement-archive-v1',archive);
    const name='nic-settlement-guest-v1-'+Date.now()+'-'+crypto.randomUUID();
@@ -157,13 +180,16 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
     };
     dbRequest.onerror=()=>reject(dbRequest.error);
     dbRequest.onsuccess=()=>{
-     const db=dbRequest.result,tx=db.transaction('pdfs','readwrite');
+     const db=dbRequest.result,tx=db.transaction(['pdfs','documents','logos'],'readwrite');
      tx.objectStore('pdfs').add({id:pdfId,pdf:new Blob(['%PDF-1.4 fixture'],{type:'application/pdf'})});
+     tx.objectStore('documents').add({id:guestAttachmentId,leaseId:'guest-lease',unitId:'guest-unit',tenantId,year:'2025',name:'Heizkosten.pdf',pdf:new Blob(['%PDF-1.4 guest heating'],{type:'application/pdf'})});
+     tx.objectStore('logos').add({id:guestLogoId,name:'Gastlogo',blob:new Blob([Uint8Array.from(atob(logoBinary),c=>c.charCodeAt(0))],{type:'image/png'})},guestLogoId);
+     tx.objectStore('logos').add(guestLogoId,'current');
      tx.oncomplete=()=>{db.close();resolve();};
      tx.onabort=()=>{db.close();reject(tx.error);};
     };
    });
-  },{key:draftKey,value:mergeDraft,fileKey,pdfId:archivedPdfId,archive:guestArchive});
+  },{key:draftKey,value:mergeDraft,fileKey,pdfId:archivedPdfId,archive:guestArchive,guestLogoId,guestAttachmentId,tenantId:second,logoBinary:png.toString('base64')});
   await page.reload();
   await ready();
   await page.getByRole('button',{name:'Gast-Stammdaten prüfen',exact:true}).click();
@@ -187,6 +213,53 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
   assert.equal(archived.pdfId,archivedPdfId);
   assert.equal(Buffer.from(personalPdfs.get(archivedPdfId).binary,'base64').toString(),'%PDF-1.4 fixture');
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('nic-settlement-archive-v1')),guestArchive);
+
+  failAttachments=true;
+  const copiedFiles=()=>page.getByRole('button',{name:'Gast-Dateien prüfen',exact:true}).click();
+  await copiedFiles();
+  const uploadFiles=()=>page.getByRole('button',{name:'Dateiauswahl übernehmen',exact:true}).click();
+  await uploadFiles();
+  await page.getByText(/1 Gast-Datei\(en\) im Konto bestätigt/).waitFor();
+  assert.equal(personalAttachments.size,0);
+  assert.equal(personalLogos.get('current').value,oldLogoId);
+  assert.equal(personalLogos.get(guestLogoId).value.name,'Gastlogo');
+  assert.equal((await inspect()).session,mergeDraft);
+
+  failAttachments=false;
+  await copiedFiles();
+  await page.getByLabel('Bestätigte Dateien anschließend aus dieser Gastsitzung entfernen.').check();
+  await uploadFiles();
+  await page.getByText(/2 lokale Datei\(en\) entfernt/).waitFor();
+  assert.equal(personalAttachments.get(guestAttachmentId).value.tenantId,newId);
+  assert.equal(personalAttachments.get(guestAttachmentId).value.leaseId,'guest-lease');
+  assert.deepEqual(writes,[['logos',guestLogoId],['attachments',guestAttachmentId]]);
+  assert.equal(personalLogos.get('current').value,oldLogoId);
+
+  await page.getByRole('button',{name:'Gast-Entwurf prüfen',exact:true}).click();
+  const removeDraft=page.getByLabel(/Lokalen Gastentwurf nach bestätigter Übernahme entfernen/);
+  await removeDraft.check();
+  const reloaded=page.waitForEvent('load');
+  await page.getByRole('button',{name:'Entwurf übernehmen',exact:true}).click();
+  await reloaded;
+  await ready();
+  const saved=JSON.parse(accountState.values[draftKey]);
+  assert.equal(saved.fields.tenantContact,newId);
+  assert.equal(saved.fields.objectName,'Objekt Gast');
+  assert.equal(saved.fields.reviewUnit,'Wohnung A');
+  assert.equal(saved.rows[0][3].meter[JSON.stringify(['guest-unit','guest-lease',1,2])],'3');
+  assert.equal(saved.settlementPayments[JSON.stringify(['guest-lease','2025-01-01','2025-12-31'])],'25,00');
+  const remainingGuest=JSON.parse((await inspect()).session);
+  assert.equal(remainingGuest.fields.objectMatch,undefined);
+  assert.deepEqual(remainingGuest.rows,[]);
+  assert.equal(remainingGuest.objects.length,1);
+  // A second guest draft never replaces the confirmed active account draft.
+  const secondGuest=JSON.stringify({...JSON.parse(mergeDraft),fields:{...JSON.parse(mergeDraft).fields,wizardYear:'2024'}});
+  await page.evaluate(({key,value})=>sessionStorage.setItem(key,value),{key:draftKey,value:secondGuest});
+  await page.getByRole('button',{name:'Gast-Entwurf prüfen',exact:true}).click();
+  await page.getByRole('button',{name:'Entwurf übernehmen',exact:true}).click();
+  await page.getByText(/bereits ein aktiver Entwurf vorhanden/).waitFor();
+  assert.equal(JSON.parse(accountState.values[draftKey]).fields.wizardYear,'2025');
+  assert.equal((await inspect()).session,secondGuest);
   assert.equal(transfers,2);
   assert.deepEqual(pageErrors,[]);
   console.log('Browser: Gastdaten mit sitzungslokalem Logo, ausdrückliche Zustimmung, Fehlererhalt und Bereinigung nach Bestätigung geprüft.');

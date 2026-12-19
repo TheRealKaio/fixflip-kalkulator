@@ -142,11 +142,24 @@ Sitzungsstand auf, sofern keine andere offene Ansicht die Dateisitzung nutzt.
 Bei unterbrochener Bestätigung, abweichendem Stand oder altem lokalen
 Gastbestand bleiben die Originale für eine erneute Prüfung verfügbar.
 
-Ein bestehendes Konto bietet den regulären Abgleich für Gast-Stammdaten
-sowie den getrennten Import archivierter Gastabrechnungen mit Original-PDFs
-an. Dieser Pfad lässt den gepufferten Gaststand zur Prüfung erhalten.
-Der laufende Gastentwurf, Logos und separate Heizkostenanlagen werden in
-diesem Zusammenführungspfad weiterhin lokal vorgehalten.
+Bei einem bestehenden Konto beginnt die Übernahme im regulären Abgleich für
+Gast-Stammdaten. Die Anwendung prüft Benutzerkonto und Zuordnungen beim
+Übernehmen erneut. Abrechnungen mit ihren Original-PDFs, der aktuelle
+Gastentwurf, Logos, Heizkostenanlagen und fehlende persönliche Einstellungen
+werden getrennt geprüft und erst nach Bestätigung in das Konto übernommen.
+Ein vorhandener aktiver Kontoentwurf muss erst abgeschlossen oder gesichert
+und zurückgesetzt werden; der Gastentwurf bleibt bis dahin lokal erhalten.
+Abweichende Kontoeinstellungen und das aktive Logo werden nicht ersetzt.
+
+Die Übernahme in einen vorhandenen Bestand ist bewusst schrittweise. Nach
+einem Fehler werden bereits bestätigte Dateien anhand ihrer unveränderten
+Kennung, Metadaten und ihres Inhalts erkannt. Andere Dateien werden nicht
+überschrieben. Die ausgewählten Einstellungen, der Gastentwurf und die
+ausgewählten Logo- und Anlagendateien können nach erneutem Lesen und bestätigter
+Speicherung gezielt aus der Gastsitzung entfernt werden. Bei unbestätigten
+Änderungen, gemeinsam genutzten Dateisitzungen und älteren lokalen Gastbeständen
+bleiben die betroffenen Originale erhalten. Gast-Stammdaten und Gastarchive
+bleiben für weitere Abgleiche als lokale Sicherung verfügbar.
 
 ## Löschregister für Stammdaten
 
@@ -186,3 +199,33 @@ genau einer übernommen.
 Das ist eine kurze Messung des kontobezogenen Speicherpfads auf einem
 lokalen Dateisystem im Arbeitsspeicher. HTTP, Anmeldung, OCR, Dokumente,
 Netzwerklatenz und STRATO-Hosting benötigen eine separate End-to-End-Abnahme.
+
+## Löschregister für einzelne Dokumente
+
+Im bestehenden Kontodatenspeicher hält `settlement-document-deletions` nur
+den Dokumenttyp und die gelöschten internen Kennungen je Konto fest. Es
+enthält weder Originaldateien noch Namen, Dokumentmetadaten oder individuelle
+Löschzeitpunkte. Die Einträge bleiben bis zur Kontolöschung bestehen, damit
+auch alte lokale ZIP-Dateien nicht unbemerkt gelöschte Dateien wieder anlegen.
+Die Kontolöschung entfernt das Register gemeinsam mit den übrigen Daten.
+Gastdokumente erhalten kein serverseitiges Register.
+
+Dateilöschung und Registereintrag werden mit bestehender Kontosperre in einer
+Transaktion gespeichert. Ein Original-PDF, das eine gespeicherte Abrechnung
+oder deren Historie benötigt, kann nicht einzeln gelöscht werden. Beim Löschen
+einer Abrechnung wird ihre Originaldatei erst entfernt, wenn keine verbleibende
+Archivversion sie mehr nutzt. Der wiederverwendbare Logo-Zeiger ist keine
+Dokumentkennung; das Entfernen seiner Auswahl löscht die für alte Anschreiben
+benötigte Datei nicht.
+
+Ein ZIP-Import überspringt gelöschte Dokumente standardmäßig und entfernt
+gelöschte PDF-Referenzen auch aus importierten Historien. Ausdrücklich als neu
+übernommene Dokumente erhalten frische Kennungen. Das Backend verweigert
+alte Kennungen auch bei direktem Zugriff oder gleichzeitigem Import.
+
+Die vollständige Datensicherung erfasst das Register ohne Schemaänderung.
+Die Wiederherstellung in eine bestehende Datenbank verweigert Sicherungen,
+denen aktuelle Löschkennungen fehlen. Widersprüche zwischen Register, Dateien
+oder Original-PDF-Verweisen werden auch in isolierten Sicherungen abgewiesen.
+Eine ältere isoliert wiederhergestellte Sicherung darf erst nach Abgleich
+mit dem aktuellen Löschstand aktiv eingesetzt werden.

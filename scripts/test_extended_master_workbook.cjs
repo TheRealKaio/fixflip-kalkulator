@@ -6,6 +6,7 @@ new Function(source);
 const slice=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i);assert.ok(i>=0&&j>i,a);return source.slice(i,j);};
 const line=needle=>{const result=source.split('\n').find(l=>l.includes(needle));assert.ok(result,needle);return result;};
 const helpers=[
+ slice('    const canonical=v=>','    const todayISO='),
  slice('  const heatingCatalogTemplates =','  // End heating catalog v1.'),
  line('function germanMoney(value)'),
  line('function parseGermanNumber(value)'),
@@ -49,6 +50,8 @@ edit.get('Zähler')[1][5]='0001';
 edit.get('Zählerstände')[2][4]='2025-02-01';
 edit.get('Zählerstände')[2][5]='21,25';
 edit.get('Kontakte')[3][2]='Anne';
+edit.get('Kontakte')[3][19]='ERP Nord';
+edit.get('Kontakte')[3][20]='0007';
 edit.get('Kontaktnotizen')[3][1]='Neu';
 edit.get('Mietkonditionen')[2][1]='2025-02-01';
 edit.get('Mietkonditionen')[2][2]='600.25';
@@ -63,6 +66,8 @@ assert.equal(result.objects[0].meters[0].number,'0001');
 assert.equal(result.objects[0].meters[0].readings[1].date,'2025-02-01');
 assert.equal(result.objects[0].meters[0].readings[1].value,'21.25');
 assert.equal(result.contacts[2][1],'Anne');
+assert.deepEqual(result.contacts[2][15],{source:'ERP Nord',number:'0007'});
+assert.equal(workbook(result).get('Kontakte')[3][20],'0007');
 assert.equal(result.contacts[2][14],'Neu');
 assert.equal(result.masterImportIdentity.contacts[2][1],'Anna');
 assert.equal(result.leases[0].periods[1].validFrom,'2025-02-01');
@@ -81,7 +86,7 @@ bad('Objekte',r=>r[1][9]='2',/Kontaktrolle/);
 bad('Einstellungen',r=>r.find(row=>row[1]==='meter-cold-water')[3]='["Liter"]',/Ungültige Heizungs/);
 const missing=workbook(fixture);missing.delete('Zähler');missing.get('Zählerstände').splice(1,1);
 const kept=imported(fixture,missing);assert.deepEqual(kept.objects[0].meters,fixture.objects[0].meters,'Missing rows and tabs never delete data');
-const old=workbook(fixture);for(const n of ['Heizung und Warmwasser','Zählerstände','Verteilerschlüssel'])old.set(n,old.get(n).map(r=>r.slice(0,-1)));old.delete('Mietverhältnisse');old.delete('Mietkonditionen');
+const old=workbook(fixture);for(const n of ['Heizung und Warmwasser','Zählerstände','Verteilerschlüssel'])old.set(n,old.get(n).map(r=>r.slice(0,-1)));old.set('Kontakte',old.get('Kontakte').map(row=>row.slice(0,19)));old.delete('Mietverhältnisse');old.delete('Mietkonditionen');
 const previous=imported(fixture,old);delete previous.masterImportIdentity;assert.deepEqual(previous,fixture);
 assert.deepEqual(imported(fixture,new Map()),fixture,'Legacy recovery-only file');
 const withReadingIds=structuredClone(fixture);

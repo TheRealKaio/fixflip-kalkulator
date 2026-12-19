@@ -446,13 +446,35 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 call("user-documents",contact_doc("contact-fixture","0","put"),"b",status=400)
                 call("user-documents",contact_doc("contact-fixture","nonexistent-id","put"),"b",status=400)
                 assert call("user-documents",contact_doc("contact-fixture",contact_id,"put"),"b")[0]["ok"]
+                single_key="single-deleted-contactdoc"
+                assert call("user-documents",contact_doc(single_key,contact_id),"b")[0]["ok"]
+                delete_single={"owner":owner("b"),"kind":"contactdocs","action":"write",
+                    "operations":[{"action":"delete","key":single_key}]}
+                candidate=contact_doc(single_key,contact_id,"put")["operations"][0]
+                call("user-documents",{**delete_single,"operations":[*delete_single["operations"],candidate]},"b",status=400)
+                assert call("user-documents",{**get_contact,"key":single_key},"b")[0]["record"] is not None
+                assert call("user-documents",delete_single,"b")[0]["ok"]
+                assert call("user-documents",delete_single,"b")[0]["ok"]
+                assert call("user-documents",{**get_contact,"key":single_key},"b")[0]["record"] is None
+                deleted_probe={"owner":owner("b"),"kind":"contactdocs","action":"check-deleted",
+                    "keys":[single_key,"never-stored"]}
+                assert call("user-documents",deleted_probe,"b")[0]=={"keys":[single_key]}
+                call("user-documents",deleted_probe,"e",status=409)
+                assert call("user-documents",{**deleted_probe,"owner":owner("e")},"e")[0]=={"keys":[]}
+                for operation in ["put","add"]:
+                    call("user-documents",contact_doc(single_key,contact_id,operation),"b",status=400)
+                assert call("user-documents",contact_doc("fresh-document",contact_id),"b")[0]["ok"]
+                assert call("user-documents",{**get_contact,"key":"fresh-document"},"b")[0]["record"] is not None
+                protected={**query("b"),"namespace":"settlement-document-deletions"}
+                call("user-data",{"payload":{},"revision":0},"b",protected,status=403)
+
                 call("user-data",{"payload":before["payload"],"revision":saved["revision"]},"b",query("b"),status=409)
                 assert call("settlement-contact-migration",{**apply_migration,"revision":saved["revision"]},"b")[0]=={
                     "ok":True,"changeRequired":False,"applied":False,"revision":saved["revision"]
                 }
                 archive_key="nic-settlement-archive-v1"
                 archived=copy_payload(saved["payload"])
-                archived["values"][archive_key]=json.dumps([{
+                archived["values"][archive_key]=json.dumps([*json.loads(archived["values"].get(archive_key,"[]")),{
                     "id":"protected-invoice","history":[{"id":"previous-invoice","tenantId":contact_id}]
                 }])
                 archived_revision=call("user-data",{"payload":archived,"revision":saved["revision"]},"b",query("b"))[0]["revision"]
@@ -481,7 +503,7 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 master_registry=recreated["deletedMasterRecords"]
                 assert master_registry["leases"]==["lease-b"] and master_registry["terms"]==["a40820a8-7717-4e51-9079-c51e6c1a669b"]
                 protected_master=copy_payload(new_payload)
-                protected_master["values"][archive_key]=json.dumps([{"id":"archive-object","objectId":"obj-b","unitId":"unit-b"}])
+                protected_master["values"][archive_key]=json.dumps([*json.loads(protected_master["values"].get(archive_key,"[]")),{"id":"archive-object","objectId":"obj-b","unitId":"unit-b"}])
                 protected=call("user-data",{"payload":protected_master,"revision":recreated["revision"]},"b",query("b"))[0]
                 clear_master=copy_payload(new_payload)
                 current=json.loads(clear_master["values"][draft_key])
@@ -503,11 +525,19 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 with_invoice=copy_payload(clear_master)
                 with_invoice["values"][archive_key]=json.dumps([{"id":invoice_id,"pdfId":pdf_key,"year":"2025"}])
                 invoice=call("user-data",{"payload":with_invoice,"revision":cleared_master["revision"]},"b",query("b"))[0]
+                guard_pdf={**stored_pdf,"operations":[{"action":"delete","key":pdf_key}]}
+                call("user-documents",guard_pdf,"b",status=400)
+                assert call("user-documents",{"kind":"pdfs","action":"get","key":pdf_key,"owner":owner("b")},"b")[0]["record"] is not None
                 without_invoice=copy_payload(clear_master)
                 without_invoice["values"][archive_key]="[]"
                 removed_invoice=call("user-data",{"payload":without_invoice,"revision":invoice["revision"]},"b",query("b"))[0]
                 assert invoice_id in removed_invoice["deletedMasterRecords"]["settlements"]
                 assert call("user-documents",{"kind":"pdfs","action":"get","key":pdf_key,"owner":owner("b")},"b")[0]["record"] is None
+                call("user-documents",stored_pdf,"b",status=400)
+                stale_pdf=copy_payload(with_invoice)
+                stale_pdf["values"][archive_key]=json.dumps([{"id":"new-invoice","year":"2025","history":[{"pdfId":pdf_key}]}])
+                call("user-data",{"payload":stale_pdf,"revision":removed_invoice["revision"]},"b",query("b"),status=400)
+
                 call("user-data",{"payload":with_invoice,"revision":removed_invoice["revision"]},"b",query("b"),status=400)
                 assert call("user-data",who="e",query=query("e"))[0]==other_before
                 keys.update(json.loads(fixture("guest-transfer-account")))

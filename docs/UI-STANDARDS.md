@@ -69,6 +69,11 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Quelldatei. Das Dropdown „ImmoCheck-Feld“ verwendet die Feldbezeichnungen
   aus der Anwendung und gruppiert verfügbare Ziele nach Kontakte (mit
   Kontaktrolle), Objekte, Einheiten und Mieterabrechnung.
+  Reine Kontaktlisten können als Excel oder CSV übernommen werden. Externe
+  Kundennummern sind nur mit eindeutig benannter Herkunft abgleichbar; führende
+  Nullen bleiben Teil der Kundennummer. Die vorhandene Kontaktrolle bleibt
+  erhalten. Offene Rollen werden zuerst einzeln geprüft; die Sammelzuweisung
+  füllt nur noch nicht ausgewählte Rollen neuer, ungeklärter Kontakte.
   Im Zuordnungsdialog stehen Objektbezeichnung und Adresse mit 4 px Abstand;
   Objektbezeichnung und Feldbeschriftungen nutzen dieselbe zentrale Grundschrift
   in Fett. Zwischen den vier Bereichen liegen 20 px Abstand. Neue Einheiten
@@ -751,6 +756,8 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - Mieterabrechnung: vier Erfassungsschritte; Schritt 4 enthält „Abrechnung erstellen →“. Erst nach erfolgreicher Speicherung öffnet sich Hauptmenü 5 „Abrechnungen“ mit unverändertem Archiv, Aktionen und Filter. Bearbeiten öffnet die Positionen. Vorauszahlung übernehmen speichert ohne Menüwechsel. Bei ungeklärten Heiz-/Warmwasser-Direktbeträgen bleibt die zeitliche Zuordnung zur Prüfung offen; keine automatische personenbezogene Zuordnung. Vorhandene explizite Zuordnungen bleiben erhalten. Dropdowns nutzen die verfügbare Feldbreite.
 
 - Excel-Abrechnungsimport: Stammdaten vor Übernahme pro Abrechnung prüfen. Objekt, Einheit, Mietverhältnis und Kontakte eindeutig im aktuellen Nutzerbestand abgleichen; abweichende Kennungen in historischen Bearbeitungsdaten, Vorauszahlungs-/Verbrauchsschlüsseln und Archivhistorie konsistent zuordnen. Mehrdeutige Zuordnungen explizit auswählen; fehlende oder widersprüchliche Daten blockieren die Übernahme. Neu exportierte Abrechnungsdateien enthalten einen Stammdaten-Snapshot zur Identitätsprüfung. Keine fremden Daten, keine Überschreibung bestehender abweichender Abrechnungen. PDF-Originale bleiben separate Sicherungsdateien.
+
+- Gastdaten in bestehende Konten übernehmen: Stammdaten, Abrechnungen, Entwurf, Einstellungen und Dateien sind getrennt zu prüfen. Ausgewählte Daten erst nach ausdrücklicher Bestätigung speichern. Einen aktiven Kontoentwurf und ein bereits aktives Logo nicht überschreiben. Eine angebotene lokale Bereinigung muss nach bestätigter Speicherung stattfinden und unbestätigte Originale erhalten.
 
 - Bei Auswahl einer gespeicherten Wohnung in der Abrechnungsmaske werden Wohnfläche, Objektfläche der Einheit und Eigentumsanteil aus genau dieser Einheit übernommen. Bei Wiederherstellung eines Entwurfs werden fehlende Angaben ergänzt, bereits befüllte Abrechnungswerte bleiben erhalten. Die Einzelwerte und bestehenden Verteilungsformeln bleiben getrennt.
 

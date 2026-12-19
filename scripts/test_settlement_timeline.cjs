@@ -265,6 +265,26 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  assert.deepEqual(find(company('Hafen GmbH',''),[company('Hafen GmbH','DE123')]),[]);
  const storedId='80e5b55e-9894-4c26-ad2d-3d0e0b3285a1';
  assert.deepEqual(find(tenant('Anna','Müller','','anna@example.test'),{[storedId]:people[0]}),[storedId]);
+ const withExternal=(person,source,number)=>Object.assign([...person],{15:{source,number}});
+ const imported=withExternal(tenant('Ein','Geänderter Name','','andere@example.test'),' ERP Nord ','0007');
+ const known={a:withExternal(people[0],'erp nord','0007'),b:withExternal(people[1],'erp süd','0007')};
+ assert.deepEqual(find(imported,known),['a'],'Known source and external number have priority over names');
+ assert.deepEqual(find(withExternal(imported,'ERP WEST','0007'),known),[],'Number without a matching source is not an identity');
+ assert.deepEqual(find(imported,{...known,c:withExternal(people[1],'ERP Nord','0007')}),['a','c'],'Repeated external identifier is ambiguous');
+ assert.deepEqual(find(withExternal(imported,'ERP Nord','7'),known),[],'Leading zeros are significant');
+ const roleHelpers=vm.runInNewContext([
+   section('    const canonical=v=>','    const todayISO='),
+   section('    function inferExternalContactRole(','    function prepareExternalContactImport('),
+   '({externalContactDirectoryError,externalContactReference,inferExternalContactRole})'
+ ].join('\n'));
+ assert.throws(()=>roleHelpers.externalContactReference('','0007'),/gemeinsam/);
+ assert.equal(roleHelpers.externalContactDirectoryError({...known,c:withExternal(people[1],'ERP Nord','0007')},15).includes('mehrfach'),true);
+ assert.equal(roleHelpers.inferExternalContactRole({landlordName:'Eva'}),'Vermieter/in');
+ assert.equal(roleHelpers.inferExternalContactRole({managerName:'Haus GmbH'}),'Verwalter/in');
+ assert.equal(roleHelpers.inferExternalContactRole({tenantName:'A',contactRole:'Verwalter/in'}),'');
+ assert.equal(roleHelpers.inferExternalContactRole({contactRole:'Verwalter/in'},'Mieter/in'),'');
+ assert.equal(roleHelpers.inferExternalContactRole({},'Mieter/in'),'Mieter/in');
+
  console.log('Kontaktabgleich: Kriterienreihenfolge, Normalisierung, gleiche Namen, Mehrdeutigkeit und Rollen geprüft.');
 }
 

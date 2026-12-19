@@ -49,16 +49,31 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
    migrations++;
    return {ok:true,applied:true,changeRequired:true,revision:++revision};
   });
+  let documents;
+  const deletedDocuments=new Set();
   await page.exposeFunction('fixturePrivateDocuments',(kind,action,body,id)=>{
    assert.equal(id,owner);
    assert.equal(kind,'contactdocs');
    documentRequests.push(action);
-   const meta={id:'fixture-doc',contactId:JSON.parse(state.values[draftKey]).leases[0].tenantId,
-    name:'fixture.txt',createdAt:'2026-12-19T13:00:00Z'};
-   if(action==='list')return {records:body.contactId===meta.contactId?[meta]:[]};
-   assert.equal(action,'get');
-   assert.equal(body.key,meta.id);
-   return {record:{value:meta,binary:Buffer.from('fixture content').toString('base64'),field:'blob',mime:'text/plain'}};
+   const contactId=JSON.parse(state.values[draftKey]).leases[0]?.tenantId;
+   const fixture=(key,name,mime,contents)=>({value:{id:key,contactId,name,createdAt:'2026-12-19T13:00:00Z'},
+    binary:Buffer.from(contents).toString('base64'),field:'blob',mime});
+   documents??=new Map([
+    ['fixture-doc',fixture('fixture-doc','fixture.txt','text/plain','fixture content')],
+    ['fixture-pdf',fixture('fixture-pdf','fixture.pdf','application/pdf','%PDF-1.4 fixture')],
+   ]);
+   if(action==='list')return body.contactId===undefined?{keys:[...documents.keys()]}:
+    {records:[...documents.values()].filter(item=>item.value.contactId===body.contactId).map(item=>item.value)};
+   if(action==='get')return {record:documents.get(body.key)??null};
+   if(action==='check-deleted')return {keys:body.keys.filter(key=>deletedDocuments.has(key))};
+   assert.equal(action,'write');
+   for(const op of body.operations){
+    if(op.action==='delete'){if(documents.delete(op.key))deletedDocuments.add(op.key);continue;}
+    assert.equal(op.action,'add');
+    assert(!documents.has(op.key)&&!deletedDocuments.has(op.key),'ZIP did not submit the revoked ID');
+    documents.set(op.key,op);
+   }
+   return {ok:true};
   });
   await page.addInitScript(id=>{
    window.NICAccess={
@@ -109,7 +124,38 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('[data-section-option="datenexport"]').click();
   const [file]=await Promise.all([page.waitForEvent('download'),page.locator('[data-export="master"]').click()]);
   const earlierWorkbook={name:file.suggestedFilename(),mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:fs.readFileSync(await file.path())};
+  await page.locator('[data-export-pdfs="master"]').check();
+  const [zip]=await Promise.all([page.waitForEvent('download'),page.locator('[data-export="master"]').click()]);
+  const earlierZip={name:zip.suggestedFilename(),mimeType:'application/zip',buffer:fs.readFileSync(await zip.path())};
   await page.locator('.settings-dialog .settings-close').click();
+  await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
+  const deletePdf=page.getByRole('button',{name:'fixture.pdf löschen',exact:true});
+  await deletePdf.waitFor();
+  page.once('dialog',dialog=>dialog.accept());
+  await deletePdf.click();
+  await deletePdf.waitFor({state:'detached'});
+  assert(deletedDocuments.has('fixture-pdf'));
+  await page.locator('.tabs > [data-page="abrechnung"]').evaluate(el=>el.click());
+  await page.locator('#wegUploadInput').setInputFiles(earlierZip);
+  let takePdf=page.getByRole('button',{name:'Stammdaten und PDFs übernehmen',exact:true});
+  await takePdf.waitFor();
+  page.once('dialog',dialog=>dialog.dismiss());
+  await takePdf.click();
+  await page.getByText('1 gelöschte Dokumente übersprungen.',{exact:false}).last().waitFor();
+  assert.equal(documents.has('fixture-pdf'),false);
+  assert.equal(documents.size,1);
+  // A second application of the old ZIP offers an explicitly fresh ID.
+  await page.locator('#wegUploadInput').setInputFiles(earlierZip);
+  takePdf=page.getByRole('button',{name:'Stammdaten und PDFs übernehmen',exact:true});
+  await takePdf.waitFor();
+  page.once('dialog',dialog=>dialog.accept());
+  await takePdf.click();
+  await page.getByText(/1 PDF-Anhänge zugeordnet/).waitFor();
+  assert.equal(documents.has('fixture-pdf'),false);
+  assert.equal(documents.size,2);
+  const [newDoc]=[...documents.keys()].filter(key=>key!=='fixture-doc');
+  assert.match(newDoc,/^[a-f0-9-]{36}$/);
+
   await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
   await page.locator('#contactOverview').getByRole('button',{name:/Clara Neu/}).click();
   page.once('dialog',dialog=>dialog.accept());
@@ -153,6 +199,38 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   assert.equal(unit.objectId,property.id);
   assert.equal(lease.unitId,unit.id);
   assert.equal(lease.tenantId,oldId);
+  // CSV contact-only import: bulk applies only to unresolved new contacts.
+  const uploadContacts=async lines=>{
+   await page.locator('#wegUploadInput').setInputFiles({name:'Kontakte.csv',mimeType:'text/csv',buffer:Buffer.from(lines.join('\n'))});
+   await page.getByText('Sichtbare auswählen',{exact:false}).getByRole('checkbox').check();
+   await page.getByRole('button',{name:'Import übernehmen',exact:true}).click();
+  };
+  await uploadContacts([
+   'Vorname;Nachname;Kontaktrolle;Externe Herkunft;Externe Kundennummer',
+   'Mia;Nord;;ERP Nord;0007','Tara;Sued;;ERP Süd;0007','Ada;Firma;Verwalter/in;ERP Nord;0008'
+  ]);
+  await page.getByRole('heading',{name:'Kontaktrollen prüfen'}).waitFor();
+  await page.getByLabel('Rolle für ungeklärte neue Kontakte').selectOption({label:'Vermieter/in'});
+  await page.getByRole('button',{name:'Kontaktrollen bestätigen',exact:true}).click();
+  await page.getByRole('button',{name:/^Auswahl übernehmen/}).click();
+  await page.getByText(/3 neue Datensätze · 0 Felder aktualisiert/).waitFor();
+  const idByName=first=>Object.keys(draft().contacts).find(id=>draft().contacts[id][1]===first);
+  const mia=idByName('Mia'),tara=idByName('Tara'),ada=idByName('Ada');
+  assert.match(mia,/^[a-f0-9-]{36}$/);
+  assert.notEqual(mia,tara);
+  assert.deepEqual(draft().contacts[mia][15],{source:'ERP Nord',number:'0007'});
+  assert.equal(draft().contacts[tara][0],'Vermieter/in');
+  assert.equal(draft().contacts[ada][0],'Verwalter/in');
+  await uploadContacts([
+   'Vorname;Nachname;Kontaktrolle;Externe Herkunft;Externe Kundennummer',
+   'Mia;Korrektur;Mieter/in;erp nord;0007'
+  ]);
+  await page.getByRole('heading',{name:'Kontaktrollen prüfen'}).waitFor();
+  await page.locator('label').filter({hasText:'Mia Korrektur'}).locator('select').selectOption({label:'Vermieter/in'});
+  await page.getByRole('button',{name:'Kontaktrollen bestätigen',exact:true}).click();
+  await page.getByRole('button',{name:/^Auswahl übernehmen/}).waitFor();
+  assert.equal(draft().contacts[mia][2],'Nord','No unreviewed overwrite');
+  assert.equal(draft().contacts[mia][0],'Vermieter/in','Existing role stays unchanged');
   assert.deepEqual(errors,[]);
   console.log('Browser: Kontaktmigration, UUID, Löschung sowie übersprungener und bestätigter Wiederimport geprüft.');
  }finally{await browser.close();}

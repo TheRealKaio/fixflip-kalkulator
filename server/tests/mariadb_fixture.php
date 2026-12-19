@@ -228,12 +228,20 @@ if(($argv[1]??'')==='seed'){
  $table['sha256']=hash('sha256',nic_backup_json($table['rows']));
  try{nic_backup_replace($db,$snapshot);throw new RuntimeException('Veraltete Stammdaten wurden übernommen.');}
  catch(InvalidArgumentException $expected){if(!str_contains($expected->getMessage(),'Stammdatenlöschung'))throw $expected;}
+ unset($table);
+ $snapshot=nic_backup_snapshot($db);$table=&$snapshot['tables']['nic_user_data'];
+ $table['rows']=array_values(array_filter($table['rows'],static fn($row)=>$row[$cols['namespace']]!==base64_encode(NIC_DOCUMENT_DELETIONS)));
+ if(count($table['rows'])===$table['count'])throw new RuntimeException('Dokument-Löschregister aus Testbestand fehlt.');
+ $table['count']=count($table['rows']);
+ $table['sha256']=hash('sha256',nic_backup_json($table['rows']));
+ try{nic_backup_replace($db,$snapshot);throw new RuntimeException('Veraltete Dokument-Sicherung wurde übernommen.');}
+ catch(InvalidArgumentException $expected){if(!str_contains($expected->getMessage(),'Dokumentlöschung'))throw $expected;}
  echo 'PASS: backup without current deletion registries refused';
 }elseif(($argv[1]??'')==='backup-current'){
  $snapshot=nic_backup_snapshot($db);
  $db->exec("UPDATE nic_user_data SET backup_probe='changed'");
  nic_backup_replace($db,$snapshot);
- if(nic_query($db,'SELECT backup_probe FROM nic_user_data LIMIT 1')->fetchColumn()!=='Unicode test field')throw new RuntimeException('Restore current failed');
+ if(nic_query($db,"SELECT backup_probe FROM nic_user_data WHERE user_id=? AND namespace='settlement-state'",[str_repeat('b',32)])->fetchColumn()!=='Unicode test field')throw new RuntimeException('Restore current failed');
  if((int)nic_query($db,'SELECT COUNT(*) FROM nic_sessions')->fetchColumn()!==0)throw new RuntimeException('Old sessions remain');
  echo 'PASS: replacement of existing database';
 }elseif(($argv[1]??'')==='backup-target-guard'){

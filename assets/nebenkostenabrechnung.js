@@ -139,7 +139,7 @@
     const call=(action,body)=>access.privateDocuments(kind,action,body,owner);
     const requests=[];
     const request=(action,key,value)=>{const entry={action,key,value,result:undefined};requests.push(entry);return entry;};
-    const store={get:key=>request('get',key),getAll:()=>request('list'),put:(value,key)=>request('put',key??value.id,value),add:value=>request('add',value.id,value),delete:key=>request('delete',key)};
+    const store={get:key=>request('get',key),getAll:()=>request('list'),put:(value,key)=>request('put',key??value.id,value),add:(value,key)=>request('add',key??value.id,value),delete:key=>request('delete',key)};
     const result=operation(store);
     async function decode(row){
       if(!row)return undefined;
@@ -178,6 +178,44 @@
     }
     if(access.user?.id!==owner)throw Error('Benutzerkonto gewechselt.');
     return result?.result;
+  }
+  async function deletedPrivateDocumentIds(kind,ids,store){
+    const keys=[...new Set(ids)],deleted=new Set();
+    if(!store||!keys.length)return deleted;
+    const access=window.NICAccess,owner=store.owner;
+    for(let i=0;i<keys.length;i+=100){
+      if(store!==privateSettlementStore||access.user?.id!==owner)throw Error('Benutzerkonto gewechselt.');
+      const chunk=keys.slice(i,i+100);
+      const response=await access.privateDocuments(kind,'check-deleted',{keys:chunk},owner);
+      if(!Array.isArray(response.keys)||response.keys.some(key=>!chunk.includes(key)))throw Error('Dokument-Löschregister konnte nicht geprüft werden.');
+      for(const key of response.keys)deleted.add(key);
+    }
+    if(store!==privateSettlementStore||access.user?.id!==owner)throw Error('Benutzerkonto gewechselt.');
+    return deleted;
+  }
+  function planDeletedDocumentImport(entries,deleted,confirmRecreation,newId){
+    const previouslyDeleted=entries.filter(item=>deleted.has(item.id)||deleted.has(item.legacyId));
+    const recreate=previouslyDeleted.length>0&&confirmRecreation(previouslyDeleted.length);
+    const recreated=new Map(previouslyDeleted.map(item=>[item.id,recreate?newId():null]));
+    return {
+      entries:entries.flatMap(item=>!recreated.has(item.id)?[item]:recreate?[{...item,id:recreated.get(item.id),legacyId:undefined}]:[]),
+      recreated,skipped:recreate?0:previouslyDeleted.length
+    };
+  }
+  function scrubDeletedArchiveDocuments(records,deleted,recreated){
+    function visit(record){
+      const copy={...record};
+      if(deleted.has(copy.pdfId)){
+        const fresh=recreated.get(copy.pdfId);
+        if(fresh)copy.pdfId=fresh;else delete copy.pdfId;
+      }
+      if(record.history)copy.history=record.history.map(visit);
+      return copy;
+    }
+    return records.map(visit);
+  }
+  function confirmDeletedDocumentImport(count){
+    return window.confirm(count+' gelöschte(s) Dokument(e) erkannt. Standard: überspringen (Abbrechen). Mit OK als neue Dokumente übernehmen.');
   }
   function settlementNotice(message,options) {
     if(typeof window.NICNotice==='function')return window.NICNotice(message,options);
@@ -308,24 +346,129 @@
     }
     return result;
   }
+  function createGuestLinkResolver(source,target,normalize,contactCandidates,reviewed){
+    const sameName=(a,b)=>a&&b&&normalize(a)===normalize(b);
+    const one=(candidates,label)=>{
+      if(candidates.length!==1)throw Error(label+' nicht eindeutig zugeordnet. Bitte zuerst die Gast-Stammdaten prüfen.');
+      return candidates[0];
+    };
+    const contact=(id,role)=>{
+      if(id===undefined||id===null||id==='')return id;
+      const person=source.contacts?.[id];
+      if(!person||person[0]!==role)throw Error('Gastkontakt fehlt oder hat eine abweichende Rolle.');
+      const accepted=reviewed?.contacts.get(String(id));
+      if(accepted!==undefined)return one(Object.keys(target.contacts).filter(key=>key===String(accepted)&&target.contacts[key]?.[0]===role),'Kontakt');
+      if(reviewed)throw Error('Gastkontakt wurde nicht zur Übernahme ausgewählt.');
+      const qualified=contactCandidates(person).map(String);
+      const sameId=!Array.isArray(source.contacts)&&target.contacts[id]?.[0]===role&&JSON.stringify(target.contacts[id])===JSON.stringify(person);
+      if(sameId)return String(id);
+      // A name alone, even when it is the only name in the directory, is not
+      // enough to assign a guest attachment, payment, or consent to a tenant.
+      return one([...new Set(qualified)],'Kontakt');
+    };
+    const object=id=>{
+      const old=one(source.objects.filter(record=>record.id===id),'Gastobjekt');
+      const accepted=reviewed?.objects.get(id);
+      return one(target.objects.filter(record=>accepted?record.id===accepted:
+        sameName(record.fields?.propertyName,old.fields?.propertyName)&&
+        (!old.fields.propertyStreet||sameName(record.fields?.propertyStreet,old.fields.propertyStreet))&&
+        (!old.fields.propertyPostal||sameName(record.fields?.propertyPostal,old.fields.propertyPostal))),'Objekt');
+    };
+    const unit=id=>{
+      const old=one(source.units.filter(record=>record.id===id),'Gasteinheit');
+      const owner=object(old.objectId),accepted=reviewed?.units.get(id);
+      return one(target.units.filter(record=>record.objectId===owner.id&&(accepted?record.id===accepted:sameName(record.name,old.name))),'Einheit');
+    };
+    const lease=id=>{
+      const old=one(source.leases.filter(record=>record.id===id),'Gast-Mietverhältnis');
+      const home=unit(old.unitId),person=contact(old.tenantId,'Mieter/in'),accepted=reviewed?.leases.get(id);
+      return one(target.leases.filter(record=>record.unitId===home.id&&String(record.tenantId)===person&&
+        (accepted?record.id===accepted:record.start===old.start&&(record.end||'')===(old.end||''))),'Mietverhältnis');
+    };
+    return {contact,object,unit,lease,
+      findObject:name=>source.objects.find(record=>sameName(record.fields?.propertyName,name)),
+      findUnit:(ownerId,name)=>source.units.find(record=>record.objectId===ownerId&&sameName(record.name,name))};
+  }
+  function remapGuestSettlementDraft(draft,resolver){
+    const next=structuredClone(draft),fields=next.fields;
+    const sourceObject=fields.objectMatch||resolver.findObject(fields.objectName)?.id;
+    const sourceUnit=fields.billingUnit||resolver.findUnit(sourceObject,fields.reviewUnit)?.id;
+    const object=sourceObject?resolver.object(sourceObject):null;
+    const unit=sourceUnit?resolver.unit(sourceUnit):null;
+    if(unit&&unit.objectId!==object?.id)throw Error('Objekt und Wohnung im Gastentwurf widersprechen sich.');
+    if(fields.objectMatch)fields.objectMatch=object.id;
+    if(fields.billingUnit)fields.billingUnit=unit.id;
+    if(object&&fields.objectName)fields.objectName=object.fields.propertyName;
+    if(unit&&fields.reviewUnit)fields.reviewUnit=unit.name;
+    for(const [key,role] of [['tenantContact','Mieter/in'],['billingUnitTenant','Mieter/in'],['billingLandlord','Vermieter/in'],['billingObjectLandlord','Vermieter/in']]){
+      if(fields[key])fields[key]=resolver.contact(fields[key],role);
+    }
+    const parts=(key,length)=>{
+      let result;try{result=JSON.parse(key);}catch{}
+      if(!Array.isArray(result)||result.length!==length)throw Error('Ungültige Verknüpfung im Gastentwurf.');
+      return result;
+    };
+    const keys=(entries,translate)=>{
+      const result=new Map();
+      for(const [key,value] of Object.entries(entries)){
+       const mapped=translate(key);
+       if(result.has(mapped))throw Error('Doppelte Zuordnung im Gastentwurf.');
+       result.set(mapped,value);
+      }
+      return Object.fromEntries(result);
+    };
+    const mapSegment=key=>{
+      const values=parts(key,4);
+      if(!unit||values[0]!==sourceUnit)throw Error('Wohnungszuordnung für Verbrauchsdaten fehlt.');
+      const lease=values[1]?resolver.lease(values[1]):null;
+      if(lease&&lease.unitId!==unit.id)throw Error('Mietverhältnis passt nicht zur Wohnung.');
+      values[0]=unit.id;values[1]=lease?.id||'';
+      return JSON.stringify(values);
+    };
+    next.payments=keys(next.payments,key=>{
+      const values=parts(key,3);
+      values[0]=resolver.lease(values[0]).id;
+      return JSON.stringify(values);
+    });
+    for(const row of next.rows){
+      const timing=row[3];if(!timing)continue;
+      if(timing.meter)timing.meter=keys(timing.meter,mapSegment);
+      if(timing.externalTarget){
+       const values=JSON.parse(timing.externalTarget);
+       if(Array.isArray(values)&&values.length===4)timing.externalTarget=mapSegment(timing.externalTarget);
+       else {
+        const manual=parts(timing.externalTarget,7);
+        manual[0]=fields.objectName||manual[0];manual[1]=fields.reviewUnit||manual[1];
+        manual[4]=resolver.contact(manual[4],'Mieter/in');
+        timing.externalTarget=JSON.stringify(manual);
+       }
+      }
+    }
+    const context=next.ocrImportAudit?.masterContext;
+    if(context){
+      for(const [key,resolve] of [['object',resolver.object],['approvedObject',resolver.object],['unit',resolver.unit],['approvedUnit',resolver.unit]]){
+       if(context[key]&&context[key]!=='__new__')context[key]=resolve(context[key]).id;
+      }
+      if(context.approval&&(context.approvedObject!==sourceObject||context.approvedUnit!==sourceUnit)){
+       context.approval=''; // Require a fresh confirmation rather than silently approving an updated assignment.
+      }
+    }
+    if(next.taxDraftUnit&&next.taxDraftUnit!=='archive')next.taxDraftUnit=resolver.unit(next.taxDraftUnit).id;
+    if(next.confirmedVacancy)next.confirmedVacancy=''; // Reconfirm vacancy against the current account's timeline.
+    return next;
+  }
   async function offerGuestMigration(){
     const access=window.NICAccess,store=privateSettlementStore;
     if(!store)return;
     const browserStorage=guestBrowserStorage;
     const values=guestSettlementValues(browserStorage);
     const owner=store.owner;
-    if(!store.empty){
-     const raw=values['nic-settlement-draft-v1'];
-     const draft=raw?JSON.parse(raw):null;
-     if(draft?.modelVersion===2&&[draft.objects,draft.units,draft.leases].every(Array.isArray)&&
-        draft.contacts&&typeof draft.contacts==='object'&&
-        (draft.objects.length||draft.units.length||draft.leases.length||Object.values(draft.contacts).some(Boolean))){
-      guestMasterReviewOwner=owner;
-     }
-     return;
-    }
     const scope=guestScope(false);
     if(!Object.keys(values).length&&((browserStorage===sessionStorage&&!scope)||!await guestHasDocuments(scope)))return;
+    if(!store.empty){
+     guestMasterReviewOwner=owner;
+     return;
+    }
     const accepted=window.confirm('Möchtest du deinen Gastentwurf einschließlich vorhandener PDFs, Anlagen und Logos in dein angemeldetes Kundenkonto übernehmen? Ein vorhandener persönlicher Datenbestand wird dabei nicht überschrieben.');
     if(!accepted)return;
     await withGuestFileLock(scope,async()=>{
@@ -455,7 +598,11 @@
       await store.load();
       if(access.user?.id!==owner){store.close();throw Error('Benutzerkonto gewechselt. Bitte neu laden.');}
       privateSettlementStore=store;
-      try{await offerGuestMigration();}catch(error){settlementNotice('Gastdaten wurden nicht vollständig übernommen: '+error.message+' Die lokalen Originaldaten bleiben erhalten.');await store.load();}
+      try{await offerGuestMigration();}catch(error){
+       settlementNotice('Gastdaten wurden nicht vollständig übernommen: '+error.message+' Die lokalen Originaldaten bleiben erhalten.');
+       await store.load();
+       if(window.NICAccess?.user?.id===store.owner&&privateSettlementStore===store)guestMasterReviewOwner=store.owner;
+      }
       if(access.settlementContactMigrationReady){
        const draft=store.getItem('nic-settlement-draft-v1');
        if((draft||store.getItem('nic-settlement-archive-v1'))&&JSON.parse(draft||'{}')?.contactVersion!==1){
@@ -4558,6 +4705,7 @@ Mit freundlichen Grüßen
     // Keep the existing positional fields and tenancy slot compatible with saved drafts.
     const companyIndex = contactFields.length + 1;
     const contactNoteIndex = companyIndex + 1;
+    const externalContactIndex = companyIndex + 2;
     const companyGroup = document.createElement('details');
     companyGroup.className = 'billing-group contact-detail-group';
     companyGroup.innerHTML = `<summary>Firma</summary><div class="form-grid">
@@ -5973,6 +6121,7 @@ ${form.elements.fromName.value}`;
       return;
      }
      const index = editingContact ?? newContactKey(contacts);
+     if(contacts[index]?.[externalContactIndex])contact[externalContactIndex]=contacts[index][externalContactIndex];
      const previous=contacts,previousLeases=savedLeases,linked=savedLeases.filter(x=>String(x.tenantId)===String(index));
      let newLease=null;
      if(contactReturnTarget==='tenantContact'||contactReturnTarget==='distributionTenant'){
@@ -6773,8 +6922,34 @@ ${form.elements.fromName.value}`;
     }
     const canonical=v=>String(v??'').trim().toLowerCase().replace(/\s+/g,' ');
     const contactImportText=value=>canonical(String(value??'').normalize('NFKC'));
+    function externalContactKey(reference){
+     if(!reference||typeof reference.source!=='string'||typeof reference.number!=='string')return '';
+     if([reference.source,reference.number].some(value=>value.length>200||/[\u0000-\u001f\u007f]/.test(value)||!value.trim()))return '';
+     return JSON.stringify([reference.source,reference.number].map(value=>value.replace(/[\p{White_Space}\uFEFF]+/gu,' ').trim().toLowerCase()));
+    }
+    function externalContactReference(source,number){
+     if(!String(source??'').trim()&&!String(number??'').trim())return null;
+     const reference={source:String(source??'').trim(),number:String(number??'').trim()};
+     if(!externalContactKey(reference))throw Error('Externe Kundennummer und eindeutige Herkunft gemeinsam angeben.');
+     return reference;
+    }
+    function externalContactDirectoryError(directory,index){
+     const seen=new Set();
+     for(const contact of Object.values(directory)){
+      if(!contact?.[index])continue;
+      const key=externalContactKey(contact[index]);
+      if(!key||seen.has(key))return 'Eine externe Kundennummer zur selben Herkunft ist ungültig oder mehrfach zugeordnet.';
+      seen.add(key);
+     }
+     return '';
+    }
     function importContactCandidates(people, incoming, companyField, namesOnly=false){
      const text=contactImportText;
+     const external=externalContactKey(incoming[companyField+2]);
+     if(external&&!namesOnly){
+      const ids=Object.keys(people).filter(index=>externalContactKey(people[index]?.[companyField+2])===external);
+      if(ids.length)return ids;
+     }
      const phone=value=>{
       const raw=String(value??'').trim();
       if(!/^\+?[0-9\s()./-]+$/.test(raw))return '';
@@ -8503,8 +8678,16 @@ ${form.elements.fromName.value}`;
     const importTargetGroups = [
      ['Kontakte – Mieterdaten', [
       ['tenantName', "Mieter/in", ['mietername','mieter','name des mieters']],
+      ['landlordName','Vermieter/in',['vermietername','vermieter','name des vermieters']],
+      ['managerName','Verwalter/in',['hausverwaltung','verwalter','verwaltername']],
+      ['contactId','Interne Kontaktkennung',['kontaktkennung','interne kontaktkennung','immocheck-kontakt-id']],
+      ['contactRole','Kontaktrolle',['kontaktrolle','rolle']],
+      ['externalContactSource','Externe Herkunft',['externe herkunft','herkunft','kundennummernsystem','quellsystem']],
+      ['externalContactNumber','Externe Kundennummer',['externe kundennummer','kundennummer','kunden-nr.']],
+      ['genericContactName','Kontaktname',['kontaktname','name']],
+      ['companyName','Firma',['firma','firmenname','unternehmen']],
       ['firstName', "Vorname", ['vorname']],
-      ['lastName', "Nachname", ['nachname','firmenname']],
+      ['lastName', "Nachname", ['nachname','familienname']],
       ['phone', "Telefon", ['telefon','telefonnummer']],
       ['email', "E-Mail", ['e-mail','email']],
       ['tenantStreet', "Straße und Hausnummer" + ' (Straße oder vollständige Anschrift)', ['mieter straße','mieter strasse']],
@@ -8553,6 +8736,15 @@ ${form.elements.fromName.value}`;
     const importTargets = [['','Nicht importieren',[]], ...importTargetGroups.flatMap(([, fields]) => fields)];
     const normImport=v=>String(v??'').trim().toLowerCase().replace(/\s+/g,' ');
     const importGuess=v=>importTargets.find(t=>t[2].includes(normImport(v)))?.[0]||'';
+    function tableImportDefaults(headers){
+     const result=headers.map(importGuess);
+     const hasContact=result.some(key=>['contactId','contactRole','genericContactName','firstName','lastName','companyName','externalContactNumber','tenantName','landlordName','managerName'].includes(key));
+     if(hasContact&&!result.some(key=>['objectName','reviewUnit','position','start','end'].includes(key))){
+      const address={objectStreet:'tenantStreet',houseNumber:'tenantHouse',objectPostal:'tenantPostal',objectCity:'tenantCity'};
+      return result.map(key=>address[key]||key);
+     }
+     return result;
+    }
     const xmlNodes=(node,name)=>Array.from(node.getElementsByTagNameNS('*',name));
     const pdfExportLimit=75000000;
     const excelImportLimit=10000000;
@@ -8943,8 +9135,8 @@ ${form.elements.fromName.value}`;
     // End financing workbook v1.
     // Master detail sheets and their importer share the same column definitions.
     function masterContactTab(people){
-     return {name:'Kontakte',headers:['Kontaktkennung','Kontaktrolle','Vorname','Name','Telefon','E-Mail','Straße und Hausnummer','Postleitzahl','Ort','Kontoinhaber/in','Kreditinstitut','IBAN','BIC','Firma','Steuer-Nr.','Steuer-ID','HRA','HRB','Mietkaution'],
-      rows:Object.entries(people).flatMap(([i,c])=>c?.[0]?[[String(i),...Array.from({length:12},(_,n)=>c[n]),...['name','taxNumber','taxId','hra','hrb'].map(k=>c[companyIndex]?.[k]),exportNumber(c[contactFields.length]?.deposit)]]:[])};
+     return {name:'Kontakte',headers:['Kontaktkennung','Kontaktrolle','Vorname','Name','Telefon','E-Mail','Straße und Hausnummer','Postleitzahl','Ort','Kontoinhaber/in','Kreditinstitut','IBAN','BIC','Firma','Steuer-Nr.','Steuer-ID','HRA','HRB','Mietkaution','Externe Herkunft','Externe Kundennummer'],
+      rows:Object.entries(people).flatMap(([i,c])=>c?.[0]?[[String(i),...Array.from({length:12},(_,n)=>c[n]),...['name','taxNumber','taxId','hra','hrb'].map(k=>c[companyIndex]?.[k]),exportNumber(c[contactFields.length]?.deposit),c[companyIndex+2]?.source||'',c[companyIndex+2]?.number||'']]:[])};
     }
     function extendedMasterTabs(objects,units,people,catalog,leases=[]){
      const tab=(name,headers,rows)=>({name,headers,rows});
@@ -9117,7 +9309,7 @@ ${form.elements.fromName.value}`;
       Verteilerschlüssel:r=>key(r[0],r[2]),Einstellungen:r=>key(r[0],r[1]),
       Mietverhältnisse:r=>key(r[0]),Mietkonditionen:(r,width)=>key(r[0],...workbookDatedRecordKey(width>6?r[6]:'',r[5]))
      };
-     const oldWidths={'Heizung und Warmwasser':[8],'Zählerstände':[9,8],'Verteilerschlüssel':[5],Mietkonditionen:[6]};
+     const oldWidths={'Kontakte':[19],'Heizung und Warmwasser':[8],'Zählerstände':[9,8],'Verteilerschlüssel':[5],Mietkonditionen:[6]};
      for(const tab of [masterContactTab(people),...extendedMasterTabs(objects,units,people,catalog,leases)]){
       const rows=sheets.get(tab.name);
       // The first extended format used an older contact-column layout. Its contacts still restore from the snapshot.
@@ -9151,6 +9343,7 @@ ${form.elements.fromName.value}`;
          const c=person(row[0]);locked(1);for(let i=2;i<=12;i++)set(c,i,i-1);
          for(const [i,name] of ['name','taxNumber','taxId','hra','hrb'].map((v,n)=>[n+13,v]))if(changed(i)){c[companyIndex]??={};set(c[companyIndex],i,name);}
          if(changed(18)){c[contactFields.length]??={};set(c[contactFields.length],18,'deposit',amount);}
+         if(changed(19)||changed(20))c[companyIndex+2]=externalContactReference(row[19],row[20]);
         }else if(tab.name==='Kontaktnotizen'){
          set(person(row[0]),1,contactNoteIndex,short);
         }else if(tab.name==='Mietverhältnisse'){
@@ -9326,55 +9519,305 @@ ${form.elements.fromName.value}`;
     const importPanel=document.createElement('section');importPanel.className='card table-import-panel';importPanel.hidden=true;
     wizardPanels[0].append(importPanel);
     if(guestMasterReviewOwner&&privateSettlementStore?.owner===guestMasterReviewOwner&&permitSettlement('import',false)){
-     const canReviewGuest=()=>privateSettlementStore?.owner===guestMasterReviewOwner&&window.NICAccess?.user?.id===guestMasterReviewOwner&&permitSettlement('import');
-     const reviewGuest=action('Gast-Stammdaten prüfen',()=>{
-      if(!canReviewGuest())return;
-      try{
-       const draft=JSON.parse(guestBrowserStorage.getItem('nic-settlement-draft-v1')||'null');
-       if(!draft)throw Error('Kein Gastentwurf mehr vorhanden.');
-       if(!window.confirm('Gast-Stammdaten mit deinem persönlichen Bestand abgleichen? Abrechnungen, Entwürfe und Dateien bleiben in der Gastsitzung erhalten.'))return;
-       const {objects,units,leases,contacts}=draft;
-       const catalog=guestBrowserStorage.getItem(heatingCatalogKey);
-       clearImportTransient();
-       setWizardStep(0,true);
-       importPanel.hidden=false;
-       showMasterWorkbook({objects,units,leases,contacts,...(catalog?{heatingCatalog:JSON.parse(catalog)}:{})});
-      }catch(error){settlementNotice(settlementErrorMessage(error,'Gast-Stammdaten konnten nicht gelesen werden.'));}
-     });
-     reviewGuest.classList.add('btn','settlement-highlight');
+     const reviewedStore=privateSettlementStore;
+     const canReviewGuest=()=>privateSettlementStore===reviewedStore&&window.NICAccess?.user?.id===guestMasterReviewOwner&&permitSettlement('import');
+     const ensureGuestOwner=()=>{
+      if(!canReviewGuest())throw Error('Das Benutzerkonto oder die Zugriffsberechtigung hat sich geändert.');
+     };
+     const guestValues=()=>guestSettlementValues(guestBrowserStorage);
+     const parseGuestMaster=(values=guestValues())=>{
+      const raw=values[storageKey];
+      if(!raw)return null;
+      const data=JSON.parse(raw);
+      if(data?.modelVersion!==2||![data.objects,data.units,data.leases].every(Array.isArray)||!data.contacts||typeof data.contacts!=='object')
+       throw Error('Ältere Gastdaten zuerst als Gast öffnen und aktualisieren. Die lokalen Originale bleiben erhalten.');
+      return data;
+     };
+     let reviewedGuestLinks=null;
+     const guestLinkResolver=(source,values)=>createGuestLinkResolver(source,
+      {objects:savedObjects,units:savedUnits,leases:savedLeases,contacts},canonical,
+      (incoming)=>importContactCandidates(contacts,incoming,companyIndex),
+      reviewedGuestLinks?.raw===values[storageKey]?reviewedGuestLinks.maps:null);
      const guestReviewActions=makeImportEl('div',undefined,'actions');
-     guestReviewActions.append(reviewGuest);
-     const rawGuestArchive=guestBrowserStorage.getItem('nic-settlement-archive-v1');
-     if(rawGuestArchive&&rawGuestArchive!=='[]'){
-      const reviewArchive=action('Gast-Abrechnungen prüfen',async()=>{
-       if(!canReviewGuest())return;
-       reviewArchive.disabled=true;
-       try{
-        const records=JSON.parse(guestBrowserStorage.getItem('nic-settlement-archive-v1')||'[]');
-        if(!Array.isArray(records)||!records.length)throw Error('Keine archivierten Gastabrechnungen vorhanden.');
-        const master=JSON.parse(guestBrowserStorage.getItem('nic-settlement-draft-v1')||'null');
-        if(!window.confirm('Gespeicherte Gastabrechnungen und ihre Original-PDFs für den Import prüfen? Bestehende Abrechnungen bleiben erhalten.'))return;
-        clearImportTransient();
-        const generation=tableImportGeneration;
-        setWizardStep(0,true);
-        importPanel.hidden=false;
-        importPanel.textContent='Gastabrechnungen werden eingelesen …';
-        const scope=guestScope(false),allowed=archivePdfIds(records);
-        const documents=await withGuestFileLock(scope,async()=>{
-         if(guestBrowserStorage===sessionStorage&&!scope)return [];
-         const stored=await readGuestDocuments(scope||'nic-settlement-pdfs-v1','pdfs');
-         return stored.filter(row=>allowed.has(row.key)&&row.value?.pdf instanceof Blob).map(row=>({id:row.key,pdf:row.value.pdf}));
-        });
-        if(!canReviewGuest()||generation!==tableImportGeneration)return;
-        const tab=restoreTab('ImmoCheck-Abrechnungen',{records,master,draft:null});
-        showSettlementWorkbook([tab.headers,...tab.rows],'Gast-Abrechnungen',documents);
-       }catch(error){
-        importPanel.hidden=true;
-        settlementNotice(settlementErrorMessage(error,'Gastabrechnungen konnten nicht gelesen werden.'));
-       }finally{reviewArchive.disabled=false;}
+     const addGuestAction=(name,handler)=>{
+      const button=action(name,async()=>{
+       if(!canReviewGuest()||button.disabled)return;
+       button.disabled=true;
+       try{await handler();}
+       catch(error){settlementNotice(settlementErrorMessage(error,'Gastdaten konnten nicht gelesen werden.'));}
+       finally{button.disabled=false;}
       });
-      guestReviewActions.append(reviewArchive);
-     }
+      button.classList.add('btn','settlement-highlight');guestReviewActions.append(button);
+     };
+     const prepareGuestPanel=()=>{
+      clearImportTransient();setWizardStep(0,true);
+      importPanel.hidden=false;
+     };
+     const readGuestRows=(kind,operation)=>{
+      const [,database,storeName]=guestDocumentStores.find(([name])=>name===kind);
+      const scope=guestScope(false);
+      return withGuestFileLock(scope,()=>guestBrowserStorage===sessionStorage&&!scope?[]:
+       readGuestDocuments(scope||database,storeName)).then(rows=>operation?operation(rows):rows);
+     };
+     const initialGuest=guestValues();
+     if(initialGuest[storageKey]||initialGuest[heatingCatalogKey])addGuestAction('Gast-Stammdaten prüfen',()=>{
+      const values=guestValues(),draft=parseGuestMaster(values);
+      const catalog=values[heatingCatalogKey];
+      if(!draft&&!catalog)throw Error('Keine Gast-Stammdaten mehr vorhanden.');
+      if(!window.confirm('Gast-Stammdaten mit deinem persönlichen Bestand abgleichen? Abweichende Kontodaten werden nur nach deiner Auswahl geändert.'))return;
+      prepareGuestPanel();
+      const {objects,units,leases,contacts}=draft||{objects:[],units:[],leases:[],contacts:{}};
+      showMasterWorkbook({objects,units,leases,contacts,...(catalog?{heatingCatalog:JSON.parse(catalog)}:{})},
+       false,[],new Map(),false,maps=>{ensureGuestOwner();reviewedGuestLinks={raw:values[storageKey],maps};});
+     });
+     if(initialGuest[storageKey])addGuestAction('Gast-Entwurf prüfen',()=>{
+      const values=guestValues(),master=parseGuestMaster(values);
+      if(!master)throw Error('Kein Gastentwurf mehr vorhanden.');
+      const billingIds=new Set([...draftFields.filter(field=>field.closest('#abrechnung')).map(field=>field.id),'objectMatch','billingUnit','billingUnitTenant']);
+      const fields=Object.fromEntries(Object.entries(master.fields||{}).filter(([id])=>billingIds.has(id)));
+      const draft={fields,rows:master.rows||[],references:master.references||{},payments:master.settlementPayments||{},
+       manualTemplatePrepared:master.manualTemplatePrepared===true,ocrImportAudit:master.ocrImportAudit||null,
+       confirmedVacancy:master.confirmedVacancy||'',taxDraftUnit:master.taxDraftUnit||''};
+      if(!Object.values(fields).some(Boolean)&&!draft.rows.length&&!draft.ocrImportAudit&&!Object.keys(draft.payments).length)
+       throw Error('Kein ausgefüllter Gastentwurf vorhanden.');
+      const resolver=guestLinkResolver(master,values);
+      const tab=restoreTab('ImmoCheck-Abrechnungen',{records:[],master,draft});
+      prepareGuestPanel();
+      showSettlementWorkbook([tab.headers,...tab.rows],'Gast-Entwurf',[],false,{
+       remap:value=>remapGuestSettlementDraft(value,resolver),
+       stillCurrent:()=>{ensureGuestOwner();if(guestValues()[storageKey]!==values[storageKey])throw Error('Der Gastentwurf wurde zwischenzeitlich geändert. Bitte erneut öffnen.');},
+       cleanup:guestBrowserStorage!==sessionStorage?null:()=>{
+        ensureGuestOwner();
+        if(guestValues()[storageKey]!==values[storageKey])throw Error('Der lokale Gastentwurf wurde zwischenzeitlich geändert.');
+        const otherFields=Object.fromEntries(Object.entries(master.fields||{}).filter(([id])=>!Object.hasOwn(fields,id)));
+        guestBrowserStorage.setItem(storageKey,JSON.stringify({...master,fields:otherFields,rows:[],references:{},
+         settlementPayments:{},ocrImportAudit:null,manualTemplatePrepared:false,confirmedVacancy:'',taxDraftUnit:''}));
+       }
+      });
+     });
+     if(initialGuest[archiveKey]&&initialGuest[archiveKey]!=='[]')addGuestAction('Gast-Abrechnungen prüfen',async()=>{
+      const values=guestValues();
+      const records=JSON.parse(values[archiveKey]||'[]');
+      if(!Array.isArray(records)||!records.length)throw Error('Keine archivierten Gastabrechnungen vorhanden.');
+      const master=parseGuestMaster(values);
+      if(!window.confirm('Gespeicherte Gastabrechnungen und ihre Original-PDFs für den Import prüfen? Bestehende Abrechnungen bleiben erhalten.'))return;
+      prepareGuestPanel();
+      const generation=tableImportGeneration;
+      importPanel.textContent='Gastabrechnungen werden eingelesen …';
+      try{
+       const allowed=archivePdfIds(records);
+       const documents=await readGuestRows('pdfs',rows=>rows.filter(row=>allowed.has(row.key)&&row.value?.pdf instanceof Blob)
+        .map(row=>({id:row.key,pdf:row.value.pdf})));
+       if(!canReviewGuest()||generation!==tableImportGeneration)return;
+       const tab=restoreTab('ImmoCheck-Abrechnungen',{records,master,draft:null});
+       showSettlementWorkbook([tab.headers,...tab.rows],'Gast-Abrechnungen',documents);
+      }catch(error){if(generation===tableImportGeneration)importPanel.hidden=true;throw error;}
+     });
+     const guestSettingLabel=key=>({
+      [letterTemplateKey]:'Anschreiben', [richLetterKey]:'Format des Anschreibens',
+      [customPositionStorageKey]:'Eigene Kostenpositionen', 'nic-settlement-import-logs-v1':'Importprotokoll',
+      [storageKey+'-backup-v1']:'Ältere Entwurfssicherung'
+     })[key]||(key.startsWith('nic-import-map-v2:')?'Gespeicherte Spaltenzuordnung':'');
+     if(Object.keys(initialGuest).some(guestSettingLabel))addGuestAction('Gast-Einstellungen prüfen',()=>{
+      const values=guestValues();
+      prepareGuestPanel();
+      importPanel.replaceChildren(makeImportEl('h3','Gast-Einstellungen übernehmen'),
+       makeImportEl('p','Fehlende Einträge können übernommen werden. Abweichende Einstellungen im Konto werden nicht ersetzt.'));
+      const selected=new Map(),status=makeImportEl('p');status.setAttribute('role','status');
+      for(const [key,value] of Object.entries(values)){
+       const name=guestSettingLabel(key);if(!name)continue;
+       const current=reviewedStore.getItem(key);
+       const letterConflict=(key===letterTemplateKey||key===richLetterKey)&&[letterTemplateKey,richLetterKey].some(
+        related=>reviewedStore.getItem(related)!==null&&reviewedStore.getItem(related)!==values[related]);
+       if(current!==null||letterConflict){importPanel.append(makeImportEl('p',name+(current===value?' ist bereits im Konto.':' weicht ab und bleibt lokal.'),'muted'));continue;}
+       const label=makeImportEl('label',undefined,'field'),check=document.createElement('input');check.type='checkbox';
+       check.checked=true;selected.set(key,check);label.append(check,document.createTextNode(name));importPanel.append(label);
+      }
+      const settingsCleanup=guestBrowserStorage===sessionStorage?document.createElement('input'):null;
+      if(settingsCleanup){
+       settingsCleanup.type='checkbox';
+       const cleanup=makeImportEl('label',undefined,'field');
+       cleanup.append(settingsCleanup,document.createTextNode('Ausgewählte lokale Einstellungen nach bestätigter Übernahme entfernen.'));
+       importPanel.append(cleanup);
+      }
+      const apply=action('Einstellungen übernehmen',async()=>{
+       if(apply.disabled)return;
+       apply.disabled=true;
+       try{
+        ensureGuestOwner();
+        const keys=[...selected.keys()].filter(key=>selected.get(key).checked);
+        if(!keys.length){status.textContent='Keine Einträge ausgewählt.';return;}
+        if(!window.confirm('Ausgewählte Gast-Einstellungen in deinem persönlichen Konto speichern?'))return;
+        await reviewedStore.flush();ensureGuestOwner();
+        const access=window.NICAccess,server=await access.privateData('settlement-state',undefined,undefined,reviewedStore.owner);
+        ensureGuestOwner();
+        const watchedKeys=new Set(keys);
+        if(keys.some(key=>key===letterTemplateKey||key===richLetterKey)){
+         watchedKeys.add(letterTemplateKey);watchedKeys.add(richLetterKey);
+        }
+        if(server.revision!==reviewedStore.revision||[...watchedKeys].some(key=>
+         (server.payload?.values?.[key]??null)!==reviewedStore.getItem(key))||
+         keys.some(key=>reviewedStore.getItem(key)!==null||guestValues()[key]!==values[key]))
+         throw Error('Gastdaten oder Kontostand wurden zwischenzeitlich geändert. Bitte Auswahl erneut öffnen.');
+        reviewedStore.setItems(Object.fromEntries(keys.map(key=>[key,values[key]])));
+        await reviewedStore.flush();ensureGuestOwner();
+        const confirmed=await access.privateData('settlement-state',undefined,undefined,reviewedStore.owner);
+        ensureGuestOwner();
+        if(confirmed.revision!==reviewedStore.revision||keys.some(key=>confirmed.payload?.values?.[key]!==values[key]))throw Error('Speicherung nicht bestätigt.');
+        if(settingsCleanup?.checked){
+         for(const key of keys)if(guestBrowserStorage.getItem(key)===values[key])guestBrowserStorage.removeItem(key);
+        }
+        status.textContent=keys.length+' Einstellung(en) bestätigt.'+
+         (!settingsCleanup?.checked?' Die lokalen Originale bleiben als Sicherung erhalten.':'');
+       }catch(error){status.textContent=settlementErrorMessage(error,'Gast-Einstellungen konnten nicht übernommen werden.');}
+       finally{apply.disabled=false;}
+      });
+      apply.classList.add('settlement-highlight');
+      if(selected.size)importPanel.append(apply);
+      importPanel.append(action('Schließen',clearImportTransient),status);
+     });
+     addGuestAction('Gast-Dateien prüfen',async()=>{
+      const values=guestValues(),master=parseGuestMaster(values);
+      prepareGuestPanel();
+      const generation=tableImportGeneration;
+      importPanel.textContent='Gast-Dateien werden eingelesen …';
+      const scope=guestScope(false);
+      const [attachments, logos]=await Promise.all([readGuestRows('attachments'),readGuestRows('logos')]);
+      if(!canReviewGuest()||generation!==tableImportGeneration)return;
+      const resolver=master?guestLinkResolver(master,values):null;
+      const options=[],issues=[];
+      for(const row of attachments){
+       try{
+        const {id,leaseId,unitId,tenantId,year,pdf}=row.value||{};
+        if(id!==row.key||!(pdf instanceof Blob)||!/^\d{4}$/.test(String(year))||!resolver)throw Error('Keine eindeutige Zuordnung.');
+        const old=master.leases.find(item=>item.id===leaseId);
+        if(!old||old.unitId!==unitId||String(old.tenantId)!==String(tenantId))throw Error('Gast-Zuordnung widersprüchlich.');
+        const lease=resolver.lease(leaseId);
+        if(!heatingCandidates(String(year)).some(item=>item.id===lease.id))throw Error('Mietverhältnis passt nicht zum Abrechnungsjahr.');
+        options.push({kind:'attachments',key:row.key,localValue:row.value,value:{...row.value,leaseId:lease.id,unitId:lease.unitId,tenantId:String(lease.tenantId)},
+         label:'Heizkostenanlage: '+String(row.value.name||'PDF')+' · '+heatingLeaseLabel(lease,String(year))});
+       }catch(error){issues.push('Heizkostenanlage „'+String(row.value?.name||'PDF')+'“: '+error.message+' Die Datei bleibt lokal.');}
+      }
+      const pointer=logos.find(row=>row.key==='current')?.value;
+      for(const row of logos.filter(row=>row.key!=='current')){
+       if(row.key!==row.value?.id||!(row.value?.blob instanceof Blob)){issues.push('Ein Gast-Logo kann nicht zugeordnet werden und bleibt lokal.');continue;}
+       options.push({kind:'logos',key:row.key,localValue:row.value,value:row.value,label:'Logo: '+String(row.value.name||'Gespeichertes Logo'),activate:row.key===pointer});
+      }
+      const status=makeImportEl('p');status.setAttribute('role','status');
+      importPanel.replaceChildren(makeImportEl('h3','Gast-Dateien übernehmen'),
+       makeImportEl('p','Wähle die Gast-Dateien für dein Konto aus. Vorhandene Dateien und das aktive Logo im Konto werden nicht ersetzt.'));
+      for(const issue of issues)importPanel.append(makeImportEl('p',issue,'muted'));
+      if(!options.length)importPanel.append(makeImportEl('p','Keine zuordenbaren Logos oder Heizkostenanlagen gefunden. Original-PDFs werden über „Gast-Abrechnungen prüfen“ übernommen.'));
+      for(const option of options){
+       const label=makeImportEl('label',undefined,'field'),check=document.createElement('input');check.type='checkbox';
+       check.checked=true;label.append(check,document.createTextNode(option.label));option.check=check;importPanel.append(label);
+      }
+      const filesCleanup=scope&&guestBrowserStorage===sessionStorage&&navigator.locks?.query?document.createElement('input'):null;
+      if(filesCleanup){
+       filesCleanup.type='checkbox';
+       const cleanup=makeImportEl('label',undefined,'field');
+       cleanup.append(filesCleanup,document.createTextNode('Bestätigte Dateien anschließend aus dieser Gastsitzung entfernen.'));
+       importPanel.append(cleanup);
+      }
+      const apply=action('Dateiauswahl übernehmen',async()=>{
+       if(apply.disabled)return;
+       apply.disabled=true;
+       try{
+        ensureGuestOwner();
+        const selected=options.filter(option=>option.check.checked);
+        if(!selected.length){status.textContent='Keine Datei ausgewählt.';return;}
+        if(!window.confirm(selected.length+' ausgewählte Gast-Datei(en) im persönlichen Konto speichern?'))return;
+        await reviewedStore.flush();ensureGuestOwner();
+        const uploaded=[],errors=[];
+        for(const option of selected){
+         try{
+          ensureGuestOwner();
+          if(option.kind==='attachments'&&!savedLeases.some(lease=>lease.id===option.value.leaseId&&lease.unitId===option.value.unitId&&String(lease.tenantId)===option.value.tenantId))
+           throw Error('Mietverhältnis wurde inzwischen geändert.');
+          await addGuestFileWithoutOverwrite(option.kind,option.key,option.value);
+          if(option.activate){
+           ensureGuestOwner();
+           const active=await logoTransaction('readonly',tx=>tx.get('current'));
+           if(!active)await addGuestFileWithoutOverwrite('logos','current',option.key);
+          }
+          uploaded.push(option);
+         }catch(error){errors.push(option.label+': '+settlementErrorMessage(error,'Speicherung fehlgeschlagen.'));}
+        }
+        ensureGuestOwner();
+        let cleared=0;
+        if(filesCleanup?.checked&&uploaded.length){
+         try{cleared=await clearConfirmedFiles(uploaded);}
+         catch(error){errors.push(settlementErrorMessage(error,'Lokale Bereinigung konnte nicht bestätigt werden.'));}
+        }
+        status.textContent=uploaded.length+' Gast-Datei(en) im Konto bestätigt.'+
+         (cleared?' '+cleared+' lokale Datei(en) entfernt.':' Die lokalen Originale bleiben als Sicherung erhalten.')+
+         (errors.length?' '+errors.join(' ')+' Nicht bestätigte Dateien bleiben lokal.':'');
+       }catch(error){status.textContent=settlementErrorMessage(error,'Gast-Dateien konnten nicht vollständig übernommen werden.');}
+       finally{apply.disabled=false;}
+      });
+      apply.classList.add('settlement-highlight');
+      if(options.length)importPanel.append(apply);
+      importPanel.append(action('Schließen',clearImportTransient),status);
+      async function sameGuestFile(kind,value,candidate){
+       if(typeof value==='string')return candidate===value;
+       const field=kind==='attachments'?'pdf':'blob';
+       const { [field]:file,...meta}=value;
+       if(!candidate||!(candidate[field] instanceof Blob))return false;
+       const { [field]:other,...otherMeta}=candidate;
+       return Object.keys(meta).length===Object.keys(otherMeta).length&&Object.keys(meta).every(k=>JSON.stringify(meta[k])===JSON.stringify(otherMeta[k]))&&
+        file.type===other.type&&file.size===other.size&&await exportPdfDigest(file)===await exportPdfDigest(other);
+      }
+      async function clearConfirmedFiles(uploaded){
+       return withGuestFileLock(scope,async()=>{
+        ensureGuestOwner();
+        const active=scope+':active';
+        const {held,pending}=await navigator.locks.query();
+        if(held.filter(lock=>lock.name===active).length!==1||pending.some(lock=>lock.name===active)||guestScope(false)!==scope)
+         throw Error('Die Gast-Dateien werden noch in einem anderen Tab benötigt.');
+        const names={attachments:'documents',logos:'logos'},cleanup=[];
+        for(const option of uploaded){
+         ensureGuestOwner();
+         const saved=await privateDocumentTransaction(option.kind,'readonly',tx=>tx.get(option.key));
+         const source=(await readGuestDocuments(scope,names[option.kind])).find(row=>row.key===option.key);
+         if(!source||!await sameGuestFile(option.kind,option.localValue,source.value)||!await sameGuestFile(option.kind,option.value,saved))continue;
+         cleanup.push(option);
+        }
+        if(!cleanup.length)return 0;
+        ensureGuestOwner();
+        const db=await openGuestDocumentDatabase(scope,'logos');
+        try{
+         ensureGuestOwner();
+         await new Promise((resolve,reject)=>{
+          const tx=db.transaction(['documents','logos'],'readwrite');
+          tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error||Error('Lokale Bereinigung nicht bestätigt.'));
+          for(const option of cleanup){
+           const store=tx.objectStore(names[option.kind]);store.delete(option.key);
+           if(option.kind==='logos'){
+            const active=store.get('current');
+            active.onsuccess=()=>{if(active.result===option.key)store.delete('current');};
+           }
+          }
+         });
+         return cleanup.length;
+        }finally{db.close();}
+       });
+      }
+      async function addGuestFileWithoutOverwrite(kind,key,value){
+       ensureGuestOwner();
+       const same=candidate=>sameGuestFile(kind,value,candidate);
+       const transfer=window.NICAccess;
+       const previous=await privateDocumentTransaction(kind,'readonly',tx=>tx.get(key));
+       if(previous!==undefined&&previous!==null){
+        if(!await same(previous))throw Error('Im Konto gibt es unter dieser Kennung bereits eine andere Datei.');
+        return;
+       }
+       ensureGuestOwner();
+       if(transfer!==window.NICAccess)throw Error('Benutzerkonto gewechselt.');
+       await privateDocumentTransaction(kind,'readwrite',tx=>tx.add(value,key));
+       ensureGuestOwner();
+       if(!await same(await privateDocumentTransaction(kind,'readonly',tx=>tx.get(key))))throw Error('Datei konnte nach der Speicherung nicht bestätigt werden.');
+      }
+     });
      root.querySelector('#abrechnung > .page-head').after(guestReviewActions);
     }
     const importLogKey='nic-settlement-import-logs-v1';
@@ -9534,7 +9977,7 @@ ${form.elements.fromName.value}`;
      const status=makeImportEl('p','');status.setAttribute('role','status');
      const actions=makeImportEl('div',undefined,'foot-actions');
      const cancel=action('Abbrechen',()=>clearImportTransient());
-     const reset=action('Zurücksetzen',()=>{st.mapping=st.headers.map(importGuess);st.filters={};st.year='';st.search='';st.selected.clear();drawImport();});
+     const reset=action('Zurücksetzen',()=>{st.mapping=tableImportDefaults(st.headers);st.filters={};st.year='';st.search='';st.selected.clear();drawImport();});
      const template=action('Zuordnung speichern',()=>{try{settlementStorage.setItem('nic-import-map-v2:'+JSON.stringify(st.headers),JSON.stringify(st.mapping));status.textContent=privateSettlementStore?'Zuordnung übernommen – Serverbestätigung beachten.':'Zuordnung lokal gespeichert.';}catch{status.textContent='Zuordnung konnte nicht gespeichert werden.';}});
      const apply=action('Import übernehmen',()=>applyImport(st,status));apply.classList.add('settlement-highlight');actions.append(cancel,reset,template,apply);importPanel.append(actions,status);
      function refresh(){
@@ -9705,6 +10148,75 @@ ${form.elements.fromName.value}`;
      if (controls.every(control => control.select.value === '__new__')) validate();
      if (dialog.isConnected && !dialog.open) dialog.showModal();
     }
+    function externalContactRow(d,role){
+     const namesString=d.tenantName||d.landlordName||d.managerName||d.genericContactName||'';
+     const parts=String(namesString).trim().split(/\s+/);
+     const contact=[role,d.firstName||parts.slice(0,-1).join(' '),d.lastName||parts.at(-1)||'',d.phone||'',d.email||'',
+      [d.tenantStreet,d.tenantHouse].filter(Boolean).join(' '),d.tenantPostal||'',d.tenantCity||'','','','',''];
+     if(d.companyName)contact[companyIndex]={name:d.companyName};
+     const reference=externalContactReference(d.externalContactSource,d.externalContactNumber);
+     if(reference)contact[externalContactIndex]=reference;
+     return contact;
+    }
+    function inferExternalContactRole(d,existingRole=''){
+     const explicit={
+      mieter:'Mieter/in',mieterin:'Mieter/in','mieter/in':'Mieter/in',
+      vermieter:'Vermieter/in',vermieterin:'Vermieter/in','vermieter/in':'Vermieter/in',
+      verwalter:'Verwalter/in',verwalterin:'Verwalter/in','verwalter/in':'Verwalter/in',hausverwaltung:'Verwalter/in'
+     }[canonical(d.contactRole)];
+     const hints=[d.tenantName&&'Mieter/in',d.landlordName&&'Vermieter/in',d.managerName&&'Verwalter/in',explicit].filter(Boolean);
+     if(hints.length&&!hints.every(role=>role===hints[0])||d.contactRole&&!explicit)return '';
+     if(existingRole)return !hints.length||hints[0]===existingRole?existingRole:'';
+     return hints[0]||'';
+    }
+    function prepareExternalContactImport(data,chosen,st,status){
+     const directory=Object.create(null),pending=[],knownKeys=new Set();
+     for(const [i,d] of data.entries()){
+      const id=String(d.contactId||'').trim()||modelId();
+      if(id.length>200||/[\u0000-\u001f\u007f]/.test(id)||['__proto__','constructor','prototype'].includes(id)||knownKeys.has(id))throw Error('Ungültige oder doppelte Kontaktkennung in der Importdatei.');
+      knownKeys.add(id);
+      // Source identifiers are evidence only. Never assign one to a newly created contact.
+      const provisional=externalContactRow(d,'');
+      if(!contactName(provisional))throw Error('Kontaktname fehlt in Zeile '+(st.sourceLines?.[chosen[i]]??chosen[i]+1)+'.');
+      const reference=externalContactKey(provisional[externalContactIndex]);
+      const knownByNumber=reference?Object.keys(contacts).filter(key=>externalContactKey(contacts[key]?.[externalContactIndex])===reference):[];
+      const own=!Array.isArray(contacts)&&Object.hasOwn(contacts,id)&&contacts[id]?.[0];
+      const byNumber=knownByNumber.length===1&&contacts[knownByNumber[0]]?.[0];
+      const comparableRoles=[...new Set(contactSelections.map(([,role])=>role))];
+      const naturalMatches=comparableRoles.flatMap(role=>importContactCandidates(contacts,[role,...provisional.slice(1,externalContactIndex)],companyIndex,true));
+      const strongNatural=comparableRoles.flatMap(role=>importContactCandidates(contacts,[role,...provisional.slice(1,externalContactIndex)],companyIndex));
+      const existingRole=own||byNumber||(strongNatural.length===1?contacts[strongNatural[0]]?.[0]:'')||'';
+      const role=inferExternalContactRole(d,existingRole);
+      provisional[0]=role;
+      directory[id]=provisional;
+      if(!role)pending.push({id,contact:provisional,existingRole,canBulk:!existingRole&&!naturalMatches.length&&!d.contactRole&&!d.tenantName&&!d.landlordName&&!d.managerName});
+     }
+     const importSnapshot=JSON.stringify(contacts);
+     const switchToReview=()=>{
+      if(importSnapshot!==JSON.stringify(contacts))throw Error('Kontakte wurden inzwischen geändert. Bitte Importdatei erneut öffnen.');
+      showMasterWorkbook({objects:[],units:[],leases:[],contacts:directory});
+     };
+     if(!pending.length){switchToReview();return;}
+     const form=makeImportEl('div',undefined,'form-grid'),roles=[...new Set(contactSelections.map(([,role])=>role))];
+     for(const item of pending){
+      const label=makeImportEl('label',contactName(item.contact),'field'),selector=document.createElement('select');
+      selector.add(new Option('Kontaktrolle auswählen',''));
+      for(const role of item.existingRole?[item.existingRole]:roles)selector.add(new Option(role,role));
+      selector.add(new Option('Datensatz überspringen','skip'));
+      label.append(selector);form.append(label);item.selector=selector;
+     }
+     const bulk=makeImportEl('label','Rolle für ungeklärte neue Kontakte','field'),select=document.createElement('select');
+     select.add(new Option('Sammelzuweisung auswählen',''));for(const role of roles)select.add(new Option(role,role));
+     select.addEventListener('change',()=>{for(const item of pending)if(item.canBulk&&select.value&&!item.selector.value)item.selector.value=select.value;select.value='';});
+     bulk.append(select);
+     const confirm=action('Kontaktrollen bestätigen',()=>{
+      if(pending.some(item=>!item.selector.value)){status.textContent='Bitte Kontaktrollen einzeln oder für neue Kontakte gesammelt festlegen.';return;}
+      for(const {id,selector} of pending){if(selector.value==='skip')delete directory[id];else directory[id][0]=selector.value;}
+      try{switchToReview();}catch(error){status.textContent=error.message;}
+     });
+     confirm.classList.add('settlement-highlight');
+     importPanel.replaceChildren(makeImportEl('h3','Kontaktrollen prüfen'),...(pending.filter(item=>item.canBulk).length>1?[bulk]:[]),form,action('Abbrechen',clearImportTransient),confirm,status);
+    }
     function applyImport(st,status,assignment=null){
      if(st!==importState)return;
      const chosen=st.visible.filter(i=>st.selected.has(i));
@@ -9763,6 +10275,10 @@ ${form.elements.fromName.value}`;
       const costRows=reviewRows().map(row=>({name:row.querySelector('.review-position').value,block:row.dataset.category,share:row.querySelector('.review-result').value}));
      recordImportLog(st,data.map((d,i)=>({line:st.sourceLines?.[chosen[i]],reason:d.position+' übernommen'})),[],costRows);clearImportTransient();showActualCostOverview({costRows,reviewRequired:true,periodFrom:byId('wizardFrom').value,periodTo:byId('wizardTo').value});completeWizardStep(0);setWizardStep(1,true);return;
      }
+     if(data.every(d=>!d.objectName&&!d.reviewUnit&&!d.start&&!d.end&&!d.validFrom&&!d.coldRent&&!d.operatingCosts&&!d.heatingCosts&&!d.deposit)){
+      try{prepareExternalContactImport(data,chosen,st,status);}catch(error){status.textContent=error.message;}
+      return;
+     }
      if(!assignment){st.assignmentStatus=status;chooseImportTargets(st,data,chosen);return;}
      if(JSON.stringify(chosen)!==JSON.stringify(assignment.chosen)){status.textContent='Auswahl wurde geändert. Bitte erneut zuordnen.';return;}
      // Validate the complete batch before committing any master data.
@@ -9777,7 +10293,7 @@ ${form.elements.fromName.value}`;
       const rowInfo={line:st.sourceLines?.[chosen[i]]??chosen[i]+1,object:d.objectName,unit:d.reviewUnit,tenant:d.tenantName||[d.firstName,d.lastName].filter(Boolean).join(' '),period:[d.start,d.end].filter(Boolean).join(' – ')};
       const reject=reason=>{[contacts,savedObjects,savedUnits,savedLeases]=rowState;rejected.push({...rowInfo,reason});};
       const accept=reason=>accepted.push({...rowInfo,reason});
-      const hasTenant=Boolean(d.tenantName||d.firstName||d.lastName);const masterOnly=!hasTenant&&!d.start&&!d.end&&!d.validFrom&&!d.coldRent&&!d.operatingCosts&&!d.heatingCosts&&!d.deposit;
+      const hasTenant=Boolean(d.tenantName||d.firstName||d.lastName||d.companyName||d.contactId||d.externalContactNumber);const masterOnly=!hasTenant&&!d.start&&!d.end&&!d.validFrom&&!d.coldRent&&!d.operatingCosts&&!d.heatingCosts&&!d.deposit;
       const target=assignment.objects.get(importObjectKey(d)),unitTarget=assignment.units.get(JSON.stringify([importObjectKey(d),importUnitKey(d)]));
       if(!target||!unitTarget){fail(prefix+'Zuordnung fehlt.');return;}
       let o=savedObjects.find(x=>x.id===target.id);
@@ -9795,11 +10311,20 @@ ${form.elements.fromName.value}`;
       if(masterOnly){if(target.update)o.fields={...target.fields};importedObjects.add(o.id);importedUnits.add(unit.id);accept('Objekt- und Einheitenstammdaten übernommen');continue;}
       if(!masterOnly&&(!hasTenant||!importDate(d.start))){reject('Mieter oder Mietbeginn fehlt bzw. ist ungültig.');continue;}
       if(d.end&&!importDate(d.end)||d.validFrom&&!importDate(d.validFrom)){reject('Ungültiges Datum.');continue;}
-      const parts=String(d.tenantName||'').trim().split(/\s+/),first=d.firstName||parts.slice(0,-1).join(' '),last=d.lastName||parts.at(-1)||'';
+      if(inferExternalContactRole(d,'Mieter/in')!=='Mieter/in'){reject('Widersprüchliche Kontaktrolle zum Mietverhältnis.');continue;}
       const start=importDate(d.start),end=importDate(d.end);
-      const importedContact=['Mieter/in',first,last,d.phone||'',d.email||'',[d.tenantStreet,d.tenantHouse].filter(Boolean).join(' '),d.tenantPostal||'',d.tenantCity||'','','','',''];
-      const candidates=importContactCandidates(contacts,importedContact,companyIndex);
-      if(candidates.length>1||(!candidates.length&&importContactCandidates(contacts,importedContact,companyIndex,true).length)){
+      let importedContact;
+      try{importedContact=externalContactRow(d,'Mieter/in');}catch(error){reject(error.message);continue;}
+      const ownId=String(d.contactId||'').trim();
+      if(ownId&&privateSettlementStore?.wasContactDeleted(ownId)){reject('Gelöschter Kontakt wird übersprungen. Eine Neuanlage muss ausdrücklich bestätigt werden.');continue;}
+      const knownOwn=ownId&&!Array.isArray(contacts)&&Object.hasOwn(contacts,ownId);
+      const external=externalContactKey(importedContact[externalContactIndex]);
+      const externalMatches=external?Object.keys(contacts).filter(id=>externalContactKey(contacts[id]?.[externalContactIndex])===external):[];
+      const candidates=knownOwn?[ownId]:importContactCandidates(contacts,importedContact,companyIndex);
+      if(!candidates.length&&!contactName(importedContact)){reject('Kontaktname oder bekannte Zuordnung fehlt.');continue;}
+      if(candidates.length>1||candidates.some(id=>contacts[id]?.[0]!=='Mieter/in')||
+       knownOwn&&externalMatches.some(id=>id!==ownId)||
+       (!candidates.length&&importContactCandidates(contacts,importedContact,companyIndex,true).length)){
        reject('Kontakt nicht eindeutig. Bitte die E-Mail-Adresse, Anschrift oder Telefonnummer in der Importdatei und im Kontaktbestand prüfen.');
        continue;
       }
@@ -9818,7 +10343,7 @@ ${form.elements.fromName.value}`;
       const lease={id:modelId(),unitId:unit.id,tenantId:String(index),start,end,periods:hasRent?[{...period,id:modelId()}]:[]};
       const error=leaseError(lease,savedLeases);if(error){reject(error);continue;}
       if(existingIndex===undefined){
-       importedContact.push({start,end,periods:hasRent?[period]:[],deposit:readNumber(d.deposit)});
+       importedContact[contactFields.length]={start,end,periods:hasRent?[period]:[],deposit:readNumber(d.deposit)};
        contacts[index]=importedContact;
       }
       savedLeases.push(lease);
@@ -9955,7 +10480,7 @@ ${form.elements.fromName.value}`;
      });
      return {data:{...incoming,objects:restoredObjects,units:restoredUnits,leases:restoredLeases},deleted,recreated};
     }
-    function showMasterWorkbook(incoming,legacy=false,documents=[],contactChoices=new Map(),recreateMaster=false){
+    function showMasterWorkbook(incoming,legacy=false,documents=[],contactChoices=new Map(),recreateMaster=false,onImported=null){
      const {data,deleted:deletedMaster,recreated}=restoreDeletedMasterWorkbook(
       incoming,(type,id)=>privateSettlementStore?.wasMasterRecordDeleted(type,id)===true,recreateMaster,modelId
      );
@@ -10007,6 +10532,7 @@ ${form.elements.fromName.value}`;
        const n=Number(path[0]);
        if(n===companyIndex)return 'Firma'+(path.length>1?' / '+(labels[path[1]]||path[1]):'');
        if(n===contactNoteIndex)return 'Notiz';
+       if(n===externalContactIndex)return 'Externe Kundennummer und Herkunft';
        if(n===contactFields.length)return 'Mietangaben'+(path.length>1?' / '+(labels[path[1]]||path[1]):'');
        return contactFields[n]?.previousElementSibling?.textContent?.trim()||'Kontaktfeld '+(n+1);
       }
@@ -10019,6 +10545,10 @@ ${form.elements.fromName.value}`;
      function compareFields(current,incoming,path,kind,record){
       if(equal(current,incoming))return;
       // Select whole years so partial conflict choices cannot create an invalid rate/status combination.
+      if(kind==='Kontakt'&&path[0]===externalContactIndex&&path.length===1){
+       changes.push({kind,record,path,label:nameFor(path,kind),old:current,next:incoming,plan:plans.length-1});
+       return;
+      }
       if(path[0]==='financing'&&path.length===2||path[0]==='financingProfile'&&path.length===1||path[0]==='heatingMaster'&&path.length===1){
        changes.push({kind,record,path,label:path[0]==='heatingMaster'?'Heizung und Warmwasser':path[0]==='financingProfile'?'Finanzierungsprofil':'Finanzierung / '+path[1],old:current,next:incoming,plan:plans.length-1});
        return;
@@ -10034,6 +10564,8 @@ ${form.elements.fromName.value}`;
      const contactConflicts=[],deletedInImport=[];
      contactChoices=new Map(contactChoices);
      const indexes=new Map();
+     const importExternalError=externalContactDirectoryError(importedContacts,externalContactIndex);
+     if(importExternalError)throw Error(importExternalError);
      for(const [sourceIndex,contact] of Object.entries(importedContacts)){
       if(!contact)continue;
       if(privateSettlementStore?.wasContactDeleted(sourceIndex)&&contactChoices.get(sourceIndex)?.mode!=='new'){
@@ -10044,11 +10576,26 @@ ${form.elements.fromName.value}`;
       const originalContact=importIdentity?.contacts?.[sourceIndex];
       const candidates=new Set(importContactCandidates(contacts,contact,companyIndex));
       if(originalContact)for(const index of importContactCandidates(contacts,originalContact,companyIndex))candidates.add(index);
-      if(!Array.isArray(importedContacts)&&!Array.isArray(contacts)&&Object.hasOwn(contacts,sourceIndex)){
-       if(contacts[sourceIndex]?.[0]!==contact[0])throw Error('Kontaktrolle zur vorhandenen Kennung ist widersprüchlich.');
-       candidates.clear();candidates.add(sourceIndex);
+      const ownId=!Array.isArray(importedContacts)&&!Array.isArray(contacts)&&Object.hasOwn(contacts,sourceIndex)?sourceIndex:null;
+      const suppliedKey=externalContactKey(contact[externalContactIndex]);
+      const matchingExternal=suppliedKey?Object.keys(contacts).filter(id=>externalContactKey(contacts[id]?.[externalContactIndex])===suppliedKey):[];
+      const conflictingIds=ownId!==null&&matchingExternal.some(id=>id!==ownId);
+      if(ownId!==null){
+       candidates.clear();candidates.add(ownId);
+       if(conflictingIds)for(const id of matchingExternal)candidates.add(id);
       }
-      const strongMatch=candidates.size===1;
+      const roleConflict=[...candidates].some(index=>contacts[index]?.[0]!==contact[0]);
+      const suppliedExternal=externalContactKey(contact[externalContactIndex]);
+      const externalConflict=Boolean(suppliedExternal&&[...candidates].some(index=>{
+       const old=externalContactKey(contacts[index]?.[externalContactIndex]);return old&&old!==suppliedExternal;
+      }));
+      if(ownId===null&&!candidates.size){
+       for(const [,role] of contactSelections){
+        if(role===contact[0])continue;
+        for(const candidate of importContactCandidates(contacts,[role,...contact.slice(1)],companyIndex))candidates.add(candidate);
+       }
+      }
+      const strongMatch=candidates.size===1&&!roleConflict&&!externalConflict&&!conflictingIds&&[...candidates].every(id=>contacts[id]?.[0]===contact[0]);
       if(!candidates.size){
        for(const index of importContactCandidates(contacts,contact,companyIndex,true))candidates.add(index);
        if(originalContact)for(const index of importContactCandidates(contacts,originalContact,companyIndex,true))candidates.add(index);
@@ -10065,7 +10612,7 @@ ${form.elements.fromName.value}`;
        continue;
       }
       const index=choice?.index??[...candidates][0];
-      if(!candidates.has(index))throw Error('Die Kontaktzuordnung hat sich geändert. Bitte Importdatei erneut öffnen.');
+      if(!candidates.has(index)||contacts[index]?.[0]!==contact[0])throw Error('Die Kontaktzuordnung oder Kontaktrolle hat sich geändert. Bitte Importdatei erneut öffnen.');
       if(matchedContacts.has(index))throw Error('Mehrere Importdatensätze verweisen auf denselben Kontakt.');
       matchedContacts.add(index);
       if(choice?.mode!=='link'){
@@ -10083,11 +10630,12 @@ ${form.elements.fromName.value}`;
        const label=makeImportEl('label',contactName(contact)+' · '+contact[0]+' ');
        const picker=document.createElement('select');
        picker.add(new Option('Entscheidung auswählen',''));
-       picker.add(new Option('Als neuen Kontakt anlegen','new'));
+       if(!externalContactKey(contact[externalContactIndex])||![...candidates].some(index=>externalContactKey(contacts[index]?.[externalContactIndex])===externalContactKey(contact[externalContactIndex])))picker.add(new Option('Als neuen Kontakt anlegen','new'));
        picker.add(new Option('Kontakt und zugehörige Importzeilen überspringen','skip'));
        for(const index of candidates){
         const person=contacts[index];
         const description=[contactName(person),person[4],person[5],person[6],person[7],person[3]].filter(Boolean).join(' · ');
+        if(person[0]!==contact[0])continue;
         picker.add(new Option('Zuordnen · '+description,'link:'+index));
         picker.add(new Option('Aktualisierung prüfen · '+description,'update:'+index));
        }
@@ -10104,7 +10652,7 @@ ${form.elements.fromName.value}`;
         const [mode,index]=picker.value.split(':');
         decisions.set(sourceIndex,{mode,index});
        }
-       try{showMasterWorkbook(incoming,legacy,documents,decisions,recreateMaster);}
+       try{showMasterWorkbook(incoming,legacy,documents,decisions,recreateMaster,onImported);}
        catch(error){status.textContent=error.message;}
       });
       confirm.classList.add('settlement-highlight');
@@ -10201,13 +10749,30 @@ ${form.elements.fromName.value}`;
         for(const key of c.path.slice(0,-1)){if(target[key]==null)target[key]={};target=target[key];}
         target[c.path.at(-1)]=structuredClone(c.next);
        }
-       if(!added&&!selected.size&&!documents.length&&!writeCatalog){status.textContent='Keine Änderungen ausgewählt.';return;}
+       const importedMaps=()=>({contacts:indexes,objects:objectPlan.ids,units:unitPlan.ids,leases:leasePlan.ids});
+       if(!added&&!selected.size&&!documents.length&&!writeCatalog){
+        if(onImported&&privateSettlementStore){await privateSettlementStore.flush();onImported(importedMaps());}
+        status.textContent='Keine Änderungen ausgewählt.';return;
+       }
        const documentStore=privateSettlementStore;
        if(documents.length&&!documentStore)throw Error('Bitte für den Import der Kundenstamm-PDFs anmelden.');
+       const prepared=await Promise.all(documents.map(async item=>{
+        const index=indexes.get(item.contactId),digest=await exportPdfDigest(item.pdf);
+        return {...item,index,digest,legacyId:await exportPdfDigest(new Blob([JSON.stringify([item.id,index,digest])]))};
+       }));
+       const deletedIds=await deletedPrivateDocumentIds('contactdocs',prepared.flatMap(item=>[item.id,item.legacyId]),documentStore);
+       const documentPlan=planDeletedDocumentImport(prepared,deletedIds,confirmDeletedDocumentImport,modelId);
+       if(documentStore!==privateSettlementStore||JSON.stringify([contacts,savedObjects,savedUnits,savedLeases])!==snapshot)
+        throw Error('Stammdaten oder Benutzerkonto wurden zwischenzeitlich geändert. Bitte Import erneut öffnen.');
+       if(!added&&!selected.size&&!documentPlan.entries.length&&!writeCatalog&&documentPlan.skipped){
+        status.textContent=documentPlan.skipped+' gelöschte Dokumente übersprungen.';return;
+       }
        [contacts,savedObjects,savedUnits,savedLeases]=next;
        try{
         const error=modelError(savedObjects,savedUnits,savedLeases);
         if(error)throw Error(error);
+        const contactError=externalContactDirectoryError(contacts,externalContactIndex);
+        if(contactError)throw Error(contactError);
         if(new Set(savedObjects.map(o=>canonical(o.fields.propertyName))).size!==savedObjects.length)throw Error('Objektbezeichnung ist nach der Auswahl nicht eindeutig.');
         if(new Set(savedUnits.map(u=>JSON.stringify([u.objectId,canonical(u.name)]))).size!==savedUnits.length)throw Error('Einheitenbezeichnung ist nach der Auswahl nicht eindeutig.');
         validateMasterExtensions(savedObjects,savedUnits);
@@ -10221,34 +10786,32 @@ ${form.elements.fromName.value}`;
        }catch(error){[contacts,savedObjects,savedUnits,savedLeases]=original;throw error;}
        if(writeCatalog){heatingCatalog=nextCatalog;heatingDirty=false;heatingLoadError=false;heatingStatus.textContent='Stammdaten übernommen.';renderHeatingRows();}
        updateContacts();renderContacts();renderUnits();
-       if(documents.length){
+       if(documentPlan.entries.length){
         await documentStore.flush();
-        for(const {id,contactId,name,createdAt,pdf} of documents){
-         const index=indexes.get(contactId);
-         if(documentStore!==privateSettlementStore||!contactDocumentScope(index)||contacts[index]!==next[0][index])throw Error('Kontakt oder Benutzerkonto wurde gewechselt.');
-         const digest=await exportPdfDigest(pdf);
-         const keyDigest=await exportPdfDigest(new Blob([JSON.stringify([id,index,digest])]));
-         if(documentStore!==privateSettlementStore||contacts[index]!==next[0][index])throw Error('Kontakt oder Benutzerkonto wurde gewechselt.');
-         const existing=await contactDocumentTransaction('readonly',target=>target.get(id));
-         if(existing?.contactId===String(index)&&existing.blob instanceof Blob&&await exportPdfDigest(existing.blob)===digest)continue;
-         if(documentStore!==privateSettlementStore||contacts[index]!==next[0][index])throw Error('Kontakt oder Benutzerkonto wurde gewechselt.');
-         const restored=await contactDocumentTransaction('readonly',target=>target.get(keyDigest));
-         if(restored){
-          if(restored.contactId!==String(index)||!(restored.blob instanceof Blob)||await exportPdfDigest(restored.blob)!==digest)throw Error('Eine PDF-Kennung ist bereits mit einer anderen Datei belegt.');
+        for(const {id,index,name,createdAt,pdf,digest,legacyId} of documentPlan.entries){
+         const check=()=>{
+          if(documentStore!==privateSettlementStore||!contactDocumentScope(index)||contacts[index]!==next[0][index])throw Error('Kontakt oder Benutzerkonto wurde gewechselt.');
+         };
+         check();
+         let existing=await contactDocumentTransaction('readonly',target=>target.get(id));
+         check();
+         if(!existing&&legacyId)existing=await contactDocumentTransaction('readonly',target=>target.get(legacyId));
+         if(existing){
+          if(existing.contactId!==String(index)||!(existing.blob instanceof Blob)||await exportPdfDigest(existing.blob)!==digest)throw Error('Eine PDF-Kennung ist bereits mit einer anderen Datei belegt.');
           continue;
          }
-         if(documentStore!==privateSettlementStore||contacts[index]!==next[0][index])throw Error('Kontakt oder Benutzerkonto wurde gewechselt.');
-         await contactDocumentTransaction('readwrite',target=>target.add({id:keyDigest,contactId:String(index),name,createdAt,blob:pdf}));
+         check();
+         await contactDocumentTransaction('readwrite',target=>target.add({id,contactId:String(index),name,createdAt,blob:pdf}));
         }
         if(editingContact!==null)void renderContactDocuments(editingContact);
        }
        recordImportLog({filename:'ImmoCheck-Stammdaten'},[{reason:added+' neue Stammdatensätze, '+selected.size+' aktualisierte Felder'}],[]);
        const store=privateSettlementStore;
        clearImportTransient();importStatus.hidden=false;
-       const message=added+' neue Datensätze · '+selected.size+' Felder aktualisiert · '+(changes.length-selected.size)+' unverändert.'+(documents.length?' '+documents.length+' PDF-Anhänge zugeordnet.':'');
+       const message=added+' neue Datensätze · '+selected.size+' Felder aktualisiert · '+(changes.length-selected.size)+' unverändert.'+(documentPlan.entries.length?' '+documentPlan.entries.length+' PDF-Anhänge zugeordnet.':'')+(documentPlan.skipped?' '+documentPlan.skipped+' gelöschte Dokumente übersprungen.':'');
        if(store){
         importStatus.textContent='Speicherung wird bestätigt …';
-        try{await store.flush();if(privateSettlementStore===store)importStatus.textContent=message;}
+        try{await store.flush();if(privateSettlementStore===store){onImported?.(importedMaps());importStatus.textContent=message;}}
         catch(error){if(privateSettlementStore===store)importStatus.textContent='Änderungen übernommen, Serverbestätigung fehlt. Bitte „Speicherung erneut versuchen“ verwenden.';}
        }else importStatus.textContent=message;
       }catch(error){status.textContent=settlementErrorMessage(error,'Stammdaten konnten nicht übernommen werden.');}
@@ -10265,7 +10828,7 @@ ${form.elements.fromName.value}`;
         return;
        }
        if(!window.confirm('Gelöschte Stammdatensätze aus dieser Datei mit neuen Kennungen zur Übernahme vorbereiten?'))return;
-       try{showMasterWorkbook(incoming,legacy,sourceDocuments,contactChoices,true);}
+       try{showMasterWorkbook(incoming,legacy,sourceDocuments,contactChoices,true,onImported);}
        catch(error){status.textContent=error.message;}
       }));
       review.append(warning);
@@ -10280,7 +10843,7 @@ ${form.elements.fromName.value}`;
        }
        const decisions=new Map(contactChoices);
        decisions.set(sourceIndex,{mode:'new'});
-       try{showMasterWorkbook(incoming,legacy,sourceDocuments,decisions,recreateMaster);}
+       try{showMasterWorkbook(incoming,legacy,sourceDocuments,decisions,recreateMaster,onImported);}
        catch(error){status.textContent=error.message;}
       }));
       review.append(warning);
@@ -10309,7 +10872,7 @@ ${form.elements.fromName.value}`;
      if(documents.length)importPanel.insertBefore(makeImportEl('p',documents.length+' PDF-Anhänge werden ihren Kontakten zugeordnet.'),apply);
      if(legacy)importPanel.insertBefore(makeImportEl('p','Älterer Export. Enthaltene Stammdaten werden übernommen. Objekt-Kontakt-Zuordnungen, Einheitenarten und individuelle Verteilerschlüssel sind in dieser Datei nicht enthalten.','muted'),apply);
     }
-    function showSettlementWorkbook(rows,filename,documents=[],recreateDeleted=false){
+    function showSettlementWorkbook(rows,filename,documents=[],recreateDeleted=false,guest=null){
      const {records:sourceRecords,draft,master:sourceMaster}=readRestoreTab(rows,'ImmoCheck-Abrechnungen');
      let records=sourceRecords;
      const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
@@ -10376,9 +10939,8 @@ ${form.elements.fromName.value}`;
       if(ownId)candidates=candidates.filter(x=>x.id===id);
       else if(original){
        if(original[0]!==role)throw Error('Kontaktrolle im Export widersprüchlich.');
-       candidates=candidates.filter(x=>same(x.contact,original)||(
-        exactName(contactName(x.contact),contactName(original))&&
-        (original[4]?exactName(x.contact[4],original[4]):original[5]?exactName(x.contact[5],original[5])&&exactName(x.contact[6],original[6]):false)));
+       const matched=new Set(importContactCandidates(contacts,original,companyIndex));
+       candidates=candidates.filter(x=>matched.has(x.id)||!matched.size&&same(x.contact,original));
       }else if(hint)candidates=candidates.filter(x=>exactName(contactName(x.contact),hint));
       else if(preferred!==undefined)candidates=candidates.filter(x=>x.id===String(preferred));
       else throw Error('Kontakt '+id+' kann ohne ursprüngliche Kontaktdaten nicht sicher zugeordnet werden. Bitte aktuellen Export verwenden.');
@@ -10510,15 +11072,20 @@ ${form.elements.fromName.value}`;
        checkAccess();
        const current=JSON.parse(settlementStorage.getItem(archiveKey)||'[]');
        const existing=new Map(current.map(record=>[record.id,record]));
-       const resolved=records.map(resolveRecord);
+       const store=privateSettlementStore;
+       const resolvedRecords=records.map(resolveRecord);
+       const deletedIds=await deletedPrivateDocumentIds('pdfs',archivePdfIds(resolvedRecords),store);
+       const documentPlan=planDeletedDocumentImport(documents,deletedIds,confirmDeletedDocumentImport,modelId);
+       const resolved=scrubDeletedArchiveDocuments(resolvedRecords,deletedIds,documentPlan.recreated);
+       const skipped=deletedIds.size-[...documentPlan.recreated.values()].filter(Boolean).length;
+       const skipNote=skipped?' '+skipped+' gelöschte Original-PDFs übersprungen.':'';
        if(new Set(resolved.map(x=>x.id)).size!==resolved.length)throw Error('Mehrere Abrechnungen führen zur gleichen Zuordnung. Import abgebrochen.');
        const additional=resolved.filter(record=>{
         const stored=existing.get(record.id)||current.find(x=>x.unitId===record.unitId&&String(x.year)===String(record.year)&&String(x.leaseId||'')===String(record.leaseId||'')&&x.periodStart===record.periodStart&&x.periodEnd===record.periodEnd);
         if(stored&&!same(stored,{...record,id:stored.id}))throw Error('Eine vorhandene Abrechnung hat einen anderen Stand. Das Archiv wurde nicht überschrieben.');
         return !stored;
        });
-       const store=privateSettlementStore;
-       for(const {id,pdf} of documents){
+       for(const {id,pdf} of documentPlan.entries){
         checkAccess();
         if(store!==privateSettlementStore)throw Error('Benutzerkonto gewechselt.');
         const existingPdf=await settlementPdfTransaction('readonly',target=>target.get(id));
@@ -10530,7 +11097,10 @@ ${form.elements.fromName.value}`;
         if(store!==privateSettlementStore)throw Error('Benutzerkonto gewechselt.');
         await settlementPdfTransaction('readwrite',target=>target.add({id,pdf}));
        }
-       if(!additional.length){status.textContent=documents.length?'Alle Abrechnungen und enthaltenen Original-PDFs sind vorhanden.':'Alle Abrechnungen sind bereits vorhanden.';return;}
+       if(!additional.length){
+        status.textContent=(documentPlan.entries.length?'Alle Abrechnungen und übernommenen Original-PDFs sind vorhanden.':'Alle Abrechnungen sind bereits vorhanden.')+skipNote;
+        return;
+       }
        checkAccess();
        if(store!==privateSettlementStore||!same(current,JSON.parse(settlementStorage.getItem(archiveKey)||'[]')))throw Error('Das Archiv wurde zwischenzeitlich geändert. Bitte Import erneut öffnen.');
        const next=[...current,...additional];
@@ -10539,18 +11109,30 @@ ${form.elements.fromName.value}`;
        renderSettlementList();
        await confirmSaved();
        recordImportLog({filename},[{reason:additional.length+' archivierte Abrechnungen übernommen'}],[]);
-       status.textContent=additional.length+' archivierte Abrechnungen übernommen.'+(documents.length?' '+documents.length+' Original-PDFs verfügbar.':'');
+       status.textContent=additional.length+' archivierte Abrechnungen übernommen.'+(documentPlan.entries.length?' '+documentPlan.entries.length+' Original-PDFs verfügbar.':'')+skipNote;
       }catch(error){status.textContent=error.message||'Abrechnungen konnten nicht übernommen werden.';}
       finally{applyArchive.disabled=false;}
      });
      applyArchive.classList.add('settlement-highlight');
+     const removeTransferredDraft=guest?.cleanup?document.createElement('input'):null;
+     const requireEmptyAccountDraft=()=>{
+      const active=JSON.parse(settlementStorage.getItem(storageKey)||'{}');
+      const hasBillingValues=Object.entries(active.fields||{}).some(([key,val])=>['objectName','reviewUnit','tenantContact','billingLandlord'].includes(key)&&Boolean(val))||
+       active.rows?.some(row=>row[1]?.slice(2).some(Boolean))||Boolean(active.ocrImportAudit);
+      if(hasBillingValues||['objectName','reviewUnit','tenantContact','billingLandlord'].some(id=>byId(id).value)||
+         reviewRows().some(row=>valuesOf(row).slice(2).some(value=>value.trim()))||ocrImportAudit)
+       throw Error('Im Konto ist bereits ein aktiver Entwurf vorhanden. Bitte zuerst abschließen oder exportieren und zurücksetzen. Beide Entwürfe bleiben erhalten.');
+     };
      const applyDraft=action('Entwurf übernehmen',async()=>{
       applyDraft.disabled=true;
       try{
        checkAccess();
        if(!draft)return;
-       const fields={...draft.fields};
-       if(sourceMaster){for(const [key,role] of [['tenantContact','Mieter/in'],['billingUnitTenant','Mieter/in'],['billingLandlord','Vermieter/in'],['billingObjectLandlord','Vermieter/in']])if(fields[key])fields[key]=contactMatch(fields[key],role);}
+       guest?.stillCurrent();
+       if(guest)requireEmptyAccountDraft();
+       const migrated=guest?guest.remap(draft):draft;
+       const fields={...migrated.fields};
+       if(sourceMaster&&!guest){for(const [key,role] of [['tenantContact','Mieter/in'],['billingUnitTenant','Mieter/in'],['billingLandlord','Vermieter/in'],['billingObjectLandlord','Vermieter/in']])if(fields[key])fields[key]=contactMatch(fields[key],role);}
        const object=fields.objectMatch?savedObjects.find(item=>item.id===fields.objectMatch):objectByName(fields.objectName);
        const selectedContacts=['tenantContact','billingUnitTenant','billingLandlord','billingObjectLandlord'];
        if(fields.objectMatch&&!object||
@@ -10558,19 +11140,41 @@ ${form.elements.fromName.value}`;
          selectedContacts.some(key=>fields[key]&&!contacts[fields[key]])){
         throw Error('Dem Entwurf fehlen passende Stammdaten. Importiere zuerst den zugehörigen Stammdatenexport.');
        }
-       if(!confirmReplaceBilling())return;
+       if(guest){
+        if(!window.confirm('Den Gastentwurf im persönlichen Konto als aktuellen Entwurf speichern? Stammdaten und archivierte Abrechnungen bleiben unverändert.'))return;
+        await confirmSaved();guest.stillCurrent();
+        const revision=store.revision,access=window.NICAccess;
+        const server=await access.privateData('settlement-state',undefined,undefined,owner);
+        guest.stillCurrent();
+        const local=settlementStorage.getItem(storageKey);
+        if(server.revision!==revision||store.revision!==revision||store.unsaved||(server.payload?.values?.[storageKey]??null)!==local)
+         throw Error('Der persönliche Entwurf wurde inzwischen geändert. Bitte Import erneut öffnen.');
+        requireEmptyAccountDraft();
+       }else if(!confirmReplaceBilling())return;
        const current=JSON.parse(settlementStorage.getItem(storageKey)||'{}');
+       if(guest)for(const [key,value] of Object.entries(migrated.payments)){
+        if(Object.hasOwn(settlementPayments,key)&&settlementPayments[key]!==value)throw Error('Mindestens eine Vorauszahlung weicht vom Kontostand ab. Der Entwurf und die Kontodaten bleiben unverändert.');
+       }
        const importedFields=Object.fromEntries(draftFields.filter(field=>field.closest('#abrechnung')&&
         Object.hasOwn(fields,field.id)).map(field=>[field.id,fields[field.id]]));
        const otherFields=Object.fromEntries(draftFields.filter(field=>!field.closest('#abrechnung')&&
         !field.id.startsWith('objectPositionKey')).map(field=>[field.id,field.value]));
-       settlementStorage.setItem(storageKey,JSON.stringify({
+       const savedDraft=JSON.stringify({
         ...current,modelVersion:2,...(!Array.isArray(contacts)?{contactVersion:1}:{}),objects:savedObjects,units:savedUnits,leases:savedLeases,contacts,
-        fields:{...otherFields,...importedFields},rows:draft.rows,references:draft.references,
-        settlementPayments:{...settlementPayments,...draft.payments},
-        manualTemplatePrepared:draft.manualTemplatePrepared===true,ocrImportAudit:draft.ocrImportAudit
-       }));
+        fields:{...otherFields,...importedFields},rows:migrated.rows,references:migrated.references,
+        settlementPayments:{...settlementPayments,...migrated.payments},
+        ...(guest?{confirmedVacancy:migrated.confirmedVacancy,taxDraftUnit:migrated.taxDraftUnit}:{}),
+        manualTemplatePrepared:migrated.manualTemplatePrepared===true,ocrImportAudit:migrated.ocrImportAudit
+       });
+       settlementStorage.setItem(storageKey,savedDraft);
        await confirmSaved();
+       if(guest){
+        const confirmed=await window.NICAccess.privateData('settlement-state',undefined,undefined,owner);
+        checkAccess();
+        if(window.NICAccess.user?.id!==owner||confirmed.revision!==store.revision||confirmed.payload?.values?.[storageKey]!==savedDraft)
+         throw Error('Gastentwurf konnte nach der Speicherung nicht bestätigt werden. Die lokale Kopie bleibt erhalten.');
+        if(removeTransferredDraft?.checked)guest.cleanup();
+       }
        location.reload();
       }catch(error){status.textContent=error.message||'Entwurf konnte nicht übernommen werden.';}
       finally{applyDraft.disabled=false;}
@@ -10583,13 +11187,19 @@ ${form.elements.fromName.value}`;
       importPanel.append(makeImportEl('p',deleted.length+' gelöschte Abrechnungen werden übersprungen.'));
       importPanel.append(action('Gelöschte Abrechnungen als neu prüfen',()=>{
        if(!window.confirm('Gelöschte Abrechnungen mit neuen Kennungen zur Übernahme vorbereiten?'))return;
-       try{checkAccess();showSettlementWorkbook(rows,filename,sourceDocuments,true);}
+       try{checkAccess();showSettlementWorkbook(rows,filename,sourceDocuments,true,guest);}
        catch(error){status.textContent=error.message;}
       }));
      }
      const actions=makeImportEl('div',undefined,'foot-actions');
      actions.append(action('Schließen',clearImportTransient));
      if(records.length)actions.append(applyArchive);
+     if(removeTransferredDraft){
+      removeTransferredDraft.type='checkbox';
+      const removal=makeImportEl('label',undefined,'field');
+      removal.append(removeTransferredDraft,document.createTextNode('Lokalen Gastentwurf nach bestätigter Übernahme entfernen. Stammdaten bleiben für weitere Importe erhalten.'));
+      importPanel.append(removal);
+     }
      if(draft)actions.append(applyDraft);
      importPanel.append(actions,status);
     }
@@ -10615,7 +11225,7 @@ ${form.elements.fromName.value}`;
        return;
       }
       if(sheets?.has('Objekte')||sheets?.has('Einheiten')||sheets?.has('Zähler')||sheets?.has('Einstellungen'))throw Error('Das technische Wiederherstellungsblatt ImmoCheck-Stammdaten fehlt. Bitte vollständigen Export verwenden.');
-      if(sheets?.has('Kontakte')){
+      if(sheets?.has('Kontakte')&&sheets.has('Daten')){
        showMasterWorkbook(importFinancingProfileTab(importFinancingTab(readLegacyMasterWorkbook(sheets),sheets.get('Finanzierung')),sheets.get('Finanzierungsprofil')),true);
        return;
       }
@@ -10631,7 +11241,7 @@ ${form.elements.fromName.value}`;
       const candidates=rows.slice(hi+1).filter(row=>row.some(v=>String(v).trim()));
       const data=candidates.filter(row=>!(/^(summe|gesamt|total)\b/i.test(String(row[0]||'')))&&!(obj>=0&&unit>=0&&!row[obj]&&!row[unit]));
       if(data.length>5000)throw Error('Bitte maximal 5.000 Datensätze pro Datei importieren.');
-      let mapping=headers.map(importGuess);try{const saved=JSON.parse(settlementStorage.getItem('nic-import-map-v2:'+JSON.stringify(headers))||'null');if(Array.isArray(saved)&&saved.length===headers.length&&saved.every(v=>importTargets.some(t=>t[0]===v)))mapping=saved;}catch{}
+      let mapping=tableImportDefaults(headers);try{const saved=JSON.parse(settlementStorage.getItem('nic-import-map-v2:'+JSON.stringify(headers))||'null');if(Array.isArray(saved)&&saved.length===headers.length&&saved.every(v=>importTargets.some(t=>t[0]===v)))mapping=saved;}catch{}
       importState={filename:file.name,sourceType:/\.xlsx$/i.test(file.name)?'xlsx':'de',headers,rows:data,sourceLines:data.map(row=>rows.indexOf(row)+1),excluded:candidates.length-data.length,mapping,filters:{},selected:new Set(data.length === 1 ? [0] : []),year:'',search:''};drawImport();
      }catch(error){if(generation!==tableImportGeneration)return;importState=null;importPanel.replaceChildren(makeImportEl('p',error.message||'Datei konnte nicht eingelesen werden.'),action('Schließen',()=>{clearImportTransient();}));}
     }

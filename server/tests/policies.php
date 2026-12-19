@@ -7,6 +7,30 @@ $c=['pepper'=>str_repeat('t',64)];
 if($mode==='settings-invalid'){nic_clean_settings(['version'=>1,'access'=>['pdfShare'=>'false']]);throw new RuntimeException('invalid accepted');}
 if($mode==='email-invalid'){nic_email("x@example.com\r\nBcc: y@example.com");throw new RuntimeException('header injection accepted');}
 if($mode==='normal'){
+ $externalPerson=static function(string $source,string $number): array {
+  $fields=array_fill(0,16,null);
+  $fields[0]='Mieter/in';
+  $fields[1]='Testkontakt';
+  $fields[15]=['source'=>$source,'number'=>$number];
+  return $fields;
+ };
+ $checkExternal=static fn(array $contacts)=>nic_validate_versioned_contact_draft(json_encode([
+  'contactVersion'=>1,'contacts'=>(object)$contacts,'objects'=>[],'units'=>[],'leases'=>[]
+ ],JSON_THROW_ON_ERROR));
+ $a=$externalPerson(' ERP Nord ','0007');
+ $b=$externalPerson('ERP Süd','0007');
+ $valid=$checkExternal(['person-a'=>$a,'person-b'=>$b]);
+ check($valid->contacts->{'person-a'}[15]->number==='0007','external reference leading zeros preserved');
+ check($valid->contacts->{'person-b'}[15]->source==='ERP Süd','same number allowed for a distinct source');
+ check($checkExternal(['separate-account'=>$a])->contacts->{'separate-account'}[15]->number==='0007','external identity scoped to own contact directory');
+ foreach([
+  ['person-a'=>$a,'person-b'=>$externalPerson('erp  nord','0007')],
+  ['person-a'=>$externalPerson('','0007')],
+  ['person-a'=>$externalPerson('ERP',str_repeat('0',201))],
+ ] as $invalid){
+  try{$checkExternal($invalid);throw new RuntimeException('Invalid external reference unexpectedly accepted');}
+  catch(InvalidArgumentException $expected){}
+ }
  check(nic_coupon_discount(1499,'percent',50)===750,'half cents round up');
  check(nic_coupon_discount(400,'fixed',500)===400,'fixed rebate capped at subtotal');
  check(nic_coupon_discount(1500,'percent',100)===1500,'full discount');
