@@ -1047,7 +1047,8 @@ Mit freundlichen Grüßen
       ?'Letzte gültige Abrechnung je Einheit'+(scopeYears.length?': '+scopeYears.join(', '):'')+'.'
       :'Zeitraum: '+portfolioYear.value+'.';
      const incomplete=portfolioSummary.some(([key])=>report.totals?.[key]==null||portfolioCoverage(report.totals,key));
-     portfolioStatus.textContent=scopeNote+' '+(monthly?'Monatswerte beziehen sich je Einheit auf den ausgewerteten Zeitraum. ':'')+
+     portfolioStatus.textContent=scopeNote+' '+(report.totals?.mixedPeriods?'Die Summen umfassen unterschiedliche Abrechnungszeiträume. ':'')+
+      (monthly?'Monatswerte beziehen sich je Einheit auf den ausgewerteten Zeitraum. ':'')+
       (incomplete?'Teilbeträge zeigen nur bekannte Werte. Fehlende Miet- oder Kostenangaben zählen nicht als 0.':'');
      for(const [key,label,hint] of portfolioSummary){
       const tile=makeImportEl('div',undefined,'metric');

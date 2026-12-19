@@ -332,10 +332,16 @@
   for(const key of [...sumKeys,'area']){
    const known=rows.filter(row=>finite(row[key]));
    coverage[key]={known:rows.reduce((n,row)=>n+(row.coverage[key]?.known||0),0),total:rows.reduce((n,row)=>n+(row.coverage[key]?.total||0),0)};
-   const forbidden=outcomeKeys.includes(key)&&(!same||coverage[key].known!==coverage[key].total);
+   const forbidden=outcomeKeys.includes(key)&&coverage[key].known!==coverage[key].total;
    values[key]=!known.length||forbidden?null:sum(known.map(row=>row[key]));
    const monthlyValues=rows.map(row=>row.monthly[key]).filter(finite);
    monthly[key]=forbidden||!monthlyValues.length?null:sum(monthlyValues);
+  }
+  // Match the amounts displayed for the same selection, including rounding
+  // of the monthly component totals. Keep unavailable outcomes unavailable.
+  for(const [key,income,cost] of [['beforeFinancing','income','expenses'],['afterFinancing','beforeFinancing','rate'],['beforePrincipalAndDepreciation','beforeFinancing','interest']]){
+   for(const amounts of [values,monthly])
+    if(finite(amounts[key])&&finite(amounts[income])&&finite(amounts[cost]))amounts[key]=amounts[income]-amounts[cost];
   }
   const eligible=rows.flatMap(row=>row.rentPerSqmBasis?[row.rentPerSqmBasis]:[]);
   const rentPerSqmBasis=eligible.length?{rent:sum(eligible.map(basis=>basis.rent)),area:sum(eligible.map(basis=>basis.area))}:null;
@@ -343,8 +349,10 @@
   coverage.rentPerSqm={known:rows.reduce((n,row)=>n+(row.coverage.rentPerSqm?.known||0),0),total:coverage.area.total};
   const occupancyBasis=combineOccupancy(rows.map(row=>row.occupancyBasis));
   const issues=[...new Set(rows.flatMap(row=>row.issues))];
-  if(rows.length>1&&!same)issues.push('Die Einheiten oder Objekte haben unterschiedliche Bezugszeiträume; ein gemeinsamer Überschuss wird nicht berechnet.');
-  return {...values,...overrides,periods,years,months,coverage,monthly,rentPerSqm,rentPerSqmBasis,occupancyBasis,vacancyPercent:vacancyPercent(occupancyBasis),issues,
+  const coveredRows=rows.filter(row=>row.periods.length);
+  const mixedPeriods=rows.some(row=>row.mixedPeriods)||coveredRows.length>1&&!comparable(coveredRows);
+  if(mixedPeriods&&!rows.some(row=>row.mixedPeriods))issues.push('Die Summen umfassen unterschiedliche Abrechnungszeiträume.');
+  return {...values,...overrides,periods,years,months,mixedPeriods,coverage,monthly,rentPerSqm,rentPerSqmBasis,occupancyBasis,vacancyPercent:vacancyPercent(occupancyBasis),issues,
    partialCosts:rows.some(row=>row.partialCosts),partialIncome:rows.some(row=>row.partialIncome)};
  }
  function build({objects=[],units=[],leases=[],archive=[],draft=null,year='latest',objectId=''}={}) {

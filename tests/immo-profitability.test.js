@@ -164,7 +164,10 @@ test('latest mode selects one billing year per unit and uses each covered period
  assert.deepEqual(result.units.map(x=>x.coldRent),[300000,150000]);
  assert.deepEqual(result.units.map(x=>x.rate),[120000,90000]);
  assert.equal(result.totals.monthly.rate,50000);
- assert.equal(result.totals.afterFinancing,null);
+ assert.equal(result.totals.afterFinancing,189000);
+ assert.equal(result.totals.monthly.afterFinancing,38000);
+ assert.deepEqual(result.units.map(x=>x.afterFinancing),[150000,39000]);
+ assert.equal(result.totals.mixedPeriods,true);
 });
 test('explicit financing removal suppresses legacy fallback, otherwise use most recent legacy profile',()=>{
  const legacy={...unit(),financing:{2025:financing(100,50),2026:financing(200,100)}};
@@ -260,4 +263,22 @@ test('unrecorded financing does not block portfolio surplus; a recorded loan mus
  assert.equal(withLoan.rate,240000);
  assert.equal(withLoan.afterFinancing,1510000);
  assert.equal(run({financingProfile:{status:'financed',monthlyRateCents:null}}).afterFinancing,null);
+});
+
+test('portfolio totals combine objects while the object filter preserves individual periods and totals',()=>{
+ const objects=[property(),{...property(),id:'p'}];
+ const units=[unit(),{...unit('v'),objectId:'p',financingProfile:financing(2000,1000)}];
+ const archive=[record('u'),record('v',costRows('300,00'),{objectId:'p',year:'2024',periodStart:'2024-01-01',periodEnd:'2024-03-31'})];
+ const leases=[lease('a','2024-01-01','',[['2024-01-01','500','50','20']]),
+  lease('b','2024-01-01','',[['2024-01-01','600','60','20']],'v')];
+ const parameters={objects,units,archive,leases,year:'latest'};
+ const result=build(parameters);
+ assert.deepEqual(result.objects.map(x=>x.afterFinancing),[572000,156000]);
+ assert.equal(result.totals.afterFinancing,728000);
+ assert.equal(result.totals.afterFinancing,result.totals.income-result.totals.expenses-result.totals.rate);
+ assert.equal(result.totals.monthly.afterFinancing,result.totals.monthly.income-result.totals.monthly.expenses-result.totals.monthly.rate);
+ assert.equal(result.totals.mixedPeriods,true);
+ const filtered=build({...parameters,objectId:'p'});
+ assert.equal(filtered.totals.afterFinancing,156000);
+ assert.equal(filtered.totals.mixedPeriods,false);
 });
