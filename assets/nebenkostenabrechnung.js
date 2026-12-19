@@ -6948,6 +6948,33 @@ ${form.elements.fromName.value}`;
      const button=preparationButton('Finanzierung','Finanzierung',financingIcon,context);
      button.addEventListener('click',()=>openPropertyFinancing(scope));actions.append(button);
     }
+    function showPropertyFinancingModal(dialog){
+     // A native dialog makes the page inert, but Safari can still scroll it,
+     // especially when the gesture starts over the backdrop or at a scroll edge.
+     const x=window.scrollX,y=window.scrollY;
+     const lock=[
+      [document.documentElement.style,{'overflow':'hidden','overscroll-behavior':'none'}],
+      [document.body.style,{'position':'fixed','top':-y+'px','left':-x+'px','width':'100%'}]
+     ].flatMap(([style,values])=>Object.entries(values).map(([name,value])=>{
+      const previous=[style.getPropertyValue(name),style.getPropertyPriority(name)];
+      style.setProperty(name,value,'important');
+      return ()=>previous[0]?style.setProperty(name,...previous):style.removeProperty(name);
+     }));
+     const observer=new MutationObserver(()=>{if(!dialog.isConnected)unlock();});
+     let locked=true;
+     function unlock(){
+      if(!locked)return;
+      locked=false;observer.disconnect();
+      lock.forEach(restore=>restore());
+      window.scrollTo({left:x,top:y,behavior:'instant'});
+     }
+     dialog.addEventListener('close',unlock,{once:true});
+     // The main site may replace the workspace without closing its dialog first.
+     for(let node=dialog;node;node=node.parentNode||node.host){
+      observer.observe(node,{childList:true});
+     }
+     try{dialog.showModal();}catch(error){unlock();throw error;}
+    }
     function openPropertyFinancing(scope){
      if(!permitSettlement(scope))return;
      const store=privateSettlementStore, owner=window.NICAccess?.user?.id;
@@ -7106,7 +7133,7 @@ ${form.elements.fromName.value}`;
      dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
      dialog.addEventListener('close',()=>dialog.remove(),{once:true});
      body.append(form);dialog.append(header,body);root.append(dialog);
-     loadProfile();dialog.showModal();
+     loadProfile();showPropertyFinancingModal(dialog);
     }
     addFinancingAction(objectPreparation,'das Objekt','objects');
     function recordRemoveButton(name,callback){
@@ -12893,6 +12920,7 @@ ${form.elements.fromName.value}`;
       .meter-history{border:0;border-radius:0;overflow:hidden;padding-bottom:0;min-width:0}
       .meter-reading-row{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.2fr) 36px;gap:8px;align-items:center;padding:5px 8px;min-width:0}
       .meter-reading-header{background:transparent;border-bottom:1px solid var(--nic-border);padding-block:9px;margin-bottom:4px;font-size:var(--nic-subtext-font-size,14px)}
+      .property-financing.import-assignment-dialog{overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
       .property-financing .meter-form p{margin:0}
       .property-financing-debt{display:grid;gap:14px;min-width:0}
       .property-financing-debt[hidden]{display:none}
