@@ -21,7 +21,7 @@ async function fixture(browser,options={},settings=null){
    units:[{id:'u1',objectId:'one',name:'Wohnung 1',area:'60',financingProfile:{startYear:2026,status:'financed',principalCents:12500000,monthlyRateCents:15000,monthlyInterestCents:10000,annualDepreciationCents:30000}},
     {id:'u2',objectId:'two',name:'Wohnung 2',area:'70'}],
    leases:[{id:'l1',unitId:'u1',tenantId:'0',start:'2024-01-01',end:'2024-12-31',
-    periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'100',heatingCosts:'10'}]},
+    periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'100',heatingCosts:''}]},
     {id:'l2',unitId:'u1',tenantId:'0',start:'2025-01-01',end:'2025-12-31',
      periods:[{validFrom:'2025-01-01',coldRent:'1000',operatingCosts:'100',heatingCosts:'10'}]},
     {id:'l3',unitId:'u2',tenantId:'0',start:'2025-01-01',end:'2025-12-31',
@@ -85,6 +85,10 @@ async function fixture(browser,options={},settings=null){
   await stats.getByText('Musterweg · Wohnung 1',{exact:true}).click();
   assert.equal(await stats.locator('details[open]').count(),1);
   const openRow=stats.locator('details[open]');
+  const detailValue=label=>openRow.locator('.portfolio-detail-list > div').filter({has:page.getByText(label,{exact:true})}).locator('dd');
+  assert.equal(await detailValue('Heizkostenvorauszahlungen').innerText(),'n.a.');
+  assert.match(await detailValue('Einnahmen gesamt').innerText(),/^600,00\s*€$/);
+  assert.doesNotMatch(await stats.innerText(),/Einnahmen unvollständig/);
   assert.deepEqual(await openRow.getByRole('heading',{level:3}).allTextContents(),['Vermietung','Abrechnung','Finanzierung','Ergebnis']);
   assert.equal(await openRow.locator('details').count(),0,'groups are not nested accordions');
   assert.equal(await openRow.locator('.portfolio-detail-highlight dt').innerText(),'Überschuss nach Finanzierung');

@@ -990,7 +990,8 @@ Mit freundlichen Grüßen
      const coverage=row?.coverage?.[key];
      if(coverage&&coverage.known>0&&coverage.known<coverage.total)return 'Teilbetrag · '+coverage.known+' von '+coverage.total;
      if((key==='costs'||key==='expenses'||key==='operatingExpenses')&&row?.partialCosts)return 'Teilbetrag · Kosten unvollständig';
-     if(key==='income'&&row?.partialIncome)return 'Teilbetrag · Einnahmen unvollständig';
+     // A missing component is already shown as n.a. in the detail view.
+     if(key==='income'&&row?.partialIncome)return '';
      return coverage&&coverage.known<coverage.total&&Number.isFinite(row?.[key])?'Teilbetrag':'';
     }
     function setPortfolioOptions(field,options,preferred){
