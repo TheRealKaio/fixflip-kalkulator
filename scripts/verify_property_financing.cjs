@@ -180,7 +180,16 @@ const database=new Map([[1,initial(true)],[2,initial()]]);
   assert.deepEqual(await demoMetrics.locator('[data-metric="operatingExpenses"] span').allTextContents(),['Laufende Betriebskosten']);
   assert.match(await metric('rate').innerText(),/8\.640,00/);
   assert.match(await metric('rentPerSqm').innerText(),/10,86/);
-  assert.match(await demoMetrics.locator('[data-metric="rentPerSqm"]').innerText(),/Ø monatliche Kaltmiete je m²/);
+  assert.match(await demoMetrics.locator('[data-metric="rentPerSqm"]').innerText(),/Ø monatliche Kaltmiete je\u00a0m²/);
+  const sqmLabel=demoMetrics.locator('[data-metric="rentPerSqm"] span').first();
+  assert.deepEqual(await sqmLabel.evaluate(node=>[node.closest('[lang]').lang,getComputedStyle(node).hyphens]),['de','auto']);
+  await demo.setViewportSize({width:320,height:680});
+  assert.equal(await sqmLabel.evaluate(node=>{
+   const tail=document.createRange(),text=node.firstChild,start=text.length-5;
+   tail.setStart(text,start);tail.setEnd(text,text.length);
+   return tail.getClientRects().length;
+  }),1,'je m² wraps as a single unit on a narrow phone');
+  await demo.setViewportSize({width:390,height:844});
   assert.doesNotMatch(await demoMetrics.innerText(),/\(Soll|\(Ø\)/);
   const vacancy=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})
    .format(100*92/(2*(365+(new Date(Number(years.previous),1,29).getMonth()===1?1:0))));

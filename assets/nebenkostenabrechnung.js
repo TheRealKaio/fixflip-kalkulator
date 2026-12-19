@@ -881,7 +881,7 @@ Mit freundlichen Grüßen
     portfolioButton.setAttribute('aria-controls','statistik');
     tabs.append(portfolioButton);
     const portfolioPage=document.createElement('section');
-    portfolioPage.id='statistik';portfolioPage.className='page';
+    portfolioPage.id='statistik';portfolioPage.className='page';portfolioPage.lang='de';
     portfolioPage.setAttribute('aria-labelledby','portfolioTitle');
     portfolioPage.innerHTML=`
       <div class="page-head"><div><h2 id="portfolioTitle">Wirtschaftlichkeitsstatistik</h2>
@@ -950,18 +950,18 @@ Mit freundlichen Grüßen
      ['coldRent','Kaltmieteinnahmen'],
      ['operatingExpenses','Laufende Betriebskosten'],
      ['rate','Kreditraten','Zinsen und Tilgung'],
-     ['rentPerSqm','Ø monatliche Kaltmiete je m²'],
+     ['rentPerSqm','Ø monatliche Kaltmiete je\u00a0m²'],
      ['vacancyPercent','Leerstandsquote','Laut erfassten Mietverhältnissen']
     ]:[
      ['income','Einnahmen gesamt'],['expenses','Ausgaben gesamt (ohne Finanzierung)'],
      ['coldRent','Kaltmieteinnahmen'],['rate','Finanzierungsraten'],
-     ['afterFinancing','Überschuss nach Finanzierung'],['rentPerSqm','Ø monatliche Kaltmiete je m²']
+     ['afterFinancing','Überschuss nach Finanzierung'],['rentPerSqm','Ø monatliche Kaltmiete je\u00a0m²']
     ];
     const portfolioDetailGroups=[
      ['Vermietung',[
       ['area','Wohnfläche'],['occupancy','Vermietungsstatus'],['coldRent','Kaltmieteinnahmen'],
       ['operatingAdvance','Betriebskostenvorauszahlungen'],['heatingAdvance','Heizkostenvorauszahlungen'],
-      ['rentPerSqm','Ø monatliche Kaltmiete je m²'],['income','Einnahmen gesamt']
+      ['rentPerSqm','Ø monatliche Kaltmiete je\u00a0m²'],['income','Einnahmen gesamt']
      ]],
      ['Abrechnung',[
       ['allocatable','Umlagebare Kosten'],['nonAllocatable','Nicht umlagebare Kosten'],['expenses','Ausgaben gesamt']
@@ -13702,10 +13702,13 @@ ${form.elements.fromName.value}`;
       #statistik .portfolio-filters :is(.field,select){min-width:0;width:100%}
       #statistik .portfolio-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;margin-block:12px}
       #statistik .portfolio-metrics .metric b{font-variant-numeric:tabular-nums}
+      #statistik :is(.portfolio-metrics .metric span,.portfolio-detail-list dt,.portfolio-detail-heading,.portfolio-record > summary,.portfolio-status){
+        -webkit-hyphens:auto;hyphens:auto;word-break:normal;overflow-wrap:break-word
+      }
       :host([data-financing-demo]) #statistik .portfolio-metrics .metric[data-metric="afterFinancing"]{background:var(--nic-settlement-surface)}
 
       #statistik .portfolio-record{border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);padding:0 12px;margin-block:8px}
-      #statistik .portfolio-record > summary{cursor:pointer;min-height:44px;padding-block:10px;font-weight:700;overflow-wrap:anywhere}
+      #statistik .portfolio-record > summary{cursor:pointer;min-height:44px;padding-block:10px;font-weight:700}
       #statistik .portfolio-detail-group{margin-block:12px 16px;min-width:0}
       #statistik .portfolio-detail-heading{margin:0 0 4px;font-size:var(--nic-subtext-font-size,14px);line-height:1.35;font-weight:700}
       #statistik .portfolio-detail-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:6px 16px;margin:0}
