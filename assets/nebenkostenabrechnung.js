@@ -912,7 +912,7 @@ Mit freundlichen Grüßen
     const propertyViewControls=[];
     function propertyDestination(){return settlementAccess('objects')==='all'?'objekte':settlementAccess('units')==='all'?'einheiten':'objekte';}
     function syncPropertyNavigation(id){
-     const inside=id==='objekte'||id==='einheiten';propertyTab.classList.toggle('active',inside);
+     const inside=id==='objekte'||id==='einheiten';propertyTab.classList.toggle('active',inside);unitTab.classList.remove('active');
      for(const [button,target] of propertyViewControls){button.setAttribute('aria-pressed',String(target===id));button.hidden=settlementAccess(settlementPageRule[target])==='hidden';button.disabled=settlementAccess(settlementPageRule[target])!=='all';}
     }
     const pageMenu = createSectionMenu(
@@ -926,6 +926,7 @@ Mit freundlichen Grüßen
     pageMenu.setActive(pageButtons.find(button => button.classList.contains('active')).dataset.page);
     for (const button of pageButtons) {
      renderSettlementMenuLabel(button, button.dataset.page, button.textContent, settlementPageIcons);
+     if(button===propertyTab)button.setAttribute('aria-label','Immobilien');
      const shortLabel = {abrechnung:'Abrechnung',abrechnungen:'Prüfen'}[button.dataset.page];
      if(shortLabel){
       const label=button.querySelector('.settlement-menu-label');
@@ -939,7 +940,7 @@ Mit freundlichen Grüßen
        const url=new URL(location.href);url.searchParams.delete('info');
        history.replaceState(history.state,'',url);hideGuide(false);
       }
-      const openingUnits = id === 'einheiten' && !button.classList.contains('active');
+      const openingUnits = id === 'einheiten' && !unitPage.classList.contains('active');
       if(id!=='abrechnung' && root.getElementById('abrechnung').classList.contains('active') && activeWizardStep===3 && !savePaymentEditors())return;
       for (const tab of pageButtons) tab.classList.toggle('active', tab === button);
       if(id==='statistik')portfolioButton.setAttribute('aria-current','page');
@@ -6610,10 +6611,7 @@ ${form.elements.fromName.value}`;
     objectUnitLink.addEventListener('click',event=>{
      event.preventDefault();
      if(!editingObjectId||!permitSettlement('units')||!canReplaceUnit())return;
-     unitObjectSelect.value=editingObjectId;unitPageInitialized=true;
-     editUnit();renderUnits();
-     pageButtons.find(button=>button.dataset.page==='einheiten').click();
-     revealMasterEditor('unitEntryCard','unitName');
+     beginPropertyUnit(editingObjectId);
     });
     function objectEditorDirty(){return objectEditorBaseline!==null&&JSON.stringify(propertySnapshot())!==objectEditorBaseline;}
     function requestObjectEdit(object){
