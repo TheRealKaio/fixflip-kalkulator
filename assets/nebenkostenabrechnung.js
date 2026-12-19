@@ -117,12 +117,13 @@
       })().finally(()=>{writing=null;notify();});
       notify();return writing;
     }
-    return {owner,load,flush,get empty(){return revision===0&&Object.keys(values).length===0&&!dirty&&!writing;},getItem:key=>{if(closed)throw Error('Benutzerkonto gewechselt.');return values[key]??null;},setItem(key,value){
+    function setItems(entries){
       if(closed)throw Error('Benutzerkonto gewechselt.');
-      if(values[key]===String(value))return;
-      values[key]=String(value);dirty=true;notify();
-      if(!failed)flush().catch(()=>{});
-    },get unsaved(){return dirty||Boolean(writing);},close(){closed=true;values=Object.create(null);},get failed(){return failed;}};
+      let changed=false;
+      for(const [key,value] of Object.entries(entries)){if(values[key]===String(value))continue;values[key]=String(value);changed=true;}
+      if(!changed)return;dirty=true;notify();if(!failed)flush().catch(()=>{});
+    }
+    return {owner,load,flush,get empty(){return revision===0&&Object.keys(values).length===0&&!dirty&&!writing;},getItem:key=>{if(closed)throw Error('Benutzerkonto gewechselt.');return values[key]??null;},setItems,setItem(key,value){setItems({[key]:value});},get unsaved(){return dirty||Boolean(writing);},close(){closed=true;values=Object.create(null);},get failed(){return failed;}};
   }
   // A transaction adapter for the existing IndexedDB call sites. Binary data stays
   // separate from the revisioned text state and is never read from guest storage.
@@ -274,7 +275,15 @@
   }
   const settlementStorage={
     getItem(key){if(demoSettlementData)return demoSettlementData.get(key)??null;if(privateSettlementStore)return privateSettlementStore.getItem(key);if(window.NICAccess?.user?.id)throw Error('Persönlicher Speicher noch nicht verfügbar.');return localStorage.getItem(key);},
-    setItem(key,value){if(demoSettlementData){demoSettlementData.set(key,value);return;}if(privateSettlementStore)return privateSettlementStore.setItem(key,value);if(window.NICAccess?.user?.id)throw Error('Persönlicher Speicher noch nicht verfügbar.');return localStorage.setItem(key,value);}
+    setItem(key,value){if(demoSettlementData){demoSettlementData.set(key,value);return;}if(privateSettlementStore)return privateSettlementStore.setItem(key,value);if(window.NICAccess?.user?.id)throw Error('Persönlicher Speicher noch nicht verfügbar.');return localStorage.setItem(key,value);},
+    setItems(entries){
+      if(demoSettlementData){for(const [k,v] of Object.entries(entries))demoSettlementData.set(k,v);return;}
+      if(privateSettlementStore)return privateSettlementStore.setItems(entries);
+      if(window.NICAccess?.user?.id)throw Error('Persönlicher Speicher noch nicht verfügbar.');
+      const before=Object.fromEntries(Object.keys(entries).map(k=>[k,localStorage.getItem(k)]));
+      try{for(const [k,v] of Object.entries(entries))localStorage.setItem(k,v);}
+      catch(error){for(const [k,v] of Object.entries(before)){if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);}throw error;}
+    }
   };
   async function confirmSettlementStorage(store,owner,currentStore,currentOwner){
     if(!store)return;
@@ -8131,15 +8140,16 @@ ${form.elements.fromName.value}`;
      renderUnits();renderBillingContacts();return true;
     }
     let settlementPayments = {};
-    function saveDraft(status, message, resetBilling = false) {
+    function saveDraft(status, message, resetBilling = false, extraValues=null) {
      try {
       if(modelBlocked){status.textContent='Altdatenkonflikt: Speicherung gesperrt. Bitte Daten prüfen.';return false;}
-      settlementStorage.setItem(storageKey, JSON.stringify({
+      const serialized=JSON.stringify({
        modelVersion:2, taxDraftUnit:resetBilling?'':taxDraftUnit, confirmedVacancy:resetBilling?'':confirmedVacancy, ocrImportAudit:resetBilling?null:ocrImportAudit, objects:savedObjects, leases:savedLeases, settlementPayments, manualTemplatePrepared: !resetBilling && manualTemplatePrepared,
        fields: Object.fromEntries(draftFields.filter(field=>!field.id.startsWith('objectPositionKey') && (!resetBilling || !field.closest('#abrechnung'))).map(field => [field.id, field.value])),
        references: resetBilling ? {} : Object.fromEntries(Object.entries(balanceFields).map(([key, fields]) => [key, fields.map(field => field.input.value)])),
        contacts, units: savedUnits, rows: resetBilling ? [] : reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{taxSource:row.dataset.taxSource||'',scope:row.dataset.allocationScope||'',basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),externalTarget:row.dataset.externalTarget||'',directImported:row.dataset.directImported==='true',ocrOriginal:row.dataset.ocrOriginal||'',ocrInitial:row.dataset.ocrInitial||'',ocrValues:JSON.parse(row.dataset.ocrValues||'null'),note:row.querySelector('.review-note').value.trim(),autoFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.autoValue!==undefined),manualFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.manualValue),calculated:row.querySelector('.review-result').dataset.calculated==='true'}])
-      }));
+      });
+      if(extraValues)settlementStorage.setItems({[storageKey]:serialized,...extraValues});else settlementStorage.setItem(storageKey,serialized);
       status.textContent = privateSettlementStore?(message?'Änderung übernommen – Serverbestätigung beachten.':''):message;
       return true;
      } catch { status.textContent = 'Die Angaben konnten nicht gespeichert werden.'; return false; }
@@ -8609,8 +8619,12 @@ ${form.elements.fromName.value}`;
      return incoming;
     }
     // End financing workbook v1.
-    // Additional readable master sheets. Stable IDs preserve one-to-many meter relationships.
-    function extendedMasterTabs(objects,units,people,catalog){
+    // Master detail sheets and their importer share the same column definitions.
+    function masterContactTab(people){
+     return {name:'Kontakte',headers:['Kontaktkennung','Kontaktrolle','Vorname','Name','Telefon','E-Mail','Straße und Hausnummer','Postleitzahl','Ort','Kontoinhaber/in','Kreditinstitut','IBAN','BIC','Firma','Steuer-Nr.','Steuer-ID','HRA','HRB','Mietkaution'],
+      rows:people.flatMap((c,i)=>c?.[0]?[[String(i),...Array.from({length:12},(_,n)=>c[n]),...['name','taxNumber','taxId','hra','hrb'].map(k=>c[companyIndex]?.[k]),exportNumber(c[contactFields.length]?.deposit)]]:[])};
+    }
+    function extendedMasterTabs(objects,units,people,catalog,leases=[]){
      const tab=(name,headers,rows)=>({name,headers,rows});
      const scoped=[...objects.map(o=>['Objekt',o]),...units.map(u=>['Einheit',u])];
      const key=(scope,r)=>[scope,r.id,r.fields?.propertyName??r.name];
@@ -8620,19 +8634,218 @@ ${form.elements.fromName.value}`;
        objects.map(o=>{const f=o.fields;return [o.id,f.propertyName,f.propertyStreet,f.propertyPostal,f.propertyCity,f.propertyUnits,f.propertyArea,f.propertyOwnershipShare,f.propertyBuildYear,f.objectLandlord,f.objectManager];})),
       tab('Einheiten',['Einheitenkennung','Objektkennung','Bezeichnung','Etage','Wohnfläche','Objektfläche','Eigentumsanteil','Zimmer','Gartenfläche','Einheitenart','Grundsteuer jährlich (€)','Balkon','Keller','Stellplatz'],
        units.map(u=>[u.id,u.objectId,u.name,u.floor,u.area,u.objectArea,u.share,u.rooms,u.gardenArea,u.type,u.annualPropertyTax,yn(u.balcony),yn(u.cellar),yn(u.parking)])),
-      tab('Heizung und Warmwasser',['Ebene','Kennung','Bezeichnung','Heizungsart-ID','Versorgung','Warmwasser-ID','Kurznotiz','Technik (historisch)'],
-       scoped.filter(([,r])=>r.heatingMaster).map(([scope,r])=>{const h=r.heatingMaster;return [...key(scope,r),h.energy,h.supply,h.water,h.note,h.technology];})),
+      tab('Heizung und Warmwasser',['Ebene','Kennung','Bezeichnung','Heizungsart-ID','Versorgung','Warmwasser-ID','Kurznotiz','Technik (historisch)','Warmwassertechnik (historisch)'],
+       scoped.filter(([,r])=>r.heatingMaster).map(([scope,r])=>{const h=r.heatingMaster;return [...key(scope,r),h.energy,h.supply,h.water,h.note,h.technology,h.waterDetail];})),
       tab('Zähler',['Ebene','Kennung','Bezeichnung','Zähler-ID','Zählerart-ID','Zählernummer','Raum','Maßeinheit','Einbaudatum','Einbaudatum abgeleitet','Eichdatum','Individuelle Bezeichnung','Aktiv','Kurznotiz','Heizkörper','Bewertungsfaktor','Bereits bewertet'],
        scoped.flatMap(([scope,r])=>(r.meters||[]).map(m=>[...key(scope,r),m.id,m.kind,m.number,m.location,m.unit,m.installed,yn(m.installedInferred),m.calibration,m.label,yn(m.active!==false),m.note,m.radiator,m.factor,yn(m.rated)]))),
-      tab('Zählerstände',['Ebene','Kennung','Bezeichnung','Zähler-ID','Ablesedatum','Zählerstand','Ableseart','Bemerkung'],
-       scoped.flatMap(([scope,r])=>(r.meters||[]).flatMap(m=>(m.readings||[]).map(v=>[...key(scope,r),m.id,v.date,v.value,v.method,v.note])))),
-      tab('Verteilerschlüssel',['Objektkennung','Objektbezeichnung','Position','Schlüssel','Grundlage'],
-       objects.flatMap(o=>[...new Set([...Object.keys(o.allocationMapping||{}),...Object.keys(o.allocationSources||{})])].map(k=>[o.id,o.fields.propertyName,k,o.allocationMapping?.[k],o.allocationSources?.[k]]))),
+      tab('Zählerstände',['Ebene','Kennung','Bezeichnung','Zähler-ID','Ablesedatum','Zählerstand','Ableseart','Bemerkung','Originaldatum (Kennung)'],
+       scoped.flatMap(([scope,r])=>(r.meters||[]).flatMap(m=>(m.readings||[]).map(v=>[...key(scope,r),m.id,v.date,v.value,v.method,v.note,v.date])))),
+      tab('Verteilerschlüssel',['Objektkennung','Objektbezeichnung','Position','Schlüssel','Grundlage','Zeitmethode'],
+       objects.flatMap(o=>[...new Set([...Object.keys(o.allocationMapping||{}),...Object.keys(o.allocationSources||{}),...Object.keys(o.timeMapping||{})])].map(k=>[o.id,o.fields.propertyName,k,o.allocationMapping?.[k],o.allocationSources?.[k],o.timeMapping?.[k]]))),
       tab('Einstellungen',['Bereich','Kennung','Bezeichnung','Maßeinheiten (JSON)','Aktiv','Quelle'],
        ['heating','water','meters'].flatMap(group=>catalog[group].map(v=>[group,v.id,v.label,JSON.stringify(v.units),yn(v.active),v.source]))),
-      tab('Kontaktnotizen',['Kontaktkennung','Notiz'],people.flatMap((c,i)=>c?.[0]?[[String(i),c[contactNoteIndex]]]:[]))
+      tab('Kontaktnotizen',['Kontaktkennung','Notiz'],people.flatMap((c,i)=>c?.[0]?[[String(i),c[contactNoteIndex]]]:[])),
+      tab('Mietverhältnisse',['Mietverhältnis-ID','Einheitenkennung','Kontaktkennung','Mietbeginn','Mietende'],leases.map(l=>[l.id,l.unitId,l.tenantId,l.start,l.end])),
+      tab('Mietkonditionen',['Mietverhältnis-ID','Gültig ab','Kaltmiete (€)','Betriebskosten (€)','Heizkostenvorauszahlung (€)','Originaldatum (Kennung)'],leases.flatMap(l=>(l.periods||[]).map(v=>[l.id,v.validFrom,v.coldRent,v.operatingCosts,v.heatingCosts,v.validFrom])))
      ];
     }
+    function masterWorkbookRecord(record){
+     const {heating,heatingPeriods,...master}=record;return master;
+    }
+    function masterImportGuide(){
+     return {name:'Importhinweise',headers:['Bearbeitung des ImmoCheck-Exports'],rows:[
+      ['Daten ist die bisherige Übersicht. Änderungen bitte in den einzelnen Fachblättern vornehmen.'],
+      ['Kennungen, Kopfzeilen und Originaldatum (Kennung) unverändert lassen. Bezeichnungen in Heizungs- und Zählerblättern dienen nur zur Orientierung.'],
+      ['Neue Objekte, Einheiten, Mietverhältnisse und Zähler bitte in ImmoCheck anlegen. Fehlende Excel-Zeilen löschen keine Datensätze.'],
+      ['Bestehende Zählerstände und Mietkonditionen können geändert werden. Datum JJJJ-MM-TT, Zahlen ohne Währungssymbol, Schalter Ja/Nein.'],
+      ['Maßeinheiten im Blatt Einstellungen als JSON-Liste belassen, z. B. ["m³","Liter"].'],
+      ['Fehlende Katalogeinträge werden ergänzt. Abweichende bestehende Einstellungen nur nach ausdrücklicher Auswahl übernehmen.'],
+      ['Das technische Blatt ImmoCheck-Stammdaten ist erforderlich und darf nicht verändert werden. Die eigentliche Heizkostenabrechnung ist ausgeschlossen.']
+     ]};
+    }
+    function mergeMasterCatalog(current,incoming,overwrite=false){
+     if(!validateHeatingCatalog(current)||!validateHeatingCatalog(incoming))throw Error('Ungültige Heizungs- oder Zählerarten.');
+     const merged=structuredClone(current);
+     for(const group of ['heating','water','meters'])for(const entry of incoming[group]){
+      const i=merged[group].findIndex(v=>v.id===entry.id);
+      if(i<0)merged[group].push(structuredClone(entry));
+      else if(overwrite)merged[group][i]=structuredClone(entry);
+     }
+     if(!validateHeatingCatalog(merged))throw Error('Die zusammengeführten Einstellungen sind ungültig.');
+     return merged;
+    }
+    const masterCell=v=>String(v??'');
+    function masterText(value,limit=800,required=false){
+     const v=masterCell(value);
+     if(v.length>limit||required&&!v.trim()||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(v))throw Error('Ungültige Textangabe.');
+     return v;
+    }
+    function masterChoice(value,choices,optional=false){
+     const v=masterCell(value).trim();if(!v&&optional)return '';
+     if(!choices.includes(v))throw Error('Unbekannter Auswahlwert: '+v);return v;
+    }
+    function masterFlag(value){
+     const v=masterCell(value).trim().toLowerCase();
+     if(['ja','true','1'].includes(v))return true;if(['nein','false','0'].includes(v))return false;
+     throw Error('Bitte Ja oder Nein angeben.');
+    }
+    function masterAmount(value,{optional=true,integer=false,localized=false,positive=false}={}){
+     const raw=masterCell(value).trim();if(!raw&&optional)return '';
+     const v=importNumber(raw,'xlsx');
+     if(!/^\d+(?:\.\d+)?$/.test(v)||!Number.isFinite(Number(v))||
+      integer&&!Number.isSafeInteger(Number(v))||positive&&Number(v)<=0)throw Error('Ungültige Zahl.');
+     const n=integer?String(Number(v)):v;return localized?n.replace('.',','):n;
+    }
+    function masterDate(value,optional=false){
+     if(!masterCell(value).trim()&&optional)return '';
+     const d=importDate(value);
+     if(!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(d)||!Number.isFinite(dateDay(d)))throw Error('Ungültiges Datum.');return d;
+    }
+    function validateMasterExtensions(objects,units){
+     for(const [scope,records] of [['Objekt',objects],['Einheit',units]]){
+      const ids=new Set();
+      for(const r of records){
+       const h=r.heatingMaster;
+       if(h!==undefined&&(!h||typeof h!=='object'||Array.isArray(h)||
+        Object.keys(h).some(k=>!['supply','energy','technology','water','note','waterDetail'].includes(k))||
+        ['supply','energy','technology','water','note'].some(k=>typeof h[k]!=='string'||h[k].length>200)||
+        h.waterDetail!==undefined&&(typeof h.waterDetail!=='string'||h.waterDetail.length>200)))throw Error('Ungültige Heizungs- und Warmwasserstammdaten.');
+       if(r.meters===undefined)continue;
+       if(!Array.isArray(r.meters))throw Error('Ungültige Zählerliste.');
+       const numbers=new Set();
+       for(const m of r.meters){
+        if(!m||typeof m.id!=='string'||!/^[a-zA-Z0-9-]{1,64}$/.test(m.id)||ids.has(m.id))throw Error('Ungültige oder doppelte Zähler-ID.');
+        ids.add(m.id);
+        const standard=heatingCatalogTemplates.meters.find(v=>v[0]===m.kind);
+        if(!standard&&m.kind!=='meter-other'&&!/^custom-[a-f0-9]{32}$/.test(m.kind||'')||scope==='Objekt'&&m.kind==='meter-allocator'||
+         standard&&!standard[2].includes(m.unit)||typeof m.active!=='boolean')throw Error('Ungültige Zählerart oder Maßeinheit.');
+        for(const k of ['number','location','label','unit'])if(typeof m[k]!=='string'||!m[k].trim()||m[k].length>800)throw Error('Zählernummer, Einbauort, Bezeichnung und Maßeinheit sind erforderlich.');
+        const number=m.number.trim().toLowerCase().replace(/\s+/g,' ');
+        if(numbers.has(number))throw Error('Doppelte Zählernummer.');numbers.add(number);
+        if(typeof m.installed!=='string'||masterDate(m.installed)!==m.installed||
+         m.calibration&&(masterDate(m.calibration)!==m.calibration||m.calibration<m.installed))throw Error('Ungültiges Einbau- oder Eichdatum.');
+        if(m.factor!==undefined&&m.factor!==''&&(typeof m.factor!=='string'||!Number.isFinite(Number(m.factor))||Number(m.factor)<=0)||
+         m.rated!==undefined&&typeof m.rated!=='boolean')throw Error('Ungültiger Bewertungsfaktor.');
+        for(const k of ['note','room','radiator'])if(m[k]!==undefined&&(typeof m[k]!=='string'||m[k].length>800))throw Error('Ungültige Zählerangabe.');
+        if(!Array.isArray(m.readings))throw Error('Ungültige Ablesehistorie.');
+        const dates=new Set();
+        for(const v of m.readings){
+         if(!v||typeof v.date!=='string'||masterDate(v.date)!==v.date||v.date<m.installed||dates.has(v.date)||
+          typeof v.value!=='string'||!v.value.trim()||!Number.isFinite(Number(v.value))||Number(v.value)<0||
+          !['Vor Ort','Fernablesung','Selbstablesung'].includes(v.method)||typeof v.note!=='string'||v.note.length>800)throw Error('Ungültige oder doppelte Ablesung.');
+         dates.add(v.date);
+        }
+       }
+      }
+     }
+    }
+    function importExtendedMasterTabs(incoming,sheets){
+     // Old recovery files have no detail sheets and keep their original import semantics.
+     if(!['Objekte','Einheiten','Zähler','Einstellungen','Mietverhältnisse'].some(n=>sheets.has(n)))return incoming;
+     const {objects,units,leases,contacts:people}=incoming;
+     if(![objects,units,leases,people].every(Array.isArray))throw Error('Ungültige Stammdaten.');
+     const catalog=incoming.heatingCatalog??standardHeatingCatalog();
+     if(!validateHeatingCatalog(catalog))throw Error('Ungültige Heizungs- oder Zählerarten.');
+     const key=(...v)=>JSON.stringify(v.map(masterCell));
+     const index=(items,keyOf)=>{const map=new Map();for(const item of items){const k=keyOf(item);if(map.has(k))throw Error('Doppelte Kennung im Wiederherstellungsblatt.');map.set(k,item);}return map;};
+     const lookup=(map,k)=>{if(!map.has(k))throw Error('Unbekannte oder veränderte Kennung.');return map.get(k);};
+     const obj=index(objects,o=>key(o.id)),unit=index(units,u=>key(u.id)),lease=index(leases,l=>key(l.id));
+     const scoped=index([...objects.map(o=>['Objekt',o]),...units.map(u=>['Einheit',u])],([scope,r])=>key(scope,r.id));
+     const meters=[],readings=[],periods=[];
+     for(const [scope,r] of scoped.values())for(const m of r.meters||[]){
+      meters.push([key(scope,r.id,m.id),m]);
+      for(const v of m.readings||[])readings.push([key(scope,r.id,m.id,v.date),v]);
+     }
+     for(const l of leases)for(const v of l.periods||[])periods.push([key(l.id,v.validFrom),v]);
+     const meterIndex=index(meters,v=>v[0]),readingIndex=index(readings,v=>v[0]),periodIndex=index(periods,v=>v[0]);
+     const catalogIndex=index(['heating','water','meters'].flatMap(g=>catalog[g].map(e=>[g,e])),([g,e])=>key(g,e.id));
+     const person=id=>{if(!/^(0|[1-9]\d*)$/.test(id)||!people[Number(id)]?.[0])throw Error('Unbekannte Kontaktkennung.');return people[Number(id)];};
+     const contactId=(v,role,optional=true)=>{const id=masterCell(v).trim();if(!id&&optional)return '';if(person(id)[0]!==role)throw Error('Kontaktrolle passt nicht zur Zuordnung.');return id;};
+     const required=v=>masterText(v,800,true),short=v=>masterText(v,200),amount=v=>masterAmount(v),decimal=v=>masterAmount(v,{localized:true});
+     const identity={objects:Object.fromEntries(objects.map(o=>[o.id,o.fields?.propertyName])),units:Object.fromEntries(units.map(u=>[u.id,u.name])),leases:Object.fromEntries(leases.map(l=>[l.id,l.start])),contacts:structuredClone(people)};
+     const keyFns={
+      Objekte:r=>key(r[0]),Einheiten:r=>key(r[0]),Kontakte:r=>key(r[0]),Kontaktnotizen:r=>key(r[0]),
+      'Heizung und Warmwasser':r=>key(r[0],r[1]),'Zähler':r=>key(r[0],r[1],r[3]),
+      'Zählerstände':(r,width)=>key(r[0],r[1],r[3],masterDate(width>8?r[8]:r[4])),
+      Verteilerschlüssel:r=>key(r[0],r[2]),Einstellungen:r=>key(r[0],r[1]),
+      Mietverhältnisse:r=>key(r[0]),Mietkonditionen:r=>key(r[0],masterDate(r[5]))
+     };
+     const oldWidths={'Heizung und Warmwasser':8,'Zählerstände':8,'Verteilerschlüssel':5};
+     for(const tab of [masterContactTab(people),...extendedMasterTabs(objects,units,people,catalog,leases)]){
+      const rows=sheets.get(tab.name);
+      // The first extended format used an older contact-column layout. Its contacts still restore from the snapshot.
+      if(!rows||tab.name==='Kontakte'&&!sheets.has('Mietverhältnisse'))continue;
+      const width=[tab.headers.length,oldWidths[tab.name]].filter(Boolean).find(n=>tab.headers.slice(0,n).every((h,i)=>rows[0]?.[i]===h)&&!rows[0].slice(n).some(Boolean));
+      if(!width)throw Error('Ungültige Kopfzeile im Blatt '+tab.name+'.');
+      const keyOf=r=>keyFns[tab.name](r,width),before=index(tab.rows,keyOf),seen=new Set();
+      for(const [n,raw] of rows.slice(1).entries()){
+       if(!raw.some(v=>masterCell(v).trim()))continue;
+       try{
+        if(raw.slice(width).some(v=>masterCell(v).trim()))throw Error('Zusätzliche Spalte.');
+        const row=Array.from({length:width},(_,i)=>masterCell(raw[i])),k=keyOf(row),old=lookup(before,k);
+        if(seen.has(k))throw Error('Doppelte Zeile.');seen.add(k);
+        const changed=i=>i<width&&row[i]!==masterCell(old[i]);
+        const set=(target,i,name,parse=masterText)=>{if(changed(i))target[name]=parse(row[i]);};
+        const locked=(...columns)=>{if(columns.some(changed))throw Error('Kennungen dürfen nicht verändert werden.');};
+        if(tab.name==='Objekte'){
+         const f=lookup(obj,k).fields;
+         set(f,1,'propertyName',required);set(f,2,'propertyStreet');set(f,3,'propertyPostal');set(f,4,'propertyCity');
+         set(f,5,'propertyUnits',v=>masterAmount(v,{integer:true,positive:true}));set(f,6,'propertyArea',decimal);set(f,7,'propertyOwnershipShare',decimal);
+         set(f,8,'propertyBuildYear',v=>{if(v&&!/^[1-9]\d{3}$/.test(v))throw Error('Baujahr muss vierstellig sein.');return v;});
+         set(f,9,'objectLandlord',v=>contactId(v,'Vermieter/in'));set(f,10,'objectManager',v=>contactId(v,'Verwalter/in'));
+        }else if(tab.name==='Einheiten'){
+         const u=lookup(unit,k);locked(1);
+         set(u,2,'name',required);set(u,3,'floor');set(u,4,'area',decimal);set(u,5,'objectArea',decimal);set(u,6,'share',decimal);
+         set(u,7,'rooms',amount);set(u,8,'gardenArea',amount);
+         set(u,9,'type',v=>masterChoice(v,['Wohnung','Garage','Tiefgarage','Stellplatz','Gewerbeeinheit','Sonstige Einheit']));
+         set(u,10,'annualPropertyTax',v=>{const f=formatAnnualPropertyTax(v);if(f===null)throw Error('Ungültige Grundsteuer.');return f;});
+         for(const [i,name] of [[11,'balcony'],[12,'cellar'],[13,'parking']])set(u,i,name,masterFlag);
+        }else if(tab.name==='Kontakte'){
+         const c=person(row[0]);locked(1);for(let i=2;i<=12;i++)set(c,i,i-1);
+         for(const [i,name] of ['name','taxNumber','taxId','hra','hrb'].map((v,n)=>[n+13,v]))if(changed(i)){c[companyIndex]??={};set(c[companyIndex],i,name);}
+         if(changed(18)){c[contactFields.length]??={};set(c[contactFields.length],18,'deposit',amount);}
+        }else if(tab.name==='Kontaktnotizen'){
+         set(person(row[0]),1,contactNoteIndex,short);
+        }else if(tab.name==='Mietverhältnisse'){
+         const l=lookup(lease,k);locked(1);set(l,2,'tenantId',v=>contactId(v,'Mieter/in',false));set(l,3,'start',v=>masterDate(v));set(l,4,'end',v=>masterDate(v,true));
+        }else if(tab.name==='Mietkonditionen'){
+         const v=lookup(periodIndex,k)[1];set(v,1,'validFrom',v=>masterDate(v));set(v,2,'coldRent',v=>masterAmount(v,{optional:false}));
+         set(v,3,'operatingCosts',v=>masterAmount(v,{optional:false}));set(v,4,'heatingCosts',amount);
+        }else if(tab.name==='Heizung und Warmwasser'){
+         const [scope,r]=lookup(scoped,k),h=r.heatingMaster;
+         set(h,3,'energy',v=>masterChoice(v,catalog.heating.map(e=>e.id),true));
+         set(h,4,'supply',v=>masterChoice(v,['central','floor','room','mixed','none','unknown',...(scope==='Einheit'?['inherit']:[])]));
+         set(h,5,'water',v=>masterChoice(v,[...catalog.water.map(e=>e.id),'decentral','unknown','none','mixed',...(scope==='Einheit'?['inherit']:[])]));
+         set(h,6,'note',short);set(h,7,'technology',short);set(h,8,'waterDetail',short);
+        }else if(tab.name==='Zähler'){
+         const m=lookup(meterIndex,k)[1];
+         set(m,4,'kind',v=>masterChoice(v,[...catalog.meters.map(e=>e.id),'meter-other']));set(m,5,'number',required);set(m,6,'location',required);set(m,7,'unit',required);
+         set(m,8,'installed',v=>masterDate(v));set(m,9,'installedInferred',masterFlag);if(changed(8)&&!changed(9))m.installedInferred=false;
+         set(m,10,'calibration',v=>masterDate(v,true));set(m,11,'label',required);set(m,12,'active',masterFlag);set(m,13,'note',short);
+         set(m,14,'radiator');set(m,15,'factor',v=>masterAmount(v,{positive:true}));set(m,16,'rated',v=>v===''?undefined:masterFlag(v));
+         if(m.kind==='meter-allocator'&&(changed(4)||changed(6)))m.room=m.location;
+        }else if(tab.name==='Zählerstände'){
+         const v=lookup(readingIndex,k)[1];
+         set(v,4,'date',v=>masterDate(v));set(v,5,'value',v=>masterAmount(v,{optional:false}));set(v,6,'method',v=>masterChoice(v,['Vor Ort','Fernablesung','Selbstablesung']));set(v,7,'note');
+        }else if(tab.name==='Verteilerschlüssel'){
+         const o=lookup(obj,key(row[0])),name=row[2];
+         if(['__proto__','constructor','prototype'].includes(name))throw Error('Ungültiger Positionsschlüssel.');
+         if(changed(3)){o.allocationMapping??={};o.allocationMapping[name]=masterChoice(row[3],allocationKeys);}
+         if(changed(4)){o.allocationSources??={};o.allocationSources[name]=masterChoice(row[4],['manual','ocr'],true);}
+         if(changed(5)){o.timeMapping??={};o.timeMapping[name]=masterChoice(row[5],['days','gtz','meter','review'],true);}
+        }else if(tab.name==='Einstellungen'){
+         const [,entry]=lookup(catalogIndex,k);locked(5);
+         set(entry,2,'label',v=>masterText(v,80,true));set(entry,3,'units',v=>{try{return JSON.parse(v);}catch{throw Error('Maßeinheiten müssen eine JSON-Liste sein.');}});set(entry,4,'active',masterFlag);
+        }
+       }catch(error){throw Error(tab.name+', Zeile '+(n+2)+': '+error.message);}
+      }
+     }
+     if(!validateHeatingCatalog(catalog))throw Error('Ungültige Heizungs-, Warmwasser- oder Zählerarten im Blatt Einstellungen.');
+     for(const l of leases)if(new Set((l.periods||[]).map(v=>v.validFrom)).size!==(l.periods||[]).length)throw Error('Doppelte Mietkondition.');
+     validateMasterExtensions(objects,units);
+     incoming.heatingCatalog=catalog;incoming.masterImportIdentity=identity;return incoming;
+    }
+    // End master workbook detail sheets.
     function exportMasterData() {
      const catalog=JSON.parse(settlementStorage.getItem(heatingCatalogKey)||'null')||standardHeatingCatalog();
      if(!validateHeatingCatalog(catalog))throw Error('Ungültige Heizungs- und Zählerarten.');
@@ -8658,23 +8871,17 @@ ${form.elements.fromName.value}`;
        });
       });
      });
-     const customers = contacts.flatMap((contact, index) => {
-      if (!contact?.[0]) return [];
-      const company = contact[companyIndex] ?? {};
-      return [[String(index), ...contact.slice(0, 12), company.name, company.taxNumber, company.taxId, company.hra, company.hrb,
-       exportNumber(contact[contactFields.length]?.deposit)]];
-     });
-     if (!rows.length && !customers.length) return false;
-     return buildWorkbook('ImmoCheck_Objekt_und_Kundendaten.xlsx', masterHeaders, masterGroups, rows, [], [{
-      name: 'Kontakte',
-      headers: ['Kontaktkennung', 'Kontaktrolle', 'Vorname', 'Name', 'Telefon', 'E-Mail', 'Straße und Hausnummer',
-       'Postleitzahl', 'Ort', 'Kontoinhaber/in', 'Kreditinstitut', 'IBAN', 'BIC', 'Firma', 'Steuer-Nr.', 'Steuer-ID', 'HRA', 'HRB', 'Mietkaution'],
-      rows: customers
-     },...extendedMasterTabs(savedObjects,savedUnits,contacts,catalog),financingWorkbookTab(savedObjects,savedUnits),financingProfileWorkbookTab(savedObjects,savedUnits),restoreTab('ImmoCheck-Stammdaten',{objects:savedObjects,units:savedUnits,leases:savedLeases,contacts,heatingCatalog:catalog})]);
+     const contactTab=masterContactTab(contacts);
+     if(!rows.length&&!contactTab.rows.length&&!settlementStorage.getItem(heatingCatalogKey))return false;
+     const objects=savedObjects.map(masterWorkbookRecord),units=savedUnits.map(masterWorkbookRecord);
+     const overviewGroups=masterGroups.map(([label,count,color],i)=>[i===0?'Übersicht – nicht bearbeiten':i===4?'Zähler siehe Fachblatt':label,count,color]);
+     return buildWorkbook('ImmoCheck_Objekt_und_Kundendaten.xlsx',masterHeaders,overviewGroups,rows,[],[contactTab,
+      ...extendedMasterTabs(objects,units,contacts,catalog,savedLeases),financingWorkbookTab(objects,units),financingProfileWorkbookTab(objects,units),
+      masterImportGuide(),restoreTab('ImmoCheck-Stammdaten',{objects,units,leases:savedLeases,contacts,heatingCatalog:catalog})]);
     }
     function billingMasterWithoutFinancing(record){
      if(!record)return record;
-     const {financing,financingProfile,...master}=record;
+     const {financing,financingProfile,heating,heatingPeriods,...master}=record;
      return master;
     }
     function exportSettlementData() {
@@ -9300,21 +9507,17 @@ ${form.elements.fromName.value}`;
     }
     function showMasterWorkbook(incoming,legacy=false,documents=[]){
      const {objects,units,leases,contacts:importedContacts}=incoming;
+     // Do not import heating-cost calculations from old recovery files.
+     for(const record of [...objects,...units]){delete record.heating;delete record.heatingPeriods;}
      const catalogBefore=settlementStorage.getItem(heatingCatalogKey);
      const currentCatalog=JSON.parse(catalogBefore||'null')||standardHeatingCatalog();
-     let mergedCatalog=currentCatalog;
-     if(incoming.heatingCatalog!==undefined){
-      if(!validateHeatingCatalog(incoming.heatingCatalog)||!validateHeatingCatalog(currentCatalog))throw Error('Ungültige Heizungs- oder Zählerarten.');
-      mergedCatalog=structuredClone(currentCatalog);
-      for(const group of ['heating','water','meters']){
-       for(const entry of incoming.heatingCatalog[group]){
-        const existing=mergedCatalog[group].find(v=>v.id===entry.id);
-        if(!existing)mergedCatalog[group].push(entry);
-       }
-      }
-      if(!validateHeatingCatalog(mergedCatalog))throw Error('Die zusammengeführten Einstellungen sind ungültig.');
-     }
+     const mergedCatalog=incoming.heatingCatalog===undefined?currentCatalog:mergeMasterCatalog(currentCatalog,incoming.heatingCatalog);
+     const replacedCatalog=incoming.heatingCatalog===undefined?currentCatalog:mergeMasterCatalog(currentCatalog,incoming.heatingCatalog,true);
      const catalogChanged=JSON.stringify(mergedCatalog)!==JSON.stringify(currentCatalog);
+     const catalogConflicts=JSON.stringify(replacedCatalog)!==JSON.stringify(mergedCatalog);
+     const catalogChoice=document.createElement('input');catalogChoice.type='checkbox';
+     catalogChoice.setAttribute('aria-label','Abweichende Heizungs-, Warmwasser- und Zählerarten übernehmen');
+     const importIdentity=incoming.masterImportIdentity;
      const financingScopes=[['objects',objects],['units',units]].filter(([,items])=>items.some(item=>Object.hasOwn(item,'financingProfile')||Object.keys(item.financing??{}).length)).map(([scope])=>scope);
      const financingStore=privateSettlementStore;
      const checkFinancingImportAccess=()=>{
@@ -9345,6 +9548,7 @@ ${form.elements.fromName.value}`;
      const snapshot=JSON.stringify(original);
      const changes=[];
      const labels={propertyName:'Objektbezeichnung',propertyStreet:'Straße',propertyPostal:'PLZ',propertyCity:'Ort',propertyUnits:'Anzahl Einheiten',propertyArea:'Wohnfläche gesamt',propertyOwnershipShare:'Miteigentumsanteile gesamt',propertyBuildYear:'Baujahr',objectLandlord:'Vermieter/in',objectManager:'Verwalter/in',name:'Bezeichnung',floor:'Etage',area:'Wohnfläche',objectArea:'Objektfläche',share:'Miteigentumsanteil',rooms:'Zimmer',gardenArea:'Gartenfläche',annualPropertyTax:'Grundsteuer',type:'Einheitenart',start:'Mietbeginn',end:'Mietende',tenantId:'Mieter/in',tenant:'Mieter/in',active:'Aktiv',periods:'Mietkonditionen',validFrom:'Gültig ab',coldRent:'Kaltmiete',operatingCosts:'Betriebskostenvorauszahlung',heatingCosts:'Heizkostenvorauszahlung',taxNumber:'Steuer-Nr.',taxId:'Steuer-ID',hra:'HRA',hrb:'HRB',deposit:'Kaution',allocationMapping:'Verteilerschlüssel',allocationSources:'Verteilungsgrundlagen'};
+     Object.assign(labels,{heatingMaster:'Heizung und Warmwasser',supply:'Heizungsversorgung',energy:'Heizungsart',water:'Warmwasser-Erzeugung',technology:'Heizungstechnik',waterDetail:'Warmwassertechnik',note:'Notiz',meters:'Zähler und Ablesehistorie',balcony:'Balkon',cellar:'Keller',parking:'Stellplatz',timeMapping:'Zeitliche Verteilung'});
      const nameFor=(path,kind)=>{
       if(kind==='Kontakt'){
        const n=Number(path[0]);
@@ -9362,8 +9566,8 @@ ${form.elements.fromName.value}`;
      function compareFields(current,incoming,path,kind,record){
       if(equal(current,incoming))return;
       // Select whole years so partial conflict choices cannot create an invalid rate/status combination.
-      if(path[0]==='financing'&&path.length===2||path[0]==='financingProfile'&&path.length===1){
-       changes.push({kind,record,path,label:path[0]==='financingProfile'?'Finanzierungsprofil':'Finanzierung / '+path[1],old:current,next:incoming,plan:plans.length-1});
+      if(path[0]==='financing'&&path.length===2||path[0]==='financingProfile'&&path.length===1||path[0]==='heatingMaster'&&path.length===1){
+       changes.push({kind,record,path,label:path[0]==='heatingMaster'?'Heizung und Warmwasser':path[0]==='financingProfile'?'Finanzierungsprofil':'Finanzierung / '+path[1],old:current,next:incoming,plan:plans.length-1});
        return;
       }
       const plain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
@@ -9374,10 +9578,11 @@ ${form.elements.fromName.value}`;
        }
       }else changes.push({kind,record,path,label:nameFor(path,kind),old:current,next:incoming,plan:plans.length-1});
      }
-     const indexes=importedContacts.map(contact=>{
+     const indexes=importedContacts.map((contact,sourceIndex)=>{
       if(!contact)return null;
+      const matches=(a,b)=>a&&b&&(equal(a,b)||a[0]===b[0]&&canonical(a[1])===canonical(b[1])&&canonical(a[2])===canonical(b[2])&&canonical(a[4])===canonical(b[4])&&canonical(a[companyIndex]?.name)===canonical(b[companyIndex]?.name));
       const candidates=contacts.flatMap((existing,index)=>existing&&!matchedContacts.has(index)&&
-       (equal(existing,contact)||existing[0]===contact[0]&&canonical(existing[1])===canonical(contact[1])&&canonical(existing[2])===canonical(contact[2])&&canonical(existing[4])===canonical(contact[4])&&canonical(existing[companyIndex]?.name)===canonical(contact[companyIndex]?.name))?[index]:[]);
+       (matches(existing,contact)||matches(existing,importIdentity?.contacts?.[sourceIndex]))?[index]:[]);
       if(candidates.length>1)throw Error('Kontakt „'+contactName(contact)+'“ ist nicht eindeutig. Bitte zuerst die Kontaktdaten prüfen.');
       if(!candidates.length){nextContacts.push(contact);return nextContacts.length-1;}
       const index=candidates[0];matchedContacts.add(index);
@@ -9388,10 +9593,10 @@ ${form.elements.fromName.value}`;
      if(documents.some(item=>typeof item.contactId!=='string'||!/^(0|[1-9]\d*)$/.test(item.contactId)||!importedContacts[Number(item.contactId)]||
       typeof item.name!=='string'||!/\.pdf$/i.test(item.name)||new TextEncoder().encode(item.name).length>255||/[\u0000-\u001f]/.test(item.name)||!Number.isFinite(Date.parse(item.createdAt))))throw Error('Ungültige Kundendokumente im ZIP.');
      const ref=value=>value===undefined||value===''?value:String(indexes[Number(value)]);
-     function merge(existing,records,naturalKey,kind,group){
+     function merge(existing,records,naturalKey,kind,group,originalKey=naturalKey){
       const result=existing.slice(),ids=new Map(),used=new Set();
       for(const record of records){
-       const candidates=existing.flatMap((item,index)=>item.id===record.id||naturalKey(item)===naturalKey(record)?[index]:[]);
+       const candidates=existing.flatMap((item,index)=>item.id===record.id||naturalKey(item)===naturalKey(record)||naturalKey(item)===originalKey(record)?[index]:[]);
        if(candidates.length>1)throw Error(kind+' „'+naturalKey(record)+'“ ist nicht eindeutig. Bitte Stammdaten prüfen.');
        if(!candidates.length){
         if(result.some(item=>item.id===record.id||naturalKey(item)===naturalKey(record)))throw Error('Doppelte '+kind+'-Angaben in der Datei.');
@@ -9416,11 +9621,11 @@ ${form.elements.fromName.value}`;
       for(const key of ['objectLandlord','objectManager'])if(Object.hasOwn(fields,key))fields[key]=ref(fields[key]);
       return {...object,fields};
      });
-     const objectPlan=merge(savedObjects,mappedObjects,o=>canonical(o.fields.propertyName),'Objekt',1);
+     const objectPlan=merge(savedObjects,mappedObjects,o=>canonical(o.fields.propertyName),'Objekt',1,o=>canonical(importIdentity?.objects?.[o.id]??o.fields.propertyName));
      const mappedUnits=units.map(unit=>({...unit,objectId:objectPlan.ids.get(unit.objectId),...(unit.tenant!==undefined&&unit.tenant!==''?{tenant:ref(unit.tenant)}:{})}));
-     const unitPlan=merge(savedUnits,mappedUnits,u=>JSON.stringify([u.objectId,canonical(u.name)]),'Einheit',2);
+     const unitPlan=merge(savedUnits,mappedUnits,u=>JSON.stringify([u.objectId,canonical(u.name)]),'Einheit',2,u=>JSON.stringify([u.objectId,canonical(importIdentity?.units?.[u.id]??u.name)]));
      const mappedLeases=leases.map(lease=>({...lease,unitId:unitPlan.ids.get(lease.unitId),tenantId:ref(lease.tenantId)}));
-     const leasePlan=merge(savedLeases,mappedLeases,l=>JSON.stringify([l.unitId,l.start]),'Mietverhältnis',3);
+     const leasePlan=merge(savedLeases,mappedLeases,l=>JSON.stringify([l.unitId,l.start]),'Mietverhältnis',3,l=>JSON.stringify([l.unitId,importIdentity?.leases?.[l.id]??l.start]));
      const base=[nextContacts,objectPlan.result,unitPlan.result,leasePlan.result];
      const added=base.reduce((sum,items,i)=>sum+items.length-original[i].length,0);
      const review=makeImportEl('section');review.style.cssText='display:grid;gap:12px;margin:16px 0;min-width:0;';
@@ -9451,7 +9656,9 @@ ${form.elements.fromName.value}`;
       try{
        if(modelBlocked||!permitSettlement('import'))throw Error('Der Stammdatenimport ist gesperrt.');
        checkFinancingImportAccess();
-       if(catalogChanged&&(heatingDirty||heatingSaving||settlementStorage.getItem(heatingCatalogKey)!==catalogBefore))throw Error('Einstellungen wurden inzwischen geändert. Bitte speichern und erneut importieren.');
+       const nextCatalog=catalogConflicts&&catalogChoice.checked?replacedCatalog:mergedCatalog;
+       const writeCatalog=JSON.stringify(nextCatalog)!==JSON.stringify(currentCatalog);
+       if(writeCatalog&&(heatingDirty||heatingSaving||settlementStorage.getItem(heatingCatalogKey)!==catalogBefore))throw Error('Einstellungen wurden inzwischen geändert. Bitte speichern und erneut importieren.');
        if(JSON.stringify([contacts,savedObjects,savedUnits,savedLeases])!==snapshot)throw Error('Stammdaten wurden inzwischen geändert. Bitte Importdatei erneut öffnen.');
        const next=structuredClone(base);
        for(const i of selected){
@@ -9459,7 +9666,7 @@ ${form.elements.fromName.value}`;
         for(const key of c.path.slice(0,-1)){if(target[key]==null)target[key]={};target=target[key];}
         target[c.path.at(-1)]=structuredClone(c.next);
        }
-       if(!added&&!selected.size&&!documents.length&&!catalogChanged){status.textContent='Keine Änderungen ausgewählt.';return;}
+       if(!added&&!selected.size&&!documents.length&&!writeCatalog){status.textContent='Keine Änderungen ausgewählt.';return;}
        const documentStore=privateSettlementStore;
        if(documents.length&&!documentStore)throw Error('Bitte für den Import der Kundenstamm-PDFs anmelden.');
        [contacts,savedObjects,savedUnits,savedLeases]=next;
@@ -9468,10 +9675,16 @@ ${form.elements.fromName.value}`;
         if(error)throw Error(error);
         if(new Set(savedObjects.map(o=>canonical(o.fields.propertyName))).size!==savedObjects.length)throw Error('Objektbezeichnung ist nach der Auswahl nicht eindeutig.');
         if(new Set(savedUnits.map(u=>JSON.stringify([u.objectId,canonical(u.name)]))).size!==savedUnits.length)throw Error('Einheitenbezeichnung ist nach der Auswahl nicht eindeutig.');
-        if(catalogChanged)settlementStorage.setItem(heatingCatalogKey,JSON.stringify(mergedCatalog));
-        if(!saveDraft(status,'Stammdaten übernommen.'))throw Error(status.textContent);
-       }catch(error){[contacts,savedObjects,savedUnits,savedLeases]=original;if(catalogChanged)settlementStorage.setItem(heatingCatalogKey,JSON.stringify(currentCatalog));throw error;}
-       if(catalogChanged){heatingCatalog=mergedCatalog;heatingDirty=false;renderHeatingRows();}
+        validateMasterExtensions(savedObjects,savedUnits);
+        for(const [group,scope,heatingFeature,meterFeature] of [[1,'objects','objectHeating','objectMeters'],[2,'units','unitHeating','unitMeters']]){
+         for(const [key,feature] of [['heatingMaster',heatingFeature],['meters',meterFeature]]){
+          const extract=items=>JSON.stringify(items.filter(r=>Object.hasOwn(r,key)).map(r=>[r.id,r[key]]));
+          if(extract(next[group])!==extract(original[group])&&(!permitSettlement(scope,false)||!permitSettlement(feature,false)))throw Error('Der Import der Heizungs- oder Zählerstammdaten ist gesperrt.');
+         }
+        }
+        if(!saveDraft(status,'Stammdaten übernommen.',false,writeCatalog?{[heatingCatalogKey]:JSON.stringify(nextCatalog)}:null))throw Error(status.textContent);
+       }catch(error){[contacts,savedObjects,savedUnits,savedLeases]=original;throw error;}
+       if(writeCatalog){heatingCatalog=nextCatalog;heatingDirty=false;heatingLoadError=false;heatingStatus.textContent='Stammdaten übernommen.';renderHeatingRows();}
        updateContacts();renderContacts();renderUnits();
        if(documents.length){
         await documentStore.flush();
@@ -9508,7 +9721,9 @@ ${form.elements.fromName.value}`;
      });
      apply.classList.add('settlement-highlight');
      review.append(summary);
-     if(catalogChanged)review.append(makeImportEl('p','Fehlende Heizungs-, Warmwasser- und Zählerarten werden ergänzt. Bestehende Einstellungen bleiben unverändert.'));
+     if(catalogChanged)review.append(makeImportEl('p','Fehlende Heizungs-, Warmwasser- und Zählerarten werden ergänzt.'));
+     if(catalogConflicts){const label=makeImportEl('label');label.style.cssText='display:flex;align-items:center;gap:12px;';
+      label.append(catalogChoice,document.createTextNode('Abweichende vorhandene Heizungs-, Warmwasser- und Zählerarten aus der Datei übernehmen (Bezeichnung, Maßeinheit, Aktivierung).'));review.append(label);}
      if(changes.length){
       review.append(makeImportEl('p','Nur markierte Felder werden überschrieben. Nicht markierte Werte bleiben unverändert.'),allLabel);
       changes.forEach((c,i)=>{
@@ -9804,7 +10019,7 @@ ${form.elements.fromName.value}`;
       if(generation!==tableImportGeneration)return;
       if(packet&&!sheets.has(packet.kind==='master'?'ImmoCheck-Stammdaten':'ImmoCheck-Abrechnungen'))throw Error('ZIP-Paket und Excel-Datei passen nicht zusammen.');
       if(sheets?.has('ImmoCheck-Stammdaten')&&packet?.kind!=='archive'){
-       showMasterWorkbook(importFinancingProfileTab(importFinancingTab(readRestoreTab(sheets.get('ImmoCheck-Stammdaten'),'ImmoCheck-Stammdaten'),sheets.get('Finanzierung')),sheets.get('Finanzierungsprofil')),false,packet?.documents);
+       showMasterWorkbook(importFinancingProfileTab(importFinancingTab(importExtendedMasterTabs(readRestoreTab(sheets.get('ImmoCheck-Stammdaten'),'ImmoCheck-Stammdaten'),sheets),sheets.get('Finanzierung')),sheets.get('Finanzierungsprofil')),false,packet?.documents);
        return;
       }
       if(sheets?.has('ImmoCheck-Abrechnungen')){
@@ -9812,6 +10027,7 @@ ${form.elements.fromName.value}`;
        showSettlementWorkbook(sheets.get('ImmoCheck-Abrechnungen'),file.name,packet?.documents);
        return;
       }
+      if(sheets?.has('Objekte')||sheets?.has('Einheiten')||sheets?.has('Zähler')||sheets?.has('Einstellungen'))throw Error('Das technische Wiederherstellungsblatt ImmoCheck-Stammdaten fehlt. Bitte vollständigen Export verwenden.');
       if(sheets?.has('Kontakte')){
        showMasterWorkbook(importFinancingProfileTab(importFinancingTab(readLegacyMasterWorkbook(sheets),sheets.get('Finanzierung')),sheets.get('Finanzierungsprofil')),true);
        return;
