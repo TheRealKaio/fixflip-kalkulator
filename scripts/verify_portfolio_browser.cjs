@@ -68,7 +68,7 @@ async function fixture(browser,options={},settings=null){
   await page.locator('#portfolioYear').selectOption('2024');
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/6\.000,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/1\.800,00/);
-  assert.match(await stats.locator('.portfolio-metrics').textContent(),/Offen/);
+  assert.match(await stats.locator('.portfolio-metrics').textContent(),/n\.a\./);
   assert.match(await stats.textContent(),/keine bestätigten Zahlungseingänge/);
   await page.locator('#portfolioPeriod').selectOption('month');
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/500,00/);

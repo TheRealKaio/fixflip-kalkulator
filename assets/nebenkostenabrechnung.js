@@ -979,8 +979,8 @@ Mit freundlichen Grüßen
      if(key==='occupancy')return ({
       'Ganzjährig vermietet':'Ganzjährig','Zeitweise vermietet':'Teilweise',
       'Gemischter Vermietungsstatus':'Teilweise','Leerstand':'Leerstand'
-     })[value]||'Offen';
-     if(!Number.isFinite(value))return 'Offen';
+     })[value]||'n.a.';
+     if(!Number.isFinite(value))return 'n.a.';
      if(key==='area')return portfolioNumber.format(value)+' m²';
      if(key==='vacancyPercent')return portfolioNumber.format(value)+' %';
      if(key==='rentPerSqm')return portfolioCurrency.format(value/100)+'/m²';
