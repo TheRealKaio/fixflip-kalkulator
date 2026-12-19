@@ -220,6 +220,41 @@ const database=new Map([[1,initial(true)],[2,initial()]]);
   const metricsFit=await demoMetrics.evaluate(grid=>grid.scrollWidth<=grid.clientWidth);
   assert(metricsFit,'six cards must fit iPhone portrait');
   await demoStats.locator('#portfolioObject').selectOption('');
+  const touch=await demo.context().newCDPSession(demo);
+  async function swipe(x,from,to){
+   await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y:from}]});
+   for(let i=1;i<=8;i++){
+    await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:from+(to-from)*i/8}]});
+   }
+   await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  }
+  await demo.setViewportSize({width:390,height:540});
+  for(const [section,label,heading] of [['Objekte','das Objekt','Objekt'],['Einheiten','die Einheit','Einheit']]){
+   await demo.getByRole('button',{name:section,exact:true}).click();
+   const trigger=demo.getByRole('button',{name:'Finanzierung für '+label,exact:true});
+   const before=await trigger.evaluate(el=>{
+    window.scrollTo(0,90);
+    const y=window.scrollY;
+    el.click();return y;
+   });
+   assert(before>0,'fixture must start on a scrolled page');
+   const modal=demo.getByRole('dialog',{name:'Finanzierung',exact:true});
+   await modal.waitFor();
+   assert.match(await modal.locator('header p').innerText(),new RegExp('^'+heading));
+   await modal.getByLabel('Finanzierungsstatus',{exact:true}).selectOption('financed');
+   await modal.evaluate(el=>el.scrollTop=0);
+   assert.equal(await demo.evaluate(()=>getComputedStyle(document.body).position),'fixed');
+   await swipe(39,360,135);
+   assert(await modal.evaluate(el=>el.scrollTop>0),'first swipe must scroll the '+heading+' dialog');
+   assert.equal(await demo.evaluate(()=>window.scrollY),0,'only the dialog scrolls');
+   await swipe(3,360,110);
+   assert.equal(await demo.evaluate(()=>window.scrollY),0,'backdrop stays fixed');
+   await demo.keyboard.press('Escape');
+   await modal.waitFor({state:'detached'});
+   await demo.waitForFunction(y=>window.scrollY===y,before,{timeout:1500});
+   assert.notEqual(await demo.evaluate(()=>getComputedStyle(document.body).position),'fixed');
+  }
+  await demo.setViewportSize({width:390,height:844});
   await demo.getByRole('button',{name:'Objekte',exact:true}).click();
   let edit=demo.getByRole('dialog',{name:'Finanzierung',exact:true});
   await demo.getByRole('button',{name:'Finanzierung für das Objekt',exact:true}).click();

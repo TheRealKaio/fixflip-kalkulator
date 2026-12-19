@@ -149,9 +149,20 @@
   return String(b.savedAt||'').localeCompare(String(a.savedAt||''))||
    (Number(b.version)||0)-(Number(a.version)||0)||Number(!!a.leaseId)-Number(!!b.leaseId);
  }
+ // The owner and tenant PDFs from one calculation all store the same unit
+ // rows. The tenant record's outer dates describe its tenancy, not those rows.
+ function unitCostPeriod(record){
+  if(!record.leaseId)return record;
+  const fields=record.editData?.fields;
+  const start=day(fields?.wizardFrom),end=day(fields?.wizardTo);
+  const tenantStart=day(record.periodStart),tenantEnd=day(record.periodEnd);
+  if(!Number.isFinite(tenantStart)||!Number.isFinite(tenantEnd)||tenantStart>tenantEnd||
+     !(start<=tenantStart&&tenantEnd<=end)||end-start>3660)return record;
+  return {...record,periodStart:fields.wizardFrom,periodEnd:fields.wizardTo};
+ }
  function costsFor(unit,entity,records,draft,from,to,latest){
   const issues=[], windows=new Map();
-  const related=records.filter(r=>byId(r.unitId,unit.id)&&(r.objectId==null||byId(r.objectId,unit.objectId)));
+  const related=records.filter(r=>byId(r.unitId,unit.id)&&(r.objectId==null||byId(r.objectId,unit.objectId))).map(unitCostPeriod);
   const draftRecord=validDraft(draft,unit,entity);
   const scopeYear=r=>Number(/^\d{4}$/.test(String(r.year))?r.year:r.periodEnd?.slice(0,4));
   const usable=r=>Number.isFinite(day(r.periodStart))&&day(r.periodStart)<=day(r.periodEnd)&&
@@ -163,7 +174,7 @@
    year=valid.length?scopeYear(valid[0]):importRecord?scopeYear(importRecord):null;
    related.splice(0,related.length,...related.filter(r=>scopeYear(r)===year));
    from=day(String(year)+'-01-01');to=day(String(year)+'-12-31');
-   if(!Number.isFinite(from)||!Number.isFinite(to))return {costs:null,periods:[],issues:['Keine eindeutige Kostenabrechnung verfügbar.']};
+   if(!Number.isFinite(from)||!Number.isFinite(to))return {costs:null,periods:[],issues:[related.length?'Gespeicherte Abrechnungen dieser Einheit enthalten keinen auswertbaren Kostendatensatz mit gültigem Zeitraum.':'Keine gespeicherte Kostenabrechnung ist dieser Einheit zugeordnet.']};
   }else year=Number(String(new Date(from*DAY).toISOString()).slice(0,4));
   let editing=false;
   for(const r of related){
@@ -205,7 +216,7 @@
    issues.push(...snapshot.issues);
    if(!latest&&(start<from||end>to))issues.push('Jahresübergreifende Belegwerte wurden nach Kalendertagen abgegrenzt.');
   }
-  if(overlap)issues.push('Abrechnungszeiträume überschneiden sich; Kosten können nicht ohne Doppelzählung zusammengeführt werden.');
+  if(overlap)issues.push('Die gespeicherten Kostenzeiträume überschneiden sich; Kosten können nicht ohne Doppelzählung zusammengeführt werden.');
   if(!segments.length)issues.push('Für das Bezugsjahr liegt keine eindeutig zugeordnete Kostenabrechnung vor.');
   else if(!overlap&&periods.length&&!(periods.length===1&&periods[0].from===from&&periods[0].to===to))
    issues.push(latest?'Die Werte beziehen sich nur auf die angegebenen Abrechnungszeiträume.':'Kostenabrechnungen decken das Bezugsjahr nur teilweise ab.');
