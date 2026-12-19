@@ -13416,6 +13416,19 @@ ${form.elements.fromName.value}`;
       .annual-tax-input > *{grid-row:1}
       #einheiten .annual-tax-input #unitPropertyTax{grid-column:1/-1;text-align:right;padding-inline-end:calc(18px + 7ch)}
       .annual-tax-unit{grid-column:2;z-index:1;margin-inline-end:12px;color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px);pointer-events:none}
+      /* Right-align numeric master data; reserve a separate suffix area. */
+      :is(#objekte,#einheiten) .field input:is(#propertyArea,#propertyUnits,#propertyOwnershipShare,#propertyBuildYear,#unitArea,#unitObjectArea,#unitShare,#unitRooms,#unitGardenArea,#unitPropertyTax),
+      #abrechnung .billing-master-group .field input:is(#billingObjectArea,#billingObjectUnits,#billingObjectShare,#billingBuildYear,#billingUnitArea,#billingUnitObjectArea,#billingUnitShare){
+        text-align:right;font-variant-numeric:tabular-nums;box-sizing:border-box;min-width:0;
+        appearance:textfield;-moz-appearance:textfield;
+      }
+      :is(#objekte,#einheiten) .field .input-with-unit:is([data-unit="m²"],[data-unit="MEA"]) > input,
+      #abrechnung .billing-master-group .field .input-with-unit:is([data-unit="m²"],[data-unit="MEA"]) > input{
+        padding-inline-end:calc(24px + 4ch);
+      }
+      #einheiten .annual-tax-input #unitPropertyTax{padding-inline-end:calc(24px + 9ch)}
+      :is(#objekte,#einheiten) .field input:is(#propertyArea,#propertyUnits,#propertyBuildYear,#unitRooms,#unitGardenArea)::-webkit-inner-spin-button,
+      :is(#objekte,#einheiten) .field input:is(#propertyArea,#propertyUnits,#propertyBuildYear,#unitRooms,#unitGardenArea)::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
       .input-with-unit input[type=number]{appearance:textfield;-moz-appearance:textfield}
       .input-with-unit input[type=number]::-webkit-inner-spin-button,.input-with-unit input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
       /* One shared size for all top-level menu header action buttons. */
