@@ -14236,7 +14236,7 @@ ${form.elements.fromName.value}`;
       @media screen and (orientation:portrait) and (max-width:360px) {
         /* Reserve room for the longest label across system fonts. */
         :host([data-settlement-phone]) .shell > .tabs{
-          grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.22fr) minmax(0,1fr);
+          grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.15fr) minmax(0,1fr);
         }
       }
       @media screen and (orientation:landscape) {
