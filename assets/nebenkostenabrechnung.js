@@ -7922,6 +7922,24 @@ ${form.elements.fromName.value}`;
     const unitType=document.createElement('select');unitType.id='unitType';for(const kind of ['Wohnung','Garage','Stellplatz','Gewerbeeinheit','Sonstige Einheit'])unitType.add(new Option(kind,kind));const unitTypeField=document.createElement('div');unitTypeField.className='field full';const unitTypeLabel=document.createElement('label');unitTypeLabel.htmlFor='unitType';unitTypeLabel.textContent='Einheitenart';unitTypeField.append(unitTypeLabel,unitType);byId('unitShare').closest('.form-grid').append(unitTypeField);
     const unitEditFields={unitName:'name',unitFloor:'floor',unitArea:'area',unitObjectArea:'objectArea',unitShare:'share',unitRooms:'rooms',unitGardenArea:'gardenArea'};
     const unitObjectSelect = byId('unitObjectSelect');
+    const unitAssignment=document.createElement('select');unitAssignment.id='unitAssignment';unitAssignment.required=true;
+    const unitAssignmentField=document.createElement('div');unitAssignmentField.className='field full unit-assignment-field';
+    const unitAssignmentLabel=document.createElement('label');unitAssignmentLabel.htmlFor=unitAssignment.id;unitAssignmentLabel.textContent='Objekt';
+    const unitAssignmentHint=document.createElement('p');unitAssignmentHint.id='unitAssignmentHint';unitAssignmentHint.className='mini muted';unitAssignmentHint.textContent='Objekt auswählen oder anlegen.';
+    unitAssignment.setAttribute('aria-describedby',unitAssignmentHint.id);
+    unitAssignmentField.append(unitAssignmentLabel,unitAssignment,unitAssignmentHint);unitTypeField.after(unitAssignmentField);
+    function syncUnitAssignment(){
+     setObjectOptions(unitAssignment,'Objekt auswählen oder anlegen.',unitObjectSelect.value);
+     unitAssignment.disabled=!!editingUnitId;
+     unitAssignmentHint.hidden=!!unitAssignment.value;
+    }
+    unitAssignment.addEventListener('change',()=>{
+     if(editingUnitId)return;
+     unitObjectSelect.value=unitAssignment.value;
+     unitObjectMenu.setActive(unitObjectSelect.value);
+     unitAssignment.removeAttribute('aria-invalid');
+     renderUnits();
+    });
     const oldUnitObjectSwitcher=unitObjectSelect.closest('.object-switcher');
     const unitObjectMenu=createEditorRecordPicker('Objekt auswählen','Objekt wählen',id=>{
      if(id===unitObjectSelect.value)return true;
@@ -7973,6 +7991,7 @@ ${form.elements.fromName.value}`;
        else if(rows.id==='unitRows')rows.removeAttribute('id');
       }
      }
+     syncUnitAssignment();
      refreshUnitMasterPicker();
      updateUnitMetrics();
      for(const [id,key] of Object.entries(unitEditFields))byId(id).value=unit?.[key]??'';
@@ -8064,7 +8083,8 @@ ${form.elements.fromName.value}`;
     }
     function renderUnits(){
      const select=byId('unitObjectSelect'),previous=select.value;
-     setObjectOptions(select,'Objekt wählen',savedObjects.some(o=>o.id===previous)?previous:(savedObjects[0]?.id||''));
+     setObjectOptions(select,'Objekt wählen',savedObjects.some(o=>o.id===previous)?previous:'');
+     syncUnitAssignment();
      unitObjectMenu.replaceItems(Array.from(select.options).filter(option=>option.value).map(option=>[option.value,option.text]));
      unitObjectMenu.setActive(select.value);
      unitObjectField.hidden=!savedObjects.length;
@@ -8088,12 +8108,13 @@ ${form.elements.fromName.value}`;
     }
     byId('unitObjectSelect').addEventListener('change',()=>{if(editingUnitId)openUnitsPage(true);else renderUnits();});
     byId('addObject').addEventListener('click',()=>{if(requestObjectEdit(null))revealMasterEditor('objectDetailPanel','propertyName');});
-    byId('addUnit').addEventListener('click',()=>{if(requestUnitEdit(null))revealMasterEditor('unitEntryCard','unitName');});
+    byId('addUnit').addEventListener('click',()=>{if(requestUnitEdit(null)){unitObjectSelect.value='';renderUnits();unitAssignment.removeAttribute('aria-invalid');unitEditorBaseline=unitEditorState();revealMasterEditor('unitEntryCard','unitName');}});
     byId('saveUnit').addEventListener('click', () => {
      const status = byId('unitSaveStatus');
      status.hidden = false;
-     if (!byId('unitObjectSelect').value) {
-      status.textContent = 'Speichere zuerst ein Objekt mit einer Bezeichnung.';
+     if (!savedObjects.some(o=>o.id===unitObjectSelect.value)) {
+      status.textContent = 'Objekt auswählen oder anlegen.';
+      unitAssignmentHint.hidden=false;unitAssignment.setAttribute('aria-invalid','true');unitAssignment.focus();
       return;
      }
      const annualPropertyTax=formatAnnualPropertyTax(unitPropertyTax.value);
@@ -13841,6 +13862,10 @@ ${form.elements.fromName.value}`;
       #unitEntryBody .unit-lease-editor input[type=date]::-webkit-date-and-time-value{min-height:0;line-height:1.5;text-align:left}
       .unit-object-field .unit-object-menu{display:block;width:100%;min-width:0}
       .unit-object-field select[hidden]{display:none!important}
+      #einheiten .unit-assignment-field{grid-column:1/-1;min-width:0;width:100%}
+      #einheiten .unit-assignment-field select{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+      #einheiten .unit-assignment-field .mini{margin:0}
+      #einheiten .unit-assignment-field .mini[hidden]{display:none!important}
       .unit-overview-column,.unit-group-list{display:grid;min-width:0;gap:8px}
       .unit-building-group{
        min-width:0;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);background:white;
