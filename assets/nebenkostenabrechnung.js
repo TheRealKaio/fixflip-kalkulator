@@ -885,7 +885,7 @@ Mit freundlichen Grüßen
     portfolioPage.setAttribute('aria-labelledby','portfolioTitle');
     portfolioPage.innerHTML=`
       <div class="page-head"><div><h2 id="portfolioTitle">Wirtschaftlichkeitsstatistik</h2>
-      <p class="muted">Mieten und Vorauszahlungen sind vertragliche Soll-Beträge, keine bestätigten Zahlungseingänge. Aus Abrechnungen zählen nur umlagefähige und nicht umlagefähige Kosten. Die hinterlegte Finanzierung wird separat berücksichtigt.</p></div></div>
+      <p class="muted">Mieten und Vorauszahlungen sind vertragliche Soll-Beträge, keine bestätigten Zahlungseingänge. Aus Abrechnungen zählen nur umlagefähige und nicht umlagefähige Kosten. Nur hinterlegte Finanzierungen werden abgezogen. Ohne Finanzierungseintrag wird keine Kreditrate angesetzt.</p></div></div>
       <div class="form-grid portfolio-filters">
         <label class="field"><span>Objekt</span><select id="portfolioObject"></select></label>
         <label class="field"><span>Abrechnungsjahr</span><select id="portfolioYear"></select></label>
@@ -979,8 +979,8 @@ Mit freundlichen Grüßen
      if(key==='occupancy')return ({
       'Ganzjährig vermietet':'Ganzjährig','Zeitweise vermietet':'Teilweise',
       'Gemischter Vermietungsstatus':'Teilweise','Leerstand':'Leerstand'
-     })[value]||'Offen';
-     if(!Number.isFinite(value))return 'Offen';
+     })[value]||'n.a.';
+     if(!Number.isFinite(value))return 'n.a.';
      if(key==='area')return portfolioNumber.format(value)+' m²';
      if(key==='vacancyPercent')return portfolioNumber.format(value)+' %';
      if(key==='rentPerSqm')return portfolioCurrency.format(value/100)+'/m²';
@@ -990,7 +990,8 @@ Mit freundlichen Grüßen
      const coverage=row?.coverage?.[key];
      if(coverage&&coverage.known>0&&coverage.known<coverage.total)return 'Teilbetrag · '+coverage.known+' von '+coverage.total;
      if((key==='costs'||key==='expenses'||key==='operatingExpenses')&&row?.partialCosts)return 'Teilbetrag · Kosten unvollständig';
-     if(key==='income'&&row?.partialIncome)return 'Teilbetrag · Einnahmen unvollständig';
+     // A missing component is already shown as n.a. in the detail view.
+     if(key==='income'&&row?.partialIncome)return '';
      return coverage&&coverage.known<coverage.total&&Number.isFinite(row?.[key])?'Teilbetrag':'';
     }
     function setPortfolioOptions(field,options,preferred){
@@ -1046,17 +1047,20 @@ Mit freundlichen Grüßen
       ?'Letzte gültige Abrechnung je Einheit'+(scopeYears.length?': '+scopeYears.join(', '):'')+'.'
       :'Zeitraum: '+portfolioYear.value+'.';
      const incomplete=portfolioSummary.some(([key])=>report.totals?.[key]==null||portfolioCoverage(report.totals,key));
-     portfolioStatus.textContent=scopeNote+' '+(monthly?'Monatswerte beziehen sich je Einheit auf den ausgewerteten Zeitraum. ':'')+
-      (incomplete?'Teilbeträge zeigen nur bekannte Werte. Fehlende Angaben zählen nicht als 0.':'');
+     portfolioStatus.textContent=scopeNote+' '+(report.totals?.mixedPeriods?'Die Summen umfassen unterschiedliche Abrechnungszeiträume. ':'')+
+      (monthly?'Monatswerte beziehen sich je Einheit auf den ausgewerteten Zeitraum. ':'')+
+      (incomplete?'Teilbeträge zeigen nur bekannte Werte. Fehlende Miet- oder Kostenangaben zählen nicht als 0.':'');
      for(const [key,label,hint] of portfolioSummary){
       const tile=makeImportEl('div',undefined,'metric');
       if(financingDemo)tile.dataset.metric=key;
-      tile.append(makeImportEl('b',portfolioValue(key,report.totals,monthly)),makeImportEl('span',label));
+      tile.append(makeImportEl('b',portfolioValue(key,report.totals,monthly)));
+      const monthlyAmount=report.totals?.monthly?.[key];
+      if(!monthly&&key!=='rentPerSqm'&&key!=='vacancyPercent'&&Number.isFinite(report.totals?.[key])&&Number.isFinite(monthlyAmount))
+       tile.append(makeImportEl('span','Ø pro Monat: '+portfolioValue(key,report.totals,true),'mini'));
+      tile.append(makeImportEl('span',label));
       if(hint)tile.append(makeImportEl('span',hint,'mini'));
       const coverage=portfolioCoverage(report.totals,key);
       if(coverage)tile.append(makeImportEl('span',coverage,'mini'));
-      if(!monthly&&['income','expenses'].includes(key)&&Number.isFinite(report.totals?.monthly?.[key]))
-       tile.append(makeImportEl('span','Ø pro Monat: '+portfolioValue(key,report.totals,true),'mini'));
       portfolioMetrics.append(tile);
      }
      const objectNames=new Map(savedObjects.map(object=>[object.id,object.fields.propertyName]));
@@ -7053,7 +7057,7 @@ ${form.elements.fromName.value}`;
      const message=el('p','meter-status');message.setAttribute('role','status');form.append(message);
      const footer=el('div','foot-actions meter-editor-footer'),cancel=action('Abbrechen',()=>{if(!busy)dialog.close();}),save=el('button','btn primary meter-save','Speichern');save.type='submit';
      const remove=action('',()=>{
-      if(!busy&&currentPropertyFinancing(current())&&window.confirm('Alle aktuellen Finanzierungsangaben einschließlich AfA entfernen? Ohne neuen Eintrag wird die Finanzierung in der Statistik als offen angezeigt.'))persist(null);
+      if(!busy&&currentPropertyFinancing(current())&&window.confirm('Alle aktuellen Finanzierungsangaben einschließlich AfA entfernen? Ohne neuen Eintrag wird in der Statistik keine Kreditrate angesetzt.'))persist(null);
      });
      remove.className='contact-delete property-financing-remove';remove.innerHTML=deleteIcon;
      remove.setAttribute('aria-label','Finanzierungsdaten löschen');remove.title='Finanzierungsdaten löschen';

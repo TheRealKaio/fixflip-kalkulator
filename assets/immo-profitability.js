@@ -80,7 +80,72 @@
   return {...values,occupancy,issues,occupancyBasis:invalid||overlap?null:{days:to-from+1,vacantDays:to-from+1-occupied}};
  }
  const label=value=>String(value??'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,' ').trim();
+ // Read only the finalized owner report stored in the account archive, not
+ // pasted PDF text, tenant-only balances, WEG totals, credits or reserve tables.
+ const reportChildren=node=>Array.isArray(node?.[3])?node[3]:[];
+ const reportClass=(node,name)=>typeof node?.[1]==='string'&&node[1].split(/\s+/).includes(name);
+ const reportText=node=>typeof node==='string'?node:reportChildren(node).map(reportText).join('');
+ function reportElement(node,name){
+  if(!Array.isArray(node))return null;
+  if(reportClass(node,name))return node;
+  for(const child of reportChildren(node)){
+   const found=reportElement(child,name);if(found)return found;
+  }
+  return null;
+ }
+ function ownerReportSubtotal(table){
+  const parts=reportChildren(table),head=parts.find(node=>node?.[0]==='thead'),body=parts.find(node=>node?.[0]==='tbody');
+  const headers=reportChildren(reportChildren(head).find(node=>node?.[0]==='tr'));
+  if(headers.length!==7||label(reportText(headers.at(-1)))!=='ihr betrag')return null;
+  const rows=reportChildren(body).filter(node=>node?.[0]==='tr');
+  const total=rows.filter(row=>reportClass(row,'total')&&label(reportText(reportChildren(row)[0]))==='zwischensumme');
+  if(total.length!==1)return null;
+  const subtotal=asCents(deDecimal(reportText(reportChildren(total[0]).at(-1))));
+  const amounts=rows.filter(row=>!reportClass(row,'total')).map(row=>{
+   const cells=reportChildren(row);
+   return cells.length===7&&reportText(cells[0]).trim()?asCents(deDecimal(reportText(cells[6]))):null;
+  });
+  return subtotal!==null&&sum(amounts)===subtotal?subtotal:null;
+ }
+ const ownerReportCache=new WeakMap();
+ function ownerReportCosts(record){
+  if(record.leaseId||record.editing||!Array.isArray(record.report))return null;
+  if(ownerReportCache.has(record))return ownerReportCache.get(record);
+  const header=reportElement(record.report,'a4-head'),content=reportElement(record.report,'tenant-content');
+  const from=day(record.periodStart),to=day(record.periodEnd);
+  let result=null;
+  if(content&&Number.isFinite(from)&&from<=to&&reportChildren(header).some(node=>node?.[0]==='p'&&canonical(reportText(node))==='vermieterübersicht · mietverhältnisse und leerstand')){
+   const segments=[],owner=[];
+   let current=null;
+   const items=reportChildren(content);
+   items.forEach((node,i)=>{
+    if(node?.[0]==='p'){
+     const match=reportText(node).match(/^(Mieter\/in|Leerstand|Vermieter\/in):.* · Abrechnungszeitraum: (\d{2}\.\d{2}\.\d{4}) [–-] (\d{2}\.\d{2}\.\d{4}) \/ Anzahl Tage: \d+$/);
+     if(!match){current=null;return;}
+     const date=s=>day(s.split('.').reverse().join('-'));
+     current={start:date(match[2]),end:date(match[3]),amounts:[]};
+     (match[1]==='Vermieter/in'?owner:segments).push(current);
+    }
+    if(!current||node?.[0]!=='h2'||!reportClass(node,'a4-section'))return;
+    const heading=label(reportText(node)),table=items[i+1];
+    const expected=owner.includes(current)?'nicht umlagefahige kosten':'umlagefahige kosten';
+    if(heading===expected)current.amounts.push(table?.[0]==='table'&&reportClass(table,'a4-table')?ownerReportSubtotal(table):null);
+   });
+   const amount=segment=>segment.amounts.length===1?segment.amounts[0]:null;
+   let cursor=from;
+   const complete=segments.length>0&&segments.every(part=>{
+    if(part.start!==cursor||!(part.start<=part.end&&part.end<=to))return false;
+    cursor=part.end+1;return true;
+   })&&cursor===to+1;
+   const allocatable=complete?sum(segments.map(amount)):null;
+   const nonAllocatable=owner.length===1&&owner[0].start===from&&owner[0].end===to?amount(owner[0]):null;
+   if(allocatable!==null||nonAllocatable!==null)result={allocatable,nonAllocatable};
+  }
+  ownerReportCache.set(record,result);
+  return result;
+ }
  function snapshotCosts(record) {
+  const finalized=ownerReportCosts(record);
   const costs=Object.fromEntries(costKeys.map(key=>[key,0]));
   const present=new Set(), uncertain=new Set(), seenHeating=new Map(), heatingNames=new Set();
   const issues=[];
@@ -126,7 +191,8 @@
   }
   for(const [block,key] of Object.entries(costBlocks)){
    const reference=asCents(deDecimal(record.editData?.references?.[block]?.[1]));
-   if(!present.has(key))costs[key]=reference===0?0:null;
+   if(finalized?.[key]!=null)costs[key]=finalized[key];
+   else if(!present.has(key))costs[key]=reference===0?0:null;
    else if(uncertain.has(key)||reference!==null&&Math.abs(costs[key]-reference)>1)costs[key]=null;
   }
   if(costKeys.some(key=>costs[key]===null))
@@ -166,7 +232,7 @@
   const draftRecord=validDraft(draft,unit,entity);
   const scopeYear=r=>Number(/^\d{4}$/.test(String(r.year))?r.year:r.periodEnd?.slice(0,4));
   const usable=r=>Number.isFinite(day(r.periodStart))&&day(r.periodStart)<=day(r.periodEnd)&&
-   (includedRows(r).length>0||Object.keys(costBlocks).some(block=>deDecimal(r.editData?.references?.[block]?.[1])===0));
+   (includedRows(r).length>0||ownerReportCosts(r)!==null||Object.keys(costBlocks).some(block=>deDecimal(r.editData?.references?.[block]?.[1])===0));
   const importRecord=draftRecord&&usable(draftRecord)?draftRecord:null;
   let year;
   if(latest){
@@ -190,8 +256,13 @@
   const items=[];
   for(const options of windows.values()){
    options.sort(compareSnapshots);
-   const best=options[0];
-   const conflicting=options.slice(1).some(other=>compareSnapshots(best,other)===0&&
+   const newest=options[0];
+   const inputKey=r=>Array.isArray(r.editData?.rows)?JSON.stringify([r.editData.rows,r.editData.references]):null;
+   const newestInput=inputKey(newest);
+   // Owner and tenant copies in the same save carry identical original inputs.
+   // Do not revive an older owner report when the newest correction changed them.
+   const best=newest.leaseId&&newestInput!==null?options.find(r=>!r.leaseId&&ownerReportCosts(r)!==null&&inputKey(r)===newestInput)||newest:newest;
+   const conflicting=options.some(other=>other!==best&&compareSnapshots(best,other)===0&&
     JSON.stringify(snapshotCosts(best))!==JSON.stringify(snapshotCosts(other)));
    if(conflicting){issues.push('Mehrere gleichrangige Abrechnungsstände widersprechen sich.');continue;}
    items.push(best);
@@ -265,7 +336,9 @@
  }
  function financeFor(record){
   const depreciation=nonnegative(record?.annualDepreciationCents)?record.annualDepreciationCents:null;
-  if(record?.status==='unfinanced')return {rate:0,interest:0,principal:0,depreciation};
+  // No profile (including an explicitly removed one) assumes no loan costs.
+  // An existing financed profile still needs a valid rate for the surplus.
+  if(record==null||record.status==='unfinanced')return {rate:0,interest:0,principal:0,depreciation};
   const financed=record?.status==='financed';
   const rate=financed?annual(record.monthlyRateCents):null;
   const raw=financed?annual(record.monthlyInterestCents):null;
@@ -330,10 +403,16 @@
   for(const key of [...sumKeys,'area']){
    const known=rows.filter(row=>finite(row[key]));
    coverage[key]={known:rows.reduce((n,row)=>n+(row.coverage[key]?.known||0),0),total:rows.reduce((n,row)=>n+(row.coverage[key]?.total||0),0)};
-   const forbidden=outcomeKeys.includes(key)&&(!same||coverage[key].known!==coverage[key].total);
+   const forbidden=outcomeKeys.includes(key)&&coverage[key].known!==coverage[key].total;
    values[key]=!known.length||forbidden?null:sum(known.map(row=>row[key]));
    const monthlyValues=rows.map(row=>row.monthly[key]).filter(finite);
    monthly[key]=forbidden||!monthlyValues.length?null:sum(monthlyValues);
+  }
+  // Match the amounts displayed for the same selection, including rounding
+  // of the monthly component totals. Keep unavailable outcomes unavailable.
+  for(const [key,income,cost] of [['beforeFinancing','income','expenses'],['afterFinancing','beforeFinancing','rate'],['beforePrincipalAndDepreciation','beforeFinancing','interest']]){
+   for(const amounts of [values,monthly])
+    if(finite(amounts[key])&&finite(amounts[income])&&finite(amounts[cost]))amounts[key]=amounts[income]-amounts[cost];
   }
   const eligible=rows.flatMap(row=>row.rentPerSqmBasis?[row.rentPerSqmBasis]:[]);
   const rentPerSqmBasis=eligible.length?{rent:sum(eligible.map(basis=>basis.rent)),area:sum(eligible.map(basis=>basis.area))}:null;
@@ -341,8 +420,10 @@
   coverage.rentPerSqm={known:rows.reduce((n,row)=>n+(row.coverage.rentPerSqm?.known||0),0),total:coverage.area.total};
   const occupancyBasis=combineOccupancy(rows.map(row=>row.occupancyBasis));
   const issues=[...new Set(rows.flatMap(row=>row.issues))];
-  if(rows.length>1&&!same)issues.push('Die Einheiten oder Objekte haben unterschiedliche Bezugszeiträume; ein gemeinsamer Überschuss wird nicht berechnet.');
-  return {...values,...overrides,periods,years,months,coverage,monthly,rentPerSqm,rentPerSqmBasis,occupancyBasis,vacancyPercent:vacancyPercent(occupancyBasis),issues,
+  const coveredRows=rows.filter(row=>row.periods.length);
+  const mixedPeriods=rows.some(row=>row.mixedPeriods)||coveredRows.length>1&&!comparable(coveredRows);
+  if(mixedPeriods&&!rows.some(row=>row.mixedPeriods))issues.push('Die Summen umfassen unterschiedliche Abrechnungszeiträume.');
+  return {...values,...overrides,periods,years,months,mixedPeriods,coverage,monthly,rentPerSqm,rentPerSqmBasis,occupancyBasis,vacancyPercent:vacancyPercent(occupancyBasis),issues,
    partialCosts:rows.some(row=>row.partialCosts),partialIncome:rows.some(row=>row.partialIncome)};
  }
  function build({objects=[],units=[],leases=[],archive=[],draft=null,year='latest',objectId=''}={}) {

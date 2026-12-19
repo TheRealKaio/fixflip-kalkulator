@@ -46,7 +46,8 @@ test('actual lease intervals, rent increases, turnover and vacancy yield contrac
  assert.equal(one.occupancy,'Zeitweise vermietet');
  assert.equal(one.rentPerSqm,1033);
  assert.equal(one.beforeFinancing,581000);
- assert.equal(one.afterFinancing,null);
+ assert.equal(one.rate,0);
+ assert.equal(one.afterFinancing,581000);
  assert.equal(one.taxable,null);
 });
 test('mid-month changes use calendar days and overlapping leases do not double count',()=>{
@@ -163,12 +164,15 @@ test('latest mode selects one billing year per unit and uses each covered period
  assert.deepEqual(result.units.map(x=>x.coldRent),[300000,150000]);
  assert.deepEqual(result.units.map(x=>x.rate),[120000,90000]);
  assert.equal(result.totals.monthly.rate,50000);
- assert.equal(result.totals.afterFinancing,null);
+ assert.equal(result.totals.afterFinancing,189000);
+ assert.equal(result.totals.monthly.afterFinancing,38000);
+ assert.deepEqual(result.units.map(x=>x.afterFinancing),[150000,39000]);
+ assert.equal(result.totals.mixedPeriods,true);
 });
 test('explicit financing removal suppresses legacy fallback, otherwise use most recent legacy profile',()=>{
  const legacy={...unit(),financing:{2025:financing(100,50),2026:financing(200,100)}};
  assert.equal(buildOne({units:[legacy]}).units[0].rate,2400);
- assert.equal(buildOne({units:[{...legacy,financingProfile:null}]}).units[0].rate,null);
+ assert.equal(buildOne({units:[{...legacy,financingProfile:null}]}).units[0].rate,0);
  assert.equal(buildOne({units:[{...legacy,financingProfile:financing(300,100)}]}).units[0].rate,3600);
 });
 test('income includes contractual rent and advances; costs exclude credits, reserves and financing',()=>{
@@ -242,4 +246,78 @@ test('archived owner and tenant reports from the same calculation share the orig
  const replacement={...late,savedAt:'2026-04-04T00:00:00Z',version:1,editData:{...editData,rows:costRows('1.234,00')},history:[late]};
  assert.equal(buildOne({archive:[owner,early,replacement]}).units[0].costs,135400);
  assert.equal(buildOne({archive:[owner,early,{...replacement,editing:true}]}).units[0].costs,null);
+});
+
+test('unrecorded financing does not block portfolio surplus; a recorded loan must supply its rate',()=>{
+ const objects=[property(),{...property(),id:'p'}];
+ const units=[{...unit(),financingProfile:financing(15000,10000)}, {...unit('v'),objectId:'p'}];
+ const archive=[record('u'),record('v',costRows('1.300,00'),{objectId:'p'})];
+ const leases=[lease('a','2025-01-01','',[['2025-01-01','1000','100','10']]),
+  lease('b','2025-01-01','',[['2025-01-01','500','50','10']],'v')];
+ const run=(loan)=>build({objects,units:[units[0],{...units[1],...loan}],archive,leases,year:2025}).totals;
+ const none=run({});
+ assert.equal(none.rate,180000);
+ assert.equal(none.afterFinancing,1570000);
+ assert.deepEqual(none.coverage.rate,{known:2,total:2});
+ const withLoan=run({financingProfile:financing(5000,1000)});
+ assert.equal(withLoan.rate,240000);
+ assert.equal(withLoan.afterFinancing,1510000);
+ assert.equal(run({financingProfile:{status:'financed',monthlyRateCents:null}}).afterFinancing,null);
+});
+
+test('portfolio totals combine objects while the object filter preserves individual periods and totals',()=>{
+ const objects=[property(),{...property(),id:'p'}];
+ const units=[unit(),{...unit('v'),objectId:'p',financingProfile:financing(2000,1000)}];
+ const archive=[record('u'),record('v',costRows('300,00'),{objectId:'p',year:'2024',periodStart:'2024-01-01',periodEnd:'2024-03-31'})];
+ const leases=[lease('a','2024-01-01','',[['2024-01-01','500','50','20']]),
+  lease('b','2024-01-01','',[['2024-01-01','600','60','20']],'v')];
+ const parameters={objects,units,archive,leases,year:'latest'};
+ const result=build(parameters);
+ assert.deepEqual(result.objects.map(x=>x.afterFinancing),[572000,156000]);
+ assert.equal(result.totals.afterFinancing,728000);
+ assert.equal(result.totals.afterFinancing,result.totals.income-result.totals.expenses-result.totals.rate);
+ assert.equal(result.totals.monthly.afterFinancing,result.totals.monthly.income-result.totals.monthly.expenses-result.totals.monthly.rate);
+ assert.equal(result.totals.mixedPeriods,true);
+ const filtered=build({...parameters,objectId:'p'});
+ assert.equal(filtered.totals.afterFinancing,156000);
+ assert.equal(filtered.totals.mixedPeriods,false);
+});
+
+test('uses verified owner-report subtotals for the assigned unit, not WEG totals or reserves',()=>{
+ const node=(tag,cls='',...children)=>[tag,cls,null,children];
+ const textCell=(v)=>node('td','',v);
+ const h=(v)=>node('h2','a4-section',v);
+ const table=(amounts,subtotal,grandTotal=subtotal)=>node('table','a4-table',
+  node('thead','',node('tr','',...['Position','Hinweis','Schlüssel','Gesamtkosten','Gesamtanteil','Ihr Anteil','Ihr Betrag'].map(v=>node('th','',v)))),
+  node('tbody','',...amounts.map((v,i)=>node('tr','',...['Sachkosten '+i,'','Wohnfläche','12.345,00 €','1234','1',v].map(textCell))),
+   node('tr','total',...['Zwischensumme','12.345,00 €','','',subtotal].map(textCell)),
+   node('tr','total',...['Gesamtsumme','36.789,00 €','','',grandTotal].map(textCell))));
+ const part=(role,from,to)=>node('p','',role+': Beispiel · Abrechnungszeitraum: '+from+' – '+to+' / Anzahl Tage: 365');
+ const report=(...lines)=>node('section','a4-page tenant-doc settlement-report',
+  node('header','a4-head',node('p','','Vermieterübersicht · Mietverhältnisse und Leerstand')),
+  node('div','tenant-content',...lines));
+ const ownerReport=report(
+  part('Mieter/in','01.01.2025','30.06.2025'),h('Umlagefähige Kosten'),table(['1.000,00 €'],'1.000,00 €'),
+  part('Leerstand','01.07.2025','31.12.2025'),h('Umlagefähige Kosten'),table(['1.810,99 €'],'1.810,99 €'),
+  part('Vermieter/in','01.01.2025','31.12.2025'),h('Nicht umlagefähige Kosten'),
+  table(['439,65 €','1.961,23 €','-1.961,23 €'],'439,65 €','1.162,88 €'),
+  h('Zuführung zu Rücklagen'),table(['723,23 €'],'723,23 €'),
+  h('Einnahmen / Gutschriften'),table(['-10,00 €'],'-10,00 €'));
+ const editData={rows:costRows(),fields:{wizardFrom:'2025-01-01',wizardTo:'2025-12-31'},
+  references:{umlagefaehig:['','2.810,99'],nicht_umlagefaehig:['','1.162,88']}};
+ const owner=record('u',[],{report:ownerReport,editData});
+ const renter=record('u',[],{leaseId:'past',periodEnd:'2025-06-30',savedAt:'2026-03-19T12:15:01Z',editData});
+ const result=buildOne({archive:[owner,renter]}).units[0];
+ assert.equal(result.allocatable,281099);
+ assert.equal(result.nonAllocatable,43965);
+ assert.equal(result.costs,325064);
+ assert.equal(buildOne({archive:[{...owner,editData:undefined}]}).units[0].costs,325064);
+ assert.equal(buildOne({archive:[{...owner,editing:true}]}).units[0].costs,null);
+ assert.equal(buildOne({archive:[{...owner,unitId:'other'}]}).units[0].costs,null);
+ assert.equal(buildOne({archive:[{...renter,report:ownerReport,editData:undefined}]}).units[0].costs,null);
+ const corrected={...renter,version:1,editData:{...editData,rows:costRows('2.222,00'),references:{}}};
+ assert.equal(buildOne({archive:[owner,corrected]}).units[0].allocatable,222200);
+ const unreliable=report(part('Mieter/in','02.01.2025','31.12.2025'),h('Umlagefähige Kosten'),table(['2.810,99 €'],'2.810,99 €'),
+  part('Vermieter/in','01.01.2025','31.12.2025'),h('Nicht umlagefähige Kosten'),table(['439,65 €'],'440,65 €'));
+ assert.equal(buildOne({archive:[{...owner,editData:undefined,report:unreliable}]}).units[0].costs,null);
 });

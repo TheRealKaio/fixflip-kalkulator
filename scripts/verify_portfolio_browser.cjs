@@ -21,7 +21,7 @@ async function fixture(browser,options={},settings=null){
    units:[{id:'u1',objectId:'one',name:'Wohnung 1',area:'60',financingProfile:{startYear:2026,status:'financed',principalCents:12500000,monthlyRateCents:15000,monthlyInterestCents:10000,annualDepreciationCents:30000}},
     {id:'u2',objectId:'two',name:'Wohnung 2',area:'70'}],
    leases:[{id:'l1',unitId:'u1',tenantId:'0',start:'2024-01-01',end:'2024-12-31',
-    periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'100',heatingCosts:'10'}]},
+    periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'100',heatingCosts:''}]},
     {id:'l2',unitId:'u1',tenantId:'0',start:'2025-01-01',end:'2025-12-31',
      periods:[{validFrom:'2025-01-01',coldRent:'1000',operatingCosts:'100',heatingCosts:'10'}]},
     {id:'l3',unitId:'u2',tenantId:'0',start:'2025-01-01',end:'2025-12-31',
@@ -61,22 +61,36 @@ async function fixture(browser,options={},settings=null){
   assert.match(await metrics.textContent(),/Ausgaben gesamt/);
   assert.match(await metrics.textContent(),/20\.040,00/);
   assert.match(await metrics.textContent(),/Ø pro Monat: 1\.670,00/);
+  const average=(index)=>metrics.locator('.metric').nth(index).locator('b + .mini');
+  assert.match(await average(0).innerText(),/^Ø pro Monat: 1\.670,00/);
+  assert.match(await average(1).innerText(),/^Ø pro Monat: 191,66/);
+  assert.match(await average(2).innerText(),/^Ø pro Monat: 1\.500,00/);
+  assert.match(await average(3).innerText(),/^Ø pro Monat: 150,00/);
+  assert.match(await average(4).innerText(),/^Ø pro Monat: 1\.328,34/);
+  assert.equal(await average(5).count(),0,'no duplicate average for rent per m²');
   assert.match(await metrics.textContent(),/11,54\s*€\/m²/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/1\.800,00/);
-  assert.match(await stats.locator('.portfolio-metrics').textContent(),/Teilbetrag · 1 von 2/);
+  assert.match(await metrics.locator('.metric').nth(4).locator('b').innerText(),/^15\.940,00/);
+  assert.doesNotMatch(await metrics.locator('.metric').nth(3).innerText(),/Teilbetrag/);
   await page.locator('#portfolioObject').selectOption('one');
   await page.locator('#portfolioYear').selectOption('2024');
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/6\.000,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/1\.800,00/);
-  assert.match(await stats.locator('.portfolio-metrics').textContent(),/Offen/);
+  assert.match(await stats.locator('.portfolio-metrics').textContent(),/n\.a\./);
+  assert.equal(await average(4).count(),0,'missing income still leaves the surplus unavailable');
   assert.match(await stats.textContent(),/keine bestätigten Zahlungseingänge/);
   await page.locator('#portfolioPeriod').selectOption('month');
+  assert.doesNotMatch(await metrics.innerText(),/Ø pro Monat:/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/500,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/150,00/);
   await page.locator('#portfolioGrouping').selectOption('units');
   await stats.getByText('Musterweg · Wohnung 1',{exact:true}).click();
   assert.equal(await stats.locator('details[open]').count(),1);
   const openRow=stats.locator('details[open]');
+  const detailValue=label=>openRow.locator('.portfolio-detail-list > div').filter({has:page.getByText(label,{exact:true})}).locator('dd');
+  assert.equal(await detailValue('Heizkostenvorauszahlungen').innerText(),'n.a.');
+  assert.match(await detailValue('Einnahmen gesamt').innerText(),/^600,00\s*€$/);
+  assert.doesNotMatch(await stats.innerText(),/Einnahmen unvollständig/);
   assert.deepEqual(await openRow.getByRole('heading',{level:3}).allTextContents(),['Vermietung','Abrechnung','Finanzierung','Ergebnis']);
   assert.equal(await openRow.locator('details').count(),0,'groups are not nested accordions');
   assert.equal(await openRow.locator('.portfolio-detail-highlight dt').innerText(),'Überschuss nach Finanzierung');
