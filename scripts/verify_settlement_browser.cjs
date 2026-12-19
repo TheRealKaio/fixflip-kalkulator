@@ -187,8 +187,9 @@ for (const area of areas) {
  }
  await unitMenu.getByRole('combobox').fill('Testobjekt');
  await unitMenu.getByRole('option',{name:'Testobjekt',exact:true}).click();
- assert.equal(await nativeUnitSelect.inputValue(), 'o');
- assert.equal(await page.locator('#unitName').inputValue(), '1');
+ assert.equal(await nativeUnitSelect.inputValue(), '');
+ assert.equal(await page.locator('#unitEntryBody').isVisible(),false);
+ assert.equal(await page.locator('.unit-building-group').count(),1);
 }
 await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
 await page.locator('.wizard-step').nth(0).click();

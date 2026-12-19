@@ -174,6 +174,8 @@ let failWrite=false;
   await mobile.page.locator('.settings-close').click();
   await mobile.page.locator('.settlement-page-menu > summary').click();
   await mobile.page.locator('.settlement-page-menu [data-section-option="einheiten"]').click();
+  await mobile.page.locator('.unit-master-selectors .master-picker-input').nth(1).fill('Wohnung 1');
+  await mobile.page.getByRole('option',{name:'Wohnung 1',exact:true}).click();
   const unitFooter=mobile.page.locator('#unitEntryCard .foot-actions');
   assert.equal(await mobile.page.locator('#unitEntryCard .entry-heading .editor-preparation-button').count(),3);
   await checkFooter(unitFooter,true,'unit 390');
@@ -201,6 +203,8 @@ let failWrite=false;
    if(!isMobile)await checkWideEditor(unitFooter,'unit '+width);
    if(width===1440){await mobile.page.locator('#unitEntryCard > .entry-heading').scrollIntoViewIfNeeded();await screenshot(mobile.page,'Einheit-Desktop.png');}
   }
+  const unitFilter=mobile.page.locator('.unit-master-selectors .master-picker-input').nth(1);
+  await unitFilter.fill('Alle Einheiten');await mobile.page.getByRole('option',{name:'Alle Einheiten',exact:true}).click();
   const unitOverview=mobile.page.locator('.unit-building-group');
   assert.equal(await unitOverview.evaluate(el=>el.open),false,'Unit group starts collapsed');
   assert.equal(await unitOverview.locator('summary').textContent(),'Musterobjekt');
@@ -210,7 +214,7 @@ let failWrite=false;
   assert.equal(await unitOverview.evaluate(el=>el.open),true);
   assert.equal(await unitOverview.locator('summary').evaluate(el=>getComputedStyle(el,'::after').content),'"−"');
   await mobile.page.locator('#unitEntryToggle').click();
-  assert.equal(await unitOverview.evaluate(el=>el.open),true,'Closing editor preserves expanded group');
+  assert.equal(await unitOverview.evaluate(el=>el.open),true,'Toggling editor preserves expanded group');
   await mobile.page.locator('#unitEntryToggle').click();
   await navigateArea('objekte');
   const objectOverview=mobile.page.locator('.object-overview-group');
@@ -246,6 +250,8 @@ let failWrite=false;
   }
   for(const width of [1440,390]){
    await many.page.setViewportSize({width,height:844});
+   const filter=many.page.locator('.unit-master-selectors .master-picker-input').nth(1);
+   await filter.fill('Alle Einheiten');await many.page.getByRole('option',{name:'Alle Einheiten',exact:true}).click();
    const groups=many.page.locator('.unit-building-group');
    assert.equal(await groups.count(),12);
    assert.equal(await groups.first().locator('tbody tr').count(),0,'Collapsed groups defer rendering rows');
@@ -260,14 +266,14 @@ let failWrite=false;
    assert.ok(Math.abs((await many.page.locator('#unitEntryCard').boundingBox()).y-16)<8,'Editor scrolls into view');
    assert.ok(await many.page.locator('#unitEntryCard').evaluate(el=>!!(el.compareDocumentPosition(el.parentElement.querySelector('.unit-overview-column'))&Node.DOCUMENT_POSITION_FOLLOWING)));
   }
+  await many.page.locator('.unit-master-selectors .master-picker-input').nth(1).fill('Alle Einheiten');await many.page.getByRole('option',{name:'Alle Einheiten',exact:true}).click();
   await many.page.getByRole('searchbox',{name:'Einheiten suchen'}).fill('WEG Haus 12');
   assert.equal(await many.page.locator('.unit-building-group').count(),1);
   assert.equal(await many.page.locator('.unit-building-group tbody tr').count(),15);
   await many.page.getByRole('searchbox',{name:'Einheiten suchen'}).fill('');
   await many.page.locator('#addUnit').click();
   await many.page.locator('#unitName').fill('Neue Wohnung');
-  await many.page.locator('.unit-object-menu').getByRole('combobox').fill('Haus 2');
-  await many.page.locator('.unit-object-menu').getByRole('option',{name:'WEG Haus 2',exact:true}).click();
+  await many.page.locator('#unitAssignment').selectOption('o1');
   assert.equal(await many.page.locator('#unitObjectSelect').inputValue(),'o1');
   assert.equal(await many.page.locator('#unitName').inputValue(),'Neue Wohnung','Object selection preserves a new entry');
   await navigateMany('objekte');
