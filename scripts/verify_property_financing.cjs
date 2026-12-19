@@ -247,6 +247,11 @@ const database=new Map([[1,initial(true)],[2,initial()]]);
    assert.equal(await demo.evaluate(()=>getComputedStyle(document.body).position),'fixed');
    await swipe(39,360,135);
    assert(await modal.evaluate(el=>el.scrollTop>0),'first swipe must scroll the '+heading+' dialog');
+   assert(await modal.evaluate(el=>{
+    const rect=el.getBoundingClientRect(),header=el.querySelector('header').getBoundingClientRect();
+    const close=el.querySelector('.meter-close').getBoundingClientRect();
+    return rect.top>=11&&rect.bottom<=innerHeight-11&&header.top>=rect.top-1&&close.top>=rect.top&&close.bottom<=rect.bottom;
+   }),'financing header and close control remain visible after scrolling');
    assert.equal(await demo.evaluate(()=>window.scrollY),0,'only the dialog scrolls');
    await swipe(3,360,110);
    assert.equal(await demo.evaluate(()=>window.scrollY),0,'backdrop stays fixed');

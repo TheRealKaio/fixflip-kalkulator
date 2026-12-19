@@ -72,6 +72,21 @@ async function fixture(browser,options={},settings=null){
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/1\.800,00/);
   assert.match(await metrics.locator('.metric').nth(4).locator('b').innerText(),/^15\.940,00/);
   assert.doesNotMatch(await metrics.locator('.metric').nth(3).innerText(),/Teilbetrag/);
+  const infoButtons=metrics.locator('.portfolio-info-button');
+  assert.equal(await infoButtons.count(),6);
+  for(let i=0;i<6;i++){
+   const trigger=infoButtons.nth(i);
+   await trigger.click();
+   const help=page.locator('dialog.portfolio-info-dialog');
+   await help.waitFor();
+   assert.match(await help.innerText(),/Herkunft:/);
+   assert.match(await help.innerText(),/Formel:/);
+   assert.match(await help.innerText(),/Angezeigter Wert:/);
+   assert.equal(await trigger.getAttribute('aria-expanded'),'true');
+   await help.getByRole('button',{name:'Schließen',exact:true}).click();
+   await help.waitFor({state:'detached'});
+   assert.equal(await trigger.getAttribute('aria-expanded'),'false');
+  }
   await page.locator('#portfolioObject').selectOption('one');
   await page.locator('#portfolioYear').selectOption('2024');
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/6\.000,00/);
@@ -119,6 +134,13 @@ async function fixture(browser,options={},settings=null){
   await mobileStats.waitFor();
   assert.equal(await mobileTab.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
   assert.equal(await mobileTab.evaluate(el=>getComputedStyle(el).webkitTapHighlightColor),'rgba(0, 0, 0, 0)');
+  const mobileInfo=mobileStats.locator('.portfolio-info-button').first();
+  await mobileInfo.tap();
+  const mobileHelp=mobile.locator('dialog.portfolio-info-dialog');
+  await mobileHelp.waitFor();
+  assert(await mobileHelp.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1;}),'info dialog fits portrait viewport');
+  await mobile.keyboard.press('Escape');
+  await mobileHelp.waitFor({state:'detached'});
   await mobile.locator('#portfolioYear').selectOption('2024');
   await mobile.keyboard.press('Tab');
   await mobileTab.focus();
