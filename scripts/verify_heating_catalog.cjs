@@ -183,8 +183,7 @@ async function openPropertyView(page,name){
   await mobile.page.locator('.allocation-mapping-group').first().waitFor();
   await mobile.page.locator('.settings-close').click();
   await openPropertyView(mobile.page,'einheiten');
-  await mobile.page.locator('.unit-master-selectors .master-picker-input').nth(1).fill('Wohnung 1');
-  await mobile.page.getByRole('option',{name:'Wohnung 1',exact:true}).click();
+  await mobile.page.locator('.unit-building-group').getByRole('button',{name:'Wohnung 1 bearbeiten',exact:true}).click();
   const unitFooter=mobile.page.locator('#unitEntryCard .foot-actions');
   assert.equal(await mobile.page.locator('#unitEntryCard .entry-heading .editor-preparation-button').count(),3);
   await checkFooter(unitFooter,true,'unit 390');
@@ -205,8 +204,9 @@ async function openPropertyView(page,name){
    if(!isMobile)await checkWideEditor(unitFooter,'unit '+width);
    if(width===1440){await mobile.page.locator('#unitEntryCard > .entry-heading').scrollIntoViewIfNeeded();await screenshot(mobile.page,'Einheit-Desktop.png');}
   }
-  const unitFilter=mobile.page.locator('.unit-master-selectors .master-picker-input').nth(1);
-  await unitFilter.fill('Alle Einheiten');await mobile.page.getByRole('option',{name:'Alle Einheiten',exact:true}).click();
+  const unitFilter=mobile.page.locator('.unit-master-selectors .master-picker-input');
+  assert.equal(await unitFilter.count(),1);
+  await mobile.page.locator('#unitEntryToggle').click();
   const unitOverview=mobile.page.locator('.unit-building-group');
   assert.equal(await unitOverview.evaluate(el=>el.open),true);
   assert.equal(await unitOverview.locator('summary').isVisible(),false);
@@ -246,8 +246,9 @@ async function openPropertyView(page,name){
   async function navigateMany(name){await openPropertyView(many.page,name);}
   for(const width of [1440,390]){
    await many.page.setViewportSize({width,height:844});
-   const filter=many.page.locator('.unit-master-selectors .master-picker-input').nth(1);
-   await filter.fill('Alle Einheiten');await many.page.getByRole('option',{name:'Alle Einheiten',exact:true}).click();
+   const filter=many.page.locator('.unit-master-selectors .master-picker-input');
+   assert.equal(await filter.count(),1);
+   assert.equal(await filter.inputValue(),'Alle Objekte');
    const groups=many.page.locator('.unit-building-group');
    assert.equal(await groups.count(),12);
    assert.equal(await groups.first().locator('tbody tr').count(),15,'Flat unit list renders directly');
@@ -262,11 +263,14 @@ async function openPropertyView(page,name){
    assert.ok(Math.abs((await many.page.locator('#unitEntryCard').boundingBox()).y-16)<8,'Editor scrolls into view');
    assert.ok(await many.page.locator('#unitEntryCard').evaluate(el=>!!(el.compareDocumentPosition(el.parentElement.querySelector('.unit-overview-column'))&Node.DOCUMENT_POSITION_FOLLOWING)));
   }
-  await many.page.locator('.unit-master-selectors .master-picker-input').nth(1).fill('Alle Einheiten');await many.page.getByRole('option',{name:'Alle Einheiten',exact:true}).click();
-  await many.page.getByRole('searchbox',{name:'Einheiten suchen'}).fill('WEG Haus 12');
+  const objectFilter=many.page.locator('.unit-master-selectors .master-picker-input');
+  await objectFilter.fill('WEG Haus 12');await many.page.getByRole('option',{name:'WEG Haus 12',exact:true}).click();
   assert.equal(await many.page.locator('.unit-building-group').count(),1);
   assert.equal(await many.page.locator('.unit-building-group tbody tr').count(),15);
-  await many.page.getByRole('searchbox',{name:'Einheiten suchen'}).fill('');
+  assert.equal(await many.page.locator('#unitEntryCard').isVisible(),false);
+  await navigateMany('objekte');assert.equal(await many.page.locator('#objekte > .master-selection .master-picker-input').inputValue(),'WEG Haus 12');
+  await navigateMany('einheiten');assert.equal(await objectFilter.inputValue(),'WEG Haus 12');
+  await objectFilter.fill('Alle Objekte');await many.page.getByRole('option',{name:'Alle Objekte',exact:true}).click();
   await many.page.locator('#addUnit').click();
   await many.page.locator('#unitName').fill('Neue Wohnung');
   await many.page.locator('#unitAssignment').selectOption('o1');
