@@ -910,9 +910,18 @@ Mit freundlichen Grüßen
     propertyTab.textContent='Immobilien';unitTab.classList.add('immobilien-internal-tab');
     const propertyPage=root.getElementById('objekte'),unitPage=root.getElementById('einheiten');
     const propertyViewControls=[];
+    const propertyMetrics=unitPage.querySelector(':scope > .summary');
+    propertyMetrics.classList.add('immobilien-summary');propertyMetrics.setAttribute('aria-label','Immobilienübersicht');
+    const objectMetric=propertyMetrics.querySelector('#openLeaseCount').closest('.metric');
+    objectMetric.querySelector('span').textContent='Objekte';objectMetric.querySelector('strong').id='immobilienObjectCount';propertyMetrics.prepend(objectMetric);
+    function syncPropertyMetrics(id){
+     if(id==='objekte'||id==='einheiten')root.getElementById(id).querySelector('.immobilien-view-switch').before(propertyMetrics);
+     objectMetric.hidden=settlementAccess('objects')!=='all';
+     for(const metric of propertyMetrics.querySelectorAll('.metric'))if(metric!==objectMetric)metric.hidden=settlementAccess('units')!=='all';
+    }
     function propertyDestination(){return settlementAccess('objects')==='all'?'objekte':settlementAccess('units')==='all'?'einheiten':'objekte';}
     function syncPropertyNavigation(id){
-     const inside=id==='objekte'||id==='einheiten';propertyTab.classList.toggle('active',inside);unitTab.classList.remove('active');
+     const inside=id==='objekte'||id==='einheiten';propertyTab.classList.toggle('active',inside);unitTab.classList.remove('active');syncPropertyMetrics(id);
      for(const [button,target] of propertyViewControls){button.setAttribute('aria-pressed',String(target===id));button.hidden=settlementAccess(settlementPageRule[target])==='hidden';button.disabled=settlementAccess(settlementPageRule[target])!=='all';}
     }
     const pageMenu = createSectionMenu(
@@ -949,7 +958,7 @@ Mit freundlichen Grüßen
       pageMenu.setActive(id==='einheiten'?'objekte':id);
       syncPropertyNavigation(id);
       if (id !== 'abrechnung') previewOverlay.classList.remove('open');
-      if(id==='objekte'&&objectEditorBaseline===null){toggleObjectEntry(false);renderObjects();}
+      if(id==='objekte'){if(objectEditorBaseline===null)toggleObjectEntry(false);renderObjects();}
       if (openingUnits) openUnitsPage();
       if(id==='abrechnungen')renderSettlementList();
       if(id==='statistik')renderPortfolio(true);
@@ -961,6 +970,7 @@ Mit freundlichen Grüßen
      for(const [target,label] of [['objekte','Objekte'],['einheiten','Einheiten']]){const button=document.createElement('button');button.type='button';button.textContent=label;button.setAttribute('aria-pressed',String(target===current));button.addEventListener('click',()=>{if(target!==current)pageButtons.find(b=>b.dataset.page===target).click();});switcher.append(button);propertyViewControls.push([button,target]);}
      head.after(switcher);
     }
+    unitPage.querySelector('.immobilien-view-switch').before(propertyMetrics);
     const portfolioObject=portfolioPage.querySelector('#portfolioObject');
     const portfolioYear=portfolioPage.querySelector('#portfolioYear');
     const portfolioPeriod=portfolioPage.querySelector('#portfolioPeriod');
@@ -6596,12 +6606,16 @@ ${form.elements.fromName.value}`;
     function setObjectOptions(select,placeholder,selected){select.replaceChildren(new Option(placeholder,''));for(const o of savedObjects)select.add(new Option(o.fields.propertyName,o.id));select.value=selected||'';}
     function propertySnapshot(){return Object.fromEntries([...root.querySelectorAll('#objectDetailPanel input[id],#objectDetailPanel select[id]')].map(f=>[f.id,f.value]));}
     let editingObjectId='',objectEditorBaseline=null,objectFilterId='';
-    const objectMasterPicker=createEditorRecordPicker('Objekt auswählen','Alle Objekte',id=>{
-     if(!id){if(objectEditorDirty()&&!window.confirm('Ungespeicherte Änderungen am Objekt verwerfen?'))return false;objectFilterId='';editObject(null);toggleObjectEntry(false);renderObjects();return true;}
-     const object=savedObjects.find(o=>o.id===id);
-     if(!object||!requestObjectEdit(object))return false;
-     objectFilterId=id;renderObjects();revealMasterEditor('objectDetailPanel','propertyName');return true;
-    },true);
+    function selectPropertyFilter(id){
+     if(id===objectFilterId)return true;
+     if(id&&!savedObjects.some(o=>o.id===id))return false;
+     if(objectEditorDirty()&&!window.confirm('Ungespeicherte Änderungen am Objekt verwerfen?'))return false;
+     if(!canReplaceUnit())return false;
+     objectFilterId=id;editObject(null);toggleObjectEntry(false);
+     unitObjectSelect.value='';editUnit(null);toggleUnitEntry(false);
+     renderUnits();return true;
+    }
+    const objectMasterPicker=createEditorRecordPicker('Objekt auswählen','Alle Objekte',selectPropertyFilter,true);
     const objectSelection=mountMasterSelection(root.querySelector('#objekte > .object-entry-grid'),objectMasterPicker,'Objekt auswählen');
     const objectNameField=byId('propertyName').closest('.field');
     const objectNameRow=document.createElement('div');objectNameRow.className='object-name-row';
@@ -7249,7 +7263,7 @@ ${form.elements.fromName.value}`;
     const propertyExpanded=new Set();
     function beginPropertyUnit(id){
      if(!permitSettlement('units')||!savedObjects.some(o=>o.id===id)||!canReplaceUnit())return;
-     unitObjectSelect.value=id;unitPageInitialized=true;unitObjectFilterId=id;unitFilterId='';editUnit(null);renderUnits();unitTab.click();revealMasterEditor('unitEntryCard','unitName');
+     unitObjectSelect.value=id;unitPageInitialized=true;objectFilterId=id;editUnit(null);renderUnits();unitTab.click();revealMasterEditor('unitEntryCard','unitName');
     }
     function showPropertyNext(id,first){
      if(settlementAccess('units')!=='all')return;
@@ -7274,10 +7288,10 @@ ${form.elements.fromName.value}`;
      if(!savedObjects.length){list.textContent='Noch keine Objekte vorhanden';return;}
      for(const o of objects.filter(o=>!objectFilterId||o.id===objectFilterId)){
       const item=document.createElement('div');item.className='immobilien-object-row';
-      item.append(masterListButton(o.fields.propertyName,()=>{if(requestObjectEdit(o)){objectFilterId=o.id;renderObjects();revealMasterEditor('objectDetailPanel','propertyName');}}));
+      item.append(masterListButton(o.fields.propertyName,()=>{if(requestObjectEdit(o)){revealMasterEditor('objectDetailPanel','propertyName');}}));
       if(settlementAccess('units')==='all'){
        const toggle=document.createElement('button');toggle.type='button';toggle.className='contact-edit immobilien-unit-toggle';const children=savedUnits.filter(u=>u.objectId===o.id);toggle.textContent=children.length+' Einheiten '+(propertyExpanded.has(o.id)?'−':'+');toggle.setAttribute('aria-expanded',String(propertyExpanded.has(o.id)));toggle.addEventListener('click',()=>{if(propertyExpanded.has(o.id))propertyExpanded.delete(o.id);else propertyExpanded.add(o.id);renderObjects();});item.append(toggle);
-       if(propertyExpanded.has(o.id)){const nested=document.createElement('div');nested.className='immobilien-object-units';for(const u of children){nested.append(masterListButton(u.name,()=>{if(!requestUnitEdit(u))return;unitObjectFilterId=u.objectId;unitFilterId=u.id;unitPageInitialized=true;renderUnits();unitTab.click();revealMasterEditor('unitEntryCard','unitName');}));}const add=document.createElement('button');add.type='button';add.className='contact-edit';add.textContent='+ Einheit hinzufügen';add.addEventListener('click',()=>beginPropertyUnit(o.id));nested.append(add);item.append(nested);}
+       if(propertyExpanded.has(o.id)){const nested=document.createElement('div');nested.className='immobilien-object-units';for(const u of children){nested.append(masterListButton(u.name,()=>{if(!requestUnitEdit(u))return;unitPageInitialized=true;renderUnits();unitTab.click();revealMasterEditor('unitEntryCard','unitName');}));}const add=document.createElement('button');add.type='button';add.className='contact-edit';add.textContent='+ Einheit hinzufügen';add.addEventListener('click',()=>beginPropertyUnit(o.id));nested.append(add);item.append(nested);}
       }list.append(item);
      }
     }
@@ -7960,7 +7974,6 @@ ${form.elements.fromName.value}`;
     const unitType=document.createElement('select');unitType.id='unitType';for(const kind of ['Wohnung','Garage','Stellplatz','Gewerbeeinheit','Sonstige Einheit'])unitType.add(new Option(kind,kind));const unitTypeField=document.createElement('div');unitTypeField.className='field full';const unitTypeLabel=document.createElement('label');unitTypeLabel.htmlFor='unitType';unitTypeLabel.textContent='Einheitenart';unitTypeField.append(unitTypeLabel,unitType);byId('unitShare').closest('.form-grid').append(unitTypeField);
     const unitEditFields={unitName:'name',unitFloor:'floor',unitArea:'area',unitObjectArea:'objectArea',unitShare:'share',unitRooms:'rooms',unitGardenArea:'gardenArea'};
     const unitObjectSelect = byId('unitObjectSelect');
-    let unitObjectFilterId='',unitFilterId='';
     const unitAssignment=document.createElement('select');unitAssignment.id='unitAssignment';unitAssignment.required=true;
     const unitAssignmentField=document.createElement('div');unitAssignmentField.className='field full unit-assignment-field';
     const unitAssignmentLabel=document.createElement('label');unitAssignmentLabel.htmlFor=unitAssignment.id;unitAssignmentLabel.textContent='Objekt';
@@ -7979,10 +7992,7 @@ ${form.elements.fromName.value}`;
      renderUnits();
     });
     const oldUnitObjectSwitcher=unitObjectSelect.closest('.object-switcher');
-    const unitObjectMenu=createEditorRecordPicker('Objekt auswählen','Alle Objekte',id=>{
-     if(!canReplaceUnit())return false;
-     unitObjectFilterId=id;unitFilterId='';unitObjectSelect.value='';editUnit(null);toggleUnitEntry(false);renderUnits();return true;
-    },true);
+    const unitObjectMenu=createEditorRecordPicker('Objekt auswählen','Alle Objekte',selectPropertyFilter,true);
     unitObjectMenu.element.classList.add('unit-object-menu');
     unitObjectSelect.hidden=true;
     const unitObjectField=document.createElement('div');
@@ -7990,19 +8000,8 @@ ${form.elements.fromName.value}`;
     unitObjectField.append(unitObjectMenu.element,unitObjectSelect);
     byId('unitEntryCard').parentElement.before(unitObjectField);
     oldUnitObjectSwitcher.remove();
-    const unitMasterPicker=createEditorRecordPicker('Einheit auswählen','Alle Einheiten',id=>{
-     if(!id||id==='__scoped__'){
-      if(!canReplaceUnit())return false;
-      if(!id)unitObjectFilterId='';
-      unitFilterId='';unitObjectSelect.value='';editUnit(null);toggleUnitEntry(false);renderUnits();return true;
-     }
-     const unit=savedUnits.find(u=>u.id===id);
-     if(!unit||!requestUnitEdit(unit))return false;
-     unitObjectFilterId=unit.objectId;unitFilterId=unit.id;renderUnits();revealMasterEditor('unitEntryCard','unitName');return true;
-    },true);
-    const unitSelection=mountMasterSelection(byId('unitEntryCard').parentElement,unitMasterPicker,'Einheit auswählen');
     const unitSelectors=document.createElement('div');unitSelectors.className='unit-master-selectors';
-    unitObjectField.before(unitSelectors);unitSelectors.append(unitObjectField,unitSelection);
+    unitObjectField.before(unitSelectors);unitSelectors.append(unitObjectField);
     function unitEditorState(){
      return JSON.stringify([unitObjectSelect.value,...Object.keys(unitEditFields).map(id=>byId(id).value),
       unitPropertyTax.value,unitType.value,...['unitBalcony','unitCellar','unitParking'].map(id=>byId(id).checked),
@@ -8017,13 +8016,6 @@ ${form.elements.fromName.value}`;
      if(!canReplaceUnit())return false;
      editUnit(unit);return true;
     }
-    function refreshUnitMasterPicker(){
-     const units=savedUnits.filter(u=>!unitObjectFilterId||u.objectId===unitObjectFilterId)
-      .sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true,sensitivity:'base'}));
-     unitMasterPicker.replaceItems([['','Alle Einheiten'],...(unitObjectFilterId?[['__scoped__','Alle Einheiten dieses Objekts']]:[]),...units.map(u=>[u.id,u.name])]);
-     unitMasterPicker.setActive(unitFilterId||(unitObjectFilterId?'__scoped__':''));
-     unitSelection.hidden=false;
-    }
     function editUnit(unit=null){
      editingUnitId=unit?.id||'';toggleUnitEntry(true);
      if (unit) {
@@ -8034,7 +8026,6 @@ ${form.elements.fromName.value}`;
       }
      }
      syncUnitAssignment();
-     refreshUnitMasterPicker();
      updateUnitMetrics();
      for(const [id,key] of Object.entries(unitEditFields))byId(id).value=unit?.[key]??'';
      unitPropertyTax.value=formatAnnualPropertyTax(unit?.annualPropertyTax)??'';
@@ -8057,24 +8048,9 @@ ${form.elements.fromName.value}`;
     unitOverviewColumn.className='unit-overview-column';
     byId('unitEntryCard').after(unitOverviewColumn);
     unitOverviewCard.remove();
-    const unitListTools=document.createElement('div');unitListTools.className='unit-list-tools';unitListTools.hidden=true;
-    const unitListSearch=document.createElement('input');unitListSearch.type='search';unitListSearch.placeholder='Einheit, Objekt oder Mieter/in suchen';unitListSearch.setAttribute('aria-label','Einheiten suchen');
-    const unitListFilters=document.createElement('details');unitListFilters.className='billing-group unit-list-filters';
-    const unitListFilterTitle=document.createElement('summary');unitListFilterTitle.textContent='Einheiten filtern';unitListFilters.append(unitListFilterTitle);
-    const unitListFilterFields=document.createElement('div');unitListFilterFields.className='form-grid';unitListFilters.append(unitListFilterFields);
-    const unitListFloor=document.createElement('select'),unitListStatus=document.createElement('select');
-    for(const [label,control] of [['Etage / Lage',unitListFloor],['Vermietungsstatus',unitListStatus]]){
-     const field=document.createElement('label');field.className='field';field.append(document.createTextNode(label),control);unitListFilterFields.append(field);
-    }
-    for(const [value,label] of [['','Alle Mietstatus'],['rented','Vermietet'],['vacant','Nicht aktuell vermietet']])unitListStatus.add(new Option(label,value));
-    unitListTools.append(unitListSearch,unitListFilters);
     const unitGroupList=document.createElement('div');unitGroupList.className='unit-group-list';
-    unitOverviewColumn.append(unitListTools,unitGroupList);
-    const unitGroupOpen=new Map();let unitFilterActive=false;
+    unitOverviewColumn.append(unitGroupList);
     function renderUnitGroups(){
-     if(!unitFilterActive)for(const group of unitGroupList.querySelectorAll('.unit-building-group'))unitGroupOpen.set(group.dataset.objectId,group.open);
-     const query=unitListSearch.value.trim().toLocaleLowerCase('de'),floor=unitListFloor.value,status=unitListStatus.value;
-     unitFilterActive=!!(query||floor||status||unitObjectFilterId||unitFilterId);
      unitGroupList.replaceChildren();
      const unitsByObject=new Map();
      for(const unit of savedUnits){
@@ -8083,14 +8059,9 @@ ${form.elements.fromName.value}`;
      }
      const objects=savedObjects.slice().sort((a,b)=>a.fields.propertyName.localeCompare(b.fields.propertyName,'de',{numeric:true,sensitivity:'base'}));
      for(const object of objects){
-      if(unitObjectFilterId&&object.id!==unitObjectFilterId)continue;
-      const units=(unitsByObject.get(object.id)||[]).sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true,sensitivity:'base'}));
-      const matches=!unitFilterActive?units:units.filter(u=>{
-       const lease=currentLease(u.id),contact=lease?contacts[Number(lease.tenantId)]:null;
-       return (!unitFilterId||u.id===unitFilterId)&&(!query||[u.name,u.floor,object.fields.propertyName,contact?contactName(contact):''].some(v=>String(v??'').toLocaleLowerCase('de').includes(query)))&&
-        (!floor||String(u.floor??'')===floor)&&(!status||(status==='rented'?!!lease:!lease));
-      });
-      if((query||floor||status||unitFilterId)&&!matches.length)continue;
+      if(objectFilterId&&object.id!==objectFilterId)continue;
+      const matches=(unitsByObject.get(object.id)||[]).sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true,sensitivity:'base'}));
+      if(!matches.length&&!objectFilterId)continue;
       const group=document.createElement('details');group.className='unit-building-group immobilien-flat-group';group.dataset.objectId=object.id;
       const summary=document.createElement('summary');summary.textContent=object.fields.propertyName;group.append(summary);
       const table=document.createElement('table');table.className='table';table.setAttribute('aria-label','Einheiten · '+object.fields.propertyName);
@@ -8100,7 +8071,7 @@ ${form.elements.fromName.value}`;
        if(populated)return;populated=true;
        for(const u of matches){
         const cell=rows.insertRow().insertCell();
-        const row=masterListButton(u.name,()=>{if(requestUnitEdit(u)){unitObjectFilterId=u.objectId;unitFilterId=u.id;renderUnits();revealMasterEditor('unitEntryCard','unitName');}});const context=document.createElement('small');context.className='mini immobilien-unit-context';context.textContent=object.fields.propertyName;row.firstElementChild.append(context);cell.append(row);
+        const row=masterListButton(u.name,()=>{if(requestUnitEdit(u)){revealMasterEditor('unitEntryCard','unitName');}});const context=document.createElement('small');context.className='mini immobilien-unit-context';context.textContent=object.fields.propertyName;row.firstElementChild.append(context);cell.append(row);
        }
        if(!matches.length){const cell=rows.insertRow().insertCell();cell.textContent='Noch keine Einheiten erfasst.';cell.className='muted';}
       };
@@ -8110,36 +8081,26 @@ ${form.elements.fromName.value}`;
       if(group.open)populate();
       unitGroupList.append(group);
      }
-     if(!unitGroupList.children.length){const empty=document.createElement('p');empty.className='muted';empty.textContent=unitFilterActive?'Keine passenden Einheiten.':'Noch keine Objekte vorhanden.';unitGroupList.append(empty);}
+     if(!unitGroupList.children.length){const empty=document.createElement('p');empty.className='muted';empty.textContent=savedObjects.length?'Noch keine Einheiten erfasst.':'Noch keine Objekte vorhanden.';unitGroupList.append(empty);}
     }
-    unitListSearch.addEventListener('input',renderUnitGroups);unitListFloor.addEventListener('change',renderUnitGroups);unitListStatus.addEventListener('change',renderUnitGroups);
     function updateUnitMetrics(){
      const units=savedUnits;
      const knownUnits=new Set(units.map(u=>u.id));
      const today=todayISO();
      const occupied=new Set(savedLeases.filter(l=>knownUnits.has(l.unitId)&&Number.isFinite(dateDay(l.start))&&l.start<=today&&(!l.end||l.end>=today)).map(l=>l.unitId));
-     const openLeases=savedLeases.filter(l=>knownUnits.has(l.unitId)&&Number.isFinite(dateDay(l.start))&&!l.end).length;
+     byId('immobilienObjectCount').textContent=savedObjects.length;
      byId('unitCount').textContent=units.length;
      byId('rentedCount').textContent=occupied.size;
      byId('vacantCount').textContent=units.length-occupied.size;
-     byId('openLeaseCount').textContent=openLeases;
     }
     function renderUnits(){
      const select=byId('unitObjectSelect'),previous=select.value;
      setObjectOptions(select,'Objekt wählen',savedObjects.some(o=>o.id===previous)?previous:'');
      syncUnitAssignment();
-     if(!savedObjects.some(o=>o.id===unitObjectFilterId)){unitObjectFilterId='';unitFilterId='';}
-     if(unitFilterId&&!savedUnits.some(u=>u.id===unitFilterId&&u.objectId===unitObjectFilterId))unitFilterId='';
+     if(!savedObjects.some(o=>o.id===objectFilterId))objectFilterId='';
      unitObjectMenu.replaceItems([['','Alle Objekte'],...sortedObjects().map(o=>[o.id,o.fields.propertyName])]);
-     unitObjectMenu.setActive(unitObjectFilterId);
+     unitObjectMenu.setActive(objectFilterId);
      unitObjectField.hidden=false;
-     refreshUnitMasterPicker();
-     unitListTools.hidden=false;
-     if(unitListTools.hidden){unitListSearch.value='';unitListStatus.value='';}
-     const previousFloor=unitListFloor.value;
-     unitListFloor.replaceChildren(new Option('Alle Etagen',''));
-     for(const floor of [...new Set(savedUnits.map(u=>String(u.floor??'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'de',{numeric:true})))unitListFloor.add(new Option(floor,floor));
-     if(Array.from(unitListFloor.options).some(option=>option.value===previousFloor)&&!unitListTools.hidden)unitListFloor.value=previousFloor;
      renderUnitGroups();
      updateUnitMetrics();
      renderObjects();refreshBillingChoices();
@@ -8152,7 +8113,7 @@ ${form.elements.fromName.value}`;
     }
     byId('unitObjectSelect').addEventListener('change',()=>{if(editingUnitId)openUnitsPage(true);else renderUnits();});
     byId('addObject').addEventListener('click',()=>{if(requestObjectEdit(null))revealMasterEditor('objectDetailPanel','propertyName');});
-    byId('addUnit').addEventListener('click',()=>{if(requestUnitEdit(null)){unitObjectSelect.value='';renderUnits();unitAssignment.removeAttribute('aria-invalid');unitEditorBaseline=unitEditorState();revealMasterEditor('unitEntryCard','unitName');}});
+    byId('addUnit').addEventListener('click',()=>{if(requestUnitEdit(null)){unitObjectSelect.value=objectFilterId;renderUnits();unitAssignment.removeAttribute('aria-invalid');unitEditorBaseline=unitEditorState();revealMasterEditor('unitEntryCard','unitName');}});
     byId('saveUnit').addEventListener('click', () => {
      const status = byId('unitSaveStatus');
      status.hidden = false;
@@ -8194,7 +8155,7 @@ ${form.elements.fromName.value}`;
      const oldBilling={};
      if(billingMatches)for(const [id,value] of Object.entries({reviewUnit:unit.name,unitLocation:unit.floor,billingUnitArea:unit.area,billingUnitObjectArea:unit.objectArea,billingUnitShare:unit.share})){oldBilling[id]=byId(id).value;byId(id).value=value;}
      if(!saveDraft(status,'')){savedUnits=previous;savedLeases=previousLeases;contacts=previousContacts;for(const [id,value] of Object.entries(oldBilling))byId(id).value=value;return;}
-     if(pendingChange){updateContacts();renderContacts();}editUnit(unit);unitObjectFilterId=unit.objectId;unitFilterId=unit.id;toggleUnitEntry(false);renderUnits();if(billingMatches){renderBillingContacts();refreshPositionAllocations();}if(!edited)showPropertyNext(unit.objectId,false);
+     if(pendingChange){updateContacts();renderContacts();}editUnit(unit);objectFilterId=unit.objectId;toggleUnitEntry(false);renderUnits();if(billingMatches){renderBillingContacts();refreshPositionAllocations();}if(!edited)showPropertyNext(unit.objectId,false);
     });
     function saveBillingMasterData(saveLease=false){
      const status=byId('billingMasterStatus');
@@ -13514,8 +13475,8 @@ ${form.elements.fromName.value}`;
         #abrechnung > .page-head > .actions{flex-basis:100%;gap:4px}
         :is(#kontakte,#objekte,#einheiten,#abrechnung) > .page-head > .actions > .btn{padding-inline:3px}
       }
-      #einheiten > .summary{grid-template-columns:repeat(3,minmax(0,1fr))}
-      #einheiten > .summary .metric{min-width:0;overflow-wrap:anywhere;hyphens:auto}
+      .immobilien-summary{grid-template-columns:repeat(3,minmax(0,1fr))}
+      .immobilien-summary .metric{min-width:0;overflow-wrap:anywhere;hyphens:auto}
       .shell.reading-hausgeld > .page,.hausgeld-guide[hidden]{display:none!important}
       .hausgeld-link{color:var(--nic-green-bg,#075c55);text-decoration:underline;text-underline-offset:.18em;cursor:pointer}
       .hausgeld-link:hover{text-decoration-thickness:2px}
@@ -13553,8 +13514,8 @@ ${form.elements.fromName.value}`;
         :is(#kontakte,#objekte,#einheiten) > .page-head > .actions{
           justify-self:start;justify-content:flex-start;margin-inline:0
         }
-        #einheiten > .summary{gap:6px}
-        #einheiten > .summary .metric{padding-inline:8px}
+        .immobilien-summary{gap:6px}
+        .immobilien-summary .metric{padding-inline:8px}
       }
       .step-heading h3[tabindex="-1"]:focus{outline:none}
       .distribution-inner{border:0;border-radius:0;background:transparent;padding:0;width:100%;min-width:0;box-sizing:border-box}
@@ -13892,7 +13853,9 @@ ${form.elements.fromName.value}`;
       .object-overview-group[open] > summary::after{content:"−"}
       #unitEntryCard{overflow:visible}
       #unitEntryCard > .entry-heading{border-radius:var(--nic-radius,14px) var(--nic-radius,14px) 0 0}
-      #einheiten > .summary{grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr))}
+      .immobilien-summary{grid-template-columns:repeat(4,minmax(0,1fr));margin-block:0 12px}
+      .immobilien-summary .metric[hidden]{display:none!important}
+      @media(max-width:700px){.immobilien-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
       .tabs > .immobilien-internal-tab{display:none!important}
       .immobilien-view-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;margin:12px 0;background:var(--nic-settlement-surface);border-radius:var(--nic-radius,12px)}
       .immobilien-view-switch button{min-height:44px;border:0;border-radius:8px;background:transparent;color:var(--nic-ink);font:inherit;cursor:pointer}
@@ -13903,7 +13866,7 @@ ${form.elements.fromName.value}`;
       .immobilien-object-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-bottom:1px solid var(--nic-border)}
       .immobilien-object-row > .master-list-button{border-bottom:0}.immobilien-object-units{grid-column:1/-1;padding-inline-start:18px}.immobilien-unit-toggle{min-height:44px;white-space:nowrap}
       .immobilien-flat-group > summary{display:none!important}.immobilien-unit-context{display:block;font-weight:400;margin-top:3px;color:var(--nic-muted)}
-      .unit-master-selectors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 16px}
+      .unit-master-selectors{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0 0 16px}
       .unit-master-selectors:has(> .master-selection[hidden]){grid-template-columns:minmax(0,1fr)}
       .unit-master-selectors:not(:has(> .master-selection:not([hidden]))){display:none}
       .unit-master-selectors > .master-selection{margin:0}
