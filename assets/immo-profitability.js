@@ -557,8 +557,8 @@
   // if any unit is incomplete; a wholly unknown cost is never assumed zero.
   // An entered loan with an unknown rate still blocks a financed balance.
   for(const [key,income,cost] of [['beforeFinancing','income','expenses'],['afterFinancing','beforeFinancing','rate'],['beforePrincipalAndDepreciation','beforeFinancing','interest']]){
-   // In the mixed current view, a surplus would treat unbilled costs as zero.
-   // Keep known income and costs visible without publishing that surplus.
+   // Do not turn missing statements into complete outcomes. The current-view
+   // summary can show a separately labeled balance from the amounts it has.
    const completeFinance=!unbilledUnits&&(cost==='expenses'||coverage[cost].known===coverage[cost].total);
    for(const amounts of [values,monthly])
     amounts[key]=completeFinance&&finite(amounts[income])&&finite(amounts[cost])?amounts[income]-amounts[cost]:null;
@@ -685,7 +685,13 @@
    }
    objectRows.push(row);unitRows.push(...childRows);
   }
-  return {totals:rollup(objectRows),objects:objectRows,units:unitRows,...(current?{currentYear}:{}),
+  const totals=rollup(objectRows);
+  // Only for the summary tile; never change statement totals or unit results.
+  const availableBalanceOf=({income,expenses,rate})=>finite(income)
+   ?[expenses,rate].filter(finite).reduce((balance,deduction)=>balance-deduction,income):null;
+  const availableBalance=current&&totals.afterFinancing===null
+   ?{availableBalance:availableBalanceOf(totals),monthly:{availableBalance:availableBalanceOf(totals.monthly)}}:null;
+  return {totals,objects:objectRows,units:unitRows,...(current?{currentYear,availableBalance}:{}),
    currentRent:objectId?currentRentForObject(units,leases,objectId,asOf):null};
  }
  return Object.freeze({build,estimateLoan});

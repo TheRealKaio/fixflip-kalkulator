@@ -560,6 +560,7 @@ test('current mode keeps each last usable statement and adds current-year data w
  assert.equal(report.totals.income,1302000);
  assert.equal(report.totals.rate,480000);
  assert.equal(report.totals.expenses,96000);
+ assert.deepEqual(report.availableBalance,{availableBalance:726000,monthly:{availableBalance:71000}});
  assert.deepEqual(report.totals.coverage.expenses,{known:1,total:2});
  for(const key of ['beforeFinancing','beforePrincipalAndDepreciation','afterFinancing']){
   assert.equal(report.totals[key],null);
@@ -569,11 +570,17 @@ test('current mode keeps each last usable statement and adds current-year data w
  assert.deepEqual(existing.units.map(r=>r.id),['u']);
  assert.equal(existing.totals.unbilledUnits,0);
  assert.equal(existing.totals.afterFinancing,126000);
+ assert.equal(existing.availableBalance,undefined);
  const filtered=build({...input,year:'current',objectId:'p'});
  assert.equal(filtered.totals.expenses,null);
  assert.equal(filtered.totals.coldRent,840000);
+ assert.equal(filtered.availableBalance.availableBalance,600000);
+ const noIncome=build({objects:[property()],units:[u],year:'current',asOf:'2027-04-15',
+  leases:[lease('a','2027-01-01','',[['2027-01-01','','','']])]});
+ assert.equal(noIncome.availableBalance.availableBalance,null);
  const withStatement=build({...input,year:'current',archive:[older,half,record('v',costRows(),{objectId:'p'})]});
  assert.equal(withStatement.totals.unbilledUnits,0);
  assert.equal(withStatement.units[1].resultsWithoutStatement,undefined);
  assert.ok(Number.isFinite(withStatement.totals.afterFinancing));
+ assert.equal(withStatement.availableBalance,null);
 });

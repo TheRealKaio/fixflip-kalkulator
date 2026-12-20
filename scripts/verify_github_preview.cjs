@@ -460,10 +460,10 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await demoTiles.count(),6);
    assert.match(await demoTiles.first().innerText(),/9\.175,00.*Rechnerischer Überschuss/s);
    const demoCosts=demoStats.locator('[data-metric="operatingExpenses"]');
-   assert.match(await demoCosts.innerText(),/^3\.980,00\s*€\s*Ø pro Monat: 331,67\s*€\s*Laufende Betriebskosten\s*Davon Zuführung zur Rücklage: 0,00\s*€\s*$/s);
+   assert.match(await demoCosts.innerText(),/^3\.980,00\s*€\s*Ø pro Monat: 331,67\s*€\s*Laufende Betriebskosten\s*$/s);
    const demoPeriod=demoStats.getByRole('combobox',{name:'Darstellung',exact:true});
    await demoPeriod.selectOption({label:'Monatsdurchschnitt'});
-   assert.match(await demoCosts.innerText(),/^331,67\s*€\s*Laufende Betriebskosten\s*Davon Zuführung zur Rücklage: 0,00\s*€\s*$/s);
+   assert.match(await demoCosts.innerText(),/^331,67\s*€\s*Laufende Betriebskosten\s*$/s);
    await demoPeriod.selectOption('year');
    assert.match(await demoTiles.last().innerText(),/12,\d{2}\s*%.*Leerstandsquote/s);
    const lending=demoStats.locator('details[data-record-id="demo-a"]');
