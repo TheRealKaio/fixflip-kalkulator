@@ -691,6 +691,7 @@ runs:
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_guest_settlement_session.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_property_financing.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_portfolio_browser.cjs
+        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_individual_billing_xlsx.cjs
         NODE_PATH=/tmp/nic-browser/node_modules IMMO_PDF_LIB=/tmp/nic-browser/node_modules/pdf-lib/dist/pdf-lib.min.js node scripts/verify_settlement_browser.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_content_section_access.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_maintenance_browser.cjs

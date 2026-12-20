@@ -8687,7 +8687,7 @@ ${form.elements.fromName.value}`;
       if(!name||tables.has(name)||!/^xl\/worksheets\/[^/]+\.xml$/.test(path))throw Error('Ungültige Excel-Tabellenblattzuordnung.');
       const doc=parse(await read(path));
       if(!xmlNodes(doc,'sheetData').length)throw Error('Kein lesbares Tabellenblatt gefunden.');
-      const rows=xmlNodes(doc,'row').map(row=>{
+      const rows=xmlNodes(doc,'row').map((row,offset)=>{
        const values=[];
        for(const cell of xmlNodes(row,'c')){
         const letters=(cell.getAttribute('r')||'A').match(/^[A-Z]+/)?.[0]||'A';
@@ -8696,7 +8696,10 @@ ${form.elements.fromName.value}`;
         const raw=xmlNodes(cell,'v')[0]?.textContent||'',type=cell.getAttribute('t');
         values[index]=type==='s'?shared[Number(raw)]||'':type==='inlineStr'?xmlNodes(cell,'t').map(node=>node.textContent).join(''):raw;
        }
-       return Array.from(values,value=>value??'');
+       const result=Array.from(values,value=>value??'');
+       const physical=Number(row.getAttribute('r'));
+       Object.defineProperty(result,'excelRow',{value:Number.isSafeInteger(physical)&&physical>0?physical:offset+1});
+       return result;
       });
       tables.set(name,rows);
      }
@@ -9408,6 +9411,11 @@ ${form.elements.fromName.value}`;
     const templateLink=document.createElement('a');templateLink.href='#';templateLink.textContent='Objekt- und Mieterdaten';templateLink.addEventListener('click',event=>{event.preventDefault();downloadWorkbook('ImmoCheck_Objekt_und_Mieterdaten.xlsx',masterHeaders,masterGroups,[['OBJ-001','WEG – Musterstraße','Musterstraße','12','20095','Hamburg',12,840,10000,1965,'WE-001','092','2. OG links',70,70,833,3,0,'MI-001','Herr','Max','Mustermann','040 000000','max.mustermann@example.com','Musterstraße','12','20095','Hamburg','2025-01-01','','2025-01-01',750,150,90,2250,'MUSTER-001','Kaltwasser','Bad','m³']],masterGuide);});
     const templateIntro=wizardPanels[0].querySelector('.wizard-intro');if(templateIntro){templateIntro.append(document.createTextNode(' Du kannst PDF-Dateien und Handyfotos als JPG/JPEG, PNG oder WebP sowie Excel-Dateien (XLSX) und CSV-Dateien hochladen. Importvorlage: '),templateLink,document.createTextNode('. ImmoCheck-ZIP-Exporte kannst du hier ebenfalls importieren.'));}
 
+    const excelBillingTemplate=document.createElement('a');
+    excelBillingTemplate.href=new URL('import-samples/ImmoCheck_Einzelabrechnung_Importvorlage.xlsx',templateUrl).href;
+    excelBillingTemplate.download='ImmoCheck_Einzelabrechnung_Importvorlage.xlsx';
+    excelBillingTemplate.textContent='Excel-Vorlage für Einzelabrechnungen herunterladen';
+    if(templateIntro)templateIntro.append(document.createElement('br'),excelBillingTemplate);
     const importPanel=document.createElement('section');importPanel.className='card table-import-panel';importPanel.hidden=true;
     wizardPanels[0].append(importPanel);
     const importLogKey='nic-settlement-import-logs-v1';
@@ -10076,7 +10084,273 @@ ${form.elements.fromName.value}`;
      });
      return {data:{...incoming,objects:restoredObjects,units:restoredUnits,leases:restoredLeases},deleted,recreated};
     }
-    function showMasterWorkbook(incoming,legacy=false,documents=[],contactChoices=new Map(),recreateMaster=false){
+    // The full XLSX format is separate from the generic column-mapping import.
+    // Parse and validate every row before looking up or writing any account data.
+    function parseIndividualBillingSheets(sheets){
+     const errors=[],billing={objectId:'',unitId:'',start:'',end:'',mode:'weg',rows:[]};
+     const add=(sheet,line,field,message)=>errors.push({sheet,line,field,message});
+     const str=value=>String(value??'').trim();
+     const excelLine=(row,index)=>{
+      const physical=Number(row?.excelRow??row?.line??row?.rowNumber);
+      return Number.isSafeInteger(physical)&&physical>0?physical:index+1;
+     };
+     const sheetTable=(name,required,optional=[])=>{
+      const raw=sheets?.get(name);
+      if(!Array.isArray(raw)||!raw.length){add(name,1,'Tabellenblatt','Das Tabellenblatt fehlt oder ist leer.');return null;}
+      const header=Array.isArray(raw[0])?raw[0]:[],headerLine=excelLine(raw[0],0);
+      const columns=new Map(),expected=new Map([...required,...optional].map(label=>[label.toLocaleLowerCase('de'),label]));
+      for(const value of header){
+       const label=expected.get(str(value).normalize('NFC').replace(/\s+/gu,' ').toLocaleLowerCase('de'));
+       if(!label)continue;
+       if(columns.has(label)){add(name,headerLine,label,'Die Spalte kommt mehrfach vor.');continue;}
+       columns.set(label,header.indexOf(value));
+      }
+      for(const label of required)if(!columns.has(label))add(name,headerLine,label,'Die Pflichtspalte fehlt.');
+      const rows=raw.slice(1).map((cells,i)=>({cells,line:excelLine(cells,i+1)})).filter(({cells})=>Array.isArray(cells)&&cells.some(value=>str(value)!==''));
+      return {get:(cells,label)=>str(cells[columns.get(label)]),rows,columns,headerLine};
+     };
+     const metaSheet='Abrechnung',costSheet='Positionen';
+     const meta=sheetTable(metaSheet,['Objektkennung','Einheitenkennung','Abrechnungsbeginn','Abrechnungsende'],['Verwendung']);
+     if(meta){
+      if(!meta.rows.length)add(metaSheet,meta.headerLine+1,'Abrechnung','Eine Abrechnung ist erforderlich.');
+      for(const {line} of meta.rows.slice(1))add(metaSheet,line,'Abrechnung','Nur eine Abrechnung pro Datei ist möglich.');
+      if(meta.rows.length){
+       const {cells,line}=meta.rows[0];
+       for(const [label,prop] of [['Objektkennung','objectId'],['Einheitenkennung','unitId']]){
+        if(!meta.columns.has(label))continue;
+        const id=meta.get(cells,label);
+        if(!id||id.length>200||/[\u0000-\u001f\u007f]/u.test(id)||['__proto__','prototype','constructor'].includes(id))add(metaSheet,line,label,'Eine gültige Kennung ist erforderlich.');
+        else billing[prop]=id;
+       }
+       for(const [label,prop] of [['Abrechnungsbeginn','start'],['Abrechnungsende','end']]){
+        if(!meta.columns.has(label))continue;
+        const value=meta.get(cells,label),iso=importDate(value);
+        if(!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(iso)||!Number.isFinite(dateDay(iso)))add(metaSheet,line,label,'Bitte ein gültiges Datum eingeben, z. B. 2025-01-01.');
+        else billing[prop]=iso;
+       }
+       if(billing.start&&billing.end){
+        const days=dateDay(billing.end)-dateDay(billing.start);
+        if(days<0)add(metaSheet,line,'Abrechnungsende','Das Ende liegt vor dem Beginn.');
+        else if(days>3660)add(metaSheet,line,'Abrechnungsende','Der Abrechnungszeitraum ist zu lang.');
+       }
+       const usage=normalizedLabel(meta.get(cells,'Verwendung'));
+       if(usage==='mieterabrechnung')billing.mode='tenant';
+       else if(usage&&usage!=='wegeinzelabrechnung')add(metaSheet,line,'Verwendung','Bitte WEG-Einzelabrechnung oder Mieterabrechnung wählen.');
+      }
+     }
+
+     const labels=['Kostengruppe','Position','Verteilerschlüssel','Gesamtbetrag','Gesamtverteiler','Ihr Anteil','Ihr Betrag'];
+     const table=sheetTable(costSheet,labels);
+     if(!table)return {errors,billing};
+     if(!table.rows.length)add(costSheet,table.headerLine+1,'Position','Mindestens eine Kostenposition ist erforderlich.');
+     if(table.rows.length>5000){
+      add(costSheet,table.rows[5000].line,'Positionen','Maximal 5.000 Kostenpositionen pro Datei sind möglich.');
+      return {errors,billing};
+     }
+     const groups=new Map([
+      ['umlagefahigekosten','umlagefaehig'],['nichtumlagefahigekosten','nicht_umlagefaehig'],['zufuhrungzurrucklage','ruecklage'],
+      ['zufuhrungzurerhaltungsrucklage','ruecklage'],['zufuhrungzuinstandhaltungsrucklage','ruecklage']
+     ]);
+     const keys=new Map(allocationKeys.map(key=>[normalizedLabel(key),key]));
+     const seen=new Map();
+     // Parse Excel's decimal point or decimal comma without guessing where an
+     // isolated dot belongs when a money cell has three following digits.
+     function decimal(raw,places){
+      if(!raw)return null;
+      let value=raw.replace(/^[−–]/u,'-').replace(/\s*€$/u,'');
+      if(value.includes(',')){
+       if(!/^-?(?:\d+|\d{1,3}(?:\.\d{3})+),\d+$/.test(value))return null;
+       value=value.replace(/\./g,'').replace(',','.');
+      }else if(/^-?\d{1,3}(?:\.\d{3}){2,}$/.test(value))value=value.replace(/\./g,'');
+      const match=value.match(/^(-?)(\d{1,10})(?:\.(\d{1,8}))?$/);
+      if(!match||(match[3]?.length||0)>places)return null;
+      const fraction=match[3]||'';
+      const abs=BigInt(match[2]+fraction.padEnd(places,'0'));
+      return {units:match[1]? -abs:abs,text:(match[1]&&abs!==0n?'-':'')+String(BigInt(match[2]))+(fraction?','+fraction:'')};
+     }
+     function roundRatio(numerator,denominator){
+      const neg=numerator<0n,n=neg?-numerator:numerator;
+      const units=(2n*n+denominator)/(2n*denominator);
+      return neg?-units:units;
+     }
+     function formatCents(cents){
+      const abs=cents<0n?-cents:cents;
+      return (cents<0n?'-':'')+String(abs/100n)+','+String(abs%100n).padStart(2,'0');
+     }
+     for(const {cells,line} of table.rows){
+      const before=errors.length,get=label=>table.get(cells,label);
+      const rowError=(field,message)=>{if(table.columns.has(field))add(costSheet,line,field,message);};
+      const block=groups.get(normalizedLabel(get('Kostengruppe')))||'';
+      if(!block)rowError('Kostengruppe','Bitte umlagefähige Kosten, nicht umlagefähige Kosten oder Zuführung zur Rücklage wählen.');
+      const rawName=get('Position'), clean=rawName.length<=200?cleanWegPositionName(rawName):'';
+      const nameKey=normalizedLabel(clean);
+      const reserve=wegLabelMatch(clean,'ruecklage').name;
+      const isContribution=reserve!==clean||/^(?:zufuhrungzur.*rucklage|einzahlungindie.*rucklage|rucklagenzufuhrung|ausserordentlicherucklagenzufuhrung|erhaltungsrucklagenzufuhrung)/.test(nameKey);
+      const isReserveMovement=/(?:rucklagenbestand|bestandder.*rucklage|anfangsbestand|endbestand|rucklagenentnahme|entnahmeaus.*rucklage|ucklagenentwicklung)/.test(nameKey);
+      let name='';
+      if(!clean||/^(?:zwischen|gesamt|teil|end)?summe|^gesamtbetrag$/.test(nameKey))rowError('Position','Bitte eine einzelne Kostenposition statt einer Summe angeben.');
+      else if(isReserveMovement)rowError('Position','Rücklagenbestände und Entnahmen gehören nicht in diese Importvorlage.');
+      else if(isContribution&&block&&block!=='ruecklage')rowError('Kostengruppe','Diese Zuführung gehört in die eigene Kostengruppe „Zuführung zur Rücklage“.');
+      else if(block==='ruecklage'&&!isContribution)rowError('Position','Bitte die Zuführung eindeutig benennen, z. B. „Zuführung zur Erhaltungsrücklage“.');
+      else {
+       const candidate=validateWegPositionName(isContribution?reserve:clean,block||undefined);
+       if(!candidate)rowError('Position','Die Positionsbezeichnung ist ungültig oder nicht eindeutig.');
+       else {
+        name=block?wegLabelMatch(candidate,block).name:candidate;
+        const identity=normalizedLabel(name),first=seen.get(identity);
+        if(first!==undefined)rowError('Position','Diese Kostenposition wurde bereits in Zeile '+first+' angegeben.');
+        else seen.set(identity,line);
+       }
+      }
+      const key=keys.get(normalizedLabel(get('Verteilerschlüssel')))||'';
+      if(!key)rowError('Verteilerschlüssel','Bitte einen gültigen Verteilerschlüssel aus der Vorlage wählen.');
+      const totalRaw=get('Gesamtbetrag'),baseRaw=get('Gesamtverteiler'),shareRaw=get('Ihr Anteil'),amountRaw=get('Ihr Betrag');
+      const total=decimal(totalRaw,2),base=decimal(baseRaw,8),share=decimal(shareRaw,8),amount=decimal(amountRaw,2);
+      if(!total)rowError('Gesamtbetrag','Bitte einen gültigen Jahresbetrag in Euro mit höchstens zwei Nachkommastellen eingeben.');
+      if(baseRaw&&(!base||base.units<=0n))rowError('Gesamtverteiler','Der Gesamtverteiler muss eine positive Zahl sein.');
+      if(shareRaw&&(!share||share.units<0n))rowError('Ihr Anteil','Der Anteil muss eine Zahl ab null sein.');
+      if(base?.units>0n&&share?.units>base.units)rowError('Ihr Anteil','Der Anteil darf den Gesamtverteiler nicht überschreiten.');
+      if(amountRaw&&!amount)rowError('Ihr Betrag','Bitte einen gültigen Wohnungsbetrag in Euro mit höchstens zwei Nachkommastellen eingeben.');
+      let computed=null;
+      if(key==='Direktzuordnung'){
+       if(!amountRaw)rowError('Ihr Betrag','Bei Direktzuordnung ist der Wohnungsbetrag erforderlich.');
+       if(baseRaw||shareRaw)rowError('Verteilerschlüssel','Bei Direktzuordnung bitte Gesamtverteiler und Anteil leer lassen.');
+      }else if(key){
+       if(baseRaw&&!shareRaw)rowError('Ihr Anteil','Bitte den Anteil ergänzen oder beide Verteilerfelder leer lassen, wenn der Wohnungsbetrag angegeben ist.');
+       if(shareRaw&&!baseRaw)rowError('Gesamtverteiler','Bitte den Gesamtverteiler ergänzen oder beide Verteilerfelder leer lassen, wenn der Wohnungsbetrag angegeben ist.');
+       if(base?.units>0n&&share?.units>=0n&&share.units<=base.units&&total)computed=roundRatio(total.units*share.units,base.units);
+       if(!amountRaw&&!baseRaw&&!shareRaw)rowError('Ihr Betrag','Bitte den Wohnungsbetrag oder Gesamtverteiler und Ihren Anteil angeben.');
+       if(amount&&computed!==null&&(amount.units-computed>1n||computed-amount.units>1n))rowError('Ihr Betrag','Der Betrag passt nicht zum Gesamtbetrag und zum Verteilerschlüssel.');
+      }
+      if(errors.length===before&&block&&name&&key&&total&&(amount||computed!==null)){
+       const timing={basis:'unit',calculated:false,manualFields:[...(base?['base']:[]),...(share?['share']:[])]};
+       if(key==='Direktzuordnung')timing.directImported=true;
+       billing.rows.push([block,[name,key,total.text,base?.text??'',share?.text??'',amount?.text??formatCents(computed)],[],timing]);
+      }
+     }
+     return {errors,billing};
+    }
+
+    function reportBillingExcelStatus(title,detail){
+     importStatus.hidden=false;
+     importStatus.replaceChildren(makeImportEl('strong',title),makeImportEl('div',detail));
+    }
+    function billingExcelFailure(errors){
+     const rows=new Set(errors.map(e=>e.sheet+':'+e.line));
+     reportBillingExcelStatus('Import nicht möglich. Es wurde nichts übernommen.',
+      errors.length+' Fehler in '+rows.size+' Zeile(n). Bitte korrigiere die Datei und lade sie erneut hoch.');
+     const details=makeImportEl('details'), list=makeImportEl('ul');
+     details.open=true;details.append(makeImportEl('summary','Fehler anzeigen'),list);
+     for(const e of errors)list.append(makeImportEl('li',e.sheet+' · Zeile '+e.line+' · '+e.field+': '+e.message));
+     importPanel.hidden=false;
+     importPanel.replaceChildren(makeImportEl('h3','Excel-Datei überarbeiten'),details,action('Schließen',clearImportTransient));
+    }
+    function individualMasterData(sheets){
+     const errors=[], objects=new Map(), units=new Map(), persons=new Map();
+     const problem=(sheet,line,field,message)=>errors.push({sheet,line,field,message});
+     const rows=(s,n)=>Array.from(sheets.get(s)||[]).slice(n).flatMap((cells,i)=>cells.some(v=>String(v||'').trim())?[{cells,line:cells.excelRow||i+n+1}]:[]);
+     const data=rows('Daten',2),people=rows('Kontakte',1);
+     if(!data.length&&!people.length)return {errors,incoming:{objects:[],units:[],leases:[],contacts:[]}};
+     if(data.length&&!masterHeaders.every((name,i)=>sheets.get('Daten')?.[1]?.[i]===name))
+      problem('Daten',2,'Überschriften','Bitte die unveränderten Spalten der Stammdatenvorlage verwenden.');
+     if(people.length&&(sheets.get('Kontakte')?.[0]?.[0]!=='Kontaktkennung'||sheets.get('Kontakte')?.[0]?.[1]!=='Kontaktrolle'))
+      problem('Kontakte',1,'Überschriften','Bitte die unveränderten Spalten der Stammdatenvorlage verwenden.');
+     if(data.length>5000||people.length>5000)problem('Daten',2,'Datensätze','Bitte maximal 5.000 Stammdatenzeilen pro Blatt verwenden.');
+     if(errors.length)return {errors};
+     const key=(value)=>String(value??'').trim(), validKey=id=>/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,199}$/.test(id);
+     const validNumber=(value,positive=false)=>/^\d+(?:[.,]\d+)?$/.test(value)&&Number.isFinite(Number(value.replace(',','.')))&&(!positive||Number(value.replace(',','.'))>0);
+     for(const {cells,line} of people){
+      const id=key(cells[0]),role=key(cells[1]);
+      if(!validKey(id)||persons.has(id))problem('Kontakte',line,'Kontaktkennung','Fehlende, ungültige oder doppelte Kennung.');
+      if(!contactSelections.some(([,value])=>value===role))problem('Kontakte',line,'Kontaktrolle','Bitte eine vorhandene Kontaktrolle eintragen.');
+      if(![cells[2],cells[3],cells[13]].some(key))problem('Kontakte',line,'Name','Ein eindeutiger Name oder Firmenname fehlt.');
+      persons.set(id,role);
+     }
+     function remember(map,id,record,line,field){
+      const value=JSON.stringify(record.map(key));
+      if(map.has(id)&&map.get(id)!==value)problem('Daten',line,field,'Dieselbe Kennung hat in einer anderen Zeile abweichende Angaben.');
+      if(!map.has(id))map.set(id,value);
+     }
+     for(const {cells,line} of data){
+      const object=key(cells[0]),unit=key(cells[10]),tenant=key(cells[18]);
+      if(!validKey(object))problem('Daten',line,'Objektkennung','Bitte eine gültige Objektkennung eintragen.');
+      if(!key(cells[1]))problem('Daten',line,'Objektbezeichnung','Die Objektbezeichnung fehlt.');
+      if(object)remember(objects,object,cells.slice(0,10),line,'Objektkennung');
+      if(!unit&&cells.slice(11).some(key))problem('Daten',line,'Einheitenkennung','Weitere Einheitsangaben sind vorhanden, aber die Kennung fehlt.');
+      if(unit){
+       if(!validKey(unit))problem('Daten',line,'Einheitenkennung','Bitte eine gültige Einheitenkennung eintragen.');
+       if(!key(cells[11]))problem('Daten',line,'Wohnungsnummer','Die Wohnungsnummer oder Bezeichnung der Einheit fehlt.');
+       if(!/^[1-9]\d*$/.test(key(cells[6])))problem('Daten',line,'Anzahl Wohneinheiten','Bitte die tatsächliche, positive Anzahl eintragen.');
+       for(const [index,name,positive] of [[7,'Gesamtfläche',true],[8,'Gesamteigentumsanteile',true],[13,'Wohnfläche',true],[14,'Objektfläche der Einheit',true],[15,'Eigentumsanteil',false]]){
+        if(key(cells[index])&&!validNumber(key(cells[index]),positive))problem('Daten',line,name,'Bitte eine gültige Zahl ohne Einheit eintragen.');
+       }
+       remember(units,unit,[object,...cells.slice(11,18)],line,'Einheitenkennung');
+      }
+      if(!tenant&&cells.slice(19,35).some(key))problem('Daten',line,'Mieterkennung','Mietdaten ohne Verweis auf einen Mieter im Blatt Kontakte.');
+      if(tenant){
+       if(persons.get(tenant)!=='Mieter/in')problem('Daten',line,'Mieterkennung','Die Kennung verweist nicht auf einen eindeutigen Kontakt mit Rolle Mieter/in.');
+       const from=importDate(cells[28]),to=importDate(cells[29]),valid=importDate(cells[30]);
+       if(!from)problem('Daten',line,'Mietbeginn','Mietbeginn fehlt oder ist ungültig.');
+       if(key(cells[29])&&(!to||to<from))problem('Daten',line,'Mietende','Mietende ist ungültig oder liegt vor Mietbeginn.');
+       if(cells.slice(30,34).some(key)){
+        if(!valid||valid<from||to&&valid>to)problem('Daten',line,'Gültig ab','Datum fehlt oder liegt außerhalb des Mietverhältnisses.');
+        for(const [index,label] of [[31,'Kaltmiete'],[32,'Betriebskosten'],[33,'Heizkosten']]){
+         if((index!==33||key(cells[index]))&&!validNumber(key(cells[index])))problem('Daten',line,label,'Bitte einen gültigen, nicht negativen Monatsbetrag eintragen.');
+        }
+       }
+      }
+     }
+     if(errors.length)return {errors};
+     const normalized=new Map(sheets);
+     const emptyContacts=[['Kontaktkennung','Kontaktrolle']];
+     if(!sheets.has('Kontakte'))normalized.set('Kontakte',emptyContacts);
+     if(!sheets.has('Daten'))normalized.set('Daten',[[],masterHeaders]);
+     try{return {errors,incoming:readLegacyMasterWorkbook(normalized)};}
+     catch(error){problem('Daten',2,'Stammdaten',error.message);return {errors};}
+    }
+    function individualBillingContext(billing,next,objectIds,unitIds){
+     const [directory,objects,units,leases]=next;
+     const object=objects.find(o=>o.id===(objectIds.get(billing.objectId)||billing.objectId));
+     const unit=units.find(u=>u.id===(unitIds.get(billing.unitId)||billing.unitId));
+     const errors=[], error=(field,message)=>errors.push({sheet:'Abrechnung',line:billing.line||2,field,message});
+     if(!object)error('Objektkennung','Für diese Kennung wurde weder im Konto noch in der Datei ein Objekt gefunden.');
+     if(!unit||object&&unit.objectId!==object.id)error('Einheitenkennung','Die Einheit fehlt oder gehört nicht zur angegebenen Objektkennung.');
+     if(errors.length)return {errors};
+     const related=leases.filter(lease=>lease.unitId===unit.id&&lease.start<=billing.end&&(!lease.end||lease.end>=billing.start))
+      .sort((a,b)=>a.start.localeCompare(b.start));
+     if(billing.mode==='tenant'){
+      if(!related.length)error('Verwendung','Zur Mieterabrechnung fehlt ein passendes Mietverhältnis. Bitte in den Stammdaten ergänzen oder WEG-Einzelabrechnung wählen.');
+      for(const lease of related){
+       const start=lease.start>billing.start?lease.start:billing.start;
+       const amountReady=lease.periods?.some(p=>p.validFrom<=start&&p.operatingCosts!==null&&p.operatingCosts!==''&&Number.isFinite(Number(p.operatingCosts)));
+       if(!directory[lease.tenantId]||!amountReady){error('Verwendung','Für mindestens ein passendes Mietverhältnis fehlen Kontakt oder gültige Vorauszahlungen zum Periodenbeginn. Bitte die Stammdaten prüfen.');break;}
+      }
+     }
+     return {errors,object,unit,related};
+    }
+    function individualBillingDraft(current,next,billing,context,otherFields){
+     const [contacts,objects,units,leases]=next,{object,unit,related}=context;
+     const fields={...otherFields,...Object.fromEntries(objectFields.map(([key,id])=>[id,String(object.fields[key]??'')])),
+      objectMatch:object.id,billingUnit:unit.id,reviewUnit:unit.name,unitLocation:unit.floor||'',
+      billingUnitArea:unit.area||'',billingUnitObjectArea:unit.objectArea||'',billingUnitShare:unit.share||'',
+      billingLandlord:String(object.fields.objectLandlord??''),wizardYear:billing.end.slice(0,4),wizardFrom:billing.start,wizardTo:billing.end};
+     if(billing.mode==='tenant'&&related.length===1){
+      const lease=related[0];fields.tenantContact=fields.billingUnitTenant=String(lease.tenantId);
+      fields.tenantFrom=lease.start>billing.start?lease.start:billing.start;
+      fields.tenantTo=lease.end&&lease.end<billing.end?lease.end:billing.end;
+     }
+     const costRows=billing.rows.map(([block,values])=>({name:values[0],block,share:values[5]}));
+     const references={};
+     const summary=costRows.reduce((total,row)=>total+parseGermanNumber(row.share),0);
+     const audit={source:'xlsx',phase:'Excel-Einzelabrechnung übernommen',fileInfo:billing.filename,periodFrom:billing.start,periodTo:billing.end,
+      imported:costRows.length,reviewRequired:false,costRows,share:summary,
+      verification:{checked:costRows.length,references:{},issues:[],sections:[]},
+      masterContext:{fields:{objectName:fields.objectName,reviewUnit:fields.reviewUnit},issues:[],object:object.id,unit:unit.id,
+       approvedObject:object.id,approvedUnit:unit.id,approval:JSON.stringify(['identity-v2',canonical(fields.objectName),canonical(fields.reviewUnit)])}};
+     return {...current,modelVersion:2,...(!Array.isArray(contacts)?{contactVersion:1}:{}),contacts,objects,units,leases,fields,
+      rows:billing.rows,references,taxDraftUnit:'',confirmedVacancy:'',manualTemplatePrepared:false,ocrImportAudit:audit};
+    }
+    function showMasterWorkbook(incoming,legacy=false,documents=[],contactChoices=new Map(),recreateMaster=false,billingImport=null){
      const {data,deleted:deletedMaster,recreated}=restoreDeletedMasterWorkbook(
       incoming,(type,id)=>privateSettlementStore?.wasMasterRecordDeleted(type,id)===true,recreateMaster,modelId
      );
@@ -10220,6 +10494,7 @@ ${form.elements.fromName.value}`;
      if(documents.some(item=>typeof item.contactId!=='string'||!Object.hasOwn(importedContacts,item.contactId)||!importedContacts[item.contactId]||
       typeof item.name!=='string'||!/\.pdf$/i.test(item.name)||new TextEncoder().encode(item.name).length>255||/[\u0000-\u001f]/.test(item.name)||!Number.isFinite(Date.parse(item.createdAt))))throw Error('Ungültige Kundendokumente im ZIP.');
      if(contactConflicts.length){
+      if(billingImport)reportBillingExcelStatus('Einzelabrechnung erkannt.','Bitte nur die nicht eindeutige Kontaktzuordnung prüfen.');
       const form=makeImportEl('section');
       const pending=[];
       for(const {sourceIndex,contact,candidates} of contactConflicts){
@@ -10248,7 +10523,7 @@ ${form.elements.fromName.value}`;
         const [mode,index]=picker.value.split(':');
         decisions.set(sourceIndex,{mode,index});
        }
-       try{showMasterWorkbook(incoming,legacy,documents,decisions,recreateMaster);}
+       try{showMasterWorkbook(incoming,legacy,documents,decisions,recreateMaster,billingImport);}
        catch(error){status.textContent=error.message;}
       });
       confirm.classList.add('settlement-highlight');
@@ -10270,7 +10545,8 @@ ${form.elements.fromName.value}`;
         let restored=record;
         if(group===3)restored={...record,periods:leaseTermsWithIds(record.periods)};
         else if(Array.isArray(record.meters))restored={...record,meters:restoreWorkbookMeterReadings(record.meters,[],modelId)};
-        result.push(restored);ids.set(record.id,record.id);continue;
+        if(billingImport)restored={...restored,id:modelId()};
+        result.push(restored);ids.set(record.id,restored.id);continue;
        }
        const index=candidates[0],match=existing[index];
        if(used.has(index))throw Error('Mehrere Importdatensätze verweisen auf denselben Datensatz.');
@@ -10306,6 +10582,10 @@ ${form.elements.fromName.value}`;
      const mappedLeases=leases.filter(lease=>!skipped(lease.tenantId)).map(lease=>({...lease,unitId:unitPlan.ids.get(lease.unitId),tenantId:ref(lease.tenantId)}));
      const leasePlan=merge(savedLeases,mappedLeases,l=>JSON.stringify([l.unitId,l.start]),'Mietverhältnis',3,l=>JSON.stringify([l.unitId,importIdentity?.leases?.[l.id]??l.start]));
      const base=[nextContacts,objectPlan.result,unitPlan.result,leasePlan.result];
+     const billingPreview=billingImport?individualBillingContext(billingImport,base,objectPlan.ids,unitPlan.ids):null;
+     if(billingPreview?.errors.length){billingExcelFailure(billingPreview.errors);return;}
+     if(billingImport)reportBillingExcelStatus(billingImport.filename+' geprüft',
+      billingImport.rows.length+' Kostenposition(en) erkannt. Zuordnung prüfen und bestätigen.');
      const added=base.reduce((sum,items,i)=>sum+Object.keys(items).length-Object.keys(original[i]).length,0);
      const review=makeImportEl('section',undefined,'master-import-review');
      const summary=makeImportEl('p');
@@ -10328,7 +10608,7 @@ ${form.elements.fromName.value}`;
       summary.textContent=changes.length+' Abweichung(en) · '+selected.size+' ausgewählt · '+added+' neue Datensätze';
       all.checked=changes.length>0&&selected.size===changes.length;all.indeterminate=selected.size>0&&selected.size<changes.length;
      };
-     const apply=action(documents.length?'Stammdaten und PDFs übernehmen':'Auswahl übernehmen',async()=>{
+     const apply=action(billingImport?'Abrechnung als Entwurf übernehmen':documents.length?'Stammdaten und PDFs übernehmen':'Auswahl übernehmen',async()=>{
       if(apply.disabled)return;
       apply.disabled=true;
       try{
@@ -10343,6 +10623,39 @@ ${form.elements.fromName.value}`;
         const c=changes[i],p=plans[c.plan];let target=next[p.group][p.index];
         for(const key of c.path.slice(0,-1)){if(target[key]==null)target[key]={};target=target[key];}
         target[c.path.at(-1)]=structuredClone(c.next);
+       }
+       if(billingImport){
+        const resolved=individualBillingContext(billingImport,next,objectPlan.ids,unitPlan.ids);
+        if(resolved.errors.length){billingExcelFailure(resolved.errors);return;}
+        if(!permitSettlement('billing'))throw Error('Der Abrechnungsimport ist gesperrt.');
+        if(!confirmReplaceBilling())return;
+        // The XLSX path commits the referenced masters and the draft as one state value.
+        // No writes occur while validating or selecting an assignment.
+        [contacts,savedObjects,savedUnits,savedLeases]=next;
+        try{
+         const error=modelError(savedObjects,savedUnits,savedLeases)||externalContactDirectoryError(contacts,externalContactIndex);
+         if(error)throw Error(error);
+         if(new Set(savedObjects.map(o=>canonical(o.fields.propertyName))).size!==savedObjects.length||
+           new Set(savedUnits.map(u=>JSON.stringify([u.objectId,canonical(u.name)]))).size!==savedUnits.length)
+          throw Error('Objekt- oder Einheitenbezeichnung ist nach der Auswahl nicht eindeutig.');
+         validateMasterExtensions(savedObjects,savedUnits);
+         const current=JSON.parse(settlementStorage.getItem(storageKey)||'{}');
+         const otherFields=Object.fromEntries(draftFields.filter(field=>!field.closest('#abrechnung')&&!field.id.startsWith('objectPositionKey')).map(field=>[field.id,field.value]));
+         settlementStorage.setItem(storageKey,JSON.stringify(individualBillingDraft(current,next,billingImport,resolved,otherFields)));
+        }finally{[contacts,savedObjects,savedUnits,savedLeases]=original;}
+        const store=privateSettlementStore;
+        const commit=async()=>{
+         reportBillingExcelStatus('Excel-Einzelabrechnung übernommen.',store?'Speicherung wird bestätigt …':'Der geprüfte Entwurf wird geöffnet.');
+         try{
+          if(store)await store.flush();
+          if(store===privateSettlementStore)location.reload();
+         }catch{
+          if(store!==privateSettlementStore)return;
+          reportBillingExcelStatus('Entwurf übernommen, Serverbestätigung fehlt.','Bitte die Speicherung erneut versuchen.');
+          importPanel.replaceChildren(action('Speicherung erneut versuchen',()=>void commit()));
+         }
+        };
+        await commit();return;
        }
        if(!added&&!selected.size&&!documents.length&&!writeCatalog){
         status.textContent='Keine Änderungen ausgewählt.';return;
@@ -10421,7 +10734,7 @@ ${form.elements.fromName.value}`;
         return;
        }
        if(!window.confirm('Gelöschte Stammdatensätze aus dieser Datei mit neuen Kennungen zur Übernahme vorbereiten?'))return;
-       try{showMasterWorkbook(incoming,legacy,sourceDocuments,contactChoices,true);}
+       try{showMasterWorkbook(incoming,legacy,sourceDocuments,contactChoices,true,billingImport);}
        catch(error){status.textContent=error.message;}
       }));
       review.append(warning);
@@ -10436,7 +10749,7 @@ ${form.elements.fromName.value}`;
        }
        const decisions=new Map(contactChoices);
        decisions.set(sourceIndex,{mode:'new'});
-       try{showMasterWorkbook(incoming,legacy,sourceDocuments,decisions,recreateMaster);}
+       try{showMasterWorkbook(incoming,legacy,sourceDocuments,decisions,recreateMaster,billingImport);}
        catch(error){status.textContent=error.message;}
       }));
       review.append(warning);
@@ -10459,11 +10772,28 @@ ${form.elements.fromName.value}`;
       all.addEventListener('change',()=>{selected.clear();checks.forEach((check,i)=>{check.checked=all.checked;if(all.checked)selected.add(i);});refresh();});
      }
      refresh();
-     importPanel.replaceChildren(makeImportEl('h3','Objekt- und Kundendaten'),
-      makeImportEl('p',objects.length+' Objekte · '+units.length+' Einheiten · '+leases.length+' Mietverhältnisse · '+Object.values(importedContacts).filter(Boolean).length+' Kontakte'),
-      review);
+     importPanel.replaceChildren(makeImportEl('h3',billingImport?'Excel-Einzelabrechnung prüfen':'Objekt- und Kundendaten'));
+     if(billingPreview){
+      const formatDate=value=>value.split('-').reverse().join('.');
+      importPanel.append(makeImportEl('p',billingPreview.object.fields.propertyName+' · '+billingPreview.unit.name+' · '+
+       formatDate(billingImport.start)+' bis '+formatDate(billingImport.end)),
+       makeImportEl('p',billingImport.rows.length+' Kostenposition(en) · '+(billingImport.mode==='weg'?'WEG-Einzelabrechnung':'Mieterabrechnung')));
+      if(billingImport.mode==='tenant'){
+       const list=makeImportEl('ul');
+       for(const lease of billingPreview.related)list.append(makeImportEl('li',
+        contactName(nextContacts[lease.tenantId])+' · '+formatDate(lease.start)+(lease.end?' bis '+formatDate(lease.end):' · laufend')));
+       importPanel.append(makeImportEl('p','Passende Mietverhältnisse im Abrechnungszeitraum:'),list);
+      }
+      const totals=makeImportEl('ul');
+      for(const section of standardSections.filter(item=>item.id!=='einnahmen')){
+       const positions=billingImport.rows.filter(row=>row[0]===section.id);
+       if(positions.length)totals.append(makeImportEl('li',section.title+': '+germanMoney(positions.reduce((total,row)=>total+parseGermanNumber(row[1][5]),0))));
+      }
+      importPanel.append(totals,makeImportEl('p','Es wird ein Entwurf erstellt. Es wird keine Abrechnung versendet.','muted'));
+     }else importPanel.append(makeImportEl('p',objects.length+' Objekte · '+units.length+' Einheiten · '+leases.length+' Mietverhältnisse · '+Object.values(importedContacts).filter(Boolean).length+' Kontakte'));
+     importPanel.append(review);
      if(documents.length)importPanel.append(makeImportEl('p',documents.length+' PDF-Anhänge werden ihren Kontakten zugeordnet.'));
-     if(legacy)importPanel.append(makeImportEl('p','Älterer Export. Enthaltene Stammdaten werden übernommen. Objekt-Kontakt-Zuordnungen, Einheitenarten und individuelle Verteilerschlüssel sind in dieser Datei nicht enthalten.','muted'));
+     if(legacy&&!billingImport)importPanel.append(makeImportEl('p','Älterer Export. Enthaltene Stammdaten werden übernommen. Objekt-Kontakt-Zuordnungen, Einheitenarten und individuelle Verteilerschlüssel sind in dieser Datei nicht enthalten.','muted'));
      importPanel.append(importActionRow(action('Abbrechen',clearImportTransient),apply),status);
     }
     function showSettlementWorkbook(rows,filename,documents=[],recreateDeleted=false){
@@ -10758,6 +11088,7 @@ ${form.elements.fromName.value}`;
      if(!file||ocrRunning||!permitSettlement('import'))return;
      clearImportTransient();const generation=tableImportGeneration;
      setEntryMode('upload');importPanel.hidden=false;importPanel.textContent='Datei wird eingelesen …';
+     reportBillingExcelStatus(file.name+' wird eingelesen …','Dateiinhalt und Zuordnung werden geprüft.');
      try{
       const isZip=/\.zip$/i.test(file.name);
       if(file.size>(isZip?pdfExportLimit:excelImportLimit))throw Error(isZip?'ZIP-Datei ist größer als 75 MB.':'Datei ist größer als 10 MB.');
@@ -10773,6 +11104,19 @@ ${form.elements.fromName.value}`;
       if(sheets?.has('ImmoCheck-Abrechnungen')){
        if((sheets.has('Finanzierung')||sheets.has('Finanzierungsprofil')))throw Error('Für den Import der Finanzierung ist der vollständige Objekt- und Kundendatenexport erforderlich.');
        showSettlementWorkbook(sheets.get('ImmoCheck-Abrechnungen'),file.name,packet?.documents);
+       return;
+      }
+      const billingMetaHeader=sheets?.get('Abrechnung')?.[0]||[];
+      const billingCostHeader=sheets?.get('Positionen')?.[0]||[];
+      if(sheets?.has('Abrechnung')&&sheets.has('Positionen')||
+       billingMetaHeader.includes('Abrechnungsbeginn')&&billingMetaHeader.includes('Einheitenkennung')||
+       billingCostHeader.includes('Kostengruppe')&&billingCostHeader.includes('Gesamtverteiler')){
+       const result=parseIndividualBillingSheets(sheets);
+       const master=individualMasterData(sheets);
+       const errors=[...result.errors,...master.errors];
+       if(errors.length){billingExcelFailure(errors);return;}
+       try{showMasterWorkbook(master.incoming,true,[],new Map(),false,{...result.billing,filename:file.name});}
+       catch(error){billingExcelFailure([{sheet:'Abrechnung',line:result.billing.line||2,field:'Zuordnung',message:error.message}]);}
        return;
       }
       if(sheets?.has('Objekte')||sheets?.has('Einheiten')||sheets?.has('Zähler')||sheets?.has('Einstellungen'))throw Error('Das technische Wiederherstellungsblatt ImmoCheck-Stammdaten fehlt. Bitte vollständigen Export verwenden.');
@@ -10793,8 +11137,12 @@ ${form.elements.fromName.value}`;
       const data=candidates.filter(row=>!(/^(summe|gesamt|total)\b/i.test(String(row[0]||'')))&&!(obj>=0&&unit>=0&&!row[obj]&&!row[unit]));
       if(data.length>5000)throw Error('Bitte maximal 5.000 Datensätze pro Datei importieren.');
       let mapping=tableImportDefaults(headers);try{const saved=JSON.parse(settlementStorage.getItem('nic-import-map-v2:'+JSON.stringify(headers))||'null');if(Array.isArray(saved)&&saved.length===headers.length&&saved.every(v=>importTargets.some(t=>t[0]===v)))mapping=saved;}catch{}
-      importState={filename:file.name,sourceType:/\.xlsx$/i.test(file.name)?'xlsx':'de',headers,rows:data,sourceLines:data.map(row=>rows.indexOf(row)+1),excluded:candidates.length-data.length,mapping,filters:{},selected:new Set(data.length === 1 ? [0] : []),year:'',search:''};drawImport();
-     }catch(error){if(generation!==tableImportGeneration)return;importState=null;importPanel.replaceChildren(makeImportEl('p',error.message||'Datei konnte nicht eingelesen werden.'),action('Schließen',()=>{clearImportTransient();}));}
+      importState={filename:file.name,sourceType:/\.xlsx$/i.test(file.name)?'xlsx':'de',headers,rows:data,sourceLines:data.map(row=>rows.indexOf(row)+1),excluded:candidates.length-data.length,mapping,filters:{},selected:new Set(data.length === 1 ? [0] : []),year:'',search:''};
+      reportBillingExcelStatus(file.name+' eingelesen',data.length+' Tabellenzeile(n) erkannt. Zuordnung im Import prüfen.');
+      drawImport();
+     }catch(error){if(generation!==tableImportGeneration)return;importState=null;
+      reportBillingExcelStatus('Import nicht möglich. Es wurde nichts übernommen.',error.message||'Datei konnte nicht eingelesen werden.');
+      importPanel.replaceChildren(makeImportEl('p',error.message||'Datei konnte nicht eingelesen werden.'),action('Schließen',clearImportTransient));}
     }
     notes.className = 'settlement-draft-status';
     root.querySelector('#abrechnung > .page-head').after(notes);
@@ -12003,6 +12351,9 @@ ${form.elements.fromName.value}`;
     const first=financingDemo?portfolioButton:pageButtons.find(button=>button.dataset.page==='abrechnung'&&settlementAccess('billing')==='all')||pageButtons.find(button=>settlementAccess(settlementPageRule[button.dataset.page]||'module')==='all');
     if(first)first.click();
     setWizardStep(0);
+    if(ocrImportAudit?.source==='xlsx'){
+     reportBillingExcelStatus('Excel-Einzelabrechnung übernommen.',ocrImportAudit.imported+' Kostenposition(en) · Entwurf zur Prüfung geöffnet.');
+    }
     refreshSettlementAccess();
     window.addEventListener('nic-settings-updated',refreshSettlementAccess);
     window.addEventListener('nic-auth-changed',refreshSettlementAccess);

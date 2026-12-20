@@ -1,0 +1,105 @@
+'use strict';
+
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const {chromium,devices}=require('playwright');
+const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+const profitability=fs.readFileSync('assets/immo-profitability.js','utf8');
+const {build}=require('../assets/immo-profitability.js');
+const template='assets/import-samples/ImmoCheck_Einzelabrechnung_Importvorlage.xlsx';
+const xlsxMime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const draftKey='nic-settlement-draft-v1';
+const archiveKey='nic-settlement-archive-v1';
+const templateUrl='/import-samples/ImmoCheck_Einzelabrechnung_Importvorlage.xlsx';
+const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><main id="nicContentView"></main><script src="/workspace.js"></script></html>';
+const start=source.indexOf('    const xEsc='),end=source.indexOf('    function downloadWorkbook(',start);
+assert(start>=0&&end>start);
+const {xEsc,xCol,xZip}=vm.runInNewContext(source.slice(start,end)+'\n({xEsc,xCol,xZip})',{TextEncoder,Blob,Uint8Array,DataView});
+const fields=['Objektkennung','Einheitenkennung','Abrechnungsbeginn','Abrechnungsende','Verwendung'];
+const labels=['Kostengruppe','Position','Verteilerschlüssel','Gesamtbetrag','Gesamtverteiler','Ihr Anteil','Ihr Betrag'];
+async function file(name,meta,positions){
+ const tables=[['Abrechnung',[[1,fields],[2,meta]]],['Positionen',[[1,labels],...positions]]];
+ const id=i=>'rId'+(i+1),path=i=>'worksheets/sheet'+(i+1)+'.xml';
+ const parts={
+  'xl/workbook.xml':'<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+tables.map(([label],i)=>'<sheet name="'+label+'" r:id="'+id(i)+'"/>').join('')+'</sheets></workbook>',
+  'xl/_rels/workbook.xml.rels':'<Relationships>'+tables.map((_,i)=>'<Relationship Id="'+id(i)+'" Target="'+path(i)+'"/>').join('')+'</Relationships>'
+ };
+ for(const [i,[,rows]] of tables.entries())parts['xl/'+path(i)]='<worksheet><sheetData>'+rows.map(([line,row])=>
+  '<row r="'+line+'">'+row.map((v,j)=>'<c r="'+xCol(j)+line+'" t="inlineStr"><is><t>'+xEsc(v)+'</t></is></c>').join('')+'</row>').join('')+'</sheetData></worksheet>';
+ return {name,mimeType:xlsxMime,buffer:Buffer.from(await xZip(parts).arrayBuffer())};
+}
+
+(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
+ try{
+  const page=await browser.newPage({...devices['iPhone 13'],viewport:{width:390,height:844},acceptDownloads:true});
+  page.setDefaultTimeout(7500);
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  const templateBytes=fs.readFileSync(template);
+  await page.route('http://localhost/**',route=>{
+   const url=new URL(route.request().url());
+   if(url.pathname==='/workspace.js')return route.fulfill({contentType:'text/javascript; charset=utf-8',body:profitability+'\n'+source});
+   if(url.pathname===templateUrl)return route.fulfill({contentType:xlsxMime,body:templateBytes});
+   return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
+  });
+  const session=w=>page.evaluate(keys=>keys.map(key=>localStorage.getItem(key)),[draftKey,archiveKey]);
+  const open=()=>page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+  await open();
+  const chooser=page.locator('#wegUploadInput'),status=page.locator('#uploadSelection');
+  const templateLink=page.getByRole('link',{name:'Excel-Vorlage für Einzelabrechnungen herunterladen'});
+  await page.locator('.wizard-step[data-step="0"]').evaluate(button=>button.click());
+  await templateLink.waitFor();
+  assert.equal(await templateLink.getAttribute('download'),template.split('/').at(-1));
+  assert.equal(new URL(await templateLink.getAttribute('href')).pathname,templateUrl);
+  const served=await templateLink.evaluate(async link=>Array.from(new Uint8Array(await (await fetch(link.href)).arrayBuffer())));
+  assert.deepEqual(Buffer.from(served),templateBytes);
+  const before=await session();
+  const bad=await file('Fehler.xlsx',['unbekannt','unklar','2025-01-01','2025-12-31','WEG-Einzelabrechnung'],[
+   [8,['Umlagefähige Kosten','Kaltwasser','MEA','ca. 250 €','1000','100','']],
+   [12,['Unklar','Verwaltervergütung','Falscher Schlüssel','5000','1000','100','500']],
+  ]);
+  await chooser.setInputFiles(bad);
+  await page.getByText('Excel-Datei überarbeiten',{exact:true}).waitFor();
+  assert.match(await status.innerText(),/Import nicht möglich.*nichts übernommen/);
+  const issueList=page.locator('.table-import-panel li');
+  const issueText=(await issueList.allTextContents()).join('\n');
+  assert.match(issueText,/Positionen · Zeile 8 · Gesamtbetrag/);
+  assert.match(issueText,/Positionen · Zeile 12 · Kostengruppe/);
+  assert.match(issueText,/Positionen · Zeile 12 · Verteilerschlüssel/);
+  assert.deepEqual(await session(),before);
+  await chooser.setInputFiles({name:'Einzelabrechnung.xlsx',mimeType:xlsxMime,buffer:templateBytes});
+  await page.getByText('Excel-Einzelabrechnung prüfen',{exact:true}).waitFor();
+  assert.match(await status.innerText(),/4 Kostenposition/);
+  assert.deepEqual(await session(),before,'validated workbook has not yet written any state');
+  await page.getByRole('button',{name:'Abrechnung als Entwurf übernehmen',exact:true}).click();
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')||'{}').ocrImportAudit?.source==='xlsx');
+  const persisted=await session(), draft=JSON.parse(persisted[0]);
+  assert.equal(persisted[1],before[1],'the import never archives or sends a bill');
+  assert.equal(draft.objects.length,1);assert.equal(draft.units.length,1);
+  assert.notEqual(draft.objects[0].id,'OBJ-001','new persistent IDs are assigned by ImmoCheck');
+  assert.equal(draft.fields.reviewUnit,'092');assert.equal(draft.fields.wizardFrom,'2025-01-01');
+  assert.equal(draft.ocrImportAudit.source,'xlsx');
+  assert.deepEqual(draft.rows.map(row=>row[0]),['umlagefaehig','umlagefaehig','nicht_umlagefaehig','ruecklage']);
+  assert.equal(build({...draft,draft}).totals.reserves,24990);
+  assert.equal(build({...draft,draft}).totals.expenses,109956);
+  const unitId=draft.units.find(u=>u.name==='092').id,objectId=draft.objects[0].id;
+  const follow=await file('Mieterabrechnung.xlsx',[objectId,unitId,'2025-01-01','2025-12-31','Mieterabrechnung'],[
+   [2,['Umlagefähige Kosten','Kaltwasser','Direktzuordnung','100','','','100']]
+  ]);
+  await chooser.setInputFiles(follow);
+  await page.getByText('Passende Mietverhältnisse im Abrechnungszeitraum:',{exact:true}).waitFor();
+  assert.deepEqual(await session(),persisted,'resolving existing objects and leases is read-only before approval');
+  await page.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  assert.deepEqual(await session(),persisted);
+  const badRef=await file('Kennung.xlsx',[objectId,'nicht-vorhanden','2025-01-01','2025-12-31','WEG-Einzelabrechnung'],[
+   [2,['Umlagefähige Kosten','Kaltwasser','Direktzuordnung','100','','','100']]
+  ]);
+  await chooser.setInputFiles(badRef);
+  await page.getByText('Excel-Datei überarbeiten',{exact:true}).waitFor();
+  assert.match(await issueList.first().innerText(),/Einheitenkennung/);
+  assert.deepEqual(await session(),persisted);
+  assert.deepEqual(errors,[]);
+  console.log('Excel single billing: exact download, physical error rows, no partial write, new stable IDs, verified costs/optional reserve, existing lease resolution and cancellation.');
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});
