@@ -499,8 +499,11 @@
  const vacancyPercent=basis=>basis&&basis.days>0?100*basis.vacantDays/basis.days:null;
  function annotate(row){
   const keys=[...sumKeys,'area','rentPerSqm'];
-  const incomplete=key=>(key==='nonAllocatable'&&row.partialNonAllocatable)||(key==='operatingExpenses'&&(row.allocatable===null||row.nonAllocatable===null||row.partialCosts))||(key==='expenses'&&row.partialCosts)||(key==='income'&&row.partialIncome)||
-   ((row.partialYear||row.reportPeriodUnknown)&&['income','expenses','operatingExpenses','reserves','rentPerSqm'].includes(key));
+  // Rent is calculated from its own dates and contract data, including the
+  // full-calendar-year fallback when no cost statement is available.
+  const incomplete=key=>(key==='nonAllocatable'&&row.partialNonAllocatable)||(key==='operatingExpenses'&&(row.allocatable===null||row.nonAllocatable===null||row.partialCosts))||(key==='expenses'&&row.partialCosts)||
+   (key==='income'&&(row.partialIncome||row.partialRentYear))||
+   ((row.partialYear||row.reportPeriodUnknown)&&['expenses','operatingExpenses','reserves'].includes(key));
   const rentPerSqmBasis=finite(row.rentPerSqm)?{rent:row.coldRent/(row.months??12),area:row.area}:null;
   return {...row,vacancyPercent:vacancyPercent(row.occupancyBasis),rentPerSqmBasis,coverage:Object.fromEntries(keys.map(key=>[key,{known:finite(row[key])&&!incomplete(key)?1:0,total:1}])),
    monthly:Object.fromEntries(sumKeys.map(key=>[key,finite(row[key])?round(row[key]/(row.months??12)):null]))};
@@ -602,7 +605,9 @@
      ...Object.fromEntries(rentKeys.map(key=>[key,sum(rents.map(rent=>rent[key]))])),
      ...(missingHeatingAdvanceOnly?{heatingAdvance:sum(rents.map(rent=>rent.heatingAdvance??rent.knownHeatingAdvance).filter(finite))}:{}),
      ...Object.fromEntries([...costKeys,'costs'].map(key=>[key,cost[key]??null])),
-     ...finance,partialCosts:cost.partialCosts,partialNonAllocatable:cost.partialNonAllocatable,reportPeriodUnknown:latest&&!periods.length,partialYear:!latest&&months!==null&&months<12-1e-8,issues:[...new Set(issues)]});
+     ...finance,partialCosts:cost.partialCosts,partialNonAllocatable:cost.partialNonAllocatable,
+     partialRentYear:periodMonths(rentPeriods)<12-1e-8,reportPeriodUnknown:latest&&!periods.length,
+     partialYear:!latest&&months!==null&&months<12-1e-8,issues:[...new Set(issues)]});
     return annotate(row);
    });
    const statuses=new Set(childRows.map(row=>row.occupancy));

@@ -15,6 +15,7 @@ async function fixture(browser,options={},settings=null,limited=false){
   ?{contentType:'text/javascript; charset=utf-8',body:source}:{contentType:'text/html; charset=utf-8',body:html}));
  await page.addInitScript(({settings,limited})=>{
   if(settings)window.NICSettings={current:{access:{settlement:settings}}};
+  const fallbackStart=new Date().getFullYear()+'-01-01';
   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,
    objects:[{id:'one',fields:{propertyName:'Musterweg',propertyArea:'60',propertyUnits:'1'}},
     {id:'two',fields:{propertyName:'Parkweg',propertyArea:'70',propertyUnits:'1'}}],
@@ -25,7 +26,9 @@ async function fixture(browser,options={},settings=null,limited=false){
     {id:'l2',unitId:'u1',tenantId:'0',start:'2025-01-01',end:'2025-12-31',
      periods:[{validFrom:'2025-01-01',coldRent:'1000',operatingCosts:'100',heatingCosts:limited?'':'10'}]},
     {id:'l3',unitId:'u2',tenantId:'0',start:'2025-01-01',end:'2025-12-31',
-     periods:[{validFrom:'2025-01-01',coldRent:'500',operatingCosts:'50',heatingCosts:'10'}]}],
+     periods:[{validFrom:'2025-01-01',coldRent:'500',operatingCosts:'50',heatingCosts:'10'}]},
+    ...(limited&&fallbackStart!=='2025-01-01'?[{id:'l4',unitId:'u2',tenantId:'0',start:fallbackStart,end:'',
+     periods:[{validFrom:fallbackStart,coldRent:'500',operatingCosts:'50',heatingCosts:'10'}]}]:[])],
    contacts:[['Mieter/in','Julia','Beispiel']]
   }));
   const archive=(objectId,unitId,amount)=>({id:unitId+'-2025',objectId,unitId,year:'2025',
@@ -144,6 +147,14 @@ async function fixture(browser,options={},settings=null,limited=false){
   assert.doesNotMatch(await limitedMetrics.innerText(),/Teilbetrag/);
   await limited.page.locator('#portfolioObject').selectOption('two');
   assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Parkweg']);
+  await limitedStats.locator('details > summary').click();
+  const single=limitedStats.locator('details[open]');
+  const singleValue=label=>single.locator('.portfolio-detail-list > div').filter({has:limited.page.getByText(label,{exact:true})}).locator('dd');
+  assert.match(await singleValue('Einnahmen gesamt').innerText(),/^6\.720,00\s*€$/);
+  assert.match(await singleValue('Ø monatliche Kaltmiete je m²').innerText(),/^7,14\s*€\/m²$/);
+  assert.equal(await singleValue('Ausgaben gesamt').innerText(),'n.a.');
+  assert.equal(await singleValue('Überschuss nach Finanzierung').innerText(),'n.a.');
+  assert.doesNotMatch(await limitedStats.locator('.portfolio-status').innerText(),/Teilbeträge/);
   assert.deepEqual(limited.errors,[]);
   await limited.page.close();
 

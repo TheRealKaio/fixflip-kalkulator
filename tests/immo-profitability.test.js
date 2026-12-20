@@ -447,3 +447,31 @@ test('missing heating expenses and advances alone do not mark portfolio totals a
  const disputed=record('u',[],{editData:{rows:[...costRows(),missing],references:{umlagefaehig:['','1.500,00']}}});
  assert.equal(buildOne({year:'latest',archive:[disputed]}).totals.partialCosts,true);
 });
+
+test('latest single-object view keeps complete rent metrics without a statement; costs and surplus stay unknown',()=>{
+ const year=new Date().getFullYear();
+ const policies=[lease('a',year+'-01-01','',[[year+'-01-01','283.33','207','90']])];
+ const result=buildOne({year:'latest',objectId:'o',units:[unit('u','42,43')],archive:[],leases:policies});
+ const detail=result.objects[0];
+ for(const row of [detail,result.totals]){
+  assert.equal(row.income,696396);
+  assert.equal(row.rentPerSqm,668);
+  assert.deepEqual(row.coverage.income,{known:1,total:1});
+  assert.deepEqual(row.coverage.rentPerSqm,{known:1,total:1});
+  assert.equal(row.expenses,null);
+  assert.equal(row.afterFinancing,null);
+ }
+});
+
+test('a short rent period remains partial for total income but not for its monthly rate per square metre',()=>{
+ const start='2025-07-01';
+ const parameters={objectId:'o',archive:[record('u',costRows(),{periodStart:start})],
+  leases:[lease('a','2025-01-01','',[['2025-01-01','500','50','10']])]};
+ for(const year of ['latest',2025]){
+  const {totals:row}=buildOne({...parameters,year});
+  assert.equal(row.income,336000);
+  assert.equal(row.rentPerSqm,1000);
+  assert.deepEqual(row.coverage.income,{known:0,total:1});
+  assert.deepEqual(row.coverage.rentPerSqm,{known:1,total:1});
+ }
+});
