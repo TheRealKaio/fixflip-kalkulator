@@ -1191,6 +1191,7 @@ Mit freundlichen Grüßen
      rate:['Aktuell hinterlegte monatliche Kreditraten auf Objekt- und Einheitenebene. Objektfinanzierungen werden nicht doppelt gezählt; bei der Zuordnung zu Einheiten wird die Wohnfläche berücksichtigt. Ohne hinterlegte Finanzierung wird keine Rate angesetzt.','Summe der Kreditraten (Zinsen + Tilgung) im jeweils ausgewerteten Zeitraum.'],
      afterFinancing:['Rechnerisches Ergebnis aus den bekannten Einnahmen, Abrechnungskosten und Kreditraten. Keine Aussage über tatsächliche Zahlungseingänge oder Steuern.','Einnahmen gesamt − Ausgaben gesamt (ohne Finanzierung) − Finanzierungsraten.'],
      rentPerSqm:['Kaltmiete und Wohnfläche der Einheiten mit auswertbaren Angaben; unterschiedliche Abrechnungszeiträume werden auf Monatswerte umgerechnet.','Summe der durchschnittlichen monatlichen Kaltmieten ÷ Summe der zugehörigen Wohnflächen in m².'],
+     currentRentPerSqm:['Heute gültige Kaltmiete aus dem Mietvertrag und Wohnfläche. Leerstehende Einheiten ohne aktuellen Vertrag und künftige Mietänderungen zählen nicht.','Summe der aktuell vereinbarten Monatskaltmieten ÷ Summe der zugehörigen Wohnflächen in m². Unabhängig vom ausgewählten Abrechnungsjahr.'],
      operatingExpenses:['Umlagefähige und nicht umlagefähige Kosten aus gültigen Abrechnungen oder geprüften zugeordneten Belegimporten. Rücklagenzuführungen sind in den nicht umlagefähigen Kosten enthalten. Gutschriften und Kreditraten sind nicht enthalten.','Umlagefähige Kosten + nicht umlagefähige Kosten.'],
      vacancyPercent:['Erfasste Mietverhältnisse im ausgewerteten Zeitraum. Die Quote wird nach verfügbaren Einheitentagen gewichtet.','Leerstandstage aller Einheiten ÷ verfügbare Einheitentage × 100.']
     };
@@ -1209,9 +1210,12 @@ Mit freundlichen Grüßen
      }
      paragraph('Herkunft:',info[0]);paragraph('Formel:',info[1]);
      paragraph('Angezeigter Wert:',portfolioValue(key,row,monthly));
-     if(key!=='rentPerSqm'&&key!=='vacancyPercent')paragraph('Monatswert:','Summe der Monatsdurchschnitte je Einheit, bezogen auf den ausgewerteten Zeitraum.');
+     if(key!=='rentPerSqm'&&key!=='currentRentPerSqm'&&key!=='vacancyPercent')paragraph('Monatswert:','Summe der Monatsdurchschnitte je Einheit, bezogen auf den ausgewerteten Zeitraum.');
      const coverage=portfolioCoverage(row,key);
-     if(coverage||!Number.isFinite(row?.[key]))paragraph('Hinweis:',(coverage?coverage+'. ':'')+'Fehlende Miet- oder Kostenangaben zählen nicht als 0. Teilbeträge enthalten nur bekannte Werte; ein Teilüberschuss ist kein vollständiges Ergebnis.');
+     if(key==='currentRentPerSqm'){
+      if(!Number.isFinite(row?.[key]))paragraph('Hinweis:','Keine eindeutig zuordenbare aktuelle Kaltmiete mit Wohnfläche vorhanden.');
+      else if(coverage)paragraph('Hinweis:',coverage+'. Einheiten ohne eindeutige Mietangaben oder Wohnfläche wurden nicht eingerechnet.');
+     }else if(coverage||!Number.isFinite(row?.[key]))paragraph('Hinweis:',(coverage?coverage+'. ':'')+'Fehlende Miet- oder Kostenangaben zählen nicht als 0. Teilbeträge enthalten nur bekannte Werte; ein Teilüberschuss ist kein vollständiges Ergebnis.');
      dialog.append(heading,content);root.append(dialog);
      const bounds=trigger.getBoundingClientRect();
      const vw=document.documentElement.clientWidth,vh=window.innerHeight;
@@ -1251,7 +1255,7 @@ Mit freundlichen Grüßen
      if(!Number.isFinite(value))return 'n.a.';
      if(key==='area')return portfolioNumber.format(value)+' m²';
      if(key==='vacancyPercent')return portfolioNumber.format(value)+' %';
-     if(key==='rentPerSqm')return portfolioCurrency.format(value/100)+'/m²';
+     if(key==='rentPerSqm'||key==='currentRentPerSqm')return portfolioCurrency.format(value/100)+'/m²';
      return portfolioCurrency.format(value/100);
     }
     function portfolioCoverage(row,key){
@@ -1291,24 +1295,28 @@ Mit freundlichen Grüßen
       addPeriod(draft?.fields?.wizardFrom,draft?.fields?.wizardTo);
       for(let year=firstPeriodYear;year<=lastPeriodYear;year++)years.add(String(year));
       const ordered=[...years].sort((a,b)=>Number(b)-Number(a));
-      setPortfolioOptions(portfolioYear,[['latest','Letzte gültige Abrechnungen'],...ordered.map(year=>[year,year])],'latest');
+      setPortfolioOptions(portfolioYear,[['current','Aktueller Stand'],['latest','Letzte gültige Abrechnungen'],...ordered.map(year=>[year,year])],'latest');
       setPortfolioOptions(portfolioObject,[['','Alle Objekte'],...sortedObjects().map(object=>[object.id,object.fields.propertyName||'Objekt ohne Bezeichnung'])],'');
      }
      portfolioMetrics.replaceChildren();
      const previouslyOpen=new Set([...portfolioRows.querySelectorAll('details[open]')].map(row=>row.dataset.recordId));
      portfolioRows.replaceChildren();
      if(!window.NICProfitability?.build){portfolioStatus.textContent='Die Statistik konnte nicht geladen werden.';return;}
-     const monthly=portfolioPeriod.value==='month';
+     const monthly=portfolioPeriod.value==='month',yearMode=portfolioYear.value;
      let report;
      try{
       report=window.NICProfitability.build({objects:savedObjects,units:savedUnits,leases:savedLeases,archive:settlementArchive,draft,
-       year:portfolioYear.value==='latest'?'latest':Number(portfolioYear.value),objectId:portfolioObject.value});
+       year:yearMode==='latest'||yearMode==='current'?yearMode:Number(yearMode),objectId:portfolioObject.value});
      }catch(error){
       console.error('Wirtschaftlichkeitsstatistik konnte nicht berechnet werden',error);
       portfolioStatus.textContent='Die Statistik konnte mit diesen Daten nicht berechnet werden.';
       return;
      }
      const rows=report[portfolioGrouping.value]||[];
+     // A selected object with exactly one unit is also a single-unit detail,
+     // even if the default view is still "Nach Objekten". Keep all totals unchanged.
+     const singleUnitDetail=portfolioGrouping.value==='objects'&&portfolioObject.value&&report.units.length===1
+      ?report.units[0]:null;
      if(!rows.length){
       portfolioStatus.textContent=portfolioYear.value==='latest'&&!portfolioObject.value
        ?'Keine Objekte mit auswertbarer Jahresabrechnung. Objekte ohne Abrechnung kannst du einzeln auswählen.'
@@ -1316,22 +1324,30 @@ Mit freundlichen Grüßen
       return;
      }
      const scopeYears=report.totals?.years||[];
-     const scopeNote=portfolioYear.value==='latest'
-      ?'Letzte gültige Abrechnung je Einheit'+(scopeYears.length?': '+scopeYears.join(', '):'')+'.'
-      :'Zeitraum: '+portfolioYear.value+'.';
-     const hasPartial=portfolioSummary.some(([key])=>portfolioCoverage(report.totals,key));
-     const hasUnknown=portfolioSummary.some(([key])=>report.totals?.[key]==null);
+     const unbilled=report.totals?.unbilledUnits||0;
+     const scopeNote=yearMode==='current'
+      ?'Letzte gültige Abrechnung je Einheit. '+(unbilled
+        ?(unbilled===1?'1 Einheit ohne Abrechnung: ':'Einheiten ohne Abrechnung: '+unbilled+'. ')+
+         'Soll-Miete und Finanzierung für '+report.currentYear+'; nicht abgerechnete Kosten und der Gesamtüberschuss bleiben offen.'
+        :'')
+      :yearMode==='latest'?'Letzte gültige Abrechnung je Einheit'+(scopeYears.length?': '+scopeYears.join(', '):'')+'.'
+      :'Zeitraum: '+yearMode+'.';
+     const tiles=portfolioSummary.map(([key,label,hint])=>key==='rentPerSqm'&&report.currentRent
+      ?['currentRentPerSqm','Aktuelle monatliche Kaltmiete je m²',hint,report.currentRent]
+      :[key,label,hint,report.totals]);
+     const hasPartial=tiles.some(([key,,,source])=>portfolioCoverage(source,key));
+     const hasUnknown=tiles.some(([key,,,source])=>source?.[key]==null);
      portfolioStatus.textContent=scopeNote+' '+(report.totals?.mixedPeriods?'Die Summen umfassen unterschiedliche Abrechnungszeiträume. ':'')+
       (monthly?'Monatswerte beziehen sich je Einheit auf den ausgewerteten Zeitraum. ':'')+
       (report.totals?.missingHeating?'Fehlende Heizkosten oder Heizkostenvorauszahlungen sind nicht eingerechnet. ':'')+
       (hasPartial?'Teilbeträge zeigen nur die erfassten Werte oder Zeiträume. ':'')+
       (hasUnknown?'Nicht verfügbare Werte werden als „n.a.“ angezeigt, nicht als 0.':'');
-     for(const [key,label,hint] of portfolioSummary){
+     for(const [key,label,hint,source] of tiles){
       const tile=makeImportEl('div',undefined,'metric');
-      if(financingDemo)tile.dataset.metric=key;
-      tile.append(makeImportEl('b',portfolioValue(key,report.totals,monthly)));
+      if(financingDemo)tile.dataset.metric=key==='currentRentPerSqm'?'rentPerSqm':key;
+      tile.append(makeImportEl('b',portfolioValue(key,source,monthly)));
       const monthlyAmount=report.totals?.monthly?.[key];
-      if(!monthly&&key!=='rentPerSqm'&&key!=='vacancyPercent'&&Number.isFinite(report.totals?.[key])&&Number.isFinite(monthlyAmount))
+      if(!monthly&&key!=='rentPerSqm'&&key!=='currentRentPerSqm'&&key!=='vacancyPercent'&&Number.isFinite(report.totals?.[key])&&Number.isFinite(monthlyAmount))
        tile.append(makeImportEl('span','Ø pro Monat: '+portfolioValue(key,report.totals,true),'mini'));
       tile.append(makeImportEl('span',label));
       if(hint)tile.append(makeImportEl('span',hint,'mini'));
@@ -1339,9 +1355,9 @@ Mit freundlichen Grüßen
        const reserveCoverage=portfolioCoverage(report.totals,'reserves');
        tile.append(makeImportEl('span','Davon Zuführung zur Rücklage: '+portfolioValue('reserves',report.totals,monthly)+(reserveCoverage?' ('+reserveCoverage+')':''),'mini'));
       }
-      const coverage=portfolioCoverage(report.totals,key);
+      const coverage=portfolioCoverage(source,key);
       if(coverage)tile.append(makeImportEl('span',coverage,'mini'));
-      const infoButton=action('',()=>openPortfolioInfo(infoButton,key,label,report.totals,monthly));
+      const infoButton=action('',()=>openPortfolioInfo(infoButton,key,label,source,monthly));
       infoButton.className='portfolio-info-button';
       infoButton.setAttribute('aria-label','Information: '+label);
       infoButton.setAttribute('aria-haspopup','dialog');infoButton.setAttribute('aria-expanded','false');
@@ -1357,7 +1373,7 @@ Mit freundlichen Grüßen
       entry.append(makeImportEl('summary',name||'Ohne Bezeichnung'));
       if(row.periods?.length){
        const date=value=>String(value).split('-').reverse().join('.');
-       entry.append(makeImportEl('p','Ausgewertete Zeiträume: '+row.periods.map(({from,to})=>date(from)+' bis '+date(to)).join(' · '),'mini'));
+       entry.append(makeImportEl('p',(row.unbilledUnits&&portfolioGrouping.value==='units'?'Zeitraum der Soll-Daten: ':'Ausgewertete Zeiträume: ')+row.periods.map(({from,to})=>date(from)+' bis '+date(to)).join(' · '),'mini'));
       }
       for(const [heading,metrics] of portfolioDetailGroups){
        const section=makeImportEl('section',undefined,'portfolio-detail-group');
@@ -1367,7 +1383,8 @@ Mit freundlichen Grüßen
         if(key==='taxable'&&row[key]==null)continue;
         const item=makeImportEl('div');
         if(key==='afterFinancing')item.className='portfolio-detail-highlight';
-        const withoutStatement=portfolioGrouping.value==='units'?row.resultsWithoutStatement?.[key]:null;
+        const unitDetail=portfolioGrouping.value==='units'?row:singleUnitDetail;
+        const withoutStatement=row[key]==null?unitDetail?.resultsWithoutStatement?.[key]:null;
         if(withoutStatement){
          const {cents,monthlyCents,year}=withoutStatement;
          item.dataset.metric=key+'-without-statement';
@@ -1595,6 +1612,12 @@ Mit freundlichen Grüßen
     wizardPanels.forEach(panel=>{
      const heading=panel.querySelector('.step-heading');
      const buttons=[...heading.querySelectorAll('[data-prev],[data-next],#showPreview')];
+     const back=buttons.find(button=>button.matches('[data-prev]'));
+     if(back){
+      const arrow=makeImportEl('span','←','billing-back-arrow');
+      arrow.setAttribute('aria-hidden','true');
+      back.prepend(arrow);
+     }
      const navigation=document.createElement('div');navigation.className='billing-wizard-actions';
      navigation.append(...buttons);heading.querySelector('.step-heading-actions')?.remove();
      panel.append(navigation);
@@ -1698,7 +1721,6 @@ Mit freundlichen Grüßen
     window.addEventListener('popstate',syncGuide);
     window.addEventListener('nic-settings-updated',syncGuide);
     queueMicrotask(syncGuide);
-    positionOverview.append(guideLink('Was ist umlagefähig?'));
     root.querySelector('#positionReviewStatus').after(positionOverview);
     let onlyFlagged=false;
     function positionHasData(row){return valuesOf(row).slice(2,6).some(v=>v.trim());}
@@ -1720,12 +1742,17 @@ Mit freundlichen Grüßen
      updateAssistantProgress();
      if(wizardNavigation.classList.contains('billing-steps-finished'))return;
      wizardSteps.forEach((button, index) => {
-      const complete = completedSteps.has(index);
-      button.classList.toggle('completed', complete);
-      completionMarks[index].hidden = !complete;
-      button.querySelector('.wizard-step-digit').hidden=complete;
-      const label=button.getAttribute('aria-label').replace(/ · Erledigt$/,'');
-      button.setAttribute('aria-label',label+(complete?' · Erledigt':''));
+      const noReceipt=index===0&&completedSteps.has(index)&&entryMode==='manual'&&!hasImportedBillingReceipt();
+      const complete=completedSteps.has(index)&&!noReceipt;
+      button.classList.toggle('completed',complete);
+      button.classList.toggle('wizard-no-receipt',noReceipt);
+      const mark=completionMarks[index];
+      mark.hidden=!complete&&!noReceipt;
+      mark.setAttribute('aria-label',noReceipt?'Ohne Beleg':'Erledigt');
+      mark.querySelector('path').setAttribute('d',noReceipt?'M7 7l10 10M17 7L7 17':'M5 11l5 5L19 6');
+      button.querySelector('.wizard-step-digit').hidden=complete||noReceipt;
+      const label=button.getAttribute('aria-label').replace(/ · (?:Erledigt|Ohne Beleg)$/,'');
+      button.setAttribute('aria-label',label+(noReceipt?' · Ohne Beleg':complete?' · Erledigt':''));
      });
     }
     function completeWizardStep(index) {
@@ -1792,7 +1819,7 @@ Mit freundlichen Grüßen
       setWizardStep(0);
      }
     }
-    root.getElementById('wegUploadButton')?.addEventListener('click',()=>{if(!permitSettlement('import'))return;setEntryMode('upload');root.getElementById('wegUploadInput')?.click()});
+    root.getElementById('wegUploadButton')?.addEventListener('click',()=>{if(!permitSettlement('import'))return;root.getElementById('wegUploadInput')?.click()});
     const startManual = (moveFocus = true) => {
      if(!permitSettlement('manual'))return;
      // Both entry points must activate the billing page, not just its hidden wizard.
@@ -1800,7 +1827,13 @@ Mit freundlichen Grüßen
      if(!byId('abrechnung').classList.contains('active'))return;
      setEntryMode('manual', moveFocus);
     };
-    root.getElementById('startManual')?.addEventListener('click', () => { if (permitSettlement('manual')&&beginBillingIntake()) startManual(); });
+    function beginManualBilling(){
+     if(permitSettlement('manual')&&beginBillingIntake())startManual();
+    }
+    function hasImportedBillingReceipt(){
+     return Number(ocrImportAudit?.imported)>0||reviewRows().some(row=>Boolean(row.dataset.ocrValues||row.dataset.ocrOriginal));
+    }
+    root.getElementById('startManual')?.addEventListener('click',beginManualBilling);
     root.getElementById('startManual')?.addEventListener('nic-resume-manual',()=>startManual());
     // The OCR handler alone controls the selected-file lifecycle and wizard navigation.
     function showBillingMasterError(){
@@ -1864,15 +1897,24 @@ Mit freundlichen Grüßen
      if (destination >= 2) {completeWizardStep(0);completeWizardStep(1);}
      return true;
     }
-    wizardSteps.forEach(button => button.addEventListener('click', () => {
-     const next = Number(button.dataset.step);
-     if (next > activeWizardStep && next < 4 && !checkWizardInputs(next)) return;
-     setWizardStep(next,compactStepper.matches);
-    }));
-    root.querySelectorAll('[data-next]').forEach(button => button.addEventListener('click', () => {
-     const next = activeWizardStep + 1;
-     if (checkWizardInputs(next)) setWizardStep(next, true);
-    }));
+    function advanceWizard(next,moveFocus){
+     if(activeWizardStep===0&&next===1){
+      // A file that is still being processed or awaiting review may not be
+      // mistaken for an empty form and discarded by the manual entry path.
+      if(ocrRunning||(!importPanel.hidden&&importStatus.dataset.tone!=='error')){
+       importStatus.focus();
+       return;
+      }
+      if(entryMode!=='manual'&&!hasImportedBillingReceipt()&&taxDraftUnit!=='archive'){
+       if(hasActiveBillingDraft())startManual(moveFocus);
+       else beginManualBilling();
+       return;
+      }
+     }
+     if(next<=activeWizardStep||checkWizardInputs(next))setWizardStep(next,moveFocus);
+    }
+    wizardSteps.forEach(button=>button.addEventListener('click',()=>advanceWizard(Number(button.dataset.step),compactStepper.matches)));
+    root.querySelectorAll('[data-next]').forEach(button=>button.addEventListener('click',()=>advanceWizard(activeWizardStep+1,true)));
     root.querySelectorAll('[data-prev]').forEach(button=>button.addEventListener('click',()=>{
      setWizardStep(activeWizardStep-1,true);
     }));
@@ -2139,10 +2181,20 @@ Mit freundlichen Grüßen
       const toggle=document.createElement('button');toggle.type='button';toggle.className='position-section-toggle';toggle.dataset.togglePositionSection=section.id;
       const title=document.createElement('span');title.textContent=section.title;
       const symbol=document.createElement('span');symbol.className='position-section-symbol';symbol.setAttribute('aria-hidden','true');
-      title.className='section-summary-title';
+      title.id='billing-cost-title-'+section.id;
+      const titleGroup=makeImportEl('div',undefined,'section-summary-title');
+      titleGroup.append(title);
+      const header=makeImportEl('div',undefined,'position-section-heading');
+      if(section.id==='umlagefaehig'){
+       const help=guideLink('Was ist umlagefähig?');
+       help.classList.add('position-section-help');
+       titleGroup.append(help);
+       header.classList.add('has-section-help');
+      }
+      toggle.setAttribute('aria-labelledby',title.id);
       const total=document.createElement('span');total.className='section-summary-total';total.dataset.label='Gesamtbetrag';
       const share=document.createElement('span');share.className='section-summary-share';share.dataset.label='Ihr Betrag';
-      toggle.append(title,total,share,symbol);cell.append(toggle);body.appendChild(heading);
+      header.append(toggle,titleGroup,total,share,symbol);cell.append(header);body.appendChild(heading);
       setPositionSectionExpanded(section.id,false);
       // Standard positions are available as suggestions instead of empty rows.
       const subtotal=document.createElement('tr');subtotal.className='subtotal-row';subtotal.dataset.subtotal=section.id;
@@ -2270,7 +2322,7 @@ Mit freundlichen Grüßen
       const totalText=sumDisplay(rows,'.review-money',total),shareText=sumDisplay(rows,'.review-result',share);
       if(subtotal){subtotal.querySelector('.subtotal-total').textContent=totalText;subtotal.querySelector('.subtotal-share').textContent=shareText}
       const toggle=root.querySelector('[data-toggle-position-section="'+section.id+'"]');
-      if(toggle){toggle.querySelector('.section-summary-total').textContent=totalText;toggle.querySelector('.section-summary-share').textContent=shareText}
+      if(toggle){const heading=toggle.parentElement;heading.querySelector('.section-summary-total').textContent=totalText;heading.querySelector('.section-summary-share').textContent=shareText}
      });
      const rows=allRows;
      schedulePositionLayout();
@@ -5594,12 +5646,14 @@ ${form.elements.fromName.value}`;
     }
     const archivePanel=document.createElement('article');archivePanel.className='card settlement-archive';
     archivePanel.id='settlementArchive';
-    const archiveTitle=document.createElement('h3');archiveTitle.textContent='Gespeicherte Abrechnungen';
-    const archiveHeading=document.createElement('div');archiveHeading.className='archive-filter-heading';
+    const archiveHeading=makeImportEl('div',undefined,'page-head archive-filter-heading');
+    archiveHeading.append(makeImportEl('h2','Gespeicherte Abrechnungen'));
+    const archiveToolbar=makeImportEl('div',undefined,'archive-filter-toolbar');
+    const archiveFilterSummary=makeImportEl('div',undefined,'archive-filter-summary');
     const archiveToggle=document.createElement('button');archiveToggle.type='button';archiveToggle.className='contact-edit archive-filter-toggle';
     archiveToggle.setAttribute('aria-label','Abrechnungen filtern');archiveToggle.setAttribute('aria-controls','archiveFilterFields');archiveToggle.setAttribute('aria-expanded','false');
     archiveToggle.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg><svg class="archive-filter-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
-    archiveHeading.append(archiveTitle,archiveToggle);
+    archiveToolbar.append(archiveFilterSummary,archiveToggle);
     const archiveContent=document.createElement('div');archiveContent.id='settlementArchiveContent';
     const archiveDetail=document.createElement('article');archiveDetail.className='card settlement-archive';archiveDetail.hidden=true;
     let archiveFiltersOpen=false;
@@ -5607,7 +5661,7 @@ ${form.elements.fromName.value}`;
      archiveFiltersOpen=open;archiveToggle.setAttribute('aria-expanded',String(open));archivePanel.classList.toggle('archive-filters-open',open);
     };
     archiveToggle.addEventListener('click',()=>setArchiveFiltersOpen(!archiveFiltersOpen));
-    const assistantFinish=document.createElement('section');assistantFinish.className='assistant-overview assistant-finish';assistantFinish.hidden=true;archivePanel.append(assistantFinish,archiveHeading,archiveContent);
+    const assistantFinish=document.createElement('section');assistantFinish.className='assistant-overview assistant-finish';assistantFinish.hidden=true;archivePanel.append(assistantFinish,archiveHeading,archiveToolbar,archiveContent);
     let assistantRecordIds=[];
     function tenantReportPeriod(record){
      return [record.periodStart,record.periodEnd].map(date=>String(date||'').split('-').reverse().join('.')).filter(Boolean).join(' bis ');
@@ -5767,14 +5821,14 @@ ${form.elements.fromName.value}`;
      }
      const filters=document.createElement('div');filters.className='table-import-filters archive-filter-fields';filters.id='archiveFilterFields';
      for(const [title,el] of [['Objekt',objectSelect],['Jahr',yearInput],['Status',statusSelect]]){const label=document.createElement('label');label.className='field';el.id='archiveFilter'+title;label.htmlFor=el.id;label.append(document.createTextNode(title),el);el.setAttribute('aria-label',title);filters.append(label);}
-     const summary=document.createElement('div');summary.className='archive-filter-summary';
-     const results=document.createElement('div');archiveContent.append(summary,filters,results);
+     const results=document.createElement('div');archiveContent.append(filters,results);
      const draw=()=>{
-      summary.replaceChildren();
+      archiveFilterSummary.replaceChildren();
       for(const field of [objectSelect,yearInput,statusSelect]){
        const chip=document.createElement('button');chip.type='button';chip.className='contact-edit archive-filter-chip';
        chip.textContent=field.selectedOptions[0]?.textContent||'';
-       chip.addEventListener('click',()=>{setArchiveFiltersOpen(true);field.focus();});summary.append(chip);
+       chip.title=chip.textContent;
+       chip.addEventListener('click',()=>{setArchiveFiltersOpen(true);field.focus();});archiveFilterSummary.append(chip);
       }
       results.replaceChildren();const year=yearInput.value;
       const records=settlementArchive.filter(r=>(!year||String(r.year)===year)&&
@@ -9515,20 +9569,20 @@ ${form.elements.fromName.value}`;
     const sampleContent=makeImportEl('div',undefined,'nic-example-content');
     sampleHead.append(sampleTitle,sampleClose);sampleDialog.append(sampleHead,sampleContent);root.append(sampleDialog);
 
-    const imageFormat='PDF, Foto oder JPG-Bilddateien';
-    const billingFormat='Excel, PDF, Foto oder JPG-Bilddateien';
+    const imageFormat='PDF, Foto oder Bilddateien';
+    const billingFormat='Excel, PDF, Foto oder Bilddateien';
     const contactFormat='Excel, CSV oder ImmoCheck-ZIP';
     const contactCopy='Importiere Kontakte, Objekte, Wohnungen und Mietverhältnisse aus Excel oder CSV. ImmoCheck-ZIP-Exporte kannst du ebenfalls einlesen. Vor dem Übernehmen prüfst du neue und abweichende Angaben.';
     const billingCopy='Lies die Jahresabrechnung deiner Wohnung ein. Erkannt werden Kostenpositionen, Beträge und dein Wohnungsanteil. Du prüfst die Angaben vor dem Übernehmen.';
     const formats={
-     image:[['PDF-Datei','Einzelabrechnung.pdf'],['JPG-Bilddatei','Einzelabrechnung.jpg']],
-     billing:[['Excel-Datei','Einzelabrechnung.xlsx'],['PDF-Datei','Einzelabrechnung.pdf'],['JPG-Bilddatei','Einzelabrechnung.jpg']],
-     master:[['Excel-Datei','Kontakte.xlsx'],['CSV-Datei','Kontakte.csv'],['ImmoCheck-ZIP','ImmoCheck.zip']]
+     image:[['PDF-Datei','PDF',true],['Bilddatei','JPG, PNG oder WEBP',true]],
+     billing:[['Excel-Datei','XLSX',true],['PDF-Datei','PDF',true],['Bilddatei','JPG, PNG oder WEBP',true]],
+     master:[['Excel-Datei','Kontakte.xlsx'],['CSV-Datei','Immobilien.csv'],['ImmoCheck-ZIP','ImmoCheck.zip']]
     };
     const sampleSpecs=[
       {label:'WEG-Jahresabrechnung',description:'Hausgeldabrechnung der Verwaltung mit Jahreswerten und Hausgeldvorschüssen. Nutze die Seite, auf der deine Wohnung oder dein Anteil ausgewiesen ist.',format:imageFormat,examples:'image',file:'weg-jahresabrechnung.png',largeOnly:true},
       {label:'WEG-Einzelabrechnung',mobileLabel:'Einzelabrechnung importieren',description:'Einzeljahresabrechnung für deine Wohnung mit Kostenpositionen, Verteilerschlüsseln und deinem Anteil.',mobileCopy:billingCopy,format:billingFormat,examples:'billing',file:'weg-einzelabrechnung.png',template:'billing'},
-      {label:'Betriebskostenabrechnung',description:'Abrechnung mit dem Mieteranteil, den Vorauszahlungen und dem daraus entstehenden Guthaben oder der Nachzahlung.',format:imageFormat,examples:'image',file:'mieterabrechnung.png',largeOnly:true},
+      {label:'WEG-Betriebskostenabrechnung',description:'Abrechnung mit dem Mieteranteil, den Vorauszahlungen und dem daraus entstehenden Guthaben oder der Nachzahlung.',format:imageFormat,examples:'image',file:'mieterabrechnung.png',largeOnly:true},
       {label:'Kontakte und Objektdaten',mobileLabel:'Kunden- und Objektdaten',description:contactCopy,format:contactFormat,examples:'master',file:'kontakte-objekte.png',template:'master'}
     ];
     const sampleImageUrl=file=>new URL('import-samples/'+file,templateUrl).href;
@@ -9537,9 +9591,9 @@ ${form.elements.fromName.value}`;
      sampleTitle.textContent=mobile&&spec.mobileLabel?spec.mobileLabel:spec.label;
      const copy=makeImportEl('p',mobile&&spec.mobileCopy?spec.mobileCopy:spec.description);
      const filenames=makeImportEl('ul',undefined,'nic-example-formats');
-     for(const [type,filename] of formats[spec.examples]){
+     for(const [type,value,isFormatList] of formats[spec.examples]){
       const row=makeImportEl('li');
-      row.append(makeImportEl('strong',type),document.createTextNode(' · z. B. '),makeImportEl('span',filename,'billing-filename'));
+      row.append(makeImportEl('strong',type),document.createTextNode(isFormatList?' • ':' · z. B. '),makeImportEl('span',value,isFormatList?undefined:'billing-filename'));
       filenames.append(row);
      }
      const img=document.createElement('img');img.src=sampleImageUrl(spec.file);img.alt='Beispiel: '+spec.label;
@@ -9577,7 +9631,6 @@ ${form.elements.fromName.value}`;
      if(spec.template)card.append(templateDownload(spec.template));
      exampleGrid.append(card);
     });
-    intakeHelp.append(action('Muster für Objekt- und Mieterdaten ansehen',event=>openSample(sampleSpecs[3],event.currentTarget)));
 
     function saveImportLogs(next){try{settlementStorage.setItem(importLogKey,JSON.stringify(next));importLogs=next;renderImportLogs();return true;}catch{notes.textContent='Importprotokoll konnte nicht gespeichert werden.';return false;}}
     function importLogName(filename){
@@ -12433,6 +12486,7 @@ ${form.elements.fromName.value}`;
     const first=financingDemo?portfolioButton:pageButtons.find(button=>button.dataset.page==='abrechnung'&&settlementAccess('billing')==='all')||pageButtons.find(button=>settlementAccess(settlementPageRule[button.dataset.page]||'module')==='all');
     if(first)first.click();
     setWizardStep(0);
+    if(hasImportedBillingReceipt())completeWizardStep(0);
     if(ocrImportAudit?.source==='xlsx'){
      reportBillingExcelStatus('Excel-Einzelabrechnung übernommen.',ocrImportAudit.imported+' Kostenposition(en) · Entwurf zur Prüfung geöffnet.','done');
     }
@@ -13877,7 +13931,7 @@ ${form.elements.fromName.value}`;
       .settlement-exit-button{display:inline-flex;align-items:center;gap:8px;padding:6px 0;color:var(--nic-ink);font-size:max(16px,var(--nic-body-font-size,16px));font-weight:700}
       .settlement-exit-button span{font-size:1.25em;line-height:1}
       .settlement-exit-button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
-      #abrechnung .wizard-panel{height:auto;min-height:0}
+      #abrechnung .wizard-panel{height:auto;min-height:0;padding-inline:18px}
       .billing-group{border:1px solid var(--nic-border);border-radius:12px;padding:0 12px;margin-bottom:10px;min-width:0}
       .billing-group summary{display:flex;align-items:center;gap:8px;width:100%;list-style:none;padding:10px 0;font-weight:700;cursor:pointer}
       .billing-group summary::-webkit-details-marker{display:none}
@@ -13935,20 +13989,21 @@ ${form.elements.fromName.value}`;
 
       .archive-link{display:block;text-align:left;line-height:1.5;white-space:normal;overflow-wrap:anywhere;hyphens:none;flex:1 1 0;min-width:0;max-width:100%}
       .archive-sent{color:var(--nic-green)}
-      .archive-filter-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
-      .archive-filter-heading h3{margin:0;min-width:0}
-      .archive-filter-toggle,.archive-filter-summary{display:none}
+      #settlementArchive:has(> .assistant-finish[hidden]){margin:0;padding:0;border:0;box-shadow:none;background:transparent}
+      .archive-filter-heading{margin-block-end:0}
+      .archive-filter-toolbar{display:none}
       @media (max-width:700px) and (orientation:portrait){
         #settlementArchive{border:0;box-shadow:none;padding-inline:0}
-        .archive-filter-toggle{display:inline-flex;align-items:center;gap:3px;flex:none;color:var(--nic-green);min-height:44px;padding:4px}
+        .archive-filter-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;margin-block:8px 0}
+        .archive-filter-toggle{display:inline-flex;align-items:center;gap:3px;flex:none;color:var(--nic-green);min-height:44px;padding:4px 0 4px 4px}
         .archive-filter-toggle:is(:hover,:active),.archive-filter-chip:is(:hover,:active){box-shadow:none;filter:none;transform:none}
         .archive-filters-open .archive-filter-chevron{transform:rotate(180deg)}
         #settlementArchive .archive-filter-fields{display:none;grid-template-columns:minmax(0,1fr)}
         #settlementArchive.archive-filters-open .archive-filter-fields{display:grid}
         #settlementArchive .archive-filter-fields .field select{width:100%;min-width:0;max-width:100%;box-sizing:border-box;height:var(--nic-field-height);min-height:var(--nic-field-height);font-size:max(16px,var(--nic-body-font-size,16px))}
-        .archive-filter-summary{display:flex;flex-wrap:wrap;gap:6px;margin-block:8px 14px}
-        .archive-filters-open .archive-filter-summary{display:none}
-        .archive-filter-chip{background:#f1f5f8;border-radius:6px;padding:6px 9px;max-width:100%;overflow-wrap:anywhere;font-weight:400}
+        .archive-filter-summary{display:flex;align-items:center;gap:6px;min-width:0}
+        .archive-filter-chip{background:#f1f5f8;border-radius:6px;padding:6px clamp(4px,1.3vw,9px);min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:400}
+        .archive-filter-chip:not(:first-child){flex:none}
       }
       #settlementArchiveContent > div:last-child{overflow-x:auto}
       .settlement-archive-row{display:flex;align-items:center;flex-wrap:wrap;min-width:0;max-width:100%;gap:12px;padding-block:12px}
@@ -14118,13 +14173,13 @@ ${form.elements.fromName.value}`;
       @container (max-width:510px){#abrechnung .billing-master-group .billing-master-grid{grid-template-columns:minmax(0,1fr)}}
       #abrechnung [data-panel="1"] > .billing-group{background:#fff}
       #abrechnung [data-panel="1"] > .billing-group[open]{background:var(--nic-settlement-surface)}
-      #abrechnung [data-panel="2"] .position-section-toggle[aria-expanded="true"]{background:var(--nic-settlement-surface)}
+      #abrechnung [data-panel="2"] .position-section-heading:has([aria-expanded="true"]){background:var(--nic-settlement-surface)}
       #abrechnung [data-panel="1"] > .billing-group:not([open]) > summary,
-      #abrechnung [data-panel="2"] .position-section-toggle[aria-expanded="false"]{background:#fff}
+      #abrechnung [data-panel="2"] .position-section-heading:has([aria-expanded="false"]){background:#fff}
       #abrechnung [data-panel="2"] .position-table{border-spacing:0}
       #abrechnung [data-panel="2"] .position-table .group-row td{border-radius:12px}
       #abrechnung [data-panel="2"] .position-table .group-row:has([aria-expanded="true"]) td{background:var(--nic-settlement-surface);border-radius:12px 12px 0 0;box-shadow:none}
-      #abrechnung [data-panel="2"] .position-table .group-row:has([aria-expanded="true"]) .position-section-toggle{border-radius:12px 12px 0 0}
+      #abrechnung [data-panel="2"] .position-table .group-row:has([aria-expanded="true"]) :is(.position-section-heading,.position-section-toggle){border-radius:12px 12px 0 0}
       #abrechnung [data-panel="2"] .position-table :is(.review-position-row,.subtotal-row:not(.grand-total-row),.add-row){background:var(--nic-settlement-surface)}
       #abrechnung [data-panel="2"] .position-table :is(.review-position-row,.subtotal-row:not(.grand-total-row),.add-row) td{background:transparent}
       #abrechnung [data-panel="2"] .position-table .add-row{border-radius:0 0 12px 12px}
@@ -14184,24 +14239,29 @@ ${form.elements.fromName.value}`;
       #abrechnung button[data-add-position]:hover{background:var(--nic-settlement-action-hover)}
       #abrechnung .position-table .add-row td{padding-inline:0}
       #abrechnung #positionModeHint[hidden]{display:none!important}
-      .position-section-toggle{display:grid;grid-template-columns:var(--position-column-tracks);align-items:center;justify-content:space-between;gap:0;width:100%;border:0;background:transparent;color:inherit;font:inherit;text-align:left;padding:10px 0;cursor:pointer;box-shadow:none}
-      .position-section-toggle .section-summary-title{grid-column:1/3;min-width:0;overflow-wrap:break-word;hyphens:auto;padding-inline:9px}
-      .position-section-toggle .section-summary-total{grid-column:3}
-      .position-section-toggle .section-summary-share{grid-column:6}
-      .position-section-toggle :is(.section-summary-total,.section-summary-share){min-width:0;padding-inline:9px;color:var(--nic-ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-      .position-section-toggle .position-section-symbol{grid-column:7;padding-inline-end:10px}
-      .position-section-toggle[aria-expanded="true"] .section-summary-title{grid-column:1/7}
-      .position-section-toggle[aria-expanded="true"] :is(.section-summary-total,.section-summary-share){display:none}
-      .position-table-stacked .position-section-toggle{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
-      .position-table-stacked .position-section-toggle .section-summary-title,.position-table-stacked .position-section-toggle[aria-expanded="true"] .section-summary-title{grid-column:1;grid-row:1}
-      .position-table-stacked .position-section-toggle .position-section-symbol{grid-column:2;grid-row:1}
-      .position-table-stacked .position-section-toggle :is(.section-summary-total,.section-summary-share){grid-column:1/-1;font-size:.9em}
-      .position-table-stacked .position-section-toggle :is(.section-summary-total,.section-summary-share):empty{display:none}
-      .position-table-stacked .position-section-toggle :is(.section-summary-total,.section-summary-share):not(:empty)::before{content:attr(data-label) ': ';font-weight:400}
+      .position-section-heading{position:relative;display:grid;grid-template-columns:var(--position-column-tracks);align-items:center;justify-content:space-between;gap:0;width:100%;border:0;background:transparent;color:inherit;font:inherit;text-align:left;padding:10px 0;box-shadow:none}
+      .position-section-heading .section-summary-title{grid-column:1/3;min-width:0;overflow-wrap:break-word;hyphens:auto;padding-inline:9px}
+      .position-section-heading .section-summary-total{grid-column:3}
+      .position-section-heading .section-summary-share{grid-column:6}
+      .position-section-heading :is(.section-summary-total,.section-summary-share){min-width:0;padding-inline:9px;color:var(--nic-ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+      .position-section-heading .position-section-symbol{grid-column:7;padding-inline-end:10px}
+      .position-section-heading:has([aria-expanded="true"]) .section-summary-title{grid-column:1/7}
+      .position-section-heading:has([aria-expanded="true"]) :is(.section-summary-total,.section-summary-share){display:none}
+      .position-table-stacked .position-section-heading{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
+      .position-table-stacked .position-section-heading .section-summary-title,.position-table-stacked .position-section-heading:has([aria-expanded="true"]) .section-summary-title{grid-column:1;grid-row:1}
+      .position-table-stacked .position-section-heading .position-section-symbol{grid-column:2;grid-row:1}
+      .position-table-stacked .position-section-heading :is(.section-summary-total,.section-summary-share){grid-column:1/-1;font-size:.9em}
+      .position-table-stacked .position-section-heading :is(.section-summary-total,.section-summary-share):empty{display:none}
+      .position-table-stacked .position-section-heading :is(.section-summary-total,.section-summary-share):not(:empty)::before{content:attr(data-label) ': ';font-weight:400}
+
+      #abrechnung .position-section-heading > .position-section-toggle:is(:enabled,:disabled){position:absolute;inset:0;z-index:1;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none;cursor:pointer}
+      .position-section-heading.has-section-help{--position-help-size:min(var(--nic-subtext-font-size,14px),.875em);padding-block:max(0px,calc((18px - 1.2 * var(--position-help-size)) / 2))}
+      .position-section-heading .position-section-help{position:relative;z-index:2;display:block;width:fit-content;max-width:100%;margin-block-start:2px;font-size:var(--position-help-size);line-height:1.2;font-weight:400}
+      .position-section-heading .position-section-help:focus-visible{outline:2px solid currentColor;outline-offset:1px}
       .position-table :is(.subtotal-total,.subtotal-share,.grand-total,.grand-share,.section-summary-total,.section-summary-share){white-space:nowrap}
       .position-section-symbol{margin-inline-start:auto;flex:none;color:var(--nic-green)}
       .position-section-symbol::before{content:'+'}
-      .position-section-toggle[aria-expanded="true"] .position-section-symbol::before{content:'−'}
+      .position-section-heading:has([aria-expanded="true"]) .position-section-symbol::before{content:'−'}
       .position-section-toggle:focus-visible{outline:2px solid var(--nic-green);outline-offset:-2px}
       #positionTemplateBody.collapsed-umlagefaehig > :is([data-category="umlagefaehig"],[data-subtotal="umlagefaehig"],[data-position-section="umlagefaehig"]),
       #positionTemplateBody.collapsed-nicht_umlagefaehig > :is([data-category="nicht_umlagefaehig"],[data-subtotal="nicht_umlagefaehig"],[data-position-section="nicht_umlagefaehig"]),
@@ -14694,7 +14754,7 @@ ${form.elements.fromName.value}`;
        background:var(--nic-red-bg);color:var(--nic-ink);
       }
 
-      #abrechnung :is(.billing-group > summary,.position-section-toggle){font-family:var(--nic-body-font-family,var(--nic-font));font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.5;color:var(--nic-ink)}
+      #abrechnung :is(.billing-group > summary,.position-section-heading){font-family:var(--nic-body-font-family,var(--nic-font));font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.5;color:var(--nic-ink)}
       #abrechnung .position-table .group-row td{font-weight:700;color:var(--nic-ink)}
       #abrechnung .position-table thead th{text-align:left}
       .economic-plan-preview{container-type:inline-size}
@@ -14739,6 +14799,8 @@ ${form.elements.fromName.value}`;
       .wizard-progress .billing-steps-finished .wizard-step{opacity:1;cursor:default}
       .wizard-progress .billing-steps-finished .wizard-step-number{background:var(--nic-green);color:#fff}
       .wizard-progress .billing-steps-finished .wizard-step.active .wizard-step-number{background:var(--nic-yellow);color:var(--nic-ink)}
+      .wizard-progress .wizard-steps .wizard-step.wizard-no-receipt .wizard-step-number{background:#fff;box-shadow:inset 0 0 0 3px var(--nic-border);color:var(--nic-muted)}
+      .wizard-progress .wizard-steps .wizard-step.wizard-no-receipt .wizard-step-title{background:#fff;border-color:var(--nic-border);color:var(--nic-ink)}
       @media(max-width:767px),(max-width:1023px) and (max-height:540px){
        .wizard-progress{border:1px solid var(--nic-border);border-radius:10px;padding:0 10px}
        .wizard-progress > summary{display:list-item;padding:9px 2px;color:var(--nic-muted);cursor:pointer}
@@ -14746,7 +14808,8 @@ ${form.elements.fromName.value}`;
       }
       #abrechnung .billing-wizard-actions{display:grid;grid-template-columns:repeat(2,minmax(0,148px));justify-content:space-between;gap:8px;margin-block-start:14px}
       #abrechnung .billing-wizard-actions > button{width:100%;min-width:0;height:46px;min-height:46px;margin:0;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;text-align:center;white-space:normal}
-      #abrechnung .billing-wizard-actions > .back-step{grid-column:1;background:#fff;color:var(--nic-ink);border:1px solid var(--nic-border);border-radius:var(--nic-brand-radius,10px)}
+      #abrechnung .billing-wizard-actions > button[data-prev].back-step{grid-column:1;padding-inline-start:0;justify-content:flex-start;gap:8px;text-align:start;background:transparent;color:var(--nic-ink);border:0;border-radius:var(--nic-brand-radius,10px)}
+      .billing-back-arrow{flex:none;font-size:1.15em;line-height:1}
       #abrechnung .billing-wizard-actions > :is([data-next],#showPreview){grid-column:2}
       #abrechnung .billing-wizard-actions > button[hidden]{display:none}
       #abrechnung .wizard-panel[data-panel="0"] .step-heading{margin-block-end:6px}
@@ -14774,7 +14837,8 @@ ${form.elements.fromName.value}`;
       .nic-example-close:focus-visible .nic-close-icon{color:var(--nic-green);stroke-width:2.5}
       .nic-example-formats{padding-inline-start:1.2em;line-height:1.5}
       .billing-filename{hyphens:none;overflow-wrap:anywhere}
-      .nic-example-switch{display:flex;flex-wrap:wrap;gap:6px}
+      .nic-example-switch{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+      .nic-example-switch button{width:100%;margin:0;white-space:normal;overflow-wrap:anywhere;hyphens:auto;text-align:center}
       .nic-example-switch button[aria-pressed="true"]{background:var(--nic-settlement-surface)}
       .billing-intake-layout{display:grid;gap:12px}
       .billing-intake-layout > *{min-width:0}
@@ -14794,7 +14858,6 @@ ${form.elements.fromName.value}`;
       .billing-intake-help{border-block-end:1px solid var(--nic-border);padding:10px 0;margin-block:8px 0}
       .billing-intake-help summary{cursor:pointer;font-weight:650}
       .billing-intake-help p{margin:6px 0;hyphens:auto}
-      .billing-intake-help button{max-width:100%;white-space:normal;text-align:start}
       @media(max-width:767px),(max-width:1023px) and (max-height:540px){
        .nic-example-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
        .nic-example-grid .nic-example-wide{display:none}

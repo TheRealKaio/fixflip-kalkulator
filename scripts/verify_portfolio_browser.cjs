@@ -20,13 +20,15 @@ async function fixture(browser,options={},settings=null,limited=false){
    objects:[{id:'one',fields:{propertyName:'Musterweg',propertyArea:'60',propertyUnits:'1'}},
     {id:'two',fields:{propertyName:'Parkweg',propertyArea:'70',propertyUnits:'1'}}],
    units:[{id:'u1',objectId:'one',name:'Wohnung 1',area:'60',financingProfile:{startYear:2026,status:'financed',principalCents:12500000,monthlyRateCents:15000,monthlyInterestCents:10000,annualDepreciationCents:30000}},
-    {id:'u2',objectId:'two',name:'Wohnung 2',area:'70'}],
+    {id:'u2',objectId:'two',name:'Wohnung 2',area:'70',...(limited?{financingProfile:{status:'financed',monthlyRateCents:60402,monthlyInterestCents:41888,annualDepreciationCents:214600}}:{})}],
    leases:[{id:'l1',unitId:'u1',tenantId:'0',start:'2024-01-01',end:'2024-12-31',
     periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'100',heatingCosts:''}]},
     {id:'l2',unitId:'u1',tenantId:'0',start:'2025-01-01',end:'2025-12-31',
      periods:[{validFrom:'2025-01-01',coldRent:'1000',operatingCosts:'100',heatingCosts:limited?'':'10'}]},
     {id:'l3',unitId:'u2',tenantId:'0',start:'2025-01-01',end:'2025-12-31',
      periods:[{validFrom:'2025-01-01',coldRent:'500',operatingCosts:'50',heatingCosts:'10'}]},
+    ...(!limited&&fallbackStart>'2025-01-01'?[{id:'current',unitId:'u1',tenantId:'0',start:fallbackStart,end:'',
+     periods:[{validFrom:fallbackStart,coldRent:'750',operatingCosts:'100',heatingCosts:'10'}]}]:[]),
     ...(limited&&fallbackStart!=='2025-01-01'?[{id:'l4',unitId:'u2',tenantId:'0',start:fallbackStart,end:'',
      periods:[{validFrom:fallbackStart,coldRent:'500',operatingCosts:'50',heatingCosts:'10'}]}]:[])],
    contacts:[['Mieter/in','Julia','Beispiel']]
@@ -110,12 +112,21 @@ async function fixture(browser,options={},settings=null,limited=false){
    await summary.click();
   }
   await page.locator('#portfolioYear').selectOption('2024');
+  const currentTile=metrics.locator('.metric').filter({hasText:'Aktuelle monatliche Kaltmiete'});
+  assert.equal(await currentTile.count(),1);
+  if(new Date().getFullYear()>2025)assert.match(await currentTile.locator('b').innerText(),/^12,50\s*€\/m²$/);
+  await currentTile.locator('.portfolio-info-button').click();
+  const rentHelp=page.locator('dialog.portfolio-info-dialog');
+  assert.match(await rentHelp.innerText(),/Heute gültige Kaltmiete aus dem Mietvertrag/);
+  assert.match(await rentHelp.innerText(),/Unabhängig vom ausgewählten Abrechnungsjahr/);
+  await rentHelp.getByRole('button',{name:'Schließen',exact:true}).click();
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/6\.000,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/1\.800,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/n\.a\./);
   assert.equal(await average(4).count(),0,'missing income still leaves the surplus unavailable');
   assert.match(await stats.textContent(),/keine bestätigten Zahlungseingänge/);
   await page.locator('#portfolioPeriod').selectOption('month');
+  if(new Date().getFullYear()>2025)assert.match(await currentTile.locator('b').innerText(),/^12,50\s*€\/m²$/);
   assert.doesNotMatch(await metrics.innerText(),/Ø pro Monat:/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/500,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/150,00/);
@@ -167,22 +178,43 @@ async function fixture(browser,options={},settings=null,limited=false){
   assert.match(await singleValue('Einnahmen gesamt').innerText(),/^6\.720,00\s*€$/);
   assert.match(await singleValue('Ø monatliche Kaltmiete je m²').innerText(),/^7,14\s*€\/m²$/);
   assert.equal(await singleValue('Ausgaben gesamt').innerText(),'n.a.');
-  assert.equal(await singleValue('Überschuss nach Finanzierung').innerText(),'n.a.');
   const supplemental=limitedStats.locator('[data-metric$="-without-statement"]');
-  assert.equal(await supplemental.count(),0);
+  assert.equal(await limited.page.locator('#portfolioGrouping').inputValue(),'objects');
+  assert.equal(await supplemental.count(),3);
+  assert.match(await singleValue('Überschuss vor Finanzierung').innerText(),/^6\.000,00\s*€$/);
+  assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^973,44\s*€$/);
+  assert.match(await singleValue('Überschuss nach Finanzierung').innerText(),/^-1\.248,24\s*€$/);
   await limited.page.locator('#portfolioGrouping').selectOption('units');
   await limitedStats.getByText('Parkweg · Wohnung 2',{exact:true}).tap();
   assert.equal(await supplemental.count(),3);
   assert.match(await singleValue('Überschuss vor Finanzierung').innerText(),/^6\.000,00\s*€$/);
-  assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^6\.000,00\s*€$/);
-  assert.match(await singleValue('Überschuss nach Finanzierung').innerText(),/^6\.000,00\s*€$/);
+  assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^973,44\s*€$/);
+  assert.match(await singleValue('Überschuss nach Finanzierung').innerText(),/^-1\.248,24\s*€$/);
   assert.match(await supplemental.first().locator('dd').getAttribute('title'),/ohne noch nicht abgerechnete Kosten/);
   assert.equal(await limitedMetrics.locator('.metric').nth(4).locator('b').innerText(),'n.a.');
   await limited.page.locator('#portfolioPeriod').selectOption('month');
-  assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^500,00\s*€$/);
+  assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^81,12\s*€$/);
   await limited.page.locator('#portfolioObject').selectOption('');
   assert.equal(await supplemental.count(),0);
   assert.doesNotMatch(await limitedStats.locator('.portfolio-status').innerText(),/Teilbeträge/);
+  const yearSelect=limited.page.locator('#portfolioYear');
+  assert.deepEqual(await yearSelect.locator('option').evaluateAll(options=>options.slice(0,2).map(o=>o.textContent)),
+   ['Aktueller Stand','Letzte gültige Abrechnungen']);
+  await yearSelect.selectOption('current');
+  await limited.page.locator('#portfolioGrouping').selectOption('objects');
+  await limited.page.locator('#portfolioPeriod').selectOption('year');
+  assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Musterweg','Parkweg']);
+  assert.match(await limitedStats.locator('.portfolio-status').innerText(),/1 Einheit ohne Abrechnung/);
+  assert.match(await limitedMetrics.locator('.metric').nth(0).locator('b').innerText(),/^19\.920,00/);
+  assert.match(await limitedMetrics.locator('.metric').nth(1).innerText(),/Teilbetrag · 1 von 2/);
+  assert.match(await limitedMetrics.locator('.metric').nth(3).locator('b').innerText(),/^9\.048,24/);
+  assert.equal(await limitedMetrics.locator('.metric').nth(4).locator('b').innerText(),'n.a.');
+  await limitedStats.locator('details > summary').filter({hasText:'Parkweg'}).tap();
+  assert.equal(await singleValue('Ausgaben gesamt').innerText(),'n.a.');
+  await limited.page.locator('#portfolioGrouping').selectOption('units');
+  assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Musterweg · Wohnung 1','Parkweg · Wohnung 2']);
+  await yearSelect.selectOption('latest');
+  assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Musterweg · Wohnung 1']);
   assert.deepEqual(limited.errors,[]);
   await limited.page.close();
 
@@ -248,6 +280,52 @@ async function fixture(browser,options={},settings=null,limited=false){
   await blocked.page.locator('.portfolio-tab').evaluate(button=>button.click());
   assert.equal(await blocked.page.locator('#statistik').isVisible(),false);
   await blocked.page.close();
-  console.log('Settlement statistics: desktop, tablet, phone orientation, filters, incomplete data and hidden access verified.');
+  const archiveFixture=await fixture(browser,{...devices['iPhone 13'],viewport:{width:390,height:844}});
+  const archivePage=archiveFixture.page;
+  const archive=archivePage.locator('#settlementArchive');
+  const heading=archive.getByRole('heading',{name:'Gespeicherte Abrechnungen',exact:true});
+  const toggle=archive.getByRole('button',{name:'Abrechnungen filtern',exact:true});
+  const filterYear=archive.getByLabel('Jahr',{exact:true});
+  const topPosition=element=>{
+   const rect=element.getBoundingClientRect(), page=element.closest('.page').getBoundingClientRect();
+   const style=getComputedStyle(element);
+   return [style.fontSize,style.lineHeight,rect.x-page.x,rect.y-page.y];
+  };
+  for(const [width,height,compact] of [[320,680,true],[390,844,true],[844,390,false],[820,1180,false],[1440,900,false]]){
+   await archivePage.setViewportSize({width,height});
+   await archivePage.locator('.tab[data-page="kontakte"]').click();
+   const contacts=archivePage.locator('#kontakte > .page-head h2');
+   await contacts.waitFor();
+   const contactPosition=await contacts.evaluate(topPosition);
+   await archivePage.locator('.tab[data-page="abrechnungen"]').click();
+   await heading.waitFor();
+   assert.deepEqual(await heading.evaluate(topPosition),contactPosition,'Archive heading matches Contacts at '+width+'px');
+   assert.equal(await toggle.isVisible(),compact);
+   assert.equal(await filterYear.isVisible(),!compact);
+   if(!compact)continue;
+   const checkFilterGeometry=()=>archive.locator('.archive-filter-toolbar').evaluate(bar=>{
+    const rect=bar.getBoundingClientRect(), button=bar.querySelector('.archive-filter-toggle').getBoundingClientRect();
+    const chips=[...bar.querySelectorAll('.archive-filter-chip')].map(e=>e.getBoundingClientRect());
+    return chips.length===3&&chips.every(chip=>chip.width>0&&chip.left>=rect.left-1&&chip.right<=button.left+1&&Math.abs((chip.top+chip.bottom-button.top-button.bottom)/2)<=1)&&
+     Math.abs(button.right-rect.right)<=1&&bar.scrollWidth<=bar.clientWidth+1;
+   });
+   assert.equal(await checkFilterGeometry(),true,'Filter button and chips share a single row at '+width+'px');
+   await toggle.click();
+   assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+   assert.equal(await filterYear.isVisible(),true);
+   assert.equal(await checkFilterGeometry(),true);
+   await filterYear.selectOption('2024');
+   await toggle.click();
+   assert.equal(await filterYear.isVisible(),false);
+   const yearChip=archive.locator('.archive-filter-summary').getByRole('button',{name:'2024',exact:true});
+   await yearChip.click();
+   assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+   assert.equal(await filterYear.inputValue(),'2024');
+   assert.equal(await filterYear.evaluate(el=>el.getRootNode().activeElement===el),true);
+   await toggle.click();
+  }
+  assert.deepEqual(archiveFixture.errors,[]);
+  await archivePage.close();
+  console.log('Settlement statistics and archive header/filters verified across desktop, tablet and phone layouts.');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
