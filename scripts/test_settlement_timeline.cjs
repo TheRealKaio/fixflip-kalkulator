@@ -185,7 +185,11 @@ console.log('Vorauszahlungen: Volljahr, Mieterwechsel, Teilmonat im Schaltjahr, 
 
 
  // Re-saving an existing change must never create a second successor or lose its history.
- vm.runInContext(section('    function prepareLeaseChange(', '    leaseEditor.append(leaseStatus)'), context);
+ vm.runInContext([
+  section('    function copyContactDirectory(', '    const contactSelections'),
+  section('    function leaseTermsWithIds(', '    function leaseError('),
+  section('    function prepareLeaseChange(', '    leaseEditor.append(leaseStatus)'),
+ ].join('\n'),context);
  const runChange = (existing, start, end, tenantId = '1') => {
    Object.assign(context, {
      savedLeases: JSON.parse(JSON.stringify(existing)), savedObjects: [], savedUnits: [{id:'unit'}],
@@ -224,6 +228,149 @@ for (const [original,expected] of [
 }
 console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten geprüft.');
 
+{
+ const webcrypto=require('node:crypto').webcrypto;
+ const idFunction=section('    function modelId(){','\n    }')+'\n    };modelId';
+ const options=[webcrypto,{getRandomValues:webcrypto.getRandomValues.bind(webcrypto)}];
+ for(const crypto of options){
+   const generate=vm.runInNewContext(idFunction,{crypto});
+   const ids=Array.from({length:64},()=>generate());
+   assert.equal(new Set(ids).size,ids.length);
+   for(const id of ids)assert.match(id,/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+ }
+ console.log('Frontend-Datensatz-IDs: UUIDv4 mit und ohne native randomUUID-Funktion geprüft.');
+}
+
+{
+ const match=vm.runInNewContext([
+   section('    const canonical=v=>','    const todayISO='),
+   'importContactCandidates',
+ ].join('\n'));
+ const tenant=(first,last,phone='',email='',street='',postal='',city='')=>
+   ['Mieter/in',first,last,phone,email,street,postal,city];
+ const people=[
+   tenant('Anna','Müller','040 123456','anna@example.test','Neuestraße 1','20095','Hamburg'),
+   tenant('Anna','Müller','040 987654','andere@example.test','Nebenstraße 2','20095','Hamburg'),
+   ['Vermieter/in','Anna','Müller','','anna@example.test'],
+ ];
+ const find=(incoming,candidates=people)=>Array.from(match(candidates,incoming,13));
+ assert.deepEqual(find(tenant(' ANNA ','Mu\u0308ller','',' ANNA@example.test ')),['0']);
+ assert.deepEqual(find(tenant('Anna','Müller','+49 (0)40 123456','','Nebenstr. 2','20095',' Hamburg ')),['1']);
+ assert.deepEqual(find(tenant('Anna','Müller','0049 (40) 123456')),['0']);
+ assert.deepEqual(find(tenant('Anna','Müller')),[]);
+ assert.deepEqual(find(tenant('Anna','Müller','','','Neuestraße 1','20095')),[]);
+ assert.deepEqual(find(tenant('Anna','Müller','','anna@example.test'),[...people,people[0]]),['0' ,'3']);
+ const company=(name,taxId)=>Object.assign(['Verwalter/in'],{13:{name,taxId}});
+ assert.deepEqual(find(company(' Hafen GmbH ','DE123'),[company('Hafen GmbH','DE123'),company('Hafen GmbH','DE456')]),['0']);
+ assert.deepEqual(find(company('Hafen GmbH',''),[company('Hafen GmbH','DE123')]),[]);
+ const storedId='80e5b55e-9894-4c26-ad2d-3d0e0b3285a1';
+ assert.deepEqual(find(tenant('Anna','Müller','','anna@example.test'),{[storedId]:people[0]}),[storedId]);
+ const withExternal=(person,source,number)=>Object.assign([...person],{15:{source,number}});
+ const imported=withExternal(tenant('Ein','Geänderter Name','','andere@example.test'),' ERP Nord ','0007');
+ const known={a:withExternal(people[0],'erp nord','0007'),b:withExternal(people[1],'erp süd','0007')};
+ assert.deepEqual(find(imported,known),['a'],'Known source and external number have priority over names');
+ assert.deepEqual(find(withExternal(imported,'ERP WEST','0007'),known),[],'Number without a matching source is not an identity');
+ assert.deepEqual(find(imported,{...known,c:withExternal(people[1],'ERP Nord','0007')}),['a','c'],'Repeated external identifier is ambiguous');
+ assert.deepEqual(find(withExternal(imported,'ERP Nord','7'),known),[],'Leading zeros are significant');
+ const roleHelpers=vm.runInNewContext([
+   section('    const canonical=v=>','    const todayISO='),
+   section('    function inferExternalContactRole(','    function prepareExternalContactImport('),
+   '({externalContactDirectoryError,externalContactReference,inferExternalContactRole})'
+ ].join('\n'));
+ assert.throws(()=>roleHelpers.externalContactReference('','0007'),/gemeinsam/);
+ assert.equal(roleHelpers.externalContactDirectoryError({...known,c:withExternal(people[1],'ERP Nord','0007')},15).includes('mehrfach'),true);
+ assert.equal(roleHelpers.inferExternalContactRole({landlordName:'Eva'}),'Vermieter/in');
+ assert.equal(roleHelpers.inferExternalContactRole({managerName:'Haus GmbH'}),'Verwalter/in');
+ assert.equal(roleHelpers.inferExternalContactRole({tenantName:'A',contactRole:'Verwalter/in'}),'');
+ assert.equal(roleHelpers.inferExternalContactRole({contactRole:'Verwalter/in'},'Mieter/in'),'');
+ assert.equal(roleHelpers.inferExternalContactRole({},'Mieter/in'),'Mieter/in');
+
+ console.log('Kontaktabgleich: Kriterienreihenfolge, Normalisierung, gleiche Namen, Mehrdeutigkeit und Rollen geprüft.');
+}
+
+{
+ const stage=vm.runInNewContext(section('    function restoreDeletedMasterWorkbook(', '    function showMasterWorkbook(')+';restoreDeletedMasterWorkbook');
+ const workbook={
+  objects:[{id:'o',meters:[{id:'m',readings:[{id:'r',value:'10'}]}]},{id:'other'}],
+  units:[{id:'u',objectId:'o'},{id:'other-unit',objectId:'other'}],
+  leases:[{id:'l',unitId:'u',tenantId:'tenant',periods:[{id:'p',coldRent:'500'}]}],
+  contacts:{tenant:['Mieter/in','Test']},
+ };
+ const before=JSON.stringify(workbook);
+ const blocked=new Set(['objects:o','units:u','leases:l','meters:m','readings:r','terms:p']);
+ const isDeleted=(type,id)=>blocked.has(type+':'+id);
+ const skipped=stage(workbook,isDeleted,false,()=>assert.fail('Generated an ID without confirmation'));
+ assert.deepEqual(Array.from(skipped.data.objects,record=>record.id),['other']);
+ assert.deepEqual(Array.from(skipped.data.units,record=>record.id),['other-unit']);
+ assert.equal(skipped.data.leases.length,0);
+ let next=0;
+ const restored=stage(workbook,isDeleted,true,()=> 'replacement-'+ ++next);
+ assert.equal(restored.deleted.size,6);
+ assert.equal(restored.recreated.size,6);
+ const [object]=restored.data.objects,[unit]=restored.data.units,[lease]=restored.data.leases;
+ assert.equal(unit.objectId,object.id);
+ assert.equal(lease.unitId,unit.id);
+ assert.equal(lease.tenantId,'tenant');
+ assert.equal(lease.periods[0].coldRent,'500');
+ assert.equal(object.meters[0].readings[0].value,'10');
+ const removedTerms=stage(workbook,(type,id)=>type==='terms'&&id==='p',false,()=>assert.fail('Generated an ID without confirmation'));
+ assert.equal(removedTerms.data.leases[0].periods.length,0);
+ assert.equal(JSON.stringify(workbook),before);
+ console.log('Löschregister: abhängige Importzeilen und neue Kennungen nach bestätigter Neuanlage geprüft.');
+}
+
+// Contact updates rebuild the open unit editor's tenant choices without resetting its draft.
+{
+ const tenantSelect={
+   options:[],value:'',
+   replaceChildren(option){this.options=[option];this.value=option.value;},
+   add(option){this.options.push(option);},
+ };
+ const people=[['Mieter/in','Anna','Test'],['Vermieter/in','Ben','Test']];
+ const start={value:''};
+ const pickerContext=vm.createContext({
+   contacts:people,companyIndex:13,
+   contactSelections:[],nextTenant:tenantSelect,nextStart:start,
+   Option:class {constructor(text,value){Object.assign(this,{text,value});}},
+   renderBillingContacts(){},
+ });
+ vm.runInContext([
+   section('    function contactName(', '    const versionedGuest='),
+   section('    function updateContacts(', '    function action('),
+   section('    function billingContactRecords(', '    const masterPickers'),
+   section('    function refreshLeaseTenantChoices(', "    previousTenant.addEventListener"),
+ ].join('\n'),pickerContext);
+ vm.runInContext('updateContacts()',pickerContext);
+ assert.deepEqual(tenantSelect.options.map(option=>option.text),['Mieter auswählen','Anna Test']);
+ tenantSelect.value='0';
+ start.value='2026-02-01';
+ people.push(['Mieter/in','Clara','Neu']);
+ people[0][2]='Aktualisiert';
+ vm.runInContext('updateContacts()',pickerContext);
+ assert.deepEqual(tenantSelect.options.map(option=>option.text),['Mieter auswählen','Anna Aktualisiert','Clara Neu']);
+ assert.equal(tenantSelect.value,'0');
+ assert.equal(start.value,'2026-02-01');
+ people[0][0]='Vermieter/in';
+ vm.runInContext('updateContacts()',pickerContext);
+ assert.equal(tenantSelect.value,'');
+ assert.equal(start.value,'');
+ const existingId='82515f92-fba7-4dad-ab07-89deafed54e0';
+ const newId='8760a413-2b9c-402b-9ea1-a7ecfb6ee2b5';
+ pickerContext.contacts={[existingId]:['Mieter/in','Anna','Test']};
+ pickerContext.modelId=()=>newId;
+ vm.runInContext(section('    function copyContactDirectory(', '    const contactSelections'),pickerContext);
+ assert.equal(vm.runInContext('newContactKey(contacts)',pickerContext),newId);
+ vm.runInContext('updateContacts()',pickerContext);
+ tenantSelect.value=existingId;
+ start.value='2026-02-01';
+ pickerContext.contacts[newId]=['Mieter/in','Clara','Neu'];
+ vm.runInContext('updateContacts()',pickerContext);
+ assert.deepEqual(tenantSelect.options.map(option=>option.value),['',existingId,newId]);
+ assert.equal(tenantSelect.value,existingId);
+ assert.equal(start.value,'2026-02-01');
+ console.log('Mieterauswahl: Neuanlage, Umbenennung und Rollenwechsel im geöffneten Einheiteneditor geprüft.');
+}
+
 // Settlement access rules: module and billing restrictions cannot be bypassed by a child setting.
 {
  const fsAccess=require('node:fs'),vmAccess=require('node:vm'),assertAccess=require('node:assert/strict');
@@ -244,16 +391,17 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  const start=source.indexOf('  function createPrivateSettlementStore('),end=source.indexOf('  let privateSettlementStore=',start);
  const create=vm.runInNewContext(source.slice(start,end)+';createPrivateSettlementStore');
  const calls=[];let revision=0;let fail=false;let persisted=null;let loseAck=false;
- const transport=async(ns,payload,rev,owner)=>{assert.equal(owner,'owner-a');assert.equal(ns,'settlement-state');if(payload===undefined)return {payload:persisted,revision};calls.push([rev,JSON.parse(JSON.stringify(payload))]);if(fail)throw Error('offline');assert.equal(rev,revision);persisted=JSON.parse(JSON.stringify(payload));revision++;if(loseAck)throw Error('offline');return {ok:true,revision};};
+ const recordedId='7b5ee02d-9e83-4f34-9295-cebcfe5935ab';
+ const transport=async(ns,payload,rev,owner)=>{assert.equal(owner,'owner-a');assert.equal(ns,'settlement-state');if(payload===undefined)return {payload:persisted,revision};calls.push([rev,JSON.parse(JSON.stringify(payload))]);if(fail)throw Error('offline');assert.equal(rev,revision);persisted={...JSON.parse(JSON.stringify(payload)),deletedContacts:[recordedId]};revision++;if(loseAck)throw Error('offline');return {ok:true,revision,deletedContacts:[recordedId]};};
  const states=[];const store=create(transport,'owner-a',state=>states.push(state));
  await store.load();assert.equal(store.getItem('guest'),null);
  store.setItem('draft','one');store.setItem('draft','two');await store.flush();
- assert.equal(store.getItem('draft'),'two');assert.equal(calls.at(-1)[1].values.draft,'two');assert.equal(store.unsaved,false);
+ assert.equal(store.getItem('draft'),'two');assert.equal(calls.at(-1)[1].values.draft,'two');assert.equal(store.wasContactDeleted(recordedId),true);assert.equal(calls.at(-1)[1].deletedContacts,undefined);assert.equal(store.unsaved,false);
  fail=true;store.setItem('draft','three');await assert.rejects(store.flush(),/offline/);assert.equal(store.unsaved,true);assert.equal(states.at(-1),'error');
  fail=false;await store.flush();assert.equal(store.unsaved,false);
- loseAck=true;store.setItem('draft','four');await assert.rejects(store.flush(),/offline/);const writes=calls.length;loseAck=false;await store.flush();assert.equal(calls.length,writes);assert.equal(store.unsaved,false);
+ loseAck=true;store.setItem('draft','four');await assert.rejects(store.flush(),/offline/);const writes=calls.length;loseAck=false;await store.flush();assert.equal(calls.length,writes);assert.equal(store.unsaved,false);assert.equal(store.wasContactDeleted(recordedId),true);
  loseAck=true;store.setItem('draft','five');await assert.rejects(store.flush(),/offline/);loseAck=false;store.setItem('draft','six');await store.flush();assert.equal(persisted.values.draft,'six');
- fail=true;store.setItem('draft','seven');await assert.rejects(store.flush(),/offline/);fail=false;revision++;persisted={values:{draft:'other device'}};await assert.rejects(store.flush(),/Speicherkonflikt/);assert.equal(store.getItem('draft'),'seven');assert.equal(persisted.values.draft,'other device');store.close();assert.throws(()=>store.getItem('draft'),/Benutzerkonto/);
+ fail=true;store.setItem('draft','seven');await assert.rejects(store.flush(),/offline/);fail=false;revision++;persisted={values:{draft:'other device'}};await assert.rejects(store.flush(),/Speicherkonflikt/);assert.equal(store.getItem('draft'),'seven');assert.equal(persisted.values.draft,'other device');store.close();assert.equal(store.wasContactDeleted(recordedId),false);assert.throws(()=>store.getItem('draft'),/Benutzerkonto/);
  console.log('Private settlement state: owner binding, serialized revisions, retry, and closed-account isolation passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 

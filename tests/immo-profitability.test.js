@@ -45,9 +45,9 @@ test('actual lease intervals, rent increases, turnover and vacancy yield contrac
  assert.equal(one.heatingAdvance,20000);
  assert.equal(one.occupancy,'Zeitweise vermietet');
  assert.equal(one.rentPerSqm,1033);
- assert.equal(one.beforeFinancing,581000);
+ assert.equal(one.beforeFinancing,557000);
  assert.equal(one.rate,0);
- assert.equal(one.afterFinancing,581000);
+ assert.equal(one.afterFinancing,557000);
  assert.equal(one.taxable,null);
 });
 test('mid-month changes use calendar days and overlapping leases do not double count',()=>{
@@ -63,7 +63,7 @@ test('newest active snapshot replaces earlier tenant/owner year costs; embedded 
  const corrected=record('u',costRows('1.234,00'),{leaseId:'new',version:1,savedAt:'2026-04-04T00:00:00Z',history:[base]});
  const result=buildOne({archive:[duplicate,base,corrected]}).units[0];
  assert.equal(result.allocatable,123400);
- assert.equal(result.costs,135400);
+ assert.equal(result.costs,159400);
  assert.equal(result.credits,undefined);
  assert.equal(buildOne({archive:[base,{...corrected,editing:true}]}).units[0].costs,null);
 });
@@ -72,6 +72,7 @@ test('non-overlapping periods are combined; cross-year costs are apportioned wit
  const right=record('u',costRows('184,00'),{periodStart:'2025-07-01',periodEnd:'2025-12-31'});
  const result=buildOne({archive:[left,right]}).units[0];
  assert.equal(result.allocatable,36500);
+ assert.equal(result.reserves,35901);
  assert(result.issues.some(value=>/Kalendertagen/.test(value)));
  assert.equal(buildOne({archive:[left]}).units[0].allocatable,18100);
  assert.equal(buildOne({archive:[left]}).units[0].months,6);
@@ -100,11 +101,11 @@ test('same imported heating line with a duplicate source key is counted once; am
  const other=row('umlagefaehig','Heizkosten – Verbrauchskosten','25,00');
  assert.equal(buildOne({archive:[record('u',[...costRows(),original,original])]}).units[0].allocatable,104000);
  const partial=buildOne({archive:[record('u',[...costRows(),original,other])]}).units[0];
- assert.equal(partial.costs,12000);
+ assert.equal(partial.costs,36000);
  assert.equal(partial.partialCosts,true);
  assert.equal(partial.beforeFinancing,null);
 });
-test('building finance is counted once and area-distributed with additive unit loan and excludes reserves',()=>{
+test('building finance is counted once and area-distributed with additive unit loan without double-counting reserves',()=>{
  const obj=property({area:'100.00',count:'2',own:financing(20001,10000,100001)});
  const u1=unit('u','40,00',financing(5000,3000,120));
  const u2=unit('v','60,00');
@@ -113,8 +114,8 @@ test('building finance is counted once and area-distributed with additive unit l
  assert.equal(objects[0].interest,156000);
  assert.equal(objects[0].principal,144012);
  assert.equal(objects[0].depreciation,100121);
- assert.equal(objects[0].costs,224000);
- assert.equal(objects[0].reserves,undefined);
+ assert.equal(objects[0].costs,272000);
+ assert.equal(objects[0].reserves,48000);
  assert.equal(totals.rate,units[0].rate+units[1].rate);
  assert.equal(totals.depreciation,units[0].depreciation+units[1].depreciation);
  assert.equal(totals.afterFinancing,totals.beforeFinancing-totals.rate);
@@ -136,6 +137,7 @@ test('a verified and assigned document import can supply costs but not override 
   ocrImportAudit:{...annual,periodFrom:annual.periodStart,periodTo:annual.periodEnd,reviewRequired:false,imported:4,
    verification:{checked:4},masterContext:{approvedObject:'o',approvedUnit:'u',approval:JSON.stringify(['identity-v2','objekt nord','wohnung u'])}}};
  assert.equal(buildOne({archive:[],draft}).units[0].allocatable,210000);
+ assert.equal(buildOne({archive:[],draft}).units[0].reserves,24000);
  assert.equal(buildOne({draft}).units[0].allocatable,100000);
  draft.ocrImportAudit.reviewRequired=true;
  assert.equal(buildOne({archive:[],draft}).units[0].costs,null);
@@ -144,12 +146,12 @@ test('portfolio filter uses IDs and incomplete selected rows do not turn into ze
  const second={...property(),id:'other'};
  const u2={...unit('other-unit'),objectId:'other'};
  const all=buildOne({objects:[property(),second],units:[unit(),u2]});
- assert.equal(all.totals.costs,112000);
+ assert.equal(all.totals.costs,136000);
  assert.deepEqual(all.totals.coverage.costs,{known:1,total:2});
- assert.equal(all.totals.beforeFinancing,-112000);
+ assert.equal(all.totals.beforeFinancing,-136000);
  assert.deepEqual(all.totals.coverage.beforeFinancing,{known:1,total:2});
  const filtered=buildOne({objects:[property(),second],units:[unit(),u2],objectId:'o'});
- assert.equal(filtered.totals.costs,112000);
+ assert.equal(filtered.totals.costs,136000);
  assert.equal(filtered.objects.length,1);
 });
 test('latest mode selects one billing year per unit and uses each covered period, not 12 months',()=>{
@@ -165,9 +167,9 @@ test('latest mode selects one billing year per unit and uses each covered period
  assert.deepEqual(result.units.map(x=>x.coldRent),[300000,150000]);
  assert.deepEqual(result.units.map(x=>x.rate),[120000,90000]);
  assert.equal(result.totals.monthly.rate,50000);
- assert.equal(result.totals.afterFinancing,189000);
- assert.equal(result.totals.monthly.afterFinancing,38000);
- assert.deepEqual(result.units.map(x=>x.afterFinancing),[150000,39000]);
+ assert.equal(result.totals.afterFinancing,141000);
+ assert.equal(result.totals.monthly.afterFinancing,26000);
+ assert.deepEqual(result.units.map(x=>x.afterFinancing),[126000,15000]);
  assert.equal(result.totals.mixedPeriods,true);
 });
 test('explicit financing removal suppresses legacy fallback, otherwise use most recent legacy profile',()=>{
@@ -176,14 +178,14 @@ test('explicit financing removal suppresses legacy fallback, otherwise use most 
  assert.equal(buildOne({units:[{...legacy,financingProfile:null}]}).units[0].rate,0);
  assert.equal(buildOne({units:[{...legacy,financingProfile:financing(300,100)}]}).units[0].rate,3600);
 });
-test('income includes contractual rent and advances; costs exclude credits, reserves and financing',()=>{
+test('income includes contractual rent and advances; costs include contributions but exclude credits and financing',()=>{
  const one=lease('a','2025-01-01','',[['2025-01-01','500','50','20']]);
  const result=buildOne({year:2025,units:[{...unit(),financingProfile:financing(20000,10000)}],leases:[one]});
  assert.equal(result.totals.income,684000);
- assert.equal(result.totals.expenses,112000);
+ assert.equal(result.totals.expenses,136000);
  assert.equal(result.totals.rate,240000);
  assert.equal(result.totals.monthly.income,57000);
- assert.equal(result.totals.monthly.expenses,9333);
+ assert.equal(result.totals.monthly.expenses,11333);
  assert.equal(result.totals.rentPerSqm,1000);
  assert.deepEqual(result.totals.coverage.expenses,{known:1,total:1});
 });
@@ -192,12 +194,12 @@ test('selection sums only available totals, identifies partial coverage, and res
  const leases=[lease('a','2025-01-01','',[['2025-01-01','500','50','20']])];
  const result=buildOne({year:'latest',units:[unit(),unit('v')],archive:records,leases});
  assert.equal(result.totals.income,342000);
- assert.equal(result.totals.expenses,112000);
+ assert.equal(result.totals.expenses,136000);
  assert.equal(result.totals.monthly.income,57000);
  assert.equal(result.totals.rentPerSqm,500);
  assert.deepEqual(result.totals.coverage.income,{known:1,total:2});
  assert.deepEqual(result.totals.coverage.expenses,{known:1,total:2});
- assert.equal(result.totals.afterFinancing,230000);
+ assert.equal(result.totals.afterFinancing,206000);
  assert.deepEqual(result.totals.coverage.afterFinancing,{known:1,total:2});
  const explicit=buildOne({year:2025,units:[unit()],archive:records,leases});
  assert.equal(explicit.totals.income,342000);
@@ -219,15 +221,15 @@ test('restschuld estimates use report year, start month and term without assumin
 });
 
 test('extra-only snapshots never displace eligible costs, and equivalent included rows do not conflict',()=>{
- const extra=row('ruecklage','Rücklage','999,00');
+ const extra=row('ruecklage','Bestand der Erhaltungsrücklage','999,00');
  const credit=row('einnahmen','Gutschrift','999,00');
  const newest=record('u',[extra,credit],{year:2026,periodStart:'2026-01-01',periodEnd:'2026-12-31'});
  const onlyExtras=buildOne({year:'latest',archive:[newest]}).units[0];
  assert.equal(onlyExtras.costs,null);
- const mixed=buildOne({year:'latest',archive:[record(),newest,record('u',[...costRows().slice(0,2),extra,credit])]}).units[0];
+ const mixed=buildOne({year:'latest',archive:[record(),newest,record('u',[...costRows(),extra,credit])]}).units[0];
  assert.deepEqual(mixed.years,[2025]);
- assert.equal(mixed.costs,112000);
- assert.equal(mixed.beforeFinancing,-112000);
+ assert.equal(mixed.costs,136000);
+ assert.equal(mixed.beforeFinancing,-136000);
  assert(!mixed.issues.some(issue=>issue.includes('widersprechen')));
 });
 test('archived owner and tenant reports from the same calculation share the original cost period',()=>{
@@ -240,13 +242,13 @@ test('archived owner and tenant reports from the same calculation share the orig
   for(const archive of [[owner,early,late],[early,late],[late]]){
    const result=buildOne({year,archive}).units[0];
    assert.equal(result.allocatable,100000);
-   assert.equal(result.nonAllocatable,12000);
-   assert.equal(result.costs,112000);
+   assert.equal(result.nonAllocatable,36000);
+   assert.equal(result.costs,136000);
    assert.deepEqual(result.periods,[{from:'2025-01-01',to:'2025-12-31'}]);
   }
  }
  const replacement={...late,savedAt:'2026-04-04T00:00:00Z',version:1,editData:{...editData,rows:costRows('1.234,00')},history:[late]};
- assert.equal(buildOne({archive:[owner,early,replacement]}).units[0].costs,135400);
+ assert.equal(buildOne({archive:[owner,early,replacement]}).units[0].costs,159400);
  assert.equal(buildOne({archive:[owner,early,{...replacement,editing:true}]}).units[0].costs,null);
 });
 
@@ -259,11 +261,11 @@ test('unrecorded financing does not block portfolio surplus; a recorded loan mus
  const run=(loan)=>build({objects,units:[units[0],{...units[1],...loan}],archive,leases,year:2025}).totals;
  const none=run({});
  assert.equal(none.rate,180000);
- assert.equal(none.afterFinancing,1570000);
+ assert.equal(none.afterFinancing,1522000);
  assert.deepEqual(none.coverage.rate,{known:2,total:2});
  const withLoan=run({financingProfile:financing(5000,1000)});
  assert.equal(withLoan.rate,240000);
- assert.equal(withLoan.afterFinancing,1510000);
+ assert.equal(withLoan.afterFinancing,1462000);
  assert.equal(run({financingProfile:{status:'financed',monthlyRateCents:null}}).afterFinancing,null);
 });
 
@@ -275,23 +277,23 @@ test('portfolio totals combine objects while the object filter preserves individ
   lease('b','2024-01-01','',[['2024-01-01','600','60','20']],'v')];
  const parameters={objects,units,archive,leases,year:'latest'};
  const result=build(parameters);
- assert.deepEqual(result.objects.map(x=>x.afterFinancing),[572000,156000]);
- assert.equal(result.totals.afterFinancing,728000);
+ assert.deepEqual(result.objects.map(x=>x.afterFinancing),[548000,132000]);
+ assert.equal(result.totals.afterFinancing,680000);
  assert.equal(result.totals.afterFinancing,result.totals.income-result.totals.expenses-result.totals.rate);
  assert.equal(result.totals.monthly.afterFinancing,result.totals.monthly.income-result.totals.monthly.expenses-result.totals.monthly.rate);
  assert.equal(result.totals.mixedPeriods,true);
  const filtered=build({...parameters,objectId:'p'});
- assert.equal(filtered.totals.afterFinancing,156000);
+ assert.equal(filtered.totals.afterFinancing,132000);
  assert.equal(filtered.totals.mixedPeriods,false);
 });
 
-test('uses verified owner-report subtotals for the assigned unit, not WEG totals or reserves',()=>{
+test('uses verified owner-report subtotals for the assigned unit, including reserve contributions but not WEG totals',()=>{
  const node=(tag,cls='',...children)=>[tag,cls,null,children];
  const textCell=(v)=>node('td','',v);
  const h=(v)=>node('h2','a4-section',v);
  const table=(amounts,subtotal,grandTotal=subtotal)=>node('table','a4-table',
   node('thead','',node('tr','',...['Position','Hinweis','Schlüssel','Gesamtkosten','Gesamtanteil','Ihr Anteil','Ihr Betrag'].map(v=>node('th','',v)))),
-  node('tbody','',...amounts.map((v,i)=>node('tr','',...['Sachkosten '+i,'','Wohnfläche','12.345,00 €','1234','1',v].map(textCell))),
+  node('tbody','',...amounts.map((v,i)=>node('tr','',...(Array.isArray(v)?[v[0], '', 'Wohnfläche','12.345,00 €','1234','1',v[1]]:['Sachkosten '+i,'','Wohnfläche','12.345,00 €','1234','1',v]).map(textCell))),
    node('tr','total',...['Zwischensumme','12.345,00 €','','',subtotal].map(textCell)),
    node('tr','total',...['Gesamtsumme','36.789,00 €','','',grandTotal].map(textCell))));
  const part=(role,from,to)=>node('p','',role+': Beispiel · Abrechnungszeitraum: '+from+' – '+to+' / Anzahl Tage: 365');
@@ -313,9 +315,19 @@ test('uses verified owner-report subtotals for the assigned unit, not WEG totals
  const renter=record('u',[],{leaseId:'past',periodEnd:'2025-06-30',savedAt:'2026-03-19T12:15:01Z',editData});
  const result=buildOne({archive:[owner,renter]}).units[0];
  assert.equal(result.allocatable,281099);
- assert.equal(result.nonAllocatable,43965);
- assert.equal(result.costs,325064);
- assert.equal(buildOne({archive:[{...owner,editData:undefined}]}).units[0].costs,325064);
+ assert.equal(result.nonAllocatable,116288);
+ assert.equal(result.reserves,72323);
+ assert.equal(result.costs,397387);
+ assert.equal(buildOne({archive:[{...owner,editData:undefined}]}).units[0].costs,397387);
+ const embedded=report(
+  part('Mieter/in','01.01.2025','31.12.2025'),h('Umlagefähige Kosten'),table(['2.810,99 €'],'2.810,99 €'),
+  part('Vermieter/in','01.01.2025','31.12.2025'),h('Nicht umlagefähige Kosten'),
+  table(['439,65 €',['Zuführung zur Erhaltungsrücklage','723,23 €'],['Entnahme aus der Erhaltungsrücklage','-10,00 €']],'1.152,88 €'),
+  h('Zuführung zur Rücklage'),table([['Einzahlung in die Rücklage','723,23 €']],'723,23 €'));
+ const embeddedStats=buildOne({archive:[{...owner,editData:undefined,report:embedded}]}).units[0];
+ assert.equal(embeddedStats.reserves,72323);
+ assert.equal(embeddedStats.nonAllocatable,116288);
+ assert.equal(embeddedStats.expenses,397387);
  assert.equal(buildOne({archive:[{...owner,editing:true}]}).units[0].costs,null);
  assert.equal(buildOne({archive:[{...owner,unitId:'other'}]}).units[0].costs,null);
  assert.equal(buildOne({archive:[{...renter,report:ownerReport,editData:undefined}]}).units[0].costs,null);
@@ -334,13 +346,62 @@ test('portfolio surplus uses known income minus archived costs and financing, pr
   lease('b','2025-01-01','',[['2025-01-01','500','50','10']],'v')];
  const {totals,units:details}=build({objects,units,archive,leases,year:'latest'});
  assert.equal(totals.income,1992000);
- assert.equal(totals.expenses,224000);
+ assert.equal(totals.expenses,272000);
  assert.equal(totals.rate,180000);
- assert.equal(totals.afterFinancing,1588000);
+ assert.equal(totals.afterFinancing,1540000);
  assert.equal(totals.monthly.afterFinancing,totals.monthly.income-totals.monthly.expenses-totals.monthly.rate);
  assert.deepEqual(totals.coverage.afterFinancing,{known:1,total:2});
  assert.equal(details[0].afterFinancing,null);
  const unavailable=build({objects,units,archive:[],leases,year:'latest'}).totals;
  assert.equal(unavailable.expenses,null);
  assert.equal(unavailable.afterFinancing,null);
+});
+
+
+test('contribution aliases, embedded and separate disclosures and WEG totals count the unit amount once',()=>{
+ const baseline=costRows().slice(0,2);
+ for(const name of ['Zuführung zur Erhaltungsrücklage','Zuführung zur Rücklage','Zuführung zur Instandhaltungsrücklage','Einzahlung in die Rücklage','Rücklagen-Zuführung']){
+  const rows=[...baseline,row('nicht_umlagefaehig',name,'240,00'),row('ruecklage','Erhaltungsrücklage','240,00')];
+  for(const reference of ['120,00','360,00']){
+   const editData={rows,references:{nicht_umlagefaehig:['51.000,00',reference],ruecklage:['19.000,00','240,00']}};
+   const result=buildOne({archive:[record('u',rows,{editData})]});
+   for(const stats of [result.units[0],result.objects[0],result.totals]){
+    assert.equal(stats.reserves,24000,name);
+    assert.equal(stats.monthly.reserves,2000,name);
+    assert.equal(stats.nonAllocatable,36000,name);
+    assert.equal(stats.expenses,136000,name);
+    assert.equal(stats.beforeFinancing,-136000,name);
+    assert.equal(stats.taxable,null,name);
+   }
+  }
+ }
+ const moved=buildOne({archive:[record('u',[...baseline,row('umlagefaehig','Zuführung zur Rücklage','240,00')])]}).units[0];
+ assert.equal(moved.allocatable,100000);
+ assert.equal(moved.nonAllocatable,36000);
+});
+
+test('different reserve funds add up, a matching subtotal is not added, and unresolved contributions are flagged',()=>{
+ const baseline=costRows().slice(0,2);
+ const house=row('ruecklage','Zuführung zur Erhaltungsrücklage – Gebäude','120,00');
+ const garage=row('ruecklage','Zuführung zur Erhaltungsrücklage – Tiefgarage','60,00');
+ const subtotal=row('ruecklage','Rücklagenzuführung gesamt','180,00');
+ const excluded=[row('ruecklage','Entnahme aus der Erhaltungsrücklage','90,00'),row('ruecklage','Endbestand Erhaltungsrücklage','80.000,00')];
+ for(const rows of [[house,garage],[house,garage,subtotal,...excluded]]){
+  const one=buildOne({archive:[record('u',[...baseline,...rows])]}).units[0];
+  assert.equal(one.reserves,18000);
+  assert.equal(one.nonAllocatable,30000);
+ }
+ for(const rows of [[house,subtotal],[row('ruecklage','Zuführung zur Rücklage','')],[row('ruecklage','Zuführung zur Rücklage','42,00',{basis:'tenant'})]]){
+  const one=buildOne({archive:[record('u',[...baseline,...rows])]}).units[0];
+  assert.equal(one.reserves,null);
+  assert.equal(one.expenses,112000);
+  assert.equal(one.partialCosts,true);
+  assert.equal(one.beforeFinancing,null);
+  assert(one.issues.some(issue=>issue.includes('Rücklagenzuführung')));
+ }
+ const references={ruecklage:['19.000,00','0,00']};
+ assert.equal(buildOne({archive:[record('u',[],{editData:{rows:baseline,references}})]}).units[0].reserves,0);
+ const refund=buildOne({archive:[record('u',[...baseline,row('ruecklage','Zuführung zur Rücklage','-10,00')])]}).units[0];
+ assert.equal(refund.reserves,-1000);
+ assert.equal(refund.expenses,111000);
 });

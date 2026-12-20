@@ -10,6 +10,7 @@ for(const mode of ['normal','admin','ordinary','blocked','expired','unknown','cs
 }
 console.log(run(['-f',path.join(__dirname,'smtp_message.php')]).trim());
 console.log(run(['-f',path.join(__dirname,'financing.php')]).trim());
+console.log(run(['-f',path.join(__dirname,'document_tombstones.php')]).trim());
 console.log('PHP API checks passed: syntax, configuration validation, normal/admin roles, blocked/expired/unknown sessions and CSRF checks. SQLite fixtures, no live MariaDB or SMTP connection.');
 const importTemp=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'nic-import-test-'));
 try{

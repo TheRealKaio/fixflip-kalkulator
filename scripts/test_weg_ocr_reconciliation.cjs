@@ -334,7 +334,23 @@ function verifyAnnualMonthlyImport(){
  console.log('Annual/monthly OCR passed: classification, missing shares, explicit zero, reserves and historical cable costs.');
 }
 
-if(require.main===module){verifyReconciliation();verifyEconomicPlan();verifyAnnualMonthlyImport();}
+function verifyReserveAliases(){
+ for(const label of ['Zuführung zur Rücklage','Einzahlung in die Rücklage','Rücklagenzuführung']){
+  const doc=[
+   'Wohngeldeinzelabrechnung',
+   'Abrechnungsposition Gesamtbetrag Umlageschlüssel Basis Anteil Ihr Betrag',
+   label,
+   label+' 2.400,00 € MEA 100,0000 10,0000 240,00 €'
+  ].join('\n');
+  const rows=api.extractRows(doc);
+  assert.equal(rows.length,1,label);
+  assert.equal(rows[0].block,'ruecklage',label);
+  assert.equal(rows[0].share,'240,00',label);
+ }
+ console.log('Reserve OCR aliases passed: only the unit share is used.');
+}
+
+if(require.main===module){verifyReconciliation();verifyEconomicPlan();verifyAnnualMonthlyImport();verifyReserveAliases();}
 module.exports={...api,verifyReconciliation};
 
 // Keep ordinary scan resolution but cap pathological PDF canvas sizes.

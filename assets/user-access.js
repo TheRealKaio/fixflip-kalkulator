@@ -250,7 +250,8 @@ async function requireAdmin(){
  return true;
 }
 async function loadSettings(){if(!await init())return null;if(maintenanceActive&&user?.role!=='admin')throw Error('Wartungsmodus aktiv.');const data=await api('settings');revision=data.revision;authControlsVersion=data.authControlsVersion||0;totpRequiredReady=data.totpRequiredReady===true;for(const role of ['admin','user']){const field=document.getElementById('access-totp-'+role);const option=field?.querySelector('option[value="required"]');if(option)option.disabled=!totpRequiredReady;}return data.settings;}
-async function refresh(){if(!await init())return null;try{const me=await api('me');user=me.user;csrf=me.csrf;if(me.maintenance&&user?.role!=='admin'&&!document.body.hasAttribute('data-nic-admin-entry'))showMaintenance();return user;}catch(error){if(error.status===401)return null;throw error;}}
+let settlementContactMigrationReady=false;
+async function refresh(){if(!await init())return null;try{const me=await api('me');user=me.user;csrf=me.csrf;settlementContactMigrationReady=me.settlementContactMigrationReady===true;if(me.maintenance&&user?.role!=='admin'&&!document.body.hasAttribute('data-nic-admin-entry'))showMaintenance();return user;}catch(error){if(error.status===401)return null;throw error;}}
 async function saveSettings(settings){
  if(Object.values(settings.access?.totp||{}).includes('required')&&!totpRequiredReady)throw Error('Pflicht-2FA ist auf dem Server noch nicht freigegeben.');
  if((settings.access?.registrationBlocked||settings.access?.loginBlocked)&&authControlsVersion<1)throw Error('Bitte zuerst die aktualisierte app.php auf STRATO hochladen. Die Sperren wurden nicht gespeichert.');
@@ -1019,6 +1020,11 @@ async function privateDocuments(kind,action,body,expectedOwner){
  const active=await refresh();if(!active?.id||!csrf||active.id!==expectedOwner)throw Error('Benutzerkonto gewechselt.');
  return api('user-documents',{kind,action,...body,owner:expectedOwner});
 }
+async function migrateSettlementContacts(revision,expectedOwner){
+ const active=await refresh();
+ if(!active?.id||active.id!==expectedOwner||!csrf||!settlementContactMigrationReady)throw Error('Kontaktmigration ist für diese Sitzung nicht verfügbar.');
+ return api('settlement-contact-migration',{action:'apply',owner:expectedOwner,revision});
+}
 const settlementMail={
  async status(){
   if(!await init())throw Error('E-Mail-Versand ist in dieser Vorschau deaktiviert.');
@@ -1035,7 +1041,7 @@ async function authorizeSettlementPdfDownload(pdfId){
  const download=await api('settlement-pdf-download',{pdfId});
  if(download.ok!==true)throw Error('Der PDF-Download konnte nicht freigegeben werden.');
 }
-window.NICAccess={authorizeSettlementPdfDownload,privateDocuments,privateData,settlementMail,init,authorize,requireAdmin,loadSettings,refresh,saveSettings,mountUsers,logout,login,saveOwn:async values=>{const r=await api('profile',values);user=r.user;return user;},deleteOwn:async()=>{if(!user||user.role==='admin')throw Error('Administratorkonten werden über die Benutzerverwaltung verwaltet.');const result=await api('delete-own-account',{confirm:true,secondFactor:await sensitiveFactor()});user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},resendEmailChange:()=>api('email-change-resend',{}),emailChangeStatus:()=>api('email-change-status'),startEmailChange:async email=>api('email-change-start',{email,secondFactor:await sensitiveFactor()}),approveEmailChange:token=>api('email-change-approve',{token}),finishEmailChange:async code=>{const result=await api('email-change-finish',{code});if(result.loggedOut!==true||typeof result.email!=='string')throw Error('Bitte die aktuelle app.php auf STRATO hochladen und die Seite neu laden.');user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},uploadMedia,mediaUrl:id=>{const u=new URL(config.apiUrl);u.searchParams.set('r','media');u.searchParams.set('id',id);return u.href;},get enabled(){return config?.enabled===true;},get user(){return user;}};
+window.NICAccess={authorizeSettlementPdfDownload,privateDocuments,privateData,migrateSettlementContacts,get settlementContactMigrationReady(){return Boolean(user&&settlementContactMigrationReady);},get settlementGuestSessionReady(){return settlementContactMigrationReady;},settlementMail,init,authorize,requireAdmin,loadSettings,refresh,saveSettings,mountUsers,logout,login,saveOwn:async values=>{const r=await api('profile',values);user=r.user;return user;},deleteOwn:async()=>{if(!user||user.role==='admin')throw Error('Administratorkonten werden über die Benutzerverwaltung verwaltet.');const result=await api('delete-own-account',{confirm:true,secondFactor:await sensitiveFactor()});user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},resendEmailChange:()=>api('email-change-resend',{}),emailChangeStatus:()=>api('email-change-status'),startEmailChange:async email=>api('email-change-start',{email,secondFactor:await sensitiveFactor()}),approveEmailChange:token=>api('email-change-approve',{token}),finishEmailChange:async code=>{const result=await api('email-change-finish',{code});if(result.loggedOut!==true||typeof result.email!=='string')throw Error('Bitte die aktuelle app.php auf STRATO hochladen und die Seite neu laden.');user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},uploadMedia,mediaUrl:id=>{const u=new URL(config.apiUrl);u.searchParams.set('r','media');u.searchParams.set('id',id);return u.href;},get enabled(){return config?.enabled===true;},get user(){return user;}};
 // Pointer modality is shared by the account trigger and every auth dialog; keyboard focus remains visible.
 let pointerFocus=false;
 const setFocusModality=pointer=>{pointerFocus=pointer;document.documentElement?.classList.toggle('nic-pointer-focus',pointer);};

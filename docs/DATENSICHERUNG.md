@@ -72,3 +72,160 @@ Der persönliche Katalog liegt als versionierter Wert
 wiederhergestellt und bei Kontolöschung entfernt. Die Gastübernahme berücksichtigt
 denselben Schlüssel nach Zustimmung. Der Server validiert Struktur, IDs und
 Maßeinheiten. Beim Zurücksetzen bleiben eigene IDs deaktiviert erhalten.
+
+## Kontaktmigration im Testbestand
+
+`node scripts/migrate_settlement_contacts.cjs TESTEXPORT.json` prüft einen
+vollständigen persönlichen ImmoCheck-JSON-Export mit synthetischen Kontaktdaten.
+Mit einer zweiten Dateiangabe schreibt das Werkzeug die konvertierte Kopie in
+eine neue lokale Datei. Die Eingabe und bereits vorhandene Dateien bleiben
+erhalten. Bei einem Konflikt entsteht keine Ausgabedatei.
+
+Die Konvertierung ersetzt Kontaktpositionen im Entwurf, im alten
+Entwurfsstand, in historischen Abrechnungen, in Kontaktdokumenten und in
+Heizkostenanlagen. Sie erhält Dokumentdateien und enthält in der Zieldatei ein
+Kontaktverzeichnis mit dauerhaften Kennungen. Positionszuordnungen existieren
+nur während der Konvertierung. Eine Wiederholung auf der konvertierten Kopie
+vergibt keine weiteren IDs. Verwaiste Verweise oder widersprüchliche
+Beziehungen müssen vor einer Freigabe am Testbestand geklärt werden.
+
+Diese Prüfung arbeitet auf persönlichen Exporten. Die konvertierte Kopie ist
+für die Abnahme des Zielformats bestimmt. Der verschlüsselte administrative
+Datenbank-Backup und dessen Restore bleiben der Rückweg für eine spätere
+Freigabe.
+
+Für isolierte Installationen mit `settlement_contact_migration_test_enabled`
+kündigt die Schnittstelle das neue Format beim Anmelden an. Vor der ersten
+Bearbeitung konvertiert der Server den Bestand des angemeldeten Kontos.
+Er sperrt dessen Datensätze, prüft die erwartete Revision und speichert Zustand
+und Dokumentmetadaten in einer gemeinsamen Transaktion. Dateiinhalte und
+Dokumentkennungen bleiben erhalten. Ein Konflikt rollt die Transaktion zurück.
+Die Prüfaktion `check` berechnet die Migration ohne Speicherung. Die Anwendung
+lädt nach bestätigter Migration die aktuelle Revision neu.
+
+Für die Produktionsfreigabe sind eine verifizierte Sicherung, ein ausgeführter
+Wiederherstellungstest und eine Angleichung des Gastpfads erforderlich.
+
+## Löschregister für Kontakte
+
+Das Löschregister enthält je Konto ausschließlich die internen Kennungen
+gelöschter Kontakte. Der Datensatztyp und die Kontozuordnung ergeben sich aus
+dem Speicherort `settlement-state.deletedContacts`. Das Register enthält keine
+Kontaktdaten oder Zeitstempel. Einträge bleiben bis zur Löschung des Kontos
+erhalten, damit auch später importierte Altdateien einen gelöschten Kontakt
+erkennen. Die gemeinsame Kontolöschung entfernt das gesamte Register.
+
+Der Server aktualisiert Entwurf, Register und zugehörige Dokumente innerhalb
+einer Transaktion. Eine gespeicherte Abrechnung mit passendem Kontaktverweis
+sperrt den Löschvorgang. Ein älterer Stammdatenexport überspringt gelöschte
+Kontakte. Eine bestätigte Neuanlage erhält eine neue Kennung. Ältere
+Sicherungen, denen aktuelle Registereinträge fehlen, werden beim
+Wiederherstellen in die bestehende Datenbank abgewiesen. Eine isoliert
+wiederhergestellte Sicherung muss vor dem Einsatz als aktives System mit dem
+aktuellen Löschstand abgeglichen werden.
+
+## Gastdaten in der Browsersitzung
+
+Bei aktivierter Kontaktumstellung nutzt ein neuer Gastarbeitsbereich
+`sessionStorage` für Fachdaten und eine sitzungsbezogene IndexedDB für PDFs,
+Heizkostenanlagen und Logos. Die Kennung dieser Dateisitzung bleibt im
+Browser. Unbenutzte Dateisitzungen werden beim späteren Öffnen der Anwendung
+nach sieben Tagen entfernt, wenn der Browser IndexedDB-Inventar und Web Locks
+unterstützt. Eine von einer offenen Ansicht gesperrte Sitzung bleibt erhalten.
+Alte Gastbestände behalten ihren bisherigen lokalen Speicher und bleiben für
+den Übergang zugänglich.
+
+Die Übernahme in ein leeres Konto beginnt nach ausdrücklicher Zustimmung und
+speichert Fachdaten und Dateien innerhalb einer MariaDB-Transaktion. Nach
+Bestätigung und erneutem Lesen räumt die Anwendung den übernommenen
+Sitzungsstand auf, sofern keine andere offene Ansicht die Dateisitzung nutzt.
+Bei unterbrochener Bestätigung, abweichendem Stand oder altem lokalen
+Gastbestand bleiben die Originale für eine erneute Prüfung verfügbar.
+
+Bei einem bestehenden Konto beginnt die Übernahme im regulären Abgleich für
+Gast-Stammdaten. Die Anwendung prüft Benutzerkonto und Zuordnungen beim
+Übernehmen erneut. Abrechnungen mit ihren Original-PDFs, der aktuelle
+Gastentwurf, Logos, Heizkostenanlagen und fehlende persönliche Einstellungen
+werden getrennt geprüft und erst nach Bestätigung in das Konto übernommen.
+Ein vorhandener aktiver Kontoentwurf muss erst abgeschlossen oder gesichert
+und zurückgesetzt werden; der Gastentwurf bleibt bis dahin lokal erhalten.
+Abweichende Kontoeinstellungen und das aktive Logo werden nicht ersetzt.
+
+Die Übernahme in einen vorhandenen Bestand ist bewusst schrittweise. Nach
+einem Fehler werden bereits bestätigte Dateien anhand ihrer unveränderten
+Kennung, Metadaten und ihres Inhalts erkannt. Andere Dateien werden nicht
+überschrieben. Die ausgewählten Einstellungen, der Gastentwurf und die
+ausgewählten Logo- und Anlagendateien können nach erneutem Lesen und bestätigter
+Speicherung gezielt aus der Gastsitzung entfernt werden. Bei unbestätigten
+Änderungen, gemeinsam genutzten Dateisitzungen und älteren lokalen Gastbeständen
+bleiben die betroffenen Originale erhalten. Gast-Stammdaten und Gastarchive
+bleiben für weitere Abgleiche als lokale Sicherung verfügbar.
+
+## Löschregister für Stammdaten
+
+Das Löschregister im persönlichen `settlement-state.deletedMasterRecords`
+führt Kennungen nach Typ für Objekte, Einheiten, Mietverhältnisse, Zähler,
+Zählerstände und Mietkonditionen. Die Einträge bleiben bis zur Löschung des
+Kontos erhalten. Der Server erfasst Löschungen im selben revisionsgesicherten
+Speichervorgang und weist alte Kennungen beim Speichern zurück. Gespeicherte
+Abrechnungen schützen ihre Objekt-, Einheiten- und Mietverhältnisverweise.
+Anlagen zu gelöschten Mietverhältnissen werden innerhalb derselben
+Transaktion entfernt.
+
+Beim Excel-Wiederimport werden gelöschte Stammdaten und ihre abhängigen
+Zeilen standardmäßig übersprungen. Die ausdrücklich gewählte Neuanlage
+ersetzt Kennungen und Verweise gemeinsam. Die Wiederherstellung in eine
+bestehende Datenbank prüft beide Löschregister vor dem Ersetzen der Daten.
+
+Abrechnungen im neuen Kontaktformat erhalten beim Anlegen eine UUID.
+Eine weitere Version derselben Abrechnung behält die vorhandene Kennung.
+Das Register erfasst gelöschte Archivabrechnungen. Original-PDFs werden
+entfernt, sobald keine Abrechnungsversion mehr auf sie verweist.
+
+## Lokaler MariaDB-Lasttest
+
+`NIC_DISPOSABLE_DB=1 php server/tests/settlement_scale.php 100000 320`
+befüllt eine leere lokale Datenbank `nic_ci` und misst kontobezogene Lese-
+und revisionsgesicherte Schreibzugriffe mit 16 PHP-Prozessen. Der Test
+verweigert den Lauf bei bereits vorhandenen Tabellen.
+
+Der Lauf mit MariaDB 11.8.9 umfasste 100.000 Konten, 2 Mio. Kontakte,
+500.000 Objekte, 1 Mio. Einheiten, je 1 Mio. Mietverhältnisse, Zähler und
+Mietkonditionen sowie 2 Mio. Zählerstände. Die JSON-Nutzdaten beanspruchten
+1,258 GB. 3.840 Lesezugriffe lagen bei p95 bei 0,95 ms, 1.280 Schreibzugriffe
+bei p95 bei 5,15 ms. Von 16 Schreibversuchen auf dieselbe Revision wurde
+genau einer übernommen.
+
+Das ist eine kurze Messung des kontobezogenen Speicherpfads auf einem
+lokalen Dateisystem im Arbeitsspeicher. HTTP, Anmeldung, OCR, Dokumente,
+Netzwerklatenz und STRATO-Hosting benötigen eine separate End-to-End-Abnahme.
+
+## Löschregister für einzelne Dokumente
+
+Im bestehenden Kontodatenspeicher hält `settlement-document-deletions` nur
+den Dokumenttyp und die gelöschten internen Kennungen je Konto fest. Es
+enthält weder Originaldateien noch Namen, Dokumentmetadaten oder individuelle
+Löschzeitpunkte. Die Einträge bleiben bis zur Kontolöschung bestehen, damit
+auch alte lokale ZIP-Dateien nicht unbemerkt gelöschte Dateien wieder anlegen.
+Die Kontolöschung entfernt das Register gemeinsam mit den übrigen Daten.
+Gastdokumente erhalten kein serverseitiges Register.
+
+Dateilöschung und Registereintrag werden mit bestehender Kontosperre in einer
+Transaktion gespeichert. Ein Original-PDF, das eine gespeicherte Abrechnung
+oder deren Historie benötigt, kann nicht einzeln gelöscht werden. Beim Löschen
+einer Abrechnung wird ihre Originaldatei erst entfernt, wenn keine verbleibende
+Archivversion sie mehr nutzt. Der wiederverwendbare Logo-Zeiger ist keine
+Dokumentkennung; das Entfernen seiner Auswahl löscht die für alte Anschreiben
+benötigte Datei nicht.
+
+Ein ZIP-Import überspringt gelöschte Dokumente standardmäßig und entfernt
+gelöschte PDF-Referenzen auch aus importierten Historien. Ausdrücklich als neu
+übernommene Dokumente erhalten frische Kennungen. Das Backend verweigert
+alte Kennungen auch bei direktem Zugriff oder gleichzeitigem Import.
+
+Die vollständige Datensicherung erfasst das Register ohne Schemaänderung.
+Die Wiederherstellung in eine bestehende Datenbank verweigert Sicherungen,
+denen aktuelle Löschkennungen fehlen. Widersprüche zwischen Register, Dateien
+oder Original-PDF-Verweisen werden auch in isolierten Sicherungen abgewiesen.
+Eine ältere isoliert wiederhergestellte Sicherung darf erst nach Abgleich
+mit dem aktuellen Löschstand aktiv eingesetzt werden.

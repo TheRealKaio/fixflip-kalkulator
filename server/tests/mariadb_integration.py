@@ -68,9 +68,20 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             def financing_draft(x):
                 obj={"id":"obj-"+x,"financing":{"2025":{"status":"financed","principalCents":15000000,
                      "monthlyRateCents":117355 if x=="a" else 87123,"monthlyInterestCents":42108,"annualDepreciationCents":280042}}}
+                obj["meters"]=[{
+                    "id":"meter-"+x,"kind":"meter-cold-water","number":"123","unit":"m³","label":"Kaltwasser",
+                    "location":"Keller","active":True,"installed":"2024-01-01","readings":[
+                        {"date":"2024-01-01","value":"1","method":"Vor Ort","note":""},
+                        {"id":"47d3fea1-fda1-4f20-8ba5-b49652a949d3","date":"2025-01-01","value":"123","method":"Vor Ort","note":""}
+                    ]
+                }]
                 unit={"id":"unit-"+x,"objectId":obj["id"],"financing":{"2026":{"status":"unfinanced","principalCents":None,
                       "monthlyRateCents":None,"monthlyInterestCents":None,"annualDepreciationCents":0}}}
-                return {"modelVersion":2,"objects":[obj],"units":[unit]}
+                leases=[{"id":"lease-"+x,"unitId":unit["id"],"tenantId":"0","start":"2024-01-01","end":"","periods":[
+                    {"validFrom":"2024-01-01","coldRent":"500","operatingCosts":"100","heatingCosts":""},
+                    {"id":"a40820a8-7717-4e51-9079-c51e6c1a669b","validFrom":"2025-01-01","coldRent":"550","operatingCosts":"100","heatingCosts":""}
+                ]}]
+                return {"modelVersion":2,"objects":[obj],"units":[unit],"contacts":[["Mieter/in","Test",x]],"leases":leases}
             for x in ("a","b"):
                 values={"test":x,letter_key:letter(x),heating_key:heating_value("Gas "+x),draft_key:json.dumps(financing_draft(x))}
                 assert call("user-data",{"payload":{"values":values},"revision":0},x,query(x))[0]["revision"]==1
@@ -79,6 +90,16 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             invalid=financing_draft("a")
             invalid["objects"][0]["financing"]["2025"]["monthlyInterestCents"]=999999
             call("user-data",{"payload":{"values":{draft_key:json.dumps(invalid)}},"revision":1},"a",query("a"),status=400)
+            duplicate_reading=financing_draft("a")
+            readings=duplicate_reading["objects"][0]["meters"][0]["readings"]
+            readings[0]["id"]=readings[1]["id"]
+            answer,_=call("user-data",{"payload":{"values":{draft_key:json.dumps(duplicate_reading)}},"revision":1},"a",query("a"),status=400)
+            assert "Ablesung-ID" in json.dumps(answer)
+            duplicate_term=financing_draft("a")
+            terms=duplicate_term["leases"][0]["periods"]
+            terms[0]["id"]=terms[1]["id"]
+            answer,_=call("user-data",{"payload":{"values":{draft_key:json.dumps(duplicate_term)}},"revision":1},"a",query("a"),status=400)
+            assert "Mietkondition-ID" in json.dumps(answer)
             valid_change=financing_draft("a")
             valid_change["objects"][0]["financing"]["2025"]["monthlyInterestCents"]=42000
             fixture("financing-object-access","hidden")
@@ -371,9 +392,187 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             assert len(set(created))==len(catalog)
             rows=call("product-grants",who="c",token=admin_token)[0]["rows"]
             assert {g["product"] for g in rows if g["id"] in created and int(g["remaining"])==2}==set(catalog)
+
+            copy_payload=lambda payload:json.loads(json.dumps(payload))
+            before=call("user-data",who="b",query=query("b"))[0]
+            other_before=call("user-data",who="e",query=query("e"))[0]
+            check_migration={"owner":owner("b"),"action":"check","revision":before["revision"]}
+            apply_migration={**check_migration,"action":"apply"}
+            call("settlement-contact-migration",check_migration,status=401)
+            call("settlement-contact-migration",check_migration,"e",status=409)
+            call("settlement-contact-migration",check_migration,"b",csrf="invalid",status=403)
+            call("settlement-contact-migration",apply_migration,"b",status=409)
+            assert call("settlement-contact-migration",check_migration,"b")[0]=={
+                "ok":True,"changeRequired":True,"applied":False,"revision":before["revision"]
+            }
+            assert call("user-data",who="b",query=query("b"))[0]==before
+
+            def contact_doc(key,contact_id,mode="add"):
+                return {"owner":owner("b"),"kind":"contactdocs","action":"write","operations":[{
+                    "action":mode,"key":key,"field":"blob","mime":"text/plain",
+                    "binary":base64.b64encode(b"contact fixture").decode(),
+                    "value":{"id":key,"name":"fixture.txt","contactId":contact_id}
+                }]}
+
+            assert call("user-documents",contact_doc("contact-fixture","0"),"b")[0]["ok"]
+            assert call("user-documents",contact_doc("orphan-fixture","999"),"b")[0]["ok"]
+            get_contact={"owner":owner("b"),"kind":"contactdocs","action":"get","key":"contact-fixture"}
+            original_document=call("user-documents",get_contact,"b")[0]["record"]
+            original_config=config_path.read_text()
+            config_path.write_text(original_config.replace("<?php return ","<?php $settings = ",1)
+                                   + "\n$settings['settlement_contact_migration_test_enabled'] = true; return $settings;")
+            try:
+                call("settlement-contact-migration",{**apply_migration,"revision":0},"b",status=409)
+                call("settlement-contact-migration",apply_migration,"b",status=400)
+                assert call("user-data",who="b",query=query("b"))[0]==before
+                assert call("user-documents",get_contact,"b")[0]["record"]==original_document
+                delete_orphan={**get_contact,"action":"write","operations":[{"action":"delete","key":"orphan-fixture"}]}
+                assert call("user-documents",delete_orphan,"b")[0]["ok"]
+                result=call("settlement-contact-migration",apply_migration,"b")[0]
+                assert result=={"ok":True,"changeRequired":True,"applied":True,"revision":before["revision"]+1}
+                saved=call("user-data",who="b",query=query("b"))[0]
+                contact_draft=json.loads(saved["payload"]["values"][draft_key])
+                assert contact_draft["contactVersion"]==1
+                contact_id=contact_draft["leases"][0]["tenantId"]
+                assert contact_draft["contacts"]=={contact_id:["Mieter/in","Test","b"]}
+                migrated_document=call("user-documents",get_contact,"b")[0]["record"]
+                assert migrated_document["value"]["contactId"]==contact_id
+                assert migrated_document["binary"]==original_document["binary"]
+                listing={"owner":owner("b"),"kind":"contactdocs","action":"list","contactId":contact_id}
+                assert call("user-documents",listing,"b")[0]=={"records":[migrated_document["value"]]}
+                assert call("user-documents",{**listing,"contactId":"other-contact"},"b")[0]=={"records":[]}
+                call("user-documents",listing,"e",status=409)
+                assert call("user-documents",{**listing,"owner":owner("e")},"e")[0]=={"records":[]}
+                call("user-documents",contact_doc("contact-fixture","0","put"),"b",status=400)
+                call("user-documents",contact_doc("contact-fixture","nonexistent-id","put"),"b",status=400)
+                assert call("user-documents",contact_doc("contact-fixture",contact_id,"put"),"b")[0]["ok"]
+                single_key="single-deleted-contactdoc"
+                assert call("user-documents",contact_doc(single_key,contact_id),"b")[0]["ok"]
+                delete_single={"owner":owner("b"),"kind":"contactdocs","action":"write",
+                    "operations":[{"action":"delete","key":single_key}]}
+                candidate=contact_doc(single_key,contact_id,"put")["operations"][0]
+                call("user-documents",{**delete_single,"operations":[*delete_single["operations"],candidate]},"b",status=400)
+                assert call("user-documents",{**get_contact,"key":single_key},"b")[0]["record"] is not None
+                assert call("user-documents",delete_single,"b")[0]["ok"]
+                assert call("user-documents",delete_single,"b")[0]["ok"]
+                assert call("user-documents",{**get_contact,"key":single_key},"b")[0]["record"] is None
+                deleted_probe={"owner":owner("b"),"kind":"contactdocs","action":"check-deleted",
+                    "keys":[single_key,"never-stored"]}
+                assert call("user-documents",deleted_probe,"b")[0]=={"keys":[single_key]}
+                call("user-documents",deleted_probe,"e",status=409)
+                assert call("user-documents",{**deleted_probe,"owner":owner("e")},"e")[0]=={"keys":[]}
+                for operation in ["put","add"]:
+                    call("user-documents",contact_doc(single_key,contact_id,operation),"b",status=400)
+                assert call("user-documents",contact_doc("fresh-document",contact_id),"b")[0]["ok"]
+                assert call("user-documents",{**get_contact,"key":"fresh-document"},"b")[0]["record"] is not None
+                protected={**query("b"),"namespace":"settlement-document-deletions"}
+                call("user-data",{"payload":{},"revision":0},"b",protected,status=403)
+
+                call("user-data",{"payload":before["payload"],"revision":saved["revision"]},"b",query("b"),status=409)
+                assert call("settlement-contact-migration",{**apply_migration,"revision":saved["revision"]},"b")[0]=={
+                    "ok":True,"changeRequired":False,"applied":False,"revision":saved["revision"]
+                }
+                archive_key="nic-settlement-archive-v1"
+                archived=copy_payload(saved["payload"])
+                archived["values"][archive_key]=json.dumps([*json.loads(archived["values"].get(archive_key,"[]")),{
+                    "id":"protected-invoice","history":[{"id":"previous-invoice","tenantId":contact_id}]
+                }])
+                archived_revision=call("user-data",{"payload":archived,"revision":saved["revision"]},"b",query("b"))[0]["revision"]
+                removed=copy_payload(saved["payload"])
+                draft_without_contact={**contact_draft,"contacts":{},"leases":[]}
+                removed["values"][draft_key]=json.dumps(draft_without_contact)
+                call("user-data",{"payload":removed,"revision":archived_revision},"b",query("b"),status=400)
+                assert call("user-documents",get_contact,"b")[0]["record"] is not None
+                cleared=call("user-data",{"payload":saved["payload"],"revision":archived_revision},"b",query("b"))[0]
+                call("user-data",{"payload":removed,"revision":archived_revision},"b",query("b"),status=409)
+                assert call("user-documents",get_contact,"b")[0]["record"] is not None
+                removed["deletedContacts"]=["forged-contact"]
+                deleted=call("user-data",{"payload":removed,"revision":cleared["revision"]},"b",query("b"))[0]
+                assert deleted["deletedContacts"]==[contact_id]
+                assert call("user-documents",get_contact,"b")[0]["record"] is None
+                restored_attempt={"payload":saved["payload"],"revision":deleted["revision"]}
+                call("user-data",restored_attempt,"b",query("b"),status=400)
+                confirmed=call("user-data",who="b",query=query("b"))[0]
+                assert confirmed["payload"]["deletedContacts"]==[contact_id]
+                assert json.loads(confirmed["payload"]["values"][draft_key])==draft_without_contact
+                replacement="866fbf22-3a0c-475e-9dc1-e298944a9804"
+                new_payload=copy_payload(confirmed["payload"])
+                new_payload["values"][draft_key]=json.dumps({**draft_without_contact,"contacts":{replacement:contact_draft["contacts"][contact_id]}})
+                recreated=call("user-data",{"payload":new_payload,"revision":confirmed["revision"]},"b",query("b"))[0]
+                assert recreated["deletedContacts"]==[contact_id]
+                master_registry=recreated["deletedMasterRecords"]
+                assert master_registry["leases"]==["lease-b"] and master_registry["terms"]==["a40820a8-7717-4e51-9079-c51e6c1a669b"]
+                protected_master=copy_payload(new_payload)
+                protected_master["values"][archive_key]=json.dumps([*json.loads(protected_master["values"].get(archive_key,"[]")),{"id":"archive-object","objectId":"obj-b","unitId":"unit-b"}])
+                protected=call("user-data",{"payload":protected_master,"revision":recreated["revision"]},"b",query("b"))[0]
+                clear_master=copy_payload(new_payload)
+                current=json.loads(clear_master["values"][draft_key])
+                clear_master["values"][draft_key]=json.dumps({**current,"objects":[],"units":[]})
+                call("user-data",{"payload":clear_master,"revision":protected["revision"]},"b",query("b"),status=400)
+                cleared_archive=call("user-data",{"payload":new_payload,"revision":protected["revision"]},"b",query("b"))[0]
+                cleared_master=call("user-data",{"payload":clear_master,"revision":cleared_archive["revision"]},"b",query("b"))[0]
+                assert cleared_master["deletedMasterRecords"]=={
+                    **master_registry,"objects":["obj-b"],"units":["unit-b"],
+                    "meters":["meter-b"],"readings":["47d3fea1-fda1-4f20-8ba5-b49652a949d3"],
+                    "settlements":[*master_registry["settlements"],"archive-object"]
+                }
+                call("user-data",{"payload":new_payload,"revision":cleared_master["revision"]},"b",query("b"),status=400)
+                pdf_key="archive-removal-pdf"
+                invoice_id="06987216-d708-47c6-81d0-722bcce434c1"
+                stored_pdf={"kind":"pdfs","action":"write","owner":owner("b"),"operations":[{"action":"add","key":pdf_key,"field":"pdf","mime":"application/pdf",
+                    "binary":base64.b64encode(b"%PDF-1.4 archive deletion fixture").decode(),"value":{"id":pdf_key}}]}
+                assert call("user-documents",stored_pdf,"b")[0]["ok"]
+                with_invoice=copy_payload(clear_master)
+                with_invoice["values"][archive_key]=json.dumps([{"id":invoice_id,"pdfId":pdf_key,"year":"2025"}])
+                invoice=call("user-data",{"payload":with_invoice,"revision":cleared_master["revision"]},"b",query("b"))[0]
+                guard_pdf={**stored_pdf,"operations":[{"action":"delete","key":pdf_key}]}
+                call("user-documents",guard_pdf,"b",status=400)
+                assert call("user-documents",{"kind":"pdfs","action":"get","key":pdf_key,"owner":owner("b")},"b")[0]["record"] is not None
+                without_invoice=copy_payload(clear_master)
+                without_invoice["values"][archive_key]="[]"
+                removed_invoice=call("user-data",{"payload":without_invoice,"revision":invoice["revision"]},"b",query("b"))[0]
+                assert invoice_id in removed_invoice["deletedMasterRecords"]["settlements"]
+                assert call("user-documents",{"kind":"pdfs","action":"get","key":pdf_key,"owner":owner("b")},"b")[0]["record"] is None
+                call("user-documents",stored_pdf,"b",status=400)
+                stale_pdf=copy_payload(with_invoice)
+                stale_pdf["values"][archive_key]=json.dumps([{"id":"new-invoice","year":"2025","history":[{"pdfId":pdf_key}]}])
+                call("user-data",{"payload":stale_pdf,"revision":removed_invoice["revision"]},"b",query("b"),status=400)
+
+                call("user-data",{"payload":with_invoice,"revision":removed_invoice["revision"]},"b",query("b"),status=400)
+                assert call("user-data",who="e",query=query("e"))[0]==other_before
+                keys.update(json.loads(fixture("guest-transfer-account")))
+                temporary_id="cad8a46d-d049-4566-a4cb-04adab1859d3"
+                guest_draft={"modelVersion":2,"contactVersion":1,"contacts":{temporary_id:["Mieter/in","Test","Gast"]},
+                             "units":[{"id":"guest-unit","objectId":"guest-object"}],
+                             "objects":[{"id":"guest-object","fields":{"propertyName":"Guest fixture"}}],
+                             "leases":[{"id":"guest-lease","unitId":"guest-unit","tenantId":temporary_id,"start":"2025-01-01","end":"","periods":[]}]}
+                logo={"kind":"logos","action":"add","key":"current","value":"guest-logo"}
+                attachment={"kind":"attachments","action":"add","key":"guest-attachment","field":"pdf","mime":"application/pdf",
+                            "binary":base64.b64encode(b"%PDF-1.4 guest fixture").decode(),
+                            "value":{"id":"guest-attachment","leaseId":"guest-lease","unitId":"guest-unit","tenantId":temporary_id}}
+                request={"owner":owner("d"),"kind":"migration","action":"migrate","values":{draft_key:json.dumps(guest_draft)},
+                         "documents":[logo,attachment]}
+                call("user-documents",request,status=401)
+                invalid_attachment={**attachment,"value":{**attachment["value"],"tenantId":contact_id}}
+                call("user-documents",{**request,"documents":[logo,invalid_attachment]},"d",status=400)
+                assert call("user-data",who="d",query=query("d"))[0]=={"payload":None,"revision":0}
+                assert call("user-documents",{"owner":owner("d"),"kind":"logos","action":"list"},"d")[0]=={"keys":[]}
+                assert call("user-documents",request,"d")[0]=={"ok":True,"revision":1}
+                guest_saved=call("user-data",who="d",query=query("d"))[0]
+                assert json.loads(guest_saved["payload"]["values"][draft_key])==guest_draft
+                guest_file=call("user-documents",{"owner":owner("d"),"kind":"attachments","action":"get","key":"guest-attachment"},"d")[0]["record"]
+                assert guest_file["value"]["tenantId"]==temporary_id and guest_file["binary"]==attachment["binary"]
+                call("user-documents",request,"d",status=409)
+                call("user-documents",{**request,"owner":owner("b")},"d",status=409)
+                assert call("user-data",who="d",query=query("d"))[0]==guest_saved
+            finally:
+                config_path.write_text(original_config)
+            print("PASS: contact migration preflight, owner isolation, revision locking, transaction rollback and document relationships")
+            print("PASS: contact deletion registry, archive protection, document cleanup, stale writes and rejected ID reuse")
+            print("PASS: authenticated guest transfer, attachment rollback, ownership and existing-account protection")
+            print(fixture("backup-contact-guard"))
             print(fixture("backup-current"))
             print(fixture("backup-v2"))
-
             print("PASS: maintenance blocks read/write/login; MariaDB, real PHP API, owner isolation, revisions, document export, recovery reenrollment and deletion")
         finally:
             proc.terminate();proc.wait(timeout=10)
