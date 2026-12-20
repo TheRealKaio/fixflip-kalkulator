@@ -5646,12 +5646,14 @@ ${form.elements.fromName.value}`;
     }
     const archivePanel=document.createElement('article');archivePanel.className='card settlement-archive';
     archivePanel.id='settlementArchive';
-    const archiveTitle=document.createElement('h3');archiveTitle.textContent='Gespeicherte Abrechnungen';
-    const archiveHeading=document.createElement('div');archiveHeading.className='archive-filter-heading';
+    const archiveHeading=makeImportEl('div',undefined,'page-head archive-filter-heading');
+    archiveHeading.append(makeImportEl('h2','Gespeicherte Abrechnungen'));
+    const archiveToolbar=makeImportEl('div',undefined,'archive-filter-toolbar');
+    const archiveFilterSummary=makeImportEl('div',undefined,'archive-filter-summary');
     const archiveToggle=document.createElement('button');archiveToggle.type='button';archiveToggle.className='contact-edit archive-filter-toggle';
     archiveToggle.setAttribute('aria-label','Abrechnungen filtern');archiveToggle.setAttribute('aria-controls','archiveFilterFields');archiveToggle.setAttribute('aria-expanded','false');
     archiveToggle.innerHTML='<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4"/></svg><svg class="archive-filter-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
-    archiveHeading.append(archiveTitle,archiveToggle);
+    archiveToolbar.append(archiveFilterSummary,archiveToggle);
     const archiveContent=document.createElement('div');archiveContent.id='settlementArchiveContent';
     const archiveDetail=document.createElement('article');archiveDetail.className='card settlement-archive';archiveDetail.hidden=true;
     let archiveFiltersOpen=false;
@@ -5659,7 +5661,7 @@ ${form.elements.fromName.value}`;
      archiveFiltersOpen=open;archiveToggle.setAttribute('aria-expanded',String(open));archivePanel.classList.toggle('archive-filters-open',open);
     };
     archiveToggle.addEventListener('click',()=>setArchiveFiltersOpen(!archiveFiltersOpen));
-    const assistantFinish=document.createElement('section');assistantFinish.className='assistant-overview assistant-finish';assistantFinish.hidden=true;archivePanel.append(assistantFinish,archiveHeading,archiveContent);
+    const assistantFinish=document.createElement('section');assistantFinish.className='assistant-overview assistant-finish';assistantFinish.hidden=true;archivePanel.append(assistantFinish,archiveHeading,archiveToolbar,archiveContent);
     let assistantRecordIds=[];
     function tenantReportPeriod(record){
      return [record.periodStart,record.periodEnd].map(date=>String(date||'').split('-').reverse().join('.')).filter(Boolean).join(' bis ');
@@ -5819,14 +5821,14 @@ ${form.elements.fromName.value}`;
      }
      const filters=document.createElement('div');filters.className='table-import-filters archive-filter-fields';filters.id='archiveFilterFields';
      for(const [title,el] of [['Objekt',objectSelect],['Jahr',yearInput],['Status',statusSelect]]){const label=document.createElement('label');label.className='field';el.id='archiveFilter'+title;label.htmlFor=el.id;label.append(document.createTextNode(title),el);el.setAttribute('aria-label',title);filters.append(label);}
-     const summary=document.createElement('div');summary.className='archive-filter-summary';
-     const results=document.createElement('div');archiveContent.append(summary,filters,results);
+     const results=document.createElement('div');archiveContent.append(filters,results);
      const draw=()=>{
-      summary.replaceChildren();
+      archiveFilterSummary.replaceChildren();
       for(const field of [objectSelect,yearInput,statusSelect]){
        const chip=document.createElement('button');chip.type='button';chip.className='contact-edit archive-filter-chip';
        chip.textContent=field.selectedOptions[0]?.textContent||'';
-       chip.addEventListener('click',()=>{setArchiveFiltersOpen(true);field.focus();});summary.append(chip);
+       chip.title=chip.textContent;
+       chip.addEventListener('click',()=>{setArchiveFiltersOpen(true);field.focus();});archiveFilterSummary.append(chip);
       }
       results.replaceChildren();const year=yearInput.value;
       const records=settlementArchive.filter(r=>(!year||String(r.year)===year)&&
@@ -13987,20 +13989,21 @@ ${form.elements.fromName.value}`;
 
       .archive-link{display:block;text-align:left;line-height:1.5;white-space:normal;overflow-wrap:anywhere;hyphens:none;flex:1 1 0;min-width:0;max-width:100%}
       .archive-sent{color:var(--nic-green)}
-      .archive-filter-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
-      .archive-filter-heading h3{margin:0;min-width:0}
-      .archive-filter-toggle,.archive-filter-summary{display:none}
+      #settlementArchive:has(> .assistant-finish[hidden]){margin:0;padding:0;border:0;box-shadow:none;background:transparent}
+      .archive-filter-heading{margin-block-end:0}
+      .archive-filter-toolbar{display:none}
       @media (max-width:700px) and (orientation:portrait){
         #settlementArchive{border:0;box-shadow:none;padding-inline:0}
-        .archive-filter-toggle{display:inline-flex;align-items:center;gap:3px;flex:none;color:var(--nic-green);min-height:44px;padding:4px}
+        .archive-filter-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;margin-block:8px 0}
+        .archive-filter-toggle{display:inline-flex;align-items:center;gap:3px;flex:none;color:var(--nic-green);min-height:44px;padding:4px 0 4px 4px}
         .archive-filter-toggle:is(:hover,:active),.archive-filter-chip:is(:hover,:active){box-shadow:none;filter:none;transform:none}
         .archive-filters-open .archive-filter-chevron{transform:rotate(180deg)}
         #settlementArchive .archive-filter-fields{display:none;grid-template-columns:minmax(0,1fr)}
         #settlementArchive.archive-filters-open .archive-filter-fields{display:grid}
         #settlementArchive .archive-filter-fields .field select{width:100%;min-width:0;max-width:100%;box-sizing:border-box;height:var(--nic-field-height);min-height:var(--nic-field-height);font-size:max(16px,var(--nic-body-font-size,16px))}
-        .archive-filter-summary{display:flex;flex-wrap:wrap;gap:6px;margin-block:8px 14px}
-        .archive-filters-open .archive-filter-summary{display:none}
-        .archive-filter-chip{background:#f1f5f8;border-radius:6px;padding:6px 9px;max-width:100%;overflow-wrap:anywhere;font-weight:400}
+        .archive-filter-summary{display:flex;align-items:center;gap:6px;min-width:0}
+        .archive-filter-chip{background:#f1f5f8;border-radius:6px;padding:6px clamp(4px,1.3vw,9px);min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:400}
+        .archive-filter-chip:not(:first-child){flex:none}
       }
       #settlementArchiveContent > div:last-child{overflow-x:auto}
       .settlement-archive-row{display:flex;align-items:center;flex-wrap:wrap;min-width:0;max-width:100%;gap:12px;padding-block:12px}

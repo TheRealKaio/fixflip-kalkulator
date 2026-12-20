@@ -280,6 +280,52 @@ async function fixture(browser,options={},settings=null,limited=false){
   await blocked.page.locator('.portfolio-tab').evaluate(button=>button.click());
   assert.equal(await blocked.page.locator('#statistik').isVisible(),false);
   await blocked.page.close();
-  console.log('Settlement statistics: desktop, tablet, phone orientation, filters, incomplete data and hidden access verified.');
+  const archiveFixture=await fixture(browser,{...devices['iPhone 13'],viewport:{width:390,height:844}});
+  const archivePage=archiveFixture.page;
+  const archive=archivePage.locator('#settlementArchive');
+  const heading=archive.getByRole('heading',{name:'Gespeicherte Abrechnungen',exact:true});
+  const toggle=archive.getByRole('button',{name:'Abrechnungen filtern',exact:true});
+  const filterYear=archive.getByLabel('Jahr',{exact:true});
+  const topPosition=element=>{
+   const rect=element.getBoundingClientRect(), page=element.closest('.page').getBoundingClientRect();
+   const style=getComputedStyle(element);
+   return [style.fontSize,style.lineHeight,rect.x-page.x,rect.y-page.y];
+  };
+  for(const [width,height,compact] of [[320,680,true],[390,844,true],[844,390,false],[820,1180,false],[1440,900,false]]){
+   await archivePage.setViewportSize({width,height});
+   await archivePage.locator('.tab[data-page="kontakte"]').click();
+   const contacts=archivePage.locator('#kontakte > .page-head h2');
+   await contacts.waitFor();
+   const contactPosition=await contacts.evaluate(topPosition);
+   await archivePage.locator('.tab[data-page="abrechnungen"]').click();
+   await heading.waitFor();
+   assert.deepEqual(await heading.evaluate(topPosition),contactPosition,'Archive heading matches Contacts at '+width+'px');
+   assert.equal(await toggle.isVisible(),compact);
+   assert.equal(await filterYear.isVisible(),!compact);
+   if(!compact)continue;
+   const checkFilterGeometry=()=>archive.locator('.archive-filter-toolbar').evaluate(bar=>{
+    const rect=bar.getBoundingClientRect(), button=bar.querySelector('.archive-filter-toggle').getBoundingClientRect();
+    const chips=[...bar.querySelectorAll('.archive-filter-chip')].map(e=>e.getBoundingClientRect());
+    return chips.length===3&&chips.every(chip=>chip.width>0&&chip.left>=rect.left-1&&chip.right<=button.left+1&&Math.abs((chip.top+chip.bottom-button.top-button.bottom)/2)<=1)&&
+     Math.abs(button.right-rect.right)<=1&&bar.scrollWidth<=bar.clientWidth+1;
+   });
+   assert.equal(await checkFilterGeometry(),true,'Filter button and chips share a single row at '+width+'px');
+   await toggle.click();
+   assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+   assert.equal(await filterYear.isVisible(),true);
+   assert.equal(await checkFilterGeometry(),true);
+   await filterYear.selectOption('2024');
+   await toggle.click();
+   assert.equal(await filterYear.isVisible(),false);
+   const yearChip=archive.locator('.archive-filter-summary').getByRole('button',{name:'2024',exact:true});
+   await yearChip.click();
+   assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+   assert.equal(await filterYear.inputValue(),'2024');
+   assert.equal(await filterYear.evaluate(el=>el.getRootNode().activeElement===el),true);
+   await toggle.click();
+  }
+  assert.deepEqual(archiveFixture.errors,[]);
+  await archivePage.close();
+  console.log('Settlement statistics and archive header/filters verified across desktop, tablet and phone layouts.');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
