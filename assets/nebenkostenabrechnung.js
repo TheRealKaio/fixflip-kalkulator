@@ -9553,8 +9553,8 @@ ${form.elements.fromName.value}`;
     const contactCopy='Importiere Kontakte, Objekte, Wohnungen und Mietverhältnisse aus Excel oder CSV. ImmoCheck-ZIP-Exporte kannst du ebenfalls einlesen. Vor dem Übernehmen prüfst du neue und abweichende Angaben.';
     const billingCopy='Lies die Jahresabrechnung deiner Wohnung ein. Erkannt werden Kostenpositionen, Beträge und dein Wohnungsanteil. Du prüfst die Angaben vor dem Übernehmen.';
     const formats={
-     image:[['PDF-Datei','Abrechnung.pdf'],['Bilddatei','JPG, PNG oder WebP',true]],
-     billing:[['Excel-Datei','Abrechnung.xlsx'],['PDF-Datei','Abrechnung.pdf'],['Bilddatei','JPG, PNG oder WebP',true]],
+     image:[['PDF-Datei','PDF',true],['Bilddatei','JPG, PNG oder WEBP',true]],
+     billing:[['Excel-Datei','XLSX',true],['PDF-Datei','PDF',true],['Bilddatei','JPG, PNG oder WEBP',true]],
      master:[['Excel-Datei','Kontakte.xlsx'],['CSV-Datei','Immobilien.csv'],['ImmoCheck-ZIP','ImmoCheck.zip']]
     };
     const sampleSpecs=[

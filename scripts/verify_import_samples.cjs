@@ -47,11 +47,14 @@ async function verifyImportSamples(page, width) {
   assert.equal(new URL(full.url).pathname.split('/').at(-1),file);
   assert(Math.abs(full.ratio-1191/1684)<0.01);
   assert.equal(full.digest,digest(original(file)));
+  if(originalIndex!==3){
+   const formatRows=await dialog.locator('.nic-example-formats li').allTextContents();
+   assert.deepEqual(formatRows,[
+    ...(originalIndex===1?['Excel-Datei • XLSX']:[]),
+    'PDF-Datei • PDF','Bilddatei • JPG, PNG oder WEBP',
+   ]);
+  }
   if(originalIndex===1){
-   assert.match(await dialog.innerText(),/Excel-Datei · z\. B\. Abrechnung\.xlsx/);
-   assert.match(await dialog.innerText(),/PDF-Datei · z\. B\. Abrechnung\.pdf/);
-   assert.match(await dialog.innerText(),/Bilddatei • JPG, PNG oder WebP/);
-   assert.doesNotMatch(await dialog.innerText(),/JPG-Bilddatei|Einzelabrechnung\.(xlsx|pdf|jpg)/);
    if(mobile){
     await dialog.getByRole('button',{name:'WEG-Jahresabrechnung'}).click();
     assert.match(await preview.getAttribute('src'),/weg-jahresabrechnung\.png$/);
