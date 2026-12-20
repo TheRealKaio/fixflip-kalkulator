@@ -46,7 +46,7 @@
  }
  function rentFor(leases,from,to){
   const values=Object.fromEntries(rentKeys.map(key=>[key,0]));
-  const relevant=[]; let invalid=false, occupied=0, overlap=false;
+  const relevant=[]; let invalid=false, occupied=0, overlap=false, invalidHeatingAdvance=false, knownHeatingAdvance=null;
   for(const lease of leases){
    const start=day(lease.start),end=lease.end?day(lease.end):to;
    if(!Number.isFinite(start)||!Number.isFinite(end)||(lease.end&&end<start)){invalid=true;continue;}
@@ -66,7 +66,12 @@
    const date=new Date(current*DAY);
    const days=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate();
    rentKeys.forEach((key,i)=>{
-    const amount=asCents(enDecimal(term?.[rentInputs[i]]));
+    const raw=term?.[rentInputs[i]];
+    const amount=asCents(enDecimal(raw));
+    if(key==='heatingAdvance'){
+     if(nonnegative(amount))knownHeatingAdvance=(knownHeatingAdvance??0)+amount/days;
+     else if(String(raw??'').trim())invalidHeatingAdvance=true;
+    }
     if(!nonnegative(amount))values[key]=null;
     else if(values[key]!==null)values[key]+=amount/days;
    });
@@ -77,7 +82,8 @@
   if(overlap)issues.push('Mietverhältnisse überschneiden sich.');
   if(invalid)issues.push('Mietzeiträume oder Gültigkeitsdaten sind nicht eindeutig.');
   if(!invalid&&!overlap&&rentKeys.some(key=>values[key]===null))issues.push('Mietkonditionen oder Vorauszahlungen fehlen für einen Teil der Mietzeit.');
-  return {...values,occupancy,issues,occupancyBasis:invalid||overlap?null:{days:to-from+1,vacantDays:to-from+1-occupied}};
+  const missingHeatingAdvanceOnly=values.heatingAdvance===null&&!invalidHeatingAdvance&&values.coldRent!==null&&values.operatingAdvance!==null;
+  return {...values,occupancy,issues,missingHeatingAdvanceOnly,knownHeatingAdvance:knownHeatingAdvance===null?null:round(knownHeatingAdvance),occupancyBasis:invalid||overlap?null:{days:to-from+1,vacantDays:to-from+1-occupied}};
  }
  const label=value=>String(value??'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,' ').trim();
  // Only contributions, not the reserve balance, movements out of the reserve,
@@ -201,13 +207,23 @@
   ownerReportCache.set(record,result);
   return result;
  }
- function snapshotCosts(record) {
+ const heatingExpense=name=>/^(?:externe )?(?:heiz(?:ung|kosten| und warmwasser)|warmwasser|fernwarme|brennstoff)/.test(name);
+ function snapshotCosts(record,portfolioLatest=false) {
   const finalized=ownerReportCosts(record);
   const costs={allocatable:0,nonAllocatableBase:0};
   const reserveEntries=[], reclassified={allocatable:[],nonAllocatableBase:[]};
   const present=new Set(), uncertain=new Set(), seenHeating=new Map(), heatingNames=new Set();
+  const rows=includedRows(record);
+  const hasOperatingCosts=finalized?.allocatable!=null||finalized?.nonAllocatableBase!=null||
+   Object.keys(costBlocks).some(block=>deDecimal(record.editData?.references?.[block]?.[1])===0)||
+   rows.some(([block,values,flags,timing])=>{
+    const name=label(values[0]);
+    return Object.hasOwn(costBlocks,block)&&name&&!heatingExpense(name)&&!reserveKind(name)&&!reserveMovement(name)&&
+     asCents(deDecimal(values[5]))!==null&&!(Array.isArray(flags)&&flags.some(field=>['position','key','money','result'].includes(field)))&&timing?.basis!=='tenant';
+   });
+  let missingHeatingExpense=false;
   const issues=[];
-  for(const [block,values,flags,timing] of includedRows(record)){
+  for(const [block,values,flags,timing] of rows){
    const key=costBlocks[block];
    const [name,allocation,,, , raw]=values;
    const amount=asCents(deDecimal(raw));
@@ -224,6 +240,11 @@
     continue;
    }
    if(!key)continue;
+   if(portfolioLatest&&hasOperatingCosts&&key==='allocatable'&&heatingExpense(normalized)&&!String(raw??'').trim()&&
+      !(Array.isArray(flags)&&flags.some(field=>['position','key','money'].includes(field)))){
+    missingHeatingExpense=true;
+    continue;
+   }
    present.add(key);
    if(invalid){uncertain.add(key);continue;}
    if(/heiz|warmwasser|fernwarme|brennstoff/.test(normalized)){
@@ -272,7 +293,7 @@
   if(Object.values(costs).some(value=>value===null))
    issues.push('Umlagefähige oder nicht umlagefähige Kosten fehlen oder sind nicht eindeutig.');
   if(reserves===null)issues.push('Die Rücklagenzuführung ist nicht eindeutig. Bitte die Abrechnung prüfen.');
-  return {...costs,reserves,issues};
+  return {...costs,reserves,issues,hasOperatingCosts,missingHeatingExpense};
  }
  function validDraft(draft,unit,entity){
   const audit=draft?.ocrImportAudit,fields=draft?.fields;
@@ -301,17 +322,23 @@
      !(start<=tenantStart&&tenantEnd<=end)||end-start>3660)return record;
   return {...record,periodStart:fields.wizardFrom,periodEnd:fields.wizardTo};
  }
- function costsFor(unit,entity,records,draft,from,to,latest){
+ function costsFor(unit,entity,records,draft,from,to,latest,portfolioLatest){
   const issues=[], windows=new Map();
   const related=records.filter(r=>byId(r.unitId,unit.id)&&(r.objectId==null||byId(r.objectId,unit.objectId))).map(unitCostPeriod);
   const draftRecord=validDraft(draft,unit,entity);
   const scopeYear=r=>Number(/^\d{4}$/.test(String(r.year))?r.year:r.periodEnd?.slice(0,4));
   const usable=r=>Number.isFinite(day(r.periodStart))&&day(r.periodStart)<=day(r.periodEnd)&&
    (includedRows(r).some(([block,values])=>block!=='ruecklage'||reserveKind(label(values[0]),true))||ownerReportCosts(r)!==null||['ruecklage',...Object.keys(costBlocks)].some(block=>deDecimal(r.editData?.references?.[block]?.[1])===0)||asCents(deDecimal(r.editData?.references?.ruecklage?.[1]))!==null);
-  const importRecord=draftRecord&&usable(draftRecord)?draftRecord:null;
+  const snapshots=new Map();
+  const snapshotFor=r=>{
+   if(!snapshots.has(r))snapshots.set(r,snapshotCosts(r,portfolioLatest));
+   return snapshots.get(r);
+  };
+  const eligible=r=>usable(r)&&(!portfolioLatest||snapshotFor(r).hasOperatingCosts);
+  const importRecord=draftRecord&&eligible(draftRecord)?draftRecord:null;
   let year;
   if(latest){
-   const valid=related.filter(r=>!r.editing&&usable(r)).sort((a,b)=>day(b.periodEnd)-day(a.periodEnd)||compareSnapshots(a,b));
+   const valid=related.filter(r=>!r.editing&&eligible(r)).sort((a,b)=>day(b.periodEnd)-day(a.periodEnd)||compareSnapshots(a,b));
    year=valid.length?scopeYear(valid[0]):importRecord?scopeYear(importRecord):null;
    related.splice(0,related.length,...related.filter(r=>scopeYear(r)===year));
    from=day(String(year)+'-01-01');to=day(String(year)+'-12-31');
@@ -323,7 +350,7 @@
    const start=day(r.periodStart),end=day(r.periodEnd);
    if(!Number.isFinite(start)||!Number.isFinite(end)||start>end||!latest&&(start>to||end<from))continue;
    if(r.editing){editing=true;continue;}
-   if(!usable(r))continue;
+   if(!eligible(r))continue;
    const key=JSON.stringify([start,end]);
    const options=windows.get(key)||[];
    options.push(r);windows.set(key,options);
@@ -338,7 +365,7 @@
    // Do not revive an older owner report when the newest correction changed them.
    const best=newest.leaseId&&newestInput!==null?options.find(r=>!r.leaseId&&ownerReportCosts(r)!==null&&inputKey(r)===newestInput)||newest:newest;
    const conflicting=options.some(other=>other!==best&&compareSnapshots(best,other)===0&&
-    JSON.stringify(snapshotCosts(best))!==JSON.stringify(snapshotCosts(other)));
+    JSON.stringify(snapshotFor(best))!==JSON.stringify(snapshotFor(other)));
    if(conflicting){issues.push('Mehrere gleichrangige Abrechnungsstände widersprechen sich.');continue;}
    items.push(best);
   }
@@ -347,7 +374,7 @@
   const total=Object.fromEntries(costComponents.map(key=>[key,0]));
   const segments=items.map(record=>({record,start:day(record.periodStart),end:day(record.periodEnd)}))
    .filter(({start,end})=>Number.isFinite(start)&&Number.isFinite(end)&&start<=end&&(latest||start<=to&&end>=from)).sort((a,b)=>a.start-b.start);
-  let last=-Infinity,overlap=false;
+  let last=-Infinity,overlap=false,hasOperatingCosts=false,missingHeatingExpense=false;
   const periods=[];
   for(const {record,start,end} of segments){
    const partFrom=latest?start:Math.max(start,from),partTo=latest?end:Math.min(end,to);
@@ -355,7 +382,9 @@
    if(prior&&prior.to+1===partFrom)prior.to=partTo;else periods.push({from:partFrom,to:partTo});
    if(partFrom<=last)overlap=true;
    last=partTo;
-   const snapshot=snapshotCosts(record);
+   const snapshot=snapshotFor(record);
+   hasOperatingCosts||=snapshot.hasOperatingCosts;
+   missingHeatingExpense||=snapshot.missingHeatingExpense;
    const portion=(value,dayCount)=>round(value*dayCount/(end-start+1));
    for(const key of costComponents){
     if(snapshot[key]===null){total[key]=null;continue;}
@@ -377,7 +406,7 @@
   const costs=sum([allocatable,nonAllocatable].filter(finite));
   const partialCosts=costs!==null&&costComponents.some(key=>total[key]===null);
   return {allocatable,nonAllocatable,reserves,costs,partialCosts,partialNonAllocatable:nonAllocatableBase===null||reserves===null,
-   periods:overlap||editing?[]:periods,year,issues:[...new Set(issues)]};
+   periods:overlap||editing?[]:periods,year,hasOperatingCosts:hasOperatingCosts&&!overlap&&!editing,missingHeatingExpense,issues:[...new Set(issues)]};
  }
  function financingProfile(entity){
   if(Object.hasOwn(entity,'financingProfile'))return entity.financingProfile;
@@ -449,7 +478,7 @@
   const components=rentKeys.map(key=>row[key]);
   const knownIncome=components.filter(finite);
   const income=sum(knownIncome);
-  const partialIncome=income!==null&&knownIncome.length!==components.length;
+  const partialIncome=income!==null&&knownIncome.length!==components.length&&!row.missingHeatingAdvanceOnly;
   const expenses=row.costs;
   const operatingExpenses=expenses;
   const beforeFinancing=income===null||partialIncome||expenses===null||row.partialCosts?null:income-expenses;
@@ -508,23 +537,28 @@
   const mixedPeriods=rows.some(row=>row.mixedPeriods)||coveredRows.length>1&&!comparable(coveredRows);
   if(mixedPeriods&&!rows.some(row=>row.mixedPeriods))issues.push('Die Summen umfassen unterschiedliche Abrechnungszeiträume.');
   return {...values,...overrides,periods,years,months,mixedPeriods,coverage,monthly,rentPerSqm,rentPerSqmBasis,occupancyBasis,vacancyPercent:vacancyPercent(occupancyBasis),issues,
-   partialCosts:rows.some(row=>row.partialCosts),partialIncome:rows.some(row=>row.partialIncome)};
+   partialCosts:rows.some(row=>row.partialCosts),partialIncome:rows.some(row=>row.partialIncome),missingHeating:rows.some(row=>row.missingHeating)};
  }
  function build({objects=[],units=[],leases=[],archive=[],draft=null,year='latest',objectId=''}={}) {
-  const latest=year==='latest';
+  const latest=year==='latest',portfolioLatest=latest&&!objectId;
   const from=day(String(year)+'-01-01'),to=day(String(year)+'-12-31');
   const unitRows=[],objectRows=[];
   if(latest||Number.isFinite(from)&&Number.isFinite(to))for(const entity of objects){
    if(objectId&&!byId(entity.id,objectId))continue;
    const children=units.filter(unit=>byId(unit.objectId,entity.id)).sort((a,b)=>String(a.id).localeCompare(String(b.id)));
+   const unitCosts=children.map(unit=>costsFor(unit,entity,archive,draft,from,to,latest,portfolioLatest));
+   if(portfolioLatest&&!unitCosts.some(cost=>cost.hasOperatingCosts))continue;
    const ownRecord=financingProfile(entity),own=financeFor(ownRecord);
    const areaValues=objectAreas(entity,children);
    const split=Object.fromEntries(financeKeys.map(key=>[key,allocate(own[key],areaValues)]));
    if(split.interest&&split.principal)split.rate=split.interest.map((v,i)=>v+split.principal[i]);
    const standalone=[];
    const ownEstimates=new Map();
-   const childRows=children.map((unit,i)=>{
-    const cost=costsFor(unit,entity,archive,draft,from,to,latest);
+   const childRows=children.flatMap((unit,i)=>{
+    const cost=unitCosts[i];
+    // Do not mix fallback rent or financing from units without a billing period
+    // into the portfolio. Building financing is still allocated over all units.
+    if(portfolioLatest&&!cost.hasOperatingCosts)return [];
     const periods=cost.periods.length?cost.periods:latest?[]:[{from,to}];
     const months=periodMonths(periods)||null;
     const leaseRows=leases.filter(lease=>byId(lease.unitId,unit.id));
@@ -538,12 +572,15 @@
     const estimate=estimateLoan(localRecord,reportYear),buildingEstimate=estimateLoan(ownRecord,reportYear);
     const loanEstimates=estimate?[estimate]:[];
     if(buildingEstimate){
-     ownEstimates.set(reportYear,buildingEstimate);
+     if(!portfolioLatest||unitCosts.every(entry=>entry.hasOperatingCosts))ownEstimates.set(reportYear,buildingEstimate);
      const shares=allocate(buildingEstimate.cents,areaValues);
      if(shares)loanEstimates.push({...buildingEstimate,cents:shares[i],label:'Anteil Objektfinanzierung'});
     }
     standalone.push({record:localRecord,values:local,estimate,name:unit.name||unit.id});
+    const missingHeatingAdvanceOnly=portfolioLatest&&cost.hasOperatingCosts&&rents.some(rent=>rent.missingHeatingAdvanceOnly)&&
+     rents.every(rent=>rent.heatingAdvance!==null||rent.missingHeatingAdvanceOnly);
     const issues=[...rents.flatMap(rent=>rent.issues),...cost.issues];
+    if(cost.missingHeatingExpense)issues.push('Fehlende Heizkostenbeträge wurden nicht eingerechnet.');
     if(latest&&!periods.length)issues.push('Ohne Abrechnungszeitraum werden Soll-Miete und Finanzierung auf das laufende Jahr bezogen.');
     if(ownRecord&&localRecord)issues.push('Zusätzliche Finanzierung der Einheit und anteilige Objektfinanzierung werden getrennt berücksichtigt.');
     if(ownRecord&&!areaValues&&financeKeys.some(key=>own[key]!==null&&own[key]!==0))
@@ -560,9 +597,10 @@
     const area=areaOf(unit.area);
     if(area===null)issues.push('Wohnfläche fehlt.');
     const row=results({id:unit.id,objectId:entity.id,name:unit.name||unit.id,area,occupancy,months,loanEstimates,
-     occupancyBasis:combineOccupancy(rents.map(rent=>rent.occupancyBasis)),
+     missingHeatingAdvanceOnly,missingHeating:missingHeatingAdvanceOnly||cost.missingHeatingExpense,occupancyBasis:combineOccupancy(rents.map(rent=>rent.occupancyBasis)),
      years:cost.year==null?[]:[cost.year],periods:periods.map(period=>({from:dateText(period.from),to:dateText(period.to)})),
      ...Object.fromEntries(rentKeys.map(key=>[key,sum(rents.map(rent=>rent[key]))])),
+     ...(missingHeatingAdvanceOnly?{heatingAdvance:sum(rents.map(rent=>rent.heatingAdvance??rent.knownHeatingAdvance).filter(finite))}:{}),
      ...Object.fromEntries([...costKeys,'costs'].map(key=>[key,cost[key]??null])),
      ...finance,partialCosts:cost.partialCosts,partialNonAllocatable:cost.partialNonAllocatable,reportPeriodUnknown:latest&&!periods.length,partialYear:!latest&&months!==null&&months<12-1e-8,issues:[...new Set(issues)]});
     return annotate(row);
@@ -576,7 +614,7 @@
    for(const {estimate,name} of standalone)if(estimate)loanEstimates.push({...estimate,label:name});
    const row=rollup(childRows,{id:entity.id,objectId:entity.id,name:entity.fields?.propertyName||entity.id,occupancy,loanEstimates});
    if(!childRows.length)row.issues.push('Keine Einheiten für dieses Objekt erfasst.');
-   if(ownRecord&&(comparable(childRows)||childRows.every(unit=>!unit.periods.length))){
+   if(ownRecord&&childRows.length===children.length&&(comparable(childRows)||childRows.every(unit=>!unit.periods.length))){
     for(const key of financeKeys){
      const additions=standalone.filter(item=>item.record&&!(key==='depreciation'&&item.values[key]===null&&own[key]!==null));
      const known=[own[key],...additions.map(item=>item.values[key])].filter(finite);

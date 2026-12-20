@@ -1309,7 +1309,12 @@ Mit freundlichen Grüßen
       return;
      }
      const rows=report[portfolioGrouping.value]||[];
-     if(!rows.length){portfolioStatus.textContent=portfolioGrouping.value==='units'?'Keine Einheiten in der Auswahl.':'Keine Objekte in der Auswahl.';return;}
+     if(!rows.length){
+      portfolioStatus.textContent=portfolioYear.value==='latest'&&!portfolioObject.value
+       ?'Keine Objekte mit auswertbarer Jahresabrechnung. Objekte ohne Abrechnung kannst du einzeln auswählen.'
+       :portfolioGrouping.value==='units'?'Keine Einheiten in der Auswahl.':'Keine Objekte in der Auswahl.';
+      return;
+     }
      const scopeYears=report.totals?.years||[];
      const scopeNote=portfolioYear.value==='latest'
       ?'Letzte gültige Abrechnung je Einheit'+(scopeYears.length?': '+scopeYears.join(', '):'')+'.'
@@ -1317,6 +1322,7 @@ Mit freundlichen Grüßen
      const incomplete=portfolioSummary.some(([key])=>report.totals?.[key]==null||portfolioCoverage(report.totals,key));
      portfolioStatus.textContent=scopeNote+' '+(report.totals?.mixedPeriods?'Die Summen umfassen unterschiedliche Abrechnungszeiträume. ':'')+
       (monthly?'Monatswerte beziehen sich je Einheit auf den ausgewerteten Zeitraum. ':'')+
+      (report.totals?.missingHeating?'Fehlende Heizkosten oder Heizkostenvorauszahlungen sind nicht eingerechnet. ':'')+
       (incomplete?'Teilbeträge zeigen nur bekannte Werte. Fehlende Miet- oder Kostenangaben zählen nicht als 0.':'');
      for(const [key,label,hint] of portfolioSummary){
       const tile=makeImportEl('div',undefined,'metric');
