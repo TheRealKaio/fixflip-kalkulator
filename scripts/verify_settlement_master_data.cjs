@@ -180,6 +180,42 @@ const path=require('node:path');
  }
  await page.locator('[data-panel="1"] [data-next]').click();
  assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'),'2');
+ const costPanel=page.locator('.wizard-panel[data-panel="2"]');
+ const costToggle=costPanel.getByRole('button',{name:'Umlagefähige Kosten',exact:true});
+ const help=costPanel.getByRole('link',{name:'Was ist umlagefähig?',exact:true});
+ assert.equal(await help.count(),1);
+ assert.equal(await costPanel.locator('.assistant-overview .hausgeld-link').count(),0);
+ for(const [width,height] of [[320,740],[390,844],[844,390],[820,1180],[1440,1000]]){
+  await page.setViewportSize({width,height});
+  for(const expanded of ['false','true']){
+   if(await costToggle.getAttribute('aria-expanded')!==expanded)await costToggle.press('Enter');
+   assert.equal(await costToggle.getAttribute('aria-expanded'),expanded);
+   assert.equal(await help.isVisible(),true);
+   const v=await help.evaluate(link=>{
+    const title=link.previousElementSibling, head=link.closest('.position-section-heading');
+    const t=title.getBoundingClientRect(), l=link.getBoundingClientRect();
+    const actualHeight=head.getBoundingClientRect().height;
+    link.style.display='none';head.classList.remove('has-section-help');
+    const originalHeight=head.getBoundingClientRect().height;
+    link.style.removeProperty('display');head.classList.add('has-section-help');
+    return [l.x-t.x,l.top-t.bottom,parseFloat(getComputedStyle(title).fontSize)-parseFloat(getComputedStyle(link).fontSize),actualHeight-originalHeight];
+   });
+   assert.ok(Math.abs(v[0])<0.5&&v[1]>=1&&v[2]>0&&Math.abs(v[3])<=1,width+'px, expanded='+expanded+': '+JSON.stringify(v));
+  }
+ }
+ await page.setViewportSize({width:390,height:844});
+ await costToggle.click({position:{x:14,y:10}});
+ assert.equal(await costToggle.getAttribute('aria-expanded'),'false');
+ await page.evaluate(()=>{window.NICSettings={
+  contentPageDefaults:{hausgeld:{title:'Test-Hilfe',boxTitle:'Kosten',description:'Test'}},
+  contentFragment:()=>document.createTextNode('Test'),
+ };});
+ await help.click();
+ await page.getByRole('heading',{name:'Test-Hilfe',exact:true}).waitFor();
+ assert.equal(new URL(page.url()).searchParams.get('info'),'umlagefaehigkeit-hausgeld');
+ await page.locator('.hausgeld-guide').getByRole('link',{name:'← Zurück',exact:true}).click();
+ await help.waitFor();
+ assert.equal(await costToggle.getAttribute('aria-expanded'),'false');
  const populated=await browser.newPage({viewport:{width:1180,height:820}});
  await populated.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
  await populated.addInitScript(saved=>{

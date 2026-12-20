@@ -2225,7 +2225,7 @@ try {
  assert.deepEqual(await verifyPositionLayout(false), expectedLayout);
  await group.click();
  assert(await group.evaluate(button => ['total', 'share'].every(name => {
-  const summary = button.querySelector('.section-summary-' + name);
+  const summary = button.parentElement.querySelector('.section-summary-' + name);
   const total = button.closest('table').querySelector('.grand-' + name);
   const textRight = node => node.getBoundingClientRect().right - parseFloat(getComputedStyle(node).paddingRight);
   return Boolean(summary.textContent) && Math.abs(textRight(summary) - textRight(total)) <= 1;

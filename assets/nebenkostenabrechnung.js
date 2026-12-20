@@ -1716,7 +1716,6 @@ Mit freundlichen Grüßen
     window.addEventListener('popstate',syncGuide);
     window.addEventListener('nic-settings-updated',syncGuide);
     queueMicrotask(syncGuide);
-    positionOverview.append(guideLink('Was ist umlagefähig?'));
     root.querySelector('#positionReviewStatus').after(positionOverview);
     let onlyFlagged=false;
     function positionHasData(row){return valuesOf(row).slice(2,6).some(v=>v.trim());}
@@ -2177,10 +2176,20 @@ Mit freundlichen Grüßen
       const toggle=document.createElement('button');toggle.type='button';toggle.className='position-section-toggle';toggle.dataset.togglePositionSection=section.id;
       const title=document.createElement('span');title.textContent=section.title;
       const symbol=document.createElement('span');symbol.className='position-section-symbol';symbol.setAttribute('aria-hidden','true');
-      title.className='section-summary-title';
+      title.id='billing-cost-title-'+section.id;
+      const titleGroup=makeImportEl('div',undefined,'section-summary-title');
+      titleGroup.append(title);
+      const header=makeImportEl('div',undefined,'position-section-heading');
+      if(section.id==='umlagefaehig'){
+       const help=guideLink('Was ist umlagefähig?');
+       help.classList.add('position-section-help');
+       titleGroup.append(help);
+       header.classList.add('has-section-help');
+      }
+      toggle.setAttribute('aria-labelledby',title.id);
       const total=document.createElement('span');total.className='section-summary-total';total.dataset.label='Gesamtbetrag';
       const share=document.createElement('span');share.className='section-summary-share';share.dataset.label='Ihr Betrag';
-      toggle.append(title,total,share,symbol);cell.append(toggle);body.appendChild(heading);
+      header.append(toggle,titleGroup,total,share,symbol);cell.append(header);body.appendChild(heading);
       setPositionSectionExpanded(section.id,false);
       // Standard positions are available as suggestions instead of empty rows.
       const subtotal=document.createElement('tr');subtotal.className='subtotal-row';subtotal.dataset.subtotal=section.id;
@@ -2308,7 +2317,7 @@ Mit freundlichen Grüßen
       const totalText=sumDisplay(rows,'.review-money',total),shareText=sumDisplay(rows,'.review-result',share);
       if(subtotal){subtotal.querySelector('.subtotal-total').textContent=totalText;subtotal.querySelector('.subtotal-share').textContent=shareText}
       const toggle=root.querySelector('[data-toggle-position-section="'+section.id+'"]');
-      if(toggle){toggle.querySelector('.section-summary-total').textContent=totalText;toggle.querySelector('.section-summary-share').textContent=shareText}
+      if(toggle){const heading=toggle.parentElement;heading.querySelector('.section-summary-total').textContent=totalText;heading.querySelector('.section-summary-share').textContent=shareText}
      });
      const rows=allRows;
      schedulePositionLayout();
@@ -14156,13 +14165,13 @@ ${form.elements.fromName.value}`;
       @container (max-width:510px){#abrechnung .billing-master-group .billing-master-grid{grid-template-columns:minmax(0,1fr)}}
       #abrechnung [data-panel="1"] > .billing-group{background:#fff}
       #abrechnung [data-panel="1"] > .billing-group[open]{background:var(--nic-settlement-surface)}
-      #abrechnung [data-panel="2"] .position-section-toggle[aria-expanded="true"]{background:var(--nic-settlement-surface)}
+      #abrechnung [data-panel="2"] .position-section-heading:has([aria-expanded="true"]){background:var(--nic-settlement-surface)}
       #abrechnung [data-panel="1"] > .billing-group:not([open]) > summary,
-      #abrechnung [data-panel="2"] .position-section-toggle[aria-expanded="false"]{background:#fff}
+      #abrechnung [data-panel="2"] .position-section-heading:has([aria-expanded="false"]){background:#fff}
       #abrechnung [data-panel="2"] .position-table{border-spacing:0}
       #abrechnung [data-panel="2"] .position-table .group-row td{border-radius:12px}
       #abrechnung [data-panel="2"] .position-table .group-row:has([aria-expanded="true"]) td{background:var(--nic-settlement-surface);border-radius:12px 12px 0 0;box-shadow:none}
-      #abrechnung [data-panel="2"] .position-table .group-row:has([aria-expanded="true"]) .position-section-toggle{border-radius:12px 12px 0 0}
+      #abrechnung [data-panel="2"] .position-table .group-row:has([aria-expanded="true"]) :is(.position-section-heading,.position-section-toggle){border-radius:12px 12px 0 0}
       #abrechnung [data-panel="2"] .position-table :is(.review-position-row,.subtotal-row:not(.grand-total-row),.add-row){background:var(--nic-settlement-surface)}
       #abrechnung [data-panel="2"] .position-table :is(.review-position-row,.subtotal-row:not(.grand-total-row),.add-row) td{background:transparent}
       #abrechnung [data-panel="2"] .position-table .add-row{border-radius:0 0 12px 12px}
@@ -14222,24 +14231,29 @@ ${form.elements.fromName.value}`;
       #abrechnung button[data-add-position]:hover{background:var(--nic-settlement-action-hover)}
       #abrechnung .position-table .add-row td{padding-inline:0}
       #abrechnung #positionModeHint[hidden]{display:none!important}
-      .position-section-toggle{display:grid;grid-template-columns:var(--position-column-tracks);align-items:center;justify-content:space-between;gap:0;width:100%;border:0;background:transparent;color:inherit;font:inherit;text-align:left;padding:10px 0;cursor:pointer;box-shadow:none}
-      .position-section-toggle .section-summary-title{grid-column:1/3;min-width:0;overflow-wrap:break-word;hyphens:auto;padding-inline:9px}
-      .position-section-toggle .section-summary-total{grid-column:3}
-      .position-section-toggle .section-summary-share{grid-column:6}
-      .position-section-toggle :is(.section-summary-total,.section-summary-share){min-width:0;padding-inline:9px;color:var(--nic-ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-      .position-section-toggle .position-section-symbol{grid-column:7;padding-inline-end:10px}
-      .position-section-toggle[aria-expanded="true"] .section-summary-title{grid-column:1/7}
-      .position-section-toggle[aria-expanded="true"] :is(.section-summary-total,.section-summary-share){display:none}
-      .position-table-stacked .position-section-toggle{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
-      .position-table-stacked .position-section-toggle .section-summary-title,.position-table-stacked .position-section-toggle[aria-expanded="true"] .section-summary-title{grid-column:1;grid-row:1}
-      .position-table-stacked .position-section-toggle .position-section-symbol{grid-column:2;grid-row:1}
-      .position-table-stacked .position-section-toggle :is(.section-summary-total,.section-summary-share){grid-column:1/-1;font-size:.9em}
-      .position-table-stacked .position-section-toggle :is(.section-summary-total,.section-summary-share):empty{display:none}
-      .position-table-stacked .position-section-toggle :is(.section-summary-total,.section-summary-share):not(:empty)::before{content:attr(data-label) ': ';font-weight:400}
+      .position-section-heading{position:relative;display:grid;grid-template-columns:var(--position-column-tracks);align-items:center;justify-content:space-between;gap:0;width:100%;border:0;background:transparent;color:inherit;font:inherit;text-align:left;padding:10px 0;box-shadow:none}
+      .position-section-heading .section-summary-title{grid-column:1/3;min-width:0;overflow-wrap:break-word;hyphens:auto;padding-inline:9px}
+      .position-section-heading .section-summary-total{grid-column:3}
+      .position-section-heading .section-summary-share{grid-column:6}
+      .position-section-heading :is(.section-summary-total,.section-summary-share){min-width:0;padding-inline:9px;color:var(--nic-ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+      .position-section-heading .position-section-symbol{grid-column:7;padding-inline-end:10px}
+      .position-section-heading:has([aria-expanded="true"]) .section-summary-title{grid-column:1/7}
+      .position-section-heading:has([aria-expanded="true"]) :is(.section-summary-total,.section-summary-share){display:none}
+      .position-table-stacked .position-section-heading{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
+      .position-table-stacked .position-section-heading .section-summary-title,.position-table-stacked .position-section-heading:has([aria-expanded="true"]) .section-summary-title{grid-column:1;grid-row:1}
+      .position-table-stacked .position-section-heading .position-section-symbol{grid-column:2;grid-row:1}
+      .position-table-stacked .position-section-heading :is(.section-summary-total,.section-summary-share){grid-column:1/-1;font-size:.9em}
+      .position-table-stacked .position-section-heading :is(.section-summary-total,.section-summary-share):empty{display:none}
+      .position-table-stacked .position-section-heading :is(.section-summary-total,.section-summary-share):not(:empty)::before{content:attr(data-label) ': ';font-weight:400}
+
+      #abrechnung .position-section-heading > .position-section-toggle:is(:enabled,:disabled){position:absolute;inset:0;z-index:1;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;background:transparent;box-shadow:none;cursor:pointer}
+      .position-section-heading.has-section-help{--position-help-size:min(var(--nic-subtext-font-size,14px),.875em);padding-block:max(0px,calc((18px - 1.2 * var(--position-help-size)) / 2))}
+      .position-section-heading .position-section-help{position:relative;z-index:2;display:block;width:fit-content;max-width:100%;margin-block-start:2px;font-size:var(--position-help-size);line-height:1.2;font-weight:400}
+      .position-section-heading .position-section-help:focus-visible{outline:2px solid currentColor;outline-offset:1px}
       .position-table :is(.subtotal-total,.subtotal-share,.grand-total,.grand-share,.section-summary-total,.section-summary-share){white-space:nowrap}
       .position-section-symbol{margin-inline-start:auto;flex:none;color:var(--nic-green)}
       .position-section-symbol::before{content:'+'}
-      .position-section-toggle[aria-expanded="true"] .position-section-symbol::before{content:'−'}
+      .position-section-heading:has([aria-expanded="true"]) .position-section-symbol::before{content:'−'}
       .position-section-toggle:focus-visible{outline:2px solid var(--nic-green);outline-offset:-2px}
       #positionTemplateBody.collapsed-umlagefaehig > :is([data-category="umlagefaehig"],[data-subtotal="umlagefaehig"],[data-position-section="umlagefaehig"]),
       #positionTemplateBody.collapsed-nicht_umlagefaehig > :is([data-category="nicht_umlagefaehig"],[data-subtotal="nicht_umlagefaehig"],[data-position-section="nicht_umlagefaehig"]),
@@ -14732,7 +14746,7 @@ ${form.elements.fromName.value}`;
        background:var(--nic-red-bg);color:var(--nic-ink);
       }
 
-      #abrechnung :is(.billing-group > summary,.position-section-toggle){font-family:var(--nic-body-font-family,var(--nic-font));font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.5;color:var(--nic-ink)}
+      #abrechnung :is(.billing-group > summary,.position-section-heading){font-family:var(--nic-body-font-family,var(--nic-font));font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.5;color:var(--nic-ink)}
       #abrechnung .position-table .group-row td{font-weight:700;color:var(--nic-ink)}
       #abrechnung .position-table thead th{text-align:left}
       .economic-plan-preview{container-type:inline-size}
