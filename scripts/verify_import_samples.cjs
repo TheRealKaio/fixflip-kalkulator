@@ -3,90 +3,65 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 
-const files = [
-  'weg-jahresabrechnung.png',
-  'weg-einzelabrechnung.png',
-  'mieterabrechnung.png',
-  'kontakte-objekte.png',
-];
-const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+const files=['weg-jahresabrechnung.png','weg-einzelabrechnung.png','mieterabrechnung.png','kontakte-objekte.png'];
+const templates=['ImmoCheck_Einzelabrechnung_Importvorlage.xlsx','ImmoCheck_Importvorlage_aktualisiert.xlsx'];
+const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
+const original=name=>fs.readFileSync(path.join('assets/import-samples',name));
 
 async function verifyImportSamples(page, width) {
-  const tiles = page.locator('.nic-example-tile');
-  const dialog = page.locator('.nic-example-dialog');
-  const excel = dialog.getByRole('button', {name:'Excel-Importvorlage herunterladen'});
-  await tiles.first().waitFor({state:'visible'});
-  assert.equal(await tiles.count(), 4);
-  assert.equal(await page.locator('.import-log-section').evaluate(el=>!el.nextElementSibling || (el.nextElementSibling?.matches('.step-footer-actions') && !el.nextElementSibling.nextElementSibling)),true,'Importprotokolle stehen am Ende');
-  assert.equal(await page.locator('.nic-import-examples button').count(),4);
-  const columns = await page.locator('.nic-example-grid').evaluate(
-    grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length
-  );
-  assert.equal(columns, width >= 1024 ? 4 : 2);
-
-  for (const [index, file] of files.entries()) {
-    const tile = tiles.nth(index);
-    const thumbnail = tile.locator('img');
-    await thumbnail.scrollIntoViewIfNeeded();
-    const details = await thumbnail.evaluate(async image => {
-      await image.decode();
-      return {url:image.currentSrc, width:image.naturalWidth, height:image.naturalHeight,
-        fit:getComputedStyle(image).objectFit};
-    });
-    const asset = new URL(details.url);
-    const entry = new URL('../import-samples/'+file, page.url());
-    assert.equal(asset.href, entry.href);
-    assert.deepEqual([details.width,details.height,details.fit],[1191,1684,'contain']);
-    const hash = await page.evaluate(async url => {
-      const response = await fetch(url);
-      if(!response.ok) throw new Error('Missing original PNG: '+url);
-      const bytes = await response.arrayBuffer();
-      return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
-        byte => byte.toString(16).padStart(2,'0')).join('');
-    }, asset.href);
-    assert.equal(hash,digest(fs.readFileSync(path.join('assets/import-samples',file))));
-
-    await tile.click();
-    assert.equal(await dialog.evaluate(el => el.open),true);
-    const full = await dialog.locator('img').evaluate(async image => {
-      await image.decode();
-      const bounds = image.getBoundingClientRect();
-      return {url:image.currentSrc,width:bounds.width,height:bounds.height};
-    });
-    assert.equal(full.url,details.url);
-    assert(Math.abs(full.width/full.height - 1191/1684) < 0.01,'Original aspect ratio in enlarged preview');
-    assert(full.height > (await thumbnail.boundingBox()).height,'Enlarged image must be larger than its thumbnail');
-    assert.equal(await excel.isVisible(),index === 3);
-    if(index === 3){
-      const promisedDownload = page.waitForEvent('download');
-      await excel.click();
-      const download = await promisedDownload;
-      assert.equal(download.suggestedFilename(),'ImmoCheck_Objekt_und_Mieterdaten.xlsx');
-      const workbook = fs.readFileSync(await download.path());
-      assert.equal(workbook.subarray(0,4).toString('hex'),'504b0304');
-      assert(workbook.includes(Buffer.from('xl/workbook.xml')));
-      assert(workbook.includes(Buffer.from('Objektkennung')));
-      assert(workbook.includes(Buffer.from('Anleitung')));
-      if(process.env.IMMO_EXCEL_OUTPUT) fs.copyFileSync(await download.path(),process.env.IMMO_EXCEL_OUTPUT);
-    }
-    const close=dialog.getByRole('button',{name:'Schließen',exact:true});
-    const mobile=width<768 || (width<1024 && page.viewportSize().height<=540);
-    assert.equal(await close.locator('.nic-close-icon').isVisible(),mobile);
-    assert.equal(await close.locator('.nic-close-label').isVisible(),!mobile);
-    if(mobile){
-      await close.focus();
-      const style=await close.evaluate(button=>{
-        const css=getComputedStyle(button);
-        return [css.outlineStyle,css.borderTopWidth,css.boxShadow];
-      });
-      assert.deepEqual(style,['none','0px','none']);
-      const icon=await close.locator('.nic-close-icon').boundingBox();
-      const target=await close.boundingBox();
-      assert(icon.width>=14 && icon.width<=18 && target.width>=44 && target.height>=44);
-    }
-    await close.click();
-    assert.equal(await dialog.evaluate(el => el.open),false);
+ const mobile=width<768||(width<1024&&page.viewportSize().height<=540);
+ const tiles=page.locator('.nic-example-tile:visible'), dialog=page.locator('.nic-example-dialog');
+ await tiles.first().waitFor({state:'visible'});
+ const visibleIndices=mobile?[1,3]:[0,1,2,3];
+ assert.equal(await tiles.count(),visibleIndices.length);
+ assert.equal(await page.locator('.import-log-section').evaluate(el=>el.nextElementSibling?.matches('.billing-wizard-actions')),true,'Weiter folgt auf die Importprotokolle');
+ const cols=await page.locator('.nic-example-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
+ assert.equal(cols,mobile?2:4);
+ const links=page.locator('.billing-template-download:visible');
+ assert.equal(await links.count(),2);
+ for(const [index,file] of templates.entries()){
+  const link=links.nth(index);
+  const owningCard=link.locator('..');
+  assert.match(await owningCard.locator('.nic-example-label').innerText(),index===0?/Einzelabrechnung/:/Objektdaten/);
+  assert.equal(await link.getAttribute('download'),file);
+  const bytes=await link.evaluate(async el=>{
+   const response=await fetch(el.href);if(!response.ok)throw Error('Missing workbook '+el.href);
+   return Array.from(new Uint8Array(await response.arrayBuffer()));
+  });
+  assert.equal(digest(Buffer.from(bytes)),digest(original(file)));
+ }
+ for(const [index, originalIndex] of visibleIndices.entries()){
+  const tile=tiles.nth(index), file=files[originalIndex];
+  await tile.click();assert.equal(await dialog.evaluate(el=>el.open),true);
+  const preview=dialog.locator('img');
+  const full=await preview.evaluate(async image=>{
+   await image.decode();
+   const b=image.getBoundingClientRect();
+   const bytes=new Uint8Array(await (await fetch(image.currentSrc)).arrayBuffer());
+   return {url:image.currentSrc,ratio:b.width/b.height,digest:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('')};
+  });
+  assert.equal(new URL(full.url).pathname.split('/').at(-1),file);
+  assert(Math.abs(full.ratio-1191/1684)<0.01);
+  assert.equal(full.digest,digest(original(file)));
+  if(originalIndex===1){
+   assert.match(await dialog.innerText(),/Excel-Datei.*Einzelabrechnung\.xlsx/s);
+   assert.match(await dialog.innerText(),/PDF-Datei.*Einzelabrechnung\.pdf/s);
+   assert.match(await dialog.innerText(),/JPG-Bilddatei.*Einzelabrechnung\.jpg/s);
+   if(mobile){
+    await dialog.getByRole('button',{name:'WEG-Jahresabrechnung'}).click();
+    assert.match(await preview.getAttribute('src'),/weg-jahresabrechnung\.png$/);
+    await dialog.getByRole('button',{name:'Betriebskostenabrechnung'}).click();
+    assert.match(await preview.getAttribute('src'),/mieterabrechnung\.png$/);
+   }
   }
-  console.log('Import samples, enlarged previews and Excel verified at '+width+'px');
+  if(originalIndex===3)assert.match(await dialog.innerText(),/CSV-Datei.*Kontakte\.csv/s);
+  const close=dialog.getByRole('button',{name:'Schließen',exact:true});
+  await close.focus();
+  assert.deepEqual(await close.evaluate(el=>{const css=getComputedStyle(el);return [css.outlineStyle,css.borderTopWidth,css.boxShadow]}),['none','0px','none']);
+  const icon=await close.locator('.nic-close-icon').boundingBox(), target=await close.boundingBox();
+  assert(icon.width===18&&icon.height===18&&target.width>=44&&target.height>=44);
+  await close.click();assert.equal(await dialog.evaluate(el=>el.open),false);
+ }
+ console.log('Import samples, enlarged previews and Excel downloads verified at '+width+'px');
 }
-module.exports = {verifyImportSamples};
+module.exports={verifyImportSamples};

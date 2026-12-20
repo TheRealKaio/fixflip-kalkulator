@@ -7,6 +7,7 @@ const {chromium,devices}=require('playwright');
 const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
 const profitability=fs.readFileSync('assets/immo-profitability.js','utf8');
 const {build}=require('../assets/immo-profitability.js');
+const {verifyImportSamples}=require('./verify_import_samples.cjs');
 const template='assets/import-samples/ImmoCheck_Einzelabrechnung_Importvorlage.xlsx';
 const xlsxMime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const draftKey='nic-settlement-draft-v1';
@@ -41,6 +42,9 @@ async function file(name,meta,positions){
    const url=new URL(route.request().url());
    if(url.pathname==='/workspace.js')return route.fulfill({contentType:'text/javascript; charset=utf-8',body:profitability+'\n'+source});
    if(url.pathname===templateUrl)return route.fulfill({contentType:xlsxMime,body:templateBytes});
+   if(/^\/import-samples\/[\w.-]+\.(png|xlsx)$/.test(url.pathname))return route.fulfill({
+    path:'assets'+url.pathname,contentType:url.pathname.endsWith('.xlsx')?xlsxMime:'image/png'
+   });
    return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
   });
   const session=w=>page.evaluate(keys=>keys.map(key=>localStorage.getItem(key)),[draftKey,archiveKey]);
@@ -54,6 +58,14 @@ async function file(name,meta,positions){
   assert.equal(new URL(await templateLink.getAttribute('href')).pathname,templateUrl);
   const served=await templateLink.evaluate(async link=>Array.from(new Uint8Array(await (await fetch(link.href)).arrayBuffer())));
   assert.deepEqual(Buffer.from(served),templateBytes);
+  for(const viewport of [{width:390,height:844},{width:844,height:390},{width:820,height:1180},{width:1440,height:900}]){
+   await page.setViewportSize(viewport);await verifyImportSamples(page,viewport.width);
+  }
+  await page.setViewportSize({width:390,height:844});
+  const nativePicker=page.waitForEvent('filechooser');await page.locator('#wegUploadButton').click();
+  assert.equal((await nativePicker).isMultiple(),true);
+  assert.equal(await page.locator('dialog[open]').count(),0);
+
   const before=await session();
   const bad=await file('Fehler.xlsx',['unbekannt','unklar','2025-01-01','2025-12-31','WEG-Einzelabrechnung'],[
    [8,['Umlagefähige Kosten','Kaltwasser','MEA','ca. 250 €','1000','100','']],

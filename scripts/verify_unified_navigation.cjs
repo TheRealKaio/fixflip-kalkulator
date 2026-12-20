@@ -520,6 +520,8 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      assert.equal(leases[0].start,'2025-01-01');
      assert(draft.rows.some(row=>row[1][0]==='Hausmeister'&&row[1][2]==='125,50'),'Edited positions persisted by application');
      await page.reload();
+     const collapsedSteps=module.locator('.wizard-progress:not([open]) > summary');
+     if(await collapsedSteps.isVisible())await collapsedSteps.click();
      await module.locator('.wizard-step').nth(3).click();
      assert(await module.locator('.review-money').evaluateAll(inputs=>inputs.some(input=>input.value==='125,50')),'Edited cost survived fixture reload');
      const errorsDuringCreation=[];
