@@ -30,6 +30,10 @@ def build(site):
    if not css.strip() or '@import' in css or re.search(r'url\(\s*["\']?(?!data:|https?:|/|#)',css,re.I):continue
    original=css
    css,removed=clean(css,contexts)
+   for key in cleanup:cleanup[key]+=removed[key]
+   if not css.strip():
+    edits.append((a,b,''))
+    continue
    ident=attrs.get('id','')
    group='shared'
    if ident.startswith('rental-'):group='rent'
@@ -39,7 +43,6 @@ def build(site):
    digest=hashlib.sha256(css.encode()).hexdigest()[:16]
    name=f'calculator-{group}-{digest}.css';(site/name).write_text(css)
    baseline[name]=original
-   for key in cleanup:cleanup[key]+=removed[key]
    # Keep IDs available to DOM queries without creating a second style authority.
    id_attr=' id="'+ident+'"' if ident else ''
    edits.append((a,b,f'<link rel="stylesheet"{id_attr} href="/{name}">'))

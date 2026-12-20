@@ -1,5 +1,10 @@
+import contextlib
+import io
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from clean_calculator_css import clean
+from modularize_calculator_styles import build
 
 class CleanupTests(unittest.TestCase):
  def test_keeps_last_duplicate_in_place(self):
@@ -45,4 +50,19 @@ class CleanupTests(unittest.TestCase):
  def test_idempotent(self):
   result=clean('.a{}.b{color:red}.b{color:red}')[0]
   self.assertEqual(clean(result),(result,{'empty':0,'duplicate':0,'overridden':0}))
+ def test_build_omits_empty_static_blocks_but_keeps_runtime_style(self):
+  with TemporaryDirectory() as directory:
+   site=Path(directory)
+   for route in ('','budget','eigennutzung','vermietung','fix-flip','finanzierungsrechner'):
+    page=site/route/'index.html';page.parent.mkdir(parents=True,exist_ok=True)
+    page.write_text('<head><style id="retired">.a{color:red}</style>'
+     '<style id="nic-runtime"> </style><style>.a{color:red}</style></head>')
+   with contextlib.redirect_stdout(io.StringIO()):
+    build(site)
+   html=(site/'index.html').read_text()
+   self.assertNotIn('retired',html)
+   self.assertIn('<style id="nic-runtime"> </style>',html)
+   self.assertEqual(html.count('<link rel="stylesheet"'),1)
+   self.assertEqual([p.read_text().strip() for p in site.glob('*.css')],['.a{color:red}'])
+
 if __name__=='__main__':unittest.main()

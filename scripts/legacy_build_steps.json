@@ -335,10 +335,6 @@
       "_site/index.html"
     ],
     [
-      "scripts/patch_calculator_button_width_v8333.py",
-      "_site/index.html"
-    ],
-    [
       "scripts/patch_report_names_v8334.py",
       "_site/index.html"
     ],

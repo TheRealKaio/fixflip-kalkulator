@@ -460,6 +460,8 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 | Startseite und integrierte Informationskarten | `assets/homepage.html`, `assets/homepage.css` |
 | Direkte Inhaltsrouten und gemeinsame Shell | `scripts/build_settings_pages.py`, `scripts/finalize_shared_layout.py` |
 | Gemeinsame Typografie | `scripts/centralize_layout_typography.py` |
+| Gemeinsame Ergebnisraster | `assets/immocheck-brand-theme.css` (eine wirksame Fassung je Selektor und Medienbedingung) |
+| Gemeinsame Rechner-Aktionsleiste | `scripts/centralize_calculator_actions.py`; keine historischen Breiten-Patches erneut einbinden |
 | Verbindlicher Build und vollständige Prüfungen | `.github/actions/build-site/action.yml` |
 | GitHub-Entwicklungsvorschau (`develop`) | `.github/workflows/pages.yml`, `scripts/prepare_github_preview.py` |
 | Aktive STRATO-Veröffentlichung / isolierter Test | `.github/workflows/strato-production.yml`, `.github/workflows/strato-stage.yml` |

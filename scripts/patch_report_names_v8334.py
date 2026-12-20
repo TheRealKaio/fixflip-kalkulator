@@ -34,5 +34,6 @@ for old, new in replacements.items():
     s = s.replace(old, new, 1)
 p.write_text(s)
 admin = p.parent / 'admin.html'
-admin.write_text(admin.read_text().replace('V8.333', 'V8.334'))
+# V8.333 only added an obsolete action-bar layout; advance from V8.332 directly.
+admin.write_text(admin.read_text().replace('V8.332', 'V8.334'))
 print('V8.334 consistent branded PDF report names applied')
