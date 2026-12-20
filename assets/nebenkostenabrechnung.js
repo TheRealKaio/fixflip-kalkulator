@@ -1295,7 +1295,7 @@ Mit freundlichen Grüßen
       addPeriod(draft?.fields?.wizardFrom,draft?.fields?.wizardTo);
       for(let year=firstPeriodYear;year<=lastPeriodYear;year++)years.add(String(year));
       const ordered=[...years].sort((a,b)=>Number(b)-Number(a));
-      setPortfolioOptions(portfolioYear,[['current','Aktueller Stand'],['latest','Letzte gültige Abrechnungen'],...ordered.map(year=>[year,year])],'latest');
+      setPortfolioOptions(portfolioYear,[['current','Aktueller Stand'],['latest','Letzte gültige Abrechnungen'],...ordered.map(year=>[year,year])],'current');
       setPortfolioOptions(portfolioObject,[['','Alle Objekte'],...sortedObjects().map(object=>[object.id,object.fields.propertyName||'Objekt ohne Bezeichnung'])],'');
      }
      portfolioMetrics.replaceChildren();

@@ -65,7 +65,8 @@ async function fixture(browser,options={},settings=null,limited=false){
   assert.deepEqual(await captions.allTextContents(),['Objekt','Abrechnungsjahr','Darstellung','Ansicht']);
   assert.deepEqual(await captions.evaluateAll(labels=>labels.map(label=>getComputedStyle(label).fontWeight)),['700','700','700','700']);
   assert.equal(await page.locator('#portfolioPeriod option[value="month"]').textContent(),'Monatsdurchschnitt');
-  assert.equal(await page.locator('#portfolioYear').inputValue(),'latest');
+  assert.equal(await page.locator('#portfolioYear').inputValue(),'current');
+  await page.locator('#portfolioYear').selectOption('latest');
   assert.match(await stats.locator('.portfolio-status').textContent(),/Letzte gültige Abrechnung je Einheit: 2025/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/2\.540,00/);
   const metrics=stats.locator('.portfolio-metrics');
@@ -164,6 +165,10 @@ async function fixture(browser,options={},settings=null,limited=false){
   await limited.page.getByRole('button',{name:'Statistik',exact:true}).click();
   const limitedStats=limited.page.locator('#statistik');
   await limitedStats.waitFor();
+  assert.equal(await limited.page.locator('#portfolioYear').inputValue(),'current');
+  assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Musterweg','Parkweg']);
+  assert.match(await limitedStats.locator('.portfolio-status').innerText(),/1 Einheit ohne Abrechnung/);
+  await limited.page.locator('#portfolioYear').selectOption('latest');
   assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Musterweg']);
   assert.match(await limitedStats.locator('.portfolio-status').innerText(),/Fehlende Heizkosten/);
   const limitedMetrics=limitedStats.locator('.portfolio-metrics');
@@ -226,6 +231,7 @@ async function fixture(browser,options={},settings=null,limited=false){
   assert.equal(await mobileTab.locator('.settlement-menu-label').isVisible(),false);
   await mobileTab.tap();
   await mobileStats.waitFor();
+  assert.equal(await mobile.locator('#portfolioYear').inputValue(),'current');
   assert.equal(await mobileStats.locator('.portfolio-filters label > span').first().evaluate(label=>getComputedStyle(label).fontWeight),'700');
   await mobile.locator('#portfolioObject').selectOption('one');
   await mobile.locator('#portfolioGrouping').selectOption('units');
