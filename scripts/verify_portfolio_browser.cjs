@@ -211,7 +211,14 @@ async function fixture(browser,options={},settings=null,limited=false){
   assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Musterweg','Parkweg']);
   assert.match(await limitedStats.locator('.portfolio-status').innerText(),/1 Einheit ohne Abrechnung/);
   assert.match(await limitedMetrics.locator('.metric').nth(0).locator('b').innerText(),/^19\.920,00/);
-  assert.match(await limitedMetrics.locator('.metric').nth(1).innerText(),/Teilbetrag · 1 von 2/);
+  assert.doesNotMatch(await limitedMetrics.innerText(),/Teilbetrag/);
+  const currentStatus=await limitedStats.locator('.portfolio-status').innerText();
+  assert.match(currentStatus,/Teilbeträge zeigen nur die erfassten Werte oder Zeiträume/);
+  assert.match(currentStatus,/Nicht verfügbare Werte werden als „n\.a\.“ angezeigt\.$/);
+  assert.doesNotMatch(currentStatus,/nicht als 0/);
+  await limited.page.locator('#portfolioPeriod').selectOption('month');
+  assert.doesNotMatch(await limitedMetrics.innerText(),/Teilbetrag/);
+  await limited.page.locator('#portfolioPeriod').selectOption('year');
   assert.match(await limitedMetrics.locator('.metric').nth(3).locator('b').innerText(),/^9\.048,24/);
   assert.equal(await limitedMetrics.locator('.metric').nth(4).locator('b').innerText(),'n.a.');
   await limitedStats.locator('details > summary').filter({hasText:'Parkweg'}).tap();

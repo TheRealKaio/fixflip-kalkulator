@@ -1341,7 +1341,7 @@ Mit freundlichen Grüßen
       (monthly?'Monatswerte beziehen sich je Einheit auf den ausgewerteten Zeitraum. ':'')+
       (report.totals?.missingHeating?'Fehlende Heizkosten oder Heizkostenvorauszahlungen sind nicht eingerechnet. ':'')+
       (hasPartial?'Teilbeträge zeigen nur die erfassten Werte oder Zeiträume. ':'')+
-      (hasUnknown?'Nicht verfügbare Werte werden als „n.a.“ angezeigt, nicht als 0.':'');
+      (hasUnknown?'Nicht verfügbare Werte werden als „n.a.“ angezeigt.':'');
      for(const [key,label,hint,source] of tiles){
       const tile=makeImportEl('div',undefined,'metric');
       if(financingDemo)tile.dataset.metric=key==='currentRentPerSqm'?'rentPerSqm':key;
@@ -1351,8 +1351,10 @@ Mit freundlichen Grüßen
        tile.append(makeImportEl('span','Ø pro Monat: '+portfolioValue(key,report.totals,true),'mini'));
       tile.append(makeImportEl('span',label));
       if(hint)tile.append(makeImportEl('span',hint,'mini'));
-      const coverage=portfolioCoverage(source,key);
-      if(coverage)tile.append(makeImportEl('span',coverage,'mini'));
+      if(yearMode!=='current'){
+       const coverage=portfolioCoverage(source,key);
+       if(coverage)tile.append(makeImportEl('span',coverage,'mini'));
+      }
       const infoButton=action('',()=>openPortfolioInfo(infoButton,key,label,source,monthly));
       infoButton.className='portfolio-info-button';
       infoButton.setAttribute('aria-label','Information: '+label);
