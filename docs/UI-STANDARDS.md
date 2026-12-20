@@ -152,7 +152,9 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Abgeschlossen: dunkelgrüner Kreis mit mittig platziertem weißem SVG-Haken
   und hellgrünem Pill. Aktiv: gelber Kreis und hellblaues Pill; ein bereits
   abgeschlossener aktiver Schritt behält seinen Haken. Offen: grauer Kreis
-  und weißes Pill. Die gesamte Schaltfläche bleibt transparent.
+  und weißes Pill. Ohne Beleg: weißer Kreis mit X und innenliegender
+  Kontur; sein sichtbarer Durchmesser bleibt wie bei den übrigen Kreisen.
+  Die gesamte Schaltfläche bleibt transparent.
   „Schritt X von 5“ bleibt, zusätzliche Fortschrittsbalken und sichtbare
   Untertitel entfallen überall. Navigation und Abschlusslogik unverändert.
 - Die leere Kopfzelle der Aktionsspalte der Positionstabelle ist weiß wie

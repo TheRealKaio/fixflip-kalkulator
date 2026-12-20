@@ -65,6 +65,22 @@ async function file(name,meta,positions){
    assert.equal(await stepOne.locator('.wizard-completion-mark path').getAttribute('d'),'M7 7l10 10M17 7L7 17');
    for(const selector of ['.wizard-step-number','.wizard-step-title'])
     assert.equal(await stepOne.locator(selector).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
+   for(const viewport of [{width:390,height:844},{width:844,height:390},{width:820,height:1180},{width:1440,height:900}]){
+    await page.setViewportSize(viewport);
+    const circles=await page.locator('.wizard-progress .wizard-step-number').evaluateAll(elements=>elements.map(element=>{
+     const {width,height}=element.getBoundingClientRect();
+     const {borderTopWidth,borderTopColor,boxShadow}=getComputedStyle(element);
+     return {width,height,borderTopWidth,borderTopColor,boxShadow};
+    }));
+    assert.equal(circles.length,5);
+    const [skipped,...other]=circles;
+    for(const circle of other){
+     assert([circle.width,circle.height].every(size=>size>0));
+     for(const key of ['width','height','borderTopWidth','borderTopColor'])assert.equal(skipped[key],circle[key],`X marker exterior ${key} at ${viewport.width}px`);
+    }
+    assert.match(skipped.boxShadow,/inset$/);
+   }
+   await page.setViewportSize({width:390,height:844});
   };
   await open();
   await continueButton.click();

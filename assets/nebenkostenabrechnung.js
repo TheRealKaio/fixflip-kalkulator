@@ -14777,7 +14777,7 @@ ${form.elements.fromName.value}`;
       .wizard-progress .billing-steps-finished .wizard-step{opacity:1;cursor:default}
       .wizard-progress .billing-steps-finished .wizard-step-number{background:var(--nic-green);color:#fff}
       .wizard-progress .billing-steps-finished .wizard-step.active .wizard-step-number{background:var(--nic-yellow);color:var(--nic-ink)}
-      .wizard-progress .wizard-steps .wizard-step.wizard-no-receipt .wizard-step-number{background:#fff;border-color:var(--nic-border);color:var(--nic-muted)}
+      .wizard-progress .wizard-steps .wizard-step.wizard-no-receipt .wizard-step-number{background:#fff;box-shadow:inset 0 0 0 3px var(--nic-border);color:var(--nic-muted)}
       .wizard-progress .wizard-steps .wizard-step.wizard-no-receipt .wizard-step-title{background:#fff;border-color:var(--nic-border);color:var(--nic-ink)}
       @media(max-width:767px),(max-width:1023px) and (max-height:540px){
        .wizard-progress{border:1px solid var(--nic-border);border-radius:10px;padding:0 10px}
