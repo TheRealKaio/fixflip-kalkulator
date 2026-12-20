@@ -1295,18 +1295,18 @@ Mit freundlichen Grüßen
       addPeriod(draft?.fields?.wizardFrom,draft?.fields?.wizardTo);
       for(let year=firstPeriodYear;year<=lastPeriodYear;year++)years.add(String(year));
       const ordered=[...years].sort((a,b)=>Number(b)-Number(a));
-      setPortfolioOptions(portfolioYear,[['latest','Letzte gültige Abrechnungen'],...ordered.map(year=>[year,year])],'latest');
+      setPortfolioOptions(portfolioYear,[['current','Aktueller Stand'],['latest','Letzte gültige Abrechnungen'],...ordered.map(year=>[year,year])],'latest');
       setPortfolioOptions(portfolioObject,[['','Alle Objekte'],...sortedObjects().map(object=>[object.id,object.fields.propertyName||'Objekt ohne Bezeichnung'])],'');
      }
      portfolioMetrics.replaceChildren();
      const previouslyOpen=new Set([...portfolioRows.querySelectorAll('details[open]')].map(row=>row.dataset.recordId));
      portfolioRows.replaceChildren();
      if(!window.NICProfitability?.build){portfolioStatus.textContent='Die Statistik konnte nicht geladen werden.';return;}
-     const monthly=portfolioPeriod.value==='month';
+     const monthly=portfolioPeriod.value==='month',yearMode=portfolioYear.value;
      let report;
      try{
       report=window.NICProfitability.build({objects:savedObjects,units:savedUnits,leases:savedLeases,archive:settlementArchive,draft,
-       year:portfolioYear.value==='latest'?'latest':Number(portfolioYear.value),objectId:portfolioObject.value});
+       year:yearMode==='latest'||yearMode==='current'?yearMode:Number(yearMode),objectId:portfolioObject.value});
      }catch(error){
       console.error('Wirtschaftlichkeitsstatistik konnte nicht berechnet werden',error);
       portfolioStatus.textContent='Die Statistik konnte mit diesen Daten nicht berechnet werden.';
@@ -1324,9 +1324,14 @@ Mit freundlichen Grüßen
       return;
      }
      const scopeYears=report.totals?.years||[];
-     const scopeNote=portfolioYear.value==='latest'
-      ?'Letzte gültige Abrechnung je Einheit'+(scopeYears.length?': '+scopeYears.join(', '):'')+'.'
-      :'Zeitraum: '+portfolioYear.value+'.';
+     const unbilled=report.totals?.unbilledUnits||0;
+     const scopeNote=yearMode==='current'
+      ?'Letzte gültige Abrechnung je Einheit. '+(unbilled
+        ?(unbilled===1?'1 Einheit ohne Abrechnung: ':'Einheiten ohne Abrechnung: '+unbilled+'. ')+
+         'Soll-Miete und Finanzierung für '+report.currentYear+'; nicht abgerechnete Kosten und der Gesamtüberschuss bleiben offen.'
+        :'')
+      :yearMode==='latest'?'Letzte gültige Abrechnung je Einheit'+(scopeYears.length?': '+scopeYears.join(', '):'')+'.'
+      :'Zeitraum: '+yearMode+'.';
      const tiles=portfolioSummary.map(([key,label,hint])=>key==='rentPerSqm'&&report.currentRent
       ?['currentRentPerSqm','Aktuelle monatliche Kaltmiete je m²',hint,report.currentRent]
       :[key,label,hint,report.totals]);
@@ -1368,7 +1373,7 @@ Mit freundlichen Grüßen
       entry.append(makeImportEl('summary',name||'Ohne Bezeichnung'));
       if(row.periods?.length){
        const date=value=>String(value).split('-').reverse().join('.');
-       entry.append(makeImportEl('p','Ausgewertete Zeiträume: '+row.periods.map(({from,to})=>date(from)+' bis '+date(to)).join(' · '),'mini'));
+       entry.append(makeImportEl('p',(row.unbilledUnits&&portfolioGrouping.value==='units'?'Zeitraum der Soll-Daten: ':'Ausgewertete Zeiträume: ')+row.periods.map(({from,to})=>date(from)+' bis '+date(to)).join(' · '),'mini'));
       }
       for(const [heading,metrics] of portfolioDetailGroups){
        const section=makeImportEl('section',undefined,'portfolio-detail-group');

@@ -197,6 +197,24 @@ async function fixture(browser,options={},settings=null,limited=false){
   await limited.page.locator('#portfolioObject').selectOption('');
   assert.equal(await supplemental.count(),0);
   assert.doesNotMatch(await limitedStats.locator('.portfolio-status').innerText(),/Teilbeträge/);
+  const yearSelect=limited.page.locator('#portfolioYear');
+  assert.deepEqual(await yearSelect.locator('option').evaluateAll(options=>options.slice(0,2).map(o=>o.textContent)),
+   ['Aktueller Stand','Letzte gültige Abrechnungen']);
+  await yearSelect.selectOption('current');
+  await limited.page.locator('#portfolioGrouping').selectOption('objects');
+  await limited.page.locator('#portfolioPeriod').selectOption('year');
+  assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Musterweg','Parkweg']);
+  assert.match(await limitedStats.locator('.portfolio-status').innerText(),/1 Einheit ohne Abrechnung/);
+  assert.match(await limitedMetrics.locator('.metric').nth(0).locator('b').innerText(),/^19\.920,00/);
+  assert.match(await limitedMetrics.locator('.metric').nth(1).innerText(),/Teilbetrag · 1 von 2/);
+  assert.match(await limitedMetrics.locator('.metric').nth(3).locator('b').innerText(),/^9\.048,24/);
+  assert.equal(await limitedMetrics.locator('.metric').nth(4).locator('b').innerText(),'n.a.');
+  await limitedStats.locator('details > summary').filter({hasText:'Parkweg'}).tap();
+  assert.equal(await singleValue('Ausgaben gesamt').innerText(),'n.a.');
+  await limited.page.locator('#portfolioGrouping').selectOption('units');
+  assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Musterweg · Wohnung 1','Parkweg · Wohnung 2']);
+  await yearSelect.selectOption('latest');
+  assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Musterweg · Wohnung 1']);
   assert.deepEqual(limited.errors,[]);
   await limited.page.close();
 

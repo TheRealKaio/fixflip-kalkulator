@@ -532,3 +532,48 @@ test('selected object current rent per m² uses active contract terms and their 
  assert.equal(build({...currentOnly,leases:[...currentOnly.leases,unitTerms('one','2025-03-01','500')]}).currentRent.currentRentPerSqm,null);
  assert.equal(build({...currentOnly,leases:[]}).currentRent.currentRentPerSqm,null);
 });
+
+test('current mode keeps each last usable statement and adds current-year data without imputing costs',()=>{
+ const half=record('u',costRows('600,00'),{year:'2025',periodStart:'2025-07-01'});
+ const older=record('u',costRows('999,00'),{year:'2024',periodStart:'2024-01-01',periodEnd:'2024-12-31'});
+ const edited=record('v',costRows(),{objectId:'p',editing:true});
+ const second={...property(),id:'p'};
+ const u={...unit(),financingProfile:financing(20000,10000)};
+ const v={...unit('v'),objectId:'p',financingProfile:financing(30000,10000)};
+ const leases=[
+  lease('a','2025-01-01','',[['2025-01-01','500','50','20'],['2027-01-01','950','60','20']]),
+  lease('b','2026-01-01','',[['2026-01-01','200','25','5'],['2027-01-01','700','90','10']],'v'),
+ ];
+ const input={objects:[property(),second],units:[u,v],archive:[older,half,edited],leases,asOf:'2027-04-15'};
+ const report=build({...input,year:'current'});
+ assert.deepEqual(report.objects.map(r=>r.id),['o','p']);
+ assert.equal(report.currentYear,2027);
+ assert.deepEqual(report.units.map(r=>r.years),[[2025],[2027]]);
+ assert.deepEqual(report.units.map(r=>r.months),[6,12]);
+ assert.deepEqual(report.units.map(r=>r.coldRent),[300000,840000]);
+ assert.deepEqual(report.units.map(r=>r.rate),[120000,360000]);
+ assert.deepEqual(report.units.map(r=>r.expenses),[96000,null]);
+ assert.equal(report.units[1].resultsWithoutStatement.afterFinancing.cents,480000);
+ assert.equal(report.units[1].resultsWithoutStatement.afterFinancing.year,2027);
+ assert.equal(report.totals.unbilledUnits,1);
+ assert.equal(report.totals.mixedPeriods,true);
+ assert.equal(report.totals.income,1302000);
+ assert.equal(report.totals.rate,480000);
+ assert.equal(report.totals.expenses,96000);
+ assert.deepEqual(report.totals.coverage.expenses,{known:1,total:2});
+ for(const key of ['beforeFinancing','beforePrincipalAndDepreciation','afterFinancing']){
+  assert.equal(report.totals[key],null);
+  assert.equal(report.totals.monthly[key],null);
+ }
+ const existing=build({...input,year:'latest'});
+ assert.deepEqual(existing.units.map(r=>r.id),['u']);
+ assert.equal(existing.totals.unbilledUnits,0);
+ assert.equal(existing.totals.afterFinancing,126000);
+ const filtered=build({...input,year:'current',objectId:'p'});
+ assert.equal(filtered.totals.expenses,null);
+ assert.equal(filtered.totals.coldRent,840000);
+ const withStatement=build({...input,year:'current',archive:[older,half,record('v',costRows(),{objectId:'p'})]});
+ assert.equal(withStatement.totals.unbilledUnits,0);
+ assert.equal(withStatement.units[1].resultsWithoutStatement,undefined);
+ assert.ok(Number.isFinite(withStatement.totals.afterFinancing));
+});
