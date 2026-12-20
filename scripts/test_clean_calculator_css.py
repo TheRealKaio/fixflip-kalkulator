@@ -65,4 +65,25 @@ class CleanupTests(unittest.TestCase):
    self.assertEqual(html.count('<link rel="stylesheet"'),1)
    self.assertEqual([p.read_text().strip() for p in site.glob('*.css')],['.a{color:red}'])
 
+ def test_build_bundles_only_adjacent_styles_of_same_scope(self):
+  with TemporaryDirectory() as directory:
+   site=Path(directory)
+   for route in ('','budget','eigennutzung','vermietung','fix-flip','finanzierungsrechner'):
+    page=site/route/'index.html';page.parent.mkdir(parents=True,exist_ok=True)
+    page.write_text('<head><style>.a{color:red}</style>\n<style>.b{color:blue}</style>'
+     '<link rel="stylesheet" href="/shared-controls.css">'
+     '<style>.c{color:green}</style><style id="legacy">.d{color:orange}</style>'
+     '<style id="nic-runtime">.e{color:brown}</style>'
+     '<style>.f{color:black}</style><style>.own-finance-row{color:red}</style></head>')
+   with contextlib.redirect_stdout(io.StringIO()):
+    build(site)
+   html=(site/'index.html').read_text()
+   files=[p.read_text().strip() for p in site.glob('calculator-*.css')]
+   self.assertEqual(len(files),5)
+   self.assertIn('.a{color:red}\n.b{color:blue}',files)
+   self.assertIn('id="legacy"',html)
+   self.assertIn('<style id="nic-runtime">.e{color:brown}</style>',html)
+   self.assertEqual(html.count('<link rel="stylesheet"'),6)
+   self.assertLess(html.index('/shared-controls.css'),html.index('id="legacy"'))
+
 if __name__=='__main__':unittest.main()

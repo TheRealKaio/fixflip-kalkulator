@@ -462,6 +462,8 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 | Gemeinsame Typografie | `scripts/centralize_layout_typography.py` |
 | Gemeinsame Ergebnisraster | `assets/immocheck-brand-theme.css` (eine wirksame Fassung je Selektor und Medienbedingung) |
 | Gemeinsame Rechner-Aktionsleiste | `scripts/centralize_calculator_actions.py`; keine historischen Breiten-Patches erneut einbinden |
+| Statische Rechnerstile | `scripts/modularize_calculator_styles.py` bündelt benachbarte Blöcke gleicher Zuständigkeit; Reihenfolge, bestehende Komponenten und dynamische Stile bleiben erhalten |
+| Mieterabrechnung | Isolierte Stile in `assets/nebenkostenabrechnung.js`; gemeinsames Aktionsgelb für Weiter, Import und Positionen, eigene Druck-/PDF-Regeln |
 | Verbindlicher Build und vollständige Prüfungen | `.github/actions/build-site/action.yml` |
 | GitHub-Entwicklungsvorschau (`develop`) | `.github/workflows/pages.yml`, `scripts/prepare_github_preview.py` |
 | Aktive STRATO-Veröffentlichung / isolierter Test | `.github/workflows/strato-production.yml`, `.github/workflows/strato-stage.yml` |
