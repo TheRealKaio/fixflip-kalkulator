@@ -66,6 +66,13 @@ class MemorySFTP:
             return SimpleNamespace(st_mode=stat.S_IFREG, st_size=len(self.files[path]))
         raise FileNotFoundError(errno.ENOENT, 'missing')
 
+    def listdir_attr(self, path):
+        prefix = path + '/'
+        children = [name for name in self.directories | self.files.keys() | self.links
+                    if name.startswith(prefix) and '/' not in name[len(prefix):]]
+        return [SimpleNamespace(filename=name[len(prefix):], st_mode=self.lstat(name).st_mode)
+                for name in sorted(children)]
+
     def mkdir(self, path, mode):
         if path in self.directories or path in self.files:
             raise FileExistsError(path)
@@ -118,6 +125,51 @@ class StagingTests(unittest.TestCase):
         self.assertEqual(set(marker['files']), REQUIRED)
         self.assertEqual(marker['commit'], 'a' * 40)
         self.assertEqual(sftp.files[STORE + '/.htaccess'], GUARD)
+
+    def test_delta_and_unsupported_server_fallback(self):
+        old = 'b' * 40 + '-120-1'
+        old_root = STORE + '/' + old
+        for support in (True, False):
+            with self.subTest(support=support):
+                sftp = MemorySFTP()
+                previous_files = collect_files(self.site)
+                stage(sftp, ROOT, old, previous_files)
+                previous = json.loads(sftp.files[old_root + '/.ready.json'])
+                original = {k: v for k, v in sftp.files.items() if k.startswith(old_root + '/')}
+                replacement = self.site / 'changed.txt'
+                replacement.write_bytes(b'changed')
+                copied = []
+
+                def copy(client, source, target, size):
+                    if not support:
+                        raise OSError('Operation unsupported')
+                    copied.append((source, target))
+                    with client.open(target, 'wx') as output:
+                        output.write(client.files[source][:size])
+
+                stage(sftp, ROOT, RELEASE, collect_files(self.site), previous=previous, copier=copy)
+                self.assertEqual(len([s for s, _ in copied if s.startswith(old_root + '/')]),
+                                 len(REQUIRED) if support else 0)
+                final = json.loads(sftp.files[TARGET + '/.ready.json'])
+                self.assertEqual(set(final['files']), set(REQUIRED) | {'changed.txt'})
+                self.assertEqual(sftp.files[TARGET + '/changed.txt'], b'changed')
+                self.assertEqual(original, {key: sftp.files[key] for key in original})
+                replacement.unlink()
+
+    def test_extra_file_blocks_ready_marker(self):
+        sftp = MemorySFTP()
+        listing = sftp.listdir_attr
+
+        def with_extra(path):
+            found = listing(path)
+            if path == TARGET:
+                found.append(SimpleNamespace(filename='extra.txt', st_mode=stat.S_IFREG))
+            return found
+
+        sftp.listdir_attr = with_extra
+        with self.assertRaisesRegex(CheckError, 'Dateiliste'):
+            stage(sftp, ROOT, RELEASE, collect_files(self.site))
+        self.assertNotIn(TARGET + '/.ready.json', sftp.files)
 
     def test_large_file_uses_pipelining_and_bounded_prefetch(self):
         path = self.site / 'large.js'

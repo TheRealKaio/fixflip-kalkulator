@@ -2,19 +2,29 @@
 
 Der Workflow `STRATO automatisch veroeffentlichen` verwendet
 `scripts/strato_release_publish.py`. Layout und Inhalte werden vollständig unter
-`.nic-releases/<commit>-<run>-<attempt>/` hochgeladen und per SHA256 geprüft.
+`.nic-releases/<commit>-<run>-<attempt>/` bereitgestellt und per SHA256 geprüft.
 Bestehende öffentliche HTML-, JS-, CSS- und JSON-Dateien werden nicht ersetzt.
 API, Datenbank, private Konfiguration und DNS werden nicht geändert.
 
 ## Vorprüfung und Aktivierung
 
-- Nach der Prüfung der Vorschau-ID und vor dem Build prüft derselbe GitHub-Runner
+- Nach der Prüfung der Vorschau-ID und vor dem Paketabruf prüft derselbe GitHub-Runner
   die öffentlichen Seiten und die API per HTTPS (443) sowie den SFTP-Zugriff (22)
   getrennt. SFTP prüft den hinterlegten Server-Fingerabdruck, die Anmeldung und
   liest ausschließlich Metadaten des freigegebenen Ziels. Schlägt eine Prüfung
-  fehl, folgen weder Build noch Upload noch Umschaltung. Die Prüfschritte unmittelbar
+  fehl, folgen weder Paketabruf noch Upload noch Umschaltung. Die Prüfschritte unmittelbar
   vor und nach der Aktivierung bleiben erhalten: Ein erfolgreicher Vorabtest ist
   keine Garantie für die spätere Verbindung.
+- Nur ein erfolgreicher `pages.yml`-Lauf auf `develop` mit identischem Git-Quellbaum
+  ist zulässig. Der Vorschau-Workflow prüft auch Apache und die PHP-Regeln und
+  archiviert das originale Produktions-Frontend vor den Anpassungen für GitHub Pages.
+  Live lädt dieses Paket aus genau diesem Lauf und Versuch. ZIP-Prüfsumme,
+  Herkunft, vollständige Dateiliste und die Prüfsumme jeder einzelnen Datei
+  müssen stimmen. Fehlt das Paket oder ist es abgelaufen, eine neue Vorschau ausführen.
+- Wenn STRATO serverseitiges Kopieren per SFTP unterstützt, übernimmt der Publisher
+  identische Dateien aus dem bisher aktiven, bekannten Release in den neuen Ordner.
+  Bei fehlender Unterstützung werden alle Dateien hochgeladen. Die Dateiliste
+  und alle Dateiinhalte werden auch bei Kopien vor der Aktivierung geprüft.
 - Öffentliche Startseite und alle fünf Rechner müssen bereits funktionieren.
 - Das bisherige Release sowie seine Auslieferungsregeln werden geprüft.
 - Ein unveränderlicher PHP-Router je Release liefert ausschließlich Dateien
