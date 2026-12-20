@@ -9454,6 +9454,7 @@ ${form.elements.fromName.value}`;
     byId('startManual').textContent='Manuell erfassen';
     importStatus.setAttribute('role','status');
     importStatus.setAttribute('aria-atomic','true');
+    importStatus.tabIndex=0;
     const masterTemplateFile='ImmoCheck_Importvorlage_aktualisiert.xlsx';
     const billingTemplateFile='ImmoCheck_Einzelabrechnung_Importvorlage.xlsx';
     function templateDownload(kind,label='Excel-Vorlage herunterladen'){
@@ -14767,7 +14768,7 @@ ${form.elements.fromName.value}`;
       .billing-intake-controls:has(#wegUploadButton[disabled]) .billing-intake-status,.billing-intake-status:has([data-tone="pending"]){background:#fffae9;border-color:#edda98;color:#544311}
       .billing-intake-status:has([data-tone="error"]){background:#fff0ef;border-color:#dda6a1;color:#821e20}
       .billing-intake-status:has([data-tone="done"]){background:#ecf7f0;border-color:#b8dbcb;color:#194e3f}
-      .billing-intake-status #uploadSelection{margin:0;height:auto;max-height:8.5em;overflow:auto;line-height:inherit}
+      .billing-intake-status #uploadSelection{margin:0;height:2.8em;box-sizing:content-box;overflow:auto;line-height:1.4;scrollbar-width:thin}
       .billing-intake-status #uploadSelection:empty{display:none}
       .billing-intake-status #uploadSelection:not(:empty):not([hidden]) + .billing-status-idle{display:none}
       .billing-status-idle > *,#uploadSelection > strong{display:block}
