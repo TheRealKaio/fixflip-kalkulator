@@ -14786,7 +14786,7 @@ ${form.elements.fromName.value}`;
       }
       #abrechnung .billing-wizard-actions{display:grid;grid-template-columns:repeat(2,minmax(0,148px));justify-content:space-between;gap:8px;margin-block-start:14px}
       #abrechnung .billing-wizard-actions > button{width:100%;min-width:0;height:46px;min-height:46px;margin:0;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;text-align:center;white-space:normal}
-      #abrechnung .billing-wizard-actions > button[data-prev].back-step{grid-column:1;margin-inline-start:calc(-1 * var(--billing-panel-inline-padding));padding-inline:6px;justify-content:flex-start;gap:8px;text-align:start;background:#fff;color:var(--nic-ink);border:0;border-radius:var(--nic-brand-radius,10px)}
+      #abrechnung .billing-wizard-actions > button[data-prev].back-step{grid-column:1;margin-inline-start:calc(-1 * var(--billing-panel-inline-padding));padding-inline:6px;justify-content:flex-start;gap:8px;text-align:start;background:transparent;color:var(--nic-ink);border:0;border-radius:var(--nic-brand-radius,10px)}
       .billing-back-arrow{flex:none;font-size:1.15em;line-height:1}
       #abrechnung .billing-wizard-actions > :is([data-next],#showPreview){grid-column:2}
       #abrechnung .billing-wizard-actions > button[hidden]{display:none}
