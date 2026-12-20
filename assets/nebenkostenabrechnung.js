@@ -1367,6 +1367,18 @@ Mit freundlichen Grüßen
         if(key==='taxable'&&row[key]==null)continue;
         const item=makeImportEl('div');
         if(key==='afterFinancing')item.className='portfolio-detail-highlight';
+        const withoutStatement=portfolioGrouping.value==='units'?row.resultsWithoutStatement?.[key]:null;
+        if(withoutStatement){
+         const {cents,monthlyCents,year}=withoutStatement;
+         item.dataset.metric=key+'-without-statement';
+         const value=makeImportEl('dd',portfolioCurrency.format((monthly?monthlyCents:cents)/100));
+         const basis=key==='beforeFinancing'?'Soll-Kaltmiete':key==='afterFinancing'?'Soll-Kaltmiete minus hinterlegte Kreditraten':'Soll-Kaltmiete minus hinterlegte Zinsen';
+         value.title=year+': '+basis+', ohne noch nicht abgerechnete Kosten.';
+         value.setAttribute('aria-label',value.textContent+' · '+value.title);
+         item.append(makeImportEl('dt',label),value);
+         list.append(item);
+         continue;
+        }
         const value=makeImportEl('dd',portfolioValue(key,row,monthly)),coverage=portfolioCoverage(row,key);
         if(coverage)value.append(makeImportEl('div',coverage,'mini'));
         item.append(makeImportEl('dt',label),value);
@@ -1375,7 +1387,9 @@ Mit freundlichen Grüßen
        if(heading==='Finanzierung'&&row.loanEstimates?.length){
         for(const loan of row.loanEstimates){
          const item=makeImportEl('div');
-         const title='Restschuld (geschätzt)'+(loan.label?' · '+loan.label:'');
+         // Keep scope where it distinguishes loans or marks a building share.
+         const showScope=loan.label&&(row.loanEstimates.length>1||loan.label==='Anteil Objektfinanzierung');
+         const title='Restschuld (geschätzt)'+(showScope?' · '+loan.label:'');
          const date=loan.asOf.split('-').reverse().join('.');
          const value=makeImportEl('dd',portfolioCurrency.format(loan.cents/100));
          value.append(makeImportEl('div',(loan.termLimited?'Zum Laufzeitende am ':'Zum ')+date,'mini'));

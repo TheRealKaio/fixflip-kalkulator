@@ -475,3 +475,40 @@ test('a short rent period remains partial for total income but not for its month
   assert.deepEqual(row.coverage.rentPerSqm,{known:1,total:1});
  }
 });
+
+test('unit shows all three results from known figures until a verified statement replaces them',()=>{
+ const units=[unit('u','50',financing(60402,41888,214600))];
+ const leases=[lease('a','2020-01-01','',[['2020-01-01','600','207','90']])];
+ const result=buildOne({archive:[],units,leases,objectId:'o'});
+ assert.deepEqual(result.units[0].resultsWithoutStatement,{
+  beforeFinancing:{cents:720000,monthlyCents:60000,year:2025},
+  beforePrincipalAndDepreciation:{cents:217344,monthlyCents:18112,year:2025},
+  afterFinancing:{cents:-4824,monthlyCents:-402,year:2025}
+ });
+ for(const row of [result.units[0],result.objects[0],result.totals]){
+  assert.equal(row.expenses,null);
+  assert.equal(row.beforeFinancing,null);
+  assert.equal(row.beforePrincipalAndDepreciation,null);
+  assert.equal(row.afterFinancing,null);
+ }
+ assert.equal(result.totals.resultsWithoutStatement,undefined);
+ assert.equal(result.objects[0].resultsWithoutStatement,undefined);
+ const latest=buildOne({archive:[],units,leases,objectId:'o',year:'latest'});
+ assert.equal(latest.units[0].resultsWithoutStatement.beforeFinancing.year,new Date().getFullYear());
+ assert.deepEqual(buildOne({archive:[],units,leases,year:'latest'}).units,[]);
+ const withStatement=buildOne({units,leases,objectId:'o'}).units[0];
+ assert.equal(withStatement.resultsWithoutStatement,undefined);
+ assert.equal(withStatement.expenses,136000);
+ assert.equal(withStatement.beforeFinancing,940400);
+ assert.equal(withStatement.beforePrincipalAndDepreciation,437744);
+ assert.equal(withStatement.afterFinancing,215576);
+ const missingInterest=buildOne({archive:[],units:[unit('u','50',financing(60402,null))],leases}).units[0];
+ assert.equal(missingInterest.resultsWithoutStatement.beforeFinancing.cents,720000);
+ assert.equal(missingInterest.resultsWithoutStatement.beforePrincipalAndDepreciation,undefined);
+ assert.equal(missingInterest.resultsWithoutStatement.afterFinancing.cents,-4824);
+ const missingRate=buildOne({archive:[],units:[unit('u','50',financing(null,100))],leases}).units[0];
+ assert.equal(missingRate.resultsWithoutStatement.afterFinancing,undefined);
+ assert.equal(buildOne({archive:[],units,leases:[lease('a','2025-01-01','',[['2025-01-01','','90','20']])]}).units[0].resultsWithoutStatement,undefined);
+ const vacancy=buildOne({archive:[],units,leases:[]}).units[0].resultsWithoutStatement;
+ assert.equal(vacancy.beforePrincipalAndDepreciation.cents,-502656);
+});

@@ -99,6 +99,16 @@ async function fixture(browser,options={},settings=null,limited=false){
    assert.equal(await trigger.getAttribute('aria-expanded'),'false');
   }
   await page.locator('#portfolioObject').selectOption('one');
+  if(await page.locator('#portfolioYear option[value="2026"]').count()){
+   await page.locator('#portfolioYear').selectOption('2026');
+   const summary=stats.locator('details > summary').filter({hasText:'Musterweg'});
+   await summary.click();
+   const rest=stats.locator('details[open] .portfolio-detail-list > div').filter({has:page.getByText('Restschuld (geschätzt)',{exact:true})});
+   assert.equal(await rest.locator('dt').innerText(),'Restschuld (geschätzt)');
+   assert.match(await rest.locator('dd').innerText(),/124\.400,00\s*€\s+Zum 31\.12\.2026/);
+   assert.doesNotMatch(await rest.innerText(),/Wohnung 1/);
+   await summary.click();
+  }
   await page.locator('#portfolioYear').selectOption('2024');
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/6\.000,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/1\.800,00/);
@@ -120,6 +130,10 @@ async function fixture(browser,options={},settings=null,limited=false){
   assert.deepEqual(await openRow.getByRole('heading',{level:3}).allTextContents(),['Vermietung','Abrechnung','Finanzierung','Ergebnis']);
   assert.equal(await openRow.locator('details').count(),0,'groups are not nested accordions');
   assert.equal(await openRow.locator('.portfolio-detail-highlight dt').innerText(),'Überschuss nach Finanzierung');
+  assert.match(await openRow.locator('.portfolio-detail-highlight dd').innerText(),/^350,00\s*€$/);
+  assert.match(await openRow.locator('.portfolio-detail-highlight dd').getAttribute('title'),/minus hinterlegte Kreditraten/);
+  assert.match(await detailValue('Überschuss vor Finanzierung').innerText(),/^500,00\s*€$/);
+  assert.match(await detailValue('Ergebnis vor Tilgung und AfA').innerText(),/^400,00\s*€$/);
   const alignment=await openRow.locator('.portfolio-detail-highlight dd').evaluate(node=>getComputedStyle(node).textAlign);
   assert.match(alignment,/^(end|right)$/);
 
@@ -154,6 +168,20 @@ async function fixture(browser,options={},settings=null,limited=false){
   assert.match(await singleValue('Ø monatliche Kaltmiete je m²').innerText(),/^7,14\s*€\/m²$/);
   assert.equal(await singleValue('Ausgaben gesamt').innerText(),'n.a.');
   assert.equal(await singleValue('Überschuss nach Finanzierung').innerText(),'n.a.');
+  const supplemental=limitedStats.locator('[data-metric$="-without-statement"]');
+  assert.equal(await supplemental.count(),0);
+  await limited.page.locator('#portfolioGrouping').selectOption('units');
+  await limitedStats.getByText('Parkweg · Wohnung 2',{exact:true}).tap();
+  assert.equal(await supplemental.count(),3);
+  assert.match(await singleValue('Überschuss vor Finanzierung').innerText(),/^6\.000,00\s*€$/);
+  assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^6\.000,00\s*€$/);
+  assert.match(await singleValue('Überschuss nach Finanzierung').innerText(),/^6\.000,00\s*€$/);
+  assert.match(await supplemental.first().locator('dd').getAttribute('title'),/ohne noch nicht abgerechnete Kosten/);
+  assert.equal(await limitedMetrics.locator('.metric').nth(4).locator('b').innerText(),'n.a.');
+  await limited.page.locator('#portfolioPeriod').selectOption('month');
+  assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^500,00\s*€$/);
+  await limited.page.locator('#portfolioObject').selectOption('');
+  assert.equal(await supplemental.count(),0);
   assert.doesNotMatch(await limitedStats.locator('.portfolio-status').innerText(),/Teilbeträge/);
   assert.deepEqual(limited.errors,[]);
   await limited.page.close();

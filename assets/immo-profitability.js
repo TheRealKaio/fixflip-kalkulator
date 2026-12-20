@@ -608,6 +608,15 @@
      ...finance,partialCosts:cost.partialCosts,partialNonAllocatable:cost.partialNonAllocatable,
      partialRentYear:periodMonths(rentPeriods)<12-1e-8,reportPeriodUnknown:latest&&!periods.length,
      partialYear:!latest&&months!==null&&months<12-1e-8,issues:[...new Set(issues)]});
+    // Unit-only figures from available data; never enter settlement totals.
+    // Tenant advances are not a substitute for costs that have not been billed.
+    if(!cost.periods.length&&cost.costs===null&&cents(row.coldRent)){
+     const known={beforeFinancing:row.coldRent,
+      beforePrincipalAndDepreciation:cents(row.interest)?row.coldRent-row.interest:null,
+      afterFinancing:cents(row.rate)?row.coldRent-row.rate:null};
+     row.resultsWithoutStatement=Object.fromEntries(Object.entries(known).filter(([,amount])=>cents(amount))
+      .map(([key,amount])=>[key,{cents:amount,monthlyCents:round(amount/12),year:latest?currentYear:Number(year)}]));
+    }
     return annotate(row);
    });
    const statuses=new Set(childRows.map(row=>row.occupancy));
