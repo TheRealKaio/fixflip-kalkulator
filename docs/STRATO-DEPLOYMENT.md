@@ -8,6 +8,13 @@ API, Datenbank, private Konfiguration und DNS werden nicht geändert.
 
 ## Vorprüfung und Aktivierung
 
+- Nach der Prüfung der Vorschau-ID und vor dem Build prüft derselbe GitHub-Runner
+  die öffentlichen Seiten und die API per HTTPS (443) sowie den SFTP-Zugriff (22)
+  getrennt. SFTP prüft den hinterlegten Server-Fingerabdruck, die Anmeldung und
+  liest ausschließlich Metadaten des freigegebenen Ziels. Schlägt eine Prüfung
+  fehl, folgen weder Build noch Upload noch Umschaltung. Die Prüfschritte unmittelbar
+  vor und nach der Aktivierung bleiben erhalten: Ein erfolgreicher Vorabtest ist
+  keine Garantie für die spätere Verbindung.
 - Öffentliche Startseite und alle fünf Rechner müssen bereits funktionieren.
 - Das bisherige Release sowie seine Auslieferungsregeln werden geprüft.
 - Ein unveränderlicher PHP-Router je Release liefert ausschließlich Dateien

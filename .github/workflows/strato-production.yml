@@ -47,6 +47,19 @@ jobs:
           preview_sha="$(jq -r .head_sha <<< "$run")"
           git fetch origin "$preview_sha"
           test "$(git rev-parse "$preview_sha^{tree}")" = "$(git rev-parse "$GITHUB_SHA^{tree}")" || { echo 'Produktionsquellcode unterscheidet sich von der abgenommenen Vorschau.'; exit 1; }
+      - name: Install SFTP client for preflight
+        if: inputs.action != 'rollback' && !startsWith(github.event.head_commit.message, 'Rollback STRATO atomic release')
+        run: python -m pip install --disable-pip-version-check paramiko==5.1.0
+      - name: Check HTTPS and SFTP before building (read only)
+        if: inputs.action != 'rollback' && !startsWith(github.event.head_commit.message, 'Rollback STRATO atomic release')
+        timeout-minutes: 2
+        env:
+          STRATO_SFTP_HOST: ${{ secrets.STRATO_SFTP_HOST }}
+          STRATO_SFTP_USER: ${{ secrets.STRATO_SFTP_USER }}
+          STRATO_SFTP_PASSWORD: ${{ secrets.STRATO_SFTP_PASSWORD }}
+          STRATO_SFTP_FINGERPRINT: ${{ secrets.STRATO_SFTP_FINGERPRINT }}
+          STRATO_SFTP_ROOT: ${{ vars.STRATO_SFTP_ROOT || '/immocheck-web' }}
+        run: python -u scripts/strato_release_preflight.py
       - name: Build and verify website
         if: inputs.action != 'rollback' && !startsWith(github.event.head_commit.message, 'Rollback STRATO atomic release')
         uses: ./.github/actions/build-site
@@ -75,8 +88,8 @@ jobs:
           else
             echo 'deploy=true' >> "$GITHUB_OUTPUT"
           fi
-      - name: Install SFTP client
-        if: steps.revision.outputs.deploy == 'true'
+      - name: Install SFTP client for rollback
+        if: steps.revision.outputs.deploy == 'true' && (inputs.action == 'rollback' || startsWith(github.event.head_commit.message, 'Rollback STRATO atomic release'))
         run: python -m pip install --disable-pip-version-check paramiko==5.1.0
       - name: Publish tested build and verify www
         if: steps.revision.outputs.deploy == 'true'
