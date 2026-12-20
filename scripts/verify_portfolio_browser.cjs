@@ -18,7 +18,7 @@ async function fixture(browser,options={},settings=null,limited=false){
   const fallbackStart=new Date().getFullYear()+'-01-01';
   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,
    objects:[{id:'one',fields:{propertyName:'Musterweg',propertyArea:'60',propertyUnits:'1'}},
-    {id:'two',fields:{propertyName:'Parkweg',propertyArea:'70',propertyUnits:'1'}}],
+    {id:'two',fields:{propertyName:'Parkweg',propertyArea:'75,25',propertyUnits:'1'}}],
    units:[{id:'u1',objectId:'one',name:'Wohnung 1',area:'60',financingProfile:{startYear:2026,status:'financed',principalCents:12500000,monthlyRateCents:15000,monthlyInterestCents:10000,annualDepreciationCents:30000}},
     {id:'u2',objectId:'two',name:'Wohnung 2',area:'70',...(limited?{financingProfile:{status:'financed',monthlyRateCents:60402,monthlyInterestCents:41888,annualDepreciationCents:214600}}:{})}],
    leases:[{id:'l1',unitId:'u1',tenantId:'0',start:'2024-01-01',end:'2024-12-31',
@@ -66,6 +66,8 @@ async function fixture(browser,options={},settings=null,limited=false){
   assert.deepEqual(await captions.evaluateAll(labels=>labels.map(label=>getComputedStyle(label).fontWeight)),['700','700','700','700']);
   assert.equal(await page.locator('#portfolioPeriod option[value="month"]').textContent(),'Monatsdurchschnitt');
   assert.equal(await page.locator('#portfolioYear').inputValue(),'current');
+  assert.equal(await page.locator('#portfolioYear option[value="2025"]').textContent(),'2025 - Abrechnung erledigt');
+  assert.equal(await page.locator('#portfolioYear option[value="2024"]').textContent(),'2024 - Abrechnung offen');
   await page.locator('#portfolioYear').selectOption('latest');
   assert.match(await stats.locator('.portfolio-status').textContent(),/Letzte gültige Abrechnung je Einheit: 2025/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/2\.540,00/);
@@ -164,9 +166,22 @@ async function fixture(browser,options={},settings=null,limited=false){
   const limited=await fixture(browser,{...devices['iPhone 13'],viewport:{width:390,height:844}},null,true);
   await limited.page.getByRole('button',{name:'Statistik',exact:true}).click();
   const limitedStats=limited.page.locator('#statistik');
+  const yearSelect=limited.page.locator('#portfolioYear');
   await limitedStats.waitFor();
   assert.equal(await limited.page.locator('#portfolioYear').inputValue(),'current');
   assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Musterweg','Parkweg']);
+  assert.equal(await yearSelect.locator('option[value="2025"]').textContent(),'2025 - Abrechnung unvollständig');
+  await limited.page.locator('#portfolioObject').selectOption('two');
+  assert.equal(await yearSelect.locator('option[value="2025"]').textContent(),'2025 - Abrechnung offen');
+  await limited.page.locator('#portfolioObject').selectOption('');
+  await limitedStats.locator('summary').filter({hasText:'Parkweg'}).tap();
+  const buildingArea=limitedStats.locator('details[open] .portfolio-detail-list > div').filter({
+   has:limited.page.getByText('Wohnfläche',{exact:true})}).locator('dd');
+  assert.match(await buildingArea.innerText(),/^75,25\s*m²$/);
+  await limited.page.locator('#portfolioPeriod').selectOption('month');
+  assert.match(await buildingArea.innerText(),/^75,25\s*m²$/);
+  await limited.page.locator('#portfolioPeriod').selectOption('year');
+  await limitedStats.locator('summary').filter({hasText:'Parkweg'}).tap();
   assert.match(await limitedStats.locator('.portfolio-status').innerText(),/1 Einheit ohne Abrechnung/);
   await limited.page.locator('#portfolioYear').selectOption('latest');
   assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Musterweg']);
@@ -202,7 +217,6 @@ async function fixture(browser,options={},settings=null,limited=false){
   await limited.page.locator('#portfolioObject').selectOption('');
   assert.equal(await supplemental.count(),0);
   assert.doesNotMatch(await limitedStats.locator('.portfolio-status').innerText(),/Teilbeträge/);
-  const yearSelect=limited.page.locator('#portfolioYear');
   assert.deepEqual(await yearSelect.locator('option').evaluateAll(options=>options.slice(0,2).map(o=>o.textContent)),
    ['Aktueller Stand','Letzte gültige Abrechnungen']);
   await yearSelect.selectOption('current');
