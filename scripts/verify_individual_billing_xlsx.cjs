@@ -55,6 +55,12 @@ async function file(name,meta,positions){
   const checkNoReceipt=async()=>{
    assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'),'1');
    assert.match(await stepOne.getAttribute('aria-label'),/Ohne Beleg$/);
+   const panel=page.locator('.wizard-panel.active');
+   const back=panel.getByRole('button',{name:'Zurück',exact:true});
+   const next=panel.getByRole('button',{name:'Weiter',exact:true});
+   assert.equal(await back.locator('.billing-back-arrow').textContent(),'←');
+   const [card,l,r]=await Promise.all([panel.boundingBox(),back.boundingBox(),next.boundingBox()]);
+   assert(Math.abs(l.x-card.x)<=1&&l.y===r.y&&l.width===r.width&&l.height===r.height,JSON.stringify({card,l,r}));
    await page.locator('.wizard-progress > summary').click();
    assert.equal(await stepOne.locator('.wizard-completion-mark path').getAttribute('d'),'M7 7l10 10M17 7L7 17');
    for(const selector of ['.wizard-step-number','.wizard-step-title'])

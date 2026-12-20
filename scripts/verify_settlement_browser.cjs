@@ -236,7 +236,7 @@ for (const viewport of [{width:320,height:844},{width:390,height:844},{width:690
    panel.classList.add('active');
    const nav=panel.querySelector('.billing-wizard-actions'), next=nav.querySelector('[data-next],#showPreview'), back=nav.querySelector('[data-prev]');
    const r=next.getBoundingClientRect(), l=back?.getBoundingClientRect(), n=nav.getBoundingClientRect();
-   const layout={sameSize:!l||(l.width===r.width&&l.height===r.height&&l.y===r.y),height:r.height, left:!l||l.left===n.left,right:r.right===n.right, atEnd:nav===panel.lastElementChild,after:[...panel.children].slice([...panel.children].indexOf(nav)+1).map(el=>el.tagName+'#'+el.id+'.'+el.className), next:next.textContent, back:back?.textContent};
+   const layout={sameSize:!l||(l.width===r.width&&l.height===r.height&&l.y===r.y),height:r.height, left:!l||Math.abs(l.left-panel.getBoundingClientRect().left)<=1,right:r.right===n.right, atEnd:nav===panel.lastElementChild,after:[...panel.children].slice([...panel.children].indexOf(nav)+1).map(el=>el.tagName+'#'+el.id+'.'+el.className), next:next.textContent, back:back?.textContent,arrow:back?.firstElementChild?.getAttribute('aria-hidden'),align:back&&getComputedStyle(back).justifyContent};
    panel.classList.remove('active');
    return layout;
   });
@@ -246,7 +246,7 @@ for (const viewport of [{width:320,height:844},{width:390,height:844},{width:690
  for(const [index,nav] of panels.entries()){
   assert.ok(nav.sameSize&&nav.height===46&&nav.left&&nav.right&&nav.atEnd,JSON.stringify(nav));
   assert.equal(nav.next,'Weiter');
-  if(index)assert.equal(nav.back,'Zurück');
+  if(index){assert.equal(nav.back,'←Zurück');assert.equal(nav.arrow,'true');assert.equal(nav.align,'flex-start');}
  }
  assert.equal(await page.locator('#startHeatingDistribution').count(),0);
  assert.equal(await page.locator('#wegUploadButton').textContent(),'＋Daten importieren');

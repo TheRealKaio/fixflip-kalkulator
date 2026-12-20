@@ -1607,6 +1607,12 @@ Mit freundlichen Grüßen
     wizardPanels.forEach(panel=>{
      const heading=panel.querySelector('.step-heading');
      const buttons=[...heading.querySelectorAll('[data-prev],[data-next],#showPreview')];
+     const back=buttons.find(button=>button.matches('[data-prev]'));
+     if(back){
+      const arrow=makeImportEl('span','←','billing-back-arrow');
+      arrow.setAttribute('aria-hidden','true');
+      back.prepend(arrow);
+     }
      const navigation=document.createElement('div');navigation.className='billing-wizard-actions';
      navigation.append(...buttons);heading.querySelector('.step-heading-actions')?.remove();
      panel.append(navigation);
@@ -13909,7 +13915,7 @@ ${form.elements.fromName.value}`;
       .settlement-exit-button{display:inline-flex;align-items:center;gap:8px;padding:6px 0;color:var(--nic-ink);font-size:max(16px,var(--nic-body-font-size,16px));font-weight:700}
       .settlement-exit-button span{font-size:1.25em;line-height:1}
       .settlement-exit-button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
-      #abrechnung .wizard-panel{height:auto;min-height:0}
+      #abrechnung .wizard-panel{--billing-panel-inline-padding:18px;height:auto;min-height:0;padding-inline:var(--billing-panel-inline-padding)}
       .billing-group{border:1px solid var(--nic-border);border-radius:12px;padding:0 12px;margin-bottom:10px;min-width:0}
       .billing-group summary{display:flex;align-items:center;gap:8px;width:100%;list-style:none;padding:10px 0;font-weight:700;cursor:pointer}
       .billing-group summary::-webkit-details-marker{display:none}
@@ -14780,7 +14786,8 @@ ${form.elements.fromName.value}`;
       }
       #abrechnung .billing-wizard-actions{display:grid;grid-template-columns:repeat(2,minmax(0,148px));justify-content:space-between;gap:8px;margin-block-start:14px}
       #abrechnung .billing-wizard-actions > button{width:100%;min-width:0;height:46px;min-height:46px;margin:0;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;text-align:center;white-space:normal}
-      #abrechnung .billing-wizard-actions > .back-step{grid-column:1;background:#fff;color:var(--nic-ink);border:1px solid var(--nic-border);border-radius:var(--nic-brand-radius,10px)}
+      #abrechnung .billing-wizard-actions > button[data-prev].back-step{grid-column:1;margin-inline-start:calc(-1 * var(--billing-panel-inline-padding));padding-inline:6px;justify-content:flex-start;gap:8px;text-align:start;background:#fff;color:var(--nic-ink);border:0;border-radius:var(--nic-brand-radius,10px)}
+      .billing-back-arrow{flex:none;font-size:1.15em;line-height:1}
       #abrechnung .billing-wizard-actions > :is([data-next],#showPreview){grid-column:2}
       #abrechnung .billing-wizard-actions > button[hidden]{display:none}
       #abrechnung .wizard-panel[data-panel="0"] .step-heading{margin-block-end:6px}
