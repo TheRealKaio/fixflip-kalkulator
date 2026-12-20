@@ -1387,7 +1387,9 @@ Mit freundlichen Grüßen
        if(heading==='Finanzierung'&&row.loanEstimates?.length){
         for(const loan of row.loanEstimates){
          const item=makeImportEl('div');
-         const title='Restschuld (geschätzt)'+(loan.label?' · '+loan.label:'');
+         // Keep scope where it distinguishes loans or marks a building share.
+         const showScope=loan.label&&(row.loanEstimates.length>1||loan.label==='Anteil Objektfinanzierung');
+         const title='Restschuld (geschätzt)'+(showScope?' · '+loan.label:'');
          const date=loan.asOf.split('-').reverse().join('.');
          const value=makeImportEl('dd',portfolioCurrency.format(loan.cents/100));
          value.append(makeImportEl('div',(loan.termLimited?'Zum Laufzeitende am ':'Zum ')+date,'mini'));

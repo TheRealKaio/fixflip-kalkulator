@@ -99,6 +99,16 @@ async function fixture(browser,options={},settings=null,limited=false){
    assert.equal(await trigger.getAttribute('aria-expanded'),'false');
   }
   await page.locator('#portfolioObject').selectOption('one');
+  if(await page.locator('#portfolioYear option[value="2026"]').count()){
+   await page.locator('#portfolioYear').selectOption('2026');
+   const summary=stats.locator('details > summary').filter({hasText:'Musterweg'});
+   await summary.click();
+   const rest=stats.locator('details[open] .portfolio-detail-list > div').filter({has:page.getByText('Restschuld (geschätzt)',{exact:true})});
+   assert.equal(await rest.locator('dt').innerText(),'Restschuld (geschätzt)');
+   assert.match(await rest.locator('dd').innerText(),/124\.400,00\s*€\s+Zum 31\.12\.2026/);
+   assert.doesNotMatch(await rest.innerText(),/Wohnung 1/);
+   await summary.click();
+  }
   await page.locator('#portfolioYear').selectOption('2024');
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/6\.000,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/1\.800,00/);
