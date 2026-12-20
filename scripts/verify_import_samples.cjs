@@ -58,8 +58,18 @@ async function verifyImportSamples(page, width) {
   const close=dialog.getByRole('button',{name:'Schließen',exact:true});
   await close.focus();
   assert.deepEqual(await close.evaluate(el=>{const css=getComputedStyle(el);return [css.outlineStyle,css.borderTopWidth,css.boxShadow]}),['none','0px','none']);
-  const icon=await close.locator('.nic-close-icon').boundingBox(), target=await close.boundingBox();
-  assert(icon.width===18&&icon.height===18&&target.width>=44&&target.height>=44);
+  // Desktop preview applies page zoom. Check CSS size, then the rendered shape independently.
+  const metrics=await close.evaluate(button=>{
+   const icon=button.querySelector('.nic-close-icon');
+   const buttonStyle=getComputedStyle(button), iconStyle=getComputedStyle(icon);
+   const target=button.getBoundingClientRect(), glyph=icon.getBoundingClientRect();
+   return {css:[iconStyle.width,iconStyle.height], hit:[parseFloat(buttonStyle.width),parseFloat(buttonStyle.height)],
+     rendered:[glyph.width,glyph.height,target.width,target.height]};
+  });
+  assert.deepEqual(metrics.css,['18px','18px']);
+  assert(metrics.hit.every(size=>size>=44),JSON.stringify(metrics));
+  const [iconWidth,iconHeight,targetWidth,targetHeight]=metrics.rendered;
+  assert(iconWidth>0&&Math.abs(iconWidth-iconHeight)<0.5&&targetWidth>iconWidth&&targetHeight>iconHeight,JSON.stringify(metrics));
   await close.click();assert.equal(await dialog.evaluate(el=>el.open),false);
  }
  console.log('Import samples, enlarged previews and Excel downloads verified at '+width+'px');
