@@ -34,7 +34,8 @@ jobs:
         with:
           fetch-depth: 0
       - name: Require approved preview with identical source tree
-        if: inputs.action != 'rollback'
+        id: preview
+        if: inputs.action != 'rollback' && !startsWith(github.event.head_commit.message, 'Rollback STRATO atomic release')
         env:
           GH_TOKEN: ${{ github.token }}
           PREVIEW_RUN_ID: ${{ inputs.preview_run_id }}
@@ -46,11 +47,14 @@ jobs:
           jq -e '.path == ".github/workflows/pages.yml" and .head_branch == "develop" and .status == "completed" and .conclusion == "success"' <<< "$run"
           preview_sha="$(jq -r .head_sha <<< "$run")"
           git fetch origin "$preview_sha"
-          test "$(git rev-parse "$preview_sha^{tree}")" = "$(git rev-parse "$GITHUB_SHA^{tree}")" || { echo 'Produktionsquellcode unterscheidet sich von der abgenommenen Vorschau.'; exit 1; }
+          tree="$(git rev-parse "$preview_sha^{tree}")"
+          test "$tree" = "$(git rev-parse "$GITHUB_SHA^{tree}")" || { echo 'Produktionsquellcode unterscheidet sich von der abgenommenen Vorschau.'; exit 1; }
+          attempt="$(jq -er '.run_attempt | select(type == "number" and . > 0)' <<< "$run")"
+          printf 'tree=%s\nattempt=%s\n' "$tree" "$attempt" >> "$GITHUB_OUTPUT"
       - name: Install SFTP client for preflight
         if: inputs.action != 'rollback' && !startsWith(github.event.head_commit.message, 'Rollback STRATO atomic release')
         run: python -m pip install --disable-pip-version-check paramiko==5.1.0
-      - name: Check HTTPS and SFTP before building (read only)
+      - name: Check HTTPS and SFTP before retrieving package (read only)
         if: inputs.action != 'rollback' && !startsWith(github.event.head_commit.message, 'Rollback STRATO atomic release')
         timeout-minutes: 2
         env:
@@ -60,19 +64,27 @@ jobs:
           STRATO_SFTP_FINGERPRINT: ${{ secrets.STRATO_SFTP_FINGERPRINT }}
           STRATO_SFTP_ROOT: ${{ vars.STRATO_SFTP_ROOT || '/immocheck-web' }}
         run: python -u scripts/strato_release_preflight.py
-      - name: Build and verify website
-        if: inputs.action != 'rollback' && !startsWith(github.event.head_commit.message, 'Rollback STRATO atomic release')
-        uses: ./.github/actions/build-site
-      - name: Verify SFTP deployment and rollback
-        if: inputs.action != 'rollback' && !startsWith(github.event.head_commit.message, 'Rollback STRATO atomic release')
-        run: python -m unittest discover -s scripts -p 'test_strato_*.py'
-      - name: Verify production rules with Apache
-        if: inputs.action != 'rollback' && !startsWith(github.event.head_commit.message, 'Rollback STRATO atomic release')
+      - name: Retrieve and verify exact tested frontend bundle
+        if: steps.preview.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_RUN_ID: ${{ inputs.preview_run_id }}
+          PREVIEW_ATTEMPT: ${{ steps.preview.outputs.attempt }}
+          PREVIEW_TREE: ${{ steps.preview.outputs.tree }}
+        shell: bash
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq apache2 php-cli php-xml
-          python scripts/verify_strato_apache.py
-          python scripts/verify_strato_release_router.py
+          set -euo pipefail
+          name="strato-site-$PREVIEW_RUN_ID-$PREVIEW_ATTEMPT"
+          artifact="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PREVIEW_RUN_ID/artifacts?per_page=100&name=$name" |
+            jq -ce --arg name "$name" '[.artifacts[] | select(.name == $name and .expired == false)] | select(length == 1) | .[0]')" ||
+            { echo 'Kein eindeutiges gueltiges STRATO-Paket. Frische Vorschau ausfuehren.'; exit 1; }
+          artifact_id="$(jq -er '.id | select(type == "number" and . > 0)' <<< "$artifact")"
+          digest="$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$artifact")"
+          archive="$(mktemp)"
+          trap 'rm -f -- "$archive"' EXIT
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id/zip" > "$archive"
+          python scripts/strato_release_bundle.py unpack "$archive" _site \
+            "$PREVIEW_TREE" "$PREVIEW_RUN_ID" "$PREVIEW_ATTEMPT" --digest "$digest"
       - name: Reject obsolete main revisions
         id: revision
         shell: bash

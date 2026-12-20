@@ -303,7 +303,10 @@ def publish(sftp, root, files, release, token, ips, request=origin_request, stag
     current = known_release(sftp, root, original)
     check_live(ips, current if b'# NIC-ATOMIC-RELEASE: v3\n' in original else None, request)
     print('Bekannter Rueckweg und laufende Website geprueft.', flush=True)
-    stage_release(sftp, root, release, files)
+    if stage_release is stage and b'# NIC-ATOMIC-RELEASE: v3\n' in original:
+        stage_release(sftp, root, release, files, previous=current)
+    else:
+        stage_release(sftp, root, release, files)
     manifest = json.loads(read_regular(sftp, root + '/' + STORE + '/' + release + '/.ready.json', 500000))
     expected, _ = build_manifest(files, release)
     if manifest != expected:

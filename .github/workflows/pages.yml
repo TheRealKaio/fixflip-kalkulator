@@ -41,6 +41,16 @@ jobs:
         run: node scripts/test_weg_ocr_reconciliation.cjs
       - name: Verify actual browser JPEG recognition (PaddleOCR and landing picker)
         run: NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_real_ocr_browser.cjs
+      - name: Verify production rules with Apache and PHP
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq apache2 php-cli php-xml
+          python scripts/verify_strato_apache.py
+          python scripts/verify_strato_release_router.py
+      - name: Prepare exact STRATO production bundle
+        run: |
+          python scripts/strato_release_bundle.py pack _site _strato_bundle \
+            "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
       - name: Prepare isolated project preview
         run: |
           python -m unittest discover -s scripts -p test_github_preview.py
@@ -51,6 +61,13 @@ jobs:
         run: NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_financing_pages_preview.cjs
       - name: Verify long Admin content HTML and FAQ
         run: NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_content_html.cjs
+      - name: Upload verified STRATO production bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: strato-site-${{ github.run_id }}-${{ github.run_attempt }}
+          path: _strato_bundle/
+          if-no-files-found: error
+          retention-days: 30
       - name: Name verified preview artifact
         id: preview_artifact
         run: echo "name=github-pages-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"

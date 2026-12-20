@@ -131,7 +131,56 @@ def read_regular(sftp, path, limit=None):
         return stream.read() if limit is None else stream.read(limit + 1)
 
 
-def stage(sftp, root, release, files):
+def server_copy(sftp, source, destination, length):
+    """SFTP copy-data extension; existing release is opened read-only."""
+    from paramiko import sftp as protocol
+    with sftp.open(source, 'rb') as old, sftp.open(destination, 'wx') as new:
+        sftp._request(protocol.CMD_EXTENDED, 'copy-data', old.handle,
+                      protocol.int64(0), protocol.int64(length), new.handle, protocol.int64(0))
+
+
+def supports_server_copy(sftp, target, copier):
+    source, destination = target + '/.copy-source', target + '/.copy-target'
+    write_new(sftp, source, b'copy-data probe')
+    try:
+        try:
+            copier(sftp, source, destination, len(b'copy-data probe'))
+        except OSError as exc:
+            # Paramiko maps SSH_FX_OP_UNSUPPORTED to the server's status text.
+            if str(exc).strip().lower().rstrip('.') not in {
+                    'operation unsupported', 'operation not supported', 'unsupported operation',
+                    'unknown extended request', 'extension not supported', 'unsupported'}:
+                raise
+            return False
+        return read_regular(sftp, destination, 32) == b'copy-data probe'
+    finally:
+        sftp.remove(source)
+        if existing(sftp, destination) is not None:
+            sftp.remove(destination)
+
+
+def verify_staged_inventory(sftp, target, names):
+    directories = {target}
+    expected = {}
+    for name in names:
+        parts = name.split('/')
+        current = target
+        for part in parts[:-1]:
+            expected.setdefault(current, {})[part] = True
+            current += '/' + part
+            directories.add(current)
+        expected.setdefault(current, {})[parts[-1]] = False
+    for directory in sorted(directories):
+        entries = sftp.listdir_attr(directory)
+        items = {entry.filename: entry.st_mode for entry in entries}
+        check = expected.get(directory, {})
+        if (len(items) != len(entries) or set(items) != set(check)
+                or any(not (stat.S_ISDIR(mode) if check[name] else stat.S_ISREG(mode))
+                       for name, mode in items.items())):
+            raise CheckError('Dateiliste auf STRATO weicht vom verifizierten Paket ab.')
+
+
+def stage(sftp, root, release, files, previous=None, copier=server_copy):
     validate_root(root)
     validate_release(release)
     for relative in files:
@@ -163,6 +212,14 @@ def stage(sftp, root, release, files):
     # Only our probe file; never remove any previous release or production path.
     sftp.remove(destination)
 
+    copy_from = None
+    if previous is not None and previous.get('release') != release:
+        base = store + '/' + validate_release(previous['release'])
+        base_entry = existing(sftp, base)
+        if base_entry is not None and stat.S_ISDIR(base_entry.st_mode) and supports_server_copy(sftp, target, copier):
+            copy_from = base
+        else:
+            print('Serverseitige Kopie nicht verfuegbar. Vollstaendiger Upload.', flush=True)
     manifest = {'release': release, 'commit': release[:40], 'files': {}}
     directories = {target}
     total_bytes = sum(local.stat().st_size for local in files.values())
@@ -183,16 +240,35 @@ def stage(sftp, root, release, files):
         if len(payload) > frontend_file_limit(relative):
             raise CheckError('Frontend-Datei ueberschreitet Groessenlimit: ' + relative)
         file_started = time.monotonic()
-        print(f'[{number}/{len(files)}] Upload {relative} ({len(payload):,} Bytes)', flush=True)
-        write_new(sftp, remote, payload)
-        print(f'[{number}/{len(files)}] SHA256-Pruefung {relative}', flush=True)
         digest = hashlib.sha256(payload).hexdigest()
+        record = {'sha256': digest, 'bytes': len(payload)}
+        if copy_from and previous['files'].get(relative) == record:
+            prior = copy_from
+            safe = True
+            for part in relative.split('/')[:-1]:
+                prior += '/' + part
+                entry = existing(sftp, prior)
+                if entry is None or not stat.S_ISDIR(entry.st_mode):
+                    safe = False
+                    break
+            source = copy_from + '/' + relative
+            entry = existing(sftp, source) if safe else None
+            if entry is not None and stat.S_ISREG(entry.st_mode) and entry.st_size == len(payload):
+                print(f'[{number}/{len(files)}] Kopie auf STRATO: {relative}', flush=True)
+                copier(sftp, source, remote, len(payload))
+            else:
+                write_new(sftp, remote, payload)
+        else:
+            print(f'[{number}/{len(files)}] Upload {relative} ({len(payload):,} Bytes)', flush=True)
+            write_new(sftp, remote, payload)
+        print(f'[{number}/{len(files)}] SHA256-Pruefung {relative}', flush=True)
         actual = hashlib.sha256(read_regular(sftp, remote, len(payload))).hexdigest()
         if not hmac.compare_digest(digest, actual):
             raise CheckError('Uebertragungspruefung fehlgeschlagen. Release wird nicht als fertig markiert.')
-        manifest['files'][relative] = {'sha256': digest, 'bytes': len(payload)}
+        manifest['files'][relative] = record
         verified_bytes += len(payload)
         print(f'[{number}/{len(files)}] Verifiziert: {verified_bytes / 1_000_000:.2f}/{total_bytes / 1_000_000:.2f} MB; Datei {time.monotonic()-file_started:.1f}s; Gesamt {time.monotonic()-started:.1f}s', flush=True)
+    verify_staged_inventory(sftp, target, files)
     # Only a complete hash-verified upload receives this marker. No live pointer.
     write_new(sftp, target + '/.ready.json', (json.dumps(manifest, indent=2) + '\n').encode())
     return ['Release: `' + release + '`',
