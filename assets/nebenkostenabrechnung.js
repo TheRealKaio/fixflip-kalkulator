@@ -1338,7 +1338,7 @@ Mit freundlichen Grüßen
      const tiles=portfolioSummary.map(([key,label,hint])=>key==='rentPerSqm'&&report.currentRent
       ?['currentRentPerSqm','Aktuelle monatliche Kaltmiete je m²',hint,report.currentRent]
       :key==='afterFinancing'&&showAvailableBalance
-       ?['availableBalance','Saldo aus erfassten Werten',hint,balance]
+       ?['availableBalance',label,hint,balance]
        :[key,label,hint,report.totals]);
      const hasPartial=tiles.some(([key,,,source])=>portfolioCoverage(source,key));
      const hasUnknown=tiles.some(([key,,,source])=>source?.[key]==null);

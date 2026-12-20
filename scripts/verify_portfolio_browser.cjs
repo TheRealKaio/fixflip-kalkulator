@@ -219,7 +219,7 @@ async function fixture(browser,options={},settings=null,limited=false){
   await limited.page.locator('#portfolioPeriod').selectOption('month');
   assert.doesNotMatch(await limitedMetrics.innerText(),/Teilbetrag/);
   const balanceTile=limitedMetrics.locator('.metric').nth(4);
-  assert.match(await balanceTile.innerText(),/802,65\s*€\s*Saldo aus erfassten Werten/);
+  assert.match(await balanceTile.innerText(),/802,65\s*€\s*Überschuss nach Finanzierung/);
   await balanceTile.locator('button').tap();
   const balanceHelp=limited.page.locator('dialog.portfolio-info-dialog');
   assert.match(await balanceHelp.innerText(),/Fehlende Beträge sind nicht enthalten/);
