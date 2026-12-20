@@ -460,6 +460,10 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 | Startseite und integrierte Informationskarten | `assets/homepage.html`, `assets/homepage.css` |
 | Direkte Inhaltsrouten und gemeinsame Shell | `scripts/build_settings_pages.py`, `scripts/finalize_shared_layout.py` |
 | Gemeinsame Typografie | `scripts/centralize_layout_typography.py` |
+| Gemeinsame Ergebnisraster | `assets/immocheck-brand-theme.css` (eine wirksame Fassung je Selektor und Medienbedingung) |
+| Gemeinsame Rechner-Aktionsleiste | `scripts/centralize_calculator_actions.py`; keine historischen Breiten-Patches erneut einbinden |
+| Statische Rechnerstile | `scripts/modularize_calculator_styles.py` bündelt benachbarte Blöcke gleicher Zuständigkeit; Reihenfolge, bestehende Komponenten und dynamische Stile bleiben erhalten |
+| Mieterabrechnung | Isolierte Stile in `assets/nebenkostenabrechnung.js`; gemeinsames Aktionsgelb für Weiter, Import und Positionen, eigene Druck-/PDF-Regeln |
 | Verbindlicher Build und vollständige Prüfungen | `.github/actions/build-site/action.yml` |
 | GitHub-Entwicklungsvorschau (`develop`) | `.github/workflows/pages.yml`, `scripts/prepare_github_preview.py` |
 | Aktive STRATO-Veröffentlichung / isolierter Test | `.github/workflows/strato-production.yml`, `.github/workflows/strato-stage.yml` |
@@ -764,7 +768,7 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 - Excel-Abrechnungsimport: Stammdaten vor Übernahme pro Abrechnung prüfen. Objekt, Einheit, Mietverhältnis und Kontakte eindeutig im aktuellen Nutzerbestand abgleichen; abweichende Kennungen in historischen Bearbeitungsdaten, Vorauszahlungs-/Verbrauchsschlüsseln und Archivhistorie konsistent zuordnen. Mehrdeutige Zuordnungen explizit auswählen; fehlende oder widersprüchliche Daten blockieren die Übernahme. Neu exportierte Abrechnungsdateien enthalten einen Stammdaten-Snapshot zur Identitätsprüfung. Keine fremden Daten, keine Überschreibung bestehender abweichender Abrechnungen. PDF-Originale bleiben separate Sicherungsdateien.
 
-- Gastdaten in bestehende Konten übernehmen: Stammdaten, Abrechnungen, Entwurf, Einstellungen und Dateien sind getrennt zu prüfen. Ausgewählte Daten erst nach ausdrücklicher Bestätigung speichern. Einen aktiven Kontoentwurf und ein bereits aktives Logo nicht überschreiben. Eine angebotene lokale Bereinigung muss nach bestätigter Speicherung stattfinden und unbestätigte Originale erhalten.
+- Bei einem bestehenden Konto zeigt die Mieterabrechnung unter der Überschrift keine separaten Aktionen für lokale Gastdaten. Gastbestand und Kontobestand bleiben getrennt. Der reguläre Dateiimport bleibt der einzige Importweg in einen bestehenden Bestand; die einmalige, bestätigte Erstübernahme in ein leeres Konto bleibt möglich.
 
 - Bei Auswahl einer gespeicherten Wohnung in der Abrechnungsmaske werden Wohnfläche, Objektfläche der Einheit und Eigentumsanteil aus genau dieser Einheit übernommen. Bei Wiederherstellung eines Entwurfs werden fehlende Angaben ergänzt, bereits befüllte Abrechnungswerte bleiben erhalten. Die Einzelwerte und bestehenden Verteilungsformeln bleiben getrennt.
 

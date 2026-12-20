@@ -253,7 +253,7 @@
   const guestFileSessionKey='nic-settlement-guest-file-session-v1';
   const guestFilePrefix='nic-settlement-guest-v1-';
   const guestFileExpiry=7*24*60*60*1000;
-  let guestBrowserStorage=null,guestFileScope=null,guestFileLease=null,guestMasterReviewOwner=null;
+  let guestBrowserStorage=null,guestFileScope=null,guestFileLease=null;
   async function selectGuestBrowserStorage(enableSession){
     if(!enableSession)return localStorage;
     if(sessionStorage.getItem(guestFileSessionKey)||Object.keys(guestSettlementValues(sessionStorage)).length)return sessionStorage;
@@ -346,129 +346,14 @@
     }
     return result;
   }
-  function createGuestLinkResolver(source,target,normalize,contactCandidates,reviewed){
-    const sameName=(a,b)=>a&&b&&normalize(a)===normalize(b);
-    const one=(candidates,label)=>{
-      if(candidates.length!==1)throw Error(label+' nicht eindeutig zugeordnet. Bitte zuerst die Gast-Stammdaten prüfen.');
-      return candidates[0];
-    };
-    const contact=(id,role)=>{
-      if(id===undefined||id===null||id==='')return id;
-      const person=source.contacts?.[id];
-      if(!person||person[0]!==role)throw Error('Gastkontakt fehlt oder hat eine abweichende Rolle.');
-      const accepted=reviewed?.contacts.get(String(id));
-      if(accepted!==undefined)return one(Object.keys(target.contacts).filter(key=>key===String(accepted)&&target.contacts[key]?.[0]===role),'Kontakt');
-      if(reviewed)throw Error('Gastkontakt wurde nicht zur Übernahme ausgewählt.');
-      const qualified=contactCandidates(person).map(String);
-      const sameId=!Array.isArray(source.contacts)&&target.contacts[id]?.[0]===role&&JSON.stringify(target.contacts[id])===JSON.stringify(person);
-      if(sameId)return String(id);
-      // A name alone, even when it is the only name in the directory, is not
-      // enough to assign a guest attachment, payment, or consent to a tenant.
-      return one([...new Set(qualified)],'Kontakt');
-    };
-    const object=id=>{
-      const old=one(source.objects.filter(record=>record.id===id),'Gastobjekt');
-      const accepted=reviewed?.objects.get(id);
-      return one(target.objects.filter(record=>accepted?record.id===accepted:
-        sameName(record.fields?.propertyName,old.fields?.propertyName)&&
-        (!old.fields.propertyStreet||sameName(record.fields?.propertyStreet,old.fields.propertyStreet))&&
-        (!old.fields.propertyPostal||sameName(record.fields?.propertyPostal,old.fields.propertyPostal))),'Objekt');
-    };
-    const unit=id=>{
-      const old=one(source.units.filter(record=>record.id===id),'Gasteinheit');
-      const owner=object(old.objectId),accepted=reviewed?.units.get(id);
-      return one(target.units.filter(record=>record.objectId===owner.id&&(accepted?record.id===accepted:sameName(record.name,old.name))),'Einheit');
-    };
-    const lease=id=>{
-      const old=one(source.leases.filter(record=>record.id===id),'Gast-Mietverhältnis');
-      const home=unit(old.unitId),person=contact(old.tenantId,'Mieter/in'),accepted=reviewed?.leases.get(id);
-      return one(target.leases.filter(record=>record.unitId===home.id&&String(record.tenantId)===person&&
-        (accepted?record.id===accepted:record.start===old.start&&(record.end||'')===(old.end||''))),'Mietverhältnis');
-    };
-    return {contact,object,unit,lease,
-      findObject:name=>source.objects.find(record=>sameName(record.fields?.propertyName,name)),
-      findUnit:(ownerId,name)=>source.units.find(record=>record.objectId===ownerId&&sameName(record.name,name))};
-  }
-  function remapGuestSettlementDraft(draft,resolver){
-    const next=structuredClone(draft),fields=next.fields;
-    const sourceObject=fields.objectMatch||resolver.findObject(fields.objectName)?.id;
-    const sourceUnit=fields.billingUnit||resolver.findUnit(sourceObject,fields.reviewUnit)?.id;
-    const object=sourceObject?resolver.object(sourceObject):null;
-    const unit=sourceUnit?resolver.unit(sourceUnit):null;
-    if(unit&&unit.objectId!==object?.id)throw Error('Objekt und Wohnung im Gastentwurf widersprechen sich.');
-    if(fields.objectMatch)fields.objectMatch=object.id;
-    if(fields.billingUnit)fields.billingUnit=unit.id;
-    if(object&&fields.objectName)fields.objectName=object.fields.propertyName;
-    if(unit&&fields.reviewUnit)fields.reviewUnit=unit.name;
-    for(const [key,role] of [['tenantContact','Mieter/in'],['billingUnitTenant','Mieter/in'],['billingLandlord','Vermieter/in'],['billingObjectLandlord','Vermieter/in']]){
-      if(fields[key])fields[key]=resolver.contact(fields[key],role);
-    }
-    const parts=(key,length)=>{
-      let result;try{result=JSON.parse(key);}catch{}
-      if(!Array.isArray(result)||result.length!==length)throw Error('Ungültige Verknüpfung im Gastentwurf.');
-      return result;
-    };
-    const keys=(entries,translate)=>{
-      const result=new Map();
-      for(const [key,value] of Object.entries(entries)){
-       const mapped=translate(key);
-       if(result.has(mapped))throw Error('Doppelte Zuordnung im Gastentwurf.');
-       result.set(mapped,value);
-      }
-      return Object.fromEntries(result);
-    };
-    const mapSegment=key=>{
-      const values=parts(key,4);
-      if(!unit||values[0]!==sourceUnit)throw Error('Wohnungszuordnung für Verbrauchsdaten fehlt.');
-      const lease=values[1]?resolver.lease(values[1]):null;
-      if(lease&&lease.unitId!==unit.id)throw Error('Mietverhältnis passt nicht zur Wohnung.');
-      values[0]=unit.id;values[1]=lease?.id||'';
-      return JSON.stringify(values);
-    };
-    next.payments=keys(next.payments,key=>{
-      const values=parts(key,3);
-      values[0]=resolver.lease(values[0]).id;
-      return JSON.stringify(values);
-    });
-    for(const row of next.rows){
-      const timing=row[3];if(!timing)continue;
-      if(timing.meter)timing.meter=keys(timing.meter,mapSegment);
-      if(timing.externalTarget){
-       const values=JSON.parse(timing.externalTarget);
-       if(Array.isArray(values)&&values.length===4)timing.externalTarget=mapSegment(timing.externalTarget);
-       else {
-        const manual=parts(timing.externalTarget,7);
-        manual[0]=fields.objectName||manual[0];manual[1]=fields.reviewUnit||manual[1];
-        manual[4]=resolver.contact(manual[4],'Mieter/in');
-        timing.externalTarget=JSON.stringify(manual);
-       }
-      }
-    }
-    const context=next.ocrImportAudit?.masterContext;
-    if(context){
-      for(const [key,resolve] of [['object',resolver.object],['approvedObject',resolver.object],['unit',resolver.unit],['approvedUnit',resolver.unit]]){
-       if(context[key]&&context[key]!=='__new__')context[key]=resolve(context[key]).id;
-      }
-      if(context.approval&&(context.approvedObject!==sourceObject||context.approvedUnit!==sourceUnit)){
-       context.approval=''; // Require a fresh confirmation rather than silently approving an updated assignment.
-      }
-    }
-    if(next.taxDraftUnit&&next.taxDraftUnit!=='archive')next.taxDraftUnit=resolver.unit(next.taxDraftUnit).id;
-    if(next.confirmedVacancy)next.confirmedVacancy=''; // Reconfirm vacancy against the current account's timeline.
-    return next;
-  }
   async function offerGuestMigration(){
     const access=window.NICAccess,store=privateSettlementStore;
-    if(!store)return;
+    if(!store?.empty)return;
     const browserStorage=guestBrowserStorage;
     const values=guestSettlementValues(browserStorage);
     const owner=store.owner;
     const scope=guestScope(false);
     if(!Object.keys(values).length&&((browserStorage===sessionStorage&&!scope)||!await guestHasDocuments(scope)))return;
-    if(!store.empty){
-     guestMasterReviewOwner=owner;
-     return;
-    }
     const accepted=window.confirm('Möchtest du deinen Gastentwurf einschließlich vorhandener PDFs, Anlagen und Logos in dein angemeldetes Kundenkonto übernehmen? Ein vorhandener persönlicher Datenbestand wird dabei nicht überschrieben.');
     if(!accepted)return;
     await withGuestFileLock(scope,async()=>{
@@ -601,7 +486,6 @@
       try{await offerGuestMigration();}catch(error){
        settlementNotice('Gastdaten wurden nicht vollständig übernommen: '+error.message+' Die lokalen Originaldaten bleiben erhalten.');
        await store.load();
-       if(window.NICAccess?.user?.id===store.owner&&privateSettlementStore===store)guestMasterReviewOwner=store.owner;
       }
       if(access.settlementContactMigrationReady){
        const draft=store.getItem('nic-settlement-draft-v1');
@@ -636,7 +520,7 @@
   const paddleRuntimeUrl = new URL('ocr-runtime/entry.js', document.currentScript?.src || location.href);
   const previewIcon = '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>';
   const markup = "<main class=\"wrap\"><div class=\"shell\"><nav class=\"tabs\" aria-label=\"Bereiche\"><button type=\"button\" class=\"tab\" data-page=\"kontakte\">Kontakte</button><button type=\"button\" class=\"tab\" data-page=\"objekte\">Objekte</button><button type=\"button\" class=\"tab\" data-page=\"einheiten\">Einheiten</button><button type=\"button\" class=\"tab active\" data-page=\"abrechnung\">Abrechnung erstellen</button><button type=\"button\" class=\"tab\" data-page=\"abrechnungen\">Prüfen + Senden</button></nav>\n<section class=\"page\" id=\"objekte\"><div class=\"page-head\"><div><h2>Objekte</h2><div class=\"subtle\">Objekte werden bei Bedarf aus einer WEG-Abrechnung erkannt oder manuell erfasst.</div></div><div class=\"actions\"><button class=\"btn settlement-highlight\" id=\"addObject\">＋ Objekt hinzufügen</button></div></div><div class=\"grid two object-entry-grid\"><article class=\"card\" id=\"objectOverview\"><h3>Noch keine Objekte vorhanden</h3><p class=\"muted\">Beim Belegeinlesen wird nur das erkannte Objekt übernommen. Die Adresse kannst du vor dem Speichern korrigieren.</p></article><article class=\"card object-detail\" id=\"objectDetailPanel\"><div class=\"split\"><div><h3 id=\"objectDetailTitle\">Objekt erfassen</h3><div class=\"muted\">Objektadresse und Verantwortliche</div></div><button type=\"button\" class=\"contact-edit entry-toggle\" id=\"closeObjectDetail\" aria-expanded=\"false\" aria-controls=\"objectEntryBody\" aria-label=\"Objekterfassung öffnen\">+</button></div><div id=\"objectEntryBody\" hidden><div class=\"form-grid\"><div class=\"field full\"><label for=\"propertyName\">Objektbezeichnung · WEG + Straße</label><input id=\"propertyName\" placeholder=\"Zum Beispiel WEG + Straßenname\"></div><div class=\"field full\"><label for=\"propertyStreet\">Straße und Hausnummer</label><input id=\"propertyStreet\" placeholder=\"Wird aus dem WEG-Beleg übernommen\"></div><div class=\"field\"><label for=\"propertyPostal\">Postleitzahl</label><input id=\"propertyPostal\" placeholder=\"z. B. 20095\"></div><div class=\"field\"><label for=\"propertyCity\">Ort</label><input id=\"propertyCity\" placeholder=\"z. B. Hamburg\"></div><div class=\"field\"><label for=\"propertyArea\">Objektfläche Gesamt (m²)</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"propertyArea\" type=\"number\" inputmode=\"decimal\" min=\"0\" step=\"0.01\"></div></div><div class=\"field\"><label for=\"propertyUnits\">Anzahl Wohneinheiten</label><input id=\"propertyUnits\" type=\"number\" inputmode=\"numeric\" min=\"1\" step=\"1\" placeholder=\"z. B. 6\"></div><div class=\"field\"><label for=\"propertyOwnershipShare\">Eigentumsanteil</label><div class=\"input-with-unit\" data-unit=\"MEA\"><input id=\"propertyOwnershipShare\" type=\"text\"></div></div><div class=\"field\"><label for=\"propertyBuildYear\">Baujahr</label><input id=\"propertyBuildYear\" type=\"number\" min=\"1000\" max=\"9999\" step=\"1\" inputmode=\"numeric\"></div><div class=\"field object-contact-first\"><label for=\"objectLandlord\">Vermieter/in</label><select id=\"objectLandlord\"><option value=\"\">Kontakt auswählen</option></select></div><div class=\"field\"><label for=\"objectManager\">Hausverwaltung</label><select id=\"objectManager\"><option value=\"\">Kontakt auswählen</option></select></div></div><div class=\"foot-actions\"><span id=\"propertySaveStatus\" role=\"status\"></span><button class=\"btn settlement-highlight\" type=\"button\" id=\"saveProperty\">Objekt speichern</button></div></div></article></div></section>\n<section class=\"page\" id=\"einheiten\"><div class=\"page-head\"><div><h2>Einheiten</h2><div class=\"subtle\">Wohnungen werden aus vorhandenen Objektdaten übernommen oder einzeln erfasst.</div></div><div class=\"actions object-header-actions\"><div class=\"object-switcher\"><select id=\"unitObjectSelect\" aria-label=\"Objekt wählen\"><option value=\"\">Objekt wählen</option></select></div><button class=\"btn settlement-highlight\" type=\"button\" id=\"addUnit\">＋ Einheit hinzufügen</button></div></div><div class=\"summary\"><div class=\"metric\"><span>Wohneinheiten</span><strong id=\"unitCount\">0</strong></div><div class=\"metric\"><span>Aktuell vermietet</span><strong id=\"rentedCount\">0</strong></div><div class=\"metric\"><span>Leerstand</span><strong id=\"vacantCount\">0</strong></div><div class=\"metric\"><span>Aktive Mietverhältnisse</span><strong id=\"openLeaseCount\">0</strong></div></div><div class=\"grid two\"><article class=\"card\"><h3>Einheitenübersicht</h3><table class=\"table\"><thead><tr><th>Wohnungsnummer / Einheit</th><th>Etage / Lage</th><th>Fläche</th><th>MEA</th><th>Mieter/in</th><th class=\"record-edit-cell\" aria-label=\"Aktionen\"></th></tr></thead><tbody id=\"unitRows\"><tr><td colspan=\"6\" class=\"muted\">Noch keine Einheiten erfasst. Beim Einlesen wird nur die eindeutig erkannte Wohnung ergänzt.</td></tr></tbody></table></article><article class=\"card\" id=\"unitEntryCard\"><div class=\"entry-heading\"><div><h3>Einheit erfassen</h3><div class=\"muted\">Angaben zur Wohneinheit</div></div><button type=\"button\" class=\"contact-edit entry-toggle\" id=\"unitEntryToggle\" aria-controls=\"unitEntryBody\" aria-expanded=\"false\" aria-label=\"Einheitenerfassung öffnen\">+</button></div><div id=\"unitEntryBody\" hidden><div class=\"form-grid\"><div class=\"field full\"><label for=\"unitName\">Bezeichnung der Wohnungseinheit</label><input id=\"unitName\" placeholder=\"Wohnungsnummer, Einheit oder Vertragsnummer\"></div><div class=\"field full\"><label for=\"unitFloor\">Etage / Lagezusatz · optional</label><input id=\"unitFloor\" type=\"text\" placeholder=\"Nur eintragen, wenn bekannt\"></div><div class=\"field full\"><label for=\"unitArea\">Wohnfläche</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"unitArea\" inputmode=\"decimal\"></div></div><div class=\"field full\"><label for=\"unitObjectArea\">Objektfläche der Einheit (m²)</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"unitObjectArea\" inputmode=\"decimal\"></div></div><div class=\"field full\"><label for=\"unitShare\">Eigentumsanteil</label><div class=\"input-with-unit\" data-unit=\"MEA\"><input id=\"unitShare\"></div></div></div><details class=\"billing-group unit-features\"><summary>Ausstattungsmerkmale</summary><div class=\"form-grid\"><div class=\"field\"><label for=\"unitRooms\">Anzahl Zimmer</label><input id=\"unitRooms\" type=\"number\" min=\"0\" step=\"0.5\" inputmode=\"decimal\"></div><div class=\"field\"><label for=\"unitGardenArea\">Garten-Nutzfläche</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"unitGardenArea\" type=\"number\" min=\"0\" step=\"0.01\" inputmode=\"decimal\"></div></div><div class=\"field full unit-feature-checks\"><label><input id=\"unitBalcony\" type=\"checkbox\"> Balkon</label><label><input id=\"unitCellar\" type=\"checkbox\"> Keller</label><label><input id=\"unitParking\" type=\"checkbox\"> Stellplatz</label></div></div></details><div class=\"foot-actions\"><button class=\"btn settlement-highlight\" type=\"button\" id=\"saveUnit\">Einheit übernehmen</button></div><p id=\"unitSaveStatus\" role=\"status\" hidden></p></div></article></div></section>\n<section class=\"page\" id=\"kontakte\"><div class=\"page-head\"><div><h2>Kontakte</h2><div class=\"subtle\">Zentrale Kontaktverwaltung für Vermieter, Verwalter und Mieter</div></div><div class=\"actions\"><button class=\"btn settlement-highlight\" type=\"button\" id=\"addContact\">＋ Kontakt hinzufügen</button></div></div><div class=\"grid two\"><article class=\"card\">Noch keine Kontakte vorhanden</article><article class=\"card\"><h3>Kontakt bearbeiten</h3><div class=\"form-grid\"><div class=\"field full\"><label>Kontaktrolle</label><select><option value=\"\">Rolle auswählen</option><option>Vermieter/in</option><option>Verwalter/in</option><option>Mieter/in</option></select></div><div class=\"field full\"><label>Vorname</label><input></div><div class=\"field full\"><label>Name</label><input></div><div class=\"field full\"><label>Telefon</label><input></div><div class=\"field full\"><label>E-Mail</label><input></div></div><details class=\"billing-group contact-detail-group\"><summary>Anschrift</summary><div class=\"form-grid\"><div class=\"field full\"><label>Straße und Hausnummer</label><input></div><div class=\"field full\"><label>Postleitzahl</label><input inputmode=\"numeric\"></div><div class=\"field full\"><label>Ort</label><input></div></div></details><details class=\"billing-group contact-detail-group\"><summary>Bankverbindung</summary><div class=\"form-grid\"><div class=\"field full\"><label>Kontoinhaber/in</label><input></div><div class=\"field full\"><label>Kreditinstitut</label><input></div><div class=\"field full\"><label>IBAN</label><input autocomplete=\"off\"></div><div class=\"field full\"><label>BIC</label><input autocomplete=\"off\"></div></div></details></article></div></section>\n<section class=\"page\" id=\"schluessel\"><article class=\"card\"><h3>Noch keine objektbezogenen Zuordnungen</h3><p class=\"muted\">Nach Auswahl eines Objekts ordnest du den vorhandenen globalen Schlüsseln die benötigten Kostenpositionen zu. Die Wohnung liefert ihren jeweiligen Anteil.</p><div class=\"object-switcher\"><select id=\"keyObjectSelect\" aria-label=\"Objekt wählen\"><option value=\"\">Objekt wählen</option></select></div></article></section>\n<section class=\"page\" id=\"einstellungen\"><div class=\"grid two\"><article class=\"card\"><div class=\"split\"><div><h3>1. Verteilerschlüssel</h3><div class=\"muted\">Ein zentraler Katalog, aus dem jedes Objekt die benötigten Schlüssel auswählt.</div></div></div><table class=\"table\"><thead><tr><th>Verteilerschlüssel</th><th>Bezugsgröße</th><th>Einheit</th></tr></thead><tbody><tr><td><span class=\"name\">Wohnfläche</span></td><td>Fläche der Einheit</td><td>m²</td></tr><tr><td><span class=\"name\">Wohneinheit</span></td><td>Gleicher Anteil je Einheit</td><td>Einheit</td></tr><tr><td><span class=\"name\">Eigentumsanteil (MEA)</span></td><td>Miteigentumsanteile</td><td>MEA</td></tr><tr><td><span class=\"name\">Verbrauch</span></td><td>Messwerte der Einheit</td><td>Messgröße</td></tr><tr><td><span class=\"name\">Direktzuordnung</span></td><td>Direktzuordnung</td><td>Euro</td></tr><tr><td><span class=\"name\">Objektfläche gesamt</span></td><td>Objektfläche gesamt</td><td>m²</td></tr><tr><td><span class=\"name\">Objektfläche der Einheit</span></td><td>Objektfläche der Einheit</td><td>m²</td></tr><tr><td><span class=\"name\">Personenanzahl</span></td><td>Anzahl der Bewohner</td><td>Personen</td></tr><tr><td><span class=\"name\">Personentage</span></td><td>Bewohner × Tage</td><td>Personentage</td></tr><tr><td><span class=\"name\">Stellplätze</span></td><td>Anzahl der Stellplätze</td><td>Anzahl</td></tr></tbody></table><p class=\"mini\">Die Zuordnung zu Kostenarten und Objekten bleibt separat.</p></article><article class=\"card\"><h3>Zeitliche Kostenverteilung</h3><p>Bei einem Mieterwechsel innerhalb der Abrechnungsperiode können die Heizungsgrundkosten anhand der Gradtagszahlen (GTZ) zeitlich aufgeteilt werden. Die Tabelle gewichtet die Heizmonate unterschiedlich und umfasst insgesamt 1.000 ‰ pro Jahr.</p><p class=\"muted\">Unter „Verteilerschlüssel-Zuordnung“ legst du den Zeitverteiler je Kostenposition fest. Unter „Mieterabrechnung → Verteilung“ prüfst du den automatisch aus dem Mietzeitraum berechneten Anteil. Bereits mieterbezogene Heizkostenbeträge werden nicht erneut aufgeteilt. Verbrauchskosten werden grundsätzlich anhand der Zwischenablesung zugeordnet; Warmwassergrundkosten zeitanteilig.</p><details><summary>Gradtagszahlentabelle anzeigen</summary><table class=\"table\"><tbody><tr><td>Januar</td><td>170 ‰</td></tr><tr><td>Februar</td><td>150 ‰</td></tr><tr><td>März</td><td>130 ‰</td></tr><tr><td>April</td><td>80 ‰</td></tr><tr><td>Mai</td><td>40 ‰</td></tr><tr><td>Juni–August</td><td>40 ‰</td></tr><tr><td>September</td><td>30 ‰</td></tr><tr><td>Oktober</td><td>80 ‰</td></tr><tr><td>November</td><td>120 ‰</td></tr><tr><td>Dezember</td><td>160 ‰</td></tr></tbody></table></details></article></div></section>\n<section class=\"page active\" id=\"abrechnung\"><div class=\"page-head\"><div><h2>Mieterabrechnung</h2><div class=\"subtle\">Abrechnung aus einem WEG-Beleg einlesen oder manuell erfassen</div></div></div>\n\n<div class=\"wizard-steps\" role=\"tablist\" aria-label=\"Abrechnungsschritte\"><button class=\"wizard-step active\" type=\"button\" data-step=\"0\"><b>1 · Beleg</b><span>Hochladen und erkennen</span></button><button class=\"wizard-step\" type=\"button\" data-step=\"1\"><b>2 · Stammdaten</b><span>Objekt, Wohnung, Kontakte</span></button><button class=\"wizard-step\" type=\"button\" data-step=\"2\"><b>3 · Nebenkosten</b><span>Zuordnen und erfassen</span></button><button class=\"wizard-step\" type=\"button\" data-step=\"3\"><b>4 · Vorauszahlungen</b><span>Zeiträume und Saldo</span></button></div>\n<div class=\"wizard-panel active\" data-panel=\"0\"><div class=\"step-heading\"><h3>1. Beleg erfassen</h3><button class=\"btn settlement-highlight\" data-next>Weiter zu den Angaben →</button></div><p class=\"wizard-intro\">Lese hier deine WEG-Verwalterabrechnung ein oder Importiere Objekt und Mieterdaten. Auch kannst Du hier PDF-Belege für den Nebenkostenversand hinzufügen.</p>\n<div id=\"uploadSelection\" aria-live=\"polite\"></div><div class=\"actions\"><button class=\"btn settlement-highlight\" type=\"button\" id=\"wegUploadButton\"><span class=\"intake-button-label\"><span aria-hidden=\"true\">＋</span><span>Daten importieren</span></span></button><input id=\"wegUploadInput\" type=\"file\" accept=\".pdf,.xlsx,.csv,.zip,image/*\" multiple hidden><button class=\"btn\" type=\"button\" id=\"startManual\"><span class=\"intake-button-label\"><span aria-hidden=\"true\">＋</span><span>Manuell erfassen</span></span></button></div></div>\n<div class=\"wizard-panel\" data-panel=\"1\"><div class=\"step-heading\"><h3>2. Stammdaten prüfen</h3><div class=\"step-heading-actions\"><button class=\"btn back-step\" data-prev>← Zurück</button><button class=\"btn settlement-highlight\" data-next>Weiter zu den Nebenkosten →</button></div></div>\n<div id=\"billingMasterStatus\" role=\"status\" class=\"mini\"></div><details class=\"billing-group\">\n <summary>1. Objekt</summary>\n<div class=\"billing-object-grid\"><div class=\"billing-object-row billing-object-row-2\"><div class=\"field\"><label for=\"objectMatch\">Vorhandenes Objekt übernehmen</label><select id=\"objectMatch\"><option value=\"\">Objekt auswählen</option></select></div><div class=\"field\"><label for=\"billingObjectLandlord\">Vermieter/in</label><select id=\"billingObjectLandlord\"></select></div></div><div class=\"billing-object-row billing-object-row-1\"><div class=\"field\"><label for=\"objectName\">Objektbezeichnung · WEG + Straße</label><input id=\"objectName\" type=\"text\"></div></div><div class=\"billing-object-row billing-object-row-1\"><div class=\"field\"><label for=\"objectStreet\">Straße und Hausnummer</label><input id=\"objectStreet\" type=\"text\"></div></div><div class=\"billing-object-row billing-object-row-2\"><div class=\"field\"><label for=\"objectPostal\">Postleitzahl</label><input id=\"objectPostal\" type=\"text\" inputmode=\"numeric\"></div><div class=\"field\"><label for=\"objectCity\">Ort</label><input id=\"objectCity\" type=\"text\"></div></div><div class=\"billing-object-row billing-object-row-4\"><div class=\"field\"><label for=\"billingObjectArea\">Objektfläche Gesamt (m²)</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"billingObjectArea\" type=\"number\" min=\"0\" step=\"0.01\" inputmode=\"decimal\"></div></div><div class=\"field\"><label for=\"billingObjectUnits\">Anzahl Wohneinheiten</label><input id=\"billingObjectUnits\" type=\"number\" min=\"1\" step=\"1\" inputmode=\"numeric\"></div><div class=\"field\"><label for=\"billingObjectShare\">Eigentumsanteil</label><div class=\"input-with-unit\" data-unit=\"MEA\"><input id=\"billingObjectShare\"></div></div><div class=\"field\"><label for=\"billingBuildYear\">Baujahr</label><input id=\"billingBuildYear\" type=\"number\" min=\"1000\" max=\"9999\" step=\"1\" inputmode=\"numeric\"></div></div><div class=\"billing-object-row billing-object-row-2\"><div class=\"field\"><label for=\"wizardYear\">Abrechnungsjahr</label><input id=\"wizardYear\" type=\"number\" placeholder=\"z. B. 2025\"></div></div><div class=\"billing-object-row billing-object-row-2\"><div class=\"field\"><label for=\"wizardFrom\">Abrechnungsperiode Beginn</label><input id=\"wizardFrom\" type=\"date\"></div><div class=\"field\"><label for=\"wizardTo\">Abrechnungsperiode Ende</label><input id=\"wizardTo\" type=\"date\"></div></div></div>\n</details>\n<details class=\"billing-group\">\n <summary>2. Wohnung</summary>\n <div class=\"form-grid billing-unit-grid\">\n  <div class=\"field\"><label for=\"billingUnit\">Vorhandene Wohnung übernehmen</label><select id=\"billingUnit\"><option value=\"\">Wohnung auswählen</option></select></div>\n  <div class=\"field\"><label for=\"billingUnitTenant\">Mieter/in</label><select id=\"billingUnitTenant\"></select></div>\n  <div class=\"field\"><label for=\"reviewUnit\">Bezeichnung der Wohnungseinheit</label><input id=\"reviewUnit\" type=\"text\"></div>\n  <div class=\"field\"><label for=\"unitLocation\">Etage / Lagezusatz</label><input id=\"unitLocation\" type=\"text\"></div>\n  <div class=\"billing-unit-area-row\"><div class=\"field\"><label for=\"billingUnitArea\">Wohnfläche</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"billingUnitArea\" inputmode=\"decimal\"></div></div><div class=\"field\"><label for=\"billingUnitObjectArea\">Objektfläche der Einheit (m²)</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"billingUnitObjectArea\" inputmode=\"decimal\"></div></div><div class=\"field\"><label for=\"billingUnitShare\">Eigentumsanteil</label><div class=\"input-with-unit\" data-unit=\"MEA\"><input id=\"billingUnitShare\"></div></div></div>\n  \n </div>\n</details>\n<details class=\"billing-group\">\n <summary>3. Mieter</summary>\n <div class=\"form-grid\">\n  <div class=\"field full\"><label for=\"tenantContact\">Mieter/in</label><select id=\"tenantContact\"></select></div>\n </div>\n <div id=\"billingTenantDetails\"></div>\n <div class=\"section-title\">Mietzeitraum für die Abrechnung</div>\n <div class=\"form-grid\">\n  <div class=\"field\"><label for=\"tenantFrom\">Beginn des Mietzeitraums</label><input id=\"tenantFrom\" type=\"date\"></div>\n  <div class=\"field\"><label for=\"tenantTo\">Ende des Mietzeitraums</label><input id=\"tenantTo\" type=\"date\"></div>\n </div>\n</details>\n<details class=\"billing-group\">\n <summary>4. Vermieter</summary>\n <div class=\"form-grid\">\n  <div class=\"field full\"><label for=\"billingLandlord\">Vermieter/in</label><select id=\"billingLandlord\"></select></div>\n </div>\n <div id=\"billingLandlordDetails\"></div>\n</details></div>\n<div class=\"wizard-panel\" data-panel=\"2\"><div class=\"step-heading\"><h3>3. Kostenpositionen prüfen</h3><div class=\"step-heading-actions\"><button class=\"btn back-step\" data-prev>← Zurück</button><button class=\"btn settlement-highlight\" data-next>Weiter zu den Vorauszahlungen →</button></div></div><p class=\"muted\" id=\"positionModeHint\">Beim Upload werden erkannte Positionen und Beträge hier eingetragen. Bei manueller Erfassung bleiben die Betragsfelder leer; Standardpositionen sind bereits vorbereitet.</p><p id=\"positionReviewStatus\" role=\"status\" tabindex=\"-1\"></p><div class=\"position-table-wrap\"><table class=\"table review-table position-table\" id=\"unitReviewTable\"><thead><tr><th>Position</th><th>Verteilerschlüssel</th><th>Gesamtbetrag</th><th>Gesamtverteiler</th><th>Ihr Anteil</th><th>Ihr Betrag</th><th class=\"position-action-cell\" aria-label=\"Aktion\"></th></tr></thead><tbody id=\"positionTemplateBody\"></tbody></table></div></div>\n<div class=\"wizard-panel\" data-panel=\"3\"><div class=\"step-heading\"><h3>4. Vorauszahlungen und Saldo</h3><div class=\"step-heading-actions\"><button class=\"btn back-step\" data-prev>← Zurück</button><button class=\"btn settlement-highlight\" id=\"showPreview\">Weiter zu Prüfen + Senden →</button></div></div><p class=\"wizard-intro\">Prüfe bei einem Mieterwechsel oder einem unterjährigen Mietzeitraum, welcher Anteil der Wohnungskosten auf den ausgewählten Mieter entfällt. Die Abrechnung umfasst folgende Miet- und Leerstandszeiträume. Die Prüfvorschau zeigt die Anteile je Zeitraum und markiert offene Betragsgrundlagen.</p><div class=\"distribution-inner\" style=\"margin-top:14px\"><div id=\"timeDistribution\"></div></div><div class=\"wizard-nav\"></div></div>\n</section>\n<section class=\"page\" id=\"abrechnungen\"></section>\n</div></main>\n<div class=\"preview-overlay\" id=\"printPreview\" role=\"region\" aria-label=\"A4-Abrechnungsvorschau\">\n  <div class=\"preview-toolbar\"><span>Abrechnungsvorschau · A4 Hochformat</span><div><button class=\"btn\" id=\"closePreview\">Schließen</button><button class=\"btn primary\" id=\"printPreviewButton\">Drucken / PDF</button></div></div>\n  <div class=\"preview-modes\"><button class=\"btn active\" data-preview-mode=\"tenant\">Mietervorschau · ausgewählte Wohnung</button></div>\n  <section class=\"a4-page tenant-doc\"><div class=\"a4-head\"><div><h2>Betriebskostenabrechnung</h2><p><b>Mietervorschau · ausgewählte Wohnung</b></p><p>Objekt und Anschrift werden aus den bestätigten Angaben übernommen.</p></div><div class=\"a4-meta\">Abrechnungszeitraum<br><b>Zeitraum aus den bestätigten Angaben</b></div></div><div class=\"tenant-content\"></div><div class=\"a4-note\">Diese Mietervorschau enthält ausschließlich als umlagefähig gekennzeichnete Positionen. Vorauszahlungen und das daraus entstehende Guthaben oder die Nachzahlung werden in der fertigen Mieterabrechnung zusätzlich berücksichtigt.</div><footer class=\"a4-footer\"><p><b>Vermieter/in</b> · [Name] · [Anschrift]<br>[Telefon] · [E-Mail]</p></footer></section>\n</div>";
-  const styles = "\n:host{--nic-font:system-ui,-apple-system,\"Segoe UI\",sans-serif;--nic-h1-size:45px;--nic-h2-size:22px;--nic-brand-radius:22px;--nic-background:#F5F7FB;--nic-outer-background:#F6F1E9;--nic-ink:#172033;--nic-green:#075C55;--nic-teal:#16867A;--nic-mint:#DDECE8;--nic-border:#E2E9E5;--nic-button:#0F172A;--nic-muted:#687385;--nic-red:#B42318;--nic-red-bg:#FEECEB;--nic-yellow:#FDE68A;--nic-card:#fff;--nic-shadow:0 10px 30px rgba(23,32,51,.07)}\n*{box-sizing:border-box}:host{display:block;min-width:0;color:var(--nic-ink);font:400 var(--nic-body-font-size,16px)/1.5 var(--nic-font)}button,input,select{font:inherit;color:inherit}button{cursor:pointer}.brandbar{background:#fff;border-bottom:1px solid #e9e1d6}.brand-inner{max-width:1240px;margin:auto;padding:14px 28px;min-height:86px;display:grid;grid-template-columns:250px 1fr auto;gap:22px;align-items:center}.brand{display:flex;align-items:center;gap:10px;color:var(--nic-green);font-weight:800;letter-spacing:-.04em;font-size:20px;white-space:nowrap}.brand-mark{width:34px;height:34px;border:3px solid var(--nic-green);border-radius:10px 10px 10px 2px;display:grid;place-items:center;font-size:17px}.brand-desc{border-left:1px solid #cbd2cf;padding-left:18px;font-size:13px;line-height:1.45;color:#52605e}.topnav{display:flex;align-items:center;gap:24px;font-size:14px;white-space:nowrap}.topnav a{color:var(--nic-ink);text-decoration:none}.topnav .portal{border-radius:14px;background:var(--nic-green);color:white;padding:9px 15px;font-weight:700}.hero{background:linear-gradient(95deg,#f6f1e9 0%,#f2eee8 53%,#e4ece6 100%);border-bottom:1px solid rgba(7,92,85,.08)}.hero-inner{max-width:1184px;margin:auto;padding:30px 28px 27px}.eyebrow{color:var(--nic-green);font-size:var(--nic-subtext-font-size,14px);font-weight:700;letter-spacing:.06em;text-transform:uppercase}.hero h1{font-size:var(--nic-h1-size);line-height:1.1;letter-spacing:-.035em;margin:5px 0 8px;color:var(--nic-green)}.hero p{margin:0;color:#354543;max-width:820px}.wrap{width:100%;max-width:none;margin:0;padding:0}.shell{background:var(--nic-card);border:1px solid var(--nic-border);border-radius:var(--nic-brand-radius);box-shadow:var(--nic-shadow);overflow:visible}.tabs{display:flex;gap:4px;padding:14px 20px 0;border-radius:21px 21px 0 0;border-bottom:1px solid var(--nic-border);background:#fff}.tab{border:0;background:transparent;padding:11px 18px 13px;color:#596674;border-bottom:3px solid transparent;font-weight:650}.tab.active{color:var(--nic-green);border-color:var(--nic-green)}.page{display:none;padding:24px}.page.active{display:block}.page-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:20px}.object-switcher{display:flex;align-items:center;gap:10px;margin-top:12px}.object-switcher label{font-size:var(--nic-subtext-font-size,14px);font-weight:650;color:#596674}.object-switcher select{min-width:310px;border:1px solid #d8dfdc;border-radius:10px;background:#fff;padding:9px 12px;min-height:42px}.page-head h2{margin:0 0 3px;color:var(--nic-ink);font-size:var(--nic-h2-size);line-height:1.25}.subtle{color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px)}.actions{display:flex;gap:10px;flex-wrap:wrap}.btn{border:1px solid var(--nic-border);background:#fff;border-radius:var(--nic-bottom-button-radius,12px);padding:9px 14px;font-weight:650;font-size:var(--nic-subtext-font-size,14px)}.btn.primary{border-color:var(--nic-green);background:var(--nic-green);color:#fff}.btn.soft{color:var(--nic-green);background:#f2f8f6}#abrechnung>.page-head .actions{flex-wrap:nowrap;gap:8px}#abrechnung>.page-head .actions>.btn{flex:0 1 204px;width:204px;min-width:190px;padding:8px;font-size:13px;white-space:nowrap;text-align:center}#abrechnung [data-panel=\"0\"] .actions{flex-wrap:nowrap}#abrechnung [data-panel=\"0\"] .actions>.btn{flex:0 0 240px;width:240px;min-width:240px;white-space:nowrap;text-align:center}#abrechnung .wizard-step{white-space:nowrap}.grid{display:grid;gap:18px}.grid.two{grid-template-columns:1.15fr .85fr}.grid.equal{grid-template-columns:1fr 1fr}.card{background:#fff;border:1px solid var(--nic-border);border-radius:16px;padding:18px}.card h3{margin:0 0 14px;font-size:18px;line-height:1.25}.card h4{margin:0 0 10px;font-size:15px}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px 16px}.field label{display:block;font-size:var(--nic-subtext-font-size,14px);color:#596674;margin-bottom:5px}.field input,.field select{width:100%;border:1px solid #d8dfdc;border-radius:10px;background:#fff;padding:10px 12px;min-height:42px}.field .hint{display:block;margin-top:4px;color:var(--nic-muted);font-size:var(--nic-hint-font-size,12px)}.full{grid-column:1/-1}.toolbar{display:flex;gap:12px;align-items:center;margin-bottom:16px}.search{flex:1;max-width:400px;border:1px solid #d8dfdc;background:#f7f8f9;border-radius:11px;padding:10px 13px}.table{width:100%;border-collapse:collapse;font-size:var(--nic-subtext-font-size,14px)}.table th{text-align:left;color:#687385;font-size:12px;font-weight:700;border-bottom:1px solid var(--nic-border);padding:10px 9px}.table td{padding:12px 9px;border-bottom:1px solid #edf0ef;vertical-align:middle}.table tr:last-child td{border-bottom:0}.name{font-weight:680;color:var(--nic-ink)}.muted{color:var(--nic-muted)}.badge{display:inline-flex;align-items:center;border-radius:999px;padding:4px 10px;background:var(--nic-mint);color:var(--nic-green);font-size:12px;font-weight:750;white-space:nowrap}.badge.warn{background:#fff4d7;color:#7b5700}.badge.red{background:var(--nic-red-bg);color:var(--nic-red)}.section-title{display:flex;align-items:center;gap:9px;color:var(--nic-green);font-weight:750;margin:18px 0 10px}.section-title:first-child{margin-top:0}.icon{width:25px;height:25px;border-radius:8px;background:var(--nic-mint);display:inline-grid;place-items:center;color:var(--nic-green);font-size:14px}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}.metric{border:1px solid var(--nic-border);border-radius:13px;background:#fbfcfc;padding:12px 14px}.metric span{display:block;color:var(--nic-muted);font-size:12px}.metric strong{font-size:17px}.meter-list{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.meter{border:1px solid var(--nic-border);border-radius:12px;padding:12px}.meter b{display:block;font-size:14px}.meter small{color:var(--nic-muted)}.callout{padding:12px 14px;background:#f1f8f6;border-left:3px solid var(--nic-green);border-radius:8px;color:#40514e;font-size:var(--nic-subtext-font-size,14px)}.split{display:flex;align-items:center;justify-content:space-between;gap:12px}.mini{font-size:12px;color:var(--nic-muted)}.footer{max-width:1184px;margin:16px auto 30px;padding:14px 28px;color:#64716e;font-size:12px;display:flex;justify-content:space-between}.badge-count{margin-left:6px;background:#e9eef1;color:#41515a;border-radius:999px;padding:2px 8px;font-size:12px}.screen-note{font-size:11px;color:#74817f;margin-top:12px}.keyline{display:grid;grid-template-columns:minmax(150px,1.1fr) minmax(190px,1.15fr) minmax(200px,1.2fr) minmax(100px,.75fr) 72px;gap:10px;align-items:center;padding:12px 10px;border-bottom:1px solid #edf0ef;font-size:var(--nic-subtext-font-size,14px)}.keyline>*{min-width:0;text-align:left;justify-self:stretch}.keyline.head{color:#687385;font-size:12px;font-weight:700}.keyline.head>*{text-align:left}.keyline select{text-align:left;text-align-last:left}.keyline:last-child{border-bottom:0}.grid.two>.card{min-width:0}.rent-history{width:100%;max-width:100%;min-width:0}.rent-history .keyline{grid-template-columns:minmax(0,1.55fr) minmax(0,.9fr) repeat(3,minmax(0,.85fr));gap:4px;min-width:0;padding:8px 3px;font-size:10px}.rent-history .keyline>*{white-space:normal;overflow-wrap:anywhere;line-height:1.3}.rent-history .keyline.head{display:grid}.control{color:var(--nic-green);font-weight:700}.bank{font-family:ui-monospace,monospace;font-size:12px}.right{text-align:right}.smallcaps{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#71807d}.foot-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:16px}\n.open-object{border:0;background:transparent;padding:0;font:inherit}.open-object:hover{text-decoration:underline}.object-detail{scroll-margin-top:20px}.review-toolbar{display:grid;grid-template-columns:1fr 1fr 150px;gap:14px;align-items:end;margin:12px 0}.review-period{border:1px solid var(--nic-border);border-radius:10px;padding:8px 12px;min-height:42px}.review-period span,.review-period strong{display:block}.review-period strong{font-size:15px}.review-table-wrap{width:100%;max-height:520px;overflow:auto}.position-table-wrap{width:100%;max-height:520px;overflow:auto;overscroll-behavior:contain}.position-table{width:100%;border-collapse:separate;border-spacing:0}.position-table thead th{position:sticky;top:0;background:#fff;z-index:5;box-shadow:0 1px 0 var(--nic-border)}.position-table .group-row td{background:#f1f8f6;color:var(--nic-green);font-weight:750}.position-table .subtotal-row td{background:var(--nic-settlement-surface);font-weight:700}.position-table .add-row td{padding:5px 9px}.position-table .review-input{min-width:0}.review-table{min-width:900px;table-layout:fixed}.review-table th:nth-child(1){width:16%}.review-table th:nth-child(2){width:17%}.review-table th:nth-child(3){width:19%}.review-table th:nth-child(4){width:16%}.review-table th:nth-child(5){width:13%}.review-table th:nth-child(6){width:13%}.review-table th:nth-child(7){width:6%}.position-action-cell{text-align:center!important;padding-left:2px!important;padding-right:2px!important}.remove-position{width:25px;height:25px;padding:0;border:1px solid #d8dfdc;border-radius:50%;background:#fff;color:#687385;font-size:18px;line-height:1}.remove-position:hover{border-color:#b42318;background:#feeceb;color:#b42318}.review-input{width:100%;min-width:0;min-height:38px;border:1px solid #d8dfdc;border-radius:8px;padding:7px 8px;background:#fff;font-size:13px}.wizard-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:4px 0 12px}.wizard-step{border:1px solid var(--nic-border);background:#fff;border-radius:14px;padding:11px 12px;text-align:left;color:var(--nic-ink)}.wizard-step b,.wizard-step span{display:block}.wizard-step span{font-size:12px;color:var(--nic-muted);margin-top:3px}.wizard-step.active,.wizard-step:focus-visible{border-color:#a9c5e5;background:var(--nic-settlement-surface);color:var(--nic-ink)}@media(hover:hover){.wizard-step:enabled:hover{border-color:#a9c5e5;background:var(--nic-settlement-surface);color:var(--nic-ink);filter:none}}.wizard-panel{display:none;height:420px;border:1px solid var(--nic-border);border-radius:16px;padding:18px;margin-bottom:18px;background:#fff}.wizard-panel.active{display:flex;flex-direction:column}#abrechnung .wizard-panel[data-panel=\"1\"]{height:auto;min-height:420px}#abrechnung .wizard-panel[data-panel=\"1\"] .form-grid{gap:8px 12px}#abrechnung .wizard-panel[data-panel=\"1\"] .field label{margin-bottom:3px}#abrechnung .wizard-panel[data-panel=\"1\"] .field input,#abrechnung .wizard-panel[data-panel=\"1\"] .field select{min-height:36px;padding:7px 9px}#abrechnung .wizard-panel[data-panel=\"2\"]{height:auto;min-height:420px}#abrechnung .wizard-panel[data-panel=\"2\"] .position-table-wrap{flex:none;min-height:0;max-height:520px;overflow:auto;overscroll-behavior:contain}.wizard-panel h3{margin:0;font-size:18px}.wizard-panel .step-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}.step-heading-actions{display:flex;align-items:center;gap:14px;flex:0 0 auto}.step-heading-actions .back-step{font-size:13px;padding:7px 11px;min-height:36px;white-space:nowrap}.wizard-panel .step-heading h3{flex:1;min-width:0}.wizard-panel .step-heading button[data-next],.wizard-panel .step-heading #showPreview{width:220px;min-width:220px;flex:0 0 220px;white-space:nowrap;text-align:center;background:#f6c944;border-color:#e1b52b;color:#302600}.wizard-panel .step-heading button[data-next]:hover,.wizard-panel .step-heading #showPreview:hover{background:#edbd2f}.wizard-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto;padding-top:18px}.wizard-nav .mini{flex:1}@media(max-width:850px){#abrechnung .wizard-panel[data-panel=\"1\"] .form-grid{grid-template-columns:1fr}.wizard-panel{height:520px}.review-toolbar{grid-template-columns:1fr}.review-table{min-width:860px}.wizard-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.wizard-nav{flex-wrap:wrap}.wizard-nav .mini{flex-basis:100%;order:3}}\n.preview-overlay{display:none;position:fixed;inset:0;z-index:50;background:rgba(18,28,39,.72);overflow:auto;padding:24px}.preview-overlay.open{display:block}.preview-toolbar{max-width:210mm;margin:0 auto 14px;display:flex;justify-content:space-between;align-items:center;color:#fff}.preview-toolbar .btn{margin-left:8px;color:#172033}.preview-toolbar .btn.primary{color:#fff}.preview-modes{display:flex;gap:8px;margin:0 auto 14px;max-width:210mm}.preview-modes .btn.active{background:#dceeea;border-color:#8bbeb5;color:#075c55}.preview-overlay.landlord-mode .tenant-doc{display:none}.preview-overlay.tenant-mode .landlord-doc{display:none}.tenant-doc{display:none}.preview-overlay.tenant-mode .tenant-doc{display:block}.a4-page{position:relative;width:210mm;min-height:297mm;margin:0 auto 18px;padding:12mm 10mm;background:white;box-shadow:0 12px 44px rgba(0,0,0,.24);color:#172033;font:10px/1.35 Arial,sans-serif}.a4-head{display:flex;justify-content:space-between;gap:12px;border-bottom:2px solid #075c55;padding-bottom:8px;margin-bottom:9px}.a4-head h2{font-size:19px;margin:0 0 4px;color:#075c55}.a4-head p{margin:2px 0}.a4-meta{text-align:right;font-size:9px}.a4-section{margin:8px 0 3px;padding:4px 6px;background:#e9efed;color:#172033;font-weight:bold}.a4-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:8px;line-height:1.2}.a4-table th{background:#f2f4f4;text-align:left;font-size:7px;padding:4px 3px;border:1px solid #cfd6d3}.a4-table td{padding:3px;border-bottom:1px solid #e3e7e5;vertical-align:top;overflow-wrap:anywhere}.a4-table .num{text-align:right;white-space:nowrap}.a4-table .total td{font-weight:bold;border-top:1px solid #89938f;background:#f8f9f9}.a4-summary{margin-top:9px;border-top:2px solid #075c55;padding-top:6px;display:flex;justify-content:space-between;font-size:10px;font-weight:bold}.a4-note{font-size:8px;color:#596674;margin-top:8px}.a4-footer{position:absolute;left:10mm;right:10mm;bottom:12mm;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding-top:6px;border-top:1px solid #ccd5d2;font-size:8px;line-height:1.35;color:#596674}.a4-footer p{margin:0}.a4-page{padding-bottom:24mm}@media(max-width:850px){.preview-overlay{padding:10px}.a4-page{width:100%;min-height:0;padding:18px 18px 92px;overflow-x:auto}.a4-footer{left:18px;right:18px;bottom:16px;grid-template-columns:minmax(0,1fr);gap:4px}.preview-toolbar{padding:0 4px}}@media print{.preview-overlay{display:block!important;position:static;padding:0;background:white;overflow:visible}.preview-toolbar,.preview-modes,:host-context(body.settlement-printing) .wrap{display:none!important}.preview-overlay.landlord-mode .tenant-doc{display:none!important}.preview-overlay.tenant-mode .landlord-doc{display:none!important}.preview-overlay.tenant-mode .tenant-doc{display:block!important}.preview-overlay.landlord-mode .landlord-doc:nth-of-type(2){page-break-after:auto}.preview-overlay.tenant-mode .tenant-doc{page-break-after:auto}.a4-page{width:210mm;height:297mm;min-height:297mm;margin:0;box-shadow:none;page-break-after:always;overflow:hidden;padding:12mm 10mm}.a4-footer{left:10mm;right:10mm;bottom:12mm}.a4-page:last-child{page-break-after:auto}}\n@media(max-width:850px){.brand-inner{grid-template-columns:1fr auto}.brand-desc,.topnav a:not(.portal){display:none}.topnav{gap:8px}.hero h1{font-size:34px}.wrap{padding:0}.hero-inner{padding:22px 16px}.grid.two,.grid.equal{grid-template-columns:1fr}.summary{grid-template-columns:repeat(2,1fr)}.page{padding:16px}.keyline{grid-template-columns:1fr 1fr}.keyline.head{display:none}.footer{padding:12px 16px}}\n\n\n#unitReviewTable [aria-invalid=\"true\"]{border:2px solid #b42318;outline-offset:2px}\n#unitReviewTable .confirm-review-field{display:block;font-size:.75rem;margin-top:.25rem;padding:.2rem .35rem}\n\n.shell { border:0; border-radius:0; box-shadow:none; }\n.preview-overlay { z-index:10000; }\n@media print { .preview-overlay:not(.open) { display:none!important; } }\n\n@media screen {\n .tabs { flex-wrap:wrap; }\n}\n@container (max-width: 900px) {\n .tabs { padding-inline: 10px; }\n .page-head, .wizard-panel .step-heading { flex-direction:column; align-items:stretch; gap:10px; }\n .wizard-panel { height:auto; min-height:0; }\n #abrechnung .wizard-panel[data-panel=\"1\"], #abrechnung .wizard-panel[data-panel=\"2\"] { min-height:0; }\n #abrechnung > .page-head .actions, #abrechnung [data-panel=\"0\"] .actions, .step-heading-actions { flex-wrap:wrap; gap:8px; }\n #abrechnung > .page-head .actions > .btn, #abrechnung [data-panel=\"0\"] .actions > .btn,\n .wizard-panel .step-heading button[data-next], .wizard-panel .step-heading #showPreview {\n  flex:0 1 auto; min-width:0; width:auto; max-width:100%; white-space:normal;\n }\n}\n\n@media screen {\n :host { container-type:inline-size; }\n .object-switcher select { min-width:0; max-width:100%; }\n #abrechnung .wizard-steps { grid-template-columns:repeat(auto-fit,minmax(min(100%, 112px),1fr)); }\n #abrechnung .wizard-step { min-width:0; white-space:normal; overflow-wrap:anywhere; }\n}\n\n.btn.settlement-highlight {\n background: var(--nic-highlight-bg, #FDE68A);\n border-color: var(--nic-highlight-bg, #FDE68A);\n color: var(--nic-highlight-text, #172033);\n}\n.foot-actions { align-items:center; flex-wrap:wrap; }\n";
+  const styles = "\n:host{--nic-font:system-ui,-apple-system,\"Segoe UI\",sans-serif;--nic-h1-size:45px;--nic-h2-size:22px;--nic-brand-radius:22px;--nic-background:#F5F7FB;--nic-outer-background:#F6F1E9;--nic-ink:#172033;--nic-green:#075C55;--nic-teal:#16867A;--nic-mint:#DDECE8;--nic-border:#E2E9E5;--nic-button:#0F172A;--nic-muted:#687385;--nic-red:#B42318;--nic-red-bg:#FEECEB;--nic-yellow:#FDE68A;--nic-card:#fff;--nic-shadow:0 10px 30px rgba(23,32,51,.07)}\n*{box-sizing:border-box}:host{display:block;min-width:0;color:var(--nic-ink);font:400 var(--nic-body-font-size,16px)/1.5 var(--nic-font)}button,input,select{font:inherit;color:inherit}button{cursor:pointer}.brandbar{background:#fff;border-bottom:1px solid #e9e1d6}.brand-inner{max-width:1240px;margin:auto;padding:14px 28px;min-height:86px;display:grid;grid-template-columns:250px 1fr auto;gap:22px;align-items:center}.brand{display:flex;align-items:center;gap:10px;color:var(--nic-green);font-weight:800;letter-spacing:-.04em;font-size:20px;white-space:nowrap}.brand-mark{width:34px;height:34px;border:3px solid var(--nic-green);border-radius:10px 10px 10px 2px;display:grid;place-items:center;font-size:17px}.brand-desc{border-left:1px solid #cbd2cf;padding-left:18px;font-size:13px;line-height:1.45;color:#52605e}.topnav{display:flex;align-items:center;gap:24px;font-size:14px;white-space:nowrap}.topnav a{color:var(--nic-ink);text-decoration:none}.topnav .portal{border-radius:14px;background:var(--nic-green);color:white;padding:9px 15px;font-weight:700}.hero{background:linear-gradient(95deg,#f6f1e9 0%,#f2eee8 53%,#e4ece6 100%);border-bottom:1px solid rgba(7,92,85,.08)}.hero-inner{max-width:1184px;margin:auto;padding:30px 28px 27px}.eyebrow{color:var(--nic-green);font-size:var(--nic-subtext-font-size,14px);font-weight:700;letter-spacing:.06em;text-transform:uppercase}.hero h1{font-size:var(--nic-h1-size);line-height:1.1;letter-spacing:-.035em;margin:5px 0 8px;color:var(--nic-green)}.hero p{margin:0;color:#354543;max-width:820px}.wrap{width:100%;max-width:none;margin:0;padding:0}.shell{background:var(--nic-card);border:1px solid var(--nic-border);border-radius:var(--nic-brand-radius);box-shadow:var(--nic-shadow);overflow:visible}.tabs{display:flex;gap:4px;padding:14px 20px 0;border-radius:21px 21px 0 0;border-bottom:1px solid var(--nic-border);background:#fff}.tab{border:0;background:transparent;padding:11px 18px 13px;color:#596674;border-bottom:3px solid transparent;font-weight:650}.tab.active{color:var(--nic-green);border-color:var(--nic-green)}.page{display:none;padding:24px}.page.active{display:block}.page-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:20px}.object-switcher{display:flex;align-items:center;gap:10px;margin-top:12px}.object-switcher label{font-size:var(--nic-subtext-font-size,14px);font-weight:650;color:#596674}.object-switcher select{min-width:310px;border:1px solid #d8dfdc;border-radius:10px;background:#fff;padding:9px 12px;min-height:42px}.page-head h2{margin:0 0 3px;color:var(--nic-ink);font-size:var(--nic-h2-size);line-height:1.25}.subtle{color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px)}.actions{display:flex;gap:10px;flex-wrap:wrap}.btn{border:1px solid var(--nic-border);background:#fff;border-radius:var(--nic-bottom-button-radius,12px);padding:9px 14px;font-weight:650;font-size:var(--nic-subtext-font-size,14px)}.btn.primary{border-color:var(--nic-green);background:var(--nic-green);color:#fff}.btn.soft{color:var(--nic-green);background:#f2f8f6}#abrechnung>.page-head .actions{flex-wrap:nowrap;gap:8px}#abrechnung>.page-head .actions>.btn{flex:0 1 204px;width:204px;min-width:190px;padding:8px;font-size:13px;white-space:nowrap;text-align:center}#abrechnung [data-panel=\"0\"] .actions{flex-wrap:nowrap}#abrechnung [data-panel=\"0\"] .actions>.btn{flex:0 0 240px;width:240px;min-width:240px;white-space:nowrap;text-align:center}#abrechnung .wizard-step{white-space:nowrap}.grid{display:grid;gap:18px}.grid.two{grid-template-columns:1.15fr .85fr}.grid.equal{grid-template-columns:1fr 1fr}.card{background:#fff;border:1px solid var(--nic-border);border-radius:16px;padding:18px}.card h3{margin:0 0 14px;font-size:18px;line-height:1.25}.card h4{margin:0 0 10px;font-size:15px}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px 16px}.field label{display:block;font-size:var(--nic-subtext-font-size,14px);color:#596674;margin-bottom:5px}.field input,.field select{width:100%;border:1px solid #d8dfdc;border-radius:10px;background:#fff;padding:10px 12px;min-height:42px}.field .hint{display:block;margin-top:4px;color:var(--nic-muted);font-size:var(--nic-hint-font-size,12px)}.full{grid-column:1/-1}.toolbar{display:flex;gap:12px;align-items:center;margin-bottom:16px}.search{flex:1;max-width:400px;border:1px solid #d8dfdc;background:#f7f8f9;border-radius:11px;padding:10px 13px}.table{width:100%;border-collapse:collapse;font-size:var(--nic-subtext-font-size,14px)}.table th{text-align:left;color:#687385;font-size:12px;font-weight:700;border-bottom:1px solid var(--nic-border);padding:10px 9px}.table td{padding:12px 9px;border-bottom:1px solid #edf0ef;vertical-align:middle}.table tr:last-child td{border-bottom:0}.name{font-weight:680;color:var(--nic-ink)}.muted{color:var(--nic-muted)}.badge{display:inline-flex;align-items:center;border-radius:999px;padding:4px 10px;background:var(--nic-mint);color:var(--nic-green);font-size:12px;font-weight:750;white-space:nowrap}.badge.warn{background:#fff4d7;color:#7b5700}.badge.red{background:var(--nic-red-bg);color:var(--nic-red)}.section-title{display:flex;align-items:center;gap:9px;color:var(--nic-green);font-weight:750;margin:18px 0 10px}.section-title:first-child{margin-top:0}.icon{width:25px;height:25px;border-radius:8px;background:var(--nic-mint);display:inline-grid;place-items:center;color:var(--nic-green);font-size:14px}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}.metric{border:1px solid var(--nic-border);border-radius:13px;background:#fbfcfc;padding:12px 14px}.metric span{display:block;color:var(--nic-muted);font-size:12px}.metric strong{font-size:17px}.meter-list{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.meter{border:1px solid var(--nic-border);border-radius:12px;padding:12px}.meter b{display:block;font-size:14px}.meter small{color:var(--nic-muted)}.callout{padding:12px 14px;background:#f1f8f6;border-left:3px solid var(--nic-green);border-radius:8px;color:#40514e;font-size:var(--nic-subtext-font-size,14px)}.split{display:flex;align-items:center;justify-content:space-between;gap:12px}.mini{font-size:12px;color:var(--nic-muted)}.footer{max-width:1184px;margin:16px auto 30px;padding:14px 28px;color:#64716e;font-size:12px;display:flex;justify-content:space-between}.badge-count{margin-left:6px;background:#e9eef1;color:#41515a;border-radius:999px;padding:2px 8px;font-size:12px}.screen-note{font-size:11px;color:#74817f;margin-top:12px}.keyline{display:grid;grid-template-columns:minmax(150px,1.1fr) minmax(190px,1.15fr) minmax(200px,1.2fr) minmax(100px,.75fr) 72px;gap:10px;align-items:center;padding:12px 10px;border-bottom:1px solid #edf0ef;font-size:var(--nic-subtext-font-size,14px)}.keyline>*{min-width:0;text-align:left;justify-self:stretch}.keyline.head{color:#687385;font-size:12px;font-weight:700}.keyline.head>*{text-align:left}.keyline select{text-align:left;text-align-last:left}.keyline:last-child{border-bottom:0}.grid.two>.card{min-width:0}.rent-history{width:100%;max-width:100%;min-width:0}.rent-history .keyline{grid-template-columns:minmax(0,1.55fr) minmax(0,.9fr) repeat(3,minmax(0,.85fr));gap:4px;min-width:0;padding:8px 3px;font-size:10px}.rent-history .keyline>*{white-space:normal;overflow-wrap:anywhere;line-height:1.3}.rent-history .keyline.head{display:grid}.control{color:var(--nic-green);font-weight:700}.bank{font-family:ui-monospace,monospace;font-size:12px}.right{text-align:right}.smallcaps{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#71807d}.foot-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:16px}\n.open-object{border:0;background:transparent;padding:0;font:inherit}.open-object:hover{text-decoration:underline}.object-detail{scroll-margin-top:20px}.review-toolbar{display:grid;grid-template-columns:1fr 1fr 150px;gap:14px;align-items:end;margin:12px 0}.review-period{border:1px solid var(--nic-border);border-radius:10px;padding:8px 12px;min-height:42px}.review-period span,.review-period strong{display:block}.review-period strong{font-size:15px}.review-table-wrap{width:100%;max-height:520px;overflow:auto}.position-table-wrap{width:100%;max-height:520px;overflow:auto;overscroll-behavior:contain}.position-table{width:100%;border-collapse:separate;border-spacing:0}.position-table thead th{position:sticky;top:0;background:#fff;z-index:5;box-shadow:0 1px 0 var(--nic-border)}.position-table .group-row td{background:#f1f8f6;color:var(--nic-green);font-weight:750}.position-table .subtotal-row td{background:var(--nic-settlement-surface);font-weight:700}.position-table .add-row td{padding:5px 9px}.position-table .review-input{min-width:0}.review-table{min-width:900px;table-layout:fixed}.review-table th:nth-child(1){width:16%}.review-table th:nth-child(2){width:17%}.review-table th:nth-child(3){width:19%}.review-table th:nth-child(4){width:16%}.review-table th:nth-child(5){width:13%}.review-table th:nth-child(6){width:13%}.review-table th:nth-child(7){width:6%}.position-action-cell{text-align:center!important;padding-left:2px!important;padding-right:2px!important}.remove-position{width:25px;height:25px;padding:0;border:1px solid #d8dfdc;border-radius:50%;background:#fff;color:#687385;font-size:18px;line-height:1}.remove-position:hover{border-color:#b42318;background:#feeceb;color:#b42318}.review-input{width:100%;min-width:0;min-height:38px;border:1px solid #d8dfdc;border-radius:8px;padding:7px 8px;background:#fff;font-size:13px}.wizard-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:4px 0 12px}.wizard-step{border:1px solid var(--nic-border);background:#fff;border-radius:14px;padding:11px 12px;text-align:left;color:var(--nic-ink)}.wizard-step b,.wizard-step span{display:block}.wizard-step span{font-size:12px;color:var(--nic-muted);margin-top:3px}.wizard-step.active,.wizard-step:focus-visible{border-color:#a9c5e5;background:var(--nic-settlement-surface);color:var(--nic-ink)}@media(hover:hover){.wizard-step:enabled:hover{border-color:#a9c5e5;background:var(--nic-settlement-surface);color:var(--nic-ink);filter:none}}.wizard-panel{display:none;height:420px;border:1px solid var(--nic-border);border-radius:16px;padding:18px;margin-bottom:18px;background:#fff}.wizard-panel.active{display:flex;flex-direction:column}#abrechnung .wizard-panel[data-panel=\"1\"]{height:auto;min-height:420px}#abrechnung .wizard-panel[data-panel=\"1\"] .form-grid{gap:8px 12px}#abrechnung .wizard-panel[data-panel=\"1\"] .field label{margin-bottom:3px}#abrechnung .wizard-panel[data-panel=\"1\"] .field input,#abrechnung .wizard-panel[data-panel=\"1\"] .field select{min-height:36px;padding:7px 9px}#abrechnung .wizard-panel[data-panel=\"2\"]{height:auto;min-height:420px}#abrechnung .wizard-panel[data-panel=\"2\"] .position-table-wrap{flex:none;min-height:0;max-height:520px;overflow:auto;overscroll-behavior:contain}.wizard-panel h3{margin:0;font-size:18px}.wizard-panel .step-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}.step-heading-actions{display:flex;align-items:center;gap:14px;flex:0 0 auto}.step-heading-actions .back-step{font-size:13px;padding:7px 11px;min-height:36px;white-space:nowrap}.wizard-panel .step-heading h3{flex:1;min-width:0}.wizard-panel .step-heading button[data-next],.wizard-panel .step-heading #showPreview{width:220px;min-width:220px;flex:0 0 220px;white-space:nowrap;text-align:center;background:var(--nic-settlement-action-bg);border-color:var(--nic-settlement-action-border);color:var(--nic-settlement-action-ink)}.wizard-panel .step-heading button[data-next]:hover,.wizard-panel .step-heading #showPreview:hover{background:var(--nic-settlement-action-hover)}.wizard-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto;padding-top:18px}.wizard-nav .mini{flex:1}@media(max-width:850px){#abrechnung .wizard-panel[data-panel=\"1\"] .form-grid{grid-template-columns:1fr}.wizard-panel{height:520px}.review-toolbar{grid-template-columns:1fr}.review-table{min-width:860px}.wizard-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.wizard-nav{flex-wrap:wrap}.wizard-nav .mini{flex-basis:100%;order:3}}\n.preview-overlay{display:none;position:fixed;inset:0;z-index:50;background:rgba(18,28,39,.72);overflow:auto;padding:24px}.preview-overlay.open{display:block}.preview-toolbar{max-width:210mm;margin:0 auto 14px;display:flex;justify-content:space-between;align-items:center;color:#fff}.preview-toolbar .btn{margin-left:8px;color:#172033}.preview-toolbar .btn.primary{color:#fff}.preview-modes{display:flex;gap:8px;margin:0 auto 14px;max-width:210mm}.preview-modes .btn.active{background:#dceeea;border-color:#8bbeb5;color:#075c55}.preview-overlay.landlord-mode .tenant-doc{display:none}.preview-overlay.tenant-mode .landlord-doc{display:none}.tenant-doc{display:none}.preview-overlay.tenant-mode .tenant-doc{display:block}.a4-page{position:relative;width:210mm;min-height:297mm;margin:0 auto 18px;padding:12mm 10mm;background:white;box-shadow:0 12px 44px rgba(0,0,0,.24);color:#172033;font:10px/1.35 Arial,sans-serif}.a4-head{display:flex;justify-content:space-between;gap:12px;border-bottom:2px solid #075c55;padding-bottom:8px;margin-bottom:9px}.a4-head h2{font-size:19px;margin:0 0 4px;color:#075c55}.a4-head p{margin:2px 0}.a4-meta{text-align:right;font-size:9px}.a4-section{margin:8px 0 3px;padding:4px 6px;background:#e9efed;color:#172033;font-weight:bold}.a4-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:8px;line-height:1.2}.a4-table th{background:#f2f4f4;text-align:left;font-size:7px;padding:4px 3px;border:1px solid #cfd6d3}.a4-table td{padding:3px;border-bottom:1px solid #e3e7e5;vertical-align:top;overflow-wrap:anywhere}.a4-table .num{text-align:right;white-space:nowrap}.a4-table .total td{font-weight:bold;border-top:1px solid #89938f;background:#f8f9f9}.a4-summary{margin-top:9px;border-top:2px solid #075c55;padding-top:6px;display:flex;justify-content:space-between;font-size:10px;font-weight:bold}.a4-note{font-size:8px;color:#596674;margin-top:8px}.a4-footer{position:absolute;left:10mm;right:10mm;bottom:12mm;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding-top:6px;border-top:1px solid #ccd5d2;font-size:8px;line-height:1.35;color:#596674}.a4-footer p{margin:0}.a4-page{padding-bottom:24mm}@media(max-width:850px){.preview-overlay{padding:10px}.a4-page{width:100%;min-height:0;padding:18px 18px 92px;overflow-x:auto}.a4-footer{left:18px;right:18px;bottom:16px;grid-template-columns:minmax(0,1fr);gap:4px}.preview-toolbar{padding:0 4px}}@media print{.preview-overlay{display:block!important;position:static;padding:0;background:white;overflow:visible}.preview-toolbar,.preview-modes,:host-context(body.settlement-printing) .wrap{display:none!important}.preview-overlay.landlord-mode .tenant-doc{display:none!important}.preview-overlay.tenant-mode .landlord-doc{display:none!important}.preview-overlay.tenant-mode .tenant-doc{display:block!important}.preview-overlay.landlord-mode .landlord-doc:nth-of-type(2){page-break-after:auto}.preview-overlay.tenant-mode .tenant-doc{page-break-after:auto}.a4-page{width:210mm;height:297mm;min-height:297mm;margin:0;box-shadow:none;page-break-after:always;overflow:hidden;padding:12mm 10mm}.a4-footer{left:10mm;right:10mm;bottom:12mm}.a4-page:last-child{page-break-after:auto}}\n@media(max-width:850px){.brand-inner{grid-template-columns:1fr auto}.brand-desc,.topnav a:not(.portal){display:none}.topnav{gap:8px}.hero h1{font-size:34px}.wrap{padding:0}.hero-inner{padding:22px 16px}.grid.two,.grid.equal{grid-template-columns:1fr}.summary{grid-template-columns:repeat(2,1fr)}.page{padding:16px}.keyline{grid-template-columns:1fr 1fr}.keyline.head{display:none}.footer{padding:12px 16px}}\n\n\n#unitReviewTable [aria-invalid=\"true\"]{border:2px solid #b42318;outline-offset:2px}\n#unitReviewTable .confirm-review-field{display:block;font-size:.75rem;margin-top:.25rem;padding:.2rem .35rem}\n\n.shell { border:0; border-radius:0; box-shadow:none; }\n.preview-overlay { z-index:10000; }\n@media print { .preview-overlay:not(.open) { display:none!important; } }\n\n@media screen {\n .tabs { flex-wrap:wrap; }\n}\n@container (max-width: 900px) {\n .tabs { padding-inline: 10px; }\n .page-head, .wizard-panel .step-heading { flex-direction:column; align-items:stretch; gap:10px; }\n .wizard-panel { height:auto; min-height:0; }\n #abrechnung .wizard-panel[data-panel=\"1\"], #abrechnung .wizard-panel[data-panel=\"2\"] { min-height:0; }\n #abrechnung > .page-head .actions, #abrechnung [data-panel=\"0\"] .actions, .step-heading-actions { flex-wrap:wrap; gap:8px; }\n #abrechnung > .page-head .actions > .btn, #abrechnung [data-panel=\"0\"] .actions > .btn,\n .wizard-panel .step-heading button[data-next], .wizard-panel .step-heading #showPreview {\n  flex:0 1 auto; min-width:0; width:auto; max-width:100%; white-space:normal;\n }\n}\n\n@media screen {\n :host { container-type:inline-size; }\n .object-switcher select { min-width:0; max-width:100%; }\n #abrechnung .wizard-steps { grid-template-columns:repeat(auto-fit,minmax(min(100%, 112px),1fr)); }\n #abrechnung .wizard-step { min-width:0; white-space:normal; overflow-wrap:anywhere; }\n}\n\n.foot-actions { align-items:center; flex-wrap:wrap; }\n";
 
   const letterTemplateKey = 'nic-settlement-letter-template-v1';
   const defaultLetterTemplate = `{{Vermieter}}
@@ -9518,306 +9402,6 @@ ${form.elements.fromName.value}`;
 
     const importPanel=document.createElement('section');importPanel.className='card table-import-panel';importPanel.hidden=true;
     wizardPanels[0].append(importPanel);
-    if(guestMasterReviewOwner&&privateSettlementStore?.owner===guestMasterReviewOwner&&permitSettlement('import',false)){
-     const reviewedStore=privateSettlementStore;
-     const canReviewGuest=()=>privateSettlementStore===reviewedStore&&window.NICAccess?.user?.id===guestMasterReviewOwner&&permitSettlement('import');
-     const ensureGuestOwner=()=>{
-      if(!canReviewGuest())throw Error('Das Benutzerkonto oder die Zugriffsberechtigung hat sich geändert.');
-     };
-     const guestValues=()=>guestSettlementValues(guestBrowserStorage);
-     const parseGuestMaster=(values=guestValues())=>{
-      const raw=values[storageKey];
-      if(!raw)return null;
-      const data=JSON.parse(raw);
-      if(data?.modelVersion!==2||![data.objects,data.units,data.leases].every(Array.isArray)||!data.contacts||typeof data.contacts!=='object')
-       throw Error('Ältere Gastdaten zuerst als Gast öffnen und aktualisieren. Die lokalen Originale bleiben erhalten.');
-      return data;
-     };
-     let reviewedGuestLinks=null;
-     const guestLinkResolver=(source,values)=>createGuestLinkResolver(source,
-      {objects:savedObjects,units:savedUnits,leases:savedLeases,contacts},canonical,
-      (incoming)=>importContactCandidates(contacts,incoming,companyIndex),
-      reviewedGuestLinks?.raw===values[storageKey]?reviewedGuestLinks.maps:null);
-     const guestReviewActions=makeImportEl('div',undefined,'actions');
-     const addGuestAction=(name,handler)=>{
-      const button=action(name,async()=>{
-       if(!canReviewGuest()||button.disabled)return;
-       button.disabled=true;
-       try{await handler();}
-       catch(error){settlementNotice(settlementErrorMessage(error,'Gastdaten konnten nicht gelesen werden.'));}
-       finally{button.disabled=false;}
-      });
-      button.classList.add('btn','settlement-highlight');guestReviewActions.append(button);
-     };
-     const prepareGuestPanel=()=>{
-      clearImportTransient();setWizardStep(0,true);
-      importPanel.hidden=false;
-     };
-     const readGuestRows=(kind,operation)=>{
-      const [,database,storeName]=guestDocumentStores.find(([name])=>name===kind);
-      const scope=guestScope(false);
-      return withGuestFileLock(scope,()=>guestBrowserStorage===sessionStorage&&!scope?[]:
-       readGuestDocuments(scope||database,storeName)).then(rows=>operation?operation(rows):rows);
-     };
-     const initialGuest=guestValues();
-     if(initialGuest[storageKey]||initialGuest[heatingCatalogKey])addGuestAction('Gast-Stammdaten prüfen',()=>{
-      const values=guestValues(),draft=parseGuestMaster(values);
-      const catalog=values[heatingCatalogKey];
-      if(!draft&&!catalog)throw Error('Keine Gast-Stammdaten mehr vorhanden.');
-      if(!window.confirm('Gast-Stammdaten mit deinem persönlichen Bestand abgleichen? Abweichende Kontodaten werden nur nach deiner Auswahl geändert.'))return;
-      prepareGuestPanel();
-      const {objects,units,leases,contacts}=draft||{objects:[],units:[],leases:[],contacts:{}};
-      showMasterWorkbook({objects,units,leases,contacts,...(catalog?{heatingCatalog:JSON.parse(catalog)}:{})},
-       false,[],new Map(),false,maps=>{ensureGuestOwner();reviewedGuestLinks={raw:values[storageKey],maps};});
-     });
-     if(initialGuest[storageKey])addGuestAction('Gast-Entwurf prüfen',()=>{
-      const values=guestValues(),master=parseGuestMaster(values);
-      if(!master)throw Error('Kein Gastentwurf mehr vorhanden.');
-      const billingIds=new Set([...draftFields.filter(field=>field.closest('#abrechnung')).map(field=>field.id),'objectMatch','billingUnit','billingUnitTenant']);
-      const fields=Object.fromEntries(Object.entries(master.fields||{}).filter(([id])=>billingIds.has(id)));
-      const draft={fields,rows:master.rows||[],references:master.references||{},payments:master.settlementPayments||{},
-       manualTemplatePrepared:master.manualTemplatePrepared===true,ocrImportAudit:master.ocrImportAudit||null,
-       confirmedVacancy:master.confirmedVacancy||'',taxDraftUnit:master.taxDraftUnit||''};
-      if(!Object.values(fields).some(Boolean)&&!draft.rows.length&&!draft.ocrImportAudit&&!Object.keys(draft.payments).length)
-       throw Error('Kein ausgefüllter Gastentwurf vorhanden.');
-      const resolver=guestLinkResolver(master,values);
-      const tab=restoreTab('ImmoCheck-Abrechnungen',{records:[],master,draft});
-      prepareGuestPanel();
-      showSettlementWorkbook([tab.headers,...tab.rows],'Gast-Entwurf',[],false,{
-       remap:value=>remapGuestSettlementDraft(value,resolver),
-       stillCurrent:()=>{ensureGuestOwner();if(guestValues()[storageKey]!==values[storageKey])throw Error('Der Gastentwurf wurde zwischenzeitlich geändert. Bitte erneut öffnen.');},
-       cleanup:guestBrowserStorage!==sessionStorage?null:()=>{
-        ensureGuestOwner();
-        if(guestValues()[storageKey]!==values[storageKey])throw Error('Der lokale Gastentwurf wurde zwischenzeitlich geändert.');
-        const otherFields=Object.fromEntries(Object.entries(master.fields||{}).filter(([id])=>!Object.hasOwn(fields,id)));
-        guestBrowserStorage.setItem(storageKey,JSON.stringify({...master,fields:otherFields,rows:[],references:{},
-         settlementPayments:{},ocrImportAudit:null,manualTemplatePrepared:false,confirmedVacancy:'',taxDraftUnit:''}));
-       }
-      });
-     });
-     if(initialGuest[archiveKey]&&initialGuest[archiveKey]!=='[]')addGuestAction('Gast-Abrechnungen prüfen',async()=>{
-      const values=guestValues();
-      const records=JSON.parse(values[archiveKey]||'[]');
-      if(!Array.isArray(records)||!records.length)throw Error('Keine archivierten Gastabrechnungen vorhanden.');
-      const master=parseGuestMaster(values);
-      if(!window.confirm('Gespeicherte Gastabrechnungen und ihre Original-PDFs für den Import prüfen? Bestehende Abrechnungen bleiben erhalten.'))return;
-      prepareGuestPanel();
-      const generation=tableImportGeneration;
-      importPanel.textContent='Gastabrechnungen werden eingelesen …';
-      try{
-       const allowed=archivePdfIds(records);
-       const documents=await readGuestRows('pdfs',rows=>rows.filter(row=>allowed.has(row.key)&&row.value?.pdf instanceof Blob)
-        .map(row=>({id:row.key,pdf:row.value.pdf})));
-       if(!canReviewGuest()||generation!==tableImportGeneration)return;
-       const tab=restoreTab('ImmoCheck-Abrechnungen',{records,master,draft:null});
-       showSettlementWorkbook([tab.headers,...tab.rows],'Gast-Abrechnungen',documents);
-      }catch(error){if(generation===tableImportGeneration)importPanel.hidden=true;throw error;}
-     });
-     const guestSettingLabel=key=>({
-      [letterTemplateKey]:'Anschreiben', [richLetterKey]:'Format des Anschreibens',
-      [customPositionStorageKey]:'Eigene Kostenpositionen', 'nic-settlement-import-logs-v1':'Importprotokoll',
-      [storageKey+'-backup-v1']:'Ältere Entwurfssicherung'
-     })[key]||(key.startsWith('nic-import-map-v2:')?'Gespeicherte Spaltenzuordnung':'');
-     if(Object.keys(initialGuest).some(guestSettingLabel))addGuestAction('Gast-Einstellungen prüfen',()=>{
-      const values=guestValues();
-      prepareGuestPanel();
-      importPanel.replaceChildren(makeImportEl('h3','Gast-Einstellungen übernehmen'),
-       makeImportEl('p','Fehlende Einträge können übernommen werden. Abweichende Einstellungen im Konto werden nicht ersetzt.'));
-      const selected=new Map(),status=makeImportEl('p');status.setAttribute('role','status');
-      for(const [key,value] of Object.entries(values)){
-       const name=guestSettingLabel(key);if(!name)continue;
-       const current=reviewedStore.getItem(key);
-       const letterConflict=(key===letterTemplateKey||key===richLetterKey)&&[letterTemplateKey,richLetterKey].some(
-        related=>reviewedStore.getItem(related)!==null&&reviewedStore.getItem(related)!==values[related]);
-       if(current!==null||letterConflict){importPanel.append(makeImportEl('p',name+(current===value?' ist bereits im Konto.':' weicht ab und bleibt lokal.'),'muted'));continue;}
-       const label=makeImportEl('label',undefined,'field'),check=document.createElement('input');check.type='checkbox';
-       check.checked=true;selected.set(key,check);label.append(check,document.createTextNode(name));importPanel.append(label);
-      }
-      const settingsCleanup=guestBrowserStorage===sessionStorage?document.createElement('input'):null;
-      if(settingsCleanup){
-       settingsCleanup.type='checkbox';
-       const cleanup=makeImportEl('label',undefined,'field');
-       cleanup.append(settingsCleanup,document.createTextNode('Ausgewählte lokale Einstellungen nach bestätigter Übernahme entfernen.'));
-       importPanel.append(cleanup);
-      }
-      const apply=action('Einstellungen übernehmen',async()=>{
-       if(apply.disabled)return;
-       apply.disabled=true;
-       try{
-        ensureGuestOwner();
-        const keys=[...selected.keys()].filter(key=>selected.get(key).checked);
-        if(!keys.length){status.textContent='Keine Einträge ausgewählt.';return;}
-        if(!window.confirm('Ausgewählte Gast-Einstellungen in deinem persönlichen Konto speichern?'))return;
-        await reviewedStore.flush();ensureGuestOwner();
-        const access=window.NICAccess,server=await access.privateData('settlement-state',undefined,undefined,reviewedStore.owner);
-        ensureGuestOwner();
-        const watchedKeys=new Set(keys);
-        if(keys.some(key=>key===letterTemplateKey||key===richLetterKey)){
-         watchedKeys.add(letterTemplateKey);watchedKeys.add(richLetterKey);
-        }
-        if(server.revision!==reviewedStore.revision||[...watchedKeys].some(key=>
-         (server.payload?.values?.[key]??null)!==reviewedStore.getItem(key))||
-         keys.some(key=>reviewedStore.getItem(key)!==null||guestValues()[key]!==values[key]))
-         throw Error('Gastdaten oder Kontostand wurden zwischenzeitlich geändert. Bitte Auswahl erneut öffnen.');
-        reviewedStore.setItems(Object.fromEntries(keys.map(key=>[key,values[key]])));
-        await reviewedStore.flush();ensureGuestOwner();
-        const confirmed=await access.privateData('settlement-state',undefined,undefined,reviewedStore.owner);
-        ensureGuestOwner();
-        if(confirmed.revision!==reviewedStore.revision||keys.some(key=>confirmed.payload?.values?.[key]!==values[key]))throw Error('Speicherung nicht bestätigt.');
-        if(settingsCleanup?.checked){
-         for(const key of keys)if(guestBrowserStorage.getItem(key)===values[key])guestBrowserStorage.removeItem(key);
-        }
-        status.textContent=keys.length+' Einstellung(en) bestätigt.'+
-         (!settingsCleanup?.checked?' Die lokalen Originale bleiben als Sicherung erhalten.':'');
-       }catch(error){status.textContent=settlementErrorMessage(error,'Gast-Einstellungen konnten nicht übernommen werden.');}
-       finally{apply.disabled=false;}
-      });
-      apply.classList.add('settlement-highlight');
-      importPanel.append(importActionRow(action('Schließen',clearImportTransient),...(selected.size?[apply]:[])),status);
-     });
-     addGuestAction('Gast-Dateien prüfen',async()=>{
-      const values=guestValues(),master=parseGuestMaster(values);
-      prepareGuestPanel();
-      const generation=tableImportGeneration;
-      importPanel.textContent='Gast-Dateien werden eingelesen …';
-      const scope=guestScope(false);
-      const [attachments, logos]=await Promise.all([readGuestRows('attachments'),readGuestRows('logos')]);
-      if(!canReviewGuest()||generation!==tableImportGeneration)return;
-      const resolver=master?guestLinkResolver(master,values):null;
-      const options=[],issues=[];
-      for(const row of attachments){
-       try{
-        const {id,leaseId,unitId,tenantId,year,pdf}=row.value||{};
-        if(id!==row.key||!(pdf instanceof Blob)||!/^\d{4}$/.test(String(year))||!resolver)throw Error('Keine eindeutige Zuordnung.');
-        const old=master.leases.find(item=>item.id===leaseId);
-        if(!old||old.unitId!==unitId||String(old.tenantId)!==String(tenantId))throw Error('Gast-Zuordnung widersprüchlich.');
-        const lease=resolver.lease(leaseId);
-        if(!heatingCandidates(String(year)).some(item=>item.id===lease.id))throw Error('Mietverhältnis passt nicht zum Abrechnungsjahr.');
-        options.push({kind:'attachments',key:row.key,localValue:row.value,value:{...row.value,leaseId:lease.id,unitId:lease.unitId,tenantId:String(lease.tenantId)},
-         label:'Heizkostenanlage: '+String(row.value.name||'PDF')+' · '+heatingLeaseLabel(lease,String(year))});
-       }catch(error){issues.push('Heizkostenanlage „'+String(row.value?.name||'PDF')+'“: '+error.message+' Die Datei bleibt lokal.');}
-      }
-      const pointer=logos.find(row=>row.key==='current')?.value;
-      for(const row of logos.filter(row=>row.key!=='current')){
-       if(row.key!==row.value?.id||!(row.value?.blob instanceof Blob)){issues.push('Ein Gast-Logo kann nicht zugeordnet werden und bleibt lokal.');continue;}
-       options.push({kind:'logos',key:row.key,localValue:row.value,value:row.value,label:'Logo: '+String(row.value.name||'Gespeichertes Logo'),activate:row.key===pointer});
-      }
-      const status=makeImportEl('p');status.setAttribute('role','status');
-      importPanel.replaceChildren(makeImportEl('h3','Gast-Dateien übernehmen'),
-       makeImportEl('p','Wähle die Gast-Dateien für dein Konto aus. Vorhandene Dateien und das aktive Logo im Konto werden nicht ersetzt.'));
-      for(const issue of issues)importPanel.append(makeImportEl('p',issue,'muted'));
-      if(!options.length)importPanel.append(makeImportEl('p','Keine zuordenbaren Logos oder Heizkostenanlagen gefunden. Original-PDFs werden über „Gast-Abrechnungen prüfen“ übernommen.'));
-      for(const option of options){
-       const label=makeImportEl('label',undefined,'field'),check=document.createElement('input');check.type='checkbox';
-       check.checked=true;label.append(check,document.createTextNode(option.label));option.check=check;importPanel.append(label);
-      }
-      const filesCleanup=scope&&guestBrowserStorage===sessionStorage&&navigator.locks?.query?document.createElement('input'):null;
-      if(filesCleanup){
-       filesCleanup.type='checkbox';
-       const cleanup=makeImportEl('label',undefined,'field');
-       cleanup.append(filesCleanup,document.createTextNode('Bestätigte Dateien anschließend aus dieser Gastsitzung entfernen.'));
-       importPanel.append(cleanup);
-      }
-      const apply=action('Dateiauswahl übernehmen',async()=>{
-       if(apply.disabled)return;
-       apply.disabled=true;
-       try{
-        ensureGuestOwner();
-        const selected=options.filter(option=>option.check.checked);
-        if(!selected.length){status.textContent='Keine Datei ausgewählt.';return;}
-        if(!window.confirm(selected.length+' ausgewählte Gast-Datei(en) im persönlichen Konto speichern?'))return;
-        await reviewedStore.flush();ensureGuestOwner();
-        const uploaded=[],errors=[];
-        for(const option of selected){
-         try{
-          ensureGuestOwner();
-          if(option.kind==='attachments'&&!savedLeases.some(lease=>lease.id===option.value.leaseId&&lease.unitId===option.value.unitId&&String(lease.tenantId)===option.value.tenantId))
-           throw Error('Mietverhältnis wurde inzwischen geändert.');
-          await addGuestFileWithoutOverwrite(option.kind,option.key,option.value);
-          if(option.activate){
-           ensureGuestOwner();
-           const active=await logoTransaction('readonly',tx=>tx.get('current'));
-           if(!active)await addGuestFileWithoutOverwrite('logos','current',option.key);
-          }
-          uploaded.push(option);
-         }catch(error){errors.push(option.label+': '+settlementErrorMessage(error,'Speicherung fehlgeschlagen.'));}
-        }
-        ensureGuestOwner();
-        let cleared=0;
-        if(filesCleanup?.checked&&uploaded.length){
-         try{cleared=await clearConfirmedFiles(uploaded);}
-         catch(error){errors.push(settlementErrorMessage(error,'Lokale Bereinigung konnte nicht bestätigt werden.'));}
-        }
-        status.textContent=uploaded.length+' Gast-Datei(en) im Konto bestätigt.'+
-         (cleared?' '+cleared+' lokale Datei(en) entfernt.':' Die lokalen Originale bleiben als Sicherung erhalten.')+
-         (errors.length?' '+errors.join(' ')+' Nicht bestätigte Dateien bleiben lokal.':'');
-       }catch(error){status.textContent=settlementErrorMessage(error,'Gast-Dateien konnten nicht vollständig übernommen werden.');}
-       finally{apply.disabled=false;}
-      });
-      apply.classList.add('settlement-highlight');
-      importPanel.append(importActionRow(action('Schließen',clearImportTransient),...(options.length?[apply]:[])),status);
-      async function sameGuestFile(kind,value,candidate){
-       if(typeof value==='string')return candidate===value;
-       const field=kind==='attachments'?'pdf':'blob';
-       const { [field]:file,...meta}=value;
-       if(!candidate||!(candidate[field] instanceof Blob))return false;
-       const { [field]:other,...otherMeta}=candidate;
-       return Object.keys(meta).length===Object.keys(otherMeta).length&&Object.keys(meta).every(k=>JSON.stringify(meta[k])===JSON.stringify(otherMeta[k]))&&
-        file.type===other.type&&file.size===other.size&&await exportPdfDigest(file)===await exportPdfDigest(other);
-      }
-      async function clearConfirmedFiles(uploaded){
-       return withGuestFileLock(scope,async()=>{
-        ensureGuestOwner();
-        const active=scope+':active';
-        const {held,pending}=await navigator.locks.query();
-        if(held.filter(lock=>lock.name===active).length!==1||pending.some(lock=>lock.name===active)||guestScope(false)!==scope)
-         throw Error('Die Gast-Dateien werden noch in einem anderen Tab benötigt.');
-        const names={attachments:'documents',logos:'logos'},cleanup=[];
-        for(const option of uploaded){
-         ensureGuestOwner();
-         const saved=await privateDocumentTransaction(option.kind,'readonly',tx=>tx.get(option.key));
-         const source=(await readGuestDocuments(scope,names[option.kind])).find(row=>row.key===option.key);
-         if(!source||!await sameGuestFile(option.kind,option.localValue,source.value)||!await sameGuestFile(option.kind,option.value,saved))continue;
-         cleanup.push(option);
-        }
-        if(!cleanup.length)return 0;
-        ensureGuestOwner();
-        const db=await openGuestDocumentDatabase(scope,'logos');
-        try{
-         ensureGuestOwner();
-         await new Promise((resolve,reject)=>{
-          const tx=db.transaction(['documents','logos'],'readwrite');
-          tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error||Error('Lokale Bereinigung nicht bestätigt.'));
-          for(const option of cleanup){
-           const store=tx.objectStore(names[option.kind]);store.delete(option.key);
-           if(option.kind==='logos'){
-            const active=store.get('current');
-            active.onsuccess=()=>{if(active.result===option.key)store.delete('current');};
-           }
-          }
-         });
-         return cleanup.length;
-        }finally{db.close();}
-       });
-      }
-      async function addGuestFileWithoutOverwrite(kind,key,value){
-       ensureGuestOwner();
-       const same=candidate=>sameGuestFile(kind,value,candidate);
-       const transfer=window.NICAccess;
-       const previous=await privateDocumentTransaction(kind,'readonly',tx=>tx.get(key));
-       if(previous!==undefined&&previous!==null){
-        if(!await same(previous))throw Error('Im Konto gibt es unter dieser Kennung bereits eine andere Datei.');
-        return;
-       }
-       ensureGuestOwner();
-       if(transfer!==window.NICAccess)throw Error('Benutzerkonto gewechselt.');
-       await privateDocumentTransaction(kind,'readwrite',tx=>tx.add(value,key));
-       ensureGuestOwner();
-       if(!await same(await privateDocumentTransaction(kind,'readonly',tx=>tx.get(key))))throw Error('Datei konnte nach der Speicherung nicht bestätigt werden.');
-      }
-     });
-     root.querySelector('#abrechnung > .page-head').after(guestReviewActions);
-    }
     const importLogKey='nic-settlement-import-logs-v1';
     let importLogs=[];try{const stored=JSON.parse(settlementStorage.getItem(importLogKey)||'[]');if(Array.isArray(stored))importLogs=stored.slice(0,10);}catch{}
     const logSection=document.createElement('section');logSection.className='import-log-section';
@@ -10484,7 +10068,7 @@ ${form.elements.fromName.value}`;
      });
      return {data:{...incoming,objects:restoredObjects,units:restoredUnits,leases:restoredLeases},deleted,recreated};
     }
-    function showMasterWorkbook(incoming,legacy=false,documents=[],contactChoices=new Map(),recreateMaster=false,onImported=null){
+    function showMasterWorkbook(incoming,legacy=false,documents=[],contactChoices=new Map(),recreateMaster=false){
      const {data,deleted:deletedMaster,recreated}=restoreDeletedMasterWorkbook(
       incoming,(type,id)=>privateSettlementStore?.wasMasterRecordDeleted(type,id)===true,recreateMaster,modelId
      );
@@ -10656,7 +10240,7 @@ ${form.elements.fromName.value}`;
         const [mode,index]=picker.value.split(':');
         decisions.set(sourceIndex,{mode,index});
        }
-       try{showMasterWorkbook(incoming,legacy,documents,decisions,recreateMaster,onImported);}
+       try{showMasterWorkbook(incoming,legacy,documents,decisions,recreateMaster);}
        catch(error){status.textContent=error.message;}
       });
       confirm.classList.add('settlement-highlight');
@@ -10715,7 +10299,7 @@ ${form.elements.fromName.value}`;
      const leasePlan=merge(savedLeases,mappedLeases,l=>JSON.stringify([l.unitId,l.start]),'Mietverhältnis',3,l=>JSON.stringify([l.unitId,importIdentity?.leases?.[l.id]??l.start]));
      const base=[nextContacts,objectPlan.result,unitPlan.result,leasePlan.result];
      const added=base.reduce((sum,items,i)=>sum+Object.keys(items).length-Object.keys(original[i]).length,0);
-     const review=makeImportEl('section');review.style.cssText='display:grid;gap:12px;margin:16px 0;min-width:0;';
+     const review=makeImportEl('section',undefined,'master-import-review');
      const summary=makeImportEl('p');
      const allLabel=makeImportEl('label',undefined,'master-import-choice master-import-choice-all');
      const all=document.createElement('input');all.type='checkbox';allLabel.append(makeImportEl('span','Alle auswählen'),all);
@@ -10752,9 +10336,7 @@ ${form.elements.fromName.value}`;
         for(const key of c.path.slice(0,-1)){if(target[key]==null)target[key]={};target=target[key];}
         target[c.path.at(-1)]=structuredClone(c.next);
        }
-       const importedMaps=()=>({contacts:indexes,objects:objectPlan.ids,units:unitPlan.ids,leases:leasePlan.ids});
        if(!added&&!selected.size&&!documents.length&&!writeCatalog){
-        if(onImported&&privateSettlementStore){await privateSettlementStore.flush();onImported(importedMaps());}
         status.textContent='Keine Änderungen ausgewählt.';return;
        }
        const documentStore=privateSettlementStore;
@@ -10814,7 +10396,7 @@ ${form.elements.fromName.value}`;
        const message=added+' neue Datensätze · '+selected.size+' Felder aktualisiert · '+(changes.length-selected.size)+' unverändert.'+(documentPlan.entries.length?' '+documentPlan.entries.length+' PDF-Anhänge zugeordnet.':'')+(documentPlan.skipped?' '+documentPlan.skipped+' gelöschte Dokumente übersprungen.':'');
        if(store){
         importStatus.textContent='Speicherung wird bestätigt …';
-        try{await store.flush();if(privateSettlementStore===store){onImported?.(importedMaps());importStatus.textContent=message;}}
+        try{await store.flush();if(privateSettlementStore===store)importStatus.textContent=message;}
         catch(error){if(privateSettlementStore===store)importStatus.textContent='Änderungen übernommen, Serverbestätigung fehlt. Bitte „Speicherung erneut versuchen“ verwenden.';}
        }else importStatus.textContent=message;
       }catch(error){status.textContent=settlementErrorMessage(error,'Stammdaten konnten nicht übernommen werden.');}
@@ -10831,7 +10413,7 @@ ${form.elements.fromName.value}`;
         return;
        }
        if(!window.confirm('Gelöschte Stammdatensätze aus dieser Datei mit neuen Kennungen zur Übernahme vorbereiten?'))return;
-       try{showMasterWorkbook(incoming,legacy,sourceDocuments,contactChoices,true,onImported);}
+       try{showMasterWorkbook(incoming,legacy,sourceDocuments,contactChoices,true);}
        catch(error){status.textContent=error.message;}
       }));
       review.append(warning);
@@ -10846,20 +10428,20 @@ ${form.elements.fromName.value}`;
        }
        const decisions=new Map(contactChoices);
        decisions.set(sourceIndex,{mode:'new'});
-       try{showMasterWorkbook(incoming,legacy,sourceDocuments,decisions,recreateMaster,onImported);}
+       try{showMasterWorkbook(incoming,legacy,sourceDocuments,decisions,recreateMaster);}
        catch(error){status.textContent=error.message;}
       }));
       review.append(warning);
      }
      if(catalogChanged)review.append(makeImportEl('p','Fehlende Heizungs-, Warmwasser- und Zählerarten werden ergänzt.'));
-     if(catalogConflicts){const label=makeImportEl('label');label.style.cssText='display:flex;align-items:center;gap:12px;';
+     if(catalogConflicts){const label=makeImportEl('label',undefined,'master-import-catalog-choice');
       label.append(catalogChoice,document.createTextNode('Abweichende vorhandene Heizungs-, Warmwasser- und Zählerarten aus der Datei übernehmen (Bezeichnung, Maßeinheit, Aktivierung).'));review.append(label);}
      if(changes.length){
       review.append(makeImportEl('p','Nur markierte Felder werden überschrieben. Nicht markierte Werte bleiben unverändert.'),allLabel);
       changes.forEach((c,i)=>{
-       const row=makeImportEl('div');row.style.cssText='display:grid;gap:6px;border-bottom:1px solid #ddd;padding:8px 0;min-width:0;';
+       const row=makeImportEl('div',undefined,'master-import-difference');
        row.append(makeImportEl('strong',c.kind+' · '+c.record),makeImportEl('span',c.label));
-       const old=makeImportEl('div','Bisheriger Wert: '+display(c.old,c));old.style.overflowWrap='anywhere';row.append(old);
+       const old=makeImportEl('div','Bisheriger Wert: '+display(c.old,c),'master-import-old-value');row.append(old);
        const line=makeImportEl('label',undefined,'master-import-choice');
        const value=makeImportEl('span','Importwert: '+display(c.next,c));
        const check=document.createElement('input');check.type='checkbox';check.setAttribute('aria-label',c.kind+' '+c.record+' '+c.label+' übernehmen');
@@ -10876,7 +10458,7 @@ ${form.elements.fromName.value}`;
      if(legacy)importPanel.append(makeImportEl('p','Älterer Export. Enthaltene Stammdaten werden übernommen. Objekt-Kontakt-Zuordnungen, Einheitenarten und individuelle Verteilerschlüssel sind in dieser Datei nicht enthalten.','muted'));
      importPanel.append(importActionRow(action('Abbrechen',clearImportTransient),apply),status);
     }
-    function showSettlementWorkbook(rows,filename,documents=[],recreateDeleted=false,guest=null){
+    function showSettlementWorkbook(rows,filename,documents=[],recreateDeleted=false){
      const {records:sourceRecords,draft,master:sourceMaster}=readRestoreTab(rows,'ImmoCheck-Abrechnungen');
      let records=sourceRecords;
      const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
@@ -11118,25 +10700,13 @@ ${form.elements.fromName.value}`;
       finally{applyArchive.disabled=false;}
      });
      applyArchive.classList.add('settlement-highlight');
-     const removeTransferredDraft=guest?.cleanup?document.createElement('input'):null;
-     const requireEmptyAccountDraft=()=>{
-      const active=JSON.parse(settlementStorage.getItem(storageKey)||'{}');
-      const hasBillingValues=Object.entries(active.fields||{}).some(([key,val])=>['objectName','reviewUnit','tenantContact','billingLandlord'].includes(key)&&Boolean(val))||
-       active.rows?.some(row=>row[1]?.slice(2).some(Boolean))||Boolean(active.ocrImportAudit);
-      if(hasBillingValues||['objectName','reviewUnit','tenantContact','billingLandlord'].some(id=>byId(id).value)||
-         reviewRows().some(row=>valuesOf(row).slice(2).some(value=>value.trim()))||ocrImportAudit)
-       throw Error('Im Konto ist bereits ein aktiver Entwurf vorhanden. Bitte zuerst abschließen oder exportieren und zurücksetzen. Beide Entwürfe bleiben erhalten.');
-     };
      const applyDraft=action('Entwurf übernehmen',async()=>{
       applyDraft.disabled=true;
       try{
        checkAccess();
        if(!draft)return;
-       guest?.stillCurrent();
-       if(guest)requireEmptyAccountDraft();
-       const migrated=guest?guest.remap(draft):draft;
-       const fields={...migrated.fields};
-       if(sourceMaster&&!guest){for(const [key,role] of [['tenantContact','Mieter/in'],['billingUnitTenant','Mieter/in'],['billingLandlord','Vermieter/in'],['billingObjectLandlord','Vermieter/in']])if(fields[key])fields[key]=contactMatch(fields[key],role);}
+       const fields={...draft.fields};
+       if(sourceMaster){for(const [key,role] of [['tenantContact','Mieter/in'],['billingUnitTenant','Mieter/in'],['billingLandlord','Vermieter/in'],['billingObjectLandlord','Vermieter/in']])if(fields[key])fields[key]=contactMatch(fields[key],role);}
        const object=fields.objectMatch?savedObjects.find(item=>item.id===fields.objectMatch):objectByName(fields.objectName);
        const selectedContacts=['tenantContact','billingUnitTenant','billingLandlord','billingObjectLandlord'];
        if(fields.objectMatch&&!object||
@@ -11144,41 +10714,20 @@ ${form.elements.fromName.value}`;
          selectedContacts.some(key=>fields[key]&&!contacts[fields[key]])){
         throw Error('Dem Entwurf fehlen passende Stammdaten. Importiere zuerst den zugehörigen Stammdatenexport.');
        }
-       if(guest){
-        if(!window.confirm('Den Gastentwurf im persönlichen Konto als aktuellen Entwurf speichern? Stammdaten und archivierte Abrechnungen bleiben unverändert.'))return;
-        await confirmSaved();guest.stillCurrent();
-        const revision=store.revision,access=window.NICAccess;
-        const server=await access.privateData('settlement-state',undefined,undefined,owner);
-        guest.stillCurrent();
-        const local=settlementStorage.getItem(storageKey);
-        if(server.revision!==revision||store.revision!==revision||store.unsaved||(server.payload?.values?.[storageKey]??null)!==local)
-         throw Error('Der persönliche Entwurf wurde inzwischen geändert. Bitte Import erneut öffnen.');
-        requireEmptyAccountDraft();
-       }else if(!confirmReplaceBilling())return;
+       if(!confirmReplaceBilling())return;
        const current=JSON.parse(settlementStorage.getItem(storageKey)||'{}');
-       if(guest)for(const [key,value] of Object.entries(migrated.payments)){
-        if(Object.hasOwn(settlementPayments,key)&&settlementPayments[key]!==value)throw Error('Mindestens eine Vorauszahlung weicht vom Kontostand ab. Der Entwurf und die Kontodaten bleiben unverändert.');
-       }
        const importedFields=Object.fromEntries(draftFields.filter(field=>field.closest('#abrechnung')&&
         Object.hasOwn(fields,field.id)).map(field=>[field.id,fields[field.id]]));
        const otherFields=Object.fromEntries(draftFields.filter(field=>!field.closest('#abrechnung')&&
         !field.id.startsWith('objectPositionKey')).map(field=>[field.id,field.value]));
        const savedDraft=JSON.stringify({
         ...current,modelVersion:2,...(!Array.isArray(contacts)?{contactVersion:1}:{}),objects:savedObjects,units:savedUnits,leases:savedLeases,contacts,
-        fields:{...otherFields,...importedFields},rows:migrated.rows,references:migrated.references,
-        settlementPayments:{...settlementPayments,...migrated.payments},
-        ...(guest?{confirmedVacancy:migrated.confirmedVacancy,taxDraftUnit:migrated.taxDraftUnit}:{}),
-        manualTemplatePrepared:migrated.manualTemplatePrepared===true,ocrImportAudit:migrated.ocrImportAudit
+        fields:{...otherFields,...importedFields},rows:draft.rows,references:draft.references,
+        settlementPayments:{...settlementPayments,...draft.payments},
+        manualTemplatePrepared:draft.manualTemplatePrepared===true,ocrImportAudit:draft.ocrImportAudit
        });
        settlementStorage.setItem(storageKey,savedDraft);
        await confirmSaved();
-       if(guest){
-        const confirmed=await window.NICAccess.privateData('settlement-state',undefined,undefined,owner);
-        checkAccess();
-        if(window.NICAccess.user?.id!==owner||confirmed.revision!==store.revision||confirmed.payload?.values?.[storageKey]!==savedDraft)
-         throw Error('Gastentwurf konnte nach der Speicherung nicht bestätigt werden. Die lokale Kopie bleibt erhalten.');
-        if(removeTransferredDraft?.checked)guest.cleanup();
-       }
        location.reload();
       }catch(error){status.textContent=error.message||'Entwurf konnte nicht übernommen werden.';}
       finally{applyDraft.disabled=false;}
@@ -11191,15 +10740,9 @@ ${form.elements.fromName.value}`;
       importPanel.append(makeImportEl('p',deleted.length+' gelöschte Abrechnungen werden übersprungen.'));
       importPanel.append(action('Gelöschte Abrechnungen als neu prüfen',()=>{
        if(!window.confirm('Gelöschte Abrechnungen mit neuen Kennungen zur Übernahme vorbereiten?'))return;
-       try{checkAccess();showSettlementWorkbook(rows,filename,sourceDocuments,true,guest);}
+       try{checkAccess();showSettlementWorkbook(rows,filename,sourceDocuments,true);}
        catch(error){status.textContent=error.message;}
       }));
-     }
-     if(removeTransferredDraft){
-      removeTransferredDraft.type='checkbox';
-      const removal=makeImportEl('label',undefined,'field');
-      removal.append(removeTransferredDraft,document.createTextNode('Lokalen Gastentwurf nach bestätigter Übernahme entfernen. Stammdaten bleiben für weitere Importe erhalten.'));
-      importPanel.append(removal);
      }
      importPanel.append(importActionRow(action('Schließen',clearImportTransient),...(records.length?[applyArchive]:[]),...(draft?[applyDraft]:[])),status);
     }
@@ -12602,7 +12145,7 @@ ${form.elements.fromName.value}`;
     const style = document.createElement('style');
     // The workspace uses a shadow root, so the shared page button states need a local rule.
     style.textContent = styles + settlementReportCss + `
-      :host{font-family:var(--nic-body-font-family,var(--nic-font));--nic-settlement-surface:#edf4fc}
+      :host{font-family:var(--nic-body-font-family,var(--nic-font));--nic-settlement-surface:#edf4fc;--nic-settlement-action-bg:#f6c944;--nic-settlement-action-border:#e1b52b;--nic-settlement-action-ink:#302600;--nic-settlement-action-hover:#edbd2f}
       .financing-demo-notice{margin:8px 0 12px;background:var(--nic-settlement-surface)}
       :host([data-financing-demo]) .settings-gear{display:none!important}
       :host([data-financing-demo]) .tabs > .tab[hidden]{display:none!important}
@@ -13951,7 +13494,11 @@ ${form.elements.fromName.value}`;
       .billing-group > :not(summary){margin-bottom:12px}
       .billing-group .field{min-width:0}
       .table-import-panel{margin-top:16px;min-width:0}
-      .master-import-choice{display:flex;align-items:center;gap:12px;min-width:0}
+      .master-import-review{display:grid;gap:12px;margin:16px 0;min-width:0}
+      .master-import-difference{display:grid;gap:6px;border-bottom:1px solid #ddd;padding:8px 0;min-width:0}
+      .master-import-old-value{overflow-wrap:anywhere}
+      .master-import-catalog-choice,.master-import-choice{display:flex;align-items:center;gap:12px}
+      .master-import-choice{min-width:0}
       .master-import-choice > span{flex:1;min-width:0;overflow-wrap:anywhere}
       .master-import-choice > input[type=checkbox]{flex:none;margin:0}
       .master-import-choice-all > span{text-align:right}
@@ -14218,9 +13765,9 @@ ${form.elements.fromName.value}`;
       #abrechnung button[data-add-position]{
         box-sizing:border-box;display:inline-flex;justify-content:flex-start;align-items:center;
         width:300px;max-width:100%;min-height:42px;white-space:normal;text-align:left;
-        background:#f6c944;border-color:#e1b52b;color:#302600;
+        background:var(--nic-settlement-action-bg);border-color:var(--nic-settlement-action-border);color:var(--nic-settlement-action-ink);
       }
-      #abrechnung button[data-add-position]:hover{background:#edbd2f}
+      #abrechnung button[data-add-position]:hover{background:var(--nic-settlement-action-hover)}
       #abrechnung .position-table .add-row td{padding-inline:0}
       #abrechnung #positionModeHint[hidden]{display:none!important}
       .position-section-toggle{display:grid;grid-template-columns:var(--position-column-tracks);align-items:center;justify-content:space-between;gap:0;width:100%;border:0;background:transparent;color:inherit;font:inherit;text-align:left;padding:10px 0;cursor:pointer;box-shadow:none}
@@ -14307,8 +13854,8 @@ ${form.elements.fromName.value}`;
       .step-heading-actions{justify-content:flex-end;flex-wrap:wrap;min-width:0;max-width:100%;margin-inline-start:auto}
       #abrechnung button[data-prev].back-step{border:0;background:transparent;box-shadow:none}
       :is(#abrechnung button[data-prev].back-step,.settlement-exit-button,.add-rent-period):is(:hover,:active,:focus-visible){background:transparent;border-color:transparent;box-shadow:none;filter:none;transform:none;text-decoration:none}
-      .btn.settlement-highlight{background:#f6c944;border-color:#e1b52b;color:#302600}
-      .btn.settlement-highlight:enabled:hover{background:#edbd2f;filter:none}
+      .btn.settlement-highlight{background:var(--nic-settlement-action-bg);border-color:var(--nic-settlement-action-border);color:var(--nic-settlement-action-ink)}
+      .btn.settlement-highlight:enabled:hover{background:var(--nic-settlement-action-hover);filter:none}
       .import-assignment-dialog{width:min(760px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--nic-border);border-radius:12px;background:white;color:var(--nic-ink);padding:20px}
       .settlement-mail-dialog > h3,.settlement-mail-dialog .settlement-mail-preview-notice{margin:0}
       .settlement-mail-dialog .form-grid{
@@ -14502,7 +14049,7 @@ ${form.elements.fromName.value}`;
         #abrechnung .wizard-panel[data-panel="1"] .field input:not([type=checkbox]):not([type=radio]):not([type=file]),
         #abrechnung .wizard-panel[data-panel="1"] .field select{font-size:16px}
       }
-      .settlement-section-menu{display:none;position:relative;font-size:max(16px,var(--nic-body-font-size,16px))}
+      .settlement-section-menu{display:none;position:relative;max-width:100%;min-width:0;font-size:max(16px,var(--nic-body-font-size,16px))}
       .settlement-section-menu.settings-menu{display:block;align-self:stretch;margin:12px 0 0;flex:none;z-index:10}
       #wegUploadButton,#startManual{min-height:var(--nic-field-height);display:inline-flex;align-items:center;justify-content:center}
       .intake-button-label{display:grid;grid-template-columns:1.2em minmax(0,1fr);gap:8px;align-items:center;width:16ch;max-width:100%;text-align:left;white-space:nowrap}
@@ -14581,7 +14128,7 @@ ${form.elements.fromName.value}`;
       .annual-tax-input{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center}
       .annual-tax-input::after{content:none}
       .annual-tax-input > *{grid-row:1}
-      #einheiten .annual-tax-input #unitPropertyTax{grid-column:1/-1;text-align:right;padding-inline-end:calc(18px + 7ch)}
+      #einheiten .annual-tax-input #unitPropertyTax{grid-column:1/-1;text-align:right;padding-inline-end:calc(24px + 9ch)}
       .annual-tax-unit{grid-column:2;z-index:1;margin-inline-end:12px;color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px);pointer-events:none}
       /* Right-align numeric master data; reserve a separate suffix area. */
       :is(#objekte,#einheiten) .field input:is(#propertyArea,#propertyUnits,#propertyOwnershipShare,#propertyBuildYear,#unitArea,#unitObjectArea,#unitShare,#unitRooms,#unitGardenArea,#unitPropertyTax),
@@ -14593,7 +14140,6 @@ ${form.elements.fromName.value}`;
       #abrechnung .billing-master-group .field .input-with-unit:is([data-unit="m²"],[data-unit="MEA"]) > input{
         padding-inline-end:calc(24px + 4ch);
       }
-      #einheiten .annual-tax-input #unitPropertyTax{padding-inline-end:calc(24px + 9ch)}
       :is(#objekte,#einheiten) .field input:is(#propertyArea,#propertyUnits,#propertyBuildYear,#unitRooms,#unitGardenArea)::-webkit-inner-spin-button,
       :is(#objekte,#einheiten) .field input:is(#propertyArea,#propertyUnits,#propertyBuildYear,#unitRooms,#unitGardenArea)::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
       .input-with-unit input[type=number]{appearance:textfield;-moz-appearance:textfield}
@@ -14662,14 +14208,12 @@ ${form.elements.fromName.value}`;
       #timeDistribution{container-type:inline-size;width:100%;min-width:0}
       #timeDistribution .distribution-add-tenant{color:var(--nic-ink);margin-block:8px;white-space:normal}
       #timeDistribution .direct-time-assignment{margin-block:16px 8px;width:100%}
-      #timeDistribution .direct-time-hint{margin-block:0 16px}
+      #timeDistribution .direct-time-hint{margin-block:0 16px;padding:0}
       :is(.field,.object-switcher,.letter-template-fields,.archive-filter-fields) select,#timeDistribution select{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
       label:has(> select){min-width:0}
       label > select,.heating-master-form > .field > select{display:block;box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%!important;justify-self:stretch;align-self:stretch}
       .heating-master-form > .field:not(.meter-note){display:grid!important;grid-template-columns:minmax(0,1fr)!important;width:100%;min-width:0;justify-items:stretch}
       #timeDistribution .direct-time-assignment select{display:block;margin-top:8px;background-color:var(--nic-settlement-surface)}
-      #timeDistribution .direct-time-hint{padding:0}
-      .settlement-section-menu{max-width:100%;min-width:0}
       .settlement-section-menu > ul{box-sizing:border-box;width:100%}
       .distribution-summary{width:100%;table-layout:fixed}
       .distribution-summary th,.distribution-summary td{box-sizing:border-box;overflow-wrap:anywhere;vertical-align:middle;text-align:left}
@@ -14677,7 +14221,6 @@ ${form.elements.fromName.value}`;
       .distribution-summary th:nth-child(2){width:20%}
       .distribution-summary th:nth-child(3){width:29%}
       .distribution-summary th:nth-child(4){width:22%}
-      .distribution-summary th:nth-child(5){width:10%}
       .distribution-summary .distribution-attachment-cell{text-align:right}
       .distribution-attachment-button.btn{padding:4px 7px;min-width:0;max-width:100%;min-height:0;font-size:.8em;white-space:normal;overflow-wrap:normal}
       .distribution-attachment-status:not(:empty){display:block;text-align:left;overflow-wrap:anywhere}
@@ -15025,9 +14568,7 @@ ${form.elements.fromName.value}`;
       #einheiten .unit-assignment-field .mini{margin:0}
       #einheiten .unit-assignment-field .mini[hidden]{display:none!important}
       .unit-overview-column,.unit-group-list{display:grid;min-width:0;gap:8px}
-      .unit-building-group{
-       min-width:0;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);background:white;
-      }
+      .unit-building-group{min-width:0}
       .unit-building-group > summary{
        display:flex;align-items:center;justify-content:space-between;gap:12px;
        min-height:46px;box-sizing:border-box;padding:8px 12px;list-style:none;
@@ -15040,7 +14581,6 @@ ${form.elements.fromName.value}`;
       }
       .unit-building-group[open] > summary{border-radius:var(--nic-radius,12px) var(--nic-radius,12px) 0 0}
       .unit-building-group[open] > summary::after{content:'−'}
-      .unit-building-group > .table{width:calc(100% - 24px);margin:8px 12px 12px}
       .unit-list-tools:not([hidden]){display:grid;gap:8px;grid-template-columns:minmax(0,1fr) auto;align-items:start}
       .unit-list-tools[hidden]{display:none!important}
       .unit-list-tools > input{

@@ -142,24 +142,9 @@ Sitzungsstand auf, sofern keine andere offene Ansicht die Dateisitzung nutzt.
 Bei unterbrochener Bestätigung, abweichendem Stand oder altem lokalen
 Gastbestand bleiben die Originale für eine erneute Prüfung verfügbar.
 
-Bei einem bestehenden Konto beginnt die Übernahme im regulären Abgleich für
-Gast-Stammdaten. Die Anwendung prüft Benutzerkonto und Zuordnungen beim
-Übernehmen erneut. Abrechnungen mit ihren Original-PDFs, der aktuelle
-Gastentwurf, Logos, Heizkostenanlagen und fehlende persönliche Einstellungen
-werden getrennt geprüft und erst nach Bestätigung in das Konto übernommen.
-Ein vorhandener aktiver Kontoentwurf muss erst abgeschlossen oder gesichert
-und zurückgesetzt werden; der Gastentwurf bleibt bis dahin lokal erhalten.
-Abweichende Kontoeinstellungen und das aktive Logo werden nicht ersetzt.
-
-Die Übernahme in einen vorhandenen Bestand ist bewusst schrittweise. Nach
-einem Fehler werden bereits bestätigte Dateien anhand ihrer unveränderten
-Kennung, Metadaten und ihres Inhalts erkannt. Andere Dateien werden nicht
-überschrieben. Die ausgewählten Einstellungen, der Gastentwurf und die
-ausgewählten Logo- und Anlagendateien können nach erneutem Lesen und bestätigter
-Speicherung gezielt aus der Gastsitzung entfernt werden. Bei unbestätigten
-Änderungen, gemeinsam genutzten Dateisitzungen und älteren lokalen Gastbeständen
-bleiben die betroffenen Originale erhalten. Gast-Stammdaten und Gastarchive
-bleiben für weitere Abgleiche als lokale Sicherung verfügbar.
+Ein bestehendes Konto zeigt keine separaten Gastübernahmen an. Gastdaten
+bleiben lokal und der Kontobestand bleibt unverändert. Für unterstützte
+Dateiformate steht der reguläre Dateiimport mit Importprüfung zur Verfügung.
 
 ## Löschregister für Stammdaten
 
