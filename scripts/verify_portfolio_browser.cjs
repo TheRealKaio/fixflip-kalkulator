@@ -120,7 +120,8 @@ async function fixture(browser,options={},settings=null,limited=false){
   assert.deepEqual(await openRow.getByRole('heading',{level:3}).allTextContents(),['Vermietung','Abrechnung','Finanzierung','Ergebnis']);
   assert.equal(await openRow.locator('details').count(),0,'groups are not nested accordions');
   assert.equal(await openRow.locator('.portfolio-detail-highlight dt').innerText(),'Überschuss nach Finanzierung');
-  assert.equal(await openRow.locator('.portfolio-detail-highlight dd').innerText(),'n.a.');
+  assert.match(await openRow.locator('.portfolio-detail-highlight dd').innerText(),/^350,00\s*€$/);
+  assert.match(await openRow.locator('.portfolio-detail-highlight dd').getAttribute('title'),/minus hinterlegte Kreditraten/);
   assert.match(await detailValue('Überschuss vor Finanzierung').innerText(),/^500,00\s*€$/);
   assert.match(await detailValue('Ergebnis vor Tilgung und AfA').innerText(),/^400,00\s*€$/);
   const alignment=await openRow.locator('.portfolio-detail-highlight dd').evaluate(node=>getComputedStyle(node).textAlign);
@@ -161,10 +162,10 @@ async function fixture(browser,options={},settings=null,limited=false){
   assert.equal(await supplemental.count(),0);
   await limited.page.locator('#portfolioGrouping').selectOption('units');
   await limitedStats.getByText('Parkweg · Wohnung 2',{exact:true}).tap();
-  assert.equal(await supplemental.count(),2);
+  assert.equal(await supplemental.count(),3);
   assert.match(await singleValue('Überschuss vor Finanzierung').innerText(),/^6\.000,00\s*€$/);
   assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^6\.000,00\s*€$/);
-  assert.equal(await singleValue('Überschuss nach Finanzierung').innerText(),'n.a.');
+  assert.match(await singleValue('Überschuss nach Finanzierung').innerText(),/^6\.000,00\s*€$/);
   assert.match(await supplemental.first().locator('dd').getAttribute('title'),/ohne noch nicht abgerechnete Kosten/);
   assert.equal(await limitedMetrics.locator('.metric').nth(4).locator('b').innerText(),'n.a.');
   await limited.page.locator('#portfolioPeriod').selectOption('month');

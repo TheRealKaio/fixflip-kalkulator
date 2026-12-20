@@ -1372,7 +1372,7 @@ Mit freundlichen Grüßen
          const {cents,monthlyCents,year}=withoutStatement;
          item.dataset.metric=key+'-without-statement';
          const value=makeImportEl('dd',portfolioCurrency.format((monthly?monthlyCents:cents)/100));
-         const basis=key==='beforeFinancing'?'Soll-Kaltmiete':'Soll-Kaltmiete minus hinterlegte Zinsen';
+         const basis=key==='beforeFinancing'?'Soll-Kaltmiete':key==='afterFinancing'?'Soll-Kaltmiete minus hinterlegte Kreditraten':'Soll-Kaltmiete minus hinterlegte Zinsen';
          value.title=year+': '+basis+', ohne noch nicht abgerechnete Kosten.';
          value.setAttribute('aria-label',value.textContent+' · '+value.title);
          item.append(makeImportEl('dt',label),value);

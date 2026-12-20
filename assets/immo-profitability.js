@@ -611,7 +611,9 @@
     // Unit-only figures from available data; never enter settlement totals.
     // Tenant advances are not a substitute for costs that have not been billed.
     if(!cost.periods.length&&cost.costs===null&&cents(row.coldRent)){
-     const known={beforeFinancing:row.coldRent,beforePrincipalAndDepreciation:cents(row.interest)?row.coldRent-row.interest:null};
+     const known={beforeFinancing:row.coldRent,
+      beforePrincipalAndDepreciation:cents(row.interest)?row.coldRent-row.interest:null,
+      afterFinancing:cents(row.rate)?row.coldRent-row.rate:null};
      row.resultsWithoutStatement=Object.fromEntries(Object.entries(known).filter(([,amount])=>cents(amount))
       .map(([key,amount])=>[key,{cents:amount,monthlyCents:round(amount/12),year:latest?currentYear:Number(year)}]));
     }
