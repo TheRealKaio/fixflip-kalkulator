@@ -512,3 +512,23 @@ test('unit shows all three results from known figures until a verified statement
  const vacancy=buildOne({archive:[],units,leases:[]}).units[0].resultsWithoutStatement;
  assert.equal(vacancy.beforePrincipalAndDepreciation.cents,-502656);
 });
+
+test('selected object current rent per m² uses active contract terms and their corresponding areas',()=>{
+ const unitTerms=(unitId,start,rent,end='',more=[])=>({unitId,start,end,periods:[{validFrom:start,coldRent:rent},...more]});
+ const input={objects:[property({count:'4'})],units:[unit('one','40'),unit('two','60'),unit('vacant','200'),unit('no-area','')],
+  leases:[unitTerms('one','2023-01-01','350','2024-12-31'),
+   unitTerms('one','2025-01-01','400','',[{validFrom:'2026-04-01',coldRent:'500'},{validFrom:'2027-01-01',coldRent:'700'}]),
+   unitTerms('two','2025-01-01','600'),unitTerms('vacant','2027-01-01','2000'),unitTerms('no-area','2026-01-01','450')],
+  year:2025,objectId:'o'};
+ const report=build({...input,asOf:'2026-04-01'});
+ assert.equal(report.currentRent.currentRentPerSqm,1100);
+ assert.deepEqual(report.currentRent.coverage.currentRentPerSqm,{known:2,total:3});
+ assert.equal(build({...input,asOf:'2026-03-31'}).currentRent.currentRentPerSqm,1000);
+ assert.equal(build({...input,year:'latest',asOf:'2026-04-01'}).currentRent.currentRentPerSqm,1100);
+ assert.equal(build({...input,year:2025,objectId:'',asOf:'2026-04-01'}).currentRent,null);
+ assert.equal(report.totals.rentPerSqm,333);
+ const currentOnly={objects:[property()],units:[unit('one')],leases:[unitTerms('one','2025-01-01','0')],year:2025,objectId:'o',asOf:'2026-04-01'};
+ assert.equal(build(currentOnly).currentRent.currentRentPerSqm,0);
+ assert.equal(build({...currentOnly,leases:[...currentOnly.leases,unitTerms('one','2025-03-01','500')]}).currentRent.currentRentPerSqm,null);
+ assert.equal(build({...currentOnly,leases:[]}).currentRent.currentRentPerSqm,null);
+});

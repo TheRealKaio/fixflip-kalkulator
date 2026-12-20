@@ -44,6 +44,36 @@
   const size=typeof value==='string'&&value.includes(',')?deDecimal(value):enDecimal(value);
   return finite(size)&&size>0?size:null;
  }
+ const termsFor=lease=>(Array.isArray(lease.periods)?lease.periods:[])
+  .map(period=>({...period,start:day(period.validFrom)})).sort((a,b)=>a.start-b.start);
+ const invalidTerms=(periods,start,end)=>periods.some((term,i)=>
+  !finite(term.start)||term.start<start||term.start>end||i>0&&term.start===periods[i-1].start);
+ function currentRentForObject(units,leases,objectId,asOf){
+  const today=day(asOf);
+  const known=[];let total=0;
+  if(finite(today))for(const unit of units.filter(unit=>byId(unit.objectId,objectId))){
+   const active=[];let ambiguous=false;
+   for(const lease of leases.filter(lease=>byId(lease.unitId,unit.id))){
+    const start=day(lease.start),end=lease.end?day(lease.end):Infinity;
+    if(!finite(start)||Number.isNaN(end)||end<start){ambiguous=true;continue;}
+    if(start>today||end<today)continue;
+    active.push({lease,start,end});
+   }
+   if(!ambiguous&&!active.length)continue; // Vacant units have no current contract rate.
+   total++;
+   if(ambiguous||active.length!==1)continue;
+   const {lease,start,end}=active[0],periods=termsFor(lease),area=areaOf(unit.area);
+   if(area===null||invalidTerms(periods,start,end))continue;
+   const terms=periods.filter(term=>term.start<=today).at(-1);
+   const rent=asCents(enDecimal(terms?.coldRent));
+   if(nonnegative(rent))known.push({rent,area});
+  }
+  return {currentRentPerSqm:known.length?round(sum(known.map(row=>row.rent))/sum(known.map(row=>row.area))):null,
+   coverage:{currentRentPerSqm:{known:known.length,total}}};
+ }
+ function localDate(now=new Date()){
+  return [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+ }
  function rentFor(leases,from,to){
   const values=Object.fromEntries(rentKeys.map(key=>[key,0]));
   const relevant=[]; let invalid=false, occupied=0, overlap=false, invalidHeatingAdvance=false, knownHeatingAdvance=null;
@@ -51,8 +81,8 @@
    const start=day(lease.start),end=lease.end?day(lease.end):to;
    if(!Number.isFinite(start)||!Number.isFinite(end)||(lease.end&&end<start)){invalid=true;continue;}
    if(start>to||end<from)continue;
-   const periods=(Array.isArray(lease.periods)?lease.periods:[]).map(period=>({...period,start:day(period.validFrom)})).sort((a,b)=>a.start-b.start);
-   if(periods.some((term,i)=>!Number.isFinite(term.start)||term.start<start||lease.end&&term.start>end||i>0&&term.start===periods[i-1].start))invalid=true;
+   const periods=termsFor(lease);
+   if(invalidTerms(periods,start,lease.end?end:Infinity))invalid=true;
    relevant.push({start,end,periods,index:-1});
   }
   for(let current=from;current<=to;current++){
@@ -542,7 +572,7 @@
   return {...values,...overrides,periods,years,months,mixedPeriods,coverage,monthly,rentPerSqm,rentPerSqmBasis,occupancyBasis,vacancyPercent:vacancyPercent(occupancyBasis),issues,
    partialCosts:rows.some(row=>row.partialCosts),partialIncome:rows.some(row=>row.partialIncome),missingHeating:rows.some(row=>row.missingHeating)};
  }
- function build({objects=[],units=[],leases=[],archive=[],draft=null,year='latest',objectId=''}={}) {
+ function build({objects=[],units=[],leases=[],archive=[],draft=null,year='latest',objectId='',asOf=localDate()}={}) {
   const latest=year==='latest',portfolioLatest=latest&&!objectId;
   const from=day(String(year)+'-01-01'),to=day(String(year)+'-12-31');
   const unitRows=[],objectRows=[];
@@ -648,7 +678,8 @@
    }
    objectRows.push(row);unitRows.push(...childRows);
   }
-  return {totals:rollup(objectRows),objects:objectRows,units:unitRows};
+  return {totals:rollup(objectRows),objects:objectRows,units:unitRows,
+   currentRent:objectId?currentRentForObject(units,leases,objectId,asOf):null};
  }
  return Object.freeze({build,estimateLoan});
 });

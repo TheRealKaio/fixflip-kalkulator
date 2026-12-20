@@ -27,6 +27,8 @@ async function fixture(browser,options={},settings=null,limited=false){
      periods:[{validFrom:'2025-01-01',coldRent:'1000',operatingCosts:'100',heatingCosts:limited?'':'10'}]},
     {id:'l3',unitId:'u2',tenantId:'0',start:'2025-01-01',end:'2025-12-31',
      periods:[{validFrom:'2025-01-01',coldRent:'500',operatingCosts:'50',heatingCosts:'10'}]},
+    ...(!limited&&fallbackStart>'2025-01-01'?[{id:'current',unitId:'u1',tenantId:'0',start:fallbackStart,end:'',
+     periods:[{validFrom:fallbackStart,coldRent:'750',operatingCosts:'100',heatingCosts:'10'}]}]:[]),
     ...(limited&&fallbackStart!=='2025-01-01'?[{id:'l4',unitId:'u2',tenantId:'0',start:fallbackStart,end:'',
      periods:[{validFrom:fallbackStart,coldRent:'500',operatingCosts:'50',heatingCosts:'10'}]}]:[])],
    contacts:[['Mieter/in','Julia','Beispiel']]
@@ -110,12 +112,21 @@ async function fixture(browser,options={},settings=null,limited=false){
    await summary.click();
   }
   await page.locator('#portfolioYear').selectOption('2024');
+  const currentTile=metrics.locator('.metric').filter({hasText:'Aktuelle monatliche Kaltmiete'});
+  assert.equal(await currentTile.count(),1);
+  if(new Date().getFullYear()>2025)assert.match(await currentTile.locator('b').innerText(),/^12,50\s*€\/m²$/);
+  await currentTile.locator('.portfolio-info-button').click();
+  const rentHelp=page.locator('dialog.portfolio-info-dialog');
+  assert.match(await rentHelp.innerText(),/Heute gültige Kaltmiete aus dem Mietvertrag/);
+  assert.match(await rentHelp.innerText(),/Unabhängig vom ausgewählten Abrechnungsjahr/);
+  await rentHelp.getByRole('button',{name:'Schließen',exact:true}).click();
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/6\.000,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/1\.800,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/n\.a\./);
   assert.equal(await average(4).count(),0,'missing income still leaves the surplus unavailable');
   assert.match(await stats.textContent(),/keine bestätigten Zahlungseingänge/);
   await page.locator('#portfolioPeriod').selectOption('month');
+  if(new Date().getFullYear()>2025)assert.match(await currentTile.locator('b').innerText(),/^12,50\s*€\/m²$/);
   assert.doesNotMatch(await metrics.innerText(),/Ø pro Monat:/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/500,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/150,00/);

@@ -1191,6 +1191,7 @@ Mit freundlichen Grüßen
      rate:['Aktuell hinterlegte monatliche Kreditraten auf Objekt- und Einheitenebene. Objektfinanzierungen werden nicht doppelt gezählt; bei der Zuordnung zu Einheiten wird die Wohnfläche berücksichtigt. Ohne hinterlegte Finanzierung wird keine Rate angesetzt.','Summe der Kreditraten (Zinsen + Tilgung) im jeweils ausgewerteten Zeitraum.'],
      afterFinancing:['Rechnerisches Ergebnis aus den bekannten Einnahmen, Abrechnungskosten und Kreditraten. Keine Aussage über tatsächliche Zahlungseingänge oder Steuern.','Einnahmen gesamt − Ausgaben gesamt (ohne Finanzierung) − Finanzierungsraten.'],
      rentPerSqm:['Kaltmiete und Wohnfläche der Einheiten mit auswertbaren Angaben; unterschiedliche Abrechnungszeiträume werden auf Monatswerte umgerechnet.','Summe der durchschnittlichen monatlichen Kaltmieten ÷ Summe der zugehörigen Wohnflächen in m².'],
+     currentRentPerSqm:['Heute gültige Kaltmiete aus dem Mietvertrag und Wohnfläche. Leerstehende Einheiten ohne aktuellen Vertrag und künftige Mietänderungen zählen nicht.','Summe der aktuell vereinbarten Monatskaltmieten ÷ Summe der zugehörigen Wohnflächen in m². Unabhängig vom ausgewählten Abrechnungsjahr.'],
      operatingExpenses:['Umlagefähige und nicht umlagefähige Kosten aus gültigen Abrechnungen oder geprüften zugeordneten Belegimporten. Rücklagenzuführungen sind in den nicht umlagefähigen Kosten enthalten. Gutschriften und Kreditraten sind nicht enthalten.','Umlagefähige Kosten + nicht umlagefähige Kosten.'],
      vacancyPercent:['Erfasste Mietverhältnisse im ausgewerteten Zeitraum. Die Quote wird nach verfügbaren Einheitentagen gewichtet.','Leerstandstage aller Einheiten ÷ verfügbare Einheitentage × 100.']
     };
@@ -1209,9 +1210,12 @@ Mit freundlichen Grüßen
      }
      paragraph('Herkunft:',info[0]);paragraph('Formel:',info[1]);
      paragraph('Angezeigter Wert:',portfolioValue(key,row,monthly));
-     if(key!=='rentPerSqm'&&key!=='vacancyPercent')paragraph('Monatswert:','Summe der Monatsdurchschnitte je Einheit, bezogen auf den ausgewerteten Zeitraum.');
+     if(key!=='rentPerSqm'&&key!=='currentRentPerSqm'&&key!=='vacancyPercent')paragraph('Monatswert:','Summe der Monatsdurchschnitte je Einheit, bezogen auf den ausgewerteten Zeitraum.');
      const coverage=portfolioCoverage(row,key);
-     if(coverage||!Number.isFinite(row?.[key]))paragraph('Hinweis:',(coverage?coverage+'. ':'')+'Fehlende Miet- oder Kostenangaben zählen nicht als 0. Teilbeträge enthalten nur bekannte Werte; ein Teilüberschuss ist kein vollständiges Ergebnis.');
+     if(key==='currentRentPerSqm'){
+      if(!Number.isFinite(row?.[key]))paragraph('Hinweis:','Keine eindeutig zuordenbare aktuelle Kaltmiete mit Wohnfläche vorhanden.');
+      else if(coverage)paragraph('Hinweis:',coverage+'. Einheiten ohne eindeutige Mietangaben oder Wohnfläche wurden nicht eingerechnet.');
+     }else if(coverage||!Number.isFinite(row?.[key]))paragraph('Hinweis:',(coverage?coverage+'. ':'')+'Fehlende Miet- oder Kostenangaben zählen nicht als 0. Teilbeträge enthalten nur bekannte Werte; ein Teilüberschuss ist kein vollständiges Ergebnis.');
      dialog.append(heading,content);root.append(dialog);
      const bounds=trigger.getBoundingClientRect();
      const vw=document.documentElement.clientWidth,vh=window.innerHeight;
@@ -1251,7 +1255,7 @@ Mit freundlichen Grüßen
      if(!Number.isFinite(value))return 'n.a.';
      if(key==='area')return portfolioNumber.format(value)+' m²';
      if(key==='vacancyPercent')return portfolioNumber.format(value)+' %';
-     if(key==='rentPerSqm')return portfolioCurrency.format(value/100)+'/m²';
+     if(key==='rentPerSqm'||key==='currentRentPerSqm')return portfolioCurrency.format(value/100)+'/m²';
      return portfolioCurrency.format(value/100);
     }
     function portfolioCoverage(row,key){
@@ -1323,19 +1327,22 @@ Mit freundlichen Grüßen
      const scopeNote=portfolioYear.value==='latest'
       ?'Letzte gültige Abrechnung je Einheit'+(scopeYears.length?': '+scopeYears.join(', '):'')+'.'
       :'Zeitraum: '+portfolioYear.value+'.';
-     const hasPartial=portfolioSummary.some(([key])=>portfolioCoverage(report.totals,key));
-     const hasUnknown=portfolioSummary.some(([key])=>report.totals?.[key]==null);
+     const tiles=portfolioSummary.map(([key,label,hint])=>key==='rentPerSqm'&&report.currentRent
+      ?['currentRentPerSqm','Aktuelle monatliche Kaltmiete je m²',hint,report.currentRent]
+      :[key,label,hint,report.totals]);
+     const hasPartial=tiles.some(([key,,,source])=>portfolioCoverage(source,key));
+     const hasUnknown=tiles.some(([key,,,source])=>source?.[key]==null);
      portfolioStatus.textContent=scopeNote+' '+(report.totals?.mixedPeriods?'Die Summen umfassen unterschiedliche Abrechnungszeiträume. ':'')+
       (monthly?'Monatswerte beziehen sich je Einheit auf den ausgewerteten Zeitraum. ':'')+
       (report.totals?.missingHeating?'Fehlende Heizkosten oder Heizkostenvorauszahlungen sind nicht eingerechnet. ':'')+
       (hasPartial?'Teilbeträge zeigen nur die erfassten Werte oder Zeiträume. ':'')+
       (hasUnknown?'Nicht verfügbare Werte werden als „n.a.“ angezeigt, nicht als 0.':'');
-     for(const [key,label,hint] of portfolioSummary){
+     for(const [key,label,hint,source] of tiles){
       const tile=makeImportEl('div',undefined,'metric');
-      if(financingDemo)tile.dataset.metric=key;
-      tile.append(makeImportEl('b',portfolioValue(key,report.totals,monthly)));
+      if(financingDemo)tile.dataset.metric=key==='currentRentPerSqm'?'rentPerSqm':key;
+      tile.append(makeImportEl('b',portfolioValue(key,source,monthly)));
       const monthlyAmount=report.totals?.monthly?.[key];
-      if(!monthly&&key!=='rentPerSqm'&&key!=='vacancyPercent'&&Number.isFinite(report.totals?.[key])&&Number.isFinite(monthlyAmount))
+      if(!monthly&&key!=='rentPerSqm'&&key!=='currentRentPerSqm'&&key!=='vacancyPercent'&&Number.isFinite(report.totals?.[key])&&Number.isFinite(monthlyAmount))
        tile.append(makeImportEl('span','Ø pro Monat: '+portfolioValue(key,report.totals,true),'mini'));
       tile.append(makeImportEl('span',label));
       if(hint)tile.append(makeImportEl('span',hint,'mini'));
@@ -1343,9 +1350,9 @@ Mit freundlichen Grüßen
        const reserveCoverage=portfolioCoverage(report.totals,'reserves');
        tile.append(makeImportEl('span','Davon Zuführung zur Rücklage: '+portfolioValue('reserves',report.totals,monthly)+(reserveCoverage?' ('+reserveCoverage+')':''),'mini'));
       }
-      const coverage=portfolioCoverage(report.totals,key);
+      const coverage=portfolioCoverage(source,key);
       if(coverage)tile.append(makeImportEl('span',coverage,'mini'));
-      const infoButton=action('',()=>openPortfolioInfo(infoButton,key,label,report.totals,monthly));
+      const infoButton=action('',()=>openPortfolioInfo(infoButton,key,label,source,monthly));
       infoButton.className='portfolio-info-button';
       infoButton.setAttribute('aria-label','Information: '+label);
       infoButton.setAttribute('aria-haspopup','dialog');infoButton.setAttribute('aria-expanded','false');
