@@ -48,7 +48,25 @@ async function file(name,meta,positions){
    return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
   });
   const session=w=>page.evaluate(keys=>keys.map(key=>localStorage.getItem(key)),[draftKey,archiveKey]);
-  const open=()=>page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+  const open=()=>page.goto('http://localhost/nebenkostenabrechnung/?modus=upload');
+  const stepOne=page.locator('.wizard-step[data-step="0"]');
+  const stepTwo=page.locator('.wizard-step[data-step="1"]');
+  const continueButton=page.locator('.wizard-panel[data-panel="0"] [data-next]');
+  const checkNoReceipt=async()=>{
+   assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'),'1');
+   assert.match(await stepOne.getAttribute('aria-label'),/Ohne Beleg$/);
+   await page.locator('.wizard-progress > summary').click();
+   assert.equal(await stepOne.locator('.wizard-completion-mark path').getAttribute('d'),'M7 7l10 10M17 7L7 17');
+   for(const selector of ['.wizard-step-number','.wizard-step-title'])
+    assert.equal(await stepOne.locator(selector).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
+  };
+  await open();
+  await continueButton.click();
+  await checkNoReceipt();
+  await open();
+  await page.locator('.wizard-progress > summary').click();
+  await stepTwo.click();
+  await checkNoReceipt();
   await open();
   const chooser=page.locator('#wegUploadInput'),status=page.locator('#uploadSelection');
   const templateLink=page.getByRole('link',{name:'Excel-Vorlage für Einzelabrechnungen herunterladen'});
@@ -84,6 +102,9 @@ async function file(name,meta,positions){
   await page.getByText('Excel-Einzelabrechnung prüfen',{exact:true}).waitFor();
   assert.match(await status.innerText(),/4 Kostenposition/);
   assert.deepEqual(await session(),before,'validated workbook has not yet written any state');
+  await continueButton.click();
+  assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'),'0');
+  assert.equal(await page.getByRole('button',{name:'Abrechnung als Entwurf übernehmen',exact:true}).isVisible(),true);
   await page.getByRole('button',{name:'Abrechnung als Entwurf übernehmen',exact:true}).click();
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')||'{}').ocrImportAudit?.source==='xlsx');
   const persisted=await session(), draft=JSON.parse(persisted[0]);
@@ -95,6 +116,12 @@ async function file(name,meta,positions){
   assert.deepEqual(draft.rows.map(row=>row[0]),['umlagefaehig','umlagefaehig','nicht_umlagefaehig','ruecklage']);
   assert.equal(build({...draft,draft}).totals.reserves,24990);
   assert.equal(build({...draft,draft}).totals.expenses,109956);
+  await continueButton.click();
+  assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'),'1');
+  assert.match(await stepOne.getAttribute('aria-label'),/Erledigt$/);
+  assert.equal(await stepOne.locator('.wizard-completion-mark path').getAttribute('d'),'M5 11l5 5L19 6');
+  assert.deepEqual(await session(),persisted,'Weiter must preserve the imported draft');
+  await stepOne.evaluate(button=>button.click());
   const unitId=draft.units.find(u=>u.name==='092').id,objectId=draft.objects[0].id;
   const follow=await file('Mieterabrechnung.xlsx',[objectId,unitId,'2025-01-01','2025-12-31','Mieterabrechnung'],[
    [2,['Umlagefähige Kosten','Kaltwasser','Direktzuordnung','100','','','100']]

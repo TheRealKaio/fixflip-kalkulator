@@ -1732,12 +1732,17 @@ Mit freundlichen Grüßen
      updateAssistantProgress();
      if(wizardNavigation.classList.contains('billing-steps-finished'))return;
      wizardSteps.forEach((button, index) => {
-      const complete = completedSteps.has(index);
-      button.classList.toggle('completed', complete);
-      completionMarks[index].hidden = !complete;
-      button.querySelector('.wizard-step-digit').hidden=complete;
-      const label=button.getAttribute('aria-label').replace(/ · Erledigt$/,'');
-      button.setAttribute('aria-label',label+(complete?' · Erledigt':''));
+      const noReceipt=index===0&&completedSteps.has(index)&&entryMode==='manual'&&!hasImportedBillingReceipt();
+      const complete=completedSteps.has(index)&&!noReceipt;
+      button.classList.toggle('completed',complete);
+      button.classList.toggle('wizard-no-receipt',noReceipt);
+      const mark=completionMarks[index];
+      mark.hidden=!complete&&!noReceipt;
+      mark.setAttribute('aria-label',noReceipt?'Ohne Beleg':'Erledigt');
+      mark.querySelector('path').setAttribute('d',noReceipt?'M7 7l10 10M17 7L7 17':'M5 11l5 5L19 6');
+      button.querySelector('.wizard-step-digit').hidden=complete||noReceipt;
+      const label=button.getAttribute('aria-label').replace(/ · (?:Erledigt|Ohne Beleg)$/,'');
+      button.setAttribute('aria-label',label+(noReceipt?' · Ohne Beleg':complete?' · Erledigt':''));
      });
     }
     function completeWizardStep(index) {
@@ -1804,7 +1809,7 @@ Mit freundlichen Grüßen
       setWizardStep(0);
      }
     }
-    root.getElementById('wegUploadButton')?.addEventListener('click',()=>{if(!permitSettlement('import'))return;setEntryMode('upload');root.getElementById('wegUploadInput')?.click()});
+    root.getElementById('wegUploadButton')?.addEventListener('click',()=>{if(!permitSettlement('import'))return;root.getElementById('wegUploadInput')?.click()});
     const startManual = (moveFocus = true) => {
      if(!permitSettlement('manual'))return;
      // Both entry points must activate the billing page, not just its hidden wizard.
@@ -1812,7 +1817,13 @@ Mit freundlichen Grüßen
      if(!byId('abrechnung').classList.contains('active'))return;
      setEntryMode('manual', moveFocus);
     };
-    root.getElementById('startManual')?.addEventListener('click', () => { if (permitSettlement('manual')&&beginBillingIntake()) startManual(); });
+    function beginManualBilling(){
+     if(permitSettlement('manual')&&beginBillingIntake())startManual();
+    }
+    function hasImportedBillingReceipt(){
+     return Number(ocrImportAudit?.imported)>0||reviewRows().some(row=>Boolean(row.dataset.ocrValues||row.dataset.ocrOriginal));
+    }
+    root.getElementById('startManual')?.addEventListener('click',beginManualBilling);
     root.getElementById('startManual')?.addEventListener('nic-resume-manual',()=>startManual());
     // The OCR handler alone controls the selected-file lifecycle and wizard navigation.
     function showBillingMasterError(){
@@ -1876,15 +1887,24 @@ Mit freundlichen Grüßen
      if (destination >= 2) {completeWizardStep(0);completeWizardStep(1);}
      return true;
     }
-    wizardSteps.forEach(button => button.addEventListener('click', () => {
-     const next = Number(button.dataset.step);
-     if (next > activeWizardStep && next < 4 && !checkWizardInputs(next)) return;
-     setWizardStep(next,compactStepper.matches);
-    }));
-    root.querySelectorAll('[data-next]').forEach(button => button.addEventListener('click', () => {
-     const next = activeWizardStep + 1;
-     if (checkWizardInputs(next)) setWizardStep(next, true);
-    }));
+    function advanceWizard(next,moveFocus){
+     if(activeWizardStep===0&&next===1){
+      // A file that is still being processed or awaiting review may not be
+      // mistaken for an empty form and discarded by the manual entry path.
+      if(ocrRunning||(!importPanel.hidden&&importStatus.dataset.tone!=='error')){
+       importStatus.focus();
+       return;
+      }
+      if(entryMode!=='manual'&&!hasImportedBillingReceipt()&&taxDraftUnit!=='archive'){
+       if(hasActiveBillingDraft())startManual(moveFocus);
+       else beginManualBilling();
+       return;
+      }
+     }
+     if(next<=activeWizardStep||checkWizardInputs(next))setWizardStep(next,moveFocus);
+    }
+    wizardSteps.forEach(button=>button.addEventListener('click',()=>advanceWizard(Number(button.dataset.step),compactStepper.matches)));
+    root.querySelectorAll('[data-next]').forEach(button=>button.addEventListener('click',()=>advanceWizard(activeWizardStep+1,true)));
     root.querySelectorAll('[data-prev]').forEach(button=>button.addEventListener('click',()=>{
      setWizardStep(activeWizardStep-1,true);
     }));
@@ -12444,6 +12464,7 @@ ${form.elements.fromName.value}`;
     const first=financingDemo?portfolioButton:pageButtons.find(button=>button.dataset.page==='abrechnung'&&settlementAccess('billing')==='all')||pageButtons.find(button=>settlementAccess(settlementPageRule[button.dataset.page]||'module')==='all');
     if(first)first.click();
     setWizardStep(0);
+    if(hasImportedBillingReceipt())completeWizardStep(0);
     if(ocrImportAudit?.source==='xlsx'){
      reportBillingExcelStatus('Excel-Einzelabrechnung übernommen.',ocrImportAudit.imported+' Kostenposition(en) · Entwurf zur Prüfung geöffnet.','done');
     }
@@ -14750,6 +14771,8 @@ ${form.elements.fromName.value}`;
       .wizard-progress .billing-steps-finished .wizard-step{opacity:1;cursor:default}
       .wizard-progress .billing-steps-finished .wizard-step-number{background:var(--nic-green);color:#fff}
       .wizard-progress .billing-steps-finished .wizard-step.active .wizard-step-number{background:var(--nic-yellow);color:var(--nic-ink)}
+      .wizard-progress .wizard-steps .wizard-step.wizard-no-receipt .wizard-step-number{background:#fff;border-color:var(--nic-border);color:var(--nic-muted)}
+      .wizard-progress .wizard-steps .wizard-step.wizard-no-receipt .wizard-step-title{background:#fff;border-color:var(--nic-border);color:var(--nic-ink)}
       @media(max-width:767px),(max-width:1023px) and (max-height:540px){
        .wizard-progress{border:1px solid var(--nic-border);border-radius:10px;padding:0 10px}
        .wizard-progress > summary{display:list-item;padding:9px 2px;color:var(--nic-muted);cursor:pointer}
