@@ -1351,10 +1351,6 @@ Mit freundlichen Grüßen
        tile.append(makeImportEl('span','Ø pro Monat: '+portfolioValue(key,report.totals,true),'mini'));
       tile.append(makeImportEl('span',label));
       if(hint)tile.append(makeImportEl('span',hint,'mini'));
-      if(key==='expenses'||key==='operatingExpenses'){
-       const reserveCoverage=portfolioCoverage(report.totals,'reserves');
-       tile.append(makeImportEl('span','Davon Zuführung zur Rücklage: '+portfolioValue('reserves',report.totals,monthly)+(reserveCoverage?' ('+reserveCoverage+')':''),'mini'));
-      }
       const coverage=portfolioCoverage(source,key);
       if(coverage)tile.append(makeImportEl('span',coverage,'mini'));
       const infoButton=action('',()=>openPortfolioInfo(infoButton,key,label,source,monthly));

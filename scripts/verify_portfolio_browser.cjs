@@ -70,7 +70,7 @@ async function fixture(browser,options={},settings=null,limited=false){
   assert.match(await stats.locator('.portfolio-status').textContent(),/Letzte gültige Abrechnung je Einheit: 2025/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/2\.540,00/);
   const metrics=stats.locator('.portfolio-metrics');
-  assert.match(await metrics.innerText(),/Davon Zuführung zur Rücklage: 240,00/);
+  assert.doesNotMatch(await metrics.innerText(),/Davon Zuführung zur Rücklage/);
   assert.match(await metrics.textContent(),/Einnahmen gesamt/);
   assert.match(await metrics.textContent(),/Ausgaben gesamt/);
   assert.match(await metrics.textContent(),/20\.040,00/);
