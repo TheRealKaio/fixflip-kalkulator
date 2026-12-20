@@ -1367,13 +1367,15 @@ Mit freundlichen Grüßen
         if(key==='taxable'&&row[key]==null)continue;
         const item=makeImportEl('div');
         if(key==='afterFinancing')item.className='portfolio-detail-highlight';
-        const withoutStatement=key==='afterFinancing'&&portfolioGrouping.value==='units'?row.rentAfterRateWithoutStatement:null;
+        const withoutStatement=portfolioGrouping.value==='units'?row.resultsWithoutStatement?.[key]:null;
         if(withoutStatement){
          const {cents,monthlyCents,year}=withoutStatement;
-         item.dataset.metric='rent-after-rate-without-statement';
+         item.dataset.metric=key+'-without-statement';
          const value=makeImportEl('dd',portfolioCurrency.format((monthly?monthlyCents:cents)/100));
-         value.title=year+': Soll-Kaltmiete minus Kreditraten, ohne Nebenkostenvorauszahlungen und ohne noch nicht abgerechnete Kosten.';
-         item.append(makeImportEl('dt','Kaltmiete nach Kreditraten'),value);
+         const basis=key==='beforeFinancing'?'Soll-Kaltmiete':'Soll-Kaltmiete minus hinterlegte Zinsen';
+         value.title=year+': '+basis+', ohne noch nicht abgerechnete Kosten.';
+         value.setAttribute('aria-label',value.textContent+' · '+value.title);
+         item.append(makeImportEl('dt',label),value);
          list.append(item);
          continue;
         }
