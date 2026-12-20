@@ -236,7 +236,7 @@ for (const viewport of [{width:320,height:844},{width:390,height:844},{width:690
    panel.classList.add('active');
    const nav=panel.querySelector('.billing-wizard-actions'), next=nav.querySelector('[data-next],#showPreview'), back=nav.querySelector('[data-prev]');
    const r=next.getBoundingClientRect(), l=back?.getBoundingClientRect(), n=nav.getBoundingClientRect();
-   const layout={sameSize:!l||(l.width===r.width&&l.height===r.height&&l.y===r.y),height:r.height, left:!l||Math.abs(l.left-panel.getBoundingClientRect().left)<=1,right:r.right===n.right, atEnd:nav===panel.lastElementChild,after:[...panel.children].slice([...panel.children].indexOf(nav)+1).map(el=>el.tagName+'#'+el.id+'.'+el.className), next:next.textContent, back:back?.textContent,arrow:back?.firstElementChild?.getAttribute('aria-hidden'),align:back&&getComputedStyle(back).justifyContent};
+   const layout={sameSize:!l||(l.width===r.width&&l.height===r.height&&l.y===r.y),height:r.height, left:!l||l.left===n.left&&back.firstElementChild.getBoundingClientRect().left===n.left,right:r.right===n.right, atEnd:nav===panel.lastElementChild,after:[...panel.children].slice([...panel.children].indexOf(nav)+1).map(el=>el.tagName+'#'+el.id+'.'+el.className), next:next.textContent, back:back?.textContent,arrow:back?.firstElementChild?.getAttribute('aria-hidden'),align:back&&getComputedStyle(back).justifyContent};
    panel.classList.remove('active');
    return layout;
   });

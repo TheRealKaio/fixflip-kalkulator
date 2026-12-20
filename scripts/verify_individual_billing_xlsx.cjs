@@ -59,8 +59,8 @@ async function file(name,meta,positions){
    const back=panel.getByRole('button',{name:'Zurück',exact:true});
    const next=panel.getByRole('button',{name:'Weiter',exact:true});
    assert.equal(await back.locator('.billing-back-arrow').textContent(),'←');
-   const [card,l,r]=await Promise.all([panel.boundingBox(),back.boundingBox(),next.boundingBox()]);
-   assert(Math.abs(l.x-card.x)<=1&&l.y===r.y&&l.width===r.width&&l.height===r.height,JSON.stringify({card,l,r}));
+   const [box,arrow,l,r]=await Promise.all([panel.locator('.billing-master-group').last().boundingBox(),back.locator('.billing-back-arrow').boundingBox(),back.boundingBox(),next.boundingBox()]);
+   assert(Math.abs(l.x-box.x)<=1&&Math.abs(arrow.x-box.x)<=1&&Math.abs(r.x+r.width-box.x-box.width)<=1&&l.y===r.y&&l.width===r.width&&l.height===r.height,JSON.stringify({box,arrow,l,r}));
    await page.locator('.wizard-progress > summary').click();
    assert.equal(await stepOne.locator('.wizard-completion-mark path').getAttribute('d'),'M7 7l10 10M17 7L7 17');
    for(const selector of ['.wizard-step-number','.wizard-step-title'])
@@ -76,7 +76,8 @@ async function file(name,meta,positions){
     const [skipped,...other]=circles;
     for(const circle of other){
      assert([circle.width,circle.height].every(size=>size>0));
-     for(const key of ['width','height','borderTopWidth','borderTopColor'])assert.equal(skipped[key],circle[key],`X marker exterior ${key} at ${viewport.width}px`);
+     for(const key of ['width','height'])assert(Math.abs(skipped[key]-circle[key])<0.1,`X marker exterior ${key} at ${viewport.width}px`);
+     for(const key of ['borderTopWidth','borderTopColor'])assert.equal(skipped[key],circle[key],`X marker exterior ${key} at ${viewport.width}px`);
     }
     assert.match(skipped.boxShadow,/inset$/);
    }

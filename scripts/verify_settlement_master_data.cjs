@@ -149,6 +149,8 @@ const path=require('node:path');
  ]){
   await page.setViewportSize({width,height});
   const back=page.locator('[data-panel="1"] button[data-prev]');
+  const [arrowBox,groupBox]=await Promise.all([back.locator('.billing-back-arrow').boundingBox(),groups.last().boundingBox()]);
+  assert.ok(Math.abs(arrowBox.x-groupBox.x)<=1,'Back arrow lines up with the master-data boxes at '+width+'×'+height);
   for(const state of ['normal','hover','focus']){
    if(state==='hover')await back.hover();
    if(state==='focus')await back.focus();
