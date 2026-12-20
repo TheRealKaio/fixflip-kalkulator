@@ -1367,6 +1367,16 @@ Mit freundlichen Grüßen
         if(key==='taxable'&&row[key]==null)continue;
         const item=makeImportEl('div');
         if(key==='afterFinancing')item.className='portfolio-detail-highlight';
+        const withoutStatement=key==='afterFinancing'&&portfolioGrouping.value==='units'?row.rentAfterRateWithoutStatement:null;
+        if(withoutStatement){
+         const {cents,monthlyCents,year}=withoutStatement;
+         item.dataset.metric='rent-after-rate-without-statement';
+         const value=makeImportEl('dd',portfolioCurrency.format((monthly?monthlyCents:cents)/100));
+         value.title=year+': Soll-Kaltmiete minus Kreditraten, ohne Nebenkostenvorauszahlungen und ohne noch nicht abgerechnete Kosten.';
+         item.append(makeImportEl('dt','Kaltmiete nach Kreditraten'),value);
+         list.append(item);
+         continue;
+        }
         const value=makeImportEl('dd',portfolioValue(key,row,monthly)),coverage=portfolioCoverage(row,key);
         if(coverage)value.append(makeImportEl('div',coverage,'mini'));
         item.append(makeImportEl('dt',label),value);

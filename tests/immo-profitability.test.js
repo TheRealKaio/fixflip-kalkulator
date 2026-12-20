@@ -475,3 +475,24 @@ test('a short rent period remains partial for total income but not for its month
   assert.deepEqual(row.coverage.rentPerSqm,{known:1,total:1});
  }
 });
+
+test('unit without a statement shows contractual cold rent minus known rates without changing actuals or totals',()=>{
+ const units=[unit('u','50',financing(60402,41888,214600))];
+ const leases=[lease('a','2020-01-01','',[['2020-01-01','600','207','90']])];
+ const result=buildOne({archive:[],units,leases,objectId:'o'});
+ assert.deepEqual(result.units[0].rentAfterRateWithoutStatement,{cents:-4824,monthlyCents:-402,year:2025});
+ for(const row of [result.units[0],result.objects[0],result.totals]){
+  assert.equal(row.expenses,null);
+  assert.equal(row.afterFinancing,null);
+ }
+ assert.equal(result.totals.rentAfterRateWithoutStatement,undefined);
+ assert.equal(result.objects[0].rentAfterRateWithoutStatement,undefined);
+ const latest=buildOne({archive:[],units,leases,objectId:'o',year:'latest'});
+ assert.equal(latest.units[0].rentAfterRateWithoutStatement.year,new Date().getFullYear());
+ assert.deepEqual(buildOne({archive:[],units,leases,year:'latest'}).units,[]);
+ assert.equal(buildOne({units,leases,objectId:'o'}).units[0].rentAfterRateWithoutStatement,undefined);
+ assert.equal(buildOne({archive:[],units:[unit('u','50',financing(null,100))],leases}).units[0].rentAfterRateWithoutStatement,undefined);
+ assert.equal(buildOne({archive:[],units,leases:[lease('a','2025-01-01','',[['2025-01-01','','90','20']])]}).units[0].rentAfterRateWithoutStatement,undefined);
+ const vacancy=buildOne({archive:[],units,leases:[]}).units[0].rentAfterRateWithoutStatement;
+ assert.equal(vacancy.cents,-724824);
+});

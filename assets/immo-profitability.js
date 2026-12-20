@@ -608,6 +608,15 @@
      ...finance,partialCosts:cost.partialCosts,partialNonAllocatable:cost.partialNonAllocatable,
      partialRentYear:periodMonths(rentPeriods)<12-1e-8,reportPeriodUnknown:latest&&!periods.length,
      partialYear:!latest&&months!==null&&months<12-1e-8,issues:[...new Set(issues)]});
+    // Informational cash-flow arithmetic for a single unit without a usable
+    // cost period. Keep it separate from the reported surplus and all rollups:
+    // neither tenant advances nor unknown operating costs are part of it.
+    if(!cost.periods.length&&cost.costs===null&&cents(row.coldRent)&&cents(row.rate)){
+     const centsAfterRate=row.coldRent-row.rate;
+     if(cents(centsAfterRate))row.rentAfterRateWithoutStatement={
+      cents:centsAfterRate,monthlyCents:round(centsAfterRate/12),year:latest?currentYear:Number(year)
+     };
+    }
     return annotate(row);
    });
    const statuses=new Set(childRows.map(row=>row.occupancy));
