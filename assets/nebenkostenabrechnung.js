@@ -1296,8 +1296,13 @@ Mit freundlichen Grüßen
       addPeriod(draft?.fields?.wizardFrom,draft?.fields?.wizardTo);
       for(let year=firstPeriodYear;year<=lastPeriodYear;year++)years.add(String(year));
       const ordered=[...years].sort((a,b)=>Number(b)-Number(a));
-      setPortfolioOptions(portfolioYear,[['current','Aktueller Stand'],['latest','Letzte gültige Abrechnungen'],...ordered.map(year=>[year,year])],'current');
-      setPortfolioOptions(portfolioObject,[['','Alle Objekte'],...sortedObjects().map(object=>[object.id,object.fields.propertyName||'Objekt ohne Bezeichnung'])],'');
+      const objectOptions=[['','Alle Objekte'],...sortedObjects().map(object=>[object.id,object.fields.propertyName||'Objekt ohne Bezeichnung'])];
+      const objectId=objectOptions.some(([id])=>id===portfolioObject.value)?portfolioObject.value:'';
+      if(refreshFilters===true)setPortfolioOptions(portfolioObject,objectOptions,'');
+      const statuses=window.NICProfitability?.billingYearStatuses?.({objects:savedObjects,units:savedUnits,leases:savedLeases,
+       archive:settlementArchive,draft,objectId,years:ordered})||{};
+      setPortfolioOptions(portfolioYear,[['current','Aktueller Stand'],['latest','Letzte gültige Abrechnungen'],
+       ...ordered.map(year=>[year,statuses[year]?year+' - '+statuses[year]:year])],'current');
      }
      portfolioMetrics.replaceChildren();
      const previouslyOpen=new Set([...portfolioRows.querySelectorAll('details[open]')].map(row=>row.dataset.recordId));
@@ -1429,7 +1434,8 @@ Mit freundlichen Grüßen
       portfolioRows.append(entry);
      }
     }
-    for(const filter of [portfolioObject,portfolioYear,portfolioPeriod,portfolioGrouping])
+    portfolioObject.addEventListener('change',()=>renderPortfolio('years'));
+    for(const filter of [portfolioYear,portfolioPeriod,portfolioGrouping])
      filter.addEventListener('change',()=>renderPortfolio());
     function revealMasterEditor(panelId,fieldId){
      const panel=root.getElementById(panelId),field=root.getElementById(fieldId);

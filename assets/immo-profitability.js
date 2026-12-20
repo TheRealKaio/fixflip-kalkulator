@@ -438,6 +438,51 @@
   return {allocatable,nonAllocatable,reserves,costs,partialCosts,partialNonAllocatable:nonAllocatableBase===null||reserves===null,
    periods:overlap||editing?[]:periods,year,hasOperatingCosts:hasOperatingCosts&&!overlap&&!editing,missingHeatingExpense,issues:[...new Set(issues)]};
  }
+ function billingYearStatuses({objects=[],units=[],leases=[],archive=[],draft=null,objectId='',years=[]}={}){
+  const entities=new Map(objects.filter(object=>!objectId||byId(object.id,objectId)).map(object=>[String(object.id),object]));
+  const scoped=units.filter(unit=>entities.has(String(unit.objectId)));
+  const leasesByUnit=new Map();
+  for(const lease of leases){
+   const key=String(lease.unitId);
+   if(!leasesByUnit.has(key))leasesByUnit.set(key,[]);
+   leasesByUnit.get(key).push(lease);
+  }
+  const byUnit=new Map();
+  for(const record of archive){
+   const key=String(record.unitId);
+   if(!byUnit.has(key))byUnit.set(key,[]);
+   byUnit.get(key).push(record);
+  }
+  const fields=draft?.fields;
+  const draftTargets=fields&&canonical(fields.objectName)&&canonical(fields.reviewUnit)?units.filter(unit=>
+   canonical(unit.name)===canonical(fields.reviewUnit)&&objects.some(object=>
+    byId(object.id,unit.objectId)&&canonical(object.fields?.propertyName)===canonical(fields.objectName))):[];
+  const draftUnit=draftTargets.length===1?draftTargets[0]:null;
+  const intersects=(record,from,to,year)=>{
+   const start=day(record.periodStart),end=day(record.periodEnd);
+   return finite(start)&&finite(end)&&start<=end?start<=to&&end>=from:
+    String(record.year||record.periodEnd?.slice(0,4)||record.periodStart?.slice(0,4))===String(year);
+  };
+  return Object.fromEntries(years.map(year=>{
+   const from=day(year+'-01-01'),to=day(year+'-12-31');
+   let started=0,complete=0;
+   for(const unit of scoped){
+    const records=(byUnit.get(String(unit.id))||[]).filter(record=>
+     (record.objectId==null||byId(record.objectId,unit.objectId))&&intersects(unitCostPeriod(record),from,to,year));
+    const hasDraft=unit===draftUnit&&intersects({periodStart:fields.wizardFrom,periodEnd:fields.wizardTo,year:fields.wizardYear},from,to,year);
+    if(!records.length&&!hasDraft)continue;
+    started++;
+    const entity=entities.get(String(unit.objectId));
+    const cost=costsFor(unit,entity,records,hasDraft?draft:null,from,to,false,false);
+    const rent=rentFor(leasesByUnit.get(String(unit.id))||[],from,to);
+    const completeRent=areaOf(entity.fields?.propertyArea)!==null&&areaOf(unit.area)!==null&&
+     finite(rent.coldRent)&&finite(rent.operatingAdvance)&&(finite(rent.heatingAdvance)||rent.missingHeatingAdvanceOnly);
+    if(completeRent&&cost.costs!==null&&!cost.partialCosts&&!cost.missingHeatingExpense&&cost.periods.length===1&&
+     cost.periods[0].from===from&&cost.periods[0].to===to)complete++;
+   }
+   return [year,!started?'Abrechnung offen':complete===scoped.length?'Abrechnung erledigt':'Abrechnung unvollständig'];
+  }));
+ }
  function financingProfile(entity){
   if(Object.hasOwn(entity,'financingProfile'))return entity.financingProfile;
   return Object.entries(entity.financing||{}).filter(([year,entry])=>/^[1-9]\d{3}$/.test(year)&&['financed','unfinanced'].includes(entry?.status)).sort((a,b)=>Number(b[0])-Number(a[0]))[0]?.[1];
@@ -549,6 +594,7 @@
    coverage[key]={known:rows.reduce((n,row)=>n+(row.coverage[key]?.known||0),0),total:rows.reduce((n,row)=>n+(row.coverage[key]?.total||0),0)};
    const forbidden=outcomeKeys.includes(key)&&coverage[key].known!==coverage[key].total;
    values[key]=!known.length||forbidden?null:sum(known.map(row=>row[key]));
+   if(key==='area')continue;
    const monthlyValues=rows.map(row=>row.monthly[key]).filter(finite);
    monthly[key]=forbidden||!monthlyValues.length?null:sum(monthlyValues);
   }
@@ -664,6 +710,8 @@
    const loanEstimates=[...ownEstimates.values()];
    for(const {estimate,name} of standalone)if(estimate)loanEstimates.push({...estimate,label:name});
    const row=rollup(childRows,{id:entity.id,objectId:entity.id,name:entity.fields?.propertyName||entity.id,occupancy,loanEstimates});
+   row.area=areaOf(entity.fields?.propertyArea);
+   row.coverage.area={known:row.area===null?0:1,total:1};
    if(!childRows.length)row.issues.push('Keine Einheiten für dieses Objekt erfasst.');
    if(ownRecord&&childRows.length===children.length&&(comparable(childRows)||childRows.every(unit=>!unit.periods.length))){
     for(const key of financeKeys){
@@ -694,5 +742,5 @@
   return {totals,objects:objectRows,units:unitRows,...(current?{currentYear,availableBalance}:{}),
    currentRent:objectId?currentRentForObject(units,leases,objectId,asOf):null};
  }
- return Object.freeze({build,estimateLoan});
+ return Object.freeze({build,estimateLoan,billingYearStatuses});
 });

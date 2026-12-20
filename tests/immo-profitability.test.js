@@ -584,3 +584,34 @@ test('current mode keeps each last usable statement and adds current-year data w
  assert.ok(Number.isFinite(withStatement.totals.afterFinancing));
  assert.equal(withStatement.availableBalance,null);
 });
+
+test('object master area is independent of period, unit areas and cost statements',()=>{
+ const data={objects:[property({area:'123,45',count:'3'})],units:[unit('u','50,00')],archive:[]};
+ for(const year of ['current',2025]){
+  const report=build({...data,year});
+  assert.equal(report.objects[0].area,123.45);
+  assert.equal(Object.hasOwn(report.objects[0].monthly,'area'),false);
+  assert.equal(report.units[0].area,50);
+ }
+ assert.equal(build({...data,units:[],year:2025}).objects[0].area,123.45);
+ assert.equal(build({...data,objects:[property({area:''})],year:2025}).objects[0].area,null);
+});
+
+test('year statuses distinguish absent, incomplete and completed statements by object',()=>{
+ const {billingYearStatuses}=require('../assets/immo-profitability.js');
+ const two={...property(),id:'two',fields:{...property().fields,propertyName:'Objekt Süd'}};
+ const data={objects:[property(),two],units:[unit(),{...unit('other'),objectId:'two'}],archive:[record()],years:['2025','2024']};
+ assert.deepEqual(billingYearStatuses(data),{'2025':'Abrechnung unvollständig','2024':'Abrechnung offen'});
+ const rentWithMissingHeat=lease('lease','2025-01-01','2025-12-31',[['2025-01-01','500','100','']]);
+ assert.equal(billingYearStatuses({...data,objectId:'o',leases:[rentWithMissingHeat]})['2025'],'Abrechnung erledigt');
+ for(const [cold,advance,heating] of [['','100',''],['500','',''],['500','100','ungültig']]){
+  const incompleteRent=lease('lease','2025-01-01','2025-12-31',[['2025-01-01',cold,advance,heating]]);
+  assert.equal(billingYearStatuses({...data,objectId:'o',leases:[incompleteRent]})['2025'],'Abrechnung unvollständig');
+ }
+ assert.equal(billingYearStatuses({...data,objectId:'two'})['2025'],'Abrechnung offen');
+ assert.equal(billingYearStatuses({...data,archive:[record('u',costRows(),{periodEnd:'2025-06-30'})],objectId:'o'})['2025'],'Abrechnung unvollständig');
+ assert.equal(billingYearStatuses({...data,archive:[record('u',costRows(),{editing:true})],objectId:'o'})['2025'],'Abrechnung unvollständig');
+ const draft={fields:{wizardYear:'2025',objectName:'Objekt Süd',reviewUnit:'Wohnung other'}};
+ assert.equal(billingYearStatuses({...data,objectId:'two',draft})['2025'],'Abrechnung unvollständig');
+ assert.equal(billingYearStatuses({...data,archive:[record(),{...record('other'),objectId:'two'}]})['2025'],'Abrechnung erledigt');
+});
