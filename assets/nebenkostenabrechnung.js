@@ -1309,6 +1309,10 @@ Mit freundlichen Grüßen
       return;
      }
      const rows=report[portfolioGrouping.value]||[];
+     // A selected object with exactly one unit is also a single-unit detail,
+     // even if the default view is still "Nach Objekten". Keep all totals unchanged.
+     const singleUnitDetail=portfolioGrouping.value==='objects'&&portfolioObject.value&&report.units.length===1
+      ?report.units[0]:null;
      if(!rows.length){
       portfolioStatus.textContent=portfolioYear.value==='latest'&&!portfolioObject.value
        ?'Keine Objekte mit auswertbarer Jahresabrechnung. Objekte ohne Abrechnung kannst du einzeln auswählen.'
@@ -1367,7 +1371,8 @@ Mit freundlichen Grüßen
         if(key==='taxable'&&row[key]==null)continue;
         const item=makeImportEl('div');
         if(key==='afterFinancing')item.className='portfolio-detail-highlight';
-        const withoutStatement=portfolioGrouping.value==='units'?row.resultsWithoutStatement?.[key]:null;
+        const unitDetail=portfolioGrouping.value==='units'?row:singleUnitDetail;
+        const withoutStatement=row[key]==null?unitDetail?.resultsWithoutStatement?.[key]:null;
         if(withoutStatement){
          const {cents,monthlyCents,year}=withoutStatement;
          item.dataset.metric=key+'-without-statement';
@@ -9515,20 +9520,20 @@ ${form.elements.fromName.value}`;
     const sampleContent=makeImportEl('div',undefined,'nic-example-content');
     sampleHead.append(sampleTitle,sampleClose);sampleDialog.append(sampleHead,sampleContent);root.append(sampleDialog);
 
-    const imageFormat='PDF, Foto oder JPG-Bilddateien';
-    const billingFormat='Excel, PDF, Foto oder JPG-Bilddateien';
+    const imageFormat='PDF, Foto oder Bilddateien';
+    const billingFormat='Excel, PDF, Foto oder Bilddateien';
     const contactFormat='Excel, CSV oder ImmoCheck-ZIP';
     const contactCopy='Importiere Kontakte, Objekte, Wohnungen und Mietverhältnisse aus Excel oder CSV. ImmoCheck-ZIP-Exporte kannst du ebenfalls einlesen. Vor dem Übernehmen prüfst du neue und abweichende Angaben.';
     const billingCopy='Lies die Jahresabrechnung deiner Wohnung ein. Erkannt werden Kostenpositionen, Beträge und dein Wohnungsanteil. Du prüfst die Angaben vor dem Übernehmen.';
     const formats={
-     image:[['PDF-Datei','Einzelabrechnung.pdf'],['JPG-Bilddatei','Einzelabrechnung.jpg']],
-     billing:[['Excel-Datei','Einzelabrechnung.xlsx'],['PDF-Datei','Einzelabrechnung.pdf'],['JPG-Bilddatei','Einzelabrechnung.jpg']],
-     master:[['Excel-Datei','Kontakte.xlsx'],['CSV-Datei','Kontakte.csv'],['ImmoCheck-ZIP','ImmoCheck.zip']]
+     image:[['PDF-Datei','Abrechnung.pdf'],['Bilddatei','JPG, PNG oder WebP',true]],
+     billing:[['Excel-Datei','Abrechnung.xlsx'],['PDF-Datei','Abrechnung.pdf'],['Bilddatei','JPG, PNG oder WebP',true]],
+     master:[['Excel-Datei','Kontakte.xlsx'],['CSV-Datei','Immobilien.csv'],['ImmoCheck-ZIP','ImmoCheck.zip']]
     };
     const sampleSpecs=[
       {label:'WEG-Jahresabrechnung',description:'Hausgeldabrechnung der Verwaltung mit Jahreswerten und Hausgeldvorschüssen. Nutze die Seite, auf der deine Wohnung oder dein Anteil ausgewiesen ist.',format:imageFormat,examples:'image',file:'weg-jahresabrechnung.png',largeOnly:true},
       {label:'WEG-Einzelabrechnung',mobileLabel:'Einzelabrechnung importieren',description:'Einzeljahresabrechnung für deine Wohnung mit Kostenpositionen, Verteilerschlüsseln und deinem Anteil.',mobileCopy:billingCopy,format:billingFormat,examples:'billing',file:'weg-einzelabrechnung.png',template:'billing'},
-      {label:'Betriebskostenabrechnung',description:'Abrechnung mit dem Mieteranteil, den Vorauszahlungen und dem daraus entstehenden Guthaben oder der Nachzahlung.',format:imageFormat,examples:'image',file:'mieterabrechnung.png',largeOnly:true},
+      {label:'WEG-Betriebskostenabrechnung',description:'Abrechnung mit dem Mieteranteil, den Vorauszahlungen und dem daraus entstehenden Guthaben oder der Nachzahlung.',format:imageFormat,examples:'image',file:'mieterabrechnung.png',largeOnly:true},
       {label:'Kontakte und Objektdaten',mobileLabel:'Kunden- und Objektdaten',description:contactCopy,format:contactFormat,examples:'master',file:'kontakte-objekte.png',template:'master'}
     ];
     const sampleImageUrl=file=>new URL('import-samples/'+file,templateUrl).href;
@@ -9537,9 +9542,9 @@ ${form.elements.fromName.value}`;
      sampleTitle.textContent=mobile&&spec.mobileLabel?spec.mobileLabel:spec.label;
      const copy=makeImportEl('p',mobile&&spec.mobileCopy?spec.mobileCopy:spec.description);
      const filenames=makeImportEl('ul',undefined,'nic-example-formats');
-     for(const [type,filename] of formats[spec.examples]){
+     for(const [type,value,isFormatList] of formats[spec.examples]){
       const row=makeImportEl('li');
-      row.append(makeImportEl('strong',type),document.createTextNode(' · z. B. '),makeImportEl('span',filename,'billing-filename'));
+      row.append(makeImportEl('strong',type),document.createTextNode(isFormatList?' • ':' · z. B. '),makeImportEl('span',value,isFormatList?undefined:'billing-filename'));
       filenames.append(row);
      }
      const img=document.createElement('img');img.src=sampleImageUrl(spec.file);img.alt='Beispiel: '+spec.label;
@@ -9577,7 +9582,6 @@ ${form.elements.fromName.value}`;
      if(spec.template)card.append(templateDownload(spec.template));
      exampleGrid.append(card);
     });
-    intakeHelp.append(action('Muster für Objekt- und Mieterdaten ansehen',event=>openSample(sampleSpecs[3],event.currentTarget)));
 
     function saveImportLogs(next){try{settlementStorage.setItem(importLogKey,JSON.stringify(next));importLogs=next;renderImportLogs();return true;}catch{notes.textContent='Importprotokoll konnte nicht gespeichert werden.';return false;}}
     function importLogName(filename){
@@ -14774,7 +14778,8 @@ ${form.elements.fromName.value}`;
       .nic-example-close:focus-visible .nic-close-icon{color:var(--nic-green);stroke-width:2.5}
       .nic-example-formats{padding-inline-start:1.2em;line-height:1.5}
       .billing-filename{hyphens:none;overflow-wrap:anywhere}
-      .nic-example-switch{display:flex;flex-wrap:wrap;gap:6px}
+      .nic-example-switch{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+      .nic-example-switch button{width:100%;margin:0;white-space:normal;overflow-wrap:anywhere;hyphens:auto;text-align:center}
       .nic-example-switch button[aria-pressed="true"]{background:var(--nic-settlement-surface)}
       .billing-intake-layout{display:grid;gap:12px}
       .billing-intake-layout > *{min-width:0}
@@ -14794,7 +14799,6 @@ ${form.elements.fromName.value}`;
       .billing-intake-help{border-block-end:1px solid var(--nic-border);padding:10px 0;margin-block:8px 0}
       .billing-intake-help summary{cursor:pointer;font-weight:650}
       .billing-intake-help p{margin:6px 0;hyphens:auto}
-      .billing-intake-help button{max-width:100%;white-space:normal;text-align:start}
       @media(max-width:767px),(max-width:1023px) and (max-height:540px){
        .nic-example-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
        .nic-example-grid .nic-example-wide{display:none}

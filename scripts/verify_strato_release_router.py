@@ -45,8 +45,13 @@ class NICFixturePDO {
                 '<script data-nic-content-key="fixture.disabled">window.removed="SECRET_DISABLED_DIRECT";</script>'
                 '<p>Visible content: prüfen · 5,5 %</p></body></html>').encode()
         files = {'index.html': html, 'sample.js': b'window.fixture = true;', 'content-gate.php': gate.encode()}
+        workbooks = ('ImmoCheck_Importvorlage_aktualisiert.xlsx', 'ImmoCheck_Einzelabrechnung_Importvorlage.xlsx')
+        for workbook in workbooks:
+            relative = 'import-samples/' + workbook
+            files[relative] = (Path('assets') / relative).read_bytes()
         manifest = {'release': release, 'files': {name: {'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)} for name, data in files.items()}}
         for name, data in files.items():
+            (stored / name).parent.mkdir(parents=True, exist_ok=True)
             (stored / name).write_bytes(data)
         (stored / '.ready.json').write_text(json.dumps(manifest))
         (root / router_name(release)).write_bytes(router_bytes(release, secret))
@@ -92,6 +97,13 @@ class NICFixturePDO {
             status, headers, body = request('sample.js')
             assert status == 200 and body == files['sample.js']
             assert headers['content-type'].startswith('text/javascript')
+            assert 'content-disposition' not in headers
+            for workbook in workbooks:
+                relative = 'import-samples/' + workbook
+                status, headers, body = request(relative)
+                assert status == 200 and body == files[relative]
+                assert headers['content-type'] == 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+                assert headers['content-disposition'] == 'attachment; filename="' + workbook + '"'
             (stored / 'sample.js').write_text('tampered')
             assert request('sample.js')[0] == 503
             print('PHP release router passed: protected preview, disabled content/scripts absent, Unicode and intentional entities preserved in JS/CSS, source identity, asset MIME, traversal/source blocking and tamper rejection.')

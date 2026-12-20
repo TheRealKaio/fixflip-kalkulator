@@ -14,6 +14,9 @@ async function verifyImportSamples(page, width) {
  await tiles.first().waitFor({state:'visible'});
  const visibleIndices=mobile?[1,3]:[0,1,2,3];
  assert.equal(await tiles.count(),visibleIndices.length);
+ assert.equal(await page.locator('.billing-intake-help button, .billing-intake-help a').count(),0);
+ assert.equal(await page.getByText('Muster für Objekt- und Mieterdaten ansehen',{exact:true}).count(),0);
+ assert.match(await tiles.nth(mobile?0:1).innerText(),/Foto oder Bilddateien/);
  assert.equal(await page.locator('.import-log-section').evaluate(el=>el.nextElementSibling?.matches('.billing-wizard-actions')),true,'Weiter folgt auf die Importprotokolle');
  const cols=await page.locator('.nic-example-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
  assert.equal(cols,mobile?2:4);
@@ -29,6 +32,7 @@ async function verifyImportSamples(page, width) {
    return Array.from(new Uint8Array(await response.arrayBuffer()));
   });
   assert.equal(digest(Buffer.from(bytes)),digest(original(file)));
+
  }
  for(const [index, originalIndex] of visibleIndices.entries()){
   const tile=tiles.nth(index), file=files[originalIndex];
@@ -44,17 +48,22 @@ async function verifyImportSamples(page, width) {
   assert(Math.abs(full.ratio-1191/1684)<0.01);
   assert.equal(full.digest,digest(original(file)));
   if(originalIndex===1){
-   assert.match(await dialog.innerText(),/Excel-Datei.*Einzelabrechnung\.xlsx/s);
-   assert.match(await dialog.innerText(),/PDF-Datei.*Einzelabrechnung\.pdf/s);
-   assert.match(await dialog.innerText(),/JPG-Bilddatei.*Einzelabrechnung\.jpg/s);
+   assert.match(await dialog.innerText(),/Excel-Datei · z\. B\. Abrechnung\.xlsx/);
+   assert.match(await dialog.innerText(),/PDF-Datei · z\. B\. Abrechnung\.pdf/);
+   assert.match(await dialog.innerText(),/Bilddatei • JPG, PNG oder WebP/);
+   assert.doesNotMatch(await dialog.innerText(),/JPG-Bilddatei|Einzelabrechnung\.(xlsx|pdf|jpg)/);
    if(mobile){
     await dialog.getByRole('button',{name:'WEG-Jahresabrechnung'}).click();
     assert.match(await preview.getAttribute('src'),/weg-jahresabrechnung\.png$/);
-    await dialog.getByRole('button',{name:'Betriebskostenabrechnung'}).click();
+    const switchWidth=await dialog.locator('.nic-example-switch').evaluate(el=>el.getBoundingClientRect().width);
+    const buttonWidths=await dialog.locator('.nic-example-switch button').evaluateAll(buttons=>buttons.map(el=>el.getBoundingClientRect().width));
+    assert.equal(buttonWidths.length,3);
+    assert(buttonWidths.every(w=>Math.abs(w-switchWidth)<1),JSON.stringify({buttonWidths,switchWidth}));
+    await dialog.getByRole('button',{name:'WEG-Betriebskostenabrechnung',exact:true}).click();
     assert.match(await preview.getAttribute('src'),/mieterabrechnung\.png$/);
    }
   }
-  if(originalIndex===3)assert.match(await dialog.innerText(),/CSV-Datei.*Kontakte\.csv/s);
+  if(originalIndex===3)assert.match(await dialog.innerText(),/CSV-Datei · z\. B\. Immobilien\.csv/);
   const close=dialog.getByRole('button',{name:'Schließen',exact:true});
   await close.focus();
   assert.deepEqual(await close.evaluate(el=>{const css=getComputedStyle(el);return [css.outlineStyle,css.borderTopWidth,css.boxShadow]}),['none','0px','none']);
