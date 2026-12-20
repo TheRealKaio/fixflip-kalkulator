@@ -6,15 +6,16 @@ const {chromium,devices}=require('playwright');
 const source=['assets/immo-profitability.js','assets/nebenkostenabrechnung.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n');
 const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><main id="nicContentView"></main><script src="/workspace.js"></script></html>';
 
-async function fixture(browser,options={},settings=null){
+async function fixture(browser,options={},settings=null,limited=false){
  const page=await browser.newPage(options);
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
  page.setDefaultTimeout(4500);
  await page.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')
   ?{contentType:'text/javascript; charset=utf-8',body:source}:{contentType:'text/html; charset=utf-8',body:html}));
- await page.addInitScript(settings=>{
+ await page.addInitScript(({settings,limited})=>{
   if(settings)window.NICSettings={current:{access:{settlement:settings}}};
+  const fallbackStart=new Date().getFullYear()+'-01-01';
   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,
    objects:[{id:'one',fields:{propertyName:'Musterweg',propertyArea:'60',propertyUnits:'1'}},
     {id:'two',fields:{propertyName:'Parkweg',propertyArea:'70',propertyUnits:'1'}}],
@@ -23,9 +24,11 @@ async function fixture(browser,options={},settings=null){
    leases:[{id:'l1',unitId:'u1',tenantId:'0',start:'2024-01-01',end:'2024-12-31',
     periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'100',heatingCosts:''}]},
     {id:'l2',unitId:'u1',tenantId:'0',start:'2025-01-01',end:'2025-12-31',
-     periods:[{validFrom:'2025-01-01',coldRent:'1000',operatingCosts:'100',heatingCosts:'10'}]},
+     periods:[{validFrom:'2025-01-01',coldRent:'1000',operatingCosts:'100',heatingCosts:limited?'':'10'}]},
     {id:'l3',unitId:'u2',tenantId:'0',start:'2025-01-01',end:'2025-12-31',
-     periods:[{validFrom:'2025-01-01',coldRent:'500',operatingCosts:'50',heatingCosts:'10'}]}],
+     periods:[{validFrom:'2025-01-01',coldRent:'500',operatingCosts:'50',heatingCosts:'10'}]},
+    ...(limited&&fallbackStart!=='2025-01-01'?[{id:'l4',unitId:'u2',tenantId:'0',start:fallbackStart,end:'',
+     periods:[{validFrom:fallbackStart,coldRent:'500',operatingCosts:'50',heatingCosts:'10'}]}]:[])],
    contacts:[['Mieter/in','Julia','Beispiel']]
   }));
   const archive=(objectId,unitId,amount)=>({id:unitId+'-2025',objectId,unitId,year:'2025',
@@ -39,8 +42,9 @@ async function fixture(browser,options={},settings=null){
   owner.editData.references.ruecklage=['4.800,00','240,00'];
   owner.editData.fields={wizardFrom:owner.periodStart,wizardTo:owner.periodEnd};
   const renter={...owner,id:'u1-tenant-2025',leaseId:'previous-tenant',periodEnd:'2025-05-31'};
-  localStorage.setItem('nic-settlement-archive-v1',JSON.stringify([owner,renter,archive('two','u2','1.200,00')]));
- },settings);
+  if(limited)owner.editData.rows.push(['umlagefaehig',['Heizkosten','Direktzuordnung','500,00','','',''],[],{}]);
+  localStorage.setItem('nic-settlement-archive-v1',JSON.stringify(limited?[owner]:[owner,renter,archive('two','u2','1.200,00')]));
+ },{settings,limited});
  await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await page.locator('#objectDetailPanel').waitFor({state:'attached'});
  return {page,errors};
@@ -130,6 +134,29 @@ async function fixture(browser,options={},settings=null){
   }
   assert.deepEqual(errors,[]);
   await page.close();
+
+  const limited=await fixture(browser,{...devices['iPhone 13'],viewport:{width:390,height:844}},null,true);
+  await limited.page.getByRole('button',{name:'Statistik',exact:true}).click();
+  const limitedStats=limited.page.locator('#statistik');
+  await limitedStats.waitFor();
+  assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Musterweg']);
+  assert.match(await limitedStats.locator('.portfolio-status').innerText(),/Fehlende Heizkosten/);
+  const limitedMetrics=limitedStats.locator('.portfolio-metrics');
+  assert.match(await limitedMetrics.locator('.metric').nth(0).locator('b').innerText(),/^13\.200,00/);
+  assert.match(await limitedMetrics.locator('.metric').nth(1).locator('b').innerText(),/^1\.240,00/);
+  assert.doesNotMatch(await limitedMetrics.innerText(),/Teilbetrag/);
+  await limited.page.locator('#portfolioObject').selectOption('two');
+  assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Parkweg']);
+  await limitedStats.locator('details > summary').click();
+  const single=limitedStats.locator('details[open]');
+  const singleValue=label=>single.locator('.portfolio-detail-list > div').filter({has:limited.page.getByText(label,{exact:true})}).locator('dd');
+  assert.match(await singleValue('Einnahmen gesamt').innerText(),/^6\.720,00\s*€$/);
+  assert.match(await singleValue('Ø monatliche Kaltmiete je m²').innerText(),/^7,14\s*€\/m²$/);
+  assert.equal(await singleValue('Ausgaben gesamt').innerText(),'n.a.');
+  assert.equal(await singleValue('Überschuss nach Finanzierung').innerText(),'n.a.');
+  assert.doesNotMatch(await limitedStats.locator('.portfolio-status').innerText(),/Teilbeträge/);
+  assert.deepEqual(limited.errors,[]);
+  await limited.page.close();
 
   const phone=await fixture(browser,{...devices['iPhone 13'],viewport:{width:390,height:844}});
   const mobile=phone.page,foot=mobile.locator('.tabs'),mobileStats=mobile.locator('#statistik'),mobileTab=mobile.getByRole('button',{name:'Statistik',exact:true});

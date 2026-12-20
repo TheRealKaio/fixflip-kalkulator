@@ -520,7 +520,12 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      assert.equal(leases[0].start,'2025-01-01');
      assert(draft.rows.some(row=>row[1][0]==='Hausmeister'&&row[1][2]==='125,50'),'Edited positions persisted by application');
      await page.reload();
-     await module.locator('.wizard-step').nth(3).click();
+     const distributionStep=module.locator('.wizard-step[data-step="3"]');
+     // Wait for the workspace to remount before testing the collapsed mobile stepper.
+     await distributionStep.waitFor({state:'attached'});
+     const collapsedSteps=module.locator('.wizard-progress:not([open]) > summary');
+     if(await collapsedSteps.isVisible())await collapsedSteps.click();
+     await distributionStep.click();
      assert(await module.locator('.review-money').evaluateAll(inputs=>inputs.some(input=>input.value==='125,50')),'Edited cost survived fixture reload');
      const errorsDuringCreation=[];
      const handleCreationDialog=async dialog=>{errorsDuringCreation.push(dialog.message());await dialog.dismiss();};

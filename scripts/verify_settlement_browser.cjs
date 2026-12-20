@@ -61,8 +61,13 @@ await page.addInitScript(()=>{
 await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
 await page.locator('#tenantContact').waitFor({state:'attached'});
 const receiptIntro=page.locator('#abrechnung [data-panel="0"] .wizard-intro');
-assert.match(await receiptIntro.textContent(),/PDF-Belege.*hinzufügen\. Du kannst PDF-Dateien und Handyfotos.*CSV-Dateien hochladen\. Importvorlage: /);
-assert.equal(await receiptIntro.getByRole('link',{name:'Objekt- und Mieterdaten',includeHidden:true}).count(),1);
+assert.match(await receiptIntro.textContent(),/Lies eine Abrechnung ein oder importiere Kunden- und Objektdaten/);
+assert.match(await page.locator('.billing-intake-help p').textContent(),/PDF-Dateien und Handyfotos.*CSV-Dateien.*PDF-Belege/);
+async function openWizard(page){
+ const summary=page.locator('.wizard-progress > summary');
+ if(await summary.isVisible()&&!await summary.evaluate(el=>el.parentElement.open))await summary.click();
+}
+async function clickWizard(page,step){await openWizard(page);await step.click();}
 await page.evaluate(() => {
  const layout = document.createElement('style');
  layout.id = 'test-admin-layout';
@@ -203,78 +208,55 @@ for (const area of [...areas,'einheiten']) {
  assert.equal(await page.locator('.unit-building-group').count(),1);
 }
 await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
-await page.locator('.wizard-step').nth(0).click();
+await clickWizard(page,page.locator('.wizard-step').nth(0));
 const originalSize = {width:1280,height:720};
-for (const width of [320,390]) {
- await page.setViewportSize({width,height:844});
- if (width === 320) await verifyDropdownWidth(areaMenu, areas);
- const steps = await page.locator('.wizard-step').evaluateAll(buttons => buttons.map(button => {
-  const box = button.getBoundingClientRect();
-  return {x:box.x, y:box.y, width:box.width, gridWidth:button.parentElement.clientWidth};
- }));
- assert.equal(steps.length, 5);
- assert.equal(new Set(steps.map(step => step.y)).size, 5);
- assert.ok(steps.every(step => step.x === steps[0].x && Math.abs(step.width - step.gridWidth) <= 1));
- const actions = page.locator('.wizard-panel[data-panel="0"] :is(.step-heading,.actions,.step-footer-actions) > .btn:visible');
- const layout = await actions.evaluateAll(buttons => buttons.map(button => {
-  const box = button.getBoundingClientRect();
-  return {label:button.textContent, x:box.x, y:box.y, width:box.width, available:button.parentElement.clientWidth, font:getComputedStyle(button).fontSize};
- }));
- assert.equal(layout.length, 3);
- assert.equal(await page.locator('#startHeatingDistribution').count(), 0);
- assert.equal(await page.locator('#wegUploadButton').textContent(), '＋Daten importieren');
- assert.equal(await page.locator('#startManual').textContent(), '＋Manuell erfassen');
- assert.equal(await page.locator('#wegUploadInput').getAttribute('accept'), '.pdf,.xlsx,.csv,.zip,image/*');
- assert.equal(await page.locator('#wegUploadButton,#startManual').evaluateAll(buttons=>buttons.filter(button=>button.classList.contains('settlement-highlight')).length),1);
- const forward = page.locator('.wizard-panel[data-panel="0"] .step-footer-actions > [data-next]');
- assert.equal(await forward.isVisible(), true);
- assert.equal(await forward.evaluate(button => button.parentElement === button.closest('.wizard-panel').lastElementChild), true);
- assert.equal((await forward.boundingBox()).y, Math.max(...layout.map(button => button.y)));
- assert.equal(new Set(layout.map(button => button.y)).size, 3);
- assert.equal(new Set(layout.map(button => button.font)).size, 1);
- assert.ok(layout.every(button => Math.abs(button.width - button.available) <= 1 && button.x === layout[0].x), JSON.stringify(layout));
-}
 for (const viewport of [{width:320,height:844},{width:390,height:844},{width:690,height:390},{width:844,height:390},{width:932,height:430},{width:820,height:1180},{width:1180,height:820},{width:1440,height:900}]){
  await page.setViewportSize(viewport);
- const vertical=viewport.width<=700&&viewport.height>viewport.width;
- const wide=viewport.width>viewport.height?viewport.width>=1024:viewport.width>=701;
- const navInHeader=page.locator('[data-panel="1"] > .step-heading .billing-master-navigation');
- await navInHeader.waitFor({state:wide?'attached':'detached'});
- if(wide){
-  const headers=await page.locator('#abrechnung .wizard-panel').evaluateAll(panels=>{
-   const active=panels.find(panel=>panel.classList.contains('active'));
-   active.classList.remove('active');
-   const results=panels.map(panel=>{
-    panel.classList.add('active');
-    const header=panel.querySelector('.step-heading');
-    const actions=header.getBoundingClientRect();
-    const title=header.querySelector('h3').getBoundingClientRect();
-    const next=header.querySelector('[data-next],#showPreview').getBoundingClientRect();
-    const back=header.querySelector('[data-prev]')?.getBoundingClientRect();
-    panel.classList.remove('active');
-    return {titleWidth:title.width,titleX:title.x,titleBottom:title.bottom,left:actions.left,right:actions.right,width:next.width,
-     nextRight:next.right,nextY:next.y,nextHeight:next.height,back:back&&{left:back.left,width:back.width,y:back.y,height:back.height}};
-   });
-   active.classList.add('active');
-   return results;
-  });
-  for(const header of headers){
-   assert.ok(Math.abs(header.titleX-header.left)<=1&&Math.abs(header.titleWidth-headers[0].titleWidth)<=1,JSON.stringify(headers));
-   assert.ok(header.titleBottom<=header.nextY&&Math.abs(header.nextRight-header.right)<=1);
-   assert.ok(Math.abs(header.width-headers[0].width)<=1);
-   if(header.back)assert.ok(Math.abs(header.back.left-header.left)<=1&&Math.abs(header.back.y-header.nextY)<=1&&Math.abs(header.back.width-header.width)<=1&&Math.abs(header.back.height-header.nextHeight)<=1,JSON.stringify(header));
-  }
- }else assert.equal(await page.locator('[data-panel="1"] > .billing-master-navigation').count(),1);
-
- const steps=await page.locator('.wizard-step').evaluateAll(buttons=>buttons.map(button=>{
+ const vertical=viewport.width<768||(viewport.width<1024&&viewport.height<=540);
+ if(viewport.width===320)await verifyDropdownWidth(areaMenu,areas);
+ const summary=page.locator('.wizard-progress > summary');
+ assert.equal(await summary.isVisible(),vertical);
+ if(vertical){
+  assert.match(await summary.textContent(),/Schritt 1 von 5.*Beleg und Datenimport/);
+  assert.equal(await page.locator('.wizard-step').first().isVisible(),false);
+  await openWizard(page);
+ }
+ const boxes=await page.locator('.wizard-step').evaluateAll(buttons=>buttons.map(button=>{
   const number=button.querySelector('.wizard-step-number'),title=button.querySelector('.wizard-step-title');
   const box=number.getBoundingClientRect(),pill=title.getBoundingClientRect();
-  return {x:box.x,y:box.y,width:box.width,height:box.height,pillWidth:pill.width,pillHeight:pill.height,pillX:pill.x,pillY:pill.y,background:getComputedStyle(button).backgroundColor,overflow:title.scrollWidth>title.clientWidth+1};
+  return {x:box.x,y:box.y,width:box.width,height:box.height,pillWidth:pill.width,pillX:pill.x,pillY:pill.y,overflow:title.scrollWidth>title.clientWidth+1,label:title.textContent};
  }));
- assert.equal(steps.length,5);
- assert.ok(steps.every(step=>Math.abs(step.width-step.height)<=1&&step.pillWidth>0&&!step.overflow&&step.background==='rgba(0, 0, 0, 0)'),JSON.stringify(steps));
- assert.ok(steps.every(step=>vertical?Math.abs(step.x-steps[0].x)<=1&&step.pillX>step.x:Math.abs(step.y-steps[0].y)<=1&&step.pillY>step.y),'Shared responsive stepper '+JSON.stringify(viewport));
- assert.equal(await page.locator('.assistant-progress-track').count(),0);
+ assert.deepEqual(boxes.map(step=>step.label),['Beleg und Datenimport','Stammdaten zuordnen','Nebenkosten erfassen','Vorauszahlungen abgleichen','Prüfen + Senden']);
+ assert.ok(boxes.every(step=>Math.abs(step.width-step.height)<=1&&step.pillWidth>0&&!step.overflow),JSON.stringify(boxes));
+ assert.ok(boxes.every(step=>vertical?Math.abs(step.x-boxes[0].x)<=1&&step.pillX>step.x:Math.abs(step.y-boxes[0].y)<=1&&step.pillY>step.y),JSON.stringify({viewport,vertical,boxes}));
+ const panels=await page.locator('#abrechnung .wizard-panel').evaluateAll(panels=>{
+  const active=panels.find(panel=>panel.classList.contains('active'));
+  active.classList.remove('active');
+  const result=panels.map(panel=>{
+   panel.classList.add('active');
+   const nav=panel.querySelector('.billing-wizard-actions'), next=nav.querySelector('[data-next],#showPreview'), back=nav.querySelector('[data-prev]');
+   const r=next.getBoundingClientRect(), l=back?.getBoundingClientRect(), n=nav.getBoundingClientRect();
+   const layout={sameSize:!l||(l.width===r.width&&l.height===r.height&&l.y===r.y),height:r.height, left:!l||l.left===n.left,right:r.right===n.right, atEnd:nav===panel.lastElementChild,after:[...panel.children].slice([...panel.children].indexOf(nav)+1).map(el=>el.tagName+'#'+el.id+'.'+el.className), next:next.textContent, back:back?.textContent};
+   panel.classList.remove('active');
+   return layout;
+  });
+  active.classList.add('active');
+  return result;
+ });
+ for(const [index,nav] of panels.entries()){
+  assert.ok(nav.sameSize&&nav.height===46&&nav.left&&nav.right&&nav.atEnd,JSON.stringify(nav));
+  assert.equal(nav.next,'Weiter');
+  if(index)assert.equal(nav.back,'Zurück');
+ }
+ assert.equal(await page.locator('#startHeatingDistribution').count(),0);
+ assert.equal(await page.locator('#wegUploadButton').textContent(),'＋Daten importieren');
+ assert.equal(await page.locator('#startManual').textContent(),'Manuell erfassen');
+ assert.equal(await page.locator('#wegUploadInput').getAttribute('accept'),'.pdf,.xlsx,.csv,.zip,image/*');
+ const layout=await page.locator('.wizard-panel[data-panel="0"]').evaluate(el=>['.nic-import-examples','.billing-intake-status','#wegUploadButton','#startManual','.import-log-section','.billing-wizard-actions'].map(selector=>el.querySelector(selector).getBoundingClientRect().top));
+ assert.deepEqual(layout,[...layout].sort((a,b)=>a-b));
+ assert.equal(await page.locator('.nic-example-tile:visible').count(),vertical?2:4);
+ assert.equal(await page.locator('.billing-template-download:visible').count(),2);
+ if(vertical)await summary.click();
 }
 for (const width of [680,690]){
  await page.setViewportSize({width,height:390});
@@ -369,7 +351,7 @@ await page.setViewportSize({width:690,height:390});
 await chooseSection(areaMenu,'abrechnung');
 await page.setViewportSize(originalSize);
 assert.equal(await page.locator('#heaterUpload').count(),0);
-await page.locator('.wizard-step').nth(3).click();
+await clickWizard(page,page.locator('.wizard-step').nth(3));
 const attachmentButtons=page.locator('.distribution-attachment-button');
 assert.equal(await attachmentButtons.count(),2,'One attachment action per tenancy, none for vacancy');
 for(const width of [1280,820,390]){
@@ -463,7 +445,7 @@ page.on('dialog', dismissUnexpectedDialog);
 assert.equal(await savedSettlements.getByRole('button',{name:/Ben Test/}).count(),0);
 assert.equal(await savedSettlements.getByText('Weitere gespeicherte Vorschauen',{exact:true}).count(),0);
 await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
-await page.locator('.wizard-step').nth(3).click();
+await clickWizard(page,page.locator('.wizard-step').nth(3));
 await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 const automaticArchive = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
@@ -505,7 +487,7 @@ assert.deepEqual(automaticArchive.filter(record => record.report && record.lease
   assert.equal(await area.count(),0);
   assert.equal(await correction.locator('.billing-master-group').locator('.archive-changed,.archive-check').count(),0);
   assert.equal(await correction.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).objects.find(o=>o.id==='o').fields.propertyCity),'Teststadt');
-  await correction.locator('.wizard-step').nth(3).click();
+  await clickWizard(correction,correction.locator('.wizard-step').nth(3));
   await correction.locator('.distribution-payment-editor input.archive-changed').waitFor();
   assert.match(await correction.locator('.distribution-payment-editor input.archive-changed').getAttribute('aria-label'),/Anna Test/);
  }finally{await correction.close();}
@@ -548,7 +530,9 @@ for(const [width,height] of [[1440,900],[820,1180],[1180,820],[390,844],[932,430
  await page.setViewportSize({width,height});
  const wide=width>height?width>=1024:width>=701;
  const finish=page.locator('.assistant-finish');
- assert.equal(await finish.getByText('Schritt 5 von 5 · Prüfen + Senden',{exact:true}).isVisible(),!wide);
+ const finishProgress=finish.locator('.wizard-progress > summary');
+ assert.match(await finishProgress.textContent(),/Schritt 5 von 5 · Prüfen \+ Senden/);
+ assert.equal(await finishProgress.isVisible(),width<768||(width<1024&&height<=540));
  assert.equal(await finish.getByRole('button',{name:'Zur Abrechnungsübersicht',exact:true}).isVisible(),!wide);
  if(wide){
   const archive=page.locator('#settlementArchive');
@@ -567,7 +551,9 @@ for(const [width,height] of [[1440,900],[820,1180],[1180,820],[390,844],[932,430
    other.classList.remove('active');current.classList.add('active');
    return result;
   });
-  assert.deepEqual(await title.evaluate(metrics),reference);
+  const actual=await title.evaluate(metrics);
+  assert.deepEqual(actual.slice(0,2),reference.slice(0,2));
+  assert.ok(actual[2]>=reference[2],'The new stepper sits above the unchanged finish content');
  }
 }
 await page.setViewportSize(originalSize);
@@ -706,7 +692,7 @@ const position = page.locator('.review-position-row').first();
 await position.locator('.review-note').evaluate(input => { input.value = 'Hinweis aus der Belegprüfung'; });
 await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
 await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
-await page.locator('.wizard-step').nth(3).click();
+await clickWizard(page,page.locator('.wizard-step').nth(3));
 await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 await openArchived('Vermieter gesamt');
@@ -716,7 +702,7 @@ assert.match(await body.textContent(), /Nur Vermieter/);
 await closeArchived();
 const changePayment=async(name,value)=>{
  await restoreArchivedDraft(name);
- await page.locator('.wizard-step').nth(3).click();
+ await clickWizard(page,page.locator('.wizard-step').nth(3));
  const table=page.locator('.distribution-summary');
  const input=table.getByRole('textbox',{name:'Geleistete Vorauszahlung für '+name+' in Euro',exact:true});
  await input.waitFor({state:'visible'});
@@ -728,7 +714,7 @@ const changePayment=async(name,value)=>{
 };
 await changePayment('Anna Test','12,50');
 await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
-await page.locator('.wizard-step').nth(3).click();
+await clickWizard(page,page.locator('.wizard-step').nth(3));
 await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 await openArchived('Anna Test');
@@ -802,7 +788,7 @@ await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
 await verifyPrint('Anna', 'Ben');
 await verifyDownload('Anna', 4);
 await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
-await page.locator('.wizard-step').nth(3).click();
+await clickWizard(page,page.locator('.wizard-step').nth(3));
 const benPayment = page.locator('.distribution-summary').getByRole('textbox', {
  name: 'Geleistete Vorauszahlung für Ben Test in Euro', exact: true
 });
@@ -829,7 +815,7 @@ assert.equal(paymentAlignment.below, true);
 assert.equal(paymentAlignment.yellow, 'rgb(246, 201, 68)');
 assert.equal(await page.locator('.wizard-step').nth(3).getAttribute('aria-selected'), 'true');
 await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
-await page.locator('.wizard-step').nth(3).click();
+await clickWizard(page,page.locator('.wizard-step').nth(3));
 assert.equal(await benPayment.inputValue(),'280,00','Reopening distribution must not discard an edited advance payment');
 await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
@@ -839,7 +825,7 @@ assert.match(await body.textContent(), /Ihr Guthaben5,00/);
 await closeArchived();
 await changePayment('Ben Test','250,00');
 await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
-await page.locator('.wizard-step').nth(3).click();
+await clickWizard(page,page.locator('.wizard-step').nth(3));
 await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 await verifyPrint('Ben', 'Anna');
@@ -998,7 +984,7 @@ if (pdfLibPath) {
  await restoreArchivedDraft('Ben Test');
  await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
  await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
-await page.locator('.wizard-step').nth(3).click();
+await clickWizard(page,page.locator('.wizard-step').nth(3));
 await page.locator('#showPreview').click();
  await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
  await savedBen.getByRole('button',{name:/Ben Test · Versendet/}).waitFor();
@@ -1008,7 +994,7 @@ await page.locator('#showPreview').click();
   await dialog.dismiss();
  });
  await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
-await page.locator('.wizard-step').nth(3).click();
+await clickWizard(page,page.locator('.wizard-step').nth(3));
 await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
  await page.locator('[data-page="abrechnungen"]').evaluate(el=>el.click());
@@ -1022,13 +1008,13 @@ await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',time
   await dialog.accept();
  });
  await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
-await page.locator('.wizard-step').nth(3).click();
+await clickWizard(page,page.locator('.wizard-step').nth(3));
 await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
  await savedBen.getByRole('button',{name:/Ben Test · Korrigiert V1 · Nicht versendet/}).waitFor();
  await changePayment('Ben Test','252,00');
  await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
-await page.locator('.wizard-step').nth(3).click();
+await clickWizard(page,page.locator('.wizard-step').nth(3));
 await page.locator('#showPreview').click();
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
  await savedBen.getByRole('button',{name:/Ben Test · Korrigiert V2 · Nicht versendet/}).waitFor();
@@ -1048,7 +1034,7 @@ await page.locator('#showPreview').evaluate(button => button.click());
 assert.equal((await readDraft()).fields.reviewUnit, '1');
 assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
 await page.locator('#reviewUnit').evaluate(input => { input.value = '1'; });
-await page.locator('.wizard-step[data-step="2"]').click();
+await clickWizard(page,page.locator('.wizard-step[data-step="2"]'));
 // Verify navigation independently of responsive layout, so a rejected transition is not misdiagnosed as a CSS defect.
 assert.equal(await page.locator('.wizard-step[data-step="2"]').getAttribute('aria-selected'),'true', 'Navigation to Positions must succeed for an existing draft');
 await page.locator('.wizard-panel[data-panel="2"]').waitFor({state:'visible'});
@@ -1060,7 +1046,7 @@ for(const width of [1440,768,390]){
  const table=await page.locator('#unitReviewTable').evaluate(el=>({width:el.getBoundingClientRect().width,page:document.documentElement.scrollWidth}));
  assert.ok(table.width>0 && table.page<=width,JSON.stringify({width,...table}));
 }
-await page.locator('.wizard-step').nth(0).click();
+await clickWizard(page,page.locator('.wizard-step').nth(0));
 await page.locator('.table-import-panel').waitFor({state:'hidden'});
 page.once('dialog', dialog => dialog.accept());
 await page.locator('#wegUploadInput').setInputFiles({
@@ -1079,6 +1065,7 @@ assert.equal(await page.getByText('Sichtbare auswählen').locator('input').isChe
 await page.getByRole('button',{name:'Import übernehmen',exact:true}).click();
 assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
 assert.equal(await page.locator('.position-balance-panel').getAttribute('open'),null);
+await openWizard(page);
 assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
 assert.ok(await page.locator('.review-result').evaluateAll(fields => fields.some(field => field.value === '12,34')));
 await page.route('http://localhost/ocr-test', route => route.fulfill({
@@ -1256,7 +1243,7 @@ assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
  assert.equal(columnDraft.objects.length,0);
  const newAssignment=columnPage.getByRole('dialog',{name:'Erkannte Stammdaten zuordnen'});
  assert.equal(await newAssignment.count(),0,'No assignment dialog during import');
- await columnPage.locator('.wizard-step').nth(2).click();
+ await clickWizard(columnPage,columnPage.locator('.wizard-step').nth(2));
  await newAssignment.waitFor({state:'visible'});
  assert.equal(await newAssignment.locator('#ocrMasterObject').inputValue(),'');
  assert.match(await newAssignment.locator('#ocrMasterObject option[value="__new__"]').textContent(),/WEG Musterstraße 12/);
@@ -1264,7 +1251,7 @@ assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
  await newAssignment.locator('#ocrMasterUnit').selectOption('__new__');
  await newAssignment.getByRole('button',{name:'Auswahl bestätigen'}).click();
  await newAssignment.waitFor({state:'detached'});
- await columnPage.locator('.wizard-step').nth(2).click();
+ await clickWizard(columnPage,columnPage.locator('.wizard-step').nth(2));
  assert.equal(await newAssignment.count(),0,'New identity is confirmed only once');
  assert.equal(await columnPage.locator('.wizard-panel.active').getAttribute('data-panel'),'1','Missing landlord prevents advancement');
  const approvedNew=await columnPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
@@ -1295,13 +1282,14 @@ assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
  await permutedPage.close();
 
 assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
+await openWizard(page);
 assert.equal(await page.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
 const ocrAssignment=page.getByRole('dialog',{name:'Erkannte Stammdaten zuordnen'});
 // An unambiguous import is accepted automatically; ambiguous imports require confirmation on advancing.
 assert.equal(await ocrAssignment.count(),0,'Import does not open a second confirmation automatically');
-await page.locator('.wizard-step').nth(2).click();
+await clickWizard(page,page.locator('.wizard-step').nth(2));
 if(!await ocrAssignment.count()){
- await page.locator('.wizard-step').nth(1).click();
+ await clickWizard(page,page.locator('.wizard-step').nth(1));
  const autoAssigned=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
  assert.equal(autoAssigned.ocrImportAudit.masterContext.approvedObject,'o');
  assert.equal(autoAssigned.ocrImportAudit.masterContext.approvedUnit,'u');
@@ -1313,7 +1301,7 @@ const afterCancel=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-s
 assert.deepEqual(afterCancel.objects,beforeAssignment.objects);
 assert.deepEqual(afterCancel.units,beforeAssignment.units);
 assert.deepEqual(afterCancel.rows,beforeAssignment.rows);
-await page.locator('.wizard-step').nth(2).click();
+await clickWizard(page,page.locator('.wizard-step').nth(2));
 await ocrAssignment.waitFor({state:'visible'});
 assert.ok(await ocrAssignment.locator('#ocrMasterObject option[value="o"]').count(),'Saved object is offered for OCR assignment');
 await ocrAssignment.locator('#ocrMasterObject').selectOption('o');
@@ -1329,9 +1317,9 @@ assert.equal(assignedExisting.units.length,beforeAssignment.units.length);
 // Editing a non-identity field must not invalidate the accepted object/unit.
 const oldArea=await page.locator('#billingUnitArea').inputValue();
 await page.locator('#billingUnitArea').evaluate(el=>{el.value='123,45';el.dispatchEvent(new Event('input',{bubbles:true}));});
-await page.locator('.wizard-step').nth(2).click();
+await clickWizard(page,page.locator('.wizard-step').nth(2));
 assert.equal(await ocrAssignment.count(),0,'No duplicate assignment after editing area');
-await page.locator('.wizard-step').nth(1).click();
+await clickWizard(page,page.locator('.wizard-step').nth(1));
 await page.locator('#billingUnitArea').evaluate((el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));},oldArea);
 await page.locator('.settings-gear').click();
 const settings=page.locator('.settings-dialog');
@@ -1800,7 +1788,7 @@ await page.locator('#tenantContact').evaluate(select => {
  select.value = '0';
  select.dispatchEvent(new Event('change', {bubbles:true}));
 });
-await page.locator('.wizard-step').nth(3).click();
+await clickWizard(page,page.locator('.wizard-step').nth(3));
 await ocrAssignment.waitFor({state:'visible'});
 // An edited target must require a fresh approval, including manual creation.
 const editedTargetBefore=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
@@ -1811,7 +1799,7 @@ await ocrAssignment.locator('#ocrMasterUnit').selectOption('__new__');
 await ocrAssignment.getByRole('button',{name:'Auswahl bestätigen'}).click();
 await ocrAssignment.waitFor({state:'detached'});
 await page.locator('#tenantContact').evaluate(select=>{select.value='0';select.dispatchEvent(new Event('change',{bubbles:true}));});
-await page.locator('.wizard-step').nth(3).click();
+await clickWizard(page,page.locator('.wizard-step').nth(3));
 assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'),'1');
 assert.match(await page.locator('#billingMasterStatus').textContent(),/Mietverhältnis/);
 await page.setViewportSize({width:1440,height:900});
@@ -2029,14 +2017,15 @@ try {
  await manualPage.locator('#billingLandlord').waitFor({state:'attached'});
  assert.equal(await manualPage.locator('#abrechnung').evaluate(el=>el.classList.contains('active')),true);
  assert.equal(await manualPage.locator('.wizard-panel.active').getAttribute('data-panel'),'1');
- await manualPage.locator('.wizard-step').nth(0).click();
+ await clickWizard(manualPage,manualPage.locator('.wizard-step').nth(0));
  await manualPage.locator('#startManual').click();
  assert.equal(await manualPage.locator('.wizard-panel.active').getAttribute('data-panel'),'1');
  assert.equal(await manualPage.locator('.billing-master-group').first().evaluate(el=>el.open),true);
+ await openWizard(manualPage);
  assert.equal(await manualPage.locator('.wizard-step').nth(0).locator('.wizard-completion-mark').isVisible(),true);
  const billingError=manualPage.locator('#billingMasterStatus');
  for (const index of [2, 3]) {
-  await manualPage.locator('.wizard-step').nth(index).click();
+  await clickWizard(manualPage,manualPage.locator('.wizard-step').nth(index));
   assert.equal(await manualPage.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
   assert.match(await billingError.textContent(), /Bitte zuerst die fehlenden Daten erfassen/);
   assert.equal(await billingError.evaluate(el=>el.getRootNode().activeElement===el), true);
@@ -2132,7 +2121,7 @@ try {
  const removed=await rowByPosition('Gartenpflege');
  manualPage.once('dialog',dialog=>dialog.accept());
  await removed.locator('.remove-position').click();
- await manualPage.locator('.wizard-step').nth(1).click();
+ await clickWizard(manualPage,manualPage.locator('.wizard-step').nth(1));
  await manualPage.locator('#billingUnitArea').evaluate(el=>{
   el.value='200';
   el.dispatchEvent(new Event('input',{bubbles:true}));
@@ -2143,7 +2132,7 @@ try {
  assert.equal(await heating.locator('.review-money').inputValue(),'1.000,00'); // Saved currency values are normalized to German display format.
  assert.equal(await heating.locator('.review-result').inputValue(),'200,00');
  await manualPage.reload();
- await manualPage.locator('.wizard-step[data-step="2"]').click();
+ await clickWizard(manualPage,manualPage.locator('.wizard-step[data-step="2"]'));
  await manualPage.locator('.wizard-panel[data-panel="2"]').waitFor({state:'visible'});
  assert.equal(await rows.count(),85);
  heating=await rowByPosition('Heizung – Grundkosten');
@@ -2158,14 +2147,14 @@ try {
  await retainedCredit.locator('.review-money').evaluate(el=>{el.value='-12,50';el.dispatchEvent(new Event('input',{bubbles:true}));});
  await retainedCredit.locator('.review-result').evaluate(el=>{el.value='-12,50';el.dispatchEvent(new Event('input',{bubbles:true}));});
  for(const row of [retainedZero,retainedCredit])await row.evaluate(el=>{el.dataset.ocrValues=JSON.stringify({scoped:true});el.querySelector('.review-result').setAttribute('aria-invalid','true');});
- await manualPage.locator('.wizard-step').nth(3).click();
+ await clickWizard(manualPage,manualPage.locator('.wizard-step').nth(3));
  await manualPage.locator('.wizard-panel[data-panel="3"]').waitFor({state:'visible'});
  const costNotices=await manualPage.evaluate(()=>window.__costNotices);
  assert.equal(costNotices.length,0,'No repeated advisory notices on proceeding');
  const zeroCreditDraft=await manualPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
  assert.ok(zeroCreditDraft.rows.some(row=>row[1][0]==='Winterdienst'&&row[1][5]==='0,00'));
  assert.ok(zeroCreditDraft.rows.some(row=>row[1][0]==='Hausmeister'&&row[1][5]==='-12,50'));
- await manualPage.locator('.wizard-step').nth(2).click();
+ await clickWizard(manualPage,manualPage.locator('.wizard-step').nth(2));
  for(const row of [retainedZero,retainedCredit])await row.evaluate(el=>{delete el.dataset.ocrValues;el.querySelector('.review-result').removeAttribute('aria-invalid');for(const selector of ['.review-money','.review-result']){const field=el.querySelector(selector);field.value='';delete field.dataset.calculated;}});
 
 
@@ -2269,7 +2258,7 @@ try {
  const readImportObjects = () => importPage.evaluate(() =>
   JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).objects);
  for (const [area, decision, expectedArea] of [['840', null, '840'], ['850', 'keep', '840'], ['850', 'update', '850']]) {
-  await importPage.locator('.wizard-step').nth(0).click();
+  await clickWizard(importPage,importPage.locator('.wizard-step').nth(0));
   await importPage.locator('#wegUploadInput').setInputFiles({
    name:'stammdaten.csv', mimeType:'text/csv',
    buffer:Buffer.from('Objektbezeichnung;Wohnungsnummer;Anzahl Wohneinheiten;Gesamtfläche;Vorname;Nachname;E-Mail;Mietbeginn\n' +
@@ -2290,7 +2279,7 @@ try {
   await importPage.locator('.import-progress-dialog').waitFor({state:'detached',timeout:7000});
  }
  // Regression: a rejected import row must leave no master-data residue.
- await importPage.locator('.wizard-step').nth(0).click();
+ await clickWizard(importPage,importPage.locator('.wizard-step').nth(0));
  await importPage.locator('#wegUploadInput').setInputFiles({
   name:'neue-einheit.csv', mimeType:'text/csv',
   buffer:Buffer.from('Objektbezeichnung;Wohnungsnummer;Anzahl Wohneinheiten;Vorname;Nachname;Mietbeginn\nWEG Importtest;149;50;Max;Muster;ungueltig'),
@@ -2353,7 +2342,7 @@ try{
  assert.equal(await newUnitPage.locator('#billingUnit').inputValue(),unit.id);
  assert.match(await groups.nth(3).locator('summary').textContent(),/Wohnung B/);
  await newUnitPage.reload();
- await newUnitPage.locator('.wizard-step').nth(3).click();
+ await clickWizard(newUnitPage,newUnitPage.locator('.wizard-step').nth(3));
  const distribution=newUnitPage.locator('#timeDistribution');
  await distribution.waitFor({state:'visible'});
  assert.match(await distribution.textContent(),/Leerstand/);
@@ -2423,7 +2412,7 @@ try{
   });
   assert.equal(heights[0],heights[1]);assert.ok(Math.abs(heights[0]-2*heights[2])<1);
  }
- await recoveryPage.locator('.wizard-step').nth(1).click();
+ await clickWizard(recoveryPage,recoveryPage.locator('.wizard-step').nth(1));
  const tenantSelect=recoveryPage.locator('#tenantContact');
  assert.deepEqual(await recoveryPage.locator('#billingUnit option').evaluateAll(nodes=>nodes.map(el=>el.value)),['','recovery-unit']);
  const groups=recoveryPage.locator('.billing-master-group');
@@ -2444,8 +2433,8 @@ try{
  assert.equal(linked.leases.length,1);assert.equal(linked.leases[0].unitId,'recovery-unit');assert.equal(linked.leases[0].tenantId,'1');
  assert.equal(linked.leases[0].start,'2025-01-01');assert.equal(linked.rows.length,1);
  assert.equal(await tenantSelect.inputValue(),'1');
- await recoveryPage.locator('.wizard-step').nth(2).click();
- await recoveryPage.locator('.wizard-step').nth(3).click();
+ await clickWizard(recoveryPage,recoveryPage.locator('.wizard-step').nth(2));
+ await clickWizard(recoveryPage,recoveryPage.locator('.wizard-step').nth(3));
  const payment=recoveryPage.getByRole('textbox',{name:'Geleistete Vorauszahlung für Neu Test in Euro',exact:true});
  await payment.waitFor({state:'visible'});assert.equal(await payment.inputValue(),'0,00','Missing rent conditions default to zero');
  assert.doesNotMatch(await payment.getAttribute('class')||'',/payment-pending/);
@@ -2456,7 +2445,7 @@ try{
  assert.equal(await payment.inputValue(),'25,00');
  assert.match(await balance(),/95,00/);
  await recoveryPage.reload();
- await recoveryPage.locator('.wizard-step').nth(3).click();
+ await clickWizard(recoveryPage,recoveryPage.locator('.wizard-step').nth(3));
  await payment.waitFor({state:'visible'});assert.equal(await payment.inputValue(),'25,00');
  await payment.fill('0');
  await recoveryPage.getByRole('button',{name:'Vorauszahlung für Neu Test übernehmen',exact:true}).click();
@@ -2464,9 +2453,10 @@ try{
  const paid=await recoveryPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
  assert.equal(paid.settlementPayments[JSON.stringify([paid.leases[0].id,'2025-01-01','2025-12-31'])],'0,00');
  await recoveryPage.reload();
- await recoveryPage.locator('.wizard-step').nth(3).click();
+ await clickWizard(recoveryPage,recoveryPage.locator('.wizard-step').nth(3));
  await payment.waitFor({state:'visible'});assert.equal(await payment.inputValue(),'0,00');
- assert.match(await recoveryPage.locator('.assistant-progress').textContent(),/Schritt 4 von 5/);
+ assert.match(await recoveryPage.locator('.wizard-progress > summary').textContent(),/Schritt 4 von 5/);
+ await openWizard(recoveryPage);
  await recoveryPage.getByRole('button',{name:/5 · Prüfen \+ Senden/}).click();
  await recoveryPage.locator('.assistant-finish').waitFor({state:'visible',timeout:30000});
  for(const width of [390,820,1440]){await recoveryPage.setViewportSize({width,height:900});const dimensions=await recoveryPage.locator('.assistant-preview-tile').evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {w:r.width,h:r.height,labels:[...el.querySelectorAll('span')].map(x=>x.textContent)};}));assert.equal(dimensions.length,2);assert.ok(Math.abs(dimensions[0].w-dimensions[1].w)<1&&Math.abs(dimensions[0].h-dimensions[1].h)<1);assert.deepEqual(dimensions.map(x=>x.labels),[['Vorschau','Mieter'],['Vorschau','Vermieter']]);}

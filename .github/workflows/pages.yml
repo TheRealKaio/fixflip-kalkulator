@@ -26,7 +26,9 @@ jobs:
       - name: Verify preserved historical build order
         run: python -m unittest discover -s scripts -p test_legacy_build.py
       - name: Verify master workbook export and import regression
-        run: node scripts/test_extended_master_workbook.cjs
+        run: |
+          node scripts/test_extended_master_workbook.cjs
+          node scripts/test_individual_billing_xlsx.cjs
       - name: Build and verify website
         uses: ./.github/actions/build-site
       - name: Verify homepage and mobile purchase-field layout

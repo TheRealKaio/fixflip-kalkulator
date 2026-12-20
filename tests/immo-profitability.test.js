@@ -192,7 +192,7 @@ test('income includes contractual rent and advances; costs include contributions
 test('selection sums only available totals, identifies partial coverage, and respects actual months',()=>{
  const records=[record('u',costRows(),{year:'2025',periodStart:'2025-07-01',periodEnd:'2025-12-31'})];
  const leases=[lease('a','2025-01-01','',[['2025-01-01','500','50','20']])];
- const result=buildOne({year:'latest',units:[unit(),unit('v')],archive:records,leases});
+ const result=buildOne({year:'latest',objectId:'o',units:[unit(),unit('v')],archive:records,leases});
  assert.equal(result.totals.income,342000);
  assert.equal(result.totals.expenses,136000);
  assert.equal(result.totals.monthly.income,57000);
@@ -224,7 +224,8 @@ test('extra-only snapshots never displace eligible costs, and equivalent include
  const extra=row('ruecklage','Bestand der Erhaltungsrücklage','999,00');
  const credit=row('einnahmen','Gutschrift','999,00');
  const newest=record('u',[extra,credit],{year:2026,periodStart:'2026-01-01',periodEnd:'2026-12-31'});
- const onlyExtras=buildOne({year:'latest',archive:[newest]}).units[0];
+ assert.deepEqual(buildOne({year:'latest',archive:[newest]}).objects,[]);
+ const onlyExtras=buildOne({year:'latest',objectId:'o',archive:[newest]}).units[0];
  assert.equal(onlyExtras.costs,null);
  const mixed=buildOne({year:'latest',archive:[record(),newest,record('u',[...costRows(),extra,credit])]}).units[0];
  assert.deepEqual(mixed.years,[2025]);
@@ -338,7 +339,7 @@ test('uses verified owner-report subtotals for the assigned unit, including rese
  assert.equal(buildOne({archive:[{...owner,editData:undefined,report:unreliable}]}).units[0].costs,null);
 });
 
-test('portfolio surplus uses known income minus archived costs and financing, preserving partial coverage',()=>{
+test('portfolio surplus uses known income without labeling missing heating advances alone as partial',()=>{
  const objects=[property(),{...property(),id:'p'}];
  const units=[{...unit(),financingProfile:financing(15000,10000)}, {...unit('v'),objectId:'p'}];
  const archive=[record('u'),record('v',costRows(),{objectId:'p'})];
@@ -350,8 +351,9 @@ test('portfolio surplus uses known income minus archived costs and financing, pr
  assert.equal(totals.rate,180000);
  assert.equal(totals.afterFinancing,1540000);
  assert.equal(totals.monthly.afterFinancing,totals.monthly.income-totals.monthly.expenses-totals.monthly.rate);
- assert.deepEqual(totals.coverage.afterFinancing,{known:1,total:2});
- assert.equal(details[0].afterFinancing,null);
+ assert.deepEqual(totals.coverage.afterFinancing,{known:2,total:2});
+ assert.equal(details[0].heatingAdvance,null);
+ assert.equal(totals.missingHeating,true);
  const unavailable=build({objects,units,archive:[],leases,year:'latest'}).totals;
  assert.equal(unavailable.expenses,null);
  assert.equal(unavailable.afterFinancing,null);
@@ -404,4 +406,72 @@ test('different reserve funds add up, a matching subtotal is not added, and unre
  const refund=buildOne({archive:[record('u',[...baseline,row('ruecklage','Zuführung zur Rücklage','-10,00')])]}).units[0];
  assert.equal(refund.reserves,-1000);
  assert.equal(refund.expenses,111000);
+});
+
+test('latest portfolio excludes objects and units without recorded operating costs, not their single-object views',()=>{
+ const objects=[property({count:'2',area:'100',own:financing(20000,10000)}),{...property(),id:'p'},{...property(),id:'empty'}];
+ const units=[unit(),unit('spare'),{...unit('v'),objectId:'p'}];
+ const archive=[record(),record('v',[row('umlagefaehig','Wasser',''),row('umlagefaehig','Heizkosten','900,00')],{objectId:'p'})];
+ const leases=[lease('a','2025-01-01','',[['2025-01-01','500','50','10']]),
+  lease('b','2025-01-01','',[['2025-01-01','1000','100','10']],'v')];
+ const options={objects,units,archive,leases,year:'latest'};
+ const portfolio=build(options);
+ assert.deepEqual(portfolio.objects.map(x=>x.id),['o']);
+ assert.deepEqual(portfolio.units.map(x=>x.id),['u']);
+ assert.equal(portfolio.totals.income,672000);
+ assert.equal(portfolio.totals.rate,120000,'only the reported unit share of building financing');
+ assert.deepEqual(portfolio.totals.coverage.expenses,{known:1,total:1});
+ assert.deepEqual(build({...options,objectId:'p'}).objects.map(x=>x.id),['p']);
+ assert.equal(build({...options,objectId:'p'}).totals.coldRent,1200000);
+ assert.equal(build({...options,year:2025}).objects.length,3,'calendar-year analysis remains unchanged');
+ assert.deepEqual(build({...options,archive:[record('u',costRows(),{editing:true})]}).objects,[]);
+});
+
+test('missing heating expenses and advances alone do not mark portfolio totals as partial',()=>{
+ const missing=row('umlagefaehig','Externe Heizkostenabrechnung','');
+ const other=row('umlagefaehig','Versicherung','');
+ const contracts=[lease('a','2025-01-01','',[['2025-01-01','500','50','10'],['2025-07-01','500','50','']])];
+ const archive=[record('u',[...costRows(),missing])];
+ const result=buildOne({year:'latest',archive,leases:contracts});
+ assert.equal(result.totals.heatingAdvance,6000,'known heating advances remain included');
+ assert.equal(result.totals.income,666000);
+ assert.equal(result.totals.expenses,136000);
+ assert.equal(result.totals.afterFinancing,530000);
+ assert.equal(result.totals.missingHeating,true);
+ assert.deepEqual(result.totals.coverage.expenses,{known:1,total:1});
+ assert.deepEqual(result.totals.coverage.income,{known:1,total:1});
+ assert.equal(buildOne({year:'latest',objectId:'o',archive,leases:contracts}).totals.partialCosts,true);
+ for(const invalid of [other,row('umlagefaehig','Heizkosten','unlesbar')]){
+  assert.equal(buildOne({year:'latest',archive:[record('u',[...costRows(),missing,invalid])]}).totals.partialCosts,true);
+ }
+ const disputed=record('u',[],{editData:{rows:[...costRows(),missing],references:{umlagefaehig:['','1.500,00']}}});
+ assert.equal(buildOne({year:'latest',archive:[disputed]}).totals.partialCosts,true);
+});
+
+test('latest single-object view keeps complete rent metrics without a statement; costs and surplus stay unknown',()=>{
+ const year=new Date().getFullYear();
+ const policies=[lease('a',year+'-01-01','',[[year+'-01-01','283.33','207','90']])];
+ const result=buildOne({year:'latest',objectId:'o',units:[unit('u','42,43')],archive:[],leases:policies});
+ const detail=result.objects[0];
+ for(const row of [detail,result.totals]){
+  assert.equal(row.income,696396);
+  assert.equal(row.rentPerSqm,668);
+  assert.deepEqual(row.coverage.income,{known:1,total:1});
+  assert.deepEqual(row.coverage.rentPerSqm,{known:1,total:1});
+  assert.equal(row.expenses,null);
+  assert.equal(row.afterFinancing,null);
+ }
+});
+
+test('a short rent period remains partial for total income but not for its monthly rate per square metre',()=>{
+ const start='2025-07-01';
+ const parameters={objectId:'o',archive:[record('u',costRows(),{periodStart:start})],
+  leases:[lease('a','2025-01-01','',[['2025-01-01','500','50','10']])]};
+ for(const year of ['latest',2025]){
+  const {totals:row}=buildOne({...parameters,year});
+  assert.equal(row.income,336000);
+  assert.equal(row.rentPerSqm,1000);
+  assert.deepEqual(row.coverage.income,{known:0,total:1});
+  assert.deepEqual(row.coverage.rentPerSqm,{known:1,total:1});
+ }
 });
