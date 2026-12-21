@@ -15124,7 +15124,8 @@ ${form.elements.fromName.value}`;
         gap:8px 12px;padding:8px 0;border-bottom:1px solid var(--nic-border);
        }
        .unit-building-group > .table tbody td{display:block;padding:0;border:0;min-width:0;overflow-wrap:anywhere}
-       .unit-building-group > .table tbody td:first-child{grid-column:1/-1;padding-inline-end:44px}
+       /* Only reserve space for a separate action cell, not a full-row edit button. */
+       .unit-building-group > .table tbody td:first-child:not(:only-child){grid-column:1/-1;padding-inline-end:44px}
        .unit-building-group > .table tbody td[data-label]::before{
         content:attr(data-label);display:block;color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px);
        }
