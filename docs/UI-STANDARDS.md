@@ -910,6 +910,8 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 - Mieterabrechnung: „Beleg und Datenimport“ zeigt die Importbeispiele über der zweizeiligen Statusbox, gefolgt von der grünen Aktion „Daten importieren“ und „Manuell erfassen“. Mobil werden zwei Infokacheln angezeigt, auf Tablet/Desktop alle vier. Die mobile Schrittanzeige ist standardmäßig eingeklappt. In den Erfassungsmasken verwendet die Navigation durchgehend die gleich großen Buttons „Zurück“ (mit Pfeil, links bündig mit den Inhaltsboxen) und „Weiter“ (gelb, rechts); Validierungen und Maskeninhalte bleiben unabhängig davon.
 
+- Statistik-Infodialoge haben je Fenster identische Abmessungen, innerhalb des sichtbaren Bereichs. Auf ausreichend großen Fenstern sind sie mittig; bei schmalen oder niedrigen Fenstern beginnen sie mit Sicherheitsabstand oben. Nur der Inhalt scrollt; die Schließen-Schaltfläche bleibt erreichbar.
+
 - Die Wirtschaftlichkeitsstatistik verwendet bis zu drei Kennzahlen pro Desktop-Zeile. Der Bereich „Vermögensaufbau“ zeigt die Tilgung und den Saldo aus erfassten Daten einschließlich eines Hinweises auf Teilbeträge.
 
 - In der Wirtschaftlichkeitsstatistik folgen auf „Aktueller Stand“, „Letzte gültige Abrechnungen“ und „Zeitraum wählen“ die einzelnen Jahre mit Abrechnungsstatus. „Zeitraum wählen“ blendet direkt darunter gleich hohe Von- und Bis-Jahresfelder mit reinen Jahreszahlen ein. Alle Karten und Details verwenden denselben Zeitraum; aktuelle Finanzierungskonditionen werden nicht rückwirkend angesetzt.
