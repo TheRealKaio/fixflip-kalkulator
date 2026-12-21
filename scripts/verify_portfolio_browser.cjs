@@ -460,6 +460,7 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
    await statsButton.click();
    await view.locator('#portfolioYear').selectOption('2025');
    await view.locator('.portfolio-wealth-toggle').click();
+   await view.locator('#portfolioWealthEstimate').waitFor({state:'visible'});
    const geometry=await view.locator('.portfolio-wealth-panels').evaluate(element=>{
     const [left,right]=[...element.children].map(node=>node.getBoundingClientRect());
     return {stacked:right.top>left.top,overflow:element.scrollWidth>element.clientWidth+1};
