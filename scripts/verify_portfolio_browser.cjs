@@ -244,6 +244,9 @@ async function fixture(browser,options={},settings=null,limited=false){
   assert.match(await balanceTile.innerText(),/Ø pro Monat: 802,65/);
   await limitedStats.locator('details > summary').filter({hasText:'Parkweg'}).tap();
   assert.equal(await singleValue('Ausgaben gesamt').innerText(),'n.a.');
+  assert.match(await singleValue('Überschuss vor Finanzierung').innerText(),/^6\.000,00\s*€$/);
+  assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^973,44\s*€$/);
+  assert.match(await singleValue('Überschuss nach Finanzierung').innerText(),/^-1\.248,24\s*€$/);
   await limited.page.locator('#portfolioGrouping').selectOption('units');
   assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Musterweg · Wohnung 1','Parkweg · Wohnung 2']);
   await yearSelect.selectOption('latest');

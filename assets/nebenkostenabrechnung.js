@@ -1319,10 +1319,6 @@ Mit freundlichen Grüßen
       return;
      }
      const rows=report[portfolioGrouping.value]||[];
-     // A selected object with exactly one unit is also a single-unit detail,
-     // even if the default view is still "Nach Objekten". Keep all totals unchanged.
-     const singleUnitDetail=portfolioGrouping.value==='objects'&&portfolioObject.value&&report.units.length===1
-      ?report.units[0]:null;
      if(!rows.length){
       portfolioStatus.textContent=portfolioYear.value==='latest'&&!portfolioObject.value
        ?'Keine Objekte mit auswertbarer Jahresabrechnung. Objekte ohne Abrechnung kannst du einzeln auswählen.'
@@ -1392,14 +1388,13 @@ Mit freundlichen Grüßen
         if(key==='taxable'&&row[key]==null)continue;
         const item=makeImportEl('div');
         if(key==='afterFinancing')item.className='portfolio-detail-highlight';
-        const unitDetail=portfolioGrouping.value==='units'?row:singleUnitDetail;
-        const withoutStatement=row[key]==null?unitDetail?.resultsWithoutStatement?.[key]:null;
+        const withoutStatement=row[key]==null?row.resultsWithoutStatement?.[key]:null;
         if(withoutStatement){
-         const {cents,monthlyCents,year}=withoutStatement;
+         const {cents,monthlyCents,year,combined}=withoutStatement;
          item.dataset.metric=key+'-without-statement';
          const value=makeImportEl('dd',portfolioCurrency.format((monthly?monthlyCents:cents)/100));
          const basis=key==='beforeFinancing'?'Soll-Kaltmiete':key==='afterFinancing'?'Soll-Kaltmiete minus hinterlegte Kreditraten':'Soll-Kaltmiete minus hinterlegte Zinsen';
-         value.title=year+': '+basis+', ohne noch nicht abgerechnete Kosten.';
+         value.title=combined?'Summe der Einheitenergebnisse, ohne noch nicht abgerechnete Kosten.':year+': '+basis+', ohne noch nicht abgerechnete Kosten.';
          value.setAttribute('aria-label',value.textContent+' · '+value.title);
          item.append(makeImportEl('dt',label),value);
          list.append(item);
