@@ -635,7 +635,70 @@
   }
   return Object.keys(values).length?values:undefined;
  }
- function build({objects=[],units=[],leases=[],archive=[],draft=null,year='latest',objectId='',asOf=localDate(),historical=false}={}) {
+ function availableBalance(totals){
+  const balance=({income,expenses,rate})=>finite(income)
+   ?[expenses,rate].filter(finite).reduce((net,deduction)=>net-deduction,income):null;
+  return totals.afterFinancing===null
+   ?{availableBalance:balance(totals),monthly:{availableBalance:balance(totals.monthly)}}:null;
+ }
+ function buildRange(input,{from,to,since=false}){
+  const asOf=input.asOf??localDate(),current=Number(asOf.slice(0,4));
+  const objects=(input.objects||[]).filter(object=>!input.objectId||byId(object.id,input.objectId));
+  const units=(input.units||[]).filter(unit=>objects.some(object=>byId(object.id,unit.objectId)));
+  const acquired=units.map(unit=>unit.wealthBasis?.acquiredOn||objects.find(object=>byId(object.id,unit.objectId))?.wealthBasis?.acquiredOn);
+  const known=acquired.filter(date=>finite(day(date))&&date<=asOf).sort();
+  if(since){from=Number(known[0]?.slice(0,4));to=current;}
+  const valid=Number.isInteger(from)&&Number.isInteger(to)&&from>=1000&&to<=current&&from<=to;
+  const months=valid?(since?periodMonths([{from:day(known[0]),to:day(asOf)}]):12*(to-from+1)):0;
+  const reports=[];
+  if(valid)for(let year=from;year<=to;year++){
+   reports.push(buildYear({...input,year,asOf,historical:year<current,rangeSlice:true,since}));
+  }
+  const average=value=>finite(value)&&months>0?round(value/months):null;
+  const group=key=>{
+   const rows=new Map();
+   for(const report of reports)for(const row of report[key]){
+    if(key==='objects'&&!report.units.some(unit=>byId(unit.objectId,row.id)))continue;
+    if(!rows.has(row.id))rows.set(row.id,[]);
+    rows.get(row.id).push(row);
+   }
+   return [...rows.values()].map(parts=>{
+    const last=parts.at(-1),basis=parts.find(row=>row.rentPerSqmBasis)?.rentPerSqmBasis;
+    const occupancy=parts.every(row=>row.occupancy===last.occupancy)?last.occupancy:'Gemischter Vermietungsstatus';
+    const row=rollup(parts,{id:last.id,objectId:last.objectId,name:last.name,occupancy,loanEstimates:last.loanEstimates});
+    row.area=parts.filter(part=>finite(part.area)).reduce((max,part)=>max===null?part.area:Math.max(max,part.area),null);
+    row.months=months;
+    row.monthly=Object.fromEntries(sumKeys.map(name=>[name,average(row[name])]));
+    row.rentPerSqmBasis=null;row.rentPerSqm=null;
+    if(basis&&finite(row.monthly.coldRent)){
+     row.rentPerSqmBasis={rent:row.monthly.coldRent,area:basis.area};
+     row.rentPerSqm=round(row.monthly.coldRent/basis.area);
+    }
+    const fallback=detailResultsWithoutStatement(parts);
+    if(fallback)row.resultsWithoutStatement=Object.fromEntries(Object.entries(fallback)
+     .map(([name,value])=>[name,{...value,monthlyCents:average(value.cents)}]));
+    row.wealthPeriods=uniquePeriods(parts.map(part=>({periods:part.wealthPeriods??part.periods})));
+    return row;
+   });
+  };
+  const objectRows=group('objects'),unitRows=group('units');
+  for(const object of objectRows){
+   const children=unitRows.filter(unit=>byId(unit.objectId,object.id));
+   const rented=children.filter(unit=>unit.occupancyBasis?.vacantDays<unit.occupancyBasis?.days);
+   object.area=children.every(unit=>unit.occupancyBasis)&&rented.every(unit=>finite(unit.area))
+    ?sum(rented.map(unit=>unit.area))??0:null;
+   object.coverage.area={known:finite(object.area)?1:0,total:1};
+  }
+  const totals=rollup(objectRows);
+  totals.months=months;
+  const eligible=unitRows.map(row=>row.rentPerSqmBasis).filter(Boolean);
+  totals.rentPerSqm=eligible.length?round(sum(eligible.map(row=>row.rent))/sum(eligible.map(row=>row.area))):null;
+  return {objects:objectRows,units:unitRows,totals,availableBalance:availableBalance(totals),rangeReports:reports,
+   range:{from,to,since,months,missingAcquisition:since&&known.length!==units.length},currentRent:null};
+ }
+ function build(input={}){return input.range?buildRange(input,input.range):buildYear(input);}
+ function buildYear(input){
+  const {objects=[],units=[],leases=[],archive=[],draft=null,year='latest',objectId='',asOf=localDate(),historical=false,rangeSlice=false,since=false}=input;
   const current=year==='current',latest=year==='latest',portfolioLatest=latest&&!objectId;
   const useLatest=latest||current, requireOperatingCosts=portfolioLatest||current;
   const currentYear=current&&Number.isFinite(day(asOf))?Number(asOf.slice(0,4)):new Date().getFullYear();
@@ -647,7 +710,10 @@
    const children=units.filter(unit=>byId(unit.objectId,entity.id)).sort((a,b)=>String(a.id).localeCompare(String(b.id)));
    const bounds=children.map(unit=>{
     const acquisition=day(unit.wealthBasis?.acquiredOn||entity.wealthBasis?.acquiredOn);
-    return historical?{from:finite(acquisition)?Math.max(acquisition,from):Infinity,to:Math.min(day(asOf),to)}:{from,to};
+    return historical||rangeSlice?{
+     from:finite(acquisition)?Math.max(acquisition,from):(!rangeSlice||since?Infinity:from),
+     to:!rangeSlice||since?Math.min(day(asOf),to):to
+    }:{from,to};
    });
    const unitCosts=children.map((unit,i)=>bounds[i].from<=bounds[i].to||useLatest
     ?costsFor(unit,entity,archive,historical?null:draft,bounds[i].from,bounds[i].to,useLatest,requireOperatingCosts):null);
@@ -766,11 +832,7 @@
   }
   const totals=rollup(objectRows);
   // Only for the summary tile; never change statement totals or unit results.
-  const availableBalanceOf=({income,expenses,rate})=>finite(income)
-   ?[expenses,rate].filter(finite).reduce((balance,deduction)=>balance-deduction,income):null;
-  const availableBalance=totals.afterFinancing===null
-   ?{availableBalance:availableBalanceOf(totals),monthly:{availableBalance:availableBalanceOf(totals.monthly)}}:null;
-  return {totals,objects:objectRows,units:unitRows,availableBalance,...(current?{currentYear}:{}),
+  return {totals,objects:objectRows,units:unitRows,availableBalance:availableBalance(totals),...(current?{currentYear}:{}),
    currentRent:objectId?currentRentForObject(units,leases,objectId,asOf):null};
  }
  // Statistics preferences share the settlement account's existing revisioned store.
@@ -869,6 +931,13 @@
   return new Intl.NumberFormat('de-DE',{maximumFractionDigits:2}).format(rate)+' % ('+label+')';
  }
  function estimatedWealth(report,group,objects,units,settings,official){
+  if(report.rangeReports){
+   const parts=report.rangeReports.filter(item=>item.units.length).map(item=>estimatedWealth(item,group,objects,units,settings,official));
+   const totals=Object.fromEntries(['property','tax','total'].map(key=>[key,sum(parts.map(item=>item[key]).filter(finite))]));
+   const average=value=>finite(value)&&report.range.months?round(value/report.range.months):null;
+   return {...totals,monthlyProperty:average(totals.property),monthlyTax:average(totals.tax),monthly:average(totals.total),
+    details:[...new Set(parts.flatMap(item=>item.details))],missing:[...new Set(parts.flatMap(item=>item.missing))]};
+  }
   const details=new Set(),missing=new Set(),rows=report.units||[];
   const objectMap=new Map(objects.map(item=>[item.id,item]));
   const unitMap=new Map(units.map(item=>[item.id,item]));
