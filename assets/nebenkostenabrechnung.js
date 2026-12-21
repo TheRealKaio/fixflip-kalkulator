@@ -9725,7 +9725,9 @@ ${form.elements.fromName.value}`;
     intakeControls.append(uploadActions);
     intakeLayout.append(statusBox,intakeControls);
     intakePanel.querySelector('.wizard-intro').after(intakeLayout);
-    byId('startManual').textContent='Manuell erfassen';
+    const manualIntakePlus=makeImportEl('span','+','billing-manual-plus');
+    manualIntakePlus.setAttribute('aria-hidden','true');
+    byId('startManual').replaceChildren(manualIntakePlus,document.createTextNode('Manuell erfassen'));
     importStatus.setAttribute('role','status');
     importStatus.setAttribute('aria-atomic','true');
     importStatus.tabIndex=0;
@@ -15079,6 +15081,7 @@ ${form.elements.fromName.value}`;
       #abrechnung .billing-intake-controls .actions > button{min-height:46px;justify-content:center;text-align:center;margin:0}
       #abrechnung .billing-intake-controls #wegUploadButton{background:var(--nic-green);border-color:var(--nic-green);color:#fff}
       #abrechnung .billing-intake-controls #startManual{background:transparent;border-color:transparent;color:var(--nic-ink);box-shadow:none}
+      .billing-manual-plus{display:none}
       @media(max-width:767px),(max-width:1023px) and (max-height:540px){
        .nic-example-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
        .nic-example-grid .nic-example-wide{display:none}
@@ -15095,11 +15098,18 @@ ${form.elements.fromName.value}`;
         .nic-example-card{grid-row:span 5}
         .nic-example-card .nic-example-tile{grid-row:span 5;display:grid;grid-template-rows:subgrid;align-items:start}
        }
-       #abrechnung .billing-intake-controls .actions{display:flex;flex-wrap:wrap;justify-content:flex-start}
-       #abrechnung .billing-intake-controls .actions > button{width:auto}
+       #abrechnung .billing-intake-status{text-align:center}
+       .billing-intake-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+       #abrechnung .wizard-panel[data-panel="0"] .billing-intake-controls > .actions{
+        grid-column:2/4;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px
+       }
+       #abrechnung .wizard-panel[data-panel="0"] .billing-intake-controls > .actions > :is(#wegUploadButton,#startManual){width:100%}
+       #abrechnung .billing-intake-controls #startManual{background:var(--nic-settlement-action-bg);border-color:var(--nic-settlement-action-border);color:var(--nic-settlement-action-ink);gap:8px}
+       .billing-manual-plus{display:inline}
       }
       @media(min-width:768px) and (max-width:1020px) and (min-height:541px){
        .nic-example-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+       #abrechnung .wizard-panel[data-panel="0"] .billing-intake-controls > .actions{grid-column:1/-1}
       }
       #tenantDetails{margin-block-start:16px}
       #tenantDetails .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
