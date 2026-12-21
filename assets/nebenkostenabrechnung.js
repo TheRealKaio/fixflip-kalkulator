@@ -15099,7 +15099,7 @@ ${form.elements.fromName.value}`;
       .immobilien-object-row > .master-list-button{border-bottom:0}.immobilien-object-units{grid-column:1/-1;padding-inline-start:18px} .immobilien-unit-toggle{min-height:44px;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
       @media(max-width:700px) and (orientation:portrait){
        #objectOverview .immobilien-object-row > .master-list-button{
-        min-width:0;gap:6px;padding-inline-end:0;font-size:min(100%,15px);
+        min-width:0;gap:6px;padding-inline-end:0;
        }
        #objectOverview .immobilien-object-row > .master-list-button > span:first-child,
        #objectOverview .immobilien-object-units .master-list-button > span:first-child{
@@ -15112,7 +15112,7 @@ ${form.elements.fromName.value}`;
        #objectOverview .immobilien-object-units .master-list-button > svg{display:none}
        #objectOverview .immobilien-object-units .master-list-button{color:var(--nic-green)}
       }
-      .immobilien-flat-group > summary{display:none!important}.immobilien-unit-context{display:block;font-weight:400;margin-top:3px;color:var(--nic-muted)}
+      .immobilien-flat-group > summary{display:none!important}.immobilien-unit-context{display:block;margin-top:3px;color:var(--nic-muted)}
       .unit-master-selectors{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0 0 16px}
       .unit-master-selectors:has(> .master-selection[hidden]){grid-template-columns:minmax(0,1fr)}
       .unit-master-selectors:not(:has(> .master-selection:not([hidden]))){display:none}
@@ -15308,7 +15308,20 @@ ${form.elements.fromName.value}`;
        background:transparent;color:var(--nic-ink);font:inherit;text-align:start;cursor:pointer;
       }
       .master-list-button > span:first-child{min-width:0;overflow-wrap:anywhere}
-      :is(#contactOverview,#objectOverview) .master-list-button > span:first-child{font-weight:700}
+      #contactOverview .master-list-button > span:first-child{font-weight:700}
+      :is(#objekte,#einheiten){
+       --nic-property-list-title:var(--nic-body-font-size,16px);
+       --nic-property-list-context:min(var(--nic-property-list-title),var(--nic-subtext-font-size,14px));
+      }
+      :is(#objectOverview .immobilien-object-row > .master-list-button,#einheiten .unit-building-group .master-list-button) > span:first-child{
+       font-size:var(--nic-property-list-title);font-weight:700;
+      }
+      :is(#objectOverview .immobilien-object-units .master-list-button > span:first-child,#einheiten .immobilien-unit-context){
+       font-size:var(--nic-property-list-context);font-weight:400;
+      }
+      @media(max-width:700px) and (orientation:portrait){
+       :is(#objekte,#einheiten){--nic-property-list-title:min(var(--nic-body-font-size,16px),15px)}
+      }
       .master-list-button,.master-list-button:is(:hover,:active,:focus-visible){
        background:transparent;box-shadow:none;filter:none;transform:none;text-decoration:none;
       }
