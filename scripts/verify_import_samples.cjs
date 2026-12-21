@@ -14,7 +14,44 @@ async function verifyImportSamples(page, width) {
  await tiles.first().waitFor({state:'visible'});
  const visibleIndices=mobile?[1,3]:[0,1,2,3];
  assert.equal(await tiles.count(),visibleIndices.length);
- assert.equal(await page.locator('.billing-intake-help button, .billing-intake-help a').count(),0);
+ assert.equal(await page.getByText('Welche Belege kann ich importieren?',{exact:true}).count(),1);
+ assert.equal(await page.locator('.billing-intake-help').count(),0);
+ const actions=await page.locator('.wizard-panel[data-panel="0"]').evaluate(el=>{
+  const bounds=node=>node.getBoundingClientRect().toJSON();
+  const status=el.querySelector('.billing-intake-status');
+  const upload=el.querySelector('#wegUploadButton'),manual=el.querySelector('#startManual');
+  const accent=el.querySelector('.billing-wizard-actions [data-next]');
+  return {upload:bounds(upload),manual:bounds(manual),uploadColor:getComputedStyle(upload).backgroundColor,
+   manualColor:getComputedStyle(manual).backgroundColor,yellow:getComputedStyle(accent).backgroundColor,
+   plus:getComputedStyle(manual.querySelector('.billing-manual-plus')).display,align:getComputedStyle(status).textAlign,
+   cards:[...el.querySelectorAll('.nic-example-tile')].filter(card=>card.getClientRects().length).map(bounds)};
+ });
+ assert.notEqual(actions.uploadColor,actions.yellow);
+ if(mobile){
+  assert.equal(actions.plus,'none');
+  assert.equal(actions.manualColor,'rgba(0, 0, 0, 0)');
+  assert.notEqual(actions.align,'center');
+ }else{
+  const columns=width<=1020?[0,1]:[1,2],{upload,manual,cards}=actions;
+  assert.notEqual(actions.plus,'none');
+  assert.equal(actions.manualColor,actions.yellow);
+  assert.equal(actions.align,'center');
+  assert(Math.abs(upload.top-manual.top)<1&&Math.abs(upload.width-manual.width)<1&&Math.abs(upload.height-manual.height)<1,JSON.stringify(actions));
+  assert(Math.abs(upload.left-cards[columns[0]].left)<1&&Math.abs(manual.right-cards[columns[1]].right)<1,JSON.stringify(actions));
+ }
+ const gaps=await page.locator('.nic-import-examples').evaluate(el=>{
+  const css=getComputedStyle(el),font=parseFloat(css.fontSize);
+  const intake=el.nextElementSibling;
+  return {above:parseFloat(css.paddingBlockStart),below:parseFloat(css.marginBlockEnd),afterActions:parseFloat(getComputedStyle(intake).paddingBlockEnd),font};
+ });
+ assert(gaps.above>=gaps.font&&gaps.below>=3*gaps.font&&gaps.afterActions>2*gaps.font,JSON.stringify(gaps));
+ const trace=page.locator('.import-log-section > summary');
+ assert.equal(await trace.textContent(),'Importprotokolle');
+ assert.equal(await trace.evaluate(el=>getComputedStyle(el).display),'list-item');
+ await trace.press('Enter');
+ assert.equal(await trace.evaluate(el=>el.parentElement.open),true);
+ await trace.press('Space');
+ assert.equal(await trace.evaluate(el=>el.parentElement.open),false);
  assert.equal(await page.getByText('Muster für Objekt- und Mieterdaten ansehen',{exact:true}).count(),0);
  assert.match(await tiles.nth(mobile?0:1).innerText(),/Foto oder Bilddateien/);
  assert.equal(await page.locator('.import-log-section').evaluate(el=>el.nextElementSibling?.matches('.billing-wizard-actions')),true,'Weiter folgt auf die Importprotokolle');

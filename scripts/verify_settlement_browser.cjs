@@ -62,7 +62,8 @@ await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
 await page.locator('#tenantContact').waitFor({state:'attached'});
 const receiptIntro=page.locator('#abrechnung [data-panel="0"] .wizard-intro');
 assert.match(await receiptIntro.textContent(),/Lies eine Abrechnung ein oder importiere Kunden- und Objektdaten/);
-assert.match(await page.locator('.billing-intake-help p').textContent(),/PDF-Dateien und Handyfotos.*CSV-Dateien.*PDF-Belege/);
+assert.equal(await page.locator('#abrechnung [data-panel="0"] .step-heading h3').textContent(),'Welche Belege kann ich importieren?');
+assert.equal(await page.getByText('Dateiformate und Importvorlage',{exact:true}).count(),0);
 async function openWizard(page){
  const summary=page.locator('.wizard-progress > summary');
  if(await summary.isVisible()&&!await summary.evaluate(el=>el.parentElement.open))await summary.click();
@@ -1077,11 +1078,11 @@ await page.locator('#wegUploadInput').setInputFiles({
 });
 await page.getByText('Keine eindeutig erkennbare Einzelabrechnung gefunden.',{exact:false}).waitFor();
 assert.equal(await page.locator('#ocrIntakeLog textarea').inputValue(),'Heizkostenabrechnung\nKeine Einzelabrechnung');
-const importLogToggle=page.getByRole('button',{name:'Importprotokolle',exact:true});
+const importLogToggle=page.locator('.import-log-section > summary');
 const activeLogDetail=page.locator('#ocrIntakeLog');
 assert.equal(await activeLogDetail.isVisible(),false);
-await importLogToggle.click({position:{x:12,y:12}});
-assert.equal(await importLogToggle.getAttribute('aria-expanded'),'true');
+await importLogToggle.press('Enter');
+assert.equal(await importLogToggle.evaluate(el=>el.parentElement.open),true);
 assert.equal(await importLogToggle.evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
 await activeLogDetail.locator('..').locator('.contact-row button').filter({hasText:'Import '}).click();
 await activeLogDetail.getByRole('button',{name:'Importprotokoll herunterladen'}).waitFor({state:'visible'});
@@ -2296,7 +2297,7 @@ try {
  assert.equal(logs[0].accepted.length,0);
  assert.equal(logs[0].rejected.length,1);
  assert.match(logs[0].rejected[0].reason,/Mietbeginn/);
- await importPage.getByRole('button',{name:'Importprotokolle',exact:true}).click();
+ await importPage.locator('.import-log-section > summary').click();
  await importPage.getByRole('button',{name:/^Import .*neue-einheit.csv$/}).click();
  assert.match(await importPage.locator('#settlementImportLogs').textContent(),/Nicht importiert.*Mietbeginn/s);
 
