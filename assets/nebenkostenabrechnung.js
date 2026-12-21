@@ -1118,8 +1118,8 @@ Mit freundlichen Grüßen
         <label class="field"><span>Ansicht</span><select id="portfolioGrouping"><option value="objects">Nach Objekten</option><option value="units">Nach Einheiten</option></select></label>
       </div>
       <div class="form-grid portfolio-range" hidden role="group" aria-label="Zeitraum wählen">
-        <label class="field"><span>Von Jahr</span><select id="portfolioRangeFrom"></select></label>
-        <label class="field"><span>Bis Jahr</span><select id="portfolioRangeTo"></select></label>
+        <div class="field"><label id="portfolioRangeFromLabel" for="portfolioRangeFrom">Von Jahr</label><select id="portfolioRangeFrom"></select><button type="button" class="portfolio-year-trigger" hidden id="portfolioRangeFromTrigger" aria-labelledby="portfolioRangeFromLabel portfolioRangeFromTrigger" aria-haspopup="listbox" aria-expanded="false"></button></div>
+        <div class="field"><label id="portfolioRangeToLabel" for="portfolioRangeTo">Bis Jahr</label><select id="portfolioRangeTo"></select><button type="button" class="portfolio-year-trigger" hidden id="portfolioRangeToTrigger" aria-labelledby="portfolioRangeToLabel portfolioRangeToTrigger" aria-haspopup="listbox" aria-expanded="false"></button></div>
         <label class="portfolio-since"><input id="portfolioSince" type="checkbox"> Seit Erwerb</label>
       </div>
       <p class="mini portfolio-status" role="status"></p>
@@ -1199,6 +1199,8 @@ Mit freundlichen Grüßen
     const portfolioRange=portfolioPage.querySelector('.portfolio-range');
     const portfolioRangeFrom=portfolioPage.querySelector('#portfolioRangeFrom');
     const portfolioRangeTo=portfolioPage.querySelector('#portfolioRangeTo');
+    for(const field of [portfolioRangeFrom,portfolioRangeTo])
+     window.NICDropdowns?.enhance(field,portfolioPage.querySelector('#'+field.id+'Trigger'));
     const portfolioSince=portfolioPage.querySelector('#portfolioSince');
     const portfolioGrouping=portfolioPage.querySelector('#portfolioGrouping');
     const portfolioMetrics=portfolioPage.querySelector('.portfolio-metrics');
@@ -1590,6 +1592,8 @@ Mit freundlichen Grüßen
       if(Number(portfolioRangeFrom.value)>Number(portfolioRangeTo.value)){
        if(filter===portfolioRangeFrom)portfolioRangeTo.value=portfolioRangeFrom.value;
        else portfolioRangeFrom.value=portfolioRangeTo.value;
+       window.NICDropdowns?.sync(portfolioRangeFrom);
+       window.NICDropdowns?.sync(portfolioRangeTo);
       }
       renderPortfolio();
      });
@@ -15734,7 +15738,8 @@ ${form.elements.fromName.value}`;
       #statistik .portfolio-filters [hidden],#statistik .portfolio-range[hidden]{display:none!important}
       #statistik .portfolio-range{margin:0 0 12px;grid-template-columns:repeat(2,minmax(0,1fr))}
       #statistik .portfolio-range select{min-width:0;width:100%}
-      #statistik .portfolio-range .field > span{font-weight:700}
+      #statistik .portfolio-range .field > :is(span,label){font-weight:700}
+      #statistik .portfolio-range [hidden]{display:none!important}
       #statistik .portfolio-since{grid-column:1/-1;display:flex;align-items:center;gap:8px}
       :is(#statistik,#statistik-einstellungen) .portfolio-year-trigger{
        box-sizing:border-box;width:100%;min-width:0;min-height:var(--nic-field-height,44px);

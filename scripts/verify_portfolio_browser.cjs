@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs');
-const {chromium,devices}=require('playwright');
+const {chromium,webkit,devices}=require('playwright');
 const source=['assets/immo-profitability.js','assets/nebenkostenabrechnung.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n');
 const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><main id="nicContentView"></main><script src="/workspace.js"></script></html>';
 
@@ -87,9 +87,80 @@ async function assertWealthToggleName(scope,name){
  assert.equal(await toggle.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
 }
 
+async function assertPortfolioDropdowns(browser){
+  // The actual desktop statistic opens downward at the field, not at a
+  // viewport or Shadow-DOM offset (the original report).
+  const desktopPicker=await fixture(browser,{viewport:{width:1440,height:900}},null,false,true);
+  await desktopPicker.page.getByRole('button',{name:'Statistik',exact:true}).click();
+  const yearField=desktopPicker.page.locator('#portfolioYear');
+  const desktopPopup=desktopPicker.page.locator('nic-one-tap-options').getByRole('listbox');
+  await yearField.click();
+  const [df,dm]=await Promise.all([yearField.boundingBox(),desktopPopup.boundingBox()]);
+  assert.ok(Math.abs(df.x-dm.x)<=1&&Math.abs(df.width-dm.width)<=1&&Math.abs(df.y+df.height+4-dm.y)<=1);
+  await desktopPopup.getByRole('option',{name:'Letzte gültige Abrechnungen',exact:true}).click();
+  assert.equal(await yearField.inputValue(),'latest');
+  assert.equal(await desktopPopup.count(),0);
+  assert.deepEqual(desktopPicker.errors,[]);
+  await desktopPicker.page.close();
+
+  // Real touch and keyboard interactions still use the same filter value,
+  // but no tap is sent to the hidden native select on iOS.
+  for(const width of [320,390]){
+   const touch=await fixture(browser,{...devices['iPhone 13'],viewport:{width,height:844}},null,true,true);
+   const tp=touch.page, stats=tp.locator('#statistik'), year=stats.locator('#portfolioYear');
+   await tp.getByRole('button',{name:'Statistik',exact:true}).tap();
+   const trigger=stats.getByRole('button',{name:/Betrachtungszeitraum/});
+   assert.equal(await year.isVisible(),false);
+   assert.match(await trigger.innerText(),/Aktueller Stand/);
+   await trigger.tap();
+   const menus=tp.locator('nic-one-tap-options');
+   const popup=menus.getByRole('listbox',{name:'Betrachtungszeitraum'});
+   assert.equal(await popup.count(),1);
+   const selected=popup.getByRole('option',{name:'Aktueller Stand'});
+   assert.equal(await selected.getAttribute('aria-selected'),'true');
+   const [field,menu]=await Promise.all([trigger.boundingBox(),popup.boundingBox()]);
+   assert.ok(Math.abs(field.x-menu.x)<=1&&Math.abs(field.width-menu.width)<=1&&Math.abs(field.y+field.height+4-menu.y)<=1,
+    'iOS year popup must be as wide as its field');
+   await popup.getByRole('option',{name:'Zeitraum wählen',exact:true}).tap();
+   await stats.getByRole('group',{name:'Zeitraum wählen'}).waitFor();
+   for(const [suffix,caption] of [['From','Von Jahr'],['To','Bis Jahr']]){
+    const rangeField=stats.locator('#portfolioRange'+suffix);
+    const rangeTrigger=stats.getByRole('button',{name:new RegExp(caption)});
+    assert.equal(await rangeField.isVisible(),false,'iOS range selects must not open the native system dialog');
+    await rangeTrigger.tap();
+    const rangeList=menus.getByRole('listbox',{name:caption});
+    const [rangeAnchor,rangeBox]=await Promise.all([rangeTrigger.boundingBox(),rangeList.boundingBox()]);
+    assert.ok(Math.abs(rangeAnchor.x-rangeBox.x)<=1&&Math.abs(rangeAnchor.width-rangeBox.width)<=1
+      &&Math.abs(rangeAnchor.y+rangeAnchor.height+4-rangeBox.y)<=1);
+    const long=rangeList.getByRole('option',{name:'2025 - Abrechnung unvollständig',exact:true});
+    assert.ok((await long.boundingBox()).height<=46,'full-width mobile year status should fit on a single line');
+    await rangeList.getByRole('option',{name:suffix==='From'?'2024 - Abrechnung offen':'2025 - Abrechnung unvollständig',exact:true}).tap();
+    assert.equal(await rangeField.inputValue(),suffix==='From'?'2024':'2025');
+   }
+   await trigger.tap();
+   const target=popup.getByRole('option',{name:/2025 - Abrechnung unvollständig/});
+   await target.tap();
+   assert.equal(await year.inputValue(),'2025');
+   assert.match(await trigger.innerText(),/2025 - Abrechnung unvollständig/);
+   assert.equal(await menus.count(),0);
+   await trigger.press('ArrowDown');
+   assert.equal(await popup.getByRole('option',{name:/2025 - Abrechnung unvollständig/}).getAttribute('aria-selected'),'true');
+   await tp.keyboard.press('Escape');
+   assert.equal(await menus.count(),0);
+   assert.deepEqual(touch.errors,[]);
+   await tp.close();
+  }
+
+}
+
 (async()=>{
- const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
+ const browser=await (process.env.TEST_WEBKIT==='1'?webkit:chromium).launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:process.env.TEST_WEBKIT==='1'?[]:['--no-sandbox']});
  try{
+  if(process.env.TEST_WEBKIT==='1'){
+   await assertPortfolioDropdowns(browser);
+   console.log('WebKit: desktop statistics and mobile from/to year menus passed.');
+   return;
+  }
   const {page,errors}=await fixture(browser,{viewport:{width:1440,height:900}});
   const tab=page.getByRole('button',{name:'Statistik',exact:true});
   const stats=page.locator('#statistik');
@@ -185,8 +256,8 @@ async function assertWealthToggleName(scope,name){
   const range=stats.getByRole('group',{name:'Zeitraum wählen'});
   assert.equal(await range.isVisible(),false);
   await filters.selectOption('range');
-  await range.getByLabel('Von Jahr').selectOption('2024');
-  await range.getByLabel('Bis Jahr').selectOption('2025');
+  await range.getByRole('combobox',{name:'Von Jahr',exact:true}).selectOption('2024');
+  await range.getByRole('combobox',{name:'Bis Jahr',exact:true}).selectOption('2025');
   assert.match(await stats.locator('.portfolio-status').innerText(),/2024 bis 2025/);
   assert.equal(await stats.locator('details > summary').count(),2);
   assert.match(await metrics.locator('.metric').nth(2).locator('b').innerText(),/^18\.000,00/);
@@ -196,7 +267,7 @@ async function assertWealthToggleName(scope,name){
   assert.match(await stats.locator('.portfolio-status').innerText(),/Seit Erwerb: 2025 bis/);
   assert.match(await stats.locator('.portfolio-status').innerText(),/ohne Erwerbsdatum/);
   assert.equal(await stats.locator('details > summary').count(),1);
-  assert.equal(await range.getByLabel('Von Jahr').isDisabled(),true);
+  assert.equal(await range.getByRole('combobox',{name:'Von Jahr',exact:true}).isDisabled(),true);
   await range.getByLabel('Seit Erwerb').uncheck();
   await filters.selectOption('latest');
   assert.equal(await range.isVisible(),false);
@@ -391,54 +462,7 @@ async function assertWealthToggleName(scope,name){
   assert.deepEqual(limited.errors,[]);
   await limited.page.close();
 
-  // The actual desktop statistic opens downward at the field, not at a
-  // viewport or Shadow-DOM offset (the original report).
-  const desktopPicker=await fixture(browser,{viewport:{width:1440,height:900}},null,false,true);
-  await desktopPicker.page.getByRole('button',{name:'Statistik',exact:true}).click();
-  const yearField=desktopPicker.page.locator('#portfolioYear');
-  const desktopPopup=desktopPicker.page.locator('nic-one-tap-options').getByRole('listbox');
-  await yearField.click();
-  const [df,dm]=await Promise.all([yearField.boundingBox(),desktopPopup.boundingBox()]);
-  assert.ok(Math.abs(df.x-dm.x)<=1&&Math.abs(df.width-dm.width)<=1&&Math.abs(df.y+df.height+4-dm.y)<=1);
-  await desktopPopup.getByRole('option',{name:'Letzte gültige Abrechnungen',exact:true}).click();
-  assert.equal(await yearField.inputValue(),'latest');
-  assert.equal(await desktopPopup.count(),0);
-  assert.deepEqual(desktopPicker.errors,[]);
-  await desktopPicker.page.close();
-
-  // Real touch and keyboard interactions still use the same filter value,
-  // but no tap is sent to the hidden native select on iOS.
-  for(const width of [320,390]){
-   const touch=await fixture(browser,{...devices['iPhone 13'],viewport:{width,height:844}},null,true,true);
-   const tp=touch.page, stats=tp.locator('#statistik'), year=stats.locator('#portfolioYear');
-   await tp.getByRole('button',{name:'Statistik',exact:true}).tap();
-   const trigger=stats.getByRole('button',{name:/Betrachtungszeitraum/});
-   assert.equal(await year.isVisible(),false);
-   assert.match(await trigger.innerText(),/Aktueller Stand/);
-   await trigger.tap();
-   const menus=tp.locator('nic-one-tap-options');
-   const popup=menus.getByRole('listbox',{name:'Betrachtungszeitraum'});
-   assert.equal(await popup.count(),1);
-   const selected=popup.getByRole('option',{name:'Aktueller Stand'});
-   assert.equal(await selected.getAttribute('aria-selected'),'true');
-   const [field,menu]=await Promise.all([trigger.boundingBox(),popup.boundingBox()]);
-   assert.ok(Math.abs(field.x-menu.x)<=1&&Math.abs(field.width-menu.width)<=1&&Math.abs(field.y+field.height+4-menu.y)<=1,
-    'iOS year popup must be as wide as its field');
-   await popup.getByRole('option',{name:'Zeitraum wählen',exact:true}).tap();
-   await stats.getByRole('group',{name:'Zeitraum wählen'}).waitFor();
-   await trigger.tap();
-   const target=popup.getByRole('option',{name:/2025 - Abrechnung unvollständig/});
-   await target.tap();
-   assert.equal(await year.inputValue(),'2025');
-   assert.match(await trigger.innerText(),/2025 - Abrechnung unvollständig/);
-   assert.equal(await menus.count(),0);
-   await trigger.press('ArrowDown');
-   assert.equal(await popup.getByRole('option',{name:/2025 - Abrechnung unvollständig/}).getAttribute('aria-selected'),'true');
-   await tp.keyboard.press('Escape');
-   assert.equal(await menus.count(),0);
-   assert.deepEqual(touch.errors,[]);
-   await tp.close();
-  }
+  await assertPortfolioDropdowns(browser);
 
   const phone=await fixture(browser,{...devices['iPhone 13'],viewport:{width:390,height:844}});
   const mobile=phone.page,foot=mobile.locator('.tabs'),mobileStats=mobile.locator('#statistik'),mobileTab=mobile.getByRole('button',{name:'Statistik',exact:true});

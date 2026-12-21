@@ -5,7 +5,7 @@
  const appleTouch=/iPad|iPhone|iPod/i.test(navigator.userAgent)||
   (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
  if(window.NICDropdowns)return;
- const handled=new WeakSet(),roots=new WeakSet();
+ const handled=new WeakSet(),roots=new WeakSet(),enhanced=new WeakMap();
  let active=null,touch=null,ignoreClick=null;
  const css=`
   :host{position:fixed;inset:auto;z-index:2147483647;display:block;margin:0;padding:0;border:0;box-sizing:border-box;background:transparent;overflow:visible}
@@ -183,8 +183,9 @@
  // A real button keeps iOS from taking over the tap with a native
  // picker, while the select remains the source of options and change events.
  function enhance(select,anchor){
-  if(!appleTouch||!select||!anchor)return;
+  if(!appleTouch||!select||!anchor||enhanced.has(select))return;
   const sync=()=>{anchor.textContent=select.selectedOptions[0]?.label||'';anchor.disabled=select.disabled;};
+  enhanced.set(select,sync);
   select.hidden=true;
   sync();
   select.addEventListener('change',sync);
@@ -196,7 +197,7 @@
    event.preventDefault();show(select,anchor);
   });
  }
- window.NICDropdowns=window.NICOneTapSelect={bind,enhance,close:dismiss};
+ window.NICDropdowns=window.NICOneTapSelect={bind,enhance,sync:select=>enhanced.get(select)?.(),close:dismiss};
  bind(document);
  window.addEventListener('resize',position);
  window.addEventListener('scroll',event=>{if(active&&!event.composedPath().includes(active.overlay))position();},true);
