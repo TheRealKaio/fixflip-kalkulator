@@ -1088,7 +1088,7 @@ Mit freundlichen Grüßen
       <p class="muted">Mieten und Vorauszahlungen sind vertragliche Soll-Beträge, keine bestätigten Zahlungseingänge. Aus Abrechnungen zählen umlagefähige und nicht umlagefähige Kosten, einschließlich der Rücklagenzuführung. Nur hinterlegte Finanzierungen werden abgezogen. Ohne Finanzierungseintrag wird keine Kreditrate angesetzt.</p></div></div>
       <div class="form-grid portfolio-filters">
         <label class="field"><span>Objekt</span><select id="portfolioObject"></select></label>
-        <label class="field"><span>Abrechnungsjahr</span><select id="portfolioYear"></select></label>
+        <div class="field"><label id="portfolioYearLabel" for="portfolioYear">Abrechnungsjahr</label><select id="portfolioYear"></select><button type="button" class="portfolio-year-trigger" hidden aria-labelledby="portfolioYearLabel portfolioYearTrigger" id="portfolioYearTrigger" aria-haspopup="listbox" aria-expanded="false"></button></div>
         <label class="field"><span>Darstellung</span><select id="portfolioPeriod"><option value="year">Gesamtzeitraum</option><option value="month">Monatsdurchschnitt</option></select></label>
         <label class="field"><span>Ansicht</span><select id="portfolioGrouping"><option value="objects">Nach Objekten</option><option value="units">Nach Einheiten</option></select></label>
       </div>
@@ -1164,6 +1164,7 @@ Mit freundlichen Grüßen
     unitPage.querySelector('.immobilien-view-switch').before(propertyMetrics);
     const portfolioObject=portfolioPage.querySelector('#portfolioObject');
     const portfolioYear=portfolioPage.querySelector('#portfolioYear');
+    window.NICOneTapSelect?.enhance?.(portfolioYear,portfolioPage.querySelector('#portfolioYearTrigger'));
     const portfolioPeriod=portfolioPage.querySelector('#portfolioPeriod');
     const portfolioGrouping=portfolioPage.querySelector('#portfolioGrouping');
     const portfolioMetrics=portfolioPage.querySelector('.portfolio-metrics');
@@ -15312,8 +15313,18 @@ ${form.elements.fromName.value}`;
     // button and route in the footer and header, preserving the active panel.
     style.textContent += `
       #statistik .portfolio-filters{margin-block:0 12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
-      #statistik .portfolio-filters .field > span{font-weight:700}
+      #statistik .portfolio-filters .field > :is(span,label){font-weight:700}
       #statistik .portfolio-filters :is(.field,select){min-width:0;width:100%}
+      #statistik .portfolio-filters [hidden]{display:none!important}
+      #statistik .portfolio-year-trigger{
+       box-sizing:border-box;width:100%;min-width:0;min-height:var(--nic-field-height,44px);
+       border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);padding:8px 36px 8px 12px;
+       color:var(--nic-ink);background:var(--nic-input-bg,#fff) right 11px center / 16px 16px no-repeat
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23596674' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+       text-align:start;font:inherit;line-height:1.35;overflow-wrap:anywhere;cursor:pointer
+      }
+      #statistik .portfolio-year-trigger:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
+
       #statistik .portfolio-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;margin-block:12px}
       #statistik .portfolio-metrics .metric{position:relative;min-width:0}
       #statistik .portfolio-metrics .metric b{font-variant-numeric:tabular-nums;padding-inline-end:30px;overflow-wrap:anywhere}
