@@ -227,9 +227,16 @@ async function openPropertyView(page,name){
   assert.match(await estimateRow.innerText(),/Einnahmen gesamt/);
   assert.doesNotMatch(await estimateRow.innerText(),/\(Soll|\(Ø\)/);
   assert.doesNotMatch(await estimateRow.innerText(),/Rücklagenzuführungen|Gutschriften/);
-  await demoStats.locator('#portfolioYear').selectOption(years.current);
+  const chooseYear=async value=>{
+   const field=demoStats.locator('#portfolioYear');
+   const label=await field.evaluate((select,id)=>Array.from(select.options).find(option=>option.value===id).label,String(value));
+   await demoStats.locator('#portfolioYearTrigger').tap();
+   await selectMenu.getByRole('option',{name:label,exact:true}).tap();
+   assert.equal(await field.inputValue(),String(value));
+  };
+  await chooseYear(years.current);
   assert.match(await estimateRow.innerText(),/Restschuld \(geschätzt\).*122\.240,00/s);
-  await demoStats.locator('#portfolioYear').selectOption('latest');
+  await chooseYear('latest');
   const metricsFit=await demoMetrics.evaluate(grid=>grid.scrollWidth<=grid.clientWidth);
   assert(metricsFit,'six cards must fit iPhone portrait');
   await demoStats.locator('#portfolioObject').selectOption('');
