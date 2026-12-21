@@ -492,7 +492,8 @@ test('unit shows all three results from known figures until a verified statement
   assert.equal(row.afterFinancing,null);
  }
  assert.equal(result.totals.resultsWithoutStatement,undefined);
- assert.equal(result.objects[0].resultsWithoutStatement,undefined);
+ assert.deepEqual(result.objects[0].resultsWithoutStatement,result.units[0].resultsWithoutStatement);
+ assert.deepEqual(buildOne({archive:[],units,leases,objectId:''}).objects[0].resultsWithoutStatement,result.units[0].resultsWithoutStatement);
  const latest=buildOne({archive:[],units,leases,objectId:'o',year:'latest'});
  assert.equal(latest.units[0].resultsWithoutStatement.beforeFinancing.year,new Date().getFullYear());
  assert.deepEqual(buildOne({archive:[],units,leases,year:'latest'}).units,[]);
@@ -511,6 +512,23 @@ test('unit shows all three results from known figures until a verified statement
  assert.equal(buildOne({archive:[],units,leases:[lease('a','2025-01-01','',[['2025-01-01','','90','20']])]}).units[0].resultsWithoutStatement,undefined);
  const vacancy=buildOne({archive:[],units,leases:[]}).units[0].resultsWithoutStatement;
  assert.equal(vacancy.beforePrincipalAndDepreciation.cents,-502656);
+});
+
+test('object details combine billed and unbilled units without changing portfolio totals',()=>{
+ const units=[unit('u','50',financing(60402,41888)),unit('v','70',financing(20000,10000))];
+ const leases=[lease('a','2020-01-01','',[['2020-01-01','600','207','90']]),
+  lease('b','2020-01-01','',[['2020-01-01','500','100','50']],'v')];
+ const input={units,leases,objects:[property({count:'2',area:'120'})],archive:[record()],year:'current',asOf:'2025-12-01'};
+ const report=build(input);
+ const {objects:[object],units:[billed,unbilled],totals}=report;
+ for(const key of ['beforeFinancing','beforePrincipalAndDepreciation','afterFinancing']){
+  assert.equal(object[key],null);
+  assert.equal(object.resultsWithoutStatement[key].cents,billed[key]+unbilled.resultsWithoutStatement[key].cents);
+  assert.equal(object.resultsWithoutStatement[key].monthlyCents,billed.monthly[key]+unbilled.resultsWithoutStatement[key].monthlyCents);
+ }
+ assert.equal(totals.resultsWithoutStatement,undefined);
+ assert.ok(report.availableBalance);
+ assert.equal(build({...input,archive:[record(),record('v')]}).objects[0].resultsWithoutStatement,undefined);
 });
 
 test('selected object current rent per m² uses active contract terms and their corresponding areas',()=>{
