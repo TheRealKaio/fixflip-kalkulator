@@ -140,7 +140,21 @@ async function file(name,meta,positions){
   assert.equal(build({...draft,draft}).totals.reserves,24990);
   assert.equal(build({...draft,draft}).totals.expenses,109956);
   const wizard=page.locator('#abrechnung');
-  assert.equal(await wizard.locator('[data-panel="0"] > .imported-actual-overview').count(),1);
+  const costOverview=wizard.locator('[data-panel="0"] > details.imported-actual-overview');
+  assert.equal(await costOverview.count(),1);
+  assert.equal(await costOverview.evaluate(el=>el.open),false,'Cost overview starts collapsed');
+  assert.equal(await costOverview.locator('dl').isVisible(),false);
+  const costSummary=costOverview.locator(':scope > summary');
+  assert.equal(await costSummary.textContent(),'Importergebnis');
+  await costSummary.press('Enter');
+  assert.equal(await costOverview.locator('dl').isVisible(),true);
+  const importedRows=costOverview.locator(':scope > details');
+  assert.equal(await importedRows.evaluate(el=>el.open),false,'Individual items open independently');
+  await importedRows.locator('summary').click();
+  assert.equal(await importedRows.locator('summary').textContent(),'4 Einzelpositionen');
+  assert.equal(await importedRows.evaluate(el=>el.open),true);
+  await costSummary.click();
+  assert.equal(await costOverview.evaluate(el=>el.open),false);
   assert.equal(await wizard.locator('[data-panel="0"] > .imported-actual-overview').evaluate(el=>el.nextElementSibling?.matches('.import-log-section')),true);
   assert.equal(await wizard.locator(':is([data-panel="1"],[data-panel="2"]) .imported-actual-overview').count(),0);
   for(const viewport of [{width:390,height:844},{width:844,height:390},{width:820,height:1180},{width:1440,height:900}]){

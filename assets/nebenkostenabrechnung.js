@@ -2968,13 +2968,13 @@ Mit freundlichen Grüßen
       allocatable:incomplete?null:groups.allocatable,owner:incomplete?null:groups.owner,
       pending:groups.pending,unassigned,incomplete};
     }
-    function appendActualCostOverview(container,audit){
+    function appendActualCostOverview(container,audit,collapsible=false){
      if(!audit?.costRows?.some(row=>row.block!=='einnahmen'))return;
-     const panel=makeImportEl('section',undefined,'economic-plan-preview imported-actual-overview');
+     const panel=makeImportEl(collapsible?'details':'section',undefined,'economic-plan-preview imported-actual-overview');
      panel.lang='de';
      const overview=makeImportEl('dl',undefined,'economic-plan-monthly');
      const values=importedActualCostTotals(audit.costRows);
-     panel.append(makeImportEl('h3','Kostenübersicht – Abrechnungswerte'),
+     panel.append(makeImportEl(collapsible?'summary':'h3',collapsible?'Importergebnis':'Kostenübersicht – Abrechnungswerte'),
       makeImportEl('p','Erkannte Kostenanteile der Wohnung im Abrechnungszeitraum. Die Zuordnungen sind Vorschläge. Bitte prüfe sie anhand von Mietvertrag und Leistungsumfang.'),
       overview);
      renderImportedCostTotals(overview,{total:'Gesamtkosten der Wohnung',allocatable:'Grundsätzlich umlagefähig',owner:'Nicht umlagefähig'},values,importedPeriodMonths(audit.periodFrom,audit.periodTo),true);
@@ -2986,7 +2986,7 @@ Mit freundlichen Grüßen
      if(values.unassigned)status.append(' Nicht zugeordnete Kosten: '+germanMoney(values.pending/100)+'.');
      panel.append(status);
      const details=makeImportEl('details');
-     details.append(makeImportEl('summary',audit.costRows.length+' Einzelpositionen · '+(audit.reviewRequired?'Noch zu prüfen':'Importierte Zuordnung')));
+     details.append(makeImportEl('summary',audit.costRows.length+' Einzelpositionen'+(collapsible?'':audit.reviewRequired?' · Noch zu prüfen':' · Importierte Zuordnung')));
      for(const row of audit.costRows){
       const category=row.allocationStatus||standardSections.find(section=>section.id===row.block)?.title||'Zuordnung offen';
       const amount=ocrCents(row.share);
@@ -3003,13 +3003,13 @@ Mit freundlichen Grüßen
      for(const panel of root.querySelectorAll('.imported-actual-overview[data-live-costs]')){
       renderImportedCostTotals(panel.querySelector('dl'),{total:'Gesamtkosten der Wohnung',allocatable:'Grundsätzlich umlagefähig',owner:'Nicht umlagefähig'},values,months,true);
       const status=panel.querySelector('[role=status]');if(status)status.textContent='Aktuelle Kostenpositionen · ursprüngliche Belegprüfung siehe Importprotokoll.'+(values.incomplete?' Wohnungsbeträge fehlen oder sind ungültig.':'')+(values.unassigned?' Zuordnung offen / bedingt: '+germanMoney(values.pending/100)+'.':'');
-      const details=panel.querySelector('details');if(details){const summary=makeImportEl('summary',rows.length+' Einzelpositionen · Aktueller Stand');details.replaceChildren(summary);for(const row of rows)details.append(makeImportEl('p',row.name+' · '+(ocrCents(row.share)===null?'Betrag offen':germanMoney(ocrCents(row.share)/100))+' · '+(standardSections.find(section=>section.id===row.block)?.title||'Zuordnung offen')));}
+      const details=panel.querySelector('details');if(details){const summary=makeImportEl('summary',rows.length+' Einzelpositionen');details.replaceChildren(summary);for(const row of rows)details.append(makeImportEl('p',row.name+' · '+(ocrCents(row.share)===null?'Betrag offen':germanMoney(ocrCents(row.share)/100))+' · '+(standardSections.find(section=>section.id===row.block)?.title||'Zuordnung offen')));}
      }
     }
     function showActualCostOverview(audit){
      const importPanel=wizardPanels[0];
      importPanel.querySelector(':scope > .imported-actual-overview')?.remove();
-     appendActualCostOverview(importPanel,audit?.costRows?{...audit,periodFrom:byId('wizardFrom').value||audit.periodFrom,periodTo:byId('wizardTo').value||audit.periodTo}:audit);
+     appendActualCostOverview(importPanel,audit?.costRows?{...audit,periodFrom:byId('wizardFrom').value||audit.periodFrom,periodTo:byId('wizardTo').value||audit.periodTo}:audit,true);
      const overview=importPanel.querySelector(':scope > .imported-actual-overview');
      if(overview){overview.dataset.liveCosts='true';logSection.before(overview);}
     }
@@ -14738,7 +14738,8 @@ ${form.elements.fromName.value}`;
       #abrechnung #unitReviewTable .archive-check{padding:0;margin:0;min-height:19px;line-height:1.2}
       #abrechnung .archive-check{display:block;color:#b42318;font-weight:600;margin-top:4px}
       .import-log-section{margin-block:20px}
-      .import-log-section > summary{display:list-item;cursor:pointer;font-weight:700}
+      :is(.import-log-section,details.imported-actual-overview) > summary{display:list-item;cursor:pointer;font-weight:700}
+      details.imported-actual-overview[open] > summary{margin-block-end:12px}
       .import-log-section [hidden]{display:none!important}.import-log-detail{padding:8px 0 12px}.import-log-detail p{overflow-wrap:anywhere}.import-log-entry .contact-delete{margin-inline-start:auto}
       .import-object-heading{display:grid;gap:4px}.import-object-heading h4,.import-object-heading p{margin:0}.import-assignment-dialog .import-object-heading h4{font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.4}
       .import-assignment-group label.field{font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.4}.import-assignment-group label.field :is(input,select){font-weight:400}
