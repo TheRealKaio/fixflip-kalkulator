@@ -1330,7 +1330,7 @@ assert.deepEqual(await checkbox.evaluate(el=>{
  const css=getComputedStyle(el);
  return [css.width,css.height,css.backgroundColor,css.borderTopColor];
 }),['22.5px','22.5px','rgb(255, 255, 255)','rgb(107, 117, 135)']);
-const settingsIds = ['einstellungen', 'schluessel', 'heizen-warmwasser', 'vorlagen', 'logo', 'datenexport', 'mailkonfiguration'];
+const settingsIds = ['einstellungen', 'schluessel', 'heizen-warmwasser', 'vorlagen', 'statistik-einstellungen', 'logo', 'datenexport', 'mailkonfiguration'];
 for (const [width, height] of [[1440,900], [768,900], [690,390], [320,740], [390,900]]) {
  const mobilePortrait = width <= 700 && height >= width;
  await page.setViewportSize({width,height});
