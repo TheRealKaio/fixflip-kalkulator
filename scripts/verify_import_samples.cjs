@@ -19,13 +19,37 @@ async function verifyImportSamples(page, width) {
  assert.match(await tiles.nth(mobile?0:1).innerText(),/Foto oder Bilddateien/);
  assert.equal(await page.locator('.import-log-section').evaluate(el=>el.nextElementSibling?.matches('.billing-wizard-actions')),true,'Weiter folgt auf die Importprotokolle');
  const cols=await page.locator('.nic-example-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
- assert.equal(cols,mobile?2:4);
+ assert.equal(cols,mobile||width<=1020?2:4);
+ const layout=await page.locator('.nic-example-grid').evaluate(grid=>{
+  const bounds=node=>node.getBoundingClientRect();
+  const status=grid.getRootNode().querySelector('.billing-intake-status');
+  const cards=[...grid.querySelectorAll('.nic-example-tile')].filter(el=>el.getClientRects().length);
+  return {left:bounds(grid).left,right:bounds(grid).right,statusLeft:bounds(status).left,statusRight:bounds(status).right,
+   cards:cards.map(card=>({top:bounds(card).top,height:bounds(card).height,
+    rows:[...card.children].filter(el=>el.getClientRects().length).map(el=>bounds(el).top),
+    imageHeight:card.querySelector('img').getBoundingClientRect().height,
+    pictureBackground:getComputedStyle(card.querySelector('.nic-example-picture')).backgroundColor}))};
+ });
+ assert(Math.abs(layout.left-layout.statusLeft)<1&&Math.abs(layout.right-layout.statusRight)<1,JSON.stringify(layout));
+ for(let i=0;i<layout.cards.length;i+=cols){
+  const row=layout.cards.slice(i,i+cols);
+  for(const card of row){
+   assert(Math.abs(card.height-row[0].height)<1,JSON.stringify(layout.cards));
+   if(!mobile){
+    assert(card.rows.every((top,j)=>Math.abs(top-row[0].rows[j])<1),JSON.stringify(layout.cards));
+    assert(card.imageHeight>0&&Math.abs(card.imageHeight-row[0].imageHeight)<1);
+    assert.equal(card.pictureBackground,'rgba(0, 0, 0, 0)');
+   }
+  }
+ }
+ assert.equal(await page.locator('.billing-template-bar:visible').count(),mobile?0:1);
  const links=page.locator('.billing-template-download:visible');
  assert.equal(await links.count(),2);
  for(const [index,file] of templates.entries()){
   const link=links.nth(index);
   const owningCard=link.locator('..');
-  assert.match(await owningCard.locator('.nic-example-label').innerText(),index===0?/Einzelabrechnung/:/Objektdaten/);
+  if(mobile)assert.match(await owningCard.locator('.nic-example-label').innerText(),index===0?/Einzelabrechnung/:/Objektdaten/);
+  else assert.match(await link.innerText(),index===0?/WEG-Einzelabrechnung/:/Kontakte und Objektdaten/);
   assert.equal(await link.getAttribute('download'),file);
   const bytes=await link.evaluate(async el=>{
    const response=await fetch(el.href);if(!response.ok)throw Error('Missing workbook '+el.href);

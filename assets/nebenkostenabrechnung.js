@@ -9546,8 +9546,8 @@ ${form.elements.fromName.value}`;
     idleStatus.append(makeImportEl('strong','Bereit zum Import'),makeImportEl('span','Noch keine Datei gewählt.'));
     const uploadActions=intakePanel.querySelector('.actions');
     statusBox.append(importStatus,idleStatus);
-    intakeControls.append(statusBox,uploadActions);
-    intakeLayout.append(intakeControls);
+    intakeControls.append(uploadActions);
+    intakeLayout.append(statusBox,intakeControls);
     intakePanel.querySelector('.wizard-intro').after(intakeLayout,intakeHelp);
     byId('startManual').textContent='Manuell erfassen';
     importStatus.setAttribute('role','status');
@@ -9589,6 +9589,11 @@ ${form.elements.fromName.value}`;
     const exampleGrid=makeImportEl('div',undefined,'nic-example-grid');
     examples.append(makeImportEl('h3','Welche Belege kann ich importieren?'),exampleGrid);
     intakeLayout.before(examples);
+    const templateBar=makeImportEl('div',undefined,'billing-template-bar');
+    templateBar.append(makeImportEl('strong','Excel-Importvorlagen'),
+     templateDownload('billing','WEG-Einzelabrechnung (.xlsx)'),
+     templateDownload('master','Kontakte und Objektdaten (.xlsx)'));
+    examples.append(templateBar);
     const sampleDialog=document.createElement('dialog');sampleDialog.className='nic-example-dialog';sampleDialog.lang='de';sampleDialog.setAttribute('aria-labelledby','nic-example-title');
     const sampleHead=makeImportEl('div',undefined,'nic-dialog-head');
     const sampleTitle=makeImportEl('h3');sampleTitle.id='nic-example-title';sampleTitle.tabIndex=-1;sampleTitle.setAttribute('autofocus','');
@@ -9652,11 +9657,13 @@ ${form.elements.fromName.value}`;
     sampleSpecs.forEach(spec=>{
      const card=makeImportEl('div',undefined,'nic-example-card'+(spec.largeOnly?' nic-example-wide':''));
      const tile=action('',()=>openSample(spec,tile));tile.className='nic-example-tile';tile.lang='de';
-     const img=document.createElement('img');img.src=sampleImageUrl(spec.file);img.alt='';img.loading='lazy';img.className='nic-example-wide';
+     const img=document.createElement('img');img.src=sampleImageUrl(spec.file);img.alt='';img.loading='lazy';
+     const picture=makeImportEl('span',undefined,'nic-example-picture nic-example-wide');
+     picture.append(img);
      tile.append(makeImportEl('span',spec.format,'nic-example-badge'),
       mobileCopyNode('strong',spec.label,'nic-example-label',spec.mobileLabel),
       mobileCopyNode('p',spec.description,'nic-example-copy',spec.mobileCopy),
-      img,makeImportEl('small','Muster ansehen'));
+      picture,makeImportEl('small','Muster ansehen'));
      card.append(tile);
      if(spec.template)card.append(templateDownload(spec.template));
      exampleGrid.append(card);
@@ -14853,7 +14860,16 @@ ${form.elements.fromName.value}`;
       .nic-example-tile p{margin:0;font-size:var(--nic-subtext-font-size,14px);line-height:1.4}
       .nic-example-tile small{margin-block-start:auto;color:var(--nic-green);font-weight:650}
       .nic-example-tile .nic-example-badge{display:block;color:var(--nic-green);font-size:var(--nic-subtext-font-size,14px);font-weight:650}
-      .nic-example-tile img{width:100%;height:104px;object-fit:contain;display:block}
+      .nic-example-picture{display:grid;place-items:center;min-width:0;height:124px}
+      .nic-example-picture img{display:block;width:auto;height:108px;max-width:100%;object-fit:contain;box-shadow:0 0 0 1px var(--nic-border)}
+      .billing-template-bar{display:none;margin-block-start:12px;padding:8px 12px;border:1px solid var(--nic-border);border-radius:10px;background:#f6f8f7}
+      .billing-template-bar .billing-template-download{text-align:start;text-underline-offset:3px}
+      .billing-template-bar .billing-template-download::before{content:'↓';display:inline-block;margin-inline-end:6px;text-decoration:none}
+      @supports(grid-template-rows:subgrid){
+       .nic-example-card{grid-row:span 2;grid-template-rows:subgrid}
+       .nic-example-tile{grid-row:1}
+       .nic-example-card > .billing-template-download{grid-row:2}
+      }
       .nic-example-tile:hover,.nic-example-tile:focus-visible{border-color:var(--nic-green);outline-offset:3px}
       .nic-example-mobile{display:none}
       .billing-template-download{padding:7px 4px;color:var(--nic-green);text-align:center;hyphens:auto;overflow-wrap:anywhere;font-size:var(--nic-subtext-font-size,14px)}
@@ -14872,8 +14888,8 @@ ${form.elements.fromName.value}`;
       .nic-example-switch button[aria-pressed="true"]{background:var(--nic-settlement-surface)}
       .billing-intake-layout{display:grid;gap:12px}
       .billing-intake-layout > *{min-width:0}
-      .billing-intake-status{margin:0 0 8px;padding:10px 12px;border:1px solid var(--nic-border);border-radius:10px;background:#f6f8f8;color:#435760;line-height:1.4;overflow-wrap:anywhere}
-      .billing-intake-controls:has(#wegUploadButton[disabled]) .billing-intake-status,.billing-intake-status:has([data-tone="pending"]){background:#fffae9;border-color:#edda98;color:#544311}
+      .billing-intake-status{grid-column:1/-1;margin:0;padding:10px 12px;border:1px solid #b8dbcb;border-radius:10px;background:#ecf7f0;color:#194e3f;line-height:1.4;overflow-wrap:anywhere}
+      .billing-intake-layout:has(#wegUploadButton[disabled]) .billing-intake-status,.billing-intake-status:has([data-tone="pending"]){background:#fffae9;border-color:#edda98;color:#544311}
       .billing-intake-status:has([data-tone="error"]){background:#fff0ef;border-color:#dda6a1;color:#821e20}
       .billing-intake-status:has([data-tone="done"]){background:#ecf7f0;border-color:#b8dbcb;color:#194e3f}
       .billing-intake-status #uploadSelection{margin:0;height:2.8em;box-sizing:content-box;overflow:auto;line-height:1.4;scrollbar-width:thin}
@@ -14898,9 +14914,17 @@ ${form.elements.fromName.value}`;
        .billing-intake-layout > .table-import-panel{margin:0}
       }
       @media(min-width:768px) and (min-height:541px),(min-width:1024px){
-       .billing-intake-controls{max-width:570px}
-       #abrechnung .billing-intake-controls .actions{justify-items:start}
+       .nic-example-card > .billing-template-download{display:none}
+       .billing-template-bar{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px}
+       @supports(grid-template-rows:subgrid){
+        .nic-example-card{grid-row:span 5}
+        .nic-example-card .nic-example-tile{grid-row:span 5;display:grid;grid-template-rows:subgrid;align-items:start}
+       }
+       #abrechnung .billing-intake-controls .actions{display:flex;flex-wrap:wrap;justify-content:flex-start}
        #abrechnung .billing-intake-controls .actions > button{width:auto}
+      }
+      @media(min-width:768px) and (max-width:1020px) and (min-height:541px){
+       .nic-example-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
       }
       #tenantDetails{margin-block-start:16px}
       #tenantDetails .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
