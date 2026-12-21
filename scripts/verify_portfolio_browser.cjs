@@ -6,13 +6,13 @@ const {chromium,devices}=require('playwright');
 const source=['assets/immo-profitability.js','assets/nebenkostenabrechnung.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n');
 const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><main id="nicContentView"></main><script src="/workspace.js"></script></html>';
 
-async function fixture(browser,options={},settings=null,limited=false){
+async function fixture(browser,options={},settings=null,limited=false,withPicker=false){
  const page=await browser.newPage(options);
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
  page.setDefaultTimeout(4500);
  await page.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')
-  ?{contentType:'text/javascript; charset=utf-8',body:source}:{contentType:'text/html; charset=utf-8',body:html}));
+  ?{contentType:'text/javascript; charset=utf-8',body:withPicker?fs.readFileSync('assets/one-tap-select.js','utf8')+'\n'+source:source}:{contentType:'text/html; charset=utf-8',body:html}));
  await page.addInitScript(({settings,limited})=>{
   if(settings)window.NICSettings={current:{access:{settlement:settings}}};
   const fallbackStart=new Date().getFullYear()+'-01-01';
@@ -61,7 +61,7 @@ async function fixture(browser,options={},settings=null,limited=false){
   await tab.click();
   await stats.waitFor({state:'visible'});
   assert.equal(await page.locator('.tabs > .tab:visible').count(),5);
-  const captions=stats.locator('.portfolio-filters label > span');
+  const captions=stats.locator('.portfolio-filters .field > :is(span,label)');
   assert.deepEqual(await captions.allTextContents(),['Objekt','Abrechnungsjahr','Darstellung','Ansicht']);
   assert.deepEqual(await captions.evaluateAll(labels=>labels.map(label=>getComputedStyle(label).fontWeight)),['700','700','700','700']);
   assert.equal(await page.locator('#portfolioPeriod option[value="month"]').textContent(),'Monatsdurchschnitt');
@@ -254,6 +254,37 @@ async function fixture(browser,options={},settings=null,limited=false){
   assert.deepEqual(limited.errors,[]);
   await limited.page.close();
 
+  // Real touch and keyboard interactions still use the same filter value,
+  // but no tap is sent to the hidden native select on iOS.
+  for(const width of [320,390]){
+   const touch=await fixture(browser,{...devices['iPhone 13'],viewport:{width,height:844}},null,true,true);
+   const tp=touch.page, stats=tp.locator('#statistik'), year=stats.locator('#portfolioYear');
+   await tp.getByRole('button',{name:'Statistik',exact:true}).tap();
+   const trigger=stats.getByRole('button',{name:/Abrechnungsjahr/});
+   assert.equal(await year.isVisible(),false);
+   assert.match(await trigger.innerText(),/Aktueller Stand/);
+   await trigger.tap();
+   const menus=tp.locator('nic-one-tap-options');
+   const popup=menus.getByRole('listbox',{name:'Abrechnungsjahr'});
+   assert.equal(await popup.count(),1);
+   const selected=popup.getByRole('option',{name:'Aktueller Stand'});
+   assert.equal(await selected.getAttribute('aria-selected'),'true');
+   const [field,menu]=await Promise.all([trigger.boundingBox(),popup.boundingBox()]);
+   assert.ok(Math.abs(field.x-menu.x)<=1&&Math.abs(field.width-menu.width)<=1,
+    'iOS year popup must be as wide as its field');
+   const target=popup.getByRole('option',{name:/2025 - Abrechnung unvollständig/});
+   await target.tap();
+   assert.equal(await year.inputValue(),'2025');
+   assert.match(await trigger.innerText(),/2025 - Abrechnung unvollständig/);
+   assert.equal(await menus.count(),0);
+   await trigger.press('ArrowDown');
+   assert.equal(await popup.getByRole('option',{name:/2025 - Abrechnung unvollständig/}).getAttribute('aria-selected'),'true');
+   await tp.keyboard.press('Escape');
+   assert.equal(await menus.count(),0);
+   assert.deepEqual(touch.errors,[]);
+   await tp.close();
+  }
+
   const phone=await fixture(browser,{...devices['iPhone 13'],viewport:{width:390,height:844}});
   const mobile=phone.page,foot=mobile.locator('.tabs'),mobileStats=mobile.locator('#statistik'),mobileTab=mobile.getByRole('button',{name:'Statistik',exact:true});
   await mobileTab.waitFor();
@@ -263,7 +294,7 @@ async function fixture(browser,options={},settings=null,limited=false){
   await mobileTab.tap();
   await mobileStats.waitFor();
   assert.equal(await mobile.locator('#portfolioYear').inputValue(),'current');
-  assert.equal(await mobileStats.locator('.portfolio-filters label > span').first().evaluate(label=>getComputedStyle(label).fontWeight),'700');
+  assert.equal(await mobileStats.locator('.portfolio-filters .field > :is(span,label)').first().evaluate(label=>getComputedStyle(label).fontWeight),'700');
   await mobile.locator('#portfolioObject').selectOption('one');
   await mobile.locator('#portfolioGrouping').selectOption('units');
   await mobileStats.getByText('Musterweg · Wohnung 1',{exact:true}).tap();
