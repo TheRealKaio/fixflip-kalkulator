@@ -664,56 +664,19 @@ test('wealth uses principal and signed surplus, with no imputed component for un
   leases:[lease('l','2025-01-01','2025-12-31',[['2025-01-01','100','0','0']])],
   archive:[record()],year:2025};
  const report=api.build(scope);
- const recorded=api.wealthValues(report,'objects');
+ const recorded=api.portfolioWealth(report,false);
  assert.equal(recorded.principal,120000);
  assert.ok(recorded.surplus<0);
  assert.equal(recorded.total,recorded.principal+recorded.surplus);
  const missing=api.build({...scope,archive:[],year:'current',asOf:'2025-08-01'});
- const partial=api.wealthValues(missing,'units');
+ const partial=api.portfolioWealth(missing,Boolean(missing.availableBalance));
  assert.equal(partial.surplus,-120000);
  assert.equal(partial.total,0);
  assert.equal(partial.partial,true);
  const unknown=api.build({...scope,units:[unit('u','50',financing(null,10000))]});
- assert.equal(api.wealthValues(unknown,'units').total,null);
+ assert.equal(api.portfolioWealth(unknown,false).total,null);
  const unfinanced=api.build({...scope,units:[unit('u','50',{status:'unfinanced'})]});
- assert.equal(api.wealthValues(unfinanced,'units').principal,0);
-});
-
-test('estimated wealth is separate and compounds signed annual changes from the documented value',()=>{
- const api=require('../assets/immo-profitability.js');
- const objects=[{...property(),wealthBasis:{valueCents:10000000,date:'2024-01-01',acquiredOn:'2024-01-01'}}];
- const units=[unit('u','50',financing(0,0,120000))];
- const official={property:{2024:{rate:10},2025:{rate:-10}},rent:{2025:{rate:3}}};
- const report=api.build({objects,units,year:2025});
- const estimate=api.estimatedWealth(report,'objects',objects,units,{},official);
- assert.equal(estimate.property,-1100000);
- assert.equal(estimate.tax,null);
- assert.equal(estimate.total,-1100000);
- assert.equal(api.statisticRate({},official,2025,'rent').rate,3);
- assert.deepEqual(api.statisticRate({},official,2026,'property'),{source:'model',rate:2});
- const own={years:{2025:{tax:{source:'off'},property:{source:'own',rate:0}}}};
- assert.equal(api.estimatedWealth(report,'units',objects,units,own,official).total,0);
- const missing=api.estimatedWealth(api.build({objects:[property()],units:[unit()],year:2025}),
-  'units',[property()],[unit()],{},official);
- assert.equal(missing.total,null);
- assert.equal(missing.missing.length,2);
-});
-
-test('wealth keeps mixed periods traceable and counts building financing and value once',()=>{
- const api=require('../assets/immo-profitability.js');
- const objects=[{...property({area:'100',count:'2',own:financing(40000,10000,120000)}),
-  wealthBasis:{valueCents:10000000,date:'2025-01-01',acquiredOn:'2025-01-01'}}];
- const units=[unit('u'),unit('v')];
- const make=(from,to,id)=>record(id,costRows(),{periodStart:from,periodEnd:to});
- const same=api.build({objects,units,year:2025,archive:[record('u'),record('v')]});
- assert.equal(api.wealthValues(same,'units').principal,360000);
- assert.equal(api.wealthValues(same,'objects').principal,360000);
- assert.equal(api.estimatedWealth(same,'objects',objects,units,{},{}).property,200000);
- assert.equal(api.estimatedWealth(same,'units',objects,units,{},{}).property,200000);
- const mixed=api.build({objects,units,year:2025,archive:[make('2024-07-01','2025-06-30','u'),record('v')]});
- const estimate=api.estimatedWealth(mixed,'objects',objects,units,{},{});
- assert.ok(estimate.property>149000&&estimate.property<150000);
- assert.equal(mixed.totals.mixedPeriods,true);
+ assert.equal(api.portfolioWealth(unfinanced,false).principal,0);
 });
 
 test('wealth follows the summary across period, object and partial balance filters',()=>{
@@ -730,24 +693,6 @@ test('wealth follows the summary across period, object and partial balance filte
   if(Number.isFinite(result.total))assert.equal(result.total,result.surplus+report.totals.principal);
  }
 });
-test('signed tax effect adjusts for reserves, counts depreciation once and respects annual rates',()=>{
- const api=require('../assets/immo-profitability.js');
- const objects=[property()],units=[unit('u','50',financing(20000,10000,400000))];
- const report=api.build({objects,units,year:2025,archive:[record()],
-  leases:[lease('l','2025-01-01','2025-12-31',[['2025-01-01','1000','0','0']])]});
- const row=report.units[0];
- const tax=entry=>api.estimatedWealth(report,'objects',objects,units,{years:{2025:{tax:entry}}},{}).tax;
- const base=row.beforePrincipalAndDepreciation+row.reserves-row.depreciation;
- assert.ok(base>0);
- assert.equal(tax(),-Math.round(base*0.42));
- assert.equal(tax({source:'own',rate:25}),-Math.round(base*0.25));
- assert.equal(tax({source:'off'}),0);
- row.depreciation+=base+10000;
- assert.equal(tax(),4200);
- row.depreciation=null;
- assert.equal(tax(),null);
-});
-
 test('shared multi-year scope sums known values, deduplicates units and never backfills current financing',()=>{
  const api=require('../assets/immo-profitability.js');
  const objects=[property()];

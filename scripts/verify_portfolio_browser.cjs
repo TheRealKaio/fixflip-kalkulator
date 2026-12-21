@@ -13,9 +13,6 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
  page.on('pageerror',error=>errors.push(error.message));
  page.setDefaultTimeout(4500);
  await page.route('http://localhost/**',route=>{
-  if(route.request().url().includes('r=settlement-annual-indices'))return route.fulfill({json:{
-   updatedAt:'2026-03-19T12:15:00Z',status:'stale',property:{2025:{rate:-2}},rent:{2025:{rate:2.5}}
-  }});
   return route.fulfill(route.request().url().endsWith('.js')
   ?{contentType:'text/javascript; charset=utf-8',body:withPicker?fs.readFileSync('assets/one-tap-select.js','utf8')+'\n'+source:source}:{contentType:'text/html; charset=utf-8',body:html});
  });
@@ -67,7 +64,6 @@ async function assertWealthLayout(wealth){
   const previous=element.previousElementSibling.getBoundingClientRect();
   const header=element.querySelector('.portfolio-wealth-heading');
   const box=element.querySelector('.portfolio-wealth-panels');
-  const button=element.querySelector('.portfolio-wealth-toggle').getBoundingClientRect();
   const headRect=header.getBoundingClientRect();
   const boxRect=box.getBoundingClientRect();
   const close=(a,b)=>Math.abs(a-b)<1;
@@ -75,16 +71,9 @@ async function assertWealthLayout(wealth){
    separated:close(tile.top-previous.bottom,24),
    singleFrame:border>0&&getComputedStyle(box).borderLeftWidth==='0px',
    continuous:close(headRect.left,boxRect.left)&&close(headRect.right,boxRect.right)&&close(headRect.bottom,boxRect.top),
-   whiteHeader:getComputedStyle(header).backgroundColor==='rgb(255, 255, 255)'&&getComputedStyle(header).borderBottomWidth==='0px',
-   buttonCentered:close((button.left+button.right)/2,(tile.left+tile.right)/2)};
+   whiteHeader:getComputedStyle(header).backgroundColor==='rgb(255, 255, 255)'&&getComputedStyle(header).borderBottomWidth==='0px'};
  });
- assert.deepEqual(layout,{gridAligned:true,separated:true,singleFrame:true,continuous:true,whiteHeader:true,buttonCentered:true});
-}
-
-async function assertWealthToggleName(scope,name){
- const toggle=scope.getByRole('button',{name,exact:true});
- assert.equal(await toggle.isVisible(),true);
- assert.equal(await toggle.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+ assert.deepEqual(layout,{gridAligned:true,separated:true,singleFrame:true,continuous:true,whiteHeader:true});
 }
 
 async function assertPortfolioDropdowns(browser){
@@ -222,47 +211,21 @@ async function assertPortfolioDropdowns(browser){
   }
   const wealth=stats.locator('.portfolio-wealth');
   await assertWealthLayout(wealth);
-  const growth=wealth.locator('.portfolio-wealth-toggle');
   const sameBalance=async()=>assert.equal(await wealth.locator('[data-key="wealthSurplus"] dd').innerText(),
    await metrics.locator('.metric').nth(4).locator('b').innerText());
   await sameBalance();
   assert.equal(await wealth.locator('select,input').count(),0);
-  await assertWealthToggleName(wealth,'Erweiterte Vermögensentwicklung');
-  assert.equal(await growth.getAttribute('aria-expanded'),'false');
-  assert.equal(await wealth.locator('#portfolioWealthEstimate').isVisible(),false);
+  assert.equal(await wealth.getByRole('button',{name:/Schätzung|Erweiterte Vermögensentwicklung/}).count(),0);
   const oldTiles=await metrics.locator('.metric').evaluateAll(nodes=>nodes.map(node=>({
    x:node.offsetLeft,y:node.offsetTop,w:node.offsetWidth
   })));
   assert.equal(new Set(oldTiles.slice(0,3).map(tile=>tile.y)).size,1);
   assert.equal(new Set(oldTiles.slice(3).map(tile=>tile.y)).size,1);
   assert.ok(oldTiles[3].y>oldTiles[0].y);
-  const stable=await growth.elementHandle();
-  await growth.evaluate(button=>button.scrollIntoView({block:'center'}));
-  const before=await growth.boundingBox();
-  await growth.click();
-  await wealth.locator('#portfolioWealthEstimate').waitFor();
-  assert.equal(await stable.evaluate(button=>button.isConnected&&button.getRootNode().activeElement===button),true);
-  assert.ok(Math.abs((await growth.boundingBox()).y-before.y)<2,'opening keeps the toggle at its viewport position');
-  assert.equal(await growth.getAttribute('aria-expanded'),'true');
-  await wealth.getByRole('button',{name:'Information: Immobilienwertentwicklung',exact:true}).click();
+  await wealth.getByRole('button',{name:'Information: Darlehenstilgung',exact:true}).click();
   const wealthHelp=page.locator('dialog.portfolio-info-dialog');
   assert.match(await wealthHelp.innerText(),/Zeitraum:.*2025/s);
   await wealthHelp.getByRole('button',{name:'Schließen',exact:true}).click();
-  const panels=wealth.locator('.portfolio-wealth-panels > section');
-  assert.equal(await panels.evaluateAll(([a,b])=>Math.abs(a.clientWidth-b.clientWidth)<=1&&b.getBoundingClientRect().top>=a.getBoundingClientRect().bottom),true);
-  await assertWealthToggleName(wealth,'Erweiterte Vermögensentwicklung');
-  assert.equal(await wealth.locator('[data-key="estimateTax"]').evaluate(el=>getComputedStyle(el).borderBottomWidth),'0px');
-  await sameBalance();
-  await growth.evaluate(button=>button.scrollIntoView({block:'center'}));
-  const beforeClosing=await growth.boundingBox();
-  const scrollBefore=await page.evaluate(()=>scrollY);
-  await growth.click();
-  assert.equal(await stable.evaluate(button=>button.isConnected&&button.getRootNode().activeElement===button),true);
-  const clamp=await page.evaluate(()=>Math.max(0,document.scrollingElement.scrollHeight-innerHeight));
-  const clampedBy=Math.max(0,scrollBefore-clamp);
-  assert.ok(Math.abs((await growth.boundingBox()).y-beforeClosing.y-clampedBy)<2,'closing only scrolls if the document becomes shorter');
-  assert.ok((await growth.boundingBox()).y<900,'the button stays in view');
-  await growth.click();
   const filters=page.locator('#portfolioYear');
   const range=stats.getByRole('group',{name:'Zeitraum wählen'});
   assert.equal(await range.isVisible(),false);
@@ -287,26 +250,10 @@ async function assertPortfolioDropdowns(browser){
   await page.getByRole('button',{name:'Einstellungen öffnen',exact:true}).click();
   const menu=page.locator('.settings-menu');
   await menu.locator('summary').click();
-  await menu.getByRole('button',{name:'5. Statistik',exact:true}).click();
-  const preferences=page.locator('#statistik-einstellungen');
-  await preferences.getByLabel('Bezugsjahr',{exact:true}).selectOption('2025');
-  const propertySettings=preferences.locator('fieldset').filter({has:page.getByText('Immobilienwertentwicklung',{exact:true})});
-  await propertySettings.getByText('-2 % (Destatis)',{exact:true}).waitFor();
-  const own=propertySettings.getByLabel('Eigene Annahme (%)',{exact:true});
-  assert.equal(await own.isEnabled(),false);
-  await propertySettings.getByLabel('Verwendete Berechnungsgrundlage',{exact:true}).selectOption('own');
-  await own.fill('-3.25');
-  await preferences.getByRole('button',{name:'Statistikeinstellungen speichern',exact:true}).click();
-  await propertySettings.getByText(/Aktuell gespeichert.*-3,25 %/).waitFor();
-  if(process.env.NIC_SCREENSHOT_DIR){
-   await page.locator('.settings-body').evaluate(body=>{body.scrollTop=0;});
-   await page.locator('.settings-dialog').screenshot({path:path.join(process.env.NIC_SCREENSHOT_DIR,'Statistikeinstellungen-Desktop.png')});
-  }
+  assert.deepEqual(await menu.locator('[data-section-option]').evaluateAll(nodes=>nodes.map(node=>node.textContent.trim())),['1. Verteilerschlüssel','2. Verteilerschlüssel-Zuordnung','3. Heizen und Warmwasser','4. Vorlagen','5. Logo','6. Datenexport','7. E-Mail-Konfiguration']);
+  await menu.getByRole('button',{name:'5. Logo',exact:true}).click();
+  await page.getByRole('heading',{name:'5. Logo',exact:true}).waitFor();
   await page.getByRole('button',{name:'Einstellungen schließen',exact:true}).click();
-  await page.reload();
-  await tab.click();
-  assert.equal(await growth.getAttribute('aria-expanded'),'true');
-  await growth.click();
   await page.locator('#portfolioYear').selectOption('latest');
   await sameBalance();
   await page.locator('#portfolioObject').selectOption('one');
@@ -588,34 +535,17 @@ async function assertPortfolioDropdowns(browser){
    await statsButton.click();
    await view.locator('#portfolioYear').selectOption('2025');
    await assertWealthLayout(view.locator('.portfolio-wealth'));
-   const compact=width<=700||height<=500;
-   const wording=expanded=>compact?(expanded?'Schätzung ausblenden':'Schätzung einblenden'):'Erweiterte Vermögensentwicklung';
-   const toggle=view.locator('.portfolio-wealth-toggle');
-   const arrow=toggle.locator('svg');
-   await assertWealthToggleName(view,wording(false));
-   assert.equal(await toggle.getAttribute('aria-expanded'),'false');
-   assert.equal(await arrow.evaluate(el=>getComputedStyle(el).transform),'none');
-   await toggle.click();
-   await assertWealthToggleName(view,wording(true));
-   assert.equal(await toggle.getAttribute('aria-expanded'),'true');
-   assert.equal(await arrow.evaluate(el=>getComputedStyle(el).transform),'matrix(-1, 0, 0, -1, 0, 0)');
-   await view.locator('#portfolioWealthEstimate').waitFor({state:'visible'});
-   await assertWealthLayout(view.locator('.portfolio-wealth'));
-   const geometry=await view.locator('.portfolio-wealth-panels').evaluate(element=>{
-    const [left,right]=[...element.children].map(node=>node.getBoundingClientRect());
-    return {stacked:right.top>left.top,overflow:element.scrollWidth>element.clientWidth+1};
-   });
-   assert.equal(geometry.overflow,false);
-   assert.equal(geometry.stacked,true);
+   assert.equal(await view.getByRole('button',{name:/Schätzung|Erweiterte Vermögensentwicklung/}).count(),0);
+   assert.equal(await view.locator('.portfolio-wealth-panels').evaluate(element=>element.scrollWidth<=element.clientWidth+1),true);
    if(width===390&&process.env.NIC_SCREENSHOT_DIR)
     await view.screenshot({path:path.join(process.env.NIC_SCREENSHOT_DIR,'Vermoegensaufbau-Mobil.png')});
    if(width===390){
     await responsive.page.getByRole('button',{name:'Einstellungen öffnen',exact:true}).click();
     await responsive.page.locator('.settings-menu summary').click();
-    await responsive.page.getByRole('button',{name:'5. Statistik',exact:true}).click();
-    await responsive.page.getByRole('heading',{name:'5. Statistik',exact:true}).waitFor();
+    await responsive.page.getByRole('button',{name:'5. Logo',exact:true}).click();
+    await responsive.page.getByRole('heading',{name:'5. Logo',exact:true}).waitFor();
     if(process.env.NIC_SCREENSHOT_DIR)
-     await responsive.page.locator('.settings-dialog').screenshot({path:path.join(process.env.NIC_SCREENSHOT_DIR,'Statistikeinstellungen-Mobil.png')});
+     await responsive.page.locator('.settings-dialog').screenshot({path:path.join(process.env.NIC_SCREENSHOT_DIR,'Einstellungen-Mobil.png')});
    }
    assert.deepEqual(responsive.errors,[]);await responsive.page.close();
   }

@@ -29,5 +29,4 @@ return [
     // Never use the active production database here. Leave unset until provisioned.
     // 'backup_restore_db' => ['host'=>'', 'name'=>'', 'user'=>'', 'password'=>''],
     // Optional GENESIS download token. Set only in the private configuration.
-    'genesis_api_token' => '',
 ];
