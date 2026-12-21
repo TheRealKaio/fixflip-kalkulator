@@ -641,18 +641,13 @@
   return totals.afterFinancing===null
    ?{availableBalance:balance(totals),monthly:{availableBalance:balance(totals.monthly)}}:null;
  }
- function buildRange(input,{from,to,since=false}){
+ function buildRange(input,{from,to}){
   const asOf=input.asOf??localDate(),current=Number(asOf.slice(0,4));
-  const objects=(input.objects||[]).filter(object=>!input.objectId||byId(object.id,input.objectId));
-  const units=(input.units||[]).filter(unit=>objects.some(object=>byId(object.id,unit.objectId)));
-  const acquired=units.map(unit=>unit.wealthBasis?.acquiredOn||objects.find(object=>byId(object.id,unit.objectId))?.wealthBasis?.acquiredOn);
-  const known=acquired.filter(date=>finite(day(date))&&date<=asOf).sort();
-  if(since){from=Number(known[0]?.slice(0,4));to=current;}
   const valid=Number.isInteger(from)&&Number.isInteger(to)&&from>=1000&&to<=current&&from<=to;
-  const months=valid?(since?periodMonths([{from:day(known[0]),to:day(asOf)}]):12*(to-from+1)):0;
+  const months=valid?12*(to-from+1):0;
   const reports=[];
   if(valid)for(let year=from;year<=to;year++){
-   reports.push(buildYear({...input,year,asOf,historical:year<current,rangeSlice:true,since}));
+   reports.push(buildYear({...input,year,asOf,historical:year<current,rangeSlice:true}));
   }
   const average=value=>finite(value)&&months>0?round(value/months):null;
   const group=key=>{
@@ -694,11 +689,11 @@
   const eligible=unitRows.map(row=>row.rentPerSqmBasis).filter(Boolean);
   totals.rentPerSqm=eligible.length?round(sum(eligible.map(row=>row.rent))/sum(eligible.map(row=>row.area))):null;
   return {objects:objectRows,units:unitRows,totals,availableBalance:availableBalance(totals),rangeReports:reports,
-   range:{from,to,since,months,missingAcquisition:since&&known.length!==units.length},currentRent:null};
+   range:{from,to,months},currentRent:null};
  }
  function build(input={}){return input.range?buildRange(input,input.range):buildYear(input);}
  function buildYear(input){
-  const {objects=[],units=[],leases=[],archive=[],draft=null,year='latest',objectId='',asOf=localDate(),historical=false,rangeSlice=false,since=false}=input;
+  const {objects=[],units=[],leases=[],archive=[],draft=null,year='latest',objectId='',asOf=localDate(),historical=false,rangeSlice=false}=input;
   const current=year==='current',latest=year==='latest',portfolioLatest=latest&&!objectId;
   const useLatest=latest||current, requireOperatingCosts=portfolioLatest||current;
   const currentYear=current&&Number.isFinite(day(asOf))?Number(asOf.slice(0,4)):new Date().getFullYear();
@@ -711,8 +706,8 @@
    const bounds=children.map(unit=>{
     const acquisition=day(unit.wealthBasis?.acquiredOn||entity.wealthBasis?.acquiredOn);
     return historical||rangeSlice?{
-     from:finite(acquisition)?Math.max(acquisition,from):(!rangeSlice||since?Infinity:from),
-     to:!rangeSlice||since?Math.min(day(asOf),to):to
+     from:finite(acquisition)?Math.max(acquisition,from):from,
+     to
     }:{from,to};
    });
    const unitCosts=children.map((unit,i)=>bounds[i].from<=bounds[i].to||useLatest
@@ -989,39 +984,5 @@
   }
   return {property:sum(property),tax:sum(tax),total:sum([...property,...tax]),monthly:sum(monthly),monthlyProperty:sum(monthlyProperty),monthlyTax:sum(monthlyTax),details:[...details],missing:[...missing]};
  }
- function wealthSinceAcquisition(input,group,settings,official,unitId='',includeEstimate=true){
-  const asOf=input.asOf??localDate();
-  const objects=input.objects.filter(object=>!input.objectId||byId(object.id,input.objectId));
-  const units=input.units.filter(unit=>(!unitId||byId(unit.id,unitId))&&objects.some(object=>byId(object.id,unit.objectId)));
-  const dates=units.map(unit=>unit.wealthBasis?.acquiredOn||objects.find(object=>byId(object.id,unit.objectId))?.wealthBasis?.acquiredOn);
-  const known=dates.filter(date=>finite(day(date))&&date<=asOf);
-  const start=known.length?known.sort()[0]:null;
-  const reports=[];
-  for(let year=Number(start?.slice(0,4));year<=Number(asOf.slice(0,4));year++)
-   {
-    const report=build({...input,year,asOf,historical:true});
-    if(unitId)report.units=report.units.filter(row=>byId(row.id,unitId));
-    reports.push(report);
-   }
-  const tracked=reports.flatMap(report=>report.units);
-  const recorded=reports.filter(report=>report.units.length).map(report=>wealthValues(report,group));
-  const cumulative={
-   ...Object.fromEntries(['total','principal','surplus'].map(key=>[key,sum(recorded.map(row=>row[key]).filter(finite))])),
-   partial:!start||dates.length!==known.length||recorded.some(row=>row.partial)
-  };
-  const fullPeriod=start?periodMonths([{from:day(start),to:day(asOf)}]):0;
-  const average=value=>finite(value)&&fullPeriod?round(value/fullPeriod):null;
-  cumulative.monthly=average(cumulative.total);
-  cumulative.monthlyPrincipal=average(cumulative.principal);
-  cumulative.monthlySurplus=average(cumulative.surplus);
-  const estimates=includeEstimate?reports.filter(report=>report.units.length).map(report=>estimatedWealth(report,group,objects,input.units,settings,official)):[];
-  const estimated=Object.fromEntries(['total','property','tax'].map(key=>[key,sum(estimates.map(row=>row[key]).filter(finite))]));
-  estimated.monthly=average(estimated.total);
-  estimated.monthlyProperty=average(estimated.property);
-  estimated.monthlyTax=average(estimated.tax);
-  estimated.details=[...new Set(estimates.flatMap(row=>row.details))];
-  estimated.missing=[...new Set(estimates.flatMap(row=>row.missing))];
-  return {recorded:cumulative,estimated,periods:uniquePeriods(tracked),start,asOf};
- }
- return Object.freeze({build,estimateLoan,billingYearStatuses,statisticRate,statisticRateText,portfolioWealth,wealthValues,estimatedWealth,wealthSinceAcquisition});
+ return Object.freeze({build,estimateLoan,billingYearStatuses,statisticRate,statisticRateText,portfolioWealth,wealthValues,estimatedWealth});
 });

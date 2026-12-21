@@ -745,7 +745,7 @@ runs:
         cp assets/one-tap-select.js _site/one-tap-select.js
         node --check _site/one-tap-select.js
         # Keep the settlement model and UI in one fingerprinted/PWA-cached asset.
-        cat assets/one-tap-select.js assets/immo-profitability.js assets/nebenkostenabrechnung.js > _site/nebenkostenabrechnung.js
+        cat assets/immo-profitability.js assets/nebenkostenabrechnung.js > _site/nebenkostenabrechnung.js
         cp -R assets/import-samples _site/import-samples
         node scripts/build_paddle_runtime.mjs
         cp assets/ImmoCheck_Objekt_und_Mieterdaten_V4.xlsx _site/
@@ -758,19 +758,21 @@ runs:
         tags = ('<script defer src="/one-tap-select.js"></script>',
                 '<script defer src="/nebenkostenabrechnung.js"></script>')
         for page in root.rglob('*.html'):
-            html = page.read_text(encoding='utf-8')
-            if 'calculator-navigation.js' not in html:
+            if '_checks' in page.parts:
                 continue
+            html = page.read_text(encoding='utf-8')
+            required = tags if 'calculator-navigation.js' in html else tags[:1]
             if '</head>' not in html:
                 raise SystemExit(f'Missing head in {page}')
-            missing = ''.join(tag for tag in tags if tag not in html)
+            missing = ''.join(tag for tag in required if tag not in html)
             if missing:
                 page.write_text(html.replace('</head>', missing + '</head>', 1), encoding='utf-8')
-        print('Settlement workflow loaded with shared calculator navigation')
+        print('Shared dropdowns loaded on every HTML page, settlement on calculator navigation routes')
         PY
         python scripts/build_pwa.py _site
         node --check _site/pwa-install.js
         python scripts/fingerprint_assets.py _site
+        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_shared_dropdowns.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_financing_percent_slider.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_own_flip_rate_width.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_flip_financing_equity.cjs

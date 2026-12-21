@@ -1113,14 +1113,15 @@ Mit freundlichen Grüßen
       <p class="muted">Mieten und Vorauszahlungen sind vertragliche Soll-Beträge, keine bestätigten Zahlungseingänge. Aus Abrechnungen zählen umlagefähige und nicht umlagefähige Kosten, einschließlich der Rücklagenzuführung. Nur hinterlegte Finanzierungen werden abgezogen. Ohne Finanzierungseintrag wird keine Kreditrate angesetzt.</p></div></div>
       <div class="form-grid portfolio-filters">
         <label class="field"><span>Objekt</span><select id="portfolioObject"></select></label>
-        <div class="field"><label id="portfolioYearLabel" for="portfolioYear">${financingDemo?"Abrechnungsjahr":"Betrachtungszeitraum"}</label><select id="portfolioYear"></select><button type="button" class="portfolio-year-trigger" hidden aria-labelledby="portfolioYearLabel portfolioYearTrigger" id="portfolioYearTrigger" aria-haspopup="listbox" aria-expanded="false"></button></div>
+        <div class="field portfolio-period-field">
+          <span id="portfolioYearLabel">${financingDemo?"Abrechnungsjahr":"Betrachtungszeitraum"}</span><select id="portfolioYear" aria-labelledby="portfolioYearLabel"></select><button type="button" class="portfolio-year-trigger" hidden aria-labelledby="portfolioYearLabel portfolioYearTrigger" id="portfolioYearTrigger" aria-haspopup="listbox" aria-expanded="false"></button>
+          <div class="portfolio-range" hidden role="group" aria-label="Zeitraum wählen">
+            <div class="portfolio-year-field"><select id="portfolioRangeFrom" aria-label="Von Jahr"></select><button type="button" class="portfolio-year-trigger" hidden id="portfolioRangeFromTrigger" aria-label="Von Jahr" data-nic-field-caption="Von Jahr" aria-haspopup="listbox" aria-expanded="false"></button></div>
+            <div class="portfolio-year-field"><select id="portfolioRangeTo" aria-label="Bis Jahr"></select><button type="button" class="portfolio-year-trigger" hidden id="portfolioRangeToTrigger" aria-label="Bis Jahr" data-nic-field-caption="Bis Jahr" aria-haspopup="listbox" aria-expanded="false"></button></div>
+          </div>
+        </div>
         <label class="field"><span>Darstellung</span><select id="portfolioPeriod"><option value="year">Gesamtzeitraum</option><option value="month">Monatsdurchschnitt</option></select></label>
         <label class="field"><span>Ansicht</span><select id="portfolioGrouping"><option value="objects">Nach Objekten</option><option value="units">Nach Einheiten</option></select></label>
-      </div>
-      <div class="form-grid portfolio-range" hidden role="group" aria-label="Zeitraum wählen">
-        <label class="field"><span>Von Jahr</span><select id="portfolioRangeFrom"></select></label>
-        <label class="field"><span>Bis Jahr</span><select id="portfolioRangeTo"></select></label>
-        <label class="portfolio-since"><input id="portfolioSince" type="checkbox"> Seit Erwerb</label>
       </div>
       <p class="mini portfolio-status" role="status"></p>
       <div class="portfolio-metrics" aria-label="Wirtschaftliche Übersicht"></div>
@@ -1199,7 +1200,8 @@ Mit freundlichen Grüßen
     const portfolioRange=portfolioPage.querySelector('.portfolio-range');
     const portfolioRangeFrom=portfolioPage.querySelector('#portfolioRangeFrom');
     const portfolioRangeTo=portfolioPage.querySelector('#portfolioRangeTo');
-    const portfolioSince=portfolioPage.querySelector('#portfolioSince');
+    for(const field of [portfolioRangeFrom,portfolioRangeTo])
+     window.NICDropdowns?.enhance(field,portfolioPage.querySelector('#'+field.id+'Trigger'));
     const portfolioGrouping=portfolioPage.querySelector('#portfolioGrouping');
     const portfolioMetrics=portfolioPage.querySelector('.portfolio-metrics');
     const portfolioRows=portfolioPage.querySelector('.portfolio-rows');
@@ -1442,15 +1444,15 @@ Mit freundlichen Grüßen
       const yearOptions=ordered.map(year=>[year,statuses[year]?year+' - '+statuses[year]:year]);
       setPortfolioOptions(portfolioYear,[['current','Aktueller Stand'],['latest','Letzte gültige Abrechnungen'],
        ...(!financingDemo?[['range','Zeitraum wählen']]:[]),...yearOptions],'current');
-      const rangeYears=yearOptions.filter(([year])=>Number(year)<=Number(currentYear));
-      setPortfolioOptions(portfolioRangeFrom,rangeYears,rangeYears[1]?.[0]??currentYear);
-      setPortfolioOptions(portfolioRangeTo,rangeYears,currentYear);
-      const scoped=savedUnits.filter(unit=>!objectId||String(unit.objectId)===String(objectId));
-      portfolioSince.disabled=!scoped.some(unit=>{
-       const date=unit.wealthBasis?.acquiredOn??savedObjects.find(object=>String(object.id)===String(unit.objectId))?.wealthBasis?.acquiredOn;
-       return /^\d{4}-\d{2}-\d{2}$/.test(date??'')&&date<=new Intl.DateTimeFormat("sv-SE").format(new Date());
-      });
-      if(portfolioSince.disabled)portfolioSince.checked=false;
+      const rangeYears=ordered.filter(year=>Number(year)<=Number(currentYear));
+      for(const field of [portfolioRangeFrom,portfolioRangeTo]){
+       const placeholder=new Option(field.getAttribute('aria-label'),'');
+       placeholder.disabled=true;placeholder.hidden=true;
+       const selection=field.value;
+       field.replaceChildren(placeholder,...rangeYears.map(year=>new Option(year,year)));
+       field.value=rangeYears.includes(selection)?selection:'';
+       window.NICDropdowns?.sync(field);
+      }
      }
      portfolioMetrics.replaceChildren();
      const previouslyOpen=new Set([...portfolioRows.querySelectorAll('details[open]')].map(row=>row.dataset.recordId));
@@ -1458,11 +1460,14 @@ Mit freundlichen Grüßen
      if(!window.NICProfitability?.build){portfolioStatus.textContent='Die Statistik konnte nicht geladen werden.';return;}
      const monthly=portfolioPeriod.value==='month',yearMode=portfolioYear.value;
      portfolioRange.hidden=yearMode!=='range';
-     portfolioRangeFrom.disabled=portfolioRangeTo.disabled=portfolioSince.checked;
+     if(yearMode==='range'&&(!portfolioRangeFrom.value||!portfolioRangeTo.value)){
+      portfolioStatus.textContent='Wähle ein Startjahr und ein Endjahr.';
+      return;
+     }
      const from=Number(portfolioRangeFrom.value),to=Number(portfolioRangeTo.value);
      const input={objects:savedObjects,units:savedUnits,leases:savedLeases,archive:settlementArchive,draft,
       year:yearMode==='latest'||yearMode==='current'?yearMode:Number(yearMode),objectId:portfolioObject.value,
-      ...(yearMode==='range'?{range:{from,to,since:portfolioSince.checked}}:{})};
+      ...(yearMode==='range'?{range:{from,to}}:{})};
      let report;
      try{
       report=window.NICProfitability.build(input);
@@ -1486,9 +1491,8 @@ Mit freundlichen Grüßen
          'Soll-Miete und Finanzierung für '+report.currentYear+'; nicht abgerechnete Kosten fehlen im Saldo.'
         :'')
       :yearMode==='latest'?'Letzte gültige Abrechnung je Einheit'+(scopeYears.length?': '+scopeYears.join(', '):'')+'.'
-      :yearMode==='range'?(report.range.since?'Seit Erwerb: ':'Zeitraum: ')+report.range.from+' bis '+report.range.to+'. '+
-        'Für frühere Jahre zählen nur jahresbezogen hinterlegte Finanzierungskonditionen. '+
-        (report.range.missingAcquisition?'Einheiten ohne Erwerbsdatum sind nicht enthalten. ':'')
+      :yearMode==='range'?'Zeitraum: '+report.range.from+' bis '+report.range.to+'. '+
+        'Für frühere Jahre zählen nur jahresbezogen hinterlegte Finanzierungskonditionen. '
       :'Zeitraum: '+yearMode+'.';
      const balance=report.availableBalance;
      const showAvailableBalance=!financingDemo&&Number.isFinite(monthly?balance?.monthly.availableBalance:balance?.availableBalance);
@@ -1585,11 +1589,13 @@ Mit freundlichen Grüßen
     }
     root.addEventListener('nic-wealth-settings-updated',()=>{if(portfolioPage.classList.contains('active'))renderPortfolio();});
     portfolioObject.addEventListener('change',()=>renderPortfolio('years'));
-    for(const filter of [portfolioYear,portfolioPeriod,portfolioGrouping,portfolioRangeFrom,portfolioRangeTo,portfolioSince])
+    for(const filter of [portfolioYear,portfolioPeriod,portfolioGrouping,portfolioRangeFrom,portfolioRangeTo])
      filter.addEventListener('change',()=>{
-      if(Number(portfolioRangeFrom.value)>Number(portfolioRangeTo.value)){
+      if(portfolioRangeFrom.value&&portfolioRangeTo.value&&Number(portfolioRangeFrom.value)>Number(portfolioRangeTo.value)){
        if(filter===portfolioRangeFrom)portfolioRangeTo.value=portfolioRangeFrom.value;
        else portfolioRangeFrom.value=portfolioRangeTo.value;
+       window.NICDropdowns?.sync(portfolioRangeFrom);
+       window.NICDropdowns?.sync(portfolioRangeTo);
       }
       renderPortfolio();
      });
@@ -1606,7 +1612,7 @@ Mit freundlichen Grüßen
      input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-expanded','false');
      const decoration=document.createElement('span');decoration.className='master-picker-decoration';decoration.setAttribute('aria-hidden','true');
      decoration.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>';
-     const list=document.createElement('ul');list.className='master-picker-list';list.id='master-picker-list-'+(++masterPickerSequence);
+     const list=document.createElement('ul');list.className='master-picker-list';list.dataset.nicDropdownInline='';list.id='master-picker-list-'+(++masterPickerSequence);
      list.setAttribute('role','listbox');list.setAttribute('aria-label',label);list.hidden=true;
      input.setAttribute('aria-controls',list.id);element.append(decoration,input,list);
      let items=[],selected='',explicit=false,query='',matches=[],active=-1;
@@ -2109,6 +2115,7 @@ Mit freundlichen Grüßen
     function createPositionSuggestions(input, names) {
      const list = document.createElement('div');
      list.className = 'position-suggestions';
+     list.dataset.nicDropdownInline='';
      list.id = 'position-suggestions-' + (++positionSuggestionId);
      list.setAttribute('role', 'listbox');
      list.setAttribute('aria-label', 'Kostenpositionen');
@@ -14581,7 +14588,7 @@ ${form.elements.fromName.value}`;
       #unitReviewTable .position-moving{opacity:.55}
       #unitReviewTable .position-drop-before td{box-shadow:inset 0 3px #3279c8}
       #unitReviewTable .position-drop-after td{box-shadow:inset 0 -3px #3279c8}
-      .position-suggestions{position:absolute;z-index:21;inset-block-start:calc(100% + 4px);inset-inline-start:0;width:max-content;min-width:min(100%,calc(100cqw - 24px));max-width:calc(100cqw - 24px);max-height:14rem;overflow:auto;box-sizing:border-box;padding:4px;border:1px solid var(--nic-border);border-radius:8px;background:#fff;box-shadow:var(--nic-shadow)}
+      .position-suggestions{position:absolute;z-index:21;inset-block-start:calc(100% + 4px);inset-inline-start:0;width:100%;min-width:0;max-width:none;max-height:14rem;overflow:auto;box-sizing:border-box;padding:4px;border:1px solid var(--nic-border);border-radius:8px;background:#fff;box-shadow:var(--nic-shadow)}
       .position-suggestions[hidden]{display:none}
       .position-suggestions [role="option"]{padding:6px 10px;border-radius:4px;cursor:pointer;white-space:normal;hyphens:auto;overflow-wrap:break-word}
       .position-suggestions [role="option"]:is(:hover,[aria-selected="true"]){background:var(--nic-settlement-surface)}
@@ -15728,13 +15735,20 @@ ${form.elements.fromName.value}`;
     // button and route in the footer and header, preserving the active panel.
     style.textContent += `
       #statistik .portfolio-filters{margin-block:0 12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
-      #statistik .portfolio-filters .field > :is(span,label){font-weight:700}
-      #statistik .portfolio-filters :is(.field,select){min-width:0;width:100%}
-      #statistik .portfolio-filters [hidden],#statistik .portfolio-range[hidden]{display:none!important}
-      #statistik .portfolio-range{margin:0 0 12px;grid-template-columns:repeat(2,minmax(0,1fr))}
-      #statistik .portfolio-range select{min-width:0;width:100%}
-      #statistik .portfolio-range .field > span{font-weight:700}
-      #statistik .portfolio-since{grid-column:1/-1;display:flex;align-items:center;gap:8px}
+      #statistik .portfolio-filters{align-items:start}
+      #statistik .portfolio-filters .field > span{font-size:var(--nic-body-font-size,16px);font-weight:700;color:var(--nic-ink);line-height:1.35}
+      #statistik .portfolio-filters .portfolio-period-field{display:flex;flex-direction:column}
+      #statistik .portfolio-filters :is(.field,select,.portfolio-year-field){min-width:0;width:100%}
+      #statistik .portfolio-filters [hidden]{display:none!important}
+      #statistik .portfolio-filters :is(select,.portfolio-year-trigger){
+       box-sizing:border-box;height:var(--nic-field-height,46px);min-height:var(--nic-field-height,46px);
+      }
+      @media(min-width:701px) and (max-width:1120px){#statistik .portfolio-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+      #statistik .portfolio-range{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-block-start:8px}
+      #statistik .portfolio-range :is(select,.portfolio-year-trigger){padding-inline-start:10px;padding-inline-end:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      #statistik .portfolio-range .portfolio-year-trigger{background-position:right 5px center}
+      #statistik .portfolio-range select:has(option[value=""]:checked),
+      #statistik .portfolio-range .portfolio-year-trigger[data-placeholder]{color:var(--nic-muted,#526172)}
       :is(#statistik,#statistik-einstellungen) .portfolio-year-trigger{
        box-sizing:border-box;width:100%;min-width:0;min-height:var(--nic-field-height,44px);
        border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);padding:8px 36px 8px 12px;
