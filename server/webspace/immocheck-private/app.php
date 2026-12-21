@@ -769,6 +769,30 @@ function nic_heating_catalog_valid(mixed $raw): bool {
     }
     return true;
 }
+function nic_validate_statistic_values(array $payload): void {
+    $values=$payload['values']??null;
+    $key='nic-settlement-statistics-v1';
+    if(!is_array($values)||!array_key_exists($key,$values))return;
+    $raw=$values[$key];
+    $settings=is_string($raw)&&strlen($raw)<=32000?json_decode($raw,true,8):null;
+    $years=$settings['years']??[];
+    if(!is_array($settings)||array_diff(array_keys($settings),['years','showEstimate'])||
+        !is_bool($settings['showEstimate']??false)||!is_array($years)||count($years)>150)
+        nic_fail('Ungültige Statistikeinstellungen.');
+    foreach($years as $year=>$entries){
+        if(!preg_match('/^(19|20|21)\d{2}$/D',(string)$year)||!is_array($entries)||
+            array_diff(array_keys($entries),['tax','property','rent']))nic_fail('Ungültiges Statistikjahr.');
+        foreach($entries as $key=>$entry){
+            if(!is_array($entry)||array_diff(array_keys($entry),['source','rate'])||
+                !in_array($entry['source']??null,['auto','own','off'],true))nic_fail('Ungültige Berechnungsgrundlage.');
+            $rate=$entry['rate']??null;
+            if(($entry['source']==='own'||$rate!==null)&&
+                ((!is_float($rate)&&!is_int($rate))||!is_finite($rate)||$rate<=-100||$rate>100||($key==='tax'&&$rate<0)))
+                nic_fail('Ungültiger Statistikprozentsatz.');
+        }
+    }
+}
+
 function nic_validate_heating_values(array $payload): void {
     $values=$payload['values']??null;
     if(is_array($values)&&array_key_exists('nic-settlement-heating-catalog-v1',$values)&&
@@ -831,9 +855,24 @@ function nic_settlement_financing_records(array $payload): ?array {
         }
         foreach($draft[$scope]??[] as $entity){
             if(!is_array($entity))continue;
+            $hasBasis=array_key_exists('wealthBasis',$entity);
+            $basis=$entity['wealthBasis']??null;
+            if($hasBasis){
+                $validDate=static function($date): bool {
+                    if(!is_string($date))return false;
+                    if($date==='')return true;
+                    if(!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D',$date,$parts))return false;
+                    return (int)$parts[1]>=1900&&checkdate((int)$parts[2],(int)$parts[3],(int)$parts[1]);
+                };
+                if(!is_array($basis)||array_diff(array_keys($basis),['valueCents','date','acquiredOn'])||
+                    !array_key_exists('valueCents',$basis)||!$validDate($basis['date']??null)||!$validDate($basis['acquiredOn']??null))return null;
+                $value=$basis['valueCents'];
+                if($value===null?$basis['date']!=='':(!is_int($value)||$value<=0||$value>9007199254740991||$basis['date']===''))return null;
+                ksort($basis);
+            }
             $hasHistory=array_key_exists('financing',$entity);
             $hasProfile=array_key_exists('financingProfile',$entity);
-            if(!$hasHistory&&!$hasProfile)continue;
+            if(!$hasHistory&&!$hasProfile&&!$hasBasis)continue;
             $id=$entity['id']??null;$history=$hasHistory?$entity['financing']:[];
             $profile=$entity['financingProfile']??null;
             if($profile!==null&&!nic_property_financing_valid($profile,true))return null;
@@ -841,14 +880,14 @@ function nic_settlement_financing_records(array $payload): ?array {
             if(!is_string($id)||$id===''||strlen($id)>800||($ids[$id]??0)!==1||!is_array($history))return null;
             $parent=$entity['objectId']??null;
             if($scope==='units'&&(!is_string($parent)||($objects[$parent]??0)!==1))return null;
-            if(!$history&&!$hasProfile)continue;
+            if(!$history&&!$hasProfile&&!$hasBasis)continue;
             foreach($history as $year=>&$record){
                 if(!is_int($year)||$year<1000||$year>9999||!nic_property_financing_valid($record))return null;
                 ksort($record);
             }
             unset($record);
             ksort($history);
-            $result[$scope][$id]=['parent'=>$scope==='units'?$parent:null,'years'=>$history,...($hasProfile?['profile'=>$profile]:[])];
+            $result[$scope][$id]=['parent'=>$scope==='units'?$parent:null,'years'=>$history,...($hasProfile?['profile'=>$profile]:[]),...($hasBasis?['wealthBasis'=>$basis]:[])];
         }
         unset($ids);
         ksort($result[$scope]);
@@ -2094,6 +2133,11 @@ function nic_run(): void {
     if (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === 'off') nic_fail('HTTPS ist erforderlich.', 400);
     $route = ($_SERVER['PATH_INFO']??'')==='/mail-oauth-return'?'settlement-mail-oauth-return':($_GET['r'] ?? 'health');
     if (!is_string($route)) nic_fail('Ungültige Route.');
+    if ($route==='settlement-annual-indices' && $method==='GET') {
+        require_once __DIR__.'/annual-indices.php';
+        header('Cache-Control: public, max-age=3600, stale-if-error=86400');
+        nic_reply(nic_genesis_read(__DIR__.'/annual-indices-cache.json'));
+    }
     $input = [];
     if ($method === 'POST' && $route !== 'media-upload') {
         if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json')) nic_fail('JSON erforderlich.', 415);
@@ -2283,12 +2327,13 @@ function nic_run(): void {
             nic_require_settlement_access($db,'import');
             $values=$input['values']??null;$operations=$input['documents']??null;
             if(!is_array($values)||!is_array($operations)||(!$values&&!$operations)||count($operations)>100)nic_fail('Ungültige Gastdaten.');
-            $allowed=['nic-settlement-draft-v1','nic-settlement-draft-v1-backup-v1','nic-settlement-archive-v1','nic-settlement-letter-template-v1','nic-settlement-letter-format-v1','nic-settlement-custom-positions-v1','nic-settlement-import-logs-v1','nic-settlement-heating-catalog-v1'];
+            $allowed=['nic-settlement-draft-v1','nic-settlement-draft-v1-backup-v1','nic-settlement-archive-v1','nic-settlement-letter-template-v1','nic-settlement-letter-format-v1','nic-settlement-custom-positions-v1','nic-settlement-import-logs-v1','nic-settlement-heating-catalog-v1','nic-settlement-statistics-v1'];
             foreach($values as $key=>$value)if(!is_string($key)||!is_string($value)||(!in_array($key,$allowed,true)&&!str_starts_with($key,'nic-import-map-v2:')))nic_fail('Ungültiger Gastdatenschlüssel.');
             foreach($operations as $op)
                 if(!is_array($op)||($op['action']??null)!=='add'||!in_array($op['kind']??null,['logos','attachments','pdfs'],true))
                     nic_fail('Nur neue Gastdokumente können übernommen werden.');
             nic_validate_heating_values(['values'=>$values]);
+            nic_validate_statistic_values(['values'=>$values]);
             nic_validate_settlement_term_ids(['values'=>$values]);
             $raw=$values['nic-settlement-draft-v1']??null;
             $contactState=is_string($raw)?json_decode($raw,true):null;
@@ -2372,6 +2417,7 @@ function nic_run(): void {
         if (!is_int($revision) || $revision < 0 || !array_key_exists('payload',$input) || !is_array($input['payload'])) nic_fail('Ungültige Speicherdaten.');
         if($namespace==='settlement-state'){
             nic_validate_heating_values($input['payload']);
+            nic_validate_statistic_values($input['payload']);
             nic_validate_settlement_term_ids($input['payload']);
             unset($input['payload']['deletedContacts'],$input['payload']['deletedMasterRecords']);
             $draftRaw=$input['payload']['values']['nic-settlement-draft-v1']??null;

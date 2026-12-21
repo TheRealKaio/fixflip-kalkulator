@@ -1656,12 +1656,12 @@ for (const [width, height] of [[1200, 600], [600, 1200]]) {
  const name = 'large-' + width + '.svg';
  await uploadLogo(name, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '"><rect width="100%" height="100%" fill="red"/></svg>'));
  await logoPage.getByText('Logo in diesem Browser gespeichert.').waitFor();
- await logoPage.getByRole('heading', {name:'5. Logo',exact:true}).hover();
+ await logoPage.getByRole('heading', {name:'6. Logo',exact:true}).hover();
  assert.equal(await logoTooltip.isVisible(), false);
  await logoZoom.hover();
  assert.equal(await logoTooltip.isVisible(), true);
  assert.equal(await logoTooltip.textContent(), name);
- await logoPage.getByRole('heading', {name:'5. Logo',exact:true}).hover();
+ await logoPage.getByRole('heading', {name:'6. Logo',exact:true}).hover();
  assert.equal(await logoTooltip.isVisible(), false);
  assert.deepEqual(await logoBox.evaluate(el => [getComputedStyle(el).width, getComputedStyle(el).height]), ['100px', '100px']);
 }

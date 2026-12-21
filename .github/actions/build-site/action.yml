@@ -13,6 +13,7 @@ runs:
         node --test tests/immo-profitability.test.js
         php -l server/webspace/immocheck-web/content-gate.php
         php -l server/webspace/immocheck-private/app.php
+        php server/tests/annual_indices.php
     - name: Build static site
       shell: bash
       run: |

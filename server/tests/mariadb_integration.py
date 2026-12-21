@@ -53,6 +53,14 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             call("users",who="a",status=403)
             call("user-role",{"id":owner("a"),"role":"admin"},"a",status=403)
             call("user-edit",{"id":owner("a"),"first_name":"Changed","last_name":"Fixture"},"a",status=403)
+            annual,response=call("settlement-annual-indices")
+            assert annual["status"]=="unavailable" and "public" in response["Cache-Control"]
+            statistics_key="nic-settlement-statistics-v1"
+            def statistic_value(account):
+                return json.dumps({"showEstimate":account=="a","years":{
+                    "2025":{"tax":{"source":"own","rate":42 if account=="a" else 31}},
+                    "2026":{"property":{"source":"own","rate":-3},"rent":{"source":"off","rate":None}}
+                }})
             heating_key="nic-settlement-heating-catalog-v1"
             heating=json.loads((ROOT/"tests/fixtures/heating-catalog-v1.json").read_text())
             def heating_value(label):
@@ -83,9 +91,15 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 ]}]
                 return {"modelVersion":2,"objects":[obj],"units":[unit],"contacts":[["Mieter/in","Test",x]],"leases":leases}
             for x in ("a","b"):
-                values={"test":x,letter_key:letter(x),heating_key:heating_value("Gas "+x),draft_key:json.dumps(financing_draft(x))}
+                values={"test":x,letter_key:letter(x),heating_key:heating_value("Gas "+x),draft_key:json.dumps(financing_draft(x)),statistics_key:statistic_value(x)}
                 assert call("user-data",{"payload":{"values":values},"revision":0},x,query(x))[0]["revision"]==1
-                assert call("user-data",who=x,query=query(x))[0]["payload"]["values"][letter_key]==letter(x)
+                loaded=call("user-data",who=x,query=query(x))[0]["payload"]["values"]
+                assert loaded[letter_key]==letter(x)
+                assert loaded[statistics_key]==statistic_value(x)
+            call("user-data",who="b",query=query("a"),status=409)
+            call("user-data",{"payload":{"values":{statistics_key:json.dumps({"years":{
+                "2026":{"property":{"source":"own","rate":-100}}
+            }})}},"revision":1},"a",query("a"),status=400)
             call("user-data",{"payload":{"values":{heating_key:json.dumps(invalid_heating)}},"revision":1},"a",query("a"),status=400)
             invalid=financing_draft("a")
             invalid["objects"][0]["financing"]["2025"]["monthlyInterestCents"]=999999

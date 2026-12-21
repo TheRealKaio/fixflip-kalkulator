@@ -1,6 +1,7 @@
 'use strict';
 
 const assert=require('node:assert/strict');
+const path=require('node:path');
 const fs=require('node:fs');
 const {chromium,devices}=require('playwright');
 const source=['assets/immo-profitability.js','assets/nebenkostenabrechnung.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n');
@@ -11,13 +12,18 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
  page.setDefaultTimeout(4500);
- await page.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')
-  ?{contentType:'text/javascript; charset=utf-8',body:withPicker?fs.readFileSync('assets/one-tap-select.js','utf8')+'\n'+source:source}:{contentType:'text/html; charset=utf-8',body:html}));
+ await page.route('http://localhost/**',route=>{
+  if(route.request().url().includes('r=settlement-annual-indices'))return route.fulfill({json:{
+   updatedAt:'2026-03-19T12:15:00Z',status:'stale',property:{2025:{rate:-2}},rent:{2025:{rate:2.5}}
+  }});
+  return route.fulfill(route.request().url().endsWith('.js')
+  ?{contentType:'text/javascript; charset=utf-8',body:withPicker?fs.readFileSync('assets/one-tap-select.js','utf8')+'\n'+source:source}:{contentType:'text/html; charset=utf-8',body:html});
+ });
  await page.addInitScript(({settings,limited})=>{
   if(settings)window.NICSettings={current:{access:{settlement:settings}}};
   const fallbackStart=new Date().getFullYear()+'-01-01';
   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,
-   objects:[{id:'one',fields:{propertyName:'Musterweg',propertyArea:'60',propertyUnits:'1'}},
+   objects:[{id:'one',fields:{propertyName:'Musterweg',propertyArea:'60',propertyUnits:'1'},wealthBasis:{valueCents:16000000,date:'2025-01-01',acquiredOn:'2025-01-01'}},
     {id:'two',fields:{propertyName:'Parkweg',propertyArea:'75,25',propertyUnits:'1'}}],
    units:[{id:'u1',objectId:'one',name:'Wohnung 1',area:'60',financingProfile:{startYear:2026,status:'financed',principalCents:12500000,monthlyRateCents:15000,monthlyInterestCents:10000,annualDepreciationCents:30000}},
     {id:'u2',objectId:'two',name:'Wohnung 2',area:'70',...(limited?{financingProfile:{status:'financed',monthlyRateCents:60402,monthlyInterestCents:41888,annualDepreciationCents:214600}}:{})}],
@@ -88,7 +94,7 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/1\.800,00/);
   assert.match(await metrics.locator('.metric').nth(4).locator('b').innerText(),/^15\.700,00/);
   assert.doesNotMatch(await metrics.locator('.metric').nth(3).innerText(),/Teilbetrag/);
-  const infoButtons=metrics.locator('.portfolio-info-button');
+  const infoButtons=metrics.locator('.metric .portfolio-info-button');
   assert.equal(await infoButtons.count(),6);
   for(let i=0;i<6;i++){
    const trigger=infoButtons.nth(i);
@@ -103,6 +109,53 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
    await help.waitFor({state:'detached'});
    assert.equal(await trigger.getAttribute('aria-expanded'),'false');
   }
+  const wealth=stats.locator('.portfolio-wealth');
+  const growth=wealth.getByRole('button',{name:'Geschätzten zusätzlichen Vermögensaufbau anzeigen',exact:true});
+  assert.equal(await growth.getAttribute('aria-expanded'),'false');
+  assert.equal(await wealth.locator('#portfolioWealthEstimate').isVisible(),false);
+  const oldTiles=await metrics.locator('.metric').evaluateAll(nodes=>nodes.map(node=>({
+   x:node.offsetLeft,y:node.offsetTop,w:node.offsetWidth
+  })));
+  assert.equal(new Set(oldTiles.slice(0,3).map(tile=>tile.y)).size,1);
+  assert.equal(new Set(oldTiles.slice(3).map(tile=>tile.y)).size,1);
+  assert.ok(oldTiles[3].y>oldTiles[0].y);
+  await growth.click();
+  await wealth.locator('#portfolioWealthEstimate').waitFor();
+  assert.equal(await growth.getAttribute('aria-expanded'),'true');
+  await wealth.getByRole('button',{name:'Information: Geschätzte Immobilienwertentwicklung',exact:true}).click();
+  const wealthHelp=page.locator('dialog.portfolio-info-dialog');
+  assert.match(await wealthHelp.innerText(),/Zeitraum:.*2025/s);
+  await wealthHelp.getByRole('button',{name:'Schließen',exact:true}).click();
+  const panels=wealth.locator('.portfolio-wealth-panels > section');
+  assert.equal(await panels.evaluateAll(nodes=>Math.abs(nodes[0].clientWidth-nodes[1].clientWidth)<=1),true);
+  if(process.env.NIC_SCREENSHOT_DIR){
+   fs.mkdirSync(process.env.NIC_SCREENSHOT_DIR,{recursive:true});
+   await stats.screenshot({path:path.join(process.env.NIC_SCREENSHOT_DIR,'Vermoegensaufbau-Desktop.png')});
+  }
+  await page.getByRole('button',{name:'Einstellungen öffnen',exact:true}).click();
+  const menu=page.locator('.settings-menu');
+  await menu.locator('summary').click();
+  await menu.getByRole('button',{name:'5. Statistik',exact:true}).click();
+  const preferences=page.locator('#statistik-einstellungen');
+  await preferences.getByLabel('Bezugsjahr',{exact:true}).selectOption('2025');
+  const propertySettings=preferences.locator('fieldset').filter({has:page.getByText('Immobilienwertentwicklung',{exact:true})});
+  await propertySettings.getByText('-2 % (Destatis)',{exact:true}).waitFor();
+  const own=propertySettings.getByLabel('Eigene Annahme (%)',{exact:true});
+  assert.equal(await own.isEnabled(),false);
+  await propertySettings.getByLabel('Verwendete Berechnungsgrundlage',{exact:true}).selectOption('own');
+  await own.fill('-3.25');
+  await preferences.getByRole('button',{name:'Statistikeinstellungen speichern',exact:true}).click();
+  await propertySettings.getByText(/Aktuell gespeichert.*-3,25 %/).waitFor();
+  if(process.env.NIC_SCREENSHOT_DIR){
+   await page.locator('.settings-body').evaluate(body=>{body.scrollTop=0;});
+   await page.locator('.settings-dialog').screenshot({path:path.join(process.env.NIC_SCREENSHOT_DIR,'Statistikeinstellungen-Desktop.png')});
+  }
+  await page.getByRole('button',{name:'Einstellungen schließen',exact:true}).click();
+  await page.reload();
+  await tab.click();
+  assert.equal(await growth.getAttribute('aria-expanded'),'true');
+  await growth.click();
+  await page.locator('#portfolioYear').selectOption('latest');
   await page.locator('#portfolioObject').selectOption('one');
   if(await page.locator('#portfolioYear option[value="2026"]').count()){
    await page.locator('#portfolioYear').selectOption('2026');
@@ -134,7 +187,7 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/500,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/150,00/);
   await page.locator('#portfolioGrouping').selectOption('units');
-  await stats.getByText('Musterweg · Wohnung 1',{exact:true}).click();
+  await stats.locator('summary').getByText('Musterweg · Wohnung 1',{exact:true}).click();
   assert.equal(await stats.locator('details[open]').count(),1);
   const openRow=stats.locator('details[open]');
   const detailValue=label=>openRow.locator('.portfolio-detail-list > div').filter({has:page.getByText(label,{exact:true})}).locator('dd');
@@ -205,7 +258,7 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^973,44\s*€$/);
   assert.match(await singleValue('Überschuss nach Finanzierung').innerText(),/^-1\.248,24\s*€$/);
   await limited.page.locator('#portfolioGrouping').selectOption('units');
-  await limitedStats.getByText('Parkweg · Wohnung 2',{exact:true}).tap();
+  await limitedStats.locator('summary').getByText('Parkweg · Wohnung 2',{exact:true}).tap();
   assert.equal(await supplemental.count(),3);
   assert.match(await singleValue('Überschuss vor Finanzierung').innerText(),/^6\.000,00\s*€$/);
   assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^973,44\s*€$/);
@@ -304,7 +357,7 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   assert.equal(await mobileStats.locator('.portfolio-filters .field > :is(span,label)').first().evaluate(label=>getComputedStyle(label).fontWeight),'700');
   await mobile.locator('#portfolioObject').selectOption('one');
   await mobile.locator('#portfolioGrouping').selectOption('units');
-  await mobileStats.getByText('Musterweg · Wohnung 1',{exact:true}).tap();
+  await mobileStats.locator('summary').getByText('Musterweg · Wohnung 1',{exact:true}).tap();
   const reserveLine=mobileStats.locator('.portfolio-detail-list > div').filter({has:mobile.getByText('Davon Zuführung zur Rücklage',{exact:true})});
   assert.match(await reserveLine.locator('dd').innerText(),/240,00/);
   await mobile.locator('#portfolioPeriod').selectOption('month');
@@ -398,6 +451,32 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
    assert.equal(await filterYear.inputValue(),'2024');
    assert.equal(await filterYear.evaluate(el=>el.getRootNode().activeElement===el),true);
    await toggle.click();
+  }
+  for(const [width,height] of [[390,844],[844,390],[900,1080]]){
+   const responsive=await fixture(browser,{...(width<900?devices['iPhone 13']:{}),viewport:{width,height}});
+   const view=responsive.page.locator('#statistik');
+   const statsButton=responsive.page.getByRole('button',{name:'Statistik',exact:true});
+   if(!await statsButton.isVisible())await responsive.page.locator('.settlement-page-menu summary').click();
+   await statsButton.click();
+   await view.locator('#portfolioYear').selectOption('2025');
+   await view.locator('.portfolio-wealth-toggle').click();
+   const geometry=await view.locator('.portfolio-wealth-panels').evaluate(element=>{
+    const [left,right]=[...element.children].map(node=>node.getBoundingClientRect());
+    return {stacked:right.top>left.top,overflow:element.scrollWidth>element.clientWidth+1};
+   });
+   assert.equal(geometry.overflow,false);
+   if(width===390)assert.equal(geometry.stacked,true);
+   if(width===390&&process.env.NIC_SCREENSHOT_DIR)
+    await view.screenshot({path:path.join(process.env.NIC_SCREENSHOT_DIR,'Vermoegensaufbau-Mobil.png')});
+   if(width===390){
+    await responsive.page.getByRole('button',{name:'Einstellungen öffnen',exact:true}).click();
+    await responsive.page.locator('.settings-menu summary').click();
+    await responsive.page.getByRole('button',{name:'5. Statistik',exact:true}).click();
+    await responsive.page.getByRole('heading',{name:'5. Statistik',exact:true}).waitFor();
+    if(process.env.NIC_SCREENSHOT_DIR)
+     await responsive.page.locator('.settings-dialog').screenshot({path:path.join(process.env.NIC_SCREENSHOT_DIR,'Statistikeinstellungen-Mobil.png')});
+   }
+   assert.deepEqual(responsive.errors,[]);await responsive.page.close();
   }
   assert.deepEqual(archiveFixture.errors,[]);
   await archivePage.close();
