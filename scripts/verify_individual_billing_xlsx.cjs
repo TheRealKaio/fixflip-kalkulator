@@ -141,6 +141,7 @@ async function file(name,meta,positions){
   assert.equal(build({...draft,draft}).totals.expenses,109956);
   const wizard=page.locator('#abrechnung');
   const costOverview=wizard.locator('[data-panel="0"] > details.imported-actual-overview');
+  await costOverview.waitFor({state:'attached'});
   assert.equal(await costOverview.count(),1);
   assert.equal(await costOverview.evaluate(el=>el.open),false,'Cost overview starts collapsed');
   assert.equal(await costOverview.locator('dl').isVisible(),false);
