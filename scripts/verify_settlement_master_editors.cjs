@@ -250,9 +250,20 @@ async function openPropertyView(page,name){
    const child=object.getByRole('button',{name:'Wohnung B bearbeiten',exact:true});
    assert.equal(await child.isVisible(),true);
    assert.equal(await child.locator('svg').isVisible(),!portrait);
+   const typography=node=>node.evaluate(el=>{const style=getComputedStyle(el);return [Number.parseFloat(style.fontSize),style.fontWeight];});
+   const objectTitle=await typography(title.locator('span').first());
+   const objectContext=await typography(child.locator('span').first());
+   assert.equal(objectTitle[1],'700');
+   assert.equal(objectContext[1],'400');
+   assert.ok(objectTitle[0]>=objectContext[0]);
    await toggle.click();
    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+   await area('einheiten');
+   const listedUnit=page.locator('.unit-building-group').getByRole('button',{name:'Wohnung B bearbeiten',exact:true});
+   assert.deepEqual(await typography(listedUnit.locator('span').first()),objectTitle,'Gleiche Titel in Objekte/Einheiten');
+   assert.deepEqual(await typography(listedUnit.locator('.immobilien-unit-context')),objectContext,'Gleicher Hinweistext in Objekte/Einheiten');
   }
+  await area('objekte');
   await page.setViewportSize({width:390,height:844});
   const compactObject=page.locator('#objectOverview .immobilien-object-row').filter({
    has:page.getByRole('button',{name:'WEG Alsterufer bearbeiten',exact:true})});
