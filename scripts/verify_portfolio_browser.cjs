@@ -58,21 +58,27 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
  return {page,errors};
 }
 
-async function assertWealthWidth(wealth){
+async function assertWealthLayout(wealth){
  const layout=await wealth.evaluate(element=>{
   const grid=element.parentElement.getBoundingClientRect();
+  const tile=element.getBoundingClientRect();
   const style=getComputedStyle(element);
-  const title=element.querySelector('h3');
+  const border=parseFloat(style.borderLeftWidth);
+  const previous=element.previousElementSibling.getBoundingClientRect();
+  const header=element.querySelector('.portfolio-wealth-heading');
   const box=element.querySelector('.portfolio-wealth-panels');
-  const aligned=node=>{
-   const rect=node.getBoundingClientRect();
-   return Math.abs(rect.left-grid.left)<1&&Math.abs(rect.right-grid.right)<1;
-  };
-  return {unframed:style.borderLeftWidth==='0px'&&style.paddingLeft==='0px'&&style.paddingRight==='0px',
-   titleAligned:aligned(title),periodAligned:aligned(element.querySelector('p')),boxAligned:aligned(box),
-   boxFramed:parseFloat(getComputedStyle(box).borderLeftWidth)>0};
+  const button=element.querySelector('.portfolio-wealth-toggle').getBoundingClientRect();
+  const headRect=header.getBoundingClientRect();
+  const boxRect=box.getBoundingClientRect();
+  const close=(a,b)=>Math.abs(a-b)<1;
+  return {gridAligned:close(tile.left,grid.left)&&close(tile.right,grid.right),
+   separated:close(tile.top-previous.bottom,24),
+   singleFrame:border>0&&getComputedStyle(box).borderLeftWidth==='0px',
+   continuous:close(headRect.left,boxRect.left)&&close(headRect.right,boxRect.right)&&close(headRect.bottom,boxRect.top),
+   whiteHeader:getComputedStyle(header).backgroundColor==='rgb(255, 255, 255)'&&getComputedStyle(header).borderBottomWidth==='0px',
+   buttonCentered:close((button.left+button.right)/2,(tile.left+tile.right)/2)};
  });
- assert.deepEqual(layout,{unframed:true,titleAligned:true,periodAligned:true,boxAligned:true,boxFramed:true});
+ assert.deepEqual(layout,{gridAligned:true,separated:true,singleFrame:true,continuous:true,whiteHeader:true,buttonCentered:true});
 }
 
 (async()=>{
@@ -127,7 +133,7 @@ async function assertWealthWidth(wealth){
    assert.equal(await trigger.getAttribute('aria-expanded'),'false');
   }
   const wealth=stats.locator('.portfolio-wealth');
-  await assertWealthWidth(wealth);
+  await assertWealthLayout(wealth);
   const growth=wealth.locator('.portfolio-wealth-toggle');
   const sameBalance=async()=>assert.equal(await wealth.locator('[data-key="wealthSurplus"] dd').innerText(),
    await metrics.locator('.metric').nth(4).locator('b').innerText());
@@ -527,9 +533,10 @@ async function assertWealthWidth(wealth){
    if(!await statsButton.isVisible())await responsive.page.locator('.settlement-page-menu summary').click();
    await statsButton.click();
    await view.locator('#portfolioYear').selectOption('2025');
+   await assertWealthLayout(view.locator('.portfolio-wealth'));
    await view.locator('.portfolio-wealth-toggle').click();
    await view.locator('#portfolioWealthEstimate').waitFor({state:'visible'});
-   await assertWealthWidth(view.locator('.portfolio-wealth'));
+   await assertWealthLayout(view.locator('.portfolio-wealth'));
    const geometry=await view.locator('.portfolio-wealth-panels').evaluate(element=>{
     const [left,right]=[...element.children].map(node=>node.getBoundingClientRect());
     return {stacked:right.top>left.top,overflow:element.scrollWidth>element.clientWidth+1};

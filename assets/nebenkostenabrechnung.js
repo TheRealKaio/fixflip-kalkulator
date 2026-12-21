@@ -1339,7 +1339,9 @@ Mit freundlichen Grüßen
      const icon=makeImportEl('span');
      icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21v-5m6 5v-9m6 9v-7m6 7V9M2 12l7-7 5 4 7-7m-6 0h6v6"/></svg>';
      title.prepend(icon);
-     tile.append(title,makeImportEl('p',(monthly?'Monatsdurchschnitt':'Gesamtzeitraum')+' · '+(periods||'Zeitraum offen'),'mini'));
+     const heading=makeImportEl('header',undefined,'portfolio-wealth-heading');
+     heading.append(title,makeImportEl('p',(monthly?'Monatsdurchschnitt':'Gesamtzeitraum')+' · '+(periods||'Zeitraum offen'),'mini'));
+     tile.append(heading);
      const panels=makeImportEl('div',undefined,'portfolio-wealth-panels');
      const main=makeImportEl('section'),estimate=makeImportEl('section');
      estimate.id='portfolioWealthEstimate';estimate.hidden=!expanded;
@@ -15748,11 +15750,12 @@ ${form.elements.fromName.value}`;
       .statistic-assumption-grid .field:last-child{grid-column:1/-1}
       @media (max-width:700px){.statistic-assumption-grid{grid-template-columns:minmax(0,1fr)}}
       #statistik .portfolio-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-block:12px}
-      .portfolio-wealth{grid-column:1/-1;position:relative;min-width:0}
-      #statistik .portfolio-wealth > h3{display:flex;align-items:center;gap:8px;margin:0;font-size:var(--nic-h3-font-size,18px);line-height:1.25;overflow-wrap:anywhere}
-      .portfolio-wealth > h3 > span{flex:none}
+      .portfolio-wealth{grid-column:1/-1;min-width:0;margin-block-start:16px;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);overflow:hidden;background:#fff}
+      .portfolio-wealth-heading{padding:14px 12px;background:#fff}
+      #statistik .portfolio-wealth-heading > p{margin:6px 0 0}
+      #statistik .portfolio-wealth-heading > h3{display:flex;align-items:center;gap:8px;margin:0;font-size:var(--nic-h3-font-size,18px);line-height:1.25;overflow-wrap:anywhere}
+      .portfolio-wealth-heading > h3 > span{flex:none}
       .portfolio-wealth h3 svg{display:block;width:28px;height:28px;color:var(--nic-green)}
-      .portfolio-wealth-panels{border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);overflow:hidden;margin-top:8px}
       #statistik .portfolio-wealth .portfolio-detail-list{grid-template-columns:minmax(0,1fr);gap:0}
       #statistik .portfolio-wealth .portfolio-wealth-line{position:relative;padding:10px 36px 10px 12px;align-items:center}
       #statistik .portfolio-wealth .portfolio-wealth-line:not(:first-child){border-block-end:0}
@@ -15762,7 +15765,7 @@ ${form.elements.fromName.value}`;
       .portfolio-wealth .wealth-hero{position:relative;padding:12px 36px 12px 12px;background:var(--nic-settlement-surface)}
       .wealth-hero b{display:block;color:var(--nic-green);font-size:var(--nic-h2-size,22px);margin-block:6px;overflow-wrap:anywhere}
       .wealth-average{position:relative;display:inline-block;background:color-mix(in srgb,var(--nic-green) 10%,transparent);color:var(--nic-green);padding:6px 36px 6px 8px;border-radius:8px;font-weight:600;overflow-wrap:anywhere}
-      #statistik .portfolio-wealth-toggle{display:flex;align-items:center;justify-content:center;gap:8px;margin:12px 12px 12px auto;width:fit-content;max-width:calc(100% - 24px);min-height:44px;background:white;color:var(--nic-green);border:1px solid var(--nic-green)}
+      #statistik .portfolio-wealth-toggle{display:flex;align-items:center;justify-content:center;gap:8px;margin:12px auto;width:fit-content;max-width:calc(100% - 24px);min-height:44px;background:white;color:var(--nic-green);border:1px solid var(--nic-green)}
       .portfolio-wealth-toggle svg{width:18px;height:18px;flex:none}
       .portfolio-wealth-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
       #statistik .wealth-footnote{margin:0;padding:10px 12px;background:var(--nic-background)}
