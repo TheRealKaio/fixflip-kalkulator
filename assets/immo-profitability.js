@@ -710,8 +710,12 @@
    const loanEstimates=[...ownEstimates.values()];
    for(const {estimate,name} of standalone)if(estimate)loanEstimates.push({...estimate,label:name});
    const row=rollup(childRows,{id:entity.id,objectId:entity.id,name:entity.fields?.propertyName||entity.id,occupancy,loanEstimates});
-   row.area=areaOf(entity.fields?.propertyArea);
-   row.coverage.area={known:row.area===null?0:1,total:1};
+   // Show the area from the unit records, not the WEG's declared total.
+   // Count each unit once if it was rented at any time in its evaluated period.
+   const rented=childRows.filter(unit=>unit.occupancyBasis&&unit.occupancyBasis.vacantDays<unit.occupancyBasis.days);
+   const areaKnown=childRows.length>0&&childRows.every(unit=>unit.occupancyBasis)&&rented.every(unit=>finite(unit.area));
+   row.area=areaKnown?sum(rented.map(unit=>unit.area))??0:null;
+   row.coverage.area={known:areaKnown?1:0,total:1};
    if(!childRows.length)row.issues.push('Keine Einheiten für dieses Objekt erfasst.');
    if(ownRecord&&childRows.length===children.length&&(comparable(childRows)||childRows.every(unit=>!unit.periods.length))){
     for(const key of financeKeys){

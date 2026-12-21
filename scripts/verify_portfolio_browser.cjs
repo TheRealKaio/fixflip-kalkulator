@@ -175,11 +175,11 @@ async function fixture(browser,options={},settings=null,limited=false){
   assert.equal(await yearSelect.locator('option[value="2025"]').textContent(),'2025 - Abrechnung offen');
   await limited.page.locator('#portfolioObject').selectOption('');
   await limitedStats.locator('summary').filter({hasText:'Parkweg'}).tap();
-  const buildingArea=limitedStats.locator('details[open] .portfolio-detail-list > div').filter({
+  const rentedArea=limitedStats.locator('details[open] .portfolio-detail-list > div').filter({
    has:limited.page.getByText('Wohnfläche',{exact:true})}).locator('dd');
-  assert.match(await buildingArea.innerText(),/^75,25\s*m²$/);
+  assert.match(await rentedArea.innerText(),/^70,00\s*m²$/);
   await limited.page.locator('#portfolioPeriod').selectOption('month');
-  assert.match(await buildingArea.innerText(),/^75,25\s*m²$/);
+  assert.match(await rentedArea.innerText(),/^70,00\s*m²$/);
   await limited.page.locator('#portfolioPeriod').selectOption('year');
   await limitedStats.locator('summary').filter({hasText:'Parkweg'}).tap();
   assert.match(await limitedStats.locator('.portfolio-status').innerText(),/1 Einheit ohne Abrechnung/);
