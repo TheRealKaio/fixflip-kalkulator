@@ -3007,12 +3007,11 @@ Mit freundlichen Grüßen
      }
     }
     function showActualCostOverview(audit){
-     for(const panel of wizardPanels.slice(0,3)){
-      panel.querySelector(':scope > .imported-actual-overview')?.remove();
-      appendActualCostOverview(panel,audit?.costRows?{...audit,periodFrom:byId('wizardFrom').value||audit.periodFrom,periodTo:byId('wizardTo').value||audit.periodTo}:audit);
-      const overview=panel.querySelector(':scope > .imported-actual-overview');
-      if(overview){overview.dataset.liveCosts='true';if(panel===wizardPanels[0])logSection.before(overview);else panel.prepend(overview);}
-     }
+     const importPanel=wizardPanels[0];
+     importPanel.querySelector(':scope > .imported-actual-overview')?.remove();
+     appendActualCostOverview(importPanel,audit?.costRows?{...audit,periodFrom:byId('wizardFrom').value||audit.periodFrom,periodTo:byId('wizardTo').value||audit.periodTo}:audit);
+     const overview=importPanel.querySelector(':scope > .imported-actual-overview');
+     if(overview){overview.dataset.liveCosts='true';logSection.before(overview);}
     }
     function appendPlanMonthlyOverview(container,plan,openPending){
      const overview=makeImportEl('dl');
