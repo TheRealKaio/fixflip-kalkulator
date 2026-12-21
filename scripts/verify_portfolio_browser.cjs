@@ -126,7 +126,7 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/6\.000,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/1\.800,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/n\.a\./);
-  assert.equal(await average(4).count(),0,'missing income still leaves the surplus unavailable');
+  assert.match(await average(4).innerText(),/^Ø pro Monat: 450,00/);
   assert.match(await stats.textContent(),/keine bestätigten Zahlungseingänge/);
   await page.locator('#portfolioPeriod').selectOption('month');
   if(new Date().getFullYear()>2025)assert.match(await currentTile.locator('b').innerText(),/^12,50\s*€\/m²$/);
@@ -211,7 +211,9 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^973,44\s*€$/);
   assert.match(await singleValue('Überschuss nach Finanzierung').innerText(),/^-1\.248,24\s*€$/);
   assert.match(await supplemental.first().locator('dd').getAttribute('title'),/ohne noch nicht abgerechnete Kosten/);
-  assert.equal(await limitedMetrics.locator('.metric').nth(4).locator('b').innerText(),'n.a.');
+  const latestBalance=limitedMetrics.locator('.metric').nth(4);
+  assert.match(await latestBalance.locator('b').innerText(),/^-528,24\s*€$/);
+  assert.match(await latestBalance.innerText(),/Überschuss nach Finanzierung/);
   await limited.page.locator('#portfolioPeriod').selectOption('month');
   assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^81,12\s*€$/);
   await limited.page.locator('#portfolioObject').selectOption('');
@@ -219,6 +221,11 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   assert.doesNotMatch(await limitedStats.locator('.portfolio-status').innerText(),/Teilbeträge/);
   assert.deepEqual(await yearSelect.locator('option').evaluateAll(options=>options.slice(0,2).map(o=>o.textContent)),
    ['Aktueller Stand','Letzte gültige Abrechnungen']);
+  await limited.page.locator('#portfolioPeriod').selectOption('year');
+  await yearSelect.selectOption('2024');
+  assert.equal(await limitedMetrics.locator('.metric').nth(1).locator('b').innerText(),'n.a.');
+  assert.match(await limitedMetrics.locator('.metric').nth(4).locator('b').innerText(),/^-1\.848,24\s*€$/);
+  assert.match(await limitedStats.locator('.portfolio-status').innerText(),/Der Saldo nach Finanzierung berücksichtigt nur erfasste Werte/);
   await yearSelect.selectOption('current');
   await limited.page.locator('#portfolioGrouping').selectOption('objects');
   await limited.page.locator('#portfolioPeriod').selectOption('year');
