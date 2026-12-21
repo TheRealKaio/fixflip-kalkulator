@@ -14,7 +14,7 @@ async function verifyImportSamples(page, width) {
  await tiles.first().waitFor({state:'visible'});
  const visibleIndices=mobile?[1,3]:[0,1,2,3];
  assert.equal(await tiles.count(),visibleIndices.length);
- assert.equal(await page.getByText('Welche Belege kann ich importieren?',{exact:true}).count(),1);
+ assert.equal(await page.getByText('1. Welche Belege kann ich importieren?',{exact:true}).count(),1);
  assert.equal(await page.locator('.billing-intake-help').count(),0);
  const actions=await page.locator('.wizard-panel[data-panel="0"]').evaluate(el=>{
   const bounds=node=>node.getBoundingClientRect().toJSON();

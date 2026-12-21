@@ -62,7 +62,7 @@ await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
 await page.locator('#tenantContact').waitFor({state:'attached'});
 const receiptIntro=page.locator('#abrechnung [data-panel="0"] .wizard-intro');
 assert.match(await receiptIntro.textContent(),/Lies eine Abrechnung ein oder importiere Kunden- und Objektdaten/);
-assert.equal(await page.locator('#abrechnung [data-panel="0"] .step-heading h3').textContent(),'Welche Belege kann ich importieren?');
+assert.equal(await page.locator('#abrechnung [data-panel="0"] .step-heading h3').textContent(),'1. Welche Belege kann ich importieren?');
 assert.equal(await page.getByText('Dateiformate und Importvorlage',{exact:true}).count(),0);
 async function openWizard(page){
  const summary=page.locator('.wizard-progress > summary');
@@ -446,9 +446,33 @@ page.on('dialog', dismissUnexpectedDialog);
 assert.equal(await savedSettlements.getByRole('button',{name:/Ben Test/}).count(),0);
 assert.equal(await savedSettlements.getByText('Weitere gespeicherte Vorschauen',{exact:true}).count(),0);
 await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
-await clickWizard(page,page.locator('.wizard-step').nth(3));
-await page.locator('#showPreview').click();
+const stableHeading=page.locator('#abrechnung .wizard-panel.active .step-heading h3');
+const layoutSettled=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+const stableStep=async index=>{
+ await page.locator('.wizard-step').nth(index).evaluate(button=>button.click());
+ await layoutSettled();
+ assert.equal(await stableHeading.count(),1);
+ assert.equal(await stableHeading.evaluate(el=>Number(el.closest('.wizard-panel').dataset.panel)),index);
+};
+for(const viewport of [{width:1280,height:720},{width:390,height:844}]){
+ await page.setViewportSize(viewport);
+ await stableStep(0);
+ await stableHeading.evaluate(el=>window.scrollBy({top:el.getBoundingClientRect().top-98,behavior:'instant'}));
+ const initialTop=await stableHeading.evaluate(el=>el.getBoundingClientRect().top);
+ for(const index of [1,2,3]){
+  await stableStep(index);
+  const top=await stableHeading.evaluate(el=>el.getBoundingClientRect().top);
+  assert.ok(Math.abs(top-initialTop)<=2,JSON.stringify({viewport,index,initialTop,top}));
+ }
+}
+await page.setViewportSize(originalSize);
+await stableHeading.evaluate(el=>window.scrollBy({top:el.getBoundingClientRect().top-98,behavior:'instant'}));
+const step4Top=await stableHeading.evaluate(el=>el.getBoundingClientRect().top);
+await page.locator('#showPreview').evaluate(button=>button.click());
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
+await layoutSettled();
+const finishTop=await page.locator('.assistant-finish > h3').evaluate(el=>el.getBoundingClientRect().top);
+assert.ok(Math.abs(step4Top-finishTop)<=2,JSON.stringify({step4Top,finishTop}));
 const automaticArchive = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
 assert.deepEqual(automaticArchive.filter(record => record.report && record.leaseId).map(record => record.leaseId).sort(), ['a','b']);
 // Edit a historical snapshot in an isolated browser context with changed master data.
