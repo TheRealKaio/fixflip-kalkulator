@@ -81,6 +81,12 @@ async function assertWealthLayout(wealth){
  assert.deepEqual(layout,{gridAligned:true,separated:true,singleFrame:true,continuous:true,whiteHeader:true,buttonCentered:true});
 }
 
+async function assertWealthToggleName(scope,name){
+ const toggle=scope.getByRole('button',{name,exact:true});
+ assert.equal(await toggle.isVisible(),true);
+ assert.equal(await toggle.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+}
+
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
  try{
@@ -139,7 +145,7 @@ async function assertWealthLayout(wealth){
    await metrics.locator('.metric').nth(4).locator('b').innerText());
   await sameBalance();
   assert.equal(await wealth.locator('select,input').count(),0);
-  assert.equal(await growth.textContent(),'Schätzung einblenden');
+  await assertWealthToggleName(wealth,'Erweiterte Vermögensentwicklung');
   assert.equal(await growth.getAttribute('aria-expanded'),'false');
   assert.equal(await wealth.locator('#portfolioWealthEstimate').isVisible(),false);
   const oldTiles=await metrics.locator('.metric').evaluateAll(nodes=>nodes.map(node=>({
@@ -162,7 +168,7 @@ async function assertWealthLayout(wealth){
   await wealthHelp.getByRole('button',{name:'Schließen',exact:true}).click();
   const panels=wealth.locator('.portfolio-wealth-panels > section');
   assert.equal(await panels.evaluateAll(([a,b])=>Math.abs(a.clientWidth-b.clientWidth)<=1&&b.getBoundingClientRect().top>=a.getBoundingClientRect().bottom),true);
-  assert.equal(await growth.textContent(),'Schätzung ausblenden');
+  await assertWealthToggleName(wealth,'Erweiterte Vermögensentwicklung');
   assert.equal(await wealth.locator('[data-key="estimateTax"]').evaluate(el=>getComputedStyle(el).borderBottomWidth),'0px');
   await sameBalance();
   await growth.evaluate(button=>button.scrollIntoView({block:'center'}));
@@ -526,7 +532,7 @@ async function assertWealthLayout(wealth){
    assert.equal(await filterYear.evaluate(el=>el.getRootNode().activeElement===el),true);
    await toggle.click();
   }
-  for(const [width,height] of [[320,740],[390,844],[844,390],[900,1080]]){
+  for(const [width,height] of [[320,740],[390,844],[844,390],[768,1024],[900,1080]]){
    const responsive=await fixture(browser,{...(width<900?devices['iPhone 13']:{}),viewport:{width,height}});
    const view=responsive.page.locator('#statistik');
    const statsButton=responsive.page.getByRole('button',{name:'Statistik',exact:true});
@@ -534,7 +540,17 @@ async function assertWealthLayout(wealth){
    await statsButton.click();
    await view.locator('#portfolioYear').selectOption('2025');
    await assertWealthLayout(view.locator('.portfolio-wealth'));
-   await view.locator('.portfolio-wealth-toggle').click();
+   const compact=width<=700||height<=500;
+   const wording=expanded=>compact?(expanded?'Schätzung ausblenden':'Schätzung einblenden'):'Erweiterte Vermögensentwicklung';
+   const toggle=view.locator('.portfolio-wealth-toggle');
+   const arrow=toggle.locator('svg');
+   await assertWealthToggleName(view,wording(false));
+   assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+   assert.equal(await arrow.evaluate(el=>getComputedStyle(el).transform),'none');
+   await toggle.click();
+   await assertWealthToggleName(view,wording(true));
+   assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+   assert.equal(await arrow.evaluate(el=>getComputedStyle(el).transform),'matrix(-1, 0, 0, -1, 0, 0)');
    await view.locator('#portfolioWealthEstimate').waitFor({state:'visible'});
    await assertWealthLayout(view.locator('.portfolio-wealth'));
    const geometry=await view.locator('.portfolio-wealth-panels').evaluate(element=>{

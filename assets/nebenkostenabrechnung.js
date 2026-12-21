@@ -1371,7 +1371,8 @@ Mit freundlichen Grüßen
      const list=makeImportEl('dl',undefined,'portfolio-detail-list');
      line(list,'wealthPrincipal','Darlehenstilgung',principal);
      line(list,'wealthSurplus',surplus<0?'Fehlbetrag nach Finanzierung':'Überschuss nach Finanzierung',surplus);
-     const toggleLabel=document.createTextNode('');
+     const toggleLabel=makeImportEl('span','Erweiterte Vermögensentwicklung','portfolio-wealth-toggle-label');
+     const compactToggleLabel=makeImportEl('span',undefined,'portfolio-wealth-toggle-label-compact');
      const toggle=action('',()=>{
       try{saveStatisticsSettings({...statisticsSettings(),showEstimate:!expanded});}
       catch{settlementNotice('Anzeigeeinstellung konnte nicht gespeichert werden.');return;}
@@ -1379,14 +1380,15 @@ Mit freundlichen Grüßen
       updateEstimate();
       toggle.focus({preventScroll:true});
      });
-     toggle.prepend(toggleLabel);
+     toggle.prepend(toggleLabel,compactToggleLabel);
      toggle.classList.add('portfolio-wealth-toggle');
      toggle.setAttribute('aria-expanded',String(expanded));toggle.setAttribute('aria-controls',estimate.id);
      toggle.insertAdjacentHTML('beforeend','<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 7 6 6 6-6"/></svg>');
      main.append(hero,list,toggle);
      const footnote=makeImportEl('p',undefined,'mini wealth-footnote');
      function updateEstimate(){
-      toggleLabel.textContent=expanded?'Schätzung ausblenden':'Schätzung einblenden';
+      const verb=expanded?'ausblenden':'einblenden';
+      compactToggleLabel.textContent='Schätzung '+verb;
       toggle.setAttribute('aria-expanded',String(expanded));
       estimate.hidden=!expanded;
       estimate.replaceChildren();
@@ -15766,6 +15768,12 @@ ${form.elements.fromName.value}`;
       .wealth-hero b{display:block;color:var(--nic-green);font-size:var(--nic-h2-size,22px);margin-block:6px;overflow-wrap:anywhere}
       .wealth-average{position:relative;display:inline-block;background:color-mix(in srgb,var(--nic-green) 10%,transparent);color:var(--nic-green);padding:6px 36px 6px 8px;border-radius:8px;font-weight:600;overflow-wrap:anywhere}
       #statistik .portfolio-wealth-toggle{display:flex;align-items:center;justify-content:center;gap:8px;margin:12px auto;width:fit-content;max-width:calc(100% - 24px);min-height:44px;background:white;color:var(--nic-green);border:1px solid var(--nic-green)}
+      .portfolio-wealth-toggle > span{min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:center}
+      .portfolio-wealth-toggle > .portfolio-wealth-toggle-label-compact{display:none}
+      @media (max-width:700px), (max-height:500px) and (orientation:landscape) and (pointer:coarse){
+       .portfolio-wealth-toggle > .portfolio-wealth-toggle-label{display:none}
+       .portfolio-wealth-toggle > .portfolio-wealth-toggle-label-compact{display:inline}
+      }
       .portfolio-wealth-toggle svg{width:18px;height:18px;flex:none}
       .portfolio-wealth-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
       #statistik .wealth-footnote{margin:0;padding:10px 12px;background:var(--nic-background)}
