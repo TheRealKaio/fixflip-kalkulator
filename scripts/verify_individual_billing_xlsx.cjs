@@ -139,6 +139,23 @@ async function file(name,meta,positions){
   assert.deepEqual(draft.rows.map(row=>row[0]),['umlagefaehig','umlagefaehig','nicht_umlagefaehig','ruecklage']);
   assert.equal(build({...draft,draft}).totals.reserves,24990);
   assert.equal(build({...draft,draft}).totals.expenses,109956);
+  const wizard=page.locator('#abrechnung');
+  assert.equal(await wizard.locator('[data-panel="0"] > .imported-actual-overview').count(),1);
+  assert.equal(await wizard.locator('[data-panel="0"] > .imported-actual-overview').evaluate(el=>el.nextElementSibling?.matches('.import-log-section')),true);
+  assert.equal(await wizard.locator(':is([data-panel="1"],[data-panel="2"]) .imported-actual-overview').count(),0);
+  for(const viewport of [{width:390,height:844},{width:844,height:390},{width:820,height:1180},{width:1440,height:900}]){
+   await page.setViewportSize(viewport);
+   const measurements=await wizard.locator('.wizard-panel').evaluateAll(panels=>{
+    const active=panels.find(p=>p.classList.contains('active'));
+    try{return panels.map(panel=>{
+     for(const candidate of panels)candidate.classList.toggle('active',candidate===panel);
+     const box=panel.getBoundingClientRect(),heading=panel.querySelector(':scope > .step-heading h3').getBoundingClientRect();
+     return {top:heading.top-box.top,left:heading.left-box.left};
+    });}finally{for(const panel of panels)panel.classList.toggle('active',panel===active);}
+   });
+   assert(measurements.length===4&&measurements.every(({top,left})=>Math.abs(top-measurements[0].top)<1&&Math.abs(left-measurements[0].left)<1),JSON.stringify({viewport,measurements}));
+  }
+  await page.setViewportSize({width:390,height:844});
   await continueButton.click();
   assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'),'1');
   assert.match(await stepOne.getAttribute('aria-label'),/Erledigt$/);
