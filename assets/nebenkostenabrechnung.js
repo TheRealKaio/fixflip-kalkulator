@@ -7190,8 +7190,11 @@ ${form.elements.fromName.value}`;
      button.hidden = name === null;
      button.title = name === null ? '' : name + ' löschen';
      button.setAttribute('aria-label', button.title);
-     const preparation=button.closest('article')?.querySelector('.editor-preparation-actions');
+     const editor=button.closest('article');
+     const preparation=editor?.querySelector('.editor-preparation-actions');
      if(preparation)preparation.hidden=name===null;
+     const wealthBasis=editor?.querySelector('[data-wealth-basis-editor]');
+     if(wealthBasis)wealthBasis.hidden=name===null;
     }
     function addPreparationActions(saveButton,context,heading,scope){
      const footer=saveButton.closest('.foot-actions');
@@ -7758,9 +7761,12 @@ ${form.elements.fromName.value}`;
      body.append(form);dialog.append(header,body);root.append(dialog);
      loadProfile();showPropertyFinancingModal(dialog);
     }
-    function addWealthBasisAction(actions,context,scope){
-     const button=preparationButton('Immobilienwert und Erwerb','Immobilienwert und Erwerb',financingIcon,context);
-     button.addEventListener('click',()=>openWealthBasis(scope));actions.append(button);
+    function addWealthBasisAction(saveButton,scope){
+     const row=makeImportEl('div',undefined,'wealth-basis-actions');
+     row.dataset.wealthBasisEditor='';row.hidden=true;
+     const button=action('Immobilienwert und Erwerb',()=>openWealthBasis(scope));
+     button.className='btn';row.append(button);
+     saveButton.closest('.foot-actions').before(row);
     }
     function openWealthBasis(scope){
      if(!permitSettlement(scope))return;
@@ -7816,7 +7822,7 @@ ${form.elements.fromName.value}`;
       (basis.valueCents===null?basis.date==='':Number.isSafeInteger(basis.valueCents)&&basis.valueCents>0&&basis.date!=='');
     }
     addFinancingAction(objectPreparation,'das Objekt','objects');
-    addWealthBasisAction(objectPreparation,'das Objekt','objects');
+    addWealthBasisAction(byId('saveProperty'),'objects');
     function recordRemoveButton(name,callback){
      const button=action('',callback);button.innerHTML=deleteIcon;button.className='contact-delete';button.setAttribute('aria-label',name+' löschen');button.title=name+' löschen';return button;
     }
@@ -8670,7 +8676,7 @@ ${form.elements.fromName.value}`;
     byId('saveUnit').before(removeUnit);
     const unitPreparation=addPreparationActions(byId('saveUnit'),'die Einheit',byId('unitEntryCard').querySelector('.entry-heading'),'units');
     addFinancingAction(unitPreparation,'die Einheit','units');
-    addWealthBasisAction(unitPreparation,'die Einheit','units');
+    addWealthBasisAction(byId('saveUnit'),'units');
     const unitOverviewTable=byId('unitRows').closest('table'),unitOverviewCard=unitOverviewTable.closest('article');
     const unitOverviewColumn=document.createElement('div');
     unitOverviewColumn.className='unit-overview-column';
@@ -15691,15 +15697,18 @@ ${form.elements.fromName.value}`;
       #statistik .portfolio-filters .field > :is(span,label){font-weight:700}
       #statistik .portfolio-filters :is(.field,select){min-width:0;width:100%}
       #statistik .portfolio-filters [hidden]{display:none!important}
-      #statistik .portfolio-year-trigger{
+      :is(#statistik,#statistik-einstellungen) .portfolio-year-trigger{
        box-sizing:border-box;width:100%;min-width:0;min-height:var(--nic-field-height,44px);
        border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);padding:8px 36px 8px 12px;
        color:var(--nic-ink);background:var(--nic-input-bg,#fff) right 11px center / 16px 16px no-repeat
         url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23596674' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
        text-align:start;font:inherit;line-height:1.35;overflow-wrap:anywhere;cursor:pointer
       }
-      #statistik .portfolio-year-trigger:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
+      :is(#statistik,#statistik-einstellungen) .portfolio-year-trigger:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
 
+      #statistik-einstellungen [hidden],.wealth-basis-actions[hidden]{display:none!important}
+      .wealth-basis-actions{display:flex;justify-content:flex-end;margin-block:12px}
+      @media(max-width:700px){.wealth-basis-actions .btn{width:100%}}
       .statistic-assumption{min-width:0;margin:16px 0;padding:0;border:0}
       .statistic-assumption-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
       .statistic-assumption-grid .field:last-child{grid-column:1/-1}
