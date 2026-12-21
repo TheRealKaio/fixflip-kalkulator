@@ -621,6 +621,20 @@
   return {...values,...overrides,unbilledUnits,periods,years,months,mixedPeriods,coverage,monthly,rentPerSqm,rentPerSqmBasis,occupancyBasis,vacancyPercent:vacancyPercent(occupancyBasis),issues,
    partialCosts:rows.some(row=>row.partialCosts),partialIncome:rows.some(row=>row.partialIncome),missingHeating:rows.some(row=>row.missingHeating)};
  }
+ // Detail-only figures, independent of the object dropdown and excluded from totals.
+ function detailResultsWithoutStatement(children){
+  const values={};
+  for(const key of outcomeKeys){
+   const fallback=children.map(row=>row.resultsWithoutStatement?.[key]);
+   if(!fallback.some(Boolean))continue;
+   if(children.length===1){values[key]=fallback[0];continue;}
+   const annual=children.map((row,i)=>fallback[i]?.cents??row[key]);
+   const monthly=children.map((row,i)=>fallback[i]?.monthlyCents??row.monthly[key]);
+   if(!annual.every(cents)||!monthly.every(cents))continue;
+   values[key]={cents:sum(annual),monthlyCents:sum(monthly),combined:true};
+  }
+  return Object.keys(values).length?values:undefined;
+ }
  function build({objects=[],units=[],leases=[],archive=[],draft=null,year='latest',objectId='',asOf=localDate()}={}) {
   const current=year==='current',latest=year==='latest',portfolioLatest=latest&&!objectId;
   const useLatest=latest||current, requireOperatingCosts=portfolioLatest||current;
@@ -710,8 +724,14 @@
    const loanEstimates=[...ownEstimates.values()];
    for(const {estimate,name} of standalone)if(estimate)loanEstimates.push({...estimate,label:name});
    const row=rollup(childRows,{id:entity.id,objectId:entity.id,name:entity.fields?.propertyName||entity.id,occupancy,loanEstimates});
-   row.area=areaOf(entity.fields?.propertyArea);
-   row.coverage.area={known:row.area===null?0:1,total:1};
+   const details=detailResultsWithoutStatement(childRows);
+   if(details)row.resultsWithoutStatement=details;
+   // Show the area from the unit records, not the WEG's declared total.
+   // Count each unit once if it was rented at any time in its evaluated period.
+   const rented=childRows.filter(unit=>unit.occupancyBasis&&unit.occupancyBasis.vacantDays<unit.occupancyBasis.days);
+   const areaKnown=childRows.length>0&&childRows.every(unit=>unit.occupancyBasis)&&rented.every(unit=>finite(unit.area));
+   row.area=areaKnown?sum(rented.map(unit=>unit.area))??0:null;
+   row.coverage.area={known:areaKnown?1:0,total:1};
    if(!childRows.length)row.issues.push('Keine Einheiten für dieses Objekt erfasst.');
    if(ownRecord&&childRows.length===children.length&&(comparable(childRows)||childRows.every(unit=>!unit.periods.length))){
     for(const key of financeKeys){

@@ -1088,7 +1088,7 @@ Mit freundlichen Grüßen
       <p class="muted">Mieten und Vorauszahlungen sind vertragliche Soll-Beträge, keine bestätigten Zahlungseingänge. Aus Abrechnungen zählen umlagefähige und nicht umlagefähige Kosten, einschließlich der Rücklagenzuführung. Nur hinterlegte Finanzierungen werden abgezogen. Ohne Finanzierungseintrag wird keine Kreditrate angesetzt.</p></div></div>
       <div class="form-grid portfolio-filters">
         <label class="field"><span>Objekt</span><select id="portfolioObject"></select></label>
-        <label class="field"><span>Abrechnungsjahr</span><select id="portfolioYear"></select></label>
+        <div class="field"><label id="portfolioYearLabel" for="portfolioYear">Abrechnungsjahr</label><select id="portfolioYear"></select><button type="button" class="portfolio-year-trigger" hidden aria-labelledby="portfolioYearLabel portfolioYearTrigger" id="portfolioYearTrigger" aria-haspopup="listbox" aria-expanded="false"></button></div>
         <label class="field"><span>Darstellung</span><select id="portfolioPeriod"><option value="year">Gesamtzeitraum</option><option value="month">Monatsdurchschnitt</option></select></label>
         <label class="field"><span>Ansicht</span><select id="portfolioGrouping"><option value="objects">Nach Objekten</option><option value="units">Nach Einheiten</option></select></label>
       </div>
@@ -1164,6 +1164,7 @@ Mit freundlichen Grüßen
     unitPage.querySelector('.immobilien-view-switch').before(propertyMetrics);
     const portfolioObject=portfolioPage.querySelector('#portfolioObject');
     const portfolioYear=portfolioPage.querySelector('#portfolioYear');
+    window.NICOneTapSelect?.enhance?.(portfolioYear,portfolioPage.querySelector('#portfolioYearTrigger'));
     const portfolioPeriod=portfolioPage.querySelector('#portfolioPeriod');
     const portfolioGrouping=portfolioPage.querySelector('#portfolioGrouping');
     const portfolioMetrics=portfolioPage.querySelector('.portfolio-metrics');
@@ -1319,10 +1320,6 @@ Mit freundlichen Grüßen
       return;
      }
      const rows=report[portfolioGrouping.value]||[];
-     // A selected object with exactly one unit is also a single-unit detail,
-     // even if the default view is still "Nach Objekten". Keep all totals unchanged.
-     const singleUnitDetail=portfolioGrouping.value==='objects'&&portfolioObject.value&&report.units.length===1
-      ?report.units[0]:null;
      if(!rows.length){
       portfolioStatus.textContent=portfolioYear.value==='latest'&&!portfolioObject.value
        ?'Keine Objekte mit auswertbarer Jahresabrechnung. Objekte ohne Abrechnung kannst du einzeln auswählen.'
@@ -1392,14 +1389,13 @@ Mit freundlichen Grüßen
         if(key==='taxable'&&row[key]==null)continue;
         const item=makeImportEl('div');
         if(key==='afterFinancing')item.className='portfolio-detail-highlight';
-        const unitDetail=portfolioGrouping.value==='units'?row:singleUnitDetail;
-        const withoutStatement=row[key]==null?unitDetail?.resultsWithoutStatement?.[key]:null;
+        const withoutStatement=row[key]==null?row.resultsWithoutStatement?.[key]:null;
         if(withoutStatement){
-         const {cents,monthlyCents,year}=withoutStatement;
+         const {cents,monthlyCents,year,combined}=withoutStatement;
          item.dataset.metric=key+'-without-statement';
          const value=makeImportEl('dd',portfolioCurrency.format((monthly?monthlyCents:cents)/100));
          const basis=key==='beforeFinancing'?'Soll-Kaltmiete':key==='afterFinancing'?'Soll-Kaltmiete minus hinterlegte Kreditraten':'Soll-Kaltmiete minus hinterlegte Zinsen';
-         value.title=year+': '+basis+', ohne noch nicht abgerechnete Kosten.';
+         value.title=combined?'Summe der Einheitenergebnisse, ohne noch nicht abgerechnete Kosten.':year+': '+basis+', ohne noch nicht abgerechnete Kosten.';
          value.setAttribute('aria-label',value.textContent+' · '+value.title);
          item.append(makeImportEl('dt',label),value);
          list.append(item);
@@ -7690,7 +7686,7 @@ ${form.elements.fromName.value}`;
      const later=document.createElement('button');later.type='button';later.className='btn secondary';later.textContent=first?'Später erfassen':'Zurück zur Übersicht';later.addEventListener('click',()=>prompt.remove());
      prompt.append(title,info,add,later);panel.querySelector('.immobilien-view-switch').after(prompt);
     }
-    function renderObjects(){
+    function renderObjects(focusToggleId){
      const list=byId('objectOverview');list.replaceChildren();
      const objects=sortedObjects();
      if(!objects.some(o=>o.id===objectFilterId))objectFilterId='';
@@ -7702,9 +7698,33 @@ ${form.elements.fromName.value}`;
       const item=document.createElement('div');item.className='immobilien-object-row';
       item.append(masterListButton(o.fields.propertyName,()=>{if(requestObjectEdit(o)){revealMasterEditor('objectDetailPanel','propertyName');}}));
       if(settlementAccess('units')==='all'){
-       const toggle=document.createElement('button');toggle.type='button';toggle.className='contact-edit immobilien-unit-toggle';const children=savedUnits.filter(u=>u.objectId===o.id);toggle.textContent=children.length+' Einheiten '+(propertyExpanded.has(o.id)?'−':'+');toggle.setAttribute('aria-expanded',String(propertyExpanded.has(o.id)));toggle.addEventListener('click',()=>{if(propertyExpanded.has(o.id))propertyExpanded.delete(o.id);else propertyExpanded.add(o.id);renderObjects();});item.append(toggle);
-       if(propertyExpanded.has(o.id)){const nested=document.createElement('div');nested.className='immobilien-object-units';for(const u of children){nested.append(masterListButton(u.name,()=>{if(!requestUnitEdit(u))return;unitPageInitialized=true;renderUnits();unitTab.click();revealMasterEditor('unitEntryCard','unitName');}));}const add=document.createElement('button');add.type='button';add.className='contact-edit';add.textContent='+ Einheit hinzufügen';add.addEventListener('click',()=>beginPropertyUnit(o.id));nested.append(add);item.append(nested);}
-      }list.append(item);
+       const toggle=document.createElement('button');toggle.type='button';toggle.className='contact-edit immobilien-unit-toggle';
+       const children=savedUnits.filter(u=>u.objectId===o.id);
+       const expanded=propertyExpanded.has(o.id),numberLabel=children.length+' '+(children.length===1?'Einheit':'Einheiten');
+       const count=document.createElement('span');count.className='immobilien-unit-count';count.textContent=numberLabel;
+       const sign=document.createElement('span');sign.className='immobilien-unit-expand-sign';sign.textContent=expanded?'−':'+';
+       sign.setAttribute('aria-hidden','true');
+       toggle.append(count,sign);
+       toggle.setAttribute('aria-label',(expanded?'Einheiten einklappen: ':'Einheiten aufklappen: ')+o.fields.propertyName+' · '+numberLabel);
+       toggle.setAttribute('aria-expanded',String(expanded));
+       if(expanded){
+        const nested=document.createElement('div');nested.className='immobilien-object-units';
+        for(const u of children)nested.append(masterListButton(u.name,()=>{
+         if(!requestUnitEdit(u))return;
+         unitPageInitialized=true;renderUnits();unitTab.click();revealMasterEditor('unitEntryCard','unitName');
+        }));
+        const add=document.createElement('button');add.type='button';add.className='contact-edit';
+        add.textContent='+ Einheit hinzufügen';add.addEventListener('click',()=>beginPropertyUnit(o.id));
+        nested.append(add);item.append(nested);
+       }
+       toggle.addEventListener('click',()=>{
+        if(expanded)propertyExpanded.delete(o.id);else propertyExpanded.add(o.id);
+        renderObjects(o.id);
+       });
+       item.insertBefore(toggle,item.children[1]||null);
+      }
+      list.append(item);
+      if(focusToggleId===o.id)item.querySelector('.immobilien-unit-toggle')?.focus({preventScroll:true});
      }
     }
     function masterListButton(name,open){
@@ -15076,8 +15096,23 @@ ${form.elements.fromName.value}`;
       .immobilien-next{display:grid;gap:10px;padding:14px;margin:0 0 16px;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);background:var(--nic-settlement-surface)}
       .immobilien-next p{margin:0}.immobilien-next .btn{width:100%}
       .immobilien-object-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-bottom:1px solid var(--nic-border)}
-      .immobilien-object-row > .master-list-button{border-bottom:0}.immobilien-object-units{grid-column:1/-1;padding-inline-start:18px}.immobilien-unit-toggle{min-height:44px;white-space:nowrap}
-      .immobilien-flat-group > summary{display:none!important}.immobilien-unit-context{display:block;font-weight:400;margin-top:3px;color:var(--nic-muted)}
+      .immobilien-object-row > .master-list-button{border-bottom:0}.immobilien-object-units{grid-column:1/-1;padding-inline-start:18px} .immobilien-unit-toggle{min-height:44px;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+      @media(max-width:700px) and (orientation:portrait){
+       #objectOverview .immobilien-object-row > .master-list-button{
+        min-width:0;gap:6px;padding-inline-end:0;
+       }
+       #objectOverview .immobilien-object-row > .master-list-button > span:first-child,
+       #objectOverview .immobilien-object-units .master-list-button > span:first-child{
+        display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;hyphens:none;
+       }
+       #objectOverview .immobilien-unit-count{display:none}
+       #objectOverview .immobilien-unit-toggle{width:44px;min-width:44px;justify-content:center;padding-inline:0;color:var(--nic-green)}
+       #objectOverview .immobilien-unit-expand-sign{font-size:20px;line-height:1}
+       #objectOverview .immobilien-object-units{min-width:0}
+       #objectOverview .immobilien-object-units .master-list-button > svg{display:none}
+       #objectOverview .immobilien-object-units .master-list-button{color:var(--nic-green)}
+      }
+      .immobilien-flat-group > summary{display:none!important}.immobilien-unit-context{display:block;margin-top:3px;color:var(--nic-muted)}
       .unit-master-selectors{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0 0 16px}
       .unit-master-selectors:has(> .master-selection[hidden]){grid-template-columns:minmax(0,1fr)}
       .unit-master-selectors:not(:has(> .master-selection:not([hidden]))){display:none}
@@ -15128,7 +15163,8 @@ ${form.elements.fromName.value}`;
         gap:8px 12px;padding:8px 0;border-bottom:1px solid var(--nic-border);
        }
        .unit-building-group > .table tbody td{display:block;padding:0;border:0;min-width:0;overflow-wrap:anywhere}
-       .unit-building-group > .table tbody td:first-child{grid-column:1/-1;padding-inline-end:44px}
+       /* Only reserve space for a separate action cell, not a full-row edit button. */
+       .unit-building-group > .table tbody td:first-child:not(:only-child){grid-column:1/-1;padding-inline-end:44px}
        .unit-building-group > .table tbody td[data-label]::before{
         content:attr(data-label);display:block;color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px);
        }
@@ -15272,7 +15308,20 @@ ${form.elements.fromName.value}`;
        background:transparent;color:var(--nic-ink);font:inherit;text-align:start;cursor:pointer;
       }
       .master-list-button > span:first-child{min-width:0;overflow-wrap:anywhere}
-      :is(#contactOverview,#objectOverview) .master-list-button > span:first-child{font-weight:700}
+      #contactOverview .master-list-button > span:first-child{font-weight:700}
+      :is(#objekte,#einheiten){
+       --nic-property-list-title:var(--nic-body-font-size,16px);
+       --nic-property-list-context:min(var(--nic-property-list-title),var(--nic-subtext-font-size,14px));
+      }
+      :is(#objectOverview .immobilien-object-row > .master-list-button,#einheiten .unit-building-group .master-list-button) > span:first-child{
+       font-size:var(--nic-property-list-title);font-weight:700;
+      }
+      :is(#objectOverview .immobilien-object-units .master-list-button > span:first-child,#einheiten .immobilien-unit-context){
+       font-size:var(--nic-property-list-context);font-weight:400;
+      }
+      @media(max-width:700px) and (orientation:portrait){
+       :is(#objekte,#einheiten){--nic-property-list-title:min(var(--nic-body-font-size,16px),15px)}
+      }
       .master-list-button,.master-list-button:is(:hover,:active,:focus-visible){
        background:transparent;box-shadow:none;filter:none;transform:none;text-decoration:none;
       }
@@ -15317,8 +15366,18 @@ ${form.elements.fromName.value}`;
     // button and route in the footer and header, preserving the active panel.
     style.textContent += `
       #statistik .portfolio-filters{margin-block:0 12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
-      #statistik .portfolio-filters .field > span{font-weight:700}
+      #statistik .portfolio-filters .field > :is(span,label){font-weight:700}
       #statistik .portfolio-filters :is(.field,select){min-width:0;width:100%}
+      #statistik .portfolio-filters [hidden]{display:none!important}
+      #statistik .portfolio-year-trigger{
+       box-sizing:border-box;width:100%;min-width:0;min-height:var(--nic-field-height,44px);
+       border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);padding:8px 36px 8px 12px;
+       color:var(--nic-ink);background:var(--nic-input-bg,#fff) right 11px center / 16px 16px no-repeat
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23596674' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+       text-align:start;font:inherit;line-height:1.35;overflow-wrap:anywhere;cursor:pointer
+      }
+      #statistik .portfolio-year-trigger:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
+
       #statistik .portfolio-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;margin-block:12px}
       #statistik .portfolio-metrics .metric{position:relative;min-width:0}
       #statistik .portfolio-metrics .metric b{font-variant-numeric:tabular-nums;padding-inline-end:30px;overflow-wrap:anywhere}

@@ -206,12 +206,71 @@ async function openPropertyView(page,name){
     assert.ok(layout.picker.bottom<=layout.card.top+1,id+' Auswahl oberhalb der Box at '+width);
     assert.ok(layout.add.bottom<=layout.card.top+1,id+' Hinzufügen im Seitenkopf at '+width);
     if(width>700)assert.ok(Math.abs(layout.add.right-layout.card.right)<2,id+' rechtsbündig at '+width);
+    if(id==='einheiten'&&width<=700&&height>width){
+     const rows=await page.locator('#einheiten .unit-building-group .master-list-button').evaluateAll(buttons=>
+      buttons.map(button=>{
+       const bounds=el=>el.getBoundingClientRect();
+       return {left:bounds(button).left,right:bounds(button).right,iconRight:bounds(button.querySelector('svg')).right};
+      }));
+     assert.ok(rows.length>0,'Einheiten für die mobile Ausrichtungsprüfung');
+     for(const row of rows){
+      assert.ok(Math.abs(row.left-layout.card.left)<2&&Math.abs(row.right-layout.card.right)<2,
+       'Trennlinie nutzt die volle Breite bei '+width+'px');
+      assert.ok(Math.abs(row.iconRight-layout.save.right)<2,
+       'Bleistift bündig mit rechter Kante der Formularfelder bei '+width+'px');
+     }
+    }
     if(process.env.NIC_SCREENSHOT_DIR&&width===1440){
      await panel.scrollIntoViewIfNeeded();
      await page.screenshot({path:process.env.NIC_SCREENSHOT_DIR+'/'+id+'-Editor.png'});
     }
    }
   }
+  for(const [width,height] of [[320,844],[390,844],[690,390],[1440,1000]]){
+   await page.setViewportSize({width,height});
+   await area('objekte');
+   const object=page.locator('#objectOverview .immobilien-object-row').filter({
+    has:page.getByRole('button',{name:'WEG Alsterufer bearbeiten',exact:true})});
+   const title=object.getByRole('button',{name:'WEG Alsterufer bearbeiten',exact:true});
+   const toggle=object.locator('.immobilien-unit-toggle');
+   const portrait=width<=700&&height>width;
+   assert.equal(await object.locator('.immobilien-unit-count').isVisible(),!portrait);
+   assert.equal(await title.locator('svg').isVisible(),true);
+   assert.match(await toggle.getAttribute('aria-label'),/WEG Alsterufer.*Einheiten?/);
+   if(portrait){
+    const row=await object.evaluate(el=>{
+     const title=el.querySelector(':scope > .master-list-button'),name=title.firstElementChild,button=el.querySelector('.immobilien-unit-toggle');
+     return {nowrap:getComputedStyle(name).whiteSpace,overlap:title.getBoundingClientRect().right-button.getBoundingClientRect().left,
+      overflow:el.scrollWidth-el.clientWidth,height:button.getBoundingClientRect().height};
+    });
+    assert.equal(row.nowrap,'nowrap');assert.ok(row.overflow<=1&&row.overlap<=1&&row.height>=44);
+   }
+   if((await toggle.getAttribute('aria-expanded'))==='false')await toggle.click();
+   assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+   const child=object.getByRole('button',{name:'Wohnung B bearbeiten',exact:true});
+   assert.equal(await child.isVisible(),true);
+   assert.equal(await child.locator('svg').isVisible(),!portrait);
+   const typography=node=>node.evaluate(el=>{const style=getComputedStyle(el);return [Number.parseFloat(style.fontSize),style.fontWeight];});
+   const objectTitle=await typography(title.locator('span').first());
+   const objectContext=await typography(child.locator('span').first());
+   assert.equal(objectTitle[1],'700');
+   assert.equal(objectContext[1],'400');
+   assert.ok(objectTitle[0]>=objectContext[0]);
+   await toggle.click();
+   assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+   await area('einheiten');
+   const listedUnit=page.locator('.unit-building-group').getByRole('button',{name:'Wohnung B bearbeiten',exact:true});
+   assert.deepEqual(await typography(listedUnit.locator('span').first()),objectTitle,'Gleiche Titel in Objekte/Einheiten');
+   assert.deepEqual(await typography(listedUnit.locator('.immobilien-unit-context')),objectContext,'Gleicher Hinweistext in Objekte/Einheiten');
+  }
+  await area('objekte');
+  await page.setViewportSize({width:390,height:844});
+  const compactObject=page.locator('#objectOverview .immobilien-object-row').filter({
+   has:page.getByRole('button',{name:'WEG Alsterufer bearbeiten',exact:true})});
+  await compactObject.getByRole('button',{name:/Einheiten aufklappen/}).click();
+  await compactObject.getByRole('button',{name:'Wohnung B bearbeiten',exact:true}).click();
+  assert.equal(await page.locator('.shell > .page.active').getAttribute('id'),'einheiten');
+  assert.equal(await page.locator('#unitName').inputValue(),'Wohnung B');
   assert.deepEqual(errors,[]);
   console.log('Objekt- und Einheitenauswahl, Suche, Entwürfe, Listen und sechs Bildschirmformate geprüft.');
  }finally{await browser.close();}
