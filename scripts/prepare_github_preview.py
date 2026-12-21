@@ -7,11 +7,33 @@ import shutil
 import subprocess
 import sys
 from urllib.parse import urlsplit
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
 PREFIX = '/fixflip-kalkulator/'
 PUBLIC_SETTINGS = 'https://neustart-immocheck.de/api/index.php?r=settings'
+LIVE_PREVIEW_SETTINGS = 'https://www.neustart-immocheck.de/api/index.php?r=settings'
+PUBLIC_PREVIEW_FIELDS = (
+    'company', 'social', 'favicon', 'websiteLogo', 'appleTouchIcon', 'meta',
+    'sharing', 'imageAlts', 'legal', 'content', 'contentSections', 'navigationVisibility',
+)
+
+
+def live_preview_settings(opener=urlopen):
+    request = Request(LIVE_PREVIEW_SETTINGS, headers={'X-NIC-Request': '1'})
+    with opener(request, timeout=25) as response:
+        payload = response.read(2_000_001)
+    if len(payload) > 2_000_000:
+        raise ValueError('Public settings response too large')
+    data = json.loads(payload)
+    settings = data['settings']
+    revision = data['revision']
+    if type(revision) is not int or revision < 1:
+        raise ValueError('Invalid public settings revision')
+    if not isinstance(settings.get('meta'), dict) or not isinstance(settings['meta'].get('content'), dict):
+        raise ValueError('Public website content missing')
+    snapshot = {key: settings[key] for key in PUBLIC_PREVIEW_FIELDS if key in settings}
+    return revision, snapshot, settings['layout']
 
 
 def public_layout(defaults, opener=urlopen):
@@ -21,6 +43,10 @@ def public_layout(defaults, opener=urlopen):
     if len(payload) > 2_000_000:
         raise ValueError('Public settings response too large')
     layout = json.loads(payload)['settings']['layout']
+    return validated_layout(defaults, layout)
+
+
+def validated_layout(defaults, layout):
     result = {}
     for key, default in defaults.items():
         value = layout.get(key, default)
@@ -89,13 +115,20 @@ mountUsers();
         if replacements:
             path.write_text(html)
 
-def prepare(source, target, live_layout=False):
+def prepare(source, target, live_layout=False, live_settings=False):
     if source.resolve() == target.resolve() or source.resolve() in target.resolve().parents:
         raise ValueError('Preview must use a separate output directory')
     layout = None
-    if live_layout:
+    snapshot = {}
+    revision = None
+    if live_layout or live_settings:
         bundled = json.loads((source / 'site-settings.json').read_text())
-        layout = preview_layout(bundled['layout'])
+        if live_settings:
+            revision, snapshot, live_values = live_preview_settings()
+            layout = validated_layout(bundled['layout'], live_values)
+        else:
+            layout = preview_layout(bundled['layout'])
+        snapshot['layout'] = layout
     if target.exists():
         shutil.rmtree(target)
     shutil.copytree(source, target, ignore=shutil.ignore_patterns('CNAME', '_checks'))
@@ -136,7 +169,10 @@ def prepare(source, target, live_layout=False):
             old_key = "const KEY='nic_site_settings_v1';"
             if text.count(old_key) != 1:
                 raise ValueError('Preview settings storage hook changed')
-            text = text.replace(old_key, "const KEY='nic_preview_site_settings_v2';")
+            key = 'nic_preview_site_settings_v2'
+            if revision is not None:
+                key += '-' + str(revision)
+            text = text.replace(old_key, f"const KEY='{key}';")
         if path.name == 'admin.html':
             # The preview uses the same native admin panel beneath the shared
             # header as the main application; local settings remain isolated.
@@ -148,7 +184,7 @@ def prepare(source, target, live_layout=False):
             if layout is not None:
                 def bootstrap(match):
                     settings = json.loads(match[2])
-                    settings['layout'] = layout
+                    settings.update(snapshot)
                     return match[1] + json.dumps(settings, ensure_ascii=True).replace('<', r'\u003c') + match[3]
                 text = re.sub(r'(<script\b[^>]*id="nic-published-settings"[^>]*>)(.*?)(</script>)', bootstrap, text, flags=re.S)
             text = re.sub(r'(<a\b[^>]*class="nic-logo-link"[^>]*href=")[^"]*(")', r'\g<1>' + PREFIX + r'\2', text)
@@ -162,8 +198,10 @@ def prepare(source, target, live_layout=False):
     if layout is not None:
         settings_path = target / 'site-settings.json'
         settings = json.loads(settings_path.read_text())
-        settings['layout'] = layout
+        settings.update(snapshot)
         settings_path.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + '\n')
+        if revision is not None:
+            print(f'Public website settings snapshot: revision {revision}')
         print('Public layout snapshot: body=' + str(layout['bodySize']) + 'px, h1=' + str(layout['h1']) + 'px; preview content preserved.')
     # Render the actual maintenance HTML in Pages only; never enable a backend.
     gate = source / 'content-gate.php'
@@ -200,5 +238,6 @@ if __name__ == '__main__':
     parser.add_argument('--source', type=Path, default=Path('_site'))
     parser.add_argument('--target', type=Path, default=Path('_preview'))
     parser.add_argument('--live-layout', action='store_true', help='Snapshot only public layout values at build time')
+    parser.add_argument('--live-settings', action='store_true', help='Embed the current public website settings in the isolated preview')
     args = parser.parse_args()
-    prepare(args.source, args.target, live_layout=args.live_layout)
+    prepare(args.source, args.target, live_layout=args.live_layout, live_settings=args.live_settings)
