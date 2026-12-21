@@ -1333,7 +1333,7 @@ Mit freundlichen Grüßen
      const date=value=>value.split('-').reverse().join('.');
      const periods=[...new Map(report.units.flatMap(row=>row.wealthPeriods).map(period=>[period.from+' '+period.to,period])).values()]
       .map(({from,to})=>date(from)+' bis '+date(to)).join(' · ');
-     const tile=makeImportEl('article',undefined,'card portfolio-wealth');
+     const tile=makeImportEl('article',undefined,'portfolio-wealth');
      tile.setAttribute('aria-labelledby','portfolioWealthTitle');
      const title=makeImportEl('h3','Vermögensaufbau');title.id='portfolioWealthTitle';
      const icon=makeImportEl('span');
@@ -15749,7 +15749,8 @@ ${form.elements.fromName.value}`;
       @media (max-width:700px){.statistic-assumption-grid{grid-template-columns:minmax(0,1fr)}}
       #statistik .portfolio-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-block:12px}
       .portfolio-wealth{grid-column:1/-1;position:relative;min-width:0}
-      #statistik .portfolio-wealth h3{display:flex;align-items:center;gap:8px;margin:0}
+      #statistik .portfolio-wealth > h3{display:flex;align-items:center;gap:8px;margin:0;font-size:var(--nic-h3-font-size,18px);line-height:1.25;overflow-wrap:anywhere}
+      .portfolio-wealth > h3 > span{flex:none}
       .portfolio-wealth h3 svg{display:block;width:28px;height:28px;color:var(--nic-green)}
       .portfolio-wealth-panels{border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);overflow:hidden;margin-top:8px}
       #statistik .portfolio-wealth .portfolio-detail-list{grid-template-columns:minmax(0,1fr);gap:0}

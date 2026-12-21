@@ -58,6 +58,23 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
  return {page,errors};
 }
 
+async function assertWealthWidth(wealth){
+ const layout=await wealth.evaluate(element=>{
+  const grid=element.parentElement.getBoundingClientRect();
+  const style=getComputedStyle(element);
+  const title=element.querySelector('h3');
+  const box=element.querySelector('.portfolio-wealth-panels');
+  const aligned=node=>{
+   const rect=node.getBoundingClientRect();
+   return Math.abs(rect.left-grid.left)<1&&Math.abs(rect.right-grid.right)<1;
+  };
+  return {unframed:style.borderLeftWidth==='0px'&&style.paddingLeft==='0px'&&style.paddingRight==='0px',
+   titleAligned:aligned(title),periodAligned:aligned(element.querySelector('p')),boxAligned:aligned(box),
+   boxFramed:parseFloat(getComputedStyle(box).borderLeftWidth)>0};
+ });
+ assert.deepEqual(layout,{unframed:true,titleAligned:true,periodAligned:true,boxAligned:true,boxFramed:true});
+}
+
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
  try{
@@ -110,6 +127,7 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
    assert.equal(await trigger.getAttribute('aria-expanded'),'false');
   }
   const wealth=stats.locator('.portfolio-wealth');
+  await assertWealthWidth(wealth);
   const growth=wealth.locator('.portfolio-wealth-toggle');
   const sameBalance=async()=>assert.equal(await wealth.locator('[data-key="wealthSurplus"] dd').innerText(),
    await metrics.locator('.metric').nth(4).locator('b').innerText());
@@ -502,7 +520,7 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
    assert.equal(await filterYear.evaluate(el=>el.getRootNode().activeElement===el),true);
    await toggle.click();
   }
-  for(const [width,height] of [[390,844],[844,390],[900,1080]]){
+  for(const [width,height] of [[320,740],[390,844],[844,390],[900,1080]]){
    const responsive=await fixture(browser,{...(width<900?devices['iPhone 13']:{}),viewport:{width,height}});
    const view=responsive.page.locator('#statistik');
    const statsButton=responsive.page.getByRole('button',{name:'Statistik',exact:true});
@@ -511,6 +529,7 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
    await view.locator('#portfolioYear').selectOption('2025');
    await view.locator('.portfolio-wealth-toggle').click();
    await view.locator('#portfolioWealthEstimate').waitFor({state:'visible'});
+   await assertWealthWidth(view.locator('.portfolio-wealth'));
    const geometry=await view.locator('.portfolio-wealth-panels').evaluate(element=>{
     const [left,right]=[...element.children].map(node=>node.getBoundingClientRect());
     return {stacked:right.top>left.top,overflow:element.scrollWidth>element.clientWidth+1};
