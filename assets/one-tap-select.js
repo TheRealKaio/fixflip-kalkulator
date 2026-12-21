@@ -184,7 +184,14 @@
  // picker, while the select remains the source of options and change events.
  function enhance(select,anchor){
   if(!appleTouch||!select||!anchor||enhanced.has(select))return;
-  const sync=()=>{anchor.textContent=select.selectedOptions[0]?.label||'';anchor.disabled=select.disabled;};
+  const sync=()=>{
+   const selected=select.selectedOptions[0],label=selected?.label||'';
+   anchor.textContent=label;
+   anchor.disabled=select.disabled;
+   anchor.toggleAttribute('data-placeholder',selected?.hidden===true);
+   const caption=anchor.dataset.nicFieldCaption;
+   if(caption)anchor.setAttribute('aria-label',select.value?caption+': '+label:caption);
+  };
   enhanced.set(select,sync);
   select.hidden=true;
   sync();

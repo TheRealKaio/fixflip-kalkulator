@@ -122,20 +122,31 @@ async function assertPortfolioDropdowns(browser){
    assert.ok(Math.abs(field.x-menu.x)<=1&&Math.abs(field.width-menu.width)<=1&&Math.abs(field.y+field.height+4-menu.y)<=1,
     'iOS year popup must be as wide as its field');
    await popup.getByRole('option',{name:'Zeitraum wählen',exact:true}).tap();
-   await stats.getByRole('group',{name:'Zeitraum wählen'}).waitFor();
+   const rangeGroup=stats.getByRole('group',{name:'Zeitraum wählen'});
+   await rangeGroup.waitFor();
+   const [fromBox,toBox,scopeBox,displayBox]=await Promise.all([
+    stats.locator('#portfolioRangeFromTrigger').boundingBox(),stats.locator('#portfolioRangeToTrigger').boundingBox(),
+    trigger.boundingBox(),stats.locator('#portfolioPeriod').boundingBox()]);
+   assert.ok(Math.abs(fromBox.y-toBox.y)<=1&&fromBox.y>=scopeBox.y+scopeBox.height&&fromBox.y+fromBox.height<displayBox.y);
+   assert.ok(Math.abs(fromBox.x-scopeBox.x)<=1&&Math.abs(toBox.x+toBox.width-scopeBox.x-scopeBox.width)<=1);
+   assert.ok(Math.abs(fromBox.height-scopeBox.height)<=1&&Math.abs(toBox.height-displayBox.height)<=1);
+   assert.equal(await stats.getByText('Seit Erwerb',{exact:true}).count(),0);
    for(const [suffix,caption] of [['From','Von Jahr'],['To','Bis Jahr']]){
     const rangeField=stats.locator('#portfolioRange'+suffix);
     const rangeTrigger=stats.getByRole('button',{name:new RegExp(caption)});
     assert.equal(await rangeField.isVisible(),false,'iOS range selects must not open the native system dialog');
+    assert.equal(await rangeTrigger.innerText(),caption);
     await rangeTrigger.tap();
     const rangeList=menus.getByRole('listbox',{name:caption});
     const [rangeAnchor,rangeBox]=await Promise.all([rangeTrigger.boundingBox(),rangeList.boundingBox()]);
     assert.ok(Math.abs(rangeAnchor.x-rangeBox.x)<=1&&Math.abs(rangeAnchor.width-rangeBox.width)<=1
       &&Math.abs(rangeAnchor.y+rangeAnchor.height+4-rangeBox.y)<=1);
-    const long=rangeList.getByRole('option',{name:'2025 - Abrechnung unvollständig',exact:true});
-    assert.ok((await long.boundingBox()).height<=46,'full-width mobile year status should fit on a single line');
-    await rangeList.getByRole('option',{name:suffix==='From'?'2024 - Abrechnung offen':'2025 - Abrechnung unvollständig',exact:true}).tap();
-    assert.equal(await rangeField.inputValue(),suffix==='From'?'2024':'2025');
+    const options=await rangeList.getByRole('option').allTextContents();
+    assert.ok(options.length>=2&&options.every(value=>/^\d{4}$/.test(value)));
+    const value=suffix==='From'?'2024':'2025';
+    await rangeList.getByRole('option',{name:value,exact:true}).tap();
+    assert.equal(await rangeField.inputValue(),value);
+    assert.equal(await rangeTrigger.innerText(),value);
    }
    await trigger.tap();
    const target=popup.getByRole('option',{name:/2025 - Abrechnung unvollständig/});
@@ -256,6 +267,9 @@ async function assertPortfolioDropdowns(browser){
   const range=stats.getByRole('group',{name:'Zeitraum wählen'});
   assert.equal(await range.isVisible(),false);
   await filters.selectOption('range');
+  assert.match(await stats.locator('.portfolio-status').innerText(),/Wähle ein Startjahr und ein Endjahr/);
+  assert.equal(await range.getByRole('combobox',{name:'Von Jahr',exact:true}).inputValue(),'');
+  assert.equal(await range.getByRole('combobox',{name:'Bis Jahr',exact:true}).inputValue(),'');
   await range.getByRole('combobox',{name:'Von Jahr',exact:true}).selectOption('2024');
   await range.getByRole('combobox',{name:'Bis Jahr',exact:true}).selectOption('2025');
   assert.match(await stats.locator('.portfolio-status').innerText(),/2024 bis 2025/);
@@ -263,12 +277,7 @@ async function assertPortfolioDropdowns(browser){
   assert.match(await metrics.locator('.metric').nth(2).locator('b').innerText(),/^18\.000,00/);
   assert.match(await average(2).innerText(),/^Ø pro Monat: 750,00/);
   await sameBalance();
-  await range.getByLabel('Seit Erwerb').check();
-  assert.match(await stats.locator('.portfolio-status').innerText(),/Seit Erwerb: 2025 bis/);
-  assert.match(await stats.locator('.portfolio-status').innerText(),/ohne Erwerbsdatum/);
-  assert.equal(await stats.locator('details > summary').count(),1);
-  assert.equal(await range.getByRole('combobox',{name:'Von Jahr',exact:true}).isDisabled(),true);
-  await range.getByLabel('Seit Erwerb').uncheck();
+  assert.equal(await stats.getByText('Seit Erwerb',{exact:true}).count(),0);
   await filters.selectOption('latest');
   assert.equal(await range.isVisible(),false);
   if(process.env.NIC_SCREENSHOT_DIR){
