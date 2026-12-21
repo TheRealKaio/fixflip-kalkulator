@@ -588,7 +588,7 @@ test('current mode keeps each last usable statement and adds current-year data w
  assert.deepEqual(existing.units.map(r=>r.id),['u']);
  assert.equal(existing.totals.unbilledUnits,0);
  assert.equal(existing.totals.afterFinancing,126000);
- assert.equal(existing.availableBalance,undefined);
+ assert.equal(existing.availableBalance,null);
  const filtered=build({...input,year:'current',objectId:'p'});
  assert.equal(filtered.totals.expenses,null);
  assert.equal(filtered.totals.coldRent,840000);
@@ -601,6 +601,23 @@ test('current mode keeps each last usable statement and adds current-year data w
  assert.equal(withStatement.units[1].resultsWithoutStatement,undefined);
  assert.ok(Number.isFinite(withStatement.totals.afterFinancing));
  assert.equal(withStatement.availableBalance,null);
+});
+
+test('calendar-year surplus tile uses available income and rates even with no statements',()=>{
+ const input={objects:[property(),{...property(),id:'p'}],units:[{...unit(),financingProfile:financing(20000,10000)},
+  {...unit('v'),objectId:'p',financingProfile:financing(30000,10000)}],leases:[
+   lease('a','2025-01-01','',[['2025-01-01','500','50','20']]),
+   lease('b','2025-01-01','',[['2025-01-01','700','90','10']],'v')],year:2025};
+ const report=build(input);
+ assert.equal(report.totals.expenses,null);
+ assert.equal(report.totals.afterFinancing,null);
+ assert.deepEqual(report.availableBalance,{availableBalance:1044000,monthly:{availableBalance:87000}});
+ const partial=build({...input,archive:[record()]});
+ assert.equal(partial.totals.expenses,partial.units[0].expenses);
+ assert.ok(partial.totals.expenses>0);
+ const amounts=partial.availableBalance??partial.totals;
+ const key=partial.availableBalance?'availableBalance':'afterFinancing';
+ assert.equal(amounts[key],partial.totals.income-partial.totals.expenses-partial.totals.rate);
 });
 
 test('object rental area uses only rented unit master areas in each evaluated period',()=>{
