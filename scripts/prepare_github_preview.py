@@ -202,7 +202,8 @@ def prepare(source, target, live_layout=False, live_settings=False):
         settings_path.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + '\n')
         if revision is not None:
             print(f'Public website settings snapshot: revision {revision}')
-        print('Public layout snapshot: body=' + str(layout['bodySize']) + 'px, h1=' + str(layout['h1']) + 'px; preview content preserved.')
+        else:
+            print('Public layout snapshot: body=' + str(layout['bodySize']) + 'px, h1=' + str(layout['h1']) + 'px; preview content preserved.')
     # Render the actual maintenance HTML in Pages only; never enable a backend.
     gate = source / 'content-gate.php'
     if gate.is_file():
