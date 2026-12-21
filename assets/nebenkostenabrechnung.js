@@ -1606,7 +1606,7 @@ Mit freundlichen Grüßen
      input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-expanded','false');
      const decoration=document.createElement('span');decoration.className='master-picker-decoration';decoration.setAttribute('aria-hidden','true');
      decoration.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>';
-     const list=document.createElement('ul');list.className='master-picker-list';list.id='master-picker-list-'+(++masterPickerSequence);
+     const list=document.createElement('ul');list.className='master-picker-list';list.dataset.nicDropdownInline='';list.id='master-picker-list-'+(++masterPickerSequence);
      list.setAttribute('role','listbox');list.setAttribute('aria-label',label);list.hidden=true;
      input.setAttribute('aria-controls',list.id);element.append(decoration,input,list);
      let items=[],selected='',explicit=false,query='',matches=[],active=-1;
@@ -2109,6 +2109,7 @@ Mit freundlichen Grüßen
     function createPositionSuggestions(input, names) {
      const list = document.createElement('div');
      list.className = 'position-suggestions';
+     list.dataset.nicDropdownInline='';
      list.id = 'position-suggestions-' + (++positionSuggestionId);
      list.setAttribute('role', 'listbox');
      list.setAttribute('aria-label', 'Kostenpositionen');
@@ -14581,7 +14582,7 @@ ${form.elements.fromName.value}`;
       #unitReviewTable .position-moving{opacity:.55}
       #unitReviewTable .position-drop-before td{box-shadow:inset 0 3px #3279c8}
       #unitReviewTable .position-drop-after td{box-shadow:inset 0 -3px #3279c8}
-      .position-suggestions{position:absolute;z-index:21;inset-block-start:calc(100% + 4px);inset-inline-start:0;width:max-content;min-width:min(100%,calc(100cqw - 24px));max-width:calc(100cqw - 24px);max-height:14rem;overflow:auto;box-sizing:border-box;padding:4px;border:1px solid var(--nic-border);border-radius:8px;background:#fff;box-shadow:var(--nic-shadow)}
+      .position-suggestions{position:absolute;z-index:21;inset-block-start:calc(100% + 4px);inset-inline-start:0;width:100%;min-width:0;max-width:none;max-height:14rem;overflow:auto;box-sizing:border-box;padding:4px;border:1px solid var(--nic-border);border-radius:8px;background:#fff;box-shadow:var(--nic-shadow)}
       .position-suggestions[hidden]{display:none}
       .position-suggestions [role="option"]{padding:6px 10px;border-radius:4px;cursor:pointer;white-space:normal;hyphens:auto;overflow-wrap:break-word}
       .position-suggestions [role="option"]:is(:hover,[aria-selected="true"]){background:var(--nic-settlement-surface)}

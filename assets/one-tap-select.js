@@ -1,19 +1,19 @@
 (() => {
  'use strict';
- // The platform picker on iOS may stay open after selection, especially inside
- // modal dialogs. Keep the actual select (labels, validity, value and events).
+ // One anchored picker on every platform. Keep the actual select for
+ // labels, validity, form values and calculation events.
  const appleTouch=/iPad|iPhone|iPod/i.test(navigator.userAgent)||
   (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
- if(!appleTouch||window.NICOneTapSelect)return;
+ if(window.NICDropdowns)return;
  const handled=new WeakSet(),roots=new WeakSet();
  let active=null,touch=null,ignoreClick=null;
  const css=`
-  :host{position:fixed;z-index:2147483647;display:block;margin:0;padding:0;box-sizing:border-box}
+  :host{position:fixed;inset:auto;z-index:2147483647;display:block;margin:0;padding:0;border:0;box-sizing:border-box;background:transparent;overflow:visible}
   .list{box-sizing:border-box;overflow:auto;overscroll-behavior:contain;max-height:var(--available);padding:4px;
    border:1px solid var(--nic-border,#dce6e1);border-radius:10px;background:var(--nic-input-bg,#fff);
    color:var(--nic-ink,#172033);box-shadow:0 6px 20px #17203326;font-family:inherit}
   button{font:inherit;color:inherit;display:block;text-align:start;box-sizing:border-box;width:100%;border:0;
-   border-radius:6px;background:transparent;min-height:44px;padding:8px 10px;overflow-wrap:anywhere;cursor:pointer}
+   border-radius:6px;background:transparent;min-height:44px;padding:8px 10px;white-space:normal;hyphens:none;overflow-wrap:anywhere;cursor:pointer}
   button[aria-selected="true"]{font-weight:650;background:var(--nic-settlement-surface,#edf4fc)}
   button:focus-visible{outline:2px solid var(--nic-accent,#075c55);outline-offset:-2px}
   button:disabled{opacity:.55;cursor:default}
@@ -31,35 +31,44 @@
  }
  function dismiss(restore=false){
   if(!active)return;
-  const {anchor,overlay,oldExpanded}=active;
+  const {anchor,overlay,oldExpanded,oldControls}=active;
   active=null;overlay.remove();
   if(oldExpanded===null)anchor.removeAttribute('aria-expanded');else anchor.setAttribute('aria-expanded',oldExpanded);
+  if(oldControls===null)anchor.removeAttribute('aria-controls');else anchor.setAttribute('aria-controls',oldControls);
   if(restore&&anchor.isConnected&&anchor.getClientRects().length)anchor.focus({preventScroll:true});
  }
+ let serial=0;
+ const gap=4;
+ const visualBottom=()=> (window.visualViewport?.offsetTop||0)+(window.visualViewport?.height||innerHeight);
  function position(){
   if(!active)return;
-  const {anchor,overlay}=active;
-  const rect=anchor.getBoundingClientRect();
-  const view=window.visualViewport;
-  const left=view?.offsetLeft||0,top=view?.offsetTop||0;
-  const width=view?.width||window.innerWidth,height=view?.height||window.innerHeight;
-  const bottom=top+height,right=left+width;
-  if(!rect.width||rect.bottom<top||rect.top>bottom){dismiss();return;}
-  const spaceBelow=bottom-rect.bottom-8,spaceAbove=rect.top-top-8;
-  const below=spaceBelow>=Math.min(144,spaceAbove)||spaceBelow>=spaceAbove;
-  const maxHeight=Math.min(300,Math.max(58,below?spaceBelow:spaceAbove));
-  const size=Math.max(60,Math.min(right-left-16,rect.width));
-  overlay.style.width=size+'px';
-  overlay.style.left=Math.max(left+8,Math.min(rect.left,right-size-8))+'px';
-  overlay.style.setProperty('--available',maxHeight+'px');
-  overlay.style.top=Math.max(top+4,Math.min(below?rect.bottom+4:rect.top-overlay.offsetHeight-4,bottom-overlay.offsetHeight-4))+'px';
+  const {anchor,overlay,select}=active;
+  const rect=anchor.getBoundingClientRect(),top=window.visualViewport?.offsetTop||0;
+  const bottom=visualBottom();
+  if(!anchor.isConnected||select.matches(':disabled')||!rect.width||rect.bottom<=top||rect.top>=bottom){dismiss();return;}
+  overlay.style.left=rect.left+'px';
+  overlay.style.top=rect.bottom+gap+'px';
+  overlay.style.width=rect.width+'px';
+  overlay.style.setProperty('--available',Math.max(0,Math.min(320,bottom-rect.bottom-gap*2))+'px');
+ }
+ function keepChoiceVisible(list,choice){
+  if(!choice)return;
+  const outer=list.getBoundingClientRect(),inner=choice.getBoundingClientRect();
+  if(inner.bottom>outer.bottom)list.scrollTop+=inner.bottom-outer.bottom;
+  else if(inner.top<outer.top)list.scrollTop-=outer.top-inner.top;
  }
  function show(select,anchor=select){
   if(active?.select===select){dismiss(true);return;}
   dismiss();
+  if(visualBottom()-anchor.getBoundingClientRect().bottom<64){
+   anchor.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+  }
   const root=select.getRootNode();
   const overlay=document.createElement('nic-one-tap-options');
   overlay.dataset.nicOneTapOptions='';
+  overlay.id='nic-dropdown-'+(++serial);
+  overlay.setAttribute('popover','manual');
+  overlay.lang=anchor.closest('[lang]')?.lang||document.documentElement.lang||'de';
   const enc=overlay.attachShadow({mode:'open'});
   const style=document.createElement('style');style.textContent=css;
   const list=document.createElement('div');list.className='list';list.setAttribute('role','listbox');
@@ -80,11 +89,11 @@
    const choice=document.createElement('button');choice.type='button';choice.setAttribute('role','option');
    choice.setAttribute('aria-selected',String(option.selected));choice.textContent=option.label;
    choice.disabled=option.disabled||Boolean(option.closest('optgroup')?.disabled);
-   choice.addEventListener('click',event=>{
-    if(!option.isConnected||option.disabled||select.matches(':disabled')){dismiss();return;}
+   choice.addEventListener('click',()=>{
+    if(option.closest('select')!==select||option.disabled||option.closest('optgroup')?.disabled||select.matches(':disabled')){dismiss();return;}
     const changed=select.selectedIndex!==option.index;
     select.selectedIndex=option.index;
-    dismiss(anchor!==select||event.detail===0);
+    dismiss(true);
     if(changed){
      select.dispatchEvent(new Event('input',{bubbles:true,composed:true}));
      select.dispatchEvent(new Event('change',{bubbles:true}));
@@ -96,24 +105,34 @@
   enc.append(style,list);
   const modal=select.closest('dialog[open]');
   (modal||(root instanceof ShadowRoot?root:document.body)).append(overlay);
-  active={select,anchor,overlay,oldExpanded:anchor.getAttribute('aria-expanded')};
+  if(typeof overlay.showPopover==='function'){try{overlay.showPopover();}catch{overlay.removeAttribute('popover');}}
+  else overlay.removeAttribute('popover');
+  active={select,anchor,overlay,oldExpanded:anchor.getAttribute('aria-expanded'),oldControls:anchor.getAttribute('aria-controls')};
+  anchor.setAttribute('aria-controls',overlay.id);
   anchor.setAttribute('aria-expanded','true');
   position();
   const enabled=choices.filter(choice=>!choice.disabled);
   (enabled.find(choice=>choice.getAttribute('aria-selected')==='true')||enabled[0]).focus({preventScroll:true});
-  enc.activeElement?.scrollIntoView({block:'nearest',inline:'nearest'});
+  keepChoiceVisible(list,enc.activeElement);
   list.addEventListener('keydown',event=>{
    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();dismiss(true);return;}
    if(event.key==='Tab'){dismiss(true);return;}
    const i=enabled.indexOf(enc.activeElement);
-   const next=event.key==='ArrowDown'?(i+1)%enabled.length:event.key==='ArrowUp'?(i-1+enabled.length)%enabled.length:
+   let next=event.key==='ArrowDown'?(i+1)%enabled.length:event.key==='ArrowUp'?(i-1+enabled.length)%enabled.length:
     event.key==='Home'?0:event.key==='End'?enabled.length-1:-1;
-   if(next>=0){event.preventDefault();enabled[next].focus({preventScroll:true});enabled[next].scrollIntoView({block:'nearest',inline:'nearest'});}
+   if(next<0&&event.key.length===1){
+    const char=event.key.toLocaleLowerCase('de');
+    for(let n=1;n<=enabled.length;n++){const j=(i+n)%enabled.length;if(enabled[j].textContent.toLocaleLowerCase('de').startsWith(char)){next=j;break;}}
+   }
+   if(next>=0){event.preventDefault();event.stopPropagation();enabled[next].focus({preventScroll:true});keepChoiceVisible(list,enabled[next]);}
   });
  }
  function bind(root){
   if(roots.has(root))return;
   roots.add(root);
+  const inlineStyle=document.createElement('style');
+  inlineStyle.textContent='[data-nic-dropdown-inline]{position:absolute;inset-block-start:calc(100% + var(--nic-dropdown-gap,4px));inset-inline:0;width:100%;min-width:0;max-width:none;box-sizing:border-box;overflow-x:hidden} [data-nic-dropdown-inline] [role=option]{white-space:normal;overflow-wrap:anywhere;hyphens:none}';
+  (root===document?document.head:root).append(inlineStyle);
   root.addEventListener('touchstart',event=>{
    const select=target(event);
    if(select&&once(event)&&event.touches.length===1){const p=event.touches[0];touch={select,x:p.clientX,y:p.clientY};}
@@ -127,6 +146,14 @@
    ignoreClick={select,time:Date.now()};
    show(select);
   },{capture:true,passive:false});
+  root.addEventListener('pointerdown',event=>{
+   const select=target(event);
+   if(event.pointerType==='touch'||event.button!==0||!select||!once(event))return;
+   event.preventDefault();
+   select.focus({preventScroll:true});
+   ignoreClick={select,time:Date.now()};
+   show(select);
+  },true);
   root.addEventListener('mousedown',event=>{
    if(event.button===0&&target(event))event.preventDefault();
   },true);
@@ -134,13 +161,13 @@
    const select=target(event);
    if(!select||!once(event))return;
    event.preventDefault();event.stopPropagation();
-   if(ignoreClick?.select===select&&Date.now()-ignoreClick.time<600){ignoreClick=null;return;}
+   if(event.detail!==0&&ignoreClick?.select===select&&Date.now()-ignoreClick.time<1000){ignoreClick=null;return;}
    show(select);
   },true);
   root.addEventListener('keydown',event=>{
    const select=target(event);
-   if(!select||!['Enter',' ','ArrowDown','ArrowUp'].includes(event.key)||!once(event))return;
-   event.preventDefault();
+   if(!select||!['Enter',' ','F4','ArrowDown','ArrowUp'].includes(event.key)||!once(event))return;
+   event.preventDefault();event.stopPropagation();
    show(select);
   },true);
   root.addEventListener('pointerdown',event=>{
@@ -156,6 +183,7 @@
  // A real button keeps iOS from taking over the tap with a native
  // picker, while the select remains the source of options and change events.
  function enhance(select,anchor){
+  if(!appleTouch||!select||!anchor)return;
   const sync=()=>{anchor.textContent=select.selectedOptions[0]?.label||'';anchor.disabled=select.disabled;};
   select.hidden=true;
   sync();
@@ -168,10 +196,10 @@
    event.preventDefault();show(select,anchor);
   });
  }
- window.NICOneTapSelect={bind,enhance};
- window.NICDropdowns?.close();
+ window.NICDropdowns=window.NICOneTapSelect={bind,enhance,close:dismiss};
  bind(document);
  window.addEventListener('resize',position);
+ window.addEventListener('scroll',event=>{if(active&&!event.composedPath().includes(active.overlay))position();},true);
  window.visualViewport?.addEventListener('resize',position);
  window.visualViewport?.addEventListener('scroll',position);
  window.addEventListener('nic-route-changed',()=>dismiss());

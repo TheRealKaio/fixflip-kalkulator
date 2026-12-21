@@ -391,6 +391,21 @@ async function assertWealthToggleName(scope,name){
   assert.deepEqual(limited.errors,[]);
   await limited.page.close();
 
+  // The actual desktop statistic opens downward at the field, not at a
+  // viewport or Shadow-DOM offset (the original report).
+  const desktopPicker=await fixture(browser,{viewport:{width:1440,height:900}},null,false,true);
+  await desktopPicker.page.getByRole('button',{name:'Statistik',exact:true}).click();
+  const yearField=desktopPicker.page.locator('#portfolioYear');
+  const desktopPopup=desktopPicker.page.locator('nic-one-tap-options').getByRole('listbox');
+  await yearField.click();
+  const [df,dm]=await Promise.all([yearField.boundingBox(),desktopPopup.boundingBox()]);
+  assert.ok(Math.abs(df.x-dm.x)<=1&&Math.abs(df.width-dm.width)<=1&&Math.abs(df.y+df.height+4-dm.y)<=1);
+  await desktopPopup.getByRole('option',{name:'Letzte gültige Abrechnungen',exact:true}).click();
+  assert.equal(await yearField.inputValue(),'latest');
+  assert.equal(await desktopPopup.count(),0);
+  assert.deepEqual(desktopPicker.errors,[]);
+  await desktopPicker.page.close();
+
   // Real touch and keyboard interactions still use the same filter value,
   // but no tap is sent to the hidden native select on iOS.
   for(const width of [320,390]){
@@ -407,7 +422,7 @@ async function assertWealthToggleName(scope,name){
    const selected=popup.getByRole('option',{name:'Aktueller Stand'});
    assert.equal(await selected.getAttribute('aria-selected'),'true');
    const [field,menu]=await Promise.all([trigger.boundingBox(),popup.boundingBox()]);
-   assert.ok(Math.abs(field.x-menu.x)<=1&&Math.abs(field.width-menu.width)<=1,
+   assert.ok(Math.abs(field.x-menu.x)<=1&&Math.abs(field.width-menu.width)<=1&&Math.abs(field.y+field.height+4-menu.y)<=1,
     'iOS year popup must be as wide as its field');
    await popup.getByRole('option',{name:'Zeitraum wählen',exact:true}).tap();
    await stats.getByRole('group',{name:'Zeitraum wählen'}).waitFor();
