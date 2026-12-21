@@ -68,6 +68,8 @@ jobs:
           path: _strato_bundle/
           if-no-files-found: error
           retention-days: 30
+      - name: Embed public live content in the isolated Pages preview
+        run: python scripts/prepare_github_preview.py --live-settings
       - name: Name verified preview artifact
         id: preview_artifact
         run: echo "name=github-pages-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
