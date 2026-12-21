@@ -52,7 +52,7 @@ async function openPropertyView(page,name){
 }
   async function open(page,scope='objekte'){
    await openPropertyView(page,scope);
-   if(scope==='objekte'&&!await page.locator('#objectDetailPanel').isVisible())await page.locator('#objectOverview .master-list-button').first().click();
+   if(scope==='objekte'&&!await page.locator('#objectDetailPanel').isVisible())await page.locator('#objectOverview .immobilien-object-edit').first().click();
    if(scope==='einheiten'){
     const group=page.locator('.unit-building-group').first();
     if(!await group.evaluate(el=>el.open))await group.locator('summary').click();
@@ -134,7 +134,7 @@ async function openPropertyView(page,name){
   assert.equal(await field('Jährliche Abschreibung (AfA)').inputValue(),'2.400,00');
   await dlg.getByRole('button',{name:'Schließen',exact:true}).click();
   await dlg.waitFor({state:'detached'});
-  if(!await page.locator('#objectDetailPanel').isVisible())await page.locator('#objectOverview .master-list-button').first().click();
+  if(!await page.locator('#objectDetailPanel').isVisible())await page.locator('#objectOverview .immobilien-object-edit').first().click();
   await page.locator('#propertyName').fill('Musterobjekt umbenannt');
   await page.locator('#saveProperty').click();
   await page.locator('#objectEntryBody').waitFor({state:'hidden'});
@@ -251,7 +251,7 @@ async function openPropertyView(page,name){
   await demo.setViewportSize({width:390,height:540});
   for(const [section,label,heading] of [['Objekte','das Objekt','Objekt'],['Einheiten','die Einheit','Einheit']]){
    await openPropertyView(demo,section==='Objekte'?'objekte':'einheiten');
-   if(section==='Objekte'&&!await demo.locator('#objectDetailPanel').isVisible())await demo.locator('#objectOverview .master-list-button').first().click();
+   if(section==='Objekte'&&!await demo.locator('#objectDetailPanel').isVisible())await demo.locator('#objectOverview .immobilien-object-edit').first().click();
    if(section==='Einheiten'){
     const group=demo.locator('.unit-building-group').first();
     if(!await group.evaluate(el=>el.open))await group.locator('summary').click();
@@ -288,7 +288,7 @@ async function openPropertyView(page,name){
   }
   await demo.setViewportSize({width:390,height:844});
   await openPropertyView(demo,'objekte');
-  if(!await demo.locator('#objectDetailPanel').isVisible())await demo.locator('#objectOverview .master-list-button').first().click();
+  if(!await demo.locator('#objectDetailPanel').isVisible())await demo.locator('#objectOverview .immobilien-object-edit').first().click();
   let edit=demo.getByRole('dialog',{name:'Finanzierung',exact:true});
   await demo.getByRole('button',{name:'Finanzierung für das Objekt',exact:true}).click();
   const status=edit.getByLabel('Finanzierungsstatus',{exact:true});
@@ -317,7 +317,7 @@ async function openPropertyView(page,name){
   assert.match(await metric('rate').innerText(),/9\.600,00/);
   assert.match(await metric('afterFinancing').innerText(),/8\.215,00/);
   await openPropertyView(demo,'objekte');
-  if(!await demo.locator('#objectDetailPanel').isVisible())await demo.locator('#objectOverview .master-list-button').first().click();
+  if(!await demo.locator('#objectDetailPanel').isVisible())await demo.locator('#objectOverview .immobilien-object-edit').first().click();
   await demo.getByRole('button',{name:'Finanzierung für das Objekt',exact:true}).click();
   await edit.getByRole('button',{name:'Finanzierungsdaten löschen',exact:true}).click();
   await edit.waitFor({state:'detached'});
