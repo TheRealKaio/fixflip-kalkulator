@@ -687,8 +687,8 @@ test('estimated wealth is separate and compounds signed annual changes from the 
  const report=api.build({objects,units,year:2025});
  const estimate=api.estimatedWealth(report,'objects',objects,units,{},official);
  assert.equal(estimate.property,-1100000);
- assert.equal(estimate.tax,50400);
- assert.equal(estimate.total,-1049600);
+ assert.equal(estimate.tax,null);
+ assert.equal(estimate.total,-1100000);
  assert.equal(api.statisticRate({},official,2025,'rent').rate,3);
  assert.deepEqual(api.statisticRate({},official,2026,'property'),{source:'model',rate:2});
  const own={years:{2025:{tax:{source:'off'},property:{source:'own',rate:0}}}};
@@ -731,4 +731,36 @@ test('acquisition view clips to acquisition and as-of dates and uses only dated 
  assert.equal(history.start,'2024-07-01');
  assert.deepEqual(history.periods,[{from:'2024-07-01',to:'2024-12-31'},{from:'2025-01-01',to:'2025-06-30'}]);
  assert.ok(history.estimated.property>199000&&history.estimated.property<201000);
+});
+
+test('wealth follows the summary across period, object and partial balance filters',()=>{
+ const api=require('../assets/immo-profitability.js');
+ const data={objects:[property()],units:[unit('u','50',financing(20000,10000,5000))],
+  leases:[lease('l','2025-01-01','2025-12-31',[['2025-01-01','500','0','0']])],asOf:'2025-08-01'};
+ for(const year of ['current','latest',2025,2024])for(const objectId of ['','o'])for(const archive of [[],[record()]]){
+  const report=api.build({...data,year,objectId,archive});
+  if(!report.units.length)continue;
+  const balance=report.availableBalance;
+  const result=api.portfolioWealth(report,Number.isFinite(balance?.availableBalance));
+  assert.equal(result.surplus,balance?.availableBalance??report.totals.afterFinancing);
+  assert.equal(result.monthlySurplus,balance?.monthly.availableBalance??report.totals.monthly.afterFinancing);
+  if(Number.isFinite(result.total))assert.equal(result.total,result.surplus+report.totals.principal);
+ }
+});
+test('signed tax effect adjusts for reserves, counts depreciation once and respects annual rates',()=>{
+ const api=require('../assets/immo-profitability.js');
+ const objects=[property()],units=[unit('u','50',financing(20000,10000,400000))];
+ const report=api.build({objects,units,year:2025,archive:[record()],
+  leases:[lease('l','2025-01-01','2025-12-31',[['2025-01-01','1000','0','0']])]});
+ const row=report.units[0];
+ const tax=entry=>api.estimatedWealth(report,'objects',objects,units,{years:{2025:{tax:entry}}},{}).tax;
+ const base=row.beforePrincipalAndDepreciation+row.reserves-row.depreciation;
+ assert.ok(base>0);
+ assert.equal(tax(),-Math.round(base*0.42));
+ assert.equal(tax({source:'own',rate:25}),-Math.round(base*0.25));
+ assert.equal(tax({source:'off'}),0);
+ row.depreciation+=base+10000;
+ assert.equal(tax(),4200);
+ row.depreciation=null;
+ assert.equal(tax(),null);
 });

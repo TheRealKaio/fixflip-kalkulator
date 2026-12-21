@@ -1224,13 +1224,12 @@ Mit freundlichen Grüßen
     };
     Object.assign(portfolioInfo,{
      wealthTotal:['Erfasste Finanzierungsdaten, Soll-Mieten und auswertbare Kosten.', 'Tilgung + Überschuss oder Fehlbetrag nach Finanzierung.'],
-     wealthMonthly:['Erfasste Finanzierungsdaten, Soll-Mieten und auswertbare Kosten.', 'Summe der zeitanteiligen Monatsdurchschnitte oder seit Erwerb Gesamtwert geteilt durch die Monate seit dem frühesten ausgewerteten Erwerb.'],
+     wealthMonthly:['Erfasste Finanzierungsdaten, Soll-Mieten und auswertbare Kosten.', 'Monatliche Tilgung + monatlicher Überschuss nach Finanzierung.'],
      wealthPrincipal:['Rechnerische Tilgung aus erfassten Finanzierungsdaten.', 'Kreditrate minus Zinsen, zeitanteilig.'],
      wealthSurplus:['Soll-Miete, auswertbare Kosten und rechnerische Kreditrate.', 'Erfasste Einnahmen minus erfasste Kosten und Kreditraten.'],
-     estimateTotal:['Modellierter Immobilienwert und isolierter AfA-Steuereffekt.', 'Immobilienwertentwicklung + geschätzter AfA-Steuervorteil.'],
-     estimateMonthly:['Modellierter Immobilienwert und isolierter AfA-Steuereffekt.', 'Summe der zeitanteiligen Monatsdurchschnitte oder seit Erwerb Gesamtwert geteilt durch die Monate seit dem frühesten ausgewerteten Erwerb.'],
+     estimateTotal:['Gefilterte Statistik und persönliche Jahresannahmen.', 'Vermögensaufbau + Wertentwicklung + vorzeichenrichtiger Steuereffekt.'],
      estimateProperty:['Hinterlegter Immobilienwert mit Stichtag, amtlicher Jahreswert oder Annahme.', 'Fortschreibung mit dem Vorjahreswert. Unterjährig: (1 + Jahresrate) hoch Zeitanteil.'],
-     estimateTax:['Hinterlegte Abschreibung und persönlicher Grenzsteuersatz.', 'Zeitanteilige AfA × Grenzsteuersatz.']
+     estimateTax:['Einnahmen, Kosten, Zinsen, Rücklagenzuführung, AfA und persönlicher Grenzsteuersatz.', '− (Ergebnis vor Tilgung und AfA + Rücklagenzuführung − AfA) × Grenzsteuersatz. Bei Verlust wird eine vollständige Verrechnung angenommen. Über mehrere Kalenderjahre wird die Basis zeitanteilig verteilt.']
     });
     function openPortfolioInfo(trigger,key,label,row,monthly){
      const info=portfolioInfo[key];if(!info)return;
@@ -1309,7 +1308,6 @@ Mit freundlichen Grüßen
      field.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
      if(options.some(([value])=>value===active))field.value=active;
     }
-    let wealthCumulative=false,wealthUnitId='';
     function portfolioInfoButton(key,label,row,monthly=false){
      const button=action('',()=>openPortfolioInfo(button,key,label,row,monthly));
      button.className='portfolio-info-button';
@@ -1318,85 +1316,72 @@ Mit freundlichen Grüßen
      button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".75" fill="currentColor" stroke="none"/></svg>';
      return button;
     }
-    function appendWealth(report,input,monthly){
+    function appendWealth(report,input,monthly,showAvailableBalance){
      const api=window.NICProfitability,settings=statisticsSettings(),expanded=settings.showEstimate===true;
-     const group=portfolioGrouping.value;
-     const unitChoices=report.units;
-     const unitId=group==='units'&&unitChoices.some(unit=>unit.id===wealthUnitId)?wealthUnitId:'';
-     if(unitId)report={...report,units:unitChoices.filter(unit=>unit.id===unitId)};
-     const history=wealthCumulative?api.wealthSinceAcquisition(input,group,settings,officialStatistics,unitId,expanded):null;
-     const recorded=history?.recorded??api.wealthValues(report,group);
-     const estimated=expanded?(history?.estimated??api.estimatedWealth(report,group,input.objects,input.units,settings,officialStatistics)):null;
+     const recorded=api.portfolioWealth(report,showAvailableBalance);
      const format=value=>Number.isFinite(value)?portfolioCurrency.format(value/100):'n.a.';
      const date=value=>value.split('-').reverse().join('.');
-     const periods=history?(history.start?date(history.start)+' bis '+date(history.asOf):'Erwerbszeitpunkt fehlt'):
-      [...new Map(report.units.flatMap(row=>row.wealthPeriods).map(period=>[period.from+' '+period.to,period])).values()]
-       .map(({from,to})=>date(from)+' bis '+date(to)).join(' · ');
+     const periods=[...new Map(report.units.flatMap(row=>row.wealthPeriods).map(period=>[period.from+' '+period.to,period])).values()]
+      .map(({from,to})=>date(from)+' bis '+date(to)).join(' · ');
      const tile=makeImportEl('article',undefined,'card portfolio-wealth');
      tile.setAttribute('aria-labelledby','portfolioWealthTitle');
      const title=makeImportEl('h3','Vermögensaufbau');title.id='portfolioWealthTitle';
-     const toggleLabel='Geschätzten zusätzlichen Vermögensaufbau anzeigen';
-     const toggle=action('',()=>{
+     const icon=makeImportEl('span');
+     icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21v-5m6 5v-9m6 9v-7m6 7V9M2 12l7-7 5 4 7-7m-6 0h6v6"/></svg>';
+     title.prepend(icon);
+     tile.append(title,makeImportEl('p',(monthly?'Monatsdurchschnitt':'Gesamtzeitraum')+' · '+(periods||'Zeitraum offen'),'mini'));
+     const panels=makeImportEl('div',undefined,'portfolio-wealth-panels');
+     const main=makeImportEl('section'),estimate=makeImportEl('section');
+     estimate.id='portfolioWealthEstimate';estimate.hidden=!expanded;
+     const notes=['Soll-Mieten und erfasste Kosten, keine bestätigten Zahlungseingänge.'];
+     if(recorded.partial)notes.push('Teilbeträge aus verfügbaren Angaben. Miet-, Kosten- oder Finanzierungsdaten können fehlen.');
+     const principal=monthly?recorded.monthlyPrincipal:recorded.principal;
+     const surplus=monthly?recorded.monthlySurplus:recorded.surplus;
+     const total=monthly?recorded.monthly:recorded.total;
+     const inputs=[['Tilgung:',format(principal)],['Überschuss nach Finanzierung:',format(surplus)]];
+     const info=(key,label,value,values=inputs)=>portfolioInfoButton(key,label,{[key]:value,
+      wealthInfo:[['Zeitraum:',periods||'Offen'],['Darstellung:',monthly?'Monatsdurchschnitt':'Gesamtzeitraum'],...values,...notes.map(note=>['Hinweis:',note])]});
+     const hero=makeImportEl('div',undefined,'wealth-hero');
+     hero.append(makeImportEl('strong','Auf Basis erfasster Daten'),makeImportEl('b',format(total)),
+      info(monthly?'wealthMonthly':'wealthTotal',monthly?'Monatsdurchschnitt':'Vermögensaufbau gesamt',total));
+     if(!monthly){
+      const average=makeImportEl('span','Ø pro Monat '+format(recorded.monthly),'wealth-average');
+      average.append(info('wealthMonthly','Monatsdurchschnitt',recorded.monthly,
+       [['Tilgung pro Monat:',format(recorded.monthlyPrincipal)],['Überschuss pro Monat:',format(recorded.monthlySurplus)]]));
+      hero.append(average);
+     }
+     function line(list,key,label,value,values,signed=false){
+      const item=makeImportEl('div',undefined,'portfolio-wealth-line');
+      item.dataset.key=key;
+      item.append(makeImportEl('dt',label),makeImportEl('dd',(signed&&value>0?'+':'')+format(value)),info(key,label,value,values));
+      list.append(item);
+     }
+     const list=makeImportEl('dl',undefined,'portfolio-detail-list');
+     line(list,'wealthPrincipal','Darlehenstilgung',principal);
+     line(list,'wealthSurplus',surplus<0?'Fehlbetrag nach Finanzierung':'Überschuss nach Finanzierung',surplus);
+     const toggle=action(expanded?'Schätzung ausblenden':'Schätzung einblenden',()=>{
       try{saveStatisticsSettings({...statisticsSettings(),showEstimate:!expanded});}
       catch{settlementNotice('Anzeigeeinstellung konnte nicht gespeichert werden.');return;}
-      renderPortfolio();portfolioMetrics.querySelector('.portfolio-wealth-toggle')?.focus();
+      renderPortfolio();portfolioMetrics.querySelector('.portfolio-wealth-toggle')?.focus({preventScroll:true});
      });
-     toggle.className='portfolio-info-button portfolio-wealth-toggle';
-     toggle.title=toggleLabel;toggle.setAttribute('aria-label',toggleLabel);
-     toggle.setAttribute('aria-expanded',String(expanded));toggle.setAttribute('aria-controls','portfolioWealthEstimate');
-     toggle.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 16l4-4 3 2 3-5"/></svg>';
-     const cumulative=makeImportEl('label',undefined,'settlement-check-row');
-     const checkbox=makeImportEl('input');checkbox.type='checkbox';checkbox.checked=wealthCumulative;
-     checkbox.addEventListener('change',()=>{wealthCumulative=checkbox.checked;renderPortfolio();portfolioMetrics.querySelector('.portfolio-wealth input')?.focus();});
-     cumulative.append(makeImportEl('span','Seit Erwerb kumulieren'),checkbox);
-     tile.append(title,toggle);
-     if(group==='units'){
-      const label=makeImportEl('label','Einheit','field'),select=makeImportEl('select');
-      select.append(new Option('Alle Einheiten',''),...unitChoices.map(unit=>new Option(
-       [input.objects.find(object=>object.id===unit.objectId)?.fields.propertyName,unit.name].filter(Boolean).join(' · '),unit.id)));
-      select.value=unitId;
-      select.addEventListener('change',()=>{wealthUnitId=select.value;renderPortfolio();portfolioMetrics.querySelector('.portfolio-wealth select')?.focus();});
-      label.append(select);tile.append(label);
+     toggle.classList.add('portfolio-wealth-toggle');
+     toggle.setAttribute('aria-expanded',String(expanded));toggle.setAttribute('aria-controls',estimate.id);
+     toggle.insertAdjacentHTML('beforeend','<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 7 6 6 6-6"/></svg>');
+     main.append(hero,list,toggle);
+     if(expanded){
+      const model=api.estimatedWealth(report,portfolioGrouping.value,input.objects,input.units,settings,officialStatistics);
+      const property=monthly?model.monthlyProperty:model.property,tax=monthly?model.monthlyTax:model.tax;
+      const combined=[total,property,tax].every(Number.isFinite)&&!model.missing.length?total+property+tax:null;
+      notes.push('Modellannahmen ersetzen keine Immobilienbewertung oder persönliche Steuerberechnung.',...model.missing);
+      const values=[['Erfasster Vermögensaufbau:',format(total)],['Wertentwicklung:',format(property)],['Steuereffekt:',format(tax)],
+       ...model.details.map(detail=>['Berechnungsbasis:',detail])];
+      const extra=makeImportEl('dl',undefined,'portfolio-detail-list');
+      line(extra,'estimateProperty','Geschätzte Immobilienwertentwicklung',property,values,true);
+      line(extra,'estimateTax',tax>0?'Steuerentlastung nach AfA':'Einkommensteuer nach AfA',tax,values,true);
+      line(extra,'estimateTotal','Geschätzter Vermögensaufbau inkl. Wertentwicklung und Steuereffekt',combined,values);
+      estimate.append(extra);
      }
-     tile.append(cumulative,makeImportEl('p',periods||'Zeitraum offen','mini'));
-     const panels=makeImportEl('div',undefined,'portfolio-wealth-panels');
-     const addPanel=(heading,rows,notes,details,id)=>{
-      const section=makeImportEl('section');if(id)section.id=id;
-      const list=makeImportEl('dl',undefined,'portfolio-detail-list');
-      section.append(makeImportEl('h4',heading),list);
-      for(const [key,label,value,inputs] of rows){
-       const item=makeImportEl('div',undefined,'portfolio-wealth-line');
-       const info=portfolioInfoButton(key,label,{[key]:value,wealthInfo:[['Zeitraum:',periods||'Offen'],...inputs,...details,...notes.map(note=>['Hinweis:',note])]});
-       item.append(makeImportEl('dt',label),makeImportEl('dd',format(value)),info);list.append(item);
-      }
-      for(const note of notes)section.append(makeImportEl('p',note,'mini'));
-      panels.append(section);
-     };
-     const recordNotes=recorded.partial?[wealthCumulative
-      ?'Für Erwerbszeitpunkte, historische Mietkonditionen, Kosten oder jahresbezogene Finanzierungsprofile fehlen Angaben. Die Summe enthält auswertbare Zeiträume.'
-      :'Teilbeträge berücksichtigen vorhandene Angaben. Miet-, Kosten- oder Finanzierungsdaten können fehlen.']:[];
-     const recordedInputs=[['Tilgung:',format(recorded.principal)],['Überschuss nach Finanzierung:',format(recorded.surplus)]];
-     const recordTotal=['wealthTotal','Vermögensaufbau gesamt',recorded.total,recordedInputs];
-     const recordMonthly=['wealthMonthly','Monatsdurchschnitt',recorded.monthly,recordedInputs];
-     addPanel('Auf Basis erfasster Daten',[
-      ...(monthly?[recordMonthly,recordTotal]:[recordTotal,recordMonthly]),
-      ['wealthPrincipal','Darlehenstilgung',monthly?recorded.monthlyPrincipal:recorded.principal,recordedInputs],
-      ['wealthSurplus','Überschuss oder Fehlbetrag nach Finanzierung',monthly?recorded.monthlySurplus:recorded.surplus,recordedInputs]
-     ],recordNotes,[]);
-     if(estimated){
-      const estimateInputs=[['Immobilienwertentwicklung:',format(estimated.property)],['AfA-Steuervorteil:',format(estimated.tax)]];
-      const estimateTotal=['estimateTotal','Geschätzter zusätzlicher Vermögensaufbau gesamt',estimated.total,estimateInputs];
-      const estimateMonthly=['estimateMonthly','Geschätzter Monatsdurchschnitt',estimated.monthly,estimateInputs];
-      addPanel('Geschätzter zusätzlicher Vermögensaufbau',[
-       ...(monthly?[estimateMonthly,estimateTotal]:[estimateTotal,estimateMonthly]),
-       ['estimateProperty','Geschätzte Immobilienwertentwicklung',monthly?estimated.monthlyProperty:estimated.property,[]],
-       ['estimateTax','Geschätzter AfA-Steuervorteil',monthly?estimated.monthlyTax:estimated.tax,[]]
-      ],['Bundesweite Durchschnittswerte ersetzen keine individuelle Immobilienbewertung.',
-       'Der AfA-Steuervorteil bildet vereinfacht den isolierten AfA-Effekt ab.',...estimated.missing],
-       estimated.details.map(detail=>['Berechnungsbasis:',detail]),'portfolioWealthEstimate');
-     }else{
-      const hidden=makeImportEl('section');hidden.id='portfolioWealthEstimate';hidden.hidden=true;panels.append(hidden);
-     }
+     panels.append(main,estimate,makeImportEl('p',notes.join(' '),'mini wealth-footnote'));
      tile.append(panels);portfolioMetrics.append(tile);
     }
     function renderPortfolio(refreshFilters=false){
@@ -1493,7 +1478,7 @@ Mit freundlichen Grüßen
       tile.append(portfolioInfoButton(key,label,source,monthly));
       portfolioMetrics.append(tile);
      }
-     appendWealth(report,input,monthly);
+     appendWealth(report,input,monthly,showAvailableBalance);
      if(!officialRequest&&statisticsSettings().showEstimate&&!financingDemo&&!document.querySelector('meta[name="nic-financing-demo"]'))
       void loadOfficialStatistics().then(()=>{if(portfolioPage.isConnected&&portfolioPage.classList.contains('active'))renderPortfolio();});
      const objectNames=new Map(savedObjects.map(object=>[object.id,object.fields.propertyName]));
@@ -13963,7 +13948,7 @@ ${form.elements.fromName.value}`;
     const assumptionStatus=assumptionForm.querySelector('[role="status"]');
     window.NICOneTapSelect?.enhance?.(assumptionYear,statisticsPage.querySelector('.portfolio-year-trigger'));
     const assumptionDefinitions=[
-     ['tax','Persönlicher Grenzsteuersatz',42,'Der Grenzsteuersatz schätzt die Steuerersparnis je Euro Abschreibung. Die Voreinstellung beträgt 42 %.'],
+     ['tax','Persönlicher Grenzsteuersatz',42,'Vereinfachte Steuerwirkung auf das Vermietungsergebnis nach AfA. Verluste gelten im Modell als verrechenbar. Voreinstellung 42 %.'],
      ['property','Immobilienwertentwicklung',2,'Der Häuserpreisindex zeigt die bundesweite Preisentwicklung für Wohnimmobilien. Die Ersatzannahme von 2 % pro Jahr ist eine Modellannahme.'],
      ['rent','Mietentwicklung',2,'Der Index erfasst Nettokaltmieten in Deutschland. Der Wert steht für ausdrücklich gekennzeichnete Schätzungen zur Verfügung. Er ändert keine Mietkonditionen. Die Ersatzannahme von 2 % pro Jahr ist eine Modellannahme.']
     ];
@@ -15715,14 +15700,25 @@ ${form.elements.fromName.value}`;
       @media (max-width:700px){.statistic-assumption-grid{grid-template-columns:minmax(0,1fr)}}
       #statistik .portfolio-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-block:12px}
       .portfolio-wealth{grid-column:1/-1;position:relative;min-width:0}
-      .portfolio-wealth h3{padding-inline-end:30px}
-      .portfolio-wealth-panels{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:16px}
-      .portfolio-wealth-line{position:relative;padding-inline-end:32px}
-      #statistik .portfolio-wealth-line .portfolio-info-button{inset-block-start:50%;transform:translateY(-50%)}
-      .portfolio-wealth-panels .portfolio-detail-list dd{overflow-wrap:anywhere;white-space:normal}
+      #statistik .portfolio-wealth h3{display:flex;align-items:center;gap:8px;margin:0}
+      .portfolio-wealth h3 svg{display:block;width:28px;height:28px;color:var(--nic-green)}
+      .portfolio-wealth-panels{border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);overflow:hidden;margin-top:8px}
+      #statistik .portfolio-wealth .portfolio-detail-list{grid-template-columns:minmax(0,1fr);gap:0}
+      #statistik .portfolio-wealth .portfolio-wealth-line{position:relative;padding:10px 36px 10px 12px;align-items:center}
+      #statistik .portfolio-wealth .portfolio-wealth-line:not(:first-child){border-block-end:0}
+      #statistik .portfolio-wealth [data-key="estimateTotal"]{background:var(--nic-settlement-surface);color:var(--nic-green);font-weight:700;border:0}
+      #statistik .portfolio-wealth-line .portfolio-info-button,#statistik .wealth-average .portfolio-info-button{inset-block-start:50%;transform:translateY(-50%)}
+      #statistik .portfolio-wealth-line dd{max-width:36vw;overflow-wrap:anywhere;white-space:normal}
+      .portfolio-wealth .wealth-hero{position:relative;padding:12px 36px 12px 12px;background:var(--nic-settlement-surface)}
+      .wealth-hero b{display:block;color:var(--nic-green);font-size:var(--nic-h2-size,22px);margin-block:6px;overflow-wrap:anywhere}
+      .wealth-average{position:relative;display:inline-block;background:color-mix(in srgb,var(--nic-green) 10%,transparent);color:var(--nic-green);padding:6px 36px 6px 8px;border-radius:8px;font-weight:600;overflow-wrap:anywhere}
+      #statistik .portfolio-wealth-toggle{display:flex;align-items:center;justify-content:center;gap:8px;margin:12px 12px 12px auto;width:fit-content;max-width:calc(100% - 24px);min-height:44px;background:white;color:var(--nic-green);border:1px solid var(--nic-green)}
+      .portfolio-wealth-toggle svg{width:18px;height:18px;flex:none}
+      .portfolio-wealth-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
+      #statistik .wealth-footnote{margin:0;padding:10px 12px;background:var(--nic-background)}
       @container (max-width:700px){
        #statistik .portfolio-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
-       .portfolio-wealth-panels{grid-auto-flow:row;grid-auto-columns:auto}
+       #statistik .portfolio-wealth-toggle{width:calc(100% - 24px)}
       }
       #statistik .portfolio-metrics .metric{position:relative;min-width:0}
       #statistik .portfolio-metrics .metric b{font-variant-numeric:tabular-nums;padding-inline-end:30px;overflow-wrap:anywhere}

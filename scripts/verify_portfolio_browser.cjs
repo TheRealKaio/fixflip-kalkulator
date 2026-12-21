@@ -110,7 +110,12 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
    assert.equal(await trigger.getAttribute('aria-expanded'),'false');
   }
   const wealth=stats.locator('.portfolio-wealth');
-  const growth=wealth.getByRole('button',{name:'Geschätzten zusätzlichen Vermögensaufbau anzeigen',exact:true});
+  const growth=wealth.locator('.portfolio-wealth-toggle');
+  const sameBalance=async()=>assert.equal(await wealth.locator('[data-key="wealthSurplus"] dd').innerText(),
+   await metrics.locator('.metric').nth(4).locator('b').innerText());
+  await sameBalance();
+  assert.equal(await wealth.locator('select,input').count(),0);
+  assert.equal(await growth.textContent(),'Schätzung einblenden');
   assert.equal(await growth.getAttribute('aria-expanded'),'false');
   assert.equal(await wealth.locator('#portfolioWealthEstimate').isVisible(),false);
   const oldTiles=await metrics.locator('.metric').evaluateAll(nodes=>nodes.map(node=>({
@@ -127,7 +132,10 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   assert.match(await wealthHelp.innerText(),/Zeitraum:.*2025/s);
   await wealthHelp.getByRole('button',{name:'Schließen',exact:true}).click();
   const panels=wealth.locator('.portfolio-wealth-panels > section');
-  assert.equal(await panels.evaluateAll(nodes=>Math.abs(nodes[0].clientWidth-nodes[1].clientWidth)<=1),true);
+  assert.equal(await panels.evaluateAll(([a,b])=>Math.abs(a.clientWidth-b.clientWidth)<=1&&b.getBoundingClientRect().top>=a.getBoundingClientRect().bottom),true);
+  assert.equal(await growth.textContent(),'Schätzung ausblenden');
+  assert.equal(await wealth.locator('[data-key="estimateTax"]').evaluate(el=>getComputedStyle(el).borderBottomWidth),'0px');
+  await sameBalance();
   if(process.env.NIC_SCREENSHOT_DIR){
    fs.mkdirSync(process.env.NIC_SCREENSHOT_DIR,{recursive:true});
    await stats.screenshot({path:path.join(process.env.NIC_SCREENSHOT_DIR,'Vermoegensaufbau-Desktop.png')});
@@ -156,7 +164,9 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   assert.equal(await growth.getAttribute('aria-expanded'),'true');
   await growth.click();
   await page.locator('#portfolioYear').selectOption('latest');
+  await sameBalance();
   await page.locator('#portfolioObject').selectOption('one');
+  await sameBalance();
   if(await page.locator('#portfolioYear option[value="2026"]').count()){
    await page.locator('#portfolioYear').selectOption('2026');
    const summary=stats.locator('details > summary').filter({hasText:'Musterweg'});
@@ -168,6 +178,7 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
    await summary.click();
   }
   await page.locator('#portfolioYear').selectOption('2024');
+  await sameBalance();
   const currentTile=metrics.locator('.metric').filter({hasText:'Aktuelle monatliche Kaltmiete'});
   assert.equal(await currentTile.count(),1);
   if(new Date().getFullYear()>2025)assert.match(await currentTile.locator('b').innerText(),/^12,50\s*€\/m²$/);
@@ -182,11 +193,13 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   assert.match(await average(4).innerText(),/^Ø pro Monat: 450,00/);
   assert.match(await stats.textContent(),/keine bestätigten Zahlungseingänge/);
   await page.locator('#portfolioPeriod').selectOption('month');
+  await sameBalance();
   if(new Date().getFullYear()>2025)assert.match(await currentTile.locator('b').innerText(),/^12,50\s*€\/m²$/);
   assert.doesNotMatch(await metrics.innerText(),/Ø pro Monat:/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/500,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/150,00/);
   await page.locator('#portfolioGrouping').selectOption('units');
+  await sameBalance();
   await stats.locator('summary').getByText('Musterweg · Wohnung 1',{exact:true}).click();
   assert.equal(await stats.locator('details[open]').count(),1);
   const openRow=stats.locator('details[open]');
@@ -466,7 +479,7 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
     return {stacked:right.top>left.top,overflow:element.scrollWidth>element.clientWidth+1};
    });
    assert.equal(geometry.overflow,false);
-   if(width===390)assert.equal(geometry.stacked,true);
+   assert.equal(geometry.stacked,true);
    if(width===390&&process.env.NIC_SCREENSHOT_DIR)
     await view.screenshot({path:path.join(process.env.NIC_SCREENSHOT_DIR,'Vermoegensaufbau-Mobil.png')});
    if(width===390){

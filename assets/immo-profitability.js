@@ -811,6 +811,19 @@
    monthlyPrincipal:knownSum(monthly,'principal'),monthlySurplus:knownSum(monthly,'surplus'),
    partial:!rows.length||amounts.some(row=>row.partial||row.total===null)};
  }
+ // The headline and wealth card must use the exact same filtered balance, including partial amounts.
+ function portfolioWealth(report,useAvailable){
+  const summary=report.totals;
+  const balance=useAvailable?report.availableBalance:summary;
+  const key=useAvailable?'availableBalance':'afterFinancing';
+  const amount=(principal,surplus)=>finite(principal)&&finite(surplus)?principal+surplus:null;
+  const principal=summary.principal,surplus=balance[key];
+  const monthlyPrincipal=summary.monthly.principal,monthlySurplus=balance.monthly[key];
+  return {principal,surplus,monthlyPrincipal,monthlySurplus,total:amount(principal,surplus),
+   monthly:amount(monthlyPrincipal,monthlySurplus),partial:useAvailable||!finite(principal)||!finite(surplus)||
+    ['principal','afterFinancing','income','expenses'].some(key=>summary.coverage[key]?.known<summary.coverage[key]?.total)||
+    report.units.some(row=>row.partialCosts||row.partialIncome||row.missingHeating)};
+ }
  function calendarParts(period){
   const start=day(period.from),end=day(period.to);
   if(!finite(start)||!finite(end)||end<start)return [];
@@ -880,17 +893,24 @@
     const first=!collective||child===children[0];
     const change=first?(propertyDisabled?0:valueForPeriods(basis,periods,settings,official,details)):null;
     if(finite(change))property.push(change);else if(first)missing.add('Immobilienwert mit Stichtag oder eindeutiger Flächenanteil fehlt für mindestens einen Zeitraum.');
+    // Signed impact on wealth. Reserve contributions reduce cash but are not an immediate deduction.
     let benefit=null;
-    if(parts.length&&parts.every(part=>statisticRate(settings,official,part.year,'tax').source==='off'))benefit=0;
-    else if(parts.length&&finite(child.depreciation)&&months){
+    const base=child.beforePrincipalAndDepreciation;
+    if(parts.length&&parts.every(part=>statisticRate(settings,official,part.year,'tax').source==='off')){
+     benefit=0;
+     details.add('Steuerschätzung deaktiviert.');
+    }else if(parts.length&&finite(child.depreciation)&&finite(base)&&finite(child.reserves)&&months){
+     const taxable=base+child.reserves-child.depreciation;
      benefit=round(parts.reduce((total,part)=>{
       const rate=statisticRate(settings,official,part.year,'tax');
       const fraction=periodMonths([{from:part.from,to:part.to}])/months;
-      details.add(part.year+' · '+statisticRateText(rate)+' · anteilige AfA '+money(round(child.depreciation*fraction)));
-      return total+child.depreciation*fraction*(rate.rate??0)/100;
+      details.add(part.year+' · '+statisticRateText(rate)+' · vor Tilgung und AfA '+money(round(base*fraction))+
+       ' · Rücklagenzuführung '+money(round(child.reserves*fraction))+' · AfA '+money(round(child.depreciation*fraction))+
+       ' · Steuerbasis '+money(round(taxable*fraction)));
+      return total-taxable*fraction*(rate.rate??0)/100;
      },0));
     }
-    if(finite(benefit))tax.push(benefit);else missing.add('AfA oder auswertbarer Zeitraum fehlt für mindestens eine Einheit.');
+    if(finite(benefit))tax.push(benefit);else missing.add('Steuerschätzung unvollständig. Bitte Einnahmen, Kosten, Rücklage, Zinsen, AfA und Zeitraum prüfen.');
     if(months){
      if(finite(change))monthlyProperty.push(round(change/months));
      if(finite(benefit))monthlyTax.push(round(benefit/months));
@@ -934,5 +954,5 @@
   estimated.missing=[...new Set(estimates.flatMap(row=>row.missing))];
   return {recorded:cumulative,estimated,periods:uniquePeriods(tracked),start,asOf};
  }
- return Object.freeze({build,estimateLoan,billingYearStatuses,statisticRate,statisticRateText,wealthValues,estimatedWealth,wealthSinceAcquisition});
+ return Object.freeze({build,estimateLoan,billingYearStatuses,statisticRate,statisticRateText,portfolioWealth,wealthValues,estimatedWealth,wealthSinceAcquisition});
 });
