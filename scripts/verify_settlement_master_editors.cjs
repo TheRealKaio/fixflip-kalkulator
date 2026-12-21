@@ -226,6 +226,40 @@ async function openPropertyView(page,name){
     }
    }
   }
+  for(const [width,height] of [[320,844],[390,844],[690,390],[1440,1000]]){
+   await page.setViewportSize({width,height});
+   await area('objekte');
+   const object=page.locator('#objectOverview .immobilien-object-row').filter({
+    has:page.getByRole('button',{name:'WEG Alsterufer bearbeiten',exact:true})});
+   const title=object.getByRole('button',{name:'WEG Alsterufer bearbeiten',exact:true});
+   const toggle=object.locator('.immobilien-unit-toggle');
+   const portrait=width<=700&&height>width;
+   assert.equal(await object.locator('.immobilien-unit-count').isVisible(),!portrait);
+   assert.equal(await title.locator('svg').isVisible(),true);
+   assert.match(await toggle.getAttribute('aria-label'),/WEG Alsterufer.*Einheiten?/);
+   if(portrait){
+    const row=await object.evaluate(el=>{
+     const title=el.querySelector(':scope > .master-list-button'),name=title.firstElementChild,button=el.querySelector('.immobilien-unit-toggle');
+     return {nowrap:getComputedStyle(name).whiteSpace,overlap:title.getBoundingClientRect().right-button.getBoundingClientRect().left,
+      overflow:el.scrollWidth-el.clientWidth,height:button.getBoundingClientRect().height};
+    });
+    assert.equal(row.nowrap,'nowrap');assert.ok(row.overflow<=1&&row.overlap<=1&&row.height>=44);
+   }
+   if((await toggle.getAttribute('aria-expanded'))==='false')await toggle.click();
+   assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+   const child=object.getByRole('button',{name:'Wohnung B bearbeiten',exact:true});
+   assert.equal(await child.isVisible(),true);
+   assert.equal(await child.locator('svg').isVisible(),!portrait);
+   await toggle.click();
+   assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+  }
+  await page.setViewportSize({width:390,height:844});
+  const compactObject=page.locator('#objectOverview .immobilien-object-row').filter({
+   has:page.getByRole('button',{name:'WEG Alsterufer bearbeiten',exact:true})});
+  await compactObject.getByRole('button',{name:/Einheiten aufklappen/}).click();
+  await compactObject.getByRole('button',{name:'Wohnung B bearbeiten',exact:true}).click();
+  assert.equal(await page.locator('.shell > .page.active').getAttribute('id'),'einheiten');
+  assert.equal(await page.locator('#unitName').inputValue(),'Wohnung B');
   assert.deepEqual(errors,[]);
   console.log('Objekt- und Einheitenauswahl, Suche, Entwürfe, Listen und sechs Bildschirmformate geprüft.');
  }finally{await browser.close();}
