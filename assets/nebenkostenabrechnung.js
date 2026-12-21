@@ -1113,9 +1113,14 @@ Mit freundlichen Grüßen
       <p class="muted">Mieten und Vorauszahlungen sind vertragliche Soll-Beträge, keine bestätigten Zahlungseingänge. Aus Abrechnungen zählen umlagefähige und nicht umlagefähige Kosten, einschließlich der Rücklagenzuführung. Nur hinterlegte Finanzierungen werden abgezogen. Ohne Finanzierungseintrag wird keine Kreditrate angesetzt.</p></div></div>
       <div class="form-grid portfolio-filters">
         <label class="field"><span>Objekt</span><select id="portfolioObject"></select></label>
-        <div class="field"><label id="portfolioYearLabel" for="portfolioYear">Abrechnungsjahr</label><select id="portfolioYear"></select><button type="button" class="portfolio-year-trigger" hidden aria-labelledby="portfolioYearLabel portfolioYearTrigger" id="portfolioYearTrigger" aria-haspopup="listbox" aria-expanded="false"></button></div>
+        <div class="field"><label id="portfolioYearLabel" for="portfolioYear">${financingDemo?"Abrechnungsjahr":"Betrachtungszeitraum"}</label><select id="portfolioYear"></select><button type="button" class="portfolio-year-trigger" hidden aria-labelledby="portfolioYearLabel portfolioYearTrigger" id="portfolioYearTrigger" aria-haspopup="listbox" aria-expanded="false"></button></div>
         <label class="field"><span>Darstellung</span><select id="portfolioPeriod"><option value="year">Gesamtzeitraum</option><option value="month">Monatsdurchschnitt</option></select></label>
         <label class="field"><span>Ansicht</span><select id="portfolioGrouping"><option value="objects">Nach Objekten</option><option value="units">Nach Einheiten</option></select></label>
+      </div>
+      <div class="form-grid portfolio-range" hidden role="group" aria-label="Zeitraum wählen">
+        <label class="field"><span>Von Jahr</span><select id="portfolioRangeFrom"></select></label>
+        <label class="field"><span>Bis Jahr</span><select id="portfolioRangeTo"></select></label>
+        <label class="portfolio-since"><input id="portfolioSince" type="checkbox"> Seit Erwerb</label>
       </div>
       <p class="mini portfolio-status" role="status"></p>
       <div class="portfolio-metrics" aria-label="Wirtschaftliche Übersicht"></div>
@@ -1191,6 +1196,10 @@ Mit freundlichen Grüßen
     const portfolioYear=portfolioPage.querySelector('#portfolioYear');
     window.NICOneTapSelect?.enhance?.(portfolioYear,portfolioPage.querySelector('#portfolioYearTrigger'));
     const portfolioPeriod=portfolioPage.querySelector('#portfolioPeriod');
+    const portfolioRange=portfolioPage.querySelector('.portfolio-range');
+    const portfolioRangeFrom=portfolioPage.querySelector('#portfolioRangeFrom');
+    const portfolioRangeTo=portfolioPage.querySelector('#portfolioRangeTo');
+    const portfolioSince=portfolioPage.querySelector('#portfolioSince');
     const portfolioGrouping=portfolioPage.querySelector('#portfolioGrouping');
     const portfolioMetrics=portfolioPage.querySelector('.portfolio-metrics');
     const portfolioRows=portfolioPage.querySelector('.portfolio-rows');
@@ -1317,7 +1326,8 @@ Mit freundlichen Grüßen
      return button;
     }
     function appendWealth(report,input,monthly,showAvailableBalance){
-     const api=window.NICProfitability,settings=statisticsSettings(),expanded=settings.showEstimate===true;
+     const api=window.NICProfitability,settings=statisticsSettings();
+     let expanded=settings.showEstimate===true;
      const recorded=api.portfolioWealth(report,showAvailableBalance);
      const format=value=>Number.isFinite(value)?portfolioCurrency.format(value/100):'n.a.';
      const date=value=>value.split('-').reverse().join('.');
@@ -1359,29 +1369,41 @@ Mit freundlichen Grüßen
      const list=makeImportEl('dl',undefined,'portfolio-detail-list');
      line(list,'wealthPrincipal','Darlehenstilgung',principal);
      line(list,'wealthSurplus',surplus<0?'Fehlbetrag nach Finanzierung':'Überschuss nach Finanzierung',surplus);
-     const toggle=action(expanded?'Schätzung ausblenden':'Schätzung einblenden',()=>{
+     const toggleLabel=document.createTextNode('');
+     const toggle=action('',()=>{
       try{saveStatisticsSettings({...statisticsSettings(),showEstimate:!expanded});}
       catch{settlementNotice('Anzeigeeinstellung konnte nicht gespeichert werden.');return;}
-      renderPortfolio();portfolioMetrics.querySelector('.portfolio-wealth-toggle')?.focus({preventScroll:true});
+      expanded=!expanded;
+      updateEstimate();
+      toggle.focus({preventScroll:true});
      });
+     toggle.prepend(toggleLabel);
      toggle.classList.add('portfolio-wealth-toggle');
      toggle.setAttribute('aria-expanded',String(expanded));toggle.setAttribute('aria-controls',estimate.id);
      toggle.insertAdjacentHTML('beforeend','<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 7 6 6 6-6"/></svg>');
      main.append(hero,list,toggle);
-     if(expanded){
+     const footnote=makeImportEl('p',undefined,'mini wealth-footnote');
+     function updateEstimate(){
+      toggleLabel.textContent=expanded?'Schätzung ausblenden':'Schätzung einblenden';
+      toggle.setAttribute('aria-expanded',String(expanded));
+      estimate.hidden=!expanded;
+      estimate.replaceChildren();
+      footnote.textContent=notes.join(' ');
+      if(!expanded)return;
       const model=api.estimatedWealth(report,portfolioGrouping.value,input.objects,input.units,settings,officialStatistics);
       const property=monthly?model.monthlyProperty:model.property,tax=monthly?model.monthlyTax:model.tax;
       const combined=[total,property,tax].every(Number.isFinite)&&!model.missing.length?total+property+tax:null;
-      notes.push('Modellannahmen ersetzen keine Immobilienbewertung oder persönliche Steuerberechnung.',...model.missing);
+      footnote.textContent=[...notes,'Modellannahmen ersetzen keine Immobilienbewertung oder persönliche Steuerberechnung.',...model.missing].join(' ');
       const values=[['Erfasster Vermögensaufbau:',format(total)],['Wertentwicklung:',format(property)],['Steuereffekt:',format(tax)],
        ...model.details.map(detail=>['Berechnungsbasis:',detail])];
       const extra=makeImportEl('dl',undefined,'portfolio-detail-list');
-      line(extra,'estimateProperty','Geschätzte Immobilienwertentwicklung',property,values,true);
+      line(extra,'estimateProperty','Immobilienwertentwicklung',property,values,true);
       line(extra,'estimateTax',tax>0?'Steuerentlastung nach AfA':'Einkommensteuer nach AfA',tax,values,true);
       line(extra,'estimateTotal','Geschätzter Vermögensaufbau inkl. Wertentwicklung und Steuereffekt',combined,values);
       estimate.append(extra);
      }
-     panels.append(main,estimate,makeImportEl('p',notes.join(' '),'mini wealth-footnote'));
+     updateEstimate();
+     panels.append(main,estimate,footnote);
      tile.append(panels);portfolioMetrics.append(tile);
     }
     function renderPortfolio(refreshFilters=false){
@@ -1413,16 +1435,30 @@ Mit freundlichen Grüßen
       if(refreshFilters===true)setPortfolioOptions(portfolioObject,objectOptions,'');
       const statuses=window.NICProfitability?.billingYearStatuses?.({objects:savedObjects,units:savedUnits,leases:savedLeases,
        archive:settlementArchive,draft,objectId,years:ordered})||{};
+      const yearOptions=ordered.map(year=>[year,statuses[year]?year+' - '+statuses[year]:year]);
       setPortfolioOptions(portfolioYear,[['current','Aktueller Stand'],['latest','Letzte gültige Abrechnungen'],
-       ...ordered.map(year=>[year,statuses[year]?year+' - '+statuses[year]:year])],'current');
+       ...(!financingDemo?[['range','Zeitraum wählen']]:[]),...yearOptions],'current');
+      const rangeYears=yearOptions.filter(([year])=>Number(year)<=Number(currentYear));
+      setPortfolioOptions(portfolioRangeFrom,rangeYears,rangeYears[1]?.[0]??currentYear);
+      setPortfolioOptions(portfolioRangeTo,rangeYears,currentYear);
+      const scoped=savedUnits.filter(unit=>!objectId||String(unit.objectId)===String(objectId));
+      portfolioSince.disabled=!scoped.some(unit=>{
+       const date=unit.wealthBasis?.acquiredOn??savedObjects.find(object=>String(object.id)===String(unit.objectId))?.wealthBasis?.acquiredOn;
+       return /^\d{4}-\d{2}-\d{2}$/.test(date??'')&&date<=new Intl.DateTimeFormat("sv-SE").format(new Date());
+      });
+      if(portfolioSince.disabled)portfolioSince.checked=false;
      }
      portfolioMetrics.replaceChildren();
      const previouslyOpen=new Set([...portfolioRows.querySelectorAll('details[open]')].map(row=>row.dataset.recordId));
      portfolioRows.replaceChildren();
      if(!window.NICProfitability?.build){portfolioStatus.textContent='Die Statistik konnte nicht geladen werden.';return;}
      const monthly=portfolioPeriod.value==='month',yearMode=portfolioYear.value;
+     portfolioRange.hidden=yearMode!=='range';
+     portfolioRangeFrom.disabled=portfolioRangeTo.disabled=portfolioSince.checked;
+     const from=Number(portfolioRangeFrom.value),to=Number(portfolioRangeTo.value);
      const input={objects:savedObjects,units:savedUnits,leases:savedLeases,archive:settlementArchive,draft,
-      year:yearMode==='latest'||yearMode==='current'?yearMode:Number(yearMode),objectId:portfolioObject.value};
+      year:yearMode==='latest'||yearMode==='current'?yearMode:Number(yearMode),objectId:portfolioObject.value,
+      ...(yearMode==='range'?{range:{from,to,since:portfolioSince.checked}}:{})};
      let report;
      try{
       report=window.NICProfitability.build(input);
@@ -1446,6 +1482,9 @@ Mit freundlichen Grüßen
          'Soll-Miete und Finanzierung für '+report.currentYear+'; nicht abgerechnete Kosten fehlen im Saldo.'
         :'')
       :yearMode==='latest'?'Letzte gültige Abrechnung je Einheit'+(scopeYears.length?': '+scopeYears.join(', '):'')+'.'
+      :yearMode==='range'?(report.range.since?'Seit Erwerb: ':'Zeitraum: ')+report.range.from+' bis '+report.range.to+'. '+
+        'Für frühere Jahre zählen nur jahresbezogen hinterlegte Finanzierungskonditionen. '+
+        (report.range.missingAcquisition?'Einheiten ohne Erwerbsdatum sind nicht enthalten. ':'')
       :'Zeitraum: '+yearMode+'.';
      const balance=report.availableBalance;
      const showAvailableBalance=!financingDemo&&Number.isFinite(monthly?balance?.monthly.availableBalance:balance?.availableBalance);
@@ -1542,8 +1581,14 @@ Mit freundlichen Grüßen
     }
     root.addEventListener('nic-wealth-settings-updated',()=>{if(portfolioPage.classList.contains('active'))renderPortfolio();});
     portfolioObject.addEventListener('change',()=>renderPortfolio('years'));
-    for(const filter of [portfolioYear,portfolioPeriod,portfolioGrouping])
-     filter.addEventListener('change',()=>renderPortfolio());
+    for(const filter of [portfolioYear,portfolioPeriod,portfolioGrouping,portfolioRangeFrom,portfolioRangeTo,portfolioSince])
+     filter.addEventListener('change',()=>{
+      if(Number(portfolioRangeFrom.value)>Number(portfolioRangeTo.value)){
+       if(filter===portfolioRangeFrom)portfolioRangeTo.value=portfolioRangeFrom.value;
+       else portfolioRangeFrom.value=portfolioRangeTo.value;
+      }
+      renderPortfolio();
+     });
     function revealMasterEditor(panelId,fieldId){
      const panel=root.getElementById(panelId),field=root.getElementById(fieldId);
      field?.focus({preventScroll:true});
@@ -15681,7 +15726,11 @@ ${form.elements.fromName.value}`;
       #statistik .portfolio-filters{margin-block:0 12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
       #statistik .portfolio-filters .field > :is(span,label){font-weight:700}
       #statistik .portfolio-filters :is(.field,select){min-width:0;width:100%}
-      #statistik .portfolio-filters [hidden]{display:none!important}
+      #statistik .portfolio-filters [hidden],#statistik .portfolio-range[hidden]{display:none!important}
+      #statistik .portfolio-range{margin:0 0 12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+      #statistik .portfolio-range select{min-width:0;width:100%}
+      #statistik .portfolio-range .field > span{font-weight:700}
+      #statistik .portfolio-since{grid-column:1/-1;display:flex;align-items:center;gap:8px}
       :is(#statistik,#statistik-einstellungen) .portfolio-year-trigger{
        box-sizing:border-box;width:100%;min-width:0;min-height:var(--nic-field-height,44px);
        border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);padding:8px 36px 8px 12px;

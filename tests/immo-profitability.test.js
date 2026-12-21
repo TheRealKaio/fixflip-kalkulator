@@ -764,3 +764,43 @@ test('signed tax effect adjusts for reserves, counts depreciation once and respe
  row.depreciation=null;
  assert.equal(tax(),null);
 });
+
+test('shared multi-year scope sums known values, deduplicates units and never backfills current financing',()=>{
+ const api=require('../assets/immo-profitability.js');
+ const objects=[property()];
+ const units=[{...unit(),financing:{2024:financing(20000,10000)},financingProfile:financing(50000,10000)}];
+ const input={objects,units,asOf:'2025-12-31',
+  leases:[lease('l','2024-01-01','',[['2024-01-01','500','0','0'],['2025-01-01','700','0','0']])],
+  archive:[record(),record('u',costRows(),{periodStart:'2024-01-01',periodEnd:'2024-12-31'})]};
+ const report=api.build({...input,range:{from:2024,to:2025}});
+ assert.equal(report.units.length,1);
+ assert.equal(report.objects.length,1);
+ assert.equal(report.totals.area,50);
+ assert.equal(report.totals.coldRent,1440000);
+ assert.equal(report.totals.monthly.coldRent,60000);
+ assert.equal(report.totals.rate,840000);
+ assert.equal(report.totals.monthly.rate,35000);
+ const wealth=api.portfolioWealth(report,Boolean(report.availableBalance));
+ assert.equal(wealth.surplus,report.totals.afterFinancing);
+ const missing=api.build({...input,units:[{...units[0],financing:{}}],range:{from:2024,to:2025}});
+ assert.equal(missing.rangeReports[0].totals.rate,null);
+ assert.equal(missing.totals.rate,600000);
+ assert.deepEqual(missing.totals.coverage.rate,{known:1,total:2});
+ assert.equal(api.build({...input,range:{from:2025,to:2024}}).units.length,0);
+});
+
+test('since-acquisition scope stops at as-of date and excludes units without a known acquisition',()=>{
+ const api=require('../assets/immo-profitability.js');
+ const objects=[property({area:'100',count:'2'})];
+ const units=[{...unit(),wealthBasis:{acquiredOn:'2024-07-01',valueCents:10000000,date:'2024-07-01'}},unit('v')];
+ const report=api.build({objects,units,asOf:'2025-06-30',range:{since:true},
+  leases:[lease('l','2024-01-01','',[['2024-01-01','500','0','0']])],
+  archive:[record(),record('u',costRows(),{periodStart:'2024-01-01',periodEnd:'2024-12-31'})]});
+ assert.deepEqual(report.units.map(row=>row.id),['u']);
+ assert.equal(report.range.months,12);
+ assert.equal(report.range.missingAcquisition,true);
+ assert.equal(report.totals.coldRent,600000);
+ assert.deepEqual(report.units[0].wealthPeriods,[{from:'2024-07-01',to:'2024-12-31'},{from:'2025-01-01',to:'2025-06-30'}]);
+ const estimate=api.estimatedWealth(report,'objects',objects,units,{},{});
+ assert.ok(estimate.property>199000&&estimate.property<201000);
+});

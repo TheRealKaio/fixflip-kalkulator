@@ -68,7 +68,7 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   await stats.waitFor({state:'visible'});
   assert.equal(await page.locator('.tabs > .tab:visible').count(),5);
   const captions=stats.locator('.portfolio-filters .field > :is(span,label)');
-  assert.deepEqual(await captions.allTextContents(),['Objekt','Abrechnungsjahr','Darstellung','Ansicht']);
+  assert.deepEqual(await captions.allTextContents(),['Objekt','Betrachtungszeitraum','Darstellung','Ansicht']);
   assert.deepEqual(await captions.evaluateAll(labels=>labels.map(label=>getComputedStyle(label).fontWeight)),['700','700','700','700']);
   assert.equal(await page.locator('#portfolioPeriod option[value="month"]').textContent(),'Monatsdurchschnitt');
   assert.equal(await page.locator('#portfolioYear').inputValue(),'current');
@@ -124,10 +124,15 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   assert.equal(new Set(oldTiles.slice(0,3).map(tile=>tile.y)).size,1);
   assert.equal(new Set(oldTiles.slice(3).map(tile=>tile.y)).size,1);
   assert.ok(oldTiles[3].y>oldTiles[0].y);
+  const stable=await growth.elementHandle();
+  await growth.evaluate(button=>button.scrollIntoView({block:'center'}));
+  const before=await growth.boundingBox();
   await growth.click();
   await wealth.locator('#portfolioWealthEstimate').waitFor();
+  assert.equal(await stable.evaluate(button=>button.isConnected&&button.getRootNode().activeElement===button),true);
+  assert.ok(Math.abs((await growth.boundingBox()).y-before.y)<2,'opening keeps the toggle at its viewport position');
   assert.equal(await growth.getAttribute('aria-expanded'),'true');
-  await wealth.getByRole('button',{name:'Information: Geschätzte Immobilienwertentwicklung',exact:true}).click();
+  await wealth.getByRole('button',{name:'Information: Immobilienwertentwicklung',exact:true}).click();
   const wealthHelp=page.locator('dialog.portfolio-info-dialog');
   assert.match(await wealthHelp.innerText(),/Zeitraum:.*2025/s);
   await wealthHelp.getByRole('button',{name:'Schließen',exact:true}).click();
@@ -136,6 +141,35 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   assert.equal(await growth.textContent(),'Schätzung ausblenden');
   assert.equal(await wealth.locator('[data-key="estimateTax"]').evaluate(el=>getComputedStyle(el).borderBottomWidth),'0px');
   await sameBalance();
+  await growth.evaluate(button=>button.scrollIntoView({block:'center'}));
+  const beforeClosing=await growth.boundingBox();
+  const scrollBefore=await page.evaluate(()=>scrollY);
+  await growth.click();
+  assert.equal(await stable.evaluate(button=>button.isConnected&&button.getRootNode().activeElement===button),true);
+  const clamp=await page.evaluate(()=>Math.max(0,document.scrollingElement.scrollHeight-innerHeight));
+  const clampedBy=Math.max(0,scrollBefore-clamp);
+  assert.ok(Math.abs((await growth.boundingBox()).y-beforeClosing.y-clampedBy)<2,'closing only scrolls if the document becomes shorter');
+  assert.ok((await growth.boundingBox()).y<900,'the button stays in view');
+  await growth.click();
+  const filters=page.locator('#portfolioYear');
+  const range=stats.getByRole('group',{name:'Zeitraum wählen'});
+  assert.equal(await range.isVisible(),false);
+  await filters.selectOption('range');
+  await range.getByLabel('Von Jahr').selectOption('2024');
+  await range.getByLabel('Bis Jahr').selectOption('2025');
+  assert.match(await stats.locator('.portfolio-status').innerText(),/2024 bis 2025/);
+  assert.equal(await stats.locator('details > summary').count(),2);
+  assert.match(await metrics.locator('.metric').nth(2).locator('b').innerText(),/^18\.000,00/);
+  assert.match(await average(2).innerText(),/^Ø pro Monat: 750,00/);
+  await sameBalance();
+  await range.getByLabel('Seit Erwerb').check();
+  assert.match(await stats.locator('.portfolio-status').innerText(),/Seit Erwerb: 2025 bis/);
+  assert.match(await stats.locator('.portfolio-status').innerText(),/ohne Erwerbsdatum/);
+  assert.equal(await stats.locator('details > summary').count(),1);
+  assert.equal(await range.getByLabel('Von Jahr').isDisabled(),true);
+  await range.getByLabel('Seit Erwerb').uncheck();
+  await filters.selectOption('latest');
+  assert.equal(await range.isVisible(),false);
   if(process.env.NIC_SCREENSHOT_DIR){
    fs.mkdirSync(process.env.NIC_SCREENSHOT_DIR,{recursive:true});
    await stats.screenshot({path:path.join(process.env.NIC_SCREENSHOT_DIR,'Vermoegensaufbau-Desktop.png')});
@@ -285,8 +319,8 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   await limited.page.locator('#portfolioObject').selectOption('');
   assert.equal(await supplemental.count(),0);
   assert.doesNotMatch(await limitedStats.locator('.portfolio-status').innerText(),/Teilbeträge/);
-  assert.deepEqual(await yearSelect.locator('option').evaluateAll(options=>options.slice(0,2).map(o=>o.textContent)),
-   ['Aktueller Stand','Letzte gültige Abrechnungen']);
+  assert.deepEqual(await yearSelect.locator('option').evaluateAll(options=>options.slice(0,3).map(o=>o.textContent)),
+   ['Aktueller Stand','Letzte gültige Abrechnungen','Zeitraum wählen']);
   await limited.page.locator('#portfolioPeriod').selectOption('year');
   await yearSelect.selectOption('2024');
   assert.equal(await limitedMetrics.locator('.metric').nth(1).locator('b').innerText(),'n.a.');
@@ -333,18 +367,21 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
    const touch=await fixture(browser,{...devices['iPhone 13'],viewport:{width,height:844}},null,true,true);
    const tp=touch.page, stats=tp.locator('#statistik'), year=stats.locator('#portfolioYear');
    await tp.getByRole('button',{name:'Statistik',exact:true}).tap();
-   const trigger=stats.getByRole('button',{name:/Abrechnungsjahr/});
+   const trigger=stats.getByRole('button',{name:/Betrachtungszeitraum/});
    assert.equal(await year.isVisible(),false);
    assert.match(await trigger.innerText(),/Aktueller Stand/);
    await trigger.tap();
    const menus=tp.locator('nic-one-tap-options');
-   const popup=menus.getByRole('listbox',{name:'Abrechnungsjahr'});
+   const popup=menus.getByRole('listbox',{name:'Betrachtungszeitraum'});
    assert.equal(await popup.count(),1);
    const selected=popup.getByRole('option',{name:'Aktueller Stand'});
    assert.equal(await selected.getAttribute('aria-selected'),'true');
    const [field,menu]=await Promise.all([trigger.boundingBox(),popup.boundingBox()]);
    assert.ok(Math.abs(field.x-menu.x)<=1&&Math.abs(field.width-menu.width)<=1,
     'iOS year popup must be as wide as its field');
+   await popup.getByRole('option',{name:'Zeitraum wählen',exact:true}).tap();
+   await stats.getByRole('group',{name:'Zeitraum wählen'}).waitFor();
+   await trigger.tap();
    const target=popup.getByRole('option',{name:/2025 - Abrechnung unvollständig/});
    await target.tap();
    assert.equal(await year.inputValue(),'2025');
