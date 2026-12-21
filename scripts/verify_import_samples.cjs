@@ -14,7 +14,21 @@ async function verifyImportSamples(page, width) {
  await tiles.first().waitFor({state:'visible'});
  const visibleIndices=mobile?[1,3]:[0,1,2,3];
  assert.equal(await tiles.count(),visibleIndices.length);
- assert.equal(await page.locator('.billing-intake-help button, .billing-intake-help a').count(),0);
+ assert.equal(await page.getByText('Welche Belege kann ich importieren?',{exact:true}).count(),1);
+ assert.equal(await page.locator('.billing-intake-help').count(),0);
+ const gaps=await page.locator('.nic-import-examples').evaluate(el=>{
+  const css=getComputedStyle(el),font=parseFloat(css.fontSize);
+  const intake=el.nextElementSibling;
+  return {above:parseFloat(css.paddingBlockStart),below:parseFloat(css.marginBlockEnd),afterActions:parseFloat(getComputedStyle(intake).paddingBlockEnd),font};
+ });
+ assert(gaps.above>=gaps.font&&gaps.below>=3*gaps.font&&gaps.afterActions>2*gaps.font,JSON.stringify(gaps));
+ const trace=page.locator('.import-log-section > summary');
+ assert.equal(await trace.textContent(),'Importprotokolle');
+ assert.equal(await trace.evaluate(el=>getComputedStyle(el).display),'list-item');
+ await trace.press('Enter');
+ assert.equal(await trace.evaluate(el=>el.parentElement.open),true);
+ await trace.press('Space');
+ assert.equal(await trace.evaluate(el=>el.parentElement.open),false);
  assert.equal(await page.getByText('Muster für Objekt- und Mieterdaten ansehen',{exact:true}).count(),0);
  assert.match(await tiles.nth(mobile?0:1).innerText(),/Foto oder Bilddateien/);
  assert.equal(await page.locator('.import-log-section').evaluate(el=>el.nextElementSibling?.matches('.billing-wizard-actions')),true,'Weiter folgt auf die Importprotokolle');
