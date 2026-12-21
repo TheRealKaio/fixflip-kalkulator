@@ -140,7 +140,37 @@ async function file(name,meta,positions){
   assert.equal(build({...draft,draft}).totals.reserves,24990);
   assert.equal(build({...draft,draft}).totals.expenses,109956);
   const wizard=page.locator('#abrechnung');
-  assert.equal(await wizard.locator('[data-panel="0"] > .imported-actual-overview').count(),1);
+  const costOverview=wizard.locator('[data-panel="0"] > details.imported-actual-overview');
+  await costOverview.waitFor({state:'attached'});
+  assert.equal(await costOverview.count(),1);
+  assert.equal(await costOverview.evaluate(el=>el.open),false,'Cost overview starts collapsed');
+  assert.equal(await costOverview.locator('dl').isVisible(),false);
+  const costSummary=costOverview.locator(':scope > summary');
+  assert.equal(await costSummary.textContent(),'Importergebnis');
+  await costSummary.press('Enter');
+  assert.equal(await costOverview.locator('dl').isVisible(),true);
+  const importedRows=costOverview.locator('.import-result-content > details');
+  assert.equal(await importedRows.evaluate(el=>el.open),false,'Individual items open independently');
+  await importedRows.locator('summary').click();
+  assert.equal(await importedRows.locator('summary').textContent(),'4 Einzelpositionen');
+  assert.equal(await importedRows.evaluate(el=>el.open),true);
+  for(const viewport of [{width:320,height:740},{width:390,height:844},{width:844,height:390},{width:820,height:1180},{width:1440,height:900}]){
+   await page.setViewportSize(viewport);
+   const layout=await costOverview.evaluate(el=>{
+    const rect=n=>n.getBoundingClientRect();
+    const card=rect(el),heading=rect(el.querySelector(':scope > summary')),body=el.querySelector('.import-result-content');
+    const parts=[...body.children].map(rect);
+    const amounts=el.querySelector('dl');
+    return {top:parts[0].top-heading.bottom,bottom:card.bottom-parts.at(-1).bottom,
+     left:Math.min(...parts.map(part=>part.left-card.left)),right:Math.min(...parts.map(part=>card.right-part.right)),
+     gaps:parts.slice(1).map((part,i)=>part.top-parts[i].bottom),
+     overflow:Math.max(body.scrollWidth-body.clientWidth,amounts.scrollWidth-amounts.clientWidth)};
+   });
+   assert(layout.top>=10&&layout.bottom>=10&&layout.left>=9&&layout.right>=9&&layout.gaps.every(gap=>gap>=10)&&layout.overflow<=1,JSON.stringify({viewport,layout}));
+  }
+  await page.setViewportSize({width:390,height:844});
+  await costSummary.click();
+  assert.equal(await costOverview.evaluate(el=>el.open),false);
   assert.equal(await wizard.locator('[data-panel="0"] > .imported-actual-overview').evaluate(el=>el.nextElementSibling?.matches('.import-log-section')),true);
   assert.equal(await wizard.locator(':is([data-panel="1"],[data-panel="2"]) .imported-actual-overview').count(),0);
   for(const viewport of [{width:390,height:844},{width:844,height:390},{width:820,height:1180},{width:1440,height:900}]){
