@@ -7686,7 +7686,7 @@ ${form.elements.fromName.value}`;
      const later=document.createElement('button');later.type='button';later.className='btn secondary';later.textContent=first?'Später erfassen':'Zurück zur Übersicht';later.addEventListener('click',()=>prompt.remove());
      prompt.append(title,info,add,later);panel.querySelector('.immobilien-view-switch').after(prompt);
     }
-    function renderObjects(){
+    function renderObjects(focusToggleId){
      const list=byId('objectOverview');list.replaceChildren();
      const objects=sortedObjects();
      if(!objects.some(o=>o.id===objectFilterId))objectFilterId='';
@@ -7698,9 +7698,33 @@ ${form.elements.fromName.value}`;
       const item=document.createElement('div');item.className='immobilien-object-row';
       item.append(masterListButton(o.fields.propertyName,()=>{if(requestObjectEdit(o)){revealMasterEditor('objectDetailPanel','propertyName');}}));
       if(settlementAccess('units')==='all'){
-       const toggle=document.createElement('button');toggle.type='button';toggle.className='contact-edit immobilien-unit-toggle';const children=savedUnits.filter(u=>u.objectId===o.id);toggle.textContent=children.length+' Einheiten '+(propertyExpanded.has(o.id)?'−':'+');toggle.setAttribute('aria-expanded',String(propertyExpanded.has(o.id)));toggle.addEventListener('click',()=>{if(propertyExpanded.has(o.id))propertyExpanded.delete(o.id);else propertyExpanded.add(o.id);renderObjects();});item.append(toggle);
-       if(propertyExpanded.has(o.id)){const nested=document.createElement('div');nested.className='immobilien-object-units';for(const u of children){nested.append(masterListButton(u.name,()=>{if(!requestUnitEdit(u))return;unitPageInitialized=true;renderUnits();unitTab.click();revealMasterEditor('unitEntryCard','unitName');}));}const add=document.createElement('button');add.type='button';add.className='contact-edit';add.textContent='+ Einheit hinzufügen';add.addEventListener('click',()=>beginPropertyUnit(o.id));nested.append(add);item.append(nested);}
-      }list.append(item);
+       const toggle=document.createElement('button');toggle.type='button';toggle.className='contact-edit immobilien-unit-toggle';
+       const children=savedUnits.filter(u=>u.objectId===o.id);
+       const expanded=propertyExpanded.has(o.id),numberLabel=children.length+' '+(children.length===1?'Einheit':'Einheiten');
+       const count=document.createElement('span');count.className='immobilien-unit-count';count.textContent=numberLabel;
+       const sign=document.createElement('span');sign.className='immobilien-unit-expand-sign';sign.textContent=expanded?'−':'+';
+       sign.setAttribute('aria-hidden','true');
+       toggle.append(count,sign);
+       toggle.setAttribute('aria-label',(expanded?'Einheiten einklappen: ':'Einheiten aufklappen: ')+o.fields.propertyName+' · '+numberLabel);
+       toggle.setAttribute('aria-expanded',String(expanded));
+       if(expanded){
+        const nested=document.createElement('div');nested.className='immobilien-object-units';
+        for(const u of children)nested.append(masterListButton(u.name,()=>{
+         if(!requestUnitEdit(u))return;
+         unitPageInitialized=true;renderUnits();unitTab.click();revealMasterEditor('unitEntryCard','unitName');
+        }));
+        const add=document.createElement('button');add.type='button';add.className='contact-edit';
+        add.textContent='+ Einheit hinzufügen';add.addEventListener('click',()=>beginPropertyUnit(o.id));
+        nested.append(add);item.append(nested);
+       }
+       toggle.addEventListener('click',()=>{
+        if(expanded)propertyExpanded.delete(o.id);else propertyExpanded.add(o.id);
+        renderObjects(o.id);
+       });
+       item.insertBefore(toggle,item.children[1]||null);
+      }
+      list.append(item);
+      if(focusToggleId===o.id)item.querySelector('.immobilien-unit-toggle')?.focus({preventScroll:true});
      }
     }
     function masterListButton(name,open){
@@ -15072,7 +15096,22 @@ ${form.elements.fromName.value}`;
       .immobilien-next{display:grid;gap:10px;padding:14px;margin:0 0 16px;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);background:var(--nic-settlement-surface)}
       .immobilien-next p{margin:0}.immobilien-next .btn{width:100%}
       .immobilien-object-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-bottom:1px solid var(--nic-border)}
-      .immobilien-object-row > .master-list-button{border-bottom:0}.immobilien-object-units{grid-column:1/-1;padding-inline-start:18px}.immobilien-unit-toggle{min-height:44px;white-space:nowrap}
+      .immobilien-object-row > .master-list-button{border-bottom:0}.immobilien-object-units{grid-column:1/-1;padding-inline-start:18px} .immobilien-unit-toggle{min-height:44px;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+      @media(max-width:700px) and (orientation:portrait){
+       #objectOverview .immobilien-object-row > .master-list-button{
+        min-width:0;gap:6px;padding-inline-end:0;font-size:min(100%,15px);
+       }
+       #objectOverview .immobilien-object-row > .master-list-button > span:first-child,
+       #objectOverview .immobilien-object-units .master-list-button > span:first-child{
+        display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;hyphens:none;
+       }
+       #objectOverview .immobilien-unit-count{display:none}
+       #objectOverview .immobilien-unit-toggle{width:44px;min-width:44px;justify-content:center;padding-inline:0;color:var(--nic-green)}
+       #objectOverview .immobilien-unit-expand-sign{font-size:20px;line-height:1}
+       #objectOverview .immobilien-object-units{min-width:0}
+       #objectOverview .immobilien-object-units .master-list-button > svg{display:none}
+       #objectOverview .immobilien-object-units .master-list-button{color:var(--nic-green)}
+      }
       .immobilien-flat-group > summary{display:none!important}.immobilien-unit-context{display:block;font-weight:400;margin-top:3px;color:var(--nic-muted)}
       .unit-master-selectors{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0 0 16px}
       .unit-master-selectors:has(> .master-selection[hidden]){grid-template-columns:minmax(0,1fr)}
