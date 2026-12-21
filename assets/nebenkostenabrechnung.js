@@ -453,14 +453,7 @@
       catch(error){for(const [k,v] of Object.entries(before)){if(v===null)guestBrowserStorage.removeItem(k);else guestBrowserStorage.setItem(k,v);}throw error;}
     }
   };
-  let officialStatistics={},officialRequest;
-  function loadOfficialStatistics(){
-   if(financingDemo||document.querySelector('meta[name="nic-financing-demo"]'))return Promise.resolve();
-   return officialRequest??=fetch('/api/index.php?r=settlement-annual-indices',{credentials:'omit'})
-    .then(response=>{if(!response.ok)throw Error('Indizes nicht verfügbar');return response.json();})
-    .then(data=>{officialStatistics=data;})
-    .catch(()=>{officialStatistics={status:'unavailable'};});
-  }
+  // Legacy statistics preferences are preserved during ZIP backup/restore.
   function validStatisticsSettings(value){
    if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!['showEstimate','years'].includes(key)))return false;
    const years=value.years??{};
@@ -473,9 +466,6 @@
   }
   function statisticsSettings(){
    try{const value=JSON.parse(settlementStorage.getItem(statisticsKey)||'{}');return validStatisticsSettings(value)?value:{};}catch{return {};}
-  }
-  function saveStatisticsSettings(value){
-   settlementStorage.setItem(statisticsKey,JSON.stringify(value));
   }
   async function confirmSettlementStorage(store,owner,currentStore,currentOwner){
     if(!store)return;
@@ -1113,14 +1103,15 @@ Mit freundlichen Grüßen
       <p class="muted">Mieten und Vorauszahlungen sind vertragliche Soll-Beträge, keine bestätigten Zahlungseingänge. Aus Abrechnungen zählen umlagefähige und nicht umlagefähige Kosten, einschließlich der Rücklagenzuführung. Nur hinterlegte Finanzierungen werden abgezogen. Ohne Finanzierungseintrag wird keine Kreditrate angesetzt.</p></div></div>
       <div class="form-grid portfolio-filters">
         <label class="field"><span>Objekt</span><select id="portfolioObject"></select></label>
-        <div class="field"><label id="portfolioYearLabel" for="portfolioYear">${financingDemo?"Abrechnungsjahr":"Betrachtungszeitraum"}</label><select id="portfolioYear"></select><button type="button" class="portfolio-year-trigger" hidden aria-labelledby="portfolioYearLabel portfolioYearTrigger" id="portfolioYearTrigger" aria-haspopup="listbox" aria-expanded="false"></button></div>
+        <div class="field portfolio-period-field">
+          <span id="portfolioYearLabel">${financingDemo?"Abrechnungsjahr":"Betrachtungszeitraum"}</span><select id="portfolioYear" aria-labelledby="portfolioYearLabel"></select><button type="button" class="portfolio-year-trigger" hidden aria-labelledby="portfolioYearLabel portfolioYearTrigger" id="portfolioYearTrigger" aria-haspopup="listbox" aria-expanded="false"></button>
+          <div class="portfolio-range" hidden role="group" aria-label="Zeitraum wählen">
+            <div class="portfolio-year-field"><select id="portfolioRangeFrom" aria-label="Von Jahr"></select><button type="button" class="portfolio-year-trigger" hidden id="portfolioRangeFromTrigger" aria-label="Von Jahr" data-nic-field-caption="Von Jahr" aria-haspopup="listbox" aria-expanded="false"></button></div>
+            <div class="portfolio-year-field"><select id="portfolioRangeTo" aria-label="Bis Jahr"></select><button type="button" class="portfolio-year-trigger" hidden id="portfolioRangeToTrigger" aria-label="Bis Jahr" data-nic-field-caption="Bis Jahr" aria-haspopup="listbox" aria-expanded="false"></button></div>
+          </div>
+        </div>
         <label class="field"><span>Darstellung</span><select id="portfolioPeriod"><option value="year">Gesamtzeitraum</option><option value="month">Monatsdurchschnitt</option></select></label>
         <label class="field"><span>Ansicht</span><select id="portfolioGrouping"><option value="objects">Nach Objekten</option><option value="units">Nach Einheiten</option></select></label>
-      </div>
-      <div class="form-grid portfolio-range" hidden role="group" aria-label="Zeitraum wählen">
-        <label class="field"><span>Von Jahr</span><select id="portfolioRangeFrom"></select></label>
-        <label class="field"><span>Bis Jahr</span><select id="portfolioRangeTo"></select></label>
-        <label class="portfolio-since"><input id="portfolioSince" type="checkbox"> Seit Erwerb</label>
       </div>
       <p class="mini portfolio-status" role="status"></p>
       <div class="portfolio-metrics" aria-label="Wirtschaftliche Übersicht"></div>
@@ -1199,7 +1190,8 @@ Mit freundlichen Grüßen
     const portfolioRange=portfolioPage.querySelector('.portfolio-range');
     const portfolioRangeFrom=portfolioPage.querySelector('#portfolioRangeFrom');
     const portfolioRangeTo=portfolioPage.querySelector('#portfolioRangeTo');
-    const portfolioSince=portfolioPage.querySelector('#portfolioSince');
+    for(const field of [portfolioRangeFrom,portfolioRangeTo])
+     window.NICDropdowns?.enhance(field,portfolioPage.querySelector('#'+field.id+'Trigger'));
     const portfolioGrouping=portfolioPage.querySelector('#portfolioGrouping');
     const portfolioMetrics=portfolioPage.querySelector('.portfolio-metrics');
     const portfolioRows=portfolioPage.querySelector('.portfolio-rows');
@@ -1235,10 +1227,7 @@ Mit freundlichen Grüßen
      wealthTotal:['Erfasste Finanzierungsdaten, Soll-Mieten und auswertbare Kosten.', 'Tilgung + Überschuss oder Fehlbetrag nach Finanzierung.'],
      wealthMonthly:['Erfasste Finanzierungsdaten, Soll-Mieten und auswertbare Kosten.', 'Monatliche Tilgung + monatlicher Überschuss nach Finanzierung.'],
      wealthPrincipal:['Rechnerische Tilgung aus erfassten Finanzierungsdaten.', 'Kreditrate minus Zinsen, zeitanteilig.'],
-     wealthSurplus:['Soll-Miete, auswertbare Kosten und rechnerische Kreditrate.', 'Erfasste Einnahmen minus erfasste Kosten und Kreditraten.'],
-     estimateTotal:['Gefilterte Statistik und persönliche Jahresannahmen.', 'Vermögensaufbau + Wertentwicklung + vorzeichenrichtiger Steuereffekt.'],
-     estimateProperty:['Hinterlegter Immobilienwert mit Stichtag, amtlicher Jahreswert oder Annahme.', 'Fortschreibung mit dem Vorjahreswert. Unterjährig: (1 + Jahresrate) hoch Zeitanteil.'],
-     estimateTax:['Einnahmen, Kosten, Zinsen, Rücklagenzuführung, AfA und persönlicher Grenzsteuersatz.', '− (Ergebnis vor Tilgung und AfA + Rücklagenzuführung − AfA) × Grenzsteuersatz. Bei Verlust wird eine vollständige Verrechnung angenommen. Über mehrere Kalenderjahre wird die Basis zeitanteilig verteilt.']
+     wealthSurplus:['Soll-Miete, auswertbare Kosten und rechnerische Kreditrate.', 'Erfasste Einnahmen minus erfasste Kosten und Kreditraten.']
     });
     function openPortfolioInfo(trigger,key,label,row,monthly){
      const info=portfolioInfo[key];if(!info)return;
@@ -1325,9 +1314,8 @@ Mit freundlichen Grüßen
      button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".75" fill="currentColor" stroke="none"/></svg>';
      return button;
     }
-    function appendWealth(report,input,monthly,showAvailableBalance){
-     const api=window.NICProfitability,settings=statisticsSettings();
-     let expanded=settings.showEstimate===true;
+    function appendWealth(report,monthly,showAvailableBalance){
+     const api=window.NICProfitability;
      const recorded=api.portfolioWealth(report,showAvailableBalance);
      const format=value=>Number.isFinite(value)?portfolioCurrency.format(value/100):'n.a.';
      const date=value=>value.split('-').reverse().join('.');
@@ -1343,8 +1331,6 @@ Mit freundlichen Grüßen
      heading.append(title,makeImportEl('p',(monthly?'Monatsdurchschnitt':'Gesamtzeitraum')+' · '+(periods||'Zeitraum offen'),'mini'));
      tile.append(heading);
      const panels=makeImportEl('div',undefined,'portfolio-wealth-panels');
-     const main=makeImportEl('section'),estimate=makeImportEl('section');
-     estimate.id='portfolioWealthEstimate';estimate.hidden=!expanded;
      const notes=['Soll-Mieten und erfasste Kosten, keine bestätigten Zahlungseingänge.'];
      if(recorded.partial)notes.push('Teilbeträge aus verfügbaren Angaben. Miet-, Kosten- oder Finanzierungsdaten können fehlen.');
      const principal=monthly?recorded.monthlyPrincipal:recorded.principal;
@@ -1362,52 +1348,16 @@ Mit freundlichen Grüßen
        [['Tilgung pro Monat:',format(recorded.monthlyPrincipal)],['Überschuss pro Monat:',format(recorded.monthlySurplus)]]));
       hero.append(average);
      }
-     function line(list,key,label,value,values,signed=false){
+     function line(list,key,label,value){
       const item=makeImportEl('div',undefined,'portfolio-wealth-line');
       item.dataset.key=key;
-      item.append(makeImportEl('dt',label),makeImportEl('dd',(signed&&value>0?'+':'')+format(value)),info(key,label,value,values));
+      item.append(makeImportEl('dt',label),makeImportEl('dd',format(value)),info(key,label,value));
       list.append(item);
      }
      const list=makeImportEl('dl',undefined,'portfolio-detail-list');
      line(list,'wealthPrincipal','Darlehenstilgung',principal);
      line(list,'wealthSurplus',surplus<0?'Fehlbetrag nach Finanzierung':'Überschuss nach Finanzierung',surplus);
-     const toggleLabel=makeImportEl('span','Erweiterte Vermögensentwicklung','portfolio-wealth-toggle-label');
-     const compactToggleLabel=makeImportEl('span',undefined,'portfolio-wealth-toggle-label-compact');
-     const toggle=action('',()=>{
-      try{saveStatisticsSettings({...statisticsSettings(),showEstimate:!expanded});}
-      catch{settlementNotice('Anzeigeeinstellung konnte nicht gespeichert werden.');return;}
-      expanded=!expanded;
-      updateEstimate();
-      toggle.focus({preventScroll:true});
-     });
-     toggle.prepend(toggleLabel,compactToggleLabel);
-     toggle.classList.add('portfolio-wealth-toggle');
-     toggle.setAttribute('aria-expanded',String(expanded));toggle.setAttribute('aria-controls',estimate.id);
-     toggle.insertAdjacentHTML('beforeend','<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 7 6 6 6-6"/></svg>');
-     main.append(hero,list,toggle);
-     const footnote=makeImportEl('p',undefined,'mini wealth-footnote');
-     function updateEstimate(){
-      const verb=expanded?'ausblenden':'einblenden';
-      compactToggleLabel.textContent='Schätzung '+verb;
-      toggle.setAttribute('aria-expanded',String(expanded));
-      estimate.hidden=!expanded;
-      estimate.replaceChildren();
-      footnote.textContent=notes.join(' ');
-      if(!expanded)return;
-      const model=api.estimatedWealth(report,portfolioGrouping.value,input.objects,input.units,settings,officialStatistics);
-      const property=monthly?model.monthlyProperty:model.property,tax=monthly?model.monthlyTax:model.tax;
-      const combined=[total,property,tax].every(Number.isFinite)&&!model.missing.length?total+property+tax:null;
-      footnote.textContent=[...notes,'Modellannahmen ersetzen keine Immobilienbewertung oder persönliche Steuerberechnung.',...model.missing].join(' ');
-      const values=[['Erfasster Vermögensaufbau:',format(total)],['Wertentwicklung:',format(property)],['Steuereffekt:',format(tax)],
-       ...model.details.map(detail=>['Berechnungsbasis:',detail])];
-      const extra=makeImportEl('dl',undefined,'portfolio-detail-list');
-      line(extra,'estimateProperty','Immobilienwertentwicklung',property,values,true);
-      line(extra,'estimateTax',tax>0?'Steuerentlastung nach AfA':'Einkommensteuer nach AfA',tax,values,true);
-      line(extra,'estimateTotal','Geschätzter Vermögensaufbau inkl. Wertentwicklung und Steuereffekt',combined,values);
-      estimate.append(extra);
-     }
-     updateEstimate();
-     panels.append(main,estimate,footnote);
+     panels.append(hero,list,makeImportEl('p',notes.join(' '),'mini wealth-footnote'));
      tile.append(panels);portfolioMetrics.append(tile);
     }
     function renderPortfolio(refreshFilters=false){
@@ -1442,15 +1392,15 @@ Mit freundlichen Grüßen
       const yearOptions=ordered.map(year=>[year,statuses[year]?year+' - '+statuses[year]:year]);
       setPortfolioOptions(portfolioYear,[['current','Aktueller Stand'],['latest','Letzte gültige Abrechnungen'],
        ...(!financingDemo?[['range','Zeitraum wählen']]:[]),...yearOptions],'current');
-      const rangeYears=yearOptions.filter(([year])=>Number(year)<=Number(currentYear));
-      setPortfolioOptions(portfolioRangeFrom,rangeYears,rangeYears[1]?.[0]??currentYear);
-      setPortfolioOptions(portfolioRangeTo,rangeYears,currentYear);
-      const scoped=savedUnits.filter(unit=>!objectId||String(unit.objectId)===String(objectId));
-      portfolioSince.disabled=!scoped.some(unit=>{
-       const date=unit.wealthBasis?.acquiredOn??savedObjects.find(object=>String(object.id)===String(unit.objectId))?.wealthBasis?.acquiredOn;
-       return /^\d{4}-\d{2}-\d{2}$/.test(date??'')&&date<=new Intl.DateTimeFormat("sv-SE").format(new Date());
-      });
-      if(portfolioSince.disabled)portfolioSince.checked=false;
+      const rangeYears=ordered.filter(year=>Number(year)<=Number(currentYear));
+      for(const field of [portfolioRangeFrom,portfolioRangeTo]){
+       const placeholder=new Option(field.getAttribute('aria-label'),'');
+       placeholder.disabled=true;placeholder.hidden=true;
+       const selection=field.value;
+       field.replaceChildren(placeholder,...rangeYears.map(year=>new Option(year,year)));
+       field.value=rangeYears.includes(selection)?selection:'';
+       window.NICDropdowns?.sync(field);
+      }
      }
      portfolioMetrics.replaceChildren();
      const previouslyOpen=new Set([...portfolioRows.querySelectorAll('details[open]')].map(row=>row.dataset.recordId));
@@ -1458,11 +1408,14 @@ Mit freundlichen Grüßen
      if(!window.NICProfitability?.build){portfolioStatus.textContent='Die Statistik konnte nicht geladen werden.';return;}
      const monthly=portfolioPeriod.value==='month',yearMode=portfolioYear.value;
      portfolioRange.hidden=yearMode!=='range';
-     portfolioRangeFrom.disabled=portfolioRangeTo.disabled=portfolioSince.checked;
+     if(yearMode==='range'&&(!portfolioRangeFrom.value||!portfolioRangeTo.value)){
+      portfolioStatus.textContent='Wähle ein Startjahr und ein Endjahr.';
+      return;
+     }
      const from=Number(portfolioRangeFrom.value),to=Number(portfolioRangeTo.value);
      const input={objects:savedObjects,units:savedUnits,leases:savedLeases,archive:settlementArchive,draft,
       year:yearMode==='latest'||yearMode==='current'?yearMode:Number(yearMode),objectId:portfolioObject.value,
-      ...(yearMode==='range'?{range:{from,to,since:portfolioSince.checked}}:{})};
+      ...(yearMode==='range'?{range:{from,to}}:{})};
      let report;
      try{
       report=window.NICProfitability.build(input);
@@ -1486,9 +1439,8 @@ Mit freundlichen Grüßen
          'Soll-Miete und Finanzierung für '+report.currentYear+'; nicht abgerechnete Kosten fehlen im Saldo.'
         :'')
       :yearMode==='latest'?'Letzte gültige Abrechnung je Einheit'+(scopeYears.length?': '+scopeYears.join(', '):'')+'.'
-      :yearMode==='range'?(report.range.since?'Seit Erwerb: ':'Zeitraum: ')+report.range.from+' bis '+report.range.to+'. '+
-        'Für frühere Jahre zählen nur jahresbezogen hinterlegte Finanzierungskonditionen. '+
-        (report.range.missingAcquisition?'Einheiten ohne Erwerbsdatum sind nicht enthalten. ':'')
+      :yearMode==='range'?'Zeitraum: '+report.range.from+' bis '+report.range.to+'. '+
+        'Für frühere Jahre zählen nur jahresbezogen hinterlegte Finanzierungskonditionen. '
       :'Zeitraum: '+yearMode+'.';
      const balance=report.availableBalance;
      const showAvailableBalance=!financingDemo&&Number.isFinite(monthly?balance?.monthly.availableBalance:balance?.availableBalance);
@@ -1521,9 +1473,7 @@ Mit freundlichen Grüßen
       tile.append(portfolioInfoButton(key,label,source,monthly));
       portfolioMetrics.append(tile);
      }
-     appendWealth(report,input,monthly,showAvailableBalance);
-     if(!officialRequest&&statisticsSettings().showEstimate&&!financingDemo&&!document.querySelector('meta[name="nic-financing-demo"]'))
-      void loadOfficialStatistics().then(()=>{if(portfolioPage.isConnected&&portfolioPage.classList.contains('active'))renderPortfolio();});
+     appendWealth(report,monthly,showAvailableBalance);
      const objectNames=new Map(savedObjects.map(object=>[object.id,object.fields.propertyName]));
      for(const row of rows){
       const entry=makeImportEl('details',undefined,'portfolio-record');
@@ -1583,13 +1533,14 @@ Mit freundlichen Grüßen
       portfolioRows.append(entry);
      }
     }
-    root.addEventListener('nic-wealth-settings-updated',()=>{if(portfolioPage.classList.contains('active'))renderPortfolio();});
     portfolioObject.addEventListener('change',()=>renderPortfolio('years'));
-    for(const filter of [portfolioYear,portfolioPeriod,portfolioGrouping,portfolioRangeFrom,portfolioRangeTo,portfolioSince])
+    for(const filter of [portfolioYear,portfolioPeriod,portfolioGrouping,portfolioRangeFrom,portfolioRangeTo])
      filter.addEventListener('change',()=>{
-      if(Number(portfolioRangeFrom.value)>Number(portfolioRangeTo.value)){
+      if(portfolioRangeFrom.value&&portfolioRangeTo.value&&Number(portfolioRangeFrom.value)>Number(portfolioRangeTo.value)){
        if(filter===portfolioRangeFrom)portfolioRangeTo.value=portfolioRangeFrom.value;
        else portfolioRangeFrom.value=portfolioRangeTo.value;
+       window.NICDropdowns?.sync(portfolioRangeFrom);
+       window.NICDropdowns?.sync(portfolioRangeTo);
       }
       renderPortfolio();
      });
@@ -1606,7 +1557,7 @@ Mit freundlichen Grüßen
      input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-expanded','false');
      const decoration=document.createElement('span');decoration.className='master-picker-decoration';decoration.setAttribute('aria-hidden','true');
      decoration.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>';
-     const list=document.createElement('ul');list.className='master-picker-list';list.id='master-picker-list-'+(++masterPickerSequence);
+     const list=document.createElement('ul');list.className='master-picker-list';list.dataset.nicDropdownInline='';list.id='master-picker-list-'+(++masterPickerSequence);
      list.setAttribute('role','listbox');list.setAttribute('aria-label',label);list.hidden=true;
      input.setAttribute('aria-controls',list.id);element.append(decoration,input,list);
      let items=[],selected='',explicit=false,query='',matches=[],active=-1;
@@ -1689,6 +1640,10 @@ Mit freundlichen Grüßen
      root.querySelector('.object-entry-grid').classList.toggle('entry-open',open);
      button.textContent=open?'−':'+';button.setAttribute('aria-expanded',String(open));
      button.setAttribute('aria-label',open?'Objekterfassung schließen':'Objekterfassung öffnen');
+     root.querySelectorAll('#objectOverview .immobilien-object-edit').forEach(edit=>{
+      if(open&&edit.dataset.objectId===editingObjectId)edit.setAttribute('aria-current','true');
+      else edit.removeAttribute('aria-current');
+     });
     }
     root.getElementById('closeObjectDetail')?.addEventListener('click',()=>{
      if(byId('objectEntryBody').hidden&&!editingObjectId&&!objectEditorDirty())editObject(sortedObjects()[0]||null);
@@ -2109,6 +2064,7 @@ Mit freundlichen Grüßen
     function createPositionSuggestions(input, names) {
      const list = document.createElement('div');
      list.className = 'position-suggestions';
+     list.dataset.nicDropdownInline='';
      list.id = 'position-suggestions-' + (++positionSuggestionId);
      list.setAttribute('role', 'listbox');
      list.setAttribute('aria-label', 'Kostenpositionen');
@@ -7910,7 +7866,13 @@ ${form.elements.fromName.value}`;
      const later=document.createElement('button');later.type='button';later.className='btn secondary';later.textContent=first?'Später erfassen':'Zurück zur Übersicht';later.addEventListener('click',()=>prompt.remove());
      prompt.append(title,info,add,later);panel.querySelector('.immobilien-view-switch').after(prompt);
     }
-    function renderObjects(focusToggleId){
+    function propertyListTitle(name,onOpen){
+     const button=onOpen?action('',onOpen):document.createElement('span');
+     button.className='master-list-button';
+     const title=document.createElement('span');title.textContent=name;button.append(title);
+     return button;
+    }
+    function renderObjects(focusTitleId){
      const list=byId('objectOverview');list.replaceChildren();
      const objects=sortedObjects();
      if(!objects.some(o=>o.id===objectFilterId))objectFilterId='';
@@ -7918,37 +7880,48 @@ ${form.elements.fromName.value}`;
      objectMasterPicker.setActive(objectFilterId);
      objectSelection.hidden=false;
      if(!savedObjects.length){list.textContent='Noch keine Objekte vorhanden';return;}
-     for(const o of objects.filter(o=>!objectFilterId||o.id===objectFilterId)){
+     const showUnits=settlementAccess('units')==='all';
+     const unitsByObject=new Map();
+     if(showUnits)for(const unit of savedUnits){
+      if(!unitsByObject.has(unit.objectId))unitsByObject.set(unit.objectId,[]);
+      unitsByObject.get(unit.objectId).push(unit);
+     }
+     for(const [index,o] of objects.filter(o=>!objectFilterId||o.id===objectFilterId).entries()){
       const item=document.createElement('div');item.className='immobilien-object-row';
-      item.append(masterListButton(o.fields.propertyName,()=>{if(requestObjectEdit(o)){revealMasterEditor('objectDetailPanel','propertyName');}}));
-      if(settlementAccess('units')==='all'){
-       const toggle=document.createElement('button');toggle.type='button';toggle.className='contact-edit immobilien-unit-toggle';
-       const children=savedUnits.filter(u=>u.objectId===o.id);
-       const expanded=propertyExpanded.has(o.id),numberLabel=children.length+' '+(children.length===1?'Einheit':'Einheiten');
-       const count=document.createElement('span');count.className='immobilien-unit-count';count.textContent=numberLabel;
-       const sign=document.createElement('span');sign.className='immobilien-unit-expand-sign';sign.textContent=expanded?'−':'+';
-       sign.setAttribute('aria-hidden','true');
-       toggle.append(count,sign);
-       toggle.setAttribute('aria-label',(expanded?'Einheiten einklappen: ':'Einheiten aufklappen: ')+o.fields.propertyName+' · '+numberLabel);
-       toggle.setAttribute('aria-expanded',String(expanded));
+      const name=o.fields.propertyName,expanded=showUnits&&propertyExpanded.has(o.id);
+      const title=propertyListTitle(name,showUnits?()=>{
+       if(propertyExpanded.delete(o.id)===false)propertyExpanded.add(o.id);
+       renderObjects(o.id);
+      }:null);
+      const edit=recordEditButton(name,()=>{
+       if(!requestObjectEdit(o))return;
+       if(showUnits)propertyExpanded.add(o.id);
+       renderObjects();
+       revealMasterEditor('objectDetailPanel','propertyName');
+      });
+      edit.classList.add('immobilien-object-edit');edit.dataset.objectId=o.id;
+      edit.setAttribute('aria-controls','objectDetailPanel');
+      if(editingObjectId===o.id&&!byId('objectDetailPanel').hidden)edit.setAttribute('aria-current','true');
+      item.append(title,edit);
+      if(showUnits){
+       const nested=document.createElement('div');
+       nested.id='immobilien-units-'+index;nested.className='immobilien-object-units';nested.hidden=!expanded;
+       title.setAttribute('aria-controls',nested.id);title.setAttribute('aria-expanded',String(expanded));
        if(expanded){
-        const nested=document.createElement('div');nested.className='immobilien-object-units';
-        for(const u of children)nested.append(masterListButton(u.name,()=>{
-         if(!requestUnitEdit(u))return;
-         unitPageInitialized=true;renderUnits();unitTab.click();revealMasterEditor('unitEntryCard','unitName');
-        }));
-        const add=document.createElement('button');add.type='button';add.className='contact-edit';
-        add.textContent='+ Einheit hinzufügen';add.addEventListener('click',()=>beginPropertyUnit(o.id));
-        nested.append(add);item.append(nested);
+        for(const u of unitsByObject.get(o.id)||[]){
+         const unitTitle=propertyListTitle(u.name,()=>{
+          if(!requestUnitEdit(u))return;
+          unitPageInitialized=true;renderUnits();unitTab.click();revealMasterEditor('unitEntryCard','unitName');
+         });
+         unitTitle.setAttribute('aria-label',u.name+' bearbeiten');nested.append(unitTitle);
+        }
+        const add=action('+ Einheit hinzufügen',()=>beginPropertyUnit(o.id));
+        add.className='contact-edit';nested.append(add);
        }
-       toggle.addEventListener('click',()=>{
-        if(expanded)propertyExpanded.delete(o.id);else propertyExpanded.add(o.id);
-        renderObjects(o.id);
-       });
-       item.insertBefore(toggle,item.children[1]||null);
+       item.append(nested);
       }
       list.append(item);
-      if(focusToggleId===o.id)item.querySelector('.immobilien-unit-toggle')?.focus({preventScroll:true});
+      if(focusTitleId===o.id)title.focus({preventScroll:true});
      }
     }
     function masterListButton(name,open){
@@ -13016,10 +12989,9 @@ ${form.elements.fromName.value}`;
       ['schluessel', '2. Verteilerschlüssel-Zuordnung'],
       ['heizen-warmwasser', '3. Heizen und Warmwasser'],
       ['vorlagen', '4. Vorlagen'],
-      ['statistik-einstellungen', '5. Statistik'],
-      ['logo', '6. Logo'],
-      ['datenexport', '7. Datenexport'],
-      ['mailkonfiguration', '8. E-Mail-Konfiguration']
+      ['logo', '5. Logo'],
+      ['datenexport', '6. Datenexport'],
+      ['mailkonfiguration', '7. E-Mail-Konfiguration']
     ];
     settings.innerHTML = `<div class="entry-heading"><h2 id="settingsWindowTitle">Einstellungen</h2><button type="button" class="contact-edit settings-close" aria-label="Einstellungen schließen">×</button></div>`;
     const settingsNavigation = createSectionMenu(settingsMenu, 'Einstellungsbereich', selectSettings);
@@ -13179,7 +13151,7 @@ ${form.elements.fromName.value}`;
     logoPage.className = 'page';
     logoPage.id = 'logo';
     logoPage.innerHTML = `<article class="card">
-      <h3>6. Logo</h3>
+      <h3>5. Logo</h3>
       <p>JPG, PNG oder SVG bis 5 MB. Das Logo wird proportional angepasst.</p>
       <div class="settings-logo-preview" hidden><button type="button" class="settings-logo-zoom" aria-label="Logo vergrößern" aria-expanded="false"><img class="letter-logo settings-logo-image" alt="Gespeichertes Logo" hidden></button><span class="settings-logo-tooltip" aria-hidden="true"></span><button type="button" class="settings-logo-remove" aria-label="Gespeichertes Logo löschen" title="Logo löschen">${deleteIcon}</button></div>
       <input type="file" accept=".jpg,.jpeg,.png,.svg" hidden>
@@ -13380,7 +13352,7 @@ ${form.elements.fromName.value}`;
     insertLogo.addEventListener('click', async () => {
       try {
         const logo = await readLogo(await readLogo('current'));
-        if (!logo) throw Error('Speichere zuerst ein Logo unter Einstellungen → 6. Logo.');
+        if (!logo) throw Error('Speichere zuerst ein Logo unter Einstellungen → 5. Logo.');
         const image = document.createElement('img');
         image.className = 'letter-logo';
         image.alt = 'Logo';
@@ -13820,7 +13792,7 @@ ${form.elements.fromName.value}`;
     exportPage.className = 'page';
     exportPage.id = 'datenexport';
     exportPage.innerHTML = `<div class="card">
-      <h3>7. Datenexport</h3>
+      <h3>6. Datenexport</h3>
       <div class="export-tiles">
         <article>
           <h4>Objekt- und Kundendaten</h4>
@@ -13838,7 +13810,7 @@ ${form.elements.fromName.value}`;
       <p class="muted export-status" role="status"></p>
     </div>`;
     const mailPage=document.createElement('section');mailPage.className='page';mailPage.id='mailkonfiguration';
-    mailPage.innerHTML=`<article class="card"><h3>8. E-Mail-Konfiguration</h3><div class="form-grid"><label class="field full" data-default-method-row hidden>Standardversandart<select data-default-method></select></label><div class="field full" data-central><strong>Zentraler E-Mail-Versand über <span style="white-space:nowrap;hyphens:none">ImmoCheck</span></strong><label class="settlement-check-row" data-default-cc-row hidden><span>BCC-Kopie an hinterlegte Standardmail</span><input type="checkbox" data-default-cc></label><p class="mini" data-default-cc-status role="status" hidden></p><div class="field" data-current-reply hidden><strong>Aktuelle Antwortadresse</strong><span data-current-reply-value></span></div><details class="mail-reply-settings">
+    mailPage.innerHTML=`<article class="card"><h3>7. E-Mail-Konfiguration</h3><div class="form-grid"><label class="field full" data-default-method-row hidden>Standardversandart<select data-default-method></select></label><div class="field full" data-central><strong>Zentraler E-Mail-Versand über <span style="white-space:nowrap;hyphens:none">ImmoCheck</span></strong><label class="settlement-check-row" data-default-cc-row hidden><span>BCC-Kopie an hinterlegte Standardmail</span><input type="checkbox" data-default-cc></label><p class="mini" data-default-cc-status role="status" hidden></p><div class="field" data-current-reply hidden><strong>Aktuelle Antwortadresse</strong><span data-current-reply-value></span></div><details class="mail-reply-settings">
         <summary>Antwortadresse ändern</summary>
         <div class="mail-verification-fields">
          <div class="mail-verification-row">
@@ -13978,107 +13950,13 @@ ${form.elements.fromName.value}`;
       disconnect.onclick=async()=>{if(!window.confirm('E-Mail-Kontoverbindung wirklich trennen?'))return;disconnect.disabled=true;try{await request({action:'disconnect'});if(current())await renderMailSettings();}catch(error){status.textContent=error.message;}finally{disconnect.disabled=false;}};
      }catch(error){if(generation===mailGeneration)message.textContent=error.message;}
     }
-    const statisticsPage=heatingElement('section',undefined,'page');
-    statisticsPage.id='statistik-einstellungen';
-    statisticsPage.innerHTML=`<article class="card">
-      <h3>5. Statistik</h3>
-      <div class="field"><label for="statisticAssumptionYear">Bezugsjahr</label>
-        <select id="statisticAssumptionYear"></select><button type="button" class="portfolio-year-trigger" hidden aria-label="Bezugsjahr auswählen" aria-haspopup="listbox" aria-expanded="false"></button></div>
-      <form class="statistic-assumptions">
-       <div data-assumption-fields></div>
-       <p class="mini" data-official-status></p>
-       <p class="mini" role="status" hidden></p>
-       <div class="foot-actions"><button type="submit" class="btn settlement-highlight">Statistikeinstellungen speichern</button></div>
-      </form>
-    </article>`;
-    const assumptionForm=statisticsPage.querySelector('form');
-    const assumptionYear=statisticsPage.querySelector('select');
-    const assumptionFields=statisticsPage.querySelector('[data-assumption-fields]');
-    const assumptionStatus=assumptionForm.querySelector('[role="status"]');
-    window.NICOneTapSelect?.enhance?.(assumptionYear,statisticsPage.querySelector('.portfolio-year-trigger'));
-    const assumptionDefinitions=[
-     ['tax','Persönlicher Grenzsteuersatz',42,'Vereinfachte Steuerwirkung auf das Vermietungsergebnis nach AfA. Verluste gelten im Modell als verrechenbar. Voreinstellung 42 %.'],
-     ['property','Immobilienwertentwicklung',2,'Der Häuserpreisindex zeigt die bundesweite Preisentwicklung für Wohnimmobilien. Die Ersatzannahme von 2 % pro Jahr ist eine Modellannahme.'],
-     ['rent','Mietentwicklung',2,'Der Index erfasst Nettokaltmieten in Deutschland. Der Wert steht für ausdrücklich gekennzeichnete Schätzungen zur Verfügung. Er ändert keine Mietkonditionen. Die Ersatzannahme von 2 % pro Jahr ist eine Modellannahme.']
-    ];
-    const assumptionControls=assumptionDefinitions.map(([key,title,initial,help])=>{
-     const block=heatingElement('fieldset',undefined,'statistic-assumption');
-     block.append(heatingElement('legend',title),heatingElement('p',help,'mini'));
-     const grid=heatingElement('div',undefined,'form-grid statistic-assumption-grid');
-     const field=(title,input,suffix)=>{
-      const wrapper=heatingElement('div',undefined,'field');
-      input.id='statistic-'+key+'-'+suffix;
-      const label=heatingElement('label',title);
-      label.htmlFor=input.id;
-      wrapper.append(label,input);grid.append(wrapper);
-     };
-     const official=heatingElement('output');
-     if(key!=='tax')field('Bundesdurchschnitt laut Destatis',official,'official');
-     const rate=heatingElement('input');rate.type='number';rate.step='0.01';rate.min=key==='tax'?'0':'-99.99';rate.max='100';rate.required=true;
-     field(key==='tax'?'Persönlicher Satz (%)':'Eigene Annahme (%)',rate,'rate');
-     const source=heatingElement('select');
-     source.append(new Option(key==='tax'?'Standardwert (42 %)':'Destatis, falls verfügbar','auto'),
-      new Option('Eigene Annahme','own'),new Option('Deaktiviert','off'));
-     field('Verwendete Berechnungsgrundlage',source,'source');
-     const current=heatingElement('p',undefined,'mini');
-     source.addEventListener('change',()=>{rate.disabled=source.value!=='own';});
-     block.append(grid,current);assumptionFields.append(block);
-     return {key,initial,official,rate,source,current};
-    });
-    function updateOfficialAssumptions(){
-     const year=assumptionYear.value,api=window.NICProfitability;
-     if(!api)return;
-     for(const {key,official,current} of assumptionControls){
-      const entry=officialStatistics[key]?.[year];
-      official.textContent=entry?api.statisticRateText({...entry,source:'official'}):'Kein vollständiger Jahreswert verfügbar';
-      current.textContent='Aktuell gespeichert · '+api.statisticRateText(api.statisticRate(statisticsSettings(),officialStatistics,year,key));
-     }
-     statisticsPage.querySelector('[data-official-status]').textContent=officialStatistics.updatedAt
-      ?'Destatis-Datenstand · '+new Date(officialStatistics.updatedAt).toLocaleDateString('de-DE')+(officialStatistics.status==='stale'?' · letzter erfolgreicher Abruf':'')
-      :'Amtliche Jahreswerte sind derzeit nicht verfügbar. Ersatzwerte werden als Modellannahmen gekennzeichnet.';
-    }
-    function renderAssumptionYear(){
-     const entry=statisticsSettings().years?.[assumptionYear.value];
-     for(const {key,initial,rate,source} of assumptionControls){
-      rate.value=entry?.[key]?.rate??initial;
-      source.value=entry?.[key]?.source??'auto';
-      rate.disabled=source.value!=='own';
-     }
-     assumptionStatus.hidden=true;
-     updateOfficialAssumptions();
-    }
-    function openStatisticsSettings(){
-     const current=new Date().getFullYear();
-     const saved=Object.keys(statisticsSettings().years??{}).map(Number).filter(Number.isInteger);
-     const years=new Set([...saved,...Array.from({length:current-1990+11},(_,i)=>1990+i)]);
-     const active=assumptionYear.value||String(current);
-     assumptionYear.replaceChildren(...[...years].sort((a,b)=>b-a).map(year=>new Option(String(year),String(year))));
-     assumptionYear.value=active;
-     renderAssumptionYear();
-     void loadOfficialStatistics().then(()=>{if(statisticsPage.isConnected){updateOfficialAssumptions();sizeSettings();}});
-    }
-    assumptionYear.addEventListener('change',renderAssumptionYear);
-    assumptionForm.addEventListener('submit',async event=>{
-     event.preventDefault();
-     const store=privateSettlementStore,year=assumptionYear.value,previous=statisticsSettings();
-     const values=Object.fromEntries(assumptionControls.map(({key,source,rate})=>[key,{source:source.value,rate:Number.isFinite(rate.valueAsNumber)?rate.valueAsNumber:null}]));
-     try{
-      saveStatisticsSettings({...previous,years:{...previous.years,[year]:values}});
-      await confirmSettlementStorage(store,store?.owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
-      if(statisticsPage.isConnected){
-       assumptionStatus.hidden=true;updateOfficialAssumptions();
-       root.dispatchEvent(new Event('nic-wealth-settings-updated'));
-      }
-     }catch(error){assumptionStatus.textContent=settlementErrorMessage(error);assumptionStatus.hidden=false;}
-    });
-    settingsPages.push(heatingPage, templates, statisticsPage, logoPage, exportPage, mailPage);
+    settingsPages.push(heatingPage, templates, logoPage, exportPage, mailPage);
     const settingsBody=document.createElement('div');settingsBody.className='settings-body';
     for(const page of settingsPages)settingsBody.append(page);
     settings.append(settingsBody);
     root.append(settings);
     function selectSettings(id) {
       if(id==='heizen-warmwasser')loadHeatingCatalog();
-      if(id==='statistik-einstellungen')openStatisticsSettings();
       if(id==='mailkonfiguration'&&!mailSettingsVisible())id='einstellungen';
       if(id==='mailkonfiguration')void renderMailSettings();else {if(!mailConnecting)++mailGeneration;}
       for (const page of settingsPages) page.classList.toggle('settings-active', page.id === id);
@@ -14581,7 +14459,7 @@ ${form.elements.fromName.value}`;
       #unitReviewTable .position-moving{opacity:.55}
       #unitReviewTable .position-drop-before td{box-shadow:inset 0 3px #3279c8}
       #unitReviewTable .position-drop-after td{box-shadow:inset 0 -3px #3279c8}
-      .position-suggestions{position:absolute;z-index:21;inset-block-start:calc(100% + 4px);inset-inline-start:0;width:max-content;min-width:min(100%,calc(100cqw - 24px));max-width:calc(100cqw - 24px);max-height:14rem;overflow:auto;box-sizing:border-box;padding:4px;border:1px solid var(--nic-border);border-radius:8px;background:#fff;box-shadow:var(--nic-shadow)}
+      .position-suggestions{position:absolute;z-index:21;inset-block-start:calc(100% + 4px);inset-inline-start:0;width:100%;min-width:0;max-width:none;max-height:14rem;overflow:auto;box-sizing:border-box;padding:4px;border:1px solid var(--nic-border);border-radius:8px;background:#fff;box-shadow:var(--nic-shadow)}
       .position-suggestions[hidden]{display:none}
       .position-suggestions [role="option"]{padding:6px 10px;border-radius:4px;cursor:pointer;white-space:normal;hyphens:auto;overflow-wrap:break-word}
       .position-suggestions [role="option"]:is(:hover,[aria-selected="true"]){background:var(--nic-settlement-surface)}
@@ -15458,21 +15336,23 @@ ${form.elements.fromName.value}`;
       .immobilien-next{display:grid;gap:10px;padding:14px;margin:0 0 16px;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);background:var(--nic-settlement-surface)}
       .immobilien-next p{margin:0}.immobilien-next .btn{width:100%}
       .immobilien-object-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-bottom:1px solid var(--nic-border)}
-      .immobilien-object-row > .master-list-button{border-bottom:0}.immobilien-object-units{grid-column:1/-1;padding-inline-start:18px} .immobilien-unit-toggle{min-height:44px;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+      .immobilien-object-row > .master-list-button{border-bottom:0}
+      .immobilien-object-row > button.master-list-button[aria-expanded=true]{color:var(--nic-green)}
+      .immobilien-object-row > span.master-list-button{cursor:default}
+      .immobilien-object-row > .immobilien-object-edit{
+       display:grid;place-items:center;justify-self:end;width:44px;min-width:44px;min-height:44px;padding:0;
+      }
+      .immobilien-object-row > .immobilien-object-edit[aria-current=true]{background:var(--nic-settlement-surface);border-radius:8px}
+      .immobilien-object-units{grid-column:1/-1;padding-inline-start:18px;min-width:0}
+      .immobilien-object-units[hidden]{display:none!important}
+      #objectOverview .master-list-button:focus-visible{outline:2px solid var(--nic-green);outline-offset:-2px}
+      #objectOverview .immobilien-object-units .master-list-button:hover > span:first-child{text-decoration:underline}
       @media(max-width:700px) and (orientation:portrait){
-       #objectOverview .immobilien-object-row > .master-list-button{
-        min-width:0;gap:6px;padding-inline-end:0;
-       }
+       #objectOverview .immobilien-object-row > .master-list-button{min-width:0;padding-inline-end:0}
        #objectOverview .immobilien-object-row > .master-list-button > span:first-child,
        #objectOverview .immobilien-object-units .master-list-button > span:first-child{
         display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;hyphens:none;
        }
-       #objectOverview .immobilien-unit-count{display:none}
-       #objectOverview .immobilien-unit-toggle{width:44px;min-width:44px;justify-content:center;padding-inline:0;color:var(--nic-green)}
-       #objectOverview .immobilien-unit-expand-sign{font-size:20px;line-height:1}
-       #objectOverview .immobilien-object-units{min-width:0}
-       #objectOverview .immobilien-object-units .master-list-button > svg{display:none}
-       #objectOverview .immobilien-object-units .master-list-button{color:var(--nic-green)}
       }
       .immobilien-flat-group > summary{display:none!important}.immobilien-unit-context{display:block;margin-top:3px;color:var(--nic-muted)}
       .unit-master-selectors{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0 0 16px}
@@ -15728,29 +15608,32 @@ ${form.elements.fromName.value}`;
     // button and route in the footer and header, preserving the active panel.
     style.textContent += `
       #statistik .portfolio-filters{margin-block:0 12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
-      #statistik .portfolio-filters .field > :is(span,label){font-weight:700}
-      #statistik .portfolio-filters :is(.field,select){min-width:0;width:100%}
-      #statistik .portfolio-filters [hidden],#statistik .portfolio-range[hidden]{display:none!important}
-      #statistik .portfolio-range{margin:0 0 12px;grid-template-columns:repeat(2,minmax(0,1fr))}
-      #statistik .portfolio-range select{min-width:0;width:100%}
-      #statistik .portfolio-range .field > span{font-weight:700}
-      #statistik .portfolio-since{grid-column:1/-1;display:flex;align-items:center;gap:8px}
-      :is(#statistik,#statistik-einstellungen) .portfolio-year-trigger{
+      #statistik .portfolio-filters{align-items:start}
+      #statistik .portfolio-filters .field > span{font-size:var(--nic-body-font-size,16px);font-weight:700;color:var(--nic-ink);line-height:1.35}
+      #statistik .portfolio-filters .portfolio-period-field{display:flex;flex-direction:column}
+      #statistik .portfolio-filters :is(.field,select,.portfolio-year-field){min-width:0;width:100%}
+      #statistik .portfolio-filters [hidden]{display:none!important}
+      #statistik .portfolio-filters :is(select,.portfolio-year-trigger){
+       box-sizing:border-box;height:var(--nic-field-height,46px);min-height:var(--nic-field-height,46px);
+      }
+      @media(min-width:701px) and (max-width:1120px){#statistik .portfolio-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+      #statistik .portfolio-range{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-block-start:8px}
+      #statistik .portfolio-range :is(select,.portfolio-year-trigger){padding-inline-start:10px;padding-inline-end:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      #statistik .portfolio-range .portfolio-year-trigger{background-position:right 5px center}
+      #statistik .portfolio-range select:has(option[value=""]:checked),
+      #statistik .portfolio-range .portfolio-year-trigger[data-placeholder]{color:var(--nic-muted,#526172)}
+      #statistik .portfolio-year-trigger{
        box-sizing:border-box;width:100%;min-width:0;min-height:var(--nic-field-height,44px);
        border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);padding:8px 36px 8px 12px;
        color:var(--nic-ink);background:var(--nic-input-bg,#fff) right 11px center / 16px 16px no-repeat
         url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23596674' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
        text-align:start;font:inherit;line-height:1.35;overflow-wrap:anywhere;cursor:pointer
       }
-      :is(#statistik,#statistik-einstellungen) .portfolio-year-trigger:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
+      #statistik .portfolio-year-trigger:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
 
-      #statistik-einstellungen [hidden],.wealth-basis-actions[hidden]{display:none!important}
+      .wealth-basis-actions[hidden]{display:none!important}
       .wealth-basis-actions{display:flex;justify-content:flex-end;margin-block:12px}
       @media(max-width:700px){.wealth-basis-actions .btn{width:100%}}
-      .statistic-assumption{min-width:0;margin:16px 0;padding:0;border:0}
-      .statistic-assumption-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-      .statistic-assumption-grid .field:last-child{grid-column:1/-1}
-      @media (max-width:700px){.statistic-assumption-grid{grid-template-columns:minmax(0,1fr)}}
       #statistik .portfolio-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-block:12px}
       .portfolio-wealth{grid-column:1/-1;min-width:0;margin-block-start:16px;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);overflow:hidden;background:#fff}
       .portfolio-wealth-heading{padding:14px 12px;background:#fff}
@@ -15761,25 +15644,14 @@ ${form.elements.fromName.value}`;
       #statistik .portfolio-wealth .portfolio-detail-list{grid-template-columns:minmax(0,1fr);gap:0}
       #statistik .portfolio-wealth .portfolio-wealth-line{position:relative;padding:10px 36px 10px 12px;align-items:center}
       #statistik .portfolio-wealth .portfolio-wealth-line:not(:first-child){border-block-end:0}
-      #statistik .portfolio-wealth [data-key="estimateTotal"]{background:var(--nic-settlement-surface);color:var(--nic-green);font-weight:700;border:0}
       #statistik .portfolio-wealth-line .portfolio-info-button,#statistik .wealth-average .portfolio-info-button{inset-block-start:50%;transform:translateY(-50%)}
       #statistik .portfolio-wealth-line dd{max-width:36vw;overflow-wrap:anywhere;white-space:normal}
       .portfolio-wealth .wealth-hero{position:relative;padding:12px 36px 12px 12px;background:var(--nic-settlement-surface)}
       .wealth-hero b{display:block;color:var(--nic-green);font-size:var(--nic-h2-size,22px);margin-block:6px;overflow-wrap:anywhere}
       .wealth-average{position:relative;display:inline-block;background:color-mix(in srgb,var(--nic-green) 10%,transparent);color:var(--nic-green);padding:6px 36px 6px 8px;border-radius:8px;font-weight:600;overflow-wrap:anywhere}
-      #statistik .portfolio-wealth-toggle{display:flex;align-items:center;justify-content:center;gap:8px;margin:12px auto;width:fit-content;max-width:calc(100% - 24px);min-height:44px;background:white;color:var(--nic-green);border:1px solid var(--nic-green)}
-      .portfolio-wealth-toggle > span{min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:center}
-      .portfolio-wealth-toggle > .portfolio-wealth-toggle-label-compact{display:none}
-      @media (max-width:700px), (max-height:500px) and (orientation:landscape) and (pointer:coarse){
-       .portfolio-wealth-toggle > .portfolio-wealth-toggle-label{display:none}
-       .portfolio-wealth-toggle > .portfolio-wealth-toggle-label-compact{display:inline}
-      }
-      .portfolio-wealth-toggle svg{width:18px;height:18px;flex:none}
-      .portfolio-wealth-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
       #statistik .wealth-footnote{margin:0;padding:10px 12px;background:var(--nic-background)}
       @container (max-width:700px){
        #statistik .portfolio-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
-       #statistik .portfolio-wealth-toggle{width:calc(100% - 24px)}
       }
       #statistik .portfolio-metrics .metric{position:relative;min-width:0}
       #statistik .portfolio-metrics .metric b{font-variant-numeric:tabular-nums;padding-inline-end:30px;overflow-wrap:anywhere}

@@ -355,14 +355,14 @@ body .app>.hero .nic-mobile-calculator-option[hidden]{display:none!important}
  background:transparent!important;color:var(--ink,#263b3a)!important;
  border:0!important;border-radius:calc(var(--nic-menu-radius,16px) * .7)!important;
  font-family:var(--nic-body-font-family,inherit)!important;font-size:var(--nic-subtext-font-size,14px)!important;
- font-weight:600!important;line-height:1.25!important;white-space:nowrap!important;
+ font-weight:600!important;line-height:1.25!important;white-space:normal!important;overflow-wrap:anywhere;
  text-align:left!important;text-transform:none!important;cursor:pointer!important
 }
 .app>.hero>.nic-global-dropdown-shell .nic-mobile-calculator-option svg{
  flex:none;width:24px;height:24px;color:var(--nic-green-bg,#075c55)
 }
 .app>.hero>.nic-global-dropdown-shell .nic-mobile-calculator-option-text{
- flex:1 1 auto;white-space:nowrap!important
+ flex:1 1 auto;min-width:0;white-space:normal!important;overflow-wrap:anywhere
 }
 .app>.hero>.nic-global-dropdown-shell .nic-mobile-calculator-check{
  display:none;flex:none;color:var(--nic-green-bg,#075c55)

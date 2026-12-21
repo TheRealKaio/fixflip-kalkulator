@@ -350,6 +350,7 @@ function initResponsiveCalculatorMenu(){
  trigger.innerHTML='<span class="nic-mobile-calculator-current"><span class="nic-mobile-calculator-current-text">Bitte Rechner wählen</span><span class="nic-mobile-calculator-chevron" aria-hidden="true"></span></span>';
  const options=document.createElement('div');
  options.id='nicMobileCalculatorOptions';options.className='nic-mobile-calculator-options';
+ options.dataset.nicDropdownInline='';
  options.setAttribute('role','listbox');options.setAttribute('aria-label','Rechner auswählen');
  options.hidden=true;
  const icons={
