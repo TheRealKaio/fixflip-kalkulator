@@ -2133,11 +2133,6 @@ function nic_run(): void {
     if (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === 'off') nic_fail('HTTPS ist erforderlich.', 400);
     $route = ($_SERVER['PATH_INFO']??'')==='/mail-oauth-return'?'settlement-mail-oauth-return':($_GET['r'] ?? 'health');
     if (!is_string($route)) nic_fail('Ungültige Route.');
-    if ($route==='settlement-annual-indices' && $method==='GET') {
-        require_once __DIR__.'/annual-indices.php';
-        header('Cache-Control: public, max-age=3600, stale-if-error=86400');
-        nic_reply(nic_genesis_read(__DIR__.'/annual-indices-cache.json'));
-    }
     $input = [];
     if ($method === 'POST' && $route !== 'media-upload') {
         if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json')) nic_fail('JSON erforderlich.', 415);

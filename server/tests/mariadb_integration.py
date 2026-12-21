@@ -53,8 +53,6 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             call("users",who="a",status=403)
             call("user-role",{"id":owner("a"),"role":"admin"},"a",status=403)
             call("user-edit",{"id":owner("a"),"first_name":"Changed","last_name":"Fixture"},"a",status=403)
-            annual,response=call("settlement-annual-indices")
-            assert annual["status"]=="unavailable" and "public" in response["Cache-Control"]
             statistics_key="nic-settlement-statistics-v1"
             def statistic_value(account):
                 return json.dumps({"showEstimate":account=="a","years":{

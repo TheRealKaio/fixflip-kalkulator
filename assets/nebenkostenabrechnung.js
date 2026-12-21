@@ -453,14 +453,7 @@
       catch(error){for(const [k,v] of Object.entries(before)){if(v===null)guestBrowserStorage.removeItem(k);else guestBrowserStorage.setItem(k,v);}throw error;}
     }
   };
-  let officialStatistics={},officialRequest;
-  function loadOfficialStatistics(){
-   if(financingDemo||document.querySelector('meta[name="nic-financing-demo"]'))return Promise.resolve();
-   return officialRequest??=fetch('/api/index.php?r=settlement-annual-indices',{credentials:'omit'})
-    .then(response=>{if(!response.ok)throw Error('Indizes nicht verfügbar');return response.json();})
-    .then(data=>{officialStatistics=data;})
-    .catch(()=>{officialStatistics={status:'unavailable'};});
-  }
+  // Legacy statistics preferences are preserved during ZIP backup/restore.
   function validStatisticsSettings(value){
    if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!['showEstimate','years'].includes(key)))return false;
    const years=value.years??{};
@@ -473,9 +466,6 @@
   }
   function statisticsSettings(){
    try{const value=JSON.parse(settlementStorage.getItem(statisticsKey)||'{}');return validStatisticsSettings(value)?value:{};}catch{return {};}
-  }
-  function saveStatisticsSettings(value){
-   settlementStorage.setItem(statisticsKey,JSON.stringify(value));
   }
   async function confirmSettlementStorage(store,owner,currentStore,currentOwner){
     if(!store)return;
@@ -1237,10 +1227,7 @@ Mit freundlichen Grüßen
      wealthTotal:['Erfasste Finanzierungsdaten, Soll-Mieten und auswertbare Kosten.', 'Tilgung + Überschuss oder Fehlbetrag nach Finanzierung.'],
      wealthMonthly:['Erfasste Finanzierungsdaten, Soll-Mieten und auswertbare Kosten.', 'Monatliche Tilgung + monatlicher Überschuss nach Finanzierung.'],
      wealthPrincipal:['Rechnerische Tilgung aus erfassten Finanzierungsdaten.', 'Kreditrate minus Zinsen, zeitanteilig.'],
-     wealthSurplus:['Soll-Miete, auswertbare Kosten und rechnerische Kreditrate.', 'Erfasste Einnahmen minus erfasste Kosten und Kreditraten.'],
-     estimateTotal:['Gefilterte Statistik und persönliche Jahresannahmen.', 'Vermögensaufbau + Wertentwicklung + vorzeichenrichtiger Steuereffekt.'],
-     estimateProperty:['Hinterlegter Immobilienwert mit Stichtag, amtlicher Jahreswert oder Annahme.', 'Fortschreibung mit dem Vorjahreswert. Unterjährig: (1 + Jahresrate) hoch Zeitanteil.'],
-     estimateTax:['Einnahmen, Kosten, Zinsen, Rücklagenzuführung, AfA und persönlicher Grenzsteuersatz.', '− (Ergebnis vor Tilgung und AfA + Rücklagenzuführung − AfA) × Grenzsteuersatz. Bei Verlust wird eine vollständige Verrechnung angenommen. Über mehrere Kalenderjahre wird die Basis zeitanteilig verteilt.']
+     wealthSurplus:['Soll-Miete, auswertbare Kosten und rechnerische Kreditrate.', 'Erfasste Einnahmen minus erfasste Kosten und Kreditraten.']
     });
     function openPortfolioInfo(trigger,key,label,row,monthly){
      const info=portfolioInfo[key];if(!info)return;
@@ -1327,9 +1314,8 @@ Mit freundlichen Grüßen
      button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".75" fill="currentColor" stroke="none"/></svg>';
      return button;
     }
-    function appendWealth(report,input,monthly,showAvailableBalance){
-     const api=window.NICProfitability,settings=statisticsSettings();
-     let expanded=settings.showEstimate===true;
+    function appendWealth(report,monthly,showAvailableBalance){
+     const api=window.NICProfitability;
      const recorded=api.portfolioWealth(report,showAvailableBalance);
      const format=value=>Number.isFinite(value)?portfolioCurrency.format(value/100):'n.a.';
      const date=value=>value.split('-').reverse().join('.');
@@ -1345,8 +1331,6 @@ Mit freundlichen Grüßen
      heading.append(title,makeImportEl('p',(monthly?'Monatsdurchschnitt':'Gesamtzeitraum')+' · '+(periods||'Zeitraum offen'),'mini'));
      tile.append(heading);
      const panels=makeImportEl('div',undefined,'portfolio-wealth-panels');
-     const main=makeImportEl('section'),estimate=makeImportEl('section');
-     estimate.id='portfolioWealthEstimate';estimate.hidden=!expanded;
      const notes=['Soll-Mieten und erfasste Kosten, keine bestätigten Zahlungseingänge.'];
      if(recorded.partial)notes.push('Teilbeträge aus verfügbaren Angaben. Miet-, Kosten- oder Finanzierungsdaten können fehlen.');
      const principal=monthly?recorded.monthlyPrincipal:recorded.principal;
@@ -1364,52 +1348,16 @@ Mit freundlichen Grüßen
        [['Tilgung pro Monat:',format(recorded.monthlyPrincipal)],['Überschuss pro Monat:',format(recorded.monthlySurplus)]]));
       hero.append(average);
      }
-     function line(list,key,label,value,values,signed=false){
+     function line(list,key,label,value){
       const item=makeImportEl('div',undefined,'portfolio-wealth-line');
       item.dataset.key=key;
-      item.append(makeImportEl('dt',label),makeImportEl('dd',(signed&&value>0?'+':'')+format(value)),info(key,label,value,values));
+      item.append(makeImportEl('dt',label),makeImportEl('dd',format(value)),info(key,label,value));
       list.append(item);
      }
      const list=makeImportEl('dl',undefined,'portfolio-detail-list');
      line(list,'wealthPrincipal','Darlehenstilgung',principal);
      line(list,'wealthSurplus',surplus<0?'Fehlbetrag nach Finanzierung':'Überschuss nach Finanzierung',surplus);
-     const toggleLabel=makeImportEl('span','Erweiterte Vermögensentwicklung','portfolio-wealth-toggle-label');
-     const compactToggleLabel=makeImportEl('span',undefined,'portfolio-wealth-toggle-label-compact');
-     const toggle=action('',()=>{
-      try{saveStatisticsSettings({...statisticsSettings(),showEstimate:!expanded});}
-      catch{settlementNotice('Anzeigeeinstellung konnte nicht gespeichert werden.');return;}
-      expanded=!expanded;
-      updateEstimate();
-      toggle.focus({preventScroll:true});
-     });
-     toggle.prepend(toggleLabel,compactToggleLabel);
-     toggle.classList.add('portfolio-wealth-toggle');
-     toggle.setAttribute('aria-expanded',String(expanded));toggle.setAttribute('aria-controls',estimate.id);
-     toggle.insertAdjacentHTML('beforeend','<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 7 6 6 6-6"/></svg>');
-     main.append(hero,list,toggle);
-     const footnote=makeImportEl('p',undefined,'mini wealth-footnote');
-     function updateEstimate(){
-      const verb=expanded?'ausblenden':'einblenden';
-      compactToggleLabel.textContent='Schätzung '+verb;
-      toggle.setAttribute('aria-expanded',String(expanded));
-      estimate.hidden=!expanded;
-      estimate.replaceChildren();
-      footnote.textContent=notes.join(' ');
-      if(!expanded)return;
-      const model=api.estimatedWealth(report,portfolioGrouping.value,input.objects,input.units,settings,officialStatistics);
-      const property=monthly?model.monthlyProperty:model.property,tax=monthly?model.monthlyTax:model.tax;
-      const combined=[total,property,tax].every(Number.isFinite)&&!model.missing.length?total+property+tax:null;
-      footnote.textContent=[...notes,'Modellannahmen ersetzen keine Immobilienbewertung oder persönliche Steuerberechnung.',...model.missing].join(' ');
-      const values=[['Erfasster Vermögensaufbau:',format(total)],['Wertentwicklung:',format(property)],['Steuereffekt:',format(tax)],
-       ...model.details.map(detail=>['Berechnungsbasis:',detail])];
-      const extra=makeImportEl('dl',undefined,'portfolio-detail-list');
-      line(extra,'estimateProperty','Immobilienwertentwicklung',property,values,true);
-      line(extra,'estimateTax',tax>0?'Steuerentlastung nach AfA':'Einkommensteuer nach AfA',tax,values,true);
-      line(extra,'estimateTotal','Geschätzter Vermögensaufbau inkl. Wertentwicklung und Steuereffekt',combined,values);
-      estimate.append(extra);
-     }
-     updateEstimate();
-     panels.append(main,estimate,footnote);
+     panels.append(hero,list,makeImportEl('p',notes.join(' '),'mini wealth-footnote'));
      tile.append(panels);portfolioMetrics.append(tile);
     }
     function renderPortfolio(refreshFilters=false){
@@ -1525,9 +1473,7 @@ Mit freundlichen Grüßen
       tile.append(portfolioInfoButton(key,label,source,monthly));
       portfolioMetrics.append(tile);
      }
-     appendWealth(report,input,monthly,showAvailableBalance);
-     if(!officialRequest&&statisticsSettings().showEstimate&&!financingDemo&&!document.querySelector('meta[name="nic-financing-demo"]'))
-      void loadOfficialStatistics().then(()=>{if(portfolioPage.isConnected&&portfolioPage.classList.contains('active'))renderPortfolio();});
+     appendWealth(report,monthly,showAvailableBalance);
      const objectNames=new Map(savedObjects.map(object=>[object.id,object.fields.propertyName]));
      for(const row of rows){
       const entry=makeImportEl('details',undefined,'portfolio-record');
@@ -1587,7 +1533,6 @@ Mit freundlichen Grüßen
       portfolioRows.append(entry);
      }
     }
-    root.addEventListener('nic-wealth-settings-updated',()=>{if(portfolioPage.classList.contains('active'))renderPortfolio();});
     portfolioObject.addEventListener('change',()=>renderPortfolio('years'));
     for(const filter of [portfolioYear,portfolioPeriod,portfolioGrouping,portfolioRangeFrom,portfolioRangeTo])
      filter.addEventListener('change',()=>{
@@ -13023,10 +12968,9 @@ ${form.elements.fromName.value}`;
       ['schluessel', '2. Verteilerschlüssel-Zuordnung'],
       ['heizen-warmwasser', '3. Heizen und Warmwasser'],
       ['vorlagen', '4. Vorlagen'],
-      ['statistik-einstellungen', '5. Statistik'],
-      ['logo', '6. Logo'],
-      ['datenexport', '7. Datenexport'],
-      ['mailkonfiguration', '8. E-Mail-Konfiguration']
+      ['logo', '5. Logo'],
+      ['datenexport', '6. Datenexport'],
+      ['mailkonfiguration', '7. E-Mail-Konfiguration']
     ];
     settings.innerHTML = `<div class="entry-heading"><h2 id="settingsWindowTitle">Einstellungen</h2><button type="button" class="contact-edit settings-close" aria-label="Einstellungen schließen">×</button></div>`;
     const settingsNavigation = createSectionMenu(settingsMenu, 'Einstellungsbereich', selectSettings);
@@ -13186,7 +13130,7 @@ ${form.elements.fromName.value}`;
     logoPage.className = 'page';
     logoPage.id = 'logo';
     logoPage.innerHTML = `<article class="card">
-      <h3>6. Logo</h3>
+      <h3>5. Logo</h3>
       <p>JPG, PNG oder SVG bis 5 MB. Das Logo wird proportional angepasst.</p>
       <div class="settings-logo-preview" hidden><button type="button" class="settings-logo-zoom" aria-label="Logo vergrößern" aria-expanded="false"><img class="letter-logo settings-logo-image" alt="Gespeichertes Logo" hidden></button><span class="settings-logo-tooltip" aria-hidden="true"></span><button type="button" class="settings-logo-remove" aria-label="Gespeichertes Logo löschen" title="Logo löschen">${deleteIcon}</button></div>
       <input type="file" accept=".jpg,.jpeg,.png,.svg" hidden>
@@ -13387,7 +13331,7 @@ ${form.elements.fromName.value}`;
     insertLogo.addEventListener('click', async () => {
       try {
         const logo = await readLogo(await readLogo('current'));
-        if (!logo) throw Error('Speichere zuerst ein Logo unter Einstellungen → 6. Logo.');
+        if (!logo) throw Error('Speichere zuerst ein Logo unter Einstellungen → 5. Logo.');
         const image = document.createElement('img');
         image.className = 'letter-logo';
         image.alt = 'Logo';
@@ -13827,7 +13771,7 @@ ${form.elements.fromName.value}`;
     exportPage.className = 'page';
     exportPage.id = 'datenexport';
     exportPage.innerHTML = `<div class="card">
-      <h3>7. Datenexport</h3>
+      <h3>6. Datenexport</h3>
       <div class="export-tiles">
         <article>
           <h4>Objekt- und Kundendaten</h4>
@@ -13845,7 +13789,7 @@ ${form.elements.fromName.value}`;
       <p class="muted export-status" role="status"></p>
     </div>`;
     const mailPage=document.createElement('section');mailPage.className='page';mailPage.id='mailkonfiguration';
-    mailPage.innerHTML=`<article class="card"><h3>8. E-Mail-Konfiguration</h3><div class="form-grid"><label class="field full" data-default-method-row hidden>Standardversandart<select data-default-method></select></label><div class="field full" data-central><strong>Zentraler E-Mail-Versand über <span style="white-space:nowrap;hyphens:none">ImmoCheck</span></strong><label class="settlement-check-row" data-default-cc-row hidden><span>BCC-Kopie an hinterlegte Standardmail</span><input type="checkbox" data-default-cc></label><p class="mini" data-default-cc-status role="status" hidden></p><div class="field" data-current-reply hidden><strong>Aktuelle Antwortadresse</strong><span data-current-reply-value></span></div><details class="mail-reply-settings">
+    mailPage.innerHTML=`<article class="card"><h3>7. E-Mail-Konfiguration</h3><div class="form-grid"><label class="field full" data-default-method-row hidden>Standardversandart<select data-default-method></select></label><div class="field full" data-central><strong>Zentraler E-Mail-Versand über <span style="white-space:nowrap;hyphens:none">ImmoCheck</span></strong><label class="settlement-check-row" data-default-cc-row hidden><span>BCC-Kopie an hinterlegte Standardmail</span><input type="checkbox" data-default-cc></label><p class="mini" data-default-cc-status role="status" hidden></p><div class="field" data-current-reply hidden><strong>Aktuelle Antwortadresse</strong><span data-current-reply-value></span></div><details class="mail-reply-settings">
         <summary>Antwortadresse ändern</summary>
         <div class="mail-verification-fields">
          <div class="mail-verification-row">
@@ -13985,107 +13929,13 @@ ${form.elements.fromName.value}`;
       disconnect.onclick=async()=>{if(!window.confirm('E-Mail-Kontoverbindung wirklich trennen?'))return;disconnect.disabled=true;try{await request({action:'disconnect'});if(current())await renderMailSettings();}catch(error){status.textContent=error.message;}finally{disconnect.disabled=false;}};
      }catch(error){if(generation===mailGeneration)message.textContent=error.message;}
     }
-    const statisticsPage=heatingElement('section',undefined,'page');
-    statisticsPage.id='statistik-einstellungen';
-    statisticsPage.innerHTML=`<article class="card">
-      <h3>5. Statistik</h3>
-      <div class="field"><label for="statisticAssumptionYear">Bezugsjahr</label>
-        <select id="statisticAssumptionYear"></select><button type="button" class="portfolio-year-trigger" hidden aria-label="Bezugsjahr auswählen" aria-haspopup="listbox" aria-expanded="false"></button></div>
-      <form class="statistic-assumptions">
-       <div data-assumption-fields></div>
-       <p class="mini" data-official-status></p>
-       <p class="mini" role="status" hidden></p>
-       <div class="foot-actions"><button type="submit" class="btn settlement-highlight">Statistikeinstellungen speichern</button></div>
-      </form>
-    </article>`;
-    const assumptionForm=statisticsPage.querySelector('form');
-    const assumptionYear=statisticsPage.querySelector('select');
-    const assumptionFields=statisticsPage.querySelector('[data-assumption-fields]');
-    const assumptionStatus=assumptionForm.querySelector('[role="status"]');
-    window.NICOneTapSelect?.enhance?.(assumptionYear,statisticsPage.querySelector('.portfolio-year-trigger'));
-    const assumptionDefinitions=[
-     ['tax','Persönlicher Grenzsteuersatz',42,'Vereinfachte Steuerwirkung auf das Vermietungsergebnis nach AfA. Verluste gelten im Modell als verrechenbar. Voreinstellung 42 %.'],
-     ['property','Immobilienwertentwicklung',2,'Der Häuserpreisindex zeigt die bundesweite Preisentwicklung für Wohnimmobilien. Die Ersatzannahme von 2 % pro Jahr ist eine Modellannahme.'],
-     ['rent','Mietentwicklung',2,'Der Index erfasst Nettokaltmieten in Deutschland. Der Wert steht für ausdrücklich gekennzeichnete Schätzungen zur Verfügung. Er ändert keine Mietkonditionen. Die Ersatzannahme von 2 % pro Jahr ist eine Modellannahme.']
-    ];
-    const assumptionControls=assumptionDefinitions.map(([key,title,initial,help])=>{
-     const block=heatingElement('fieldset',undefined,'statistic-assumption');
-     block.append(heatingElement('legend',title),heatingElement('p',help,'mini'));
-     const grid=heatingElement('div',undefined,'form-grid statistic-assumption-grid');
-     const field=(title,input,suffix)=>{
-      const wrapper=heatingElement('div',undefined,'field');
-      input.id='statistic-'+key+'-'+suffix;
-      const label=heatingElement('label',title);
-      label.htmlFor=input.id;
-      wrapper.append(label,input);grid.append(wrapper);
-     };
-     const official=heatingElement('output');
-     if(key!=='tax')field('Bundesdurchschnitt laut Destatis',official,'official');
-     const rate=heatingElement('input');rate.type='number';rate.step='0.01';rate.min=key==='tax'?'0':'-99.99';rate.max='100';rate.required=true;
-     field(key==='tax'?'Persönlicher Satz (%)':'Eigene Annahme (%)',rate,'rate');
-     const source=heatingElement('select');
-     source.append(new Option(key==='tax'?'Standardwert (42 %)':'Destatis, falls verfügbar','auto'),
-      new Option('Eigene Annahme','own'),new Option('Deaktiviert','off'));
-     field('Verwendete Berechnungsgrundlage',source,'source');
-     const current=heatingElement('p',undefined,'mini');
-     source.addEventListener('change',()=>{rate.disabled=source.value!=='own';});
-     block.append(grid,current);assumptionFields.append(block);
-     return {key,initial,official,rate,source,current};
-    });
-    function updateOfficialAssumptions(){
-     const year=assumptionYear.value,api=window.NICProfitability;
-     if(!api)return;
-     for(const {key,official,current} of assumptionControls){
-      const entry=officialStatistics[key]?.[year];
-      official.textContent=entry?api.statisticRateText({...entry,source:'official'}):'Kein vollständiger Jahreswert verfügbar';
-      current.textContent='Aktuell gespeichert · '+api.statisticRateText(api.statisticRate(statisticsSettings(),officialStatistics,year,key));
-     }
-     statisticsPage.querySelector('[data-official-status]').textContent=officialStatistics.updatedAt
-      ?'Destatis-Datenstand · '+new Date(officialStatistics.updatedAt).toLocaleDateString('de-DE')+(officialStatistics.status==='stale'?' · letzter erfolgreicher Abruf':'')
-      :'Amtliche Jahreswerte sind derzeit nicht verfügbar. Ersatzwerte werden als Modellannahmen gekennzeichnet.';
-    }
-    function renderAssumptionYear(){
-     const entry=statisticsSettings().years?.[assumptionYear.value];
-     for(const {key,initial,rate,source} of assumptionControls){
-      rate.value=entry?.[key]?.rate??initial;
-      source.value=entry?.[key]?.source??'auto';
-      rate.disabled=source.value!=='own';
-     }
-     assumptionStatus.hidden=true;
-     updateOfficialAssumptions();
-    }
-    function openStatisticsSettings(){
-     const current=new Date().getFullYear();
-     const saved=Object.keys(statisticsSettings().years??{}).map(Number).filter(Number.isInteger);
-     const years=new Set([...saved,...Array.from({length:current-1990+11},(_,i)=>1990+i)]);
-     const active=assumptionYear.value||String(current);
-     assumptionYear.replaceChildren(...[...years].sort((a,b)=>b-a).map(year=>new Option(String(year),String(year))));
-     assumptionYear.value=active;
-     renderAssumptionYear();
-     void loadOfficialStatistics().then(()=>{if(statisticsPage.isConnected){updateOfficialAssumptions();sizeSettings();}});
-    }
-    assumptionYear.addEventListener('change',renderAssumptionYear);
-    assumptionForm.addEventListener('submit',async event=>{
-     event.preventDefault();
-     const store=privateSettlementStore,year=assumptionYear.value,previous=statisticsSettings();
-     const values=Object.fromEntries(assumptionControls.map(({key,source,rate})=>[key,{source:source.value,rate:Number.isFinite(rate.valueAsNumber)?rate.valueAsNumber:null}]));
-     try{
-      saveStatisticsSettings({...previous,years:{...previous.years,[year]:values}});
-      await confirmSettlementStorage(store,store?.owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
-      if(statisticsPage.isConnected){
-       assumptionStatus.hidden=true;updateOfficialAssumptions();
-       root.dispatchEvent(new Event('nic-wealth-settings-updated'));
-      }
-     }catch(error){assumptionStatus.textContent=settlementErrorMessage(error);assumptionStatus.hidden=false;}
-    });
-    settingsPages.push(heatingPage, templates, statisticsPage, logoPage, exportPage, mailPage);
+    settingsPages.push(heatingPage, templates, logoPage, exportPage, mailPage);
     const settingsBody=document.createElement('div');settingsBody.className='settings-body';
     for(const page of settingsPages)settingsBody.append(page);
     settings.append(settingsBody);
     root.append(settings);
     function selectSettings(id) {
       if(id==='heizen-warmwasser')loadHeatingCatalog();
-      if(id==='statistik-einstellungen')openStatisticsSettings();
       if(id==='mailkonfiguration'&&!mailSettingsVisible())id='einstellungen';
       if(id==='mailkonfiguration')void renderMailSettings();else {if(!mailConnecting)++mailGeneration;}
       for (const page of settingsPages) page.classList.toggle('settings-active', page.id === id);
@@ -15749,22 +15599,18 @@ ${form.elements.fromName.value}`;
       #statistik .portfolio-range .portfolio-year-trigger{background-position:right 5px center}
       #statistik .portfolio-range select:has(option[value=""]:checked),
       #statistik .portfolio-range .portfolio-year-trigger[data-placeholder]{color:var(--nic-muted,#526172)}
-      :is(#statistik,#statistik-einstellungen) .portfolio-year-trigger{
+      #statistik .portfolio-year-trigger{
        box-sizing:border-box;width:100%;min-width:0;min-height:var(--nic-field-height,44px);
        border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);padding:8px 36px 8px 12px;
        color:var(--nic-ink);background:var(--nic-input-bg,#fff) right 11px center / 16px 16px no-repeat
         url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23596674' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
        text-align:start;font:inherit;line-height:1.35;overflow-wrap:anywhere;cursor:pointer
       }
-      :is(#statistik,#statistik-einstellungen) .portfolio-year-trigger:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
+      #statistik .portfolio-year-trigger:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
 
-      #statistik-einstellungen [hidden],.wealth-basis-actions[hidden]{display:none!important}
+      .wealth-basis-actions[hidden]{display:none!important}
       .wealth-basis-actions{display:flex;justify-content:flex-end;margin-block:12px}
       @media(max-width:700px){.wealth-basis-actions .btn{width:100%}}
-      .statistic-assumption{min-width:0;margin:16px 0;padding:0;border:0}
-      .statistic-assumption-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-      .statistic-assumption-grid .field:last-child{grid-column:1/-1}
-      @media (max-width:700px){.statistic-assumption-grid{grid-template-columns:minmax(0,1fr)}}
       #statistik .portfolio-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-block:12px}
       .portfolio-wealth{grid-column:1/-1;min-width:0;margin-block-start:16px;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);overflow:hidden;background:#fff}
       .portfolio-wealth-heading{padding:14px 12px;background:#fff}
@@ -15775,25 +15621,14 @@ ${form.elements.fromName.value}`;
       #statistik .portfolio-wealth .portfolio-detail-list{grid-template-columns:minmax(0,1fr);gap:0}
       #statistik .portfolio-wealth .portfolio-wealth-line{position:relative;padding:10px 36px 10px 12px;align-items:center}
       #statistik .portfolio-wealth .portfolio-wealth-line:not(:first-child){border-block-end:0}
-      #statistik .portfolio-wealth [data-key="estimateTotal"]{background:var(--nic-settlement-surface);color:var(--nic-green);font-weight:700;border:0}
       #statistik .portfolio-wealth-line .portfolio-info-button,#statistik .wealth-average .portfolio-info-button{inset-block-start:50%;transform:translateY(-50%)}
       #statistik .portfolio-wealth-line dd{max-width:36vw;overflow-wrap:anywhere;white-space:normal}
       .portfolio-wealth .wealth-hero{position:relative;padding:12px 36px 12px 12px;background:var(--nic-settlement-surface)}
       .wealth-hero b{display:block;color:var(--nic-green);font-size:var(--nic-h2-size,22px);margin-block:6px;overflow-wrap:anywhere}
       .wealth-average{position:relative;display:inline-block;background:color-mix(in srgb,var(--nic-green) 10%,transparent);color:var(--nic-green);padding:6px 36px 6px 8px;border-radius:8px;font-weight:600;overflow-wrap:anywhere}
-      #statistik .portfolio-wealth-toggle{display:flex;align-items:center;justify-content:center;gap:8px;margin:12px auto;width:fit-content;max-width:calc(100% - 24px);min-height:44px;background:white;color:var(--nic-green);border:1px solid var(--nic-green)}
-      .portfolio-wealth-toggle > span{min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:center}
-      .portfolio-wealth-toggle > .portfolio-wealth-toggle-label-compact{display:none}
-      @media (max-width:700px), (max-height:500px) and (orientation:landscape) and (pointer:coarse){
-       .portfolio-wealth-toggle > .portfolio-wealth-toggle-label{display:none}
-       .portfolio-wealth-toggle > .portfolio-wealth-toggle-label-compact{display:inline}
-      }
-      .portfolio-wealth-toggle svg{width:18px;height:18px;flex:none}
-      .portfolio-wealth-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
       #statistik .wealth-footnote{margin:0;padding:10px 12px;background:var(--nic-background)}
       @container (max-width:700px){
        #statistik .portfolio-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
-       #statistik .portfolio-wealth-toggle{width:calc(100% - 24px)}
       }
       #statistik .portfolio-metrics .metric{position:relative;min-width:0}
       #statistik .portfolio-metrics .metric b{font-variant-numeric:tabular-nums;padding-inline-end:30px;overflow-wrap:anywhere}

@@ -91,26 +91,3 @@ Nur über eine vertrauenswürdige interaktive PHP-CLI auf dem Server, nicht übe
 ## Vollständige Backend-Aktualisierung einer bestehenden Installation
 
 Vorher STRATO-Datenbank sichern und Wiederherstellbarkeit bestätigen. Entwicklervorschau einschließlich MariaDB erfolgreich abschließen, identischen Quellbaum nach main übernehmen. Manuell den Workflow `STRATO vollständiges Backend aktualisieren` mit der erfolgreichen Vorschau-ID und bestätigter Sicherung starten. Der Workflow sichert die betroffenen privaten Programmdateien, ersetzt nur die fest zugelassenen Dateien und überprüft die API. config.php, initial-settings.json und Datenbankinhalte werden nicht überschrieben; fehlende Tabellen werden bei Bedarf durch die API angelegt. Bei Fehlern versucht der Workflow die Programmdateien zurückzusetzen, nicht die Datenbank. Danach Frontend mit demselben Vorschau-Lauf veröffentlichen. Echte Anmeldung, SMTP und Admin-Recovery per CLI getrennt prüfen; Pflicht-2FA bleibt bis dahin deaktiviert.
-
-### Destatis-Jahreswerte für die Wirtschaftlichkeitsstatistik
-
-Die GENESIS-Jahrestabellen sind [61262-0001 für Wohnimmobilien](https://genesis.destatis.de/datenbank/online/statistic/61262/table/61262-0001)
-und [61111-0005 für Verbraucherpreise](https://genesis.destatis.de/datenbank/online/statistic/61111/table/61111-0005)
-mit der Sonderposition `CC13-73` (Nettokaltmiete). Der Download nutzt die
-[GENESIS-Webservice-Schnittstelle](https://genesis.destatis.de/datenbank/online/docs/GENESIS-Webservices_Introduction.pdf)
-mit `POST data/tablefile` und dem Format `ffcsv`. Ausgewertet werden vollständige
-Kalenderjahre. Veränderungen werden aus zwei aufeinanderfolgenden Indexwerten
-derselben Serie berechnet.
-
-Im privaten `config.php` den GENESIS-API-Token als `genesis_api_token`
-hinterlegen. Der Server benötigt PHP ZIP, ausgehenden HTTPS-Zugriff auf
-`genesis.destatis.de` und Schreibzugriff auf das private Cacheverzeichnis.
-Der tägliche CLI-Aufruf von `cleanup.php` lädt beide Reihen zentral und
-tauscht den Cache erst nach einem erfolgreichen vollständigen Lauf aus.
-Der bestehende Cache bleibt bei Abruffehlern erreichbar. Sein Zeitstempel wird
-angezeigt und nach drei Tagen als letzter erfolgreicher Datenstand ausgewiesen.
-Der öffentliche Leseendpunkt ist zwischenspeicherbar und fragt GENESIS nicht ab.
-
-GitHub Pages stellt die Oberfläche mit fiktiven Immobilien und den gekennzeichneten
-Modellannahmen bereit. Für die Funktionsprüfung des zentralen Abrufs wird eine
-PHP-Testinstallation mit eigenem GENESIS-Token benötigt.

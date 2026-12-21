@@ -61,7 +61,7 @@ let failWrite=false;
   const {page,errors}=await setup();
   await openSettings(page);
   assert.deepEqual(await page.locator('.settings-menu [data-section-option]').evaluateAll(nodes=>nodes.map(n=>n.textContent.trim())),
-   ['1. Verteilerschlüssel','2. Verteilerschlüssel-Zuordnung','3. Heizen und Warmwasser','4. Vorlagen','5. Statistik','6. Logo','7. Datenexport','8. E-Mail-Konfiguration']);
+   ['1. Verteilerschlüssel','2. Verteilerschlüssel-Zuordnung','3. Heizen und Warmwasser','4. Vorlagen','5. Logo','6. Datenexport','7. E-Mail-Konfiguration']);
   assert.equal(await page.locator('.heating-row').count(),7);
   await screenshot(page,'Heizen-Desktop.png');
   await page.getByRole('tab',{name:'Warmwasser'}).click();assert.equal(await page.locator('.heating-row').count(),5);
