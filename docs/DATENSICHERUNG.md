@@ -214,3 +214,17 @@ denen aktuelle Löschkennungen fehlen. Widersprüche zwischen Register, Dateien
 oder Original-PDF-Verweisen werden auch in isolierten Sicherungen abgewiesen.
 Eine ältere isoliert wiederhergestellte Sicherung darf erst nach Abgleich
 mit dem aktuellen Löschstand aktiv eingesetzt werden.
+
+## Statistikeinstellungen und amtliche Jahreswerte
+
+Jahresannahmen und der Anzeigezustand der Schätzwerte gehören zum bestehenden
+revisionierten `settlement-state`. Dadurch übernimmt die Konto- und
+Systemsicherung diese Angaben zusammen mit den Erwerbsdaten und dokumentierten
+Immobilienwerten der Objekt- und Einheitenstammdaten. Der Objekt- und
+Kundendatenexport führt die persönlichen Annahmen im Wiederherstellungsblatt mit.
+Beim Import ist dafür eine ausdrückliche Auswahl vorgesehen.
+
+Der GENESIS-Cache enthält ausschließlich öffentlich verfügbare Jahreswerte.
+Er liegt getrennt von den Kontodaten und lässt sich über den geplanten
+Serverabruf wieder aufbauen. Seine Zugangsdaten stehen in der privaten
+Serverkonfiguration.
