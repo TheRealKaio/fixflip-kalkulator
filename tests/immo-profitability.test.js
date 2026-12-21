@@ -585,16 +585,23 @@ test('current mode keeps each last usable statement and adds current-year data w
  assert.equal(withStatement.availableBalance,null);
 });
 
-test('object master area is independent of period, unit areas and cost statements',()=>{
- const data={objects:[property({area:'123,45',count:'3'})],units:[unit('u','50,00')],archive:[]};
- for(const year of ['current',2025]){
-  const report=build({...data,year});
-  assert.equal(report.objects[0].area,123.45);
-  assert.equal(Object.hasOwn(report.objects[0].monthly,'area'),false);
-  assert.equal(report.units[0].area,50);
- }
- assert.equal(build({...data,units:[],year:2025}).objects[0].area,123.45);
- assert.equal(build({...data,objects:[property({area:''})],year:2025}).objects[0].area,null);
+test('object rental area uses only rented unit master areas in each evaluated period',()=>{
+ const data={objects:[property({area:'7754,58',count:'4'})],units:[unit('u','50,25'),unit('part','42,75'),unit('vacant','78,50')],
+  leases:[lease('u-first','2025-01-01','2025-06-30',[['2025-01-01','500','100','50']]),
+   lease('u-second','2025-07-01','',[['2025-07-01','500','100','50']]),
+   lease('part','2025-03-01','2025-08-31',[['2025-03-01','400','90','40']],'part')],archive:[record(),record('part')]};
+ const annualReport=build({...data,year:2025});
+ assert.equal(annualReport.objects[0].area,93);
+ assert.equal(annualReport.totals.area,93);
+ assert.equal(Object.hasOwn(annualReport.objects[0].monthly,'area'),false);
+ assert.equal(annualReport.units.find(row=>row.id==='u').area,50.25);
+ assert.equal(annualReport.units.find(row=>row.id==='vacant').area,78.5);
+ assert.equal(build({...data,year:2026}).objects[0].area,50.25);
+ assert.equal(build({...data,year:'current',asOf:'2025-10-01'}).objects[0].area,93);
+ assert.equal(build({...data,year:'latest'}).objects[0].area,93);
+ assert.equal(build({...data,units:[unit('u','')],year:2025}).objects[0].area,null);
+ assert.equal(build({...data,units:[],year:2025}).objects[0].area,null);
+ assert.equal(build({...data,leases:[],year:2025}).objects[0].area,0);
 });
 
 test('year statuses distinguish absent, incomplete and completed statements by object',()=>{
