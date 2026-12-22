@@ -3929,9 +3929,15 @@ Mit freundlichen Grüßen
      }
      for(const [block,values] of Object.entries(references)){
       checked++;
-      const actual=ocrSectionAmounts(rows.filter(row=>block==='all'||row.block===block));
-      for(const [index,field] of ['total','share'].entries())
-       if(actual[index]===null||Math.abs(ocrCents(values[index])-actual[index])>1)issues.push('Summenabweichung '+block+' '+field);
+      const group=rows.filter(row=>block==='all'||row.block===block);
+      const actual=ocrSectionAmounts(group);
+      for(const [index,field] of ['total','share'].entries()){
+       // A blank source cell stays unknown. Matching known amounts can still
+       // support a cross-reading reconstruction, but not a confirmed total.
+       const known=group.filter(row=>field!=='share'||!row.refundTotalCandidate).reduce((sum,row)=>sum+(ocrCents(row[field])??0),0);
+       if(Math.abs(ocrCents(values[index])-(actual[index]??known))>1)issues.push('Summenabweichung '+block+' '+field);
+       else if(actual[index]===null)issues.push('Belegsumme '+block+' '+field+' nicht vollständig bestätigt');
+      }
      }
      if(text.split(/\r?\n/).some(annualMonthlyHeader)){
       const candidates=annualMonthlyReferences(text);
