@@ -6323,7 +6323,7 @@ ${form.elements.fromName.value}`;
      dialog.className='card import-assignment-dialog';
      dialog.setAttribute('aria-label','Weiteren Mieter zur Abrechnung hinzufügen');
      const title=makeImportEl('h3','Weiteren Mieter zur Abrechnung hinzufügen');
-     const tenantLabelField=makeImportEl('label','Vorhandenen Mieter auswählen','field');
+     const tenantLabelField=makeImportEl('label',undefined,'field');
      const tenant=document.createElement('select');
      tenant.setAttribute('aria-label','Vorhandenen Mieter auswählen');
      tenant.add(new Option('Mieter auswählen',''));
@@ -6354,7 +6354,7 @@ ${form.elements.fromName.value}`;
      }
      tenant.addEventListener('change',updateLeases);
      updateLeases();
-     const create=action('Neues Mietverhältnis erfassen',()=>{
+     const create=action('+ Neues Mietverhältnis erfassen',()=>{
       if(!permitSettlement('contacts'))return;
       dialog.close();
       root.querySelector('[data-page="kontakte"]').click();
@@ -6370,6 +6370,7 @@ ${form.elements.fromName.value}`;
      });
      const actions=makeImportEl('div',undefined,'foot-actions');
      actions.append(action('Abbrechen',()=>dialog.close()),apply);
+     create.className='contact-edit';
      dialog.append(title,tenantLabelField,leaseLabel,create,actions);
      dialog.addEventListener('close',()=>dialog.remove(),{once:true});
      root.append(dialog);
