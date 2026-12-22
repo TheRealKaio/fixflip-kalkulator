@@ -16183,13 +16183,15 @@ ${form.elements.fromName.value}`;
         color:var(--nic-ink);background:transparent;border:0;box-shadow:none;cursor:pointer;border-radius:8px;
       }
       #statistik .portfolio-info-button{position:absolute;inset-block-start:3px;inset-inline-end:3px;width:36px;height:36px}
-      .portfolio-info-button svg{width:18px;height:18px;pointer-events:none}
-      .portfolio-info-button:is(:hover,:active,:focus-visible){
-       background:transparent;border:0;box-shadow:none;filter:none;
+      .portfolio-info-button svg{width:18px;height:18px;pointer-events:none;stroke-width:1.5px}
+      button.portfolio-info-button,
+      button.portfolio-info-button:is(:hover,:active,:focus,:focus-visible,[aria-expanded="true"]){
+       background:transparent!important;border:0!important;box-shadow:none!important;filter:none!important;
       }
       .contact-role-heading .portfolio-info-button:is(:hover,:active){transform:none}
+      .portfolio-info-button:enabled:is(:active,[aria-expanded="true"]) svg{stroke-width:2px}
       @media(hover:hover) and (pointer:fine){
-       .portfolio-info-button:enabled:hover svg{width:18.5px;height:18.5px}
+       .portfolio-info-button:enabled:hover svg{stroke-width:2px}
       }
       .portfolio-info-button:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
       .contact-role-trigger[hidden],#settlementContactField0[hidden]{display:none!important}
