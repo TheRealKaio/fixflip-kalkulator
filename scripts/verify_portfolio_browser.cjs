@@ -5,7 +5,7 @@ const path=require('node:path');
 const fs=require('node:fs');
 const {chromium,webkit,devices}=require('playwright');
 const source=['assets/immo-profitability.js','assets/nebenkostenabrechnung.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n');
-const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><main id="nicContentView"></main><script src="/workspace.js"></script></html>';
+const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/checkbox.css" data-nic-checkboxes><main id="nicContentView"></main><script src="/workspace.js"></script></html>';
 
 async function fixture(browser,options={},settings=null,limited=false,withPicker=false){
  const page=await browser.newPage(options);
@@ -13,8 +13,9 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
  page.on('pageerror',error=>errors.push(error.message));
  page.setDefaultTimeout(4500);
  await page.route('http://localhost/**',route=>{
+  if(route.request().url().endsWith('/checkbox.css'))return route.fulfill({contentType:'text/css',path:'assets/checkbox.css'});
   return route.fulfill(route.request().url().endsWith('.js')
-  ?{contentType:'text/javascript; charset=utf-8',body:withPicker?fs.readFileSync('assets/one-tap-select.js','utf8')+'\n'+source:source}:{contentType:'text/html; charset=utf-8',body:html});
+  ?{contentType:'text/javascript; charset=utf-8',body:withPicker?fs.readFileSync('assets/one-tap-select.js','utf8')+'\n'+source:source}:{contentType:'text/html; charset=utf-8',body:withPicker?html.replace('<main', '<style>'+fs.readFileSync('assets/desktop-density.css','utf8')+'</style><main'):html});
  });
  await page.addInitScript(({settings,limited})=>{
   if(settings)window.NICSettings={current:{access:{settlement:settings}}};
@@ -271,11 +272,17 @@ async function assertPortfolioDropdowns(browser){
   const filters=page.locator('#portfolioYear');
   const range=stats.getByRole('group',{name:'Zeitraum wählen'});
   assert.equal(await range.isVisible(),false);
+  const displayedBeforeRange=await metrics.locator('.metric b').allTextContents();
+  const detailCountBeforeRange=await stats.locator('details > summary').count();
   await filters.selectOption('range');
+  assert.deepEqual(await metrics.locator('.metric b').allTextContents(),displayedBeforeRange);
+  assert.equal(await stats.locator('details > summary').count(),detailCountBeforeRange);
   assert.match(await stats.locator('.portfolio-status').innerText(),/Wähle ein Startjahr und ein Endjahr/);
   assert.equal(await range.getByRole('combobox',{name:'Von Jahr',exact:true}).inputValue(),'');
   assert.equal(await range.getByRole('combobox',{name:'Bis Jahr',exact:true}).inputValue(),'');
   await range.getByRole('combobox',{name:'Von Jahr',exact:true}).selectOption('2024');
+  assert.deepEqual(await metrics.locator('.metric b').allTextContents(),displayedBeforeRange);
+  assert.equal(await stats.locator('details > summary').count(),detailCountBeforeRange);
   await range.getByRole('combobox',{name:'Bis Jahr',exact:true}).selectOption('2025');
   assert.match(await stats.locator('.portfolio-status').innerText(),/2024 bis 2025/);
   assert.equal(await stats.locator('details > summary').count(),2);

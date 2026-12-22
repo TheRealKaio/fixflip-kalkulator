@@ -14,7 +14,7 @@ const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
  // Exercise the real status renderer independently of server persistence.
  const storageRenderer=source.slice(source.indexOf('  function renderStorageStatus('),source.indexOf('  async function prepareSettlementStorage('));
  const message={textContent:''},retry={hidden:true};
- const notice={isConnected:true,hidden:false,querySelector:selector=>selector==='button'?retry:message};
+ const notice={isConnected:true,hidden:false,querySelector:selector=>selector==='[data-storage-retry]'?retry:message};
  const renderStatus=new Function('storageNotice','settlementErrorMessage',storageRenderer+'\nreturn renderStorageStatus;')(notice,error=>String(error));
  for(const state of ['pending','saved']){
    renderStatus(state);
@@ -30,6 +30,43 @@ const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
  assert.equal(notice.hidden,true);
  assert.equal(message.textContent,'');
  assert.equal(retry.hidden,true);
+
+// Load the real shared notice with the production button hover rules.
+{
+ const notices=await browser.newPage({viewport:{width:390,height:844}});
+ try{
+  await notices.route('http://localhost/**',route=>{
+   const url=new URL(route.request().url());
+   if(url.pathname==='/user-access.js')return route.fulfill({path:'assets/user-access.js',contentType:'text/javascript; charset=utf-8'});
+   if(url.pathname==='/checkbox.css')return route.fulfill({contentType:'text/css',path:'assets/checkbox.css'});
+   if(url.pathname==='/theme.css')return route.fulfill({contentType:'text/css',path:'assets/immocheck-brand-theme.css'});
+   if(url.pathname!=='/')return route.fulfill({status:404,body:''});
+   return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/checkbox.css"><button id="origin">Beleg importieren</button><script src="/user-access.js"></script></html>'});
+  });
+  await notices.goto('http://localhost/');
+  await notices.locator('#origin').focus();
+  await notices.evaluate(()=>window.NICNotice('Bitte Dateiformat prüfen.',{title:'Import nicht möglich',signalColor:'#f6c944'}));
+  const box=notices.locator('.nic-global-notice');
+  const close=box.getByRole('button',{name:'Hinweis schließen'});
+  assert.equal(await close.innerText(),'×');
+  const appearance=()=>close.evaluate(el=>{
+   const css=getComputedStyle(el);
+   return [css.backgroundColor,css.borderTopWidth,css.boxShadow,css.filter,css.transform,css.width,css.height];
+  });
+  const plain=['rgba(0, 0, 0, 0)','0px','none','none','none','44px','44px'];
+  assert.equal(await box.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(246, 201, 68)');
+  assert.deepEqual(await appearance(),plain);
+  await close.hover();
+  assert.deepEqual(await appearance(),plain);
+  await close.focus();
+  await close.press('Enter');
+  await box.waitFor({state:'detached'});
+  assert.equal(await notices.locator('#origin').evaluate(el=>document.activeElement===el),true);
+  await notices.evaluate(()=>window.NICNotice('Kontrollhinweis'));
+  await notices.keyboard.press('Escape');
+  await box.waitFor({state:'detached'});
+ }finally{await notices.close();}
+}
 
 const serveSettlement=route=>{
  const file=new URL(route.request().url()).pathname;
@@ -63,6 +100,11 @@ await page.locator('#tenantContact').waitFor({state:'attached'});
 const receiptIntro=page.locator('#abrechnung [data-panel="0"] .wizard-intro');
 assert.match(await receiptIntro.textContent(),/Lies eine Abrechnung ein oder importiere Kunden- und Objektdaten/);
 assert.equal(await page.locator('#abrechnung [data-panel="0"] .step-heading h3').textContent(),'1. Welche Belege kann ich importieren?');
+const blueSurfaces=await page.locator('.billing-intake-status').evaluate(el=>{
+ const root=el.getRootNode();
+ return [el,root.querySelector('.billing-template-bar'),root.querySelector('#contactDetailPanel')].map(box=>getComputedStyle(box).backgroundColor);
+});
+assert.deepEqual(blueSurfaces,Array(3).fill('rgb(237, 244, 252)'));
 assert.equal(await page.getByText('Dateiformate und Importvorlage',{exact:true}).count(),0);
 async function openWizard(page){
  const summary=page.locator('.wizard-progress > summary');
@@ -150,6 +192,21 @@ assert.equal(await activeSection(areaMenu), 'abrechnung');
 const areas = ['kontakte', 'objekte', 'abrechnung', 'abrechnungen','statistik'];
 const expectedAreaLabels = ['Kontakte', 'Immobilien', 'Abrechnung erstellen', 'Prüfen + Senden','Statistik'];
 assert.deepEqual(await areaTabs.locator('[data-page]:not(.immobilien-internal-tab) .settlement-menu-label').allTextContents(),expectedAreaLabels);
+const tabColors=(tab)=>tab.evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el).boxShadow]);
+const desktopViewport=page.viewportSize();
+await page.setViewportSize({width:1280,height:800});
+const activeTab=areaTabs.locator('.tab.active');
+const otherTab=areaTabs.locator('[data-page="kontakte"]');
+await page.mouse.move(0,0);
+assert.deepEqual(await tabColors(activeTab),['rgb(237, 244, 252)','none']);
+const restingTab=await tabColors(otherTab);
+await otherTab.hover();
+const hoveredTab=await tabColors(otherTab);
+assert.equal(hoveredTab[0],restingTab[0]);
+assert.match(hoveredTab[1],/srgb|50, 121, 200/);
+assert.deepEqual(await tabColors(activeTab),['rgb(237, 244, 252)','none']);
+await page.setViewportSize(desktopViewport);
+
 assert.deepEqual(await areaMenu.locator('[data-section-option] .settlement-menu-label').allTextContents(),expectedAreaLabels);
 await verifyDropdownWidth(areaMenu, areas);
 await areaMenu.locator('summary').click();
@@ -185,6 +242,13 @@ for (const area of [...areas,'einheiten']) {
  if(area==='einheiten')await openPropertyView(page,area);else await chooseSection(areaMenu, area);
  const activePage = page.locator('.shell > .page.active');
  assert.equal(await activePage.getAttribute('id'), area);
+ if(area==='objekte'||area==='einheiten'){
+  const switcher=activePage.locator('.immobilien-view-switch');
+  await page.mouse.move(0,0); // Measure selection without the pointer resting on the clicked control.
+  assert.equal((await tabColors(switcher))[0],'rgb(237, 244, 252)');
+  assert.deepEqual(await tabColors(switcher.locator('[aria-pressed="true"]')),['rgb(255, 255, 255)','none']);
+ }
+
  const fieldBounds = await areaMenu.locator('summary').boundingBox();
  const contentBounds = await activePage.boundingBox();
  assert.equal(fieldBounds.x, contentBounds.x);
@@ -227,6 +291,15 @@ for (const viewport of [{width:320,height:844},{width:390,height:844},{width:690
   const box=number.getBoundingClientRect(),pill=title.getBoundingClientRect();
   return {x:box.x,y:box.y,width:box.width,height:box.height,pillWidth:pill.width,pillX:pill.x,pillY:pill.y,overflow:title.scrollWidth>title.clientWidth+1,label:title.textContent};
  }));
+ const accents=await page.locator('#abrechnung .wizard-progress').evaluate(el=>{
+  const root=el.getRootNode();
+  const background=node=>getComputedStyle(node).backgroundColor;
+  return [root.querySelector('#abrechnung [data-panel="0"] [data-next]'),
+   el.querySelector('.wizard-step.active .wizard-step-number'),
+   el.querySelector('.wizard-step.active .wizard-step-title'),
+   el.querySelector('summary strong')].map(background);
+ });
+ assert.deepEqual(accents,Array(4).fill('rgb(246, 201, 68)'));
  assert.deepEqual(boxes.map(step=>step.label),['Beleg und Datenimport','Stammdaten zuordnen','Nebenkosten erfassen','Vorauszahlungen abgleichen','Prüfen + Senden']);
  assert.ok(boxes.every(step=>Math.abs(step.width-step.height)<=1&&step.pillWidth>0&&!step.overflow),JSON.stringify(boxes));
  assert.ok(boxes.every(step=>vertical?Math.abs(step.x-boxes[0].x)<=1&&step.pillX>step.x:Math.abs(step.y-boxes[0].y)<=1&&step.pillY>step.y),JSON.stringify({viewport,vertical,boxes}));
@@ -447,6 +520,10 @@ assert.equal(await savedSettlements.getByRole('button',{name:/Ben Test/}).count(
 assert.equal(await savedSettlements.getByText('Weitere gespeicherte Vorschauen',{exact:true}).count(),0);
 await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
 const stableHeading=page.locator('#abrechnung .wizard-panel.active .step-heading h3');
+const headingGap=(heading,next)=>heading.evaluate((el,selector)=>{
+ const next=el.getRootNode().querySelector(selector);
+ return next.getBoundingClientRect().top-el.getBoundingClientRect().bottom;
+},next);
 const layoutSettled=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
 const stableStep=async index=>{
  await page.locator('.wizard-step').nth(index).evaluate(button=>button.click());
@@ -459,20 +536,66 @@ for(const viewport of [{width:1280,height:720},{width:390,height:844}]){
  await stableStep(0);
  await stableHeading.evaluate(el=>window.scrollBy({top:el.getBoundingClientRect().top-98,behavior:'instant'}));
  const initialTop=await stableHeading.evaluate(el=>el.getBoundingClientRect().top);
+ const initialGap=await headingGap(stableHeading,'#abrechnung .wizard-panel.active .wizard-intro');
+ assert.ok(Math.abs(initialGap-6)<=1,JSON.stringify({viewport,initialGap}));
  for(const index of [1,2,3]){
   await stableStep(index);
   const top=await stableHeading.evaluate(el=>el.getBoundingClientRect().top);
   assert.ok(Math.abs(top-initialTop)<=2,JSON.stringify({viewport,index,initialTop,top}));
+  const gap=await headingGap(stableHeading,'#abrechnung .wizard-panel.active .wizard-intro');
+  assert.ok(Math.abs(gap-initialGap)<=1,JSON.stringify({viewport,index,initialGap,gap}));
  }
 }
 await page.setViewportSize(originalSize);
 await stableHeading.evaluate(el=>window.scrollBy({top:el.getBoundingClientRect().top-98,behavior:'instant'}));
 const step4Top=await stableHeading.evaluate(el=>el.getBoundingClientRect().top);
-await page.locator('#showPreview').evaluate(button=>button.click());
+const startBilling=()=>page.locator('#showPreview').evaluate(button=>{
+ const root=button.getRootNode();
+ const status=root.querySelector('.billing-generation-status');
+ const before=button.getBoundingClientRect();const label=button.textContent;
+ button.click();
+ const after=button.getBoundingClientRect();const statusRect=status.getBoundingClientRect();
+ return {beforeY:before.y,afterY:after.y,label,buttonText:button.textContent,disabled:button.disabled,
+  backDisabled:button.parentElement.querySelector('[data-prev]').disabled,
+  statusText:status.textContent,background:getComputedStyle(status).backgroundColor,bottom:statusRect.bottom};
+});
+const validateBusy=busy=>{
+ assert.equal(busy.buttonText,busy.label);
+ assert.equal(busy.disabled,true);
+ assert.equal(busy.backDisabled,true);
+ assert.match(busy.statusText,/Abrechnung wird erstellt/);
+ assert.equal(busy.background,'rgb(237, 244, 252)');
+ assert.ok(busy.bottom<=busy.afterY);
+ assert.ok(Math.abs(busy.beforeY-busy.afterY)<=1,JSON.stringify(busy));
+};
+// Inject a PDF storage failure before any guest document is added. No data leaves this test.
+await page.evaluate(()=>{
+ window.originalPdfAdd=IDBObjectStore.prototype.add;
+ IDBObjectStore.prototype.add=function(...args){
+  if(this.name==='pdfs')throw Error('Test: Speicher nicht verfügbar.');
+  return window.originalPdfAdd.apply(this,args);
+ };
+});
+const archiveBeforeFailure=await page.evaluate(()=>localStorage.getItem('nic-settlement-archive-v1'));
+validateBusy(await startBilling());
+const generationStatus=page.locator('.billing-generation-status');
+await generationStatus.getByText('Abrechnung konnte nicht sicher gespeichert werden.',{exact:true}).waitFor({timeout:30000});
+assert.equal(await page.locator('#showPreview').isEnabled(),true);
+assert.equal(await generationStatus.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(246, 201, 68)');
+assert.equal(await page.evaluate(()=>localStorage.getItem('nic-settlement-archive-v1')),archiveBeforeFailure);
+assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'),'3');
+await generationStatus.getByRole('button',{name:'Hinweis schließen'}).evaluate(el=>el.click());
+assert.equal(await generationStatus.textContent(),'');
+await page.evaluate(()=>{
+ IDBObjectStore.prototype.add=window.originalPdfAdd;delete window.originalPdfAdd;
+});
+validateBusy(await startBilling());
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 await layoutSettled();
 const finishTop=await page.locator('.assistant-finish > h3').evaluate(el=>el.getBoundingClientRect().top);
 assert.ok(Math.abs(step4Top-finishTop)<=2,JSON.stringify({step4Top,finishTop}));
+const finishGap=await headingGap(page.locator('.assistant-finish > h3'),'.assistant-finish > h3 + p');
+assert.ok(Math.abs(finishGap-6)<=1,JSON.stringify({finishGap}));
 const automaticArchive = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
 assert.deepEqual(automaticArchive.filter(record => record.report && record.leaseId).map(record => record.leaseId).sort(), ['a','b']);
 // Edit a historical snapshot in an isolated browser context with changed master data.
@@ -499,7 +622,7 @@ assert.deepEqual(automaticArchive.filter(record => record.report && record.lease
   const area=correction.locator('#billingUnitArea.archive-changed');
   await area.waitFor({state:"attached"});
   assert.equal(await area.inputValue(),'63,50');
-  assert.equal(await area.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 244, 194)');
+  assert.equal(await area.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(246, 201, 68)');
   assert.equal(await correction.locator('#objectCity.archive-changed').inputValue(),'Teststadt');
   assert.equal(await correction.locator('.billing-master-group .archive-changed').count(),3);
   assert.equal(await correction.locator('#billingTenancySummary.archive-changed').count(),1);
@@ -544,7 +667,7 @@ assert.deepEqual(automaticArchive.filter(record => record.report && record.lease
   const amount=taxPage.locator('.review-money.archive-changed');
   await amount.waitFor();
   assert.equal(await amount.inputValue(),'120,00');
-  assert.equal(await amount.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 244, 194)');
+  assert.equal(await amount.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(246, 201, 68)');
   assert.match(await taxPage.evaluate(()=>window.lastNotice),/Stammdaten/);
   await amount.fill('170,00');
   assert.equal(await amount.count(),0);
@@ -2027,9 +2150,7 @@ try {
  manualPage.setDefaultTimeout(3500);
  const manualErrors=[];
  manualPage.on('pageerror',error=>manualErrors.push(error.message));
- await manualPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')
-  ? {contentType:'text/javascript; charset=utf-8',body:source}
-  : {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+ await manualPage.route('http://localhost/**',serveSettlement);
  await manualPage.addInitScript(()=>{
   if(localStorage.getItem('nic-settlement-draft-v1'))return;
   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({
@@ -2058,6 +2179,18 @@ try {
  await manualPage.locator('[data-panel="1"] [data-next]').click();
  assert.equal(await manualPage.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
  assert.equal(await billingError.isVisible(), true);
+ assert.equal(await billingError.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(246, 201, 68)');
+ const closeBillingError=billingError.getByRole('button',{name:'Hinweis schließen'});
+ await closeBillingError.hover();
+ assert.deepEqual(await closeBillingError.evaluate(el=>{
+  const css=getComputedStyle(el);
+  return [css.backgroundColor,css.borderTopWidth,css.boxShadow];
+ }),['rgba(0, 0, 0, 0)','0px','none']);
+ await closeBillingError.click();
+ assert.equal(await billingError.isVisible(),false);
+ await manualPage.locator('[data-panel="1"] [data-next]').click();
+ assert.match(await billingError.textContent(), /Bitte zuerst die fehlenden Daten erfassen/);
+
 
  await manualPage.evaluate(()=>{
   const root=document.querySelector('[data-settlement]').shadowRoot;

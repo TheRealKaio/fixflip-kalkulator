@@ -1,12 +1,13 @@
 'use strict';
 
 const assert=require('node:assert/strict');
-const path=require('node:path');
 const fs=require('node:fs');
 const {chromium,webkit,devices}=require('playwright');
 const source=fs.readFileSync('assets/one-tap-select.js','utf8');
+const density=fs.readFileSync('assets/desktop-density.css','utf8');
 const fixture=`<!doctype html><html lang="de"><head><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>body{margin:0;padding:16px;min-height:145vh} .box{transform:translateX(7px);overflow:hidden;width:min(32vw,420px)}
+<style>${density}
+body{margin:0;padding:16px;min-height:145vh} .box{transform:translateX(7px);overflow:hidden;width:min(32vw,420px)}
 select{width:100%;height:44px;font:18px sans-serif} #gap{height:65vh} dialog{width:min(70vw,440px)} #choice-parent{position:relative}</style>
 </head><body><label for="simple">Filter auf der Inhaltsseite</label>
 <div class="box"><select id="simple"><option value="first">Aktueller Stand</option>
@@ -28,7 +29,7 @@ async function geometry(field,popup){
 
 (async()=>{
  for(const type of process.env.TEST_WEBKIT==='1'?[chromium,webkit]:[chromium]){
-  const browser=await type.launch({headless:true});
+  const browser=await type.launch({headless:true,...(type===chromium&&process.env.IMMO_CHROMIUM?{executablePath:process.env.IMMO_CHROMIUM}:{})});
   try{
    for(const mobile of [false,true]){
     const page=await browser.newPage(mobile?{...devices['iPhone 13']}:{viewport:{width:1440,height:700}});
@@ -47,6 +48,7 @@ async function geometry(field,popup){
      root.innerHTML='<div style="transform:translateX(13px);width:80%;overflow:hidden"><label>Statistik<select id="shadow" style="width:100%;height:44px"><option>A</option><option>B</option></select></label></div>';
      window.NICDropdowns.bind(root);
     });
+    assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).zoom),mobile?'1':'0.75');
     const main=page.locator('#simple'),host=page.locator('nic-one-tap-options'),popup=host.getByRole('listbox');
     await activate(main);
     await geometry(main,popup);

@@ -46,10 +46,16 @@
   const rect=anchor.getBoundingClientRect(),top=window.visualViewport?.offsetTop||0;
   const bottom=visualBottom();
   if(!anchor.isConnected||select.matches(':disabled')||!rect.width||rect.bottom<=top||rect.top>=bottom){dismiss();return;}
-  overlay.style.left=rect.left+'px';
-  overlay.style.top=rect.bottom+gap+'px';
-  overlay.style.width=rect.width+'px';
-  overlay.style.setProperty('--available',Math.max(0,Math.min(320,bottom-rect.bottom-gap*2))+'px');
+  // The field's client rect is in viewport pixels, but the popup's
+  // fixed offsets still inherit page zoom (including inside dialogs).
+  // Measure its coordinate space rather than assuming a scale or origin.
+  Object.assign(overlay.style,{left:'0px',top:'0px',width:'100px'});
+  const origin=overlay.getBoundingClientRect();
+  const scale=origin.width/100||1;
+  overlay.style.left=(rect.left-origin.left)/scale+'px';
+  overlay.style.top=(rect.bottom+gap-origin.top)/scale+'px';
+  overlay.style.width=rect.width/scale+'px';
+  overlay.style.setProperty('--available',Math.max(0,Math.min(320*scale,bottom-rect.bottom-gap*2))/scale+'px');
  }
  function keepChoiceVisible(list,choice){
   if(!choice)return;
