@@ -14899,6 +14899,8 @@ ${form.elements.fromName.value}`;
       #abrechnung .billing-master-group{container-type:inline-size}
       #abrechnung .billing-master-group .billing-master-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
       #abrechnung .billing-master-grid > .full{grid-column:1/-1}
+      :host(:not([data-settlement-phone])) #billingLandlordDetails > .billing-master-grid > .field:has(> :is(#billingLandlordField3,#billingLandlordField4)){grid-column:auto}
+
       #abrechnung .billing-master-group .field input{text-align:start}
       #abrechnung .billing-master-group .field :is(.input-with-unit > input,input[type=number],.billing-master-date){text-align:end}
       #abrechnung .billing-master-group [hidden]{display:none!important}
