@@ -954,7 +954,7 @@ await benPayment.blur();
 assert.equal(await benPayment.inputValue(), '280,00');
 const paymentAlignment = await benPayment.evaluate(input => {
  const row = input.closest('tr');
- const message = row.nextElementSibling.querySelector('.mini');
+ const message = row.nextElementSibling;
  const center = element => {
   const box = element.getBoundingClientRect();
   return box.top + box.height / 2;
@@ -962,13 +962,11 @@ const paymentAlignment = await benPayment.evaluate(input => {
  return {
   offsets: [row.cells[0], row.cells[1], row.cells[3]].map(cell => Math.abs(center(cell) - center(input))),
   notice: message.textContent,
-  below: message.getBoundingClientRect().top >= input.getBoundingClientRect().bottom,
   yellow: getComputedStyle(row.querySelector('.settlement-highlight')).backgroundColor,
  };
 });
 assert.ok(paymentAlignment.offsets.every(offset => offset <= 1), JSON.stringify(paymentAlignment));
-assert.match(paymentAlignment.notice, /Abweichung vom Vorschlag/);
-assert.equal(paymentAlignment.below, true);
+assert.doesNotMatch(paymentAlignment.notice, /Abweichung vom Vorschlag/);
 assert.equal(paymentAlignment.yellow, 'rgb(246, 201, 68)');
 assert.equal(await page.locator('.wizard-step').nth(3).getAttribute('aria-selected'), 'true');
 await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
@@ -2587,6 +2585,10 @@ try{
  const addTenant=newUnitPage.getByRole('button',{name:'+ Weiteren Mieter zur Abrechnung hinzufügen',exact:true});
  const picker=newUnitPage.getByRole('dialog',{name:'Weiteren Mieter zur Abrechnung hinzufügen',exact:true});
  await addTenant.click();
+ assert.equal(await picker.getByText('Vorhandenen Mieter auswählen',{exact:true}).count(),0);
+ const ownerPayment=distribution.locator('.distribution-owner-payment input').first();
+ assert.equal(await ownerPayment.inputValue(),'0,00');
+ assert.equal(await ownerPayment.evaluate(input=>input.readOnly),true);
  await picker.getByLabel('Vorhandenen Mieter auswählen').selectOption('2');
  await picker.getByLabel('Mietverhältnis',{exact:true}).selectOption(draft.leases[0].id);
  await picker.getByRole('button',{name:'Weiter',exact:true}).click();
@@ -2602,7 +2604,7 @@ try{
  assert.match(await distribution.textContent(),/Erster Mieter/);
  assert.match(await distribution.textContent(),/Leerstand/);
  await addTenant.click();
- await picker.getByRole('button',{name:'Neues Mietverhältnis erfassen',exact:true}).click();
+ await picker.getByRole('button',{name:'+ Neues Mietverhältnis erfassen',exact:true}).click();
  await newUnitPage.locator('#settlementContactField2').fill('Zweiter Mieter');
  await newUnitPage.locator('#settlementContactField5').fill('Musterstraße 1');
  await newUnitPage.getByRole('button',{name:'Kontakt übernehmen',exact:true}).click();
