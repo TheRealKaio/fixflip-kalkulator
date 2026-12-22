@@ -37,10 +37,10 @@ const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
  try{
   await notices.route('http://localhost/**',route=>{
    const url=new URL(route.request().url());
-   if(url.pathname==='/user-access.js')return route.fulfill({contentType:'text/javascript',path:'assets/user-access.js'});
+   if(url.pathname==='/user-access.js')return route.fulfill({contentType:'text/javascript',path:'assets/user-access.js',contentType:'text/javascript; charset=utf-8'});
    if(url.pathname==='/theme.css')return route.fulfill({contentType:'text/css',path:'assets/immocheck-brand-theme.css'});
    if(url.pathname!=='/')return route.fulfill({status:404,body:''});
-   return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="de"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/theme.css"><button id="origin">Beleg importieren</button><script src="/user-access.js"></script></html>'});
+   return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/theme.css"><button id="origin">Beleg importieren</button><script src="/user-access.js"></script></html>'});
   });
   await notices.goto('http://localhost/');
   await notices.locator('#origin').focus();
@@ -2118,6 +2118,18 @@ try {
  await manualPage.locator('[data-panel="1"] [data-next]').click();
  assert.equal(await manualPage.locator('.wizard-panel.active').getAttribute('data-panel'), '1');
  assert.equal(await billingError.isVisible(), true);
+ assert.equal(await billingError.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(246, 201, 68)');
+ const closeBillingError=billingError.getByRole('button',{name:'Hinweis schließen'});
+ await closeBillingError.hover();
+ assert.deepEqual(await closeBillingError.evaluate(el=>{
+  const css=getComputedStyle(el);
+  return [css.backgroundColor,css.borderTopWidth,css.boxShadow];
+ }),['rgba(0, 0, 0, 0)','0px','none']);
+ await closeBillingError.click();
+ assert.equal(await billingError.isVisible(),false);
+ await manualPage.locator('[data-panel="1"] [data-next]').click();
+ assert.match(await billingError.textContent(), /Bitte zuerst die fehlenden Daten erfassen/);
+
 
  await manualPage.evaluate(()=>{
   const root=document.querySelector('[data-settlement]').shadowRoot;

@@ -221,6 +221,13 @@
   function confirmDeletedDocumentImport(count){
     return window.confirm(count+' gelöschte(s) Dokument(e) erkannt. Standard: überspringen (Abbrechen). Mit OK als neue Dokumente übernehmen.');
   }
+  function settlementWarningClose(onClose){
+    const button=document.createElement('button');
+    button.type='button';button.className='settlement-warning-close';
+    button.setAttribute('aria-label','Hinweis schließen');button.textContent='×';
+    button.addEventListener('click',onClose);
+    return button;
+  }
   function settlementNotice(message,options) {
     if(typeof window.NICNotice==='function')return window.NICNotice(message,{...options,signalColor:settlementPalette.yellow});
     window.alert(message);
@@ -1979,6 +1986,15 @@ Mit freundlichen Grüßen
      if(activeWizardStep!==1)setWizardStep(1);
      const status=root.getElementById('billingMasterStatus');
      status.classList.add('billing-master-error');
+     if(status.textContent&&!status.querySelector('.settlement-warning-close')){
+      const message=makeImportEl('span',status.textContent);
+      const close=settlementWarningClose(()=>{
+       status.replaceChildren();status.classList.remove('billing-master-error');
+       const heading=wizardPanels[1].querySelector('.step-heading h3');
+       heading.tabIndex=-1;heading.focus({preventScroll:true});
+      });
+      status.replaceChildren(message,close);
+     }
      renderMasterOverview(true);
      status.tabIndex=-1;
      status.focus({preventScroll:true});
@@ -15041,8 +15057,11 @@ ${form.elements.fromName.value}`;
        overflow-wrap:anywhere; padding-inline:16px;
       }
       #abrechnung #billingMasterStatus.billing-master-error {
-       padding:8px 12px;margin:0 auto 10px;border-inline-start:3px solid var(--nic-ink);
+       display:flex;align-items:center;gap:8px;padding:4px 12px;margin:0 auto 10px;border:0;
        background:var(--nic-settlement-signal);color:var(--nic-ink);
+      }
+      #billingMasterStatus.billing-master-error > .settlement-warning-close{
+       flex:0 0 44px;margin-inline-end:-8px;
       }
 
       #abrechnung :is(.billing-group > summary,.position-section-heading){font-family:var(--nic-body-font-family,var(--nic-font));font-size:var(--nic-body-font-size,16px);font-weight:700;line-height:1.5;color:var(--nic-ink)}
