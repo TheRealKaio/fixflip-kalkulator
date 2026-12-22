@@ -15845,7 +15845,7 @@ ${form.elements.fromName.value}`;
         :host([data-settlement-phone]) .tabs .settlement-phone-label{display:inline;white-space:nowrap}
         :host([data-settlement-phone]) .tabs:has(> .portfolio-tab:not([hidden])){grid-template-columns:repeat(5,minmax(0,1fr))}
       }
-      .shell > .tabs > .tab.active,.settlement-exit > .portfolio-tab.active{
+      .shell > .tabs > .tab.active{
         background:var(--nic-settlement-surface);color:var(--nic-green);
       }
       /* Selection is a fill; hover is a separate, mouse-only blue shadow.
@@ -15854,7 +15854,7 @@ ${form.elements.fromName.value}`;
         :is(.nic-example-card .nic-example-tile,.assistant-preview-tile,.immobilien-view-switch > button):enabled:hover{
           cursor:pointer;box-shadow:var(--nic-settlement-hover-shadow);
         }
-        :is(.shell > .tabs > .tab,.settlement-exit > .portfolio-tab,
+        :is(.shell > .tabs > .tab,
           .settlement-section-menu [data-section-option]):enabled:hover,
         .wizard-progress .wizard-steps .wizard-step:enabled:hover .wizard-step-title{
           cursor:pointer;box-shadow:var(--nic-settlement-menu-hover-shadow);
