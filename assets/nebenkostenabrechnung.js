@@ -6879,7 +6879,8 @@ ${form.elements.fromName.value}`;
        summary.append(cell);
       }
      }
-     balanceSummary.replaceChildren(summary,makeImportEl('small',incomplete?'Beträge können fehlen. Die Summen enthalten nur gültige, erfasste Beträge. „–“ bedeutet: kein Betrag erfasst.':'„–“ bedeutet: kein Betrag erfasst. Belegbeträge werden getrennt angezeigt.'));
+     balanceSummary.replaceChildren(summary);
+     if(incomplete)balanceSummary.append(makeImportEl('small','Beträge können fehlen. Die Summen enthalten nur gültige, erfasste Beträge.'));
     }
     // Per-position defaults for the currently stored object, using the existing catalogue.
     const keyPanel=root.querySelector('#schluessel article');
