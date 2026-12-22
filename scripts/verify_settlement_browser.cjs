@@ -2469,7 +2469,7 @@ try {
   const gap=await table.evaluate((element,id)=>{
    const add=element.querySelector('.add-row[data-position-section="'+id+'"]');
    let next=add.nextElementSibling;
-   while(next&&!next.getClientRects().length)next=next.nextElementSibling;
+   while(next&&(!next.getClientRects().length||next.classList.contains('position-section-gap')))next=next.nextElementSibling;
    return next.getBoundingClientRect().top-add.getBoundingClientRect().bottom;
   },await toggle.getAttribute('data-toggle-position-section'));
   assert.ok(gap>=15,'Minimum 16px separation after add-position box, measured '+gap);

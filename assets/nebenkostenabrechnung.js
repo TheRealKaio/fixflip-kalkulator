@@ -15004,7 +15004,7 @@ ${form.elements.fromName.value}`;
       #abrechnung [data-panel="1"] > .billing-group:not([open]) > summary{background:#fff}
       /* Cost section geometry: spacing belongs to empty rows, not painted borders.
          Only the visible outer surface owns its radius (cells on desktop, rows when stacked). */
-      #abrechnung [data-panel="2"] .position-table :is(.group-row,.subtotal-row,.position-section-gap,.add-row){background:transparent}
+      #abrechnung [data-panel="2"] .position-table :is(.group-row,.subtotal-row,.position-section-gap){background:transparent}
       #abrechnung [data-panel="2"] .position-table .position-section-gap td{height:var(--position-section-gap);padding:0;border:0;background:transparent}
       #abrechnung [data-panel="2"] .position-table .group-row td{padding:0;border:0;background:#fff;box-shadow:inset 0 0 0 1px var(--nic-border);border-radius:var(--position-section-radius);overflow:hidden}
       #abrechnung [data-panel="2"] .position-table .group-row:has([aria-expanded="true"]) td{background:var(--nic-settlement-surface);border-radius:var(--position-section-radius) var(--position-section-radius) 0 0;box-shadow:none}
@@ -15015,7 +15015,8 @@ ${form.elements.fromName.value}`;
       #abrechnung [data-panel="2"] .position-table:not(.position-table-stacked) .subtotal-row td:last-child{border-radius:0 0 var(--position-section-radius) 0}
       #abrechnung [data-panel="2"] .position-table:not(.position-table-stacked) .grand-total-row td:first-child{border-top-left-radius:var(--position-section-radius)}
       #abrechnung [data-panel="2"] .position-table:not(.position-table-stacked) .grand-total-row td:last-child{border-top-right-radius:var(--position-section-radius)}
-      #abrechnung [data-panel="2"] .position-table .add-row td{background:transparent;padding-block:10px 0}
+      #abrechnung [data-panel="2"] .position-table .add-row,#abrechnung [data-panel="2"] .position-table .add-row td{background:#fff}
+      #abrechnung [data-panel="2"] .position-table .add-row td{padding-block:10px 0}
       #abrechnung [data-panel="2"] .position-table .review-input,
       #abrechnung [data-panel="1"] .billing-group :is(input:not([type=checkbox],[type=radio]),select,textarea){background-color:#fff}
       #abrechnung #unitReviewTable:not(.position-table-stacked) .review-position-row td.position-action-cell{vertical-align:top}
