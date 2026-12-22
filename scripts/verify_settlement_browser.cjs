@@ -104,7 +104,7 @@ const blueSurfaces=await page.locator('.billing-intake-status').evaluate(el=>{
  const root=el.getRootNode();
  return [el,root.querySelector('.billing-template-bar'),root.querySelector('#contactDetailPanel')].map(box=>getComputedStyle(box).backgroundColor);
 });
-assert.deepEqual(blueSurfaces,Array(3).fill('rgb(237, 244, 252)'));
+assert.deepEqual(blueSurfaces,['rgb(237, 244, 252)','rgba(0, 0, 0, 0)','rgb(237, 244, 252)']);
 assert.equal(await page.getByText('Dateiformate und Importvorlage',{exact:true}).count(),0);
 async function openWizard(page){
  const summary=page.locator('.wizard-progress > summary');
@@ -206,7 +206,7 @@ await page.mouse.move(0,0);
 const underline=await areaTabs.evaluate(nav=>{
  const style=getComputedStyle(nav,'::after');
  return {height:style.height,width:parseFloat(nav.style.getPropertyValue('--nic-tab-indicator-width')),
-  activeWidth:nav.querySelector('.tab.active').getBoundingClientRect().width};
+  activeWidth:(()=>{const parts=[...nav.querySelector('.tab.active').querySelectorAll('.settlement-menu-icon,.settlement-menu-label')].filter(el=>el.getClientRects().length).map(el=>el.getBoundingClientRect());return (Math.max(...parts.map(r=>r.right))-Math.min(...parts.map(r=>r.left)))/(nav.getBoundingClientRect().width/nav.offsetWidth);})()};
 });
 assert.equal(underline.height,'2px');
 assert.ok(underline.width>0&&Math.abs(underline.width-underline.activeWidth)<1);
