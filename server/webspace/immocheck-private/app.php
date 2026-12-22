@@ -1061,7 +1061,7 @@ function nic_contact_migration_directory(stdClass $draft,array $knownPositions,a
     foreach(nic_contact_migration_list($draft->contacts??[],$where.'.contacts') as $position=>$entry){
         if($entry===null)continue;
         $fields=is_array($entry)?$entry:($entry->fields??null);
-        if(!is_array($fields)||!in_array($fields[0]??null,['Mieter/in','Vermieter/in','Verwalter/in'],true))
+        if(!is_array($fields)||!in_array($fields[0]??null,['Mieter/in','Vermieter/in','Verwalter/in','Mitbewohner','Untermieter'],true))
             throw new InvalidArgumentException($where.': Ungültiger Kontaktdatensatz.');
         $known=$knownPositions[$position]??null;
         $id=is_object($entry)?($entry->id??null):null;
@@ -1119,6 +1119,34 @@ function nic_contact_migration_master(array $objects,array $units,array $leases,
             throw new InvalidArgumentException($where.': Ungültiges oder doppeltes Mietverhältnis.');
         $ids[$lease->id]=true;
         $lease->tenantId=nic_contact_migration_resolve($contacts,$lease->tenantId??null,'Mieter/in',$where.'.leases',true);
+        $residentIds=[];
+        $residentIntervals=[];
+        $date=static function(mixed $value): bool {
+            return is_string($value)&&preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D',$value,$parts)
+                &&checkdate((int)$parts[2],(int)$parts[3],(int)$parts[1]);
+        };
+        foreach(nic_contact_migration_list($lease->residents??[],$where.'.leases.residents') as $resident){
+            if(!$resident instanceof stdClass||!is_string($resident->id??null)||$resident->id===''||
+                isset($residentIds[$resident->id])||!in_array($resident->role??null,['Mitbewohner','Untermieter'],true))
+                throw new InvalidArgumentException('Ungültige Bewohnerzuordnung.');
+            $residentIds[$resident->id]=true;
+            $resident->contactId=nic_contact_migration_resolve($contacts,$resident->contactId??null,null,$where.'.leases.residents',true);
+            $start=$resident->start??null;
+            $end=$resident->end??null;
+            $leaseStart=$lease->start??null;
+            $leaseEnd=$lease->end??'';
+            if($resident->contactId===$lease->tenantId||!$date($leaseStart)||($leaseEnd!==''&&!$date($leaseEnd))||
+                ($start!==''&&(!$date($start)||$start<$leaseStart))||
+                ($end!==''&&(!$date($end)||$end<($start?:$leaseStart)))||
+                ($leaseEnd!==''&&($start>$leaseEnd||$end>$leaseEnd)))
+                throw new InvalidArgumentException('Bewohner oder Ein- und Auszugsdatum prüfen.');
+            $start=$start?:$leaseStart;
+            $end=$end?:($leaseEnd?:'9999-12-31');
+            foreach($residentIntervals[$resident->contactId]??[] as [$from,$to]){
+                if($start<=$to&&$from<=$end)throw new InvalidArgumentException('Bewohnerzuordnungen überschneiden sich.');
+            }
+            $residentIntervals[$resident->contactId][]=[$start,$end];
+        }
         $tenancies[nic_contact_migration_tenancy($lease->id,$lease->unitId,$lease->tenantId)]=true;
     }
 }
@@ -1239,8 +1267,18 @@ function nic_validate_versioned_contact_draft(string $raw): stdClass {
     $externalReferences=[];
     foreach($directory as $id=>$person){
         if(!nic_valid_contact_id($id)||!is_array($person)||
-            !in_array($person[0]??null,['Mieter/in','Vermieter/in','Verwalter/in'],true))
+            !in_array($person[0]??null,['Mieter/in','Vermieter/in','Verwalter/in','Mitbewohner','Untermieter'],true))
             throw new InvalidArgumentException('Ungültiger Kontaktdatensatz.');
+        $partner=$person[16]??null;
+        if($partner!==null){
+            if(!($partner instanceof stdClass)||count((array)$partner)!==2)
+                throw new InvalidArgumentException('Ungültiger weiterer Vertragspartner.');
+            foreach(['firstName','lastName'] as $name){
+                $value=$partner->{$name}??null;
+                if(!is_string($value)||trim($value)===''||mb_strlen($value,'UTF-8')>200)
+                    throw new InvalidArgumentException('Vor- und Nachnamen des weiteren Vertragspartners prüfen.');
+            }
+        }
         // Positional contact field 15 is optional import evidence, never an identity or authorization key.
         $reference=$person[15]??null;
         if($reference!==null){
@@ -1288,6 +1326,9 @@ function nic_contact_archive_references(array $archive,array $deleted,array $lan
             if($fields($object->fields??null)||$references($unit->tenant??null))return true;
             foreach(nic_contact_migration_list($leases??[],'Archiv.master.leases') as $lease){
                 if($references($lease->tenantId??null))return true;
+                foreach($lease->residents??[] as $resident){
+                    if($references($resident->contactId??null))return true;
+                }
             }
         }
         if(!empty($record->history)&&nic_contact_archive_references(

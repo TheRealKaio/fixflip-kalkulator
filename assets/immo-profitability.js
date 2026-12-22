@@ -7,8 +7,8 @@
 })(globalThis, () => {
  'use strict';
  const DAY=86400000;
- const rentKeys=['coldRent','operatingAdvance','heatingAdvance'];
- const rentInputs=['coldRent','operatingCosts','heatingCosts'];
+ const rentKeys=['coldRent','operatingAdvance','heatingAdvance','operatingFlatRate'];
+ const rentInputs=['coldRent','operatingCosts','heatingCosts','operatingCosts'];
  const costKeys=['allocatable','nonAllocatable','reserves'];
  const costComponents=['allocatable','nonAllocatableBase','reserves'];
  const costBlocks={umlagefaehig:'allocatable',nicht_umlagefaehig:'nonAllocatableBase'};
@@ -48,7 +48,7 @@
   .map(period=>({...period,start:day(period.validFrom)})).sort((a,b)=>a.start-b.start);
  const invalidTerms=(periods,start,end)=>periods.some((term,i)=>
   !finite(term.start)||term.start<start||term.start>end||i>0&&term.start===periods[i-1].start);
- function currentRentForObject(units,leases,objectId,asOf){
+ function currentRentForObject(units,leases,objectId,asOf,objectWg=false){
   const today=day(asOf);
   const known=[];let total=0;
   if(finite(today))for(const unit of units.filter(unit=>byId(unit.objectId,objectId))){
@@ -61,12 +61,15 @@
    }
    if(!ambiguous&&!active.length)continue; // Vacant units have no current contract rate.
    total++;
-   if(ambiguous||active.length!==1)continue;
-   const {lease,start,end}=active[0],periods=termsFor(lease),area=areaOf(unit.area);
-   if(area===null||invalidTerms(periods,start,end))continue;
-   const terms=periods.filter(term=>term.start<=today).at(-1);
-   const rent=asCents(enDecimal(terms?.coldRent));
-   if(nonnegative(rent))known.push({rent,area});
+   if(ambiguous||active.length>1&&!(objectWg||unit.wg===true))continue;
+   const area=areaOf(unit.area);
+   const rents=active.map(({lease,start,end})=>{
+    const periods=termsFor(lease);
+    if(invalidTerms(periods,start,end))return null;
+    const terms=periods.filter(term=>term.start<=today).at(-1);
+    return asCents(enDecimal(terms?.coldRent));
+   });
+   if(area!==null&&rents.every(nonnegative))known.push({rent:sum(rents),area});
   }
   return {currentRentPerSqm:known.length?round(sum(known.map(row=>row.rent))/sum(known.map(row=>row.area))):null,
    coverage:{currentRentPerSqm:{known:known.length,total}}};
@@ -74,7 +77,7 @@
  function localDate(now=new Date()){
   return [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
  }
- function rentFor(leases,from,to){
+ function rentFor(leases,from,to,wg=false){
   const values=Object.fromEntries(rentKeys.map(key=>[key,0]));
   const relevant=[]; let invalid=false, occupied=0, overlap=false, invalidHeatingAdvance=false, knownHeatingAdvance=null;
   for(const lease of leases){
@@ -83,28 +86,29 @@
    if(start>to||end<from)continue;
    const periods=termsFor(lease);
    if(invalidTerms(periods,start,lease.end?end:Infinity))invalid=true;
-   relevant.push({start,end,periods,index:-1});
+   relevant.push({start,end,periods,flat:lease.costMode==='flat',index:-1});
   }
   for(let current=from;current<=to;current++){
    const active=relevant.filter(lease=>lease.start<=current&&lease.end>=current);
    if(!active.length)continue;
    occupied++;
-   if(active.length>1){overlap=true;continue;}
-   const lease=active[0];
-   while(lease.index+1<lease.periods.length&&lease.periods[lease.index+1].start<=current)lease.index++;
-   const term=lease.periods[lease.index];
-   const date=new Date(current*DAY);
-   const days=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate();
-   rentKeys.forEach((key,i)=>{
-    const raw=term?.[rentInputs[i]];
-    const amount=asCents(enDecimal(raw));
-    if(key==='heatingAdvance'){
-     if(nonnegative(amount))knownHeatingAdvance=(knownHeatingAdvance??0)+amount/days;
-     else if(String(raw??'').trim())invalidHeatingAdvance=true;
-    }
-    if(!nonnegative(amount))values[key]=null;
-    else if(values[key]!==null)values[key]+=amount/days;
-   });
+   if(active.length>1&&!wg){overlap=true;continue;}
+   for(const lease of active){
+    while(lease.index+1<lease.periods.length&&lease.periods[lease.index+1].start<=current)lease.index++;
+    const term=lease.periods[lease.index];
+    const date=new Date(current*DAY);
+    const days=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate();
+    rentKeys.forEach((key,i)=>{
+     const raw=key==='operatingFlatRate'&&!lease.flat||lease.flat&&['operatingAdvance','heatingAdvance'].includes(key)?0:term?.[rentInputs[i]];
+     const amount=asCents(enDecimal(raw));
+     if(key==='heatingAdvance'){
+      if(nonnegative(amount))knownHeatingAdvance=(knownHeatingAdvance??0)+amount/days;
+      else if(String(raw??'').trim())invalidHeatingAdvance=true;
+     }
+     if(!nonnegative(amount))values[key]=null;
+     else if(values[key]!==null)values[key]+=amount/days;
+    });
+   }
   }
   for(const key of rentKeys) values[key]=invalid||overlap||values[key]===null?null:round(values[key]);
   const occupancy=invalid||overlap?'Mietverhältnisse prüfen':occupied===0?'Leerstand':occupied===to-from+1?'Ganzjährig vermietet':'Zeitweise vermietet';
@@ -474,7 +478,7 @@
     started++;
     const entity=entities.get(String(unit.objectId));
     const cost=costsFor(unit,entity,records,hasDraft?draft:null,from,to,false,false);
-    const rent=rentFor(leasesByUnit.get(String(unit.id))||[],from,to);
+    const rent=rentFor(leasesByUnit.get(String(unit.id))||[],from,to,entity.wg===true||unit.wg===true);
     const completeRent=areaOf(entity.fields?.propertyArea)!==null&&areaOf(unit.area)!==null&&
      finite(rent.coldRent)&&finite(rent.operatingAdvance)&&(finite(rent.heatingAdvance)||rent.missingHeatingAdvanceOnly);
     if(completeRent&&cost.costs!==null&&!cost.partialCosts&&!cost.missingHeatingExpense&&cost.periods.length===1&&
@@ -550,7 +554,7 @@
   return declared!==null||Number.isSafeInteger(count)&&count>0?values:null;
  }
  function results(row){
-  const components=rentKeys.map(key=>row[key]);
+  const components=rentKeys.filter(key=>key!=='operatingFlatRate'||row[key]!==null&&row[key]!==undefined&&row[key]!==0).map(key=>row[key]);
   const knownIncome=components.filter(finite);
   const income=sum(knownIncome);
   const partialIncome=income!==null&&knownIncome.length!==components.length&&!row.missingHeatingAdvanceOnly;
@@ -734,7 +738,7 @@
     const months=periodMonths(periods)||null;
     const leaseRows=leases.filter(lease=>byId(lease.unitId,unit.id));
     const rentPeriods=periods.length?periods:[{from:day(currentYear+'-01-01'),to:day(currentYear+'-12-31')}];
-    const rents=rentPeriods.map(period=>rentFor(leaseRows,period.from,period.to));
+    const rents=rentPeriods.map(period=>rentFor(leaseRows,period.from,period.to,entity.wg===true||unit.wg===true));
     const occupancies=new Set(rents.map(rent=>rent.occupancy));
     const occupancy=occupancies.size===1?[...occupancies][0]:occupancies.has('Mietverhältnisse prüfen')?'Mietverhältnisse prüfen':occupancies.size?'Zeitweise vermietet':'Offen';
     const localRecord=profile(unit),local=financeFor(localRecord);
@@ -828,7 +832,7 @@
   const totals=rollup(objectRows);
   // Only for the summary tile; never change statement totals or unit results.
   return {totals,objects:objectRows,units:unitRows,availableBalance:availableBalance(totals),...(current?{currentYear}:{}),
-   currentRent:objectId?currentRentForObject(units,leases,objectId,asOf):null};
+   currentRent:objectId?currentRentForObject(units,leases,objectId,asOf,objects.find(object=>byId(object.id,objectId))?.wg===true):null};
  }
  // The headline and wealth card must use the exact same filtered balance, including partial amounts.
  function portfolioWealth(report,useAvailable){

@@ -9,7 +9,7 @@ const draftKey='nic-settlement-draft-v1';
 const backupKey=draftKey+'-backup-v1';
 const archiveKey='nic-settlement-archive-v1';
 const contactVersion=1;
-const roles=['Mieter/in','Vermieter/in','Verwalter/in'];
+const roles=['Mieter/in','Vermieter/in','Verwalter/in','Mitbewohner','Untermieter'];
 const roleFields=[
  ['tenantContact',roles[0]],['billingUnitTenant',roles[0]],
  ['objectLandlord',roles[1]],['billingLandlord',roles[1]],['billingObjectLandlord',roles[1]],
@@ -109,6 +109,11 @@ function convertMaster({objects,units,leases},contacts,location,tenancies){
   if(leaseIds.has(lease.id))fail(entry,'Doppelte Mietverhältnis-ID.');
   leaseIds.add(lease.id);
   lease.tenantId=resolveContact(contacts,lease.tenantId,roles[0],entry+'.tenantId',{required:true});
+  for(const resident of optionalList(lease.residents,entry+'.residents')){
+   if(!isObject(resident)||!['Mitbewohner','Untermieter'].includes(resident.role))fail(entry+'.residents','Ungültige Bewohnerzuordnung.');
+   resident.contactId=resolveContact(contacts,resident.contactId,null,entry+'.residents.contactId',{required:true});
+   if(resident.contactId===lease.tenantId)fail(entry+'.residents','Hauptmieter kann nicht als Bewohner zugeordnet werden.');
+  }
   tenancies?.add(tenancyLink(lease.id,lease.unitId,lease.tenantId));
  }
 }

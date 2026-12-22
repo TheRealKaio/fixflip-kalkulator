@@ -111,6 +111,35 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   assert.equal(draft().contacts[newId][1],'Clara');
   await page.locator('.tabs > [data-page="kontakte"]').click();
   await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
+  const addPartner=page.getByRole('button',{name:'＋ Weiterer Vertragspartner (optional)',exact:true});
+  await addPartner.click();
+  await page.locator('#contractPartnerFirst').fill('Lisien');
+  await page.locator('#contractPartnerLast').fill('Schmitz');
+  const saveChanges=page.getByRole('button',{name:'Änderungen speichern',exact:true});
+  await saveChanges.click();
+  const jointContact=page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand & Lisien Schmitz/});
+  await jointContact.waitFor();
+  await page.waitForLoadState('networkidle');
+  assert.deepEqual(draft().contacts[oldId][16],{firstName:'Lisien',lastName:'Schmitz'});
+  assert.equal(draft().leases[0].tenantId,oldId);
+  assert.equal(Object.keys(draft().contacts).length,2);
+  await page.reload();
+  await page.locator('.tabs > [data-page="kontakte"]').click();
+  await jointContact.click();
+  for(const width of [390,768,1440]){
+   await page.setViewportSize({width,height:1000});
+   for(const selector of ['#contractPartnerFirst','#contractPartnerLast']){
+    const field=await page.locator(selector).boundingBox();
+    assert(field&&field.x>=0&&field.x+field.width<=width,'Contract partner field fits the viewport');
+   }
+  }
+  assert.equal(await page.locator('#contractPartnerLast').inputValue(),'Schmitz');
+  await page.getByRole('button',{name:'Weiteren Vertragspartner entfernen',exact:true}).click();
+  await saveChanges.click();
+  await jointContact.waitFor({state:'detached'});
+  await page.waitForLoadState('networkidle');
+  assert.equal(draft().contacts[oldId][16],null);
+  await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
   await page.locator('#contactEntryBody details').filter({has:page.getByText('Dokumente',{exact:true})}).locator('summary').click();
   const attached=page.locator('#contactDocumentList').getByRole('button',{name:/^fixture\.txt ·/});
   await attached.waitFor();
@@ -286,6 +315,68 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.getByRole('button',{name:/^Auswahl übernehmen/}).waitFor();
   assert.equal(draft().contacts[mia][2],'Nord','No unreviewed overwrite');
   assert.equal(draft().contacts[mia][0],'Vermieter/in','Existing role stays unchanged');
+  await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
+  await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
+  await page.locator('#contactLeasePanel summary').click();
+  await page.getByRole('button',{name:'＋ Bewohner zuordnen'}).click();
+  let dialog=page.locator('dialog[open]');
+  await dialog.getByLabel('Kontakt',{exact:true}).selectOption(mia);
+  await dialog.getByLabel('Rolle im Mietverhältnis').selectOption('Untermieter');
+  await dialog.getByLabel('Einzugsdatum (optional)').fill('2025-02-01');
+  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
+  await dialog.waitFor({state:'detached'});
+  const resident=draft().leases[0].residents[0];
+  assert.equal(resident.contactId,mia);
+  assert.equal(resident.role,'Untermieter');
+  assert.equal(draft().leases.length,1);
+  assert.equal(draft().contacts[mia][0],'Vermieter/in');
+  await page.locator('#contactOverview').getByRole('button',{name:/Mia Nord.*Untermieter/}).click();
+  await page.getByLabel('Postanschrift',{exact:true}).evaluate(field=>{field.closest('details').open=true;});
+  await page.getByLabel('Postanschrift',{exact:true}).selectOption(resident.id);
+  await page.getByRole('button',{name:'Änderungen speichern',exact:true}).click();
+  await page.waitForLoadState('networkidle');
+  assert.equal(draft().contacts[mia][17],resident.id);
+  await page.locator('.tabs > [data-page="objekte"]').evaluate(el=>el.click());
+  await page.locator('#objectOverview .immobilien-object-edit').click();
+  const wg=page.getByRole('button',{name:'WG-Objekt für das Objekt',exact:true});
+  await wg.click();
+  dialog=page.locator('dialog[open]');
+  for(const width of [390,768,1440]){
+   await page.setViewportSize({width,height:1000});
+   const box=await dialog.boundingBox();
+   assert(box&&box.x>=0&&box.x+box.width<=width,'WG dialog fits the viewport');
+  }
+  await dialog.getByRole('checkbox',{name:'Als WG-Objekt führen'}).check();
+  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
+  await dialog.waitFor({state:'detached'});
+  assert.equal(draft().objects[0].wg,true);
+  assert.equal(await wg.getAttribute('aria-pressed'),'true');
+  await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
+  await page.locator('#contactOverview').getByRole('button',{name:/Clara Neu/}).click();
+  await page.locator('#contactLeasePanel summary').click();
+  await page.getByRole('button',{name:/Weiteres Mietverhältnis hinzufügen/}).click();
+  dialog=page.locator('dialog[open]');
+  await dialog.getByLabel('Objekt und Einheit').selectOption(draft().units[0].id);
+  await dialog.getByLabel('Mietbeginn',{exact:true}).fill('2025-02-01');
+  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
+  await dialog.waitFor({state:'detached'});
+  assert.equal(draft().leases.length,2);
+  assert.notEqual(draft().leases[0].id,draft().leases[1].id);
+  assert.equal(draft().leases[1].tenantId,restoredId);
+  await page.locator('.tabs > [data-page="objekte"]').evaluate(el=>el.click());
+  await page.locator('#objectOverview .immobilien-object-edit').click();
+  await wg.click();
+  dialog=page.locator('dialog[open]');
+  await dialog.getByRole('checkbox',{name:'Als WG-Objekt führen'}).uncheck();
+  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
+  await dialog.getByText('Zeitliche Überschneidung in derselben Einheit.').waitFor();
+  assert.equal(draft().objects[0].wg,true);
+  await dialog.getByRole('button',{name:'Abbrechen',exact:true}).click();
+
+  await page.reload();
+  await page.locator('.tabs > [data-page="kontakte"]').click();
+  await page.locator('#contactOverview').getByRole('button',{name:/Mia Nord.*Untermieter/}).click();
+  assert.equal(await page.getByLabel('Postanschrift',{exact:true}).inputValue(),resident.id);
   assert.deepEqual(errors,[]);
   console.log('Browser: Kontaktmigration, UUID, Löschung sowie übersprungener und bestätigter Wiederimport geprüft.');
  }finally{await browser.close();}
