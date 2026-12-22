@@ -13,11 +13,11 @@
    border:1px solid var(--nic-border,#dce6e1);border-radius:10px;background:var(--nic-input-bg,#fff);
    color:var(--nic-ink,#172033);box-shadow:0 6px 20px #17203326;font-family:inherit}
   button{font:inherit;color:inherit;display:block;text-align:start;box-sizing:border-box;width:100%;border:0;
-   border-radius:6px;background:transparent;min-height:44px;padding:8px 10px;white-space:normal;hyphens:none;overflow-wrap:anywhere;cursor:pointer}
+   border-radius:6px;background:transparent;min-height:44px;padding:8px 10px;white-space:nowrap;hyphens:none;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
   button[aria-selected="true"]{font-weight:650;background:var(--nic-settlement-surface,#edf4fc)}
   button:focus-visible{outline:2px solid var(--nic-accent,#075c55);outline-offset:-2px}
   button:disabled{opacity:.55;cursor:default}
-  .group{font-size:.875em;font-weight:650;padding:7px 10px 0}
+  .group{font-size:.875em;font-weight:650;padding:7px 10px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  `;
  function target(event){
   const node=event.composedPath().find(part=>part instanceof HTMLSelectElement);
@@ -90,10 +90,10 @@
    if(option.hidden||option.parentElement.matches('optgroup[hidden]'))continue;
    if(option.parentElement.tagName==='OPTGROUP'&&option.parentElement!==group){
     group=option.parentElement;
-    const caption=document.createElement('div');caption.className='group';caption.textContent=group.label;list.append(caption);
+    const caption=document.createElement('div');caption.className='group';caption.textContent=group.label;caption.title=group.label;list.append(caption);
    }
    const choice=document.createElement('button');choice.type='button';choice.setAttribute('role','option');
-   choice.setAttribute('aria-selected',String(option.selected));choice.textContent=option.label;
+   choice.setAttribute('aria-selected',String(option.selected));choice.textContent=option.label;choice.title=option.label;
    choice.disabled=option.disabled||Boolean(option.closest('optgroup')?.disabled);
    choice.addEventListener('click',()=>{
     if(option.closest('select')!==select||option.disabled||option.closest('optgroup')?.disabled||select.matches(':disabled')){dismiss();return;}
@@ -137,8 +137,19 @@
   if(roots.has(root))return;
   roots.add(root);
   const inlineStyle=document.createElement('style');
-  inlineStyle.textContent='[data-nic-dropdown-inline]{position:absolute;inset-block-start:calc(100% + var(--nic-dropdown-gap,4px));inset-inline:0;width:100%;min-width:0;max-width:none;box-sizing:border-box;overflow-x:hidden} [data-nic-dropdown-inline] [role=option]{white-space:normal;overflow-wrap:anywhere;hyphens:none}';
+  inlineStyle.textContent='[data-nic-dropdown-inline]{position:absolute;inset-block-start:calc(100% + var(--nic-dropdown-gap,4px));inset-inline:0;width:100%;min-width:0;max-width:none;box-sizing:border-box;overflow-x:hidden} [data-nic-dropdown-inline] [role=option], [data-nic-dropdown-anchor], select:not([multiple]):not([size]), select[size="1"]{white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;hyphens:none;min-width:0}';
   (root===document?document.head:root).append(inlineStyle);
+  // Keep the full selected label available without changing form values.
+  const syncTitle=select=>{
+   if(select instanceof HTMLSelectElement&&!select.multiple&&select.size<=1&&!select.matches('[data-native-select],[data-native-dropdown]')){
+    const label=select.selectedOptions[0]?.label||'';
+    if(!select.hasAttribute('title')||select.dataset.nicDropdownTitle==='true'){
+     select.title=label;select.dataset.nicDropdownTitle='true';
+    }
+   }
+  };
+  root.addEventListener('pointerover',event=>{const select=target(event);if(select)syncTitle(select);},true);
+  root.addEventListener('change',event=>syncTitle(event.target),true);
   root.addEventListener('touchstart',event=>{
    const select=target(event);
    if(select&&once(event)&&event.touches.length===1){const p=event.touches[0];touch={select,x:p.clientX,y:p.clientY};}
@@ -192,7 +203,7 @@
   if(!appleTouch||!select||!anchor||enhanced.has(select))return;
   const sync=()=>{
    const selected=select.selectedOptions[0],label=selected?.label||'';
-   anchor.textContent=label;
+   anchor.textContent=label;anchor.title=label;anchor.setAttribute('data-nic-dropdown-anchor','');
    anchor.disabled=select.disabled;
    anchor.toggleAttribute('data-placeholder',selected?.hidden===true);
    const caption=anchor.dataset.nicFieldCaption;

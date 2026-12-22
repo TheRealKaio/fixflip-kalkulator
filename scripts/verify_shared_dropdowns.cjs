@@ -54,8 +54,17 @@ async function geometry(field,popup){
     await geometry(main,popup);
     assert.equal(await popup.getByRole('option',{name:'Ausgeblendet'}).count(),0);
     assert.equal(await popup.getByRole('option',{name:'Gesperrtes Jahr'}).isDisabled(),true);
-    await activate(popup.getByRole('option',{name:/2025:/}));
+    const longChoice=popup.getByRole('option',{name:/2025:/});
+    const layout=await longChoice.evaluate(el=>({whiteSpace:getComputedStyle(el).whiteSpace,overflow:getComputedStyle(el).textOverflow,title:el.title,label:el.textContent,height:el.offsetHeight,clipped:el.scrollWidth>el.clientWidth}));
+    assert.equal(layout.whiteSpace,'nowrap');
+    assert.equal(layout.overflow,'ellipsis');
+    assert.equal(layout.title,layout.label);
+    assert.equal(layout.clipped,true);
+    assert.equal(layout.height,await popup.getByRole('option',{name:'Aktueller Stand'}).evaluate(el=>el.offsetHeight));
+    await activate(longChoice);
     assert.equal(await main.inputValue(),'2025');
+    assert.equal(await main.evaluate(el=>getComputedStyle(el).textOverflow),'ellipsis');
+    assert.equal(await main.getAttribute('title'),layout.label);
     assert.deepEqual(await page.evaluate(()=>window.events),['input','change']);
     assert.equal(await host.count(),0);
     const second=page.locator('#second');
