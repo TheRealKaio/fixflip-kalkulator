@@ -6374,7 +6374,7 @@ ${form.elements.fromName.value}`;
     }
     function editContactLease(index,existing,fromBilling=false){
      const owner=contacts[index];if(!owner||owner[0]!=='Mieter/in')return;
-     const dialog=document.createElement('dialog');dialog.className='card import-assignment-dialog';
+     const dialog=document.createElement('dialog');dialog.className='card import-assignment-dialog lease-editor-dialog';
      const title=document.createElement('h3');title.textContent=existing?'Mietverhältnis bearbeiten':'Mietverhältnis hinzufügen';dialog.append(title);
      const form=document.createElement('form');form.className='form-grid';dialog.append(form);
      const field=(caption,type,value='')=>{const label=document.createElement('label');label.className='field full';const span=document.createElement('span');span.textContent=caption;const input=document.createElement(type==='select'?'select':'input');if(type!=='select')input.type=type;input.value=value;label.append(span,input);form.append(label);return input;};
@@ -15139,6 +15139,28 @@ ${form.elements.fromName.value}`;
        .settlement-mail-dialog .btn{width:100%;justify-content:center}
       }
       .import-assignment-dialog::backdrop{background:rgba(15,23,42,.35)}
+      /* Same lease editor dimensions for contact and property/unit entry points.
+         Prefer fitting the content; retain scrolling only when the viewport is too small. */
+      .lease-editor-dialog.import-assignment-dialog{
+       box-sizing:border-box;width:min(960px,calc(100% - 32px));max-width:calc(100% - 32px);
+       max-height:calc(100dvh - 24px);padding:20px;overflow:auto;
+      }
+      .lease-editor-dialog > h3{margin:0 0 12px}
+      .lease-editor-dialog > form{margin:0;min-width:0;gap:12px}
+      .lease-editor-dialog > form > [role=status]:empty{display:none}
+      @media(min-width:701px){
+       .lease-editor-dialog.import-assignment-dialog{min-height:min(560px,calc(100dvh - 24px))}
+       .lease-editor-dialog > form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start}
+       .lease-editor-dialog > form > label.field:not(:first-child){grid-column:auto}
+       .lease-editor-dialog > form > label.field:first-child{grid-column:1/-1}
+       .lease-editor-dialog > form > .full:not(label){grid-column:1/-1;min-width:0}
+       .lease-editor-dialog > form > div.full > fieldset.form-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px;min-width:0}
+       .lease-editor-dialog > form > div.full > fieldset.form-grid > .field{grid-column:auto;min-width:0}
+       .lease-editor-dialog > form > div.full > fieldset.form-grid > .contact-edit{grid-column:1/-1}
+      }
+      @media(max-width:700px){
+       .lease-editor-dialog.import-assignment-dialog{width:calc(100% - 24px);max-width:calc(100% - 24px);padding:14px}
+      }
       .meter-editor.import-assignment-dialog{width:min(560px,calc(100% - 24px));max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;padding:0;border-radius:12px;box-shadow:0 12px 36px #17203330}
       .meter-editor,.meter-editor *{box-sizing:border-box}
       .meter-editor-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px;border-bottom:1px solid var(--nic-border)}
