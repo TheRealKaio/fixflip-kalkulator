@@ -12161,7 +12161,13 @@ ${form.elements.fromName.value}`;
        setDistributionBalance(balance,amount,lease?(difference===0?'':difference>0?'Nachzahlung':'Guthaben'):'Eigentümeranteil');
       };
       if (lease) renderPaymentEditor(payment, lease, start, end, updateBalance,attachmentStatus);
-      else payment.textContent = germanMoney(0);
+      else {
+       const editor=document.createElement('div');editor.className='distribution-payment-editor field distribution-owner-payment';
+       const amountField=document.createElement('span');amountField.className='distribution-amount-field';
+       const amount=document.createElement('input');amount.type='text';amount.readOnly=true;amount.tabIndex=-1;
+       amount.setAttribute('aria-label','Geleistete Vorauszahlung des Eigentümers in Euro');
+       amount.value='0,00';amountField.append(amount);editor.append(amountField);payment.append(editor);
+      }
       updateBalance();
      }
 
@@ -15457,6 +15463,13 @@ ${form.elements.fromName.value}`;
       .distribution-payment-editor{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
       .distribution-payment-editor.field input{flex:0 0 auto;width:calc(var(--payment-width,10ch) + 24px);max-width:100%;text-align:right;font-variant-numeric:tabular-nums}
       .distribution-amount-field{display:contents}
+      #timeDistribution .distribution-owner-payment input{background:transparent!important;box-shadow:none!important;cursor:default;outline:none!important;--payment-width:10ch}
+      #timeDistribution .distribution-owner-payment .distribution-amount-field{position:relative}
+      @media not all and (max-width:700px) and (orientation:portrait){
+       #timeDistribution .distribution-owner-payment input{padding-inline-end:30px}
+       #timeDistribution .distribution-owner-payment .distribution-amount-field{display:block;max-width:100%}
+       #timeDistribution .distribution-owner-payment .distribution-amount-field::after{content:'€';position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%);color:var(--nic-muted);pointer-events:none}
+      }
       @media (max-width:700px) and (orientation:portrait){
         #timeDistribution .distribution-amount-field{display:block;position:relative;min-width:0}
         #timeDistribution .distribution-amount-field::after{content:'€';position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%);color:var(--nic-muted);pointer-events:none}
