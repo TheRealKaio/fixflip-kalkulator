@@ -75,14 +75,14 @@ assert.ok(Math.abs(vm.runInContext('gtzWeight(dateDay("2024-01-01"), dateDay("20
   section('    function allocateTimelineAmount(', '    function settlementPaymentKey('),
   section('    function residentError(', '    function modelError('),
  ].join('\n'),wgContext);
- assert.equal(vm.runInContext('billingTimeline().length',wgContext),3);
- assert.equal(vm.runInContext('billingTimeline().at(-1).ownerShare',wgContext),true);
- assert.deepEqual(Array.from(vm.runInContext('wgTimeWeights(billingTimeline())',wgContext)),[183,75.5,107.5]);
- assert.deepEqual(Array.from(vm.runInContext('allocateTimelineAmount(36600,wgTimeWeights(billingTimeline()))',wgContext)),[18300,7550,10750]);
- assert.deepEqual(Array.from(vm.runInContext('allocateTimelineAmount(-36600,wgTimeWeights(billingTimeline()))',wgContext)),[-18300,-7550,-10750]);
+ assert.equal(vm.runInContext('billingTimeline().length',wgContext),2);
+ assert.ok(vm.runInContext('billingTimeline().every(segment=>segment.lease)',wgContext));
+ assert.deepEqual(Array.from(vm.runInContext('wgTimeWeights(billingTimeline())',wgContext)),[290.5,75.5]);
+ assert.deepEqual(Array.from(vm.runInContext('allocateTimelineAmount(36600,wgTimeWeights(billingTimeline()))',wgContext)),[29050,7550]);
+ assert.deepEqual(Array.from(vm.runInContext('allocateTimelineAmount(-36600,wgTimeWeights(billingTimeline()))',wgContext)),[-29050,-7550]);
  assert.ok(Math.abs(vm.runInContext('wgTimeWeights(billingTimeline(),"gtz").reduce((a,b)=>a+b,0)',wgContext)-1000)<1e-8);
- assert.deepEqual(Array.from(vm.runInContext('wgTimeWeights([{start:1,end:1},{start:2,end:4,lease:{}},{start:3,end:3,lease:{}},{start:5,end:5},{start:1,end:5,ownerShare:true}])',wgContext)),[1,1.5,.5,1,1]);
- assert.deepEqual(Array.from(vm.runInContext('wgTimeWeights([{start:1,end:3,lease:{}},{start:1,end:3,lease:{}},{start:1,end:3,ownerShare:true}])',wgContext)),[1.5,1.5,0]);
+ assert.deepEqual(Array.from(vm.runInContext('wgTimeWeights([{start:1,end:1},{start:2,end:4,lease:{}},{start:3,end:3,lease:{}},{start:5,end:5}])',wgContext)),[1,2.5,.5,1]);
+ assert.deepEqual(Array.from(vm.runInContext('wgTimeWeights([{start:1,end:3,lease:{}},{start:1,end:3,lease:{}}])',wgContext)),[1.5,1.5]);
  assert.equal(vm.runInContext(`residentError({...savedLeases[0],residents:[
   {id:'r',contactId:'b',role:'Mitbewohner',start:'2024-02-01',end:'2024-04-30'},
   {id:'s',contactId:'b',role:'Untermieter',start:'2024-05-01',end:''}

@@ -6928,12 +6928,11 @@ ${form.elements.fromName.value}`;
       cursor = Math.max(cursor,end + 1);
      }
      if (cursor <= to) segments.push({start: cursor, end: to});
-     if(wg&&needsWgShares(segments))segments.push({start:from,end:to,ownerShare:true});
      return segments;
     }
     function segmentDate(day) { return new Date(day * dayMs).toISOString().slice(0, 10); }
     function segmentLabel(segment) {
-     return (segment.lease ? settlementContractNames(segment.lease,segmentDate(segment.start),segmentDate(segment.end)) : segment.ownerShare?'Eigentümeranteil':'Leerstand · Eigentümer') +
+     return (segment.lease ? settlementContractNames(segment.lease,segmentDate(segment.start),segmentDate(segment.end)) : 'Leerstand · Eigentümer') +
       ' · ' + segmentDate(segment.start) + ' – ' + segmentDate(segment.end);
     }
     function timePeriod(){
@@ -7032,7 +7031,7 @@ ${form.elements.fromName.value}`;
       const parallel=timeline&&needsWgShares(timeline);
       if(parallel){
        const info=document.createElement('p');info.className='muted';
-       info.textContent='Gleichberechtigte Mietverhältnisse werden automatisch taggenau aufgeteilt. Nicht belegte Anteile trägt der Eigentümer.';
+       info.textContent='Die Kosten werden taggenau auf die jeweils bestehenden Mietverhältnisse aufgeteilt. Nur tatsächlichen Leerstand trägt der Eigentümer.';
        panel.append(info);
       }
       if(timeline ? timeline.length>1 : p?.partial)renderDirectAssignments(panel,timeline,updateSummary,parallel);
@@ -12131,10 +12130,10 @@ ${form.elements.fromName.value}`;
      const today=todayISO();
      const formatDate = day => segmentDate(day).split('-').reverse().join('.');
      rows.replaceChildren();
-     for (const [index, {lease, start, end,ownerShare}] of timeline.entries()) {
+     for (const [index, {lease, start, end}] of timeline.entries()) {
       const row = rows.insertRow();
       const name = row.insertCell();
-      name.textContent = lease ? settlementContractNames(lease,segmentDate(start),segmentDate(end)) : ownerShare?'Eigentümeranteil':'Leerstand · Eigentümer';
+      name.textContent = lease ? settlementContractNames(lease,segmentDate(start),segmentDate(end)) : 'Leerstand · Eigentümer';
       if (lease && lease.start<=today && (!lease.end||lease.end>=today)) {
        const status = document.createElement('span');
        status.className = 'current-tenant-status';
@@ -12299,18 +12298,14 @@ ${form.elements.fromName.value}`;
     function wgTimeWeights(timeline,method='days'){
      const tenants=timeline.filter(segment=>segment.lease);
      const from=Math.min(...timeline.map(segment=>segment.start)),to=Math.max(...timeline.map(segment=>segment.end));
-     let capacity=0;
-     for(let day=from;day<=to;day++)capacity=Math.max(capacity,tenants.filter(segment=>segment.start<=day&&segment.end>=day).length);
-     if(!capacity)return timeline.map(()=>0);
      const weights=timeline.map(()=>0);
      for(let day=from;day<=to;day++){
       const active=tenants.filter(segment=>segment.start<=day&&segment.end>=day).length;
       const weight=method==='gtz'?gtzWeight(day,day):1;
       for(const [index,segment] of timeline.entries()){
        if(day<segment.start||day>segment.end)continue;
-       if(segment.lease)weights[index]+=weight/capacity;
-       else if(segment.ownerShare&&active>0)weights[index]+=weight*(capacity-active)/capacity;
-       else if(!segment.ownerShare&&active===0)weights[index]+=weight;
+       if(segment.lease&&active>0)weights[index]+=weight/active;
+       else if(!segment.lease&&active===0)weights[index]+=weight;
       }
      }
      return weights;
@@ -12971,7 +12966,7 @@ ${form.elements.fromName.value}`;
       const totalCents = timelineCosts(positions, i);
       const periodStart = byId('wizardFrom').value, periodEnd = byId('wizardTo').value;
       const paidCents = target.lease&&target.lease.costMode!=='flat' ? advanceCents(target.lease,target.start,target.end) : null;
-      appendReportSummary(tenantContent, target.lease ? 'Mieter/in' : target.ownerShare?'Eigentümeranteil':'Leerstand',
+      appendReportSummary(tenantContent, target.lease ? 'Mieter/in' : 'Leerstand',
        target.lease ? settlementContractNames(target.lease,segmentDate(target.start),segmentDate(target.end)) : byId('reviewUnit').value, target, totalCents, paidCents);
       appendReportDistribution(tenantContent);
       if (positions.length) tenantContent.append(reportSection('Aufteilung der Gesamtkosten'));
