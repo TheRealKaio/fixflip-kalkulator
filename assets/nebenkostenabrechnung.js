@@ -6292,7 +6292,7 @@ ${form.elements.fromName.value}`;
       const titleRow=makeImportEl('div',undefined,'contact-lease-actions');
       titleRow.append(h);
       if(isPrimary)titleRow.append(recordRemoveButton('Mietverhältnis',()=>deleteContactLease(lease)));
-      const tenantRow=makeImportEl('div',undefined,'contact-lease-actions');
+      const tenantRow=makeImportEl('div',undefined,'contact-lease-actions contact-lease-tenant-row');
       const p=makeImportEl('p',role+' · '+tenantLabel(index)+' · '+(ownAssignment?.start||lease.start)+' – '+(ownAssignment?.end||lease.end||'unbefristet'));
       tenantRow.append(p);
       if(isPrimary)tenantRow.append(recordEditButton('Mietverhältnis',()=>editContactLease(lease.tenantId,lease)));
@@ -14681,6 +14681,8 @@ ${form.elements.fromName.value}`;
       .contact-lease-actions{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
       .contact-lease-actions > :is(h4,p){min-width:0;overflow-wrap:anywhere}
       .contact-lease-actions > button{flex:none}
+      .contact-lease-tenant-row{align-items:center}
+      .contact-lease-tenant-row > p{margin:0}
       .settlement-exit-button,.add-rent-period{border:0;background:transparent;text-decoration:none;cursor:pointer;text-align:left}
       .settlement-exit-button{display:inline-flex;align-items:center;gap:8px;padding:6px 0;color:var(--nic-ink);font-size:max(16px,var(--nic-body-font-size,16px));font-weight:700}
       .settlement-exit-button span{font-size:1.25em;line-height:1}
