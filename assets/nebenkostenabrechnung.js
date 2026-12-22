@@ -8876,11 +8876,15 @@ ${form.elements.fromName.value}`;
      for(const lease of leases){
       const label=tenantLabel(lease.tenantId)+' · '+lease.start+' – '+(lease.end||'offen');
       const entry=makeImportEl('div',undefined,'mini');
-      entry.append(makeImportEl('span',label),recordEditButton('Mietverhältnis '+label,()=>editContactLease(lease.tenantId,lease)));
+      const mainRow=makeImportEl('div',undefined,'contact-lease-actions contact-lease-tenant-row');
+      mainRow.append(makeImportEl('span',label),recordEditButton('Mietverhältnis '+label,()=>editContactLease(lease.tenantId,lease)));
+      entry.append(mainRow);
       for(const resident of lease.residents||[]){
        const edit=action(tenantLabel(resident.contactId)+' · '+resident.role,()=>editLeaseResident(lease,resident));
        edit.className='contact-edit';
-       entry.append(edit);
+       const residentRow=makeImportEl('div');
+       residentRow.append(edit);
+       entry.append(residentRow);
       }
       const assign=action('Untermieter zuordnen',()=>editLeaseResident(lease));
       assign.className='contact-edit';
@@ -14679,7 +14683,7 @@ ${form.elements.fromName.value}`;
       #schluessel .custom-position-remove,#schluessel .custom-position-spacer{flex:0 0 32px;width:32px;height:32px}
       #schluessel .custom-position-remove{display:inline-flex;align-items:center;justify-content:center;padding:0;line-height:1;font-size:20px}
       .contact-lease-actions{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
-      .contact-lease-actions > :is(h4,p){min-width:0;overflow-wrap:anywhere}
+      .contact-lease-actions > :is(h4,p,span){min-width:0;overflow-wrap:anywhere}
       .contact-lease-actions > button{flex:none}
       .contact-lease-tenant-row{align-items:center}
       .contact-lease-tenant-row > p{margin:0}
