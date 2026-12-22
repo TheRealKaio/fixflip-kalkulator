@@ -12192,16 +12192,10 @@ ${form.elements.fromName.value}`;
      showSavedAmount();
      const status = document.createElement('span');
      status.setAttribute('role', 'status');
-     const warning = document.createElement('span');
-     warning.className = 'mini';
-     const suggested = scheduledAdvanceCents(lease, start, end);
      const check = () => {
       const actual = paymentInputCents(input.value);
       input.style.setProperty('--payment-width', Math.max(10, input.value.length + 2) + 'ch');
       updateBalance(actual);
-      warning.textContent = suggested !== null && actual !== null && actual !== suggested
-       ? 'Abweichung vom Vorschlag ' + germanMoney(suggested / 100) + '. Bitte prüfe die tatsächlich geleisteten Vorauszahlungen.'
-       : '';
      };
      input.addEventListener('input', () => {
       input.removeAttribute('aria-invalid');
@@ -12226,7 +12220,7 @@ ${form.elements.fromName.value}`;
      editor.append(landscapeAttachment);
      cell.append(editor);
      if(archivePaymentChecks.has(paymentKey))flagArchiveInput(input,input,()=>archivePaymentChecks.delete(paymentKey));
-     messageCell.append(status, warning);if(attachmentStatus)messageCell.append(attachmentStatus);
+     messageCell.append(status);if(attachmentStatus)messageCell.append(attachmentStatus);
      check();
     }
     function paymentInputCents(value) {
