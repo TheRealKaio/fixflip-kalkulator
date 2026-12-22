@@ -16381,7 +16381,7 @@ ${form.elements.fromName.value}`;
       @media(hover:hover) and (pointer:fine){
        :is(.billing-group,.editor-overview-group,.object-overview-group,.unit-building-group) > summary:hover::after,
        .entry-toggle:enabled:hover,
-       .position-section-heading:has(.position-section-toggle:enabled:hover) .position-section-symbol{color:var(--nic-ink)}
+       .position-section-heading:has(.position-section-toggle:enabled:hover) .position-section-symbol{color:var(--nic-green)}
       }
       /* Selection is a fill; hover is a separate, mouse-only blue shadow.
          Non-interactive information tiles and plain close actions are excluded. */

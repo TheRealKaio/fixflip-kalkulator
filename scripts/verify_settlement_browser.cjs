@@ -2417,7 +2417,7 @@ try {
   assert.ok((await comparisonSummary.innerText()).includes(known));
   assert.equal(await comparisonSummary.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
   assert.match(await comparisonSummary.innerText(),/Einnahmen \/ Gutschriften/);
-  assert.match(await comparisonSummary.innerText(),/„–“ bedeutet: kein Betrag erfasst/);
+  assert.doesNotMatch(await comparisonSummary.innerText(),/kein Betrag erfasst|Belegbeträge werden getrennt angezeigt/);
 
  }
  // Missing and invalid inputs are not treated as actual zero or included in totals.
