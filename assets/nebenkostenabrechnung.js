@@ -455,11 +455,6 @@
    leases[3].periods.push({...leases[3].periods[0],validFrom:'2025-12-01',operatingCosts:'66.63'});
    const unit=units[wg?1:0],object=objects[wg?1:0],end='2025-12-31';
    const timing={basis:'unit',method:'days'};
-   if(wg){
-    const fromDay=Date.parse(start)/86400000,toDay=Date.parse(end)/86400000;
-    const ids=[...leases.filter(lease=>lease.unitId===unit.id).map(lease=>lease.id),''];
-    timing.wgWeights=Object.fromEntries(ids.map(id=>[JSON.stringify([unit.id,id,fromDay,toDay]),id?1:0]));
-   }
    return new Map([['nic-settlement-draft-v1',JSON.stringify({
     modelVersion:2,objects,units,leases,contacts,
     fields:{objectName:object.fields.propertyName,reviewUnit:unit.name,wizardYear:'2025',wizardFrom:start,wizardTo:end,billingLandlord:'5'},
@@ -6973,8 +6968,8 @@ ${form.elements.fromName.value}`;
     function directDefaultTimeMethod(name){return /heiz|warmwasser/.test(normalizedLabel(name))?'review':'days';}
     function externalManualTarget(){return JSON.stringify([byId('objectName').value,byId('reviewUnit').value,byId('wizardFrom').value,byId('wizardTo').value,byId('tenantContact').value,byId('tenantFrom').value,byId('tenantTo').value]);}
     function externalSegmentTarget(segment){return meterSegmentKey(segment);}
-    function renderDirectAssignments(panel,timeline,updateSummary){
-     for(const row of timeRelevantRows().filter(isDirectImported)){
+    function renderDirectAssignments(panel,timeline,updateSummary,parallel=false){
+     for(const row of timeRelevantRows().filter(row=>isDirectImported(row)&&(!parallel||row.dataset.externalTarget||/heiz|warmwasser/.test(normalizedLabel(row.querySelector('.review-position').value))||timeRow(row,null).method!=='days'))){
       const label=document.createElement('label');label.className='field';label.classList.add('direct-time-assignment');const positionName=row.querySelector('.review-position').value;
       const hideTitle=positionName.trim().toLowerCase()==='heizkosten';
       label.textContent=hideTitle?'':positionName+' · Zeitliche Zuordnung';
@@ -7028,11 +7023,15 @@ ${form.elements.fromName.value}`;
        panel.append(addTenant);
       }
       const parallel=timeline&&needsWgShares(timeline);
-      if(parallel)renderWgShares(panel,timeline,updateSummary);
-      else if(timeline ? timeline.length>1 : p?.partial)renderDirectAssignments(panel,timeline,updateSummary);
+      if(parallel){
+       const info=document.createElement('p');info.className='muted';
+       info.textContent='Gleichberechtigte Mietverhältnisse werden automatisch taggenau aufgeteilt. Nicht belegte Anteile trägt der Eigentümer.';
+       panel.append(info);
+      }
+      if(timeline ? timeline.length>1 : p?.partial)renderDirectAssignments(panel,timeline,updateSummary,parallel);
       updateSummary();
       if (timeline) {
-       if(!parallel)renderMeterReadings(panel, timeline, updateSummary);
+       renderMeterReadings(panel, timeline, updateSummary);
        return;
       }
      }
@@ -12290,89 +12289,31 @@ ${form.elements.fromName.value}`;
     function needsWgShares(timeline){
      return timeline.some((segment,index)=>segment.lease&&timeline.slice(0,index).some(other=>other.lease&&other.end>=segment.start));
     }
-    function wgPositionShares(row,timeline,amount,entered=JSON.parse(row.dataset.wgShares||'{}')){
-     const shares=timeline.map(segment=>entered[meterSegmentKey(segment)]);
-     return Number.isSafeInteger(amount)&&shares.every(Number.isSafeInteger)&&
-      shares.every(share=>amount===0?share===0:Math.sign(share)===Math.sign(amount)||share===0)&&
-      shares.reduce((sum,value)=>sum+value,0)===amount?shares:null;
-    }
-    function wgPositionWeights(timeline,amount,entered){
-     const weights=timeline.map(segment=>entered[meterSegmentKey(segment)]);
-     return weights.every(value=>typeof value==='number'&&Number.isFinite(value)&&value>=0)?allocateTimelineAmount(amount,weights):null;
-    }
-    function renderWgShares(panel,timeline,updateSummary){
-     for(const row of timeRelevantRows()){
-      const group=makeImportEl('fieldset',undefined,'form-grid');
-      const name=row.querySelector('.review-position').value;
-      group.append(makeImportEl('legend',name+' · Vertragsanteile'));
-      const savedAmounts=JSON.parse(row.dataset.wgShares||'{}');
-      const savedWeights=JSON.parse(row.dataset.wgWeights||'{}');
-      const method=makeImportEl('select');
-      method.add(new Option('Beträge in Euro','amount'));
-      method.add(new Option('Vertragliche Verteilungswerte (z. B. m² oder Prozent)','weight'));
-      method.value=row.dataset.wgWeights?'weight':'amount';
-      const methodField=makeImportEl('label','Verteilung je Position','field full');
-      methodField.append(method);group.append(methodField);
-      const editors=timeline.map(segment=>{
-       const key=meterSegmentKey(segment);
-       const label=makeImportEl('label',undefined,'field');
-       const caption=makeImportEl('span',segmentLabel(segment));
-       const input=makeImportEl('input');input.inputMode='decimal';
-       label.append(caption,input);group.append(label);
-       return [key,input,caption,segment];
-      });
-      const status=makeImportEl('p',undefined,'full');status.setAttribute('role','status');
-      function syncEditors(){
-       const isWeight=method.value==='weight';
-       status.textContent='';
-       for(const [key,input,caption,segment] of editors){
-        const value=isWeight?savedWeights[key]:savedAmounts[key];
-        caption.textContent=segmentLabel(segment)+(isWeight?' · Verteilungswert':' · Euro');
-        input.value=Number.isFinite(value)?(isWeight?String(value):(value/100).toFixed(2)).replace('.',','):'';
-       }
+    function wgTimeWeights(timeline,method='days'){
+     const tenants=timeline.filter(segment=>segment.lease);
+     const from=Math.min(...timeline.map(segment=>segment.start)),to=Math.max(...timeline.map(segment=>segment.end));
+     let capacity=0;
+     for(let day=from;day<=to;day++)capacity=Math.max(capacity,tenants.filter(segment=>segment.start<=day&&segment.end>=day).length);
+     if(!capacity)return timeline.map(()=>0);
+     const weights=timeline.map(()=>0);
+     for(let day=from;day<=to;day++){
+      const active=tenants.filter(segment=>segment.start<=day&&segment.end>=day).length;
+      const weight=method==='gtz'?gtzWeight(day,day):1;
+      for(const [index,segment] of timeline.entries()){
+       if(day<segment.start||day>segment.end)continue;
+       if(segment.lease)weights[index]+=weight/capacity;
+       else if(segment.ownerShare&&active>0)weights[index]+=weight*(capacity-active)/capacity;
+       else if(!segment.ownerShare&&active===0)weights[index]+=weight;
       }
-      method.addEventListener('change',syncEditors);syncEditors();
-      const save=action('Anteile übernehmen',()=>{
-       if(!savePaymentEditors())return;
-       const isWeight=method.value==='weight';
-       const entered=Object.fromEntries(editors.map(([key,input])=>{
-        const text=input.value.trim();
-        const value=validReviewNumber(text)&&(isWeight||!/,\d{3,}$/.test(text))?parseGermanNumber(text):NaN;
-        return [key,isWeight?value:Math.round(value*100)];
-       }));
-       const raw=row.querySelector('.review-result').value;
-       const amount=validAllocatedPosition(row)?Math.round(parseGermanNumber(raw)*100):null;
-       if(!(isWeight?wgPositionWeights(timeline,amount,entered):wgPositionShares(row,timeline,amount,entered))){
-        status.textContent=isWeight?'Bitte alle Verteilungswerte erfassen. Mindestens ein Wert muss größer als null sein.'
-         :'Bitte alle Beträge einschließlich Nullbeträgen erfassen. Ihre Summe muss dem Positionsbetrag entsprechen.';
-        return;
-       }
-       const previous={wgShares:row.dataset.wgShares,wgWeights:row.dataset.wgWeights};
-       const key=isWeight?'wgWeights':'wgShares';
-       delete row.dataset.wgShares;delete row.dataset.wgWeights;
-       row.dataset[key]=JSON.stringify(entered);
-       if(saveDraft(status,'')){
-        Object.assign(isWeight?savedWeights:savedAmounts,entered);
-        updateSummary();
-       }else{
-        delete row.dataset[key];
-        for(const [name,value] of Object.entries(previous))if(value!==undefined)row.dataset[name]=value;
-       }
-      });
-      save.classList.add('settlement-highlight');
-      group.append(status,save);panel.append(group);
      }
+     return weights;
     }
     function yearlyPositions(timeline) {
      return timeRelevantRows().map(row => {
       const [name, key, total, base, part, raw] = valuesOf(row);
       const method = timeRow(row, null).method;
-      if(needsWgShares(timeline)){
-       const amount=validAllocatedPosition(row)?Math.round(parseGermanNumber(raw)*100):null;
-       return {name,key,total,base,part,method,shares:row.dataset.wgWeights
-        ?wgPositionWeights(timeline,amount,JSON.parse(row.dataset.wgWeights)):wgPositionShares(row,timeline,amount),
-        note:row.querySelector('.review-note').value.trim(),issue:'Vertragsanteile prüfen'};
-      }
+      const parallel=needsWgShares(timeline);
+      const timeWeights=()=>parallel?wgTimeWeights(timeline,method):timeline.map(segment=>method==='gtz'?gtzWeight(segment.start,segment.end):segment.end-segment.start+1);
       if(isDirectImported(row)){
         const selected=timeline.findIndex(segment=>externalSegmentTarget(segment)===row.dataset.externalTarget);
         const amount=Math.round(parseGermanNumber(raw)*100);
@@ -12380,7 +12321,7 @@ ${form.elements.fromName.value}`;
         if(validAllocatedPosition(row)&&Number.isSafeInteger(amount)){
          if(row.dataset.externalTarget){if(selected>=0)shares=timeline.map((segment,i)=>i===selected?amount:0);}
          else if(timeline.length===1)shares=[amount];
-         else if(method==='days'||method==='gtz')shares=allocateTimelineAmount(amount,timeline.map(segment=>method==='gtz'?gtzWeight(segment.start,segment.end):segment.end-segment.start+1));
+         else if((!parallel||row.dataset.timeBasis!=='tenant')&&(method==='days'||method==='gtz'))shares=allocateTimelineAmount(amount,timeWeights());
         }
         return {name,key:'Direktzuordnung',total,base:'',part:'',method,shares,note:row.querySelector('.review-note').value.trim(),issue:'Zeitliche Zuordnung bzw. personenbezogene Heizkostenabrechnung prüfen'};
        }
@@ -12390,14 +12331,10 @@ ${form.elements.fromName.value}`;
       const soleTenant = timeline.filter(segment => segment.lease).length === 1;
       const meter = method === 'meter' && timeline.length > 1;
       const savedReadings = JSON.parse(row.dataset.meter || '{}');
-      const weights = timeline.map(segment => {
-       if (meter) {
-        const value = savedReadings[meterSegmentKey(segment)];
-        return validReviewNumber(value) ? parseGermanNumber(value) : NaN;
-       }
-       const {start, end} = segment;
-       return method === 'gtz' ? gtzWeight(start, end) : end - start + 1;
-      });
+      const weights = meter ? timeline.map(segment => {
+       const value = savedReadings[meterSegmentKey(segment)];
+       return validReviewNumber(value) ? parseGermanNumber(value) : NaN;
+      }) : timeWeights();
       const complete = weights.every(weight => Number.isFinite(weight) && weight >= 0);
       const amount = Math.round(parseGermanNumber(raw) * 100);
       const shares = !valid ? null : tenantAmount

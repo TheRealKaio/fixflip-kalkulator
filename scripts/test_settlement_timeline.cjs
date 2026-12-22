@@ -71,13 +71,18 @@ assert.ok(Math.abs(vm.runInContext('gtzWeight(dateDay("2024-01-01"), dateDay("20
   section('    const gtzMonths=', '    function billingUnitRecord'),
   section('    function vacancyKey()', '    function segmentLabel'),
   section('    const overlaps=', '    function objectByName'),
-  section('    function needsWgShares(', '    function renderWgShares('),
+  section('    function needsWgShares(', '    function yearlyPositions('),
+  section('    function allocateTimelineAmount(', '    function settlementPaymentKey('),
   section('    function residentError(', '    function modelError('),
  ].join('\n'),wgContext);
  assert.equal(vm.runInContext('billingTimeline().length',wgContext),3);
  assert.equal(vm.runInContext('billingTimeline().at(-1).ownerShare',wgContext),true);
- assert.equal(vm.runInContext('wgPositionShares({},billingTimeline(),100,{A:43,B:56,owner:0})',wgContext),null);
- assert.deepEqual(Array.from(vm.runInContext('wgPositionShares({},billingTimeline(),100,{A:43,B:56,owner:1})',wgContext)),[43,56,1]);
+ assert.deepEqual(Array.from(vm.runInContext('wgTimeWeights(billingTimeline())',wgContext)),[183,75.5,107.5]);
+ assert.deepEqual(Array.from(vm.runInContext('allocateTimelineAmount(36600,wgTimeWeights(billingTimeline()))',wgContext)),[18300,7550,10750]);
+ assert.deepEqual(Array.from(vm.runInContext('allocateTimelineAmount(-36600,wgTimeWeights(billingTimeline()))',wgContext)),[-18300,-7550,-10750]);
+ assert.ok(Math.abs(vm.runInContext('wgTimeWeights(billingTimeline(),"gtz").reduce((a,b)=>a+b,0)',wgContext)-1000)<1e-8);
+ assert.deepEqual(Array.from(vm.runInContext('wgTimeWeights([{start:1,end:1},{start:2,end:4,lease:{}},{start:3,end:3,lease:{}},{start:5,end:5},{start:1,end:5,ownerShare:true}])',wgContext)),[1,1.5,.5,1,1]);
+ assert.deepEqual(Array.from(vm.runInContext('wgTimeWeights([{start:1,end:3,lease:{}},{start:1,end:3,lease:{}},{start:1,end:3,ownerShare:true}])',wgContext)),[1.5,1.5,0]);
  assert.equal(vm.runInContext(`residentError({...savedLeases[0],residents:[
   {id:'r',contactId:'b',role:'Mitbewohner',start:'2024-02-01',end:'2024-04-30'},
   {id:'s',contactId:'b',role:'Untermieter',start:'2024-05-01',end:''}
@@ -101,6 +106,7 @@ assert.ok(Math.abs(vm.runInContext('gtzWeight(dateDay("2024-01-01"), dateDay("20
  Object.assign(wgContext,{
   byId:id=>fields[id]||element(),document:{createElement:element},paymentEditors:new Map(),
   timePeriod:()=>null,renderDistributionSummary(){},openDistributionTenant(){},
+  renderDirectAssignments(){},renderMeterReadings(){},
   action:(label,click)=>{buttons.push({label,click});return element();},
   makeImportEl:tag=>{const el=element();if(tag==='input')inputs.push(el);return el;},
   Option:class {},segmentLabel:s=>s.lease?.id||'owner',timeRelevantRows:()=>[row],
@@ -109,15 +115,11 @@ assert.ok(Math.abs(vm.runInContext('gtzWeight(dateDay("2024-01-01"), dateDay("20
  });
  vm.runInContext([
   section('    function renderTimeDistribution()', '    const mappingSources='),
-  section('    function renderWgShares(', '    function yearlyPositions('),
-  section('    function allocateTimelineAmount(', '    function settlementPaymentKey('),
   'renderTimeDistribution()'
  ].join('\n'),wgContext);
- assert.equal(inputs.length,5);
- inputs.forEach((input,i)=>input.value=String([40,30,20,9,1][i]));
- buttons.find(b=>b.label==='Anteile übernehmen').click();
- assert.deepEqual(Object.values(JSON.parse(row.dataset.wgShares)),[4000,3000,2000,900,100]);
- assert.deepEqual(Array.from(vm.runInContext('wgPositionWeights(billingTimeline(),101,{A:1,B:1,C:1,D:0,owner:0})',wgContext)),[34,34,33,0,0]);
+ assert.equal(inputs.length,0);
+ assert.ok(!buttons.some(b=>b.label==='Anteile übernehmen'));
+ assert.ok(Math.abs(vm.runInContext('wgTimeWeights(billingTimeline()).reduce((a,b)=>a+b,0)',wgContext)-366)<1e-8);
  wgContext.savedObjects[0].wg=false;
  assert.equal(vm.runInContext('billingTimeline().length',wgContext),0);
 }
