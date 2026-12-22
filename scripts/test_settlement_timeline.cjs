@@ -104,8 +104,8 @@ assert.ok(Math.abs(vm.runInContext('gtzWeight(dateDay("2024-01-01"), dateDay("20
  const element=()=>({replaceChildren(){},append(){},setAttribute(){},addEventListener(){},add(){},
   classList:{add(){}},createTHead:element,insertRow:element,createTBody:element});
  Object.assign(wgContext,{
-  byId:id=>fields[id]||element(),document:{createElement:element,createTextNode:()=>element()},paymentEditors:new Map(),
-  timePeriod:()=>null,renderDistributionSummary(){},openDistributionTenant(){},settlementInfoButton:()=>element(),
+  byId:id=>fields[id]||element(),document:{createElement:element},paymentEditors:new Map(),
+  timePeriod:()=>null,renderDistributionSummary(){},openDistributionTenant(){},
   renderDirectAssignments(){},renderMeterReadings(){},
   action:(label,click)=>{buttons.push({label,click});return element();},
   makeImportEl:tag=>{const el=element();if(tag==='input')inputs.push(el);return el;},
@@ -216,10 +216,10 @@ assert.equal(advances(rates,'2024-02-15','2024-02-29'),12931);
 assert.equal(advances([...rates,{validFrom:'2024-07-01',operatingCosts:'200',heatingCosts:'100'}],'2024-01-01','2024-12-31'),330000);
 assert.equal(advances([], '2024-01-01','2024-01-31'),0);
 assert.equal(vm.runInContext('scheduledAdvanceCents(null,dateDay("2024-01-01"),dateDay("2024-01-31"))',context),0);
-{
- const result=vm.runInContext('scheduledAdvanceBreakdown({periods:[{validFrom:"2025-01-01",operatingCosts:230,heatingCosts:2.5}]},dateDay("2025-01-01"),dateDay("2025-12-31"))',context);
- assert.equal(result.operating,276000);assert.equal(result.heating,3000);assert.equal(result.total,279000);assert.equal(result.missingDays,0);
-}
+// A rate change must sum both intervals, never extrapolate the last rate.
+const changedRates=[{validFrom:'2025-01-01',operatingCosts:'245',heatingCosts:'0'},{validFrom:'2025-03-01',operatingCosts:'231',heatingCosts:'0'}];
+assert.equal(advances(changedRates,'2025-01-01','2025-12-31'),280000);
+assert.equal(advances(changedRates,'2025-03-01','2025-12-31'),231000);
 assert.equal(advances([{validFrom:'2024-07-01',operatingCosts:'150',heatingCosts:'100'}],'2024-01-01','2024-12-31'),150000);
 assert.equal(advances([{validFrom:'2024-01-01',heatingCosts:'100'}],'2024-01-01','2024-01-31'),10000);
 assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'',heatingCosts:''}],'2024-01-01','2024-01-31'),0);

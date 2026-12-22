@@ -7020,7 +7020,6 @@ ${form.elements.fromName.value}`;
       if (timeline?.some(segment => segment.lease)) {
        const heading = document.createElement('h4');
        heading.textContent = 'Tatsächliche Vorauszahlung korrigieren?';
-       heading.append(document.createTextNode(' '),settlementInfoButton('Berechnung der Vorauszahlungen',button=>openAdvanceBreakdown(timeline,button)));
        panel.append(heading);
       }
       panel.append(table);
@@ -12067,53 +12066,21 @@ ${form.elements.fromName.value}`;
     function settlementPaymentKey(lease) {
      return JSON.stringify([lease.id, byId('wizardFrom').value, byId('wizardTo').value]);
     }
-    function scheduledAdvanceBreakdown(lease,start,end) {
+    function scheduledAdvanceCents(lease,start,end) {
      if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)return null;
-     if(!lease)return {total:0,periods:[],operating:0,heating:0,missingDays:0};
+     if(!lease)return 0;
      const periods=(lease.periods||[]).map(p=>({...p,day:dateDay(p.validFrom)})).filter(p=>Number.isFinite(p.day)).sort((a,b)=>a.day-b.day);
-     let index=-1,operating=0,heating=0,missingDays=0;
-     const breakdown=[];
+     let total=0,index=-1;
      for(let day=start;day<=end;day++){
       while(index+1<periods.length&&periods[index+1].day<=day)index++;
       const p=periods[index];
-      if(!p){missingDays++;continue;}
-      const operatingRate=Number(p.operatingCosts??0),heatingRate=Number(p.heatingCosts??0);
-      if([operatingRate,heatingRate].some(value=>!Number.isFinite(value)||value<0))return null;
+      if(!p)continue;
+      const operating=Number(p.operatingCosts??0),heating=Number(p.heatingCosts??0);
+      if([operating,heating].some(value=>!Number.isFinite(value)||value<0))return null;
       const date=new Date(day*dayMs),days=new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate();
-      const op=Math.round(operatingRate*100)/days,hk=Math.round(heatingRate*100)/days;
-      operating+=op;heating+=hk;
-      let part=breakdown.at(-1);
-      if(!part||part.validFrom!==p.validFrom){part={validFrom:p.validFrom,start:day,end:day,operatingRate,heatingRate,operating:0,heating:0};breakdown.push(part);}
-      part.end=day;part.operating+=op;part.heating+=hk;
+      total+=(Math.round(operating*100)+Math.round(heating*100))/days;
      }
-     const total=Math.round(operating+heating);
-     return {total,operating:Math.round(operating),heating:total-Math.round(operating),periods:breakdown,missingDays};
-    }
-    function scheduledAdvanceCents(lease,start,end){
-     return scheduledAdvanceBreakdown(lease,start,end)?.total??null;
-    }
-    function openAdvanceBreakdown(timeline,button){
-     const dialog=makeImportEl('dialog',undefined,'card import-assignment-dialog');
-     dialog.setAttribute('aria-label','Berechnung der Vorauszahlungen');
-     dialog.append(makeImportEl('h3','Berechnung der Vorauszahlungen'));
-     dialog.append(makeImportEl('p','Grundlage sind die für den Mietzeitraum gültigen Mietkonditionen. Teilmonate werden nach Kalendertagen berechnet. Manuell übernommene Beträge bleiben erhalten.'));
-     for(const {lease,start,end} of timeline){
-      if(!lease||lease.costMode==='flat')continue;
-      const data=scheduledAdvanceBreakdown(lease,start,end);
-      dialog.append(makeImportEl('h4',settlementContractNames(lease,segmentDate(start),segmentDate(end))));
-      if(!data){dialog.append(makeImportEl('p','Mietkonditionen prüfen.'));continue;}
-      for(const part of data.periods){
-       dialog.append(makeImportEl('p',segmentDate(part.start)+' – '+segmentDate(part.end)+' · monatlich Betriebskosten '+germanMoney(part.operatingRate)+' + Heizkosten '+germanMoney(part.heatingRate),'mini'));
-      }
-      dialog.append(makeImportEl('p','Betriebskosten: '+germanMoney(data.operating/100)+' · Heizkosten: '+germanMoney(data.heating/100)));
-      dialog.append(makeImportEl('p','Berechnete Vorauszahlung: '+germanMoney(data.total/100)));
-      const stored=settlementPayments[settlementPaymentKey(lease)];
-      if(stored!==undefined&&stored!=='')dialog.append(makeImportEl('p','Manuell übernommen: '+germanMoney(cents(stored)/100)));
-      if(data.missingDays)dialog.append(makeImportEl('p',data.missingDays+' Tage ohne hinterlegte Mietkonditionen.'));
-     }
-     dialog.append(action('Schließen',()=>dialog.close()));
-     dialog.addEventListener('close',()=>{dialog.remove();button.setAttribute('aria-expanded','false');button.focus();},{once:true});
-     root.append(dialog);button.setAttribute('aria-expanded','true');dialog.showModal();
+     return Math.round(total);
     }
     function advanceCents(lease,start,end){
      const stored=settlementPayments[settlementPaymentKey(lease)];
@@ -12240,7 +12207,7 @@ ${form.elements.fromName.value}`;
       if (amount !== null) input.value = (amount / 100).toFixed(2).replace('.', ',');
       check();
      });
-     paymentEditors.set(paymentKey, {input, status, initialValue: input.value});
+     paymentEditors.set(paymentKey, {input, status, initialValue: input.value, scheduled: scheduledAdvanceCents(lease,start,end)});
      const button = action('Übernehmen', () => {if(savePaymentEditors())renderTimeDistribution();});
      button.classList.add('settlement-highlight');
      button.setAttribute('aria-label', 'Vorauszahlung für ' + tenantLabel(lease.tenantId) + ' übernehmen');
@@ -12265,22 +12232,25 @@ ${form.elements.fromName.value}`;
     function savePaymentEditors() {
      const changes = {};
      let saveStatus;
-     for (const [key, {input, status, initialValue}] of paymentEditors) {
+     for (const [key, {input, status, initialValue, scheduled}] of paymentEditors) {
       const value = input.value.trim();
-      if (value === initialValue) continue;
       const amount = paymentInputCents(value);
+      if (value === initialValue && !(Object.hasOwn(settlementPayments,key) && (amount===scheduled || value===''))) continue;
       if (value && amount === null) {
        input.setAttribute('aria-invalid', 'true');
        status.textContent = 'Bitte einen gültigen Betrag mit bis zu zwei Nachkommastellen eingeben.';
        input.focus();
        return false;
       }
-      changes[key] = value ? (amount / 100).toFixed(2).replace('.', ',') : '';
+      changes[key] = value && amount!==scheduled ? (amount / 100).toFixed(2).replace('.', ',') : null;
       saveStatus = status;
      }
      if (!saveStatus) return true;
      const previous = settlementPayments;
-     settlementPayments = {...previous, ...changes};
+     settlementPayments = {...previous};
+     for(const [key,value] of Object.entries(changes)){
+      if(value===null)delete settlementPayments[key];else settlementPayments[key]=value;
+     }
      if (saveDraft(saveStatus, 'Vorauszahlungen gespeichert.')) return true;
      settlementPayments = previous;
      return false;
