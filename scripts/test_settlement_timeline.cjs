@@ -85,6 +85,9 @@ assert.ok(Math.abs(vm.runInContext('gtzWeight(dateDay("2024-01-01"), dateDay("20
  const octoberWeights=vm.runInContext('wgTimeWeights([{start:dateDay("2025-01-01"),end:dateDay("2025-12-31"),lease:{}},{start:dateDay("2025-10-01"),end:dateDay("2025-12-31"),lease:{}}],"gtz")',wgContext);
  assert.ok(Math.abs(octoberWeights[0]-820)<1e-8);
  assert.ok(Math.abs(octoberWeights[1]-180)<1e-8);
+ const weighted=vm.runInContext('wgTimeWeights([{start:1,end:4,lease:{id:"a"}},{start:3,end:4,lease:{id:"b"}}],"days",{a:70,b:30})',wgContext);
+ assert.ok(Math.abs(weighted[0]-3.4)<1e-8);
+ assert.ok(Math.abs(weighted[1]-.6)<1e-8);
  const assignmentContext=vm.createContext({normalizedLabel:s=>s.toLowerCase(),isDirectImported:r=>r.direct===true,resolvedAllocationKey:r=>r.key,timeRow:r=>({method:r.method||'days'})});
  vm.runInContext(section('    function canUseHeatingGtz(', '    function renderDirectAssignments('),assignmentContext);
  const eligible=vm.runInContext('showTimeAssignment',assignmentContext);

@@ -6993,8 +6993,85 @@ ${form.elements.fromName.value}`;
      if(isDirectImported(row))return !parallel||!!row.dataset.externalTarget||/heiz|warmwasser/.test(normalizedLabel(name))||timeRow(row,null).method!=='days';
      return hasChangingOccupancy(timeline)&&canUseHeatingGtz(name)&&row.dataset.timeBasis!=='tenant'&&!/^(?:Verbrauch|Personenanzahl|Personentage)$/.test(resolvedAllocationKey(row))&&timeRow(row,null).method!=='meter';
     }
+    function operatingWgEligible(row){
+     const name=normalizedLabel(row.querySelector('.review-position').value);
+     return !/heiz|warmwasser/.test(name)&&!row.dataset.externalTarget&&row.dataset.timeBasis!=='tenant'&&timeRow(row,null).method==='days'&&!/^(?:Verbrauch|Personenanzahl|Personentage)$/.test(resolvedAllocationKey(row));
+    }
+    function renderAllocationChoices(panel,timeline,updateSummary,parallel){
+     const changing=hasChangingOccupancy(timeline);
+     if(!changing)return new Set();
+     const rows=timeRelevantRows(),handled=new Set();
+     const operating=parallel?rows.filter(operatingWgEligible):[];
+     const heating=rows.filter(row=>showTimeAssignment(row,timeline,parallel)&&canUseHeatingGtz(row.querySelector('.review-position').value)&&!row.dataset.externalTarget&&row.dataset.timeBasis!=='tenant'&&timeRow(row,null).method!=='meter'&&!/^(?:Verbrauch|Personenanzahl|Personentage)$/.test(resolvedAllocationKey(row)));
+     if(!operating.length&&!heating.length)return handled;
+     const grid=makeImportEl('div',undefined,'distribution-method-grid');
+     panel.append(grid);
+     function card(title,options,initial,hint){
+      const box=makeImportEl('section',undefined,'distribution-method-card');
+      box.append(makeImportEl('h4',title));
+      const label=makeImportEl('label','Methode','field');
+      const select=document.createElement('select');select.setAttribute('aria-label',title);
+      for(const [value,name] of options)select.add(new Option(name,value));
+      select.value=initial;label.append(select);box.append(label,makeImportEl('p',hint,'mini'));grid.append(box);
+      return {box,select};
+     }
+     function commit(rows,change){
+      if(!savePaymentEditors())return false;
+      const previous=rows.map(row=>[row,{...row.dataset}]);
+      rows.forEach(change);
+      const status=document.createElement('span');
+      if(!saveDraft(status,'')){
+       for(const [row,old] of previous){for(const key of ['timeMethod','wgShares','wgWeights']){if(old[key]===undefined)delete row.dataset[key];else row.dataset[key]=old[key];}}
+       settlementNotice(status.textContent);return false;
+      }
+      updateSummary();return true;
+     }
+     if(operating.length){
+      operating.forEach(row=>handled.add(row));
+      const existing=operating[0].dataset;
+      const initial=existing.wgShares?'percent':existing.wgWeights?'area':'days';
+      const {box,select}=card('Betriebskostenverteilung (optional)',[['days','Kalendertage (Standard)'],['percent','Prozentual'],['area','Nach Quadratmetern']],initial,'Alternative nur für geeignete Betriebskostenpositionen.');
+      const fields=makeImportEl('div',undefined,'distribution-weight-fields');box.append(fields);
+      let applied=initial;
+      function renderFields(){
+       fields.replaceChildren();
+       if(select.value==='days')return;
+       const percent=select.value==='percent';
+       const tenants=timeline.filter(segment=>segment.lease);
+       const saved=JSON.parse((percent?operating[0].dataset.wgShares:operating[0].dataset.wgWeights)||'{}');
+       const editors=tenants.map(segment=>{
+        const key=meterSegmentKey(segment);
+        const label=makeImportEl('label',settlementContractNames(segment.lease,segmentDate(segment.start),segmentDate(segment.end))+(percent?' (%)':' (m²)'),'field');
+        const input=document.createElement('input');input.type='number';input.min='0.01';input.step='0.01';input.value=saved[key]??'';label.append(input);fields.append(label);return [key,input];
+       });
+       const status=makeImportEl('p','','mini');status.setAttribute('role','status');
+       fields.append(action('Übernehmen',()=>{
+        const values=editors.map(([key,input])=>[key,Number(input.value)]);
+        if(values.some(([,v])=>!Number.isFinite(v)||v<=0)||(percent&&Math.abs(values.reduce((sum,[,v])=>sum+v,0)-100)>0.001)){status.textContent=percent?'Positive Anteile mit insgesamt 100 % eingeben.':'Positive Quadratmeter je Mietverhältnis eingeben.';return;}
+        if(commit(operating,row=>{delete row.dataset.wgShares;delete row.dataset.wgWeights;row.dataset[percent?'wgShares':'wgWeights']=JSON.stringify(Object.fromEntries(values));})){applied=select.value;status.textContent='Verteilung übernommen.';}
+       }),status);
+      }
+      select.addEventListener('change',()=>{
+       if(select.value==='days'){if(commit(operating,row=>{delete row.dataset.wgShares;delete row.dataset.wgWeights;}))applied='days';else select.value=applied;}
+       renderFields();
+      });renderFields();
+     }
+     if(heating.length){
+      heating.forEach(row=>handled.add(row));
+      const initial=heating.every(row=>timeRow(row,null).method==='gtz')?'gtz':'days';
+      const {select}=card('Heizkostenverteilung (optional)',[['days','Kalendertage (Standard)'],['gtz','Gradtagszahlen']],initial,'Gradtagszahlen nur für geeignete Heizkostenpositionen.');
+      let applied=initial;
+      // Preserve explicit prior choices, but use calendar days as the default for unassigned eligible costs.
+      if(heating.some(row=>!row.dataset.timeMethod&&timeRow(row,null).method!=='days')&&heating.every(row=>!row.dataset.timeMethod)){
+       heating.forEach(row=>{row.dataset.timeMethod='days';});select.value=applied='days';
+      }
+      select.addEventListener('change',()=>{if(commit(heating,row=>{row.dataset.timeMethod=select.value;}))applied=select.value;else select.value=applied;});
+     }
+     return handled;
+    }
     function renderDirectAssignments(panel,timeline,updateSummary,parallel=false){
-     for(const row of timeRelevantRows().filter(row=>showTimeAssignment(row,timeline,parallel))){
+     const handled=renderAllocationChoices(panel,timeline,updateSummary,parallel);
+     for(const row of timeRelevantRows().filter(row=>!handled.has(row)&&showTimeAssignment(row,timeline,parallel))){
       const direct=isDirectImported(row);
       const label=document.createElement('label');label.className='field';label.classList.add('direct-time-assignment');const positionName=row.querySelector('.review-position').value;
       const hideTitle=positionName.trim().toLowerCase()==='heizkosten';
@@ -12317,16 +12394,18 @@ ${form.elements.fromName.value}`;
     function needsWgShares(timeline){
      return timeline.some((segment,index)=>segment.lease&&timeline.slice(0,index).some(other=>other.lease&&other.end>=segment.start));
     }
-    function wgTimeWeights(timeline,method='days'){
+    function wgTimeWeights(timeline,method='days',custom=null){
      const tenants=timeline.filter(segment=>segment.lease);
      const from=Math.min(...timeline.map(segment=>segment.start)),to=Math.max(...timeline.map(segment=>segment.end));
      const weights=timeline.map(()=>0);
      for(let day=from;day<=to;day++){
-      const active=tenants.filter(segment=>segment.start<=day&&segment.end>=day).length;
+      const activeSegments=tenants.filter(segment=>segment.start<=day&&segment.end>=day);
+      const active=activeSegments.length;
+      const total=custom?activeSegments.reduce((sum,segment)=>sum+Number(custom[meterSegmentKey(segment)]),0):active;
       const weight=method==='gtz'?gtzWeight(day,day):1;
       for(const [index,segment] of timeline.entries()){
        if(day<segment.start||day>segment.end)continue;
-       if(segment.lease&&active>0)weights[index]+=weight/active;
+       if(segment.lease&&active>0)weights[index]+=custom?weight*Number(custom[meterSegmentKey(segment)])/total:weight/active;
        else if(!segment.lease&&active===0)weights[index]+=weight;
       }
      }
@@ -12337,7 +12416,8 @@ ${form.elements.fromName.value}`;
       const [name, key, total, base, part, raw] = valuesOf(row);
       const method = timeRow(row, null).method;
       const parallel=needsWgShares(timeline);
-      const timeWeights=()=>parallel?wgTimeWeights(timeline,method):timeline.map(segment=>method==='gtz'?gtzWeight(segment.start,segment.end):segment.end-segment.start+1);
+      const custom=parallel&&hasChangingOccupancy(timeline)&&operatingWgEligible(row)?JSON.parse(row.dataset.wgShares||row.dataset.wgWeights||'null'):null;
+      const timeWeights=()=>parallel?wgTimeWeights(timeline,method,custom):timeline.map(segment=>method==='gtz'?gtzWeight(segment.start,segment.end):segment.end-segment.start+1);
       if(isDirectImported(row)){
         const selected=timeline.findIndex(segment=>externalSegmentTarget(segment)===row.dataset.externalTarget);
         const amount=Math.round(parseGermanNumber(raw)*100);
@@ -15443,6 +15523,12 @@ ${form.elements.fromName.value}`;
       .distribution-inner{border:0;border-radius:0;background:transparent;padding:0;width:100%;min-width:0;box-sizing:border-box}
       #timeDistribution{container-type:inline-size;width:100%;min-width:0}
       #timeDistribution .distribution-add-tenant{color:var(--nic-ink);margin-block:8px;white-space:normal}
+      #timeDistribution .distribution-method-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px;margin-block:16px}
+      #timeDistribution .distribution-method-card{border:1px solid var(--nic-border);border-radius:12px;padding:12px;min-width:0;background:#fff}
+      #timeDistribution .distribution-method-card h4{margin:0 0 8px}
+      #timeDistribution .distribution-method-card select{width:100%}
+      #timeDistribution .distribution-weight-fields{display:grid;gap:8px}
+      #timeDistribution .distribution-weight-fields:empty{display:none}
       #timeDistribution .direct-time-assignment{margin-block:16px 8px;width:100%}
       #timeDistribution .direct-time-hint{margin-block:0 16px;padding:0}
       :is(.field,.object-switcher,.letter-template-fields,.archive-filter-fields) select,#timeDistribution select{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
