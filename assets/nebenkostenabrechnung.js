@@ -1317,17 +1317,7 @@ Mit freundlichen Grüßen
     });
     function openPortfolioInfo(trigger,key,label,row,monthly){
      const info=portfolioInfo[key];if(!info)return;
-     const dialog=makeImportEl('dialog',undefined,'portfolio-info-dialog');
-     dialog.lang='de';dialog.setAttribute('aria-label',label);
-     const heading=makeImportEl('header',undefined,'portfolio-info-heading');
-     const close=settlementCloseButton(()=>dialog.close(),'Schließen','portfolio-info-close');
-     const title=makeImportEl('h3',label);title.tabIndex=-1;title.autofocus=true;
-     heading.append(title,close);
-     const content=makeImportEl('div',undefined,'portfolio-info-content');
-     content.tabIndex=0;content.setAttribute('role','region');content.setAttribute('aria-label','Erläuterung zur Kennzahl');
-     function paragraph(title,value){
-      const line=makeImportEl('p');line.append(makeImportEl('strong',title+' '),document.createTextNode(value));content.append(line);
-     }
+     openSettlementInfo(trigger,label,paragraph=>{
      paragraph('Herkunft:',info[0]);paragraph('Formel:',info[1]);
      paragraph('Angezeigter Wert:',portfolioValue(key,row,monthly));
      if(row?.wealthInfo)for(const [title,value] of row.wealthInfo)paragraph(title,value);
@@ -1337,6 +1327,21 @@ Mit freundlichen Grüßen
       if(!Number.isFinite(row?.[key]))paragraph('Hinweis:','Keine eindeutig zuordenbare aktuelle Kaltmiete mit Wohnfläche vorhanden.');
       else if(coverage)paragraph('Hinweis:',coverage+'. Einheiten ohne eindeutige Mietangaben oder Wohnfläche wurden nicht eingerechnet.');
      }else if(!row?.wealthInfo&&(coverage||!Number.isFinite(row?.[key])))paragraph('Hinweis:',(coverage?coverage+'. ':'')+'Fehlende Miet- oder Kostenangaben zählen nicht als 0. Teilbeträge enthalten nur bekannte Werte; ein Teilüberschuss ist kein vollständiges Ergebnis.');
+     });
+    }
+    function openSettlementInfo(trigger,label,fill){
+     const dialog=makeImportEl('dialog',undefined,'portfolio-info-dialog');
+     dialog.lang='de';dialog.setAttribute('aria-label',label);
+     const heading=makeImportEl('header',undefined,'portfolio-info-heading');
+     const close=settlementCloseButton(()=>dialog.close(),'Schließen','portfolio-info-close');
+     const title=makeImportEl('h3',label);title.tabIndex=-1;title.autofocus=true;
+     heading.append(title,close);
+     const content=makeImportEl('div',undefined,'portfolio-info-content');
+     content.tabIndex=0;content.setAttribute('role','region');content.setAttribute('aria-label','Erläuterungen');
+     function paragraph(title,value){
+      const line=makeImportEl('p');line.append(makeImportEl('strong',title+' '),document.createTextNode(value));content.append(line);
+     }
+     fill(paragraph);
      dialog.append(heading,content);root.append(dialog);
      trigger.setAttribute('aria-expanded','true');
      dialog.addEventListener('click',event=>{if(event.target===dialog){const rect=dialog.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dialog.close();}});
@@ -1386,7 +1391,10 @@ Mit freundlichen Grüßen
      if(options.some(([value])=>value===active))field.value=active;
     }
     function portfolioInfoButton(key,label,row,monthly=false){
-     const button=action('',()=>openPortfolioInfo(button,key,label,row,monthly));
+     return settlementInfoButton(label,button=>openPortfolioInfo(button,key,label,row,monthly));
+    }
+    function settlementInfoButton(label,onOpen){
+     const button=action('',()=>onOpen(button));
      button.className='portfolio-info-button';
      button.setAttribute('aria-label','Information: '+label);
      button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-expanded','false');
@@ -5037,11 +5045,11 @@ Mit freundlichen Grüßen
 
     const contractPartnerRow = document.createElement('div');
     contractPartnerRow.className = 'field full';
-    contractPartnerRow.innerHTML = `<button type="button" class="contact-edit" aria-expanded="false" aria-controls="contractPartnerFields">＋ Weiterer Vertragspartner (optional)</button>
+    contractPartnerRow.innerHTML = `<button type="button" class="contact-edit" aria-expanded="false" aria-controls="contractPartnerFields">＋ Weitere Mitmieter (optional)</button>
      <div id="contractPartnerFields" hidden><div class="form-grid">
       <div class="field"><label for="contractPartnerFirst">Vorname</label><input id="contractPartnerFirst" maxlength="200"></div>
       <div class="field"><label for="contractPartnerLast">Nachname</label><input id="contractPartnerLast" maxlength="200"></div>
-     </div><button type="button" class="contact-edit">Weiteren Vertragspartner entfernen</button></div>`;
+     </div><button type="button" class="contact-edit">Mitmieter entfernen</button></div>`;
     contactFields[2].closest('.field').after(contractPartnerRow);
     const [addPartner, removePartner] = contractPartnerRow.querySelectorAll('button');
     const partnerFields = contractPartnerRow.querySelector('#contractPartnerFields');
@@ -5115,7 +5123,18 @@ Mit freundlichen Grüßen
     const contactRole = contactFields[0];
     const residentRoles = ['Mitbewohner','Untermieter'];
     const contactRoles = [...new Set(contactSelections.map(([,role])=>role)),...residentRoles];
-    for(const role of residentRoles)contactRole.add(new Option(role,role));
+    contactRole.add(new Option('Untermieter','Untermieter'));
+    const contactRoleLabel=contactRole.previousElementSibling;
+    const contactRoleHeading=makeImportEl('div',undefined,'contact-role-heading');
+    const contactRoleInfo=settlementInfoButton('Kontaktrolle',button=>openSettlementInfo(button,'Kontaktrolle',paragraph=>{
+     paragraph('Mieter/in (Hauptmieter/in)','Hat den Mietvertrag direkt mit dem Vermieter. Bei vereinbarten Vorauszahlungen rechnet der Vermieter mit dem Mieter ab.');
+     paragraph('Mitmieter/in','Steht als gleichberechtigter Vertragspartner im selben Mietvertrag. Beide erhalten eine gemeinsame Abrechnung. Den Namen kannst du unter „Weitere Mitmieter“ eintragen.');
+     paragraph('Untermieter/in','Hat einen Untermietvertrag mit dem Hauptmieter. Eine Abrechnung aus dem Untermietvertrag läuft über den Hauptmieter.');
+     paragraph('Wer nur mitwohnt','Steht die Person nicht im Miet- oder Untermietvertrag, kannst du ihren Namen bei Bedarf in einer internen Notiz festhalten.');
+    }));
+    contactRoleLabel.before(contactRoleHeading);
+    contactRoleHeading.append(contactRoleLabel,contactRoleInfo);
+
 
     const contactArchiveGroup=document.createElement("details");
     contactArchiveGroup.className="billing-group contact-detail-group";
@@ -6209,6 +6228,10 @@ ${form.elements.fromName.value}`;
      cancelDistributionTenant.hidden=true;
      editingContact = index;
      const contact = contacts[index];
+     for(const option of Array.from(contactRole.options)){
+      if(option.value==='Mitbewohner')option.remove();
+     }
+     if(contact?.[0]==='Mitbewohner')contactRole.add(new Option('Mitbewohner (Altbestand)','Mitbewohner'));
      contactFields.forEach((field, i) => { field.value = contact?.[i] ?? ''; });
      const addressOptions=postalLeaseOptions(index);
      postalSource.replaceChildren(new Option('Manuelle Postanschrift',''));
@@ -6281,9 +6304,11 @@ ${form.elements.fromName.value}`;
      const add=action('+ Mietverhältnis hinzufügen',()=>editContactLease(index,null));add.className='btn settlement-highlight';contactLeasePanel.append(add);
     }
     function editLeaseResident(lease,existing){
-     if(!permitSettlement('contacts'))return;
+     if(!permitSettlement('contacts')||!savedLeases.includes(lease)||contacts[lease.tenantId]?.[0]!=='Mieter/in')return;
      const dialog=makeImportEl('dialog',undefined,'card import-assignment-dialog');
-     const heading=makeImportEl('h3',existing?'Bewohnerzuordnung bearbeiten':'Bewohner zuordnen');
+     const heading=makeImportEl('h3',existing?'Zuordnung bearbeiten':'Untermieter zuordnen');
+     const unit=savedUnits.find(item=>item.id===lease.unitId);
+     const contract=makeImportEl('p',[unit?.name,'Hauptmieter: '+tenantLabel(lease.tenantId),lease.start+' – '+(lease.end||'offen')].filter(Boolean).join(' · '),'mini');
      const form=makeImportEl('form',undefined,'form-grid');
      function field(label,control){
       const wrapper=makeImportEl('label',label,'field full');
@@ -6299,8 +6324,9 @@ ${form.elements.fromName.value}`;
      contact.value=existing?.contactId||'';
      contact.disabled=Boolean(existing);
      const role=field('Rolle im Mietverhältnis',document.createElement('select'));
-     for(const value of ['Mitmieter',...residentRoles])role.add(new Option(value,value));
-     role.value=existing?.role||residentRoles[0];role.disabled=Boolean(existing);
+     const currentRole=existing?.role||'Untermieter';
+     role.add(new Option(currentRole,currentRole));
+     role.value=currentRole;role.disabled=true;
      const start=field('Einzugsdatum (optional)',document.createElement('input'));
      const end=field('Auszugsdatum (optional)',document.createElement('input'));
      start.type=end.type='date';start.value=existing?.start||'';end.value=existing?.end||'';
@@ -6325,7 +6351,7 @@ ${form.elements.fromName.value}`;
        dialog.close();renderContactLeases(editingContact);renderContacts();renderBillingContacts();refreshOpenUnitLeaseHistory();
       }catch(error){status.textContent=settlementErrorMessage(error);save.disabled=false;}
      });
-     dialog.append(heading,form);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+     dialog.append(heading,contract,form);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
      root.append(dialog);dialog.showModal();
     }
     function openDistributionTenant() {
@@ -6472,7 +6498,7 @@ ${form.elements.fromName.value}`;
      const firstName = partnerFirst.value.trim(), lastName = partnerLast.value.trim();
      if (firstName || lastName) {
       if (!firstName || !lastName) {
-       contactStatus.textContent = 'Bitte Vor- und Nachnamen des weiteren Vertragspartners eingeben.';
+       contactStatus.textContent = 'Bitte Vor- und Nachnamen des Mitmieters eingeben.';
        (firstName ? partnerLast : partnerFirst).focus();
        return;
       }
@@ -8856,12 +8882,13 @@ ${form.elements.fromName.value}`;
        edit.className='contact-edit';
        entry.append(edit);
       }
-      const assign=action('Bewohner zuordnen',()=>editLeaseResident(lease));
+      const assign=action('Untermieter zuordnen',()=>editLeaseResident(lease));
       assign.className='contact-edit';
       entry.append(assign);
       leaseHistory.append(entry);
       previousTenant.add(new Option(label,lease.id));
      }
+     if(unit&&!leases.length)leaseHistory.append(makeImportEl('p','Lege zuerst ein Mietverhältnis mit dem Hauptmieter an, um Untermieter zuzuordnen.','mini'));
      previousTenant.value=leases.some(lease=>lease.id===selected)?selected:'';
      return leases;
     }
@@ -9892,7 +9919,7 @@ ${form.elements.fromName.value}`;
          if(changed(19)||changed(20))c[companyIndex+2]=externalContactReference(row[19],row[20]);
          if(changed(21)||changed(22)){
           const firstName=short(row[21]),lastName=short(row[22]);
-          if(Boolean(firstName)!==Boolean(lastName))throw Error('Vor- und Nachnamen des weiteren Vertragspartners eingeben.');
+          if(Boolean(firstName)!==Boolean(lastName))throw Error('Vor- und Nachnamen des Mitmieters eingeben.');
           c[companyIndex+3]=firstName?{firstName,lastName}:null;
          }
         }else if(tab.name==='Kontaktnotizen'){
@@ -16160,13 +16187,15 @@ ${form.elements.fromName.value}`;
       }
       #statistik .portfolio-metrics .metric{position:relative;min-width:0}
       #statistik .portfolio-metrics .metric b{font-variant-numeric:tabular-nums;padding-inline-end:30px;overflow-wrap:anywhere}
-      #statistik .portfolio-info-button{
+      .portfolio-info-button{
         display:grid;place-items:center;min-width:0;min-height:0;margin:0;padding:0;
         color:var(--nic-ink);background:transparent;border:0;box-shadow:none;cursor:pointer;border-radius:8px;
       }
       #statistik .portfolio-info-button{position:absolute;inset-block-start:3px;inset-inline-end:3px;width:36px;height:36px}
-      #statistik .portfolio-info-button svg{width:18px;height:18px;pointer-events:none}
-      #statistik .portfolio-info-button:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
+      .portfolio-info-button svg{width:18px;height:18px;pointer-events:none}
+      .portfolio-info-button:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
+      .contact-role-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
+      .contact-role-heading .portfolio-info-button{width:36px;height:36px;flex:none}
       .portfolio-info-dialog .portfolio-info-heading h3:focus{outline:none}
       .portfolio-info-dialog{
         --portfolio-dialog-gutter-x:max(16px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));

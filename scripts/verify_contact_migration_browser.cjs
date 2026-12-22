@@ -111,7 +111,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   assert.equal(draft().contacts[newId][1],'Clara');
   await page.locator('.tabs > [data-page="kontakte"]').click();
   await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
-  const addPartner=page.getByRole('button',{name:'＋ Weiterer Vertragspartner (optional)',exact:true});
+  const addPartner=page.getByRole('button',{name:'＋ Weitere Mitmieter (optional)',exact:true});
   await addPartner.click();
   await page.locator('#contractPartnerFirst').fill('Lisien');
   await page.locator('#contractPartnerLast').fill('Schmitz');
@@ -134,7 +134,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
    }
   }
   assert.equal(await page.locator('#contractPartnerLast').inputValue(),'Schmitz');
-  await page.getByRole('button',{name:'Weiteren Vertragspartner entfernen',exact:true}).click();
+  await page.getByRole('button',{name:'Mitmieter entfernen',exact:true}).click();
   await saveChanges.click();
   await jointContact.waitFor({state:'detached'});
   await page.waitForLoadState('networkidle');
@@ -329,9 +329,9 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await unitButton.click();
   const leaseEditor=page.locator('.unit-lease-editor');
   await leaseEditor.locator('summary').click();
-  await leaseEditor.getByRole('button',{name:'Bewohner zuordnen',exact:true}).click();
+  await leaseEditor.getByRole('button',{name:'Untermieter zuordnen',exact:true}).click();
   await dialog.getByLabel('Kontakt',{exact:true}).selectOption(mia);
-  await dialog.getByLabel('Rolle im Mietverhältnis').selectOption('Untermieter');
+  assert.equal(await dialog.getByLabel('Rolle im Mietverhältnis').inputValue(),'Untermieter');
   await dialog.getByLabel('Einzugsdatum (optional)').fill('2025-02-01');
   await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
   await dialog.waitFor({state:'detached'});
