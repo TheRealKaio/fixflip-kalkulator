@@ -1337,13 +1337,19 @@ Mit freundlichen Grüßen
      button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".75" fill="currentColor" stroke="none"/></svg>';
      return button;
     }
+    function portfolioYearSpan(years){
+     const ordered=[...new Set(years.map(String).filter(year=>/^[1-9]\d{3}$/.test(year)))].sort();
+     const first=ordered[0],last=ordered.at(-1);
+     return first?(first===last?first:first+' bis '+last):'';
+    }
+    function portfolioPeriodYears(periods){
+     return portfolioYearSpan(periods.flatMap(({from,to})=>[String(from).slice(0,4),String(to).slice(0,4)]));
+    }
     function appendWealth(report,monthly,showAvailableBalance){
      const api=window.NICProfitability;
      const recorded=api.portfolioWealth(report,showAvailableBalance);
      const format=value=>Number.isFinite(value)?portfolioCurrency.format(value/100):'n.a.';
-     const date=value=>value.split('-').reverse().join('.');
-     const periods=[...new Map(report.units.flatMap(row=>row.wealthPeriods).map(period=>[period.from+' '+period.to,period])).values()]
-      .map(({from,to})=>date(from)+' bis '+date(to)).join(' · ');
+     const periods=portfolioPeriodYears(report.units.flatMap(row=>row.wealthPeriods));
      const tile=makeImportEl('article',undefined,'portfolio-wealth');
      tile.setAttribute('aria-labelledby','portfolioWealthTitle');
      const title=makeImportEl('h3','Vermögensaufbau');title.id='portfolioWealthTitle';
@@ -1355,7 +1361,7 @@ Mit freundlichen Grüßen
      tile.append(heading);
      const panels=makeImportEl('div',undefined,'portfolio-wealth-panels');
      const notes=['Soll-Mieten und erfasste Kosten, keine bestätigten Zahlungseingänge.'];
-     if(recorded.partial)notes.push('Teilbeträge aus verfügbaren Angaben. Miet-, Kosten- oder Finanzierungsdaten können fehlen.');
+     if(recorded.partial)notes.push('Miet-, Kosten- oder Finanzierungsdaten können fehlen.');
      const principal=monthly?recorded.monthlyPrincipal:recorded.principal;
      const surplus=monthly?recorded.monthlySurplus:recorded.surplus;
      const total=monthly?recorded.monthly:recorded.total;
@@ -1462,7 +1468,7 @@ Mit freundlichen Grüßen
         ?(unbilled===1?'1 Einheit ohne Abrechnung: ':'Einheiten ohne Abrechnung: '+unbilled+'. ')+
          'Soll-Miete und Finanzierung für '+report.currentYear+'; nicht abgerechnete Kosten fehlen im Saldo.'
         :'')
-      :yearMode==='latest'?'Letzte gültige Abrechnung je Einheit'+(scopeYears.length?': '+scopeYears.join(', '):'')+'.'
+      :yearMode==='latest'?'Letzte gültige Abrechnung je Einheit'+(scopeYears.length?': '+portfolioYearSpan(scopeYears):'')+'.'
       :yearMode==='range'?'Zeitraum: '+report.range.from+' bis '+report.range.to+'. '+
         'Für frühere Jahre zählen nur jahresbezogen hinterlegte Finanzierungskonditionen. '
       :'Zeitraum: '+yearMode+'.';
@@ -1490,10 +1496,6 @@ Mit freundlichen Grüßen
        tile.append(makeImportEl('span','Ø pro Monat: '+portfolioValue(key,source,true),'mini'));
       tile.append(makeImportEl('span',label));
       if(hint)tile.append(makeImportEl('span',hint,'mini'));
-      if(yearMode!=='current'){
-       const coverage=portfolioCoverage(source,key);
-       if(coverage)tile.append(makeImportEl('span',coverage,'mini'));
-      }
       tile.append(portfolioInfoButton(key,label,source,monthly));
       portfolioMetrics.append(tile);
      }
@@ -1505,8 +1507,7 @@ Mit freundlichen Grüßen
       const name=portfolioGrouping.value==='units'&&objectNames.get(row.objectId)?objectNames.get(row.objectId)+' · '+row.name:row.name;
       entry.append(makeImportEl('summary',name||'Ohne Bezeichnung'));
       if(row.periods?.length){
-       const date=value=>String(value).split('-').reverse().join('.');
-       entry.append(makeImportEl('p',(row.unbilledUnits&&portfolioGrouping.value==='units'?'Zeitraum der Soll-Daten: ':'Ausgewertete Zeiträume: ')+row.periods.map(({from,to})=>date(from)+' bis '+date(to)).join(' · '),'mini'));
+       entry.append(makeImportEl('p',(row.unbilledUnits&&portfolioGrouping.value==='units'?'Zeitraum der Soll-Daten: ':'Ausgewerteter Zeitraum: ')+portfolioPeriodYears(row.periods),'mini'));
       }
       for(const [heading,metrics] of portfolioDetailGroups){
        const section=makeImportEl('section',undefined,'portfolio-detail-group');
@@ -1528,8 +1529,7 @@ Mit freundlichen Grüßen
          list.append(item);
          continue;
         }
-        const value=makeImportEl('dd',portfolioValue(key,row,monthly)),coverage=portfolioCoverage(row,key);
-        if(coverage)value.append(makeImportEl('div',coverage,'mini'));
+        const value=makeImportEl('dd',portfolioValue(key,row,monthly));
         item.append(makeImportEl('dt',label),value);
         list.append(item);
        }

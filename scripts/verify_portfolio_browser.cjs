@@ -254,6 +254,7 @@ async function assertPortfolioDropdowns(browser){
   }
   const wealth=stats.locator('.portfolio-wealth');
   await assertWealthLayout(wealth);
+  assert.equal(await wealth.locator('.portfolio-wealth-heading p').innerText(),'Gesamtzeitraum · 2025');
   const sameBalance=async()=>assert.equal(await wealth.locator('[data-key="wealthSurplus"] dd').innerText(),
    await metrics.locator('.metric').nth(4).locator('b').innerText());
   await sameBalance();
@@ -285,6 +286,46 @@ async function assertPortfolioDropdowns(browser){
   assert.equal(await stats.locator('details > summary').count(),detailCountBeforeRange);
   await range.getByRole('combobox',{name:'Bis Jahr',exact:true}).selectOption('2025');
   assert.match(await stats.locator('.portfolio-status').innerText(),/2024 bis 2025/);
+  assert.equal(await wealth.locator('.portfolio-wealth-heading p').innerText(),'Gesamtzeitraum · 2024 bis 2025');
+  for(const grouping of ['objects','units']){
+   await stats.locator('#portfolioGrouping').selectOption(grouping);
+   const detailRows=stats.locator('.portfolio-record');
+   const displayedPeriods=[];
+   for(const detail of await detailRows.all()){
+    await detail.locator('summary').click();
+    const period=await detail.locator(':scope > p').innerText();
+    assert.match(period,/^Ausgewerteter Zeitraum: (2024 bis 2025|2025)$/);
+    displayedPeriods.push(period);
+    await detail.locator('summary').click();
+   }
+   assert.ok(displayedPeriods.includes('Ausgewerteter Zeitraum: 2024 bis 2025'));
+  }
+  await stats.locator('#portfolioGrouping').selectOption('objects');
+  // No per-value coverage labels in any filter or presentation.
+  for(const mode of ['current','latest','2024','2025','range']){
+   await filters.selectOption(mode);
+   for(const object of ['','one','two']){
+    await stats.locator('#portfolioObject').selectOption(object);
+    for(const grouping of ['objects','units']){
+     await stats.locator('#portfolioGrouping').selectOption(grouping);
+     for(const period of ['year','month']){
+      await stats.locator('#portfolioPeriod').selectOption(period);
+      assert.doesNotMatch((await metrics.allTextContents()).join(' '),/Teilbetr(?:ag|äge)/);
+      assert.doesNotMatch((await stats.locator('.portfolio-record dl').allTextContents()).join(' '),/Teilbetr(?:ag|äge)/);
+     }
+    }
+   }
+  }
+  await stats.locator('#portfolioObject').selectOption('');
+  await stats.locator('#portfolioGrouping').selectOption('objects');
+  await stats.locator('#portfolioPeriod').selectOption('year');
+  await filters.selectOption('range');
+  await wealth.getByRole('button',{name:'Information: Darlehenstilgung',exact:true}).click();
+  assert.match(await wealthHelp.innerText(),/Zeitraum: 2024 bis 2025/);
+  await wealthHelp.getByRole('button',{name:'Schließen',exact:true}).click();
+  await stats.locator('#portfolioPeriod').selectOption('month');
+  assert.equal(await wealth.locator('.portfolio-wealth-heading p').innerText(),'Monatsdurchschnitt · 2024 bis 2025');
+  await stats.locator('#portfolioPeriod').selectOption('year');
   assert.equal(await stats.locator('details > summary').count(),2);
   assert.match(await metrics.locator('.metric').nth(2).locator('b').innerText(),/^18\.000,00/);
   assert.match(await average(2).innerText(),/^Ø pro Monat: 750,00/);
