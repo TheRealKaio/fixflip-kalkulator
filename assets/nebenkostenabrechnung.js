@@ -6388,6 +6388,28 @@ ${form.elements.fromName.value}`;
      costMode.add(new Option('Vorauszahlung',''));
      costMode.add(new Option('Pauschale einschließlich Heizkosten','flat'));
      costMode.value=existing?.costMode||'';
+     const retainedResidents=new Map((existing?.residents||[]).map(resident=>[resident.id,resident]));
+     // Existing assignments must remain manageable even though the old assignment UI is retired.
+     if(retainedResidents.size){
+      const group=document.createElement('fieldset');group.className='form-grid full';
+      const legend=document.createElement('legend');legend.textContent='Bestehende Bewohnerzuordnungen';group.append(legend);
+      for(const resident of retainedResidents.values()){
+       const row=makeImportEl('div',undefined,'contact-lease-actions full');
+       row.append(makeImportEl('span',[tenantLabel(resident.contactId),resident.role,resident.start||existing.start,resident.end||existing.end||'offen'].join(' · ')));
+       const remove=recordRemoveButton('Bewohnerzuordnung',()=>{
+        if(Object.values(contacts).some(contact=>contact?.[postalLeaseIndex]===resident.id)){
+         settlementNotice('Diese Zuordnung wird noch als Postanschrift verwendet.');return;
+        }
+        if(settlementArchive.some(record=>record.unitId===existing.unitId||record.leaseId===existing.id)){
+         settlementNotice('Zu dieser Einheit bestehen gespeicherte Abrechnungen. Historische Zuordnungen bleiben geschützt.');return;
+        }
+        if(!window.confirm('Bewohnerzuordnung entfernen? Der Kontakt bleibt erhalten.'))return;
+        retainedResidents.delete(resident.id);row.remove();
+       });
+       row.append(remove);group.append(row);
+      }
+      form.append(group);
+     }
      const periods=document.createElement('div');periods.className='full';form.append(periods);
      const periodIds=new WeakMap();
      function addTerms(values={}){
@@ -6414,6 +6436,13 @@ ${form.elements.fromName.value}`;
      const cancel=action('Abbrechen',()=>dialog.close());cancel.className='btn';const save=document.createElement('button');save.type='submit';save.className='btn settlement-highlight';save.textContent='Speichern';form.append(cancel,save);
      form.addEventListener('submit',async e=>{e.preventDefault();if(contacts[index]!==owner){status.textContent='Kontakt wurde geändert. Bitte erneut öffnen.';return;}
       const next={...(existing||{}),id:existing?.id||modelId(),unitId:unit.value,tenantId:String(index),start:start.value,end:end.value,periods:[...periods.querySelectorAll('fieldset')].map(group=>({id:periodIds.get(group),...Object.fromEntries([...group.querySelectorAll('input')].map(i=>[i.name,i.value]))}))};
+      if(existing?.residents!==undefined){
+       const removed=existing.residents.filter(resident=>!retainedResidents.has(resident.id));
+       if(removed.length&&(settlementArchive.some(record=>record.unitId===existing.unitId||record.leaseId===existing.id)||Object.values(contacts).some(contact=>removed.some(resident=>contact?.[postalLeaseIndex]===resident.id)))){
+        status.textContent='Die Zuordnung wird noch für Abrechnungen oder Postanschriften benötigt.';return;
+       }
+       if(retainedResidents.size)next.residents=[...retainedResidents.values()];else delete next.residents;
+      }
       if(deposit.value||existing?.deposit!==undefined)next.deposit=deposit.value;
       if(costMode.value||existing?.costMode!==undefined)next.costMode=costMode.value;
       if(costMode.value==='flat')for(const term of next.periods)term.heatingCosts='';
@@ -7367,6 +7396,13 @@ ${form.elements.fromName.value}`;
     }
     function modelError(objects,units,leases){
      for(const o of objects){const max=Number(o.fields.propertyUnits),count=units.filter(u=>u.objectId===o.id).length;if(count&&(!Number.isInteger(max)||max<1||count>max))return 'Einheitenzahl für '+o.fields.propertyName+' fehlt oder ist überschritten.';}
+     for(const [label,records] of [['Objekt',objects],['Einheit',units],['Mietverhältnis',leases]]){
+      const ids=new Set();
+      for(const record of records){
+       if(!record||typeof record.id!=='string'||!record.id||ids.has(record.id))return label+' ohne eindeutige ID oder mit doppelter ID.';
+       ids.add(record.id);
+      }
+     }
      for(const u of units)if(!objects.some(o=>o.id===u.objectId))return 'Einheit ohne eindeutiges Objekt.';
      const termIds=new Set(),residentIds=new Set(),leasesByUnit=new Map();
      for(const lease of leases){
