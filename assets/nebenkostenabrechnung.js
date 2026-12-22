@@ -5055,6 +5055,7 @@ Mit freundlichen Grüßen
     const partnerFields = contractPartnerRow.querySelector('#contractPartnerFields');
     const [partnerFirst, partnerLast] = partnerFields.querySelectorAll('input');
     function showContractPartner(show) {
+     show = show && !contractPartnerRow.hidden;
      partnerFields.hidden = !show;
      addPartner.hidden = show;
      addPartner.setAttribute('aria-expanded', String(show));
@@ -6218,6 +6219,9 @@ ${form.elements.fromName.value}`;
 
     function syncTenancyPanel() {
      const isTenant=contactRole.value==='Mieter/in';
+     contractPartnerRow.hidden=['Vermieter/in','Verwalter/in'].includes(contactRole.value);
+     if(contractPartnerRow.hidden)showContractPartner(false);
+     else if(partnerFirst.value||partnerLast.value)showContractPartner(true);
      contactArchiveGroup.hidden=!isTenant||editingContact===null;
      if(contactArchiveGroup.hidden)contactArchiveGroup.open=false;
      contactLeasePanel.hidden=editingContact===null||!isTenant&&!savedLeases.some(l=>l.residents?.some(r=>r.contactId===String(editingContact)));
@@ -6473,7 +6477,8 @@ ${form.elements.fromName.value}`;
       return;
      }
      if (Object.values(company).some(Boolean)) contact[companyIndex] = company;
-     const firstName = partnerFirst.value.trim(), lastName = partnerLast.value.trim();
+     const allowPartner=!['Vermieter/in','Verwalter/in'].includes(contact[0]);
+     const firstName = allowPartner?partnerFirst.value.trim():'', lastName = allowPartner?partnerLast.value.trim():'';
      if (firstName || lastName) {
       if (!firstName || !lastName) {
        contactStatus.textContent = 'Bitte Vor- und Nachnamen des Mitmieters eingeben.';
