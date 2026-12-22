@@ -244,6 +244,7 @@ for (const area of [...areas,'einheiten']) {
  assert.equal(await activePage.getAttribute('id'), area);
  if(area==='objekte'||area==='einheiten'){
   const switcher=activePage.locator('.immobilien-view-switch');
+  await page.mouse.move(0,0); // Measure selection without the pointer resting on the clicked control.
   assert.equal((await tabColors(switcher))[0],'rgb(237, 244, 252)');
   assert.deepEqual(await tabColors(switcher.locator('[aria-pressed="true"]')),['rgb(255, 255, 255)','none']);
  }
