@@ -16130,7 +16130,13 @@ ${form.elements.fromName.value}`;
       #statistik .portfolio-filters{margin-block:0 12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
       #statistik .portfolio-filters{align-items:start}
       #statistik .portfolio-filters .field > span{font-size:var(--nic-body-font-size,16px);font-weight:700;color:var(--nic-ink);line-height:1.35}
-      #statistik .portfolio-filters .portfolio-period-field{display:flex;flex-direction:column}
+      #statistik .portfolio-filters > .field{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;align-content:start;align-items:start;gap:5px;margin:0;padding:0}
+      #statistik .portfolio-filters > .field > span{display:block;grid-row:1;margin:0;padding:0}
+      #statistik .portfolio-filters > .field > :is(select,.portfolio-year-trigger){grid-row:2;margin:0}
+      #statistik .portfolio-filters > .portfolio-period-field > .portfolio-range{grid-row:3;margin-block-start:3px}
+      @supports(grid-template-rows:subgrid){
+       #statistik .portfolio-filters > .field{grid-row:span 3;grid-template-rows:subgrid;row-gap:5px}
+      }
       #statistik .portfolio-filters :is(.field,select,.portfolio-year-field){min-width:0;width:100%}
       #statistik .portfolio-filters [hidden]{display:none!important}
       #statistik .portfolio-filters :is(select,.portfolio-year-trigger){
