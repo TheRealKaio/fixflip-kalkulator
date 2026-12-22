@@ -16270,9 +16270,9 @@ ${form.elements.fromName.value}`;
       .portfolio-wealth{grid-column:1/-1;min-width:0;margin-block-start:16px;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);overflow:hidden;background:#fff}
       .portfolio-wealth-heading{padding:14px 12px;background:#fff}
       #statistik .portfolio-wealth-heading > p{margin:6px 0 0}
-      #statistik .portfolio-wealth-heading > h3{display:flex;align-items:center;gap:8px;margin:0;font-size:var(--nic-h3-font-size,18px);line-height:1.25;overflow-wrap:anywhere}
+      #statistik .portfolio-wealth-heading > h3{display:flex;align-items:center;gap:8px;margin:0;font-size:var(--nic-h2-font-size,22px);line-height:1.25;overflow-wrap:anywhere}
       .portfolio-wealth-heading > h3 > span{flex:none}
-      .portfolio-wealth h3 svg{display:block;width:28px;height:28px;color:var(--nic-green)}
+      .portfolio-wealth h3 svg{display:block;width:32px;height:32px;color:var(--nic-green)}
       #statistik .portfolio-wealth .portfolio-detail-list{grid-template-columns:minmax(0,1fr);gap:0}
       #statistik .portfolio-wealth .portfolio-wealth-line{position:relative;padding:10px 36px 10px 12px;align-items:center}
       #statistik .portfolio-wealth .portfolio-wealth-line:not(:first-child){border-block-end:0}
