@@ -1412,6 +1412,10 @@ assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
  assert.equal(columnDraft.ocrImportAudit.verification.checked,5);
  assert.equal(columnDraft.ocrImportAudit.verification.references.wohngeld[0],'300,00');
  assert.equal(columnDraft.ocrImportAudit.verification.references.ruecklage[0],'50,00');
+ assert.deepEqual(columnDraft.references.wohngeld,['300,00','20,00'],'Wohngeldabschluss becomes a separate independent reference');
+ assert.deepEqual(columnDraft.references.ruecklage,['50,00','10,00']);
+ assert.deepEqual(columnDraft.references.all,['',''],'Wohngeld without reserves must not populate the grand total');
+
  await columnPage.close();
  const permutedPage=await browser.newPage();
  await permutedPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript; charset=utf-8',body:source}:{contentType:'text/html; charset=utf-8',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
@@ -2381,6 +2385,11 @@ try {
  await manualPage.setViewportSize({width:1440,height:900});
  await manualPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
  assert.deepEqual(await verifyPositionLayout(false), expectedLayout);
+ const desktopSubtotal=table.locator('[data-subtotal="umlagefaehig"]');
+ assert.deepEqual(await desktopSubtotal.evaluate(row=>{
+  const style=getComputedStyle(row.firstElementChild),end=getComputedStyle(row.lastElementChild);
+  return [style.borderTopLeftRadius,style.borderBottomLeftRadius,end.borderTopRightRadius,end.borderBottomRightRadius,style.backgroundColor];
+ }),['0px','12px','0px','12px','rgb(237, 244, 252)']);
  await group.click();
  assert(await group.evaluate(button => ['total', 'share'].every(name => {
   const summary = button.parentElement.querySelector('.section-summary-' + name);
@@ -2389,6 +2398,39 @@ try {
   return Boolean(summary.textContent) && Math.abs(textRight(summary) - textRight(total)) <= 1;
  })));
  await group.click();
+ // The independent document comparison remains readable while collapsed.
+ const comparison=manualPage.locator('.position-balance-panel');
+ const comparisonSummary=comparison.locator('.position-balance-summary');
+ for(const viewport of [{width:1440,height:900},{width:820,height:1180},{width:390,height:844}]){
+  await manualPage.setViewportSize(viewport);
+  assert.equal(await comparison.getAttribute('open'),null);
+  assert.equal(await comparisonSummary.isVisible(),true);
+  assert.match(await comparisonSummary.innerText(),/Gesamtsumme/);
+  const known=await table.locator('.grand-total').innerText();
+  assert.ok((await comparisonSummary.innerText()).includes(known));
+  assert.equal(await comparisonSummary.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+  assert.match(await comparisonSummary.innerText(),/Einnahmen \/ Gutschriften/);
+  assert.match(await comparisonSummary.innerText(),/„–“ bedeutet: kein Betrag erfasst/);
+
+ }
+ // Missing and invalid inputs are not treated as actual zero or included in totals.
+ const blankAmount=table.locator('.review-money').evaluateAll(fields=>fields.findIndex(field=>field.value===''));
+ assert.ok(await blankAmount>=0);
+ const missing=table.locator('.review-money').nth(await blankAmount);
+ const originalGrand=await table.locator('.grand-total').innerText();
+ await missing.evaluate(field=>{field.value='1e2';field.dispatchEvent(new Event('input',{bubbles:true}));});
+ assert.equal(await table.locator('.grand-total').innerText(),originalGrand);
+ assert.match(await comparisonSummary.innerText(),/Beträge können fehlen/);
+ await missing.evaluate(field=>{field.value='';field.dispatchEvent(new Event('input',{bubbles:true}));});
+ await comparison.locator('summary').click();
+ const expectedField=comparison.locator('[data-balance-block="all"] input').first();
+ await expectedField.fill('123,45');
+ await comparison.locator('summary').click();
+ assert.match(await comparisonSummary.innerText(),/Beleg: 123,45/);
+ assert.equal(await comparison.getAttribute('open'),null);
+ await comparison.locator('summary').click();
+ await expectedField.fill('');
+ await comparison.locator('summary').click();
  await manualPage.setViewportSize({width:820,height:1180});
  assert.deepEqual(await verifyPositionLayout(false), expectedLayout);
  await manualPage.setViewportSize({width:932,height:430});
@@ -2396,6 +2438,33 @@ try {
  assert.equal(await manualPage.locator('#unitReviewTable thead .position-action-cell').evaluate(cell=>getComputedStyle(cell).backgroundColor),'rgb(255, 255, 255)','Blank action header uses white even when the table scrolls');
  await manualPage.setViewportSize({width:390,height:844});
  assert.deepEqual(await verifyPositionLayout(true), expectedLayout);
+ // Open every cost group and verify whitespace after its add button box,
+ // including the final group followed by the grand total.
+ const costGroups=table.locator('[data-toggle-position-section]');
+ for(const toggle of await costGroups.all()){
+  if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();
+  const gap=await table.evaluate((element,id)=>{
+   const add=element.querySelector('.add-row[data-position-section="'+id+'"]');
+   let next=add.nextElementSibling;
+   while(next&&!next.getClientRects().length)next=next.nextElementSibling;
+   return next.getBoundingClientRect().top-add.getBoundingClientRect().bottom;
+  },await toggle.getAttribute('data-toggle-position-section'));
+  assert.ok(gap>=15,'Minimum 16px separation after add-position box, measured '+gap);
+  const add=table.locator('.add-row[data-position-section="'+await toggle.getAttribute('data-toggle-position-section')+'"]');
+  assert.deepEqual(await add.evaluate(row=>[getComputedStyle(row).backgroundColor,getComputedStyle(row.firstElementChild).backgroundColor,getComputedStyle(row.querySelector('button')).backgroundColor]),['rgb(255, 255, 255)','rgb(255, 255, 255)','rgb(246, 201, 68)']);
+  const corners=await table.evaluate((element,id)=>{
+   const subtotal=element.querySelector('[data-subtotal="'+id+'"]');
+   const header=element.querySelector('[data-toggle-position-section="'+id+'"]').closest('td');
+   const row=[...element.querySelectorAll('[data-category="'+id+'"]')].find(row=>row.getClientRects().length);
+   const css=node=>{const style=getComputedStyle(node);return [style.borderTopLeftRadius,style.borderTopRightRadius,style.borderBottomRightRadius,style.borderBottomLeftRadius];};
+   return {header:css(header),subtotal:css(subtotal),row:row?css(row):null};
+  },await toggle.getAttribute('data-toggle-position-section'));
+  assert.deepEqual(corners.header,['12px','12px','0px','0px']);
+  assert.deepEqual(corners.subtotal,['0px','0px','12px','12px']);
+  if(corners.row)assert.deepEqual(corners.row,['0px','0px','0px','0px']);
+
+
+ }
  // The position action column contains only the original delete action.
  for (const viewport of [{width:390,height:844},{width:1440,height:900}]) {
   await manualPage.setViewportSize(viewport);
