@@ -16324,6 +16324,15 @@ ${form.elements.fromName.value}`;
       @media(prefers-reduced-motion:reduce){
         :host(:not([data-settlement-phone])) .shell > .tabs::after{transition:none}
       }
+      /* Expand/collapse controls: only the plus/minus glyph responds to hover. */
+      :is(.billing-group,.editor-overview-group,.object-overview-group,.unit-building-group) > summary:is(:hover,:active){box-shadow:none;filter:none}
+      .entry-toggle:is(:hover,:active){background:transparent;box-shadow:none;filter:none;transform:none}
+      @media(hover:hover) and (pointer:fine){
+       .billing-group > summary:hover::after{font-size:calc(1em + .5px)}
+       :is(.editor-overview-group,.object-overview-group,.unit-building-group) > summary:hover::after{font-size:20.5px}
+       .entry-toggle:enabled:hover{font-size:calc(1.4em + .5px)}
+       .position-section-heading:has(.position-section-toggle:enabled:hover) .position-section-symbol::before{font-size:calc(1em + .5px)}
+      }
       /* Selection is a fill; hover is a separate, mouse-only blue shadow.
          Non-interactive information tiles and plain close actions are excluded. */
       @media (hover:hover) and (pointer:fine){
