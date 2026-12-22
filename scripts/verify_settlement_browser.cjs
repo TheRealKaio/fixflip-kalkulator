@@ -198,13 +198,17 @@ await page.setViewportSize({width:1280,height:800});
 const activeTab=areaTabs.locator('.tab.active');
 const otherTab=areaTabs.locator('[data-page="kontakte"]');
 await page.mouse.move(0,0);
-assert.deepEqual(await tabColors(activeTab),['rgb(237, 244, 252)','none']);
-const restingTab=await tabColors(otherTab);
+assert.deepEqual(await tabColors(activeTab),['rgb(255, 255, 255)','none']);
 await otherTab.hover();
-const hoveredTab=await tabColors(otherTab);
-assert.equal(hoveredTab[0],restingTab[0]);
-assert.match(hoveredTab[1],/srgb|50, 121, 200/);
-assert.deepEqual(await tabColors(activeTab),['rgb(237, 244, 252)','none']);
+assert.deepEqual(await tabColors(otherTab),['rgb(255, 255, 255)','none']);
+assert.deepEqual(await tabColors(activeTab),['rgb(255, 255, 255)','none']);
+const underline=await areaTabs.evaluate(nav=>{
+ const style=getComputedStyle(nav,'::after');
+ return {height:style.height,width:parseFloat(nav.style.getPropertyValue('--nic-tab-indicator-width')),
+  activeWidth:nav.querySelector('.tab.active').getBoundingClientRect().width};
+});
+assert.equal(underline.height,'2px');
+assert.ok(underline.width>0&&Math.abs(underline.width-underline.activeWidth)<1);
 await page.setViewportSize(desktopViewport);
 
 assert.deepEqual(await areaMenu.locator('[data-section-option] .settlement-menu-label').allTextContents(),expectedAreaLabels);
