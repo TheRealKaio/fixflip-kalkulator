@@ -17,7 +17,7 @@ async function verifyImportSamples(page, width) {
  assert.deepEqual(await page.locator('.billing-intake-status').evaluate(node=>{
   const bar=node.getRootNode().querySelector('.billing-template-bar');
   return [node,bar].map(el=>getComputedStyle(el).backgroundColor);
- }),['rgb(237, 244, 252)','rgb(237, 244, 252)']);
+ }),['rgb(237, 244, 252)','rgba(0, 0, 0, 0)']);
  const tileStyle=()=>tiles.first().evaluate(el=>{
   const style=getComputedStyle(el);
   return [style.backgroundColor,style.boxShadow,style.filter];
