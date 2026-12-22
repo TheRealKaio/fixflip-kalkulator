@@ -8,6 +8,8 @@ const leases = [];
 const context = vm.createContext({
   byId: id => fields[id],
   savedLeases: leases,
+  savedObjects: [],
+  meterSegmentKey: segment=>JSON.stringify([segment.lease?.id||'',segment.start,segment.end]),
   billingUnitRecord: () => ({id: 'unit'}),
 });
 const section = (start, end) => {
@@ -21,8 +23,9 @@ vm.runInContext([
   section('    const gtzMonths=', '    function billingUnitRecord'),
   section('    function vacancyKey()', '    function segmentLabel'),
   section('    function validBillingPeriod()', '    function checkWizardInputs('),
-  section('    const overlaps=', '    function currentLease'),
+  section('    const overlaps=', '    function objectByName'),
   section('    function allocateTimelineAmount', '    function yearlyPositions'),
+  section('    function residentError(', '    function modelError('),
 ].join('\n'), context);
 
 const lease = (id, start, end = '') => ({unitId: 'unit', id, start, end});
@@ -57,6 +60,36 @@ assert.deepEqual(Array.from(vm.runInContext('allocateTimelineAmount(100, [1, 1, 
 assert.deepEqual(Array.from(vm.runInContext('allocateTimelineAmount(-100, [1, 1, 1])', context)), [-34, -33, -33]);
 assert.equal(vm.runInContext('dateDay("2024-03-01") - dateDay("2024-02-28")', context), 2);
 assert.ok(Math.abs(vm.runInContext('gtzWeight(dateDay("2024-01-01"), dateDay("2024-12-31"))', context) - 1000) < 1e-8);
+{
+ const wgContext=vm.createContext({
+  byId:id=>fields[id],savedObjects:[{id:'house',wg:true}],
+  billingUnitRecord:()=>({id:'unit',objectId:'house'}),
+  meterSegmentKey:segment=>segment.lease?.id||'owner',
+  savedLeases:[{...lease('A','2024-01-01'),tenantId:'a'},{...lease('B','2024-02-01','2024-06-30'),tenantId:'b'}],
+ });
+ vm.runInContext([
+  section('    const gtzMonths=', '    function billingUnitRecord'),
+  section('    function vacancyKey()', '    function segmentLabel'),
+  section('    const overlaps=', '    function objectByName'),
+  section('    function needsWgShares(', '    function renderWgShares('),
+  section('    function residentError(', '    function modelError('),
+ ].join('\n'),wgContext);
+ assert.equal(vm.runInContext('billingTimeline().length',wgContext),3);
+ assert.equal(vm.runInContext('billingTimeline().at(-1).ownerShare',wgContext),true);
+ assert.equal(vm.runInContext('wgPositionShares({},billingTimeline(),100,{A:43,B:56,owner:0})',wgContext),null);
+ assert.deepEqual(Array.from(vm.runInContext('wgPositionShares({},billingTimeline(),100,{A:43,B:56,owner:1})',wgContext)),[43,56,1]);
+ assert.equal(vm.runInContext(`residentError({...savedLeases[0],residents:[
+  {id:'r',contactId:'b',role:'Mitbewohner',start:'2024-02-01',end:'2024-04-30'},
+  {id:'s',contactId:'b',role:'Untermieter',start:'2024-05-01',end:''}
+ ]},{b:['Mieter/in']})`,wgContext),'');
+ assert.match(vm.runInContext(`residentError({...savedLeases[0],residents:[
+  {id:'r',contactId:'missing',role:'Untermieter',start:'',end:''}
+ ]},{})`,wgContext),/Ungültige/);
+ wgContext.savedLeases.push({...lease('C','2024-03-01'),tenantId:'c'},{...lease('D','2024-03-01'),tenantId:'d'});
+ assert.equal(vm.runInContext('billingTimeline().filter(segment=>segment.lease).length',wgContext),4);
+ wgContext.savedObjects[0].wg=false;
+ assert.equal(vm.runInContext('billingTimeline().length',wgContext),0);
+}
 console.log('Mietzeiträume, Leerstand, Schaltjahr, Überschneidung, Gradtagsgewicht und Cent-Verteilung geprüft.');
 
 const periodFields = Object.fromEntries(
@@ -329,7 +362,7 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  const people=[['Mieter/in','Anna','Test'],['Vermieter/in','Ben','Test']];
  const start={value:''};
  const pickerContext=vm.createContext({
-   contacts:people,companyIndex:13,
+   contacts:people,companyIndex:13,contractPartnerIndex:16,
    contactSelections:[],nextTenant:tenantSelect,nextStart:start,
    Option:class {constructor(text,value){Object.assign(this,{text,value});}},
    renderBillingContacts(){},

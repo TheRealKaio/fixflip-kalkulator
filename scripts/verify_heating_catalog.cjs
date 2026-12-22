@@ -142,7 +142,7 @@ async function openPropertyView(page,name){
      header:rect(footer.getRootNode().getElementById(card.id==='objectDetailPanel'?'addObject':'addUnit'))};
    });
    const {footer:f,remove:r,actions:a,save:b,heading:h,toggle:t,buttons}=boxes;
-   assert.equal(buttons.length,3,label+' action count');
+   assert.equal(buttons.length,4,label+' action count');
    assert(a.width>0&&a.left>=h.left-1&&a.right<=h.right+1,label+' actions inside header '+JSON.stringify(boxes));
    if(t.top<a.bottom&&t.bottom>a.top){
     assert(t.left-a.right>=(mobileLayout?12:22)-1,label+' Abstand zum Aufklappen '+JSON.stringify(boxes));
@@ -185,7 +185,7 @@ async function openPropertyView(page,name){
   await openPropertyView(mobile.page,'einheiten');
   await mobile.page.locator('.unit-building-group').getByRole('button',{name:'Wohnung 1 bearbeiten',exact:true}).click();
   const unitFooter=mobile.page.locator('#unitEntryCard .foot-actions');
-  assert.equal(await mobile.page.locator('#unitEntryCard .entry-heading .editor-preparation-button').count(),3);
+  assert.equal(await mobile.page.locator('#unitEntryCard .entry-heading .editor-preparation-button').count(),4);
   await checkFooter(unitFooter,true,'unit 390');
   await mobile.page.locator('#unitEntryCard > .entry-heading').scrollIntoViewIfNeeded();await screenshot(mobile.page,'Einheit-Symbole.png');
   await mobile.page.locator('#unitEntryCard .entry-heading').getByRole('button',{name:'Zählerverwaltung für die Einheit'}).click();

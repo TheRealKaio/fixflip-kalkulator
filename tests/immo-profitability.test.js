@@ -57,6 +57,28 @@ test('mid-month changes use calendar days and overlapping leases do not double c
  const b=lease('b','2024-02-20','2024-02-29',[['2024-02-20','900','0','0']]);
  assert.equal(buildOne({year:2024,leases:[a,b]}).units[0].coldRent,null);
 });
+test('parallel WG contracts sum rent and advances but count unit expenses and area once',()=>{
+ const start='2025-01-01';
+ const leases=[
+  lease('a',start,'',[[start,'500','60','20']]),
+  lease('b',start,'',[[start,'400','45','15']]),
+  {...lease('c',start,'',[[start,'300','100','']]),costMode:'flat'},
+  lease('d',start,'',[[start,'200','0','0']])
+ ];
+ const input={objects:[{...property(),wg:true}],leases,objectId:'o',asOf:'2025-12-01'};
+ const two=buildOne({...input,leases:leases.slice(0,2)}).units[0];
+ const four=buildOne(input).units[0];
+ assert.equal(two.coldRent,1080000);
+ assert.equal(four.coldRent,1680000);
+ assert.equal(two.operatingAdvance,126000);
+ assert.equal(four.operatingAdvance,126000);
+ assert.equal(four.operatingFlatRate,120000);
+ assert.equal(four.heatingAdvance,42000);
+ assert.equal(four.income,1968000);
+ assert.equal(four.costs,two.costs);
+ assert.equal(four.area,two.area);
+ assert.equal(four.occupancy,'Ganzjährig vermietet');
+});
 test('newest active snapshot replaces earlier tenant/owner year costs; embedded history is never summed',()=>{
  const base=record();
  const duplicate=record('u',costRows(),{leaseId:'other'});

@@ -31,6 +31,25 @@ if($mode==='normal'){
   try{$checkExternal($invalid);throw new RuntimeException('Invalid external reference unexpectedly accepted');}
   catch(InvalidArgumentException $expected){}
  }
+ $joint=$a;
+ $joint[16]=['firstName'=>'Lisien','lastName'=>'Schmitz'];
+ $jointDirectory=$checkExternal(['person-a'=>$joint])->contacts;
+ check(count((array)$jointDirectory)===1,'joint contract retains a single contact');
+ check($jointDirectory->{'person-a'}[16]->lastName==='Schmitz','joint contract partner retained');
+ $joint[16]['lastName']='';
+ try{$checkExternal(['person-a'=>$joint]);throw new RuntimeException('Partial contract partner unexpectedly accepted');}
+ catch(InvalidArgumentException $expected){}
+ $residentDraft=[
+  'contacts'=>(object)['person-a'=>$a,'resident-a'=>['Mitbewohner','Erika','Muster']],
+  'objects'=>[],'units'=>[],
+  'leases'=>[['id'=>'lease-a','unitId'=>'unit-a','tenantId'=>'person-a','start'=>'2025-01-01','end'=>'',
+   'residents'=>[['id'=>'occupancy-a','contactId'=>'resident-a','role'=>'Untermieter','start'=>'','end'=>'2025-06-30']]]]
+ ];
+ $validateDraft=static fn(array $draft)=>nic_validate_versioned_contact_draft(json_encode($draft,JSON_THROW_ON_ERROR));
+ check($validateDraft($residentDraft)->leases[0]->residents[0]->contactId==='resident-a','resident role linked by contact ID');
+ $residentDraft['leases'][0]['residents'][0]['contactId']='missing';
+ try{$validateDraft($residentDraft);throw new RuntimeException('Orphaned resident unexpectedly accepted');}
+ catch(InvalidArgumentException $expected){}
  check(nic_coupon_discount(1499,'percent',50)===750,'half cents round up');
  check(nic_coupon_discount(400,'fixed',500)===400,'fixed rebate capped at subtotal');
  check(nic_coupon_discount(1500,'percent',100)===1500,'full discount');
