@@ -1130,7 +1130,7 @@ Mit freundlichen Grüßen
     portfolioPage.setAttribute('aria-labelledby','portfolioTitle');
     portfolioPage.innerHTML=`
       <div class="page-head"><div><h2 id="portfolioTitle">Wirtschaftlichkeitsstatistik</h2>
-      <p class="muted">Mieten und Vorauszahlungen sind vertragliche Soll-Beträge, keine bestätigten Zahlungseingänge. Aus Abrechnungen zählen umlagefähige und nicht umlagefähige Kosten, einschließlich der Rücklagenzuführung. Nur hinterlegte Finanzierungen werden abgezogen. Ohne Finanzierungseintrag wird keine Kreditrate angesetzt.</p></div></div>
+      <p class="muted">Die Statistik basiert auf den vereinbarten Mieten und Vorauszahlungen, nicht auf tatsächlichen Zahlungseingängen. Berücksichtigt werden die umlagefähigen und nicht umlagefähigen Kosten aus den Abrechnungen einschließlich der Rücklagenzuführung. Kreditraten werden nur abgezogen, wenn eine Finanzierung hinterlegt ist.</p></div></div>
       <div class="form-grid portfolio-filters">
         <label class="field"><span>Objekt</span><select id="portfolioObject"></select></label>
         <div class="field portfolio-period-field">
@@ -1470,7 +1470,7 @@ Mit freundlichen Grüßen
         :'')
       :yearMode==='latest'?'Letzte gültige Abrechnung je Einheit'+(scopeYears.length?': '+portfolioYearSpan(scopeYears):'')+'.'
       :yearMode==='range'?'Zeitraum: '+report.range.from+' bis '+report.range.to+'. '+
-        'Für frühere Jahre zählen nur jahresbezogen hinterlegte Finanzierungskonditionen. '
+        'Für frühere Jahre werden nur die Finanzierungsdaten des jeweiligen Jahres berücksichtigt. '
       :'Zeitraum: '+yearMode+'.';
      const balance=report.availableBalance;
      const showAvailableBalance=!financingDemo&&Number.isFinite(monthly?balance?.monthly.availableBalance:balance?.availableBalance);
@@ -1481,11 +1481,16 @@ Mit freundlichen Grüßen
        :[key,label,hint,report.totals]);
      const hasPartial=tiles.some(([key,,,source])=>portfolioCoverage(source,key));
      const hasUnknown=tiles.some(([key,,,source])=>source?.[key]==null);
-     portfolioStatus.textContent=rangeHint+scopeNote+' '+(report.totals?.mixedPeriods?'Die Summen umfassen unterschiedliche Abrechnungszeiträume. ':'')+
+     const mixedPeriods=Boolean(report.totals?.mixedPeriods);
+     const incomplete=hasPartial||hasUnknown||unbilled>0;
+     const dataNote=mixedPeriods&&incomplete?'Die Abrechnungszeiträume können unterschiedlich und die Daten teilweise unvollständig sein. '
+      :mixedPeriods?'Die Abrechnungszeiträume können unterschiedlich sein. '
+      :incomplete?'Die Daten können teilweise unvollständig sein. ':'';
+     const basisNote=showAvailableBalance||incomplete
+      ?'Die angezeigten Summen'+(showAvailableBalance?' und der Überschuss nach Finanzierung':'')+' basieren '+(dataNote?'daher ':'')+'auf den verfügbaren Angaben. ':'';
+     portfolioStatus.textContent=rangeHint+scopeNote.trimEnd()+' '+dataNote+basisNote+
       (monthly?'Monatswerte beziehen sich je Einheit auf den ausgewerteten Zeitraum. ':'')+
       (report.totals?.missingHeating?'Fehlende Heizkosten oder Heizkostenvorauszahlungen sind nicht eingerechnet. ':'')+
-      (hasPartial?'Teilbeträge zeigen nur die erfassten Werte oder Zeiträume. ':'')+
-      (showAvailableBalance?'Der Saldo nach Finanzierung berücksichtigt nur erfasste Werte. ':'')+
       (hasUnknown?'Nicht verfügbare Werte werden als „n.a.“ angezeigt.':'');
      for(const [key,label,hint,source] of tiles){
       const tile=makeImportEl('div',undefined,'metric');

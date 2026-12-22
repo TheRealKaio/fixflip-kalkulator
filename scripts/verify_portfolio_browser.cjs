@@ -209,6 +209,7 @@ async function assertPortfolioDropdowns(browser){
   const stats=page.locator('#statistik');
   await tab.click();
   await stats.waitFor({state:'visible'});
+  assert.match(await stats.locator('.page-head p').innerText(),/Die Statistik basiert auf den vereinbarten Mieten und Vorauszahlungen, nicht auf tatsächlichen Zahlungseingängen/);
   assert.equal(await page.locator('.tabs > .tab:visible').count(),5);
   const captions=stats.locator('.portfolio-filters .field > :is(span,label)');
   assert.deepEqual(await captions.allTextContents(),['Objekt','Betrachtungszeitraum','Darstellung','Ansicht']);
@@ -286,6 +287,7 @@ async function assertPortfolioDropdowns(browser){
   assert.equal(await stats.locator('details > summary').count(),detailCountBeforeRange);
   await range.getByRole('combobox',{name:'Bis Jahr',exact:true}).selectOption('2025');
   assert.match(await stats.locator('.portfolio-status').innerText(),/2024 bis 2025/);
+  assert.match(await stats.locator('.portfolio-status').innerText(),/Für frühere Jahre werden nur die Finanzierungsdaten des jeweiligen Jahres berücksichtigt/);
   assert.equal(await wealth.locator('.portfolio-wealth-heading p').innerText(),'Gesamtzeitraum · 2024 bis 2025');
   for(const grouping of ['objects','units']){
    await stats.locator('#portfolioGrouping').selectOption(grouping);
@@ -472,7 +474,7 @@ async function assertPortfolioDropdowns(browser){
   await yearSelect.selectOption('2024');
   assert.equal(await limitedMetrics.locator('.metric').nth(1).locator('b').innerText(),'n.a.');
   assert.match(await limitedMetrics.locator('.metric').nth(4).locator('b').innerText(),/^-1\.848,24\s*€$/);
-  assert.match(await limitedStats.locator('.portfolio-status').innerText(),/Der Saldo nach Finanzierung berücksichtigt nur erfasste Werte/);
+  assert.match(await limitedStats.locator('.portfolio-status').innerText(),/Die angezeigten Summen und der Überschuss nach Finanzierung basieren (?:daher )?auf den verfügbaren Angaben/);
   await yearSelect.selectOption('current');
   await limited.page.locator('#portfolioGrouping').selectOption('objects');
   await limited.page.locator('#portfolioPeriod').selectOption('year');
@@ -481,8 +483,8 @@ async function assertPortfolioDropdowns(browser){
   assert.match(await limitedMetrics.locator('.metric').nth(0).locator('b').innerText(),/^19\.920,00/);
   assert.doesNotMatch(await limitedMetrics.innerText(),/Teilbetrag/);
   const currentStatus=await limitedStats.locator('.portfolio-status').innerText();
-  assert.match(currentStatus,/Teilbeträge zeigen nur die erfassten Werte oder Zeiträume/);
-  assert.match(currentStatus,/Der Saldo nach Finanzierung berücksichtigt nur erfasste Werte/);
+  assert.match(currentStatus,/Daten teilweise unvollständig sein/);
+  assert.match(currentStatus,/Die angezeigten Summen und der Überschuss nach Finanzierung basieren (?:daher )?auf den verfügbaren Angaben/);
   assert.doesNotMatch(currentStatus,/nicht als 0/);
   await limited.page.locator('#portfolioPeriod').selectOption('month');
   assert.doesNotMatch(await limitedMetrics.innerText(),/Teilbetrag/);
