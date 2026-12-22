@@ -16239,7 +16239,8 @@ ${form.elements.fromName.value}`;
       :host(:not([data-settlement-phone])) .shell > .tabs::after{
         content:'';position:absolute;pointer-events:none;left:0;bottom:0;height:2px;border-radius:2px;
         background:var(--nic-settlement-blue);width:var(--nic-tab-indicator-width,0px);
-        transform:translateX(var(--nic-tab-indicator-x,0px));transition:transform .18s ease,width .18s ease;
+        margin:0;padding:0;box-sizing:border-box;flex:none;
+        transform:translate3d(var(--nic-tab-indicator-x,0px),0,0);transition:transform .18s ease,width .18s ease;
       }
       @media(prefers-reduced-motion:reduce){
         :host(:not([data-settlement-phone])) .shell > .tabs::after{transition:none}
@@ -16293,8 +16294,14 @@ ${form.elements.fromName.value}`;
         const updateIndicator=()=>{
           const tab=eligible(hovered)?hovered:[...nav.querySelectorAll(':scope > .tab.active')].find(eligible);
           const rect=tab?.getBoundingClientRect(),base=nav.getBoundingClientRect();
-          nav.style.setProperty('--nic-tab-indicator-width',rect?rect.width+'px':'0px');
-          if(rect)nav.style.setProperty('--nic-tab-indicator-x',(rect.left-base.left-nav.clientLeft+nav.scrollLeft)+'px');
+          const parts=tab?[...tab.querySelectorAll('.settlement-menu-icon,.settlement-menu-label')].filter(part=>part.getClientRects().length>0).map(part=>part.getBoundingClientRect()):[];
+          const left=parts.length?Math.min(...parts.map(part=>part.left)):rect?.left;
+          const right=parts.length?Math.max(...parts.map(part=>part.right)):rect?.right;
+          // Use the visible icon/label bounds, not the stretched flex button.
+          const scale=nav.offsetWidth?base.width/nav.offsetWidth:1;
+          const width=rect?(right-left)/(scale||1):0;
+          nav.style.setProperty('--nic-tab-indicator-width',width+'px');
+          if(rect)nav.style.setProperty('--nic-tab-indicator-x',((left-base.left)/(scale||1)-nav.clientLeft+nav.scrollLeft)+'px');
         };
         nav.addEventListener('pointerover',event=>{
           if(event.pointerType!=='mouse')return;
