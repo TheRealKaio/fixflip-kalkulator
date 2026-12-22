@@ -14935,7 +14935,10 @@ ${form.elements.fromName.value}`;
       #abrechnung [data-panel="2"] .position-section-heading:has([aria-expanded="true"]){background:var(--nic-settlement-surface)}
       #abrechnung [data-panel="1"] > .billing-group:not([open]) > summary,
       #abrechnung [data-panel="2"] .position-section-heading:has([aria-expanded="false"]){background:#fff}
-      #abrechnung [data-panel="2"] .position-table{border-spacing:0;--position-section-gap:16px}
+      #abrechnung [data-panel="2"] .position-table{border-collapse:separate;border-spacing:0;--position-section-gap:16px}
+      #abrechnung [data-panel="2"] .position-table:not(.position-table-stacked) .subtotal-row:not(.grand-total-row) td:first-child{border-bottom-left-radius:12px}
+      #abrechnung [data-panel="2"] .position-table:not(.position-table-stacked) .subtotal-row:not(.grand-total-row) td:last-child{border-bottom-right-radius:12px}
+      #abrechnung [data-panel="2"] .position-table-stacked .subtotal-row:not(.grand-total-row){border-radius:0 0 12px 12px;overflow:hidden}
       #abrechnung [data-panel="2"] .position-table .group-row td{border-radius:12px}
       #abrechnung [data-panel="2"] .position-table .group-row:has([aria-expanded="true"]) td{background:var(--nic-settlement-surface);border-radius:12px 12px 0 0;box-shadow:none}
       #abrechnung [data-panel="2"] .position-table .group-row:has([aria-expanded="true"]) :is(.position-section-heading,.position-section-toggle){border-radius:12px 12px 0 0}
@@ -16376,10 +16379,9 @@ ${form.elements.fromName.value}`;
       :is(.billing-group,.editor-overview-group,.object-overview-group,.unit-building-group) > summary:is(:hover,:active){box-shadow:none;filter:none}
       .entry-toggle:is(:hover,:active){background:transparent;box-shadow:none;filter:none;transform:none}
       @media(hover:hover) and (pointer:fine){
-       .billing-group > summary:hover::after{font-size:calc(1em + .5px)}
-       :is(.editor-overview-group,.object-overview-group,.unit-building-group) > summary:hover::after{font-size:20.5px}
-       .entry-toggle:enabled:hover{font-size:calc(1.4em + .5px)}
-       .position-section-heading:has(.position-section-toggle:enabled:hover) .position-section-symbol::before{font-size:calc(1em + .5px)}
+       :is(.billing-group,.editor-overview-group,.object-overview-group,.unit-building-group) > summary:hover::after,
+       .entry-toggle:enabled:hover,
+       .position-section-heading:has(.position-section-toggle:enabled:hover) .position-section-symbol{color:var(--nic-ink)}
       }
       /* Selection is a fill; hover is a separate, mouse-only blue shadow.
          Non-interactive information tiles and plain close actions are excluded. */
