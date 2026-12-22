@@ -6263,19 +6263,19 @@ ${form.elements.fromName.value}`;
      for(const lease of items){
       const unit=savedUnits.find(u=>u.id===lease.unitId),obj=savedObjects.find(o=>o.id===unit?.objectId);
       const card=document.createElement('article');card.className='card';const h=document.createElement('h4');h.textContent=[obj?.fields?.propertyName,unit?.name,unit?.type].filter(Boolean).join(' · ');
-      const role=String(lease.tenantId)===String(index)?'Hauptmieter':'Mitmieter';
-      const p=document.createElement('p');p.textContent=role+' · '+tenantLabel(lease.tenantId)+' · '+lease.start+' – '+(lease.end||'unbefristet');card.append(h,p);
+      const isPrimary=String(lease.tenantId)===String(index);
+      const ownAssignment=isPrimary?null:lease.residents.find(resident=>resident.contactId===String(index)&&resident.role==='Mitmieter');
+      const role=isPrimary?'Hauptmieter':'Mitmieter';
+      const titleRow=makeImportEl('div',undefined,'contact-lease-actions');
+      titleRow.append(h);
+      if(isPrimary)titleRow.append(recordRemoveButton('Mietverhältnis',()=>deleteContactLease(lease)));
+      const tenantRow=makeImportEl('div',undefined,'contact-lease-actions');
+      const p=makeImportEl('p',role+' · '+tenantLabel(index)+' · '+(ownAssignment?.start||lease.start)+' – '+(ownAssignment?.end||lease.end||'unbefristet'));
+      tenantRow.append(p);
+      if(isPrimary)tenantRow.append(recordEditButton('Mietverhältnis',()=>editContactLease(lease.tenantId,lease)));
+      card.append(titleRow,tenantRow);
       for(const period of lease.periods||[]){const info=document.createElement('p');info.className='mini';info.textContent=period.validFrom+' · Kaltmiete '+germanMoney(Number(period.coldRent||0))+' · Betriebskosten '+germanMoney(Number(period.operatingCosts||0))+' · Heizkosten '+germanMoney(Number(period.heatingCosts||0));card.append(info);}
-      for(const resident of lease.residents||[]){
-       const line=[tenantLabel(resident.contactId),resident.role,resident.start||lease.start,resident.end||lease.end||'offen'];
-       const entry=action(line.join(' · '),()=>editLeaseResident(lease,resident));
-       entry.className='contact-edit';
-       card.append(entry);
-      }
-      const addResident=action('＋ Bewohner zuordnen',()=>editLeaseResident(lease));
-      addResident.className='contact-edit';
-      card.append(addResident);
-      const edit=action('Bearbeiten',()=>editContactLease(lease.tenantId,lease));edit.className='contact-edit';card.append(edit);contactLeasePanel.append(card);
+      contactLeasePanel.append(card);
      }
      if(!isTenant)return;
      const add=action('+ Mietverhältnis hinzufügen',()=>editContactLease(index,null));add.className='btn settlement-highlight';contactLeasePanel.append(add);
@@ -8098,6 +8098,27 @@ ${form.elements.fromName.value}`;
     addWgAction(objectPreparation,'das Objekt','objects');
     function recordRemoveButton(name,callback){
      const button=action('',callback);button.innerHTML=deleteIcon;button.className='contact-delete';button.setAttribute('aria-label',name+' löschen');button.title=name+' löschen';return button;
+    }
+    async function deleteContactLease(lease){
+     if(!permitSettlement('contacts')||String(editingContact)!==String(lease.tenantId))return;
+     const store=privateSettlementStore;
+     try{
+      const attachments=await heatingRecords();
+      if(privateSettlementStore!==store||!savedLeases.includes(lease)||String(editingContact)!==String(lease.tenantId))return;
+      if(settlementArchive.some(record=>record.unitId===lease.unitId)||attachments.some(record=>record.leaseId===lease.id)){
+       settlementNotice('Für diese Einheit liegen Abrechnungen oder für dieses Mietverhältnis Anlagen vor.');return;
+      }
+      const postalIds=new Set([lease.id,...(lease.residents||[]).map(resident=>resident.id)]);
+      if(Object.values(contacts).some(contact=>postalIds.has(contact?.[postalLeaseIndex]))){
+       settlementNotice('Das Mietverhältnis ist noch als Postanschrift zugeordnet.');return;
+      }
+      if(!window.confirm('Mietverhältnis wirklich löschen? Kontakte, Objekt und Einheit bleiben erhalten.'))return;
+      const previous=masterDeleteSnapshot();
+      removeLeaseDependencies(item=>item.id===lease.id);
+      const status=makeImportEl('p','');
+      if(!commitMasterDeletion(previous,status)){settlementNotice(status.textContent);return;}
+      renderContactLeases(editingContact);refreshOpenUnitLeaseHistory();renderUnits();renderBillingContacts();refreshPositionAllocations();
+     }catch(error){settlementNotice(settlementErrorMessage(error));}
     }
     function deleteObject(id){
      const o=savedObjects.find(x=>x.id===id);if(!o)return;
@@ -14630,6 +14651,9 @@ ${form.elements.fromName.value}`;
       #schluessel .custom-position-input-row select{flex:1 1 0;min-width:0;width:0}
       #schluessel .custom-position-remove,#schluessel .custom-position-spacer{flex:0 0 32px;width:32px;height:32px}
       #schluessel .custom-position-remove{display:inline-flex;align-items:center;justify-content:center;padding:0;line-height:1;font-size:20px}
+      .contact-lease-actions{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+      .contact-lease-actions > :is(h4,p){min-width:0;overflow-wrap:anywhere}
+      .contact-lease-actions > button{flex:none}
       .settlement-exit-button,.add-rent-period{border:0;background:transparent;text-decoration:none;cursor:pointer;text-align:left}
       .settlement-exit-button{display:inline-flex;align-items:center;gap:8px;padding:6px 0;color:var(--nic-ink);font-size:max(16px,var(--nic-body-font-size,16px));font-weight:700}
       .settlement-exit-button span{font-size:1.25em;line-height:1}

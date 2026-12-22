@@ -318,8 +318,18 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
   await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
   await page.locator('#contactLeasePanel summary').click();
-  await page.getByRole('button',{name:'＋ Bewohner zuordnen'}).click();
+  await page.getByRole('button',{name:'Mietverhältnis bearbeiten',exact:true}).click();
   let dialog=page.locator('dialog[open]');
+  assert.equal(await dialog.getByRole('button',{name:'Weiteren Kontakt zuordnen',exact:true}).count(),0);
+  await dialog.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  const unitName=draft().units.find(unit=>unit.id===draft().leases[0].unitId).name;
+  await page.locator('.tabs > [data-page="einheiten"]').evaluate(el=>el.click());
+  const unitButton=page.locator('#einheiten').getByRole('button',{name:unitName+' bearbeiten',exact:true});
+  await unitButton.evaluate(button=>{button.closest('details').open=true;});
+  await unitButton.click();
+  const leaseEditor=page.locator('.unit-lease-editor');
+  await leaseEditor.locator('summary').click();
+  await leaseEditor.getByRole('button',{name:'Bewohner zuordnen',exact:true}).click();
   await dialog.getByLabel('Kontakt',{exact:true}).selectOption(mia);
   await dialog.getByLabel('Rolle im Mietverhältnis').selectOption('Untermieter');
   await dialog.getByLabel('Einzugsdatum (optional)').fill('2025-02-01');
@@ -330,6 +340,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   assert.equal(resident.role,'Untermieter');
   assert.equal(draft().leases.length,1);
   assert.equal(draft().contacts[mia][0],'Vermieter/in');
+  await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
   await page.locator('#contactOverview').getByRole('button',{name:/Mia Nord.*Untermieter/}).click();
   await page.getByLabel('Postanschrift',{exact:true}).evaluate(field=>{field.closest('details').open=true;});
   await page.getByLabel('Postanschrift',{exact:true}).selectOption(resident.id);
