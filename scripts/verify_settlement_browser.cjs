@@ -202,6 +202,7 @@ assert.deepEqual(await tabColors(activeTab),['rgb(255, 255, 255)','none']);
 await otherTab.hover();
 assert.deepEqual(await tabColors(otherTab),['rgb(255, 255, 255)','none']);
 assert.deepEqual(await tabColors(activeTab),['rgb(255, 255, 255)','none']);
+await page.mouse.move(0,0);
 const underline=await areaTabs.evaluate(nav=>{
  const style=getComputedStyle(nav,'::after');
  return {height:style.height,width:parseFloat(nav.style.getPropertyValue('--nic-tab-indicator-width')),
