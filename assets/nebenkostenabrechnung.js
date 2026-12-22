@@ -8110,14 +8110,27 @@ ${form.elements.fromName.value}`;
     function recordRemoveButton(name,callback){
      const button=action('',callback);button.innerHTML=deleteIcon;button.className='contact-delete';button.setAttribute('aria-label',name+' löschen');button.title=name+' löschen';return button;
     }
+    // Owner reports can cover several leases; unrelated historical tenancies must not block deletion.
+    function archiveReferencesLease(record,lease,depth=0){
+     if(!record||typeof record!=='object'||depth>32)return true;
+     if(record.leaseId===lease.id)return true;
+     if(!record.leaseId&&record.unitId===lease.unitId){
+      const from=record.periodStart,to=record.periodEnd;
+      const valid=Number.isFinite(dateDay(from))&&Number.isFinite(dateDay(to))&&from<=to;
+      if(!valid||lease.start<=to&&(!lease.end||lease.end>=from))return true;
+     }
+     return Array.isArray(record.history)?record.history.some(item=>archiveReferencesLease(item,lease,depth+1)):Boolean(record.history);
+    }
     async function deleteContactLease(lease){
      if(!permitSettlement('contacts')||String(editingContact)!==String(lease.tenantId))return;
      const store=privateSettlementStore;
      try{
       const attachments=await heatingRecords();
       if(privateSettlementStore!==store||!savedLeases.includes(lease)||String(editingContact)!==String(lease.tenantId))return;
-      if(settlementArchive.some(record=>record.unitId===lease.unitId)||attachments.some(record=>record.leaseId===lease.id)){
-       settlementNotice('Für diese Einheit liegen Abrechnungen oder für dieses Mietverhältnis Anlagen vor.');return;
+      const blocked=settlementArchive.filter(record=>archiveReferencesLease(record,lease));
+      if(blocked.length){settlementNotice('Für dieses Mietverhältnis liegen gespeicherte Abrechnungen vor. '+blocked.map(record=>[record.year,record.tenantName].filter(Boolean).join(' · ')).join('; '));return;}
+      if(attachments.some(record=>record.leaseId===lease.id)){
+       settlementNotice('Für dieses Mietverhältnis liegen noch Abrechnungsanlagen vor. Bitte entferne zuerst die zugehörigen Anlagen.');return;
       }
       const postalIds=new Set([lease.id,...(lease.residents||[]).map(resident=>resident.id)]);
       if(Object.values(contacts).some(contact=>postalIds.has(contact?.[postalLeaseIndex]))){
