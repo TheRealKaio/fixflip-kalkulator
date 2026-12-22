@@ -354,7 +354,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
   await page.locator('#contactOverview').getByRole('button',{name:/Clara Neu/}).click();
   await page.locator('#contactLeasePanel summary').click();
-  await page.getByRole('button',{name:/Weiteres Mietverhältnis hinzufügen/}).click();
+  await page.getByRole('button',{name:/Mietverhältnis hinzufügen/}).click();
   dialog=page.locator('dialog[open]');
   await dialog.getByLabel('Objekt und Einheit').selectOption(draft().units[0].id);
   await dialog.getByLabel('Mietbeginn',{exact:true}).fill('2025-02-01');

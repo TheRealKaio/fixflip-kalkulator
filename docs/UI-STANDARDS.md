@@ -23,7 +23,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 
 - Bestätigungen zum Veröffentlichen und Zurücksetzen der Anschreibenvorlage verwenden die zentrale gelbe Hinweiskomponente. Abbrechen ist ein rahmenloser unterstrichener Textlink mit verstärkter Unterstreichung bei Tastaturfokus; die Bestätigungsaktion ist ein gelber abgerundeter Button. Schließen und Escape brechen ab.
 
-- Mietverhältnisse verwenden in Kontakt- und Einheitenverwaltung denselben Vertragseditor und einen gemeinsamen Zuordnungsdialog. Die Rolle Mitmieter, Mitbewohner oder Untermieter wird im Dialog ausgewählt.
+- Mietverhältnisse verwenden in Kontakt- und Einheitenverwaltung denselben Vertragseditor und einen gemeinsamen Zuordnungsdialog. Die Rolle Mitmieter, Mitbewohner oder Untermieter wird im Dialog ausgewählt. Nach dem Speichern eines Mieterkontakts ist der Abschnitt „Mietverhältnisse“ geöffnet. Mietbeginn, Mietende, Mietkaution und Mietkonditionen sind im Vertragsdialog editierbar.
 
 ## 1. Gemeinsame Anwendung und Container
 

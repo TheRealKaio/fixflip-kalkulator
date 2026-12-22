@@ -573,18 +573,9 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await contacts.getByLabel('Kontaktrolle').selectOption('Mieter/in');
    await contacts.locator('#settlementContactField1').fill('Mara');
    await contacts.getByLabel('Name',{exact:true}).fill('Test');
-   const tenancyGroup=contacts.locator('#tenantDetails > details:nth-of-type(1)');
-   const rentGroup=contacts.locator('#tenantDetails > details:nth-of-type(2)');
    const historyGroup=contacts.locator('details:has(> #tenantSettlementHistory)');
-   assert.equal(await contacts.locator('#tenantDetails details[open]').count(),0,'Tenant groups start closed');
-   await tenancyGroup.locator('summary').click();
-   await contacts.getByLabel('Mietbeginn').fill('2025-01-01');
-   await contacts.getByLabel('Mietende').fill('2026-10-31');
-   assert.equal(await contacts.locator('#tenantActive').count(),0,'Active checkbox removed');
-   await tenancyGroup.locator('summary').click();
-   assert.equal(await contacts.getByLabel('Mietbeginn').isVisible(),false);
-   await rentGroup.locator('summary').click();
-   const periods = contacts.locator('.tenant-rent-period');
+   assert.equal(await contacts.getByLabel('Mietbeginn',{exact:true}).count(),0);
+   assert.equal(await contacts.getByLabel('Mietkaution (€)',{exact:true}).count(),0);
    if (width === 390) {
     const sizes = await contacts.locator('#contactEntryBody input:not([type=hidden],[type=checkbox],[type=radio]):visible, #contactEntryBody select:visible').evaluateAll(fields =>
      fields.map(field => ({
@@ -595,36 +586,18 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     assert.ok(sizes.length > 3 && sizes.every(field => field.height === sizes[0].height && Math.abs(field.width - field.available) <= 1),
      'Mobile tenant form uses equal-height, full-width controls: ' + JSON.stringify(sizes));
    }
-   for (const [i, validFrom, coldRent, operatingCosts, heatingCosts] of [
-    [0,'2025-01-01','690.50','120',''], [1,'2025-07-01','720','135','90']
-   ]) {
-    if(i) await contacts.getByRole('button',{name:'Mietanpassung hinzufügen'}).click();
-    const period = periods.nth(i);
-    await period.getByLabel('Gültig ab').fill(validFrom);
-    await period.getByLabel('Kaltmiete (€)').fill(coldRent);
-    await period.getByLabel('Betriebskosten (€)').fill(operatingCosts);
-    await period.getByLabel('Heizkosten (€)').fill(heatingCosts);
-   }
    await contacts.getByRole('button',{name:'Kontakt übernehmen'}).click();
+   assert.equal(await contacts.getByRole('button',{name:'+ Mietverhältnis hinzufügen',exact:true}).isVisible(),true);
    await page.reload();
    await openContacts();
    const edit = contacts.locator('#contactOverview').getByRole('button',{name:'Mara Test · Mieter/in bearbeiten',exact:true});
    const contactPicker=contacts.getByRole('combobox',{name:'Kontakt auswählen',exact:true});
    await contactPicker.fill('Mara Test');
    await contacts.getByRole('option',{name:'Mara Test · Mieter/in',exact:true}).click();
-   assert.equal(await contacts.getByLabel('Mietbeginn').inputValue(),'2025-01-01');
-   assert.equal(await contacts.getByLabel('Mietende').inputValue(),'2026-10-31');
-   assert.equal(await contacts.locator('#tenantActive').count(),0);
-   assert.equal(await contacts.locator('#tenantDetails details[open]').count(),0,'Reopened contact starts collapsed');
+   assert.equal(await contacts.locator('#tenantDetails').count(),0);
    await historyGroup.locator('summary').click();
    assert.equal(await historyGroup.getByText('Noch keine gespeicherten Mieterabrechnungen.').isVisible(),true);
    await historyGroup.locator('summary').click();
-   assert.equal(await periods.count(),2);
-   assert.equal(await periods.nth(1).getByLabel('Gültig ab').inputValue(),'2025-07-01');
-   assert.equal(await periods.nth(0).getByLabel('Kaltmiete (€)').inputValue(),'690.50');
-   assert.equal(await periods.nth(1).getByLabel('Betriebskosten (€)').inputValue(),'135');
-   assert.equal(await periods.nth(0).getByLabel('Heizkosten (€)').inputValue(),'');
-   assert.equal(await periods.nth(1).getByLabel('Heizkosten (€)').inputValue(),'90');
    await contacts.locator('#settlementContactField1').fill('Maria');
    await contacts.getByRole('button',{name:'Änderungen speichern'}).click();
    assert.equal(await edit.count(),0);
