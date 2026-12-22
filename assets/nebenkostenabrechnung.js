@@ -11114,8 +11114,10 @@ ${form.elements.fromName.value}`;
      const indexes=new Map();
      const importExternalError=externalContactDirectoryError(importedContacts,externalContactIndex);
      if(importExternalError)throw Error(importExternalError);
-     for(const [sourceIndex,contact] of Object.entries(importedContacts)){
-      if(!contact)continue;
+     for(const [sourceIndex,importedContact] of Object.entries(importedContacts)){
+      if(!importedContact)continue;
+      const contact=importedContact.slice();
+      delete contact[contactFields.length];
       if(privateSettlementStore?.wasContactDeleted(sourceIndex)&&contactChoices.get(sourceIndex)?.mode!=='new'){
        deletedInImport.push({sourceIndex,contact});
        contactChoices.set(sourceIndex,{mode:'skip'});
