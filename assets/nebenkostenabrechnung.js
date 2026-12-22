@@ -16229,13 +16229,28 @@ ${form.elements.fromName.value}`;
       .shell > .tabs > .tab.active{
         background:var(--nic-settlement-surface);color:var(--nic-green);
       }
+      /* Desktop/tablet navigation: one moving underline, no filled or raised tabs. */
+      :host(:not([data-settlement-phone])) .shell > .tabs{position:relative;background:#fff}
+      :host(:not([data-settlement-phone])) .shell > .tabs > .tab:is(.active,:hover,:active,:focus){
+        background:#fff;color:var(--nic-ink);border-color:transparent;box-shadow:none;filter:none;transform:none;
+      }
+      :host(:not([data-settlement-phone])) .shell > .tabs > .tab:focus:not(:focus-visible){outline:none}
+      :host(:not([data-settlement-phone])) .shell > .tabs > .tab:focus-visible{outline:2px solid var(--nic-settlement-blue);outline-offset:-3px}
+      :host(:not([data-settlement-phone])) .shell > .tabs::after{
+        content:'';position:absolute;pointer-events:none;left:0;bottom:0;height:2px;border-radius:2px;
+        background:var(--nic-settlement-blue);width:var(--nic-tab-indicator-width,0px);
+        transform:translateX(var(--nic-tab-indicator-x,0px));transition:transform .18s ease,width .18s ease;
+      }
+      @media(prefers-reduced-motion:reduce){
+        :host(:not([data-settlement-phone])) .shell > .tabs::after{transition:none}
+      }
       /* Selection is a fill; hover is a separate, mouse-only blue shadow.
          Non-interactive information tiles and plain close actions are excluded. */
       @media (hover:hover) and (pointer:fine){
         :is(.nic-example-card .nic-example-tile,.assistant-preview-tile,.immobilien-view-switch > button):enabled:hover{
           cursor:pointer;box-shadow:var(--nic-settlement-hover-shadow);
         }
-        :is(.shell > .tabs > .tab,
+        :is(:host([data-settlement-phone]) .shell > .tabs > .tab,
           .settlement-section-menu [data-section-option]):enabled:hover,
         .wizard-progress .wizard-steps .wizard-step:enabled:hover .wizard-step-title{
           cursor:pointer;box-shadow:var(--nic-settlement-menu-hover-shadow);
@@ -16271,6 +16286,32 @@ ${form.elements.fromName.value}`;
     let startManual, createSettlementPdf;
     try {
       ({startManual, createSettlementPdf} = initialize(root));
+      if (!phone) {
+        const nav=root.querySelector('.shell > .tabs');
+        let hovered=null;
+        const eligible=tab=>tab&&tab.parentElement===nav&&!tab.disabled&&!tab.hidden&&tab.getClientRects().length>0;
+        const updateIndicator=()=>{
+          const tab=eligible(hovered)?hovered:[...nav.querySelectorAll(':scope > .tab.active')].find(eligible);
+          const rect=tab?.getBoundingClientRect(),base=nav.getBoundingClientRect();
+          nav.style.setProperty('--nic-tab-indicator-width',rect?rect.width+'px':'0px');
+          if(rect)nav.style.setProperty('--nic-tab-indicator-x',(rect.left-base.left-nav.clientLeft+nav.scrollLeft)+'px');
+        };
+        nav.addEventListener('pointerover',event=>{
+          if(event.pointerType!=='mouse')return;
+          hovered=event.target.closest('.tab');updateIndicator();
+        });
+        nav.addEventListener('pointerout',event=>{
+          if(event.pointerType!=='mouse')return;
+          hovered=event.relatedTarget?.closest?.('.tab')||null;updateIndicator();
+        });
+        nav.addEventListener('pointerleave',()=>{hovered=null;updateIndicator();});
+        const observer=new MutationObserver(updateIndicator);
+        observer.observe(nav,{subtree:true,attributes:true,attributeFilter:['class','hidden','disabled'],childList:true});
+        const sizes=new ResizeObserver(updateIndicator);
+        sizes.observe(nav);
+        for(const tab of nav.querySelectorAll(':scope > .tab'))sizes.observe(tab);
+        requestAnimationFrame(updateIndicator);
+      }
       if (phone) {
         const landscapeWithRoom=window.matchMedia('(orientation: landscape) and (min-width: 640px)');
         const stats=root.querySelector('.portfolio-tab');
