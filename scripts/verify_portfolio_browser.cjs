@@ -76,6 +76,47 @@ async function assertWealthLayout(wealth){
  assert.deepEqual(layout,{gridAligned:true,separated:true,singleFrame:true,continuous:true,whiteHeader:true});
 }
 
+async function assertPortfolioInfoDialogs(browser){
+ const {page,errors}=await fixture(browser,{viewport:{width:1440,height:900}});
+ const stats=page.locator('#statistik');
+ await page.getByRole('button',{name:'Statistik',exact:true}).click();
+ const triggers=stats.locator('.portfolio-info-button:visible');
+ const count=await triggers.count();
+ assert.ok(count>=9,'metric and wealth information buttons exist');
+ const dialog=page.locator('dialog.portfolio-info-dialog');
+ for(const viewport of [{width:1440,height:900},{width:820,height:1180},{width:390,height:844},{width:320,height:550},{width:844,height:390},{width:360,height:210}]){
+  await page.setViewportSize(viewport);
+  let first,scrollable=false;
+  for(let i=0;i<count;i++){
+   const trigger=triggers.nth(i);
+   await trigger.click();
+   const layout=await dialog.evaluate(el=>{
+    const rect=n=>n.getBoundingClientRect();
+    const box=rect(el),close=el.querySelector('.portfolio-info-close'),before=rect(close);
+    const body=el.querySelector('.portfolio-info-content');
+    body.scrollTop=body.scrollHeight;
+    const after=rect(close);
+    return {x:box.x,y:box.y,w:box.width,h:box.height,vw:innerWidth,vh:innerHeight,
+     closeVisible:after.top>=box.top&&after.bottom<=box.bottom&&after.left>=box.left&&after.right<=box.right,
+     closeStationary:before.top===after.top&&before.left===after.left,scrollable:body.scrollTop>0};
+   });
+   const {x,y,w,h,vw,vh}=layout;
+   if(!first)first=[x,y,w,h];
+   assert([x,y,w,h].every((value,j)=>Math.abs(value-first[j])<1),JSON.stringify({viewport,i,layout}));
+   assert(Math.abs(x+w/2-vw/2)<1&&y>=0&&y+h<=vh+1&&layout.closeVisible&&layout.closeStationary,JSON.stringify(layout));
+   if(vw<=451||vh<=431)assert(y>=12&&y<=16.1,JSON.stringify(layout));
+   else assert(Math.abs(y+h/2-vh/2)<1,JSON.stringify(layout));
+   scrollable ||= layout.scrollable;
+   await dialog.getByRole('button',{name:'Schließen',exact:true}).click();
+   await dialog.waitFor({state:'detached'});
+   assert.equal(await trigger.getAttribute('aria-expanded'),'false');
+  }
+  if(viewport.width===360)assert(scrollable,'Text must scroll independently in a short window');
+ }
+ assert.deepEqual(errors,[]);
+ await page.close();
+}
+
 async function assertPortfolioDropdowns(browser){
   // The actual desktop statistic opens downward at the field, not at a
   // viewport or Shadow-DOM offset (the original report).
@@ -156,6 +197,7 @@ async function assertPortfolioDropdowns(browser){
 (async()=>{
  const browser=await (process.env.TEST_WEBKIT==='1'?webkit:chromium).launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:process.env.TEST_WEBKIT==='1'?[]:['--no-sandbox']});
  try{
+  await assertPortfolioInfoDialogs(browser);
   if(process.env.TEST_WEBKIT==='1'){
    await assertPortfolioDropdowns(browser);
    console.log('WebKit: desktop statistics and mobile from/to year menus passed.');

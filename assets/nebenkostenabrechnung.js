@@ -1257,6 +1257,7 @@ Mit freundlichen Grüßen
      const title=makeImportEl('h3',label);title.tabIndex=-1;title.autofocus=true;
      heading.append(title,close);
      const content=makeImportEl('div',undefined,'portfolio-info-content');
+     content.tabIndex=0;content.setAttribute('role','region');content.setAttribute('aria-label','Erläuterung zur Kennzahl');
      function paragraph(title,value){
       const line=makeImportEl('p');line.append(makeImportEl('strong',title+' '),document.createTextNode(value));content.append(line);
      }
@@ -1270,13 +1271,6 @@ Mit freundlichen Grüßen
       else if(coverage)paragraph('Hinweis:',coverage+'. Einheiten ohne eindeutige Mietangaben oder Wohnfläche wurden nicht eingerechnet.');
      }else if(!row?.wealthInfo&&(coverage||!Number.isFinite(row?.[key])))paragraph('Hinweis:',(coverage?coverage+'. ':'')+'Fehlende Miet- oder Kostenangaben zählen nicht als 0. Teilbeträge enthalten nur bekannte Werte; ein Teilüberschuss ist kein vollständiges Ergebnis.');
      dialog.append(heading,content);root.append(dialog);
-     const bounds=trigger.getBoundingClientRect();
-     const vw=document.documentElement.clientWidth,vh=window.innerHeight;
-     if(vw>=640&&vh>=480){
-      dialog.classList.add('portfolio-info-anchored');
-      dialog.style.setProperty('--portfolio-info-left',Math.max(12,Math.min(bounds.right-360,vw-372))+'px');
-      dialog.style.setProperty('--portfolio-info-top',Math.max(12,Math.min(bounds.bottom+8,vh-360))+'px');
-     }
      trigger.setAttribute('aria-expanded','true');
      dialog.addEventListener('click',event=>{if(event.target===dialog){const rect=dialog.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dialog.close();}});
      dialog.addEventListener('close',()=>{dialog.remove();trigger.setAttribute('aria-expanded','false');if(trigger.isConnected)trigger.focus({preventScroll:true});},{once:true});
@@ -15683,18 +15677,30 @@ ${form.elements.fromName.value}`;
       .portfolio-info-dialog .portfolio-info-close:is(:hover,:focus,:focus-visible,:active){outline:none!important;box-shadow:none!important;border:0!important;background:transparent!important;filter:none;transform:none}
       .portfolio-info-dialog .portfolio-info-close:focus-visible{color:var(--nic-green);text-decoration:underline;text-underline-offset:3px}
       .portfolio-info-dialog{
-        box-sizing:border-box;position:fixed;inset:max(12px,env(safe-area-inset-top,0px)) 12px max(12px,env(safe-area-inset-bottom,0px));
-        width:min(360px,calc(100% - 24px));max-width:calc(100% - 24px);
-        max-height:calc(100dvh - max(12px,env(safe-area-inset-top,0px)) - max(12px,env(safe-area-inset-bottom,0px)));
-        margin:auto;padding:16px;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);
-        background:#fff;color:var(--nic-ink);font:inherit;overflow:auto;overscroll-behavior:contain;box-shadow:0 12px 32px #17203330;
+        --portfolio-dialog-gutter-x:max(16px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));
+        --portfolio-dialog-gutter-y:max(12px,min(2.5vh,16px),env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px));
+        box-sizing:border-box;position:fixed;inset:var(--portfolio-dialog-gutter-y) var(--portfolio-dialog-gutter-x);
+        width:min(420px,calc(100% - var(--portfolio-dialog-gutter-x) - var(--portfolio-dialog-gutter-x)));
+        height:min(400px,calc(100vh - var(--portfolio-dialog-gutter-y) - var(--portfolio-dialog-gutter-y)));
+        height:min(400px,calc(100dvh - var(--portfolio-dialog-gutter-y) - var(--portfolio-dialog-gutter-y)));
+        max-width:none;max-height:none;margin:auto;padding:clamp(8px,2.4vmin,16px);
+        border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);
+        background:#fff;color:var(--nic-ink);font:inherit;overflow:hidden;box-shadow:0 12px 32px #17203330;
       }
+      .portfolio-info-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px}
       .portfolio-info-dialog::backdrop{background:rgba(15,23,42,.14)}
-      .portfolio-info-dialog.portfolio-info-anchored{inset:var(--portfolio-info-top) auto auto var(--portfolio-info-left);margin:0;max-height:calc(100dvh - var(--portfolio-info-top) - 12px)}
-      .portfolio-info-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
-      .portfolio-info-heading h3{margin:0;font-size:var(--nic-h3-font-size,18px);overflow-wrap:anywhere}
-      .portfolio-info-dialog .portfolio-info-close{font-size:24px;line-height:1;width:44px;height:44px;flex:none;margin:-8px -8px 0 0}
-      .portfolio-info-content{display:grid;gap:10px;overflow-wrap:anywhere}
+      @media(max-width:451px),(max-height:431px){.portfolio-info-dialog{margin-block:0 auto}}
+      .portfolio-info-heading{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:start;gap:8px;min-width:0}
+      .portfolio-info-heading h3{
+        margin:0;font-size:var(--nic-h3-font-size,18px);overflow-wrap:anywhere;hyphens:auto;
+        max-block-size:max(44px,min(7rem,34vh));overflow:auto;
+      }
+      .portfolio-info-dialog .portfolio-info-close{font-size:24px;line-height:1;width:44px;height:44px;flex:none}
+      .portfolio-info-content{
+        display:grid;align-content:start;gap:10px;min-height:0;min-width:0;overflow:auto;
+        padding-inline-end:4px;scrollbar-gutter:stable;overscroll-behavior:contain;overflow-wrap:anywhere;hyphens:auto;
+      }
+      .portfolio-info-content:focus-visible{outline:2px solid var(--nic-green);outline-offset:-2px}
       .portfolio-info-content p{margin:0;line-height:1.5}
       @media(max-width:420px){#statistik .portfolio-info-button{width:32px;height:36px;inset-inline-end:1px}#statistik .portfolio-metrics .metric b{padding-inline-end:24px}}
       #statistik :is(.portfolio-metrics .metric span,.portfolio-detail-list dt,.portfolio-detail-heading,.portfolio-record > summary,.portfolio-status){
