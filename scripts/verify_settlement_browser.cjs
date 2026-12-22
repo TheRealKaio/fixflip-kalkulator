@@ -192,6 +192,21 @@ assert.equal(await activeSection(areaMenu), 'abrechnung');
 const areas = ['kontakte', 'objekte', 'abrechnung', 'abrechnungen','statistik'];
 const expectedAreaLabels = ['Kontakte', 'Immobilien', 'Abrechnung erstellen', 'Prüfen + Senden','Statistik'];
 assert.deepEqual(await areaTabs.locator('[data-page]:not(.immobilien-internal-tab) .settlement-menu-label').allTextContents(),expectedAreaLabels);
+const tabColors=(tab)=>tab.evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el).boxShadow]);
+const desktopViewport=page.viewportSize();
+await page.setViewportSize({width:1280,height:800});
+const activeTab=areaTabs.locator('.tab.active');
+const otherTab=areaTabs.locator('[data-page="kontakte"]');
+await page.mouse.move(0,0);
+assert.deepEqual(await tabColors(activeTab),['rgb(237, 244, 252)','none']);
+const restingTab=await tabColors(otherTab);
+await otherTab.hover();
+const hoveredTab=await tabColors(otherTab);
+assert.equal(hoveredTab[0],restingTab[0]);
+assert.match(hoveredTab[1],/srgb|50, 121, 200/);
+assert.deepEqual(await tabColors(activeTab),['rgb(237, 244, 252)','none']);
+await page.setViewportSize(desktopViewport);
+
 assert.deepEqual(await areaMenu.locator('[data-section-option] .settlement-menu-label').allTextContents(),expectedAreaLabels);
 await verifyDropdownWidth(areaMenu, areas);
 await areaMenu.locator('summary').click();
@@ -227,6 +242,12 @@ for (const area of [...areas,'einheiten']) {
  if(area==='einheiten')await openPropertyView(page,area);else await chooseSection(areaMenu, area);
  const activePage = page.locator('.shell > .page.active');
  assert.equal(await activePage.getAttribute('id'), area);
+ if(area==='objekte'||area==='einheiten'){
+  const switcher=activePage.locator('.immobilien-view-switch');
+  assert.equal((await tabColors(switcher))[0],'rgb(237, 244, 252)');
+  assert.deepEqual(await tabColors(switcher.locator('[aria-pressed="true"]')),['rgb(255, 255, 255)','none']);
+ }
+
  const fieldBounds = await areaMenu.locator('summary').boundingBox();
  const contentBounds = await activePage.boundingBox();
  assert.equal(fieldBounds.x, contentBounds.x);

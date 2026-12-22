@@ -13,9 +13,9 @@ Konkrete Überschneidungen in der Abrechnung: mehrere Farben und Aliasse für da
 | Dunkelgrün | `#075C55` | Aktionen, Links und erledigte Schritte |
 | Gelb | `#F6C944` | Gelbe Aktionen, aktueller Wizard-Schritt, Warnungen und Fehler |
 | Blau | `#3279C8` | Kontur und Orientierung, z. B. beim Sortieren |
-| Zartes Standardblau | `#EDF4FC` | Hervorgehobene Kacheln und Informationsflächen, nie Grau oder Schatten als zweite Hervorhebung |
+| Zartes Standardblau | `#EDF4FC` | Hervorgehobene Kacheln und Informationsflächen, nie Grau oder einen dauerhaften Schatten als zweite Hervorhebung |
 
-Diese vier Werte werden einmal in `settlementPalette` in `assets/nebenkostenabrechnung.js` definiert und daraus als CSS-Variablen im Arbeitsbereich verwendet. Der gemeinsame Meldungsdialog erhält das Signalgelb aus derselben Quelle. Media Queries ändern nur Maße und Anordnung. Warntexte behalten ihre verständliche Beschriftung; das Schließen einer Meldung bestätigt oder korrigiert keine Eingaben.
+Diese vier Werte werden einmal in `settlementPalette` in `assets/nebenkostenabrechnung.js` definiert und daraus als CSS-Variablen im Arbeitsbereich verwendet. Der gemeinsame Meldungsdialog erhält das Signalgelb aus derselben Quelle. Das zarte Blau zeigt die Auswahl in der Hauptnavigation und ist geräteübergreifend gleich. Bei „Objekte / Einheiten“ bleibt dagegen der aktive Reiter absichtlich weiß auf der zartblauen Leiste, damit beide Zustände unterscheidbar sind. Der dezente blaue Schatten zeigt nur beim Überfahren von anklickbaren Kacheln und Menüpunkten mit Maus oder Trackpad eine mögliche Aktion an; er verändert die Hintergrundfarbe nicht. Touch, statische Infokacheln und das Schließen-X erhalten keinen Hover-Schatten. Warntexte behalten ihre verständliche Beschriftung; das Schließen einer Meldung bestätigt oder korrigiert keine Eingaben.
 
 Für ein schlichtes Schließen-X `settlementCloseButton` bzw. im gemeinsamen Hinweis `data-nic-plain-close` verwenden. Das gemeinsame Control-Stylesheet `assets/checkbox.css` wird sowohl im Dokument als auch im Shadow DOM eingebunden. Es definiert Zielgröße, neutrale Textfarbe, eine Tastaturmarkierung allein am Zeichen und den Verzicht auf Fläche, Rahmen, Schatten und Animation. Dialoge behalten nur ihre lokalen Platzierungsregeln; Textaktionen wie „Abbrechen“ oder „Zurück“ behalten ihre Bedeutung.
 

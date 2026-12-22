@@ -12918,6 +12918,8 @@ ${form.elements.fromName.value}`;
        --nic-settlement-signal:${settlementPalette.yellow};
        --nic-settlement-blue:${settlementPalette.blue};
        --nic-settlement-surface:${settlementPalette.surface};
+       --nic-settlement-hover-shadow:0 6px 17px color-mix(in srgb,var(--nic-settlement-blue) 24%,transparent);
+       --nic-settlement-menu-hover-shadow:inset 0 -2px 5px color-mix(in srgb,var(--nic-settlement-blue) 20%,transparent);
        --wizard-heading-gap:6px;
       }
       .financing-demo-notice{margin:8px 0 12px;background:var(--nic-settlement-surface)}
@@ -12978,9 +12980,9 @@ ${form.elements.fromName.value}`;
       .foot-actions .editor-delete{margin-inline-end:auto}
       .foot-actions .editor-delete[hidden]{display:none}
       #einheiten .record-edit-cell{text-align:right;width:36px;padding-inline:0;vertical-align:middle}
-      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)){transition:filter .14s ease,box-shadow .14s ease,transform .12s ease}
-      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.wizard-step)):not(:where(.open-object,.settings-logo-remove,.letter-logo-remove,#closePreview,.letter-preview-dialog .entry-heading > button)):enabled:hover{filter:brightness(.94);box-shadow:0 5px 12px rgba(15,23,42,.16)}
-      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)):enabled:active{transform:translateY(2px);filter:brightness(.88);box-shadow:0 1px 2px rgba(15,23,42,.16)}
+      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.nic-example-tile,.assistant-preview-tile,[data-section-option],.immobilien-view-switch > button)){transition:filter .14s ease,box-shadow .14s ease,transform .12s ease}
+      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.wizard-step,.nic-example-tile,.assistant-preview-tile,[data-section-option],.immobilien-view-switch > button)):not(:where(.open-object,.settings-logo-remove,.letter-logo-remove,#closePreview,.letter-preview-dialog .entry-heading > button)):enabled:hover{filter:brightness(.94);box-shadow:0 5px 12px rgba(15,23,42,.16)}
+      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.nic-example-tile,.assistant-preview-tile,[data-section-option],.immobilien-view-switch > button)):enabled:active{transform:translateY(2px);filter:brightness(.88);box-shadow:0 1px 2px rgba(15,23,42,.16)}
       :where(button,select,input,textarea,a,summary,[tabindex]):focus-visible{outline:2px solid var(--nic-green);outline-offset:2px}
       :is(.tab,.contact-edit,.settlement-exit-button,.back-step,.add-rent-period):is(:hover,:focus-visible){color:var(--nic-green)}
       .btn:not(.primary,.settlement-highlight):enabled:hover{border-color:var(--nic-green)}
@@ -14196,7 +14198,6 @@ ${form.elements.fromName.value}`;
       :is(.billing-template-bar,.billing-intake-status,.export-tiles article,.portfolio-detail-highlight,.assistant-preview-tile){
        box-shadow:none;
       }
-      :is(.assistant-preview-tile,.nic-example-card .nic-example-tile):is(:hover,:active):enabled{box-shadow:none;filter:none}
       .export-tiles :is(h4,p){margin:0}
       .export-tiles article p{flex:1}
       .export-pdf-option{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:8px;width:100%;padding-block:6px;cursor:pointer}
@@ -14829,7 +14830,7 @@ ${form.elements.fromName.value}`;
         display:block;box-sizing:border-box;width:100%;min-height:44px;padding:8px 10px;
         font:inherit;line-height:1.35;hyphens:none;
       }
-      .settlement-section-menu button:is([aria-current="true"],:hover,:focus-visible){
+      .settlement-section-menu button[aria-current="true"]{
         color:var(--nic-green);background:var(--nic-settlement-surface);
       }
       .settlement-section-menu button:focus-visible{outline-offset:-2px}
@@ -15128,10 +15129,7 @@ ${form.elements.fromName.value}`;
        .nic-example-tile{grid-row:1}
        .nic-example-card > .billing-template-download{grid-row:2}
       }
-      .nic-example-card .nic-example-tile:is(:hover,:focus-visible){
-       background:var(--nic-settlement-surface);border-color:var(--nic-settlement-blue);
-       box-shadow:none;filter:none;outline-offset:3px;
-      }
+      .nic-example-card .nic-example-tile:focus-visible{border-color:var(--nic-settlement-blue);outline-offset:3px}
       .nic-example-mobile{display:none}
       .billing-template-download{padding:7px 4px;color:var(--nic-green);text-align:center;hyphens:auto;overflow-wrap:anywhere;font-size:var(--nic-subtext-font-size,14px)}
       .nic-example-dialog{box-sizing:border-box;width:min(720px,94vw);max-height:90vh;padding:16px;border:1px solid var(--nic-border);border-radius:16px;background:#fff;color:var(--nic-ink);overflow:auto;font:inherit;hyphens:auto}
@@ -15378,8 +15376,8 @@ ${form.elements.fromName.value}`;
       @media(max-width:700px){.immobilien-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
       .tabs > .immobilien-internal-tab{display:none!important}
       .immobilien-view-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;margin:12px 0;background:var(--nic-settlement-surface);border-radius:var(--nic-radius,12px)}
-      .immobilien-view-switch button{min-height:44px;border:0;border-radius:8px;background:transparent;color:var(--nic-ink);font:inherit;cursor:pointer}
-      .immobilien-view-switch button[aria-pressed=true]{background:white;color:var(--nic-green);font-weight:700;box-shadow:0 1px 3px #17203318}
+      .immobilien-view-switch button{min-height:44px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--nic-ink);font:inherit;cursor:pointer}
+      .immobilien-view-switch button[aria-pressed=true]{background:#fff;border-color:var(--nic-border);color:var(--nic-green);font-weight:700}
       :is(#objectDetailPanel,#unitEntryCard)[hidden],.immobilien-view-switch button[hidden]{display:none!important}
       .immobilien-next{display:grid;gap:10px;padding:14px;margin:0 0 16px;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);background:var(--nic-settlement-surface)}
       .immobilien-next p{margin:0}.immobilien-next .btn{width:100%}
@@ -15755,9 +15753,7 @@ ${form.elements.fromName.value}`;
         margin-inline-start:auto;border:0;background:transparent;color:var(--nic-green);border-radius:8px;
         -webkit-tap-highlight-color:transparent;
       }
-      .settlement-exit > .portfolio-tab:is(.active,:hover,:active,:focus){
-        background:transparent;box-shadow:none;
-      }
+      .settlement-exit > .portfolio-tab:is(:hover,:active,:focus){box-shadow:none}
       .settlement-exit > .portfolio-tab:focus:not(:focus-visible){outline:none}
       .settlement-exit > .portfolio-tab .settlement-menu-icon{display:flex;width:24px;height:24px}
       .settlement-exit > .portfolio-tab .settlement-menu-label{display:none}
@@ -15786,12 +15782,26 @@ ${form.elements.fromName.value}`;
           width:100%;min-width:0;min-height:56px;padding:5px 0;margin:0;border:0;border-radius:8px;
           color:var(--nic-ink);font-size:clamp(10px,3vw,13px);line-height:1.2;white-space:nowrap;
         }
-        :host([data-settlement-phone]) .shell > .tabs > .tab.active{background:var(--nic-settlement-surface);color:var(--nic-green)}
         :host([data-settlement-phone]) .tabs .settlement-menu-icon{width:24px;height:24px;flex:0 0 24px}
         :host([data-settlement-phone]) .tabs .settlement-menu-label{white-space:nowrap;overflow-wrap:normal;hyphens:none}
         :host([data-settlement-phone]) .tabs .tab:has(.settlement-phone-label) .settlement-menu-label{display:none}
         :host([data-settlement-phone]) .tabs .settlement-phone-label{display:inline;white-space:nowrap}
         :host([data-settlement-phone]) .tabs:has(> .portfolio-tab:not([hidden])){grid-template-columns:repeat(5,minmax(0,1fr))}
+      }
+      .shell > .tabs > .tab.active,.settlement-exit > .portfolio-tab.active{
+        background:var(--nic-settlement-surface);color:var(--nic-green);
+      }
+      /* Selection is a fill; hover is a separate, mouse-only blue shadow.
+         Non-interactive information tiles and plain close actions are excluded. */
+      @media (hover:hover) and (pointer:fine){
+        :is(.nic-example-card .nic-example-tile,.assistant-preview-tile,.immobilien-view-switch > button):enabled:hover{
+          cursor:pointer;box-shadow:var(--nic-settlement-hover-shadow);
+        }
+        :is(.shell > .tabs > .tab,.settlement-exit > .portfolio-tab,
+          .settlement-section-menu [data-section-option]):enabled:hover,
+        .wizard-progress .wizard-steps .wizard-step:enabled:hover .wizard-step-title{
+          cursor:pointer;box-shadow:var(--nic-settlement-menu-hover-shadow);
+        }
       }
       @media screen and (orientation:portrait) and (max-width:360px) {
         /* Reserve room for the longest label across system fonts. */
