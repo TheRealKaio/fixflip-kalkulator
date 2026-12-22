@@ -87,6 +87,30 @@ assert.ok(Math.abs(vm.runInContext('gtzWeight(dateDay("2024-01-01"), dateDay("20
  ]},{})`,wgContext),/Ungültige/);
  wgContext.savedLeases.push({...lease('C','2024-03-01'),tenantId:'c'},{...lease('D','2024-03-01'),tenantId:'d'});
  assert.equal(vm.runInContext('billingTimeline().filter(segment=>segment.lease).length',wgContext),4);
+ // Exercise the distribution step, including the actual per-position controls.
+ const inputs=[],buttons=[],row={dataset:{},querySelector:()=>({value:'100,00'})};
+ const element=()=>({replaceChildren(){},append(){},setAttribute(){},addEventListener(){},add(){},
+  classList:{add(){}},createTHead:element,insertRow:element,createTBody:element});
+ Object.assign(wgContext,{
+  byId:id=>fields[id]||element(),document:{createElement:element},paymentEditors:new Map(),
+  timePeriod:()=>null,renderDistributionSummary(){},openDistributionTenant(){},
+  action:(label,click)=>{buttons.push({label,click});return element();},
+  makeImportEl:tag=>{const el=element();if(tag==='input')inputs.push(el);return el;},
+  Option:class {},segmentLabel:s=>s.lease?.id||'owner',timeRelevantRows:()=>[row],
+  savePaymentEditors:()=>true,saveDraft:()=>true,validReviewNumber:v=>!!v,
+  parseGermanNumber:v=>Number(v.replace(',','.')),validAllocatedPosition:()=>true,
+ });
+ vm.runInContext([
+  section('    function renderTimeDistribution()', '    const mappingSources='),
+  section('    function renderWgShares(', '    function yearlyPositions('),
+  section('    function allocateTimelineAmount(', '    function settlementPaymentKey('),
+  'renderTimeDistribution()'
+ ].join('\n'),wgContext);
+ assert.equal(inputs.length,5);
+ inputs.forEach((input,i)=>input.value=String([40,30,20,9,1][i]));
+ buttons.find(b=>b.label==='Anteile übernehmen').click();
+ assert.deepEqual(Object.values(JSON.parse(row.dataset.wgShares)),[4000,3000,2000,900,100]);
+ assert.deepEqual(Array.from(vm.runInContext('wgPositionWeights(billingTimeline(),101,{A:1,B:1,C:1,D:0,owner:0})',wgContext)),[34,34,33,0,0]);
  wgContext.savedObjects[0].wg=false;
  assert.equal(vm.runInContext('billingTimeline().length',wgContext),0);
 }

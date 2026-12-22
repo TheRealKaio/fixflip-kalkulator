@@ -7065,10 +7065,12 @@ ${form.elements.fromName.value}`;
        addTenant.className='contact-edit distribution-add-tenant';
        panel.append(addTenant);
       }
-      if(timeline ? timeline.length>1&&!needsWgShares(timeline) : p?.partial)renderDirectAssignments(panel,timeline,updateSummary);
+      const parallel=timeline&&needsWgShares(timeline);
+      if(parallel)renderWgShares(panel,timeline,updateSummary);
+      else if(timeline ? timeline.length>1 : p?.partial)renderDirectAssignments(panel,timeline,updateSummary);
       updateSummary();
       if (timeline) {
-       renderMeterReadings(panel, timeline, updateSummary);
+       if(!parallel)renderMeterReadings(panel, timeline, updateSummary);
        return;
       }
      }
