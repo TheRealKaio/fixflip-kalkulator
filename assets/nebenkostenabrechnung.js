@@ -7490,14 +7490,14 @@ ${form.elements.fromName.value}`;
      const editor=button.closest('article');
      const preparation=editor?.querySelector('.editor-preparation-actions');
      if(preparation){
-      preparation.hidden=name===null;
+      preparation.hidden=false;
       const wg=preparation.querySelector('[data-wg-scope]');
-      if(wg&&name!==null)updateWgButton(wg);
+      if(wg)updateWgButton(wg);
      }
     }
     function addPreparationActions(saveButton,context,heading,scope){
      const footer=saveButton.closest('.foot-actions');
-     const actions=heatingElementForEditor('div','editor-preparation-actions');actions.hidden=true;
+     const actions=heatingElementForEditor('div','editor-preparation-actions');
      const icons=[
       ['Heizen und Warmwasser','Heizung & Warmwasser','<path d="M12 22c4.4 0 7-3 7-6.8 0-3.5-2-5.8-4.1-7.6.1 2.2-1.1 3.2-2 3.9C13.2 7.4 10.4 4.5 8 2c.2 3.4-1.1 5.7-2.7 8.3C3.9 12.5 3 14.2 3 16.3 3 19.8 6.4 22 12 22Z"/>'],
       ['Zählerverwaltung','Zähler','<path d="M4.2 18a9 9 0 1 1 15.6 0H4.2Z"/><path d="m12 14 4-5M7 13h.1M9 8h.1M14 7h.1M18 12h.1"/><circle cx="12" cy="14" r="1"/>']
@@ -7858,6 +7858,13 @@ ${form.elements.fromName.value}`;
     function preparationButton(label,caption,path,context){
      const button=document.createElement('button');button.type='button';button.className='contact-edit editor-preparation-button';
      button.title=label;button.setAttribute('aria-label',label+' für '+context);
+     button.addEventListener('click',event=>{
+      const isObject=button.closest('#objectDetailPanel');
+      if(!(isObject?editingObjectId:editingUnitId)){
+       event.stopImmediatePropagation();
+       settlementNotice(isObject?'Bitte speichere zuerst das Objekt.':'Bitte speichere zuerst die Einheit.');
+      }
+     });
      button.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+path+'</svg>';
      const text=document.createElement('span');text.className='editor-preparation-caption';text.textContent=caption;button.append(text);
      return button;
@@ -8962,13 +8969,10 @@ ${form.elements.fromName.value}`;
     const unitAssignment=document.createElement('select');unitAssignment.id='unitAssignment';unitAssignment.required=true;
     const unitAssignmentField=document.createElement('div');unitAssignmentField.className='field full unit-assignment-field';
     const unitAssignmentLabel=document.createElement('label');unitAssignmentLabel.htmlFor=unitAssignment.id;unitAssignmentLabel.textContent='Objekt';
-    const unitAssignmentHint=document.createElement('p');unitAssignmentHint.id='unitAssignmentHint';unitAssignmentHint.className='mini muted';unitAssignmentHint.textContent='Objekt auswählen oder anlegen.';
-    unitAssignment.setAttribute('aria-describedby',unitAssignmentHint.id);
-    unitAssignmentField.append(unitAssignmentLabel,unitAssignment,unitAssignmentHint);unitTypeField.after(unitAssignmentField);
+    unitAssignmentField.append(unitAssignmentLabel,unitAssignment);unitTypeField.after(unitAssignmentField);
     function syncUnitAssignment(){
      setObjectOptions(unitAssignment,'Objekt auswählen oder anlegen.',unitObjectSelect.value);
      unitAssignment.disabled=!!editingUnitId;
-     unitAssignmentHint.hidden=!!unitAssignment.value;
     }
     unitAssignment.addEventListener('change',()=>{
      if(editingUnitId)return;
@@ -9105,7 +9109,7 @@ ${form.elements.fromName.value}`;
      status.hidden = false;
      if (!savedObjects.some(o=>o.id===unitObjectSelect.value)) {
       status.textContent = 'Objekt auswählen oder anlegen.';
-      unitAssignmentHint.hidden=false;unitAssignment.setAttribute('aria-invalid','true');unitAssignment.focus();
+      unitAssignment.setAttribute('aria-invalid','true');unitAssignment.focus();
       return;
      }
      const annualPropertyTax=formatAnnualPropertyTax(unitPropertyTax.value);
