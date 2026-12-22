@@ -2417,6 +2417,22 @@ try {
   assert.ok((await comparisonSummary.innerText()).includes(known));
   assert.equal(await comparisonSummary.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
   assert.match(await comparisonSummary.innerText(),/Einnahmen \/ Gutschriften/);
+  const geometry=await table.evaluate(el=>{
+   const style=node=>getComputedStyle(node);
+   const stacked=el.classList.contains('position-table-stacked');
+   const group=el.querySelector('.group-row:has([aria-expanded="true"]) td')||el.querySelector('.group-row td');
+   const total=el.querySelector('.grand-total-row');
+   const left=stacked?total:total.firstElementChild;
+   const right=stacked?total:total.lastElementChild;
+   const gap=el.querySelector('.position-section-gap');
+   return {collapse:style(el).borderCollapse,top:style(group).borderTopRightRadius,border:style(group).borderTopWidth,left:style(left).borderTopLeftRadius,right:style(right).borderBottomRightRadius,gap:Math.round(gap.getBoundingClientRect().height)};
+  });
+  assert.equal(geometry.collapse,'separate');
+  assert.equal(geometry.top,'12px');
+  assert.equal(geometry.border,'0px');
+  assert.equal(geometry.left,'12px');
+  assert.equal(geometry.right,'12px');
+  assert.equal(geometry.gap,16);
   assert.doesNotMatch(await comparisonSummary.innerText(),/kein Betrag erfasst|Belegbeträge werden getrennt angezeigt/);
 
  }
