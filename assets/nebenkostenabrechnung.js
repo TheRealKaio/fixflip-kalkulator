@@ -7941,6 +7941,8 @@ ${form.elements.fromName.value}`;
       if(!item)return;
       const isObject=scope==='objects',store=privateSettlementStore;
       const dialog=makeImportEl('dialog',undefined,'card import-assignment-dialog');
+      dialog.classList.add('wg-dialog');
+      dialog.autofocus=true;
       const heading=makeImportEl('h3','WG-Objekt');
       const detail=makeImportEl('p','Aktiviere diese Funktion, wenn du innerhalb dieses Objekts oder dieser Einheit mehrere wirtschaftlich getrennte Mietverhältnisse verwalten möchtest.');
       const label=makeImportEl('label',undefined,'master-import-choice');
@@ -14786,6 +14788,11 @@ ${form.elements.fromName.value}`;
       .import-action-primary{justify-content:flex-end}
       .import-action-row .btn{box-sizing:border-box;width:auto;min-width:0;max-width:100%;min-height:44px;margin:0;padding-inline:clamp(7px,2.4vw,14px);white-space:normal;overflow-wrap:anywhere}
       .import-action-row > .btn{justify-self:start}
+      .wg-dialog input[type="checkbox"]:focus{outline:none!important;box-shadow:none!important}
+      .wg-dialog label:has(input:focus-visible) span{text-decoration:underline;text-underline-offset:.18em}
+      .wg-dialog .import-action-row{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+      .wg-dialog .import-action-row .btn{width:8em;max-width:100%;height:auto}
+
       @container(max-width:520px){.table-import-map,.table-import-map tbody,.table-import-map tr,.table-import-map td{display:block;width:100%}.table-import-map thead{display:none}.table-import-map tr{padding:8px 0;border-bottom:1px solid var(--nic-border)}}
 
       .archive-link{display:block;text-align:left;line-height:1.5;white-space:normal;overflow-wrap:anywhere;hyphens:none;flex:1 1 0;min-width:0;max-width:100%}
