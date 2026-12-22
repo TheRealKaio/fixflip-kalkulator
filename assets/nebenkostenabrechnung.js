@@ -16328,6 +16328,9 @@ ${form.elements.fromName.value}`;
       :host(:not([data-settlement-phone])) #contactEntryBody .contact-detail-group > .form-grid{gap:12px 16px}
       :host(:not([data-settlement-phone])) #contactEntryBody .contact-detail-group{border:0;border-bottom:1px solid var(--nic-border);border-radius:0;margin:0;padding:0}
       :host(:not([data-settlement-phone])) #contactEntryBody .contact-detail-group > summary{min-height:44px;box-sizing:border-box}
+      /* Continue the accordion's half-row spacing above its first heading. */
+      :host(:not([data-settlement-phone])) #contactEntryBody > .form-grid{margin-block-end:0}
+      :host(:not([data-settlement-phone])) #contactEntryBody > .contact-detail-group:first-of-type{margin-block-start:12px}
       /* Expand/collapse controls: only the plus/minus glyph responds to hover. */
       :is(.billing-group,.editor-overview-group,.object-overview-group,.unit-building-group) > summary:is(:hover,:active){box-shadow:none;filter:none}
       .entry-toggle:is(:hover,:active){background:transparent;box-shadow:none;filter:none;transform:none}
