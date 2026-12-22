@@ -63,6 +63,11 @@ await page.locator('#tenantContact').waitFor({state:'attached'});
 const receiptIntro=page.locator('#abrechnung [data-panel="0"] .wizard-intro');
 assert.match(await receiptIntro.textContent(),/Lies eine Abrechnung ein oder importiere Kunden- und Objektdaten/);
 assert.equal(await page.locator('#abrechnung [data-panel="0"] .step-heading h3').textContent(),'1. Welche Belege kann ich importieren?');
+const blueSurfaces=await page.locator('.billing-intake-status').evaluate(el=>{
+ const root=el.getRootNode();
+ return [el,root.querySelector('.billing-template-bar'),root.querySelector('#abrechnung .wizard-step.active strong')].map(box=>getComputedStyle(box).backgroundColor);
+});
+assert.equal(new Set(blueSurfaces).size,1,JSON.stringify(blueSurfaces));
 assert.equal(await page.getByText('Dateiformate und Importvorlage',{exact:true}).count(),0);
 async function openWizard(page){
  const summary=page.locator('.wizard-progress > summary');
@@ -447,6 +452,10 @@ assert.equal(await savedSettlements.getByRole('button',{name:/Ben Test/}).count(
 assert.equal(await savedSettlements.getByText('Weitere gespeicherte Vorschauen',{exact:true}).count(),0);
 await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
 const stableHeading=page.locator('#abrechnung .wizard-panel.active .step-heading h3');
+const headingGap=(heading,next)=>heading.evaluate((el,selector)=>{
+ const next=el.getRootNode().querySelector(selector);
+ return next.getBoundingClientRect().top-el.getBoundingClientRect().bottom;
+},next);
 const layoutSettled=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
 const stableStep=async index=>{
  await page.locator('.wizard-step').nth(index).evaluate(button=>button.click());
@@ -459,10 +468,14 @@ for(const viewport of [{width:1280,height:720},{width:390,height:844}]){
  await stableStep(0);
  await stableHeading.evaluate(el=>window.scrollBy({top:el.getBoundingClientRect().top-98,behavior:'instant'}));
  const initialTop=await stableHeading.evaluate(el=>el.getBoundingClientRect().top);
+ const initialGap=await headingGap(stableHeading,'#abrechnung .wizard-panel.active .wizard-intro');
+ assert.ok(Math.abs(initialGap-6)<=1,JSON.stringify({viewport,initialGap}));
  for(const index of [1,2,3]){
   await stableStep(index);
   const top=await stableHeading.evaluate(el=>el.getBoundingClientRect().top);
   assert.ok(Math.abs(top-initialTop)<=2,JSON.stringify({viewport,index,initialTop,top}));
+  const gap=await headingGap(stableHeading,'#abrechnung .wizard-panel.active .wizard-intro');
+  assert.ok(Math.abs(gap-initialGap)<=1,JSON.stringify({viewport,index,initialGap,gap}));
  }
 }
 await page.setViewportSize(originalSize);
@@ -473,6 +486,8 @@ await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',time
 await layoutSettled();
 const finishTop=await page.locator('.assistant-finish > h3').evaluate(el=>el.getBoundingClientRect().top);
 assert.ok(Math.abs(step4Top-finishTop)<=2,JSON.stringify({step4Top,finishTop}));
+const finishGap=await headingGap(page.locator('.assistant-finish > h3'),'.assistant-finish > h3 + p');
+assert.ok(Math.abs(finishGap-6)<=1,JSON.stringify({finishGap}));
 const automaticArchive = await page.evaluate(() => JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
 assert.deepEqual(automaticArchive.filter(record => record.report && record.leaseId).map(record => record.leaseId).sort(), ['a','b']);
 // Edit a historical snapshot in an isolated browser context with changed master data.
