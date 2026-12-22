@@ -167,7 +167,7 @@ assert.equal(importedLegacy.objects[0].fields.propertyStreet,'Musterstraße 7');
 assert.equal(importedLegacy.units[0].name,'092');
 assert.equal(importedLegacy.units[0].area,'80,25');
 assert.equal(importedLegacy.units[0].share,'500/10000');
-assert.equal(importedLegacy.contacts[0][12].deposit,'1000');
+assert.equal(importedLegacy.contacts[0][12],null);
 assert.equal(importedLegacy.leases[0].tenantId,'0');
 assert.deepEqual(importedLegacy.leases[0].periods.map(period=>[period.validFrom,period.coldRent]),[['2024-01-01','900'],['2024-07-01','950']]);
 assert.throws(()=>vm.runInContext("legacyRows[3][31]='1000';legacyRows[3][30]='2024-01-01';readLegacyMasterWorkbook(legacyTables)",context),/Widersprüchliche Mietkonditionen/);

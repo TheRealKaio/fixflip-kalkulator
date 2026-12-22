@@ -6500,7 +6500,6 @@ ${form.elements.fromName.value}`;
      const previous=contacts,linked=savedLeases.filter(x=>String(x.tenantId)===String(index));
      if(linked.length&&contact[0]!=='Mieter/in'){contactStatus.textContent='Kontakt ist einem Mietverhältnis zugeordnet.';return;}
      contacts=copyContactDirectory(contacts);contacts[index]=contact;
-     if(previous[index]?.[contactFields.length]!=null)contact[contactFields.length]=previous[index][contactFields.length];
      const error=modelError(savedObjects,savedUnits,savedLeases);
      if(error){contacts=previous;contactStatus.textContent=error;return;}
      if(!saveDraft(contactStatus,'')){contacts=previous;return;}
@@ -9128,8 +9127,7 @@ ${form.elements.fromName.value}`;
       if(tenant!=='' && (start || end || !hasLeases || !billingTimeline()?.some(segment=>segment.lease))){
        if(!Number.isFinite(dateDay(start)))return billingMasterError('tenantFrom','Bitte einen gültigen Mietbeginn für das Mietverhältnis eingeben.');
        if(end && (!Number.isFinite(dateDay(end)) || end<start))return billingMasterError('tenantTo','Mietende muss am oder nach dem Mietbeginn liegen.');
-       const contactTerms=contacts[tenant]?.[contactFields.length]?.periods||[];
-       const periods=existing?leaseTermsWithIds(existing.periods,true):leaseTermsWithIds(contactTerms.filter(period=>period.validFrom>=start&&(!end||period.validFrom<=end)));
+       const periods=existing?leaseTermsWithIds(existing.periods,true):[];
        const lease={...existing,id:existing?.id||modelId(),unitId:unit.id,tenantId:tenant,start,end,periods};
        const issue=leaseError(lease,savedLeases,isWgUnit(unit));
        if(issue)return billingMasterError('tenantFrom',issue);
@@ -9656,7 +9654,7 @@ ${form.elements.fromName.value}`;
     // Master detail sheets and their importer share the same column definitions.
     function masterContactTab(people){
      return {name:'Kontakte',headers:['Kontaktkennung','Kontaktrolle','Vorname','Name','Telefon','E-Mail','Straße und Hausnummer','Postleitzahl','Ort','Kontoinhaber/in','Kreditinstitut','IBAN','BIC','Firma','Steuer-Nr.','Steuer-ID','HRA','HRB','Mietkaution','Externe Herkunft','Externe Kundennummer','Weiterer Vertragspartner Vorname','Weiterer Vertragspartner Nachname'],
-      rows:Object.entries(people).flatMap(([i,c])=>c?.[0]?[[String(i),...Array.from({length:12},(_,n)=>c[n]),...['name','taxNumber','taxId','hra','hrb'].map(k=>c[companyIndex]?.[k]),exportNumber(c[contactFields.length]?.deposit),c[companyIndex+2]?.source||'',c[companyIndex+2]?.number||'',c[companyIndex+3]?.firstName||'',c[companyIndex+3]?.lastName||'']]:[])};
+      rows:Object.entries(people).flatMap(([i,c])=>c?.[0]?[[String(i),...Array.from({length:12},(_,n)=>c[n]),...['name','taxNumber','taxId','hra','hrb'].map(k=>c[companyIndex]?.[k]),'',c[companyIndex+2]?.source||'',c[companyIndex+2]?.number||'',c[companyIndex+3]?.firstName||'',c[companyIndex+3]?.lastName||'']]:[])};
     }
     function extendedMasterTabs(objects,units,people,catalog,leases=[]){
      const tab=(name,headers,rows)=>({name,headers,rows});
@@ -9870,7 +9868,6 @@ ${form.elements.fromName.value}`;
         }else if(tab.name==='Kontakte'){
          const c=person(row[0]);locked(1);for(let i=2;i<=12;i++)set(c,i,i-1);
          for(const [i,name] of ['name','taxNumber','taxId','hra','hrb'].map((v,n)=>[n+13,v]))if(changed(i)){c[companyIndex]??={};set(c[companyIndex],i,name);}
-         if(changed(18)){c[contactFields.length]??={};set(c[contactFields.length],18,'deposit',amount);}
          if(changed(19)||changed(20))c[companyIndex+2]=externalContactReference(row[19],row[20]);
          if(changed(21)||changed(22)){
           const firstName=short(row[21]),lastName=short(row[22]);
@@ -9945,7 +9942,7 @@ ${form.elements.fromName.value}`;
          ...exportAddress(contact[5]), contact[6], contact[7], lease.start, lease.end];
         const periods = lease.periods?.length ? lease.periods : [{}];
         return periods.map(period => [...base, ...tenant, period.validFrom,
-         ...[period.coldRent, period.operatingCosts, period.heatingCosts, contact[contactFields.length]?.deposit]
+         ...[period.coldRent, period.operatingCosts, period.heatingCosts, lease.deposit]
           .map(value => exportNumber(value))]);
        });
       });
@@ -10614,10 +10611,9 @@ ${form.elements.fromName.value}`;
        if(!firstImported)firstImported={o,unit,lease:existing};continue;
       }
       const index=existingIndex??newContactKey(contacts);
-      const lease={id:modelId(),unitId:unit.id,tenantId:String(index),start,end,periods:hasRent?[{...period,id:modelId()}]:[]};
+      const lease={id:modelId(),unitId:unit.id,tenantId:String(index),start,end,deposit:readNumber(d.deposit),periods:hasRent?[{...period,id:modelId()}]:[]};
       const error=leaseError(lease,savedLeases,isWgUnit(unit));if(error){reject(error);continue;}
       if(existingIndex===undefined){
-       importedContact[contactFields.length]={start,end,periods:hasRent?[period]:[],deposit:readNumber(d.deposit)};
        contacts[index]=importedContact;
       }
       savedLeases.push(lease);
@@ -10673,7 +10669,6 @@ ${form.elements.fromName.value}`;
       const [id,role]=row;
       if(!id||!role||ids.has(id))throw Error('Fehlende oder doppelte Kontaktkennung.');
       const contact=row.slice(1,13);
-      contact[contactFields.length]=row[18]?{deposit:row[18]}:null;
       contact[companyIndex]=Object.fromEntries(['name','taxNumber','taxId','hra','hrb'].map((key,i)=>[key,row[i+13]]));
       ids.set(id,contacts.push(contact)-1);
      }
@@ -11898,8 +11893,11 @@ ${form.elements.fromName.value}`;
        if(!settlementStorage.getItem(backupKey))settlementStorage.setItem(backupKey,JSON.stringify(saved));
        const fields=Object.fromEntries(Object.keys(propertySnapshot()).map(id=>[id,saved.fields?.[id]||'']));
        if(fields.propertyName){const id=modelId();savedObjects=[{id,fields}];savedUnits=savedUnits.map(u=>({...u,id:modelId(),objectId:id}));}
-       for(const u of savedUnits){const t=u.tenant!==''?contacts[u.tenant]?.[contactFields.length]:null;if(t?.start)savedLeases.push({id:modelId(),unitId:u.id,tenantId:u.tenant,start:t.start,end:t.end||'',periods:leaseTermsWithIds(t.periods)});else if(u.tenant!==''&&u.tenant!==undefined)modelBlocked=true;}
+       for(const u of savedUnits){const t=u.tenant!==''?contacts[u.tenant]?.[contactFields.length]:null;if(t?.start)savedLeases.push({id:modelId(),unitId:u.id,tenantId:u.tenant,start:t.start,end:t.end||'',deposit:t.deposit,periods:leaseTermsWithIds(t.periods)});else if(u.tenant!==''&&u.tenant!==undefined)modelBlocked=true;}
        if(modelError(savedObjects,savedUnits,savedLeases))modelBlocked=true;
+      }
+      if(!modelBlocked)for(const contact of Object.values(contacts)){
+       if(Array.isArray(contact))delete contact[contactFields.length];
       }
       for (const [key, fields] of Object.entries(balanceFields)) fields.forEach(({input}, index) => { input.value = saved.references?.[key]?.[index] ?? (key==='wohngeld'?saved.ocrImportAudit?.verification?.references?.wohngeld?.[index]??'':''); });
       updateContacts();
@@ -11961,7 +11959,7 @@ ${form.elements.fromName.value}`;
      const amounts = new Map(timeRelevantRows().map(row => [row, timeRow(row, period).amount]));
      const total = amounts.size && [...amounts.values()].every(value => value !== null)
       ? [...amounts.values()].reduce((sum, value) => sum + Math.round(value * 100), 0) : null;
-     const paid = period ? scheduledAdvanceCents(tenant[contactFields.length], period.start, period.end) : null;
+     const paid = null;
      appendReportSummary(tenantContent, landlordMode ? 'Vermieter/in' : 'Mieter/in',
       contactName(landlordMode ? owner : tenant), period, total, paid);
      appendReportDistribution(tenantContent);
@@ -12041,17 +12039,9 @@ ${form.elements.fromName.value}`;
      row.insertCell().textContent = tenantLabel(tenantId);
      const displayDate = day => segmentDate(day).split('-').reverse().join('.');
      row.insertCell().textContent = period ? displayDate(period.start) + ' – ' + displayDate(period.end) : 'Offen';
-     const tenancy = contacts[tenantId]?.[contactFields.length];
-     const paid = period ? scheduledAdvanceCents(tenancy, period.start, period.end) : null;
-     const payment=row.insertCell();payment.textContent=paid===null?'Offen':germanMoney(paid/100);
+     const payment=row.insertCell();payment.textContent='Offen';
      const assign=action('Mietverhältnis zuordnen',()=>{if(!billingUnitRecord()){setWizardStep(1,true);return;}editContactLease(tenantId,null,true);});assign.classList.add('settlement-highlight');payment.append(assign);
-     const positions = timeRelevantRows();
-     const allocations = positions.map(position => timeRow(position, period).amount);
-     const costs = allocations.length && allocations.every(amount => amount !== null)
-      ? allocations.reduce((sum, amount) => sum + Math.round(amount * 100), 0) : null;
-     const difference = costs === null || paid === null ? null : costs - paid;
-     const balance=row.insertCell();
-     if(difference===null)balance.textContent='Offen';else setDistributionBalance(balance,germanMoney(Math.abs(difference)/100),difference>0?'Nachzahlung':difference<0?'Guthaben':'');
+     row.insertCell().textContent='Offen';
      renderDistributionAttachment(row.insertCell(),null);
     }
     function renderDistributionSummary(rows, timeline) {
