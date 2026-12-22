@@ -81,6 +81,20 @@ assert.ok(Math.abs(vm.runInContext('gtzWeight(dateDay("2024-01-01"), dateDay("20
  assert.deepEqual(Array.from(vm.runInContext('allocateTimelineAmount(36600,wgTimeWeights(billingTimeline()))',wgContext)),[29050,7550]);
  assert.deepEqual(Array.from(vm.runInContext('allocateTimelineAmount(-36600,wgTimeWeights(billingTimeline()))',wgContext)),[-29050,-7550]);
  assert.ok(Math.abs(vm.runInContext('wgTimeWeights(billingTimeline(),"gtz").reduce((a,b)=>a+b,0)',wgContext)-1000)<1e-8);
+ // October entrant: heating weights follow seasonal demand and split only overlapping days.
+ const octoberWeights=vm.runInContext('wgTimeWeights([{start:dateDay("2025-01-01"),end:dateDay("2025-12-31"),lease:{}},{start:dateDay("2025-10-01"),end:dateDay("2025-12-31"),lease:{}}],"gtz")',wgContext);
+ assert.ok(Math.abs(octoberWeights[0]-820)<1e-8);
+ assert.ok(Math.abs(octoberWeights[1]-180)<1e-8);
+ const assignmentContext=vm.createContext({normalizedLabel:s=>s.toLowerCase(),isDirectImported:r=>r.direct===true,resolvedAllocationKey:r=>r.key,timeRow:r=>({method:r.method||'days'})});
+ vm.runInContext(section('    function canUseHeatingGtz(', '    function renderDirectAssignments('),assignmentContext);
+ const eligible=vm.runInContext('showTimeAssignment',assignmentContext);
+ const periods=[{start:1,end:10,lease:{}},{start:5,end:10,lease:{}}];
+ const heatingRow=(name, key='MEA',method='days',basis='unit')=>({key,method,dataset:{timeBasis:basis},querySelector:()=>({value:name})});
+ assert.equal(eligible(heatingRow('Heizkosten'),periods,true),true);
+ assert.equal(eligible(heatingRow('Heiz- und Warmwasserkosten'),periods,true),false);
+ assert.equal(eligible(heatingRow('Heizkosten','Verbrauch','meter'),periods,true),false);
+ assert.equal(eligible(heatingRow('Heizkosten','MEA','days','tenant'),periods,true),false);
+ assert.equal(eligible(heatingRow('Heizkosten'),[{start:1,end:10},{start:1,end:10}],true),false);
  assert.deepEqual(Array.from(vm.runInContext('wgTimeWeights([{start:1,end:1},{start:2,end:4,lease:{}},{start:3,end:3,lease:{}},{start:5,end:5}])',wgContext)),[1,2.5,.5,1]);
  assert.deepEqual(Array.from(vm.runInContext('wgTimeWeights([{start:1,end:3,lease:{}},{start:1,end:3,lease:{}}])',wgContext)),[1.5,1.5]);
  assert.equal(vm.runInContext(`residentError({...savedLeases[0],residents:[

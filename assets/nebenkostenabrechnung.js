@@ -6981,8 +6981,21 @@ ${form.elements.fromName.value}`;
     function directDefaultTimeMethod(name){return /heiz|warmwasser/.test(normalizedLabel(name))?'review':'days';}
     function externalManualTarget(){return JSON.stringify([byId('objectName').value,byId('reviewUnit').value,byId('wizardFrom').value,byId('wizardTo').value,byId('tenantContact').value,byId('tenantFrom').value,byId('tenantTo').value]);}
     function externalSegmentTarget(segment){return meterSegmentKey(segment);}
+    function canUseHeatingGtz(name){
+     const n=normalizedLabel(name);
+     return /heiz/.test(n)&&!/wasser|verbrauch/.test(n);
+    }
+    function hasChangingOccupancy(timeline){
+     return !!timeline?.some(segment=>segment.start!==timeline[0].start||segment.end!==timeline[0].end);
+    }
+    function showTimeAssignment(row,timeline,parallel){
+     const name=row.querySelector('.review-position').value;
+     if(isDirectImported(row))return !parallel||!!row.dataset.externalTarget||/heiz|warmwasser/.test(normalizedLabel(name))||timeRow(row,null).method!=='days';
+     return hasChangingOccupancy(timeline)&&canUseHeatingGtz(name)&&row.dataset.timeBasis!=='tenant'&&!/^(?:Verbrauch|Personenanzahl|Personentage)$/.test(resolvedAllocationKey(row))&&timeRow(row,null).method!=='meter';
+    }
     function renderDirectAssignments(panel,timeline,updateSummary,parallel=false){
-     for(const row of timeRelevantRows().filter(row=>isDirectImported(row)&&(!parallel||row.dataset.externalTarget||/heiz|warmwasser/.test(normalizedLabel(row.querySelector('.review-position').value))||timeRow(row,null).method!=='days'))){
+     for(const row of timeRelevantRows().filter(row=>showTimeAssignment(row,timeline,parallel))){
+      const direct=isDirectImported(row);
       const label=document.createElement('label');label.className='field';label.classList.add('direct-time-assignment');const positionName=row.querySelector('.review-position').value;
       const hideTitle=positionName.trim().toLowerCase()==='heizkosten';
       label.textContent=hideTitle?'':positionName+' · Zeitliche Zuordnung';
@@ -6990,12 +7003,13 @@ ${form.elements.fromName.value}`;
       const name=positionName;
       select.add(new Option('Automatisch / Grundlage prüfen',''));
       select.add(new Option('Wohnungsbetrag nach Kalendertagen (Standard)','method:days'));
-      if(/heiz/i.test(name)&&!/wasser|verbrauch/i.test(name))select.add(new Option('Wohnungsbetrag nach Gradtagszahlen (nur geeignete Heizkosten)','method:gtz'));
-      if(timeline){for(const segment of timeline)select.add(new Option('Personenbezogen / zeitraumbezogen: '+segmentLabel(segment),'target:'+externalSegmentTarget(segment)));}
-      else if(byId('tenantContact').value!=='')select.add(new Option('Personenbezogen / zeitraumbezogen: '+tenantLabel(byId('tenantContact').value),'target:'+externalManualTarget()));
-      select.value=row.dataset.externalTarget?'target:'+row.dataset.externalTarget:row.dataset.timeMethod?'method:'+row.dataset.timeMethod:directDefaultTimeMethod(name)==='days'?'method:days':'';
+      if(canUseHeatingGtz(name))select.add(new Option('Wohnungsbetrag nach Gradtagszahlen (nur geeignete Heizkosten)','method:gtz'));
+      if(direct&&timeline){for(const segment of timeline)select.add(new Option('Personenbezogen / zeitraumbezogen: '+segmentLabel(segment),'target:'+externalSegmentTarget(segment)));}
+      else if(direct&&byId('tenantContact').value!=='')select.add(new Option('Personenbezogen / zeitraumbezogen: '+tenantLabel(byId('tenantContact').value),'target:'+externalManualTarget()));
+      const currentMethod=timeRow(row,null).method;
+      select.value=direct&&row.dataset.externalTarget?'target:'+row.dataset.externalTarget:['days','gtz'].includes(currentMethod)?'method:'+currentMethod:'';
       label.append(select);panel.append(label);
-      if(/heiz|warmwasser/i.test(name)){const hint=document.createElement('p');hint.className='muted direct-time-hint';hint.textContent='Bei Mieterwechsel bitte die detaillierte Heizkostenabrechnung prüfen. Gradtagszahlen nicht pauschal für zusammengefasste Heiz- und Warmwasserkosten verwenden.';panel.append(hint);}
+      if(/heiz|warmwasser/i.test(name)){const hint=document.createElement('p');hint.className='muted direct-time-hint';hint.textContent='Bei Mieterwechsel oder unterjährig wechselnder WG-Belegung bitte die detaillierte Heizkostenabrechnung prüfen. Gradtagszahlen nicht pauschal für zusammengefasste Heiz- und Warmwasserkosten verwenden.';panel.append(hint);}
       select.addEventListener('change',()=>{if(!savePaymentEditors())return;const oldTarget=row.dataset.externalTarget||'',oldMethod=row.dataset.timeMethod||'';row.dataset.externalTarget=select.value.startsWith('target:')?select.value.slice(7):'';row.dataset.timeMethod=select.value.startsWith('method:')?select.value.slice(7):'';const status=document.createElement('span');if(!saveDraft(status,'')){row.dataset.externalTarget=oldTarget;row.dataset.timeMethod=oldMethod;select.value=oldTarget?'target:'+oldTarget:oldMethod?'method:'+oldMethod:'';settlementNotice(status.textContent);}updateSummary();});
      }
     }
@@ -7038,7 +7052,7 @@ ${form.elements.fromName.value}`;
       const parallel=timeline&&needsWgShares(timeline);
       if(parallel){
        const info=document.createElement('p');info.className='muted';
-       info.textContent='Die Kosten werden taggenau auf die jeweils bestehenden Mietverhältnisse aufgeteilt. Nur tatsächlichen Leerstand trägt der Eigentümer.';
+       info.textContent='Die Kosten werden nach der gewählten Verteilungsmethode auf die jeweils bestehenden Mietverhältnisse aufgeteilt. Nur tatsächlichen Leerstand trägt der Eigentümer.';
        panel.append(info);
       }
       if(timeline ? timeline.length>1 : p?.partial)renderDirectAssignments(panel,timeline,updateSummary,parallel);
