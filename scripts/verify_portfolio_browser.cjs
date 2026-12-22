@@ -23,7 +23,7 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,
    objects:[{id:'one',fields:{propertyName:'Musterweg',propertyArea:'60',propertyUnits:'1'},wealthBasis:{valueCents:16000000,date:'2025-01-01',acquiredOn:'2025-01-01'}},
     {id:'two',fields:{propertyName:'Parkweg',propertyArea:'75,25',propertyUnits:'1'}}],
-   units:[{id:'u1',objectId:'one',name:'Wohnung 1',area:'60',financingProfile:{startYear:2026,status:'financed',principalCents:12500000,monthlyRateCents:15000,monthlyInterestCents:10000,annualDepreciationCents:30000}},
+   units:[{id:'u1',objectId:'one',name:'Wohnung 1',area:'60',wealthBasis:{valueCents:null,date:'',acquiredOn:'2025-01-01'},financingProfile:{startYear:2026,status:'financed',principalCents:12500000,monthlyRateCents:15000,monthlyInterestCents:10000,annualDepreciationCents:30000}},
     {id:'u2',objectId:'two',name:'Wohnung 2',area:'70',...(limited?{financingProfile:{status:'financed',monthlyRateCents:60402,monthlyInterestCents:41888,annualDepreciationCents:214600}}:{})}],
    leases:[{id:'l1',unitId:'u1',tenantId:'0',start:'2024-01-01',end:'2024-12-31',
     periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'100',heatingCosts:''}]},
@@ -198,6 +198,28 @@ async function assertPortfolioDropdowns(browser){
 (async()=>{
  const browser=await (process.env.TEST_WEBKIT==='1'?webkit:chromium).launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:process.env.TEST_WEBKIT==='1'?[]:['--no-sandbox']});
  try{
+  const retired=await fixture(browser,{viewport:{width:1440,height:900}});
+  try{
+   const p=retired.page;
+   await p.locator('.tabs > [data-page="objekte"]').click();
+   await p.locator('#objectOverview').getByRole('button',{name:'Musterweg bearbeiten'}).click();
+   assert.equal(await p.locator('#objectDetailPanel').isVisible(),true);
+   assert.equal(await p.getByRole('button',{name:'Immobilienwert und Erwerb',exact:true}).count(),0);
+   assert.equal(await p.locator('#objectDetailPanel .editor-preparation-actions').isVisible(),true);
+   await p.locator('#saveProperty').click();
+   const draft=await p.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+   assert.equal(draft.objects.length,2);
+   assert.equal(draft.units.length,2);
+   assert.ok([...draft.objects,...draft.units].every(record=>!Object.hasOwn(record,'wealthBasis')));
+   assert.ok(draft.units.find(u=>u.id==='u1').financingProfile);
+   await p.locator('#objekte .immobilien-view-switch').getByRole('button',{name:'Einheiten',exact:true}).click();
+   await p.getByRole('button',{name:'Wohnung 1 bearbeiten',exact:true}).click();
+   assert.equal(await p.locator('#unitEntryCard').isVisible(),true);
+   assert.equal(await p.getByRole('button',{name:'Immobilienwert und Erwerb',exact:true}).count(),0);
+   assert.equal(await p.locator('#unitEntryCard .editor-preparation-actions').isVisible(),true);
+   assert.equal(await p.locator('[data-wealth-basis-editor]').count(),0);
+   assert.deepEqual(retired.errors,[]);
+  }finally{await retired.page.close();}
   await assertPortfolioInfoDialogs(browser);
   if(process.env.TEST_WEBKIT==='1'){
    await assertPortfolioDropdowns(browser);
@@ -329,8 +351,8 @@ async function assertPortfolioDropdowns(browser){
   assert.equal(await wealth.locator('.portfolio-wealth-heading p').innerText(),'Monatsdurchschnitt · 2024 bis 2025');
   await stats.locator('#portfolioPeriod').selectOption('year');
   assert.equal(await stats.locator('details > summary').count(),2);
-  assert.match(await metrics.locator('.metric').nth(2).locator('b').innerText(),/^18\.000,00/);
-  assert.match(await average(2).innerText(),/^Ø pro Monat: 750,00/);
+  assert.match(await metrics.locator('.metric').nth(2).locator('b').innerText(),/^24\.000,00/);
+  assert.match(await average(2).innerText(),/^Ø pro Monat: 1.000,00/);
   await sameBalance();
   assert.equal(await stats.getByText('Seit Erwerb',{exact:true}).count(),0);
   await filters.selectOption('latest');

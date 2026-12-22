@@ -44,4 +44,8 @@ $extracted=nic_settlement_financing_records($wrap($model));
 $check($extracted['objects']['object']['profile']===$sorted($profile),'Active profile not extracted');
 $check(array_key_exists('profile',$extracted['units']['unit'])&&$extracted['units']['unit']['profile']===null,'Explicit deletion lost');
 $check($extracted['objects']['object']['years'][2024]===$sorted($record),'Legacy history lost');
+// Retired master-data fields in old account backups must not interfere with financing.
+$old=$model;$old['objects'][0]['wealthBasis']=['valueCents'=>16000000,'date'=>'2025-08-01','acquiredOn'=>'2025-08-01'];
+$old['units'][0]['wealthBasis']=['valueCents'=>'invalid'];
+$check(nic_settlement_financing_records($wrap($old))===$extracted,'Retired fields must not affect financing records');
 echo "PASS: PHP financing amounts, statuses, years, object ownership and legacy payload compatibility\n";

@@ -219,8 +219,9 @@ mit dem aktuellen Löschstand aktiv eingesetzt werden.
 
 Jahresannahmen und der Anzeigezustand der Schätzwerte gehören zum bestehenden
 revisionierten `settlement-state`. Dadurch übernimmt die Konto- und
-Systemsicherung diese Angaben zusammen mit den Erwerbsdaten und dokumentierten
-Immobilienwerten der Objekt- und Einheitenstammdaten. Der Objekt- und
+Systemsicherung diese Angaben zusammen mit den übrigen Objekt- und Einheitenstammdaten.
+Die entfernten Immobilienwert- und Erwerbsfelder werden nicht mehr ausgewertet
+oder in neue Stammdatenexporte aufgenommen; ältere Sicherungen bleiben unverändert. Der Objekt- und
 Kundendatenexport führt die persönlichen Annahmen im Wiederherstellungsblatt mit.
 Beim Import ist dafür eine ausdrückliche Auswahl vorgesehen.
 

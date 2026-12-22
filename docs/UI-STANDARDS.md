@@ -925,3 +925,5 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - Die Wirtschaftlichkeitsstatistik verwendet bis zu drei Kennzahlen pro Desktop-Zeile. Der Bereich „Vermögensaufbau“ zeigt die Tilgung und den Saldo aus erfassten Daten einschließlich eines allgemeinen Hinweises auf möglicherweise fehlende Daten.
 
 - In der Wirtschaftlichkeitsstatistik folgen auf „Aktueller Stand“, „Letzte gültige Abrechnungen“ und „Zeitraum wählen“ die einzelnen Jahre mit Abrechnungsstatus. „Zeitraum wählen“ blendet direkt darunter gleich hohe Von- und Bis-Jahresfelder mit reinen Jahreszahlen ein. Alle Karten und Details verwenden denselben Zeitraum; aktuelle Finanzierungskonditionen werden nicht rückwirkend angesetzt.
+
+- In Objekt- und Einheitenbearbeitung entfällt „Immobilienwert und Erwerb“ vollständig. Die Statistik verwendet Abrechnungs- und Mietzeiträume ohne einen zusätzlichen Erwerbsstichtag. Finanzierung, Zähler, WG und übrige Stammdaten bleiben unverändert.

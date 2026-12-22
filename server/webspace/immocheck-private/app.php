@@ -855,24 +855,9 @@ function nic_settlement_financing_records(array $payload): ?array {
         }
         foreach($draft[$scope]??[] as $entity){
             if(!is_array($entity))continue;
-            $hasBasis=array_key_exists('wealthBasis',$entity);
-            $basis=$entity['wealthBasis']??null;
-            if($hasBasis){
-                $validDate=static function($date): bool {
-                    if(!is_string($date))return false;
-                    if($date==='')return true;
-                    if(!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D',$date,$parts))return false;
-                    return (int)$parts[1]>=1900&&checkdate((int)$parts[2],(int)$parts[3],(int)$parts[1]);
-                };
-                if(!is_array($basis)||array_diff(array_keys($basis),['valueCents','date','acquiredOn'])||
-                    !array_key_exists('valueCents',$basis)||!$validDate($basis['date']??null)||!$validDate($basis['acquiredOn']??null))return null;
-                $value=$basis['valueCents'];
-                if($value===null?$basis['date']!=='':(!is_int($value)||$value<=0||$value>9007199254740991||$basis['date']===''))return null;
-                ksort($basis);
-            }
             $hasHistory=array_key_exists('financing',$entity);
             $hasProfile=array_key_exists('financingProfile',$entity);
-            if(!$hasHistory&&!$hasProfile&&!$hasBasis)continue;
+            if(!$hasHistory&&!$hasProfile)continue;
             $id=$entity['id']??null;$history=$hasHistory?$entity['financing']:[];
             $profile=$entity['financingProfile']??null;
             if($profile!==null&&!nic_property_financing_valid($profile,true))return null;
@@ -880,14 +865,14 @@ function nic_settlement_financing_records(array $payload): ?array {
             if(!is_string($id)||$id===''||strlen($id)>800||($ids[$id]??0)!==1||!is_array($history))return null;
             $parent=$entity['objectId']??null;
             if($scope==='units'&&(!is_string($parent)||($objects[$parent]??0)!==1))return null;
-            if(!$history&&!$hasProfile&&!$hasBasis)continue;
+            if(!$history&&!$hasProfile)continue;
             foreach($history as $year=>&$record){
                 if(!is_int($year)||$year<1000||$year>9999||!nic_property_financing_valid($record))return null;
                 ksort($record);
             }
             unset($record);
             ksort($history);
-            $result[$scope][$id]=['parent'=>$scope==='units'?$parent:null,'years'=>$history,...($hasProfile?['profile'=>$profile]:[]),...($hasBasis?['wealthBasis'=>$basis]:[])];
+            $result[$scope][$id]=['parent'=>$scope==='units'?$parent:null,'years'=>$history,...($hasProfile?['profile'=>$profile]:[])];
         }
         unset($ids);
         ksort($result[$scope]);

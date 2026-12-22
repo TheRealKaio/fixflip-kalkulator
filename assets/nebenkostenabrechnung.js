@@ -431,8 +431,8 @@
    const cash=(status,principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents,startYear=null,termMonths=null)=>
     ({status,startYear,termMonths,principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents});
    const objects=[
-    {id:'demo-a',fields:{propertyName:'Demo · Lindenhof',propertyUnits:'1',propertyArea:'60'},wealthBasis:{valueCents:18500000,date:year+'-01-01',acquiredOn:year+'-01-01'},financingProfile:cash('financed',14000000,72000,35000,250000,year-2,360)},
-    {id:'demo-b',fields:{propertyName:'Demo · Parkblick',propertyUnits:'1',propertyArea:'80'},wealthBasis:{valueCents:22500000,date:year+'-01-01',acquiredOn:year+'-01-01'}}
+    {id:'demo-a',fields:{propertyName:'Demo · Lindenhof',propertyUnits:'1',propertyArea:'60'},financingProfile:cash('financed',14000000,72000,35000,250000,year-2,360)},
+    {id:'demo-b',fields:{propertyName:'Demo · Parkblick',propertyUnits:'1',propertyArea:'80'}}
    ];
    const units=[
     {id:'demo-a1',objectId:'demo-a',name:'Wohnung A',area:'60'},
@@ -7542,8 +7542,6 @@ ${form.elements.fromName.value}`;
       const wg=preparation.querySelector('[data-wg-scope]');
       if(wg&&name!==null)updateWgButton(wg);
      }
-     const wealthBasis=editor?.querySelector('[data-wealth-basis-editor]');
-     if(wealthBasis)wealthBasis.hidden=name===null;
     }
     function addPreparationActions(saveButton,context,heading,scope){
      const footer=saveButton.closest('.foot-actions');
@@ -8160,69 +8158,8 @@ ${form.elements.fromName.value}`;
      body.append(form);dialog.append(header,body);root.append(dialog);
      loadProfile();showPropertyFinancingModal(dialog);
     }
-    function addWealthBasisAction(saveButton,scope){
-     const row=makeImportEl('div',undefined,'wealth-basis-actions');
-     row.dataset.wealthBasisEditor='';row.hidden=true;
-     const button=action('Immobilienwert und Erwerb',()=>openWealthBasis(scope));
-     button.className='btn';row.append(button);
-     saveButton.closest('.foot-actions').before(row);
-    }
-    function openWealthBasis(scope){
-     if(!permitSettlement(scope))return;
-     const isObject=scope==='objects',id=isObject?editingObjectId:editingUnitId;
-     const records=()=>isObject?savedObjects:savedUnits;
-     const subject=records().find(record=>record.id===id);
-     if(!subject)return;
-     const store=privateSettlementStore;
-     const dialog=makeImportEl('dialog',undefined,'card import-assignment-dialog meter-editor');
-     dialog.setAttribute('aria-label','Immobilienwert und Erwerb');
-     const form=makeImportEl('form',undefined,'meter-form heating-master-form');
-     form.append(makeImportEl('h3','Immobilienwert und Erwerb'),
-      makeImportEl('p','Trage einen dokumentierten Immobilienwert und seinen Stichtag ein. Der Erwerbszeitpunkt kann davon abweichen.','mini'));
-     const field=(label,type,value)=>{
-      const wrapper=makeImportEl('label',label,'field'),input=makeImportEl('input');
-      input.type=type;input.value=value;wrapper.append(input);form.append(wrapper);return input;
-     };
-     const basis=subject.wealthBasis;
-     const value=field('Dokumentierter Immobilienwert (€)','text',Number.isSafeInteger(basis?.valueCents)?portfolioNumber.format(basis.valueCents/100):'');
-     value.inputMode='decimal';value.maxLength=23;
-     const date=field('Stichtag des Immobilienwerts','date',basis?.date??'');date.min='1900-01-01';
-     const acquired=field('Erwerbsdatum','date',basis?.acquiredOn??'');acquired.min='1900-01-01';
-     const message=makeImportEl('p',undefined,'meter-status');message.setAttribute('role','status');
-     const footer=makeImportEl('div',undefined,'foot-actions');
-     const close=action('Abbrechen',()=>dialog.close()),save=makeImportEl('button','Speichern','btn primary');save.type='submit';
-     footer.append(close,save);form.append(message,footer);
-     form.addEventListener('submit',async event=>{
-      event.preventDefault();
-      if(privateSettlementStore!==store||(!store&&!!window.NICAccess?.user?.id)||!permitSettlement(scope))return;
-      const valueCents=value.value.trim()?parsePropertyFinancingMoney(value.value):null;
-      const wealthBasis={valueCents,date:date.value,acquiredOn:acquired.value};
-      if(!validWealthBasis(wealthBasis)){
-       message.textContent='Prüfe den Immobilienwert und seinen Stichtag. Beide Angaben gehören zusammen.';return;
-      }
-      const previous=records();
-      const update=items=>{if(isObject)savedObjects=items;else savedUnits=items;};
-      update(previous.map(item=>item.id===id?{...item,wealthBasis}:item));
-      if(!saveDraft(message,'')){update(previous);return;}
-      form.inert=true;
-      try{
-       if(!financingDemo)await confirmSettlementStorage(store,store?.owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
-       dialog.close();
-      }catch(error){message.textContent=settlementErrorMessage(error);}
-      finally{form.inert=false;}
-     });
-     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-     dialog.append(form);root.append(dialog);showPropertyFinancingModal(dialog);
-    }
-    function validWealthBasis(basis){
-     if(!basis||Object.keys(basis).some(key=>!['valueCents','date','acquiredOn'].includes(key)))return false;
-     const validDate=value=>typeof value==='string'&&(value===''||/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(dateDay(value))&&value>='1900-01-01');
-     return validDate(basis.date)&&validDate(basis.acquiredOn)&&
-      (basis.valueCents===null?basis.date==='':Number.isSafeInteger(basis.valueCents)&&basis.valueCents>0&&basis.date!=='');
-    }
     addFinancingAction(objectPreparation,'das Objekt','objects');
     addWgAction(objectPreparation,'das Objekt','objects');
-    addWealthBasisAction(byId('saveProperty'),'objects');
     function recordRemoveButton(name,callback){
      const button=action('',callback);button.innerHTML=deleteIcon;button.className='contact-delete';button.setAttribute('aria-label',name+' löschen');button.title=name+' löschen';return button;
     }
@@ -9096,7 +9033,6 @@ ${form.elements.fromName.value}`;
     const unitPreparation=addPreparationActions(byId('saveUnit'),'die Einheit',byId('unitEntryCard').querySelector('.entry-heading'),'units');
     addFinancingAction(unitPreparation,'die Einheit','units');
     addWgAction(unitPreparation,'die Einheit','units');
-    addWealthBasisAction(byId('saveUnit'),'units');
     const unitOverviewTable=byId('unitRows').closest('table'),unitOverviewCard=unitOverviewTable.closest('article');
     const unitOverviewColumn=document.createElement('div');
     unitOverviewColumn.className='unit-overview-column';
@@ -9817,8 +9753,12 @@ ${form.elements.fromName.value}`;
      return meters.map(meter=>({...meter,readings:restoreWorkbookDatedRecords(meter.readings||[],
       previousById.get(meter.id)?.readings||[],'date',createId,'Mehrere Ablesungen verweisen auf denselben Zählerstand.')}));
     }
+    function removeRetiredPropertyFields(record){
+     if(!record||typeof record!=='object'||Array.isArray(record))return record;
+     const {wealthBasis,...active}=record;return active;
+    }
     function masterWorkbookRecord(record){
-     const {heating,heatingPeriods,...master}=record;return master;
+     const {heating,heatingPeriods,...master}=removeRetiredPropertyFields(record);return master;
     }
     function masterImportGuide(){
      return {name:'Importhinweise',headers:['Bearbeitung des ImmoCheck-Exports'],rows:[
@@ -9870,7 +9810,6 @@ ${form.elements.fromName.value}`;
      if(!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(d)||!Number.isFinite(dateDay(d)))throw Error('Ungültiges Datum.');return d;
     }
     function validateMasterExtensions(objects,units){
-     for(const record of [...objects,...units])if(record.wealthBasis!==undefined&&!validWealthBasis(record.wealthBasis))throw Error('Ungültiger Immobilienwert oder Erwerbszeitpunkt.');
      for(const [scope,records] of [['Objekt',objects],['Einheit',units]]){
       const ids=new Set();
       for(const r of records){
@@ -10072,7 +10011,7 @@ ${form.elements.fromName.value}`;
     }
     function billingMasterWithoutFinancing(record){
      if(!record)return record;
-     const {financing,financingProfile,heating,heatingPeriods,...master}=record;
+     const {financing,financingProfile,heating,heatingPeriods,...master}=removeRetiredPropertyFields(record);
      return master;
     }
     function exportSettlementData() {
@@ -11138,7 +11077,7 @@ ${form.elements.fromName.value}`;
      );
      const {objects,units,leases,contacts:importedContacts}=data;
      // Do not import heating-cost calculations from old recovery files.
-     for(const record of [...objects,...units]){delete record.heating;delete record.heatingPeriods;}
+     for(const record of [...objects,...units]){delete record.heating;delete record.heatingPeriods;delete record.wealthBasis;}
      const statisticsBefore=settlementStorage.getItem(statisticsKey);
      if(incoming.statistics!==undefined&&!validStatisticsSettings(incoming.statistics))throw Error('Ungültige Statistikeinstellungen in der Importdatei.');
      const statisticsChoice=makeImportEl('input');statisticsChoice.type='checkbox';
@@ -11211,10 +11150,6 @@ ${form.elements.fromName.value}`;
       // Select whole years so partial conflict choices cannot create an invalid rate/status combination.
       if(kind==='Kontakt'&&[externalContactIndex,contractPartnerIndex].includes(path[0])&&path.length===1){
        changes.push({kind,record,path,label:nameFor(path,kind),old:current,next:incoming,plan:plans.length-1});
-       return;
-      }
-      if(path[0]==='wealthBasis'&&path.length===1){
-       changes.push({kind,record,path,label:'Immobilienwert und Erwerb',old:current,next:incoming,plan:plans.length-1});
        return;
       }
       if(path[0]==='financing'&&path.length===2||path[0]==='financingProfile'&&path.length===1||path[0]==='heatingMaster'&&path.length===1){
@@ -11993,8 +11928,8 @@ ${form.elements.fromName.value}`;
        if(!saved.contacts||typeof saved.contacts!=='object'||Array.isArray(saved.contacts))throw Error('Ungültiges Kontaktverzeichnis.');
        contacts=saved.contacts;
       }else contacts=Array.isArray(saved.contacts)?saved.contacts:[];
-      savedUnits = Array.isArray(saved.units) ? saved.units.map(unit=>unit?.type==='Tiefgarage'?{...unit,type:'Garage'}:unit) : [];
-      if(saved.modelVersion===2){savedObjects=Array.isArray(saved.objects)?saved.objects:[];savedLeases=Array.isArray(saved.leases)?saved.leases:[];}
+      savedUnits = Array.isArray(saved.units) ? saved.units.map(removeRetiredPropertyFields).map(unit=>unit?.type==='Tiefgarage'?{...unit,type:'Garage'}:unit) : [];
+      if(saved.modelVersion===2){savedObjects=Array.isArray(saved.objects)?saved.objects.map(removeRetiredPropertyFields):[];savedLeases=Array.isArray(saved.leases)?saved.leases:[];}
       else{
        const backupKey=storageKey+'-backup-v1';
        if(!settlementStorage.getItem(backupKey))settlementStorage.setItem(backupKey,JSON.stringify(saved));
@@ -16226,9 +16161,6 @@ ${form.elements.fromName.value}`;
       }
       #statistik .portfolio-year-trigger:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
 
-      .wealth-basis-actions[hidden]{display:none!important}
-      .wealth-basis-actions{display:flex;justify-content:flex-end;margin-block:12px}
-      @media(max-width:700px){.wealth-basis-actions .btn{width:100%}}
       #statistik .portfolio-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-block:12px}
       .portfolio-wealth{grid-column:1/-1;min-width:0;margin-block-start:16px;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);overflow:hidden;background:#fff}
       .portfolio-wealth-heading{padding:14px 12px;background:#fff}
