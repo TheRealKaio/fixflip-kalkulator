@@ -5135,6 +5135,13 @@ Mit freundlichen Grüßen
     }));
     contactRoleLabel.before(contactRoleHeading);
     contactRoleHeading.append(contactRoleLabel,contactRoleInfo);
+    const contactRoleTrigger=makeImportEl('button',undefined,'contact-role-trigger');
+    contactRoleTrigger.type='button';contactRoleTrigger.hidden=true;
+    contactRoleTrigger.dataset.nicFieldCaption='Kontaktrolle';
+    contactRoleTrigger.setAttribute('aria-haspopup','listbox');contactRoleTrigger.setAttribute('aria-expanded','false');
+    contactRole.after(contactRoleTrigger);
+    window.NICDropdowns?.enhance(contactRole,contactRoleTrigger);
+    const focusContactRole=()=> (contactRoleTrigger.hidden?contactRole:contactRoleTrigger).focus();
 
 
     const contactArchiveGroup=document.createElement("details");
@@ -6218,6 +6225,7 @@ ${form.elements.fromName.value}`;
     }
 
     function syncTenancyPanel() {
+     window.NICDropdowns?.sync(contactRole);
      const isTenant=contactRole.value==='Mieter/in';
      contractPartnerRow.hidden=['Vermieter/in','Verwalter/in'].includes(contactRole.value);
      if(contractPartnerRow.hidden)showContractPartner(false);
@@ -6474,7 +6482,7 @@ ${form.elements.fromName.value}`;
      }
      if(contactReturnTarget==='billingObjectManager' && contact[0]!=='Verwalter/in'){
       contactStatus.textContent='Bitte die Kontaktrolle Verwalter/in wählen.';
-      contactRole.focus();
+      focusContactRole();
       return;
      }
      if (Object.values(company).some(Boolean)) contact[companyIndex] = company;
@@ -16241,6 +16249,15 @@ ${form.elements.fromName.value}`;
        .portfolio-info-button:enabled:hover svg{width:18.5px;height:18.5px}
       }
       .portfolio-info-button:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
+      .contact-role-trigger[hidden],#settlementContactField0[hidden]{display:none!important}
+      .contact-role-trigger,.contact-role-trigger:is(:hover,:active){
+       box-sizing:border-box;width:100%;min-width:0;min-height:var(--nic-field-height,44px);
+       border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);padding:8px 36px 8px 12px;
+       color:var(--nic-ink);background:var(--nic-input-bg,#fff) right 11px center / 16px 16px no-repeat
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23596674' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+       text-align:start;font:inherit;line-height:1.35;box-shadow:none;filter:none;transform:none;cursor:pointer;
+      }
+      .contact-role-trigger:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
       .contact-role-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
       .contact-role-heading .portfolio-info-button{width:36px;height:36px;flex:none}
       .portfolio-info-dialog .portfolio-info-heading h3:focus{outline:none}
