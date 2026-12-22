@@ -1680,7 +1680,9 @@ Mit freundlichen Grüßen
     let manualTemplatePrepared=false;
     let taxDraftUnit='';
     const wizardSteps=[...root.querySelectorAll('.wizard-step')];
+    let billingCreationRunning=false;
     const finishStep=action('',()=>{
+     if(billingCreationRunning)return;
      if (activeWizardStep!==3) {
       if(!checkWizardInputs(3))return;
       setWizardStep(3);
@@ -1767,6 +1769,34 @@ Mit freundlichen Grüßen
      navigation.append(...buttons);heading.querySelector('.step-heading-actions')?.remove();
      panel.append(navigation);
     });
+    const billingCreationStatus=document.createElement('div');
+    billingCreationStatus.className='billing-generation-status';
+    billingCreationStatus.setAttribute('role','status');
+    billingCreationStatus.setAttribute('aria-live','polite');
+    billingCreationStatus.setAttribute('aria-atomic','true');
+    const billingCreationNav=wizardPanels[3].querySelector('.billing-wizard-actions');
+    const billingCreationBack=billingCreationNav.querySelector('[data-prev]');
+    billingCreationNav.before(billingCreationStatus);
+    function announceBillingCreation(tone='',title='',detail=''){
+     billingCreationStatus.replaceChildren();
+     if(!title){delete billingCreationStatus.dataset.tone;return;}
+     billingCreationStatus.dataset.tone=tone;
+     if(tone==='busy'){
+      const indicator=makeImportEl('span',undefined,'billing-generation-spinner');
+      indicator.setAttribute('aria-hidden','true');billingCreationStatus.append(indicator);
+     }
+     const message=makeImportEl('div');
+     message.append(makeImportEl('strong',title));
+     if(detail)message.append(makeImportEl('span',detail));
+     billingCreationStatus.append(message);
+     if(tone==='error')billingCreationStatus.append(settlementCloseButton(()=>{
+      announceBillingCreation();byId('showPreview').focus({preventScroll:true});
+     },'Hinweis schließen'));
+    }
+    function billingCreationError(detail,title='Abrechnung konnte nicht erstellt werden.'){
+     announceBillingCreation('error',title,detail);
+     return false;
+    }
     root.getElementById('wegUploadButton').classList.remove('settlement-highlight');
     const masterIntro=document.createElement('p');
     masterIntro.className='wizard-intro';
@@ -1925,6 +1955,7 @@ Mit freundlichen Grüßen
      if(activeWizardStep===3 && !savePaymentEditors())return;
      if (activeWizardStep === 2 && index >= 3 && !saveReviewedPositions()) return;
      activeWizardStep=Math.max(0,Math.min(3,index));
+     if(activeWizardStep!==3)announceBillingCreation();
      previewOverlay.classList.remove('open');
      if(!wizardNavigation.classList.contains('billing-steps-finished'))wizardSteps.forEach((button,i)=>{
       const skipped=false;
@@ -2054,6 +2085,7 @@ Mit freundlichen Grüßen
      return true;
     }
     function advanceWizard(next,moveFocus){
+     if(billingCreationRunning)return;
      if(activeWizardStep===0&&next===1){
       // A file that is still being processed or awaiting review may not be
       // mistaken for an empty form and discarded by the manual entry path.
@@ -12587,8 +12619,7 @@ ${form.elements.fromName.value}`;
      const periodStart = byId('wizardFrom').value, periodEnd = byId('wizardTo').value;
      if (!unit || !positions.length || positions.some(position => !position.shares)) {
       setWizardStep(3,true);
-      settlementNotice(unit ? distributionIssue(positions) : 'Bitte die abzurechnende Wohnung auswählen.');
-      return false;
+      return billingCreationError(unit ? distributionIssue(positions) : 'Bitte die abzurechnende Wohnung auswählen.');
      }
      const ownerDoc = doc.cloneNode(true);
      renderYearlyReport(ownerDoc,timeline,positions,-1);
@@ -12602,8 +12633,7 @@ ${form.elements.fromName.value}`;
       const statement = renderYearlyReport(doc.cloneNode(true),timeline,positions,tenantIndex);
       if (!statement) {
        setWizardStep(3,true);
-       settlementNotice('Die Abrechnung für '+segmentLabel(segment)+' ist noch nicht vollständig. Bitte prüfe die Angaben und Vorauszahlungen.');
-       return false;
+       return billingCreationError('Bitte prüfe die Angaben und Vorauszahlungen für '+segmentLabel(segment)+'.');
       }
       records.push(snapshotSettlement(statement));
      }
@@ -12613,7 +12643,6 @@ ${form.elements.fromName.value}`;
      const store=privateSettlementStore, owner=store?.owner;
      const confirmStorage=()=>confirmSettlementStorage(store,owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
      const assertStorageOwner=()=>{if(privateSettlementStore!==store||(store&&window.NICAccess?.user?.id!==owner))throw Error('Benutzerkonto gewechselt.');};
-     const button=byId('showPreview');
      try {
       await confirmStorage();
       assertStorageOwner();
@@ -12636,7 +12665,7 @@ ${form.elements.fromName.value}`;
         if(existing?.pdf instanceof Blob){next[idx]={...previous,editData:record.editData,editing:false};continue;}
         if(previous.sentAt)throw Error('Die bereits versendete Original-PDF für '+record.tenantName+' fehlt. Bitte stelle sie aus einer Sicherung wieder her.');
        }
-       if(previous&&settlementSending.has(previous.id)){settlementNotice('Eine Abrechnung wird gerade versendet. Bitte danach erneut erstellen.');return false;}
+       if(previous&&settlementSending.has(previous.id))return billingCreationError('Eine Abrechnung wird gerade versendet. Bitte danach erneut erstellen.');
        if(previous?.sentAt&&!window.confirm('Die Abrechnung für '+record.tenantName+' wurde bereits versendet. Möchtest du eine Korrektur speichern?'))return false;
        const corrected=!!(previous?.sentAt||previous?.version>0);
        const history=previous?.history||[];
@@ -12646,7 +12675,6 @@ ${form.elements.fromName.value}`;
        const saved={...record,editing:false,pdfId,pdfLayoutVersion:settlementPdfLayoutVersion,version:corrected?(Number(previous.version)||0)+1:0,sentAt:null,sentBy:null,mailConfirmations:[],history:corrected?[...history,priorVersion]:history};
        if(idx<0)next.push(saved);else next[idx]=saved;
       }
-      button.textContent='Abrechnungen werden gespeichert …';
       assertStorageOwner();
       if((settlementStorage.getItem(archiveKey)||'[]')!==originalArchive)throw Error('Das Archiv wurde zwischenzeitlich geändert. Bitte erneut erstellen.');
       // Keep requests below the combined upload limit and verify the stored document before publishing its archive reference.
@@ -12663,11 +12691,10 @@ ${form.elements.fromName.value}`;
       assertStorageOwner();
       settlementArchive=next;
      } catch(error) {
-      settlementNotice('Abrechnungen konnten nicht sicher gespeichert werden. Die Eingaben bleiben erhalten. Bitte erneut versuchen. '+(error.message||''));
-      return false;
+      return billingCreationError('Deine Eingaben bleiben erhalten. Bitte versuche es erneut. '+(error.message||''),'Abrechnung konnte nicht sicher gespeichert werden.');
      }
      try{await resetSavedBilling(confirmStorage);}
-     catch(error){settlementNotice('Die Abrechnung ist gespeichert. Der Arbeitsstand bleibt zur Sicherheit erhalten. '+(error.message||''));renderSettlementList();return false;}
+     catch(error){billingCreationError('Der Arbeitsstand bleibt zur Sicherheit erhalten. '+(error.message||''),'Abrechnung ist gespeichert.');renderSettlementList();return false;}
      previewOverlay.classList.remove('open');
      archiveDetail.hidden=true;
      assistantRecordIds=records.map(record=>record.id);
@@ -12680,13 +12707,15 @@ ${form.elements.fromName.value}`;
     }
     previewModes.append(action('Vermietervorschau', () => { landlordMode = true; fillPreview(); }));
     previewModes.firstElementChild.addEventListener('click', () => { landlordMode = false; fillPreview(); });
-    async function openSettlementPreview(leaseId) {
+    async function openSettlementPreview() {
      const button=byId('showPreview');
-     if(button.disabled)return;
-     const originalLabel=button.textContent;
+     if(button.disabled||billingCreationRunning)return;
+     billingCreationRunning=true;
+     const backWasDisabled=billingCreationBack.disabled;
+     billingCreationBack.disabled=true;
      button.disabled=true;
      button.setAttribute('aria-busy','true');
-     button.textContent='Abrechnungen werden erstellt …';
+     announceBillingCreation();
      try {
      if(!permitSettlement('reports'))return;
      if (!checkWizardInputs(3)) return;
@@ -12698,10 +12727,16 @@ ${form.elements.fromName.value}`;
      }
      archiveDetail.hidden=true;
      refreshPositionAllocations();
-     if(!saveDraft(notes, '')){settlementNotice(notes.textContent);return;}
+     if(!saveDraft(notes, ''))return billingCreationError(notes.textContent);
      landlordMode = false;
      const timeline = billingTimeline();
-     if(timeline?.length){const positions=yearlyPositions(timeline);const missing=timeline.find(segment=>segment.lease&&advanceCents(segment.lease,segment.start,segment.end)===null);if(!positions.length||positions.some(position=>!position.shares)||missing){setWizardStep(3,true);const status=byId('assistantDistributionStatus');status.textContent=missing?'Bitte die tatsächlich geleistete Vorauszahlung für '+tenantLabel(missing.lease.tenantId)+' erfassen (auch 0,00 € möglich).':distributionIssue(positions);status.focus();return;}}
+     if(timeline?.length){
+      const positions=yearlyPositions(timeline);
+      const missing=timeline.find(segment=>segment.lease&&advanceCents(segment.lease,segment.start,segment.end)===null);
+      if(!positions.length||positions.some(position=>!position.shares)||missing){
+       return billingCreationError(missing?'Bitte die tatsächlich geleistete Vorauszahlung für '+tenantLabel(missing.lease.tenantId)+' erfassen (auch 0,00 € möglich).':distributionIssue(positions));
+      }
+     }
      yearlyChoices.replaceChildren();
      yearlyDocument = null;
      downloadSettlement.disabled = true;
@@ -12712,6 +12747,12 @@ ${form.elements.fromName.value}`;
       button.classList.toggle('active', button.dataset.previewMode === 'tenant');
      });
      if (timeline?.length) {
+      announceBillingCreation('busy','Abrechnung wird erstellt …','Danach öffnet sich die Prüfansicht automatisch.');
+      // Give the browser a chance to paint before document generation.
+      await new Promise(resolve=>{
+       const fallback=setTimeout(resolve,80);
+       requestAnimationFrame(()=>requestAnimationFrame(()=>{clearTimeout(fallback);resolve();}));
+      });
       if(await showYearlyPreview(timeline))setWizardStep(0);
       return;
      }
@@ -12719,18 +12760,18 @@ ${form.elements.fromName.value}`;
       previewOverlay.classList.remove('open');
       setWizardStep(3, true);
       const open = timeRelevantRows().find(row => timeRow(row, timePeriod()).amount === null);
-      settlementNotice(open.querySelector('.review-position').value + ' · Für den Teilzeitraum fehlt ein zugeordneter Betrag.');
-      return;
+      return billingCreationError(open.querySelector('.review-position').value + ' · Für den Teilzeitraum fehlt ein zugeordneter Betrag.');
      }
-     setWizardStep(3,true);
-     settlementNotice(timeline ? 'Der Abrechnungszeitraum oder ein gespeichertes Mietverhältnis ist ungültig.'
+     return billingCreationError(timeline ? 'Der Abrechnungszeitraum oder ein gespeichertes Mietverhältnis ist ungültig.'
       : 'Für die ausgewählte Wohnung fehlt ein gespeichertes Mietverhältnis.');
      } catch(error) {
-      settlementNotice('Abrechnung konnte nicht erstellt werden. '+(error.message||''));
+      billingCreationError(error.message||'Bitte versuche es erneut.');
      } finally {
+      if(billingCreationStatus.dataset.tone==='busy')announceBillingCreation();
+      billingCreationRunning=false;
+      billingCreationBack.disabled=backWasDisabled;
       button.disabled=false;
       button.removeAttribute('aria-busy');
-      button.textContent=originalLabel;
      }
     }
     byId('showPreview').addEventListener('click', () => openSettlementPreview());
@@ -15104,6 +15145,22 @@ ${form.elements.fromName.value}`;
        .wizard-progress > summary{display:list-item;padding:9px 2px;color:var(--nic-muted);cursor:pointer}
        .wizard-progress > summary strong{margin-inline-start:.35em;padding-inline:.35em;border-radius:4px}
       }
+      .billing-generation-status{
+       min-block-size:64px;box-sizing:border-box;display:flex;align-items:center;gap:10px;
+       margin-block-start:12px;padding:8px 12px;border-radius:10px;overflow-wrap:anywhere;line-height:1.35;
+      }
+      .billing-generation-status > div{min-width:0;flex:1}
+      .billing-generation-status strong,.billing-generation-status > div > span{display:block}
+      .billing-generation-status > div > span{font-size:var(--nic-subtext-font-size,14px)}
+      .billing-generation-status[data-tone="busy"]{background:var(--nic-settlement-surface)}
+      .billing-generation-status[data-tone="error"]{background:var(--nic-settlement-signal);color:var(--nic-ink)}
+      #abrechnung .billing-generation-status + .billing-wizard-actions{margin-block-start:10px}
+      .billing-generation-spinner{
+       flex:0 0 18px;width:18px;height:18px;border:2px solid var(--nic-border);border-top-color:var(--nic-settlement-blue);
+       border-radius:50%;animation:billing-generation-spin .9s linear infinite;
+      }
+      @keyframes billing-generation-spin{to{transform:rotate(360deg)}}
+      @media(prefers-reduced-motion:reduce){.billing-generation-spinner{animation:none}}
       #abrechnung .billing-wizard-actions{display:grid;grid-template-columns:repeat(2,minmax(0,148px));justify-content:space-between;gap:8px;margin-block-start:14px}
       #abrechnung .billing-wizard-actions > button{width:100%;min-width:0;height:46px;min-height:46px;margin:0;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;text-align:center;white-space:normal}
       #abrechnung .billing-wizard-actions > button[data-prev].back-step{grid-column:1;padding-inline-start:0;justify-content:flex-start;gap:8px;text-align:start;background:transparent;color:var(--nic-ink);border:0;border-radius:var(--nic-brand-radius,10px)}

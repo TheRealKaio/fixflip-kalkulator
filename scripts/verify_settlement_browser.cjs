@@ -549,7 +549,47 @@ for(const viewport of [{width:1280,height:720},{width:390,height:844}]){
 await page.setViewportSize(originalSize);
 await stableHeading.evaluate(el=>window.scrollBy({top:el.getBoundingClientRect().top-98,behavior:'instant'}));
 const step4Top=await stableHeading.evaluate(el=>el.getBoundingClientRect().top);
-await page.locator('#showPreview').evaluate(button=>button.click());
+const startBilling=()=>page.locator('#showPreview').evaluate(button=>{
+ const root=button.getRootNode();
+ const status=root.querySelector('.billing-generation-status');
+ const before=button.getBoundingClientRect();const label=button.textContent;
+ button.click();
+ const after=button.getBoundingClientRect();const statusRect=status.getBoundingClientRect();
+ return {beforeY:before.y,afterY:after.y,label,buttonText:button.textContent,disabled:button.disabled,
+  backDisabled:button.parentElement.querySelector('[data-prev]').disabled,
+  statusText:status.textContent,background:getComputedStyle(status).backgroundColor,bottom:statusRect.bottom};
+});
+const validateBusy=busy=>{
+ assert.equal(busy.buttonText,busy.label);
+ assert.equal(busy.disabled,true);
+ assert.equal(busy.backDisabled,true);
+ assert.match(busy.statusText,/Abrechnung wird erstellt/);
+ assert.equal(busy.background,'rgb(237, 244, 252)');
+ assert.ok(busy.bottom<=busy.afterY);
+ assert.ok(Math.abs(busy.beforeY-busy.afterY)<=1,JSON.stringify(busy));
+};
+// Inject a PDF storage failure before any guest document is added. No data leaves this test.
+await page.evaluate(()=>{
+ window.originalPdfAdd=IDBObjectStore.prototype.add;
+ IDBObjectStore.prototype.add=function(...args){
+  if(this.name==='pdfs')throw Error('Test: Speicher nicht verfügbar.');
+  return window.originalPdfAdd.apply(this,args);
+ };
+});
+const archiveBeforeFailure=await page.evaluate(()=>localStorage.getItem('nic-settlement-archive-v1'));
+validateBusy(await startBilling());
+const generationStatus=page.locator('.billing-generation-status');
+await generationStatus.getByText('Abrechnung konnte nicht sicher gespeichert werden.',{exact:true}).waitFor({timeout:30000});
+assert.equal(await page.locator('#showPreview').isEnabled(),true);
+assert.equal(await generationStatus.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(246, 201, 68)');
+assert.equal(await page.evaluate(()=>localStorage.getItem('nic-settlement-archive-v1')),archiveBeforeFailure);
+assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'),'3');
+await generationStatus.getByRole('button',{name:'Hinweis schließen'}).evaluate(el=>el.click());
+assert.equal(await generationStatus.textContent(),'');
+await page.evaluate(()=>{
+ IDBObjectStore.prototype.add=window.originalPdfAdd;delete window.originalPdfAdd;
+});
+validateBusy(await startBilling());
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 await layoutSettled();
 const finishTop=await page.locator('.assistant-finish > h3').evaluate(el=>el.getBoundingClientRect().top);
