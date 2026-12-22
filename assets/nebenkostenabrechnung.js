@@ -16212,6 +16212,13 @@ ${form.elements.fromName.value}`;
       }
       #statistik .portfolio-info-button{position:absolute;inset-block-start:3px;inset-inline-end:3px;width:36px;height:36px}
       .portfolio-info-button svg{width:18px;height:18px;pointer-events:none}
+      .portfolio-info-button:is(:hover,:active,:focus-visible){
+       background:transparent;border:0;box-shadow:none;filter:none;
+      }
+      .contact-role-heading .portfolio-info-button:is(:hover,:active){transform:none}
+      @media(hover:hover) and (pointer:fine){
+       .portfolio-info-button:enabled:hover svg{width:18.5px;height:18.5px}
+      }
       .portfolio-info-button:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
       .contact-role-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
       .contact-role-heading .portfolio-info-button{width:36px;height:36px;flex:none}
