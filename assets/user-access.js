@@ -26,13 +26,15 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details='',
  const viewport=window.visualViewport;
  let page=0,detailsPage,frame,timer,pages=[];
  const body=String(message??'');
- box.style.cssText='position:fixed;inset:auto;top:12px;left:50%;transform:translateX(-50%);box-sizing:border-box;z-index:2147483646;margin:0;padding:12px;display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-areas:"message close" "controls controls";align-items:start;gap:6px 12px;border:1px solid #b89400;border-radius:12px;background:#fff0a8;color:#172033;box-shadow:0 6px 24px #0f172a30;font:inherit;font-size:var(--nic-hint-font-size,15px);line-height:1.45;text-align:left;overflow:hidden';
+ box.style.cssText='position:fixed;inset:auto;top:12px;left:50%;transform:translateX(-50%);box-sizing:border-box;z-index:2147483646;margin:0;padding:12px;display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-areas:"message close" "controls controls";align-items:start;gap:6px 12px;border:1px solid #b89400;border-radius:12px;background:#fff0a8;color:#172033;box-shadow:none;font:inherit;font-size:var(--nic-hint-font-size,15px);line-height:1.45;text-align:left;overflow:hidden';
  if(signalColor){box.style.background=signalColor;box.style.borderColor=signalColor;}
  announcement.style.cssText='grid-area:message;min-width:0;align-self:center;overflow-wrap:break-word;word-break:normal;hyphens:auto;-webkit-hyphens:auto';
  text.style.cssText='white-space:normal;overflow-wrap:break-word;word-break:normal;hyphens:auto;-webkit-hyphens:auto';
  if(heading){heading.style.cssText='display:block;white-space:normal;word-break:normal;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto';announcement.append(heading);}
  announcement.append(text);
  close.style.gridArea='close';
+ close.style.alignSelf='center';
+ close.style.justifySelf='end';
  controls.style.cssText='grid-area:controls;display:flex;align-items:center;justify-content:space-between;gap:6px';
  for(const button of [previous,next]){
   button.style.cssText='all:unset;display:inline-flex;align-items:center;min-height:44px;padding-inline:8px;color:inherit;font:inherit;font-weight:650;text-underline-offset:3px;outline:none';

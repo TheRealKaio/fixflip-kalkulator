@@ -6299,7 +6299,7 @@ ${form.elements.fromName.value}`;
       const tenantRow=makeImportEl('div',undefined,'contact-lease-actions contact-lease-tenant-row');
       const p=makeImportEl('p',role+' · '+tenantLabel(index)+' · '+(ownAssignment?.start||lease.start)+' – '+(ownAssignment?.end||lease.end||'unbefristet'));
       tenantRow.append(p);
-      if(isPrimary)tenantRow.append(recordEditButton('Mietverhältnis',()=>editContactLease(lease.tenantId,lease)));
+      if(isPrimary){const edit=recordEditButton('Mietverhältnis',()=>editContactLease(lease.tenantId,lease));edit.dataset.leaseEditId=lease.id;tenantRow.append(edit);}
       card.append(titleRow,tenantRow);
       for(const period of lease.periods||[]){const info=document.createElement('p');info.className='mini';info.textContent=period.validFrom+' · Kaltmiete '+germanMoney(Number(period.coldRent||0))+' · Betriebskosten '+germanMoney(Number(period.operatingCosts||0))+' · Heizkosten '+germanMoney(Number(period.heatingCosts||0));card.append(info);}
       contactLeasePanel.append(card);
@@ -6456,7 +6456,8 @@ ${form.elements.fromName.value}`;
       savedLeases=candidate;if(!saveDraft(status,'')){savedLeases=before;return;}save.disabled=true;
       try{if(privateSettlementStore)await privateSettlementStore.flush();dialog.close();syncTenancyPanel();renderContactLeases(editingContact);renderUnits();renderBillingContacts();refreshOpenUnitLeaseHistory();if(fromBilling==='distribution'){restoreDistribution('Mietverhältnis übernommen.');}else if(fromBilling){setWizardStep(1);byId('billingMasterStatus').textContent='Mietverhältnis übernommen. Bitte weiter zur Belegprüfung.';saveDraft(byId('billingMasterStatus'),byId('billingMasterStatus').textContent);}}catch(error){status.textContent=settlementErrorMessage(error,'Speicherung nicht bestätigt.');save.disabled=false;}
      });
-     dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();
+     const markLeasePencils=active=>{for(const button of root.querySelectorAll('[data-lease-edit-id]'))if(button.dataset.leaseEditId===existing?.id)button.setAttribute('aria-current',String(active));};
+     dialog.addEventListener('close',()=>{markLeasePencils(false);dialog.remove();},{once:true});root.append(dialog);dialog.showModal();markLeasePencils(true);
     }
     const contactActions = document.createElement('div');
     contactActions.className = 'foot-actions';
@@ -6541,7 +6542,10 @@ ${form.elements.fromName.value}`;
     contactCard.append(contactForm);
     const contactToggle=document.createElement('button');contactToggle.type='button';contactToggle.className='contact-edit entry-toggle';contactToggle.setAttribute('aria-controls','contactEntryBody');
     const contactHeading=document.createElement('div');contactHeading.className='entry-heading';contactTitle.before(contactHeading);const contactHeadingText=document.createElement('div');const contactHint=document.createElement('div');contactHint.className='muted';contactHint.textContent='Mieterdaten und Verantwortliche';contactHeadingText.append(contactTitle,contactHint);contactHeading.append(contactHeadingText,contactToggle);
-    function toggleContactEntry(open){contactForm.hidden=!open;contactToggle.textContent=open?'−':'+';contactToggle.setAttribute('aria-expanded',String(open));contactToggle.setAttribute('aria-label',open?'Kontakterfassung schließen':'Kontakterfassung öffnen');}
+    function syncContactPencils(){
+     for(const button of root.querySelectorAll('[data-contact-edit-id]'))button.setAttribute('aria-current',String(!contactForm.hidden&&editingContact!==null&&button.dataset.contactEditId===String(editingContact)));
+    }
+    function toggleContactEntry(open){contactForm.hidden=!open;contactToggle.textContent=open?'−':'+';contactToggle.setAttribute('aria-expanded',String(open));contactToggle.setAttribute('aria-label',open?'Kontakterfassung schließen':'Kontakterfassung öffnen');syncContactPencils();}
     const contactSnapshot=()=>JSON.stringify([contactFields.map(f=>f.value),postalSource.value,partnerFirst.value,partnerLast.value,companyFields.map(f=>f.value),contactInternalNote.value]);
     let contactEditorBaseline=null;
     const contactEditorDirty=()=>contactEditorBaseline!==null&&contactSnapshot()!==contactEditorBaseline;
@@ -6680,7 +6684,12 @@ ${form.elements.fromName.value}`;
      contactMasterPicker.setActive(editingContact===null?'':String(editingContact));
      contactSelection.hidden=!entries.length;
      if(!entries.length){contactList.textContent='Noch keine Kontakte vorhanden';return;}
-     for(const {contact,index} of entries)contactList.append(masterListButton(contactLabel(contact,index),()=>selectContact(index)));
+     for(const {contact,index} of entries){
+      const button=masterListButton(contactLabel(contact,index),()=>selectContact(index));
+      button.dataset.contactEditId=String(index);
+      contactList.append(button);
+     }
+     syncContactPencils();
     }
     const notes = document.createElement('div');
     notes.setAttribute('role','status');
@@ -7472,6 +7481,7 @@ ${form.elements.fromName.value}`;
     function recordEditButton(name, callback) {
      const button = action('', callback);
      button.className = 'contact-edit record-edit';
+     button.dataset.nicPencil='';
      button.title = name + ' bearbeiten';
      button.setAttribute('aria-label', button.title);
      button.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 20l4-1 12-12a2.8 2.8 0 0 0-4-4L4 15l-1 5z"/></svg>';
@@ -8849,10 +8859,13 @@ ${form.elements.fromName.value}`;
      byId('tenantContact').value = event.target.value;
      renderBillingContacts();
     });
+    function syncUnitPencils(){
+     for(const button of root.querySelectorAll('[data-unit-edit-id]'))button.setAttribute('aria-current',String(!byId('unitEntryCard').hidden&&!!editingUnitId&&button.dataset.unitEditId===editingUnitId));
+    }
     function toggleUnitEntry(open){
      const body=byId('unitEntryBody'),button=byId('unitEntryToggle');body.hidden=!open;byId('unitEntryCard').hidden=!open;
      byId('unitEntryCard').querySelector('.entry-heading h3').textContent=open&&!editingUnitId?'Einheit erfassen':'Einheit bearbeiten';
-     button.textContent=open?'−':'+';button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Einheitenerfassung schließen':'Einheitenerfassung öffnen');
+     button.textContent=open?'−':'+';button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Einheitenerfassung schließen':'Einheitenerfassung öffnen');syncUnitPencils();
     }
     byId('unitEntryToggle').addEventListener('click',()=>{
      if(byId('unitEntryBody').hidden&&unitEditorBaseline===null)editUnit();
@@ -8887,7 +8900,7 @@ ${form.elements.fromName.value}`;
       const label=tenantLabel(lease.tenantId)+' · '+lease.start+' – '+(lease.end||'offen');
       const entry=makeImportEl('div',undefined,'mini');
       const mainRow=makeImportEl('div',undefined,'contact-lease-actions contact-lease-tenant-row');
-      mainRow.append(makeImportEl('span',label),recordEditButton('Mietverhältnis '+label,()=>editContactLease(lease.tenantId,lease)));
+      const edit=recordEditButton('Mietverhältnis '+label,()=>editContactLease(lease.tenantId,lease));edit.dataset.leaseEditId=lease.id;mainRow.append(makeImportEl('span',label),edit);
       entry.append(mainRow);
       for(const resident of lease.residents||[]){
        entry.append(makeImportEl('div',tenantLabel(resident.contactId)+' · '+resident.role));
@@ -9061,7 +9074,7 @@ ${form.elements.fromName.value}`;
        if(populated)return;populated=true;
        for(const u of matches){
         const cell=rows.insertRow().insertCell();
-        const row=masterListButton(u.name,()=>{if(requestUnitEdit(u)){revealMasterEditor('unitEntryCard','unitName');}});const context=document.createElement('small');context.className='mini immobilien-unit-context';context.textContent=object.fields.propertyName;row.firstElementChild.append(context);cell.append(row);
+        const row=masterListButton(u.name,()=>{if(requestUnitEdit(u)){revealMasterEditor('unitEntryCard','unitName');}});row.dataset.unitEditId=u.id;row.setAttribute('aria-current',String(!byId('unitEntryCard').hidden&&editingUnitId===u.id));const context=document.createElement('small');context.className='mini immobilien-unit-context';context.textContent=object.fields.propertyName;row.firstElementChild.append(context);cell.append(row);
        }
        if(!matches.length){const cell=rows.insertRow().insertCell();cell.textContent='Noch keine Einheiten erfasst.';cell.className='muted';}
       };
@@ -11896,7 +11909,9 @@ ${form.elements.fromName.value}`;
       drawImport();
      }catch(error){if(generation!==tableImportGeneration)return;importState=null;
       reportBillingExcelStatus('Import nicht möglich. Es wurde nichts übernommen.',error.message||'Datei konnte nicht eingelesen werden.','error');
-      importPanel.replaceChildren(makeImportEl('h3','Datei prüfen'),action('Schließen',clearImportTransient));}
+      const header=makeImportEl('div',undefined,'import-review-heading');
+      header.append(makeImportEl('h3','Datei prüfen'),settlementCloseButton(clearImportTransient));
+      importPanel.replaceChildren(header);}
     }
     notes.className = 'settlement-draft-status';
     root.querySelector('#abrechnung > .page-head').after(notes);
@@ -15905,7 +15920,7 @@ ${form.elements.fromName.value}`;
       .immobilien-object-row > .immobilien-object-edit{
        display:grid;place-items:center;justify-self:end;width:44px;min-width:44px;min-height:44px;padding:0;
       }
-      .immobilien-object-row > .immobilien-object-edit[aria-current=true]{background:var(--nic-settlement-surface);border-radius:8px}
+      .immobilien-object-row > .immobilien-object-edit[aria-current=true]{background:transparent}
       .immobilien-object-units{grid-column:1/-1;padding-inline-start:18px;min-width:0}
       .immobilien-object-units[hidden]{display:none!important}
       #objectOverview .master-list-button:focus-visible{outline:2px solid var(--nic-green);outline-offset:-2px}
@@ -16330,6 +16345,27 @@ ${form.elements.fromName.value}`;
       @media(prefers-reduced-motion:reduce){
         :host(:not([data-settlement-phone])) .shell > .tabs::after{transition:none}
       }
+      /* Shared pencil state: the outline alone marks the currently edited record. */
+      [data-nic-pencil]:is(:hover,:active,[aria-current=true]){
+       background:transparent!important;box-shadow:none!important;filter:none;transform:none;
+      }
+      [data-nic-pencil][aria-current=true] > svg{stroke-width:2.2}
+      .import-review-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+      .import-review-heading > h3{margin:0}
+      .callout,.callout:hover,#billingMasterStatus.billing-master-error,#billingMasterStatus.billing-master-error:hover{box-shadow:none;filter:none}
+      /* Variant A: retain existing mobile form and align the desktop/tablet fields. */
+      :host(:not([data-settlement-phone])) #contactEntryBody > .form-grid{
+       grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;
+      }
+      :host(:not([data-settlement-phone])) #contactEntryBody > .form-grid > .field:has(#settlementContactField0),
+      :host(:not([data-settlement-phone])) #contactEntryBody > .form-grid > .field:has(#contractPartnerFields),
+      :host(:not([data-settlement-phone])) #contactEntryBody .contact-detail-group > .form-grid > .field:has(#settlementContactField5),
+      :host(:not([data-settlement-phone])) #contactEntryBody .contact-detail-group > .form-grid > .field:has(select[aria-label="Postanschrift"]){grid-column:1/-1}
+      :host(:not([data-settlement-phone])) #contactEntryBody .contact-detail-group > .form-grid > .field:has(#settlementContactField6){grid-column:1}
+      :host(:not([data-settlement-phone])) #contactEntryBody .contact-detail-group > .form-grid > .field:has(#settlementContactField7){grid-column:2}
+      :host(:not([data-settlement-phone])) #contactEntryBody .contact-detail-group > .form-grid{gap:12px 16px}
+      :host(:not([data-settlement-phone])) #contactEntryBody .contact-detail-group{border:0;border-bottom:1px solid var(--nic-border);border-radius:0;margin:0;padding:0}
+      :host(:not([data-settlement-phone])) #contactEntryBody .contact-detail-group > summary{min-height:44px;box-sizing:border-box}
       /* Expand/collapse controls: only the plus/minus glyph responds to hover. */
       :is(.billing-group,.editor-overview-group,.object-overview-group,.unit-building-group) > summary:is(:hover,:active){box-shadow:none;filter:none}
       .entry-toggle:is(:hover,:active){background:transparent;box-shadow:none;filter:none;transform:none}
