@@ -7679,7 +7679,7 @@ ${form.elements.fromName.value}`;
     const objectPreparation=addPreparationActions(byId('saveProperty'),'das Objekt',byId('objectDetailPanel').querySelector('.split'),'objects');
     byId('saveProperty').closest('.foot-actions').before(byId('propertySaveStatus'));
 
-    const financingIcon='<path d="m3 8 9-5 9 5v2H3zm2 2v8m5-8v8m4-8v8m5-8v8M3 18h18M2 21h20"/>';
+    const financingIcon='<rect x="2" y="8" width="17" height="13" rx="2.5"/><path d="M2 11h10m7 3h-5a2 2 0 0 0 0 4h5"/><circle cx="18" cy="6" r="4.5" fill="var(--editor-icon-background, #eaf0f9)"/><path d="M19.7 4.1a2.1 2.1 0 0 0-3.1 1.9 2.1 2.1 0 0 0 3.1 1.9M15.5 5.4h3m-3 1.3h2.5" stroke-width="1"/>';
     function addFinancingAction(actions,context,scope){
      const button=preparationButton('Finanzierung','Finanzierung',financingIcon,context);
      button.addEventListener('click',()=>openPropertyFinancing(scope));actions.append(button);
@@ -13091,7 +13091,7 @@ ${form.elements.fromName.value}`;
     if(financingDemo){
       const notice=document.createElement('aside');notice.className='card financing-demo-notice';
       notice.setAttribute('aria-label','Finanzierungsdemo');
-      notice.textContent='GitHub-Demo mit fiktiven Daten. Unter Objekte oder Einheiten öffnet das Banksymbol die Finanzierung. Änderungen bleiben nur in diesem Tab bis zum Neuladen. Bitte keine echten Daten eingeben.';
+      notice.textContent='GitHub-Demo mit fiktiven Daten. Unter Objekte oder Einheiten öffnet das Geldbörsen-Symbol die Finanzierung. Änderungen bleiben nur in diesem Tab bis zum Neuladen. Bitte keine echten Daten eingeben.';
       const exitDemo=document.createElement('a'),destination=new URL(location.href);
       destination.searchParams.delete('demo');destination.searchParams.delete('modus');destination.hash='';
       exitDemo.href=destination.href;exitDemo.dataset.nicDocumentNavigation='';exitDemo.textContent='Demo verlassen';notice.append(document.createElement('br'),exitDemo);
