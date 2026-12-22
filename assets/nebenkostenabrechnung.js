@@ -1096,7 +1096,7 @@ Mit freundlichen Grüßen
      if(Math.abs(delta)>1)window.scrollBy({top:delta,behavior:'instant'});
     };
     align();
-    requestAnimationFrame(align);
+    requestAnimationFrame(()=>{align();requestAnimationFrame(align);});
   }
   function initialize(root) {
     const detailsPanel = root.querySelector('#abrechnung [data-panel="1"]');
@@ -1686,6 +1686,7 @@ Mit freundlichen Grüßen
     let taxDraftUnit='';
     const wizardSteps=[...root.querySelectorAll('.wizard-step')];
     let billingCreationRunning=false;
+    let billingCreationHeadingTop=null;
     const finishStep=action('',()=>{
      if(billingCreationRunning)return;
      if (activeWizardStep!==3) {
@@ -1962,7 +1963,7 @@ Mit freundlichen Grüßen
      if(activeWizardStep===3 && !savePaymentEditors())return;
      if (activeWizardStep === 2 && index >= 3 && !saveReviewedPositions()) return;
      activeWizardStep=Math.max(0,Math.min(3,index));
-     if(activeWizardStep!==3)announceBillingCreation();
+     if(activeWizardStep!==3){billingCreationHeadingTop=null;announceBillingCreation();}
      previewOverlay.classList.remove('open');
      if(!wizardNavigation.classList.contains('billing-steps-finished'))wizardSteps.forEach((button,i)=>{
       const skipped=false;
@@ -12660,7 +12661,6 @@ ${form.elements.fromName.value}`;
      return statement;
     }
     async function showYearlyPreview(timeline) {
-     const headingTop=wizardHeadingTop();
      if(!permitSettlement('reports'))return false;
      const doc = previewOverlay.querySelector('.tenant-doc');
      const positions = yearlyPositions(timeline);
@@ -12751,8 +12751,6 @@ ${form.elements.fromName.value}`;
      root.querySelector('[data-page="abrechnungen"]').click();
      const filters=archiveContent.querySelectorAll('select,input');
      if(filters.length===3){filters[0].value='';filters[1].value=year;filters[2].value='';filters[1].dispatchEvent(new Event('change'));}
-     const finishHeading=assistantFinish.querySelector('h3');
-     focusWizardHeading(finishHeading,headingTop);
      return true;
     }
     previewModes.append(action('Vermietervorschau', () => { landlordMode = true; fillPreview(); }));
@@ -12760,6 +12758,10 @@ ${form.elements.fromName.value}`;
     async function openSettlementPreview() {
      const button=byId('showPreview');
      if(button.disabled||billingCreationRunning)return;
+     // Keep the original visible heading position across busy/error updates
+     // and a retry; these can change the browser's scroll anchor.
+     const headingTop=billingCreationHeadingTop??wizardHeadingTop();
+     billingCreationHeadingTop=headingTop;
      billingCreationRunning=true;
      const backWasDisabled=billingCreationBack.disabled;
      billingCreationBack.disabled=true;
@@ -12803,7 +12805,12 @@ ${form.elements.fromName.value}`;
        const fallback=setTimeout(resolve,80);
        requestAnimationFrame(()=>requestAnimationFrame(()=>{clearTimeout(fallback);resolve();}));
       });
-      if(await showYearlyPreview(timeline))setWizardStep(0);
+      if(await showYearlyPreview(timeline)){
+       // Reset the hidden editor first. The finished step owns the shared
+       // progress bar and must be aligned after all layout changes.
+       setWizardStep(0);
+       focusWizardHeading(assistantFinish.querySelector('h3'),headingTop);
+      }
       return;
      }
      if (timeline === null && !timeReady() && timePeriod() && timeRelevantRows().length) {

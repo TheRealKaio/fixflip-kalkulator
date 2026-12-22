@@ -589,6 +589,10 @@ assert.equal(await generationStatus.textContent(),'');
 await page.evaluate(()=>{
  IDBObjectStore.prototype.add=window.originalPdfAdd;delete window.originalPdfAdd;
 });
+// Reproduce a browser scroll-anchor adjustment between a storage failure
+// and retry. The finish title must retain the original step-four position.
+await stableHeading.evaluate(el=>window.scrollBy({top:el.getBoundingClientRect().top-197,behavior:'instant'}));
+await layoutSettled();
 validateBusy(await startBilling());
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 await layoutSettled();
