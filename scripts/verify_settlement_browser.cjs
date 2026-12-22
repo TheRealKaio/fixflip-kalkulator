@@ -192,6 +192,21 @@ assert.equal(await activeSection(areaMenu), 'abrechnung');
 const areas = ['kontakte', 'objekte', 'abrechnung', 'abrechnungen','statistik'];
 const expectedAreaLabels = ['Kontakte', 'Immobilien', 'Abrechnung erstellen', 'Prüfen + Senden','Statistik'];
 assert.deepEqual(await areaTabs.locator('[data-page]:not(.immobilien-internal-tab) .settlement-menu-label').allTextContents(),expectedAreaLabels);
+const tabColors=(tab)=>tab.evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el).boxShadow]);
+const desktopViewport=page.viewportSize();
+await page.setViewportSize({width:1280,height:800});
+const activeTab=areaTabs.locator('.tab.active');
+const otherTab=areaTabs.locator('[data-page="kontakte"]');
+await page.mouse.move(0,0);
+assert.deepEqual(await tabColors(activeTab),['rgb(237, 244, 252)','none']);
+const restingTab=await tabColors(otherTab);
+await otherTab.hover();
+const hoveredTab=await tabColors(otherTab);
+assert.equal(hoveredTab[0],restingTab[0]);
+assert.match(hoveredTab[1],/srgb|50, 121, 200/);
+assert.deepEqual(await tabColors(activeTab),['rgb(237, 244, 252)','none']);
+await page.setViewportSize(desktopViewport);
+
 assert.deepEqual(await areaMenu.locator('[data-section-option] .settlement-menu-label').allTextContents(),expectedAreaLabels);
 await verifyDropdownWidth(areaMenu, areas);
 await areaMenu.locator('summary').click();
@@ -227,6 +242,13 @@ for (const area of [...areas,'einheiten']) {
  if(area==='einheiten')await openPropertyView(page,area);else await chooseSection(areaMenu, area);
  const activePage = page.locator('.shell > .page.active');
  assert.equal(await activePage.getAttribute('id'), area);
+ if(area==='objekte'||area==='einheiten'){
+  const switcher=activePage.locator('.immobilien-view-switch');
+  await page.mouse.move(0,0); // Measure selection without the pointer resting on the clicked control.
+  assert.equal((await tabColors(switcher))[0],'rgb(237, 244, 252)');
+  assert.deepEqual(await tabColors(switcher.locator('[aria-pressed="true"]')),['rgb(255, 255, 255)','none']);
+ }
+
  const fieldBounds = await areaMenu.locator('summary').boundingBox();
  const contentBounds = await activePage.boundingBox();
  assert.equal(fieldBounds.x, contentBounds.x);
@@ -527,7 +549,47 @@ for(const viewport of [{width:1280,height:720},{width:390,height:844}]){
 await page.setViewportSize(originalSize);
 await stableHeading.evaluate(el=>window.scrollBy({top:el.getBoundingClientRect().top-98,behavior:'instant'}));
 const step4Top=await stableHeading.evaluate(el=>el.getBoundingClientRect().top);
-await page.locator('#showPreview').evaluate(button=>button.click());
+const startBilling=()=>page.locator('#showPreview').evaluate(button=>{
+ const root=button.getRootNode();
+ const status=root.querySelector('.billing-generation-status');
+ const before=button.getBoundingClientRect();const label=button.textContent;
+ button.click();
+ const after=button.getBoundingClientRect();const statusRect=status.getBoundingClientRect();
+ return {beforeY:before.y,afterY:after.y,label,buttonText:button.textContent,disabled:button.disabled,
+  backDisabled:button.parentElement.querySelector('[data-prev]').disabled,
+  statusText:status.textContent,background:getComputedStyle(status).backgroundColor,bottom:statusRect.bottom};
+});
+const validateBusy=busy=>{
+ assert.equal(busy.buttonText,busy.label);
+ assert.equal(busy.disabled,true);
+ assert.equal(busy.backDisabled,true);
+ assert.match(busy.statusText,/Abrechnung wird erstellt/);
+ assert.equal(busy.background,'rgb(237, 244, 252)');
+ assert.ok(busy.bottom<=busy.afterY);
+ assert.ok(Math.abs(busy.beforeY-busy.afterY)<=1,JSON.stringify(busy));
+};
+// Inject a PDF storage failure before any guest document is added. No data leaves this test.
+await page.evaluate(()=>{
+ window.originalPdfAdd=IDBObjectStore.prototype.add;
+ IDBObjectStore.prototype.add=function(...args){
+  if(this.name==='pdfs')throw Error('Test: Speicher nicht verfügbar.');
+  return window.originalPdfAdd.apply(this,args);
+ };
+});
+const archiveBeforeFailure=await page.evaluate(()=>localStorage.getItem('nic-settlement-archive-v1'));
+validateBusy(await startBilling());
+const generationStatus=page.locator('.billing-generation-status');
+await generationStatus.getByText('Abrechnung konnte nicht sicher gespeichert werden.',{exact:true}).waitFor({timeout:30000});
+assert.equal(await page.locator('#showPreview').isEnabled(),true);
+assert.equal(await generationStatus.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(246, 201, 68)');
+assert.equal(await page.evaluate(()=>localStorage.getItem('nic-settlement-archive-v1')),archiveBeforeFailure);
+assert.equal(await page.locator('.wizard-panel.active').getAttribute('data-panel'),'3');
+await generationStatus.getByRole('button',{name:'Hinweis schließen'}).evaluate(el=>el.click());
+assert.equal(await generationStatus.textContent(),'');
+await page.evaluate(()=>{
+ IDBObjectStore.prototype.add=window.originalPdfAdd;delete window.originalPdfAdd;
+});
+validateBusy(await startBilling());
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 await layoutSettled();
 const finishTop=await page.locator('.assistant-finish > h3').evaluate(el=>el.getBoundingClientRect().top);

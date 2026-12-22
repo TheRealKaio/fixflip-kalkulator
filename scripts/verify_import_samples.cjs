@@ -18,13 +18,18 @@ async function verifyImportSamples(page, width) {
   const bar=node.getRootNode().querySelector('.billing-template-bar');
   return [node,bar].map(el=>getComputedStyle(el).backgroundColor);
  }),['rgb(237, 244, 252)','rgb(237, 244, 252)']);
- if(!mobile){
-  await tiles.first().hover();
-  assert.deepEqual(await tiles.first().evaluate(el=>{
-   const style=getComputedStyle(el);
-   return [style.backgroundColor,style.boxShadow,style.filter];
-  }),['rgb(237, 244, 252)','none','none']);
- }
+ const tileStyle=()=>tiles.first().evaluate(el=>{
+  const style=getComputedStyle(el);
+  return [style.backgroundColor,style.boxShadow,style.filter];
+ });
+ assert.deepEqual(await tileStyle(),['rgb(255, 255, 255)','none','none']);
+ const mouseHover=await page.evaluate(()=>matchMedia('(hover:hover) and (pointer:fine)').matches);
+ await tiles.first().hover();
+ const [hoverBackground,hoverShadow,hoverFilter]=await tileStyle();
+ assert.equal(hoverBackground,'rgb(255, 255, 255)','Hover must not change the surface');
+ assert.equal(hoverFilter,'none');
+ if(mouseHover)assert.match(hoverShadow,/srgb|50, 121, 200/);
+ else assert.equal(hoverShadow,'none','Touch must not get a sticky hover shadow');
 
  assert.equal(await page.getByText('1. Welche Belege kann ich importieren?',{exact:true}).count(),1);
  assert.equal(await page.locator('.billing-intake-help').count(),0);
