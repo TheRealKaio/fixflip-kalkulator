@@ -564,13 +564,13 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await settlement.locator('#wizardYear').inputValue(),'','Reopening after leaving an unvalidated form starts without those values');
    await openContacts();
    const contacts = settlement.locator('#kontakte');
-   assert.equal(await contacts.getByLabel('Kontaktrolle').isVisible(),false,'Contact entry starts collapsed');
+   assert.equal(await contacts.getByRole('combobox',{name:'Kontaktrolle',exact:true}).isVisible(),false,'Contact entry starts collapsed');
    await contacts.getByRole('button',{name:'Kontakterfassung öffnen'}).click();
-   assert(await contacts.getByLabel('Kontaktrolle').isVisible(),'Contact entry opens');
+   assert(await contacts.getByRole('combobox',{name:'Kontaktrolle',exact:true}).isVisible(),'Contact entry opens');
    await contacts.getByRole('button',{name:'Kontakterfassung schließen'}).click();
-   assert.equal(await contacts.getByLabel('Kontaktrolle').isVisible(),false,'Contact entry closes');
+   assert.equal(await contacts.getByRole('combobox',{name:'Kontaktrolle',exact:true}).isVisible(),false,'Contact entry closes');
    await contacts.getByRole('button',{name:'Kontakterfassung öffnen'}).click();
-   await contacts.getByLabel('Kontaktrolle').selectOption('Mieter/in');
+   await contacts.getByRole('combobox',{name:'Kontaktrolle',exact:true}).selectOption('Mieter/in');
    await contacts.locator('#settlementContactField1').fill('Mara');
    await contacts.getByLabel('Name',{exact:true}).fill('Test');
    const historyGroup=contacts.locator('details:has(> #tenantSettlementHistory)');
@@ -604,7 +604,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await contacts.getByRole('button',{name:'Maria Test · Mieter/in bearbeiten'}).count(),1);
    assert.equal(await contacts.getByText('Kontakt gespeichert.').count(),0);
    await contacts.getByRole('button',{name:'Kontakt hinzufügen'}).click();
-   await contacts.getByLabel('Kontaktrolle').selectOption('Vermieter/in');
+   await contacts.getByRole('combobox',{name:'Kontaktrolle',exact:true}).selectOption('Vermieter/in');
    await contacts.locator('#settlementContactField1').fill('Zweiter Kontakt');
    await contacts.getByRole('button',{name:'Kontakt übernehmen'}).click();
    const mariaEdit = contacts.locator('#contactOverview').getByRole('button',{name:'Maria Test · Mieter/in bearbeiten',exact:true});
