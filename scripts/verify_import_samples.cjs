@@ -14,6 +14,18 @@ async function verifyImportSamples(page, width) {
  await tiles.first().waitFor({state:'visible'});
  const visibleIndices=mobile?[1,3]:[0,1,2,3];
  assert.equal(await tiles.count(),visibleIndices.length);
+ assert.deepEqual(await page.locator('.billing-intake-status').evaluate(node=>{
+  const bar=node.getRootNode().querySelector('.billing-template-bar');
+  return [node,bar].map(el=>getComputedStyle(el).backgroundColor);
+ }),['rgb(237, 244, 252)','rgb(237, 244, 252)']);
+ if(!mobile){
+  await tiles.first().hover();
+  assert.deepEqual(await tiles.first().evaluate(el=>{
+   const style=getComputedStyle(el);
+   return [style.backgroundColor,style.boxShadow,style.filter];
+  }),['rgb(237, 244, 252)','none','none']);
+ }
+
  assert.equal(await page.getByText('1. Welche Belege kann ich importieren?',{exact:true}).count(),1);
  assert.equal(await page.locator('.billing-intake-help').count(),0);
  const actions=await page.locator('.wizard-panel[data-panel="0"]').evaluate(el=>{

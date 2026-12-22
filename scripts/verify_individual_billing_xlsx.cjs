@@ -13,7 +13,7 @@ const xlsxMime='application/vnd.openxmlformats-officedocument.spreadsheetml.shee
 const draftKey='nic-settlement-draft-v1';
 const archiveKey='nic-settlement-archive-v1';
 const templateUrl='/import-samples/ImmoCheck_Einzelabrechnung_Importvorlage.xlsx';
-const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><main id="nicContentView"></main><script src="/workspace.js"></script></html>';
+const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/checkbox.css" data-nic-checkboxes><main id="nicContentView"></main><script src="/workspace.js"></script></html>';
 const start=source.indexOf('    const xEsc='),end=source.indexOf('    function downloadWorkbook(',start);
 assert(start>=0&&end>start);
 const {xEsc,xCol,xZip}=vm.runInNewContext(source.slice(start,end)+'\n({xEsc,xCol,xZip})',{TextEncoder,Blob,Uint8Array,DataView});
@@ -40,6 +40,7 @@ async function file(name,meta,positions){
   const templateBytes=fs.readFileSync(template);
   await page.route('http://localhost/**',route=>{
    const url=new URL(route.request().url());
+   if(url.pathname==='/checkbox.css')return route.fulfill({contentType:'text/css',path:'assets/checkbox.css'});
    if(url.pathname==='/workspace.js')return route.fulfill({contentType:'text/javascript; charset=utf-8',body:profitability+'\n'+source});
    if(url.pathname===templateUrl)return route.fulfill({contentType:xlsxMime,body:templateBytes});
    if(/^\/import-samples\/[\w.-]+\.(png|xlsx)$/.test(url.pathname))return route.fulfill({

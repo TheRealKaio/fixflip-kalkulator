@@ -37,10 +37,11 @@ const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
  try{
   await notices.route('http://localhost/**',route=>{
    const url=new URL(route.request().url());
-   if(url.pathname==='/user-access.js')return route.fulfill({contentType:'text/javascript',path:'assets/user-access.js',contentType:'text/javascript; charset=utf-8'});
+   if(url.pathname==='/user-access.js')return route.fulfill({path:'assets/user-access.js',contentType:'text/javascript; charset=utf-8'});
+   if(url.pathname==='/checkbox.css')return route.fulfill({contentType:'text/css',path:'assets/checkbox.css'});
    if(url.pathname==='/theme.css')return route.fulfill({contentType:'text/css',path:'assets/immocheck-brand-theme.css'});
    if(url.pathname!=='/')return route.fulfill({status:404,body:''});
-   return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/theme.css"><button id="origin">Beleg importieren</button><script src="/user-access.js"></script></html>'});
+   return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/checkbox.css"><button id="origin">Beleg importieren</button><script src="/user-access.js"></script></html>'});
   });
   await notices.goto('http://localhost/');
   await notices.locator('#origin').focus();
@@ -103,7 +104,7 @@ const blueSurfaces=await page.locator('.billing-intake-status').evaluate(el=>{
  const root=el.getRootNode();
  return [el,root.querySelector('.billing-template-bar'),root.querySelector('#contactDetailPanel')].map(box=>getComputedStyle(box).backgroundColor);
 });
-assert.equal(new Set(blueSurfaces).size,1,JSON.stringify(blueSurfaces));
+assert.deepEqual(blueSurfaces,Array(3).fill('rgb(237, 244, 252)'));
 assert.equal(await page.getByText('Dateiformate und Importvorlage',{exact:true}).count(),0);
 async function openWizard(page){
  const summary=page.locator('.wizard-progress > summary');
@@ -2087,9 +2088,7 @@ try {
  manualPage.setDefaultTimeout(3500);
  const manualErrors=[];
  manualPage.on('pageerror',error=>manualErrors.push(error.message));
- await manualPage.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')
-  ? {contentType:'text/javascript; charset=utf-8',body:source}
-  : {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+ await manualPage.route('http://localhost/**',serveSettlement);
  await manualPage.addInitScript(()=>{
   if(localStorage.getItem('nic-settlement-draft-v1'))return;
   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({

@@ -20,8 +20,9 @@ const database=new Map([[1,initial(true)],[2,initial()]]);
   async function pageFor(owner){
    const page=await browser.newPage({viewport:{width:1440,height:950}});
    page.setDefaultTimeout(8000);const errors=[];page.on('pageerror',error=>{errors.push(error.message);console.error(error.stack);});page.on('dialog',dialog=>dialog.message().startsWith('Alle aktuellen Finanzierungsangaben')?dialog.accept():dialog.dismiss());
-   await page.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript',body:source}:
-    {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
+   await page.route('http://localhost/**',route=>route.request().url().endsWith('/checkbox.css')?
+    route.fulfill({contentType:'text/css',path:'assets/checkbox.css'}):route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript',body:source}:
+    {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/checkbox.css" data-nic-checkboxes><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
    if(owner){
     await page.exposeFunction('financingTestState',async(namespace,payload,revision,id)=>{
      assert.equal(namespace,'settlement-state');assert.equal(id,owner);
@@ -165,9 +166,10 @@ async function openPropertyView(page,name){
   demo.on('dialog',dialog=>dialog.accept());
   await demo.route('http://localhost/**',route=>{
    const url=new URL(route.request().url());
+   if(url.pathname==='/checkbox.css')return route.fulfill({contentType:'text/css',path:'assets/checkbox.css'});
    if(url.pathname==='/app.js')return route.fulfill({contentType:'text/javascript',body:oneTap+'\n'+model+'\n'+source});
    return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'+
-    (url.pathname.startsWith('/preview/')?marker:'')+'<main id="nicContentView"></main><script src="/app.js"></script>'});
+    (url.pathname.startsWith('/preview/')?marker:'')+'<link rel="stylesheet" href="/checkbox.css" data-nic-checkboxes><main id="nicContentView"></main><script src="/app.js"></script>'});
   });
   await demo.addInitScript(key=>{if(!localStorage.getItem(key))localStorage.setItem(key,'{"test":"independent ordinary preview draft"}');},draftKey);
   await demo.goto('http://localhost/no-marker/nebenkostenabrechnung/?demo=finanzierung');
