@@ -192,15 +192,19 @@ const path=require('node:path');
    assert.equal(await costToggle.getAttribute('aria-expanded'),expanded);
    assert.equal(await help.isVisible(),true);
    const v=await help.evaluate(link=>{
-    const title=link.previousElementSibling, head=link.closest('.position-section-heading');
-    const t=title.getBoundingClientRect(), l=link.getBoundingClientRect();
-    const actualHeight=head.getBoundingClientRect().height;
-    link.style.display='none';head.classList.remove('has-section-help');
-    const originalHeight=head.getBoundingClientRect().height;
-    link.style.removeProperty('display');head.classList.add('has-section-help');
-    return [l.x-t.x,l.top-t.bottom,parseFloat(getComputedStyle(title).fontSize)-parseFloat(getComputedStyle(link).fontSize),actualHeight-originalHeight];
+    const intro=link.closest('#positionModeHint'),root=link.getRootNode();
+    const headings=[...root.querySelectorAll('.position-section-heading')];
+    const metrics=head=>[getComputedStyle(head).paddingTop,getComputedStyle(head).paddingBottom,getComputedStyle(head.querySelector('.section-summary-title')).paddingInlineStart];
+    const a=getComputedStyle(link),b=getComputedStyle(intro);
+    return {inline:link.parentElement===intro&&a.display==='inline',sameType:a.fontSize===b.fontSize&&a.fontWeight===b.fontWeight&&a.lineHeight===b.lineHeight,
+     text:intro.textContent,headingsConsistent:headings.every(head=>JSON.stringify(metrics(head))===JSON.stringify(metrics(headings[0]))),
+     linkInHeader:headings.some(head=>head.contains(link))};
    });
-   assert.ok(Math.abs(v[0])<0.5&&v[1]>=1&&v[2]>0&&Math.abs(v[3])<=1,width+'px, expanded='+expanded+': '+JSON.stringify(v));
+   assert.equal(v.inline,true,width+' inline help');
+   assert.equal(v.sameType,true,width+' help typography matches introduction');
+   assert.match(v.text,/ergänze fehlende Angaben\. Nicht alle Kosten dürfen auf deine Mieter umgelegt werden\. Was ist umlagefähig\?/);
+   assert.equal(v.headingsConsistent,true,width+' heading padding matches');
+   assert.equal(v.linkInHeader,false);
   }
  }
  await page.setViewportSize({width:390,height:844});

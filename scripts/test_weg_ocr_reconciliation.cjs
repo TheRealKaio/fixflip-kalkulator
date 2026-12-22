@@ -16,10 +16,10 @@ const api = vm.runInNewContext([
  section('    function parseGermanNumber(', '\n'),
  section('function germanMoney(value)', '\n'),
  section('    function normalizedLabel(', '    function pdfTextLines('),
- section('    function preferOcrQuality(', '    // Cross-check account/name'),
+ section('    function preferOcrQuality(', '    const paddleEnginePromises=new Map();'),
  section('    function ocrSpatialBoxes(', '    function structuredWegTable('),
  section('    function ocrRowIdentity(', '    function recoverVerifiedSectionRows('),
- '({annualMonthlyRefundEvidence,reconcileAnnualMonthlyRows,extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady,economicPlanMonthlyTotals,actualCostSuggestion,classifyImportedCostRow,separateReserveEvidence,annualMonthlyRows,importedActualCostTotals,preferOcrQuality})'
+ '({reconcileOcrReadings,annualMonthlyRefundEvidence,reconcileAnnualMonthlyRows,extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady,economicPlanMonthlyTotals,actualCostSuggestion,classifyImportedCostRow,separateReserveEvidence,annualMonthlyRows,importedActualCostTotals,preferOcrQuality})'
 ].join('\n'));
 function run() {
  const {extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic} = api;
@@ -355,3 +355,35 @@ module.exports={...api,verifyReconciliation};
 
 // Keep ordinary scan resolution but cap pathological PDF canvas sizes.
 {const scale=vm.runInNewContext(section('    function boundedOcrScale(', '    async function releasePaddleEngine(')+'\n boundedOcrScale');assert.equal(scale(595,842),2.6);assert.ok(scale(10000,10000)<=Math.sqrt(6000000/100000000));assert.throws(()=>scale(0,842));}
+
+function verifyCrossReadingMissingShare(){
+    const a=['Einzelabrechnung','Umlagefähige Kosten',
+    '11111 0 Hausmeister m² Wohnfläche ges. 100,00 € : 200 m² x 100 = 50,00 € 100,00 €',
+    '11112 0 Gartenpflege m² Wohnfläche ges. 200,00 € : 200 m² x 100 = 150,00 €',
+    '11113 0 Winterdienst m² Wohnfläche ges. 300,00 € : 600,00 € 200 m² x 100 = 300,00 €',
+    'Kosten umlagefähig','Nicht umlagefähige Kosten',
+    '11114 0 Verwaltervergütung Wohneinheiten 405,00 € 400,00 € : 4 St. x 2 = 0,00 €',
+    '11115 0 Mahngebühren Mahngebühren 5,00 € : € x 100 = 200,00 €',
+    'Kosten nicht umlagefähig','Zuführung zur Erhaltungsrücklage',
+    '11116 0 Rücklagezuführung m² Wohnfläche ges. 600,00 € : 600,00 € 200 m² x 100 = 300,00 € 300,00 €',
+    'Beiträge zur Rücklage','Abrechnungssumme'].join('\n');
+    const b=['Einzelabrechnung','N umlagefähige Kosten',
+    'O0 Hausmeister m? Wohnfläche ges. 100,00 € : 200 m? x 50,00 €',
+    'O0 Gartenpflege m? Wohnfläche ges. 200,00 € : 200 m? x 100,00 €',
+    'O0 Winterdienst m? Wohnfläche ges. 300,00 € : 200 m? x 150,00 €',
+    'Kosten umlagefähig 600,00 € 300,00 €','Nicht umlagefähige Kosten',
+    '11114 0 Verwaltervergütung Wohneinheiten 400,00 € : 4 St. x 200,00 €',
+    '11115 0 Mahngebühren Mahngebühren 500162 € x ©',
+    'Kosten nicht umlagefähig 405,00 € 200,00 €','Zuführung zur Erhaltungsrücklage',
+    '11116 0 Rücklagezuführung m? Wohnfläche ges. 600,00 € : 200 m? x 300,00 €',
+    'Beiträge zur Rücklage 600,00 € 300,00 €','Abrechnungssumme 1.605,00 € 800,00 €'].join('\n');
+    const text=api.reconcileOcrReadings(a,b);
+    const rejected=api.reconcileOcrReadings(a,b.replace('800,00 €','801,00 €'));
+ const quality=JSON.parse(JSON.stringify(api.assessOcrText(text)));
+ assert.ok(text,'Independent readings should reconcile known amounts despite an explicitly blank share');
+ assert.equal(quality.checked,4);
+ assert.equal(quality.sections.find(section=>section.block==='all').difference[1],null);
+ assert.ok(quality.issues.some(issue=>issue.includes('Belegsumme all share nicht vollständig bestätigt')));
+ assert.equal(rejected,'','A discrepancy in the known amounts must still block reconstruction');
+}
+verifyCrossReadingMissingShare();

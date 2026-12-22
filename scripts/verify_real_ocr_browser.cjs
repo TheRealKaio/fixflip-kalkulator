@@ -94,6 +94,8 @@ function scanPdf(images){
    assert.equal(result.quality.checked,4);assert.equal(result.rows.length,6);
    assert.deepEqual(result.rows.map(r=>r.total),['100,00','200,00','300,00','400,00','5,00','600,00']);
    assert.deepEqual(result.rows.map(r=>r.share),['50,00','100,00','150,00','200,00','','300,00']);
+   assert.equal(result.quality.sections.find(section=>section.block==='all').difference[1],null,'A blank source share stays unconfirmed');
+   assert.ok(result.quality.issues.some(issue=>issue.includes('Belegsumme all share nicht vollständig bestätigt')));
    assert.equal(result.rejected,'','Reject reconstruction when a grand total disagrees');
    for(let i=0;i<6;i++)assert.ok(result.spatial.split('\n').some(line=>line.includes('Testposition '+i+' '+(i+1)+',00 € '+(i+11)+',00 €')),'Tilted cells must stay in their row');
    assert.ok(result.spatial.includes('Kosten umlagefähig 21,00 € 81,00 €'));

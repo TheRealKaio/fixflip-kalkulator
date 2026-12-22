@@ -209,6 +209,7 @@ async function assertPortfolioDropdowns(browser){
   const stats=page.locator('#statistik');
   await tab.click();
   await stats.waitFor({state:'visible'});
+  assert.match(await stats.locator('.page-head p').innerText(),/Die Statistik basiert auf den vereinbarten Mieten und Vorauszahlungen, nicht auf tatsächlichen Zahlungseingängen/);
   assert.equal(await page.locator('.tabs > .tab:visible').count(),5);
   const captions=stats.locator('.portfolio-filters .field > :is(span,label)');
   assert.deepEqual(await captions.allTextContents(),['Objekt','Betrachtungszeitraum','Darstellung','Ansicht']);
@@ -254,6 +255,7 @@ async function assertPortfolioDropdowns(browser){
   }
   const wealth=stats.locator('.portfolio-wealth');
   await assertWealthLayout(wealth);
+  assert.equal(await wealth.locator('.portfolio-wealth-heading p').innerText(),'Gesamtzeitraum · 2025');
   const sameBalance=async()=>assert.equal(await wealth.locator('[data-key="wealthSurplus"] dd').innerText(),
    await metrics.locator('.metric').nth(4).locator('b').innerText());
   await sameBalance();
@@ -285,6 +287,47 @@ async function assertPortfolioDropdowns(browser){
   assert.equal(await stats.locator('details > summary').count(),detailCountBeforeRange);
   await range.getByRole('combobox',{name:'Bis Jahr',exact:true}).selectOption('2025');
   assert.match(await stats.locator('.portfolio-status').innerText(),/2024 bis 2025/);
+  assert.match(await stats.locator('.portfolio-status').innerText(),/Für frühere Jahre werden nur die Finanzierungsdaten des jeweiligen Jahres berücksichtigt/);
+  assert.equal(await wealth.locator('.portfolio-wealth-heading p').innerText(),'Gesamtzeitraum · 2024 bis 2025');
+  for(const grouping of ['objects','units']){
+   await stats.locator('#portfolioGrouping').selectOption(grouping);
+   const detailRows=stats.locator('.portfolio-record');
+   const displayedPeriods=[];
+   for(const detail of await detailRows.all()){
+    await detail.locator('summary').click();
+    const period=await detail.locator(':scope > p').innerText();
+    assert.match(period,/^Ausgewerteter Zeitraum: (2024 bis 2025|2025)$/);
+    displayedPeriods.push(period);
+    await detail.locator('summary').click();
+   }
+   assert.ok(displayedPeriods.includes('Ausgewerteter Zeitraum: 2024 bis 2025'));
+  }
+  await stats.locator('#portfolioGrouping').selectOption('objects');
+  // No per-value coverage labels in any filter or presentation.
+  for(const mode of ['current','latest','2024','2025','range']){
+   await filters.selectOption(mode);
+   for(const object of ['','one','two']){
+    await stats.locator('#portfolioObject').selectOption(object);
+    for(const grouping of ['objects','units']){
+     await stats.locator('#portfolioGrouping').selectOption(grouping);
+     for(const period of ['year','month']){
+      await stats.locator('#portfolioPeriod').selectOption(period);
+      assert.doesNotMatch((await metrics.allTextContents()).join(' '),/Teilbetr(?:ag|äge)/);
+      assert.doesNotMatch((await stats.locator('.portfolio-record dl').allTextContents()).join(' '),/Teilbetr(?:ag|äge)/);
+     }
+    }
+   }
+  }
+  await stats.locator('#portfolioObject').selectOption('');
+  await stats.locator('#portfolioGrouping').selectOption('objects');
+  await stats.locator('#portfolioPeriod').selectOption('year');
+  await filters.selectOption('range');
+  await wealth.getByRole('button',{name:'Information: Darlehenstilgung',exact:true}).click();
+  assert.match(await wealthHelp.innerText(),/Zeitraum: 2024 bis 2025/);
+  await wealthHelp.getByRole('button',{name:'Schließen',exact:true}).click();
+  await stats.locator('#portfolioPeriod').selectOption('month');
+  assert.equal(await wealth.locator('.portfolio-wealth-heading p').innerText(),'Monatsdurchschnitt · 2024 bis 2025');
+  await stats.locator('#portfolioPeriod').selectOption('year');
   assert.equal(await stats.locator('details > summary').count(),2);
   assert.match(await metrics.locator('.metric').nth(2).locator('b').innerText(),/^18\.000,00/);
   assert.match(await average(2).innerText(),/^Ø pro Monat: 750,00/);
@@ -431,7 +474,7 @@ async function assertPortfolioDropdowns(browser){
   await yearSelect.selectOption('2024');
   assert.equal(await limitedMetrics.locator('.metric').nth(1).locator('b').innerText(),'n.a.');
   assert.match(await limitedMetrics.locator('.metric').nth(4).locator('b').innerText(),/^-1\.848,24\s*€$/);
-  assert.match(await limitedStats.locator('.portfolio-status').innerText(),/Der Saldo nach Finanzierung berücksichtigt nur erfasste Werte/);
+  assert.match(await limitedStats.locator('.portfolio-status').innerText(),/Die angezeigten Summen und der Überschuss nach Finanzierung basieren (?:daher )?auf den verfügbaren Angaben/);
   await yearSelect.selectOption('current');
   await limited.page.locator('#portfolioGrouping').selectOption('objects');
   await limited.page.locator('#portfolioPeriod').selectOption('year');
@@ -440,8 +483,8 @@ async function assertPortfolioDropdowns(browser){
   assert.match(await limitedMetrics.locator('.metric').nth(0).locator('b').innerText(),/^19\.920,00/);
   assert.doesNotMatch(await limitedMetrics.innerText(),/Teilbetrag/);
   const currentStatus=await limitedStats.locator('.portfolio-status').innerText();
-  assert.match(currentStatus,/Teilbeträge zeigen nur die erfassten Werte oder Zeiträume/);
-  assert.match(currentStatus,/Der Saldo nach Finanzierung berücksichtigt nur erfasste Werte/);
+  assert.match(currentStatus,/Daten teilweise unvollständig sein/);
+  assert.match(currentStatus,/Die angezeigten Summen und der Überschuss nach Finanzierung basieren (?:daher )?auf den verfügbaren Angaben/);
   assert.doesNotMatch(currentStatus,/nicht als 0/);
   await limited.page.locator('#portfolioPeriod').selectOption('month');
   assert.doesNotMatch(await limitedMetrics.innerText(),/Teilbetrag/);
