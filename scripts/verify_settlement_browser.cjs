@@ -14,7 +14,7 @@ const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
  // Exercise the real status renderer independently of server persistence.
  const storageRenderer=source.slice(source.indexOf('  function renderStorageStatus('),source.indexOf('  async function prepareSettlementStorage('));
  const message={textContent:''},retry={hidden:true};
- const notice={isConnected:true,hidden:false,querySelector:selector=>selector==='button'?retry:message};
+ const notice={isConnected:true,hidden:false,querySelector:selector=>selector==='[data-storage-retry]'?retry:message};
  const renderStatus=new Function('storageNotice','settlementErrorMessage',storageRenderer+'\nreturn renderStorageStatus;')(notice,error=>String(error));
  for(const state of ['pending','saved']){
    renderStatus(state);
@@ -30,6 +30,42 @@ const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
  assert.equal(notice.hidden,true);
  assert.equal(message.textContent,'');
  assert.equal(retry.hidden,true);
+
+// Load the real shared notice with the production button hover rules.
+{
+ const notices=await browser.newPage({viewport:{width:390,height:844}});
+ try{
+  await notices.route('http://localhost/**',route=>{
+   const url=new URL(route.request().url());
+   if(url.pathname==='/user-access.js')return route.fulfill({contentType:'text/javascript',path:'assets/user-access.js'});
+   if(url.pathname==='/theme.css')return route.fulfill({contentType:'text/css',path:'assets/immocheck-brand-theme.css'});
+   if(url.pathname!=='/')return route.fulfill({status:404,body:''});
+   return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="de"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/theme.css"><button id="origin">Beleg importieren</button><script src="/user-access.js"></script></html>'});
+  });
+  await notices.goto('http://localhost/');
+  await notices.locator('#origin').focus();
+  await notices.evaluate(()=>window.NICNotice('Bitte Dateiformat prüfen.',{title:'Import nicht möglich',signalColor:'#f6c944'}));
+  const box=notices.locator('.nic-global-notice');
+  const close=box.getByRole('button',{name:'Hinweis schließen'});
+  assert.equal(await close.innerText(),'×');
+  const appearance=()=>close.evaluate(el=>{
+   const css=getComputedStyle(el);
+   return [css.backgroundColor,css.borderTopWidth,css.boxShadow,css.filter,css.transform,css.width,css.height];
+  });
+  const plain=['rgba(0, 0, 0, 0)','0px','none','none','none','44px','44px'];
+  assert.equal(await box.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(246, 201, 68)');
+  assert.deepEqual(await appearance(),plain);
+  await close.hover();
+  assert.deepEqual(await appearance(),plain);
+  await close.focus();
+  await close.press('Enter');
+  await box.waitFor({state:'detached'});
+  assert.equal(await notices.locator('#origin').evaluate(el=>document.activeElement===el),true);
+  await notices.evaluate(()=>window.NICNotice('Kontrollhinweis'));
+  await notices.keyboard.press('Escape');
+  await box.waitFor({state:'detached'});
+ }finally{await notices.close();}
+}
 
 const serveSettlement=route=>{
  const file=new URL(route.request().url()).pathname;
@@ -65,7 +101,7 @@ assert.match(await receiptIntro.textContent(),/Lies eine Abrechnung ein oder imp
 assert.equal(await page.locator('#abrechnung [data-panel="0"] .step-heading h3').textContent(),'1. Welche Belege kann ich importieren?');
 const blueSurfaces=await page.locator('.billing-intake-status').evaluate(el=>{
  const root=el.getRootNode();
- return [el,root.querySelector('.billing-template-bar'),root.querySelector('#abrechnung .wizard-step.active strong')].map(box=>getComputedStyle(box).backgroundColor);
+ return [el,root.querySelector('.billing-template-bar'),root.querySelector('#contactDetailPanel')].map(box=>getComputedStyle(box).backgroundColor);
 });
 assert.equal(new Set(blueSurfaces).size,1,JSON.stringify(blueSurfaces));
 assert.equal(await page.getByText('Dateiformate und Importvorlage',{exact:true}).count(),0);
@@ -232,6 +268,15 @@ for (const viewport of [{width:320,height:844},{width:390,height:844},{width:690
   const box=number.getBoundingClientRect(),pill=title.getBoundingClientRect();
   return {x:box.x,y:box.y,width:box.width,height:box.height,pillWidth:pill.width,pillX:pill.x,pillY:pill.y,overflow:title.scrollWidth>title.clientWidth+1,label:title.textContent};
  }));
+ const accents=await page.locator('#abrechnung .wizard-progress').evaluate(el=>{
+  const root=el.getRootNode();
+  const background=node=>getComputedStyle(node).backgroundColor;
+  return [root.querySelector('#abrechnung [data-panel="0"] [data-next]'),
+   el.querySelector('.wizard-step.active .wizard-step-number'),
+   el.querySelector('.wizard-step.active .wizard-step-title'),
+   el.querySelector('summary strong')].map(background);
+ });
+ assert.deepEqual(accents,Array(4).fill('rgb(246, 201, 68)'));
  assert.deepEqual(boxes.map(step=>step.label),['Beleg und Datenimport','Stammdaten zuordnen','Nebenkosten erfassen','Vorauszahlungen abgleichen','Prüfen + Senden']);
  assert.ok(boxes.every(step=>Math.abs(step.width-step.height)<=1&&step.pillWidth>0&&!step.overflow),JSON.stringify(boxes));
  assert.ok(boxes.every(step=>vertical?Math.abs(step.x-boxes[0].x)<=1&&step.pillX>step.x:Math.abs(step.y-boxes[0].y)<=1&&step.pillY>step.y),JSON.stringify({viewport,vertical,boxes}));
@@ -514,7 +559,7 @@ assert.deepEqual(automaticArchive.filter(record => record.report && record.lease
   const area=correction.locator('#billingUnitArea.archive-changed');
   await area.waitFor({state:"attached"});
   assert.equal(await area.inputValue(),'63,50');
-  assert.equal(await area.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 244, 194)');
+  assert.equal(await area.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(246, 201, 68)');
   assert.equal(await correction.locator('#objectCity.archive-changed').inputValue(),'Teststadt');
   assert.equal(await correction.locator('.billing-master-group .archive-changed').count(),3);
   assert.equal(await correction.locator('#billingTenancySummary.archive-changed').count(),1);
@@ -559,7 +604,7 @@ assert.deepEqual(automaticArchive.filter(record => record.report && record.lease
   const amount=taxPage.locator('.review-money.archive-changed');
   await amount.waitFor();
   assert.equal(await amount.inputValue(),'120,00');
-  assert.equal(await amount.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 244, 194)');
+  assert.equal(await amount.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(246, 201, 68)');
   assert.match(await taxPage.evaluate(()=>window.lastNotice),/Stammdaten/);
   await amount.fill('170,00');
   assert.equal(await amount.count(),0);

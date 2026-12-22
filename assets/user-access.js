@@ -4,7 +4,7 @@ const ROOT=new URL('.',document.currentScript.src);
 let config=null,boot=null,user=null,csrf=null,revision=null,authPending=null,requestPending=false,authControlsVersion=0,totpRequiredReady=false,maintenanceActive=false;
 // Keep notifications dismissible even when the action originated inside a modal.
 let dismissNotice;
-function showNotice(message,{persistent=true,legacyClass='',title='',details='',confirmation=null}={}){
+function showNotice(message,{persistent=true,legacyClass='',title='',details='',confirmation=null,signalColor=''}={}){
  dismissNotice?.();
  const workspace=document.querySelector('[data-settlement]')?.shadowRoot;
  const modal=[...document.querySelectorAll('dialog:modal'),
@@ -26,6 +26,7 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details='',
  let page=0,detailsPage,frame,timer,pages=[];
  const body=String(message??'');
  box.style.cssText='position:fixed;inset:auto;top:12px;left:50%;transform:translateX(-50%);box-sizing:border-box;z-index:2147483646;margin:0;padding:12px;display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-areas:"message close" "controls controls";align-items:start;gap:6px 12px;border:1px solid #b89400;border-radius:12px;background:#fff0a8;color:#172033;box-shadow:0 6px 24px #0f172a30;font:inherit;font-size:var(--nic-hint-font-size,15px);line-height:1.45;text-align:left;overflow:hidden';
+ if(signalColor){box.style.background=signalColor;box.style.borderColor=signalColor;}
  announcement.style.cssText='grid-area:message;min-width:0;align-self:center;overflow-wrap:break-word;word-break:normal;hyphens:auto;-webkit-hyphens:auto';
  text.style.cssText='white-space:normal;overflow-wrap:break-word;word-break:normal;hyphens:auto;-webkit-hyphens:auto';
  if(heading){heading.style.cssText='display:block;white-space:normal;word-break:normal;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto';announcement.append(heading);}
@@ -52,6 +53,7 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details='',
   cancel.addEventListener('focus',()=>{if(cancel.matches(':focus-visible'))cancel.style.textDecorationThickness='3px';});
   cancel.addEventListener('blur',()=>{cancel.style.textDecorationThickness='';});
   accept.style.cssText='box-sizing:border-box;min-height:44px;max-width:100%;padding:8px 16px;border:1px solid #d5ad32;border-radius:var(--nic-corner-radius,22px);background:var(--nic-highlight-bg,#f7ca43);color:#302400;font:inherit;font-weight:700;cursor:pointer';
+  if(signalColor){accept.style.background=signalColor;accept.style.borderColor='currentColor';}
   accept.addEventListener('focus',()=>{if(accept.matches(':focus-visible'))accept.style.outline='2px solid currentColor';});
   accept.addEventListener('blur',()=>{accept.style.outline='';});
   actions.append(cancel,accept);box.append(actions);
@@ -127,11 +129,13 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details='',
   page=Math.min(page,pages.length-1);
   renderPage();
  }
-  const updateCloseColor=()=>{close.style.color=close.matches(':hover,:focus-visible')?
-  'var(--nic-green,#14624a)':'var(--nic-ink,#172033)';};
- for(const event of ['focus','blur','pointerenter','pointerleave']){
-  close.addEventListener(event,updateCloseColor);
- }
+ // The surrounding warning carries the signal color; its close control
+ // stays a plain X even when page-wide hover/pressed styles use !important.
+ for(const [property,value] of Object.entries({background:'transparent',border:'0','box-shadow':'none',filter:'none',transform:'none'}))
+  close.style.setProperty(property,value,'important');
+ const updateCloseFocus=()=>{close.style.textDecoration=close.matches(':focus-visible')?'underline':'none';};
+ close.addEventListener('focus',updateCloseFocus);
+ close.addEventListener('blur',updateCloseFocus);
  close.addEventListener('click',dismiss);
  cancel?.addEventListener('click',dismiss);
  accept?.addEventListener('click',()=>{if(!accept.disabled){confirmed=true;dismiss();}});
@@ -156,7 +160,7 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details='',
  return box;
 }
 window.NICNotice=showNotice;
-window.NICConfirm=(message,{title='',action='Bestätigen'}={})=>new Promise(resolve=>showNotice(message,{title,confirmation:{label:action,resolve}}));
+window.NICConfirm=(message,{title='',action='Bestätigen',signalColor=''}={})=>new Promise(resolve=>showNotice(message,{title,signalColor,confirmation:{label:action,resolve}}));
 function showMaintenance(){
  maintenanceActive=true;
  if(document.getElementById('nic-maintenance-overlay'))return;
