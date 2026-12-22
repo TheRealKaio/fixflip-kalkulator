@@ -15116,7 +15116,7 @@ ${form.elements.fromName.value}`;
       .position-table-stacked td:empty{display:none}
       .position-table-stacked .review-position-row{
         display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--position-card-field-width)),1fr));
-        gap:4px;border:1px solid var(--nic-border);border-radius:8px;padding:3px;
+        gap:4px;border:1px solid var(--nic-border);border-radius:0;padding:3px;
       }
       .position-table-stacked .review-position-row td{min-width:0;border:0}
       .position-table-stacked .review-position-row td:first-child{grid-column:1/-1}
