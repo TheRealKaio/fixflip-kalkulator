@@ -227,12 +227,12 @@ async function openPropertyView(page,name){
   assert.ok(await mobile.page.locator('#unitEntryCard').evaluate(el=>!!(el.compareDocumentPosition(el.parentElement.querySelector('.unit-overview-column'))&Node.DOCUMENT_POSITION_FOLLOWING)));
   await mobile.page.locator('#addObject').click();
   assert.equal(await footer.locator('.editor-footer-symbols').isVisible(),false);
-  assert.equal(await mobile.page.locator('#objectDetailPanel .editor-preparation-actions').isVisible(),false);
+  assert.equal(await mobile.page.locator('#objectDetailPanel .editor-preparation-actions').isVisible(),true);
   assert.equal(await footer.locator('#saveProperty').isVisible(),true);
   await navigateArea('einheiten');
   await mobile.page.locator('#addUnit').click();
   assert.equal(await unitFooter.locator('.editor-footer-symbols').isVisible(),false);
-  assert.equal(await mobile.page.locator('#unitEntryCard .editor-preparation-actions').isVisible(),false);
+  assert.equal(await mobile.page.locator('#unitEntryCard .editor-preparation-actions').isVisible(),true);
   assert.equal(await unitFooter.locator('#saveUnit').isVisible(),true);
   assert.deepEqual(mobile.errors,[]);await mobile.page.close();
 
