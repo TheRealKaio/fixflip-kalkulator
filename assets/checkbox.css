@@ -45,3 +45,43 @@ input[type="checkbox"]:disabled {
     appearance: auto !important;
   }
 }
+
+/* Plain close action, also for the settlement shadow tree. No panel-like
+   decoration on any device or pointer state; keyboard focus stays visible. */
+button[data-nic-plain-close],
+button[data-nic-plain-close]:is(:hover,:active,:focus-visible):enabled {
+  appearance: none;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  color: var(--nic-ink, #172033) !important;
+  font: 650 24px/1 system-ui, sans-serif;
+  text-align: center;
+  background: transparent !important;
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+  filter: none !important;
+  transform: none !important;
+  transition: none;
+  cursor: pointer;
+}
+button[data-nic-plain-close]:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+button[data-nic-plain-close] > .nic-close-icon {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  line-height: 18px;
+  text-decoration: inherit;
+}

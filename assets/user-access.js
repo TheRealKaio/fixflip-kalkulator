@@ -14,7 +14,8 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details='',
  const announcement=element('div',null,{role:persistent?'alert':'status'});
  const heading=title?element('strong',title):null;
  const text=element('div');
- const close=element('button','×',{type:'button','aria-label':'Hinweis schließen'});
+ const close=element('button',null,{type:'button','aria-label':'Hinweis schließen','data-nic-plain-close':''});
+ close.append(element('span','×',{class:'nic-close-icon','aria-hidden':'true'}));
  const controls=element('div',null,{'aria-label':'Hinweisseiten'});
  const previous=element('button','Zurück',{type:'button'});
  const next=element('button','Weiter',{type:'button'});
@@ -31,7 +32,7 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details='',
  text.style.cssText='white-space:normal;overflow-wrap:break-word;word-break:normal;hyphens:auto;-webkit-hyphens:auto';
  if(heading){heading.style.cssText='display:block;white-space:normal;word-break:normal;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto';announcement.append(heading);}
  announcement.append(text);
- close.style.cssText='all:unset;grid-area:close;display:grid;place-items:center;width:44px;height:44px;cursor:pointer;font:650 1.5em/1 var(--nic-body-font-family,system-ui);color:var(--nic-ink,#172033);outline:none';
+ close.style.gridArea='close';
  controls.style.cssText='grid-area:controls;display:flex;align-items:center;justify-content:space-between;gap:6px';
  for(const button of [previous,next]){
   button.style.cssText='all:unset;display:inline-flex;align-items:center;min-height:44px;padding-inline:8px;color:inherit;font:inherit;font-weight:650;text-underline-offset:3px;outline:none';
@@ -129,13 +130,6 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details='',
   page=Math.min(page,pages.length-1);
   renderPage();
  }
- // The surrounding warning carries the signal color; its close control
- // stays a plain X even when page-wide hover/pressed styles use !important.
- for(const [property,value] of Object.entries({background:'transparent',border:'0','box-shadow':'none',filter:'none',transform:'none'}))
-  close.style.setProperty(property,value,'important');
- const updateCloseFocus=()=>{close.style.textDecoration=close.matches(':focus-visible')?'underline':'none';};
- close.addEventListener('focus',updateCloseFocus);
- close.addEventListener('blur',updateCloseFocus);
  close.addEventListener('click',dismiss);
  cancel?.addEventListener('click',dismiss);
  accept?.addEventListener('click',()=>{if(!accept.disabled){confirmed=true;dismiss();}});
