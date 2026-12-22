@@ -403,7 +403,7 @@
        }catch{/* Preserve local files if ownership cannot be checked. */}
       }
       if(browserStorage!==sessionStorage||!unchanged||!verified||!exclusiveFiles){
-        settlementNotice('Gastdaten wurden übernommen. Die lokalen Originale bleiben erhalten.',{persistent:false});
+        settlementNotice('Gastdaten übernommen. Lokale Originale bleiben erhalten.',{persistent:false});
         return;
       }
       // Only clear the current session after both the transaction and its readback succeeded.
@@ -414,7 +414,7 @@
        for(const key of keys)if(browserStorage.getItem(key)===values[key])browserStorage.removeItem(key);
        if(scope&&browserStorage.getItem(guestFileSessionKey)===scope)browserStorage.removeItem(guestFileSessionKey);
       }catch(error){
-       settlementNotice('Gastdaten wurden übernommen. Die lokale Bereinigung konnte nicht vollständig bestätigt werden.',{persistent:false});
+       settlementNotice('Gastdaten übernommen. Lokale Bereinigung nicht bestätigt.',{persistent:false});
        return;
       }
       settlementNotice('Die Gastdaten wurden in dein Konto übernommen.',{persistent:false});
@@ -4972,7 +4972,7 @@ Mit freundlichen Grüßen
         setWizardStep(1,true);
         if(masterContext.object&&masterContext.unit&&billingUnitRecord()?.id===masterContext.unit&&objectByName(byId('objectName').value)?.id===masterContext.object&&!masterContext.issues.length){masterContext.approval=ocrMasterSignature();masterContext.approvedObject=masterContext.object;masterContext.approvedUnit=masterContext.unit;if(!saveDraft(byId('billingMasterStatus'),'')){delete masterContext.approval;showOcrMasterAssignment();}}
         renderMasterOverview(true);
-        if(requiresReview)settlementNotice('Der Beleg ist eingelesen und du kannst direkt weiterarbeiten, solltest aber die markierten Angaben am Original prüfen.',{title:'Hinweis zum Belegimport'});
+        if(requiresReview)settlementNotice('Beleg eingelesen. Bitte markierte Angaben am Original prüfen.',{title:'Hinweis zum Belegimport'});
        }
       }
      } catch (error) {
@@ -5820,11 +5820,11 @@ ${form.elements.fromName.value}`;
     function editArchivedSettlement(record) {
      if(!permitSettlement('billing'))return;
      const current=settlementArchive.find(item=>item.id===record.id);
-     if(!current?.editData){settlementNotice('Für diese ältere Abrechnung sind keine ursprünglichen Bearbeitungsdaten gespeichert.');return;}
+     if(!current?.editData){settlementNotice('Für diese Abrechnung fehlen die ursprünglichen Bearbeitungsdaten.');return;}
      const data=current.editData;
      const unit=savedUnits.find(u=>u.id===current.unitId&&u.objectId===current.objectId);
      const object=savedObjects.find(o=>o.id===current.objectId);
-     if(!object||!unit){settlementNotice('Das ursprüngliche Objekt oder die Wohnung fehlt. Bitte stelle die Zuordnung vor der Korrektur wieder her.');return;}
+     if(!object||!unit){settlementNotice('Objekt oder Einheit fehlt. Bitte Zuordnung wiederherstellen.');return;}
      const leases=savedLeases.filter(l=>l.unitId===unit.id);
      const changes=archiveMasterChanges(data,object,unit,leases);
      if(!changes){settlementNotice('Der ursprüngliche Stammdatenstand ist unvollständig.');return;}
@@ -6421,7 +6421,7 @@ ${form.elements.fromName.value}`;
          settlementNotice('Diese Zuordnung wird noch als Postanschrift verwendet.');return;
         }
         if(settlementArchive.some(record=>record.unitId===existing.unitId||record.leaseId===existing.id)){
-         settlementNotice('Zu dieser Einheit bestehen gespeicherte Abrechnungen. Historische Zuordnungen bleiben geschützt.');return;
+         settlementNotice('Gespeicherte Abrechnungen schützen historische Zuordnungen.');return;
         }
         if(!window.confirm('Bewohnerzuordnung entfernen? Der Kontakt bleibt erhalten.'))return;
         retainedResidents.delete(resident.id);row.remove();
@@ -8263,7 +8263,7 @@ ${form.elements.fromName.value}`;
       const blocked=settlementArchive.filter(record=>archiveReferencesLease(record,lease));
       if(blocked.length){settlementNotice('Für dieses Mietverhältnis liegen gespeicherte Abrechnungen vor. '+blocked.map(record=>[record.year,record.tenantName].filter(Boolean).join(' · ')).join('; '));return;}
       if(attachments.some(record=>record.leaseId===lease.id)){
-       settlementNotice('Für dieses Mietverhältnis liegen noch Abrechnungsanlagen vor. Bitte entferne zuerst die zugehörigen Anlagen.');return;
+       settlementNotice('Bitte zuerst die Abrechnungsanlagen des Mietverhältnisses entfernen.');return;
       }
       const postalIds=new Set([lease.id,...(lease.residents||[]).map(resident=>resident.id)]);
       if(Object.values(contacts).some(contact=>postalIds.has(contact?.[postalLeaseIndex]))){
@@ -13384,7 +13384,7 @@ ${form.elements.fromName.value}`;
       if(generation!==landingImportGeneration)return;
       const input=savedWorkspace?.shadowRoot?.getElementById('wegUploadInput');
       if(input&&savedWorkspace.isConnected)input.dispatchEvent(new CustomEvent('nic-weg-files',{detail:files}));
-      else settlementNotice('Die Belegmaske konnte nicht geöffnet werden. Bitte den Upload erneut starten.');
+      else settlementNotice('Belegmaske nicht geöffnet. Bitte Upload wiederholen.');
     });
     document.body.append(picker);landingUploadPicker=picker;return picker;
   }
@@ -16583,7 +16583,7 @@ ${form.elements.fromName.value}`;
     window.addEventListener('nic-auth-changed',()=>{
       if(demoSettlementData)return;
       if(storageReady&&(window.NICAccess?.user?.id||null)!==storageOwner){
-        if(privateSettlementStore?.unsaved)settlementNotice('Nicht bestätigte Änderungen können beim Kontowechsel verloren gehen.');
+        if(privateSettlementStore?.unsaved)settlementNotice('Kontowechsel kann ungespeicherte Änderungen verwerfen.');
         privateSettlementStore?.close();savedWorkspace?.remove();savedWorkspace=null;
         location.reload();return;
       }
