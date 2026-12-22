@@ -132,7 +132,7 @@ function scanPdf(images){
    assert.equal(report.recognitionLog?.[0]?.device,device);
    assert.equal(report.recognitionLog?.[0]?.order?.[0],preferred);
    assert.equal(report.recognitionLog?.[0]?.variants?.[preferred],'Text erkannt','Preferred PaddleOCR model must recognize actual pixels');
-   const publicStatus=await page.evaluate(()=>{const root=document.querySelector('[data-settlement]').shadowRoot;return {text:root.getElementById('uploadSelection').textContent,logsHidden:root.getElementById('settlementImportLogs').hidden,detailHidden:root.getElementById('ocrIntakeLog').hidden};});
+   const publicStatus=await page.evaluate(()=>{const root=document.querySelector('[data-settlement]').shadowRoot;return {text:root.getElementById('uploadSelection').textContent,logsHidden:root.querySelector('details.import-log-section').open===false,detailHidden:root.getElementById('ocrIntakeLog').hidden};});
    assert(!/PaddleOCR|Tesseract|ONNX|Qwen|KI-Texterkennung|Bilderkennung:/i.test(publicStatus.text),'Public status must not reveal recognition technology');
    assert(publicStatus.logsHidden&&publicStatus.detailHidden,'Technical import log must not open automatically');
    const reading=report.recognitionLog[0];
