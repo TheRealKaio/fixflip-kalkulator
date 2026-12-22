@@ -181,6 +181,9 @@ async function assertPortfolioDropdowns(browser){
    }
    await trigger.tap();
    const target=popup.getByRole('option',{name:/2025 - Abrechnung unvollständig/});
+   assert.equal(await target.locator('.choice-label').textContent(),'2025');
+   assert.equal(await target.locator('.billing-status').textContent(),'unvollständig');
+   assert.equal(await target.locator('.billing-status').getAttribute('data-status'),'unvollständig');
    await target.tap();
    assert.equal(await year.inputValue(),'2025');
    assert.match(await trigger.innerText(),/2025 - Abrechnung unvollständig/);

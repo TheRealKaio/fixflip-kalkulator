@@ -1481,6 +1481,12 @@ Mit freundlichen Grüßen
       const yearOptions=ordered.map(year=>[year,statuses[year]?year+' - '+statuses[year]:year]);
       setPortfolioOptions(portfolioYear,[['current','Aktueller Stand'],['latest','Letzte gültige Abrechnungen'],
        ...(!financingDemo?[['range','Zeitraum wählen']]:[]),...yearOptions],'current');
+      portfolioYear.dataset.nicDropdownStyle='billing-year';
+      for(const option of portfolioYear.options){
+       const status=statuses[option.value];
+       if(/^\d{4}$/.test(option.value)&&status)option.dataset.nicStatus=status.replace(/^Abrechnung /,'');
+      }
+      window.NICDropdowns?.sync(portfolioYear);
       const rangeYears=ordered.filter(year=>Number(year)<=Number(currentYear));
       for(const field of [portfolioRangeFrom,portfolioRangeTo]){
        const placeholder=new Option(field.getAttribute('aria-label'),'');
