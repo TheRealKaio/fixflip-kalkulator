@@ -571,7 +571,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await contacts.getByLabel('Kontaktrolle').isVisible(),false,'Contact entry closes');
    await contacts.getByRole('button',{name:'Kontakterfassung öffnen'}).click();
    await contacts.getByLabel('Kontaktrolle').selectOption('Mieter/in');
-   await contacts.getByLabel('Vorname').fill('Mara');
+   await contacts.locator('#settlementContactField1').fill('Mara');
    await contacts.getByLabel('Name',{exact:true}).fill('Test');
    const tenancyGroup=contacts.locator('#tenantDetails > details:nth-of-type(1)');
    const rentGroup=contacts.locator('#tenantDetails > details:nth-of-type(2)');
@@ -625,14 +625,14 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await periods.nth(1).getByLabel('Betriebskosten (€)').inputValue(),'135');
    assert.equal(await periods.nth(0).getByLabel('Heizkosten (€)').inputValue(),'');
    assert.equal(await periods.nth(1).getByLabel('Heizkosten (€)').inputValue(),'90');
-   await contacts.getByLabel('Vorname').fill('Maria');
+   await contacts.locator('#settlementContactField1').fill('Maria');
    await contacts.getByRole('button',{name:'Änderungen speichern'}).click();
    assert.equal(await edit.count(),0);
    assert.equal(await contacts.getByRole('button',{name:'Maria Test · Mieter/in bearbeiten'}).count(),1);
    assert.equal(await contacts.getByText('Kontakt gespeichert.').count(),0);
    await contacts.getByRole('button',{name:'Kontakt hinzufügen'}).click();
    await contacts.getByLabel('Kontaktrolle').selectOption('Vermieter/in');
-   await contacts.getByLabel('Vorname').fill('Zweiter Kontakt');
+   await contacts.locator('#settlementContactField1').fill('Zweiter Kontakt');
    await contacts.getByRole('button',{name:'Kontakt übernehmen'}).click();
    const mariaEdit = contacts.locator('#contactOverview').getByRole('button',{name:'Maria Test · Mieter/in bearbeiten',exact:true});
    assert.equal(await contacts.locator('#contactOverview .contact-delete').count(),0,'Overview has no delete buttons');
