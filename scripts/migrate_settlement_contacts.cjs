@@ -110,7 +110,7 @@ function convertMaster({objects,units,leases},contacts,location,tenancies){
   leaseIds.add(lease.id);
   lease.tenantId=resolveContact(contacts,lease.tenantId,roles[0],entry+'.tenantId',{required:true});
   for(const resident of optionalList(lease.residents,entry+'.residents')){
-   if(!isObject(resident)||!['Mitbewohner','Untermieter'].includes(resident.role))fail(entry+'.residents','Ungültige Bewohnerzuordnung.');
+   if(!isObject(resident)||!['Mitmieter','Mitbewohner','Untermieter'].includes(resident.role))fail(entry+'.residents','Ungültige Bewohnerzuordnung.');
    resident.contactId=resolveContact(contacts,resident.contactId,null,entry+'.residents.contactId',{required:true});
    if(resident.contactId===lease.tenantId)fail(entry+'.residents','Hauptmieter kann nicht als Bewohner zugeordnet werden.');
   }

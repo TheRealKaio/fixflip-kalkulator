@@ -1112,7 +1112,7 @@ function nic_contact_migration_master(array $objects,array $units,array $leases,
         };
         foreach(nic_contact_migration_list($lease->residents??[],$where.'.leases.residents') as $resident){
             if(!$resident instanceof stdClass||!is_string($resident->id??null)||$resident->id===''||
-                isset($residentIds[$resident->id])||!in_array($resident->role??null,['Mitbewohner','Untermieter'],true))
+                isset($residentIds[$resident->id])||!in_array($resident->role??null,['Mitmieter','Mitbewohner','Untermieter'],true))
                 throw new InvalidArgumentException('Ungültige Bewohnerzuordnung.');
             $residentIds[$resident->id]=true;
             $resident->contactId=nic_contact_migration_resolve($contacts,$resident->contactId??null,null,$where.'.leases.residents',true);

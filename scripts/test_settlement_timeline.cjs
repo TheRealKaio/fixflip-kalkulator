@@ -82,6 +82,13 @@ assert.ok(Math.abs(vm.runInContext('gtzWeight(dateDay("2024-01-01"), dateDay("20
   {id:'r',contactId:'b',role:'Mitbewohner',start:'2024-02-01',end:'2024-04-30'},
   {id:'s',contactId:'b',role:'Untermieter',start:'2024-05-01',end:''}
  ]},{b:['Mieter/in']})`,wgContext),'');
+ assert.equal(vm.runInContext(`residentError({...savedLeases[0],residents:[
+  {id:'partner',contactId:'b',role:'Mitmieter',start:'',end:''}
+ ]},{b:['Mieter/in']})`,wgContext),'');
+ assert.match(vm.runInContext(`residentError({...savedLeases[0],residents:[
+  {id:'partner',contactId:'b',role:'Mitmieter',start:'',end:''},
+  {id:'duplicate',contactId:'b',role:'Mitbewohner',start:'2024-06-01',end:''}
+ ]},{b:['Mieter/in']})`,wgContext),/bereits/);
  assert.match(vm.runInContext(`residentError({...savedLeases[0],residents:[
   {id:'r',contactId:'missing',role:'Untermieter',start:'',end:''}
  ]},{})`,wgContext),/Ungültige/);
@@ -592,6 +599,7 @@ require('./test_weg_ocr_reconciliation.cjs').verifyReconciliation();
  assert.deepEqual(changed([{...first,end:'2024-06-29'},second]),['tenantTo']);
  assert.deepEqual(changed([first,{...second,tenantId:'3'}]),['billingTenancySummary']);
  assert.deepEqual(changed([first]),['billingTenancySummary']);
+ assert.deepEqual(changed([{...first,residents:[{id:'partner',contactId:'4',role:'Mitmieter',start:'',end:''}]},second]),['billingTenancySummary']);
  assert.deepEqual(changed([first,{...second,periods:[{validFrom:'2024-08-01',operatingCosts:'80'}]}]),['billingTenancySummary']);
  assert.deepEqual([...compare(data,obj,{...unit,area:'50.0'},[first,second]).keys()],[]);
  assert.deepEqual([...compare(data,{fields:{...obj.fields,propertyName:'B'}},{...unit,area:'55'},[first,second]).keys()],['objectName','billingUnitArea']);
@@ -613,6 +621,19 @@ require('./test_weg_ocr_reconciliation.cjs').verifyReconciliation();
  contacts[0][4]='neu@example.test';contacts[1][2]='Test';contacts[2][1]='Erika';
  compareArchiveContacts(data,object,leases,changes);
  assert.deepEqual([...changes.keys()],['billingLandlordField2','billingObjectManager','tenantContactField4']);
+}
+
+{
+ const names=vm.runInNewContext(
+  section('    function settlementContractNames(', '    function snapshotSettlement(')+'\nsettlementContractNames',
+  {tenantLabel:id=>({main:'Max Mustermann',partner:'Lisa Mustermann'})[id]});
+ const lease={tenantId:'main',start:'2025-01-01',residents:[
+  {contactId:'partner',role:'Mitmieter',start:'2025-03-01',end:'2025-11-30'},
+  {contactId:'other',role:'Untermieter',start:'',end:''}
+ ]};
+ assert.equal(names(lease,'2025-01-01','2025-12-31'),'Max Mustermann und Lisa Mustermann');
+ assert.equal(names(lease,'2025-01-01','2025-02-28'),'Max Mustermann');
+ assert.equal(names(lease,'2025-12-01','2025-12-31'),'Max Mustermann');
 }
 
 vm.runInContext(section('  function meterReadingDifference(', '  function standardHeatingCatalog('), context);
