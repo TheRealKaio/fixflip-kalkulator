@@ -527,9 +527,14 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      await page.reload();
      const distributionStep=module.locator('.wizard-step[data-step="3"]');
      // Wait for the workspace to remount before testing the collapsed mobile stepper.
+     await module.locator('#abrechnung.page.active').waitFor({state:'visible'});
      await distributionStep.waitFor({state:'attached'});
-     const collapsedSteps=module.locator('.wizard-progress:not([open]) > summary');
-     if(await collapsedSteps.isVisible())await collapsedSteps.click();
+     const progress=module.locator('#abrechnung .wizard-progress');
+     const summary=progress.locator(':scope > summary');
+     // Wait for the responsive stepper to finish mounting before using its real controls.
+     await page.waitForFunction(()=>{const root=document.querySelector('#nicContentView > [data-settlement]')?.shadowRoot;const p=root?.querySelector('#abrechnung .wizard-progress');return !!p&&(p.open||p.querySelector('summary').getClientRects().length>0);});
+     if(!await progress.evaluate(el=>el.open))await summary.click();
+     await distributionStep.waitFor({state:'visible'});
      await distributionStep.click();
      assert(await module.locator('.review-money').evaluateAll(inputs=>inputs.some(input=>input.value==='125,50')),'Edited cost survived fixture reload');
      const errorsDuringCreation=[];

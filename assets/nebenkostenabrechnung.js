@@ -4915,7 +4915,7 @@ Mit freundlichen Grüßen
      if(tables.length===1&&files.length===1){void readBillingTable(tables[0]);return;}
      if(documents.length===files.length){void readWegFiles(documents);return;}
      importStatus.dataset.file=files.length===1?files[0].name:files.length+' ausgewählte Dateien';
-     importStatus.hidden=false;importStatus.textContent='Bitte eine Excel-, CSV- oder ImmoCheck-ZIP-Datei oder zusammengehörige PDF-/Bilddateien auswählen. Unterschiedliche Importarten bitte getrennt einlesen.';
+     importStatus.hidden=false;importStatus.textContent=tables.length+documents.length<files.length?'Dateiformat nicht unterstützt.':tables.length>1&&!documents.length?'Tabellendateien einzeln importieren.':'Dateitypen getrennt importieren.';
     }
     byId('wegUploadInput').addEventListener('change',event=>{const files=Array.from(event.target.files);event.target.value='';dispatchBillingFiles(files);});
     byId('wegUploadInput').addEventListener('nic-weg-files',event=>dispatchBillingFiles(event.detail));
