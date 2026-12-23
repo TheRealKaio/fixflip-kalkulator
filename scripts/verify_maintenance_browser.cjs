@@ -72,9 +72,60 @@ async function verifyNoticeLayout(browser){
   }
  }finally{await page.close();}
 }
+async function verifyBackupFileFlow(browser){
+ const page=await browser.newPage({acceptDownloads:true});
+ const calls=[],dialogs=[];
+ const backup={format:'nic-system-backup-v2',salt:'synthetic-salt',partsCount:1,plainBytes:123,plainHash:'synthetic-hash',parts:[]};
+ try{
+  await page.route('https://backup.test/**',async route=>{
+   const url=new URL(route.request().url()),r=url.searchParams.get('r');
+   if(url.pathname==='/user-access.js')return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('assets/user-access.js','utf8')});
+   if(url.pathname==='/backend-config.json')return route.fulfill({json:{enabled:true,apiUrl:'https://backup.test/api'}});
+   if(url.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><body class="nic-admin"><section id="panel-users"><div class="configuration-tools"></div></section><script src="/user-access.js"></script></body>'});
+   if(r==='me')return route.fulfill({json:{user:{role:'admin',id:'a',first_name:'Test',last_name:'Admin',email:'admin@example.test'},csrf:'fixture',maintenance:false}});
+   if(r==='users')return route.fulfill({json:{users:[],more:false}});
+   if(r==='maintenance-status')return route.fulfill({json:{maintenance:false}});
+   if(r==='totp-status'){calls.push({r});return route.fulfill({json:{enabled:true,remaining:10}});}
+   if(r==='system-backup'){
+    const body=route.request().postDataJSON();calls.push({r,body});assert.equal(body.passphrase,'synthetic long passphrase');assert.equal(body.secondFactor,'123456');
+    if(body.action==='export')return route.fulfill({json:{backup}});
+    assert.equal(body.action,'validate','Verify-only must never request restore');assert.deepEqual(body.backup,backup);
+    return route.fulfill({json:{ok:true,counts:{nic_users:1},restoreAvailable:true,expires:9999999999,proof:'test'}});
+   }
+   return route.fulfill({status:404,json:{error:'Test route not implemented'}});
+  });
+  page.on('dialog',async dialog=>{dialogs.push(dialog.type());if(dialog.type()==='prompt')await dialog.accept('123456');else await dialog.dismiss();});
+  await page.goto('https://backup.test/');
+  await page.evaluate(async()=>{await window.NICAccess.init();window.NICAccess.mountUsers();});
+  const exportButton=page.getByRole('button',{name:'JSON-Sicherung herunterladen',exact:true});
+  const verifyButton=page.getByRole('button',{name:'JSON-Sicherung prüfen',exact:true});
+  async function submitPassphrase(exporting){
+   const modal=page.getByRole('dialog',{name:'Sicherungspassphrase'});
+   await modal.locator('input[name=pass]').fill('synthetic long passphrase');
+   if(exporting)await modal.locator('input[name=repeat]').fill('synthetic long passphrase');
+   await modal.getByRole('button',{name:'Fortfahren'}).click();
+  }
+  await exportButton.click();const downloaded=page.waitForEvent('download');await submitPassphrase(true);const download=await downloaded;
+  assert.match(download.suggestedFilename(),/^immocheck-system-.*\.json$/);
+  await page.getByText('Verschlüsselte Systemsicherung zum Download bereitgestellt.',{exact:true}).waitFor();
+  const before=calls.length;
+  const wrongChooser=page.waitForEvent('filechooser');await verifyButton.click();await (await wrongChooser).setFiles({name:'einstellungen.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1}))});
+  await page.getByText(/Keine ImmoCheck-Systemsicherung/).waitFor();assert.equal(calls.length,before,'Wrong file must not request 2FA or validation');
+  assert.equal(await page.getByRole('dialog',{name:'Sicherungspassphrase'}).count(),0);
+  const chooser=page.waitForEvent('filechooser');await verifyButton.click();await (await chooser).setFiles(await download.path());
+  await submitPassphrase(false);
+  await page.getByText(/Sicherung geprüft:.*Keine Daten wiederhergestellt/).waitFor();
+  assert.deepEqual(calls.filter(x=>x.r==='system-backup').map(x=>x.body.action),['export','validate']);
+  assert.deepEqual(dialogs,['prompt','prompt'],'Verify-only never prompts for database replacement');
+  await download.delete();
+  console.log('Backup browser passed: export/reselect exact JSON, invalid format before 2FA, verify-only cannot restore.');
+ }finally{await page.close();}
+}
 (async()=>{
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.IMMO_CHROMIUM,args:['--no-sandbox']});
  try {
+ await verifyBackupFileFlow(browser);
+ if(process.argv.includes('--backup-only'))return;
  await verifyNoticeLayout(browser);
  for(const viewport of [{width:1280,height:900},{width:390,height:844}]){
   const page=await browser.newPage({viewport});

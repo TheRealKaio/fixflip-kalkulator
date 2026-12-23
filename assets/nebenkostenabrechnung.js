@@ -1098,7 +1098,21 @@ Mit freundlichen Grüßen
      if(Math.abs(delta)>1)window.scrollBy({top:delta,behavior:'instant'});
     };
     align();
-    requestAnimationFrame(()=>{align();requestAnimationFrame(align);});
+    // Callers that complete an asynchronous transition can wait until the
+    // alignment has actually run after layout, rather than signalling success
+    // while the browser is still settling its scroll position.
+    return new Promise(resolve=>{
+     let finished=false;
+     const finish=()=>{
+      if(finished)return;
+      finished=true;clearTimeout(fallback);align();resolve();
+     };
+     const fallback=setTimeout(finish,150);
+     requestAnimationFrame(()=>{
+      if(finished)return;
+      align();requestAnimationFrame(finish);
+     });
+    });
   }
   function initialize(root) {
     const detailsPanel = root.querySelector('#abrechnung [data-panel="1"]');
@@ -13474,7 +13488,7 @@ ${form.elements.fromName.value}`;
        // Reset the hidden editor first. The finished step owns the shared
        // progress bar and must be aligned after all layout changes.
        setWizardStep(0);
-       focusWizardHeading(assistantFinish.querySelector('h3'),headingTop);
+       await focusWizardHeading(assistantFinish.querySelector('h3'),headingTop);
       }
       return;
      }

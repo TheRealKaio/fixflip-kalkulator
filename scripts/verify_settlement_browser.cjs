@@ -6,11 +6,13 @@ const fixturePath = name => path.join(__dirname, 'fixtures', 'mieterabrechnung',
 (async()=>{
 const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
 try {
+const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+// Run independent OCR contexts before creating the main layout test page,
+// so tab activation and animation frames cannot leak between test scenarios.
+await require('./verify_ocr_batch_browser.cjs')(browser,source);
 const page=await browser.newPage();page.setDefaultTimeout(3500);
 const pageErrors = [];
 page.on('pageerror', error => pageErrors.push(error.message));
-const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
-await require('./verify_ocr_batch_browser.cjs')(browser,source);
 
  // Exercise the real status renderer independently of server persistence.
  const storageRenderer=source.slice(source.indexOf('  function renderStorageStatus('),source.indexOf('  async function prepareSettlementStorage('));
@@ -557,15 +559,18 @@ for(const viewport of [{width:1280,height:720},{width:390,height:844}]){
  }
 }
 await page.setViewportSize(originalSize);
+await layoutSettled();
 await stableHeading.evaluate(el=>window.scrollBy({top:el.getBoundingClientRect().top-98,behavior:'instant'}));
+await layoutSettled();
 const step4Top=await stableHeading.evaluate(el=>el.getBoundingClientRect().top);
 const startBilling=()=>page.locator('#showPreview').evaluate(button=>{
  const root=button.getRootNode();
  const status=root.querySelector('.billing-generation-status');
  const before=button.getBoundingClientRect();const label=button.textContent;
+ const headingBefore=root.querySelector('#abrechnung .wizard-panel.active .step-heading h3').getBoundingClientRect().top;
  button.click();
  const after=button.getBoundingClientRect();const statusRect=status.getBoundingClientRect();
- return {beforeY:before.y,afterY:after.y,label,buttonText:button.textContent,disabled:button.disabled,
+ return {headingBefore,beforeY:before.y,afterY:after.y,label,buttonText:button.textContent,disabled:button.disabled,
   backDisabled:button.parentElement.querySelector('[data-prev]').disabled,
   statusText:status.textContent,background:getComputedStyle(status).backgroundColor,bottom:statusRect.bottom};
 });
@@ -587,7 +592,9 @@ await page.evaluate(()=>{
  };
 });
 const archiveBeforeFailure=await page.evaluate(()=>localStorage.getItem('nic-settlement-archive-v1'));
-validateBusy(await startBilling());
+const firstBusy=await startBilling();
+validateBusy(firstBusy);
+assert.ok(Math.abs(firstBusy.headingBefore-step4Top)<=2,JSON.stringify({step4Top,firstBusy}));
 const generationStatus=page.locator('.billing-generation-status');
 await generationStatus.getByText('Abrechnung konnte nicht sicher gespeichert werden.',{exact:true}).waitFor({timeout:30000});
 assert.equal(await page.locator('#showPreview').isEnabled(),true);
@@ -603,7 +610,10 @@ await page.evaluate(()=>{
 // and retry. The finish title must retain the original step-four position.
 await stableHeading.evaluate(el=>window.scrollBy({top:el.getBoundingClientRect().top-197,behavior:'instant'}));
 await layoutSettled();
-validateBusy(await startBilling());
+const retryBusy=await startBilling();
+validateBusy(retryBusy);
+// Ensure the induced scroll change actually occurred before retry.
+assert.ok(Math.abs(retryBusy.headingBefore-firstBusy.headingBefore)>50,JSON.stringify({firstBusy,retryBusy}));
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 await layoutSettled();
 const finishTop=await page.locator('.assistant-finish > h3').evaluate(el=>el.getBoundingClientRect().top);

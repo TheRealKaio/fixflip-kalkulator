@@ -241,3 +241,14 @@ Das Dokument-Löschregister wird pro Dokumentenbereich geprüft. Eine bereits
 belegte Dokumentkennung mit abweichender Datei oder Zuordnung wird vor
 Übernahme der Stammdaten beanstandet. Andere Dateiformate gehören nicht
 zur PDF-Option.
+
+### Systemsicherung vor der Wiederherstellung prüfen
+
+Im Administrationsbereich sind „JSON-Sicherung prüfen“ (ausschließlich
+Validierung) und „JSON-Sicherung importieren“ (gesonderte Bestätigung der
+Wiederherstellung) getrennt. Das Dateiformat wird bereits vor der Abfrage
+der Passphrase und des Authenticator-Codes lokal geprüft. Eine gültige
+Formatkennung allein belegt noch nicht die Integrität der Verschlüsselung.
+Die separate Prüfung übermittelt die Datei an die geschützte Serverschnittstelle
+und kann keine Wiederherstellung veranlassen. Eine sichere Wiederherstellung
+benötigt weiterhin die vollständige Datenbank- und Löschregisterprüfung.

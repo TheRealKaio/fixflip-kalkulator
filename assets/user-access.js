@@ -682,6 +682,14 @@ function mountDemoPublication(){
   finally{button.disabled=false;}
  };
 }
+// Check the selected file locally before asking for a passphrase or a fresh 2FA code. Only the server verifies its cryptographic integrity.
+async function readSystemBackupFile(file){
+ if(!file)throw Error('Bitte eine JSON-Systemsicherung auswählen.');
+ if(file.size>36000000)throw Error('Sicherung überschreitet die aktuelle Dateigrenze von 36 MB.');
+ let value;try{value=JSON.parse(await file.text());}catch(_){throw Error('Die ausgewählte Datei enthält kein gültiges JSON.');}
+ if(!value||typeof value!=='object'||Array.isArray(value)||!['nic-system-backup-v1','nic-system-backup-v2'].includes(value.format))throw Error('Keine ImmoCheck-Systemsicherung. Bitte die Datei „immocheck-system-YYYY-MM-DD.json“ aus „JSON-Sicherung herunterladen“ auswählen. Andere JSON-Exporte sind hier nicht importierbar.');
+ return value;
+}
 function mountUsers(){
  const panel=document.getElementById('panel-users');if(!panel||!config?.enabled||user?.role!=='admin'||panel.querySelector('.nic-user-admin-card'))return;
  const old=panel.querySelector('[data-access-pending]');if(old)old.textContent='Zentrale Nutzerverwaltung aktiv. Gespeicherte Regeln gelten für alle Besucher.';
@@ -690,7 +698,7 @@ function mountUsers(){
  backupRow.append(backupButton,importButton,importFile);backup.append(backupRow,backupStatus);const settingsTools=document.querySelector('.configuration-tools');if(settingsTools)settingsTools.before(backup);
  const systemBackup=element('section',null,{class:'configuration-tools nic-user-backup-tools'});
  systemBackup.append(element('h2','Datensicherung & Wiederherstellung'),element('p','Vollständige verschlüsselte JSON-Sicherung der dauerhaft gespeicherten Daten. Nur mit aktiver 2FA. Wiederherstellung in der aktuellen Datenbank mit Wartungsmodus und verschlüsselter Rückfallsicherung.'));
- const systemRow=element('div',null,{class:'tool-row'}),systemExport=element('button','JSON-Sicherung herunterladen',{type:'button'}),systemCheck=element('button','JSON-Sicherung importieren',{type:'button'}),systemFile=element('input',null,{type:'file',accept:'.json,application/json',hidden:true}),systemStatus=element('p',null,{role:'status','aria-live':'polite'});
+ const systemRow=element('div',null,{class:'tool-row'}),systemExport=element('button','JSON-Sicherung herunterladen',{type:'button'}),systemCheck=element('button','JSON-Sicherung prüfen',{type:'button'}),systemRestore=element('button','JSON-Sicherung importieren',{type:'button'}),systemFile=element('input',null,{type:'file',accept:'.json,application/json',hidden:true}),systemStatus=element('p',null,{role:'status','aria-live':'polite'});
  const maintenanceOn=element('button','Wartungsmodus aktivieren',{type:'button'});
  const maintenanceOff=element('button','Wartungsmodus beenden',{type:'button'});
  let currentMaintenance=null,maintenancePending=false;
@@ -749,9 +757,12 @@ function mountUsers(){
  refreshMaintenance().catch(()=>{
   systemStatus.textContent='Wartungsstatus konnte nicht geladen werden. Bitte lade die Seite neu.';
  }).finally(updateMaintenanceButtons);
- systemRow.append(systemExport,systemCheck,systemFile,maintenanceOn,maintenanceOff);systemBackup.append(systemRow,systemStatus);backup.after(systemBackup);
+ systemRow.append(systemExport,systemCheck,systemRestore,systemFile,maintenanceOn,maintenanceOff);systemBackup.append(systemRow,systemStatus);backup.after(systemBackup);
  const runSystemBackup=async(action,file)=>{
-  systemExport.disabled=systemCheck.disabled=true;
+  systemExport.disabled=systemCheck.disabled=systemRestore.disabled=true;
+  let selectedBackup;
+  try{if(action!=='export')selectedBackup=await readSystemBackupFile(file);}
+  catch(error){systemStatus.textContent=error.message;systemExport.disabled=systemCheck.disabled=systemRestore.disabled=false;systemFile.value='';return;}
   const dialog=element('dialog',null,{'aria-label':'Sicherungspassphrase'});dialog.className='nic-auth-dialog';
   const form=element('form');form.innerHTML='<h2>Sicherungspassphrase</h2><p>Mindestens 16 Zeichen. Bewahre die Passphrase getrennt von der Sicherung auf.</p><label>Passphrase<input type="password" name="pass" autocomplete="new-password" minlength="16" maxlength="512" required></label><div class="nic-auth-actions"><button type="submit">Fortfahren</button><button type="button" data-cancel>Abbrechen</button></div>';
   if(action==='export'){const label=element('label','Passphrase wiederholen');label.append(element('input',null,{type:'password',name:'repeat',autocomplete:'new-password',required:''}));form.querySelector('.nic-auth-actions').before(label);}
@@ -760,8 +771,8 @@ function mountUsers(){
    const passphrase=await new Promise(resolve=>{let value=null;form.addEventListener('submit',e=>{e.preventDefault();if(action==='export'&&form.elements.pass.value!==form.elements.repeat.value){form.elements.repeat.setCustomValidity('Passphrasen stimmen nicht überein.');form.elements.repeat.reportValidity();return;}value=form.elements.pass.value;dialog.close();});form.elements.repeat?.addEventListener('input',()=>form.elements.repeat.setCustomValidity(''));form.querySelector('[data-cancel]').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{dialog.remove();resolve(value);},{once:true});dialog.showModal();});
    if(passphrase===null)return;
    const secondFactor=await sensitiveFactor();if(!secondFactor)throw Error('Aktive Zwei-Faktor-Authentifizierung erforderlich.');
-   const body={action,passphrase,secondFactor};
-   if(file){if(file.size>36000000)throw Error('Sicherung überschreitet die aktuelle Dateigrenze von 36 MB.');body.backup=JSON.parse(await file.text());}
+   const body={action:action==='export'?'export':'validate',passphrase,secondFactor};
+   if(selectedBackup)body.backup=selectedBackup;
    const result=await api('system-backup',body);
    if(action==='export'){
     if(!['nic-system-backup-v1','nic-system-backup-v2'].includes(result.backup?.format))throw Error('Sicherung nicht bestätigt.');
@@ -770,6 +781,7 @@ function mountUsers(){
     if(result.ok!==true)throw Error('Prüfung nicht bestätigt.');
     const summary=Object.entries(result.counts).map(([name,count])=>name+': '+count).join(', ');
     systemStatus.textContent='Sicherung geprüft: '+summary+(result.migration?' · Schema-Migration: '+result.migration.columns.join(', '):'');
+    if(action==='check'){systemStatus.textContent+=' · Keine Daten wiederhergestellt.';return;}
     if(!result.restoreAvailable){systemStatus.textContent+=' · Separate Wiederherstellungsdatenbank noch nicht eingerichtet.';return;}
     if(!window.confirm('Geprüfte Sicherung in die aktuelle Datenbank importieren? Der aktuelle Datenbestand wird ersetzt und vorher gesichert. Nutzerzugriffe werden gesperrt. '+summary))return;
     const fresh=await sensitiveFactor();if(!fresh)throw Error('Ein neuer Authenticator-Code ist erforderlich.');
@@ -777,9 +789,10 @@ function mountUsers(){
     if(restored.ok!==true||restored.restoredCurrent!==true)throw Error('Wiederherstellung nicht bestätigt.');
     systemStatus.textContent='Wiederherstellung abgeschlossen. Bitte erneut anmelden. Rückfallsicherung: '+restored.recovery+' · '+Object.entries(restored.counts).map(([name,count])=>name+': '+count).join(', ');
    }
-  }catch(error){systemStatus.textContent=error.message;}finally{dialog.remove();systemExport.disabled=systemCheck.disabled=false;systemFile.value='';}
+  }catch(error){systemStatus.textContent=error.message;}finally{dialog.remove();systemExport.disabled=systemCheck.disabled=systemRestore.disabled=false;systemFile.value='';}
  };
- systemExport.addEventListener('click',()=>runSystemBackup('export'));systemCheck.addEventListener('click',()=>systemFile.click());systemFile.addEventListener('change',()=>{if(systemFile.files?.[0])runSystemBackup('validate',systemFile.files[0]);});
+ let backupFileAction='check';
+ systemExport.addEventListener('click',()=>runSystemBackup('export'));systemCheck.addEventListener('click',()=>{backupFileAction='check';systemFile.click();});systemRestore.addEventListener('click',()=>{backupFileAction='restore';systemFile.click();});systemFile.addEventListener('change',()=>{if(systemFile.files?.[0])runSystemBackup(backupFileAction,systemFile.files[0]);});
  backupButton.addEventListener('click',async()=>{backupButton.disabled=importButton.disabled=true;backupStatus.textContent='Nutzerdaten werden geladen …';try{const all=[];for(let pageNumber=0;pageNumber<=100000;pageNumber++){const data=await api('users',undefined,'page='+pageNumber);if(!Array.isArray(data.users)||typeof data.more!=='boolean')throw Error('Die Nutzerliste konnte nicht vollständig gelesen werden.');all.push(...data.users);if(!data.more)break;if(pageNumber===100000)throw Error('Der Export hat die maximale Seitenzahl überschritten.');}const csvCell=value=>{const raw=String(value??'');const safe=/^[\t\r ]*[-=+@]/.test(raw)?"'"+raw:raw;return '"'+safe.replace(/"/g,'""')+'"';};const rows=[['Vorname','Nachname','E-Mail'],...all.map(row=>[row.first_name,row.last_name,row.email])];const csv=rows.map(row=>row.map(csvCell).join(';')).join('\r\n');const blob=new Blob([String.fromCharCode(0xfeff),csv],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a'),now=new Date(),date=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');link.href=url;link.download='nutzer-sicherung-'+date+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);backupStatus.textContent=all.length+' Nutzerkonten wurden als CSV gesichert.';}catch(error){backupStatus.textContent='Nutzerdaten konnten nicht gesichert werden: '+error.message;}finally{backupButton.disabled=importButton.disabled=false;}});
  function parseUserCsv(text){
   const source=text.replace(/^\uFEFF/,'');const records=[];let row=[],cell='',quoted=false;
