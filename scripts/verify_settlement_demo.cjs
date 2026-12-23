@@ -102,6 +102,56 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   }
   await page.setViewportSize({width:1440,height:950});
   await layoutStyle.evaluate(el=>el.remove());
+  const assertRouteScope=async testPage=>{
+   const indicator=testPage.locator('.nic-demo-indicator');
+   const visible=async expected=>{
+    await testPage.waitForFunction(show=>{
+     const button=document.querySelector('.nic-demo-indicator'),root=document.documentElement;
+     return button?.hidden===!show && root.classList.contains('nic-demo-active')===show &&
+      (show||!root.classList.contains('nic-demo-fixed'));
+    },expected);
+    assert.equal(await indicator.isVisible(),expected);
+    assert.equal(await testPage.evaluate(()=>NICDemo.active),true,'Navigation does not end the demo');
+   };
+   const navigate=async (path,key)=>testPage.evaluate(({path,key})=>{
+    history.pushState({},'',path);document.documentElement.dataset.nicPage=key;
+    window.dispatchEvent(new CustomEvent('nic-route-changed',{detail:key}));
+   },{path,key});
+   const restore=async()=>testPage.evaluate(()=>{
+    document.documentElement.dataset.nicPage='settlement';
+    window.dispatchEvent(new CustomEvent('nic-route-changed',{detail:'settlement'}));
+   });
+   await visible(true);
+   for(const [path,key] of [['/','website'],['/budget/','budget'],['/preise/','prices']]){
+    await navigate(path,key);await visible(false);
+    await testPage.goBack();await restore();await visible(true);
+   }
+   for(const hash of ['#impressum','#account','#admin-users']){
+    await testPage.evaluate(hash=>{location.hash=hash;},hash);await visible(false);
+    await testPage.goBack();await visible(true);
+   }
+   for(const overlay of ['nic-admin-open','nic-legal-open']){
+    await testPage.evaluate(overlay=>document.body.classList.add(overlay),overlay);await visible(false);
+    await testPage.evaluate(overlay=>document.body.classList.remove(overlay),overlay);await visible(true);
+   }
+   // The active view is authoritative even when a route transition keeps the
+   // settlement pathname temporarily unchanged.
+   await testPage.evaluate(()=>document.documentElement.dataset.nicPage='why');await visible(false);
+   await restore();await visible(true);
+  };
+  await assertRouteScope(page);
+  const phone=await browser.newPage({viewport:{width:390,height:844},userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'});
+  await phone.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('/app.js')
+   ?{contentType:'text/javascript',body:source}
+   :{contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><main id="nicContentView"></main><script defer src="/app.js"></script>'}));
+  await phone.addInitScript(()=>{window.NICAccess={user:null,enabled:false,init:async()=>false};});
+  await phone.goto(url);
+  await phone.locator('#contactOverview').waitFor({state:'attached'});
+  await phone.addStyleTag({content:authStyles});
+  await assertRouteScope(phone);
+  const mobileIndicator=await phone.locator('.nic-demo-indicator').evaluate(el=>({position:getComputedStyle(el).position,bottom:el.getBoundingClientRect().bottom,viewport:innerHeight}));
+  assert.equal(mobileIndicator.position,'fixed');assert.equal(mobileIndicator.bottom,mobileIndicator.viewport);
+  await phone.close();
   const initial=await readDraft(page);
   assert.deepEqual(initial.objects.map(object=>object.fields.propertyCity),['Hamburg','Hamburg','Norderstedt']);
   assert.deepEqual(initial.objects.map(object=>object.fields.propertyName),['WEG Beispielhof 1 Hamburg','WEG Beispielhof 2 Hamburg','WEG Beispielhof Norderstedt']);

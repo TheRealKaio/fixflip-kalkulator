@@ -780,6 +780,7 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 - Rechner-Dropdown: eine standardmäßig geschlossene Admin-Accordion-Gruppe mit Plus/Minus, Seitenliste und getrennten Mobil-/Desktop-Checkboxen einschließlich Sammelauswahl. Alte Startseiten-/Rest-Regeln werden pro Seite übernommen. Abrechnungsanlagen zeigen Jahr, Objektbezeichnung und Originaldateiname; interne Mietverhältniszuordnungen bleiben erhalten. Einstiegskacheln gehören nicht in den aktiven Abrechnungsarbeitsbereich. Zeitliche Zuordnungsfelder erscheinen nur bei Teilzeiträumen, Mieterwechsel oder Leerstand. Zentraler Versandhinweis ohne Hostinganbieter.
 
+- Alle einfachen Auswahlfelder (auch dynamische Archivfilter für Objekt, Jahr und Status) nutzen dieselbe zentrale Dropdown-Liste wie die Statistik: Feldbreite, einzeilige Beschriftung mit Auslassungspunkten, Auswahl- und Tastaturverhalten. Auf iOS verhindert ein zugänglicher Button über dem unveränderten Formularfeld den nativen Systemdialog. Bestehende Spezialauswahlen, Suchfelder, Mehrfachauswahl und ausdrücklich native Bedienelemente bleiben unverändert.
 - Mieterabrechnung: vier Erfassungsschritte; Schritt 4 enthält „Abrechnung erstellen →“. Erst nach erfolgreicher Speicherung öffnet sich Hauptmenü 5 „Abrechnungen“ mit unverändertem Archiv, Aktionen und Filter. Bearbeiten öffnet die Positionen. Vorauszahlung übernehmen speichert ohne Menüwechsel. Bei ungeklärten Heiz-/Warmwasser-Direktbeträgen bleibt die zeitliche Zuordnung zur Prüfung offen; keine automatische personenbezogene Zuordnung. Vorhandene explizite Zuordnungen bleiben erhalten. Dropdowns nutzen die verfügbare Feldbreite.
 
 - Excel-Abrechnungsimport: Stammdaten vor Übernahme pro Abrechnung prüfen. Objekt, Einheit, Mietverhältnis und Kontakte eindeutig im aktuellen Nutzerbestand abgleichen; abweichende Kennungen in historischen Bearbeitungsdaten, Vorauszahlungs-/Verbrauchsschlüsseln und Archivhistorie konsistent zuordnen. Mehrdeutige Zuordnungen explizit auswählen; fehlende oder widersprüchliche Daten blockieren die Übernahme. Neu exportierte Abrechnungsdateien enthalten einen Stammdaten-Snapshot zur Identitätsprüfung. Keine fremden Daten, keine Überschreibung bestehender abweichender Abrechnungen. PDF-Originale bleiben separate Sicherungsdateien.
@@ -935,10 +936,13 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - In der Nebenkostenabrechnung auf Desktop und Tablet (Hoch- und Querformat) steht „Demo-Modus“ mittig
   am unteren Ende der weißen Inhaltskarte. Eine dünne gelbe Linie darunter
   entspricht exakt der inneren Inhalts-/Aktionsbuttonbreite; kein Balken über
-  die Bildschirmbreite und kein Rand an der Außenkante. Auf der Startseite und auf Smartphones bleibt
+  die Bildschirmbreite und kein Rand an der Außenkante. Auf Smartphones bleibt
   der bisherige gelb unterstrichene Hinweis am unteren Bildschirmrand; die
   Fußnavigation auf Smartphones positioniert sich unmittelbar darüber. Die untere Safe Area
   gehört zum Hinweisbereich und der Inhalt erhält den entsprechenden Freiraum.
+  Der Hinweis erscheint ausschließlich innerhalb der Nebenkostenabrechnung.
+  Auf der Startseite, in anderen Rechnern und auf Inhalts-/Rechts-/Kontoseiten
+  bleibt der Hinweis samt reserviertem Freiraum ausgeblendet; Demo-Daten bleiben erhalten.
 - Gäste beginnen mit Beispieldaten. Der Hinweis öffnet Wiederherstellung und
   Registrierung. Angemeldete Nutzer wechseln über das Kundenmenü oder den
   Demo-Hinweis zurück zu ihren persönlichen Daten.

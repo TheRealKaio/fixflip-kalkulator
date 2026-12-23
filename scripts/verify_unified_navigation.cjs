@@ -65,6 +65,13 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
   const homeHeading=await page.locator('#heroTitle').innerText();
   assert((await page.evaluate(()=>window.homeHeaderWrites)).every(title=>title===homeHeading),'Calculator startup must never overwrite the homepage heading');
   assert.equal(await page.evaluate(()=>NICCalculators.active),'home','Homepage uses the shared route controller');
+  const demoNotice=page.getByRole('button',{name:'Demo-Modus',exact:true});
+  const noDemoNotice=async()=>{
+   await demoNotice.waitFor({state:'hidden'});
+   assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('nic-demo-fixed')),false,'No demo footer spacing outside settlement');
+  };
+  await page.waitForFunction(()=>window.NICDemo?.active);
+  await noDemoNotice();
   assert.equal(await page.locator('script:not([src])').evaluateAll(nodes=>nodes.some(node=>node.textContent.includes('Explicit calculator URLs keep their'))),false,'Superseded calculator startup is removed from the final page');
   assert.equal(await page.locator('#nic-home-intro').evaluate(el=>el.parentElement.matches('.app>main.section')),true,'Homepage uses the shared content container');
   assert.equal(new URL(page.url()).pathname,'/','Bare domain must stay on the homepage');
@@ -106,6 +113,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    if(['budget','own','flip'].includes(key))assert.equal(await page.evaluate(()=>currentDealType()),key,'Homepage selection retains actual calculation mode after header measurement');
    assert.equal(await page.locator('#nic-home-intro').isVisible(),false);
+   await noDemoNotice();
    await page.goBack();
    await page.waitForFunction(()=>document.body.dataset.calculator==='home');
    assert(await page.locator('#nic-home-intro').isVisible());
@@ -394,11 +402,19 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
   await settlementStart.locator('[data-nic-settlement-action="manual"]').waitFor({state:'visible'});
   assert.equal(await settlementStart.locator('[data-settlement]').count(),0,'The settlement landing page waits for an entry choice');
   assert.equal(await page.evaluate(()=>performance.timeOrigin),sharedOrigin,'Settlement opens in the shared application');
+  await demoNotice.waitFor({state:'visible'});
+  // The settlement workspace deliberately hides the footer; exercise the real legal hash router directly.
+  await page.evaluate(()=>location.hash='impressum');
+  await page.locator('#nicLegalPanel').waitFor({state:'visible'});
+  await noDemoNotice();
+  await page.goBack();await demoNotice.waitFor({state:'visible'});
   await page.goBack();
   await page.waitForURL('http://localhost/');
+  await noDemoNotice();
   for(const routeName of ['preise','warum-immocheck','nebenkostenabrechnung','ueber-uns','kontakt']){
    await page.goto('http://localhost/'+routeName+'/');
    await page.locator(routeName==='nebenkostenabrechnung'?'#nicContentView':'.nic-content-card').waitFor({state:'visible'});
+   if(routeName==='nebenkostenabrechnung')await demoNotice.waitFor({state:'visible'});else await noDemoNotice();
    if(['preise','warum-immocheck','nebenkostenabrechnung'].includes(routeName)){
     const key=({'preise':'prices','warum-immocheck':'why','nebenkostenabrechnung':'settlement'})[routeName];
     await page.waitForFunction(k=>window.NICCalculators?.active===k,key);

@@ -132,6 +132,14 @@ async function assertPortfolioDropdowns(browser){
   assert.equal(await yearField.inputValue(),'latest');
   assert.equal(await desktopPopup.count(),0);
   assert.deepEqual(desktopPicker.errors,[]);
+  await desktopPicker.page.locator('.tab[data-page="abrechnungen"]').click();
+  const desktopArchive=desktopPicker.page.locator('#archiveFilterJahr');
+  await desktopArchive.click();
+  const desktopArchivePopup=desktopPicker.page.locator('nic-one-tap-options').getByRole('listbox',{name:'Jahr'});
+  const [af,am]=await Promise.all([desktopArchive.boundingBox(),desktopArchivePopup.boundingBox()]);
+  assert.ok(Math.abs(af.x-am.x)<=1&&Math.abs(af.width-am.width)<=1);
+  await desktopArchivePopup.getByRole('option',{name:'2024',exact:true}).click();
+  assert.equal(await desktopArchive.inputValue(),'2024');
   await desktopPicker.page.close();
 
   // Real touch and keyboard interactions still use the same filter value,
@@ -192,6 +200,32 @@ async function assertPortfolioDropdowns(browser){
    assert.equal(await popup.getByRole('option',{name:/2025 - Abrechnung unvollständig/}).getAttribute('aria-selected'),'true');
    await tp.keyboard.press('Escape');
    assert.equal(await menus.count(),0);
+   // The archived settlement filters are dynamic selects without dedicated
+   // Statistik triggers. They must automatically use the very same picker.
+   await tp.locator('.tab[data-page="abrechnungen"]').tap();
+   await tp.getByRole('button',{name:'Abrechnungen filtern'}).tap();
+   for(const [caption,choice,value] of [['Objekt','Musterweg','one'],['Jahr','2024','2024'],['Status','Entwurf','Nicht versendet']]){
+    const source=tp.locator('#archiveFilter'+caption);
+    const anchor=source.locator('xpath=following-sibling::*[1][@data-nic-dropdown-proxy]');
+    await anchor.waitFor();
+    assert.equal(await source.getAttribute('aria-hidden'),'true');
+    assert.equal(await source.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+    await source.evaluate(el=>{window.archiveFilterChanges=[];for(const type of ['input','change'])el.addEventListener(type,()=>window.archiveFilterChanges.push(type));});
+    await anchor.tap();
+    const options=tp.locator('nic-one-tap-options').getByRole('listbox',{name:caption});
+    const [field,menu]=await Promise.all([source.boundingBox(),options.boundingBox()]);
+    assert.ok(Math.abs(field.x-menu.x)<=1&&Math.abs(field.width-menu.width)<=1,'Archive '+caption+' at '+width);
+    const selectedOption=options.getByRole('option',{name:choice,exact:true});
+    assert.equal(await selectedOption.evaluate(el=>getComputedStyle(el).whiteSpace),'nowrap');
+    await selectedOption.tap();
+    assert.equal(await source.inputValue(),value);
+    assert.deepEqual(await tp.evaluate(()=>window.archiveFilterChanges),['input','change']);
+   }
+   await tp.getByRole('button',{name:'Abrechnungen filtern'}).tap();
+   await tp.locator('.archive-filter-chip').filter({hasText:'2024'}).tap();
+   const yearSource=tp.locator('#archiveFilterJahr');
+   await tp.waitForFunction(()=>{const root=document.querySelector('[data-settlement]').shadowRoot;return root.activeElement===root.querySelector('#archiveFilterJahr + [data-nic-dropdown-proxy]');});
+   assert.equal(await yearSource.inputValue(),'2024');
    assert.deepEqual(touch.errors,[]);
    await tp.close();
   }

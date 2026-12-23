@@ -39,6 +39,7 @@ async function geometry(field,popup){
      {contentType:'text/javascript',body:source}:{contentType:'text/html',body:fixture}));
     await page.goto('http://localhost/');
     const activate=el=>mobile?el.tap():el.click();
+    const activator=field=>mobile?field.locator('xpath=following-sibling::*[1][@data-nic-dropdown-proxy]'):field;
     assert.equal(await page.evaluate(()=>window.NICOneTapSelect===window.NICDropdowns),true);
     await page.evaluate(()=>{
      window.events=[];
@@ -50,8 +51,16 @@ async function geometry(field,popup){
     });
     assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).zoom),mobile?'1':'0.75');
     const main=page.locator('#simple'),host=page.locator('nic-one-tap-options'),popup=host.getByRole('listbox');
-    await activate(main);
-    await geometry(main,popup);
+    const mainTrigger=activator(main);
+    if(mobile){
+     await mainTrigger.waitFor();
+     assert.equal(await main.getAttribute('aria-hidden'),'true');
+     assert.equal(await main.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+     const [a,b]=await Promise.all([main.boundingBox(),mainTrigger.boundingBox()]);
+     assert.ok(Math.abs(a.x-b.x)<=1&&Math.abs(a.y-b.y)<=1&&Math.abs(a.width-b.width)<=1);
+    }
+    await activate(mainTrigger);
+    await geometry(mainTrigger,popup);
     assert.equal(await popup.getByRole('option',{name:'Ausgeblendet'}).count(),0);
     assert.equal(await popup.getByRole('option',{name:'Gesperrtes Jahr'}).isDisabled(),true);
     const longChoice=popup.getByRole('option',{name:/2025:/});
@@ -69,20 +78,20 @@ async function geometry(field,popup){
     assert.equal(await host.count(),0);
     const second=page.locator('#second');
     await second.evaluate(el=>el.scrollIntoView({block:'end'}));
-    await second.press('ArrowDown');
-    await geometry(second,popup);
+    await activator(second).press('ArrowDown');
+    await geometry(activator(second),popup);
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     assert.equal(await second.inputValue(),'Prozent');
     const shadow=page.locator('#shadow');
-    await activate(shadow);
-    await geometry(shadow,popup);
+    await activate(activator(shadow));
+    await geometry(activator(shadow),popup);
     await page.keyboard.press('Escape');
     assert.equal(await host.count(),0);
     await page.locator('dialog').evaluate(el=>el.showModal());
     const modal=page.locator('#modal');
-    await activate(modal);
-    await geometry(modal,popup);
+    await activate(activator(modal));
+    await geometry(activator(modal),popup);
     await activate(popup.getByRole('option',{name:'Haus'}));
     assert.equal(await modal.inputValue(),'Haus');
     assert.equal(await host.count(),0);

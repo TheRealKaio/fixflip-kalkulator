@@ -1584,7 +1584,11 @@ try {
  const upload=roundtripPage.locator('#wegUploadInput');
  const file={name:'ImmoCheck_Objekt_und_Kundendaten.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:masterWorkbook};
  await upload.setInputFiles({...file,buffer:Buffer.from('invalid')});
- await roundtripPage.locator('#uploadSelection').getByText('Keine gültige XLSX-Datei.',{exact:true}).waitFor();
+ await roundtripPage.getByText('Keine gültige XLSX-Datei.',{exact:true}).waitFor();
+ assert.equal(await roundtripPage.getByText('Keine gültige XLSX-Datei.',{exact:true}).count(),1);
+ assert.equal(await roundtripPage.locator('.table-import-panel').getByText('Keine gültige XLSX-Datei.',{exact:true}).isVisible(),true);
+ assert.match(await roundtripPage.locator('#uploadSelection').innerText(),/Import nicht möglich · nichts übernommen/);
+ assert.match(await roundtripPage.locator('#uploadSelection').getAttribute('title'),/Keine gültige XLSX-Datei\./);
  assert.equal((await draft()).fields.wizardYear,'2030');
  await upload.setInputFiles(file);
  const apply=roundtripPage.getByRole('button',{name:/^Auswahl übernehmen/});

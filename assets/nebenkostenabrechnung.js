@@ -2081,7 +2081,7 @@ Mit freundlichen Grüßen
      if(activeWizardStep===0&&next===1){
       // A file that is still being processed or awaiting review may not be
       // mistaken for an empty form and discarded by the manual entry path.
-      if(ocrRunning||(!importPanel.hidden&&importStatus.dataset.tone!=='error')){
+      if(ocrRunning||importStatus.dataset.processing==='true'||(!importPanel.hidden&&importStatus.dataset.tone!=='error')){
        importStatus.focus();
        return;
       }
@@ -6219,7 +6219,7 @@ ${form.elements.fromName.value}`;
        const chip=document.createElement('button');chip.type='button';chip.className='contact-edit archive-filter-chip';
        chip.textContent=field.selectedOptions[0]?.textContent||'';
        chip.title=chip.textContent;
-       chip.addEventListener('click',()=>{setArchiveFiltersOpen(true);field.focus();});archiveFilterSummary.append(chip);
+       chip.addEventListener('click',()=>{setArchiveFiltersOpen(true);if(window.NICDropdowns?.focus)requestAnimationFrame(()=>window.NICDropdowns.focus(field));else field.focus();});archiveFilterSummary.append(chip);
       }
       results.replaceChildren();const year=yearInput.value;
       const records=settlementArchive.filter(r=>(!year||String(r.year)===year)&&
@@ -11980,7 +11980,7 @@ ${form.elements.fromName.value}`;
     async function readBillingTable(file){
      if(!file||ocrRunning||!permitSettlement('import'))return;
      clearImportTransient();importStatus.dataset.file=file.name;const generation=tableImportGeneration;
-     setEntryMode('upload');importPanel.hidden=false;importPanel.textContent='Datei wird eingelesen …';
+     setEntryMode('upload');
      reportBillingExcelStatus(file.name,'Datei wird eingelesen …','pending');
      importStatus.dataset.processing='true';
      try{
@@ -11990,6 +11990,7 @@ ${form.elements.fromName.value}`;
       const sheets=packet?.sheets||(/\.xlsx$/i.test(file.name)?await readXlsx(file):null);
       const rows=sheets?sheets.values().next().value:/\.csv$/i.test(file.name)?parseCsv(await file.text()):null;
       if(generation!==tableImportGeneration)return;
+      importPanel.hidden=false;
       if(packet&&!sheets.has(packet.kind==='master'?'ImmoCheck-Stammdaten':'ImmoCheck-Abrechnungen'))throw Error('ZIP-Paket und Excel-Datei passen nicht zusammen.');
       if(sheets?.has('ImmoCheck-Stammdaten')&&packet?.kind!=='archive'){
        reportBillingExcelStatus(file.name+' eingelesen','Stammdaten erkannt. Bitte prüfe die Importvorschau.');
@@ -12038,10 +12039,13 @@ ${form.elements.fromName.value}`;
       reportBillingExcelStatus(file.name+' eingelesen',data.length+' Tabellenzeile(n) erkannt. Zuordnung im Import prüfen.');
       drawImport();
      }catch(error){if(generation!==tableImportGeneration)return;importState=null;
-      reportBillingExcelStatus('Import nicht möglich. Es wurde nichts übernommen.',error.message||'Datei konnte nicht eingelesen werden.','error');
+      const detail=error.message||'Datei konnte nicht eingelesen werden.';
+      reportBillingExcelStatus(file.name,'Import nicht möglich · nichts übernommen','error');
+      importStatus.title=file.name+' — '+detail;
+      importPanel.hidden=false;
       const header=makeImportEl('div',undefined,'import-review-heading');
       header.append(makeImportEl('h3','Datei prüfen'),settlementCloseButton(clearImportTransient));
-      importPanel.replaceChildren(header,makeImportEl('p',error.message||'Datei konnte nicht eingelesen werden.'));}
+      importPanel.replaceChildren(header,makeImportEl('p',detail));}
      finally{if(generation===tableImportGeneration)delete importStatus.dataset.processing;}
     }
     notes.className = 'settlement-draft-status';
@@ -13488,7 +13492,6 @@ ${form.elements.fromName.value}`;
     workspace.lang='de';
     workspace.setAttribute('aria-label', 'Nebenkostenabrechnung');
     const root = workspace.attachShadow({mode: 'open'});
-    window.NICOneTapSelect?.bind(root);
     const style = document.createElement('style');
     // The workspace uses a shadow root, so the shared page button states need a local rule.
     style.textContent = styles + settlementReportCss + `
@@ -13572,6 +13575,7 @@ ${form.elements.fromName.value}`;
     demoIndicatorSlot.name='nic-demo-indicator';
     root.querySelector('.shell').append(demoIndicatorSlot);
     root.prepend(style);
+    window.NICOneTapSelect?.bind(root);
     const checkboxStyles = document.querySelector('link[data-nic-checkboxes]');
     if (checkboxStyles) root.append(checkboxStyles.cloneNode());
     const exit = document.createElement('button');

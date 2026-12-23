@@ -350,23 +350,28 @@
       });
       if (!selected(owner)) return;
       const button = makeButton('Demo-Modus',openDialog,'nic-demo-indicator');
-      const home = assetBase.pathname;
+      const settlementPath = new URL('nebenkostenabrechnung/',assetBase).pathname.toLowerCase();
       // Match the settlement workspace's phone-only navigation decision. Tablets,
       // including a narrow portrait tablet, retain the in-card arrangement.
       const phone = /iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent) || navigator.userAgentData?.mobile === true;
       const syncIndicator = () => {
-        const path = location.pathname;
-        const onHome = path === home || path === home+'index.html';
-        const onSettlement = /\/nebenkostenabrechnung(?:\/index\.html|\/)?$/.test(path);
+        const path = location.pathname.toLowerCase();
+        const route = document.documentElement.dataset.nicPage;
+        const hash = location.hash.slice(1);
+        const legal = /^(impressum|agbs|datenschutz|haftungsausschluss|widerruf|avv|cookie-hinweis)$/.test(hash);
+        // The shared router may leave the settlement path in place for legal
+        // and account/admin overlays. Neither belongs to the settlement tool.
+        const visible = (path===settlementPath||path===settlementPath+'index.html'||path===settlementPath.slice(0,-1)) &&
+          (!route||route==='settlement') && !legal && !/^(?:admin(?:-|$)|account$)/.test(hash) &&
+          !document.body.matches('.nic-legal-open,.nic-admin-open');
         let parent=document.body, slot='';
-        if(!phone && onSettlement){
+        if(!phone && visible){
           const card=document.getElementById('nicContentView');
           const workspace=card?.querySelector('[data-settlement]:not([hidden])');
           if(workspace?.shadowRoot?.querySelector('slot[name="nic-demo-indicator"]')){
             parent=workspace;slot='nic-demo-indicator';
           }else if(card&&!card.hidden)parent=card;
         }
-        const visible=onHome||onSettlement;
         const inline=visible&&!phone&&parent!==document.body;
         if(button.hidden===visible)button.hidden=!visible;
         button.classList.toggle('nic-demo-inline',inline);
@@ -383,8 +388,14 @@
       // the shadow workspace. Rehome the same button without duplicating it.
       const observer=new MutationObserver(syncIndicator);
       observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
+      // Only observe the route-bearing attributes, not class changes in every
+      // editor; overlays can change the active view without altering the path.
+      const routeObserver=new MutationObserver(syncIndicator);
+      routeObserver.observe(document.body,{attributes:true,attributeFilter:['class']});
+      routeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-nic-page']});
       window.addEventListener('nic-route-changed',syncIndicator);
       window.addEventListener('popstate',syncIndicator);
+      window.addEventListener('hashchange',syncIndicator);
       window.addEventListener('storage',event=>{
         if(event.key === activeStore?.key && event.newValue !== event.oldValue){
           document.documentElement.inert = true;
