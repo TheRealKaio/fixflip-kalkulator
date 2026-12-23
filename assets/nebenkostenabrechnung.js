@@ -5108,7 +5108,7 @@ Mit freundlichen Grüßen
         const records=Array.isArray(response.records)?response.records:
          (await contactDocumentTransaction('readonly',db=>db.getAll())).filter(r=>r.contactId===String(index));
         if(generation!==contactDocumentGeneration||store!==privateSettlementStore||!contactDocumentScope(index))return;
-        if(!records.length)contactDocumentList.textContent='Keine Dokumente hinterlegt.';
+        if(!records.length)contactDocumentList.textContent='Hier kannst du beispielsweise Mietverträge oder Schriftverkehr hinterlegen.';
         for(const record of records){
           const row=document.createElement('div');row.className='contact-row';
           const link=action(record.name+' · '+new Date(record.createdAt).toLocaleDateString('de-DE'),async()=>{
@@ -5859,7 +5859,7 @@ ${form.elements.fromName.value}`;
      return [...records].sort((a,b)=>String(b.year).localeCompare(String(a.year))||String(a.objectName).localeCompare(String(b.objectName),'de')||String(a.unit).localeCompare(String(b.unit),'de',{numeric:true})||Number(!!a.leaseId)-Number(!!b.leaseId)||String(a.periodStart).localeCompare(String(b.periodStart))||String(a.tenantName).localeCompare(String(b.tenantName),'de'));
     }
     function renderArchiveLinks(container,records,redraw){
-     if(!records.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='Noch keine gespeicherten Mieterabrechnungen.';container.append(empty);return;}
+     if(!records.length){const empty=document.createElement('p');empty.className='muted';empty.textContent='Hier findest du deine gespeicherten Betriebs- und Heizkostenabrechnungen. Bisher sind keine vorhanden.';container.append(empty);return;}
      for(const record of orderedArchive(records)){
       const link=action([record.year,record.objectName,record.unit,record.tenantName].filter(Boolean).join(' · ')+' · ',()=>showArchivedSettlement(record));
       const status=document.createElement('span');status.className=record.sentAt?'archive-status archive-sent':'archive-status';status.textContent=settlementStatus(record);link.append(status);
