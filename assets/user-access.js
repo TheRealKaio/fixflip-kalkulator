@@ -46,6 +46,7 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details='',
  controls.style.cssText='grid-area:controls;display:flex;align-items:center;justify-content:space-between;gap:6px';
  for(const button of [previous,next]){
   button.style.cssText='all:unset;display:inline-flex;align-items:center;min-height:44px;padding-inline:8px;color:inherit;font:inherit;font-weight:650;text-underline-offset:3px;outline:none';
+  for(const [property,value] of Object.entries({'background':'transparent','border':'0','box-shadow':'none','filter':'none','transform':'none'}))button.style.setProperty(property,value,'important');
   button.addEventListener('focus',()=>{
    if(button.matches(':focus-visible'))button.style.textDecorationThickness='3px';
   });
