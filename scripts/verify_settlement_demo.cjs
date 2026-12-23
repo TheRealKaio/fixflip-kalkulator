@@ -94,10 +94,10 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
    await page.setViewportSize(viewport);
    const geometry=await indicator.evaluate(el=>{
     const host=el.parentElement,root=host.shadowRoot,box=el.getBoundingClientRect();
-    const shell=root.querySelector('.shell').getBoundingClientRect(),panel=root.querySelector('.shell > .page.active').getBoundingClientRect(),tabs=root.querySelector('.shell > .tabs').getBoundingClientRect();
+    const shell=root.querySelector('.shell').getBoundingClientRect(),panel=root.querySelector('.shell > .page.active').getBoundingClientRect(),tabs=[...root.querySelectorAll('.shell > .tabs,.shell > .settlement-page-menu')].find(el=>el.getClientRects().length).getBoundingClientRect();
     const card=host.parentElement.getBoundingClientRect(),css=getComputedStyle(el);
     return {inline:el.classList.contains('nic-demo-inline'),slot:el.assignedSlot?.name,position:css.position,line:css.borderBottomWidth,text:css.textAlign,
-     x:box.x,right:box.right,y:box.y,bottom:box.bottom,shellLeft:shell.left,shellRight:shell.right,tabsBottom:tabs.bottom,panelTop:panel.top,slotAfterTabs:el.assignedSlot?.previousElementSibling?.classList.contains('tabs'),cardLeft:card.left,cardRight:card.right};
+     x:box.x,right:box.right,y:box.y,bottom:box.bottom,shellLeft:shell.left,shellRight:shell.right,tabsBottom:tabs.bottom,panelTop:panel.top,slotAfterTabs:el.assignedSlot?.previousElementSibling?.classList.contains('settlement-page-menu'),cardLeft:card.left,cardRight:card.right};
    });
    assert.equal(geometry.inline,true);assert.equal(geometry.slot,'nic-demo-indicator');assert.equal(geometry.position,'static');assert.equal(geometry.line,'2px');assert.equal(geometry.text,'center');
    assert.ok(Math.abs(geometry.x-geometry.shellLeft)<1&&Math.abs(geometry.right-geometry.shellRight)<1,JSON.stringify(geometry));

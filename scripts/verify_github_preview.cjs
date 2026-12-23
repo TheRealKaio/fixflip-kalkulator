@@ -475,11 +475,12 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
      const innerRight=cardBox.right-(parseFloat(cardStyle.borderRightWidth)+parseFloat(cardStyle.paddingRight))*scale;
      const shell=mounted?workspace.shadowRoot.querySelector('.shell').getBoundingClientRect():null;
      const panel=mounted?workspace.shadowRoot.querySelector('.shell > .page.active').getBoundingClientRect():null;
-     const tabs=mounted?workspace.shadowRoot.querySelector('.shell > .tabs').getBoundingClientRect():null;
+     const nav=mounted?[...workspace.shadowRoot.querySelectorAll('.shell > .tabs,.shell > .settlement-page-menu')].find(el=>el.getClientRects().length):null;
+     const tabs=nav?.getBoundingClientRect()??null;
      return {inline:button.classList.contains('nic-demo-inline'),slot:button.assignedSlot?.name||'',position:css.position,line:parseFloat(css.borderBottomWidth),lineStyle:css.borderBottomStyle,scale,center:css.textAlign,
       parent:mounted?button.parentElement===workspace:button.parentElement===card,
       left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom,cardLeft:cardBox.left,cardRight:cardBox.right,cardBottom:cardBox.bottom,
-      expectedLeft:shell?.left??innerLeft,expectedRight:shell?.right??innerRight,panelTop:panel?.top??null,tabsBottom:tabs?.bottom??null,slotAfterTabs:button.assignedSlot?.previousElementSibling?.classList.contains('tabs')};
+      expectedLeft:shell?.left??innerLeft,expectedRight:shell?.right??innerRight,panelTop:panel?.top??null,tabsBottom:tabs?.bottom??null,slotAfterTabs:button.assignedSlot?.previousElementSibling?.classList.contains('settlement-page-menu')};
     },mounted);
     assert.equal(geometry.inline,true);assert.equal(geometry.parent,true);assert.equal(geometry.position,'static');
     assert.equal(geometry.slot,mounted?'nic-demo-indicator':'');assert.equal(geometry.lineStyle,'solid');

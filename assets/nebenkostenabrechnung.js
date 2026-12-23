@@ -16802,7 +16802,8 @@ ${form.elements.fromName.value}`;
       ({startManual, createSettlementPdf, openDirectPage} = initialize(root));
       // Insert after initialization (which adds the phone navigation) so the
       // desktop/tablet demo indicator is immediately below the main tabs.
-      root.querySelector('.tabs').after(demoIndicatorSlot);
+      // Position after both navigation variants: the compact menu may replace tabs.
+      root.querySelector('.settlement-page-menu').after(demoIndicatorSlot);
       if (!phone) {
         const nav=root.querySelector('.shell > .tabs');
         let hovered=null;
