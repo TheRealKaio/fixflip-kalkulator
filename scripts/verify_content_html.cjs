@@ -25,6 +25,9 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.waitForFunction(()=>location.hash.startsWith('#admin'),null,{timeout:10000});
    await page.locator('#nicAdminContent[data-ready="true"]').waitFor({timeout:20000}).catch(async error=>{throw new Error('Admin setup: '+JSON.stringify({url:page.url(),errors,body:await page.locator('body').getAttribute('class')})+' '+error.message);});
    if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Ablehnen',exact:true}).click();
+   // The native Admin panel may be mounted before its settings form finishes
+   // loading. Wait for the shared layout and enabled save control before editing.
+   await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady && [...document.querySelectorAll('[id$="saveSettings"]')].some(button=>!button.disabled));
    await page.evaluate(()=>window.NICAdminUI.select('content'));
    assert.equal(await page.locator('#nicAdminContent [role=tab]').count(),8);
    assert.equal(await page.locator('#nicAdminContent .admin-page[open]').count(),0);
@@ -99,7 +102,9 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.locator('[id$="content-why-headerDescription"]').fill('Meine Kurzbeschreibung aus dem Adminbereich');
    await page.locator('[id$="saveSettings"]').click();
    await page.waitForFunction(source=>window.NICSettings.current.content.why.description===source,editedSource);
+   await page.locator('[id$="saveState"]').getByText('Lokal gespeichert',{exact:true}).waitFor();
    await page.goto('http://localhost/fixflip-kalkulator/warum-immocheck/',{waitUntil:'networkidle'});
+   await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady&&window.NICCalculators?.active==='why');
    const content=page.locator('#nicContentView');
    await verifyColumns(content);
    const recovered=await page.evaluate(source=>{
