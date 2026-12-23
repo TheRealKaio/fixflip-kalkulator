@@ -33,7 +33,25 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await page.locator('#nicAdminContent .admin-page[open]').count(),0);
    const settlementPage=page.locator('[data-admin-page="settlement"]');
    await settlementPage.locator(':scope > summary').click();
-   await settlementPage.locator('#settlementTileCodeType').selectOption('weg');
+   const tileType=settlementPage.locator('#settlementTileCodeType'),tileHref=settlementPage.locator('#settlementTileHref'),tileCode=settlementPage.locator('#settlementTileCode');
+   for(const [type,mode] of [['kontakte','manuell'],['immobilien','manuell'],['abrechnung','upload'],['pruefen','manuell'],['statistik','manuell']]){
+    await tileType.selectOption(type);
+    const destination='/nebenkostenabrechnung/?modus='+mode+'&bereich='+type;
+    assert.equal(await tileHref.inputValue(),destination);
+    assert.equal(await settlementPage.locator('.nic-tile-code-preview a').getAttribute('href'),destination);
+    assert((await tileCode.inputValue()).includes('href="'+destination.replace('&','&amp;')+'"'),'HTML contains a real escaped href');
+   }
+   await tileHref.fill('/preise/?test=a&weiter=b');
+   assert.equal(await settlementPage.locator('.nic-tile-code-preview a').getAttribute('href'),'/preise/?test=a&weiter=b');
+   assert((await tileCode.inputValue()).includes('href="/preise/?test=a&amp;weiter=b"'));
+   await tileHref.fill('javascript:alert(1)');
+   assert(await settlementPage.getByRole('button',{name:'Kachel-Code kopieren'}).isDisabled());
+   assert.equal(await tileCode.inputValue(),'');
+   await tileType.selectOption('both');
+   assert.equal(await tileHref.inputValue(),'/nebenkostenabrechnung/?modus=upload');
+   assert.equal(await settlementPage.locator('#settlementTileHref2').inputValue(),'/nebenkostenabrechnung/?modus=manuell');
+   await tileType.selectOption('weg');
+   assert.equal(await tileHref.inputValue(),'/nebenkostenabrechnung/?modus=upload');
    const tileHtml=await settlementPage.locator('#settlementTileCode').inputValue();
    // Model old copied HTML whose style block predates the shared fix.
    const savedTileHtml=tileHtml

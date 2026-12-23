@@ -675,8 +675,9 @@ function nic_clean_settings(mixed $raw): array {
     }
     $s['access']['mailLimits']=nic_mail_limits($raw);
     $s['access']['settlement'] = [];
-    foreach (['module','contacts','objects','units','billing','import','manual','reports','download','share'] as $key) {
-        $value = $raw['access']['settlement'][$key] ?? 'all';
+    $legacySettlementRules=['objectHeating'=>'heating','unitHeating'=>'heating','objectMeters'=>'meters','unitMeters'=>'meters'];
+    foreach (['module','contacts','objects','units','billing','import','manual','reports','download','share','heating','meters','objectHeating','unitHeating','objectMeters','unitMeters'] as $key) {
+        $value = $raw['access']['settlement'][$key] ?? (isset($legacySettlementRules[$key])?($raw['access']['settlement'][$legacySettlementRules[$key]]??'users'):(in_array($key,['heating','meters'],true)?'users':'all'));
         if (!in_array($value,['all','users','hidden'],true)) nic_fail('Ungültiger Zugang zur Nebenkostenabrechnung.');
         $s['access']['settlement'][$key] = $value;
     }
@@ -1088,8 +1089,13 @@ function nic_validate_settlement_meter_update(PDO $db,array $next,array $previou
         ksort($data);
         return $data;
     };
-    if($extract($next)!==$extract($previous)){
-        foreach(['objects','meters','heating'] as $feature)nic_require_settlement_access($db,$feature);
+    // The automatic heating allocation editor was retired. Preserve existing
+    // historical values unchanged or remove them; neither create nor modify
+    // them through the current API. The old hidden switches must not block
+    // cleanup or the independent heatingMaster/meter fields above and below.
+    $beforeLegacy=$extract($previous);
+    foreach($extract($next) as $id=>$legacy){
+        if(!array_key_exists($id,$beforeLegacy)||$beforeLegacy[$id]!==$legacy)nic_fail('Die alte automatische Heizkostenverteilung ist nicht mehr verfügbar.',403);
     }
     foreach(['objects','units'] as $scope) {
         $records=nic_settlement_meter_records($next,$scope);
@@ -2801,7 +2807,15 @@ function nic_run(): void {
     if(in_array($route,['settlement-mail-oauth','settlement-mail-oauth-return'],true)){
         $callback=$route==='settlement-mail-oauth-return';
         if($method!==($callback?'GET':'POST'))nic_fail('Methode nicht erlaubt.',405);
-        $u=nic_session($db,$c);nic_require_personal_settlement_actor($u);
+        $u=nic_session($db,$c);
+        // Narrow exception: the explicitly authenticated administrator can
+        // configure only their own mail connection. POST requests require
+        // the matching owner precondition; callback state is already signed
+        // to the session and owner and consumed once below.
+        if($u['role']==='admin'){
+            $admin=nic_admin($db,$c);
+            if(!hash_equals($admin['id'],$u['id'])||(!$callback&&(!is_string($input['adminSettingsOwner']??null)||!hash_equals($admin['id'],$input['adminSettingsOwner']))))nic_fail('Administratorkonto gewechselt.',409);
+        }else nic_require_personal_settlement_actor($u);
         nic_require_settlement_access($db,'share');
         $settings=json_decode(nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn(),true,16,JSON_THROW_ON_ERROR);
         if(!nic_mail_access($settings,'account',true))nic_fail('Eigenes E-Mail-Konto verbinden ist deaktiviert.',403);
@@ -2860,7 +2874,11 @@ function nic_run(): void {
         exit;
     }
     if ($route==='settlement-mail-address' && $method==='POST') {
-        $u=nic_session($db,$c);nic_require_personal_settlement_actor($u);
+        $u=nic_session($db,$c);
+        if($u['role']==='admin'&&in_array($input['action']??null,['request','verify'],true)){
+            $admin=nic_admin($db,$c);
+            if(!hash_equals($admin['id'],$u['id'])||!is_string($input['adminSettingsOwner']??null)||!hash_equals($admin['id'],$input['adminSettingsOwner']))nic_fail('Administratorkonto gewechselt.',409);
+        }else nic_require_personal_settlement_actor($u);
         nic_require_settlement_access($db,'share');
         $settings=nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn();
         if(!nic_mail_access(json_decode($settings,true,16,JSON_THROW_ON_ERROR),'central',true))nic_fail('Der zentrale E-Mail-Versand ist deaktiviert.',403);

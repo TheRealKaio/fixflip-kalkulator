@@ -1047,13 +1047,24 @@ Mit freundlichen Grüßen
     if(!authenticated&&keys.some(key=>rules[key]==='users'))return 'users';
     return 'all';
   }
+  // Admin-only exception to the demo lock, scoped to the current local
+  // demo workspace. Never enable the account's private settlement store or
+  // direct statement output. Central access rules still take precedence.
+  function adminDemoSettings(){
+    const user=window.NICAccess?.user;
+    return !!demoStore&&!privateSettlementStore&&user?.role==='admin'&&!!user.id&&storageOwner===user.id;
+  }
+  function settlementSettingsAccess(action){
+    if(!adminDemoSettings())return settlementAccess(action);
+    return settlementAccessDecision(window.NICSettings?.current,action,true,false);
+  }
   function settlementAccess(action) {
     const demo=demoActive()||window.NICDemo?.active===true;
     return settlementAccessDecision(window.NICSettings?.current,action,Boolean(window.NICAccess?.user)||demo,demo);
   }
-    function settlementMailMethodHidden(method){
+    function settlementMailMethodHidden(method,settings=false){
      const rules=window.NICSettings?.current?.access?.mail;
-     return settlementAccess('share')==='hidden'||rules?.module==='hidden'||rules?.[method]==='hidden';
+     return (settings===true?settlementSettingsAccess('share'):settlementAccess('share'))==='hidden'||rules?.module==='hidden'||rules?.[method]==='hidden';
     }
   function showDemoAccessDialog(){
     // Reuse the demo's existing registration/account-exit dialog for every
@@ -1082,6 +1093,8 @@ Mit freundlichen Grüßen
    return providerCount?'Wähle den Anbieter für dein bestätigtes E-Mail-Konto.':'E-Mail-Anbieter noch nicht eingerichtet.';
   }
   const settlementPageRule={kontakte:'contacts',objekte:'objects',einheiten:'units',abrechnung:'billing',abrechnungen:'reports',statistik:'statistics'};
+  const settlementDirectPages={kontakte:'kontakte',immobilien:'objekte',objekte:'objekte',einheiten:'einheiten',abrechnung:'abrechnung',pruefen:'abrechnungen',statistik:'statistik'};
+  const directSettlementPage=()=>{const key=new URLSearchParams(location.search).get('bereich');return Object.hasOwn(settlementDirectPages,key)?settlementDirectPages[key]:null;};
   function wizardHeadingInset(){
     const brandBar=document.getElementById('nicBrandBar');
     const fixed=brandBar&&['sticky','fixed'].includes(getComputedStyle(brandBar).position);
@@ -9484,14 +9497,14 @@ ${form.elements.fromName.value}`;
      const checkbox=exportPage.querySelector('[data-export-pdfs="'+key+'"]');
      checkbox.addEventListener('change',()=>{button.textContent=checkbox.checked?'ZIP herunterladen':'Excel herunterladen';});
      button.addEventListener('click',async()=>{
-      if(!permitSettlement('download'))return;
+      if(settlementSettingsAccess('download')!=='all')return;
       button.disabled=checkbox.disabled=true;
       exportStatus.textContent='';
       try{
        const workbook=download();
        if(!workbook){exportStatus.textContent=empty;return;}
        if(checkbox.checked)await downloadPdfExport(key,workbook);
-       else downloadExportFile(workbook.filename,workbook.blob);
+       else downloadExportFile(workbook.filename,workbook.blob,true);
       }catch(error){exportStatus.textContent=error.message||'Die Exportdatei konnte nicht erstellt werden.';}
       finally{button.disabled=checkbox.disabled=false;}
      });
@@ -9706,8 +9719,8 @@ ${form.elements.fromName.value}`;
       const {filename,blob}=buildWorkbook(...args);
       downloadExportFile(filename,blob);
     }
-    function downloadExportFile(filename,blob){
-      if(!permitSettlement('download'))return;
+    function downloadExportFile(filename,blob,settings=false){
+      if(settings?settlementSettingsAccess('download')!=='all':!permitSettlement('download'))return;
       const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
     }
     function buildWorkbook(filename,headers,groups,data,instructions,extra){
@@ -9739,10 +9752,12 @@ ${form.elements.fromName.value}`;
      return ids;
     }
     async function downloadPdfExport(kind,workbook){
-     const store=privateSettlementStore;
+     const adminStore=adminDemoSettings()?demoStore:null;
+     const store=privateSettlementStore,owner=window.NICAccess?.user?.id;
      const snapshot=kind==='master'?settlementStorage.getItem(storageKey):null;
      const checkOwner=()=>{
-      if(store!==privateSettlementStore||store&&window.NICAccess?.user?.id!==store.owner)throw Error('Benutzerkonto gewechselt.');
+      if(settlementSettingsAccess('download')!=='all'||owner!==window.NICAccess?.user?.id||store!==privateSettlementStore||store&&owner!==store.owner||adminStore&&(!adminDemoSettings()||adminStore!==demoStore))throw Error('Benutzerkonto oder Exportberechtigung geändert.');
+      adminStore?.assertCurrent();
       if(kind==='master'&&snapshot!==settlementStorage.getItem(storageKey))throw Error('Stammdaten wurden geändert. Bitte Export erneut starten.');
      };
      const entries=Object.create(null),documents=[];
@@ -9759,8 +9774,8 @@ ${form.elements.fromName.value}`;
       documents.push({...metadata,path});
      }
      if(kind==='master'){
-      if(!store)throw Error('Bitte für den Export der Kontakt- und Objekt-PDFs anmelden.');
-      await store.flush();
+      if(!store&&!adminStore)throw Error('Bitte für den Export der Kontakt- und Objekt-PDFs anmelden.');
+      if(store)await store.flush();
       checkOwner();
       for(const [transaction,foreignKey,exists] of [
        [contactDocumentTransaction,'contactId',id=>Object.hasOwn(contacts,id)&&Boolean(contacts[id])],
@@ -9776,7 +9791,7 @@ ${form.elements.fromName.value}`;
       for(const id of archivePdfIds(workbook.records)){
        checkOwner();
        const demoRecord=demoActive()&&id.startsWith('demo-file-')
-        ?workbook.records.flatMap(record=>[record,...(record.history||[])]).find(record=>record.pdfId===id&&record.id?.startsWith('demo-archive-')):null;
+        ?workbook.records.flatMap(record=>[record,...(record.history||[])]).find(record=>record.pdfId===id&&(record.id?.startsWith('demo-archive-')||id.startsWith('demo-file-published-')&&record.report)):null;
        if(demoRecord){await add({id},await archivedPdf(demoRecord));continue;}
        const stored=await settlementPdfTransaction('readonly',target=>target.get(id));
        if(stored)await add({id},stored.pdf);
@@ -9787,7 +9802,7 @@ ${form.elements.fromName.value}`;
      entries['ImmoCheck-Export.json']=JSON.stringify({format:'immocheck-pdf-export-v1',kind,workbook:workbook.filename,documents});
      const zip=xZip(entries,'application/zip');
      if(zip.size>pdfExportLimit||documents.length>2998)throw Error('Das ZIP-Paket überschreitet die Importgrenze von 75 MB oder enthält zu viele PDFs.');
-     downloadExportFile(workbook.filename.replace(/\.xlsx$/,'.zip'),zip);
+     downloadExportFile(workbook.filename.replace(/\.xlsx$/,'.zip'),zip,true);
      if(missing)exportStatus.textContent='ZIP erstellt. '+missing+' referenzierte Original-PDFs waren im Archiv nicht verfügbar.';
      else if(!documents.length)exportStatus.textContent='ZIP erstellt. Für diesen Export sind keine gespeicherten PDFs verfügbar.';
     }
@@ -13546,7 +13561,14 @@ ${form.elements.fromName.value}`;
     const close = byId('closePreview');
     const open = byId('showPreview');
     close.addEventListener('click', () => {if(open.getClientRects().length)open.focus();});
-    return {startManual, createSettlementPdf};
+    const openDirectPage=id=>{
+      const button=pageButtons.find(tab=>tab.dataset.page===id);
+      if(!button)return false;
+      // Reuse the normal click path including permission, property fallback, and render logic.
+      button.click();
+      return root.getElementById(id)?.classList.contains('active')||(id==='objekte'&&root.getElementById('einheiten')?.classList.contains('active'));
+    };
+    return {startManual, createSettlementPdf, openDirectPage};
   }
 
   const entryActions = [
@@ -13562,12 +13584,21 @@ ${form.elements.fromName.value}`;
         [...host.querySelectorAll('a.nic-copy-tile')].find(link =>
           link.querySelector('.nic-copy-tile__title')?.textContent.trim() === title
         );
+      // Honor explicitly customized hrefs; only the legacy landing link or
+      // the matching default entry is enhanced with the native upload action.
+      if(existing?.matches('a')&&!existing.dataset.nicSettlementAction){
+        const configured=new URL(existing.href,location.href),current=new URL(location.href);
+        const samePage=configured.origin===current.origin&&configured.pathname.replace(/\/(?:index\.html)?$/,'')===current.pathname.replace(/\/(?:index\.html)?$/,'');
+        const configuredMode=configured.searchParams.get('modus');
+        if(!samePage||configured.searchParams.has('bereich')||configured.hash||(configuredMode&&configuredMode!==mode))continue;
+      }
       const control = existing || document.createElement('a');
       control.dataset.nicSettlementAction = action;
       control.hidden=settlementAccess(action==='upload'?'import':'manual')==='hidden';
       if (control.matches('a')) {
         const destination = new URL(location.href);
         destination.searchParams.set('modus', mode);
+        destination.searchParams.delete('bereich');
         destination.hash = '';
         control.href = destination.href;
         if(mode==='upload'&&!control.dataset.directUpload){
@@ -13635,6 +13666,7 @@ ${form.elements.fromName.value}`;
     const host = document.getElementById('nicContentView');
     if (!host) return;
     const mode = new URLSearchParams(location.search).get('modus');
+    const directPage=directSettlementPage();
     const decision=settlementAccess('module');
     let gate=host.querySelector('[data-settlement-access-gate]');
     if(decision!=='all'){
@@ -13665,7 +13697,8 @@ ${form.elements.fromName.value}`;
     if(host.querySelector('[data-settlement-storage-gate]'))host.replaceChildren();
     if (savedWorkspace) {
       placeWorkspace(host, savedWorkspace);
-      if(mode==='manuell' && settlementAccess('manual')==='all') savedWorkspace.shadowRoot.getElementById('startManual')?.dispatchEvent(new CustomEvent('nic-resume-manual'));
+      if(directPage&&directPage!=='abrechnung')savedWorkspace.shadowRoot.querySelector('[data-page="'+directPage+'"]')?.click();
+      else if(mode==='manuell' && settlementAccess('manual')==='all') savedWorkspace.shadowRoot.getElementById('startManual')?.dispatchEvent(new CustomEvent('nic-resume-manual'));
       return;
     }
     const workspace = document.createElement('section');
@@ -13759,7 +13792,6 @@ ${form.elements.fromName.value}`;
     root.innerHTML = markup;
     const demoIndicatorSlot=document.createElement('slot');
     demoIndicatorSlot.name='nic-demo-indicator';
-    root.querySelector('.shell').append(demoIndicatorSlot);
     root.prepend(style);
     window.NICOneTapSelect?.bind(root);
     const checkboxStyles = document.querySelector('link[data-nic-checkboxes]');
@@ -13771,6 +13803,7 @@ ${form.elements.fromName.value}`;
     exit.addEventListener('click', () => {
       const landing = new URL(location.href);
       landing.searchParams.delete('modus');
+      landing.searchParams.delete('bereich');
       landing.hash = '';
       location.assign(landing.href);
     });
@@ -14622,15 +14655,21 @@ ${form.elements.fromName.value}`;
         </div>
        </details></div><div class="field full" data-account><strong>Eigenes E-Mail-Konto</strong><p data-status role="status"></p><p class="mini" data-google-unavailable hidden>Google / Gmail ist für dieses Konto derzeit nicht freigegeben.</p><div class="mail-provider-actions"><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect>E-Mail-Konto verbinden</button></div><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>`;
     let mailGeneration=0,renderedMailContext=null,mailConnecting=null;
-    const mailContext=()=>JSON.stringify([window.NICAccess?.user?.id,window.NICAccess?.user?.email,window.NICAccess?.user?.mailReplyTo,mailSettingsAllowed('account'),settlementMailMethodHidden('central'),window.NICSettings?.current?.access?.mailLimits?.allowCopies]);
-    function mailSettingsVisible(){return !demoActive()&&(!settlementMailMethodHidden('central')||!settlementMailMethodHidden('account'));}
-    function mailSettingsAllowed(method){const rules=window.NICSettings?.current?.access?.mail||{};return !settlementMailMethodHidden(method)&&!!window.NICAccess?.user?.id&&rules.module!=='hidden'&&rules[method]!=='hidden'&&settlementAccess('share')==='all';}
+    const mailContext=()=>JSON.stringify([window.NICAccess?.user?.id,window.NICAccess?.user?.email,window.NICAccess?.user?.mailReplyTo,adminDemoSettings(),mailSettingsAllowed('account'),settlementMailMethodHidden('central',true),window.NICSettings?.current?.access?.mailLimits?.allowCopies]);
+    function mailSettingsVisible(){return (!demoActive()||adminDemoSettings())&&(!settlementMailMethodHidden('central',true)||!settlementMailMethodHidden('account',true));}
+    function mailSettingsAllowed(method){return !settlementMailMethodHidden(method,true)&&!!window.NICAccess?.user?.id&&settlementSettingsAccess('share')==='all';}
+    const mailPreferenceStore=()=>adminDemoSettings()?demoStore:privateSettlementStore;
+    async function saveMailPreference(store,owner,key,value){
+     if(store!==mailPreferenceStore()||owner!==window.NICAccess?.user?.id)throw Error('Benutzerkonto gewechselt.');
+     if(adminDemoSettings())store.setItems({[key]:value});
+     else{store.setItem(key,value);await confirmSettlementStorage(store,owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);}
+    }
     function refreshMailMenu(){
-     const demo=demoActive()||window.NICDemo?.active===true;
      for(const [id,available,page] of [
-      ['datenexport',settlementAccess('download')!=='hidden',exportPage],
+      ['datenexport',settlementSettingsAccess('download')!=='hidden',exportPage],
       ['mailkonfiguration',mailSettingsVisible(),mailPage]
      ]){
+      const demo=(demoActive()||window.NICDemo?.active===true)&&!adminDemoSettings();
       const option=settingsNavigation.element.querySelector('[data-section-option="'+id+'"]');
       if(option){
        option.parentElement.hidden=!demo&&!available;
@@ -14652,24 +14691,24 @@ ${form.elements.fromName.value}`;
      const account=mailPage.querySelector('[data-account]'),central=mailPage.querySelector('[data-central]'),message=mailPage.querySelector('[data-message]'),status=mailPage.querySelector('[data-status]'),provider=mailPage.querySelector('[data-provider]'),connect=mailPage.querySelector('[data-connect]'),disconnect=mailPage.querySelector('[data-disconnect]');
      const googleUnavailable=account.querySelector('[data-google-unavailable]');
      googleUnavailable.hidden=true;
-     central.hidden=settlementMailMethodHidden('central');account.hidden=settlementMailMethodHidden('account');connect.disabled=true;connect.hidden=true;disconnect.hidden=true;provider.replaceChildren();provider.disabled=false;provider.closest('label').hidden=true;status.textContent='';message.textContent='';connect.onclick=null;disconnect.onclick=null;
+     central.hidden=settlementMailMethodHidden('central',true);account.hidden=settlementMailMethodHidden('account',true);connect.disabled=true;connect.hidden=true;disconnect.hidden=true;provider.replaceChildren();provider.disabled=false;provider.closest('label').hidden=true;status.textContent='';message.textContent='';connect.onclick=null;disconnect.onclick=null;
      const ccRow=central.querySelector('[data-default-cc-row]'),cc=ccRow.querySelector('input'),ccStatus=central.querySelector('[data-default-cc-status]');
-     const store=privateSettlementStore;
+     const store=mailPreferenceStore();
+     const validStore=()=>!!store&&(adminDemoSettings()?store===demoStore:store.owner===owner);
      mailPage.querySelector('[data-default-method-row]').hidden=true;
      central.querySelector('.mail-reply-settings').hidden=true;
      central.querySelector('[data-current-reply]').hidden=true;
-     ccRow.hidden=!owner||!store||store.owner!==owner||!mailSettingsAllowed('central')||window.NICSettings?.current?.access?.mailLimits?.allowCopies===false;
+     ccRow.hidden=!owner||!validStore()||!mailSettingsAllowed('central')||window.NICSettings?.current?.access?.mailLimits?.allowCopies===false;
      ccStatus.hidden=true;ccStatus.textContent='';cc.checked=!ccRow.hidden&&defaultCcEnabled(store);cc.disabled=false;cc.onchange=null;
      if(!ccRow.hidden)cc.onchange=async()=>{
       cc.disabled=true;
       try{
-       if(privateSettlementStore!==store||window.NICAccess?.user?.id!==owner)throw Error('Benutzerkonto gewechselt.');
-       store.setItem(defaultCcKey,String(cc.checked));
-       await confirmSettlementStorage(store,owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
+       if(!mailSettingsAllowed('central'))throw Error('Berechtigung geändert.');
+       await saveMailPreference(store,owner,defaultCcKey,String(cc.checked));
       }catch(error){if(generation===mailGeneration){ccStatus.hidden=false;ccStatus.textContent=settlementErrorMessage(error);}}
       finally{if(generation===mailGeneration)cc.disabled=false;}
      };
-     if(demoActive())return;
+     if(demoActive()&&!adminDemoSettings())return;
      if(!owner){message.textContent='Bitte melde dich an, um den E-Mail-Versand einzurichten.';return;}
      try{
       const mail=window.NICAccess.settlementMail;
@@ -14681,7 +14720,7 @@ ${form.elements.fromName.value}`;
       const linked=settlementOAuthConnection(session,providers);
       const methodSelect=mailPage.querySelector('[data-default-method]');
       const methodRow=methodSelect.closest('label');
-      methodRow.hidden=!store||store.owner!==owner;
+      methodRow.hidden=!validStore();
       methodSelect.replaceChildren(new Option('Zentraler E-Mail-Versand','central'));
       methodSelect.options[0].disabled=!mailSettingsAllowed('central');
       if(mailSettingsAllowed('account')||defaultMailMethod(store)==='account'){
@@ -14691,13 +14730,13 @@ ${form.elements.fromName.value}`;
       }
       methodSelect.value=defaultMailMethod(store);
       methodSelect.onchange=async()=>{
-       if(!current()||privateSettlementStore!==store||!store)return;
+       if(!current()||mailPreferenceStore()!==store||!store)return;
        const previous=defaultMailMethod(store);
        const value=methodSelect.value;
        if(!mailSettingsAllowed(value)||value==='account'&&!linked?.deliveryReady){methodSelect.value=previous;return;}
        methodSelect.disabled=true;
-       try{store.setItem(defaultMailMethodKey,value);await confirmSettlementStorage(store,owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);}
-       catch(error){store.setItem(defaultMailMethodKey,previous);methodSelect.value=previous;message.textContent=settlementErrorMessage(error);}
+       try{await saveMailPreference(store,owner,defaultMailMethodKey,value);}
+       catch(error){if(!adminDemoSettings()&&mailPreferenceStore()===store)store.setItem(defaultMailMethodKey,previous);methodSelect.value=previous;message.textContent=settlementErrorMessage(error);}
        finally{methodSelect.disabled=false;}
       };
       const replyDetails=central.querySelector('.mail-reply-settings');
@@ -14711,10 +14750,12 @@ ${form.elements.fromName.value}`;
       replyValue.textContent=session.user.mailReplyTo||session.user.email||'';
       email.value=replyValue.textContent;code.value='';replyStatus.textContent='';
       for(const button of addressButtons){
-       button.disabled=false;
+       button.hidden=adminDemoSettings()&&button.dataset.mailAddress==='test';
+       button.disabled=button.hidden;
        button.onclick=async()=>{
         if(!current()||!mailSettingsAllowed('central'))return;
         const action=button.dataset.mailAddress;
+        if(adminDemoSettings()&&action==='test')return;
         if(action!=='test'&&(!email.value||!email.reportValidity())){replyStatus.textContent='Bitte eine gültige E-Mail-Adresse eingeben.';return;}
         addressButtons.forEach(control=>control.disabled=true);
         try{
@@ -14768,7 +14809,7 @@ ${form.elements.fromName.value}`;
     settings.append(settingsBody);
     root.append(settings);
     function selectSettings(id) {
-      if((demoActive()||window.NICDemo?.active===true)&&['datenexport','mailkonfiguration'].includes(id)){
+      if((demoActive()||window.NICDemo?.active===true)&&!adminDemoSettings()&&['datenexport','mailkonfiguration'].includes(id)){
        // Close only the selector, not the current settings dialog. It remains
        // on its former page when the demo dialog is dismissed.
        settingsNavigation.element.open=false;
@@ -14777,7 +14818,7 @@ ${form.elements.fromName.value}`;
        return;
       }
       if(id==='heizen-warmwasser')loadHeatingCatalog();
-      if((id==='mailkonfiguration'&&!mailSettingsVisible())||(id==='datenexport'&&settlementAccess('download')==='hidden'))id='einstellungen';
+      if((id==='mailkonfiguration'&&!mailSettingsVisible())||(id==='datenexport'&&settlementSettingsAccess('download')==='hidden'))id='einstellungen';
       if(id==='mailkonfiguration')void renderMailSettings();else {if(!mailConnecting)++mailGeneration;}
       for (const page of settingsPages) page.classList.toggle('settings-active', page.id === id);
       settingsNavigation.setActive(id);
@@ -15127,8 +15168,7 @@ ${form.elements.fromName.value}`;
       .settlement-attachment-note:not(:empty){box-sizing:border-box;width:min(100%,210mm);margin:16px auto 0;padding-inline:min(calc(100% / 21),10mm);text-align:left}
       @media screen and (max-width:850px){.preview-overlay > .settlement-attachment-note:not(:empty){padding-inline:18px}}
       .archive-block{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}
-      :host([data-nic-demo-inline]) .shell{display:flex;flex-direction:column}
-      slot[name="nic-demo-indicator"]{display:block;margin-top:auto;line-height:0}
+      slot[name="nic-demo-indicator"]{display:block;line-height:0}
       @media print{slot[name="nic-demo-indicator"]{display:none!important}}
       .shell > .page{padding-inline:0;width:100%;max-width:none;box-sizing:border-box}
       .settlement-archive{margin-top:16px;width:100%;max-width:none;box-sizing:border-box}
@@ -16757,9 +16797,12 @@ ${form.elements.fromName.value}`;
       `;
       document.head.append(printStyle);
     }
-    let startManual, createSettlementPdf;
+    let startManual, createSettlementPdf, openDirectPage;
     try {
-      ({startManual, createSettlementPdf} = initialize(root));
+      ({startManual, createSettlementPdf, openDirectPage} = initialize(root));
+      // Insert after initialization (which adds the phone navigation) so the
+      // desktop/tablet demo indicator is immediately below the main tabs.
+      root.querySelector('.tabs').after(demoIndicatorSlot);
       if (!phone) {
         const nav=root.querySelector('.shell > .tabs');
         let hovered=null;
@@ -16811,6 +16854,7 @@ ${form.elements.fromName.value}`;
       console.error('Nebenkostenabrechnung konnte nicht initialisiert werden', error);
       const landing = new URL(location.href);
       landing.searchParams.delete('modus');
+      landing.searchParams.delete('bereich');
       history.replaceState(history.state, '', landing.href);
       prepareLanding(host);
       if (!host.querySelector('[data-settlement-start-error]')) {
@@ -16835,7 +16879,8 @@ ${form.elements.fromName.value}`;
     resizeWorkspace();requestAnimationFrame(resizeWorkspace);window.addEventListener('resize',resizeWorkspace);
     window.NICInitialLayout?.ready?.then(resizeWorkspace);
     const layoutObserver=new ResizeObserver(resizeWorkspace);const hero=document.querySelector('.app>.hero');if(hero)layoutObserver.observe(hero);
-    if (mode === 'manuell' && settlementAccess('manual')==='all') {
+    if(directPage&&directPage!=='abrechnung')openDirectPage(directPage);
+    else if (mode === 'manuell' && settlementAccess('manual')==='all') {
       const layoutReady = window.NICInitialLayout?.ready;
       startManual(!layoutReady);
       // After layout readiness, focus the existing step without restarting the flow.

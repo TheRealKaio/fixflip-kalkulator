@@ -318,7 +318,25 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             call("settlement-pdf-download",{"pdfId":"demo-report"},"c",token=admin_token,status=403)
             call("settlement-send",{},"c",token=admin_token,status=403)
             call("settlement-mail-address",{"action":"test"},"c",token=admin_token,status=403)
-            call("settlement-mail-oauth",{"action":"disconnect"},"c",token=admin_token,status=403)
+            # Config-only admin exception: exact session owner + CSRF + global rules.
+            # Never call the real provider or SMTP in this test.
+            call("settlement-mail-oauth",{"action":"disconnect"},"c",token=admin_token,status=409)
+            own_admin={"adminSettingsOwner":owner("c")}
+            call("settlement-mail-oauth",{"action":"disconnect",**own_admin},"c",token=admin_token,csrf="invalid",status=403)
+            call("settlement-mail-oauth",{"action":"disconnect","adminSettingsOwner":owner("b")},"c",token=admin_token,status=409)
+            call("settlement-mail-address",{"action":"verify","email":"c@example.test","adminSettingsOwner":owner("b")},"c",token=admin_token,status=409)
+            admin_address=call("me",who="c",token=admin_token)[0]["user"]["email"]
+            verify={"action":"verify","email":admin_address,**own_admin}
+            call("settlement-mail-address",verify,status=401)
+            call("settlement-mail-address",verify,"c",token=admin_token,csrf="invalid",status=403)
+            assert call("settlement-mail-address",verify,"c",token=admin_token)[0]["replyTo"]==admin_address
+            assert call("settlement-mail-oauth",{"action":"disconnect",**own_admin},"c",token=admin_token)[0]["ok"]
+            fixture("mail-access","hidden")
+            try:
+                call("settlement-mail-oauth",{"action":"disconnect",**own_admin},"c",token=admin_token,status=403)
+            finally:
+                fixture("mail-access","users")
+            call("settlement-mail-address",{"action":"test",**own_admin},"c",token=admin_token,status=403)
             assert call("user-data",who="c",query=query("c"),token=admin_token)[0]==admin_before
             publication={"owner":owner("c"),"revision":0,"values":values,"confirmPublic":True}
             call("demo-template",publication,status=401)

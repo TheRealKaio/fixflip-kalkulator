@@ -475,17 +475,18 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
      const innerRight=cardBox.right-(parseFloat(cardStyle.borderRightWidth)+parseFloat(cardStyle.paddingRight))*scale;
      const shell=mounted?workspace.shadowRoot.querySelector('.shell').getBoundingClientRect():null;
      const panel=mounted?workspace.shadowRoot.querySelector('.shell > .page.active').getBoundingClientRect():null;
+     const tabs=mounted?workspace.shadowRoot.querySelector('.shell > .tabs').getBoundingClientRect():null;
      return {inline:button.classList.contains('nic-demo-inline'),slot:button.assignedSlot?.name||'',position:css.position,line:parseFloat(css.borderBottomWidth),lineStyle:css.borderBottomStyle,scale,center:css.textAlign,
       parent:mounted?button.parentElement===workspace:button.parentElement===card,
       left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom,cardLeft:cardBox.left,cardRight:cardBox.right,cardBottom:cardBox.bottom,
-      expectedLeft:shell?.left??innerLeft,expectedRight:shell?.right??innerRight,panelBottom:panel?.bottom??null,shellBottom:shell?.bottom??null};
+      expectedLeft:shell?.left??innerLeft,expectedRight:shell?.right??innerRight,panelTop:panel?.top??null,tabsBottom:tabs?.bottom??null,slotAfterTabs:button.assignedSlot?.previousElementSibling?.classList.contains('tabs')};
     },mounted);
     assert.equal(geometry.inline,true);assert.equal(geometry.parent,true);assert.equal(geometry.position,'static');
     assert.equal(geometry.slot,mounted?'nic-demo-indicator':'');assert.equal(geometry.lineStyle,'solid');
     assert(geometry.line>0&&Math.abs((geometry.line-2)*geometry.scale)<=1,'Thin rule remains visible under desktop pixel rounding');assert.equal(geometry.center,'center');
     assert(Math.abs(geometry.left-geometry.expectedLeft)<2&&Math.abs(geometry.right-geometry.expectedRight)<2,JSON.stringify(geometry));
     assert(geometry.left>geometry.cardLeft&&geometry.right<geometry.cardRight&&geometry.bottom<=geometry.cardBottom,JSON.stringify(geometry));
-    if(mounted)assert(geometry.top>=geometry.panelBottom&&Math.abs(geometry.bottom-geometry.shellBottom)<6,JSON.stringify(geometry));
+    if(mounted)assert(geometry.slotAfterTabs&&geometry.top>=geometry.tabsBottom&&geometry.bottom<=geometry.panelTop,JSON.stringify(geometry));
    };
    await page.evaluate(()=>{
     const store=window.NICDemo.store();

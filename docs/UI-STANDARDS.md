@@ -934,7 +934,7 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 ## Demo-Modus der Nebenkostenabrechnung
 
 - In der Nebenkostenabrechnung auf Desktop und Tablet (Hoch- und Querformat) steht „Demo-Modus“ mittig
-  am unteren Ende der weißen Inhaltskarte. Eine dünne gelbe Linie darunter
+  direkt unter der oberen Hauptnavigation (Kontakte, Immobilien, Abrechnung erstellen, Prüfen + Senden, Statistik), nicht in der Fußzeile. Eine dünne gelbe Linie darunter
   entspricht exakt der inneren Inhalts-/Aktionsbuttonbreite; kein Balken über
   die Bildschirmbreite und kein Rand an der Außenkante. Auf Smartphones bleibt
   der bisherige gelb unterstrichene Hinweis am unteren Bildschirmrand; die
@@ -960,13 +960,18 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - Die Demo nutzt dieselben Editoren, Importe, Abrechnungsregeln und
   Berechnungen; neue Abrechnungen sind ausschließlich lokal und als Vorschau
   verfügbar. Die zentralen Admin-Regeln bleiben wirksam. Unabhängig von
-  Freigaben sind PDF-Download, Druck, Versand, Versandmarkierungen,
-  Excel-/ZIP-Datenexport und Importprotokoll-Download im Demo-Modus für Gäste,
-  registrierte Nutzer und Administratoren gesperrt. Statische Importvorlagen
+  Freigaben sind direkter PDF-Download, Druck, Versand, Versandmarkierungen und
+  Importprotokoll-Download im Demo-Modus für alle Rollen gesperrt. Excel-/ZIP-
+  Datenexport aus den Einstellungen und die eigene E-Mail-Konfiguration sind
+  nur für den angemeldeten Administrator im Demo-Modus verfügbar, soweit die
+  zentralen Freigaben es erlauben. Der Export enthält ausschließlich lokale
+  Demodaten, keine persönlichen Abrechnungsdaten; E-Mail-Konfiguration erlaubt
+  bestätigte eigene Adresse und OAuth, keinen Abrechnungs- oder Testversand.
+  Gäste und normale angemeldete Demo-Nutzer bleiben dort gesperrt. Statische Importvorlagen
   sind weiterhin abrufbar, da sie keine erfassten Nutzerdaten enthalten.
   Die Demo berührt keine persönlichen Daten.
 - Unter Benutzerverwaltung steht zuletzt die eigenständige Kachel
-  „Demodaten“ mit „Aktuellen Stand als Demo speichern“. Nur der isolierte
+  „Demodaten“ mit „Aktuellen Stand als Demo speichern“ im grünen gemeinsamen Administrator-Buttonstandard; 16 px Abstand zum Status darunter. Nur der isolierte
   Demo-Arbeitsstand des angemeldeten Administrators wird nach ausdrücklicher
   Bestätigung veröffentlicht. Erfasste Stammdaten, Entwurf und gespeicherte
   Abrechnungsvorschauen sind enthalten; keine hochgeladenen Originaldokumente,
@@ -976,6 +981,10 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
   Versionsnummer schützt gegen paralleles Überschreiben. Der statische
   Pages-Test erlaubt dieselbe Bedienung ausschließlich im eigenen Browser;
   die zentrale Veröffentlichung benötigt den authentifizierten STRATO-API-Endpunkt.
+- Kachel-Buttons in Admin → Inhalte → Nebenkostenabrechnung erhalten ein editierbares Linkziel (href) und die fünf Hauptbereiche als Vorlagen. Direkte Links nutzen `?modus=manuell&bereich=kontakte|immobilien|pruefen|statistik` bzw. `?modus=upload&bereich=abrechnung`. Die Links benutzen dieselben Zugangsregeln wie das Hauptmenü. Die normalen Upload- und manuellen Einstiege behalten ihre ursprüngliche Funktion; explizit geänderte Linkziele bleiben erhalten.
+- „Meine Daten exportieren“ erscheint im Kundenmenü nur für Nicht-Administratoren.
+  Dieser persönliche Auskunftsexport ist keine Systemsicherung; der Admin nutzt
+  die verschlüsselte Systemsicherung unter Benutzerverwaltung.
 
 - Objektbearbeitung: Dokumente als letzter aufklappbarer Abschnitt in voller Breite unter Vermieter/in und Hausverwaltung. Gemeinsamer Dokumenteneditor für Kontakte und Objekte mit gleicher Gestaltung und Upload-Aktion. Objektdokumente nutzen den persönlichen Dokumentenspeicher mit objektbezogener Kennung; im Demo-Modus ausschließlich den lokalen Demo-Speicher. Unter dem letzten Dokumentenabschnitt im Objekt keine zusätzliche Trennlinie; die Trennlinie vor den Editor-Aktionen bleibt erhalten.
 

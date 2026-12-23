@@ -510,8 +510,6 @@
         const inline=visible&&!phone&&parent!==document.body;
         if(button.hidden===visible)button.hidden=!visible;
         button.classList.toggle('nic-demo-inline',inline);
-        if(button.parentElement!==parent)button.parentElement?.removeAttribute('data-nic-demo-inline');
-        if(slot)parent.setAttribute('data-nic-demo-inline','');
         if(button.slot!==slot)button.slot=slot;
         document.documentElement.classList.toggle('nic-demo-active',visible);
         document.documentElement.classList.toggle('nic-demo-fixed',visible&&!inline);

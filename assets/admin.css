@@ -285,3 +285,5 @@ body.nic-admin [data-admin-page="hausgeld"] {hyphens:auto;-webkit-hyphens:auto;o
 @media(max-width:760px){
  #panel-users .nic-user-admin-card .field-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+.nic-tile-code-links{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.nic-tile-code-links .admin-field[hidden]{display:none!important}.nic-tile-code-links input{width:100%;min-width:0}
