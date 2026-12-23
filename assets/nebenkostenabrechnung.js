@@ -1047,6 +1047,12 @@ Mit freundlichen Grüßen
      const rules=window.NICSettings?.current?.access?.mail;
      return settlementAccess('share')==='hidden'||rules?.module==='hidden'||rules?.[method]==='hidden';
     }
+  function showDemoAccessDialog(){
+    // Reuse the demo's existing registration/account-exit dialog for every
+    // blocked archive and settings action; no restricted operation is invoked.
+    if(window.NICDemo?.openDialog?.())return;
+    settlementNotice('Demo-Modus. Bitte melden Sie sich an.',{persistent:false});
+  }
   function permitSettlement(action, notify=true) {
     const decision=settlementAccess(action);
     if(decision==='all')return true;
@@ -1219,24 +1225,24 @@ Mit freundlichen Grüßen
     const portfolioSummary=[
      ['income','Einnahmen gesamt'],['expenses','Ausgaben gesamt (ohne Finanzierung)'],
      ['coldRent','Kaltmieteinnahmen'],['rate','Finanzierungsraten'],
-     ['afterFinancing','Überschuss nach Finanzierung'],['rentPerSqm','Ø monatliche Kaltmiete je\u00a0m²']
+     ['afterFinancing','Cashflow vor Steuern'],['rentPerSqm','Ø monatliche Kaltmiete je\u00a0m²']
     ];
     // Explain the actual data sources and calculation, not payment receipts.
     const portfolioInfo={
-     income:['Mietverhältnisse und hinterlegte Mietkonditionen je Einheit im ausgewerteten Zeitraum. Es handelt sich um Soll-Einnahmen, nicht um bestätigte Zahlungseingänge.','Kaltmieteinnahmen + Betriebskostenvorauszahlungen + Heizkostenvorauszahlungen.'],
+     income:['Soll-Einnahmen aus den hinterlegten Mietverhältnissen und Mietkonditionen je Einheit im ausgewerteten Zeitraum.','Kaltmieteinnahmen + Betriebskostenvorauszahlungen + Heizkostenvorauszahlungen.'],
      expenses:['Letzte gültige gespeicherte Abrechnung je Einheit bzw. ausgewähltes Abrechnungsjahr; falls verfügbar, geprüfter zugeordneter Belegimport. Rücklagenzuführungen sind in den nicht umlagefähigen Kosten enthalten. Gutschriften und Kreditraten sind nicht enthalten.','Umlagefähige Kosten + nicht umlagefähige Kosten der berücksichtigten Einheiten.'],
      coldRent:['Hinterlegte Kaltmieten aus den Mietverhältnissen und gültigen Mietkonditionen. Mietwechsel, Mietänderungen und Leerstand werden zeitanteilig berücksichtigt.','Summe der zeitanteiligen Kaltmieten aller ausgewählten Einheiten.'],
      rate:['Aktuell hinterlegte monatliche Kreditraten auf Objekt- und Einheitenebene. Objektfinanzierungen werden nicht doppelt gezählt; bei der Zuordnung zu Einheiten wird die Wohnfläche berücksichtigt. Ohne hinterlegte Finanzierung wird keine Rate angesetzt.','Summe der Kreditraten (Zinsen + Tilgung) im jeweils ausgewerteten Zeitraum.'],
-     afterFinancing:['Rechnerisches Ergebnis aus den bekannten Einnahmen, Abrechnungskosten und Kreditraten. Keine Aussage über tatsächliche Zahlungseingänge oder Steuern.','Einnahmen gesamt − Ausgaben gesamt (ohne Finanzierung) − Finanzierungsraten.'],
-     availableBalance:['Nur erfasste Soll-Einnahmen, Abrechnungskosten und Kreditraten. Fehlende Beträge sind nicht enthalten; der Saldo ist kein vollständiger Überschuss.','Erfasste Einnahmen − erfasste Ausgaben (ohne Finanzierung) − erfasste Finanzierungsraten.'],
+     afterFinancing:['Rechnerisches Ergebnis aus den erfassten Einnahmen, Abrechnungskosten und Kreditraten vor Steuern.','Einnahmen gesamt − Ausgaben gesamt (ohne Finanzierung) − Finanzierungsraten.'],
+     availableBalance:['Nur erfasste Soll-Einnahmen, Abrechnungskosten und Kreditraten. Fehlende Beträge sind nicht enthalten; der Saldo ist kein vollständiger Cashflow.','Erfasste Einnahmen − erfasste Ausgaben (ohne Finanzierung) − erfasste Finanzierungsraten.'],
      rentPerSqm:['Kaltmiete und Wohnfläche der Einheiten mit auswertbaren Angaben; unterschiedliche Abrechnungszeiträume werden auf Monatswerte umgerechnet.','Summe der durchschnittlichen monatlichen Kaltmieten ÷ Summe der zugehörigen Wohnflächen in m².'],
      currentRentPerSqm:['Heute gültige Kaltmiete aus dem Mietvertrag und Wohnfläche. Leerstehende Einheiten ohne aktuellen Vertrag und künftige Mietänderungen zählen nicht.','Summe der aktuell vereinbarten Monatskaltmieten ÷ Summe der zugehörigen Wohnflächen in m². Unabhängig vom ausgewählten Abrechnungsjahr.'],
      operatingExpenses:['Umlagefähige und nicht umlagefähige Kosten aus gültigen Abrechnungen oder geprüften zugeordneten Belegimporten. Rücklagenzuführungen sind in den nicht umlagefähigen Kosten enthalten. Gutschriften und Kreditraten sind nicht enthalten.','Umlagefähige Kosten + nicht umlagefähige Kosten.'],
      vacancyPercent:['Erfasste Mietverhältnisse im ausgewerteten Zeitraum. Die Quote wird nach verfügbaren Einheitentagen gewichtet.','Leerstandstage aller Einheiten ÷ verfügbare Einheitentage × 100.']
     };
     Object.assign(portfolioInfo,{
-     wealthTotal:['Erfasste Finanzierungsdaten, Soll-Mieten und auswertbare Kosten.', 'Tilgung + Überschuss oder Fehlbetrag nach Finanzierung.'],
-     wealthMonthly:['Erfasste Finanzierungsdaten, Soll-Mieten und auswertbare Kosten.', 'Monatliche Tilgung + monatlicher Überschuss nach Finanzierung.'],
+     wealthTotal:['Erfasste Finanzierungsdaten, Soll-Mieten und auswertbare Kosten.', 'Tilgung + Cashflow vor Steuern.'],
+     wealthMonthly:['Erfasste Finanzierungsdaten, Soll-Mieten und auswertbare Kosten.', 'Monatliche Tilgung + monatlicher Cashflow vor Steuern.'],
      wealthPrincipal:['Rechnerische Tilgung aus erfassten Finanzierungsdaten.', 'Kreditrate minus Zinsen, zeitanteilig.'],
      wealthSurplus:['Soll-Miete, auswertbare Kosten und rechnerische Kreditrate.', 'Erfasste Einnahmen minus erfasste Kosten und Kreditraten.']
     });
@@ -1287,7 +1293,7 @@ Mit freundlichen Grüßen
      ]],
      ['Ergebnis',[
       ['beforeFinancing','Überschuss vor Finanzierung'],['beforePrincipalAndDepreciation','Ergebnis vor Tilgung und AfA'],
-      ['taxable','Steuerliches Ergebnis (vereinfacht)'],['afterFinancing','Überschuss nach Finanzierung']
+      ['taxable','Steuerliches Ergebnis (vereinfacht)'],['afterFinancing','Cashflow vor Steuern']
      ]]
     ];
     function portfolioValue(key,row,monthly){
@@ -1349,12 +1355,12 @@ Mit freundlichen Grüßen
      heading.append(title,makeImportEl('p',(monthly?'Monatsdurchschnitt':'Gesamtzeitraum')+' · '+(periods||'Zeitraum offen'),'mini'));
      tile.append(heading);
      const panels=makeImportEl('div',undefined,'portfolio-wealth-panels');
-     const notes=['Soll-Mieten und erfasste Kosten, keine bestätigten Zahlungseingänge.'];
+     const notes=['Soll-Mieten und erfasste Kosten.'];
      if(recorded.partial)notes.push('Miet-, Kosten- oder Finanzierungsdaten können fehlen.');
      const principal=monthly?recorded.monthlyPrincipal:recorded.principal;
      const surplus=monthly?recorded.monthlySurplus:recorded.surplus;
      const total=monthly?recorded.monthly:recorded.total;
-     const inputs=[['Tilgung:',format(principal)],['Überschuss nach Finanzierung:',format(surplus)]];
+     const inputs=[['Tilgung:',format(principal)],['Cashflow vor Steuern:',format(surplus)]];
      const info=(key,label,value,values=inputs)=>portfolioInfoButton(key,label,{[key]:value,
       wealthInfo:[['Zeitraum:',periods||'Offen'],['Darstellung:',monthly?'Monatsdurchschnitt':'Gesamtzeitraum'],...values,...notes.map(note=>['Hinweis:',note])]});
      const hero=makeImportEl('div',undefined,'wealth-hero');
@@ -1363,7 +1369,7 @@ Mit freundlichen Grüßen
      if(!monthly){
       const average=makeImportEl('span','Ø pro Monat '+format(recorded.monthly),'wealth-average');
       average.append(info('wealthMonthly','Monatsdurchschnitt',recorded.monthly,
-       [['Tilgung pro Monat:',format(recorded.monthlyPrincipal)],['Überschuss pro Monat:',format(recorded.monthlySurplus)]]));
+       [['Tilgung pro Monat:',format(recorded.monthlyPrincipal)],['Cashflow pro Monat:',format(recorded.monthlySurplus)]]));
       hero.append(average);
      }
      function line(list,key,label,value){
@@ -1374,7 +1380,7 @@ Mit freundlichen Grüßen
      }
      const list=makeImportEl('dl',undefined,'portfolio-detail-list');
      line(list,'wealthPrincipal','Darlehenstilgung',principal);
-     line(list,'wealthSurplus',surplus<0?'Fehlbetrag nach Finanzierung':'Überschuss nach Finanzierung',surplus);
+     line(list,'wealthSurplus','Cashflow vor Steuern',surplus);
      panels.append(hero,list,makeImportEl('p',notes.join(' '),'mini wealth-footnote'));
      tile.append(panels);portfolioMetrics.append(tile);
     }
@@ -1482,7 +1488,7 @@ Mit freundlichen Grüßen
       :mixedPeriods?'Die Abrechnungszeiträume können unterschiedlich sein. '
       :incomplete?'Die Daten können teilweise unvollständig sein. ':'';
      const basisNote=showAvailableBalance||incomplete
-      ?'Die angezeigten Summen'+(showAvailableBalance?' und der Überschuss nach Finanzierung':'')+' basieren '+(dataNote?'daher ':'')+'auf den verfügbaren Angaben. ':'';
+      ?'Die angezeigten Summen'+(showAvailableBalance?' und der Cashflow vor Steuern':'')+' basieren '+(dataNote?'daher ':'')+'auf den verfügbaren Angaben. ':'';
      portfolioStatus.textContent=rangeHint+scopeNote.trimEnd()+' '+dataNote+basisNote+
       (monthly?'Monatswerte beziehen sich je Einheit auf den ausgewerteten Zeitraum. ':'')+
       (report.totals?.missingHeating?'Fehlende Heizkosten oder Heizkostenvorauszahlungen sind nicht eingerechnet. ':'')+
@@ -5885,13 +5891,11 @@ ${form.elements.fromName.value}`;
      const controls = document.createElement('div');
      controls.className = 'archive-actions';
      const demo=demoActive()||window.NICDemo?.active===true;
-     const demoOutputNotice=()=>settlementNotice(window.NICAccess?.user?
-      'Demo-Modus. Bitte wechseln Sie in Ihr Benutzerkonto.':'Demo-Modus. Bitte melden Sie sich an.',{persistent:false});
      const addControl = (symbol, name, handler, icon, demoLocked=false) => {
       // A locked demo action remains focusable/clickable but never runs its
       // output handler. The existing permission checks remain in place.
       const showDemoNotice=demo&&demoLocked;
-      const button = action(symbol, showDemoNotice?demoOutputNotice:handler);
+      const button = action(symbol, showDemoNotice?showDemoAccessDialog:handler);
       button.className = 'contact-edit';
       if (icon) {
        button.classList.add('archive-icon-button');
@@ -14542,13 +14546,24 @@ ${form.elements.fromName.value}`;
     function mailSettingsVisible(){return !demoActive()&&(!settlementMailMethodHidden('central')||!settlementMailMethodHidden('account'));}
     function mailSettingsAllowed(method){const rules=window.NICSettings?.current?.access?.mail||{};return !settlementMailMethodHidden(method)&&!!window.NICAccess?.user?.id&&rules.module!=='hidden'&&rules[method]!=='hidden'&&settlementAccess('share')==='all';}
     function refreshMailMenu(){
-     const exportVisible=settlementAccess('download')!=='hidden';
-     const exportItem=settingsNavigation.element.querySelector('[data-section-option="datenexport"]');
-     if(exportItem)exportItem.parentElement.hidden=!exportVisible;
-     if(!exportVisible&&exportPage.classList.contains('settings-active'))selectSettings('einstellungen');
-     const visible=mailSettingsVisible();
-     const item=settingsNavigation.element.querySelector('[data-section-option="mailkonfiguration"]');if(item)item.parentElement.hidden=!visible;
-     if(!visible&&mailPage.classList.contains('settings-active'))selectSettings('einstellungen');
+     const demo=demoActive()||window.NICDemo?.active===true;
+     for(const [id,available,page] of [
+      ['datenexport',settlementAccess('download')!=='hidden',exportPage],
+      ['mailkonfiguration',mailSettingsVisible(),mailPage]
+     ]){
+      const option=settingsNavigation.element.querySelector('[data-section-option="'+id+'"]');
+      if(option){
+       option.parentElement.hidden=!demo&&!available;
+       if(demo){
+        option.setAttribute('aria-disabled','true');
+        option.title='Demo-Modus · '+option.textContent;
+       }else{
+        option.removeAttribute('aria-disabled');
+        option.removeAttribute('title');
+       }
+      }
+      if((demo||!available)&&page.classList.contains('settings-active'))selectSettings('einstellungen');
+     }
     }
     async function renderMailSettings(){
       if(mailConnecting&&mailConnecting.context===mailContext())return;
@@ -14673,6 +14688,14 @@ ${form.elements.fromName.value}`;
     settings.append(settingsBody);
     root.append(settings);
     function selectSettings(id) {
+      if((demoActive()||window.NICDemo?.active===true)&&['datenexport','mailkonfiguration'].includes(id)){
+       // Close only the selector, not the current settings dialog. It remains
+       // on its former page when the demo dialog is dismissed.
+       settingsNavigation.element.open=false;
+       settingsNavigation.element.querySelector('summary').focus();
+       showDemoAccessDialog();
+       return;
+      }
       if(id==='heizen-warmwasser')loadHeatingCatalog();
       if((id==='mailkonfiguration'&&!mailSettingsVisible())||(id==='datenexport'&&settlementAccess('download')==='hidden'))id='einstellungen';
       if(id==='mailkonfiguration')void renderMailSettings();else {if(!mailConnecting)++mailGeneration;}
@@ -15559,6 +15582,7 @@ ${form.elements.fromName.value}`;
       .settlement-section-menu button[aria-current="true"]{
         color:var(--nic-green);background:var(--nic-settlement-surface);
       }
+      .settlement-section-menu.settings-menu button[aria-disabled="true"]{opacity:.55;cursor:pointer;pointer-events:auto}
       .settlement-section-menu button:focus-visible{outline-offset:-2px}
       .settlement-page-menu > summary > span,.settlement-page-menu li > button{display:flex;align-items:center;gap:12px;min-width:0;text-align:left}
       .tabs > .tab{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:0;text-align:center}

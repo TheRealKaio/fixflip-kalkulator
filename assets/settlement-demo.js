@@ -427,6 +427,8 @@
     if (!window.NICDemo.active) return;
     const indicator=document.querySelector('.nic-demo-indicator:not([hidden])');
     if(!indicator)return;
+    const existing=document.querySelector('dialog.nic-demo-dialog[open][aria-label="Demo-Modus"]');
+    if(existing)return existing;
     const anonymous = owner === guest;
     const modal=dialog('Demo-Modus',anonymous ?
       'Sie befinden sich in einer Beispielumgebung. Testen Sie die Funktionen und verändern oder löschen Sie Daten nach Belieben. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.' :
@@ -437,6 +439,7 @@
       ],anonymous?'Nach der Registrierung starten Sie mit Ihrem eigenen, leeren Benutzerkonto.':'');
     indicator.setAttribute('aria-expanded','true');
     modal.addEventListener('close',()=>indicator.setAttribute('aria-expanded','false'),{once:true});
+    return modal;
   }
 
   function init() {
@@ -533,7 +536,7 @@
   }
 
   window.NICDemo = {
-    init, store, change, publicationSnapshot,
+    init, store, change, publicationSnapshot, openDialog,
     async prepare(){
       await init();
       if(!activeStore&&!localStorage.getItem(scopeKey(owner)))await refreshPublishedTemplate();

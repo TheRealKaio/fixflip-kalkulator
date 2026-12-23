@@ -610,10 +610,26 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
       assert.equal(await blocked.getAttribute('aria-disabled'),'true','Newly created demo settlement is preview-only: '+name);
      }
      await tenantRow.getByRole('button',{name:'Abrechnung versenden',exact:true}).click({force:true});
-     const notice=page.locator('.nic-global-notice');
-     await notice.waitFor({state:'visible'});
-     assert.match(await notice.innerText(),/Demo-Modus.*Bitte melden Sie sich an/s);
-     await notice.getByRole('button',{name:'Hinweis schließen'}).click();
+     const lockedDemo=page.getByRole('dialog',{name:'Demo-Modus',exact:true});
+     await lockedDemo.getByRole('button',{name:'Kostenlos registrieren',exact:true}).waitFor();
+     await lockedDemo.getByRole('button',{name:'Schließen',exact:true}).click();
+     await lockedDemo.waitFor({state:'hidden'});
+     await module.getByRole('button',{name:'Einstellungen öffnen'}).click();
+     const lockedSettings=module.locator('.settings-dialog');
+     const lockedMenu=lockedSettings.locator('.settings-menu');
+     for(const id of ['datenexport','mailkonfiguration']){
+      await lockedMenu.locator('summary').click();
+      assert.equal(await lockedMenu.locator('li:not([hidden]) > button:visible').count(),7);
+      const option=lockedMenu.locator('[data-section-option="'+id+'"]');
+      assert.equal(await option.getAttribute('aria-disabled'),'true');
+      await option.click({force:true});
+      await lockedDemo.getByRole('button',{name:'Kostenlos registrieren',exact:true}).waitFor();
+      await lockedDemo.getByRole('button',{name:'Schließen',exact:true}).click();
+      await lockedDemo.waitFor({state:'hidden'});
+      assert(await lockedSettings.isVisible());
+      assert.equal(await module.locator('#'+id).isVisible(),false);
+     }
+     await lockedSettings.getByRole('button',{name:'Einstellungen schließen'}).click();
      // The actual admin card in the isolated Pages preview publishes the
      // current demo work in this browser, not the personal-data namespace.
      const demoBefore=await page.evaluate(()=>{

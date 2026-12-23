@@ -267,23 +267,35 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
    assert.equal(await page.getByRole('button',{name:'PDF mit Anlagen herunterladen',exact:true}).count(),0);
    const before=outputAttempts.length;
    const archiveBefore=await page.evaluate(key=>NICDemo.store().getItem(key),archiveKey);
-   await page.evaluate(()=>{window.demoOutputNotices=[];window.NICNotice=(message,options)=>window.demoOutputNotices.push({message,options});});
+   const signedIn=await page.evaluate(()=>Boolean(NICAccess.user));
+   const demoDialog=page.getByRole('dialog',{name:'Demo-Modus',exact:true});
+   const verifyDemoDialog=async()=>{
+    await demoDialog.waitFor({state:'visible'});
+    assert.equal(await demoDialog.getByRole('button',{name:signedIn?'Demo-Modus beenden':'Kostenlos registrieren',exact:true}).isVisible(),true);
+    assert.equal(await page.locator('dialog.nic-demo-dialog[open]').count(),1,'One shared demo dialog');
+    await demoDialog.getByRole('button',{name:'Schließen',exact:true}).click();
+    await demoDialog.waitFor({state:'hidden'});
+   };
    const blocked=archived.first().locator('.archive-actions > button[aria-disabled="true"]');
    for(const button of await blocked.all()){
     // Real pointer input, despite aria-disabled describing the unavailable action.
     await button.click({force:true});
+    await verifyDemoDialog();
    }
-   const notices=await page.evaluate(()=>{const notices=window.demoOutputNotices;delete window.NICNotice;delete window.demoOutputNotices;return notices;});
-   const signedIn=await page.evaluate(()=>Boolean(NICAccess.user));
-   assert.equal(notices.length,4);
-   assert(notices.every(({message,options})=>message===(signedIn?'Demo-Modus. Bitte wechseln Sie in Ihr Benutzerkonto.':'Demo-Modus. Bitte melden Sie sich an.')&&options.persistent===false&&options.signalColor));
    assert.equal(await page.evaluate(key=>NICDemo.store().getItem(key),archiveKey),archiveBefore,'Demo actions cannot change delivery status');
    await page.getByRole('button',{name:'Einstellungen öffnen'}).click();
+   const menu=page.locator('.settings-menu');
+   const originalSelection=await menu.locator('summary').textContent();
    for(const id of ['datenexport','mailkonfiguration']){
-    const option=page.locator('[data-section-option="'+id+'"]');
-    assert.equal(await option.evaluate(el=>el.closest('li').hidden),true);
-    await option.evaluate(el=>el.click());
+    await menu.locator('summary').click();
+    const option=menu.locator('[data-section-option="'+id+'"]');
+    assert.equal(await menu.locator('li:not([hidden]) > button:visible').count(),7,'All seven settings options visible');
+    assert.equal(await option.getAttribute('aria-disabled'),'true');
+    await option.click({force:true});
+    await verifyDemoDialog();
     assert.equal(await page.locator('#'+id).isVisible(),false);
+    assert.equal(await menu.locator('summary').textContent(),originalSelection,'Restricted settings do not change selection');
+    assert.equal(await page.locator('.settings-dialog').isVisible(),true,'Settings remain open after closing the demo dialog');
    }
    for(const kind of ['master','archive'])await page.locator('[data-export="'+kind+'"]').evaluate(el=>el.click());
    await page.getByRole('button',{name:'Einstellungen schließen'}).click();
