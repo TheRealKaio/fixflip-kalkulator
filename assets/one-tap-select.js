@@ -18,9 +18,9 @@
   button:focus-visible{outline:2px solid var(--nic-accent,#075c55);outline-offset:-2px}
   button:disabled{opacity:.55;cursor:default}
   .group{font-size:.875em;font-weight:650;padding:7px 10px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .billing-choice{display:flex;align-items:center;gap:8px;min-width:0}
-  .billing-choice .choice-icon{width:18px;height:18px;flex:none;color:inherit;opacity:.8}
-  .billing-choice .choice-label{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  :is(.billing-choice,.icon-choice){display:flex;align-items:center;gap:8px;min-width:0}
+  :is(.billing-choice,.icon-choice) .choice-icon{width:18px;height:18px;flex:none;color:inherit;opacity:.8}
+  :is(.billing-choice,.icon-choice) .choice-label{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .billing-choice[data-year] .choice-label{font-weight:700}
   .billing-choice[data-year]{border-top:1px solid var(--nic-border,#e1e6eb);border-radius:0}
   .billing-choice[data-year][aria-selected="true"]{border-radius:6px}
@@ -130,6 +130,13 @@
       const badge=document.createElement('span');badge.className='billing-status';badge.dataset.status=status;badge.textContent=status;choice.append(badge);
      }
     }
+   }
+   if(select.dataset.nicDropdownStyle==='icon-list'){
+    const ns='http://www.w3.org/2000/svg',glyph=document.createElementNS(ns,'svg');
+    glyph.setAttribute('viewBox','0 0 24 24');glyph.setAttribute('fill','none');glyph.setAttribute('stroke','currentColor');glyph.setAttribute('stroke-width','1.8');glyph.setAttribute('stroke-linecap','round');glyph.setAttribute('stroke-linejoin','round');glyph.setAttribute('aria-hidden','true');glyph.setAttribute('class','choice-icon');
+    try{const paths=JSON.parse(option.dataset.nicIconPaths||'[]');if(Array.isArray(paths))for(const data of paths.slice(0,12)){if(typeof data!=='string'||data.length>2000||!/^[MmLlHhVvCcSsQqTtAaZz0-9,.\s+\-]*$/.test(data))continue;const path=document.createElementNS(ns,'path');path.setAttribute('d',data);glyph.append(path);}}catch{}
+    const label=document.createElement('span');label.className='choice-label';label.textContent=option.label;
+    choice.classList.add('icon-choice');choice.setAttribute('aria-label',option.label);choice.replaceChildren(glyph,label);
    }
    choice.disabled=option.disabled||Boolean(option.closest('optgroup')?.disabled);
    choice.addEventListener('click',()=>{

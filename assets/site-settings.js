@@ -99,10 +99,10 @@
       if(!section.textContent.trim()&&!section.querySelector('img,svg,a,hr,table'))section.remove();
     }
     for(const grid of tpl.content.querySelectorAll('.nic-copy-tile-grid')){
-      if(!grid.parentNode||!grid.children.length||!Array.from(grid.children).every(tile=>tile.matches('a.nic-copy-tile')))continue;
+      if(grid.classList.contains('nic-generator-grid')||!grid.parentNode||!grid.children.length||!Array.from(grid.children).every(tile=>tile.matches('a.nic-copy-tile')))continue;
       let next=grid.nextSibling;
       while(next?.nodeType===3&&!next.textContent.trim())next=next.nextSibling;
-      while(next?.matches?.('.nic-copy-tile-grid')&&next.children.length&&
+      while(next?.matches?.('.nic-copy-tile-grid:not(.nic-generator-grid)')&&next.children.length&&
         Array.from(next.children).every(tile=>tile.matches('a.nic-copy-tile'))){
         grid.append(...next.childNodes);
         next.remove();
