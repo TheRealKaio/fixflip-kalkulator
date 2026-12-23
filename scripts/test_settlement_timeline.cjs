@@ -487,6 +487,13 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  assertAccess.equal(decide(rules({contacts:'hidden'}),'contacts',true),'hidden');
  assertAccess.equal(decide(rules({share:'users'}),'share',false),'users');
  assertAccess.equal(decide({},'manual',false),'all');
+ for(const policy of ['all','users','hidden'])for(const action of ['download','share']){
+   assertAccess.equal(decide(rules({[action]:policy}),action,true,true),'hidden');
+   assertAccess.equal(decide(rules({[action]:policy}),action,true,false),policy==='hidden'?'hidden':'all');
+ }
+ assertAccess.equal(decide(rules({reports:'users'}),'reports',true,true),'all');
+ assertAccess.equal(decide(rules({reports:'hidden'}),'reports',true,true),'hidden');
+
 }
 
 // Personal storage never reads the guest browser store and serializes revisions.

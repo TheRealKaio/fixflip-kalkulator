@@ -25,8 +25,11 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
    if(kind==='read')return {revision:0,payload:null};
    throw Error('Unerwartete produktive Aktion aus der Demo.');
   });
+  // Observe the actual bytes already produced for the on-screen PDF preview.
+  // No application download, popup, privileged API or test-only production hook.
   await page.route('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js',route=>
-   route.fulfill({path:require.resolve('pdf-lib/dist/pdf-lib.min.js'),contentType:'text/javascript'}));
+   route.fulfill({body:fs.readFileSync(require.resolve('pdf-lib/dist/pdf-lib.min.js'),'utf8')+
+    ';(()=>{const save=PDFLib.PDFDocument.prototype.save;PDFLib.PDFDocument.prototype.save=async function(...args){const result=await save.apply(this,args);window.demoPreviewBytes=Array.from(result);return result;};})();',contentType:'text/javascript'}));
   await page.route('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/**',route=>{
    const name=new URL(route.request().url()).pathname.split('/').pop();
    return route.fulfill({path:require.resolve('pdfjs-dist/build/'+name),contentType:'text/javascript',
@@ -216,16 +219,50 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   assert.equal(typeof calculations.wealth,'number');
   // The archived demo tenant PDF must be generated from the same public
   // report renderer and current Admin letter template, not from a static file.
-  await page.evaluate(()=>{
-   window.NICSettings.published={settlementLetterDefault:'<div>Aktuelle Admin-Briefvorlage DEMOPRUEFUNG</div>'};
+  const outputAttempts=[];page.on('download',()=>outputAttempts.push('download'));page.on('popup',()=>outputAttempts.push('popup'));
+  const publicLetterFile=process.env.IMMO_PUBLISHED_LETTER_FILE;
+  const publishedLetter=publicLetterFile?JSON.parse(fs.readFileSync(publicLetterFile,'utf8')):
+   '<div>Betriebskostenabrechnung {{Abrechnungsjahr}}</div><div>{{Anrede}},</div><div>Aktuelle Admin-Briefvorlage DEMOPRUEFUNG</div><div>{{Abrechnungsergebnis}}</div>';
+  await page.evaluate(template=>{
+   window.NICSettings.published={settlementLetterDefault:template};
    window.NICSettings.current.access.settlement.download='all';
-  });
+   window.NICSettings.current.access.settlement.share='all';
+   // An older locally edited demo template must not replace the global
+   // template on the seeded example archive.
+   window.NICDemo.store().setItems({'nic-settlement-letter-format-v1':'<p>Falsche lokale Altvorlage</p>'});
+  },publishedLetter);
   const seedArchive=await page.evaluate(key=>JSON.parse(window.NICDemo.store().getItem(key)),archiveKey);
-  const marker='Aktuelle Admin-Briefvorlage DEMOPRUEFUNG';
+  const marker=publicLetterFile?'hiermit erhalten Sie Ihre Betriebskostenabrechnung für den Nutzungszeitraum':'Aktuelle Admin-Briefvorlage DEMOPRUEFUNG';
   await page.locator('.tabs > [data-page="abrechnungen"]').click();
   const archiveYear=page.locator('#archiveFilterJahr');
   // At this desktop viewport the year filter is already visible. The filter toggle only exists visually on phones.
   await archiveYear.waitFor({state:'visible'});
+  const assertOutputLocked=async()=>{
+   const archived=page.locator('#settlementArchive .settlement-archive-row');
+   await archived.first().waitFor();
+   for(const name of ['Abrechnung drucken','Gespeichertes PDF mit Anlagen herunterladen','Abrechnung versenden','Als versendet markieren'])
+    assert.equal(await archived.getByRole('button',{name,exact:true}).count(),0,'Demo must not expose '+name);
+   assert.equal(await page.locator('#printPreviewButton').isHidden(),true);
+   assert.equal(await page.getByRole('button',{name:'PDF mit Anlagen herunterladen',exact:true}).count(),0);
+   // The existing feature guard must also reject direct invocation of hidden controls.
+   const before=outputAttempts.length;
+   await archived.first().locator('[aria-label="Abrechnung versenden"]').evaluate(el=>el.click());
+   await page.getByRole('button',{name:'Einstellungen öffnen'}).click();
+   for(const id of ['datenexport','mailkonfiguration']){
+    const option=page.locator('[data-section-option="'+id+'"]');
+    assert.equal(await option.evaluate(el=>el.closest('li').hidden),true);
+    await option.evaluate(el=>el.click());
+    assert.equal(await page.locator('#'+id).isVisible(),false);
+   }
+   for(const kind of ['master','archive'])await page.locator('[data-export="'+kind+'"]').evaluate(el=>el.click());
+   await page.getByRole('button',{name:'Einstellungen schließen'}).click();
+   await page.emulateMedia({media:'print'});
+   assert.equal(await page.locator('[data-settlement]').isVisible(),false,'Demo print media cannot expose the workspace');
+   await page.emulateMedia({media:'screen'});
+   assert.equal(outputAttempts.length,before);
+  };
+  await assertOutputLocked();
+
   // The current demo year immediately offers ready tenant statements in both
   // delivery states. The sent examples are seeded, never transmitted.
   await archiveYear.selectOption('2025');
@@ -256,18 +293,10 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
     await archiveRow.getByRole('button',{name:'Vorschau öffnen'}).click();
     const reportPreview=page.locator('#abrechnungen .settlement-archive').filter({has:page.getByRole('button',{name:'Schließen',exact:true})});
     await reportPreview.getByRole('img',{name:/PDF-Seite 2 von/}).waitFor({timeout:30000});
-    await reportPreview.getByRole('button',{name:'Schließen',exact:true}).click();
-    const popupPromise=page.waitForEvent('popup');
-    await archiveRow.getByRole('button',{name:'Abrechnung drucken'}).click();
-    const printed=await popupPromise;
-    try {
-     const native=printed.getByRole('link',{name:'PDF öffnen / drucken'});
-     await native.waitFor({timeout:30000});
-     const href=await native.getAttribute('href');
-     const pages=await page.evaluate(async href=>{
+    const pages=await page.evaluate(async ()=>{
       const pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.mjs');
       pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs';
-      const pdf=await pdfjs.getDocument({data:await (await fetch(href)).arrayBuffer(),isEvalSupported:false}).promise;
+      const pdf=await pdfjs.getDocument({data:Uint8Array.from(window.demoPreviewBytes),isEvalSupported:false}).promise;
       try {
        const pages=[];
        for(let i=1;i<=pdf.numPages;i++){
@@ -276,13 +305,17 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
        }
        return pages;
       }finally{await pdf.destroy();}
-     },href);
+     });
+     assert.ok(pages.every(text=>text.includes('DEMO - NUR VORSCHAU')),label+' must carry a preview watermark on every page');
+     await reportPreview.getByRole('button',{name:'Schließen',exact:true}).click();
      const title='Betriebskostenabrechnung '+year;
      const text=pages.join(' ');
      if(record.leaseId){
       assert.ok(pages[0].includes(marker),label+' must start with the Admin letter');
-      assert.ok(!pages[0].includes(title),label+' must have a separate letter page');
+      assert.ok(pages[0].includes('Guten Tag '+record.tenantName),label+' must start with the actual tenant greeting');
+      assert.ok(!text.includes('Falsche lokale Altvorlage'),label+' must use the global template');
       assert.ok(pages[1].includes(title),label+' report must follow the letter');
+      assert.ok(!pages[1].includes(marker),label+' letter must be on its own first page');
       assert.ok(text.includes(record.tenantName),label+' tenant is missing');
      }else{
       // The internal Vermieter gesamt report is not a letter to a tenant.
@@ -294,7 +327,6 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
       assert.match(text,/Ihre Vorauszahlung 2\.280,00 €/);
       assert.match(text,/Ihre Nachzahlung 240,00 €/);
      }
-    }finally{await printed.close();}
    }
   }
   assert.deepEqual(await readDraft(page),initial,'Viewing an archive does not overwrite the current demo draft');
@@ -377,6 +409,9 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
    await indicator.waitFor();
    await ready();
    const calls=privateCalls.length;
+   await page.evaluate(()=>{window.NICSettings.current.access.settlement.download='all';window.NICSettings.current.access.settlement.share='all';});
+   await page.locator('.tabs > [data-page="abrechnungen"]').click();
+   await assertOutputLocked();
    assert.equal((await readDraft(page)).contacts[created[0]],undefined);
    await addContact(owner);
    await contactTab();
@@ -468,6 +503,9 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
     return draft.ocrImportAudit?.rawText?.includes('Heizkostenabrechnung') && draft.ocrImportAudit.imported>=4;
   },draftKey,{timeout:15000});
   const imported=await readDraft(page);
+  assert.equal(await page.getByRole('button',{name:'Importprotokoll herunterladen',exact:true}).count(),0);
+  assert.deepEqual(outputAttempts,[],'No guest, registered or admin demo output');
+
   assert.match(imported.ocrImportAudit.rawText,/1\.020,00/);
   assert.deepEqual(errors,[]);
   console.log('Demo-Start, Kontakte, persistentes Löschen, Reset, Kontowechsel, Admin und Funktionssperren geprüft.');

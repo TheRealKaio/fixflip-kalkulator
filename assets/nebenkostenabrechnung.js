@@ -804,7 +804,11 @@ Mit freundlichen Grüßen
   }
   function standardRichLetter() {
     const html=window.NICSettings?.published?.settlementLetterDefault;
-    if(html){const result=letterContent(html);result.querySelectorAll('img[data-letter-logo]').forEach(node=>node.remove());return result;}
+    if(html){
+      const result=letterContent(html);
+      result.querySelectorAll('img[data-letter-logo]').forEach(node=>node.remove());
+      if(result.textContent.trim()||result.querySelector('[data-letter-outcome]'))return result;
+    }
     return plainRichLetter(defaultLetterTemplate);
   }
   function readRichLetter() {
@@ -1023,7 +1027,9 @@ Mit freundlichen Grüßen
    return year?{...entity.financing[year],startYear:null}:null;
   }
   // The global module rule always takes precedence over an individual feature.
-  function settlementAccessDecision(settings, action, authenticated) {
+  function settlementAccessDecision(settings, action, authenticated, demo=false) {
+    // Admin restrictions remain effective; demo output is always preview-only.
+    if(demo&&['download','share'].includes(action))return 'hidden';
     const rules={...settings?.access?.settlement};
     for(const [key,legacy] of [['objectHeating','heating'],['unitHeating','heating'],['objectMeters','meters'],['unitMeters','meters']])rules[key]??=rules[legacy]??'users';
     const keys=['module',action];
@@ -1034,8 +1040,8 @@ Mit freundlichen Grüßen
     return 'all';
   }
   function settlementAccess(action) {
-    return settlementAccessDecision(window.NICSettings?.current,action,
-      Boolean(window.NICAccess?.user)||window.NICDemo?.active===true);
+    const demo=demoActive()||window.NICDemo?.active===true;
+    return settlementAccessDecision(window.NICSettings?.current,action,Boolean(window.NICAccess?.user)||demo,demo);
   }
     function settlementMailMethodHidden(method){
      const rules=window.NICSettings?.current?.access?.mail;
@@ -1044,7 +1050,9 @@ Mit freundlichen Grüßen
   function permitSettlement(action, notify=true) {
     const decision=settlementAccess(action);
     if(decision==='all')return true;
-    if(notify)settlementNotice(decision==='users'?'Bitte melde dich an, um diese Funktion zu nutzen.':'Diese Funktion ist deaktiviert.');
+    if(notify)settlementNotice((demoActive()||window.NICDemo?.active===true)&&['download','share'].includes(action)
+     ?'Im Demo-Modus kannst du Abrechnungen ansehen. Download, Export, Druck und Versand sind deaktiviert.'
+     :decision==='users'?'Bitte melde dich an, um diese Funktion zu nutzen.':'Diese Funktion ist deaktiviert.');
     return false;
   }
   function settlementOAuthProviders(session){
@@ -3774,7 +3782,7 @@ Mit freundlichen Grüßen
      const rejected=(audit.rejected||[]).join('\n'),proposals=audit.proposals?.length?JSON.stringify(audit.proposals,null,2):'';
      if(rejected){detail.append(makeImportEl('h4','Nicht zugeordnete Betragszeilen'));const pre=makeImportEl('pre',rejected);pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';detail.append(pre);}
      if(proposals){const extra=document.createElement('details');extra.append(makeImportEl('summary','Ergänzende Prüfung · nur Vorschläge, keine automatische Buchung'));const pre=makeImportEl('pre',proposals);pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';extra.append(pre);detail.append(extra);}
-     detail.append(action('Importprotokoll herunterladen',()=>downloadImportLog(lines.join('\n')+'\n\n'+raw+'\n\nNicht zugeordnet:\n'+rejected+'\n\nZweitprüfung:\n'+proposals)));
+     if(settlementAccess('download')!=='hidden')detail.append(action('Importprotokoll herunterladen',()=>downloadImportLog(lines.join('\n')+'\n\n'+raw+'\n\nNicht zugeordnet:\n'+rejected+'\n\nZweitprüfung:\n'+proposals)));
     }
     let tableImportGeneration=0;
     function clearImportTransient(){
@@ -5176,7 +5184,7 @@ Mit freundlichen Grüßen
             }catch(error){
              if(generation===documentGeneration)documentStatus.textContent=settlementErrorMessage(error,'Dokument konnte nicht geladen werden.');
             }finally{link.disabled=false;}
-          });link.className='contact-edit';row.append(link);
+          });link.className='contact-edit';link.disabled=settlementAccess('download')!=='all';row.append(link);
           row.append(recordRemoveButton(record.name,async()=>{
             if(!documentScope(index)||currentId()!==index||documentBusy||!window.confirm('Dokument wirklich löschen?'))return;
             documentBusy=true;documentUpload.disabled=true;
@@ -5336,6 +5344,7 @@ Mit freundlichen Grüßen
      root.append(dialog);dialog.showModal();
     }
     function saveSettlementFile(file,name){
+     if(!permitSettlement('download'))return;
      const url=URL.createObjectURL(file),link=document.createElement('a');
      link.href=url;link.download=name;
      document.body.append(link);link.click();link.remove();
@@ -5351,7 +5360,7 @@ Mit freundlichen Grüßen
       const unit=savedUnits.find(u=>u.id===record.unitId);
       const object=savedObjects.find(o=>o.id===unit?.objectId);
       const link=action([record.year,object?.fields.propertyName,record.name].filter(Boolean).join(' · '),()=>downloadHeating(record));link.className='contact-edit';
-      row.append(link);
+      link.disabled=settlementAccess('download')!=='all';row.append(link);
       if(redraw)row.append(recordRemoveButton(record.name,async()=>{if(!window.confirm('Anlage '+record.name+' wirklich löschen?'))return;try{await heatingTransaction('readwrite',store=>store.delete(record.id));redraw();}catch{settlementNotice('PDF konnte nicht gelöscht werden.');}}));
       container.append(row);
      }
@@ -6015,6 +6024,14 @@ ${form.elements.fromName.value}`;
          canvas.style.cssText='display:block;width:100%;max-width:var(--settlement-pdf-preview-width, 210mm);height:auto;margin:0 auto;background:white;box-shadow:0 1px 5px #0003;';
          canvas.setAttribute('role','img');canvas.setAttribute('aria-label','PDF-Seite '+i+' von '+pdf.numPages);
          await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+         // Existing demo PDFs created before the watermark was introduced
+         // stay readable, but are never shown as an unmarked original.
+         if(demoActive()&&!record.demoPreview&&!record.pdfId?.startsWith('demo-file-')){
+          const ctx=canvas.getContext('2d');ctx.save();
+          ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(-Math.PI/6);
+          ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold '+Math.min(canvas.width,canvas.height)*.06+'px sans-serif';
+          ctx.fillStyle='rgba(64,64,64,.25)';ctx.fillText('DEMO - NUR VORSCHAU',0,0);ctx.restore();
+         }
          if(preview.isConnected)preview.append(canvas);
          page.cleanup();
         }
@@ -6108,6 +6125,7 @@ ${form.elements.fromName.value}`;
     byId('abrechnungen').append(archivePanel,archiveDetail);
     for(const button of pageButtons)button.addEventListener('click',positionWizardNavigation);
     function appendCombinedSettlements(container,records) {
+     if(!permitSettlement('download',false))return;
      const groups=new Map();
      for(const record of records){
       const lease=savedLeases.find(item=>item.id===record.leaseId);
@@ -9363,6 +9381,7 @@ ${form.elements.fromName.value}`;
      const checkbox=exportPage.querySelector('[data-export-pdfs="'+key+'"]');
      checkbox.addEventListener('change',()=>{button.textContent=checkbox.checked?'ZIP herunterladen':'Excel herunterladen';});
      button.addEventListener('click',async()=>{
+      if(!permitSettlement('download'))return;
       button.disabled=checkbox.disabled=true;
       exportStatus.textContent='';
       try{
@@ -9585,6 +9604,7 @@ ${form.elements.fromName.value}`;
       downloadExportFile(filename,blob);
     }
     function downloadExportFile(filename,blob){
+      if(!permitSettlement('download'))return;
       const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
     }
     function buildWorkbook(filename,headers,groups,data,instructions,extra){
@@ -10365,6 +10385,7 @@ ${form.elements.fromName.value}`;
      return 'Import '+now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate())+' '+pad(now.getHours())+':'+pad(now.getMinutes())+':'+pad(now.getSeconds())+' '+filename;
     }
     function downloadImportLog(text){
+     if(!permitSettlement('download'))return;
      const url=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='Importprotokoll.txt';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     }
     function recordImportLog(st,accepted,rejected,costRows){
@@ -10386,7 +10407,7 @@ ${form.elements.fromName.value}`;
        detail.append(makeImportEl('h4',title+' ('+records.length+')'));
        for(const item of records){const line=[item.line?'Zeile '+item.line:'',item.object,item.unit,item.tenant,item.period,item.reason].filter(Boolean).join(' · ');detail.append(makeImportEl('p',line));reportLines.push(line);}
       }
-      detail.append(action('Importprotokoll herunterladen',()=>downloadImportLog(reportLines.join('\n'))));}
+      if(settlementAccess('download')!=='hidden')detail.append(action('Importprotokoll herunterladen',()=>downloadImportLog(reportLines.join('\n'))));}
       logList.append(entry);
      }
     }
@@ -12518,7 +12539,11 @@ ${form.elements.fromName.value}`;
         ['name','taxNumber','taxId','hra','hrb'].forEach((key,index)=>{values[role+' '+contactLetterFields[index+11]]=company?.[key] || '';});
       }
       Object.assign(values, {Abrechnungsbeginn:dateLabel(statement.periodStart),Abrechnungsende:dateLabel(statement.periodEnd),Mietbeginn:dateLabel(statement.lease.start || ''),Mietende:dateLabel(statement.lease.end || '')});
-      const letter = letterContent(readRichLetter().innerHTML, values);
+      const source=context?.publishedDemoLetter?standardRichLetter():readRichLetter();
+      const letter=letterContent(source.innerHTML,values);
+      // A malformed or empty template cannot silently produce a blank cover.
+      if(context?.publishedDemoLetter&&!letter.textContent.trim())
+       return [['div',letterContent(plainRichLetter(defaultLetterTemplate).innerHTML,values).innerHTML,'letter-body','formatted']];
       return [
        ['div', letter.innerHTML, 'letter-body', 'formatted']
       ];
@@ -12601,6 +12626,7 @@ ${form.elements.fromName.value}`;
     // Print the same PDF bytes used for download and sending. Native PDF printing
     // remains an explicit user gesture, especially on iOS and embedded browsers.
     async function printSettlementPdf(title,loadPdf){
+     if(!permitSettlement('download'))return;
      const printWindow=window.open('','_blank');
      if(printWindow){
       printWindow.opener=null;
@@ -12609,6 +12635,7 @@ ${form.elements.fromName.value}`;
      }
      try{
       const blob=await loadPdf();
+      if(!permitSettlement('download',false)){if(printWindow&&!printWindow.closed)printWindow.close();return;}
       if(!(blob instanceof Blob)||!blob.size)throw Error('PDF-Datei fehlt.');
       const url=URL.createObjectURL(blob);
       if(!printWindow||printWindow.closed){
@@ -12657,7 +12684,7 @@ ${form.elements.fromName.value}`;
      const {year, leaseId, tenantId, unitId} = statement;
      const title = statement.report ? reportTitle(statement) : 'Anschreiben – Vorschau';
      const letter = statement.letter;
-     const [{PDFDocument, StandardFonts, rgb}, records, german] = await Promise.all([
+     const [{PDFDocument, StandardFonts, rgb, degrees}, records, german] = await Promise.all([
       loadSettlementPdfLibrary(), statement.report ? (attachmentOverride ?? heatingRecords()) : [],
       import('https://cdn.jsdelivr.net/npm/hyphen@1.10.6/de-1996/+esm').catch(() => null)
      ]);
@@ -12665,6 +12692,21 @@ ${form.elements.fromName.value}`;
      pdf.setTitle(title);
      const font = await pdf.embedFont(StandardFonts.Helvetica);
      const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+     // A demo PDF is never a usable original: every page, including any
+     // attachment, carries a visible preview watermark.
+     async function savePdf(){
+      if(demoActive()){
+       const label='DEMO - NUR VORSCHAU',angle=30*Math.PI/180;
+       for(const sheet of pdf.getPages()){
+        const {width,height}=sheet.getSize();
+        const size=Math.min(36,Math.min(width,height)*.09);
+        const length=bold.widthOfTextAtSize(label,size);
+        sheet.drawText(label,{x:(width-length*Math.cos(angle))/2,y:(height-length*Math.sin(angle))/2,
+         size,font:bold,rotate:degrees(30),color:rgb(.25,.25,.25),opacity:.25});
+       }
+      }
+      return new Blob([await pdf.save()],{type:'application/pdf'});
+     }
      let page, y, reportFooter = null, drawingLetter = false;
      let reportBottom = pdfMm(pdfMargins.vertical);
      function newPage() {
@@ -13025,7 +13067,7 @@ ${form.elements.fromName.value}`;
        }
       }
      }
-     if (!statement.report) return new Blob([await pdf.save()], {type:'application/pdf'});
+     if (!statement.report) return savePdf();
      drawingLetter=false;
      newPage();
      const copy = restoreReportNode(statement.report);
@@ -13046,7 +13088,7 @@ ${form.elements.fromName.value}`;
        throw Object.assign(Error('Öffne das Anlagen-PDF zur Kontrolle oder lade eine neue Version hoch.'),{attachmentName:record.name});
       }
      }
-     return new Blob([await pdf.save()], {type:'application/pdf'});
+     return savePdf();
     }
     const downloadSettlement = action('PDF mit Anlagen herunterladen', async () => {
      if(!permitSettlement('download'))return;
@@ -13065,6 +13107,7 @@ ${form.elements.fromName.value}`;
      }
     });
     downloadSettlement.disabled = true;
+    downloadSettlement.dataset.settlementFeature='download';
     byId('printPreviewButton').after(downloadSettlement, downloadStatus);
     function renderYearlyReport(doc, timeline, positions, index,context) {
      let statement = null;
@@ -13135,7 +13178,7 @@ ${form.elements.fromName.value}`;
      const positions=rows.filter(row=>row.category==='umlagefaehig'&&(String(row.values[2]).trim()||String(row.values[5]).trim())).map(row=>({
       shares:allocateTimelineAmount(Math.round(parseGermanNumber(row.values[5])*100),weights)
      }));
-     const context={fields,object,unit,leases,contacts:directory,rows,paid:(lease,start,end)=>{
+     const context={fields,object,unit,leases,contacts:directory,rows,publishedDemoLetter:true,paid:(lease,start,end)=>{
       const stored=data.payments?.[JSON.stringify([lease.id,record.periodStart,record.periodEnd])];
       // The previous demo seed stored whole euros as integer strings, unlike
       // the normal payment field. Legacy snapshots still preview correctly.
@@ -13217,7 +13260,7 @@ ${form.elements.fromName.value}`;
        const {history:ignored,...priorVersion}=previous||{};
        const pdf=await createSettlementPdf(record,attachments);
        const pdfId=crypto.randomUUID();pendingPdfs.push({id:pdfId,pdf});
-       const saved={...record,editing:false,pdfId,pdfLayoutVersion:settlementPdfLayoutVersion,version:corrected?(Number(previous.version)||0)+1:0,sentAt:null,sentBy:null,mailConfirmations:[],history:corrected?[...history,priorVersion]:history};
+       const saved={...record,editing:false,...(demoActive()?{demoPreview:true}:{}),pdfId,pdfLayoutVersion:settlementPdfLayoutVersion,version:corrected?(Number(previous.version)||0)+1:0,sentAt:null,sentBy:null,mailConfirmations:[],history:corrected?[...history,priorVersion]:history};
        if(idx<0)next.push(saved);else next[idx]=saved;
       }
       assertStorageOwner();
@@ -13486,6 +13529,7 @@ ${form.elements.fromName.value}`;
     }
     const workspace = document.createElement('section');
     workspace.dataset.settlement = '';
+    if(demoActive())workspace.dataset.settlementDemoPreview='';
     // Phone-only presentation; tablets and desktop retain their existing navigation.
     const phone = /iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent) || navigator.userAgentData?.mobile === true;
     if (phone) workspace.dataset.settlementPhone = '';
@@ -13495,6 +13539,7 @@ ${form.elements.fromName.value}`;
     const style = document.createElement('style');
     // The workspace uses a shadow root, so the shared page button states need a local rule.
     style.textContent = styles + settlementReportCss + `
+      @media print{:host([data-settlement-demo-preview]){display:none!important}}
       :host{
        font-family:var(--nic-body-font-family,var(--nic-font));
        --nic-green:${settlementPalette.green};
@@ -14440,6 +14485,10 @@ ${form.elements.fromName.value}`;
     function mailSettingsVisible(){return !demoActive()&&(!settlementMailMethodHidden('central')||!settlementMailMethodHidden('account'));}
     function mailSettingsAllowed(method){const rules=window.NICSettings?.current?.access?.mail||{};return !settlementMailMethodHidden(method)&&!!window.NICAccess?.user?.id&&rules.module!=='hidden'&&rules[method]!=='hidden'&&settlementAccess('share')==='all';}
     function refreshMailMenu(){
+     const exportVisible=settlementAccess('download')!=='hidden';
+     const exportItem=settingsNavigation.element.querySelector('[data-section-option="datenexport"]');
+     if(exportItem)exportItem.parentElement.hidden=!exportVisible;
+     if(!exportVisible&&exportPage.classList.contains('settings-active'))selectSettings('einstellungen');
      const visible=mailSettingsVisible();
      const item=settingsNavigation.element.querySelector('[data-section-option="mailkonfiguration"]');if(item)item.parentElement.hidden=!visible;
      if(!visible&&mailPage.classList.contains('settings-active'))selectSettings('einstellungen');
@@ -14568,7 +14617,7 @@ ${form.elements.fromName.value}`;
     root.append(settings);
     function selectSettings(id) {
       if(id==='heizen-warmwasser')loadHeatingCatalog();
-      if(id==='mailkonfiguration'&&!mailSettingsVisible())id='einstellungen';
+      if((id==='mailkonfiguration'&&!mailSettingsVisible())||(id==='datenexport'&&settlementAccess('download')==='hidden'))id='einstellungen';
       if(id==='mailkonfiguration')void renderMailSettings();else {if(!mailConnecting)++mailGeneration;}
       for (const page of settingsPages) page.classList.toggle('settings-active', page.id === id);
       settingsNavigation.setActive(id);
@@ -14907,6 +14956,7 @@ ${form.elements.fromName.value}`;
       @media(max-width:700px) and (orientation:portrait){.settlement-archive-row .archive-link{flex-basis:100%}.archive-actions{flex:1 1 100%;max-width:100%;flex-wrap:wrap}}
       .settlement-archive-row .archive-delete{display:inline-flex!important;visibility:visible!important;align-items:center;justify-content:center;flex:0 0 32px;margin-inline-start:auto;color:var(--nic-ink);background:transparent;border:0}
       .archive-actions{display:flex;flex:0 0 auto;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:6px;margin-inline-start:auto}
+      .archive-actions [hidden],.settings-menu li[hidden],#printPreviewButton[hidden],button[data-settlement-feature=download][hidden]{display:none!important}
       .archive-actions .archive-icon-button{display:grid;place-items:center;min-width:36px;min-height:36px}
       .archive-actions .archive-icon-button:disabled{visibility:visible;opacity:.55}
       .archive-icon-button svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}

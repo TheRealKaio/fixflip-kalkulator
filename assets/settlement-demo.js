@@ -367,8 +367,8 @@
     if (!window.NICDemo.active) return;
     const anonymous = owner === guest;
     dialog('Demo-Modus',anonymous ?
-      'Sie befinden sich in einer Beispielumgebung. Testen Sie die Funktionen und verändern oder löschen Sie Daten nach Belieben.' :
-      'Sie befinden sich in der Demo-Umgebung. Ihre persönlichen Daten bleiben unverändert.', [
+      'Sie befinden sich in einer Beispielumgebung. Testen Sie die Funktionen und verändern oder löschen Sie Daten nach Belieben. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.' :
+      'Sie befinden sich in der Demo-Umgebung. Ihre persönlichen Daten bleiben unverändert. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.', [
         ['↻ Demo-Daten wiederherstellen', modal=>{modal.close();confirmReset();}],
         anonymous ? ['Kostenlos registrieren', modal=>{modal.close();return window.NICAccess.login(false,true);},true] :
           ['Demo-Modus beenden', ()=>change(false),true]

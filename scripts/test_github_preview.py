@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError, URLError
-from prepare_github_preview import prepare, public_layout, preview_layout, PREFIX, PUBLIC_SETTINGS
+from prepare_github_preview import prepare, public_layout, preview_layout, live_preview_settings, PREFIX, PUBLIC_SETTINGS
 
 
 class PreviewTests(unittest.TestCase):
@@ -53,6 +53,21 @@ class PreviewTests(unittest.TestCase):
             self.assertNotEqual(hashed,new_hashed)
             self.assertIn(new_hashed,(target/'index.html').read_text())
             self.assertIn(PREFIX+'budget/',(target/'index.html').read_text())
+
+    def test_public_admin_letter_is_in_preview_snapshot(self):
+        opener=MagicMock()
+        letter='<div>Betriebskostenabrechnung {{Abrechnungsjahr}}</div><div>Guten Tag {{Mieter}}</div>'
+        opener.return_value.__enter__.return_value.read.return_value=json.dumps({
+            'revision':461,'settings':{'meta':{'content':{}},'layout':{'bodySize':18},
+            'settlementLetterDefault':letter,'access':{'settlement':{'download':'all'}},
+            'mediaLibrary':{'notForPreview':'private'},'reporting':{'oauth':'notForPreview'}}
+        }).encode()
+        revision, snapshot, layout=live_preview_settings(opener)
+        self.assertEqual(revision,461)
+        self.assertEqual(snapshot['settlementLetterDefault'],letter)
+        for key in ('access','reporting','mediaLibrary'):
+            self.assertNotIn(key,snapshot)
+        self.assertEqual(layout,{'bodySize':18})
 
     def test_public_layout_copies_only_valid_visual_settings(self):
         defaults={'font':'system','bodySize':16,'h1':45,'buttonText':'AUTO'}

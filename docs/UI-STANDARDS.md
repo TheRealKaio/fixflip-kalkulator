@@ -952,11 +952,16 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
   „Demo-Daten zurücksetzen? Persönliche Daten bleiben unverändert.“ und
   mittig „Wiederherstellen“; das Schließkreuz bricht die Abfrage ab.
 - Die Demo-Abrechnung nutzt die reguläre PDF-Erzeugung und das zentral
-  eingestellte Layout einschließlich der Anschreibenvorlage.
+  eingestellte Layout einschließlich der Anschreibenvorlage. Jede PDF-Seite ist
+  als „DEMO - NUR VORSCHAU“ gekennzeichnet.
 - Die Demo nutzt dieselben Editoren, Importe, Abrechnungsregeln und
-  Berechnungen. Im Admin deaktivierte Funktionen bleiben auch in der Demo
-  deaktiviert. Die Demo führt lokale Arbeitsschritte aus und unterbindet echte
-  Versandaktionen und Änderungen an globalen Einstellungen.
+  Berechnungen; neue Abrechnungen sind ausschließlich lokal und als Vorschau
+  verfügbar. Die zentralen Admin-Regeln bleiben wirksam. Unabhängig von
+  Freigaben sind PDF-Download, Druck, Versand, Versandmarkierungen,
+  Excel-/ZIP-Datenexport und Importprotokoll-Download im Demo-Modus für Gäste,
+  registrierte Nutzer und Administratoren gesperrt. Statische Importvorlagen
+  sind weiterhin abrufbar, da sie keine erfassten Nutzerdaten enthalten.
+  Die Demo ändert keine globalen Einstellungen und berührt keine persönlichen Daten.
 
 - Objektbearbeitung: Dokumente als letzter aufklappbarer Abschnitt in voller Breite unter Vermieter/in und Hausverwaltung. Gemeinsamer Dokumenteneditor für Kontakte und Objekte mit gleicher Gestaltung und Upload-Aktion. Objektdokumente nutzen den persönlichen Dokumentenspeicher mit objektbezogener Kennung; im Demo-Modus ausschließlich den lokalen Demo-Speicher. Unter dem letzten Dokumentenabschnitt im Objekt keine zusätzliche Trennlinie; die Trennlinie vor den Editor-Aktionen bleibt erhalten.
 

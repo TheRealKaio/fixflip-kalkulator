@@ -277,6 +277,10 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
   await page.route('**/backend-config.json',route=>route.fulfill({json:{enabled:false}}));
   await page.goto('http://localhost/#admin-company');
   await page.locator('#nicAdminContent #settingsForm').waitFor({state:'visible'});
+  // Admin startup selects its initial tab asynchronously and closes the
+  // navigation menu. Wait for that real initialization before interacting.
+  await page.waitForFunction(()=>!!window.NICAdminUI?.ready);
+  await page.evaluate(()=>window.NICAdminUI.ready);
   for(const viewport of width===390?[{width:390,height:844},{width:844,height:390}]:[{width:1440,height:900}]){
    await page.setViewportSize(viewport);await page.evaluate(()=>window.scrollTo(0,0));
    const toggle=page.locator('.nic-brand-bar .nic-menu-toggle');
@@ -580,17 +584,10 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
       assert.equal(await pdfPages.count(),pageCount);
       assert.ok(await pdfPages.evaluateAll(nodes=>nodes.every(n=>n.width>0&&n.height>0&&Math.abs(n.getBoundingClientRect().width/n.getBoundingClientRect().height-n.width/n.height)<.01)),'Stored PDF is visible and proportionally scaled');
      assert(await detail.evaluate(el=>getComputedStyle(el).position==='static'&&getComputedStyle(el).overflowY==='visible'),'Screen preview grows in the page flow');
-     const popup=page.waitForEvent('popup');
-     await tenantRow.getByRole('button',{name:'Abrechnung drucken'}).click();
-     const printed=await popup;
-     try {
-      const pdfLink=printed.getByRole('link',{name:'PDF öffnen / drucken'});
-      await pdfLink.waitFor({timeout:30000});
-      assert.equal(await pdfLink.evaluate(async a=>new TextDecoder().decode((await (await fetch(a.href)).arrayBuffer()).slice(0,5))),'%PDF-');
-      assert.equal(await printed.locator('.a4-page, #nicContentView, .preview-toolbar').count(),0);
-     } finally {
-      await printed.close();
-     }
+     for(const name of ['Abrechnung drucken','Gespeichertes PDF mit Anlagen herunterladen','Abrechnung versenden','Als versendet markieren'])
+      assert.equal(await tenantRow.getByRole('button',{name,exact:true}).count(),0,'Newly created demo settlement is preview-only: '+name);
+     const saved=await page.evaluate(()=>JSON.parse(NICDemo.store().getItem('nic-settlement-archive-v1')));
+     assert(saved.every(record=>record.demoPreview===true),'Local demo snapshots carry the preview-only marker');
      await detail.getByRole('button',{name:'Schließen',exact:true}).click();
      await detail.waitFor({state:'hidden'});
     }

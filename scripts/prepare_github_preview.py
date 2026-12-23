@@ -16,6 +16,7 @@ LIVE_PREVIEW_SETTINGS = 'https://www.neustart-immocheck.de/api/index.php?r=setti
 PUBLIC_PREVIEW_FIELDS = (
     'company', 'social', 'favicon', 'websiteLogo', 'appleTouchIcon', 'meta',
     'sharing', 'imageAlts', 'legal', 'content', 'contentSections', 'navigationVisibility',
+    'settlementLetterDefault',
 )
 
 
