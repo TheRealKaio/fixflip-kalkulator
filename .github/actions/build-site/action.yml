@@ -746,7 +746,9 @@ runs:
         node --check _site/one-tap-select.js
         # Keep the settlement model and UI in one fingerprinted/PWA-cached asset.
         cat assets/immo-profitability.js assets/settlement-demo.js assets/nebenkostenabrechnung.js > _site/nebenkostenabrechnung.js
-        cp -R assets/import-samples _site/import-samples
+        mkdir -p _site/import-samples/demo
+        cp assets/import-samples/*.* _site/import-samples/
+        cp assets/import-samples/demo/*.{pdf,xlsx,csv} _site/import-samples/demo/
         node scripts/build_paddle_runtime.mjs
         cp assets/ImmoCheck_Objekt_und_Mieterdaten_V4.xlsx _site/
         node --check _site/nebenkostenabrechnung.js
