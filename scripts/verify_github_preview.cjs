@@ -587,7 +587,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await removeContact.isVisible(),true);
    page.once('dialog',dialog=>dialog.accept());
    await removeContact.click();
-   assert.equal(await mariaEdit.count(),0,'Confirm removes the contact');
+   await mariaEdit.waitFor({state:'detached'});
    await page.reload();
    await openContacts();
    assert.equal(await mariaEdit.count(),0,'Deleted contact stays deleted after reload');
