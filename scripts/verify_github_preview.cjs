@@ -566,7 +566,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await contacts.getByRole('option',{name:'Mara Test · Mieter/in',exact:true}).click();
    assert.equal(await contacts.locator('#tenantDetails').count(),0);
    await historyGroup.locator('summary').click();
-   assert.equal(await historyGroup.getByText('Noch keine gespeicherten Mieterabrechnungen.').isVisible(),true);
+   await historyGroup.getByText('Hier findest du deine gespeicherten Betriebs- und Heizkostenabrechnungen. Bisher sind keine vorhanden.',{exact:true}).waitFor({state:'visible'});
    await historyGroup.locator('summary').click();
    await contacts.locator('#settlementContactField1').fill('Maria');
    await contacts.getByRole('button',{name:'Änderungen speichern'}).click();
