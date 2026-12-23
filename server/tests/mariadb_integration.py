@@ -301,10 +301,11 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 "letter":[["div","<p>Fiktives Anschreiben</p>","letter-body","formatted"]],"demoPreview":True,
                 "sentBy":"demo","sentAt":"2026-02-02T10:00:00Z"}]
             values={draft_key:json.dumps(demo_draft),"nic-settlement-archive-v1":json.dumps(demo_archive)}
-            publication={"revision":0,"values":values,"confirmPublic":True}
+            publication={"owner":owner("c"),"revision":0,"values":values,"confirmPublic":True}
             call("demo-template",publication,status=401)
             call("demo-template",publication,"b",status=403)
             call("demo-template",publication,"c",token=admin_token,csrf="invalid",status=403)
+            call("demo-template",{**publication,"owner":owner("b")},"c",token=admin_token,status=409)
             call("demo-template",{**publication,"confirmPublic":False},"c",token=admin_token,status=400)
             call("demo-template",{**publication,"values":{**values,"private-key":"not allowed"}},"c",token=admin_token,status=400)
             invalid={**demo_archive[0],"sentTo":"private@example.test"}

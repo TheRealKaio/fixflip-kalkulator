@@ -636,9 +636,11 @@ async function demoTemplate(body){
   if(demoTemplateVersion!==1)return {revision:0,values:null,updatedAt:null,unsupported:true};
   return api('demo-template');
  }
+ const owner=user?.id;
  if(!await requireAdmin())throw Error('Administrator-Anmeldung erforderlich.');
+ if(!owner||user?.id!==owner)throw Error('Benutzerkonto gewechselt.');
  if(demoTemplateVersion!==1)throw Error('Der Server unterstützt die Demo-Veröffentlichung noch nicht.');
- return api('demo-template',body);
+ return api('demo-template',{...body,owner});
 }
 function mountDemoPublication(){
  const panel=document.getElementById('panel-users');

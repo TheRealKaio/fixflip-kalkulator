@@ -2685,6 +2685,7 @@ function nic_run(): void {
     }
     if ($route==='demo-template' && $method==='POST') {
         $admin=nic_admin($db,$c);
+        if(!is_string($input['owner']??null)||!hash_equals($admin['id'],$input['owner']))nic_fail('Benutzerkonto gewechselt.',409);
         if(($input['confirmPublic']??null)!==true||!is_int($input['revision']??null)||$input['revision']<0)nic_fail('Bitte die öffentliche Veröffentlichung bestätigen.');
         $values=nic_demo_template_values($input['values']??null);
         $db->beginTransaction();
