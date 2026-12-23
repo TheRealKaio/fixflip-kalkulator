@@ -125,8 +125,10 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
    .find(record=>record.year==='2025'&&record.leaseId==='demo-lease-a'),archiveKey);
   assert(seedTenant?.pdfId,'Demo provides a tenant archive record');
   await page.locator('.tabs > [data-page="abrechnungen"]').click();
-  await page.locator('#settlementArchive').getByRole('button',{name:'Abrechnungen filtern'}).click();
-  await page.locator('#archiveFilterJahr').selectOption('2025');
+  const archiveYear=page.locator('#archiveFilterJahr');
+  // At this desktop viewport the year filter is already visible. The filter toggle only exists visually on phones.
+  await archiveYear.waitFor({state:'visible'});
+  await archiveYear.selectOption('2025');
   const tenantArchive=page.locator('#settlementArchive .settlement-archive-row').filter({hasText:'Jona Beispielfeld'}).first();
   await tenantArchive.getByRole('button',{name:'Vorschau öffnen'}).click();
   const reportPreview=page.locator('#abrechnungen .settlement-archive').filter({has:page.getByRole('button',{name:'Schließen',exact:true})});
