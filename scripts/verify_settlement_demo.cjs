@@ -255,13 +255,29 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   const assertOutputLocked=async()=>{
    const archived=page.locator('#settlementArchive .settlement-archive-row');
    await archived.first().waitFor();
-   for(const name of ['Abrechnung drucken','Gespeichertes PDF mit Anlagen herunterladen','Abrechnung versenden','Als versendet markieren'])
-    assert.equal(await archived.getByRole('button',{name,exact:true}).count(),0,'Demo must not expose '+name);
+   // Complete demo rows show the same seven actions as real accounts.
+   for(const row of await archived.all()){
+    const actions=row.locator('.archive-actions > button');
+    assert.equal(await actions.count(),7);
+    assert.equal(await row.locator('.archive-actions > button:visible').count(),7);
+    assert.equal(await row.locator('.archive-actions > button[aria-disabled="true"]').count(),4);
+    assert.equal(await row.locator('.archive-actions > button:not([aria-disabled="true"]):enabled').count(),3);
+   }
    assert.equal(await page.locator('#printPreviewButton').isHidden(),true);
    assert.equal(await page.getByRole('button',{name:'PDF mit Anlagen herunterladen',exact:true}).count(),0);
-   // The existing feature guard must also reject direct invocation of hidden controls.
    const before=outputAttempts.length;
-   await archived.first().locator('[aria-label="Abrechnung versenden"]').evaluate(el=>el.click());
+   const archiveBefore=await page.evaluate(key=>NICDemo.store().getItem(key),archiveKey);
+   await page.evaluate(()=>{window.demoOutputNotices=[];window.NICNotice=(message,options)=>window.demoOutputNotices.push({message,options});});
+   const blocked=archived.first().locator('.archive-actions > button[aria-disabled="true"]');
+   for(const button of await blocked.all()){
+    // Real pointer input, despite aria-disabled describing the unavailable action.
+    await button.click({force:true});
+   }
+   const notices=await page.evaluate(()=>{const notices=window.demoOutputNotices;delete window.NICNotice;delete window.demoOutputNotices;return notices;});
+   const signedIn=await page.evaluate(()=>Boolean(NICAccess.user));
+   assert.equal(notices.length,4);
+   assert(notices.every(({message,options})=>message===(signedIn?'Demo-Modus. Bitte wechseln Sie in Ihr Benutzerkonto.':'Demo-Modus. Bitte melden Sie sich an.')&&options.persistent===false&&options.signalColor));
+   assert.equal(await page.evaluate(key=>NICDemo.store().getItem(key),archiveKey),archiveBefore,'Demo actions cannot change delivery status');
    await page.getByRole('button',{name:'Einstellungen öffnen'}).click();
    for(const id of ['datenexport','mailkonfiguration']){
     const option=page.locator('[data-section-option="'+id+'"]');

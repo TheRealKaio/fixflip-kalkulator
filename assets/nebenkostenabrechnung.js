@@ -5884,47 +5884,63 @@ ${form.elements.fromName.value}`;
      row.append(link);
      const controls = document.createElement('div');
      controls.className = 'archive-actions';
-     const addControl = (symbol, name, handler, icon) => {
-      const button = action(symbol, handler);
+     const demo=demoActive()||window.NICDemo?.active===true;
+     const demoOutputNotice=()=>settlementNotice(window.NICAccess?.user?
+      'Demo-Modus. Bitte wechseln Sie in Ihr Benutzerkonto.':'Demo-Modus. Bitte melden Sie sich an.',{persistent:false});
+     const addControl = (symbol, name, handler, icon, demoLocked=false) => {
+      // A locked demo action remains focusable/clickable but never runs its
+      // output handler. The existing permission checks remain in place.
+      const showDemoNotice=demo&&demoLocked;
+      const button = action(symbol, showDemoNotice?demoOutputNotice:handler);
       button.className = 'contact-edit';
       if (icon) {
        button.classList.add('archive-icon-button');
        button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icon}</svg>`;
       }
-      button.title = name;
+      button.title = showDemoNotice?'Demo-Modus · '+name:name;
       button.setAttribute('aria-label', name);
+      if(showDemoNotice)button.setAttribute('aria-disabled','true');
       controls.append(button);
       return button;
      };
-     if (redraw && (record?.report||demoActive()&&record?.editData)) {
+     if (redraw && record && (demo||record.report)) {
       const edit=addControl('', 'Abrechnung korrigieren',()=>editArchivedSettlement(record),archivePencilIcon);
       edit.disabled=!record.editData;if(edit.disabled)edit.title='Ursprüngliche Bearbeitungsdaten fehlen.';
-      if(record.pdfId||record.report)addControl('', 'Vorschau öffnen', () => showArchivedSettlement(record), previewIcon);
-      if((record.pdfId||record.report)&&settlementAccess('download')!=='hidden')addControl('', 'Abrechnung drucken', () => {if(permitSettlement('download'))void printSettlementPdf(reportTitle(record),()=>archivedPdf(record));}, printIcon);
-      if((record.pdfId||record.report)&&settlementAccess('download')!=='hidden')addControl('', 'Gespeichertes PDF mit Anlagen herunterladen', async () => {
+      const hasPreview=Boolean(record.pdfId||record.report);
+      if(demo||hasPreview){
+       const preview=addControl('', 'Vorschau öffnen', () => showArchivedSettlement(record), previewIcon);
+       preview.disabled=!hasPreview;
+       if(preview.disabled)preview.title='Keine gespeicherte Vorschau verfügbar.';
+      }
+      if(demo||hasPreview&&settlementAccess('download')!=='hidden')addControl('', 'Abrechnung drucken', () => {if(permitSettlement('download'))void printSettlementPdf(reportTitle(record),()=>archivedPdf(record));}, printIcon,true);
+      if(demo||hasPreview&&settlementAccess('download')!=='hidden')addControl('', 'Gespeichertes PDF mit Anlagen herunterladen', async () => {
        if(!permitSettlement('download'))return;
        try {
         const pdf=await archivedPdf(record);
         if(!demoActive())await window.NICAccess?.authorizeSettlementPdfDownload?.(record.pdfId);
         downloadHeating({name: reportTitle(record) + '.pdf', pdf});
        } catch (error) { settlementNotice(error.message || 'PDF konnte nicht erstellt werden.'); }
-      }, archiveDownloadIcon);
+      }, archiveDownloadIcon,true);
      }
      if (redraw && record) {
       const canSend = canSendArchivedSettlement(record);
-      const send = addControl('', 'Abrechnung versenden', () => sendArchivedSettlement(record, redraw), sendIcon);
-      send.disabled = !canSend;
-      send.hidden=settlementMailMethodHidden('central')&&settlementMailMethodHidden('account');
-      if (!canSend) send.title = 'Versand ist für vollständig gespeicherte Abrechnungen verfügbar.';
+      const send = addControl('', 'Abrechnung versenden', () => sendArchivedSettlement(record, redraw), sendIcon,true);
+      if(!demo){
+       send.disabled = !canSend;
+       send.hidden=settlementMailMethodHidden('central')&&settlementMailMethodHidden('account');
+       if (!canSend) send.title = 'Versand ist für vollständig gespeicherte Abrechnungen verfügbar.';
+      }
       {
        const locked=record.sentAt&&record.sentBy!=='user';
        const undo=record.sentBy==='user'&&!!record.sentAt;
        const mark=addControl('',locked?'Bereits per E-Mail versendet':undo?'Versandmarkierung zurücknehmen':'Als versendet markieren',
-        ()=>toggleArchivedManualDelivery(record,redraw),undo?archiveUndoIcon:archiveConfirmIcon);
-       mark.hidden=settlementAccess('share')==='hidden';
-       mark.disabled=!!locked||!!record.editing||!record.id;
-       if(record.editing)mark.title='Bitte zuerst die Korrektur abschließen.';
-       else if(!record.id)mark.title='Eindeutige Abrechnungskennung fehlt.';
+        ()=>toggleArchivedManualDelivery(record,redraw),undo?archiveUndoIcon:archiveConfirmIcon,true);
+       if(!demo){
+        mark.hidden=settlementAccess('share')==='hidden';
+        mark.disabled=!!locked||!!record.editing||!record.id;
+        if(record.editing)mark.title='Bitte zuerst die Korrektur abschließen.';
+        else if(!record.id)mark.title='Eindeutige Abrechnungskennung fehlt.';
+       }
       }
       const remove = recordRemoveButton('Mieterabrechnung ' + record.year, () => deleteArchivedSettlement(record,redraw));
       remove.classList.add('archive-delete');
@@ -14999,7 +15015,9 @@ ${form.elements.fromName.value}`;
       .archive-actions{display:flex;flex:0 0 auto;flex-wrap:nowrap;align-items:center;justify-content:flex-end;gap:6px;margin-inline-start:auto}
       .archive-actions [hidden],.settings-menu li[hidden],#printPreviewButton[hidden],button[data-settlement-feature=download][hidden]{display:none!important}
       .archive-actions .archive-icon-button{display:grid;place-items:center;min-width:36px;min-height:36px}
-      .archive-actions .archive-icon-button:disabled{visibility:visible;opacity:.55}
+      .archive-actions .archive-icon-button:is(:disabled,[aria-disabled="true"]){visibility:visible;opacity:.55}
+      .archive-actions .archive-icon-button[aria-disabled="true"]{cursor:pointer;pointer-events:auto}
+      @media(max-width:700px) and (orientation:portrait){.settlement-archive-row .archive-actions{flex-wrap:wrap}}
       .archive-icon-button svg{display:block;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
       .settlement-archive .a4-page{display:block;width:auto;min-height:0;margin-block:12px;box-shadow:none}
       .settlement-archive .settlement-letter{white-space:pre-line}

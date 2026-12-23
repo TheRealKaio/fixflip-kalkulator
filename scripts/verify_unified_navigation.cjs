@@ -599,12 +599,21 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
       assert.equal(await pdfPages.count(),pageCount);
       assert.ok(await pdfPages.evaluateAll(nodes=>nodes.every(n=>n.width>0&&n.height>0&&Math.abs(n.getBoundingClientRect().width/n.getBoundingClientRect().height-n.width/n.height)<.01)),'Stored PDF is visible and proportionally scaled');
      assert(await detail.evaluate(el=>getComputedStyle(el).position==='static'&&getComputedStyle(el).overflowY==='visible'),'Screen preview grows in the page flow');
-     for(const name of ['Abrechnung drucken','Gespeichertes PDF mit Anlagen herunterladen','Abrechnung versenden','Als versendet markieren'])
-      assert.equal(await tenantRow.getByRole('button',{name,exact:true}).count(),0,'Newly created demo settlement is preview-only: '+name);
      const saved=await page.evaluate(()=>JSON.parse(NICDemo.store().getItem('nic-settlement-archive-v1')));
      assert(saved.every(record=>record.demoPreview===true),'Local demo snapshots carry the preview-only marker');
      await detail.getByRole('button',{name:'Schließen',exact:true}).click();
      await detail.waitFor({state:'hidden'});
+     assert.equal(await tenantRow.locator('.archive-actions > button:visible').count(),7,'All seven demo actions are visible');
+     for(const name of ['Abrechnung drucken','Gespeichertes PDF mit Anlagen herunterladen','Abrechnung versenden','Als versendet markieren']){
+      const blocked=tenantRow.getByRole('button',{name,exact:true});
+      assert(await blocked.isVisible());
+      assert.equal(await blocked.getAttribute('aria-disabled'),'true','Newly created demo settlement is preview-only: '+name);
+     }
+     await tenantRow.getByRole('button',{name:'Abrechnung versenden',exact:true}).click({force:true});
+     const notice=page.locator('.nic-global-notice');
+     await notice.waitFor({state:'visible'});
+     assert.match(await notice.innerText(),/Demo-Modus.*Bitte melden Sie sich an/s);
+     await notice.getByRole('button',{name:'Hinweis schließen'}).click();
      // The actual admin card in the isolated Pages preview publishes the
      // current demo work in this browser, not the personal-data namespace.
      const demoBefore=await page.evaluate(()=>{
