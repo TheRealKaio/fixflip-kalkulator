@@ -42,8 +42,7 @@ def frontend_file_limit(relative):
 
 
 def validate_file(relative):
-    is_demo_csv = relative == 'import-samples/demo/stammdaten.csv'
-    if ((Path(relative).suffix.lower() not in EXTENSIONS and not is_ocr_wasm(relative) and not is_demo_csv)
+    if ((Path(relative).suffix.lower() not in EXTENSIONS and not is_ocr_wasm(relative))
             or any(not re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_.-]*', part)
                    or part.lower() in {'api', 'immocheck-private'}
                    for part in relative.split('/'))

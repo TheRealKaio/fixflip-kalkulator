@@ -1086,11 +1086,10 @@ const css=element('style');css.textContent=`
 .nic-demo-indicator[hidden]{display:none!important}
 .nic-demo-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .nic-demo-dialog-head h2{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
-.nic-auth-dialog .nic-demo-close{flex:none;width:auto;min-height:44px;padding-inline:12px}
-.nic-demo-pdf[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:10px;width:min(820px,calc(100% - 24px));max-width:none;height:min(840px,calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)));overflow:hidden}
-.nic-demo-pdf-pages{min-height:0;overflow:auto;overscroll-behavior:contain;background:#e9edf0;padding:8px}
-.nic-demo-pdf-pages canvas{display:block;width:100%;height:auto;margin:0 auto 8px;background:#fff}
-.nic-demo-pdf footer a{display:inline-flex;align-items:center;min-height:44px}
+.nic-auth-dialog button.nic-demo-close{flex:none;box-sizing:border-box;display:grid;place-items:center;width:44px;min-width:44px;min-height:44px;height:44px;padding:0!important;margin:0!important;background:transparent!important;border:0!important;box-shadow:none!important;filter:none!important;transform:none!important;color:var(--nic-ink,#172033)!important}
+.nic-demo-close svg{width:24px;height:24px;pointer-events:none}
+.nic-demo-dialog.nic-demo-reset .nic-auth-actions{display:flex;justify-content:center}
+.nic-demo-dialog.nic-demo-reset .nic-auth-actions > button{flex:none;width:auto}
 .nic-demo-dialog button.nic-demo-primary{background:var(--nic-highlight-bg,#f3cf54)!important}
 @media print{.nic-demo-indicator{display:none}.nic-demo-active body{padding-bottom:0}}
 .nic-auth-dialog::backdrop{background:#0f172a88}

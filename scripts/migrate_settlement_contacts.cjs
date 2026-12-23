@@ -174,7 +174,7 @@ function convertDocuments(documents,contacts,tenancies){
  const seen=new Set();
  for(const [i,document] of documents.entries()){
   const location='documents['+i+']';
-  if(!isObject(document)||!['logos','pdfs','attachments','contactdocs'].includes(document.kind)||
+  if(!isObject(document)||!['logos','pdfs','attachments','contactdocs','objectdocs'].includes(document.kind)||
     typeof document.key!=='string'||!/^[a-zA-Z0-9_-]{1,64}$/.test(document.key))fail(location,'Ungültiger Dokumenteintrag.');
   const key=document.kind+'/'+document.key;
   if(seen.has(key))fail(location,'Doppelte Dokumentkennung.');
@@ -200,7 +200,7 @@ function migrateAccountExport(account,generate=randomUUID){
  const records=result.data.filter(record=>record?.namespace==='settlement-state');
  if(records.length>1)fail('Export','Mehrere Abrechnungsdatenbereiche.');
  if(!records.length){
-  if(result.documents.some(document=>['attachments','contactdocs'].includes(document?.kind)))
+  if(result.documents.some(document=>['attachments','contactdocs','objectdocs'].includes(document?.kind)))
    fail('Export','Kontaktdokumente ohne Abrechnungsdatenbereich.');
   return result;
  }

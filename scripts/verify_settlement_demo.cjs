@@ -25,6 +25,8 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
    if(kind==='read')return {revision:0,payload:null};
    throw Error('Unerwartete produktive Aktion aus der Demo.');
   });
+  await page.route('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js',route=>
+   route.fulfill({path:require.resolve('pdf-lib/dist/pdf-lib.min.js'),contentType:'text/javascript'}));
   await page.route('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/**',route=>{
    const name=new URL(route.request().url()).pathname.split('/').pop();
    return route.fulfill({path:require.resolve('pdfjs-dist/build/'+name),contentType:'text/javascript',
@@ -32,7 +34,6 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   });
   await page.route('http://localhost/**',route=>{
    const path=new URL(route.request().url()).pathname;
-   if(path.startsWith('/import-samples/demo/'))return route.fulfill({path:'assets'+path});
    if(path==='/app.js')return route.fulfill({contentType:'text/javascript',body:source});
    return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><main id="nicContentView"></main><script defer src="/app.js"></script>'});
   });
@@ -68,10 +69,40 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   await ready();
   await indicator.waitFor();
   const initial=await readDraft(page);
+  assert.deepEqual(initial.contacts['demo-a'].slice(5,8),['Mustergasse 13','22559','Hamburg']);
+  assert.equal(initial.contacts['demo-a'][17],undefined);
+  for(const lease of initial.leases){
+   if(lease.tenantId!=='demo-a')assert.equal(initial.contacts[lease.tenantId][17],lease.id);
+   for(const resident of lease.residents||[])assert.equal(initial.contacts[resident.contactId][17],resident.id);
+  }
+  assert.equal(initial.rows.length,10);
+  assert.ok(initial.rows.some(row=>row[0]==='ruecklage'));
+  assert.ok(initial.rows.some(row=>row[0]==='nicht_umlagefaehig'));
+  assert.ok(initial.rows.some(row=>row[1][0]==='Hausmeister'&&row[2].length>0));
   assert.equal(initial.objects.length,3);
   assert.equal(initial.units.length,3);
   assert.equal(initial.leases.filter(lease=>lease.unitId===initial.units[2].id).length,2);
   assert.equal(initial.units[1].meters[0].readings.length,2);
+  // The object document editor shares the ordinary document UI; demo files never
+  // cross object IDs or reach the authenticated document API.
+  await page.locator('.tabs > [data-page="objekte"]').click();
+  const openDemoObject=async object=>{
+   await page.locator('#objectOverview').getByRole('button',{name:object.fields.propertyName+' bearbeiten',exact:true}).click();
+   await page.locator('#objectDocumentList').locator('..').locator(':scope > summary').click();
+   await page.locator('#objectDocumentUpload').waitFor({state:'visible'});
+  };
+  await openDemoObject(initial.objects[0]);
+  await page.locator('#objectDocumentList').getByText('Hier kannst du beispielsweise Energieausweise, Grundrisse oder andere Gebäudeunterlagen hinterlegen.',{exact:true}).waitFor();
+  await page.locator('#objectDocumentFile').setInputFiles({name:'energieausweis.txt',mimeType:'text/plain',buffer:Buffer.from('Testdokument')});
+  await page.locator('#objectDocumentList').getByRole('button',{name:/energieausweis.txt ·/}).waitFor();
+  await openDemoObject(initial.objects[1]);
+  await page.locator('#objectDocumentList').getByText('Hier kannst du beispielsweise Energieausweise, Grundrisse oder andere Gebäudeunterlagen hinterlegen.',{exact:true}).waitFor();
+  assert.equal(await page.locator('#objectDocumentList').getByText(/energieausweis.txt/).count(),0);
+  await openDemoObject(initial.objects[0]);
+  await page.locator('#objectDocumentList').getByRole('button',{name:/energieausweis.txt ·/}).waitFor();
+  await page.locator('#objectDocumentList').getByRole('button',{name:'energieausweis.txt löschen',exact:true}).click();
+  await page.locator('#objectDocumentList').getByText('Hier kannst du beispielsweise Energieausweise, Grundrisse oder andere Gebäudeunterlagen hinterlegen.',{exact:true}).waitFor();
+  assert.equal(privateCalls.length,0);
   const calculations=await page.evaluate(({draftKey,archiveKey})=>{
    const store=window.NICDemo.store();
    const draft=JSON.parse(store.getItem(draftKey));
@@ -84,6 +115,51 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   assert.deepEqual(calculations.statuses,['Abrechnung erledigt','Abrechnung unvollständig','Abrechnung erledigt']);
   assert.equal(calculations.rent,1020000);
   assert.equal(typeof calculations.wealth,'number');
+  // The archived demo tenant PDF must be generated from the same public
+  // report renderer and current Admin letter template, not from a static file.
+  await page.evaluate(()=>{
+   window.NICSettings.published={settlementLetterDefault:'<div>Aktuelle Admin-Briefvorlage DEMOPRUEFUNG</div>'};
+   window.NICSettings.current.access.settlement.download='all';
+  });
+  const seedTenant=await page.evaluate(key=>JSON.parse(window.NICDemo.store().getItem(key))
+   .find(record=>record.year==='2025'&&record.leaseId==='demo-lease-a'),archiveKey);
+  assert(seedTenant?.pdfId,'Demo provides a tenant archive record');
+  await page.locator('.tabs > [data-page="abrechnungen"]').click();
+  await page.locator('#settlementArchive').getByRole('button',{name:'Abrechnungen filtern'}).click();
+  await page.locator('#archiveFilterJahr').selectOption('2025');
+  const tenantArchive=page.locator('#settlementArchive .settlement-archive-row').filter({hasText:'Jona Beispielfeld'}).first();
+  await tenantArchive.getByRole('button',{name:'Vorschau öffnen'}).click();
+  const reportPreview=page.locator('#abrechnungen .settlement-archive').filter({has:page.getByRole('button',{name:'Schließen',exact:true})});
+  await reportPreview.getByRole('img',{name:/PDF-Seite 2 von/}).waitFor({timeout:30000});
+  await reportPreview.getByRole('button',{name:'Schließen',exact:true}).click();
+  const popupPromise=page.waitForEvent('popup');
+  await tenantArchive.getByRole('button',{name:'Abrechnung drucken'}).click();
+  const printed=await popupPromise;
+  try {
+   const native=printed.getByRole('link',{name:'PDF öffnen / drucken'});
+   await native.waitFor({timeout:30000});
+   const href=await native.getAttribute('href');
+   const text=await page.evaluate(async href=>{
+    const pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs';
+    const pdf=await pdfjs.getDocument({data:await (await fetch(href)).arrayBuffer(),isEvalSupported:false}).promise;
+    try {
+     const strings=[];
+     for(let i=1;i<=pdf.numPages;i++){
+      const p=await pdf.getPage(i);
+      strings.push(...(await p.getTextContent()).items.map(item=>item.str));
+     }
+     return strings.join(' ');
+    }finally{await pdf.destroy();}
+   },href);
+   assert.match(text,/Aktuelle Admin-Briefvorlage DEMOPRUEFUNG/);
+   assert.match(text,/Betriebskostenabrechnung 2025/);
+   assert.match(text,/Jona Beispielfeld/);
+  }finally{await printed.close();}
+  assert.deepEqual(await readDraft(page),initial,'Viewing an archive does not overwrite the current demo draft');
+  assert.deepEqual(privateCalls,[]);
+  await page.evaluate(()=>window.NICSettings.current.access.settlement.download='hidden');
+
   assert.equal(await page.locator('#printPreviewButton').isHidden(),true);
   await indicator.click();
   const modal=page.getByRole('dialog',{name:'Demo-Modus'});
@@ -94,17 +170,11 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   await page.evaluate(()=>window.NICSettings.current.access.settlement.download='all');
   await page.setViewportSize({width:390,height:700});
   await indicator.click();
-  await modal.getByText('Beispieldateien',{exact:true}).click();
-  const example=modal.getByRole('link',{name:'Hausgeldabrechnung mit Heizkostenanlage'});
-  assert.match(await example.getAttribute('href'),/hausgeldabrechnung-mit-heizkostenanlage\.pdf$/);
-  await example.click();
-  const preview=page.getByRole('dialog',{name:'Hausgeldabrechnung mit Heizkostenanlage'});
-  await preview.getByRole('img',{name:'PDF-Seite 2 von 2'}).waitFor({timeout:15000});
-  assert.equal(context.pages().length,1,'PDF stays in the application');
-  await preview.getByRole('button',{name:'Schließen',exact:true}).click();
-  assert.equal(await example.evaluate(link=>document.activeElement===link),true);
-  assert.equal(await modal.getByText('Beispieldateien',{exact:true}).isVisible(),true);
-  await modal.getByRole('button',{name:'Schließen',exact:true}).click();
+  assert.equal(await modal.getByText('Beispieldateien').count(),0);
+  assert.equal(await modal.getByRole('link').count(),0);
+  const close=modal.getByRole('button',{name:'Schließen',exact:true});
+  assert.equal(await close.locator('svg path').count(),1);
+  await close.click();
   await page.setViewportSize({width:1440,height:950});
   await addContact('Browserdemo');
   const created=Object.entries((await readDraft(page)).contacts).find(([,contact])=>contact[2]==='Browserdemo');
@@ -135,7 +205,16 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   assert.equal((await readDraft(page)).objects.length,0);
   await indicator.click();
   await modal.getByRole('button',{name:/Demo-Daten wiederherstellen/}).click();
-  await page.waitForLoadState('domcontentloaded');
+  const reset=page.getByRole('dialog',{name:'Demo-Daten zurücksetzen?'});
+  await reset.waitFor({state:'visible'});
+  assert.equal(await reset.getByText('Persönliche Daten bleiben unverändert.').count(),1);
+  assert.equal(await reset.getByRole('button').count(),2);
+  await reset.getByRole('button',{name:'Schließen',exact:true}).click();
+  assert.equal((await readDraft(page)).objects.length,0);
+  await indicator.click();
+  await modal.getByRole('button',{name:/Demo-Daten wiederherstellen/}).click();
+  await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),reset.getByRole('button',{name:'Wiederherstellen',exact:true}).click()]);
+  await page.waitForFunction(key=>window.NICDemo?.active&&JSON.parse(window.NICDemo.store().getItem(key)).objects.length===3,draftKey);
   await ready();
   assert.deepEqual((await readDraft(page)).objects,initial.objects);
   assert.equal(await page.evaluate(key=>localStorage.getItem(key),draftKey),null);
@@ -173,7 +252,7 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   assert.deepEqual(Object.keys((await readDraft(page)).contacts),Object.keys(initial.contacts));
   await page.goto(url.replace('manuell','upload'));
   await ready();
-  await page.locator('#wegUploadInput').setInputFiles('assets/import-samples/demo/hausgeldabrechnung-mit-heizkostenanlage.pdf');
+  await page.locator('#wegUploadInput').setInputFiles('scripts/fixtures/demo-hausgeld-heizkosten.pdf');
   await page.waitForFunction(key=>{
     const draft=JSON.parse(window.NICDemo.store().getItem(key));
     return draft.ocrImportAudit?.rawText?.includes('Heizkostenabrechnung') && draft.ocrImportAudit.imported>=4;

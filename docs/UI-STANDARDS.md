@@ -940,11 +940,18 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - Gäste beginnen mit Beispieldaten. Der Hinweis öffnet Wiederherstellung und
   Registrierung. Angemeldete Nutzer wechseln über das Kundenmenü oder den
   Demo-Hinweis zurück zu ihren persönlichen Daten.
-- PDF-Beispiele öffnen in einem Dialog mit sichtbarer Schaltfläche
-  „Schließen“. Die Seiten scrollen innerhalb der Vorschau. Nach dem
-  Schließen bleibt die Dateiliste geöffnet. Dateinamen und Linktexte nennen
-  den Dokumenttyp und gegebenenfalls den Belegstatus.
+- Das Demo-Menü enthält keine separate Beispieldateiliste. Es verwendet
+  rechts oben das rahmenlose Standard-Schließkreuz ohne Hover-Hervorhebung.
+  Die Rücksetzabfrage enthält ausschließlich den kurzen Hinweis
+  „Demo-Daten zurücksetzen? Persönliche Daten bleiben unverändert.“ und
+  mittig „Wiederherstellen“; das Schließkreuz bricht die Abfrage ab.
+- Die Demo-Abrechnung nutzt die reguläre PDF-Erzeugung und das zentral
+  eingestellte Layout einschließlich der Anschreibenvorlage.
 - Die Demo nutzt dieselben Editoren, Importe, Abrechnungsregeln und
   Berechnungen. Im Admin deaktivierte Funktionen bleiben auch in der Demo
   deaktiviert. Die Demo führt lokale Arbeitsschritte aus und unterbindet echte
   Versandaktionen und Änderungen an globalen Einstellungen.
+
+- Objektbearbeitung: Dokumente als letzter aufklappbarer Abschnitt in voller Breite unter Vermieter/in und Hausverwaltung. Gemeinsamer Dokumenteneditor für Kontakte und Objekte mit gleicher Gestaltung und Upload-Aktion. Objektdokumente nutzen den persönlichen Dokumentenspeicher mit objektbezogener Kennung; im Demo-Modus ausschließlich den lokalen Demo-Speicher.
+
+- Belegimport: HEIC/HEIF-Dateien mit oder ohne MIME-Typ sind in Direktauswahl und Arbeitsmaske zulässig. Die Bilddekodierung nutzt zuerst die Browserfunktion, andernfalls einen lokalen, befristeten libheif-Worker. Das Bild geht wie andere Fotoformate in die vorhandene OCR-Verarbeitung ein; kein externer Konvertierungsdienst. Die bisherige Begrenzung auf 3200 px bzw. 6 Mio. Pixel bleibt erhalten.

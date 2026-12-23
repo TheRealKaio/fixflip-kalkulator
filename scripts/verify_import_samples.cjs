@@ -129,7 +129,7 @@ async function verifyImportSamples(page, width) {
    const formatRows=await dialog.locator('.nic-example-formats li').allTextContents();
    assert.deepEqual(formatRows,[
     ...(originalIndex===1?['Excel-Datei • XLSX']:[]),
-    'PDF-Datei • PDF','Bilddatei • JPG, PNG oder WEBP',
+    'PDF-Datei • PDF','Bilddatei • JPG, PNG, WEBP oder HEIC/HEIF',
    ]);
   }
   if(originalIndex===1){

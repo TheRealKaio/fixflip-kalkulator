@@ -419,6 +419,23 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             }
             assert call("user-data",who="b",query=query("b"))[0]==before
 
+            object_id=json.loads(before["payload"]["values"][draft_key])["objects"][0]["id"]
+            def object_doc(key,owner_id,object_id):
+                return {"owner":owner_id,"kind":"objectdocs","action":"write","operations":[{
+                    "action":"add","key":key,"field":"blob","mime":"text/plain",
+                    "binary":base64.b64encode(b"object fixture").decode(),
+                    "value":{"id":key,"name":"fixture.txt","objectId":object_id}
+                }]}
+            assert call("user-documents",object_doc("object-fixture",owner("b"),object_id),"b")[0]["ok"]
+            call("user-documents",object_doc("object-invalid",owner("b"),"nonexistent-object"),"b",status=400)
+            scoped={"owner":owner("b"),"kind":"objectdocs","action":"list","objectId":object_id}
+            assert [r["id"] for r in call("user-documents",scoped,"b")[0]["records"]]==["object-fixture"]
+            call("user-documents",scoped,"e",status=409)
+            get_object={"owner":owner("b"),"kind":"objectdocs","action":"get","key":"object-fixture"}
+            assert call("user-documents",get_object,"b")[0]["record"]["value"]["objectId"]==object_id
+            assert call("user-documents",{**get_object,"owner":owner("e")},"e")[0]["record"] is None
+            assert call("user-documents",{**get_object,"action":"write","operations":[{"action":"delete","key":"object-fixture"}]},"b")[0]["ok"]
+
             def contact_doc(key,contact_id,mode="add"):
                 return {"owner":owner("b"),"kind":"contactdocs","action":"write","operations":[{
                     "action":mode,"key":key,"field":"blob","mime":"text/plain",
@@ -522,7 +539,10 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 clear_master["values"][draft_key]=json.dumps({**current,"objects":[],"units":[]})
                 call("user-data",{"payload":clear_master,"revision":protected["revision"]},"b",query("b"),status=400)
                 cleared_archive=call("user-data",{"payload":new_payload,"revision":protected["revision"]},"b",query("b"))[0]
+                assert call("user-documents",object_doc("cascade-object",owner("b"),"obj-b"),"b")[0]["ok"]
                 cleared_master=call("user-data",{"payload":clear_master,"revision":cleared_archive["revision"]},"b",query("b"))[0]
+                assert call("user-documents",{**get_object,"key":"cascade-object"},"b")[0]["record"] is None
+                call("user-documents",object_doc("cascade-object",owner("b"),"obj-b"),"b",status=400)
                 assert cleared_master["deletedMasterRecords"]=={
                     **master_registry,"objects":["obj-b"],"units":["unit-b"],
                     "meters":["meter-b"],"readings":["47d3fea1-fda1-4f20-8ba5-b49652a949d3"],
