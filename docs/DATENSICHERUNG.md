@@ -229,3 +229,17 @@ Der GENESIS-Cache enthält ausschließlich öffentlich verfügbare Jahreswerte.
 Er liegt getrennt von den Kontodaten und lässt sich über den geplanten
 Serverabruf wieder aufbauen. Seine Zugangsdaten stehen in der privaten
 Serverkonfiguration.
+
+### ZIP-Export der Objekt- und Kundendaten
+
+Die Option „PDF-Anhänge aus Kontakten und Objekten mit exportieren“ enthält
+die Excel-Stammdaten und die originalen PDFs beider Dokumentenbereiche.
+Die Zuordnung erfolgt über die jeweilige Kontakt- oder Objektkennung im
+ZIP-Manifest (einschließlich Dateiname, Erstellungsdatum und Dokumentkennung).
+Beim Rückimport in ein anderes Konto werden die PDFs dem tatsächlich
+zugeordneten Datensatz zugewiesen. Dokumente gelöschter Datensätze bleiben
+ausgenommen, solange deren Neuanlage nicht ausdrücklich bestätigt wird.
+Das Dokument-Löschregister wird pro Dokumentenbereich geprüft. Eine bereits
+belegte Dokumentkennung mit abweichender Datei oder Zuordnung wird vor
+Übernahme der Stammdaten beanstandet. Andere Dateiformate gehören nicht
+zur PDF-Option.

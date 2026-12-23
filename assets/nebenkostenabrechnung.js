@@ -9658,10 +9658,18 @@ ${form.elements.fromName.value}`;
       documents.push({...metadata,path});
      }
      if(kind==='master'){
-      if(!store)throw Error('Bitte für den Export der Kundenstamm-PDFs anmelden.');
-      const records=await contactDocumentTransaction('readonly',target=>target.getAll());
-      for(const {blob,id,contactId,name,createdAt} of records){
-       if(contacts[contactId]&&blob?.type==='application/pdf')await add({id,contactId,name,createdAt},blob);
+      if(!store)throw Error('Bitte für den Export der Kontakt- und Objekt-PDFs anmelden.');
+      await store.flush();
+      checkOwner();
+      for(const [transaction,foreignKey,exists] of [
+       [contactDocumentTransaction,'contactId',id=>Object.hasOwn(contacts,id)&&Boolean(contacts[id])],
+       [objectDocuments.transaction,'objectId',id=>savedObjects.some(object=>object.id===id)]
+      ]){
+       const records=await transaction('readonly',target=>target.getAll());
+       checkOwner();
+       for(const {blob,id,[foreignKey]:ownerId,name,createdAt} of records){
+        if(exists(ownerId)&&blob?.type==='application/pdf')await add({id,[foreignKey]:ownerId,name,createdAt},blob);
+       }
       }
      }else{
       for(const id of archivePdfIds(workbook.records)){
@@ -10962,7 +10970,7 @@ ${form.elements.fromName.value}`;
       const periods=Array.isArray(lease.periods)?lease.periods.map(term=>convert('terms',term)).filter(Boolean):lease.periods;
       return [{...next,unitId:unitIds.get(lease.unitId)??lease.unitId,periods}];
      });
-     return {data:{...incoming,objects:restoredObjects,units:restoredUnits,leases:restoredLeases},deleted,recreated};
+     return {data:{...incoming,objects:restoredObjects,units:restoredUnits,leases:restoredLeases},deleted,recreated,objectIds};
     }
     // The full XLSX format is separate from the generic column-mapping import.
     // Parse and validate every row before looking up or writing any account data.
@@ -11233,7 +11241,7 @@ ${form.elements.fromName.value}`;
       rows:billing.rows,references,taxDraftUnit:'',confirmedVacancy:'',manualTemplatePrepared:false,ocrImportAudit:audit};
     }
     function showMasterWorkbook(incoming,legacy=false,documents=[],contactChoices=new Map(),recreateMaster=false,billingImport=null){
-     const {data,deleted:deletedMaster,recreated}=restoreDeletedMasterWorkbook(
+     const {data,deleted:deletedMaster,recreated,objectIds:restoredObjectIds}=restoreDeletedMasterWorkbook(
       incoming,(type,id)=>privateSettlementStore?.wasMasterRecordDeleted(type,id)===true,recreateMaster,modelId
      );
      const {objects,units,leases,contacts:importedContacts}=data;
@@ -11387,8 +11395,14 @@ ${form.elements.fromName.value}`;
       }
       indexes.set(sourceIndex,index);
      }
-     if(documents.some(item=>typeof item.contactId!=='string'||!Object.hasOwn(importedContacts,item.contactId)||!importedContacts[item.contactId]||
-      typeof item.name!=='string'||!/\.pdf$/i.test(item.name)||new TextEncoder().encode(item.name).length>255||/[\u0000-\u001f]/.test(item.name)||!Number.isFinite(Date.parse(item.createdAt))))throw Error('Ungültige Kundendokumente im ZIP.');
+     if(documents.some(item=>{
+      const contact=Object.hasOwn(item,'contactId'),object=Object.hasOwn(item,'objectId');
+      const validOwner=contact!==object&&(contact?
+       typeof item.contactId==='string'&&Object.hasOwn(importedContacts,item.contactId)&&Boolean(importedContacts[item.contactId]):
+       typeof item.objectId==='string'&&incoming.objects.some(record=>record.id===item.objectId));
+      return !validOwner||typeof item.name!=='string'||!/\.pdf$/i.test(item.name)||new TextEncoder().encode(item.name).length>255||
+       /[\u0000-\u001f]/.test(item.name)||!Number.isFinite(Date.parse(item.createdAt));
+     }))throw Error('Ungültige Kontakt- oder Objekt-PDF-Zuordnung im ZIP.');
      if(contactConflicts.length){
       if(billingImport)reportBillingExcelStatus('Einzelabrechnung erkannt.','Bitte nur die nicht eindeutige Kontaktzuordnung prüfen.');
       const form=makeImportEl('section');
@@ -11428,7 +11442,7 @@ ${form.elements.fromName.value}`;
      }
      const skipped=value=>value!==undefined&&value!==''&&contactChoices.get(String(value))?.mode==='skip';
      const sourceDocuments=documents;
-     documents=documents.filter(item=>!skipped(item.contactId));
+     documents=documents.filter(item=>Object.hasOwn(item,'objectId')?Boolean(restoredObjectIds?.get(item.objectId)):!skipped(item.contactId));
      const ref=value=>value===undefined||value===''?value:indexes.get(String(value));
      function merge(existing,records,naturalKey,kind,group,originalKey=naturalKey){
       const result=existing.slice(),ids=new Map(),used=new Set();
@@ -11569,13 +11583,33 @@ ${form.elements.fromName.value}`;
         status.textContent='Keine Änderungen ausgewählt.';return;
        }
        const documentStore=privateSettlementStore;
-       if(documents.length&&!documentStore)throw Error('Bitte für den Import der Kundenstamm-PDFs anmelden.');
+       if(documents.length&&!documentStore)throw Error('Bitte für den Import der Kontakt- und Objekt-PDFs anmelden.');
        const prepared=await Promise.all(documents.map(async item=>{
-        const index=indexes.get(item.contactId),digest=await exportPdfDigest(item.pdf);
-        return {...item,index,digest,legacyId:await exportPdfDigest(new Blob([JSON.stringify([item.id,index,digest])]))};
+        const isObject=Object.hasOwn(item,'objectId');
+        const index=isObject?objectPlan.ids.get(restoredObjectIds.get(item.objectId)):indexes.get(item.contactId);
+        if(index===undefined||index===null||index==='')throw Error('Ein PDF hat keine gültige Zielzuordnung.');
+        const digest=await exportPdfDigest(item.pdf);
+        return {...item,index:String(index),digest,kind:isObject?'objectdocs':'contactdocs',
+         ...(!isObject?{legacyId:await exportPdfDigest(new Blob([JSON.stringify([item.id,index,digest])]))}:{})};
        }));
-       const deletedIds=await deletedPrivateDocumentIds('contactdocs',prepared.flatMap(item=>[item.id,item.legacyId]),documentStore);
-       const documentPlan=planDeletedDocumentImport(prepared,deletedIds,confirmDeletedDocumentImport,modelId);
+       const documentPlan={entries:[],skipped:0};
+       for(const kind of ['contactdocs','objectdocs']){
+        const items=prepared.filter(item=>item.kind===kind);
+        const deletedIds=await deletedPrivateDocumentIds(kind,items.flatMap(item=>[item.id,item.legacyId].filter(Boolean)),documentStore);
+        const plan=planDeletedDocumentImport(items,deletedIds,confirmDeletedDocumentImport,modelId);
+        documentPlan.entries.push(...plan.entries);documentPlan.skipped+=plan.skipped;
+       }
+       // Check collisions before changing master data. A document may never be moved to another owner by import.
+       for(const item of documentPlan.entries){
+        if(documentStore!==privateSettlementStore)throw Error('Benutzerkonto gewechselt.');
+        const isObject=item.kind==='objectdocs',foreignKey=isObject?'objectId':'contactId';
+        const transaction=isObject?objectDocuments.transaction:contactDocumentTransaction;
+        let existing=await transaction('readonly',target=>target.get(item.id));
+        if(!existing&&item.legacyId)existing=await transaction('readonly',target=>target.get(item.legacyId));
+        if(existing){
+         if(existing[foreignKey]!==item.index||!(existing.blob instanceof Blob)||await exportPdfDigest(existing.blob)!==item.digest)throw Error('Eine PDF-Kennung ist bereits mit einer anderen Datei belegt.');
+        }
+       }
        if(documentStore!==privateSettlementStore||JSON.stringify([contacts,savedObjects,savedUnits,savedLeases])!==snapshot)
         throw Error('Stammdaten oder Benutzerkonto wurden zwischenzeitlich geändert. Bitte Import erneut öffnen.');
        if(writeStatistics&&settlementStorage.getItem(statisticsKey)!==statisticsBefore)throw Error('Die Statistikeinstellungen wurden zwischenzeitlich geändert. Bitte öffne den Import erneut.');
@@ -11606,22 +11640,27 @@ ${form.elements.fromName.value}`;
        updateContacts();renderContacts();renderUnits();
        if(documentPlan.entries.length){
         await documentStore.flush();
-        for(const {id,index,name,createdAt,pdf,digest,legacyId} of documentPlan.entries){
+        for(const {id,index,name,createdAt,pdf,digest,legacyId,kind} of documentPlan.entries){
+         const isObject=kind==='objectdocs',foreignKey=isObject?'objectId':'contactId';
+         const transaction=isObject?objectDocuments.transaction:contactDocumentTransaction;
          const check=()=>{
-          if(documentStore!==privateSettlementStore||!contactDocumentScope(index)||contacts[index]!==next[0][index])throw Error('Kontakt oder Benutzerkonto wurde gewechselt.');
+          const valid=isObject?objectDocuments.scope(index)&&savedObjects.find(object=>object.id===index)===next[1].find(object=>object.id===index):
+           contactDocumentScope(index)&&contacts[index]===next[0][index];
+          if(documentStore!==privateSettlementStore||!valid)throw Error('Kontakt, Objekt oder Benutzerkonto wurde gewechselt.');
          };
          check();
-         let existing=await contactDocumentTransaction('readonly',target=>target.get(id));
+         let existing=await transaction('readonly',target=>target.get(id));
          check();
-         if(!existing&&legacyId)existing=await contactDocumentTransaction('readonly',target=>target.get(legacyId));
+         if(!existing&&legacyId)existing=await transaction('readonly',target=>target.get(legacyId));
          if(existing){
-          if(existing.contactId!==String(index)||!(existing.blob instanceof Blob)||await exportPdfDigest(existing.blob)!==digest)throw Error('Eine PDF-Kennung ist bereits mit einer anderen Datei belegt.');
+          if(existing[foreignKey]!==index||!(existing.blob instanceof Blob)||await exportPdfDigest(existing.blob)!==digest)throw Error('Eine PDF-Kennung ist bereits mit einer anderen Datei belegt.');
           continue;
          }
          check();
-         await contactDocumentTransaction('readwrite',target=>target.add({id,contactId:String(index),name,createdAt,blob:pdf}));
+         await transaction('readwrite',target=>target.add({id,[foreignKey]:index,name,createdAt,blob:pdf}));
         }
         if(editingContact!==null)void renderContactDocuments(editingContact);
+        if(editingObjectId&&objectDocuments.group.open)void objectDocuments.render(editingObjectId);
        }
        recordImportLog({filename:'ImmoCheck-Stammdaten'},[{reason:added+' neue Stammdatensätze, '+selected.size+' aktualisierte Felder'}],[]);
        const store=privateSettlementStore;
@@ -11708,7 +11747,7 @@ ${form.elements.fromName.value}`;
       importPanel.append(totals,makeImportEl('p','Es wird ein Entwurf erstellt. Es wird keine Abrechnung versendet.','muted'));
      }else importPanel.append(makeImportEl('p',objects.length+' Objekte · '+units.length+' Einheiten · '+leases.length+' Mietverhältnisse · '+Object.values(importedContacts).filter(Boolean).length+' Kontakte'));
      importPanel.append(review);
-     if(documents.length)importPanel.append(makeImportEl('p',documents.length+' PDF-Anhänge werden ihren Kontakten zugeordnet.'));
+     if(documents.length)importPanel.append(makeImportEl('p',documents.length+' PDF-Anhänge werden ihren Kontakten und Objekten zugeordnet.'));
      if(legacy&&!billingImport)importPanel.append(makeImportEl('p','Älterer Export. Enthaltene Stammdaten werden übernommen. Objekt-Kontakt-Zuordnungen, Einheitenarten und individuelle Verteilerschlüssel sind in dieser Datei nicht enthalten.','muted'));
      importPanel.append(importActionRow(action('Abbrechen',clearImportTransient),apply),status);
     }
@@ -14454,7 +14493,7 @@ ${form.elements.fromName.value}`;
         <article>
           <h4>Objekt- und Kundendaten</h4>
           <p>Gespeicherte Objekte, Einheiten, Finanzierungen, Kontakte und Mietverhältnisse exportieren.</p>
-          <label class="export-pdf-option"><input type="checkbox" data-export-pdfs="master"><span>PDF-Anhänge aus dem Kundenstamm mit exportieren</span></label>
+          <label class="export-pdf-option"><input type="checkbox" data-export-pdfs="master"><span>PDF-Anhänge aus Kontakten und Objekten mit exportieren</span></label>
           <button type="button" class="btn settlement-highlight" data-export="master">Excel herunterladen</button>
         </article>
         <article>
