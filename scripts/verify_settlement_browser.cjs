@@ -1613,10 +1613,28 @@ try {
  const imported=await draft();
  const {objects,units,leases,contacts,fields}=imported;
  const withoutTermIds=items=>items.map(lease=>({...lease,periods:lease.periods.map(({id,...period})=>period)}));
- assert.deepEqual({objects,units,leases:withoutTermIds(leases),contacts},{...masterSnapshot,leases:withoutTermIds(masterSnapshot.leases)});
+ // The source is intentionally a legacy guest fixture with short master IDs.
+ // Newly imported records must use UUIDs, but all content and the full object
+ // → unit → lease relationship must survive the mapping without duplication.
+ const uuidV4=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+ for(const [type,records] of Object.entries({objects,units,leases})){
+  assert.equal(records.length,masterSnapshot[type].length,type+' count');
+  assert.ok(records.every(record=>uuidV4.test(record.id)),type+' must have new UUIDv4 identifiers');
+ }
+ const objectIds=new Map(masterSnapshot.objects.map((item,i)=>[item.id,objects[i].id]));
+ const unitIds=new Map(masterSnapshot.units.map((item,i)=>[item.id,units[i].id]));
+ const expected={
+  objects:masterSnapshot.objects.map(item=>({...item,id:objectIds.get(item.id)})),
+  units:masterSnapshot.units.map(item=>({...item,id:unitIds.get(item.id),objectId:objectIds.get(item.objectId)})),
+  leases:withoutTermIds(masterSnapshot.leases.map((item,i)=>({...item,id:leases[i].id,unitId:unitIds.get(item.unitId)}))),
+  contacts:masterSnapshot.contacts
+ };
+ assert.deepEqual({objects,units,leases:withoutTermIds(leases),contacts},expected);
+ const masterIds=[...objects,...units,...leases].map(record=>record.id);
+ assert.equal(new Set(masterIds).size,masterIds.length,'UUIDs must not be reused across record types');
  const termIds=leases.flatMap(lease=>lease.periods.map(period=>period.id));
- assert.ok(termIds.length>0&&termIds.every(id=>/^[a-f0-9-]{36}$/.test(id)));
- assert.equal(new Set(termIds).size,termIds.length);
+ assert.ok(termIds.length>0&&termIds.every(id=>uuidV4.test(id)));
+ assert.equal(new Set([...masterIds,...termIds]).size,masterIds.length+termIds.length);
  assert.equal(fields.wizardYear,'2030');
  await upload.setInputFiles(file);
  await apply.click();
@@ -1647,8 +1665,8 @@ try {
  const updated=await draft();
  assert.equal(updated.objects[0].fields.propertyStreet,masterSnapshot.objects[0].fields.propertyStreet);
  assert.equal(updated.objects[0].fields.propertyCity,'Teststadt unverändert');
- assert.equal(updated.objects[0].id,masterSnapshot.objects[0].id);
- assert.deepEqual(updated.units,masterSnapshot.units);
+ assert.equal(updated.objects[0].id,objects[0].id);
+ assert.deepEqual(updated.units,units);
  assert.deepEqual(updated.leases,leases);
  await roundtripPage.evaluate(()=>{
   const key='nic-settlement-draft-v1',state=JSON.parse(localStorage.getItem(key));
@@ -1665,7 +1683,7 @@ try {
  await conflict.selectOption(await keepLink.getAttribute('value'));
  await roundtripPage.getByRole('button',{name:'Zuordnung bestätigen',exact:true}).click();
  await apply.waitFor();
- assert.equal((await draft()).leases[0].tenantId,masterSnapshot.leases[0].tenantId);
+ assert.equal((await draft()).leases[0].tenantId,leases[0].tenantId);
 } finally { await roundtripPage.close(); }
 const [exportDownload]=await Promise.all([page.waitForEvent('download'),settings.locator('[data-export="archive"]').click()]);
 assert.equal(exportDownload.suggestedFilename(),'ImmoCheck_Mieterabrechnungsdaten.xlsx');
@@ -1703,12 +1721,25 @@ try {
  assert.equal(await storedArchive(),null);
  await archiveImportPage.getByRole('button',{name:'Abrechnungen übernehmen',exact:true}).click();
  await archiveImportPage.locator('.table-import-panel').getByRole('status').filter({hasText:'archivierte Abrechnungen übernommen'}).waitFor();
- assert.deepEqual(await storedArchive(),archiveSnapshot);
+ const firstRestoredArchive=await storedArchive();
+ const archiveKeyForTest=record=>JSON.stringify([String(record.year),record.unitId,record.leaseId||'',record.periodStart,record.periodEnd]);
+ const archiveUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+ const mappedArchives=new Map(firstRestoredArchive.map(record=>[archiveKeyForTest(record),record]));
+ assert.equal(firstRestoredArchive.length,archiveSnapshot.length);
+ assert.equal(mappedArchives.size,firstRestoredArchive.length);
+ assert.equal(new Set(firstRestoredArchive.map(record=>record.id)).size,firstRestoredArchive.length);
+ for(const source of archiveSnapshot){
+  const restored=mappedArchives.get(archiveKeyForTest(source));
+  assert.ok(restored,'Archive missing after import');
+  assert.ok(archiveUuid.test(restored.id),'New archive must use UUIDv4');
+  if(archiveUuid.test(source.id))assert.equal(restored.id,source.id,'Canonical archive identity must remain immutable');
+  assert.deepEqual(restored,{...source,id:restored.id});
+ }
  assert.deepEqual(await archiveImportPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1'))),archiveInput);
  await upload.setInputFiles(file);
  await archiveImportPage.getByRole('button',{name:'Abrechnungen übernehmen',exact:true}).click();
  await archiveImportPage.getByText('Alle Abrechnungen sind bereits vorhanden.').waitFor();
- assert.deepEqual(await storedArchive(),archiveSnapshot);
+ assert.deepEqual(await storedArchive(),firstRestoredArchive);
 
  // Reproduce importing master data into a browser with an extra existing contact:
  // the landlord and tenants receive different contact indexes.
@@ -1729,8 +1760,10 @@ try {
   const restored=await shiftedPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
   assert.equal(restored.length,archiveSnapshot.length);
   for(const record of restored){
-   const original=archiveSnapshot.find(x=>x.id===record.id);
+   const original=archiveSnapshot.find(x=>archiveKeyForTest(x)===archiveKeyForTest(record));
    assert.ok(original);
+   assert.ok(archiveUuid.test(record.id));
+   if(archiveUuid.test(original.id))assert.equal(record.id,original.id);
    if(record.leaseId)assert.equal(record.tenantId,shift(original.tenantId));
    assert.deepEqual(record.report,original.report);
    assert.deepEqual(record.letter,original.letter);
