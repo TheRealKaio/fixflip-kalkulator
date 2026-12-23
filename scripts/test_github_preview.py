@@ -40,10 +40,6 @@ class PreviewTests(unittest.TestCase):
             self.assertIn("const KEY='nic_preview_site_settings_v2'",(target/'site-settings.js').read_text())
             self.assertIn("const KEY='nic_site_settings_v1'",(source/'site-settings.js').read_text())
             self.assertEqual(json.loads((target/'backend-config.json').read_text()),{'enabled':False,'apiUrl':''})
-            selector='<meta name="nic-financing-demo" content="enabled">'
-            self.assertIn(selector,(target/'nebenkostenabrechnung/index.html').read_text())
-            self.assertNotIn(selector,(source/'nebenkostenabrechnung/index.html').read_text())
-            self.assertNotIn(selector,(target/'index.html').read_text())
             output=(target/'app.js').read_text()
             self.assertIn("routes['"+PREFIX+"']",output)
             self.assertIn("new URL('"+PREFIX+"',ROOT)",output)

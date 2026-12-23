@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const {verifyImportSamples}=require('./verify_import_samples.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 (async()=>{
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.IMMO_CHROMIUM});
  try{
   for(const width of [1440,390]){
    const layout=JSON.parse(fs.readFileSync('_preview/site-settings.json','utf8')).layout;
@@ -452,26 +452,17 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    };
    await manual.waitFor({state:'visible'});
    assert.equal(await settlement.count(),0,'Settlement starts on its information page');
-   await content.getByRole('link',{name:/Finanzierungsdemo öffnen/}).click();
-   await page.waitForURL('**/nebenkostenabrechnung/?demo=finanzierung');
-   const demoStats=settlement.locator('#statistik');
-   await demoStats.waitFor();
-   const demoTiles=demoStats.locator('.portfolio-metrics [data-metric]');
-   assert.equal(await demoTiles.count(),6);
-   assert.match(await demoTiles.first().innerText(),/9\.175,00.*Rechnerischer Überschuss/s);
-   const demoCosts=demoStats.locator('[data-metric="operatingExpenses"]');
-   assert.match(await demoCosts.innerText(),/^3\.980,00\s*€\s*Ø pro Monat: 331,67\s*€\s*Laufende Betriebskosten\s*$/s);
-   const demoPeriod=demoStats.getByRole('combobox',{name:'Darstellung',exact:true});
-   await demoPeriod.selectOption({label:'Monatsdurchschnitt'});
-   assert.match(await demoCosts.innerText(),/^331,67\s*€\s*Laufende Betriebskosten\s*$/s);
-   await demoPeriod.selectOption('year');
-   assert.match(await demoTiles.last().innerText(),/12,\d{2}\s*%.*Leerstandsquote/s);
-   const lending=demoStats.locator('details[data-record-id="demo-a"]');
-   await lending.locator('summary').click();
-   assert.match(await lending.innerText(),/Restschuld \(geschätzt\).*126\.680,00/s);
-   await settlement.getByRole('link',{name:'Demo verlassen',exact:true}).click();
-   await page.waitForURL('**/nebenkostenabrechnung/');
-   await manual.waitFor({state:'visible'});
+   const demoIndicator=page.getByRole('button',{name:'Demo-Modus',exact:true});
+   await demoIndicator.waitFor();
+   const demoBounds=await demoIndicator.boundingBox();
+   assert(Math.abs(demoBounds.y+demoBounds.height-900)<1,'Demo-Hinweis erreicht den unteren Bildschirmrand');
+   await demoIndicator.click();
+   assert.equal(await page.getByRole('button',{name:'Demo-Modus beenden'}).count(),0);
+   await page.keyboard.press('Escape');
+   await page.evaluate(()=>{
+    const store=window.NICDemo.store();
+    store.setItems({'nic-settlement-draft-v1':null,'nic-settlement-archive-v1':'[]'});
+   });
    await manual.click();
    await page.waitForURL('**/nebenkostenabrechnung/?modus=manuell');
    const objectSummary=settlement.locator('summary').filter({hasText:'2. Objekt'});
@@ -512,7 +503,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await settlement.locator('#printPreview').isVisible(),false,'Incomplete master data returns to the details step');
    assert.equal(await settlement.locator('#abrechnungen').isVisible(),false,'Invalid creation must not navigate to archive');
    assert.equal(await settlement.locator('#wizardYear').inputValue(),'2025','Validation preserves inputs in the open form');
-   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1'))?.fields.wizardYear ?? ''),'','Incomplete master data is not saved');
+   assert.equal(await page.evaluate(()=>JSON.parse(window.NICDemo.store().getItem('nic-settlement-draft-v1'))?.fields.wizardYear ?? ''),'','Incomplete master data is not saved');
    await exit.click();
    await page.waitForURL('**/nebenkostenabrechnung/');
    await manual.waitFor({state:'visible'});
@@ -522,37 +513,16 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await exit.click();
    await page.waitForURL('**/nebenkostenabrechnung/');
    await upload.waitFor({state:'visible'});
-   // Exercise the real shared navigation AND native chooser, with an isolated OCR
-   // endpoint to verify the exact selected bytes reach the workspace.
-   const expectedBytes=Buffer.from('synthetic file chooser regression');
-   let received=0;
-   await page.route('**/landing-ocr-test',async route=>{
-    received++;
-    assert.deepEqual(route.request().postDataBuffer(),expectedBytes);
-    await route.fulfill({contentType:'application/json',body:JSON.stringify([{text:'Einzelabrechnung 2025\nVerteilerschlüssel Ihr Betrag\nUmlagefähige Kosten\nHausmeister 100,00 € Direktzuordnung 100,00 €\nKosten umlagefähig 100,00 € 100,00 €'}])});
-   });
-   await page.evaluate(()=>{window.nicWegImportEndpoint=new URL('landing-ocr-test',location.href).href;window.__landingDocumentToken='keep-document';});
+   // Use the ordinary landing picker, then cancel before choosing a file.
+   // The demo browser test covers the same import handler with the combined PDF.
    const chooserPromise=page.waitForEvent('filechooser',{timeout:10000});
    await upload.click();
    const chooser=await chooserPromise;
    assert.equal(new URL(page.url()).searchParams.has('modus'),false,'Opening the picker must not navigate away before file selection');
-   await chooser.setFiles({name:'landing-regression.jpg',mimeType:'image/jpeg',buffer:expectedBytes});
-   await page.waitForURL('**/nebenkostenabrechnung/?modus=upload');
-   await settlement.locator('#wegUploadButton').waitFor({state:'visible'});
-   try{
-    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')||'{}').ocrImportAudit?.imported===1,null,{timeout:15000});
-   }catch(error){
-    const state=await page.evaluate(()=>({status:document.querySelector('[data-settlement]')?.shadowRoot?.getElementById('uploadSelection')?.textContent,audit:JSON.parse(localStorage.getItem('nic-settlement-draft-v1')||'{}').ocrImportAudit,documentToken:window.__landingDocumentToken,url:location.href}));
-    throw new Error('Landing import diagnostic: '+JSON.stringify({received,state,errors})+'; '+error.message);
-   }
-   assert.equal(received,1,'Landing selection reaches the import exactly once');
-   assert.equal(await page.evaluate(()=>window.__landingDocumentToken),'keep-document','No full reload during file selection');
-   await page.unroute('**/landing-ocr-test');
-   await exit.click();
-   await page.waitForURL('**/nebenkostenabrechnung/');
+   await chooser.setFiles([]);
    await upload.waitFor({state:'visible'});
    assert.equal(await settlement.count(),0,'Leaving upload returns to the start page');
-   await page.evaluate(()=>{localStorage.removeItem('nic-settlement-draft-v1');});
+   await page.evaluate(()=>{window.NICDemo.store().setItems({'nic-settlement-draft-v1':null});});
    await page.reload({waitUntil:'networkidle'});
    await manual.click();
    await page.waitForURL('**/nebenkostenabrechnung/?modus=manuell');

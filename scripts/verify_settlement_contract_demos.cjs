@@ -5,6 +5,41 @@ const fs = require('node:fs');
 const {spawnSync} = require('node:child_process');
 const {chromium} = require('playwright');
 
+function billingFixture(wg){
+   const objects=[
+    {id:'demo-mitmieter',fields:{propertyName:'TEST – Mitmieter',propertyUnits:'1',propertyArea:'80',objectLandlord:'5'}},
+    {id:'demo-wg',wg:true,fields:{propertyName:'TEST – Wohngemeinschaft',propertyUnits:'1',propertyArea:'90',objectLandlord:'5'}}
+   ];
+   const units=objects.map(object=>({
+    id:object.id+'-wohnung',objectId:object.id,name:'Wohnung',type:'Wohnung',area:object.fields.propertyArea
+   }));
+   const contacts=[
+    ['Mieter/in','Max','Mustermann'],['Mieter/in','Lisa','Mustermann'],
+    ['Mieter/in','Anna','Müller'],['Mieter/in','Peter','Schmidt'],['Mieter/in','Julia','Weber'],
+    ['Vermieter/in','Eva','Beispiel','','','Musterstraße 1','20095','Hamburg']
+   ];
+   const start='2025-01-01';
+   const contracts=[
+    {tenantId:'0',unitId:units[0].id,coldRent:'800',operatingCosts:'100',heatingCosts:'80'},
+    {tenantId:'2',unitId:units[1].id,coldRent:'400',operatingCosts:'60',heatingCosts:'0'},
+    {tenantId:'3',unitId:units[1].id,coldRent:'400',operatingCosts:'70',heatingCosts:'0'},
+    {tenantId:'4',unitId:units[1].id,coldRent:'400',operatingCosts:'66.67',heatingCosts:'0'}
+   ];
+   const leases=contracts.map(({tenantId,unitId,coldRent,operatingCosts,heatingCosts})=>({
+    id:'demo-vertrag-'+tenantId,tenantId,unitId,start,end:'',
+    periods:[{validFrom:start,coldRent,operatingCosts,heatingCosts}]
+   }));
+   leases[0].residents=[{id:'demo-mitmieter-lisa',contactId:'1',role:'Mitmieter',start:'',end:''}];
+   leases[3].periods.push({...leases[3].periods[0],validFrom:'2025-12-01',operatingCosts:'66.63'});
+   const unit=units[wg?1:0],object=objects[wg?1:0],end='2025-12-31';
+   const timing={basis:'unit',method:'days'};
+   return {
+    modelVersion:2,objects,units,leases,contacts,
+    fields:{objectName:object.fields.propertyName,reviewUnit:unit.name,wizardYear:'2025',wizardFrom:start,wizardTo:end,billingLandlord:'5'},
+    rows:[['umlagefaehig',['Hausmeister','Direktzuordnung','','','','2.400,00'],[],timing]]
+   };
+  }
+
 const scenarios = [
  {mode:'mieterabrechnung', width:1440, height:1000, tenants:[
   {name:'Max Mustermann und Lisa Mustermann', payment:'2160,00', balance:'240,00', label:'Nachzahlung'}
@@ -27,12 +62,18 @@ const scenarios = [
     new URL(route.request().url()).pathname.endsWith('/pdf-lib.min.js')
      ?route.fulfill({path:process.env.IMMO_PDF_LIB,contentType:'application/javascript'})
      :route.abort());
+   await page.addInitScript(draft=>{
+    window.NICAccess={user:null,enabled:false,init:async()=>false};
+    localStorage.setItem('nic-settlement-demo-v1:guest',JSON.stringify({
+      generation:crypto.randomUUID(),values:{'nic-settlement-draft-v1':JSON.stringify(draft)}
+    }));
+   },billingFixture(mode.endsWith('-wg')));
    await page.route('http://localhost/**',route=>{
-    if(route.request().url().endsWith('/app.js'))return route.fulfill({path:'assets/nebenkostenabrechnung.js',contentType:'text/javascript'});
+    if(route.request().url().endsWith('/app.js'))return route.fulfill({body:['settlement-demo.js','nebenkostenabrechnung.js'].map(name=>fs.readFileSync('assets/'+name,'utf8')).join('\n'),contentType:'text/javascript'});
     return route.fulfill({contentType:'text/html',body:
-     '<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="nic-financing-demo" content="enabled"><main id="nicContentView"></main><script src="/app.js"></script></html>'});
+     '<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><main id="nicContentView"></main><script src="/app.js"></script></html>'});
    });
-   await page.goto('http://localhost/nebenkostenabrechnung/?demo='+mode);
+   await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
    await page.locator('#billingTenancySummary').waitFor({state:'attached'});
    for(const tenant of tenants)assert.ok((await page.locator('#billingTenancySummary').textContent()).includes(tenant.name));
    await page.locator('.wizard-step[data-step="3"]').evaluate(button=>button.click());
@@ -67,7 +108,9 @@ const scenarios = [
     }
    }
    const storage=()=>page.evaluate(async()=>({draft:localStorage.getItem('nic-settlement-draft-v1'), databases:await indexedDB.databases()}));
-   assert.deepEqual(await storage(),{draft:null,databases:[]});
+   const stored=await storage();
+   assert.equal(stored.draft,null);
+   assert(stored.databases.every(({name})=>name.startsWith('nic-settlement-demo-files-v1-')));
    await page.reload();
    assert.equal(await page.locator('.settlement-archive-row:visible').count(),0);
    assert.deepEqual(errors,[]);

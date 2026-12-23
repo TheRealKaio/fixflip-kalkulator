@@ -226,7 +226,7 @@ async function authenticatorSetup(secret){
  }catch(error){panel.prepend(element('p','QR-Code nicht verfügbar. Verwende den manuellen Schlüssel.'));}
  return panel;
 }
-function login(adminMaintenance=false){
+function login(adminMaintenance=false, startRegistration=false){
  if(maintenanceActive&&!adminMaintenance)return Promise.resolve(false);
  if(authPending)return authPending;
  authPending=new Promise(resolve=>{
@@ -234,7 +234,9 @@ function login(adminMaintenance=false){
  const form=element('form');form.innerHTML='<h2 id="nicLoginTitle">Anmelden oder registrieren</h2><p>Du erhältst einen einmaligen Code per E-Mail.</p><label>E-Mail-Adresse<input type="email" name="email" autocomplete="email" maxlength="254" required></label><label class="nic-register-choice"><input type="checkbox" name="register"><span>Neues Benutzerkonto anlegen</span></label><div data-names hidden><label>Vorname<input name="first_name" autocomplete="given-name" maxlength="100"></label><label>Nachname<input name="last_name" autocomplete="family-name" maxlength="100"></label></div><div data-code hidden><label>Anmeldecode<input name="code" inputmode="numeric" pattern="[0-9]{8}" autocomplete="one-time-code" maxlength="8"></label></div><p role="status" aria-live="polite"></p><div class="nic-auth-actions"><button type="submit">Code anfordern</button><button type="button" data-close>Abbrechen</button></div>';
  let challenge=null,enroll=null;const status=form.querySelector('[role=status]'),submit=form.querySelector('[type=submit]'),register=form.elements.register;
  if(adminMaintenance){form.querySelector('h2').textContent='Administrator-Anmeldung';register.closest('label').hidden=true;register.disabled=true;}
- register.addEventListener('change',()=>{form.querySelector('[data-names]').hidden=!register.checked;for(const key of ['first_name','last_name'])form.elements[key].required=register.checked;});
+ const updateRegistration=()=>{form.querySelector('[data-names]').hidden=!register.checked;for(const key of ['first_name','last_name'])form.elements[key].required=register.checked;};
+ register.addEventListener('change',updateRegistration);
+ if(startRegistration&&!adminMaintenance){register.checked=true;updateRegistration();}
  const finish=ok=>{modal.close();modal.remove();authPending=null;resolve(ok);};
  form.querySelector('[data-close]').addEventListener('click',()=>finish(false));modal.addEventListener('cancel',event=>{event.preventDefault();finish(false);});
  form.addEventListener('submit',async event=>{event.preventDefault();if(requestPending)return;requestPending=true;submit.disabled=true;status.textContent='Bitte warten …';try{
@@ -550,7 +552,13 @@ async function mountProductAdministration(pane,route,createOnly=false){
 async function openAccountMenu(){
  if(!await init())return;
  if(!user)return profile();
- const trigger=document.querySelector?.('#nicAccountLink');if(document.querySelector?.('.nic-account-menu[open]'))return;const modal=element('dialog',null,{'aria-label':'Mein Kundenkonto'});modal.className='nic-auth-dialog nic-account-menu';const title=element('h2','Mein Kundenkonto');const name=element('p',[user.first_name,user.last_name].filter(Boolean).join(' '));const menuOwner=user.id;readPreferences(menuOwner).then(prefs=>{if(user?.id===menuOwner&&!prefs.showFullName)name.textContent=user.first_name;}).catch(()=>{});const actions=element('div',null,{class:'nic-account-menu-actions'});const go=(label,hash)=>{const button=element('button',label,{type:'button'});button.addEventListener('click',()=>{modal.close();location.hash=hash;});actions.append(button);};go('Persönliche Daten','#account');accountTool(modal,actions,'Freischaltungen und Gutscheine',openProductAccess);if(user.role==='employee')accountTool(modal,actions,'Benutzerverwaltung',openEmployeeWorkspace);const security=element('button','Sicherheit & 2FA',{type:'button'});security.addEventListener('click',()=>{modal.close();openSecurity().catch(error=>showNotice(error.message));});actions.append(security);const recovery=element('button','Wiederherstellungscodes',{type:'button'});recovery.addEventListener('click',()=>{modal.close();openRecoveryCodes().catch(error=>showNotice(error.message));});actions.append(recovery);const sessions=element('button','Aktive Anmeldesitzungen',{type:'button'});sessions.addEventListener('click',()=>{modal.close();openSessions().catch(error=>showNotice(error.message));});actions.append(sessions);const prefs=element('button','Persönliche Einstellungen',{type:'button'});prefs.addEventListener('click',()=>{modal.close();openPreferences().catch(error=>showNotice(error.message));});actions.append(prefs);const exportButton=element('button','Meine Daten exportieren',{type:'button'});exportButton.addEventListener('click',()=>{modal.close();openAccountExport().catch(error=>showNotice(error.message));});actions.append(exportButton);if(user.role!=='admin'){const remove=element('button','Kundenkonto löschen',{type:'button'});remove.addEventListener('click',()=>{modal.close();openDeleteAccount().catch(error=>showNotice(error.message));});actions.append(remove);}if(user.role==='admin')go('Zum Adminportal','#admin');const out=element('button','Abmelden',{type:'button'});out.addEventListener('click',async()=>{out.disabled=true;try{await logout();}catch(error){out.disabled=false;notice.textContent=error.message;}});const close=element('button','Schließen',{type:'button'});close.addEventListener('click',()=>modal.close());const notice=element('p',null,{role:'status'});actions.append(out,close);modal.append(title,name,actions,notice);modal.addEventListener('close',()=>{modal.remove();if(trigger){trigger.setAttribute('aria-expanded','false');const label=trigger.querySelector('span');if(label)label.textContent=label.textContent.replace(/ −$/,' +');trigger.focus({preventScroll:true});}},{once:true});document.body.append(modal);modal.showModal();if(trigger){trigger.setAttribute('aria-expanded','true');const label=trigger.querySelector('span');if(label)label.textContent=label.textContent.replace(/ \+$/,' −');}
+ const trigger=document.querySelector?.('#nicAccountLink');if(document.querySelector?.('.nic-account-menu[open]'))return;const modal=element('dialog',null,{'aria-label':'Mein Kundenkonto'});modal.className='nic-auth-dialog nic-account-menu';const title=element('h2','Mein Kundenkonto');const name=element('p',[user.first_name,user.last_name].filter(Boolean).join(' '));const menuOwner=user.id;readPreferences(menuOwner).then(prefs=>{if(user?.id===menuOwner&&!prefs.showFullName)name.textContent=user.first_name;}).catch(()=>{});const actions=element('div',null,{class:'nic-account-menu-actions'});const go=(label,hash)=>{const button=element('button',label,{type:'button'});button.addEventListener('click',()=>{modal.close();location.hash=hash;});actions.append(button);};go('Persönliche Daten','#account');if(window.NICDemo){
+ const active=window.NICDemo.active;
+ const demo=element('button',active?'Demo-Modus beenden':'Demo-Modus aktivieren',{type:'button'});
+ demo.addEventListener('click',async()=>{demo.disabled=true;try{await window.NICDemo.change(!active);}catch(error){demo.disabled=false;notice.textContent=error.message;}});
+ actions.append(demo);
+ if(!active)actions.append(element('p','Funktionen ausprobieren, ohne eigene Daten zu verändern.'));
+ }accountTool(modal,actions,'Freischaltungen und Gutscheine',openProductAccess);if(user.role==='employee')accountTool(modal,actions,'Benutzerverwaltung',openEmployeeWorkspace);const security=element('button','Sicherheit & 2FA',{type:'button'});security.addEventListener('click',()=>{modal.close();openSecurity().catch(error=>showNotice(error.message));});actions.append(security);const recovery=element('button','Wiederherstellungscodes',{type:'button'});recovery.addEventListener('click',()=>{modal.close();openRecoveryCodes().catch(error=>showNotice(error.message));});actions.append(recovery);const sessions=element('button','Aktive Anmeldesitzungen',{type:'button'});sessions.addEventListener('click',()=>{modal.close();openSessions().catch(error=>showNotice(error.message));});actions.append(sessions);const prefs=element('button','Persönliche Einstellungen',{type:'button'});prefs.addEventListener('click',()=>{modal.close();openPreferences().catch(error=>showNotice(error.message));});actions.append(prefs);const exportButton=element('button','Meine Daten exportieren',{type:'button'});exportButton.addEventListener('click',()=>{modal.close();openAccountExport().catch(error=>showNotice(error.message));});actions.append(exportButton);if(user.role!=='admin'){const remove=element('button','Kundenkonto löschen',{type:'button'});remove.addEventListener('click',()=>{modal.close();openDeleteAccount().catch(error=>showNotice(error.message));});actions.append(remove);}if(user.role==='admin')go('Zum Adminportal','#admin');const out=element('button','Abmelden',{type:'button'});out.addEventListener('click',async()=>{out.disabled=true;try{await logout();}catch(error){out.disabled=false;notice.textContent=error.message;}});const close=element('button','Schließen',{type:'button'});close.addEventListener('click',()=>modal.close());const notice=element('p',null,{role:'status'});actions.append(out,close);modal.append(title,name,actions,notice);modal.addEventListener('close',()=>{modal.remove();if(trigger){trigger.setAttribute('aria-expanded','false');const label=trigger.querySelector('span');if(label)label.textContent=label.textContent.replace(/ −$/,' +');trigger.focus({preventScroll:true});}},{once:true});document.body.append(modal);modal.showModal();if(trigger){trigger.setAttribute('aria-expanded','true');const label=trigger.querySelector('span');if(label)label.textContent=label.textContent.replace(/ \+$/,' −');}
 }
 async function readPreferences(owner){const response=await privateData('account-preferences',undefined,undefined,owner);return {confirmDownloads:response.payload?.confirmDownloads!==false,showFullName:response.payload?.showFullName!==false,revision:response.revision};}
 async function openPreferences(){
@@ -1016,22 +1024,32 @@ document.addEventListener('click',event=>{
  event.preventDefault();event.stopImmediatePropagation();
  (event.target.closest?.('[data-nic-account-menu]') ? openAccountMenu() : profile()).catch(error=>showNotice(error.message));
 },true);
+// The workspace and transport both enforce demo isolation.
+function requirePersonalWorkspace(){
+ if(window.NICDemo?.active)throw Error('Diese Aktion ist im Demo-Modus nicht verfügbar.');
+}
 // Private state transport: never send application payloads without a verified session.
 async function privateData(namespace,payload,revision,expectedOwner){
+ if(namespace==='settlement-state')requirePersonalWorkspace();
  if(!await init())throw Error('Zentraler Datenspeicher ist nicht verfügbar.');
  const active=await refresh();
  if(!active?.id||!csrf||active.id!==expectedOwner)throw Error('Anmeldung oder Benutzerkonto hat sich geändert.');
+ if(namespace==='settlement-state')requirePersonalWorkspace();
  const query=new URLSearchParams({namespace,owner:expectedOwner}).toString();
  return api('user-data',payload===undefined?undefined:{payload,revision},query);
 }
 async function privateDocuments(kind,action,body,expectedOwner){
+ requirePersonalWorkspace();
  if(!await init())throw Error('Persönlicher Dokumentenspeicher ist nicht verfügbar.');
  const active=await refresh();if(!active?.id||!csrf||active.id!==expectedOwner)throw Error('Benutzerkonto gewechselt.');
+ requirePersonalWorkspace();
  return api('user-documents',{kind,action,...body,owner:expectedOwner});
 }
 async function migrateSettlementContacts(revision,expectedOwner){
+ requirePersonalWorkspace();
  const active=await refresh();
  if(!active?.id||active.id!==expectedOwner||!csrf||!settlementContactMigrationReady)throw Error('Kontaktmigration ist für diese Sitzung nicht verfügbar.');
+ requirePersonalWorkspace();
  return api('settlement-contact-migration',{action:'apply',owner:expectedOwner,revision});
 }
 const settlementMail={
@@ -1040,12 +1058,14 @@ const settlementMail={
   return api('me');
  },
  async request(route,body,session){
+  requirePersonalWorkspace();
   if(!session.user?.id||user?.id!==session.user.id||!session.csrf)throw Error('Benutzerkonto gewechselt.');
   if(!['settlement-mail-address','settlement-mail-oauth','settlement-send'].includes(route))throw Error('Unbekannte Versandfunktion.');
   return api(route,body,'',session.csrf);
  }
 };
 async function authorizeSettlementPdfDownload(pdfId){
+ requirePersonalWorkspace();
  if(config?.pdfQuotaEnabled!==true)return;
  const download=await api('settlement-pdf-download',{pdfId});
  if(download.ok!==true)throw Error('Der PDF-Download konnte nicht freigegeben werden.');
@@ -1060,6 +1080,11 @@ const css=element('style');css.textContent=`
 .nic-auth-dialog{box-sizing:border-box;border:1px solid var(--line,#e2e8f0);border-radius:18px;padding:24px;max-width:580px;width:calc(100% - 32px);color:var(--ink,#172033);background:var(--bg,#f5f7fb);font:inherit;line-height:1.5;box-shadow:0 20px 80px #0f172a45;color-scheme:light}
 .nic-auth-dialog [hidden]{display:none!important}
 .nic-session-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line,#e2e8f0)}.nic-session-row p{margin:0;flex:1;min-width:0}.nic-session-row button{flex:none}@media(max-width:600px){.nic-session-row{align-items:stretch;flex-direction:column}}
+.nic-demo-active{--nic-demo-footer-height:calc(44px + env(safe-area-inset-bottom,0px));--nic-phone-safe-bottom:0px;scroll-padding-bottom:var(--nic-demo-footer-height)}
+.nic-demo-active body{padding-bottom:var(--nic-demo-footer-height)}
+.nic-demo-indicator{position:fixed;inset:auto 0 0;z-index:31;width:100%;height:var(--nic-demo-footer-height);padding:0 12px env(safe-area-inset-bottom,0px);border:0;background:#fff;color:var(--nic-ink,#172033);font:inherit;text-decoration:underline;text-decoration-color:var(--nic-highlight-bg,#f3cf54);text-decoration-thickness:3px;text-underline-offset:5px}
+.nic-demo-dialog button.nic-demo-primary{background:var(--nic-highlight-bg,#f3cf54)!important}
+@media print{.nic-demo-indicator{display:none}.nic-demo-active body{padding-bottom:0}}
 .nic-auth-dialog::backdrop{background:#0f172a88}
 .nic-auth-dialog h2{color:inherit;margin:0 0 16px;line-height:1.25}
 .nic-auth-dialog p{color:inherit;margin:0 0 16px;overflow-wrap:anywhere}

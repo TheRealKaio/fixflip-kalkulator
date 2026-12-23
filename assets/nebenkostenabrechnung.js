@@ -309,7 +309,7 @@
     return new Promise((resolve,reject)=>{
       const request=indexedDB.open(database,1);
       request.onupgradeneeded=()=>{
-        const stores=database.startsWith(guestFilePrefix)?guestDocumentStores.map(([, ,name])=>name):[storeName];
+        const stores=(database.startsWith(guestFilePrefix)||database.startsWith('nic-settlement-demo-files-v1-'))?guestDocumentStores.map(([, ,name])=>name).concat(database.startsWith('nic-settlement-demo-files-v1-')?['contactDocuments']:[]):[storeName];
         for(const name of stores)request.result.createObjectStore(name,name==='logos'?undefined:{keyPath:'id'});
       };
       request.onsuccess=()=>resolve(request.result);
@@ -420,79 +420,17 @@
       settlementNotice('Die Gastdaten wurden in dein Konto übernommen.',{persistent:false});
     });
   }
-  // Only the isolated GitHub Pages build adds the opt-in marker. The demo
-  // neither impersonates a signed-in user nor reads/writes normal files or drafts.
-  const financingDemoAvailable=Boolean(document.querySelector?.('meta[name="nic-financing-demo"][content="enabled"]'));
-  const demoMode=new URLSearchParams(location.search).get('demo');
-  const financingDemo=financingDemoAvailable&&demoMode==='finanzierung';
-  const billingDemo=financingDemoAvailable&&['mieterabrechnung','mieterabrechnung-wg'].includes(demoMode);
-  const demoSettlementData=financingDemo?createFinancingDemoData():billingDemo?createBillingDemoData(demoMode==='mieterabrechnung-wg'):null;
-  function createBillingDemoData(wg){
-   const objects=[
-    {id:'demo-mitmieter',fields:{propertyName:'TEST – Mitmieter',propertyUnits:'1',propertyArea:'80',objectLandlord:'5'}},
-    {id:'demo-wg',wg:true,fields:{propertyName:'TEST – Wohngemeinschaft',propertyUnits:'1',propertyArea:'90',objectLandlord:'5'}}
-   ];
-   const units=objects.map(object=>({
-    id:object.id+'-wohnung',objectId:object.id,name:'Wohnung',type:'Wohnung',area:object.fields.propertyArea
-   }));
-   const contacts=[
-    ['Mieter/in','Max','Mustermann'],['Mieter/in','Lisa','Mustermann'],
-    ['Mieter/in','Anna','Müller'],['Mieter/in','Peter','Schmidt'],['Mieter/in','Julia','Weber'],
-    ['Vermieter/in','Eva','Beispiel','','','Musterstraße 1','20095','Hamburg']
-   ];
-   const start='2025-01-01';
-   const contracts=[
-    {tenantId:'0',unitId:units[0].id,coldRent:'800',operatingCosts:'100',heatingCosts:'80'},
-    {tenantId:'2',unitId:units[1].id,coldRent:'400',operatingCosts:'60',heatingCosts:'0'},
-    {tenantId:'3',unitId:units[1].id,coldRent:'400',operatingCosts:'70',heatingCosts:'0'},
-    {tenantId:'4',unitId:units[1].id,coldRent:'400',operatingCosts:'66.67',heatingCosts:'0'}
-   ];
-   const leases=contracts.map(({tenantId,unitId,coldRent,operatingCosts,heatingCosts})=>({
-    id:'demo-vertrag-'+tenantId,tenantId,unitId,start,end:'',
-    periods:[{validFrom:start,coldRent,operatingCosts,heatingCosts}]
-   }));
-   leases[0].residents=[{id:'demo-mitmieter-lisa',contactId:'1',role:'Mitmieter',start:'',end:''}];
-   leases[3].periods.push({...leases[3].periods[0],validFrom:'2025-12-01',operatingCosts:'66.63'});
-   const unit=units[wg?1:0],object=objects[wg?1:0],end='2025-12-31';
-   const timing={basis:'unit',method:'days'};
-   return new Map([['nic-settlement-draft-v1',JSON.stringify({
-    modelVersion:2,objects,units,leases,contacts,
-    fields:{objectName:object.fields.propertyName,reviewUnit:unit.name,wizardYear:'2025',wizardFrom:start,wizardTo:end,billingLandlord:'5'},
-    rows:[['umlagefaehig',['Hausmeister','Direktzuordnung','','','','2.400,00'],[],timing]]
-   })]]);
-  }
-  function createFinancingDemoData(){
-   const year=new Date().getFullYear()-1;
-   const cash=(status,principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents,startYear=null,termMonths=null)=>
-    ({status,startYear,termMonths,principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents});
-   const objects=[
-    {id:'demo-a',fields:{propertyName:'Demo · Lindenhof',propertyUnits:'1',propertyArea:'60'},financingProfile:cash('financed',14000000,72000,35000,250000,year-2,360)},
-    {id:'demo-b',fields:{propertyName:'Demo · Parkblick',propertyUnits:'1',propertyArea:'80'}}
-   ];
-   const units=[
-    {id:'demo-a1',objectId:'demo-a',name:'Wohnung A',area:'60'},
-    {id:'demo-b1',objectId:'demo-b',name:'Wohnung B',area:'80',financingProfile:cash('unfinanced',null,null,null,220000)}
-   ];
-   const contacts=[['Mieter/in','Demo','A'],['Mieter/in','Demo','B']];
-   const leases=units.map((unit,i)=>({id:'demo-lease-'+i,tenantId:String(i),unitId:unit.id,start:year+'-01-01',end:i?year+'-09-30':'',
-    periods:[{validFrom:year+'-01-01',coldRent:i?'960':'800',operatingCosts:i?'130':'100',heatingCosts:i?'65':'50'}]}));
-   const positions=(block,label,amount)=>[block,[label,'Direktzuordnung','','','',amount],[],{}];
-   const archive=units.map((unit,i)=>({id:'demo-archive-'+i,objectId:unit.objectId,unitId:unit.id,year:String(year),
-    periodStart:year+'-01-01',periodEnd:year+'-12-31',savedAt:(year+1)+'-01-15T12:00:00Z',
-    editData:{rows:[
-      positions('umlagefaehig','Betriebs- und Heizkosten',i?'1.800,00':'1.500,00'),
-      positions('nicht_umlagefaehig','Verwalterkosten',i?'380,00':'300,00')
-    ]}}));
-   return new Map([
-    ['nic-settlement-draft-v1',JSON.stringify({modelVersion:2,objects,units,leases,contacts,fields:{},rows:[]})],
-    ['nic-settlement-archive-v1',JSON.stringify(archive)]
-   ]);
-  }
+  let demoStore=null;
+  const demoActive=()=>Boolean(demoStore);
+  window.NICDemo?.setAccessCheck(settlementAccess);
+  window.NICDemo?.beforeChange(async ()=>{
+    await confirmSettlementStorage(privateSettlementStore,storageOwner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
+  });
   const settlementStorage={
-    getItem(key){if(demoSettlementData)return demoSettlementData.get(key)??null;if(privateSettlementStore)return privateSettlementStore.getItem(key);if(window.NICAccess?.user?.id)throw Error('Persönlicher Speicher noch nicht verfügbar.');return guestBrowserStorage.getItem(key);},
-    setItem(key,value){if(demoSettlementData){demoSettlementData.set(key,value);return;}if(privateSettlementStore)return privateSettlementStore.setItem(key,value);if(window.NICAccess?.user?.id)throw Error('Persönlicher Speicher noch nicht verfügbar.');return guestBrowserStorage.setItem(key,value);},
+    getItem(key){if(demoStore)return demoStore.getItem(key);if(privateSettlementStore)return privateSettlementStore.getItem(key);if(window.NICAccess?.user?.id)throw Error('Persönlicher Speicher noch nicht verfügbar.');return guestBrowserStorage.getItem(key);},
+    setItem(key,value){if(demoStore)return demoStore.setItems({[key]:value});if(privateSettlementStore)return privateSettlementStore.setItem(key,value);if(window.NICAccess?.user?.id)throw Error('Persönlicher Speicher noch nicht verfügbar.');return guestBrowserStorage.setItem(key,value);},
     setItems(entries){
-      if(demoSettlementData){for(const [k,v] of Object.entries(entries))demoSettlementData.set(k,v);return;}
+      if(demoStore)return demoStore.setItems(entries);
       if(privateSettlementStore)return privateSettlementStore.setItems(entries);
       if(window.NICAccess?.user?.id)throw Error('Persönlicher Speicher noch nicht verfügbar.');
       const before=Object.fromEntries(Object.keys(entries).map(k=>[k,guestBrowserStorage.getItem(k)]));
@@ -534,10 +472,15 @@
     const retry=storageNotice.querySelector('[data-storage-retry]');if(retry)retry.hidden=state!=='error';
   }
   async function prepareSettlementStorage(){
-    if(demoSettlementData){storageOwner=null;storageReady=true;return;}
     const access=window.NICAccess;
     if(access){await access.init();if(access.enabled)await access.refresh();}
+    await window.NICDemo?.init();
     const owner=access?.user?.id||null;
+    if(window.NICDemo?.active){
+      demoStore=window.NICDemo.store();
+      storageOwner=owner;storageReady=true;
+      return;
+    }
     guestBrowserStorage=await selectGuestBrowserStorage(access?.settlementGuestSessionReady===true);
     if(guestBrowserStorage===sessionStorage)void expireGuestFileSessions().catch(()=>{});
     if(owner){
@@ -883,27 +826,14 @@ Mit freundlichen Grüßen
     return result;
   }
 
-  const demoDocumentStores=new Map();
   async function guestDocumentTransaction(kind,mode,operation){
-    if(demoSettlementData){
-      const records=new Map(demoDocumentStores.get(kind));
-      const put=(value,key=value.id)=>{records.set(key,value);return {result:key};};
-      const result=operation({
-        get:key=>({result:records.get(key)}),getAll:()=>({result:[...records.values()]}),
-        put,add:(value,key=value.id)=>{
-          if(records.has(key))throw Error('Dokument ist bereits vorhanden.');
-          return put(value,key);
-        },
-        delete:key=>{records.delete(key);}
-      });
-      if(mode==='readwrite')demoDocumentStores.set(kind,records);
-      return result?.result;
-    }
-    const [,legacyName,storeName]=guestDocumentStores.find(([name])=>name===kind);
-    const scope=guestScope();
+    const [,legacyName,storeName]=demoActive()&&kind==='contactdocs'?['contactdocs',null,'contactDocuments']:guestDocumentStores.find(([name])=>name===kind);
+    const scope=demoStore?.database||guestScope();
     const transact=async()=>{
+      demoStore?.assertCurrent();
       const db=await openGuestDocumentDatabase(scope||legacyName,storeName);
       try{
+        demoStore?.assertCurrent();
         return await new Promise((resolve,reject)=>{
           const tx=db.transaction(storeName,mode);
           let result;
@@ -1104,9 +1034,8 @@ Mit freundlichen Grüßen
     return 'all';
   }
   function settlementAccess(action) {
-    if(financingDemo)return ['module','objects','units','statistics'].includes(action)?'all':'hidden';
-    if(billingDemo&&action==='share')return 'hidden';
-    return settlementAccessDecision(window.NICSettings?.current,action,Boolean(window.NICAccess?.user));
+    return settlementAccessDecision(window.NICSettings?.current,action,
+      Boolean(window.NICAccess?.user)||window.NICDemo?.active===true);
   }
     function settlementMailMethodHidden(method){
      const rules=window.NICSettings?.current?.access?.mail;
@@ -1185,7 +1114,7 @@ Mit freundlichen Grüßen
       <div class="form-grid portfolio-filters">
         <label class="field"><span>Objekt</span><select id="portfolioObject"></select></label>
         <div class="field portfolio-period-field">
-          <span id="portfolioYearLabel">${financingDemo?"Abrechnungsjahr":"Betrachtungszeitraum"}</span><select id="portfolioYear" aria-labelledby="portfolioYearLabel"></select><button type="button" class="portfolio-year-trigger" hidden aria-labelledby="portfolioYearLabel portfolioYearTrigger" id="portfolioYearTrigger" aria-haspopup="listbox" aria-expanded="false"></button>
+          <span id="portfolioYearLabel">Betrachtungszeitraum</span><select id="portfolioYear" aria-labelledby="portfolioYearLabel"></select><button type="button" class="portfolio-year-trigger" hidden aria-labelledby="portfolioYearLabel portfolioYearTrigger" id="portfolioYearTrigger" aria-haspopup="listbox" aria-expanded="false"></button>
           <div class="portfolio-range" hidden role="group" aria-label="Zeitraum wählen">
             <div class="portfolio-year-field"><select id="portfolioRangeFrom" aria-label="Von Jahr"></select><button type="button" class="portfolio-year-trigger" hidden id="portfolioRangeFromTrigger" aria-label="Von Jahr" data-nic-field-caption="Von Jahr" aria-haspopup="listbox" aria-expanded="false"></button></div>
             <div class="portfolio-year-field"><select id="portfolioRangeTo" aria-label="Bis Jahr"></select><button type="button" class="portfolio-year-trigger" hidden id="portfolioRangeToTrigger" aria-label="Bis Jahr" data-nic-field-caption="Bis Jahr" aria-haspopup="listbox" aria-expanded="false"></button></div>
@@ -1279,14 +1208,7 @@ Mit freundlichen Grüßen
     const portfolioStatus=portfolioPage.querySelector('.portfolio-status');
     const portfolioCurrency=new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'});
     const portfolioNumber=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
-    const portfolioSummary=financingDemo?[
-     ['afterFinancing','Rechnerischer Überschuss','Nach Kreditraten'],
-     ['coldRent','Kaltmieteinnahmen'],
-     ['operatingExpenses','Laufende Betriebskosten'],
-     ['rate','Kreditraten','Zinsen und Tilgung'],
-     ['rentPerSqm','Ø monatliche Kaltmiete je\u00a0m²'],
-     ['vacancyPercent','Leerstandsquote','Laut erfassten Mietverhältnissen']
-    ]:[
+    const portfolioSummary=[
      ['income','Einnahmen gesamt'],['expenses','Ausgaben gesamt (ohne Finanzierung)'],
      ['coldRent','Kaltmieteinnahmen'],['rate','Finanzierungsraten'],
      ['afterFinancing','Überschuss nach Finanzierung'],['rentPerSqm','Ø monatliche Kaltmiete je\u00a0m²']
@@ -1480,7 +1402,7 @@ Mit freundlichen Grüßen
        archive:settlementArchive,draft,objectId,years:ordered})||{};
       const yearOptions=ordered.map(year=>[year,statuses[year]?year+' - '+statuses[year]:year]);
       setPortfolioOptions(portfolioYear,[['current','Aktueller Stand'],['latest','Letzte gültige Abrechnungen'],
-       ...(!financingDemo?[['range','Zeitraum wählen']]:[]),...yearOptions],'current');
+       ['range','Zeitraum wählen'],...yearOptions],'current');
       portfolioYear.dataset.nicDropdownStyle='billing-year';
       for(const option of portfolioYear.options){
        const status=statuses[option.value];
@@ -1538,7 +1460,7 @@ Mit freundlichen Grüßen
         'Für frühere Jahre werden nur die Finanzierungsdaten des jeweiligen Jahres berücksichtigt. '
       :'Zeitraum: '+yearMode+'.';
      const balance=report.availableBalance;
-     const showAvailableBalance=!financingDemo&&Number.isFinite(monthly?balance?.monthly.availableBalance:balance?.availableBalance);
+     const showAvailableBalance=Number.isFinite(monthly?balance?.monthly.availableBalance:balance?.availableBalance);
      const tiles=portfolioSummary.map(([key,label,hint])=>key==='rentPerSqm'&&report.currentRent
       ?['currentRentPerSqm','Aktuelle monatliche Kaltmiete je m²',hint,report.currentRent]
       :key==='afterFinancing'&&showAvailableBalance
@@ -1559,7 +1481,7 @@ Mit freundlichen Grüßen
       (hasUnknown?'Nicht verfügbare Werte werden als „n.a.“ angezeigt.':'');
      for(const [key,label,hint,source] of tiles){
       const tile=makeImportEl('div',undefined,'metric');
-      if(financingDemo)tile.dataset.metric=key==='currentRentPerSqm'?'rentPerSqm':key;
+      tile.dataset.metric=key==='currentRentPerSqm'?'rentPerSqm':key;
       tile.append(makeImportEl('b',portfolioValue(key,source,monthly)));
       const monthlyAmount=source?.monthly?.[key];
       if(!monthly&&key!=='rentPerSqm'&&key!=='currentRentPerSqm'&&key!=='vacancyPercent'&&Number.isFinite(source?.[key])&&Number.isFinite(monthlyAmount))
@@ -4727,7 +4649,7 @@ Mit freundlichen Grüßen
        }catch(error){if(worker){const current=worker;worker=null;await ocrDeadline(current.terminate(),5000,'OCR Beenden').catch(()=>{});}if(error?.ocrTimeout&&!primaryQuality?.valid)throw error;report.tesseract='Fehler: '+String(error?.message||error?.name||'Error').slice(0,180);renderOcrImportAudit();if(primary){report.selected='PaddleOCR '+(report.paddleModel==='small'?'Small':'Tiny');return primary;}throw error;}
        }finally{if(ownedCanvas){image.width=0;image.height=0;}if(worker&&!reuseWorkers){const current=worker;worker=null;await ocrDeadline(current.terminate(),5000,'OCR Beenden');}}
       };
-      const endpoint = window.nicWegImportEndpoint;
+      const endpoint = demoActive()?null:window.nicWegImportEndpoint;
       const proposals = [];
       for (const file of files) {
        pageStarts.push(pages.length);
@@ -4769,7 +4691,9 @@ Mit freundlichen Grüßen
           const page = await ocrDeadline(pdf.getPage(i),30000,'PDF-Seite öffnen');
           const content = await ocrDeadline(page.getTextContent(),30000,'PDF-Text lesen');
           const embedded = pdfTextLines(content.items);
-          if ((selectWegPages([embedded]).length && extractRows(embedded).length)||
+          const attachedHeatingStatement=embedded.split(/\r?\n/,5).some(line=>normalizedLabel(line).startsWith('heizkostenabrechnung'))&&
+           /\d,\d{2}/.test(embedded)&&!selectWegPages([embedded]).length;
+          if (attachedHeatingStatement||(selectWegPages([embedded]).length && extractRows(embedded).length)||
            (isIndividualEconomicPlan(embedded)&&ocrReadingReady(assessOcrText(embedded)))) {
            pages.push(embedded);
            page.cleanup();
@@ -5089,7 +5013,7 @@ Mit freundlichen Grüßen
      const partner = contact?.[contractPartnerIndex];
      return [primary, partner && [partner.firstName, partner.lastName].filter(Boolean).join(' ')].filter(Boolean).join(' & ');
     }
-    const versionedGuest=!privateSettlementStore&&guestBrowserStorage===sessionStorage;
+    const versionedGuest=demoActive()||(!privateSettlementStore&&guestBrowserStorage===sessionStorage);
     let contacts = versionedGuest||(privateSettlementStore&&window.NICAccess?.settlementContactMigrationReady)?{}:[];
     function copyContactDirectory(directory){
      return Array.isArray(directory)?directory.slice():{...directory};
@@ -5166,9 +5090,10 @@ Mit freundlichen Grüßen
     const contactDocumentList=byId('contactDocumentList'),contactDocumentFile=byId('contactDocumentFile'),contactDocumentUpload=byId('contactDocumentUpload'),contactDocumentStatus=byId('contactDocumentStatus');
     const contactDocumentMimes={pdf:'application/pdf',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',txt:'text/plain'};
     let contactDocumentGeneration=0,contactDocumentBusy=false;
-    const contactDocumentTransaction=(mode,op)=>privateDocumentTransaction('contactdocs',mode,op);
+    const contactDocumentTransaction=(mode,op)=>demoActive()?guestDocumentTransaction('contactdocs',mode,op):privateDocumentTransaction('contactdocs',mode,op);
     function contactDocumentScope(index){
-      return index!==null&&contacts[index]&&privateSettlementStore&&window.NICAccess?.user?.id===privateSettlementStore.owner;
+      return index!==null&&contacts[index]&&(demoActive()||
+        privateSettlementStore&&window.NICAccess?.user?.id===privateSettlementStore.owner);
     }
     async function renderContactDocuments(index){
       const generation=++contactDocumentGeneration;
@@ -5178,7 +5103,7 @@ Mit freundlichen Grüßen
       if(!contactDocumentScope(index)){contactDocumentStatus.textContent='Bitte zuerst anmelden und den Kontakt speichern.';return;}
       try{
         const store=privateSettlementStore;
-        const response=await window.NICAccess.privateDocuments('contactdocs','list',{contactId:String(index)},store.owner);
+        const response=store?await window.NICAccess.privateDocuments('contactdocs','list',{contactId:String(index)},store.owner):{};
         if(generation!==contactDocumentGeneration||store!==privateSettlementStore||!contactDocumentScope(index))return;
         const records=Array.isArray(response.records)?response.records:
          (await contactDocumentTransaction('readonly',db=>db.getAll())).filter(r=>r.contactId===String(index));
@@ -5217,7 +5142,7 @@ Mit freundlichen Grüßen
       if(!mime||!file.size||file.size>12000000){contactDocumentStatus.textContent='Ungültige Datei oder größer als 12 MB.';return;}
       contactDocumentBusy=true;contactDocumentUpload.disabled=true;contactDocumentStatus.textContent='Dokument wird gespeichert …';
       try{
-        await store.flush();
+        if(store)await store.flush();
         if(store!==privateSettlementStore||!contactDocumentScope(index)||editingContact!==index)throw Error('Kontakt gewechselt.');
         const record={id:modelId(),contactId:String(index),name:file.name,createdAt:new Date().toISOString(),blob:file.slice(0,file.size,mime)};
         await contactDocumentTransaction('readwrite',db=>db.add(record));
@@ -5250,7 +5175,11 @@ Mit freundlichen Grüßen
     async function archivedPdf(record){
      if(!record.pdfId)throw Error('Für diese ältere Abrechnung ist noch kein verbindliches PDF gespeichert. Bitte erstelle die Abrechnung erneut.');
      const stored=await settlementPdfTransaction('readonly',store=>store.get(record.pdfId));
-     if(!(stored?.pdf instanceof Blob))throw Error('Die gespeicherte PDF-Datei fehlt. Bitte stelle sie aus einer Sicherung wieder her.');
+     if(!(stored?.pdf instanceof Blob)){
+      const sample=demoActive()?await window.NICDemo.archivedExample(record.pdfId):null;
+      if(sample)return sample;
+      throw Error('Die gespeicherte PDF-Datei fehlt. Bitte stelle sie aus einer Sicherung wieder her.');
+     }
      return stored.pdf;
     }
     async function pdfAttachmentSignature(record,attachments){
@@ -5383,7 +5312,7 @@ Mit freundlichen Grüßen
     }
     const settlementSending = new Set();
     function canSendArchivedSettlement(record){
-     return !record.editing&&Boolean(record.report)&&(record.leaseId?record.tenantId!=null&&record.tenantId!=='':Boolean(record.objectId));
+     return !record.editing&&Boolean(record.report||demoActive()&&record.pdfId)&&(record.leaseId?record.tenantId!=null&&record.tenantId!=='':Boolean(record.objectId));
     }
     async function updateArchivedDelivery(record,store,redraw,delivery){
      if(privateSettlementStore!==store)throw Error('Benutzerkonto gewechselt.');
@@ -5407,7 +5336,7 @@ Mit freundlichen Grüßen
      return true;
     }
     async function toggleArchivedManualDelivery(record,redraw){
-     if(!record.id||record.editing||settlementSending.has(record.id))return;
+     if(!permitSettlement('share')||!record.id||record.editing||settlementSending.has(record.id))return;
      const undo=record.sentBy==='user'&&!!record.sentAt;
      if(record.sentAt&&!undo)return;
      settlementSending.add(record.id);
@@ -5541,7 +5470,7 @@ ${form.elements.fromName.value}`;
      });
     }
     async function sendArchivedSettlement(record,redraw) {
-     if(!permitSettlement('share'))return;
+     if(!permitSettlement('share')||['central','account'].every(settlementMailMethodHidden))return;
      if(settlementSending.has(record.id))return;
      const current=settlementArchive.find(item=>item.id===record.id);
      if(!current || current.editing || current.savedAt!==record.savedAt){settlementNotice('Die Abrechnung wurde geändert. Bitte erneut auswählen.');return;}
@@ -5554,9 +5483,9 @@ ${form.elements.fromName.value}`;
      settlementSending.add(record.id);
      try {
       const access=window.NICAccess;
-      if(access?.init && await access.init()===false){
+      if(demoActive()||(access?.init && await access.init()===false)){
        const pdf=await archivedPdf(current);
-       await settlementMailDialog(current,recipient,null,pdf,[],false,null,false,true);
+       await settlementMailDialog(current,recipient||'demo@example.invalid',null,pdf,[],false,null,false,true);
        return;
       }
       const mail=access.settlementMail;
@@ -5886,16 +5815,16 @@ ${form.elements.fromName.value}`;
       controls.append(button);
       return button;
      };
-     if (redraw && record?.report) {
+     if (redraw && (record?.report||demoActive()&&record?.editData)) {
       const edit=addControl('', 'Abrechnung korrigieren',()=>editArchivedSettlement(record),archivePencilIcon);
       edit.disabled=!record.editData;if(edit.disabled)edit.title='Ursprüngliche Bearbeitungsdaten fehlen.';
-      addControl('', 'Vorschau öffnen', () => showArchivedSettlement(record), previewIcon);
-      if(settlementAccess('download')!=='hidden')addControl('', 'Abrechnung drucken', () => {if(permitSettlement('download'))void printSettlementPdf(reportTitle(record),()=>archivedPdf(record));}, printIcon);
-      if(settlementAccess('download')!=='hidden')addControl('', 'Gespeichertes PDF mit Anlagen herunterladen', async () => {
+      if(record.pdfId||record.report)addControl('', 'Vorschau öffnen', () => showArchivedSettlement(record), previewIcon);
+      if((record.pdfId||record.report)&&settlementAccess('download')!=='hidden')addControl('', 'Abrechnung drucken', () => {if(permitSettlement('download'))void printSettlementPdf(reportTitle(record),()=>archivedPdf(record));}, printIcon);
+      if((record.pdfId||record.report)&&settlementAccess('download')!=='hidden')addControl('', 'Gespeichertes PDF mit Anlagen herunterladen', async () => {
        if(!permitSettlement('download'))return;
        try {
         const pdf=await archivedPdf(record);
-        await window.NICAccess?.authorizeSettlementPdfDownload?.(record.pdfId);
+        if(!demoActive())await window.NICAccess?.authorizeSettlementPdfDownload?.(record.pdfId);
         downloadHeating({name: reportTitle(record) + '.pdf', pdf});
        } catch (error) { settlementNotice(error.message || 'PDF konnte nicht erstellt werden.'); }
       }, archiveDownloadIcon);
@@ -5911,6 +5840,7 @@ ${form.elements.fromName.value}`;
        const undo=record.sentBy==='user'&&!!record.sentAt;
        const mark=addControl('',locked?'Bereits per E-Mail versendet':undo?'Versandmarkierung zurücknehmen':'Als versendet markieren',
         ()=>toggleArchivedManualDelivery(record,redraw),undo?archiveUndoIcon:archiveConfirmIcon);
+       mark.hidden=settlementAccess('share')==='hidden';
        mark.disabled=!!locked||!!record.editing||!record.id;
        if(record.editing)mark.title='Bitte zuerst die Korrektur abschließen.';
        else if(!record.id)mark.title='Eindeutige Abrechnungskennung fehlt.';
@@ -5992,7 +5922,7 @@ ${form.elements.fromName.value}`;
       send.classList.add('settlement-highlight','settlement-preview-send');
       content.append(send);
      }
-     if (record.report) {
+     if (record.report || demoActive()&&record.pdfId) {
       const preview=document.createElement('div');
       preview.style.cssText='display:grid;gap:12px;min-width:0;width:100%;';
       preview.textContent='PDF-Vorschau wird geladen …';
@@ -6021,7 +5951,7 @@ ${form.elements.fromName.value}`;
        }catch(error){
         if(!preview.isConnected)return;
         preview.replaceChildren(makeImportEl('p',error.message||'PDF-Vorschau konnte nicht geladen werden.','muted'));
-        preview.append(...reportPages(record));
+        if(record.report)preview.append(...reportPages(record));
        }
        finally{if(pdf)await pdf.destroy();}
       })();
@@ -6655,9 +6585,11 @@ ${form.elements.fromName.value}`;
        if(!deletionStore.wasContactDeleted(key))throw Error('Kontaktlöschung wurde nicht bestätigt.');
        settlementNotice('Kontakt und zugehörige Dokumente wurden gelöscht.',{persistent:false});
       }catch(error){settlementNotice(settlementErrorMessage(error,'Kontaktlöschung wurde nicht bestätigt.'));}
-     }else if(deletionStore){
-      const owner=deletionStore.owner;
-      const checkOwner=()=>{if(privateSettlementStore!==deletionStore||window.NICAccess?.user?.id!==owner||contacts[index])throw Error('Kontakt oder Benutzerkonto gewechselt.');};
+     }else if(deletionStore||demoActive()){
+      const owner=deletionStore?.owner;
+      const checkOwner=()=>{
+       if(privateSettlementStore!==deletionStore||(deletionStore&&window.NICAccess?.user?.id!==owner)||contacts[index])throw Error('Kontakt oder Benutzerkonto gewechselt.');
+      };
       const cleanup=async()=>{
        checkOwner();
        const docs=(await contactDocumentTransaction('readonly',db=>db.getAll())).filter(r=>String(r.contactId)===key);
@@ -6674,7 +6606,7 @@ ${form.elements.fromName.value}`;
        retry.disabled=true;
        try{
         checkOwner();
-        await deletionStore.flush();
+        await deletionStore?.flush();
         await cleanup();
         retryBox.replaceChildren(makeImportEl('p','Kontakt und zugehörige Dokumente sind gelöscht.'));
        }catch(error){detail.textContent=settlementErrorMessage(error);retry.disabled=false;}
@@ -6682,11 +6614,11 @@ ${form.elements.fromName.value}`;
       retry.classList.add('settlement-highlight');retryBox.append(retry);
       let confirmed=false;
       try{
-       await deletionStore.flush();confirmed=true;
+       await deletionStore?.flush();confirmed=true;
        const removed=await cleanup();
        settlementNotice(removed?'Kontakt und zugehörige Dokumente wurden gelöscht.':'Kontakt wurde gelöscht.',{persistent:false});
       }catch(error){
-       detail.textContent=(confirmed?'Kontakt gelöscht. Die Löschung zugehöriger Dokumente ist noch nicht bestätigt. ':'Kontaktlöschung ist noch nicht vom Server bestätigt. ')+settlementErrorMessage(error);
+       detail.textContent=(confirmed?'Kontakt gelöscht. Die Löschung zugehöriger Dokumente ist noch nicht bestätigt. ':'Kontaktlöschung ist noch nicht bestätigt. ')+settlementErrorMessage(error);
        contactList.before(retryBox);
       }
      }else settlementNotice('Kontakt wurde gelöscht.',{persistent:false});
@@ -7640,7 +7572,7 @@ ${form.elements.fromName.value}`;
      const isObject=scope==='objects',feature=isObject?'objectHeating':'unitHeating';
      if(!permitSettlement(scope)||!permitSettlement(feature))return;
      const store=privateSettlementStore;
-     if(!store&&window.NICAccess?.user?.id){settlementNotice('Persönlicher Speicher noch nicht verfügbar.');return;}
+     if(!store&&!demoActive()&&window.NICAccess?.user?.id){settlementNotice('Persönlicher Speicher noch nicht verfügbar.');return;}
      const id=isObject?editingObjectId:editingUnitId;
      const records=()=>isObject?savedObjects:savedUnits;
      const record=records().find(r=>r.id===id);if(!record)return;
@@ -7715,7 +7647,7 @@ ${form.elements.fromName.value}`;
      const count=el('span','meter-note-count');const update=()=>count.textContent=note.value.length+' / 200';note.addEventListener('input',update);update();noteLabel.append(el('span','meter-field-label','Kurznotiz (optional)'),note,count);form.append(noteLabel);
      const status=el('p','meter-status');status.setAttribute('role','status');form.append(status);
      const footer=el('div','foot-actions meter-editor-footer'),cancel=action('Abbrechen',()=>{if(!busy)dialog.close();}),save=el('button','btn primary meter-save','Speichern');save.type='submit';footer.append(cancel,save);form.append(footer);
-     form.addEventListener('submit',async e=>{e.preventDefault();if(busy||!permitSettlement(scope)||!permitSettlement(feature)||store!==privateSettlementStore||(!store&&!!window.NICAccess?.user?.id))return;
+     form.addEventListener('submit',async e=>{e.preventDefault();if(busy||!permitSettlement(scope)||!permitSettlement(feature)||store!==privateSettlementStore||(!store&&!demoActive()&&!!window.NICAccess?.user?.id))return;
       const old=records();
       // Retain historic technical values; do not overwrite them with blank selections.
       const heatingMaster={...data,supply:supply.control.value,energy:isObject?energy.control.value:data.energy||'',technology:data.technology||'',water:water.control.value,note:note.value.trim()};
@@ -7732,7 +7664,7 @@ ${form.elements.fromName.value}`;
     function openMeterEditor(scope){
      if(!permitSettlement(scope)||!permitSettlement(scope==='objects'?'objectMeters':'unitMeters'))return;
      const store=privateSettlementStore;
-     if(!store&&window.NICAccess?.user?.id){settlementNotice('Persönlicher Speicher noch nicht verfügbar.');return;}
+     if(!store&&!demoActive()&&window.NICAccess?.user?.id){settlementNotice('Persönlicher Speicher noch nicht verfügbar.');return;}
      const objectScope=scope==='objects';
      const records=()=>objectScope?savedObjects:savedUnits;
      const setRecords=next=>{if(objectScope)savedObjects=next;else savedUnits=next;};
@@ -7936,7 +7868,7 @@ ${form.elements.fromName.value}`;
       form.addEventListener('invalid',event=>{const parent=event.target.closest('details');if(parent)parent.open=true;},true);
       form.addEventListener('submit',async event=>{
        event.preventDefault();
-       if(busy||!permitSettlement(scope)||!permitSettlement(scope==='objects'?'objectMeters':'unitMeters')||privateSettlementStore!==store||(!store&&!!window.NICAccess?.user?.id)||
+       if(busy||!permitSettlement(scope)||!permitSettlement(scope==='objects'?'objectMeters':'unitMeters')||privateSettlementStore!==store||(!store&&!demoActive()&&!!window.NICAccess?.user?.id)||
           !records().some(record=>record.id===id))return;
        meter.kind=kind.value;meter.number=number.value.trim();meter.location=location.value.trim();
        if(unitInput)meter.unit=unitInput.value.trim();
@@ -8081,13 +8013,11 @@ ${form.elements.fromName.value}`;
     function openPropertyFinancing(scope){
      if(!permitSettlement(scope))return;
      const store=privateSettlementStore, owner=window.NICAccess?.user?.id;
-     if(!financingDemo&&!owner){
-      settlementNotice(financingDemoAvailable?
-       'Die Vorschau speichert keine Kontodaten. Nutze die Finanzierungsdemo mit fiktiven Daten.':
-       'Bitte melde dich an, um Finanzierungsdaten in deinem Kundenkonto zu speichern.');
+     if(!demoActive()&&!owner){
+      settlementNotice('Bitte melde dich an, um Finanzierungsdaten in deinem Kundenkonto zu speichern.');
       return;
      }
-     if(!financingDemo&&(!store||store.owner!==owner)){settlementNotice('Persönlicher Speicher noch nicht verfügbar.');return;}
+     if(!demoActive()&&(!store||store.owner!==owner)){settlementNotice('Persönlicher Speicher noch nicht verfügbar.');return;}
      const isObject=scope==='objects',id=isObject?editingObjectId:editingUnitId;
      const records=()=>isObject?savedObjects:savedUnits;
      const current=()=>records().find(record=>record.id===id);
@@ -8217,13 +8147,13 @@ ${form.elements.fromName.value}`;
      }
      status.addEventListener('change',refresh);
      async function persist(entry){
-      if(busy||!permitSettlement(scope)||(!financingDemo&&(store!==privateSettlementStore||owner!==window.NICAccess?.user?.id))||!current())return;
+      if(busy||!permitSettlement(scope)||(!demoActive()&&(store!==privateSettlementStore||owner!==window.NICAccess?.user?.id))||!current())return;
       const previous=records();
       setRecords(previous.map(record=>record.id===id?{...record,financingProfile:entry}:record));
       if(!saveDraft(message,'')){setRecords(previous);return;}
       busy=true;form.inert=true;close.disabled=true;
       try{
-       if(!financingDemo)await confirmSettlementStorage(store,owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
+       await confirmSettlementStorage(store,owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
        dialog.close();
       }catch(error){message.textContent=settlementErrorMessage(error);}
       finally{busy=false;form.inert=false;close.disabled=false;}
@@ -13286,7 +13216,7 @@ ${form.elements.fromName.value}`;
       if(allowed)allowed.click();
      }
     }
-    const first=financingDemo?portfolioButton:pageButtons.find(button=>button.dataset.page==='abrechnung'&&settlementAccess('billing')==='all')||pageButtons.find(button=>settlementAccess(settlementPageRule[button.dataset.page]||'module')==='all');
+    const first=pageButtons.find(button=>button.dataset.page==='abrechnung'&&settlementAccess('billing')==='all')||pageButtons.find(button=>settlementAccess(settlementPageRule[button.dataset.page]||'module')==='all');
     if(first)first.click();
     setWizardStep(0);
     if(hasImportedBillingReceipt())completeWizardStep(0);
@@ -13350,14 +13280,6 @@ ${form.elements.fromName.value}`;
         fallback.append(control);
       }
     }
-    if(financingDemoAvailable&&!host.querySelector('[data-financing-demo-link]')){
-      const link=document.createElement('a'),destination=new URL(location.href);
-      destination.searchParams.delete('modus');destination.searchParams.set('demo','finanzierung');destination.hash='';
-      link.href=destination.href;link.dataset.financingDemoLink='';link.dataset.nicDocumentNavigation='';link.className='nic-copy-tile';
-      const label=document.createElement('strong');label.className='nic-copy-tile__title';label.textContent='Finanzierungsdemo öffnen';
-      const description=document.createElement('small');description.className='nic-copy-tile__description';description.textContent='Mit fiktiven Abrechnungen, ohne Anmeldung';
-      link.append(label,description);fallback.append(link);
-    }
     if (fallback.childElementCount) host.append(fallback);
   }
 
@@ -13396,7 +13318,7 @@ ${form.elements.fromName.value}`;
     // The direct route can render before the shared navigation finishes loading its settings.
     const host = document.getElementById('nicContentView');
     if (!host) return;
-    const mode = demoSettlementData?'manuell':new URLSearchParams(location.search).get('modus');
+    const mode = new URLSearchParams(location.search).get('modus');
     const decision=settlementAccess('module');
     let gate=host.querySelector('[data-settlement-access-gate]');
     if(decision!=='all'){
@@ -13432,7 +13354,6 @@ ${form.elements.fromName.value}`;
     }
     const workspace = document.createElement('section');
     workspace.dataset.settlement = '';
-    if(financingDemo)workspace.dataset.financingDemo='';
     // Phone-only presentation; tablets and desktop retain their existing navigation.
     const phone = /iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent) || navigator.userAgentData?.mobile === true;
     if (phone) workspace.dataset.settlementPhone = '';
@@ -13453,14 +13374,11 @@ ${form.elements.fromName.value}`;
        --nic-settlement-menu-hover-shadow:inset 0 -2px 5px color-mix(in srgb,var(--nic-settlement-blue) 20%,transparent);
        --wizard-heading-gap:6px;
       }
-      .financing-demo-notice{margin:8px 0 12px;background:var(--nic-settlement-surface)}
       .settlement-storage-warning:not([hidden]){
        display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:start;gap:8px;padding:8px 12px;
        color:var(--nic-ink);background:var(--nic-settlement-signal);border-radius:10px;font-size:var(--nic-subtext-font-size,14px);
       }
       .settlement-storage-warning [data-storage-retry]{justify-self:start;border-color:var(--nic-ink)}
-      :host([data-financing-demo]) .settings-gear{display:none!important}
-      :host([data-financing-demo]) .tabs > .tab[hidden]{display:none!important}
       .heating-catalog,.heating-panel,.heating-list,.heating-row,.heating-new{min-width:0}
       .heating-catalog{hyphens:auto}
       .heating-tabs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.1fr);gap:4px;border-bottom:1px solid var(--nic-border);margin:16px 0}
@@ -13522,15 +13440,6 @@ ${form.elements.fromName.value}`;
       @media(prefers-reduced-motion:reduce){button{transition:none}button:not(:is(.economic-plan-pending,.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)):enabled:active{transform:none}}
     `;
     root.innerHTML = markup;
-    if(demoSettlementData){
-      const notice=document.createElement('aside');notice.className='card financing-demo-notice';
-      notice.setAttribute('aria-label',financingDemo?'Finanzierungsdemo':'Demo Mieterabrechnung');
-      notice.textContent=financingDemo?'GitHub-Demo mit fiktiven Daten. Unter Objekte oder Einheiten öffnet das Geldbörsen-Symbol die Finanzierung. Änderungen bleiben nur in diesem Tab bis zum Neuladen. Bitte keine echten Daten eingeben.':'Fiktive Abrechnung für 2025. Beim Neuladen werden die Testdaten zurückgesetzt.';
-      const exitDemo=document.createElement('a'),destination=new URL(location.href);
-      destination.searchParams.delete('demo');destination.searchParams.delete('modus');destination.hash='';
-      exitDemo.href=destination.href;exitDemo.dataset.nicDocumentNavigation='';exitDemo.textContent='Demo verlassen';notice.append(document.createElement('br'),exitDemo);
-      root.querySelector('.shell').prepend(notice);
-    }
     root.prepend(style);
     const checkboxStyles = document.querySelector('link[data-nic-checkboxes]');
     if (checkboxStyles) root.append(checkboxStyles.cloneNode());
@@ -14152,7 +14061,7 @@ ${form.elements.fromName.value}`;
     const saveLetterButton=templates.querySelector('.letter-save-personal');
     const resetLetterButton=templates.querySelector('.letter-reset-standard');
     const publishLetterButton=templates.querySelector('.letter-publish-standard');
-    publishLetterButton.hidden=window.NICAccess?.user?.role!=='admin';
+    publishLetterButton.hidden=demoActive()||window.NICAccess?.user?.role!=='admin';
     function confirmTemplate(title,message,action){
       if(typeof window.NICConfirm==='function')return window.NICConfirm(message,{title,action,signalColor:settlementPalette.yellow});
       return Promise.resolve(window.confirm(title+'\n\n'+message));
@@ -14173,7 +14082,7 @@ ${form.elements.fromName.value}`;
       finally{resetLetterButton.disabled=saveLetterButton.disabled=false;}
     });
     publishLetterButton.addEventListener('click',async()=>{
-      if(window.NICAccess?.user?.role!=='admin')return;
+      if(demoActive()||window.NICAccess?.user?.role!=='admin')return;
       const letter=validatedLetter();if(!letter)return;
       if(letter.querySelector('img[data-letter-logo]')){status.textContent='Bitte entferne persönliche Logos vor der Veröffentlichung der Standardvorlage.';return;}
       if(!await confirmTemplate('Standardvorlage veröffentlichen?','Der Text einschließlich Formatierungen und Bausteinen wird allen Nutzern ohne eigene Vorlage bereitgestellt. Bitte veröffentliche keine persönlichen Angaben.','Veröffentlichen'))return;
@@ -14393,7 +14302,7 @@ ${form.elements.fromName.value}`;
        </details></div><div class="field full" data-account><strong>Eigenes E-Mail-Konto</strong><p data-status role="status"></p><p class="mini" data-google-unavailable hidden>Google / Gmail ist für dieses Konto derzeit nicht freigegeben.</p><div class="mail-provider-actions"><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect>E-Mail-Konto verbinden</button></div><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>`;
     let mailGeneration=0,renderedMailContext=null,mailConnecting=null;
     const mailContext=()=>JSON.stringify([window.NICAccess?.user?.id,window.NICAccess?.user?.email,window.NICAccess?.user?.mailReplyTo,mailSettingsAllowed('account'),settlementMailMethodHidden('central'),window.NICSettings?.current?.access?.mailLimits?.allowCopies]);
-    function mailSettingsVisible(){return !settlementMailMethodHidden('central')||!settlementMailMethodHidden('account');}
+    function mailSettingsVisible(){return !demoActive()&&(!settlementMailMethodHidden('central')||!settlementMailMethodHidden('account'));}
     function mailSettingsAllowed(method){const rules=window.NICSettings?.current?.access?.mail||{};return !settlementMailMethodHidden(method)&&!!window.NICAccess?.user?.id&&rules.module!=='hidden'&&rules[method]!=='hidden'&&settlementAccess('share')==='all';}
     function refreshMailMenu(){
      const visible=mailSettingsVisible();
@@ -14424,6 +14333,7 @@ ${form.elements.fromName.value}`;
       }catch(error){if(generation===mailGeneration){ccStatus.hidden=false;ccStatus.textContent=settlementErrorMessage(error);}}
       finally{if(generation===mailGeneration)cc.disabled=false;}
      };
+     if(demoActive())return;
      if(!owner){message.textContent='Bitte melde dich an, um den E-Mail-Versand einzurichten.';return;}
      try{
       const mail=window.NICAccess.settlementMail;
@@ -16344,7 +16254,6 @@ ${form.elements.fromName.value}`;
       #statistik :is(.portfolio-metrics .metric span,.portfolio-detail-list dt,.portfolio-detail-heading,.portfolio-record > summary,.portfolio-status){
         -webkit-hyphens:auto;hyphens:auto;word-break:normal;overflow-wrap:break-word
       }
-      :host([data-financing-demo]) #statistik .portfolio-metrics .metric[data-metric="afterFinancing"]{background:var(--nic-settlement-surface)}
 
       #statistik .portfolio-record{border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);padding:0 12px;margin-block:8px}
       #statistik .portfolio-record > summary{cursor:pointer;min-height:44px;padding-block:10px;font-weight:700}
@@ -16378,11 +16287,11 @@ ${form.elements.fromName.value}`;
       }
       .settlement-phone-label{display:none}
       @media screen {
-        :host([data-settlement-phone]) .shell{padding-bottom:calc(76px + env(safe-area-inset-bottom, 0px))}
+        :host([data-settlement-phone]) .shell{padding-bottom:calc(76px + max(env(safe-area-inset-bottom, 0px), var(--nic-demo-footer-height, 0px)))}
         :host([data-settlement-phone]) .shell > .settlement-page-menu{display:none!important}
         :host([data-settlement-phone]) .shell > .tabs{
-          position:fixed;inset:auto 0 0;z-index:30;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
-          gap:2px;width:100%;margin:0;padding:5px max(5px,env(safe-area-inset-right,0px)) calc(5px + env(safe-area-inset-bottom,0px)) max(5px,env(safe-area-inset-left,0px));
+          position:fixed;inset:auto 0 var(--nic-demo-footer-height, 0px);z-index:30;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+          gap:2px;width:100%;margin:0;padding:5px max(5px,env(safe-area-inset-right,0px)) calc(5px + var(--nic-phone-safe-bottom, env(safe-area-inset-bottom, 0px))) max(5px,env(safe-area-inset-left,0px));
           box-sizing:border-box;border:0;border-top:1px solid var(--nic-border);border-radius:0;background:#fff;
           box-shadow:0 -3px 14px rgba(23,32,51,.10);
         }
@@ -16467,7 +16376,7 @@ ${form.elements.fromName.value}`;
         }
       }
       @media screen and (orientation:landscape) {
-        :host([data-settlement-phone]) .shell{padding-bottom:calc(60px + env(safe-area-inset-bottom,0px))}
+        :host([data-settlement-phone]) .shell{padding-bottom:calc(60px + max(env(safe-area-inset-bottom, 0px), var(--nic-demo-footer-height, 0px)))}
         :host([data-settlement-phone]) .shell > .tabs > .tab{flex-direction:row;gap:5px;min-height:44px;font-size:13px}
         :host([data-settlement-phone]) .tabs .settlement-menu-icon{width:20px;height:20px;flex-basis:20px}
       }
@@ -16581,7 +16490,6 @@ ${form.elements.fromName.value}`;
     window.addEventListener('nic-route-changed', mount);
     window.addEventListener('nic-settings-updated', mount);
     window.addEventListener('nic-auth-changed',()=>{
-      if(demoSettlementData)return;
       if(storageReady&&(window.NICAccess?.user?.id||null)!==storageOwner){
         if(privateSettlementStore?.unsaved)settlementNotice('Kontowechsel kann ungespeicherte Änderungen verwerfen.');
         privateSettlementStore?.close();savedWorkspace?.remove();savedWorkspace=null;
