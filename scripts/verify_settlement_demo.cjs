@@ -51,9 +51,10 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
     login:async(admin,register)=>{window.registrationOpened=register;},
     privateData:(namespace,value)=>window.accountCall(value===undefined?'read':'write',window.NICAccess.user.id,value),
     privateDocuments:()=>window.accountCall('documents',window.NICAccess.user?.id),
-    authorizeSettlementPdfDownload:()=>window.accountCall('quota',window.NICAccess.user?.id)
+    authorizeSettlementPdfDownload:()=>window.accountCall('quota',window.NICAccess.user?.id),
+    settlementMail:{status:async()=>({user:{...window.NICAccess.user,email:'demo-admin@example.test',mailReplyTo:'demo-admin@example.test'},csrf:'fixture',settlementMailOAuthProviders:{microsoft:'Microsoft'}}),request:async(route,body)=>{window.mailConfigRequest={route,body};return {ok:true,replyTo:'demo-admin@example.test'};}}
    };
-   window.NICSettings={current:{access:{settlement:{download:'hidden',share:'hidden'}}}};
+   window.NICSettings={current:{access:{settlement:{download:'hidden',share:'hidden',...(location.search.includes('test-hidden=1')?{contacts:'hidden'}:{})}}}};
   });
   page.on('dialog',dialog=>dialog.accept());
   const indicator=page.getByRole('button',{name:'Demo-Modus',exact:true});
@@ -93,18 +94,30 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
    await page.setViewportSize(viewport);
    const geometry=await indicator.evaluate(el=>{
     const host=el.parentElement,root=host.shadowRoot,box=el.getBoundingClientRect();
-    const shell=root.querySelector('.shell').getBoundingClientRect(),panel=root.querySelector('.shell > .page.active').getBoundingClientRect();
+    const shell=root.querySelector('.shell').getBoundingClientRect(),panel=root.querySelector('.shell > .page.active').getBoundingClientRect(),tabs=[...root.querySelectorAll('.shell > .tabs,.shell > .settlement-page-menu')].find(el=>el.getClientRects().length).getBoundingClientRect();
     const card=host.parentElement.getBoundingClientRect(),css=getComputedStyle(el);
     return {inline:el.classList.contains('nic-demo-inline'),slot:el.assignedSlot?.name,position:css.position,line:css.borderBottomWidth,text:css.textAlign,
-     x:box.x,right:box.right,y:box.y,bottom:box.bottom,shellLeft:shell.left,shellRight:shell.right,shellBottom:shell.bottom,panelBottom:panel.bottom,cardLeft:card.left,cardRight:card.right};
+     x:box.x,right:box.right,y:box.y,bottom:box.bottom,shellLeft:shell.left,shellRight:shell.right,tabsBottom:tabs.bottom,panelTop:panel.top,slotAfterTabs:el.assignedSlot?.previousElementSibling?.classList.contains('settlement-page-menu'),cardLeft:card.left,cardRight:card.right};
    });
    assert.equal(geometry.inline,true);assert.equal(geometry.slot,'nic-demo-indicator');assert.equal(geometry.position,'static');assert.equal(geometry.line,'2px');assert.equal(geometry.text,'center');
    assert.ok(Math.abs(geometry.x-geometry.shellLeft)<1&&Math.abs(geometry.right-geometry.shellRight)<1,JSON.stringify(geometry));
    assert.ok(geometry.x>geometry.cardLeft&&geometry.right<geometry.cardRight,JSON.stringify(geometry));
-   assert.ok(geometry.y>=geometry.panelBottom&&Math.abs(geometry.bottom-geometry.shellBottom)<6,JSON.stringify(geometry));
+   assert.ok(geometry.slotAfterTabs&&geometry.y>=geometry.tabsBottom&&geometry.bottom<=geometry.panelTop,JSON.stringify(geometry));
   }
   await page.setViewportSize({width:1440,height:950});
   await layoutStyle.evaluate(el=>el.remove());
+  // Ordinary links open the exact tab; no automatic manual entry when a
+  // different main area is requested. The same guest/demo storage is reused.
+  for(const [key,mode,id] of [['kontakte','manuell','kontakte'],['immobilien','manuell','objekte'],['abrechnung','upload','abrechnung'],['pruefen','manuell','abrechnungen'],['statistik','manuell','statistik']]){
+   await page.goto('http://localhost/nebenkostenabrechnung/?modus='+mode+'&bereich='+key);
+   await page.locator('#'+id+'.page.active').waitFor({state:'visible'});
+   await indicator.waitFor({state:'visible'});
+   if(key==='abrechnung')assert(await page.locator('#abrechnung [data-panel="0"].active').isVisible(),'Direct billing link lands on import/manual selection');
+  }
+  await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell&bereich=kontakte&test-hidden=1');
+  await page.locator('#abrechnung.page.active').waitFor({state:'visible'});
+  assert.equal(await page.locator('#kontakte.page.active').count(),0,'Direct link cannot bypass a hidden section');
+  await page.goto(url);await ready();await indicator.waitFor();
   const assertRouteScope=async testPage=>{
    const indicator=testPage.locator('.nic-demo-indicator');
    const visible=async expected=>{
@@ -290,14 +303,41 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
     await menu.locator('summary').click();
     const option=menu.locator('[data-section-option="'+id+'"]');
     assert.equal(await menu.locator('li:not([hidden]) > button:visible').count(),7,'All seven settings options visible');
-    assert.equal(await option.getAttribute('aria-disabled'),'true');
-    await option.click({force:true});
-    await verifyDemoDialog();
-    assert.equal(await page.locator('#'+id).isVisible(),false);
-    assert.equal(await menu.locator('summary').textContent(),originalSelection,'Restricted settings do not change selection');
-    assert.equal(await page.locator('.settings-dialog').isVisible(),true,'Settings remain open after closing the demo dialog');
+    if(signedIn==='admin'){
+     assert.equal(await option.getAttribute('aria-disabled'),null);
+     await option.click();
+     assert.equal(await page.locator('#'+id).isVisible(),true);
+     if(id==='datenexport'){
+      for(const kind of ['master','archive']){
+       const [download]=await Promise.all([page.waitForEvent('download'),page.locator('[data-export="'+kind+'"]').click()]);
+       assert.match(download.suggestedFilename(),/\.xlsx$/);
+      }
+      // ZIP path must also work in the isolated demo without a private store.
+      await page.locator('[data-export-pdfs="master"]').check();
+      const [zip]=await Promise.all([page.waitForEvent('download'),page.locator('[data-export="master"]').click()]);
+      assert.match(zip.suggestedFilename(),/\.zip$/);
+      assert.deepEqual(outputAttempts.splice(before),['download','download','download']);
+     }else{
+      const central=page.locator('#mailkonfiguration [data-central]');
+      await central.locator('[data-current-reply-value]').waitFor();
+      await central.locator('[data-default-cc]').uncheck();
+      assert.equal(await page.evaluate(()=>NICDemo.store().getItem('nic-settlement-default-cc-v1')),'false');
+      await central.locator('.mail-reply-settings summary').click();
+      assert.equal(await central.locator('[data-mail-address="test"]').isHidden(),true);
+      await central.locator('[data-mail-address="verify"]').click();
+      await page.waitForFunction(()=>window.mailConfigRequest?.body?.action==='verify');
+      assert.equal(await page.evaluate(()=>window.mailConfigRequest.route),'settlement-mail-address');
+     }
+    }else{
+     assert.equal(await option.getAttribute('aria-disabled'),'true');
+     await option.click({force:true});
+     await verifyDemoDialog();
+     assert.equal(await page.locator('#'+id).isVisible(),false);
+     assert.equal(await menu.locator('summary').textContent(),originalSelection,'Restricted settings do not change selection');
+     assert.equal(await page.locator('.settings-dialog').isVisible(),true,'Settings remain open after closing the demo dialog');
+    }
    }
-   for(const kind of ['master','archive'])await page.locator('[data-export="'+kind+'"]').evaluate(el=>el.click());
+   if(signedIn!=='admin')for(const kind of ['master','archive'])await page.locator('[data-export="'+kind+'"]').evaluate(el=>el.click());
    await page.getByRole('button',{name:'Einstellungen schließen'}).click();
    await page.emulateMedia({media:'print'});
    assert.equal(await page.locator('[data-settlement]').isVisible(),false,'Demo print media cannot expose the workspace');
@@ -494,6 +534,22 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
     await page.goto(url);await indicator.waitFor();await ready();
     assert.equal(await page.evaluate(()=>NICDemo.active),true);
     assert.equal(privateCalls.length,calls,'Return from admin portal remains isolated');
+    const beforeReset=await page.evaluate(key=>{
+     const store=NICDemo.store(),draft=JSON.parse(store.getItem(key));
+     const original=draft.objects[0].fields.propertyName;
+     draft.objects[0].fields.propertyName='Administrator Reset-Test';
+     store.setItems({[key]:JSON.stringify(draft)});
+     return {database:store.database,original,other:localStorage.getItem('nic-settlement-demo-v1:account:account')};
+    },draftKey);
+    await page.reload();await ready();await indicator.waitFor();
+    assert.equal((await readDraft(page)).objects[0].fields.propertyName,'Administrator Reset-Test');
+    await indicator.click();await modal.getByRole('button',{name:/Demo-Daten wiederherstellen/}).click();
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),reset.getByRole('button',{name:'Wiederherstellen',exact:true}).click()]);
+    await ready();await indicator.waitFor();
+    assert.equal((await readDraft(page)).objects[0].fields.propertyName,beforeReset.original);
+    assert.notEqual(await page.evaluate(()=>NICDemo.store().database),beforeReset.database,'Reset replaces the admin demo file store');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('nic-settlement-demo-v1:account:account')),beforeReset.other,'Other demo remains unchanged');
+    assert.equal(privateCalls.length,calls,'Admin demo restoration uses no personal settlement API');
    }else{
     await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),modal.getByRole('button',{name:'Demo-Modus beenden'}).click()]);
     await ready();
@@ -579,7 +635,7 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   },draftKey,{timeout:15000});
   const imported=await readDraft(page);
   assert.equal(await page.getByRole('button',{name:'Importprotokoll herunterladen',exact:true}).count(),0);
-  assert.deepEqual(outputAttempts,[],'No guest, registered or admin demo output');
+  assert.deepEqual(outputAttempts,[],'No unauthorized guest, registered or admin demo output');
   assert.deepEqual(privateCalls.filter(call=>call.owner==='admin'),[],'No personal API call for an administrator');
 
   assert.match(imported.ocrImportAudit.rawText,/1\.020,00/);

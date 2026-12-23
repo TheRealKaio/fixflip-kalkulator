@@ -177,7 +177,7 @@ def prepare(source, target, live_layout=False, live_settings=False):
         if path.name == 'admin.html':
             # The preview uses the same native admin panel beneath the shared
             # header as the main application; local settings remain isolated.
-            redirect = "if(window.self===window.top){const section=location.hash.slice(1);location.replace('./#admin'+(['company','content','immobilien-abc','layout','social','meta','legal','users','stats'].includes(section)?'-'+section:''));}"
+            redirect = "if(window.self===window.top){const section=location.hash.slice(1);location.replace('./#admin'+(['company','content','buttons','immobilien-abc','layout','social','meta','legal','users','stats'].includes(section)?'-'+section:''));}"
             if text.count(redirect) != 1:
                 raise ValueError('Admin redirect changed; review preview-only access')
             # Keep the existing top-level redirect to /#admin intact.

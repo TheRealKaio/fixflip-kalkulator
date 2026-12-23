@@ -77,7 +77,7 @@ function buildPage(group,route){
  summary.append(title);
  page.append(summary);
  if(defaults)buildPageContent(page,key,defaults);
- if(route==='settlement')buildSettlementTileCode(page);
+ if(route==='settlement'){const jump=document.createElement('button');jump.className='button nic-tile-copy';jump.type='button';jump.textContent='Button-Generator öffnen';jump.addEventListener('click',()=>selectTab('buttons'));page.append(jump);}
 
  const meta=document.createElement('fieldset');
  const legend=document.createElement('legend');
@@ -123,6 +123,46 @@ function refreshMediaChoices(){document.querySelectorAll('[data-content-media-se
 function buildMediaLibraryPanel(){const panel=document.createElement('div');panel.className='form-card content-media-panel';panel.innerHTML='<h3>Medien für Content-Seiten</h3><p class="helper">Bilder und PDFs hier hochladen und anschließend im jeweiligen Contentfeld einfügen. Die Dateien werden zentral gespeichert.</p><input id="contentMediaFiles" aria-label="Bilder oder PDFs auswählen" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" multiple><p class="helper">PNG, JPG, WebP oder PDF. Dateien bis 5 MB je Datei.</p><div id="contentMediaList" class="content-media-list"></div><p id="contentMediaStatus" class="helper" role="status"></p>';const tools=$('panel-layout').querySelector('.configuration-tools');if(tools)tools.before(panel);else $('panel-layout').append(panel);$('contentMediaFiles').addEventListener('change',async e=>{try{for(const file of Array.from(e.target.files||[])){let item={id:crypto.randomUUID(),name:file.name.slice(0,120)};if(file.size>5*1024*1024)throw Error('Dateien dürfen höchstens 5 MB groß sein: '+file.name);if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){item.type='pdf';}else{if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Nicht unterstütztes Format: '+file.name);item.type='image';}if(!window.NICAccess?.uploadMedia)throw Error('Für den Medienupload ist die zentrale Admin-Anmeldung erforderlich.');const uploaded=await window.NICAccess.uploadMedia(file,item.id);mediaLibrary[uploaded.id]=uploaded;}renderMediaLibrary();markDirty();updatePreview();$('contentMediaStatus').textContent='Datei(en) vorbereitet. Bitte anschließend global speichern.';}catch(err){$('contentMediaStatus').textContent=err.message;$('contentMediaStatus').classList.add('error');}finally{e.target.value='';}});}
 function readMediaData(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(Error('Datei konnte nicht gelesen werden.'));r.readAsDataURL(file);});}
 async function optimizeContentImage(file){if(file.size<=300000)return readMediaData(file);const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('Bild konnte nicht gelesen werden.'));});const canvas=document.createElement('canvas'),scale=Math.min(1,1600/img.naturalWidth,1600/img.naturalHeight);canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);for(let quality=.86;quality>=.42;quality-=.08){const data=canvas.toDataURL('image/jpeg',quality);if(data.length<=420000)return data;}throw Error('Bild ist auch verkleinert noch zu groß.');}finally{URL.revokeObjectURL(url);}}
+// Public links and the tile generator use one catalog.
+const settlementLinkTargets={
+ settlement:{label:'Nebenkostenabrechnung',href:'/nebenkostenabrechnung/'},
+ weg:{label:'WEG-Abrechnung hochladen',href:'/nebenkostenabrechnung/?modus=upload'},
+ manual:{label:'Manuelle Erfassung',href:'/nebenkostenabrechnung/?modus=manuell'},
+ kontakte:{label:'Kontakte',href:'/nebenkostenabrechnung/?modus=manuell&bereich=kontakte'},
+ immobilien:{label:'Immobilien',href:'/nebenkostenabrechnung/?modus=manuell&bereich=immobilien'},
+ abrechnung:{label:'Abrechnung erstellen',href:'/nebenkostenabrechnung/?modus=upload&bereich=abrechnung'},
+ pruefen:{label:'Prüfen + Senden',href:'/nebenkostenabrechnung/?modus=manuell&bereich=pruefen'},
+ statistik:{label:'Statistik',href:'/nebenkostenabrechnung/?modus=manuell&bereich=statistik'}
+};
+// Edit only the source range concerned, not the complete HTML. Ignore raw
+// CSS/script/comment text and quoted attributes when identifying real tags.
+function contentLinkEdit(source,start,end,target){
+ const tokens=source.matchAll(/<!--[\s\S]*?-->|<(?:style|script)\b(?:[^"'<>]|"[^"]*"|'[^']*')*>[\s\S]*?<\/(?:style|script)\s*>|<\/?[a-z][\w:-]*(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi);
+ const ranges=[],anchors=[],stack=[];
+ for(const token of tokens){
+  const tag=token[0],at=token.index,until=at+tag.length;
+  ranges.push([at,until]);
+  if(/^<a(?=[\s>])/i.test(tag))stack.push({at,until,tag});
+  else if(/^<\/a\s*>$/i.test(tag)&&stack.length)anchors.push({...stack.pop(),end:until});
+ }
+ const link=anchors.find(a=>start>=a.at&&start<a.end&&end<=a.end);
+ if(link){
+  // Match attributes as units, so a literal href inside a quoted attribute
+  // is never confused with the actual href.
+  const attrs=link.tag.slice(2,-1);
+  const fields=[...attrs.matchAll(/\s+([^\s=<>/"']+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>]+))?/g)];
+  const hrefs=fields.filter(f=>f[1].toLowerCase()==='href');
+  if(hrefs.length>1)throw Error('Dieser Button enthält mehrere href-Attribute. Bitte zuerst korrigieren.');
+  const newAttr=' href="'+escapeHtml(target.href)+'"';
+  if(hrefs.length){const old=hrefs[0],from=link.at+2+old.index;return {start:from,end:from+old[0].length,markup:newAttr,changed:true};}
+  return {start:link.until-1,end:link.until-1,markup:newAttr,changed:true};
+ }
+ if(stack.some(a=>end>a.at||start>=a.at)||anchors.some(a=>start<a.end&&end>a.at)||ranges.some(([a,b])=>start===end?start>a&&start<b:start<b&&end>a))
+  throw Error('Bitte markiere nur Text oder setze den Cursor vollständig in einen vorhandenen Link.');
+ const selected=source.slice(start,end);
+ if(/[<>]/.test(selected))throw Error('Bitte markiere nur den Text, ohne HTML-Tags.');
+ return {start,end,markup:'<a href="'+escapeHtml(target.href)+'">'+(selected||escapeHtml(target.label))+'</a>',changed:false};
+}
 function addContentLayoutButtons(input){
  const tools=document.createElement('div');tools.className='content-layout-tools';
  const columnRow=document.createElement('div');columnRow.className='content-tool-row content-column-row';
@@ -156,8 +196,24 @@ function addContentLayoutButtons(input){
   input.setRangeText(markup,start,end,'end');input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));notice.textContent=(item.type==='image'?'Bild':'PDF-Link')+' eingefügt.';
  });
  mediaActions.append(insert);mediaRow.append(select,mediaActions);
+ const linkRow=document.createElement('div');linkRow.className='content-tool-row content-link-row';
+ const linkSelect=document.createElement('select');linkSelect.className='content-media-select content-link-select';linkSelect.setAttribute('aria-label','Linkziel auswählen');
+ linkSelect.append(new Option('Linkziel auswählen …',''));
+ for(const [key,target] of Object.entries(settlementLinkTargets))linkSelect.append(new Option(target.label,key));
+ const linkActions=document.createElement('div');linkActions.className='content-layout-actions content-link-actions';
+ const linkButton=document.createElement('button');linkButton.type='button';linkButton.className='button content-layout-button';linkButton.textContent='Link übernehmen';
+ linkButton.addEventListener('click',()=>{
+  const target=settlementLinkTargets[linkSelect.value];if(!target||!Object.hasOwn(settlementLinkTargets,linkSelect.value)){notice.textContent='Bitte zuerst ein Linkziel auswählen.';return;}
+  try{
+   const edit=contentLinkEdit(input.value,input.selectionStart,input.selectionEnd,target);
+   if(input.value.length-edit.end+edit.start+edit.markup.length>input.maxLength)throw Error('Der Link überschreitet das Zeichenlimit.');
+   input.setRangeText(edit.markup,edit.start,edit.end,'end');input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));
+   notice.textContent=edit.changed?'Linkziel aktualisiert.':'Link eingefügt.';
+  }catch(error){notice.textContent=error.message;}
+ });
+ linkSelect.addEventListener('change',event=>event.stopPropagation());linkActions.append(linkButton);linkRow.append(linkSelect,linkActions);
  title.addEventListener('input',event=>event.stopPropagation());
- tools.append(columnRow,mediaRow,notice);input.parentElement.before(tools);refreshMediaChoices();
+ tools.append(columnRow,mediaRow,linkRow,notice);input.parentElement.before(tools);refreshMediaChoices();
 }
 function buildPageContent(page,key,defaults){
  const card=document.createElement('fieldset');
@@ -187,59 +243,113 @@ function buildPageContent(page,key,defaults){
   card.append(Object.assign(document.createElement('strong'),{textContent:'Textvorschau'}),bodyPreview);
   page.append(card);
 }
-function buildSettlementTileCode(parent){
- const card=document.createElement('section');card.className='form-card nic-tile-code-card';
- const heading=document.createElement('h3');heading.textContent='Kachel-Buttons zum Kopieren';
- const intro=document.createElement('p');intro.className='helper';intro.textContent='Die Vorschau entspricht dem hellen Kacheldesign der Website. Farben, Schrift und Eckenradius orientieren sich an den gemeinsamen Website-Einstellungen.';
- const label=document.createElement('label');label.htmlFor='settlementTileCodeType';label.textContent='Kachel';
- const select=document.createElement('select');select.id='settlementTileCodeType';select.innerHTML='<option value="settlement">Nebenkostenabrechnung</option><option value="weg">WEG-Abrechnung hochladen</option><option value="manual">Manuelle Erfassung</option><option value="both">WEG-Upload und manuelle Erfassung</option>';
- const layout=document.createElement('div');layout.className='nic-tile-code-layout';
- const columns=field(layout,'settlementTileColumns','Desktop- und Tabletspalten','number','Bis 700 px steht eine Kachel pro Zeile. Im mobilen Querformat nutzt eine einzelne Kachel die volle Breite.');columns.min=1;columns.max=4;columns.step=1;columns.value='2';
- const gap=field(layout,'settlementTileGap','Mindestabstand zwischen Kacheln (px)','number','CSS Grid gap: gleicher Abstand waagerecht und senkrecht.');gap.min=0;gap.max=80;gap.step=1;gap.value='16';
- const preview=document.createElement('div');preview.className='nic-tile-code-preview nic-copy-tile-grid';preview.setAttribute('aria-label','Vorschau der ausgewählten Kachel');
- const previewStyles=document.createElement('style');
- const code=document.createElement('textarea');code.id='settlementTileCode';code.readOnly=true;code.rows=20;code.spellcheck=false;code.setAttribute('aria-label','Kopierbarer HTML- und CSS-Code');
- const copy=document.createElement('button');
- copy.type='button';
- copy.className='button nic-tile-copy';
- copy.textContent='Kachel-Code kopieren';
- const copyStatus=document.createElement('span');
- copyStatus.className='helper';
- copyStatus.setAttribute('role','status');
- copy.addEventListener('click',async()=>{
-  let copied=false;
-  try {
-   await navigator.clipboard.writeText(code.value);
-   copied=true;
-  } catch {
-   code.focus();
-   code.select();
-   code.setSelectionRange(0,code.value.length);
-   try { copied=document.execCommand('copy'); } catch {}
-  }
-  copyStatus.textContent=copied?'Kachel-Code kopiert.':'Der Code ist markiert. Wähle „Kopieren“ im Auswahlmenü.';
- });
- const help=document.createElement('p');help.className='helper';help.textContent='Für mehrere nebeneinander stehende Kacheln: Verwende im Inhalt einmal <div class="nic-copy-tile-grid"> … </div> als gemeinsamen Rahmen und setze die einzelnen <a class="nic-copy-tile">…</a>-Kacheln hinein. Spaltenzahl und Mindestabstand stellst du oben ein.';
- card.append(heading,intro,label,select,layout,preview,previewStyles,code,copy,copyStatus,help);parent.append(card);
- const tiles={
-  settlement:{title:'Nebenkostenabrechnung',description:'Betriebskosten erfassen und versenden',href:'/nebenkostenabrechnung/',icon:'<path d="M6 2h9l4 4v16H5V2Z"/><path d="M14 2v5h5M8 12h8M8 16h8"/>'},
-  weg:{title:'WEG-Abrechnung hochladen',description:'Fertige Jahresabrechnung automatisch einlesen',href:'/nebenkostenabrechnung/',icon:'<path d="M6 2h9l4 4v16H5V2Z"/><path d="M14 2v5h5M12 19v-8m-3 3 3-3 3 3"/>'},
-  manual:{title:'Manuelle Erfassung',description:'Betriebskosten selbst eintragen',href:'/nebenkostenabrechnung/',icon:'<path d="M12 20h9"/><path d="m16 4 4 4-12 12-4 1 1-4L17 5a2.12 2.12 0 0 1 3 3"/>'}
- };
- function styles(cols,space){return '<style>\n.nic-copy-tile-grid{display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:'+space+'px;min-width:0}\n.nic-copy-tile{display:grid;grid-template-rows:auto auto auto;justify-items:center;align-content:center;align-items:center;min-width:0;min-height:78px;box-sizing:border-box;container-type:inline-size;padding:12px 8px;border:1px solid #dce8e2;border-radius:var(--nic-menu-radius,16px);background:linear-gradient(#fff,#faf7f1);color:#172e2b!important;font-family:var(--nic-body-font-family,system-ui,sans-serif);text-align:center;text-decoration:none!important;box-shadow:0 2px 4px #33230d12;transition:border-color .16s ease}\n.nic-copy-tile:hover{border-color:var(--nic-green-bg,#075c55)}\n.nic-copy-tile:focus-visible{outline:3px solid var(--nic-green-bg,#075c55);outline-offset:3px}\n.nic-copy-tile svg{grid-row:1;width:28px;height:28px;margin:0 0 7px;fill:none;stroke:#075c55;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}\n.nic-copy-tile__title{grid-row:2;display:block;min-width:0;width:100%;overflow-wrap:anywhere;font-size:var(--nic-body-font-size,18px)!important;font-size:min(var(--nic-body-font-size,18px),5.6cqi)!important;font-weight:700;line-height:1.2;letter-spacing:-.025em;color:#172e2b!important}\n.nic-copy-tile__description{grid-row:3;display:block;width:100%;margin-top:8px;font-size:var(--nic-subtext-font-size,14px)!important;font-weight:400;line-height:1.3;color:#425b62!important}\n@media(max-width:700px){.nic-copy-tile-grid{grid-template-columns:minmax(0,1fr)}}\n@media(orientation:landscape) and (max-width:1023px) and (max-height:500px){.nic-copy-tile-grid > .nic-copy-tile:only-child{grid-column:1 / -1}}\n</style>';}
- function markup(item){return '<a class="nic-copy-tile" href="'+item.href+'" aria-label="'+item.title+': '+item.description+'">\n  <svg viewBox="0 0 24 24" aria-hidden="true">'+item.icon+'</svg>\n  <strong class="nic-copy-tile__title">'+item.title+'</strong>\n  <small class="nic-copy-tile__description">'+item.description+'</small>\n</a>';}
- function render(){
-  const items=select.value==='both'?[tiles.weg,tiles.manual]:[tiles[select.value]];
-  const cols=Math.max(1,Math.min(4,Number(columns.value)||2)),space=Math.max(0,Math.min(80,Number(gap.value)||0));
-  columns.value=String(cols);gap.value=String(space);
-  const css=styles(cols,space);
-  previewStyles.textContent=css.replace(/^<style>\n|\n<\/style>$/g,'');
-  const tilesHtml=items.map(markup).join('\n');
-  code.value=css+'\n\n<div class="nic-copy-tile-grid">\n'+tilesHtml+'\n</div>';
-  preview.style.gridTemplateColumns=items.length===1?'minmax(0,1fr)':'';
-  preview.innerHTML=tilesHtml;
+function buildButtonGenerator(parent){
+ const card=document.createElement('section');card.className='form-card nic-tile-code-card nic-button-generator';card.dataset.buttonGenerator='';
+ const intro=document.createElement('p');intro.className='helper';intro.textContent='Gestalte bis zu vier Kachel-Buttons im bestehenden ImmoCheck-Standard. Kopiere den fertigen HTML-Code in eine beliebige Inhaltsbox. Änderungen hier werden nicht automatisch veröffentlicht.';
+ const layout=document.createElement('div');layout.className='nic-generator-layout';
+ function selectField(parent,id,label,options){
+  const wrap=document.createElement('div');wrap.className='admin-field';
+  const lab=document.createElement('label');lab.htmlFor=id;lab.textContent=label;
+  const input=document.createElement('select');input.id=id;
+  for(const [value,title] of options)input.append(new Option(title,String(value)));
+  wrap.append(lab,input);parent.append(wrap);return input;
  }
- select.addEventListener('change',render);columns.addEventListener('input',render);gap.addEventListener('input',render);render();
+ const count=selectField(layout,'generatorCount','Anzahl Buttons',Array.from({length:4},(_,i)=>[i+1,i+1]));count.value='2';
+ const rows=selectField(layout,'generatorRows','Anzahl Zeilen',[[1,'1'],[2,'2']]);
+ const gap=field(layout,'generatorGap','Abstand zwischen Buttons (px)','number');gap.min=0;gap.max=80;gap.step=1;gap.value='16';
+ const editors=document.createElement('div');editors.className='nic-generator-editors';
+ const previewTitle=document.createElement('h3');previewTitle.textContent='Vorschau';
+ const device=selectField(layout,'generatorDevice','Vorschau', [['desktop','Desktop / Tablet'],['mobile','Mobil']]);
+ const preview=document.createElement('div');preview.className='nic-tile-code-preview nic-copy-tile-grid nic-generator-grid';preview.setAttribute('aria-label','Vorschau der Buttons');
+ const previewStyles=document.createElement('style');previewStyles.dataset.generatorPreview='';
+ const codeBox=document.createElement('details');codeBox.className='nic-generator-code';codeBox.open=false;
+ const summary=document.createElement('summary');summary.textContent='HTML- und CSS-Code anzeigen';codeBox.append(summary);
+ const code=document.createElement('textarea');code.id='generatorCode';code.readOnly=true;code.rows=18;code.spellcheck=false;code.setAttribute('aria-label','Kopierbarer Kachel-Code');codeBox.append(code);
+ const copy=document.createElement('button');copy.type='button';copy.className='button nic-tile-copy';copy.textContent='Kachel-Code kopieren';
+ const copyStatus=document.createElement('p');copyStatus.className='helper';copyStatus.setAttribute('role','status');
+ copy.addEventListener('click',async()=>{if(copy.disabled)return;let copied=false;try{await navigator.clipboard.writeText(code.value);copied=true;}catch{codeBox.open=true;code.focus();code.select();code.setSelectionRange(0,code.value.length);try{copied=document.execCommand('copy');}catch{}}copyStatus.textContent=copied?'Kachel-Code kopiert.':'Der Code ist markiert. Wähle „Kopieren“ im Auswahlmenü.';});
+ preview.addEventListener('click',event=>{if(event.target.closest('a'))event.preventDefault();});
+ // The configurator is a copying tool, not a website settings form.
+ for(const type of ['input','change'])card.addEventListener(type,event=>event.stopPropagation());
+ card.append(intro,layout,editors,previewTitle,preview,previewStyles,codeBox,copy,copyStatus);parent.append(card);
+ const tiles={
+  settlement:{title:'Nebenkostenabrechnung',description:'Betriebskosten erfassen und versenden',href:settlementLinkTargets.settlement.href,icon:'<path d="M6 2h9l4 4v16H5V2Z"/><path d="M14 2v5h5M8 12h8M8 16h8"/>'},
+  weg:{title:'WEG-Abrechnung hochladen',description:'Fertige Jahresabrechnung automatisch einlesen',href:settlementLinkTargets.weg.href,icon:'<path d="M6 2h9l4 4v16H5V2Z"/><path d="M14 2v5h5M12 19v-8m-3 3 3-3 3 3"/>'},
+  manual:{title:'Manuelle Erfassung',description:'Betriebskosten selbst eintragen',href:settlementLinkTargets.manual.href,icon:'<path d="M12 20h9"/><path d="m16 4 4 4-12 12-4 1 1-4L17 5a2.12 2.12 0 0 1 3 3"/>'},
+  kontakte:{title:'Kontakte',description:'Vermieter, Mieter und Verwalter verwalten',href:settlementLinkTargets.kontakte.href,icon:'<path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2Z"/>'},
+  immobilien:{title:'Immobilien',description:'Objekte und Einheiten verwalten',href:settlementLinkTargets.immobilien.href,icon:'<path d="m3 10 9-7 9 7v11H3Z"/><path d="M9 21v-8h6v8"/>'},
+  abrechnung:{title:'Abrechnung erstellen',description:'Nebenkosten erfassen und abrechnen',href:settlementLinkTargets.abrechnung.href,icon:'<path d="M13 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M7 7h6M7 11h5M7 15h2"/><path d="m12 18 7-7 3 3-7 7-4 1Z"/>'},
+  pruefen:{title:'Prüfen + Senden',description:'Gespeicherte Abrechnungen ansehen',href:settlementLinkTargets.pruefen.href,icon:'<path d="M11 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M7 9l2 2 4-4"/><path d="m11 15 11-4-4 11-3-5-4-2Zm4 2 7-6"/>'},
+  statistik:{title:'Statistik',description:'Wirtschaftlichkeit der Immobilien prüfen',href:settlementLinkTargets.statistik.href,icon:'<path d="M3 3v18h18M8 16v-4m5 4V8m5 8V5"/>'}
+ };
+
+ const iconCatalog={none:{label:'Kein Icon',path:''}};
+ for(const [key,tile] of Object.entries(tiles))iconCatalog[key]={label:tile.title,path:tile.icon};
+ // Paths from the standard calculator navigation; circle/rect/ellipse
+ // outlines are expressed as PATH so the HTML sanitizer preserves them.
+ Object.assign(iconCatalog,{
+  budget:{label:'Budgetrechner',path:'<path d="M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM7 7h10M8 11h1m3 0h1m3 0h1M8 15h1m3 0h1m3 0h1M8 19h1m3 0h1m3 0h1"/>'},
+  own:{label:'Eigenheim',path:'<path d="M3 10.5 12 3l9 7.5V21h-6v-7H9v7H3z"/>'},
+  finance:{label:'Finanzierung / Kosten',path:'<path d="M20 5a8 3 0 1 1-16 0 8 3 0 1 1 16 0ZM4 5v6c0 4 16 4 16 0V5M4 11v6c0 4 16 4 16 0v-6"/>'},
+  flip:{label:'Fix & Flip',path:'<path d="M20 7a8 8 0 0 0-14-2L3 8m0-5v5h5M4 17a8 8 0 0 0 14 2l3-3m0 5v-5h-5"/>'}
+ });
+ const destinations={...settlementLinkTargets,
+  start:{label:'Startseite',href:S.ROOT.pathname},budget:{label:'Budgetrechner',href:'/budget/'},own:{label:'Eigenheim',href:'/eigennutzung/'},rent:{label:'Vermietung',href:'/vermietung/'},flip:{label:'Fix & Flip',href:'/fix-flip/'},finance:{label:'Finanzierung',href:'/finanzierungsrechner/'},prices:{label:'Preise',href:'/preise/'},why:{label:'Warum ImmoCheck?',href:'/warum-immocheck/'},abc:{label:'Immobilien ABC',href:'/immobilien-abc/'},about:{label:'Über uns',href:'/ueber-uns/'},contact:{label:'Kontakt',href:'/kontakt/'},login:{label:'Anmelden',href:'/anmelden/'}};
+ const targetOptions=[['custom','Eigenes Linkziel'],...Object.entries(destinations).map(([k,v])=>[k,v.label])];
+ const cards=[];
+ const defaultKeys=['weg','manual','kontakte','immobilien'];
+ function svg(path){return path?'<svg viewBox="0 0 24 24" aria-hidden="true">'+path+'</svg>':'';}
+ for(let i=0;i<4;i++){
+  const box=document.createElement('details');box.className='nic-generator-editor';box.open=i===0;box.dataset.generatorButton=String(i+1);
+  const titleSummary=document.createElement('summary');box.append(titleSummary);
+  const fields=document.createElement('div');fields.className='nic-generator-fields';box.append(fields);
+  const title=field(fields,'generatorTitle'+(i+1),'Titel','text');title.maxLength=120;
+  const description=field(fields,'generatorDescription'+(i+1),'Untertitel (optional)','text');description.maxLength=240;
+  const icon=selectField(fields,'generatorIcon'+(i+1),'Standard-Icon',Object.entries(iconCatalog).map(([key,v])=>[key,v.label]));
+  const iconField=icon.parentElement,iconControl=document.createElement('div');iconControl.className='nic-generator-icon-control';icon.before(iconControl);iconControl.append(icon);
+  icon.dataset.nicDropdownStyle='icon-list';
+  for(const option of icon.options)option.dataset.nicIconPaths=JSON.stringify([...iconCatalog[option.value].path.matchAll(/<path d="([^"]+)"/g)].map(match=>match[1]));
+  const iconPreview=document.createElement('span');iconPreview.className='nic-generator-icon-preview';iconPreview.setAttribute('aria-hidden','true');iconControl.append(iconPreview);
+  const target=selectField(fields,'generatorTarget'+(i+1),'Linkziel',targetOptions);
+  const href=field(fields,'generatorHref'+(i+1),'Link (href)','text','Interner Pfad oder vollständige HTTPS-Adresse.');href.maxLength=2000;
+  fields.append(iconField,title.parentElement,target.parentElement,description.parentElement,href.parentElement);
+  const preset=tiles[defaultKeys[i]];title.value=preset.title;description.value=preset.description;icon.value=defaultKeys[i];target.value=defaultKeys[i];href.value=preset.href;
+  target.addEventListener('change',()=>{if(Object.hasOwn(destinations,target.value))href.value=destinations[target.value].href;render();});
+  href.addEventListener('input',()=>{if(destinations[target.value]?.href!==href.value)target.value='custom';render();});
+  for(const control of [title,description,icon])control.addEventListener('input',render);
+  cards.push({box,titleSummary,title,description,icon,iconPreview,target,href});editors.append(box);
+ }
+ function safeLink(text){
+  const value=text.trim();
+  if(!value||/[\u0000-\u0020\\]/.test(value)||!(value.startsWith('/')&&!value.startsWith('//')||value.startsWith('https://')))return null;
+  try{const parsed=new URL(value,S.ROOT);return !parsed.username&&!parsed.password&&['http:','https:'].includes(parsed.protocol)?value:null;}catch(_){return null;}
+ }
+ function rowCounts(n,r){const base=Math.floor(n/r),extra=n%r;return Array.from({length:r},(_,i)=>base+(i<extra?1:0));}
+ function syncRows(){const previous=Number(rows.value)||1,n=Number(count.value);rows.replaceChildren();for(let i=1;i<=n;i++)rows.append(new Option(String(i),String(i)));rows.value=String(Math.min(previous,n));}
+ function styles(space){return '<style>\n.nic-generator-group.nic-gap-'+space+'{display:grid;grid-template-columns:minmax(0,1fr)!important;gap:'+space+'px!important;min-width:0}\n.nic-generator-grid.nic-gap-'+space+'{display:grid;gap:'+space+'px!important;min-width:0}\n.nic-generator-grid > .nic-copy-tile{display:grid;grid-template-rows:auto auto auto;justify-items:center;align-content:center;align-items:center;min-width:0;min-height:78px;box-sizing:border-box;container-type:inline-size;padding:12px 8px;border:1px solid #dce8e2;border-radius:var(--nic-menu-radius,16px);background:linear-gradient(#fff,#faf7f1);color:#172e2b!important;font-family:var(--nic-body-font-family,system-ui,sans-serif);text-align:center;text-decoration:none!important;box-shadow:0 2px 4px #33230d12;transition:border-color .16s ease}\n.nic-generator-grid > .nic-copy-tile:hover{border-color:var(--nic-green-bg,#075c55)}\n.nic-generator-grid > .nic-copy-tile:focus-visible{outline:3px solid var(--nic-green-bg,#075c55);outline-offset:3px}\n.nic-generator-grid > .nic-copy-tile svg{grid-row:1;width:28px;height:28px;margin:0 0 7px;fill:none;stroke:#075c55;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}\n.nic-generator-grid > .nic-copy-tile > .nic-copy-tile__title{grid-row:2;display:block;min-width:0;width:100%;overflow-wrap:anywhere;font-size:var(--nic-body-font-size,18px)!important;font-size:min(var(--nic-body-font-size,18px),5.6cqi)!important;font-weight:700;line-height:1.2;letter-spacing:-.025em;color:#172e2b!important}\n.nic-generator-grid > .nic-copy-tile > .nic-copy-tile__description{grid-row:3;display:block;width:100%;margin-top:8px;font-size:var(--nic-subtext-font-size,14px)!important;font-weight:400;line-height:1.3;color:#425b62!important}\n.nic-generator-grid.nic-row-1{grid-template-columns:minmax(0,1fr)!important}\n.nic-generator-grid.nic-row-2{grid-template-columns:repeat(2,minmax(0,1fr))!important}\n.nic-generator-grid.nic-row-3{grid-template-columns:repeat(3,minmax(0,1fr))!important}\n.nic-generator-grid.nic-row-4{grid-template-columns:repeat(4,minmax(0,1fr))!important}\n.nic-generator-grid > a.nic-copy-tile.nic-no-icon{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto auto!important}.nic-generator-grid > a.nic-copy-tile.nic-no-icon > .nic-copy-tile__title{grid-area:1/1/2/2!important;padding:0!important}.nic-generator-grid > a.nic-copy-tile.nic-no-icon > .nic-copy-tile__description{grid-area:2/1/3/2!important}\n@media(orientation:portrait){.nic-generator-grid > a.nic-copy-tile:not(.nic-no-icon){grid-template-columns:minmax(0,1fr) 20px minmax(0,max-content) minmax(0,1fr)!important;grid-template-rows:auto auto!important;align-items:center}.nic-generator-grid > a.nic-copy-tile:not(.nic-no-icon) > svg{grid-area:1/2!important;width:20px!important;height:20px!important;margin:0!important}.nic-generator-grid > a.nic-copy-tile:not(.nic-no-icon) > .nic-copy-tile__title{grid-area:1/3!important;width:auto!important;min-width:0;max-width:100%;box-sizing:border-box;padding-inline-start:9px;overflow-wrap:anywhere}.nic-generator-grid > a.nic-copy-tile:not(.nic-no-icon) > .nic-copy-tile__description{grid-area:2/1/3/-1!important}}\n@media(max-width:700px){.nic-generator-grid.nic-gap-'+space+'{grid-template-columns:minmax(0,1fr)!important}}\n@media(orientation:landscape) and (max-width:1023px) and (max-height:500px){.nic-generator-grid > .nic-copy-tile:only-child{grid-column:1 / -1}}\n</style>';}
+
+ function markup(item){return '<a class="nic-copy-tile'+(item.icon?'':' nic-no-icon')+'" href="'+escapeHtml(item.href)+'" aria-label="'+escapeHtml(item.title+(item.description?': '+item.description:''))+'">'+(item.icon?'\n  '+svg(item.icon):'')+'\n  <strong class="nic-copy-tile__title">'+escapeHtml(item.title)+'</strong>'+(item.description?'\n  <small class="nic-copy-tile__description">'+escapeHtml(item.description)+'</small>':'')+'\n</a>';}
+ function render(){
+  const n=Number(count.value),r=Number(rows.value)||1,rawGap=Number(gap.value),space=Math.round(Math.max(0,Math.min(80,rawGap||0))),distribution=rowCounts(n,r);
+  const items=cards.map((c,i)=>{
+   c.box.hidden=i>=n;
+   c.titleSummary.textContent='Button '+(i+1)+(c.title.value.trim()?' · '+c.title.value.trim():'');
+   const icon=iconCatalog[c.icon.value]?.path||'';c.iconPreview.innerHTML=svg(icon);c.iconPreview.hidden=!icon;
+   const href=safeLink(c.href.value),title=c.title.value.trim();
+   c.href.setAttribute('aria-invalid',String(i<n&&!href));c.title.setAttribute('aria-invalid',String(i<n&&!title));
+   return {title,description:c.description.value.trim(),href,icon};
+  }).slice(0,n);
+  const valid=items.every(item=>item.href&&item.title)&&gap.value!==''&&Number.isInteger(rawGap)&&rawGap>=0&&rawGap<=80;
+  copy.disabled=!valid;copyStatus.textContent=valid?'':'Bitte Titel, gültige Linkziele und einen Abstand von 0 bis 80 px eintragen.';
+  const groupClass='nic-generator-group nic-gap-'+space;
+  const css=styles(space);
+  previewStyles.textContent=css.replace(/^<style>\n|\n<\/style>$/g,'');
+  preview.className='nic-tile-code-preview '+groupClass+(device.value==='mobile'?' nic-generator-preview-mobile':'');
+  let offset=0;const html=distribution.map(inRow=>{const children=items.slice(offset,offset+inRow).map((item,i)=>markup({...item,title:item.title||'Button '+(offset+i+1),href:item.href||'#'}));offset+=inRow;return '<div class="nic-copy-tile-grid nic-generator-grid nic-row-'+inRow+' nic-gap-'+space+'">\n'+children.join('\n')+'\n</div>';}).join('\n');
+  preview.innerHTML=html;code.value=valid?css+'\n\n<div class="'+groupClass+'">\n'+html+'\n</div>':'';
+ }
+ count.addEventListener('change',()=>{syncRows();render();});rows.addEventListener('change',render);gap.addEventListener('input',render);device.addEventListener('change',render);
+ syncRows();render();
 }
 function buildWebsiteFields(page){
  const grid=document.createElement('fieldset');
@@ -276,6 +386,7 @@ function updateContentPreview(s){
 }
 function build(){
  buildContent();
+ buildButtonGenerator($('buttonGenerator'));
  buildMediaLibraryPanel();
  buildLegal();
  for(const [key,title] of [['websiteLogo','Webseiten-Logo'],['favicon','Favicon'],['appleTouchIcon','Apple Touch Icon'],['sharing','Vorschaubild beim Teilen']]){const target=$(key==='sharing'?'sharingText':key+'File').closest(key==='sharing'?'.form-card':'div');field(target,'alt-'+key,'Alt-Text: '+title,'text',key==='favicon'||key==='appleTouchIcon'?'Bildbeschreibung für die Vorschau. Browser- und Home-Bildschirm-Icons besitzen kein HTML-Alt-Attribut.':'Beschreibe kurz den Bildinhalt für Screenreader und unterstützte Link-Vorschauen.').maxLength=300;}
@@ -327,7 +438,7 @@ function renderMailAccess(rules){
   container.append(row);
  }
 }
-async function buildContentSectionControls(){const response=await fetch(new URL('/content-sections.json',S.ROOT),{cache:'no-store'});if(!response.ok)throw new Error('Die Liste der H2-Boxen konnte nicht geladen werden.');contentSectionCatalog=await response.json();const root=$('contentSectionControls');root.replaceChildren();const header=document.createElement('div');header.className='content-section-header';header.innerHTML='<strong>Inhalte</strong><strong>Anzeigen</strong><strong>Nur<br>Nutzer</strong>';root.append(header);let group='';for(const item of contentSectionCatalog){if(item.calculator!==group){group=item.calculator;const title=document.createElement('h5');title.className='content-section-group';title.textContent=item.calculatorLabel;root.append(title);}const row=document.createElement('div');row.className='content-section-row';row.dataset.contentKey=item.key;const label=document.createElement('span');label.lang='de';label.textContent=item.title.replace(/^\s*\d+\.\s*/, '').replace('Haushaltsinformationen','Haushalts\u00adinfor\u00adma\u00adtionen');const visible=document.createElement('input');visible.type='checkbox';visible.id='content-visible-'+item.key;visible.setAttribute('aria-label',item.title+': anzeigen');visible.checked=true;const guest=document.createElement('input');guest.type='checkbox';guest.id='content-guest-'+item.key;guest.setAttribute('aria-label',item.title+': nur für Nutzer');guest.checked=false;row.append(label,visible,guest);root.append(row);}const title=document.createElement('h5');title.className='content-section-group';title.textContent='Nebenkostenabrechnung';root.append(title);for(const [key,name] of [["module","Gesamter Bereich"],["contacts","Kontakte"],["objects","Objekte"],["units","Einheiten"],["heating","Automatische Heizkostenverteilung"],["objectHeating","Heizung & Warmwasser – Objekt"],["unitHeating","Heizung & Warmwasser – Einheit"],["objectMeters","Objektzähler"],["unitMeters","Einheitenzähler"],["billing","Mieterabrechnung"],["import","Daten importieren"],["manual","Manuell erfassen"],["reports","Abrechnungen erstellen"],["download","PDF herunterladen"],["share","Abrechnungen versenden"]]){const row=document.createElement('div');row.className='content-section-row';const label=document.createElement('span');label.lang='de';label.textContent=name;const visible=document.createElement('input');visible.type='checkbox';visible.id='access-settlement-visible-'+key;visible.checked=true;visible.setAttribute('aria-label',name+': anzeigen');const users=document.createElement('input');users.type='checkbox';users.id='access-settlement-users-'+key;users.setAttribute('aria-label',name+': nur für Nutzer');visible.addEventListener('change',()=>{users.disabled=!visible.checked;if(!visible.checked)users.checked=false;});row.append(label,visible,users);root.append(row);}const note=document.createElement('p');note.className='helper';note.textContent='Der Zugang zum gesamten Bereich hat Vorrang vor den einzelnen Funktionen.';root.after(note);}
+async function buildContentSectionControls(){const response=await fetch(new URL('/content-sections.json',S.ROOT),{cache:'no-store'});if(!response.ok)throw new Error('Die Liste der H2-Boxen konnte nicht geladen werden.');contentSectionCatalog=await response.json();const root=$('contentSectionControls');root.replaceChildren();const header=document.createElement('div');header.className='content-section-header';header.innerHTML='<strong>Inhalte</strong><strong>Anzeigen</strong><strong>Nur<br>Nutzer</strong>';root.append(header);let group='';for(const item of contentSectionCatalog){if(item.calculator!==group){group=item.calculator;const title=document.createElement('h5');title.className='content-section-group';title.textContent=item.calculatorLabel;root.append(title);}const row=document.createElement('div');row.className='content-section-row';row.dataset.contentKey=item.key;const label=document.createElement('span');label.lang='de';label.textContent=item.title.replace(/^\s*\d+\.\s*/, '').replace('Haushaltsinformationen','Haushalts\u00adinfor\u00adma\u00adtionen');const visible=document.createElement('input');visible.type='checkbox';visible.id='content-visible-'+item.key;visible.setAttribute('aria-label',item.title+': anzeigen');visible.checked=true;const guest=document.createElement('input');guest.type='checkbox';guest.id='content-guest-'+item.key;guest.setAttribute('aria-label',item.title+': nur für Nutzer');guest.checked=false;row.append(label,visible,guest);root.append(row);}const title=document.createElement('h5');title.className='content-section-group';title.textContent='Nebenkostenabrechnung';root.append(title);for(const [key,name] of [["module","Gesamter Bereich"],["contacts","Kontakte"],["objects","Objekte"],["units","Einheiten"],["objectHeating","Heizung & Warmwasser – Objekt"],["unitHeating","Heizung & Warmwasser – Einheit"],["objectMeters","Objektzähler"],["unitMeters","Einheitenzähler"],["billing","Mieterabrechnung"],["import","Daten importieren"],["manual","Manuell erfassen"],["reports","Abrechnungen erstellen"],["download","PDF herunterladen"],["share","Abrechnungen versenden"]]){const row=document.createElement('div');row.className='content-section-row';const label=document.createElement('span');label.lang='de';label.textContent=name;const visible=document.createElement('input');visible.type='checkbox';visible.id='access-settlement-visible-'+key;visible.checked=true;visible.setAttribute('aria-label',name+': anzeigen');const users=document.createElement('input');users.type='checkbox';users.id='access-settlement-users-'+key;users.setAttribute('aria-label',name+': nur für Nutzer');visible.addEventListener('change',()=>{users.disabled=!visible.checked;if(!visible.checked)users.checked=false;});row.append(label,visible,users);root.append(row);}const note=document.createElement('p');note.className='helper';note.textContent='Der gesamte Bereich hat Vorrang vor den einzelnen Funktionen; die Mieterabrechnung übersteuert ihre Teilfunktionen. Im Demo-Modus bleiben Vorschauen ohne Anmeldung möglich, die Ausgabefunktionen sind dort für Gäste gesperrt.';root.after(note);}
 const navigationLabels={budget:'Budgetrechner',own:'Eigenheim',rent:'Vermietung',flip:'Fix und Flip',finance:'Finanzierung & Restschuld',settlement:'Nebenkosten abrechnen',dropdown:'Rechner-Dropdown'};
 const navigationSectionTitles={home:'Buttonleiste auf der Startseite',calculator:'Sechsfach-Buttonleiste auf Rechnerseiten',dropdown:'Rechner-Dropdown'};
 function buildNavigationControls(){
@@ -397,7 +508,7 @@ function collect(){
  raw.access.mail=Object.fromEntries(mailAccessEntries.map(([key])=>[key,!$('mail-visible-'+key).checked?'hidden':$('mail-users-'+key).checked?'users':'all']));
  raw.access.mailLimits=Object.fromEntries(['dailyLimit','recipientLimit','sizeLimit'].map(key=>[key,$('mail-'+key).valueAsNumber]));
  raw.access.mailLimits.allowCopies=$('mail-allowCopies').checked;
- raw.access.settlement={meters:'users'};for(const key of ["module","contacts","objects","units","heating","objectHeating","unitHeating","objectMeters","unitMeters","billing","import","manual","reports","download","share"])raw.access.settlement[key]=!$('access-settlement-visible-'+key).checked?'hidden':$('access-settlement-users-'+key).checked?'users':'all';
+ raw.access.settlement={heating:raw.access.settlement?.heating??'users',meters:raw.access.settlement?.meters??'users'};for(const key of ["module","contacts","objects","units","objectHeating","unitHeating","objectMeters","unitMeters","billing","import","manual","reports","download","share"])raw.access.settlement[key]=!$('access-settlement-visible-'+key).checked?'hidden':$('access-settlement-users-'+key).checked?'users':'all';
  raw.contentSections={...(raw.contentSections||{})};for(const item of contentSectionCatalog)raw.contentSections[item.key]={...(raw.contentSections[item.key]||{}),visible:$('content-visible-'+item.key).checked,guestAllowed:!$('content-guest-'+item.key).checked};
  raw.reporting={...(raw.reporting||{}),propertyId:$('statsPropertyId').value,clientId:$('statsClientId').value};raw.legal={...(raw.legal||{})};for(const key of Object.keys(S.legalLabels)){const value=$('legal-'+key).value;raw.legal[key]=value===legalDefaults[key]?(legalStored[key]||''):value;}
  raw.meta.immobilienABC=window.NICABCAdmin.serialize();
@@ -406,7 +517,7 @@ function collect(){
 function fill(s){renderMailAccess(s.access.mail);
  for(const key of ['dailyLimit','recipientLimit','sizeLimit'])$('mail-'+key).value=s.access.mailLimits[key];
  $('mail-allowCopies').checked=s.access.mailLimits.allowCopies;
-for(const key of ['admin','user'])$('access-totp-'+key).value=s.access.totp[key];mediaLibrary={...(s.mediaLibrary||{})};renderMediaLibrary();for(const section of S.navigationSections)for(const screen of ['mobile','desktop'])for(const key of section==='dropdown'?S.navigationPages:S.navigationItems)$('nic-navigation-'+section+'-'+screen+'-'+key).checked=s.navigationVisibility[section][screen][key];for(const key of S.navigationPages)for(const screen of ['mobile','desktop'])$('nic-navigation-dropdown-'+screen+'-'+key).dispatchEvent(new Event('change'));for(const key of Object.keys(S.seoRouteDefaults)){const index=$('seo-index-'+key);if(index)index.checked=!s.seoIndexing[key];}for(const key of ['registrationBlocked','loginBlocked','calculators','pdfDownload','pdfShare'])$('access-'+key).checked=s.access[key];for(const key of ["module","contacts","objects","units","heating","objectHeating","unitHeating","objectMeters","unitMeters","billing","import","manual","reports","download","share"]){const visible=$('access-settlement-visible-'+key),users=$('access-settlement-users-'+key),mode=s.access.settlement[key];visible.checked=mode!=='hidden';users.checked=mode==='users';users.disabled=!visible.checked;}for(const item of contentSectionCatalog){const rule=s.contentSections[item.key]||{};$('content-visible-'+item.key).checked=rule.visible!==false;$('content-guest-'+item.key).checked=rule.guestAllowed===false;}legalStored={...s.legal};fillLegal(s);Object.keys(S.imageAltDefaults).forEach(k=>$('alt-'+k).value=s.imageAlts[k]);S.companyFields.forEach(([k])=>$('company-'+k).value=s.company[k]||'');Object.keys(S.layoutDefaults).forEach(k=>{ $('layout-'+k).value=s.layout[k];if($('color-'+k))$('color-'+k).value=s.layout[k];});S.portals.forEach(([k])=>$('social-'+k).value=s.social[k]||'');S.pages.filter(([k])=>!calculatorPages.includes(k)).forEach(([k])=>{['title','description'].forEach(p=>$('meta-'+k+'-'+p).value=s.meta[k][p]||'');});Object.keys(S.contentPageDefaults).forEach(k=>{for(const p of ['headerTitle','headerDescription','title','description',...(['settlement','hausgeld'].includes(k)?['boxTitle']:[])])$('content-'+k+'-'+p).value=s.content[k][p]||'';for(const p of ['headerTitle','headerDescription']){const input=$('content-'+k+'-'+p);$('content-'+k+'-'+p+'-count').textContent=input.value.length+' / '+input.maxLength+' Zeichen';}});for(const key of Object.keys(S.contentPageDefaults)){
+for(const key of ['admin','user'])$('access-totp-'+key).value=s.access.totp[key];mediaLibrary={...(s.mediaLibrary||{})};renderMediaLibrary();for(const section of S.navigationSections)for(const screen of ['mobile','desktop'])for(const key of section==='dropdown'?S.navigationPages:S.navigationItems)$('nic-navigation-'+section+'-'+screen+'-'+key).checked=s.navigationVisibility[section][screen][key];for(const key of S.navigationPages)for(const screen of ['mobile','desktop'])$('nic-navigation-dropdown-'+screen+'-'+key).dispatchEvent(new Event('change'));for(const key of Object.keys(S.seoRouteDefaults)){const index=$('seo-index-'+key);if(index)index.checked=!s.seoIndexing[key];}for(const key of ['registrationBlocked','loginBlocked','calculators','pdfDownload','pdfShare'])$('access-'+key).checked=s.access[key];for(const key of ["module","contacts","objects","units","objectHeating","unitHeating","objectMeters","unitMeters","billing","import","manual","reports","download","share"]){const visible=$('access-settlement-visible-'+key),users=$('access-settlement-users-'+key),mode=s.access.settlement[key];visible.checked=mode!=='hidden';users.checked=mode==='users';users.disabled=!visible.checked;}for(const item of contentSectionCatalog){const rule=s.contentSections[item.key]||{};$('content-visible-'+item.key).checked=rule.visible!==false;$('content-guest-'+item.key).checked=rule.guestAllowed===false;}legalStored={...s.legal};fillLegal(s);Object.keys(S.imageAltDefaults).forEach(k=>$('alt-'+k).value=s.imageAlts[k]);S.companyFields.forEach(([k])=>$('company-'+k).value=s.company[k]||'');Object.keys(S.layoutDefaults).forEach(k=>{ $('layout-'+k).value=s.layout[k];if($('color-'+k))$('color-'+k).value=s.layout[k];});S.portals.forEach(([k])=>$('social-'+k).value=s.social[k]||'');S.pages.filter(([k])=>!calculatorPages.includes(k)).forEach(([k])=>{['title','description'].forEach(p=>$('meta-'+k+'-'+p).value=s.meta[k][p]||'');});Object.keys(S.contentPageDefaults).forEach(k=>{for(const p of ['headerTitle','headerDescription','title','description',...(['settlement','hausgeld'].includes(k)?['boxTitle']:[])])$('content-'+k+'-'+p).value=s.content[k][p]||'';for(const p of ['headerTitle','headerDescription']){const input=$('content-'+k+'-'+p);$('content-'+k+'-'+p+'-count').textContent=input.value.length+' / '+input.maxLength+' Zeichen';}});for(const key of Object.keys(S.contentPageDefaults)){
  if(key==='welcome')continue;
  for(const [setting,legacy] of [['seoTitle','title'],['metaDescription','description']]){
   const input=$('content-'+key+'-'+setting);
@@ -423,7 +534,7 @@ function updatePreview(){
  const root=$('imprintPreview');root.replaceChildren();S.imprint(s).forEach(({label,value})=>{const h=document.createElement('h4');h.textContent=label;const p=document.createElement('p');p.textContent=value;root.append(h,p);});
 
 }
-function validForm(){try{window.NICABCAdmin.validate();}catch(err){selectTab('immobilien-abc');status(err.message,true);return false;}const invalid=Array.from(form.querySelectorAll('input,textarea,select')).find(el=>!el.checkValidity());if(invalid){const section=invalid.closest('[role=tabpanel]');if(section)selectTab(section.id.replace('panel-',''));const details=invalid.closest('details');if(details)details.open=true;invalid.reportValidity();invalid.focus();return false;}return true;}
+function validForm(){try{window.NICABCAdmin.validate();}catch(err){selectTab('immobilien-abc');status(err.message,true);return false;}const invalid=Array.from(form.querySelectorAll('input,textarea,select')).find(el=>!el.closest('[data-button-generator]')&&!el.checkValidity());if(invalid){const section=invalid.closest('[role=tabpanel]');if(section)selectTab(section.id.replace('panel-',''));const details=invalid.closest('details');if(details)details.open=true;invalid.reportValidity();invalid.focus();return false;}return true;}
 let adminMenuButton=null;
 function setAdminMenuOpen(open){
  const nav=document.querySelector('#nicAdminContent .admin-tabs,body.nic-admin .admin-tabs');
@@ -594,7 +705,7 @@ $('appleTouchIconFile').addEventListener('change',async e=>{
 });
 $('removeAppleTouchIcon').addEventListener('click',()=>{appleTouchIcon='';$('appleTouchIconPreview').src='apple-touch-icon.png';$('appleTouchIconFile').value='';markDirty();});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
-async function start(){window.NICABCAdmin.start(markDirty);build();buildNavigationControls();form.hidden=true;try{await buildContentSectionControls();if(window.NICAccess&&!await window.NICAccess.requireAdmin()){$('saveState').textContent='Admin-Anmeldung erforderlich';status('Bitte als Administrator anmelden und den Bereich erneut öffnen.',true);return;}form.hidden=false;const globalStats=window.NICAccess?.enabled===true;document.querySelector('[data-global-statistics]').hidden=!globalStats;if(globalStats){$('statsSource').value='database';$('statsSource').dispatchEvent(new Event('change'));}const s=await S.init();await window.NICABCAdmin.load(s);fill(s);S.apply(s);$('saveState').textContent=S.isLocal?'Lokaler Entwurf geladen':'Veröffentlichte Einstellungen geladen';if(window.NICAccess?.enabled){document.querySelector('.storage-note')?.remove();$('saveSettings').textContent='Global speichern';document.querySelector('.configuration-tools>p').textContent='Mit „Global speichern“ werden alle Änderungen direkt in der Datenbank gespeichert und für alle Besucher angewendet. Die Konfigurationsdatei enthält keine Nutzerkonten; diese sicherst du separat im Bereich „Nutzerdaten sichern“.';document.querySelector('.publish-steps').hidden=true;document.querySelector('.publish-steps+p').hidden=true;document.querySelector('#panel-legal>.helper').textContent='„Global speichern“ übernimmt alle rechtlichen Texte für alle Besucher. „Konfiguration exportieren“ erstellt eine zusätzliche Sicherung der Einstellungen, ohne Nutzerkonten.';window.NICAccess.mountUsers();}window.NICAccess?.mountDemoPublication?.();status(window.NICAccess?.enabled?'Einstellungen werden zentral in der Datenbank gespeichert.':'Änderungen gelten nach dem Speichern nur auf diesem Gerät.');['saveSettings','exportSettings','discardSettings'].forEach(id=>$(id).disabled=false);}catch(err){status(err.message,true);$('saveState').textContent='Einstellungen nicht verfügbar';}const section=location.hash.replace(/^#(?:admin-)?/,'');if(['company','content','immobilien-abc','layout','social','meta','legal','users','stats'].includes(section))selectTab(section);const note=document.querySelector('.storage-note');if(note)note.hidden=false;}
+async function start(){window.NICABCAdmin.start(markDirty);build();buildNavigationControls();form.hidden=true;try{await buildContentSectionControls();if(window.NICAccess&&!await window.NICAccess.requireAdmin()){$('saveState').textContent='Admin-Anmeldung erforderlich';status('Bitte als Administrator anmelden und den Bereich erneut öffnen.',true);return;}form.hidden=false;const globalStats=window.NICAccess?.enabled===true;document.querySelector('[data-global-statistics]').hidden=!globalStats;if(globalStats){$('statsSource').value='database';$('statsSource').dispatchEvent(new Event('change'));}const s=await S.init();await window.NICABCAdmin.load(s);fill(s);S.apply(s);$('saveState').textContent=S.isLocal?'Lokaler Entwurf geladen':'Veröffentlichte Einstellungen geladen';if(window.NICAccess?.enabled){document.querySelector('.storage-note')?.remove();$('saveSettings').textContent='Global speichern';document.querySelector('.configuration-tools>p').textContent='Mit „Global speichern“ werden alle Änderungen direkt in der Datenbank gespeichert und für alle Besucher angewendet. Die Konfigurationsdatei enthält keine Nutzerkonten; diese sicherst du separat im Bereich „Nutzerdaten sichern“.';document.querySelector('.publish-steps').hidden=true;document.querySelector('.publish-steps+p').hidden=true;document.querySelector('#panel-legal>.helper').textContent='„Global speichern“ übernimmt alle rechtlichen Texte für alle Besucher. „Konfiguration exportieren“ erstellt eine zusätzliche Sicherung der Einstellungen, ohne Nutzerkonten.';window.NICAccess.mountUsers();}window.NICAccess?.mountDemoPublication?.();status(window.NICAccess?.enabled?'Einstellungen werden zentral in der Datenbank gespeichert.':'Änderungen gelten nach dem Speichern nur auf diesem Gerät.');['saveSettings','exportSettings','discardSettings'].forEach(id=>$(id).disabled=false);}catch(err){status(err.message,true);$('saveState').textContent='Einstellungen nicht verfügbar';}const section=location.hash.replace(/^#(?:admin-)?/,'');if(['company','content','buttons','immobilien-abc','layout','social','meta','legal','users','stats'].includes(section))selectTab(section);const note=document.querySelector('.storage-note');if(note)note.hidden=false;}
 window.NICAdminUI={select:selectTab,ready:null};
 window.NICAdminUI.ready=start();
 })();

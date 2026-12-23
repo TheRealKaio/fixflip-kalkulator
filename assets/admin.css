@@ -234,7 +234,7 @@ body.nic-admin .legal-html-preview img{
  body.nic-admin .content-layout-tools .content-tool-row{
   grid-template-columns:minmax(0,1fr);
  }
- body.nic-admin .content-layout-tools .content-media-actions{
+ body.nic-admin .content-layout-tools :is(.content-media-actions,.content-link-actions){
   width:100%;
  }
  body.nic-admin .content-layout-tools .content-layout-button{
@@ -285,3 +285,12 @@ body.nic-admin [data-admin-page="hausgeld"] {hyphens:auto;-webkit-hyphens:auto;o
 @media(max-width:760px){
  #panel-users .nic-user-admin-card .field-grid{grid-template-columns:minmax(0,1fr)}
 }
+
+.nic-tile-code-links{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.nic-tile-code-links .admin-field[hidden]{display:none!important}.nic-tile-code-links input{width:100%;min-width:0}
+
+/* Universal button generator uses the existing Kachel standard. */
+.nic-generator-layout{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.nic-generator-layout .admin-field,.nic-generator-fields .admin-field{min-width:0;margin:0}.nic-generator-editors{display:grid;gap:10px}.nic-generator-editor{border:1px solid var(--line,#e2e8f0);border-radius:var(--nic-control-radius,10px);padding:12px;min-width:0}.nic-generator-editor[hidden]{display:none!important}.nic-generator-editor summary,.nic-generator-code summary{cursor:pointer;font-weight:650;overflow-wrap:anywhere}.nic-generator-fields{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:12px}.nic-generator-fields input,.nic-generator-fields select,.nic-generator-layout input,.nic-generator-layout select{width:100%;max-width:none;min-width:0}.nic-generator-fields>.admin-field{grid-column:span 2}.nic-generator-fields>.admin-field:nth-last-child(-n+2){grid-column:span 3}.nic-generator-icon-preview{display:block;color:var(--nic-green-bg,#075c55)}.nic-generator-icon-preview[hidden]{display:none}.nic-generator-icon-preview svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.nic-generator-preview-mobile{width:min(100%,390px);margin-inline:auto}.nic-generator-preview-mobile .nic-generator-grid{grid-template-columns:minmax(0,1fr)!important}.nic-generator-code textarea{margin-top:12px}.nic-button-generator .nic-tile-copy,.admin-page>.nic-tile-copy{background:var(--nic-green-bg,#075c55)!important;color:var(--nic-green-text,#fff)!important;min-height:44px;border:0;border-radius:var(--nic-control-radius,10px);padding:9px 16px}.nic-button-generator [aria-invalid=true]{border-color:#b42318!important}@media(max-width:700px){.nic-generator-layout,.nic-generator-fields{grid-template-columns:minmax(0,1fr)}.nic-generator-fields>.admin-field,.nic-generator-fields>.admin-field:nth-last-child(-n+2){grid-column:1/-1}}
+
+.nic-generator-icon-control{position:relative;width:100%;min-width:0}.nic-generator-icon-control select{padding-inline-end:62px!important}.nic-generator-icon-control .nic-generator-icon-preview{position:absolute;inset-inline-end:32px;top:50%;transform:translateY(-50%);pointer-events:none;display:grid;place-items:center}.nic-generator-icon-control .nic-generator-icon-preview[hidden]{display:none}.nic-button-generator .admin-field label{margin:0;line-height:1.35}.nic-button-generator .admin-field select,.nic-button-generator .admin-field input{width:100%;max-width:none;min-height:46px;box-sizing:border-box}
+
+.nic-generator-layout{align-items:end}.nic-button-generator .admin-field{gap:7px}@media(max-width:700px){.nic-button-generator .admin-field label{font-weight:400}}

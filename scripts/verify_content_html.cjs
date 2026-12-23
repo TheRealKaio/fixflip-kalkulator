@@ -29,16 +29,104 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    // loading. Wait for the shared layout and enabled save control before editing.
    await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady && [...document.querySelectorAll('[id$="saveSettings"]')].some(button=>!button.disabled));
    await page.evaluate(()=>window.NICAdminUI.select('content'));
-   assert.equal(await page.locator('#nicAdminContent [role=tab]').count(),8);
+   assert.equal(await page.locator('#nicAdminContent [role=tab]').count(),9);
    assert.equal(await page.locator('#nicAdminContent .admin-page[open]').count(),0);
    const settlementPage=page.locator('[data-admin-page="settlement"]');
    await settlementPage.locator(':scope > summary').click();
-   await settlementPage.locator('#settlementTileCodeType').selectOption('weg');
-   const tileHtml=await settlementPage.locator('#settlementTileCode').inputValue();
-   // Model old copied HTML whose style block predates the shared fix.
-   const savedTileHtml=tileHtml
-    .replace(/font-size:var\(--nic-subtext-font-size,14px\)!important/g,'font-size:var(--nic-subtext-font-size,14px)')
-    .replace(/^@media\(orientation:landscape\).*\n/m,'');
+   await settlementPage.getByRole('button',{name:'Button-Generator öffnen'}).click();
+   const generator=page.locator('#panel-buttons');
+   assert(await generator.isVisible(),'Generator is a separate admin menu item');
+   const iconField=generator.locator('#generatorIcon1');
+   await iconField.click();
+   const iconMenu=page.locator('nic-one-tap-options').getByRole('listbox');
+   await iconMenu.waitFor({state:'visible'});
+   const [fieldBounds,menuBounds]=await Promise.all([iconField.boundingBox(),iconMenu.boundingBox()]);
+   assert(Math.abs(fieldBounds.x-menuBounds.x)<=1&&Math.abs(fieldBounds.width-menuBounds.width)<=1,'Icon dropdown matches full field width');
+   const contactsIcon=iconMenu.getByRole('option',{name:'Kontakte'});
+   assert(await contactsIcon.locator('svg path[d]').count()>0,'Standard symbols displayed inside central dropdown');
+   await contactsIcon.click();
+   assert.equal(await iconField.inputValue(),'kontakte');
+   await iconField.selectOption('weg');
+
+   const target=generator.locator('#generatorTarget1'),href=generator.locator('#generatorHref1'),code=generator.locator('#generatorCode'),generatorPreview=generator.locator('.nic-tile-code-preview');
+   for(const [type,mode] of [['kontakte','manuell'],['immobilien','manuell'],['abrechnung','upload'],['pruefen','manuell'],['statistik','manuell']]){
+    await target.selectOption(type);
+    const destination='/fixflip-kalkulator/nebenkostenabrechnung/?modus='+mode+'&bereich='+type;
+    assert.equal(await href.inputValue(),destination);
+    assert.equal(await generatorPreview.locator('a').first().getAttribute('href'),destination);
+    assert((await code.inputValue()).includes('href="'+destination.replace('&','&amp;')+'"'),'HTML contains a real escaped href');
+   }
+   await href.fill('/preise/?test=a&weiter=b');
+   assert.equal(await generatorPreview.locator('a').first().getAttribute('href'),'/preise/?test=a&weiter=b');
+   assert((await code.inputValue()).includes('href="/preise/?test=a&amp;weiter=b"'));
+   assert.equal(await target.inputValue(),'custom');
+   await href.fill('javascript:alert(1)');
+   assert(await generator.getByRole('button',{name:'Kachel-Code kopieren'}).isDisabled());
+   assert.equal(await code.inputValue(),'');
+   await target.selectOption('start');
+   assert.equal(await href.inputValue(),'/fixflip-kalkulator/','Homepage preset stays in the isolated preview');
+   await target.selectOption('weg');
+   assert.equal(await href.inputValue(),'/fixflip-kalkulator/nebenkostenabrechnung/?modus=upload');
+   await generator.locator('#generatorCount').selectOption('4');
+   await generator.locator('#generatorRows').selectOption('3');
+   assert.deepEqual(await generatorPreview.locator('.nic-generator-grid').evaluateAll(rows=>rows.map(row=>row.children.length)),[2,1,1],'Exactly three requested rows');
+   await generator.locator('#generatorRows').selectOption('2');
+   assert.deepEqual(await generatorPreview.locator('.nic-generator-grid').evaluateAll(rows=>rows.map(row=>row.children.length)),[2,2],'Balanced two rows');
+   await generator.locator('#generatorGap').fill('24');
+   assert.equal(await generatorPreview.evaluate(el=>getComputedStyle(el).gap),'24px');
+   assert(await generatorPreview.locator('.nic-generator-grid').evaluateAll(rows=>rows.every(r=>getComputedStyle(r).gap==='24px')),'Configured horizontal and vertical gaps in every row');
+   if(width>=700)assert(await generatorPreview.locator('.nic-generator-grid').evaluateAll(rows=>rows.every(r=>getComputedStyle(r).gridTemplateColumns.split(' ').length===2)),'Desktop preview retains two columns per row');
+   await generator.locator('#generatorDevice').selectOption('mobile');
+   assert(await generatorPreview.locator('.nic-generator-grid').evaluateAll(rows=>rows.every(row=>getComputedStyle(row).gridTemplateColumns.split(' ').length===1)),'Mobile preview stacks all buttons');
+   await generator.locator('#generatorIcon1').selectOption('none');
+   assert.equal(await generatorPreview.locator('a').first().locator('svg').count(),0);
+   await generator.locator('#generatorTitle1').fill('<Eigener Titel>');
+   assert.equal(await generatorPreview.locator('a').first().locator('strong').textContent(),'<Eigener Titel>');
+   assert((await code.inputValue()).includes('&lt;Eigener Titel&gt;'));
+   const groupedCode=await code.inputValue();
+   const groups=await page.evaluate(source=>{
+    const f=NICSettings.contentFragment(source+source,NICSettings.current);
+    return [...f.querySelectorAll('.nic-generator-group')].map(g=>[...g.querySelectorAll('.nic-generator-grid')].map(r=>r.children.length));
+   },groupedCode);
+   assert.deepEqual(groups,[[2,2],[2,2]],'Generated groups retain their configured rows when pasted together');
+   await generator.locator('#generatorIcon1').selectOption('weg');
+   await generator.locator('#generatorTitle1').fill('WEG-Abrechnung hochladen');
+   await generator.locator('#generatorCount').selectOption('1');
+   await generator.locator('#generatorDevice').selectOption('desktop');
+   await generator.locator('#generatorGap').fill('16');
+   const tileHtml=await code.inputValue();
+   // A historic standalone grid still merges according to existing rules.
+   const legacyTileHtml='<div class="nic-copy-tile-grid">'+await generatorPreview.locator('a').first().evaluate(el=>el.outerHTML)+'</div>';
+   await page.evaluate(()=>window.NICAdminUI.select('content'));
+   const linkEditor=settlementPage.locator('#content-settlement-description'),originalContent=await linkEditor.inputValue();
+   const linkTools=settlementPage.locator('.content-link-row');
+   assert.equal(await linkTools.count(),1);
+   const targetSelect=linkTools.getByRole('combobox',{name:'Linkziel auswählen'});
+   const applyLink=linkTools.getByRole('button',{name:'Link übernehmen'});
+   const plain='<p>Kontakte hier öffnen.</p>';
+   await linkEditor.fill(plain);
+   await linkEditor.evaluate(el=>{el.focus();el.setSelectionRange(el.value.indexOf('Kontakte'),el.value.indexOf('Kontakte')+8);});
+   await targetSelect.selectOption('kontakte');await applyLink.click();
+   assert.equal(await linkEditor.inputValue(),'<p><a href="/fixflip-kalkulator/nebenkostenabrechnung/?modus=manuell&amp;bereich=kontakte">Kontakte</a> hier öffnen.</p>');
+   const buttonMarkup='<div class="nic-copy-tile-grid"><a class="nic-copy-tile" href="/nebenkostenabrechnung/" aria-label="href=other"><svg viewBox="0 0 24 24"><path d="M1 2"/></svg><strong class="nic-copy-tile__title">Mein Button</strong></a></div>';
+   await linkEditor.fill(buttonMarkup);
+   await linkEditor.evaluate(el=>{el.focus();const at=el.value.indexOf('Mein Button')+3;el.setSelectionRange(at,at);});
+   await targetSelect.selectOption('immobilien');await applyLink.click();
+   assert.equal(await linkEditor.inputValue(),buttonMarkup.replace('href="/nebenkostenabrechnung/"','href="/fixflip-kalkulator/nebenkostenabrechnung/?modus=manuell&amp;bereich=immobilien"'),'Only the existing button href changes');
+   const cssText='<style>.a{color:green}</style><p>Text</p>';
+   await linkEditor.fill(cssText);
+   await linkEditor.evaluate(el=>{el.focus();const at=el.value.indexOf('green');el.setSelectionRange(at,at);});
+   await targetSelect.selectOption('statistik');await applyLink.click();
+   assert.equal(await linkEditor.inputValue(),cssText,'Do not insert links into CSS');
+   await linkEditor.evaluate(el=>{el.focus();const at=el.value.indexOf('</p>');el.setSelectionRange(at,at);});
+   await applyLink.click();
+   assert.equal(await linkEditor.inputValue(),cssText.replace('Text</p>','Text<a href="/fixflip-kalkulator/nebenkostenabrechnung/?modus=manuell&amp;bereich=statistik">Statistik</a></p>'));
+   await linkEditor.fill(originalContent);
+
+   // Save the new generator's actual markup alongside the FAQ. Exercise
+   // historical copied grids separately; they may expand to two columns,
+   // whereas a configured one-button generator row must stay one column.
+   const savedTileHtml=tileHtml;
    await settlementPage.locator(':scope > summary').click();
    const own=page.locator('[data-admin-page="own"]');
    await own.locator('summary').click();
@@ -111,7 +199,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     const section='<section class="nic-content-section">\\n<div class="nic-content-columns">\\n<div><p></p></div>\\n</div>\\n</section>';
     const fragment=window.NICSettings.contentFragment('<p>Einleitung.\\n</p>'+section+'\\n'+source+'\n'+source,window.NICSettings.current);
     return [fragment.querySelectorAll('.nic-copy-tile-grid').length,fragment.querySelectorAll('.nic-copy-tile').length,fragment.textContent.includes('\\n'),fragment.querySelectorAll('.nic-content-section').length];
-   },tileHtml);
+   },legacyTileHtml);
    assert.deepEqual(recovered,[1,2,false,0],'Legacy column leftovers disappear and adjacent tile grids combine');
    const tile=content.locator('a.nic-copy-tile');
    const icon=tile.locator('svg'), label=tile.locator('strong'), description=tile.locator('small');
@@ -149,13 +237,15 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     await page.setViewportSize({width:844,height:390});
     await checkTileOrientation(false);
     const [singleWidth,multipleWidth,gridWidth]=await tile.evaluate(el=>{
-     const grid=el.parentElement;
+     const generated=el.parentElement;
+     const grid=document.createElement('div');grid.className='nic-copy-tile-grid';
+     const legacy=el.cloneNode(true);grid.append(legacy);generated.after(grid);
      const gridWidth=grid.getBoundingClientRect().width;
-     const singleWidth=el.getBoundingClientRect().width;
-     const secondTile=el.cloneNode(true);
+     const singleWidth=legacy.getBoundingClientRect().width;
+     const secondTile=legacy.cloneNode(true);
      grid.append(secondTile);
-     const multipleWidth=el.getBoundingClientRect().width;
-     secondTile.remove();
+     const multipleWidth=legacy.getBoundingClientRect().width;
+     grid.remove();
      return [singleWidth,multipleWidth,gridWidth];
     });
     assert(Math.abs(singleWidth-gridWidth)<=1,'A lone tile spans the grid on mobile landscape');

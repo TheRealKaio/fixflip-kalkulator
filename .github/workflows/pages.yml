@@ -101,7 +101,9 @@ jobs:
       - name: Install PHP MariaDB driver
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq php-cli php-mysql
+          sudo apt-get install -y -qq php-cli php-mysql php-sqlite3 php-mbstring
+      - name: Verify access matrix and backend policies
+        run: php server/tests/policies.php normal
       - name: Verify settlement mail headers, recipients and PDF attachments
         run: php server/tests/smtp_message.php
       - name: Verify financing profile validation and backwards compatibility

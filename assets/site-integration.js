@@ -72,7 +72,7 @@ window.addEventListener('nic-auth-changed',syncAccountLink);
 function adminPanelRoute(){
  const profile=location.hash==='#account';
  const section=location.hash.startsWith('#admin-')?location.hash.slice(7):'';
- const allowed=['company','content','immobilien-abc','layout','social','meta','legal','users','stats'];
+ const allowed=['company','content','buttons','immobilien-abc','layout','social','meta','legal','users','stats'];
  const selected=allowed.includes(section)?section:'';
  return {profile,section:selected,key:profile?'account':'admin'+(selected?'-'+selected:'')};
 }

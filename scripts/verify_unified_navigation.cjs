@@ -642,6 +642,19 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      const publication=page.locator('#panel-users .nic-demo-publish-card');
      await publication.getByRole('button',{name:'Aktuellen Stand als Demo speichern'}).waitFor({state:'visible'});
      assert.match(await publication.innerText(),/Testsystem: Die Veröffentlichung gilt nur in diesem Browser/);
+     await publication.locator('[role=status]').waitFor({state:'visible'});
+     await page.waitForFunction(()=>!!document.querySelector('#panel-users .nic-demo-publish-card [role=status]')?.textContent?.trim());
+     const publishGeometry=await publication.getByRole('button',{name:'Aktuellen Stand als Demo speichern'}).evaluate(button=>{
+      const css=getComputedStyle(button),card=button.parentElement,note=card.querySelector('[role=status]');
+      const ref=document.createElement('span');ref.style.backgroundColor='var(--nic-green-bg,#075c55)';ref.style.color='var(--nic-green-text,#fff)';card.append(ref);
+      const refStyle=getComputedStyle(ref),bounds=button.getBoundingClientRect(),result={background:css.backgroundColor,text:css.color,green:refStyle.backgroundColor,white:refStyle.color,height:bounds.height,minHeight:parseFloat(css.minHeight),noteGap:note.getBoundingClientRect().top-bounds.bottom,cardWidth:card.clientWidth,width:bounds.width};
+      ref.remove();return result;
+     });
+     assert.equal(publishGeometry.background,publishGeometry.green,'Demo publication uses configured green button palette');
+     assert.equal(publishGeometry.text,publishGeometry.white);
+     assert(publishGeometry.minHeight>=46&&publishGeometry.height>0&&publishGeometry.width<=publishGeometry.cardWidth,JSON.stringify(publishGeometry));
+     assert(publishGeometry.noteGap>=10, 'Demo publication status has adequate space: '+publishGeometry.noteGap);
+
      let confirmation='';
      page.once('dialog',async dialog=>{confirmation=dialog.message();await dialog.accept();});
      await publication.getByRole('button',{name:'Aktuellen Stand als Demo speichern'}).click();
