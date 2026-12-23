@@ -1,7 +1,7 @@
 const {chromium}=require('playwright');
 const fs=require('fs'),path=require('path'),assert=require('assert/strict');
 (async()=>{
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.IMMO_CHROMIUM});
  for(const width of [1440,390]){
   const page=await browser.newPage({viewport:{width,height:900},hasTouch:width<=700}),errors=[];
   page.on('pageerror',e=>{const details=e.stack||e.message;errors.push(details);console.error('BROWSER PAGE ERROR '+width+' '+page.url()+'\\n'+details);});
@@ -411,6 +411,11 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
     assert.equal(await page.locator('.nic-content-card h1').count(),0,'Content title must not be duplicated');
     if(key==='settlement'){
      const module=page.locator('#nicContentView > [data-settlement]');
+     // Verify manual entry from an empty workspace after the guest demo has loaded.
+     await page.waitForFunction(()=>window.NICDemo?.active);
+     await page.evaluate(()=>window.NICDemo.store().setItems({
+      'nic-settlement-draft-v1':null,'nic-settlement-archive-v1':'[]'
+     }));
      await page.locator('#nicContentView [data-nic-settlement-action="manual"]').click();
      await page.waitForURL('http://localhost/nebenkostenabrechnung/?modus=manuell');
      const objectSummary=module.locator('summary').filter({hasText:'2. Objekt'});
@@ -510,7 +515,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      assert.equal(await row.locator('.review-result').inputValue(),'25,10');
      await module.locator('[data-panel="2"] [data-next]').click();
      assert(await module.locator('[data-panel="3"]').isVisible(),'Valid positions permit distribution');
-     const draft=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+     const draft=await page.evaluate(()=>JSON.parse(window.NICDemo.store().getItem('nic-settlement-draft-v1')));
      const unit=draft.units.find(u=>u.name==='Wohnung 2');
      const tenantId=draft.fields.tenantContact;
      assert(unit&&tenantId!=='','Billing master data saved');
