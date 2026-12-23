@@ -202,7 +202,22 @@ async function assertPortfolioDropdowns(browser){
    assert.equal(await menus.count(),0);
    // The archived settlement filters are dynamic selects without dedicated
    // Statistik triggers. They must automatically use the very same picker.
-   await tp.locator('.tab[data-page="abrechnungen"]').tap();
+   const archiveTab=tp.locator('.tab[data-page="abrechnungen"]');
+   // Fixed mobile navigation is already inside the visual viewport. The
+   // locator tap scrolls again after popover focus restoration, which can
+   // calculate an outdated point on the moving document in headless CI.
+   // Verify the visible control is the actual hit target, then send a real
+   // touchscreen tap at that point (no forced or synthetic DOM click).
+   const footerPoint=await archiveTab.evaluate(async button=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const rect=button.getBoundingClientRect();
+    const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+    const hit=button.getRootNode().elementFromPoint(x,y);
+    return {x,y,hit:hit===button||button.contains(hit),inside:y>=0&&y<innerHeight};
+   });
+   assert.ok(footerPoint.hit&&footerPoint.inside,'Fixed archive tab must be the visible touch target at '+width+'px');
+   await tp.touchscreen.tap(footerPoint.x,footerPoint.y);
+   await tp.locator('#abrechnungen.active').waitFor();
    await tp.getByRole('button',{name:'Abrechnungen filtern'}).tap();
    for(const [caption,choice,value] of [['Objekt','Musterweg','one'],['Jahr','2024','2024'],['Status','Entwurf','Nicht versendet']]){
     const source=tp.locator('#archiveFilter'+caption);
