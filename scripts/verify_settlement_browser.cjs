@@ -2710,7 +2710,7 @@ try{
  await recoveryPage.getByRole('button',{name:'Vorauszahlung für Neu Test übernehmen',exact:true}).click();
  assert.equal(await payment.inputValue(),'0,00');
  const paid=await recoveryPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
- assert.equal(paid.settlementPayments[JSON.stringify([paid.leases[0].id,'2025-01-01','2025-12-31'])],'0,00');
+ assert.equal(Object.hasOwn(paid.settlementPayments,JSON.stringify([paid.leases[0].id,'2025-01-01','2025-12-31'])),false,'Calculated zero must not be stored as a redundant override');
  await recoveryPage.reload();
  await clickWizard(recoveryPage,recoveryPage.locator('.wizard-step').nth(3));
  await payment.waitFor({state:'visible'});assert.equal(await payment.inputValue(),'0,00');

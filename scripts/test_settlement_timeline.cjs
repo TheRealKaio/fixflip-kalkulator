@@ -267,6 +267,22 @@ console.log('Vorauszahlungen: Volljahr, Mieterwechsel, Teilmonat im Schaltjahr, 
  assert.equal(paid(),0);
  vm.runInContext('settlementPayments[settlementPaymentKey(lease)]=""',paymentContext);
  assert.equal(paid(),300000);
+ // Exercise persistence with the production save routine, including a real zero override.
+ const saveContext=vm.createContext({settlementPayments:{},paymentEditors:new Map(),paymentInputCents:value=>value===''?null:Math.round(Number(value.replace(',','.'))*100),saveDraft:()=>true});
+ vm.runInContext(section('    function savePaymentEditors()', '    function meterSegmentKey('),saveContext);
+ const persist=(initial,value,scheduled)=>{saveContext.paymentEditors=new Map([['lease',{input:{value},status:{},initialValue:initial,scheduled}]]);return vm.runInContext('savePaymentEditors()',saveContext);};
+ assert.equal(persist('3000,00','0,00',300000),true);
+ assert.equal(saveContext.settlementPayments.lease,'0,00');
+ assert.equal(persist('0,00','3000,00',300000),true);
+ assert.equal(Object.hasOwn(saveContext.settlementPayments,'lease'),false);
+ assert.equal(persist('0,00','25,00',0),true);
+ assert.equal(saveContext.settlementPayments.lease,'25,00');
+ assert.equal(persist('25,00','0,00',0),true);
+ assert.equal(Object.hasOwn(saveContext.settlementPayments,'lease'),false);
+ assert.equal(persist('3000,00','1500,00',300000),true);
+ saveContext.saveDraft=()=>false;
+ assert.equal(persist('1500,00','',300000),false);
+ assert.equal(saveContext.settlementPayments.lease,'1500,00');
  console.log('Manuelle Vorauszahlungen, Null-Überschreibung, serialisierte Speicherung und Rückkehr zum Vorschlag geprüft.');
 }
 
