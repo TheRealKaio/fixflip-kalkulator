@@ -264,7 +264,7 @@ async function requireAdmin(){
 }
 async function loadSettings(){if(!await init())return null;if(maintenanceActive&&user?.role!=='admin')throw Error('Wartungsmodus aktiv.');const data=await api('settings');revision=data.revision;authControlsVersion=data.authControlsVersion||0;totpRequiredReady=data.totpRequiredReady===true;for(const role of ['admin','user']){const field=document.getElementById('access-totp-'+role);const option=field?.querySelector('option[value="required"]');if(option)option.disabled=!totpRequiredReady;}return data.settings;}
 let settlementContactMigrationReady=false;
-async function refresh(){if(!await init())return null;try{const me=await api('me');user=me.user;csrf=me.csrf;demoTemplateVersion=me.demoTemplateVersion||0;settlementContactMigrationReady=me.settlementContactMigrationReady===true;if(me.maintenance&&user?.role!=='admin'&&!document.body.hasAttribute('data-nic-admin-entry'))showMaintenance();return user;}catch(error){if(error.status===401)return null;throw error;}}
+async function refresh(){if(!await init())return null;try{const previous=user;const me=await api('me');user=me.user;csrf=me.csrf;if(previous?.id&&previous.id===user?.id&&previous.role!==user.role)window.dispatchEvent(new Event('nic-auth-changed'));demoTemplateVersion=me.demoTemplateVersion||0;settlementContactMigrationReady=me.settlementContactMigrationReady===true;if(me.maintenance&&user?.role!=='admin'&&!document.body.hasAttribute('data-nic-admin-entry'))showMaintenance();return user;}catch(error){if(error.status===401)return null;throw error;}}
 async function saveSettings(settings){
  if(Object.values(settings.access?.totp||{}).includes('required')&&!totpRequiredReady)throw Error('Pflicht-2FA ist auf dem Server noch nicht freigegeben.');
  if((settings.access?.registrationBlocked||settings.access?.loginBlocked)&&authControlsVersion<1)throw Error('Bitte zuerst die aktualisierte app.php auf STRATO hochladen. Die Sperren wurden nicht gespeichert.');
@@ -555,11 +555,15 @@ async function openAccountMenu(){
  if(!await init())return;
  if(!user)return profile();
  const trigger=document.querySelector?.('#nicAccountLink');if(document.querySelector?.('.nic-account-menu[open]'))return;const modal=element('dialog',null,{'aria-label':'Mein Kundenkonto'});modal.className='nic-auth-dialog nic-account-menu';const title=element('h2','Mein Kundenkonto');const name=element('p',[user.first_name,user.last_name].filter(Boolean).join(' '));const menuOwner=user.id;readPreferences(menuOwner).then(prefs=>{if(user?.id===menuOwner&&!prefs.showFullName)name.textContent=user.first_name;}).catch(()=>{});const actions=element('div',null,{class:'nic-account-menu-actions'});const go=(label,hash)=>{const button=element('button',label,{type:'button'});button.addEventListener('click',()=>{modal.close();location.hash=hash;});actions.append(button);};go('Persönliche Daten','#account');if(window.NICDemo){
- const active=window.NICDemo.active;
- const demo=element('button',active?'Demo-Modus beenden':'Demo-Modus aktivieren',{type:'button'});
- demo.addEventListener('click',async()=>{demo.disabled=true;try{await window.NICDemo.change(!active);}catch(error){demo.disabled=false;notice.textContent=error.message;}});
+ const active=window.NICDemo.active, administrator=user.role==='admin';
+ const demo=element('button',administrator?'Nebenkostenabrechnung testen':active?'Demo-Modus beenden':'Demo-Modus aktivieren',{type:'button'});
+ demo.addEventListener('click',async()=>{demo.disabled=true;try{
+  if(administrator){modal.close();location.assign(new URL('nebenkostenabrechnung/?modus=manuell',ROOT).href);return;}
+  await window.NICDemo.change(!active);
+ }catch(error){demo.disabled=false;notice.textContent=error.message;}});
  actions.append(demo);
- if(!active)actions.append(element('p','Funktionen ausprobieren, ohne eigene Daten zu verändern.'));
+ if(administrator)actions.append(element('p','Als Administrator testest du ausschließlich im Demo-Modus.'));
+ else if(!active)actions.append(element('p','Funktionen ausprobieren, ohne eigene Daten zu verändern.'));
  }accountTool(modal,actions,'Freischaltungen und Gutscheine',openProductAccess);if(user.role==='employee')accountTool(modal,actions,'Benutzerverwaltung',openEmployeeWorkspace);const security=element('button','Sicherheit & 2FA',{type:'button'});security.addEventListener('click',()=>{modal.close();openSecurity().catch(error=>showNotice(error.message));});actions.append(security);const recovery=element('button','Wiederherstellungscodes',{type:'button'});recovery.addEventListener('click',()=>{modal.close();openRecoveryCodes().catch(error=>showNotice(error.message));});actions.append(recovery);const sessions=element('button','Aktive Anmeldesitzungen',{type:'button'});sessions.addEventListener('click',()=>{modal.close();openSessions().catch(error=>showNotice(error.message));});actions.append(sessions);const prefs=element('button','Persönliche Einstellungen',{type:'button'});prefs.addEventListener('click',()=>{modal.close();openPreferences().catch(error=>showNotice(error.message));});actions.append(prefs);const exportButton=element('button','Meine Daten exportieren',{type:'button'});exportButton.addEventListener('click',()=>{modal.close();openAccountExport().catch(error=>showNotice(error.message));});actions.append(exportButton);if(user.role!=='admin'){const remove=element('button','Kundenkonto löschen',{type:'button'});remove.addEventListener('click',()=>{modal.close();openDeleteAccount().catch(error=>showNotice(error.message));});actions.append(remove);}if(user.role==='admin')go('Zum Adminportal','#admin');const out=element('button','Abmelden',{type:'button'});out.addEventListener('click',async()=>{out.disabled=true;try{await logout();}catch(error){out.disabled=false;notice.textContent=error.message;}});const close=element('button','Schließen',{type:'button'});close.addEventListener('click',()=>modal.close());const notice=element('p',null,{role:'status'});actions.append(out,close);modal.append(title,name,actions,notice);modal.addEventListener('close',()=>{modal.remove();if(trigger){trigger.setAttribute('aria-expanded','false');const label=trigger.querySelector('span');if(label)label.textContent=label.textContent.replace(/ −$/,' +');trigger.focus({preventScroll:true});}},{once:true});document.body.append(modal);modal.showModal();if(trigger){trigger.setAttribute('aria-expanded','true');const label=trigger.querySelector('span');if(label)label.textContent=label.textContent.replace(/ \+$/,' −');}
 }
 async function readPreferences(owner){const response=await privateData('account-preferences',undefined,undefined,owner);return {confirmDownloads:response.payload?.confirmDownloads!==false,showFullName:response.payload?.showFullName!==false,revision:response.revision};}
@@ -1087,7 +1091,7 @@ document.addEventListener('click',event=>{
 },true);
 // The workspace and transport both enforce demo isolation.
 function requirePersonalWorkspace(){
- if(window.NICDemo?.active)throw Error('Diese Aktion ist im Demo-Modus nicht verfügbar.');
+ if(user?.role==='admin'||window.NICDemo?.active)throw Error('Diese Aktion ist im Demo-Modus nicht verfügbar.');
 }
 // Private state transport: never send application payloads without a verified session.
 async function privateData(namespace,payload,revision,expectedOwner){

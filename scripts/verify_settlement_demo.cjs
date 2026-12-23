@@ -267,11 +267,11 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
    assert.equal(await page.getByRole('button',{name:'PDF mit Anlagen herunterladen',exact:true}).count(),0);
    const before=outputAttempts.length;
    const archiveBefore=await page.evaluate(key=>NICDemo.store().getItem(key),archiveKey);
-   const signedIn=await page.evaluate(()=>Boolean(NICAccess.user));
+   const signedIn=await page.evaluate(()=>NICAccess.user?.role||'');
    const demoDialog=page.getByRole('dialog',{name:'Demo-Modus',exact:true});
    const verifyDemoDialog=async()=>{
     await demoDialog.waitFor({state:'visible'});
-    assert.equal(await demoDialog.getByRole('button',{name:signedIn?'Demo-Modus beenden':'Kostenlos registrieren',exact:true}).isVisible(),true);
+    assert.equal(await demoDialog.getByRole('button',{name:signedIn==='admin'?'Zum Adminportal':signedIn?'Demo-Modus beenden':'Kostenlos registrieren',exact:true}).isVisible(),true);
     assert.equal(await page.locator('dialog.nic-demo-dialog[open]').count(),1,'One shared demo dialog');
     await demoDialog.getByRole('button',{name:'Schließen',exact:true}).click();
     await demoDialog.waitFor({state:'hidden'});
@@ -439,18 +439,28 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   assert.equal(await page.evaluate(key=>localStorage.getItem(key),draftKey),null);
   assert.deepEqual(privateCalls,[]);
   for(const owner of ['account','admin']){
+   const previousDocument=await page.evaluate(()=>performance.timeOrigin);
    await page.evaluate(owner=>{
     sessionStorage.setItem('fixture-owner',owner);
     window.dispatchEvent(new Event('nic-auth-changed'));
    },owner);
-   await page.waitForLoadState('domcontentloaded');
+   // Both authentication and workspace listeners may reload. Wait for the
+   // replacement document instead of the first navigation (which may abort).
+   await page.waitForFunction(previous=>performance.timeOrigin!==previous&&window.NICDemo,previousDocument);
    await ready();
-   assert.equal(await indicator.count(),0);
-   assert.equal(await page.evaluate(()=>window.NICDemo.active),false);
-   await page.evaluate(()=>window.NICDemo.change(true));
-   await page.waitForLoadState('domcontentloaded');
-   await indicator.waitFor();
-   await ready();
+   if(owner==='admin'){
+    await indicator.waitFor();
+    assert.equal(await page.evaluate(()=>window.NICDemo.active),true,'Administrator enters demo without a toggle');
+    assert.deepEqual(privateCalls.filter(call=>call.owner==='admin'),[],'Admin entry must not even load a personal settlement state');
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem('nic-settlement-demo-v1:active')),null,'No opt-in flag needed for administrators');
+    await assert.rejects(page.evaluate(()=>NICDemo.change(false)),/ausschließlich im Demo-Modus/);
+   }else{
+    assert.equal(await indicator.count(),0);
+    assert.equal(await page.evaluate(()=>window.NICDemo.active),false);
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.evaluate(()=>window.NICDemo.change(true))]);
+    await indicator.waitFor();
+    await ready();
+   }
    const calls=privateCalls.length;
    await page.evaluate(()=>{window.NICSettings.current.access.settlement.download='all';window.NICSettings.current.access.settlement.share='all';});
    await page.locator('.tabs > [data-page="abrechnungen"]').click();
@@ -462,6 +472,12 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
     const state=JSON.parse(snapshot.values[draftKey]);
     assert(Object.values(state.contacts).some(contact=>contact[2]==='admin'),'Own admin demo edits are included');
     assert(!Object.values(state.contacts).some(contact=>contact[2]==='account'),'Another account demo is not included');
+    await page.locator('.tabs > [data-page="objekte"]').click();
+    await openDemoObject(state.objects[0]);
+    await page.locator('#objectDocumentFile').setInputFiles({name:'admin-test.txt',mimeType:'text/plain',buffer:Buffer.from('Nur lokale Demodatei')});
+    await page.locator('#objectDocumentList').getByRole('button',{name:/admin-test.txt ·/}).waitFor();
+    assert.equal(privateCalls.length,calls,'Administrator document upload stays local');
+
    }else{
     await assert.rejects(page.evaluate(()=>NICDemo.publicationSnapshot()),/Administrator-Anmeldung erforderlich/);
    }
@@ -471,10 +487,18 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
    await page.locator('#contactOverview').getByRole('button',{name:new RegExp('Nia '+owner)}).waitFor({state:'detached'});
    assert.equal(privateCalls.length,calls);
    await indicator.click();
-   await modal.getByRole('button',{name:'Demo-Modus beenden'}).click();
-   await page.waitForLoadState('domcontentloaded');
-   await ready();
-   assert.equal(await indicator.count(),0);
+   if(owner==='admin'){
+    assert.equal(await modal.getByRole('button',{name:'Demo-Modus beenden'}).count(),0);
+    await Promise.all([page.waitForURL('http://localhost/#admin'),modal.getByRole('button',{name:'Zum Adminportal'}).click()]);
+    await indicator.waitFor({state:'hidden'});
+    await page.goto(url);await indicator.waitFor();await ready();
+    assert.equal(await page.evaluate(()=>NICDemo.active),true);
+    assert.equal(privateCalls.length,calls,'Return from admin portal remains isolated');
+   }else{
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),modal.getByRole('button',{name:'Demo-Modus beenden'}).click()]);
+    await ready();
+    assert.equal(await indicator.count(),0);
+   }
   }
   await page.evaluate(()=>sessionStorage.removeItem('fixture-owner'));
   await page.reload();
@@ -556,6 +580,7 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   const imported=await readDraft(page);
   assert.equal(await page.getByRole('button',{name:'Importprotokoll herunterladen',exact:true}).count(),0);
   assert.deepEqual(outputAttempts,[],'No guest, registered or admin demo output');
+  assert.deepEqual(privateCalls.filter(call=>call.owner==='admin'),[],'No personal API call for an administrator');
 
   assert.match(imported.ocrImportAudit.rawText,/1\.020,00/);
   assert.deepEqual(errors,[]);

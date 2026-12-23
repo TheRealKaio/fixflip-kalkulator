@@ -94,8 +94,7 @@ für die Abnahme des Zielformats bestimmt. Der verschlüsselte administrative
 Datenbank-Backup und dessen Restore bleiben der Rückweg für eine spätere
 Freigabe.
 
-Für isolierte Installationen mit `settlement_contact_migration_test_enabled`
-kündigt die Schnittstelle das neue Format beim Anmelden an. Vor der ersten
+Die Schnittstelle kündigt das neue UUID-Kontaktformat beim Anmelden regulär an. Neue persönliche Entwürfe müssen das Kontaktverzeichnis mit dauerhaften UUIDs verwenden; alte Positionskennungen werden nur durch die bestehende transaktionale Migration konvertiert. Vor der ersten
 Bearbeitung konvertiert der Server den Bestand des angemeldeten Kontos.
 Er sperrt dessen Datensätze, prüft die erwartete Revision und speichert Zustand
 und Dokumentmetadaten in einer gemeinsamen Transaktion. Dateiinhalte und
@@ -103,8 +102,7 @@ Dokumentkennungen bleiben erhalten. Ein Konflikt rollt die Transaktion zurück.
 Die Prüfaktion `check` berechnet die Migration ohne Speicherung. Die Anwendung
 lädt nach bestätigter Migration die aktuelle Revision neu.
 
-Für die Produktionsfreigabe sind eine verifizierte Sicherung, ein ausgeführter
-Wiederherstellungstest und eine Angleichung des Gastpfads erforderlich.
+Neue Objekte, Einheiten, Mietverhältnisse, Zähler, Ablesungen, Mietkonditionen und gespeicherte Abrechnungen erhalten UUIDs. Neue private Dokumente einschließlich Original-PDFs und Logos verwenden ebenfalls UUIDs (der reservierte Logozeiger `current` ist kein Dokument). Alte Dokumentkennungen bleiben lesbar und im vollständigen administrativen Restore unverändert; eine alte nicht-UUID-Datei kann nicht als neue Datei über die reguläre API angelegt werden. Eine bestehende Dokumentzuordnung darf nicht geändert werden. Der Server prüft neue Kennungen gegenüber dem vorherigen Stand; vorhandene historische Kennungen werden nicht eigenmächtig geändert. Excel-Verknüpfungskennungen aus einer Fremdvorlage sind keine neuen internen Kennungen; vollständige eigene Exporte behalten bereits gültige UUIDs. Vor Live-Freigabe sind eine verifizierte Sicherung und Wiederherstellungstest erforderlich.
 
 ## Löschregister für Kontakte
 

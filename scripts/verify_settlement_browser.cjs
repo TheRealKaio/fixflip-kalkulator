@@ -10,6 +10,7 @@ const page=await browser.newPage();page.setDefaultTimeout(3500);
 const pageErrors = [];
 page.on('pageerror', error => pageErrors.push(error.message));
 const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+await require('./verify_ocr_batch_browser.cjs')(browser,source);
 
  // Exercise the real status renderer independently of server persistence.
  const storageRenderer=source.slice(source.indexOf('  function renderStorageStatus('),source.indexOf('  async function prepareSettlementStorage('));

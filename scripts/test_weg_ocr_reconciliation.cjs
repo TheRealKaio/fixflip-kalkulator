@@ -16,11 +16,40 @@ const api = vm.runInNewContext([
  section('    function parseGermanNumber(', '\n'),
  section('function germanMoney(value)', '\n'),
  section('    function normalizedLabel(', '    function pdfTextLines('),
+ section('    function importDate(', '    function importNumber('),
+ section('    function dateDay(', '\n'),
+ 'const dayMs=86400000;',
  section('    function preferOcrQuality(', '    const paddleEnginePromises=new Map();'),
  section('    function ocrSpatialBoxes(', '    function structuredWegTable('),
  section('    function ocrRowIdentity(', '    function recoverVerifiedSectionRows('),
- '({reconcileOcrReadings,annualMonthlyRefundEvidence,reconcileAnnualMonthlyRows,extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady,economicPlanMonthlyTotals,actualCostSuggestion,classifyImportedCostRow,separateReserveEvidence,annualMonthlyRows,importedActualCostTotals,preferOcrQuality})'
+ '({reconcileOcrReadings,annualMonthlyRefundEvidence,reconcileAnnualMonthlyRows,extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady,economicPlanMonthlyTotals,actualCostSuggestion,classifyImportedCostRow,separateReserveEvidence,annualMonthlyRows,importedActualCostTotals,preferOcrQuality,ocrBatchConflict,ocrConfirmedDocumentSignature})'
 ].join('\n'));
+// Source identity is checked before any rows or new master records are imported.
+{
+ const {ocrBatchConflict:conflict,ocrConfirmedDocumentSignature:signature}=api;
+ const page=(heading,object,unit,cost='Hausmeister 100,00 €')=>[heading,'Objekt: '+object,'Einheit: '+unit,'Umlagefähige Kosten',cost].join('\n');
+ const inspect=(...texts)=>conflict(texts.map((text,index)=>({text,index})));
+ const a=page('Einzelabrechnung 2025','Musterweg 1, 20095 Hamburg','01');
+ assert.match(inspect(a,page('Einzelabrechnung 2025','Musterweg 2, 20095 Hamburg','01')),/Objekte/);
+ assert.match(inspect(a,page('Einzelabrechnung 2025','Musterweg 1, 10115 Berlin','01')),/Objekte/);
+ assert.match(inspect(a,page('Einzelabrechnung 2024','Musterweg 1, 20095 Hamburg','01')),/Abrechnungszeiträume/);
+ assert.match(inspect(a,page('Einzelabrechnung 2025','Musterweg 1, 20095 Hamburg','02')),/Wohnungsangaben/);
+ assert.match(inspect(a+'\nAbrechnungszeitraum: 01.01.2025 - 30.06.2025',a+'\nAbrechnungsperiode: 01.07.2025 bis 31.12.2025'),/Abrechnungszeiträume/);
+ assert.match(inspect(a+'\nAbrechnungszeitraum: 01.01.2024 - 31.12.2024'),/Abrechnungszeiträume/);
+ assert.match(inspect(a,a.replace(/\n/g,'\r\n')),/mehrfach/);
+ assert.equal(inspect(a,page('Einzelabrechnung 2025','Musterweg 1','01','Gartenpflege 120,00 €')),'');
+ assert.equal(inspect(a,'Nicht umlagefähige Kosten\nVerwaltervergütung 200,00 €'),'');
+ assert.equal(inspect(a+'\nVertragsnummer: 987'),'');
+ assert.equal(inspect(a+'\nAbrechnungszeitraum: 01.07.2024 - 30.06.2025'),'');
+ const rows=[{name:'Hausmeister',key:'Direktzuordnung',block:'umlagefaehig',total:'100,00',share:'100,00'}];
+ const confirmed={checked:1,issues:[]};
+ assert.ok(signature(rows,confirmed));
+ assert.equal(signature(rows,confirmed),signature(rows.map(row=>({...row,unused:'other OCR'})),confirmed));
+ assert.notEqual(signature(rows,confirmed),signature(rows.map(row=>({...row,share:'90,00'})),confirmed));
+ assert.equal(signature(rows,{checked:0,issues:[]}), '');
+ assert.equal(signature(rows,{checked:1,issues:['Summenabweichung']}),'');
+ console.log('OCR batch guard passed: mixed objects, units, periods, repeated pages, verified duplicate tables and valid continuations.');
+}
 function run() {
  const {extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic} = api;
    const reference = [

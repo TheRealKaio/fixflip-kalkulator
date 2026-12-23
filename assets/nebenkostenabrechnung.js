@@ -140,7 +140,13 @@
   // separate from the revisioned text state and is never read from guest storage.
   async function privateDocumentTransaction(kind,mode,operation){
     const owner=privateSettlementStore.owner,access=window.NICAccess;
-    const call=(action,body)=>access.privateDocuments(kind,action,body,owner);
+    const call=(action,body)=>{
+      // A file read/write queued just before an account or role change must
+      // not reach the new administrator's productive document transport.
+      if(access.user?.id!==owner||access.user?.role==='admin'||window.NICDemo?.active)
+        throw Error('Persönlicher Dokumentenspeicher ist in diesem Modus nicht verfügbar.');
+      return access.privateDocuments(kind,action,body,owner);
+    };
     const requests=[];
     const request=(action,key,value)=>{const entry={action,key,value,result:undefined};requests.push(entry);return entry;};
     const store={get:key=>request('get',key),getAll:()=>request('list'),put:(value,key)=>request('put',key??value.id,value),add:(value,key)=>request('add',key??value.id,value),delete:key=>request('delete',key)};
@@ -480,6 +486,8 @@
       storageOwner=owner;storageReady=true;
       return;
     }
+    // Fail closed during an authentication transition or missing demo bundle.
+    if(access?.user?.role==='admin')throw Error('Demo-Datenspeicher wird vorbereitet. Bitte neu laden.');
     guestBrowserStorage=await selectGuestBrowserStorage(access?.settlementGuestSessionReady===true);
     if(guestBrowserStorage===sessionStorage)void expireGuestFileSessions().catch(()=>{});
     if(owner){
@@ -3482,6 +3490,53 @@ Mit freundlichen Grüßen
      byId('billingMasterStatus').textContent=[object?'Vorhandenes Objekt erkannt.':name&&candidates.length===0?'Neues Objekt zur Übernahme vorbereitet.':'Objekt bitte prüfen.',unit?'Vorhandene Einheit erkannt.':unitName&&units.length===0?'Neue Einheit zur Übernahme vorbereitet.':'',...issues].filter(Boolean).join(' ');
      return {object:object?.id||'',unit:unit?.id||'',fields,issues};
     }
+    // A single draft represents one object, one unit and one billing period.
+    // Only explicit identity evidence from selected statement pages is compared.
+    // Missing headings on continuation pages do not turn those pages into another statement.
+    function ocrBatchConflict(pages){
+     const objects=new Set(),places=new Set(),units=new Set(),contracts=new Set(),periods=new Set(),years=new Set(),seenPages=new Set();
+     const identity=value=>normalizedLabel(value.replace(/\bstr\.(?=\s|$)/gi,'straße').replace(/^WEG\s+/i,''));
+     const add=(set,value)=>{const key=identity(value.trim());if(key)set.add(key);};
+     for(const {text} of pages){
+      for(const line of String(text).split(/\r?\n/)){
+       const object=line.match(/^\s*(?:Objekt(?:bezeichnung)?|Liegenschaft|WEG)\s*:\s*(\S.*)$/i)?.[1];
+       if(object){
+        const address=object.match(/^(.+?),\s*(\d{5})\s+([\p{L} .-]+)$/u);
+        add(objects,address?address[1]:object);
+        if(address)add(places,address[2]+' '+address[3]);
+       }
+       const unit=line.match(/^\s*(?:Wohnungsnummer|Wohnung|Einheitsnummer|Einheit)\s*:\s*(\S.*)$/i)?.[1];
+       if(unit)add(units,unit);
+       const contract=line.match(/^\s*Vertragsnummer\s*:\s*(\S.*)$/i)?.[1];
+       if(contract)add(contracts,contract);
+       const year=line.match(/^\s*(?:[A-Z][.)]\s*)?(?:Abrechnungsjahr\s*:?\s*|(?:(?:WEG|Wohngeld|Hausgeld|Jahres)[ -]?)?Einzel(?:jahres)?abrechnung\s+|(?:Abr\.?|Abrechnung)\s+Hausgeldvorschüsse\s+|(?:Betriebskosten|Nebenkosten|Hausgeld|Wohngeld|Jahres)abrechnung\s+)(20\d{2})\b/i)?.[1];
+       if(year)years.add(year);
+      }
+      for(const match of String(text).matchAll(/(?:Abrechnungszeitraum|Abrechnungsperiode|Abrechnung vom)\s*:?\s*(\d{1,2}\.\d{1,2}\.\d{4})\s*(?:[-–—]|bis)\s*(\d{1,2}\.\d{1,2}\.\d{4})/gi)){
+       const from=importDate(match[1]),to=importDate(match[2]);
+       if(from&&to&&from<=to)periods.add(from+'/'+to);
+      }
+      // Exact repeated recognized cost pages, even if the second copy has a different filename.
+      const content=String(text).normalize('NFC').replace(/\s+/g,' ').trim().toLowerCase();
+      if(/\d,\d{2}/.test(content)){
+       if(seenPages.has(content))return 'Eine Abrechnungsseite wurde mehrfach erkannt. Bitte lade jede Seite nur einmal hoch.';
+       seenPages.add(content);
+      }
+     }
+     if(objects.size>1||places.size>1)return 'Mehrere unterschiedliche Objekte erkannt. Bitte lade die Abrechnungen einzeln hoch.';
+     if(units.size>1||contracts.size>1)return 'Mehrere Wohnungsangaben erkannt. Bitte nur die Seiten einer Wohnung gemeinsam einlesen.';
+     if(periods.size>1||years.size>1||periods.size===1&&[...years].some(year=>{
+      const [from,to]=[...periods][0].split('/');return year<from.slice(0,4)||year>to.slice(0,4);
+     }))return 'Mehrere unterschiedliche Abrechnungszeiträume erkannt. Bitte lade die Abrechnungen einzeln hoch.';
+     return '';
+    }
+    function ocrConfirmedDocumentSignature(rows,verification){
+     // Identical complete cost tables with confirmed totals indicate a repeated
+     // document, even if OCR text differs. Partial pages without a confirmed
+     // closing sum are not treated as duplicates.
+     if(!rows.length||!verification.checked||verification.issues.length||rows.some(row=>!row.name||!row.total||!row.share))return '';
+     return JSON.stringify(rows.map(row=>[row.block,normalizedLabel(row.originalName||row.name),normalizedLabel(row.sourceKey||row.key||''),row.total,row.share,row.base||'',row.part||'']).map(value=>JSON.stringify(value)).sort());
+    }
     function applyOcrBillingPeriod(text) {
      const dates=[...text.matchAll(/(?:Abrechnungszeitraum|Abrechnungsperiode|Abrechnung vom)\s*:?\s*(\d{1,2}\.\d{1,2}\.\d{4})\s*(?:[-–—]|bis)\s*(\d{1,2}\.\d{1,2}\.\d{4})/gi)]
       .map(match=>[importDate(match[1]),importDate(match[2])]).filter(([from,to])=>from&&to&&from<=to);
@@ -4797,10 +4852,19 @@ Mit freundlichen Grüßen
       }
       const recognized=selectedPages.map((p,i)=>(i&& (p.index!==selectedPages[i-1].index+1||pageStarts.includes(p.index))?'\nNIC_DOCUMENT_BOUNDARY\n':'')+p.text).join('\n\n');
       if(!selectedPages.length){ocrImportAudit={phase:'Keine Einzelabrechnung erkannt',fileInfo,rawText,recognitionLog,imported:0,rejected:pages.flatMap(page=>page.split(/\r?\n/).filter(line=>/\d,\d{2}/.test(line))),conflicts:0,total:0,share:0};renderOcrImportAudit();if(!saveDraft(notes,'')){importStatus.textContent=notes.textContent;return;}importStatus.title='Bitte die relevanten Seiten mit Überschrift hochladen.';importStatus.textContent='Keine Einzelabrechnung erkannt.';return;}
+      const rejectBatch=detail=>{
+       importStatus.title=detail;importStatus.textContent='Belege getrennt einlesen.';
+       importStatus.dataset.tone='error';
+       ocrImportAudit={phase:'Prüfung erforderlich',fileInfo,rawText,error:detail,recognitionLog,imported:0,rejected:[],conflicts:0,proposals,total:0,share:0};
+       renderOcrImportAudit();saveDraft(notes,'');settlementNotice(detail);
+      };
+      const batchConflict=ocrBatchConflict(selectedPages);
+      if(batchConflict){rejectBatch(batchConflict);return;}
       importStatus.textContent='Kosten werden zugeordnet …';
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       const rejectedNames=[],extracted=[],corrections=[],documentVerifications=[];
-      let documentPages=[];
+      let documentPages=[],duplicateDocument=false;
+      const documentSignatures=new Set();
       const flushDocument=()=>{
        if(!documentPages.length)return;
        const documentText=documentPages.map(page=>page.text).join('\n');
@@ -4862,6 +4926,11 @@ Mit freundlichen Grüßen
         if(difference.some(value=>value===null||Math.abs(value)>1))final.issues.push('Summenabweichung '+scope);
        }
        if(final.checked>0)final.issues=final.issues.filter(issue=>issue!=='Keine eindeutige Belegsumme zum Abgleich');
+       const signature=ocrConfirmedDocumentSignature(arithmetic.rows,final);
+       if(signature){
+        if(documentSignatures.has(signature))duplicateDocument=true;
+        documentSignatures.add(signature);
+       }
        documentVerifications.push(final);
        documentPages=[];
       };
@@ -4870,18 +4939,15 @@ Mit freundlichen Grüßen
        documentPages.push(page);
       }
       flushDocument();
-      const units = Array.from(new Set([...recognized.matchAll(/(?:Wohnungsnummer|Einheit)\s*:\s*([^\n]+)/gi)].map(match => match[1].trim())));
-      if (units.length > 1) {
-       importStatus.title='Mehrere Wohnungsangaben erkannt. Bitte nur die Seiten einer Wohnung gemeinsam einlesen.';importStatus.textContent='Bitte nur eine Wohnung einlesen.';
-       ocrImportAudit={phase:'Prüfung erforderlich',fileInfo,rawText,error:importStatus.title,recognitionLog,imported:0,rejected:rejectedNames,conflicts:0,proposals,total:0,share:0};renderOcrImportAudit();saveDraft(notes,'');return;
-      }
+      if(duplicateDocument){rejectBatch('Dieselbe Abrechnung wurde mehrfach erkannt. Bitte lade jeden Beleg nur einmal hoch.');return;}
       if (!extracted.length) {
        ocrImportAudit={phase:'Keine Kostenpositionen erkannt',fileInfo,rawText,recognitionLog,imported:0,rejected:rejectedNames,conflicts:0,proposals,total:0,share:0};renderOcrImportAudit();
        if(!saveDraft(notes,'')){importStatus.textContent=notes.textContent;return;}
        importStatus.title='Bitte prüfe den erkannten Belegtext im Importprotokoll.';importStatus.textContent='Keine eindeutigen Kosten erkannt.';
        return;
       }
-      if (units.length === 1 && !byId('reviewUnit').value) byId('reviewUnit').value = units[0];
+      const unitLabels=[...new Set([...recognized.matchAll(/(?:Wohnungsnummer|Einheit)\s*:\s*([^\n]+)/gi)].map(match=>match[1].trim()))];
+      if(unitLabels.length===1&&!byId('reviewUnit').value)byId('reviewUnit').value=unitLabels[0];
       const periodIssue=applyOcrBillingPeriod(recognized);
       let imported = 0, conflicts=0;
       // Object mappings are persisted only by the explicit assignment workflow.
@@ -5082,7 +5148,7 @@ Mit freundlichen Grüßen
      return [primary, partner && [partner.firstName, partner.lastName].filter(Boolean).join(' ')].filter(Boolean).join(' & ');
     }
     const versionedGuest=demoActive()||(!privateSettlementStore&&guestBrowserStorage===sessionStorage);
-    let contacts = versionedGuest||(privateSettlementStore&&window.NICAccess?.settlementContactMigrationReady)?{}:[];
+    let contacts = versionedGuest||privateSettlementStore?{}:[];
     function copyContactDirectory(directory){
      return Array.isArray(directory)?directory.slice():{...directory};
     }
@@ -5161,7 +5227,7 @@ Mit freundlichen Grüßen
     const documentTransaction=(mode,op)=>demoActive()?guestDocumentTransaction(kind,mode,op):privateDocumentTransaction(kind,mode,op);
     function documentScope(index){
       return Boolean(index!=null&&index!==''&&exists(index)&&(demoActive()||
-        privateSettlementStore&&window.NICAccess?.user?.id===privateSettlementStore.owner));
+        privateSettlementStore&&window.NICAccess?.user?.role!=='admin'&&window.NICAccess?.user?.id===privateSettlementStore.owner));
     }
     async function renderDocuments(index){
       const generation=++documentGeneration;
@@ -7449,6 +7515,7 @@ ${form.elements.fromName.value}`;
     let savedUnits = [];
     let savedObjects=[], savedLeases=[];
     let modelBlocked=false;
+    function canonicalModelId(value){return typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);}
     function modelId(){
      if(typeof crypto.randomUUID==='function')return crypto.randomUUID();
      const bytes=crypto.getRandomValues(new Uint8Array(16));
@@ -11370,7 +11437,7 @@ ${form.elements.fromName.value}`;
       const originalContact=importIdentity?.contacts?.[sourceIndex];
       const candidates=new Set(importContactCandidates(contacts,contact,companyIndex));
       if(originalContact)for(const index of importContactCandidates(contacts,originalContact,companyIndex))candidates.add(index);
-      const ownId=!Array.isArray(importedContacts)&&!Array.isArray(contacts)&&Object.hasOwn(contacts,sourceIndex)?sourceIndex:null;
+      const ownId=!legacy&&!Array.isArray(importedContacts)&&!Array.isArray(contacts)&&Object.hasOwn(contacts,sourceIndex)?sourceIndex:null;
       const suppliedKey=externalContactKey(contact[externalContactIndex]);
       const matchingExternal=suppliedKey?Object.keys(contacts).filter(id=>externalContactKey(contacts[id]?.[externalContactIndex])===suppliedKey):[];
       const conflictingIds=ownId!==null&&matchingExternal.some(id=>id!==ownId);
@@ -11397,7 +11464,7 @@ ${form.elements.fromName.value}`;
       const choice=contactChoices.get(sourceIndex);
       if(choice?.mode==='skip')continue;
       if(choice?.mode==='new'||(!choice&&!candidates.size)){
-       const id=newContactKey(nextContacts);
+       const id=!choice&&!legacy&&importIdentity&&!Array.isArray(importedContacts)&&canonicalModelId(sourceIndex)&&!Object.hasOwn(nextContacts,sourceIndex)?sourceIndex:newContactKey(nextContacts);
        nextContacts[id]=contact;indexes.set(sourceIndex,id);
        continue;
       }
@@ -11467,15 +11534,15 @@ ${form.elements.fromName.value}`;
      function merge(existing,records,naturalKey,kind,group,originalKey=naturalKey){
       const result=existing.slice(),ids=new Map(),used=new Set();
       for(const record of records){
-       const candidates=existing.flatMap((item,index)=>item.id===record.id||naturalKey(item)===naturalKey(record)||naturalKey(item)===originalKey(record)?[index]:[]);
+       const candidates=existing.flatMap((item,index)=>(!legacy||canonicalModelId(record.id))&&item.id===record.id||naturalKey(item)===naturalKey(record)||naturalKey(item)===originalKey(record)?[index]:[]);
        if(candidates.length>1)throw Error(kind+' „'+naturalKey(record)+'“ ist nicht eindeutig. Bitte Stammdaten prüfen.');
        if(candidates.length&&recreated.has(record.id))throw Error(kind+' „'+naturalKey(record)+'“ ist bereits vorhanden. Für eine Neuanlage muss die Zuordnung eindeutig sein.');
        if(!candidates.length){
         if(result.some(item=>item.id===record.id||naturalKey(item)===naturalKey(record)))throw Error('Doppelte '+kind+'-Angaben in der Datei.');
         let restored=record;
-        if(group===3)restored={...record,periods:leaseTermsWithIds(record.periods)};
-        else if(Array.isArray(record.meters))restored={...record,meters:restoreWorkbookMeterReadings(record.meters,[],modelId)};
-        if(billingImport)restored={...restored,id:modelId()};
+        if(group===3)restored={...record,periods:leaseTermsWithIds((record.periods||[]).map(term=>legacy||!canonicalModelId(term.id)?{...term,id:undefined}:term),true)};
+        else if(Array.isArray(record.meters))restored={...record,meters:record.meters.map(meter=>({...meter,id:canonicalModelId(meter.id)?meter.id:modelId(),readings:(meter.readings||[]).map(r=>({...r,id:canonicalModelId(r.id)?r.id:modelId()}))}))};
+        if(legacy||!canonicalModelId(restored.id))restored={...restored,id:modelId()};
         result.push(restored);ids.set(record.id,restored.id);continue;
        }
        const index=candidates[0],match=existing[index];
@@ -11813,7 +11880,7 @@ ${form.elements.fromName.value}`;
      };
      // Resolve only within the current owner's loaded master data. Never guess a contact
      // from a numeric index which may have changed during a separate master import.
-     const selections=new Map();
+     const selections=new Map(),newArchiveIds=new Map();
      const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
      const exactName=(a,b)=>!!canonical(a)&&canonical(a)===canonical(b);
      const readKey=(value,length)=>{
@@ -11846,7 +11913,7 @@ ${form.elements.fromName.value}`;
       if(preferred!==undefined)candidates=candidates.filter(x=>x.id===String(preferred));
       return choose('contact:'+role+':'+id,'Kontakt '+(hint||contactName(original)||role),candidates,x=>[contactName(x.contact),x.contact[4],x.contact[5],x.contact[6]].filter(Boolean).join(' · ')).id;
      }
-     function resolveRecord(record){
+     function resolveRecord(record,historical=false){
       if(!record.unitId&&!record.leaseId)return record;
       let oldMaster=[];if(record.editData?.master)oldMaster=readKey(record.editData.master,3);
       const oldObject=oldMaster[0]||sourceMaster?.objects?.find(x=>x.id===record.objectId);
@@ -11930,15 +11997,14 @@ ${form.elements.fromName.value}`;
        }
        mapped.editData=edit;
       }
-      if(record.history)mapped.history=record.history.map(previous=>resolveRecord(previous));
-      if(!changed&&same(mapped.editData,record.editData)&&same(mapped.history,record.history))return record;
-      if(object.id!==record.objectId||unit.id!==record.unitId||(lease&&lease.id!==record.leaseId)){
-       if(Array.isArray(contacts))mapped.id=JSON.stringify(lease?[String(record.year),lease.id,record.periodStart,record.periodEnd]:['owner',String(record.year),unit.id,record.periodStart,record.periodEnd]);
-       else{
-        const matchKey=archiveIdentityKey(mapped);
-        mapped.id=settlementArchive.find(item=>archiveIdentityKey(item)===matchKey)?.id||modelId();
-       }
-      }
+      if(record.history)mapped.history=record.history.map(previous=>resolveRecord(previous,true));
+      const matchKey=archiveIdentityKey(mapped);
+      const existingId=!historical&&settlementArchive.find(item=>archiveIdentityKey(item)===matchKey)?.id;
+      // Preserve current immutable IDs on an exact restore; never build a
+      // second identity from editable dates, names or ownership relationships.
+      if(!newArchiveIds.has(record.id))newArchiveIds.set(record.id,modelId());
+      mapped.id=historical?record.id:existingId||(canonicalModelId(record.id)?record.id:newArchiveIds.get(record.id));
+      if(!changed&&mapped.id===record.id&&same(mapped.editData,record.editData)&&same(mapped.history,record.history))return record;
       return mapped;
      }
      const control=makeImportEl('div',undefined,'form-grid');
@@ -11972,7 +12038,7 @@ ${form.elements.fromName.value}`;
        const current=JSON.parse(settlementStorage.getItem(archiveKey)||'[]');
        const existing=new Map(current.map(record=>[record.id,record]));
        const store=privateSettlementStore;
-       const resolvedRecords=records.map(resolveRecord);
+       const resolvedRecords=records.map(record=>resolveRecord(record));
        const deletedIds=await deletedPrivateDocumentIds('pdfs',archivePdfIds(resolvedRecords),store);
        const documentPlan=planDeletedDocumentImport(documents,deletedIds,confirmDeletedDocumentImport,modelId);
        const resolved=scrubDeletedArchiveDocuments(resolvedRecords,deletedIds,documentPlan.recreated);
@@ -12662,7 +12728,7 @@ ${form.elements.fromName.value}`;
      const copy = doc.cloneNode(true);
      copy.querySelectorAll('.settlement-payment-editor').forEach(editor => editor.remove());
      return {
-      id: Array.isArray(contacts)?JSON.stringify([year,lease.id,periodStart,periodEnd]):modelId(), savedAt: new Date().toISOString(),
+      id: modelId(), savedAt: new Date().toISOString(),
       year, unit, objectName, tenantName, periodStart, periodEnd, objectId: billingUnitRecord()?.objectId,
       leaseId: lease.id, tenantId: String(lease.tenantId), unitId: lease.unitId,
       letter: settlementLetterFields(statement), report: serializeReportNode(copy)
@@ -13273,7 +13339,7 @@ ${form.elements.fromName.value}`;
      const ownerDoc = doc.cloneNode(true);
      renderYearlyReport(ownerDoc,timeline,positions,-1);
      const records = [{
-      id: Array.isArray(contacts)?JSON.stringify(['owner',year,unit.id,periodStart,periodEnd]):modelId(), savedAt: new Date().toISOString(),
+      id: modelId(), savedAt: new Date().toISOString(),
       year, unit: unit.name, objectName: byId('objectName').value, tenantName: 'Vermieter gesamt',
       periodStart, periodEnd, objectId: unit.objectId, unitId: unit.id, letter: [], report: serializeReportNode(ownerDoc)
      }];

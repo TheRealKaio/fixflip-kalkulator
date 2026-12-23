@@ -138,11 +138,20 @@ try{
  $db->beginTransaction();
  try{
   $tables=nic_query($db,'SELECT TABLE_NAME,ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()')->fetchAll(PDO::FETCH_ASSOC);
-  $expected=['nic_users','nic_settings','nic_user_data','nic_user_documents','nic_totp','nic_totp_reset_required','nic_sessions','nic_challenges','nic_rate_limits','nic_email_changes','nic_audit','nic_statistics_daily','nic_media'];
+  // Match the current classified backup schema, including the user access,
+  // permission and entitlement tables. Do not query or print customer rows.
+  $expected=['nic_users','nic_settings','nic_user_data','nic_user_documents','nic_totp','nic_totp_reset_required','nic_sessions','nic_challenges','nic_rate_limits','nic_email_changes','nic_audit','nic_statistics_daily','nic_media','nic_employee_defaults','nic_employee_permissions','nic_coupons','nic_product_grants','nic_product_usage'];
   $names=array_column($tables,'TABLE_NAME');
   $missing=array_values(array_diff($expected,$names));
   $unknown=array_values(array_diff($names,$expected));
   $engines=!array_filter($tables,static fn($t)=>$t['ENGINE']!=='InnoDB');
+  $schemaInventoryVerified=false;
+  // Validate classified schema metadata without initializing tables (which
+  // would write to the live database) or exposing customer-specific values.
+  if(!$missing&&!$unknown&&$engines){
+   $schemaInventoryVerified=count(nic_backup_schema($db))===count($expected);
+   if(!$schemaInventoryVerified)throw new RuntimeException('Schema inventory');
+  }
   if(!in_array('nic_user_data',$missing,true)&&nic_mail_reply_address($db,['id'=>bin2hex(random_bytes(16)),'email'=>$testRecipient])!==$testRecipient)
    throw new RuntimeException('Reply address');
 
@@ -162,7 +171,7 @@ try{
  try{if(nic_maintenance_lock(true)!==false)throw new RuntimeException('Exclusive lock bypass');}finally{flock($shared,LOCK_UN);fclose($shared);}
  $exclusive=nic_maintenance_lock(true);if($exclusive===false)throw new RuntimeException('Exclusive lock');
  try{nic_maintenance_set(true);if(!nic_maintenance_active())throw new RuntimeException('Marker');nic_maintenance_set(false);if(nic_maintenance_active())throw new RuntimeException('Marker cleanup');}finally{if(nic_maintenance_active())nic_maintenance_set(false);flock($exclusive,LOCK_UN);fclose($exclusive);}
- echo json_encode(['ok'=>true,'php'=>PHP_VERSION,'databaseReadOnly'=>true,'missingTables'=>$missing,'unknownTables'=>$unknown,'innodb'=>$engines,'multipart'=>true,'tamperRejected'=>true,'privateFileRoundtrip'=>true,'isolatedMaintenanceLock'=>true,'isolatedMarker'=>true,'smtpConfigured'=>$smtpConfigured,'settlementMailPersonalReplyReady'=>($config['settlement_mail_personal_reply_ready']??false)===true,'approvedRecipientAvailable'=>$approvedRecipientAvailable]);
+ echo json_encode(['ok'=>true,'php'=>PHP_VERSION,'databaseReadOnly'=>true,'missingTables'=>$missing,'unknownTables'=>$unknown,'innodb'=>$engines,'schemaInventoryVerified'=>$schemaInventoryVerified,'multipart'=>true,'tamperRejected'=>true,'privateFileRoundtrip'=>true,'isolatedMaintenanceLock'=>true,'isolatedMarker'=>true,'smtpConfigured'=>$smtpConfigured,'settlementMailPersonalReplyReady'=>($config['settlement_mail_personal_reply_ready']??false)===true,'approvedRecipientAvailable'=>$approvedRecipientAvailable]);
 }catch(Throwable $e){http_response_code(500);echo json_encode(['ok'=>false,'errorType'=>get_class($e)]);}
 '''.replace('ALLOW_PROVIDER_TRANSPORT_TEST', 'true' if freenet_transport_test or icloud_transport_test else 'false').replace('TRANSPORT_HOST', 'smtp.mail.me.com' if icloud_transport_test else 'mx.freenet.de').replace('TRANSPORT_PORTS', '587' if icloud_transport_test else '465,587').replace('ALLOW_ENVELOPE_TEST', 'true' if envelope_test else 'false').replace('ALLOW_MAIL_TEST', 'true' if mail_test else 'false').replace('EXPIRY',str(int(time.time())+600)).replace('DIGEST',digest).replace('SUFFIX',suffix).encode()
     created=[]
@@ -196,6 +205,8 @@ try{
                     if result['missingTables']:
                         print('Schema prerequisites still missing; production restore not approved.',flush=True)
                         raise CheckError('Database schema not complete.')
+                    if result.get('schemaInventoryVerified') is not True:
+                        raise CheckError('Classified schema inventory not verified.')
             if freenet_transport_test or icloud_transport_test:
                 provider_name = 'iCloud' if icloud_transport_test else 'Freenet'
                 for family in (4, 6):

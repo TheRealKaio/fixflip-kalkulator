@@ -90,7 +90,10 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 return {"modelVersion":2,"objects":[obj],"units":[unit],"contacts":[["Mieter/in","Test",x]],"leases":leases}
             for x in ("a","b"):
                 values={"test":x,letter_key:letter(x),heating_key:heating_value("Gas "+x),draft_key:json.dumps(financing_draft(x)),statistics_key:statistic_value(x)}
-                assert call("user-data",{"payload":{"values":values},"revision":0},x,query(x))[0]["revision"]==1
+                assert call("me",who=x)[0]["settlementContactMigrationReady"] is True
+                call("user-data",{"payload":{"values":values},"revision":0},x,query(x),status=409)
+                assert call("user-data",who=x,query=query(x))[0]=={"payload":None,"revision":0}
+                fixture("legacy-settlement-fixture",x,json.dumps({"values":values}))
                 loaded=call("user-data",who=x,query=query(x))[0]["payload"]["values"]
                 assert loaded[letter_key]==letter(x)
                 assert loaded[statistics_key]==statistic_value(x)
@@ -127,10 +130,12 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             call("user-data",who="b",query=query("a"),status=409)
             call("user-data",{"payload":{"values":{"test":"overwrite"}},"revision":0},"a",query("a"),status=409)
             assert call("user-data",who="a",query=query("a"))[0]["payload"]["values"]["test"]=="a"
-            doc={"kind":"pdfs","action":"write","owner":owner("a"),"operations":[{"action":"add","key":"test","field":"pdf","mime":"application/pdf","binary":base64.b64encode(b"%PDF-1.4 fixture").decode(),"value":{"id":"test"}}]}
+            doc={"kind":"pdfs","action":"write","owner":owner("a"),"operations":[{"action":"add","key":"c17337e3-ab29-4912-8b38-5e21bd4cce73","field":"pdf","mime":"application/pdf","binary":base64.b64encode(b"%PDF-1.4 fixture").decode(),"value":{"id":"c17337e3-ab29-4912-8b38-5e21bd4cce73"}}]}
             assert call("user-documents",doc,"a")[0]["ok"]
-            call("user-documents",{"kind":"pdfs","action":"get","key":"test","owner":owner("a")},"b",status=409)
-            assert call("user-documents",{"kind":"pdfs","action":"get","key":"test","owner":owner("b")},"b")[0]["record"] is None
+            noncanonical_doc={**doc,"operations":[{**doc["operations"][0],"key":"unapproved-test-key","value":{"id":"unapproved-test-key"}}]}
+            call("user-documents",noncanonical_doc,"a",status=400)
+            call("user-documents",{"kind":"pdfs","action":"get","key":"c17337e3-ab29-4912-8b38-5e21bd4cce73","owner":owner("a")},"b",status=409)
+            assert call("user-documents",{"kind":"pdfs","action":"get","key":"c17337e3-ab29-4912-8b38-5e21bd4cce73","owner":owner("b")},"b")[0]["record"] is None
             config_path=temp/"webspace"/"immocheck-private"/"config.php"
             enabled_config=config_path.read_text()
             disabled_config=enabled_config.replace("'settlement_mail_personal_reply_ready' => true","'settlement_mail_personal_reply_ready' => false")
@@ -142,14 +147,14 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 call("settlement-mail-address",{"action":"test"},"a",status=409)
             finally:
                 config_path.write_text(enabled_config)
-            mail={"owner":owner("a"),"pdfId":"test","savedAt":"2026-01-01T10:00:00Z",
+            mail={"owner":owner("a"),"pdfId":"c17337e3-ab29-4912-8b38-5e21bd4cce73","savedAt":"2026-01-01T10:00:00Z",
                   "recipient":"fixture@example.test","subject":"Synthetische Abrechnung"}
             call("settlement-send",mail,status=401)
             call("settlement-send",mail,"a",csrf="invalid",status=403)
             call("settlement-send",mail,"b",status=409)
             call("settlement-send",{**mail,"owner":owner("b")},"b",status=404)
             call("settlement-send",mail,"a",status=404)  # Owned document, but no archive association.
-            log_query={"owner":owner("a"),"namespace":"settlement-mail-log-"+hashlib.sha256(b"test").hexdigest()[:40]}
+            log_query={"owner":owner("a"),"namespace":"settlement-mail-log-"+hashlib.sha256(b"c17337e3-ab29-4912-8b38-5e21bd4cce73").hexdigest()[:40]}
             call("user-data",{"payload":{"status":"smtpAccepted"},"revision":0},"a",log_query,status=403)
             call("user-data",who="b",query=log_query,status=409)
             manifest=call("account-export",{"owner":owner("a"),"action":"manifest"},"a")[0]
@@ -214,6 +219,7 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 assert base64.b64decode(call("user-documents",own_doc,x)[0]["record"]["binary"])==b"%PDF-1.4 fixture "+x.encode()+b"\x00\xff"
                 call("user-documents",{**own_doc,"owner":owner(y)},x,status=409)
             print("PASS: encrypted backup roundtrip, restored binary PDFs and owner isolation for two accounts")
+            print(fixture("settlement-reset"))
             print(fixture("backup-unknown-schema"))
             print(fixture("backup-target-guard"))
             # Exercise three adjacent time steps without racing a step boundary at login.
@@ -301,6 +307,19 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 "letter":[["div","<p>Fiktives Anschreiben</p>","letter-body","formatted"]],"demoPreview":True,
                 "sentBy":"demo","sentAt":"2026-02-02T10:00:00Z"}]
             values={draft_key:json.dumps(demo_draft),"nic-settlement-archive-v1":json.dumps(demo_archive)}
+            # Administrators can publish isolated demo settings, but cannot create
+            # productive personal settlement data or files through the API itself.
+            admin_before=call("user-data",who="c",query=query("c"),token=admin_token)[0]
+            call("user-data",{"payload":{"values":values},"revision":admin_before["revision"]},"c",query("c"),token=admin_token,status=403)
+            for kind in ("logos","attachments","pdfs","contactdocs","objectdocs"):
+                call("user-documents",{"owner":owner("c"),"kind":kind,"action":"write","operations":[]},"c",token=admin_token,status=403)
+            call("user-documents",{"owner":owner("c"),"kind":"migration","action":"migrate","values":values,"documents":[]},"c",token=admin_token,status=403)
+            call("settlement-contact-migration",{"owner":owner("c"),"action":"apply","revision":admin_before["revision"]},"c",token=admin_token,status=403)
+            call("settlement-pdf-download",{"pdfId":"demo-report"},"c",token=admin_token,status=403)
+            call("settlement-send",{},"c",token=admin_token,status=403)
+            call("settlement-mail-address",{"action":"test"},"c",token=admin_token,status=403)
+            call("settlement-mail-oauth",{"action":"disconnect"},"c",token=admin_token,status=403)
+            assert call("user-data",who="c",query=query("c"),token=admin_token)[0]==admin_before
             publication={"owner":owner("c"),"revision":0,"values":values,"confirmPublic":True}
             call("demo-template",publication,status=401)
             call("demo-template",publication,"b",status=403)
@@ -398,12 +417,12 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             assert call("coupon-redeem",{"code":"STAFF-FREE"},"b")[0]["ok"]
             call("coupons",{"action":"enable","id":draft},"c",token=admin_token,status=409)
             call("coupon-quote",{"code":"STAFF-2026","product":"own-report"},"b",status=409)
-            call("settlement-pdf-download",{"pdfId":"test"},"b",status=409)
+            call("settlement-pdf-download",{"pdfId":"c17337e3-ab29-4912-8b38-5e21bd4cce73"},"b",status=409)
             print(fixture("product-fulfillment"))
             download_doc={**doc,"owner":owner("b")}
             assert call("user-documents",download_doc,"b")[0]["ok"]
             state=call("user-data",who="b",query=query("b"))[0]
-            record={"pdfId":"test","unitId":"unit-1","year":"2026","periodStart":"2026-01-01","periodEnd":"2026-12-31"}
+            record={"pdfId":"c17337e3-ab29-4912-8b38-5e21bd4cce73","unitId":"unit-1","year":"2026","periodStart":"2026-01-01","periodEnd":"2026-12-31"}
             state["payload"]["values"]["nic-settlement-archive-v1"]=json.dumps([record])
             call("user-data",state,"b",query("b"))
             grant_before=[g["remaining"] for g in call("product-access",who="b")[0]["grants"] if g["product"]=="settlement"]
@@ -420,9 +439,9 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                         break
                     except (OSError,urllib.error.URLError):
                         time.sleep(.2)
-                call("settlement-pdf-download",{"pdfId":"test"},"e",status=404)
-                assert call("settlement-pdf-download",{"pdfId":"test"},"b")[0]["ok"]
-                assert call("settlement-pdf-download",{"pdfId":"test"},"b")[0]["ok"]
+                call("settlement-pdf-download",{"pdfId":"c17337e3-ab29-4912-8b38-5e21bd4cce73"},"e",status=404)
+                assert call("settlement-pdf-download",{"pdfId":"c17337e3-ab29-4912-8b38-5e21bd4cce73"},"b")[0]["ok"]
+                assert call("settlement-pdf-download",{"pdfId":"c17337e3-ab29-4912-8b38-5e21bd4cce73"},"b")[0]["ok"]
                 grant_after=[g["remaining"] for g in call("product-access",who="b")[0]["grants"] if g["product"]=="settlement"]
                 assert grant_before==[2] and grant_after==[1]
             finally:
@@ -447,7 +466,6 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             call("settlement-contact-migration",check_migration,status=401)
             call("settlement-contact-migration",check_migration,"e",status=409)
             call("settlement-contact-migration",check_migration,"b",csrf="invalid",status=403)
-            call("settlement-contact-migration",apply_migration,"b",status=409)
             assert call("settlement-contact-migration",check_migration,"b")[0]=={
                 "ok":True,"changeRequired":True,"applied":False,"revision":before["revision"]
             }
@@ -460,15 +478,15 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                     "binary":base64.b64encode(b"object fixture").decode(),
                     "value":{"id":key,"name":"fixture.txt","objectId":object_id}
                 }]}
-            assert call("user-documents",object_doc("object-fixture",owner("b"),object_id),"b")[0]["ok"]
-            call("user-documents",object_doc("object-invalid",owner("b"),"nonexistent-object"),"b",status=400)
+            assert call("user-documents",object_doc("f922385c-f1c9-4f7a-9c21-617e884a55e8",owner("b"),object_id),"b")[0]["ok"]
+            call("user-documents",object_doc("9c8446aa-5f42-4e7a-a8ef-203b4c3d7836",owner("b"),"nonexistent-object"),"b",status=400)
             scoped={"owner":owner("b"),"kind":"objectdocs","action":"list","objectId":object_id}
-            assert [r["id"] for r in call("user-documents",scoped,"b")[0]["records"]]==["object-fixture"]
+            assert [r["id"] for r in call("user-documents",scoped,"b")[0]["records"]]==["f922385c-f1c9-4f7a-9c21-617e884a55e8"]
             call("user-documents",scoped,"e",status=409)
-            get_object={"owner":owner("b"),"kind":"objectdocs","action":"get","key":"object-fixture"}
+            get_object={"owner":owner("b"),"kind":"objectdocs","action":"get","key":"f922385c-f1c9-4f7a-9c21-617e884a55e8"}
             assert call("user-documents",get_object,"b")[0]["record"]["value"]["objectId"]==object_id
             assert call("user-documents",{**get_object,"owner":owner("e")},"e")[0]["record"] is None
-            assert call("user-documents",{**get_object,"action":"write","operations":[{"action":"delete","key":"object-fixture"}]},"b")[0]["ok"]
+            assert call("user-documents",{**get_object,"action":"write","operations":[{"action":"delete","key":"f922385c-f1c9-4f7a-9c21-617e884a55e8"}]},"b")[0]["ok"]
 
             def contact_doc(key,contact_id,mode="add"):
                 return {"owner":owner("b"),"kind":"contactdocs","action":"write","operations":[{
@@ -477,19 +495,17 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                     "value":{"id":key,"name":"fixture.txt","contactId":contact_id}
                 }]}
 
-            assert call("user-documents",contact_doc("contact-fixture","0"),"b")[0]["ok"]
-            assert call("user-documents",contact_doc("orphan-fixture","999"),"b")[0]["ok"]
-            get_contact={"owner":owner("b"),"kind":"contactdocs","action":"get","key":"contact-fixture"}
+            assert call("user-documents",contact_doc("fecc7ae6-710f-4248-a86b-7f630f16fbb6","0"),"b")[0]["ok"]
+            assert call("user-documents",contact_doc("7ac8c497-14c2-45a0-a98d-b8a5a559891c","999"),"b")[0]["ok"]
+            get_contact={"owner":owner("b"),"kind":"contactdocs","action":"get","key":"fecc7ae6-710f-4248-a86b-7f630f16fbb6"}
             original_document=call("user-documents",get_contact,"b")[0]["record"]
             original_config=config_path.read_text()
-            config_path.write_text(original_config.replace("<?php return ","<?php $settings = ",1)
-                                   + "\n$settings['settlement_contact_migration_test_enabled'] = true; return $settings;")
             try:
                 call("settlement-contact-migration",{**apply_migration,"revision":0},"b",status=409)
                 call("settlement-contact-migration",apply_migration,"b",status=400)
                 assert call("user-data",who="b",query=query("b"))[0]==before
                 assert call("user-documents",get_contact,"b")[0]["record"]==original_document
-                delete_orphan={**get_contact,"action":"write","operations":[{"action":"delete","key":"orphan-fixture"}]}
+                delete_orphan={**get_contact,"action":"write","operations":[{"action":"delete","key":"7ac8c497-14c2-45a0-a98d-b8a5a559891c"}]}
                 assert call("user-documents",delete_orphan,"b")[0]["ok"]
                 result=call("settlement-contact-migration",apply_migration,"b")[0]
                 assert result=={"ok":True,"changeRequired":True,"applied":True,"revision":before["revision"]+1}
@@ -506,10 +522,10 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 assert call("user-documents",{**listing,"contactId":"other-contact"},"b")[0]=={"records":[]}
                 call("user-documents",listing,"e",status=409)
                 assert call("user-documents",{**listing,"owner":owner("e")},"e")[0]=={"records":[]}
-                call("user-documents",contact_doc("contact-fixture","0","put"),"b",status=400)
-                call("user-documents",contact_doc("contact-fixture","nonexistent-id","put"),"b",status=400)
-                assert call("user-documents",contact_doc("contact-fixture",contact_id,"put"),"b")[0]["ok"]
-                single_key="single-deleted-contactdoc"
+                call("user-documents",contact_doc("fecc7ae6-710f-4248-a86b-7f630f16fbb6","0","put"),"b",status=400)
+                call("user-documents",contact_doc("fecc7ae6-710f-4248-a86b-7f630f16fbb6","nonexistent-id","put"),"b",status=400)
+                assert call("user-documents",contact_doc("fecc7ae6-710f-4248-a86b-7f630f16fbb6",contact_id,"put"),"b")[0]["ok"]
+                single_key="2f3ec47d-9888-4c4c-b228-4c2f39409384"
                 assert call("user-documents",contact_doc(single_key,contact_id),"b")[0]["ok"]
                 delete_single={"owner":owner("b"),"kind":"contactdocs","action":"write",
                     "operations":[{"action":"delete","key":single_key}]}
@@ -526,8 +542,8 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 assert call("user-documents",{**deleted_probe,"owner":owner("e")},"e")[0]=={"keys":[]}
                 for operation in ["put","add"]:
                     call("user-documents",contact_doc(single_key,contact_id,operation),"b",status=400)
-                assert call("user-documents",contact_doc("fresh-document",contact_id),"b")[0]["ok"]
-                assert call("user-documents",{**get_contact,"key":"fresh-document"},"b")[0]["record"] is not None
+                assert call("user-documents",contact_doc("76859a6c-45d3-4cd4-8425-cb0f1c32b100",contact_id),"b")[0]["ok"]
+                assert call("user-documents",{**get_contact,"key":"76859a6c-45d3-4cd4-8425-cb0f1c32b100"},"b")[0]["record"] is not None
                 protected={**query("b"),"namespace":"settlement-document-deletions"}
                 call("user-data",{"payload":{},"revision":0},"b",protected,status=403)
 
@@ -538,7 +554,7 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 archive_key="nic-settlement-archive-v1"
                 archived=copy_payload(saved["payload"])
                 archived["values"][archive_key]=json.dumps([*json.loads(archived["values"].get(archive_key,"[]")),{
-                    "id":"protected-invoice","history":[{"id":"previous-invoice","tenantId":contact_id}]
+                    "id":"be6fc36e-6ccf-4d9d-87d1-f19ac603b90a","history":[{"id":"previous-invoice","tenantId":contact_id}]
                 }])
                 archived_revision=call("user-data",{"payload":archived,"revision":saved["revision"]},"b",query("b"))[0]["revision"]
                 removed=copy_payload(saved["payload"])
@@ -566,24 +582,24 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 master_registry=recreated["deletedMasterRecords"]
                 assert master_registry["leases"]==["lease-b"] and master_registry["terms"]==["a40820a8-7717-4e51-9079-c51e6c1a669b"]
                 protected_master=copy_payload(new_payload)
-                protected_master["values"][archive_key]=json.dumps([*json.loads(protected_master["values"].get(archive_key,"[]")),{"id":"archive-object","objectId":"obj-b","unitId":"unit-b"}])
+                protected_master["values"][archive_key]=json.dumps([*json.loads(protected_master["values"].get(archive_key,"[]")),{"id":"065712e0-8eb2-4c98-9c2c-f6af1bd29484","objectId":"obj-b","unitId":"unit-b"}])
                 protected=call("user-data",{"payload":protected_master,"revision":recreated["revision"]},"b",query("b"))[0]
                 clear_master=copy_payload(new_payload)
                 current=json.loads(clear_master["values"][draft_key])
                 clear_master["values"][draft_key]=json.dumps({**current,"objects":[],"units":[]})
                 call("user-data",{"payload":clear_master,"revision":protected["revision"]},"b",query("b"),status=400)
                 cleared_archive=call("user-data",{"payload":new_payload,"revision":protected["revision"]},"b",query("b"))[0]
-                assert call("user-documents",object_doc("cascade-object",owner("b"),"obj-b"),"b")[0]["ok"]
+                assert call("user-documents",object_doc("423f382c-0b00-4ca4-9f03-838d9b615c2a",owner("b"),"obj-b"),"b")[0]["ok"]
                 cleared_master=call("user-data",{"payload":clear_master,"revision":cleared_archive["revision"]},"b",query("b"))[0]
-                assert call("user-documents",{**get_object,"key":"cascade-object"},"b")[0]["record"] is None
-                call("user-documents",object_doc("cascade-object",owner("b"),"obj-b"),"b",status=400)
+                assert call("user-documents",{**get_object,"key":"423f382c-0b00-4ca4-9f03-838d9b615c2a"},"b")[0]["record"] is None
+                call("user-documents",object_doc("423f382c-0b00-4ca4-9f03-838d9b615c2a",owner("b"),"obj-b"),"b",status=400)
                 assert cleared_master["deletedMasterRecords"]=={
                     **master_registry,"objects":["obj-b"],"units":["unit-b"],
                     "meters":["meter-b"],"readings":["47d3fea1-fda1-4f20-8ba5-b49652a949d3"],
-                    "settlements":[*master_registry["settlements"],"archive-object"]
+                    "settlements":[*master_registry["settlements"],"065712e0-8eb2-4c98-9c2c-f6af1bd29484"]
                 }
                 call("user-data",{"payload":new_payload,"revision":cleared_master["revision"]},"b",query("b"),status=400)
-                pdf_key="archive-removal-pdf"
+                pdf_key="b022fc81-7604-413d-b9c4-4fe168a20f09"
                 invoice_id="06987216-d708-47c6-81d0-722bcce434c1"
                 stored_pdf={"kind":"pdfs","action":"write","owner":owner("b"),"operations":[{"action":"add","key":pdf_key,"field":"pdf","mime":"application/pdf",
                     "binary":base64.b64encode(b"%PDF-1.4 archive deletion fixture").decode(),"value":{"id":pdf_key}}]}
@@ -601,7 +617,7 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 assert call("user-documents",{"kind":"pdfs","action":"get","key":pdf_key,"owner":owner("b")},"b")[0]["record"] is None
                 call("user-documents",stored_pdf,"b",status=400)
                 stale_pdf=copy_payload(with_invoice)
-                stale_pdf["values"][archive_key]=json.dumps([{"id":"new-invoice","year":"2025","history":[{"pdfId":pdf_key}]}])
+                stale_pdf["values"][archive_key]=json.dumps([{"id":"5b46d5d7-4b3b-4e56-92c7-d36e966845f4","year":"2025","history":[{"pdfId":pdf_key}]}])
                 call("user-data",{"payload":stale_pdf,"revision":removed_invoice["revision"]},"b",query("b"),status=400)
 
                 call("user-data",{"payload":with_invoice,"revision":removed_invoice["revision"]},"b",query("b"),status=400)
@@ -609,16 +625,21 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 keys.update(json.loads(fixture("guest-transfer-account")))
                 temporary_id="cad8a46d-d049-4566-a4cb-04adab1859d3"
                 guest_draft={"modelVersion":2,"contactVersion":1,"contacts":{temporary_id:["Mieter/in","Test","Gast"]},
-                             "units":[{"id":"guest-unit","objectId":"guest-object"}],
-                             "objects":[{"id":"guest-object","fields":{"propertyName":"Guest fixture"}}],
-                             "leases":[{"id":"guest-lease","unitId":"guest-unit","tenantId":temporary_id,"start":"2025-01-01","end":"","periods":[]}]}
+                             "units":[{"id":"85397085-0c8b-4e9e-9499-c01d1f6cade2","objectId":"d6b3a955-97f6-4f4a-af8b-80bd498d9bb4"}],
+                             "objects":[{"id":"d6b3a955-97f6-4f4a-af8b-80bd498d9bb4","fields":{"propertyName":"Guest fixture"}}],
+                             "leases":[{"id":"35320559-ce49-4c5c-9884-c76f7efd552d","unitId":"85397085-0c8b-4e9e-9499-c01d1f6cade2","tenantId":temporary_id,"start":"2025-01-01","end":"","periods":[]}]}
                 logo={"kind":"logos","action":"add","key":"current","value":"guest-logo"}
-                attachment={"kind":"attachments","action":"add","key":"guest-attachment","field":"pdf","mime":"application/pdf",
+                attachment={"kind":"attachments","action":"add","key":"206019a5-4727-46fe-93c7-cca37cb17037","field":"pdf","mime":"application/pdf",
                             "binary":base64.b64encode(b"%PDF-1.4 guest fixture").decode(),
-                            "value":{"id":"guest-attachment","leaseId":"guest-lease","unitId":"guest-unit","tenantId":temporary_id}}
+                            "value":{"id":"206019a5-4727-46fe-93c7-cca37cb17037","leaseId":"35320559-ce49-4c5c-9884-c76f7efd552d","unitId":"85397085-0c8b-4e9e-9499-c01d1f6cade2","tenantId":temporary_id}}
                 request={"owner":owner("d"),"kind":"migration","action":"migrate","values":{draft_key:json.dumps(guest_draft)},
                          "documents":[logo,attachment]}
                 call("user-documents",request,status=401)
+                # Fresh registered account, direct API: reject noncanonical new ID
+                # and accept a real UUID in the normal personal save route.
+                bad_draft={**guest_draft,"contacts":{"custom-contact":["Mieter/in","Test","Gast"]},"leases":[]}
+                call("user-data",{"payload":{"values":{draft_key:json.dumps(bad_draft)}},"revision":0},"d",query("d"),status=400)
+                assert call("user-data",who="d",query=query("d"))[0]=={"payload":None,"revision":0}
                 invalid_attachment={**attachment,"value":{**attachment["value"],"tenantId":contact_id}}
                 call("user-documents",{**request,"documents":[logo,invalid_attachment]},"d",status=400)
                 assert call("user-data",who="d",query=query("d"))[0]=={"payload":None,"revision":0}
@@ -626,7 +647,13 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 assert call("user-documents",request,"d")[0]=={"ok":True,"revision":1}
                 guest_saved=call("user-data",who="d",query=query("d"))[0]
                 assert json.loads(guest_saved["payload"]["values"][draft_key])==guest_draft
-                guest_file=call("user-documents",{"owner":owner("d"),"kind":"attachments","action":"get","key":"guest-attachment"},"d")[0]["record"]
+                noncanonical={**guest_draft,"objects":[*guest_draft["objects"],{"id":"other-object","fields":{"propertyName":"Other"}}]}
+                call("user-data",{"payload":{"values":{draft_key:json.dumps(noncanonical)}},"revision":guest_saved["revision"]},"d",query("d"),status=400)
+                unchanged=copy_payload(guest_saved)
+                updated=call("user-data",unchanged,"d",query("d"))[0]
+                guest_saved=call("user-data",who="d",query=query("d"))[0]
+                assert updated["revision"]==guest_saved["revision"] and json.loads(guest_saved["payload"]["values"][draft_key])==guest_draft
+                guest_file=call("user-documents",{"owner":owner("d"),"kind":"attachments","action":"get","key":"206019a5-4727-46fe-93c7-cca37cb17037"},"d")[0]["record"]
                 assert guest_file["value"]["tenantId"]==temporary_id and guest_file["binary"]==attachment["binary"]
                 call("user-documents",request,"d",status=409)
                 call("user-documents",{**request,"owner":owner("b")},"d",status=409)

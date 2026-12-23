@@ -21,6 +21,14 @@ if(($argv[1]??'')==='seed'){
  $destination=$argv[2]??'';if(!is_dir($destination)||file_exists($destination.'/config.php'))throw new RuntimeException('Invalid fixture path');
  file_put_contents($destination.'/config.php','<?php return '.var_export($c,true).';');
  echo json_encode(['a'=>nic_hash('csrf|'.str_repeat('a',64),$c),'b'=>nic_hash('csrf|'.str_repeat('b',64),$c)]);
+}elseif(($argv[1]??'')==='legacy-settlement-fixture'){
+ // Simulate already-existing legacy rows without permitting new legacy API writes.
+ $label=$argv[2]??'';
+ if(!in_array($label,['a','b'],true))throw new RuntimeException('Invalid fixture account');
+ $payload=$argv[3]??'';
+ json_decode($payload,true,64,JSON_THROW_ON_ERROR);
+ nic_query($db,'INSERT INTO nic_user_data(user_id,namespace,payload,revision,updated_at) VALUES (?,?,?,?,?)',
+  [str_repeat($label,32),'settlement-state',$payload,1,nic_now()]);
 }elseif(($argv[1]??'')==='legacy-admin-schema'){
  foreach(['nic_product_usage','nic_product_grants','nic_coupons','nic_employee_permissions','nic_employee_defaults'] as $table)
   $db->exec('DROP TABLE '.$table);
@@ -251,6 +259,37 @@ if(($argv[1]??'')==='seed'){
  $target=array_replace($c['db'],['name'=>'nic_recovery','user'=>'nic_recovery_user']);
  if(nic_backup_target_config(array_replace($c,['backup_restore_db'=>$target]))['db']!==$target)throw new RuntimeException('Valid target refused');
  echo "PASS: missing, live and partially shared restore targets refused";
+}elseif(($argv[1]??'')==='settlement-reset'){
+ require $private.'/settlement-reset.php';
+ $owner=str_repeat('f',32);$email='reset-fixture@example.test';
+ nic_query($db,'INSERT INTO nic_users(id,email,first_name,last_name,role,verified_at,created_at) VALUES (?,?,?,?,?,?,?)',[$owner,$email,'Reset','Fixture','admin',nic_now(),nic_now()]);
+ $draft=['modelVersion'=>2,'contactVersion'=>1,'contacts'=>['contact-test'=>['Mieter/in','Test','Tenant']],
+  'objects'=>[['id'=>'object-test','fields'=>['propertyName'=>'Fixture'],'wealthBasis'=>['value'=>123]]],
+  'units'=>[['id'=>'unit-test','objectId'=>'object-test','name'=>'Fixture']],
+  'leases'=>[['id'=>'lease-test','unitId'=>'unit-test','tenantId'=>'contact-test','start'=>'2025-01-01','end'=>'','periods'=>[]]],
+  'fields'=>(object)[],'rows'=>[]];
+ $values=['nic-settlement-draft-v1'=>nic_backup_json($draft),'nic-settlement-archive-v1'=>nic_backup_json([['id'=>'archive-test','objectId'=>'object-test','unitId'=>'unit-test','leaseId'=>'lease-test','tenantId'=>'contact-test','pdfId'=>'pdf-test']]),'nic-settlement-letter-template-v1'=>'keep-template','nic-settlement-import-logs-v1'=>'[]'];
+ $payload=['values'=>$values,'deletedContacts'=>['retired-contact'],'deletedMasterRecords'=>['objects'=>['retired-object']]];
+ nic_query($db,'INSERT INTO nic_user_data(user_id,namespace,payload,revision,updated_at) VALUES (?,?,?,?,?)',[$owner,'settlement-state',nic_backup_json($payload),7,nic_now()]);
+ foreach(['pdfs'=>'pdf-test','attachments'=>'attachment-test','contactdocs'=>'contactdoc-test','objectdocs'=>'objectdoc-test','logos'=>'logo-test'] as $kind=>$key)
+  nic_query($db,'INSERT INTO nic_user_documents(user_id,kind,document_key,metadata,binary_data,binary_field,mime_type,updated_at) VALUES (?,?,?,?,?,?,?,?)',[$owner,$kind,$key,nic_backup_json(['id'=>$key]),'%PDF-1.4 fixture','pdf','application/pdf',nic_now()]);
+ $db->beginTransaction();nic_document_tombstones_extend($db,$owner,[['pdfs','retired-pdf']]);$db->commit();
+ try{
+  $before=reset_owner_inventory($db,$owner,$email)['summary'];
+  if($before['records']['contacts']!==1||$before['retiredFields']['draft']!==1)throw new RuntimeException('Inventory missing record/retired field.');
+  $snapshot=nic_backup_snapshot($db);
+  try{reset_apply($db,$owner,$email,str_repeat('0',64),$snapshot);throw new LogicException('Stale plan accepted.');}catch(RuntimeException $e){if(!str_contains($e->getMessage(),'Approved plan changed'))throw $e;}
+  if(reset_owner_inventory($db,$owner,$email)['summary']!==$before)throw new RuntimeException('Rejected reset mutated state.');
+  $result=reset_apply($db,$owner,$email,$before['planHash'],$snapshot);
+  $updated=json_decode(nic_query($db,"SELECT payload FROM nic_user_data WHERE user_id=? AND namespace='settlement-state'",[$owner])->fetchColumn(),true,64,JSON_THROW_ON_ERROR);
+  $tombstones=nic_document_tombstones($db,$owner);
+  if(array_sum($result['records'])!==0||$result['revision']!==8||$result['documents']!==['logos'=>1]||$updated['values']['nic-settlement-letter-template-v1']!=='keep-template'||isset($updated['values']['nic-settlement-import-logs-v1'])||!in_array('contact-test',$updated['deletedContacts'],true)||!in_array('retired-contact',$updated['deletedContacts'],true)||!in_array('object-test',$updated['deletedMasterRecords']['objects'],true)||!in_array('retired-object',$updated['deletedMasterRecords']['objects'],true)||!isset($tombstones['pdfs']['retired-pdf'],$tombstones['pdfs']['pdf-test'],$tombstones['objectdocs']['objectdoc-test']))throw new RuntimeException('Reset did not preserve required data or deletion registers.');
+  $legacy=$draft;$legacy['contacts']=[['Mieter/in','Legacy','Fixture']];unset($legacy['contactVersion']);
+  nic_query($db,"UPDATE nic_user_data SET payload=? WHERE user_id=? AND namespace='settlement-state'",[nic_backup_json(['values'=>['nic-settlement-draft-v1'=>nic_backup_json($legacy)]]),$owner]);
+  $legacyReview=reset_owner_inventory($db,$owner,$email)['summary'];
+  if(!$legacyReview['legacy']||$legacyReview['applyAvailable']||$legacyReview['records']['contacts']!==1)throw new RuntimeException('Legacy inventory is not read-only scoped.');
+  echo 'PASS: owner-scoped reset, legacy read-only inventory, stale approval rollback, retired fields, preserved account/template/logo and tombstones.';
+ }finally{nic_query($db,'DELETE FROM nic_users WHERE id=?',[$owner]);}
 }elseif(($argv[1]??'')==='backup-unknown-schema'){
  $db->exec('CREATE TABLE nic_unclassified (id INT PRIMARY KEY) ENGINE=InnoDB');
  try{nic_backup_snapshot($db);throw new LogicException('Unclassified table was silently ignored');}catch(RuntimeException $e){if(!str_contains($e->getMessage(),'Unclassified table'))throw $e;}

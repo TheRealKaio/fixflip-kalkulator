@@ -4,11 +4,13 @@
   const selection = prefix + 'active';
   const guest = 'guest';
   const assetBase = new URL('.',document.currentScript?.src||location.href);
-  let owner, initialized = false, initialization, handleChange;
+  let owner, ownerRole, initialized = false, initialization, handleChange;
   let activeStore, changing = false, publishedTemplate=null;
   const account = () => window.NICAccess?.user?.id == null ? guest : String(window.NICAccess.user.id);
   const scopeKey = id => prefix + (id === guest ? guest : 'account:' + encodeURIComponent(id));
-  const selected = id => id === guest || sessionStorage.getItem(selection) === id;
+  const role = () => window.NICAccess?.user?.role || '';
+  const adminDemo = () => role() === 'admin';
+  const selected = id => id === guest || (id===account() && adminDemo()) || sessionStorage.getItem(selection) === id;
 
   const draftKey='nic-settlement-draft-v1', archiveKey='nic-settlement-archive-v1';
   const optionalTemplateKeys=['nic-settlement-statistics-v1','nic-settlement-heating-catalog-v1'];
@@ -389,14 +391,16 @@
   async function change(enable) {
     const id = account();
     if (id === guest || changing || !initialized || id !== owner) return;
+    if (!enable && adminDemo()) throw Error('Administratoren nutzen die Nebenkostenabrechnung ausschließlich im Demo-Modus.');
     changing = true;
     try {
       await handleChange?.();
       if (account() !== id) throw Error('Das Benutzerkonto wurde gewechselt.');
       if (enable) {
-        sessionStorage.setItem(selection,id);
+        if(!adminDemo())sessionStorage.setItem(selection,id);
+        else sessionStorage.removeItem(selection);
         const workspace=new URL('nebenkostenabrechnung/?modus=manuell',assetBase);
-        if (!/\/nebenkostenabrechnung(?:\/index\.html|\/)?$/.test(location.pathname)||!location.search.includes('modus=')) {
+        if (!/\/nebenkostenabrechnung(?:\/index\.html|\/)?$/.test(location.pathname)||!location.search.includes('modus=')||location.hash) {
           location.assign(workspace);
           return;
         }
@@ -429,12 +433,14 @@
     if(!indicator)return;
     const existing=document.querySelector('dialog.nic-demo-dialog[open][aria-label="Demo-Modus"]');
     if(existing)return existing;
-    const anonymous = owner === guest;
+    const anonymous = owner === guest, administrator=adminDemo();
     const modal=dialog('Demo-Modus',anonymous ?
       'Sie befinden sich in einer Beispielumgebung. Testen Sie die Funktionen und verändern oder löschen Sie Daten nach Belieben. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.' :
+      administrator?'Als Administrator nutzen Sie die Nebenkostenabrechnung ausschließlich im Demo-Modus. Alle Testdaten bleiben lokal und verändern keine persönlichen Daten. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.':
       'Sie befinden sich in der Demo-Umgebung. Ihre persönlichen Daten bleiben unverändert. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.', [
         ['↻ Demo-Daten wiederherstellen', modal=>{modal.close();confirmReset();}],
         anonymous ? ['Kostenlos registrieren', modal=>{modal.close();return window.NICAccess.login(false,true);},true] :
+          administrator ? ['Zum Adminportal',()=>location.assign(new URL('#admin',assetBase).href),true] :
           ['Demo-Modus beenden', ()=>change(false),true]
       ],anonymous?'Nach der Registrierung starten Sie mit Ihrem eigenen, leeren Benutzerkonto.':'');
     indicator.setAttribute('aria-expanded','true');
@@ -446,9 +452,9 @@
     if (!initialization) initialization = (async () => {
       if (!window.NICAccess || document.body.hasAttribute('data-nic-admin-entry')) return;
       await window.NICAccess.init();
-      owner = account();
+      owner = account(); ownerRole=role();
       initialized = true;
-      if (owner !== guest && !selected(owner)) sessionStorage.removeItem(selection);
+      if (owner !== guest && (adminDemo() || !selected(owner))) sessionStorage.removeItem(selection);
       const reloadForAccountChange = () => {
         sessionStorage.removeItem(selection);
         document.documentElement.inert = true;
@@ -456,7 +462,7 @@
       };
       const authSignal = prefix + 'auth-change';
       window.addEventListener('nic-auth-changed', () => {
-        if (owner === account()) return;
+        if (owner === account() && ownerRole === role()) return;
         try { localStorage.setItem(authSignal,crypto.randomUUID()); } catch {}
         reloadForAccountChange();
       });
