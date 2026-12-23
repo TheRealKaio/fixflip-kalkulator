@@ -53,6 +53,31 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await tileType.selectOption('weg');
    assert.equal(await tileHref.inputValue(),'/nebenkostenabrechnung/?modus=upload');
    const tileHtml=await settlementPage.locator('#settlementTileCode').inputValue();
+   const linkEditor=settlementPage.locator('#content-settlement-description'),originalContent=await linkEditor.inputValue();
+   const linkTools=settlementPage.locator('.content-link-row');
+   assert.equal(await linkTools.count(),1);
+   const targetSelect=linkTools.getByRole('combobox',{name:'Linkziel auswählen'});
+   const applyLink=linkTools.getByRole('button',{name:'Link übernehmen'});
+   const plain='<p>Kontakte hier öffnen.</p>';
+   await linkEditor.fill(plain);
+   await linkEditor.evaluate(el=>{el.focus();el.setSelectionRange(el.value.indexOf('Kontakte'),el.value.indexOf('Kontakte')+8);});
+   await targetSelect.selectOption('kontakte');await applyLink.click();
+   assert.equal(await linkEditor.inputValue(),'<p><a href="/nebenkostenabrechnung/?modus=manuell&amp;bereich=kontakte">Kontakte</a> hier öffnen.</p>');
+   const buttonMarkup='<div class="nic-copy-tile-grid"><a class="nic-copy-tile" href="/nebenkostenabrechnung/" aria-label="href=other"><svg viewBox="0 0 24 24"><path d="M1 2"/></svg><strong class="nic-copy-tile__title">Mein Button</strong></a></div>';
+   await linkEditor.fill(buttonMarkup);
+   await linkEditor.evaluate(el=>{el.focus();const at=el.value.indexOf('Mein Button')+3;el.setSelectionRange(at,at);});
+   await targetSelect.selectOption('immobilien');await applyLink.click();
+   assert.equal(await linkEditor.inputValue(),buttonMarkup.replace('href="/nebenkostenabrechnung/"','href="/nebenkostenabrechnung/?modus=manuell&amp;bereich=immobilien"'),'Only the existing button href changes');
+   const cssText='<style>.a{color:green}</style><p>Text</p>';
+   await linkEditor.fill(cssText);
+   await linkEditor.evaluate(el=>{el.focus();const at=el.value.indexOf('green');el.setSelectionRange(at,at);});
+   await targetSelect.selectOption('statistik');await applyLink.click();
+   assert.equal(await linkEditor.inputValue(),cssText,'Do not insert links into CSS');
+   await linkEditor.evaluate(el=>{el.focus();const at=el.value.indexOf('</p>');el.setSelectionRange(at,at);});
+   await applyLink.click();
+   assert.equal(await linkEditor.inputValue(),cssText.replace('Text</p>','Text<a href="/nebenkostenabrechnung/?modus=manuell&amp;bereich=statistik">Statistik</a></p>'));
+   await linkEditor.fill(originalContent);
+
    // Model old copied HTML whose style block predates the shared fix.
    const savedTileHtml=tileHtml
     .replace(/font-size:var\(--nic-subtext-font-size,14px\)!important/g,'font-size:var(--nic-subtext-font-size,14px)')

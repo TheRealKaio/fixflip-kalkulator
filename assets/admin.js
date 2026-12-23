@@ -123,6 +123,46 @@ function refreshMediaChoices(){document.querySelectorAll('[data-content-media-se
 function buildMediaLibraryPanel(){const panel=document.createElement('div');panel.className='form-card content-media-panel';panel.innerHTML='<h3>Medien für Content-Seiten</h3><p class="helper">Bilder und PDFs hier hochladen und anschließend im jeweiligen Contentfeld einfügen. Die Dateien werden zentral gespeichert.</p><input id="contentMediaFiles" aria-label="Bilder oder PDFs auswählen" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" multiple><p class="helper">PNG, JPG, WebP oder PDF. Dateien bis 5 MB je Datei.</p><div id="contentMediaList" class="content-media-list"></div><p id="contentMediaStatus" class="helper" role="status"></p>';const tools=$('panel-layout').querySelector('.configuration-tools');if(tools)tools.before(panel);else $('panel-layout').append(panel);$('contentMediaFiles').addEventListener('change',async e=>{try{for(const file of Array.from(e.target.files||[])){let item={id:crypto.randomUUID(),name:file.name.slice(0,120)};if(file.size>5*1024*1024)throw Error('Dateien dürfen höchstens 5 MB groß sein: '+file.name);if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){item.type='pdf';}else{if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Nicht unterstütztes Format: '+file.name);item.type='image';}if(!window.NICAccess?.uploadMedia)throw Error('Für den Medienupload ist die zentrale Admin-Anmeldung erforderlich.');const uploaded=await window.NICAccess.uploadMedia(file,item.id);mediaLibrary[uploaded.id]=uploaded;}renderMediaLibrary();markDirty();updatePreview();$('contentMediaStatus').textContent='Datei(en) vorbereitet. Bitte anschließend global speichern.';}catch(err){$('contentMediaStatus').textContent=err.message;$('contentMediaStatus').classList.add('error');}finally{e.target.value='';}});}
 function readMediaData(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(Error('Datei konnte nicht gelesen werden.'));r.readAsDataURL(file);});}
 async function optimizeContentImage(file){if(file.size<=300000)return readMediaData(file);const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('Bild konnte nicht gelesen werden.'));});const canvas=document.createElement('canvas'),scale=Math.min(1,1600/img.naturalWidth,1600/img.naturalHeight);canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);for(let quality=.86;quality>=.42;quality-=.08){const data=canvas.toDataURL('image/jpeg',quality);if(data.length<=420000)return data;}throw Error('Bild ist auch verkleinert noch zu groß.');}finally{URL.revokeObjectURL(url);}}
+// Public links and the tile generator use one catalog.
+const settlementLinkTargets={
+ settlement:{label:'Nebenkostenabrechnung',href:'/nebenkostenabrechnung/'},
+ weg:{label:'WEG-Abrechnung hochladen',href:'/nebenkostenabrechnung/?modus=upload'},
+ manual:{label:'Manuelle Erfassung',href:'/nebenkostenabrechnung/?modus=manuell'},
+ kontakte:{label:'Kontakte',href:'/nebenkostenabrechnung/?modus=manuell&bereich=kontakte'},
+ immobilien:{label:'Immobilien',href:'/nebenkostenabrechnung/?modus=manuell&bereich=immobilien'},
+ abrechnung:{label:'Abrechnung erstellen',href:'/nebenkostenabrechnung/?modus=upload&bereich=abrechnung'},
+ pruefen:{label:'Prüfen + Senden',href:'/nebenkostenabrechnung/?modus=manuell&bereich=pruefen'},
+ statistik:{label:'Statistik',href:'/nebenkostenabrechnung/?modus=manuell&bereich=statistik'}
+};
+// Edit only the source range concerned, not the complete HTML. Ignore raw
+// CSS/script/comment text and quoted attributes when identifying real tags.
+function contentLinkEdit(source,start,end,target){
+ const tokens=source.matchAll(/<!--[\s\S]*?-->|<(?:style|script)\b(?:[^"'<>]|"[^"]*"|'[^']*')*>[\s\S]*?<\/(?:style|script)\s*>|<\/?[a-z][\w:-]*(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi);
+ const ranges=[],anchors=[],stack=[];
+ for(const token of tokens){
+  const tag=token[0],at=token.index,until=at+tag.length;
+  ranges.push([at,until]);
+  if(/^<a(?=[\s>])/i.test(tag))stack.push({at,until,tag});
+  else if(/^<\/a\s*>$/i.test(tag)&&stack.length)anchors.push({...stack.pop(),end:until});
+ }
+ const link=anchors.find(a=>start>=a.at&&start<a.end&&end<=a.end);
+ if(link){
+  // Match attributes as units, so a literal href inside a quoted attribute
+  // is never confused with the actual href.
+  const attrs=link.tag.slice(2,-1);
+  const fields=[...attrs.matchAll(/\s+([^\s=<>/"']+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>]+))?/g)];
+  const hrefs=fields.filter(f=>f[1].toLowerCase()==='href');
+  if(hrefs.length>1)throw Error('Dieser Button enthält mehrere href-Attribute. Bitte zuerst korrigieren.');
+  const newAttr=' href="'+escapeHtml(target.href)+'"';
+  if(hrefs.length){const old=hrefs[0],from=link.at+2+old.index;return {start:from,end:from+old[0].length,markup:newAttr,changed:true};}
+  return {start:link.until-1,end:link.until-1,markup:newAttr,changed:true};
+ }
+ if(stack.some(a=>end>a.at||start>=a.at)||anchors.some(a=>start<a.end&&end>a.at)||ranges.some(([a,b])=>start===end?start>a&&start<b:start<b&&end>a))
+  throw Error('Bitte markiere nur Text oder setze den Cursor vollständig in einen vorhandenen Link.');
+ const selected=source.slice(start,end);
+ if(/[<>]/.test(selected))throw Error('Bitte markiere nur den Text, ohne HTML-Tags.');
+ return {start,end,markup:'<a href="'+escapeHtml(target.href)+'">'+(selected||escapeHtml(target.label))+'</a>',changed:false};
+}
 function addContentLayoutButtons(input){
  const tools=document.createElement('div');tools.className='content-layout-tools';
  const columnRow=document.createElement('div');columnRow.className='content-tool-row content-column-row';
@@ -156,8 +196,24 @@ function addContentLayoutButtons(input){
   input.setRangeText(markup,start,end,'end');input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));notice.textContent=(item.type==='image'?'Bild':'PDF-Link')+' eingefügt.';
  });
  mediaActions.append(insert);mediaRow.append(select,mediaActions);
+ const linkRow=document.createElement('div');linkRow.className='content-tool-row content-link-row';
+ const linkSelect=document.createElement('select');linkSelect.className='content-media-select content-link-select';linkSelect.setAttribute('aria-label','Linkziel auswählen');
+ linkSelect.append(new Option('Linkziel auswählen …',''));
+ for(const [key,target] of Object.entries(settlementLinkTargets))linkSelect.append(new Option(target.label,key));
+ const linkActions=document.createElement('div');linkActions.className='content-layout-actions content-link-actions';
+ const linkButton=document.createElement('button');linkButton.type='button';linkButton.className='button content-layout-button';linkButton.textContent='Link übernehmen';
+ linkButton.addEventListener('click',()=>{
+  const target=settlementLinkTargets[linkSelect.value];if(!target||!Object.hasOwn(settlementLinkTargets,linkSelect.value)){notice.textContent='Bitte zuerst ein Linkziel auswählen.';return;}
+  try{
+   const edit=contentLinkEdit(input.value,input.selectionStart,input.selectionEnd,target);
+   if(input.value.length-edit.end+edit.start+edit.markup.length>input.maxLength)throw Error('Der Link überschreitet das Zeichenlimit.');
+   input.setRangeText(edit.markup,edit.start,edit.end,'end');input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));
+   notice.textContent=edit.changed?'Linkziel aktualisiert.':'Link eingefügt.';
+  }catch(error){notice.textContent=error.message;}
+ });
+ linkSelect.addEventListener('change',event=>event.stopPropagation());linkActions.append(linkButton);linkRow.append(linkSelect,linkActions);
  title.addEventListener('input',event=>event.stopPropagation());
- tools.append(columnRow,mediaRow,notice);input.parentElement.before(tools);refreshMediaChoices();
+ tools.append(columnRow,mediaRow,linkRow,notice);input.parentElement.before(tools);refreshMediaChoices();
 }
 function buildPageContent(page,key,defaults){
  const card=document.createElement('fieldset');
@@ -225,14 +281,14 @@ function buildSettlementTileCode(parent){
  const help=document.createElement('p');help.className='helper';help.textContent='Für mehrere nebeneinander stehende Kacheln: Verwende im Inhalt einmal <div class="nic-copy-tile-grid"> … </div> als gemeinsamen Rahmen und setze die einzelnen <a class="nic-copy-tile">…</a>-Kacheln hinein. Spaltenzahl und Mindestabstand stellst du oben ein.';
  card.append(heading,intro,label,select,links,layout,preview,previewStyles,code,copy,copyStatus,help);parent.append(card);
  const tiles={
-  settlement:{title:'Nebenkostenabrechnung',description:'Betriebskosten erfassen und versenden',href:'/nebenkostenabrechnung/',icon:'<path d="M6 2h9l4 4v16H5V2Z"/><path d="M14 2v5h5M8 12h8M8 16h8"/>'},
-  weg:{title:'WEG-Abrechnung hochladen',description:'Fertige Jahresabrechnung automatisch einlesen',href:'/nebenkostenabrechnung/?modus=upload',icon:'<path d="M6 2h9l4 4v16H5V2Z"/><path d="M14 2v5h5M12 19v-8m-3 3 3-3 3 3"/>'},
-  manual:{title:'Manuelle Erfassung',description:'Betriebskosten selbst eintragen',href:'/nebenkostenabrechnung/?modus=manuell',icon:'<path d="M12 20h9"/><path d="m16 4 4 4-12 12-4 1 1-4L17 5a2.12 2.12 0 0 1 3 3"/>'},
-  kontakte:{title:'Kontakte',description:'Vermieter, Mieter und Verwalter verwalten',href:'/nebenkostenabrechnung/?modus=manuell&bereich=kontakte',icon:'<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2Z"/>'},
-  immobilien:{title:'Immobilien',description:'Objekte und Einheiten verwalten',href:'/nebenkostenabrechnung/?modus=manuell&bereich=immobilien',icon:'<path d="m3 10 9-7 9 7v11H3Z"/><path d="M9 21v-8h6v8"/>'},
-  abrechnung:{title:'Abrechnung erstellen',description:'Nebenkosten erfassen und abrechnen',href:'/nebenkostenabrechnung/?modus=upload&bereich=abrechnung',icon:'<path d="M13 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M7 7h6M7 11h5M7 15h2"/><path d="m12 18 7-7 3 3-7 7-4 1Z"/>'},
-  pruefen:{title:'Prüfen + Senden',description:'Gespeicherte Abrechnungen ansehen',href:'/nebenkostenabrechnung/?modus=manuell&bereich=pruefen',icon:'<path d="M11 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M7 9l2 2 4-4"/><path d="m11 15 11-4-4 11-3-5-4-2Zm4 2 7-6"/>'},
-  statistik:{title:'Statistik',description:'Wirtschaftlichkeit der Immobilien prüfen',href:'/nebenkostenabrechnung/?modus=manuell&bereich=statistik',icon:'<path d="M3 3v18h18M8 16v-4m5 4V8m5 8V5"/>'}
+  settlement:{title:'Nebenkostenabrechnung',description:'Betriebskosten erfassen und versenden',href:settlementLinkTargets.settlement.href,icon:'<path d="M6 2h9l4 4v16H5V2Z"/><path d="M14 2v5h5M8 12h8M8 16h8"/>'},
+  weg:{title:'WEG-Abrechnung hochladen',description:'Fertige Jahresabrechnung automatisch einlesen',href:settlementLinkTargets.weg.href,icon:'<path d="M6 2h9l4 4v16H5V2Z"/><path d="M14 2v5h5M12 19v-8m-3 3 3-3 3 3"/>'},
+  manual:{title:'Manuelle Erfassung',description:'Betriebskosten selbst eintragen',href:settlementLinkTargets.manual.href,icon:'<path d="M12 20h9"/><path d="m16 4 4 4-12 12-4 1 1-4L17 5a2.12 2.12 0 0 1 3 3"/>'},
+  kontakte:{title:'Kontakte',description:'Vermieter, Mieter und Verwalter verwalten',href:settlementLinkTargets.kontakte.href,icon:'<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2Z"/>'},
+  immobilien:{title:'Immobilien',description:'Objekte und Einheiten verwalten',href:settlementLinkTargets.immobilien.href,icon:'<path d="m3 10 9-7 9 7v11H3Z"/><path d="M9 21v-8h6v8"/>'},
+  abrechnung:{title:'Abrechnung erstellen',description:'Nebenkosten erfassen und abrechnen',href:settlementLinkTargets.abrechnung.href,icon:'<path d="M13 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M7 7h6M7 11h5M7 15h2"/><path d="m12 18 7-7 3 3-7 7-4 1Z"/>'},
+  pruefen:{title:'Prüfen + Senden',description:'Gespeicherte Abrechnungen ansehen',href:settlementLinkTargets.pruefen.href,icon:'<path d="M11 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M7 9l2 2 4-4"/><path d="m11 15 11-4-4 11-3-5-4-2Zm4 2 7-6"/>'},
+  statistik:{title:'Statistik',description:'Wirtschaftlichkeit der Immobilien prüfen',href:settlementLinkTargets.statistik.href,icon:'<path d="M3 3v18h18M8 16v-4m5 4V8m5 8V5"/>'}
  };
  function styles(cols,space){return '<style>\n.nic-copy-tile-grid{display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:'+space+'px;min-width:0}\n.nic-copy-tile{display:grid;grid-template-rows:auto auto auto;justify-items:center;align-content:center;align-items:center;min-width:0;min-height:78px;box-sizing:border-box;container-type:inline-size;padding:12px 8px;border:1px solid #dce8e2;border-radius:var(--nic-menu-radius,16px);background:linear-gradient(#fff,#faf7f1);color:#172e2b!important;font-family:var(--nic-body-font-family,system-ui,sans-serif);text-align:center;text-decoration:none!important;box-shadow:0 2px 4px #33230d12;transition:border-color .16s ease}\n.nic-copy-tile:hover{border-color:var(--nic-green-bg,#075c55)}\n.nic-copy-tile:focus-visible{outline:3px solid var(--nic-green-bg,#075c55);outline-offset:3px}\n.nic-copy-tile svg{grid-row:1;width:28px;height:28px;margin:0 0 7px;fill:none;stroke:#075c55;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}\n.nic-copy-tile__title{grid-row:2;display:block;min-width:0;width:100%;overflow-wrap:anywhere;font-size:var(--nic-body-font-size,18px)!important;font-size:min(var(--nic-body-font-size,18px),5.6cqi)!important;font-weight:700;line-height:1.2;letter-spacing:-.025em;color:#172e2b!important}\n.nic-copy-tile__description{grid-row:3;display:block;width:100%;margin-top:8px;font-size:var(--nic-subtext-font-size,14px)!important;font-weight:400;line-height:1.3;color:#425b62!important}\n@media(max-width:700px){.nic-copy-tile-grid{grid-template-columns:minmax(0,1fr)}}\n@media(orientation:landscape) and (max-width:1023px) and (max-height:500px){.nic-copy-tile-grid > .nic-copy-tile:only-child{grid-column:1 / -1}}\n</style>';}
  function markup(item){return '<a class="nic-copy-tile" href="'+escapeHtml(item.href)+'" aria-label="'+item.title+': '+item.description+'">\n  <svg viewBox="0 0 24 24" aria-hidden="true">'+item.icon+'</svg>\n  <strong class="nic-copy-tile__title">'+item.title+'</strong>\n  <small class="nic-copy-tile__description">'+item.description+'</small>\n</a>';}

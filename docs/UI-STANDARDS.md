@@ -982,6 +982,7 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
   Pages-Test erlaubt dieselbe Bedienung ausschließlich im eigenen Browser;
   die zentrale Veröffentlichung benötigt den authentifizierten STRATO-API-Endpunkt.
 - Kachel-Buttons in Admin → Inhalte → Nebenkostenabrechnung erhalten ein editierbares Linkziel (href) und die fünf Hauptbereiche als Vorlagen. Direkte Links nutzen `?modus=manuell&bereich=kontakte|immobilien|pruefen|statistik` bzw. `?modus=upload&bereich=abrechnung`. Die Links benutzen dieselben Zugangsregeln wie das Hauptmenü. Die normalen Upload- und manuellen Einstiege behalten ihre ursprüngliche Funktion; explizit geänderte Linkziele bleiben erhalten.
+- In der gemeinsamen Inhaltseditor-Werkzeugleiste folgt auf die Medienzeile eine gleich breite Zeile „Linkziel auswählen …“ / „Link übernehmen“. Markierter Text wird verlinkt, ohne Markierung wird der Linktitel eingefügt. Befindet sich der Cursor innerhalb eines vorhandenen Links oder Kachel-Buttons, wird ausschließlich dessen href aktualisiert; Titel, SVG und Layout bleiben unverändert. HTML-Codebereiche und unvollständige Linkauswahlen dürfen nicht verändert werden.
 - „Meine Daten exportieren“ erscheint im Kundenmenü nur für Nicht-Administratoren.
   Dieser persönliche Auskunftsexport ist keine Systemsicherung; der Admin nutzt
   die verschlüsselte Systemsicherung unter Benutzerverwaltung.

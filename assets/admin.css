@@ -234,7 +234,7 @@ body.nic-admin .legal-html-preview img{
  body.nic-admin .content-layout-tools .content-tool-row{
   grid-template-columns:minmax(0,1fr);
  }
- body.nic-admin .content-layout-tools .content-media-actions{
+ body.nic-admin .content-layout-tools :is(.content-media-actions,.content-link-actions){
   width:100%;
  }
  body.nic-admin .content-layout-tools .content-layout-button{
