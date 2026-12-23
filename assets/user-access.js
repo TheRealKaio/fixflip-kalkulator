@@ -1080,14 +1080,17 @@ const css=element('style');css.textContent=`
 .nic-auth-dialog{box-sizing:border-box;border:1px solid var(--line,#e2e8f0);border-radius:18px;padding:24px;max-width:580px;width:calc(100% - 32px);color:var(--ink,#172033);background:var(--bg,#f5f7fb);font:inherit;line-height:1.5;box-shadow:0 20px 80px #0f172a45;color-scheme:light}
 .nic-auth-dialog [hidden]{display:none!important}
 .nic-session-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line,#e2e8f0)}.nic-session-row p{margin:0;flex:1;min-width:0}.nic-session-row button{flex:none}@media(max-width:600px){.nic-session-row{align-items:stretch;flex-direction:column}}
-.nic-demo-active{--nic-demo-footer-height:calc(44px + env(safe-area-inset-bottom,0px));--nic-phone-safe-bottom:0px;scroll-padding-bottom:var(--nic-demo-footer-height)}
-.nic-demo-active body{padding-bottom:var(--nic-demo-footer-height)}
+.nic-demo-fixed{--nic-demo-footer-height:calc(44px + env(safe-area-inset-bottom,0px));--nic-phone-safe-bottom:0px;scroll-padding-bottom:var(--nic-demo-footer-height)}
+.nic-demo-fixed body{padding-bottom:var(--nic-demo-footer-height)}
 .nic-demo-indicator{position:fixed;inset:auto 0 0;z-index:31;width:100%;height:var(--nic-demo-footer-height);padding:0 12px env(safe-area-inset-bottom,0px);border:0;background:#fff;color:var(--nic-ink,#172033);font:inherit;text-decoration:underline;text-decoration-color:var(--nic-highlight-bg,#f3cf54);text-decoration-thickness:3px;text-underline-offset:5px}
+/* Desktop/tablet: the full-width rule belongs to the inner white card, not the viewport. */
+.nic-demo-indicator.nic-demo-inline{position:static!important;inset:auto!important;display:block;box-sizing:border-box;width:100%!important;max-width:none!important;min-height:44px;height:auto!important;margin:16px 0 0!important;padding:8px 0!important;border:0!important;border-bottom:2px solid var(--nic-highlight-bg,#f3cf54)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;text-align:center;text-decoration:none!important;color:var(--nic-ink,#172033)!important;line-height:1.5!important;flex:0 0 auto}
+.nic-demo-indicator.nic-demo-inline:focus-visible{outline:2px solid var(--nic-green-bg,#075c55);outline-offset:3px}
 .nic-demo-indicator[hidden]{display:none!important}
 .nic-demo-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .nic-demo-dialog-head h2{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
-.nic-auth-dialog button.nic-demo-close{flex:none;box-sizing:border-box;display:grid;place-items:center;width:44px;min-width:44px;min-height:44px;height:44px;padding:0!important;margin:0!important;background:transparent!important;border:0!important;box-shadow:none!important;filter:none!important;transform:none!important;color:var(--nic-ink,#172033)!important}
-.nic-demo-close svg{width:24px;height:24px;pointer-events:none}
+.nic-auth-dialog button.nic-demo-close{flex:none;box-sizing:border-box;display:grid;place-items:center;width:44px;min-width:44px;min-height:44px;height:44px;padding:0!important;margin:0!important;background:transparent!important;border:0!important;box-shadow:none!important;filter:none!important;transform:none!important;color:#000!important;animation:none!important;transition:none!important}
+.nic-demo-close svg{width:24px;height:24px;pointer-events:none;animation:none!important;transition:none!important;transform:none!important}
 .nic-demo-dialog.nic-demo-reset .nic-auth-actions{display:flex;justify-content:center}
 .nic-demo-dialog.nic-demo-reset .nic-auth-actions > button{flex:none;width:auto}
 .nic-demo-dialog button.nic-demo-primary{background:var(--nic-highlight-bg,#f3cf54)!important}

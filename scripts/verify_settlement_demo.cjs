@@ -54,6 +54,21 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   });
   page.on('dialog',dialog=>dialog.accept());
   const indicator=page.getByRole('button',{name:'Demo-Modus',exact:true});
+  const authStyles=fs.readFileSync('assets/user-access.js','utf8').match(/const css=element\('style'\);css\.textContent=`([\s\S]*?)`;document\.head\.append\(css\)/)[1];
+  const brandStyles=fs.readFileSync('assets/immocheck-brand-theme.css','utf8');
+  const assertStaticClose=async close=>{
+   const style=await page.addStyleTag({content:authStyles+'\n'+brandStyles});
+   const read=()=>close.evaluate(el=>{
+    const css=getComputedStyle(el),icon=getComputedStyle(el.querySelector('svg'));
+    return {color:css.color,background:css.backgroundColor,border:css.borderTopWidth,filter:css.filter,shadow:css.boxShadow,transform:css.transform,animation:css.animationName,transition:css.transitionDuration,iconTransform:icon.transform};
+   });
+   const expected={color:'rgb(0, 0, 0)',background:'rgba(0, 0, 0, 0)',border:'0px',filter:'none',shadow:'none',transform:'none',animation:'none',transition:'0s',iconTransform:'none'};
+   await page.mouse.move(0,0);
+   assert.deepEqual(await read(),expected);
+   await close.hover();
+   assert.deepEqual(await read(),expected);
+   await style.evaluate(el=>el.remove());
+  };
   const ready=()=>page.locator('#contactOverview').waitFor({state:'attached'});
   const contactTab=()=>page.locator('.tabs > [data-page="kontakte"]').click();
   const addContact=async name=>{
@@ -68,7 +83,30 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   await page.goto(url);
   await ready();
   await indicator.waitFor();
+  // Use the actual shared styles on the mounted workspace with a padded white card.
+  const layoutStyle=await page.addStyleTag({content:authStyles+'\n'+brandStyles+'\n'+fs.readFileSync('assets/homepage.css','utf8')});
+  await page.evaluate(()=>{document.body.classList.add('nic-content-active');document.getElementById('nicContentView').classList.add('nic-content-card');});
+  for(const viewport of [{width:1440,height:950},{width:768,height:1024},{width:1024,height:768}]){
+   await page.setViewportSize(viewport);
+   const geometry=await indicator.evaluate(el=>{
+    const host=el.parentElement,root=host.shadowRoot,box=el.getBoundingClientRect();
+    const shell=root.querySelector('.shell').getBoundingClientRect(),panel=root.querySelector('.shell > .page.active').getBoundingClientRect();
+    const card=host.parentElement.getBoundingClientRect(),css=getComputedStyle(el);
+    return {inline:el.classList.contains('nic-demo-inline'),slot:el.assignedSlot?.name,position:css.position,line:css.borderBottomWidth,text:css.textAlign,
+     x:box.x,right:box.right,y:box.y,bottom:box.bottom,shellLeft:shell.left,shellRight:shell.right,shellBottom:shell.bottom,panelBottom:panel.bottom,cardLeft:card.left,cardRight:card.right};
+   });
+   assert.equal(geometry.inline,true);assert.equal(geometry.slot,'nic-demo-indicator');assert.equal(geometry.position,'static');assert.equal(geometry.line,'2px');assert.equal(geometry.text,'center');
+   assert.ok(Math.abs(geometry.x-geometry.shellLeft)<1&&Math.abs(geometry.right-geometry.shellRight)<1,JSON.stringify(geometry));
+   assert.ok(geometry.x>geometry.cardLeft&&geometry.right<geometry.cardRight,JSON.stringify(geometry));
+   assert.ok(geometry.y>=geometry.panelBottom&&Math.abs(geometry.bottom-geometry.shellBottom)<6,JSON.stringify(geometry));
+  }
+  await page.setViewportSize({width:1440,height:950});
+  await layoutStyle.evaluate(el=>el.remove());
   const initial=await readDraft(page);
+  assert.deepEqual(initial.objects.map(object=>object.fields.propertyCity),['Hamburg','Hamburg','Norderstedt']);
+  assert.deepEqual(initial.objects.map(object=>object.fields.propertyName),['WEG Beispielhof 1 Hamburg','WEG Beispielhof 2 Hamburg','WEG Beispielhof Norderstedt']);
+  assert.deepEqual(initial.contacts['demo-owner'].slice(5,8),['Fiktiver Vermieterweg 12','20095','Hamburg']);
+  assert.deepEqual(initial.contacts['demo-manager'].slice(5,8),['Fiktive Verwaltungsgasse 8','20095','Hamburg']);
   assert.deepEqual(initial.contacts['demo-a'].slice(5,8),['Mustergasse 13','22559','Hamburg']);
   assert.equal(initial.contacts['demo-a'][17],undefined);
   for(const lease of initial.leases){
@@ -92,6 +130,17 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
    await page.locator('#objectDocumentUpload').waitFor({state:'visible'});
   };
   await openDemoObject(initial.objects[0]);
+  const objectDocumentGroup=page.locator('#objectDocumentList').locator('..');
+  const footerDivider=page.locator('#objectEntryBody .foot-actions:has(.editor-footer-symbols)');
+  for(const viewport of [{width:1440,height:950},{width:390,height:700}]){
+   await page.setViewportSize(viewport);
+   assert.equal(await objectDocumentGroup.evaluate(el=>getComputedStyle(el).borderBottomWidth),'0px','No redundant divider below object documents');
+   assert.equal(await footerDivider.evaluate(el=>getComputedStyle(el).borderTopWidth),'1px','Editor footer divider stays visible');
+   await objectDocumentGroup.locator(':scope > summary').click();
+   assert.equal(await objectDocumentGroup.evaluate(el=>getComputedStyle(el).borderBottomWidth),'0px','Collapsed object documents have no redundant divider');
+   await objectDocumentGroup.locator(':scope > summary').click();
+  }
+  await page.setViewportSize({width:1440,height:950});
   await page.locator('#objectDocumentList').getByText('Hier kannst du beispielsweise Energieausweise, Grundrisse oder andere Gebäudeunterlagen hinterlegen.',{exact:true}).waitFor();
   await page.locator('#objectDocumentFile').setInputFiles({name:'energieausweis.txt',mimeType:'text/plain',buffer:Buffer.from('Testdokument')});
   await page.locator('#objectDocumentList').getByRole('button',{name:/energieausweis.txt ·/}).waitFor();
@@ -121,47 +170,69 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
    window.NICSettings.published={settlementLetterDefault:'<div>Aktuelle Admin-Briefvorlage DEMOPRUEFUNG</div>'};
    window.NICSettings.current.access.settlement.download='all';
   });
-  const seedTenant=await page.evaluate(key=>JSON.parse(window.NICDemo.store().getItem(key))
-   .find(record=>record.year==='2025'&&record.leaseId==='demo-lease-a'),archiveKey);
-  assert(seedTenant?.pdfId,'Demo provides a tenant archive record');
+  const seedArchive=await page.evaluate(key=>JSON.parse(window.NICDemo.store().getItem(key)),archiveKey);
+  const marker='Aktuelle Admin-Briefvorlage DEMOPRUEFUNG';
   await page.locator('.tabs > [data-page="abrechnungen"]').click();
   const archiveYear=page.locator('#archiveFilterJahr');
   // At this desktop viewport the year filter is already visible. The filter toggle only exists visually on phones.
   await archiveYear.waitFor({state:'visible'});
-  await archiveYear.selectOption('2025');
-  const tenantArchive=page.locator('#settlementArchive .settlement-archive-row').filter({hasText:'Jona Beispielfeld'}).first();
-  await tenantArchive.getByRole('button',{name:'Vorschau öffnen'}).click();
-  const reportPreview=page.locator('#abrechnungen .settlement-archive').filter({has:page.getByRole('button',{name:'Schließen',exact:true})});
-  await reportPreview.getByRole('img',{name:/PDF-Seite 2 von/}).waitFor({timeout:30000});
-  await reportPreview.getByRole('button',{name:'Schließen',exact:true}).click();
-  const popupPromise=page.waitForEvent('popup');
-  await tenantArchive.getByRole('button',{name:'Abrechnung drucken'}).click();
-  const printed=await popupPromise;
-  try {
-   const native=printed.getByRole('link',{name:'PDF öffnen / drucken'});
-   await native.waitFor({timeout:30000});
-   const href=await native.getAttribute('href');
-   const text=await page.evaluate(async href=>{
-    const pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.mjs');
-    pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs';
-    const pdf=await pdfjs.getDocument({data:await (await fetch(href)).arrayBuffer(),isEvalSupported:false}).promise;
+  for(const year of ['2025','2024','2023']){
+   const records=seedArchive.filter(record=>record.year===year);
+   assert.deepEqual(records.filter(record=>record.leaseId).map(record=>record.tenantName).sort(),
+    ['Jona Beispielfeld','Mika Musterufer','Rika Beispielbach']);
+   assert.equal(records.filter(record=>!record.leaseId).length,2);
+   await archiveYear.selectOption(year);
+   const archiveRows=page.locator('#settlementArchive .settlement-archive-row');
+   assert.equal(await archiveRows.count(),records.length);
+   for(const record of records){
+    const label=[record.year,record.objectName,record.unit,record.tenantName].join(' · ');
+    assert.ok(record.pdfId,label+' must have a PDF');
+    const archiveRow=archiveRows.filter({hasText:label});
+    // Exercise every variant in the actual Prüfen + Senden PDF preview.
+    await archiveRow.getByRole('button',{name:'Vorschau öffnen'}).click();
+    const reportPreview=page.locator('#abrechnungen .settlement-archive').filter({has:page.getByRole('button',{name:'Schließen',exact:true})});
+    await reportPreview.getByRole('img',{name:/PDF-Seite 2 von/}).waitFor({timeout:30000});
+    await reportPreview.getByRole('button',{name:'Schließen',exact:true}).click();
+    const popupPromise=page.waitForEvent('popup');
+    await archiveRow.getByRole('button',{name:'Abrechnung drucken'}).click();
+    const printed=await popupPromise;
     try {
-     const strings=[];
-     for(let i=1;i<=pdf.numPages;i++){
-      const p=await pdf.getPage(i);
-      strings.push(...(await p.getTextContent()).items.map(item=>item.str));
+     const native=printed.getByRole('link',{name:'PDF öffnen / drucken'});
+     await native.waitFor({timeout:30000});
+     const href=await native.getAttribute('href');
+     const pages=await page.evaluate(async href=>{
+      const pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.mjs');
+      pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs';
+      const pdf=await pdfjs.getDocument({data:await (await fetch(href)).arrayBuffer(),isEvalSupported:false}).promise;
+      try {
+       const pages=[];
+       for(let i=1;i<=pdf.numPages;i++){
+        const p=await pdf.getPage(i);
+        pages.push((await p.getTextContent()).items.map(item=>item.str).join(' ').replace(/\s+/g,' ').trim());
+       }
+       return pages;
+      }finally{await pdf.destroy();}
+     },href);
+     const title='Betriebskostenabrechnung '+year;
+     const text=pages.join(' ');
+     if(record.leaseId){
+      assert.ok(pages[0].includes(marker),label+' must start with the Admin letter');
+      assert.ok(!pages[0].includes(title),label+' must have a separate letter page');
+      assert.ok(pages[1].includes(title),label+' report must follow the letter');
+      assert.ok(text.includes(record.tenantName),label+' tenant is missing');
+     }else{
+      // The internal Vermieter gesamt report is not a letter to a tenant.
+      assert.ok(!text.includes(marker),label+' must not contain a tenant letter');
+      assert.ok(pages[0].includes(title),label+' must start with the report');
      }
-     // PDF text items contain layout gaps as separate whitespace runs.
-     return strings.join(' ').replace(/\s+/g,' ').trim();
-    }finally{await pdf.destroy();}
-   },href);
-   assert.match(text,/Aktuelle Admin-Briefvorlage DEMOPRUEFUNG/);
-   assert.match(text,/Betriebskostenabrechnung 2025/);
-   assert.match(text,/Jona Beispielfeld/);
-   assert.match(text,/Ihre Gesamtkosten 2\.520,00 €/);
-   assert.match(text,/Ihre Vorauszahlung 2\.280,00 €/);
-   assert.match(text,/Ihre Nachzahlung 240,00 €/);
-  }finally{await printed.close();}
+     if(year==='2025'&&record.leaseId==='demo-lease-a'){
+      assert.match(text,/Ihre Gesamtkosten 2\.520,00 €/);
+      assert.match(text,/Ihre Vorauszahlung 2\.280,00 €/);
+      assert.match(text,/Ihre Nachzahlung 240,00 €/);
+     }
+    }finally{await printed.close();}
+   }
+  }
   assert.deepEqual(await readDraft(page),initial,'Viewing an archive does not overwrite the current demo draft');
   assert.deepEqual(privateCalls,[]);
   await page.evaluate(()=>window.NICSettings.current.access.settlement.download='hidden');
@@ -180,6 +251,7 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   assert.equal(await modal.getByRole('link').count(),0);
   const close=modal.getByRole('button',{name:'Schließen',exact:true});
   assert.equal(await close.locator('svg path').count(),1);
+  await assertStaticClose(close);
   await close.click();
   await page.setViewportSize({width:1440,height:950});
   await addContact('Browserdemo');
@@ -197,6 +269,7 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   await otherTab.locator('#contactOverview').waitFor({state:'attached'});
   await contactTab();
   await page.locator('#contactOverview').getByRole('button',{name:/Nia Browserdemo/}).click();
+  assert.equal(await page.locator('#contactDocumentList').locator('..').evaluate(el=>getComputedStyle(el).borderBottomWidth),'1px','Contact documents retain their usual separator');
   await page.locator('#contactDetailPanel .editor-delete').click();
   await page.locator('#contactOverview').getByRole('button',{name:/Nia Browserdemo/}).waitFor({state:'detached'});
   await otherTab.waitForFunction(({draftKey,id})=>window.NICDemo?.active&&
@@ -215,6 +288,7 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   await reset.waitFor({state:'visible'});
   assert.equal(await reset.getByText('Persönliche Daten bleiben unverändert.').count(),1);
   assert.equal(await reset.getByRole('button').count(),2);
+  await assertStaticClose(reset.getByRole('button',{name:'Schließen',exact:true}));
   await reset.getByRole('button',{name:'Schließen',exact:true}).click();
   assert.equal((await readDraft(page)).objects.length,0);
   await indicator.click();
@@ -256,6 +330,40 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   await page.reload();
   await indicator.waitFor();
   assert.deepEqual(Object.keys((await readDraft(page)).contacts),Object.keys(initial.contacts));
+  await page.evaluate(({draftKey,archiveKey})=>{
+   const store=window.NICDemo.store(),snapshot=JSON.parse(localStorage.getItem(store.key));
+   delete snapshot.seedAddressRevision;
+   const draft=JSON.parse(snapshot.values[draftKey]);
+   draft.objects[0].fields.propertyName='WEG Beispielhof Hamburg-Eimsbüttel';
+   draft.objects[0].fields.propertyCity='Hamburg-Eimsbüttel';
+   draft.objects[1].fields.propertyName='Mein geänderter Demo-Objektname';
+   draft.objects[1].fields.propertyCity='Hamburg-Schnelsen';
+   draft.contacts['demo-owner'].length=3;
+   draft.contacts['demo-manager'][5]='Eigene Demonstrationsanschrift 9';
+   snapshot.values[draftKey]=JSON.stringify(draft);
+   const archive=JSON.parse(snapshot.values[archiveKey]);
+   const old=archive.find(record=>record.objectId==='demo-object-0');
+   old.objectName='WEG Beispielhof Hamburg-Eimsbüttel';
+   old.editData.fields.objectName=old.objectName;
+   old.editData.fields.objectCity='Hamburg-Eimsbüttel';
+   const master=JSON.parse(old.editData.master);master[0].fields.propertyName=old.objectName;master[0].fields.propertyCity='Hamburg-Eimsbüttel';
+   old.editData.master=JSON.stringify(master);
+   snapshot.values[archiveKey]=JSON.stringify(archive);
+   localStorage.setItem(store.key,JSON.stringify(snapshot));
+  },{draftKey,archiveKey});
+  await page.reload();await ready();
+  const migrated=await readDraft(page);
+  assert.equal(migrated.objects[0].fields.propertyName,'WEG Beispielhof 1 Hamburg');
+  assert.equal(migrated.objects[0].fields.propertyCity,'Hamburg');
+  assert.equal(migrated.objects[1].fields.propertyName,'Mein geänderter Demo-Objektname');
+  assert.equal(migrated.objects[1].fields.propertyCity,'Hamburg');
+  assert.deepEqual(migrated.contacts['demo-owner'].slice(5,8),initial.contacts['demo-owner'].slice(5,8));
+  assert.equal(migrated.contacts['demo-manager'][5],'Eigene Demonstrationsanschrift 9');
+  const migratedArchive=await page.evaluate(key=>JSON.parse(window.NICDemo.store().getItem(key)),archiveKey);
+  const old=migratedArchive.find(record=>record.objectId==='demo-object-0');
+  assert.equal(old.objectName,'WEG Beispielhof 1 Hamburg');
+  assert.equal(old.editData.fields.objectCity,'Hamburg');
+  assert.equal(JSON.parse(old.editData.master)[0].fields.propertyCity,'Hamburg');
   await page.goto(url.replace('manuell','upload'));
   await ready();
   await page.locator('#wegUploadInput').setInputFiles('scripts/fixtures/demo-hausgeld-heizkosten.pdf');

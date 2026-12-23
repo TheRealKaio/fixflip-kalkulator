@@ -10,15 +10,82 @@
   const scopeKey = id => prefix + (id === guest ? guest : 'account:' + encodeURIComponent(id));
   const selected = id => id === guest || sessionStorage.getItem(selection) === id;
 
+  // Correct old untouched seed addresses without resetting local demo edits or files.
+  function refreshSeedAddresses(values, defaults) {
+    const draftKey='nic-settlement-draft-v1',archiveKey='nic-settlement-archive-v1';
+    const fresh=JSON.parse(defaults[draftKey]);
+    const oldCities=['Hamburg-Eimsbüttel','Hamburg-Schnelsen','Norderstedt'];
+    let changed=false;
+    const syncFields=(fields, objectId, cityKey, nameKey)=>{
+      if(!fields)return;
+      const i=fresh.objects.findIndex(object=>object.id===objectId);
+      if(i<0)return;
+      const next=fresh.objects[i].fields,old=oldCities[i];
+      if(i<2&&fields[nameKey]==='WEG Beispielhof '+old){fields[nameKey]=next.propertyName;changed=true;}
+      if(i<2&&fields[cityKey]===old){fields[cityKey]=next.propertyCity;changed=true;}
+    };
+    const syncContacts=contacts=>{
+      for(const id of ['demo-owner','demo-manager']){
+        const contact=contacts?.[id],next=fresh.contacts[id];
+        if(Array.isArray(contact)&&contact.slice(0,3).every((v,i)=>v===next[i])&&
+           [5,6,7].every(i=>!String(contact[i]||'').trim())){
+          for(const i of [5,6,7])contact[i]=next[i];
+          changed=true;
+        }
+      }
+    };
+    const syncObject=object=>syncFields(object?.fields,object?.id,'propertyCity','propertyName');
+    const syncDraftFields=(fields,objects)=>{
+      if(!fields)return;
+      const legacyIndex=oldCities.findIndex(city=>fields.objectName==='WEG Beispielhof '+city);
+      const object=objects?.find(item=>item.id==='demo-object-'+legacyIndex);
+      if(object)syncFields(fields,object.id,'objectCity','objectName');
+    };
+    const draft=values[draftKey]&&JSON.parse(values[draftKey]);
+    if(draft){
+      for(const object of draft.objects||[])syncObject(object);
+      syncDraftFields(draft.fields,draft.objects);
+      syncContacts(draft.contacts);
+      if(changed)values[draftKey]=JSON.stringify(draft);
+    }
+    const beforeArchive=changed;
+    changed=false;
+    const records=values[archiveKey]&&JSON.parse(values[archiveKey]);
+    if(Array.isArray(records)){
+      for(const record of records){
+        if(!/^demo-archive-[02]-20(?:23|24|25)(?:-|$)/.test(record.id||''))continue;
+        syncFields(record,record.objectId,'objectCity','objectName');
+        const edit=record.editData;
+        if(!edit)continue;
+        syncFields(edit.fields,record.objectId,'objectCity','objectName');
+        syncContacts(edit.demoContacts);
+        const master=typeof edit.master==='string'&&JSON.parse(edit.master);
+        if(Array.isArray(master)){
+          const before=JSON.stringify(master);
+          syncObject(master[0]);
+          if(JSON.stringify(master)!==before)edit.master=JSON.stringify(master);
+        }
+      }
+      if(changed)values[archiveKey]=JSON.stringify(records);
+    }
+    return beforeArchive||changed;
+  }
+
   function openStore(id, seed, storage = localStorage) {
     const key = scopeKey(id);
-    const fresh = () => JSON.stringify({generation: crypto.randomUUID(), values: seed()});
+    const fresh = () => JSON.stringify({generation: crypto.randomUUID(), seedAddressRevision:1, values: seed()});
     let snapshot = storage.getItem(key);
     if (snapshot === null) {
       snapshot = fresh();
       storage.setItem(key, snapshot);
     }
     let data = JSON.parse(snapshot);
+    if(data.seedAddressRevision!==1){
+      refreshSeedAddresses(data.values,seed());
+      data.seedAddressRevision=1;
+      snapshot=JSON.stringify(data);
+      storage.setItem(key,snapshot);
+    }
     function assertCurrent() {
       if (storage.getItem(key) !== snapshot) throw Error('Die Demo-Daten wurden in einem anderen Tab geändert. Bitte neu laden.');
     }
@@ -41,13 +108,13 @@
   function seed() {
     const year = 2025;
     const examples = [
-      ['Hamburg-Eimsbüttel', '20255', '78', '3', 28500000, 850, 21000000],
-      ['Hamburg-Schnelsen', '22457', '62', '2', 19500000, 670, 0],
+      ['Hamburg', '20255', '78', '3', 28500000, 850, 21000000],
+      ['Hamburg', '22457', '62', '2', 19500000, 670, 0],
       ['Norderstedt', '22846', '105', '4', 34500000, 950, 25500000]
     ];
     const contacts = {
-      'demo-owner':['Vermieter/in','Elin','Beispiel'],
-      'demo-manager':['Verwalter/in','Taro','Muster'],
+      'demo-owner':['Vermieter/in','Elin','Beispiel','','','Fiktiver Vermieterweg 12','20095','Hamburg'],
+      'demo-manager':['Verwalter/in','Taro','Muster','','','Fiktive Verwaltungsgasse 8','20095','Hamburg'],
       'demo-a':['Mieter/in','Jona','Beispielfeld'],
       'demo-b':['Mieter/in','Kira','Musterhain'],
       'demo-c':['Mieter/in','Rika','Beispielbach'],
@@ -68,7 +135,7 @@
       id:'demo-object-' + i, wg:i === 2, meters:meters('O'+i,245),
       heatingMaster:{supply:i===1?'floor':'central',energy:i===2?'heat-district':'heat-gas',
         water:i===1?'water-gas':'water-heating',technology:'',note:''},
-      fields:{propertyName:'WEG Beispielhof ' + place, propertyPostal:postal, propertyCity:place,
+      fields:{propertyName:'WEG Beispielhof ' + (i<2?(i + 1) + ' ':'') + place, propertyPostal:postal, propertyCity:place,
         propertyStreet:'Demo-Hof ' + (i + 1), propertyArea:String(Number(area) * 5), propertyUnits:'5',
         propertyOwnershipShare:'1000', objectLandlord:'demo-owner', objectManager:'demo-manager', propertyBuildYear:String(1989 + i * 7)},
       financingProfile:{status:principalCents?'financed':'unfinanced',startYear:principalCents?2022:null,
@@ -284,15 +351,38 @@
       if (!selected(owner)) return;
       const button = makeButton('Demo-Modus',openDialog,'nic-demo-indicator');
       const home = assetBase.pathname;
+      // Match the settlement workspace's phone-only navigation decision. Tablets,
+      // including a narrow portrait tablet, retain the in-card arrangement.
+      const phone = /iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent) || navigator.userAgentData?.mobile === true;
       const syncIndicator = () => {
         const path = location.pathname;
-        const visible = path === home || path === home+'index.html' ||
-          /\/nebenkostenabrechnung(?:\/index\.html|\/)?$/.test(path);
-        button.hidden = !visible;
+        const onHome = path === home || path === home+'index.html';
+        const onSettlement = /\/nebenkostenabrechnung(?:\/index\.html|\/)?$/.test(path);
+        let parent=document.body, slot='';
+        if(!phone && onSettlement){
+          const card=document.getElementById('nicContentView');
+          const workspace=card?.querySelector('[data-settlement]:not([hidden])');
+          if(workspace?.shadowRoot?.querySelector('slot[name="nic-demo-indicator"]')){
+            parent=workspace;slot='nic-demo-indicator';
+          }else if(card&&!card.hidden)parent=card;
+        }
+        const visible=onHome||onSettlement;
+        const inline=visible&&!phone&&parent!==document.body;
+        if(button.hidden===visible)button.hidden=!visible;
+        button.classList.toggle('nic-demo-inline',inline);
+        if(button.parentElement!==parent)button.parentElement?.removeAttribute('data-nic-demo-inline');
+        if(slot)parent.setAttribute('data-nic-demo-inline','');
+        if(button.slot!==slot)button.slot=slot;
         document.documentElement.classList.toggle('nic-demo-active',visible);
+        document.documentElement.classList.toggle('nic-demo-fixed',visible&&!inline);
+        const destination=parent||document.body;
+        if(button.parentElement!==destination || (inline&&destination.lastElementChild!==button))destination.append(button);
       };
       syncIndicator();
-      document.body.append(button);
+      // The route renderer can replace the landing card or asynchronously mount
+      // the shadow workspace. Rehome the same button without duplicating it.
+      const observer=new MutationObserver(syncIndicator);
+      observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
       window.addEventListener('nic-route-changed',syncIndicator);
       window.addEventListener('popstate',syncIndicator);
       window.addEventListener('storage',event=>{

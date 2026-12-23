@@ -932,16 +932,18 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 ## Demo-Modus der Nebenkostenabrechnung
 
-- Auf der Startseite und in allen Bereichen der Nebenkostenabrechnung
-  bleibt der zentrierte, gelb unterstrichene Hinweis „Demo-Modus“ am
-  unteren Bildschirmrand. Auf Smartphones positioniert sich die vorhandene
-  Fußnavigation unmittelbar darüber. Die untere Safe Area gehört zum
-  Hinweisbereich. Der Seiteninhalt erhält den entsprechenden Freiraum.
+- In der Nebenkostenabrechnung auf Desktop und Tablet (Hoch- und Querformat) steht „Demo-Modus“ mittig
+  am unteren Ende der weißen Inhaltskarte. Eine dünne gelbe Linie darunter
+  entspricht exakt der inneren Inhalts-/Aktionsbuttonbreite; kein Balken über
+  die Bildschirmbreite und kein Rand an der Außenkante. Auf der Startseite und auf Smartphones bleibt
+  der bisherige gelb unterstrichene Hinweis am unteren Bildschirmrand; die
+  Fußnavigation auf Smartphones positioniert sich unmittelbar darüber. Die untere Safe Area
+  gehört zum Hinweisbereich und der Inhalt erhält den entsprechenden Freiraum.
 - Gäste beginnen mit Beispieldaten. Der Hinweis öffnet Wiederherstellung und
   Registrierung. Angemeldete Nutzer wechseln über das Kundenmenü oder den
   Demo-Hinweis zurück zu ihren persönlichen Daten.
 - Das Demo-Menü enthält keine separate Beispieldateiliste. Es verwendet
-  rechts oben das rahmenlose Standard-Schließkreuz ohne Hover-Hervorhebung.
+  rechts oben das schwarze rahmenlose Standard-Schließkreuz ohne Hintergrund, Animation oder Hover-Hervorhebung.
   Die Rücksetzabfrage enthält ausschließlich den kurzen Hinweis
   „Demo-Daten zurücksetzen? Persönliche Daten bleiben unverändert.“ und
   mittig „Wiederherstellen“; das Schließkreuz bricht die Abfrage ab.
@@ -952,6 +954,8 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
   deaktiviert. Die Demo führt lokale Arbeitsschritte aus und unterbindet echte
   Versandaktionen und Änderungen an globalen Einstellungen.
 
-- Objektbearbeitung: Dokumente als letzter aufklappbarer Abschnitt in voller Breite unter Vermieter/in und Hausverwaltung. Gemeinsamer Dokumenteneditor für Kontakte und Objekte mit gleicher Gestaltung und Upload-Aktion. Objektdokumente nutzen den persönlichen Dokumentenspeicher mit objektbezogener Kennung; im Demo-Modus ausschließlich den lokalen Demo-Speicher.
+- Objektbearbeitung: Dokumente als letzter aufklappbarer Abschnitt in voller Breite unter Vermieter/in und Hausverwaltung. Gemeinsamer Dokumenteneditor für Kontakte und Objekte mit gleicher Gestaltung und Upload-Aktion. Objektdokumente nutzen den persönlichen Dokumentenspeicher mit objektbezogener Kennung; im Demo-Modus ausschließlich den lokalen Demo-Speicher. Unter dem letzten Dokumentenabschnitt im Objekt keine zusätzliche Trennlinie; die Trennlinie vor den Editor-Aktionen bleibt erhalten.
 
 - Belegimport: HEIC/HEIF-Dateien mit oder ohne MIME-Typ sind in Direktauswahl und Arbeitsmaske zulässig. Die Bilddekodierung nutzt zuerst die Browserfunktion, andernfalls einen lokalen, befristeten libheif-Worker. Das Bild geht wie andere Fotoformate in die vorhandene OCR-Verarbeitung ein; kein externer Konvertierungsdienst. Die bisherige Begrenzung auf 3200 px bzw. 6 Mio. Pixel bleibt erhalten.
+
+- Belegimport: Der blaue Status enthält höchstens zwei Textzeilen ohne Scrollbalken. Dateiname und kompakter Fortschritt beziehungsweise Ergebnis bleiben sichtbar; detaillierte Zähler, Zuordnungswarnungen und Belegabgleich stehen im Importprotokoll. Nur während des Einlesens erscheint auf größeren Ansichten das grüne Haussymbol mit gelber Welle links; bei reduzierter Bewegung steht das Symbol still.

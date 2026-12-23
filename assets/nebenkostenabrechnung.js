@@ -3756,7 +3756,7 @@ Mit freundlichen Grüßen
      if(audit.economicPlans?.length)appendEconomicPlanPreview(detail,audit.economicPlans);
      else appendActualCostOverview(detail,audit);
      const phase=audit.phase||'abgeschlossen';
-     const lines=[audit.fileInfo||'',phase,audit.error||'',...(audit.recognitionLog||[]).map((e,i)=>'Bild '+(i+1)+': PaddleOCR – '+e.paddle+'; Gerät: '+(e.device||'unbekannt')+'; Reihenfolge: '+(e.order||[]).join(' → ')+'; Modelle: '+JSON.stringify(e.variants||{})+'; Tesseract – '+e.tesseract+'; übernommen: '+e.selected), audit.economicPlans?.length?'Planwerte zur Vorschau · keine Übernahme als Ist-Kosten':(audit.imported||0)+' Positionen übernommen', (audit.rejected||[]).length+' nicht zugeordnete Text-/Betragsfragmente (keine Anzahl fehlender Positionen)', (audit.conflicts||0)+' Schlüsselkonflikte',audit.economicPlans?.length?'':'Erkannte Gesamtbeträge: '+germanMoney(audit.total||0)+' · Summe bekannter Wohnungsbeträge: '+germanMoney(audit.share||0)].filter(Boolean);
+     const lines=[audit.fileInfo||'',phase,audit.error||'',audit.statusDetail||'',...(audit.recognitionLog||[]).map((e,i)=>'Bild '+(i+1)+': PaddleOCR – '+e.paddle+'; Gerät: '+(e.device||'unbekannt')+'; Reihenfolge: '+(e.order||[]).join(' → ')+'; Modelle: '+JSON.stringify(e.variants||{})+'; Tesseract – '+e.tesseract+'; übernommen: '+e.selected), audit.economicPlans?.length?'Planwerte zur Vorschau · keine Übernahme als Ist-Kosten':(audit.imported||0)+' Positionen übernommen', (audit.rejected||[]).length+' nicht zugeordnete Text-/Betragsfragmente (keine Anzahl fehlender Positionen)', (audit.conflicts||0)+' Schlüsselkonflikte',audit.economicPlans?.length?'':'Erkannte Gesamtbeträge: '+germanMoney(audit.total||0)+' · Summe bekannter Wohnungsbeträge: '+germanMoney(audit.share||0)].filter(Boolean);
      if(Number.isFinite(audit.durationMs))lines.push('Einlesedauer: '+(audit.durationMs/1000).toLocaleString('de-DE',{maximumFractionDigits:1})+' s');
      for(const e of audit.recognitionLog||[])for(const [m,q] of Object.entries(e.quality||{}))lines.push(m+': '+q.rows+' Positionen, '+q.checked+' Summen geprüft, '+(q.issues.join('; ')||'keine Auffälligkeiten'));
      for(const e of audit.recognitionLog||[])if(e.tableEvidence)lines.push('Tabellenidentifikation: '+e.tableEvidence.score+'/100 · '+e.tableEvidence.columns.join(', '));
@@ -3780,7 +3780,7 @@ Mit freundlichen Grüßen
     function clearImportTransient(){
      ++tableImportGeneration;importState=null;importPanel.replaceChildren();importPanel.hidden=true;importFile.value='';
      showActualCostOverview(null);
-     importStatus.textContent='';delete importStatus.dataset.file;delete importStatus.dataset.tone;root.querySelector('[data-import-rejected]')?.remove();
+     importStatus.textContent='';delete importStatus.dataset.file;delete importStatus.dataset.tone;delete importStatus.dataset.processing;importStatus.removeAttribute('title');root.querySelector('[data-import-rejected]')?.remove();
     }
     function clearBillingImportDraft(){
      clearArchiveReviews();
@@ -4560,6 +4560,7 @@ Mit freundlichen Grüßen
      clearImportTransient();
      importStatus.dataset.file=files.length===1?files[0].name:files.length+' ausgewählte Dateien';
      ocrRunning = true;
+     importStatus.dataset.processing='true';
      byId('wegUploadButton').disabled = true;
      importStatus.hidden=false;
      importStatus.setAttribute('role','status');
@@ -4756,7 +4757,7 @@ Mit freundlichen Grüßen
         pages.push(await recognize(file,files.length===1));
        }
       }
-      importStatus.textContent='Relevante Abrechnungsseiten werden ausgewählt …';
+      importStatus.textContent='Abrechnungsseiten werden ausgewählt …';
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       const selectedPages=selectWegPages(pages,pageStarts);
       const rawText=pages.join('\n\n').slice(0,200000);
@@ -4774,15 +4775,15 @@ Mit freundlichen Grüßen
        const recognized=economicPlans.reduce((count,plan)=>count+plan.rows.length,0);
        importPanel.hidden=false;
        appendEconomicPlanPreview(importPanel,economicPlans,()=>{renderOcrImportAudit();saveDraft(notes,'');});
-       importStatus.textContent='Einzelwirtschaftsplan erkannt. '+recognized+' Planpositionen in der Vorschau.';
-       if(planDocuments.length!==sourceDocuments.length)importStatus.textContent+=' Bitte lade die übrigen Abrechnungsdateien einzeln hoch.';
+       importStatus.textContent=recognized+' Planpositionen · Vorschau';
+       if(planDocuments.length!==sourceDocuments.length){importStatus.title='Übrige Abrechnungsdateien einzeln hochladen.';settlementNotice(importStatus.title,{title:'Hinweis zum Belegimport'});}
        ocrImportAudit={phase:'Einzelwirtschaftsplan – Planwerte',fileInfo,rawText,recognitionLog,economicPlans,recognized,imported:0,rejected,durationMs:Math.round(performance.now()-startedAt)};
        renderOcrImportAudit();saveDraft(notes,'');
        return;
       }
       const recognized=selectedPages.map((p,i)=>(i&& (p.index!==selectedPages[i-1].index+1||pageStarts.includes(p.index))?'\nNIC_DOCUMENT_BOUNDARY\n':'')+p.text).join('\n\n');
-      if(!selectedPages.length){ocrImportAudit={phase:'Keine Einzelabrechnung erkannt',fileInfo,rawText,recognitionLog,imported:0,rejected:pages.flatMap(page=>page.split(/\r?\n/).filter(line=>/\d,\d{2}/.test(line))),conflicts:0,total:0,share:0};renderOcrImportAudit();if(!saveDraft(notes,'')){importStatus.textContent=notes.textContent;return;}importStatus.textContent='Keine eindeutig erkennbare Einzelabrechnung gefunden. Bitte die relevanten Seiten mit Überschrift hochladen.';return;}
-      importStatus.textContent='Kostenpositionen und Verteilerschlüssel werden zugeordnet …';
+      if(!selectedPages.length){ocrImportAudit={phase:'Keine Einzelabrechnung erkannt',fileInfo,rawText,recognitionLog,imported:0,rejected:pages.flatMap(page=>page.split(/\r?\n/).filter(line=>/\d,\d{2}/.test(line))),conflicts:0,total:0,share:0};renderOcrImportAudit();if(!saveDraft(notes,'')){importStatus.textContent=notes.textContent;return;}importStatus.title='Bitte die relevanten Seiten mit Überschrift hochladen.';importStatus.textContent='Keine Einzelabrechnung erkannt.';return;}
+      importStatus.textContent='Kosten werden zugeordnet …';
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       const rejectedNames=[],extracted=[],corrections=[],documentVerifications=[];
       let documentPages=[];
@@ -4857,13 +4858,13 @@ Mit freundlichen Grüßen
       flushDocument();
       const units = Array.from(new Set([...recognized.matchAll(/(?:Wohnungsnummer|Einheit)\s*:\s*([^\n]+)/gi)].map(match => match[1].trim())));
       if (units.length > 1) {
-       importStatus.textContent = 'Mehrere unterschiedliche Wohnungsangaben erkannt. Bitte nur die Seiten einer Wohnung gemeinsam einlesen.';
-       ocrImportAudit={phase:'Prüfung erforderlich',fileInfo,rawText,error:importStatus.textContent,recognitionLog,imported:0,rejected:rejectedNames,conflicts:0,proposals,total:0,share:0};renderOcrImportAudit();saveDraft(notes,'');return;
+       importStatus.title='Mehrere Wohnungsangaben erkannt. Bitte nur die Seiten einer Wohnung gemeinsam einlesen.';importStatus.textContent='Bitte nur eine Wohnung einlesen.';
+       ocrImportAudit={phase:'Prüfung erforderlich',fileInfo,rawText,error:importStatus.title,recognitionLog,imported:0,rejected:rejectedNames,conflicts:0,proposals,total:0,share:0};renderOcrImportAudit();saveDraft(notes,'');return;
       }
       if (!extracted.length) {
        ocrImportAudit={phase:'Keine Kostenpositionen erkannt',fileInfo,rawText,recognitionLog,imported:0,rejected:rejectedNames,conflicts:0,proposals,total:0,share:0};renderOcrImportAudit();
        if(!saveDraft(notes,'')){importStatus.textContent=notes.textContent;return;}
-       importStatus.textContent = 'Keine eindeutigen Kostenpositionen erkannt. Bitte prüfe den erkannten Belegtext.';
+       importStatus.title='Bitte prüfe den erkannten Belegtext im Importprotokoll.';importStatus.textContent='Keine eindeutigen Kosten erkannt.';
        return;
       }
       if (units.length === 1 && !byId('reviewUnit').value) byId('reviewUnit').value = units[0];
@@ -4920,20 +4921,29 @@ Mit freundlichen Grüßen
       const requiresReview=sumsUnconfirmed||conflicts>0||masterContext.issues.length>0||extracted.some(item=>!item.key||!item.total||!item.share||item.uncertainTotal||item.uncertainShare||item.uncertainBase||item.unresolved||item.scoped||[item.total,item.share].some(v=>validReviewNumber(v)&&parseGermanNumber(v)<=0))||rejectedNames.length>0;
       const phase=sumsUnconfirmed?'Prüfung erforderlich – Belegsummen nicht bestätigt':requiresReview?'Prüfung erforderlich':'abgeschlossen';
       ocrImportAudit={phase,periodFrom:byId('wizardFrom').value,periodTo:byId('wizardTo').value,costRows:extracted.filter(item=>!item.auditOnly).map(item=>({name:item.name,block:item.block||'',share:item.share,allocationStatus:item.allocationStatus,review:[item.allocationReview||'',item.unresolved?'Einzelwerte prüfen':'',item.uncertainShare?'Wohnungsbetrag unsicher':'',!item.key&&!item.external?'Verteilerschlüssel offen':'',(!item.allocationStatus?planCostSuggestion(item.name,item.block).review:'')||''].filter(Boolean).join(' · ')})),durationMs:Math.round(performance.now()-startedAt),reviewRequired:requiresReview,verification,masterContext,fileInfo,rawText,recognitionLog,recognized:extracted.length,corrections,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();showActualCostOverview(ocrImportAudit);
-      importStatus.textContent = selectedPages.length+' von '+pages.length+' Seiten ausgewertet. '+imported + ' Positionen übernommen. Vergleiche Beträge und Zuordnung mit dem Beleg. ' +
-       (extracted.length - imported ? (extracted.length - imported) + ' Zeilen ohne eindeutigen Kostenblock stehen im erkannten Belegtext.' : '');
-      if(rejectedNames.length)importStatus.textContent+=' '+rejectedNames.length+' nicht zugeordnete Text-/Betragsfragmente. Dies ist nicht die Anzahl fehlender Kostenpositionen. Bitte im erkannten Belegtext prüfen.';
-      if(conflicts)importStatus.textContent+=' '+conflicts+' abweichende oder mehrdeutige Verteilerschlüssel bitte prüfen; manuelle Vorgaben bleiben erhalten.';
+      const statusDetails=[
+       selectedPages.length+' von '+pages.length+' Seiten ausgewertet.',
+       imported+' Positionen übernommen. Vergleiche Beträge und Zuordnung mit dem Beleg.',
+       ...(extracted.length>imported?[extracted.length-imported+' Zeilen ohne eindeutigen Kostenblock stehen im erkannten Belegtext.']:[]),
+       ...(rejectedNames.length?[rejectedNames.length+' nicht zugeordnete Text-/Betragsfragmente (keine fehlenden Kostenpositionen). Bitte im erkannten Belegtext prüfen.']:[]),
+       ...(conflicts?[conflicts+' abweichende oder mehrdeutige Verteilerschlüssel bitte prüfen; manuelle Vorgaben bleiben erhalten.']:[]),
+       ...(sumsUnconfirmed?['Belegsummen nicht bestätigt. Bitte Beträge unter Nebenkosten prüfen.']:[]),
+       ...(imported?['Erkannte Schlüssel gelten zunächst nur für diese Abrechnung, solange kein Objekt zugeordnet ist.']:[])
+      ];
+      ocrImportAudit.pagesRead=selectedPages.length;ocrImportAudit.pagesTotal=pages.length;
+      ocrImportAudit.statusDetail=statusDetails.join(' ');
+      renderOcrImportAudit();
+      importStatus.title=ocrImportAudit.statusDetail;
+      importStatus.textContent=imported+' Positionen'+(sumsUnconfirmed?' · Summen offen':requiresReview?' · bitte prüfen':' übernommen')+
+       (!sumsUnconfirmed&&rejectedNames.length?' · '+rejectedNames.length+' Fragmente':'');
       if(imported){for(const [block,values] of Object.entries(verification.references)){if(balanceFields[block]&&!verification.issues.some(issue=>issue.includes(block+' mehrdeutig')))balanceFields[block].forEach(({input},i)=>{input.value=values[i];});}updateBalance();}
-      if(sumsUnconfirmed){importStatus.textContent+=' ACHTUNG: Belegsummen nicht bestätigt. Bitte Beträge unter Nebenkosten prüfen.';byId('positionReviewStatus').textContent='Belegsummen nicht bestätigt. Bitte mit dem Original abgleichen.';}
-      if(imported)importStatus.textContent+=' Kein gespeichertes Objekt ausgewählt: erkannte Schlüssel gelten zunächst nur für diese Abrechnung.';
+      if(sumsUnconfirmed){byId('positionReviewStatus').textContent='Belegsummen nicht bestätigt. Bitte mit dem Original abgleichen.';}
       if (imported) {
        const saved = saveDraft(notes, '');
-       if (!saved) importStatus.textContent += ' ' + notes.textContent;
+       if (!saved){importStatus.title=notes.textContent;importStatus.textContent='Speicherung fehlgeschlagen. Bitte prüfen.';}
        if (saved) {
         const persisted=JSON.parse(settlementStorage.getItem(storageKey)||'{}');
-        if(JSON.stringify(persisted.rows?.map(r=>[r[0],r[1],r[3]?.ocrValues]))!==JSON.stringify(reviewRows().map(row=>[row.dataset.category,valuesOf(row),JSON.parse(row.dataset.ocrValues||'null')]))||persisted.ocrImportAudit?.imported!==imported){importStatus.textContent+=' Speicherkontrolle fehlgeschlagen. Bitte nicht fortfahren.';return;}
-        importStatus.textContent+=' Speicherkontrolle erfolgreich.';
+        if(JSON.stringify(persisted.rows?.map(r=>[r[0],r[1],r[3]?.ocrValues]))!==JSON.stringify(reviewRows().map(row=>[row.dataset.category,valuesOf(row),JSON.parse(row.dataset.ocrValues||'null')]))||persisted.ocrImportAudit?.imported!==imported){importStatus.textContent='Speicherkontrolle fehlgeschlagen.';importStatus.title='Speicherkontrolle fehlgeschlagen. Bitte nicht fortfahren.';return;}
 
         completeWizardStep(0);
         setWizardStep(1,true);
@@ -4943,12 +4953,13 @@ Mit freundlichen Grüßen
        }
       }
      } catch (error) {
-      importStatus.textContent = error?.ocrTimeout?'Die Verarbeitung wurde wegen einer Zeitüberschreitung beendet. Bitte versuche es mit einzelnen PDF-Seiten.':'Der Beleg konnte nicht vollständig eingelesen werden. Bitte prüfe die Datei und versuche es erneut oder erfasse die Angaben manuell.';
-      if(typeof window.NICNotice==='function')settlementNotice(importStatus.textContent,{title:'Belegimport nicht abgeschlossen'});
+      const errorDetail = error?.ocrTimeout?'Die Verarbeitung wurde wegen einer Zeitüberschreitung beendet. Bitte versuche es mit einzelnen PDF-Seiten.':'Der Beleg konnte nicht vollständig eingelesen werden. Bitte prüfe die Datei und versuche es erneut oder erfasse die Angaben manuell.';
+      importStatus.title=errorDetail;importStatus.textContent=error?.ocrTimeout?'Zeitlimit erreicht. Bitte erneut versuchen.':'Beleg nicht eingelesen. Bitte erneut versuchen.';
+      if(typeof window.NICNotice==='function')settlementNotice(errorDetail,{title:'Belegimport nicht abgeschlossen'});
       ocrImportAudit={...(ocrImportAudit||{imported:0,rejected:[],conflicts:0,total:0,share:0}),phase:'Fehlgeschlagen',error:String(error?.message||error?.name||error),recognitionLog};renderOcrImportAudit();saveDraft(notes,'');
      } finally {
       try { if(worker)await ocrDeadline(worker.terminate(),5000,'OCR Beenden').catch(()=>{});for(const variant of [...paddleEnginePromises.keys()])await releasePaddleEngine(variant).catch(()=>{}); }
-      finally { ocrRunning = false; byId('wegUploadButton').disabled = false; }
+      finally { ocrRunning = false; delete importStatus.dataset.processing; byId('wegUploadButton').disabled = false; }
      }
     }
     function dispatchBillingFiles(files){
@@ -10234,7 +10245,10 @@ ${form.elements.fromName.value}`;
     const idleStatus=makeImportEl('div',undefined,'billing-status-idle');
     idleStatus.append(makeImportEl('strong','Bereit zum Import'),makeImportEl('span','Noch keine Datei gewählt.'));
     const uploadActions=intakePanel.querySelector('.actions');
-    statusBox.append(importStatus,idleStatus);
+    const importIndicator=makeImportEl('span',undefined,'billing-import-indicator');
+    importIndicator.setAttribute('aria-hidden','true');
+    importIndicator.innerHTML='<svg viewBox="0 0 42 42" focusable="false"><path class="billing-import-wave" d="M7 25 Q14 16 21 25 T35 25 V35 H7Z"/><path class="billing-import-house" d="M3 19 21 4 39 19 M8 16v22h26V16 M18 38V28h6v10"/></svg>';
+    statusBox.append(importStatus,idleStatus,importIndicator);
     intakeControls.append(uploadActions);
     intakeLayout.append(statusBox,intakeControls);
     intakePanel.querySelector('.wizard-intro').after(intakeLayout);
@@ -11077,6 +11091,7 @@ ${form.elements.fromName.value}`;
     function reportBillingExcelStatus(title,detail,tone='ready'){
      importStatus.hidden=false;
      importStatus.dataset.tone=tone;
+     importStatus.title=title+' — '+detail;
      importStatus.replaceChildren(makeImportEl('strong',title),makeImportEl('div',detail));
     }
     function billingExcelFailure(errors){
@@ -11966,7 +11981,8 @@ ${form.elements.fromName.value}`;
      if(!file||ocrRunning||!permitSettlement('import'))return;
      clearImportTransient();importStatus.dataset.file=file.name;const generation=tableImportGeneration;
      setEntryMode('upload');importPanel.hidden=false;importPanel.textContent='Datei wird eingelesen …';
-     reportBillingExcelStatus(file.name+' wird eingelesen …','Dateiinhalt und Zuordnung werden geprüft.','pending');
+     reportBillingExcelStatus(file.name,'Datei wird eingelesen …','pending');
+     importStatus.dataset.processing='true';
      try{
       const isZip=/\.zip$/i.test(file.name);
       if(file.size>(isZip?pdfExportLimit:excelImportLimit))throw Error(isZip?'ZIP-Datei ist größer als 75 MB.':'Datei ist größer als 10 MB.');
@@ -12025,7 +12041,8 @@ ${form.elements.fromName.value}`;
       reportBillingExcelStatus('Import nicht möglich. Es wurde nichts übernommen.',error.message||'Datei konnte nicht eingelesen werden.','error');
       const header=makeImportEl('div',undefined,'import-review-heading');
       header.append(makeImportEl('h3','Datei prüfen'),settlementCloseButton(clearImportTransient));
-      importPanel.replaceChildren(header);}
+      importPanel.replaceChildren(header,makeImportEl('p',error.message||'Datei konnte nicht eingelesen werden.'));}
+     finally{if(generation===tableImportGeneration)delete importStatus.dataset.processing;}
     }
     notes.className = 'settlement-draft-status';
     root.querySelector('#abrechnung > .page-head').after(notes);
@@ -13551,6 +13568,9 @@ ${form.elements.fromName.value}`;
       @media(prefers-reduced-motion:reduce){button{transition:none}button:not(:is(.economic-plan-pending,.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)):enabled:active{transform:none}}
     `;
     root.innerHTML = markup;
+    const demoIndicatorSlot=document.createElement('slot');
+    demoIndicatorSlot.name='nic-demo-indicator';
+    root.querySelector('.shell').append(demoIndicatorSlot);
     root.prepend(style);
     const checkboxStyles = document.querySelector('link[data-nic-checkboxes]');
     if (checkboxStyles) root.append(checkboxStyles.cloneNode());
@@ -14891,6 +14911,9 @@ ${form.elements.fromName.value}`;
       .settlement-attachment-note:not(:empty){box-sizing:border-box;width:min(100%,210mm);margin:16px auto 0;padding-inline:min(calc(100% / 21),10mm);text-align:left}
       @media screen and (max-width:850px){.preview-overlay > .settlement-attachment-note:not(:empty){padding-inline:18px}}
       .archive-block{white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0}
+      :host([data-nic-demo-inline]) .shell{display:flex;flex-direction:column}
+      slot[name="nic-demo-indicator"]{display:block;margin-top:auto;line-height:0}
+      @media print{slot[name="nic-demo-indicator"]{display:none!important}}
       .shell > .page{padding-inline:0;width:100%;max-width:none;box-sizing:border-box}
       .settlement-archive{margin-top:16px;width:100%;max-width:none;box-sizing:border-box}
       .shell > .page > .wizard-panel,.shell > .page > .grid,.shell > .page > .summary{width:100%;max-width:none;box-sizing:border-box}
@@ -15763,12 +15786,18 @@ ${form.elements.fromName.value}`;
       .nic-example-switch button[aria-pressed="true"]{background:var(--nic-settlement-surface)}
       .billing-intake-layout{display:grid;gap:12px;padding-block-end:calc(29px + 1.4em)}
       .billing-intake-layout > *{min-width:0}
-      .billing-intake-status{grid-column:1/-1;margin:0;padding:10px 12px;border:1px solid var(--nic-border);border-radius:10px;background:var(--nic-settlement-surface);color:var(--nic-ink);line-height:1.4;overflow-wrap:anywhere}
-      .billing-intake-status #uploadSelection{margin:0;height:2.8em;box-sizing:content-box;overflow:auto;line-height:1.4;scrollbar-width:thin}
+      .billing-intake-status{position:relative;grid-column:1/-1;margin:0;padding:10px 12px;border:1px solid var(--nic-border);border-radius:10px;background:var(--nic-settlement-surface);color:var(--nic-ink);line-height:1.4;overflow-wrap:anywhere}
+      .billing-intake-status #uploadSelection{margin:0;height:2.8em;box-sizing:content-box;overflow:hidden;line-height:1.4;white-space:nowrap;hyphens:none;text-overflow:ellipsis}
       .billing-intake-status #uploadSelection:empty{display:none}
       .billing-intake-status #uploadSelection:not(:empty):not([hidden]) + .billing-status-idle{display:none}
-      .billing-status-idle > *,#uploadSelection > strong{display:block}
-      .billing-intake-status #uploadSelection[data-file]:not(:empty):not(:has(> strong))::before{content:attr(data-file);display:block;font-weight:700;hyphens:none}
+      .billing-status-idle > *,#uploadSelection > :is(strong,div){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .billing-intake-status #uploadSelection[data-file]:not(:empty):not(:has(> strong))::before{content:attr(data-file);display:block;font-weight:700;hyphens:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .billing-import-indicator{display:none;pointer-events:none}
+      .billing-import-indicator svg{display:block;width:100%;height:100%}
+      .billing-import-house{fill:none;stroke:var(--nic-green);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+      .billing-import-wave{fill:var(--nic-settlement-signal);animation:nicImportWave 1.8s ease-in-out infinite alternate;transform-origin:center}
+      @keyframes nicImportWave{from{transform:translateY(-3px)}to{transform:translateY(3px)}}
+      @media(prefers-reduced-motion:reduce){.billing-import-wave{animation:none}}
       #abrechnung .billing-intake-controls .actions{display:grid;justify-content:stretch;gap:6px}
       #abrechnung .billing-intake-controls .actions > button{min-height:46px;justify-content:center;text-align:center;margin:0}
       #abrechnung .billing-intake-controls #wegUploadButton{background:var(--nic-green);border-color:var(--nic-green);color:#fff}
@@ -15791,6 +15820,8 @@ ${form.elements.fromName.value}`;
         .nic-example-card .nic-example-tile{grid-row:span 5;display:grid;grid-template-rows:subgrid;align-items:start}
        }
        #abrechnung .billing-intake-status{text-align:center}
+       .billing-intake-status:has(#uploadSelection[data-processing="true"]){padding-inline:56px}
+       .billing-intake-status:has(#uploadSelection[data-processing="true"]:not([hidden])) .billing-import-indicator{display:block;position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);width:36px;height:36px}
        .billing-intake-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
        #abrechnung .wizard-panel[data-panel="0"] .billing-intake-controls > .actions{
         grid-column:2/4;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px
@@ -16457,6 +16488,8 @@ ${form.elements.fromName.value}`;
       :host(:not([data-settlement-phone])) #contactEntryBody .contact-detail-group > .form-grid{gap:12px 16px}
       :host(:not([data-settlement-phone])) :is(#contactEntryBody,#objectEntryBody) .contact-detail-group{border:0;border-bottom:1px solid var(--nic-border);border-radius:0;margin:0;padding:0}
       :host(:not([data-settlement-phone])) :is(#contactEntryBody,#objectEntryBody) .contact-detail-group > summary{min-height:44px;box-sizing:border-box}
+      /* The object document accordion is the final section: retain only the editor footer divider. */
+      :host #objectEntryBody > .contact-detail-group:has(#objectDocumentList){border-bottom:0}
       /* Continue the accordion's half-row spacing above its first heading. */
       :host(:not([data-settlement-phone])) #contactEntryBody > .form-grid{margin-block-end:0}
       :host(:not([data-settlement-phone])) :is(#contactEntryBody,#objectEntryBody) > .contact-detail-group:first-of-type{margin-block-start:12px}

@@ -1234,7 +1234,7 @@ page.once('dialog', dialog => dialog.accept());
 await page.locator('#wegUploadInput').setInputFiles({
  name:'beleg.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
 });
-await page.getByText('Keine eindeutig erkennbare Einzelabrechnung gefunden.',{exact:false}).waitFor();
+await page.getByText('Keine Einzelabrechnung erkannt.',{exact:true}).waitFor();
 assert.equal(await page.locator('#ocrIntakeLog textarea').inputValue(),'Heizkostenabrechnung\nKeine Einzelabrechnung');
 const importLogToggle=page.locator('.import-log-section > summary');
 const activeLogDetail=page.locator('#ocrIntakeLog');
@@ -1256,7 +1256,7 @@ await page.locator('#wegUploadInput').setInputFiles({
  name:'fehler.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
 });
 const failedImportStatus=page.locator('#uploadSelection');
-await failedImportStatus.filter({hasText:'Der Beleg konnte nicht vollständig eingelesen werden. Bitte prüfe die Datei und versuche es erneut oder erfasse die Angaben manuell.'}).waitFor();
+await failedImportStatus.filter({hasText:'Beleg nicht eingelesen. Bitte erneut versuchen.'}).waitFor();
 assert.doesNotMatch(await failedImportStatus.textContent(),/Erkennungsdienst|PaddleOCR|Tesseract|keine Seiten zurückgegeben/i);
 await importLogToggle.click();
 await page.locator('#ocrIntakeLog').locator('..').locator('.contact-row button').filter({hasText:'Import '}).click();
@@ -1285,7 +1285,7 @@ await page.route('http://localhost/ocr-test', route => route.fulfill({
  ],
 }));
 await page.locator('#wegUploadInput').setInputFiles(fixturePath('weg-jahresabrechnung-2024.pdf'));
-await page.getByText('1 von 2 Seiten ausgewertet. 5 Positionen übernommen.',{exact:false}).waitFor({state:'attached'});
+await page.locator('#uploadSelection').filter({hasText:'5 Positionen'}).waitFor({state:'attached'});
 const importedAmounts = await page.locator('.review-money').evaluateAll(fields => fields.map(field => field.value));
 for (const amount of ['350,00', '180,00', '240,00', '300,00', '500,00']) {
  assert.ok(importedAmounts.includes(amount), 'Missing imported amount: ' + amount);
@@ -1293,6 +1293,10 @@ for (const amount of ['350,00', '180,00', '240,00', '300,00', '500,00']) {
 assert.ok(!importedAmounts.includes('999,00'));
 const savedOcr = await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
 assert.equal(savedOcr.ocrImportAudit.imported,5);
+assert.equal(savedOcr.ocrImportAudit.pagesRead,1);
+assert.equal(savedOcr.ocrImportAudit.pagesTotal,2);
+assert.match(savedOcr.ocrImportAudit.statusDetail,/1 von 2 Seiten ausgewertet/);
+assert.match(savedOcr.ocrImportAudit.statusDetail,/5 Positionen übernommen/);
 assert.equal(savedOcr.ocrImportAudit.total,1570);
 assert.equal(savedOcr.rows.filter(row=>row[3]?.ocrValues).length,5);
 assert.ok(savedOcr.rows.some(row=>row[3]?.ocrValues?.total==='350,00'));
@@ -1344,7 +1348,7 @@ assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
  await photoPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await photoPage.locator('#wegUploadInput').waitFor({state:'attached',timeout:10000});
  await photoPage.locator('#wegUploadInput').setInputFiles({name:'synthetischer-test.jpg',mimeType:'image/jpeg',buffer:Buffer.from('synthetic OCR response; no real photo')});
- await photoPage.getByText('30 Positionen übernommen.',{exact:false}).waitFor({state:'attached',timeout:15000});
+ await photoPage.locator('#uploadSelection').filter({hasText:'30 Positionen'}).waitFor({state:'attached',timeout:15000});
  const photoDraft=await photoPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
  const photoRows=photoDraft.rows.filter(row=>row[3]?.ocrValues);
  assert.equal(photoRows.length,30);
@@ -1372,7 +1376,7 @@ assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
  await damagedPage.route('http://localhost/ocr-test',route=>route.fulfill({json:[{text:damaged}]}));
  await damagedPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await damagedPage.locator('#wegUploadInput').setInputFiles({name:'ocr-fehler-test.jpg',mimeType:'image/jpeg',buffer:Buffer.from('synthetic OCR response')});
- await damagedPage.getByText('3 Positionen übernommen.',{exact:false}).waitFor({state:'attached',timeout:15000});
+ await damagedPage.locator('#uploadSelection').filter({hasText:'3 Positionen'}).waitFor({state:'attached',timeout:15000});
  const damagedDraft=await damagedPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
  const damagedRows=damagedDraft.rows.filter(row=>row[3]?.ocrValues);
  assert.equal(damagedRows.length,3);
@@ -1391,7 +1395,7 @@ assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
  await columnPage.route('http://localhost/ocr-test',route=>route.fulfill({json:[{text:columns}]}));
  await columnPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await columnPage.locator('#wegUploadInput').setInputFiles({name:'spalten-test.jpg',mimeType:'image/jpeg',buffer:Buffer.from('synthetic OCR response')});
- await columnPage.getByText('6 Positionen übernommen.',{exact:false}).waitFor({state:'attached',timeout:15000});
+ await columnPage.locator('#uploadSelection').filter({hasText:'6 Positionen'}).waitFor({state:'attached',timeout:15000});
  const columnDraft=await columnPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
  const columnRows=columnDraft.rows.filter(row=>row[3]?.ocrValues);
  assert.equal(columnRows.length,6);
@@ -1435,7 +1439,7 @@ assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
  await permutedPage.route('http://localhost/ocr-test',route=>route.fulfill({json:[{text:permuted}]}));
  await permutedPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await permutedPage.locator('#wegUploadInput').setInputFiles({name:'spalten-reihenfolge.jpg',mimeType:'image/jpeg',buffer:Buffer.from('synthetic OCR response')});
- await permutedPage.getByText('2 Positionen übernommen.',{exact:false}).waitFor({state:'attached',timeout:15000});
+ await permutedPage.locator('#uploadSelection').filter({hasText:'2 Positionen'}).waitFor({state:'attached',timeout:15000});
  const permutedDraft=await permutedPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
  const permutedRows=permutedDraft.rows.filter(row=>row[3]?.ocrValues);
  assert.equal(permutedRows.length,2);
@@ -1580,7 +1584,7 @@ try {
  const upload=roundtripPage.locator('#wegUploadInput');
  const file={name:'ImmoCheck_Objekt_und_Kundendaten.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:masterWorkbook};
  await upload.setInputFiles({...file,buffer:Buffer.from('invalid')});
- await roundtripPage.getByText('Keine gültige XLSX-Datei.').waitFor();
+ await roundtripPage.locator('#uploadSelection').getByText('Keine gültige XLSX-Datei.',{exact:true}).waitFor();
  assert.equal((await draft()).fields.wizardYear,'2030');
  await upload.setInputFiles(file);
  const apply=roundtripPage.getByRole('button',{name:/^Auswahl übernehmen/});
@@ -2667,9 +2671,19 @@ try{
   const heights=await recoveryPage.locator('#uploadSelection').evaluate(el=>{
    el.hidden=false;el.textContent='Einlesen …';const a=getComputedStyle(el);const h1=parseFloat(a.height),line=parseFloat(a.lineHeight);
    el.textContent='Ein längerer Statushinweis '.repeat(30);const h2=parseFloat(getComputedStyle(el).height);
-   return [h1,h2,line];
+   return [h1,h2,line,a.overflowY,a.whiteSpace];
   });
   assert.equal(heights[0],heights[1]);assert.ok(Math.abs(heights[0]-2*heights[2])<1);
+  assert.equal(heights[3],'hidden');assert.equal(heights[4],'nowrap');
+  const status=recoveryPage.locator('#uploadSelection');
+  await status.evaluate(el=>{el.dataset.file='Grimm.heic';el.textContent='27 Positionen · 2 Fragmente';el.dataset.processing='true';});
+  const indicator=recoveryPage.locator('.billing-import-indicator');
+  assert.equal(await indicator.evaluate(el=>getComputedStyle(el).display==='block'),width>=768);
+  await recoveryPage.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await indicator.locator('.billing-import-wave').evaluate(el=>getComputedStyle(el).animationName),'none');
+  await recoveryPage.emulateMedia({reducedMotion:'no-preference'});
+  await status.evaluate(el=>{delete el.dataset.processing;delete el.dataset.file;});
+  assert.equal(await indicator.evaluate(el=>getComputedStyle(el).display),'none');
  }
  await clickWizard(recoveryPage,recoveryPage.locator('.wizard-step').nth(1));
  const tenantSelect=recoveryPage.locator('#tenantContact');
