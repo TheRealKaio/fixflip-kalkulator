@@ -85,3 +85,9 @@ button[data-nic-plain-close] > .nic-close-icon {
   line-height: 18px;
   text-decoration: inherit;
 }
+
+/* Shared close icon: fixed hit target; only the glyph changes on hover. */
+button[data-nic-plain-close] > .nic-close-icon { font-size: 24px; color: #000; }
+@media (hover:hover) and (pointer:fine) {
+  button[data-nic-plain-close]:enabled:hover > .nic-close-icon { font-size:24.5px; }
+}

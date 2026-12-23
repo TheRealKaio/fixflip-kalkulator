@@ -17,7 +17,7 @@ async function verifyImportSamples(page, width) {
  assert.deepEqual(await page.locator('.billing-intake-status').evaluate(node=>{
   const bar=node.getRootNode().querySelector('.billing-template-bar');
   return [node,bar].map(el=>getComputedStyle(el).backgroundColor);
- }),['rgb(237, 244, 252)','rgb(237, 244, 252)']);
+ }),['rgb(237, 244, 252)','rgba(0, 0, 0, 0)']);
  const tileStyle=()=>tiles.first().evaluate(el=>{
   const style=getComputedStyle(el);
   return [style.backgroundColor,style.boxShadow,style.filter];
@@ -44,15 +44,28 @@ async function verifyImportSamples(page, width) {
    cards:[...el.querySelectorAll('.nic-example-tile')].filter(card=>card.getClientRects().length).map(bounds)};
  });
  assert.notEqual(actions.uploadColor,actions.yellow);
+ assert.equal(actions.align,'center');
+ const idle=await page.locator('.billing-status-idle').evaluate(node=>{
+  const box=node.parentElement.getBoundingClientRect();
+  const center=(box.left+box.right)/2;
+  return [...node.children].map(line=>{
+   const range=document.createRange();range.selectNodeContents(line);
+   const text=range.getBoundingClientRect();
+   const css=getComputedStyle(line);
+   return {text:line.textContent,align:css.textAlign,offset:Math.abs((text.left+text.right)/2-center),
+    noOverflow:line.scrollWidth<=line.clientWidth+1,rows:range.getClientRects().length};
+  });
+ });
+ assert.deepEqual(idle.map(line=>line.text),['Bereit zum Import','Noch keine Datei gewählt.']);
+ for(const line of idle)assert(line.align==='center'&&line.offset<1&&line.noOverflow&&line.rows===1,JSON.stringify(line));
+ assert.equal(await page.locator('#uploadSelection').evaluate(el=>getComputedStyle(el).textAlign),'center');
  if(mobile){
   assert.equal(actions.plus,'none');
   assert.equal(actions.manualColor,'rgba(0, 0, 0, 0)');
-  assert.notEqual(actions.align,'center');
  }else{
   const columns=width<=1020?[0,1]:[1,2],{upload,manual,cards}=actions;
   assert.notEqual(actions.plus,'none');
   assert.equal(actions.manualColor,actions.yellow);
-  assert.equal(actions.align,'center');
   assert(Math.abs(upload.top-manual.top)<1&&Math.abs(upload.width-manual.width)<1&&Math.abs(upload.height-manual.height)<1,JSON.stringify(actions));
   assert(Math.abs(upload.left-cards[columns[0]].left)<1&&Math.abs(manual.right-cards[columns[1]].right)<1,JSON.stringify(actions));
  }
@@ -129,7 +142,7 @@ async function verifyImportSamples(page, width) {
    const formatRows=await dialog.locator('.nic-example-formats li').allTextContents();
    assert.deepEqual(formatRows,[
     ...(originalIndex===1?['Excel-Datei • XLSX']:[]),
-    'PDF-Datei • PDF','Bilddatei • JPG, PNG oder WEBP',
+    'PDF-Datei • PDF','Bilddatei • JPG, PNG, WEBP oder HEIC/HEIF',
    ]);
   }
   if(originalIndex===1){

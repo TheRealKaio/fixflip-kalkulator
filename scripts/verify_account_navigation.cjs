@@ -1,9 +1,9 @@
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const source=fs.readFileSync('assets/user-access.js','utf8');
-const elements=[];let destination=null,fail=false;
+const elements=[];let destination=null,fail=false,demoChanges=[];
 function element(tag,text,attrs={}){const el={tag,text,attrs,children:[],events:{},append(...items){this.children.push(...items)},addEventListener(name,fn){this.events[name]=fn},showModal(){this.open=true},close(){this.open=false},remove(){this.removed=true}};elements.push(el);return el;}
-const ctx={URL,location:{hash:''},element,ROOT:new URL('https://www.neustart-immocheck.de/'),user:{role:'admin',first_name:'Test',last_name:'Admin',email:'admin@example.test'},csrf:'token',init:async()=>true,api:async()=>{if(fail)throw Error('logout failed')},Event:class{},document:{body:{append(){}}},window:{dispatchEvent(){},top:{location:{replace(url){destination=url}}}}};
+const ctx={URL,location:{hash:'',assign(url){destination=url}},element,ROOT:new URL('https://www.neustart-immocheck.de/'),user:{role:'admin',first_name:'Test',last_name:'Admin',email:'admin@example.test'},csrf:'token',init:async()=>true,api:async()=>{if(fail)throw Error('logout failed')},Event:class{},document:{body:{append(){}}},window:{NICDemo:{active:false,async change(value){demoChanges.push(value)}},dispatchEvent(){},top:{location:{replace(url){destination=url}}}}};
 vm.createContext(ctx);
 vm.runInContext(source.slice(source.indexOf('async function logout()'),source.indexOf('function mountUsers()')),ctx);
 (async()=>{
@@ -12,11 +12,16 @@ vm.runInContext(source.slice(source.indexOf('async function logout()'),source.in
  const adminMenu=elements.find(el=>el.attrs['aria-label']==='Mein Kundenkonto'&&el.open);assert(adminMenu);
  const adminActions=adminMenu.children.find(el=>el.attrs.class==='nic-account-menu-actions');
  assert(adminActions.children.some(el=>el.text==='Zum Adminportal'));assert(!adminActions.children.some(el=>el.text==='Kundenkonto löschen'));
+ assert(!adminActions.children.some(el=>el.text==='Demo-Modus aktivieren'||el.text==='Demo-Modus beenden'),'Admin has no personal demo toggle');
+ await adminActions.children.find(el=>el.text==='Nebenkostenabrechnung testen').events.click();
+ assert.equal(destination,'https://www.neustart-immocheck.de/nebenkostenabrechnung/?modus=manuell');
+ assert.deepEqual(demoChanges,[],'Admin entry is automatic, never toggled');
  adminActions.children.find(el=>el.text==='Zum Adminportal').events.click();assert.equal(ctx.location.hash,'#admin');
  ctx.user=null;ctx.location.hash='';ctx.login=async()=>{ctx.user={role:'user',first_name:'Test',last_name:'User'};return true;};
  await ctx.profile();assert.equal(ctx.location.hash,'','user login must not redirect before selection');
  const menu=elements.find(el=>el.attrs['aria-label']==='Mein Kundenkonto'&&el.open);assert(menu);
  const menuActions=menu.children.find(el=>el.attrs.class==='nic-account-menu-actions');
+ await menuActions.children.find(el=>el.text==='Demo-Modus aktivieren').events.click();assert.deepEqual(demoChanges,[true]);
  assert(menuActions.children.some(el=>el.text==='Sicherheit & 2FA'));assert(menuActions.children.some(el=>el.text==='Kundenkonto löschen'));assert(!menuActions.children.some(el=>el.text==='Zum Adminportal'));
  menuActions.children.find(el=>el.text==='Persönliche Daten').events.click();assert.equal(ctx.location.hash,'#account');
  await ctx.logout();assert.equal(destination,'https://www.neustart-immocheck.de/?logged-out=1');assert.equal(ctx.user,null);
@@ -48,5 +53,10 @@ const menuSource=source.slice(source.indexOf('async function openDeleteAccount()
  vm.createContext(deletion);await vm.runInContext('('+callback+')()',deletion);
  assert.equal(destination,'https://www.neustart-immocheck.de/?account-deleted=1','deletion must leave iframe and restore top-level homepage');
  assert.equal(deletion.status.textContent,undefined,'successful deletion must not report an error');
+ const guardStart=source.indexOf('function requirePersonalWorkspace(){'),guardEnd=source.indexOf('// Private state transport:',guardStart);
+ const guard={user:{role:'admin'},window:{NICDemo:{active:false}}};vm.createContext(guard);vm.runInContext(source.slice(guardStart,guardEnd),guard);
+ assert.throws(()=>guard.requirePersonalWorkspace(),/Demo-Modus/,'Direct admin transport is fenced even before demo initialization');
+ guard.user={role:'user'};assert.doesNotThrow(()=>guard.requirePersonalWorkspace());
+ guard.window.NICDemo.active=true;assert.throws(()=>guard.requirePersonalWorkspace(),/Demo-Modus/);
  console.log('Account navigation passed: admin and standard logins open the role-specific account menu; logout and account deletion return safely.');
 })().catch(error=>{console.error(error);process.exitCode=1});

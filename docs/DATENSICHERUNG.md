@@ -94,8 +94,7 @@ für die Abnahme des Zielformats bestimmt. Der verschlüsselte administrative
 Datenbank-Backup und dessen Restore bleiben der Rückweg für eine spätere
 Freigabe.
 
-Für isolierte Installationen mit `settlement_contact_migration_test_enabled`
-kündigt die Schnittstelle das neue Format beim Anmelden an. Vor der ersten
+Die Schnittstelle kündigt das neue UUID-Kontaktformat beim Anmelden regulär an. Neue persönliche Entwürfe müssen das Kontaktverzeichnis mit dauerhaften UUIDs verwenden; alte Positionskennungen werden nur durch die bestehende transaktionale Migration konvertiert. Vor der ersten
 Bearbeitung konvertiert der Server den Bestand des angemeldeten Kontos.
 Er sperrt dessen Datensätze, prüft die erwartete Revision und speichert Zustand
 und Dokumentmetadaten in einer gemeinsamen Transaktion. Dateiinhalte und
@@ -103,8 +102,7 @@ Dokumentkennungen bleiben erhalten. Ein Konflikt rollt die Transaktion zurück.
 Die Prüfaktion `check` berechnet die Migration ohne Speicherung. Die Anwendung
 lädt nach bestätigter Migration die aktuelle Revision neu.
 
-Für die Produktionsfreigabe sind eine verifizierte Sicherung, ein ausgeführter
-Wiederherstellungstest und eine Angleichung des Gastpfads erforderlich.
+Neue Objekte, Einheiten, Mietverhältnisse, Zähler, Ablesungen, Mietkonditionen und gespeicherte Abrechnungen erhalten UUIDs. Neue private Dokumente einschließlich Original-PDFs und Logos verwenden ebenfalls UUIDs (der reservierte Logozeiger `current` ist kein Dokument). Alte Dokumentkennungen bleiben lesbar und im vollständigen administrativen Restore unverändert; eine alte nicht-UUID-Datei kann nicht als neue Datei über die reguläre API angelegt werden. Eine bestehende Dokumentzuordnung darf nicht geändert werden. Der Server prüft neue Kennungen gegenüber dem vorherigen Stand; vorhandene historische Kennungen werden nicht eigenmächtig geändert. Excel-Verknüpfungskennungen aus einer Fremdvorlage sind keine neuen internen Kennungen; vollständige eigene Exporte behalten bereits gültige UUIDs. Vor Live-Freigabe sind eine verifizierte Sicherung und Wiederherstellungstest erforderlich.
 
 ## Löschregister für Kontakte
 
@@ -219,8 +217,9 @@ mit dem aktuellen Löschstand aktiv eingesetzt werden.
 
 Jahresannahmen und der Anzeigezustand der Schätzwerte gehören zum bestehenden
 revisionierten `settlement-state`. Dadurch übernimmt die Konto- und
-Systemsicherung diese Angaben zusammen mit den Erwerbsdaten und dokumentierten
-Immobilienwerten der Objekt- und Einheitenstammdaten. Der Objekt- und
+Systemsicherung diese Angaben zusammen mit den übrigen Objekt- und Einheitenstammdaten.
+Die entfernten Immobilienwert- und Erwerbsfelder werden nicht mehr ausgewertet
+oder in neue Stammdatenexporte aufgenommen; ältere Sicherungen bleiben unverändert. Der Objekt- und
 Kundendatenexport führt die persönlichen Annahmen im Wiederherstellungsblatt mit.
 Beim Import ist dafür eine ausdrückliche Auswahl vorgesehen.
 
@@ -228,3 +227,28 @@ Der GENESIS-Cache enthält ausschließlich öffentlich verfügbare Jahreswerte.
 Er liegt getrennt von den Kontodaten und lässt sich über den geplanten
 Serverabruf wieder aufbauen. Seine Zugangsdaten stehen in der privaten
 Serverkonfiguration.
+
+### ZIP-Export der Objekt- und Kundendaten
+
+Die Option „PDF-Anhänge aus Kontakten und Objekten mit exportieren“ enthält
+die Excel-Stammdaten und die originalen PDFs beider Dokumentenbereiche.
+Die Zuordnung erfolgt über die jeweilige Kontakt- oder Objektkennung im
+ZIP-Manifest (einschließlich Dateiname, Erstellungsdatum und Dokumentkennung).
+Beim Rückimport in ein anderes Konto werden die PDFs dem tatsächlich
+zugeordneten Datensatz zugewiesen. Dokumente gelöschter Datensätze bleiben
+ausgenommen, solange deren Neuanlage nicht ausdrücklich bestätigt wird.
+Das Dokument-Löschregister wird pro Dokumentenbereich geprüft. Eine bereits
+belegte Dokumentkennung mit abweichender Datei oder Zuordnung wird vor
+Übernahme der Stammdaten beanstandet. Andere Dateiformate gehören nicht
+zur PDF-Option.
+
+### Systemsicherung vor der Wiederherstellung prüfen
+
+Im Administrationsbereich sind „JSON-Sicherung prüfen“ (ausschließlich
+Validierung) und „JSON-Sicherung importieren“ (gesonderte Bestätigung der
+Wiederherstellung) getrennt. Das Dateiformat wird bereits vor der Abfrage
+der Passphrase und des Authenticator-Codes lokal geprüft. Eine gültige
+Formatkennung allein belegt noch nicht die Integrität der Verschlüsselung.
+Die separate Prüfung übermittelt die Datei an die geschützte Serverschnittstelle
+und kann keine Wiederherstellung veranlassen. Eine sichere Wiederherstellung
+benötigt weiterhin die vollständige Datenbank- und Löschregisterprüfung.

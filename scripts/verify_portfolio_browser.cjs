@@ -23,7 +23,7 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,
    objects:[{id:'one',fields:{propertyName:'Musterweg',propertyArea:'60',propertyUnits:'1'},wealthBasis:{valueCents:16000000,date:'2025-01-01',acquiredOn:'2025-01-01'}},
     {id:'two',fields:{propertyName:'Parkweg',propertyArea:'75,25',propertyUnits:'1'}}],
-   units:[{id:'u1',objectId:'one',name:'Wohnung 1',area:'60',financingProfile:{startYear:2026,status:'financed',principalCents:12500000,monthlyRateCents:15000,monthlyInterestCents:10000,annualDepreciationCents:30000}},
+   units:[{id:'u1',objectId:'one',name:'Wohnung 1',area:'60',wealthBasis:{valueCents:null,date:'',acquiredOn:'2025-01-01'},financingProfile:{startYear:2026,status:'financed',principalCents:12500000,monthlyRateCents:15000,monthlyInterestCents:10000,annualDepreciationCents:30000}},
     {id:'u2',objectId:'two',name:'Wohnung 2',area:'70',...(limited?{financingProfile:{status:'financed',monthlyRateCents:60402,monthlyInterestCents:41888,annualDepreciationCents:214600}}:{})}],
    leases:[{id:'l1',unitId:'u1',tenantId:'0',start:'2024-01-01',end:'2024-12-31',
     periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'100',heatingCosts:''}]},
@@ -132,6 +132,14 @@ async function assertPortfolioDropdowns(browser){
   assert.equal(await yearField.inputValue(),'latest');
   assert.equal(await desktopPopup.count(),0);
   assert.deepEqual(desktopPicker.errors,[]);
+  await desktopPicker.page.locator('.tab[data-page="abrechnungen"]').click();
+  const desktopArchive=desktopPicker.page.locator('#archiveFilterJahr');
+  await desktopArchive.click();
+  const desktopArchivePopup=desktopPicker.page.locator('nic-one-tap-options').getByRole('listbox',{name:'Jahr'});
+  const [af,am]=await Promise.all([desktopArchive.boundingBox(),desktopArchivePopup.boundingBox()]);
+  assert.ok(Math.abs(af.x-am.x)<=1&&Math.abs(af.width-am.width)<=1);
+  await desktopArchivePopup.getByRole('option',{name:'2024',exact:true}).click();
+  assert.equal(await desktopArchive.inputValue(),'2024');
   await desktopPicker.page.close();
 
   // Real touch and keyboard interactions still use the same filter value,
@@ -181,6 +189,9 @@ async function assertPortfolioDropdowns(browser){
    }
    await trigger.tap();
    const target=popup.getByRole('option',{name:/2025 - Abrechnung unvollständig/});
+   assert.equal(await target.locator('.choice-label').textContent(),'2025');
+   assert.equal(await target.locator('.billing-status').textContent(),'unvollständig');
+   assert.equal(await target.locator('.billing-status').getAttribute('data-status'),'unvollständig');
    await target.tap();
    assert.equal(await year.inputValue(),'2025');
    assert.match(await trigger.innerText(),/2025 - Abrechnung unvollständig/);
@@ -189,6 +200,47 @@ async function assertPortfolioDropdowns(browser){
    assert.equal(await popup.getByRole('option',{name:/2025 - Abrechnung unvollständig/}).getAttribute('aria-selected'),'true');
    await tp.keyboard.press('Escape');
    assert.equal(await menus.count(),0);
+   // The archived settlement filters are dynamic selects without dedicated
+   // Statistik triggers. They must automatically use the very same picker.
+   const archiveTab=tp.locator('.tab[data-page="abrechnungen"]');
+   // Fixed mobile navigation is already inside the visual viewport. The
+   // locator tap scrolls again after popover focus restoration, which can
+   // calculate an outdated point on the moving document in headless CI.
+   // Verify the visible control is the actual hit target, then send a real
+   // touchscreen tap at that point (no forced or synthetic DOM click).
+   const footerPoint=await archiveTab.evaluate(async button=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const rect=button.getBoundingClientRect();
+    const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+    const hit=button.getRootNode().elementFromPoint(x,y);
+    return {x,y,hit:hit===button||button.contains(hit),inside:y>=0&&y<innerHeight};
+   });
+   assert.ok(footerPoint.hit&&footerPoint.inside,'Fixed archive tab must be the visible touch target at '+width+'px');
+   await tp.touchscreen.tap(footerPoint.x,footerPoint.y);
+   await tp.locator('#abrechnungen.active').waitFor();
+   await tp.getByRole('button',{name:'Abrechnungen filtern'}).tap();
+   for(const [caption,choice,value] of [['Objekt','Musterweg','one'],['Jahr','2024','2024'],['Status','Entwurf','Nicht versendet']]){
+    const source=tp.locator('#archiveFilter'+caption);
+    const anchor=source.locator('xpath=following-sibling::*[1][@data-nic-dropdown-proxy]');
+    await anchor.waitFor();
+    assert.equal(await source.getAttribute('aria-hidden'),'true');
+    assert.equal(await source.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+    await source.evaluate(el=>{window.archiveFilterChanges=[];for(const type of ['input','change'])el.addEventListener(type,()=>window.archiveFilterChanges.push(type));});
+    await anchor.tap();
+    const options=tp.locator('nic-one-tap-options').getByRole('listbox',{name:caption});
+    const [field,menu]=await Promise.all([source.boundingBox(),options.boundingBox()]);
+    assert.ok(Math.abs(field.x-menu.x)<=1&&Math.abs(field.width-menu.width)<=1,'Archive '+caption+' at '+width);
+    const selectedOption=options.getByRole('option',{name:choice,exact:true});
+    assert.equal(await selectedOption.evaluate(el=>getComputedStyle(el).whiteSpace),'nowrap');
+    await selectedOption.tap();
+    assert.equal(await source.inputValue(),value);
+    assert.deepEqual(await tp.evaluate(()=>window.archiveFilterChanges),['input','change']);
+   }
+   await tp.getByRole('button',{name:'Abrechnungen filtern'}).tap();
+   await tp.locator('.archive-filter-chip').filter({hasText:'2024'}).tap();
+   const yearSource=tp.locator('#archiveFilterJahr');
+   await tp.waitForFunction(()=>{const root=document.querySelector('[data-settlement]').shadowRoot;return root.activeElement===root.querySelector('#archiveFilterJahr + [data-nic-dropdown-proxy]');});
+   assert.equal(await yearSource.inputValue(),'2024');
    assert.deepEqual(touch.errors,[]);
    await tp.close();
   }
@@ -198,6 +250,28 @@ async function assertPortfolioDropdowns(browser){
 (async()=>{
  const browser=await (process.env.TEST_WEBKIT==='1'?webkit:chromium).launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:process.env.TEST_WEBKIT==='1'?[]:['--no-sandbox']});
  try{
+  const retired=await fixture(browser,{viewport:{width:1440,height:900}});
+  try{
+   const p=retired.page;
+   await p.locator('.tabs > [data-page="objekte"]').click();
+   await p.locator('#objectOverview').getByRole('button',{name:'Musterweg bearbeiten'}).click();
+   assert.equal(await p.locator('#objectDetailPanel').isVisible(),true);
+   assert.equal(await p.getByRole('button',{name:'Immobilienwert und Erwerb',exact:true}).count(),0);
+   assert.equal(await p.locator('#objectDetailPanel .editor-preparation-actions').isVisible(),true);
+   await p.locator('#saveProperty').click();
+   const draft=await p.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+   assert.equal(draft.objects.length,2);
+   assert.equal(draft.units.length,2);
+   assert.ok([...draft.objects,...draft.units].every(record=>!Object.hasOwn(record,'wealthBasis')));
+   assert.ok(draft.units.find(u=>u.id==='u1').financingProfile);
+   await p.locator('#objekte .immobilien-view-switch').getByRole('button',{name:'Einheiten',exact:true}).click();
+   await p.getByRole('button',{name:'Wohnung 1 bearbeiten',exact:true}).click();
+   assert.equal(await p.locator('#unitEntryCard').isVisible(),true);
+   assert.equal(await p.getByRole('button',{name:'Immobilienwert und Erwerb',exact:true}).count(),0);
+   assert.equal(await p.locator('#unitEntryCard .editor-preparation-actions').isVisible(),true);
+   assert.equal(await p.locator('[data-wealth-basis-editor]').count(),0);
+   assert.deepEqual(retired.errors,[]);
+  }finally{await retired.page.close();}
   await assertPortfolioInfoDialogs(browser);
   if(process.env.TEST_WEBKIT==='1'){
    await assertPortfolioDropdowns(browser);
@@ -329,8 +403,8 @@ async function assertPortfolioDropdowns(browser){
   assert.equal(await wealth.locator('.portfolio-wealth-heading p').innerText(),'Monatsdurchschnitt · 2024 bis 2025');
   await stats.locator('#portfolioPeriod').selectOption('year');
   assert.equal(await stats.locator('details > summary').count(),2);
-  assert.match(await metrics.locator('.metric').nth(2).locator('b').innerText(),/^18\.000,00/);
-  assert.match(await average(2).innerText(),/^Ø pro Monat: 750,00/);
+  assert.match(await metrics.locator('.metric').nth(2).locator('b').innerText(),/^24\.000,00/);
+  assert.match(await average(2).innerText(),/^Ø pro Monat: 1.000,00/);
   await sameBalance();
   assert.equal(await stats.getByText('Seit Erwerb',{exact:true}).count(),0);
   await filters.selectOption('latest');
@@ -374,7 +448,8 @@ async function assertPortfolioDropdowns(browser){
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/1\.800,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/n\.a\./);
   assert.match(await average(4).innerText(),/^Ø pro Monat: 450,00/);
-  assert.match(await stats.textContent(),/keine bestätigten Zahlungseingänge/);
+  assert.match(await stats.textContent(),/Soll-Mieten und erfasste Kosten/);
+  assert.doesNotMatch(await stats.textContent(),/keine bestätigten Zahlungseingänge/);
   await page.locator('#portfolioPeriod').selectOption('month');
   await sameBalance();
   if(new Date().getFullYear()>2025)assert.match(await currentTile.locator('b').innerText(),/^12,50\s*€\/m²$/);
@@ -392,7 +467,7 @@ async function assertPortfolioDropdowns(browser){
   assert.doesNotMatch(await stats.innerText(),/Einnahmen unvollständig/);
   assert.deepEqual(await openRow.getByRole('heading',{level:3}).allTextContents(),['Vermietung','Abrechnung','Finanzierung','Ergebnis']);
   assert.equal(await openRow.locator('details').count(),0,'groups are not nested accordions');
-  assert.equal(await openRow.locator('.portfolio-detail-highlight dt').innerText(),'Überschuss nach Finanzierung');
+  assert.equal(await openRow.locator('.portfolio-detail-highlight dt').innerText(),'Cashflow vor Steuern');
   assert.match(await openRow.locator('.portfolio-detail-highlight dd').innerText(),/^350,00\s*€$/);
   assert.match(await openRow.locator('.portfolio-detail-highlight dd').getAttribute('title'),/minus hinterlegte Kreditraten/);
   assert.match(await detailValue('Überschuss vor Finanzierung').innerText(),/^500,00\s*€$/);
@@ -452,17 +527,17 @@ async function assertPortfolioDropdowns(browser){
   assert.equal(await supplemental.count(),3);
   assert.match(await singleValue('Überschuss vor Finanzierung').innerText(),/^6\.000,00\s*€$/);
   assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^973,44\s*€$/);
-  assert.match(await singleValue('Überschuss nach Finanzierung').innerText(),/^-1\.248,24\s*€$/);
+  assert.match(await singleValue('Cashflow vor Steuern').innerText(),/^-1\.248,24\s*€$/);
   await limited.page.locator('#portfolioGrouping').selectOption('units');
   await limitedStats.locator('summary').getByText('Parkweg · Wohnung 2',{exact:true}).tap();
   assert.equal(await supplemental.count(),3);
   assert.match(await singleValue('Überschuss vor Finanzierung').innerText(),/^6\.000,00\s*€$/);
   assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^973,44\s*€$/);
-  assert.match(await singleValue('Überschuss nach Finanzierung').innerText(),/^-1\.248,24\s*€$/);
+  assert.match(await singleValue('Cashflow vor Steuern').innerText(),/^-1\.248,24\s*€$/);
   assert.match(await supplemental.first().locator('dd').getAttribute('title'),/ohne noch nicht abgerechnete Kosten/);
   const latestBalance=limitedMetrics.locator('.metric').nth(4);
   assert.match(await latestBalance.locator('b').innerText(),/^-528,24\s*€$/);
-  assert.match(await latestBalance.innerText(),/Überschuss nach Finanzierung/);
+  assert.match(await latestBalance.innerText(),/Cashflow vor Steuern/);
   await limited.page.locator('#portfolioPeriod').selectOption('month');
   assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^81,12\s*€$/);
   await limited.page.locator('#portfolioObject').selectOption('');
@@ -474,7 +549,7 @@ async function assertPortfolioDropdowns(browser){
   await yearSelect.selectOption('2024');
   assert.equal(await limitedMetrics.locator('.metric').nth(1).locator('b').innerText(),'n.a.');
   assert.match(await limitedMetrics.locator('.metric').nth(4).locator('b').innerText(),/^-1\.848,24\s*€$/);
-  assert.match(await limitedStats.locator('.portfolio-status').innerText(),/Die angezeigten Summen und der Überschuss nach Finanzierung basieren (?:daher )?auf den verfügbaren Angaben/);
+  assert.match(await limitedStats.locator('.portfolio-status').innerText(),/Die angezeigten Summen und der Cashflow vor Steuern basieren (?:daher )?auf den verfügbaren Angaben/);
   await yearSelect.selectOption('current');
   await limited.page.locator('#portfolioGrouping').selectOption('objects');
   await limited.page.locator('#portfolioPeriod').selectOption('year');
@@ -484,12 +559,12 @@ async function assertPortfolioDropdowns(browser){
   assert.doesNotMatch(await limitedMetrics.innerText(),/Teilbetrag/);
   const currentStatus=await limitedStats.locator('.portfolio-status').innerText();
   assert.match(currentStatus,/Daten teilweise unvollständig sein/);
-  assert.match(currentStatus,/Die angezeigten Summen und der Überschuss nach Finanzierung basieren (?:daher )?auf den verfügbaren Angaben/);
+  assert.match(currentStatus,/Die angezeigten Summen und der Cashflow vor Steuern basieren (?:daher )?auf den verfügbaren Angaben/);
   assert.doesNotMatch(currentStatus,/nicht als 0/);
   await limited.page.locator('#portfolioPeriod').selectOption('month');
   assert.doesNotMatch(await limitedMetrics.innerText(),/Teilbetrag/);
   const balanceTile=limitedMetrics.locator('.metric').nth(4);
-  assert.match(await balanceTile.innerText(),/802,65\s*€\s*Überschuss nach Finanzierung/);
+  assert.match(await balanceTile.innerText(),/802,65\s*€\s*Cashflow vor Steuern/);
   await balanceTile.locator('button').tap();
   const balanceHelp=limited.page.locator('dialog.portfolio-info-dialog');
   assert.match(await balanceHelp.innerText(),/Fehlende Beträge sind nicht enthalten/);
@@ -502,7 +577,7 @@ async function assertPortfolioDropdowns(browser){
   assert.equal(await singleValue('Ausgaben gesamt').innerText(),'n.a.');
   assert.match(await singleValue('Überschuss vor Finanzierung').innerText(),/^6\.000,00\s*€$/);
   assert.match(await singleValue('Ergebnis vor Tilgung und AfA').innerText(),/^973,44\s*€$/);
-  assert.match(await singleValue('Überschuss nach Finanzierung').innerText(),/^-1\.248,24\s*€$/);
+  assert.match(await singleValue('Cashflow vor Steuern').innerText(),/^-1\.248,24\s*€$/);
   await limited.page.locator('#portfolioGrouping').selectOption('units');
   assert.deepEqual(await limitedStats.locator('details > summary').allTextContents(),['Musterweg · Wohnung 1','Parkweg · Wohnung 2']);
   await yearSelect.selectOption('latest');

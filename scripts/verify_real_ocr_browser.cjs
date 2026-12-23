@@ -31,7 +31,7 @@ function scanPdf(images){
   try{
   page.on('pageerror',e=>console.log('Page error:',e.message));
   page.on('requestfailed',r=>console.log('Network failure:',new URL(r.url()).hostname,r.failure()?.errorText));
-  const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8').replace('    const paddleEnginePromises=new Map();','    window.__ocrRegression={reconcileOcrReadings,assessOcrText,paddleAccountLines,extractRows,structuredWegTable,ocrCatalogMatch,ocrKeyRole}; const paddleEnginePromises=new Map();');
+  const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8').replace('    // The official SDK normalizes DOM images','    window.__ocrRegression={reconcileOcrReadings,assessOcrText,paddleAccountLines,extractRows,structuredWegTable,ocrCatalogMatch,ocrKeyRole,decodeOcrImage,convertHeicForOcr,isHeicImport};\n    // The official SDK normalizes DOM images');
   await page.route('http://localhost/**',route=>{
    const pathname=new URL(route.request().url()).pathname;
    if(pathname.startsWith('/ocr-runtime/')){
@@ -45,6 +45,30 @@ function scanPdf(images){
   if(device==='desktop'){
    await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
    await page.waitForFunction(()=>!!window.__ocrRegression,null,{timeout:15000});
+   // Real HEVC/HEIF fixture encoded from a synthetic 128x96 black square on white.
+   const heic=await page.evaluate(async encoded=>{
+    const api=window.__ocrRegression;
+    const bytes=Uint8Array.from(atob(encoded),ch=>ch.charCodeAt(0));
+    const file=new File([bytes],'synthetic.HEIC',{type:''});
+    const heif=new File([bytes],'synthetic.heif',{type:'application/octet-stream'});
+    const jpeg=new File([bytes],'ordinary.jpg',{type:'image/jpeg'});
+    const decoded=await api.convertHeicForOcr(file); // explicitly exercise the local worker on all browsers
+    const canvas=await api.decodeOcrImage(heif); // actual import image path
+    const ctx=canvas.getContext('2d');
+    const pixel=(x,y)=>[...ctx.getImageData(x,y,1,1).data];
+    const result={type:decoded.type,w:canvas.width,h:canvas.height,dark:pixel(32,32),light:pixel(100,48),
+     formats:[api.isHeicImport(file),api.isHeicImport(heif),api.isHeicImport(jpeg)]};
+    canvas.width=canvas.height=0;
+    let invalidRejected=false;
+    try{await api.convertHeicForOcr(new File(['invalid'],'bad.heic'));}catch{invalidRejected=true;}
+    return {...result,invalidRejected};
+   },'AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAVZtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAABegABAAAAAAAAAekAAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABodmMxAAAAAA5waXRtAAAAAAABAAAA1mlwcnAAAAC3aXBjbwAAAHhodmNDAQNwAAAAkAAAAAAAHvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAHroCQGEAAQArQgEBA3AAAAMAkAAAAwAAAwAeoBAgYWW6kkprm4CGgwIAAAMAMgAAAwACEGIAAQAHRAHBcrAiQAAAABNjb2xybmNseAABAA0ABoAAAAAUaXNwZQAAAAAAAACAAAAAYAAAABBwaXhpAAAAAAMICAgAAAAXaXBtYQAAAAAAAAABAAEEgQIDBAAAAfFtZGF0AAAB5SgBrwa4ZDXnlf39GnQE/2++eouYhT5f313PQxd9RG5ZS5wJNCkJStgrMePv/YXub0NtGogGL0FkXpunMYeK/6iQXxbCF7jaP+nHfc7cY4/FY73+53MmDhZeiGAyXnULYlSkpYL/mXeSf/uMKc402QztxmBepqULOqCb/lvNwZtp050wzAO3VxPZdy1t/vGDrnKau5JoOb7xa2f8qAOs+3/Qgfxlr2j4qh0wtRrlTzCJRj/OxyT0aKj68LvsH7pkVk/9C7QxnL+/+cGCfxySqUBJeNNp/slfHALcu5mmwSt0MCkS9+vDxDv2Hk4Q8ZUZPvP8lYILzsecxla+SbZu+5MLe+/xbjB9ydm/oh7h5P9L7O7Y2PZjhLItKgOGX0/63630R5x4jA4g3PSNsrn7E/YT1XltxXF/jrYzfQCNSBonNshllJrGhNbKopcSOT8LhDd/xkPtcxd1V7zG3czrdO0qPjOEgxHgM5vOA5ELN72U00LftvDVxaY1HHAUGjcfoLlGznQrvKPsnPOfeu+gX5H/461FJXVsG/25kinL3SAM/5+Z4AA5nXHgfgmeQeBFdDfXt3b+nQzskPQ46mH4lRnRACwAKaL8h32SQMJzeb3WeLN1oQnbCdu4d7gDGsmbvVMpHGRS');
+   assert.equal(heic.type,'image/png');
+   assert.deepEqual([heic.w,heic.h],[128,96]);
+   assert.ok(heic.dark[0]<50&&heic.light[0]>200,'HEIC fixture decodes to actual dark and light pixels');
+   assert.deepEqual(heic.formats,[true,true,false]);
+   assert.equal(heic.invalidRejected,true,'Corrupt HEIC fails cleanly');
+   console.log('REAL LOCAL HEIC DECODER PASSED');
    const result=await page.evaluate(()=>{
     const api=window.__ocrRegression;
     const a=['Einzelabrechnung','Umlagefähige Kosten',

@@ -690,6 +690,7 @@ runs:
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_contact_migration_browser.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_guest_settlement_session.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_property_financing.cjs
+        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_settlement_demo.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_portfolio_browser.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_individual_billing_xlsx.cjs
         NODE_PATH=/tmp/nic-browser/node_modules IMMO_PDF_LIB=/tmp/nic-browser/node_modules/pdf-lib/dist/pdf-lib.min.js node scripts/verify_settlement_browser.cjs
@@ -744,8 +745,10 @@ runs:
         cp assets/one-tap-select.js _site/one-tap-select.js
         node --check _site/one-tap-select.js
         # Keep the settlement model and UI in one fingerprinted/PWA-cached asset.
-        cat assets/immo-profitability.js assets/nebenkostenabrechnung.js > _site/nebenkostenabrechnung.js
-        cp -R assets/import-samples _site/import-samples
+        cat assets/immo-profitability.js assets/settlement-demo.js assets/nebenkostenabrechnung.js > _site/nebenkostenabrechnung.js
+        # Create the public import directory independently of retired demo PDF assets.
+        mkdir -p _site/import-samples
+        cp assets/import-samples/*.* _site/import-samples/
         node scripts/build_paddle_runtime.mjs
         cp assets/ImmoCheck_Objekt_und_Mieterdaten_V4.xlsx _site/
         node --check _site/nebenkostenabrechnung.js

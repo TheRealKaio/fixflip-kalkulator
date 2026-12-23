@@ -1,9 +1,9 @@
 // Exercise the real project subpath, without allowing production backend calls.
-const {chromium}=require('playwright');
+const {chromium,devices}=require('playwright');
 const {verifyImportSamples}=require('./verify_import_samples.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 (async()=>{
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.IMMO_CHROMIUM});
  try{
   for(const width of [1440,390]){
    const layout=JSON.parse(fs.readFileSync('_preview/site-settings.json','utf8')).layout;
@@ -16,7 +16,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     localStorage.setItem('nic_preview_input_preservation_test','keep-inputs');
    },{legacyJSON});
    page.on('pageerror',e=>errors.push(e.message));
-   await page.route('**/*',async route=>{
+   const servePreview=async route=>{
     const u=new URL(route.request().url());
     if(u.hostname==='neustart-immocheck.de'&&u.pathname.startsWith('/api/')){backend.push(u.href);return route.abort();}
     if(u.hostname!=='localhost')return route.abort();
@@ -25,7 +25,12 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     const file=path.join(process.cwd(),'_preview',name);
     if(!fs.existsSync(file)){missing.push(u.pathname);return route.fulfill({status:404,body:''});}
     await route.fulfill({body:fs.readFileSync(file),contentType:({'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp'})[path.extname(file)]||'application/octet-stream'});
-   });
+   };
+   await page.route('**/*',servePreview);
+   const gotoPublic=async url=>{
+    await page.goto(url,{waitUntil:'networkidle'});
+    await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady);
+   };
    await page.goto('http://localhost/fixflip-kalkulator/admin-benutzerverwaltung/');
    const demo=page.locator('#panel-users');
    await demo.getByText('Max Mustermann',{exact:true}).waitFor();
@@ -102,6 +107,10 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     assert(header,'Admin content configuration exists for '+slug);
     assert.equal((await page.locator('#heroTitle').textContent()).replace(/\u00ad/g,''),header.headerTitle,'Configured header title: '+slug);
     assert.equal((await page.locator('#heroText').textContent()).replace(/\u00ad/g,''),header.headerDescription,'Configured header description: '+slug);
+    await page.evaluate(()=>window.NICDemo?.init());
+    const demoHint=page.getByRole('button',{name:'Demo-Modus',exact:true});
+    await demoHint.waitFor({state:'hidden'});
+    assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('nic-demo-fixed')),false,'No demo footer spacing on public landing pages: '+slug);
     const currentId=(await page.locator('html').getAttribute('data-calculator'));
     const portrait=width===390;
     const calculatorIds=['budget','own','rent','flip','finance'];
@@ -192,7 +201,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    }
    // The homepage and six-tile calculator bar have distinct saved visibility rules.
    const screen=width===390?'mobile':'desktop';
-   await page.goto('http://localhost/fixflip-kalkulator/',{waitUntil:'networkidle'});
+   await gotoPublic('http://localhost/fixflip-kalkulator/');
    const headerGeometry=()=>page.evaluate(async()=>{
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     const hero=document.querySelector('.app>.hero'),shell=hero.querySelector('.nic-global-dropdown-shell'),h1=hero.querySelector('h1'),r=hero.getBoundingClientRect();
@@ -223,7 +232,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     return {row:row.getBoundingClientRect().width,tile:tile?.getBoundingClientRect().width};
    });
    assert(remaining.tile>=remaining.row-2,'Remaining homepage tile fills freed width: '+screen);
-   await page.goto('http://localhost/fixflip-kalkulator/budget/',{waitUntil:'networkidle'});
+   await gotoPublic('http://localhost/fixflip-kalkulator/budget/');
    await page.evaluate(screen=>{
     const settings=JSON.parse(JSON.stringify(window.NICSettings.current));
     settings.navigationVisibility.home[screen].budget=false;
@@ -265,13 +274,13 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    // an oversized homepage hero into a mobile portrait calculator header.
    if(width===390){
     for(const [key,slug] of [['budget','budget'],['own','eigennutzung'],['rent','vermietung'],['flip','fix-flip'],['finance','finanzierungsrechner']]){
-     await page.goto('http://localhost/fixflip-kalkulator/',{waitUntil:'networkidle'});
+     await gotoPublic('http://localhost/fixflip-kalkulator/');
      await page.locator('#nic-home-intro a[data-calculator="'+key+'"]').click();
      await page.waitForURL('**/fixflip-kalkulator/'+slug+'/');
      await page.waitForFunction(k=>document.documentElement.dataset.calculator===k,key);
      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
      const fromHome=await page.locator('.app>.hero').evaluate(el=>el.getBoundingClientRect().height);
-     await page.goto('http://localhost/fixflip-kalkulator/'+slug+'/',{waitUntil:'networkidle'});
+     await gotoPublic('http://localhost/fixflip-kalkulator/'+slug+'/');
      await page.waitForFunction(k=>document.documentElement.dataset.calculator===k,key);
      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
      const direct=await page.locator('.app>.hero').evaluate(el=>el.getBoundingClientRect().height);
@@ -338,7 +347,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await visibilityBox.uncheck();
    await page.waitForFunction(s=>window.NICSettings.current.navigationVisibility.calculator[s].flip===false,screen);
    await page.locator('#saveState').getByText('Lokal gespeichert').waitFor({timeout:20000});
-   await page.goto('http://localhost/fixflip-kalkulator/budget/',{waitUntil:'networkidle'});
+   await gotoPublic('http://localhost/fixflip-kalkulator/budget/');
    await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady);
    const bar=page.locator('.deal-type-card .deal-type-row');
    assert.equal(await bar.locator('[data-calculator="flip"]').evaluate(e=>e.hidden),true,'Admin disabled only Flip after reload: '+screen);
@@ -367,7 +376,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.waitForFunction(()=>document.documentElement.dataset.nicPage==='website',null,{timeout:15000});
    assert.equal(page.url(),'http://localhost/fixflip-kalkulator/','Admin back returns to the exact preview homepage');
    if(width===390){
-    await page.goto('http://localhost/fixflip-kalkulator/budget/',{waitUntil:'networkidle'});
+    await gotoPublic('http://localhost/fixflip-kalkulator/budget/');
     await page.locator('#nicMobileCalculatorTrigger').tap();
      await page.locator('#nicMobileCalculatorOptions [data-value="finance"]').tap();
     await page.waitForURL('**/fixflip-kalkulator/finanzierungsrechner/');
@@ -388,7 +397,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     assert.equal((await page.locator('.nic-mobile-calculator-current-text').textContent()).trim(),'Dein Budget berechnen','Dropdown follows browser back');
     // Standalone information pages do not contain calculator forms; their
     // selector must open the complete target document, not switch an empty shell.
-    await page.goto('http://localhost/fixflip-kalkulator/ueber-uns/',{waitUntil:'networkidle'});
+    await gotoPublic('http://localhost/fixflip-kalkulator/ueber-uns/');
     assert(await page.locator('#nicMobileCalculatorTrigger').isVisible(),'Standalone about page has a visible picker');
     await page.locator('#nicMobileCalculatorTrigger').tap();
      await page.locator('#nicMobileCalculatorOptions [data-value="finance"]').tap();
@@ -405,7 +414,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
      }));
      throw new Error('Standalone picker must load the complete finance calculator: '+JSON.stringify(diagnostic)+'; '+error.message);
     }
-    await page.goto('http://localhost/fixflip-kalkulator/budget/',{waitUntil:'networkidle'});
+    await gotoPublic('http://localhost/fixflip-kalkulator/budget/');
     const originalMenu=await page.locator('.deal-type-card').elementHandle();
     await page.setViewportSize({width:844,height:390});
     await page.locator('.app>main.section>.deal-type-card').waitFor({state:'attached'});
@@ -433,7 +442,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
       assert(dimensions.headerHeight>0,'Header height retained at '+narrowWidth+'px');
     }
    }
-   await page.goto('http://localhost/fixflip-kalkulator/nebenkostenabrechnung/',{waitUntil:'networkidle'});
+   await gotoPublic('http://localhost/fixflip-kalkulator/nebenkostenabrechnung/');
    const content = page.locator('#nicContentView');
    const settlement = content.locator(':scope > [data-settlement]');
    const manual = content.locator('[data-nic-settlement-action="manual"]');
@@ -452,30 +461,46 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    };
    await manual.waitFor({state:'visible'});
    assert.equal(await settlement.count(),0,'Settlement starts on its information page');
-   await content.getByRole('link',{name:/Finanzierungsdemo öffnen/}).click();
-   await page.waitForURL('**/nebenkostenabrechnung/?demo=finanzierung');
-   const demoStats=settlement.locator('#statistik');
-   await demoStats.waitFor();
-   const demoTiles=demoStats.locator('.portfolio-metrics [data-metric]');
-   assert.equal(await demoTiles.count(),6);
-   assert.match(await demoTiles.first().innerText(),/9\.175,00.*Rechnerischer Überschuss/s);
-   const demoCosts=demoStats.locator('[data-metric="operatingExpenses"]');
-   assert.match(await demoCosts.innerText(),/^3\.980,00\s*€\s*Ø pro Monat: 331,67\s*€\s*Laufende Betriebskosten\s*$/s);
-   const demoPeriod=demoStats.getByRole('combobox',{name:'Darstellung',exact:true});
-   await demoPeriod.selectOption({label:'Monatsdurchschnitt'});
-   assert.match(await demoCosts.innerText(),/^331,67\s*€\s*Laufende Betriebskosten\s*$/s);
-   await demoPeriod.selectOption('year');
-   assert.match(await demoTiles.last().innerText(),/12,\d{2}\s*%.*Leerstandsquote/s);
-   const lending=demoStats.locator('details[data-record-id="demo-a"]');
-   await lending.locator('summary').click();
-   assert.match(await lending.innerText(),/Restschuld \(geschätzt\).*126\.680,00/s);
-   await settlement.getByRole('link',{name:'Demo verlassen',exact:true}).click();
-   await page.waitForURL('**/nebenkostenabrechnung/');
-   await manual.waitFor({state:'visible'});
+   const demoIndicator=page.getByRole('button',{name:'Demo-Modus',exact:true});
+   await demoIndicator.waitFor({state:'hidden'});
+   assert.equal(await page.locator('html').evaluate(el=>el.classList.contains('nic-demo-fixed')),false);
+   // These two viewport tests retain the desktop user agent, including
+   // the narrow tablet layout. The phone-only footer is exercised separately.
+   const assertInlineIndicator=async mounted=>{
+    const geometry=await demoIndicator.evaluate((button,mounted)=>{
+     const card=document.getElementById('nicContentView'),cardBox=card.getBoundingClientRect();
+     const rect=button.getBoundingClientRect(),css=getComputedStyle(button),workspace=card.querySelector('[data-settlement]');
+     const cardStyle=getComputedStyle(card),scale=cardBox.width/card.offsetWidth;
+     const innerLeft=cardBox.left+(parseFloat(cardStyle.borderLeftWidth)+parseFloat(cardStyle.paddingLeft))*scale;
+     const innerRight=cardBox.right-(parseFloat(cardStyle.borderRightWidth)+parseFloat(cardStyle.paddingRight))*scale;
+     const shell=mounted?workspace.shadowRoot.querySelector('.shell').getBoundingClientRect():null;
+     const panel=mounted?workspace.shadowRoot.querySelector('.shell > .page.active').getBoundingClientRect():null;
+     return {inline:button.classList.contains('nic-demo-inline'),slot:button.assignedSlot?.name||'',position:css.position,line:parseFloat(css.borderBottomWidth),lineStyle:css.borderBottomStyle,scale,center:css.textAlign,
+      parent:mounted?button.parentElement===workspace:button.parentElement===card,
+      left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom,cardLeft:cardBox.left,cardRight:cardBox.right,cardBottom:cardBox.bottom,
+      expectedLeft:shell?.left??innerLeft,expectedRight:shell?.right??innerRight,panelBottom:panel?.bottom??null,shellBottom:shell?.bottom??null};
+    },mounted);
+    assert.equal(geometry.inline,true);assert.equal(geometry.parent,true);assert.equal(geometry.position,'static');
+    assert.equal(geometry.slot,mounted?'nic-demo-indicator':'');assert.equal(geometry.lineStyle,'solid');
+    assert(geometry.line>0&&Math.abs((geometry.line-2)*geometry.scale)<=1,'Thin rule remains visible under desktop pixel rounding');assert.equal(geometry.center,'center');
+    assert(Math.abs(geometry.left-geometry.expectedLeft)<2&&Math.abs(geometry.right-geometry.expectedRight)<2,JSON.stringify(geometry));
+    assert(geometry.left>geometry.cardLeft&&geometry.right<geometry.cardRight&&geometry.bottom<=geometry.cardBottom,JSON.stringify(geometry));
+    if(mounted)assert(geometry.top>=geometry.panelBottom&&Math.abs(geometry.bottom-geometry.shellBottom)<6,JSON.stringify(geometry));
+   };
+   await page.evaluate(()=>{
+    const store=window.NICDemo.store();
+    store.setItems({'nic-settlement-draft-v1':null,'nic-settlement-archive-v1':'[]'});
+   });
    await manual.click();
    await page.waitForURL('**/nebenkostenabrechnung/?modus=manuell');
    const objectSummary=settlement.locator('summary').filter({hasText:'2. Objekt'});
    await objectSummary.waitFor({state:'visible'});
+   await demoIndicator.waitFor({state:'visible'});
+   await assertInlineIndicator(true);
+   assert(await demoIndicator.locator('.nic-demo-indicator-chevron').isVisible());
+   await demoIndicator.click();
+   assert.equal(await page.getByRole('button',{name:'Demo-Modus beenden'}).count(),0);
+   await page.keyboard.press('Escape');
    assert.equal(await settlement.locator('.billing-master-group').first().getAttribute('open'),'','Manual entry opens the landlord section');
    await objectSummary.click();
    await settlement.locator('#wizardYear').waitFor({state:'visible'});
@@ -512,47 +537,28 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await settlement.locator('#printPreview').isVisible(),false,'Incomplete master data returns to the details step');
    assert.equal(await settlement.locator('#abrechnungen').isVisible(),false,'Invalid creation must not navigate to archive');
    assert.equal(await settlement.locator('#wizardYear').inputValue(),'2025','Validation preserves inputs in the open form');
-   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1'))?.fields.wizardYear ?? ''),'','Incomplete master data is not saved');
+   assert.equal(await page.evaluate(()=>JSON.parse(window.NICDemo.store().getItem('nic-settlement-draft-v1'))?.fields.wizardYear ?? ''),'','Incomplete master data is not saved');
    await exit.click();
    await page.waitForURL('**/nebenkostenabrechnung/');
    await manual.waitFor({state:'visible'});
    assert.equal(await settlement.count(),0,'Leaving manual entry returns to the start page');
+   await demoIndicator.waitFor({state:'hidden'});
    await page.goto('http://localhost/fixflip-kalkulator/nebenkostenabrechnung/?modus=upload');
    await verifyImportSamples(page,width);
    await exit.click();
    await page.waitForURL('**/nebenkostenabrechnung/');
    await upload.waitFor({state:'visible'});
-   // Exercise the real shared navigation AND native chooser, with an isolated OCR
-   // endpoint to verify the exact selected bytes reach the workspace.
-   const expectedBytes=Buffer.from('synthetic file chooser regression');
-   let received=0;
-   await page.route('**/landing-ocr-test',async route=>{
-    received++;
-    assert.deepEqual(route.request().postDataBuffer(),expectedBytes);
-    await route.fulfill({contentType:'application/json',body:JSON.stringify([{text:'Einzelabrechnung 2025\nVerteilerschlüssel Ihr Betrag\nUmlagefähige Kosten\nHausmeister 100,00 € Direktzuordnung 100,00 €\nKosten umlagefähig 100,00 € 100,00 €'}])});
-   });
-   await page.evaluate(()=>{window.nicWegImportEndpoint=new URL('landing-ocr-test',location.href).href;window.__landingDocumentToken='keep-document';});
+   // Use the ordinary landing picker, then cancel before choosing a file.
+   // The demo browser test covers the same import handler with the combined PDF.
    const chooserPromise=page.waitForEvent('filechooser',{timeout:10000});
    await upload.click();
    const chooser=await chooserPromise;
    assert.equal(new URL(page.url()).searchParams.has('modus'),false,'Opening the picker must not navigate away before file selection');
-   await chooser.setFiles({name:'landing-regression.jpg',mimeType:'image/jpeg',buffer:expectedBytes});
-   await page.waitForURL('**/nebenkostenabrechnung/?modus=upload');
-   await settlement.locator('#wegUploadButton').waitFor({state:'visible'});
-   try{
-    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')||'{}').ocrImportAudit?.imported===1,null,{timeout:15000});
-   }catch(error){
-    const state=await page.evaluate(()=>({status:document.querySelector('[data-settlement]')?.shadowRoot?.getElementById('uploadSelection')?.textContent,audit:JSON.parse(localStorage.getItem('nic-settlement-draft-v1')||'{}').ocrImportAudit,documentToken:window.__landingDocumentToken,url:location.href}));
-    throw new Error('Landing import diagnostic: '+JSON.stringify({received,state,errors})+'; '+error.message);
-   }
-   assert.equal(received,1,'Landing selection reaches the import exactly once');
-   assert.equal(await page.evaluate(()=>window.__landingDocumentToken),'keep-document','No full reload during file selection');
-   await page.unroute('**/landing-ocr-test');
-   await exit.click();
-   await page.waitForURL('**/nebenkostenabrechnung/');
+   await chooser.setFiles([]);
    await upload.waitFor({state:'visible'});
    assert.equal(await settlement.count(),0,'Leaving upload returns to the start page');
-   await page.evaluate(()=>{localStorage.removeItem('nic-settlement-draft-v1');});
+   await demoIndicator.waitFor({state:'hidden'});
+   await page.evaluate(()=>{window.NICDemo.store().setItems({'nic-settlement-draft-v1':null});});
    await page.reload({waitUntil:'networkidle'});
    await manual.click();
    await page.waitForURL('**/nebenkostenabrechnung/?modus=manuell');
@@ -564,27 +570,18 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await settlement.locator('#wizardYear').inputValue(),'','Reopening after leaving an unvalidated form starts without those values');
    await openContacts();
    const contacts = settlement.locator('#kontakte');
-   assert.equal(await contacts.getByLabel('Kontaktrolle').isVisible(),false,'Contact entry starts collapsed');
+   assert.equal(await contacts.getByRole('combobox',{name:'Kontaktrolle',exact:true}).isVisible(),false,'Contact entry starts collapsed');
    await contacts.getByRole('button',{name:'Kontakterfassung öffnen'}).click();
-   assert(await contacts.getByLabel('Kontaktrolle').isVisible(),'Contact entry opens');
+   assert(await contacts.getByRole('combobox',{name:'Kontaktrolle',exact:true}).isVisible(),'Contact entry opens');
    await contacts.getByRole('button',{name:'Kontakterfassung schließen'}).click();
-   assert.equal(await contacts.getByLabel('Kontaktrolle').isVisible(),false,'Contact entry closes');
+   assert.equal(await contacts.getByRole('combobox',{name:'Kontaktrolle',exact:true}).isVisible(),false,'Contact entry closes');
    await contacts.getByRole('button',{name:'Kontakterfassung öffnen'}).click();
-   await contacts.getByLabel('Kontaktrolle').selectOption('Mieter/in');
+   await contacts.getByRole('combobox',{name:'Kontaktrolle',exact:true}).selectOption('Mieter/in');
    await contacts.locator('#settlementContactField1').fill('Mara');
    await contacts.getByLabel('Name',{exact:true}).fill('Test');
-   const tenancyGroup=contacts.locator('#tenantDetails > details:nth-of-type(1)');
-   const rentGroup=contacts.locator('#tenantDetails > details:nth-of-type(2)');
    const historyGroup=contacts.locator('details:has(> #tenantSettlementHistory)');
-   assert.equal(await contacts.locator('#tenantDetails details[open]').count(),0,'Tenant groups start closed');
-   await tenancyGroup.locator('summary').click();
-   await contacts.getByLabel('Mietbeginn').fill('2025-01-01');
-   await contacts.getByLabel('Mietende').fill('2026-10-31');
-   assert.equal(await contacts.locator('#tenantActive').count(),0,'Active checkbox removed');
-   await tenancyGroup.locator('summary').click();
-   assert.equal(await contacts.getByLabel('Mietbeginn').isVisible(),false);
-   await rentGroup.locator('summary').click();
-   const periods = contacts.locator('.tenant-rent-period');
+   assert.equal(await contacts.getByLabel('Mietbeginn',{exact:true}).count(),0);
+   assert.equal(await contacts.getByLabel('Mietkaution (€)',{exact:true}).count(),0);
    if (width === 390) {
     const sizes = await contacts.locator('#contactEntryBody input:not([type=hidden],[type=checkbox],[type=radio]):visible, #contactEntryBody select:visible').evaluateAll(fields =>
      fields.map(field => ({
@@ -595,43 +592,25 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     assert.ok(sizes.length > 3 && sizes.every(field => field.height === sizes[0].height && Math.abs(field.width - field.available) <= 1),
      'Mobile tenant form uses equal-height, full-width controls: ' + JSON.stringify(sizes));
    }
-   for (const [i, validFrom, coldRent, operatingCosts, heatingCosts] of [
-    [0,'2025-01-01','690.50','120',''], [1,'2025-07-01','720','135','90']
-   ]) {
-    if(i) await contacts.getByRole('button',{name:'Mietanpassung hinzufügen'}).click();
-    const period = periods.nth(i);
-    await period.getByLabel('Gültig ab').fill(validFrom);
-    await period.getByLabel('Kaltmiete (€)').fill(coldRent);
-    await period.getByLabel('Betriebskosten (€)').fill(operatingCosts);
-    await period.getByLabel('Heizkosten (€)').fill(heatingCosts);
-   }
    await contacts.getByRole('button',{name:'Kontakt übernehmen'}).click();
+   assert.equal(await contacts.getByRole('button',{name:'+ Mietverhältnis hinzufügen',exact:true}).isVisible(),true);
    await page.reload();
    await openContacts();
    const edit = contacts.locator('#contactOverview').getByRole('button',{name:'Mara Test · Mieter/in bearbeiten',exact:true});
    const contactPicker=contacts.getByRole('combobox',{name:'Kontakt auswählen',exact:true});
    await contactPicker.fill('Mara Test');
    await contacts.getByRole('option',{name:'Mara Test · Mieter/in',exact:true}).click();
-   assert.equal(await contacts.getByLabel('Mietbeginn').inputValue(),'2025-01-01');
-   assert.equal(await contacts.getByLabel('Mietende').inputValue(),'2026-10-31');
-   assert.equal(await contacts.locator('#tenantActive').count(),0);
-   assert.equal(await contacts.locator('#tenantDetails details[open]').count(),0,'Reopened contact starts collapsed');
+   assert.equal(await contacts.locator('#tenantDetails').count(),0);
    await historyGroup.locator('summary').click();
-   assert.equal(await historyGroup.getByText('Noch keine gespeicherten Mieterabrechnungen.').isVisible(),true);
+   await historyGroup.getByText('Hier findest du deine gespeicherten Betriebs- und Heizkostenabrechnungen. Bisher sind keine vorhanden.',{exact:true}).waitFor({state:'visible'});
    await historyGroup.locator('summary').click();
-   assert.equal(await periods.count(),2);
-   assert.equal(await periods.nth(1).getByLabel('Gültig ab').inputValue(),'2025-07-01');
-   assert.equal(await periods.nth(0).getByLabel('Kaltmiete (€)').inputValue(),'690.50');
-   assert.equal(await periods.nth(1).getByLabel('Betriebskosten (€)').inputValue(),'135');
-   assert.equal(await periods.nth(0).getByLabel('Heizkosten (€)').inputValue(),'');
-   assert.equal(await periods.nth(1).getByLabel('Heizkosten (€)').inputValue(),'90');
    await contacts.locator('#settlementContactField1').fill('Maria');
    await contacts.getByRole('button',{name:'Änderungen speichern'}).click();
    assert.equal(await edit.count(),0);
    assert.equal(await contacts.getByRole('button',{name:'Maria Test · Mieter/in bearbeiten'}).count(),1);
    assert.equal(await contacts.getByText('Kontakt gespeichert.').count(),0);
    await contacts.getByRole('button',{name:'Kontakt hinzufügen'}).click();
-   await contacts.getByLabel('Kontaktrolle').selectOption('Vermieter/in');
+   await contacts.getByRole('combobox',{name:'Kontaktrolle',exact:true}).selectOption('Vermieter/in');
    await contacts.locator('#settlementContactField1').fill('Zweiter Kontakt');
    await contacts.getByRole('button',{name:'Kontakt übernehmen'}).click();
    const mariaEdit = contacts.locator('#contactOverview').getByRole('button',{name:'Maria Test · Mieter/in bearbeiten',exact:true});
@@ -644,14 +623,14 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await removeContact.isVisible(),true);
    page.once('dialog',dialog=>dialog.accept());
    await removeContact.click();
-   assert.equal(await mariaEdit.count(),0,'Confirm removes the contact');
+   await mariaEdit.waitFor({state:'detached'});
    await page.reload();
    await openContacts();
    assert.equal(await mariaEdit.count(),0,'Deleted contact stays deleted after reload');
    assert.equal(await contacts.getByRole('button',{name:'Zweiter Kontakt · Vermieter/in bearbeiten'}).count(),1,'Other contacts stay available');
    await exit.click();
    await page.waitForURL('**/nebenkostenabrechnung/');
-   await page.goto('http://localhost/fixflip-kalkulator/',{waitUntil:'networkidle'});
+   await gotoPublic('http://localhost/fixflip-kalkulator/');
    const budget=page.locator('a[href="/fixflip-kalkulator/budget/"]').first();
    await budget.click();
    await page.waitForURL('**/fixflip-kalkulator/budget/');
@@ -660,6 +639,45 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await page.locator('html').getAttribute('data-nic-page'),'website');
    assert.equal(await page.evaluate(()=>localStorage.getItem('nic_site_settings_v1')),legacyJSON,'Old settings are preserved');
    assert.equal(await page.evaluate(()=>localStorage.getItem('nic_preview_input_preservation_test')),'keep-inputs','Other browser data preserved');
+   if(width===390){
+    const phone=await browser.newPage({...devices['iPhone 13'],serviceWorkers:'block'});
+    phone.on('pageerror',e=>errors.push(e.message));
+    await phone.route('**/*',servePreview);
+    await phone.goto('http://localhost/fixflip-kalkulator/nebenkostenabrechnung/',{waitUntil:'networkidle'});
+    const consent=phone.getByRole('button',{name:'Ablehnen',exact:true});
+    await consent.waitFor({state:'visible'});await consent.tap();
+    const indicator=phone.getByRole('button',{name:'Demo-Modus',exact:true});
+    const assertFixed=async mounted=>{
+     await indicator.waitFor();
+     const bounds=await indicator.evaluate((button,mounted)=>{
+      const rect=button.getBoundingClientRect(),root=document.querySelector('[data-settlement]')?.shadowRoot;
+      const nav=mounted?root?.querySelector('.tabs').getBoundingClientRect():null;
+      return {fixed:getComputedStyle(button).position,inline:button.classList.contains('nic-demo-inline'),bottom:rect.bottom,top:rect.top,viewport:innerHeight,navBottom:nav?.bottom};
+     },mounted);
+     assert.equal(bounds.fixed,'fixed');assert.equal(bounds.inline,false);assert(Math.abs(bounds.bottom-bounds.viewport)<1,JSON.stringify(bounds));
+     if(mounted)assert(Math.abs(bounds.navBottom-bounds.top)<2,JSON.stringify(bounds));
+    };
+    await indicator.waitFor({state:'hidden'});
+    assert.equal(await phone.evaluate(()=>document.documentElement.classList.contains('nic-demo-fixed')),false,'Phone landing does not reserve a demo footer');
+    await phone.locator('[data-nic-settlement-action="manual"]').tap();
+    await phone.locator('[data-settlement] .shell').waitFor();
+    await assertFixed(true);
+    await phone.locator('[data-settlement] .tabs > [data-page="abrechnungen"]').tap();
+    await phone.getByRole('button',{name:'Abrechnungen filtern'}).tap();
+    for(const caption of ['Objekt','Jahr','Status']){
+     const source=phone.locator('#archiveFilter'+caption),trigger=source.locator('xpath=following-sibling::*[1][@data-nic-dropdown-proxy]');
+     await trigger.tap();
+     const list=phone.locator('nic-one-tap-options').getByRole('listbox',{name:caption});
+     const [a,b]=await Promise.all([source.boundingBox(),list.boundingBox()]);
+     assert(Math.abs(a.x-b.x)<=1&&Math.abs(a.width-b.width)<=1,'Preview phone dropdown full field width: '+caption);
+     await list.getByRole('option').first().tap();
+     assert.equal(await list.count(),0);
+    }
+    await phone.goto('http://localhost/fixflip-kalkulator/budget/',{waitUntil:'networkidle'});
+    await indicator.waitFor({state:'hidden'});
+    assert.equal(await phone.evaluate(()=>document.documentElement.classList.contains('nic-demo-fixed')),false);
+    await phone.close();
+   }
    assert.deepEqual(errors,[],'No browser errors');
    assert.deepEqual(missing,[],'No missing or origin-root assets');
    assert.deepEqual(backend,[],'No production backend access');

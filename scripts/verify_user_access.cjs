@@ -91,3 +91,10 @@ assert(source.includes(".nic-auth-dialog label > :is(input:not([type=checkbox]),
 assert(source.includes("(legacyClass?' '+legacyClass:''),lang:'de'"));
 assert(source.includes("white-space:normal;overflow-wrap:break-word;word-break:normal;hyphens:auto;-webkit-hyphens:auto"));
 assert(!source.includes('wordEnd>prefix.length*0.65'),'Do not split normal words at page boundaries');
+
+// Global notice typography and geometry are independent of inline PDF import notices.
+assert(source.includes('font:400 var(--nic-body-font-size,16px)'));
+assert(!source.includes("const heading=title?element('strong',title)"));
+assert(source.includes("cross.setAttribute('stroke-width','1.5')"));
+assert(source.includes('scale(1.0208333333)'));
+assert(source.includes('parseFloat(getComputedStyle(text).lineHeight)*2+0.5'));

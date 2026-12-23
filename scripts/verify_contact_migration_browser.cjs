@@ -50,9 +50,26 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
    return {ok:true,applied:true,changeRequired:true,revision:++revision};
   });
   let documents;
+  const objectDocuments=new Map(),deletedObjectDocuments=new Set();
   const deletedDocuments=new Set();
   await page.exposeFunction('fixturePrivateDocuments',(kind,action,body,id)=>{
    assert.equal(id,owner);
+   if(kind==='objectdocs'){
+    if(action==='list')return body.objectId===undefined?{keys:[...objectDocuments.keys()]}:
+     {records:[...objectDocuments.values()].filter(item=>item.value.objectId===body.objectId).map(item=>item.value)};
+    if(action==='get')return {record:objectDocuments.get(body.key)??null};
+    if(action==='check-deleted')return {keys:body.keys.filter(key=>deletedObjectDocuments.has(key))};
+    assert.equal(action,'write');
+    for(const op of body.operations){
+     if(op.action==='delete'){if(objectDocuments.delete(op.key))deletedObjectDocuments.add(op.key);continue;}
+     assert.equal(op.action,'add');
+     assert.equal(op.field,'blob');assert.equal(op.mime,'application/pdf');
+     assert(draft().objects.some(object=>object.id===op.value.objectId),'PDF belongs to a saved object');
+     assert(!objectDocuments.has(op.key)&&!deletedObjectDocuments.has(op.key));
+     objectDocuments.set(op.key,op);
+    }
+    return {ok:true};
+   }
    assert.equal(kind,'contactdocs');
    documentRequests.push(action);
    const contactId=JSON.parse(state.values[draftKey]).leases[0]?.tenantId;
@@ -111,7 +128,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   assert.equal(draft().contacts[newId][1],'Clara');
   await page.locator('.tabs > [data-page="kontakte"]').click();
   await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
-  const addPartner=page.getByRole('button',{name:'＋ Weiterer Vertragspartner (optional)',exact:true});
+  const addPartner=page.getByRole('button',{name:'＋ Weitere Mitmieter (optional)',exact:true});
   await addPartner.click();
   await page.locator('#contractPartnerFirst').fill('Lisien');
   await page.locator('#contractPartnerLast').fill('Schmitz');
@@ -134,7 +151,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
    }
   }
   assert.equal(await page.locator('#contractPartnerLast').inputValue(),'Schmitz');
-  await page.getByRole('button',{name:'Weiteren Vertragspartner entfernen',exact:true}).click();
+  await page.getByRole('button',{name:'Mitmieter entfernen',exact:true}).click();
   await saveChanges.click();
   await jointContact.waitFor({state:'detached'});
   await page.waitForLoadState('networkidle');
@@ -318,18 +335,25 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
   await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
   await page.locator('#contactLeasePanel summary').click();
-  await page.getByRole('button',{name:'＋ Bewohner zuordnen'}).click();
+  await page.getByRole('button',{name:'Mietverhältnis bearbeiten',exact:true}).click();
   let dialog=page.locator('dialog[open]');
-  await dialog.getByLabel('Kontakt',{exact:true}).selectOption(mia);
-  await dialog.getByLabel('Rolle im Mietverhältnis').selectOption('Untermieter');
-  await dialog.getByLabel('Einzugsdatum (optional)').fill('2025-02-01');
-  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
-  await dialog.waitFor({state:'detached'});
-  const resident=draft().leases[0].residents[0];
-  assert.equal(resident.contactId,mia);
-  assert.equal(resident.role,'Untermieter');
-  assert.equal(draft().leases.length,1);
-  assert.equal(draft().contacts[mia][0],'Vermieter/in');
+  assert.equal(await dialog.getByRole('button',{name:'Weiteren Kontakt zuordnen',exact:true}).count(),0);
+  await dialog.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  const unitName=draft().units.find(unit=>unit.id===draft().leases[0].unitId).name;
+  await page.locator('.tabs > [data-page="einheiten"]').evaluate(el=>el.click());
+  const unitButton=page.locator('#einheiten').getByRole('button',{name:unitName+' bearbeiten',exact:true});
+  await unitButton.evaluate(button=>{button.closest('details').open=true;});
+  await unitButton.click();
+  const leaseEditor=page.locator('.unit-lease-editor');
+  await leaseEditor.locator('summary').click();
+  assert.equal(await leaseEditor.getByRole('button',{name:/Bewohner zuordnen|Untermieter zuordnen/}).count(),0);
+  const legacyDraft=draft();
+  const resident={id:require("node:crypto").randomUUID(),contactId:mia,role:'Untermieter',start:'2025-02-01',end:''};
+  legacyDraft.leases[0].residents=[resident];
+  state={...state,values:{...state.values,[draftKey]:JSON.stringify(legacyDraft)}};
+  await page.reload();
+  await page.locator('#contactOverview').waitFor({state:'attached'});
+  await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
   await page.locator('#contactOverview').getByRole('button',{name:/Mia Nord.*Untermieter/}).click();
   await page.getByLabel('Postanschrift',{exact:true}).evaluate(field=>{field.closest('details').open=true;});
   await page.getByLabel('Postanschrift',{exact:true}).selectOption(resident.id);
@@ -354,7 +378,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
   await page.locator('#contactOverview').getByRole('button',{name:/Clara Neu/}).click();
   await page.locator('#contactLeasePanel summary').click();
-  await page.getByRole('button',{name:/Weiteres Mietverhältnis hinzufügen/}).click();
+  await page.getByRole('button',{name:/Mietverhältnis hinzufügen/}).click();
   dialog=page.locator('dialog[open]');
   await dialog.getByLabel('Objekt und Einheit').selectOption(draft().units[0].id);
   await dialog.getByLabel('Mietbeginn',{exact:true}).fill('2025-02-01');
@@ -377,7 +401,54 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('.tabs > [data-page="kontakte"]').click();
   await page.locator('#contactOverview').getByRole('button',{name:/Mia Nord.*Untermieter/}).click();
   assert.equal(await page.getByLabel('Postanschrift',{exact:true}).inputValue(),resident.id);
+  // Upload a real PDF via the object editor, export it together with contact PDFs,
+  // then restore the package into an empty current-model account.
+  const realPdf=fs.readFileSync('scripts/fixtures/demo-hausgeld-heizkosten.pdf');
+  await page.locator('.tabs > [data-page="objekte"]').evaluate(el=>el.click());
+  const objectId=draft().objects[0].id;
+  await page.locator('#objectOverview .immobilien-object-edit').click();
+  await page.locator('#objectDocumentList').locator('..').locator(':scope > summary').click();
+  await page.locator('#objectDocumentFile').setInputFiles({name:'Energieausweis.pdf',mimeType:'application/pdf',buffer:realPdf});
+  await page.locator('#objectDocumentList').getByRole('button',{name:/Energieausweis.pdf ·/}).waitFor();
+  assert.equal(objectDocuments.size,1);
+  const [objectDocId]=objectDocuments.keys();
+  const originalObjectDoc=objectDocuments.get(objectDocId);
+  assert.equal(originalObjectDoc.value.objectId,objectId);
+  await page.locator('.settings-gear').click();
+  await page.locator('.settings-menu > summary').click();
+  await page.locator('[data-section-option="datenexport"]').click();
+  await page.locator('[data-export-pdfs="master"]').check();
+  const [fullZip]=await Promise.all([page.waitForEvent('download'),page.locator('[data-export="master"]').click()]);
+  const objectZip={name:fullZip.suggestedFilename(),mimeType:'application/zip',buffer:fs.readFileSync(await fullZip.path())};
+  const sourceContactPdf=[...documents.values()].find(record=>record.mime==='application/pdf');
+  assert(sourceContactPdf,'Contact PDF exists in the source account');
+  // Simulate an empty account with no deletion register or document records.
+  state={values:{[draftKey]:JSON.stringify({modelVersion:2,contactVersion:1,contacts:{},objects:[],units:[],leases:[],fields:{},references:{},rows:[]})}};
+  revision++;
+  documents.clear();deletedDocuments.clear();objectDocuments.clear();deletedObjectDocuments.clear();
+  await page.reload();
+  await page.locator('#contactOverview').waitFor({state:'attached'});
+  await page.locator('.tabs > [data-page="abrechnung"]').evaluate(el=>el.click());
+  await page.locator('#wegUploadInput').setInputFiles(objectZip);
+  await page.getByRole('button',{name:'Stammdaten und PDFs übernehmen',exact:true}).click();
+  await page.getByText(/2 PDF-Anhänge zugeordnet/).waitFor();
+  assert.equal(objectDocuments.size,1);
+  const restoredObjectDoc=objectDocuments.get(objectDocId);
+  assert.deepEqual(restoredObjectDoc.value,originalObjectDoc.value);
+  assert.deepEqual(Buffer.from(restoredObjectDoc.binary,'base64'),realPdf);
+  assert.equal(documents.size,1);
+  const restoredContactPdf=[...documents.values()][0];
+  assert.equal(restoredContactPdf.binary,sourceContactPdf.binary);
+  assert(Object.hasOwn(draft().contacts,restoredContactPdf.value.contactId));
+  assert.equal(draft().contacts[restoredContactPdf.value.contactId][1],'Anna');
+  await page.locator('.tabs > [data-page="objekte"]').evaluate(el=>el.click());
+  await page.locator('#objectOverview .immobilien-object-edit').click();
+  await page.locator('#objectDocumentList').locator('..').locator(':scope > summary').click();
+  const restoredPdf=page.locator('#objectDocumentList').getByRole('button',{name:/Energieausweis.pdf ·/});
+  await restoredPdf.waitFor();
+  const [restoredDownload]=await Promise.all([page.waitForEvent('download'),restoredPdf.click()]);
+  assert.deepEqual(fs.readFileSync(await restoredDownload.path()),realPdf);
   assert.deepEqual(errors,[]);
-  console.log('Browser: Kontaktmigration, UUID, Löschung sowie übersprungener und bestätigter Wiederimport geprüft.');
+  console.log('Browser: Kontaktmigration, UUID, Löschregister, ZIP-Rückimport inklusive Kontakt- und Objekt-PDFs und bytegenauer Download geprüft.');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

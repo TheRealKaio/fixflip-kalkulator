@@ -71,17 +71,46 @@ assert.ok(Math.abs(vm.runInContext('gtzWeight(dateDay("2024-01-01"), dateDay("20
   section('    const gtzMonths=', '    function billingUnitRecord'),
   section('    function vacancyKey()', '    function segmentLabel'),
   section('    const overlaps=', '    function objectByName'),
-  section('    function needsWgShares(', '    function renderWgShares('),
+  section('    function needsWgShares(', '    function yearlyPositions('),
+  section('    function allocateTimelineAmount(', '    function settlementPaymentKey('),
   section('    function residentError(', '    function modelError('),
  ].join('\n'),wgContext);
- assert.equal(vm.runInContext('billingTimeline().length',wgContext),3);
- assert.equal(vm.runInContext('billingTimeline().at(-1).ownerShare',wgContext),true);
- assert.equal(vm.runInContext('wgPositionShares({},billingTimeline(),100,{A:43,B:56,owner:0})',wgContext),null);
- assert.deepEqual(Array.from(vm.runInContext('wgPositionShares({},billingTimeline(),100,{A:43,B:56,owner:1})',wgContext)),[43,56,1]);
+ assert.equal(vm.runInContext('billingTimeline().length',wgContext),2);
+ assert.ok(vm.runInContext('billingTimeline().every(segment=>segment.lease)',wgContext));
+ assert.deepEqual(Array.from(vm.runInContext('wgTimeWeights(billingTimeline())',wgContext)),[290.5,75.5]);
+ assert.deepEqual(Array.from(vm.runInContext('allocateTimelineAmount(36600,wgTimeWeights(billingTimeline()))',wgContext)),[29050,7550]);
+ assert.deepEqual(Array.from(vm.runInContext('allocateTimelineAmount(-36600,wgTimeWeights(billingTimeline()))',wgContext)),[-29050,-7550]);
+ assert.ok(Math.abs(vm.runInContext('wgTimeWeights(billingTimeline(),"gtz").reduce((a,b)=>a+b,0)',wgContext)-1000)<1e-8);
+ // October entrant: heating weights follow seasonal demand and split only overlapping days.
+ const octoberWeights=vm.runInContext('wgTimeWeights([{start:dateDay("2025-01-01"),end:dateDay("2025-12-31"),lease:{}},{start:dateDay("2025-10-01"),end:dateDay("2025-12-31"),lease:{}}],"gtz")',wgContext);
+ assert.ok(Math.abs(octoberWeights[0]-820)<1e-8);
+ assert.ok(Math.abs(octoberWeights[1]-180)<1e-8);
+ const weighted=vm.runInContext('wgTimeWeights([{start:1,end:4,lease:{id:"a"}},{start:3,end:4,lease:{id:"b"}}],"days",{a:70,b:30})',wgContext);
+ assert.ok(Math.abs(weighted[0]-3.4)<1e-8);
+ assert.ok(Math.abs(weighted[1]-.6)<1e-8);
+ const assignmentContext=vm.createContext({normalizedLabel:s=>s.toLowerCase(),isDirectImported:r=>r.direct===true,resolvedAllocationKey:r=>r.key,timeRow:r=>({method:r.method||'days'})});
+ vm.runInContext(section('    function canUseHeatingGtz(', '    function renderDirectAssignments('),assignmentContext);
+ const eligible=vm.runInContext('showTimeAssignment',assignmentContext);
+ const periods=[{start:1,end:10,lease:{}},{start:5,end:10,lease:{}}];
+ const heatingRow=(name, key='MEA',method='days',basis='unit')=>({key,method,dataset:{timeBasis:basis},querySelector:()=>({value:name})});
+ assert.equal(eligible(heatingRow('Heizkosten'),periods,true),true);
+ assert.equal(eligible(heatingRow('Heiz- und Warmwasserkosten'),periods,true),false);
+ assert.equal(eligible(heatingRow('Heizkosten','Verbrauch','meter'),periods,true),false);
+ assert.equal(eligible(heatingRow('Heizkosten','MEA','days','tenant'),periods,true),false);
+ assert.equal(eligible(heatingRow('Heizkosten'),[{start:1,end:10},{start:1,end:10}],true),false);
+ assert.deepEqual(Array.from(vm.runInContext('wgTimeWeights([{start:1,end:1},{start:2,end:4,lease:{}},{start:3,end:3,lease:{}},{start:5,end:5}])',wgContext)),[1,2.5,.5,1]);
+ assert.deepEqual(Array.from(vm.runInContext('wgTimeWeights([{start:1,end:3,lease:{}},{start:1,end:3,lease:{}}])',wgContext)),[1.5,1.5]);
  assert.equal(vm.runInContext(`residentError({...savedLeases[0],residents:[
   {id:'r',contactId:'b',role:'Mitbewohner',start:'2024-02-01',end:'2024-04-30'},
   {id:'s',contactId:'b',role:'Untermieter',start:'2024-05-01',end:''}
  ]},{b:['Mieter/in']})`,wgContext),'');
+ assert.equal(vm.runInContext(`residentError({...savedLeases[0],residents:[
+  {id:'partner',contactId:'b',role:'Mitmieter',start:'',end:''}
+ ]},{b:['Mieter/in']})`,wgContext),'');
+ assert.match(vm.runInContext(`residentError({...savedLeases[0],residents:[
+  {id:'partner',contactId:'b',role:'Mitmieter',start:'',end:''},
+  {id:'duplicate',contactId:'b',role:'Mitbewohner',start:'2024-06-01',end:''}
+ ]},{b:['Mieter/in']})`,wgContext),/bereits/);
  assert.match(vm.runInContext(`residentError({...savedLeases[0],residents:[
   {id:'r',contactId:'missing',role:'Untermieter',start:'',end:''}
  ]},{})`,wgContext),/Ungültige/);
@@ -94,6 +123,7 @@ assert.ok(Math.abs(vm.runInContext('gtzWeight(dateDay("2024-01-01"), dateDay("20
  Object.assign(wgContext,{
   byId:id=>fields[id]||element(),document:{createElement:element},paymentEditors:new Map(),
   timePeriod:()=>null,renderDistributionSummary(){},openDistributionTenant(){},
+  renderDirectAssignments(){},renderMeterReadings(){},
   action:(label,click)=>{buttons.push({label,click});return element();},
   makeImportEl:tag=>{const el=element();if(tag==='input')inputs.push(el);return el;},
   Option:class {},segmentLabel:s=>s.lease?.id||'owner',timeRelevantRows:()=>[row],
@@ -102,15 +132,11 @@ assert.ok(Math.abs(vm.runInContext('gtzWeight(dateDay("2024-01-01"), dateDay("20
  });
  vm.runInContext([
   section('    function renderTimeDistribution()', '    const mappingSources='),
-  section('    function renderWgShares(', '    function yearlyPositions('),
-  section('    function allocateTimelineAmount(', '    function settlementPaymentKey('),
   'renderTimeDistribution()'
  ].join('\n'),wgContext);
- assert.equal(inputs.length,5);
- inputs.forEach((input,i)=>input.value=String([40,30,20,9,1][i]));
- buttons.find(b=>b.label==='Anteile übernehmen').click();
- assert.deepEqual(Object.values(JSON.parse(row.dataset.wgShares)),[4000,3000,2000,900,100]);
- assert.deepEqual(Array.from(vm.runInContext('wgPositionWeights(billingTimeline(),101,{A:1,B:1,C:1,D:0,owner:0})',wgContext)),[34,34,33,0,0]);
+ assert.equal(inputs.length,0);
+ assert.ok(!buttons.some(b=>b.label==='Anteile übernehmen'));
+ assert.ok(Math.abs(vm.runInContext('wgTimeWeights(billingTimeline()).reduce((a,b)=>a+b,0)',wgContext)-366)<1e-8);
  wgContext.savedObjects[0].wg=false;
  assert.equal(vm.runInContext('billingTimeline().length',wgContext),0);
 }
@@ -160,7 +186,7 @@ assert.equal(importedLegacy.objects[0].fields.propertyStreet,'Musterstraße 7');
 assert.equal(importedLegacy.units[0].name,'092');
 assert.equal(importedLegacy.units[0].area,'80,25');
 assert.equal(importedLegacy.units[0].share,'500/10000');
-assert.equal(importedLegacy.contacts[0][12].deposit,'1000');
+assert.equal(importedLegacy.contacts[0][12],null);
 assert.equal(importedLegacy.leases[0].tenantId,'0');
 assert.deepEqual(importedLegacy.leases[0].periods.map(period=>[period.validFrom,period.coldRent]),[['2024-01-01','900'],['2024-07-01','950']]);
 assert.throws(()=>vm.runInContext("legacyRows[3][31]='1000';legacyRows[3][30]='2024-01-01';readLegacyMasterWorkbook(legacyTables)",context),/Widersprüchliche Mietkonditionen/);
@@ -207,6 +233,10 @@ assert.equal(advances(rates,'2024-02-15','2024-02-29'),12931);
 assert.equal(advances([...rates,{validFrom:'2024-07-01',operatingCosts:'200',heatingCosts:'100'}],'2024-01-01','2024-12-31'),330000);
 assert.equal(advances([], '2024-01-01','2024-01-31'),0);
 assert.equal(vm.runInContext('scheduledAdvanceCents(null,dateDay("2024-01-01"),dateDay("2024-01-31"))',context),0);
+// A rate change must sum both intervals, never extrapolate the last rate.
+const changedRates=[{validFrom:'2025-01-01',operatingCosts:'245',heatingCosts:'0'},{validFrom:'2025-03-01',operatingCosts:'231',heatingCosts:'0'}];
+assert.equal(advances(changedRates,'2025-01-01','2025-12-31'),280000);
+assert.equal(advances(changedRates,'2025-03-01','2025-12-31'),231000);
 assert.equal(advances([{validFrom:'2024-07-01',operatingCosts:'150',heatingCosts:'100'}],'2024-01-01','2024-12-31'),150000);
 assert.equal(advances([{validFrom:'2024-01-01',heatingCosts:'100'}],'2024-01-01','2024-01-31'),10000);
 assert.equal(advances([{validFrom:'2024-01-01',operatingCosts:'',heatingCosts:''}],'2024-01-01','2024-01-31'),0);
@@ -237,6 +267,22 @@ console.log('Vorauszahlungen: Volljahr, Mieterwechsel, Teilmonat im Schaltjahr, 
  assert.equal(paid(),0);
  vm.runInContext('settlementPayments[settlementPaymentKey(lease)]=""',paymentContext);
  assert.equal(paid(),300000);
+ // Exercise persistence with the production save routine, including a real zero override.
+ const saveContext=vm.createContext({settlementPayments:{},paymentEditors:new Map(),paymentInputCents:value=>value===''?null:Math.round(Number(value.replace(',','.'))*100),saveDraft:()=>true});
+ vm.runInContext(section('    function savePaymentEditors()', '    function meterSegmentKey('),saveContext);
+ const persist=(initial,value,scheduled)=>{saveContext.paymentEditors=new Map([['lease',{input:{value},status:{},initialValue:initial,scheduled}]]);return vm.runInContext('savePaymentEditors()',saveContext);};
+ assert.equal(persist('3000,00','0,00',300000),true);
+ assert.equal(saveContext.settlementPayments.lease,'0,00');
+ assert.equal(persist('0,00','3000,00',300000),true);
+ assert.equal(Object.hasOwn(saveContext.settlementPayments,'lease'),false);
+ assert.equal(persist('0,00','25,00',0),true);
+ assert.equal(saveContext.settlementPayments.lease,'25,00');
+ assert.equal(persist('25,00','0,00',0),true);
+ assert.equal(Object.hasOwn(saveContext.settlementPayments,'lease'),false);
+ assert.equal(persist('3000,00','1500,00',300000),true);
+ saveContext.saveDraft=()=>false;
+ assert.equal(persist('1500,00','',300000),false);
+ assert.equal(saveContext.settlementPayments.lease,'1500,00');
  console.log('Manuelle Vorauszahlungen, Null-Überschreibung, serialisierte Speicherung und Rückkehr zum Vorschlag geprüft.');
 }
 
@@ -441,6 +487,13 @@ console.log('OCR-Randzeichen, Kontonummern, Mindestlänge und Flächeneinheiten 
  assertAccess.equal(decide(rules({contacts:'hidden'}),'contacts',true),'hidden');
  assertAccess.equal(decide(rules({share:'users'}),'share',false),'users');
  assertAccess.equal(decide({},'manual',false),'all');
+ for(const policy of ['all','users','hidden'])for(const action of ['download','share']){
+   assertAccess.equal(decide(rules({[action]:policy}),action,true,true),'hidden');
+   assertAccess.equal(decide(rules({[action]:policy}),action,true,false),policy==='hidden'?'hidden':'all');
+ }
+ assertAccess.equal(decide(rules({reports:'users'}),'reports',true,true),'all');
+ assertAccess.equal(decide(rules({reports:'hidden'}),'reports',true,true),'hidden');
+
 }
 
 // Personal storage never reads the guest browser store and serializes revisions.
@@ -592,6 +645,7 @@ require('./test_weg_ocr_reconciliation.cjs').verifyReconciliation();
  assert.deepEqual(changed([{...first,end:'2024-06-29'},second]),['tenantTo']);
  assert.deepEqual(changed([first,{...second,tenantId:'3'}]),['billingTenancySummary']);
  assert.deepEqual(changed([first]),['billingTenancySummary']);
+ assert.deepEqual(changed([{...first,residents:[{id:'partner',contactId:'4',role:'Mitmieter',start:'',end:''}]},second]),['billingTenancySummary']);
  assert.deepEqual(changed([first,{...second,periods:[{validFrom:'2024-08-01',operatingCosts:'80'}]}]),['billingTenancySummary']);
  assert.deepEqual([...compare(data,obj,{...unit,area:'50.0'},[first,second]).keys()],[]);
  assert.deepEqual([...compare(data,{fields:{...obj.fields,propertyName:'B'}},{...unit,area:'55'},[first,second]).keys()],['objectName','billingUnitArea']);
@@ -613,6 +667,19 @@ require('./test_weg_ocr_reconciliation.cjs').verifyReconciliation();
  contacts[0][4]='neu@example.test';contacts[1][2]='Test';contacts[2][1]='Erika';
  compareArchiveContacts(data,object,leases,changes);
  assert.deepEqual([...changes.keys()],['billingLandlordField2','billingObjectManager','tenantContactField4']);
+}
+
+{
+ const names=vm.runInNewContext(
+  section('    function settlementContractNames(', '    function snapshotSettlement(')+'\nsettlementContractNames',
+  {tenantLabel:id=>({main:'Max Mustermann',partner:'Lisa Mustermann'})[id]});
+ const lease={tenantId:'main',start:'2025-01-01',residents:[
+  {contactId:'partner',role:'Mitmieter',start:'2025-03-01',end:'2025-11-30'},
+  {contactId:'other',role:'Untermieter',start:'',end:''}
+ ]};
+ assert.equal(names(lease,'2025-01-01','2025-12-31'),'Max Mustermann und Lisa Mustermann');
+ assert.equal(names(lease,'2025-01-01','2025-02-28'),'Max Mustermann');
+ assert.equal(names(lease,'2025-12-01','2025-12-31'),'Max Mustermann');
 }
 
 vm.runInContext(section('  function meterReadingDifference(', '  function standardHeatingCatalog('), context);

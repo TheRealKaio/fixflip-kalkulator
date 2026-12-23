@@ -6,10 +6,13 @@ const fixturePath = name => path.join(__dirname, 'fixtures', 'mieterabrechnung',
 (async()=>{
 const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
 try {
+const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+// Run independent OCR contexts before creating the main layout test page,
+// so tab activation and animation frames cannot leak between test scenarios.
+await require('./verify_ocr_batch_browser.cjs')(browser,source);
 const page=await browser.newPage();page.setDefaultTimeout(3500);
 const pageErrors = [];
 page.on('pageerror', error => pageErrors.push(error.message));
-const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
 
  // Exercise the real status renderer independently of server persistence.
  const storageRenderer=source.slice(source.indexOf('  function renderStorageStatus('),source.indexOf('  async function prepareSettlementStorage('));
@@ -48,7 +51,10 @@ const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
   await notices.evaluate(()=>window.NICNotice('Bitte Dateiformat prüfen.',{title:'Import nicht möglich',signalColor:'#f6c944'}));
   const box=notices.locator('.nic-global-notice');
   const close=box.getByRole('button',{name:'Hinweis schließen'});
-  assert.equal(await close.innerText(),'×');
+  assert.equal(await close.locator('svg path').getAttribute('stroke-width'),'1.5');
+  assert.equal(await close.locator('svg').getAttribute('aria-hidden'),'true');
+  assert.equal(await box.locator('strong').count(),0);
+  assert.equal(await box.evaluate(el=>getComputedStyle(el).fontWeight),'400');
   const appearance=()=>close.evaluate(el=>{
    const css=getComputedStyle(el);
    return [css.backgroundColor,css.borderTopWidth,css.boxShadow,css.filter,css.transform,css.width,css.height];
@@ -58,6 +64,7 @@ const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
   assert.deepEqual(await appearance(),plain);
   await close.hover();
   assert.deepEqual(await appearance(),plain);
+  assert.ok(await close.locator('svg').evaluate(el=>Math.abs(el.getBoundingClientRect().width-24.5)<0.2));
   await close.focus();
   await close.press('Enter');
   await box.waitFor({state:'detached'});
@@ -104,7 +111,7 @@ const blueSurfaces=await page.locator('.billing-intake-status').evaluate(el=>{
  const root=el.getRootNode();
  return [el,root.querySelector('.billing-template-bar'),root.querySelector('#contactDetailPanel')].map(box=>getComputedStyle(box).backgroundColor);
 });
-assert.deepEqual(blueSurfaces,Array(3).fill('rgb(237, 244, 252)'));
+assert.deepEqual(blueSurfaces,['rgb(237, 244, 252)','rgba(0, 0, 0, 0)','rgb(237, 244, 252)']);
 assert.equal(await page.getByText('Dateiformate und Importvorlage',{exact:true}).count(),0);
 async function openWizard(page){
  const summary=page.locator('.wizard-progress > summary');
@@ -198,13 +205,18 @@ await page.setViewportSize({width:1280,height:800});
 const activeTab=areaTabs.locator('.tab.active');
 const otherTab=areaTabs.locator('[data-page="kontakte"]');
 await page.mouse.move(0,0);
-assert.deepEqual(await tabColors(activeTab),['rgb(237, 244, 252)','none']);
-const restingTab=await tabColors(otherTab);
+assert.deepEqual(await tabColors(activeTab),['rgb(255, 255, 255)','none']);
 await otherTab.hover();
-const hoveredTab=await tabColors(otherTab);
-assert.equal(hoveredTab[0],restingTab[0]);
-assert.match(hoveredTab[1],/srgb|50, 121, 200/);
-assert.deepEqual(await tabColors(activeTab),['rgb(237, 244, 252)','none']);
+assert.deepEqual(await tabColors(otherTab),['rgb(255, 255, 255)','none']);
+assert.deepEqual(await tabColors(activeTab),['rgb(255, 255, 255)','none']);
+await page.mouse.move(0,0);
+const underline=await areaTabs.evaluate(nav=>{
+ const style=getComputedStyle(nav,'::after');
+ return {height:style.height,width:parseFloat(nav.style.getPropertyValue('--nic-tab-indicator-width')),
+  activeWidth:(()=>{const parts=[...nav.querySelector('.tab.active').querySelectorAll('.settlement-menu-icon,.settlement-menu-label')].filter(el=>el.getClientRects().length).map(el=>el.getBoundingClientRect());return (Math.max(...parts.map(r=>r.right))-Math.min(...parts.map(r=>r.left)))/(nav.getBoundingClientRect().width/nav.offsetWidth);})()};
+});
+assert.equal(underline.height,'2px');
+assert.ok(underline.width>0&&Math.abs(underline.width-underline.activeWidth)<1);
 await page.setViewportSize(desktopViewport);
 
 assert.deepEqual(await areaMenu.locator('[data-section-option] .settlement-menu-label').allTextContents(),expectedAreaLabels);
@@ -325,7 +337,7 @@ for (const viewport of [{width:320,height:844},{width:390,height:844},{width:690
  assert.equal(await page.locator('#startHeatingDistribution').count(),0);
  assert.equal(await page.locator('#wegUploadButton').textContent(),'＋Daten importieren');
  assert.equal(await page.getByRole('button',{name:'Manuell erfassen',exact:true}).getAttribute('id'),'startManual');
- assert.equal(await page.locator('#wegUploadInput').getAttribute('accept'),'.pdf,.xlsx,.csv,.zip,image/*');
+ assert.equal(await page.locator('#wegUploadInput').getAttribute('accept'),'.pdf,.xlsx,.csv,.zip,.heic,.heif,image/*,image/heic,image/heif');
  const layout=await page.locator('.wizard-panel[data-panel="0"]').evaluate(el=>['.nic-import-examples','.billing-intake-status','#wegUploadButton','#startManual','.import-log-section','.billing-wizard-actions'].map(selector=>el.querySelector(selector).getBoundingClientRect().top));
  assert.deepEqual(layout,[...layout].sort((a,b)=>a-b));
  assert.equal(await page.locator('.nic-example-tile:visible').count(),vertical?2:4);
@@ -547,15 +559,18 @@ for(const viewport of [{width:1280,height:720},{width:390,height:844}]){
  }
 }
 await page.setViewportSize(originalSize);
+await layoutSettled();
 await stableHeading.evaluate(el=>window.scrollBy({top:el.getBoundingClientRect().top-98,behavior:'instant'}));
+await layoutSettled();
 const step4Top=await stableHeading.evaluate(el=>el.getBoundingClientRect().top);
 const startBilling=()=>page.locator('#showPreview').evaluate(button=>{
  const root=button.getRootNode();
  const status=root.querySelector('.billing-generation-status');
  const before=button.getBoundingClientRect();const label=button.textContent;
+ const headingBefore=root.querySelector('#abrechnung .wizard-panel.active .step-heading h3').getBoundingClientRect().top;
  button.click();
  const after=button.getBoundingClientRect();const statusRect=status.getBoundingClientRect();
- return {beforeY:before.y,afterY:after.y,label,buttonText:button.textContent,disabled:button.disabled,
+ return {headingBefore,beforeY:before.y,afterY:after.y,label,buttonText:button.textContent,disabled:button.disabled,
   backDisabled:button.parentElement.querySelector('[data-prev]').disabled,
   statusText:status.textContent,background:getComputedStyle(status).backgroundColor,bottom:statusRect.bottom};
 });
@@ -577,7 +592,9 @@ await page.evaluate(()=>{
  };
 });
 const archiveBeforeFailure=await page.evaluate(()=>localStorage.getItem('nic-settlement-archive-v1'));
-validateBusy(await startBilling());
+const firstBusy=await startBilling();
+validateBusy(firstBusy);
+assert.ok(Math.abs(firstBusy.headingBefore-step4Top)<=2,JSON.stringify({step4Top,firstBusy}));
 const generationStatus=page.locator('.billing-generation-status');
 await generationStatus.getByText('Abrechnung konnte nicht sicher gespeichert werden.',{exact:true}).waitFor({timeout:30000});
 assert.equal(await page.locator('#showPreview').isEnabled(),true);
@@ -593,7 +610,10 @@ await page.evaluate(()=>{
 // and retry. The finish title must retain the original step-four position.
 await stableHeading.evaluate(el=>window.scrollBy({top:el.getBoundingClientRect().top-197,behavior:'instant'}));
 await layoutSettled();
-validateBusy(await startBilling());
+const retryBusy=await startBilling();
+validateBusy(retryBusy);
+// Ensure the induced scroll change actually occurred before retry.
+assert.ok(Math.abs(retryBusy.headingBefore-firstBusy.headingBefore)>50,JSON.stringify({firstBusy,retryBusy}));
 await page.locator('#showPreview:not(:disabled)').waitFor({state:'attached',timeout:30000});
 await layoutSettled();
 const finishTop=await page.locator('.assistant-finish > h3').evaluate(el=>el.getBoundingClientRect().top);
@@ -949,7 +969,7 @@ await benPayment.blur();
 assert.equal(await benPayment.inputValue(), '280,00');
 const paymentAlignment = await benPayment.evaluate(input => {
  const row = input.closest('tr');
- const message = row.nextElementSibling.querySelector('.mini');
+ const message = row.nextElementSibling;
  const center = element => {
   const box = element.getBoundingClientRect();
   return box.top + box.height / 2;
@@ -957,13 +977,11 @@ const paymentAlignment = await benPayment.evaluate(input => {
  return {
   offsets: [row.cells[0], row.cells[1], row.cells[3]].map(cell => Math.abs(center(cell) - center(input))),
   notice: message.textContent,
-  below: message.getBoundingClientRect().top >= input.getBoundingClientRect().bottom,
   yellow: getComputedStyle(row.querySelector('.settlement-highlight')).backgroundColor,
  };
 });
 assert.ok(paymentAlignment.offsets.every(offset => offset <= 1), JSON.stringify(paymentAlignment));
-assert.match(paymentAlignment.notice, /Abweichung vom Vorschlag/);
-assert.equal(paymentAlignment.below, true);
+assert.doesNotMatch(paymentAlignment.notice, /Abweichung vom Vorschlag/);
 assert.equal(paymentAlignment.yellow, 'rgb(246, 201, 68)');
 assert.equal(await page.locator('.wizard-step').nth(3).getAttribute('aria-selected'), 'true');
 await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
@@ -1227,7 +1245,7 @@ page.once('dialog', dialog => dialog.accept());
 await page.locator('#wegUploadInput').setInputFiles({
  name:'beleg.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
 });
-await page.getByText('Keine eindeutig erkennbare Einzelabrechnung gefunden.',{exact:false}).waitFor();
+await page.getByText('Keine Einzelabrechnung erkannt.',{exact:true}).waitFor();
 assert.equal(await page.locator('#ocrIntakeLog textarea').inputValue(),'Heizkostenabrechnung\nKeine Einzelabrechnung');
 const importLogToggle=page.locator('.import-log-section > summary');
 const activeLogDetail=page.locator('#ocrIntakeLog');
@@ -1249,7 +1267,7 @@ await page.locator('#wegUploadInput').setInputFiles({
  name:'fehler.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-test'),
 });
 const failedImportStatus=page.locator('#uploadSelection');
-await failedImportStatus.filter({hasText:'Der Beleg konnte nicht vollständig eingelesen werden. Bitte prüfe die Datei und versuche es erneut oder erfasse die Angaben manuell.'}).waitFor();
+await failedImportStatus.filter({hasText:'Beleg nicht eingelesen. Bitte erneut versuchen.'}).waitFor();
 assert.doesNotMatch(await failedImportStatus.textContent(),/Erkennungsdienst|PaddleOCR|Tesseract|keine Seiten zurückgegeben/i);
 await importLogToggle.click();
 await page.locator('#ocrIntakeLog').locator('..').locator('.contact-row button').filter({hasText:'Import '}).click();
@@ -1278,7 +1296,7 @@ await page.route('http://localhost/ocr-test', route => route.fulfill({
  ],
 }));
 await page.locator('#wegUploadInput').setInputFiles(fixturePath('weg-jahresabrechnung-2024.pdf'));
-await page.getByText('1 von 2 Seiten ausgewertet. 5 Positionen übernommen.',{exact:false}).waitFor({state:'attached'});
+await page.locator('#uploadSelection').filter({hasText:'5 Positionen'}).waitFor({state:'attached'});
 const importedAmounts = await page.locator('.review-money').evaluateAll(fields => fields.map(field => field.value));
 for (const amount of ['350,00', '180,00', '240,00', '300,00', '500,00']) {
  assert.ok(importedAmounts.includes(amount), 'Missing imported amount: ' + amount);
@@ -1286,6 +1304,10 @@ for (const amount of ['350,00', '180,00', '240,00', '300,00', '500,00']) {
 assert.ok(!importedAmounts.includes('999,00'));
 const savedOcr = await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
 assert.equal(savedOcr.ocrImportAudit.imported,5);
+assert.equal(savedOcr.ocrImportAudit.pagesRead,1);
+assert.equal(savedOcr.ocrImportAudit.pagesTotal,2);
+assert.match(savedOcr.ocrImportAudit.statusDetail,/1 von 2 Seiten ausgewertet/);
+assert.match(savedOcr.ocrImportAudit.statusDetail,/5 Positionen übernommen/);
 assert.equal(savedOcr.ocrImportAudit.total,1570);
 assert.equal(savedOcr.rows.filter(row=>row[3]?.ocrValues).length,5);
 assert.ok(savedOcr.rows.some(row=>row[3]?.ocrValues?.total==='350,00'));
@@ -1337,7 +1359,7 @@ assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
  await photoPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await photoPage.locator('#wegUploadInput').waitFor({state:'attached',timeout:10000});
  await photoPage.locator('#wegUploadInput').setInputFiles({name:'synthetischer-test.jpg',mimeType:'image/jpeg',buffer:Buffer.from('synthetic OCR response; no real photo')});
- await photoPage.getByText('30 Positionen übernommen.',{exact:false}).waitFor({state:'attached',timeout:15000});
+ await photoPage.locator('#uploadSelection').filter({hasText:'30 Positionen'}).waitFor({state:'attached',timeout:15000});
  const photoDraft=await photoPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
  const photoRows=photoDraft.rows.filter(row=>row[3]?.ocrValues);
  assert.equal(photoRows.length,30);
@@ -1365,7 +1387,7 @@ assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
  await damagedPage.route('http://localhost/ocr-test',route=>route.fulfill({json:[{text:damaged}]}));
  await damagedPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await damagedPage.locator('#wegUploadInput').setInputFiles({name:'ocr-fehler-test.jpg',mimeType:'image/jpeg',buffer:Buffer.from('synthetic OCR response')});
- await damagedPage.getByText('3 Positionen übernommen.',{exact:false}).waitFor({state:'attached',timeout:15000});
+ await damagedPage.locator('#uploadSelection').filter({hasText:'3 Positionen'}).waitFor({state:'attached',timeout:15000});
  const damagedDraft=await damagedPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
  const damagedRows=damagedDraft.rows.filter(row=>row[3]?.ocrValues);
  assert.equal(damagedRows.length,3);
@@ -1384,7 +1406,7 @@ assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
  await columnPage.route('http://localhost/ocr-test',route=>route.fulfill({json:[{text:columns}]}));
  await columnPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await columnPage.locator('#wegUploadInput').setInputFiles({name:'spalten-test.jpg',mimeType:'image/jpeg',buffer:Buffer.from('synthetic OCR response')});
- await columnPage.getByText('6 Positionen übernommen.',{exact:false}).waitFor({state:'attached',timeout:15000});
+ await columnPage.locator('#uploadSelection').filter({hasText:'6 Positionen'}).waitFor({state:'attached',timeout:15000});
  const columnDraft=await columnPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
  const columnRows=columnDraft.rows.filter(row=>row[3]?.ocrValues);
  assert.equal(columnRows.length,6);
@@ -1428,7 +1450,7 @@ assert.equal(new Set(unifiedLogs.map(log=>log.id)).size,unifiedLogs.length);
  await permutedPage.route('http://localhost/ocr-test',route=>route.fulfill({json:[{text:permuted}]}));
  await permutedPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await permutedPage.locator('#wegUploadInput').setInputFiles({name:'spalten-reihenfolge.jpg',mimeType:'image/jpeg',buffer:Buffer.from('synthetic OCR response')});
- await permutedPage.getByText('2 Positionen übernommen.',{exact:false}).waitFor({state:'attached',timeout:15000});
+ await permutedPage.locator('#uploadSelection').filter({hasText:'2 Positionen'}).waitFor({state:'attached',timeout:15000});
  const permutedDraft=await permutedPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
  const permutedRows=permutedDraft.rows.filter(row=>row[3]?.ocrValues);
  assert.equal(permutedRows.length,2);
@@ -1573,7 +1595,11 @@ try {
  const upload=roundtripPage.locator('#wegUploadInput');
  const file={name:'ImmoCheck_Objekt_und_Kundendaten.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:masterWorkbook};
  await upload.setInputFiles({...file,buffer:Buffer.from('invalid')});
- await roundtripPage.getByText('Keine gültige XLSX-Datei.').waitFor();
+ await roundtripPage.getByText('Keine gültige XLSX-Datei.',{exact:true}).waitFor();
+ assert.equal(await roundtripPage.getByText('Keine gültige XLSX-Datei.',{exact:true}).count(),1);
+ assert.equal(await roundtripPage.locator('.table-import-panel').getByText('Keine gültige XLSX-Datei.',{exact:true}).isVisible(),true);
+ assert.match(await roundtripPage.locator('#uploadSelection').innerText(),/Import nicht möglich · nichts übernommen/);
+ assert.match(await roundtripPage.locator('#uploadSelection').getAttribute('title'),/Keine gültige XLSX-Datei\./);
  assert.equal((await draft()).fields.wizardYear,'2030');
  await upload.setInputFiles(file);
  const apply=roundtripPage.getByRole('button',{name:/^Auswahl übernehmen/});
@@ -1587,10 +1613,28 @@ try {
  const imported=await draft();
  const {objects,units,leases,contacts,fields}=imported;
  const withoutTermIds=items=>items.map(lease=>({...lease,periods:lease.periods.map(({id,...period})=>period)}));
- assert.deepEqual({objects,units,leases:withoutTermIds(leases),contacts},{...masterSnapshot,leases:withoutTermIds(masterSnapshot.leases)});
+ // The source is intentionally a legacy guest fixture with short master IDs.
+ // Newly imported records must use UUIDs, but all content and the full object
+ // → unit → lease relationship must survive the mapping without duplication.
+ const uuidV4=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+ for(const [type,records] of Object.entries({objects,units,leases})){
+  assert.equal(records.length,masterSnapshot[type].length,type+' count');
+  assert.ok(records.every(record=>uuidV4.test(record.id)),type+' must have new UUIDv4 identifiers');
+ }
+ const objectIds=new Map(masterSnapshot.objects.map((item,i)=>[item.id,objects[i].id]));
+ const unitIds=new Map(masterSnapshot.units.map((item,i)=>[item.id,units[i].id]));
+ const expected={
+  objects:masterSnapshot.objects.map(item=>({...item,id:objectIds.get(item.id)})),
+  units:masterSnapshot.units.map(item=>({...item,id:unitIds.get(item.id),objectId:objectIds.get(item.objectId)})),
+  leases:withoutTermIds(masterSnapshot.leases.map((item,i)=>({...item,id:leases[i].id,unitId:unitIds.get(item.unitId)}))),
+  contacts:masterSnapshot.contacts
+ };
+ assert.deepEqual({objects,units,leases:withoutTermIds(leases),contacts},expected);
+ const masterIds=[...objects,...units,...leases].map(record=>record.id);
+ assert.equal(new Set(masterIds).size,masterIds.length,'UUIDs must not be reused across record types');
  const termIds=leases.flatMap(lease=>lease.periods.map(period=>period.id));
- assert.ok(termIds.length>0&&termIds.every(id=>/^[a-f0-9-]{36}$/.test(id)));
- assert.equal(new Set(termIds).size,termIds.length);
+ assert.ok(termIds.length>0&&termIds.every(id=>uuidV4.test(id)));
+ assert.equal(new Set([...masterIds,...termIds]).size,masterIds.length+termIds.length);
  assert.equal(fields.wizardYear,'2030');
  await upload.setInputFiles(file);
  await apply.click();
@@ -1621,8 +1665,8 @@ try {
  const updated=await draft();
  assert.equal(updated.objects[0].fields.propertyStreet,masterSnapshot.objects[0].fields.propertyStreet);
  assert.equal(updated.objects[0].fields.propertyCity,'Teststadt unverändert');
- assert.equal(updated.objects[0].id,masterSnapshot.objects[0].id);
- assert.deepEqual(updated.units,masterSnapshot.units);
+ assert.equal(updated.objects[0].id,objects[0].id);
+ assert.deepEqual(updated.units,units);
  assert.deepEqual(updated.leases,leases);
  await roundtripPage.evaluate(()=>{
   const key='nic-settlement-draft-v1',state=JSON.parse(localStorage.getItem(key));
@@ -1639,7 +1683,7 @@ try {
  await conflict.selectOption(await keepLink.getAttribute('value'));
  await roundtripPage.getByRole('button',{name:'Zuordnung bestätigen',exact:true}).click();
  await apply.waitFor();
- assert.equal((await draft()).leases[0].tenantId,masterSnapshot.leases[0].tenantId);
+ assert.equal((await draft()).leases[0].tenantId,leases[0].tenantId);
 } finally { await roundtripPage.close(); }
 const [exportDownload]=await Promise.all([page.waitForEvent('download'),settings.locator('[data-export="archive"]').click()]);
 assert.equal(exportDownload.suggestedFilename(),'ImmoCheck_Mieterabrechnungsdaten.xlsx');
@@ -1677,12 +1721,25 @@ try {
  assert.equal(await storedArchive(),null);
  await archiveImportPage.getByRole('button',{name:'Abrechnungen übernehmen',exact:true}).click();
  await archiveImportPage.locator('.table-import-panel').getByRole('status').filter({hasText:'archivierte Abrechnungen übernommen'}).waitFor();
- assert.deepEqual(await storedArchive(),archiveSnapshot);
+ const firstRestoredArchive=await storedArchive();
+ const archiveKeyForTest=record=>JSON.stringify([String(record.year),record.unitId,record.leaseId||'',record.periodStart,record.periodEnd]);
+ const archiveUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+ const mappedArchives=new Map(firstRestoredArchive.map(record=>[archiveKeyForTest(record),record]));
+ assert.equal(firstRestoredArchive.length,archiveSnapshot.length);
+ assert.equal(mappedArchives.size,firstRestoredArchive.length);
+ assert.equal(new Set(firstRestoredArchive.map(record=>record.id)).size,firstRestoredArchive.length);
+ for(const source of archiveSnapshot){
+  const restored=mappedArchives.get(archiveKeyForTest(source));
+  assert.ok(restored,'Archive missing after import');
+  assert.ok(archiveUuid.test(restored.id),'New archive must use UUIDv4');
+  if(archiveUuid.test(source.id))assert.equal(restored.id,source.id,'Canonical archive identity must remain immutable');
+  assert.deepEqual(restored,{...source,id:restored.id});
+ }
  assert.deepEqual(await archiveImportPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1'))),archiveInput);
  await upload.setInputFiles(file);
  await archiveImportPage.getByRole('button',{name:'Abrechnungen übernehmen',exact:true}).click();
  await archiveImportPage.getByText('Alle Abrechnungen sind bereits vorhanden.').waitFor();
- assert.deepEqual(await storedArchive(),archiveSnapshot);
+ assert.deepEqual(await storedArchive(),firstRestoredArchive);
 
  // Reproduce importing master data into a browser with an extra existing contact:
  // the landlord and tenants receive different contact indexes.
@@ -1703,8 +1760,10 @@ try {
   const restored=await shiftedPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-archive-v1')));
   assert.equal(restored.length,archiveSnapshot.length);
   for(const record of restored){
-   const original=archiveSnapshot.find(x=>x.id===record.id);
+   const original=archiveSnapshot.find(x=>archiveKeyForTest(x)===archiveKeyForTest(record));
    assert.ok(original);
+   assert.ok(archiveUuid.test(record.id));
+   if(archiveUuid.test(original.id))assert.equal(record.id,original.id);
    if(record.leaseId)assert.equal(record.tenantId,shift(original.tenantId));
    assert.deepEqual(record.report,original.report);
    assert.deepEqual(record.letter,original.letter);
@@ -2414,7 +2473,23 @@ try {
   assert.ok((await comparisonSummary.innerText()).includes(known));
   assert.equal(await comparisonSummary.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
   assert.match(await comparisonSummary.innerText(),/Einnahmen \/ Gutschriften/);
-  assert.match(await comparisonSummary.innerText(),/„–“ bedeutet: kein Betrag erfasst/);
+  const geometry=await table.evaluate(el=>{
+   const style=node=>getComputedStyle(node);
+   const stacked=el.classList.contains('position-table-stacked');
+   const group=el.querySelector('.group-row:has([aria-expanded="true"]) td')||el.querySelector('.group-row td');
+   const total=el.querySelector('.grand-total-row');
+   const left=stacked?total:total.firstElementChild;
+   const right=stacked?total:total.lastElementChild;
+   const gap=el.querySelector('.position-section-gap');
+   return {collapse:style(el).borderCollapse,top:style(group).borderTopRightRadius,border:style(group).borderTopWidth,left:style(left).borderTopLeftRadius,right:style(right).borderBottomRightRadius,gap:Math.round(gap.getBoundingClientRect().height)};
+  });
+  assert.equal(geometry.collapse,'separate');
+  assert.equal(geometry.top,'12px');
+  assert.equal(geometry.border,'0px');
+  assert.equal(geometry.left,'12px');
+  assert.equal(geometry.right,'12px');
+  assert.equal(geometry.gap,16);
+  assert.doesNotMatch(await comparisonSummary.innerText(),/kein Betrag erfasst|Belegbeträge werden getrennt angezeigt/);
 
  }
  // Missing and invalid inputs are not treated as actual zero or included in totals.
@@ -2450,7 +2525,7 @@ try {
   const gap=await table.evaluate((element,id)=>{
    const add=element.querySelector('.add-row[data-position-section="'+id+'"]');
    let next=add.nextElementSibling;
-   while(next&&!next.getClientRects().length)next=next.nextElementSibling;
+   while(next&&(!next.getClientRects().length||next.classList.contains('position-section-gap')))next=next.nextElementSibling;
    return next.getBoundingClientRect().top-add.getBoundingClientRect().bottom;
   },await toggle.getAttribute('data-toggle-position-section'));
   assert.ok(gap>=15,'Minimum 16px separation after add-position box, measured '+gap);
@@ -2582,6 +2657,10 @@ try{
  const addTenant=newUnitPage.getByRole('button',{name:'+ Weiteren Mieter zur Abrechnung hinzufügen',exact:true});
  const picker=newUnitPage.getByRole('dialog',{name:'Weiteren Mieter zur Abrechnung hinzufügen',exact:true});
  await addTenant.click();
+ assert.equal(await picker.getByText('Vorhandenen Mieter auswählen',{exact:true}).count(),0);
+ const ownerPayment=distribution.locator('.distribution-owner-payment input').first();
+ assert.equal(await ownerPayment.inputValue(),'0,00');
+ assert.equal(await ownerPayment.evaluate(input=>input.readOnly),true);
  await picker.getByLabel('Vorhandenen Mieter auswählen').selectOption('2');
  await picker.getByLabel('Mietverhältnis',{exact:true}).selectOption(draft.leases[0].id);
  await picker.getByRole('button',{name:'Weiter',exact:true}).click();
@@ -2597,17 +2676,18 @@ try{
  assert.match(await distribution.textContent(),/Erster Mieter/);
  assert.match(await distribution.textContent(),/Leerstand/);
  await addTenant.click();
- await picker.getByRole('button',{name:'Neues Mietverhältnis erfassen',exact:true}).click();
+ await picker.getByRole('button',{name:'+ Neues Mietverhältnis erfassen',exact:true}).click();
  await newUnitPage.locator('#settlementContactField2').fill('Zweiter Mieter');
  await newUnitPage.locator('#settlementContactField5').fill('Musterstraße 1');
- await newUnitPage.locator('#tenantStart').fill('2025-03-01');
- await newUnitPage.locator('#tenantEnd').fill('2025-06-30');
- const saveContact=newUnitPage.getByRole('button',{name:'Kontakt übernehmen',exact:true});
- await saveContact.click();
- assert.match(await newUnitPage.locator('#kontakte .foot-actions [role=status]').textContent(),/Überschneidung/);
+ await newUnitPage.getByRole('button',{name:'Kontakt übernehmen',exact:true}).click();
+ await tenancy.getByLabel('Mietbeginn',{exact:true}).fill('2025-03-01');
+ await tenancy.getByLabel('Mietende (optional)',{exact:true}).fill('2025-06-30');
+ const saveLease=tenancy.getByRole('button',{name:'Speichern',exact:true});
+ await saveLease.click();
+ assert.match(await tenancy.getByRole('status').textContent(),/Überschneidung/);
  assert.equal((await readDraft()).leases.length,2);
- await newUnitPage.locator('#tenantStart').fill('2025-04-01');
- await saveContact.click();
+ await tenancy.getByLabel('Mietbeginn',{exact:true}).fill('2025-04-01');
+ await saveLease.click();
  await distribution.waitFor({state:'visible'});
  assert.match(await distribution.textContent(),/Zweiter Mieter/);
  assert.doesNotMatch(await distribution.locator('tbody').textContent(),/Leerstand/);
@@ -2639,9 +2719,19 @@ try{
   const heights=await recoveryPage.locator('#uploadSelection').evaluate(el=>{
    el.hidden=false;el.textContent='Einlesen …';const a=getComputedStyle(el);const h1=parseFloat(a.height),line=parseFloat(a.lineHeight);
    el.textContent='Ein längerer Statushinweis '.repeat(30);const h2=parseFloat(getComputedStyle(el).height);
-   return [h1,h2,line];
+   return [h1,h2,line,a.overflowY,a.whiteSpace];
   });
   assert.equal(heights[0],heights[1]);assert.ok(Math.abs(heights[0]-2*heights[2])<1);
+  assert.equal(heights[3],'hidden');assert.equal(heights[4],'nowrap');
+  const status=recoveryPage.locator('#uploadSelection');
+  await status.evaluate(el=>{el.dataset.file='Grimm.heic';el.textContent='27 Positionen · 2 Fragmente';el.dataset.processing='true';});
+  const indicator=recoveryPage.locator('.billing-import-indicator');
+  assert.equal(await indicator.evaluate(el=>getComputedStyle(el).display==='block'),width>=768);
+  await recoveryPage.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await indicator.locator('.billing-import-wave').evaluate(el=>getComputedStyle(el).animationName),'none');
+  await recoveryPage.emulateMedia({reducedMotion:'no-preference'});
+  await status.evaluate(el=>{delete el.dataset.processing;delete el.dataset.file;});
+  assert.equal(await indicator.evaluate(el=>getComputedStyle(el).display),'none');
  }
  await clickWizard(recoveryPage,recoveryPage.locator('.wizard-step').nth(1));
  const tenantSelect=recoveryPage.locator('#tenantContact');
@@ -2682,7 +2772,7 @@ try{
  await recoveryPage.getByRole('button',{name:'Vorauszahlung für Neu Test übernehmen',exact:true}).click();
  assert.equal(await payment.inputValue(),'0,00');
  const paid=await recoveryPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
- assert.equal(paid.settlementPayments[JSON.stringify([paid.leases[0].id,'2025-01-01','2025-12-31'])],'0,00');
+ assert.equal(Object.hasOwn(paid.settlementPayments,JSON.stringify([paid.leases[0].id,'2025-01-01','2025-12-31'])),false,'Calculated zero must not be stored as a redundant override');
  await recoveryPage.reload();
  await clickWizard(recoveryPage,recoveryPage.locator('.wizard-step').nth(3));
  await payment.waitFor({state:'visible'});assert.equal(await payment.inputValue(),'0,00');

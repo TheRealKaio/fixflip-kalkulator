@@ -23,6 +23,8 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 
 - Bestätigungen zum Veröffentlichen und Zurücksetzen der Anschreibenvorlage verwenden die zentrale gelbe Hinweiskomponente. Abbrechen ist ein rahmenloser unterstrichener Textlink mit verstärkter Unterstreichung bei Tastaturfokus; die Bestätigungsaktion ist ein gelber abgerundeter Button. Schließen und Escape brechen ab.
 
+- Mietverhältnisse verwenden in Kontakt- und Einheitenverwaltung denselben Vertragseditor und einen gemeinsamen Zuordnungsdialog. Die Rolle Mitmieter, Mitbewohner oder Untermieter wird im Dialog ausgewählt. Nach dem Speichern eines Mieterkontakts ist der Abschnitt „Mietverhältnisse“ geöffnet. Mietbeginn, Mietende, Mietkaution und Mietkonditionen sind im Vertragsdialog editierbar.
+
 ## 1. Gemeinsame Anwendung und Container
 
 - Startseite, fünf Rechner sowie Mieterabrechnung, Preise, Warum ImmoCheck?
@@ -778,6 +780,7 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 - Rechner-Dropdown: eine standardmäßig geschlossene Admin-Accordion-Gruppe mit Plus/Minus, Seitenliste und getrennten Mobil-/Desktop-Checkboxen einschließlich Sammelauswahl. Alte Startseiten-/Rest-Regeln werden pro Seite übernommen. Abrechnungsanlagen zeigen Jahr, Objektbezeichnung und Originaldateiname; interne Mietverhältniszuordnungen bleiben erhalten. Einstiegskacheln gehören nicht in den aktiven Abrechnungsarbeitsbereich. Zeitliche Zuordnungsfelder erscheinen nur bei Teilzeiträumen, Mieterwechsel oder Leerstand. Zentraler Versandhinweis ohne Hostinganbieter.
 
+- Alle einfachen Auswahlfelder (auch dynamische Archivfilter für Objekt, Jahr und Status) nutzen dieselbe zentrale Dropdown-Liste wie die Statistik: Feldbreite, einzeilige Beschriftung mit Auslassungspunkten, Auswahl- und Tastaturverhalten. Auf iOS verhindert ein zugänglicher Button über dem unveränderten Formularfeld den nativen Systemdialog. Bestehende Spezialauswahlen, Suchfelder, Mehrfachauswahl und ausdrücklich native Bedienelemente bleiben unverändert.
 - Mieterabrechnung: vier Erfassungsschritte; Schritt 4 enthält „Abrechnung erstellen →“. Erst nach erfolgreicher Speicherung öffnet sich Hauptmenü 5 „Abrechnungen“ mit unverändertem Archiv, Aktionen und Filter. Bearbeiten öffnet die Positionen. Vorauszahlung übernehmen speichert ohne Menüwechsel. Bei ungeklärten Heiz-/Warmwasser-Direktbeträgen bleibt die zeitliche Zuordnung zur Prüfung offen; keine automatische personenbezogene Zuordnung. Vorhandene explizite Zuordnungen bleiben erhalten. Dropdowns nutzen die verfügbare Feldbreite.
 
 - Excel-Abrechnungsimport: Stammdaten vor Übernahme pro Abrechnung prüfen. Objekt, Einheit, Mietverhältnis und Kontakte eindeutig im aktuellen Nutzerbestand abgleichen; abweichende Kennungen in historischen Bearbeitungsdaten, Vorauszahlungs-/Verbrauchsschlüsseln und Archivhistorie konsistent zuordnen. Mehrdeutige Zuordnungen explizit auswählen; fehlende oder widersprüchliche Daten blockieren die Übernahme. Neu exportierte Abrechnungsdateien enthalten einen Stammdaten-Snapshot zur Identitätsprüfung. Keine fremden Daten, keine Überschreibung bestehender abweichender Abrechnungen. PDF-Originale bleiben separate Sicherungsdateien.
@@ -891,10 +894,10 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 - Das dritte Kopfsymbol verwendet ein Bankgebäude und öffnet „Finanzierung“ mit den bestehenden Dialogkomponenten. Die Zuordnung der Verteilerschlüssel bleibt in den Einstellungen. In Objekt und Einheit scrollt bei geöffnetem Finanzierungsdialog nur der Dialog; die Seite dahinter bleibt an ihrer Position.
 - Rechtsbündige Beträge in deutscher Schreibweise haben das Eurozeichen im Feld. Bei „Keine laufende Finanzierung“ bleiben nur Finanzierungsbeginn, Status und AfA sichtbar. Einmalig erfasste Werte werden im persönlichen Konto gespeichert, lassen sich ändern oder entfernen und gelten unabhängig vom Abrechnungsjahr. Der optionale Finanzierungsbeginn dient nur zur Information; bestehende Jahresdaten bleiben im Bestand.
-- Die Portfolioansicht startet mit „Aktueller Stand“. Alternativ sind „Letzte gültige Abrechnungen“ und einzelne Abrechnungsjahre auswählbar. Ausgewertete Jahreszeiträume werden kompakt als erstes bis letztes Jahr ausgewiesen. Teilbetragsinformationen stehen nur im zentralen Erklärungstext und den Kennzahlen-Infodialogen, nicht als wiederholte Hinweise in Kacheln oder Detailzeilen. Bei vollständigen Beträgen zeigt die Gesamtübersicht die Summe der Einnahmen abzüglich Ausgaben und Kreditraten aller ausgewählten Objekte und Einheiten. Unterschiedliche Abrechnungszeiträume werden dabei kenntlich gemacht; die Einzelansichten bleiben getrennt. Fehlende Miet- und Kostenangaben zählen nicht als null. Ohne Finanzierungseintrag wird für die Statistik keine Kreditrate angesetzt; bei eingetragener laufender Finanzierung ohne Rate bleibt der Überschuss nach Finanzierung offen. Gespeicherte Vermieterübersichten liefern die geprüften Wohnungsanteile. Rücklagenzuführungen aus der Abrechnung zählen genau einmal zu den nicht umlagefähigen Ausgaben und mindern den rechnerischen Überschuss. WEG-Gesamtbeträge, Rücklagenbestände, Entnahmen und Gutschriften werden dabei nicht addiert. Mieterduplikate derselben Kosten und ältere Archivversionen werden nicht summiert. Bei mehreren Mieterabrechnungen mit gemeinsamem Kostendatensatz zählt dessen ursprünglicher Abrechnungszeitraum statt der jeweiligen Mietdauer. Eine Objektfinanzierung wird nur bei vollständiger Bezugsfläche auf Einheiten verteilt, im Objekt aber stets nur einmal gezählt. Ohne geeignete Zahlungs- und Steuerdaten wird kein steuerliches Ergebnis ausgewiesen; Rücklagen sind keine automatisch abzugsfähigen Kosten.
+- Die Portfolioansicht startet mit „Aktueller Stand“. Alternativ sind „Letzte gültige Abrechnungen“ und einzelne Abrechnungsjahre auswählbar. Ausgewertete Jahreszeiträume werden kompakt als erstes bis letztes Jahr ausgewiesen. Teilbetragsinformationen stehen nur im zentralen Erklärungstext und den Kennzahlen-Infodialogen, nicht als wiederholte Hinweise in Kacheln oder Detailzeilen. Bei vollständigen Beträgen zeigt die Gesamtübersicht die Summe der Einnahmen abzüglich Ausgaben und Kreditraten aller ausgewählten Objekte und Einheiten. Unterschiedliche Abrechnungszeiträume werden dabei kenntlich gemacht; die Einzelansichten bleiben getrennt. Fehlende Miet- und Kostenangaben zählen nicht als null. Ohne Finanzierungseintrag wird für die Statistik keine Kreditrate angesetzt; bei eingetragener laufender Finanzierung ohne Rate bleibt der Cashflow vor Steuern offen. Gespeicherte Vermieterübersichten liefern die geprüften Wohnungsanteile. Rücklagenzuführungen aus der Abrechnung zählen genau einmal zu den nicht umlagefähigen Ausgaben und mindern den rechnerischen Überschuss. WEG-Gesamtbeträge, Rücklagenbestände, Entnahmen und Gutschriften werden dabei nicht addiert. Mieterduplikate derselben Kosten und ältere Archivversionen werden nicht summiert. Bei mehreren Mieterabrechnungen mit gemeinsamem Kostendatensatz zählt dessen ursprünglicher Abrechnungszeitraum statt der jeweiligen Mietdauer. Eine Objektfinanzierung wird nur bei vollständiger Bezugsfläche auf Einheiten verteilt, im Objekt aber stets nur einmal gezählt. Ohne geeignete Zahlungs- und Steuerdaten wird kein steuerliches Ergebnis ausgewiesen; Rücklagen sind keine automatisch abzugsfähigen Kosten.
 - „Alle Objekte“ mit „Letzte gültige Abrechnungen“ berücksichtigt nur Einheiten mit einer zugeordneten, auswertbaren Abrechnung mit Betriebskosten. Objekte ohne solche Abrechnung bleiben einzeln auswählbar. Bei erfassten Betriebskosten führen fehlende Heizkosten oder Heizkostenvorauszahlungen allein nicht zur Kennzeichnung der Gesamtsumme als Teilbetrag. Fehlende Werte werden nicht als null angesetzt und in der Übersicht kenntlich gemacht; andere Lücken und Widersprüche bleiben prüfpflichtig.
 - In der Wirtschaftsstatistik stammt die angezeigte Wohnfläche je Objekt aus dem Objektstamm, unverändert in Monatsdurchschnitt und Gesamtzeitraum. Die Einzelansicht je Einheit nutzt deren eigene Fläche. Die Berechnung der Kaltmiete je m² und die Finanzierung bleiben unverändert. Im Filter „Abrechnungsjahr“ steht hinter jedem Jahr der Status für die ausgewählten Objekte: „Abrechnung offen“ ohne begonnenen Abrechnungsvorgang, „Abrechnung unvollständig“ bei Entwürfen, Lücken oder fehlenden Abrechnungen einzelner Einheiten, „Abrechnung erledigt“ wenn Vermietungs- und Abrechnungswerte aller ausgewählten Einheiten für das Jahr vollständig sind. Eine fehlende Heizkostenvorauszahlung allein beeinflusst den Status nicht. Der Versandstatus bleibt davon getrennt. „Aktueller Stand“ und „Letzte gültige Abrechnungen“ behalten ihre Beschriftung.
-- „Aktueller Stand“ ist im Filter „Abrechnungsjahr“ vorausgewählt und steht vor „Letzte gültige Abrechnungen“. Er zeigt alle ausgewählten Einheiten: mit der letzten auswertbaren Abrechnung oder mit vorhandener Soll-Miete und Finanzierung für das laufende Jahr. Nicht abgerechnete Kosten bleiben offen. Wenn kein vollständiger Überschuss möglich ist, berechnet Kachel 5 bei erfassten Einnahmen unter dem unveränderten Titel „Überschuss nach Finanzierung“ einen Saldo aus Einnahmen abzüglich bekannter Ausgaben und Kreditraten. Der Erklärungstext nennt die eingeschränkte Datengrundlage. Abrechnungsdetails und andere Abrechnungsmodi bleiben unverändert. Hinweise zu Teilbeträgen stehen in allen Filterkombinationen im Erklärungstext und bei den Kennzahlen-Infodialogen, nicht in Kacheln oder Detailzeilen.
+- „Aktueller Stand“ ist im Filter „Abrechnungsjahr“ vorausgewählt und steht vor „Letzte gültige Abrechnungen“. Er zeigt alle ausgewählten Einheiten: mit der letzten auswertbaren Abrechnung oder mit vorhandener Soll-Miete und Finanzierung für das laufende Jahr. Nicht abgerechnete Kosten bleiben offen. Wenn kein vollständiger Überschuss möglich ist, berechnet Kachel 5 bei erfassten Einnahmen unter dem Titel „Cashflow vor Steuern“ einen Saldo aus Einnahmen abzüglich bekannter Ausgaben und Kreditraten. Der Erklärungstext nennt die eingeschränkte Datengrundlage. Abrechnungsdetails und andere Abrechnungsmodi bleiben unverändert. Hinweise zu Teilbeträgen stehen in allen Filterkombinationen im Erklärungstext und bei den Kennzahlen-Infodialogen, nicht in Kacheln oder Detailzeilen.
 - Eine fehlende Kostenabrechnung kennzeichnet vollständige Mieteinnahmen und die monatliche Kaltmiete je m² nicht als Teilbetrag. Bei kürzerem Miet-Auswertungszeitraum bleibt die eingeschränkte Datengrundlage im Erklärungstext erkennbar; der Monatswert je m² bezieht sich auf den tatsächlich ausgewerteten Zeitraum.
 - Die gefilterte Übersicht zeigt Einnahmen (Soll-Mieten und Soll-Vorauszahlungen plus belegte Gutschriften) und Ausgaben getrennt, einschließlich des jeweiligen Monatsdurchschnitts. Finanzierung bleibt als eigene Kennzahl erkennbar. Die monatliche Kaltmiete je Quadratmeter ist flächengewichtet.
 - Links im Finanzierungsdialog steht der Papierkorb für gespeicherte aktive Angaben. Der Abschnitt „Restschuld fortschreiben“ ist eine Schätzung mit konstantem Tilgungsbetrag (Rate minus Zinsanteil) ab Januar des Startjahres. Das Schätzjahr wird nicht gespeichert und beeinflusst die Statistik nicht.
@@ -925,3 +928,59 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - Die Wirtschaftlichkeitsstatistik verwendet bis zu drei Kennzahlen pro Desktop-Zeile. Der Bereich „Vermögensaufbau“ zeigt die Tilgung und den Saldo aus erfassten Daten einschließlich eines allgemeinen Hinweises auf möglicherweise fehlende Daten.
 
 - In der Wirtschaftlichkeitsstatistik folgen auf „Aktueller Stand“, „Letzte gültige Abrechnungen“ und „Zeitraum wählen“ die einzelnen Jahre mit Abrechnungsstatus. „Zeitraum wählen“ blendet direkt darunter gleich hohe Von- und Bis-Jahresfelder mit reinen Jahreszahlen ein. Alle Karten und Details verwenden denselben Zeitraum; aktuelle Finanzierungskonditionen werden nicht rückwirkend angesetzt.
+
+- In Objekt- und Einheitenbearbeitung entfällt „Immobilienwert und Erwerb“ vollständig. Die Statistik verwendet Abrechnungs- und Mietzeiträume ohne einen zusätzlichen Erwerbsstichtag. Finanzierung, Zähler, WG und übrige Stammdaten bleiben unverändert.
+
+## Demo-Modus der Nebenkostenabrechnung
+
+- In der Nebenkostenabrechnung auf Desktop und Tablet (Hoch- und Querformat) steht „Demo-Modus“ mittig
+  am unteren Ende der weißen Inhaltskarte. Eine dünne gelbe Linie darunter
+  entspricht exakt der inneren Inhalts-/Aktionsbuttonbreite; kein Balken über
+  die Bildschirmbreite und kein Rand an der Außenkante. Auf Smartphones bleibt
+  der bisherige gelb unterstrichene Hinweis am unteren Bildschirmrand; die
+  Fußnavigation auf Smartphones positioniert sich unmittelbar darüber. Die untere Safe Area
+  gehört zum Hinweisbereich und der Inhalt erhält den entsprechenden Freiraum.
+  Der Hinweis erscheint ausschließlich innerhalb der Nebenkostenabrechnung.
+  Auf der Startseite, in anderen Rechnern und auf Inhalts-/Rechts-/Kontoseiten
+  bleibt der Hinweis samt reserviertem Freiraum ausgeblendet; Demo-Daten bleiben erhalten.
+- Gäste beginnen mit Beispieldaten. Der Hinweis öffnet Wiederherstellung und
+  Registrierung. Angemeldete normale Nutzer wechseln über Kundenmenü oder
+  Demo-Hinweis zurück zu ihren persönlichen Daten. Administratoren nutzen die
+  Nebenkostenabrechnung ausschließlich im automatisch aktiven Demo-Modus.
+  Sie können zum Adminportal zurückkehren, aber keinen persönlichen
+  Abrechnungsdatenbestand anlegen oder bearbeiten.
+- Das Demo-Menü enthält keine separate Beispieldateiliste. Es verwendet
+  rechts oben das schwarze rahmenlose Standard-Schließkreuz ohne Hintergrund, Animation oder Hover-Hervorhebung.
+  Die Rücksetzabfrage enthält ausschließlich den kurzen Hinweis
+  „Demo-Daten zurücksetzen? Persönliche Daten bleiben unverändert.“ und
+  mittig „Wiederherstellen“; das Schließkreuz bricht die Abfrage ab.
+- Die Demo-Abrechnung nutzt die reguläre PDF-Erzeugung und das zentral
+  eingestellte Layout einschließlich der Anschreibenvorlage. Jede PDF-Seite ist
+  als „DEMO - NUR VORSCHAU“ gekennzeichnet.
+- Die Demo nutzt dieselben Editoren, Importe, Abrechnungsregeln und
+  Berechnungen; neue Abrechnungen sind ausschließlich lokal und als Vorschau
+  verfügbar. Die zentralen Admin-Regeln bleiben wirksam. Unabhängig von
+  Freigaben sind PDF-Download, Druck, Versand, Versandmarkierungen,
+  Excel-/ZIP-Datenexport und Importprotokoll-Download im Demo-Modus für Gäste,
+  registrierte Nutzer und Administratoren gesperrt. Statische Importvorlagen
+  sind weiterhin abrufbar, da sie keine erfassten Nutzerdaten enthalten.
+  Die Demo berührt keine persönlichen Daten.
+- Unter Benutzerverwaltung steht zuletzt die eigenständige Kachel
+  „Demodaten“ mit „Aktuellen Stand als Demo speichern“. Nur der isolierte
+  Demo-Arbeitsstand des angemeldeten Administrators wird nach ausdrücklicher
+  Bestätigung veröffentlicht. Erfasste Stammdaten, Entwurf und gespeicherte
+  Abrechnungsvorschauen sind enthalten; keine hochgeladenen Originaldokumente,
+  Rohtexte, Importprotokolle, Versandnachweise oder persönlichen Kontodaten.
+  Neue Besucher und „Demo-Daten wiederherstellen“ laden die letzte öffentliche
+  Version; vorhandene Demo-Sitzungen bleiben bestehen. Die getrennte
+  Versionsnummer schützt gegen paralleles Überschreiben. Der statische
+  Pages-Test erlaubt dieselbe Bedienung ausschließlich im eigenen Browser;
+  die zentrale Veröffentlichung benötigt den authentifizierten STRATO-API-Endpunkt.
+
+- Objektbearbeitung: Dokumente als letzter aufklappbarer Abschnitt in voller Breite unter Vermieter/in und Hausverwaltung. Gemeinsamer Dokumenteneditor für Kontakte und Objekte mit gleicher Gestaltung und Upload-Aktion. Objektdokumente nutzen den persönlichen Dokumentenspeicher mit objektbezogener Kennung; im Demo-Modus ausschließlich den lokalen Demo-Speicher. Unter dem letzten Dokumentenabschnitt im Objekt keine zusätzliche Trennlinie; die Trennlinie vor den Editor-Aktionen bleibt erhalten.
+
+- Belegimport: Pro Entwurf nur zusammengehörige Abrechnungsseiten eines Objekts, einer Einheit und eines Abrechnungszeitraums einlesen. Widersprüchliche erkannte Angaben sowie wiederholt erkannte Kostenseiten oder identische bestätigte Kostentabellen verhindern die Übernahme sämtlicher Positionen dieses Imports. Die vollständige Fehlermeldung steht im Importprotokoll; fehlende Überschriften auf Folgeseiten allein verhindern den Import nicht.
+
+- Belegimport: HEIC/HEIF-Dateien mit oder ohne MIME-Typ sind in Direktauswahl und Arbeitsmaske zulässig. Die Bilddekodierung nutzt zuerst die Browserfunktion, andernfalls einen lokalen, befristeten libheif-Worker. Das Bild geht wie andere Fotoformate in die vorhandene OCR-Verarbeitung ein; kein externer Konvertierungsdienst. Die bisherige Begrenzung auf 3200 px bzw. 6 Mio. Pixel bleibt erhalten.
+
+- Belegimport: Der blaue Status enthält höchstens zwei Textzeilen ohne Scrollbalken. Dateiname und kompakter Fortschritt beziehungsweise Ergebnis bleiben sichtbar; detaillierte Zähler, Zuordnungswarnungen und Belegabgleich stehen im Importprotokoll. Nur während des Einlesens erscheint auf größeren Ansichten das grüne Haussymbol mit gelber Welle links; bei reduzierter Bewegung steht das Symbol still.

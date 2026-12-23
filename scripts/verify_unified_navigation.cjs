@@ -1,7 +1,7 @@
 const {chromium}=require('playwright');
 const fs=require('fs'),path=require('path'),assert=require('assert/strict');
 (async()=>{
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.IMMO_CHROMIUM});
  for(const width of [1440,390]){
   const page=await browser.newPage({viewport:{width,height:900},hasTouch:width<=700}),errors=[];
   page.on('pageerror',e=>{const details=e.stack||e.message;errors.push(details);console.error('BROWSER PAGE ERROR '+width+' '+page.url()+'\\n'+details);});
@@ -65,6 +65,13 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
   const homeHeading=await page.locator('#heroTitle').innerText();
   assert((await page.evaluate(()=>window.homeHeaderWrites)).every(title=>title===homeHeading),'Calculator startup must never overwrite the homepage heading');
   assert.equal(await page.evaluate(()=>NICCalculators.active),'home','Homepage uses the shared route controller');
+  const demoNotice=page.getByRole('button',{name:'Demo-Modus',exact:true});
+  const noDemoNotice=async()=>{
+   await demoNotice.waitFor({state:'hidden'});
+   assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('nic-demo-fixed')),false,'No demo footer spacing outside settlement');
+  };
+  await page.waitForFunction(()=>window.NICDemo?.active);
+  await noDemoNotice();
   assert.equal(await page.locator('script:not([src])').evaluateAll(nodes=>nodes.some(node=>node.textContent.includes('Explicit calculator URLs keep their'))),false,'Superseded calculator startup is removed from the final page');
   assert.equal(await page.locator('#nic-home-intro').evaluate(el=>el.parentElement.matches('.app>main.section')),true,'Homepage uses the shared content container');
   assert.equal(new URL(page.url()).pathname,'/','Bare domain must stay on the homepage');
@@ -106,6 +113,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    if(['budget','own','flip'].includes(key))assert.equal(await page.evaluate(()=>currentDealType()),key,'Homepage selection retains actual calculation mode after header measurement');
    assert.equal(await page.locator('#nic-home-intro').isVisible(),false);
+   await noDemoNotice();
    await page.goBack();
    await page.waitForFunction(()=>document.body.dataset.calculator==='home');
    assert(await page.locator('#nic-home-intro').isVisible());
@@ -269,6 +277,10 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
   await page.route('**/backend-config.json',route=>route.fulfill({json:{enabled:false}}));
   await page.goto('http://localhost/#admin-company');
   await page.locator('#nicAdminContent #settingsForm').waitFor({state:'visible'});
+  // Admin startup selects its initial tab asynchronously and closes the
+  // navigation menu. Wait for that real initialization before interacting.
+  await page.waitForFunction(()=>!!window.NICAdminUI?.ready);
+  await page.evaluate(()=>window.NICAdminUI.ready);
   for(const viewport of width===390?[{width:390,height:844},{width:844,height:390}]:[{width:1440,height:900}]){
    await page.setViewportSize(viewport);await page.evaluate(()=>window.scrollTo(0,0));
    const toggle=page.locator('.nic-brand-bar .nic-menu-toggle');
@@ -394,11 +406,19 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
   await settlementStart.locator('[data-nic-settlement-action="manual"]').waitFor({state:'visible'});
   assert.equal(await settlementStart.locator('[data-settlement]').count(),0,'The settlement landing page waits for an entry choice');
   assert.equal(await page.evaluate(()=>performance.timeOrigin),sharedOrigin,'Settlement opens in the shared application');
+  await noDemoNotice();
+  // The landing page and legal route must both remain free of the demo control.
+  await page.evaluate(()=>location.hash='impressum');
+  await page.locator('#nicLegalPanel').waitFor({state:'visible'});
+  await noDemoNotice();
+  await page.goBack();await noDemoNotice();
   await page.goBack();
   await page.waitForURL('http://localhost/');
+  await noDemoNotice();
   for(const routeName of ['preise','warum-immocheck','nebenkostenabrechnung','ueber-uns','kontakt']){
    await page.goto('http://localhost/'+routeName+'/');
    await page.locator(routeName==='nebenkostenabrechnung'?'#nicContentView':'.nic-content-card').waitFor({state:'visible'});
+   await noDemoNotice();
    if(['preise','warum-immocheck','nebenkostenabrechnung'].includes(routeName)){
     const key=({'preise':'prices','warum-immocheck':'why','nebenkostenabrechnung':'settlement'})[routeName];
     await page.waitForFunction(k=>window.NICCalculators?.active===k,key);
@@ -411,12 +431,32 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
     assert.equal(await page.locator('.nic-content-card h1').count(),0,'Content title must not be duplicated');
     if(key==='settlement'){
      const module=page.locator('#nicContentView > [data-settlement]');
+     // Verify manual entry from an empty workspace after the guest demo has loaded.
+     await page.waitForFunction(()=>window.NICDemo?.active);
+     await page.evaluate(()=>window.NICDemo.store().setItems({
+      'nic-settlement-draft-v1':null,'nic-settlement-archive-v1':'[]'
+     }));
      await page.locator('#nicContentView [data-nic-settlement-action="manual"]').click();
      await page.waitForURL('http://localhost/nebenkostenabrechnung/?modus=manuell');
      const objectSummary=module.locator('summary').filter({hasText:'2. Objekt'});
      await objectSummary.waitFor({state:'visible'});
-     assert.equal(await module.locator('iframe:not(.letter-live-preview iframe), header, .footer').count(),0,'Settlement uses the outer header and footer');
      assert(await module.locator('[data-panel="1"] h3').evaluate(el=>el.getRootNode().activeElement===el),'Manual entry focuses the next step');
+     await demoNotice.waitFor({state:'visible'});
+     assert.equal(await demoNotice.getAttribute('aria-haspopup'),'dialog');
+     assert(await demoNotice.locator('.nic-demo-indicator-chevron').isVisible());
+     await demoNotice.click();
+     const introDemoDialog=page.getByRole('dialog',{name:'Demo-Modus'});
+     await introDemoDialog.waitFor({state:'visible'});
+     const noteSpacing=await introDemoDialog.locator('.nic-demo-registration-hint').evaluate(note=>{
+      const buttons=note.previousElementSibling.getBoundingClientRect();
+      return note.getBoundingClientRect().top-buttons.bottom;
+     });
+     assert(noteSpacing>=10,'Demo registration note needs separation from actions: '+noteSpacing);
+     assert.equal(await demoNotice.getAttribute('aria-expanded'),'true');
+     await introDemoDialog.getByRole('button',{name:'Schließen',exact:true}).click();
+     await introDemoDialog.waitFor({state:'hidden'});
+     await page.waitForFunction(()=>document.querySelector('.nic-demo-indicator').getAttribute('aria-expanded')==='false');
+     assert.equal(await module.locator('iframe:not(.letter-live-preview iframe), header, .footer').count(),0,'Settlement uses the outer header and footer');
      // Manual entry opens the first incomplete master-data section automatically.
      assert.equal(await module.locator('.billing-master-group').first().getAttribute('open'),'','Manual entry opens Vermieter first');
      await objectSummary.click();
@@ -510,7 +550,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      assert.equal(await row.locator('.review-result').inputValue(),'25,10');
      await module.locator('[data-panel="2"] [data-next]').click();
      assert(await module.locator('[data-panel="3"]').isVisible(),'Valid positions permit distribution');
-     const draft=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+     const draft=await page.evaluate(()=>JSON.parse(window.NICDemo.store().getItem('nic-settlement-draft-v1')));
      const unit=draft.units.find(u=>u.name==='Wohnung 2');
      const tenantId=draft.fields.tenantContact;
      assert(unit&&tenantId!=='','Billing master data saved');
@@ -522,9 +562,14 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      await page.reload();
      const distributionStep=module.locator('.wizard-step[data-step="3"]');
      // Wait for the workspace to remount before testing the collapsed mobile stepper.
+     await module.locator('#abrechnung.page.active').waitFor({state:'visible'});
      await distributionStep.waitFor({state:'attached'});
-     const collapsedSteps=module.locator('.wizard-progress:not([open]) > summary');
-     if(await collapsedSteps.isVisible())await collapsedSteps.click();
+     const progress=module.locator('#abrechnung .wizard-progress');
+     const summary=progress.locator(':scope > summary');
+     // Wait for the responsive stepper to finish mounting before using its real controls.
+     await page.waitForFunction(()=>{const root=document.querySelector('#nicContentView > [data-settlement]')?.shadowRoot;const p=root?.querySelector('#abrechnung .wizard-progress');return !!p&&(p.open||p.querySelector('summary').getClientRects().length>0);});
+     if(!await progress.evaluate(el=>el.open))await summary.click();
+     await distributionStep.waitFor({state:'visible'});
      await distributionStep.click();
      assert(await module.locator('.review-money').evaluateAll(inputs=>inputs.some(input=>input.value==='125,50')),'Edited cost survived fixture reload');
      const errorsDuringCreation=[];
@@ -554,19 +599,95 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
       assert.equal(await pdfPages.count(),pageCount);
       assert.ok(await pdfPages.evaluateAll(nodes=>nodes.every(n=>n.width>0&&n.height>0&&Math.abs(n.getBoundingClientRect().width/n.getBoundingClientRect().height-n.width/n.height)<.01)),'Stored PDF is visible and proportionally scaled');
      assert(await detail.evaluate(el=>getComputedStyle(el).position==='static'&&getComputedStyle(el).overflowY==='visible'),'Screen preview grows in the page flow');
-     const popup=page.waitForEvent('popup');
-     await tenantRow.getByRole('button',{name:'Abrechnung drucken'}).click();
-     const printed=await popup;
-     try {
-      const pdfLink=printed.getByRole('link',{name:'PDF öffnen / drucken'});
-      await pdfLink.waitFor({timeout:30000});
-      assert.equal(await pdfLink.evaluate(async a=>new TextDecoder().decode((await (await fetch(a.href)).arrayBuffer()).slice(0,5))),'%PDF-');
-      assert.equal(await printed.locator('.a4-page, #nicContentView, .preview-toolbar').count(),0);
-     } finally {
-      await printed.close();
-     }
+     const saved=await page.evaluate(()=>JSON.parse(NICDemo.store().getItem('nic-settlement-archive-v1')));
+     assert(saved.every(record=>record.demoPreview===true),'Local demo snapshots carry the preview-only marker');
      await detail.getByRole('button',{name:'Schließen',exact:true}).click();
      await detail.waitFor({state:'hidden'});
+     assert.equal(await tenantRow.locator('.archive-actions > button:visible').count(),7,'All seven demo actions are visible');
+     for(const name of ['Abrechnung drucken','Gespeichertes PDF mit Anlagen herunterladen','Abrechnung versenden','Als versendet markieren']){
+      const blocked=tenantRow.getByRole('button',{name,exact:true});
+      assert(await blocked.isVisible());
+      assert.equal(await blocked.getAttribute('aria-disabled'),'true','Newly created demo settlement is preview-only: '+name);
+     }
+     await tenantRow.getByRole('button',{name:'Abrechnung versenden',exact:true}).click({force:true});
+     const lockedDemo=page.getByRole('dialog',{name:'Demo-Modus',exact:true});
+     await lockedDemo.getByRole('button',{name:'Kostenlos registrieren',exact:true}).waitFor();
+     await lockedDemo.getByRole('button',{name:'Schließen',exact:true}).click();
+     await lockedDemo.waitFor({state:'hidden'});
+     await module.getByRole('button',{name:'Einstellungen öffnen'}).click();
+     const lockedSettings=module.locator('.settings-dialog');
+     const lockedMenu=lockedSettings.locator('.settings-menu');
+     for(const id of ['datenexport','mailkonfiguration']){
+      await lockedMenu.locator('summary').click();
+      assert.equal(await lockedMenu.locator('li:not([hidden]) > button:visible').count(),7);
+      const option=lockedMenu.locator('[data-section-option="'+id+'"]');
+      assert.equal(await option.getAttribute('aria-disabled'),'true');
+      await option.click({force:true});
+      await lockedDemo.getByRole('button',{name:'Kostenlos registrieren',exact:true}).waitFor();
+      await lockedDemo.getByRole('button',{name:'Schließen',exact:true}).click();
+      await lockedDemo.waitFor({state:'hidden'});
+      assert(await lockedSettings.isVisible());
+      assert.equal(await module.locator('#'+id).isVisible(),false);
+     }
+     await lockedSettings.getByRole('button',{name:'Einstellungen schließen'}).click();
+     // The actual admin card in the isolated Pages preview publishes the
+     // current demo work in this browser, not the personal-data namespace.
+     const demoBefore=await page.evaluate(()=>{
+      const store=NICDemo.store();
+      store.setItems({'nic-settlement-import-logs-v1':JSON.stringify([{rawText:'NIC_PRIVATE_TEST'}])});
+      return {key:store.key,draft:store.getItem('nic-settlement-draft-v1'),archive:store.getItem('nic-settlement-archive-v1'),database:store.database};
+     });
+     const previousUrl=page.url();
+     await page.goto('http://localhost/#admin-users');
+     const publication=page.locator('#panel-users .nic-demo-publish-card');
+     await publication.getByRole('button',{name:'Aktuellen Stand als Demo speichern'}).waitFor({state:'visible'});
+     assert.match(await publication.innerText(),/Testsystem: Die Veröffentlichung gilt nur in diesem Browser/);
+     let confirmation='';
+     page.once('dialog',async dialog=>{confirmation=dialog.message();await dialog.accept();});
+     await publication.getByRole('button',{name:'Aktuellen Stand als Demo speichern'}).click();
+     await publication.getByText(/Im Testbrowser gespeichert/).waitFor();
+     assert.match(confirmation,/ausschließlich fiktive Beispieldaten/);
+     const published=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-preview-demo-template-v1')));
+     const publishedDraft=JSON.parse(published.values['nic-settlement-draft-v1']);
+     const publishedArchive=JSON.parse(published.values['nic-settlement-archive-v1']);
+     assert.equal(published.revision,1);
+     assert.equal(publishedDraft.ocrImportAudit,null);
+     assert(!JSON.stringify(published).includes('NIC_PRIVATE_TEST'),'Raw import logs are not published');
+     assert.equal(publishedArchive.length,2);
+     assert(publishedArchive.every(r=>r.pdfId==='demo-file-published-'+r.id&&r.demoPreview===true));
+     const unchanged=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).values,demoBefore.key);
+     assert.equal(unchanged['nic-settlement-draft-v1'],demoBefore.draft);
+     assert.equal(unchanged['nic-settlement-archive-v1'],demoBefore.archive);
+     // A reset uses the new template and a different file database. The new
+     // PDF preview is built from the serialized report, not a local PDF blob.
+     await page.goto(previousUrl);
+     await page.locator('#nicContentView > [data-settlement] .shell').waitFor();
+     await demoNotice.click();
+     await page.getByRole('dialog',{name:'Demo-Modus'}).getByRole('button',{name:/Demo-Daten wiederherstellen/}).click();
+     await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.getByRole('dialog',{name:'Demo-Daten zurücksetzen?'}).getByRole('button',{name:'Wiederherstellen',exact:true}).click()]);
+     await page.locator('#nicContentView > [data-settlement] .shell').waitFor();
+     const restored=await page.evaluate(()=>{const store=NICDemo.store();return {draft:store.getItem('nic-settlement-draft-v1'),archive:store.getItem('nic-settlement-archive-v1'),database:store.database};});
+     assert.equal(restored.draft,published.values['nic-settlement-draft-v1']);
+     assert.equal(restored.archive,published.values['nic-settlement-archive-v1']);
+     assert.notEqual(restored.database,demoBefore.database);
+     const archiveTab=module.locator('.tabs > [data-page="abrechnungen"]');
+     if(await archiveTab.isVisible())await archiveTab.click();
+     else{
+      const selector=module.locator('.settlement-page-menu');
+      await selector.locator(':scope > summary').click();
+      await selector.locator('[data-section-option="abrechnungen"]').click();
+     }
+     const restoredTenant=module.locator('.settlement-archive-row').filter({hasText:'Testmieter'});
+     await restoredTenant.getByRole('button',{name:'Vorschau öffnen'}).click();
+     const restoredPreview=module.locator('.settlement-archive').filter({has:page.getByRole('button',{name:'Schließen',exact:true})});
+     await restoredPreview.getByRole('img',{name:/PDF-Seite 2 von/}).waitFor({timeout:30000});
+     await restoredPreview.getByRole('button',{name:'Schließen',exact:true}).click();
+     // A fresh visitor in the preview receives the same published default.
+     await page.evaluate(key=>localStorage.removeItem(key),demoBefore.key);
+     await page.reload();
+     await module.locator('.shell').waitFor();
+     assert.equal(await page.evaluate(()=>NICDemo.store().getItem('nic-settlement-archive-v1')),published.values['nic-settlement-archive-v1']);
+
     }
     assert.equal(await page.locator('link[href*="calculator-typography"]').count(),1,'Shared typography missing on '+routeName);
     await page.waitForFunction(()=>NICSettings.ready&&document.querySelector('.hero.nic-fixed-header'));

@@ -651,7 +651,7 @@
   const months=valid?12*(to-from+1):0;
   const reports=[];
   if(valid)for(let year=from;year<=to;year++){
-   reports.push(buildYear({...input,year,asOf,historical:year<current,rangeSlice:true}));
+   reports.push(buildYear({...input,year,asOf,historical:year<current}));
   }
   const average=value=>finite(value)&&months>0?round(value/months):null;
   const group=key=>{
@@ -697,7 +697,7 @@
  }
  function build(input={}){return input.range?buildRange(input,input.range):buildYear(input);}
  function buildYear(input){
-  const {objects=[],units=[],leases=[],archive=[],draft=null,year='latest',objectId='',asOf=localDate(),historical=false,rangeSlice=false}=input;
+  const {objects=[],units=[],leases=[],archive=[],draft=null,year='latest',objectId='',asOf=localDate(),historical=false}=input;
   const current=year==='current',latest=year==='latest',portfolioLatest=latest&&!objectId;
   const useLatest=latest||current, requireOperatingCosts=portfolioLatest||current;
   const currentYear=current&&Number.isFinite(day(asOf))?Number(asOf.slice(0,4)):new Date().getFullYear();
@@ -707,15 +707,7 @@
   if(useLatest||Number.isFinite(from)&&Number.isFinite(to))for(const entity of objects){
    if(objectId&&!byId(entity.id,objectId))continue;
    const children=units.filter(unit=>byId(unit.objectId,entity.id)).sort((a,b)=>String(a.id).localeCompare(String(b.id)));
-   const bounds=children.map(unit=>{
-    const acquisition=day(unit.wealthBasis?.acquiredOn||entity.wealthBasis?.acquiredOn);
-    return historical||rangeSlice?{
-     from:finite(acquisition)?Math.max(acquisition,from):from,
-     to
-    }:{from,to};
-   });
-   const unitCosts=children.map((unit,i)=>bounds[i].from<=bounds[i].to||useLatest
-    ?costsFor(unit,entity,archive,historical?null:draft,bounds[i].from,bounds[i].to,useLatest,requireOperatingCosts):null);
+   const unitCosts=children.map(unit=>costsFor(unit,entity,archive,historical?null:draft,from,to,useLatest,requireOperatingCosts));
    const profile=record=>historical
     ?record.financing?.[year]??(record.financingProfile||Object.keys(record.financing??{}).length?{status:'unknown'}:null)
     :financingProfile(record);
@@ -728,8 +720,6 @@
    const ownEstimates=new Map();
    const childRows=children.flatMap((unit,i)=>{
     const cost=unitCosts[i];
-    if(!cost)return [];
-    const {from,to}=bounds[i];
     // Do not mix fallback rent or financing from units without a billing period
     // into the portfolio. Building financing is still allocated over all units.
     if(portfolioLatest&&!cost.hasOperatingCosts)return [];

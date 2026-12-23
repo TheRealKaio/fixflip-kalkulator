@@ -24,6 +24,17 @@ function googleTag(key){
 function cleanReferrer(){try{return new URL(document.referrer).origin+'/';}catch(_){return '';}}
 function track(type,which=calculator,options={}){
  if(!started||readConsent()!=='granted'||!Object.hasOwn(C.EVENTS,type))return false;
+ const currentSection=section;
+ const demo=window.NICDemo;
+ if(demo){
+  demo.init().then(()=>{
+   if(!demo.active&&readConsent()==='granted')recordEvent(type,which,options,currentSection);
+  }).catch(()=>{});
+  return true;
+ }
+ return recordEvent(type,which,options,currentSection);
+}
+function recordEvent(type,which,options,section){
  const calc=C.CALCULATORS.includes(which)?which:null,key=calc||section;
  try{const data=C.record(readData(),type,calc,environment);localStorage.setItem(STORAGE,JSON.stringify(data));window.dispatchEvent(new Event('nic:statistics-updated'));}catch(_){/* Statistics must never interrupt a calculation or PDF. */}
  try{window.NICAccess?.recordStatistics({event:type,section:C.SECTIONS.includes(section)?section:(calc==='finance'?'flip':key),calculator:calc,device:environment.device,system:environment.os,source:environment.source})?.catch(()=>{});}catch(_){/* Global statistics are optional and must not interrupt calculator actions. */}

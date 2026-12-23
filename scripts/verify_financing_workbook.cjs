@@ -104,7 +104,19 @@ const fixture={modelVersion:2,fields:{},rows:[],objects:[{id:'o',fields:{propert
   assert.equal(updated.objects[0].financing[2023].annualDepreciationCents,8000);
 
   const guest=await setup(null);
-  await put(guest);await guest.page.getByText('Bitte für den Import von Finanzierungen anmelden.').waitFor();
+  await guest.page.locator('#wegUploadInput').setInputFiles({...xlsx,buffer:Buffer.from('invalid')});
+  const malformed='Keine gültige XLSX-Datei.';
+  await guest.page.getByText(malformed,{exact:true}).waitFor();
+  assert.equal(await guest.page.getByText(malformed,{exact:true}).count(),1);
+  assert.match(await guest.page.locator('#uploadSelection').innerText(),/Import nicht möglich · nichts übernommen/);
+  assert.ok((await guest.page.locator('#uploadSelection').getAttribute('title')).includes(malformed));
+  await put(guest);
+  const guestError='Bitte für den Import von Finanzierungen anmelden.';
+  await guest.page.getByText(guestError,{exact:true}).waitFor();
+  assert.equal(await guest.page.getByText(guestError,{exact:true}).count(),1);
+  assert.equal(await guest.page.locator('.table-import-panel').getByText(guestError,{exact:true}).isVisible(),true);
+  assert.match(await guest.page.locator('#uploadSelection').innerText(),/Import nicht möglich · nichts übernommen/);
+  assert.ok((await guest.page.locator('#uploadSelection').getAttribute('title')).includes(guestError));
   assert.equal(await guest.page.evaluate(key=>!localStorage.getItem(key)?.includes('financing'),draftKey),true);
   assert.equal(await original.page.evaluate(key=>!localStorage.getItem(key)?.includes('financing'),draftKey),true);
   for(const entry of [original,empty,restore,guest])assert.deepEqual(entry.errors,[]);

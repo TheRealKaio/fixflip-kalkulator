@@ -613,6 +613,11 @@ function nic_mail_limits(array $settings): array {
     $limits['allowCopies']=$allowCopies;
     return $limits;
 }
+// The administrator's settlement workspace is a browser-local demo. Reject
+// productive account mutations even if the request bypasses its frontend.
+function nic_require_personal_settlement_actor(array $user): void {
+    if(($user['role']??'')==='admin')nic_fail('Administratoren nutzen die Nebenkostenabrechnung ausschließlich im Demo-Modus.',403);
+}
 function nic_require_settlement_access(PDO $db,string $action): void {
     $raw=nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn();
     if(!$raw)nic_fail('Einrichtung fehlt.',503);
@@ -793,6 +798,80 @@ function nic_validate_statistic_values(array $payload): void {
     }
 }
 
+// The public demo seed is a distinct, versioned settings document (row 2).
+// The ordinary website settings remain row 1; the existing system backup
+// captures both without introducing a second storage mechanism or migration.
+function nic_demo_template_values(mixed $values): array {
+    $draftKey='nic-settlement-draft-v1';$archiveKey='nic-settlement-archive-v1';
+    $allowed=[$draftKey,$archiveKey,'nic-settlement-statistics-v1','nic-settlement-heating-catalog-v1'];
+    if(!is_array($values)||array_diff(array_keys($values),$allowed)||!isset($values[$draftKey],$values[$archiveKey]))
+        nic_fail('Ungültiger Demodatenstand.');
+    $size=0;$decoded=[];
+    foreach($values as $key=>$value){
+        if(!is_string($value)||($size+=strlen($value))>1800000)nic_fail('Demodaten überschreiten die zulässige Größe.',413);
+        try{$decoded[$key]=json_decode($value,true,64,JSON_THROW_ON_ERROR);}catch(JsonException){nic_fail('Ungültige Demodaten.');}
+    }
+    $draft=$decoded[$draftKey];$archive=$decoded[$archiveKey];
+    if(!is_array($draft)||($draft['modelVersion']??null)!==2||($draft['contactVersion']??null)!==1||
+       !is_array($draft['contacts']??null)||($draft['ocrImportAudit']??null)!==null||
+       !is_array($draft['fields']??null)||!is_array($draft['rows']??null)||
+       !is_array($archive)||!array_is_list($archive)||count($archive)>250)nic_fail('Ungültige Demo-Stammdaten oder Abrechnungen.');
+    $validId=static fn($id)=>is_string($id)&&preg_match('/^[a-zA-Z0-9._:-]{1,128}$/D',$id);
+    $ids=[];
+    foreach(['objects','units','leases'] as $group){
+        if(!is_array($draft[$group]??null)||!array_is_list($draft[$group])||count($draft[$group])>500)nic_fail('Ungültige Demo-Stammdaten.');
+        foreach($draft[$group] as $entry){
+            if(!is_array($entry)||!$validId($entry['id']??null)||isset($ids[$group][$entry['id']]))nic_fail('Ungültige oder doppelte Demo-Kennung.');
+            $ids[$group][$entry['id']]=true;
+        }
+    }
+    if(count($draft['contacts'])>500)nic_fail('Zu viele Demo-Kontakte.');
+    foreach($draft['contacts'] as $id=>$contact)if(!$validId((string)$id)||!is_array($contact))nic_fail('Ungültiger Demo-Kontakt.');
+    foreach($draft['units'] as $unit)if(!$validId($unit['objectId']??null)||!isset($ids['objects'][$unit['objectId']]))nic_fail('Demo-Einheit ohne Objekt.');
+    foreach($draft['leases'] as $lease)if(!$validId($lease['unitId']??null)||!isset($ids['units'][$lease['unitId']])||
+        !$validId($lease['tenantId']??null)||!array_key_exists($lease['tenantId'],$draft['contacts']))nic_fail('Demo-Mietverhältnis ohne Einheit oder Kontakt.');
+    $checkRows=static function($rows):void{
+        if(!is_array($rows)||!array_is_list($rows)||count($rows)>1000)nic_fail('Ungültige Demo-Kostenpositionen.');
+        foreach($rows as $row){
+            if(!is_array($row)||!array_is_list($row)||count($row)<2||!is_array($row[1])||
+               (array_key_exists(2,$row)&&!is_array($row[2]))||
+               (isset($row[3])&&(!is_array($row[3])||array_key_exists('ocrOriginal',$row[3])||array_key_exists('ocrInitial',$row[3]))))
+                nic_fail('Ungültige Demo-Kostenposition oder unveröffentlichter Importtext.');
+        }
+    };
+    $checkRows($draft['rows']);$archiveIds=[];
+    $checkReport=static function($node,$depth=0)use(&$checkReport):void{
+        if(is_string($node))return;
+        if($depth>45||!is_array($node)||!array_is_list($node)||count($node)!==4||
+           !is_string($node[0])||!is_string($node[1])||!is_array($node[3])||!array_is_list($node[3]))
+            nic_fail('Ungültige Demo-Berichtstruktur.');
+        foreach($node[3] as $child)$checkReport($child,$depth+1);
+    };
+    foreach($archive as $record){
+        if(!is_array($record)||!$validId($record['id']??null)||isset($archiveIds[$record['id']])||
+           array_intersect(['history','mailConfirmations','sentTo','attachmentSignature'],array_keys($record))||
+           !in_array($record['sentBy']??null,[null,'demo'],true)||($record['demoPreview']??null)!==true)
+            nic_fail('Ungültige oder nicht bereinigte Demo-Abrechnung.');
+        $archiveIds[$record['id']]=true;
+        if(isset($record['editData'])){
+            if(!is_array($record['editData'])||isset($record['editData']['ocrVerification']))nic_fail('Ungültige Abrechnungsdaten.');
+            $checkRows($record['editData']['rows']??[]);
+        }
+        if(isset($record['report'])){
+            if(!is_array($record['report'])||($record['pdfId']??null)!=='demo-file-published-'.$record['id']||!is_array($record['letter']??null)||
+               (!empty($record['leaseId'])&&!count($record['letter'])))nic_fail('Demo-Abrechnung ohne gültige Vorschau.');
+            $checkReport($record['report']);
+            foreach($record['letter'] as $line)
+                if(!is_array($line)||!array_is_list($line)||count($line)!==4||array_filter($line,static fn($value)=>!is_string($value)))nic_fail('Ungültiges Demo-Anschreiben.');
+        }elseif(!preg_match('/^demo-archive-[02]-20(?:23|24|25)(?:-|$)/D',$record['id'])||
+                 !is_string($record['pdfId']??null)||!str_starts_with($record['pdfId'],'demo-file-')||!is_string($record['editData']['master']??null))
+            nic_fail('Demo-Abrechnung ohne rekonstruierbaren Bericht.');
+    }
+    $payload=['values'=>$values];
+    nic_validate_settlement_term_ids($payload);nic_validate_statistic_values($payload);nic_validate_heating_values($payload);
+    return $values;
+}
+
 function nic_validate_heating_values(array $payload): void {
     $values=$payload['values']??null;
     if(is_array($values)&&array_key_exists('nic-settlement-heating-catalog-v1',$values)&&
@@ -855,24 +934,9 @@ function nic_settlement_financing_records(array $payload): ?array {
         }
         foreach($draft[$scope]??[] as $entity){
             if(!is_array($entity))continue;
-            $hasBasis=array_key_exists('wealthBasis',$entity);
-            $basis=$entity['wealthBasis']??null;
-            if($hasBasis){
-                $validDate=static function($date): bool {
-                    if(!is_string($date))return false;
-                    if($date==='')return true;
-                    if(!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D',$date,$parts))return false;
-                    return (int)$parts[1]>=1900&&checkdate((int)$parts[2],(int)$parts[3],(int)$parts[1]);
-                };
-                if(!is_array($basis)||array_diff(array_keys($basis),['valueCents','date','acquiredOn'])||
-                    !array_key_exists('valueCents',$basis)||!$validDate($basis['date']??null)||!$validDate($basis['acquiredOn']??null))return null;
-                $value=$basis['valueCents'];
-                if($value===null?$basis['date']!=='':(!is_int($value)||$value<=0||$value>9007199254740991||$basis['date']===''))return null;
-                ksort($basis);
-            }
             $hasHistory=array_key_exists('financing',$entity);
             $hasProfile=array_key_exists('financingProfile',$entity);
-            if(!$hasHistory&&!$hasProfile&&!$hasBasis)continue;
+            if(!$hasHistory&&!$hasProfile)continue;
             $id=$entity['id']??null;$history=$hasHistory?$entity['financing']:[];
             $profile=$entity['financingProfile']??null;
             if($profile!==null&&!nic_property_financing_valid($profile,true))return null;
@@ -880,14 +944,14 @@ function nic_settlement_financing_records(array $payload): ?array {
             if(!is_string($id)||$id===''||strlen($id)>800||($ids[$id]??0)!==1||!is_array($history))return null;
             $parent=$entity['objectId']??null;
             if($scope==='units'&&(!is_string($parent)||($objects[$parent]??0)!==1))return null;
-            if(!$history&&!$hasProfile&&!$hasBasis)continue;
+            if(!$history&&!$hasProfile)continue;
             foreach($history as $year=>&$record){
                 if(!is_int($year)||$year<1000||$year>9999||!nic_property_financing_valid($record))return null;
                 ksort($record);
             }
             unset($record);
             ksort($history);
-            $result[$scope][$id]=['parent'=>$scope==='units'?$parent:null,'years'=>$history,...($hasProfile?['profile'=>$profile]:[]),...($hasBasis?['wealthBasis'=>$basis]:[])];
+            $result[$scope][$id]=['parent'=>$scope==='units'?$parent:null,'years'=>$history,...($hasProfile?['profile'=>$profile]:[])];
         }
         unset($ids);
         ksort($result[$scope]);
@@ -1127,7 +1191,7 @@ function nic_contact_migration_master(array $objects,array $units,array $leases,
         };
         foreach(nic_contact_migration_list($lease->residents??[],$where.'.leases.residents') as $resident){
             if(!$resident instanceof stdClass||!is_string($resident->id??null)||$resident->id===''||
-                isset($residentIds[$resident->id])||!in_array($resident->role??null,['Mitbewohner','Untermieter'],true))
+                isset($residentIds[$resident->id])||!in_array($resident->role??null,['Mitmieter','Mitbewohner','Untermieter'],true))
                 throw new InvalidArgumentException('Ungültige Bewohnerzuordnung.');
             $residentIds[$resident->id]=true;
             $resident->contactId=nic_contact_migration_resolve($contacts,$resident->contactId??null,null,$where.'.leases.residents',true);
@@ -1388,6 +1452,40 @@ function nic_settlement_contact_deletions(PDO $db,string $owner,array $previous,
 function nic_master_record_types(): array {
     return ['objects','units','leases','meters','readings','terms','settlements'];
 }
+function nic_canonical_record_id(mixed $id): bool {
+    return is_string($id)&&preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/D',$id)===1;
+}
+function nic_validate_new_record_ids(stdClass $draft,?stdClass $before,array $incoming,array $previous): void {
+    $old=$before?nic_master_draft_ids($before):[];
+    $current=nic_master_draft_ids($draft);
+    $old['contacts']=(array)($before->contacts??new stdClass());
+    $current['contacts']=(array)$draft->contacts;
+    [$current['settlements']]=nic_archived_settlement_inventory($incoming);
+    [$old['settlements']]=nic_archived_settlement_inventory($previous);
+    foreach($current as $type=>$ids){
+        foreach(array_diff_key($ids,$old[$type]??[]) as $id=>$unused)
+            if(!nic_canonical_record_id($id))throw new InvalidArgumentException('Neue Datensatzkennung muss eine UUID sein ('.$type.').');
+    }
+    // Never introduce new unidentified readings or terms. Existing historical
+    // entries without IDs may remain unchanged until explicitly edited.
+    $missing=static function(?stdClass $record): array {
+        $items=[];
+        foreach(['objects','units'] as $scope)foreach($record->$scope??[] as $master)foreach($master->meters??[] as $meter)
+            foreach($meter->readings??[] as $reading)if(!isset($reading->id))
+                $items[json_encode([$scope,$master->id,$meter->id,$reading],JSON_THROW_ON_ERROR)]=true;
+        foreach($record->leases??[] as $lease)foreach($lease->periods??[] as $term)
+            if(!isset($term->id))$items[json_encode(['terms',$lease->id,$term],JSON_THROW_ON_ERROR)]=true;
+        return $items;
+    };
+    if(array_diff_key($missing($draft),$missing($before)))throw new InvalidArgumentException('Neue Ablesung oder Mietkondition benötigt eine UUID.');
+    $unidentified=static function(array $payload): array {
+        $items=[];
+        foreach(nic_contact_migration_list(nic_contact_migration_json($payload['values']['nic-settlement-archive-v1']??'[]','Archiv'),'Archiv') as $record)
+            if(!isset($record->id))$items[json_encode($record,JSON_THROW_ON_ERROR)]=true;
+        return $items;
+    };
+    if(array_diff_key($unidentified($incoming),$unidentified($previous)))throw new InvalidArgumentException('Neue Abrechnung benötigt eine UUID.');
+}
 function nic_master_draft_ids(stdClass $draft): array {
     $ids=array_fill_keys(nic_master_record_types(),[]);
     $add=static function(string $type,mixed $id,bool $required=false)use(&$ids):void{
@@ -1458,6 +1556,19 @@ function nic_archived_settlement_inventory(array $payload): array {
     return [$ids,$pdfs];
 }
 
+function nic_remove_object_documents(PDO $db,string $owner,array $removed): void {
+    if(!$removed)return;
+    $documents=nic_query($db,"SELECT document_key,metadata FROM nic_user_documents WHERE user_id=? AND kind='objectdocs'",[$owner])->fetchAll(PDO::FETCH_ASSOC);
+    $deleted=[];
+    foreach($documents as $document){
+        $meta=nic_contact_migration_json($document['metadata'],'Dokumentmetadaten');
+        $key=$document['document_key'];
+        if(isset($removed[$meta->objectId??''])&&nic_delete_owned_document($db,$owner,'objectdocs',$key))
+            $deleted[]=['objectdocs',$key];
+    }
+    nic_document_tombstones_extend($db,$owner,$deleted);
+}
+
 function nic_settlement_master_deletions(PDO $db,string $owner,array $previous,array $incoming,stdClass $draft): array {
     $raw=$previous['values']['nic-settlement-draft-v1']??null;
     $before=is_string($raw)?nic_contact_migration_json($raw,'Abrechnungsentwurf'):null;
@@ -1495,6 +1606,7 @@ function nic_settlement_master_deletions(PDO $db,string $owner,array $previous,a
         }
     }
     $removedDocuments=[];
+    nic_remove_object_documents($db,$owner,$removed['objects']);
     if($removed['leases']){
         $documents=nic_query($db,"SELECT document_key,metadata FROM nic_user_documents WHERE user_id=? AND kind='attachments'",[$owner])->fetchAll(PDO::FETCH_ASSOC);
         foreach($documents as $document){
@@ -1553,12 +1665,15 @@ function nic_user_documents_table(PDO $db): void { $db->exec("CREATE TABLE IF NO
 // Account scoping and lifecycle come from nic_user_data. No file names, contents
 // or timestamps are stored per deletion. "current" is a logo pointer, not a document ID.
 const NIC_DOCUMENT_DELETIONS='settlement-document-deletions';
+function nic_document_object_id_valid(mixed $id): bool {
+    return is_string($id)&&$id!==''&&strlen($id)<=800&&preg_match('/[\x00-\x1f\x7f]/',$id)===0;
+}
 function nic_document_key_valid(mixed $key): bool {
     return is_string($key)&&preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$key)===1;
 }
 function nic_document_tombstones_parse(string $raw): array {
     $payload=json_decode($raw,true,16,JSON_THROW_ON_ERROR);
-    if(!is_array($payload)||array_diff(array_keys($payload),['logos','attachments','pdfs','contactdocs']))
+    if(!is_array($payload)||array_diff(array_keys($payload),['logos','attachments','pdfs','contactdocs','objectdocs']))
         throw new InvalidArgumentException('Ungültiges Dokument-Löschregister.');
     $sets=[];
     foreach($payload as $kind=>$ids){
@@ -1606,7 +1721,7 @@ function nic_write_private_documents(PDO $db,string $owner,array $operations,?st
     $removed=[];$archivedPdfs=null;
     foreach($operations as $op){
                 $kind=$fixedKind??($op['kind']??null);
-                if(!in_array($kind,['logos','attachments','pdfs','contactdocs'],true))throw new InvalidArgumentException('Ungültiger Dokumentenbereich.');
+                if(!in_array($kind,['logos','attachments','pdfs','contactdocs','objectdocs'],true))throw new InvalidArgumentException('Ungültiger Dokumentenbereich.');
                 if(!is_array($op)||!nic_document_key_valid($op['key']??null)||!in_array($op['action']??null,['put','add','delete'],true))throw new InvalidArgumentException('Ungültiger Dokumentenvorgang.');
                 $key=$op['key'];
                 if($op['action']==='delete'){
@@ -1627,7 +1742,19 @@ function nic_write_private_documents(PDO $db,string $owner,array $operations,?st
                 }
                 if(isset($tombstones[$kind][$key]))
                     throw new InvalidArgumentException('Ein gelöschtes Dokument darf nur mit neuer Kennung angelegt werden.');
-                if(in_array($kind,['contactdocs','attachments'],true)&&!$loadedContactState){
+                // Existing historical file keys remain readable and restorable;
+                // every newly created file uses a UUID. "current" is only a logo pointer.
+                $existingMeta=nic_query($db,'SELECT metadata FROM nic_user_documents WHERE user_id=? AND kind=? AND document_key=?',
+                    [$owner,$kind,$key])->fetchColumn();
+                if($existingMeta===false&&!($kind==='logos'&&$key==='current')&&!nic_canonical_record_id($key))
+                    throw new InvalidArgumentException('Neue Dokumente benötigen eine eindeutige UUID.');
+                if($existingMeta!==false&&in_array($kind,['contactdocs','objectdocs','attachments'],true)){
+                    $oldMeta=json_decode($existingMeta,true,64,JSON_THROW_ON_ERROR);
+                    $links=$kind==='contactdocs'?['contactId']:($kind==='objectdocs'?['objectId']:['tenantId','leaseId','unitId']);
+                    foreach($links as $link)if(($oldMeta[$link]??null)!==($op['value'][$link]??null))
+                        throw new InvalidArgumentException('Eine bestehende Dokumentzuordnung darf nicht verändert werden.');
+                }
+                if(in_array($kind,['contactdocs','objectdocs','attachments'],true)&&!$loadedContactState){
                     $raw=nic_query($db,"SELECT payload FROM nic_user_data WHERE user_id=? AND namespace='settlement-state'",[$owner])->fetchColumn();
                     $payload=is_string($raw)?json_decode($raw,true):null;
                     $draft=$payload['values']['nic-settlement-draft-v1']??null;
@@ -1635,6 +1762,8 @@ function nic_write_private_documents(PDO $db,string $owner,array $operations,?st
                     $loadedContactState=true;
                 }
                 $value=$op['value']??null;
+                if($existingMeta===false&&!($kind==='logos'&&$key==='current')&&(!is_array($value)||($value['id']??null)!==$key))
+                    throw new InvalidArgumentException('Dokumentkennung stimmt nicht mit der gespeicherten Kennung überein.');
                 $versionedContacts=($contactState['contactVersion']??null)===1;
                 if($kind==='attachments'&&($versionedContacts||$initialContactState!==null)){
                     $tenantId=$value['tenantId']??null;
@@ -1653,12 +1782,21 @@ function nic_write_private_documents(PDO $db,string $owner,array $operations,?st
                     if(!in_array($field,['blob','pdf'],true)||!is_string($mime)||strlen($mime)>80||!is_string($op['binary']??null))throw new InvalidArgumentException('Ungültige Datei.');
                     $binary=base64_decode($op['binary'],true);
                     if($binary===false||strlen($binary)>12000000||strlen($binary)===0)throw new InvalidArgumentException('Ungültige Dateigröße.');
-                    if(!in_array($kind,['logos','contactdocs'],true)&&($field!=='pdf'||$mime!=='application/pdf'||!str_starts_with($binary,'%PDF-')))throw new InvalidArgumentException('PDF erforderlich.');
-                    if($kind==='contactdocs'){
+                    if(!in_array($kind,['logos','contactdocs','objectdocs'],true)&&($field!=='pdf'||$mime!=='application/pdf'||!str_starts_with($binary,'%PDF-')))throw new InvalidArgumentException('PDF erforderlich.');
+                    if(in_array($kind,['contactdocs','objectdocs'],true)){
                         $contactId=$value['contactId']??null;
                         $validContact=is_string($contactId)&&($versionedContacts
                             ?isset($contactState['contacts'][$contactId])
                             :preg_match('/^[0-9]+$/D',$contactId)===1);
+                        if($kind==='objectdocs'){
+                            $validContact=false;
+                            $objectId=$value['objectId']??null;
+                            if(nic_document_object_id_valid($objectId)){
+                                foreach($contactState['objects']??[] as $object){
+                                    if(($object['id']??null)===$objectId){$validContact=true;break;}
+                                }
+                            }
+                        }
                         $types=['pdf'=>'application/pdf','doc'=>'application/msword','docx'=>'application/vnd.openxmlformats-officedocument.wordprocessingml.document','xls'=>'application/vnd.ms-excel','xlsx'=>'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','txt'=>'text/plain'];
                         $name=is_array($value)?($value['name']??null):null;
                         $ext=is_string($name)?strtolower(pathinfo($name,PATHINFO_EXTENSION)):'';
@@ -2299,7 +2437,7 @@ function nic_run(): void {
         }
         if($action==='document'){
             $kind=$input['kind']??null;$key=$input['key']??null;$updated=$input['updated_at']??null;
-            if(!in_array($kind,['logos','attachments','pdfs','contactdocs'],true)||!is_string($key)||!preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$key)||!is_string($updated))nic_fail('Ungültiges Dokument.');
+            if(!in_array($kind,['logos','attachments','pdfs','contactdocs','objectdocs'],true)||!is_string($key)||!preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$key)||!is_string($updated))nic_fail('Ungültiges Dokument.');
             $row=nic_query($db,'SELECT metadata,binary_data,binary_field,mime_type,updated_at FROM nic_user_documents WHERE user_id=? AND kind=? AND document_key=?',[$owner,$kind,$key])->fetch(PDO::FETCH_ASSOC);
             if(!$row||$row['updated_at']!==$updated)nic_fail('Dokument wurde geändert. Bitte Export neu starten.',409);
             nic_reply(['record'=>['kind'=>$kind,'key'=>$key,'updated_at'=>$row['updated_at'],'value'=>json_decode($row['metadata'],true,16,JSON_THROW_ON_ERROR),'binary'=>$row['binary_data']===null?null:base64_encode($row['binary_data']),'field'=>$row['binary_field'],'mime'=>$row['mime_type']]]);
@@ -2308,7 +2446,7 @@ function nic_run(): void {
     }
     // Private application data: the owner is always derived from the verified session.
     if ($route==='settlement-pdf-download' && $method==='POST') {
-        $u=nic_session($db,$c);
+        $u=nic_session($db,$c);nic_require_personal_settlement_actor($u);
         nic_require_settlement_access($db,'module');
         nic_require_settlement_access($db,'download');
         if(($c['pdf_quota_enabled']??false)!==true)nic_fail('Die Kontingentprüfung beim PDF-Download ist noch deaktiviert.',409);
@@ -2344,8 +2482,7 @@ function nic_run(): void {
         $owner=$input['owner']??null;$revision=$input['revision']??null;$action=$input['action']??null;
         if(!is_string($owner)||!hash_equals($u['id'],$owner))nic_fail('Benutzerkonto gewechselt.',409);
         if(!is_int($revision)||$revision<0||!in_array($action,['check','apply'],true))nic_fail('Ungültiger Migrationsvorgang.');
-        if($action==='apply'&&($c['settlement_contact_migration_test_enabled']??false)!==true)
-            nic_fail('Die Kontaktmigration ist in dieser Installation noch nicht aktiviert.',409);
+        if($action==='apply')nic_require_personal_settlement_actor($u);
         try{$result=nic_migrate_contact_state($db,$c,$owner,$revision,$action==='apply');}
         catch(InvalidArgumentException $error){nic_fail($error->getMessage());}
         catch(RuntimeException $error){nic_fail('Kontaktmigration nicht gespeichert. Bitte Datenstand und Anmeldung prüfen.',409);}
@@ -2355,7 +2492,8 @@ function nic_run(): void {
         $u=nic_session($db,$c);nic_require_settlement_access($db,'module');
         $owner=$input['owner']??null;$kind=$input['kind']??null;$action=$input['action']??null;
         if(!is_string($owner)||!hash_equals($u['id'],$owner))nic_fail('Benutzerkonto gewechselt.',409);
-        if(!in_array($kind,['logos','attachments','pdfs','contactdocs','migration'],true)||($kind==='migration')!==($action==='migrate'))nic_fail('Ungültiger Dokumentenbereich.');
+        if(!in_array($kind,['logos','attachments','pdfs','contactdocs','objectdocs','migration'],true)||($kind==='migration')!==($action==='migrate'))nic_fail('Ungültiger Dokumentenbereich.');
+        if(in_array($action,['write','migrate'],true))nic_require_personal_settlement_actor($u);
         $keyValid=static fn($key)=>is_string($key)&&preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$key);
         nic_user_documents_table($db);
         nic_user_data_table($db);
@@ -2373,9 +2511,10 @@ function nic_run(): void {
             nic_validate_settlement_term_ids(['values'=>$values]);
             $raw=$values['nic-settlement-draft-v1']??null;
             $contactState=is_string($raw)?json_decode($raw,true):null;
+            if($raw!==null&&($contactState['contactVersion']??null)!==1)
+                nic_fail('Gastentwurf enthält ein älteres Kontaktformat. Die Originaldaten bleiben erhalten.',409);
             if(($contactState['contactVersion']??null)===1){
-                if(($c['settlement_contact_migration_test_enabled']??false)!==true)nic_fail('Die Übernahme von Sitzungsdaten ist hier noch nicht aktiviert.',409);
-                try{nic_validate_versioned_contact_draft($raw);}
+                try{$guestDraft=nic_validate_versioned_contact_draft($raw);nic_validate_new_record_ids($guestDraft,null,['values'=>$values],[]);}
                 catch(InvalidArgumentException $error){nic_fail($error->getMessage());}
             }
             nic_validate_settlement_meter_update($db,['values'=>$values],[]);
@@ -2397,6 +2536,7 @@ function nic_run(): void {
         if($kind==='pdfs')nic_require_settlement_access($db,$action==='write'?'reports':'download');
         if($kind==='attachments')nic_require_settlement_access($db,'billing');
         if($kind==='contactdocs')nic_require_settlement_access($db,'contacts');
+        if($kind==='objectdocs')nic_require_settlement_access($db,'objects');
         if($action==='check-deleted'){
             $keys=$input['keys']??null;
             if(!is_array($keys)||!array_is_list($keys)||count($keys)>100||array_filter($keys,static fn($key)=>!nic_document_key_valid($key)))
@@ -2413,10 +2553,19 @@ function nic_run(): void {
                     AND BINARY JSON_UNQUOTE(JSON_EXTRACT(metadata,'$.contactId'))=BINARY ? ORDER BY document_key",[$owner,$contact])->fetchAll(PDO::FETCH_COLUMN);
                 nic_reply(['records'=>array_map(static fn($meta)=>json_decode($meta,true,16,JSON_THROW_ON_ERROR),$rows)]);
             }
+            if($kind==='objectdocs'&&array_key_exists('objectId',$input)){
+                $object=$input['objectId'];
+                if(!nic_document_object_id_valid($object))nic_fail('Ungültige Objektkennung.');
+                $rows=nic_query($db,"SELECT metadata FROM nic_user_documents
+                    WHERE user_id=? AND kind='objectdocs'
+                    AND BINARY JSON_UNQUOTE(JSON_EXTRACT(metadata,'$.objectId'))=BINARY ? ORDER BY document_key",[$owner,$object])->fetchAll(PDO::FETCH_COLUMN);
+                nic_reply(['records'=>array_map(static fn($meta)=>json_decode($meta,true,16,JSON_THROW_ON_ERROR),$rows)]);
+            }
             $keys=nic_query($db,'SELECT document_key FROM nic_user_documents WHERE user_id=? AND kind=? ORDER BY document_key',[$owner,$kind])->fetchAll(PDO::FETCH_COLUMN);
             nic_reply(['keys'=>$keys]);
         }
         if($action==='get'){
+            if($kind==='objectdocs')nic_require_settlement_access($db,'download');
             $key=$input['key']??null;if(!$keyValid($key))nic_fail('Ungültiger Dokumentenschlüssel.');
             $row=nic_query($db,'SELECT metadata,binary_data,binary_field,mime_type FROM nic_user_documents WHERE user_id=? AND kind=? AND document_key=?',[$owner,$kind,$key])->fetch(PDO::FETCH_ASSOC);
             nic_reply(['record'=>$row?['value'=>json_decode($row['metadata'],true,16,JSON_THROW_ON_ERROR),'binary'=>$row['binary_data']===null?null:base64_encode($row['binary_data']),'field'=>$row['binary_field'],'mime'=>$row['mime_type']]:null]);
@@ -2440,7 +2589,10 @@ function nic_run(): void {
         if (!is_string($expectedOwner) || !hash_equals($u['id'], $expectedOwner)) nic_fail('Benutzerkonto hat sich geändert. Bitte neu laden.',409);
         $namespace = $_GET['namespace'] ?? '';
         if (!is_string($namespace) || !preg_match('/^[a-z][a-z0-9_-]{0,63}$/D', $namespace)) nic_fail('Ungültiger Datenbereich.');
-        if(str_starts_with($namespace,'settlement-'))nic_require_settlement_access($db,'module');
+        if(str_starts_with($namespace,'settlement-')){
+            if($method!=='GET')nic_require_personal_settlement_actor($u);
+            nic_require_settlement_access($db,'module');
+        }
         if(in_array($namespace,['settlement-mail-oauth-connection',NIC_DOCUMENT_DELETIONS],true))nic_fail('Dieser Datenbereich ist geschützt.',403);
         if($method!=='GET'&&(str_starts_with($namespace,'settlement-mail-log-')||$namespace==='settlement-mail-reply'))nic_fail('Geschützte E-Mail-Daten können hier nicht geändert werden.',403);
         // Idempotent migration for already installed instances.
@@ -2459,10 +2611,10 @@ function nic_run(): void {
             $draftRaw=$input['payload']['values']['nic-settlement-draft-v1']??null;
             $draftVersion=is_string($draftRaw)?(json_decode($draftRaw,true)['contactVersion']??null):null;
             $versionedDraft=null;
+            nic_user_documents_table($db);
             if($draftVersion===1){
                 try{$versionedDraft=nic_validate_versioned_contact_draft($draftRaw);}
                 catch(InvalidArgumentException $error){nic_fail($error->getMessage());}
-                nic_user_documents_table($db);
             }
         }
         if($namespace==='account-preferences'){
@@ -2484,16 +2636,36 @@ function nic_run(): void {
             $previousDraft=$previous['values']['nic-settlement-draft-v1']??null;
             $oldVersion=is_string($previousDraft)?(json_decode($previousDraft,true)['contactVersion']??null):null;
             $newVersion=$draftVersion;
-            $allowInitial=$previousDraft===null&&$newVersion===1&&($c['settlement_contact_migration_test_enabled']??false)===true;
+            if($previousDraft===null&&$draftRaw!==null&&$newVersion!==1){$db->rollBack();nic_fail('Neue Kontakte benötigen eindeutige Kennungen. Bitte aktualisierte Anwendung öffnen.',409);}
+            $allowInitial=$previousDraft===null&&$newVersion===1;
             if($oldVersion!==$newVersion&&!$allowInitial){
                 $db->rollBack();
                 nic_fail('Das Kontaktformat hat sich geändert. Bitte aktualisierte Anwendung öffnen.',409);
+            }
+            if($versionedDraft!==null){
+                try{nic_validate_new_record_ids($versionedDraft,is_string($previousDraft)?nic_contact_migration_json($previousDraft,'Abrechnungsentwurf'):null,$input['payload'],$previous);}
+                catch(InvalidArgumentException $error){$db->rollBack();nic_fail($error->getMessage());}
             }
             nic_validate_settlement_meter_update($db,$input['payload'],$previous);
             nic_validate_settlement_financing_update($db,$input['payload'],$previous);
             if(($previous['values']['nic-settlement-archive-v1']??null)!==($input['payload']['values']['nic-settlement-archive-v1']??null)){
                 try{nic_document_archive_guard($input['payload'],nic_document_tombstones($db,$u['id']));}
                 catch(InvalidArgumentException $error){$db->rollBack();nic_fail($error->getMessage());}
+            }
+            if($versionedDraft===null&&is_string($previousDraft)&&is_string($draftRaw)){
+                try{
+                    $oldDraft=json_decode($previousDraft,true,64,JSON_THROW_ON_ERROR);
+                    $newDraft=json_decode($draftRaw,true,64,JSON_THROW_ON_ERROR);
+                    if(($oldDraft['modelVersion']??null)===2&&($newDraft['modelVersion']??null)===2){
+                        $objectIds=static function(array $draft): array {
+                            $ids=[];
+                            foreach($draft['objects']??[] as $record)
+                                if(is_string($record['id']??null))$ids[$record['id']]=true;
+                            return $ids;
+                        };
+                        nic_remove_object_documents($db,$u['id'],array_diff_key($objectIds($oldDraft),$objectIds($newDraft)));
+                    }
+                }catch(Throwable $error){$db->rollBack();nic_fail('Objektdokumente konnten nicht gelöscht werden.');}
             }
             if($versionedDraft!==null){
                 try{
@@ -2568,6 +2740,28 @@ function nic_run(): void {
         } finally { nic_query($db,"SELECT RELEASE_LOCK('nic_initial_setup')"); }
         nic_reply(['ok'=>true]);
     }
+    if ($route==='demo-template' && $method==='GET') {
+        $row=nic_query($db,'SELECT payload,revision,updated_at FROM nic_settings WHERE id=2')->fetch(PDO::FETCH_ASSOC);
+        nic_reply(['revision'=>$row?(int)$row['revision']:0,'values'=>$row?json_decode($row['payload'],true,16,JSON_THROW_ON_ERROR):null,
+            'updatedAt'=>$row?str_replace(' ','T',$row['updated_at']).'Z':null]);
+    }
+    if ($route==='demo-template' && $method==='POST') {
+        $admin=nic_admin($db,$c);
+        if(!is_string($input['owner']??null)||!hash_equals($admin['id'],$input['owner']))nic_fail('Benutzerkonto gewechselt.',409);
+        if(($input['confirmPublic']??null)!==true||!is_int($input['revision']??null)||$input['revision']<0)nic_fail('Bitte die öffentliche Veröffentlichung bestätigen.');
+        $values=nic_demo_template_values($input['values']??null);
+        $db->beginTransaction();
+        // Lock the canonical settings row to serialize first publication too.
+        nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');
+        $current=nic_query($db,'SELECT revision FROM nic_settings WHERE id=2 FOR UPDATE')->fetchColumn();
+        $revision=$current===false?0:(int)$current;
+        if($input['revision']!==$revision){$db->rollBack();nic_fail('Die Demodaten wurden inzwischen geändert. Bitte erneut prüfen.',409);}
+        $payload=json_encode($values,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
+        $now=nic_now();
+        nic_query($db,'INSERT INTO nic_settings(id,payload,revision,updated_by,updated_at) VALUES (2,?,?,?,?) ON DUPLICATE KEY UPDATE payload=VALUES(payload),revision=VALUES(revision),updated_by=VALUES(updated_by),updated_at=VALUES(updated_at)',[$payload,$revision+1,$admin['id'],$now]);
+        nic_audit($db,$admin['id'],'demo-template-publish');$db->commit();
+        nic_reply(['ok'=>true,'revision'=>$revision+1,'updatedAt'=>str_replace(' ','T',$now).'Z']);
+    }
     if ($route==='settings' && $method==='GET') {
         $row=nic_query($db,'SELECT payload,revision FROM nic_settings WHERE id=1')->fetch(PDO::FETCH_ASSOC);
         if (!$row) nic_fail('Die Einrichtung ist noch nicht abgeschlossen.',503);
@@ -2579,7 +2773,8 @@ function nic_run(): void {
         nic_html_admin_cookie($c,$u);
         if($u&&!$maintenance)$u['mailReplyTo']=nic_mail_reply_address($db,$u);
         $response=['user'=>$u,'csrf'=>$u?nic_hash('csrf|'.$_COOKIE['__Host-nic_session'],$c):null,'maintenance'=>$maintenance];
-        if(!$maintenance&&($c['settlement_contact_migration_test_enabled']??false)===true)
+        if(!$maintenance)$response['demoTemplateVersion']=1;
+        if(!$maintenance)
             $response['settlementContactMigrationReady']=true;
         if($u&&!$maintenance){
             $response['settlementMailPersonalReplyReady']=true;
@@ -2606,7 +2801,7 @@ function nic_run(): void {
     if(in_array($route,['settlement-mail-oauth','settlement-mail-oauth-return'],true)){
         $callback=$route==='settlement-mail-oauth-return';
         if($method!==($callback?'GET':'POST'))nic_fail('Methode nicht erlaubt.',405);
-        $u=nic_session($db,$c);
+        $u=nic_session($db,$c);nic_require_personal_settlement_actor($u);
         nic_require_settlement_access($db,'share');
         $settings=json_decode(nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn(),true,16,JSON_THROW_ON_ERROR);
         if(!nic_mail_access($settings,'account',true))nic_fail('Eigenes E-Mail-Konto verbinden ist deaktiviert.',403);
@@ -2665,7 +2860,7 @@ function nic_run(): void {
         exit;
     }
     if ($route==='settlement-mail-address' && $method==='POST') {
-        $u=nic_session($db,$c);
+        $u=nic_session($db,$c);nic_require_personal_settlement_actor($u);
         nic_require_settlement_access($db,'share');
         $settings=nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn();
         if(!nic_mail_access(json_decode($settings,true,16,JSON_THROW_ON_ERROR),'central',true))nic_fail('Der zentrale E-Mail-Versand ist deaktiviert.',403);
@@ -2733,7 +2928,7 @@ function nic_run(): void {
         nic_reply(['ok'=>true,'replyTo'=>$email]);
     }
     if ($route==='settlement-send' && $method==='POST') {
-        $u=nic_session($db,$c);
+        $u=nic_session($db,$c);nic_require_personal_settlement_actor($u);
         nic_require_settlement_access($db,'billing');nic_require_settlement_access($db,'share');
         $settings=json_decode(nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn(),true,16,JSON_THROW_ON_ERROR);
         $transport=$input['method']??'central';

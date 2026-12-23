@@ -738,3 +738,14 @@ test('shared multi-year scope sums known values, deduplicates units and never ba
  assert.deepEqual(missing.totals.coverage.rate,{known:1,total:2});
  assert.equal(api.build({...input,range:{from:2025,to:2024}}).units.length,0);
 });
+
+test('retired acquisition information cannot restrict historical statistics or range reports',()=>{
+ const input={objects:[property()],units:[unit()],leases:[lease('l','2024-01-01','2025-12-31',[['2024-01-01','500','100','20']])],
+  archive:[record()],asOf:'2026-12-22',range:{from:2024,to:2025}};
+ const retired={valueCents:16000000,date:'2025-08-01',acquiredOn:'2025-08-01'};
+ const expected=build(input);
+ assert.equal(expected.units[0].coldRent,1200000);
+ for(const scope of ['objects','units']){
+  assert.deepEqual(build({...input,[scope]:input[scope].map(record=>({...record,wealthBasis:retired}))}),expected);
+ }
+});

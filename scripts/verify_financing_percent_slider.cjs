@@ -39,9 +39,15 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
      const label=await state.evaluate((el,value)=>[...el.options].find(o=>o.value===value)?.label,option);
      assert(label,'A second federal state must be available');
      assert.equal(await page.evaluate(()=>Boolean(window.NICDropdowns&&window.NICOneTapSelect)),true);
-     await state.tap();
+     const stateTrigger=state.locator('xpath=following-sibling::*[1][@data-nic-dropdown-proxy]');
+     await stateTrigger.waitFor();
+     assert.equal(await state.getAttribute('aria-hidden'),'true');
+     assert.equal(await state.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+     await stateTrigger.tap();
      assert.equal(await page.locator('.nic-shared-dropdown').count(),0,'The two dropdown handlers must not open competing lists');
      const menu=page.locator('nic-one-tap-options');
+     const [field,options]=await Promise.all([state.boundingBox(),menu.getByRole('listbox').boundingBox()]);
+     assert.ok(Math.abs(field.x-options.x)<=1&&Math.abs(field.width-options.width)<=1,'Rental state dropdown spans the field');
      await menu.getByRole('option',{name:label,exact:true}).tap();
      assert.equal(await menu.count(),0,'Rental calculator must close after one tap');
      assert.equal(await state.inputValue(),option);
@@ -349,6 +355,9 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     await page.reload({waitUntil:'domcontentloaded'});
     await page.waitForFunction(k=>document.body.dataset.calculator===k&&window.NICCalculators?.active===k,
       key,{timeout:25000});
+    // Do not inspect persisted values in the intentionally concealed startup
+    // layout: the shared restore/settings cycle has not finished yet.
+    await page.waitForFunction(()=>['ready','fallback'].includes(document.documentElement.dataset.nicLayoutReady));
     await page.waitForTimeout(250);
     const restored=await page.evaluate(({id,eq})=>{
       const m=id==='rentLtv'?window.rentalCalculation():window.model();
