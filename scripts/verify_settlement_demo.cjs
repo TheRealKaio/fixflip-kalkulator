@@ -30,9 +30,12 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
    return route.fulfill({path:require.resolve('pdfjs-dist/build/'+name),contentType:'text/javascript',
     headers:{'Access-Control-Allow-Origin':'*'}});
   });
-  await page.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('/app.js')
-   ?{contentType:'text/javascript',body:source}
-   :{contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><main id="nicContentView"></main><script defer src="/app.js"></script>'}));
+  await page.route('http://localhost/**',route=>{
+   const path=new URL(route.request().url()).pathname;
+   if(path.startsWith('/import-samples/demo/'))return route.fulfill({path:'assets'+path});
+   if(path==='/app.js')return route.fulfill({contentType:'text/javascript',body:source});
+   return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><main id="nicContentView"></main><script defer src="/app.js"></script>'});
+  });
   await page.addInitScript(()=>{
    window.NICAccess={
     enabled:true,
@@ -88,6 +91,21 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   assert.equal(await modal.getByText('Beispieldateien').count(),0);
   await modal.getByRole('button',{name:'Kostenlos registrieren'}).click();
   assert.equal(await page.evaluate(()=>window.registrationOpened),true);
+  await page.evaluate(()=>window.NICSettings.current.access.settlement.download='all');
+  await page.setViewportSize({width:390,height:700});
+  await indicator.click();
+  await modal.getByText('Beispieldateien',{exact:true}).click();
+  const example=modal.getByRole('link',{name:'Hausgeldabrechnung mit Heizkostenanlage'});
+  assert.match(await example.getAttribute('href'),/hausgeldabrechnung-mit-heizkostenanlage\.pdf$/);
+  await example.click();
+  const preview=page.getByRole('dialog',{name:'Hausgeldabrechnung mit Heizkostenanlage'});
+  await preview.getByRole('img',{name:'PDF-Seite 2 von 2'}).waitFor({timeout:15000});
+  assert.equal(context.pages().length,1,'PDF stays in the application');
+  await preview.getByRole('button',{name:'Schließen',exact:true}).click();
+  assert.equal(await example.evaluate(link=>document.activeElement===link),true);
+  assert.equal(await modal.getByText('Beispieldateien',{exact:true}).isVisible(),true);
+  await modal.getByRole('button',{name:'Schließen',exact:true}).click();
+  await page.setViewportSize({width:1440,height:950});
   await addContact('Browserdemo');
   const created=Object.entries((await readDraft(page)).contacts).find(([,contact])=>contact[2]==='Browserdemo');
   assert.match(created[0],/^[a-f0-9-]{36}$/);
@@ -155,7 +173,7 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   assert.deepEqual(Object.keys((await readDraft(page)).contacts),Object.keys(initial.contacts));
   await page.goto(url.replace('manuell','upload'));
   await ready();
-  await page.locator('#wegUploadInput').setInputFiles('assets/import-samples/demo/hausgeld-heizkosten-norderstedt.pdf');
+  await page.locator('#wegUploadInput').setInputFiles('assets/import-samples/demo/hausgeldabrechnung-mit-heizkostenanlage.pdf');
   await page.waitForFunction(key=>{
     const draft=JSON.parse(window.NICDemo.store().getItem(key));
     return draft.ocrImportAudit?.rawText?.includes('Heizkostenabrechnung') && draft.ocrImportAudit.imported>=4;

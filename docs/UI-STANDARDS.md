@@ -940,6 +940,10 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - Gäste beginnen mit Beispieldaten. Der Hinweis öffnet Wiederherstellung und
   Registrierung. Angemeldete Nutzer wechseln über das Kundenmenü oder den
   Demo-Hinweis zurück zu ihren persönlichen Daten.
+- PDF-Beispiele öffnen in einem Dialog mit sichtbarer Schaltfläche
+  „Schließen“. Die Seiten scrollen innerhalb der Vorschau. Nach dem
+  Schließen bleibt die Dateiliste geöffnet. Dateinamen und Linktexte nennen
+  den Dokumenttyp und gegebenenfalls den Belegstatus.
 - Die Demo nutzt dieselben Editoren, Importe, Abrechnungsregeln und
   Berechnungen. Im Admin deaktivierte Funktionen bleiben auch in der Demo
   deaktiviert. Die Demo führt lokale Arbeitsschritte aus und unterbindet echte

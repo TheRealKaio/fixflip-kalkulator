@@ -1084,6 +1084,13 @@ const css=element('style');css.textContent=`
 .nic-demo-active body{padding-bottom:var(--nic-demo-footer-height)}
 .nic-demo-indicator{position:fixed;inset:auto 0 0;z-index:31;width:100%;height:var(--nic-demo-footer-height);padding:0 12px env(safe-area-inset-bottom,0px);border:0;background:#fff;color:var(--nic-ink,#172033);font:inherit;text-decoration:underline;text-decoration-color:var(--nic-highlight-bg,#f3cf54);text-decoration-thickness:3px;text-underline-offset:5px}
 .nic-demo-indicator[hidden]{display:none!important}
+.nic-demo-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.nic-demo-dialog-head h2{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
+.nic-auth-dialog .nic-demo-close{flex:none;width:auto;min-height:44px;padding-inline:12px}
+.nic-demo-pdf[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:10px;width:min(820px,calc(100% - 24px));max-width:none;height:min(840px,calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)));overflow:hidden}
+.nic-demo-pdf-pages{min-height:0;overflow:auto;overscroll-behavior:contain;background:#e9edf0;padding:8px}
+.nic-demo-pdf-pages canvas{display:block;width:100%;height:auto;margin:0 auto 8px;background:#fff}
+.nic-demo-pdf footer a{display:inline-flex;align-items:center;min-height:44px}
 .nic-demo-dialog button.nic-demo-primary{background:var(--nic-highlight-bg,#f3cf54)!important}
 @media print{.nic-demo-indicator{display:none}.nic-demo-active body{padding-bottom:0}}
 .nic-auth-dialog::backdrop{background:#0f172a88}

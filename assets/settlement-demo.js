@@ -5,10 +5,10 @@
   const guest = 'guest';
   const assetBase = new URL('import-samples/demo/',document.currentScript?.src||location.href);
   const documents = [
-    ['Hausgeldabrechnung Eimsbüttel','hausgeld-eimsbuettel.pdf'],
-    ['Unvollständige Hausgeldabrechnung Schnelsen','hausgeld-schnelsen.pdf'],
-    ['Hausgeld- und Heizkostenabrechnung Norderstedt','hausgeld-heizkosten-norderstedt.pdf'],
-    ['Mietvertrag Eimsbüttel','mietvertrag.pdf'],
+    ['Hausgeldabrechnung','hausgeldabrechnung.pdf'],
+    ['Hausgeldabrechnung mit fehlenden Angaben','hausgeldabrechnung-unvollstaendig.pdf'],
+    ['Hausgeldabrechnung mit Heizkostenanlage','hausgeldabrechnung-mit-heizkostenanlage.pdf'],
+    ['Wohnraummietvertrag','mietvertrag.pdf'],
     ['Finanzierungsunterlagen','finanzierung.pdf'],
     ['Zählerdokumentation','zaehler.pdf'],
     ['Kontakte, Objekte und Einheiten (Excel)','stammdaten.xlsx'],
@@ -181,7 +181,10 @@
     }
     const status = document.createElement('p');
     status.setAttribute('role','status');
-    modal.append(heading,description,buttons);
+    const header = document.createElement('header');
+    header.className = 'nic-demo-dialog-head';
+    header.append(heading,makeButton('Schließen',()=>modal.close(),'nic-demo-close'));
+    modal.append(header,description,buttons);
     if (hint) {
       const note = document.createElement('p');
       note.textContent = hint;
@@ -232,6 +235,77 @@
     location.reload();
   }
 
+  async function openPdfPreview(label, url, trigger) {
+    if (accessCheck?.('download') !== 'all') return;
+    const modal = document.createElement('dialog');
+    modal.className = 'nic-auth-dialog nic-demo-pdf';
+    modal.setAttribute('aria-label',label);
+    const header = document.createElement('header');
+    header.className = 'nic-demo-dialog-head';
+    const title = document.createElement('h2');
+    title.textContent = label;
+    const close = makeButton('Schließen',()=>modal.close(),'nic-demo-close');
+    close.autofocus = true;
+    header.append(title,close);
+    const pages = document.createElement('div');
+    pages.className = 'nic-demo-pdf-pages';
+    pages.setAttribute('role','region');
+    pages.setAttribute('aria-label','PDF-Seiten');
+    pages.tabIndex = 0;
+    const status = document.createElement('p');
+    status.setAttribute('role','status');
+    status.textContent = 'PDF wird geladen …';
+    pages.append(status);
+    const download = document.createElement('a');
+    download.href = url.href;
+    download.download = url.pathname.split('/').pop();
+    download.textContent = 'PDF herunterladen';
+    download.addEventListener('click',event=>{
+      if (accessCheck?.('download') !== 'all') event.preventDefault();
+    });
+    const footer = document.createElement('footer');
+    footer.append(download);
+    modal.append(header,pages,footer);
+    const controller = new AbortController();
+    let task;
+    modal.addEventListener('close',()=>{
+      controller.abort();
+      void task?.destroy().catch(()=>{});
+      modal.remove();
+      if (trigger.isConnected) trigger.focus();
+    },{once:true});
+    document.body.append(modal);
+    modal.showModal();
+    try {
+      const library = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
+      const [renderer,response] = await Promise.all([
+        import(library+'pdf.mjs'),fetch(url,{credentials:'omit',signal:controller.signal})
+      ]);
+      if (!response.ok) throw Error('PDF nicht verfügbar');
+      const data = await response.arrayBuffer();
+      if (!modal.open) return;
+      renderer.GlobalWorkerOptions.workerSrc = library+'pdf.worker.mjs';
+      task = renderer.getDocument({data,isEvalSupported:false});
+      const pdf = await task.promise;
+      for (let index=1;index<=pdf.numPages&&modal.open;index++) {
+        const page = await pdf.getPage(index);
+        if (!modal.open) return;
+        const viewport = page.getViewport({scale:1.75});
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.ceil(viewport.width);
+        canvas.height = Math.ceil(viewport.height);
+        canvas.setAttribute('role','img');
+        canvas.setAttribute('aria-label','PDF-Seite '+index+' von '+pdf.numPages);
+        await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+        if (modal.open) pages.append(canvas);
+        page.cleanup();
+      }
+      status.remove();
+    } catch {
+      if (modal.open) status.textContent = 'Die Vorschau konnte nicht geladen werden. Die PDF-Datei steht zum Download bereit.';
+    }
+  }
+
   function openDialog() {
     if (!window.NICDemo.active) return;
     const anonymous = owner === guest;
@@ -256,9 +330,14 @@
       const link = document.createElement('a');
       link.textContent = label;
       link.href = new URL(file,assetBase).href;
-      link.target = '_blank';
-      link.rel = 'noopener';
-      if (!file.endsWith('.pdf')) link.download = file;
+      if (file.endsWith('.pdf')) {
+        const url = new URL(link.href);
+        link.setAttribute('aria-haspopup','dialog');
+        link.addEventListener('click',event=>{
+          event.preventDefault();
+          void openPdfPreview(label,url,link);
+        });
+      } else link.download = file;
       row.append(link);
       list.append(row);
     }
