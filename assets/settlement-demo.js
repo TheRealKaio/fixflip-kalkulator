@@ -71,18 +71,64 @@
     return beforeArchive||changed;
   }
 
+  // Before the tenant PDFs were introduced, the persisted demo contained only
+  // six internal owner records. Upgrade just those unchanged synthetic seed
+  // identities; never restore deleted entries from the newer archive, touch
+  // a user-created report or overwrite an in-progress correction.
+  function refreshSeedArchive(values, defaults) {
+    const key='nic-settlement-archive-v1';
+    const records=values[key]&&JSON.parse(values[key]);
+    if(!Array.isArray(records))return;
+    const examples=JSON.parse(defaults[key]);
+    const identity=record=>JSON.stringify([record.year,record.unitId,record.leaseId||'',record.periodStart,record.periodEnd]);
+    const known=new Set(records.map(identity));
+    let changed=false;
+    for(const example of examples.filter(record=>!record.leaseId)){
+      const index=records.findIndex(record=>record.id===example.id);
+      if(index<0)continue;
+      const previous=records[index];
+      const legacyPdf=example.objectId==='demo-object-0'?'demo-file-eimsbuettel':'demo-file-norderstedt';
+      if(identity(previous)!==identity(example)||previous.objectId!==example.objectId||
+         previous.savedAt!==example.savedAt||previous.editing||previous.report||
+         !previous.editData?.master||previous.editData.demoContacts||
+         (previous.pdfId&&previous.pdfId!==legacyPdf&&previous.pdfId!=='demo-file-'+previous.id))continue;
+      // Preserve any deliberate delivery marking of the old owner record.
+      const delivery=Object.fromEntries(['sentAt','sentTo','sentBy','mailConfirmations'].filter(key=>Object.hasOwn(previous,key)).map(key=>[key,previous[key]]));
+      records[index]={...example,...delivery};
+      changed=true;
+      for(const tenant of examples.filter(record=>record.leaseId&&record.unitId===example.unitId&&record.year===example.year)){
+        const key=identity(tenant);
+        if(known.has(key)||records.some(record=>record.id===tenant.id))continue;
+        records.push(tenant);known.add(key);
+      }
+    }
+    // Historical stores with the newer PDFs but no sample delivery marking
+    // also get the illustrative status, unless a user has changed it.
+    for(const example of examples.filter(record=>record.sentAt)){
+      const record=records.find(record=>record.id===example.id);
+      if(!record||identity(record)!==identity(example)||record.savedAt!==example.savedAt||
+         record.pdfId!==example.pdfId||record.editing||record.report||
+         Object.hasOwn(record,'sentAt')||Object.hasOwn(record,'sentBy'))continue;
+      record.sentAt=example.sentAt;
+      record.sentBy=example.sentBy;
+      changed=true;
+    }
+    if(changed)values[key]=JSON.stringify(records);
+  }
+
   function openStore(id, seed, storage = localStorage) {
     const key = scopeKey(id);
-    const fresh = () => JSON.stringify({generation: crypto.randomUUID(), seedAddressRevision:1, values: seed()});
+    const fresh = () => JSON.stringify({generation: crypto.randomUUID(), seedAddressRevision:1, seedArchiveRevision:1, values: seed()});
     let snapshot = storage.getItem(key);
     if (snapshot === null) {
       snapshot = fresh();
       storage.setItem(key, snapshot);
     }
     let data = JSON.parse(snapshot);
-    if(data.seedAddressRevision!==1){
-      refreshSeedAddresses(data.values,seed());
-      data.seedAddressRevision=1;
+    if(data.seedAddressRevision!==1||data.seedArchiveRevision!==1){
+      const defaults=seed();
+      if(data.seedAddressRevision!==1){refreshSeedAddresses(data.values,defaults);data.seedAddressRevision=1;}
+      if(data.seedArchiveRevision!==1){refreshSeedArchive(data.values,defaults);data.seedArchiveRevision=1;}
       snapshot=JSON.stringify(data);
       storage.setItem(key,snapshot);
     }
@@ -211,6 +257,8 @@
       return {...record,id:record.id+'-'+lease.id,leaseId:lease.id,tenantId:lease.tenantId,
         tenantName:contact.slice(1,3).join(' '),
         pdfId:'demo-file-tenant-'+lease.id+'-'+record.year,
+        // A simulated historical delivery of the WG statements; no mail is sent.
+        ...(record.year===String(year)&&record.unitId===units[2].id?{sentAt:'2026-02-02T10:00:00Z',sentBy:'demo'}:{}),
         editData:{...record.editData,fields:{...record.editData.fields,tenantContact:lease.tenantId,tenantFrom:record.periodStart,tenantTo:record.periodEnd}}};
     }));
     return {

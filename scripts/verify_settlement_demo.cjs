@@ -226,6 +226,20 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   const archiveYear=page.locator('#archiveFilterJahr');
   // At this desktop viewport the year filter is already visible. The filter toggle only exists visually on phones.
   await archiveYear.waitFor({state:'visible'});
+  // The current demo year immediately offers ready tenant statements in both
+  // delivery states. The sent examples are seeded, never transmitted.
+  await archiveYear.selectOption('2025');
+  const statusFilter=page.locator('#archiveFilterStatus');
+  await statusFilter.selectOption('Versendet');
+  const sentRows=page.locator('#settlementArchive .settlement-archive-row');
+  assert.equal(await sentRows.count(),2);
+  assert.match(await sentRows.allTextContents().then(text=>text.join(' ')),/Mika Musterufer.*Versendet.*Rika Beispielbach.*Versendet/);
+  await statusFilter.selectOption('Nicht versendet');
+  const pendingRows=page.locator('#settlementArchive .settlement-archive-row');
+  assert.equal(await pendingRows.count(),3);
+  assert.match(await pendingRows.allTextContents().then(text=>text.join(' ')),/Jona Beispielfeld.*Nicht versendet/);
+  await statusFilter.selectOption('');
+  assert.deepEqual(privateCalls,[]);
   for(const year of ['2025','2024','2023']){
    const records=seedArchive.filter(record=>record.year===year);
    assert.deepEqual(records.filter(record=>record.leaseId).map(record=>record.tenantName).sort(),
@@ -383,6 +397,7 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   await page.evaluate(({draftKey,archiveKey})=>{
    const store=window.NICDemo.store(),snapshot=JSON.parse(localStorage.getItem(store.key));
    delete snapshot.seedAddressRevision;
+   delete snapshot.seedArchiveRevision;
    const draft=JSON.parse(snapshot.values[draftKey]);
    draft.objects[0].fields.propertyName='WEG Beispielhof Hamburg-Eimsbüttel';
    draft.objects[0].fields.propertyCity='Hamburg-Eimsbüttel';
@@ -391,7 +406,20 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
    draft.contacts['demo-owner'].length=3;
    draft.contacts['demo-manager'][5]='Eigene Demonstrationsanschrift 9';
    snapshot.values[draftKey]=JSON.stringify(draft);
-   const archive=JSON.parse(snapshot.values[archiveKey]);
+   let archive=JSON.parse(snapshot.values[archiveKey]);
+   // Reproduce the original owner-only demo seed on WE 1 in 2025.
+   const legacy=archive.find(record=>record.id==='demo-archive-0-2025');
+   delete legacy.editData.demoContacts;
+   delete legacy.tenantName;
+   legacy.pdfId='demo-file-eimsbuettel';
+   archive=archive.filter(record=>!['demo-archive-0-2025-demo-lease-a',
+    'demo-archive-0-2024-demo-lease-a'].includes(record.id));
+   // In the newer seed, an intentionally deleted tenant or edited delivery
+   // state must not be reconstructed on refresh.
+   const cleared=archive.find(record=>record.id==='demo-archive-2-2025-demo-lease-c');
+   cleared.sentAt=null;cleared.sentBy=null;
+   const uninitialized=archive.find(record=>record.id==='demo-archive-2-2025-demo-lease-d');
+   delete uninitialized.sentAt;delete uninitialized.sentBy;
    const old=archive.find(record=>record.objectId==='demo-object-0');
    old.objectName='WEG Beispielhof Hamburg-Eimsbüttel';
    old.editData.fields.objectName=old.objectName;
@@ -414,6 +442,24 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   assert.equal(old.objectName,'WEG Beispielhof 1 Hamburg');
   assert.equal(old.editData.fields.objectCity,'Hamburg');
   assert.equal(JSON.parse(old.editData.master)[0].fields.propertyCity,'Hamburg');
+  const restoredOwner=migratedArchive.find(record=>record.id==='demo-archive-0-2025');
+  assert.equal(restoredOwner.pdfId,'demo-file-owner-0-2025');
+  assert.equal(restoredOwner.tenantName,'Vermieter gesamt');
+  const restoredTenant=migratedArchive.find(record=>record.id==='demo-archive-0-2025-demo-lease-a');
+  assert.equal(restoredTenant.tenantName,'Jona Beispielfeld');
+  assert.equal(restoredTenant.pdfId,'demo-file-tenant-demo-lease-a-2025');
+  assert.ok(!migratedArchive.some(record=>record.id==='demo-archive-0-2024-demo-lease-a'),'New seed deletion survives migration');
+  assert.equal(migratedArchive.find(record=>record.id==='demo-archive-2-2025-demo-lease-c').sentAt,null,'Explicit delivery reset is preserved');
+  assert.equal(migratedArchive.find(record=>record.id==='demo-archive-2-2025-demo-lease-d').sentBy,'demo');
+  await page.locator('.tabs > [data-page="abrechnungen"]').click();
+  await page.locator('#archiveFilterJahr').selectOption('2025');
+  await page.locator('#settlementArchive .settlement-archive-row').filter({hasText:'Jona Beispielfeld'})
+   .getByRole('button',{name:'Vorschau öffnen'}).click();
+  const recoveredPreview=page.locator('#abrechnungen .settlement-archive').filter({has:page.getByRole('button',{name:'Schließen',exact:true})});
+  await recoveredPreview.getByRole('img',{name:/PDF-Seite 2 von/}).waitFor({timeout:30000});
+  await recoveredPreview.getByRole('button',{name:'Schließen',exact:true}).click();
+  await page.reload();await ready();
+  assert.deepEqual(await page.evaluate(key=>JSON.parse(window.NICDemo.store().getItem(key)),archiveKey),migratedArchive,'Archive migration is idempotent');
   await page.goto(url.replace('manuell','upload'));
   await ready();
   await page.locator('#wegUploadInput').setInputFiles('scripts/fixtures/demo-hausgeld-heizkosten.pdf');
