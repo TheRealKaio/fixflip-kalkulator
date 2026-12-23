@@ -12,6 +12,7 @@ vm.runInContext(source.slice(source.indexOf('async function logout()'),source.in
  const adminMenu=elements.find(el=>el.attrs['aria-label']==='Mein Kundenkonto'&&el.open);assert(adminMenu);
  const adminActions=adminMenu.children.find(el=>el.attrs.class==='nic-account-menu-actions');
  assert(adminActions.children.some(el=>el.text==='Zum Adminportal'));assert(!adminActions.children.some(el=>el.text==='Kundenkonto löschen'));
+ assert(!adminActions.children.some(el=>el.text?.includes('Als Administrator testest du ausschließlich')),'Admin testing help text is removed');
  assert(!adminActions.children.some(el=>el.text==='Meine Daten exportieren'),'Personal export is not the admin system backup');
  assert(!adminActions.children.some(el=>el.text==='Demo-Modus aktivieren'||el.text==='Demo-Modus beenden'),'Admin has no personal demo toggle');
  await adminActions.children.find(el=>el.text==='Nebenkostenabrechnung testen').events.click();

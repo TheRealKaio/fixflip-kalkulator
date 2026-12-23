@@ -642,6 +642,8 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      const publication=page.locator('#panel-users .nic-demo-publish-card');
      await publication.getByRole('button',{name:'Aktuellen Stand als Demo speichern'}).waitFor({state:'visible'});
      assert.match(await publication.innerText(),/Testsystem: Die Veröffentlichung gilt nur in diesem Browser/);
+     await publication.locator('[role=status]').waitFor({state:'visible'});
+     await page.waitForFunction(()=>!!document.querySelector('#panel-users .nic-demo-publish-card [role=status]')?.textContent?.trim());
      const publishGeometry=await publication.getByRole('button',{name:'Aktuellen Stand als Demo speichern'}).evaluate(button=>{
       const css=getComputedStyle(button),card=button.parentElement,note=card.querySelector('[role=status]');
       const ref=document.createElement('span');ref.style.backgroundColor='var(--nic-green-bg,#075c55)';ref.style.color='var(--nic-green-text,#fff)';card.append(ref);

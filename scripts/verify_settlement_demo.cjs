@@ -534,6 +534,22 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
     await page.goto(url);await indicator.waitFor();await ready();
     assert.equal(await page.evaluate(()=>NICDemo.active),true);
     assert.equal(privateCalls.length,calls,'Return from admin portal remains isolated');
+    const beforeReset=await page.evaluate(key=>{
+     const store=NICDemo.store(),draft=JSON.parse(store.getItem(key));
+     const original=draft.objects[0].fields.propertyName;
+     draft.objects[0].fields.propertyName='Administrator Reset-Test';
+     store.setItems({[key]:JSON.stringify(draft)});
+     return {database:store.database,original,other:localStorage.getItem('nic-settlement-demo-v1:account:account')};
+    },draftKey);
+    await page.reload();await ready();await indicator.waitFor();
+    assert.equal((await readDraft(page)).objects[0].fields.propertyName,'Administrator Reset-Test');
+    await indicator.click();await modal.getByRole('button',{name:/Demo-Daten wiederherstellen/}).click();
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),reset.getByRole('button',{name:'Wiederherstellen',exact:true}).click()]);
+    await ready();await indicator.waitFor();
+    assert.equal((await readDraft(page)).objects[0].fields.propertyName,beforeReset.original);
+    assert.notEqual(await page.evaluate(()=>NICDemo.store().database),beforeReset.database,'Reset replaces the admin demo file store');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('nic-settlement-demo-v1:account:account')),beforeReset.other,'Other demo remains unchanged');
+    assert.equal(privateCalls.length,calls,'Admin demo restoration uses no personal settlement API');
    }else{
     await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),modal.getByRole('button',{name:'Demo-Modus beenden'}).click()]);
     await ready();
