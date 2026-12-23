@@ -5,10 +5,67 @@
   const guest = 'guest';
   const assetBase = new URL('.',document.currentScript?.src||location.href);
   let owner, initialized = false, initialization, handleChange;
-  let activeStore, changing = false;
+  let activeStore, changing = false, publishedTemplate=null;
   const account = () => window.NICAccess?.user?.id == null ? guest : String(window.NICAccess.user.id);
   const scopeKey = id => prefix + (id === guest ? guest : 'account:' + encodeURIComponent(id));
   const selected = id => id === guest || sessionStorage.getItem(selection) === id;
+
+  const draftKey='nic-settlement-draft-v1', archiveKey='nic-settlement-archive-v1';
+  const optionalTemplateKeys=['nic-settlement-statistics-v1','nic-settlement-heating-catalog-v1'];
+  const emptyDraft=()=>({modelVersion:2,contactVersion:1,contacts:{},objects:[],units:[],leases:[],fields:{},rows:[]});
+  // Only a dedicated demo store can be published. Never read the ordinary
+  // account state, uploaded document databases, mail settings or raw import logs.
+  function publicationSnapshot(){
+    const access=window.NICAccess,preview=access?.enabled===false;
+    if(!access||(!preview&&access.user?.role!=='admin'))throw Error('Administrator-Anmeldung erforderlich.');
+    const id=preview?guest:account();
+    if(!preview&&id===guest)throw Error('Administrator-Anmeldung erforderlich.');
+    if(activeStore?.key===scopeKey(id))activeStore.assertCurrent();
+    const raw=localStorage.getItem(scopeKey(id));
+    if(!raw)throw Error('Öffne zuerst den Demo-Modus und speichere deine Beispieldaten.');
+    const snapshot=JSON.parse(raw),values=snapshot.values||{};
+    const draft=values[draftKey]?JSON.parse(values[draftKey]):emptyDraft();
+    if(!draft||draft.modelVersion!==2||!Array.isArray(draft.objects)||!Array.isArray(draft.units)||
+       !Array.isArray(draft.leases)||!draft.contacts||Array.isArray(draft.contacts))throw Error('Die Demo-Stammdaten sind nicht vollständig migriert.');
+    const cleanRows=rows=>(rows||[]).map(row=>{
+      if(!Array.isArray(row))throw Error('Ungültige Kostenposition.');
+      const [block,values,flags,timing]=row;
+      if(!Array.isArray(values))throw Error('Ungültige Kostenposition.');
+      const marks=Array.isArray(flags)?flags:[];
+      if(!timing)return [block,values,marks];
+      const {ocrOriginal,ocrInitial,...clean}=timing;
+      return [block,values,marks,clean];
+    });
+    draft.ocrImportAudit=null;
+    draft.rows=cleanRows(draft.rows);
+    const archive=JSON.parse(values[archiveKey]||'[]').map(record=>{
+      const {history,mailConfirmations,sentTo,attachmentSignature,pdfId,editData,...recordFields}=record;
+      const cleanEdit=editData?{...editData,rows:cleanRows(editData.rows)}:undefined;
+      if(cleanEdit)delete cleanEdit.ocrVerification;
+      // Seed reports use the normal renderer, and other complete reports are
+      // rebuilt from their structured snapshot. No original PDF is published.
+      const seeded=/^demo-archive-[02]-20(?:23|24|25)(?:-|$)/.test(record.id||'')&&!record.report&&!!cleanEdit?.master;
+      if(!seeded&&!record.report)throw Error('Eine Abrechnung ist nicht als Vorschau gespeichert. Bitte erstelle sie erneut oder lösche sie im Demo-Modus.');
+      if(record.leaseId&&record.report&&(!Array.isArray(record.letter)||!record.letter.length))
+        throw Error('Eine Mieterabrechnung enthält kein Anschreiben. Bitte erstelle sie erneut.');
+      const virtualPdf=seeded?(pdfId?.startsWith('demo-file-')?pdfId:'demo-file-'+record.id):'demo-file-published-'+record.id;
+      return {...recordFields,...(cleanEdit?{editData:cleanEdit}:{}),pdfId:virtualPdf,
+        sentBy:record.sentAt?'demo':null,demoPreview:true};
+    });
+    const output={[draftKey]:JSON.stringify(draft),[archiveKey]:JSON.stringify(archive)};
+    for(const key of optionalTemplateKeys)if(typeof values[key]==='string')output[key]=values[key];
+    return {values:output,counts:{contacts:Object.keys(draft.contacts).length,objects:draft.objects.length,units:draft.units.length,archive:archive.length}};
+  }
+  async function refreshPublishedTemplate(required=false){
+    try{
+      const data=await window.NICAccess?.demoTemplate?.();
+      if(!data)return;
+      if(!Number.isSafeInteger(data.revision)||data.revision<0||(data.revision>0&&(!data.values||
+        typeof data.values[draftKey]!=='string'||typeof data.values[archiveKey]!=='string')))
+        throw Error('Veröffentlichte Demodaten sind ungültig.');
+      publishedTemplate=data.revision?data:null;
+    }catch(error){if(required)throw error;}
+  }
 
   // Correct old untouched seed addresses without resetting local demo edits or files.
   function refreshSeedAddresses(values, defaults) {
@@ -118,7 +175,8 @@
 
   function openStore(id, seed, storage = localStorage) {
     const key = scopeKey(id);
-    const fresh = () => JSON.stringify({generation: crypto.randomUUID(), seedAddressRevision:1, seedArchiveRevision:1, values: seed()});
+    const fresh = () => JSON.stringify({generation:crypto.randomUUID(),seedAddressRevision:1,seedArchiveRevision:1,
+      templateRevision:publishedTemplate?.revision||0,values:publishedTemplate?.values||seed()});
     let snapshot = storage.getItem(key);
     if (snapshot === null) {
       snapshot = fresh();
@@ -353,7 +411,8 @@
 
   function confirmReset() {
     const modal=dialog('Demo-Daten zurücksetzen?', 'Persönliche Daten bleiben unverändert.', [
-      ['Wiederherstellen',()=>{
+      ['Wiederherstellen',async()=>{
+        await refreshPublishedTemplate(true);
         const current=store(), database=current.database;
         current.reset();
         indexedDB.deleteDatabase(database);
@@ -455,7 +514,12 @@
   }
 
   window.NICDemo = {
-    init, store, change,
+    init, store, change, publicationSnapshot,
+    async prepare(){
+      await init();
+      if(!activeStore&&!localStorage.getItem(scopeKey(owner)))await refreshPublishedTemplate();
+      return store();
+    },
     beforeChange(callback) { handleChange = callback; },
     get active() { return initialized && owner === account() && selected(owner); }
   };

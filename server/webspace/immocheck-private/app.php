@@ -793,6 +793,80 @@ function nic_validate_statistic_values(array $payload): void {
     }
 }
 
+// The public demo seed is a distinct, versioned settings document (row 2).
+// The ordinary website settings remain row 1; the existing system backup
+// captures both without introducing a second storage mechanism or migration.
+function nic_demo_template_values(mixed $values): array {
+    $draftKey='nic-settlement-draft-v1';$archiveKey='nic-settlement-archive-v1';
+    $allowed=[$draftKey,$archiveKey,'nic-settlement-statistics-v1','nic-settlement-heating-catalog-v1'];
+    if(!is_array($values)||array_diff(array_keys($values),$allowed)||!isset($values[$draftKey],$values[$archiveKey]))
+        nic_fail('Ungültiger Demodatenstand.');
+    $size=0;$decoded=[];
+    foreach($values as $key=>$value){
+        if(!is_string($value)||($size+=strlen($value))>1800000)nic_fail('Demodaten überschreiten die zulässige Größe.',413);
+        try{$decoded[$key]=json_decode($value,true,64,JSON_THROW_ON_ERROR);}catch(JsonException){nic_fail('Ungültige Demodaten.');}
+    }
+    $draft=$decoded[$draftKey];$archive=$decoded[$archiveKey];
+    if(!is_array($draft)||($draft['modelVersion']??null)!==2||($draft['contactVersion']??null)!==1||
+       !is_array($draft['contacts']??null)||($draft['ocrImportAudit']??null)!==null||
+       !is_array($draft['fields']??null)||!is_array($draft['rows']??null)||
+       !is_array($archive)||!array_is_list($archive)||count($archive)>250)nic_fail('Ungültige Demo-Stammdaten oder Abrechnungen.');
+    $validId=static fn($id)=>is_string($id)&&preg_match('/^[a-zA-Z0-9._:-]{1,128}$/D',$id);
+    $ids=[];
+    foreach(['objects','units','leases'] as $group){
+        if(!is_array($draft[$group]??null)||!array_is_list($draft[$group])||count($draft[$group])>500)nic_fail('Ungültige Demo-Stammdaten.');
+        foreach($draft[$group] as $entry){
+            if(!is_array($entry)||!$validId($entry['id']??null)||isset($ids[$group][$entry['id']]))nic_fail('Ungültige oder doppelte Demo-Kennung.');
+            $ids[$group][$entry['id']]=true;
+        }
+    }
+    if(count($draft['contacts'])>500)nic_fail('Zu viele Demo-Kontakte.');
+    foreach($draft['contacts'] as $id=>$contact)if(!$validId((string)$id)||!is_array($contact))nic_fail('Ungültiger Demo-Kontakt.');
+    foreach($draft['units'] as $unit)if(!$validId($unit['objectId']??null)||!isset($ids['objects'][$unit['objectId']]))nic_fail('Demo-Einheit ohne Objekt.');
+    foreach($draft['leases'] as $lease)if(!$validId($lease['unitId']??null)||!isset($ids['units'][$lease['unitId']])||
+        !$validId($lease['tenantId']??null)||!array_key_exists($lease['tenantId'],$draft['contacts']))nic_fail('Demo-Mietverhältnis ohne Einheit oder Kontakt.');
+    $checkRows=static function($rows):void{
+        if(!is_array($rows)||!array_is_list($rows)||count($rows)>1000)nic_fail('Ungültige Demo-Kostenpositionen.');
+        foreach($rows as $row){
+            if(!is_array($row)||!array_is_list($row)||count($row)<2||!is_array($row[1])||
+               (array_key_exists(2,$row)&&!is_array($row[2]))||
+               (isset($row[3])&&(!is_array($row[3])||array_key_exists('ocrOriginal',$row[3])||array_key_exists('ocrInitial',$row[3]))))
+                nic_fail('Ungültige Demo-Kostenposition oder unveröffentlichter Importtext.');
+        }
+    };
+    $checkRows($draft['rows']);$archiveIds=[];
+    $checkReport=static function($node,$depth=0)use(&$checkReport):void{
+        if(is_string($node))return;
+        if($depth>45||!is_array($node)||!array_is_list($node)||count($node)!==4||
+           !is_string($node[0])||!is_string($node[1])||!is_array($node[3])||!array_is_list($node[3]))
+            nic_fail('Ungültige Demo-Berichtstruktur.');
+        foreach($node[3] as $child)$checkReport($child,$depth+1);
+    };
+    foreach($archive as $record){
+        if(!is_array($record)||!$validId($record['id']??null)||isset($archiveIds[$record['id']])||
+           array_intersect(['history','mailConfirmations','sentTo','attachmentSignature'],array_keys($record))||
+           !in_array($record['sentBy']??null,[null,'demo'],true)||($record['demoPreview']??null)!==true)
+            nic_fail('Ungültige oder nicht bereinigte Demo-Abrechnung.');
+        $archiveIds[$record['id']]=true;
+        if(isset($record['editData'])){
+            if(!is_array($record['editData'])||isset($record['editData']['ocrVerification']))nic_fail('Ungültige Abrechnungsdaten.');
+            $checkRows($record['editData']['rows']??[]);
+        }
+        if(isset($record['report'])){
+            if(!is_array($record['report'])||($record['pdfId']??null)!=='demo-file-published-'.$record['id']||!is_array($record['letter']??null)||
+               (!empty($record['leaseId'])&&!count($record['letter'])))nic_fail('Demo-Abrechnung ohne gültige Vorschau.');
+            $checkReport($record['report']);
+            foreach($record['letter'] as $line)
+                if(!is_array($line)||!array_is_list($line)||count($line)!==4||array_filter($line,static fn($value)=>!is_string($value)))nic_fail('Ungültiges Demo-Anschreiben.');
+        }elseif(!preg_match('/^demo-archive-[02]-20(?:23|24|25)(?:-|$)/D',$record['id'])||
+                 !is_string($record['pdfId']??null)||!str_starts_with($record['pdfId'],'demo-file-')||!is_string($record['editData']['master']??null))
+            nic_fail('Demo-Abrechnung ohne rekonstruierbaren Bericht.');
+    }
+    $payload=['values'=>$values];
+    nic_validate_settlement_term_ids($payload);nic_validate_statistic_values($payload);nic_validate_heating_values($payload);
+    return $values;
+}
+
 function nic_validate_heating_values(array $payload): void {
     $values=$payload['values']??null;
     if(is_array($values)&&array_key_exists('nic-settlement-heating-catalog-v1',$values)&&
@@ -2604,6 +2678,27 @@ function nic_run(): void {
         } finally { nic_query($db,"SELECT RELEASE_LOCK('nic_initial_setup')"); }
         nic_reply(['ok'=>true]);
     }
+    if ($route==='demo-template' && $method==='GET') {
+        $row=nic_query($db,'SELECT payload,revision,updated_at FROM nic_settings WHERE id=2')->fetch(PDO::FETCH_ASSOC);
+        nic_reply(['revision'=>$row?(int)$row['revision']:0,'values'=>$row?json_decode($row['payload'],true,16,JSON_THROW_ON_ERROR):null,
+            'updatedAt'=>$row?str_replace(' ','T',$row['updated_at']).'Z':null]);
+    }
+    if ($route==='demo-template' && $method==='POST') {
+        $admin=nic_admin($db,$c);
+        if(($input['confirmPublic']??null)!==true||!is_int($input['revision']??null)||$input['revision']<0)nic_fail('Bitte die öffentliche Veröffentlichung bestätigen.');
+        $values=nic_demo_template_values($input['values']??null);
+        $db->beginTransaction();
+        // Lock the canonical settings row to serialize first publication too.
+        nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');
+        $current=nic_query($db,'SELECT revision FROM nic_settings WHERE id=2 FOR UPDATE')->fetchColumn();
+        $revision=$current===false?0:(int)$current;
+        if($input['revision']!==$revision){$db->rollBack();nic_fail('Die Demodaten wurden inzwischen geändert. Bitte erneut prüfen.',409);}
+        $payload=json_encode($values,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
+        $now=nic_now();
+        nic_query($db,'INSERT INTO nic_settings(id,payload,revision,updated_by,updated_at) VALUES (2,?,?,?,?) ON DUPLICATE KEY UPDATE payload=VALUES(payload),revision=VALUES(revision),updated_by=VALUES(updated_by),updated_at=VALUES(updated_at)',[$payload,$revision+1,$admin['id'],$now]);
+        nic_audit($db,$admin['id'],'demo-template-publish');$db->commit();
+        nic_reply(['ok'=>true,'revision'=>$revision+1,'updatedAt'=>str_replace(' ','T',$now).'Z']);
+    }
     if ($route==='settings' && $method==='GET') {
         $row=nic_query($db,'SELECT payload,revision FROM nic_settings WHERE id=1')->fetch(PDO::FETCH_ASSOC);
         if (!$row) nic_fail('Die Einrichtung ist noch nicht abgeschlossen.',503);
@@ -2615,6 +2710,7 @@ function nic_run(): void {
         nic_html_admin_cookie($c,$u);
         if($u&&!$maintenance)$u['mailReplyTo']=nic_mail_reply_address($db,$u);
         $response=['user'=>$u,'csrf'=>$u?nic_hash('csrf|'.$_COOKIE['__Host-nic_session'],$c):null,'maintenance'=>$maintenance];
+        if(!$maintenance)$response['demoTemplateVersion']=1;
         if(!$maintenance&&($c['settlement_contact_migration_test_enabled']??false)===true)
             $response['settlementContactMigrationReady']=true;
         if($u&&!$maintenance){

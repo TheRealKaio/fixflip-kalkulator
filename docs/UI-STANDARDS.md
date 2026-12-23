@@ -961,7 +961,18 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
   Excel-/ZIP-Datenexport und Importprotokoll-Download im Demo-Modus für Gäste,
   registrierte Nutzer und Administratoren gesperrt. Statische Importvorlagen
   sind weiterhin abrufbar, da sie keine erfassten Nutzerdaten enthalten.
-  Die Demo ändert keine globalen Einstellungen und berührt keine persönlichen Daten.
+  Die Demo berührt keine persönlichen Daten.
+- Unter Benutzerverwaltung steht zuletzt die eigenständige Kachel
+  „Demodaten“ mit „Aktuellen Stand als Demo speichern“. Nur der isolierte
+  Demo-Arbeitsstand des angemeldeten Administrators wird nach ausdrücklicher
+  Bestätigung veröffentlicht. Erfasste Stammdaten, Entwurf und gespeicherte
+  Abrechnungsvorschauen sind enthalten; keine hochgeladenen Originaldokumente,
+  Rohtexte, Importprotokolle, Versandnachweise oder persönlichen Kontodaten.
+  Neue Besucher und „Demo-Daten wiederherstellen“ laden die letzte öffentliche
+  Version; vorhandene Demo-Sitzungen bleiben bestehen. Die getrennte
+  Versionsnummer schützt gegen paralleles Überschreiben. Der statische
+  Pages-Test erlaubt dieselbe Bedienung ausschließlich im eigenen Browser;
+  die zentrale Veröffentlichung benötigt den authentifizierten STRATO-API-Endpunkt.
 
 - Objektbearbeitung: Dokumente als letzter aufklappbarer Abschnitt in voller Breite unter Vermieter/in und Hausverwaltung. Gemeinsamer Dokumenteneditor für Kontakte und Objekte mit gleicher Gestaltung und Upload-Aktion. Objektdokumente nutzen den persönlichen Dokumentenspeicher mit objektbezogener Kennung; im Demo-Modus ausschließlich den lokalen Demo-Speicher. Unter dem letzten Dokumentenabschnitt im Objekt keine zusätzliche Trennlinie; die Trennlinie vor den Editor-Aktionen bleibt erhalten.
 

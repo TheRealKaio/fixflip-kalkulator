@@ -590,6 +590,64 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      assert(saved.every(record=>record.demoPreview===true),'Local demo snapshots carry the preview-only marker');
      await detail.getByRole('button',{name:'Schließen',exact:true}).click();
      await detail.waitFor({state:'hidden'});
+     // The actual admin card in the isolated Pages preview publishes the
+     // current demo work in this browser, not the personal-data namespace.
+     const demoBefore=await page.evaluate(()=>{
+      const store=NICDemo.store();
+      store.setItems({'nic-settlement-import-logs-v1':JSON.stringify([{rawText:'NIC_PRIVATE_TEST'}])});
+      return {key:store.key,draft:store.getItem('nic-settlement-draft-v1'),archive:store.getItem('nic-settlement-archive-v1'),database:store.database};
+     });
+     const previousUrl=page.url();
+     await page.goto('http://localhost/#admin-users');
+     const publication=page.locator('#panel-users .nic-demo-publish-card');
+     await publication.getByRole('button',{name:'Aktuellen Stand als Demo speichern'}).waitFor({state:'visible'});
+     assert.match(await publication.innerText(),/Testsystem: Die Veröffentlichung gilt nur in diesem Browser/);
+     let confirmation='';
+     page.once('dialog',async dialog=>{confirmation=dialog.message();await dialog.accept();});
+     await publication.getByRole('button',{name:'Aktuellen Stand als Demo speichern'}).click();
+     await publication.getByText(/Im Testbrowser gespeichert/).waitFor();
+     assert.match(confirmation,/ausschließlich fiktive Beispieldaten/);
+     const published=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-preview-demo-template-v1')));
+     const publishedDraft=JSON.parse(published.values['nic-settlement-draft-v1']);
+     const publishedArchive=JSON.parse(published.values['nic-settlement-archive-v1']);
+     assert.equal(published.revision,1);
+     assert.equal(publishedDraft.ocrImportAudit,null);
+     assert(!JSON.stringify(published).includes('NIC_PRIVATE_TEST'),'Raw import logs are not published');
+     assert.equal(publishedArchive.length,2);
+     assert(publishedArchive.every(r=>r.pdfId==='demo-file-published-'+r.id&&r.demoPreview===true));
+     const unchanged=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)).values,demoBefore.key);
+     assert.equal(unchanged['nic-settlement-draft-v1'],demoBefore.draft);
+     assert.equal(unchanged['nic-settlement-archive-v1'],demoBefore.archive);
+     // A reset uses the new template and a different file database. The new
+     // PDF preview is built from the serialized report, not a local PDF blob.
+     await page.goto(previousUrl);
+     await page.locator('#nicContentView > [data-settlement] .shell').waitFor();
+     await demoNotice.click();
+     await page.getByRole('dialog',{name:'Demo-Modus'}).getByRole('button',{name:/Demo-Daten wiederherstellen/}).click();
+     await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded'}),page.getByRole('dialog',{name:'Demo-Daten zurücksetzen?'}).getByRole('button',{name:'Wiederherstellen',exact:true}).click()]);
+     await page.locator('#nicContentView > [data-settlement] .shell').waitFor();
+     const restored=await page.evaluate(()=>{const store=NICDemo.store();return {draft:store.getItem('nic-settlement-draft-v1'),archive:store.getItem('nic-settlement-archive-v1'),database:store.database};});
+     assert.equal(restored.draft,published.values['nic-settlement-draft-v1']);
+     assert.equal(restored.archive,published.values['nic-settlement-archive-v1']);
+     assert.notEqual(restored.database,demoBefore.database);
+     const archiveTab=module.locator('.tabs > [data-page="abrechnungen"]');
+     if(await archiveTab.isVisible())await archiveTab.click();
+     else{
+      const selector=module.locator('.settlement-page-menu');
+      await selector.locator(':scope > summary').click();
+      await selector.locator('[data-section-option="abrechnungen"]').click();
+     }
+     const restoredTenant=module.locator('.settlement-archive-row').filter({hasText:'Testmieter'});
+     await restoredTenant.getByRole('button',{name:'Vorschau öffnen'}).click();
+     const restoredPreview=module.locator('.settlement-archive').filter({has:page.getByRole('button',{name:'Schließen',exact:true})});
+     await restoredPreview.getByRole('img',{name:/PDF-Seite 2 von/}).waitFor({timeout:30000});
+     await restoredPreview.getByRole('button',{name:'Schließen',exact:true}).click();
+     // A fresh visitor in the preview receives the same published default.
+     await page.evaluate(key=>localStorage.removeItem(key),demoBefore.key);
+     await page.reload();
+     await module.locator('.shell').waitFor();
+     assert.equal(await page.evaluate(()=>NICDemo.store().getItem('nic-settlement-archive-v1')),published.values['nic-settlement-archive-v1']);
+
     }
     assert.equal(await page.locator('link[href*="calculator-typography"]').count(),1,'Shared typography missing on '+routeName);
     await page.waitForFunction(()=>NICSettings.ready&&document.querySelector('.hero.nic-fixed-header'));

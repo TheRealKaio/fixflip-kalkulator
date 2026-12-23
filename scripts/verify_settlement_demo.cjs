@@ -414,6 +414,14 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
    await assertOutputLocked();
    assert.equal((await readDraft(page)).contacts[created[0]],undefined);
    await addContact(owner);
+   if(owner==='admin'){
+    const snapshot=await page.evaluate(()=>NICDemo.publicationSnapshot());
+    const state=JSON.parse(snapshot.values[draftKey]);
+    assert(Object.values(state.contacts).some(contact=>contact[2]==='admin'),'Own admin demo edits are included');
+    assert(!Object.values(state.contacts).some(contact=>contact[2]==='account'),'Another account demo is not included');
+   }else{
+    await assert.rejects(page.evaluate(()=>NICDemo.publicationSnapshot()),/Administrator-Anmeldung erforderlich/);
+   }
    await contactTab();
    await page.locator('#contactOverview').getByRole('button',{name:new RegExp('Nia '+owner)}).click();
    await page.locator('#contactDetailPanel .editor-delete').click();

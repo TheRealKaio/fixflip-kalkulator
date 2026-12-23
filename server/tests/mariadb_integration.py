@@ -285,6 +285,39 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 print("PASS: maintenance on/off, invalid state and CSRF, lock contention, leading zero, replay and post-authentication failure")
             finally:marker.unlink(missing_ok=True)
             assert call("maintenance-status")[0]["maintenance"] is False
+            # Public demo template uses its own revision and only contains the
+            # explicitly published synthetic snapshot. Existing settings and
+            # account state are unaffected.
+            assert call("me",who="c",token=admin_token)[0]["demoTemplateVersion"]==1
+            assert call("demo-template")[0]=={"revision":0,"values":None,"updatedAt":None}
+            ordinary_settings=call("settings")[0]
+            personal_before=call("user-data",who="b",query=query("b"))[0]
+            demo_draft={"modelVersion":2,"contactVersion":1,"contacts":{"demo-owner":["Vermieter/in","Fiktiv","Test"],
+                "demo-tenant":["Mieter/in","Demo","Test"]},"objects":[{"id":"demo-object"}],
+                "units":[{"id":"demo-unit","objectId":"demo-object"}],"leases":[{"id":"demo-lease","unitId":"demo-unit","tenantId":"demo-tenant"}],
+                "fields":{},"rows":[],"ocrImportAudit":None}
+            demo_archive=[{"id":"demo-report","objectId":"demo-object","unitId":"demo-unit","leaseId":"demo-lease",
+                "pdfId":"demo-file-published-demo-report","report":["section","tenant-doc",None,[["p","",None,["Demo"]]]],
+                "letter":[["div","<p>Fiktives Anschreiben</p>","letter-body","formatted"]],"demoPreview":True,
+                "sentBy":"demo","sentAt":"2026-02-02T10:00:00Z"}]
+            values={draft_key:json.dumps(demo_draft),"nic-settlement-archive-v1":json.dumps(demo_archive)}
+            publication={"revision":0,"values":values,"confirmPublic":True}
+            call("demo-template",publication,status=401)
+            call("demo-template",publication,"b",status=403)
+            call("demo-template",publication,"c",token=admin_token,csrf="invalid",status=403)
+            call("demo-template",{**publication,"confirmPublic":False},"c",token=admin_token,status=400)
+            call("demo-template",{**publication,"values":{**values,"private-key":"not allowed"}},"c",token=admin_token,status=400)
+            invalid={**demo_archive[0],"sentTo":"private@example.test"}
+            call("demo-template",{**publication,"values":{**values,"nic-settlement-archive-v1":json.dumps([invalid])}},"c",token=admin_token,status=400)
+            published=call("demo-template",publication,"c",token=admin_token)[0]
+            assert published["ok"] and published["revision"]==1
+            public=call("demo-template")[0]
+            assert public["values"]==values and public["revision"]==1 and public["updatedAt"] and set(public)=={"revision","values","updatedAt"}
+            call("demo-template",publication,"c",token=admin_token,status=409)
+            assert call("demo-template",{**publication,"revision":1},"c",token=admin_token)[0]["revision"]==2
+            assert call("settings")[0]==ordinary_settings
+            assert call("user-data",who="b",query=query("b"))[0]==personal_before
+            print("PASS: administrator demo publication, public read, version conflict, isolated user/settings data")
             call("user-role",{"id":owner("c"),"role":"user"},"c",token=admin_token,status=409)
             call("user-role",{"id":owner("e"),"role":"employee"},"c",token=admin_token,status=403)
             edit_user={"id":owner("e"),"first_name":"Edited","last_name":"Fixture"}

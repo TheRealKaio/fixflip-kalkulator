@@ -476,7 +476,7 @@
     await window.NICDemo?.init();
     const owner=access?.user?.id||null;
     if(window.NICDemo?.active){
-      demoStore=window.NICDemo.store();
+      demoStore=await (window.NICDemo.prepare?.()??window.NICDemo.store());
       storageOwner=owner;storageReady=true;
       return;
     }
@@ -4784,7 +4784,7 @@ Mit freundlichen Grüßen
        importPanel.hidden=false;
        appendEconomicPlanPreview(importPanel,economicPlans,()=>{renderOcrImportAudit();saveDraft(notes,'');});
        importStatus.textContent=recognized+' Planpositionen · Vorschau';
-       if(planDocuments.length!==sourceDocuments.length){importStatus.title='Übrige Abrechnungsdateien einzeln hochladen.';settlementNotice(importStatus.title,{title:'Hinweis zum Belegimport'});}
+       if(planDocuments.length!==sourceDocuments.length){importStatus.title='Übrige Abrechnungsdateien einzeln hochladen.';settlementNotice(importStatus.title);}
        ocrImportAudit={phase:'Einzelwirtschaftsplan – Planwerte',fileInfo,rawText,recognitionLog,economicPlans,recognized,imported:0,rejected,durationMs:Math.round(performance.now()-startedAt)};
        renderOcrImportAudit();saveDraft(notes,'');
        return;
@@ -4957,7 +4957,7 @@ Mit freundlichen Grüßen
         setWizardStep(1,true);
         if(masterContext.object&&masterContext.unit&&billingUnitRecord()?.id===masterContext.unit&&objectByName(byId('objectName').value)?.id===masterContext.object&&!masterContext.issues.length){masterContext.approval=ocrMasterSignature();masterContext.approvedObject=masterContext.object;masterContext.approvedUnit=masterContext.unit;if(!saveDraft(byId('billingMasterStatus'),'')){delete masterContext.approval;showOcrMasterAssignment();}}
         renderMasterOverview(true);
-        if(requiresReview)settlementNotice('Beleg eingelesen. Bitte markierte Angaben am Original prüfen.',{title:'Hinweis zum Belegimport'});
+        if(requiresReview)settlementNotice('Beleg eingelesen. Bitte markierte Angaben am Original prüfen.');
        }
       }
      } catch (error) {
@@ -5252,6 +5252,8 @@ Mit freundlichen Grüßen
      if(!record.pdfId)throw Error('Für diese ältere Abrechnung ist noch kein verbindliches PDF gespeichert. Bitte erstelle die Abrechnung erneut.');
      // Seeded demo reports are rendered from their synthetic accounting snapshot
      // with the same PDF generator and current letter/layout settings as real reports.
+     if(demoActive()&&record.pdfId.startsWith('demo-file-published-')&&record.report)
+      return createSettlementPdf({...record,letter:record.letter||[]},[]);
      if(demoActive()&&record.pdfId.startsWith('demo-file-')&&record.id?.startsWith('demo-archive-'))
       return createDemoArchivedPdf(record);
      const stored=await settlementPdfTransaction('readonly',store=>store.get(record.pdfId));

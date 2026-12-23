@@ -2,6 +2,8 @@
 'use strict';
 const ROOT=new URL('.',document.currentScript.src);
 let config=null,boot=null,user=null,csrf=null,revision=null,authPending=null,requestPending=false,authControlsVersion=0,totpRequiredReady=false,maintenanceActive=false;
+let demoTemplateVersion=0;
+const demoTemplatePreviewKey='nic-preview-demo-template-v1';
 // Keep notifications dismissible even when the action originated inside a modal.
 let dismissNotice;
 function showNotice(message,{persistent=true,legacyClass='',title='',details='',confirmation=null,signalColor=''}={}){
@@ -208,7 +210,7 @@ async function uploadMedia(file,id){
 function init(){
  if(!boot)boot=(async()=>{const r=await fetch(new URL('backend-config.json',ROOT),{cache:'no-store',signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('Verbindungseinstellungen fehlen.');config=await r.json();if(config.enabled!==true)return false;
  const url=new URL(config.apiUrl);if(url.protocol!=='https:')throw Error('Die Schnittstelle benötigt HTTPS.');
- const me=await api('me');user=me.user;csrf=me.csrf;if(me.maintenance&&user?.role!=='admin'&&!document.body.hasAttribute('data-nic-admin-entry'))showMaintenance();return true;})();
+ const me=await api('me');user=me.user;csrf=me.csrf;demoTemplateVersion=me.demoTemplateVersion||0;if(me.maintenance&&user?.role!=='admin'&&!document.body.hasAttribute('data-nic-admin-entry'))showMaintenance();return true;})();
  return boot;
 }
 function element(tag,text,attrs={}){const el=document.createElement(tag);if(text)el.textContent=text;for(const [k,v]of Object.entries(attrs))el.setAttribute(k,v);return el;}
@@ -254,7 +256,7 @@ async function authorize(action){
 }
 async function requireAdmin(){
  if(!await init())return true;
- const me=await api('me');user=me.user;csrf=me.csrf;
+ const me=await api('me');user=me.user;csrf=me.csrf;demoTemplateVersion=me.demoTemplateVersion||0;
  if((me.maintenance||maintenanceActive)&&user?.role!=='admin'){showMaintenance();return false;}
  if(!user&&!await login())return false;
  if(user?.role!=='admin'){message('Dieser Bereich ist nur für Administratoren verfügbar.');return false;}
@@ -262,7 +264,7 @@ async function requireAdmin(){
 }
 async function loadSettings(){if(!await init())return null;if(maintenanceActive&&user?.role!=='admin')throw Error('Wartungsmodus aktiv.');const data=await api('settings');revision=data.revision;authControlsVersion=data.authControlsVersion||0;totpRequiredReady=data.totpRequiredReady===true;for(const role of ['admin','user']){const field=document.getElementById('access-totp-'+role);const option=field?.querySelector('option[value="required"]');if(option)option.disabled=!totpRequiredReady;}return data.settings;}
 let settlementContactMigrationReady=false;
-async function refresh(){if(!await init())return null;try{const me=await api('me');user=me.user;csrf=me.csrf;settlementContactMigrationReady=me.settlementContactMigrationReady===true;if(me.maintenance&&user?.role!=='admin'&&!document.body.hasAttribute('data-nic-admin-entry'))showMaintenance();return user;}catch(error){if(error.status===401)return null;throw error;}}
+async function refresh(){if(!await init())return null;try{const me=await api('me');user=me.user;csrf=me.csrf;demoTemplateVersion=me.demoTemplateVersion||0;settlementContactMigrationReady=me.settlementContactMigrationReady===true;if(me.maintenance&&user?.role!=='admin'&&!document.body.hasAttribute('data-nic-admin-entry'))showMaintenance();return user;}catch(error){if(error.status===401)return null;throw error;}}
 async function saveSettings(settings){
  if(Object.values(settings.access?.totp||{}).includes('required')&&!totpRequiredReady)throw Error('Pflicht-2FA ist auf dem Server noch nicht freigegeben.');
  if((settings.access?.registrationBlocked||settings.access?.loginBlocked)&&authControlsVersion<1)throw Error('Bitte zuerst die aktualisierte app.php auf STRATO hochladen. Die Sperren wurden nicht gespeichert.');
@@ -616,6 +618,63 @@ async function openSecurity(){
  if(!data.enabled&&data.policy==='disabled')info.textContent='Neue Einrichtung ist derzeit deaktiviert.';
  if(!data.enabled&&data.policy!=='disabled'){const start=element('button','Authenticator einrichten',{type:'button'});modal.append(start);start.addEventListener('click',async()=>{start.disabled=true;try{const result=await api('totp-start',{});const secret=await authenticatorSetup(result.secret);const label=element('label','6-stelliger Authenticator-Code'),field=element('input',null,{inputmode:'numeric',maxlength:'6',autocomplete:'one-time-code'}),confirm=element('button','Aktivieren',{type:'button'});label.append(field);start.replaceWith(element('p','Scanne den QR-Code mit deiner Authenticator-App oder füge ein zeitbasiertes Konto mit dem manuellen Schlüssel hinzu.'),secret,label,confirm);confirm.addEventListener('click',async()=>{confirm.disabled=true;try{const result=await api('totp-confirm',{code:field.value});if(!result.enabled||!Array.isArray(result.codes))throw Error('Einrichtung nicht bestätigt.');secret.remove();label.remove();confirm.remove();info.textContent='Zwei-Faktor-Authentifizierung aktiv. Sichere diese einmalig angezeigten Codes.';const codes=element('pre',result.codes.join('\n'));const save=element('button','Wiederherstellungscodes speichern',{type:'button'});save.addEventListener('click',()=>saveRecoveryCodes(result.codes));status.before(codes,save);status.textContent='Jeder Code ist einmal verwendbar.';}catch(error){status.textContent=error.message;confirm.disabled=false;}});}catch(error){status.textContent=error.message;start.disabled=false;}});}
  modal.append(close);document.body.append(modal);modal.showModal();
+}
+// Preview mode uses a browser-local publication only. The real endpoint
+// is never called from GitHub Pages; authenticated live publishing uses CSRF
+// and the server's administrator role check.
+async function demoTemplate(body){
+ const enabled=await init();
+ if(!enabled){
+  const current=JSON.parse(localStorage.getItem(demoTemplatePreviewKey)||'null')||{revision:0,values:null,updatedAt:null};
+  if(body===undefined)return current;
+  if(body.confirmPublic!==true||body.revision!==current.revision)throw Error('Demodaten wurden inzwischen geändert. Bitte erneut prüfen.');
+  const saved={revision:current.revision+1,values:body.values,updatedAt:new Date().toISOString()};
+  localStorage.setItem(demoTemplatePreviewKey,JSON.stringify(saved));
+  return {ok:true,revision:saved.revision,updatedAt:saved.updatedAt,preview:true};
+ }
+ if(body===undefined){
+  if(demoTemplateVersion!==1)return {revision:0,values:null,updatedAt:null,unsupported:true};
+  return api('demo-template');
+ }
+ if(!await requireAdmin())throw Error('Administrator-Anmeldung erforderlich.');
+ if(demoTemplateVersion!==1)throw Error('Der Server unterstützt die Demo-Veröffentlichung noch nicht.');
+ return api('demo-template',body);
+}
+function mountDemoPublication(){
+ const panel=document.getElementById('panel-users');
+ if(!panel||panel.querySelector('.nic-demo-publish-card')||(config?.enabled&&user?.role!=='admin'))return;
+ const preview=config?.enabled!==true;
+ const card=element('section',null,{class:'form-card nic-demo-publish-card'});
+ card.append(element('h3','Demodaten'),element('p','Speichere deinen aktuellen Demo-Datenstand als Beispiel für neue Besucher und für „Demo-Daten wiederherstellen“. Persönliche Daten und laufende Demo-Sitzungen bleiben unverändert.'));
+ card.append(element('p','Veröffentlicht werden die erfassten Demo-Stammdaten, der Entwurf und gespeicherte Abrechnungsvorschauen. Hochgeladene Originaldateien, Rohtexte, Importprotokolle und Versandnachweise werden nicht übernommen.'));
+ if(preview)card.append(element('p','Testsystem: Die Veröffentlichung gilt nur in diesem Browser; Live-Demodaten bleiben unverändert.',{class:'helper'}));
+ const state=element('p',null,{role:'status','aria-live':'polite'});
+ const button=element('button','Aktuellen Stand als Demo speichern',{type:'button',class:'nic-user-admin-action'});
+ card.append(button,state);panel.append(card);
+ const describe=result=>result.revision?'Veröffentlichte Demodaten: Version '+result.revision+(result.updatedAt?' · '+new Date(result.updatedAt).toLocaleString('de-DE'):''):'Standard-Beispieldaten sind aktiv.';
+ demoTemplate().then(result=>{
+  if(result.unsupported){button.disabled=true;state.textContent='Die Serverfunktion muss zuerst aktualisiert werden.';return;}
+  state.textContent=describe(result);
+ }).catch(error=>{state.textContent=error.message;});
+ button.onclick=async()=>{
+  if(button.disabled)return;
+  button.disabled=true;
+  const owner=user?.id;
+  try{
+   const snapshot=window.NICDemo?.publicationSnapshot?.();
+   if(!snapshot)throw Error('Öffne zuerst die Demo-Nebenkostenabrechnung.');
+   const current=await demoTemplate();
+   if(current.unsupported)throw Error('Die Serverfunktion muss zuerst aktualisiert werden.');
+   const {contacts,objects,units,archive}=snapshot.counts;
+   const details=contacts+' Kontakte, '+objects+' Objekte, '+units+' Einheiten, '+archive+' gespeicherte Berichte.';
+   if(!window.confirm((preview?'Demo-Vorlage in diesem Testbrowser speichern?':'Aktuellen Demo-Stand öffentlich für alle Besucher bereitstellen?')+'\n'+details+'\nBitte prüfe, dass alle Angaben ausschließlich fiktive Beispieldaten sind. Laufende Demo-Sitzungen und persönliche Daten bleiben unverändert.'))return;
+   if(!preview&&user?.id!==owner)throw Error('Benutzerkonto gewechselt.');
+   const result=await demoTemplate({confirmPublic:true,revision:current.revision,values:snapshot.values});
+   if(result.ok!==true||result.revision!==current.revision+1)throw Error('Veröffentlichung konnte nicht bestätigt werden.');
+   state.textContent=describe(result)+' · '+(preview?'Im Testbrowser gespeichert.':'Für neue Demo-Sitzungen veröffentlicht.');
+  }catch(error){state.textContent=error.message||'Die Demodaten konnten nicht gespeichert werden.';}
+  finally{button.disabled=false;}
+ };
 }
 function mountUsers(){
  const panel=document.getElementById('panel-users');if(!panel||!config?.enabled||user?.role!=='admin'||panel.querySelector('.nic-user-admin-card'))return;
@@ -1070,7 +1129,7 @@ async function authorizeSettlementPdfDownload(pdfId){
  const download=await api('settlement-pdf-download',{pdfId});
  if(download.ok!==true)throw Error('Der PDF-Download konnte nicht freigegeben werden.');
 }
-window.NICAccess={authorizeSettlementPdfDownload,privateDocuments,privateData,migrateSettlementContacts,get settlementContactMigrationReady(){return Boolean(user&&settlementContactMigrationReady);},get settlementGuestSessionReady(){return settlementContactMigrationReady;},settlementMail,init,authorize,requireAdmin,loadSettings,refresh,saveSettings,mountUsers,logout,login,saveOwn:async values=>{const r=await api('profile',values);user=r.user;return user;},deleteOwn:async()=>{if(!user||user.role==='admin')throw Error('Administratorkonten werden über die Benutzerverwaltung verwaltet.');const result=await api('delete-own-account',{confirm:true,secondFactor:await sensitiveFactor()});user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},resendEmailChange:()=>api('email-change-resend',{}),emailChangeStatus:()=>api('email-change-status'),startEmailChange:async email=>api('email-change-start',{email,secondFactor:await sensitiveFactor()}),approveEmailChange:token=>api('email-change-approve',{token}),finishEmailChange:async code=>{const result=await api('email-change-finish',{code});if(result.loggedOut!==true||typeof result.email!=='string')throw Error('Bitte die aktuelle app.php auf STRATO hochladen und die Seite neu laden.');user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},uploadMedia,mediaUrl:id=>{const u=new URL(config.apiUrl);u.searchParams.set('r','media');u.searchParams.set('id',id);return u.href;},get enabled(){return config?.enabled===true;},get user(){return user;}};
+window.NICAccess={demoTemplate,mountDemoPublication,authorizeSettlementPdfDownload,privateDocuments,privateData,migrateSettlementContacts,get settlementContactMigrationReady(){return Boolean(user&&settlementContactMigrationReady);},get settlementGuestSessionReady(){return settlementContactMigrationReady;},settlementMail,init,authorize,requireAdmin,loadSettings,refresh,saveSettings,mountUsers,logout,login,saveOwn:async values=>{const r=await api('profile',values);user=r.user;return user;},deleteOwn:async()=>{if(!user||user.role==='admin')throw Error('Administratorkonten werden über die Benutzerverwaltung verwaltet.');const result=await api('delete-own-account',{confirm:true,secondFactor:await sensitiveFactor()});user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},resendEmailChange:()=>api('email-change-resend',{}),emailChangeStatus:()=>api('email-change-status'),startEmailChange:async email=>api('email-change-start',{email,secondFactor:await sensitiveFactor()}),approveEmailChange:token=>api('email-change-approve',{token}),finishEmailChange:async code=>{const result=await api('email-change-finish',{code});if(result.loggedOut!==true||typeof result.email!=='string')throw Error('Bitte die aktuelle app.php auf STRATO hochladen und die Seite neu laden.');user=null;csrf=null;window.dispatchEvent(new Event('nic-auth-changed'));return result;},uploadMedia,mediaUrl:id=>{const u=new URL(config.apiUrl);u.searchParams.set('r','media');u.searchParams.set('id',id);return u.href;},get enabled(){return config?.enabled===true;},get user(){return user;}};
 // Pointer modality is shared by the account trigger and every auth dialog; keyboard focus remains visible.
 let pointerFocus=false;
 const setFocusModality=pointer=>{pointerFocus=pointer;document.documentElement?.classList.toggle('nic-pointer-focus',pointer);};
