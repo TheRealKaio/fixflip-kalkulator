@@ -1083,6 +1083,7 @@ const css=element('style');css.textContent=`
 .nic-demo-active{--nic-demo-footer-height:calc(44px + env(safe-area-inset-bottom,0px));--nic-phone-safe-bottom:0px;scroll-padding-bottom:var(--nic-demo-footer-height)}
 .nic-demo-active body{padding-bottom:var(--nic-demo-footer-height)}
 .nic-demo-indicator{position:fixed;inset:auto 0 0;z-index:31;width:100%;height:var(--nic-demo-footer-height);padding:0 12px env(safe-area-inset-bottom,0px);border:0;background:#fff;color:var(--nic-ink,#172033);font:inherit;text-decoration:underline;text-decoration-color:var(--nic-highlight-bg,#f3cf54);text-decoration-thickness:3px;text-underline-offset:5px}
+.nic-demo-indicator[hidden]{display:none!important}
 .nic-demo-dialog button.nic-demo-primary{background:var(--nic-highlight-bg,#f3cf54)!important}
 @media print{.nic-demo-indicator{display:none}.nic-demo-active body{padding-bottom:0}}
 .nic-auth-dialog::backdrop{background:#0f172a88}

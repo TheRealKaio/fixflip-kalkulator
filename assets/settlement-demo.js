@@ -292,8 +292,18 @@
       });
       if (!selected(owner)) return;
       const button = makeButton('Demo-Modus',openDialog,'nic-demo-indicator');
-      document.documentElement.classList.add('nic-demo-active');
+      const home = new URL('../../',assetBase).pathname;
+      const syncIndicator = () => {
+        const path = location.pathname;
+        const visible = path === home || path === home+'index.html' ||
+          /\/nebenkostenabrechnung(?:\/index\.html|\/)?$/.test(path);
+        button.hidden = !visible;
+        document.documentElement.classList.toggle('nic-demo-active',visible);
+      };
+      syncIndicator();
       document.body.append(button);
+      window.addEventListener('nic-route-changed',syncIndicator);
+      window.addEventListener('popstate',syncIndicator);
       window.addEventListener('storage',event=>{
         if(event.key === activeStore?.key && event.newValue !== event.oldValue){
           document.documentElement.inert = true;

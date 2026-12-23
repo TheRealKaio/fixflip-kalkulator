@@ -932,7 +932,8 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 ## Demo-Modus der Nebenkostenabrechnung
 
-- Der zentrierte, gelb unterstrichene Hinweis „Demo-Modus“ bleibt am
+- Auf der Startseite und in allen Bereichen der Nebenkostenabrechnung
+  bleibt der zentrierte, gelb unterstrichene Hinweis „Demo-Modus“ am
   unteren Bildschirmrand. Auf Smartphones positioniert sich die vorhandene
   Fußnavigation unmittelbar darüber. Die untere Safe Area gehört zum
   Hinweisbereich. Der Seiteninhalt erhält den entsprechenden Freiraum.
