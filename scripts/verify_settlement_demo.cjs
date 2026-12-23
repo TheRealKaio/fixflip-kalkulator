@@ -151,12 +151,16 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
       const p=await pdf.getPage(i);
       strings.push(...(await p.getTextContent()).items.map(item=>item.str));
      }
-     return strings.join(' ');
+     // PDF text items contain layout gaps as separate whitespace runs.
+     return strings.join(' ').replace(/\s+/g,' ').trim();
     }finally{await pdf.destroy();}
    },href);
    assert.match(text,/Aktuelle Admin-Briefvorlage DEMOPRUEFUNG/);
    assert.match(text,/Betriebskostenabrechnung 2025/);
    assert.match(text,/Jona Beispielfeld/);
+   assert.match(text,/Ihre Gesamtkosten 2\.520,00 €/);
+   assert.match(text,/Ihre Vorauszahlung 2\.280,00 €/);
+   assert.match(text,/Ihre Nachzahlung 240,00 €/);
   }finally{await printed.close();}
   assert.deepEqual(await readDraft(page),initial,'Viewing an archive does not overwrite the current demo draft');
   assert.deepEqual(privateCalls,[]);
