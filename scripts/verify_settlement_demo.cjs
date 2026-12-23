@@ -125,6 +125,9 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
     window.dispatchEvent(new CustomEvent('nic-route-changed',{detail:'settlement'}));
    });
    await visible(true);
+   // No entry choice = no demo footer, even if a cached host is still mounted.
+   await navigate('/nebenkostenabrechnung/','settlement');await visible(false);
+   await testPage.goBack();await restore();await visible(true);
    for(const [path,key] of [['/','website'],['/budget/','budget'],['/preise/','prices']]){
     await navigate(path,key);await visible(false);
     await testPage.goBack();await restore();await visible(true);
@@ -152,6 +155,18 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   await phone.locator('#contactOverview').waitFor({state:'attached'});
   await phone.addStyleTag({content:authStyles});
   await assertRouteScope(phone);
+  const mobileDemo=phone.locator('.nic-demo-indicator');
+  const label=await mobileDemo.locator('.nic-demo-indicator-label').boundingBox();
+  const chevron=await mobileDemo.locator('.nic-demo-indicator-chevron').boundingBox();
+  assert(label&&chevron&&chevron.x>=label.x+label.width,'Down chevron is visible to the right of Demo-Modus');
+  await mobileDemo.click();
+  const mobileDialog=phone.getByRole('dialog',{name:'Demo-Modus'});
+  const spacing=await mobileDialog.locator('.nic-demo-registration-hint').evaluate(note=>note.getBoundingClientRect().top-note.previousElementSibling.getBoundingClientRect().bottom);
+  assert(spacing>=10,'Registration note is separated from the second button');
+  assert.equal(await mobileDemo.getAttribute('aria-expanded'),'true');
+  await mobileDialog.getByRole('button',{name:'Schließen',exact:true}).click();
+  await mobileDialog.waitFor({state:'hidden'});
+  await phone.waitForFunction(()=>document.querySelector('.nic-demo-indicator').getAttribute('aria-expanded')==='false');
   const mobileIndicator=await phone.locator('.nic-demo-indicator').evaluate(el=>({position:getComputedStyle(el).position,bottom:el.getBoundingClientRect().bottom,viewport:innerHeight}));
   assert.equal(mobileIndicator.position,'fixed');assert.equal(mobileIndicator.bottom,mobileIndicator.viewport);
   await phone.close();

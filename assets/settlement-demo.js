@@ -374,6 +374,7 @@
     modal.append(header,description,buttons);
     if (hint) {
       const note = document.createElement('p');
+      note.className = 'nic-demo-registration-hint';
       note.textContent = hint;
       modal.append(note);
     }
@@ -424,14 +425,18 @@
 
   function openDialog() {
     if (!window.NICDemo.active) return;
+    const indicator=document.querySelector('.nic-demo-indicator:not([hidden])');
+    if(!indicator)return;
     const anonymous = owner === guest;
-    dialog('Demo-Modus',anonymous ?
+    const modal=dialog('Demo-Modus',anonymous ?
       'Sie befinden sich in einer Beispielumgebung. Testen Sie die Funktionen und verändern oder löschen Sie Daten nach Belieben. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.' :
       'Sie befinden sich in der Demo-Umgebung. Ihre persönlichen Daten bleiben unverändert. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.', [
         ['↻ Demo-Daten wiederherstellen', modal=>{modal.close();confirmReset();}],
         anonymous ? ['Kostenlos registrieren', modal=>{modal.close();return window.NICAccess.login(false,true);},true] :
           ['Demo-Modus beenden', ()=>change(false),true]
       ],anonymous?'Nach der Registrierung starten Sie mit Ihrem eigenen, leeren Benutzerkonto.':'');
+    indicator.setAttribute('aria-expanded','true');
+    modal.addEventListener('close',()=>indicator.setAttribute('aria-expanded','false'),{once:true});
   }
 
   function init() {
@@ -456,7 +461,19 @@
         if(event.key===authSignal)reloadForAccountChange();
       });
       if (!selected(owner)) return;
-      const button = makeButton('Demo-Modus',openDialog,'nic-demo-indicator');
+      const button = makeButton('',openDialog,'nic-demo-indicator');
+      button.hidden=true;
+      button.setAttribute('aria-haspopup','dialog');
+      button.setAttribute('aria-expanded','false');
+      const label=document.createElement('span');
+      label.className='nic-demo-indicator-label';label.textContent='Demo-Modus';
+      const arrow=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      arrow.setAttribute('viewBox','0 0 24 24');arrow.setAttribute('aria-hidden','true');arrow.setAttribute('focusable','false');
+      arrow.classList.add('nic-demo-indicator-chevron');
+      const chevron=document.createElementNS('http://www.w3.org/2000/svg','path');
+      chevron.setAttribute('d','m6 9 6 6 6-6');chevron.setAttribute('fill','none');chevron.setAttribute('stroke','currentColor');
+      chevron.setAttribute('stroke-width','2');chevron.setAttribute('stroke-linecap','round');chevron.setAttribute('stroke-linejoin','round');
+      arrow.append(chevron);button.append(label,arrow);
       const settlementPath = new URL('nebenkostenabrechnung/',assetBase).pathname.toLowerCase();
       // Match the settlement workspace's phone-only navigation decision. Tablets,
       // including a narrow portrait tablet, retain the in-card arrangement.
@@ -468,16 +485,18 @@
         const legal = /^(impressum|agbs|datenschutz|haftungsausschluss|widerruf|avv|cookie-hinweis)$/.test(hash);
         // The shared router may leave the settlement path in place for legal
         // and account/admin overlays. Neither belongs to the settlement tool.
+        const card=document.getElementById('nicContentView');
+        const workspace=card?.querySelector(':scope > [data-settlement]:not([hidden]):not([inert])');
+        const mode=new URLSearchParams(location.search).get('modus');
+        // The landing/picker is informational. Show the control only after a
+        // valid entry mode has actually mounted the usable billing workspace.
         const visible = (path===settlementPath||path===settlementPath+'index.html'||path===settlementPath.slice(0,-1)) &&
+          ['manuell','upload'].includes(mode) && Boolean(!card?.hidden && workspace?.shadowRoot?.querySelector('.shell')) &&
           (!route||route==='settlement') && !legal && !/^(?:admin(?:-|$)|account$)/.test(hash) &&
           !document.body.matches('.nic-legal-open,.nic-admin-open');
         let parent=document.body, slot='';
-        if(!phone && visible){
-          const card=document.getElementById('nicContentView');
-          const workspace=card?.querySelector('[data-settlement]:not([hidden])');
-          if(workspace?.shadowRoot?.querySelector('slot[name="nic-demo-indicator"]')){
-            parent=workspace;slot='nic-demo-indicator';
-          }else if(card&&!card.hidden)parent=card;
+        if(!phone && visible && workspace.shadowRoot.querySelector('slot[name="nic-demo-indicator"]')){
+          parent=workspace;slot='nic-demo-indicator';
         }
         const inline=visible&&!phone&&parent!==document.body;
         if(button.hidden===visible)button.hidden=!visible;
@@ -494,7 +513,7 @@
       // The route renderer can replace the landing card or asynchronously mount
       // the shadow workspace. Rehome the same button without duplicating it.
       const observer=new MutationObserver(syncIndicator);
-      observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden']});
+      observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','inert']});
       // Only observe the route-bearing attributes, not class changes in every
       // editor; overlays can change the active view without altering the path.
       const routeObserver=new MutationObserver(syncIndicator);

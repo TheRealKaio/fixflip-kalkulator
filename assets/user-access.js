@@ -1143,7 +1143,11 @@ const css=element('style');css.textContent=`
 .nic-session-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line,#e2e8f0)}.nic-session-row p{margin:0;flex:1;min-width:0}.nic-session-row button{flex:none}@media(max-width:600px){.nic-session-row{align-items:stretch;flex-direction:column}}
 .nic-demo-fixed{--nic-demo-footer-height:calc(44px + env(safe-area-inset-bottom,0px));--nic-phone-safe-bottom:0px;scroll-padding-bottom:var(--nic-demo-footer-height)}
 .nic-demo-fixed body{padding-bottom:var(--nic-demo-footer-height)}
-.nic-demo-indicator{position:fixed;inset:auto 0 0;z-index:31;width:100%;height:var(--nic-demo-footer-height);padding:0 12px env(safe-area-inset-bottom,0px);border:0;background:#fff;color:var(--nic-ink,#172033);font:inherit;text-decoration:underline;text-decoration-color:var(--nic-highlight-bg,#f3cf54);text-decoration-thickness:3px;text-underline-offset:5px}
+.nic-demo-indicator{position:fixed;inset:auto 0 0;z-index:31;width:100%;height:var(--nic-demo-footer-height);padding:0 12px env(safe-area-inset-bottom,0px);border:0;background:#fff;color:var(--nic-ink,#172033);font:inherit;text-decoration:none}
+.nic-demo-indicator-label{text-decoration:underline;text-decoration-color:var(--nic-highlight-bg,#f3cf54);text-decoration-thickness:3px;text-underline-offset:5px}
+.nic-demo-indicator-chevron{display:inline-block;width:1em;height:1em;margin-inline-start:.35em;vertical-align:-.1em;pointer-events:none}
+.nic-demo-indicator.nic-demo-inline .nic-demo-indicator-label{text-decoration:none}
+.nic-demo-dialog .nic-demo-registration-hint{margin-block-start:16px}
 /* Desktop/tablet: the full-width rule belongs to the inner white card, not the viewport. */
 .nic-demo-indicator.nic-demo-inline{position:static!important;inset:auto!important;display:block;box-sizing:border-box;width:100%!important;max-width:none!important;min-height:44px;height:auto!important;margin:16px 0 0!important;padding:8px 0!important;border:0!important;border-bottom:2px solid var(--nic-highlight-bg,#f3cf54)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;text-align:center;text-decoration:none!important;color:var(--nic-ink,#172033)!important;line-height:1.5!important;flex:0 0 auto}
 .nic-demo-indicator.nic-demo-inline:focus-visible{outline:2px solid var(--nic-green-bg,#075c55);outline-offset:3px}

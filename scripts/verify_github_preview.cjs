@@ -109,8 +109,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     assert.equal((await page.locator('#heroText').textContent()).replace(/\u00ad/g,''),header.headerDescription,'Configured header description: '+slug);
     await page.evaluate(()=>window.NICDemo?.init());
     const demoHint=page.getByRole('button',{name:'Demo-Modus',exact:true});
-    await demoHint.waitFor({state:slug==='nebenkostenabrechnung/'?'visible':'hidden'});
-    if(slug!=='nebenkostenabrechnung/')assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('nic-demo-fixed')),false,'No demo footer spacing: '+slug);
+    await demoHint.waitFor({state:'hidden'});
+    assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('nic-demo-fixed')),false,'No demo footer spacing on public landing pages: '+slug);
     const currentId=(await page.locator('html').getAttribute('data-calculator'));
     const portrait=width===390;
     const calculatorIds=['budget','own','rent','flip','finance'];
@@ -462,7 +462,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await manual.waitFor({state:'visible'});
    assert.equal(await settlement.count(),0,'Settlement starts on its information page');
    const demoIndicator=page.getByRole('button',{name:'Demo-Modus',exact:true});
-   await demoIndicator.waitFor();
+   await demoIndicator.waitFor({state:'hidden'});
+   assert.equal(await page.locator('html').evaluate(el=>el.classList.contains('nic-demo-fixed')),false);
    // These two viewport tests retain the desktop user agent, including
    // the narrow tablet layout. The phone-only footer is exercised separately.
    const assertInlineIndicator=async mounted=>{
@@ -486,10 +487,6 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     assert(geometry.left>geometry.cardLeft&&geometry.right<geometry.cardRight&&geometry.bottom<=geometry.cardBottom,JSON.stringify(geometry));
     if(mounted)assert(geometry.top>=geometry.panelBottom&&Math.abs(geometry.bottom-geometry.shellBottom)<6,JSON.stringify(geometry));
    };
-   await assertInlineIndicator(false);
-   await demoIndicator.click();
-   assert.equal(await page.getByRole('button',{name:'Demo-Modus beenden'}).count(),0);
-   await page.keyboard.press('Escape');
    await page.evaluate(()=>{
     const store=window.NICDemo.store();
     store.setItems({'nic-settlement-draft-v1':null,'nic-settlement-archive-v1':'[]'});
@@ -500,6 +497,10 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await objectSummary.waitFor({state:'visible'});
    await demoIndicator.waitFor({state:'visible'});
    await assertInlineIndicator(true);
+   assert(await demoIndicator.locator('.nic-demo-indicator-chevron').isVisible());
+   await demoIndicator.click();
+   assert.equal(await page.getByRole('button',{name:'Demo-Modus beenden'}).count(),0);
+   await page.keyboard.press('Escape');
    assert.equal(await settlement.locator('.billing-master-group').first().getAttribute('open'),'','Manual entry opens the landlord section');
    await objectSummary.click();
    await settlement.locator('#wizardYear').waitFor({state:'visible'});
@@ -541,6 +542,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.waitForURL('**/nebenkostenabrechnung/');
    await manual.waitFor({state:'visible'});
    assert.equal(await settlement.count(),0,'Leaving manual entry returns to the start page');
+   await demoIndicator.waitFor({state:'hidden'});
    await page.goto('http://localhost/fixflip-kalkulator/nebenkostenabrechnung/?modus=upload');
    await verifyImportSamples(page,width);
    await exit.click();
@@ -555,6 +557,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await chooser.setFiles([]);
    await upload.waitFor({state:'visible'});
    assert.equal(await settlement.count(),0,'Leaving upload returns to the start page');
+   await demoIndicator.waitFor({state:'hidden'});
    await page.evaluate(()=>{window.NICDemo.store().setItems({'nic-settlement-draft-v1':null});});
    await page.reload({waitUntil:'networkidle'});
    await manual.click();
@@ -654,7 +657,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
      assert.equal(bounds.fixed,'fixed');assert.equal(bounds.inline,false);assert(Math.abs(bounds.bottom-bounds.viewport)<1,JSON.stringify(bounds));
      if(mounted)assert(Math.abs(bounds.navBottom-bounds.top)<2,JSON.stringify(bounds));
     };
-    await assertFixed(false);
+    await indicator.waitFor({state:'hidden'});
+    assert.equal(await phone.evaluate(()=>document.documentElement.classList.contains('nic-demo-fixed')),false,'Phone landing does not reserve a demo footer');
     await phone.locator('[data-nic-settlement-action="manual"]').tap();
     await phone.locator('[data-settlement] .shell').waitFor();
     await assertFixed(true);

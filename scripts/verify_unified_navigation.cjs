@@ -406,19 +406,19 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
   await settlementStart.locator('[data-nic-settlement-action="manual"]').waitFor({state:'visible'});
   assert.equal(await settlementStart.locator('[data-settlement]').count(),0,'The settlement landing page waits for an entry choice');
   assert.equal(await page.evaluate(()=>performance.timeOrigin),sharedOrigin,'Settlement opens in the shared application');
-  await demoNotice.waitFor({state:'visible'});
-  // The settlement workspace deliberately hides the footer; exercise the real legal hash router directly.
+  await noDemoNotice();
+  // The landing page and legal route must both remain free of the demo control.
   await page.evaluate(()=>location.hash='impressum');
   await page.locator('#nicLegalPanel').waitFor({state:'visible'});
   await noDemoNotice();
-  await page.goBack();await demoNotice.waitFor({state:'visible'});
+  await page.goBack();await noDemoNotice();
   await page.goBack();
   await page.waitForURL('http://localhost/');
   await noDemoNotice();
   for(const routeName of ['preise','warum-immocheck','nebenkostenabrechnung','ueber-uns','kontakt']){
    await page.goto('http://localhost/'+routeName+'/');
    await page.locator(routeName==='nebenkostenabrechnung'?'#nicContentView':'.nic-content-card').waitFor({state:'visible'});
-   if(routeName==='nebenkostenabrechnung')await demoNotice.waitFor({state:'visible'});else await noDemoNotice();
+   await noDemoNotice();
    if(['preise','warum-immocheck','nebenkostenabrechnung'].includes(routeName)){
     const key=({'preise':'prices','warum-immocheck':'why','nebenkostenabrechnung':'settlement'})[routeName];
     await page.waitForFunction(k=>window.NICCalculators?.active===k,key);
@@ -440,8 +440,23 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      await page.waitForURL('http://localhost/nebenkostenabrechnung/?modus=manuell');
      const objectSummary=module.locator('summary').filter({hasText:'2. Objekt'});
      await objectSummary.waitFor({state:'visible'});
-     assert.equal(await module.locator('iframe:not(.letter-live-preview iframe), header, .footer').count(),0,'Settlement uses the outer header and footer');
      assert(await module.locator('[data-panel="1"] h3').evaluate(el=>el.getRootNode().activeElement===el),'Manual entry focuses the next step');
+     await demoNotice.waitFor({state:'visible'});
+     assert.equal(await demoNotice.getAttribute('aria-haspopup'),'dialog');
+     assert(await demoNotice.locator('.nic-demo-indicator-chevron').isVisible());
+     await demoNotice.click();
+     const introDemoDialog=page.getByRole('dialog',{name:'Demo-Modus'});
+     await introDemoDialog.waitFor({state:'visible'});
+     const noteSpacing=await introDemoDialog.locator('.nic-demo-registration-hint').evaluate(note=>{
+      const buttons=note.previousElementSibling.getBoundingClientRect();
+      return note.getBoundingClientRect().top-buttons.bottom;
+     });
+     assert(noteSpacing>=10,'Demo registration note needs separation from actions: '+noteSpacing);
+     assert.equal(await demoNotice.getAttribute('aria-expanded'),'true');
+     await introDemoDialog.getByRole('button',{name:'Schließen',exact:true}).click();
+     await introDemoDialog.waitFor({state:'hidden'});
+     await page.waitForFunction(()=>document.querySelector('.nic-demo-indicator').getAttribute('aria-expanded')==='false');
+     assert.equal(await module.locator('iframe:not(.letter-live-preview iframe), header, .footer').count(),0,'Settlement uses the outer header and footer');
      // Manual entry opens the first incomplete master-data section automatically.
      assert.equal(await module.locator('.billing-master-group').first().getAttribute('open'),'','Manual entry opens Vermieter first');
      await objectSummary.click();
