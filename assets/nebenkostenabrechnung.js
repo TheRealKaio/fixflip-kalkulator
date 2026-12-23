@@ -15791,6 +15791,7 @@ ${form.elements.fromName.value}`;
       .billing-intake-layout{display:grid;gap:12px;padding-block-end:calc(29px + 1.4em)}
       .billing-intake-layout > *{min-width:0}
       .billing-intake-status{position:relative;grid-column:1/-1;margin:0;padding:10px 12px;border:1px solid var(--nic-border);border-radius:10px;background:var(--nic-settlement-surface);color:var(--nic-ink);line-height:1.4;overflow-wrap:anywhere}
+      #abrechnung .billing-intake-status{text-align:center}
       .billing-intake-status #uploadSelection{margin:0;height:2.8em;box-sizing:content-box;overflow:hidden;line-height:1.4;white-space:nowrap;hyphens:none;text-overflow:ellipsis}
       .billing-intake-status #uploadSelection:empty{display:none}
       .billing-intake-status #uploadSelection:not(:empty):not([hidden]) + .billing-status-idle{display:none}
@@ -15823,7 +15824,6 @@ ${form.elements.fromName.value}`;
         .nic-example-card{grid-row:span 5}
         .nic-example-card .nic-example-tile{grid-row:span 5;display:grid;grid-template-rows:subgrid;align-items:start}
        }
-       #abrechnung .billing-intake-status{text-align:center}
        .billing-intake-status:has(#uploadSelection[data-processing="true"]){padding-inline:56px}
        .billing-intake-status:has(#uploadSelection[data-processing="true"]:not([hidden])) .billing-import-indicator{display:block;position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);width:36px;height:36px}
        .billing-intake-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
