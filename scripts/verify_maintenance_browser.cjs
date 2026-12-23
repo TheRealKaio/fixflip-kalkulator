@@ -40,8 +40,32 @@ async function verifyNoticeLayout(browser){
     dialog.textContent='PDF-Upload';root.append(dialog);dialog.showModal();
     window.NICNotice('Bitte wähle ein gültiges PDF.',{title:'Datei kann nicht gelesen werden',details:'Heizkostenabrechnung_2025.pdf'});
    });
-   await notice.getByRole('button',{name:'Dateidetails'}).click();
-   await notice.getByText('Heizkostenabrechnung_2025.pdf',{exact:false}).waitFor();
+   // A notice title is now part of the continuous message, which can span
+   // multiple two-line pages before the dedicated file details page.
+   const messageText=notice.locator('[role="alert"] > div');
+   const verifyTwoLines=async()=>assert.ok(await messageText.evaluate(el=>el.offsetHeight<=2*parseFloat(getComputedStyle(el).lineHeight)+1),'Notice message must fit within two lines');
+   const detailsButton=notice.getByRole('button',{name:'Dateidetails',exact:true});
+   const forward=notice.getByRole('button',{name:'Weiter',exact:true});
+   const messagePages=[];
+   for(let i=0;i<20;i++){
+    await verifyTwoLines();
+    messagePages.push(await messageText.textContent());
+    if(await detailsButton.count())break;
+    assert.equal(await forward.isEnabled(),true,'File details must remain reachable');
+    await forward.click();
+   }
+   assert.match(messagePages.join(' '),/Datei kann nicht gelesen werden\. Bitte wähle ein gültiges PDF\./);
+   assert.equal(await detailsButton.isEnabled(),true);
+   await detailsButton.click();
+   const detailPages=[];
+   for(let i=0;i<20;i++){
+    await verifyTwoLines();
+    detailPages.push(await messageText.textContent());
+    if(await forward.isDisabled())break;
+    await forward.click();
+   }
+   assert.match(detailPages.join('').replace(/\s+/g,''),/Heizkostenabrechnung_2025\.pdf/);
+   assert.equal(await forward.isDisabled(),true);
    await notice.getByRole('button',{name:'Hinweis schließen'}).click();
    assert.equal(await notice.count(),0);
    assert.equal(await page.locator('dialog[open]').count(),1);
