@@ -131,6 +131,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Spalte hinaus beanspruchen. Auf Tablets stehen Mietkonditionen paarweise in
   zwei Spalten (im schmalen Hochformat untereinander); vier Spalten erst ab
   1180 px. Felder, Labels und Einheiten bleiben im jeweiligen Rasterbereich.
+  Auch lange Gruppenüberschriften bleiben bei 320 px innerhalb der Feldgruppe.
   Datumsfelder zeigen TT.MM.JJJJ
   rechtsbündig, auch beim optionalen Mietende. Die Mieterauswahl aus der
   Wohnung öffnet die Suche im Mieterbestand. Bei der Importzuordnung stehen

@@ -63,6 +63,10 @@ const browserType=process.env.IMMO_WEBKIT==='1'?webkit:chromium;
    await page.setViewportSize({width,height});
    await assertMoney(deposit(),'825,50');await assertMoney(rent(),'1.234,56');await assertMoney(heating(),'');
    assert.ok(await dialog.evaluate(el=>el.scrollWidth-el.clientWidth<=1),'lease dialog overflow at '+width);
+   assert.ok(await dialog.evaluate(el=>[...el.querySelectorAll('fieldset > legend')].every(legend=>{
+     const bounds=legend.getBoundingClientRect(),group=legend.parentElement.getBoundingClientRect();
+     return bounds.left>=group.left-1&&bounds.right<=group.right+1;
+   })),'lease fieldset legend overflow at '+width);
   }
   await dialog.getByRole('button',{name:'Speichern',exact:true}).click();await dialog.waitFor({state:'detached'});
   let saved=(await draft()).leases.find(l=>l.id===lease.id);

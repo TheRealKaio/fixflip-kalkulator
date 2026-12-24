@@ -6,7 +6,7 @@ const source=['export-filenames.js','immo-profitability.js','settlement-demo.js'
  .map(name=>fs.readFileSync('assets/'+name,'utf8')).join('\n');
 const css=['immocheck-brand-theme.css','homepage.css','desktop-density.css'].map(name=>fs.readFileSync('assets/'+name,'utf8')).join('\n');
 const pageUrl='http://localhost/nebenkostenabrechnung/?modus=manuell';
-const viewports=[{width:768,height:1024},{width:820,height:1180},{width:1024,height:768},{width:1180,height:820},{width:1440,height:900},{width:390,height:844}];
+const viewports=[{width:768,height:1024},{width:820,height:1180},{width:1024,height:768},{width:1180,height:820},{width:1440,height:900},{width:390,height:844},{width:320,height:660}];
 const draftKey='nic-settlement-draft-v1';
 
 async function measure(scope,context){
@@ -44,6 +44,9 @@ async function measure(scope,context){
    }
   }
   if(scope.closest('.lease-editor-dialog')){
+   for(const legend of scope.querySelectorAll('fieldset > legend')){
+    if(visible(legend)&&!within(box(legend),box(legend.parentElement)))issue.push(legend.textContent+': legend outside fieldset');
+   }
    for(const [i,a] of controlHeights.entries())for(const b of controlHeights.slice(i+1)){
     if(a.label.parentElement!==b.label.parentElement)continue;
     const ar=box(a.label),br=box(b.label);

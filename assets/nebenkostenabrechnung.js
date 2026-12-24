@@ -15485,8 +15485,10 @@ ${form.elements.fromName.value}`;
       .lease-editor-dialog > form{margin:0;min-width:0;max-width:100%;gap:12px}
       .lease-editor-dialog fieldset.form-grid{
        min-inline-size:0;min-width:0;max-width:100%;box-sizing:border-box;margin-inline:0;
-       grid-template-columns:minmax(0,1fr);
+       container-type:inline-size;grid-template-columns:minmax(0,1fr);
       }
+      /* Native fieldset legends otherwise keep their intrinsic text width in WebKit. */
+      .lease-editor-dialog fieldset.form-grid > legend{min-inline-size:0;max-inline-size:100%;max-inline-size:100cqi;overflow-wrap:anywhere;white-space:normal}
       .lease-editor-dialog .field:not([hidden]){
        display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin:0;
        min-inline-size:0;width:100%;max-width:100%;align-self:end;
