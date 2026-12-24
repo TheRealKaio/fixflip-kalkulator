@@ -367,6 +367,7 @@
     const header = document.createElement('header');
     header.className = 'nic-demo-dialog-head';
     const close = makeButton('',()=>modal.close(),'nic-demo-close');
+    close.dataset.nicPlainClose='';
     close.setAttribute('aria-label','Schließen');
     const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
     icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');

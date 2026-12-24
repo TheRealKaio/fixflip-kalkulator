@@ -14,7 +14,8 @@ const helpers=[
  line('function dateDay(s)'),
  slice('    function importDate(v){','    const importFile='),
  slice('    function exportNumber(value','    function exportAddress'),
- slice('    function formatAnnualPropertyTax(value){','    unitPropertyTax.addEventListener'),
+ slice('  function euroInputText(value){','  function machineEuroDisplay(value){'),
+ slice('    function formatAnnualPropertyTax(value){','    const unitType='),
  line('const allocationKeys='),
  slice('    function restoreTab(name,data)','    // Financing workbook v1:'),
  slice('    // Master detail sheets and their importer','    // End master workbook detail sheets.')

@@ -1,7 +1,9 @@
 """Atomic publication: interrupted preview/switch never replaces live page files."""
 import hashlib
 import json
+import os
 import re
+from contextlib import nullcontext
 from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
@@ -9,10 +11,10 @@ from urllib.parse import parse_qs, urlsplit
 
 import test_strato_publish as fixtures
 from test_strato_publish import NEW
-from test_strato_stage import ROOT, RELEASE, STORE
-from strato_stage import collect_files
-from strato_activate import managed_header
-from strato_release_publish import publish, check_source, known_release, release_rules, release_assets, check_raw_text, keep_sftp_alive, restore_interrupted_preview, router_name
+from test_strato_stage import MemorySFTP, ROOT, RELEASE, STORE
+from strato_stage import collect_files, stage
+from strato_activate import managed_header, switch
+from strato_release_publish import main as publish_main, publish, check_source, known_release, release_rules, release_assets, check_raw_text, keep_sftp_alive, restore_interrupted_preview, router_name
 from strato_sftp_check import CheckError
 
 
@@ -84,6 +86,42 @@ class AtomicTests(unittest.TestCase):
                 self.assertEqual(self.sftp.files[ROOT + '/.htaccess'], self.original[ROOT + '/.htaccess'])
                 self.assertEqual(self.sftp.files[ROOT + '/index.html'], self.original[ROOT + '/index.html'])
                 self.assert_private_unchanged()
+
+    def test_atomic_rollback_uses_previous_release_version_without_new_allocation(self):
+        # Stage a previous release with its own immutable browser/Admin versions.
+        fixtures.fixtures.StagingTests.setUp(self)
+        def stamp(version):
+            (self.site / "index.html").write_text(f'<html data-nic-release="{version}">site</html>')
+            (self.site / "admin.html").write_text(f'<html><span id="adminVersion">V{version}</span></html>')
+            (self.site / "service-worker.js").write_text(f'const CACHE = "neustart-immocheck-v{version}";')
+        stamp("8.410")
+        self.sftp = MemorySFTP()
+        self.sftp.files[ROOT + "/.htaccess"] = Path("server/webspace/immocheck-web/.htaccess").read_bytes()
+        stage(self.sftp, ROOT, RELEASE, collect_files(self.site))
+        switch(self.sftp, ROOT, "prepare", RELEASE, "321-1", [], http_verify=Mock())
+        self.original = dict(self.sftp.files)
+        stamp("8.411")
+        self.atomic()
+        active = managed_header(self.sftp.files[ROOT + "/.htaccess"])[0]
+        self.assertEqual(active, NEW)
+        self.assertIn(b"V8.411", self.sftp.files[STORE + "/" + active + "/admin.html"])
+        # Exercise the actual rollback entry point without SFTP or HTTP network access.
+        env = {"STRATO_OPERATION_ID": "789-1", "STRATO_SFTP_ROOT": ROOT, "STRATO_MODE": "rollback"}
+        with patch.dict(os.environ, env, clear=True), \
+                patch("strato_release_publish.connection", return_value=nullcontext(self.sftp)), \
+                patch("strato_release_publish.origin_ips", return_value=["1.1.1.1"]), \
+                patch("strato_release_publish.check_live") as check:
+            self.assertEqual(publish_main(), 0)
+            check.assert_called_once()
+        active = managed_header(self.sftp.files[ROOT + "/.htaccess"])[0]
+        self.assertEqual(active, RELEASE)
+        for file in ("index.html", "admin.html", "service-worker.js"):
+            self.assertEqual(self.sftp.files[STORE + "/" + active + "/" + file],
+                             self.original[STORE + "/" + active + "/" + file])
+        self.assertIn(b"V8.410", self.sftp.files[STORE + "/" + active + "/admin.html"])
+        self.assertIn(b"neustart-immocheck-v8.410", self.sftp.files[STORE + "/" + active + "/service-worker.js"])
+        self.assertIn(b"V8.411", self.sftp.files[STORE + "/" + NEW + "/admin.html"])
+        self.assert_private_unchanged()
 
     def test_sftp_channel_is_exercised_during_long_http_checks(self):
         sftp, request = Mock(), Mock(return_value='response')

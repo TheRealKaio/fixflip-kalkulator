@@ -124,7 +124,14 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   übernehmen“. Der Wechsel zu den Positionen prüft den vollständigen
   Abrechnungskontext. Bei Fehlern öffnet sich die betroffene Maske. Im schmalen
   Hochformat stehen die Eingaben untereinander. Bei ausreichender Breite stehen
-  zusammengehörige Felder nebeneinander. Datumsfelder zeigen TT.MM.JJJJ
+  zusammengehörige Felder nebeneinander. In der Objekt-, Einheiten-, Mietverhältnis-
+  und Mietkonditionenbearbeitung einschließlich Heizungs- und Zählerdialogen
+  gelten dieselben zentralen Feldhöhen und eine begrenzte Rasterbreite. Native
+  WebKit-Datumsfelder dürfen keinen intrinsischen Mindestplatz über die eigene
+  Spalte hinaus beanspruchen. Auf Tablets stehen Mietkonditionen paarweise in
+  zwei Spalten (im schmalen Hochformat untereinander); vier Spalten erst ab
+  1180 px. Felder, Labels und Einheiten bleiben im jeweiligen Rasterbereich.
+  Datumsfelder zeigen TT.MM.JJJJ
   rechtsbündig, auch beim optionalen Mietende. Die Mieterauswahl aus der
   Wohnung öffnet die Suche im Mieterbestand. Bei der Importzuordnung stehen
   gespeicherte Objekte zur Auswahl. Die Neuanlage zeigt die Objektbezeichnung
@@ -995,4 +1002,10 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 - Belegimport: Der blaue Status enthält höchstens zwei Textzeilen ohne Scrollbalken. Dateiname und kompakter Fortschritt beziehungsweise Ergebnis bleiben sichtbar; detaillierte Zähler, Zuordnungswarnungen und Belegabgleich stehen im Importprotokoll. Nur während des Einlesens erscheint auf größeren Ansichten das grüne Haussymbol mit gelber Welle links; bei reduzierter Bewegung steht das Symbol still.
 
-- Admin → Button-Generator: Unter Standard-Icon, Titel und Untertitel folgt der volle Bereich „Verlinkung“ mit einem zentralen, gruppierten Dropdown „Linkziel“. Bei festen Zielen bleibt die Adresse unsichtbar und wird automatisch in Vorschau und Kachel-Code verwendet. Nur „Eigenes Linkziel“ öffnet darunter ein Eingabefeld für den internen Pfad oder die HTTPS-Adresse; seine Eingabe bleibt beim Umschalten erhalten. Ungültige Adressen sperren das Kopieren. Felder verwenden die gemeinsamen Formularstandards; auf Smartphones im Hochformat einspaltig.
+- Admin → Button-Generator: Unter Standard-Icon, Titel und Untertitel folgt direkt das zentrale, gruppierte Dropdown „Linkziel“, ohne zusätzliche Zwischenüberschrift. Die vier Layout-Eingaben (einschließlich „Button-Abstand (px)“) verwenden gleich breite und gleich hohe Felder mit ausgerichteten Beschriftungen; bei schmalerer Inhaltsbreite zwei Spalten. Standard-Icon erhält bei Bedarf eine volle Zeile, damit Auswahltext und Vorschau gemeinsam Platz haben. Bei festen Zielen bleibt die Adresse unsichtbar und wird automatisch in Vorschau und Kachel-Code verwendet. Nur „Eigenes Linkziel“ öffnet darunter ein Eingabefeld für den internen Pfad oder die HTTPS-Adresse; seine Eingabe bleibt beim Umschalten erhalten. Ungültige Adressen sperren das Kopieren. Felder verwenden die gemeinsamen Formularstandards; auf Smartphones im Hoch- und Querformat einspaltig.
+
+- Nebenkostenabrechnung: Oben rechts stehende Schließkreuze bleiben auch bei automatischem Dialogfokus und Tastaturfokus schwarz und ohne Umrandung, Unterstreichung, Hintergrund, Schatten oder Animation. Tastaturfokus ist ausschließlich an der stärkeren Strichstärke des X erkennbar. Schließen per Klick, Enter und Escape sowie Rückkehr zum vorherigen Fokus bleiben erhalten. Andere Eingabefelder und Aktionen behalten ihre bestehenden Fokusmarkierungen.
+### Euro-Eingabefelder der Nebenkostenabrechnung
+- Alle geldbezogenen Eingabefelder verwenden den gemeinsamen `decorateEuroInput` in `assets/nebenkostenabrechnung.js`: rechtsbündiger Betrag mit zwei deutschen Nachkommastellen (z. B. 825,00), festes € rechts im Eingabefeld, getrennte Innenabstände und dezimale Mobil-Tastatur. Feldbeschriftungen enthalten keine zusätzlichen Währungsangaben; zeitliche Bedeutung bleibt in Worten im Titel erhalten.
+- Gilt insbesondere für optionale Mietkaution, Mietkonditionen, jährliche Grundsteuer, Finanzierung, Kostenpositionen, Belegabgleich (auch Teilumlage) und geleistete Vorauszahlungen. Flächen, Anteile, Zählerstände, Prozentwerte sowie reine Ausgabebeträge und Tabellenbeschriftungen behalten ihre bisherige Darstellung.
+- Komma, Dezimalpunkt und korrekt gruppierte Beträge werden verarbeitet, ein optionales eingefügtes € wird nicht mitgespeichert. Optionale Leerwerte bleiben leer; negative Werte sind nur in dafür bereits zugelassenen Kostenfeldern zulässig. Formatierung beim Verlassen des Feldes; gespeicherte Mietkonditionen bleiben Maschinen-Dezimalwerte, Finanzierungsdaten ganzzahlige Cent. Berechnungs- und Importlogik unverändert.
