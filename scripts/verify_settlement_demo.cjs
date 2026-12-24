@@ -6,7 +6,7 @@ const {chromium} = require('playwright');
 
 const draftKey = 'nic-settlement-draft-v1';
 const archiveKey = 'nic-settlement-archive-v1';
-const source = ['immo-profitability.js','settlement-demo.js','nebenkostenabrechnung.js']
+const source = ['export-filenames.js','immo-profitability.js','settlement-demo.js','nebenkostenabrechnung.js']
  .map(file=>fs.readFileSync('assets/'+file,'utf8')).join('\n');
 const url = 'http://localhost/nebenkostenabrechnung/?modus=manuell';
 const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().getItem(key)),draftKey);
@@ -363,12 +363,12 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
      if(id==='datenexport'){
       for(const kind of ['master','archive']){
        const [download]=await Promise.all([page.waitForEvent('download'),page.locator('[data-export="'+kind+'"]').click()]);
-       assert.match(download.suggestedFilename(),/\.xlsx$/);
+       assert.match(download.suggestedFilename(),/^Neustart-ImmoCheck_(?:Kontakte-Objekte|Abrechnungsdaten)_\d{4}-\d{2}-\d{2}\.xlsx$/);
       }
       // ZIP path must also work in the isolated demo without a private store.
       await page.locator('[data-export-pdfs="master"]').check();
       const [zip]=await Promise.all([page.waitForEvent('download'),page.locator('[data-export="master"]').click()]);
-      assert.match(zip.suggestedFilename(),/\.zip$/);
+      assert.match(zip.suggestedFilename(),/^Neustart-ImmoCheck_(?:Kontakte-Objekte|Abrechnungsdaten)-mit-PDF_\d{4}-\d{2}-\d{2}\.zip$/);
       assert.deepEqual(outputAttempts.splice(before),['download','download','download']);
      }else{
       const central=page.locator('#mailkonfiguration [data-central]');

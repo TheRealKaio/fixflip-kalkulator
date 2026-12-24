@@ -80,12 +80,33 @@ function openReport(doc,name){
  const tab=pendingPdfWindow && !pendingPdfWindow.closed ? pendingPdfWindow : window.open('about:blank','_blank');
  pendingPdfWindow=null;
  if(tab){
-   try{tab.opener=null;tab.location.replace(url);}catch(_err){tab.location.href=url;}
+   try{
+     tab.opener=null;
+     const view=tab.document;
+     view.title=name;
+     view.documentElement.lang='de';
+     view.body.replaceChildren();
+     view.body.style.cssText='margin:0;font:16px system-ui,sans-serif;background:#f4f4f4;color:#172019';
+     const actions=view.createElement('div');
+     actions.style.cssText='display:flex;flex-wrap:wrap;gap:12px;padding:12px;align-items:center;background:white';
+     const download=view.createElement('a');
+     download.href=url;download.download=name;download.textContent='PDF herunterladen';
+     download.style.cssText='padding:10px 16px;background:#075c55;color:white;border-radius:8px;text-decoration:none;font-weight:bold';
+     const native=view.createElement('a');
+     native.href=url;native.target='_blank';native.rel='noopener noreferrer';native.textContent='PDF öffnen / drucken';
+     actions.append(download,native);view.body.append(actions);
+     const mobile=/iPad|iPhone|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+     if(!mobile){
+       const frame=view.createElement('iframe');frame.title='PDF-Bericht';frame.src=url;
+       frame.style.cssText='width:100%;height:calc(100vh - 72px);border:0';
+       view.body.append(frame);
+     }
+   }catch(_err){tab.location.href=url;}
  }else{
-   // Browser blocked a delayed popup: offer a normal user-activated viewing link.
+   // A blocked popup must still offer a named, user-activated download.
    const link=document.createElement('a');
-   link.href=url;link.target='_blank';link.rel='noopener noreferrer';
-   link.textContent='PDF im neuen Tab öffnen';
+   link.href=url;link.download=name;
+   link.textContent='PDF herunterladen';
    link.style.cssText='position:fixed;z-index:2147483647;right:16px;bottom:16px;padding:14px 18px;background:#075c55;color:white;border-radius:10px;box-shadow:0 3px 14px #0003';
    document.body.appendChild(link);
    link.addEventListener('click',()=>{setTimeout(()=>link.remove(),500);},{once:true});

@@ -670,6 +670,7 @@ runs:
         node scripts/verify_asset_refresh.js _site
         node scripts/verify_finance_updates.js _site
         npm install --prefix /tmp/nic-pdf-check jspdf@2.5.1 linkedom@0.18.12 --silent
+        node scripts/test_export_filenames.cjs
         node scripts/verify_pdf_reports.cjs _site /tmp/nic-pdf-check/node_modules
         touch _site/.nojekyll
 
@@ -745,10 +746,12 @@ runs:
         cp assets/one-tap-select.js _site/one-tap-select.js
         node --check _site/one-tap-select.js
         # Keep the settlement model and UI in one fingerprinted/PWA-cached asset.
-        cat assets/immo-profitability.js assets/settlement-demo.js assets/nebenkostenabrechnung.js > _site/nebenkostenabrechnung.js
+        cat assets/export-filenames.js assets/immo-profitability.js assets/settlement-demo.js assets/nebenkostenabrechnung.js > _site/nebenkostenabrechnung.js
         # Create the public import directory independently of retired demo PDF assets.
         mkdir -p _site/import-samples
         cp assets/import-samples/*.* _site/import-samples/
+        cp assets/import-samples/ImmoCheck_Importvorlage_aktualisiert.xlsx _site/import-samples/Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx
+        cp assets/import-samples/ImmoCheck_Einzelabrechnung_Importvorlage.xlsx _site/import-samples/Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx
         node scripts/build_paddle_runtime.mjs
         cp assets/ImmoCheck_Objekt_und_Mieterdaten_V4.xlsx _site/
         node --check _site/nebenkostenabrechnung.js

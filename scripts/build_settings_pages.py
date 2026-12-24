@@ -286,7 +286,7 @@ if download_href not in admin_html:
     layout_end=admin_html.rfind('</section>',layout_start,social_start)
     if layout_start<0 or social_start<0 or layout_end<0:
         raise SystemExit('Admin Layout insertion point missing')
-    readme_card='<div class="form-card"><h3>Projektdokumentation</h3><p class="helper">Formeln, Berechnungsregeln, Standardwerte und der aktuelle Projektstand als PDF.</p><a class="button primary" href="/docs/README-Projektdokumentation.pdf" download="README-Projektdokumentation.pdf">README als PDF herunterladen</a></div>'
+    readme_card='<div class="form-card"><h3>Projektdokumentation</h3><p class="helper">Formeln, Berechnungsregeln, Standardwerte und der aktuelle Projektstand als PDF.</p><a class="button primary" href="/docs/README-Projektdokumentation.pdf" download="Neustart-ImmoCheck_Projektdokumentation.pdf">README als PDF herunterladen</a></div>'
     admin_html=admin_html[:layout_end]+readme_card+admin_html[layout_end:]
 admin.write_text(admin_html.replace('</head>',columns_css+'</head>',1))
 

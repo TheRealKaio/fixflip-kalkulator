@@ -727,7 +727,7 @@ const assert=require('node:assert/strict');
  await page.evaluate(()=>{const s=JSON.parse(JSON.stringify(NICSettings.current));s.access.budgetInsightsLoginRequired=true;s.contentSections['legacy.export-check']={visible:false,guestAllowed:false};NICSettings.save(s);NICSettings.apply(s);});
  const exportDownloadPromise=page.waitForEvent('download');await admin.locator('#exportSettings').click();const exportDownload=await exportDownloadPromise;
  const exportPath=await exportDownload.path();const archived=JSON.parse(require('fs').readFileSync(exportPath,'utf8'));
- assert.equal(exportDownload.suggestedFilename(),'site-settings.json');
+ assert.match(exportDownload.suggestedFilename(),/^Neustart-ImmoCheck_Website-Einstellungen_\d{4}-\d{2}-\d{2}\.json$/);
  assert.equal(archived.layout.subtextSize,17,'Export includes layout controls');
  assert.equal(archived.contentSections['legacy.export-check'].guestAllowed,false,'Export preserves saved rules not currently in the admin catalog');
  assert.equal(archived.access.budgetInsightsLoginRequired,true,'Export preserves access flags without a visible checkbox');
