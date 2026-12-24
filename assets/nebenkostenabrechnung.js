@@ -3122,11 +3122,15 @@ Mit freundlichen Grüßen
     }
     function importedActualCostTotals(rows){
      const groups={allocatable:0,owner:0,pending:0};
-     let incomplete=false,unassigned=0;
+     let incomplete=false,unassigned=0,reserveContribution=0,hasReserveContribution=false,reserveIncomplete=false;
      for(const row of rows){
       // Income is separate from costs; never treat it as an owner expense.
       if(row.block==='einnahmen')continue;
       const amount=ocrCents(row.share);
+      // This is a subtotal of the owner costs, not another expense. Do not
+      // label reserve withdrawals, balances or unknown movements as contributions.
+      const contribution=row.block==='ruecklage'&&/^(?:zufuhrung(?:zu|zur).*rucklag|einzahlungindie.*rucklag|rucklagenzufuhrung|erhaltungsrucklagenzufuhrung|instandhaltungsrucklagenzufuhrung|ausserordentlicherucklagenzufuhrung|beitragezurrucklag)/.test(normalizedLabel(row.name||''));
+      if(contribution){hasReserveContribution=true;if(amount===null)reserveIncomplete=true;else reserveContribution+=amount;}
       if(amount===null){incomplete=true;continue;}
       if(row.block==='umlagefaehig')groups.allocatable+=amount;
       else if(['nicht_umlagefaehig','ruecklage'].includes(row.block))groups.owner+=amount;
@@ -3134,7 +3138,13 @@ Mit freundlichen Grüßen
      }
      return {total:incomplete?null:groups.allocatable+groups.owner+groups.pending,
       allocatable:incomplete?null:groups.allocatable,owner:incomplete?null:groups.owner,
-      pending:groups.pending,unassigned,incomplete};
+      pending:groups.pending,unassigned,incomplete,hasReserveContribution,reserveContribution:!hasReserveContribution||reserveIncomplete?null:reserveContribution};
+    }
+    function renderActualCostTotals(overview,values,months){
+     const labels={total:'Gesamtkosten der Wohnung',allocatable:'Grundsätzlich umlagefähig',owner:'Nicht umlagefähig'};
+     if(values.hasReserveContribution)labels.reserveContribution='Davon Zuführung zur Rücklage';
+     renderImportedCostTotals(overview,labels,values,months,true);
+     if(values.hasReserveContribution)for(const element of [...overview.children].slice(-2))element.classList.add('imported-reserve-subtotal');
     }
     function appendActualCostOverview(container,audit,collapsible=false){
      if(!audit?.costRows?.some(row=>row.block!=='einnahmen'))return;
@@ -3146,7 +3156,7 @@ Mit freundlichen Grüßen
      panel.append(makeImportEl(collapsible?'summary':'h3',collapsible?'Importergebnis':'Kostenübersicht – Abrechnungswerte'));
      if(collapsible)panel.append(content);
      content.append(makeImportEl('p','Erkannte Kostenanteile der Wohnung im Abrechnungszeitraum. Die Zuordnungen sind Vorschläge. Bitte prüfe sie anhand von Mietvertrag und Leistungsumfang.'),overview);
-     renderImportedCostTotals(overview,{total:'Gesamtkosten der Wohnung',allocatable:'Grundsätzlich umlagefähig',owner:'Nicht umlagefähig'},values,importedPeriodMonths(audit.periodFrom,audit.periodTo),true);
+     renderActualCostTotals(overview,values,importedPeriodMonths(audit.periodFrom,audit.periodTo));
      const verification=audit.verification;
      const confirmed=verification?.checked>0&&verification.sections?.length>0&&verification.sections.every(section=>section.difference.every(value=>value!==null&&Math.abs(value)<=1))&&!verification.issues?.some(issue=>/Summenabweichung|Belegsumme|Gesamtbetrag fehlt/.test(issue));
      const status=makeImportEl('p',confirmed?'Erkannte Belegsummen bestätigt.':'Belegsummen nicht oder nicht vollständig bestätigt. Bitte Original prüfen.');
@@ -3175,7 +3185,7 @@ Mit freundlichen Grüßen
      const values=importedActualCostTotals(rows);
      const months=importedPeriodMonths(byId('wizardFrom').value,byId('wizardTo').value);
      for(const panel of root.querySelectorAll('.imported-actual-overview[data-live-costs]')){
-      renderImportedCostTotals(panel.querySelector('dl'),{total:'Gesamtkosten der Wohnung',allocatable:'Grundsätzlich umlagefähig',owner:'Nicht umlagefähig'},values,months,true);
+      renderActualCostTotals(panel.querySelector('dl'),values,months);
       const status=panel.querySelector('[role=status]');if(status)status.textContent='Aktuelle Kostenpositionen · ursprüngliche Belegprüfung siehe Importprotokoll.'+(values.incomplete?' Wohnungsbeträge fehlen oder sind ungültig.':'')+(values.unassigned?' Zuordnung offen / bedingt: '+germanMoney(values.pending/100)+'.':'');
       const details=panel.querySelector('details');if(details){const summary=makeImportEl('summary',rows.length+' Einzelpositionen');details.replaceChildren(summary);for(const row of rows)details.append(makeImportEl('p',row.name+' · '+(ocrCents(row.share)===null?'Betrag offen':germanMoney(ocrCents(row.share)/100))+' · '+(standardSections.find(section=>section.id===row.block)?.title||'Zuordnung offen')));}
      }
@@ -16066,6 +16076,12 @@ ${form.elements.fromName.value}`;
        .economic-plan-monthly > :nth-child(3),.economic-plan-monthly > :nth-child(4){grid-column:2}
        .economic-plan-monthly > :nth-child(5),.economic-plan-monthly > :nth-child(6){grid-column:3}
        .economic-plan-monthly > :nth-child(n+3){border-inline-start:1px solid var(--nic-border)}
+      }
+      .economic-plan-monthly .imported-reserve-subtotal{font-size:var(--nic-subtext-font-size,14px);color:var(--nic-muted)}
+      .economic-plan-monthly dt.imported-reserve-subtotal{padding-inline-start:8px}
+      @container (min-width:34rem){
+       .economic-plan-monthly dt.imported-reserve-subtotal{grid-column:3;grid-row:3;padding-inline-start:clamp(10px,2cqw,16px);padding-top:6px}
+       .economic-plan-monthly dd.imported-reserve-subtotal{grid-column:3;grid-row:4;font-size:var(--nic-subtext-font-size,14px)}
       }
       .economic-plan-total{font-weight:700}
       .imported-cost-monthly-value{display:block;margin-top:3px;font-size:var(--nic-subtext-font-size,13px);line-height:1.35;font-weight:400;color:var(--nic-muted);white-space:nowrap}

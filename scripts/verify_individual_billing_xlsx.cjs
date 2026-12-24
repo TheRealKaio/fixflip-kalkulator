@@ -148,6 +148,11 @@ async function file(name,meta,positions){
   assert.equal(await costSummary.textContent(),'Importergebnis');
   await costSummary.press('Enter');
   assert.equal(await costOverview.locator('dl').isVisible(),true);
+  const reserveTerm=costOverview.locator('dt.imported-reserve-subtotal');
+  const reserveValue=costOverview.locator('dd.imported-reserve-subtotal');
+  assert.equal(await reserveTerm.textContent(),'Davon Zuführung zur Rücklage');
+  assert.match(await reserveValue.textContent(),/249,90\s*€/);
+  assert.match(await reserveValue.locator('small').textContent(),/20,83\s*€ \/ Mtl\./);
   const importedRows=costOverview.locator('.import-result-content > details');
   assert.equal(await importedRows.evaluate(el=>el.open),false,'Individual items open independently');
   await importedRows.locator('summary').click();
