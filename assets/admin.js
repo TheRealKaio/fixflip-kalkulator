@@ -254,7 +254,7 @@ function buildButtonGenerator(parent){
  }
  const count=selectField(layout,'generatorCount','Anzahl Buttons',Array.from({length:4},(_,i)=>[i+1,i+1]));count.value='2';
  const rows=selectField(layout,'generatorRows','Anzahl Zeilen',[[1,'1'],[2,'2']]);
- const gap=field(layout,'generatorGap','Abstand zwischen Buttons (px)','number');gap.min=0;gap.max=80;gap.step=1;gap.value='16';
+ const gap=field(layout,'generatorGap','Button-Abstand (px)','number');gap.min=0;gap.max=80;gap.step=1;gap.value='16';
  const editors=document.createElement('div');editors.className='nic-generator-editors';
  const previewTitle=document.createElement('h3');previewTitle.textContent='Vorschau';
  const device=selectField(layout,'generatorDevice','Vorschau', [['desktop','Desktop / Tablet'],['mobile','Mobil']]);
@@ -313,9 +313,7 @@ function buildButtonGenerator(parent){
   for(const option of icon.options)option.dataset.nicIconPaths=JSON.stringify([...iconCatalog[option.value].path.matchAll(/<path d="([^"]+)"/g)].map(match=>match[1]));
   const iconPreview=document.createElement('span');iconPreview.className='nic-generator-icon-preview';iconPreview.setAttribute('aria-hidden','true');iconControl.append(iconPreview);
   fields.append(iconField,title.parentElement,description.parentElement);
-  const links=document.createElement('section');links.className='nic-generator-links nic-tile-code-links';
-  const heading=document.createElement('h3');heading.textContent='Verlinkung';heading.id='generatorLinkHeading'+(i+1);
-  links.setAttribute('aria-labelledby',heading.id);links.append(heading);fields.append(links);
+  const links=document.createElement('div');links.className='nic-generator-links nic-tile-code-links';fields.append(links);
   const target=selectField(links,'generatorTarget'+(i+1),'Linkziel',[]);
   for(const [caption,keys] of targetGroups){
    const group=document.createElement('optgroup');group.label=caption;
