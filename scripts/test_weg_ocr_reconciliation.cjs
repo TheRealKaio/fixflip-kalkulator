@@ -434,6 +434,13 @@ verifyCrossReadingMissingShare();
  assert.equal(api.importedActualCostTotals(result.rows).total,27700);
  const overview=api.importedActualCostTotals(result.rows);
  assert.equal(overview.owner,15700);assert.equal(overview.reserveContribution,13200);assert.equal(overview.hasReserveContribution,true);
+ const excelOverview=api.importedActualCostTotals([
+  {block:'umlagefaehig',name:'Hausmeister',share:'500'},
+  {block:'nicht_umlagefaehig',name:'Verwaltung',share:'-10,5'},
+  {block:'ruecklage',name:'Zuführung zur Erhaltungsrücklage',share:'249,9'}]);
+ assert.equal(excelOverview.reserveContribution,24990);assert.equal(excelOverview.owner,23940);assert.equal(excelOverview.total,73940);
+ assert.equal(excelOverview.incomplete,false);
+ assert.equal(api.importedActualCostTotals([{block:'ruecklage',name:'Zuführung zur Erhaltungsrücklage',share:'249,999'}]).reserveContribution,null);
  const partial=api.importedActualCostTotals([{block:'ruecklage',name:'Zuführung zur Erhaltungsrücklage',share:''}]);
  assert.equal(partial.reserveContribution,null);assert.equal(partial.hasReserveContribution,true);
  const zero=api.importedActualCostTotals([{block:'ruecklage',name:'Zuführung zur Erhaltungsrücklage',share:'0,00'}]);

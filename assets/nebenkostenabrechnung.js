@@ -3120,13 +3120,21 @@ Mit freundlichen Grüßen
       overview.append(term,amount);
      }
     }
+    // The import overview displays validated stored amounts from PDF, Excel,
+    // CSV and manual editing. Excel may retain one or zero fractional digits;
+    // do not loosen the strict OCR reconciliation parser for this display.
+    function importedCostCents(value){
+     const text=String(value??'').trim().replace(/\s*€$/u,'');
+     const match=text.match(/^([-−]?(?:\d{1,3}(?:\.\d{3})+|\d+))(?:,(\d{1,2}))?$/u);
+     return match?ocrCents(match[1]+','+(match[2]||'').padEnd(2,'0')):null;
+    }
     function importedActualCostTotals(rows){
      const groups={allocatable:0,owner:0,pending:0};
      let incomplete=false,unassigned=0,reserveContribution=0,hasReserveContribution=false,reserveIncomplete=false;
      for(const row of rows){
       // Income is separate from costs; never treat it as an owner expense.
       if(row.block==='einnahmen')continue;
-      const amount=ocrCents(row.share);
+      const amount=importedCostCents(row.share);
       // This is a subtotal of the owner costs, not another expense. Do not
       // label reserve withdrawals, balances or unknown movements as contributions.
       const contribution=row.block==='ruecklage'&&/^(?:zufuhrung(?:zu|zur).*rucklag|einzahlungindie.*rucklag|rucklagenzufuhrung|erhaltungsrucklagenzufuhrung|instandhaltungsrucklagenzufuhrung|ausserordentlicherucklagenzufuhrung|beitragezurrucklag)/.test(normalizedLabel(row.name||''));
@@ -3173,7 +3181,7 @@ Mit freundlichen Grüßen
      details.append(makeImportEl('summary',audit.costRows.length+' Einzelpositionen'+(collapsible?'':audit.reviewRequired?' · Noch zu prüfen':' · Importierte Zuordnung')));
      for(const row of audit.costRows){
       const category=row.allocationStatus||standardSections.find(section=>section.id===row.block)?.title||'Zuordnung offen';
-      const amount=ocrCents(row.share);
+      const amount=importedCostCents(row.share);
       details.append(makeImportEl('p',row.name+' · '+(amount===null?'Betrag offen':germanMoney(amount/100))+' · '+category+(row.review?' · Bitte prüfen: '+row.review:'')));
      }
      content.append(details);
@@ -3187,7 +3195,7 @@ Mit freundlichen Grüßen
      for(const panel of root.querySelectorAll('.imported-actual-overview[data-live-costs]')){
       renderActualCostTotals(panel.querySelector('dl'),values,months);
       const status=panel.querySelector('[role=status]');if(status)status.textContent='Aktuelle Kostenpositionen · ursprüngliche Belegprüfung siehe Importprotokoll.'+(values.incomplete?' Wohnungsbeträge fehlen oder sind ungültig.':'')+(values.unassigned?' Zuordnung offen / bedingt: '+germanMoney(values.pending/100)+'.':'');
-      const details=panel.querySelector('details');if(details){const summary=makeImportEl('summary',rows.length+' Einzelpositionen');details.replaceChildren(summary);for(const row of rows)details.append(makeImportEl('p',row.name+' · '+(ocrCents(row.share)===null?'Betrag offen':germanMoney(ocrCents(row.share)/100))+' · '+(standardSections.find(section=>section.id===row.block)?.title||'Zuordnung offen')));}
+      const details=panel.querySelector('details');if(details){const summary=makeImportEl('summary',rows.length+' Einzelpositionen');details.replaceChildren(summary);for(const row of rows)details.append(makeImportEl('p',row.name+' · '+(importedCostCents(row.share)===null?'Betrag offen':germanMoney(importedCostCents(row.share)/100))+' · '+(standardSections.find(section=>section.id===row.block)?.title||'Zuordnung offen')));}
      }
     }
     function showActualCostOverview(audit){
