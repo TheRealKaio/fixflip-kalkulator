@@ -54,11 +54,12 @@ try {
     if (!isset($types[$extension])) { http_response_code(404); exit; }
     header('Content-Type: ' . $types[$extension]);
     // These public workbook templates are downloads, not inline previews.
-    if (in_array($relative, [
-        'import-samples/ImmoCheck_Importvorlage_aktualisiert.xlsx',
-        'import-samples/ImmoCheck_Einzelabrechnung_Importvorlage.xlsx',
-    ], true)) {
-        header('Content-Disposition: attachment; filename="' . basename($relative) . '"');
+    $workbookDownloads = [
+        'import-samples/Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx' => 'Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx',
+        'import-samples/Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx' => 'Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx',
+    ];
+    if (isset($workbookDownloads[$relative])) {
+        header('Content-Disposition: attachment; filename="' . $workbookDownloads[$relative] . '"');
     }
     if (!$preview) header('Cache-Control: no-cache');
     if ($relative === 'service-worker.js') header('Service-Worker-Allowed: /');

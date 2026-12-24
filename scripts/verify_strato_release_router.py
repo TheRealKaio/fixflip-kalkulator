@@ -45,10 +45,10 @@ class NICFixturePDO {
                 '<script data-nic-content-key="fixture.disabled">window.removed="SECRET_DISABLED_DIRECT";</script>'
                 '<p>Visible content: prüfen · 5,5 %</p></body></html>').encode()
         files = {'index.html': html, 'sample.js': b'window.fixture = true;', 'content-gate.php': gate.encode()}
-        workbooks = ('ImmoCheck_Importvorlage_aktualisiert.xlsx', 'ImmoCheck_Einzelabrechnung_Importvorlage.xlsx')
+        workbooks = ['Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx', 'Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx']
         for workbook in workbooks:
             relative = 'import-samples/' + workbook
-            files[relative] = (Path('assets') / relative).read_bytes()
+            files[relative] = (Path('assets/import-samples') / workbook).read_bytes()
         manifest = {'release': release, 'files': {name: {'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)} for name, data in files.items()}}
         for name, data in files.items():
             (stored / name).parent.mkdir(parents=True, exist_ok=True)

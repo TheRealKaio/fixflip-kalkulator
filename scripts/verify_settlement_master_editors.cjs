@@ -2,7 +2,7 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+const source=require('./read-settlement-source.cjs')();
 const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><main id="nicContentView"></main><script src="/app.js"></script></html>';
 
 (async()=>{

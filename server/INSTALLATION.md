@@ -49,7 +49,7 @@ PHP-Strings mit Apostrophen/Backslashes müssen korrekt maskiert werden. Kein BO
 
 ## 5. Frontend gezielt aktivieren
 
-Die GitHub-Version enthält bereits `user-access.js`, lädt aber standardmäßig `assets/backend-config.json` mit `enabled: false`. Erst nach erfolgreicher Servereinrichtung `enabled` auf `true` setzen und die API-URL prüfen. Anschließend die Änderung über den bestehenden GitHub-Pages-Build veröffentlichen. Eine vorbereitete JSON-Datei liegt im Paket unter `frontend/backend-config.enabled.json`.
+Die einzige gepflegte Frontend-Konfiguration ist `assets/backend-config.json`; für die produktive STRATO-Website enthält sie `enabled: true` und die API-URL der Hauptdomain. Die isolierte GitHub-Pages-Testversion erhält beim Build automatisch `enabled: false` und eine leere API-URL. Nach erfolgreicher Servereinrichtung API und produktive Konfiguration prüfen und über den geprüften STRATO-Release-Ablauf veröffentlichen. Die Testversion niemals mit der produktiven Datenbank verbinden.
 
 Die App muss auf der eigentlichen Kalkulator-Domain geöffnet werden. Authentifizierung verwendet ein sicheres HttpOnly-Cookie der Hauptdomain ohne www mit SameSite=Lax. Das funktioniert bei HTTPS auf Hauptdomain und www-Seite derselben Hauptdomain. Eine fremde `github.io`-Adresse ist nicht für den produktiven Login vorgesehen und wird nicht in die CORS-Freigabe aufgenommen. Keine Cookies über URL-Parameter übertragen.
 

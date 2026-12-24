@@ -31,7 +31,7 @@ function scanPdf(images){
   try{
   page.on('pageerror',e=>console.log('Page error:',e.message));
   page.on('requestfailed',r=>console.log('Network failure:',new URL(r.url()).hostname,r.failure()?.errorText));
-  const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8').replace('    // The official SDK normalizes DOM images','    window.__ocrRegression={reconcileOcrReadings,assessOcrText,paddleAccountLines,extractRows,structuredWegTable,ocrCatalogMatch,ocrKeyRole,decodeOcrImage,convertHeicForOcr,isHeicImport};\n    // The official SDK normalizes DOM images');
+  const source=require('./read-settlement-source.cjs')().replace('    // The official SDK normalizes DOM images','    window.__ocrRegression={reconcileOcrReadings,assessOcrText,paddleAccountLines,extractRows,structuredWegTable,ocrCatalogMatch,ocrKeyRole,decodeOcrImage,convertHeicForOcr,isHeicImport};\n    // The official SDK normalizes DOM images');
   await page.route('http://localhost/**',route=>{
    const pathname=new URL(route.request().url()).pathname;
    if(pathname.startsWith('/ocr-runtime/')){

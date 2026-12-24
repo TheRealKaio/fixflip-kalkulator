@@ -16,7 +16,7 @@
   await load('/budget/');w=f.contentWindow;d=f.contentDocument;await w.NICPDF.prepare();
   let resolveSave;const original=w.NICPDF.create;w.NICPDF.create=(...args)=>{const doc=original(...args);doc.save=name=>{resolveSave({doc,name});};return doc;};
   for(const [id,name]of [['dealTypeBudget','Budget'],['dealTypeOwn','Eigennutzung'],['dealTypeRent','Vermietung'],['dealTypeFlip','Fix und Flip']]){
-   d.getElementById(id).click();await settle(w);const saved=new Promise((r,j)=>{resolveSave=r;setTimeout(()=>j(Error('PDF save timed out '+name)),15000);});d.getElementById('savePdf').click();const {doc,name:file}=await saved;check(doc,name);if(!file.startsWith('Neustart ImmoCheck '+name+' Bericht ')||!file.endsWith('.pdf'))throw Error('File naming mismatch '+file);
+   d.getElementById(id).click();await settle(w);const saved=new Promise((r,j)=>{resolveSave=r;setTimeout(()=>j(Error('PDF save timed out '+name)),15000);});d.getElementById('savePdf').click();const {doc,name:file}=await saved;check(doc,name);if(!file.startsWith('Neustart-ImmoCheck_'+name.replace(/ /g,'-')+'-Bericht_')||!file.endsWith('.pdf'))throw Error('File naming mismatch '+file);
   }
   out.textContent='ALL PASSED\n'+rows.join('\n');document.title='PASS – All five PDF reports';f.remove();
  }finally{if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old);if(selection===null)localStorage.removeItem('nic_last_calculator_v1');else localStorage.setItem('nic_last_calculator_v1',selection);}

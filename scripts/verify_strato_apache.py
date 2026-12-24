@@ -33,7 +33,12 @@ def main(internal_mapping=False, direct=False, version=1, atomic=False):
         target.mkdir(parents=True)
         (store / '.htaccess').write_bytes(ACTIVE_GUARD)
         manifest = {'release': release, 'files': {}}
-        for name in REQUIRED | {'sample.js'}:
+        old_workbook = 'import-samples/ImmoCheck_Importvorlage_aktualisiert.xlsx'
+        canonical_workbook = 'import-samples/Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx'
+        fixture_names = REQUIRED | {'sample.js'}
+        if atomic:
+            fixture_names |= {canonical_workbook}
+        for name in fixture_names:
             payload = ('test release ' + name).encode()
             path = target / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -142,6 +147,14 @@ TypesConfig /etc/mime.types
                 assert request(path)[0] == 403, path
             assert request('/no-such-page/')[0] == 404
             assert request('/sample.js')[2] == (b'test release content-gate.php' if atomic else b'test release sample.js')
+            if atomic:
+                status, headers, _ = request('/' + old_workbook + '?test=1')
+                assert status == 301 and urlsplit(headers['Location']).path == '/' + canonical_workbook
+                assert urlsplit(headers['Location']).query == 'test=1'
+                status, headers, _ = request('/' + old_workbook, APEX)
+                assert status == 301 and headers['Location'] == 'https://' + WWW + '/' + old_workbook
+                assert request('/' + canonical_workbook)[2] == b'test release content-gate.php'
+                assert request('/import-samples/ImmoCheck_Einzelabrechnung_Importvorlage.xlsx')[0] == 404
             if not atomic:
                 # The initial release can be checked on the apex while www remains
                 # on GitHub. Ordinary requests must still canonicalize to www.

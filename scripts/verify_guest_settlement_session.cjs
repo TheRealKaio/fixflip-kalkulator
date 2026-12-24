@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {chromium}=require('playwright');
 
-const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+const source=require('./read-settlement-source.cjs')();
 const draftKey='nic-settlement-draft-v1';
 const fileKey='nic-settlement-guest-file-session-v1';
 const owner='guest-transfer-fixture';

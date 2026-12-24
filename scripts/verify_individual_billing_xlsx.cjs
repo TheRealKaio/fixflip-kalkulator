@@ -2,21 +2,18 @@
 
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const vm=require('node:vm');
 const {chromium,devices}=require('playwright');
-const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+const source=fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+require('./read-settlement-source.cjs')();
 const profitability=fs.readFileSync('assets/immo-profitability.js','utf8');
 const {build}=require('../assets/immo-profitability.js');
 const {verifyImportSamples}=require('./verify_import_samples.cjs');
-const template='assets/import-samples/ImmoCheck_Einzelabrechnung_Importvorlage.xlsx';
+const template='assets/import-samples/Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx';
 const xlsxMime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const draftKey='nic-settlement-draft-v1';
 const archiveKey='nic-settlement-archive-v1';
-const templateUrl='/import-samples/ImmoCheck_Einzelabrechnung_Importvorlage.xlsx';
+const templateUrl='/import-samples/Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx';
 const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/checkbox.css" data-nic-checkboxes><main id="nicContentView"></main><script src="/workspace.js"></script></html>';
-const start=source.indexOf('    const xEsc='),end=source.indexOf('    function downloadWorkbook(',start);
-assert(start>=0&&end>start);
-const {xEsc,xCol,xZip}=vm.runInNewContext(source.slice(start,end)+'\n({xEsc,xCol,xZip})',{TextEncoder,Blob,Uint8Array,DataView});
+const {xEsc,xCol,xZip}=require('../assets/settlement-workbook.js');
 const fields=['Objektkennung','Einheitenkennung','Abrechnungsbeginn','Abrechnungsende','Verwendung'];
 const labels=['Kostengruppe','Position','Verteilerschlüssel','Gesamtbetrag','Gesamtverteiler','Ihr Anteil','Ihr Betrag'];
 async function file(name,meta,positions){
@@ -43,6 +40,7 @@ async function file(name,meta,positions){
    if(url.pathname==='/checkbox.css')return route.fulfill({contentType:'text/css',path:'assets/checkbox.css'});
    if(url.pathname==='/workspace.js')return route.fulfill({contentType:'text/javascript; charset=utf-8',body:profitability+'\n'+source});
    if(url.pathname===templateUrl)return route.fulfill({contentType:xlsxMime,body:templateBytes});
+   if(url.pathname==='/import-samples/Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx')return route.fulfill({contentType:xlsxMime,path:'assets/import-samples/Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx'});
    if(/^\/import-samples\/[\w.-]+\.(png|xlsx)$/.test(url.pathname))return route.fulfill({
     path:'assets'+url.pathname,contentType:url.pathname.endsWith('.xlsx')?xlsxMime:'image/png'
    });
@@ -96,7 +94,7 @@ async function file(name,meta,positions){
   const templateLink=page.getByRole('link',{name:'Excel-Vorlage für Einzelabrechnungen herunterladen'});
   await page.locator('.wizard-step[data-step="0"]').evaluate(button=>button.click());
   await templateLink.waitFor();
-  assert.equal(await templateLink.getAttribute('download'),template.split('/').at(-1));
+  assert.equal(await templateLink.getAttribute('download'),templateUrl.split('/').at(-1));
   assert.equal(new URL(await templateLink.getAttribute('href')).pathname,templateUrl);
   const served=await templateLink.evaluate(async link=>Array.from(new Uint8Array(await (await fetch(link.href)).arrayBuffer())));
   assert.deepEqual(Buffer.from(served),templateBytes);

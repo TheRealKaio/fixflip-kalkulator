@@ -2,24 +2,17 @@ from pathlib import Path
 import re
 import sys
 
-PATCH_RE = re.compile(r"_v8(\d{3})\.py$")
 VISIBLE_RE = re.compile(r"V8\.\d{3}")
 SW_QUERY_RE = re.compile(r"service-worker\.js\?v=8\.\d{3}")
 SW_CACHE_RE = re.compile(r"neustart-immocheck-v8\.\d{3}")
 
 
 def detect_release(repo_root=Path(".")):
-    versions = []
-    for patch in (repo_root / "scripts").glob("patch*_v8*.py"):
-        m = PATCH_RE.search(patch.name)
-        if m:
-            versions.append(int(m.group(1)))
-    if not versions:
-        raise SystemExit("Release contract failed - no release patch version found")
-    build = max(versions)
-    plain = f"8.{build:03d}"
-    display = f"V{plain}"
-    return build, plain, display
+    # A release counter is metadata, not a side effect of old patch filenames.
+    plain = (repo_root / "source" / "release-version.txt").read_text(encoding="utf-8").strip()
+    if not re.fullmatch(r"8\.\d{3}", plain):
+        raise SystemExit("Release contract failed - invalid source/release-version.txt")
+    return int(plain.split(".")[1]), plain, f"V{plain}"
 
 
 def normalize(site_dir=Path("_site"), repo_root=Path(".")):
@@ -39,6 +32,9 @@ def normalize(site_dir=Path("_site"), repo_root=Path(".")):
     admin_path=site_dir / "admin.html"
     if admin_path.exists():
         admin = VISIBLE_RE.sub(display, admin_path.read_text(encoding="utf-8"))
+        # The maintained Admin HTML contains a blank version slot; normalize
+        # stamps the single release value instead of replaying obsolete versions.
+        admin = admin.replace('<span id="adminVersion"></span>', f'<span id="adminVersion">{display}</span>', 1)
         admin_path.write_text(admin, encoding="utf-8")
     (site_dir / ".release-version").write_text(display, encoding="utf-8")
     print(f"Release contract normalized to {display}")

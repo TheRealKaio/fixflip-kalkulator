@@ -6,7 +6,7 @@ const {chromium} = require('playwright');
 
 const draftKey = 'nic-settlement-draft-v1';
 const archiveKey = 'nic-settlement-archive-v1';
-const source = ['immo-profitability.js','settlement-demo.js','nebenkostenabrechnung.js']
+const source = ['export-filenames.js','immo-profitability.js','settlement-demo.js','settlement-workbook.js','nebenkostenabrechnung.js']
  .map(file=>fs.readFileSync('assets/'+file,'utf8')).join('\n');
 const url = 'http://localhost/nebenkostenabrechnung/?modus=manuell';
 const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().getItem(key)),draftKey);
@@ -185,7 +185,60 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   await phone.close();
   const initial=await readDraft(page);
   assert.deepEqual(initial.objects.map(object=>object.fields.propertyCity),['Hamburg','Hamburg','Norderstedt']);
-  assert.deepEqual(initial.objects.map(object=>object.fields.propertyName),['WEG Beispielhof 1 Hamburg','WEG Beispielhof 2 Hamburg','WEG Beispielhof Norderstedt']);
+  assert.deepEqual(initial.objects.map(object=>object.fields.propertyName),['WEG Beispielhof 1 Hamburg','WEG Beispielhof 2 Hamburg','WEG Beispielhof 3 Norderstedt']);
+  // The numbering change migrates the previously shipped seed revision without
+  // resetting user edits or the delivery state of existing demo statements.
+  const beforeNumbering=await page.evaluate(({draftKey,archiveKey})=>{
+   const store=window.NICDemo.store(),snapshot=JSON.parse(localStorage.getItem(store.key));
+   snapshot.seedAddressRevision=1;
+   const draft=JSON.parse(snapshot.values[draftKey]);
+   const oldName='WEG Beispielhof Norderstedt';
+   draft.objects[2].fields.propertyName=oldName;
+   draft.objects[1].fields.propertyName='Eigener Objektname';
+   const archive=JSON.parse(snapshot.values[archiveKey]);
+   draft.fields={...archive.find(record=>record.objectId==='demo-object-2').editData.fields,objectName:oldName};
+   snapshot.values[draftKey]=JSON.stringify(draft);
+   for(const record of archive.filter(record=>record.objectId==='demo-object-2')){
+    record.objectName=oldName;
+    record.editData.fields.objectName=oldName;
+    const master=JSON.parse(record.editData.master);
+    master[0].fields.propertyName=oldName;
+    record.editData.master=JSON.stringify(master);
+   }
+   snapshot.values[archiveKey]=JSON.stringify(archive);
+   localStorage.setItem(store.key,JSON.stringify(snapshot));
+   return {generation:snapshot.generation,archiveCount:archive.length};
+  },{draftKey,archiveKey});
+  await page.reload();await ready();
+  let numbered=await readDraft(page);
+  assert.equal(numbered.objects[2].fields.propertyName,'WEG Beispielhof 3 Norderstedt');
+  assert.equal(numbered.objects[1].fields.propertyName,'Eigener Objektname');
+  assert.equal(numbered.fields.objectName,'WEG Beispielhof 3 Norderstedt');
+  const numberedArchive=await page.evaluate(({draftKey,archiveKey})=>{
+   const store=window.NICDemo.store(),snapshot=JSON.parse(localStorage.getItem(store.key));
+   return {generation:snapshot.generation,records:JSON.parse(snapshot.values[archiveKey])};
+  },{draftKey,archiveKey});
+  assert.equal(numberedArchive.generation,beforeNumbering.generation);
+  assert.equal(numberedArchive.records.length,beforeNumbering.archiveCount);
+  for(const record of numberedArchive.records.filter(record=>record.objectId==='demo-object-2')){
+   assert.equal(record.objectName,'WEG Beispielhof 3 Norderstedt');
+   assert.equal(record.editData.fields.objectName,record.objectName);
+   assert.equal(JSON.parse(record.editData.master)[0].fields.propertyName,record.objectName);
+  }
+  // An intentional name edit on the third seed is not changed by migration.
+  await page.evaluate(key=>{
+   const store=window.NICDemo.store(),snapshot=JSON.parse(localStorage.getItem(store.key));
+   snapshot.seedAddressRevision=1;
+   const draft=JSON.parse(snapshot.values[key]);
+   draft.objects[2].fields.propertyName='Eigener Name Norderstedt';
+   snapshot.values[key]=JSON.stringify(draft);
+   localStorage.setItem(store.key,JSON.stringify(snapshot));
+  },draftKey);
+  await page.reload();await ready();
+  assert.equal((await readDraft(page)).objects[2].fields.propertyName,'Eigener Name Norderstedt');
+  // Return to the fresh seed for the remainder of the original regression.
+  await page.evaluate(()=>window.NICDemo.store().reset());
+  await page.reload();await ready();
   assert.deepEqual(initial.contacts['demo-owner'].slice(5,8),['Fiktiver Vermieterweg 12','20095','Hamburg']);
   assert.deepEqual(initial.contacts['demo-manager'].slice(5,8),['Fiktive Verwaltungsgasse 8','20095','Hamburg']);
   assert.deepEqual(initial.contacts['demo-a'].slice(5,8),['Mustergasse 13','22559','Hamburg']);
@@ -310,12 +363,12 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
      if(id==='datenexport'){
       for(const kind of ['master','archive']){
        const [download]=await Promise.all([page.waitForEvent('download'),page.locator('[data-export="'+kind+'"]').click()]);
-       assert.match(download.suggestedFilename(),/\.xlsx$/);
+       assert.match(download.suggestedFilename(),/^Neustart-ImmoCheck_(?:Kontakte-Objekte|Abrechnungsdaten)_\d{4}-\d{2}-\d{2}\.xlsx$/);
       }
       // ZIP path must also work in the isolated demo without a private store.
       await page.locator('[data-export-pdfs="master"]').check();
       const [zip]=await Promise.all([page.waitForEvent('download'),page.locator('[data-export="master"]').click()]);
-      assert.match(zip.suggestedFilename(),/\.zip$/);
+      assert.match(zip.suggestedFilename(),/^Neustart-ImmoCheck_(?:Kontakte-Objekte|Abrechnungsdaten)-mit-PDF_\d{4}-\d{2}-\d{2}\.zip$/);
       assert.deepEqual(outputAttempts.splice(before),['download','download','download']);
      }else{
       const central=page.locator('#mailkonfiguration [data-central]');
@@ -359,6 +412,41 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   assert.equal(await pendingRows.count(),3);
   assert.match(await pendingRows.allTextContents().then(text=>text.join(' ')),/Jona Beispielfeld.*Nicht versendet/);
   await statusFilter.selectOption('');
+  // Search always remains visible, combines with year/object/status and supports
+  // several case-insensitive terms (name, object and unit) in any order.
+  const archiveSearch=page.locator('#archiveSearch');
+  const archiveRows=page.locator('#settlementArchive .settlement-archive-row');
+  await archiveSearch.fill('jOnA');
+  assert.equal(await archiveRows.count(),1);
+  assert.match(await archiveRows.first().innerText(),/Jona Beispielfeld/);
+  await archiveSearch.fill('norderstedt WE 3');
+  assert.equal(await archiveRows.count(),3);
+  await statusFilter.selectOption('Versendet');
+  assert.equal(await archiveRows.count(),2);
+  await statusFilter.selectOption('');
+  await archiveSearch.fill('rika 3 Norderstedt');
+  assert.equal(await archiveRows.count(),1);
+  await archiveSearch.fill('nicht-vorhandener-suchbegriff');
+  assert.equal(await archiveRows.count(),0);
+  assert.equal(await page.getByText('Keine passenden Abrechnungen gefunden.',{exact:true}).isVisible(),true);
+  await archiveSearch.fill('');
+  assert.equal(await archiveRows.count(),5);
+  await page.setViewportSize({width:390,height:844});
+  const filterToggle=page.locator('.archive-filter-toggle');
+  assert.equal(await archiveSearch.isVisible(),true);
+  const searchGeometry=await archiveSearch.evaluate(el=>{
+   const input=el.getBoundingClientRect(),content=el.closest('#settlementArchiveContent').getBoundingClientRect();
+   return {input:input.width,content:content.width,left:input.left,contentLeft:content.left,arrow:getComputedStyle(el.parentElement,'::after').content};
+  });
+  assert(Math.abs(searchGeometry.input-searchGeometry.content)<1&&Math.abs(searchGeometry.left-searchGeometry.contentLeft)<1,JSON.stringify(searchGeometry));
+  assert.equal(searchGeometry.arrow,'none');
+  await filterToggle.click();
+  assert.equal(await archiveSearch.isVisible(),true);
+  await archiveSearch.fill('WE 1');
+  assert.equal(await archiveRows.count(),2);
+  await archiveSearch.fill('');
+  await filterToggle.click();
+  await page.setViewportSize({width:1440,height:950});
   assert.deepEqual(privateCalls,[]);
   for(const year of ['2025','2024','2023']){
    const records=seedArchive.filter(record=>record.year===year);

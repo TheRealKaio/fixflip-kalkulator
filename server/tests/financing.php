@@ -48,4 +48,17 @@ $check($extracted['objects']['object']['years'][2024]===$sorted($record),'Legacy
 $old=$model;$old['objects'][0]['wealthBasis']=['valueCents'=>16000000,'date'=>'2025-08-01','acquiredOn'=>'2025-08-01'];
 $old['units'][0]['wealthBasis']=['valueCents'=>'invalid'];
 $check(nic_settlement_financing_records($wrap($old))===$extracted,'Retired fields must not affect financing records');
+// Inert legacy fields may be removed from active masters without touching the
+// current heating master, meter records, financing or any archived snapshot.
+$retired=['objects'=>[['id'=>'object','heating'=>['broken historic meter reference'],'heatingPeriods'=>null,'wealthBasis'=>['valueCents'=>456]]],
+          'units'=>[['id'=>'unit','wealthBasis'=>['valueCents'=>123]]]];
+$clean=['objects'=>[['id'=>'object']],'units'=>[['id'=>'unit']]];
+$check(nic_retired_master_fields_unchanged($wrap($clean),$wrap($retired)),'Removal of extinct data refused');
+$check(nic_retired_master_fields_unchanged($wrap($retired),$wrap($retired)),'Untouched legacy data refused');
+$check(!nic_retired_master_fields_unchanged($wrap($retired),$wrap($clean)),'Retired fields may be reintroduced');
+$changed=$retired;$changed['units'][0]['wealthBasis']['valueCents']=321;
+$check(!nic_retired_master_fields_unchanged($wrap($changed),$wrap($retired)),'Retired value may be changed');
+$partial=$retired;unset($partial['objects'][0]['heatingPeriods']);
+$check(nic_retired_master_fields_unchanged($wrap($partial),$wrap($retired)),'Partial cleanup refused');
+echo "PASS: retired master fields are removal-only, even for malformed historical data\n";
 echo "PASS: PHP financing amounts, statuses, years, object ownership and legacy payload compatibility\n";

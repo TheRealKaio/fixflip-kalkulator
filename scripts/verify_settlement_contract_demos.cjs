@@ -69,7 +69,7 @@ const scenarios = [
     }));
    },billingFixture(mode.endsWith('-wg')));
    await page.route('http://localhost/**',route=>{
-    if(route.request().url().endsWith('/app.js'))return route.fulfill({body:['settlement-demo.js','nebenkostenabrechnung.js'].map(name=>fs.readFileSync('assets/'+name,'utf8')).join('\n'),contentType:'text/javascript'});
+    if(route.request().url().endsWith('/app.js'))return route.fulfill({body:['export-filenames.js','settlement-demo.js','settlement-workbook.js','nebenkostenabrechnung.js'].map(name=>fs.readFileSync('assets/'+name,'utf8')).join('\n'),contentType:'text/javascript'});
     return route.fulfill({contentType:'text/html',body:
      '<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><main id="nicContentView"></main><script src="/app.js"></script></html>'});
    });
@@ -97,7 +97,8 @@ const scenarios = [
     const file=await saved;
     const pdfPath=await file.path();
     assert.equal(fs.readFileSync(pdfPath).subarray(0,5).toString(),'%PDF-');
-    assert.ok(file.suggestedFilename().includes(name));
+    assert.ok(file.suggestedFilename().startsWith('Neustart-ImmoCheck_Betriebskostenabrechnung_'));
+    assert.ok(file.suggestedFilename().includes(name.replace(/ü/g,'ue').replace(/ /g,'-')));
     const text=spawnSync('pdftotext',[pdfPath,'-'],{encoding:'utf8'});
     if(text.error?.code!=='ENOENT'){
      assert.equal(text.status,0,text.stderr);

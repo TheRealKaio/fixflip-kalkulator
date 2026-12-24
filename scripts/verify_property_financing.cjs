@@ -2,7 +2,7 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+const source=require('./read-settlement-source.cjs')();
 const draftKey='nic-settlement-draft-v1';
 const years={previous:String(new Date().getFullYear()-1),current:String(new Date().getFullYear())};
 const fixture={modelVersion:2,objects:[{id:'o',fields:{propertyName:'Musterobjekt',propertyUnits:'1',propertyArea:'60'}}],

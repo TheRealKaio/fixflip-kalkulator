@@ -12,7 +12,7 @@ anschließend im selben Änderungssatz aktualisieren.
   Wiederholung verschwindet der gesamte Hinweisbereich ohne Leerraum. Die
   Speicherlogik und ausdrückliche Bestätigungen einzelner Aktionen bleiben unverändert.
 
-- Ergänzender UI-Standard E-Mail-Konfiguration: „BCC Kopie an hinterlegte Standardmail“ ersetzt die bisherige CC-Option mit unverändertem gespeicherten Schalter. Automatische Kopien ausschließlich als BCC, Standardbetreff Betriebskostenabrechnung + Jahr + Objektbezeichnung. Persönlicher Absender und bestätigte Antwortadresse beim zentralen Versand obligatorisch; kein unbemerkter No-Reply-Rückfall. PDF-Dateinamen unverändert. Diese Regel ersetzt widersprechende ältere UI-Vorgaben.
+- Ergänzender UI-Standard E-Mail-Konfiguration: „BCC Kopie an hinterlegte Standardmail“ ersetzt die bisherige CC-Option mit unverändertem gespeicherten Schalter. Automatische Kopien ausschließlich als BCC, Standardbetreff Betriebskostenabrechnung + Jahr + Objektbezeichnung. Persönlicher Absender und bestätigte Antwortadresse beim zentralen Versand obligatorisch; kein unbemerkter No-Reply-Rückfall. PDF-Dateinamen beim E-Mail-Versand unverändert; für heruntergeladene Exportdateien gilt der neue Exportstandard. Diese Regel ersetzt widersprechende ältere UI-Vorgaben.
 
 - Ergänzender UI-Standard: Datumsfelder im Bereich Mietzeitraum der Mieterabrechnung bleiben in allen Ausrichtungen innerhalb ihrer Grid-Spalte; im Querformat zwei Spalten mit Abstand, im schmalen Hochformat untereinander. Native iOS-Datumsfelder dürfen nicht überlaufen. Keine Änderung der Datums- oder Mietverhältnislogik.
 
@@ -20,7 +20,7 @@ anschließend im selben Änderungssatz aktualisieren.
 
 - Gemeinsame Komponenten und Admin-Einstellungen wiederverwenden; keine eigene
   Header-, Typografie-, Button- oder Footer-Variante je Route einführen.
-- Änderungen in den gepflegten Quellen unter `assets/` und `scripts/` vornehmen.
+- Änderungen in den gepflegten Quellen unter `source/`, `assets/` und `scripts/` vornehmen.
   `_site/` ist generierte Ausgabe und keine dauerhafte Implementierung.
 - Den vollständigen aktiven Build berücksichtigen: spätere Build-Schritte dürfen
   die Änderung nicht wieder überschreiben. Historische Patches nur nach Prüfung entfernen.
@@ -138,3 +138,7 @@ Gültig für sämtliche bestehenden und zukünftigen Felder, Module, Rechner, AP
   außerhalb der Mieterkosten. Einzelabweichungen mit Originalwerten, Schlüssel,
   Bezugsgrößen und Rechenergebnis protokollieren. Beträge nie allein anhand
   einer gewünschten Summe ändern.
+
+## Verbindlicher Standard: Exportdateinamen (24.12.2026)
+
+- Alle neu erzeugten Downloads beginnen mit `Neustart-ImmoCheck_`, danach folgt die aussagekräftige Datenart, ggf. Abrechnungsjahr, Objekt, Einheit und Mieter, danach das Berliner Kalenderdatum `JJJJ-MM-TT`. Systemsicherungen zusätzlich mit Uhrzeit `HH-MM-SS`, Rechnerberichte mit Uhrzeit bis zur Minute; statische Importvorlagen ohne Datum. Keine Änderung der Dateiformate oder Berechtigungen. Die gemeinsame Namensfunktion liegt in `assets/export-filenames.js`. ZIP-Paketzuordnungen bleiben über das Manifest importierbar; bereits gespeicherte Originalnamen und IDs bleiben unverändert.

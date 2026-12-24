@@ -56,7 +56,7 @@ if(require.main===module){
  (async()=>{
   const {chromium}=require('playwright');
   const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
-  try{await verifyOcrBatch(browser,fs.readFileSync('assets/nebenkostenabrechnung.js','utf8'));}
+  try{await verifyOcrBatch(browser,require('./read-settlement-source.cjs')());}
   finally{await browser.close();}
  })().catch(error=>{console.error(error);process.exitCode=1;});
 }

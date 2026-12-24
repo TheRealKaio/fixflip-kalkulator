@@ -1,0 +1,17 @@
+'use strict';
+const assert=require('node:assert/strict');
+require('../assets/export-filenames.js');
+const {name,documentName}=globalThis.NICExportNames;
+const now=new Date('2026-12-23T23:59:58Z');
+assert.equal(name('Systemsicherung','json',{now,time:'seconds'}),'Neustart-ImmoCheck_Systemsicherung_2026-12-24_00-59-58.json');
+assert.equal(name('Nutzerdaten','json',{now}),'Neustart-ImmoCheck_Nutzerdaten_2026-12-24.json');
+assert.equal(name('Nutzerliste','csv',{now}),'Neustart-ImmoCheck_Nutzerliste_2026-12-24.csv');
+assert.equal(name('Kontakte-Objekte','xlsx',{now}),'Neustart-ImmoCheck_Kontakte-Objekte_2026-12-24.xlsx');
+assert.equal(name('Abrechnungsdaten-mit-PDF','zip',{now}),'Neustart-ImmoCheck_Abrechnungsdaten-mit-PDF_2026-12-24.zip');
+assert.equal(name('Importvorlage-Kontakte-Objekte','xlsx',{dated:false}),'Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx');
+assert.equal(name('Betriebskostenabrechnung','pdf',{scope:[2025,'WEG Beispielhof 3 Norderstedt','WE 3','Anna Müller'],now}),'Neustart-ImmoCheck_Betriebskostenabrechnung_2025_WEG-Beispielhof-3-Norderstedt_WE-3_Anna-Mueller_2026-12-24.pdf');
+assert.equal(name('Objektdokument','pdf',{scope:['001','../../a:b*c.pdf'],dated:false}),'Neustart-ImmoCheck_Objektdokument_001_a-b-c-pdf.pdf');
+assert.equal(documentName('Neustart-ImmoCheck_Test.pdf'),'Neustart-ImmoCheck_Test.pdf');
+assert.match(documentName('Mietvertrag.pdf'),/^Neustart-ImmoCheck_Dokument_Mietvertrag_\d{4}-\d{2}-\d{2}\.pdf$/);
+assert.throws(()=>name('Test','../pdf'));
+console.log('Export naming: shared prefix, Berlin date rollover, timestamp, clean identifiers and extension passed.');
