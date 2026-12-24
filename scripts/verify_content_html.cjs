@@ -52,7 +52,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    const copy=generator.getByRole('button',{name:'Kachel-Code kopieren'});
    const previewLink=generatorPreview.locator('a').first();
    const fieldGeometry=async(viewport,bodyFont)=>{
-    if(bodyFont)await page.evaluate(size=>document.documentElement.style.setProperty('--nic-body-font-size',size+'px','important'),bodyFont);
+    if(bodyFont)await page.evaluate(size=>{const s=window.NICSettings.current;window.NICSettings.apply({...s,layout:{...s.layout,bodySize:size}});},bodyFont);
     await page.setViewportSize(viewport);
     // Geometry is sampled atomically after responsive reflow.
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -122,10 +122,10 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    if(width===390){
     for(const viewport of [{width:390,height:844},{width:844,height:390},{width:820,height:1180},{width:1180,height:820},{width:1440,height:900}])await fieldGeometry(viewport);
     // A public layout snapshot may use a larger base font than the bundled default.
-    const prior=await page.evaluate(()=>({value:document.documentElement.style.getPropertyValue('--nic-body-font-size'),priority:document.documentElement.style.getPropertyPriority('--nic-body-font-size')}));
+    const prior=await page.evaluate(()=>window.NICSettings.current);
     try{
      for(const font of [18,20])await fieldGeometry({width:390,height:844},font);
-    }finally{await page.evaluate(({value,priority})=>document.documentElement.style.setProperty('--nic-body-font-size',value,priority),prior);}
+    }finally{await page.evaluate(settings=>window.NICSettings.apply(settings),prior);}
     await page.setViewportSize({width,height:900});
    }
    for(const [type,mode] of [['kontakte','manuell'],['immobilien','manuell'],['abrechnung','upload'],['pruefen','manuell'],['statistik','manuell']]){
