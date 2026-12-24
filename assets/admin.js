@@ -293,7 +293,11 @@ function buildButtonGenerator(parent){
  });
  const destinations={...settlementLinkTargets,
   start:{label:'Startseite',href:S.ROOT.pathname},budget:{label:'Budgetrechner',href:'/budget/'},own:{label:'Eigenheim',href:'/eigennutzung/'},rent:{label:'Vermietung',href:'/vermietung/'},flip:{label:'Fix & Flip',href:'/fix-flip/'},finance:{label:'Finanzierung',href:'/finanzierungsrechner/'},prices:{label:'Preise',href:'/preise/'},why:{label:'Warum ImmoCheck?',href:'/warum-immocheck/'},abc:{label:'Immobilien ABC',href:'/immobilien-abc/'},about:{label:'Über uns',href:'/ueber-uns/'},contact:{label:'Kontakt',href:'/kontakt/'},login:{label:'Anmelden',href:'/anmelden/'}};
- const targetOptions=[['custom','Eigenes Linkziel'],...Object.entries(destinations).map(([k,v])=>[k,v.label])];
+ const targetGroups=[
+  ['Nebenkostenabrechnung',Object.keys(settlementLinkTargets)],
+  ['Immobilienrechner',['budget','own','rent','flip','finance']],
+  ['Weitere Seiten',['start','prices','why','abc','about','contact','login']]
+ ];
  const cards=[];
  const defaultKeys=['weg','manual','kontakte','immobilien'];
  function svg(path){return path?'<svg viewBox="0 0 24 24" aria-hidden="true">'+path+'</svg>':'';}
@@ -308,12 +312,26 @@ function buildButtonGenerator(parent){
   icon.dataset.nicDropdownStyle='icon-list';
   for(const option of icon.options)option.dataset.nicIconPaths=JSON.stringify([...iconCatalog[option.value].path.matchAll(/<path d="([^"]+)"/g)].map(match=>match[1]));
   const iconPreview=document.createElement('span');iconPreview.className='nic-generator-icon-preview';iconPreview.setAttribute('aria-hidden','true');iconControl.append(iconPreview);
-  const target=selectField(fields,'generatorTarget'+(i+1),'Linkziel',targetOptions);
-  const href=field(fields,'generatorHref'+(i+1),'Link (href)','text','Interner Pfad oder vollständige HTTPS-Adresse.');href.maxLength=2000;
-  fields.append(iconField,title.parentElement,target.parentElement,description.parentElement,href.parentElement);
-  const preset=tiles[defaultKeys[i]];title.value=preset.title;description.value=preset.description;icon.value=defaultKeys[i];target.value=defaultKeys[i];href.value=preset.href;
-  target.addEventListener('change',()=>{if(Object.hasOwn(destinations,target.value))href.value=destinations[target.value].href;render();});
-  href.addEventListener('input',()=>{if(destinations[target.value]?.href!==href.value)target.value='custom';render();});
+  fields.append(iconField,title.parentElement,description.parentElement);
+  const links=document.createElement('section');links.className='nic-generator-links nic-tile-code-links';
+  const heading=document.createElement('h3');heading.textContent='Verlinkung';heading.id='generatorLinkHeading'+(i+1);
+  links.setAttribute('aria-labelledby',heading.id);links.append(heading);fields.append(links);
+  const target=selectField(links,'generatorTarget'+(i+1),'Linkziel',[]);
+  for(const [caption,keys] of targetGroups){
+   const group=document.createElement('optgroup');group.label=caption;
+   for(const key of keys)group.append(new Option(destinations[key].label,key));
+   target.append(group);
+  }
+  target.append(new Option('Eigenes Linkziel','custom'));
+  const href=field(links,'generatorHref'+(i+1),'Link (href)','text','Interner Pfad oder vollständige HTTPS-Adresse.');href.maxLength=2000;
+  const hrefField=href.parentElement;hrefField.id='generatorCustomLink'+(i+1);target.setAttribute('aria-controls',hrefField.id);
+  const preset=tiles[defaultKeys[i]];title.value=preset.title;description.value=preset.description;icon.value=defaultKeys[i];target.value=defaultKeys[i];
+  let previousTarget=target.value,customInitialized=false;
+  target.addEventListener('change',()=>{
+   if(target.value==='custom'&&!customInitialized){href.value=destinations[previousTarget]?.href||'';customInitialized=true;}
+   previousTarget=target.value;render();
+  });
+  href.addEventListener('input',render);
   for(const control of [title,description,icon])control.addEventListener('input',render);
   cards.push({box,titleSummary,title,description,icon,iconPreview,target,href});editors.append(box);
  }
@@ -333,8 +351,10 @@ function buildButtonGenerator(parent){
    c.box.hidden=i>=n;
    c.titleSummary.textContent='Button '+(i+1)+(c.title.value.trim()?' · '+c.title.value.trim():'');
    const icon=iconCatalog[c.icon.value]?.path||'';c.iconPreview.innerHTML=svg(icon);c.iconPreview.hidden=!icon;
-   const href=safeLink(c.href.value),title=c.title.value.trim();
-   c.href.setAttribute('aria-invalid',String(i<n&&!href));c.title.setAttribute('aria-invalid',String(i<n&&!title));
+   const custom=c.target.value==='custom';
+   c.href.parentElement.hidden=!custom;c.href.disabled=!custom;
+   const href=safeLink(custom?c.href.value:destinations[c.target.value]?.href||''),title=c.title.value.trim();
+   c.href.setAttribute('aria-invalid',String(i<n&&custom&&!href));c.title.setAttribute('aria-invalid',String(i<n&&!title));
    return {title,description:c.description.value.trim(),href,icon};
   }).slice(0,n);
   const valid=items.every(item=>item.href&&item.title)&&gap.value!==''&&Number.isInteger(rawGap)&&rawGap>=0&&rawGap<=80;

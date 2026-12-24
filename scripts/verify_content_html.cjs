@@ -2,7 +2,7 @@
 const {chromium}=require('playwright');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 (async()=>{
- const browser=await chromium.launch({headless:true});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.IMMO_CHROMIUM});
  try{
   const source=fs.readFileSync('scripts/fixtures/content-html-faq.html','utf8');
   assert(source.length>12000);
@@ -49,24 +49,80 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await iconField.selectOption('weg');
 
    const target=generator.locator('#generatorTarget1'),href=generator.locator('#generatorHref1'),code=generator.locator('#generatorCode'),generatorPreview=generator.locator('.nic-tile-code-preview');
+   const copy=generator.getByRole('button',{name:'Kachel-Code kopieren'});
+   const previewLink=generatorPreview.locator('a').first();
+   const fieldGeometry=async(viewport)=>{
+    await page.setViewportSize(viewport);
+    // Geometry is sampled atomically after responsive reflow.
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await target.selectOption('weg');
+    assert(await href.isHidden(),'Preset URL must stay hidden');
+    await target.click();
+    const menu=page.locator('nic-one-tap-options').getByRole('listbox');
+    await menu.waitFor({state:'visible'});
+    const dimensions=await page.evaluate(()=>{
+     const field=document.querySelector('#generatorTarget1').getBoundingClientRect();
+     const menu=document.querySelector('nic-one-tap-options').shadowRoot.querySelector('[role=listbox]').getBoundingClientRect();
+     return {fx:field.x,fw:field.width,mx:menu.x,mw:menu.width,groups:[...document.querySelector('nic-one-tap-options').shadowRoot.querySelectorAll('.group')].map(e=>e.textContent)};
+    });
+    assert(Math.abs(dimensions.fx-dimensions.mx)<=1&&Math.abs(dimensions.fw-dimensions.mw)<=1,'Linkziel dropdown full width');
+    assert.deepEqual(dimensions.groups,['Nebenkostenabrechnung','Immobilienrechner','Weitere Seiten']);
+    await menu.getByRole('option',{name:'Eigenes Linkziel',exact:true}).click();
+    assert(await href.isVisible());
+    const geometry=await page.evaluate(()=>{
+     const rect=id=>document.getElementById(id).getBoundingClientRect().toJSON();
+     const target=document.getElementById('generatorTarget1');
+     return {icon:rect('generatorIcon1'),title:rect('generatorTitle1'),description:rect('generatorDescription1'),target:rect('generatorTarget1'),href:rect('generatorHref1'),fields:target.closest('.nic-generator-fields').getBoundingClientRect().toJSON()};
+    });
+    const close=(a,b)=>Math.abs(a-b)<=1;
+    assert(close(geometry.href.x,geometry.target.x)&&close(geometry.href.width,geometry.target.width)&&close(geometry.href.height,geometry.title.height),'Custom link matches standard input dimensions: '+JSON.stringify(geometry));
+    assert(close(geometry.target.x,geometry.fields.x)&&close(geometry.target.width,geometry.fields.width),'Link section uses the complete editor width: '+JSON.stringify(geometry));
+    if(viewport.width<=700||viewport.width<=1023&&viewport.height<=500){
+     for(const field of [geometry.icon,geometry.title,geometry.description])assert(close(field.width,geometry.fields.width),'Mobile fields full width: '+JSON.stringify(geometry));
+     assert(geometry.title.y>=geometry.icon.bottom&&geometry.description.y>=geometry.title.bottom,'Mobile fields stacked: '+JSON.stringify(geometry));
+    }else{
+     assert(close(geometry.icon.y,geometry.title.y)&&close(geometry.title.y,geometry.description.y),'Desktop/tablet top three fields aligned: '+JSON.stringify(geometry));
+     assert(geometry.title.x>=geometry.icon.right&&geometry.description.x>=geometry.title.right,'Desktop/tablet fields ordered in one row: '+JSON.stringify(geometry));
+    }
+    await target.selectOption('weg');
+    assert(await href.isHidden());
+   };
+   if(width===390){
+    for(const viewport of [{width:390,height:844},{width:844,height:390},{width:820,height:1180},{width:1440,height:900}])await fieldGeometry(viewport);
+    await page.setViewportSize({width,height:900});
+   }
    for(const [type,mode] of [['kontakte','manuell'],['immobilien','manuell'],['abrechnung','upload'],['pruefen','manuell'],['statistik','manuell']]){
     await target.selectOption(type);
     const destination='/fixflip-kalkulator/nebenkostenabrechnung/?modus='+mode+'&bereich='+type;
-    assert.equal(await href.inputValue(),destination);
-    assert.equal(await generatorPreview.locator('a').first().getAttribute('href'),destination);
+    assert(await href.isHidden());
+    assert.equal(await previewLink.getAttribute('href'),destination);
     assert((await code.inputValue()).includes('href="'+destination.replace('&','&amp;')+'"'),'HTML contains a real escaped href');
    }
+   await target.selectOption('custom');
+   assert(await href.isVisible());
    await href.fill('/preise/?test=a&weiter=b');
-   assert.equal(await generatorPreview.locator('a').first().getAttribute('href'),'/preise/?test=a&weiter=b');
+   assert.equal(await previewLink.getAttribute('href'),'/preise/?test=a&weiter=b');
    assert((await code.inputValue()).includes('href="/preise/?test=a&amp;weiter=b"'));
    assert.equal(await target.inputValue(),'custom');
-   await href.fill('javascript:alert(1)');
-   assert(await generator.getByRole('button',{name:'Kachel-Code kopieren'}).isDisabled());
-   assert.equal(await code.inputValue(),'');
    await target.selectOption('start');
-   assert.equal(await href.inputValue(),'/fixflip-kalkulator/','Homepage preset stays in the isolated preview');
+   assert(await href.isHidden());
+   assert.equal(await previewLink.getAttribute('href'),'/fixflip-kalkulator/','Homepage preset stays in the isolated preview');
+   await target.selectOption('custom');
+   assert.equal(await href.inputValue(),'/preise/?test=a&weiter=b','Custom URL is retained when changing presets');
+   await href.fill('javascript:alert(1)');
+   assert(await copy.isDisabled());
+   assert.equal(await code.inputValue(),'');
    await target.selectOption('weg');
-   assert.equal(await href.inputValue(),'/fixflip-kalkulator/nebenkostenabrechnung/?modus=upload');
+   assert(await href.isHidden());
+   assert(await copy.isEnabled(),'Invalid hidden custom address does not block preset');
+   assert.equal(await previewLink.getAttribute('href'),'/fixflip-kalkulator/nebenkostenabrechnung/?modus=upload');
+   await target.selectOption('custom');
+   assert.equal(await href.inputValue(),'javascript:alert(1)');
+   assert(await copy.isDisabled());
+   await href.fill('https://example.com/path');
+   assert(await copy.isEnabled());
+   assert.equal(await previewLink.getAttribute('href'),'https://example.com/path');
+   await target.selectOption('weg');
    await generator.locator('#generatorCount').selectOption('4');
    await generator.locator('#generatorRows').selectOption('3');
    assert.deepEqual(await generatorPreview.locator('.nic-generator-grid').evaluateAll(rows=>rows.map(row=>row.children.length)),[2,1,1],'Exactly three requested rows');
