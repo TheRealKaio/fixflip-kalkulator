@@ -172,15 +172,28 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   const earlierWorkbook={name:file.suggestedFilename(),mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:fs.readFileSync(await file.path())};
   async function checkImportActions(panel,cancelName,applyName){
    const row=panel.locator('.import-action-row');
-   const [bounds,cancel,apply]=await Promise.all([
-    row.boundingBox(),row.getByRole('button',{name:cancelName,exact:true}).boundingBox(),
-    row.getByRole('button',{name:applyName,exact:true}).boundingBox()
-   ]);
-   assert.ok(bounds&&cancel&&apply,'Both import actions visible');
-   assert.ok(Math.abs(cancel.y-apply.y)<1,'Cancel and apply use the same row');
-   assert.ok(Math.abs(cancel.x-bounds.x)<1,'Cancel aligns left');
-   assert.ok(Math.abs(apply.x+apply.width-(bounds.x+bounds.width))<1,'Apply aligns right');
-   assert.ok(cancel.x+cancel.width<apply.x,'Buttons do not overlap');
+   await row.getByRole('button',{name:cancelName,exact:true}).waitFor({state:'visible'});
+   await row.getByRole('button',{name:applyName,exact:true}).waitFor({state:'visible'});
+   // A viewport change can reflow the grid and scroll the document between
+   // independent boundingBox RPCs. Measure all three elements in one frame,
+   // after the responsive resize handlers have run, without relaxing geometry.
+   const {bounds,cancel,apply}=await row.evaluate(async(el,{cancelName,applyName})=>{
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const buttons=[...el.querySelectorAll('button')];
+    const rect=node=>{
+     if(!node||!node.getClientRects().length)return null;
+     const r=node.getBoundingClientRect();
+     return {x:r.x,y:r.y,width:r.width,height:r.height};
+    };
+    const byName=name=>buttons.find(button=>button.textContent.trim()===name);
+    return {bounds:rect(el),cancel:rect(byName(cancelName)),apply:rect(byName(applyName))};
+   },{cancelName,applyName});
+   const geometry=JSON.stringify({bounds,cancel,apply});
+   assert.ok(bounds&&cancel&&apply,'Both import actions visible '+geometry);
+   assert.ok(Math.abs(cancel.y-apply.y)<1,'Cancel and apply use the same row '+geometry);
+   assert.ok(Math.abs(cancel.x-bounds.x)<1,'Cancel aligns left '+geometry);
+   assert.ok(Math.abs(apply.x+apply.width-(bounds.x+bounds.width))<1,'Apply aligns right '+geometry);
+   assert.ok(cancel.x+cancel.width<apply.x,'Buttons do not overlap '+geometry);
   }
   await page.locator('[data-export-pdfs="master"]').check();
   const [zip]=await Promise.all([page.waitForEvent('download'),page.locator('[data-export="master"]').click()]);
