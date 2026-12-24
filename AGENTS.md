@@ -20,7 +20,7 @@ anschließend im selben Änderungssatz aktualisieren.
 
 - Gemeinsame Komponenten und Admin-Einstellungen wiederverwenden; keine eigene
   Header-, Typografie-, Button- oder Footer-Variante je Route einführen.
-- Änderungen in den gepflegten Quellen unter `assets/` und `scripts/` vornehmen.
+- Änderungen in den gepflegten Quellen unter `source/`, `assets/` und `scripts/` vornehmen.
   `_site/` ist generierte Ausgabe und keine dauerhafte Implementierung.
 - Den vollständigen aktiven Build berücksichtigen: spätere Build-Schritte dürfen
   die Änderung nicht wieder überschreiben. Historische Patches nur nach Prüfung entfernen.

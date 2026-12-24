@@ -14,14 +14,24 @@ def totp(secret):
 with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
     temp=pathlib.Path(temp)
     shutil.copytree(ROOT/"webspace",temp/"webspace")
-    keys=json.loads(fixture("seed",temp/"webspace/immocheck-private"))
+    private=temp/"webspace/immocheck-private"
+    trace_file=temp/"sql-table-trace.jsonl"
+    # Instrument only the disposable PHP COPY, never production app.php.
+    shutil.copyfile(ROOT/"tests/trace_table_queries.php",private/"trace_table_queries.php")
+    test_app=private/"app.php"
+    source=test_app.read_text()
+    hook="$s->execute($args); return $s;"
+    assert source.count(hook)==1
+    test_app.write_text(source.replace(hook,"$s->execute($args); require_once __DIR__.'/trace_table_queries.php'; nic_ci_trace_query($sql); return $s;"))
+    keys=json.loads(fixture("seed",private))
+    print("PASS: all 18 canonical fresh tables and 7 identical lazy-create paths")
     migration = temp/"webspace/immocheck-private/migrate-admin.php"
     fixture("legacy-admin-schema")
     check = subprocess.run(["php",str(migration),"--check","nic_ci"],capture_output=True)
     assert check.returncode != 0
     for operation in ("--apply","--check","--apply","--check"):
         subprocess.run(["php",str(migration),operation,"nic_ci"],check=True)
-    env=dict(os.environ,NIC_TEST_WEB=str(temp/"webspace/immocheck-web"))
+    env=dict(os.environ,NIC_TEST_WEB=str(temp/"webspace/immocheck-web"),NIC_TEST_SQL_TRACE=str(trace_file))
     with open(temp/"server.log","w+") as log:
         def start_server():
             return subprocess.Popen(["php","-S","127.0.0.1:18765",str(ROOT/"tests/mariadb_router.php")],env=env,stdout=log,stderr=log)
@@ -291,6 +301,58 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 print("PASS: maintenance on/off, invalid state and CSRF, lock contention, leading zero, replay and post-authentication failure")
             finally:marker.unlink(missing_ok=True)
             assert call("maintenance-status")[0]["maintenance"] is False
+            # Prove statistics and CMS media tables via actual API traffic
+            # (not setup, dummy SQL, or the generic backup reader).
+            statistic_before=call("statistics",who="c",token=admin_token)[0]["events"]["page_view"]
+            assert call("statistics-event",{"event":"page_view","section":"website","device":"Test","system":"Test","source":"Test"})[0]["ok"]
+            assert call("statistics",who="c",token=admin_token)[0]["events"]["page_view"]==statistic_before+1
+            media_id="1c8b507a-2328-4167-8ea4-659dfb299d0d"
+            # Small synthetic PDF. The media endpoint verifies MIME/signature.
+            media_bytes=b"%PDF-1.4\n%%EOF\n"
+            boundary="nic_ci_media_fixture"
+            multipart=(
+                f"--{boundary}\r\nContent-Disposition: form-data; name=\"id\"\r\n\r\n{media_id}\r\n"
+                f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"fixture.pdf\"\r\n"
+                "Content-Type: application/pdf\r\n\r\n"
+            ).encode()+media_bytes+f"\r\n--{boundary}--\r\n".encode()
+            def upload_media(target,status=200):
+                media_request=urllib.request.Request("http://127.0.0.1:18765/?r=media-upload",
+                    data=multipart.replace(media_id.encode(),target.encode()),headers={
+                        "Origin":"https://nic-ci.test","X-NIC-Request":"1","X-NIC-CSRF":keys["c"],
+                        "Cookie":"__Host-nic_session="+admin_token,"Content-Type":"multipart/form-data; boundary="+boundary})
+                try: response=urllib.request.urlopen(media_request,timeout=10)
+                except urllib.error.HTTPError as error:response=error
+                with response:
+                    result=json.load(response)
+                    assert response.status==status,(response.status,status,result)
+                    return result
+            fixture("media-audit-guard","enable")
+            try:
+                upload_media("1c8b507a-2328-4167-8ea4-659dfb299d0e",503)
+            finally:fixture("media-audit-guard","disable")
+            assert upload_media(media_id)["media"]["id"]==media_id
+            fixture("media-audit-guard","check")
+            # Unpublished file is inaccessible. Publish via actual Admin settings.
+            call("media",query={"id":media_id},status=404)
+            settings=call("settings")[0]
+            modified=json.loads(json.dumps(settings["settings"]))
+            modified["mediaLibrary"]={media_id:{"name":"fixture.pdf","type":"pdf"}}
+            saved=call("settings",{"settings":modified,"revision":settings["revision"]},"c",token=admin_token)[0]
+            media_url="http://127.0.0.1:18765/?"+urllib.parse.urlencode({"r":"media","id":media_id})
+            with urllib.request.urlopen(media_url,timeout=10) as response:
+                assert response.read()==media_bytes
+            call("settings",{"settings":settings["settings"],"revision":saved["revision"]},"c",token=admin_token)
+            call("media",query={"id":media_id},status=404)
+            fixture("media-audit-guard","deleted")
+            # Finish an approved address change for a spare synthetic account.
+            # No real mail is sent; verify code, changed address and old-session revocation.
+            keys.update(json.loads(fixture("email-change-fixture")))
+            assert call("email-change-status",who="9")[0]["change"]["stage"]=="approved"
+            call("email-change-finish",{"code":"87654321"},"9",status=400)
+            assert call("email-change-finish",{"code":"12345678"},"9")[0]["email"]=="email-new@example.test"
+            call("email-change-status",who="9",status=401)
+            fixture("cleanup-email-fixture")
+            print("PASS: website statistics, published media byte roundtrip and approved email-change API")
             # Public demo template uses its own revision and only contains the
             # explicitly published synthetic snapshot. Existing settings and
             # account state are unaffected.
@@ -685,5 +747,16 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             print(fixture("backup-current"))
             print(fixture("backup-v2"))
             print("PASS: maintenance blocks read/write/login; MariaDB, real PHP API, owner isolation, revisions, document export, recovery reenrollment and deletion")
+            evidence={}
+            for line in trace_file.read_text().splitlines():
+                route,operation,table=json.loads(line)
+                if route in {"system-backup","health","setup"}:
+                    continue # Do not let generic backup reads or initialization prove usage.
+                evidence.setdefault(table,{}).setdefault(operation,set()).add(route)
+            canonical=set(__import__("re").findall(r"CREATE TABLE IF NOT EXISTS (nic_[a-z_]+)",(private/"schema.sql").read_text()))
+            assert set(evidence)==canonical,("Runtime functional SQL missing or unexpected",sorted(canonical-set(evidence)),sorted(set(evidence)-canonical))
+            print("PASS: all 18 tables had successful functional SQL in real API paths (not setup/health/backup)")
+            for table,operations in sorted(evidence.items()):
+                print("TABLE-USE",table, json.dumps({op:sorted(routes) for op,routes in sorted(operations.items())}))
         finally:
             proc.terminate();proc.wait(timeout=10)

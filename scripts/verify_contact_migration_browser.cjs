@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const {chromium}=require('playwright');
 const {migrateAccountExport}=require('./migrate_settlement_contacts.cjs');
 
-const source=fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+const source=fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+require('./read-settlement-source.cjs')();
 const draftKey='nic-settlement-draft-v1';
 const owner='fixture-owner';
 const original={

@@ -9,7 +9,7 @@ const path=require('node:path');
  page.setDefaultTimeout(2500);
  const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+ const source=require('./read-settlement-source.cjs')();
  await page.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
  // WebKit returns no associated labels before the workspace is attached.
  await page.addInitScript(()=>{

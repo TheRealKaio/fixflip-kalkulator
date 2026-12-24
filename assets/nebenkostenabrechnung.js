@@ -6790,7 +6790,7 @@ ${form.elements.fromName.value}`;
      contacts=copyContactDirectory(contacts);
      if(Array.isArray(contacts))contacts[index]=null;else delete contacts[index];
      removeLeaseDependencies(l=>String(l.tenantId)===key);
-     savedUnits=savedUnits.map(u=>String(u.tenant)===key?{...u,tenant:''}:u);
+     savedUnits=savedUnits.map(u=>{if(String(u.tenant)!==key)return u;const {tenant,...record}=u;return record;});
      savedObjects=savedObjects.map(o=>({...o,fields:{...o.fields,...(String(o.fields.objectLandlord)===key?{objectLandlord:''}:{}),...(String(o.fields.objectManager)===key?{objectManager:''}:{})}}));
      for(const [id] of contactSelections){const field=byId(id);if(field.value===key)field.value='';}
      if(!commitMasterDeletion(previous,contactStatus))return;
@@ -9418,10 +9418,9 @@ ${form.elements.fromName.value}`;
      let nextLeases=[...savedLeases];
      const pendingChange=edited&&(nextTenant.value!==''||nextStart.value!==''||previousEnd.value!==(savedLeases.find(l=>l.id===previousTenant.value)?.end||''));
      if(pendingChange){const change=prepareLeaseChange(edited,status);if(!change)return;nextLeases=change.leases;}
-     // Keep the legacy tenant field only for compatibility with existing imports/migrations.
-     // New units never create a lease; existing leases change only through the lease editor.
-     unit.tenant=edited?.tenant??'';
-     savedUnits=edited?savedUnits.map(u=>u.id===edited.id?{...u,...unit}:u):[...savedUnits,unit];savedLeases=nextLeases;
+     // A tenancy is represented exclusively by a dated lease. Retain any
+     // unresolved legacy association until it can be checked or explicitly removed.
+     savedUnits=edited?savedUnits.map(u=>u.id===edited.id?canonicalActiveUnit({...u,...unit},nextLeases):u):[...savedUnits,unit];savedLeases=nextLeases;
      const error=modelError(savedObjects,savedUnits,savedLeases);
      if(error){savedUnits=previous;savedLeases=previousLeases;status.textContent=error;return;}
      const billingMatches=edited&&objectByName(byId('objectName').value)?.id===objectId&&canonical(byId('reviewUnit').value)===canonical(edited.name);
@@ -9447,7 +9446,7 @@ ${form.elements.fromName.value}`;
      const objectId=o?.id||modelId();
      const u=savedUnits.find(x=>x.objectId===objectId&&canonical(x.name)===canonical(name));
      if(byId('billingUnit').value&&byId('billingUnit').value!==u?.id)return fail('Wohnungsbezeichnung stimmt nicht mit der Auswahl überein.');
-     const unit={id:u?.id||modelId(),objectId,name,floor:byId('unitLocation').value.trim(),area:byId('billingUnitArea').value.trim(),objectArea:byId('billingUnitObjectArea').value.trim(),share:byId('billingUnitShare').value.trim(),tenant:'',rooms:'',gardenArea:'',balcony:false,cellar:false,parking:false};
+     const unit={id:u?.id||modelId(),objectId,name,floor:byId('unitLocation').value.trim(),area:byId('billingUnitArea').value.trim(),objectArea:byId('billingUnitObjectArea').value.trim(),share:byId('billingUnitShare').value.trim(),rooms:'',gardenArea:'',balcony:false,cellar:false,parking:false};
      const previous=[savedObjects,savedUnits,savedLeases];
      if(saveLease){
       for(const id of masterDecimalIds.slice(2)) if(masterDecimal(byId(id).value)===null) return billingMasterError(id,'Bitte eine gültige Zahl eingeben.');
@@ -9490,10 +9489,10 @@ ${form.elements.fromName.value}`;
      try {
       if(modelBlocked){status.textContent='Altdatenkonflikt: Speicherung gesperrt. Bitte Daten prüfen.';return false;}
       const serialized=JSON.stringify({
-       modelVersion:2, ...(!Array.isArray(contacts)?{contactVersion:1}:{}), taxDraftUnit:resetBilling?'':taxDraftUnit, confirmedVacancy:resetBilling?'':confirmedVacancy, ocrImportAudit:resetBilling?null:ocrImportAudit, objects:savedObjects, leases:savedLeases, settlementPayments, manualTemplatePrepared: !resetBilling && manualTemplatePrepared,
+       modelVersion:2, ...(!Array.isArray(contacts)?{contactVersion:1}:{}), taxDraftUnit:resetBilling?'':taxDraftUnit, confirmedVacancy:resetBilling?'':confirmedVacancy, ocrImportAudit:resetBilling?null:ocrImportAudit, objects:savedObjects.map(removeRetiredPropertyFields), leases:savedLeases, settlementPayments, manualTemplatePrepared: !resetBilling && manualTemplatePrepared,
        fields: Object.fromEntries(draftFields.filter(field=>!field.id.startsWith('objectPositionKey') && (!resetBilling || !field.closest('#abrechnung'))).map(field => [field.id, field.value])),
        references: resetBilling ? {} : Object.fromEntries(Object.entries(balanceFields).map(([key, fields]) => [key, fields.map(field => field.input.value)])),
-       contacts, units: savedUnits, rows: resetBilling ? [] : reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{taxSource:row.dataset.taxSource||'',scope:row.dataset.allocationScope||'',basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),...(row.dataset.wgShares?{wgShares:JSON.parse(row.dataset.wgShares)}:{}),...(row.dataset.wgWeights?{wgWeights:JSON.parse(row.dataset.wgWeights)}:{}),externalTarget:row.dataset.externalTarget||'',directImported:row.dataset.directImported==='true',ocrOriginal:row.dataset.ocrOriginal||'',ocrInitial:row.dataset.ocrInitial||'',ocrValues:JSON.parse(row.dataset.ocrValues||'null'),note:row.querySelector('.review-note').value.trim(),autoFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.autoValue!==undefined),manualFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.manualValue),calculated:row.querySelector('.review-result').dataset.calculated==='true'}])
+       contacts, units: savedUnits.map(unit=>canonicalActiveUnit(unit,savedLeases)), rows: resetBilling ? [] : reviewRows().map(row => [row.dataset.category, valuesOf(row), positionFields.filter(field => row.querySelector(".review-" + field).getAttribute("aria-invalid") === "true"),{taxSource:row.dataset.taxSource||'',scope:row.dataset.allocationScope||'',basis:row.dataset.timeBasis||'',method:row.dataset.timeMethod||'',meter:JSON.parse(row.dataset.meter||'{}'),...(row.dataset.wgShares?{wgShares:JSON.parse(row.dataset.wgShares)}:{}),...(row.dataset.wgWeights?{wgWeights:JSON.parse(row.dataset.wgWeights)}:{}),externalTarget:row.dataset.externalTarget||'',directImported:row.dataset.directImported==='true',ocrOriginal:row.dataset.ocrOriginal||'',ocrInitial:row.dataset.ocrInitial||'',ocrValues:JSON.parse(row.dataset.ocrValues||'null'),note:row.querySelector('.review-note').value.trim(),autoFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.autoValue!==undefined),manualFields:['base','share'].filter(n=>row.querySelector('.review-'+n).dataset.manualValue),calculated:row.querySelector('.review-result').dataset.calculated==='true'}])
       });
       if(extraValues)settlementStorage.setItems({[storageKey]:serialized,...extraValues});else settlementStorage.setItem(storageKey,serialized);
       status.textContent = privateSettlementStore?(message?'Änderung übernommen – Serverbestätigung beachten.':''):message;
@@ -9595,74 +9594,7 @@ ${form.elements.fromName.value}`;
      }
      return result;
     }
-    const xmlNodes=(node,name)=>Array.from(node.getElementsByTagNameNS('*',name));
-    const pdfExportLimit=75000000;
-    const excelImportLimit=10000000;
-    const pdfDocumentLimit=12000000;
-    async function readZip(file,packageFile=false){
-     const bytes=new Uint8Array(await file.arrayBuffer()), view=new DataView(bytes.buffer), files=new Map();
-     if(bytes.length<22)throw Error(packageFile?'Keine gültige ZIP-Datei.':'Keine gültige XLSX-Datei.');
-     let end=bytes.length-22;
-     while(end>=Math.max(0,bytes.length-65557)&&view.getUint32(end,true)!==0x06054b50)end--;
-     if(end<0||view.getUint32(end,true)!==0x06054b50||end+22+view.getUint16(end+20,true)!==bytes.length)throw Error(packageFile?'Keine gültige ZIP-Datei.':'Keine gültige XLSX-Datei.');
-     let offset=view.getUint32(end+16,true), count=view.getUint16(end+10,true);
-     if(count>3000)throw Error('Zu viele Excel-Dateibestandteile.');
-     let totalRawSize=0;
-     for(let n=0;n<count;n++){
-      if(offset+46>end||view.getUint32(offset,true)!==0x02014b50)throw Error('Ungültiges Excel-Archiv.');
-      const method=view.getUint16(offset+10,true), size=view.getUint32(offset+20,true), rawSize=view.getUint32(offset+24,true), nameSize=view.getUint16(offset+28,true), extra=view.getUint16(offset+30,true), comment=view.getUint16(offset+32,true), loc=view.getUint32(offset+42,true);
-      const name=new TextDecoder().decode(bytes.slice(offset+46,offset+46+nameSize));
-      totalRawSize+=rawSize;
-      if(rawSize>(packageFile?pdfDocumentLimit:20000000)||totalRawSize>(packageFile?pdfExportLimit:40000000))throw Error('Excel-Datei zu groß.');
-      if(files.has(name)||offset+46+nameSize+extra+comment>end||loc+30>offset||view.getUint32(loc,true)!==0x04034b50)throw Error('Ungültiger Excel-Dateibestandteil.');
-      const at=loc+30+view.getUint16(loc+26,true)+view.getUint16(loc+28,true);
-      if(at+size>offset||packageFile&&(method!==0||size!==rawSize))throw Error('Ungültiger ZIP-Dateibestandteil.');
-      files.set(name,{method,size,at});offset+=46+nameSize+extra+comment;
-     }
-     async function read(name){
-      const f=files.get(name);if(!f)return '';
-      const data=bytes.subarray(f.at,f.at+f.size);
-      if(f.method===0)return new TextDecoder().decode(data);
-      if(f.method!==8||typeof DecompressionStream==='undefined')throw Error('Excel-Entpacken wird in diesem Browser nicht unterstützt. Bitte CSV verwenden.');
-      return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
-     }
-     return {files,read,bytes:name=>{const f=files.get(name);if(!f)throw Error('Datei im ZIP fehlt: '+name);return bytes.subarray(f.at,f.at+f.size);}};
-    }
-    async function readXlsx(file){
-     const {read}=await readZip(file);
-     const parse=t=>new DOMParser().parseFromString(t,'application/xml');
-     const shared=xmlNodes(parse(await read('xl/sharedStrings.xml')),'si').map(si=>xmlNodes(si,'t').map(t=>t.textContent).join(''));
-     const workbook=parse(await read('xl/workbook.xml'));
-     const relationships=xmlNodes(parse(await read('xl/_rels/workbook.xml.rels')),'Relationship');
-     const sheets=xmlNodes(workbook,'sheet');
-     if(!sheets.length||sheets.length>64)throw Error('Ungültige Anzahl von Excel-Tabellenblättern.');
-     const tables=new Map();
-     for(const sheet of sheets){
-      const name=sheet.getAttribute('name');
-      const rel=relationships.find(item=>item.getAttribute('Id')===sheet.getAttribute('r:id'));
-      const target=rel?.getAttribute('Target')||'';
-      const path=target.startsWith('/')?target.slice(1):'xl/'+target;
-      if(!name||tables.has(name)||!/^xl\/worksheets\/[^/]+\.xml$/.test(path))throw Error('Ungültige Excel-Tabellenblattzuordnung.');
-      const doc=parse(await read(path));
-      if(!xmlNodes(doc,'sheetData').length)throw Error('Kein lesbares Tabellenblatt gefunden.');
-      const rows=xmlNodes(doc,'row').map((row,offset)=>{
-       const values=[];
-       for(const cell of xmlNodes(row,'c')){
-        const letters=(cell.getAttribute('r')||'A').match(/^[A-Z]+/)?.[0]||'A';
-        const index=[...letters].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0)-1;
-        if(index>500)throw Error('Zu viele Spalten.');
-        const raw=xmlNodes(cell,'v')[0]?.textContent||'',type=cell.getAttribute('t');
-        values[index]=type==='s'?shared[Number(raw)]||'':type==='inlineStr'?xmlNodes(cell,'t').map(node=>node.textContent).join(''):raw;
-       }
-       const result=Array.from(values,value=>value??'');
-       const physical=Number(row.getAttribute('r'));
-       Object.defineProperty(result,'excelRow',{value:Number.isSafeInteger(physical)&&physical>0?physical:offset+1});
-       return result;
-      });
-      tables.set(name,rows);
-     }
-     return tables;
-    }
+    const {readZip,readXlsx,pdfExportLimit,excelImportLimit,pdfDocumentLimit,xZip,buildWorkbook}=window.NICSettlementWorkbook;
     function parseCsv(input){
      const src=input.replace(/^\uFEFF/,'');
      function split(delimiter){
@@ -9707,54 +9639,9 @@ ${form.elements.fromName.value}`;
     // XLSX download: standalone OOXML writer using stored ZIP entries.
     const masterHeaders=['Objektkennung','Objektbezeichnung','Straße','Hausnummer','Postleitzahl','Ort','Anzahl Wohneinheiten','Gesamtfläche','Gesamteigentumsanteile','Baujahr','Einheitenkennung','Wohnungsnummer','Etage','Wohnfläche','Objektfläche der Einheit','Eigentumsanteil','Anzahl Zimmer','Gartenfläche','Mieterkennung','Anrede','Vorname','Nachname','Telefon','E-Mail','Mieter Straße','Mieter Hausnummer','Mieter Postleitzahl','Mieter Ort','Mietbeginn','Mietende','Gültig ab','Kaltmiete','Betriebskosten','Heizkosten','Mietkaution','Zählernummer','Zählerart','Raum','Maßeinheit'];
     const masterGroups=[['Objektdaten',10,'344B65'],['Einheitendaten',8,'25638B'],['Mieterdaten',10,'28715B'],['Mietverhältnis',7,'946516'],['Zählerdaten (optional)',4,'68548B']];
-    const xEsc=v=>String(v??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g,'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[ch]));
-    const xCol=i=>{let s='';for(i++;i;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s;};
-    function xZip(entries,type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'){
-      const enc=new TextEncoder(),chunks=[],central=[];let offset=0,centralSize=0;
-      const crcTable=Uint32Array.from({length:256},(_,value)=>{
-       for(let bit=0;bit<8;bit++)value=(value>>>1)^((value&1)?0xedb88320:0);
-       return value;
-      });
-      const crc=bytes=>{
-       let value=0xffffffff;
-       for(const byte of bytes)value=(value>>>8)^crcTable[(value^byte)&255];
-       return (value^0xffffffff)>>>0;
-      };
-      for(const [name,value] of Object.entries(entries)){
-        const n=enc.encode(name),b=typeof value==='string'?enc.encode(value):value,sum=crc(b),h=new Uint8Array(30),d=new DataView(h.buffer),q=new Uint8Array(46),e=new DataView(q.buffer);
-        d.setUint32(0,0x04034b50,true);d.setUint16(4,20,true);d.setUint16(6,0x0800,true);d.setUint32(14,sum,true);d.setUint32(18,b.length,true);d.setUint32(22,b.length,true);d.setUint16(26,n.length,true);
-        e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint16(8,0x0800,true);e.setUint32(16,sum,true);e.setUint32(20,b.length,true);e.setUint32(24,b.length,true);e.setUint16(28,n.length,true);e.setUint32(42,offset,true);
-        chunks.push(h,n,b);central.push(q,n);offset+=h.length+n.length+b.length;centralSize+=q.length+n.length;
-      }
-      const end=new Uint8Array(22),d=new DataView(end.buffer);d.setUint32(0,0x06054b50,true);d.setUint16(8,central.length/2,true);d.setUint16(10,central.length/2,true);d.setUint32(12,centralSize,true);d.setUint32(16,offset,true);
-      return new Blob([...chunks,...central,end],{type});
-    }
-    function downloadWorkbook(...args){
-      const {filename,blob}=buildWorkbook(...args);
-      downloadExportFile(filename,blob);
-    }
     function downloadExportFile(filename,blob,settings=false){
       if(settings?settlementSettingsAccess('download')!=='all':!permitSettlement('download'))return;
       const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
-    }
-    function buildWorkbook(filename,headers,groups,data,instructions,extra){
-      const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships',pkg='http://schemas.openxmlformats.org/package/2006/relationships';
-      const cell=(v,i,r,s=0)=>'<c r="'+xCol(i)+r+'" s="'+s+'"'+(typeof v==='number'?'><v>'+v+'</v></c>':' t="inlineStr"><is><t xml:space="preserve">'+xEsc(v)+'</t></is></c>');
-      let at=0,top='',merges=[],styles=[],idx=[];
-      groups.forEach(([name,count,color],g)=>{top+=cell(name,at,1,g+1);if(count>1)merges.push('<mergeCell ref="'+xCol(at)+'1:'+xCol(at+count-1)+'1"/>');for(let i=0;i<count;i++)idx.push(g+1);at+=count;styles.push(color);});
-      const sheet='<worksheet xmlns="'+ns+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+headers.map((h,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+Math.max(18,h.length+4)+'" customWidth="1"/>').join('')+'</cols><sheetData><row r="1">'+top+'</row><row r="2">'+headers.map((h,i)=>cell(h,i,2,idx[i])).join('')+'</row>'+data.map((row,j)=>'<row r="'+(j+3)+'">'+row.map((v,i)=>cell(v,i,j+3)).join('')+'</row>').join('')+'</sheetData><autoFilter ref="A2:'+xCol(headers.length-1)+Math.max(3,data.length+2)+'"/><mergeCells count="'+merges.length+'">'+merges.join('')+'</mergeCells></worksheet>';
-      const extras=extra?(Array.isArray(extra)?extra:[extra]):[];
-      const extraSheet=tab=>'<worksheet xmlns="'+ns+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+tab.headers.map((header,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+Math.min(55,Math.max(20,header.length+4))+'" customWidth="1"/>').join('')+'</cols><sheetData><row r="1">'+tab.headers.map((header,i)=>cell(header,i,1,1)).join('')+'</row>'+tab.rows.map((row,j)=>'<row r="'+(j+2)+'">'+row.map((value,i)=>cell(value,i,j+2)).join('')+'</row>').join('')+'</sheetData><autoFilter ref="A1:'+xCol(tab.headers.length-1)+Math.max(1,tab.rows.length+1)+'"/></worksheet>';
-      const guide='<worksheet xmlns="'+ns+'"><cols><col min="1" max="1" width="100" customWidth="1"/></cols><sheetData>'+instructions.map((v,i)=>'<row r="'+(i+1)+'">'+cell(v,0,i+1,i===0?1:0)+'</row>').join('')+'</sheetData></worksheet>';
-      const style='<styleSheet xmlns="'+ns+'"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="'+(styles.length+2)+'"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'+styles.map(v=>'<fill><patternFill patternType="solid"><fgColor rgb="FF'+v+'"/><bgColor indexed="64"/></patternFill></fill>').join('')+'</fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="'+(styles.length+1)+'"><xf fontId="0" fillId="0" borderId="0" xfId="0"/>'+styles.map((v,i)=>'<xf fontId="1" fillId="'+(i+2)+'" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>').join('')+'</cellXfs></styleSheet>';
-      const tabs=[{name:'Daten',xml:sheet},...(extras.length?extras.map(tab=>({name:tab.name,xml:extraSheet(tab)})):[{name:'Anleitung',xml:guide}])];
-      const worksheetType='application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml';
-      const entries={'[Content_Types].xml':'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+tabs.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="'+worksheetType+'"/>').join('')+'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
-       '_rels/.rels':'<Relationships xmlns="'+pkg+'"><Relationship Id="rId1" Type="'+rel+'/officeDocument" Target="xl/workbook.xml"/></Relationships>',
-       'xl/workbook.xml':'<workbook xmlns="'+ns+'" xmlns:r="'+rel+'"><sheets>'+tabs.map((tab,i)=>'<sheet name="'+xEsc(tab.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>',
-       'xl/_rels/workbook.xml.rels':'<Relationships xmlns="'+pkg+'">'+tabs.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+rel+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(tabs.length+1)+'" Type="'+rel+'/styles" Target="styles.xml"/></Relationships>','xl/styles.xml':style};
-      tabs.forEach((tab,i)=>{entries['xl/worksheets/sheet'+(i+1)+'.xml']=tab.xml;});
-      return {filename,blob:xZip(entries)};
     }
     function archivePdfIds(records){
      const ids=new Set();
@@ -9939,8 +9826,7 @@ ${form.elements.fromName.value}`;
      }
      return incoming;
     }
-    const legacyFinancingProfileHeaders=financingHeaders.map((label,i)=>i===3?'Finanzierungsbeginn':label);
-    const financingProfileHeaders=[...legacyFinancingProfileHeaders,'Startmonat','Laufzeit in Monaten'];
+    const financingProfileHeaders=[...financingHeaders.map((label,i)=>i===3?'Finanzierungsbeginn':label),'Startmonat','Laufzeit in Monaten'];
     const deletedFinancingProfileStatus='Gelöscht';
     function checkedWorkbookFinancingProfile(value){
      if(value===null)return null;
@@ -9970,8 +9856,8 @@ ${form.elements.fromName.value}`;
       }
      }
      if(rows===undefined)return incoming;
-     const headings=[financingProfileHeaders,legacyFinancingProfileHeaders].find(headers=>headers.every((heading,i)=>rows[0]?.[i]===heading)&&!rows[0].slice(headers.length).some(Boolean));
-     if(!headings)
+     const headings=financingProfileHeaders;
+     if(!headings.every((heading,i)=>rows[0]?.[i]===heading)||rows[0].slice(headings.length).some(Boolean))
       throw Error('Ungültige Kopfzeile im Blatt Finanzierungsprofil.');
      const seen=new Set();
      for(const [index,row] of rows.slice(1).entries()){
@@ -10052,10 +9938,16 @@ ${form.elements.fromName.value}`;
     }
     function removeRetiredPropertyFields(record){
      if(!record||typeof record!=='object'||Array.isArray(record))return record;
-     const {wealthBasis,...active}=record;return active;
+     const {wealthBasis,heating,heatingPeriods,...active}=record;return active;
     }
-    function masterWorkbookRecord(record){
-     const {heating,heatingPeriods,...master}=removeRetiredPropertyFields(record);return master;
+    function canonicalActiveUnit(record,leases){
+     const active=removeRetiredPropertyFields(record);
+     if(!active||!Object.hasOwn(active,'tenant'))return active;
+     const {tenant,...unit}=active;
+     // Preserve an old, unmatched reference rather than erase the only evidence
+     // of a tenancy. New records and verified redundant associations omit it.
+     if(tenant!==''&&tenant!=null&&!leases.some(lease=>lease.unitId===unit.id&&String(lease.tenantId)===String(tenant)))return active;
+     return unit;
     }
     function masterImportGuide(){
      return {name:'Importhinweise',headers:['Bearbeitung des ImmoCheck-Exports'],rows:[
@@ -10299,7 +10191,7 @@ ${form.elements.fromName.value}`;
      const contactTab=masterContactTab(contacts);
      const statistics=settlementStorage.getItem(statisticsKey)?statisticsSettings():undefined;
      if(!rows.length&&!contactTab.rows.length&&!settlementStorage.getItem(heatingCatalogKey)&&!statistics)return false;
-     const objects=savedObjects.map(masterWorkbookRecord),units=savedUnits.map(masterWorkbookRecord);
+     const objects=savedObjects.map(removeRetiredPropertyFields),units=savedUnits.map(unit=>canonicalActiveUnit(unit,savedLeases));
      const overviewGroups=masterGroups.map(([label,count,color],i)=>[i===0?'Übersicht – nicht bearbeiten':i===4?'Zähler siehe Fachblatt':label,count,color]);
      return buildWorkbook(window.NICExportNames.name('Kontakte-Objekte','xlsx'),masterHeaders,overviewGroups,rows,[],[contactTab,
       ...extendedMasterTabs(objects,units,contacts,catalog,savedLeases),financingWorkbookTab(objects,units),financingProfileWorkbookTab(objects,units),
@@ -10307,7 +10199,7 @@ ${form.elements.fromName.value}`;
     }
     function billingMasterWithoutFinancing(record){
      if(!record)return record;
-     const {financing,financingProfile,heating,heatingPeriods,...master}=removeRetiredPropertyFields(record);
+     const {financing,financingProfile,...master}=removeRetiredPropertyFields(record);
      return master;
     }
     function exportSettlementData() {
@@ -10923,7 +10815,7 @@ ${form.elements.fromName.value}`;
       let o=savedObjects.find(x=>x.id===target.id);
       if(!o){if(!target.create){fail(prefix+'Objekt nicht mehr vorhanden.');return;}o={id:target.id,fields:{...target.fields},allocationMapping:defaultMappings()};savedObjects.push(o);}
       let unit=savedUnits.find(u=>u.id===unitTarget.id&&u.objectId===o.id);
-      if(!unit){if(!unitTarget.create){fail(prefix+'Einheit nicht mehr vorhanden.');return;}unit={id:unitTarget.id,objectId:o.id,name:unitTarget.name,floor:d.unitLocation||'',area:readNumber(d.billingUnitArea).replace('.',','),objectArea:readNumber(d.billingUnitObjectArea).replace('.',','),share:d.billingUnitShare||'',rooms:readNumber(d.rooms),gardenArea:readNumber(d.gardenArea),tenant:''};savedUnits.push(unit);}
+      if(!unit){if(!unitTarget.create){fail(prefix+'Einheit nicht mehr vorhanden.');return;}unit={id:unitTarget.id,objectId:o.id,name:unitTarget.name,floor:d.unitLocation||'',area:readNumber(d.billingUnitArea).replace('.',','),objectArea:readNumber(d.billingUnitObjectArea).replace('.',','),share:d.billingUnitShare||'',rooms:readNumber(d.rooms),gardenArea:readNumber(d.gardenArea)};savedUnits.push(unit);}
       else if(d.billingUnitArea&&unit.area&&importNumber(unit.area)!==readNumber(d.billingUnitArea)){reject('Abweichende Wohnfläche. Bitte Stammdaten prüfen.');continue;}
       if(d.billingUnitObjectArea&&unit.objectArea&&importNumber(unit.objectArea)!==readNumber(d.billingUnitObjectArea)){reject('Abweichende Objektfläche der Einheit. Bitte Stammdaten prüfen.');continue;}
       if(d.billingUnitObjectArea&&!unit.objectArea)unit.objectArea=readNumber(d.billingUnitObjectArea).replace('.',',');
@@ -10997,7 +10889,7 @@ ${form.elements.fromName.value}`;
 
      if (importedObjects.size) { completeWizardStep(0); setWizardStep(1,true); }
     }
-    function readLegacyMasterWorkbook(sheets){
+    function readMasterInputWorkbook(sheets){
      const rows=sheets.get('Daten'),people=sheets.get('Kontakte');
      if(!rows||!people||!masterHeaders.every((name,index)=>rows[1]?.[index]===name)||
        people[0]?.[0]!=='Kontaktkennung'||people[0]?.[1]!=='Kontaktrolle'){
@@ -11038,14 +10930,14 @@ ${form.elements.fromName.value}`;
        continue;
       }
       const unit=Object.fromEntries(unitFields.map((name,i)=>[name,i>=2?decimal(row[i+11]):row[i+11]]));
-      addUnique(units,unitId,{id:unitId,objectId,...unit,tenant:''});
+      addUnique(units,unitId,{id:unitId,objectId,...unit});
       const person=row[18];
       const [from,to,change,rent,operating,heating]=row.slice(28,34);
       if(!person){
        if(row.slice(19).some(Boolean))throw Error('Mieterkennung fehlt.');
        continue;
       }
-      if(!ids.has(person)||!from)throw Error('Kontakt oder Mietbeginn fehlt im älteren Export.');
+      if(!ids.has(person)||!from)throw Error('Kontakt oder Mietbeginn fehlt in der Importdatei.');
       const id=JSON.stringify(['Excel',unitId,person,from,to]);
       if(!leases.has(id))leases.set(id,{id,unitId,tenantId:String(ids.get(person)),start:importDate(from),end:importDate(to),periods:[]});
       if(to&&!importDate(to))throw Error('Ungültiges Mietende im älteren Export.');
@@ -11325,7 +11217,7 @@ ${form.elements.fromName.value}`;
      const emptyContacts=[['Kontaktkennung','Kontaktrolle']];
      if(!sheets.has('Kontakte'))normalized.set('Kontakte',emptyContacts);
      if(!sheets.has('Daten'))normalized.set('Daten',[[],masterHeaders]);
-     try{return {errors,incoming:readLegacyMasterWorkbook(normalized)};}
+     try{return {errors,incoming:readMasterInputWorkbook(normalized)};}
      catch(error){problem('Daten',2,'Stammdaten',error.message);return {errors};}
     }
     function individualBillingContext(billing,next,objectIds,unitIds){
@@ -11374,9 +11266,10 @@ ${form.elements.fromName.value}`;
      const {data,deleted:deletedMaster,recreated,objectIds:restoredObjectIds}=restoreDeletedMasterWorkbook(
       incoming,(type,id)=>privateSettlementStore?.wasMasterRecordDeleted(type,id)===true,recreateMaster,modelId
      );
-     const {objects,units,leases,contacts:importedContacts}=data;
-     // Do not import heating-cost calculations from old recovery files.
-     for(const record of [...objects,...units]){delete record.heating;delete record.heatingPeriods;delete record.wealthBasis;}
+     const {leases,contacts:importedContacts}=data;
+     // All active imports use the same canonical representation as local saves.
+     const objects=data.objects.map(removeRetiredPropertyFields);
+     const units=data.units.map(unit=>canonicalActiveUnit(unit,leases));
      const statisticsBefore=settlementStorage.getItem(statisticsKey);
      if(incoming.statistics!==undefined&&!validStatisticsSettings(incoming.statistics))throw Error('Ungültige Statistikeinstellungen in der Importdatei.');
      const statisticsChoice=makeImportEl('input');statisticsChoice.type='checkbox';
@@ -11878,7 +11771,7 @@ ${form.elements.fromName.value}`;
      }else importPanel.append(makeImportEl('p',objects.length+' Objekte · '+units.length+' Einheiten · '+leases.length+' Mietverhältnisse · '+Object.values(importedContacts).filter(Boolean).length+' Kontakte'));
      importPanel.append(review);
      if(documents.length)importPanel.append(makeImportEl('p',documents.length+' PDF-Anhänge werden ihren Kontakten und Objekten zugeordnet.'));
-     if(legacy&&!billingImport)importPanel.append(makeImportEl('p','Älterer Export. Enthaltene Stammdaten werden übernommen. Objekt-Kontakt-Zuordnungen, Einheitenarten und individuelle Verteilerschlüssel sind in dieser Datei nicht enthalten.','muted'));
+     if(legacy&&!billingImport)importPanel.append(makeImportEl('p','Importvorlage. Enthaltene Stammdaten werden übernommen. Objekt-Kontakt-Zuordnungen, Einheitenarten und individuelle Verteilerschlüssel sind in dieser Datei nicht enthalten.','muted'));
      importPanel.append(importActionRow(action('Abbrechen',clearImportTransient),apply),status);
     }
     function showSettlementWorkbook(rows,filename,documents=[],recreateDeleted=false){
@@ -12210,7 +12103,7 @@ ${form.elements.fromName.value}`;
       if(sheets?.has('Objekte')||sheets?.has('Einheiten')||sheets?.has('Zähler')||sheets?.has('Einstellungen'))throw Error('Das technische Wiederherstellungsblatt ImmoCheck-Stammdaten fehlt. Bitte vollständigen Export verwenden.');
       if(sheets?.has('Kontakte')&&sheets.has('Daten')){
        reportBillingExcelStatus(file.name+' eingelesen','Kunden- und Objektdaten erkannt. Bitte prüfe die Importvorschau.');
-       showMasterWorkbook(importFinancingProfileTab(importFinancingTab(readLegacyMasterWorkbook(sheets),sheets.get('Finanzierung')),sheets.get('Finanzierungsprofil')),true);
+       showMasterWorkbook(importFinancingProfileTab(importFinancingTab(readMasterInputWorkbook(sheets),sheets.get('Finanzierung')),sheets.get('Finanzierungsprofil')),true);
        return;
       }
       if((sheets?.has('Finanzierung')||sheets?.has('Finanzierungsprofil')))throw Error('Für den Import der Finanzierung ist der vollständige Objekt- und Kundendatenexport erforderlich.');
@@ -12255,7 +12148,7 @@ ${form.elements.fromName.value}`;
      if(Number(fields.propertyUnits)===1&&!savedUnits.some(unit=>unit.objectId===id)&&settlementAccess('units')==='all'){
       savedUnits=[...savedUnits,{
        id:modelId(),objectId:id,name:fields.propertyName,type:'Wohnung',
-       area:fields.propertyArea,objectArea:'',floor:'',share:'',tenant:''
+       area:fields.propertyArea,objectArea:'',floor:'',share:''
       }];
      }
      const error=modelError(savedObjects,savedUnits,savedLeases);
@@ -12290,6 +12183,7 @@ ${form.elements.fromName.value}`;
        for(const u of savedUnits){const t=u.tenant!==''?contacts[u.tenant]?.[contactFields.length]:null;if(t?.start)savedLeases.push({id:modelId(),unitId:u.id,tenantId:u.tenant,start:t.start,end:t.end||'',deposit:t.deposit,periods:leaseTermsWithIds(t.periods)});else if(u.tenant!==''&&u.tenant!==undefined)modelBlocked=true;}
        if(modelError(savedObjects,savedUnits,savedLeases))modelBlocked=true;
       }
+      if(!modelBlocked)savedUnits=savedUnits.map(unit=>canonicalActiveUnit(unit,savedLeases));
       if(!modelBlocked)for(const contact of Object.values(contacts)){
        if(Array.isArray(contact))delete contact[contactFields.length];
       }

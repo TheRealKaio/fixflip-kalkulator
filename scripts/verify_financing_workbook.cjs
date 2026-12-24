@@ -3,7 +3,7 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const source=fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+const source=fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+require('./read-settlement-source.cjs')();
 const draftKey='nic-settlement-draft-v1';
 const url='http://localhost/nebenkostenabrechnung/?modus=manuell';
 const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><main id="nicContentView"></main><script src="/app.js"></script></html>';

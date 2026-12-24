@@ -484,7 +484,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 | GitHub-Entwicklungsvorschau (`develop`) | `.github/workflows/pages.yml`, `scripts/prepare_github_preview.py` |
 | Aktive STRATO-Veröffentlichung / isolierter Test | `.github/workflows/strato-production.yml`, `.github/workflows/strato-stage.yml` |
 
-Die komprimierte Ausgangsseite und aktive historische Build-Patches werden
+Der gepflegte Ausgangsstand `source/index.html` wird durch gemeinsame Generatoren
 weiter verarbeitet. Deshalb die endgültige generierte Ausgabe prüfen; eine
 Änderung in einem frühen Build-Schritt allein genügt nicht. `_site/` nicht als
 Quellcode bearbeiten oder veröffentlichungsrelevante Änderungen nur dort ablegen.

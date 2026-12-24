@@ -2,9 +2,8 @@
 
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const vm=require('node:vm');
 const {chromium,devices}=require('playwright');
-const source=fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+const source=fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+require('./read-settlement-source.cjs')();
 const profitability=fs.readFileSync('assets/immo-profitability.js','utf8');
 const {build}=require('../assets/immo-profitability.js');
 const {verifyImportSamples}=require('./verify_import_samples.cjs');
@@ -14,9 +13,7 @@ const draftKey='nic-settlement-draft-v1';
 const archiveKey='nic-settlement-archive-v1';
 const templateUrl='/import-samples/Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx';
 const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/checkbox.css" data-nic-checkboxes><main id="nicContentView"></main><script src="/workspace.js"></script></html>';
-const start=source.indexOf('    const xEsc='),end=source.indexOf('    function downloadWorkbook(',start);
-assert(start>=0&&end>start);
-const {xEsc,xCol,xZip}=vm.runInNewContext(source.slice(start,end)+'\n({xEsc,xCol,xZip})',{TextEncoder,Blob,Uint8Array,DataView});
+const {xEsc,xCol,xZip}=require('../assets/settlement-workbook.js');
 const fields=['Objektkennung','Einheitenkennung','Abrechnungsbeginn','Abrechnungsende','Verwendung'];
 const labels=['Kostengruppe','Position','Verteilerschlüssel','Gesamtbetrag','Gesamtverteiler','Ihr Anteil','Ihr Betrag'];
 async function file(name,meta,positions){

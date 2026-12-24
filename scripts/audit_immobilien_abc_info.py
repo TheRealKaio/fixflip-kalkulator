@@ -12,7 +12,11 @@ import sys
 
 site=Path(sys.argv[1] if len(sys.argv)>1 else "_site")
 source=(site/"index.html").read_text(encoding="utf-8")
-rental_patch=Path("scripts/patch_unified_info_ui_v8309.py").read_text(encoding="utf-8")
+# The maintained source contains the complete build-time help data. Extract the
+# one identified rental sheet instead of keeping a historical patch executable.
+rental_sheet_match=re.search(r'<script id="unified-rental-info-sheet-v8309">(.*?)</script>',source,re.S)
+if not rental_sheet_match:raise SystemExit("Missing complete rental information sheets")
+rental_sheet=rental_sheet_match[1]
 
 class PlainText(HTMLParser):
     def __init__(self):
@@ -35,7 +39,7 @@ def rental_entries():
     # rental help sheets; retain all three sections in the context payload.
     found={}
     rx=re.compile(r'"([^"\n]+)":\s*\{\s*title:\s*"([^"]+)",\s*body:\s*"([^"]+)",\s*plain:\s*"([^"]+)",\s*know:\s*"([^"]+)"\s*\}',re.S)
-    for match in rx.finditer(rental_patch):
+    for match in rx.finditer(rental_sheet):
         title,head,body,simple,more=match.groups()
         if title!=head:raise SystemExit("Rental information heading mismatch: "+title)
         found[title]={"term":title,"body":body,"plain":simple,"know":more,"source":"rental-sheet-v8309"}

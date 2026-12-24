@@ -6,7 +6,7 @@ const {chromium} = require('playwright');
 
 const draftKey = 'nic-settlement-draft-v1';
 const archiveKey = 'nic-settlement-archive-v1';
-const source = ['export-filenames.js','immo-profitability.js','settlement-demo.js','nebenkostenabrechnung.js']
+const source = ['export-filenames.js','immo-profitability.js','settlement-demo.js','settlement-workbook.js','nebenkostenabrechnung.js']
  .map(file=>fs.readFileSync('assets/'+file,'utf8')).join('\n');
 const url = 'http://localhost/nebenkostenabrechnung/?modus=manuell';
 const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().getItem(key)),draftKey);

@@ -69,7 +69,7 @@ const scenarios = [
     }));
    },billingFixture(mode.endsWith('-wg')));
    await page.route('http://localhost/**',route=>{
-    if(route.request().url().endsWith('/app.js'))return route.fulfill({body:['export-filenames.js','settlement-demo.js','nebenkostenabrechnung.js'].map(name=>fs.readFileSync('assets/'+name,'utf8')).join('\n'),contentType:'text/javascript'});
+    if(route.request().url().endsWith('/app.js'))return route.fulfill({body:['export-filenames.js','settlement-demo.js','settlement-workbook.js','nebenkostenabrechnung.js'].map(name=>fs.readFileSync('assets/'+name,'utf8')).join('\n'),contentType:'text/javascript'});
     return route.fulfill({contentType:'text/html',body:
      '<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><main id="nicContentView"></main><script src="/app.js"></script></html>'});
    });

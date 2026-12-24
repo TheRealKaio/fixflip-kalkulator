@@ -66,19 +66,19 @@ Die Navigation nutzt diese Registrierung. `data-calculator` am HTML-Element und 
 
 Das Build-Skript `scripts/build_unified_navigation.py` erzeugt die gemeinsame Navigation und den darin integrierten Finanzierungsrechner. Gemeinsame Layoutregeln bleiben zentral in den bestehenden Stylesheets. Eine vollständige Aufteilung der übrigen Formeln und rechnerspezifischen Styles ist noch offen.
 
-Alte Patch-Dateien sind teilweise aktive Build-Abhängigkeiten. Sie dürfen erst entfernt werden, nachdem ihre Wirkung in die gepflegten Quellen übernommen und der vollständige Build geprüft wurde. Veraltete Repositories werden nur nach eindeutiger Zuordnung und Prüfung von Deployment-Abhängigkeiten entfernt. Im geprüften Kaio-Konto wurde bei der Repository-Suche nur `fixflip-kalkulator` gefunden; es wurde kein Repository gelöscht.
+Der gepflegte Ausgangsstand der Hauptseite liegt in `source/index.html`; `scripts/build_source_baseline.py` setzt ausschließlich aktuelle gemeinsame Assets und das zentrale Logo ein. Die 130 historischen Build-Aufrufe wurden abgelöst; der gemeinsame Generator und seine vollständigen Prüfungen bleiben aktiv. Die Version wird in `source/release-version.txt` festgelegt. Veraltete Repositories werden nur nach eindeutiger Zuordnung und Prüfung von Deployment-Abhängigkeiten entfernt. Im geprüften Kaio-Konto wurde bei der Repository-Suche nur `fixflip-kalkulator` gefunden; es wurde kein Repository gelöscht.
 
 ### CSS-Auslagerung
 
 `scripts/modularize_calculator_styles.py` läuft nach der Erzeugung der einheitlichen Navigation. Statische Inline-Styles werden an exakt derselben Stelle durch Stylesheet-Links ersetzt. Die erzeugten Dateien sind nach `shared`, `budget`, `own`, `rent` und `flip` geordnet und werden zwischen Routen wiederverwendet. Der Finanzierungsrechner behält seine isolierten Shadow-DOM-Styles im Finanzierungsmodul. `calculator-styles.json` dokumentiert die erzeugten Gruppen.
 
-Die Aufteilung verwendet mehrere geordnete CSS-Blöcke je Gruppe: Ein Zusammenziehen in nur eine Datei je Rechner würde die bisherige Kaskade verschieben. Laufzeitabhängige Styles und Styles mit relativen Ressourcenpfaden bleiben erhalten. Eine semantische Bereinigung aller alten CSS-Überschreibungen ist damit noch nicht abgeschlossen. Die komprimierten Originalquellen und Berechnungsformeln bleiben unverändert.
+Die Aufteilung verwendet mehrere geordnete CSS-Blöcke je Gruppe: Ein Zusammenziehen in nur eine Datei je Rechner würde die bisherige Kaskade verschieben. Laufzeitabhängige Styles und Styles mit relativen Ressourcenpfaden bleiben erhalten. Eine semantische Bereinigung aller alten CSS-Überschreibungen ist damit noch nicht abgeschlossen. Die Berechnungsformeln bleiben unverändert; die aktuelle Hauptseite ist als lesbarer Quellcode gepflegt.
 
 ### Bereinigung historischer CSS-Regeln
 
 Vor der CSS-Auslagerung entfernt `scripts/clean_calculator_css.py` leere Regeln, vollständig wiederholte Angaben und nachweislich durch spätere Regeln desselben Selektors ersetzte feste Größenwerte. Medienbedingungen und Priorität (`!important`) werden getrennt behandelt. Komplexe Werte, Browser-Fallbacks, benannte Layer und dynamisch verwaltete Styles bleiben bestehen. Der Cleaner ist mit zwölf gezielten Tests abgesichert.
 
-Die Browserprüfung vergleicht nun ausdrücklich die bereinigten externen Styles mit den ursprünglichen Inline-Regeln, einschließlich fingerprinteter Dateinamen. Die vorübergehende Vergleichsdatei wird vor der Veröffentlichung entfernt. `calculator-css-cleanup.json` protokolliert die entfernten Regeln/Angaben über die sechs Seitenausgaben. Dies ist eine konservative Bereinigung der statischen Inline-Regeln; historische Build-Patches bleiben weiterhin aktiv, soweit sie die Seiten erzeugen.
+Die Browserprüfung vergleicht nun ausdrücklich die bereinigten externen Styles mit den ursprünglichen Inline-Regeln, einschließlich fingerprinteter Dateinamen. Die vorübergehende Vergleichsdatei wird vor der Veröffentlichung entfernt. `calculator-css-cleanup.json` protokolliert die entfernten Regeln/Angaben über die sechs Seitenausgaben. Dies ist eine konservative Bereinigung der statischen Inline-Regeln; die semantische Prüfung und Bereinigung weiterer CSS-Überschreibungen bleibt separat möglich.
 
 ### Gemeinsame Einbindung der Finanzierung
 

@@ -6,7 +6,7 @@ const fixturePath = name => path.join(__dirname, 'fixtures', 'mieterabrechnung',
 (async()=>{
 const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
 try {
-const source=fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+const source=fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+require('./read-settlement-source.cjs')();
 // Run independent OCR contexts before creating the main layout test page,
 // so tab activation and animation frames cannot leak between test scenarios.
 await require('./verify_ocr_batch_browser.cjs')(browser,source);
