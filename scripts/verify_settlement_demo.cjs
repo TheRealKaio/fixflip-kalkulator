@@ -412,6 +412,41 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   assert.equal(await pendingRows.count(),3);
   assert.match(await pendingRows.allTextContents().then(text=>text.join(' ')),/Jona Beispielfeld.*Nicht versendet/);
   await statusFilter.selectOption('');
+  // Search always remains visible, combines with year/object/status and supports
+  // several case-insensitive terms (name, object and unit) in any order.
+  const archiveSearch=page.locator('#archiveSearch');
+  const archiveRows=page.locator('#settlementArchive .settlement-archive-row');
+  await archiveSearch.fill('jOnA');
+  assert.equal(await archiveRows.count(),1);
+  assert.match(await archiveRows.first().innerText(),/Jona Beispielfeld/);
+  await archiveSearch.fill('norderstedt WE 3');
+  assert.equal(await archiveRows.count(),3);
+  await statusFilter.selectOption('Versendet');
+  assert.equal(await archiveRows.count(),2);
+  await statusFilter.selectOption('');
+  await archiveSearch.fill('rika 3 Norderstedt');
+  assert.equal(await archiveRows.count(),1);
+  await archiveSearch.fill('nicht-vorhandener-suchbegriff');
+  assert.equal(await archiveRows.count(),0);
+  assert.equal(await page.getByText('Keine passenden Abrechnungen gefunden.',{exact:true}).isVisible(),true);
+  await archiveSearch.fill('');
+  assert.equal(await archiveRows.count(),5);
+  await page.setViewportSize({width:390,height:844});
+  const filterToggle=page.locator('.archive-filter-toggle');
+  assert.equal(await archiveSearch.isVisible(),true);
+  const searchGeometry=await archiveSearch.evaluate(el=>{
+   const input=el.getBoundingClientRect(),content=el.closest('#settlementArchiveContent').getBoundingClientRect();
+   return {input:input.width,content:content.width,left:input.left,contentLeft:content.left,arrow:getComputedStyle(el.parentElement,'::after').content};
+  });
+  assert(Math.abs(searchGeometry.input-searchGeometry.content)<1&&Math.abs(searchGeometry.left-searchGeometry.contentLeft)<1,JSON.stringify(searchGeometry));
+  assert.equal(searchGeometry.arrow,'none');
+  await filterToggle.click();
+  assert.equal(await archiveSearch.isVisible(),true);
+  await archiveSearch.fill('WE 1');
+  assert.equal(await archiveRows.count(),2);
+  await archiveSearch.fill('');
+  await filterToggle.click();
+  await page.setViewportSize({width:1440,height:950});
   assert.deepEqual(privateCalls,[]);
   for(const year of ['2025','2024','2023']){
    const records=seedArchive.filter(record=>record.year===year);

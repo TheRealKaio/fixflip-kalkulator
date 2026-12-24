@@ -6345,7 +6345,18 @@ ${form.elements.fromName.value}`;
      }
      const filters=document.createElement('div');filters.className='table-import-filters archive-filter-fields';filters.id='archiveFilterFields';
      for(const [title,el] of [['Objekt',objectSelect],['Jahr',yearInput],['Status',statusSelect]]){const label=document.createElement('label');label.className='field';el.id='archiveFilter'+title;label.htmlFor=el.id;label.append(document.createTextNode(title),el);el.setAttribute('aria-label',title);filters.append(label);}
-     const results=document.createElement('div');archiveContent.append(filters,results);
+     const searchBox=makeImportEl('div',undefined,'master-picker archive-search');
+     const archiveSearch=document.createElement('input');archiveSearch.type='search';archiveSearch.id='archiveSearch';archiveSearch.className='archive-search-input';
+     archiveSearch.placeholder='Name, Objekt oder Einheit';
+     archiveSearch.setAttribute('aria-label','Abrechnungen nach Name, Objekt oder Einheit suchen');
+     archiveSearch.value=previousFilters[3]||'';
+     const searchIcon=makeImportEl('span',undefined,'master-picker-decoration');
+     searchIcon.setAttribute('aria-hidden','true');
+     searchIcon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>';
+     searchBox.append(searchIcon,archiveSearch);
+     const results=document.createElement('div');archiveContent.append(filters,searchBox,results);
+     const normalizeSearch=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('de').replace(/ß/g,'ss');
+
      const draw=()=>{
       archiveFilterSummary.replaceChildren();
       for(const field of [objectSelect,yearInput,statusSelect]){
@@ -6355,13 +6366,16 @@ ${form.elements.fromName.value}`;
        chip.addEventListener('click',()=>{setArchiveFiltersOpen(true);if(window.NICDropdowns?.focus)requestAnimationFrame(()=>window.NICDropdowns.focus(field));else field.focus();});archiveFilterSummary.append(chip);
       }
       results.replaceChildren();const year=yearInput.value;
+      const searchTerms=normalizeSearch(archiveSearch.value).trim().split(/\s+/).filter(Boolean);
       const records=settlementArchive.filter(r=>(!year||String(r.year)===year)&&
        (!objectSelect.value||r.objectId===objectSelect.value)&&
-       (!statusSelect.value||statusSelect.value===(r.sentAt?'Versendet':'Nicht versendet')));
-      renderArchiveLinks(results,records,draw);
+       (!statusSelect.value||statusSelect.value===(r.sentAt?'Versendet':'Nicht versendet'))&&
+       searchTerms.every(term=>normalizeSearch([r.tenantName,r.objectName,r.unit].filter(Boolean).join(' ')).includes(term)));
+      if(!records.length&&(searchTerms.length||settlementArchive.length)){const none=makeImportEl('p','Keine passenden Abrechnungen gefunden.','muted');none.setAttribute('role','status');results.append(none);}
+      else renderArchiveLinks(results,records,draw);
       appendCombinedSettlements(results,records);
      };
-     for(const el of [objectSelect,yearInput,statusSelect])el.addEventListener('change',draw);draw();
+     for(const el of [objectSelect,yearInput,statusSelect])el.addEventListener('change',draw);archiveSearch.addEventListener('input',draw);draw();
     }
 
     function syncTenancyPanel() {
@@ -15115,6 +15129,8 @@ ${form.elements.fromName.value}`;
       #settlementArchive:has(> .assistant-finish[hidden]){margin:0;padding:0;border:0;box-shadow:none;background:transparent}
       .archive-filter-heading{margin-block-end:0}
       .archive-filter-toolbar{display:none}
+      .archive-search{margin:12px 0 8px}
+      .archive-search-input:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
       @media (max-width:700px) and (orientation:portrait){
         #settlementArchive{border:0;box-shadow:none;padding-inline:0}
         .archive-filter-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px;margin-block:8px 0}
@@ -15175,6 +15191,10 @@ ${form.elements.fromName.value}`;
       .shell > .page > .wizard-panel,.shell > .page > .grid,.shell > .page > .summary{width:100%;max-width:none;box-sizing:border-box}
       #settlementArchiveContent[hidden]{display:none!important}
       #settlementArchiveContent:not([hidden]){padding-top:12px}
+      @media(max-width:700px) and (orientation:portrait){
+        #settlementArchive:not(.archive-filters-open) #settlementArchiveContent:not([hidden]){padding-top:0}
+        .archive-search{margin-block-start:8px}
+      }
       .unit-features{margin-top:16px}
       .unit-features .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
       .unit-feature-checks{display:flex;flex-direction:row;flex-wrap:wrap;gap:12px 18px;grid-column:1/-1}
@@ -16442,12 +16462,13 @@ ${form.elements.fromName.value}`;
       .object-unit-link[hidden]{display:none!important}
       .object-unit-link:hover{text-decoration-thickness:2px}
       .master-picker{position:relative;display:block;width:100%;min-width:0}
-      .master-selection .master-picker > .master-picker-input{
+      :is(.master-selection .master-picker > .master-picker-input,.archive-search > .archive-search-input){
        box-sizing:border-box;width:100%;min-width:0;height:var(--nic-field-height,46px);
        min-height:var(--nic-field-height,46px);padding:8px 34px 8px 38px;
        border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);
        background:#fff;color:var(--nic-ink);font:inherit;text-align:start;
       }
+      .archive-search-input{padding-inline-end:12px!important;font-size:max(16px,var(--nic-body-font-size,16px))!important}
       .master-picker-input::-webkit-search-cancel-button{display:none}
       .master-picker-input:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
       .master-picker-decoration{
@@ -16455,7 +16476,7 @@ ${form.elements.fromName.value}`;
        width:18px;height:18px;pointer-events:none;color:var(--nic-muted,#526172);
       }
       .master-picker-decoration svg{display:block;width:100%;height:100%}
-      .master-picker::after{
+      .master-picker:not(.archive-search)::after{
        content:'';position:absolute;inset-inline-end:13px;top:50%;transform:translateY(-70%);
        border-inline:5px solid transparent;border-top:6px solid currentColor;pointer-events:none;
       }
