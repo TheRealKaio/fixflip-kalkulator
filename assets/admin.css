@@ -325,3 +325,14 @@ body.nic-admin [data-admin-page="hausgeld"] {hyphens:auto;-webkit-hyphens:auto;o
  .nic-generator-fields > .admin-field{grid-column:1/-1}
  .nic-generator-fields > .admin-field:has(.nic-generator-icon-control){grid-column:1/-1}
 }
+
+/* Keep the selected text at the shared type size: narrow editors do not need
+   a second lateral frame, and the decorative preview belongs beside its label. */
+@container generator-layout (max-width:420px){
+ .nic-generator-editor{border:0;border-top:1px solid var(--line,#e2e8f0);border-radius:0;padding:12px 0}
+ .nic-generator-fields > .admin-field:has(.nic-generator-icon-control){position:relative}
+ .nic-generator-icon-control{position:static}
+ .nic-generator-icon-control select{padding-inline-end:30px!important;padding-inline-start:10px!important}
+ .nic-generator-icon-control .nic-generator-icon-preview{inset-inline-end:0;top:0;transform:none}
+ .nic-generator-icon-control .nic-generator-icon-preview svg{width:20px;height:20px}
+}

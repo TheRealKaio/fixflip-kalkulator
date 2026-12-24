@@ -51,7 +51,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    const target=generator.locator('#generatorTarget1'),href=generator.locator('#generatorHref1'),code=generator.locator('#generatorCode'),generatorPreview=generator.locator('.nic-tile-code-preview');
    const copy=generator.getByRole('button',{name:'Kachel-Code kopieren'});
    const previewLink=generatorPreview.locator('a').first();
-   const fieldGeometry=async(viewport)=>{
+   const fieldGeometry=async(viewport,bodyFont)=>{
+    if(bodyFont)await page.evaluate(size=>document.documentElement.style.setProperty('--nic-body-font-size',size+'px','important'),bodyFont);
     await page.setViewportSize(viewport);
     // Geometry is sampled atomically after responsive reflow.
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -79,7 +80,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
     ctx.font=css.fontWeight+' '+css.fontSize+' '+css.fontFamily;
     return {icon:rect('generatorIcon1'),title:rect('generatorTitle1'),description:rect('generatorDescription1'),target:rect('generatorTarget1'),href:rect('generatorHref1'),fields:target.closest('.nic-generator-fields').getBoundingClientRect().toJSON(),
-      top,layout:document.querySelector('.nic-generator-layout').getBoundingClientRect().toJSON(),layoutCssWidth:document.querySelector('.nic-generator-layout').clientWidth,fieldsCssWidth:target.closest('.nic-generator-fields').clientWidth,iconCssWidth:icon.offsetWidth,
+      top,layout:document.querySelector('.nic-generator-layout').getBoundingClientRect().toJSON(),layoutCssWidth:document.querySelector('.nic-generator-layout').clientWidth,fieldsCssWidth:target.closest('.nic-generator-fields').clientWidth,iconCssWidth:icon.offsetWidth,iconFontSize:parseFloat(css.fontSize),iconPreview:icon.parentElement.querySelector('.nic-generator-icon-preview').getBoundingClientRect().toJSON(),iconLabel:document.querySelector('label[for="generatorIcon1"]').getBoundingClientRect().toJSON(),
       iconTextRequired:ctx.measureText(icon.selectedOptions[0].label).width+parseFloat(css.paddingInlineStart)+parseFloat(css.paddingInlineEnd)+parseFloat(css.borderLeftWidth)+parseFloat(css.borderRightWidth)};
 
     });
@@ -98,6 +99,11 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
      assert(close(field.label.y,row.label.y)&&close(field.input.y,row.input.y),'Field and label baselines aligned: '+JSON.stringify(geometry));
      assert(close(field.input.height,geometry.href.height),'Generator inputs share field height');
     }
+    if(bodyFont)assert.equal(geometry.iconFontSize,bodyFont,'Shared body font remains unchanged in the icon select');
+    if(geometry.layoutCssWidth<=420){
+     assert(geometry.iconPreview.height>0&&geometry.iconPreview.bottom<=geometry.icon.top+1,'Decorative preview remains visible outside dropdown text');
+     assert(close(geometry.icon.width,geometry.layout.width),'Narrow editor reuses the full top field width');
+    }
     assert(geometry.iconCssWidth+1>=geometry.iconTextRequired,'Default icon title fits without truncation: '+JSON.stringify(geometry));
     if(phone){
      for(const field of [geometry.icon,geometry.title,geometry.description])assert(close(field.width,geometry.fields.width),'Mobile fields full width: '+JSON.stringify(geometry));
@@ -115,6 +121,11 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    };
    if(width===390){
     for(const viewport of [{width:390,height:844},{width:844,height:390},{width:820,height:1180},{width:1180,height:820},{width:1440,height:900}])await fieldGeometry(viewport);
+    // A public layout snapshot may use a larger base font than the bundled default.
+    const prior=await page.evaluate(()=>({value:document.documentElement.style.getPropertyValue('--nic-body-font-size'),priority:document.documentElement.style.getPropertyPriority('--nic-body-font-size')}));
+    try{
+     for(const font of [18,20])await fieldGeometry({width:390,height:844},font);
+    }finally{await page.evaluate(({value,priority})=>document.documentElement.style.setProperty('--nic-body-font-size',value,priority),prior);}
     await page.setViewportSize({width,height:900});
    }
    for(const [type,mode] of [['kontakte','manuell'],['immobilien','manuell'],['abrechnung','upload'],['pruefen','manuell'],['statistik','manuell']]){
