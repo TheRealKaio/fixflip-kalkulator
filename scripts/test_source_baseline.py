@@ -51,6 +51,8 @@ class SourceBaselineTest(unittest.TestCase):
             (root / "source").mkdir()
             (root / "source/release-version.txt").write_text("8.999\n")
             self.assertEqual(detect_release(root), (999, "8.999", "V8.999"))
+            (root / "source/release-version.txt").write_text("9.000\n")
+            self.assertEqual(detect_release(root), (0, "9.000", "V9.000"))
             (root / "source/release-version.txt").write_text("invalid\n")
             with self.assertRaises(SystemExit):
                 detect_release(root)

@@ -51,7 +51,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    const target=generator.locator('#generatorTarget1'),href=generator.locator('#generatorHref1'),code=generator.locator('#generatorCode'),generatorPreview=generator.locator('.nic-tile-code-preview');
    const copy=generator.getByRole('button',{name:'Kachel-Code kopieren'});
    const previewLink=generatorPreview.locator('a').first();
-   const fieldGeometry=async(viewport)=>{
+   const fieldGeometry=async(viewport,bodyFont)=>{
+    if(bodyFont)await page.evaluate(size=>{const s=window.NICSettings.current;window.NICSettings.apply({...s,layout:{...s.layout,bodySize:size}});},bodyFont);
     await page.setViewportSize(viewport);
     // Geometry is sampled atomically after responsive reflow.
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -72,23 +73,59 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     const geometry=await page.evaluate(()=>{
      const rect=id=>document.getElementById(id).getBoundingClientRect().toJSON();
      const target=document.getElementById('generatorTarget1');
-     return {icon:rect('generatorIcon1'),title:rect('generatorTitle1'),description:rect('generatorDescription1'),target:rect('generatorTarget1'),href:rect('generatorHref1'),fields:target.closest('.nic-generator-fields').getBoundingClientRect().toJSON()};
+     const top=['generatorCount','generatorRows','generatorGap','generatorDevice'].map(id=>({
+      input:rect(id),label:document.querySelector('[for="'+id+'"]').getBoundingClientRect().toJSON()
+    }));
+    const icon=document.getElementById('generatorIcon1'),css=getComputedStyle(icon);
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+    ctx.font=css.fontWeight+' '+css.fontSize+' '+css.fontFamily;
+    return {icon:rect('generatorIcon1'),title:rect('generatorTitle1'),description:rect('generatorDescription1'),target:rect('generatorTarget1'),href:rect('generatorHref1'),fields:target.closest('.nic-generator-fields').getBoundingClientRect().toJSON(),
+      top,layout:document.querySelector('.nic-generator-layout').getBoundingClientRect().toJSON(),layoutCssWidth:document.querySelector('.nic-generator-layout').clientWidth,fieldsCssWidth:target.closest('.nic-generator-fields').clientWidth,iconCssWidth:icon.offsetWidth,iconFontSize:parseFloat(css.fontSize),iconPreview:icon.parentElement.querySelector('.nic-generator-icon-preview').getBoundingClientRect().toJSON(),iconLabel:document.querySelector('label[for="generatorIcon1"]').getBoundingClientRect().toJSON(),
+      iconTextRequired:ctx.measureText(icon.selectedOptions[0].label).width+parseFloat(css.paddingInlineStart)+parseFloat(css.paddingInlineEnd)+parseFloat(css.borderLeftWidth)+parseFloat(css.borderRightWidth)};
+
     });
     const close=(a,b)=>Math.abs(a-b)<=1;
     assert(close(geometry.href.x,geometry.target.x)&&close(geometry.href.width,geometry.target.width)&&close(geometry.href.height,geometry.title.height),'Custom link matches standard input dimensions: '+JSON.stringify(geometry));
     assert(close(geometry.target.x,geometry.fields.x)&&close(geometry.target.width,geometry.fields.width),'Link section uses the complete editor width: '+JSON.stringify(geometry));
-    if(viewport.width<=700||viewport.width<=1023&&viewport.height<=500){
+    const phone=viewport.width<=700||viewport.width<=1023&&viewport.height<=500;
+    assert.equal(await page.locator('label[for="generatorGap"]').textContent(),'Button-Abstand (px)');
+    assert.equal(await generator.getByText('Verlinkung',{exact:true}).count(),0);
+    const first=geometry.top[0].input;
+    const columns=phone?1:geometry.layoutCssWidth<=820?2:4;
+    for(const [index,field] of geometry.top.entries()){
+     assert(close(field.input.width,first.width)&&close(field.input.height,first.height),'Four top controls use the same height and width: '+JSON.stringify(geometry));
+     assert(close(field.input.x,geometry.top[index%columns].input.x),'Layout controls align across rows');
+     const row=geometry.top[Math.floor(index/columns)*columns];
+     assert(close(field.label.y,row.label.y)&&close(field.input.y,row.input.y),'Field and label baselines aligned: '+JSON.stringify(geometry));
+     assert(close(field.input.height,geometry.href.height),'Generator inputs share field height');
+    }
+    if(bodyFont)assert.equal(geometry.iconFontSize,bodyFont,'Shared body font remains unchanged in the icon select');
+    if(geometry.layoutCssWidth<=420){
+     assert(geometry.iconPreview.height>0&&geometry.iconPreview.bottom<=geometry.icon.top+1,'Decorative preview remains visible outside dropdown text');
+     assert(close(geometry.icon.width,geometry.layout.width),'Narrow editor reuses the full top field width');
+    }
+    assert(geometry.iconCssWidth+1>=geometry.iconTextRequired,'Default icon title fits without truncation: '+JSON.stringify(geometry));
+    if(phone){
      for(const field of [geometry.icon,geometry.title,geometry.description])assert(close(field.width,geometry.fields.width),'Mobile fields full width: '+JSON.stringify(geometry));
      assert(geometry.title.y>=geometry.icon.bottom&&geometry.description.y>=geometry.title.bottom,'Mobile fields stacked: '+JSON.stringify(geometry));
+    }else if(geometry.fieldsCssWidth<=1030){
+     assert(close(geometry.icon.width,geometry.fields.width),'Icon selector gets a complete row when labels would otherwise truncate');
+     assert(geometry.title.y>=geometry.icon.bottom&&close(geometry.title.y,geometry.description.y),'Tablet title/description share second row');
+     assert(close(geometry.title.width,geometry.description.width)&&geometry.description.x>=geometry.title.right,'Tablet text fields equal width');
     }else{
-     assert(close(geometry.icon.y,geometry.title.y)&&close(geometry.title.y,geometry.description.y),'Desktop/tablet top three fields aligned: '+JSON.stringify(geometry));
-     assert(geometry.title.x>=geometry.icon.right&&geometry.description.x>=geometry.title.right,'Desktop/tablet fields ordered in one row: '+JSON.stringify(geometry));
+     assert(close(geometry.icon.y,geometry.title.y)&&close(geometry.title.y,geometry.description.y),'Large editor top three fields aligned: '+JSON.stringify(geometry));
+     assert(geometry.title.x>=geometry.icon.right&&geometry.description.x>=geometry.title.right,'Large editor fields ordered in one row: '+JSON.stringify(geometry));
     }
     await target.selectOption('weg');
     assert(await href.isHidden());
    };
    if(width===390){
-    for(const viewport of [{width:390,height:844},{width:844,height:390},{width:820,height:1180},{width:1440,height:900}])await fieldGeometry(viewport);
+    for(const viewport of [{width:390,height:844},{width:844,height:390},{width:820,height:1180},{width:1180,height:820},{width:1440,height:900}])await fieldGeometry(viewport);
+    // A public layout snapshot may use a larger base font than the bundled default.
+    const prior=await page.evaluate(()=>window.NICSettings.current);
+    try{
+     for(const font of [18,20])await fieldGeometry({width:390,height:844},font);
+    }finally{await page.evaluate(settings=>window.NICSettings.apply(settings),prior);}
     await page.setViewportSize({width,height:900});
    }
    for(const [type,mode] of [['kontakte','manuell'],['immobilien','manuell'],['abrechnung','upload'],['pruefen','manuell'],['statistik','manuell']]){

@@ -24,7 +24,9 @@ jobs:
         with:
           fetch-depth: 0
       - name: Verify maintained calculator source and release contract
-        run: python -m unittest discover -s scripts -p test_source_baseline.py
+        run: |
+          python -m unittest discover -s scripts -p test_source_baseline.py
+          python -m unittest discover -s scripts -p test_release_version.py
       - name: Verify master workbook export and import regression
         run: |
           node scripts/test_extended_master_workbook.cjs
@@ -49,6 +51,7 @@ jobs:
           python scripts/verify_strato_release_router.py
       - name: Prepare exact STRATO production bundle
         run: |
+          python scripts/release_contract.py verify-final _site
           python scripts/strato_release_bundle.py pack _site _strato_bundle \
             "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
       - name: Prepare isolated project preview

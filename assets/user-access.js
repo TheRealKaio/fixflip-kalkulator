@@ -15,7 +15,7 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details='',
  const box=element('div',null,{class:'nic-global-notice'+(legacyClass?' '+legacyClass:''),lang:'de'});
  const announcement=element('div',null,{role:persistent?'alert':'status'});
  const text=element('div');
- const close=element('button',null,{type:'button','aria-label':'Hinweis schließen'});
+ const close=element('button',null,{type:'button','aria-label':'Hinweis schließen','data-nic-plain-close':''});
  const closeIcon=document.createElementNS('http://www.w3.org/2000/svg','svg');
  closeIcon.setAttribute('viewBox','0 0 24 24');closeIcon.setAttribute('aria-hidden','true');
  const cross=document.createElementNS('http://www.w3.org/2000/svg','path');
@@ -25,8 +25,6 @@ function showNotice(message,{persistent=true,legacyClass='',title='',details='',
  for(const [property,value] of Object.entries({background:'transparent',border:'0',boxShadow:'none',filter:'none',transform:'none',padding:'0',margin:'0'}))close.style.setProperty(property.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()),value,'important');
  close.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse')closeIcon.style.transform='scale(1.0208333333)';});
  close.addEventListener('pointerleave',()=>{closeIcon.style.transform='none';});
- close.addEventListener('focus',()=>{if(close.matches(':focus-visible'))close.style.outline='2px solid currentColor';});
- close.addEventListener('blur',()=>{close.style.outline='';});
  const controls=element('div',null,{'aria-label':'Hinweisseiten'});
  const previous=element('button','Zurück',{type:'button'});
  const next=element('button','Weiter',{type:'button'});

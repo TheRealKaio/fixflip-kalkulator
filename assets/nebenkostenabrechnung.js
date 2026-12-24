@@ -533,7 +533,7 @@
   const heicWorkerUrl = new URL('ocr-runtime/heic-worker.js', document.currentScript?.src || location.href);
   const previewIcon = '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>';
   const markup = "<main class=\"wrap\"><div class=\"shell\"><nav class=\"tabs\" aria-label=\"Bereiche\"><button type=\"button\" class=\"tab\" data-page=\"kontakte\">Kontakte</button><button type=\"button\" class=\"tab\" data-page=\"objekte\">Objekte</button><button type=\"button\" class=\"tab\" data-page=\"einheiten\">Einheiten</button><button type=\"button\" class=\"tab active\" data-page=\"abrechnung\">Abrechnung erstellen</button><button type=\"button\" class=\"tab\" data-page=\"abrechnungen\">Prüfen + Senden</button></nav>\n<section class=\"page\" id=\"objekte\"><div class=\"page-head\"><div><h2>Objekte</h2><div class=\"subtle\">Objekte werden bei Bedarf aus einer WEG-Abrechnung erkannt oder manuell erfasst.</div></div><div class=\"actions\"><button class=\"btn settlement-highlight\" id=\"addObject\">＋ Objekt hinzufügen</button></div></div><div class=\"grid two object-entry-grid\"><article class=\"card\" id=\"objectOverview\"><h3>Noch keine Objekte vorhanden</h3><p class=\"muted\">Beim Belegeinlesen wird nur das erkannte Objekt übernommen. Die Adresse kannst du vor dem Speichern korrigieren.</p></article><article class=\"card object-detail\" id=\"objectDetailPanel\"><div class=\"split\"><div><h3 id=\"objectDetailTitle\">Objekt erfassen</h3><div class=\"muted\">Objektadresse und Verantwortliche</div></div><button type=\"button\" class=\"contact-edit entry-toggle\" id=\"closeObjectDetail\" aria-expanded=\"false\" aria-controls=\"objectEntryBody\" aria-label=\"Objekterfassung öffnen\">+</button></div><div id=\"objectEntryBody\" hidden><div class=\"form-grid\"><div class=\"field full\"><label for=\"propertyName\">Objektbezeichnung · WEG + Straße</label><input id=\"propertyName\" placeholder=\"Zum Beispiel WEG + Straßenname\"></div><div class=\"field full\"><label for=\"propertyStreet\">Straße und Hausnummer</label><input id=\"propertyStreet\" placeholder=\"Wird aus dem WEG-Beleg übernommen\"></div><div class=\"field\"><label for=\"propertyPostal\">Postleitzahl</label><input id=\"propertyPostal\" placeholder=\"z. B. 20095\"></div><div class=\"field\"><label for=\"propertyCity\">Ort</label><input id=\"propertyCity\" placeholder=\"z. B. Hamburg\"></div><div class=\"field\"><label for=\"propertyArea\">Objektfläche Gesamt (m²)</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"propertyArea\" type=\"number\" inputmode=\"decimal\" min=\"0\" step=\"0.01\"></div></div><div class=\"field\"><label for=\"propertyUnits\">Anzahl Wohneinheiten</label><input id=\"propertyUnits\" type=\"number\" inputmode=\"numeric\" min=\"1\" step=\"1\" placeholder=\"z. B. 6\"></div><div class=\"field\"><label for=\"propertyOwnershipShare\">Eigentumsanteil</label><div class=\"input-with-unit\" data-unit=\"MEA\"><input id=\"propertyOwnershipShare\" type=\"text\"></div></div><div class=\"field\"><label for=\"propertyBuildYear\">Baujahr</label><input id=\"propertyBuildYear\" type=\"number\" min=\"1000\" max=\"9999\" step=\"1\" inputmode=\"numeric\"></div><div class=\"field object-contact-first\"><label for=\"objectLandlord\">Vermieter/in</label><select id=\"objectLandlord\"><option value=\"\">Kontakt auswählen</option></select></div><div class=\"field\"><label for=\"objectManager\">Hausverwaltung</label><select id=\"objectManager\"><option value=\"\">Kontakt auswählen</option></select></div></div><div class=\"foot-actions\"><span id=\"propertySaveStatus\" role=\"status\"></span><button class=\"btn settlement-highlight\" type=\"button\" id=\"saveProperty\">Objekt speichern</button></div></div></article></div></section>\n<section class=\"page\" id=\"einheiten\"><div class=\"page-head\"><div><h2>Einheiten</h2><div class=\"subtle\">Wohnungen werden aus vorhandenen Objektdaten übernommen oder einzeln erfasst.</div></div><div class=\"actions object-header-actions\"><div class=\"object-switcher\"><select id=\"unitObjectSelect\" aria-label=\"Objekt wählen\"><option value=\"\">Objekt wählen</option></select></div><button class=\"btn settlement-highlight\" type=\"button\" id=\"addUnit\">＋ Einheit hinzufügen</button></div></div><div class=\"summary\"><div class=\"metric\"><span>Wohneinheiten</span><strong id=\"unitCount\">0</strong></div><div class=\"metric\"><span>Aktuell vermietet</span><strong id=\"rentedCount\">0</strong></div><div class=\"metric\"><span>Leerstand</span><strong id=\"vacantCount\">0</strong></div><div class=\"metric\"><span>Aktive Mietverhältnisse</span><strong id=\"openLeaseCount\">0</strong></div></div><div class=\"grid two\"><article class=\"card\"><h3>Einheitenübersicht</h3><table class=\"table\"><thead><tr><th>Wohnungsnummer / Einheit</th><th>Etage / Lage</th><th>Fläche</th><th>MEA</th><th>Mieter/in</th><th class=\"record-edit-cell\" aria-label=\"Aktionen\"></th></tr></thead><tbody id=\"unitRows\"><tr><td colspan=\"6\" class=\"muted\">Noch keine Einheiten erfasst. Beim Einlesen wird nur die eindeutig erkannte Wohnung ergänzt.</td></tr></tbody></table></article><article class=\"card\" id=\"unitEntryCard\"><div class=\"entry-heading\"><div><h3>Einheit erfassen</h3><div class=\"muted\">Angaben zur Wohneinheit</div></div><button type=\"button\" class=\"contact-edit entry-toggle\" id=\"unitEntryToggle\" aria-controls=\"unitEntryBody\" aria-expanded=\"false\" aria-label=\"Einheitenerfassung öffnen\">+</button></div><div id=\"unitEntryBody\" hidden><div class=\"form-grid\"><div class=\"field full\"><label for=\"unitName\">Bezeichnung der Wohnungseinheit</label><input id=\"unitName\" placeholder=\"Wohnungsnummer, Einheit oder Vertragsnummer\"></div><div class=\"field full\"><label for=\"unitFloor\">Etage / Lagezusatz · optional</label><input id=\"unitFloor\" type=\"text\" placeholder=\"Nur eintragen, wenn bekannt\"></div><div class=\"field full\"><label for=\"unitArea\">Wohnfläche</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"unitArea\" inputmode=\"decimal\"></div></div><div class=\"field full\"><label for=\"unitObjectArea\">Objektfläche der Einheit (m²)</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"unitObjectArea\" inputmode=\"decimal\"></div></div><div class=\"field full\"><label for=\"unitShare\">Eigentumsanteil</label><div class=\"input-with-unit\" data-unit=\"MEA\"><input id=\"unitShare\"></div></div></div><details class=\"billing-group unit-features\"><summary>Ausstattungsmerkmale</summary><div class=\"form-grid\"><div class=\"field\"><label for=\"unitRooms\">Anzahl Zimmer</label><input id=\"unitRooms\" type=\"number\" min=\"0\" step=\"0.5\" inputmode=\"decimal\"></div><div class=\"field\"><label for=\"unitGardenArea\">Garten-Nutzfläche</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"unitGardenArea\" type=\"number\" min=\"0\" step=\"0.01\" inputmode=\"decimal\"></div></div><div class=\"field full unit-feature-checks\"><label><input id=\"unitBalcony\" type=\"checkbox\"> Balkon</label><label><input id=\"unitCellar\" type=\"checkbox\"> Keller</label><label><input id=\"unitParking\" type=\"checkbox\"> Stellplatz</label></div></div></details><div class=\"foot-actions\"><button class=\"btn settlement-highlight\" type=\"button\" id=\"saveUnit\">Einheit übernehmen</button></div><p id=\"unitSaveStatus\" role=\"status\" hidden></p></div></article></div></section>\n<section class=\"page\" id=\"kontakte\"><div class=\"page-head\"><div><h2>Kontakte</h2><div class=\"subtle\">Zentrale Kontaktverwaltung für Vermieter, Verwalter und Mieter</div></div><div class=\"actions\"><button class=\"btn settlement-highlight\" type=\"button\" id=\"addContact\">＋ Kontakt hinzufügen</button></div></div><div class=\"grid two\"><article class=\"card\">Noch keine Kontakte vorhanden</article><article class=\"card\"><h3>Kontakt bearbeiten</h3><div class=\"form-grid\"><div class=\"field full\"><label>Kontaktrolle</label><select><option value=\"\">Rolle auswählen</option><option>Vermieter/in</option><option>Verwalter/in</option><option>Mieter/in</option></select></div><div class=\"field full\"><label>Vorname</label><input></div><div class=\"field full\"><label>Name</label><input></div><div class=\"field full\"><label>Telefon</label><input></div><div class=\"field full\"><label>E-Mail</label><input></div></div><details class=\"billing-group contact-detail-group\"><summary>Anschrift</summary><div class=\"form-grid\"><div class=\"field full\"><label>Straße und Hausnummer</label><input></div><div class=\"field full\"><label>Postleitzahl</label><input inputmode=\"numeric\"></div><div class=\"field full\"><label>Ort</label><input></div></div></details><details class=\"billing-group contact-detail-group\"><summary>Bankverbindung</summary><div class=\"form-grid\"><div class=\"field full\"><label>Kontoinhaber/in</label><input></div><div class=\"field full\"><label>Kreditinstitut</label><input></div><div class=\"field full\"><label>IBAN</label><input autocomplete=\"off\"></div><div class=\"field full\"><label>BIC</label><input autocomplete=\"off\"></div></div></details></article></div></section>\n<section class=\"page\" id=\"schluessel\"><article class=\"card\"><h3>Noch keine objektbezogenen Zuordnungen</h3><p class=\"muted\">Nach Auswahl eines Objekts ordnest du den vorhandenen globalen Schlüsseln die benötigten Kostenpositionen zu. Die Wohnung liefert ihren jeweiligen Anteil.</p><div class=\"object-switcher\"><select id=\"keyObjectSelect\" aria-label=\"Objekt wählen\"><option value=\"\">Objekt wählen</option></select></div></article></section>\n<section class=\"page\" id=\"einstellungen\"><div class=\"grid two\"><article class=\"card\"><div class=\"split\"><div><h3>1. Verteilerschlüssel</h3><div class=\"muted\">Ein zentraler Katalog, aus dem jedes Objekt die benötigten Schlüssel auswählt.</div></div></div><table class=\"table\"><thead><tr><th>Verteilerschlüssel</th><th>Bezugsgröße</th><th>Einheit</th></tr></thead><tbody><tr><td><span class=\"name\">Wohnfläche</span></td><td>Fläche der Einheit</td><td>m²</td></tr><tr><td><span class=\"name\">Wohneinheit</span></td><td>Gleicher Anteil je Einheit</td><td>Einheit</td></tr><tr><td><span class=\"name\">Eigentumsanteil (MEA)</span></td><td>Miteigentumsanteile</td><td>MEA</td></tr><tr><td><span class=\"name\">Verbrauch</span></td><td>Messwerte der Einheit</td><td>Messgröße</td></tr><tr><td><span class=\"name\">Direktzuordnung</span></td><td>Direktzuordnung</td><td>Euro</td></tr><tr><td><span class=\"name\">Objektfläche gesamt</span></td><td>Objektfläche gesamt</td><td>m²</td></tr><tr><td><span class=\"name\">Objektfläche der Einheit</span></td><td>Objektfläche der Einheit</td><td>m²</td></tr><tr><td><span class=\"name\">Personenanzahl</span></td><td>Anzahl der Bewohner</td><td>Personen</td></tr><tr><td><span class=\"name\">Personentage</span></td><td>Bewohner × Tage</td><td>Personentage</td></tr><tr><td><span class=\"name\">Stellplätze</span></td><td>Anzahl der Stellplätze</td><td>Anzahl</td></tr></tbody></table><p class=\"mini\">Die Zuordnung zu Kostenarten und Objekten bleibt separat.</p></article><article class=\"card\"><h3>Zeitliche Kostenverteilung</h3><p>Bei einem Mieterwechsel innerhalb der Abrechnungsperiode können die Heizungsgrundkosten anhand der Gradtagszahlen (GTZ) zeitlich aufgeteilt werden. Die Tabelle gewichtet die Heizmonate unterschiedlich und umfasst insgesamt 1.000 ‰ pro Jahr.</p><p class=\"muted\">Unter „Verteilerschlüssel-Zuordnung“ legst du den Zeitverteiler je Kostenposition fest. Unter „Mieterabrechnung → Verteilung“ prüfst du den automatisch aus dem Mietzeitraum berechneten Anteil. Bereits mieterbezogene Heizkostenbeträge werden nicht erneut aufgeteilt. Verbrauchskosten werden grundsätzlich anhand der Zwischenablesung zugeordnet; Warmwassergrundkosten zeitanteilig.</p><details><summary>Gradtagszahlentabelle anzeigen</summary><table class=\"table\"><tbody><tr><td>Januar</td><td>170 ‰</td></tr><tr><td>Februar</td><td>150 ‰</td></tr><tr><td>März</td><td>130 ‰</td></tr><tr><td>April</td><td>80 ‰</td></tr><tr><td>Mai</td><td>40 ‰</td></tr><tr><td>Juni–August</td><td>40 ‰</td></tr><tr><td>September</td><td>30 ‰</td></tr><tr><td>Oktober</td><td>80 ‰</td></tr><tr><td>November</td><td>120 ‰</td></tr><tr><td>Dezember</td><td>160 ‰</td></tr></tbody></table></details></article></div></section>\n<section class=\"page active\" id=\"abrechnung\"><div class=\"page-head\"><div><h2>Mieterabrechnung</h2><div class=\"subtle\">Abrechnung aus einem WEG-Beleg einlesen oder manuell erfassen</div></div></div>\n\n<div class=\"wizard-steps\" role=\"tablist\" aria-label=\"Abrechnungsschritte\"><button class=\"wizard-step active\" type=\"button\" data-step=\"0\"><b>1 · Beleg und Datenimport</b><span>Hochladen und erkennen</span></button><button class=\"wizard-step\" type=\"button\" data-step=\"1\"><b>2 · Stammdaten zuordnen</b><span>Objekt, Wohnung, Kontakte</span></button><button class=\"wizard-step\" type=\"button\" data-step=\"2\"><b>3 · Nebenkosten erfassen</b><span>Zuordnen und erfassen</span></button><button class=\"wizard-step\" type=\"button\" data-step=\"3\"><b>4 · Vorauszahlungen abgleichen</b><span>Zeiträume und Saldo</span></button></div>\n<div class=\"wizard-panel active\" data-panel=\"0\"><div class=\"step-heading\"><h3>1. Welche Belege kann ich importieren?</h3><button class=\"btn settlement-highlight\" data-next>Weiter</button></div><p class=\"wizard-intro\">Lies eine Abrechnung ein oder importiere Kunden- und Objektdaten.</p>\n<div id=\"uploadSelection\" aria-live=\"polite\"></div><div class=\"actions\"><button class=\"btn settlement-highlight\" type=\"button\" id=\"wegUploadButton\"><span class=\"intake-button-label\"><span aria-hidden=\"true\">＋</span><span>Daten importieren</span></span></button><input id=\"wegUploadInput\" type=\"file\" accept=\".pdf,.xlsx,.csv,.zip,.heic,.heif,image/*,image/heic,image/heif\" multiple hidden><button class=\"btn\" type=\"button\" id=\"startManual\"><span class=\"intake-button-label\"><span aria-hidden=\"true\">＋</span><span>Manuell erfassen</span></span></button></div></div>\n<div class=\"wizard-panel\" data-panel=\"1\"><div class=\"step-heading\"><h3>2. Stammdaten prüfen</h3><div class=\"step-heading-actions\"><button class=\"btn back-step\" data-prev>Zurück</button><button class=\"btn settlement-highlight\" data-next>Weiter</button></div></div>\n<div id=\"billingMasterStatus\" role=\"status\" class=\"mini\"></div><details class=\"billing-group\">\n <summary>1. Objekt</summary>\n<div class=\"billing-object-grid\"><div class=\"billing-object-row billing-object-row-2\"><div class=\"field\"><label for=\"objectMatch\">Vorhandenes Objekt übernehmen</label><select id=\"objectMatch\"><option value=\"\">Objekt auswählen</option></select></div><div class=\"field\"><label for=\"billingObjectLandlord\">Vermieter/in</label><select id=\"billingObjectLandlord\"></select></div></div><div class=\"billing-object-row billing-object-row-1\"><div class=\"field\"><label for=\"objectName\">Objektbezeichnung · WEG + Straße</label><input id=\"objectName\" type=\"text\"></div></div><div class=\"billing-object-row billing-object-row-1\"><div class=\"field\"><label for=\"objectStreet\">Straße und Hausnummer</label><input id=\"objectStreet\" type=\"text\"></div></div><div class=\"billing-object-row billing-object-row-2\"><div class=\"field\"><label for=\"objectPostal\">Postleitzahl</label><input id=\"objectPostal\" type=\"text\" inputmode=\"numeric\"></div><div class=\"field\"><label for=\"objectCity\">Ort</label><input id=\"objectCity\" type=\"text\"></div></div><div class=\"billing-object-row billing-object-row-4\"><div class=\"field\"><label for=\"billingObjectArea\">Objektfläche Gesamt (m²)</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"billingObjectArea\" type=\"number\" min=\"0\" step=\"0.01\" inputmode=\"decimal\"></div></div><div class=\"field\"><label for=\"billingObjectUnits\">Anzahl Wohneinheiten</label><input id=\"billingObjectUnits\" type=\"number\" min=\"1\" step=\"1\" inputmode=\"numeric\"></div><div class=\"field\"><label for=\"billingObjectShare\">Eigentumsanteil</label><div class=\"input-with-unit\" data-unit=\"MEA\"><input id=\"billingObjectShare\"></div></div><div class=\"field\"><label for=\"billingBuildYear\">Baujahr</label><input id=\"billingBuildYear\" type=\"number\" min=\"1000\" max=\"9999\" step=\"1\" inputmode=\"numeric\"></div></div><div class=\"billing-object-row billing-object-row-2\"><div class=\"field\"><label for=\"wizardYear\">Abrechnungsjahr</label><input id=\"wizardYear\" type=\"number\" placeholder=\"z. B. 2025\"></div></div><div class=\"billing-object-row billing-object-row-2\"><div class=\"field\"><label for=\"wizardFrom\">Abrechnungsperiode Beginn</label><input id=\"wizardFrom\" type=\"date\"></div><div class=\"field\"><label for=\"wizardTo\">Abrechnungsperiode Ende</label><input id=\"wizardTo\" type=\"date\"></div></div></div>\n</details>\n<details class=\"billing-group\">\n <summary>2. Wohnung</summary>\n <div class=\"form-grid billing-unit-grid\">\n  <div class=\"field\"><label for=\"billingUnit\">Vorhandene Wohnung übernehmen</label><select id=\"billingUnit\"><option value=\"\">Wohnung auswählen</option></select></div>\n  <div class=\"field\"><label for=\"billingUnitTenant\">Mieter/in</label><select id=\"billingUnitTenant\"></select></div>\n  <div class=\"field\"><label for=\"reviewUnit\">Bezeichnung der Wohnungseinheit</label><input id=\"reviewUnit\" type=\"text\"></div>\n  <div class=\"field\"><label for=\"unitLocation\">Etage / Lagezusatz</label><input id=\"unitLocation\" type=\"text\"></div>\n  <div class=\"billing-unit-area-row\"><div class=\"field\"><label for=\"billingUnitArea\">Wohnfläche</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"billingUnitArea\" inputmode=\"decimal\"></div></div><div class=\"field\"><label for=\"billingUnitObjectArea\">Objektfläche der Einheit (m²)</label><div class=\"input-with-unit\" data-unit=\"m²\"><input id=\"billingUnitObjectArea\" inputmode=\"decimal\"></div></div><div class=\"field\"><label for=\"billingUnitShare\">Eigentumsanteil</label><div class=\"input-with-unit\" data-unit=\"MEA\"><input id=\"billingUnitShare\"></div></div></div>\n  \n </div>\n</details>\n<details class=\"billing-group\">\n <summary>3. Mieter</summary>\n <div class=\"form-grid\">\n  <div class=\"field full\"><label for=\"tenantContact\">Mieter/in</label><select id=\"tenantContact\"></select></div>\n </div>\n <div id=\"billingTenantDetails\"></div>\n <div class=\"section-title\">Mietzeitraum für die Abrechnung</div>\n <div class=\"form-grid\">\n  <div class=\"field\"><label for=\"tenantFrom\">Beginn des Mietzeitraums</label><input id=\"tenantFrom\" type=\"date\"></div>\n  <div class=\"field\"><label for=\"tenantTo\">Ende des Mietzeitraums</label><input id=\"tenantTo\" type=\"date\"></div>\n </div>\n</details>\n<details class=\"billing-group\">\n <summary>4. Vermieter</summary>\n <div class=\"form-grid\">\n  <div class=\"field full\"><label for=\"billingLandlord\">Vermieter/in</label><select id=\"billingLandlord\"></select></div>\n </div>\n <div id=\"billingLandlordDetails\"></div>\n</details></div>\n<div class=\"wizard-panel\" data-panel=\"2\"><div class=\"step-heading\"><h3>3. Kostenpositionen prüfen</h3><div class=\"step-heading-actions\"><button class=\"btn back-step\" data-prev>Zurück</button><button class=\"btn settlement-highlight\" data-next>Weiter</button></div></div><p class=\"wizard-intro muted\" id=\"positionModeHint\">Prüfe die Beträge und Verteilerschlüssel und ergänze fehlende Angaben. Nicht alle Kosten dürfen auf deine Mieter umgelegt werden.</p><p id=\"positionReviewStatus\" role=\"status\" tabindex=\"-1\"></p><div class=\"position-table-wrap\"><table class=\"table review-table position-table\" id=\"unitReviewTable\"><thead><tr><th>Position</th><th>Verteilerschlüssel</th><th>Gesamtbetrag</th><th>Gesamtverteiler</th><th>Ihr Anteil</th><th>Ihr Betrag</th><th class=\"position-action-cell\" aria-label=\"Aktion\"></th></tr></thead><tbody id=\"positionTemplateBody\"></tbody></table></div></div>\n<div class=\"wizard-panel\" data-panel=\"3\"><div class=\"step-heading\"><h3>4. Vorauszahlungen und Saldo</h3><div class=\"step-heading-actions\"><button class=\"btn back-step\" data-prev>Zurück</button><button class=\"btn settlement-highlight\" id=\"showPreview\">Weiter</button></div></div><p class=\"wizard-intro\">Prüfe bei einem Mieterwechsel oder einem unterjährigen Mietzeitraum, welcher Anteil der Wohnungskosten auf den ausgewählten Mieter entfällt. Die Abrechnung umfasst folgende Miet- und Leerstandszeiträume. Die Prüfvorschau zeigt die Anteile je Zeitraum und markiert offene Betragsgrundlagen.</p><div class=\"distribution-inner\" style=\"margin-top:14px\"><div id=\"timeDistribution\"></div></div><div class=\"wizard-nav\"></div></div>\n</section>\n<section class=\"page\" id=\"abrechnungen\"></section>\n</div></main>\n<div class=\"preview-overlay\" id=\"printPreview\" role=\"region\" aria-label=\"A4-Abrechnungsvorschau\">\n  <div class=\"preview-toolbar\"><span>Abrechnungsvorschau · A4 Hochformat</span><div><button class=\"btn\" id=\"closePreview\">Schließen</button><button class=\"btn primary\" id=\"printPreviewButton\">Drucken / PDF</button></div></div>\n  <div class=\"preview-modes\"><button class=\"btn active\" data-preview-mode=\"tenant\">Mietervorschau · ausgewählte Wohnung</button></div>\n  <section class=\"a4-page tenant-doc\"><div class=\"a4-head\"><div><h2>Betriebskostenabrechnung</h2><p><b>Mietervorschau · ausgewählte Wohnung</b></p><p>Objekt und Anschrift werden aus den bestätigten Angaben übernommen.</p></div><div class=\"a4-meta\">Abrechnungszeitraum<br><b>Zeitraum aus den bestätigten Angaben</b></div></div><div class=\"tenant-content\"></div><div class=\"a4-note\">Diese Mietervorschau enthält ausschließlich als umlagefähig gekennzeichnete Positionen. Vorauszahlungen und das daraus entstehende Guthaben oder die Nachzahlung werden in der fertigen Mieterabrechnung zusätzlich berücksichtigt.</div><footer class=\"a4-footer\"><p><b>Vermieter/in</b> · [Name] · [Anschrift]<br>[Telefon] · [E-Mail]</p></footer></section>\n</div>";
-  const styles = "\n:host{--nic-font:system-ui,-apple-system,\"Segoe UI\",sans-serif;--nic-h1-size:45px;--nic-h2-size:22px;--nic-brand-radius:22px;--nic-background:#F5F7FB;--nic-outer-background:#F6F1E9;--nic-ink:#172033;--nic-border:#E2E9E5;--nic-muted:#687385;--nic-card:#fff;--nic-shadow:0 10px 30px rgba(23,32,51,.07)}\n*{box-sizing:border-box}:host{display:block;min-width:0;color:var(--nic-ink);font:400 var(--nic-body-font-size,16px)/1.5 var(--nic-font)}button,input,select{font:inherit;color:inherit}button{cursor:pointer}.brandbar{background:#fff;border-bottom:1px solid #e9e1d6}.brand-inner{max-width:1240px;margin:auto;padding:14px 28px;min-height:86px;display:grid;grid-template-columns:250px 1fr auto;gap:22px;align-items:center}.brand{display:flex;align-items:center;gap:10px;color:var(--nic-green);font-weight:800;letter-spacing:-.04em;font-size:20px;white-space:nowrap}.brand-mark{width:34px;height:34px;border:3px solid var(--nic-green);border-radius:10px 10px 10px 2px;display:grid;place-items:center;font-size:17px}.brand-desc{border-left:1px solid #cbd2cf;padding-left:18px;font-size:13px;line-height:1.45;color:#52605e}.topnav{display:flex;align-items:center;gap:24px;font-size:14px;white-space:nowrap}.topnav a{color:var(--nic-ink);text-decoration:none}.topnav .portal{border-radius:14px;background:var(--nic-green);color:white;padding:9px 15px;font-weight:700}.hero{background:linear-gradient(95deg,#f6f1e9 0%,#f2eee8 53%,#e4ece6 100%);border-bottom:1px solid rgba(7,92,85,.08)}.hero-inner{max-width:1184px;margin:auto;padding:30px 28px 27px}.eyebrow{color:var(--nic-green);font-size:var(--nic-subtext-font-size,14px);font-weight:700;letter-spacing:.06em;text-transform:uppercase}.hero h1{font-size:var(--nic-h1-size);line-height:1.1;letter-spacing:-.035em;margin:5px 0 8px;color:var(--nic-green)}.hero p{margin:0;color:#354543;max-width:820px}.wrap{width:100%;max-width:none;margin:0;padding:0}.shell{background:var(--nic-card);border:1px solid var(--nic-border);border-radius:var(--nic-brand-radius);box-shadow:var(--nic-shadow);overflow:visible}.tabs{display:flex;gap:4px;padding:14px 20px 0;border-radius:21px 21px 0 0;border-bottom:1px solid var(--nic-border);background:#fff}.tab{border:0;background:transparent;padding:11px 18px 13px;color:#596674;border-bottom:3px solid transparent;font-weight:650}.tab.active{color:var(--nic-green);border-color:var(--nic-green)}.page{display:none;padding:24px}.page.active{display:block}.page-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:20px}.object-switcher{display:flex;align-items:center;gap:10px;margin-top:12px}.object-switcher label{font-size:var(--nic-subtext-font-size,14px);font-weight:650;color:#596674}.object-switcher select{min-width:310px;border:1px solid #d8dfdc;border-radius:10px;background:#fff;padding:9px 12px;min-height:42px}.page-head h2{margin:0 0 3px;color:var(--nic-ink);font-size:var(--nic-h2-size);line-height:1.25}.subtle{color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px)}.actions{display:flex;gap:10px;flex-wrap:wrap}.btn{border:1px solid var(--nic-green);background:#fff;color:var(--nic-green);border-radius:var(--nic-bottom-button-radius,12px);padding:9px 14px;font-weight:650;font-size:var(--nic-subtext-font-size,14px)}.btn.primary{border-color:var(--nic-green);background:var(--nic-green);color:#fff}.btn.soft{color:var(--nic-green);background:#fff;border-color:var(--nic-green)}#abrechnung>.page-head .actions{flex-wrap:nowrap;gap:8px}#abrechnung>.page-head .actions>.btn{flex:0 1 204px;width:204px;min-width:190px;padding:8px;font-size:13px;white-space:nowrap;text-align:center}#abrechnung [data-panel=\"0\"] .actions{flex-wrap:nowrap}#abrechnung [data-panel=\"0\"] .actions>.btn{flex:0 0 240px;width:240px;min-width:240px;white-space:nowrap;text-align:center}#abrechnung .wizard-step{white-space:nowrap}.grid{display:grid;gap:18px}.grid.two{grid-template-columns:1.15fr .85fr}.grid.equal{grid-template-columns:1fr 1fr}.card{background:#fff;border:1px solid var(--nic-border);border-radius:16px;padding:18px}.card h3{margin:0 0 14px;font-size:18px;line-height:1.25}.card h4{margin:0 0 10px;font-size:15px}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px 16px}.field label{display:block;font-size:var(--nic-subtext-font-size,14px);color:#596674;margin-bottom:5px}.field input,.field select{width:100%;border:1px solid #d8dfdc;border-radius:10px;background:#fff;padding:10px 12px;min-height:42px}.field .hint{display:block;margin-top:4px;color:var(--nic-muted);font-size:var(--nic-hint-font-size,12px)}.full{grid-column:1/-1}.toolbar{display:flex;gap:12px;align-items:center;margin-bottom:16px}.search{flex:1;max-width:400px;border:1px solid #d8dfdc;background:#f7f8f9;border-radius:11px;padding:10px 13px}.table{width:100%;border-collapse:collapse;font-size:var(--nic-subtext-font-size,14px)}.table th{text-align:left;color:#687385;font-size:12px;font-weight:700;border-bottom:1px solid var(--nic-border);padding:10px 9px}.table td{padding:12px 9px;border-bottom:1px solid #edf0ef;vertical-align:middle}.table tr:last-child td{border-bottom:0}.name{font-weight:680;color:var(--nic-ink)}.muted{color:var(--nic-muted)}.badge{display:inline-flex;align-items:center;border-radius:999px;padding:4px 10px;background:var(--nic-settlement-surface);color:var(--nic-green);font-size:12px;font-weight:750;white-space:nowrap}.badge:is(.warn,.red){background:var(--nic-settlement-signal);color:var(--nic-ink)}.section-title{display:flex;align-items:center;gap:9px;color:var(--nic-green);font-weight:750;margin:18px 0 10px}.section-title:first-child{margin-top:0}.icon{width:25px;height:25px;border-radius:8px;background:var(--nic-settlement-surface);display:inline-grid;place-items:center;color:var(--nic-green);font-size:14px}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}.metric{border:1px solid var(--nic-border);border-radius:13px;background:#fff;padding:12px 14px}.metric span{display:block;color:var(--nic-muted);font-size:12px}.metric strong{font-size:17px}.meter-list{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.meter{border:1px solid var(--nic-border);border-radius:12px;padding:12px}.meter b{display:block;font-size:14px}.meter small{color:var(--nic-muted)}.callout{padding:12px 14px;background:var(--nic-settlement-surface);border-left:3px solid var(--nic-green);border-radius:8px;color:#40514e;font-size:var(--nic-subtext-font-size,14px)}.split{display:flex;align-items:center;justify-content:space-between;gap:12px}.mini{font-size:12px;color:var(--nic-muted)}.footer{max-width:1184px;margin:16px auto 30px;padding:14px 28px;color:#64716e;font-size:12px;display:flex;justify-content:space-between}.badge-count{margin-left:6px;background:#e9eef1;color:#41515a;border-radius:999px;padding:2px 8px;font-size:12px}.screen-note{font-size:11px;color:#74817f;margin-top:12px}.keyline{display:grid;grid-template-columns:minmax(150px,1.1fr) minmax(190px,1.15fr) minmax(200px,1.2fr) minmax(100px,.75fr) 72px;gap:10px;align-items:center;padding:12px 10px;border-bottom:1px solid #edf0ef;font-size:var(--nic-subtext-font-size,14px)}.keyline>*{min-width:0;text-align:left;justify-self:stretch}.keyline.head{color:#687385;font-size:12px;font-weight:700}.keyline.head>*{text-align:left}.keyline select{text-align:left;text-align-last:left}.keyline:last-child{border-bottom:0}.grid.two>.card{min-width:0}.rent-history{width:100%;max-width:100%;min-width:0}.rent-history .keyline{grid-template-columns:minmax(0,1.55fr) minmax(0,.9fr) repeat(3,minmax(0,.85fr));gap:4px;min-width:0;padding:8px 3px;font-size:10px}.rent-history .keyline>*{white-space:normal;overflow-wrap:anywhere;line-height:1.3}.rent-history .keyline.head{display:grid}.control{color:var(--nic-green);font-weight:700}.bank{font-family:ui-monospace,monospace;font-size:12px}.right{text-align:right}.smallcaps{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#71807d}.foot-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:16px}\n.open-object{border:0;background:transparent;padding:0;font:inherit}.open-object:hover{text-decoration:underline}.object-detail{scroll-margin-top:20px}.review-toolbar{display:grid;grid-template-columns:1fr 1fr 150px;gap:14px;align-items:end;margin:12px 0}.review-period{border:1px solid var(--nic-border);border-radius:10px;padding:8px 12px;min-height:42px}.review-period span,.review-period strong{display:block}.review-period strong{font-size:15px}.review-table-wrap{width:100%;max-height:520px;overflow:auto}.position-table-wrap{width:100%;max-height:520px;overflow:auto;overscroll-behavior:contain}.position-table{width:100%;border-collapse:separate;border-spacing:0}.position-table thead th{position:sticky;top:0;background:#fff;z-index:5;box-shadow:0 1px 0 var(--nic-border)}.position-table .group-row td{background:var(--nic-settlement-surface);color:var(--nic-green);font-weight:750}.position-table .subtotal-row td{background:var(--nic-settlement-surface);font-weight:700}.position-table .add-row td{padding:5px 9px}.position-table .review-input{min-width:0}.review-table{min-width:900px;table-layout:fixed}.review-table th:nth-child(1){width:16%}.review-table th:nth-child(2){width:17%}.review-table th:nth-child(3){width:19%}.review-table th:nth-child(4){width:16%}.review-table th:nth-child(5){width:13%}.review-table th:nth-child(6){width:13%}.review-table th:nth-child(7){width:6%}.position-action-cell{text-align:center!important;padding-left:2px!important;padding-right:2px!important}.remove-position{width:25px;height:25px;padding:0;border:1px solid #d8dfdc;border-radius:50%;background:#fff;color:#687385;font-size:18px;line-height:1}.remove-position:hover{border-color:var(--nic-settlement-signal);background:var(--nic-settlement-signal);color:var(--nic-ink)}.review-input{width:100%;min-width:0;min-height:38px;border:1px solid #d8dfdc;border-radius:8px;padding:7px 8px;background:#fff;font-size:13px}.wizard-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:4px 0 12px}.wizard-step{border:1px solid var(--nic-border);background:#fff;border-radius:14px;padding:11px 12px;text-align:left;color:var(--nic-ink)}.wizard-step b,.wizard-step span{display:block}.wizard-step span{font-size:12px;color:var(--nic-muted);margin-top:3px}.wizard-step.active,.wizard-step:focus-visible{border-color:var(--nic-settlement-blue);background:var(--nic-settlement-surface);color:var(--nic-ink)}@media(hover:hover){.wizard-step:enabled:hover{border-color:var(--nic-settlement-blue);background:var(--nic-settlement-surface);color:var(--nic-ink);filter:none}}.wizard-panel{display:none;height:420px;border:1px solid var(--nic-border);border-radius:16px;padding:18px;margin-bottom:18px;background:#fff}.wizard-panel.active{display:flex;flex-direction:column}#abrechnung .wizard-panel[data-panel=\"1\"]{height:auto;min-height:420px}#abrechnung .wizard-panel[data-panel=\"1\"] .form-grid{gap:8px 12px}#abrechnung .wizard-panel[data-panel=\"1\"] .field label{margin-bottom:3px}#abrechnung .wizard-panel[data-panel=\"1\"] .field input,#abrechnung .wizard-panel[data-panel=\"1\"] .field select{min-height:36px;padding:7px 9px}#abrechnung .wizard-panel[data-panel=\"2\"]{height:auto;min-height:420px}#abrechnung .wizard-panel[data-panel=\"2\"] .position-table-wrap{flex:none;min-height:0;max-height:520px;overflow:auto;overscroll-behavior:contain}.wizard-panel h3{margin:0;font-size:18px}.wizard-panel .step-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}.step-heading-actions{display:flex;align-items:center;gap:14px;flex:0 0 auto}.step-heading-actions .back-step{font-size:13px;padding:7px 11px;min-height:36px;white-space:nowrap}.wizard-panel .step-heading h3{flex:1;min-width:0}.wizard-panel .step-heading button[data-next],.wizard-panel .step-heading #showPreview{width:220px;min-width:220px;flex:0 0 220px;white-space:nowrap;text-align:center;background:var(--nic-settlement-signal);border-color:var(--nic-settlement-signal);color:var(--nic-ink)}.wizard-panel .step-heading button[data-next]:hover,.wizard-panel .step-heading #showPreview:hover{background:var(--nic-settlement-signal)}.wizard-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto;padding-top:18px}.wizard-nav .mini{flex:1}@media(max-width:850px){#abrechnung .wizard-panel[data-panel=\"1\"] .form-grid{grid-template-columns:1fr}.wizard-panel{height:520px}.review-toolbar{grid-template-columns:1fr}.review-table{min-width:860px}.wizard-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.wizard-nav{flex-wrap:wrap}.wizard-nav .mini{flex-basis:100%;order:3}}\n.preview-overlay{display:none;position:fixed;inset:0;z-index:50;background:rgba(18,28,39,.72);overflow:auto;padding:24px}.preview-overlay.open{display:block}.preview-toolbar{max-width:210mm;margin:0 auto 14px;display:flex;justify-content:space-between;align-items:center;color:#fff}.preview-toolbar .btn{margin-left:8px;color:#172033}.preview-toolbar .btn.primary{color:#fff}.preview-modes{display:flex;gap:8px;margin:0 auto 14px;max-width:210mm}.preview-modes .btn.active{background:var(--nic-green);border-color:var(--nic-green);color:#fff}.preview-overlay.landlord-mode .tenant-doc{display:none}.preview-overlay.tenant-mode .landlord-doc{display:none}.tenant-doc{display:none}.preview-overlay.tenant-mode .tenant-doc{display:block}.a4-page{position:relative;width:210mm;min-height:297mm;margin:0 auto 18px;padding:12mm 10mm;background:white;box-shadow:0 12px 44px rgba(0,0,0,.24);color:#172033;font:10px/1.35 Arial,sans-serif}.a4-head{display:flex;justify-content:space-between;gap:12px;border-bottom:2px solid #075c55;padding-bottom:8px;margin-bottom:9px}.a4-head h2{font-size:19px;margin:0 0 4px;color:#075c55}.a4-head p{margin:2px 0}.a4-meta{text-align:right;font-size:9px}.a4-section{margin:8px 0 3px;padding:4px 6px;background:var(--nic-settlement-surface);color:#172033;font-weight:bold}.a4-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:8px;line-height:1.2}.a4-table th{background:#f2f4f4;text-align:left;font-size:7px;padding:4px 3px;border:1px solid #cfd6d3}.a4-table td{padding:3px;border-bottom:1px solid #e3e7e5;vertical-align:top;overflow-wrap:anywhere}.a4-table .num{text-align:right;white-space:nowrap}.a4-table .total td{font-weight:bold;border-top:1px solid #89938f;background:#f8f9f9}.a4-summary{margin-top:9px;border-top:2px solid #075c55;padding-top:6px;display:flex;justify-content:space-between;font-size:10px;font-weight:bold}.a4-note{font-size:8px;color:#596674;margin-top:8px}.a4-footer{position:absolute;left:10mm;right:10mm;bottom:12mm;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding-top:6px;border-top:1px solid #ccd5d2;font-size:8px;line-height:1.35;color:#596674}.a4-footer p{margin:0}.a4-page{padding-bottom:24mm}@media(max-width:850px){.preview-overlay{padding:10px}.a4-page{width:100%;min-height:0;padding:18px 18px 92px;overflow-x:auto}.a4-footer{left:18px;right:18px;bottom:16px;grid-template-columns:minmax(0,1fr);gap:4px}.preview-toolbar{padding:0 4px}}@media print{.preview-overlay{display:block!important;position:static;padding:0;background:white;overflow:visible}.preview-toolbar,.preview-modes,:host-context(body.settlement-printing) .wrap{display:none!important}.preview-overlay.landlord-mode .tenant-doc{display:none!important}.preview-overlay.tenant-mode .landlord-doc{display:none!important}.preview-overlay.tenant-mode .tenant-doc{display:block!important}.preview-overlay.landlord-mode .landlord-doc:nth-of-type(2){page-break-after:auto}.preview-overlay.tenant-mode .tenant-doc{page-break-after:auto}.a4-page{width:210mm;height:297mm;min-height:297mm;margin:0;box-shadow:none;page-break-after:always;overflow:hidden;padding:12mm 10mm}.a4-footer{left:10mm;right:10mm;bottom:12mm}.a4-page:last-child{page-break-after:auto}}\n@media(max-width:850px){.brand-inner{grid-template-columns:1fr auto}.brand-desc,.topnav a:not(.portal){display:none}.topnav{gap:8px}.hero h1{font-size:34px}.wrap{padding:0}.hero-inner{padding:22px 16px}.grid.two,.grid.equal{grid-template-columns:1fr}.summary{grid-template-columns:repeat(2,1fr)}.page{padding:16px}.keyline{grid-template-columns:1fr 1fr}.keyline.head{display:none}.footer{padding:12px 16px}}\n\n\n#unitReviewTable [aria-invalid=\"true\"]{border:2px solid var(--nic-settlement-signal);outline:1px dashed var(--nic-ink);outline-offset:1px}\n#unitReviewTable .confirm-review-field{display:block;font-size:.75rem;margin-top:.25rem;padding:.2rem .35rem}\n\n.shell { border:0; border-radius:0; box-shadow:none; }\n.preview-overlay { z-index:10000; }\n@media print { .preview-overlay:not(.open) { display:none!important; } }\n\n@media screen {\n .tabs { flex-wrap:wrap; }\n}\n@container (max-width: 900px) {\n .tabs { padding-inline: 10px; }\n .page-head, .wizard-panel .step-heading { flex-direction:column; align-items:stretch; gap:10px; }\n .wizard-panel { height:auto; min-height:0; }\n #abrechnung .wizard-panel[data-panel=\"1\"], #abrechnung .wizard-panel[data-panel=\"2\"] { min-height:0; }\n #abrechnung > .page-head .actions, #abrechnung [data-panel=\"0\"] .actions, .step-heading-actions { flex-wrap:wrap; gap:8px; }\n #abrechnung > .page-head .actions > .btn, #abrechnung [data-panel=\"0\"] .actions > .btn,\n .wizard-panel .step-heading button[data-next], .wizard-panel .step-heading #showPreview {\n  flex:0 1 auto; min-width:0; width:auto; max-width:100%; white-space:normal;\n }\n}\n\n@media screen {\n :host { container-type:inline-size; }\n .object-switcher select { min-width:0; max-width:100%; }\n #abrechnung .wizard-steps { grid-template-columns:repeat(auto-fit,minmax(min(100%, 112px),1fr)); }\n #abrechnung .wizard-step { min-width:0; white-space:normal; overflow-wrap:anywhere; }\n}\n\n.foot-actions { align-items:center; flex-wrap:wrap; }\n";
+  const styles = "\n:host{--nic-font:system-ui,-apple-system,\"Segoe UI\",sans-serif;--nic-h1-size:45px;--nic-h2-size:22px;--nic-brand-radius:22px;--nic-background:#F5F7FB;--nic-outer-background:#F6F1E9;--nic-ink:#172033;--nic-border:#E2E9E5;--nic-muted:#687385;--nic-card:#fff;--nic-shadow:0 10px 30px rgba(23,32,51,.07)}\n*{box-sizing:border-box}:host{display:block;min-width:0;color:var(--nic-ink);font:400 var(--nic-body-font-size,16px)/1.5 var(--nic-font)}button,input,select{font:inherit;color:inherit}button{cursor:pointer}.brandbar{background:#fff;border-bottom:1px solid #e9e1d6}.brand-inner{max-width:1240px;margin:auto;padding:14px 28px;min-height:86px;display:grid;grid-template-columns:250px 1fr auto;gap:22px;align-items:center}.brand{display:flex;align-items:center;gap:10px;color:var(--nic-green);font-weight:800;letter-spacing:-.04em;font-size:20px;white-space:nowrap}.brand-mark{width:34px;height:34px;border:3px solid var(--nic-green);border-radius:10px 10px 10px 2px;display:grid;place-items:center;font-size:17px}.brand-desc{border-left:1px solid #cbd2cf;padding-left:18px;font-size:13px;line-height:1.45;color:#52605e}.topnav{display:flex;align-items:center;gap:24px;font-size:14px;white-space:nowrap}.topnav a{color:var(--nic-ink);text-decoration:none}.topnav .portal{border-radius:14px;background:var(--nic-green);color:white;padding:9px 15px;font-weight:700}.hero{background:linear-gradient(95deg,#f6f1e9 0%,#f2eee8 53%,#e4ece6 100%);border-bottom:1px solid rgba(7,92,85,.08)}.hero-inner{max-width:1184px;margin:auto;padding:30px 28px 27px}.eyebrow{color:var(--nic-green);font-size:var(--nic-subtext-font-size,14px);font-weight:700;letter-spacing:.06em;text-transform:uppercase}.hero h1{font-size:var(--nic-h1-size);line-height:1.1;letter-spacing:-.035em;margin:5px 0 8px;color:var(--nic-green)}.hero p{margin:0;color:#354543;max-width:820px}.wrap{width:100%;max-width:none;margin:0;padding:0}.shell{background:var(--nic-card);border:1px solid var(--nic-border);border-radius:var(--nic-brand-radius);box-shadow:var(--nic-shadow);overflow:visible}.tabs{display:flex;gap:4px;padding:14px 20px 0;border-radius:21px 21px 0 0;border-bottom:1px solid var(--nic-border);background:#fff}.tab{border:0;background:transparent;padding:11px 18px 13px;color:#596674;border-bottom:3px solid transparent;font-weight:650}.tab.active{color:var(--nic-green);border-color:var(--nic-green)}.page{display:none;padding:24px}.page.active{display:block}.page-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:20px}.object-switcher{display:flex;align-items:center;gap:10px;margin-top:12px}.object-switcher label{font-size:var(--nic-subtext-font-size,14px);font-weight:650;color:#596674}.object-switcher select{min-width:310px;border:1px solid #d8dfdc;border-radius:10px;background:#fff;padding:9px 12px;min-height:42px}.page-head h2{margin:0 0 3px;color:var(--nic-ink);font-size:var(--nic-h2-size);line-height:1.25}.subtle{color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px)}.actions{display:flex;gap:10px;flex-wrap:wrap}.btn{border:1px solid var(--nic-green);background:#fff;color:var(--nic-green);border-radius:var(--nic-bottom-button-radius,12px);padding:9px 14px;font-weight:650;font-size:var(--nic-subtext-font-size,14px)}.btn.primary{border-color:var(--nic-green);background:var(--nic-green);color:#fff}.btn.soft{color:var(--nic-green);background:#fff;border-color:var(--nic-green)}#abrechnung>.page-head .actions{flex-wrap:nowrap;gap:8px}#abrechnung>.page-head .actions>.btn{flex:0 1 204px;width:204px;min-width:190px;padding:8px;font-size:13px;white-space:nowrap;text-align:center}#abrechnung [data-panel=\"0\"] .actions{flex-wrap:nowrap}#abrechnung [data-panel=\"0\"] .actions>.btn{flex:0 0 240px;width:240px;min-width:240px;white-space:nowrap;text-align:center}#abrechnung .wizard-step{white-space:nowrap}.grid{display:grid;gap:18px}.grid.two{grid-template-columns:1.15fr .85fr}.grid.equal{grid-template-columns:1fr 1fr}.card{background:#fff;border:1px solid var(--nic-border);border-radius:16px;padding:18px}.card h3{margin:0 0 14px;font-size:18px;line-height:1.25}.card h4{margin:0 0 10px;font-size:15px}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 16px;min-width:0}.field label{display:block;font-size:var(--nic-subtext-font-size,14px);color:#596674;margin-bottom:5px}.field input,.field select{width:100%;border:1px solid #d8dfdc;border-radius:10px;background:#fff;padding:10px 12px;min-height:42px}.field .hint{display:block;margin-top:4px;color:var(--nic-muted);font-size:var(--nic-hint-font-size,12px)}.full{grid-column:1/-1}.toolbar{display:flex;gap:12px;align-items:center;margin-bottom:16px}.search{flex:1;max-width:400px;border:1px solid #d8dfdc;background:#f7f8f9;border-radius:11px;padding:10px 13px}.table{width:100%;border-collapse:collapse;font-size:var(--nic-subtext-font-size,14px)}.table th{text-align:left;color:#687385;font-size:12px;font-weight:700;border-bottom:1px solid var(--nic-border);padding:10px 9px}.table td{padding:12px 9px;border-bottom:1px solid #edf0ef;vertical-align:middle}.table tr:last-child td{border-bottom:0}.name{font-weight:680;color:var(--nic-ink)}.muted{color:var(--nic-muted)}.badge{display:inline-flex;align-items:center;border-radius:999px;padding:4px 10px;background:var(--nic-settlement-surface);color:var(--nic-green);font-size:12px;font-weight:750;white-space:nowrap}.badge:is(.warn,.red){background:var(--nic-settlement-signal);color:var(--nic-ink)}.section-title{display:flex;align-items:center;gap:9px;color:var(--nic-green);font-weight:750;margin:18px 0 10px}.section-title:first-child{margin-top:0}.icon{width:25px;height:25px;border-radius:8px;background:var(--nic-settlement-surface);display:inline-grid;place-items:center;color:var(--nic-green);font-size:14px}.summary{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}.metric{border:1px solid var(--nic-border);border-radius:13px;background:#fff;padding:12px 14px}.metric span{display:block;color:var(--nic-muted);font-size:12px}.metric strong{font-size:17px}.meter-list{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.meter{border:1px solid var(--nic-border);border-radius:12px;padding:12px}.meter b{display:block;font-size:14px}.meter small{color:var(--nic-muted)}.callout{padding:12px 14px;background:var(--nic-settlement-surface);border-left:3px solid var(--nic-green);border-radius:8px;color:#40514e;font-size:var(--nic-subtext-font-size,14px)}.split{display:flex;align-items:center;justify-content:space-between;gap:12px}.mini{font-size:12px;color:var(--nic-muted)}.footer{max-width:1184px;margin:16px auto 30px;padding:14px 28px;color:#64716e;font-size:12px;display:flex;justify-content:space-between}.badge-count{margin-left:6px;background:#e9eef1;color:#41515a;border-radius:999px;padding:2px 8px;font-size:12px}.screen-note{font-size:11px;color:#74817f;margin-top:12px}.keyline{display:grid;grid-template-columns:minmax(150px,1.1fr) minmax(190px,1.15fr) minmax(200px,1.2fr) minmax(100px,.75fr) 72px;gap:10px;align-items:center;padding:12px 10px;border-bottom:1px solid #edf0ef;font-size:var(--nic-subtext-font-size,14px)}.keyline>*{min-width:0;text-align:left;justify-self:stretch}.keyline.head{color:#687385;font-size:12px;font-weight:700}.keyline.head>*{text-align:left}.keyline select{text-align:left;text-align-last:left}.keyline:last-child{border-bottom:0}.grid.two>.card{min-width:0}.rent-history{width:100%;max-width:100%;min-width:0}.rent-history .keyline{grid-template-columns:minmax(0,1.55fr) minmax(0,.9fr) repeat(3,minmax(0,.85fr));gap:4px;min-width:0;padding:8px 3px;font-size:10px}.rent-history .keyline>*{white-space:normal;overflow-wrap:anywhere;line-height:1.3}.rent-history .keyline.head{display:grid}.control{color:var(--nic-green);font-weight:700}.bank{font-family:ui-monospace,monospace;font-size:12px}.right{text-align:right}.smallcaps{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#71807d}.foot-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:16px}\n.open-object{border:0;background:transparent;padding:0;font:inherit}.open-object:hover{text-decoration:underline}.object-detail{scroll-margin-top:20px}.review-toolbar{display:grid;grid-template-columns:1fr 1fr 150px;gap:14px;align-items:end;margin:12px 0}.review-period{border:1px solid var(--nic-border);border-radius:10px;padding:8px 12px;min-height:42px}.review-period span,.review-period strong{display:block}.review-period strong{font-size:15px}.review-table-wrap{width:100%;max-height:520px;overflow:auto}.position-table-wrap{width:100%;max-height:520px;overflow:auto;overscroll-behavior:contain}.position-table{width:100%;border-collapse:separate;border-spacing:0}.position-table thead th{position:sticky;top:0;background:#fff;z-index:5;box-shadow:0 1px 0 var(--nic-border)}.position-table .group-row td{background:var(--nic-settlement-surface);color:var(--nic-green);font-weight:750}.position-table .subtotal-row td{background:var(--nic-settlement-surface);font-weight:700}.position-table .add-row td{padding:5px 9px}.position-table .review-input{min-width:0}.review-table{min-width:900px;table-layout:fixed}.review-table th:nth-child(1){width:16%}.review-table th:nth-child(2){width:17%}.review-table th:nth-child(3){width:19%}.review-table th:nth-child(4){width:16%}.review-table th:nth-child(5){width:13%}.review-table th:nth-child(6){width:13%}.review-table th:nth-child(7){width:6%}.position-action-cell{text-align:center!important;padding-left:2px!important;padding-right:2px!important}.remove-position{width:25px;height:25px;padding:0;border:1px solid #d8dfdc;border-radius:50%;background:#fff;color:#687385;font-size:18px;line-height:1}.remove-position:hover{border-color:var(--nic-settlement-signal);background:var(--nic-settlement-signal);color:var(--nic-ink)}.review-input{width:100%;min-width:0;min-height:38px;border:1px solid #d8dfdc;border-radius:8px;padding:7px 8px;background:#fff;font-size:13px}.wizard-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:4px 0 12px}.wizard-step{border:1px solid var(--nic-border);background:#fff;border-radius:14px;padding:11px 12px;text-align:left;color:var(--nic-ink)}.wizard-step b,.wizard-step span{display:block}.wizard-step span{font-size:12px;color:var(--nic-muted);margin-top:3px}.wizard-step.active,.wizard-step:focus-visible{border-color:var(--nic-settlement-blue);background:var(--nic-settlement-surface);color:var(--nic-ink)}@media(hover:hover){.wizard-step:enabled:hover{border-color:var(--nic-settlement-blue);background:var(--nic-settlement-surface);color:var(--nic-ink);filter:none}}.wizard-panel{display:none;height:420px;border:1px solid var(--nic-border);border-radius:16px;padding:18px;margin-bottom:18px;background:#fff}.wizard-panel.active{display:flex;flex-direction:column}#abrechnung .wizard-panel[data-panel=\"1\"]{height:auto;min-height:420px}#abrechnung .wizard-panel[data-panel=\"1\"] .form-grid{gap:8px 12px}#abrechnung .wizard-panel[data-panel=\"1\"] .field label{margin-bottom:3px}#abrechnung .wizard-panel[data-panel=\"1\"] .field input,#abrechnung .wizard-panel[data-panel=\"1\"] .field select{min-height:36px;padding:7px 9px}#abrechnung .wizard-panel[data-panel=\"2\"]{height:auto;min-height:420px}#abrechnung .wizard-panel[data-panel=\"2\"] .position-table-wrap{flex:none;min-height:0;max-height:520px;overflow:auto;overscroll-behavior:contain}.wizard-panel h3{margin:0;font-size:18px}.wizard-panel .step-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}.step-heading-actions{display:flex;align-items:center;gap:14px;flex:0 0 auto}.step-heading-actions .back-step{font-size:13px;padding:7px 11px;min-height:36px;white-space:nowrap}.wizard-panel .step-heading h3{flex:1;min-width:0}.wizard-panel .step-heading button[data-next],.wizard-panel .step-heading #showPreview{width:220px;min-width:220px;flex:0 0 220px;white-space:nowrap;text-align:center;background:var(--nic-settlement-signal);border-color:var(--nic-settlement-signal);color:var(--nic-ink)}.wizard-panel .step-heading button[data-next]:hover,.wizard-panel .step-heading #showPreview:hover{background:var(--nic-settlement-signal)}.wizard-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto;padding-top:18px}.wizard-nav .mini{flex:1}@media(max-width:850px){#abrechnung .wizard-panel[data-panel=\"1\"] .form-grid{grid-template-columns:1fr}.wizard-panel{height:520px}.review-toolbar{grid-template-columns:1fr}.review-table{min-width:860px}.wizard-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.wizard-nav{flex-wrap:wrap}.wizard-nav .mini{flex-basis:100%;order:3}}\n.preview-overlay{display:none;position:fixed;inset:0;z-index:50;background:rgba(18,28,39,.72);overflow:auto;padding:24px}.preview-overlay.open{display:block}.preview-toolbar{max-width:210mm;margin:0 auto 14px;display:flex;justify-content:space-between;align-items:center;color:#fff}.preview-toolbar .btn{margin-left:8px;color:#172033}.preview-toolbar .btn.primary{color:#fff}.preview-modes{display:flex;gap:8px;margin:0 auto 14px;max-width:210mm}.preview-modes .btn.active{background:var(--nic-green);border-color:var(--nic-green);color:#fff}.preview-overlay.landlord-mode .tenant-doc{display:none}.preview-overlay.tenant-mode .landlord-doc{display:none}.tenant-doc{display:none}.preview-overlay.tenant-mode .tenant-doc{display:block}.a4-page{position:relative;width:210mm;min-height:297mm;margin:0 auto 18px;padding:12mm 10mm;background:white;box-shadow:0 12px 44px rgba(0,0,0,.24);color:#172033;font:10px/1.35 Arial,sans-serif}.a4-head{display:flex;justify-content:space-between;gap:12px;border-bottom:2px solid #075c55;padding-bottom:8px;margin-bottom:9px}.a4-head h2{font-size:19px;margin:0 0 4px;color:#075c55}.a4-head p{margin:2px 0}.a4-meta{text-align:right;font-size:9px}.a4-section{margin:8px 0 3px;padding:4px 6px;background:var(--nic-settlement-surface);color:#172033;font-weight:bold}.a4-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:8px;line-height:1.2}.a4-table th{background:#f2f4f4;text-align:left;font-size:7px;padding:4px 3px;border:1px solid #cfd6d3}.a4-table td{padding:3px;border-bottom:1px solid #e3e7e5;vertical-align:top;overflow-wrap:anywhere}.a4-table .num{text-align:right;white-space:nowrap}.a4-table .total td{font-weight:bold;border-top:1px solid #89938f;background:#f8f9f9}.a4-summary{margin-top:9px;border-top:2px solid #075c55;padding-top:6px;display:flex;justify-content:space-between;font-size:10px;font-weight:bold}.a4-note{font-size:8px;color:#596674;margin-top:8px}.a4-footer{position:absolute;left:10mm;right:10mm;bottom:12mm;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding-top:6px;border-top:1px solid #ccd5d2;font-size:8px;line-height:1.35;color:#596674}.a4-footer p{margin:0}.a4-page{padding-bottom:24mm}@media(max-width:850px){.preview-overlay{padding:10px}.a4-page{width:100%;min-height:0;padding:18px 18px 92px;overflow-x:auto}.a4-footer{left:18px;right:18px;bottom:16px;grid-template-columns:minmax(0,1fr);gap:4px}.preview-toolbar{padding:0 4px}}@media print{.preview-overlay{display:block!important;position:static;padding:0;background:white;overflow:visible}.preview-toolbar,.preview-modes,:host-context(body.settlement-printing) .wrap{display:none!important}.preview-overlay.landlord-mode .tenant-doc{display:none!important}.preview-overlay.tenant-mode .landlord-doc{display:none!important}.preview-overlay.tenant-mode .tenant-doc{display:block!important}.preview-overlay.landlord-mode .landlord-doc:nth-of-type(2){page-break-after:auto}.preview-overlay.tenant-mode .tenant-doc{page-break-after:auto}.a4-page{width:210mm;height:297mm;min-height:297mm;margin:0;box-shadow:none;page-break-after:always;overflow:hidden;padding:12mm 10mm}.a4-footer{left:10mm;right:10mm;bottom:12mm}.a4-page:last-child{page-break-after:auto}}\n@media(max-width:850px){.brand-inner{grid-template-columns:1fr auto}.brand-desc,.topnav a:not(.portal){display:none}.topnav{gap:8px}.hero h1{font-size:34px}.wrap{padding:0}.hero-inner{padding:22px 16px}.grid.two,.grid.equal{grid-template-columns:1fr}.summary{grid-template-columns:repeat(2,1fr)}.page{padding:16px}.keyline{grid-template-columns:1fr 1fr}.keyline.head{display:none}.footer{padding:12px 16px}}\n\n\n#unitReviewTable [aria-invalid=\"true\"]{border:2px solid var(--nic-settlement-signal);outline:1px dashed var(--nic-ink);outline-offset:1px}\n#unitReviewTable .confirm-review-field{display:block;font-size:.75rem;margin-top:.25rem;padding:.2rem .35rem}\n\n.shell { border:0; border-radius:0; box-shadow:none; }\n.preview-overlay { z-index:10000; }\n@media print { .preview-overlay:not(.open) { display:none!important; } }\n\n@media screen {\n .tabs { flex-wrap:wrap; }\n}\n@container (max-width: 900px) {\n .tabs { padding-inline: 10px; }\n .page-head, .wizard-panel .step-heading { flex-direction:column; align-items:stretch; gap:10px; }\n .wizard-panel { height:auto; min-height:0; }\n #abrechnung .wizard-panel[data-panel=\"1\"], #abrechnung .wizard-panel[data-panel=\"2\"] { min-height:0; }\n #abrechnung > .page-head .actions, #abrechnung [data-panel=\"0\"] .actions, .step-heading-actions { flex-wrap:wrap; gap:8px; }\n #abrechnung > .page-head .actions > .btn, #abrechnung [data-panel=\"0\"] .actions > .btn,\n .wizard-panel .step-heading button[data-next], .wizard-panel .step-heading #showPreview {\n  flex:0 1 auto; min-width:0; width:auto; max-width:100%; white-space:normal;\n }\n}\n\n@media screen {\n :host { container-type:inline-size; }\n .object-switcher select { min-width:0; max-width:100%; }\n #abrechnung .wizard-steps { grid-template-columns:repeat(auto-fit,minmax(min(100%, 112px),1fr)); }\n #abrechnung .wizard-step { min-width:0; white-space:normal; overflow-wrap:anywhere; }\n}\n\n.foot-actions { align-items:center; flex-wrap:wrap; }\n";
 
   const letterTemplateKey = 'nic-settlement-letter-template-v1';
   const defaultLetterTemplate = `{{Vermieter}}
@@ -1000,15 +1000,56 @@ Mit freundlichen Grüßen
     return {element, setActive, replaceItems};
   }
 
-  const propertyFinancingCentsMax=999999999999;
-  function parsePropertyFinancingMoney(value){
-   const raw=String(value??'').trim();
-   if(!raw)return null;
-   if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(raw))return undefined;
-   const [whole,fraction='']=raw.replace(/\./g,'').split(',');
-   const cents=Number(whole)*100+Number(fraction.padEnd(2,'0'));
-   return Number.isSafeInteger(cents)&&cents<=propertyFinancingCentsMax?cents:undefined;
+  // One monetary input contract. German grouping stays intact; a dot with
+  // one or two trailing digits is a decimal separator, e.g. pasted 825.50.
+  // Leave ambiguous grouping intact while typing and normalize on commit.
+  function euroInputText(value){
+   const text=String(value??'').trim().replace(/(\d)\s*€$/u,'$1').trim().replace('−','-');
+   return /^-?\d+\.\d{1,2}$/.test(text)?text.replace('.',','):text;
   }
+  function euroInputCents(value,{signed=false,round=false,max=Number.MAX_SAFE_INTEGER}={}){
+   const text=euroInputText(value);
+   if(!text)return null;
+   const pattern=round?/^-?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/:/^-?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/;
+   if(!pattern.test(text)||!signed&&text.startsWith('-'))return undefined;
+   const sign=text.startsWith('-')?-1:1;
+   const [whole,fraction='']=text.replace(/^-/,'').replace(/\./g,'').split(',');
+   // Strict amounts use integer cents, not floating-point multiplication.
+   const cents=round?Math.round(Number(text.replace(/\./g,'').replace(',','.'))*100):
+    sign*(Number(whole)*100+Number(fraction.padEnd(2,'0')));
+   return Number.isSafeInteger(cents)&&Math.abs(cents)<=max?cents:undefined;
+  }
+  function euroInputDisplay(cents){return germanMoney(cents/100).replace(/\s*€$/u,'');}
+  function roundedEuroInputDisplay(value){return germanMoney(Number(euroInputText(value).replace(/\./g,'').replace(',','.'))).replace(/\s*€$/u,'');}
+  function restoredEuroInput(value){
+   const cents=euroInputCents(value,{signed:true});
+   return cents===null?'':cents===undefined?String(value):euroInputDisplay(cents);
+  }
+  function machineEuroDisplay(value){
+   if(value===null||value===undefined||value==='')return '';
+   const number=Number(value),cents=Math.round(number*100);
+   return Number.isSafeInteger(cents)&&Math.abs(cents/100-number)<1e-8?euroInputDisplay(cents):String(value);
+  }
+  // Existing form controls store different formats; the visual wrapper does
+  // not change storage, business validation or the underlying input identity.
+  function decorateEuroInput(input,{wrapper=null,extraClass='',signed=false,round=false,validate=false,max=Number.MAX_SAFE_INTEGER}={}){
+   input.type='text';input.inputMode='decimal';
+   if(!wrapper){wrapper=document.createElement('span');input.before(wrapper);wrapper.append(input);}
+   wrapper.classList.add('input-with-unit','euro-input');
+   if(extraClass)wrapper.classList.add(extraClass);
+   wrapper.dataset.unit='€';
+   const read=()=>euroInputCents(input.value,{signed,round,max});
+   const check=()=>{if(validate)input.setCustomValidity(read()===undefined?'Bitte einen gültigen, nicht negativen Eurobetrag mit höchstens zwei Nachkommastellen eingeben.':'');};
+   const commit=()=>{const value=read();if(Number.isInteger(value))input.value=round?roundedEuroInputDisplay(input.value):euroInputDisplay(value);check();};
+   input.addEventListener('input',check);
+   input.addEventListener('change',commit);
+   input.addEventListener('blur',commit);
+   check();
+   return wrapper;
+  }
+  const propertyFinancingCentsMax=999999999999;
+  function parsePropertyFinancingMoney(value){return euroInputCents(value,{max:propertyFinancingCentsMax});}
+
   function validPropertyFinancing(entry){
    if(!entry||!['financed','unfinanced'].includes(entry.status))return false;
    const {principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents}=entry;
@@ -2298,6 +2339,7 @@ Mit freundlichen Grüßen
        money.className = 'position-money-field';
        control.before(money);
        money.append(control);
+       decorateEuroInput(control,{wrapper:money,signed:true,round:true});
       }
       if(!cell.classList.contains('position-action-cell')){
        const slot=document.createElement('div');slot.className='review-confirmation-slot';cell.append(slot);
@@ -2436,14 +2478,14 @@ Mit freundlichen Grüßen
     }
     function parseGermanNumber(value){const normalized=String(value??'').trim().replace(/\s*€$/,'').replace(/\./g,'').replace(',','.').replace('−','-');const number=Number(normalized);return Number.isFinite(number)?number:0}
     function validReviewNumber(value){return /^[-−]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?$/.test(String(value??'').trim())}
-    function formatReviewMoney(input){if(validReviewNumber(input.value))input.value=germanMoney(parseGermanNumber(input.value)).replace(' €','')}
+    // Review amounts use the shared monetary formatter; quantities retain their own decimal semantics.
     let balanceFields=null,balanceSummary=null;
     function hasEnteredPosition(row){return Boolean(row.dataset.ocrValues||row.dataset.ocrOriginal||positionHasData(row));}
     function positionAmountSummary(rows,selector){
      const active=rows.filter(hasEnteredPosition);
      const amounts=active.map(row=>{
       const value=row.querySelector(selector)?.value.trim();
-      return validReviewNumber(value)?Math.round(parseGermanNumber(value)*100):null;
+      return euroInputCents(value,{signed:true,round:true})??null;
      });
      const known=amounts.filter(value=>value!==null);
      return {cents:known.length?known.reduce((sum,value)=>sum+value,0):null,incomplete:amounts.includes(null)};
@@ -2453,12 +2495,12 @@ Mit freundlichen Grüßen
     function reviewRows(){return [...root.querySelectorAll('#unitReviewTable tbody tr.review-position-row')]}
     function recalculateReviewRow(row){
      if(isDirectImported(row)){delete row.querySelector('.review-result').dataset.calculated;return;}
-     const amount=parseGermanNumber(row.querySelector('.review-money')?.value);
+     const amount=parseGermanNumber(euroInputText(row.querySelector('.review-money')?.value));
      const base=parseGermanNumber(row.querySelector('.review-base')?.value);
      const share=parseGermanNumber(row.querySelector('.review-share')?.value);
      const result=row.querySelector('.review-result');
      const fields=['money','base','share'].map(name=>row.querySelector('.review-'+name));
-     if(base>0&&share>=0&&share<=base&&fields.every(field=>validReviewNumber(field.value))){
+     if(base>0&&share>=0&&share<=base&&fields.every((field,index)=>index===0?Number.isInteger(euroInputCents(field.value,{signed:true,round:true})):validReviewNumber(field.value))){
       result.value=germanMoney(amount*share/base).replace(' €','');
       result.dataset.calculated='true';
      }else if(result.dataset.calculated){result.value='';delete result.dataset.calculated}
@@ -2600,7 +2642,7 @@ Mit freundlichen Grüßen
     root.getElementById('unitReviewTable')?.addEventListener('change',event=>{
      const row=event.target.closest('.review-position-row');
      if(row&&event.target.matches('.review-key,.review-position'))applyPositionAllocation(row,event.target.matches('.review-key'));
-     if(row&&event.target.matches('.review-money,.review-result'))formatReviewMoney(event.target);
+     if(row&&event.target.matches('.review-money'))recalculateReviewRow(row);
      updateSubtotals();
     });
     root.getElementById('unitReviewTable')?.addEventListener('click',event=>{
@@ -2760,7 +2802,7 @@ Mit freundlichen Grüßen
     }
     
     const positionFields = ['position','key','money','base','share','result'];
-    const valuesOf = row => positionFields.map(field => row.querySelector('.review-' + field).value);
+    const valuesOf = row => positionFields.map(field => {const value=row.querySelector('.review-' + field).value;return ['money','result'].includes(field)?euroInputText(value):value;});
     const insertPosition = (category, name) => {
      const row = makePositionRow(category, name, true);
      root.querySelector('[data-subtotal="' + category + '"]').before(row);
@@ -3222,8 +3264,9 @@ Mit freundlichen Grüßen
         const note=makeImportEl('span');
         const partial=makeImportEl('details');
         const field=makeImportEl('input');
-        const label=makeImportEl('label','Umlagefähiger Betrag (€/Jahr)');
+        const label=makeImportEl('label','Jährlicher umlagefähiger Betrag');
         label.append(field);
+        decorateEuroInput(field,{signed:true});
         partial.append(makeImportEl('summary','Teilweise umlagefähig'),label);
         partial.addEventListener('toggle',()=>{
          if(partial.open){field.focus();return;}
@@ -3252,7 +3295,7 @@ Mit freundlichen Grüßen
         field.addEventListener('input',()=>field.setCustomValidity(''));
         field.addEventListener('change',()=>{
          const amount=ocrCents(row.share),entered=field.value.trim();
-         const parsed=validReviewNumber(entered)&&!/,\d{3,}$/.test(entered)?Math.round(parseGermanNumber(entered)*100):NaN;
+         const parsed=euroInputCents(entered,{signed:true});
          if(entered&&(!Number.isSafeInteger(parsed)||parsed<Math.min(0,amount)||parsed>Math.max(0,amount))){
           field.setCustomValidity('Bitte nur den umlagefähigen Anteil zwischen 0 € und '+germanMoney(amount/100)+' mit maximal zwei Nachkommastellen eingeben.');
           field.reportValidity();return;
@@ -5001,9 +5044,9 @@ Mit freundlichen Grüßen
        row.querySelector('.review-base').value = item.base;
        row.querySelector('.review-share').value = item.part;
        if(item.scoped){for(const name of ['base','share']){const field=row.querySelector('.review-'+name);delete field.dataset.autoValue;field.dataset.manualValue='true';}}
-       row.querySelector('.review-money').value = item.total;
+       row.querySelector('.review-money').value = restoredEuroInput(item.total);
        if(!item.total||item.uncertainTotal){const money=row.querySelector('.review-money');if(item.uncertainTotal)money.title='Unsicherer Originalbetrag: '+item.uncertainTotal+' – bitte mit dem Beleg abgleichen.';flagReviewField(money);}
-       row.querySelector('.review-result').value = item.share;
+       row.querySelector('.review-result').value = restoredEuroInput(item.share);
        if(item.uncertainShare)row.querySelector('.review-result').title='Unsicherer Originalbetrag: '+item.uncertainShare+' – bitte mit dem Beleg abgleichen.';
        delete row.querySelector('.review-result').dataset.calculated;
        for (const [field, value] of [['key',effective],['base',row.querySelector('.review-base').value],['share',row.querySelector('.review-share').value],['result',row.querySelector('.review-result').value]]) {
@@ -5728,7 +5771,7 @@ ${form.elements.fromName.value}`;
     }
     function restorePositionRow(block, values, flagged = [], timing = {}, normalizeNote = false) {
      const row = insertPosition(block, '');
-     positionFields.forEach((name,i)=>row.querySelector('.review-'+name).value=name==='key'&&values[i]==='Externe Abrechnung'?'Direktzuordnung':values[i]);
+     positionFields.forEach((name,i)=>row.querySelector('.review-'+name).value=name==='key'&&values[i]==='Externe Abrechnung'?'Direktzuordnung':['money','result'].includes(name)?restoredEuroInput(values[i]):values[i]);
      if(values[1]==='Externe Abrechnung')row.dataset.directImported='true';
      for(const n of ['base','share']){
       const field=row.querySelector('.review-'+n);
@@ -5966,7 +6009,7 @@ ${form.elements.fromName.value}`;
       if(Object.hasOwn(data.payments||{},key))settlementPayments[key]=data.payments[key];
       else delete settlementPayments[key];
      }
-     for(const [key,fields] of Object.entries(balanceFields))fields.forEach(({input},index)=>{input.value=data.references?.[key]?.[index]||'';});
+     for(const [key,fields] of Object.entries(balanceFields))fields.forEach(({input},index)=>{input.value=restoredEuroInput(data.references?.[key]?.[index]||'');});
      byId('positionTemplateBody').querySelectorAll('.review-position-row').forEach(row=>row.remove());
      const restored=data.rows.map(([block,values,flagged=[],timing={}])=>restorePositionRow(block,values,flagged,timing));
      renderUnits();renderBillingContacts();updateSubtotals();updateBalance();
@@ -6548,8 +6591,8 @@ ${form.elements.fromName.value}`;
      for(const u of savedUnits){const o=savedObjects.find(x=>x.id===u.objectId);unit.add(new Option([o?.fields?.propertyName,u.name].filter(Boolean).join(' · '),u.id));}
      unit.required=true;unit.value=existing?.unitId||(fromBilling?billingUnitRecord()?.id:'')||'';unit.disabled=!!existing||fromBilling;
      const start=field('Mietbeginn','date',existing?.start||''),end=field('Mietende (optional)','date',existing?.end||'');start.required=true;
-     const deposit=field('Mietkaution (optional)','number',existing?.deposit??'');
-     deposit.min='0';deposit.step='0.01';
+     const deposit=field('Mietkaution (optional)','text',machineEuroDisplay(existing?.deposit));
+     decorateEuroInput(deposit,{validate:true});
      const costMode=field('Betriebskosten','select');
      costMode.add(new Option('Vorauszahlung',''));
      costMode.add(new Option('Pauschale einschließlich Heizkosten','flat'));
@@ -6581,7 +6624,7 @@ ${form.elements.fromName.value}`;
      function addTerms(values={}){
       const group=document.createElement('fieldset');group.className='form-grid';const legend=document.createElement('legend');legend.textContent='Mietkonditionen';group.append(legend);
       periodIds.set(group,existing&&values.id?values.id:modelId());
-      for(const [key,caption] of rentFields){const label=document.createElement('label');label.className='field';const span=document.createElement('span');span.textContent=caption;const input=document.createElement('input');input.name=key;input.type=key==='validFrom'?'date':'number';if(input.type==='number'){input.min='0';input.step='0.01';}input.value=values[key]??'';input.required=key!=='heatingCosts';label.append(span,input);group.append(label);}
+      for(const [key,caption] of rentFields){const label=document.createElement('label');label.className='field';const span=document.createElement('span');span.textContent=caption.replace(' (€)','');const input=document.createElement('input');input.name=key;input.type=key==='validFrom'?'date':'text';input.value=key==='validFrom'?values[key]??'':machineEuroDisplay(values[key]);input.required=key!=='heatingCosts';label.append(span,input);if(key!=='validFrom')decorateEuroInput(input,{validate:true});group.append(label);}
       const remove=action('Mietkonditionen entfernen',()=>group.remove());remove.className='contact-edit';group.append(remove);periods.append(group);
      }
      for(const p of existing?.periods||[])addTerms(p);
@@ -6589,7 +6632,7 @@ ${form.elements.fromName.value}`;
       for(const group of periods.children){
        const operating=group.querySelector('[name="operatingCosts"]');
        const heating=group.querySelector('[name="heatingCosts"]');
-       operating.previousElementSibling.textContent=costMode.value==='flat'?'Betriebskostenpauschale':rentFields.find(([key])=>key==='operatingCosts')[1];
+       operating.closest('label').firstElementChild.textContent=costMode.value==='flat'?'Betriebskostenpauschale':rentFields.find(([key])=>key==='operatingCosts')[1].replace(' (€)','');
        heating.closest('label').hidden=costMode.value==='flat';
        heating.disabled=costMode.value==='flat';
       }
@@ -6601,7 +6644,11 @@ ${form.elements.fromName.value}`;
      const status=document.createElement('p');status.className='full';status.setAttribute('role','status');form.append(status);
      const cancel=action('Abbrechen',()=>dialog.close());cancel.className='btn';const save=document.createElement('button');save.type='submit';save.className='btn settlement-highlight';save.textContent='Speichern';form.append(cancel,save);
      form.addEventListener('submit',async e=>{e.preventDefault();if(contacts[index]!==owner){status.textContent='Kontakt wurde geändert. Bitte erneut öffnen.';return;}
-      const next={...(existing||{}),id:existing?.id||modelId(),unitId:unit.value,tenantId:String(index),start:start.value,end:end.value,periods:[...periods.querySelectorAll('fieldset')].map(group=>({id:periodIds.get(group),...Object.fromEntries([...group.querySelectorAll('input')].map(i=>[i.name,i.value]))}))};
+      const machineValue=input=>{const amount=euroInputCents(input.value);return amount===null?'':amount===undefined?null:String(amount/100);};
+      const currencyFields=[deposit,...periods.querySelectorAll('input:not([type=date]):not(:disabled)')];
+      const invalid=currencyFields.find(input=>machineValue(input)===null);
+      if(invalid){status.textContent='Bitte einen gültigen, nicht negativen Eurobetrag mit höchstens zwei Nachkommastellen eingeben.';invalid.focus();return;}
+      const next={...(existing||{}),id:existing?.id||modelId(),unitId:unit.value,tenantId:String(index),start:start.value,end:end.value,periods:[...periods.querySelectorAll('fieldset')].map(group=>({id:periodIds.get(group),...Object.fromEntries([...group.querySelectorAll('input')].map(i=>[i.name,i.type==='date'?i.value:i.disabled?'':machineValue(i)]))}))};
       if(existing?.residents!==undefined){
        const removed=existing.residents.filter(resident=>!retainedResidents.has(resident.id));
        if(removed.length&&(settlementArchive.some(record=>record.unitId===existing.unitId||record.leaseId===existing.id)||Object.values(contacts).some(contact=>removed.some(resident=>contact?.[postalLeaseIndex]===resident.id)))){
@@ -6609,7 +6656,7 @@ ${form.elements.fromName.value}`;
        }
        if(retainedResidents.size)next.residents=[...retainedResidents.values()];else delete next.residents;
       }
-      if(deposit.value||existing?.deposit!==undefined)next.deposit=deposit.value;
+      if(deposit.value||existing?.deposit!==undefined)next.deposit=machineValue(deposit);
       if(costMode.value||existing?.costMode!==undefined)next.costMode=costMode.value;
       if(costMode.value==='flat')for(const term of next.periods)term.heatingCosts='';
       if(existing&&!savedLeases.includes(existing)){status.textContent='Das Mietverhältnis wurde inzwischen geändert. Bitte erneut öffnen.';return;}
@@ -6886,6 +6933,7 @@ ${form.elements.fromName.value}`;
       const status = document.createElement('small');
       status.setAttribute('aria-live','polite');
       field.append(input, status);
+      decorateEuroInput(input,{signed:true});
       group.append(field);
       input.addEventListener('input', updateBalance);
       return {input,status};
@@ -7012,7 +7060,7 @@ ${form.elements.fromName.value}`;
       const scoped=balanceRows(rows,id);
       const entries=balanceFields[id].map(({input,status},index)=>{
        const actual=positionAmountSummary(scoped,index?'.review-result':'.review-money');
-       const expected=cents(input.value);
+       const expected=euroInputCents(input.value,{signed:true})??null;
        incomplete ||= actual.incomplete;
        if(expected===null)status.textContent=input.value.trim()?' Betrag mit zwei Nachkommastellen eingeben.':' Belegbetrag fehlt.';
        else if(actual.cents===null||actual.incomplete)status.textContent=' Abgleich offen · Beträge fehlen oder sind ungültig.';
@@ -8289,11 +8337,9 @@ ${form.elements.fromName.value}`;
      function amount(parent,label,key){
       const input=control(parent,label);
       input.type='text';input.inputMode='decimal';input.maxLength=23;
-      const wrapper=el('div','property-financing-amount');input.before(wrapper);
-      const unit=el('span','','€');unit.setAttribute('aria-hidden','true');wrapper.append(input,unit);
+      decorateEuroInput(input,{extraClass:'property-financing-amount',max:propertyFinancingCentsMax});
       if(key)controls[key]=input;
       input.addEventListener('input',refresh);
-      input.addEventListener('blur',()=>{const cents=parsePropertyFinancingMoney(input.value);if(Number.isInteger(cents))input.value=format.format(cents/100);});
       return input;
      }
      amount(debt,'Finanzierte Summe','principalCents');
@@ -9221,31 +9267,16 @@ ${form.elements.fromName.value}`;
     unitPropertyTax.id='unitPropertyTax';
     unitPropertyTax.inputMode='decimal';
     const propertyTaxField=byId('unitShare').closest('.field').cloneNode(false);
-    const propertyTaxLabel=makeImportEl('label','Grundsteuer');
+    const propertyTaxLabel=makeImportEl('label','Grundsteuer jährlich');
     propertyTaxLabel.htmlFor=unitPropertyTax.id;
-    const propertyTaxInput=makeImportEl('div');
-    propertyTaxInput.className='input-with-unit annual-tax-input';
-    propertyTaxInput.dataset.unit='Euro/Jahr';
-    const propertyTaxUnit=makeImportEl('span','Euro/Jahr');
-    propertyTaxUnit.id='unitPropertyTaxUnit';
-    propertyTaxUnit.className='annual-tax-unit';
-    unitPropertyTax.setAttribute('aria-describedby',propertyTaxUnit.id);
-    propertyTaxInput.append(unitPropertyTax,propertyTaxUnit);
-    propertyTaxField.append(propertyTaxLabel,propertyTaxInput);
+    propertyTaxField.append(propertyTaxLabel,unitPropertyTax);
+    decorateEuroInput(unitPropertyTax,{round:true});
     byId('unitShare').closest('.field').after(propertyTaxField);
 
     function formatAnnualPropertyTax(value){
-     const text=String(value??'').trim();
-     if(!text)return '';
-     const localized=/^\d+\.\d{1,2}$/.test(text)?text.replace('.',','):text;
-     if(!validReviewNumber(localized)||localized.startsWith('-')||localized.startsWith('−'))return null;
-     const number=Number(localized.replace(/\./g,'').replace(',','.'));
-     return Number.isSafeInteger(Math.round(number*100))?germanMoney(number).replace(/\s*€$/u,''):null;
+     const cents=euroInputCents(value,{round:true});
+     return cents===null?'':cents===undefined?null:roundedEuroInputDisplay(value);
     }
-    unitPropertyTax.addEventListener('blur',()=>{
-     const formatted=formatAnnualPropertyTax(unitPropertyTax.value);
-     if(formatted!==null)unitPropertyTax.value=formatted;
-    });
     const unitType=document.createElement('select');unitType.id='unitType';for(const kind of ['Wohnung','Garage','Stellplatz','Gewerbeeinheit','Sonstige Einheit'])unitType.add(new Option(kind,kind));const unitTypeField=document.createElement('div');unitTypeField.className='field full';const unitTypeLabel=document.createElement('label');unitTypeLabel.htmlFor='unitType';unitTypeLabel.textContent='Einheitenart';unitTypeField.append(unitTypeLabel,unitType);byId('unitShare').closest('.form-grid').append(unitTypeField);
     const unitEditFields={unitName:'name',unitFloor:'floor',unitArea:'area',unitObjectArea:'objectArea',unitShare:'share',unitRooms:'rooms',unitGardenArea:'gardenArea'};
     const unitObjectSelect = byId('unitObjectSelect');
@@ -12187,7 +12218,7 @@ ${form.elements.fromName.value}`;
       if(!modelBlocked)for(const contact of Object.values(contacts)){
        if(Array.isArray(contact))delete contact[contactFields.length];
       }
-      for (const [key, fields] of Object.entries(balanceFields)) fields.forEach(({input}, index) => { input.value = saved.references?.[key]?.[index] ?? (key==='wohngeld'?saved.ocrImportAudit?.verification?.references?.wohngeld?.[index]??'':''); });
+      for (const [key, fields] of Object.entries(balanceFields)) fields.forEach(({input}, index) => { input.value = restoredEuroInput(saved.references?.[key]?.[index] ?? (key==='wohngeld'?saved.ocrImportAudit?.verification?.references?.wohngeld?.[index]??'':'')); });
       updateContacts();
       renderContacts();
       for (const field of draftFields) if(!field.id.startsWith('objectPositionKey')&&Object.hasOwn(saved.fields,field.id))field.value=saved.fields[field.id]??'';
@@ -12371,7 +12402,7 @@ ${form.elements.fromName.value}`;
        const amountField=document.createElement('span');amountField.className='distribution-amount-field';
        const amount=document.createElement('input');amount.type='text';amount.readOnly=true;amount.tabIndex=-1;
        amount.setAttribute('aria-label','Geleistete Vorauszahlung des Eigentümers in Euro');
-       amount.value='0,00';amountField.append(amount);editor.append(amountField);payment.append(editor);
+       amount.value='0,00';amountField.append(amount);decorateEuroInput(amount,{wrapper:amountField});editor.append(amountField);payment.append(editor);
       }
       updateBalance();
      }
@@ -12389,7 +12420,7 @@ ${form.elements.fromName.value}`;
      input.setAttribute('aria-label', 'Geleistete Vorauszahlung für ' + tenantLabel(lease.tenantId) + ' in Euro');
      const showSavedAmount = () => {
       const paid = advanceCents(lease, start, end);
-      input.value = paid === null ? '' : (paid / 100).toFixed(2).replace('.', ',');
+      input.value = paid === null ? '' : euroInputDisplay(paid);
      };
      input.placeholder = 'Offen';
      const paymentKey = settlementPaymentKey(lease);
@@ -12410,14 +12441,14 @@ ${form.elements.fromName.value}`;
      });
      input.addEventListener('blur', () => {
       const amount = paymentInputCents(input.value);
-      if (amount !== null) input.value = (amount / 100).toFixed(2).replace('.', ',');
+      if (amount !== null) input.value = euroInputDisplay(amount);
       check();
      });
      paymentEditors.set(paymentKey, {input, status, initialValue: input.value, scheduled: scheduledAdvanceCents(lease,start,end)});
      const button = action('Übernehmen', () => {if(savePaymentEditors())renderTimeDistribution();});
      button.classList.add('settlement-highlight');
      button.setAttribute('aria-label', 'Vorauszahlung für ' + tenantLabel(lease.tenantId) + ' übernehmen');
-     const amountField=document.createElement('span');amountField.className='distribution-amount-field';amountField.append(input);
+     const amountField=document.createElement('span');amountField.className='distribution-amount-field';amountField.append(input);decorateEuroInput(input,{wrapper:amountField});
      editor.append(amountField, button);
      const landscapeAttachment=action('+ Anlage',()=>openHeatingDialog(lease,attachmentStatus));
      landscapeAttachment.classList.add('settlement-highlight','distribution-pano-attachment');
@@ -12429,11 +12460,7 @@ ${form.elements.fromName.value}`;
      check();
     }
     function paymentInputCents(value) {
-     const normalized = value.trim();
-     if (!/^(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$/.test(normalized)) return null;
-     const [whole, decimals = ''] = normalized.split(',');
-     const amount = cents(whole + ',' + decimals.padEnd(2, '0'));
-     return Number.isSafeInteger(amount) ? amount : null;
+     return euroInputCents(value)??null;
     }
     function savePaymentEditors() {
      const changes = {};
@@ -15113,12 +15140,10 @@ ${form.elements.fromName.value}`;
       .billing-object-row .field{min-width:0}
       .billing-object-row input,.billing-object-row select{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
       .billing-object-row:has(#wizardFrom){gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
-      .billing-object-row input[type=date]{display:block;-webkit-appearance:none;appearance:none;min-inline-size:0;max-inline-size:100%}
-      .billing-object-row input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0}
+      .billing-object-row input[type=date]::-webkit-date-and-time-value{text-align:left}
       #abrechnung .billing-group > .form-grid{grid-template-columns:repeat(2,minmax(0,1fr));min-width:0;gap:12px}
       #abrechnung .billing-group > .form-grid > .field{min-width:0;max-width:100%}
-      #abrechnung .billing-group .field input[type=date]{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-inline-size:0;max-inline-size:100%;-webkit-appearance:none;appearance:none}
-      #abrechnung .billing-group .field input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0;min-height:1.5em}
+      #abrechnung .billing-group .field input[type=date]::-webkit-date-and-time-value{text-align:left}
       @media(max-width:700px) and (orientation:portrait){#abrechnung .billing-group > .form-grid{grid-template-columns:minmax(0,1fr)}}
       @container(max-width:520px){.billing-object-row:has(#wizardFrom){grid-template-columns:minmax(0,1fr)}}
       @media(max-width:700px) and (orientation:portrait){.billing-object-row:has(#wizardFrom){grid-template-columns:minmax(0,1fr)}}
@@ -15280,8 +15305,8 @@ ${form.elements.fromName.value}`;
       #unitReviewTable .review-position-row .remove-position:is(:hover,:active){border:0;background:transparent;box-shadow:none;transform:none;filter:none}
       .nic-delete-icon{display:inline-block;width:22px;height:22px;vertical-align:middle;flex:none;color:var(--nic-ink)}
       .position-money-field{position:relative;min-width:0}
-      .position-money-field::after{content:'€';position:absolute;inset-inline-end:9px;top:calc(var(--nic-review-field-height) / 2);transform:translateY(-50%);color:var(--nic-muted);pointer-events:none;font-size:var(--nic-subtext-font-size,14px);font-variant-numeric:tabular-nums}
-      .position-money-field .review-input{padding-inline-end:calc(8px + var(--position-euro-width));text-align:right}
+      .position-money-field.input-with-unit::after{inset-inline-end:9px;top:calc(var(--nic-review-field-height) / 2)}
+      .position-money-field.euro-input .review-input{padding-inline-end:calc(8px + var(--position-euro-width,1ch))!important}
       .position-section-toggle{border-radius:12px}
       #abrechnung button[data-add-position]{
         box-sizing:border-box;display:inline-flex;justify-content:flex-start;align-items:center;
@@ -15359,8 +15384,22 @@ ${form.elements.fromName.value}`;
       .field input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),.field select,.object-switcher select,
       #abrechnung .wizard-panel[data-panel="1"] .field input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),
       #abrechnung .wizard-panel[data-panel="1"] .field select{
-        box-sizing:border-box;height:var(--nic-field-height);min-height:var(--nic-field-height);padding:10px 12px;
-        padding-inline-end:var(--nic-field-end-padding,12px);font:inherit;line-height:1.5;min-width:0;
+        box-sizing:border-box;width:100%;min-width:0;max-width:100%;
+        height:var(--nic-field-height);min-height:var(--nic-field-height);padding:10px 12px;
+        padding-inline-end:var(--nic-field-end-padding,12px);font:inherit;line-height:1.5;
+      }
+      /* WebKit's native date picker has an intrinsic logical width. Contain the
+         control and its inner value in the grid track, regardless of viewport
+         or whether the date is empty. Keep the native date picker and focus. */
+      .form-grid > .field,.form-grid > fieldset{min-width:0;min-inline-size:0;max-width:100%;box-sizing:border-box}
+      .field input[type=date],.meter-reading-row > input[type=date]{
+        display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;
+        min-inline-size:0;max-inline-size:100%;-webkit-min-logical-width:0;
+        height:var(--nic-field-height);min-height:var(--nic-field-height);max-height:var(--nic-field-height);
+        -webkit-appearance:none;appearance:none;
+      }
+      .field input[type=date]::-webkit-date-and-time-value,.meter-reading-row > input[type=date]::-webkit-date-and-time-value{
+        min-width:0;min-height:0;line-height:1.5;
       }
       select.field,.field select,.object-switcher select,select.review-input{
         appearance:none;-webkit-appearance:none;
@@ -15443,7 +15482,19 @@ ${form.elements.fromName.value}`;
        max-height:calc(100dvh - 24px);padding:20px;overflow:auto;
       }
       .lease-editor-dialog > h3{margin:0 0 12px}
-      .lease-editor-dialog > form{margin:0;min-width:0;gap:12px}
+      .lease-editor-dialog > form{margin:0;min-width:0;max-width:100%;gap:12px}
+      .lease-editor-dialog fieldset.form-grid{
+       min-inline-size:0;min-width:0;max-width:100%;box-sizing:border-box;margin-inline:0;
+       container-type:inline-size;grid-template-columns:minmax(0,1fr);
+      }
+      /* Native fieldset legends otherwise keep their intrinsic text width in WebKit. */
+      .lease-editor-dialog fieldset.form-grid > legend{min-inline-size:0;max-inline-size:100%;max-inline-size:100cqi;overflow-wrap:anywhere;white-space:normal}
+      .lease-editor-dialog .field:not([hidden]){
+       display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin:0;
+       min-inline-size:0;width:100%;max-width:100%;align-self:end;
+      }
+      .lease-editor-dialog .field > span{min-width:0;overflow-wrap:anywhere}
+      .lease-editor-dialog .field > :is(input,select,.input-with-unit){margin:0;min-width:0;max-width:100%}
       .lease-editor-dialog > form > [role=status]:empty{display:none}
       @media(min-width:701px){
        .lease-editor-dialog.import-assignment-dialog{min-height:min(560px,calc(100dvh - 24px))}
@@ -15451,9 +15502,14 @@ ${form.elements.fromName.value}`;
        .lease-editor-dialog > form > label.field:not(:first-child){grid-column:auto}
        .lease-editor-dialog > form > label.field:first-child{grid-column:1/-1}
        .lease-editor-dialog > form > .full:not(label){grid-column:1/-1;min-width:0}
-       .lease-editor-dialog > form > div.full > fieldset.form-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px;min-width:0}
+       /* Keep paired date/amount fields readable on tablets. Four columns
+          require desktop width; inside smaller dialogs they must never overlap. */
+       .lease-editor-dialog > form > div.full > fieldset.form-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
        .lease-editor-dialog > form > div.full > fieldset.form-grid > .field{grid-column:auto;min-width:0}
        .lease-editor-dialog > form > div.full > fieldset.form-grid > .contact-edit{grid-column:1/-1}
+      }
+      @media(min-width:1180px){
+       .lease-editor-dialog > form > div.full > fieldset.form-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
       }
       @media(max-width:700px){
        .lease-editor-dialog.import-assignment-dialog{width:calc(100% - 24px);max-width:calc(100% - 24px);padding:14px}
@@ -15510,9 +15566,6 @@ ${form.elements.fromName.value}`;
       .property-financing .meter-form .field{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin:0;min-width:0}
       .property-financing .meter-form :is(input,select){width:100%;height:var(--nic-field-height,44px);min-height:40px;margin:0}
       .property-financing .meter-form input{text-align:right;font-variant-numeric:tabular-nums}
-      .property-financing-amount{position:relative;min-width:0}
-      .property-financing .meter-form .property-financing-amount input{padding-inline-end:2.5rem!important}
-      .property-financing-amount span{position:absolute;inset-inline-end:.8rem;top:50%;transform:translateY(-50%);pointer-events:none}
       .property-financing-summary{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:6px 12px;margin:0}
       .property-financing-summary dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
       .property-financing .property-financing-remove{margin-inline-end:auto;min-width:44px;min-height:44px}
@@ -15546,7 +15599,6 @@ ${form.elements.fromName.value}`;
        .meter-editor .meter-form .field:not(:has(input[type=checkbox])){display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:5px!important;align-items:start!important;width:100%;min-width:0}
        .meter-editor .meter-field-label{hyphens:none;overflow-wrap:normal}
        .meter-editor .meter-form :is(input:not([type=checkbox]),select,textarea){width:100%!important;min-width:0!important;max-width:100%!important;box-sizing:border-box!important;margin:0!important}
-       .meter-editor .meter-form input[type=date]{display:block;min-inline-size:0!important;max-inline-size:100%!important;-webkit-min-logical-width:0}
        .meter-editor .meter-reading-header{display:none!important}
        .meter-editor .meter-reading-row:not(.meter-reading-header){display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-areas:"dateLabel dateLabel" "date date" "valueLabel valueLabel" "value remove";gap:5px 8px;padding:8px 0 12px;align-items:center;min-width:0}
        .meter-editor .meter-reading-row:not(.meter-reading-header)+.meter-reading-row{border-top:1px solid var(--nic-border);padding-top:12px}
@@ -15657,14 +15709,13 @@ ${form.elements.fromName.value}`;
         #schluessel .allocation-mapping-group{padding-inline:8px}
         #schluessel .allocation-mapping-group > summary{gap:4px;hyphens:none}
       }
-      .input-with-unit{position:relative;width:100%;min-width:0}
+      .input-with-unit{position:relative;width:100%;min-width:0;max-width:100%;box-sizing:border-box}
       .input-with-unit::after{content:attr(data-unit);position:absolute;inset-inline-end:12px;top:50%;transform:translateY(-50%);color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px);line-height:1;pointer-events:none}
       .field .input-with-unit input,#abrechnung .wizard-panel[data-panel="1"] .field .input-with-unit input{padding-inline-end:48px}
-      .annual-tax-input{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center}
-      .annual-tax-input::after{content:none}
-      .annual-tax-input > *{grid-row:1}
-      #einheiten .annual-tax-input #unitPropertyTax{grid-column:1/-1;text-align:right;padding-inline-end:calc(24px + 9ch)}
-      .annual-tax-unit{grid-column:2;z-index:1;margin-inline-end:12px;color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px);pointer-events:none}
+      /* One internal suffix and numeric alignment for every euro input. */
+      .input-with-unit.euro-input{display:block}
+      .input-with-unit.euro-input::after{font-variant-numeric:tabular-nums}
+      .input-with-unit.euro-input > input{box-sizing:border-box;width:100%;min-width:0;max-width:100%;text-align:right;font-variant-numeric:tabular-nums;padding-inline-end:calc(24px + 1ch)!important}
       /* Right-align numeric master data; reserve a separate suffix area. */
       :is(#objekte,#einheiten) .field input:is(#propertyArea,#propertyUnits,#propertyOwnershipShare,#propertyBuildYear,#unitArea,#unitObjectArea,#unitShare,#unitRooms,#unitGardenArea,#unitPropertyTax),
       #abrechnung .billing-master-group .field input:is(#billingObjectArea,#billingObjectUnits,#billingObjectShare,#billingBuildYear,#billingUnitArea,#billingUnitObjectArea,#billingUnitShare){
@@ -15750,7 +15801,7 @@ ${form.elements.fromName.value}`;
       #timeDistribution .distribution-weight-fields:empty{display:none}
       #timeDistribution .direct-time-assignment{margin-block:16px 8px;width:100%}
       #timeDistribution .direct-time-hint{margin-block:0 16px;padding:0}
-      :is(.field,.object-switcher,.letter-template-fields,.archive-filter-fields) select,#timeDistribution select{box-sizing:border-box;width:100%;max-width:100%;min-width:0}
+      :is(.field,.object-switcher,.letter-template-fields,.archive-filter-fields) select,#timeDistribution select{box-sizing:border-box;width:100%;max-width:100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       label:has(> select){min-width:0}
       label > select,.heating-master-form > .field > select{display:block;box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%!important;justify-self:stretch;align-self:stretch}
       .heating-master-form > .field:not(.meter-note){display:grid!important;grid-template-columns:minmax(0,1fr)!important;width:100%;min-width:0;justify-items:stretch}
@@ -15770,17 +15821,10 @@ ${form.elements.fromName.value}`;
       @container (max-width:760px){.distribution-balance-label{display:block}.distribution-summary th:first-child{width:18%}.distribution-summary th:nth-child(2){width:20%}.distribution-summary th:nth-child(3){width:28%}.distribution-summary th:nth-child(4){width:22%}.distribution-summary th:nth-child(5){width:12%}}
       .distribution-payment-editor{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
       .distribution-payment-editor.field input{flex:0 0 auto;width:calc(var(--payment-width,10ch) + 24px);max-width:100%;text-align:right;font-variant-numeric:tabular-nums}
-      .distribution-amount-field{display:contents}
+      #timeDistribution .distribution-amount-field.euro-input{width:auto;max-width:100%;flex:0 1 auto}
       #timeDistribution .distribution-owner-payment input{background:transparent!important;box-shadow:none!important;cursor:default;outline:none!important;--payment-width:10ch}
-      #timeDistribution .distribution-owner-payment .distribution-amount-field{position:relative}
-      @media not all and (max-width:700px) and (orientation:portrait){
-       #timeDistribution .distribution-owner-payment input{padding-inline-end:30px}
-       #timeDistribution .distribution-owner-payment .distribution-amount-field{display:block;max-width:100%}
-       #timeDistribution .distribution-owner-payment .distribution-amount-field::after{content:'€';position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%);color:var(--nic-muted);pointer-events:none}
-      }
       @media (max-width:700px) and (orientation:portrait){
-        #timeDistribution .distribution-amount-field{display:block;position:relative;min-width:0}
-        #timeDistribution .distribution-amount-field::after{content:'€';position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%);color:var(--nic-muted);pointer-events:none}
+        #timeDistribution .distribution-amount-field.euro-input{width:100%}
       }
       .distribution-payment-editor input.payment-pending{border-color:var(--nic-settlement-signal);outline:1px dashed var(--nic-ink);outline-offset:1px}
       .distribution-payment-editor .btn{padding:4px 7px;min-width:0;max-width:100%;min-height:0;font-size:.8em;white-space:normal;overflow-wrap:anywhere}
@@ -15798,7 +15842,7 @@ ${form.elements.fromName.value}`;
          #timeDistribution .distribution-summary th:nth-child(3){width:40%}
          #timeDistribution .distribution-summary :is(th,td):nth-child(5){display:none}
          #timeDistribution .distribution-payment-editor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;min-width:0}
-         #timeDistribution .distribution-amount-field{display:block;grid-column:1/-1;min-width:0}
+         #timeDistribution .distribution-amount-field.euro-input{width:100%;grid-column:1/-1;min-width:0}
          #timeDistribution .distribution-payment-editor.field input{width:100%;min-width:0;max-width:100%}
          #timeDistribution .distribution-payment-editor .btn{width:100%;min-width:0;max-width:100%;height:var(--nic-field-height);min-height:var(--nic-field-height);padding-inline:3px;font-size:var(--nic-subtext-font-size,14px)}
          #timeDistribution .distribution-payment-editor > button:not(.distribution-pano-attachment){grid-area:2 / 1 / 3 / 2}
@@ -16024,8 +16068,7 @@ ${form.elements.fromName.value}`;
           height:var(--nic-field-height);min-height:var(--nic-field-height);
           font-size:max(16px,var(--nic-body-font-size,16px));
         }
-        .field input[type=date]{-webkit-appearance:none;appearance:none}
-        .field input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:1.5em}
+        .field input[type=date]::-webkit-date-and-time-value{text-align:left}
         .settlement-section-menu > summary{min-height:var(--nic-field-height)}
         .billing-contact-select-line{display:grid;grid-template-columns:minmax(0,1fr)}
         #timeDistribution .distribution-summary{display:block;width:100%;border-spacing:0}
@@ -16165,7 +16208,7 @@ ${form.elements.fromName.value}`;
        }
        #unitEntryBody > .form-grid > .field.full{grid-column:auto}
        #unitEntryBody > .form-grid > .field:has(#unitName){grid-column:1/-1}
-       :is(#contactEntryBody,#objectEntryBody,#unitEntryBody) > .form-grid > .field{min-width:0}
+       :is(#contactEntryBody,#objectEntryBody,#unitEntryBody) > .form-grid > .field{min-width:0;max-width:100%}
       }
       @media (max-width:670px) and (orientation:landscape){
        #contactEntryBody > .form-grid,#objectEntryBody > .form-grid,#unitEntryBody > .form-grid{grid-template-columns:minmax(0,1fr)}
@@ -16216,12 +16259,7 @@ ${form.elements.fromName.value}`;
       .unit-master-selectors{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:0 0 16px}
       .unit-master-selectors:not(:has(> .master-selection:not([hidden]))){display:none}
       .unit-master-selectors > .master-selection{margin:0}
-      #unitEntryBody .unit-lease-editor input[type=date]{
-       display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;
-       height:var(--nic-field-height);min-height:var(--nic-field-height);max-height:var(--nic-field-height);
-       -webkit-appearance:none;appearance:none;
-      }
-      #unitEntryBody .unit-lease-editor input[type=date]::-webkit-date-and-time-value{min-height:0;line-height:1.5;text-align:left}
+      #unitEntryBody .unit-lease-editor input[type=date]::-webkit-date-and-time-value{text-align:left}
       .unit-object-field .unit-object-menu{display:block;width:100%;min-width:0}
       .unit-object-field select[hidden]{display:none!important}
       #einheiten .unit-assignment-field{grid-column:1/-1;min-width:0;width:100%}
