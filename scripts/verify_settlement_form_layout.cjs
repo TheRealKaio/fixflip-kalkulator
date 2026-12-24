@@ -115,7 +115,7 @@ async function measure(scope,context){
   await lease.locator('[data-lease-edit-id]').first().click();
   dialog=page.locator('.lease-editor-dialog[open]');await measure(dialog.locator('form'),label+' Mietverhältnis');
   const terms=dialog.locator('form > div.full > fieldset.form-grid').first();
-  const columns=await terms.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
+  const columns=await terms.evaluate(el=>new Set([...el.querySelectorAll(':scope > .field:not([hidden])')].map(field=>Math.round(field.getBoundingClientRect().left))).size);
   assert.equal(columns,viewport.width<=700?1:viewport.width<1180?2:4,label+' responsive rent-condition columns');
   assert.equal(await dialog.locator('input[type=date]').first().evaluate(el=>getComputedStyle(el).appearance),'none',label+' native WebKit date intrinsic sizing');
   const dates=dialog.locator('form > label input[type=date]');
