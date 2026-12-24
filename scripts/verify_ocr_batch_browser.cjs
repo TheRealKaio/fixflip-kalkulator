@@ -49,6 +49,50 @@ async function verifyOcrBatch(browser,source){
    assert.deepEqual(failures,[]);
   }finally{await page.close();}
  }
+ // Use a generated, non-personal PDF through the actual PDF text-layer entry point.
+ {
+  const {PDFDocument,StandardFonts}=require('pdf-lib');
+  const doc=await PDFDocument.create(),font=await doc.embedFont(StandardFonts.Helvetica);
+  for(const text of require('./fixtures/reference-weg-pages.json')){
+   const pdfPage=doc.addPage([1200,900]);
+   text.split('\\n').forEach((line,i)=>pdfPage.drawText(line,{x:20,y:870-i*20,size:11,font}));
+  }
+  const page=await browser.newPage({viewport:{width:1440,height:900}});
+  try{
+   page.setDefaultTimeout(20000);
+   const failures=[];page.on('pageerror',error=>failures.push(error.message));
+   await page.addInitScript(()=>{window.NICNotice=()=>{};});
+   await page.route('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/**',route=>route.fulfill({
+    path:require.resolve('pdfjs-dist/build/'+new URL(route.request().url()).pathname.split('/').at(-1)),
+    contentType:'text/javascript',headers:{'access-control-allow-origin':'*'}
+   }));
+   await page.route('http://localhost/**',route=>{
+    const url=new URL(route.request().url());
+    if(url.pathname==='/app.js')return route.fulfill({contentType:'text/javascript; charset=utf-8',body:source});
+    return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script>'});
+   });
+   await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
+   await page.locator('#wegUploadInput').setInputFiles({name:'reference-weg-test.pdf',mimeType:'application/pdf',buffer:Buffer.from(await doc.save())});
+   await page.locator('#uploadSelection').filter({hasText:'6 Positionen'}).waitFor({state:'attached'});
+   const draft=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+   const audit=draft.ocrImportAudit;
+   assert.equal(audit.imported,6);
+   assert.equal(audit.costRows.find(r=>r.block==='ruecklage').share,'132,00');
+   assert.equal(audit.verification.reserveWithdrawals[0].net,'100,00');
+   assert.equal(audit.verification.reserveWithdrawals[0].share,null);
+   assert.ok(audit.verification.sections.every(s=>s.difference.every(x=>x===0)));
+   assert.equal(audit.costRows.some(r=>r.name.includes('Rücklagenentnahme')),false);
+   assert.equal(draft.rows.filter(r=>r[3]?.ocrValues).length,6);
+   assert.deepEqual(draft.objects,[]);assert.deepEqual(draft.units,[]);
+   await page.reload();
+   await page.locator('#wegUploadInput').waitFor({state:'attached'});
+   const restored=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
+   assert.equal(restored.ocrImportAudit.verification.reserveWithdrawals[0].net,'100,00');
+   assert.deepEqual(failures,[]);
+  }finally{await page.close();}
+ }
+ console.log('PASS: numbered reference PDF, three cost groups, separate informational withdrawal and draft reload.');
+
  console.log('PASS: OCR source conflicts and repeated documents reject before any cost/master record; matching pages import together.');
 }
 module.exports=verifyOcrBatch;

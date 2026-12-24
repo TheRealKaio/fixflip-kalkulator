@@ -1,0 +1,8 @@
+[
+  "Hausgeld-Einzelabrechnung\nObjekt: Musterweg 1\nVerwaltungseinheit: 99\nAbrechnungszeitraum 01.01.2025 - 31.12.2025\nUmlageschlüssel:\n04* Anzahl Einheit Einh. anteilig 01.01.2025 - 365 10,00 1,00\n05* Miteigentumsanteil Anzahl anteilig 01.01.2025 - 365 1.000,000 50,000\n06* Wohnfläche / Gewerbefläche m² anteilig 01.01.2025 - 365 100,00 25,00",
+  "Verteilungsergebnis:\nKonto Umlageschlüssel Gesamtkosten Ihr Anteil\n1 umlagefähig (Mieter)\nHeizkosten-Abrechnung Heiz- 01* Heizkosten-Abrechnung Heiz-/Wasserkosten Festbetrag 400,00 € 80,00 €\n/Wasserkosten (100,00%) | €\nZwischensumme: Heizung/Warmwasser 400,00 € 80,00 €\n040100 Hausmeisterkosten 06* Wohnfläche / Gewerbefläche (100,00%) | m² anteilig 200,00 € 50,00 €\n043000 Treppenhausbeleuchtung 06* Wohnfläche / Gewerbefläche (100,00%) | m² anteilig -40,00 € -10,00 €\nSumme: umlagefähig (Mieter) 560,00 € 120,00 €\n2 nicht umlagefähig (Mieter)\n050000 Verwaltervergütung 04* Anzahl Einheit (100,00%) | Einh. anteilig 300,00 € 30,00 €\n061010 Einnahmen Waschmaschine 05* Miteigentumsanteil (100,00%) | Anzahl anteilig -100,00 € -5,00 €\nSumme: nicht umlagefähig (Mieter) 200,00 € 25,00 €\nGesamtsumme 760,00 € 145,00 €",
+  "Einnahmen-Ausgaben-Rechnung\nKonto Wirtschaftsplan Geldvermögen\nEinzahlung Auszahlung Saldo\n053000 Instandhaltungskosten aus Rücklage - 10,00 € 110,00 € -100,00 € -\n061050 Einnahmen Rücklagen - 550,00 €",
+  "Einzelansicht Zahlungen Eigentümer\nSoll Ist Saldo kumuliert\nJan. 2025\n060200 Erhaltungsrücklage: 12,00 € 12,00 € 0,00 €",
+  "Soll Ist Saldo kumuliert\nSumme ausgewählter Zeitraum 444,00 € 432,00 € 12,00 €\n060200 Erhaltungsrücklage: 144,00 € 132,00 € 12,00 €",
+  "Heizkostenabrechnung\nIhre Gesamtkosten 80,00 €"
+]

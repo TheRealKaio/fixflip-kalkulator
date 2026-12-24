@@ -22,7 +22,7 @@ const api = vm.runInNewContext([
  section('    function preferOcrQuality(', '    const paddleEnginePromises=new Map();'),
  section('    function ocrSpatialBoxes(', '    function structuredWegTable('),
  section('    function ocrRowIdentity(', '    function recoverVerifiedSectionRows('),
- '({reconcileOcrReadings,annualMonthlyRefundEvidence,reconcileAnnualMonthlyRows,extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady,economicPlanMonthlyTotals,actualCostSuggestion,classifyImportedCostRow,separateReserveEvidence,annualMonthlyRows,importedActualCostTotals,preferOcrQuality,ocrBatchConflict,ocrConfirmedDocumentSignature})'
+ '({referenceWegDocument,reconcileOcrReadings,annualMonthlyRefundEvidence,reconcileAnnualMonthlyRows,extractRows,assessOcrText,reconcileOcrSections,reconcileOcrArithmetic,readIndividualEconomicPlan,ocrReadingReady,economicPlanMonthlyTotals,actualCostSuggestion,classifyImportedCostRow,separateReserveEvidence,annualMonthlyRows,importedActualCostTotals,preferOcrQuality,ocrBatchConflict,ocrConfirmedDocumentSignature})'
 ].join('\n'));
 // Source identity is checked before any rows or new master records are imported.
 {
@@ -416,3 +416,44 @@ function verifyCrossReadingMissingShare(){
  assert.equal(rejected,'','A discrepancy in the known amounts must still block reconstruction');
 }
 verifyCrossReadingMissingShare();
+
+// A numbered key legend and cost table separated from a payment summary and
+// reserve-account movements. All identity and money values are fictional.
+{
+ const pages=require('./fixtures/reference-weg-pages.json');
+ const result=api.referenceWegDocument(pages);
+ assert.ok(result);
+ assert.equal(result.rows.length,6);
+ assert.deepEqual(JSON.parse(JSON.stringify(result.rows.map(r=>r.key))),['Direktzuordnung','Wohnfläche','Wohnfläche','Wohneinheit','MEA','Direktzuordnung']);
+ assert.equal(result.rows.at(-1).share,'132,00');
+ assert.equal(result.rows.at(-1).total,'','No made-up WEG contribution');
+ assert.ok(result.verification.sections.every(s=>s.difference.every(x=>x===0)));
+ assert.equal(result.verification.issues.length,0);
+ assert.equal(result.verification.reserveWithdrawals[0].net,'100,00');
+ assert.equal(result.verification.reserveWithdrawals[0].share,null);
+ assert.equal(api.importedActualCostTotals(result.rows).total,27700);
+ const overview=api.importedActualCostTotals(result.rows);
+ assert.equal(overview.owner,15700);assert.equal(overview.reserveContribution,13200);assert.equal(overview.hasReserveContribution,true);
+ const excelOverview=api.importedActualCostTotals([
+  {block:'umlagefaehig',name:'Hausmeister',share:'500'},
+  {block:'nicht_umlagefaehig',name:'Verwaltung',share:'-10,5'},
+  {block:'ruecklage',name:'Zuführung zur Erhaltungsrücklage',share:'249,9'}]);
+ assert.equal(excelOverview.reserveContribution,24990);assert.equal(excelOverview.owner,23940);assert.equal(excelOverview.total,73940);
+ assert.equal(excelOverview.incomplete,false);
+ assert.equal(api.importedActualCostTotals([{block:'ruecklage',name:'Zuführung zur Erhaltungsrücklage',share:'249,999'}]).reserveContribution,null);
+ const partial=api.importedActualCostTotals([{block:'ruecklage',name:'Zuführung zur Erhaltungsrücklage',share:''}]);
+ assert.equal(partial.reserveContribution,null);assert.equal(partial.hasReserveContribution,true);
+ const zero=api.importedActualCostTotals([{block:'ruecklage',name:'Zuführung zur Erhaltungsrücklage',share:'0,00'}]);
+ assert.equal(zero.reserveContribution,0);assert.equal(zero.hasReserveContribution,true);
+ const withdrawal=api.importedActualCostTotals([{block:'ruecklage',name:'Entnahme aus der Erhaltungsrücklage',share:'-10,00'}]);
+ assert.equal(withdrawal.hasReserveContribution,false);assert.equal(withdrawal.reserveContribution,null);
+ assert.equal(result.rows.some(r=>r.name.includes('Rücklagenentnahme')),false);
+ const without=api.referenceWegDocument(pages.filter((_,i)=>i!==2));
+ assert.equal(without.verification.reserveWithdrawals.length,0);
+ assert.equal(api.importedActualCostTotals(without.rows).total,27700);
+ const incomplete=api.referenceWegDocument(pages.filter((_,i)=>i!==4));
+ assert.ok(incomplete.verification.issues.some(i=>i.includes('Rücklagenzuführung')));
+ assert.equal(incomplete.rows.some(r=>r.block==='ruecklage'),false);
+ assert.equal(api.referenceWegDocument(['Einzelabrechnung','Umlagefähige Kosten']),null);
+ console.log('Numbered WEG legends: signed cost sections, annual reserve contributions, and informational withdrawals passed.');
+}
