@@ -4,7 +4,10 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 
 const files=['weg-jahresabrechnung.png','weg-einzelabrechnung.png','mieterabrechnung.png','kontakte-objekte.png'];
-const templates=['ImmoCheck_Einzelabrechnung_Importvorlage.xlsx','ImmoCheck_Importvorlage_aktualisiert.xlsx'];
+const templates=[
+ ['Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx','ImmoCheck_Einzelabrechnung_Importvorlage.xlsx'],
+ ['Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx','ImmoCheck_Importvorlage_aktualisiert.xlsx'],
+];
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 const original=name=>fs.readFileSync(path.join('assets/import-samples',name));
 
@@ -112,7 +115,7 @@ async function verifyImportSamples(page, width) {
  assert.equal(await page.locator('.billing-template-bar:visible').count(),mobile?0:1);
  const links=page.locator('.billing-template-download:visible');
  assert.equal(await links.count(),2);
- for(const [index,file] of templates.entries()){
+ for(const [index,[file,sourceFile]] of templates.entries()){
   const link=links.nth(index);
   const owningCard=link.locator('..');
   if(mobile)assert.match(await owningCard.locator('.nic-example-label').innerText(),index===0?/Einzelabrechnung/:/Objektdaten/);
@@ -122,7 +125,7 @@ async function verifyImportSamples(page, width) {
    const response=await fetch(el.href);if(!response.ok)throw Error('Missing workbook '+el.href);
    return Array.from(new Uint8Array(await response.arrayBuffer()));
   });
-  assert.equal(digest(Buffer.from(bytes)),digest(original(file)));
+  assert.equal(digest(Buffer.from(bytes)),digest(original(sourceFile)));
 
  }
  for(const [index, originalIndex] of visibleIndices.entries()){

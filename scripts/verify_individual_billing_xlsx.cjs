@@ -43,6 +43,7 @@ async function file(name,meta,positions){
    if(url.pathname==='/checkbox.css')return route.fulfill({contentType:'text/css',path:'assets/checkbox.css'});
    if(url.pathname==='/workspace.js')return route.fulfill({contentType:'text/javascript; charset=utf-8',body:profitability+'\n'+source});
    if(url.pathname===templateUrl)return route.fulfill({contentType:xlsxMime,body:templateBytes});
+   if(url.pathname==='/import-samples/Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx')return route.fulfill({contentType:xlsxMime,path:'assets/import-samples/ImmoCheck_Importvorlage_aktualisiert.xlsx'});
    if(/^\/import-samples\/[\w.-]+\.(png|xlsx)$/.test(url.pathname))return route.fulfill({
     path:'assets'+url.pathname,contentType:url.pathname.endsWith('.xlsx')?xlsxMime:'image/png'
    });
@@ -96,7 +97,7 @@ async function file(name,meta,positions){
   const templateLink=page.getByRole('link',{name:'Excel-Vorlage für Einzelabrechnungen herunterladen'});
   await page.locator('.wizard-step[data-step="0"]').evaluate(button=>button.click());
   await templateLink.waitFor();
-  assert.equal(await templateLink.getAttribute('download'),template.split('/').at(-1));
+  assert.equal(await templateLink.getAttribute('download'),templateUrl.split('/').at(-1));
   assert.equal(new URL(await templateLink.getAttribute('href')).pathname,templateUrl);
   const served=await templateLink.evaluate(async link=>Array.from(new Uint8Array(await (await fetch(link.href)).arrayBuffer())));
   assert.deepEqual(Buffer.from(served),templateBytes);
