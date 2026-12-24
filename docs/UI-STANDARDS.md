@@ -124,7 +124,14 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   übernehmen“. Der Wechsel zu den Positionen prüft den vollständigen
   Abrechnungskontext. Bei Fehlern öffnet sich die betroffene Maske. Im schmalen
   Hochformat stehen die Eingaben untereinander. Bei ausreichender Breite stehen
-  zusammengehörige Felder nebeneinander. Datumsfelder zeigen TT.MM.JJJJ
+  zusammengehörige Felder nebeneinander. In der Objekt-, Einheiten-, Mietverhältnis-
+  und Mietkonditionenbearbeitung einschließlich Heizungs- und Zählerdialogen
+  gelten dieselben zentralen Feldhöhen und eine begrenzte Rasterbreite. Native
+  WebKit-Datumsfelder dürfen keinen intrinsischen Mindestplatz über die eigene
+  Spalte hinaus beanspruchen. Auf Tablets stehen Mietkonditionen paarweise in
+  zwei Spalten (im schmalen Hochformat untereinander); vier Spalten erst ab
+  1180 px. Felder, Labels und Einheiten bleiben im jeweiligen Rasterbereich.
+  Datumsfelder zeigen TT.MM.JJJJ
   rechtsbündig, auch beim optionalen Mietende. Die Mieterauswahl aus der
   Wohnung öffnet die Suche im Mieterbestand. Bei der Importzuordnung stehen
   gespeicherte Objekte zur Auswahl. Die Neuanlage zeigt die Objektbezeichnung
