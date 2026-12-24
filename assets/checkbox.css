@@ -61,7 +61,7 @@ button[data-nic-plain-close]:is(:hover,:active,:focus-visible):enabled {
   min-height: 44px;
   margin: 0;
   padding: 0;
-  color: var(--nic-ink, #172033) !important;
+  color: #000 !important;
   font: 650 24px/1 system-ui, sans-serif;
   text-align: center;
   text-decoration: none !important;
@@ -71,12 +71,22 @@ button[data-nic-plain-close]:is(:hover,:active,:focus-visible):enabled {
   box-shadow: none !important;
   filter: none !important;
   transform: none !important;
-  transition: none;
+  animation: none !important;
+  transition: none !important;
   cursor: pointer;
 }
+/* Keyboard focus stays distinguishable on the X itself, never as a frame
+   around the glyph or its hit target (including dialog autofocus). */
+button[data-nic-plain-close]:is(:focus,:focus-visible),
+button[data-nic-plain-close] > :is(.nic-close-icon,svg) {
+  outline: none !important;
+  text-decoration: none !important;
+}
 button[data-nic-plain-close]:focus-visible > .nic-close-icon {
-  outline: 2px solid currentColor;
-  outline-offset: 3px;
+  font-weight: 900;
+}
+button[data-nic-plain-close]:focus-visible > svg path {
+  stroke-width: 2.5;
 }
 button[data-nic-plain-close] > .nic-close-icon {
   display: grid;

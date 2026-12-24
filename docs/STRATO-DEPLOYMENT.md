@@ -6,6 +6,53 @@ Der Workflow `STRATO automatisch veroeffentlichen` verwendet
 Bestehende öffentliche HTML-, JS-, CSS- und JSON-Dateien werden nicht ersetzt.
 API, Datenbank, private Konfiguration und DNS werden nicht geändert.
 
+## Versionsnummer vor der finalen Vorschau reservieren
+
+Die einzige Release-Versionsquelle ist `source/release-version.txt`. Bei
+einer **beabsichtigten neuen Live-Auslieferung** zuerst den aktuellen
+`main`-Stand abrufen. Auf dem Vorschau-Zweig genau einmal die nächste
+laufende Nummer reservieren, zum Beispiel V8.410 → V8.411:
+
+```bash
+git fetch origin main
+MAIN_BASE="$(git rev-parse refs/remotes/origin/main)"
+python scripts/release_version.py prepare --main-base "$MAIN_BASE"
+```
+
+Der Befehl überprüft den vollständigen SHA gegen den angegebenen
+(main-)Ref (Standard `refs/remotes/origin/main`, optional
+`--main-ref refs/remotes/NAME/main`) und ändert ausschließlich die
+Versionsdatei des Kandidaten, **keinen Commit, keinen Branch, keinen Upload**.
+Der Kandidat darf die aktuelle main-Version oder bereits genau die nächste
+Version enthalten. Bei einer erneuten Vorbereitung, Korrektur oder einem
+weiteren Testlauf bleibt eine bereits reservierte Nummer unverändert.
+Veraltete oder übersprungene Nummern und ein inzwischen abweichender
+main-Ref blockieren die Vorbereitung. Bei V8.999 folgt V9.000; es wird
+kein Dezimalbruch gerechnet.
+
+Anschließend die Versionsdatei zusammen mit dem beabsichtigten Quellstand
+auf `develop` committen und den vollständigen Testlauf durchführen. Erst
+nach Freigabe den identischen Quellbaum nach `main` übernehmen. Keine
+automatische Erhöhung bei gewöhnlichen Develop-Pushes, Testläufen,
+Korrekturen vor der endgültigen Freigabe oder Workflow-Retry.
+
+Der vorhandene STRATO-Workflow prüft vor der Auslieferung die Versionsdatei
+des exakten main-Commits gegen dessen ersten Eltern-Commit auf main: genau
+die nächste Nummer ist erforderlich; ein erneuter Lauf mit derselben SHA
+liefert dieselbe Nummer. Nur bei der erstmaligen Einführung der kanonischen
+Datei ohne vorherigen Marker ist kein Vorgängerwert verfügbar. Fehlende
+oder unvollständige Historie blockiert diesen Ausnahmefall. Der
+Versionscheck ersetzt weder die Freigabe der Vorschau noch den
+Quellbaumvergleich und verändert kein Artefakt. Vor Paketierung und nach
+Entpackung wird zudem die Übereinstimmung von HTML, Admin-Anzeige,
+PDF-Standardeinstellungen und Service-Worker-Version geprüft.
+
+Ein Rollback aktiviert den vorhandenen unveränderlichen früheren Release
+inklusive dessen eigener Versionsnummer. Dieser Vorgang reserviert keine
+neue Nummer und ändert keine Versionsdatei. Die nächste neue Freigabe zählt
+vom letzten in main reservierten Stand weiter; dadurch wird eine alte
+Cache- oder Release-Nummer nicht für anderen Inhalt wiederverwendet.
+
 ## Vorprüfung und Aktivierung
 
 - Nach der Prüfung der Vorschau-ID und vor dem Paketabruf prüft derselbe GitHub-Runner
