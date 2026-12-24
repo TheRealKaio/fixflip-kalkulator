@@ -3154,6 +3154,11 @@ Mit freundlichen Grüßen
      if(values.incomplete)status.append(' Wohnungsbeträge fehlen oder sind ungültig.');
      if(values.unassigned)status.append(' Nicht zugeordnete Kosten: '+germanMoney(values.pending/100)+'.');
      content.append(status);
+     for(const movement of audit.verification?.reserveWithdrawals||[]){
+      const value=ocrCents(movement.net);
+      if(value===null)continue;
+      content.append(makeImportEl('p','Rücklagenentnahme (nur Information) · Gesamt-WEG: '+germanMoney(value/100)+' · Wohnungsanteil nicht ausgewiesen · Seite '+movement.page+'. Nicht in Kosten oder Abrechnung enthalten.'));
+     }
      const details=makeImportEl('details');
      details.append(makeImportEl('summary',audit.costRows.length+' Einzelpositionen'+(collapsible?'':audit.reviewRequired?' · Noch zu prüfen':' · Importierte Zuordnung')));
      for(const row of audit.costRows){
@@ -3318,6 +3323,99 @@ Mit freundlichen Grüßen
       }
       table.append(body);wrapper.append(table);details.append(wrapper);container.append(details);
      }
+    }
+    // Numbered key legends and distribution results (Immoware24 layout).
+    // Cash-account and metering appendices are never additional costs.
+    function referenceWegDocument(pages){
+     const text=pages.join('\n');
+     if(!/Hausgeld[- ]Einzelabrechnung/i.test(text)||!/^Umlageschlüssel\s*:/im.test(text)||!/^Verteilungsergebnis\s*:/im.test(text))return null;
+     const titlePages=pages.filter(page=>/^\s*Hausgeld[- ]Einzelabrechnung\s*$/im.test(page));
+     if(titlePages.length>1)return {invalid:'Mehrere Hausgeld-Einzelabrechnungen erkannt. Bitte lade die Abrechnungen einzeln hoch.',text:titlePages.join('\n'),used:[]};
+     const amounts=line=>[...line.matchAll(/([-−]?\d[\d.]*,\d{2})\s*€/g)].map(m=>m[1].replace('−','-'));
+     const fmt=c=>(c/100).toFixed(2).replace('.',',');
+     const legend=new Map(),rows=[],refs={},issues=[],fragments=[],used=new Set();
+     for(const [index,page] of pages.entries()){
+      if(!/^Umlageschlüssel\s*:/im.test(page))continue;
+      used.add(index);
+      for(const line of page.split(/\r?\n/)){
+       const m=line.trim().match(/^(\d+)\*\s+(.*)$/);if(!m)continue;
+       const key=/Wohnfläche/i.test(m[2])?'Wohnfläche':/Miteigentumsanteil/i.test(m[2])?'MEA':/Anzahl\s+Einheit/i.test(m[2])?'Wohneinheit':'';
+       const q=m[2].match(/(\d[\d.]*,\d+)\s+(\d[\d.]*,\d+)\s*$/);
+       if(key&&q)legend.set(m[1],{key,base:q[1],part:q[2]});
+      }
+     }
+     let block='',active=false;
+     for(const [index,page] of pages.entries()){
+      if(/^Verteilungsergebnis\s*:/im.test(page))active=true;
+      if(!active)continue;
+      if(!/Konto\s+Umlageschlüssel\s+Gesamtkosten\s+Ihr Anteil/i.test(page)){active=false;continue;}
+      used.add(index);
+      let previous=null;
+      for(const raw of page.split(/\r?\n/)){
+       const line=raw.trim(),heading=line.match(/^(?:\d+\s+)?(nicht\s+)?umlagefähig\s*\(Mieter\)$/i);
+       if(heading){block=heading[1]?'nicht_umlagefaehig':'umlagefaehig';previous=null;continue;}
+       const values=amounts(line),sum=line.match(/^Summe:\s*(nicht\s+)?umlagefähig\s*\(Mieter\)/i);
+       if(sum&&values.length===2){refs[sum[1]?'nicht_umlagefaehig':'umlagefaehig']=values;block='';previous=null;continue;}
+       if(/^Gesamtsumme\b/i.test(line)&&values.length===2){refs.wohngeld=values;active=false;block='';previous=null;continue;}
+       if(/^Zwischensumme/i.test(line)){previous=null;continue;}
+       if(!block)continue;
+       const m=line.match(/^(.+?)\s+(?:(\d+)\*\s+|-\s+)(.*?)\s+(Festbetrag|anteilig)\s+([-−]?\d[\d.]*,\d{2})\s*€\s+([-−]?\d[\d.]*,\d{2})\s*€$/i);
+       if(!m){
+        if(previous&&!values.length&&!/^Immoware24|^Konto\b|^Umlageschlüssel/i.test(line)&&line&&line.length<100){
+         const continuation=line.split(/\s*\(100,00%\)|\s*\|\s*€/)[0].trim();
+         if(continuation){previous.originalName+=(previous.originalName.endsWith('-')?'':' ')+continuation;previous.name=previous.originalName;}
+        }else if(values.length)fragments.push(line);
+        continue;
+       }
+       const name=cleanWegPositionName(m[1]);
+       const direct=/Festbetrag/i.test(m[4]),keyInfo=direct?{key:'Direktzuordnung',base:'',part:''}:legend.get(m[2]);
+       previous={name,originalName:name,block,sourceKey:(m[2]?m[2]+'* ':'')+m[3],external:direct,...(keyInfo||{key:'',base:'',part:'',unresolved:true}),total:m[5].replace('−','-'),share:m[6].replace('−','-'),allocationStatus:block==='umlagefaehig'?'Grundsätzlich umlagefähig':'Nicht umlagefähig'};
+       rows.push(previous);
+      }
+     }
+     for(const row of rows){
+      if(row.external&&/Heizkosten-Abrechnung/i.test(row.originalName)){row.name='Heizung/Warmwasser';}
+      else if(row.external&&/Kaltwasser-Abrechnung/i.test(row.originalName)){row.name='Kaltwasser';}
+      else row.name=wegLabelMatch(row.originalName,row.block).name;
+     }
+     // Annual owner payment totals, not monthly entries or WEG cash receipts.
+     let contribution=null;const withdrawals=[];
+     for(const [index,page] of pages.entries()){
+      if(/Soll\s+Ist\s+Saldo\s+kumuliert/i.test(page)&&/Summe ausgewählter Zeitraum/i.test(page)){
+       const summary=page.split(/Summe ausgewählter Zeitraum/i).at(-1);
+       const line=summary.split(/\r?\n/).find(l=>/^\s*(?:\d+\s+)?(?:Erhaltungs|Instandhaltungs)rücklage\s*:/i.test(l));
+       const a=line?amounts(line):[];
+       if(a.length>=2){used.add(index);if(contribution!==null&&contribution!==a[1])issues.push('Belegsumme Rücklagenzuführung mehrdeutig');else contribution=a[1];}
+      }
+      if(/Geldvermögen/i.test(page)&&/Einzahlung\s+Auszahlung\s+Saldo/i.test(page)){
+       for(const line of page.split(/\r?\n/)){
+        if(!/^\s*(?:\d+\s+)?(?:Instandhaltungskosten aus Rücklage|Entnahme aus (?:der )?(?:Erhaltungs|Instandhaltungs)rücklage)\b/i.test(line))continue;
+        const a=amounts(line);if(a.length!==3||ocrCents(a[0])-ocrCents(a[1])!==ocrCents(a[2])||ocrCents(a[2])>0)continue;
+        used.add(index);withdrawals.push({scope:'WEG',gross:a[1],refund:a[0],net:fmt(-ocrCents(a[2])),share:null,page:index+1});
+       }
+      }
+     }
+     if(contribution!==null&&!issues.some(i=>i.includes('Rücklagenzuführung mehrdeutig'))){
+      rows.push({name:'Zuführung zur Erhaltungsrücklage',originalName:'Erhaltungsrücklage (Ist, Summe ausgewählter Zeitraum)',block:'ruecklage',key:'Direktzuordnung',external:true,base:'',part:'',sourceKey:'Wohnungsbezogener Jahresbetrag',unitOnly:true,total:'',share:contribution,allocationStatus:'Rücklage'});
+     }else issues.push('Belegsumme Rücklagenzuführung nicht eindeutig ausgewiesen');
+     const sections=[];
+     for(const scope of ['umlagefaehig','nicht_umlagefaehig','wohngeld']){
+      const expected=refs[scope];if(!expected){issues.push('Belegsumme '+scope+' fehlt');continue;}
+      const actual=ocrSectionAmounts(rows.filter(r=>scope==='wohngeld'?r.block!=='ruecklage':r.block===scope));
+      const difference=actual.map((a,i)=>a===null?null:a-ocrCents(expected[i]));
+      if(difference.some(d=>d===null||Math.abs(d)>1))issues.push('Summenabweichung '+scope);
+      sections.push({block:scope,expected,actual,difference,fieldStatus:difference.map(d=>d===null?'offen':Math.abs(d)<=1?'bestätigt':'Abweichung')});
+     }
+     if(fragments.length)issues.push('Nicht zugeordnete Betragszeilen: '+fragments.length);
+     for(const row of rows){const a=ocrAllocationCheck(row);if(!row.key)issues.push('Verteilerschlüssel offen: '+row.name);else if(a&&Math.abs(a.difference)>2)issues.push('Verteilungsrechnung prüfen: '+row.name);}
+     const head=pages.find(p=>/Hausgeld[- ]Einzelabrechnung/i.test(p))||'';
+     const identity=head.match(/^Verwaltungseinheit\s*:\s*([^\n]+)/im)?.[1];
+     const address=head.match(/^Objekt\s+(.+?,\s*\d{5})\s+Verwalter\b[^\n]*\n([\p{L} .-]+)$/imu);
+     const explicitObject=head.match(/^Objekt\s*:\s*([^\n]+)/im)?.[1];
+     const period=head.match(/Abrechnungszeitraum\s*:?\s*(\d{1,2}\.\d{1,2}\.\d{4}\s*[-–—]\s*\d{1,2}\.\d{1,2}\.\d{4})/i)?.[1];
+     const object=address?address[1]+' '+address[2]:explicitObject;
+     const normalizedHead=['Hausgeld-Einzelabrechnung',identity?'Einheit: '+identity:'',object?'Objekt: '+object:'',period?'Abrechnungszeitraum: '+period:''].filter(Boolean).join('\n');
+     return {text:normalizedHead,rows,fragments,used:[...used],verification:{checked:sections.length,references:refs,sections,issues,corrections:[],reserveWithdrawals:withdrawals}};
     }
     function selectWegPages(pages,starts=[0]){
      const selected=[];let active=false;
@@ -3900,6 +3998,7 @@ Mit freundlichen Grüßen
      for(const e of audit.recognitionLog||[])for(const [m,q] of Object.entries(e.quality||{}))lines.push(m+': '+q.rows+' Positionen, '+q.checked+' Summen geprüft, '+(q.issues.join('; ')||'keine Auffälligkeiten'));
      for(const e of audit.recognitionLog||[])if(e.tableEvidence)lines.push('Tabellenidentifikation: '+e.tableEvidence.score+'/100 · '+e.tableEvidence.columns.join(', '));
      if(audit.verification){lines.push('Übernommenes Ergebnis: '+audit.verification.checked+' Summen geprüft · '+(audit.verification.issues.join('; ')||'keine Auffälligkeiten'));for(const [block,values] of Object.entries(audit.verification.references||{}))lines.push('Belegsumme '+block+': '+values.join(' / ')+' €');}
+     for(const movement of audit.verification?.reserveWithdrawals||[])lines.push('Rücklagenentnahme (nur Information) · Gesamt-WEG '+movement.net+' € · Wohnungsanteil nicht ausgewiesen · Seite '+movement.page);
      if(Number.isInteger(audit.recognized))lines.push(audit.recognized+' Einzelpositionen erkannt', (audit.corrections||[]).filter(c=>!['Position','Belegsumme'].includes(c.field)).length+' Einzelwerte automatisch korrigiert');
      for(const section of audit.verification?.sections||[]){
       const format=values=>values.map(value=>value===null?'offen':germanMoney(value/100)).join(' / ');
@@ -4868,12 +4967,20 @@ Mit freundlichen Grüßen
         let pdf;
         try{pdf=await ocrDeadline(task.promise,45000,'PDF öffnen');}catch(error){void task.destroy().catch(()=>{});throw error;}
         try {
+         let referenceLayout=false;
          for (let i = 1; i <= pdf.numPages; i++) {
           importStatus.textContent = 'PDF-Seite ' + i + ' von ' + pdf.numPages + ' wird gelesen …';
           await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
           const page = await ocrDeadline(pdf.getPage(i),30000,'PDF-Seite öffnen');
           const content = await ocrDeadline(page.getTextContent(),30000,'PDF-Text lesen');
           const embedded = pdfTextLines(content.items);
+          if(/Hausgeld[- ]Einzelabrechnung/i.test(embedded)&&/^Umlageschlüssel\s*:/im.test(embedded))referenceLayout=true;
+          if(referenceLayout&&embedded.trim()){pages.push(embedded);page.cleanup();continue;}
+          if(referenceLayout&&!embedded.trim()){
+           const operators=await ocrDeadline(page.getOperatorList(),30000,'PDF-Seiteninhalt prüfen');
+           const images=new Set([pdfjs.OPS.paintImageXObject,pdfjs.OPS.paintInlineImageXObject,pdfjs.OPS.paintImageMaskXObject]);
+           if(!operators.fnArray.some(op=>images.has(op))){pages.push('');page.cleanup();continue;}
+          }
           const attachedHeatingStatement=embedded.split(/\r?\n/,5).some(line=>normalizedLabel(line).startsWith('heizkostenabrechnung'))&&
            /\d,\d{2}/.test(embedded)&&!selectWegPages([embedded]).length;
           if (attachedHeatingStatement||(selectWegPages([embedded]).length && extractRows(embedded).length)||
@@ -4898,7 +5005,15 @@ Mit freundlichen Grüßen
       }
       importStatus.textContent='Abrechnungsseiten werden ausgewählt …';
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-      const selectedPages=selectWegPages(pages,pageStarts);
+      const referenceDocuments=new Map();
+      for(const [index,start] of pageStarts.entries()){
+       const end=pageStarts[index+1]??pages.length;
+       const result=referenceWegDocument(pages.slice(start,end));
+       if(result)referenceDocuments.set(start,{...result,end});
+      }
+      const selectedPages=selectWegPages(pages,pageStarts).filter(page=>![...referenceDocuments].some(([start,result])=>page.index>=start&&page.index<result.end));
+      for(const [index,document] of referenceDocuments)selectedPages.push({index,text:document.text,referenceDocument:document});
+      selectedPages.sort((a,b)=>a.index-b.index);
       const rawText=pages.join('\n\n').slice(0,200000);
       const sourceDocuments=pageStarts.map((start,index)=>pages.slice(start,pageStarts[index+1]).join('\n'));
       const planDocuments=sourceDocuments.filter(isIndividualEconomicPlan);
@@ -4928,7 +5043,7 @@ Mit freundlichen Grüßen
        ocrImportAudit={phase:'Prüfung erforderlich',fileInfo,rawText,error:detail,recognitionLog,imported:0,rejected:[],conflicts:0,proposals,total:0,share:0};
        renderOcrImportAudit();saveDraft(notes,'');settlementNotice(detail);
       };
-      const batchConflict=ocrBatchConflict(selectedPages);
+      const batchConflict=selectedPages.find(p=>p.referenceDocument?.invalid)?.referenceDocument.invalid||ocrBatchConflict(selectedPages);
       if(batchConflict){rejectBatch(batchConflict);return;}
       importStatus.textContent='Kosten werden zugeordnet …';
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -4937,6 +5052,17 @@ Mit freundlichen Grüßen
       const documentSignatures=new Set();
       const flushDocument=()=>{
        if(!documentPages.length)return;
+       const reference=documentPages[0].referenceDocument;
+       if(reference){
+        extracted.push(...reference.rows);
+        rejectedNames.push(...reference.fragments);
+        documentVerifications.push(reference.verification);
+        // Missing WEG contribution total is intentional: independently check the distribution rows.
+        const costRows=reference.rows.filter(row=>row.block!=='ruecklage');
+        const signature=ocrConfirmedDocumentSignature(costRows,reference.verification);
+        if(signature){if(documentSignatures.has(signature))duplicateDocument=true;documentSignatures.add(signature);}
+        documentPages=[];return;
+       }
        const documentText=documentPages.map(page=>page.text).join('\n');
        const rows=[],fragments=[];
        const refundEvidence=documentPages.flatMap(page=>pageRefundEvidence.get(page.index)||[]);
@@ -5045,7 +5171,7 @@ Mit freundlichen Grüßen
        row.querySelector('.review-share').value = item.part;
        if(item.scoped){for(const name of ['base','share']){const field=row.querySelector('.review-'+name);delete field.dataset.autoValue;field.dataset.manualValue='true';}}
        row.querySelector('.review-money').value = restoredEuroInput(item.total);
-       if(!item.total||item.uncertainTotal){const money=row.querySelector('.review-money');if(item.uncertainTotal)money.title='Unsicherer Originalbetrag: '+item.uncertainTotal+' – bitte mit dem Beleg abgleichen.';flagReviewField(money);}
+       if((!item.total&&!item.unitOnly)||item.uncertainTotal){const money=row.querySelector('.review-money');if(item.uncertainTotal)money.title='Unsicherer Originalbetrag: '+item.uncertainTotal+' – bitte mit dem Beleg abgleichen.';flagReviewField(money);}
        row.querySelector('.review-result').value = restoredEuroInput(item.share);
        if(item.uncertainShare)row.querySelector('.review-result').title='Unsicherer Originalbetrag: '+item.uncertainShare+' – bitte mit dem Beleg abgleichen.';
        delete row.querySelector('.review-result').dataset.calculated;
@@ -5063,16 +5189,17 @@ Mit freundlichen Grüßen
       for(const q of documentVerifications){
        verification.checked+=q.checked;
        verification.sections.push(...q.sections);
+       if(q.reserveWithdrawals?.length)(verification.reserveWithdrawals??=[]).push(...q.reserveWithdrawals);
        verification.issues.push(...q.issues);
        if(documentVerifications.length===1)Object.assign(verification.references,q.references);
       }
       verification.issues=[...new Set(verification.issues)];
       const sumsUnconfirmed=!verification.checked||verification.issues.some(issue=>/Summenabweichung|Belegsumme|Gesamtbetrag fehlt/.test(issue))||verification.sections.some(section=>section.difference.includes(null));
-      const requiresReview=sumsUnconfirmed||conflicts>0||masterContext.issues.length>0||extracted.some(item=>!item.key||!item.total||!item.share||item.uncertainTotal||item.uncertainShare||item.uncertainBase||item.unresolved||item.scoped||[item.total,item.share].some(v=>validReviewNumber(v)&&parseGermanNumber(v)<=0))||rejectedNames.length>0;
+      const requiresReview=sumsUnconfirmed||conflicts>0||masterContext.issues.length>0||extracted.some(item=>!item.key||(!item.total&&!item.unitOnly)||!item.share||item.uncertainTotal||item.uncertainShare||item.uncertainBase||item.unresolved||item.scoped||[item.total,item.share].some(v=>validReviewNumber(v)&&parseGermanNumber(v)<=0))||rejectedNames.length>0;
       const phase=sumsUnconfirmed?'Prüfung erforderlich – Belegsummen nicht bestätigt':requiresReview?'Prüfung erforderlich':'abgeschlossen';
       ocrImportAudit={phase,periodFrom:byId('wizardFrom').value,periodTo:byId('wizardTo').value,costRows:extracted.filter(item=>!item.auditOnly).map(item=>({name:item.name,block:item.block||'',share:item.share,allocationStatus:item.allocationStatus,review:[item.allocationReview||'',item.unresolved?'Einzelwerte prüfen':'',item.uncertainShare?'Wohnungsbetrag unsicher':'',!item.key&&!item.external?'Verteilerschlüssel offen':'',(!item.allocationStatus?planCostSuggestion(item.name,item.block).review:'')||''].filter(Boolean).join(' · ')})),durationMs:Math.round(performance.now()-startedAt),reviewRequired:requiresReview,verification,masterContext,fileInfo,rawText,recognitionLog,recognized:extracted.length,corrections,imported,rejected:rejectedNames,conflicts,proposals,total:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.total),0),share:extracted.reduce((sum,item)=>sum+parseGermanNumber(item.share),0)};renderOcrImportAudit();showActualCostOverview(ocrImportAudit);
       const statusDetails=[
-       selectedPages.length+' von '+pages.length+' Seiten ausgewertet.',
+       selectedPages.reduce((n,page)=>n+(page.referenceDocument?.used.length||1),0)+' von '+pages.length+' Seiten ausgewertet.',
        imported+' Positionen übernommen. Vergleiche Beträge und Zuordnung mit dem Beleg.',
        ...(extracted.length>imported?[extracted.length-imported+' Zeilen ohne eindeutigen Kostenblock stehen im erkannten Belegtext.']:[]),
        ...(rejectedNames.length?[rejectedNames.length+' nicht zugeordnete Text-/Betragsfragmente (keine fehlenden Kostenpositionen). Bitte im erkannten Belegtext prüfen.']:[]),
@@ -5080,7 +5207,7 @@ Mit freundlichen Grüßen
        ...(sumsUnconfirmed?['Belegsummen nicht bestätigt. Bitte Beträge unter Nebenkosten prüfen.']:[]),
        ...(imported?['Erkannte Schlüssel gelten zunächst nur für diese Abrechnung, solange kein Objekt zugeordnet ist.']:[])
       ];
-      ocrImportAudit.pagesRead=selectedPages.length;ocrImportAudit.pagesTotal=pages.length;
+      ocrImportAudit.pagesRead=selectedPages.reduce((n,page)=>n+(page.referenceDocument?.used.length||1),0);ocrImportAudit.pagesTotal=pages.length;
       ocrImportAudit.statusDetail=statusDetails.join(' ');
       renderOcrImportAudit();
       importStatus.title=ocrImportAudit.statusDetail;
