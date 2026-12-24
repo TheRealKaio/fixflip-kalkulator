@@ -55,8 +55,6 @@ try {
     header('Content-Type: ' . $types[$extension]);
     // These public workbook templates are downloads, not inline previews.
     $workbookDownloads = [
-        'import-samples/ImmoCheck_Importvorlage_aktualisiert.xlsx' => 'Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx',
-        'import-samples/ImmoCheck_Einzelabrechnung_Importvorlage.xlsx' => 'Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx',
         'import-samples/Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx' => 'Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx',
         'import-samples/Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx' => 'Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx',
     ];

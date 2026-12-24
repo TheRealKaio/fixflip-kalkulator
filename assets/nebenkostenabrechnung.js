@@ -528,7 +528,7 @@
     if(gate.firstChild.textContent!==message)gate.firstChild.textContent=message;
     gate.lastChild.hidden=!storageError;
   }
-  const templateUrl = new URL('ImmoCheck_Objekt_und_Mieterdaten_V4.xlsx', document.currentScript?.src || location.href);
+  const assetBase = new URL('.', document.currentScript?.src || location.href);
   const paddleRuntimeUrl = new URL('ocr-runtime/entry.js', document.currentScript?.src || location.href);
   const heicWorkerUrl = new URL('ocr-runtime/heic-worker.js', document.currentScript?.src || location.href);
   const previewIcon = '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>';
@@ -10423,7 +10423,7 @@ ${form.elements.fromName.value}`;
     function templateDownload(kind,label='Excel-Vorlage herunterladen'){
      const file=kind==='billing'?billingTemplateFile:masterTemplateFile;
      const link=makeImportEl('a',label,'billing-template-download');
-     link.href=new URL('import-samples/'+file,templateUrl).href;
+     link.href=new URL('import-samples/'+file,assetBase).href;
      link.download=file;
      link.setAttribute('aria-label',kind==='billing'?'Excel-Vorlage für Einzelabrechnungen herunterladen':'Excel-Vorlage für Kunden- und Objektdaten herunterladen');
      return link;
@@ -10470,7 +10470,7 @@ ${form.elements.fromName.value}`;
       {label:'WEG-Betriebskostenabrechnung',description:'Abrechnung mit dem Mieteranteil, den Vorauszahlungen und dem daraus entstehenden Guthaben oder der Nachzahlung.',format:imageFormat,examples:'image',file:'mieterabrechnung.png',largeOnly:true},
       {label:'Kontakte und Objektdaten',mobileLabel:'Kunden- und Objektdaten',description:contactCopy,format:contactFormat,examples:'master',file:'kontakte-objekte.png',template:'master'}
     ];
-    const sampleImageUrl=file=>new URL('import-samples/'+file,templateUrl).href;
+    const sampleImageUrl=file=>new URL('import-samples/'+file,assetBase).href;
     function openSample(spec,button){
      const mobile=compactStepper.matches;
      sampleTitle.textContent=mobile&&spec.mobileLabel?spec.mobileLabel:spec.label;

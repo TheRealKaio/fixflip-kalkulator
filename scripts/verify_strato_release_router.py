@@ -45,11 +45,10 @@ class NICFixturePDO {
                 '<script data-nic-content-key="fixture.disabled">window.removed="SECRET_DISABLED_DIRECT";</script>'
                 '<p>Visible content: prüfen · 5,5 %</p></body></html>').encode()
         files = {'index.html': html, 'sample.js': b'window.fixture = true;', 'content-gate.php': gate.encode()}
-        workbooks = {'ImmoCheck_Importvorlage_aktualisiert.xlsx':'Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx', 'ImmoCheck_Einzelabrechnung_Importvorlage.xlsx':'Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx', 'Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx':'Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx', 'Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx':'Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx'}
+        workbooks = ['Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx', 'Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx']
         for workbook in workbooks:
             relative = 'import-samples/' + workbook
-            source_workbook = next(old for old, new in workbooks.items() if new == workbooks[workbook])
-            files[relative] = (Path('assets/import-samples') / source_workbook).read_bytes()
+            files[relative] = (Path('assets/import-samples') / workbook).read_bytes()
         manifest = {'release': release, 'files': {name: {'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)} for name, data in files.items()}}
         for name, data in files.items():
             (stored / name).parent.mkdir(parents=True, exist_ok=True)
@@ -104,7 +103,7 @@ class NICFixturePDO {
                 status, headers, body = request(relative)
                 assert status == 200 and body == files[relative]
                 assert headers['content-type'] == 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-                assert headers['content-disposition'] == 'attachment; filename="' + workbooks[workbook] + '"'
+                assert headers['content-disposition'] == 'attachment; filename="' + workbook + '"'
             (stored / 'sample.js').write_text('tampered')
             assert request('sample.js')[0] == 503
             print('PHP release router passed: protected preview, disabled content/scripts absent, Unicode and intentional entities preserved in JS/CSS, source identity, asset MIME, traversal/source blocking and tamper rejection.')

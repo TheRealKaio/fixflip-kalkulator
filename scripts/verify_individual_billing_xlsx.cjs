@@ -8,7 +8,7 @@ const source=fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+fs.readFi
 const profitability=fs.readFileSync('assets/immo-profitability.js','utf8');
 const {build}=require('../assets/immo-profitability.js');
 const {verifyImportSamples}=require('./verify_import_samples.cjs');
-const template='assets/import-samples/ImmoCheck_Einzelabrechnung_Importvorlage.xlsx';
+const template='assets/import-samples/Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx';
 const xlsxMime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const draftKey='nic-settlement-draft-v1';
 const archiveKey='nic-settlement-archive-v1';
@@ -43,7 +43,7 @@ async function file(name,meta,positions){
    if(url.pathname==='/checkbox.css')return route.fulfill({contentType:'text/css',path:'assets/checkbox.css'});
    if(url.pathname==='/workspace.js')return route.fulfill({contentType:'text/javascript; charset=utf-8',body:profitability+'\n'+source});
    if(url.pathname===templateUrl)return route.fulfill({contentType:xlsxMime,body:templateBytes});
-   if(url.pathname==='/import-samples/Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx')return route.fulfill({contentType:xlsxMime,path:'assets/import-samples/ImmoCheck_Importvorlage_aktualisiert.xlsx'});
+   if(url.pathname==='/import-samples/Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx')return route.fulfill({contentType:xlsxMime,path:'assets/import-samples/Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx'});
    if(/^\/import-samples\/[\w.-]+\.(png|xlsx)$/.test(url.pathname))return route.fulfill({
     path:'assets'+url.pathname,contentType:url.pathname.endsWith('.xlsx')?xlsxMime:'image/png'
    });
