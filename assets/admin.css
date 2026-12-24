@@ -317,6 +317,10 @@ body.nic-admin [data-admin-page="hausgeld"] {hyphens:auto;-webkit-hyphens:auto;o
  .nic-generator-fields > .admin-field:has(.nic-generator-icon-control){grid-column:1/-1}
 }
 @media (max-width:700px), (orientation:landscape) and (max-width:1023px) and (max-height:500px){
+ .nic-generator-editor{padding:8px}
+ .nic-generator-icon-control select{padding-inline-end:48px!important}
+ .nic-generator-icon-control .nic-generator-icon-preview{inset-inline-end:26px}
+ .nic-generator-icon-control .nic-generator-icon-preview svg{width:20px;height:20px}
  .nic-generator-layout,.nic-generator-fields{grid-template-columns:minmax(0,1fr)}
  .nic-generator-fields > .admin-field{grid-column:1/-1}
  .nic-generator-fields > .admin-field:has(.nic-generator-icon-control){grid-column:1/-1}
