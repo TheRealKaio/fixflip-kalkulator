@@ -13821,7 +13821,7 @@ ${form.elements.fromName.value}`;
       ['datenexport', '6. Datenexport'],
       ['mailkonfiguration', '7. E-Mail-Konfiguration']
     ];
-    settings.innerHTML = '<div class="entry-heading"><h2 id="settingsWindowTitle">Einstellungen</h2></div>';
+    settings.innerHTML = '<div class="entry-heading"><h2 id="settingsWindowTitle" tabindex="-1" autofocus>Einstellungen</h2></div>';
     settings.querySelector('.entry-heading').append(settlementCloseButton(()=>settings.close(),'Einstellungen schließen','settings-close'));
     const settingsNavigation = createSectionMenu(settingsMenu, 'Einstellungsbereich', selectSettings);
     settingsNavigation.element.classList.add('settings-menu');
@@ -14851,7 +14851,7 @@ ${form.elements.fromName.value}`;
     };
     window.addEventListener('nic-settings-updated',updateMailSettings);
     window.addEventListener('nic-auth-changed',updateMailSettings);
-    gear.addEventListener('click',()=>{selectSettings('einstellungen');settings.showModal();refreshMailMenu();sizeSettings();settingsBody.scrollTop=0;});
+    gear.addEventListener('click',()=>{selectSettings('einstellungen');settings.showModal();settings.querySelector('#settingsWindowTitle').focus({preventScroll:true});refreshMailMenu();sizeSettings();settingsBody.scrollTop=0;});
     window.addEventListener('resize',sizeSettings);
     const portrait = window.matchMedia('(max-width:700px) and (orientation:portrait)');
     portrait.addEventListener('change', () => {
@@ -14933,7 +14933,7 @@ ${form.elements.fromName.value}`;
       }
       .settings-dialog.settings-measuring .settings-body{flex:0 0 auto;overflow:visible}
       :is(.settings-dialog,.letter-preview-dialog)::backdrop{background:rgba(15,23,42,.35)}
-      .settings-dialog .entry-heading h2{margin:0}
+      .settings-dialog .entry-heading h2{margin:0;outline:none!important}
       .letter-editor-pane > .foot-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
       .letter-editor-pane > .foot-actions > [role="status"]{flex:1 0 100%}
       .letter-editor-pane > .foot-actions > [role="status"]:empty{display:none}

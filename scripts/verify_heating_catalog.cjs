@@ -49,6 +49,15 @@ let failWrite=false;
   }
   async function openSettings(page){
    await page.locator('.settings-gear').click();
+   const close=page.locator('.settings-close');
+   const closeStyle=()=>close.evaluate(el=>{
+    const button=getComputedStyle(el),icon=getComputedStyle(el.firstElementChild);
+    return {button:button.textDecorationLine,icon:icon.textDecorationLine,color:icon.color,border:button.borderTopWidth,background:button.backgroundColor,outline:icon.outlineStyle};
+   });
+   assert.deepEqual(await closeStyle(),{button:'none',icon:'none',color:'rgb(0, 0, 0)',border:'0px',background:'rgba(0, 0, 0, 0)',outline:'none'},'Plain black close icon immediately after opening the settings');
+   await page.keyboard.press('Tab');
+   assert.equal(await close.evaluate(el=>el.matches(':focus-visible')),true,'Close action can still be focused by keyboard');
+   assert.deepEqual(await closeStyle(),{button:'none',icon:'none',color:'rgb(0, 0, 0)',border:'0px',background:'rgba(0, 0, 0, 0)',outline:'solid'},'Keyboard focus has no underline');
    await page.locator('.settings-menu > summary').click();
    await page.locator('[data-section-option="heizen-warmwasser"]').click();
    await page.locator('#heizen-warmwasser').waitFor();

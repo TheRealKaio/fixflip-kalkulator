@@ -70,7 +70,7 @@
   }
 
   // Correct old untouched seed addresses without resetting local demo edits or files.
-  function refreshSeedAddresses(values, defaults) {
+  function refreshSeedAddresses(values, defaults, previousRevision) {
     const draftKey='nic-settlement-draft-v1',archiveKey='nic-settlement-archive-v1';
     const fresh=JSON.parse(defaults[draftKey]);
     const oldCities=['Hamburg-Eimsbüttel','Hamburg-Schnelsen','Norderstedt'];
@@ -80,10 +80,11 @@
       const i=fresh.objects.findIndex(object=>object.id===objectId);
       if(i<0)return;
       const next=fresh.objects[i].fields,old=oldCities[i];
-      if(i<2&&fields[nameKey]==='WEG Beispielhof '+old){fields[nameKey]=next.propertyName;changed=true;}
-      if(i<2&&fields[cityKey]===old){fields[cityKey]=next.propertyCity;changed=true;}
+      if((i===2||previousRevision!==1)&&fields[nameKey]==='WEG Beispielhof '+old){fields[nameKey]=next.propertyName;changed=true;}
+      if(previousRevision!==1&&i<2&&fields[cityKey]===old){fields[cityKey]=next.propertyCity;changed=true;}
     };
     const syncContacts=contacts=>{
+      if(previousRevision===1)return;
       for(const id of ['demo-owner','demo-manager']){
         const contact=contacts?.[id],next=fresh.contacts[id];
         if(Array.isArray(contact)&&contact.slice(0,3).every((v,i)=>v===next[i])&&
@@ -177,7 +178,7 @@
 
   function openStore(id, seed, storage = localStorage) {
     const key = scopeKey(id);
-    const fresh = () => JSON.stringify({generation:crypto.randomUUID(),seedAddressRevision:1,seedArchiveRevision:1,
+    const fresh = () => JSON.stringify({generation:crypto.randomUUID(),seedAddressRevision:2,seedArchiveRevision:1,
       templateRevision:publishedTemplate?.revision||0,values:publishedTemplate?.values||seed()});
     let snapshot = storage.getItem(key);
     if (snapshot === null) {
@@ -185,9 +186,9 @@
       storage.setItem(key, snapshot);
     }
     let data = JSON.parse(snapshot);
-    if(data.seedAddressRevision!==1||data.seedArchiveRevision!==1){
+    if(data.seedAddressRevision!==2||data.seedArchiveRevision!==1){
       const defaults=seed();
-      if(data.seedAddressRevision!==1){refreshSeedAddresses(data.values,defaults);data.seedAddressRevision=1;}
+      if(data.seedAddressRevision!==2){refreshSeedAddresses(data.values,defaults,data.seedAddressRevision);data.seedAddressRevision=2;}
       if(data.seedArchiveRevision!==1){refreshSeedArchive(data.values,defaults);data.seedArchiveRevision=1;}
       snapshot=JSON.stringify(data);
       storage.setItem(key,snapshot);
@@ -241,7 +242,7 @@
       id:'demo-object-' + i, wg:i === 2, meters:meters('O'+i,245),
       heatingMaster:{supply:i===1?'floor':'central',energy:i===2?'heat-district':'heat-gas',
         water:i===1?'water-gas':'water-heating',technology:'',note:''},
-      fields:{propertyName:'WEG Beispielhof ' + (i<2?(i + 1) + ' ':'') + place, propertyPostal:postal, propertyCity:place,
+      fields:{propertyName:'WEG Beispielhof ' + (i + 1) + ' ' + place, propertyPostal:postal, propertyCity:place,
         propertyStreet:'Demo-Hof ' + (i + 1), propertyArea:String(Number(area) * 5), propertyUnits:'5',
         propertyOwnershipShare:'1000', objectLandlord:'demo-owner', objectManager:'demo-manager', propertyBuildYear:String(1989 + i * 7)},
       financingProfile:{status:principalCents?'financed':'unfinanced',startYear:principalCents?2022:null,

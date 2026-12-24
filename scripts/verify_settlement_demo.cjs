@@ -185,7 +185,60 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   await phone.close();
   const initial=await readDraft(page);
   assert.deepEqual(initial.objects.map(object=>object.fields.propertyCity),['Hamburg','Hamburg','Norderstedt']);
-  assert.deepEqual(initial.objects.map(object=>object.fields.propertyName),['WEG Beispielhof 1 Hamburg','WEG Beispielhof 2 Hamburg','WEG Beispielhof Norderstedt']);
+  assert.deepEqual(initial.objects.map(object=>object.fields.propertyName),['WEG Beispielhof 1 Hamburg','WEG Beispielhof 2 Hamburg','WEG Beispielhof 3 Norderstedt']);
+  // The numbering change migrates the previously shipped seed revision without
+  // resetting user edits or the delivery state of existing demo statements.
+  const beforeNumbering=await page.evaluate(({draftKey,archiveKey})=>{
+   const store=window.NICDemo.store(),snapshot=JSON.parse(localStorage.getItem(store.key));
+   snapshot.seedAddressRevision=1;
+   const draft=JSON.parse(snapshot.values[draftKey]);
+   const oldName='WEG Beispielhof Norderstedt';
+   draft.objects[2].fields.propertyName=oldName;
+   draft.objects[1].fields.propertyName='Eigener Objektname';
+   const archive=JSON.parse(snapshot.values[archiveKey]);
+   draft.fields={...archive.find(record=>record.objectId==='demo-object-2').editData.fields,objectName:oldName};
+   snapshot.values[draftKey]=JSON.stringify(draft);
+   for(const record of archive.filter(record=>record.objectId==='demo-object-2')){
+    record.objectName=oldName;
+    record.editData.fields.objectName=oldName;
+    const master=JSON.parse(record.editData.master);
+    master[0].fields.propertyName=oldName;
+    record.editData.master=JSON.stringify(master);
+   }
+   snapshot.values[archiveKey]=JSON.stringify(archive);
+   localStorage.setItem(store.key,JSON.stringify(snapshot));
+   return {generation:snapshot.generation,archiveCount:archive.length};
+  },{draftKey,archiveKey});
+  await page.reload();await ready();
+  let numbered=await readDraft(page);
+  assert.equal(numbered.objects[2].fields.propertyName,'WEG Beispielhof 3 Norderstedt');
+  assert.equal(numbered.objects[1].fields.propertyName,'Eigener Objektname');
+  assert.equal(numbered.fields.objectName,'WEG Beispielhof 3 Norderstedt');
+  const numberedArchive=await page.evaluate(({draftKey,archiveKey})=>{
+   const store=window.NICDemo.store(),snapshot=JSON.parse(localStorage.getItem(store.key));
+   return {generation:snapshot.generation,records:JSON.parse(snapshot.values[archiveKey])};
+  },{draftKey,archiveKey});
+  assert.equal(numberedArchive.generation,beforeNumbering.generation);
+  assert.equal(numberedArchive.records.length,beforeNumbering.archiveCount);
+  for(const record of numberedArchive.records.filter(record=>record.objectId==='demo-object-2')){
+   assert.equal(record.objectName,'WEG Beispielhof 3 Norderstedt');
+   assert.equal(record.editData.fields.objectName,record.objectName);
+   assert.equal(JSON.parse(record.editData.master)[0].fields.propertyName,record.objectName);
+  }
+  // An intentional name edit on the third seed is not changed by migration.
+  await page.evaluate(key=>{
+   const store=window.NICDemo.store(),snapshot=JSON.parse(localStorage.getItem(store.key));
+   snapshot.seedAddressRevision=1;
+   const draft=JSON.parse(snapshot.values[key]);
+   draft.objects[2].fields.propertyName='Eigener Name Norderstedt';
+   snapshot.values[key]=JSON.stringify(draft);
+   localStorage.setItem(store.key,JSON.stringify(snapshot));
+  },draftKey);
+  await page.reload();await ready();
+  assert.equal((await readDraft(page)).objects[2].fields.propertyName,'Eigener Name Norderstedt');
+  // Return to the fresh seed for the remainder of the original regression.
+  await page.evaluate(()=>window.NICDemo.store().reset());
+  await page.reload();await ready();
   assert.deepEqual(initial.contacts['demo-owner'].slice(5,8),['Fiktiver Vermieterweg 12','20095','Hamburg']);
   assert.deepEqual(initial.contacts['demo-manager'].slice(5,8),['Fiktive Verwaltungsgasse 8','20095','Hamburg']);
   assert.deepEqual(initial.contacts['demo-a'].slice(5,8),['Mustergasse 13','22559','Hamburg']);
