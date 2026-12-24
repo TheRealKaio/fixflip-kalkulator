@@ -116,9 +116,9 @@ async function measure(scope,context){
   if(await page.locator('dialog[open]').count())await page.locator('dialog[open]').getByRole('button',{name:'Schließen',exact:true}).evaluate(el=>el.click());
   const lease=page.locator('.unit-lease-editor');await lease.locator('summary').click();await measure(lease,label+' Mieterwechsel');
   const currentTenant=lease.locator('select').first();
-  const tenantChoice=await currentTenant.evaluate(el=>({value:el.value,text:el.selectedOptions[0].textContent,overflow:getComputedStyle(el).overflowX}));
+  const tenantChoice=await currentTenant.evaluate(el=>({value:el.value,text:el.selectedOptions[0].textContent,overflow:el.closest('label').scrollWidth-el.closest('label').clientWidth}));
   assert.ok(tenantChoice.value&&tenantChoice.text.includes(' · '),label+' complete selected lease retained');
-  assert.equal(tenantChoice.overflow,'hidden',label+' native selected option must not overflow');
+  assert.ok(tenantChoice.overflow<=1,label+' native selected option must not overflow');
   await lease.locator('[data-lease-edit-id]').first().click();
   dialog=page.locator('.lease-editor-dialog[open]');await measure(dialog.locator('form'),label+' Mietverhältnis');
   const terms=dialog.locator('form > div.full > fieldset.form-grid').first();
