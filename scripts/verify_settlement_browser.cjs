@@ -2810,6 +2810,35 @@ try{
    assert.ok(Math.abs(close.x+close.width-button.x-button.width)<=1&&close.y+close.height<=button.y);
   }
   const scroll=pdf.getByRole('region',{name:'PDF-Seiten'});
+  const closePdf=pdf.getByRole('button',{name:'Schließen',exact:true});
+  // Real PDF dialog, simulated non-zero iPhone safe areas in both orientations.
+  for(const [width,height,top,bottom,left,right] of [[390,844,59,34,0,0],[844,390,0,21,47,47]]){
+   await recoveryPage.setViewportSize({width,height});
+   await pdf.evaluate((el,values)=>{
+    ['top','bottom','left','right'].forEach((side,i)=>el.style.setProperty('--settlement-preview-safe-'+side,values[i]+'px'));
+   },[top,bottom,left,right]);
+   await scroll.evaluate(el=>el.scrollTop=0);
+   const before=await closePdf.boundingBox();
+   const dialog=await pdf.boundingBox();
+   assert.ok(dialog.y>=Math.max(12,top+8)-1&&dialog.y+dialog.height<=height-Math.max(12,bottom+8)+1,'Dialog is inside safe vertical bounds');
+   assert.ok(dialog.x>=Math.max(12,left)-1&&dialog.x+dialog.width<=width-Math.max(12,right)+1,'Dialog is inside safe horizontal bounds');
+   assert.ok(before.height>=44&&before.y>=top&&before.y+before.height<=height-bottom,'Close is a visible touch target');
+   await scroll.evaluate(el=>el.scrollTop=el.scrollHeight);
+   const after=await closePdf.boundingBox();
+   assert.ok(Math.abs(after.y-before.y)<=1,'Close remains pinned while reading the last PDF page');
+   assert.ok(await closePdf.evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    const target=el.getRootNode().elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
+    return target===el||el.contains(target);
+   }),'Close can actually be tapped after scrolling');
+  }
+  await pdf.evaluate(el=>['top','bottom','left','right'].forEach(side=>el.style.removeProperty('--settlement-preview-safe-'+side)));
+  await recoveryPage.setViewportSize({width:390,height:900});
+  await closePdf.click();
+  await pdf.waitFor({state:'hidden'});
+  await recoveryPage.getByRole('button',{name:'Vorschau '+role,exact:true}).click();
+  await pdf.waitFor({state:'visible'});
+  await pdfPage.waitFor({state:'visible'});
   assert.equal(await pdf.evaluate(el=>getComputedStyle(el).overflowY),'hidden');
   assert.ok(await scroll.evaluate(el=>{
    el.scrollTop=100;

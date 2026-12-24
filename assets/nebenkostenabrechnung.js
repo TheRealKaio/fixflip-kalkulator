@@ -15200,9 +15200,26 @@ ${form.elements.fromName.value}`;
       .settlement-archive-row .archive-link{white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%}
       #tenantSettlementHistory,#contactDocumentList,#objectDocumentList{min-width:0;max-width:100%}
       :is(#contactDocumentList,#objectDocumentList) .contact-edit{min-width:0;white-space:normal;overflow-wrap:anywhere}
-      .settlement-archive.settlement-direct-preview{--settlement-pdf-preview-width:210mm;width:min(100cqi,calc(100vw - 24px));max-height:calc(100dvh - 24px);margin:auto;overflow:hidden}
+      .settlement-archive.settlement-direct-preview{
+        --settlement-pdf-preview-width:210mm;
+        --settlement-preview-safe-top:env(safe-area-inset-top,0px);
+        --settlement-preview-safe-bottom:env(safe-area-inset-bottom,0px);
+        --settlement-preview-safe-left:env(safe-area-inset-left,0px);
+        --settlement-preview-safe-right:env(safe-area-inset-right,0px);
+        --settlement-preview-top:max(12px,calc(var(--settlement-preview-safe-top) + 8px));
+        --settlement-preview-bottom:max(12px,calc(var(--settlement-preview-safe-bottom) + 8px));
+        --settlement-preview-left:max(12px,var(--settlement-preview-safe-left));
+        --settlement-preview-right:max(12px,var(--settlement-preview-safe-right));
+        position:fixed;inset:var(--settlement-preview-top) var(--settlement-preview-right) var(--settlement-preview-bottom) var(--settlement-preview-left);
+        box-sizing:border-box;width:min(100cqi,calc(100vw - var(--settlement-preview-left) - var(--settlement-preview-right)));
+        height:fit-content;max-height:calc(100vh - var(--settlement-preview-top) - var(--settlement-preview-bottom));
+        max-height:calc(100dvh - var(--settlement-preview-top) - var(--settlement-preview-bottom));margin:auto;overflow:hidden;
+      }
+      @media(display-mode:standalone) and (max-width:700px) and (orientation:portrait){
+        .settlement-archive.settlement-direct-preview{--settlement-preview-top:max(52px,calc(var(--settlement-preview-safe-top) + 8px))}
+      }
       .settlement-direct-preview[open]{display:flex;flex-direction:column}
-      .settlement-preview-scroll{min-width:0;min-height:0;overflow:auto;scrollbar-width:thin}
+      .settlement-preview-scroll{flex:1 1 auto;min-width:0;min-height:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;scroll-padding-top:44px}
       @media (forced-colors:none){
         .settlement-preview-scroll{scrollbar-color:#87918d transparent}
         @supports selector(::-webkit-scrollbar){
@@ -15219,7 +15236,8 @@ ${form.elements.fromName.value}`;
       .settlement-tenant-preview-navigation small{display:block}
       .settlement-tenant-preview-navigation button{min-width:0;white-space:normal}
       .archive-preview-heading{justify-content:flex-end}
-      .settlement-direct-preview .archive-preview-heading{width:100%;max-width:var(--settlement-pdf-preview-width);margin-inline:auto}
+      .settlement-direct-preview .archive-preview-heading{position:sticky;top:0;z-index:2;isolation:isolate;background:#fff;width:100%;max-width:var(--settlement-pdf-preview-width);margin-inline:auto;min-height:44px}
+      .settlement-direct-preview .archive-preview-heading > button{min-height:44px;min-width:44px}
       .archive-preview-heading .contact-edit{white-space:nowrap;hyphens:none;flex:none;width:auto}
       @media(max-width:700px) and (orientation:portrait){.settlement-archive-row .archive-link{flex-basis:100%}.archive-actions{flex:1 1 100%;max-width:100%;flex-wrap:wrap}}
       .settlement-archive-row .archive-delete{display:inline-flex!important;visibility:visible!important;align-items:center;justify-content:center;flex:0 0 32px;margin-inline-start:auto;color:var(--nic-ink);background:transparent;border:0}
