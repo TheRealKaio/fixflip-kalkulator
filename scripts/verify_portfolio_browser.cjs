@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs');
 const {chromium,webkit,devices}=require('playwright');
-const source=['assets/immo-profitability.js','assets/nebenkostenabrechnung.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n');
+const source=fs.readFileSync('assets/immo-profitability.js','utf8')+'\n'+require('./read-settlement-source.cjs')();
 const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/checkbox.css" data-nic-checkboxes><main id="nicContentView"></main><script src="/workspace.js"></script></html>';
 
 async function fixture(browser,options={},settings=null,limited=false,withPicker=false){
@@ -21,9 +21,9 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   if(settings)window.NICSettings={current:{access:{settlement:settings}}};
   const fallbackStart=new Date().getFullYear()+'-01-01';
   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,
-   objects:[{id:'one',fields:{propertyName:'Musterweg',propertyArea:'60',propertyUnits:'1'},wealthBasis:{valueCents:16000000,date:'2025-01-01',acquiredOn:'2025-01-01'}},
+   objects:[{id:'one',fields:{propertyName:'Musterweg',propertyArea:'60',propertyUnits:'1'},heating:{enabled:true},heatingPeriods:{2025:{}},wealthBasis:{valueCents:16000000,date:'2025-01-01',acquiredOn:'2025-01-01'}},
     {id:'two',fields:{propertyName:'Parkweg',propertyArea:'75,25',propertyUnits:'1'}}],
-   units:[{id:'u1',objectId:'one',name:'Wohnung 1',area:'60',wealthBasis:{valueCents:null,date:'',acquiredOn:'2025-01-01'},financingProfile:{startYear:2026,status:'financed',principalCents:12500000,monthlyRateCents:15000,monthlyInterestCents:10000,annualDepreciationCents:30000}},
+   units:[{id:'u1',objectId:'one',name:'Wohnung 1',area:'60',tenant:'0',wealthBasis:{valueCents:null,date:'',acquiredOn:'2025-01-01'},financingProfile:{startYear:2026,status:'financed',principalCents:12500000,monthlyRateCents:15000,monthlyInterestCents:10000,annualDepreciationCents:30000}},
     {id:'u2',objectId:'two',name:'Wohnung 2',area:'70',...(limited?{financingProfile:{status:'financed',monthlyRateCents:60402,monthlyInterestCents:41888,annualDepreciationCents:214600}}:{})}],
    leases:[{id:'l1',unitId:'u1',tenantId:'0',start:'2024-01-01',end:'2024-12-31',
     periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'100',heatingCosts:''}]},
@@ -262,7 +262,9 @@ async function assertPortfolioDropdowns(browser){
    const draft=await p.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')));
    assert.equal(draft.objects.length,2);
    assert.equal(draft.units.length,2);
-   assert.ok([...draft.objects,...draft.units].every(record=>!Object.hasOwn(record,'wealthBasis')));
+   assert.ok([...draft.objects,...draft.units].every(record=>['wealthBasis','heating','heatingPeriods'].every(key=>!Object.hasOwn(record,key))));
+   assert.ok(!Object.hasOwn(draft.units.find(u=>u.id==='u1'),'tenant'));
+   assert.ok(draft.leases.some(lease=>lease.unitId==='u1'&&lease.tenantId==='0'));
    assert.ok(draft.units.find(u=>u.id==='u1').financingProfile);
    await p.locator('#objekte .immobilien-view-switch').getByRole('button',{name:'Einheiten',exact:true}).click();
    await p.getByRole('button',{name:'Wohnung 1 bearbeiten',exact:true}).click();

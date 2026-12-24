@@ -7,7 +7,7 @@ async function verifyNoticeLayout(browser){
  try{
   await page.route('https://notice.test/**',route=>{
    const pathname=new URL(route.request().url()).pathname;
-   if(pathname==='/user-access.js')return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('assets/user-access.js','utf8')});
+   if(pathname==='/user-access.js')return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+fs.readFileSync('assets/user-access.js','utf8')});
    if(pathname==='/backend-config.json')return route.fulfill({json:{enabled:false}});
    return route.fulfill({contentType:'text/html; charset=utf-8',body:`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
     <style>body{margin:0}header{width:calc(100% - 34px);max-width:530px;height:60px;margin:auto}@media(min-width:1200px){body{zoom:.75}}</style>
@@ -79,7 +79,7 @@ async function verifyBackupFileFlow(browser){
  try{
   await page.route('https://backup.test/**',async route=>{
    const url=new URL(route.request().url()),r=url.searchParams.get('r');
-   if(url.pathname==='/user-access.js')return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('assets/user-access.js','utf8')});
+   if(url.pathname==='/user-access.js')return route.fulfill({contentType:'application/javascript',body:fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+fs.readFileSync('assets/user-access.js','utf8')});
    if(url.pathname==='/backend-config.json')return route.fulfill({json:{enabled:true,apiUrl:'https://backup.test/api'}});
    if(url.pathname==='/')return route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><body class="nic-admin"><section id="panel-users"><div class="configuration-tools"></div></section><script src="/user-access.js"></script></body>'});
    if(r==='me')return route.fulfill({json:{user:{role:'admin',id:'a',first_name:'Test',last_name:'Admin',email:'admin@example.test'},csrf:'fixture',maintenance:false}});
@@ -106,7 +106,7 @@ async function verifyBackupFileFlow(browser){
    await modal.getByRole('button',{name:'Fortfahren'}).click();
   }
   await exportButton.click();const downloaded=page.waitForEvent('download');await submitPassphrase(true);const download=await downloaded;
-  assert.match(download.suggestedFilename(),/^immocheck-system-.*\.json$/);
+  assert.match(download.suggestedFilename(),/^Neustart-ImmoCheck_Systemsicherung_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.json$/);
   await page.getByText('Verschlüsselte Systemsicherung zum Download bereitgestellt.',{exact:true}).waitFor();
   const before=calls.length;
   const wrongChooser=page.waitForEvent('filechooser');await verifyButton.click();await (await wrongChooser).setFiles({name:'einstellungen.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1}))});
@@ -144,7 +144,7 @@ async function verifyBackupFileFlow(browser){
     assert(line);
     return route.fulfill({status:active&&!signed?503:200,contentType:'text/html; charset=utf-8',body:active&&!signed?line.slice(6,-2):'<!doctype html><html lang="de"><head><meta charset="utf-8"></head><body><main><button>Normaler Zugriff</button></main><script src="/user-access.js"></script></body></html>'});
    }
-   if(url.pathname==='/user-access.js')return route.fulfill({contentType:'application/javascript; charset=utf-8',body:fs.readFileSync('assets/user-access.js','utf8')});
+   if(url.pathname==='/user-access.js')return route.fulfill({contentType:'application/javascript; charset=utf-8',body:fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+fs.readFileSync('assets/user-access.js','utf8')});
    if(url.pathname==='/backend-config.json')return json({enabled:true,apiUrl:'https://maintenance.test/api'});
    if(url.pathname!=='/api')return route.fulfill({status:404,body:''});
    const body=route.request().method()==='POST'?route.request().postDataJSON():null;calls.push({r,body});

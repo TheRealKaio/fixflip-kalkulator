@@ -1,0 +1,75 @@
+"""Assemble the maintained calculator source and current shared assets.
+
+The source was materialized at the boundary immediately before release
+normalization. Subsequent shared generators remain authoritative. Do not copy
+compiled JS/CSS into the baseline; changes in assets/ must still reach builds.
+"""
+from pathlib import Path
+import shutil
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+ASSETS = (
+    "blank-zero-calculator-inputs.js", "site-settings.js", "site-settings.json",
+    "site-integration.js", "admin.html", "admin.css", "admin.js", "icon.svg",
+    "statistics-core.js", "statistics.js", "statistics-admin.js", "statistics.css",
+    "header-layout.css", "share-logo.png", "legal-views.js", "legal-views.css",
+    "stable-header.css", "stable-header.js",
+)
+LOGO_HTML = "@@NIC_BRAND_LOGO_HTML@@"
+LOGO_JS = "@@NIC_BRAND_LOGO_JS@@"
+
+
+def render_source(repo=ROOT):
+    source = (repo / "source" / "index.html").read_text(encoding="utf-8")
+    svg = (repo / "neustart-immocheck-logo.svg").read_text(encoding="utf-8")
+    anchor = '<svg xmlns="http://www.w3.org/2000/svg"'
+    if svg.count(anchor) != 1:
+        raise SystemExit("Calculator logo anchor missing or ambiguous")
+    svg = svg.replace(anchor, '<svg class="brand-logo" xmlns="http://www.w3.org/2000/svg"', 1)
+    if source.count(LOGO_HTML) != 1 or source.count(LOGO_JS) != 1:
+        raise SystemExit("Calculator logo template marker missing or duplicated")
+    # Retain exactly the original raw-template-string escaping in the PDF logo.
+    escaped = svg.replace('`', '\\`').replace('${', '\\${')
+    return source.replace(LOGO_HTML, svg, 1).replace(LOGO_JS, escaped, 1)
+
+
+def build(site, repo=ROOT):
+    site = Path(site)
+    site.mkdir(parents=True, exist_ok=True)
+    (site / "index.html").write_text(render_source(repo), encoding="utf-8")
+    for name in ASSETS:
+        shutil.copyfile(repo / "assets" / name, site / name)
+    shutil.copyfile(repo / "service-worker.js", site / "service-worker.js")
+    shutil.copyfile(repo / "server/webspace/immocheck-web/content-gate.php", site / "content-gate.php")
+    shutil.copyfile(repo / "neustart-immocheck-logo.svg", site / "neustart-immocheck-logo.svg")
+    checks = site / "_checks"
+    checks.mkdir(exist_ok=True)
+    shutil.copyfile(repo / "scripts/header_browser_check.html", checks / "header.html")
+    (site / "CNAME").write_text("www.neustart-immocheck.de\n", encoding="utf-8")
+
+    # Preserve the acceptance checks performed by the former assertion-only
+    # historic patches; these still guard the current generated files.
+    cookie = (site / "statistics.js").read_text(encoding="utf-8")
+    for token in ["title.textContent='Cookies zustimmen'", "['denied','Ablehnen']",
+                  "['granted','Zustimmen']", "b.textContent='Cookie-Hinweis'",
+                  "mit Wirkung für die Zukunft"]:
+        if token not in cookie:
+            raise SystemExit("Cookie notice verification failed: " + token)
+    css = (site / "statistics.css").read_text(encoding="utf-8")
+    for selector in (".footer-legal-links a", ".public-footer a"):
+        if f"{selector}{{font-weight:700" in css:
+            raise SystemExit("Bold footer rule remains: " + selector)
+    if 'class="footer-version"' in (site / "index.html").read_text(encoding="utf-8"):
+        raise SystemExit("Public footer version must be removed")
+    settings = (site / "site-settings.js").read_text(encoding="utf-8")
+    expected = "body:not(.nic-admin) :is(.footer-note,.nic-shared-footer,.public-footer),body:not(.nic-admin) :is(.footer-note,.nic-shared-footer,.public-footer) *{font-size:${l.subtextSize}px!important;line-height:1.5}"
+    if settings.count(expected) != 1:
+        raise SystemExit("Footer-to-subtext typography mapping is missing or duplicated")
+    if any("font-size:${l.bodySize}px!important" in line and "footer-note" in line for line in settings.splitlines()):
+        raise SystemExit("Footer text still uses the base font size")
+    print("Maintained calculator source and current shared assets assembled.")
+
+
+if __name__ == "__main__":
+    build(Path(sys.argv[1] if len(sys.argv) > 1 else "_site"))

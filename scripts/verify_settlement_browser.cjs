@@ -6,7 +6,7 @@ const fixturePath = name => path.join(__dirname, 'fixtures', 'mieterabrechnung',
 (async()=>{
 const browser=await chromium.launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:['--no-sandbox']});
 try {
-const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
+const source=fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+require('./read-settlement-source.cjs')();
 // Run independent OCR contexts before creating the main layout test page,
 // so tab activation and animation frames cannot leak between test scenarios.
 await require('./verify_ocr_batch_browser.cjs')(browser,source);
@@ -40,7 +40,7 @@ page.on('pageerror', error => pageErrors.push(error.message));
  try{
   await notices.route('http://localhost/**',route=>{
    const url=new URL(route.request().url());
-   if(url.pathname==='/user-access.js')return route.fulfill({path:'assets/user-access.js',contentType:'text/javascript; charset=utf-8'});
+   if(url.pathname==='/user-access.js')return route.fulfill({body:fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+fs.readFileSync('assets/user-access.js','utf8'),contentType:'text/javascript; charset=utf-8'});
    if(url.pathname==='/checkbox.css')return route.fulfill({contentType:'text/css',path:'assets/checkbox.css'});
    if(url.pathname==='/theme.css')return route.fulfill({contentType:'text/css',path:'assets/immocheck-brand-theme.css'});
    if(url.pathname!=='/')return route.fulfill({status:404,body:''});
@@ -931,7 +931,7 @@ async function verifyDownload(tenant, pages) {
  const download = await event.catch(async error => {
   throw error;
  });
- assert.equal(download.suggestedFilename(), 'Betriebskostenabrechnung 2024 – 1 – ' + tenant + ' Test.pdf');
+ assert.match(download.suggestedFilename(),new RegExp('^Neustart-ImmoCheck_Betriebskostenabrechnung_2024_Testobjekt_1_'+tenant+'-Test_\\d{4}-\\d{2}-\\d{2}\\.pdf$'));
  const pdf = await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await download.path()));
  assert.equal(pdf.getPageCount(), pages);
   for(const p of pdf.getPages().slice(0,2))assert.deepEqual(p.getSize(),{width:595.28,height:841.89});
@@ -1011,7 +1011,7 @@ if (pdfLibPath) {
   page.waitForEvent('download'),
   owner.getByRole('button',{name:'Gespeichertes PDF mit Anlagen herunterladen'}).click()
  ]);
- assert.equal(ownerPdf.suggestedFilename(), 'Betriebskostenabrechnung 2024 – 1 – Vermieter gesamt.pdf');
+ assert.match(ownerPdf.suggestedFilename(),/^Neustart-ImmoCheck_Betriebskostenabrechnung_2024_Testobjekt_1_Vermieter-gesamt_\d{4}-\d{2}-\d{2}\.pdf$/);
  const ownerDocument=await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await ownerPdf.path()));
   assert.ok(ownerDocument.getPageCount()>=4);
   for(const p of ownerDocument.getPages())assert.deepEqual(p.getSize(),{width:595.28,height:841.89});
@@ -1019,7 +1019,7 @@ if (pdfLibPath) {
   page.waitForEvent('download'),
   savedBen.getByRole('button',{name:'Gespeichertes PDF mit Anlagen herunterladen'}).click()
  ]);
- assert.equal(savedPdf.suggestedFilename(), 'Betriebskostenabrechnung 2024 – 1 – Ben Test.pdf');
+ assert.match(savedPdf.suggestedFilename(),/^Neustart-ImmoCheck_Betriebskostenabrechnung_2024_Testobjekt_1_Ben-Test_\d{4}-\d{2}-\d{2}\.pdf$/);
  assert.equal((await require(pdfLibPath).PDFDocument.load(fs.readFileSync(await savedPdf.path()))).getPageCount(), 2);
  const send=savedBen.getByRole('button',{name:'Abrechnung versenden'});
  let sentRequests=0;
@@ -1686,7 +1686,7 @@ try {
  assert.equal((await draft()).leases[0].tenantId,leases[0].tenantId);
 } finally { await roundtripPage.close(); }
 const [exportDownload]=await Promise.all([page.waitForEvent('download'),settings.locator('[data-export="archive"]').click()]);
-assert.equal(exportDownload.suggestedFilename(),'ImmoCheck_Mieterabrechnungsdaten.xlsx');
+assert.match(exportDownload.suggestedFilename(),/^Neustart-ImmoCheck_Abrechnungsdaten_\d{4}-\d{2}-\d{2}\.xlsx$/);
 const exportZip=fs.readFileSync(await exportDownload.path()),exportEntries=new Map();
 for(let offset=0;offset+30<=exportZip.length&&exportZip.readUInt32LE(offset)===0x04034b50;){
  const length=exportZip.readUInt32LE(offset+18),nameLength=exportZip.readUInt16LE(offset+26),extraLength=exportZip.readUInt16LE(offset+28);
@@ -1842,7 +1842,7 @@ try {
  const [combined]=await Promise.all([combinedPage.waitForEvent('download',{timeout:10000}),combinedPage.getByRole('button',{name:'Gemeinsame PDF herunterladen'}).click()]).catch(async error=>{
   throw Error(error.message+' '+await combinedPage.locator('.import-assignment-dialog [role=status]').allTextContents());
  });
- assert.match(combined.suggestedFilename(),/^Gemeinsame_Betriebskostenabrechnung_/);
+ assert.match(combined.suggestedFilename(),/^Neustart-ImmoCheck_Gemeinsame-Betriebskostenabrechnung_/);
  const {PDFDocument}=require(pdfLibPath||'pdf-lib');
  const original=await PDFDocument.load(Uint8Array.from(bytes));
  const result=await PDFDocument.load(fs.readFileSync(await combined.path()));

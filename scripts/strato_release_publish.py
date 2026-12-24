@@ -65,6 +65,15 @@ def release_rules(manifest, token, router_hash, retained=(), previous_assets=Non
                       'RewriteRule ^' + re.escape(directory) + '/$ ' + target]
         pattern = r'(?:index\.html)?' if name == 'index.html' else re.escape(name)
         lines.append('RewriteRule ^' + pattern + '$ ' + target)
+    # Preserve the two former public workbook download URLs without storing
+    # duplicate workbooks. Do not generate aliases unless the canonical target
+    # exists in the verified release manifest.
+    for old, canonical in (
+        ('import-samples/ImmoCheck_Importvorlage_aktualisiert.xlsx', 'import-samples/Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx'),
+        ('import-samples/ImmoCheck_Einzelabrechnung_Importvorlage.xlsx', 'import-samples/Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx'),
+    ):
+        if canonical in manifest['files'] and old not in manifest['files']:
+            lines.append('RewriteRule ^' + re.escape(old) + '$ /' + canonical + ' [R=301,L]')
     lines += ['RewriteRule ^' + re.escape(name) + '$ - [L]' for name in retained]
     lines += ['RewriteRule ^' + re.escape(name) + '$ ' + previous_assets[name] + '?path=' + name + ' [L]' for name in sorted(previous_assets)]
     lines += ['RewriteRule ^' + re.escape(name) + '$ - [L]' for name in sorted(set(previous_assets.values()))]

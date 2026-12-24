@@ -121,8 +121,6 @@ function escapeHtml(value){return String(value).replace(/[&<>"']/g,ch=>({'&':'&a
 function renderMediaLibrary(){const list=$('contentMediaList');if(!list)return;list.replaceChildren();const values=Object.values(mediaLibrary);if(!values.length){const e=document.createElement('p');e.className='helper';e.textContent='Noch keine Dateien hochgeladen.';list.append(e);}for(const item of values){const row=document.createElement('div');row.className='content-media-item';const label=document.createElement('span');label.textContent=(item.type==='pdf'?'PDF · ':'Bild · ')+item.name;const del=document.createElement('button');del.type='button';del.className='button content-media-remove';del.textContent='Datei löschen';del.addEventListener('click',()=>{if(!confirm('„'+item.name+'“ aus der Medienbibliothek löschen? Die Datei wird beim Speichern entfernt. Bereits verwendete Stellen müssen dann ebenfalls angepasst werden.'))return;delete mediaLibrary[item.id];renderMediaLibrary();$('contentMediaStatus').textContent='Datei zum Löschen vorgemerkt. Bitte global speichern.';markDirty();updatePreview();});row.append(label,del);list.append(row);}refreshMediaChoices();}
 function refreshMediaChoices(){document.querySelectorAll('[data-content-media-select]').forEach(select=>{const value=select.value;select.replaceChildren();const first=document.createElement('option');first.value='';first.textContent='Medium auswählen …';select.append(first);for(const item of Object.values(mediaLibrary)){const option=document.createElement('option');option.value=item.id;option.textContent=(item.type==='pdf'?'PDF · ':'Bild · ')+item.name;select.append(option);}if(mediaLibrary[value])select.value=value;});}
 function buildMediaLibraryPanel(){const panel=document.createElement('div');panel.className='form-card content-media-panel';panel.innerHTML='<h3>Medien für Content-Seiten</h3><p class="helper">Bilder und PDFs hier hochladen und anschließend im jeweiligen Contentfeld einfügen. Die Dateien werden zentral gespeichert.</p><input id="contentMediaFiles" aria-label="Bilder oder PDFs auswählen" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" multiple><p class="helper">PNG, JPG, WebP oder PDF. Dateien bis 5 MB je Datei.</p><div id="contentMediaList" class="content-media-list"></div><p id="contentMediaStatus" class="helper" role="status"></p>';const tools=$('panel-layout').querySelector('.configuration-tools');if(tools)tools.before(panel);else $('panel-layout').append(panel);$('contentMediaFiles').addEventListener('change',async e=>{try{for(const file of Array.from(e.target.files||[])){let item={id:crypto.randomUUID(),name:file.name.slice(0,120)};if(file.size>5*1024*1024)throw Error('Dateien dürfen höchstens 5 MB groß sein: '+file.name);if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){item.type='pdf';}else{if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Nicht unterstütztes Format: '+file.name);item.type='image';}if(!window.NICAccess?.uploadMedia)throw Error('Für den Medienupload ist die zentrale Admin-Anmeldung erforderlich.');const uploaded=await window.NICAccess.uploadMedia(file,item.id);mediaLibrary[uploaded.id]=uploaded;}renderMediaLibrary();markDirty();updatePreview();$('contentMediaStatus').textContent='Datei(en) vorbereitet. Bitte anschließend global speichern.';}catch(err){$('contentMediaStatus').textContent=err.message;$('contentMediaStatus').classList.add('error');}finally{e.target.value='';}});}
-function readMediaData(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(Error('Datei konnte nicht gelesen werden.'));r.readAsDataURL(file);});}
-async function optimizeContentImage(file){if(file.size<=300000)return readMediaData(file);const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('Bild konnte nicht gelesen werden.'));});const canvas=document.createElement('canvas'),scale=Math.min(1,1600/img.naturalWidth,1600/img.naturalHeight);canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);for(let quality=.86;quality>=.42;quality-=.08){const data=canvas.toDataURL('image/jpeg',quality);if(data.length<=420000)return data;}throw Error('Bild ist auch verkleinert noch zu groß.');}finally{URL.revokeObjectURL(url);}}
 // Public links and the tile generator use one catalog.
 const settlementLinkTargets={
  settlement:{label:'Nebenkostenabrechnung',href:'/nebenkostenabrechnung/'},
@@ -295,7 +293,11 @@ function buildButtonGenerator(parent){
  });
  const destinations={...settlementLinkTargets,
   start:{label:'Startseite',href:S.ROOT.pathname},budget:{label:'Budgetrechner',href:'/budget/'},own:{label:'Eigenheim',href:'/eigennutzung/'},rent:{label:'Vermietung',href:'/vermietung/'},flip:{label:'Fix & Flip',href:'/fix-flip/'},finance:{label:'Finanzierung',href:'/finanzierungsrechner/'},prices:{label:'Preise',href:'/preise/'},why:{label:'Warum ImmoCheck?',href:'/warum-immocheck/'},abc:{label:'Immobilien ABC',href:'/immobilien-abc/'},about:{label:'Über uns',href:'/ueber-uns/'},contact:{label:'Kontakt',href:'/kontakt/'},login:{label:'Anmelden',href:'/anmelden/'}};
- const targetOptions=[['custom','Eigenes Linkziel'],...Object.entries(destinations).map(([k,v])=>[k,v.label])];
+ const targetGroups=[
+  ['Nebenkostenabrechnung',Object.keys(settlementLinkTargets)],
+  ['Immobilienrechner',['budget','own','rent','flip','finance']],
+  ['Weitere Seiten',['start','prices','why','abc','about','contact','login']]
+ ];
  const cards=[];
  const defaultKeys=['weg','manual','kontakte','immobilien'];
  function svg(path){return path?'<svg viewBox="0 0 24 24" aria-hidden="true">'+path+'</svg>':'';}
@@ -310,12 +312,26 @@ function buildButtonGenerator(parent){
   icon.dataset.nicDropdownStyle='icon-list';
   for(const option of icon.options)option.dataset.nicIconPaths=JSON.stringify([...iconCatalog[option.value].path.matchAll(/<path d="([^"]+)"/g)].map(match=>match[1]));
   const iconPreview=document.createElement('span');iconPreview.className='nic-generator-icon-preview';iconPreview.setAttribute('aria-hidden','true');iconControl.append(iconPreview);
-  const target=selectField(fields,'generatorTarget'+(i+1),'Linkziel',targetOptions);
-  const href=field(fields,'generatorHref'+(i+1),'Link (href)','text','Interner Pfad oder vollständige HTTPS-Adresse.');href.maxLength=2000;
-  fields.append(iconField,title.parentElement,target.parentElement,description.parentElement,href.parentElement);
-  const preset=tiles[defaultKeys[i]];title.value=preset.title;description.value=preset.description;icon.value=defaultKeys[i];target.value=defaultKeys[i];href.value=preset.href;
-  target.addEventListener('change',()=>{if(Object.hasOwn(destinations,target.value))href.value=destinations[target.value].href;render();});
-  href.addEventListener('input',()=>{if(destinations[target.value]?.href!==href.value)target.value='custom';render();});
+  fields.append(iconField,title.parentElement,description.parentElement);
+  const links=document.createElement('section');links.className='nic-generator-links nic-tile-code-links';
+  const heading=document.createElement('h3');heading.textContent='Verlinkung';heading.id='generatorLinkHeading'+(i+1);
+  links.setAttribute('aria-labelledby',heading.id);links.append(heading);fields.append(links);
+  const target=selectField(links,'generatorTarget'+(i+1),'Linkziel',[]);
+  for(const [caption,keys] of targetGroups){
+   const group=document.createElement('optgroup');group.label=caption;
+   for(const key of keys)group.append(new Option(destinations[key].label,key));
+   target.append(group);
+  }
+  target.append(new Option('Eigenes Linkziel','custom'));
+  const href=field(links,'generatorHref'+(i+1),'Link (href)','text','Interner Pfad oder vollständige HTTPS-Adresse.');href.maxLength=2000;
+  const hrefField=href.parentElement;hrefField.id='generatorCustomLink'+(i+1);target.setAttribute('aria-controls',hrefField.id);
+  const preset=tiles[defaultKeys[i]];title.value=preset.title;description.value=preset.description;icon.value=defaultKeys[i];target.value=defaultKeys[i];
+  let previousTarget=target.value,customInitialized=false;
+  target.addEventListener('change',()=>{
+   if(target.value==='custom'&&!customInitialized){href.value=destinations[previousTarget]?.href||'';customInitialized=true;}
+   previousTarget=target.value;render();
+  });
+  href.addEventListener('input',render);
   for(const control of [title,description,icon])control.addEventListener('input',render);
   cards.push({box,titleSummary,title,description,icon,iconPreview,target,href});editors.append(box);
  }
@@ -335,8 +351,10 @@ function buildButtonGenerator(parent){
    c.box.hidden=i>=n;
    c.titleSummary.textContent='Button '+(i+1)+(c.title.value.trim()?' · '+c.title.value.trim():'');
    const icon=iconCatalog[c.icon.value]?.path||'';c.iconPreview.innerHTML=svg(icon);c.iconPreview.hidden=!icon;
-   const href=safeLink(c.href.value),title=c.title.value.trim();
-   c.href.setAttribute('aria-invalid',String(i<n&&!href));c.title.setAttribute('aria-invalid',String(i<n&&!title));
+   const custom=c.target.value==='custom';
+   c.href.parentElement.hidden=!custom;c.href.disabled=!custom;
+   const href=safeLink(custom?c.href.value:destinations[c.target.value]?.href||''),title=c.title.value.trim();
+   c.href.setAttribute('aria-invalid',String(i<n&&custom&&!href));c.title.setAttribute('aria-invalid',String(i<n&&!title));
    return {title,description:c.description.value.trim(),href,icon};
   }).slice(0,n);
   const valid=items.every(item=>item.href&&item.title)&&gap.value!==''&&Number.isInteger(rawGap)&&rawGap>=0&&rawGap<=80;
@@ -629,7 +647,7 @@ form.addEventListener('submit',async e=>{
  if(savingAccess){accessSaveRequested=true;return;}
  await persistAccessChanges();
 });
-$('exportSettings').addEventListener('click',()=>{if(!validForm())return;const blob=new Blob([JSON.stringify(collect(),null,2)+'\n'],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='site-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status('Konfiguration exportiert. Die Veröffentlichung ist ein separater Schritt.');});
+$('exportSettings').addEventListener('click',()=>{if(!validForm())return;const blob=new Blob([JSON.stringify(collect(),null,2)+'\n'],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=window.NICExportNames.name('Website-Einstellungen','json');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status('Konfiguration exportiert. Die Veröffentlichung ist ein separater Schritt.');});
 $('importSettings').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>4000000)throw new Error('Datei ist zu groß (maximal 4 MB).');if(dirty&&!confirm('Ungespeicherte Änderungen durch die importierte Konfiguration ersetzen?'))return;const s=S.normalize(JSON.parse(await file.text()));importedBase=s;await window.NICABCAdmin.load(s);fill(s);markDirty();status('Importiert. Prüfe die Angaben und speichere den Entwurf lokal.');}catch(err){importedBase=null;status('Import fehlgeschlagen: '+err.message,true);}finally{e.target.value='';}});
 $('discardSettings').addEventListener('click',async ()=>{if(!confirm('Lokale Einstellungen verwerfen und den veröffentlichten Stand laden?'))return;try{const restored=S.discard();await window.NICABCAdmin.load(restored);fill(restored);S.apply(S.published);dirty=false;$('saveState').textContent='Veröffentlichter Stand geladen';status('Der lokale Entwurf wurde entfernt.');}catch(err){status('Zurücksetzen fehlgeschlagen: '+err.message,true);}});
 $('faviconFile').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>2*1024*1024)throw new Error('Bitte ein Bild bis maximal 2 MB wählen.');if(!['image/png','image/jpeg','image/webp','image/x-icon','image/vnd.microsoft.icon'].includes(file.type)&&!(/\.ico$/i.test(file.name)&&!file.type))throw new Error('Bitte PNG, JPG, WebP oder ICO wählen.');const url=URL.createObjectURL(file);const img=new Image();try{await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error('Das Bild konnte nicht gelesen werden.'));img.src=url;});const canvas=document.createElement('canvas');canvas.width=canvas.height=128;const ctx=canvas.getContext('2d');const size=Math.min(img.naturalWidth,img.naturalHeight);ctx.drawImage(img,(img.naturalWidth-size)/2,(img.naturalHeight-size)/2,size,size,0,0,128,128);favicon=canvas.toDataURL('image/png');$('faviconPreview').src=favicon;markDirty();status('Favicon vorbereitet. Mit „Speichern“ übernehmen.');}finally{URL.revokeObjectURL(url);}}catch(err){status(err.message,true);}finally{e.target.value='';}});

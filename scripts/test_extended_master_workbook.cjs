@@ -20,7 +20,7 @@ const helpers=[
  slice('    // Master detail sheets and their importer','    // End master workbook detail sheets.')
 ].join('\n');
 const factory=new Function('structuredClone','const dayMs=86400000,contactFields=Array(12),companyIndex=13,contactNoteIndex=14;\n'+helpers+
- '\nreturn {standardHeatingCatalog,extendedMasterTabs,masterContactTab,importExtendedMasterTabs,mergeMasterCatalog,validateMasterExtensions,restoreWorkbookDatedRecords,restoreWorkbookMeterReadings,masterWorkbookRecord,restoreTab,readRestoreTab};');
+ '\nreturn {standardHeatingCatalog,extendedMasterTabs,masterContactTab,importExtendedMasterTabs,mergeMasterCatalog,validateMasterExtensions,restoreWorkbookDatedRecords,restoreWorkbookMeterReadings,removeRetiredPropertyFields,canonicalActiveUnit,restoreTab,readRestoreTab};');
 const api=factory(structuredClone);
 const custom='custom-'+ 'a'.repeat(32);
 const catalog=api.standardHeatingCatalog();
@@ -186,7 +186,30 @@ const standard=api.standardHeatingCatalog();
 assert.equal(api.mergeMasterCatalog(standard,catalog).heating[0].label,standard.heating[0].label);
 assert.equal(api.mergeMasterCatalog(standard,catalog,true).heating[0].label,'Gas individuell');
 assert.equal(api.mergeMasterCatalog(standard,catalog).meters.find(v=>v.id===custom).active,false);
-assert.deepEqual(api.masterWorkbookRecord({id:'o',heating:{enabled:true},heatingPeriods:{2025:{}},heatingMaster:fixture.objects[0].heatingMaster}),{id:'o',heatingMaster:fixture.objects[0].heatingMaster});
+assert.deepEqual(api.removeRetiredPropertyFields({id:'o',heating:{enabled:true},heatingPeriods:{2025:{}},heatingMaster:fixture.objects[0].heatingMaster}),{id:'o',heatingMaster:fixture.objects[0].heatingMaster});
 const sparse=api.masterContactTab([['Mieter/in','Kurz']]);
 assert.equal(sparse.rows[0].length,sparse.headers.length);
 console.log('PASS: master workbook unchanged round-trip, edited fields, meter/date/ID integrity, legacy formats, catalog merge and heating-cost exclusion.');
+
+const unitWithLegacy={id:'u',tenant:'t',heating:{enabled:true},heatingPeriods:{2025:{}},wealthBasis:{value:1},area:'60'};
+assert.deepEqual(api.canonicalActiveUnit(unitWithLegacy,[{unitId:'u',tenantId:'t'}]),{id:'u',area:'60'});
+assert.deepEqual(api.canonicalActiveUnit(unitWithLegacy,[{unitId:'other',tenantId:'t'}]),{id:'u',tenant:'t',area:'60'},'An unresolved legacy association is not silently discarded.');
+assert.deepEqual(api.canonicalActiveUnit({id:'u',tenant:''},[]),{id:'u'});
+assert.deepEqual(unitWithLegacy,{id:'u',tenant:'t',heating:{enabled:true},heatingPeriods:{2025:{}},wealthBasis:{value:1},area:'60'},'Original record / historical snapshots remain untouched.');
+
+// These hashes were generated with the previous inline XLSX/ZIP writer.
+// Its byte format, UTF-8 filenames and embedded PDF bytes must not change.
+(async()=>{
+ const {createHash}=require('node:crypto');
+ const {buildWorkbook,xZip,readZip}=require('../assets/settlement-workbook.js');
+ const hash=buffer=>createHash('sha256').update(buffer).digest('hex');
+ const xlsx=buildWorkbook('Test.xlsx',['A','B'],[['Gruppe',2,'345678']],[[13,'A & B < Ü']],['Hinweis'],[{name:'Köln',headers:['a','b'],rows:[['Müller','0']]}]).blob;
+ assert.equal(hash(Buffer.from(await xlsx.arrayBuffer())),'b64ac768aa4037f0a07a783b2abf235057e4dd8f65e5d13dfb06ba5a12ca28c8');
+ const file=xZip({'ä.pdf':Uint8Array.of(1,2,3),'Manifest.json':'{"a":1}'},'application/zip');
+ assert.equal(hash(Buffer.from(await file.arrayBuffer())),'88456d42143bf131683d1407a551a8aa1ea4623b0a0294cfe573927f90618a67');
+ const unpacked=await readZip(file,true);
+ assert.deepEqual(unpacked.bytes('ä.pdf'),Uint8Array.of(1,2,3));
+ assert.equal(await unpacked.read('Manifest.json'),'{"a":1}');
+ await assert.rejects(readZip(new Blob([Uint8Array.of(1,2,3)]),true),/ZIP-Datei/);
+ console.log('PASS: extracted workbook/ZIP module produces identical bytes and rejects invalid ZIP.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

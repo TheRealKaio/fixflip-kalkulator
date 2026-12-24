@@ -64,6 +64,7 @@ button[data-nic-plain-close]:is(:hover,:active,:focus-visible):enabled {
   color: var(--nic-ink, #172033) !important;
   font: 650 24px/1 system-ui, sans-serif;
   text-align: center;
+  text-decoration: none !important;
   background: transparent !important;
   border: 0 !important;
   outline: 0 !important;
@@ -73,9 +74,9 @@ button[data-nic-plain-close]:is(:hover,:active,:focus-visible):enabled {
   transition: none;
   cursor: pointer;
 }
-button[data-nic-plain-close]:focus-visible {
-  text-decoration: underline;
-  text-underline-offset: .15em;
+button[data-nic-plain-close]:focus-visible > .nic-close-icon {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
 }
 button[data-nic-plain-close] > .nic-close-icon {
   display: grid;
@@ -83,7 +84,7 @@ button[data-nic-plain-close] > .nic-close-icon {
   width: 18px;
   height: 18px;
   line-height: 18px;
-  text-decoration: inherit;
+  text-decoration: none !important;
 }
 
 /* Shared close icon: fixed hit target; only the glyph changes on hover. */

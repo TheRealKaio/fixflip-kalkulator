@@ -166,7 +166,7 @@ assert.equal(periodFields.wizardTo.value, '2025-12-31');
 
 vm.runInContext(section('    function pdfTextLines', '    let ocrRunning'), context);
 vm.runInContext(section('    function parseCsv', '    const importFile='), context);
-vm.runInContext(section('    function readLegacyMasterWorkbook', '    function showMasterWorkbook'), context);
+vm.runInContext(section('    function readMasterInputWorkbook', '    function showMasterWorkbook'), context);
 vm.runInContext(section('    const masterHeaders=', '    const masterGroups='), context);
 vm.runInContext(`
 const contactFields=Array(12);
@@ -181,16 +181,17 @@ const legacyRows=[[],masterHeaders,
  [...legacyProperty,...legacyUnit,...legacyTenant,'2024-07-01','950','155','55']];
 const legacyTables=new Map([['Daten',legacyRows],['Kontakte',[['Kontaktkennung','Kontaktrolle'],legacyPerson]]]);
 `,context);
-const importedLegacy=JSON.parse(JSON.stringify(vm.runInContext('readLegacyMasterWorkbook(legacyTables)',context)));
+const importedLegacy=JSON.parse(JSON.stringify(vm.runInContext('readMasterInputWorkbook(legacyTables)',context)));
 assert.equal(importedLegacy.objects[0].fields.propertyStreet,'Musterstraße 7');
 assert.equal(importedLegacy.units[0].name,'092');
+assert.ok(!Object.hasOwn(importedLegacy.units[0],'tenant'),'Input workbook uses dated leases only');
 assert.equal(importedLegacy.units[0].area,'80,25');
 assert.equal(importedLegacy.units[0].share,'500/10000');
 assert.equal(importedLegacy.contacts[0][12],null);
 assert.equal(importedLegacy.leases[0].tenantId,'0');
 assert.deepEqual(importedLegacy.leases[0].periods.map(period=>[period.validFrom,period.coldRent]),[['2024-01-01','900'],['2024-07-01','950']]);
-assert.throws(()=>vm.runInContext("legacyRows[3][31]='1000';legacyRows[3][30]='2024-01-01';readLegacyMasterWorkbook(legacyTables)",context),/Widersprüchliche Mietkonditionen/);
-console.log('Ältere Stammdatenexporte: Kontakt, Wohnungsnummer, Bezugsgrößen und Mietkonditionen geprüft.');
+assert.throws(()=>vm.runInContext("legacyRows[3][31]='1000';legacyRows[3][30]='2024-01-01';readMasterInputWorkbook(legacyTables)",context),/Widersprüchliche Mietkonditionen/);
+console.log('Aktuelle Stammdaten-Importvorlage: Kontakt, Wohnungsnummer, Bezugsgrößen und Mietkonditionen geprüft.');
 context.importGuess = value => ['Wohnung', 'Betrag', 'Datum'].includes(value) ? value : '';
 assert.equal(vm.runInContext(`pdfTextLines([
   {str:'10,00',transform:[1,0,0,1,120,100]},
@@ -606,7 +607,7 @@ const unitSaveStart = source.indexOf("    byId('saveUnit').addEventListener('cli
 const unitSaveEnd = source.indexOf('\n    });', unitSaveStart);
 assert.ok(unitSaveStart >= 0 && unitSaveEnd > unitSaveStart);
 const unitSaveSource = source.slice(unitSaveStart, unitSaveEnd);
-assert.ok(unitSaveSource.includes("unit.tenant=edited?.tenant??''"), 'New units have no legacy tenant; existing legacy data preserved');
+assert.ok(unitSaveSource.includes("canonicalActiveUnit({...u,...unit},nextLeases)"), 'New units have no legacy tenant; only unresolved legacy data retained');
 assert.ok(unitSaveSource.includes('const pendingChange=edited&&'), 'Lease changes require an existing unit');
 assert.ok(!unitSaveSource.includes('nextLeases.push('), 'Unit save cannot directly create a lease');
 assert.ok(unitSaveSource.includes('prepareLeaseChange(edited,status)'), 'Explicit dated lease workflow retained');

@@ -130,7 +130,7 @@ for page in SITE.rglob("*.html"):
         source = source[:start] + replacement + source[end:]
     page.write_text(source, encoding="utf-8")
 
-# This own-use card is created by patch_own_sections_v8245 at runtime from a details/summary.
+# This own-use card is created by code in the maintained calculator source at runtime from a details/summary.
 # Its identity must exist in the admin catalog before any browser executes that transformation.
 finance_key = "own.finanzierung-und-nebenkosten"
 price_order = catalog.get("own.kaufpreis-check", {}).get("order", len(catalog))

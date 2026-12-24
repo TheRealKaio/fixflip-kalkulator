@@ -23,8 +23,8 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      - name: Verify preserved historical build order
-        run: python -m unittest discover -s scripts -p test_legacy_build.py
+      - name: Verify maintained calculator source and release contract
+        run: python -m unittest discover -s scripts -p test_source_baseline.py
       - name: Verify master workbook export and import regression
         run: |
           node scripts/test_extended_master_workbook.cjs

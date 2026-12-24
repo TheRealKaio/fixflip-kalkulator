@@ -34,6 +34,29 @@ function nic_schema_statements(string $schema): array {
     $schema=preg_replace('/^[ \t]*--[^\r\n]*$/m','',$schema);
     return array_values(array_filter(array_map('trim',explode(';',$schema)),static fn($sql)=>$sql!==''));
 }
+// One canonical SQL definition per table. Existing installations retain the
+// lazy ensure behaviour; fresh setup and backup initialization use the same file.
+function nic_table_definitions(): array {
+    static $definitions=null;
+    if($definitions!==null)return $definitions;
+    $schema=file_get_contents(__DIR__.'/schema.sql');
+    if($schema===false)throw new RuntimeException('Canonical schema unavailable');
+    $tables=[];
+    foreach(nic_schema_statements($schema) as $sql){
+        if(!preg_match('/^CREATE TABLE IF NOT EXISTS (nic_[a-z_]+)\s*\(/D',$sql,$match)||isset($tables[$match[1]]))
+            throw new RuntimeException('Invalid canonical table definition');
+        $tables[$match[1]]=$sql;
+    }
+    return $definitions=$tables;
+}
+function nic_ensure_table(PDO $db,string $name): void {
+    $tables=nic_table_definitions();
+    if(!isset($tables[$name]))throw new RuntimeException('Unknown canonical table');
+    $db->exec($tables[$name]);
+}
+function nic_ensure_schema(PDO $db): void {
+    foreach(nic_table_definitions() as $sql)$db->exec($sql);
+}
 function nic_db(array $c): PDO {
     foreach (['host','name','user','password'] as $key) if (!is_string($c['db'][$key] ?? null) || $c['db'][$key] === '') nic_fail('Die Datenbankkonfiguration ist unvollständig.', 503);
     if (preg_match('/[;\x00-\x20]/', $c['db']['host'] . $c['db']['name'])) throw new RuntimeException('Invalid DB configuration');
@@ -419,18 +442,14 @@ function nic_product_routes(PDO $db,array $c,string $route,string $method,array 
 function nic_audit(PDO $db, ?string $actor, string $action, ?string $target = null): void {
     nic_query($db, 'INSERT INTO nic_audit(actor_id,action,target_id,created_at) VALUES (?,?,?,?)', [$actor,$action,$target,nic_now()]);
 }
-function nic_statistics_table(PDO $db): void {
-    $db->exec("CREATE TABLE IF NOT EXISTS nic_statistics_daily (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,stat_date DATE NOT NULL,event_name VARCHAR(24) NOT NULL,dimension_hash CHAR(64) NOT NULL,section_name VARCHAR(16) NOT NULL DEFAULT '',calculator VARCHAR(16) NOT NULL DEFAULT '',device VARCHAR(32) NOT NULL DEFAULT '',operating_system VARCHAR(40) NOT NULL DEFAULT '',source VARCHAR(120) NOT NULL DEFAULT '',hits BIGINT UNSIGNED NOT NULL DEFAULT 0,UNIQUE KEY nic_statistics_event_bucket(stat_date,event_name,dimension_hash),INDEX(stat_date),INDEX(event_name,stat_date)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-}
+function nic_statistics_table(PDO $db): void { nic_ensure_table($db,'nic_statistics_daily'); }
 function nic_remove_account(PDO $db, string $id): void {
     nic_query($db,'UPDATE nic_settings SET updated_by=NULL WHERE updated_by=?',[$id]);
     nic_query($db,'UPDATE nic_audit SET actor_id=NULL WHERE actor_id=?',[$id]);
     nic_query($db,'UPDATE nic_audit SET target_id=NULL WHERE target_id=?',[$id]);
     nic_query($db,'DELETE FROM nic_users WHERE id=?',[$id]);
 }
-function nic_email_change_table(PDO $db): void {
-    nic_query($db,"CREATE TABLE IF NOT EXISTS nic_email_changes (user_id CHAR(32) PRIMARY KEY, old_email VARCHAR(254) NOT NULL, new_email VARCHAR(254) NOT NULL, token_hash CHAR(64) UNIQUE NULL, code_hash CHAR(64) NOT NULL, stage VARCHAR(16) NOT NULL, attempts INT NOT NULL DEFAULT 0, expires_at DATETIME NOT NULL, FOREIGN KEY (user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-}
+function nic_email_change_table(PDO $db): void { nic_ensure_table($db,'nic_email_changes'); }
 function nic_email_change_dispatch(PDO $db, array $c, string $userId): array {
     nic_limit($db,$c,'email-change-send',$userId,3600,5);
     $db->beginTransaction();
@@ -637,9 +656,7 @@ function nic_auth_settings(PDO $db): array {
     if (!$payload) nic_fail('Einrichtung fehlt.',503);
     return json_decode($payload,true,16,JSON_THROW_ON_ERROR);
 }
-function nic_media_table(PDO $db): void {
-    $db->exec("CREATE TABLE IF NOT EXISTS nic_media (id CHAR(36) PRIMARY KEY,name VARCHAR(255) NOT NULL,mime_type VARCHAR(64) NOT NULL,file_data MEDIUMBLOB NOT NULL,size_bytes INT UNSIGNED NOT NULL,uploaded_by CHAR(32) NULL,created_at DATETIME NOT NULL,INDEX(created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-}
+function nic_media_table(PDO $db): void { nic_ensure_table($db,'nic_media'); }
 function nic_clean_settings(mixed $raw): array {
     if (!is_array($raw) || ($raw['version'] ?? null) !== 1) nic_fail('Ungültige Einstellungen.');
     $keys = ['version','company','layout','social','meta','favicon','websiteLogo','appleTouchIcon','imageAlts','sharing','reporting','legal','access','contentSections','navigationVisibility','seoIndexing','mediaLibrary','settlementLetterDefault'];
@@ -1046,6 +1063,35 @@ function nic_validate_settlement_meters(array $records,string $scope): void {
     }
 }
 
+// Compare only active object/unit masters, not historical report snapshots.
+function nic_retired_master_fields(array $payload): array {
+    $raw=$payload['values']['nic-settlement-draft-v1']??null;
+    $draft=is_string($raw)?json_decode($raw,true):null;
+    $out=[];
+    foreach(['objects','units'] as $scope){
+        foreach(($draft[$scope]??[]) as $entity){
+            if(!is_array($entity))continue;
+            $legacy=array_intersect_key($entity,array_flip(['heating','heatingPeriods','wealthBasis']));
+            if(!$legacy)continue;
+            $id=$entity['id']??null;
+            if(!is_string($id)||$id===''||isset($out[$scope][$id]))throw new InvalidArgumentException('Ungültige Stammdatenkennung');
+            $out[$scope][$id]=$legacy;
+        }
+    }
+    return $out;
+}
+function nic_retired_master_fields_unchanged(array $next,array $previous): bool {
+    try{$retained=nic_retired_master_fields($next);}
+    catch(InvalidArgumentException $e){return false;}
+    if(!$retained)return true;
+    try{$before=nic_retired_master_fields($previous);}
+    catch(InvalidArgumentException $e){return false;}
+    foreach($retained as $scope=>$entities)
+        foreach($entities as $id=>$fields)
+            foreach($fields as $key=>$value)
+                if(!array_key_exists($key,$before[$scope][$id]??[])||$before[$scope][$id][$key]!==$value)return false;
+    return true;
+}
 function nic_validate_settlement_meter_update(PDO $db,array $next,array $previous): void {
     foreach(['objects'=>'objectHeating','units'=>'unitHeating'] as $scope=>$feature){
         $masters=static function(array $payload)use($scope):array{
@@ -1060,43 +1106,12 @@ function nic_validate_settlement_meter_update(PDO $db,array $next,array $previou
         };
         if($masters($next)!==$masters($previous)){nic_require_settlement_access($db,$scope);nic_require_settlement_access($db,$feature);}
     }
-    $extract=static function(array $payload): array {
-        $raw=$payload['values']['nic-settlement-draft-v1']??null;
-        $draft=is_string($raw)?json_decode($raw,true):null;
-        $data=[];
-        foreach(($draft['objects']??[]) as $object){
-            if(!isset($object['heating'])&&!isset($object['heatingPeriods']))continue;
-            $config=$object['heating']??null;
-            $id=$object['id']??null;
-            $periods=$object['heatingPeriods']??[];
-            if(!is_string($id)||$id===''||isset($data[$id])||!is_bool($config['enabled']??null)||
-               !is_array($config['meterIds']??null)||!is_array($periods))nic_fail('Ungültige Heizungsdaten.');
-            $meters=array_column($object['meters']??[],'id');
-            foreach($config['meterIds'] as $meter)
-                if(!is_string($meter)||!in_array($meter,$meters,true))nic_fail('Fremder Hauptzähler.');
-            foreach($periods as $year=>$period){
-                if(!is_int($year)||$year<2023||$year>9999||!is_string($period['basis']??null)||
-                   !is_array($period['history']??null)||!is_array($period['input']['costs']??null)||
-                   ($period['input']['confirmed']??null)!==true)nic_fail('Ungültige Jahresabrechnung.');
-                foreach($period['input']['costs'] as $cost){
-                    if(!is_string($cost['name']??null)||!is_numeric($cost['amount']??null)||$cost['amount']<0||
-                       !is_bool($cost['billable']??null)||!in_array($cost['kind']??null,['heat','water'],true))
-                        nic_fail('Ungültige Kostenposition.');
-                }
-            }
-            $data[$id]=[$config,$periods];
-        }
-        ksort($data);
-        return $data;
-    };
-    // The automatic heating allocation editor was retired. Preserve existing
-    // historical values unchanged or remove them; neither create nor modify
-    // them through the current API. The old hidden switches must not block
-    // cleanup or the independent heatingMaster/meter fields above and below.
-    $beforeLegacy=$extract($previous);
-    foreach($extract($next) as $id=>$legacy){
-        if(!array_key_exists($id,$beforeLegacy)||$beforeLegacy[$id]!==$legacy)nic_fail('Die alte automatische Heizkostenverteilung ist nicht mehr verfügbar.',403);
-    }
+    // The automatic heating editor and property-acquisition editor are retired.
+    // Only removal of historic active-master fields is allowed. Old archived
+    // statements/backup snapshots are not modified; retained data has no active
+    // calculation path. Never parse extinct structures or allow new values.
+    if(!nic_retired_master_fields_unchanged($next,$previous))
+        nic_fail('Veraltete Stammdatenfelder können nur entfernt, nicht neu angelegt oder geändert werden.',403);
     foreach(['objects','units'] as $scope) {
         $records=nic_settlement_meter_records($next,$scope);
         if($records===nic_settlement_meter_records($previous,$scope)) continue;
@@ -1666,8 +1681,8 @@ function nic_migrate_contact_state(PDO $db,array $config,string $owner,int $revi
     }
 }
 
-function nic_user_data_table(PDO $db): void { $db->exec("CREATE TABLE IF NOT EXISTS nic_user_data (user_id CHAR(32) NOT NULL, namespace VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, payload LONGTEXT NOT NULL, revision BIGINT UNSIGNED NOT NULL DEFAULT 1, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,namespace), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE, CONSTRAINT nic_user_data_json CHECK(JSON_VALID(payload))) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"); }
-function nic_user_documents_table(PDO $db): void { $db->exec("CREATE TABLE IF NOT EXISTS nic_user_documents (user_id CHAR(32) NOT NULL, kind VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, document_key VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL, metadata LONGTEXT NOT NULL, binary_data MEDIUMBLOB NULL, binary_field VARCHAR(8) NULL, mime_type VARCHAR(80) NULL, updated_at DATETIME NOT NULL, PRIMARY KEY(user_id,kind,document_key), FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"); }
+function nic_user_data_table(PDO $db): void { nic_ensure_table($db,'nic_user_data'); }
+function nic_user_documents_table(PDO $db): void { nic_ensure_table($db,'nic_user_documents'); }
 // Account scoping and lifecycle come from nic_user_data. No file names, contents
 // or timestamps are stored per deletion. "current" is a logo pointer, not a document ID.
 const NIC_DOCUMENT_DELETIONS='settlement-document-deletions';
@@ -1821,8 +1836,8 @@ function nic_write_private_documents(PDO $db,string $owner,array $operations,?st
             }
     nic_document_tombstones_extend($db,$owner,$removed);
 }
-function nic_totp_table(PDO $db): void { $db->exec("CREATE TABLE IF NOT EXISTS nic_totp (user_id CHAR(32) PRIMARY KEY, secret_cipher VARBINARY(256) NOT NULL, enabled TINYINT NOT NULL DEFAULT 0, last_step BIGINT NOT NULL DEFAULT -1, recovery_hashes TEXT NOT NULL, expires_at DATETIME NULL, FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"); }
-function nic_totp_reset_table(PDO $db): void { $db->exec("CREATE TABLE IF NOT EXISTS nic_totp_reset_required (user_id CHAR(32) PRIMARY KEY, created_at DATETIME NOT NULL, FOREIGN KEY(user_id) REFERENCES nic_users(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"); }
+function nic_totp_table(PDO $db): void { nic_ensure_table($db,'nic_totp'); }
+function nic_totp_reset_table(PDO $db): void { nic_ensure_table($db,'nic_totp_reset_required'); }
 function nic_totp_reset_required(PDO $db,string $owner): bool {
     return nic_query($db,'SELECT user_id FROM nic_totp_reset_required WHERE user_id=?',[$owner])->fetchColumn()!==false;
 }
@@ -1912,8 +1927,7 @@ function nic_backup_schema(PDO $db): array {
     return $out;
 }
 function nic_backup_init(PDO $db): void {
-    foreach(nic_schema_statements(file_get_contents(__DIR__.'/schema.sql')) as $sql)$db->exec($sql);
-    nic_email_change_table($db);
+    nic_ensure_schema($db);
 }
 function nic_backup_rows(PDO $db,string $name,array $spec,int &$bytes): array {
     $cols=array_column($spec['columns'],'COLUMN_NAME');$pk=[];
@@ -2696,7 +2710,7 @@ function nic_run(): void {
         $length=(int)($_SERVER['CONTENT_LENGTH']??0); if($length>5*1024*1024+65536)nic_fail('Datei darf höchstens 5 MB groß sein.',413);
         $admin=nic_admin($db,$c);
         $upload=$_FILES['file']??null;$id=$_POST['id']??'';
-        if(!is_array($upload)||!is_string($id)||!preg_match('/^[a-f0-9-]{36}$/iD',$id))nic_fail('Datei oder Datei-ID fehlt.');if(($upload['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK){$uploadError=(int)($upload['error']??0);nic_fail(in_array($uploadError,[UPLOAD_ERR_INI_SIZE,UPLOAD_ERR_FORM_SIZE],true)?'Datei darf höchstens 5 MB groß sein.':'Datei konnte nicht hochgeladen werden.',413);}
+        if(!is_array($upload)||!is_string($id)||!preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/iD',$id))nic_fail('Datei oder Datei-ID fehlt.');if(($upload['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK){$uploadError=(int)($upload['error']??0);nic_fail(in_array($uploadError,[UPLOAD_ERR_INI_SIZE,UPLOAD_ERR_FORM_SIZE],true)?'Datei darf höchstens 5 MB groß sein.':'Datei konnte nicht hochgeladen werden.',413);}
         $size=(int)($upload['size']??0);$tmp=$upload['tmp_name']??'';
         if($size<1||$size>5*1024*1024||!is_string($tmp)||!is_uploaded_file($tmp))nic_fail('Datei darf höchstens 5 MB groß sein.',413);
         $name=basename(str_replace('\\','/',(string)($upload['name']??'Datei')));$name=trim(preg_replace('/[\\x00-\\x1f\\x7f]/u','',$name)??'Datei');
@@ -2710,8 +2724,15 @@ function nic_run(): void {
         }else nic_fail('Erlaubt sind PNG, JPG, WebP und PDF.',415);
         $bytes=file_get_contents($tmp);if($bytes===false||strlen($bytes)!==$size)nic_fail('Datei konnte nicht gelesen werden.');
         nic_media_table($db);
-        nic_query($db,'INSERT INTO nic_media(id,name,mime_type,file_data,size_bytes,uploaded_by,created_at) VALUES (?,?,?,?,?,?,?)',[$id,$name,$mime,$bytes,$size,$admin['id'],nic_now()]);
-        nic_audit($db,$admin['id'],'media_upload',$id);
+        // Audit targets are 32-character IDs. A media UUID uses the same
+        // 128 bits with separators, so store its reversible compact form.
+        // A failed audit must roll back the file, not leave orphan media.
+        $db->beginTransaction();
+        try{
+            nic_query($db,'INSERT INTO nic_media(id,name,mime_type,file_data,size_bytes,uploaded_by,created_at) VALUES (?,?,?,?,?,?,?)',[$id,$name,$mime,$bytes,$size,$admin['id'],nic_now()]);
+            nic_audit($db,$admin['id'],'media_upload',strtolower(str_replace('-','',$id)));
+            $db->commit();
+        }catch(Throwable $error){if($db->inTransaction())$db->rollBack();throw $error;}
         nic_reply(['media'=>['id'=>$id,'name'=>$name,'type'=>$type,'size'=>$size]]);
     }
     if ($route === 'media' && $method === 'GET') {
@@ -2734,7 +2755,7 @@ function nic_run(): void {
         // Database advisory lock prevents simultaneous first-admin bootstraps.
         if ((int)nic_query($db,"SELECT GET_LOCK('nic_initial_setup',5)")->fetchColumn()!==1) nic_fail('Einrichtung läuft bereits.',409);
         try {
-            foreach (nic_schema_statements(file_get_contents(__DIR__ . '/schema.sql')) as $sql) $db->exec($sql);
+            nic_ensure_schema($db);
             if (nic_query($db, 'SELECT id FROM nic_settings WHERE id=1')->fetchColumn()) nic_fail('Die Einrichtung wurde bereits abgeschlossen.', 409);
             $admin = $c['admin']; $email=nic_email($admin['email']);$first=nic_name($admin['first_name']);$last=nic_name($admin['last_name']);
             $initial=nic_clean_settings(json_decode(file_get_contents(__DIR__.'/initial-settings.json'),true,16,JSON_THROW_ON_ERROR));

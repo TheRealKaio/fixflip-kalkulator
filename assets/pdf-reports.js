@@ -13,8 +13,7 @@ function settings(doc){return (doc&&snapshots.get(doc))||latest||window.NICSetti
 function rgb(value,fallback){return /^#[a-f\d]{6}$/i.test(value||'')?[1,3,5].map(i=>parseInt(value.slice(i,i+2),16)):fallback;}
 function font(s){return s.layout?.font==='georgia'?'times':'helvetica';}
 function filename(mode,now=new Date()){
- const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now),v=k=>parts.find(p=>p.type===k).value;
- return 'Neustart ImmoCheck '+titles[mode]+' Bericht '+v('year')+'-'+v('month')+'-'+v('day')+' '+v('hour')+'-'+v('minute')+'.pdf';
+ return window.NICExportNames.name(titles[mode]+'-Bericht','pdf',{now,time:true});
 }
 async function prepare(){
  const S=window.NICSettings;if(S){try{latest=await S.init();}catch(err){let raw;try{raw=JSON.parse(localStorage.getItem(S.KEY)||'null');}catch(_){}latest=raw?S.normalize(raw):S.current;if(!latest)throw err;}S.apply(latest);}

@@ -127,6 +127,16 @@ class AtomicTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(CheckError):
                 check_source(invalid, b'<html>filtered</html>', manifest, 'index.html')
 
+    def test_retired_workbook_urls_redirect_to_manifest_backed_canonical_names(self):
+        old = 'import-samples/ImmoCheck_Einzelabrechnung_Importvorlage.xlsx'
+        canonical = 'import-samples/Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx'
+        rules = release_rules({'release': NEW, 'files': {canonical: {}}}, '456-1', 'a' * 64).decode()
+        expected = 'RewriteRule ^' + re.escape(old) + '$ /' + canonical + ' [R=301,L]'
+        self.assertIn(expected, rules)
+        self.assertIn(router_name(NEW) + '?path=' + canonical, rules)
+        rules = release_rules({'release': NEW, 'files': {}}, '456-1', 'a' * 64).decode()
+        self.assertNotIn(expected, rules)
+
     def test_future_release_recognizes_retained_fingerprinted_assets(self):
         manifest = {'release': NEW, 'files': {}}
         name = 'app.0123456789abcdef.js'

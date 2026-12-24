@@ -9,8 +9,21 @@ if(nic_query($db,'SELECT DATABASE()')->fetchColumn()!=='nic_ci')throw new Runtim
 $private=__DIR__.'/../webspace/immocheck-private';
 if(($argv[1]??'')==='seed'){
  if((int)nic_query($db,'SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()')->fetchColumn()!==0)throw new RuntimeException('Disposable database must be empty');
- foreach(nic_schema_statements(file_get_contents($private.'/schema.sql')) as $sql)$db->exec($sql);
- nic_email_change_table($db);
+ nic_ensure_schema($db);
+ $schema=nic_backup_schema($db);
+ // Exercise both the canonical fresh schema and lazy compatibility paths
+ // before inserting data. Metadata, PKs, FK rules and indexes must match.
+ $lazy=['nic_statistics_daily'=>'nic_statistics_table','nic_media'=>'nic_media_table',
+     'nic_user_data'=>'nic_user_data_table','nic_user_documents'=>'nic_user_documents_table',
+     'nic_totp'=>'nic_totp_table','nic_totp_reset_required'=>'nic_totp_reset_table',
+     'nic_email_changes'=>'nic_email_change_table'];
+ if(count($schema)!==18||array_diff_key($lazy,$schema))throw new RuntimeException('Canonical schema incomplete');
+ foreach($lazy as $table=>$ensure){
+    $db->exec('DROP TABLE '.nic_backup_identifier($table));
+    $ensure($db);
+    if(nic_backup_schema($db)!==$schema)throw new RuntimeException('Lazy schema differs from fresh schema: '.$table);
+ }
+
  nic_query($db,'INSERT INTO nic_settings(id,payload,revision,updated_at) VALUES (1,?,1,?)',[json_encode(nic_clean_settings(['version'=>1]),JSON_THROW_ON_ERROR),nic_now()]);
  foreach(['a','b'] as $label){
   $owner=str_repeat($label,32);$token=str_repeat($label,64);$csrf=nic_hash('csrf|'.$token,$c);
@@ -29,6 +42,39 @@ if(($argv[1]??'')==='seed'){
  json_decode($payload,true,64,JSON_THROW_ON_ERROR);
  nic_query($db,'INSERT INTO nic_user_data(user_id,namespace,payload,revision,updated_at) VALUES (?,?,?,?,?)',
   [str_repeat($label,32),'settlement-state',$payload,1,nic_now()]);
+}elseif(($argv[1]??'')==='media-audit-guard'){
+ $op=$argv[2]??'';
+ if($op==='enable'){
+   $db->exec("CREATE TRIGGER nic_test_media_audit_failure BEFORE INSERT ON nic_audit FOR EACH ROW BEGIN IF NEW.action='media_upload' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic audit failure'; END IF; END");
+ }elseif($op==='disable'){
+   $db->exec('DROP TRIGGER nic_test_media_audit_failure');
+   $id='1c8b507a-2328-4167-8ea4-659dfb299d0e';
+   if((int)nic_query($db,'SELECT COUNT(*) FROM nic_media WHERE id=?',[$id])->fetchColumn()!==0)throw new RuntimeException('Audit failure left an orphan media row');
+ }elseif($op==='check'){
+   $id='1c8b507a-2328-4167-8ea4-659dfb299d0d';
+   $row=nic_query($db,'SELECT actor_id,target_id FROM nic_audit WHERE action=? AND target_id=?',['media_upload',str_replace('-','',$id)])->fetch(PDO::FETCH_ASSOC);
+   if(!$row||$row['actor_id']!==str_repeat('c',32)||$row['target_id']!==str_replace('-','',$id))throw new RuntimeException('Media audit identity not preserved');
+ }elseif($op==='deleted'){
+   if((int)nic_query($db,'SELECT COUNT(*) FROM nic_media WHERE id=?',['1c8b507a-2328-4167-8ea4-659dfb299d0d'])->fetchColumn()!==0)throw new RuntimeException('Removed published media not deleted');
+ }else throw new RuntimeException('Invalid audit guard action');
+}elseif(($argv[1]??'')==='email-change-fixture'){
+ // Simulate the signed-off old-address step, without contacting any SMTP
+ // service. The real API verifies the code and updates/logs out the account.
+ $owner=str_repeat('9',32);$token=str_repeat('9',64);$csrf=nic_hash('csrf|'.$token,$c);
+ nic_query($db,'INSERT INTO nic_users(id,email,first_name,last_name,role,verified_at,created_at) VALUES (?,?,?,?,?,?,?)',
+   [$owner,'email-old@example.test','Test','Email','user',nic_now(),nic_now()]);
+ nic_query($db,'INSERT INTO nic_sessions(token_hash,user_id,csrf_hash,expires_at,created_at) VALUES (?,?,?,?,?)',
+   [nic_hash('session|'.$token,$c),$owner,hash('sha256',$csrf),nic_now(3600),nic_now()]);
+ nic_query($db,'INSERT INTO nic_email_changes(user_id,old_email,new_email,code_hash,stage,expires_at) VALUES (?,?,?,?,?,?)',
+   [$owner,'email-old@example.test','email-new@example.test',nic_hash('email-change-code|'.$owner.'|12345678',$c),'approved',nic_now(600)]);
+ echo json_encode(['9'=>$csrf]);
+}elseif(($argv[1]??'')==='cleanup-email-fixture'){
+ $owner=str_repeat('9',32);
+ if(nic_query($db,'SELECT email FROM nic_users WHERE id=?',[$owner])->fetchColumn()!=='email-new@example.test'||
+    (int)nic_query($db,'SELECT COUNT(*) FROM nic_email_changes WHERE user_id=?',[$owner])->fetchColumn()!==0||
+    (int)nic_query($db,'SELECT COUNT(*) FROM nic_sessions WHERE user_id=?',[$owner])->fetchColumn()!==0)
+    throw new RuntimeException('Email challenge not consumed or old session not revoked');
+ nic_query($db,'DELETE FROM nic_users WHERE id=?',[$owner]);
 }elseif(($argv[1]??'')==='legacy-admin-schema'){
  foreach(['nic_product_usage','nic_product_grants','nic_coupons','nic_employee_permissions','nic_employee_defaults'] as $table)
   $db->exec('DROP TABLE '.$table);

@@ -484,7 +484,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 | GitHub-Entwicklungsvorschau (`develop`) | `.github/workflows/pages.yml`, `scripts/prepare_github_preview.py` |
 | Aktive STRATO-Veröffentlichung / isolierter Test | `.github/workflows/strato-production.yml`, `.github/workflows/strato-stage.yml` |
 
-Die komprimierte Ausgangsseite und aktive historische Build-Patches werden
+Der gepflegte Ausgangsstand `source/index.html` wird durch gemeinsame Generatoren
 weiter verarbeitet. Deshalb die endgültige generierte Ausgabe prüfen; eine
 Änderung in einem frühen Build-Schritt allein genügt nicht. `_site/` nicht als
 Quellcode bearbeiten oder veröffentlichungsrelevante Änderungen nur dort ablegen.
@@ -994,3 +994,5 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - Belegimport: HEIC/HEIF-Dateien mit oder ohne MIME-Typ sind in Direktauswahl und Arbeitsmaske zulässig. Die Bilddekodierung nutzt zuerst die Browserfunktion, andernfalls einen lokalen, befristeten libheif-Worker. Das Bild geht wie andere Fotoformate in die vorhandene OCR-Verarbeitung ein; kein externer Konvertierungsdienst. Die bisherige Begrenzung auf 3200 px bzw. 6 Mio. Pixel bleibt erhalten.
 
 - Belegimport: Der blaue Status enthält höchstens zwei Textzeilen ohne Scrollbalken. Dateiname und kompakter Fortschritt beziehungsweise Ergebnis bleiben sichtbar; detaillierte Zähler, Zuordnungswarnungen und Belegabgleich stehen im Importprotokoll. Nur während des Einlesens erscheint auf größeren Ansichten das grüne Haussymbol mit gelber Welle links; bei reduzierter Bewegung steht das Symbol still.
+
+- Admin → Button-Generator: Unter Standard-Icon, Titel und Untertitel folgt der volle Bereich „Verlinkung“ mit einem zentralen, gruppierten Dropdown „Linkziel“. Bei festen Zielen bleibt die Adresse unsichtbar und wird automatisch in Vorschau und Kachel-Code verwendet. Nur „Eigenes Linkziel“ öffnet darunter ein Eingabefeld für den internen Pfad oder die HTTPS-Adresse; seine Eingabe bleibt beim Umschalten erhalten. Ungültige Adressen sperren das Kopieren. Felder verwenden die gemeinsamen Formularstandards; auf Smartphones im Hochformat einspaltig.
