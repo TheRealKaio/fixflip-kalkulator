@@ -1000,15 +1000,56 @@ Mit freundlichen Grüßen
     return {element, setActive, replaceItems};
   }
 
-  const propertyFinancingCentsMax=999999999999;
-  function parsePropertyFinancingMoney(value){
-   const raw=String(value??'').trim();
-   if(!raw)return null;
-   if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(raw))return undefined;
-   const [whole,fraction='']=raw.replace(/\./g,'').split(',');
-   const cents=Number(whole)*100+Number(fraction.padEnd(2,'0'));
-   return Number.isSafeInteger(cents)&&cents<=propertyFinancingCentsMax?cents:undefined;
+  // One monetary input contract. German grouping stays intact; a dot with
+  // one or two trailing digits is a decimal separator, e.g. pasted 825.50.
+  // Leave ambiguous grouping intact while typing and normalize on commit.
+  function euroInputText(value){
+   const text=String(value??'').trim().replace(/(\d)\s*€$/u,'$1').trim().replace('−','-');
+   return /^-?\d+\.\d{1,2}$/.test(text)?text.replace('.',','):text;
   }
+  function euroInputCents(value,{signed=false,round=false,max=Number.MAX_SAFE_INTEGER}={}){
+   const text=euroInputText(value);
+   if(!text)return null;
+   const pattern=round?/^-?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/:/^-?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/;
+   if(!pattern.test(text)||!signed&&text.startsWith('-'))return undefined;
+   const sign=text.startsWith('-')?-1:1;
+   const [whole,fraction='']=text.replace(/^-/,'').replace(/\./g,'').split(',');
+   // Strict amounts use integer cents, not floating-point multiplication.
+   const cents=round?Math.round(Number(text.replace(/\./g,'').replace(',','.'))*100):
+    sign*(Number(whole)*100+Number(fraction.padEnd(2,'0')));
+   return Number.isSafeInteger(cents)&&Math.abs(cents)<=max?cents:undefined;
+  }
+  function euroInputDisplay(cents){return germanMoney(cents/100).replace(/\s*€$/u,'');}
+  function roundedEuroInputDisplay(value){return germanMoney(Number(euroInputText(value).replace(/\./g,'').replace(',','.'))).replace(/\s*€$/u,'');}
+  function restoredEuroInput(value){
+   const cents=euroInputCents(value,{signed:true});
+   return cents===null?'':cents===undefined?String(value):euroInputDisplay(cents);
+  }
+  function machineEuroDisplay(value){
+   if(value===null||value===undefined||value==='')return '';
+   const number=Number(value),cents=Math.round(number*100);
+   return Number.isSafeInteger(cents)&&Math.abs(cents/100-number)<1e-8?euroInputDisplay(cents):String(value);
+  }
+  // Existing form controls store different formats; the visual wrapper does
+  // not change storage, business validation or the underlying input identity.
+  function decorateEuroInput(input,{wrapper=null,extraClass='',signed=false,round=false,validate=false,max=Number.MAX_SAFE_INTEGER}={}){
+   input.type='text';input.inputMode='decimal';
+   if(!wrapper){wrapper=document.createElement('span');input.before(wrapper);wrapper.append(input);}
+   wrapper.classList.add('input-with-unit','euro-input');
+   if(extraClass)wrapper.classList.add(extraClass);
+   wrapper.dataset.unit='€';
+   const read=()=>euroInputCents(input.value,{signed,round,max});
+   const check=()=>{if(validate)input.setCustomValidity(read()===undefined?'Bitte einen gültigen, nicht negativen Eurobetrag mit höchstens zwei Nachkommastellen eingeben.':'');};
+   const commit=()=>{const value=read();if(Number.isInteger(value))input.value=round?roundedEuroInputDisplay(input.value):euroInputDisplay(value);check();};
+   input.addEventListener('input',check);
+   input.addEventListener('change',commit);
+   input.addEventListener('blur',commit);
+   check();
+   return wrapper;
+  }
+  const propertyFinancingCentsMax=999999999999;
+  function parsePropertyFinancingMoney(value){return euroInputCents(value,{max:propertyFinancingCentsMax});}
+
   function validPropertyFinancing(entry){
    if(!entry||!['financed','unfinanced'].includes(entry.status))return false;
    const {principalCents,monthlyRateCents,monthlyInterestCents,annualDepreciationCents}=entry;
@@ -2298,6 +2339,7 @@ Mit freundlichen Grüßen
        money.className = 'position-money-field';
        control.before(money);
        money.append(control);
+       decorateEuroInput(control,{wrapper:money,signed:true,round:true});
       }
       if(!cell.classList.contains('position-action-cell')){
        const slot=document.createElement('div');slot.className='review-confirmation-slot';cell.append(slot);
@@ -2436,14 +2478,14 @@ Mit freundlichen Grüßen
     }
     function parseGermanNumber(value){const normalized=String(value??'').trim().replace(/\s*€$/,'').replace(/\./g,'').replace(',','.').replace('−','-');const number=Number(normalized);return Number.isFinite(number)?number:0}
     function validReviewNumber(value){return /^[-−]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?$/.test(String(value??'').trim())}
-    function formatReviewMoney(input){if(validReviewNumber(input.value))input.value=germanMoney(parseGermanNumber(input.value)).replace(' €','')}
+    // Review amounts use the shared monetary formatter; quantities retain their own decimal semantics.
     let balanceFields=null,balanceSummary=null;
     function hasEnteredPosition(row){return Boolean(row.dataset.ocrValues||row.dataset.ocrOriginal||positionHasData(row));}
     function positionAmountSummary(rows,selector){
      const active=rows.filter(hasEnteredPosition);
      const amounts=active.map(row=>{
       const value=row.querySelector(selector)?.value.trim();
-      return validReviewNumber(value)?Math.round(parseGermanNumber(value)*100):null;
+      return euroInputCents(value,{signed:true,round:true})??null;
      });
      const known=amounts.filter(value=>value!==null);
      return {cents:known.length?known.reduce((sum,value)=>sum+value,0):null,incomplete:amounts.includes(null)};
@@ -2453,12 +2495,12 @@ Mit freundlichen Grüßen
     function reviewRows(){return [...root.querySelectorAll('#unitReviewTable tbody tr.review-position-row')]}
     function recalculateReviewRow(row){
      if(isDirectImported(row)){delete row.querySelector('.review-result').dataset.calculated;return;}
-     const amount=parseGermanNumber(row.querySelector('.review-money')?.value);
+     const amount=parseGermanNumber(euroInputText(row.querySelector('.review-money')?.value));
      const base=parseGermanNumber(row.querySelector('.review-base')?.value);
      const share=parseGermanNumber(row.querySelector('.review-share')?.value);
      const result=row.querySelector('.review-result');
      const fields=['money','base','share'].map(name=>row.querySelector('.review-'+name));
-     if(base>0&&share>=0&&share<=base&&fields.every(field=>validReviewNumber(field.value))){
+     if(base>0&&share>=0&&share<=base&&fields.every((field,index)=>index===0?Number.isInteger(euroInputCents(field.value,{signed:true,round:true})):validReviewNumber(field.value))){
       result.value=germanMoney(amount*share/base).replace(' €','');
       result.dataset.calculated='true';
      }else if(result.dataset.calculated){result.value='';delete result.dataset.calculated}
@@ -2600,7 +2642,7 @@ Mit freundlichen Grüßen
     root.getElementById('unitReviewTable')?.addEventListener('change',event=>{
      const row=event.target.closest('.review-position-row');
      if(row&&event.target.matches('.review-key,.review-position'))applyPositionAllocation(row,event.target.matches('.review-key'));
-     if(row&&event.target.matches('.review-money,.review-result'))formatReviewMoney(event.target);
+     if(row&&event.target.matches('.review-money'))recalculateReviewRow(row);
      updateSubtotals();
     });
     root.getElementById('unitReviewTable')?.addEventListener('click',event=>{
@@ -2760,7 +2802,7 @@ Mit freundlichen Grüßen
     }
     
     const positionFields = ['position','key','money','base','share','result'];
-    const valuesOf = row => positionFields.map(field => row.querySelector('.review-' + field).value);
+    const valuesOf = row => positionFields.map(field => {const value=row.querySelector('.review-' + field).value;return ['money','result'].includes(field)?euroInputText(value):value;});
     const insertPosition = (category, name) => {
      const row = makePositionRow(category, name, true);
      root.querySelector('[data-subtotal="' + category + '"]').before(row);
@@ -3222,8 +3264,9 @@ Mit freundlichen Grüßen
         const note=makeImportEl('span');
         const partial=makeImportEl('details');
         const field=makeImportEl('input');
-        const label=makeImportEl('label','Umlagefähiger Betrag (€/Jahr)');
+        const label=makeImportEl('label','Jährlicher umlagefähiger Betrag');
         label.append(field);
+        decorateEuroInput(field,{signed:true});
         partial.append(makeImportEl('summary','Teilweise umlagefähig'),label);
         partial.addEventListener('toggle',()=>{
          if(partial.open){field.focus();return;}
@@ -3252,7 +3295,7 @@ Mit freundlichen Grüßen
         field.addEventListener('input',()=>field.setCustomValidity(''));
         field.addEventListener('change',()=>{
          const amount=ocrCents(row.share),entered=field.value.trim();
-         const parsed=validReviewNumber(entered)&&!/,\d{3,}$/.test(entered)?Math.round(parseGermanNumber(entered)*100):NaN;
+         const parsed=euroInputCents(entered,{signed:true});
          if(entered&&(!Number.isSafeInteger(parsed)||parsed<Math.min(0,amount)||parsed>Math.max(0,amount))){
           field.setCustomValidity('Bitte nur den umlagefähigen Anteil zwischen 0 € und '+germanMoney(amount/100)+' mit maximal zwei Nachkommastellen eingeben.');
           field.reportValidity();return;
@@ -5001,9 +5044,9 @@ Mit freundlichen Grüßen
        row.querySelector('.review-base').value = item.base;
        row.querySelector('.review-share').value = item.part;
        if(item.scoped){for(const name of ['base','share']){const field=row.querySelector('.review-'+name);delete field.dataset.autoValue;field.dataset.manualValue='true';}}
-       row.querySelector('.review-money').value = item.total;
+       row.querySelector('.review-money').value = restoredEuroInput(item.total);
        if(!item.total||item.uncertainTotal){const money=row.querySelector('.review-money');if(item.uncertainTotal)money.title='Unsicherer Originalbetrag: '+item.uncertainTotal+' – bitte mit dem Beleg abgleichen.';flagReviewField(money);}
-       row.querySelector('.review-result').value = item.share;
+       row.querySelector('.review-result').value = restoredEuroInput(item.share);
        if(item.uncertainShare)row.querySelector('.review-result').title='Unsicherer Originalbetrag: '+item.uncertainShare+' – bitte mit dem Beleg abgleichen.';
        delete row.querySelector('.review-result').dataset.calculated;
        for (const [field, value] of [['key',effective],['base',row.querySelector('.review-base').value],['share',row.querySelector('.review-share').value],['result',row.querySelector('.review-result').value]]) {
@@ -5728,7 +5771,7 @@ ${form.elements.fromName.value}`;
     }
     function restorePositionRow(block, values, flagged = [], timing = {}, normalizeNote = false) {
      const row = insertPosition(block, '');
-     positionFields.forEach((name,i)=>row.querySelector('.review-'+name).value=name==='key'&&values[i]==='Externe Abrechnung'?'Direktzuordnung':values[i]);
+     positionFields.forEach((name,i)=>row.querySelector('.review-'+name).value=name==='key'&&values[i]==='Externe Abrechnung'?'Direktzuordnung':['money','result'].includes(name)?restoredEuroInput(values[i]):values[i]);
      if(values[1]==='Externe Abrechnung')row.dataset.directImported='true';
      for(const n of ['base','share']){
       const field=row.querySelector('.review-'+n);
@@ -5966,7 +6009,7 @@ ${form.elements.fromName.value}`;
       if(Object.hasOwn(data.payments||{},key))settlementPayments[key]=data.payments[key];
       else delete settlementPayments[key];
      }
-     for(const [key,fields] of Object.entries(balanceFields))fields.forEach(({input},index)=>{input.value=data.references?.[key]?.[index]||'';});
+     for(const [key,fields] of Object.entries(balanceFields))fields.forEach(({input},index)=>{input.value=restoredEuroInput(data.references?.[key]?.[index]||'');});
      byId('positionTemplateBody').querySelectorAll('.review-position-row').forEach(row=>row.remove());
      const restored=data.rows.map(([block,values,flagged=[],timing={}])=>restorePositionRow(block,values,flagged,timing));
      renderUnits();renderBillingContacts();updateSubtotals();updateBalance();
@@ -6548,8 +6591,8 @@ ${form.elements.fromName.value}`;
      for(const u of savedUnits){const o=savedObjects.find(x=>x.id===u.objectId);unit.add(new Option([o?.fields?.propertyName,u.name].filter(Boolean).join(' · '),u.id));}
      unit.required=true;unit.value=existing?.unitId||(fromBilling?billingUnitRecord()?.id:'')||'';unit.disabled=!!existing||fromBilling;
      const start=field('Mietbeginn','date',existing?.start||''),end=field('Mietende (optional)','date',existing?.end||'');start.required=true;
-     const deposit=field('Mietkaution (optional)','number',existing?.deposit??'');
-     deposit.min='0';deposit.step='0.01';
+     const deposit=field('Mietkaution (optional)','text',machineEuroDisplay(existing?.deposit));
+     decorateEuroInput(deposit,{validate:true});
      const costMode=field('Betriebskosten','select');
      costMode.add(new Option('Vorauszahlung',''));
      costMode.add(new Option('Pauschale einschließlich Heizkosten','flat'));
@@ -6581,7 +6624,7 @@ ${form.elements.fromName.value}`;
      function addTerms(values={}){
       const group=document.createElement('fieldset');group.className='form-grid';const legend=document.createElement('legend');legend.textContent='Mietkonditionen';group.append(legend);
       periodIds.set(group,existing&&values.id?values.id:modelId());
-      for(const [key,caption] of rentFields){const label=document.createElement('label');label.className='field';const span=document.createElement('span');span.textContent=caption;const input=document.createElement('input');input.name=key;input.type=key==='validFrom'?'date':'number';if(input.type==='number'){input.min='0';input.step='0.01';}input.value=values[key]??'';input.required=key!=='heatingCosts';label.append(span,input);group.append(label);}
+      for(const [key,caption] of rentFields){const label=document.createElement('label');label.className='field';const span=document.createElement('span');span.textContent=caption.replace(' (€)','');const input=document.createElement('input');input.name=key;input.type=key==='validFrom'?'date':'text';input.value=key==='validFrom'?values[key]??'':machineEuroDisplay(values[key]);input.required=key!=='heatingCosts';label.append(span,input);if(key!=='validFrom')decorateEuroInput(input,{validate:true});group.append(label);}
       const remove=action('Mietkonditionen entfernen',()=>group.remove());remove.className='contact-edit';group.append(remove);periods.append(group);
      }
      for(const p of existing?.periods||[])addTerms(p);
@@ -6589,7 +6632,7 @@ ${form.elements.fromName.value}`;
       for(const group of periods.children){
        const operating=group.querySelector('[name="operatingCosts"]');
        const heating=group.querySelector('[name="heatingCosts"]');
-       operating.previousElementSibling.textContent=costMode.value==='flat'?'Betriebskostenpauschale':rentFields.find(([key])=>key==='operatingCosts')[1];
+       operating.closest('label').firstElementChild.textContent=costMode.value==='flat'?'Betriebskostenpauschale':rentFields.find(([key])=>key==='operatingCosts')[1].replace(' (€)','');
        heating.closest('label').hidden=costMode.value==='flat';
        heating.disabled=costMode.value==='flat';
       }
@@ -6601,7 +6644,11 @@ ${form.elements.fromName.value}`;
      const status=document.createElement('p');status.className='full';status.setAttribute('role','status');form.append(status);
      const cancel=action('Abbrechen',()=>dialog.close());cancel.className='btn';const save=document.createElement('button');save.type='submit';save.className='btn settlement-highlight';save.textContent='Speichern';form.append(cancel,save);
      form.addEventListener('submit',async e=>{e.preventDefault();if(contacts[index]!==owner){status.textContent='Kontakt wurde geändert. Bitte erneut öffnen.';return;}
-      const next={...(existing||{}),id:existing?.id||modelId(),unitId:unit.value,tenantId:String(index),start:start.value,end:end.value,periods:[...periods.querySelectorAll('fieldset')].map(group=>({id:periodIds.get(group),...Object.fromEntries([...group.querySelectorAll('input')].map(i=>[i.name,i.value]))}))};
+      const machineValue=input=>{const amount=euroInputCents(input.value);return amount===null?'':amount===undefined?null:String(amount/100);};
+      const currencyFields=[deposit,...periods.querySelectorAll('input:not([type=date]):not(:disabled)')];
+      const invalid=currencyFields.find(input=>machineValue(input)===null);
+      if(invalid){status.textContent='Bitte einen gültigen, nicht negativen Eurobetrag mit höchstens zwei Nachkommastellen eingeben.';invalid.focus();return;}
+      const next={...(existing||{}),id:existing?.id||modelId(),unitId:unit.value,tenantId:String(index),start:start.value,end:end.value,periods:[...periods.querySelectorAll('fieldset')].map(group=>({id:periodIds.get(group),...Object.fromEntries([...group.querySelectorAll('input')].map(i=>[i.name,i.type==='date'?i.value:i.disabled?'':machineValue(i)]))}))};
       if(existing?.residents!==undefined){
        const removed=existing.residents.filter(resident=>!retainedResidents.has(resident.id));
        if(removed.length&&(settlementArchive.some(record=>record.unitId===existing.unitId||record.leaseId===existing.id)||Object.values(contacts).some(contact=>removed.some(resident=>contact?.[postalLeaseIndex]===resident.id)))){
@@ -6609,7 +6656,7 @@ ${form.elements.fromName.value}`;
        }
        if(retainedResidents.size)next.residents=[...retainedResidents.values()];else delete next.residents;
       }
-      if(deposit.value||existing?.deposit!==undefined)next.deposit=deposit.value;
+      if(deposit.value||existing?.deposit!==undefined)next.deposit=machineValue(deposit);
       if(costMode.value||existing?.costMode!==undefined)next.costMode=costMode.value;
       if(costMode.value==='flat')for(const term of next.periods)term.heatingCosts='';
       if(existing&&!savedLeases.includes(existing)){status.textContent='Das Mietverhältnis wurde inzwischen geändert. Bitte erneut öffnen.';return;}
@@ -6886,6 +6933,7 @@ ${form.elements.fromName.value}`;
       const status = document.createElement('small');
       status.setAttribute('aria-live','polite');
       field.append(input, status);
+      decorateEuroInput(input,{signed:true});
       group.append(field);
       input.addEventListener('input', updateBalance);
       return {input,status};
@@ -7012,7 +7060,7 @@ ${form.elements.fromName.value}`;
       const scoped=balanceRows(rows,id);
       const entries=balanceFields[id].map(({input,status},index)=>{
        const actual=positionAmountSummary(scoped,index?'.review-result':'.review-money');
-       const expected=cents(input.value);
+       const expected=euroInputCents(input.value,{signed:true})??null;
        incomplete ||= actual.incomplete;
        if(expected===null)status.textContent=input.value.trim()?' Betrag mit zwei Nachkommastellen eingeben.':' Belegbetrag fehlt.';
        else if(actual.cents===null||actual.incomplete)status.textContent=' Abgleich offen · Beträge fehlen oder sind ungültig.';
@@ -8289,11 +8337,9 @@ ${form.elements.fromName.value}`;
      function amount(parent,label,key){
       const input=control(parent,label);
       input.type='text';input.inputMode='decimal';input.maxLength=23;
-      const wrapper=el('div','property-financing-amount');input.before(wrapper);
-      const unit=el('span','','€');unit.setAttribute('aria-hidden','true');wrapper.append(input,unit);
+      decorateEuroInput(input,{extraClass:'property-financing-amount',max:propertyFinancingCentsMax});
       if(key)controls[key]=input;
       input.addEventListener('input',refresh);
-      input.addEventListener('blur',()=>{const cents=parsePropertyFinancingMoney(input.value);if(Number.isInteger(cents))input.value=format.format(cents/100);});
       return input;
      }
      amount(debt,'Finanzierte Summe','principalCents');
@@ -9221,31 +9267,16 @@ ${form.elements.fromName.value}`;
     unitPropertyTax.id='unitPropertyTax';
     unitPropertyTax.inputMode='decimal';
     const propertyTaxField=byId('unitShare').closest('.field').cloneNode(false);
-    const propertyTaxLabel=makeImportEl('label','Grundsteuer');
+    const propertyTaxLabel=makeImportEl('label','Grundsteuer jährlich');
     propertyTaxLabel.htmlFor=unitPropertyTax.id;
-    const propertyTaxInput=makeImportEl('div');
-    propertyTaxInput.className='input-with-unit annual-tax-input';
-    propertyTaxInput.dataset.unit='Euro/Jahr';
-    const propertyTaxUnit=makeImportEl('span','Euro/Jahr');
-    propertyTaxUnit.id='unitPropertyTaxUnit';
-    propertyTaxUnit.className='annual-tax-unit';
-    unitPropertyTax.setAttribute('aria-describedby',propertyTaxUnit.id);
-    propertyTaxInput.append(unitPropertyTax,propertyTaxUnit);
-    propertyTaxField.append(propertyTaxLabel,propertyTaxInput);
+    propertyTaxField.append(propertyTaxLabel,unitPropertyTax);
+    decorateEuroInput(unitPropertyTax,{round:true});
     byId('unitShare').closest('.field').after(propertyTaxField);
 
     function formatAnnualPropertyTax(value){
-     const text=String(value??'').trim();
-     if(!text)return '';
-     const localized=/^\d+\.\d{1,2}$/.test(text)?text.replace('.',','):text;
-     if(!validReviewNumber(localized)||localized.startsWith('-')||localized.startsWith('−'))return null;
-     const number=Number(localized.replace(/\./g,'').replace(',','.'));
-     return Number.isSafeInteger(Math.round(number*100))?germanMoney(number).replace(/\s*€$/u,''):null;
+     const cents=euroInputCents(value,{round:true});
+     return cents===null?'':cents===undefined?null:roundedEuroInputDisplay(value);
     }
-    unitPropertyTax.addEventListener('blur',()=>{
-     const formatted=formatAnnualPropertyTax(unitPropertyTax.value);
-     if(formatted!==null)unitPropertyTax.value=formatted;
-    });
     const unitType=document.createElement('select');unitType.id='unitType';for(const kind of ['Wohnung','Garage','Stellplatz','Gewerbeeinheit','Sonstige Einheit'])unitType.add(new Option(kind,kind));const unitTypeField=document.createElement('div');unitTypeField.className='field full';const unitTypeLabel=document.createElement('label');unitTypeLabel.htmlFor='unitType';unitTypeLabel.textContent='Einheitenart';unitTypeField.append(unitTypeLabel,unitType);byId('unitShare').closest('.form-grid').append(unitTypeField);
     const unitEditFields={unitName:'name',unitFloor:'floor',unitArea:'area',unitObjectArea:'objectArea',unitShare:'share',unitRooms:'rooms',unitGardenArea:'gardenArea'};
     const unitObjectSelect = byId('unitObjectSelect');
@@ -12187,7 +12218,7 @@ ${form.elements.fromName.value}`;
       if(!modelBlocked)for(const contact of Object.values(contacts)){
        if(Array.isArray(contact))delete contact[contactFields.length];
       }
-      for (const [key, fields] of Object.entries(balanceFields)) fields.forEach(({input}, index) => { input.value = saved.references?.[key]?.[index] ?? (key==='wohngeld'?saved.ocrImportAudit?.verification?.references?.wohngeld?.[index]??'':''); });
+      for (const [key, fields] of Object.entries(balanceFields)) fields.forEach(({input}, index) => { input.value = restoredEuroInput(saved.references?.[key]?.[index] ?? (key==='wohngeld'?saved.ocrImportAudit?.verification?.references?.wohngeld?.[index]??'':'')); });
       updateContacts();
       renderContacts();
       for (const field of draftFields) if(!field.id.startsWith('objectPositionKey')&&Object.hasOwn(saved.fields,field.id))field.value=saved.fields[field.id]??'';
@@ -12371,7 +12402,7 @@ ${form.elements.fromName.value}`;
        const amountField=document.createElement('span');amountField.className='distribution-amount-field';
        const amount=document.createElement('input');amount.type='text';amount.readOnly=true;amount.tabIndex=-1;
        amount.setAttribute('aria-label','Geleistete Vorauszahlung des Eigentümers in Euro');
-       amount.value='0,00';amountField.append(amount);editor.append(amountField);payment.append(editor);
+       amount.value='0,00';amountField.append(amount);decorateEuroInput(amount,{wrapper:amountField});editor.append(amountField);payment.append(editor);
       }
       updateBalance();
      }
@@ -12389,7 +12420,7 @@ ${form.elements.fromName.value}`;
      input.setAttribute('aria-label', 'Geleistete Vorauszahlung für ' + tenantLabel(lease.tenantId) + ' in Euro');
      const showSavedAmount = () => {
       const paid = advanceCents(lease, start, end);
-      input.value = paid === null ? '' : (paid / 100).toFixed(2).replace('.', ',');
+      input.value = paid === null ? '' : euroInputDisplay(paid);
      };
      input.placeholder = 'Offen';
      const paymentKey = settlementPaymentKey(lease);
@@ -12410,14 +12441,14 @@ ${form.elements.fromName.value}`;
      });
      input.addEventListener('blur', () => {
       const amount = paymentInputCents(input.value);
-      if (amount !== null) input.value = (amount / 100).toFixed(2).replace('.', ',');
+      if (amount !== null) input.value = euroInputDisplay(amount);
       check();
      });
      paymentEditors.set(paymentKey, {input, status, initialValue: input.value, scheduled: scheduledAdvanceCents(lease,start,end)});
      const button = action('Übernehmen', () => {if(savePaymentEditors())renderTimeDistribution();});
      button.classList.add('settlement-highlight');
      button.setAttribute('aria-label', 'Vorauszahlung für ' + tenantLabel(lease.tenantId) + ' übernehmen');
-     const amountField=document.createElement('span');amountField.className='distribution-amount-field';amountField.append(input);
+     const amountField=document.createElement('span');amountField.className='distribution-amount-field';amountField.append(input);decorateEuroInput(input,{wrapper:amountField});
      editor.append(amountField, button);
      const landscapeAttachment=action('+ Anlage',()=>openHeatingDialog(lease,attachmentStatus));
      landscapeAttachment.classList.add('settlement-highlight','distribution-pano-attachment');
@@ -12429,11 +12460,7 @@ ${form.elements.fromName.value}`;
      check();
     }
     function paymentInputCents(value) {
-     const normalized = value.trim();
-     if (!/^(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$/.test(normalized)) return null;
-     const [whole, decimals = ''] = normalized.split(',');
-     const amount = cents(whole + ',' + decimals.padEnd(2, '0'));
-     return Number.isSafeInteger(amount) ? amount : null;
+     return euroInputCents(value)??null;
     }
     function savePaymentEditors() {
      const changes = {};
@@ -15280,8 +15307,8 @@ ${form.elements.fromName.value}`;
       #unitReviewTable .review-position-row .remove-position:is(:hover,:active){border:0;background:transparent;box-shadow:none;transform:none;filter:none}
       .nic-delete-icon{display:inline-block;width:22px;height:22px;vertical-align:middle;flex:none;color:var(--nic-ink)}
       .position-money-field{position:relative;min-width:0}
-      .position-money-field::after{content:'€';position:absolute;inset-inline-end:9px;top:calc(var(--nic-review-field-height) / 2);transform:translateY(-50%);color:var(--nic-muted);pointer-events:none;font-size:var(--nic-subtext-font-size,14px);font-variant-numeric:tabular-nums}
-      .position-money-field .review-input{padding-inline-end:calc(8px + var(--position-euro-width));text-align:right}
+      .position-money-field.input-with-unit::after{inset-inline-end:9px;top:calc(var(--nic-review-field-height) / 2)}
+      .position-money-field.euro-input .review-input{padding-inline-end:calc(8px + var(--position-euro-width,1ch))!important}
       .position-section-toggle{border-radius:12px}
       #abrechnung button[data-add-position]{
         box-sizing:border-box;display:inline-flex;justify-content:flex-start;align-items:center;
@@ -15510,9 +15537,6 @@ ${form.elements.fromName.value}`;
       .property-financing .meter-form .field{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin:0;min-width:0}
       .property-financing .meter-form :is(input,select){width:100%;height:var(--nic-field-height,44px);min-height:40px;margin:0}
       .property-financing .meter-form input{text-align:right;font-variant-numeric:tabular-nums}
-      .property-financing-amount{position:relative;min-width:0}
-      .property-financing .meter-form .property-financing-amount input{padding-inline-end:2.5rem!important}
-      .property-financing-amount span{position:absolute;inset-inline-end:.8rem;top:50%;transform:translateY(-50%);pointer-events:none}
       .property-financing-summary{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:6px 12px;margin:0}
       .property-financing-summary dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
       .property-financing .property-financing-remove{margin-inline-end:auto;min-width:44px;min-height:44px}
@@ -15660,11 +15684,10 @@ ${form.elements.fromName.value}`;
       .input-with-unit{position:relative;width:100%;min-width:0}
       .input-with-unit::after{content:attr(data-unit);position:absolute;inset-inline-end:12px;top:50%;transform:translateY(-50%);color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px);line-height:1;pointer-events:none}
       .field .input-with-unit input,#abrechnung .wizard-panel[data-panel="1"] .field .input-with-unit input{padding-inline-end:48px}
-      .annual-tax-input{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center}
-      .annual-tax-input::after{content:none}
-      .annual-tax-input > *{grid-row:1}
-      #einheiten .annual-tax-input #unitPropertyTax{grid-column:1/-1;text-align:right;padding-inline-end:calc(24px + 9ch)}
-      .annual-tax-unit{grid-column:2;z-index:1;margin-inline-end:12px;color:var(--nic-muted);font-size:var(--nic-subtext-font-size,14px);pointer-events:none}
+      /* One internal suffix and numeric alignment for every euro input. */
+      .input-with-unit.euro-input{display:block}
+      .input-with-unit.euro-input::after{font-variant-numeric:tabular-nums}
+      .input-with-unit.euro-input > input{box-sizing:border-box;width:100%;min-width:0;max-width:100%;text-align:right;font-variant-numeric:tabular-nums;padding-inline-end:calc(24px + 1ch)!important}
       /* Right-align numeric master data; reserve a separate suffix area. */
       :is(#objekte,#einheiten) .field input:is(#propertyArea,#propertyUnits,#propertyOwnershipShare,#propertyBuildYear,#unitArea,#unitObjectArea,#unitShare,#unitRooms,#unitGardenArea,#unitPropertyTax),
       #abrechnung .billing-master-group .field input:is(#billingObjectArea,#billingObjectUnits,#billingObjectShare,#billingBuildYear,#billingUnitArea,#billingUnitObjectArea,#billingUnitShare){
@@ -15770,17 +15793,10 @@ ${form.elements.fromName.value}`;
       @container (max-width:760px){.distribution-balance-label{display:block}.distribution-summary th:first-child{width:18%}.distribution-summary th:nth-child(2){width:20%}.distribution-summary th:nth-child(3){width:28%}.distribution-summary th:nth-child(4){width:22%}.distribution-summary th:nth-child(5){width:12%}}
       .distribution-payment-editor{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
       .distribution-payment-editor.field input{flex:0 0 auto;width:calc(var(--payment-width,10ch) + 24px);max-width:100%;text-align:right;font-variant-numeric:tabular-nums}
-      .distribution-amount-field{display:contents}
+      #timeDistribution .distribution-amount-field.euro-input{width:auto;max-width:100%;flex:0 1 auto}
       #timeDistribution .distribution-owner-payment input{background:transparent!important;box-shadow:none!important;cursor:default;outline:none!important;--payment-width:10ch}
-      #timeDistribution .distribution-owner-payment .distribution-amount-field{position:relative}
-      @media not all and (max-width:700px) and (orientation:portrait){
-       #timeDistribution .distribution-owner-payment input{padding-inline-end:30px}
-       #timeDistribution .distribution-owner-payment .distribution-amount-field{display:block;max-width:100%}
-       #timeDistribution .distribution-owner-payment .distribution-amount-field::after{content:'€';position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%);color:var(--nic-muted);pointer-events:none}
-      }
       @media (max-width:700px) and (orientation:portrait){
-        #timeDistribution .distribution-amount-field{display:block;position:relative;min-width:0}
-        #timeDistribution .distribution-amount-field::after{content:'€';position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%);color:var(--nic-muted);pointer-events:none}
+        #timeDistribution .distribution-amount-field.euro-input{width:100%}
       }
       .distribution-payment-editor input.payment-pending{border-color:var(--nic-settlement-signal);outline:1px dashed var(--nic-ink);outline-offset:1px}
       .distribution-payment-editor .btn{padding:4px 7px;min-width:0;max-width:100%;min-height:0;font-size:.8em;white-space:normal;overflow-wrap:anywhere}
@@ -15798,7 +15814,7 @@ ${form.elements.fromName.value}`;
          #timeDistribution .distribution-summary th:nth-child(3){width:40%}
          #timeDistribution .distribution-summary :is(th,td):nth-child(5){display:none}
          #timeDistribution .distribution-payment-editor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;min-width:0}
-         #timeDistribution .distribution-amount-field{display:block;grid-column:1/-1;min-width:0}
+         #timeDistribution .distribution-amount-field.euro-input{width:100%;grid-column:1/-1;min-width:0}
          #timeDistribution .distribution-payment-editor.field input{width:100%;min-width:0;max-width:100%}
          #timeDistribution .distribution-payment-editor .btn{width:100%;min-width:0;max-width:100%;height:var(--nic-field-height);min-height:var(--nic-field-height);padding-inline:3px;font-size:var(--nic-subtext-font-size,14px)}
          #timeDistribution .distribution-payment-editor > button:not(.distribution-pano-attachment){grid-area:2 / 1 / 3 / 2}
