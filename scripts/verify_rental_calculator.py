@@ -1,6 +1,7 @@
 from pathlib import Path
 import sys
 import re
+from release_version import VERSION_PATTERN
 
 path=Path(sys.argv[1] if len(sys.argv)>1 else "_site/index.html")
 html=path.read_text(encoding="utf-8")
@@ -10,7 +11,7 @@ release_marker=Path("_site/.release-version")
 if not release_marker.exists():
     raise SystemExit("Rental acceptance failed - release marker missing")
 release_version=release_marker.read_text(encoding="utf-8").strip()
-if not re.fullmatch(r"V8\.\d{3}", release_version):
+if not re.fullmatch("V" + VERSION_PATTERN, release_version):
     raise SystemExit("Rental acceptance failed - invalid release marker: "+release_version)
 
 required={
