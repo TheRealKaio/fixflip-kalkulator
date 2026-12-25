@@ -15839,12 +15839,15 @@ ${form.elements.fromName.value}`;
        .lease-editor-dialog > form > label.field:not(:first-child){grid-column:auto}
        .lease-editor-dialog > form > label.field:first-child{grid-column:1/-1}
        .lease-editor-dialog > form > .full:not(label){grid-column:1/-1;min-width:0}
-       :host(:not([data-settlement-phone])) .lease-editor-dialog > form > .lease-cost-mode-field{grid-column:auto}
+       .lease-editor-dialog > form > .full.lease-cost-mode-field{grid-column:auto}
        /* Keep paired date/amount fields readable on tablets. Four columns
           require desktop width; inside smaller dialogs they must never overlap. */
        .lease-editor-dialog > form > div.full > fieldset.form-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
        .lease-editor-dialog > form > div.full > fieldset.form-grid > .field{grid-column:auto;min-width:0}
        .lease-editor-dialog > form > div.full > fieldset.form-grid > .contact-edit{grid-column:1/-1}
+      }
+      @media(max-width:950px) and (max-height:600px){
+       :host([data-settlement-phone]) .lease-editor-dialog > form > .full.lease-cost-mode-field{grid-column:1/-1}
       }
       @media(min-width:1180px){
        .lease-editor-dialog > form > div.full > fieldset.form-grid{grid-template-columns:repeat(4,minmax(0,1fr))}

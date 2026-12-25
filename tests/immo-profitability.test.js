@@ -805,3 +805,19 @@ test('open short-term rents are month-based, year-specific, and unresolved total
  const increased={...main,periods:[...main.periods,{validFrom:'2026-01-01',coldRent:'2000',operatingCosts:'50',heatingCosts:'30'}],residents:[open]};
  assert.equal(api.shortTermSurplus(increased,'2025-12-01','2026-01-31'),68548,'A later monthly loss must not reduce prior monthly surplus');
 });
+
+test('consecutive full-year short-term rent amounts never carry across the calendar-year boundary',()=>{
+ const resident=(id,start,end,amountCents)=>({id,contactId:id,role:'Untermieter',start,end,shortTerm:{amountCents,basis:'monthly',includeSurplus:true}});
+ const residents=[resident('2025','2025-01-01','2025-12-31',152500),resident('2026','2026-01-01','',155000)];
+ for(const [base,expected2025,expected2026] of [['220',1566000,1596000],['1525',0,30000]]){
+  const main={...lease('main','2022-03-01','',[['2022-03-01',base,'297','0']]),residents};
+  const prior=buildOne({leases:[main],archive:[],year:2025}).totals;
+  const next=buildOne({leases:[main],archive:[],year:2026}).totals;
+  assert.equal(prior.coldRent,1830000);
+  assert.equal(next.coldRent,1860000);
+  assert.equal(prior.shortTermSurplus,expected2025);
+  assert.equal(next.shortTermSurplus,expected2026);
+  assert.equal(prior.operatingAdvance,356400);
+  assert.equal(next.operatingAdvance,356400);
+ }
+});
