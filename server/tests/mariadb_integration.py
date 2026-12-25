@@ -738,6 +738,19 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 call("user-documents",request,"d",status=409)
                 call("user-documents",{**request,"owner":owner("b")},"d",status=409)
                 assert call("user-data",who="d",query=query("d"))[0]==guest_saved
+                short_contact="b32bdbc3-2246-4d61-9146-9aaeb0a90628"
+                short_draft=json.loads(json.dumps(guest_draft))
+                short_draft["contacts"][short_contact]=["Untermieter","Short","Fixture"]
+                short_draft["leases"][0]["residents"]=[{"id":"7ba77c81-97af-4bdb-9065-176810ca86cb","contactId":short_contact,"role":"Untermieter","start":"2025-03-01","end":"2025-03-31","shortTerm":{"amountCents":150000,"basis":"total","includeSurplus":True}}]
+                short_payload=copy_payload(guest_saved["payload"])
+                short_payload["values"][draft_key]=json.dumps(short_draft)
+                invalid_short=json.loads(json.dumps(short_draft));invalid_short["leases"][0]["residents"][0]["shortTerm"]["amountCents"]=-1
+                bad_payload=copy_payload(guest_saved["payload"]);bad_payload["values"][draft_key]=json.dumps(invalid_short)
+                call("user-data",{"payload":bad_payload,"revision":guest_saved["revision"]},"d",query("d"),status=400)
+                call("user-data",{"payload":short_payload,"revision":guest_saved["revision"]},"d",query("d"))
+                assert json.loads(call("user-data",who="d",query=query("d"))[0]["payload"]["values"][draft_key])==short_draft
+                call("user-data",who="b",query=query("d"),status=409)
+                print("PASS: short-term metadata validated, saved and retrieved through tenant-isolated API")
             finally:
                 config_path.write_text(original_config)
             print("PASS: contact migration preflight, owner isolation, revision locking, transaction rollback and document relationships")

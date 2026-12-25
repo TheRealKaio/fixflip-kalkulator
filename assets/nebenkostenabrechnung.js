@@ -1305,9 +1305,10 @@ Mit freundlichen Grüßen
     ];
     // Explain the actual data sources and calculation, not payment receipts.
     const portfolioInfo={
-     income:['Soll-Einnahmen aus den hinterlegten Mietverhältnissen und Mietkonditionen je Einheit im ausgewerteten Zeitraum.','Kaltmieteinnahmen + Betriebskostenvorauszahlungen + Heizkostenvorauszahlungen.'],
+     income:['Soll-Einnahmen aus den hinterlegten Mietverhältnissen und Mietkonditionen je Einheit im ausgewerteten Zeitraum.','Kaltmieteinnahmen einschließlich berücksichtigter Kurzzeit-Mehrerlöse + Betriebskostenvorauszahlungen + Heizkostenvorauszahlungen.'],
      expenses:['Letzte gültige gespeicherte Abrechnung je Einheit bzw. ausgewähltes Abrechnungsjahr; falls verfügbar, geprüfter zugeordneter Belegimport. Rücklagenzuführungen sind in den nicht umlagefähigen Kosten enthalten. Gutschriften und Kreditraten sind nicht enthalten.','Umlagefähige Kosten + nicht umlagefähige Kosten der berücksichtigten Einheiten.'],
-     coldRent:['Hinterlegte Kaltmieten aus den Mietverhältnissen und gültigen Mietkonditionen. Mietwechsel, Mietänderungen und Leerstand werden zeitanteilig berücksichtigt.','Summe der zeitanteiligen Kaltmieten aller ausgewählten Einheiten.'],
+     coldRent:['Hinterlegte Kaltmieten aus den Mietverhältnissen und gültigen Mietkonditionen. Mietwechsel, Mietänderungen und Leerstand werden zeitanteilig berücksichtigt.','Summe der zeitanteiligen Kaltmieten einschließlich berücksichtigter Kurzzeit-Mehrerlöse.'],
+     shortTermSurplus:['Nur ausdrücklich berücksichtigte, dem Vermieter zufließende Mehrerlöse aus Kurzzeitvermietung. Die reguläre Kaltmiete wird je überlappendem Zeitraum einmal abgezogen; die Nebenkostenabrechnung bleibt unverändert.','Positiver Unterschied aus Kurzzeitmiete und regulärer Kaltmiete im zugehörigen Zeitraum. Bereits in Kaltmieteinnahmen enthalten.'],
      rate:['Aktuell hinterlegte monatliche Kreditraten auf Objekt- und Einheitenebene. Objektfinanzierungen werden nicht doppelt gezählt; bei der Zuordnung zu Einheiten wird die Wohnfläche berücksichtigt. Ohne hinterlegte Finanzierung wird keine Rate angesetzt.','Summe der Kreditraten (Zinsen + Tilgung) im jeweils ausgewerteten Zeitraum.'],
      afterFinancing:['Rechnerisches Ergebnis aus den erfassten Einnahmen, Abrechnungskosten und Kreditraten vor Steuern.','Einnahmen gesamt − Ausgaben gesamt (ohne Finanzierung) − Finanzierungsraten.'],
      availableBalance:['Nur erfasste Soll-Einnahmen, Abrechnungskosten und Kreditraten. Fehlende Beträge sind nicht enthalten; der Saldo ist kein vollständiger Cashflow.','Erfasste Einnahmen − erfasste Ausgaben (ohne Finanzierung) − erfasste Finanzierungsraten.'],
@@ -1357,7 +1358,7 @@ Mit freundlichen Grüßen
     }
     const portfolioDetailGroups=[
      ['Vermietung',[
-      ['area','Wohnfläche'],['occupancy','Vermietungsstatus'],['coldRent','Kaltmieteinnahmen'],
+      ['area','Wohnfläche'],['occupancy','Vermietungsstatus'],['coldRent','Kaltmieteinnahmen'],['shortTermSurplus','Davon Kurzzeitvermietung'],
       ['operatingAdvance','Betriebskostenvorauszahlungen'],['heatingAdvance','Heizkostenvorauszahlungen'],['operatingFlatRate','Betriebskostenpauschalen'],
       ['rentPerSqm','Ø monatliche Kaltmiete je\u00a0m²'],['income','Einnahmen gesamt']
      ]],
@@ -1577,6 +1578,7 @@ Mit freundlichen Grüßen
       if(!monthly&&key!=='rentPerSqm'&&key!=='currentRentPerSqm'&&key!=='vacancyPercent'&&Number.isFinite(source?.[key])&&Number.isFinite(monthlyAmount))
        tile.append(makeImportEl('span','Ø pro Monat: '+portfolioValue(key,source,true),'mini'));
       tile.append(makeImportEl('span',label));
+      if(key==='coldRent'&&source?.shortTermSurplus>0)tile.append(makeImportEl('span','Davon Kurzzeitvermietung: '+portfolioValue('shortTermSurplus',source,monthly),'mini'));
       if(hint)tile.append(makeImportEl('span',hint,'mini'));
       tile.append(portfolioInfoButton(key,label,source,monthly));
       portfolioMetrics.append(tile);
@@ -1596,7 +1598,7 @@ Mit freundlichen Grüßen
        const list=makeImportEl('dl',undefined,'portfolio-detail-list');
        section.append(makeImportEl('h3',heading,'portfolio-detail-heading'),list);
        for(const [key,label] of metrics){
-        if(key==='taxable'&&row[key]==null||key==='operatingFlatRate'&&!row[key])continue;
+        if(key==='taxable'&&row[key]==null||key==='operatingFlatRate'&&!row[key]||key==='shortTermSurplus'&&row[key]===0)continue;
         const item=makeImportEl('div');
         if(key==='afterFinancing')item.className='portfolio-detail-highlight';
         const withoutStatement=row[key]==null?row.resultsWithoutStatement?.[key]:null;
@@ -6685,6 +6687,61 @@ ${form.elements.fromName.value}`;
      const start=field('Einzugsdatum (optional)',document.createElement('input'));
      const end=field('Auszugsdatum (optional)',document.createElement('input'));
      start.type=end.type='date';start.value=existing?.start||'';end.value=existing?.end||'';
+     // Optional, persisted on this resident only. No new billing lease is created.
+     start.closest('label').classList.remove('full');end.closest('label').classList.remove('full');
+     const shortToggle=document.createElement('input');shortToggle.type='checkbox';shortToggle.checked=!!existing?.shortTerm;
+     const toggleRow=makeImportEl('label',undefined,'full');toggleRow.style.cssText='display:flex;align-items:center;gap:8px;font-weight:600';
+     toggleRow.append(shortToggle,document.createTextNode('Kurzzeitvermietung'));shortToggle.setAttribute('aria-label','Kurzzeitvermietung');form.append(toggleRow);
+     const shortPanel=makeImportEl('div',undefined,'form-grid full subtenant-short-term');form.append(shortPanel);
+     const amount=field('Pauschalmiete',document.createElement('input'));
+     amount.value=existing?.shortTerm?euroInputDisplay(existing.shortTerm.amountCents):'';
+     const amountLabel=amount.closest('label');amountLabel.classList.remove('full');shortPanel.append(amountLabel);decorateEuroInput(amount,{validate:true,max:999999999999});
+     const basis=field('Betrag gilt für',document.createElement('select'));
+     basis.add(new Option('Gesamtzeitraum','total'));basis.add(new Option('Pro Monat','monthly'));basis.value=existing?.shortTerm?.basis||'total';
+     basis.closest('label').classList.remove('full');shortPanel.append(basis.closest('label'));
+     const include=document.createElement('input');include.type='checkbox';include.checked=existing?.shortTerm?.includeSurplus===true;
+     include.setAttribute('aria-label','Mehrerlös berücksichtigen');
+     const includeRow=makeImportEl('label',undefined,'full');includeRow.style.cssText='display:flex;align-items:center;gap:8px;font-weight:600';
+     includeRow.append(include,document.createTextNode('Mehrerlös berücksichtigen'));
+     shortPanel.append(includeRow,makeImportEl('p','Nur wenn der Mehrerlös dir als Vermieter zufließt. Separat angesetzte Nebenkostenvorauszahlungen nicht in die Pauschalmiete einrechnen.','mini full'));
+     const summary=makeImportEl('div',undefined,'full');summary.style.cssText='background:#e8f4f1;border-radius:10px;padding:12px;color:#075e55';
+     const title=makeImportEl('strong','Voraussichtlicher Mietertrag');summary.append(title);
+     const values=makeImportEl('dl',undefined,'subtenant-rent-summary');summary.append(values);
+     const previewNote=makeImportEl('p',undefined,'mini');summary.append(previewNote);shortPanel.append(summary);
+     function shortConfig(){
+      if(!shortToggle.checked)return undefined;
+      const amountCents=euroInputCents(amount.value,{max:999999999999});
+      return {amountCents,basis:basis.value,includeSurplus:include.checked};
+     }
+     function syncShortTerm(){
+      shortPanel.hidden=!shortToggle.checked;
+      shortPanel.style.display=shortToggle.checked?'':'none';
+      amount.disabled=basis.disabled=include.disabled=!shortToggle.checked;amount.required=shortToggle.checked;
+      start.required=end.required=shortToggle.checked;
+      values.replaceChildren();previewNote.textContent='';
+      if(!shortToggle.checked)return;
+      const api=window.NICProfitability,config=shortConfig();
+      const a=dateDay(start.value),b=dateDay(end.value);
+      if(!Number.isSafeInteger(config.amountCents)||!Number.isFinite(a)||!Number.isFinite(b)||b<a||a<dateDay(lease.start)||lease.end&&b>dateDay(lease.end)||!api?.shortTermSurplus){
+       previewNote.textContent='Bitte Pauschalmiete und vollständigen Mietzeitraum angeben.';return;
+      }
+      const regular=api.regularColdRentFor(lease,start.value,end.value);
+      const proposed={id:existing?.id||'short-term-preview',contactId:contact.value,role:'Untermieter',start:start.value,end:end.value,shortTerm:config};
+      const next={...lease,residents:[...(lease.residents||[]).filter(r=>r.id!==existing?.id),proposed]};
+      const extra=api.shortTermSurplus(next,start.value,end.value);
+      if(regular===null||extra===null){previewNote.textContent='Reguläre Mietkonditionen für den Zeitraum prüfen. Ohne bekannte Kaltmiete kein Mehrerlös.';return;}
+      function valueLine(label,cents){
+       const row=makeImportEl('div',undefined,'portfolio-wealth-line');
+       row.append(makeImportEl('dt',label),makeImportEl('dd',germanMoney(cents/100)));values.append(row);
+      }
+      valueLine('Reguläre Miete im Zeitraum',regular);valueLine('Zusätzlicher Mietertrag',extra);valueLine('Gesamtmietertrag',regular+extra);
+      if(!include.checked)previewNote.textContent='Dieser Betrag bleibt informativ; kein zusätzlicher Mietertrag aus dieser Zuordnung.';
+      if(next.residents.some(r=>r!==proposed&&r.shortTerm?.includeSurplus&&r.start<=end.value&&r.end>=start.value))
+       previewNote.textContent='Weitere berücksichtigte Kurzzeitvermietungen im Zeitraum sind enthalten. Die Hauptmiete wird nur einmal abgezogen.';
+     }
+     for(const input of [shortToggle,start,end,amount,basis,include]){input.addEventListener('change',syncShortTerm);input.addEventListener('input',syncShortTerm);}
+     syncShortTerm();
+
      const status=makeImportEl('p',undefined,'full');status.setAttribute('role','status');
      const save=makeImportEl('button','Speichern','btn settlement-highlight');save.type='submit';
      form.append(status,action('Abbrechen',()=>dialog.close()),save);
@@ -6702,6 +6759,7 @@ ${form.elements.fromName.value}`;
        return;
       }
       const resident={id:existing?.id||modelId(),contactId:contact.value,role:'Untermieter',start:start.value,end:end.value};
+      if(shortToggle.checked)resident.shortTerm=shortConfig();
       const residents=existing?lease.residents.map(r=>r.id===existing.id?resident:r):[...(lease.residents||[]),resident];
       const next={...lease,residents},previous=savedLeases;
       const candidate=previous.map(item=>item===lease?next:item);
@@ -6710,7 +6768,7 @@ ${form.elements.fromName.value}`;
       savedLeases=candidate;
       if(!saveDraft(status,'')){savedLeases=previous;return;}
       pendingLease=next;save.disabled=true;
-      contact.disabled=start.disabled=end.disabled=true;
+      contact.disabled=start.disabled=end.disabled=shortToggle.disabled=amount.disabled=basis.disabled=include.disabled=true;
       try{if(store)await store.flush();finish();}
       catch(error){status.textContent=settlementErrorMessage(error);save.disabled=false;}
      });
@@ -6724,7 +6782,7 @@ ${form.elements.fromName.value}`;
     function appendLeaseSubtenants(container,lease){
      for(const resident of lease.residents||[]){
       const row=makeImportEl('div',undefined,'contact-lease-actions contact-lease-tenant-row');
-      row.append(makeImportEl('span',[tenantLabel(resident.contactId),resident.role,(resident.start||lease.start)+' – '+(resident.end||lease.end||'unbefristet')].join(' · ')));
+      row.append(makeImportEl('span',[tenantLabel(resident.contactId),resident.role,(resident.start||lease.start)+' – '+(resident.end||lease.end||'unbefristet'),resident.shortTerm?'Kurzzeitvermietung · '+germanMoney(resident.shortTerm.amountCents/100)+(resident.shortTerm.basis==='monthly'?' / Mtl.':' gesamt'):null].filter(Boolean).join(' · ')));
       if(resident.role==='Untermieter')row.append(recordEditButton('Untermieter '+tenantLabel(resident.contactId),()=>editLeaseSubtenant(lease,resident)));
       container.append(row);
      }
@@ -7933,6 +7991,14 @@ ${form.elements.fromName.value}`;
        resident.end&&(!Number.isFinite(dateDay(resident.end))||resident.end<(resident.start||lease.start))||
        lease.end&&(resident.start>lease.end||resident.end>lease.end)){
        return 'Ein- und Auszugsdatum müssen im Hauptmietzeitraum liegen.';
+      }
+      if(resident.shortTerm!==undefined){
+       const v=resident.shortTerm;
+       if(resident.role!=='Untermieter'||!v||typeof v!=='object'||Array.isArray(v)||
+          !Number.isSafeInteger(v.amountCents)||v.amountCents<0||v.amountCents>999999999999||
+          !['total','monthly'].includes(v.basis)||typeof v.includeSurplus!=='boolean'||
+          !resident.start||!resident.end||dateDay(resident.end)-dateDay(resident.start)>3660)
+        return 'Kurzzeitvermietung: Bitte einen vollständigen Zeitraum und eine gültige Pauschalmiete angeben.';
       }
       const interval={start:resident.start||lease.start,end:resident.end||lease.end};
       const previous=intervals.get(resident.contactId)||[];
@@ -10164,8 +10230,8 @@ ${form.elements.fromName.value}`;
       tab('Einstellungen',['Bereich','Kennung','Bezeichnung','Maßeinheiten (JSON)','Aktiv','Quelle'],
        ['heating','water','meters'].flatMap(group=>catalog[group].map(v=>[group,v.id,v.label,JSON.stringify(v.units),yn(v.active),v.source]))),
       tab('Kontaktnotizen',['Kontaktkennung','Notiz'],Object.entries(people).flatMap(([i,c])=>c?.[0]?[[String(i),c[contactNoteIndex]]]:[])),
-      tab('Bewohnerzuordnungen',['Zuordnungs-ID','Mietverhältnis-ID','Kontaktkennung','Rolle','Einzugsdatum','Auszugsdatum'],
-       leases.flatMap(lease=>(lease.residents||[]).map(resident=>[resident.id,lease.id,resident.contactId,resident.role,resident.start,resident.end]))),
+      tab('Bewohnerzuordnungen',['Zuordnungs-ID','Mietverhältnis-ID','Kontaktkennung','Rolle','Einzugsdatum','Auszugsdatum','Kurzzeitvermietung','Pauschalmiete (€)','Betrag gilt für','Mehrerlös berücksichtigen'],
+       leases.flatMap(lease=>(lease.residents||[]).map(resident=>[resident.id,lease.id,resident.contactId,resident.role,resident.start,resident.end,resident.shortTerm?'Ja':'Nein',resident.shortTerm?resident.shortTerm.amountCents/100:'',resident.shortTerm?(resident.shortTerm.basis==='monthly'?'Monat':'Gesamtzeitraum'):'',resident.shortTerm?yn(resident.shortTerm.includeSurplus):'']))),
       tab('Mietverhältnisse',['Mietverhältnis-ID','Einheitenkennung','Kontaktkennung','Mietbeginn','Mietende','Mietkaution','Betriebskostenart'],leases.map(l=>[l.id,l.unitId,l.tenantId,l.start,l.end,exportNumber(l.deposit),l.costMode==='flat'?'Pauschale':''])),
       tab('Mietkonditionen',['Mietverhältnis-ID','Gültig ab','Kaltmiete (€)','Betriebskosten (€)','Heizkostenvorauszahlung (€)','Originaldatum (Kennung)','Mietkondition-ID'],leases.flatMap(l=>(l.periods||[]).map(v=>[l.id,v.validFrom,v.coldRent,v.operatingCosts,v.heatingCosts,v.id?'':v.validFrom,v.id])))
      ];
@@ -10328,7 +10394,7 @@ ${form.elements.fromName.value}`;
       Verteilerschlüssel:r=>key(r[0],r[2]),Einstellungen:r=>key(r[0],r[1]),
       Bewohnerzuordnungen:r=>key(r[0]),Mietverhältnisse:r=>key(r[0]),Mietkonditionen:(r,width)=>key(r[0],...workbookDatedRecordKey(width>6?r[6]:'',r[5]))
      };
-     const oldWidths={'Kontakte':[21,19],'Heizung und Warmwasser':[8],'Zählerstände':[9,8],'Mietverhältnisse':[5],'Verteilerschlüssel':[5],Mietkonditionen:[6]};
+     const oldWidths={'Bewohnerzuordnungen':[6],'Kontakte':[21,19],'Heizung und Warmwasser':[8],'Zählerstände':[9,8],'Mietverhältnisse':[5],'Verteilerschlüssel':[5],Mietkonditionen:[6]};
      for(const tab of [masterContactTab(people),...extendedMasterTabs(objects,units,people,catalog,leases)]){
       const rows=sheets.get(tab.name);
       // The first extended format used an older contact-column layout. Its contacts still restore from the snapshot.
@@ -10372,6 +10438,18 @@ ${form.elements.fromName.value}`;
         }else if(tab.name==='Bewohnerzuordnungen'){
          const [,resident]=lookup(residentIndex,k);locked(1,2,3);
          set(resident,4,'start',v=>masterDate(v,true));set(resident,5,'end',v=>masterDate(v,true));
+         if([6,7,8,9].some(changed)){
+          if(masterFlag(row[6])){
+           const raw=Number(masterAmount(row[7],{optional:false})),cents=Math.round(raw*100);
+           if(resident.role!=='Untermieter'||!resident.start||!resident.end||dateDay(resident.end)<dateDay(resident.start)||dateDay(resident.end)-dateDay(resident.start)>3660||
+              !Number.isSafeInteger(cents)||cents<0||cents>999999999999||Math.abs(cents/100-raw)>1e-8)throw Error('Kurzzeitvermietung: Zeitraum oder Pauschalmiete ungültig.');
+           resident.shortTerm={amountCents:cents,basis:masterChoice(row[8],['Monat','Gesamtzeitraum'])==='Monat'?'monthly':'total',includeSurplus:masterFlag(row[9])};
+          }else{
+           if(row[7]||row[8]||row[9]&&masterFlag(row[9]))throw Error('Bitte Kurzzeitvermietung aktivieren oder Zusatzfelder leeren.');
+           delete resident.shortTerm;
+          }
+         }
+
         }else if(tab.name==='Mietverhältnisse'){
          const l=lookup(lease,k);locked(1);set(l,2,'tenantId',v=>contactId(v,'Mieter/in',false));set(l,3,'start',v=>masterDate(v));set(l,4,'end',v=>masterDate(v,true));
          set(l,5,'deposit',amount);
@@ -16863,6 +16941,11 @@ ${form.elements.fromName.value}`;
       #statistik .portfolio-detail-list > .portfolio-detail-highlight{grid-column:1/-1;background:var(--nic-settlement-surface);border:0;border-radius:var(--nic-radius,12px);padding:6px 8px;font-weight:700}
 
       #statistik .portfolio-detail-list > div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;border-block-end:1px solid var(--nic-border);padding-block:3px}
+      .subtenant-rent-summary{display:grid;gap:6px;margin:10px 0 0}
+      .subtenant-rent-summary>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:baseline}
+      .subtenant-rent-summary>div:last-child{border-top:1px solid var(--nic-border);padding-top:8px;font-weight:700}
+      .subtenant-rent-summary dd{margin:0;text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
+      .subtenant-short-term label{min-width:0}
       #statistik .portfolio-detail-list dd{margin:0;text-align:end;max-width:38vw;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
       #statistik .portfolio-issues{padding-inline-start:20px}
       .tab.portfolio-tab[hidden]{display:none!important}

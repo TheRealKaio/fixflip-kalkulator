@@ -1024,3 +1024,5 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
   verbundenen Admin; veröffentlichte Einstellungen laden bleibt an der
   Speicherleiste. Die isolierte lokale Vorschau behält ihren lokalen
   Konfigurationstransfer ohne Zugriff auf Nutzerdaten oder STRATO.
+
+- Untermieterzuordnung: Option „Kurzzeitvermietung“ blendet nur bei Aktivierung Pauschalmiete (gemeinsames rechtsbündiges Eurofeld mit zwei Nachkommastellen), Zeitraum/Gesamtzeitraum oder Monat und „Mehrerlös berücksichtigen“ ein. Nur ausdrücklich aktivierter Mehrerlös, der dem Vermieter zufließt, zählt zusätzlich zur Hauptkaltmiete; keine zusätzliche Abrechnung oder Vorauszahlung. Reguläre Kaltmiete wird zeitanteilig einmal je überlappendem Zeitraum abgezogen, positiver Überschuss separat als Davon-Wert ausgewiesen. Beträge und Befristung im bestehenden Bewohnerdatensatz, keine neue Mietvertragsstruktur. Fehlende Mietkonditionen bleiben offen.

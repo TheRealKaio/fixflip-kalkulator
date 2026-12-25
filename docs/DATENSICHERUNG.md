@@ -316,3 +316,5 @@ sind keine Nutz- oder Website-Inhalte.
    unabhängige Kopien, Schlüssel und getestete Wiederherstellung.
    Bestehende Grenzen: 64 MB kodierte Zeilen, 72 MB entpacktes JSON, 36 MB
    Browser-Upload; größere Sicherungen und Produktionsprobe gesondert planen.
+
+Kurzzeitvermietung ist ein optionaler Eintrag `shortTerm` innerhalb der bestehenden Untermieterzuordnung (`amountCents`, `basis`, `includeSurplus`); keine neue Tabelle. Persönliche Speicherung, verschlüsselte Nutzer-/Datenbanksicherung und bestehende Stammdatenexporte erfassen sie im selben Datensatz mit unveränderter ID; alte Datensätze ohne Feld bleiben unverändert.

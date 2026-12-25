@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const {chromium}=require('playwright');
 const {migrateAccountExport}=require('./migrate_settlement_contacts.cjs');
 
-const source=fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+require('./read-settlement-source.cjs')();
+const source=fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+fs.readFileSync('assets/immo-profitability.js','utf8')+'\n'+require('./read-settlement-source.cjs')();
 const draftKey='nic-settlement-draft-v1';
 const owner='fixture-owner';
 const original={
@@ -13,7 +13,7 @@ const original={
  contacts:[['Mieter/in','Anna','Bestand']],
  objects:[{id:'house',fields:{propertyName:'Objekt',propertyUnits:'1',propertyStreet:'Musterweg 1',propertyCity:'Musterstadt'}}],
  units:[{id:'unit',objectId:'house',name:'Wohnung A'}],
- leases:[{id:'lease',unitId:'unit',tenantId:'0',start:'2025-01-01',end:'',periods:[]}],
+ leases:[{id:'lease',unitId:'unit',tenantId:'0',start:'2025-01-01',end:'',periods:[{id:'98c3feba-a052-41e6-b72c-00bb6c81e5ca',validFrom:'2025-01-01',coldRent:'250',operatingCosts:'0',heatingCosts:'0'}]}],
  fields:{},references:{},rows:[],
 };
 const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>';
@@ -399,6 +399,35 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await dialog.waitFor({state:'detached'});
   assert.equal(draft().leases[0].residents[0].id,resident.id);
   assert.equal(draft().leases[0].residents[0].start,'2025-03-01');
+  await page.locator('#contactLeasePanel').getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
+  assert.equal(await dialog.getByLabel('Pauschalmiete',{exact:true}).isVisible(),false);
+  await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).check();
+  await dialog.getByLabel('Auszugsdatum (optional)').fill('2025-03-31');
+  const shortAmount=dialog.getByLabel('Pauschalmiete',{exact:true});
+  await shortAmount.fill('1500');await shortAmount.blur();
+  assert.equal(await shortAmount.inputValue(),'1.500,00');
+  assert.equal(await shortAmount.evaluate(el=>el.parentElement.dataset.unit),'€');
+  await dialog.getByLabel('Mehrerlös berücksichtigen',{exact:true}).check();
+  await dialog.getByText('1.250,00 €',{exact:true}).waitFor();
+  await dialog.getByText('1.500,00 €',{exact:true}).waitFor();
+  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
+  await dialog.waitFor({state:'detached'});
+  assert.deepEqual(draft().leases[0].residents[0].shortTerm,{amountCents:150000,basis:'total',includeSurplus:true});
+  assert.equal(draft().leases.length,1);
+  await page.reload();
+  await page.locator('#contactOverview').waitFor({state:'attached'});
+  await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
+  await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
+  await page.locator('#contactLeasePanel').evaluate(el=>{el.open=true;});
+  await page.locator('#contactLeasePanel').getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
+  assert.equal(await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).isChecked(),true);
+  assert.equal(await dialog.getByLabel('Pauschalmiete',{exact:true}).inputValue(),'1.500,00');
+  await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).uncheck();
+  await dialog.getByLabel('Auszugsdatum (optional)').fill('');
+  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
+  await dialog.waitFor({state:'detached'});
+  assert.equal(draft().leases[0].residents[0].shortTerm,undefined);
+
   await page.reload();
   await page.locator('#contactOverview').waitFor({state:'attached'});
   await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
