@@ -15,7 +15,7 @@
  const includedRows=record=>(Array.isArray(record.editData?.rows)?record.editData.rows:[])
   .filter(row=>(Object.hasOwn(costBlocks,row?.[0])||row?.[0]==='ruecklage')&&Array.isArray(row[1])&&row[1].slice(2).some(value=>String(value??'').trim()));
  const financeKeys=['rate','interest','principal','depreciation'];
- const sumKeys=[...rentKeys,...costKeys,'costs','income','expenses','operatingExpenses',...financeKeys,'beforeFinancing','afterFinancing','beforePrincipalAndDepreciation','taxable'];
+ const sumKeys=[...rentKeys,'shortTermSurplus',...costKeys,'costs','income','expenses','operatingExpenses',...financeKeys,'beforeFinancing','afterFinancing','beforePrincipalAndDepreciation','taxable'];
  const finite=v=>typeof v==='number'&&Number.isFinite(v);
  const cents=v=>Number.isSafeInteger(v);
  const nonnegative=v=>cents(v)&&v>=0;
@@ -48,6 +48,80 @@
   .map(period=>({...period,start:day(period.validFrom)})).sort((a,b)=>a.start-b.start);
  const invalidTerms=(periods,start,end)=>periods.some((term,i)=>
   !finite(term.start)||term.start<start||term.start>end||i>0&&term.start===periods[i-1].start);
+ // The short-term amount is a rent figure (not a second tenancy or an advance).
+ // Dates are inclusive; monthly amounts are prorated by actual calendar days.
+ const daysInMonth=current=>{
+  const date=new Date(current*DAY);
+  return new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate();
+ };
+ function regularColdRentFor(lease,from,to){
+  from=typeof from==='string'?day(from):from;to=typeof to==='string'?day(to):to;
+  const start=day(lease?.start),end=lease?.end?day(lease.end):Infinity;
+  if(!finite(start)||!finite(from)||!finite(to)||to<from||from<start||to>end||to-from>3660)return null;
+  const periods=termsFor(lease);
+  if(invalidTerms(periods,start,end))return null;
+  let index=-1,value=0;
+  for(let current=from;current<=to;current++){
+   while(index+1<periods.length&&periods[index+1].start<=current)index++;
+   const amount=asCents(enDecimal(periods[index]?.coldRent));
+   if(!nonnegative(amount))return null;
+   value+=amount/daysInMonth(current);
+  }
+  return nonnegative(round(value))?round(value):null;
+ }
+ function shortTermSurplus(lease,from,to){
+  from=typeof from==='string'?day(from):from;to=typeof to==='string'?day(to):to;
+  if(!finite(from)||!finite(to)||to<from)return null;
+  const bookings=[];
+  for(const record of lease.residents||[]){
+   const value=record.shortTerm;
+   if(!value||value.includeSurplus!==true)continue;
+   const start=day(record.start),end=day(record.end);
+   if(record.role!=='Untermieter'||!finite(start)||!finite(end)||end<start||end-start>3660||
+      start<day(lease.start)||lease.end&&end>day(lease.end)||!nonnegative(value.amountCents)||
+      value.amountCents>999999999999||!['total','monthly'].includes(value.basis))return null;
+   bookings.push({start,end,...value});
+  }
+  if(!bookings.length)return 0;
+  bookings.sort((a,b)=>a.start-b.start);
+  // Overlapping bookings share a single deduction of the primary rent.
+  const groups=[];
+  for(const booking of bookings){
+   const last=groups.at(-1);
+   if(last&&booking.start<=last.end){last.end=Math.max(last.end,booking.end);last.bookings.push(booking);}
+   else groups.push({start:booking.start,end:booking.end,bookings:[booking]});
+  }
+  let surplus=0;
+  for(const group of groups){
+   if(group.start>to||group.end<from)continue;
+   const leaseStart=day(lease.start),leaseEnd=lease.end?day(lease.end):Infinity;
+   const periods=termsFor(lease);
+   if(!finite(leaseStart)||invalidTerms(periods,leaseStart,leaseEnd))return null;
+   const gross=new Map();
+   for(const booking of group.bookings)for(let current=booking.start;current<=booking.end;current++){
+    const daily=booking.amountCents/(booking.basis==='monthly'?daysInMonth(current):booking.end-booking.start+1);
+    gross.set(current,(gross.get(current)||0)+daily);
+   }
+   let index=-1,grossTotal=0,baseTotal=0,positiveTotal=0,weightBefore=0,weightThrough=0;
+   for(let current=group.start;current<=group.end;current++){
+    while(index+1<periods.length&&periods[index+1].start<=current)index++;
+    const amount=asCents(enDecimal(periods[index]?.coldRent));
+    if(!nonnegative(amount))return null;
+    const base=amount/daysInMonth(current),daily=gross.get(current)||0;
+    grossTotal+=daily;baseTotal+=base;
+    const weight=Math.max(0,daily-base);
+    positiveTotal+=weight;
+    if(current<from)weightBefore+=weight;
+    if(current<=to)weightThrough+=weight;
+   }
+   if(!nonnegative(round(grossTotal))||!nonnegative(round(baseTotal)))return null;
+   const extra=Math.max(0,round(grossTotal)-round(baseTotal));
+   // Allocate a positive net surplus to slices by their positive daily margin.
+   // Cumulative cent rounding means adjacent reporting periods sum exactly.
+   if(extra&&positiveTotal>0)surplus+=round(extra*weightThrough/positiveTotal)-round(extra*weightBefore/positiveTotal);
+  }
+  return nonnegative(surplus)?surplus:null;
+ }
  function currentRentForObject(units,leases,objectId,asOf,objectWg=false){
   const today=day(asOf);
   const known=[];let total=0;
@@ -116,8 +190,12 @@
   if(overlap)issues.push('Mietverhältnisse überschneiden sich.');
   if(invalid)issues.push('Mietzeiträume oder Gültigkeitsdaten sind nicht eindeutig.');
   if(!invalid&&!overlap&&rentKeys.some(key=>values[key]===null))issues.push('Mietkonditionen oder Vorauszahlungen fehlen für einen Teil der Mietzeit.');
+  const shortTerm=invalid||overlap?null:sum(leases.map(lease=>shortTermSurplus(lease,from,to)))??(leases.length?null:0);
+  if(shortTerm===null&&!invalid&&!overlap)issues.push('Kurzzeitvermietung: Mietkonditionen oder Zeitraum für Mehrerlös fehlen.');
+  if(finite(values.coldRent)&&finite(shortTerm))values.coldRent+=shortTerm;
+  else if(shortTerm===null)values.coldRent=null;
   const missingHeatingAdvanceOnly=values.heatingAdvance===null&&!invalidHeatingAdvance&&values.coldRent!==null&&values.operatingAdvance!==null;
-  return {...values,occupancy,issues,missingHeatingAdvanceOnly,knownHeatingAdvance:knownHeatingAdvance===null?null:round(knownHeatingAdvance),occupancyBasis:invalid||overlap?null:{days:to-from+1,vacantDays:to-from+1-occupied}};
+  return {...values,shortTermSurplus:shortTerm,occupancy,issues,missingHeatingAdvanceOnly,knownHeatingAdvance:knownHeatingAdvance===null?null:round(knownHeatingAdvance),occupancyBasis:invalid||overlap?null:{days:to-from+1,vacantDays:to-from+1-occupied}};
  }
  const label=value=>String(value??'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,' ').trim();
  // Only contributions, not the reserve balance, movements out of the reserve,
@@ -764,7 +842,7 @@
     const row=results({id:unit.id,objectId:entity.id,name:unit.name||unit.id,area,occupancy,months,loanEstimates,
      missingHeatingAdvanceOnly,missingHeating:missingHeatingAdvanceOnly||cost.missingHeatingExpense,occupancyBasis:combineOccupancy(rents.map(rent=>rent.occupancyBasis)),
      unbilledUnits:unbilled?1:0,years:unbilled?[currentYear]:cost.year==null?[]:[cost.year],periods:periods.map(period=>({from:dateText(period.from),to:dateText(period.to)})),
-     ...Object.fromEntries(rentKeys.map(key=>[key,sum(rents.map(rent=>rent[key]))])),
+     ...Object.fromEntries([...rentKeys,'shortTermSurplus'].map(key=>[key,sum(rents.map(rent=>rent[key]))])),
      ...(missingHeatingAdvanceOnly?{heatingAdvance:sum(rents.map(rent=>rent.heatingAdvance??rent.knownHeatingAdvance).filter(finite))}:{}),
      ...Object.fromEntries([...costKeys,'costs'].map(key=>[key,unbilled?null:cost[key]??null])),
      wealthPeriods:rentPeriods.map(period=>({from:dateText(period.from),to:dateText(period.to)})),
@@ -837,5 +915,5 @@
     ['principal','afterFinancing','income','expenses'].some(key=>summary.coverage[key]?.known<summary.coverage[key]?.total)||
     report.units.some(row=>row.partialCosts||row.partialIncome||row.missingHeating)};
  }
- return Object.freeze({build,estimateLoan,billingYearStatuses,portfolioWealth});
+ return Object.freeze({build,estimateLoan,billingYearStatuses,portfolioWealth,shortTermSurplus,regularColdRentFor});
 });

@@ -749,3 +749,33 @@ test('retired acquisition information cannot restrict historical statistics or r
   assert.deepEqual(build({...input,[scope]:input[scope].map(record=>({...record,wealthBasis:retired}))}),expected);
  }
 });
+
+test('short-term income adds only the owner-approved surplus, never ancillary advances or extra tenancies',()=>{
+ const api=require('../assets/immo-profitability.js');
+ const main=lease('lease','2025-01-01','',[['2025-01-01','250','50','30']]);
+ const sub=(id,start,end,amountCents,basis='total',includeSurplus=true)=>({id,contactId:id,role:'Untermieter',start,end,shortTerm:{amountCents,basis,includeSurplus}});
+ const march=sub('sub','2025-03-01','2025-03-31',150000);
+ assert.equal(api.regularColdRentFor(main,march.start,march.end),25000);
+ assert.equal(api.shortTermSurplus({...main,residents:[march]},march.start,march.end),125000);
+ const report=buildOne({leases:[{...main,residents:[march]}]});
+ assert.equal(report.units[0].coldRent,425000);
+ assert.equal(report.totals.shortTermSurplus,125000);
+ assert.equal(report.units[0].operatingAdvance,60000);
+ assert.equal(report.units[0].heatingAdvance,36000);
+ assert.equal(report.totals.income,521000);
+ assert.equal(report.units[0].occupancy,'Ganzjährig vermietet');
+ const off=sub('sub','2025-03-01','2025-03-31',150000,'total',false);
+ assert.equal(buildOne({leases:[{...main,residents:[off]}]}).totals.coldRent,300000);
+ assert.equal(api.shortTermSurplus({...main,residents:[sub('small','2025-03-01','2025-03-31',15000)]},march.start,march.end),0);
+ const monthly=sub('month','2025-03-01','2025-05-31',150000,'monthly');
+ assert.equal(api.shortTermSurplus({...main,residents:[monthly]},monthly.start,monthly.end),375000);
+ // Two simultaneous eligible bookings deduct the primary rent once.
+ const overlap=sub('other','2025-03-01','2025-03-31',50000);
+ assert.equal(api.shortTermSurplus({...main,residents:[march,overlap]},march.start,march.end),175000);
+ const crossover=sub('cross','2025-12-15','2026-01-15',150000);
+ const combined={...main,residents:[crossover]};
+ const full=api.shortTermSurplus(combined,crossover.start,crossover.end);
+ assert.equal(api.shortTermSurplus(combined,'2025-12-15','2025-12-31')+api.shortTermSurplus(combined,'2026-01-01','2026-01-15'),full);
+ assert.equal(api.shortTermSurplus({...main,periods:[],residents:[march]},march.start,march.end),null);
+ assert.equal(api.shortTermSurplus({...main,residents:[{...march,end:''}]},march.start,march.end),null);
+});

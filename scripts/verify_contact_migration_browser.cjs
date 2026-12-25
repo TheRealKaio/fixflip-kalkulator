@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const {chromium}=require('playwright');
 const {migrateAccountExport}=require('./migrate_settlement_contacts.cjs');
 
-const source=fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+require('./read-settlement-source.cjs')();
+const source=fs.readFileSync('assets/export-filenames.js','utf8')+'\n'+fs.readFileSync('assets/immo-profitability.js','utf8')+'\n'+require('./read-settlement-source.cjs')();
 const draftKey='nic-settlement-draft-v1';
 const owner='fixture-owner';
 const original={
@@ -13,7 +13,7 @@ const original={
  contacts:[['Mieter/in','Anna','Bestand']],
  objects:[{id:'house',fields:{propertyName:'Objekt',propertyUnits:'1',propertyStreet:'Musterweg 1',propertyCity:'Musterstadt'}}],
  units:[{id:'unit',objectId:'house',name:'Wohnung A'}],
- leases:[{id:'lease',unitId:'unit',tenantId:'0',start:'2025-01-01',end:'',periods:[]}],
+ leases:[{id:'lease',unitId:'unit',tenantId:'0',start:'2025-01-01',end:'',periods:[{id:'98c3feba-a052-41e6-b72c-00bb6c81e5ca',validFrom:'2025-01-01',coldRent:'250',operatingCosts:'0',heatingCosts:'0'}]}],
  fields:{},references:{},rows:[],
 };
 const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></main><script src="/app.js"></script></html>';
@@ -351,6 +351,15 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.getByRole('button',{name:'Mietverhältnis bearbeiten',exact:true}).click();
   let dialog=page.locator('dialog[open]');
   assert.equal(await dialog.getByRole('button',{name:'Weiteren Kontakt zuordnen',exact:true}).count(),0);
+  const modeBefore=await dialog.getByRole('combobox',{name:'Betriebskosten',exact:true}).inputValue();
+  await dialog.getByRole('button',{name:'Information: Betriebskosten',exact:true}).click();
+  const modeInfo=page.getByRole('dialog',{name:'Betriebskosten',exact:true});
+  await modeInfo.getByText('Vorauszahlung:',{exact:true}).waitFor();
+  await modeInfo.getByText('Pauschale einschließlich Heizkosten:',{exact:true}).waitFor();
+  await modeInfo.getByRole('button',{name:'Schließen',exact:true}).click();
+  await modeInfo.waitFor({state:'detached'});
+  assert.equal(await dialog.getByRole('combobox',{name:'Betriebskosten',exact:true}).inputValue(),modeBefore);
+
   await dialog.getByRole('button',{name:'Abbrechen',exact:true}).click();
   const unitName=draft().units.find(unit=>unit.id===draft().leases[0].unitId).name;
   await page.locator('.tabs > [data-page="einheiten"]').evaluate(el=>el.click());
@@ -359,11 +368,75 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await unitButton.click();
   const leaseEditor=page.locator('.unit-lease-editor');
   await leaseEditor.locator('summary').click();
-  assert.equal(await leaseEditor.getByRole('button',{name:/Bewohner zuordnen|Untermieter zuordnen/}).count(),0);
-  const legacyDraft=draft();
-  const resident={id:require("node:crypto").randomUUID(),contactId:mia,role:'Untermieter',start:'2025-02-01',end:''};
-  legacyDraft.leases[0].residents=[resident];
-  state={...state,values:{...state.values,[draftKey]:JSON.stringify(legacyDraft)}};
+  assert.equal(await leaseEditor.getByRole('button',{name:'Bewohner zuordnen',exact:true}).count(),0);
+  const primaryBefore=draft().leases[0];
+  const assign=leaseEditor.getByRole('button',{name:'Untermieter zuordnen',exact:true});
+  await assign.click();
+  dialog=page.locator('dialog[open]');
+  await dialog.getByText('Hauptmieter: Anna Bestand',{exact:false}).waitFor();
+  assert.equal(await dialog.getByLabel('Kontakt',{exact:true}).locator('option[value="'+primaryBefore.tenantId+'"]').count(),0);
+  await dialog.getByLabel('Kontakt',{exact:true}).selectOption(mia);
+  await dialog.getByLabel('Einzugsdatum (optional)').fill('2024-12-31');
+  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
+  await dialog.getByText('Ein- und Auszugsdatum müssen im Hauptmietzeitraum liegen.').waitFor();
+  assert.deepEqual(draft().leases[0],primaryBefore);
+  await dialog.getByLabel('Einzugsdatum (optional)').fill('2025-02-01');
+  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
+  await dialog.waitFor({state:'detached'});
+  const resident=draft().leases[0].residents[0];
+  assert.match(resident.id,/^[a-f0-9-]{36}$/);
+  assert.deepEqual({...resident,id:undefined},{id:undefined,contactId:mia,role:'Untermieter',start:'2025-02-01',end:''});
+  const {residents,...primaryAfter}=draft().leases[0];
+  const {residents:previousResidents,...primaryTerms}=primaryBefore;
+  assert.deepEqual(primaryAfter,primaryTerms,'Primary tenant and conditions must remain unchanged');
+  assert.equal(draft().leases.length,1,'No additional billable tenancy');
+  assert.equal(draft().contacts[mia][0],'Vermieter/in','Do not change existing contact role');
+  await assign.click();
+  await dialog.getByLabel('Kontakt',{exact:true}).selectOption(mia);
+  await dialog.getByLabel('Einzugsdatum (optional)').fill('2025-03-01');
+  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
+  await dialog.getByText('Für diesen Kontakt gibt es im Zeitraum bereits eine Bewohnerzuordnung.').waitFor();
+  await dialog.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  assert.equal(draft().leases[0].residents.length,1);
+  // Same relationship can be edited directly in the main tenant's contact card.
+  await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
+  await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
+  await page.locator('#contactLeasePanel').evaluate(el=>{el.open=true;});
+  await page.locator('#contactLeasePanel').getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
+  await dialog.getByLabel('Einzugsdatum (optional)').fill('2025-03-01');
+  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
+  await dialog.waitFor({state:'detached'});
+  assert.equal(draft().leases[0].residents[0].id,resident.id);
+  assert.equal(draft().leases[0].residents[0].start,'2025-03-01');
+  await page.locator('#contactLeasePanel').getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
+  assert.equal(await dialog.getByLabel('Pauschalmiete',{exact:true}).isVisible(),false);
+  await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).check();
+  await dialog.getByLabel('Auszugsdatum (optional)').fill('2025-03-31');
+  const shortAmount=dialog.getByLabel('Pauschalmiete',{exact:true});
+  await shortAmount.fill('1500');await shortAmount.blur();
+  assert.equal(await shortAmount.inputValue(),'1.500,00');
+  assert.equal(await shortAmount.evaluate(el=>el.parentElement.dataset.unit),'€');
+  await dialog.getByLabel('Mehrerlös berücksichtigen',{exact:true}).check();
+  await dialog.getByText('1.250,00 €',{exact:true}).waitFor();
+  await dialog.getByText('1.500,00 €',{exact:true}).waitFor();
+  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
+  await dialog.waitFor({state:'detached'});
+  assert.deepEqual(draft().leases[0].residents[0].shortTerm,{amountCents:150000,basis:'total',includeSurplus:true});
+  assert.equal(draft().leases.length,1);
+  await page.reload();
+  await page.locator('#contactOverview').waitFor({state:'attached'});
+  await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
+  await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
+  await page.locator('#contactLeasePanel').evaluate(el=>{el.open=true;});
+  await page.locator('#contactLeasePanel').getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
+  assert.equal(await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).isChecked(),true);
+  assert.equal(await dialog.getByLabel('Pauschalmiete',{exact:true}).inputValue(),'1.500,00');
+  await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).uncheck();
+  await dialog.getByLabel('Auszugsdatum (optional)').fill('');
+  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
+  await dialog.waitFor({state:'detached'});
+  assert.equal(draft().leases[0].residents[0].shortTerm,undefined);
+
   await page.reload();
   await page.locator('#contactOverview').waitFor({state:'attached'});
   await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());

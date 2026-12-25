@@ -13,7 +13,7 @@ try{
     $backup=json_decode(file_get_contents($argv[1]),true,16,JSON_THROW_ON_ERROR);
     fwrite(STDOUT,"Backup passphrase: ");system('stty -echo',$status);if($status!==0)throw new RuntimeException('Cannot hide password');
     try{$pass=rtrim((string)fgets(STDIN),"\r\n");}finally{system('stty echo');fwrite(STDOUT,"\n");}
-    $snapshot=nic_backup_open($backup,$pass);unset($pass);
+    $snapshot=nic_backup_open($backup,$pass);unset($pass);nic_backup_require_scope($snapshot,'full');
     nic_backup_init($db);$snapshot=nic_backup_migrate($snapshot,nic_backup_schema($db));$counts=nic_backup_validate($snapshot,nic_backup_schema($db));
     foreach($counts as $table=>$count)fwrite(STDOUT,$table.': '.$count."\n");
     fwrite(STDOUT,"Isolated empty target only. Type RESTORE EMPTY DATABASE: ");

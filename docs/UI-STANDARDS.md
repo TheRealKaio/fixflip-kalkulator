@@ -23,7 +23,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 
 - Bestätigungen zum Veröffentlichen und Zurücksetzen der Anschreibenvorlage verwenden die zentrale gelbe Hinweiskomponente. Abbrechen ist ein rahmenloser unterstrichener Textlink mit verstärkter Unterstreichung bei Tastaturfokus; die Bestätigungsaktion ist ein gelber abgerundeter Button. Schließen und Escape brechen ab.
 
-- Mietverhältnisse verwenden in Kontakt- und Einheitenverwaltung denselben Vertragseditor und einen gemeinsamen Zuordnungsdialog. Die Rolle Mitmieter, Mitbewohner oder Untermieter wird im Dialog ausgewählt. Nach dem Speichern eines Mieterkontakts ist der Abschnitt „Mietverhältnisse“ geöffnet. Mietbeginn, Mietende, Mietkaution und Mietkonditionen sind im Vertragsdialog editierbar.
+- Mietverhältnisse verwenden in Kontakt- und Einheitenverwaltung denselben Vertragseditor. Am bestehenden Hauptmietvertrag ist ausschließlich die gezielte Aktion „Untermieter zuordnen“ verfügbar: vorhandenen Kontakt wählen, Ein- und Auszug optional innerhalb des Hauptmietzeitraums erfassen. Zuordnung per Bleistift bearbeiten; die Kontaktrolle wird nicht geändert. Ohne Hauptmietvertrag keine Zuordnung. Kein allgemeiner Bewohnerdialog und keine eigene Abrechnung oder Vorauszahlung für Untermieter; historische andere Bewohnerrollen bleiben lesbar. Nach dem Speichern eines Mieterkontakts ist der Abschnitt „Mietverhältnisse“ geöffnet. Mietbeginn, Mietende, Mietkaution und Mietkonditionen sind im Vertragsdialog editierbar.
 
 ## 1. Gemeinsame Anwendung und Container
 
@@ -1015,3 +1015,17 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - Alle geldbezogenen Eingabefelder verwenden den gemeinsamen `decorateEuroInput` in `assets/nebenkostenabrechnung.js`: rechtsbündiger Betrag mit zwei deutschen Nachkommastellen (z. B. 825,00), festes € rechts im Eingabefeld, getrennte Innenabstände und dezimale Mobil-Tastatur. Feldbeschriftungen enthalten keine zusätzlichen Währungsangaben; zeitliche Bedeutung bleibt in Worten im Titel erhalten.
 - Gilt insbesondere für optionale Mietkaution, Mietkonditionen, jährliche Grundsteuer, Finanzierung, Kostenpositionen, Belegabgleich (auch Teilumlage) und geleistete Vorauszahlungen. Flächen, Anteile, Zählerstände, Prozentwerte sowie reine Ausgabebeträge und Tabellenbeschriftungen behalten ihre bisherige Darstellung.
 - Komma, Dezimalpunkt und korrekt gruppierte Beträge werden verarbeitet, ein optionales eingefügtes € wird nicht mitgespeichert. Optionale Leerwerte bleiben leer; negative Werte sind nur in dafür bereits zugelassenen Kostenfeldern zulässig. Formatierung beim Verlassen des Feldes; gespeicherte Mietkonditionen bleiben Maschinen-Dezimalwerte, Finanzierungsdaten ganzzahlige Cent. Berechnungs- und Importlogik unverändert.
+
+- Verbundener Admin: Zwei Sicherungsbereiche „Nutzerdaten sichern“ und
+  „Website-Daten sichern“; darin jeweils verschlüsselt herunterladen,
+  prüfen und gezielt wiederherstellen. Vollständige Datenbank-Notfallsicherung
+  und Wartungssteuerung gehören in den zweiten Bereich. CSV ist nur eine
+  Nutzerliste. Kein separater Menüpunkt „Deine Einstellungen sichern“ im
+  verbundenen Admin; veröffentlichte Einstellungen laden bleibt an der
+  Speicherleiste. Die isolierte lokale Vorschau behält ihren lokalen
+  Konfigurationstransfer ohne Zugriff auf Nutzerdaten oder STRATO.
+
+- Untermieterzuordnung: Option „Kurzzeitvermietung“ blendet nur bei Aktivierung Pauschalmiete (gemeinsames rechtsbündiges Eurofeld mit zwei Nachkommastellen), Zeitraum/Gesamtzeitraum oder Monat und „Mehrerlös berücksichtigen“ ein. Nur ausdrücklich aktivierter Mehrerlös, der dem Vermieter zufließt, zählt zusätzlich zur Hauptkaltmiete; keine zusätzliche Abrechnung oder Vorauszahlung. Reguläre Kaltmiete wird zeitanteilig einmal je überlappendem Zeitraum abgezogen, positiver Überschuss separat als Davon-Wert ausgewiesen. Beträge und Befristung im bestehenden Bewohnerdatensatz, keine neue Mietvertragsstruktur. Fehlende Mietkonditionen bleiben offen.
+
+- Immobilien-ABC-Infoboxen: rechts oben ausschließlich schwarzes, rahmenloses Schließkreuz, auch bei Hover, automatischem Fokus und Tastaturfokus kein Highlight, Hintergrund, Schatten, Unterstrich oder Fokusrahmen. Tastaturfokus nur als stärkerer SVG-Strich; Mindestens 44 × 44 sichtbare CSS-Pixel Bedienfläche auch bei der 75-%-Desktop-Skalierung; Escape und Fokus-Rückgabe bleiben erhalten.
+- Mietverhältnis-Dialog: rechts neben der Feldüberschrift „Betriebskosten“ das vorhandene runde Info-i mit Erklärung von Vorauszahlung und Pauschale einschließlich Heizkosten sowie Hinweis zur wirksamen Vereinbarung. Das Dropdown und seine Abrechnungslogik bleiben unverändert; keine doppelte ABC-Verlinkung am selben Feld.

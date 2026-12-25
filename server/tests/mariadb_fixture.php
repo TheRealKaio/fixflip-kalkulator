@@ -291,6 +291,64 @@ if(($argv[1]??'')==='seed'){
  try{nic_backup_replace($db,$snapshot);throw new RuntimeException('Veraltete Dokument-Sicherung wurde übernommen.');}
  catch(InvalidArgumentException $expected){if(!str_contains($expected->getMessage(),'Dokumentlöschung'))throw $expected;}
  echo 'PASS: backup without current deletion registries refused';
+}elseif(($argv[1]??'')==='backup-scoped'){
+ // Actual disposable MariaDB DML roundtrips for both scopes, including binary content.
+ $pass='synthetic scoped backup passphrase';
+ $before=nic_backup_snapshot($db);$schema=$before['schema'];
+ $users=nic_backup_open(nic_backup_pack(nic_backup_snapshot($db,'users'),$pass),$pass);
+ $website=nic_backup_open(nic_backup_pack(nic_backup_snapshot($db,'website'),$pass),$pass);
+ if(array_intersect_key($users['tables'],$website['tables'])||array_diff_key($before['tables'],$users['tables']+$website['tables']+['nic_audit'=>true]))
+    throw new RuntimeException('Scope coverage or overlap');
+ foreach([[$users,'website'],[$website,'users'],[$website,'full']] as [$snapshot,$wrong]){
+    try{nic_backup_require_scope($snapshot,$wrong);throw new LogicException('Wrong scope accepted');}catch(InvalidArgumentException $expected){}
+ }
+ try{nic_backup_restore_empty($db,$users);throw new LogicException('Partial cold restore accepted');}catch(InvalidArgumentException $expected){}
+ $broken=$website;unset($broken['tables']['nic_media']);
+ try{nic_backup_validate($broken,$schema);throw new LogicException('Missing website table accepted');}catch(InvalidArgumentException $expected){}
+ $db->exec("UPDATE nic_settings SET revision=revision+100");
+ $db->exec("UPDATE nic_media SET file_data=CONCAT(file_data,'changed')");
+ $db->exec("UPDATE nic_user_data SET backup_probe='scoped user change'");
+ $db->exec("UPDATE nic_user_documents SET binary_data=CONCAT(binary_data,'changed') WHERE binary_data IS NOT NULL");
+ $changed=nic_backup_snapshot($db);
+ $after=nic_backup_combine($changed,$website);
+ nic_backup_replace($db,$after,'website');
+ $restored=nic_backup_snapshot($db);
+ if($restored['tables']!==$after['tables'])throw new RuntimeException('Website recovery changed unrelated data');
+ foreach($users['tables'] as $name=>$table)if($restored['tables'][$name]!==$changed['tables'][$name])throw new RuntimeException('Website restore changed user data');
+ // Change the website again so user restore must retain the newer website state.
+ $db->exec("UPDATE nic_settings SET revision=revision+200");
+ $db->exec("UPDATE nic_media SET file_data=CONCAT(file_data,'newer website')");
+ $changed=nic_backup_snapshot($db);
+ $after=nic_backup_combine($changed,$users);
+ nic_backup_replace($db,$after,'users');
+ $restored=nic_backup_snapshot($db);
+ if($restored['tables']!==$after['tables'])throw new RuntimeException('User recovery changed unrelated data');
+ foreach($website['tables'] as $name=>$table)if($restored['tables'][$name]!==$changed['tables'][$name])throw new RuntimeException('User restore changed website data');
+ foreach($users['tables'] as $name=>$table)if($restored['tables'][$name]!==$table)throw new RuntimeException('User restore lost data');
+ nic_backup_replace($db,$before);
+ echo 'PASS: encrypted independent user and website backups, actual recovery with binary data, scope and completeness checks; full recovery retained';
+}elseif(($argv[1]??'')==='backup-api-factor'){
+ // Reissue a synthetic test session and a current factor for each request so CI need not wait for time steps.
+ // No production endpoint or factor replay policy is modified.
+ $owner=str_repeat('c',32);$token=str_repeat('c',64);$csrf=nic_hash('csrf|'.$token,$c);
+ $secret=str_repeat('z',20);
+ nic_query($db,"INSERT INTO nic_totp(user_id,secret_cipher,enabled,recovery_hashes,last_step) VALUES (?,?,1,'[]',-1) ON DUPLICATE KEY UPDATE secret_cipher=VALUES(secret_cipher),enabled=1,last_step=-1",[$owner,nic_totp_encrypt($secret,$c)]);
+ nic_query($db,'INSERT INTO nic_sessions(token_hash,user_id,csrf_hash,expires_at,created_at) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE csrf_hash=VALUES(csrf_hash),expires_at=VALUES(expires_at)',[nic_hash('session|'.$token,$c),$owner,hash('sha256',$csrf),nic_now(3600),nic_now()]);
+ echo json_encode(['csrf'=>$csrf,'factor'=>nic_totp_code($secret,intdiv(time(),30))]);
+}elseif(($argv[1]??'')==='backup-api-mutate'){
+ $scope=$argv[2]??'';
+ if($scope==='website')$db->exec("UPDATE nic_settings SET revision=revision+1000");
+ elseif($scope==='users')$db->exec("UPDATE nic_user_documents SET binary_data=CONCAT(binary_data,'API mutation') WHERE binary_data IS NOT NULL");
+ else throw new RuntimeException('Unknown scope');
+}elseif(($argv[1]??'')==='backup-api-hashes'){
+ $snapshot=nic_backup_snapshot($db);
+ $out=[];
+ foreach(['website','users'] as $scope){
+  $selected=array_intersect_key($snapshot['tables'],nic_backup_scope_tables($snapshot['schema'],$scope));
+  unset($selected['nic_totp']); // Fresh 2FA legitimately changes the factor record.
+  $out[$scope]=hash('sha256',nic_backup_json($selected));
+ }
+ echo json_encode($out);
 }elseif(($argv[1]??'')==='backup-current'){
  $snapshot=nic_backup_snapshot($db);
  $db->exec("UPDATE nic_user_data SET backup_probe='changed'");
