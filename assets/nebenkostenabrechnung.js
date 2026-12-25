@@ -1312,8 +1312,8 @@ Mit freundlichen Grüßen
      rate:['Aktuell hinterlegte monatliche Kreditraten auf Objekt- und Einheitenebene. Objektfinanzierungen werden nicht doppelt gezählt; bei der Zuordnung zu Einheiten wird die Wohnfläche berücksichtigt. Ohne hinterlegte Finanzierung wird keine Rate angesetzt.','Summe der Kreditraten (Zinsen + Tilgung) im jeweils ausgewerteten Zeitraum.'],
      afterFinancing:['Rechnerisches Ergebnis aus den erfassten Einnahmen, Abrechnungskosten und Kreditraten vor Steuern.','Einnahmen gesamt − Ausgaben gesamt (ohne Finanzierung) − Finanzierungsraten.'],
      availableBalance:['Nur erfasste Soll-Einnahmen, Abrechnungskosten und Kreditraten. Fehlende Beträge sind nicht enthalten; der Saldo ist kein vollständiger Cashflow.','Erfasste Einnahmen − erfasste Ausgaben (ohne Finanzierung) − erfasste Finanzierungsraten.'],
-     rentPerSqm:['Kaltmiete und Wohnfläche der Einheiten mit auswertbaren Angaben; unterschiedliche Abrechnungszeiträume werden auf Monatswerte umgerechnet.','Summe der durchschnittlichen monatlichen Kaltmieten ÷ Summe der zugehörigen Wohnflächen in m².'],
-     currentRentPerSqm:['Heute gültige Kaltmiete aus dem Mietvertrag und Wohnfläche. Leerstehende Einheiten ohne aktuellen Vertrag und künftige Mietänderungen zählen nicht.','Summe der aktuell vereinbarten Monatskaltmieten ÷ Summe der zugehörigen Wohnflächen in m². Unabhängig vom ausgewählten Abrechnungsjahr.'],
+     rentPerSqm:['Kaltmieten einschließlich berücksichtigter Kurzzeit-Mehrerlöse und Wohnflächen im gewählten Zeitraum; unterschiedliche Abrechnungszeiträume werden auf Monatswerte umgerechnet.','Summe der durchschnittlichen monatlichen Kaltmieteinnahmen einschließlich Mehrerlösen ÷ Summe der zugehörigen Wohnflächen in m².'],
+     currentRentPerSqm:['Heute gültige Hauptkaltmieten und berücksichtigte Mehrerlöse aus aktiven Kurzzeitvermietungen; der Mehrerlös wird für den laufenden Monat anteilig berechnet. Leerstehende Einheiten, künftige Mietänderungen und noch unklare Gesamtpauschalen zählen nicht.','Summe der aktuell vereinbarten Monatskaltmieten plus anteilige Kurzzeit-Mehrerlöse (gegebenenfalls nach Betriebs- und Heizkostenverrechnung) ÷ Summe der zugehörigen Wohnflächen in m². Bei Auswahl eines Jahres gilt stattdessen der jeweilige Monatsdurchschnitt.'],
      operatingExpenses:['Umlagefähige und nicht umlagefähige Kosten aus gültigen Abrechnungen oder geprüften zugeordneten Belegimporten. Rücklagenzuführungen sind in den nicht umlagefähigen Kosten enthalten. Gutschriften und Kreditraten sind nicht enthalten.','Umlagefähige Kosten + nicht umlagefähige Kosten.'],
      vacancyPercent:['Erfasste Mietverhältnisse im ausgewerteten Zeitraum. Die Quote wird nach verfügbaren Einheitentagen gewichtet.','Leerstandstage aller Einheiten ÷ verfügbare Einheitentage × 100.']
     };
@@ -6110,11 +6110,7 @@ ${form.elements.fromName.value}`;
       flagArchiveInput(target,input);
      }
      focusArchiveReview();
-     const sections=[];
-     if(changes.size)sections.push('Stammdaten');
-     if(reviewRows().some(row=>row.querySelector('.archive-changed')))sections.push('Positionen');
-     if(archivePaymentChecks.size)sections.push('Vorauszahlungen');
-     settlementNotice('Stammdaten oder Berechnungsgrundlagen haben sich geändert. Bitte prüfe die markierten Angaben ('+sections.join(', ')+').');
+     settlementNotice('Daten haben sich geändert. Bitte prüfe die markierten Angaben.');
     }
     function editArchivedSettlement(record) {
      if(!permitSettlement('billing'))return;
@@ -16198,6 +16194,28 @@ ${form.elements.fromName.value}`;
       .distribution-payment-editor .btn{padding:4px 7px;min-width:0;max-width:100%;min-height:0;font-size:.8em;white-space:normal;overflow-wrap:anywhere}
       .distribution-summary :is(.distribution-payment-editor .btn,.distribution-attachment-button.btn){width:8em;min-width:8em;max-width:none;box-sizing:border-box;white-space:nowrap;overflow-wrap:normal}
       .distribution-summary th:nth-child(5){width:calc(8em + 12px)}
+      /* Keep the editable amount and its confirmation in the same table cell.
+         The amount yields room to the fixed action, not the neighbouring
+         date, balance or attachment columns. Narrow layouts keep their
+         established portrait/landscape arrangements. */
+      @media (min-width:701px) and (orientation:portrait), (min-width:1024px) and (orientation:landscape){
+       @container (min-width:720px){
+        #timeDistribution .distribution-payment-editor:not(.distribution-owner-payment){
+         display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;align-items:center;min-width:0;width:100%
+        }
+        #timeDistribution .distribution-payment-editor:not(.distribution-owner-payment) > .distribution-amount-field.euro-input{
+         grid-area:1 / 1;width:100%;min-width:0;max-width:100%
+        }
+        #timeDistribution .distribution-payment-editor:not(.distribution-owner-payment) .distribution-amount-field input{
+         width:100%;min-width:0;max-width:100%
+        }
+        #timeDistribution .distribution-payment-editor:not(.distribution-owner-payment) > .btn:not(.distribution-pano-attachment){
+         grid-area:1 / 2;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
+         height:var(--nic-field-height);min-height:var(--nic-field-height);margin:0;padding-inline:7px;white-space:nowrap
+        }
+        #timeDistribution .distribution-payment-editor > .archive-check{grid-area:2 / 1;justify-self:start}
+       }
+      }
       .distribution-payment-message:not(:has(span:not(:empty))){display:none}
       .distribution-summary tr:has(+ .distribution-payment-message span:not(:empty)) td{border-bottom:0;padding-block:8px}
       .distribution-summary .distribution-payment-message td{padding-block:0 8px}

@@ -346,11 +346,21 @@ test('uses verified owner-report subtotals for the assigned unit, including rese
   part('Mieter/in','01.01.2025','31.12.2025'),h('Umlagefähige Kosten'),table(['2.810,99 €'],'2.810,99 €'),
   part('Vermieter/in','01.01.2025','31.12.2025'),h('Nicht umlagefähige Kosten'),
   table(['439,65 €',['Zuführung zur Erhaltungsrücklage','723,23 €'],['Entnahme aus der Erhaltungsrücklage','-10,00 €']],'1.152,88 €'),
-  h('Zuführung zur Rücklage'),table([['Einzahlung in die Rücklage','723,23 €']],'723,23 €'));
+  h('Zuführung zur Rücklage'),table([['Erhaltungsrücklage (Ist, Summe ausgewählter Zeitraum)','723,23 €']],'723,23 €'));
  const embeddedStats=buildOne({archive:[{...owner,editData:undefined,report:embedded}]}).units[0];
  assert.equal(embeddedStats.reserves,72323);
  assert.equal(embeddedStats.nonAllocatable,116288);
  assert.equal(embeddedStats.expenses,397387);
+ // With only the separate reserve table, its original imported label is
+ // sufficient, even in old archived owner PDFs with no editData.
+ const exactImported=report(
+  part('Mieter/in','01.01.2025','31.12.2025'),h('Umlagefähige Kosten'),table(['2.810,99 €'],'2.810,99 €'),
+  part('Vermieter/in','01.01.2025','31.12.2025'),h('Nicht umlagefähige Kosten'),table(['439,65 €'],'439,65 €'),
+  h('Zuführung zu Rücklagen'),table([['Erhaltungsrücklage (Ist, Summe ausgewählter Zeitraum)','723,23 €'],['Entnahme aus der Erhaltungsrücklage','-10,00 €']],'713,23 €'));
+ const importedStats=buildOne({archive:[{...owner,editData:undefined,report:exactImported}]}).units[0];
+ assert.equal(importedStats.reserves,72323);
+ assert.equal(importedStats.nonAllocatable,116288);
+ assert.equal(importedStats.expenses,397387);
  assert.equal(buildOne({archive:[{...owner,editing:true}]}).units[0].costs,null);
  assert.equal(buildOne({archive:[{...owner,unitId:'other'}]}).units[0].costs,null);
  assert.equal(buildOne({archive:[{...renter,report:ownerReport,editData:undefined}]}).units[0].costs,null);
@@ -559,15 +569,16 @@ test('selected object current rent per m² uses active contract terms and their 
   leases:[unitTerms('one','2023-01-01','350','2024-12-31'),
    unitTerms('one','2025-01-01','400','',[{validFrom:'2026-04-01',coldRent:'500'},{validFrom:'2027-01-01',coldRent:'700'}]),
    unitTerms('two','2025-01-01','600'),unitTerms('vacant','2027-01-01','2000'),unitTerms('no-area','2026-01-01','450')],
-  year:2025,objectId:'o'};
+  year:'current',objectId:'o'};
  const report=build({...input,asOf:'2026-04-01'});
  assert.equal(report.currentRent.currentRentPerSqm,1100);
  assert.deepEqual(report.currentRent.coverage.currentRentPerSqm,{known:2,total:3});
  assert.equal(build({...input,asOf:'2026-03-31'}).currentRent.currentRentPerSqm,1000);
  assert.equal(build({...input,year:'latest',asOf:'2026-04-01'}).currentRent.currentRentPerSqm,1100);
  assert.equal(build({...input,year:2025,objectId:'',asOf:'2026-04-01'}).currentRent,null);
- assert.equal(report.totals.rentPerSqm,333);
- const currentOnly={objects:[property()],units:[unit('one')],leases:[unitTerms('one','2025-01-01','0')],year:2025,objectId:'o',asOf:'2026-04-01'};
+ assert.equal(build({...input,year:2025,asOf:'2026-04-01'}).totals.rentPerSqm,333);
+ assert.equal(build({...input,year:2025,asOf:'2026-04-01'}).currentRent,null);
+ const currentOnly={objects:[property()],units:[unit('one')],leases:[unitTerms('one','2025-01-01','0')],year:'current',objectId:'o',asOf:'2026-04-01'};
  assert.equal(build(currentOnly).currentRent.currentRentPerSqm,0);
  assert.equal(build({...currentOnly,leases:[...currentOnly.leases,unitTerms('one','2025-03-01','500')]}).currentRent.currentRentPerSqm,null);
  assert.equal(build({...currentOnly,leases:[]}).currentRent.currentRentPerSqm,null);
@@ -848,4 +859,103 @@ test('inclusive sublet rent deducts contracted operating and heating costs once 
  assert.deepEqual(api.shortTermCalculation(flat,'2025-01-01','2025-01-31'),{surplus:100300,ancillary:29700});
  const unknown={...flat,costMode:'',periods:[{validFrom:'2025-01-01',coldRent:'250',operatingCosts:'297',heatingCosts:''}]};
  assert.equal(api.shortTermSurplus(unknown,'2025-01-01','2025-01-31'),null);
+});
+
+
+test('short-term income reaches the year-specific rent per m², cashflow and wealth exactly once',()=>{
+ const api=require('../assets/immo-profitability.js');
+ const sub=(id,start,end,amountCents,deductAncillary=false)=>({id,contactId:id,role:'Untermieter',start,end,shortTerm:{amountCents,basis:'monthly',includeSurplus:true,deductAncillary}});
+ const main={...lease('main','2022-03-01','',[['2022-03-01','220','297','0'],['2024-03-01','250','297','0'],['2026-03-01','290','297','0']]),
+  residents:[sub('2025','2025-01-01','2025-12-31',152500),sub('2026','2026-01-01','',155000)]};
+ const financed=financing(60402,41888);
+ const u={...unit('u','42,43',financed),financingProfile:financed};
+ const data={objects:[property({area:'42.43'})],units:[u],leases:[main],archive:[],objectId:'o',asOf:'2026-12-25'};
+ const baseline=api.build({...data,leases:[{...main,residents:[]}],year:2025});
+ const y25=api.build({...data,year:2025});
+ const y26=api.build({...data,year:2026});
+ assert.equal(y25.currentRent,null);
+ assert.equal(y26.currentRent,null);
+ for(const row of [y25.totals,y25.objects[0],y25.units[0]]) {
+  assert.equal(row.rentPerSqm,3594);
+  assert.equal(row.coldRent,1830000);
+  assert.equal(row.shortTermSurplus,1530000);
+  assert.equal(row.income,2186400);
+ }
+ assert.equal(y25.totals.monthly.coldRent,152500);
+ assert.equal(y25.availableBalance.availableBalance,1461576);
+ assert.equal(y25.availableBalance.monthly.availableBalance,121798);
+ const partialWealth=api.portfolioWealth(y25,true);
+ assert.equal(partialWealth.principal,222168);
+ assert.equal(partialWealth.total,1683744);
+ assert.equal(partialWealth.monthly,140312);
+ assert.equal(y25.availableBalance.availableBalance-baseline.availableBalance.availableBalance,1530000);
+ assert.equal(partialWealth.total-api.portfolioWealth(baseline,true).total,1530000);
+ assert.equal(y26.totals.rentPerSqm,3653);
+ assert.equal(y26.totals.coldRent,1860000);
+ assert.equal(y26.totals.shortTermSurplus,1520000);
+ // The current view remains a today's-terms snapshot, including the active
+ // sublet only; it must not replace the historical 2025 average.
+ assert.equal(api.build({...data,year:'current'}).currentRent.currentRentPerSqm,3653);
+ assert.equal(api.build({...data,year:'latest'}).currentRent.currentRentPerSqm,3653);
+ const inclusive={...main,residents:main.residents.map(r=>({...r,shortTerm:{...r.shortTerm,deductAncillary:true}}))};
+ const inc={...data,leases:[inclusive]};
+ const y25inc=api.build({...inc,year:2025});
+ const y26inc=api.build({...inc,year:2026});
+ assert.equal(y25inc.totals.coldRent,1473600);
+ assert.equal(y25inc.totals.rentPerSqm,Math.round(122800/42.43));
+ assert.equal(y25inc.totals.income,1830000);
+ assert.equal(y26inc.totals.rentPerSqm,Math.round(125300/42.43));
+ assert.equal(y26inc.totals.income,1860000);
+ assert.equal(api.build({...inc,year:'current'}).currentRent.currentRentPerSqm,Math.round(125300/42.43));
+ const complete=api.build({...inc,year:2025,archive:[record()]});
+ assert.equal(complete.totals.afterFinancing,complete.totals.income-complete.totals.costs-complete.totals.rate);
+ assert.equal(api.portfolioWealth(complete,false).total,complete.totals.afterFinancing+complete.totals.principal);
+ const range=api.build({...inc,range:{from:2025,to:2026}});
+ assert.equal(range.totals.coldRent,y25inc.totals.coldRent+y26inc.totals.coldRent);
+ assert.equal(range.totals.rentPerSqm,Math.round((122800+125300)/2/42.43));
+ assert.deepEqual(main.periods,inclusive.periods);
+});
+
+test('current rent per m² prorates active bookings and excludes expired, future and unapproved sublets',()=>{
+ const sub=(id,start,end,amountCents,includeSurplus=true,basis='monthly')=>({id,contactId:id,role:'Untermieter',start,end,shortTerm:{amountCents,basis,includeSurplus}});
+ const residents=[sub('expired','2026-01-01','2026-01-12',250000),sub('active','2026-01-15','2026-02-15',150000),sub('future','2026-01-25','2026-01-31',200000),sub('off','2026-01-01','',999000,false),sub('pending','2026-01-01','',999000,true,'total')];
+ const main={...lease('l','2025-01-01','',[['2025-01-01','250','297','0']]),residents};
+ const data={objects:[property()],units:[unit()],leases:[main],archive:[],objectId:'o',year:'current',asOf:'2026-01-20'};
+ assert.equal(build(data).currentRent.currentRentPerSqm,Math.round((25000+68548)/50));
+ const unknown={...main,residents:[{...residents[1],shortTerm:{...residents[1].shortTerm,deductAncillary:true}}],periods:[{validFrom:'2025-01-01',coldRent:'250',operatingCosts:'297',heatingCosts:''}]};
+ assert.equal(build({...data,leases:[unknown]}).currentRent.currentRentPerSqm,null);
+});
+
+
+test('annual paid reserve label in the dedicated block is counted once in existing archives and approved imports',()=>{
+ const label='Erhaltungsrücklage (Ist, Summe ausgewählter Zeitraum)';
+ const contribution=['ruecklage',[label,'Direktzuordnung','','','','132,00'],[],{basis:'unit',ocrValues:{name:'Zuführung zur Erhaltungsrücklage',originalName:label,unitOnly:true,sourceKey:'Wohnungsbezogener Jahresbetrag',total:'',share:'132,00'}}];
+ const baseline=costRows().slice(0,2);
+ const refs={umlagefaehig:['','1.000,00'],nicht_umlagefaehig:['','120,00']};
+ const reserves=[contribution,row('ruecklage','Endbestand Erhaltungsrücklage','80.000,00'),row('ruecklage','Entnahme aus der Erhaltungsrücklage','100,00'),row('ruecklage','Erhaltungsrücklage (Soll, Summe ausgewählter Zeitraum)','144,00'),row('ruecklage','Erhaltungsrücklage Ist','999,00')];
+ const rows=[...baseline,...reserves];
+ const editData={rows,references:refs};
+ const check=report=>{
+  for(const stats of [report.units[0],report.objects[0],report.totals]){
+   assert.equal(stats.reserves,13200);
+   assert.equal(stats.monthly.reserves,1100);
+   assert.equal(stats.allocatable,100000);
+   assert.equal(stats.nonAllocatable,25200);
+   assert.equal(stats.expenses,125200);
+   assert.equal(stats.afterFinancing,-125200);
+  }
+ };
+ check(buildOne({archive:[record('u',rows,{editData})]}));
+ // An explicit printed reference agrees with the row, not another cost.
+ check(buildOne({archive:[record('u',rows,{editData:{rows,references:{...refs,ruecklage:['19.000,00','132,00']}}})]}));
+ // The same contribution reprinted in the non-allocable section is counted once.
+ check(buildOne({archive:[record('u',[...rows,row('nicht_umlagefaehig','Zuführung zur Erhaltungsrücklage','132,00')],{editData:{rows:[...rows,row('nicht_umlagefaehig','Zuführung zur Erhaltungsrücklage','132,00')],references:{...refs,nicht_umlagefaehig:['','252,00']}}})]}));
+ const draft={...editData,fields:{objectName:'Objekt Nord',reviewUnit:'Wohnung u',wizardFrom:annual.periodStart,wizardTo:annual.periodEnd},ocrImportAudit:{periodFrom:annual.periodStart,periodTo:annual.periodEnd,reviewRequired:false,imported:rows.length,verification:{checked:3},masterContext:{approvedObject:'o',approvedUnit:'u',approval:JSON.stringify(['identity-v2','objekt nord','wohnung u'])}}};
+ check(buildOne({archive:[],draft}));
+ // Exact source phrase without the dedicated contribution category is not
+ // enough to infer cash expense; nor is a missing/tenant-only apartment share.
+ assert.equal(buildOne({archive:[record('u',[...baseline,row('nicht_umlagefaehig',label,'132,00')])]}).totals.reserves,0);
+ for(const replacement of [row('ruecklage',label,''),row('ruecklage',label,'132,00',{basis:'tenant'})]){
+  assert.equal(buildOne({archive:[record('u',[...baseline,replacement])]}).totals.reserves,null);
+ }
 });
