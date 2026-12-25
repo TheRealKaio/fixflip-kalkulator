@@ -1313,7 +1313,6 @@ Mit freundlichen Grüßen
      afterFinancing:['Rechnerisches Ergebnis aus den erfassten Einnahmen, Abrechnungskosten und Kreditraten vor Steuern.','Einnahmen gesamt − Ausgaben gesamt (ohne Finanzierung) − Finanzierungsraten.'],
      availableBalance:['Nur erfasste Soll-Einnahmen, Abrechnungskosten und Kreditraten. Fehlende Beträge sind nicht enthalten; der Saldo ist kein vollständiger Cashflow.','Erfasste Einnahmen − erfasste Ausgaben (ohne Finanzierung) − erfasste Finanzierungsraten.'],
      rentPerSqm:['Kaltmieten einschließlich berücksichtigter Kurzzeit-Mehrerlöse und Wohnflächen im gewählten Zeitraum; unterschiedliche Abrechnungszeiträume werden auf Monatswerte umgerechnet.','Summe der durchschnittlichen monatlichen Kaltmieteinnahmen einschließlich Mehrerlösen ÷ Summe der zugehörigen Wohnflächen in m².'],
-     currentRentPerSqm:['Heute gültige Hauptkaltmieten und berücksichtigte Mehrerlöse aus aktiven Kurzzeitvermietungen; der Mehrerlös wird für den laufenden Monat anteilig berechnet. Leerstehende Einheiten, künftige Mietänderungen und noch unklare Gesamtpauschalen zählen nicht.','Summe der aktuell vereinbarten Monatskaltmieten plus anteilige Kurzzeit-Mehrerlöse (gegebenenfalls nach Betriebs- und Heizkostenverrechnung) ÷ Summe der zugehörigen Wohnflächen in m². Bei Auswahl eines Jahres gilt stattdessen der jeweilige Monatsdurchschnitt.'],
      operatingExpenses:['Umlagefähige und nicht umlagefähige Kosten aus gültigen Abrechnungen oder geprüften zugeordneten Belegimporten. Rücklagenzuführungen sind in den nicht umlagefähigen Kosten enthalten. Gutschriften und Kreditraten sind nicht enthalten.','Umlagefähige Kosten + nicht umlagefähige Kosten.'],
      vacancyPercent:['Erfasste Mietverhältnisse im ausgewerteten Zeitraum. Die Quote wird nach verfügbaren Einheitentagen gewichtet.','Leerstandstage aller Einheiten ÷ verfügbare Einheitentage × 100.']
     };
@@ -1329,12 +1328,15 @@ Mit freundlichen Grüßen
      paragraph('Herkunft:',info[0]);paragraph('Formel:',info[1]);
      paragraph('Angezeigter Wert:',portfolioValue(key,row,monthly));
      if(row?.wealthInfo)for(const [title,value] of row.wealthInfo)paragraph(title,value);
-     else if(key!=='rentPerSqm'&&key!=='currentRentPerSqm'&&key!=='vacancyPercent')paragraph('Monatswert:','Summe der Monatsdurchschnitte je Einheit, bezogen auf den ausgewerteten Zeitraum.');
+     else if(key!=='rentPerSqm'&&key!=='vacancyPercent')paragraph('Monatswert:','Summe der Monatsdurchschnitte je Einheit, bezogen auf den ausgewerteten Zeitraum.');
      const coverage=portfolioCoverage(row,key);
-     if(key==='currentRentPerSqm'){
-      if(!Number.isFinite(row?.[key]))paragraph('Hinweis:','Keine eindeutig zuordenbare aktuelle Kaltmiete mit Wohnfläche vorhanden.');
-      else if(coverage)paragraph('Hinweis:',coverage+'. Einheiten ohne eindeutige Mietangaben oder Wohnfläche wurden nicht eingerechnet.');
-     }else if(!row?.wealthInfo&&(coverage||!Number.isFinite(row?.[key])))paragraph('Hinweis:',(coverage?coverage+'. ':'')+'Fehlende Miet- oder Kostenangaben zählen nicht als 0. Teilbeträge enthalten nur bekannte Werte; ein Teilüberschuss ist kein vollständiges Ergebnis.');
+     if(!row?.wealthInfo&&(coverage||!Number.isFinite(row?.[key])))paragraph('Hinweis:',(coverage?coverage+'. ':'')+'Fehlende Miet- oder Kostenangaben zählen nicht als 0. Teilbeträge enthalten nur bekannte Werte; ein Teilüberschuss ist kein vollständiges Ergebnis.');
+     if(key==='rentPerSqm'&&Number.isFinite(row?.currentRentSnapshot?.currentRentPerSqm)){
+      const snapshot=row.currentRentSnapshot;
+      paragraph('Heute gültige Kaltmiete je m² (informativ):',portfolioValue('currentRentPerSqm',snapshot,false)+'. Berücksichtigt die heute gültigen Hauptkaltmieten und die anteiligen Mehrerlöse aktiver Kurzzeitvermietungen im laufenden Monat. Dieser Wert ersetzt nicht den Durchschnitt des ausgewerteten Zeitraums.');
+      const currentCoverage=portfolioCoverage(snapshot,'currentRentPerSqm');
+      if(currentCoverage)paragraph('Aktueller Wert:',currentCoverage+'. Einheiten ohne eindeutige Mietangaben oder Wohnfläche wurden nicht eingerechnet.');
+     }
      });
     }
     function openSettlementInfo(trigger,label,fill){
@@ -1552,11 +1554,13 @@ Mit freundlichen Grüßen
       :'Zeitraum: '+yearMode+'.';
      const balance=report.availableBalance;
      const showAvailableBalance=Number.isFinite(monthly?balance?.monthly.availableBalance:balance?.availableBalance);
-     const tiles=portfolioSummary.map(([key,label,hint])=>key==='rentPerSqm'&&report.currentRent
-      ?['currentRentPerSqm','Aktuelle monatliche Kaltmiete je m²',hint,report.currentRent]
-      :key==='afterFinancing'&&showAvailableBalance
+     // All headline figures use the same evaluated periods as the rows.
+     // Today's contract snapshot is only additional information in the help
+     // dialog for a selected object in the current-stand view.
+     const tiles=portfolioSummary.map(([key,label,hint])=>key==='afterFinancing'&&showAvailableBalance
        ?['availableBalance',label,hint,balance]
-       :[key,label,hint,report.totals]);
+       :[key,label,hint,key==='rentPerSqm'&&yearMode==='current'&&report.currentRent
+        ?{...report.totals,currentRentSnapshot:report.currentRent}:report.totals]);
      const hasPartial=tiles.some(([key,,,source])=>portfolioCoverage(source,key));
      const hasUnknown=tiles.some(([key,,,source])=>source?.[key]==null);
      const mixedPeriods=Boolean(report.totals?.mixedPeriods);
@@ -1572,10 +1576,10 @@ Mit freundlichen Grüßen
       (hasUnknown?'Nicht verfügbare Werte werden als „n.a.“ angezeigt.':'');
      for(const [key,label,hint,source] of tiles){
       const tile=makeImportEl('div',undefined,'metric');
-      tile.dataset.metric=key==='currentRentPerSqm'?'rentPerSqm':key;
+      tile.dataset.metric=key;
       tile.append(makeImportEl('b',portfolioValue(key,source,monthly)));
       const monthlyAmount=source?.monthly?.[key];
-      if(!monthly&&key!=='rentPerSqm'&&key!=='currentRentPerSqm'&&key!=='vacancyPercent'&&Number.isFinite(source?.[key])&&Number.isFinite(monthlyAmount))
+      if(!monthly&&key!=='rentPerSqm'&&key!=='vacancyPercent'&&Number.isFinite(source?.[key])&&Number.isFinite(monthlyAmount))
        tile.append(makeImportEl('span','Ø pro Monat: '+portfolioValue(key,source,true),'mini'));
       tile.append(makeImportEl('span',label));
       if(key==='coldRent'&&source?.shortTermSurplus>0)tile.append(makeImportEl('span','Davon Mehrerlös aus Kurzzeitvermietung: '+portfolioValue('shortTermSurplus',source,monthly),'mini'));

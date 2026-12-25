@@ -705,6 +705,10 @@
   return {...row,vacancyPercent:vacancyPercent(row.occupancyBasis),rentPerSqmBasis,coverage:Object.fromEntries(keys.map(key=>[key,{known:finite(row[key])&&!incomplete(key)?1:0,total:1}])),
    monthly:Object.fromEntries(sumKeys.map(key=>[key,finite(row[key])?round(row[key]/(row.months??12)):null]))};
  }
+ function combineRentPerSqmBasis(rows){
+  const eligible=rows.flatMap(row=>row.rentPerSqmBasis?[row.rentPerSqmBasis]:[]);
+  return eligible.length?{rent:sum(eligible.map(basis=>basis.rent)),area:sum(eligible.map(basis=>basis.area))}:null;
+ }
  function rollup(rows,overrides={}){
   const periods=uniquePeriods(rows),years=[...new Set(rows.flatMap(row=>row.years))].sort();
   const same=comparable(rows);
@@ -731,8 +735,7 @@
    for(const amounts of [values,monthly])
     amounts[key]=completeFinance&&finite(amounts[income])&&finite(amounts[cost])?amounts[income]-amounts[cost]:null;
   }
-  const eligible=rows.flatMap(row=>row.rentPerSqmBasis?[row.rentPerSqmBasis]:[]);
-  const rentPerSqmBasis=eligible.length?{rent:sum(eligible.map(basis=>basis.rent)),area:sum(eligible.map(basis=>basis.area))}:null;
+  const rentPerSqmBasis=combineRentPerSqmBasis(rows);
   const rentPerSqm=rentPerSqmBasis?round(rentPerSqmBasis.rent/rentPerSqmBasis.area):null;
   coverage.rentPerSqm={known:rows.reduce((n,row)=>n+(row.coverage.rentPerSqm?.known||0),0),total:coverage.area.total};
   const occupancyBasis=combineOccupancy(rows.map(row=>row.occupancyBasis));
@@ -805,11 +808,14 @@
    object.area=children.every(unit=>unit.occupancyBasis)&&rented.every(unit=>finite(unit.area))
     ?sum(rented.map(unit=>unit.area))??0:null;
    object.coverage.area={known:finite(object.area)?1:0,total:1};
+   // Use exactly the same eligible unit bases for the object detail and
+   // portfolio headline, even when some unit areas/contract values are missing.
+   object.rentPerSqmBasis=combineRentPerSqmBasis(children);
+   object.rentPerSqm=object.rentPerSqmBasis?round(object.rentPerSqmBasis.rent/object.rentPerSqmBasis.area):null;
+   object.coverage.rentPerSqm={known:children.reduce((n,row)=>n+(row.coverage.rentPerSqm?.known||0),0),total:children.reduce((n,row)=>n+(row.coverage.rentPerSqm?.total||0),0)};
   }
   const totals=rollup(objectRows);
   totals.months=months;
-  const eligible=unitRows.map(row=>row.rentPerSqmBasis).filter(Boolean);
-  totals.rentPerSqm=eligible.length?round(sum(eligible.map(row=>row.rent))/sum(eligible.map(row=>row.area))):null;
   return {objects:objectRows,units:unitRows,totals,availableBalance:availableBalance(totals),rangeReports:reports,
    range:{from,to,months},currentRent:null};
  }

@@ -959,3 +959,43 @@ test('annual paid reserve label in the dedicated block is counted once in existi
   assert.equal(buildOne({archive:[record('u',[...baseline,replacement])]}).totals.reserves,null);
  }
 });
+
+
+test('single-object averages are identical to the headline; latest portfolio weights only billed units across different years',()=>{
+ const objects=[property({area:'40'}),{...property({area:'60'}),id:'p'},{...property({area:'80'}),id:'q'}];
+ const units=[unit('u','40'),{...unit('v','60'),objectId:'p'},{...unit('w','80'),objectId:'q'}];
+ const leases=[lease('a','2024-01-01','',[['2024-01-01','500','50','0'],['2026-01-01','600','50','0']]),
+  lease('b','2024-01-01','',[['2024-01-01','900','50','0']],'v'),
+  lease('c','2026-01-01','',[['2026-01-01','800','50','0']],'w')];
+ const archive=[record('u'),record('v',costRows(),{objectId:'p',year:'2024',periodStart:'2024-01-01',periodEnd:'2024-12-31'})];
+ const input={objects,units,leases,archive,asOf:'2026-12-26'};
+ for(const year of ['current','latest',2025]){
+  const single=build({...input,year,objectId:'o'});
+  assert.equal(single.totals.rentPerSqm,1250);
+  assert.equal(single.objects[0].rentPerSqm,single.totals.rentPerSqm);
+  assert.equal(single.units[0].rentPerSqm,single.totals.rentPerSqm);
+  if(year==='current'||year==='latest')assert.equal(single.currentRent.currentRentPerSqm,1500,'Current contract snapshot is informational only');
+ }
+ const latest=build({...input,year:'latest'});
+ assert.deepEqual(latest.units.map(u=>u.id),['u','v']);
+ assert.equal(latest.totals.rentPerSqm,1400);
+ assert.equal(latest.totals.mixedPeriods,true);
+ assert.deepEqual(latest.totals.years,[2024,2025]);
+ const current=build({...input,year:'current'});
+ assert.deepEqual(current.units.map(u=>u.id),['u','v','w']);
+ assert.equal(current.totals.rentPerSqm,Math.round((50000+90000+80000)/180));
+ assert.equal(current.units[2].expenses,null);
+ assert.equal(current.totals.unbilledUnits,1);
+});
+
+test('multi-year object and headline aggregate exactly the same known-area bases',()=>{
+ const input={objects:[property({count:'2',area:'40'})],units:[unit('u','40'),unit('v','')],
+  leases:[lease('a','2024-01-01','',[['2024-01-01','500','0','0']]),lease('b','2024-01-01','',[['2024-01-01','1000','0','0']],'v')],
+  archive:[],asOf:'2026-12-26',range:{from:2024,to:2025},objectId:'o'};
+ const report=build(input);
+ assert.equal(report.units[0].rentPerSqm,1250);
+ assert.equal(report.units[1].rentPerSqm,null);
+ assert.equal(report.objects[0].rentPerSqm,1250);
+ assert.equal(report.totals.rentPerSqm,1250);
+ assert.deepEqual(report.objects[0].rentPerSqmBasis,report.totals.rentPerSqmBasis);
+});

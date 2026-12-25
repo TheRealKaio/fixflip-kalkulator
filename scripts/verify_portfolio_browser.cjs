@@ -444,15 +444,20 @@ async function assertPortfolioDropdowns(browser){
   const historicalTile=metrics.locator('.metric[data-metric="rentPerSqm"]');
   assert.match(await historicalTile.innerText(),/Ø monatliche Kaltmiete/);
   assert.match(await historicalTile.locator('b').innerText(),/^8,33\s*€\/m²$/);
-  await page.locator('#portfolioYear').selectOption('current');
-  const currentTile=metrics.locator('.metric').filter({hasText:'Aktuelle monatliche Kaltmiete'});
-  assert.equal(await currentTile.count(),1);
-  if(new Date().getFullYear()>2025)assert.match(await currentTile.locator('b').innerText(),/^12,50\s*€\/m²$/);
-  await currentTile.locator('.portfolio-info-button').click();
-  const rentHelp=page.locator('dialog.portfolio-info-dialog');
-  assert.match(await rentHelp.innerText(),/Heute gültige Hauptkaltmieten/);
-  assert.match(await rentHelp.innerText(),/Bei Auswahl eines Jahres gilt stattdessen der jeweilige Monatsdurchschnitt/);
-  await rentHelp.getByRole('button',{name:'Schließen',exact:true}).click();
+  for(const mode of ['latest','current']){
+   await page.locator('#portfolioYear').selectOption(mode);
+   assert.match(await historicalTile.locator('b').innerText(),/^16,67\s*€\/m²$/);
+   const detail=stats.locator('details > summary').filter({hasText:'Musterweg'}).locator('xpath=..');
+   if(!await detail.evaluate(el=>el.open))await detail.locator('summary').click();
+   const detailRent=detail.locator('.portfolio-detail-list > div').filter({has:page.getByText('Ø monatliche Kaltmiete je m²',{exact:true})}).locator('dd');
+   assert.equal(await detailRent.innerText(),await historicalTile.locator('b').innerText());
+   await detail.locator('summary').click();
+   await historicalTile.locator('.portfolio-info-button').click();
+   const rentHelp=page.locator('dialog.portfolio-info-dialog');
+   if(mode==='current'&&new Date().getFullYear()>2025)assert.match(await rentHelp.innerText(),/Heute gültige Kaltmiete je m² \(informativ\): 12,50\s*€\/m²/);
+   else if(mode==='latest')assert.doesNotMatch(await rentHelp.innerText(),/Heute gültige Kaltmiete/);
+   await rentHelp.getByRole('button',{name:'Schließen',exact:true}).click();
+  }
   await page.locator('#portfolioYear').selectOption('2024');
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/6\.000,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/1\.800,00/);
@@ -750,9 +755,19 @@ async function assertPortfolioDropdowns(browser){
    await value('rentPerSqm',money(24)+'/m²');
    await value('coldRent',money(1440));
    await value('income',money(1550));
-   await ss.locator('#portfolioYear').selectOption('current');
-   await value('rentPerSqm',money(24)+'/m²');
   }
+  for(const mode of ['latest','current']){
+   await ss.locator('#portfolioYear').selectOption(mode);
+   await value('rentPerSqm',money(25.42)+'/m²');
+   const summary=ss.locator('details > summary').filter({hasText:'Musterweg'});
+   await summary.click();
+   const detail=ss.locator('details[open] .portfolio-detail-list > div').filter({has:sp.getByText('Ø monatliche Kaltmiete je m²',{exact:true})}).locator('dd');
+   assert.equal(await detail.innerText(),await metric('rentPerSqm').innerText());
+   await summary.click();
+  }
+  await ss.locator('#portfolioObject').selectOption('');
+  await ss.locator('#portfolioYear').selectOption('latest');
+  await value('rentPerSqm',money(15.58)+'/m²');
   assert.deepEqual(subletFixture.errors,[]);
   await sp.close();
   console.log('PASS: selected year and current rent per m², cashflow and wealth contain short-term surplus exactly once.');
