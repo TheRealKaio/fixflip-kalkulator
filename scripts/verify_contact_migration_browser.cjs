@@ -578,12 +578,14 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   assert.equal(await mainHistory.locator('.lease-condition-current').count(),1);
   assert.match(await mainHistory.locator('.lease-condition-current').innerText(),new RegExp(latest.split('-').reverse().join('\\.')));
   const history=mainHistory.locator('.lease-condition-history');
-  const toggle=mainHistory.getByRole('button',{name:/weitere Konditionen anzeigen/});
+  const toggle=mainHistory.locator('button.lease-condition-toggle');
+  assert.match(await toggle.innerText(),/weitere Konditionen anzeigen/);
   assert.equal(await history.isVisible(),false);
   assert.equal(await toggle.getAttribute('aria-expanded'),'false');
   await toggle.click();
   assert.equal(await history.isVisible(),true);
   assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+  assert.match(await toggle.innerText(),/weitere Konditionen ausblenden/);
   assert.equal(await history.locator('.lease-condition-line').count(),dates.length-1);
   assert.match(await history.locator('.lease-condition-line').first().innerText(),/^Geplant ab /);
   assert.equal(await history.evaluate(el=>getComputedStyle(el).overflowY),'auto');

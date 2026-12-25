@@ -1543,11 +1543,12 @@ Mit freundlichen Grüßen
      }
      const scopeYears=report.totals?.years||[];
      const unbilled=report.totals?.unbilledUnits||0;
+     const partialCurrent=report.totals?.partialCurrentUnits||0;
      const scopeNote=yearMode==='current'
-      ?'Letzte gültige Abrechnung je Einheit. '+(unbilled
-        ?(unbilled===1?'1 Einheit ohne Abrechnung: ':'Einheiten ohne Abrechnung: '+unbilled+'. ')+
-         'Soll-Miete und Finanzierung für '+report.currentYear+'; nicht abgerechnete Kosten fehlen im Saldo.'
-        :'')
+      ?'Aktueller Stand: '+report.currentYear+'. '+(unbilled
+        ?(unbilled===1?'1 Einheit ohne Abrechnung. ':'Einheiten ohne Abrechnung: '+unbilled+'. '):'')+
+       (partialCurrent?(partialCurrent===1?'1 Einheit teilweise abgerechnet. ':'Einheiten teilweise abgerechnet: '+partialCurrent+'. '):'')+
+       (unbilled||partialCurrent?'Soll-Mieten und Finanzierung für das gesamte Kalenderjahr; nicht abgerechnete Kosten fehlen im Saldo.':'')
       :yearMode==='latest'?'Letzte gültige Abrechnung je Einheit'+(scopeYears.length?': '+portfolioYearSpan(scopeYears):'')+'.'
       :yearMode==='range'?'Zeitraum: '+report.range.from+' bis '+report.range.to+'. '+
         'Für frühere Jahre werden nur die Finanzierungsdaten des jeweiligen Jahres berücksichtigt. '
@@ -1564,7 +1565,7 @@ Mit freundlichen Grüßen
      const hasPartial=tiles.some(([key,,,source])=>portfolioCoverage(source,key));
      const hasUnknown=tiles.some(([key,,,source])=>source?.[key]==null);
      const mixedPeriods=Boolean(report.totals?.mixedPeriods);
-     const incomplete=hasPartial||hasUnknown||unbilled>0;
+     const incomplete=hasPartial||hasUnknown||unbilled>0||partialCurrent>0;
      const dataNote=mixedPeriods&&incomplete?'Die Abrechnungszeiträume können unterschiedlich und die Daten teilweise unvollständig sein. '
       :mixedPeriods?'Die Abrechnungszeiträume können unterschiedlich sein. '
       :incomplete?'Die Daten können teilweise unvollständig sein. ':'';
