@@ -409,11 +409,11 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   assert.equal(draft().leases[0].residents[0].id,resident.id);
   assert.equal(draft().leases[0].residents[0].start,'2025-03-01');
   await page.locator('#contactLeasePanel').getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
-  assert.equal(await dialog.getByLabel('Pauschalmiete',{exact:true}).isVisible(),false);
+  assert.equal(await dialog.getByLabel('Pauschalmiete des Untermieters',{exact:true}).isVisible(),false);
   await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).check();
   await dialog.getByLabel('Betrag gilt für',{exact:true}).selectOption('total');
   await dialog.getByLabel('Auszugsdatum (optional)').fill('2025-03-31');
-  const shortAmount=dialog.getByLabel('Pauschalmiete',{exact:true});
+  const shortAmount=dialog.getByLabel('Pauschalmiete des Untermieters',{exact:true});
   await shortAmount.fill('1500');await shortAmount.blur();
   assert.equal(await shortAmount.inputValue(),'1.500,00');
   assert.equal(await shortAmount.evaluate(el=>el.parentElement.dataset.unit),'€');
@@ -431,7 +431,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('#contactLeasePanel').evaluate(el=>{el.open=true;});
   await page.locator('#contactLeasePanel').getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
   assert.equal(await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).isChecked(),true);
-  assert.equal(await dialog.getByLabel('Pauschalmiete',{exact:true}).inputValue(),'1.500,00');
+  assert.equal(await dialog.getByLabel('Pauschalmiete des Untermieters',{exact:true}).inputValue(),'1.500,00');
   await dialog.getByLabel('Auszugsdatum (optional)').fill('');
   await dialog.getByText('Speichern ohne Auszugsdatum möglich.',{exact:false}).waitFor();
   assert.equal(await dialog.getByLabel('Auszugsdatum (optional)').evaluate(el=>el.required),false);
@@ -460,6 +460,51 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
   await dialog.waitFor({state:'detached'});
   assert.equal(draft().leases[0].residents[0].shortTerm,undefined);
+  // Consecutive annual periods of the same subtenant must never overwrite
+  // the primary lease terms, even after editing and server round-trips.
+  const primarySnapshot=({residents,...main})=>main;
+  const beforeAnnual=primarySnapshot(draft().leases[0]);
+  assert.deepEqual(beforeAnnual,primaryTerms);
+  await page.locator('#contactLeasePanel').getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
+  await dialog.getByLabel('Einzugsdatum (optional)').fill('2025-01-01');
+  await dialog.getByLabel('Auszugsdatum (optional)').fill('2025-12-31');
+  await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).check();
+  await dialog.getByLabel('Betrag gilt für',{exact:true}).selectOption('monthly');
+  await dialog.getByLabel('Pauschalmiete des Untermieters',{exact:true}).fill('1525');
+  await dialog.getByLabel('Mehrerlös berücksichtigen',{exact:true}).check();
+  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
+  await dialog.waitFor({state:'detached'});
+  assert.deepEqual(primarySnapshot(draft().leases[0]),beforeAnnual);
+  await page.locator('#contactLeasePanel').getByRole('button',{name:'Untermieter zuordnen',exact:true}).click();
+  await dialog.getByLabel('Kontakt',{exact:true}).selectOption(mia);
+  await dialog.getByLabel('Einzugsdatum (optional)').fill('2026-01-01');
+  await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).check();
+  await dialog.getByLabel('Pauschalmiete des Untermieters',{exact:true}).fill('1550');
+  await dialog.getByLabel('Mehrerlös berücksichtigen',{exact:true}).check();
+  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
+  await dialog.waitFor({state:'detached'});
+  const afterAnnual=draft().leases[0];
+  assert.deepEqual(primarySnapshot(afterAnnual),beforeAnnual);
+  assert.equal(afterAnnual.residents.length,2);
+  assert.deepEqual(afterAnnual.residents.map(r=>[r.start,r.end,r.shortTerm.amountCents,r.shortTerm.basis]),[
+   ['2025-01-01','2025-12-31',152500,'monthly'],['2026-01-01','',155000,'monthly']
+  ]);
+  assert.equal(afterAnnual.residents[0].id,resident.id);
+  await page.reload();
+  await page.locator('#contactOverview').waitFor({state:'attached'});
+  assert.deepEqual(draft().leases[0],afterAnnual);
+  await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
+  await page.locator('#contactOverview').getByRole('button',{name:/Mia Nord.*Untermieter/}).click();
+  await page.locator('#contactLeasePanel').evaluate(el=>{el.open=true;});
+  await page.locator('#contactLeasePanel').getByText(/2025-01-01.*1.525,00/).waitFor();
+  await page.locator('#contactLeasePanel').getByText(/2026-01-01.*1.550,00/).waitFor();
+  const annualReports=await page.evaluate(data=>[2025,2026].map(year=>{
+   const result=window.NICProfitability.build({objects:data.objects,units:data.units,leases:data.leases,archive:[],year});
+   return [result.totals.coldRent,result.totals.shortTermSurplus];
+  }),draft());
+  assert.deepEqual(annualReports,[[1830000,1530000],[1860000,1560000]]);
+  console.log('PASS: two annual short-term rents persisted independently, immutable main rent and exact annual statistics');
+
 
   await page.reload();
   await page.locator('#contactOverview').waitFor({state:'attached'});
