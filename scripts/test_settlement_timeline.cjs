@@ -40,6 +40,10 @@ fields.wizardTo.value='2024-12-30';assert.equal(timeline(),null);
 fields.wizardTo.value='2024-12-31';vm.runInContext('confirmedVacancy=""',context);
 leases.push(lease('A', '2023-01-01'));
 assert.deepEqual(timeline(), [['2024-01-01', '2024-12-31', 'A']]);
+leases[0].residents=[{id:'subtenant-assignment',contactId:'subtenant',role:'Untermieter',start:'2024-02-01',end:'2024-10-31'}];
+assert.deepEqual(timeline(), [['2024-01-01', '2024-12-31', 'A']], 'Subtenancy must not create another billing segment');
+delete leases[0].residents;
+
 leases[0].end = '2024-02-29';
 leases.push(lease('B', '2024-03-01', '2024-07-31'));
 assert.deepEqual(timeline(), [
@@ -228,6 +232,12 @@ const advances = (periods, start, end) => vm.runInContext(
   'scheduledAdvanceCents(' + JSON.stringify({periods}) + ',dateDay(' + JSON.stringify(start) + '),dateDay(' + JSON.stringify(end) + '))', context);
 const rates = [{validFrom:'2024-01-01',coldRent:'999',operatingCosts:'150',heatingCosts:'100'}];
 assert.equal(advances(rates,'2024-01-01','2024-12-31'),300000);
+// Subtenants are not additional rental contracts or advance payment parties.
+const sublet={id:'lease-primary',tenantId:'primary',periods:rates,residents:[
+ {id:'resident-one',contactId:'subtenant',role:'Untermieter',start:'2024-03-01',end:'2024-09-30'}
+]};
+assert.equal(vm.runInContext('scheduledAdvanceCents('+JSON.stringify(sublet)+',dateDay("2024-01-01"),dateDay("2024-12-31"))',context),300000);
+
 assert.equal(advances(rates,'2024-01-01','2024-11-30'),275000);
 assert.equal(advances(rates,'2024-12-01','2024-12-31'),25000);
 assert.equal(advances(rates,'2024-02-15','2024-02-29'),12931);

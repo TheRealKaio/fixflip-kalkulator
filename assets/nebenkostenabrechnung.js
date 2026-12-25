@@ -6650,11 +6650,88 @@ ${form.elements.fromName.value}`;
       tenantRow.append(p);
       if(isPrimary){const edit=recordEditButton('Mietverhältnis',()=>editContactLease(lease.tenantId,lease));edit.dataset.leaseEditId=lease.id;tenantRow.append(edit);}
       card.append(titleRow,tenantRow);
+      if(isPrimary)appendLeaseSubtenants(card,lease);
       for(const period of lease.periods||[]){const info=document.createElement('p');info.className='mini';info.textContent=period.validFrom+' · Kaltmiete '+germanMoney(Number(period.coldRent||0))+' · Betriebskosten '+germanMoney(Number(period.operatingCosts||0))+' · Heizkosten '+germanMoney(Number(period.heatingCosts||0));card.append(info);}
       contactLeasePanel.append(card);
      }
      if(!isTenant)return;
      const add=action('+ Mietverhältnis hinzufügen',()=>editContactLease(index,null));add.className='btn settlement-highlight';contactLeasePanel.append(add);
+    }
+    // A subtenant is a relationship on one existing main lease, never a new
+    // billing lease. Keep other historical resident roles read-only here.
+    function editLeaseSubtenant(lease,existing=null){
+     if(!permitSettlement('contacts')||!savedLeases.includes(lease)||contacts[lease.tenantId]?.[0]!=='Mieter/in')return;
+     if(existing&&(existing.role!=='Untermieter'||!lease.residents?.includes(existing)))return;
+     const dialog=makeImportEl('dialog',undefined,'card import-assignment-dialog lease-editor-dialog');
+     const heading=makeImportEl('h3',existing?'Untermieter bearbeiten':'Untermieter zuordnen');
+     const unit=savedUnits.find(item=>item.id===lease.unitId);
+     const object=savedObjects.find(item=>item.id===unit?.objectId);
+     const contract=makeImportEl('p',[object?.fields.propertyName,unit?.name,'Hauptmieter: '+tenantLabel(lease.tenantId),lease.start+' – '+(lease.end||'unbefristet')].filter(Boolean).join(' · '),'mini');
+     const info=makeImportEl('p','Die Abrechnung und Vorauszahlungen bleiben beim Hauptmieter.','mini');
+     const form=makeImportEl('form',undefined,'form-grid');
+     function field(label,control){
+      const wrapper=makeImportEl('label',label,'field full');
+      control.setAttribute('aria-label',label);
+      wrapper.append(control);form.append(wrapper);return control;
+     }
+     const contact=field('Kontakt',document.createElement('select'));
+     contact.add(new Option('Kontakt auswählen',''));
+     // A contact may have another role in a different relationship. Do not
+     // rewrite the contact record: this role belongs only to the main lease.
+     for(const entry of sortedContactEntries()){
+      if(String(entry.index)!==String(lease.tenantId))contact.add(new Option(contactLabel(entry.contact,entry.index),String(entry.index)));
+     }
+     contact.required=true;contact.value=existing?.contactId||'';contact.disabled=Boolean(existing);
+     const start=field('Einzugsdatum (optional)',document.createElement('input'));
+     const end=field('Auszugsdatum (optional)',document.createElement('input'));
+     start.type=end.type='date';start.value=existing?.start||'';end.value=existing?.end||'';
+     const status=makeImportEl('p',undefined,'full');status.setAttribute('role','status');
+     const save=makeImportEl('button','Speichern','btn settlement-highlight');save.type='submit';
+     form.append(status,action('Abbrechen',()=>dialog.close()),save);
+     const store=privateSettlementStore;
+     let pendingLease=null;
+     form.addEventListener('submit',async event=>{
+      event.preventDefault();if(save.disabled)return;
+      if(privateSettlementStore!==store||(!savedLeases.includes(lease)&&!savedLeases.includes(pendingLease))){status.textContent='Das Mietverhältnis wurde inzwischen geändert. Bitte erneut öffnen.';return;}
+      if(pendingLease){
+       // A transient server error leaves the same local assignment pending.
+       // Retrying must flush that assignment, not create a second one.
+       save.disabled=true;
+       try{if(store)await store.flush();finish();}
+       catch(error){status.textContent=settlementErrorMessage(error);save.disabled=false;}
+       return;
+      }
+      const resident={id:existing?.id||modelId(),contactId:contact.value,role:'Untermieter',start:start.value,end:end.value};
+      const residents=existing?lease.residents.map(r=>r.id===existing.id?resident:r):[...(lease.residents||[]),resident];
+      const next={...lease,residents},previous=savedLeases;
+      const candidate=previous.map(item=>item===lease?next:item);
+      const error=modelError(savedObjects,savedUnits,candidate);
+      if(error){status.textContent=error;return;}
+      savedLeases=candidate;
+      if(!saveDraft(status,'')){savedLeases=previous;return;}
+      pendingLease=next;save.disabled=true;
+      contact.disabled=start.disabled=end.disabled=true;
+      try{if(store)await store.flush();finish();}
+      catch(error){status.textContent=settlementErrorMessage(error);save.disabled=false;}
+     });
+     function finish(){
+      dialog.close();renderContactLeases(editingContact);renderContacts();renderBillingContacts();refreshOpenUnitLeaseHistory();
+     }
+     dialog.append(heading,contract,info,form);
+     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+     root.append(dialog);dialog.showModal();
+    }
+    function appendLeaseSubtenants(container,lease){
+     for(const resident of lease.residents||[]){
+      const row=makeImportEl('div',undefined,'contact-lease-actions contact-lease-tenant-row');
+      row.append(makeImportEl('span',[tenantLabel(resident.contactId),resident.role,(resident.start||lease.start)+' – '+(resident.end||lease.end||'unbefristet')].join(' · ')));
+      if(resident.role==='Untermieter')row.append(recordEditButton('Untermieter '+tenantLabel(resident.contactId),()=>editLeaseSubtenant(lease,resident)));
+      container.append(row);
+     }
+     if(contacts[lease.tenantId]?.[0]==='Mieter/in'){
+      const assign=action('Untermieter zuordnen',()=>editLeaseSubtenant(lease));
+      assign.className='contact-edit';container.append(assign);
+     }
     }
     function openDistributionTenant() {
      const unit=billingUnitRecord();
@@ -9363,12 +9440,11 @@ ${form.elements.fromName.value}`;
       const mainRow=makeImportEl('div',undefined,'contact-lease-actions contact-lease-tenant-row');
       const edit=recordEditButton('Mietverhältnis '+label,()=>editContactLease(lease.tenantId,lease));edit.dataset.leaseEditId=lease.id;mainRow.append(makeImportEl('span',label),edit);
       entry.append(mainRow);
-      for(const resident of lease.residents||[]){
-       entry.append(makeImportEl('div',tenantLabel(resident.contactId)+' · '+resident.role));
-      }
+      appendLeaseSubtenants(entry,lease);
       leaseHistory.append(entry);
       previousTenant.add(new Option(label,lease.id));
      }
+     if(unit&&!leases.length)leaseHistory.append(makeImportEl('p','Lege zuerst ein Mietverhältnis mit dem Hauptmieter an, um Untermieter zuzuordnen.','mini'));
      previousTenant.value=leases.some(lease=>lease.id===selected)?selected:'';
      return leases;
     }
