@@ -121,6 +121,17 @@ async function measure(scope,context){
   assert.ok(tenantChoice.overflow<=1,label+' native selected option must not overflow');
   await lease.locator('[data-lease-edit-id]').first().click();
   dialog=page.locator('.lease-editor-dialog[open]');await measure(dialog.locator('form'),label+' Mietverhältnis');
+  const costLayout=await dialog.locator('#leaseCostMode').evaluate(select=>{
+   const form=select.closest('form');
+   const deposit=[...form.querySelectorAll(':scope > label.field')].find(label=>label.textContent.includes('Mietkaution')).querySelector('input');
+   const a=deposit.getBoundingClientRect(),b=select.getBoundingClientRect();
+   const heading=select.closest('.field').querySelector('.contact-role-heading');
+   const info=heading.querySelector('button').getBoundingClientRect(),caption=heading.querySelector('label').getBoundingClientRect();
+   return {sameRow:Math.abs(a.top-b.top)<=1,right:b.left>=a.right-1,equalWidth:Math.abs(a.width-b.width)<=1,equalHeight:Math.abs(a.height-b.height)<=1,below:b.top>=a.bottom-1,infoRight:info.left>=caption.right-1};
+  });
+  assert.equal(costLayout.infoRight,true,label+' operating-cost information to the right of caption');
+  if(viewport.width>=701)assert.ok(costLayout.sameRow&&costLayout.right&&costLayout.equalWidth&&costLayout.equalHeight,label+' operating-cost dropdown next to deposit: '+JSON.stringify(costLayout));
+  else assert.ok(costLayout.below,label+' operating-cost dropdown below deposit on phone');
   const terms=dialog.locator('form > div.full > fieldset.form-grid').first();
   const columns=await terms.evaluate(el=>new Set([...el.querySelectorAll(':scope > .field:not([hidden])')].map(field=>Math.round(field.getBoundingClientRect().left))).size);
   assert.equal(columns,viewport.width<=700?1:viewport.width<1180?2:4,label+' responsive rent-condition columns');
