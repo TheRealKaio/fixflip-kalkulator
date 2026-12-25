@@ -441,13 +441,30 @@ assert.equal(await page.locator('#heaterUpload').count(),0);
 await clickWizard(page,page.locator('.wizard-step').nth(3));
 const attachmentButtons=page.locator('.distribution-attachment-button');
 assert.equal(await attachmentButtons.count(),2,'One attachment action per tenancy, none for vacancy');
-for(const width of [1280,820,390]){
+for(const width of [1440,1280,1180,820,390]){
  await page.setViewportSize({width,height:844});
  assert.equal(await attachmentButtons.first().isVisible(),true);
  assert.equal(await attachmentButtons.last().isVisible(),true);
  const row=attachmentButtons.first().locator('xpath=ancestor::tr');
  const sizes=await row.evaluate(el=>[...el.querySelectorAll('.distribution-payment-editor button,.distribution-attachment-button')].filter(button=>button.getClientRects().length>0).map(button=>button.getBoundingClientRect().width));
  assert.ok(sizes.length===2&&Math.abs(sizes[0]-sizes[1])<=1,'Equal action widths: '+sizes);
+ // The actual desktop entry point must show the shortened amount and apply
+ // button on one line, entirely within their own cell, including the suffix.
+ if(width>=1180){
+  const geometry=await row.evaluate(el=>{
+   const cell=el.cells[2],editor=cell.querySelector('.distribution-payment-editor');
+   const field=editor.querySelector('.distribution-amount-field'),input=field.querySelector('input');
+   const apply=editor.querySelector('.btn:not(.distribution-pano-attachment)');
+   const [c,f,i,a]=[cell,field,input,apply].map(node=>node.getBoundingClientRect());
+   return {sameLine:Math.abs(i.top-a.top)<=1&&Math.abs(i.height-a.height)<=1,
+    gap:a.left-f.right,inside:f.left>=c.left-1&&a.right<=c.right+1,
+    fieldWidth:i.width,suffix:getComputedStyle(field,'::after').content,right:getComputedStyle(input).textAlign,
+    dateBefore:el.cells[1].getBoundingClientRect().right<=f.left+1,
+    saldoAfter:el.cells[3].getBoundingClientRect().left>=a.right-1};
+  });
+  assert.ok(geometry.sameLine&&geometry.gap>=4&&geometry.gap<=12&&geometry.inside&&geometry.fieldWidth>=80&&geometry.suffix.includes('€')&&/^(right|end)$/.test(geometry.right)&&geometry.dateBefore&&geometry.saldoAfter,
+   'Desktop payment input and apply action aligned: '+JSON.stringify({width,geometry}));
+ }
 }
 await page.setViewportSize({width:932,height:430});
 assert.equal(await page.locator('.distribution-pano-attachment:visible').count(),2);
