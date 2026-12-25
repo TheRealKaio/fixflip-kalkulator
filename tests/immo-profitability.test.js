@@ -346,11 +346,21 @@ test('uses verified owner-report subtotals for the assigned unit, including rese
   part('Mieter/in','01.01.2025','31.12.2025'),h('Umlagefähige Kosten'),table(['2.810,99 €'],'2.810,99 €'),
   part('Vermieter/in','01.01.2025','31.12.2025'),h('Nicht umlagefähige Kosten'),
   table(['439,65 €',['Zuführung zur Erhaltungsrücklage','723,23 €'],['Entnahme aus der Erhaltungsrücklage','-10,00 €']],'1.152,88 €'),
-  h('Zuführung zur Rücklage'),table([['Einzahlung in die Rücklage','723,23 €']],'723,23 €'));
+  h('Zuführung zur Rücklage'),table([['Erhaltungsrücklage (Ist, Summe ausgewählter Zeitraum)','723,23 €']],'723,23 €'));
  const embeddedStats=buildOne({archive:[{...owner,editData:undefined,report:embedded}]}).units[0];
  assert.equal(embeddedStats.reserves,72323);
  assert.equal(embeddedStats.nonAllocatable,116288);
  assert.equal(embeddedStats.expenses,397387);
+ // With only the separate reserve table, its original imported label is
+ // sufficient, even in old archived owner PDFs with no editData.
+ const exactImported=report(
+  part('Mieter/in','01.01.2025','31.12.2025'),h('Umlagefähige Kosten'),table(['2.810,99 €'],'2.810,99 €'),
+  part('Vermieter/in','01.01.2025','31.12.2025'),h('Nicht umlagefähige Kosten'),table(['439,65 €'],'439,65 €'),
+  h('Zuführung zu Rücklagen'),table([['Erhaltungsrücklage (Ist, Summe ausgewählter Zeitraum)','723,23 €'],['Entnahme aus der Erhaltungsrücklage','-10,00 €']],'713,23 €'));
+ const importedStats=buildOne({archive:[{...owner,editData:undefined,report:exactImported}]}).units[0];
+ assert.equal(importedStats.reserves,72323);
+ assert.equal(importedStats.nonAllocatable,116288);
+ assert.equal(importedStats.expenses,397387);
  assert.equal(buildOne({archive:[{...owner,editing:true}]}).units[0].costs,null);
  assert.equal(buildOne({archive:[{...owner,unitId:'other'}]}).units[0].costs,null);
  assert.equal(buildOne({archive:[{...renter,report:ownerReport,editData:undefined}]}).units[0].costs,null);
@@ -914,4 +924,38 @@ test('current rent per m² prorates active bookings and excludes expired, future
  assert.equal(build(data).currentRent.currentRentPerSqm,Math.round((25000+68548)/50));
  const unknown={...main,residents:[{...residents[1],shortTerm:{...residents[1].shortTerm,deductAncillary:true}}],periods:[{validFrom:'2025-01-01',coldRent:'250',operatingCosts:'297',heatingCosts:''}]};
  assert.equal(build({...data,leases:[unknown]}).currentRent.currentRentPerSqm,null);
+});
+
+
+test('annual paid reserve label in the dedicated block is counted once in existing archives and approved imports',()=>{
+ const label='Erhaltungsrücklage (Ist, Summe ausgewählter Zeitraum)';
+ const contribution=['ruecklage',[label,'Direktzuordnung','','','','132,00'],[],{basis:'unit',ocrValues:{name:'Zuführung zur Erhaltungsrücklage',originalName:label,unitOnly:true,sourceKey:'Wohnungsbezogener Jahresbetrag',total:'',share:'132,00'}}];
+ const baseline=costRows().slice(0,2);
+ const refs={umlagefaehig:['','1.000,00'],nicht_umlagefaehig:['','120,00']};
+ const reserves=[contribution,row('ruecklage','Endbestand Erhaltungsrücklage','80.000,00'),row('ruecklage','Entnahme aus der Erhaltungsrücklage','100,00'),row('ruecklage','Erhaltungsrücklage (Soll, Summe ausgewählter Zeitraum)','144,00'),row('ruecklage','Erhaltungsrücklage Ist','999,00')];
+ const rows=[...baseline,...reserves];
+ const editData={rows,references:refs};
+ const check=report=>{
+  for(const stats of [report.units[0],report.objects[0],report.totals]){
+   assert.equal(stats.reserves,13200);
+   assert.equal(stats.monthly.reserves,1100);
+   assert.equal(stats.allocatable,100000);
+   assert.equal(stats.nonAllocatable,25200);
+   assert.equal(stats.expenses,125200);
+   assert.equal(stats.afterFinancing,-125200);
+  }
+ };
+ check(buildOne({archive:[record('u',rows,{editData})]}));
+ // An explicit printed reference agrees with the row, not another cost.
+ check(buildOne({archive:[record('u',rows,{editData:{rows,references:{...refs,ruecklage:['19.000,00','132,00']}}})]}));
+ // The same contribution reprinted in the non-allocable section is counted once.
+ check(buildOne({archive:[record('u',[...rows,row('nicht_umlagefaehig','Zuführung zur Erhaltungsrücklage','132,00')],{editData:{rows:[...rows,row('nicht_umlagefaehig','Zuführung zur Erhaltungsrücklage','132,00')],references:{...refs,nicht_umlagefaehig:['','252,00']}}})]}));
+ const draft={...editData,fields:{objectName:'Objekt Nord',reviewUnit:'Wohnung u',wizardFrom:annual.periodStart,wizardTo:annual.periodEnd},ocrImportAudit:{periodFrom:annual.periodStart,periodTo:annual.periodEnd,reviewRequired:false,imported:rows.length,verification:{checked:3},masterContext:{approvedObject:'o',approvedUnit:'u',approval:JSON.stringify(['identity-v2','objekt nord','wohnung u'])}}};
+ check(buildOne({archive:[],draft}));
+ // Exact source phrase without the dedicated contribution category is not
+ // enough to infer cash expense; nor is a missing/tenant-only apartment share.
+ assert.equal(buildOne({archive:[record('u',[...baseline,row('nicht_umlagefaehig',label,'132,00')])]}).totals.reserves,0);
+ for(const replacement of [row('ruecklage',label,''),row('ruecklage',label,'132,00',{basis:'tenant'})]){
+  assert.equal(buildOne({archive:[record('u',[...baseline,replacement])]}).totals.reserves,null);
+ }
 });

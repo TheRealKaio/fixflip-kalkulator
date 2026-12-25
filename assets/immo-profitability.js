@@ -236,8 +236,14 @@
  const nonContribution=name=>/\b(entnahme\w*|auflosung|bestand|anfangsbestand|endbestand|ruckfuhrung|verwendung|entwicklung|saldo|ubertrag|vortrag|gutschrift|erstattung|gezahlt|geleistet|ist|soll)\b/.test(name);
  const reserveMovement=name=>/r(?:u|ue)cklage/.test(name)&&nonContribution(name);
  function reserveKind(name,dedicated=false){
-  if(nonContribution(name))return null;
+  // Immoware24 annual owner payment summary: the importer explicitly assigns
+  // the paid annual apartment contribution to the reserve-cost block. Its
+  // original label can survive editing/import and saved owner PDFs. Accept
+  // this very specific alias only in that dedicated block, never arbitrary
+  // Ist/Soll payments, balances, WEG totals or withdrawals.
   const normalized=name.replaceAll('rueck','ruck').replaceAll('zufuehr','zufuhr').replace(/rucklagen? (zufuhrung|einzahlung)\b/g,'rucklagen$1');
+  if(dedicated&&/^(?:erhaltungs|instandhaltungs)rucklage ist summe ausgewahlter zeitraum$/.test(normalized))return 'erhaltung';
+  if(nonContribution(name))return null;
   if(/^summe (?:der )?(?:zufuhrung(?:en)?|[a-z]*rucklagen?)(?: gesamt)?$/.test(normalized))return 'total';
   const reserve=/^(?:(?:ausserordentliche |jahrliche )?(?:zufuhrung(?:en)?|einzahlung(?:en)?|beitrag|beitrage) (?:(?:zur|zu den|zu|in die) )?|(?:ausserordentliche |jahrliche )?(?=(?:[a-z]*rucklagen?)(?:zufuhrung|einzahlung)\b))([a-z]*rucklagen?)(?:zufuhrung|einzahlung)?(?: (.*))?$/.exec(normalized)||
    (dedicated?/^([a-z]*rucklagen?)(?: (.*))?$/.exec(normalized):null);
@@ -343,9 +349,10 @@
     .filter(entry=>!reserveKind(entry.name)&&!reserveMovement(entry.name)).reduce((total,entry)=>total+entry.amount,0):null;
    const separate=fullOwner&&single(fullOwner.reserveTables);
    const reserves=embedded.length||fullOwner?.reserveTables.length
-    ?fullOwner?.reserveTables.length&&!separate?null:reserveAmount([...embedded,...(separate?.entries??[]).filter(entry=>!nonContribution(entry.name)).map(entry=>({
-      kind:reserveKind(entry.name,true)||entry.name,origin:'reserve',amount:entry.amount
-     }))])
+    ?fullOwner?.reserveTables.length&&!separate?null:reserveAmount([...embedded,...(separate?.entries??[]).flatMap(entry=>{
+      const kind=reserveKind(entry.name,true);
+      return kind||!nonContribution(entry.name)?[{kind:kind||entry.name,origin:'reserve',amount:entry.amount}]:[];
+     })])
     :undefined;
    if(allocatable!==null||nonAllocatableBase!==null||reserves!==undefined)result={allocatable,nonAllocatableBase,reserves};
   }
@@ -374,14 +381,14 @@
    const amount=asCents(deDecimal(raw));
    const normalized=label(name);
    const invalid=!normalized||amount===null||(Array.isArray(flags)&&flags.some(field=>['position','key','money','result'].includes(field)));
-   if(reserveMovement(normalized)){
-    if(key){present.add(key);reclassified[key].push(amount);}
-    continue;
-   }
    const kind=reserveKind(normalized,block==='ruecklage');
    if(kind){
     if(key){present.add(key);reclassified[key].push(amount);}
     reserveEntries.push({kind,origin:block,source:timing?.ocrValues?.sourceKey,amount:invalid||timing?.basis==='tenant'?null:amount});
+    continue;
+   }
+   if(reserveMovement(normalized)){
+    if(key){present.add(key);reclassified[key].push(amount);}
     continue;
    }
    if(!key)continue;

@@ -47,8 +47,8 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
     ['nicht_umlagefaehig',['Verwalter','Direktzuordnung','','','','100,00'],[],{}]
    ],references:{ruecklage:['','0,00'],einnahmen:['','0,00']}}});
   const owner=archive('one','u1','900,00');
-  owner.editData.rows.push(['ruecklage',['Zuführung zur Rücklage','Direktzuordnung','4.800,00','','','240,00'],[],{}]);
-  owner.editData.references.ruecklage=['4.800,00','240,00'];
+  owner.editData.rows.push(['ruecklage',['Erhaltungsrücklage (Ist, Summe ausgewählter Zeitraum)','Direktzuordnung','','','','240,00'],[],{ocrValues:{name:'Zuführung zur Erhaltungsrücklage',originalName:'Erhaltungsrücklage (Ist, Summe ausgewählter Zeitraum)',unitOnly:true,sourceKey:'Wohnungsbezogener Jahresbetrag',total:'',share:'240,00'}}]);
+  owner.editData.references.ruecklage=['','240,00'];
   owner.editData.fields={wizardFrom:owner.periodStart,wizardTo:owner.periodEnd};
   const renter={...owner,id:'u1-tenant-2025',leaseId:'previous-tenant',periodEnd:'2025-05-31'};
   if(limited)owner.editData.rows.push(['umlagefaehig',['Heizkosten','Direktzuordnung','500,00','','',''],[],{}]);
