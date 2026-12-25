@@ -351,14 +351,14 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.getByRole('button',{name:'Mietverhältnis bearbeiten',exact:true}).click();
   let dialog=page.locator('dialog[open]');
   assert.equal(await dialog.getByRole('button',{name:'Weiteren Kontakt zuordnen',exact:true}).count(),0);
-  const modeBefore=await dialog.getByLabel('Betriebskosten',{exact:true}).inputValue();
+  const modeBefore=await dialog.getByRole('combobox',{name:'Betriebskosten',exact:true}).inputValue();
   await dialog.getByRole('button',{name:'Information: Betriebskosten',exact:true}).click();
   const modeInfo=page.getByRole('dialog',{name:'Betriebskosten',exact:true});
   await modeInfo.getByText('Vorauszahlung:',{exact:true}).waitFor();
   await modeInfo.getByText('Pauschale einschließlich Heizkosten:',{exact:true}).waitFor();
   await modeInfo.getByRole('button',{name:'Schließen',exact:true}).click();
   await modeInfo.waitFor({state:'detached'});
-  assert.equal(await dialog.getByLabel('Betriebskosten',{exact:true}).inputValue(),modeBefore);
+  assert.equal(await dialog.getByRole('combobox',{name:'Betriebskosten',exact:true}).inputValue(),modeBefore);
 
   await dialog.getByRole('button',{name:'Abbrechen',exact:true}).click();
   const unitName=draft().units.find(unit=>unit.id===draft().leases[0].unitId).name;
