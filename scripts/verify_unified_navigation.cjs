@@ -10,7 +10,7 @@ async function checkAbcClose(popup){
  assert.deepEqual(await style(),expected,'Automatically focused ABC close is plain');
  await close.hover();assert.deepEqual(await style(),expected,'Hovered ABC close is plain');
  await close.focus();assert.deepEqual(await style(),expected,'Focused ABC close is plain');
- const r=await close.boundingBox();assert(r&&r.width>=44&&r.height>=44,'ABC close has a 44px touch target');
+ const r=await close.boundingBox();assert(r&&r.width>=44&&r.height>=44,'ABC close has a 44px touch target: '+JSON.stringify(r));
 }
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.IMMO_CHROMIUM});
