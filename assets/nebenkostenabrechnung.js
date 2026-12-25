@@ -6571,15 +6571,18 @@ ${form.elements.fromName.value}`;
 
     function syncTenancyPanel() {
      window.NICDropdowns?.sync(contactRole);
-     const isTenant=contactRole.value==='Mieter/in';
+     const isTenant=contactRole.value==='Mieter/in',isSubtenant=contactRole.value==='Untermieter';
      contractPartnerRow.hidden=['Vermieter/in','Verwalter/in'].includes(contactRole.value);
      if(contractPartnerRow.hidden)showContractPartner(false);
      else if(partnerFirst.value||partnerLast.value)showContractPartner(true);
      contactArchiveGroup.hidden=!isTenant||editingContact===null;
      if(contactArchiveGroup.hidden)contactArchiveGroup.open=false;
-     contactLeasePanel.hidden=editingContact===null||!isTenant&&!savedLeases.some(l=>l.residents?.some(r=>r.contactId===String(editingContact)));
+     contactLeasePanel.hidden=!isTenant&&!isSubtenant&&(editingContact===null||!savedLeases.some(l=>l.residents?.some(r=>r.contactId===String(editingContact))));
     }
-    contactRole.addEventListener('change', syncTenancyPanel);
+    contactRole.addEventListener('change',()=>{
+     syncTenancyPanel();
+     if(editingContact===null){renderContactLeases(null);contactLeasePanel.open=['Mieter/in','Untermieter'].includes(contactRole.value);}
+    });
 
     function openContact(index = null) {
      cancelDistributionTenant.hidden=true;
@@ -6625,10 +6628,20 @@ ${form.elements.fromName.value}`;
     const contactLeasePanel=document.createElement('details');contactLeasePanel.id='contactLeasePanel';contactLeasePanel.className='billing-group contact-detail-group';contactLeasePanel.hidden=true;contactArchiveGroup.before(contactLeasePanel);
     function renderContactLeases(index){
      contactLeasePanel.replaceChildren();
-     if(index===null){contactLeasePanel.hidden=true;return;}
+     if(index===null){
+      const subtenant=contactRole.value==='Untermieter';
+      contactLeasePanel.hidden=!subtenant&&contactRole.value!=='Mieter/in';
+      if(contactLeasePanel.hidden)return;
+      const heading=makeImportEl('summary','Mietverhältnisse');contactLeasePanel.append(heading);
+      const note=makeImportEl('p',subtenant?'Nach dem Speichern kannst du das Hauptmietverhältnis auswählen.':savedUnits.length?'Beim Hinzufügen eines Mietverhältnisses wird der Kontakt zuerst gespeichert.':'Lege zunächst ein Objekt mit einer Wohnungseinheit an. Den Kontakt kannst du bereits speichern.','mini');
+      const add=action(subtenant?'Untermieter zuordnen':'+ Mietverhältnis hinzufügen',()=>saveContactRecord(true));add.className='btn settlement-highlight';
+      add.disabled=!subtenant&&!savedUnits.length;
+      contactLeasePanel.append(note,add);
+      return;
+     }
      const associated=savedLeases.filter(l=>l.residents?.some(r=>r.contactId===String(index)));
-     const isTenant=contacts[index]?.[0]==='Mieter/in';
-     contactLeasePanel.hidden=index===null||!isTenant&&!associated.length;
+     const isTenant=contacts[index]?.[0]==='Mieter/in',isSubtenant=contacts[index]?.[0]==='Untermieter';
+     contactLeasePanel.hidden=index===null||!isTenant&&!isSubtenant&&!associated.length;
      if(contactLeasePanel.hidden)return;
      const heading=document.createElement('summary');heading.textContent='Mietverhältnisse';contactLeasePanel.append(heading);
      for(const lease of associated){
@@ -6660,12 +6673,45 @@ ${form.elements.fromName.value}`;
       if(isPrimary)appendLeaseSubtenants(card,lease);
       contactLeasePanel.append(card);
      }
+     if(isSubtenant){
+      const assign=action('Untermieter zuordnen',()=>openSubtenantMainPicker(index));assign.className='btn settlement-highlight';contactLeasePanel.append(assign);
+     }
      if(!isTenant)return;
      const add=action('+ Mietverhältnis hinzufügen',()=>editContactLease(index,null));add.className='btn settlement-highlight';contactLeasePanel.append(add);
     }
     // A subtenant is a relationship on one existing main lease, never a new
     // billing lease. Keep other historical resident roles read-only here.
-    function editLeaseSubtenant(lease,existing=null){
+    function openSubtenantMainPicker(index){
+     if(!permitSettlement('contacts')||contacts[index]?.[0]!=='Untermieter')return;
+     const dialog=makeImportEl('dialog',undefined,'card import-assignment-dialog lease-editor-dialog');
+     dialog.setAttribute('aria-label','Hauptmietverhältnis auswählen');
+     const heading=makeImportEl('h3','Hauptmietverhältnis auswählen');
+     const options=savedLeases.filter(lease=>contacts[lease.tenantId]?.[0]==='Mieter/in'&&String(lease.tenantId)!==String(index));
+     const form=makeImportEl('form',undefined,'form-grid');
+     const hint=makeImportEl('p',options.length?'Wähle das Hauptmietverhältnis für '+tenantLabel(index)+'.':'Noch kein Hauptmietverhältnis vorhanden. Du kannst den Untermieter später zuordnen.','mini full');
+     form.append(hint);
+     const label=makeImportEl('label','Hauptmietverhältnis','field full');
+     const select=document.createElement('select');select.required=true;select.setAttribute('aria-label','Hauptmietverhältnis');
+     select.add(new Option('Hauptmietverhältnis auswählen',''));
+     for(const lease of options){
+      const unit=savedUnits.find(item=>item.id===lease.unitId),object=savedObjects.find(item=>item.id===unit?.objectId);
+      select.add(new Option([tenantLabel(lease.tenantId),object?.fields?.propertyName,unit?.name,leaseOverviewDate(lease.start)+' – '+(lease.end?leaseOverviewDate(lease.end):'unbefristet')].filter(Boolean).join(' · '),lease.id));
+     }
+     label.append(select);if(options.length)form.append(label);
+     const later=action('Später zuordnen',()=>dialog.close());
+     later.className=options.length?'btn':'btn full';form.append(later);
+     if(options.length){
+      const next=makeImportEl('button','Weiter','btn settlement-highlight');next.type='submit';form.append(next);
+      form.addEventListener('submit',event=>{
+       event.preventDefault();
+       const lease=savedLeases.find(item=>item.id===select.value);
+       if(!lease||!options.includes(lease)||contacts[index]?.[0]!=='Untermieter')return;
+       dialog.close();editLeaseSubtenant(lease,null,String(index));
+      });
+     }
+     dialog.append(heading,form);dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal();
+    }
+    function editLeaseSubtenant(lease,existing=null,preselectedContact=''){
      if(!permitSettlement('contacts')||!savedLeases.includes(lease)||contacts[lease.tenantId]?.[0]!=='Mieter/in')return;
      if(existing&&(existing.role!=='Untermieter'||!lease.residents?.includes(existing)))return;
      const dialog=makeImportEl('dialog',undefined,'card import-assignment-dialog lease-editor-dialog subtenant-editor-dialog');
@@ -6687,7 +6733,7 @@ ${form.elements.fromName.value}`;
      for(const entry of sortedContactEntries()){
       if(String(entry.index)!==String(lease.tenantId))contact.add(new Option(contactLabel(entry.contact,entry.index),String(entry.index)));
      }
-     contact.required=true;contact.value=existing?.contactId||'';contact.disabled=Boolean(existing);
+     contact.required=true;contact.value=existing?.contactId||preselectedContact||'';contact.disabled=Boolean(existing||preselectedContact);
      const start=field('Einzugsdatum (optional)',document.createElement('input'));
      const end=field('Auszugsdatum (optional)',document.createElement('input'));
      start.type=end.type='date';start.value=existing?.start||'';end.value=existing?.end||'';
@@ -7041,8 +7087,9 @@ ${form.elements.fromName.value}`;
     contactActions.className = 'foot-actions';
     const contactStatus = document.createElement('span');
     contactStatus.setAttribute('role', 'status');
-    const saveContact = action('Kontakt übernehmen', () => {
+    function saveContactRecord(openLease=false) {
      contactStatus.textContent = '';
+     if(openLease&&(editingContact!==null||!['Mieter/in','Untermieter'].includes(contactRole.value)||contactRole.value==='Mieter/in'&&!savedUnits.length))return;
      const contact = contactFields.map(field => field.value.trim());
      const company = Object.fromEntries(companyFields.map(field => [field.name, field.value.trim()]));
      if (!contact[0] || !(contact[1] || contact[2] || company.name)) {
@@ -7076,6 +7123,7 @@ ${form.elements.fromName.value}`;
       renderBillingContacts();
       return;
      }
+     const wasNew=editingContact===null;
      const index = editingContact ?? newContactKey(contacts);
      if(contacts[index]?.[externalContactIndex])contact[externalContactIndex]=contacts[index][externalContactIndex];
      if(!contact[contractPartnerIndex]&&contacts[index]?.length>contractPartnerIndex)contact[contractPartnerIndex]=null;
@@ -7094,7 +7142,7 @@ ${form.elements.fromName.value}`;
      const returnTarget=contactReturnTarget;
      contactReturnTarget='';contactReturnUnit='';
      openContact(index);
-     if(contact[0]==='Mieter/in')contactLeasePanel.open=true;
+     if(['Mieter/in','Untermieter'].includes(contact[0]))contactLeasePanel.open=true;
      updateContacts();
      renderContacts();
      renderUnits();
@@ -7105,8 +7153,13 @@ ${form.elements.fromName.value}`;
      }else if(returnTarget==='distributionTenant'){
       restoreDistribution();
       editContactLease(index,null,'distribution');
+     }else if(wasNew&&contact[0]==='Untermieter'){
+      openSubtenantMainPicker(index);
+     }else if(openLease){
+      editContactLease(index,null);
      }
-    });
+    }
+    const saveContact=action('Kontakt übernehmen',()=>saveContactRecord());
     saveContact.classList.add('settlement-highlight');
     const removeContact = editorDeleteButton(() => {
      if (editingContact !== null) deleteContact(editingContact, contactName(contacts[editingContact]));
