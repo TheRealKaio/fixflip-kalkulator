@@ -805,3 +805,47 @@ test('open short-term rents are month-based, year-specific, and unresolved total
  const increased={...main,periods:[...main.periods,{validFrom:'2026-01-01',coldRent:'2000',operatingCosts:'50',heatingCosts:'30'}],residents:[open]};
  assert.equal(api.shortTermSurplus(increased,'2025-12-01','2026-01-31'),68548,'A later monthly loss must not reduce prior monthly surplus');
 });
+
+test('consecutive full-year short-term rent amounts never carry across the calendar-year boundary',()=>{
+ const resident=(id,start,end,amountCents)=>({id,contactId:id,role:'Untermieter',start,end,shortTerm:{amountCents,basis:'monthly',includeSurplus:true}});
+ const residents=[resident('2025','2025-01-01','2025-12-31',152500),resident('2026','2026-01-01','',155000)];
+ for(const [base,expected2025,expected2026] of [['220',1566000,1596000],['1525',0,30000]]){
+  const main={...lease('main','2022-03-01','',[['2022-03-01',base,'297','0']]),residents};
+  const prior=buildOne({leases:[main],archive:[],year:2025}).totals;
+  const next=buildOne({leases:[main],archive:[],year:2026}).totals;
+  assert.equal(prior.coldRent,1830000);
+  assert.equal(next.coldRent,1860000);
+  assert.equal(prior.shortTermSurplus,expected2025);
+  assert.equal(next.shortTermSurplus,expected2026);
+  assert.equal(prior.operatingAdvance,356400);
+  assert.equal(next.operatingAdvance,356400);
+ }
+});
+
+test('inclusive sublet rent deducts contracted operating and heating costs once and preserves separate advances',()=>{
+ const api=require('../assets/immo-profitability.js');
+ const main=lease('lease','2025-01-01','',[['2025-01-01','250','297','0'],['2026-03-01','290','297','50']]);
+ const sub=(id,start,end,amountCents,deductAncillary=true,basis='monthly')=>({id,contactId:id,role:'Untermieter',start,end,shortTerm:{amountCents,basis,includeSurplus:true,deductAncillary}});
+ const active={...main,residents:[sub('2025','2025-01-01','2025-12-31',152500),sub('2026','2026-01-01','',155000)]};
+ assert.deepEqual(api.shortTermCalculation(active,'2026-01-01','2026-01-31'),{surplus:100300,ancillary:29700});
+ assert.equal(api.regularAncillaryFor(active,'2026-01-01','2026-01-31'),29700);
+ assert.deepEqual(api.shortTermCalculation(active,'2026-03-01','2026-03-31'),{surplus:91300,ancillary:34700});
+ const prior=buildOne({leases:[active],archive:[],year:2025}).totals;
+ const next=buildOne({leases:[active],archive:[],year:2026}).totals;
+ assert.equal(prior.coldRent,1473600);assert.equal(prior.shortTermSurplus,1173600);assert.equal(prior.operatingAdvance,356400);assert.equal(prior.income,1830000);
+ assert.equal(next.coldRent,1453600);assert.equal(next.shortTermSurplus,1113600);assert.equal(next.operatingAdvance,356400);assert.equal(next.heatingAdvance,50000);assert.equal(next.income,1860000);
+ const off={...active,residents:active.residents.map(r=>({...r,shortTerm:{...r.shortTerm,deductAncillary:false}}))};
+ assert.equal(buildOne({leases:[off],archive:[],year:2025}).totals.coldRent,1830000);
+ const overlapping={...main,residents:[sub('a','2025-01-01','2025-01-31',100000),sub('b','2025-01-01','2025-01-31',55000)]};
+ assert.deepEqual(api.shortTermCalculation(overlapping,'2025-01-01','2025-01-31'),{surplus:100300,ancillary:29700});
+ const partial={...main,residents:[sub('partial','2025-12-15','2026-01-15',155000)]};
+ const full=api.shortTermCalculation(partial,'2025-12-01','2026-01-31');
+ const p1=api.shortTermCalculation(partial,'2025-12-01','2025-12-31'),p2=api.shortTermCalculation(partial,'2026-01-01','2026-01-31');
+ assert.equal(p1.surplus+p2.surplus,full.surplus);assert.equal(p1.ancillary+p2.ancillary,full.ancillary);
+ const total={...main,residents:[sub('total','2025-01-01','2025-02-28',310000,true,'total')]};
+ assert.deepEqual(api.shortTermCalculation(total,'2025-01-01','2025-02-28'),{surplus:200600,ancillary:59400});
+ const flat={...overlapping,costMode:'flat',periods:[{validFrom:'2025-01-01',coldRent:'250',operatingCosts:'297',heatingCosts:''}]};
+ assert.deepEqual(api.shortTermCalculation(flat,'2025-01-01','2025-01-31'),{surplus:100300,ancillary:29700});
+ const unknown={...flat,costMode:'',periods:[{validFrom:'2025-01-01',coldRent:'250',operatingCosts:'297',heatingCosts:''}]};
+ assert.equal(api.shortTermSurplus(unknown,'2025-01-01','2025-01-31'),null);
+});

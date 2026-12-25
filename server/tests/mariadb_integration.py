@@ -758,7 +758,18 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                     payload["values"][draft_key]=json.dumps(short_draft)
                     call("user-data",{"payload":payload,"revision":current["revision"]},"d",query("d"))
                     assert json.loads(call("user-data",who="d",query=query("d"))[0]["payload"]["values"][draft_key])==short_draft
-                print("PASS: short-term metadata validated, saved and retrieved through tenant-isolated API including open end dates for both bases")
+                current=call("user-data",who="d",query=query("d"))[0]
+                short_draft["leases"][0]["residents"][0]["shortTerm"]["deductAncillary"]=True
+                payload=copy_payload(current["payload"])
+                payload["values"][draft_key]=json.dumps(short_draft)
+                invalid=json.loads(json.dumps(short_draft))
+                invalid["leases"][0]["residents"][0]["shortTerm"]["deductAncillary"]="true"
+                invalid_payload=copy_payload(current["payload"]);invalid_payload["values"][draft_key]=json.dumps(invalid)
+                call("user-data",{"payload":invalid_payload,"revision":current["revision"]},"d",query("d"),status=400)
+                call("user-data",{"payload":payload,"revision":current["revision"]},"d",query("d"))
+                round_trip=json.loads(call("user-data",who="d",query=query("d"))[0]["payload"]["values"][draft_key])
+                assert round_trip==short_draft and round_trip["leases"][0]["periods"]==guest_draft["leases"][0]["periods"]
+                print("PASS: short-term metadata validated, saved and retrieved through tenant-isolated API including open end dates for both bases and ancillary deduction")
             finally:
                 config_path.write_text(original_config)
             print("PASS: contact migration preflight, owner isolation, revision locking, transaction rollback and document relationships")
