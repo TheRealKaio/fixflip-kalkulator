@@ -6110,11 +6110,7 @@ ${form.elements.fromName.value}`;
       flagArchiveInput(target,input);
      }
      focusArchiveReview();
-     const sections=[];
-     if(changes.size)sections.push('Stammdaten');
-     if(reviewRows().some(row=>row.querySelector('.archive-changed')))sections.push('Positionen');
-     if(archivePaymentChecks.size)sections.push('Vorauszahlungen');
-     settlementNotice('Stammdaten oder Berechnungsgrundlagen haben sich geändert. Bitte prüfe die markierten Angaben ('+sections.join(', ')+').');
+     settlementNotice('Daten haben sich geändert. Bitte prüfe die markierten Angaben.');
     }
     function editArchivedSettlement(record) {
      if(!permitSettlement('billing'))return;

@@ -827,6 +827,7 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 ## Korrektur gespeicherter Abrechnungen
 - Änderungen an abrechnungsbezogenen Stammdaten sperren das Laden einer vorhandenen, eindeutig zugeordneten Abrechnung nicht. Nur abweichende Formularfelder zeigen den aktuellen Wert mit rotem Rahmen, hellgelbem Hintergrund und „Prüfen“. Für weitere Mietzeiträume dient die Mietübersicht als Prüfziel.
+- Der gelbe Änderungshinweis lautet „Daten haben sich geändert. Bitte prüfe die markierten Angaben.“ Ohne Klammerzusätze; Markierungen und Prüfnavigation bleiben unverändert.
 - Prüfung oder Eingabe entfernt die jeweilige Markierung. Keine Gegenüberstellung oder zusätzliche Auswahl. Der normale Belegimport erhält keinen gelben Feldhintergrund. Die bisherige Archivversion und die gespeicherten Stammdaten bleiben beim Laden erhalten.
 - Der Versandhaken bleibt für jede gespeicherte Abrechnung sichtbar, auch bei älteren Einträgen ohne Berichtsdaten. Manuelle Bestätigungen sind rückgängig zu machen. Während der Bearbeitung, ohne eindeutige ID oder nach bestätigtem E-Mail-Versand ist der Haken gesperrt.
 - Der Änderungsvergleich bezieht Grundsteuer, tatsächlich verwendete Schlüssel, Verteilungsgrundlagen, berechnete Beträge, zeitliche Aufteilung, Vorauszahlungen und die zugeordneten Kontaktdaten ein. Die historische Grundsteuer nie ungefragt durch den aktuellen Wert ersetzen. Nur archivierte Vergleichswerte heranziehen. Bei fehlenden historischen Daten keine Änderung erfinden.

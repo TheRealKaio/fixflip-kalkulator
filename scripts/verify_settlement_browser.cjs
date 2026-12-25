@@ -652,7 +652,7 @@ assert.deepEqual(automaticArchive.filter(record => record.report && record.lease
   assert.equal(await correction.locator('.billing-master-group .archive-changed').count(),3);
   assert.equal(await correction.locator('#billingTenancySummary.archive-changed').count(),1);
   assert.equal(await correction.locator('.review-share.archive-changed').count(),2);
-  assert.match(await correction.evaluate(()=>window.lastNotice),/Stammdaten/);
+  assert.equal(await correction.evaluate(()=>window.lastNotice),'Daten haben sich geändert. Bitte prüfe die markierten Angaben.');
   await correction.locator('#objectCity').fill('Neuer Ort');
   await correction.locator('.billing-master-group').filter({has:area}).locator('summary').click();
   await correction.locator('.billing-master-group').filter({has:area}).locator('.archive-check').first().click();
@@ -693,7 +693,7 @@ assert.deepEqual(automaticArchive.filter(record => record.report && record.lease
   await amount.waitFor();
   assert.equal(await amount.inputValue(),'120,00');
   assert.equal(await amount.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(246, 201, 68)');
-  assert.match(await taxPage.evaluate(()=>window.lastNotice),/Stammdaten/);
+  assert.equal(await taxPage.evaluate(()=>window.lastNotice),'Daten haben sich geändert. Bitte prüfe die markierten Angaben.');
   await amount.fill('170,00');
   assert.equal(await amount.count(),0);
   assert.equal(await taxPage.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')).units.find(u=>u.id==='u').annualPropertyTax),'170,00');
