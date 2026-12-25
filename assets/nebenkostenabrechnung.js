@@ -6632,31 +6632,30 @@ ${form.elements.fromName.value}`;
      const heading=document.createElement('summary');heading.textContent='Mietverhältnisse';contactLeasePanel.append(heading);
      for(const lease of associated){
       const unit=savedUnits.find(u=>u.id===lease.unitId),object=savedObjects.find(o=>o.id===unit?.objectId);
-      for(const resident of lease.residents.filter(r=>r.contactId===String(index)&&r.role!=='Mitmieter')){
-       const line=[resident.role,'Hauptmieter: '+tenantLabel(lease.tenantId),object?.fields.propertyName,unit?.name,resident.start||lease.start,resident.end||lease.end||'offen',subtenantRentDetail(resident)];
-       const row=makeImportEl('div',undefined,'contact-lease-actions contact-lease-tenant-row');
-       row.append(makeImportEl('span',line.filter(Boolean).join(' · '),'mini'));
-       if(resident.role==='Untermieter')row.append(recordEditButton('Untermieter '+tenantLabel(index),()=>editLeaseSubtenant(lease,resident)));
-       contactLeasePanel.append(row);
+      const card=makeImportEl('article',undefined,'card lease-overview-card');
+      card.append(makeImportEl('h4',[object?.fields.propertyName,unit?.name,unit?.type].filter(Boolean).join(' · ')));
+      card.append(makeImportEl('p','Hauptmieter: '+tenantLabel(lease.tenantId),'mini lease-overview-context'));
+      for(const resident of sortedLeaseResidents(lease).filter(r=>r.contactId===String(index)&&r.role!=='Mitmieter')){
+       card.append(leaseResidentOverview(lease,resident));
       }
+      if(card.querySelector('.lease-overview-entry'))contactLeasePanel.append(card);
      }
      const items=savedLeases.filter(l=>String(l.tenantId)===String(index)||l.residents?.some(r=>r.contactId===String(index)&&r.role==='Mitmieter'));
      for(const lease of items){
       const unit=savedUnits.find(u=>u.id===lease.unitId),obj=savedObjects.find(o=>o.id===unit?.objectId);
-      const card=document.createElement('article');card.className='card';const h=document.createElement('h4');h.textContent=[obj?.fields?.propertyName,unit?.name,unit?.type].filter(Boolean).join(' · ');
+      const card=document.createElement('article');card.className='card lease-overview-card';const h=document.createElement('h4');h.textContent=[obj?.fields?.propertyName,unit?.name,unit?.type].filter(Boolean).join(' · ');
       const isPrimary=String(lease.tenantId)===String(index);
       const ownAssignment=isPrimary?null:lease.residents.find(resident=>resident.contactId===String(index)&&resident.role==='Mitmieter');
       const role=isPrimary?'Hauptmieter':'Mitmieter';
       const titleRow=makeImportEl('div',undefined,'contact-lease-actions');
       titleRow.append(h);
       if(isPrimary)titleRow.append(recordRemoveButton('Mietverhältnis',()=>deleteContactLease(lease)));
-      const tenantRow=makeImportEl('div',undefined,'contact-lease-actions contact-lease-tenant-row');
-      const p=makeImportEl('p',role+' · '+tenantLabel(index)+' · '+(ownAssignment?.start||lease.start)+' – '+(ownAssignment?.end||lease.end||'unbefristet'));
-      tenantRow.append(p);
+      const main=makeImportEl('section',undefined,'lease-overview-entry');
+      const tenantRow=leaseOverviewRow(role,tenantLabel(index),ownAssignment?.start||lease.start,ownAssignment?.end||lease.end);
       if(isPrimary){const edit=recordEditButton('Mietverhältnis',()=>editContactLease(lease.tenantId,lease));edit.dataset.leaseEditId=lease.id;tenantRow.append(edit);}
-      card.append(titleRow,tenantRow);
-      if(lease.periods?.length)card.append(makeImportEl('strong','Mietkonditionen des Hauptmieters','mini'));
-      for(const period of lease.periods||[]){const info=document.createElement('p');info.className='mini';info.textContent=period.validFrom+' · Kaltmiete '+germanMoney(Number(period.coldRent||0))+' · Betriebskosten '+germanMoney(Number(period.operatingCosts||0))+' · Heizkosten '+germanMoney(Number(period.heatingCosts||0));card.append(info);}
+      main.append(tenantRow);
+      appendMainLeaseConditions(main,lease);
+      card.append(titleRow,main);
       if(isPrimary)appendLeaseSubtenants(card,lease);
       contactLeasePanel.append(card);
      }
@@ -6811,20 +6810,62 @@ ${form.elements.fromName.value}`;
      dialog.addEventListener('close',()=>dialog.remove(),{once:true});
      root.append(dialog);dialog.showModal();
     }
-    function subtenantRentDetail(resident){
-     return resident.shortTerm?'Pauschalmiete des Untermieters · '+germanMoney(resident.shortTerm.amountCents/100)+(resident.shortTerm.basis==='monthly'?' / Mtl.':' gesamt')+(resident.shortTerm.deductAncillary?' inkl. Betriebs- und Heizkosten':''):null;
+    function leaseOverviewDate(value){
+     return /^\d{4}-\d{2}-\d{2}$/.test(value||'')?value.split('-').reverse().join('.'):value||'offen';
+    }
+    function leaseOverviewRow(role,name,start,end){
+     const row=makeImportEl('div',undefined,'contact-lease-actions contact-lease-tenant-row');
+     const label=makeImportEl('p');
+     label.append(makeImportEl('strong',role),document.createTextNode(' · '+name+' · '+leaseOverviewDate(start)+' – '+(end?leaseOverviewDate(end):'unbefristet')));
+     row.append(label);return row;
+    }
+    function appendMainLeaseConditions(container,lease){
+     const terms=[...(lease.periods||[])].sort((a,b)=>b.validFrom.localeCompare(a.validFrom));
+     if(!terms.length)return;
+     // A future amendment must never be shown as the last effective rent.
+     // For a completed lease use its final day, not the current date.
+     const today=todayISO(),cutoff=lease.end&&lease.end<today?lease.end:today;
+     const current=terms.find(period=>period.validFrom<=cutoff);
+     const format=period=>makeImportEl('p',(period.validFrom>cutoff?'Geplant ab ':'')+leaseOverviewDate(period.validFrom)+' · Kaltmiete '+germanMoney(Number(period.coldRent||0))+' · Betriebskosten '+germanMoney(Number(period.operatingCosts||0))+' · Heizkosten '+germanMoney(Number(period.heatingCosts||0)),'mini lease-condition-line');
+     container.append(makeImportEl('strong','Mietkonditionen des Hauptmieters','mini lease-condition-title'));
+     if(current){const line=format(current);line.classList.add('lease-condition-current');container.append(line);}
+     else container.append(makeImportEl('p','Noch keine gültigen Mietkonditionen.','mini lease-condition-line'));
+     const others=terms.filter(period=>period!==current);
+     if(!others.length)return;
+     const history=makeImportEl('div',undefined,'lease-condition-history');
+     history.hidden=true;
+     if(terms.length>3){history.classList.add('lease-condition-history-scroll');history.tabIndex=0;history.setAttribute('aria-label','Weitere Mietkonditionen');history.setAttribute('role','region');}
+     for(const period of others)history.append(format(period));
+     const description=others.every(period=>period.validFrom<=cutoff)?(others.length===1?'1 frühere Kondition':others.length+' frühere Konditionen'):(others.length===1?'1 weitere Kondition':others.length+' weitere Konditionen');
+     const toggle=action(description+' anzeigen',()=>{history.hidden=!history.hidden;toggle.setAttribute('aria-expanded',String(!history.hidden));toggle.textContent=description+(history.hidden?' anzeigen':' ausblenden');});
+     toggle.className='contact-edit lease-condition-toggle';toggle.setAttribute('aria-expanded','false');
+     container.append(toggle,history);
+    }
+    function sortedLeaseResidents(lease){
+     return [...(lease.residents||[])].sort((a,b)=>(b.start||lease.start).localeCompare(a.start||lease.start));
+    }
+    function leaseResidentOverview(lease,resident){
+     const entry=makeImportEl('section',undefined,'lease-overview-entry lease-resident-overview');
+     const name=tenantLabel(resident.contactId);
+     const row=leaseOverviewRow(resident.role,name,resident.start||lease.start,resident.end||lease.end);
+     if(resident.role==='Untermieter')row.append(recordEditButton('Untermieter '+name,()=>editLeaseSubtenant(lease,resident)));
+     entry.append(row);
+     if(resident.role==='Untermieter'){
+      entry.append(makeImportEl('strong','Mietkonditionen des Untermieters','mini lease-condition-title'));
+      const shortTerm=resident.shortTerm;
+      if(shortTerm){
+       const detail=leaseOverviewDate(resident.start||lease.start)+' · Pauschalmiete '+germanMoney(shortTerm.amountCents/100)+(shortTerm.basis==='monthly'?' / Mtl.':' gesamt')+(shortTerm.deductAncillary?' inkl. Betriebs- und Heizkosten':'');
+       entry.append(makeImportEl('p',detail,'mini lease-condition-line'));
+       if(shortTerm.basis==='total'&&!resident.end&&shortTerm.includeSurplus)entry.append(makeImportEl('p','Mehrerlös offen (Auszugsdatum fehlt)','mini lease-condition-line'));
+      }else entry.append(makeImportEl('p','Keine Mietkonditionen hinterlegt.','mini lease-condition-line'));
+     }
+     return entry;
     }
     function appendLeaseSubtenants(container,lease){
-     if(lease.residents?.some(r=>r.role==='Untermieter'))container.append(makeImportEl('strong','Untermietverhältnisse','mini'));
-     for(const resident of lease.residents||[]){
-      const row=makeImportEl('div',undefined,'contact-lease-actions contact-lease-tenant-row');
-      row.append(makeImportEl('span',[tenantLabel(resident.contactId),resident.role,(resident.start||lease.start)+' – '+(resident.end||lease.end||'unbefristet'),subtenantRentDetail(resident),resident.shortTerm?.basis==='total'&&!resident.end&&resident.shortTerm.includeSurplus?'Mehrerlös offen (Auszugsdatum fehlt)':null].filter(Boolean).join(' · ')));
-      if(resident.role==='Untermieter')row.append(recordEditButton('Untermieter '+tenantLabel(resident.contactId),()=>editLeaseSubtenant(lease,resident)));
-      container.append(row);
-     }
+     for(const resident of sortedLeaseResidents(lease))container.append(leaseResidentOverview(lease,resident));
      if(contacts[lease.tenantId]?.[0]==='Mieter/in'){
       const assign=action('Untermieter zuordnen',()=>editLeaseSubtenant(lease));
-      assign.className='contact-edit';container.append(assign);
+      assign.className='contact-edit lease-overview-assign';container.append(assign);
      }
     }
     function openDistributionTenant() {
@@ -9549,10 +9590,11 @@ ${form.elements.fromName.value}`;
      previousTenant.replaceChildren(new Option('Kein bisheriges Mietverhältnis ändern',''));
      for(const lease of leases){
       const label=tenantLabel(lease.tenantId)+' · '+lease.start+' – '+(lease.end||'offen');
-      const entry=makeImportEl('div',undefined,'mini');
-      const mainRow=makeImportEl('div',undefined,'contact-lease-actions contact-lease-tenant-row');
-      const edit=recordEditButton('Mietverhältnis '+label,()=>editContactLease(lease.tenantId,lease));edit.dataset.leaseEditId=lease.id;mainRow.append(makeImportEl('span',label),edit);
-      entry.append(mainRow);
+      const entry=makeImportEl('div',undefined,'lease-overview-card');
+      const main=makeImportEl('section',undefined,'lease-overview-entry');
+      const mainRow=leaseOverviewRow('Hauptmieter',tenantLabel(lease.tenantId),lease.start,lease.end);
+      const edit=recordEditButton('Mietverhältnis '+label,()=>editContactLease(lease.tenantId,lease));edit.dataset.leaseEditId=lease.id;mainRow.append(edit);
+      main.append(mainRow);appendMainLeaseConditions(main,lease);entry.append(main);
       appendLeaseSubtenants(entry,lease);
       leaseHistory.append(entry);
       previousTenant.add(new Option(label,lease.id));
@@ -15329,6 +15371,21 @@ ${form.elements.fromName.value}`;
       .contact-lease-actions > button{flex:none}
       .contact-lease-tenant-row{align-items:center}
       .contact-lease-tenant-row > p{margin:0}
+      .lease-overview-card{min-width:0}
+      .lease-overview-card + .lease-overview-card{margin-block-start:10px}
+      .lease-overview-card > .lease-overview-entry + .lease-overview-entry{border-top:1px solid var(--nic-border);margin-block-start:10px;padding-block-start:10px}
+      .lease-overview-entry{min-width:0}
+      .lease-overview-context{margin:4px 0 10px}
+      .lease-condition-title{display:block;margin:6px 0 3px}
+      .lease-condition-line{margin:4px 0;overflow-wrap:anywhere;line-height:1.45}
+      .lease-condition-toggle{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding-inline:0;color:var(--nic-green)}
+      .lease-condition-toggle::after{content:'';flex:none;width:.45em;height:.45em;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-block-start:-.2em}
+      .lease-condition-toggle[aria-expanded=true]::after{transform:rotate(225deg);margin-block-start:.2em}
+      .lease-condition-history[hidden]{display:none!important}
+      .lease-condition-history-scroll{font-size:var(--nic-subtext-font-size,14px);max-block-size:calc(4.35em + 12px);overflow:auto;overscroll-behavior:contain}
+      .lease-overview-assign{margin-block-start:8px}
+      #contactLeasePanel > .lease-overview-card + .settlement-highlight{margin-block:12px 10px}
+
       .settlement-exit-button,.add-rent-period{border:0;background:transparent;text-decoration:none;cursor:pointer;text-align:left}
       .settlement-exit-button{display:inline-flex;align-items:center;gap:8px;padding:6px 0;color:var(--nic-ink);font-size:max(16px,var(--nic-body-font-size,16px));font-weight:700}
       .settlement-exit-button span{font-size:1.25em;line-height:1}
