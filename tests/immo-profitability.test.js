@@ -779,3 +779,29 @@ test('short-term income adds only the owner-approved surplus, never ancillary ad
  assert.equal(api.shortTermSurplus({...main,periods:[],residents:[march]},march.start,march.end),null);
  assert.equal(api.shortTermSurplus({...main,residents:[{...march,end:''}]},march.start,march.end),null);
 });
+
+
+test('open short-term rents are month-based, year-specific, and unresolved total rent remains informational',()=>{
+ const api=require('../assets/immo-profitability.js');
+ const main=lease('lease','2025-01-01','',[['2025-01-01','250','50','30']]);
+ const open={id:'open',contactId:'open',role:'Untermieter',start:'2025-12-15',end:'',shortTerm:{amountCents:150000,basis:'monthly',includeSurplus:true}};
+ const active={...main,residents:[open]};
+ assert.equal(api.shortTermSurplus(active,'2025-01-01','2025-12-31'),68548);
+ assert.equal(api.shortTermSurplus(active,'2026-01-01','2026-01-31'),125000);
+ assert.equal(api.shortTermSurplus(active,'2025-12-01','2026-01-31'),193548);
+ assert.equal(api.shortTermSurplus(active,'2025-12-01','2025-12-20')+api.shortTermSurplus(active,'2025-12-21','2025-12-31'),68548);
+ assert.equal(buildOne({leases:[active]}).totals.coldRent,368548);
+ const ended={...active,end:'2026-01-15'};
+ assert.equal(api.shortTermSurplus(ended,'2026-01-01','2026-01-31'),60484);
+ assert.equal(api.shortTermSurplus(active,'2025-01-01','2025-11-30'),0);
+ const pending={...open,id:'pending',contactId:'pending',shortTerm:{...open.shortTerm,basis:'total'}};
+ const unresolved=buildOne({leases:[{...main,residents:[pending]}]});
+ assert.equal(unresolved.totals.coldRent,300000,'Known base rent is not lost');
+ assert.equal(unresolved.totals.shortTermSurplus,0);
+ assert(unresolved.units[0].issues.some(issue=>issue.includes('Gesamtpauschale ohne Auszugsdatum')));
+ assert.equal(buildOne({leases:[{...main,residents:[pending,open]}]}).totals.coldRent,368548);
+ const completed={...pending,end:'2025-12-31'};
+ assert.equal(api.shortTermSurplus({...main,residents:[completed]},'2025-12-01','2025-12-31'),136290);
+ const increased={...main,periods:[...main.periods,{validFrom:'2026-01-01',coldRent:'2000',operatingCosts:'50',heatingCosts:'30'}],residents:[open]};
+ assert.equal(api.shortTermSurplus(increased,'2025-12-01','2026-01-31'),68548,'A later monthly loss must not reduce prior monthly surplus');
+});

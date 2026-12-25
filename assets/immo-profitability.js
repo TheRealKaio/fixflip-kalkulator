@@ -69,55 +69,59 @@
   }
   return nonnegative(round(value))?round(value):null;
  }
+ // Calendar-month accounting: evaluate a complete month before allocating the
+ // net margin to a reporting slice. This keeps year boundaries and arbitrary
+ // adjacent slices consistent, even when a monthly booking remains open.
+ const monthStart=current=>{const d=new Date(current*DAY);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1)/DAY;};
+ const monthEnd=current=>monthStart(current)+daysInMonth(current)-1;
  function shortTermSurplus(lease,from,to){
   from=typeof from==='string'?day(from):from;to=typeof to==='string'?day(to):to;
   if(!finite(from)||!finite(to)||to<from)return null;
+  const leaseStart=day(lease.start),leaseEnd=lease.end?day(lease.end):Infinity;
   const bookings=[];
   for(const record of lease.residents||[]){
    const value=record.shortTerm;
    if(!value||value.includeSurplus!==true)continue;
-   const start=day(record.start),end=day(record.end);
-   if(record.role!=='Untermieter'||!finite(start)||!finite(end)||end<start||end-start>3660||
-      start<day(lease.start)||lease.end&&end>day(lease.end)||!nonnegative(value.amountCents)||
+   const start=day(record.start),end=record.end?day(record.end):leaseEnd;
+   if(record.role!=='Untermieter'||!finite(start)||Number.isNaN(end)||end<start||
+      start<leaseStart||end>leaseEnd||!nonnegative(value.amountCents)||
       value.amountCents>999999999999||!['total','monthly'].includes(value.basis))return null;
+   if(value.basis==='total'&&!record.end){if(start<=to&&end>=from)return null;continue;}
+   if(start>monthEnd(to)||end<monthStart(from))continue;
    bookings.push({start,end,...value});
   }
   if(!bookings.length)return 0;
-  bookings.sort((a,b)=>a.start-b.start);
-  // Overlapping bookings share a single deduction of the primary rent.
-  const groups=[];
-  for(const booking of bookings){
-   const last=groups.at(-1);
-   if(last&&booking.start<=last.end){last.end=Math.max(last.end,booking.end);last.bookings.push(booking);}
-   else groups.push({start:booking.start,end:booking.end,bookings:[booking]});
-  }
-  let surplus=0;
-  for(const group of groups){
-   if(group.start>to||group.end<from)continue;
-   const leaseStart=day(lease.start),leaseEnd=lease.end?day(lease.end):Infinity;
-   const periods=termsFor(lease);
-   if(!finite(leaseStart)||invalidTerms(periods,leaseStart,leaseEnd))return null;
-   const gross=new Map();
-   for(const booking of group.bookings)for(let current=booking.start;current<=booking.end;current++){
-    const daily=booking.amountCents/(booking.basis==='monthly'?daysInMonth(current):booking.end-booking.start+1);
-    gross.set(current,(gross.get(current)||0)+daily);
+  const periods=termsFor(lease);
+  if(!finite(leaseStart)||invalidTerms(periods,leaseStart,leaseEnd))return null;
+  let surplus=0,index=-1;
+  for(let first=monthStart(from);first<=to;first=monthEnd(first)+1){
+   const last=monthEnd(first),days=daysInMonth(first),gross=new Map();
+   for(const booking of bookings){
+    const begin=Math.max(first,booking.start),finish=Math.min(last,booking.end);
+    if(begin>finish)continue;
+    const denominator=booking.basis==='monthly'?days:booking.end-booking.start+1;
+    const origin=booking.basis==='monthly'?begin:booking.start;
+    // Cumulative cent rounding preserves every fixed-period gross amount.
+    for(let current=begin;current<=finish;current++){
+     const daily=round(booking.amountCents*((current-origin+1)/denominator))-round(booking.amountCents*((current-origin)/denominator));
+     gross.set(current,(gross.get(current)||0)+daily);
+    }
    }
-   let index=-1,grossTotal=0,baseTotal=0,positiveTotal=0,weightBefore=0,weightThrough=0;
-   for(let current=group.start;current<=group.end;current++){
+   let grossTotal=0,baseTotal=0,positiveTotal=0,weightBefore=0,weightThrough=0;
+   for(let current=first;current<=last;current++){
     while(index+1<periods.length&&periods[index+1].start<=current)index++;
+    if(!gross.has(current))continue;
     const amount=asCents(enDecimal(periods[index]?.coldRent));
     if(!nonnegative(amount))return null;
-    const base=amount/daysInMonth(current),daily=gross.get(current)||0;
+    const base=amount/days,daily=gross.get(current);
     grossTotal+=daily;baseTotal+=base;
     const weight=Math.max(0,daily-base);
     positiveTotal+=weight;
     if(current<from)weightBefore+=weight;
     if(current<=to)weightThrough+=weight;
    }
-   if(!nonnegative(round(grossTotal))||!nonnegative(round(baseTotal)))return null;
-   const extra=Math.max(0,round(grossTotal)-round(baseTotal));
-   // Allocate a positive net surplus to slices by their positive daily margin.
-   // Cumulative cent rounding means adjacent reporting periods sum exactly.
+   if(!nonnegative(grossTotal)||!nonnegative(round(baseTotal)))return null;
+   const extra=Math.max(0,grossTotal-round(baseTotal));
    if(extra&&positiveTotal>0)surplus+=round(extra*weightThrough/positiveTotal)-round(extra*weightBefore/positiveTotal);
   }
   return nonnegative(surplus)?surplus:null;
@@ -190,7 +194,10 @@
   if(overlap)issues.push('Mietverhältnisse überschneiden sich.');
   if(invalid)issues.push('Mietzeiträume oder Gültigkeitsdaten sind nicht eindeutig.');
   if(!invalid&&!overlap&&rentKeys.some(key=>values[key]===null))issues.push('Mietkonditionen oder Vorauszahlungen fehlen für einen Teil der Mietzeit.');
-  const shortTerm=invalid||overlap?null:sum(leases.map(lease=>shortTermSurplus(lease,from,to)))??(leases.length?null:0);
+  const pendingTotal=(lease,record)=>record.shortTerm?.includeSurplus===true&&record.shortTerm.basis==='total'&&!record.end&&day(record.start)<=to&&(!lease.end||day(lease.end)>=from);
+  if(leases.some(lease=>(lease.residents||[]).some(record=>pendingTotal(lease,record))))
+   issues.push('Kurzzeitvermietung: Gesamtpauschale ohne Auszugsdatum noch nicht eingerechnet.');
+  const shortTerm=invalid||overlap?null:sum(leases.map(lease=>shortTermSurplus({...lease,residents:(lease.residents||[]).filter(record=>!pendingTotal(lease,record))},from,to)))??(leases.length?null:0);
   if(shortTerm===null&&!invalid&&!overlap)issues.push('Kurzzeitvermietung: Mietkonditionen oder Zeitraum für Mehrerlös fehlen.');
   if(finite(values.coldRent)&&finite(shortTerm))values.coldRent+=shortTerm;
   else if(shortTerm===null)values.coldRent=null;

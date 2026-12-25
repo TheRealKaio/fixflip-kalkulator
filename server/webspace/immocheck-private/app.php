@@ -1227,11 +1227,11 @@ function nic_contact_migration_master(array $objects,array $units,array $leases,
                 throw new InvalidArgumentException('Bewohner oder Ein- und Auszugsdatum prüfen.');
             if(property_exists($resident,'shortTerm')){
                 $short=$resident->shortTerm;
-                if($resident->role!=='Untermieter'||!$short instanceof stdClass||!$date($start)||!$date($end)||
+                if($resident->role!=='Untermieter'||!$short instanceof stdClass||!$date($start)||($end!==''&&!$date($end))||
                     !is_int($short->amountCents??null)||$short->amountCents<0||$short->amountCents>999999999999||
                     !in_array($short->basis??null,['total','monthly'],true)||!is_bool($short->includeSurplus??null)||
                     array_diff(array_keys((array)$short),['amountCents','basis','includeSurplus'])||
-                    (new DateTimeImmutable($start,new DateTimeZone('UTC')))->diff(new DateTimeImmutable($end,new DateTimeZone('UTC')))->days>3660)
+                    ($end!==''&&$short->basis==='total'&&(new DateTimeImmutable($start,new DateTimeZone('UTC')))->diff(new DateTimeImmutable($end,new DateTimeZone('UTC')))->days>3660))
                     throw new InvalidArgumentException('Kurzzeitvermietung: Bitte Zeitraum und Pauschalmiete prüfen.');
             }
             $start=$start?:$leaseStart;

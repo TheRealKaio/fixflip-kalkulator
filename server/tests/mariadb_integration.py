@@ -750,7 +750,15 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 call("user-data",{"payload":short_payload,"revision":guest_saved["revision"]},"d",query("d"))
                 assert json.loads(call("user-data",who="d",query=query("d"))[0]["payload"]["values"][draft_key])==short_draft
                 call("user-data",who="b",query=query("d"),status=409)
-                print("PASS: short-term metadata validated, saved and retrieved through tenant-isolated API")
+                for basis in ("total","monthly"):
+                    current=call("user-data",who="d",query=query("d"))[0]
+                    short_draft["leases"][0]["residents"][0]["end"]=""
+                    short_draft["leases"][0]["residents"][0]["shortTerm"]["basis"]=basis
+                    payload=copy_payload(current["payload"])
+                    payload["values"][draft_key]=json.dumps(short_draft)
+                    call("user-data",{"payload":payload,"revision":current["revision"]},"d",query("d"))
+                    assert json.loads(call("user-data",who="d",query=query("d"))[0]["payload"]["values"][draft_key])==short_draft
+                print("PASS: short-term metadata validated, saved and retrieved through tenant-isolated API including open end dates for both bases")
             finally:
                 config_path.write_text(original_config)
             print("PASS: contact migration preflight, owner isolation, revision locking, transaction rollback and document relationships")
