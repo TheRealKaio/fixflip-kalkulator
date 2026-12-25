@@ -578,7 +578,9 @@ async function assertPortfolioDropdowns(browser){
   assert.match(await limitedMetrics.locator('.metric').nth(0).locator('b').innerText(),new Date().getFullYear()>2025?/^6\.720,00/:/^19\.920,00/);
   assert.doesNotMatch(await limitedMetrics.innerText(),/Teilbetrag/);
   const currentStatus=await limitedStats.locator('.portfolio-status').innerText();
-  assert.match(currentStatus,/Daten teilweise unvollständig sein/);
+  assert.match(currentStatus,/Daten (?:können )?teilweise unvollständig sein/);
+  assert.match(currentStatus,new RegExp("Aktueller Stand: "+new Date().getFullYear()));
+  assert.match(currentStatus,/nicht abgerechnete Kosten fehlen im Saldo/);
   assert.match(currentStatus,/Die angezeigten Summen und der Cashflow vor Steuern basieren (?:daher )?auf den verfügbaren Angaben/);
   assert.doesNotMatch(currentStatus,/nicht als 0/);
   await limited.page.locator('#portfolioPeriod').selectOption('month');
