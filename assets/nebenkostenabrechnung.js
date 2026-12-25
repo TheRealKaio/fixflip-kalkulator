@@ -16201,7 +16201,12 @@ ${form.elements.fromName.value}`;
       @media (min-width:701px) and (orientation:portrait), (min-width:1024px) and (orientation:landscape){
        @container (min-width:720px){
         #timeDistribution .distribution-payment-editor:not(.distribution-owner-payment){
-         display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;align-items:center;min-width:0;width:100%
+         display:grid;
+         /* Two thirds of the former free space, with a readable six-digit
+            amount and the internal currency suffix as the minimum. The
+            action is 8em at .8em font size (6.4em in this grid). */
+         grid-template-columns:minmax(0,max(calc(66.6667% - 4.2667em - 5.333px),calc(11ch + 40px))) max-content;
+         justify-content:start;gap:8px;align-items:center;min-width:0;width:100%
         }
         #timeDistribution .distribution-payment-editor:not(.distribution-owner-payment) > .distribution-amount-field.euro-input{
          grid-area:1 / 1;width:100%;min-width:0;max-width:100%
@@ -16210,8 +16215,11 @@ ${form.elements.fromName.value}`;
          width:100%;min-width:0;max-width:100%
         }
         #timeDistribution .distribution-payment-editor:not(.distribution-owner-payment) > .btn:not(.distribution-pano-attachment){
-         grid-area:1 / 2;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
-         height:var(--nic-field-height);min-height:var(--nic-field-height);margin:0;padding-inline:7px;white-space:nowrap
+         grid-area:1 / 2
+        }
+        #timeDistribution .distribution-summary :is(.distribution-payment-editor:not(.distribution-owner-payment) > .btn:not(.distribution-pano-attachment),.distribution-attachment-button.btn){
+         display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;box-sizing:border-box;
+         width:8em;min-width:8em;height:auto;min-height:0;margin:0;padding:4px 7px;line-height:1.2;white-space:nowrap
         }
         #timeDistribution .distribution-payment-editor > .archive-check{grid-area:2 / 1;justify-self:start}
        }
