@@ -75,6 +75,10 @@ const shortBook=workbook(shortFixture),shortRestored=imported(shortFixture,short
 assert.deepEqual(shortRestored,shortFixture,'Short-term metadata round trips with original ID');
 shortBook.get('Bewohnerzuordnungen')[1][7]='1650.25';
 assert.equal(imported(shortFixture,shortBook).leases[0].residents[0].shortTerm.amountCents,165025);
+shortBook.get('Bewohnerzuordnungen')[1][5]='';
+assert.equal(imported(shortFixture,shortBook).leases[0].residents[0].end,'');
+shortBook.get('Bewohnerzuordnungen')[1][8]='Monat';
+assert.equal(imported(shortFixture,shortBook).leases[0].residents[0].shortTerm.basis,'monthly');
 const legacyResidents=workbook(wgFixture);legacyResidents.set('Bewohnerzuordnungen',legacyResidents.get('Bewohnerzuordnungen').map(row=>row.slice(0,6)));
 assert.deepEqual(imported(wgFixture,legacyResidents).leases,wgFixture.leases);
 const edit=workbook(fixture);

@@ -6697,7 +6697,7 @@ ${form.elements.fromName.value}`;
      amount.value=existing?.shortTerm?euroInputDisplay(existing.shortTerm.amountCents):'';
      const amountLabel=amount.closest('label');amountLabel.classList.remove('full');shortPanel.append(amountLabel);decorateEuroInput(amount,{validate:true,max:999999999999});
      const basis=field('Betrag gilt für',document.createElement('select'));
-     basis.add(new Option('Gesamtzeitraum','total'));basis.add(new Option('Pro Monat','monthly'));basis.value=existing?.shortTerm?.basis||'total';
+     basis.add(new Option('Gesamtzeitraum','total'));basis.add(new Option('Pro Monat','monthly'));basis.value=existing?.shortTerm?.basis||'monthly';
      basis.closest('label').classList.remove('full');shortPanel.append(basis.closest('label'));
      const include=document.createElement('input');include.type='checkbox';include.checked=existing?.shortTerm?.includeSurplus===true;
      include.setAttribute('aria-label','Mehrerlös berücksichtigen');
@@ -6717,18 +6717,25 @@ ${form.elements.fromName.value}`;
       shortPanel.hidden=!shortToggle.checked;
       shortPanel.style.display=shortToggle.checked?'':'none';
       amount.disabled=basis.disabled=include.disabled=!shortToggle.checked;amount.required=shortToggle.checked;
-      start.required=end.required=shortToggle.checked;
+      start.required=shortToggle.checked;end.required=false;
       values.replaceChildren();previewNote.textContent='';
       if(!shortToggle.checked)return;
       const api=window.NICProfitability,config=shortConfig();
-      const a=dateDay(start.value),b=dateDay(end.value);
-      if(!Number.isSafeInteger(config.amountCents)||!Number.isFinite(a)||!Number.isFinite(b)||b<a||a<dateDay(lease.start)||lease.end&&b>dateDay(lease.end)||!api?.shortTermSurplus){
-       previewNote.textContent='Bitte Pauschalmiete und vollständigen Mietzeitraum angeben.';return;
+      const a=dateDay(start.value),b=end.value?dateDay(end.value):null;
+      if(!Number.isSafeInteger(config.amountCents)||!Number.isFinite(a)||b!==null&&(!Number.isFinite(b)||b<a)||a<dateDay(lease.start)||lease.end&&(a>dateDay(lease.end)||b!==null&&b>dateDay(lease.end))||!api?.shortTermSurplus){
+       previewNote.textContent='Bitte Pauschalmiete und Einzugsdatum angeben.';return;
       }
-      const regular=api.regularColdRentFor(lease,start.value,end.value);
+      if(!end.value&&config.basis==='total'){
+       previewNote.textContent='Speichern ohne Auszugsdatum möglich. Die Gesamtpauschale wird erst nach Angabe des Enddatums berücksichtigt.';return;
+      }
+      const firstDate=new Date(a*86400000);
+      const lastInMonth=new Date(Date.UTC(firstDate.getUTCFullYear(),firstDate.getUTCMonth()+1,0)).toISOString().slice(0,10);
+      const previewEnd=end.value||(lease.end&&lease.end<lastInMonth?lease.end:lastInMonth);
+      const regular=api.regularColdRentFor(lease,start.value,previewEnd);
       const proposed={id:existing?.id||'short-term-preview',contactId:contact.value,role:'Untermieter',start:start.value,end:end.value,shortTerm:config};
       const next={...lease,residents:[...(lease.residents||[]).filter(r=>r.id!==existing?.id),proposed]};
-      const extra=api.shortTermSurplus(next,start.value,end.value);
+      const pending=next.residents.filter(r=>r.shortTerm?.includeSurplus&&r.shortTerm.basis==='total'&&!r.end&&r.start<=previewEnd);
+      const extra=api.shortTermSurplus({...next,residents:next.residents.filter(r=>!pending.includes(r))},start.value,previewEnd);
       if(regular===null||extra===null){previewNote.textContent='Reguläre Mietkonditionen für den Zeitraum prüfen. Ohne bekannte Kaltmiete kein Mehrerlös.';return;}
       function valueLine(label,cents){
        const row=makeImportEl('div',undefined,'portfolio-wealth-line');
@@ -6736,8 +6743,10 @@ ${form.elements.fromName.value}`;
       }
       valueLine('Reguläre Miete im Zeitraum',regular);valueLine('Zusätzlicher Mietertrag',extra);valueLine('Gesamtmietertrag',regular+extra);
       if(!include.checked)previewNote.textContent='Dieser Betrag bleibt informativ; kein zusätzlicher Mietertrag aus dieser Zuordnung.';
-      if(next.residents.some(r=>r!==proposed&&r.shortTerm?.includeSurplus&&r.start<=end.value&&r.end>=start.value))
+      if(next.residents.some(r=>r!==proposed&&r.shortTerm?.includeSurplus&&r.start<=previewEnd&&(!r.end||r.end>=start.value)))
        previewNote.textContent='Weitere berücksichtigte Kurzzeitvermietungen im Zeitraum sind enthalten. Die Hauptmiete wird nur einmal abgezogen.';
+      if(!end.value)previewNote.textContent=(previewNote.textContent?previewNote.textContent+' ':'')+'Laufend ohne Auszugsdatum: Vorschau für den Einzugsmonat; spätere Monate werden anteilig berücksichtigt.';
+      if(pending.length)previewNote.textContent+=(previewNote.textContent?' ':'')+'Andere Gesamtpauschalen ohne Ende sind noch nicht eingerechnet.';
      }
      for(const input of [shortToggle,start,end,amount,basis,include]){input.addEventListener('change',syncShortTerm);input.addEventListener('input',syncShortTerm);}
      syncShortTerm();
@@ -6782,7 +6791,7 @@ ${form.elements.fromName.value}`;
     function appendLeaseSubtenants(container,lease){
      for(const resident of lease.residents||[]){
       const row=makeImportEl('div',undefined,'contact-lease-actions contact-lease-tenant-row');
-      row.append(makeImportEl('span',[tenantLabel(resident.contactId),resident.role,(resident.start||lease.start)+' – '+(resident.end||lease.end||'unbefristet'),resident.shortTerm?'Kurzzeitvermietung · '+germanMoney(resident.shortTerm.amountCents/100)+(resident.shortTerm.basis==='monthly'?' / Mtl.':' gesamt'):null].filter(Boolean).join(' · ')));
+      row.append(makeImportEl('span',[tenantLabel(resident.contactId),resident.role,(resident.start||lease.start)+' – '+(resident.end||lease.end||'unbefristet'),resident.shortTerm?'Kurzzeitvermietung · '+germanMoney(resident.shortTerm.amountCents/100)+(resident.shortTerm.basis==='monthly'?' / Mtl.':' gesamt'):null,resident.shortTerm?.basis==='total'&&!resident.end&&resident.shortTerm.includeSurplus?'Mehrerlös offen (Auszugsdatum fehlt)':null].filter(Boolean).join(' · ')));
       if(resident.role==='Untermieter')row.append(recordEditButton('Untermieter '+tenantLabel(resident.contactId),()=>editLeaseSubtenant(lease,resident)));
       container.append(row);
      }
@@ -8008,8 +8017,8 @@ ${form.elements.fromName.value}`;
        if(resident.role!=='Untermieter'||!v||typeof v!=='object'||Array.isArray(v)||
           !Number.isSafeInteger(v.amountCents)||v.amountCents<0||v.amountCents>999999999999||
           !['total','monthly'].includes(v.basis)||typeof v.includeSurplus!=='boolean'||
-          !resident.start||!resident.end||dateDay(resident.end)-dateDay(resident.start)>3660)
-        return 'Kurzzeitvermietung: Bitte einen vollständigen Zeitraum und eine gültige Pauschalmiete angeben.';
+          !resident.start||resident.end&&v.basis==='total'&&dateDay(resident.end)-dateDay(resident.start)>3660)
+        return 'Kurzzeitvermietung: Bitte Einzugsdatum und gültige Pauschalmiete angeben.';
       }
       const interval={start:resident.start||lease.start,end:resident.end||lease.end};
       const previous=intervals.get(resident.contactId)||[];
@@ -10452,7 +10461,7 @@ ${form.elements.fromName.value}`;
          if([6,7,8,9].some(changed)){
           if(masterFlag(row[6])){
            const raw=Number(masterAmount(row[7],{optional:false})),cents=Math.round(raw*100);
-           if(resident.role!=='Untermieter'||!resident.start||!resident.end||dateDay(resident.end)<dateDay(resident.start)||dateDay(resident.end)-dateDay(resident.start)>3660||
+           if(resident.role!=='Untermieter'||!resident.start||resident.end&&(dateDay(resident.end)<dateDay(resident.start)||masterChoice(row[8],['Monat','Gesamtzeitraum'])==='Gesamtzeitraum'&&dateDay(resident.end)-dateDay(resident.start)>3660)||
               !Number.isSafeInteger(cents)||cents<0||cents>999999999999||Math.abs(cents/100-raw)>1e-8)throw Error('Kurzzeitvermietung: Zeitraum oder Pauschalmiete ungültig.');
            resident.shortTerm={amountCents:cents,basis:masterChoice(row[8],['Monat','Gesamtzeitraum'])==='Monat'?'monthly':'total',includeSurplus:masterFlag(row[9])};
           }else{
