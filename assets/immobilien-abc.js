@@ -102,7 +102,8 @@ function contextOpen(trigger,item,legacy,rich){
  dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-label',item.term);
  const head=element('div','nic-abc-context-head');
  const heading=element('h2','',item.term);
- const close=element('button','nic-abc-context-close','×');close.type='button';close.setAttribute('aria-label','Erklärung schließen');
+ const close=element('button','nic-abc-context-close');close.type='button';close.setAttribute('aria-label','Erklärung schließen');
+ close.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>';
  close.addEventListener('click',contextClose);head.append(heading,close);dialog.append(head);
  dialog.append(element('p','nic-abc-context-description',item.explanation));
  if(legacy&&normalize(legacy)!==normalize(item.explanation)){
@@ -235,7 +236,7 @@ function showHints(){
   for(const label of [...main.querySelectorAll('label'),...shadows.flatMap(root=>[...root.querySelectorAll('label,th')])]){
    // Navigation tiles are destinations, never glossary labels. In particular, the
    // word Sanierung in Fix & Flip must not steal the click from its calculator.
-   if(label.closest('#nicContentView,.deal-type-card,.deal-type-option,#nic-home-intro,[data-nic-site-nav],.nic-mobile-calculator-controls')||label.querySelector('.nic-abc-term'))continue;
+   if(label.closest('#nicContentView,.deal-type-card,.deal-type-option,#nic-home-intro,[data-nic-site-nav],.nic-mobile-calculator-controls,[data-nic-abc-ignore]')||label.querySelector('.nic-abc-term'))continue;
    const legacy=identifyLegacy(label);
    // Some legacy labels contain an inline help icon: only the visible field
    // name is considered a glossary match, not the icon text.

@@ -6874,6 +6874,17 @@ ${form.elements.fromName.value}`;
      const deposit=field('Mietkaution (optional)','text',machineEuroDisplay(existing?.deposit));
      decorateEuroInput(deposit,{validate:true});
      const costMode=field('Betriebskosten','select');
+     const costLabel=costMode.closest('label'),costField=makeImportEl('div',undefined,'field full');
+     const costHeading=makeImportEl('div',undefined,'contact-role-heading');
+     const costCaption=makeImportEl('label','Betriebskosten');costCaption.htmlFor='leaseCostMode';costCaption.dataset.nicAbcIgnore='';
+     costMode.id='leaseCostMode';costMode.setAttribute('aria-label','Betriebskosten');
+     const costInfo=settlementInfoButton('Betriebskosten',button=>openSettlementInfo(button,'Betriebskosten',paragraph=>{
+      paragraph('Vorauszahlung:','Monatlicher Abschlag für Betriebskosten und Heizkosten. Die tatsächlichen Kosten werden in der Jahresabrechnung mit den Vorauszahlungen verglichen. Es ergibt sich gegebenenfalls ein Guthaben oder eine Nachzahlung.');
+      paragraph('Pauschale einschließlich Heizkosten:','Fest vereinbarter Betrag für Betriebs- und Heizkosten. ImmoCheck berücksichtigt ihn als Einnahme, ohne für diese Pauschale ein Guthaben oder eine Nachzahlung zu berechnen.');
+      paragraph('Hinweis:','Eine Heizkostenpauschale ist nicht in jedem Mietverhältnis zulässig. Verwende diese Option nur bei einer wirksamen vertraglichen Vereinbarung.');
+     }));
+     costHeading.append(costCaption,costInfo);costLabel.replaceWith(costField);costField.append(costHeading,costMode);
+
      costMode.add(new Option('Vorauszahlung',''));
      costMode.add(new Option('Pauschale einschließlich Heizkosten','flat'));
      costMode.value=existing?.costMode||'';

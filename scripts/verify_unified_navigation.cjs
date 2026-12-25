@@ -1,5 +1,17 @@
 const {chromium}=require('playwright');
 const fs=require('fs'),path=require('path'),assert=require('assert/strict');
+async function checkAbcClose(popup){
+ const close=popup.locator('.nic-abc-context-close');
+ const style=()=>close.evaluate(el=>{
+  const c=getComputedStyle(el),before=getComputedStyle(el,'::before'),after=getComputedStyle(el,'::after');
+  return {background:c.backgroundColor,border:c.borderTopWidth,shadow:c.boxShadow,outline:c.outlineStyle,decoration:c.textDecorationLine,color:c.color,pseudo:[before.content,after.content]};
+ });
+ const expected={background:'rgba(0, 0, 0, 0)',border:'0px',shadow:'none',outline:'none',decoration:'none',color:'rgb(0, 0, 0)',pseudo:['none','none']};
+ assert.deepEqual(await style(),expected,'Automatically focused ABC close is plain');
+ await close.hover();assert.deepEqual(await style(),expected,'Hovered ABC close is plain');
+ await close.focus();assert.deepEqual(await style(),expected,'Focused ABC close is plain');
+ const r=await close.boundingBox();assert(r&&r.width>=44&&r.height>=44,'ABC close has a 44px touch target');
+}
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.IMMO_CHROMIUM});
  for(const width of [1440,390]){
@@ -218,6 +230,7 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
     const popupText=await popup.innerText();
     assert(popupText.includes('Einfach gesagt')&&popupText.includes('Gut zu wissen'),'Original rental explanation sections survive ABC integration');
     assert(popupText.includes('Nettokaltmiete'),'Context displays relevant ABC definition');
+    await checkAbcClose(popup);
     await popup.locator('.nic-abc-context-close').click();
     assert.equal(await page.locator('.nic-abc-context-dialog').count(),0,'Info closes without navigation');
     assert.deepEqual(await page.evaluate(()=>({url:location.pathname,origin:performance.timeOrigin,inputs:document.querySelector('#rentInterest')?.value})),before,'ABC info preserves route, document and calculator values');
@@ -441,6 +454,20 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
      const objectSummary=module.locator('summary').filter({hasText:'2. Objekt'});
      await objectSummary.waitFor({state:'visible'});
      assert(await module.locator('[data-panel="1"] h3').evaluate(el=>el.getRootNode().activeElement===el),'Manual entry focuses the next step');
+     await page.evaluate(()=>{
+      const root=document.querySelector('[data-settlement]').shadowRoot;
+      const d=document.createElement('dialog');d.id='abc-close-regression';
+      d.innerHTML='<label>Mietkaution<input></label>';root.append(d);d.showModal();window.NICABC.showHints();
+     });
+     const parentModal=module.locator('#abc-close-regression');
+     await parentModal.locator('.nic-abc-term').click();
+     const nativePopup=page.locator('.nic-abc-context-native .nic-abc-context-dialog');
+     await nativePopup.waitFor({state:'visible'});
+     await checkAbcClose(nativePopup);
+     await nativePopup.locator('.nic-abc-context-close').click();
+     assert(await parentModal.isVisible(),'ABC close leaves parent tenancy modal open');
+     await parentModal.evaluate(el=>{el.close();el.remove();});
+
      await demoNotice.waitFor({state:'visible'});
      assert.equal(await demoNotice.getAttribute('aria-haspopup'),'dialog');
      assert(await demoNotice.locator('.nic-demo-indicator-chevron').isVisible());

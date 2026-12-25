@@ -50,7 +50,20 @@ body.nic-content-active #nicContentView input.nic-abc-search{
 .nic-abc-context-native{border:0!important;margin:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important}.nic-abc-context-native::backdrop{background:transparent}
 .nic-abc-context-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
 .nic-abc-context-head h2{font:inherit;font-size:1.125rem;font-weight:700;line-height:1.4;margin:0}
-.nic-abc-context-close{flex:none;width:34px;height:34px;cursor:pointer;border:1px solid #d8dedc;border-radius:8px;background:#fff;color:inherit;font-size:24px;line-height:1}
+/* Keep the close glyph plain, even when native modal focus or global form
+   button styles apply. Keyboard focus is signaled only by a stronger stroke. */
+body .nic-abc-context-dialog .nic-abc-context-head > button.nic-abc-context-close,
+body .nic-abc-context-dialog .nic-abc-context-head > button.nic-abc-context-close:is(:hover,:active,:focus,:focus-visible){
+ display:inline-grid!important;place-items:center!important;flex:none!important;width:44px!important;height:44px!important;
+ min-width:44px!important;min-height:44px!important;margin:0!important;padding:0!important;cursor:pointer!important;
+ appearance:none!important;background:transparent!important;border:0!important;border-radius:0!important;
+ color:#000!important;outline:none!important;box-shadow:none!important;text-decoration:none!important;
+ filter:none!important;transform:none!important;transition:none!important;-webkit-tap-highlight-color:transparent!important;
+}
+body .nic-abc-context-dialog .nic-abc-context-head > button.nic-abc-context-close::before,
+body .nic-abc-context-dialog .nic-abc-context-head > button.nic-abc-context-close::after{content:none!important;display:none!important}
+.nic-abc-context-close svg{width:20px;height:20px;display:block;stroke:currentColor;stroke-width:1.75;pointer-events:none}
+.nic-abc-context-close:focus-visible svg{stroke-width:2.5}
 .nic-abc-context-description,.nic-abc-context-additional p,.nic-abc-context-example p{margin:0;white-space:pre-line;overflow-wrap:anywhere}
 .nic-abc-context-additional{margin-top:16px;padding-top:14px;border-top:1px solid #e2e9e5}
 .nic-abc-context-additional h3{font:inherit;font-weight:700;margin:0 0 8px}
