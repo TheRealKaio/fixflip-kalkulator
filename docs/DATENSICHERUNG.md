@@ -252,3 +252,67 @@ Formatkennung allein belegt noch nicht die Integrität der Verschlüsselung.
 Die separate Prüfung übermittelt die Datei an die geschützte Serverschnittstelle
 und kann keine Wiederherstellung veranlassen. Eine sichere Wiederherstellung
 benötigt weiterhin die vollständige Datenbank- und Löschregisterprüfung.
+
+## Zwei Sicherungsbereiche und vollständige Notfallsicherung (25.12.2026)
+
+Im verbundenen Admin gibt es nur zwei fachliche Bereiche. Die Sicherungen
+enthalten ausschließlich dauerhaft gespeicherte Daten, kein Browser-/Demo-
+Arbeitsverzeichnis und keine nicht global gespeicherten Formularentwürfe.
+
+- **Nutzerdaten sichern:** Konten mit unveränderten IDs, Authentifizierungs-
+  und persönlichen Daten, Mieter/Vermieter, Immobilien, Mietverhältnisse,
+  Abrechnungen, Dokumente inklusive Binärdaten, individuelle Berechtigungen
+  und Produkte/Freischaltungen. Gutscheinbestand einschließlich Einlösungen
+  bleibt wegen der Fremdschlüssel und Verbrauchszähler zusammen mit den
+  Freischaltungen in diesem Bereich. CSV-Nutzerliste ist separat als
+  Stammdatenübertragung gekennzeichnet und kein Backup.
+- **Website-Daten sichern:** global gespeicherte Einstellungen (inklusive
+  redaktioneller Texte, SEO, globaler Demo-Vorlage), Medien inklusive Dateien,
+  allgemeine Mitarbeiterrechte und Website-Statistiken.
+- **Vollständige Notfallsicherung** innerhalb des zweiten Bereichs:
+  konsistenter vollständiger Datenbank-Snapshot beider Bereiche aus
+  einem Zeitpunkt einschließlich Audit-Verlauf. Für einen Gesamtausfall
+  diese Datei verwenden; Teil-Sicherungen sind kein vollständiger Ersatz.
+  Temporäre Sitzungen und OAuth-Verbindungen werden nicht zurückgespielt.
+  Dies ersetzt weder einen STRATO-SQL-Dump noch die Sicherung der
+  geschützten Server-Konfiguration oder des versionierten Programmcodes.
+
+Jede Datei bleibt mit derselben authentifizierten AES-GCM-V2-Verschlüsselung
+geschützt. Der Bereich ist Teil der verschlüsselten Nutzlast; falscher Bereich,
+fehlende Tabellen, unbekannte dauerhafte Tabellen oder inkompatible Teil-
+Schemas führen zum Abbruch. Alte vollständige V1/V2-Sicherungen sind weiter
+im Bereich Datenbank lesbar und behalten die vorhandenen Migrationsregeln.
+Die Teil-Sicherungen verlangen aktuell exakt dasselbe Schema. Die
+Wiederherstellung nutzt frische 2FA, Wartungsmodus, verifizierte vollständige
+Rückfallsicherung und Journal. Nur ausgewählte Tabellen werden ersetzt;
+die vollständigen Zeilen-Hashes einschließlich des nicht ausgewählten
+dauerhaften Bestands werden vor Commit verglichen. Historische User-ID-
+und Löschregister-Sperren bleiben erhalten. Audit und temporäre Sitzungen
+sind keine Nutz- oder Website-Inhalte.
+
+### Wiederanlauf nach vollständigem Infrastrukturverlust
+
+1. Regelmäßig eine vollständige verschlüsselte Datenbanksicherung herunterladen,
+   zusätzlich die Teil-Sicherungen für gezielte Wiederherstellung. Versionierte
+   Kopien an einem getrennten, zugriffsgeschützten Standort aufbewahren
+   (idealerweise zusätzlich eine Offline-Kopie). Passphrase getrennt sichern.
+2. Programmstand (GitHub-Repository und Release-Bundle bzw. Git-Spiegel) sowie
+   geschützte STRATO-Konfiguration, Domain/DNS, SMTP-OAuth/Provider-Zugänge und
+   insbesondere den ursprünglichen Pepper gesondert offline sichern. Der Pepper
+   ist für bestehende verschlüsselte 2FA-Faktoren nötig. Keine Geheimnisse in
+   GitHub oder in die JSON-Konfigurationsdatei schreiben. Optional zusätzlich
+   nativen MariaDB-Dump des Hosters verschlüsselt/offsite sichern.
+3. Neue isolierte Instanz mit passendem Programmstand und leerer, separater
+   MariaDB bereitstellen. Geschütztes CLI `restore-system.php` mit der
+   vollständigen JSON-Datei und getrenntem Ziel verwenden; es prüft das leere
+   Ziel und sämtliche Zeilen. Passphrase interaktiv eingeben. Keine Teil-
+   Sicherung als vollständigen Restore akzeptieren. Aktuelle Löschregister
+   vor Freigabe mit dem gesicherten Stand abgleichen; verlorene Änderungen
+   seit der letzten Sicherung lassen sich nicht aus diesem Backup erzeugen.
+4. Anmeldung/2FA, Medien, Website, zwei unterschiedliche Nutzerkonten mit
+   Dokumenten und Abrechnungen sowie OAuth-Neuverbindungen prüfen. Erst dann
+   Hosting/DNS umschalten. Regelmäßige echte Wiederanlaufprobe in separater
+   Umgebung ist erforderlich. Keine hundertprozentige Garantie ohne
+   unabhängige Kopien, Schlüssel und getestete Wiederherstellung.
+   Bestehende Grenzen: 64 MB kodierte Zeilen, 72 MB entpacktes JSON, 36 MB
+   Browser-Upload; größere Sicherungen und Produktionsprobe gesondert planen.

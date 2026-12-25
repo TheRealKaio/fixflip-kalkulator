@@ -88,26 +88,30 @@ async function verifyBackupFileFlow(browser){
    if(r==='totp-status'){calls.push({r});return route.fulfill({json:{enabled:true,remaining:10}});}
    if(r==='system-backup'){
     const body=route.request().postDataJSON();calls.push({r,body});assert.equal(body.passphrase,'synthetic long passphrase');assert.equal(body.secondFactor,'123456');
-    if(body.action==='export')return route.fulfill({json:{backup}});
+    if(body.action==='export')return route.fulfill({json:{backup,scope:body.scope}});
     assert.equal(body.action,'validate','Verify-only must never request restore');assert.deepEqual(body.backup,backup);
-    return route.fulfill({json:{ok:true,counts:{nic_users:1},restoreAvailable:true,expires:9999999999,proof:'test'}});
+    return route.fulfill({json:{ok:true,scope:body.scope,counts:{nic_users:1},restoreAvailable:true,expires:9999999999,proof:'test'}});
    }
    return route.fulfill({status:404,json:{error:'Test route not implemented'}});
   });
   page.on('dialog',async dialog=>{dialogs.push(dialog.type());if(dialog.type()==='prompt')await dialog.accept('123456');else await dialog.dismiss();});
   await page.goto('https://backup.test/');
   await page.evaluate(async()=>{await window.NICAccess.init();window.NICAccess.mountUsers();});
-  const exportButton=page.getByRole('button',{name:'JSON-Sicherung herunterladen',exact:true});
-  const verifyButton=page.getByRole('button',{name:'JSON-Sicherung prüfen',exact:true});
+  const exportButton=page.getByRole('button',{name:'Datenbank herunterladen',exact:true});
+  const verifyButton=page.getByRole('button',{name:'Datenbank prüfen',exact:true});
   async function submitPassphrase(exporting){
    const modal=page.getByRole('dialog',{name:'Sicherungspassphrase'});
    await modal.locator('input[name=pass]').fill('synthetic long passphrase');
    if(exporting)await modal.locator('input[name=repeat]').fill('synthetic long passphrase');
    await modal.getByRole('button',{name:'Fortfahren'}).click();
   }
+  for(const scope of ['Nutzerdaten','Website-Daten','Datenbank']){
+   for(const action of ['herunterladen','prüfen','wiederherstellen'])
+    assert.equal(await page.getByRole('button',{name:scope+' '+action,exact:true}).count(),1);
+  }
   await exportButton.click();const downloaded=page.waitForEvent('download');await submitPassphrase(true);const download=await downloaded;
   assert.match(download.suggestedFilename(),/^Neustart-ImmoCheck_Systemsicherung_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.json$/);
-  await page.getByText('Verschlüsselte Systemsicherung zum Download bereitgestellt.',{exact:true}).waitFor();
+  await page.getByText('Verschlüsselte Datenbank-Sicherung zum Download bereitgestellt.',{exact:true}).waitFor();
   const before=calls.length;
   const wrongChooser=page.waitForEvent('filechooser');await verifyButton.click();await (await wrongChooser).setFiles({name:'einstellungen.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1}))});
   await page.getByText(/Keine ImmoCheck-Systemsicherung/).waitFor();assert.equal(calls.length,before,'Wrong file must not request 2FA or validation');
@@ -116,6 +120,7 @@ async function verifyBackupFileFlow(browser){
   await submitPassphrase(false);
   await page.getByText(/Sicherung geprüft:.*Keine Daten wiederhergestellt/).waitFor();
   assert.deepEqual(calls.filter(x=>x.r==='system-backup').map(x=>x.body.action),['export','validate']);
+  assert.deepEqual(calls.filter(x=>x.r==='system-backup').map(x=>x.body.scope),['full','full']);
   assert.deepEqual(dialogs,['prompt','prompt'],'Verify-only never prompts for database replacement');
   await download.delete();
   console.log('Backup browser passed: export/reselect exact JSON, invalid format before 2FA, verify-only cannot restore.');

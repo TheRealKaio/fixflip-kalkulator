@@ -1015,3 +1015,12 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - Alle geldbezogenen Eingabefelder verwenden den gemeinsamen `decorateEuroInput` in `assets/nebenkostenabrechnung.js`: rechtsbündiger Betrag mit zwei deutschen Nachkommastellen (z. B. 825,00), festes € rechts im Eingabefeld, getrennte Innenabstände und dezimale Mobil-Tastatur. Feldbeschriftungen enthalten keine zusätzlichen Währungsangaben; zeitliche Bedeutung bleibt in Worten im Titel erhalten.
 - Gilt insbesondere für optionale Mietkaution, Mietkonditionen, jährliche Grundsteuer, Finanzierung, Kostenpositionen, Belegabgleich (auch Teilumlage) und geleistete Vorauszahlungen. Flächen, Anteile, Zählerstände, Prozentwerte sowie reine Ausgabebeträge und Tabellenbeschriftungen behalten ihre bisherige Darstellung.
 - Komma, Dezimalpunkt und korrekt gruppierte Beträge werden verarbeitet, ein optionales eingefügtes € wird nicht mitgespeichert. Optionale Leerwerte bleiben leer; negative Werte sind nur in dafür bereits zugelassenen Kostenfeldern zulässig. Formatierung beim Verlassen des Feldes; gespeicherte Mietkonditionen bleiben Maschinen-Dezimalwerte, Finanzierungsdaten ganzzahlige Cent. Berechnungs- und Importlogik unverändert.
+
+- Verbundener Admin: Zwei Sicherungsbereiche „Nutzerdaten sichern“ und
+  „Website-Daten sichern“; darin jeweils verschlüsselt herunterladen,
+  prüfen und gezielt wiederherstellen. Vollständige Datenbank-Notfallsicherung
+  und Wartungssteuerung gehören in den zweiten Bereich. CSV ist nur eine
+  Nutzerliste. Kein separater Menüpunkt „Deine Einstellungen sichern“ im
+  verbundenen Admin; veröffentlichte Einstellungen laden bleibt an der
+  Speicherleiste. Die isolierte lokale Vorschau behält ihren lokalen
+  Konfigurationstransfer ohne Zugriff auf Nutzerdaten oder STRATO.

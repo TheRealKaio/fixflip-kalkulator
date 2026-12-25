@@ -745,6 +745,28 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             print("PASS: authenticated guest transfer, attachment rollback, ownership and existing-account protection")
             print(fixture("backup-contact-guard"))
             print(fixture("backup-current"))
+            print(fixture("backup-scoped"))
+            def backup_call(scope, action, status=200, **extra):
+                auth=json.loads(fixture("backup-api-factor"))
+                keys["c"]=auth["csrf"]
+                return call("system-backup", {"scope":scope,"action":action,"passphrase":"synthetic API test password","secondFactor":auth["factor"],**extra},"c",status=status)[0]
+            for scope,other in (("website","users"),("users","website")):
+                before=json.loads(fixture("backup-api-hashes"))
+                exported=backup_call(scope,"export")
+                assert exported["scope"]==scope
+                backup=exported["backup"]
+                backup_call(other,"validate",status=400,backup=backup)
+                fixture("backup-api-mutate",scope)
+                changed=json.loads(fixture("backup-api-hashes"))
+                assert before[scope]!=changed[scope] and before[other]==changed[other]
+                checked=backup_call(scope,"validate",backup=backup)
+                assert checked["scope"]==scope and checked["ok"]
+                # Explicit confirmation and real PHP routing, not just a mocked browser.
+                restored=backup_call(scope,"restore",backup=backup,expires=checked["expires"],proof=checked["proof"],confirm="RESTORE CURRENT DATABASE")
+                assert restored["scope"]==scope and restored["restoredCurrent"] and restored["recovery"]
+                assert json.loads(fixture("backup-api-hashes"))==before
+                assert call("maintenance-status")[0]["maintenance"] is False
+            print("PASS: actual authenticated API scoped exports, wrong-scope rejection, validation, confirmed recovery and other scope unchanged")
             print(fixture("backup-v2"))
             print("PASS: maintenance blocks read/write/login; MariaDB, real PHP API, owner isolation, revisions, document export, recovery reenrollment and deletion")
             evidence={}
