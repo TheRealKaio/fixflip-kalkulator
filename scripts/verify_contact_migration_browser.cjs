@@ -504,6 +504,54 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   }),draft());
   assert.deepEqual(annualReports,[[1830000,1530000],[1860000,1560000]]);
   console.log('PASS: two annual short-term rents persisted independently, immutable main rent and exact annual statistics');
+  // Retain distinct main lease terms; choose whether the sublet price includes
+  // both advances, with live preview and no double-counted income.
+  await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
+  await page.locator('#contactLeasePanel').evaluate(el=>{el.open=true;});
+  await page.locator('#contactLeasePanel').getByRole('button',{name:'Mietverhältnis bearbeiten',exact:true}).click();
+  await dialog.locator('[name=operatingCosts]').first().fill('297');
+  await dialog.locator('[name=heatingCosts]').first().fill('50');
+  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
+  await dialog.waitFor({state:'detached'});
+  const mainWithCosts=primarySnapshot(draft().leases[0]);
+  const secondPeriod=page.locator('#contactLeasePanel .contact-lease-tenant-row').filter({hasText:'2026-01-01'});
+  await secondPeriod.getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
+  const deduct=dialog.getByLabel('Betriebs- und Heizkosten verrechnen',{exact:true});
+  assert.equal(await deduct.isChecked(),false);
+  await deduct.check();
+  await dialog.getByText('953,00 €',{exact:true}).waitFor();
+  await dialog.getByText('1.203,00 €',{exact:true}).waitFor();
+  await dialog.getByText('1.550,00 €',{exact:true}).waitFor();
+  const layout=await dialog.evaluate(el=>{
+   const a=el.querySelector('[aria-label="Mehrerlös berücksichtigen"]').closest('.subtenant-option').getBoundingClientRect();
+   const b=el.querySelector('[aria-label="Betriebs- und Heizkosten verrechnen"]').closest('.subtenant-option').getBoundingClientRect();
+   return {sameRow:Math.abs(a.top-b.top)<2,right:b.left>=a.right-1,overflow:el.scrollHeight-el.clientHeight};
+  });
+  assert(layout.sameRow&&layout.right&&layout.overflow<=1,'Desktop options next to each other without scrollbar: '+JSON.stringify(layout));
+  await page.setViewportSize({width:390,height:844});
+  const stacked=await dialog.evaluate(el=>{
+   const a=el.querySelector('[aria-label="Mehrerlös berücksichtigen"]').closest('.subtenant-option').getBoundingClientRect();
+   const b=el.querySelector('[aria-label="Betriebs- und Heizkosten verrechnen"]').closest('.subtenant-option').getBoundingClientRect();
+   return b.top>=a.bottom-1;
+  });
+  assert.equal(stacked,true,'Mobile options stacked');
+  await page.setViewportSize({width:1440,height:1000});
+  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
+  await dialog.waitFor({state:'detached'});
+  assert.deepEqual(primarySnapshot(draft().leases[0]),mainWithCosts);
+  assert.equal(draft().leases[0].residents[0].shortTerm.deductAncillary,undefined);
+  assert.equal(draft().leases[0].residents[1].shortTerm.deductAncillary,true);
+  await page.reload();
+  await page.locator('#contactOverview').waitFor({state:'attached'});
+  assert.deepEqual(primarySnapshot(draft().leases[0]),mainWithCosts);
+  assert.equal(draft().leases[0].residents[1].shortTerm.deductAncillary,true);
+  const withAncillary=await page.evaluate(data=>{
+   const result=window.NICProfitability.build({objects:data.objects,units:data.units,leases:data.leases,archive:[],year:2026});
+   return [result.totals.coldRent,result.totals.shortTermSurplus,result.totals.operatingAdvance,result.totals.heatingAdvance,result.totals.income];
+  },draft());
+  assert.deepEqual(withAncillary,[1443600,1143600,356400,60000,1860000]);
+  console.log('PASS: inclusive sublet cost option, desktop/mobile layout, exact preview and reload with unchanged main lease');
+
 
 
   await page.reload();

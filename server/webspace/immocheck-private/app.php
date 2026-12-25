@@ -1230,7 +1230,8 @@ function nic_contact_migration_master(array $objects,array $units,array $leases,
                 if($resident->role!=='Untermieter'||!$short instanceof stdClass||!$date($start)||($end!==''&&!$date($end))||
                     !is_int($short->amountCents??null)||$short->amountCents<0||$short->amountCents>999999999999||
                     !in_array($short->basis??null,['total','monthly'],true)||!is_bool($short->includeSurplus??null)||
-                    array_diff(array_keys((array)$short),['amountCents','basis','includeSurplus'])||
+                    (property_exists($short,'deductAncillary')&&!is_bool($short->deductAncillary))||
+                    array_diff(array_keys((array)$short),['amountCents','basis','includeSurplus','deductAncillary'])||
                     ($end!==''&&$short->basis==='total'&&(new DateTimeImmutable($start,new DateTimeZone('UTC')))->diff(new DateTimeImmutable($end,new DateTimeZone('UTC')))->days>3660))
                     throw new InvalidArgumentException('Kurzzeitvermietung: Bitte Zeitraum und Pauschalmiete prüfen.');
             }

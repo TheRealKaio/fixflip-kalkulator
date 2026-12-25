@@ -79,6 +79,17 @@ shortBook.get('Bewohnerzuordnungen')[1][5]='';
 assert.equal(imported(shortFixture,shortBook).leases[0].residents[0].end,'');
 shortBook.get('Bewohnerzuordnungen')[1][8]='Monat';
 assert.equal(imported(shortFixture,shortBook).leases[0].residents[0].shortTerm.basis,'monthly');
+shortBook.get('Bewohnerzuordnungen')[1][10]='Ja';
+const withDeduct=imported(shortFixture,shortBook);
+assert.equal(withDeduct.leases[0].residents[0].shortTerm.deductAncillary,true);
+assert.deepEqual(withDeduct.leases[0].periods,shortFixture.leases[0].periods);
+const deductBook=workbook(withDeduct),deductRestored=imported(withDeduct,deductBook);
+assert.equal(deductRestored.leases[0].residents[0].shortTerm.deductAncillary,true);
+deductBook.get('Bewohnerzuordnungen')[1][10]='Nein';
+assert.equal(imported(withDeduct,deductBook).leases[0].residents[0].shortTerm.deductAncillary,undefined);
+const legacyShort=workbook(shortFixture);legacyShort.set('Bewohnerzuordnungen',legacyShort.get('Bewohnerzuordnungen').map(row=>row.slice(0,10)));
+assert.deepEqual(imported(shortFixture,legacyShort).leases,shortFixture.leases);
+
 const legacyResidents=workbook(wgFixture);legacyResidents.set('Bewohnerzuordnungen',legacyResidents.get('Bewohnerzuordnungen').map(row=>row.slice(0,6)));
 assert.deepEqual(imported(wgFixture,legacyResidents).leases,wgFixture.leases);
 const edit=workbook(fixture);

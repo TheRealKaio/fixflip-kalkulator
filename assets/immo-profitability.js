@@ -54,7 +54,12 @@
   const date=new Date(current*DAY);
   return new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate();
  };
- function regularColdRentFor(lease,from,to){
+ function ancillaryCents(lease,term){
+  const operating=asCents(enDecimal(term?.operatingCosts));
+  const heating=lease.costMode==='flat'?0:asCents(enDecimal(term?.heatingCosts));
+  return nonnegative(operating)&&nonnegative(heating)&&nonnegative(operating+heating)?operating+heating:null;
+ }
+ function regularRentFor(lease,from,to,amountFor){
   from=typeof from==='string'?day(from):from;to=typeof to==='string'?day(to):to;
   const start=day(lease?.start),end=lease?.end?day(lease.end):Infinity;
   if(!finite(start)||!finite(from)||!finite(to)||to<from||from<start||to>end||to-from>3660)return null;
@@ -63,18 +68,20 @@
   let index=-1,value=0;
   for(let current=from;current<=to;current++){
    while(index+1<periods.length&&periods[index+1].start<=current)index++;
-   const amount=asCents(enDecimal(periods[index]?.coldRent));
+   const amount=amountFor(lease,periods[index]);
    if(!nonnegative(amount))return null;
    value+=amount/daysInMonth(current);
   }
   return nonnegative(round(value))?round(value):null;
  }
+ const regularColdRentFor=(lease,from,to)=>regularRentFor(lease,from,to,(_,term)=>asCents(enDecimal(term?.coldRent)));
+ const regularAncillaryFor=(lease,from,to)=>regularRentFor(lease,from,to,ancillaryCents);
  // Calendar-month accounting: evaluate a complete month before allocating the
  // net margin to a reporting slice. This keeps year boundaries and arbitrary
  // adjacent slices consistent, even when a monthly booking remains open.
  const monthStart=current=>{const d=new Date(current*DAY);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1)/DAY;};
  const monthEnd=current=>monthStart(current)+daysInMonth(current)-1;
- function shortTermSurplus(lease,from,to){
+ function shortTermCalculation(lease,from,to){
   from=typeof from==='string'?day(from):from;to=typeof to==='string'?day(to):to;
   if(!finite(from)||!finite(to)||to<from)return null;
   const leaseStart=day(lease.start),leaseEnd=lease.end?day(lease.end):Infinity;
@@ -85,17 +92,17 @@
    const start=day(record.start),end=record.end?day(record.end):leaseEnd;
    if(record.role!=='Untermieter'||!finite(start)||Number.isNaN(end)||end<start||
       start<leaseStart||end>leaseEnd||!nonnegative(value.amountCents)||
-      value.amountCents>999999999999||!['total','monthly'].includes(value.basis))return null;
+      value.amountCents>999999999999||!['total','monthly'].includes(value.basis)||value.deductAncillary!==undefined&&typeof value.deductAncillary!=='boolean')return null;
    if(value.basis==='total'&&!record.end){if(start<=to&&end>=from)return null;continue;}
    if(start>monthEnd(to)||end<monthStart(from))continue;
    bookings.push({start,end,...value});
   }
-  if(!bookings.length)return 0;
+  if(!bookings.length)return {surplus:0,ancillary:0};
   const periods=termsFor(lease);
   if(!finite(leaseStart)||invalidTerms(periods,leaseStart,leaseEnd))return null;
-  let surplus=0,index=-1;
+  let surplus=0,ancillary=0,index=-1;
   for(let first=monthStart(from);first<=to;first=monthEnd(first)+1){
-   const last=monthEnd(first),days=daysInMonth(first),gross=new Map();
+   const last=monthEnd(first),days=daysInMonth(first),gross=new Map(),deductAncillary=new Set();
    for(const booking of bookings){
     const begin=Math.max(first,booking.start),finish=Math.min(last,booking.end);
     if(begin>finish)continue;
@@ -105,15 +112,20 @@
     for(let current=begin;current<=finish;current++){
      const daily=round(booking.amountCents*((current-origin+1)/denominator))-round(booking.amountCents*((current-origin)/denominator));
      gross.set(current,(gross.get(current)||0)+daily);
+     if(booking.deductAncillary===true)deductAncillary.add(current);
     }
    }
-   let grossTotal=0,baseTotal=0,positiveTotal=0,weightBefore=0,weightThrough=0;
+   let grossTotal=0,baseTotal=0,positiveTotal=0,weightBefore=0,weightThrough=0,ancillaryBefore=0,ancillaryThrough=0;
    for(let current=first;current<=last;current++){
     while(index+1<periods.length&&periods[index+1].start<=current)index++;
     if(!gross.has(current))continue;
     const amount=asCents(enDecimal(periods[index]?.coldRent));
     if(!nonnegative(amount))return null;
-    const base=amount/days,daily=gross.get(current);
+    const costs=deductAncillary.has(current)?ancillaryCents(lease,periods[index]):0;
+    if(!nonnegative(costs))return null;
+    const costShare=costs/days,base=amount/days+costShare,daily=gross.get(current);
+    if(current<from)ancillaryBefore+=costShare;
+    if(current<=to)ancillaryThrough+=costShare;
     grossTotal+=daily;baseTotal+=base;
     const weight=Math.max(0,daily-base);
     positiveTotal+=weight;
@@ -123,9 +135,11 @@
    if(!nonnegative(grossTotal)||!nonnegative(round(baseTotal)))return null;
    const extra=Math.max(0,grossTotal-round(baseTotal));
    if(extra&&positiveTotal>0)surplus+=round(extra*weightThrough/positiveTotal)-round(extra*weightBefore/positiveTotal);
+   ancillary+=round(ancillaryThrough)-round(ancillaryBefore);
   }
-  return nonnegative(surplus)?surplus:null;
+  return nonnegative(surplus)&&nonnegative(ancillary)?{surplus,ancillary}:null;
  }
+ const shortTermSurplus=(lease,from,to)=>shortTermCalculation(lease,from,to)?.surplus??null;
  function currentRentForObject(units,leases,objectId,asOf,objectWg=false){
   const today=day(asOf);
   const known=[];let total=0;
@@ -922,5 +936,5 @@
     ['principal','afterFinancing','income','expenses'].some(key=>summary.coverage[key]?.known<summary.coverage[key]?.total)||
     report.units.some(row=>row.partialCosts||row.partialIncome||row.missingHeating)};
  }
- return Object.freeze({build,estimateLoan,billingYearStatuses,portfolioWealth,shortTermSurplus,regularColdRentFor});
+ return Object.freeze({build,estimateLoan,billingYearStatuses,portfolioWealth,shortTermSurplus,shortTermCalculation,regularColdRentFor,regularAncillaryFor});
 });
