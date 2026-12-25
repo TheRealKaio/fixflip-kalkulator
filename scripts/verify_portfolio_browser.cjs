@@ -7,7 +7,7 @@ const {chromium,webkit,devices}=require('playwright');
 const source=fs.readFileSync('assets/immo-profitability.js','utf8')+'\n'+require('./read-settlement-source.cjs')();
 const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/checkbox.css" data-nic-checkboxes><main id="nicContentView"></main><script src="/workspace.js"></script></html>';
 
-async function fixture(browser,options={},settings=null,limited=false,withPicker=false){
+async function fixture(browser,options={},settings=null,limited=false,withPicker=false,shortTerm=false){
  const page=await browser.newPage(options);
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
@@ -17,9 +17,12 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   return route.fulfill(route.request().url().endsWith('.js')
   ?{contentType:'text/javascript; charset=utf-8',body:withPicker?fs.readFileSync('assets/one-tap-select.js','utf8')+'\n'+source:source}:{contentType:'text/html; charset=utf-8',body:withPicker?html.replace('<main', '<style>'+fs.readFileSync('assets/desktop-density.css','utf8')+'</style><main'):html});
  });
- await page.addInitScript(({settings,limited})=>{
+ await page.addInitScript(({settings,limited,shortTerm})=>{
   if(settings)window.NICSettings={current:{access:{settlement:settings}}};
   const fallbackStart=new Date().getFullYear()+'-01-01';
+  const sublet=(id,start,end,amountCents,deductAncillary=false)=>shortTerm?{residents:[{
+   id,contactId:'1',role:'Untermieter',start,end,shortTerm:{amountCents,basis:'monthly',includeSurplus:true,deductAncillary}
+  }]}:{};
   localStorage.setItem('nic-settlement-draft-v1',JSON.stringify({modelVersion:2,
    objects:[{id:'one',fields:{propertyName:'Musterweg',propertyArea:'60',propertyUnits:'1'},heating:{enabled:true},heatingPeriods:{2025:{}},wealthBasis:{valueCents:16000000,date:'2025-01-01',acquiredOn:'2025-01-01'}},
     {id:'two',fields:{propertyName:'Parkweg',propertyArea:'75,25',propertyUnits:'1'}}],
@@ -27,15 +30,15 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
     {id:'u2',objectId:'two',name:'Wohnung 2',area:'70',...(limited?{financingProfile:{status:'financed',monthlyRateCents:60402,monthlyInterestCents:41888,annualDepreciationCents:214600}}:{})}],
    leases:[{id:'l1',unitId:'u1',tenantId:'0',start:'2024-01-01',end:'2024-12-31',
     periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'100',heatingCosts:''}]},
-    {id:'l2',unitId:'u1',tenantId:'0',start:'2025-01-01',end:'2025-12-31',
+    {id:'l2',unitId:'u1',tenantId:'0',start:'2025-01-01',end:'2025-12-31',...sublet('sub-2025','2025-01-01','2025-12-31',152500),
      periods:[{validFrom:'2025-01-01',coldRent:'1000',operatingCosts:'100',heatingCosts:limited?'':'10'}]},
     {id:'l3',unitId:'u2',tenantId:'0',start:'2025-01-01',end:'2025-12-31',
      periods:[{validFrom:'2025-01-01',coldRent:'500',operatingCosts:'50',heatingCosts:'10'}]},
-    ...(!limited&&fallbackStart>'2025-01-01'?[{id:'current',unitId:'u1',tenantId:'0',start:fallbackStart,end:'',
+    ...(!limited&&fallbackStart>'2025-01-01'?[{id:'current',unitId:'u1',tenantId:'0',start:fallbackStart,end:'',...sublet('sub-current',fallbackStart,'',155000,true),
      periods:[{validFrom:fallbackStart,coldRent:'750',operatingCosts:'100',heatingCosts:'10'}]}]:[]),
     ...(limited&&fallbackStart!=='2025-01-01'?[{id:'l4',unitId:'u2',tenantId:'0',start:fallbackStart,end:'',
      periods:[{validFrom:fallbackStart,coldRent:'500',operatingCosts:'50',heatingCosts:'10'}]}]:[])],
-   contacts:[['Mieter/in','Julia','Beispiel']]
+   contacts:[['Mieter/in','Julia','Beispiel'],...(shortTerm?[['Untermieter','Mia','Beispiel']]:[])]
   }));
   const archive=(objectId,unitId,amount)=>({id:unitId+'-2025',objectId,unitId,year:'2025',
    periodStart:'2025-01-01',periodEnd:'2025-12-31',savedAt:'2026-03-19T12:15:00Z',
@@ -50,7 +53,7 @@ async function fixture(browser,options={},settings=null,limited=false,withPicker
   const renter={...owner,id:'u1-tenant-2025',leaseId:'previous-tenant',periodEnd:'2025-05-31'};
   if(limited)owner.editData.rows.push(['umlagefaehig',['Heizkosten','Direktzuordnung','500,00','','',''],[],{}]);
   localStorage.setItem('nic-settlement-archive-v1',JSON.stringify(limited?[owner]:[owner,renter,archive('two','u2','1.200,00')]));
- },{settings,limited});
+ },{settings,limited,shortTerm});
  await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await page.locator('#objectDetailPanel').waitFor({state:'attached'});
  return {page,errors};
@@ -438,14 +441,19 @@ async function assertPortfolioDropdowns(browser){
   }
   await page.locator('#portfolioYear').selectOption('2024');
   await sameBalance();
+  const historicalTile=metrics.locator('.metric[data-metric="rentPerSqm"]');
+  assert.match(await historicalTile.innerText(),/Ø monatliche Kaltmiete/);
+  assert.match(await historicalTile.locator('b').innerText(),/^8,33\s*€\/m²$/);
+  await page.locator('#portfolioYear').selectOption('current');
   const currentTile=metrics.locator('.metric').filter({hasText:'Aktuelle monatliche Kaltmiete'});
   assert.equal(await currentTile.count(),1);
   if(new Date().getFullYear()>2025)assert.match(await currentTile.locator('b').innerText(),/^12,50\s*€\/m²$/);
   await currentTile.locator('.portfolio-info-button').click();
   const rentHelp=page.locator('dialog.portfolio-info-dialog');
-  assert.match(await rentHelp.innerText(),/Heute gültige Kaltmiete aus dem Mietvertrag/);
-  assert.match(await rentHelp.innerText(),/Unabhängig vom ausgewählten Abrechnungsjahr/);
+  assert.match(await rentHelp.innerText(),/Heute gültige Hauptkaltmieten/);
+  assert.match(await rentHelp.innerText(),/Bei Auswahl eines Jahres gilt stattdessen der jeweilige Monatsdurchschnitt/);
   await rentHelp.getByRole('button',{name:'Schließen',exact:true}).click();
+  await page.locator('#portfolioYear').selectOption('2024');
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/6\.000,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/1\.800,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/n\.a\./);
@@ -454,7 +462,7 @@ async function assertPortfolioDropdowns(browser){
   assert.doesNotMatch(await stats.textContent(),/keine bestätigten Zahlungseingänge/);
   await page.locator('#portfolioPeriod').selectOption('month');
   await sameBalance();
-  if(new Date().getFullYear()>2025)assert.match(await currentTile.locator('b').innerText(),/^12,50\s*€\/m²$/);
+  assert.match(await historicalTile.locator('b').innerText(),/^8,33\s*€\/m²$/);
   assert.doesNotMatch(await metrics.innerText(),/Ø pro Monat:/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/500,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/150,00/);
@@ -720,6 +728,34 @@ async function assertPortfolioDropdowns(browser){
   }
   assert.deepEqual(archiveFixture.errors,[]);
   await archivePage.close();
+  const subletFixture=await fixture(browser,{viewport:{width:1440,height:900}},null,false,false,true);
+  const sp=subletFixture.page,ss=sp.locator('#statistik');
+  await sp.getByRole('button',{name:'Statistik',exact:true}).click();
+  await ss.locator('#portfolioObject').selectOption('one');
+  const metric=key=>ss.locator('.metric[data-metric="'+key+'"] b');
+  const money=n=>new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(n);
+  const value=async(key,expected)=>assert.equal((await metric(key).innerText()).replace(/\s/g,''),expected.replace(/\s/g,''));
+  await ss.locator('#portfolioYear').selectOption('2025');
+  await value('rentPerSqm',money(25.42)+'/m²');
+  await value('coldRent',money(18300));
+  await value('income',money(19620));
+  const balance=ss.locator('.metric[data-metric="afterFinancing"] b,.metric[data-metric="availableBalance"] b');
+  assert.equal((await balance.innerText()).replace(/\s/g,''),money(16580).replace(/\s/g,''));
+  assert.equal((await ss.locator('.wealth-hero b').innerText()).replace(/\s/g,''),money(17180).replace(/\s/g,''));
+  await ss.locator('#portfolioPeriod').selectOption('month');
+  await value('rentPerSqm',money(25.42)+'/m²');
+  await value('coldRent',money(1525));
+  if(new Date().getFullYear()>2025){
+   await ss.locator('#portfolioYear').selectOption(String(new Date().getFullYear()));
+   await value('rentPerSqm',money(24)+'/m²');
+   await value('coldRent',money(1440));
+   await value('income',money(1550));
+   await ss.locator('#portfolioYear').selectOption('current');
+   await value('rentPerSqm',money(24)+'/m²');
+  }
+  assert.deepEqual(subletFixture.errors,[]);
+  await sp.close();
+  console.log('PASS: selected year and current rent per m², cashflow and wealth contain short-term surplus exactly once.');
   console.log('Settlement statistics and archive header/filters verified across desktop, tablet and phone layouts.');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

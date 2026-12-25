@@ -159,7 +159,19 @@
     const periods=termsFor(lease);
     if(invalidTerms(periods,start,end))return null;
     const terms=periods.filter(term=>term.start<=today).at(-1);
-    return asCents(enDecimal(terms?.coldRent));
+    const base=asCents(enDecimal(terms?.coldRent));
+    // The contractual monthly base stays a snapshot of today's terms. Only
+    // currently active, explicitly approved sublets add their calendar-month
+    // surplus, with the same cost offset and proration as period statistics.
+    const residents=(lease.residents||[]).filter(record=>{
+     if(record.shortTerm?.includeSurplus!==true)return false;
+     const first=day(record.start),last=record.end?day(record.end):end;
+     if(!finite(first)||Number.isNaN(last)||last<first)return true;
+     if(record.shortTerm.basis==='total'&&!record.end)return false;
+     return first<=today&&last>=today;
+    });
+    const surplus=shortTermSurplus({...lease,residents},monthStart(today),monthEnd(today));
+    return nonnegative(base)&&nonnegative(surplus)&&nonnegative(base+surplus)?base+surplus:null;
    });
    if(area!==null&&rents.every(nonnegative))known.push({rent:sum(rents),area});
   }
@@ -921,7 +933,7 @@
   const totals=rollup(objectRows);
   // Only for the summary tile; never change statement totals or unit results.
   return {totals,objects:objectRows,units:unitRows,availableBalance:availableBalance(totals),...(current?{currentYear}:{}),
-   currentRent:objectId?currentRentForObject(units,leases,objectId,asOf,objects.find(object=>byId(object.id,objectId))?.wg===true):null};
+   currentRent:useLatest&&objectId?currentRentForObject(units,leases,objectId,asOf,objects.find(object=>byId(object.id,objectId))?.wg===true):null};
  }
  // The headline and wealth card must use the exact same filtered balance, including partial amounts.
  function portfolioWealth(report,useAvailable){
