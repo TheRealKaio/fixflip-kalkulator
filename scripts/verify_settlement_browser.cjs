@@ -2738,25 +2738,79 @@ try{
  });
  await recoveryPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await recoveryPage.locator('#tenantContact').waitFor({state:'attached'});
- // Reserve two lines at every width, even if the message only needs one.
- for(const width of [390,820,1440]){
+ // The original logo uses two transparent source layers. Long filenames and
+ // status lines must be ellipsized independently without moving the text.
+ for(const width of [320,390,820,1440]){
   await recoveryPage.setViewportSize({width,height:900});
-  const heights=await recoveryPage.locator('#uploadSelection').evaluate(el=>{
-   el.hidden=false;el.textContent='Einlesen …';const a=getComputedStyle(el);const h1=parseFloat(a.height),line=parseFloat(a.lineHeight);
-   el.textContent='Ein längerer Statushinweis '.repeat(30);const h2=parseFloat(getComputedStyle(el).height);
-   return [h1,h2,line,a.overflowY,a.whiteSpace];
+  // The manual entry route deliberately starts in step 2; use the actual
+  // wizard navigation to return to the visible import panel before measuring.
+  await clickWizard(recoveryPage,recoveryPage.locator('.wizard-step').nth(0));
+  const importBox=recoveryPage.locator('#abrechnung .wizard-panel[data-panel="0"] .billing-intake-status');
+  await importBox.waitFor({state:'visible'});
+  assert.ok(await importBox.isVisible(),'Import box must be visible at viewport '+width);
+  const status=importBox.locator('#uploadSelection'),indicator=importBox.locator('.billing-import-indicator');
+  await status.evaluate(el=>{
+   el.hidden=false;delete el.dataset.processing;el.dataset.file='SehrLangerOriginalDateinameOhneTrennstellen'.repeat(12)+'.pdf';
+   const line=document.createElement('div');line.textContent='Ein sehr langer Statushinweis mit Beträgen und Erläuterungen. '.repeat(30);el.replaceChildren(line);
   });
-  assert.equal(heights[0],heights[1]);assert.ok(Math.abs(heights[0]-2*heights[2])<1);
-  assert.equal(heights[3],'hidden');assert.equal(heights[4],'nowrap');
-  const status=recoveryPage.locator('#uploadSelection');
-  await status.evaluate(el=>{el.dataset.file='Grimm.heic';el.textContent='27 Positionen · 2 Fragmente';el.dataset.processing='true';});
-  const indicator=recoveryPage.locator('.billing-import-indicator');
+  const geometry=()=>status.evaluate(el=>{
+   const box=el.closest('.billing-intake-status'),rect=box.getBoundingClientRect(),value=el.getBoundingClientRect(),line=el.firstElementChild,lineRect=line.getBoundingClientRect(),file=getComputedStyle(el,'::before'),lineStyle=getComputedStyle(line),outer=getComputedStyle(el);
+   return {x:value.x,y:value.y,w:value.width,h:value.height,boxHeight:rect.height,lineHeight:parseFloat(outer.lineHeight),
+    boxOverflow:[box.scrollWidth-box.clientWidth,box.scrollHeight-box.clientHeight],statusOverflowY:el.scrollHeight-el.clientHeight,
+    lineFits:lineRect.left>=rect.left&&lineRect.right<=rect.right&&lineRect.bottom<=rect.bottom,
+    clipped:line.scrollWidth>line.clientWidth,fileEllipsis:file.textOverflow,detailEllipsis:lineStyle.textOverflow,fileNoWrap:file.whiteSpace,detailNoWrap:lineStyle.whiteSpace,
+    lineHidden:lineStyle.overflowX,fileHidden:file.overflowX};
+  });
+  await status.waitFor({state:'visible'});
+  const before=await geometry();
+  assert.ok(before.w>0&&before.h>0&&before.boxHeight>0,'Status has a rendered geometry at viewport '+width);
+  assert(before.boxOverflow.every(n=>n<=1)&&before.statusOverflowY<=1&&before.lineFits&&before.clipped,JSON.stringify(before));
+  assert.ok(Math.abs(before.h-2*before.lineHeight)<1,'Exactly two lines reserved');
+  assert.equal(before.fileEllipsis,'ellipsis');assert.equal(before.detailEllipsis,'ellipsis');
+  assert.equal(before.fileNoWrap,'nowrap');assert.equal(before.detailNoWrap,'nowrap');assert.equal(before.lineHidden,'hidden');assert.equal(before.fileHidden,'hidden');
+  await status.evaluate(el=>{el.dataset.processing='true';});
+  const processing=await geometry();
+  assert.deepEqual([processing.x,processing.y,processing.w,processing.h,processing.boxHeight],[before.x,before.y,before.w,before.h,before.boxHeight],'Text area must not jump when scan starts');
   assert.equal(await indicator.evaluate(el=>getComputedStyle(el).display==='block'),width>=768);
+  if(width>=768){
+   const icon=await indicator.evaluate(el=>{
+    const r=el.getBoundingClientRect(),box=el.parentElement.getBoundingClientRect(),message=el.parentElement.querySelector('#uploadSelection').getBoundingClientRect();
+    return {width:r.width,height:r.height,center:Math.abs((r.top+r.bottom)/2-(box.top+box.bottom)/2),gap:message.left-r.right,
+     inside:r.left>=box.left&&r.right<=box.right&&r.top>=box.top&&r.bottom<=box.bottom};
+   });
+   assert(Math.abs(icon.width-50)<1&&Math.abs(icon.height-50)<1&&icon.center<1&&icon.gap>=9&&icon.inside,JSON.stringify(icon));
+   const motion=await indicator.evaluate(async el=>{
+    const house=el.querySelector('.billing-import-house'),wave=el.querySelector('.billing-import-wave');
+    const animation=wave.getAnimations()[0];animation.pause();animation.currentTime=0;await new Promise(resolve=>requestAnimationFrame(resolve));
+    const first=getComputedStyle(wave).transform,staticFirst=getComputedStyle(house).transform,houseAnimation=getComputedStyle(house).animationName;
+    animation.currentTime=1800;await new Promise(resolve=>requestAnimationFrame(resolve));
+    const second=getComputedStyle(wave).transform,staticSecond=getComputedStyle(house).transform;animation.play();
+    const read=async(node,shift=0)=>{
+     const canvas=document.createElement('canvas');canvas.width=canvas.height=256;const ctx=canvas.getContext('2d');const image=new Image();image.src=node.getAttribute('href');await image.decode();
+     ctx.drawImage(image,Number(node.getAttribute('x')),Number(node.getAttribute('y'))+shift,Number(node.getAttribute('width')),Number(node.getAttribute('height')));
+     return ctx.getImageData(0,0,256,256).data;
+    };
+    const fixed=await read(house),waves=await Promise.all([-3,0,3].map(shift=>read(wave,shift)));
+    const hasGap=waves.every(layer=>{for(let i=3;i<fixed.length;i+=4)if(fixed[i]>0&&layer[i]>0)return false;return true;});
+    return {first,second,staticFirst,staticSecond,houseAnimation,hasGap,transparent:fixed[3]===0&&waves.every(layer=>layer[3]===0)};
+   });
+   assert.notEqual(motion.first,motion.second,'Only yellow wave changes position');
+   assert.equal(motion.staticFirst,motion.staticSecond);assert.equal(motion.houseAnimation,'none');
+   assert(motion.hasGap&&motion.transparent,'Source layers stay separate in every animated position and have transparent backgrounds');
+  }
   await recoveryPage.emulateMedia({reducedMotion:'reduce'});
   assert.equal(await indicator.locator('.billing-import-wave').evaluate(el=>getComputedStyle(el).animationName),'none');
   await recoveryPage.emulateMedia({reducedMotion:'no-preference'});
+  // Excel also presents explicit title/detail nodes; both stay clipped to their line.
+  const explicit=await status.evaluate(el=>{
+   const name=document.createElement('strong'),detail=document.createElement('div');name.textContent='Langer Import-Titel '.repeat(60);detail.textContent='Lange Import-Details '.repeat(60);el.replaceChildren(name,detail);
+   const box=el.closest('.billing-intake-status'),r=box.getBoundingClientRect();
+   return {pseudo:getComputedStyle(el,'::before').content,overflow:[box.scrollWidth-box.clientWidth,box.scrollHeight-box.clientHeight],rows:[name,detail].map(node=>{const style=getComputedStyle(node),line=node.getBoundingClientRect();return {ellipses:style.textOverflow==='ellipsis'&&style.whiteSpace==='nowrap'&&style.overflowX==='hidden'&&node.scrollWidth>node.clientWidth,inside:line.left>=r.left&&line.right<=r.right&&line.top>=r.top&&line.bottom<=r.bottom};})};
+  });
+  assert(['none','normal'].includes(explicit.pseudo));assert(explicit.overflow.every(n=>n<=1)&&explicit.rows.every(r=>r.ellipses&&r.inside),JSON.stringify(explicit));
   await status.evaluate(el=>{delete el.dataset.processing;delete el.dataset.file;});
   assert.equal(await indicator.evaluate(el=>getComputedStyle(el).display),'none');
+  assert.equal(await status.evaluate(el=>el.closest('.billing-intake-status').getBoundingClientRect().height),before.boxHeight);
  }
  await clickWizard(recoveryPage,recoveryPage.locator('.wizard-step').nth(1));
  const tenantSelect=recoveryPage.locator('#tenantContact');

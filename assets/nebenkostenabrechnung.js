@@ -5,6 +5,18 @@
   const settlementPalette=Object.freeze({green:'#075c55',yellow:'#f6c944',blue:'#3279c8',surface:'#edf4fc'});
   // Heating catalog v1. IDs remain stable when labels change or templates are reset.
   const statisticsKey='nic-settlement-statistics-v1';
+  // Stable dashboard IDs are independent of labels and the cashflow's
+  // available-balance fallback. Keep the existing six-card default order.
+  const portfolioTileCatalog=Object.freeze([
+   ['income','Einnahmen gesamt'],['coldRent','Kaltmieteinnahmen'],['expenses','Ausgaben gesamt (ohne Finanzierung)','Ohne Finanzierung'],
+   ['operatingAdvance','Betriebskostenvorauszahlungen'],['heatingAdvance','Heizkostenvorauszahlungen'],['rate','Finanzierungsraten'],
+   ['allocatable','Umlagefähige Kosten'],['nonAllocatable','Nicht umlagefähige Kosten'],['afterFinancing','Cashflow vor Steuern'],['rentPerSqm','Ø monatliche Kaltmiete je\u00a0m²']
+  ]);
+  const defaultPortfolioTiles=Object.freeze(['income','expenses','coldRent','rate','afterFinancing','rentPerSqm']);
+  const portfolioTileLimit=9;
+  function validPortfolioTiles(tiles){
+   return Array.isArray(tiles)&&[6,portfolioTileLimit].includes(tiles.length)&&new Set(tiles).size===tiles.length&&tiles.every(key=>portfolioTileCatalog.some(([id])=>id===key));
+  }
   const heatingCatalogKey = 'nic-settlement-heating-catalog-v1';
   const heatingCatalogTemplates = {
     heating: [
@@ -236,6 +248,12 @@
     button.addEventListener('click',onClose);
     return button;
   }
+  function setImportStatusMessage(node,message){
+    const text=String(message??'');
+    if(!text){node.replaceChildren();return;}
+    const line=document.createElement('div');line.className='billing-import-status-line';line.textContent=text;
+    node.replaceChildren(line);
+  }
   function settlementNotice(message,options) {
     if(typeof window.NICNotice==='function')return window.NICNotice(message,{...options,signalColor:settlementPalette.yellow});
     window.alert(message);
@@ -445,9 +463,9 @@
   };
   // Legacy statistics preferences are preserved during ZIP backup/restore.
   function validStatisticsSettings(value){
-   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!['showEstimate','years'].includes(key)))return false;
+   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!['showEstimate','years','tiles'].includes(key)))return false;
    const years=value.years??{};
-   return (value.showEstimate===undefined||typeof value.showEstimate==='boolean')&&typeof years==='object'&&!Array.isArray(years)&&
+   return (value.showEstimate===undefined||typeof value.showEstimate==='boolean')&&(!Object.hasOwn(value,'tiles')||validPortfolioTiles(value.tiles))&&typeof years==='object'&&!Array.isArray(years)&&
     Object.entries(years).length<=150&&Object.entries(years).every(([year,entries])=>/^(19|20|21)\d{2}$/.test(year)&&
      entries&&typeof entries==='object'&&!Array.isArray(entries)&&Object.entries(entries).every(([key,entry])=>
       ['tax','property','rent'].includes(key)&&entry&&typeof entry==='object'&&Object.keys(entry).every(name=>['source','rate'].includes(name))&&
@@ -455,7 +473,12 @@
        Number.isFinite(entry.rate)&&entry.rate>(key==='tax'?-1:-100)&&entry.rate<=100&&(key!=='tax'||entry.rate>=0))));
   }
   function statisticsSettings(){
-   try{const value=JSON.parse(settlementStorage.getItem(statisticsKey)||'{}');return validStatisticsSettings(value)?value:{};}catch{return {};}
+   try{
+    const value=JSON.parse(settlementStorage.getItem(statisticsKey)||'{}');
+    if(validStatisticsSettings(value))return value;
+    if(value&&typeof value==='object'&&!Array.isArray(value)&&Object.hasOwn(value,'tiles')){const {tiles,...legacy}=value;if(validStatisticsSettings(legacy))return legacy;}
+    return {};
+   }catch{return {};}
   }
   async function confirmSettlementStorage(store,owner,currentStore,currentOwner){
     if(!store)return;
@@ -1279,10 +1302,10 @@ Mit freundlichen Grüßen
           </div>
         </div>
         <label class="field"><span>Darstellung</span><select id="portfolioPeriod"><option value="year">Gesamtzeitraum</option><option value="month">Monatsdurchschnitt</option></select></label>
-        <label class="field"><span>Ansicht</span><select id="portfolioGrouping"><option value="objects">Nach Objekten</option><option value="units">Nach Einheiten</option></select></label>
+        <div class="field portfolio-grouping-field"><span id="portfolioGroupingLabel">Ansicht</span><div class="portfolio-grouping-row"><select id="portfolioGrouping" aria-labelledby="portfolioGroupingLabel"><option value="objects">Nach Objekten</option><option value="units">Nach Einheiten</option></select><button type="button" class="contact-edit portfolio-tile-picker" aria-label="Kacheln auswählen" title="Kacheln auswählen" aria-haspopup="dialog" aria-expanded="false"></button></div></div>
       </div>
       <p class="mini portfolio-status" role="status"></p>
-      <div class="portfolio-metrics" aria-label="Wirtschaftliche Übersicht"></div>
+      <div class="portfolio-metrics" aria-label="Wirtschaftliche Übersicht"></div><p class="portfolio-tile-announcement" role="status" aria-live="polite"></p>
       <div class="portfolio-rows"></div>`;
     tabs.parentElement.append(portfolioPage);
     const pageButtons = [...tabs.querySelectorAll('[data-page]')];
@@ -1366,15 +1389,122 @@ Mit freundlichen Grüßen
     const portfolioStatus=portfolioPage.querySelector('.portfolio-status');
     const portfolioCurrency=new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'});
     const portfolioNumber=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
-    const portfolioSummary=[
-     ['income','Einnahmen gesamt'],['expenses','Ausgaben gesamt (ohne Finanzierung)'],
-     ['coldRent','Kaltmieteinnahmen'],['rate','Finanzierungsraten'],
-     ['afterFinancing','Cashflow vor Steuern'],['rentPerSqm','Ø monatliche Kaltmiete je\u00a0m²']
-    ];
+    const portfolioTilePicker=portfolioPage.querySelector('.portfolio-tile-picker');
+    portfolioTilePicker.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" stroke="currentColor" stroke-width="1.5" fill="none">'+[2,9,16].flatMap(y=>[2,9,16].map(x=>'<rect x="'+x+'" y="'+y+'" width="5" height="5" rx=".7"/>')).join('')+'</svg>';
+    const tileAnnouncement=portfolioPage.querySelector('.portfolio-tile-announcement');
+    const portfolioTileMap=new Map(portfolioTileCatalog.map(([id,label,hint])=>[id,{label,hint}]));
+    const tileOrder=()=>[...(statisticsSettings().tiles??defaultPortfolioTiles)];
+    const phoneTiles=()=>root.host.hasAttribute('data-settlement-phone');
+    const visibleTileOrder=order=>phoneTiles()?order.slice(0,6):order;
+    function updateTilePicker(order){portfolioTilePicker.dataset.selectedCount=String(order.length);}
+    function savePortfolioTileOrder(order){
+     if(!validPortfolioTiles(order))return false;
+     try{settlementStorage.setItem(statisticsKey,JSON.stringify({...statisticsSettings(),tiles:[...order]}));return true;}
+     catch(error){settlementNotice(settlementErrorMessage(error,'Die Kachelauswahl konnte nicht gespeichert werden.'),{persistent:false});return false;}
+    }
+    function openPortfolioTilePicker(){
+     const owner=storageOwner,store=privateSettlementStore,demo=demoStore;
+     let draft=tileOrder();
+     const dialog=makeImportEl('dialog',undefined,'portfolio-tile-dialog');
+     dialog.setAttribute('aria-labelledby','portfolioTileDialogTitle');dialog.lang='de';
+     const header=makeImportEl('header',undefined,'portfolio-tile-dialog-header');
+     const title=makeImportEl('h3','Kacheln auswählen');title.id='portfolioTileDialogTitle';title.tabIndex=-1;title.autofocus=true;
+     const close=settlementCloseButton(()=>dialog.close(),'Schließen','portfolio-tile-close');header.append(title,close);
+     const body=makeImportEl('div',undefined,'portfolio-tile-dialog-body');
+     body.append(makeImportEl('p','Wähle sechs oder neun Kennzahlen für deine Statistik.','portfolio-tile-explanation'));
+     if(phoneTiles())body.append(makeImportEl('p','Auf Smartphones werden die ersten sechs Kacheln in deiner gespeicherten Reihenfolge angezeigt.','mini'));
+     const count=makeImportEl('div',undefined,'portfolio-tile-count');count.setAttribute('aria-live','polite');
+     const countValue=makeImportEl('strong');const countHint=makeImportEl('span');count.append(countValue,countHint);body.append(count);
+     const choices=makeImportEl('div',undefined,'portfolio-tile-choices');choices.setAttribute('role','group');choices.setAttribute('aria-label','Verfügbare Kennzahlen');
+     const controls=new Map();
+     for(const [id,label] of portfolioTileCatalog){
+      const row=makeImportEl('label',undefined,'portfolio-tile-choice');
+      const input=document.createElement('input');input.type='checkbox';input.value=id;
+      row.append(input,makeImportEl('span',label));choices.append(row);controls.set(id,input);
+      input.addEventListener('change',()=>{
+       if(input.checked&&!draft.includes(id)&&draft.length<portfolioTileLimit)draft.push(id);
+       else if(!input.checked)draft=draft.filter(key=>key!==id);
+       updateChoices();
+      });
+     }
+     body.append(choices);
+     const hint=makeImportEl('p','Zum Auswählen einer weiteren Kachel zuerst eine abwählen.','mini portfolio-tile-limit-hint');body.append(hint);
+     const footer=makeImportEl('footer',undefined,'portfolio-tile-dialog-footer');
+     const reset=action('Standard wiederherstellen',()=>{draft=[...defaultPortfolioTiles];updateChoices();});
+     const apply=action('Übernehmen',()=>{
+      if(storageOwner!==owner||privateSettlementStore!==store||demoStore!==demo){dialog.close();settlementNotice('Benutzerkonto gewechselt.',{persistent:false});return;}
+      if(!savePortfolioTileOrder(draft))return;
+      dialog.close();renderPortfolio();
+     });apply.classList.add('settlement-highlight');footer.append(reset,apply);
+     function updateChoices(){
+      const full=draft.length===portfolioTileLimit;
+      const valid=validPortfolioTiles(draft);
+      countValue.textContent=draft.length+' von '+portfolioTileLimit+' ausgewählt';countHint.textContent=full?'Maximum erreicht':valid?'':'6 oder 9 erforderlich';
+      for(const [id,input] of controls){input.checked=draft.includes(id);input.disabled=full&&!input.checked;}
+      hint.hidden=valid&&!full;
+      hint.textContent=full?'Zum Auswählen einer weiteren Kachel zuerst eine abwählen.':draft.length<6?'Wähle noch '+(6-draft.length)+' '+(6-draft.length===1?'Kachel':'Kacheln')+' für sechs Kennzahlen.':'Wähle noch '+(9-draft.length)+' '+(9-draft.length===1?'Kachel':'Kacheln')+' für neun oder '+(draft.length-6)+' für sechs ab.';
+      apply.disabled=!valid;
+     }
+     updateChoices();dialog.append(header,body,footer);root.append(dialog);
+     portfolioTilePicker.setAttribute('aria-expanded','true');
+     dialog.addEventListener('close',()=>{dialog.remove();portfolioTilePicker.setAttribute('aria-expanded','false');if(portfolioTilePicker.isConnected)portfolioTilePicker.focus({preventScroll:true});},{once:true});
+     try{showPropertyFinancingModal(dialog);title.focus({preventScroll:true});}catch(error){dialog.remove();portfolioTilePicker.setAttribute('aria-expanded','false');throw error;}
+    }
+    portfolioTilePicker.addEventListener('click',openPortfolioTilePicker);
+    function movePortfolioTile(key,target){
+     const order=tileOrder(),visible=visibleTileOrder(order),from=visible.indexOf(key),to=visible.indexOf(target);
+     if(from<0||to<0||from===to)return;
+     order.splice(from,1);order.splice(to,0,key);
+     if(!savePortfolioTileOrder(order))return;
+     renderPortfolio();portfolioMetrics.querySelector('[data-tile-key="'+key+'"] .portfolio-tile-grip')?.focus({preventScroll:true});
+     tileAnnouncement.textContent=portfolioTileMap.get(key).label+' auf Position '+(to+1)+' von '+visible.length+' verschoben.';
+    }
+    function portfolioTileGrip(key,label,tile){
+     const button=makeImportEl('button',undefined,'contact-edit portfolio-tile-grip');button.type='button';
+     button.setAttribute('aria-label','Kachel verschieben: '+label);button.title='Ziehen oder mit den Pfeiltasten verschieben';
+     button.innerHTML='<svg viewBox="0 0 16 22" aria-hidden="true" focusable="false">'+[5,11,17].flatMap(y=>[5,11].map(x=>'<circle cx="'+x+'" cy="'+y+'" r="1.7"/>')).join('')+'</svg>';
+     button.addEventListener('keydown',event=>{
+      const nodes=[...portfolioMetrics.querySelectorAll(':scope > [data-tile-key]')];
+      const columns=getComputedStyle(portfolioMetrics).gridTemplateColumns.split(/ +/).length;
+      const index=nodes.indexOf(tile),offset={ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[event.key];
+      if(offset===undefined&&event.key!=='Home'&&event.key!=='End')return;
+      event.preventDefault();const target=nodes[event.key==='Home'?0:event.key==='End'?nodes.length-1:index+offset];
+      if(target)movePortfolioTile(key,target.dataset.tileKey);
+     });
+     let drag=null;
+     const endDrag=(event,commit)=>{
+      if(!drag||event.pointerId!==drag.id)return;
+      const target=drag.target;drag=null;tile.classList.remove('portfolio-tile-dragging');target?.classList.remove('portfolio-tile-target');
+      try{if(button.hasPointerCapture(event.pointerId))button.releasePointerCapture(event.pointerId);}catch{}
+      if(commit&&target)movePortfolioTile(key,target.dataset.tileKey);
+     };
+     button.addEventListener('pointerdown',event=>{
+      if(event.button!==0||event.isPrimary===false||drag)return;
+      event.preventDefault();button.focus({preventScroll:true});drag={id:event.pointerId,x:event.clientX,y:event.clientY,target:null,moved:false};
+      try{button.setPointerCapture(event.pointerId);}catch{}
+     });
+     button.addEventListener('pointermove',event=>{
+      if(!drag||event.pointerId!==drag.id)return;
+      if(!drag.moved&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<6)return;
+      drag.moved=true;event.preventDefault();tile.classList.add('portfolio-tile-dragging');
+      const target=[...portfolioMetrics.querySelectorAll(':scope > [data-tile-key]')].find(node=>{
+       if(node===tile)return false;const r=node.getBoundingClientRect();return event.clientX>=r.left&&event.clientX<=r.right&&event.clientY>=r.top&&event.clientY<=r.bottom;
+      });
+      if(target!==drag.target){drag.target?.classList.remove('portfolio-tile-target');drag.target=target||null;drag.target?.classList.add('portfolio-tile-target');}
+     });
+     button.addEventListener('pointerup',event=>endDrag(event,true));
+     button.addEventListener('pointercancel',event=>endDrag(event,false));
+     button.addEventListener('lostpointercapture',event=>endDrag(event,false));
+     return button;
+    }
     // Explain the actual data sources and calculation, not payment receipts.
     const portfolioInfo={
      income:['Soll-Einnahmen aus den hinterlegten Mietverhältnissen und Mietkonditionen je Einheit im ausgewerteten Zeitraum.','Kaltmieteinnahmen einschließlich berücksichtigter Kurzzeit-Mehrerlöse + Betriebskostenvorauszahlungen + Heizkostenvorauszahlungen.'],
      expenses:['Letzte gültige gespeicherte Abrechnung je Einheit bzw. ausgewähltes Abrechnungsjahr; falls verfügbar, geprüfter zugeordneter Belegimport. Rücklagenzuführungen sind in den nicht umlagefähigen Kosten enthalten. Gutschriften und Kreditraten sind nicht enthalten.','Umlagefähige Kosten + nicht umlagefähige Kosten der berücksichtigten Einheiten.'],
+     operatingAdvance:['Zeitanteilig vereinbarte Betriebskostenvorauszahlungen aus den gültigen Mietkonditionen, keine tatsächlichen Zahlungseingänge oder Pauschalen.','Summe der zeitanteiligen Betriebskostenvorauszahlungen im ausgewerteten Zeitraum.'],
+     heatingAdvance:['Zeitanteilig vereinbarte Heizkostenvorauszahlungen aus den gültigen Mietkonditionen, keine tatsächlichen Zahlungseingänge. Fehlende Vorauszahlungen bleiben offen.','Summe der zeitanteiligen Heizkostenvorauszahlungen im ausgewerteten Zeitraum.'],
+     allocatable:['Wohnungsbezogene umlagefähige Kosten aus den ausgewerteten Abrechnungen bzw. geprüften zugeordneten Belegimporten.','Summe der umlagefähigen Kosten der berücksichtigten Einheiten.'],
+     nonAllocatable:['Wohnungsbezogene nicht umlagefähige Kosten aus den ausgewerteten Abrechnungen, einschließlich der Rücklagenzuführung. Die Rücklage wird nicht zusätzlich addiert.','Nicht umlagefähige Kosten ohne Rücklage + erfasste Zuführung zur Rücklage.'],
      coldRent:['Hinterlegte Kaltmieten aus den Mietverhältnissen und gültigen Mietkonditionen. Mietwechsel, Mietänderungen und Leerstand werden zeitanteilig berücksichtigt.','Summe der zeitanteiligen Hauptkaltmieten und der berücksichtigten Mehrerlöse aus Kurzzeitvermietung. Die Hauptmietkonditionen bleiben unverändert.'],
      shortTermSurplus:['Nur ausdrücklich berücksichtigte, dem Vermieter zufließende Mehrerlöse aus Kurzzeitvermietung. Die reguläre Kaltmiete wird je überlappendem Zeitraum einmal abgezogen; die Nebenkostenabrechnung bleibt unverändert.','Positiver Unterschied aus Kurzzeitmiete und regulärer Hauptkaltmiete im zugehörigen Zeitraum. Bei aktivierter Verrechnung werden zusätzlich die anteiligen Betriebs- und Heizkosten abgezogen. Der Mehrerlös ist bereits in den Kaltmieteinnahmen enthalten.'],
      rate:['Aktuell hinterlegte monatliche Kreditraten auf Objekt- und Einheitenebene. Objektfinanzierungen werden nicht doppelt gezählt; bei der Zuordnung zu Einheiten wird die Wohnfläche berücksichtigt. Ohne hinterlegte Finanzierung wird keine Rate angesetzt.','Summe der Kreditraten (Zinsen + Tilgung) im jeweils ausgewerteten Zeitraum.'],
@@ -1590,6 +1720,7 @@ Mit freundlichen Grüßen
       }
      }
      portfolioMetrics.replaceChildren();
+     const selectedTiles=tileOrder();updateTilePicker(selectedTiles);
      const previouslyOpen=new Set([...portfolioRows.querySelectorAll('details[open]')].map(row=>row.dataset.recordId));
      portfolioRows.replaceChildren();
      if(!window.NICProfitability?.build){portfolioStatus.textContent='Die Statistik konnte nicht geladen werden.';return;}
@@ -1635,12 +1766,15 @@ Mit freundlichen Grüßen
      // All headline figures use the same evaluated periods as the rows.
      // Today's contract snapshot is only additional information in the help
      // dialog for a selected object in the current-stand view.
-     const tiles=portfolioSummary.map(([key,label,hint])=>key==='afterFinancing'&&showAvailableBalance
-       ?['availableBalance',label,hint,balance]
-       :[key,label,hint,key==='rentPerSqm'&&yearMode==='current'&&report.currentRent
-        ?{...report.totals,currentRentSnapshot:report.currentRent}:report.totals]);
-     const hasPartial=tiles.some(([key,,,source])=>portfolioCoverage(source,key));
-     const hasUnknown=tiles.some(([key,,,source])=>source?.[key]==null);
+     const tileValue=id=>{
+      const {label,hint}=portfolioTileMap.get(id);
+      return id==='afterFinancing'&&showAvailableBalance?['availableBalance',label,hint,balance,id]
+       :[id,label,hint,id==='rentPerSqm'&&yearMode==='current'&&report.currentRent?{...report.totals,currentRentSnapshot:report.currentRent}:report.totals,id];
+     };
+     const tiles=visibleTileOrder(selectedTiles).map(tileValue);
+     const statusTiles=[...new Set([...defaultPortfolioTiles,...selectedTiles])].map(tileValue);
+     const hasPartial=statusTiles.some(([key,,,source])=>portfolioCoverage(source,key));
+     const hasUnknown=statusTiles.some(([key,,,source])=>source?.[key]==null);
      const mixedPeriods=Boolean(report.totals?.mixedPeriods);
      const incomplete=hasPartial||hasUnknown||unbilled>0||partialCurrent>0;
      const dataNote=mixedPeriods&&incomplete?'Die Abrechnungszeiträume können unterschiedlich und die Daten teilweise unvollständig sein. '
@@ -1652,14 +1786,16 @@ Mit freundlichen Grüßen
       (monthly?'Monatswerte beziehen sich je Einheit auf den ausgewerteten Zeitraum. ':'')+
       (report.totals?.missingHeating?'Fehlende Heizkosten oder Heizkostenvorauszahlungen sind nicht eingerechnet. ':'')+
       (hasUnknown?'Nicht verfügbare Werte werden als „n.a.“ angezeigt.':'');
-     for(const [key,label,hint,source] of tiles){
+     for(const [key,label,hint,source,id] of tiles){
       const tile=makeImportEl('div',undefined,'metric');
-      tile.dataset.metric=key;
+      tile.dataset.metric=key;tile.dataset.tileKey=id;
+      tile.append(portfolioTileGrip(id,label,tile));
       tile.append(makeImportEl('b',portfolioValue(key,source,monthly)));
       const monthlyAmount=source?.monthly?.[key];
       if(!monthly&&key!=='rentPerSqm'&&key!=='vacancyPercent'&&Number.isFinite(source?.[key])&&Number.isFinite(monthlyAmount))
        tile.append(makeImportEl('span','Ø pro Monat: '+portfolioValue(key,source,true),'mini'));
-      tile.append(makeImportEl('span',label));
+      tile.append(makeImportEl('span',id==='expenses'?'Ausgaben gesamt':label,'portfolio-tile-label'));
+      if(key==='nonAllocatable'&&Number.isFinite(source?.reserves))tile.append(makeImportEl('span','Davon Rücklagenzuführung: '+portfolioValue('reserves',source,monthly),'mini'));
       if(key==='coldRent'&&source?.shortTermSurplus>0)tile.append(makeImportEl('span','Davon Mehrerlös aus Kurzzeitvermietung: '+portfolioValue('shortTermSurplus',source,monthly),'mini'));
       if(hint)tile.append(makeImportEl('span',hint,'mini'));
       tile.append(portfolioInfoButton(key,label,source,monthly));
@@ -2209,7 +2345,7 @@ Mit freundlichen Grüßen
      });
      if (entryMode !== 'manual' && !hasPositions && !byId('objectName').value.trim() && !byId('reviewUnit').value.trim()) {
       setWizardStep(0, true);
-      importStatus.textContent = 'Bitte lade einen Beleg hoch oder wähle „Manuell erfassen“.';
+      setImportStatusMessage(importStatus,'Bitte lade einen Beleg hoch oder wähle „Manuell erfassen“.');
       importStatus.tabIndex = -1;
       importStatus.focus();
       return false;
@@ -4120,7 +4256,7 @@ Mit freundlichen Grüßen
     function clearImportTransient(){
      ++tableImportGeneration;importState=null;importPanel.replaceChildren();importPanel.hidden=true;importFile.value='';
      showActualCostOverview(null);
-     importStatus.textContent='';delete importStatus.dataset.file;delete importStatus.dataset.tone;delete importStatus.dataset.processing;importStatus.removeAttribute('title');root.querySelector('[data-import-rejected]')?.remove();
+     setImportStatusMessage(importStatus,'');delete importStatus.dataset.file;delete importStatus.dataset.tone;delete importStatus.dataset.processing;importStatus.removeAttribute('title');root.querySelector('[data-import-rejected]')?.remove();
     }
     function clearBillingImportDraft(){
      clearArchiveReviews();
@@ -4894,7 +5030,7 @@ Mit freundlichen Grüßen
     }
     async function readWegFiles(files){
      if (!files.length||!permitSettlement('import'))return;
-     if(!beginBillingIntake()){importStatus.hidden=false;importStatus.textContent=ocrRunning?'Ein Beleg wird bereits verarbeitet.':'Import abgebrochen oder Entwurf konnte nicht gespeichert werden.';return;}
+     if(!beginBillingIntake()){importStatus.hidden=false;setImportStatusMessage(importStatus,ocrRunning?'Ein Beleg wird bereits verarbeitet.':'Import abgebrochen oder Entwurf konnte nicht gespeichert werden.');return;}
      root.querySelector('[data-page="abrechnung"]').click();
      setEntryMode('upload');setWizardStep(0,true);
      clearImportTransient();
@@ -4904,7 +5040,7 @@ Mit freundlichen Grüßen
      byId('wegUploadButton').disabled = true;
      importStatus.hidden=false;
      importStatus.setAttribute('role','status');
-     importStatus.textContent = 'Dateien werden vorbereitet …';
+     setImportStatusMessage(importStatus,'Dateien werden vorbereitet …');
      setImportLogsOpen(false);
      // Yield to the browser so the first status is painted before PDF decoding begins.
      await new Promise(resolve=>setTimeout(resolve,0));
@@ -4932,12 +5068,12 @@ Mit freundlichen Grüßen
         if(failedPaddleVariants.has(variant)){report.variants[variant]='nach vorherigem Fehler übersprungen';continue;}
         const model='PaddleOCR '+(variant==='small'?'Small':'Tiny');
         try{
-         importStatus.textContent='Beleginhalte werden erfasst …';
+         setImportStatusMessage(importStatus,'Beleginhalte werden erfasst …');
          report.variants[variant]='Modell wird geladen';report.paddle=model+' wird geladen';renderOcrImportAudit();
          if(retainedPaddle&&retainedPaddle!==variant){await releasePaddleEngine(retainedPaddle);retainedPaddle=null;}
          const engine=await loadPaddleEngine(variant);
          retainedPaddle=variant;
-         importStatus.textContent='Angaben und Beträge werden gelesen …';
+         setImportStatusMessage(importStatus,'Angaben und Beträge werden gelesen …');
          report.variants[variant]='Bild wird erkannt';renderOcrImportAudit();
          const [result]=await ocrDeadline(engine.predict(image,{textRecScoreThresh:0.3}),90000,model+' Bilderkennung');
          const raw=(result.items||[]).map(item=>item.text).join('\n').slice(0,100000);
@@ -4946,7 +5082,7 @@ Mit freundlichen Grüßen
          const table=structuredWegTable(result.items||[]);if(table){report.tables=report.tables||{};report.tables[variant]=table;}
          const baseline=paddleReadingLines(result.items||[])||raw;
          const reconstructed=paddleAccountLines(result.items||[]);
-         importStatus.textContent='Positionen und Summen werden geprüft …';
+         setImportStatusMessage(importStatus,'Positionen und Summen werden geprüft …');
          const baselineQuality=assessOcrText(baseline,result.items||[]);
          const reconstructedQuality=reconstructed?assessOcrText(reconstructed,result.items||[]):null;
          const useReconstructed=!!reconstructedQuality&&preferOcrQuality(reconstructedQuality,baselineQuality);
@@ -4977,7 +5113,7 @@ Mit freundlichen Grüßen
         await new Promise(resolve=>setTimeout(resolve,0));
        }
        try{
-        importStatus.textContent='Zweitprüfung läuft …';
+        setImportStatusMessage(importStatus,'Zweitprüfung läuft …');
         if (!worker) {
          report.tesseract='Modell wird geladen';renderOcrImportAudit();
          const engine = await ocrDeadline(loadEngine(),30000,'Tesseract Bibliothek');
@@ -5035,7 +5171,7 @@ Mit freundlichen Grüßen
         const url = new URL(endpoint, window.location.href);
         if (url.origin !== window.location.origin) throw new Error('Der OCR-Dienst muss zur selben Website gehören.');
         const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-        importStatus.textContent = 'Beleginhalte werden erfasst …';
+        setImportStatusMessage(importStatus,'Beleginhalte werden erfasst …');
         let upload=file;
         if(!pdf&&isHeicImport(file)){
          const canvas=await decodeOcrImage(file);
@@ -5071,7 +5207,7 @@ Mit freundlichen Grüßen
         try {
          let referenceLayout=false;
          for (let i = 1; i <= pdf.numPages; i++) {
-          importStatus.textContent = 'PDF-Seite ' + i + ' von ' + pdf.numPages + ' wird gelesen …';
+          setImportStatusMessage(importStatus,'PDF-Seite ' + i + ' von ' + pdf.numPages + ' wird gelesen …');
           await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
           const page = await ocrDeadline(pdf.getPage(i),30000,'PDF-Seite öffnen');
           const content = await ocrDeadline(page.getTextContent(),30000,'PDF-Text lesen');
@@ -5101,11 +5237,11 @@ Mit freundlichen Grüßen
          }
         } finally { await ocrDeadline(pdf.destroy(),5000,'PDF schließen'); }
        } else {
-        importStatus.textContent = 'Bild ' + (pages.length + 1) + ' wird gelesen …';
+        setImportStatusMessage(importStatus,'Bild ' + (pages.length + 1) + ' wird gelesen …');
         pages.push(await recognize(file,files.length===1));
        }
       }
-      importStatus.textContent='Abrechnungsseiten werden ausgewählt …';
+      setImportStatusMessage(importStatus,'Abrechnungsseiten werden ausgewählt …');
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       const referenceDocuments=new Map();
       for(const [index,start] of pageStarts.entries()){
@@ -5131,23 +5267,23 @@ Mit freundlichen Grüßen
        const recognized=economicPlans.reduce((count,plan)=>count+plan.rows.length,0);
        importPanel.hidden=false;
        appendEconomicPlanPreview(importPanel,economicPlans,()=>{renderOcrImportAudit();saveDraft(notes,'');});
-       importStatus.textContent=recognized+' Planpositionen · Vorschau';
+       setImportStatusMessage(importStatus,recognized+' Planpositionen · Vorschau');
        if(planDocuments.length!==sourceDocuments.length){importStatus.title='Übrige Abrechnungsdateien einzeln hochladen.';settlementNotice(importStatus.title);}
        ocrImportAudit={phase:'Einzelwirtschaftsplan – Planwerte',fileInfo,rawText,recognitionLog,economicPlans,recognized,imported:0,rejected,durationMs:Math.round(performance.now()-startedAt)};
        renderOcrImportAudit();saveDraft(notes,'');
        return;
       }
       const recognized=selectedPages.map((p,i)=>(i&& (p.index!==selectedPages[i-1].index+1||pageStarts.includes(p.index))?'\nNIC_DOCUMENT_BOUNDARY\n':'')+p.text).join('\n\n');
-      if(!selectedPages.length){ocrImportAudit={phase:'Keine Einzelabrechnung erkannt',fileInfo,rawText,recognitionLog,imported:0,rejected:pages.flatMap(page=>page.split(/\r?\n/).filter(line=>/\d,\d{2}/.test(line))),conflicts:0,total:0,share:0};renderOcrImportAudit();if(!saveDraft(notes,'')){importStatus.textContent=notes.textContent;return;}importStatus.title='Bitte die relevanten Seiten mit Überschrift hochladen.';importStatus.textContent='Keine Einzelabrechnung erkannt.';return;}
+      if(!selectedPages.length){ocrImportAudit={phase:'Keine Einzelabrechnung erkannt',fileInfo,rawText,recognitionLog,imported:0,rejected:pages.flatMap(page=>page.split(/\r?\n/).filter(line=>/\d,\d{2}/.test(line))),conflicts:0,total:0,share:0};renderOcrImportAudit();if(!saveDraft(notes,'')){setImportStatusMessage(importStatus,notes.textContent);return;}importStatus.title='Bitte die relevanten Seiten mit Überschrift hochladen.';setImportStatusMessage(importStatus,'Keine Einzelabrechnung erkannt.');return;}
       const rejectBatch=detail=>{
-       importStatus.title=detail;importStatus.textContent='Belege getrennt einlesen.';
+       importStatus.title=detail;setImportStatusMessage(importStatus,'Belege getrennt einlesen.');
        importStatus.dataset.tone='error';
        ocrImportAudit={phase:'Prüfung erforderlich',fileInfo,rawText,error:detail,recognitionLog,imported:0,rejected:[],conflicts:0,proposals,total:0,share:0};
        renderOcrImportAudit();saveDraft(notes,'');settlementNotice(detail);
       };
       const batchConflict=selectedPages.find(p=>p.referenceDocument?.invalid)?.referenceDocument.invalid||ocrBatchConflict(selectedPages);
       if(batchConflict){rejectBatch(batchConflict);return;}
-      importStatus.textContent='Kosten werden zugeordnet …';
+      setImportStatusMessage(importStatus,'Kosten werden zugeordnet …');
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       const rejectedNames=[],extracted=[],corrections=[],documentVerifications=[];
       let documentPages=[],duplicateDocument=false;
@@ -5240,8 +5376,8 @@ Mit freundlichen Grüßen
       if(duplicateDocument){rejectBatch('Dieselbe Abrechnung wurde mehrfach erkannt. Bitte lade jeden Beleg nur einmal hoch.');return;}
       if (!extracted.length) {
        ocrImportAudit={phase:'Keine Kostenpositionen erkannt',fileInfo,rawText,recognitionLog,imported:0,rejected:rejectedNames,conflicts:0,proposals,total:0,share:0};renderOcrImportAudit();
-       if(!saveDraft(notes,'')){importStatus.textContent=notes.textContent;return;}
-       importStatus.title='Bitte prüfe den erkannten Belegtext im Importprotokoll.';importStatus.textContent='Keine eindeutigen Kosten erkannt.';
+       if(!saveDraft(notes,'')){setImportStatusMessage(importStatus,notes.textContent);return;}
+       importStatus.title='Bitte prüfe den erkannten Belegtext im Importprotokoll.';setImportStatusMessage(importStatus,'Keine eindeutigen Kosten erkannt.');
        return;
       }
       const unitLabels=[...new Set([...recognized.matchAll(/(?:Wohnungsnummer|Einheit)\s*:\s*([^\n]+)/gi)].map(match=>match[1].trim()))];
@@ -5284,7 +5420,7 @@ Mit freundlichen Grüßen
        if(item.external){row.dataset.directImported='true';row.querySelector('.review-note').value=(item.sourceKey||'Externe Abrechnung').slice(0,20);applyPositionAllocation(row);}
        imported++;
       }
-      importStatus.textContent='Beträge und Belegsummen werden abgeglichen …';
+      setImportStatusMessage(importStatus,'Beträge und Belegsummen werden abgeglichen …');
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       updateSubtotals();
       const verification={checked:0,references:{},issues:[],sections:[]};
@@ -5313,16 +5449,16 @@ Mit freundlichen Grüßen
       ocrImportAudit.statusDetail=statusDetails.join(' ');
       renderOcrImportAudit();
       importStatus.title=ocrImportAudit.statusDetail;
-      importStatus.textContent=imported+' Positionen'+(sumsUnconfirmed?' · Summen offen':requiresReview?' · bitte prüfen':' übernommen')+
-       (!sumsUnconfirmed&&rejectedNames.length?' · '+rejectedNames.length+' Fragmente':'');
+      setImportStatusMessage(importStatus,imported+' Positionen'+(sumsUnconfirmed?' · Summen offen':requiresReview?' · bitte prüfen':' übernommen')+
+       (!sumsUnconfirmed&&rejectedNames.length?' · '+rejectedNames.length+' Fragmente':''));
       if(imported){for(const [block,values] of Object.entries(verification.references)){if(balanceFields[block]&&!verification.issues.some(issue=>issue.includes(block+' mehrdeutig')))balanceFields[block].forEach(({input},i)=>{input.value=values[i];});}updateBalance();}
       if(sumsUnconfirmed){byId('positionReviewStatus').textContent='Belegsummen nicht bestätigt. Bitte mit dem Original abgleichen.';}
       if (imported) {
        const saved = saveDraft(notes, '');
-       if (!saved){importStatus.title=notes.textContent;importStatus.textContent='Speicherung fehlgeschlagen. Bitte prüfen.';}
+       if (!saved){importStatus.title=notes.textContent;setImportStatusMessage(importStatus,'Speicherung fehlgeschlagen. Bitte prüfen.');}
        if (saved) {
         const persisted=JSON.parse(settlementStorage.getItem(storageKey)||'{}');
-        if(JSON.stringify(persisted.rows?.map(r=>[r[0],r[1],r[3]?.ocrValues]))!==JSON.stringify(reviewRows().map(row=>[row.dataset.category,valuesOf(row),JSON.parse(row.dataset.ocrValues||'null')]))||persisted.ocrImportAudit?.imported!==imported){importStatus.textContent='Speicherkontrolle fehlgeschlagen.';importStatus.title='Speicherkontrolle fehlgeschlagen. Bitte nicht fortfahren.';return;}
+        if(JSON.stringify(persisted.rows?.map(r=>[r[0],r[1],r[3]?.ocrValues]))!==JSON.stringify(reviewRows().map(row=>[row.dataset.category,valuesOf(row),JSON.parse(row.dataset.ocrValues||'null')]))||persisted.ocrImportAudit?.imported!==imported){setImportStatusMessage(importStatus,'Speicherkontrolle fehlgeschlagen.');importStatus.title='Speicherkontrolle fehlgeschlagen. Bitte nicht fortfahren.';return;}
 
         completeWizardStep(0);
         setWizardStep(1,true);
@@ -5333,7 +5469,7 @@ Mit freundlichen Grüßen
       }
      } catch (error) {
       const errorDetail = error?.ocrTimeout?'Die Verarbeitung wurde wegen einer Zeitüberschreitung beendet. Bitte versuche es mit einzelnen PDF-Seiten.':'Der Beleg konnte nicht vollständig eingelesen werden. Bitte prüfe die Datei und versuche es erneut oder erfasse die Angaben manuell.';
-      importStatus.title=errorDetail;importStatus.textContent=error?.ocrTimeout?'Zeitlimit erreicht. Bitte erneut versuchen.':'Beleg nicht eingelesen. Bitte erneut versuchen.';
+      importStatus.title=errorDetail;setImportStatusMessage(importStatus,error?.ocrTimeout?'Zeitlimit erreicht. Bitte erneut versuchen.':'Beleg nicht eingelesen. Bitte erneut versuchen.');
       if(typeof window.NICNotice==='function')settlementNotice(errorDetail,{title:'Belegimport nicht abgeschlossen'});
       ocrImportAudit={...(ocrImportAudit||{imported:0,rejected:[],conflicts:0,total:0,share:0}),phase:'Fehlgeschlagen',error:String(error?.message||error?.name||error),recognitionLog};renderOcrImportAudit();saveDraft(notes,'');
      } finally {
@@ -5348,7 +5484,7 @@ Mit freundlichen Grüßen
      if(tables.length===1&&files.length===1){void readBillingTable(tables[0]);return;}
      if(documents.length===files.length){void readWegFiles(documents);return;}
      importStatus.dataset.file=files.length===1?files[0].name:files.length+' ausgewählte Dateien';
-     importStatus.hidden=false;importStatus.textContent=tables.length+documents.length<files.length?'Dateiformat nicht unterstützt.':tables.length>1&&!documents.length?'Tabellendateien einzeln importieren.':'Dateitypen getrennt importieren.';
+     importStatus.hidden=false;setImportStatusMessage(importStatus,tables.length+documents.length<files.length?'Dateiformat nicht unterstützt.':tables.length>1&&!documents.length?'Tabellendateien einzeln importieren.':'Dateitypen getrennt importieren.');
     }
     byId('wegUploadInput').addEventListener('change',event=>{const files=Array.from(event.target.files);event.target.value='';dispatchBillingFiles(files);});
     byId('wegUploadInput').addEventListener('nic-weg-files',event=>dispatchBillingFiles(event.detail));
@@ -11073,7 +11209,9 @@ ${form.elements.fromName.value}`;
     const uploadActions=intakePanel.querySelector('.actions');
     const importIndicator=makeImportEl('span',undefined,'billing-import-indicator');
     importIndicator.setAttribute('aria-hidden','true');
-    importIndicator.innerHTML='<svg viewBox="0 0 42 42" focusable="false"><path class="billing-import-wave" d="M7 25 Q14 16 21 25 T35 25 V35 H7Z"/><path class="billing-import-house" d="M3 19 21 4 39 19 M8 16v22h26V16 M18 38V28h6v10"/></svg>';
+    // Transparent antialiased color layers of the original 256px logo in assets/icon.svg.
+    // Source PNG SHA-256 d6a55e10448deb0b10d8c2dfb2297fa59f2346dc0f199f1e2c47ec1947c020bb. Only the yellow layer is animated.
+    importIndicator.innerHTML='<svg viewBox="0 0 256 256" focusable="false" aria-hidden="true"><image class="billing-import-house" x="49" y="28" width="175" height="163" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAK8AAACjCAYAAAD8UE4OAAAxGUlEQVR42u19eZRc1Xnn77v33arq6kWotQMSOxKYRYQQL2w2yGAWG0JMnHjsxMY2sTNJTpyczMmZM07sJDOZGc8ZHGcWT0hMsI2dxNhgQEEgsdlgMA6YfdGGNtC+9lZV9737zR9vu/ct3S2QRFfzLgi6uruqVPf93nd/3+/bCNU67EtdNPA+SFoKWWvB3/e0flg/U+3KW19UbcFhBO37Z3weffO/UG8cddaw1gABM+sNDA/teAydfd/Sq3b9XbVLFXinFmivPm0OYL7hi+Z18DxITyYbzQz4vg/iAJ4/dou+55Ubqh17c0tUW3CIgXs+ToXo+aEWzetkow7PAi4AEAFKeZC1OjQ1Pq2uOGFFtWuV5X37gXsBzsXMJbdp2VysarXS32MwKNp63W5DtYYeAcxn9H3r11W7OPklqy04RMC9bPC3cdTpt/myfqxSagKLkdoM6XnQwjteevUr5ZzdvzCbzKZqNyvwHkGO+66vyObcm3wSPZ7nHfxFkBKaMSi9gatk/85nzFasr3a1og2HH7hXnHCbrg1+XNY8CBp/O226ULSMbzAgPQy3h39b3/Xct6rdrSzv4QHtRbNOlkuX3KVl4yqvXpsQuFm6UPhzQRjjAEqqX6V5WpsNIz+pdroC76EF7sX9F2LGgtu1qJ2t6rVDdnzFltk3Bkb0XKrmBXWzafSBascr8B4a4F4y8wu988+6fYzEoFLeIQVt/LUgAoREIHsuVKcuOMms2X5HtfMV531rwP3AMV8W/XP/XCsFKcVbAqtNI+LH6S8wwOHPfN2Gah94QK9Yv6y6AhV43xxwly36gW7Muk42ahCC3jJomRlEAMePwQj/ZVDCn0N461YHamzfo2gEn9V3b3y1uhoVeCcH2mtOPAnt+i261rhQNeqTVg7GpQgcWleOrwBRBODwYfzaTjCj04EisQb7X/uEfnD3k9WVqTjv+MA9FxeiecwPdb3nbFWvHZRyMCHAKfwJJZbXNSUU/ZNcKCmh2cySqvlrsm/Hs2Yr1lXgrVYxcD906idmLDjt7mGBmRNFzMqPNSoEMxGl1ECIEMiUgjXLhePHUghokj2yPvMqeWzvVrNh37MVeKvlAveiWV+iGfP+dgQMT8pxrWoWYAcDZhRow/bvZK0vgyGJ4AvZIxrNX5UL2TPrhx+qwFutELhXvesfdWPmF6legyAxIRCzABvPURsP5EU8N3biCBYvZoYQBCMAQ42L1Nygz2waXVk5bO904F666D7dO3iZ12iUbszBWFr3iZyztGWSma0+xM8jSr8XUw4G4I+1oRD8QN/93Ecr8L4jQTvrPPQsvEVLepeq19/iqzGYrd1lmyVQAmTOfi8GOCKJlyOgClHo/LlplS2o9tBP9Yp151fgfScB9/zBazFz/s1a9cx+s45Z7vhngJmdTWYCiCmKPVgWNOQE6e8nJRfWQ6IJpTnd7kD5redA/Gl9z8tPV5x3ugP38oV/rAZP/GZHyuabBW5yvFN0/DNCHZdSNsxxNAJh8k1CFCjSdi31IefD0QROX3whPQlNYp5kXCf7tq82W/FqBd7pCtyL5/9Xv3fOXxglIaV8E6BNNVoCQByDmAFBCegIlAYibOBGElkCWI4BTCmdoNQhLHIMczkRUsAXonfm4MLf8I9ubDXr9z5VgXe6AffqM7+vGwM3eo3GpFIZC/lWxFtDehpRhRjVkfUlIrBIUO5YXJcH07hWdjwn0ZbrwntCYpQZQvV8WB6Lplk/tKoC77SwtsctkYvn3qNV7TLV0+M6S+Nx2IyjlDhTJFKaEAGXCAmQKQKsbwwMGzc4UeB9JCCMgR8HNQ7SNREIuXVAjfPVvGC22TR6b+WwdTNwLxi8ALNPuFUbc6KdozA58MJGY6oMGE6trfPj8Mj3TQBmA8XBa2B/f29zxtJ9o2PwlBpXRUhMOoqjdIDrEOZUC+vy+mMtKGC5vvuZqyvwdiNwP3Dsb6I543/res9MVVBjNnGSTQjUBKdEQEwVIl7KBIcSaN2BEnI7hrf9qb5v8z8CgDoHp2HWws9iYN4fBUJACpH7OzAYMAnLyKsQSLlwLpWykFIAfrsNNXrg3/TKdedV4O0m4F655A+oZ+Bv9Dih3slIX7AywWz5NnS+KPa6YAwQtEah0H4Knc5n9P0bcvkH6pqln1W1xs2jJoAq+DsxG1cqs94PFNKViYCbBbHudKB0+xVI82l918tPVJx3ylvco7/m9wx8GUo5Vu6g7/BI6mJBabgWloIQWVvDQKDbUIH+vl7+6gfNun3bi17PvLrtaczc/YSsD1yufe6VQpZD0fLnIOiggZtcaOlBCzl7sPeoz+qB7S+bzf6LFXinKnCvPfcH2mt82utp5hQFBoMM53lsYvls7z6yvLDCu0kObvq1bwyMr6Ha27+q733txon+fmazv04uaK6UsudS3WnPEnEAgxnEsZxmoTcjnRWpEhNebCEx0umgv3/+9cHMkY1mc+uZCrxTCbQXqlPkkuOXa6/2QdXoyWGTOVILYv01csicigYT805OpK8Q0Ow4RrHTpbXGrIaCP7znRr1i03+b7N/VbNi3TQ6O3CWFPMsn7wQR1cRRnOvLWQtM41KDRFrj9O8Zfz++IaUUaDGD6jOulafO7ZjV2x+twDsl+O0J78bACXdpVT9D1es5Ru9kdzGSHFpmKwmmyBsQSPJw0+hE+FhrDUVmR3vbs9frB3b988H+nc3rnf3mtX3fUmcuPNHvdM4WNZV2kBOU8mn7psmpH5Tph5b74EnUDxRG+dgT8E1wqZrL88ymkeUVeN9O4L6797qBo09ZORwER5WFekMA2oTAzi+AI1Exc1rhYOGEk1Oc4LdaUP7wYxjbc51+6MBbcoLMK1vvVAuEDGT9YiYBIUWhO00g67/pjciJEEGFVIKE+3qCBIT0EKjmeerE2eeYtTv+qVIb3g7gXrP0i0J4/7MjaFxFwXF0YmvruPLu4yLHiEQI6KDVhhLB3fquFz5ySD/L1Us+5zWO+rsx4yOW9ZIIG1s3lgPYKH+C0uLO8a6snTfMAPxOB6o9+rS+95VzK8t7JIF70byb/ObAn7PnTZijQOxaJ/sotoFgR7uyFswEDNNpQY3uuUmvWPupQ/15zOpdT9Ox9HPp1d6vDQ/En4lMCto4YzL24yAE0gOEXM5cEnJO/x/Vx5FYoI476hNy8cznzJo9GyvwHnaOu+Q23Tzqc7JWh8hIYfnAQ5xny3nLFQEivthx+qJFIgEiBEGAmZ5CMLrv9/QDG//qcH0us+7AGnlKY7n0+i/RnfYcQZ7Dx4ksCY2slMsYjnG+cIRwx8ksyZcIk3rk4EDPwKeC5ra15g3zfAXew0YVzl6pZe0a1WgUhkYd4LKVNRMrXiJ1fBJrS65TTxQ6TAQg0BoKemdn+9PX6kf2/vPh/nxm9f7d8sTmvbKtz/QDPoEiJUIQWRltcJKA7MhykkdB+bq4IgoRSmkCYyZAz8C86/iokW1mS/upCryHErQfWnyePH3e/Vp471H1xqSfZ0eowACM9ZBcrzwJyUbNRQLdhgI/j87wtfrhfY8fqc9q1uzZZ9bv+ZY6be7JfsecRcorziyjkPOS5Uy6bg3ngJp8XnLq7aMKZQI3Zl7tnTzQZ9bsWlmB91AA972Nj+KoY76vyVukavUJ0cqRSEvs5h3Y6gJTGBRIMZHGZRmAaXeg0LpX3/3iBWZtccTs8FvhHXeo4/p6hPQuMMJKXIdNH9zy+YLb1vXR2X1o68REBEiCb+h96hhxnHlt6EcVeN8KcC85/vON2cffOsbcUJ6XF+2zBY6UmtXE9lh6aSyFJUdpJkvLsAF1OvBara/rFas/+XZ/fvPa3lXyaH1ANQcv7wQBROSkgRCFjalcHoTlwMXRQxIJ2G0ebAM47NpeP0edOP/98mSsMmuHhyrwHrR89K6v+D0DX9VCwPO8JKsryfZi163mjOVJrC5nSnZKLnYQBGjCAx94/Yv6wU1fnir7YDaMPUHHDDwnEVziE3plzUvKjYqd1PTG5vjmjhBPlC/mLHqu9DxoBMdLUlfI+q4fmx3YMVX2g6a+xV34Td086tMyylEILabFS+OML8pnYFmlY7DxGyIhX0ZDRPB1Bypob8fQ7s/qH++4Z0ruyVKch0VLb9WM01RPI3/ycC7B2AFqmXM7Xmqo7nSgOq3NMLhBr3hpSlRnTGnLq6459wHt1a5TPb2WMmBVG8BiD5xRtixHLKuNIu4gSoS4rwgRwe+0oaR8HiPrrtcP73tkqu6L2YY35HH4kewES7TBKSQ8UNYeTUgj0n8culACZCkltJAzBmcM/paeN7rOrB95rgJvEWg/uPgCedLsVVqIX1b1RnLcZ5vR2TFSysiyRSXktrwUh6vi49Nvj0H5B5bre16+0Lymt071E8msGz5gXtv3XXXy7KN9w+eSlKnem2ayj5vMUyaflX1fCoHRTgeNxozrMEfvMRtHn6zAawP30vm/huas72mljrEbgHCWzBZ8beWpOIpDUsFrdQOJE22YGUG7AyXNLXr56o91m3Ro1u68R50wpxfg8wNPQsaddcarlyugEkVVykWgFoKgQfC95hXqtAV95pVtKyvwAlDLTvyimjH3HzqCesLkGi5XfAq5XNoGiQo5XcYxMwbC15D7Nv9HvXLjn6BLl1m3Y6U8amh7T9+8q1uBDynlpIE7nvUttchEEFLC9/33qfliidk49IN3NHjVNWd8VavmVwIp4UkPbLjUtSxqXEcUs2E3PzcXXRLh9/zAx0CtDn/49c/rh3d+DV2+zOv633hB82fSBBdrohlSyPQoihUZmpgejDdyIOvcCs+DL2pnqCXHXCHnByvNxpH97yi1QV17+mzo9v/SovdjXiMqRw/C8BcTwCZ1yMq6LU66S3lEev1OB0q3NmN41w36J7umVV8DdQbOwklLb9VMS5Mq6VgiFJSX0OCW2Wf3NKtO5H6Ho2LTQK/Bphc+pp/FL94RlledjtMxc8HtWjQuUxFw8yXdGSWhIDbvpviV8wsiCrsqCryIXS/+hv7p6GOYZsvswHZ5+sCdsmXO1sBJwvOiHIeCfmfZXidUrk6UWmuKlAiIWbI5eI08ec4rZu3ONdMavOpDpy/DzDn/oqV3WuyYxRpunHdQtGFZ6ztR79s4uQYgBO0WVOvAXWgf+A396PBqTNNlXtk9Ytbt+rZaIE/xSZ1FUia5wGl7VM7QLZT2ipgUkEIpra+vb+DjZkF7i1k/8otpCV51+fxP9s8+7o4RNjOUqiVSQpymmHRSHEejnJTjESWpsGGYjoYi///oFWs+aTZMrTDnYQPxhqEfqlPm9QQ6uIAFWfUjSFJBE1Gcig2CTTEmkt2kEGgFPoTq/Yic47fMpsN7sh1x8KqrTv1Pojnrb0d8H0p6kTORVQjKpZsyWlDUqZyI4AcB6saAdr/2h/qBzX+Gd9gya7avUnM6O2p9M6/qGA7znpMulqk1npy1pXE9pbhrO4Pgi95l6qTBY83aXXdPC/CqD5/+de01/xRe1EeB2UlLSKNodpQnVQ4msrTZr/3Ah/L9Xbzvjd/Rj+2+Ge/QZTa3/o0W9f5cisZVPkxDeNKqqKd8eZQrlFsVc+z+GtyUyngMAgmCqHnwjfkldVLPOWbtvsNSH3dE1Ab1gZOOhsff0D19H/YazbTDorG2bRI6buHMhiIZB1GOQmdsLba9+utH0gOe0krEewbejRnzb9X15mLVaOSlR87Xy7mes61QZL6fORmdru3CewbDb1yvV76xtqssr3oPfgmzFt2uZf1C1egJP5gpKH6kie4yKqUICXCjHQ9abSjgJxhZ/ev6SfNSBdvIAm9pvy4Hdj8gm7PO1T4fS0rkZMT4SyYrlA6r0p7ShKcs3SiKzknPgzb+fOnVr5GzdjxpNmNzV1hedcn8S1Gf8U2tehapWj3sVRs19JjIymbv5sn0qmUwAr8DNbzr2/rB13+rgus41+ay0+7RyrtKNBqgqNQpTlhKqpQpKvzMSpaUAXTmmyTyerH2NVTQ2QXDv6vvfuH7U9ryqkvnfaZn7im3jwk5Q9VqKdzY/VBlVrYsxl6mNgSGw+Rx4L/o+9b8fgXPCazwul3fVSf3zmY0fsWpd8uehHHDkiS5JDXPSSWHfZ2SolD3mkkhoUk2a179epo3NmQ2jD0+JcGrlp301xiY/d/bQNJHgeNyckoLBMusbRbIubzbzKHhBwF6JIN3vHqjfnDLVytoThLAa/fd6y0abCtPLOuAIYVImqok+59NiKaCM9uet0F5/yO+tkIQfGag1n+5d/KMAbN69/1TCrzqQ6f9vZaNPyBVCxWFJCPcqiUbhyKM17reKmgJ//VEqCho/boZ2XKD/sn+71SQPEgAr9/5KA3sWjM498RfG+60IYV0+qQRIR1NUBKhc9QiwriTQYkITAIBy/eqk/vPNmv2vOlK7EPGedVlpxwPyTdr2Vzm1RsJ72Fmt1IXFp+yk8PHiZwVOm0UxdTbIy9h65qP6efwQgXFt3L9Fp8PWf+eVnKhp1QY7RQFWXqMXNqe3fKV4+pl5rQYoCDxB4jbZe2/H50tn9Wr9EE7cofE8qr34N2Ycezt2mv8iurpCVsiFRwrWXJQ5oQV8V0X0AR/dAwK/FPsfPk39S/wcgW/t8qBd2+W9e33yt7+i/xAzJPKA4Tdm83K4c/2dmOEfTCstq9cYIVz4PMUNNVOkt7sj8jZO35hNmPTEbW86qKFV6G//2Zd61kQN7jL9gZIKiGYx1UQiixswp2SBs4M0xqDGt37Hf3w65+sYHcYrPDlZy7XnrhSNuq2P5ZPlI47DMW1nRGdYypPs8wBmRl+W0OhswtbX/q4/jlPOrn9LVledenRf6AGF3677cl+pzNjidjtdGTEQSSASIIQAgYMaAPPH7pJr9r0+Qpmh8sK7/iumh/M80XjPMRZaZZFpcxsAwfgBV16xjVKQJjYTl6z96hFn+RFjdfNuj1PH1bwqovm/WXQP++v/agzI2ctreG810lWn9uDAXGUo9BHgNmz9Xf1A5v+cwWxwwzgTaPL1ULVS6L3/ECk47FgNa62AxfOOFrKn65lSlJcji+FRBsGkN5HvEUBm3WjjxwW8KorTrlT986+UdZqaR9ZtgaPlPFZ5gnvxqIVjHWgjNnj73/1t/XDu2+toHWEAPza0Eo5X27ta/Z9eMwwpF3tSkjncUR/kmAHYnWJrKbd5DQ5KayPIwEWEuz1fsBbNDDXrNv9r4eM86pLjj8Vtdo/6HrvBUlxZNzQggsoQwmnLQIuZ2vXo3BP0GlBtUZfRhB8Wj/02s8qSL0NHPg8cX3/sef+y54ggKe8KD86TKrKdqikMmpMTv1rqRwKAGwYwWgLKhhboe9bc8VbBq96L70fg2d8U0vvBNVTd0Y7xcP0ci/GmFSFQ+b2SzuPj7ahzNjP9L+++p4KQm8zgC885nz0DX5bK+8Er6acULJTrTzB8MOs4+c0w86czH67A2XGHke7dYNeufGVNwVedckpn+qfOXjLHl9DKYWUARRU97IVl7B/b7LTl5IGd22o1tj39Ko1H6+gM4VAvOzEJ3Wj/zyZGLBMS1jk1YYiOZTjPsmA072IEI4Mi19LdzQUzCZse+ZT+gl+6KA4r7pw5pd5YM5NoyB4nnQGQ8P+kzW6IpVCUiow8QoMg0dHoVo7v64f3PS5Ci5TjAev33uzOmnW+3xtovq4dAJoNlOQMnkPzglsRVvZHg0mYkhxWh9neIZsDn5EzpcbzcbhFyYFXrXs1P/H/XP+mBt1CE/YjWYcFaFwWTx4wjz9qEQlCAz6CeCxof+gH9rypQoqUxTAa3d+Rx3jzfdl7ZdJeokDJ6xG3ZSdcZfJ+02VCbIaYZP7OIEHIWDR49X6PypOnL3VrN3x1LjgVVecvErX+64XPY1kCJ9gl7Jkw7XjOWfOXzyGc9x5XIRS2KyeBkY2/Pw6/djef6ggMsUBvGFouVqkPOn1XRSQgbB8lcSqWk28bVNLcOnGeMpTPFOOBEETQwn5YXF06xGzobUhB151cf8l8l2LV2jVOM/rCfuEUaIqpI3tuKRp8UFXnjIQdNpQfrC2Pbz7Sv2TvasqaHQLhTjwkDimf3tT1a9uGQNBIh0XJlLjFOY8RNbUcMaht9FjJQDYljp6rhQCnUBDsppr1u35LmWksE8NzJp7y27tIwn1mrSlKJdIXUX0YTLqAgMww6NQ/sjP9IMbKkWhe6W0KzHvXd/Rqj5TKQ/5ctrwv87ARoLTLznGWqw2oQjEUY9QzwQI9r52aWJ51UXzvsT98/5mFICSMundTIUHPlkD+dwGFJMSFCK+Y1ptKKPv0qvWLasg0MUW+A1eI0+oPyS5eak2eqaUnmNRiRHWLbLrD1EGM05CfMx/C96v025D1pqvy1BRaL7bm3XSbb4nIZW0RGdOmtzayTGJrEHlUsh4nDdJrmlt/x961aYbqss/DQC87sDrcs7QfRLiXM1ioRCew2/jB0muezyOQLgOm9MExboBnKagbCDHxg6EgtbA0b83xgbSk6k2wAVAzIZ+M9G0iSJqQOiYScNQrX1f0g/u+JPqsk+fpX86/KpeteF9Spjlvt+JZieLdIZy/FgKix44nZMTLAkHT3CyE8EE9M06OgSv6r2YpAzJdGDAgQk57iQCC7F2NyHHJULg+5hdV8D+1z+hH9zyV9XlnqYgvvvFq1Vn303w/WQWBmc4Qmnno6ijJXMmgBA/P+54ycZI9Z6eC0Tf3D80QqahvhLH7GAbf9i/EXQ6UH6wpb37uY/qH++/s7rE05xGrN13n1zgM3n9HwiIQrmV2ZpGhMIAbXqqM8hk0mjJog0ktwoMnr6w7fsQHgEegaRIJz+WtAGyAR5b3XKuGyXXYOxJtEcu14/qldWlfYdY4Id2/gVaIzfWfAOtfVd/iHNjrMSuWJIlttIlC07wOA/Tg+cLkHD6hbFA0vSOClJuqMRBK5qwGLTGoKh9v/7X1ZdXl/MdCOD7XrkZ5894Q81a9C3N9UElPReIMcZMVJEh3LINzibsWPRYwA8IASd8gwMDBFHRJMfwzVrWiTs1GmYY3YbqjH6jAu47HMCP7V+OHc9/dLBWQ8DuMBEyId7YRDP1DCcxBS5pkxB7cAIGgG8ijsHlXNeWxYhLnbVw1kMAzzfwhrd+ST+w7gvV5auWfgIPDe3ccpNpt8GGwcaAA4YxrjBgN/BzzKWd7xA5bwKBZYodzS38XlKzH01Kd0h1poiSwQhMgF4IoNO5QT+8s1IUqpWuYOzW3kYP2JgoDTKjlIn4TyZaa6HbtsKenZqTlDnbvaqyDfEyLxZzF+JwXm8fBFrbnrlaP6GXV1erWs7qPWZEKgVoHbZHEHC9qiIHbRzciRxFsHJ0ycDN0SwKSsR3jCSYwEdr/4avV8CtVuGSYyKpmshQAnuGsqMBZ8f1OuAVyMeRrfaWsTTHUa8mElnuEXUSjKMf9b57q6tUrXJv3mrXRfkB3kU+F7J6F8e0wSBN1LWoQlz4CRFTB3I6oST5mBxmAzED0AyYhunmvVUX9y7BnCUz4PsM+JmfRjKPynojfvQzH2Am/aOXJl0oqq48ZSlkTcEEBnUpID1KXxPp68LLPDF01rFny1794O4uGQ5TL6AF2b6pDCYGJV3WhVV9wc6vehASUJQWU8bclxENlSZrero1jIMsPU7EbVOApIljNwL30hPuGJi94Nr9vg+SEox6ysVE7v63MB0J7aYGOaqhLj19Pdrb/kg/uudHpe911YlnQNS+1mgOXhonP3UQhLnbxgCyXnzRRSreSxCC/kV71RWzvqfvXf3vu2qzOUtJOcFleIibRECwU3PIGiwtclbd+YLSXF5O5xOQgdujQRBEHJmjSZdaTi3gXnnS/brRd+1erdMDTITFgJxENsN9MGySr+PHcWO5oFdB99VP7Dt28Z3qgt7TC99r2cBC1I66Q4ueS8dMgBb7GGMfQfKaaRECE2CiFkosKLrO4e8FYLCqzdSy53fVJQv/b/dRiMzXdhjYCieTVVJm5zwISAuERMjnh7H7PvZII6sHGaN7lzoTZ9b6Bj8omk1IT4KkBEnhjnmKpUPEzVXSECcRAZ6A8CRISah6HXvHWkBPf3Hlcwsf0x19slI1q3bLiuNLCgu0ZGhphRAgIRKO6DSDFgRq1NA797jPq2XHL5zaO912FSoQiMLPFoOMZZwm6cYR7MLNsBqDbSJFUcKwC8M4ymHPKGBw3uQzo2shbCCkEKAAjvOQTfHkuCtQXKpNqbwoCiZzItADxdewPTPtC1CW9EQT9jKG42ALYMiIqU8XLDmL43QCdrDEIi3OTNlqHltOxrBxNsfSfJ0ZBNYlpThL3kp5k7L7OK+fnZIRhSmdBCRXYEx6DJB1nEWETfgAtzXQ0sXOK5sAJBwxfqK+XkmfAypqVkfxUPDusR5xKXpuXG849DE0vVYWWpw3Q6liIaCDZFB1XpMgq0Fw3ro4tR7xPR8E3Wd+a3A2kSf5CZjipGkkzQU5PtacytmcUeU0O8qy7DaAbQOVoW7MmaO0rHnGlJbK8slesZrFtk4bOVFFp3oIuYDdHqzWAA2yvmeSfExOG4+UW/WuWfp5PE/apFlOFg9N+s1a+jZzKoA7fdpiihWll745g8S2rU0sbnrhU9rgVBp0jcVNbzR7/gW7Ylb6eePLYCyjkCTmjHuTJF6KI6OxYwaQ8MBuRbA6E2eyJ9wYeiJqw5nRkB5hyEzKOQj7xyA7MTsvIbk+BZXRiK7b73pqeZnzG0ah3+XqvsUKhCOVOc9JXp+dSs9kInscmLA88G7WG/TzeJ58k0+9A9I2nXHKHlsNV9i9kclupDHhdpBDCRLpzbIUxBmL1c2STlZtsDYpzWuwkg+IcjdyVsb1EIRuWxIty7ahJNfKZon1JAdYTm3LuwRnsCdyMiBZZ1nuc9rf4BLdsmwJdzMdix9Jj4QwccVJzbYlyczX3blCp4wLTh+OIm1JNDdLaXWQoQ1ELlZTzgw2DkvOFnx2t1GoOWdQmGua4Zgx9zTZwlRjbbhhcMCTpQ5WPRflLW3eNrnd5w0cv6NraEOGz+a4vsPHokpiypxyEYDDIAUVzCWyqUI07SUe55lyXTr49k5TkTY8hxeoY5JImnX7uw5S1DMrznN2Oh4S3txeZPyJwgubUBa2JFLO+9ddtTjnJ8RRTVjBMkZYZcECbjyYnIfueFXnLThzHOZL7bt6qcU4k6XIRBotumXNHksAZlxdlg8qSCPI1tHsUhemzPtEKYEJB0xAnOeE3b7y+Iv2WGRoAwGQIgJv9JOEImQtQYZbxR52Ohmxy7lDDWFINtoLk/MQLG7KeY+fc/PlDvaKjUctLOubvRZJQ7tpANykUbUVXaM0fTE3188PIoctDqMROxwu8UVykcvoJ4Fts6MndGOELZNM5Hi1nOFj7FZT233aEt1yskmhUXzfJDUxZdIoF9K6bl/M7rgzTkbEpo4VU4GDjJjzFimHXHxnUNYUE1vP7OIN5XyuM+fm6pYnTcMKGtFkTiEDhpCAcCuzHanOcL7lll1fKMjpd0vdt+f2JGkLY8gl4rCJc0rck8+DkogzywiUNmzI7H8yg6tEYqCsbNRNq4MwhzZmUXbYlksAi8zER0pzPyaxCXpcC2uPuyX3ruACrtFNDhvlJNjIuhpOM+WiVqgmPsK4gMIC8GCCMOucCGQYbKzO55mwZ5JIEmugRHmUd2NuA4HjxiuF/FZQoWPEqcyQgn4y7r8SRGXFhqa4wUYuIYe5+DndsoRImteECUfhgRQGhUwGrFxIxSzOm7ksjGhWBEpEeMJBTfmZysuDMEgbrIBdBxUZDux8bawgRrSPQiPMF6lJr/D9mjWRI9ZFD22VI1P+TUTOLOdOpw0ceKO3e2QF9/RK5R3O89xCfZEjnTd6IiNWECJNk/MWIHeMMrpe69Uv4Ln28Og2o3WY0xvrqrb0EnvAMvojKFUoMud3oAB4DNRq64ot74Jn4BuYwIQBEWP12hLW64uSbnQ2iIUAs0GnM7pWv6hf7k6JjBxMO9GDcaKHHoIA8KJO1gkdQC5YkY4qsi7qOHyw69a2l35v8IRfvn3P6BhyYxyT2QoF0mGWJUWPlaBH9KrtNxXeLCteuVOdP/cbum/O58McaAuwKAAss+uskEVnSGBGrYbRnWv/rHvQSoUSbE4GTGQcLgEvCpyuIlkmAXE2gz9DB7tRKgOgnzI/GFK/OFfNPvXjCFQTvpXk7AlCQyIVZ0z6v3aHYQD0KoIgoBUwRrY+pR/Zfsu47/fYji+oC/EovDnvQ10wmsraN5G+x0gQ3RAFonNdCnhBa3TPK7frRw/8tMt1s0StZWE1bKQiAIdOrBdPs0okmGzuqE167dq1SM+MRiKnb9aNDlsMqCf008CLTx+x9/vJjtuAHbfhnbJEh21uCyrI2Ugmy1usrcTyijxpc71bij3DuEiO8zoaT5f4ZLUO7zI1KuPusWpTlGFWlrXnYRxi7MgzhT+fkFNXq1rFakHBY844bQkToIwKFIFPlL1ckUxUxKuZx5kvUK1qlWllTipZvoKak+ocqy2A7TQbtrtEpiFesnU3oszcrLQCgLIphNWq1iT8suw37IBLmk/DaUW65btx7JvVZEZtYFcNQySEU5JuxtOaIqhlR38I9Z7PoDZrMYgJhgltzagrQAiTmgcWYRhImPDQYQEGwTAw1tFo7/2Rfmjzlyd8v8sW/BFqR12NWv8sK8maQEagYxg6yHglBDQ8ewCeQNDajtGdf6NXbrtzym9wPWt8OQVdWVoep8Wa2YCZl2MeDs2NKmpJuABnTpUGCquKux3T6sNnfIZqzb/vBBqAn4YjlURSthDvYrICN4uHDeAJgAeWqg+deo1esfqc0ve79pwf6MBcJ7xalFVmNZOLmx/WRepckPV/e7dF7TTVt/D9apl3o1615eYpvcntdtqkkN3J2SwyioPDe+HuT7SSGraEFpi0T1fSAAKck8lIUD7HtJuXFF/RYKhaPeNK5Dvn2NJgjusrgJsN6LHWUrVs/u/rVdv+Ngfci2b9lvaD67yennAgdOHZahdv5cfa2H8v7ftQtcG/BKY4eJPPVjakx7pBnWQcLngqWeFhioveMm9E2QYR5JRXTAcaoc7GOfV6/RghRA648f/jJD3mzPCPbCp6VJ7iSQ+APrXwDceGl8AgmgFSlH+aZqulDTfC94mb/IWpguHARwJQ72nOU+fgtKnvq+UTONmqvgYyAwQ5vXmzlELECeXOT2OnzCozYbs3KpGD665XGwgsqBi4WatB7PIwlBRN+hwAZWnpTc9AiXCUaWamR4FfHr11eLMk7x/E45/CC1XzakDjuJHu2XPKUNHMfhYGyeC0ePXycpuluVkdYijW3ARZkZCMyQe6NjxcdBwnoMlaiYI0RacJnkGUH1x+s6SFWbD2ODOYHBQOH7HfmzMzQ3JZ8F0kO2TLe+Ba4JyLkaX7zi2eTVWLv47RTnbdIKUcehpJvOMBl6hkKmP29+Nkj6AEwKN++DOr51janiuiI8a41csFlQREaRYgAOjHN27qHrmhXGFlu7Ejl9+XVkpkwQtZem84OyszAE6kum/SRaYbcxv84uPdngUW58/GlbxO3zL7Itj0SohyA28NESG7mRy7zUiSxt7xiCeBwjJwAFDvPW7R1N7odiEtogJA8zi6cNyfVyQbb/LHZ9IjIMk1RaaOI1UfpmWAjdN+DSmYCxyOuIN3dpPbZTeyCWmFSa2vsBvnWdcjbiptG5c4RZVtkHfh3rr92MgpZi3WfOHMHhYFBMKRgzj3hpxm/diWJS4R6nLO6xz7DpXIdohEiVRonXl+CW0QImkBwwXdJmNpnYhcmZJcXkjlLmE38DNksVp2CyYU2FjjqewukVTiuDg5vmTJR4ZDy0EZvteNtIFB5JtMC1FYOfcZThVFHcmReOCK6eMtkyvczvX45Jw26hruErrYlZaXJ1O0Go87sOQ2UbY/CQ+z+5RZo+RJUFrJ2nU9s9ylX8SznOmE7sybsO76uDs3E+VanE6aOglQ1mS6R386yKYosMdiGjjJcakZ0u6QxJPcRo5nUgRAPsQTWxR2XT/EPbIo00vVuoBdShuco8uRUTjtyMjuYBm22l7RWzi+2bIqSViEsicsuXWDnO1f2Y2iZOqdEaVtF3hc7pBaXmf2sL1BbhkG5zXN+A1NpmFaF1dSxNaPLGKZZOUZ5MuiqDgzNWkT0KsO+kYmLsgxyYA0qSnMlMh0pVQWgZELO1JEPzZZ/GY4b3YOFtnCN2e2Lmqxzjy9aigo63NFSTJkOMWIVaDKdtNpIO/cljlsZgIrTOMLOGwVDtp0bepLZS5gU+80pRGc61JKpeqDl90UKurDZXUBJzCESHsG8DRSyRhwggWpdEMZapEOq0lb5WQt8zhSmSg7Fi3LWuJJJ/0a4k7iUYuC7rgG7XSfrKyyhPdG4XemvCFx9oht8Npec9xYjjLjmqyxVibRNd0OXgBPC6kszm5KRipx5oR2POXUUjrKw5s2++OzWCfHJGNcpv6qW41UyBkS6JwqcFu82vnldncgL3+3u65z4rsIyzZxKKpzUd+GLuS86lScxeDcMZI0ko6P+kxSTpiHbjVqsTnWZHaBKEmV5nEktlxrKHb3PI7CTXnOW3djXLlu6EiHtts+QK53HtkHWFyLxnC65bAlDSVdIuOssmnEdfVqPBcOCre6MFImipWVp9hKIbWz7twEkeL4sOeFf0TKNZyxrCXATULFzijT9G2nPOdtt90BNJlzO/G3GDlLbFvs+AI5UllsfThy2IjzVZtlklA3Z5WpM7CYlJdySTuwbjuucUqebSmM/bPo96UIpa96rSRFUe6HHwCKnSy1Qm7LYfNDW1yIHWqKvHTBAkYA6O0Std1OcGJXzYonicaUgjh35BSoDYVeLRcSZqaiKYzdSxv0C3h1dGh4Oe85AB7qAL5Jp69z2jE+Cc4IwETVrEaEY28NM0zAMDqAbrUxUG8A5P9TseUdu0O1O7v06BiCIOxZZkz4h5NS7+iEI4IRgE8Mnxm+4XA6vMVizGgLo/v3/FCv2rC5KxyKTMAnF9m0VeDcmIMUh04lhT2VJs4vtacs2tMYycqImhbU4d4Xr1Yc3NHb9oEDLdBQGzTSAQ13QKMd0KgPGtXgto+ZNQ+eP7qHDINaAagdgMY0aLQDMdKGGh3ZMrb1pc/ph/Y9W/heD+t1GN7w75TfeqzXN6BRDRrWoKEOcKAdvvdwBzSqgVGNWUxQw0O71OjQbjUytKvXZ2C4DR4aw0wiKD32LdT6fqf7pEn3n8jRgCDhZu4BmRq+ArWBra6lZJv1TPI1c77bL3UxbUhA9eCa6/CB5tmidvwM+B2GivzZth8WDrJHxMCB9U/twRA0LVo8m4y0Ti8f0IHRD617bML3emLsfmD1/Xhfc6noP34ABIbvAx4oyRwkMHke7d/89G79LF5MnnzBjHNF7zG9gI/9G57dqp/Emu7Y4Xx9YAxiu09vrptCCaKSLpEpf7Oy+Y1VvUlRqg6l7f0LJ5V3cYQNAPRDo88CL03ul1949dW3/H4/HX1m0u8XP+fR/U8B+7twd9spGAuScZI8kqzyk50YkiTmSJna5UwlRWKlbZOddAuHE9ZD1TWnWm+SNjCyjbPD2j6752MungC2aEPSoYTduboF8kX8GhSXZdvyzXTI563W4XfamJ1UyFzAQsT9XTKhR6uFhpcAMekZTdbXxW/McbK0g+7pQRuqdSQtr0tTHZjZo20tPd1WJpIhgnEUiQzy83Xtr2P3JLAKDjKCfrWqNVmHrah5C2fr+By0p/KtZ/MP2Ga7LLm9JAlkupaxVetIsIiJQ+NuTkcGvLA1XGR7M7A7Zy/pXl0wuqnivNWaSG1wDOb44M3lfFjROSe3IWvOmTPpVPEvGZdOOES74rzVmiRtyIK4zPK6Tc6R4NCzAc2ZF7TzGuxpj0Ck9fLEb16tahVa3mxfvAKqUGh9rXCyOKg7IVtsmP1T0YZqvRXuy+MoDgXLcwSF7JTzcUl25aBV68iC2LG+OcvL5Z6go0JQpuQb6O6p79Wacis7oraIH3g5RBf1K7MrJpJ+qXEJfApo9iqxt1qTRueEXNf+XhGIxcRvQFGvhry3lzO9nqguSrUOidUtpQyl4HVmH2RqsspWMvSZIIiAQPvV9lerFJgTcN3CtrIly4OQbsecTIPpEOJULDxEbeXRDhBnTMiRPbq6RNUqt5Z2d1HXwpZJZGX81wMCwIiUDtgdzykseSGisMzFMBD4ABjKk+hv9mHowPaXgdpG7H/jVdTERv3jnT+uLlG1ylaQnWM9gYUdz2nzoIOkTxYJkQ5WMYzA14AOAGPQHOiH9ofXIug8g6D9GLZteHaoeexG/eCW9dUlqdahXNnEnDIAe2jUABCEEAjYwGgf4AA1rwYmvIJO6+cAP6737nlcr3zjGffpW6qdrtYhAatteceNsDngJSPR8aGNwWBvP4aCsfuh96/gffse1w8feKLa2modulWfUF2YPHVgeOiMrVZ+53Zo7+Ghnevv108Or6k2uVpHCrtFIeAi561It/D0irWPA7i+2tlqHfZVML6VDjJYkTh7nJ3DVq1qHQnTm8wzGScJHcUz7gAkbWUr8FbryC1jaKzTRqA7CIwESICECIdagsrlsqjINxmo6Bsg8Msa+lerWocBu6t37JbzfU+ivls2GjulGdsn2Hj1WrNpAg2tOzB+ELW+CpIWWMaErbSSCBwHkLX6riqrsVpv+1IfWXo6dj2zADMXL4YUx6K1az4asxdA9M0GscDI0ExwUAMEQxKgWMH3V/x/1ZAqGk77j8kAAAAASUVORK5CYII="/><image class="billing-import-wave" x="10" y="186" width="246" height="36" href="data:image/png;base64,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"/></svg>';
     statusBox.append(importStatus,idleStatus,importIndicator);
     intakeControls.append(uploadActions);
     intakeLayout.append(statusBox,intakeControls);
@@ -11659,7 +11797,7 @@ ${form.elements.fromName.value}`;
      importStatus.hidden=false;
      const createdObjects = savedObjects.filter(o => newObjectIds.has(o.id)).length;
      const createdUnits = savedUnits.filter(u => newUnitIds.has(u.id)).length;
-     importStatus.textContent='Import abgeschlossen: '+createdObjects+' neue Objekte · '+createdUnits+' neue Einheiten · '+added+' neue Mietverhältnisse · '+rejected.length+' nicht importierte Datensätze.';
+     setImportStatusMessage(importStatus,'Import abgeschlossen: '+createdObjects+' neue Objekte · '+createdUnits+' neue Einheiten · '+added+' neue Mietverhältnisse · '+rejected.length+' nicht importierte Datensätze.');
 
      if (importedObjects.size) { completeWizardStep(0); setWizardStep(1,true); }
     }
@@ -12468,10 +12606,10 @@ ${form.elements.fromName.value}`;
        clearImportTransient();importStatus.hidden=false;
        const message=added+' neue Datensätze · '+selected.size+' Felder aktualisiert · '+(changes.length-selected.size)+' unverändert.'+(documentPlan.entries.length?' '+documentPlan.entries.length+' PDF-Anhänge zugeordnet.':'')+(documentPlan.skipped?' '+documentPlan.skipped+' gelöschte Dokumente übersprungen.':'');
        if(store){
-        importStatus.textContent='Speicherung wird bestätigt …';
-        try{await store.flush();if(privateSettlementStore===store)importStatus.textContent=message;}
-        catch(error){if(privateSettlementStore===store)importStatus.textContent='Änderungen übernommen, Serverbestätigung fehlt. Bitte „Speicherung erneut versuchen“ verwenden.';}
-       }else importStatus.textContent=message;
+        setImportStatusMessage(importStatus,'Speicherung wird bestätigt …');
+        try{await store.flush();if(privateSettlementStore===store)setImportStatusMessage(importStatus,message);}
+        catch(error){if(privateSettlementStore===store)setImportStatusMessage(importStatus,'Änderungen übernommen, Serverbestätigung fehlt. Bitte „Speicherung erneut versuchen“ verwenden.');}
+       }else setImportStatusMessage(importStatus,message);
       }catch(error){status.textContent=settlementErrorMessage(error,'Stammdaten konnten nicht übernommen werden.');}
       finally{apply.disabled=false;}
      });
@@ -14327,7 +14465,7 @@ ${form.elements.fromName.value}`;
       const generation=++landingImportGeneration;
       mount();
       const initialStatus=savedWorkspace?.shadowRoot?.getElementById('uploadSelection');
-      if(initialStatus){initialStatus.hidden=false;initialStatus.textContent='Beleg wird zum Einlesen vorbereitet …';}
+      if(initialStatus){initialStatus.hidden=false;setImportStatusMessage(initialStatus,'Beleg wird zum Einlesen vorbereitet …');}
       // Layout readiness is optional: never lose the File objects waiting for a shared layout promise.
       await Promise.race([Promise.resolve(window.NICInitialLayout?.ready).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,1500))]);
       await new Promise(resolve=>setTimeout(resolve,0));
@@ -16847,19 +16985,21 @@ ${form.elements.fromName.value}`;
       .nic-example-switch button[aria-pressed="true"]{background:var(--nic-settlement-surface)}
       .billing-intake-layout{display:grid;gap:12px;padding-block-end:calc(29px + 1.4em)}
       .billing-intake-layout > *{min-width:0}
-      .billing-intake-status{position:relative;grid-column:1/-1;margin:0;padding:10px 12px;border:1px solid var(--nic-border);border-radius:10px;background:var(--nic-settlement-surface);color:var(--nic-ink);line-height:1.4;overflow-wrap:anywhere}
+      .billing-intake-status{position:relative;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;grid-column:1/-1;min-width:0;max-width:100%;box-sizing:border-box;overflow:hidden;margin:0;padding:10px 12px;border:1px solid var(--nic-border);border-radius:10px;background:var(--nic-settlement-surface);color:var(--nic-ink);line-height:1.4}
       #abrechnung .billing-intake-status{text-align:center}
-      .billing-intake-status #uploadSelection{margin:0;height:2.8em;box-sizing:content-box;overflow:hidden;line-height:1.4;white-space:nowrap;hyphens:none;text-overflow:ellipsis}
-      .billing-intake-status #uploadSelection:empty{display:none}
+      .billing-intake-status :is(#uploadSelection,.billing-status-idle){margin:0;padding:0;width:100%;min-width:0;max-width:100%;height:2.8em;box-sizing:border-box;overflow:hidden;line-height:1.4;white-space:nowrap;hyphens:none;word-break:normal;overflow-wrap:normal;text-overflow:ellipsis}
+      .billing-intake-status #uploadSelection:is(:empty,[hidden]){display:none!important}
       .billing-intake-status #uploadSelection:not(:empty):not([hidden]) + .billing-status-idle{display:none}
-      .billing-status-idle > *,#uploadSelection > :is(strong,div){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .billing-intake-status #uploadSelection[data-file]:not(:empty):not(:has(> strong))::before{content:attr(data-file);display:block;font-weight:700;hyphens:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .billing-intake-status :is(.billing-status-idle > *,#uploadSelection > :is(strong,div)),.billing-intake-status #uploadSelection[data-file]:not(:empty):not(:has(> strong))::before{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;height:1.4em;line-height:1.4;margin:0;padding:0;white-space:nowrap;hyphens:none;word-break:normal;overflow-wrap:normal;overflow:hidden;text-overflow:ellipsis}
+      .billing-intake-status #uploadSelection[data-file]:not(:empty):not(:has(> strong))::before{content:attr(data-file);font-weight:700}
       .billing-import-indicator{display:none;pointer-events:none}
       .billing-import-indicator svg{display:block;width:100%;height:100%}
-      .billing-import-house{fill:none;stroke:var(--nic-green);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-      .billing-import-wave{fill:var(--nic-settlement-signal);animation:nicImportWave 1.8s ease-in-out infinite alternate;transform-origin:center}
+      .billing-import-house{animation:none;transform:none}
+      .billing-import-wave{animation:nicImportWave 1.8s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
+      /* Three original-image units are less than one displayed CSS pixel.
+         Both extreme positions retain the source gap below the static house. */
       @keyframes nicImportWave{from{transform:translateY(-3px)}to{transform:translateY(3px)}}
-      @media(prefers-reduced-motion:reduce){.billing-import-wave{animation:none}}
+      @media(prefers-reduced-motion:reduce){.billing-import-wave{animation:none;transform:none}}
       #abrechnung .billing-intake-controls .actions{display:grid;justify-content:stretch;gap:6px}
       #abrechnung .billing-intake-controls .actions > button{min-height:46px;justify-content:center;text-align:center;margin:0}
       #abrechnung .billing-intake-controls #wegUploadButton{background:var(--nic-green);border-color:var(--nic-green);color:#fff}
@@ -16881,8 +17021,8 @@ ${form.elements.fromName.value}`;
         .nic-example-card{grid-row:span 5}
         .nic-example-card .nic-example-tile{grid-row:span 5;display:grid;grid-template-rows:subgrid;align-items:start}
        }
-       .billing-intake-status:has(#uploadSelection[data-processing="true"]){padding-inline:56px}
-       .billing-intake-status:has(#uploadSelection[data-processing="true"]:not([hidden])) .billing-import-indicator{display:block;position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);width:36px;height:36px}
+       .billing-intake-status{padding-inline:72px;min-height:64px}
+       .billing-intake-status:has(#uploadSelection[data-processing="true"]:not([hidden])) .billing-import-indicator{display:block;position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);width:50px;height:50px}
        .billing-intake-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
        #abrechnung .wizard-panel[data-panel="0"] .billing-intake-controls > .actions{
         grid-column:2/4;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px
@@ -17349,7 +17489,7 @@ ${form.elements.fromName.value}`;
       #statistik .portfolio-filters .field > span{font-size:var(--nic-body-font-size,16px);font-weight:700;color:var(--nic-ink);line-height:1.35}
       #statistik .portfolio-filters > .field{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;align-content:start;align-items:start;gap:5px;margin:0;padding:0}
       #statistik .portfolio-filters > .field > span{display:block;grid-row:1;margin:0;padding:0}
-      #statistik .portfolio-filters > .field > :is(select,.portfolio-year-trigger){grid-row:2;margin:0}
+      #statistik .portfolio-filters > .field > :is(select,.portfolio-year-trigger,.portfolio-grouping-row){grid-row:2;margin:0}
       #statistik .portfolio-filters > .portfolio-period-field > .portfolio-range{grid-row:3;margin-block-start:3px}
       @supports(grid-template-rows:subgrid){
        #statistik .portfolio-filters > .field{grid-row:span 3;grid-template-rows:subgrid;row-gap:5px}
@@ -17374,7 +17514,55 @@ ${form.elements.fromName.value}`;
       }
       #statistik .portfolio-year-trigger:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
 
+      #statistik .portfolio-grouping-row{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;align-items:center;min-width:0}
+      #statistik .portfolio-grouping-row > select{min-width:0;width:100%}
+      #statistik .portfolio-tile-picker{display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;min-width:44px;min-height:44px;
+       padding:0;margin:0;color:var(--nic-green);background:none;border:0;box-shadow:none;filter:none;transform:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+      #statistik .portfolio-tile-picker svg{width:26px;height:26px;pointer-events:none}
+      #statistik .portfolio-tile-picker:is(:hover,:active){background:none;border:0;box-shadow:none;filter:none;transform:none}
+      #statistik .portfolio-tile-picker:focus-visible{outline:2px solid currentColor;outline-offset:1px}
       #statistik .portfolio-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-block:12px}
+      #statistik .portfolio-metrics > [data-tile-key]{padding-block-start:42px;min-width:0;overflow-wrap:anywhere}
+      #statistik .portfolio-metrics > [data-tile-key] > b{padding-inline-end:0}
+      :host([data-settlement-phone]) #statistik .portfolio-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+      #statistik .portfolio-metrics .portfolio-tile-label{display:block;font-weight:700;color:var(--nic-ink)}
+      #statistik .portfolio-metrics .portfolio-tile-grip{position:absolute;inset-block-start:3px;inset-inline-start:3px;display:grid;place-items:center;
+       width:36px;height:36px;padding:0;margin:0;color:var(--nic-muted);background:transparent;border:0;border-radius:6px;box-shadow:none;
+       cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+      #statistik .portfolio-tile-grip svg{width:15px;height:20px;fill:currentColor;pointer-events:none}
+      #statistik .portfolio-tile-grip:active{cursor:grabbing}
+      #statistik .portfolio-tile-grip:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px;color:var(--nic-green)}
+      #statistik .portfolio-tile-dragging{opacity:.55}
+      #statistik .portfolio-tile-target{outline:2px solid var(--nic-green);outline-offset:-2px}
+      #statistik .portfolio-tile-announcement{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+      .portfolio-tile-dialog{
+       --tile-gutter-x:max(16px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));
+       --tile-gutter-y:max(12px,min(2.5vh,16px),env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px));
+       box-sizing:border-box;position:fixed;inset:var(--tile-gutter-y) var(--tile-gutter-x);margin:auto;
+       width:min(685px,calc(100% - var(--tile-gutter-x) - var(--tile-gutter-x)));max-width:none;
+       max-height:calc(100vh - var(--tile-gutter-y) - var(--tile-gutter-y));max-height:calc(100dvh - var(--tile-gutter-y) - var(--tile-gutter-y));
+       padding:clamp(14px,3vw,32px);border:1px solid var(--nic-border);border-radius:var(--nic-radius,16px);background:#fff;color:var(--nic-ink);overflow:hidden;font:inherit;
+      }
+      .portfolio-tile-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px}
+      .portfolio-tile-dialog::backdrop{background:rgba(15,23,42,.35)}
+      .portfolio-tile-dialog-header{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:8px;min-width:0}
+      .portfolio-tile-dialog-header h3{margin:0;font-size:var(--nic-h2-font-size,22px);line-height:1.25;overflow-wrap:anywhere}
+      .portfolio-tile-dialog-header h3:focus{outline:none}
+      .portfolio-tile-dialog-body{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain}
+      .portfolio-tile-dialog-body p{margin:0 0 12px;overflow-wrap:anywhere}
+      .portfolio-tile-explanation{color:var(--nic-muted)}
+      .portfolio-tile-count{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;
+       margin-block:0 12px;padding:12px 14px;border:1px solid #d5e5e0;border-radius:10px;background:#e8f4ef;color:var(--nic-green)}
+      .portfolio-tile-count > span{font-size:var(--nic-subtext-font-size,14px)}
+      .portfolio-tile-choice{display:flex;align-items:center;gap:12px;min-width:0;min-height:40px;padding:6px 2px;border-block-end:1px solid var(--nic-border);cursor:pointer}
+      .portfolio-tile-choice:last-child{border-block-end:0}
+      .portfolio-tile-choice > span{min-width:0;overflow-wrap:anywhere;-webkit-hyphens:auto;hyphens:auto}
+      .portfolio-tile-choice:has(input:disabled){cursor:not-allowed;color:var(--nic-muted)}
+      .portfolio-tile-dialog-body .portfolio-tile-limit-hint{margin:12px 0 2px;color:var(--nic-muted)}
+      .portfolio-tile-dialog-footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0}
+      .portfolio-tile-dialog-footer > button{min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+      @media(max-width:450px){.portfolio-tile-dialog{padding:12px}.portfolio-tile-dialog-footer{gap:6px}.portfolio-tile-dialog-footer > button{padding-inline:6px}}
+      .portfolio-metrics > .portfolio-wealth:first-child{margin-block-start:0}
       .portfolio-wealth{grid-column:1/-1;min-width:0;margin-block-start:16px;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);overflow:hidden;background:#fff}
       .portfolio-wealth-heading{padding:14px 12px;background:#fff}
       #statistik .portfolio-wealth-heading > p{margin:6px 0 0}

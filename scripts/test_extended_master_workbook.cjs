@@ -23,6 +23,15 @@ const helpers=[
 const factory=new Function('structuredClone','const dayMs=86400000,contactFields=Array(12),companyIndex=13,contactNoteIndex=14;\n'+helpers+
  '\nreturn {standardHeatingCatalog,extendedMasterTabs,masterContactTab,importExtendedMasterTabs,mergeMasterCatalog,validateMasterExtensions,restoreWorkbookDatedRecords,restoreWorkbookMeterReadings,removeRetiredPropertyFields,canonicalActiveUnit,restoreTab,readRestoreTab};');
 const api=factory(structuredClone);
+const statisticsValidation=new Function(slice('  const statisticsKey=','  const heatingCatalogKey =')+'\n'+slice('  function validStatisticsSettings(value){','  function statisticsSettings(){')+'\nreturn {validStatisticsSettings,defaultPortfolioTiles,portfolioTileCatalog};')();
+const chosenTiles=['income','coldRent','expenses','operatingAdvance','heatingAdvance','rate','allocatable','nonAllocatable','afterFinancing'];
+assert.deepEqual(statisticsValidation.defaultPortfolioTiles,['income','expenses','coldRent','rate','afterFinancing','rentPerSqm']);
+assert.equal(statisticsValidation.portfolioTileCatalog.length,10);
+assert.equal(statisticsValidation.validStatisticsSettings({}),true,'Legacy settings without tile configuration');
+assert.equal(statisticsValidation.validStatisticsSettings({showEstimate:false,years:{'2025':{tax:{source:'own',rate:42}}},tiles:chosenTiles}),true);
+assert.equal(statisticsValidation.validStatisticsSettings({tiles:statisticsValidation.defaultPortfolioTiles}),true);
+for(const tiles of [null,{},'income',[],chosenTiles.slice(0,5),chosenTiles.slice(0,7),chosenTiles.slice(0,8),[...chosenTiles.slice(0,5),'income'],[...chosenTiles.slice(0,5),'unknown'],[...chosenTiles,'rentPerSqm'],[...chosenTiles.slice(0,5),1]])assert.equal(statisticsValidation.validStatisticsSettings({tiles}),false);
+
 const custom='custom-'+ 'a'.repeat(32);
 const catalog=api.standardHeatingCatalog();
 catalog.meters.push({id:custom,label:'Spezialzähler',units:['m³'],active:false,source:'custom'});
@@ -37,11 +46,14 @@ const fixture={objects:[{id:'o',fields:{propertyName:'Objekt A',propertyStreet:'
  units:[{id:'u',objectId:'o',name:'WE 1',floor:'EG',area:'70,50',objectArea:'70,50',share:'1000',rooms:'2',gardenArea:'10',type:'Wohnung',annualPropertyTax:'125,50',balcony:true,cellar:false,parking:true,tenant:'2',
  heatingMaster:{supply:'inherit',energy:'',technology:'',water:'inherit',note:''},meters:[meter('m-u','meter-cold-water','002','m³')]}],
  contacts:[person('Vermieter/in','Eva'),person('Verwalter/in','Max'),person('Mieter/in','Anna')],leases:[{id:'l',unitId:'u',tenantId:'2',start:'2024-01-01',end:'',periods:[{validFrom:'2024-01-01',coldRent:'500',operatingCosts:'100',heatingCosts:'50'},{validFrom:'2025-01-01',coldRent:'550',operatingCosts:'110',heatingCosts:'55'}]}],heatingCatalog:catalog};
+fixture.statistics={showEstimate:false,years:{'2025':{tax:{source:'own',rate:42}}},tiles:chosenTiles};
 const workbook=data=>new Map([api.masterContactTab(data.contacts),...api.extendedMasterTabs(data.objects,data.units,data.contacts,data.heatingCatalog,data.leases),api.restoreTab('ImmoCheck-Stammdaten',data)].map(t=>[t.name,[t.headers,...t.rows].map(row=>Array.from(row,v=>String(v??'')))]));
 const imported=(data,sheets)=>api.importExtendedMasterTabs(api.readRestoreTab(sheets.get('ImmoCheck-Stammdaten')||[api.restoreTab('ImmoCheck-Stammdaten',data).headers,...api.restoreTab('ImmoCheck-Stammdaten',data).rows],'ImmoCheck-Stammdaten'),sheets);
 const clean=imported(fixture,workbook(fixture));
 delete clean.masterImportIdentity;
 assert.deepEqual(clean,fixture,'Unedited workbook round-trip must preserve every field and exact data type');
+assert.deepEqual(clean.statistics.tiles,chosenTiles,'Workbook restore metadata preserves exact selected tile IDs and order');
+console.log('PASS: tile selection allowlist, duplicate/maximum checks, legacy compatibility, workbook preferences roundtrip');
 const joint=workbook(fixture);
 joint.get('Kontakte')[3][21]='Lisien';
 joint.get('Kontakte')[3][22]='Schmitz';
