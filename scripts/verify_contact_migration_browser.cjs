@@ -117,7 +117,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('#settlementContactField0').selectOption({label:'Mieter/in'});
   assert.equal(await newLeasePanel.isVisible(),true);
   assert.equal(await newLeasePanel.evaluate(el=>el.open),true);
-  const directLease=newLeasePanel.getByRole('button',{name:'+ Mietverhältnis hinzufügen',exact:true});
+  const directLease=newLeasePanel.getByRole('button',{name:'+ Hauptmietverhältnis hinzufügen',exact:true});
   await directLease.click();
   await page.getByText('Bitte Kontaktrolle und Namen eingeben.',{exact:true}).waitFor();
   assert.equal(await page.locator('dialog[open]').count(),0);
@@ -129,7 +129,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('#settlementContactField2').fill('Neu');
   await directLease.click();
   const firstLeaseDialog=page.locator('dialog[open]');
-  await firstLeaseDialog.getByRole('heading',{name:'Mietverhältnis hinzufügen'}).waitFor();
+  await firstLeaseDialog.getByRole('heading',{name:'Hauptmietverhältnis hinzufügen'}).waitFor();
   await firstLeaseDialog.getByRole('button',{name:'Abbrechen',exact:true}).click();
   await firstLeaseDialog.waitFor({state:'detached'});
   assert.equal(await newLeasePanel.isVisible(),true);
@@ -367,9 +367,10 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
   await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
   await page.locator('#contactLeasePanel summary').click();
-  await page.getByRole('button',{name:'Mietverhältnis bearbeiten',exact:true}).click();
+  await page.getByRole('button',{name:'Hauptmietverhältnis bearbeiten',exact:true}).click();
   let dialog=page.locator('dialog[open]');
   assert.equal(await dialog.getByRole('button',{name:'Weiteren Kontakt zuordnen',exact:true}).count(),0);
+  await dialog.getByRole('heading',{name:'Hauptmietverhältnis bearbeiten',exact:true}).waitFor();
   const modeBefore=await dialog.getByRole('combobox',{name:'Betriebskosten',exact:true}).inputValue();
   await dialog.getByRole('button',{name:'Information: Betriebskosten',exact:true}).click();
   const modeInfo=page.getByRole('dialog',{name:'Betriebskosten',exact:true});
@@ -396,11 +397,15 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await dialog.getByText('Hauptmieter: Anna Bestand',{exact:false}).waitFor();
   assert.equal(await dialog.getByLabel('Kontakt',{exact:true}).locator('option[value="'+primaryBefore.tenantId+'"]').count(),0);
   await dialog.getByLabel('Kontakt',{exact:true}).selectOption(mia);
-  await dialog.getByLabel('Einzugsdatum (optional)').fill('2024-12-31');
+  assert.equal(await dialog.getByLabel('Einzugsdatum',{exact:true}).evaluate(el=>el.required),true);
+  assert.equal(await dialog.getByLabel('Auszugsdatum (optional)',{exact:true}).evaluate(el=>el.required),false);
+  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
+  assert.equal(await dialog.getByLabel('Einzugsdatum',{exact:true}).evaluate(el=>el.validity.valueMissing),true);
+  await dialog.getByLabel('Einzugsdatum').fill('2024-12-31');
   await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
   await dialog.getByText('Ein- und Auszugsdatum müssen im Hauptmietzeitraum liegen.').waitFor();
   assert.deepEqual(draft().leases[0],primaryBefore);
-  await dialog.getByLabel('Einzugsdatum (optional)').fill('2025-02-01');
+  await dialog.getByLabel('Einzugsdatum').fill('2025-02-01');
   await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
   await dialog.waitFor({state:'detached'});
   const resident=draft().leases[0].residents[0];
@@ -414,9 +419,9 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   assert.equal(await leaseEditor.getByRole('button',{name:'Frühere Mietverhältnisse',exact:true}).count(),0,'No disclosure when all residents are current');
   await assign.click();
   await dialog.getByLabel('Kontakt',{exact:true}).selectOption(mia);
-  await dialog.getByLabel('Einzugsdatum (optional)').fill('2025-03-01');
+  await dialog.getByLabel('Einzugsdatum').fill('2025-03-01');
   await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
-  await dialog.getByText('Für diesen Kontakt gibt es im Zeitraum bereits eine Bewohnerzuordnung.').waitFor();
+  await dialog.getByText('Für diesen Kontakt besteht bereits eine Zuordnung im Zeitraum.',{exact:false}).waitFor();
   await dialog.getByRole('button',{name:'Abbrechen',exact:true}).click();
   assert.equal(draft().leases[0].residents.length,1);
   // Same relationship can be edited directly in the main tenant's contact card.
@@ -425,14 +430,14 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('#contactLeasePanel').evaluate(el=>{el.open=true;});
   await page.locator('#contactLeasePanel').getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
   assert(await dialog.getByRole('heading',{name:'Untermieter bearbeiten'}).evaluate(el=>el.getRootNode().activeElement===el),'Editing must not focus a native date field on opening');
-  await dialog.getByLabel('Einzugsdatum (optional)').fill('2025-03-01');
+  await dialog.getByLabel('Einzugsdatum').fill('2025-03-01');
   await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
   await dialog.waitFor({state:'detached'});
   assert.equal(draft().leases[0].residents[0].id,resident.id);
   assert.equal(draft().leases[0].residents[0].start,'2025-03-01');
   await page.locator('#contactLeasePanel').getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
   assert.equal(await dialog.getByLabel('Pauschalmiete des Untermieters',{exact:true}).isVisible(),false);
-  await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).check();
+  await dialog.getByLabel('Mietkonditionen erfassen',{exact:true}).check();
   await dialog.getByLabel('Betrag gilt für',{exact:true}).selectOption('total');
   await dialog.getByLabel('Auszugsdatum (optional)').fill('2025-03-31');
   const shortAmount=dialog.getByLabel('Pauschalmiete des Untermieters',{exact:true});
@@ -458,7 +463,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   assert.equal(await allFormerToggle.evaluate(el=>el.nextElementSibling.nextElementSibling.textContent),'Untermieter zuordnen');
   await allFormerToggle.click();
   await allFormerPanel.getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
-  assert.equal(await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).isChecked(),true);
+  assert.equal(await dialog.getByLabel('Mietkonditionen erfassen',{exact:true}).isChecked(),true);
   assert.equal(await dialog.getByLabel('Pauschalmiete des Untermieters',{exact:true}).inputValue(),'1.500,00');
   await dialog.getByLabel('Auszugsdatum (optional)').fill('');
   await dialog.getByText('Speichern ohne Auszugsdatum möglich.',{exact:false}).waitFor();
@@ -484,7 +489,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('#contactLeasePanel').getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
   assert.equal(await dialog.getByLabel('Auszugsdatum (optional)').inputValue(),'');
   assert.equal(await dialog.getByLabel('Betrag gilt für',{exact:true}).inputValue(),'monthly');
-  await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).uncheck();
+  await dialog.getByLabel('Mietkonditionen erfassen',{exact:true}).uncheck();
   await dialog.getByLabel('Auszugsdatum (optional)').fill('');
   await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
   await dialog.waitFor({state:'detached'});
@@ -495,9 +500,9 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   const beforeAnnual=primarySnapshot(draft().leases[0]);
   assert.deepEqual(beforeAnnual,primaryTerms);
   await page.locator('#contactLeasePanel').getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
-  await dialog.getByLabel('Einzugsdatum (optional)').fill('2025-01-01');
+  await dialog.getByLabel('Einzugsdatum').fill('2025-01-01');
   await dialog.getByLabel('Auszugsdatum (optional)').fill('2025-12-31');
-  await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).check();
+  await dialog.getByLabel('Mietkonditionen erfassen',{exact:true}).check();
   await dialog.getByLabel('Betrag gilt für',{exact:true}).selectOption('monthly');
   await dialog.getByLabel('Pauschalmiete des Untermieters',{exact:true}).fill('1525');
   await dialog.getByLabel('Mehrerlös berücksichtigen',{exact:true}).check();
@@ -506,8 +511,8 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   assert.deepEqual(primarySnapshot(draft().leases[0]),beforeAnnual);
   await page.locator('#contactLeasePanel').getByRole('button',{name:'Untermieter zuordnen',exact:true}).click();
   await dialog.getByLabel('Kontakt',{exact:true}).selectOption(mia);
-  await dialog.getByLabel('Einzugsdatum (optional)').fill('2026-01-01');
-  await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).check();
+  await dialog.getByLabel('Einzugsdatum').fill('2026-01-01');
+  await dialog.getByLabel('Mietkonditionen erfassen',{exact:true}).check();
   await dialog.getByLabel('Pauschalmiete des Untermieters',{exact:true}).fill('1550');
   await dialog.getByLabel('Mehrerlös berücksichtigen',{exact:true}).check();
   await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
@@ -544,7 +549,9 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   // both advances, with live preview and no double-counted income.
   await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
   await page.locator('#contactLeasePanel').evaluate(el=>{el.open=true;});
-  await page.locator('#contactLeasePanel').getByRole('button',{name:'Mietverhältnis bearbeiten',exact:true}).click();
+  await page.locator('#contactLeasePanel').getByRole('button',{name:'Hauptmietverhältnis bearbeiten',exact:true}).click();
+  assert.equal(await dialog.getByText('Bestehende Bewohnerzuordnungen',{exact:true}).count(),0);
+  assert.equal(await dialog.getByRole('button',{name:'Bewohnerzuordnung löschen',exact:true}).count(),0,'Subtenant must be managed only in its own editor');
   await dialog.locator('[name=operatingCosts]').first().fill('297');
   await dialog.locator('[name=heatingCosts]').first().fill('50');
   await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
@@ -596,6 +603,8 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
   await page.locator('#contactLeasePanel').evaluate(el=>{el.open=true;});
   await secondPeriod.getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
+  assert.equal(await dialog.getByRole('heading',{name:'Untermieter bearbeiten',exact:true}).count(),1);
+  assert.equal(await dialog.locator('input[name=operatingCosts],input[name=heatingCosts]').count(),0,'Subtenant has no separate ancillary fields');
   const amend=dialog.getByRole('button',{name:'+ Mietkonditionen hinzufügen',exact:true});
   assert.equal(await dialog.locator('.subtenant-condition-editor').isVisible(),false);
   await amend.click();
@@ -632,8 +641,8 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
   await page.locator('#contactLeasePanel').evaluate(el=>{el.open=true;});
   await secondPeriod.getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
-  await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).click();
-  assert.equal(await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).isChecked(),true,'Existing terms cannot be accidentally erased');
+  await dialog.getByLabel('Mietkonditionen erfassen',{exact:true}).click();
+  assert.equal(await dialog.getByLabel('Mietkonditionen erfassen',{exact:true}).isChecked(),true,'Existing terms cannot be accidentally erased');
   await dialog.getByText('Die bestehenden Mietkonditionen bleiben erhalten.',{exact:false}).waitFor();
   const amendedEdit=dialog.getByRole('button',{name:'Mietkondition 01.01.2027 bearbeiten',exact:true});
   if(!await amendedEdit.count())await dialog.getByRole('button',{name:'Weitere Mietkonditionen',exact:true}).click();
@@ -795,7 +804,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
   await page.locator('#contactOverview').getByRole('button',{name:/Clara Neu/}).click();
   await page.locator('#contactLeasePanel summary').click();
-  await page.getByRole('button',{name:/Mietverhältnis hinzufügen/}).click();
+  await page.getByRole('button',{name:/Hauptmietverhältnis hinzufügen/}).click();
   dialog=page.locator('dialog[open]');
   await dialog.getByLabel('Objekt und Einheit').selectOption(draft().units[0].id);
   await dialog.getByLabel('Mietbeginn',{exact:true}).fill('2025-02-01');
@@ -810,7 +819,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   dialog=page.locator('dialog[open]');
   await dialog.getByRole('checkbox',{name:'Als WG-Objekt führen'}).uncheck();
   await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
-  await dialog.getByText('Zeitliche Überschneidung in derselben Einheit.').waitFor();
+  await dialog.getByText('Zwei Hauptmietverhältnisse überschneiden sich in derselben Einheit.',{exact:false}).waitFor();
   assert.equal(draft().objects[0].wg,true);
   await dialog.getByRole('button',{name:'Abbrechen',exact:true}).click();
 
@@ -892,7 +901,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await directSublet.getByRole('heading',{name:'Untermieter zuordnen',exact:true}).waitFor();
   assert.equal(await directSublet.getByRole('combobox',{name:'Kontakt',exact:true}).inputValue(),contactId);
   assert.equal(await directSublet.getByRole('combobox',{name:'Kontakt',exact:true}).isDisabled(),true);
-  await directSublet.getByLabel('Einzugsdatum (optional)').fill(beforeSublet.start);
+  await directSublet.getByLabel('Einzugsdatum').fill(beforeSublet.start);
   await directSublet.getByRole('button',{name:'Speichern',exact:true}).click();
   await directSublet.waitFor({state:'detached'});
   const storedPrimary=draft().leases.find(lease=>lease.id===beforeSublet.id);
