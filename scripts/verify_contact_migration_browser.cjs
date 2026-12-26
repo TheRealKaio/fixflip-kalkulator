@@ -559,19 +559,21 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await dialog.getByText('953,00 €',{exact:true}).waitFor();
   await dialog.getByText('1.203,00 €',{exact:true}).waitFor();
   await dialog.getByText('1.550,00 €',{exact:true}).waitFor();
-  const layout=await dialog.evaluate(el=>{
-   const a=el.querySelector('[aria-label="Mehrerlös berücksichtigen"]').closest('.subtenant-option').getBoundingClientRect();
-   const b=el.querySelector('[aria-label="Betriebs- und Heizkosten verrechnen"]').closest('.subtenant-option').getBoundingClientRect();
-   return {sameRow:Math.abs(a.top-b.top)<2,right:b.left>=a.right-1,overflow:el.scrollWidth-el.clientWidth};
-  });
-  assert(layout.sameRow&&layout.right&&layout.overflow<=1,'Desktop options next to each other without horizontal overflow: '+JSON.stringify(layout));
-  await page.setViewportSize({width:390,height:844});
-  const stacked=await dialog.evaluate(el=>{
-   const a=el.querySelector('[aria-label="Mehrerlös berücksichtigen"]').closest('.subtenant-option').getBoundingClientRect();
-   const b=el.querySelector('[aria-label="Betriebs- und Heizkosten verrechnen"]').closest('.subtenant-option').getBoundingClientRect();
-   return b.top>=a.bottom-1;
-  });
-  assert.equal(stacked,true,'Mobile options stacked');
+  for(const width of [1440,768,390,320]){
+   await page.setViewportSize({width,height:1000});
+   const layout=await dialog.evaluate(el=>{
+    const rect=label=>el.querySelector('[aria-label="'+label+'"]').closest('.field').getBoundingClientRect();
+    const a=el.querySelector('[aria-label="Mehrerlös berücksichtigen"]').closest('.subtenant-option').getBoundingClientRect();
+    const b=el.querySelector('[aria-label="Betriebs- und Heizkosten verrechnen"]').closest('.subtenant-option').getBoundingClientRect();
+    const date=rect('Gültig ab'),amount=rect('Pauschalmiete des Untermieters'),basis=rect('Betrag gilt für');
+    return {optionsPaired:Math.abs(a.top-b.top)<2&&b.left>=a.right-1,
+      optionsStacked:b.top>=a.bottom-1,fieldsPaired:Math.abs(amount.bottom-basis.bottom)<2&&basis.left>=amount.right-1,
+      fieldsStacked:basis.top>=amount.bottom-1,dateFull:amount.top>=date.bottom-1&&date.left<=amount.left+1&&date.right>=basis.right-1,
+      overflow:el.scrollWidth-el.clientWidth};
+   });
+   assert(layout.dateFull&&layout.overflow<=1&&(width>700?layout.optionsPaired&&layout.fieldsPaired:layout.optionsStacked&&layout.fieldsStacked),
+    'Responsive subtenant date, amount and options at '+width+'px: '+JSON.stringify(layout));
+  }
   await page.setViewportSize({width:1440,height:1000});
   await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
   await dialog.waitFor({state:'detached'});

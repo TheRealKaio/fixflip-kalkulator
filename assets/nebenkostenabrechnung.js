@@ -17474,7 +17474,12 @@ ${form.elements.fromName.value}`;
       .subtenant-condition-actions{display:flex;justify-content:flex-end}
       .subtenant-condition-actions[hidden]{display:none}
       .subtenant-add-condition{justify-self:start}
-      @media(max-width:700px){.subtenant-condition-editor{grid-template-columns:1fr}}
+      /* Hauptmietkonditionen have a four-field desktop row. The subtenant
+         editor has a full-width effective date followed by two paired fields
+         and two explanation columns, so its grid must stay at two columns. */
+      .subtenant-editor-dialog > form > .subtenant-short-term > fieldset.subtenant-condition-editor{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+      .subtenant-editor-dialog > form > .subtenant-short-term > fieldset.subtenant-condition-editor > .field.full{grid-column:1/-1}
+      @media(max-width:700px){.subtenant-editor-dialog > form > .subtenant-short-term > fieldset.subtenant-condition-editor{grid-template-columns:minmax(0,1fr)}}
       .subtenant-option{min-width:0}
       .subtenant-option-label{display:flex;align-items:flex-start;gap:8px;font-weight:600}
       .subtenant-option-label input{flex:none}
