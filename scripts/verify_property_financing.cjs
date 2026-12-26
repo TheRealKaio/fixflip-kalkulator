@@ -81,6 +81,19 @@ async function openPropertyView(page,name){
    await page.setViewportSize({width,height});
    const checked=await field('Monatliche Kreditrate').evaluate(el=>({align:getComputedStyle(el).textAlign,overflow:el.closest('dialog').scrollWidth-el.closest('dialog').clientWidth,unit:el.parentElement.dataset.unit}));
    assert.equal(checked.align,'right');assert.equal(checked.unit,'€');assert.ok(checked.overflow<=1);
+   const fields=await dlg.evaluate(el=>{
+    const visible=node=>node.getClientRects().length&&node.getBoundingClientRect().width>0;
+    const elements=[...el.querySelectorAll('input:not([type=hidden])')].filter(visible);
+    const rects=elements.map(input=>input.getBoundingClientRect());
+    const overlap=rects.some((a,i)=>rects.slice(i+1).some(b=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1));
+    const dialog=el.getBoundingClientRect();
+    const outside=rects.some(r=>r.left<dialog.left-1||r.right>dialog.right+1);
+    const amounts=elements.filter(input=>input.parentElement.dataset.unit==='€');
+    const invalid=amounts.some(input=>{const style=getComputedStyle(input),pseudo=getComputedStyle(input.parentElement,'::after');return style.textAlign!=='right'||!pseudo.content.includes('€')||!/^$|^[-.0-9]+,[0-9]{2}$/.test(input.value);});
+    return {overlap,outside,invalid,amounts:amounts.length};
+   });
+   assert.ok(fields.amounts>=5&& !fields.overlap&&!fields.outside&&!fields.invalid,JSON.stringify({width,fields}));
+
   }
   await dlg.getByRole('button',{name:'+ Kreditkonditionen hinzufügen',exact:true}).click();
   // The new condition is immediately editable; its previous condition remains in history.

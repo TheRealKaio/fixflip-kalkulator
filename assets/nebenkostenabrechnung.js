@@ -8815,7 +8815,7 @@ ${form.elements.fromName.value}`;
      const body=el('div','meter-editor-body'),form=el('form','meter-form heating-master-form');
      const message=el('p','meter-status');message.setAttribute('role','status');
      let controlIndex=0,submitHandler=null;
-     const button=(label,handler,primary=false)=>{const b=action(label,handler);b.classList.add('financing-action');if(primary)b.classList.add('primary');return b;};
+     const button=(label,handler,primary=false)=>{const b=action(label,handler);b.classList.add('financing-action');if(primary)b.classList.add('settlement-highlight');return b;};
      const control=(parent,label,tag='input')=>{
       const field=el('label','field'),caption=el('span','meter-field-label',label),input=el(tag);
       caption.id='property-financing-label-'+(++controlIndex);input.setAttribute('aria-labelledby',caption.id);
@@ -8835,7 +8835,7 @@ ${form.elements.fromName.value}`;
      };
      const clear=()=>{form.replaceChildren();message.textContent='';dialog.scrollTop=0;};
      const footer=(cancel,saveLabel='Speichern',trash=null)=>{
-      const foot=el('div','foot-actions meter-editor-footer financing-footer'),save=el('button','btn primary meter-save',saveLabel);save.type='submit';
+      const foot=el('div','foot-actions meter-editor-footer financing-footer'),save=el('button','btn primary meter-save settlement-highlight',saveLabel);save.type='submit';
       if(trash)foot.append(trash);foot.append(button('Abbrechen',cancel),save);form.append(message,foot);
      };
      const validation=entry=>{
@@ -8897,7 +8897,7 @@ ${form.elements.fromName.value}`;
        const start=date(dates,'Kreditbeginn',draft,'start',!initial||Boolean(initial.start));
        date(dates,'Kreditende (optional)',draft,'end');
        start.addEventListener('change',()=>{if(draft.terms.length===1){draft.terms[0].validFrom=draft.start;draw();}});
-       if(draft.termMonths!=null){const term=control(form,'Laufzeit in Monaten');term.type='number';term.min=1;term.max=1200;term.value=draft.termMonths;term.addEventListener('input',()=>{draft.termMonths=term.value?Number(term.value):null;});}
+       if(draft.termMonths!=null){const term=control(form,'Laufzeit');term.type='number';term.min=1;term.max=1200;term.step=1;term.inputMode='numeric';term.value=draft.termMonths;const wrap=el('span','input-with-unit financing-duration');wrap.dataset.unit='Monate';term.before(wrap);wrap.append(term);term.addEventListener('input',()=>{draft.termMonths=term.value?Number(term.value):null;});}
        money(form,'Finanzierte Summe',draft,'principalCents');form.append(el('p','muted','Die ursprüngliche Summe bleibt auch bei einer Sondertilgung erhalten.'));
        const extra=money(form,'Bisherige Sondertilgung ohne Jahresbezug (optional)',draft,'undatedSpecialRepaymentCents',()=>{
         draft.undatedSpecialRepaymentYear=draft.undatedSpecialRepaymentCents>0?(draft.undatedSpecialRepaymentCents===initial?.undatedSpecialRepaymentCents?initial.undatedSpecialRepaymentYear:currentYear):null;
@@ -16183,7 +16183,7 @@ ${form.elements.fromName.value}`;
         --nic-dialog-top:max(12px,env(safe-area-inset-top,0px));
         --nic-dialog-bottom:max(12px,env(safe-area-inset-bottom,0px));
         position:fixed;inset:var(--nic-dialog-top) max(12px,env(safe-area-inset-right,0px)) var(--nic-dialog-bottom) max(12px,env(safe-area-inset-left,0px));
-        margin:auto;max-height:calc(100vh - var(--nic-dialog-top) - var(--nic-dialog-bottom));
+        margin:auto;width:min(820px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:calc(100vh - var(--nic-dialog-top) - var(--nic-dialog-bottom));
         max-height:calc(100dvh - var(--nic-dialog-top) - var(--nic-dialog-bottom));
         overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;scroll-padding-top:110px;
       }
@@ -16215,8 +16215,15 @@ ${form.elements.fromName.value}`;
       .financing-fold>summary{cursor:pointer;background:var(--nic-settlement-surface);border-radius:8px;padding:12px;font-weight:650}
       .financing-fold>.financing-card{margin-top:10px}
       .financing-action{justify-self:end;max-width:100%;white-space:normal}
-      .financing-three-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;min-width:0}
-      .financing-footer{margin-top:12px}
+      .property-financing .property-financing-start-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+      .property-financing .meter-form .field :is(.meter-field-label,input,select,.input-with-unit){min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
+      .property-financing .financing-duration>input{padding-inline-end:calc(24px + 6ch)!important}
+      .property-financing .property-financing-summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+      .property-financing .property-financing-summary dd{min-width:0;overflow-wrap:anywhere}
+      .financing-three-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;min-width:0}
+      .property-financing.meter-editor .meter-editor-footer.financing-footer{margin-top:12px;flex-wrap:wrap}
+      .property-financing.meter-editor .meter-editor-footer.financing-footer>.btn{flex:1 1 124px;white-space:normal;overflow-wrap:anywhere}
+      .property-financing .financing-footer>.meter-save.settlement-highlight{background:var(--nic-settlement-signal);border-color:var(--nic-settlement-signal);color:var(--nic-ink)}
       @media(max-width:600px){.financing-three-fields{grid-template-columns:1fr}.financing-overview{grid-template-columns:1fr}.financing-row-heading{flex-wrap:wrap}}
 
       .meter-reading-value{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:stretch;min-width:0;border:1px solid var(--nic-border);border-radius:8px;overflow:hidden}
