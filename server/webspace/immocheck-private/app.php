@@ -914,6 +914,15 @@ function nic_validate_settlement_term_ids(array $payload): void {
                 nic_fail('Ungültige oder doppelte Mietkondition-ID.');
             $ids[$id]=true;
         }
+        foreach($lease['residents']??[] as $resident){
+            $amendments=$resident['shortTerm']['terms']??[];
+            if(!is_array($amendments)||!array_is_list($amendments))nic_fail('Ungültige Untermietkonditionen.');
+            foreach($amendments as $term){
+                $id=is_array($term)?($term['id']??null):null;
+                if(!nic_canonical_record_id($id)||isset($ids[$id]))nic_fail('Ungültige oder doppelte Untermietkondition-ID.');
+                $ids[$id]=true;
+            }
+        }
     }
 }
 
@@ -1244,6 +1253,38 @@ function nic_contact_migration_fields(mixed $fields,array $contacts,string $wher
 function nic_contact_migration_tenancy(string $lease,string $unit,string $tenant): string {
     return json_encode([$lease,$unit,$tenant],JSON_THROW_ON_ERROR);
 }
+// The initial condition remains on the original resident; amendments have
+// immutable IDs and apply until the next amendment or the effective lease end.
+function nic_short_term_history_valid(mixed $short,string $start,string $end,callable $date): bool {
+    $values=static function(mixed $value,array $keys): bool {
+        return $value instanceof stdClass&&is_int($value->amountCents??null)&&
+            $value->amountCents>=0&&$value->amountCents<=999999999999&&
+            in_array($value->basis??null,['total','monthly'],true)&&is_bool($value->includeSurplus??null)&&
+            (!property_exists($value,'deductAncillary')||is_bool($value->deductAncillary))&&
+            !array_diff(array_keys((array)$value),$keys);
+    };
+    $base=['amountCents','basis','includeSurplus','deductAncillary'];
+    if(!$values($short,[...$base,'terms']))return false;
+    $terms=property_exists($short,'terms')?$short->terms:[];
+    if(!is_array($terms)||!array_is_list($terms)||count($terms)>240)return false;
+    $byDate=[$start=>$short];$ids=[];
+    foreach($terms as $term){
+        if(!$values($term,[...$base,'id','validFrom'])||!nic_canonical_record_id($term->id??null)||
+           isset($ids[$term->id])||!$date($term->validFrom??null)||$term->validFrom<=$start||
+           ($end!==''&&$term->validFrom>$end)||isset($byDate[$term->validFrom]))return false;
+        $ids[$term->id]=true;$byDate[$term->validFrom]=$term;
+    }
+    ksort($byDate,SORT_STRING);$dates=array_keys($byDate);
+    foreach($dates as $i=>$from){
+        if($byDate[$from]->basis!=='total')continue;
+        $utc=new DateTimeZone('UTC');
+        $to=isset($dates[$i+1])?(new DateTimeImmutable($dates[$i+1],$utc))->modify('-1 day')->format('Y-m-d'):$end;
+        // An open total remains pending, as in previous versions; no
+        // unsupported amount is attributed until its duration is known.
+        if($to!==''&&(new DateTimeImmutable($from,$utc))->diff(new DateTimeImmutable($to,$utc))->days>3660)return false;
+    }
+    return true;
+}
 function nic_contact_migration_master(array $objects,array $units,array $leases,array $contacts,array &$tenancies,string $where): void {
     foreach($objects as $object){
         if(!$object instanceof stdClass)throw new InvalidArgumentException($where.': Ungültiges Objekt.');
@@ -1283,13 +1324,9 @@ function nic_contact_migration_master(array $objects,array $units,array $leases,
                 throw new InvalidArgumentException('Bewohner oder Ein- und Auszugsdatum prüfen.');
             if(property_exists($resident,'shortTerm')){
                 $short=$resident->shortTerm;
-                if($resident->role!=='Untermieter'||!$short instanceof stdClass||!$date($start)||($end!==''&&!$date($end))||
-                    !is_int($short->amountCents??null)||$short->amountCents<0||$short->amountCents>999999999999||
-                    !in_array($short->basis??null,['total','monthly'],true)||!is_bool($short->includeSurplus??null)||
-                    (property_exists($short,'deductAncillary')&&!is_bool($short->deductAncillary))||
-                    array_diff(array_keys((array)$short),['amountCents','basis','includeSurplus','deductAncillary'])||
-                    ($end!==''&&$short->basis==='total'&&(new DateTimeImmutable($start,new DateTimeZone('UTC')))->diff(new DateTimeImmutable($end,new DateTimeZone('UTC')))->days>3660))
-                    throw new InvalidArgumentException('Kurzzeitvermietung: Bitte Zeitraum und Pauschalmiete prüfen.');
+                $effectiveEnd=isset($short->terms)&&is_array($short->terms)&&$short->terms?($end?:$leaseEnd):$end;
+                if($resident->role!=='Untermieter'||!$date($start)||!nic_short_term_history_valid($short,$start,$effectiveEnd,$date))
+                    throw new InvalidArgumentException('Kurzzeitvermietung: Bitte Zeitraum, Pauschalmiete und Mietkonditionen prüfen.');
             }
             $start=$start?:$leaseStart;
             $end=$end?:($leaseEnd?:'9999-12-31');
@@ -1597,6 +1634,9 @@ function nic_master_draft_ids(stdClass $draft): array {
         if(!is_string($lease->unitId??null)||!isset($ids['units'][$lease->unitId]))
             throw new InvalidArgumentException('Mietverhältnis ohne zugehörige Einheit.');
         foreach(nic_contact_migration_list($lease->periods??[],'Mietkonditionen') as $terms)$add('terms',$terms->id??null);
+        foreach(nic_contact_migration_list($lease->residents??[],'Bewohnerzuordnungen') as $resident)
+            foreach(nic_contact_migration_list($resident->shortTerm->terms??[],'Untermietkonditionen') as $term)
+                $add('terms',$term->id??null,true);
     }
     return $ids;
 }

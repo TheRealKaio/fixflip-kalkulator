@@ -81,19 +81,41 @@
  // adjacent slices consistent, even when a monthly booking remains open.
  const monthStart=current=>{const d=new Date(current*DAY);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1)/DAY;};
  const monthEnd=current=>monthStart(current)+daysInMonth(current)-1;
- function shortTermCalculation(lease,from,to){
+ // Expand a resident's initial rent and dated amendments into non-overlapping
+ // calculation intervals, without creating any persisted leases or residents.
+ // The first term remains the legacy shortTerm object; its date is resident.start.
+ function shortTermIntervals(lease){
+  const intervals=[];
+  for(const record of lease.residents||[]){
+   const value=record.shortTerm;
+   if(!value)continue;
+   const {terms=[],...base}=value;
+   if(!Array.isArray(terms)||!finite(day(record.start))||terms.some(term=>!term||typeof term!=='object'||!finite(day(term.validFrom))))return null;
+   const entries=[{...base,validFrom:record.start},...terms].sort((a,b)=>a.validFrom.localeCompare(b.validFrom));
+   if(entries[0].validFrom!==record.start||entries.some((entry,i)=>!finite(day(entry.validFrom))||i>0&&entry.validFrom<=entries[i-1].validFrom||record.end&&entry.validFrom>record.end||lease.end&&entry.validFrom>lease.end))return null;
+   for(let i=0;i<entries.length;i++){
+    const {validFrom,id:termId,...config}=entries[i];
+    const end=entries[i+1]?new Date((day(entries[i+1].validFrom)-1)*DAY).toISOString().slice(0,10):record.end;
+    intervals.push({...record,start:validFrom,end,shortTerm:config});
+   }
+  }
+  return intervals;
+ }
+ function shortTermCalculation(lease,from,to,{ignorePending=false}={}){
   from=typeof from==='string'?day(from):from;to=typeof to==='string'?day(to):to;
   if(!finite(from)||!finite(to)||to<from)return null;
   const leaseStart=day(lease.start),leaseEnd=lease.end?day(lease.end):Infinity;
   const bookings=[];
-  for(const record of lease.residents||[]){
+  const intervals=shortTermIntervals(lease);
+  if(!intervals)return null;
+  for(const record of intervals){
    const value=record.shortTerm;
-   if(!value||value.includeSurplus!==true)continue;
+   if(value.includeSurplus!==true)continue;
    const start=day(record.start),end=record.end?day(record.end):leaseEnd;
    if(record.role!=='Untermieter'||!finite(start)||Number.isNaN(end)||end<start||
       start<leaseStart||end>leaseEnd||!nonnegative(value.amountCents)||
       value.amountCents>999999999999||!['total','monthly'].includes(value.basis)||value.deductAncillary!==undefined&&typeof value.deductAncillary!=='boolean')return null;
-   if(value.basis==='total'&&!record.end){if(start<=to&&end>=from)return null;continue;}
+   if(value.basis==='total'&&!record.end){if(!ignorePending&&start<=to&&end>=from)return null;continue;}
    if(start>monthEnd(to)||end<monthStart(from))continue;
    bookings.push({start,end,...value});
   }
@@ -163,7 +185,8 @@
     // The contractual monthly base stays a snapshot of today's terms. Only
     // currently active, explicitly approved sublets add their calendar-month
     // surplus, with the same cost offset and proration as period statistics.
-    const residents=(lease.residents||[]).filter(record=>{
+    const intervals=shortTermIntervals(lease);if(!intervals)return null;
+    const residents=intervals.filter(record=>{
      if(record.shortTerm?.includeSurplus!==true)return false;
      const first=day(record.start),last=record.end?day(record.end):end;
      if(!finite(first)||Number.isNaN(last)||last<first)return true;
@@ -221,9 +244,9 @@
   if(invalid)issues.push('Mietzeiträume oder Gültigkeitsdaten sind nicht eindeutig.');
   if(!invalid&&!overlap&&rentKeys.some(key=>values[key]===null))issues.push('Mietkonditionen oder Vorauszahlungen fehlen für einen Teil der Mietzeit.');
   const pendingTotal=(lease,record)=>record.shortTerm?.includeSurplus===true&&record.shortTerm.basis==='total'&&!record.end&&day(record.start)<=to&&(!lease.end||day(lease.end)>=from);
-  if(leases.some(lease=>(lease.residents||[]).some(record=>pendingTotal(lease,record))))
+  if(leases.some(lease=>shortTermIntervals(lease)?.some(record=>pendingTotal(lease,record))))
    issues.push('Kurzzeitvermietung: Gesamtpauschale ohne Auszugsdatum noch nicht eingerechnet.');
-  const shortTerm=invalid||overlap?null:sum(leases.map(lease=>shortTermSurplus({...lease,residents:(lease.residents||[]).filter(record=>!pendingTotal(lease,record))},from,to)))??(leases.length?null:0);
+  const shortTerm=invalid||overlap?null:sum(leases.map(lease=>shortTermCalculation(lease,from,to,{ignorePending:true})?.surplus??null))??(leases.length?null:0);
   if(shortTerm===null&&!invalid&&!overlap)issues.push('Kurzzeitvermietung: Mietkonditionen oder Zeitraum für Mehrerlös fehlen.');
   if(finite(values.coldRent)&&finite(shortTerm))values.coldRent+=shortTerm;
   else if(shortTerm===null)values.coldRent=null;
@@ -1069,5 +1092,5 @@
     ['principal','afterFinancing','income','expenses'].some(key=>summary.coverage[key]?.known<summary.coverage[key]?.total)||
     report.units.some(row=>row.partialCosts||row.partialIncome||row.missingHeating)};
  }
- return Object.freeze({build,estimateLoan,estimatesFor,loanOverview,loanTerms,financeForPeriods,billingYearStatuses,portfolioWealth,shortTermSurplus,shortTermCalculation,regularColdRentFor,regularAncillaryFor});
+ return Object.freeze({build,estimateLoan,estimatesFor,loanOverview,loanTerms,financeForPeriods,billingYearStatuses,portfolioWealth,shortTermSurplus,shortTermCalculation,shortTermIntervals,regularColdRentFor,regularAncillaryFor});
 });

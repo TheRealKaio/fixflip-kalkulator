@@ -17,7 +17,10 @@ function reset_legacy_counts(array $draft): array {
     $counts=[];foreach(['contacts','objects','units','leases'] as $key)$counts[$key]=count((array)($draft[$key]??[]));
     $counts['meters']=$counts['readings']=$counts['terms']=0;
     foreach(array_merge($draft['objects']??[],$draft['units']??[]) as $entity)foreach($entity['meters']??[] as $meter){$counts['meters']++;$counts['readings']+=count($meter['readings']??[]);}
-    foreach($draft['leases']??[] as $lease)$counts['terms']+=count($lease['periods']??[]);
+    foreach($draft['leases']??[] as $lease){
+        $counts['terms']+=count($lease['periods']??[]);
+        foreach($lease['residents']??[] as $resident)$counts['terms']+=count($resident['shortTerm']['terms']??[]);
+    }
     return $counts;
 }
 
