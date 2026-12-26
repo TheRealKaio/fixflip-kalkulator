@@ -719,6 +719,49 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   assert.equal(await history.isVisible(),false);
   assert.deepEqual(draft().leases[0],historyLease,'Reading and expanding history never changes stored terms');
   await page.setViewportSize({width:1440,height:1000});
+  // The actual unit view must allow a prior assignment to be deleted without
+  // editing the principal lease, and protect paid archived periods.
+  const deletionArchiveKey='nic-settlement-archive-v1';
+  const deletionFixture=structuredClone(historyFixture);
+  const oldResident=deletionFixture.leases[0].residents.find(r=>r.contactId===mia&&r.end==='2025-12-31');
+  assert(oldResident?.shortTerm?.includeSurplus);
+  const archived={id:require('node:crypto').randomUUID(),unitId:deletionFixture.leases[0].unitId,objectId:deletionFixture.units[0].objectId,year:'2025',periodStart:'2025-01-01',periodEnd:'2025-12-31'};
+  const previousState=structuredClone(state);
+  async function openDeletionUnit(data,archive=[]){
+   state={...previousState,values:{...previousState.values,[draftKey]:JSON.stringify(data),[deletionArchiveKey]:JSON.stringify(archive)}};revision++;
+   await page.reload();await page.locator('#contactOverview').waitFor({state:'attached'});
+   await page.locator('.tabs > [data-page="einheiten"]').evaluate(el=>el.click());
+   const edit=page.locator('#einheiten').getByRole('button',{name:unitName+' bearbeiten',exact:true});
+   await edit.evaluate(button=>{button.closest('details').open=true;});await edit.click();
+   const panel=page.locator('.unit-lease-editor');
+   await panel.locator('summary').click();
+   await panel.getByRole('button',{name:'Frühere Mietverhältnisse',exact:true}).click();
+   return panel.locator('.lease-resident-history').getByRole('button',{name:'Untermieter Mia Nord löschen',exact:true});
+  }
+  let removeResident=await openDeletionUnit(deletionFixture,[archived]);
+  let protectionMessage='';
+  page.once('dialog',d=>{protectionMessage=d.message();return d.accept();});
+  await removeResident.click();
+  assert.match(protectionMessage,/abgerechneten Zeitraum/);
+  assert.deepEqual(draft().leases[0],deletionFixture.leases[0]);
+  removeResident=await openDeletionUnit(deletionFixture);
+  page.once('dialog',d=>d.dismiss());
+  await removeResident.click();
+  assert.deepEqual(draft().leases[0],deletionFixture.leases[0]);
+  page.once('dialog',d=>d.accept());
+  await removeResident.click();
+  await removeResident.waitFor({state:'detached'});
+  assert.deepEqual(draft().leases[0],{...deletionFixture.leases[0],residents:deletionFixture.leases[0].residents.filter(r=>r.id!==oldResident.id)});
+  assert.deepEqual(draft().contacts,deletionFixture.contacts);
+  // A non-statistical assignment can also be removed in an accounted year.
+  const unpaidFixture=structuredClone(deletionFixture);
+  unpaidFixture.leases[0].residents.find(r=>r.id===oldResident.id).shortTerm.includeSurplus=false;
+  removeResident=await openDeletionUnit(unpaidFixture,[archived]);
+  page.once('dialog',d=>d.accept());await removeResident.click();await removeResident.waitFor({state:'detached'});
+  assert.deepEqual(JSON.parse(state.values[deletionArchiveKey]),[archived]);
+  assert(!draft().leases[0].residents.some(r=>r.id===oldResident.id));
+  assert.deepEqual(draft().contacts,unpaidFixture.contacts);
+  console.log('PASS: unit history deletes only chosen unbilled or non-statistical subtenancy, blocks accounted income, preserves archive and main lease');
   state=snapshotBeforeHistory;revision++;
   console.log('PASS: localized tenant history, editable ended residents, inclusive end and future dates, effective conditions and responsive spacing');
 

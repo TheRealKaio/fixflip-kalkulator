@@ -1096,3 +1096,26 @@ test('multiple credits, dated conditions, annual bank values and undated correct
  assert.equal(api.loanOverview(refinancing,'2026-12-26').annual,810000);
  assert.equal(api.estimatesFor(refinancing,2026).length,1);
 });
+
+test('subtenant deletion protects only positively paid, included, accounted periods',()=>{
+ const api=require('../assets/immo-profitability.js');
+ const main=lease('lease','2025-01-01','',[['2025-01-01','250','207','90']]);
+ const sub={id:'sub',role:'Untermieter',start:'2025-01-01',end:'2026-12-31',shortTerm:{amountCents:152500,basis:'monthly',includeSurplus:true,terms:[{id:'later',validFrom:'2026-01-01',amountCents:155000,basis:'monthly',includeSurplus:false}]}};
+ const archived=record('u'),future=record('u',[],{periodStart:'2026-01-01',periodEnd:'2026-12-31'});
+ const protectedBy=(r,records)=>api.subtenantArchivedIncome(main,r,records);
+ assert.equal(protectedBy(sub,[]),false);
+ assert.equal(protectedBy(sub,[archived]),true);
+ assert.equal(protectedBy(sub,[future]),false);
+ assert.equal(protectedBy(sub,[record('other')]),false);
+ assert.equal(protectedBy(sub,[{unitId:'u',year:'2025'}]),true);
+ assert.equal(protectedBy(sub,[{unitId:'u',year:'2026'}]),false);
+ assert.equal(protectedBy(sub,[{unitId:'other',history:[archived]}]),true);
+ assert.equal(protectedBy({...sub,shortTerm:undefined},[archived]),false);
+ assert.equal(protectedBy({...sub,shortTerm:{amountCents:0,basis:'monthly',includeSurplus:true}},[archived]),false);
+ assert.equal(protectedBy({...sub,shortTerm:{amountCents:180000,basis:'monthly',includeSurplus:false}},[archived]),false);
+ assert.equal(protectedBy({...sub,end:'',shortTerm:{amountCents:180000,basis:'total',includeSurplus:true}},[archived]),false);
+ assert.equal(protectedBy(sub,[{...archived,leaseId:main.id,periodStart:'2025-12-01',periodEnd:'2025-12-31',editData:{fields:{wizardFrom:'2025-01-01',wizardTo:'2025-12-31'}}}]),true);
+ const paid={...sub,end:'2025-12-31',shortTerm:{amountCents:152500,basis:'monthly',includeSurplus:true}};
+ const unpaid={...paid,id:'unpaid',shortTerm:{amountCents:0,basis:'monthly',includeSurplus:true,deductAncillary:true}};
+ assert.deepEqual(api.shortTermCalculation({...main,residents:[paid,unpaid]},'2025-01-01','2025-12-31'),api.shortTermCalculation({...main,residents:[paid]},'2025-01-01','2025-12-31'));
+});
