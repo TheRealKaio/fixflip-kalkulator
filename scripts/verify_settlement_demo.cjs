@@ -186,6 +186,57 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   const initial=await readDraft(page);
   assert.deepEqual(initial.objects.map(object=>object.fields.propertyCity),['Hamburg','Hamburg','Norderstedt']);
   assert.deepEqual(initial.objects.map(object=>object.fields.propertyName),['WEG Beispielhof 1 Hamburg','WEG Beispielhof 2 Hamburg','WEG Beispielhof 3 Norderstedt']);
+  assert.ok(!initial.contacts['demo-resident'],'Fresh demo has no retired resident contact');
+  assert.ok(initial.contacts['demo-subtenant'],'Supported subtenant remains');
+  assert.equal(initial.leases.find(lease=>lease.id==='demo-lease-c').residents[0].contactId,'demo-subtenant');
+  // Simulate the previously published seed without discarding unrelated edits.
+  const legacyDemo=await page.evaluate(({draftKey,archiveKey})=>{
+   const store=window.NICDemo.store(),snapshot=JSON.parse(localStorage.getItem(store.key));
+   delete snapshot.seedResidentRevision;
+   const draft=JSON.parse(snapshot.values[draftKey]),records=JSON.parse(snapshot.values[archiveKey]);
+   const contact=['Mitbewohner','Nola','Demoberg'];contact[17]='demo-resident-1';
+   const resident={id:'demo-resident-1',contactId:'demo-resident',role:'Mitbewohner',start:'2025-02-01',end:''};
+   draft.contacts['demo-resident']=contact;
+   draft.leases[0].residents=[resident];
+   draft.contacts['demo-a'][5]='Unveränderte eigene Demo-Anschrift';
+   for(const record of records){
+    record.editData.demoContacts['demo-resident']=contact;
+    const master=JSON.parse(record.editData.master);
+    const lease=master[2].find(l=>l.id==='demo-lease-a');
+    if(lease)lease.residents=[resident];
+    record.editData.master=JSON.stringify(master);
+   }
+   snapshot.values[draftKey]=JSON.stringify(draft);
+   snapshot.values[archiveKey]=JSON.stringify(records);
+   localStorage.setItem(store.key,JSON.stringify(snapshot));
+   return snapshot;
+  },{draftKey,archiveKey});
+  await page.reload();await ready();
+  let cleaned=await readDraft(page);
+  assert.ok(!cleaned.contacts['demo-resident']);
+  assert.ok(!cleaned.leases[0].residents?.some(r=>r.contactId==='demo-resident'));
+  assert.equal(cleaned.contacts['demo-a'][5],'Unveränderte eigene Demo-Anschrift');
+  assert.deepEqual(cleaned.leases[2].residents,initial.leases[2].residents);
+  const cleanedSnapshot=await page.evaluate(()=>JSON.parse(localStorage.getItem(NICDemo.store().key)));
+  assert.equal(cleanedSnapshot.generation,legacyDemo.generation,'No reset of the local demo files');
+  assert.equal(JSON.parse(cleanedSnapshot.values[archiveKey]).length,JSON.parse(legacyDemo.values[archiveKey]).length);
+  assert.ok(!JSON.stringify(JSON.parse(cleanedSnapshot.values[archiveKey])).includes('Demoberg'));
+  await contactTab();
+  assert.equal(await page.locator('#contactOverview').getByText(/Nola Demoberg/).count(),0);
+  // A deliberately changed sample contract or role must not be deleted.
+  await page.evaluate(({snapshot,draftKey})=>{
+   const draft=JSON.parse(snapshot.values[draftKey]);
+   draft.contacts['demo-resident'][0]='Untermieter';
+   draft.leases[0].residents[0].role='Untermieter';
+   snapshot.values[draftKey]=JSON.stringify(draft);
+   localStorage.setItem(NICDemo.store().key,JSON.stringify(snapshot));
+  },{snapshot:legacyDemo,draftKey});
+  await page.reload();await ready();
+  cleaned=await readDraft(page);
+  assert.equal(cleaned.contacts['demo-resident'][0],'Untermieter');
+  assert.equal(cleaned.leases[0].residents[0].role,'Untermieter');
+  await page.evaluate(()=>NICDemo.store().reset());
+  await page.reload();await ready();
   // The numbering change migrates the previously shipped seed revision without
   // resetting user edits or the delivery state of existing demo statements.
   const beforeNumbering=await page.evaluate(({draftKey,archiveKey})=>{

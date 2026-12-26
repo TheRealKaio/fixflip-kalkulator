@@ -968,6 +968,7 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
   Die Rücksetzabfrage enthält ausschließlich den kurzen Hinweis
   „Demo-Daten zurücksetzen? Persönliche Daten bleiben unverändert.“ und
   mittig „Wiederherstellen“; das Schließkreuz bricht die Abfrage ab.
+- Die Standard-Demokontakte bilden nur unterstützte Rollen und sinnvolle Zuordnungen ab; der alte rein informatorische Mitbewohner entfällt. Unveränderte alte Beispieldaten werden beim Öffnen oder Wiederherstellen bereinigt, der Untermieter und alle echten Nutzerkonten bleiben unverändert.
 - Die Demo-Abrechnung nutzt die reguläre PDF-Erzeugung und das zentral
   eingestellte Layout einschließlich der Anschreibenvorlage. Jede PDF-Seite ist
   als „DEMO - NUR VORSCHAU“ gekennzeichnet.
