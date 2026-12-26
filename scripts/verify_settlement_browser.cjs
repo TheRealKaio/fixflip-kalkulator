@@ -2709,7 +2709,7 @@ try{
  await tenancy.getByLabel('Mietende (optional)',{exact:true}).fill('2025-06-30');
  const saveLease=tenancy.getByRole('button',{name:'Speichern',exact:true});
  await saveLease.click();
- assert.match(await tenancy.getByRole('status').textContent(),/Überschneidung/);
+ assert.match(await tenancy.getByRole('status').textContent(),/Zwei Hauptmietverhältnisse überschneiden sich in derselben Einheit/);
  assert.equal((await readDraft()).leases.length,2);
  await tenancy.getByLabel('Mietbeginn',{exact:true}).fill('2025-04-01');
  await saveLease.click();
