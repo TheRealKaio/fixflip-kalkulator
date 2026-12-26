@@ -584,7 +584,7 @@ test('selected object current rent per m² uses active contract terms and their 
  assert.equal(build({...currentOnly,leases:[]}).currentRent.currentRentPerSqm,null);
 });
 
-test('current mode keeps each last usable statement and adds current-year data without imputing costs',()=>{
+test('current mode uses only the running calendar year for billed, partly billed and unbilled objects',()=>{
  const half=record('u',costRows('600,00'),{year:'2025',periodStart:'2025-07-01'});
  const older=record('u',costRows('999,00'),{year:'2024',periodStart:'2024-01-01',periodEnd:'2024-12-31'});
  const edited=record('v',costRows(),{objectId:'p',editing:true});
@@ -599,20 +599,20 @@ test('current mode keeps each last usable statement and adds current-year data w
  const report=build({...input,year:'current'});
  assert.deepEqual(report.objects.map(r=>r.id),['o','p']);
  assert.equal(report.currentYear,2027);
- assert.deepEqual(report.units.map(r=>r.years),[[2025],[2027]]);
- assert.deepEqual(report.units.map(r=>r.months),[6,12]);
- assert.deepEqual(report.units.map(r=>r.coldRent),[300000,840000]);
- assert.deepEqual(report.units.map(r=>r.rate),[120000,360000]);
- assert.deepEqual(report.units.map(r=>r.expenses),[96000,null]);
+ assert.deepEqual(report.units.map(r=>r.years),[[2027],[2027]]);
+ assert.deepEqual(report.units.map(r=>r.months),[12,12]);
+ assert.deepEqual(report.units.map(r=>r.coldRent),[1140000,840000]);
+ assert.deepEqual(report.units.map(r=>r.rate),[240000,360000]);
+ assert.deepEqual(report.units.map(r=>r.expenses),[null,null]);
  assert.equal(report.units[1].resultsWithoutStatement.afterFinancing.cents,480000);
  assert.equal(report.units[1].resultsWithoutStatement.afterFinancing.year,2027);
- assert.equal(report.totals.unbilledUnits,1);
- assert.equal(report.totals.mixedPeriods,true);
- assert.equal(report.totals.income,1302000);
- assert.equal(report.totals.rate,480000);
- assert.equal(report.totals.expenses,96000);
- assert.deepEqual(report.availableBalance,{availableBalance:726000,monthly:{availableBalance:71000}});
- assert.deepEqual(report.totals.coverage.expenses,{known:1,total:2});
+ assert.equal(report.totals.unbilledUnits,2);
+ assert.equal(report.totals.mixedPeriods,false);
+ assert.equal(report.totals.income,2196000);
+ assert.equal(report.totals.rate,600000);
+ assert.equal(report.totals.expenses,null);
+ assert.deepEqual(report.availableBalance,{availableBalance:1596000,monthly:{availableBalance:133000}});
+ assert.deepEqual(report.totals.coverage.expenses,{known:0,total:2});
  for(const key of ['beforeFinancing','beforePrincipalAndDepreciation','afterFinancing']){
   assert.equal(report.totals[key],null);
   assert.equal(report.totals.monthly[key],null);
@@ -629,11 +629,27 @@ test('current mode keeps each last usable statement and adds current-year data w
  const noIncome=build({objects:[property()],units:[u],year:'current',asOf:'2027-04-15',
   leases:[lease('a','2027-01-01','',[['2027-01-01','','','']])]});
  assert.equal(noIncome.availableBalance.availableBalance,null);
- const withStatement=build({...input,year:'current',archive:[older,half,record('v',costRows(),{objectId:'p'})]});
+ const full=record('v',costRows(),{objectId:'p',year:'2027',periodStart:'2027-01-01',periodEnd:'2027-12-31'});
+ const partial=record('u',costRows('600,00'),{year:'2027',periodStart:'2027-07-01',periodEnd:'2027-12-31'});
+ const withStatement=build({...input,year:'current',archive:[older,half,full,partial]});
  assert.equal(withStatement.totals.unbilledUnits,0);
+ assert.equal(withStatement.totals.partialCurrentUnits,1);
+ assert.equal(withStatement.units[0].partialCosts,true);
+ assert.equal(withStatement.units[0].expenses,96000);
+ assert.equal(withStatement.units[1].expenses,136000);
  assert.equal(withStatement.units[1].resultsWithoutStatement,undefined);
- assert.ok(Number.isFinite(withStatement.totals.afterFinancing));
- assert.equal(withStatement.availableBalance,null);
+ assert.equal(withStatement.totals.income,2196000);
+ assert.equal(withStatement.totals.expenses,232000);
+ assert.equal(withStatement.totals.afterFinancing,null);
+ assert.equal(withStatement.availableBalance.availableBalance,1364000);
+ assert.deepEqual(withStatement.totals.years,[2027]);
+ assert.equal(withStatement.totals.months,12);
+ const allBilled=build({...input,year:'current',archive:[older,half,full,{...partial,periodStart:'2027-01-01'}]});
+ assert.equal(allBilled.totals.partialCurrentUnits,0);
+ assert.equal(allBilled.totals.afterFinancing,1364000);
+ assert.equal(allBilled.availableBalance,null);
+ const mixedLatest=build({...input,year:'latest',archive:[older,half,full]});
+ assert.deepEqual(mixedLatest.totals.years,[2025,2027]);
 });
 
 test('calendar-year surplus tile uses available income and rates even with no statements',()=>{
@@ -958,4 +974,45 @@ test('annual paid reserve label in the dedicated block is counted once in existi
  for(const replacement of [row('ruecklage',label,''),row('ruecklage',label,'132,00',{basis:'tenant'})]){
   assert.equal(buildOne({archive:[record('u',[...baseline,replacement])]}).totals.reserves,null);
  }
+});
+
+
+test('single-object averages are identical to the headline; latest portfolio weights only billed units across different years',()=>{
+ const objects=[property({area:'40'}),{...property({area:'60'}),id:'p'},{...property({area:'80'}),id:'q'}];
+ const units=[unit('u','40'),{...unit('v','60'),objectId:'p'},{...unit('w','80'),objectId:'q'}];
+ const leases=[lease('a','2024-01-01','',[['2024-01-01','500','50','0'],['2026-01-01','600','50','0']]),
+  lease('b','2024-01-01','',[['2024-01-01','900','50','0']],'v'),
+  lease('c','2026-01-01','',[['2026-01-01','800','50','0']],'w')];
+ const archive=[record('u'),record('v',costRows(),{objectId:'p',year:'2024',periodStart:'2024-01-01',periodEnd:'2024-12-31'})];
+ const input={objects,units,leases,archive,asOf:'2026-12-26'};
+ for(const year of ['current','latest',2025]){
+  const single=build({...input,year,objectId:'o'});
+  assert.equal(single.totals.rentPerSqm,year==='current'?1500:1250);
+  assert.equal(single.objects[0].rentPerSqm,single.totals.rentPerSqm);
+  assert.equal(single.units[0].rentPerSqm,single.totals.rentPerSqm);
+  if(year==='current'||year==='latest')assert.equal(single.currentRent.currentRentPerSqm,1500,'Current contract snapshot is informational only');
+ }
+ const latest=build({...input,year:'latest'});
+ assert.deepEqual(latest.units.map(u=>u.id),['u','v']);
+ assert.equal(latest.totals.rentPerSqm,1400);
+ assert.equal(latest.totals.mixedPeriods,true);
+ assert.deepEqual(latest.totals.years,[2024,2025]);
+ const current=build({...input,year:'current'});
+ assert.deepEqual(current.units.map(u=>u.id),['u','v','w']);
+ assert.equal(current.totals.rentPerSqm,Math.round((60000+90000+80000)/180));
+ assert.equal(current.units[2].expenses,null);
+ assert.equal(current.totals.unbilledUnits,3);
+ assert.deepEqual(current.totals.years,[2026]);
+});
+
+test('multi-year object and headline aggregate exactly the same known-area bases',()=>{
+ const input={objects:[property({count:'2',area:'40'})],units:[unit('u','40'),unit('v','')],
+  leases:[lease('a','2024-01-01','',[['2024-01-01','500','0','0']]),lease('b','2024-01-01','',[['2024-01-01','1000','0','0']],'v')],
+  archive:[],asOf:'2026-12-26',range:{from:2024,to:2025},objectId:'o'};
+ const report=build(input);
+ assert.equal(report.units[0].rentPerSqm,1250);
+ assert.equal(report.units[1].rentPerSqm,null);
+ assert.equal(report.objects[0].rentPerSqm,1250);
+ assert.equal(report.totals.rentPerSqm,1250);
+ assert.deepEqual(report.objects[0].rentPerSqmBasis,report.totals.rentPerSqmBasis);
 });

@@ -455,14 +455,21 @@ for(const width of [1440,1280,1180,820,390]){
    const cell=el.cells[2],editor=cell.querySelector('.distribution-payment-editor');
    const field=editor.querySelector('.distribution-amount-field'),input=field.querySelector('input');
    const apply=editor.querySelector('.btn:not(.distribution-pano-attachment)');
-   const [c,f,i,a]=[cell,field,input,apply].map(node=>node.getBoundingClientRect());
-   return {sameLine:Math.abs(i.top-a.top)<=1&&Math.abs(i.height-a.height)<=1,
+   const attachment=el.querySelector('.distribution-attachment-button');
+   const [c,f,i,a,b]=[cell,field,input,apply,attachment].map(node=>node.getBoundingClientRect());
+   const style=getComputedStyle(input),ctx=document.createElement('canvas').getContext('2d');
+   ctx.font=[style.fontWeight,style.fontSize,style.fontFamily].join(' ');
+   const needed=ctx.measureText('100.000,00').width+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight);
+   const formerWidth=editor.getBoundingClientRect().width-a.width-8;
+   return {sameLine:Math.abs((i.top+i.height/2)-(a.top+a.height/2))<=1,
+    equalActions:Math.abs(a.width-b.width)<=1&&Math.abs(a.height-b.height)<=1,
+    fitsSixDigits:input.clientWidth>=needed-1,needed,formerWidth,
     gap:a.left-f.right,inside:f.left>=c.left-1&&a.right<=c.right+1,
-    fieldWidth:i.width,suffix:getComputedStyle(field,'::after').content,right:getComputedStyle(input).textAlign,
+    fieldWidth:i.width,suffix:getComputedStyle(field,'::after').content,right:style.textAlign,
     dateBefore:el.cells[1].getBoundingClientRect().right<=f.left+1,
     saldoAfter:el.cells[3].getBoundingClientRect().left>=a.right-1};
   });
-  assert.ok(geometry.sameLine&&geometry.gap>=4&&geometry.gap<=12&&geometry.inside&&geometry.fieldWidth>=80&&geometry.suffix.includes('€')&&/^(right|end)$/.test(geometry.right)&&geometry.dateBefore&&geometry.saldoAfter,
+  assert.ok(geometry.sameLine&&geometry.equalActions&&geometry.fitsSixDigits&&geometry.gap>=4&&geometry.gap<=12&&geometry.inside&&geometry.fieldWidth<=geometry.formerWidth+1&&geometry.fieldWidth<=Math.max(geometry.formerWidth*.69,geometry.needed+30)&&geometry.suffix.includes('€')&&/^(right|end)$/.test(geometry.right)&&geometry.dateBefore&&geometry.saldoAfter,
    'Desktop payment input and apply action aligned: '+JSON.stringify({width,geometry}));
  }
 }

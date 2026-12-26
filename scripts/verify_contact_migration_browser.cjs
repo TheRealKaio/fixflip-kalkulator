@@ -112,10 +112,29 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   assert.deepEqual(draft().contacts[oldId],original.contacts[0]);
   await page.locator('.tabs > [data-page="kontakte"]').click();
   await page.locator('#addContact').click();
+  const newLeasePanel=page.locator('#contactLeasePanel');
+  assert.equal(await newLeasePanel.isVisible(),false);
+  await page.locator('#settlementContactField0').selectOption({label:'Mieter/in'});
+  assert.equal(await newLeasePanel.isVisible(),true);
+  assert.equal(await newLeasePanel.evaluate(el=>el.open),true);
+  const directLease=newLeasePanel.getByRole('button',{name:'+ Mietverhältnis hinzufügen',exact:true});
+  await directLease.click();
+  await page.getByText('Bitte Kontaktrolle und Namen eingeben.',{exact:true}).waitFor();
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  assert.equal(Object.keys(draft().contacts).length,1,'Incomplete contact is not stored');
+  await page.locator('#settlementContactField0').selectOption({label:'Vermieter/in'});
+  assert.equal(await newLeasePanel.isVisible(),false);
   await page.locator('#settlementContactField0').selectOption({label:'Mieter/in'});
   await page.locator('#settlementContactField1').fill('Clara');
   await page.locator('#settlementContactField2').fill('Neu');
-  await page.getByRole('button',{name:'Kontakt übernehmen',exact:true}).click();
+  await directLease.click();
+  const firstLeaseDialog=page.locator('dialog[open]');
+  await firstLeaseDialog.getByRole('heading',{name:'Mietverhältnis hinzufügen'}).waitFor();
+  await firstLeaseDialog.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  await firstLeaseDialog.waitFor({state:'detached'});
+  assert.equal(await newLeasePanel.isVisible(),true);
+  assert.equal(await newLeasePanel.evaluate(el=>el.open),true);
+  assert.equal(await page.getByRole('button',{name:'Änderungen speichern',exact:true}).isVisible(),true);
   await page.locator('#contactOverview').getByRole('button',{name:/Clara Neu/}).waitFor();
   await page.waitForLoadState('networkidle');
   const current=draft(),newId=Object.keys(current.contacts).find(id=>id!==oldId);
@@ -496,8 +515,13 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
   await page.locator('#contactOverview').getByRole('button',{name:/Mia Nord.*Untermieter/}).click();
   await page.locator('#contactLeasePanel').evaluate(el=>{el.open=true;});
-  await page.locator('#contactLeasePanel').getByText(/2025-01-01.*1.525,00/).waitFor();
-  await page.locator('#contactLeasePanel').getByText(/2026-01-01.*1.550,00/).waitFor();
+  const residentEntries=page.locator('#contactLeasePanel .lease-resident-overview');
+  assert.equal(await residentEntries.count(),2);
+  assert.match(await residentEntries.nth(0).locator('.contact-lease-tenant-row').innerText(),/^Untermieter · Mia Nord · 01\.01\.2026 – unbefristet/);
+  assert.match(await residentEntries.nth(1).locator('.contact-lease-tenant-row').innerText(),/^Untermieter · Mia Nord · 01\.01\.2025 – 31\.12\.2025/);
+  await residentEntries.nth(0).getByText('Mietkonditionen des Untermieters',{exact:true}).waitFor();
+  await residentEntries.nth(0).locator('.lease-condition-line').filter({hasText:/01\.01\.2026.*1\.550,00/}).waitFor();
+  await residentEntries.nth(1).getByText(/01\.01\.2025.*1\.525,00/).waitFor();
   const annualReports=await page.evaluate(data=>[2025,2026].map(year=>{
    const result=window.NICProfitability.build({objects:data.objects,units:data.units,leases:data.leases,archive:[],year});
    return [result.totals.coldRent,result.totals.shortTermSurplus];
@@ -514,7 +538,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
   await dialog.waitFor({state:'detached'});
   const mainWithCosts=primarySnapshot(draft().leases[0]);
-  const secondPeriod=page.locator('#contactLeasePanel .contact-lease-tenant-row').filter({hasText:'2026-01-01'});
+  const secondPeriod=page.locator('#contactLeasePanel .contact-lease-tenant-row').filter({hasText:'01.01.2026'});
   await secondPeriod.getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
   const deduct=dialog.getByLabel('Betriebs- und Heizkosten verrechnen',{exact:true});
   assert.equal(await deduct.isChecked(),false);
@@ -551,6 +575,58 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   },draft());
   assert.deepEqual(withAncillary,[1443600,1143600,356400,60000,1860000]);
   console.log('PASS: inclusive sublet cost option, desktop/mobile layout, exact preview and reload with unchanged main lease');
+  // Verify a long, intentionally unsorted history without storing any UI state.
+  // Use dates relative to the browser day so a scheduled amendment is never
+  // accidentally considered effective when CI is run in a different year.
+  const snapshotBeforeHistory=structuredClone(state);
+  const historyFixture=draft();
+  const day=await page.evaluate(()=>{const now=new Date();return now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');});
+  const tomorrow=new Date(Date.parse(day+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+  const historyLease=historyFixture.leases[0];
+  const dates=['2025-01-01','2025-02-01','2025-03-01','2025-04-01','2025-05-01',tomorrow];
+  historyLease.periods=dates.map((validFrom,i)=>({id:require('node:crypto').randomUUID(),validFrom,coldRent:String(250+i*10),operatingCosts:'297',heatingCosts:'50'})).reverse();
+  state={...state,values:{...state.values,[draftKey]:JSON.stringify(historyFixture)}};revision++;
+  await page.reload();
+  await page.locator('#contactOverview').waitFor({state:'attached'});
+  await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
+  await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
+  const historyPanel=page.locator('#contactLeasePanel');
+  await historyPanel.evaluate(el=>{el.open=true;});
+  const mainHistory=historyPanel.locator('.lease-overview-entry').first();
+  const latest=dates.filter(date=>date<=day).at(-1);
+  assert.equal(await mainHistory.locator('.lease-condition-current').count(),1);
+  assert.match(await mainHistory.locator('.lease-condition-current').innerText(),new RegExp(latest.split('-').reverse().join('\\.')));
+  const history=mainHistory.locator('.lease-condition-history');
+  const toggle=mainHistory.locator('button.lease-condition-toggle');
+  assert.match(await toggle.innerText(),/weitere Konditionen anzeigen/);
+  assert.equal(await history.isVisible(),false);
+  assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+  await toggle.click();
+  assert.equal(await history.isVisible(),true);
+  assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+  assert.match(await toggle.innerText(),/weitere Konditionen ausblenden/);
+  assert.equal(await history.locator('.lease-condition-line').count(),dates.length-1);
+  assert.match(await history.locator('.lease-condition-line').first().innerText(),/^Geplant ab /);
+  assert.equal(await history.evaluate(el=>getComputedStyle(el).overflowY),'auto');
+  assert(await history.evaluate(el=>el.scrollHeight>el.clientHeight),'Expanded long history is actually scrollable');
+  assert.match(await historyPanel.locator('.lease-resident-overview').first().locator('.lease-condition-line').innerText(),/1\.550,00 € \/ Mtl\. inkl\. Betriebs- und Heizkosten/);
+  assert.doesNotMatch(await historyPanel.locator('.lease-resident-overview').last().locator('.lease-condition-line').innerText(),/inkl\./);
+  for(const width of [1440,768,390]){
+   await page.setViewportSize({width,height:1000});
+   const geometry=await historyPanel.evaluate(el=>{
+    const card=el.querySelector('.lease-overview-card'),add=el.querySelector(':scope > .settlement-highlight');
+    const cardRect=card.getBoundingClientRect(),buttonRect=add.getBoundingClientRect();
+    return {gap:buttonRect.top-cardRect.bottom,overflow:card.scrollWidth-card.clientWidth};
+   });
+   assert(geometry.gap>=7&&geometry.overflow<=1,'Button gap and responsive card: '+JSON.stringify(geometry));
+  }
+  await toggle.click();
+  assert.equal(await history.isVisible(),false);
+  assert.deepEqual(draft().leases[0],historyLease,'Reading and expanding history never changes stored terms');
+  await page.setViewportSize({width:1440,height:1000});
+  state=snapshotBeforeHistory;revision++;
+  console.log('PASS: consistent tenant headings, localized dates, effective condition, future amendment, scrolling history and button spacing');
+
 
 
 
@@ -651,7 +727,43 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await restoredPdf.waitFor();
   const [restoredDownload]=await Promise.all([page.waitForEvent('download'),restoredPdf.click()]);
   assert.deepEqual(fs.readFileSync(await restoredDownload.path()),realPdf);
+  // The new-contact shortcut offers both primary leases and sublet assignments
+  // without reopening or changing the saved contact or primary rent.
+  await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
+  await page.locator('#addContact').click();
+  await page.locator('#settlementContactField0').selectOption({label:'Untermieter'});
+  assert.equal(await newLeasePanel.isVisible(),true);
+  assert.equal(await newLeasePanel.evaluate(el=>el.open),true);
+  await page.locator('#settlementContactField1').fill('Nora');
+  await page.locator('#settlementContactField2').fill('Direkt');
+  await page.getByRole('button',{name:'Kontakt übernehmen',exact:true}).click();
+  const mainPicker=page.getByRole('dialog',{name:'Hauptmietverhältnis auswählen',exact:true});
+  await mainPicker.waitFor();
+  await mainPicker.getByRole('button',{name:'Später zuordnen'}).click();
+  await mainPicker.waitFor({state:'detached'});
+  assert.equal(await newLeasePanel.isVisible(),true);
+  await page.waitForLoadState('networkidle');
+  const contactId=Object.keys(draft().contacts).find(id=>draft().contacts[id][1]==='Nora');
+  assert(contactId,'New subtenant has been saved');
+  const beforeSublet=draft().leases[0],primaryCount=draft().leases.length;
+  assert(!beforeSublet.residents?.some(r=>r.contactId===contactId),'Skipping does not create an assignment');
+  await newLeasePanel.getByRole('button',{name:'Untermieter zuordnen',exact:true}).click();
+  await mainPicker.getByRole('combobox',{name:'Hauptmietverhältnis',exact:true}).selectOption(beforeSublet.id);
+  await mainPicker.getByRole('button',{name:'Weiter',exact:true}).click();
+  const directSublet=page.locator('dialog[open]');
+  await directSublet.getByRole('heading',{name:'Untermieter zuordnen',exact:true}).waitFor();
+  assert.equal(await directSublet.getByRole('combobox',{name:'Kontakt',exact:true}).inputValue(),contactId);
+  assert.equal(await directSublet.getByRole('combobox',{name:'Kontakt',exact:true}).isDisabled(),true);
+  await directSublet.getByLabel('Einzugsdatum (optional)').fill(beforeSublet.start);
+  await directSublet.getByRole('button',{name:'Speichern',exact:true}).click();
+  await directSublet.waitFor({state:'detached'});
+  const storedPrimary=draft().leases.find(lease=>lease.id===beforeSublet.id);
+  assert.deepEqual(primarySnapshot(storedPrimary),primarySnapshot(beforeSublet));
+  assert.equal(draft().leases.length,primaryCount);
+  assert(storedPrimary.residents.some(r=>r.contactId===contactId&&r.role==='Untermieter'));
+  await newLeasePanel.getByText(/^Untermieter · Nora Direkt/).waitFor();
   assert.deepEqual(errors,[]);
+  console.log('PASS: new tenant and subtenant direct entry, cancel and later assignment, immutable primary lease');
   console.log('Browser: Kontaktmigration, UUID, Löschregister, ZIP-Rückimport inklusive Kontakt- und Objekt-PDFs und bytegenauer Download geprüft.');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -486,7 +486,7 @@
    if(!snapshots.has(r))snapshots.set(r,snapshotCosts(r,portfolioLatest));
    return snapshots.get(r);
   };
-  const eligible=r=>usable(r)&&(!portfolioLatest||snapshotFor(r).hasOperatingCosts);
+  const eligible=r=>usable(r)&&(!portfolioLatest||!latest||snapshotFor(r).hasOperatingCosts);
   const importRecord=draftRecord&&eligible(draftRecord)?draftRecord:null;
   let year;
   if(latest){
@@ -705,10 +705,15 @@
   return {...row,vacancyPercent:vacancyPercent(row.occupancyBasis),rentPerSqmBasis,coverage:Object.fromEntries(keys.map(key=>[key,{known:finite(row[key])&&!incomplete(key)?1:0,total:1}])),
    monthly:Object.fromEntries(sumKeys.map(key=>[key,finite(row[key])?round(row[key]/(row.months??12)):null]))};
  }
+ function combineRentPerSqmBasis(rows){
+  const eligible=rows.flatMap(row=>row.rentPerSqmBasis?[row.rentPerSqmBasis]:[]);
+  return eligible.length?{rent:sum(eligible.map(basis=>basis.rent)),area:sum(eligible.map(basis=>basis.area))}:null;
+ }
  function rollup(rows,overrides={}){
   const periods=uniquePeriods(rows),years=[...new Set(rows.flatMap(row=>row.years))].sort();
   const same=comparable(rows);
   const unbilledUnits=rows.reduce((count,row)=>count+(row.unbilledUnits||0),0);
+  const partialCurrentUnits=rows.reduce((count,row)=>count+(row.partialCurrentUnits||0),0);
   const months=same?rows[0].months:null;
   const coverage={},monthly={},values={};
   for(const key of [...sumKeys,'area']){
@@ -727,12 +732,11 @@
   for(const [key,income,cost] of [['beforeFinancing','income','expenses'],['afterFinancing','beforeFinancing','rate'],['beforePrincipalAndDepreciation','beforeFinancing','interest']]){
    // Do not turn missing statements into complete outcomes. The overview
    // tile can show a separately labeled balance from the amounts it has.
-   const completeFinance=!unbilledUnits&&(cost==='expenses'||coverage[cost].known===coverage[cost].total);
+   const completeFinance=!unbilledUnits&&!partialCurrentUnits&&(cost==='expenses'||coverage[cost].known===coverage[cost].total);
    for(const amounts of [values,monthly])
     amounts[key]=completeFinance&&finite(amounts[income])&&finite(amounts[cost])?amounts[income]-amounts[cost]:null;
   }
-  const eligible=rows.flatMap(row=>row.rentPerSqmBasis?[row.rentPerSqmBasis]:[]);
-  const rentPerSqmBasis=eligible.length?{rent:sum(eligible.map(basis=>basis.rent)),area:sum(eligible.map(basis=>basis.area))}:null;
+  const rentPerSqmBasis=combineRentPerSqmBasis(rows);
   const rentPerSqm=rentPerSqmBasis?round(rentPerSqmBasis.rent/rentPerSqmBasis.area):null;
   coverage.rentPerSqm={known:rows.reduce((n,row)=>n+(row.coverage.rentPerSqm?.known||0),0),total:coverage.area.total};
   const occupancyBasis=combineOccupancy(rows.map(row=>row.occupancyBasis));
@@ -740,7 +744,7 @@
   const coveredRows=rows.filter(row=>row.periods.length);
   const mixedPeriods=rows.some(row=>row.mixedPeriods)||coveredRows.length>1&&!comparable(coveredRows);
   if(mixedPeriods&&!rows.some(row=>row.mixedPeriods))issues.push('Die Summen umfassen unterschiedliche Abrechnungszeiträume.');
-  return {...values,...overrides,unbilledUnits,periods,years,months,mixedPeriods,coverage,monthly,rentPerSqm,rentPerSqmBasis,occupancyBasis,vacancyPercent:vacancyPercent(occupancyBasis),issues,
+  return {...values,...overrides,unbilledUnits,partialCurrentUnits,periods,years,months,mixedPeriods,coverage,monthly,rentPerSqm,rentPerSqmBasis,occupancyBasis,vacancyPercent:vacancyPercent(occupancyBasis),issues,
    partialCosts:rows.some(row=>row.partialCosts),partialIncome:rows.some(row=>row.partialIncome),missingHeating:rows.some(row=>row.missingHeating)};
  }
  // Detail-only figures, independent of the object dropdown and excluded from totals.
@@ -805,11 +809,14 @@
    object.area=children.every(unit=>unit.occupancyBasis)&&rented.every(unit=>finite(unit.area))
     ?sum(rented.map(unit=>unit.area))??0:null;
    object.coverage.area={known:finite(object.area)?1:0,total:1};
+   // Use exactly the same eligible unit bases for the object detail and
+   // portfolio headline, even when some unit areas/contract values are missing.
+   object.rentPerSqmBasis=combineRentPerSqmBasis(children);
+   object.rentPerSqm=object.rentPerSqmBasis?round(object.rentPerSqmBasis.rent/object.rentPerSqmBasis.area):null;
+   object.coverage.rentPerSqm={known:children.reduce((n,row)=>n+(row.coverage.rentPerSqm?.known||0),0),total:children.reduce((n,row)=>n+(row.coverage.rentPerSqm?.total||0),0)};
   }
   const totals=rollup(objectRows);
   totals.months=months;
-  const eligible=unitRows.map(row=>row.rentPerSqmBasis).filter(Boolean);
-  totals.rentPerSqm=eligible.length?round(sum(eligible.map(row=>row.rent))/sum(eligible.map(row=>row.area))):null;
   return {objects:objectRows,units:unitRows,totals,availableBalance:availableBalance(totals),rangeReports:reports,
    range:{from,to,months},currentRent:null};
  }
@@ -817,7 +824,7 @@
  function buildYear(input){
   const {objects=[],units=[],leases=[],archive=[],draft=null,year='latest',objectId='',asOf=localDate(),historical=false}=input;
   const current=year==='current',latest=year==='latest',portfolioLatest=latest&&!objectId;
-  const useLatest=latest||current, requireOperatingCosts=portfolioLatest||current;
+  const useLatest=latest, requireOperatingCosts=portfolioLatest||current;
   const currentYear=current&&Number.isFinite(day(asOf))?Number(asOf.slice(0,4)):new Date().getFullYear();
   const calendarYear=current?currentYear:year;
   const from=day(String(calendarYear)+'-01-01'),to=day(String(calendarYear)+'-12-31');
@@ -842,7 +849,10 @@
     // into the portfolio. Building financing is still allocated over all units.
     if(portfolioLatest&&!cost.hasOperatingCosts)return [];
     const unbilled=current&&(!cost.periods.length||cost.costs===null);
-    const periods=unbilled?[{from,to}]:cost.periods.length?cost.periods:latest?[]:[{from,to}];
+    const partialCurrent=current&&!unbilled&&(cost.partialCosts||cost.missingHeatingExpense||cost.periods.length!==1||cost.periods[0].from!==from||cost.periods[0].to!==to);
+    // Current stand is the complete calendar-year scope, even when the cost
+    // statement covers less than one year. Never annualize invoiced costs.
+    const periods=current?[{from,to}]:cost.periods.length?cost.periods:latest?[]:[{from,to}];
     const months=periodMonths(periods)||null;
     const leaseRows=leases.filter(lease=>byId(lease.unitId,unit.id));
     const rentPeriods=periods.length?periods:[{from:day(currentYear+'-01-01'),to:day(currentYear+'-12-31')}];
@@ -850,7 +860,7 @@
     const occupancies=new Set(rents.map(rent=>rent.occupancy));
     const occupancy=occupancies.size===1?[...occupancies][0]:occupancies.has('Mietverhältnisse prüfen')?'Mietverhältnisse prüfen':occupancies.size?'Zeitweise vermietet':'Offen';
     const localRecord=profile(unit),local=financeFor(localRecord);
-    const reportYear=unbilled?currentYear:useLatest?cost.year??null:Number(year);
+    const reportYear=current?currentYear:useLatest?cost.year??null:Number(year);
     const estimate=estimateLoan(localRecord,reportYear),buildingEstimate=estimateLoan(ownRecord,reportYear);
     const loanEstimates=estimate?[estimate]:[];
     if(buildingEstimate){
@@ -865,6 +875,7 @@
     if(cost.missingHeatingExpense)issues.push('Fehlende Heizkostenbeträge wurden nicht eingerechnet.');
     if(latest&&!periods.length)issues.push('Ohne Abrechnungszeitraum werden Soll-Miete und Finanzierung auf das laufende Jahr bezogen.');
     if(unbilled)issues.push('Ohne auswertbare Abrechnung: Soll-Miete und Finanzierung beziehen sich auf '+currentYear+'. Die Kosten bleiben offen.');
+    if(partialCurrent)issues.push('Nur erfasste Kosten des laufenden Kalenderjahres sind enthalten; übrige Kosten bleiben offen.');
     if(ownRecord&&localRecord)issues.push('Zusätzliche Finanzierung der Einheit und anteilige Objektfinanzierung werden getrennt berücksichtigt.');
     if(ownRecord&&!areaValues&&financeKeys.some(key=>own[key]!==null&&own[key]!==0))
      issues.push('Objektfinanzierung oder Objekt-AfA kann mangels vollständiger Bezugsfläche nicht aufgeteilt werden.');
@@ -881,12 +892,12 @@
     if(area===null)issues.push('Wohnfläche fehlt.');
     const row=results({id:unit.id,objectId:entity.id,name:unit.name||unit.id,area,occupancy,months,loanEstimates,
      missingHeatingAdvanceOnly,missingHeating:missingHeatingAdvanceOnly||cost.missingHeatingExpense,occupancyBasis:combineOccupancy(rents.map(rent=>rent.occupancyBasis)),
-     unbilledUnits:unbilled?1:0,years:unbilled?[currentYear]:cost.year==null?[]:[cost.year],periods:periods.map(period=>({from:dateText(period.from),to:dateText(period.to)})),
+     unbilledUnits:unbilled?1:0,partialCurrentUnits:partialCurrent?1:0,years:current?[currentYear]:cost.year==null?[]:[cost.year],periods:periods.map(period=>({from:dateText(period.from),to:dateText(period.to)})),
      ...Object.fromEntries([...rentKeys,'shortTermSurplus'].map(key=>[key,sum(rents.map(rent=>rent[key]))])),
      ...(missingHeatingAdvanceOnly?{heatingAdvance:sum(rents.map(rent=>rent.heatingAdvance??rent.knownHeatingAdvance).filter(finite))}:{}),
      ...Object.fromEntries([...costKeys,'costs'].map(key=>[key,unbilled?null:cost[key]??null])),
      wealthPeriods:rentPeriods.map(period=>({from:dateText(period.from),to:dateText(period.to)})),
-     ...finance,partialCosts:cost.partialCosts,partialNonAllocatable:cost.partialNonAllocatable,
+     ...finance,partialCosts:cost.partialCosts||partialCurrent,partialNonAllocatable:cost.partialNonAllocatable||partialCurrent,
      partialRentYear:periodMonths(rentPeriods)<12-1e-8,reportPeriodUnknown:latest&&!periods.length,
      partialYear:!useLatest&&months!==null&&months<12-1e-8,issues:[...new Set(issues)]});
     // Unit-only figures from available data; never enter settlement totals.
@@ -940,7 +951,7 @@
   const totals=rollup(objectRows);
   // Only for the summary tile; never change statement totals or unit results.
   return {totals,objects:objectRows,units:unitRows,availableBalance:availableBalance(totals),...(current?{currentYear}:{}),
-   currentRent:useLatest&&objectId?currentRentForObject(units,leases,objectId,asOf,objects.find(object=>byId(object.id,objectId))?.wg===true):null};
+   currentRent:(latest||current)&&objectId?currentRentForObject(units,leases,objectId,asOf,objects.find(object=>byId(object.id,objectId))?.wg===true):null};
  }
  // The headline and wealth card must use the exact same filtered balance, including partial amounts.
  function portfolioWealth(report,useAvailable){
