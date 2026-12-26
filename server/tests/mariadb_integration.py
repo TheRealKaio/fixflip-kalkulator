@@ -84,6 +84,13 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             def financing_draft(x):
                 obj={"id":"obj-"+x,"financing":{"2025":{"status":"financed","principalCents":15000000,
                      "monthlyRateCents":117355 if x=="a" else 87123,"monthlyInterestCents":42108,"annualDepreciationCents":280042}}}
+                obj["financingProfile"]={"status":"financed","annualDepreciationCents":280042,"loans":[
+                    {"id":"loan-"+x,"name":"Kauf","start":"2020-01-01","end":"","termMonths":360,"principalCents":15000000,
+                    "undatedSpecialRepaymentCents":1234567 if x=="a" else 765432,"undatedSpecialRepaymentYear":2026,
+                    "terms":[{"id":"term-"+x,"validFrom":"2020-01-01","monthlyRateCents":60000,"monthlyInterestCents":20000},
+                             {"id":"term-new-"+x,"validFrom":"2026-07-01","monthlyRateCents":75000,"monthlyInterestCents":26000}],
+                    "annualValues":[{"id":"annual-"+x,"year":2025,"interestCents":240000,"principalCents":480000,"specialRepaymentCents":500000}]}
+                ]}
                 obj["meters"]=[{
                     "id":"meter-"+x,"kind":"meter-cold-water","number":"123","unit":"m³","label":"Kaltwasser",
                     "location":"Keller","active":True,"installed":"2024-01-01","readings":[
@@ -115,6 +122,9 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             invalid=financing_draft("a")
             invalid["objects"][0]["financing"]["2025"]["monthlyInterestCents"]=999999
             call("user-data",{"payload":{"values":{draft_key:json.dumps(invalid)}},"revision":1},"a",query("a"),status=400)
+            invalid_extra=financing_draft("a")
+            invalid_extra["objects"][0]["financingProfile"]["loans"][0]["annualValues"][0]["specialRepaymentCents"]=-1
+            call("user-data",{"payload":{"values":{draft_key:json.dumps(invalid_extra)}},"revision":1},"a",query("a"),status=400)
             duplicate_reading=financing_draft("a")
             readings=duplicate_reading["objects"][0]["meters"][0]["readings"]
             readings[0]["id"]=readings[1]["id"]

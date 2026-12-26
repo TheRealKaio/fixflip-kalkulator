@@ -176,20 +176,67 @@
     if(changed)values[key]=JSON.stringify(records);
   }
 
+  // The retired Mitbewohner role had no billing function. Remove only the
+  // unchanged synthetic sample, not a deliberately edited demo contact or
+  // any real account contact. The supported Untermieter example stays intact.
+  function refreshSeedResidents(values) {
+    const contactId='demo-resident', residentId='demo-resident-1';
+    const isLegacyContact=contact=>Array.isArray(contact)&&
+      contact[0]==='Mitbewohner'&&contact[1]==='Nola'&&contact[2]==='Demoberg'&&
+      contact.slice(3).every((v,i)=>v==null||v===''||(i===14&&v===residentId));
+    const isLegacyResident=r=>r?.id===residentId&&r.contactId===contactId&&
+      r.role==='Mitbewohner'&&r.start==='2025-02-01'&&r.end===''&&
+      Object.keys(r).every(key=>['id','contactId','role','start','end'].includes(key));
+    const references=leases=>leases.flatMap(lease=>(lease.residents||[])
+      .filter(r=>r.contactId===contactId||r.id===residentId).map(r=>[lease,r]));
+    const clean=(directory,leases)=>{
+      if(!isLegacyContact(directory?.[contactId])||!Array.isArray(leases)||
+         leases.some(lease=>lease.tenantId===contactId)||
+         references(leases).some(([lease,r])=>lease.id!=='demo-lease-a'||!isLegacyResident(r)))return false;
+      delete directory[contactId];
+      for(const lease of leases){
+        if(!lease.residents?.some(isLegacyResident))continue;
+        lease.residents=lease.residents.filter(r=>!isLegacyResident(r));
+        if(!lease.residents.length)delete lease.residents;
+      }
+      return true;
+    };
+    const draft=values[draftKey]&&JSON.parse(values[draftKey]);
+    if(draft&&clean(draft.contacts,draft.leases))values[draftKey]=JSON.stringify(draft);
+    const records=values[archiveKey]&&JSON.parse(values[archiveKey]);
+    if(!Array.isArray(records))return;
+    let changed=false;
+    for(const record of records){
+      if(!/^demo-archive-[02]-20(?:23|24|25)(?:-|$)/.test(record.id||'')||record.editing||record.report)continue;
+      const edit=record.editData;
+      if(!edit?.demoContacts||typeof edit.master!=='string')continue;
+      const master=JSON.parse(edit.master);
+      if(!Array.isArray(master)||!clean(edit.demoContacts,master[2]))continue;
+      edit.master=JSON.stringify(master);
+      changed=true;
+    }
+    if(changed)values[archiveKey]=JSON.stringify(records);
+  }
+
   function openStore(id, seed, storage = localStorage) {
     const key = scopeKey(id);
-    const fresh = () => JSON.stringify({generation:crypto.randomUUID(),seedAddressRevision:2,seedArchiveRevision:1,
-      templateRevision:publishedTemplate?.revision||0,values:publishedTemplate?.values||seed()});
+    const fresh = () => {
+      const values={...(publishedTemplate?.values||seed())};
+      refreshSeedResidents(values);
+      return JSON.stringify({generation:crypto.randomUUID(),seedAddressRevision:2,seedArchiveRevision:1,seedResidentRevision:1,
+        templateRevision:publishedTemplate?.revision||0,values});
+    };
     let snapshot = storage.getItem(key);
     if (snapshot === null) {
       snapshot = fresh();
       storage.setItem(key, snapshot);
     }
     let data = JSON.parse(snapshot);
-    if(data.seedAddressRevision!==2||data.seedArchiveRevision!==1){
+    if(data.seedAddressRevision!==2||data.seedArchiveRevision!==1||data.seedResidentRevision!==1){
       const defaults=seed();
       if(data.seedAddressRevision!==2){refreshSeedAddresses(data.values,defaults,data.seedAddressRevision);data.seedAddressRevision=2;}
       if(data.seedArchiveRevision!==1){refreshSeedArchive(data.values,defaults);data.seedArchiveRevision=1;}
+      if(data.seedResidentRevision!==1){refreshSeedResidents(data.values);data.seedResidentRevision=1;}
       snapshot=JSON.stringify(data);
       storage.setItem(key,snapshot);
     }
@@ -226,7 +273,6 @@
       'demo-b':['Mieter/in','Kira','Musterhain'],
       'demo-c':['Mieter/in','Rika','Beispielbach'],
       'demo-d':['Mieter/in','Mika','Musterufer'],
-      'demo-resident':['Mitbewohner','Nola','Demoberg'],
       'demo-subtenant':['Untermieter','Juri','Beispielrain']
     };
     // The existing contact tuple stores the optional contract partner at index 16.
@@ -249,6 +295,18 @@
         termMonths:principalCents?360:null,principalCents:principalCents||null,monthlyRateCents:principalCents?105000:null,
         monthlyInterestCents:principalCents?52500:null,annualDepreciationCents:Math.round(valueCents*.016)}
     }));
+    // An additional realistic demo case exercises the current loan portfolio
+    // without modifying the already familiar first object's financing.
+    objects[2].financingProfile={status:'financed',annualDepreciationCents:Math.round(examples[2][4]*.016),loans:[
+      {id:'demo-credit-2a',name:'Immobilienkredit',start:'2022-01-01',end:'',termMonths:360,principalCents:20500000,
+       undatedSpecialRepaymentCents:null,undatedSpecialRepaymentYear:null,terms:[
+        {id:'demo-credit-term-2a-2022',validFrom:'2022-01-01',monthlyRateCents:80000,monthlyInterestCents:42500},
+        {id:'demo-credit-term-2a-2025',validFrom:'2025-01-01',monthlyRateCents:85000,monthlyInterestCents:42500}],
+       annualValues:[{id:'demo-credit-annual-2a-2025',year:2025,interestCents:510000,principalCents:510000,specialRepaymentCents:500000}]},
+      {id:'demo-credit-2b',name:'Modernisierungskredit',start:'2022-01-01',end:'',termMonths:360,principalCents:5000000,
+       undatedSpecialRepaymentCents:null,undatedSpecialRepaymentYear:null,terms:[
+        {id:'demo-credit-term-2b-2022',validFrom:'2022-01-01',monthlyRateCents:20000,monthlyInterestCents:10000}],annualValues:[]}
+    ]};
     const units = objects.map((object,i) => ({
       id:'demo-unit-' + i, objectId:object.id, name:'WE ' + (i + 1), floor:'1. OG',
       area:examples[i][2], objectArea:examples[i][2], rooms:examples[i][3], share:'200/1000',
@@ -260,7 +318,6 @@
         periods:[2023, 2025].map(y => ({id:'demo-terms-' + letter + '-' + y, validFrom:y+'-01-01',
           coldRent:String(rent-(y===2023?25:0)),operatingCosts:String(operatingCosts),heatingCosts:String(heatingCosts)}))
       }));
-    leases[0].residents=[{id:'demo-resident-1',contactId:'demo-resident',role:'Mitbewohner',start:'2025-02-01',end:''}];
     leases[2].residents=[{id:'demo-resident-2',contactId:'demo-subtenant',role:'Untermieter',start:'2025-03-01',end:''}];
     // Postal address index 17 selects the existing tenancy/resident relationship.
     for (const lease of leases) {

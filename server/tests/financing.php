@@ -38,6 +38,18 @@ $check(nic_property_financing_valid(array_replace($profile,['startMonth'=>7,'ter
 $check(!nic_property_financing_valid(array_replace($profile,['startMonth'=>13]),true),'Invalid start month accepted');
 $check(!nic_property_financing_valid(array_replace($profile,['termMonths'=>0]),true),'Invalid term accepted');
 $check(!nic_property_financing_valid(array_replace($profile,['termMonths'=>'180']),true),'Text term accepted');
+$loan=['id'=>'loan-a','name'=>'Kaufkredit','start'=>'2020-01-01','end'=>'','termMonths'=>360,'principalCents'=>15000000,
+    'undatedSpecialRepaymentCents'=>100000,'undatedSpecialRepaymentYear'=>2026,
+    'terms'=>[['id'=>'term-a','validFrom'=>'2020-01-01','monthlyRateCents'=>60000,'monthlyInterestCents'=>20000],
+              ['id'=>'term-b','validFrom'=>'2026-07-01','monthlyRateCents'=>75000,'monthlyInterestCents'=>26000]],
+    'annualValues'=>[['id'=>'annual-a','year'=>2025,'interestCents'=>240000,'principalCents'=>480000,'specialRepaymentCents'=>500000]]];
+$portfolio=['status'=>'financed','annualDepreciationCents'=>240000,'loans'=>[$loan]];
+$check(nic_property_financing_valid($portfolio,true),'Valid loan history rejected');
+$check(!nic_property_financing_valid($portfolio),'History admitted as old annual financing');
+foreach([['end'=>'2019-12-31'],['start'=>'2020-02-31'],['undatedSpecialRepaymentCents'=>-1],['undatedSpecialRepaymentYear'=>2019],['terms'=>[$loan['terms'][0],$loan['terms'][0]]],['annualValues'=>[$loan['annualValues'][0],$loan['annualValues'][0]]]] as $patch)
+    $check(!nic_property_financing_valid(array_replace($portfolio,['loans'=>[array_replace($loan,$patch)]]),true),'Invalid history accepted');
+$historyModel=$model;$historyModel['objects'][0]['financingProfile']=$portfolio;
+$check(nic_settlement_financing_records($wrap($historyModel))['objects']['object']['profile']===$sorted($portfolio),'Loan history or original amounts lost');
 $model['objects'][0]['financingProfile']=$profile;
 $model['units'][0]['financingProfile']=null;
 $extracted=nic_settlement_financing_records($wrap($model));

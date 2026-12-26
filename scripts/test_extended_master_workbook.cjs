@@ -237,3 +237,6 @@ assert.deepEqual(unitWithLegacy,{id:'u',tenant:'t',heating:{enabled:true},heatin
  await assert.rejects(readZip(new Blob([Uint8Array.of(1,2,3)]),true),/ZIP-Datei/);
  console.log('PASS: extracted workbook/ZIP module produces identical bytes and rejects invalid ZIP.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+// Financing history shares the same workbook and validation path.
+require("./test_loan_history_workbook.cjs");

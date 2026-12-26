@@ -917,8 +917,58 @@ function nic_validate_settlement_term_ids(array $payload): void {
     }
 }
 
+// The history is a single owner-scoped profile; no parallel active balance.
+function nic_loan_portfolio_valid($record): bool {
+    $known=static fn($value,$keys)=>is_array($value)&&!array_diff(array_keys($value),$keys);
+    $money=static fn($value)=>$value===null||(is_int($value)&&$value>=0&&$value<=999999999999);
+    $year=static fn($value)=>is_int($value)&&$value>=1000&&$value<=9999;
+    $date=static function($value):bool{
+        if(!is_string($value))return false;
+        if($value==='')return true;
+        if(!preg_match('/^([1-9][0-9]{3})-([0-9]{2})-([0-9]{2})$/D',$value,$m))return false;
+        return checkdate((int)$m[2],(int)$m[3],(int)$m[1]);
+    };
+    $ids=[];
+    $id=static function($value)use(&$ids):bool{
+        if(!is_string($value)||!preg_match('/^[a-zA-Z0-9-]{1,64}$/D',$value)||isset($ids[$value]))return false;
+        $ids[$value]=true;return true;
+    };
+    if(!$known($record,['status','annualDepreciationCents','loans'])||!array_key_exists('annualDepreciationCents',$record)||
+       !$money($record['annualDepreciationCents'])||!is_array($record['loans']??null)||!array_is_list($record['loans'])||
+       count($record['loans'])>100||($record['status']??null)!==($record['loans']?'financed':'unfinanced'))return false;
+    foreach($record['loans'] as $loan){
+        if(!$known($loan,['id','name','start','end','termMonths','principalCents','undatedSpecialRepaymentCents','undatedSpecialRepaymentYear','terms','annualValues'])||
+           !$id($loan['id']??null)||!is_string($loan['name']??null)||trim($loan['name'])===''||mb_strlen($loan['name'])>150||
+           !$date($loan['start']??null)||!$date($loan['end']??null)||($loan['end']!==''&&$loan['start']!==''&&$loan['end']<$loan['start'])||
+           !array_key_exists('principalCents',$loan)||!$money($loan['principalCents'])||
+           (isset($loan['termMonths'])&&(!is_int($loan['termMonths'])||$loan['termMonths']<1||$loan['termMonths']>1200))||
+           !array_key_exists('undatedSpecialRepaymentCents',$loan)||!$money($loan['undatedSpecialRepaymentCents'])||
+           !is_array($loan['terms']??null)||!array_is_list($loan['terms'])||!$loan['terms']||count($loan['terms'])>240||
+           !is_array($loan['annualValues']??null)||!array_is_list($loan['annualValues'])||count($loan['annualValues'])>200)return false;
+        $extra=$loan['undatedSpecialRepaymentCents'];$extraYear=$loan['undatedSpecialRepaymentYear']??null;
+        if($extra>0?(!$year($extraYear)||($loan['start']!==''&&$extraYear<(int)substr($loan['start'],0,4))||($loan['principalCents']!==null&&$extra>$loan['principalCents'])):$extraYear!==null)return false;
+        $dates=[];$years=[];
+        foreach($loan['terms'] as $term){
+            if(!$known($term,['id','validFrom','monthlyRateCents','monthlyInterestCents'])||!$id($term['id']??null)||!$date($term['validFrom']??null)||
+               ($loan['start']!==''&&($term['validFrom']===''||$term['validFrom']<$loan['start']))||
+               ($loan['end']!==''&&$term['validFrom']!==''&&$term['validFrom']>$loan['end'])||isset($dates[$term['validFrom']]))return false;
+            $dates[$term['validFrom']]=true;
+            foreach(['monthlyRateCents','monthlyInterestCents'] as $k)if(!array_key_exists($k,$term)||!$money($term[$k]))return false;
+            if($term['monthlyRateCents']!==null&&$term['monthlyInterestCents']!==null&&$term['monthlyInterestCents']>$term['monthlyRateCents'])return false;
+        }
+        foreach($loan['annualValues'] as $row){
+            if(!$known($row,['id','year','interestCents','principalCents','specialRepaymentCents'])||!$id($row['id']??null)||!$year($row['year']??null)||
+               ($loan['start']!==''&&$row['year']<(int)substr($loan['start'],0,4))||($loan['end']!==''&&$row['year']>(int)substr($loan['end'],0,4))||isset($years[$row['year']]))return false;
+            $years[$row['year']]=true;$hasValue=false;
+            foreach(['interestCents','principalCents','specialRepaymentCents'] as $k){if(!array_key_exists($k,$row)||!$money($row[$k]))return false;if($row[$k]!==null)$hasValue=true;}
+            if(!$hasValue)return false;
+        }
+    }
+    return true;
+}
 // Financing remains nested in the same versioned, owner-scoped settlement draft.
 function nic_property_financing_valid($record,bool $profile=false): bool {
+    if($profile&&is_array($record)&&array_key_exists('loans',$record))return nic_loan_portfolio_valid($record);
     $fields=['principalCents','monthlyRateCents','monthlyInterestCents','annualDepreciationCents'];
     if(!is_array($record)||array_diff(array_keys($record),['status',...$fields,...($profile?['startYear','startMonth','termMonths']:[])])||
         !in_array($record['status']??null,['financed','unfinanced'],true))return false;
@@ -940,7 +990,7 @@ function nic_settlement_financing_records(array $payload): ?array {
     if(!is_string($raw))return null;
     $draft=json_decode($raw,true);
     if(!is_array($draft))return null;
-    $objects=[];$units=[];
+    $objects=[];$units=[];$loanIds=[];
     foreach(['objects','units'] as $scope){
         if(!is_array($draft[$scope]??[]))return null;
         $ids=&$objects;
@@ -958,7 +1008,13 @@ function nic_settlement_financing_records(array $payload): ?array {
             $id=$entity['id']??null;$history=$hasHistory?$entity['financing']:[];
             $profile=$entity['financingProfile']??null;
             if($profile!==null&&!nic_property_financing_valid($profile,true))return null;
-            if($profile!==null){$profile['startYear']??=null;foreach(['startMonth','termMonths'] as $key)if(!isset($profile[$key]))unset($profile[$key]);ksort($profile);}
+            foreach($profile['loans']??[] as $loan){
+                foreach([$loan,...$loan['terms'],...$loan['annualValues']] as $sub){
+                    if(isset($loanIds[$sub['id']]))return null;$loanIds[$sub['id']]=true;
+                }
+            }
+
+            if($profile!==null){if(!array_key_exists('loans',$profile)){$profile['startYear']??=null;foreach(['startMonth','termMonths'] as $key)if(!isset($profile[$key]))unset($profile[$key]);}ksort($profile);}
             if(!is_string($id)||$id===''||strlen($id)>800||($ids[$id]??0)!==1||!is_array($history))return null;
             $parent=$entity['objectId']??null;
             if($scope==='units'&&(!is_string($parent)||($objects[$parent]??0)!==1))return null;

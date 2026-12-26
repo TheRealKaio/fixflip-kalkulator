@@ -1016,3 +1016,34 @@ test('multi-year object and headline aggregate exactly the same known-area bases
  assert.equal(report.totals.rentPerSqm,1250);
  assert.deepEqual(report.objects[0].rentPerSqmBasis,report.totals.rentPerSqmBasis);
 });
+
+test('multiple credits, dated conditions, annual bank values and undated corrections stay in their proper years',()=>{
+ const first={id:'loan-a',name:'Immobilienkredit',start:'2020-01-01',end:'',termMonths:null,principalCents:15000000,undatedSpecialRepaymentCents:null,undatedSpecialRepaymentYear:null,
+  terms:[{id:'term-a',validFrom:'2020-01-01',monthlyRateCents:60000,monthlyInterestCents:20000},{id:'term-b',validFrom:'2026-07-01',monthlyRateCents:75000,monthlyInterestCents:26000}],
+  annualValues:[{id:'bank-a',year:2025,interestCents:240000,principalCents:480000,specialRepaymentCents:500000}]};
+ const second={id:'loan-b',name:'Modernisierungskredit',start:'2024-01-01',end:'',termMonths:null,principalCents:2500000,undatedSpecialRepaymentCents:null,undatedSpecialRepaymentYear:null,
+  terms:[{id:'term-c',validFrom:'2024-01-01',monthlyRateCents:18000,monthlyInterestCents:9000}],annualValues:[]};
+ const profile={status:'financed',annualDepreciationCents:240000,loans:[first,second]};
+ const api=require('../assets/immo-profitability.js'),overview=api.loanOverview(profile,'2026-12-26');
+ assert.equal(overview.monthly,93000);assert.equal(overview.annual,1026000);
+ const calc=year=>api.financeForPeriods(profile,[{from:Date.parse(year+'-01-01')/86400000,to:Date.parse(year+'-12-31')/86400000}]);
+ assert.deepEqual(calc(2025),{rate:1436000,interest:348000,principal:1088000,depreciation:240000,partialSpecial:false});
+ assert.deepEqual(calc(2026),{rate:1026000,interest:384000,principal:642000,depreciation:240000,partialSpecial:false});
+ const estimated=api.estimatesFor(profile,2026);
+ assert.deepEqual(estimated.map(x=>x.cents),[11086000,2176000]);
+ const corrected={...profile,loans:[{...first,undatedSpecialRepaymentCents:100000,undatedSpecialRepaymentYear:2026},second]};
+ assert.equal(api.estimatesFor(corrected,2025)[0].cents,api.estimatesFor(profile,2025)[0].cents);
+ assert.equal(api.estimatesFor(corrected,2026)[0].cents,10986000);
+ assert.equal(api.loanOverview(corrected,'2026-12-26').annual,overview.annual);
+ const result=year=>buildOne({year,objects:[{...property(),financingProfile:profile}],units:[unit()],leases:[lease('a','2020-01-01','',[['2020-01-01','1200','100','50']])],archive:[record('u',costRows(),{year,periodStart:year+'-01-01',periodEnd:year+'-12-31'})]});
+ assert.equal(result(2025).totals.rate,1436000);assert.equal(result(2025).totals.principal,1088000);
+ assert.equal(result(2026).totals.rate,1026000);
+ assert.deepEqual(result(2026).objects[0].loanEstimates.map(x=>x.cents),[11086000,2176000]);
+ const range=buildOne({objects:[{...property(),financingProfile:profile}],units:[unit()],range:{from:2025,to:2026},asOf:'2026-12-26',leases:[lease('a','2020-01-01','',[['2020-01-01','1200','100','50']])],archive:[record(),record('u',costRows(),{year:2026,periodStart:'2026-01-01',periodEnd:'2026-12-31'})]});
+ assert.equal(range.totals.rate,2462000);
+ const partial=api.financeForPeriods(profile,[{from:Date.parse('2025-01-01')/86400000,to:Date.parse('2025-06-30')/86400000}]);
+ assert.equal(partial.rate,null);assert.equal(partial.partialSpecial,true);
+ const refinancing={...profile,loans:[{...first,end:'2026-06-30',terms:first.terms.slice(0,1)},{...second,id:'refinance',start:'2026-07-01',terms:[{...second.terms[0],validFrom:'2026-07-01',monthlyRateCents:75000,monthlyInterestCents:26000}]}]};
+ assert.equal(api.loanOverview(refinancing,'2026-12-26').annual,810000);
+ assert.equal(api.estimatesFor(refinancing,2026).length,1);
+});
