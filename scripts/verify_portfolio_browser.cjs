@@ -126,6 +126,140 @@ async function assertPortfolioInfoDialogs(browser){
  await page.close();
 }
 
+async function assertPortfolioTileCustomization(browser){
+ const standard=['income','expenses','coldRent','rate','afterFinancing','rentPerSqm'];
+ const {page,errors}=await fixture(browser,{viewport:{width:1440,height:1000}});
+ const stats=page.locator('#statistik'),metrics=stats.locator('.portfolio-metrics'),picker=stats.getByRole('button',{name:/Kacheln auswählen/});
+ const order=()=>metrics.locator(':scope > [data-tile-key]').evaluateAll(nodes=>nodes.map(node=>node.dataset.tileKey));
+ const dialog=page.locator('dialog.portfolio-tile-dialog');
+ const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-statistics-v1')||'{}'));
+ const check=id=>dialog.locator('input[value="'+id+'"]');
+ const apply=()=>dialog.getByRole('button',{name:'Übernehmen',exact:true});
+ const open=async()=>{await picker.click();await dialog.waitFor({state:'visible'});};
+ const selectNine=async()=>{
+  await check('rentPerSqm').uncheck();assert.equal(await apply().isDisabled(),true,'Five is only a temporary draft');
+  await check('operatingAdvance').check();assert.equal(await apply().isEnabled(),true,'Exactly six can be saved');
+  await check('heatingAdvance').check();assert.equal(await apply().isDisabled(),true,'Seven is only a temporary draft');
+  await check('allocatable').check();assert.equal(await apply().isDisabled(),true,'Eight is only a temporary draft');
+  await check('nonAllocatable').check();assert.equal(await apply().isEnabled(),true,'Exactly nine can be saved');
+ };
+ try{
+  await page.getByRole('button',{name:'Statistik',exact:true}).click();
+  await stats.locator('#portfolioYear').selectOption('2025');
+  assert.deepEqual(await order(),standard);
+  assert.equal(await picker.getAttribute('aria-label'),'Kacheln auswählen');
+  assert.equal(await picker.getAttribute('data-selected-count'),'6');
+  const iconLayout=await picker.evaluate(button=>{const box=button.getBoundingClientRect(),field=button.parentElement.querySelector('select').getBoundingClientRect(),css=getComputedStyle(button);return {width:box.width,height:box.height,next:box.left>=field.right-1&&Math.abs((box.top+box.bottom)/2-(field.top+field.bottom)/2)<2,background:css.backgroundColor,border:css.borderTopWidth,cells:button.querySelectorAll('svg rect').length};});
+  assert(iconLayout.width>=44&&iconLayout.height>=44&&iconLayout.next&&iconLayout.background==='rgba(0, 0, 0, 0)'&&iconLayout.border==='0px'&&iconLayout.cells===9,JSON.stringify(iconLayout));
+  await open();
+  assert.equal(await dialog.getByRole('checkbox').count(),10);
+  assert.equal(await dialog.locator('input:checked').count(),6);
+  assert.equal(await dialog.locator('input:disabled').count(),0);
+  await selectNine();
+  assert.equal(await dialog.locator('input:checked').count(),9);
+  assert.equal(await check('rentPerSqm').isDisabled(),true);
+  assert.equal(await check('income').isDisabled(),false);
+  assert.match(await dialog.locator('.portfolio-tile-count').innerText(),/9 von 9 ausgewählt.*Maximum erreicht/s);
+  assert.match(await dialog.locator('.portfolio-tile-limit-hint').innerText(),/zuerst eine abwählen/);
+  // Closing the window or pressing Escape leaves both settings and grid intact.
+  await dialog.getByRole('button',{name:'Schließen',exact:true}).click();await dialog.waitFor({state:'detached'});
+  assert.deepEqual(await order(),standard);assert.deepEqual(await saved(),{});
+  await open();await selectNine();await page.keyboard.press('Escape');await dialog.waitFor({state:'detached'});
+  assert.deepEqual(await order(),standard);
+  await open();await selectNine();await apply().click();await dialog.waitFor({state:'detached'});
+  const expected=[...standard.slice(0,5),'operatingAdvance','heatingAdvance','allocatable','nonAllocatable'];
+  assert.deepEqual(await order(),expected);assert.deepEqual((await saved()).tiles,expected);
+  assert.equal(await picker.getAttribute('data-selected-count'),'9');
+  const money=n=>new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format(n).replace(/\s/g,'');
+  const tile=key=>metrics.locator('[data-tile-key="'+key+'"]');
+  for(const [key,value] of [['operatingAdvance',1800],['heatingAdvance',240],['allocatable',2100],['nonAllocatable',440]]){
+   assert.equal((await tile(key).locator('b').innerText()).replace(/\s/g,''),money(value));
+   assert.match(await tile(key).locator('b + .mini').innerText(),/Ø pro Monat/);
+   await tile(key).locator('.portfolio-info-button').click();
+   const info=page.locator('dialog.portfolio-info-dialog');await info.waitFor();
+   assert.match(await info.innerText(),/Herkunft:.*Formel:.*Angezeigter Wert:/s);
+   await info.getByRole('button',{name:'Schließen',exact:true}).click();await info.waitFor({state:'detached'});
+  }
+  assert.match(await tile('nonAllocatable').innerText(),/Davon Rücklagenzuführung: 240,00/);
+  assert.doesNotMatch(await tile('expenses').innerText(),/Rücklagenzuführung/);
+  await stats.locator('#portfolioPeriod').selectOption('month');
+  assert.equal((await tile('operatingAdvance').locator('b').innerText()).replace(/\s/g,''),money(150));
+  assert.equal((await tile('heatingAdvance').locator('b').innerText()).replace(/\s/g,''),money(20));
+  assert.match(await tile('nonAllocatable').innerText(),/Davon Rücklagenzuführung: 20,00/);
+  await stats.locator('#portfolioPeriod').selectOption('year');
+  const grid=await metrics.locator(':scope > [data-tile-key]').evaluateAll(nodes=>nodes.map(n=>({x:n.offsetLeft,y:n.offsetTop})));
+  assert.equal(new Set(grid.map(n=>n.y)).size,3);assert.equal(new Set(grid.slice(0,3).map(n=>n.x)).size,3);
+  // Keyboard arrow and real desktop pointer gestures move cards, not values.
+  const grip=key=>tile(key).locator('.portfolio-tile-grip');
+  await grip('income').press('ArrowRight');
+  const moved=[expected[1],expected[0],...expected.slice(2)];
+  assert.deepEqual(await order(),moved);assert.deepEqual((await saved()).tiles,moved);
+  assert(await grip('income').evaluate(el=>el.getRootNode().activeElement===el));
+  await grip('income').scrollIntoViewIfNeeded();
+  const start=await grip('income').boundingBox(),target=await tile('coldRent').boundingBox();
+  await page.mouse.move(start.x+start.width/2,start.y+start.height/2);await page.mouse.down();
+  await page.mouse.move(target.x+target.width/2,target.y+target.height/2,{steps:10});await page.mouse.up();
+  const pointerMoved=[moved[0],moved[2],moved[1],...moved.slice(3)];
+  assert.deepEqual(await order(),pointerMoved);assert.deepEqual((await saved()).tiles,pointerMoved);
+  await page.reload();await page.getByRole('button',{name:'Statistik',exact:true}).click();
+  assert.deepEqual(await order(),pointerMoved);
+  // Test two-column tablet and narrow scroll-safe modal. No placeholder DOM.
+  await page.setViewportSize({width:768,height:1024});
+  assert.equal((await order()).length,9);assert.equal(await metrics.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+  await open();
+  await page.setViewportSize({width:320,height:550});
+  const geometry=await dialog.evaluate(el=>{
+   const box=el.getBoundingClientRect(),button=el.querySelector('.portfolio-tile-close').getBoundingClientRect(),footer=el.querySelector('.portfolio-tile-dialog-footer').getBoundingClientRect(),body=el.querySelector('.portfolio-tile-dialog-body');
+   return {inside:box.left>=0&&box.right<=innerWidth+1&&box.top>=0&&box.bottom<=innerHeight+1,close:button.top>=box.top&&button.bottom<=box.bottom,
+    footer:footer.top>=box.top&&footer.bottom<=box.bottom,scrollable:body.scrollHeight>body.clientHeight,overflow:el.scrollWidth-el.clientWidth};
+  });
+  assert(geometry.inside&&geometry.close&&geometry.footer&&geometry.scrollable&&geometry.overflow<=1,JSON.stringify(geometry));
+  await dialog.getByRole('button',{name:'Standard wiederherstellen',exact:true}).click();
+  assert.equal(await dialog.locator('input:checked').count(),6);
+  await apply().click();await dialog.waitFor({state:'detached'});
+  await page.setViewportSize({width:1440,height:1000});
+  assert.deepEqual(await order(),standard);await assertWealthLayout(stats.locator('.portfolio-wealth'));
+  assert.equal(new Set(await metrics.locator(':scope > [data-tile-key]').evaluateAll(nodes=>nodes.map(n=>n.offsetTop))).size,2);
+  await page.evaluate(()=>localStorage.setItem('nic-settlement-statistics-v1',JSON.stringify({tiles:['income'],showEstimate:false})));
+  await page.reload();await page.getByRole('button',{name:'Statistik',exact:true}).click();
+  assert.deepEqual(await order(),standard,'Invalid browser list falls back to original six');
+  await open();await apply().click();await dialog.waitFor({state:'detached'});
+  assert.equal((await saved()).showEstimate,false,'Legacy preference retained when replacing malformed layout');
+  assert.deepEqual((await saved()).tiles,standard);
+  assert.deepEqual(errors,[]);
+  // A phone keeps only six actual nodes, without forgetting the saved tail.
+  const mobileFixture=await fixture(browser,{...devices['iPhone 13'],viewport:{width:390,height:844}});
+  const mobile=mobileFixture.page,ms=mobile.locator('#statistik');
+  try{
+   await mobile.evaluate(order=>localStorage.setItem('nic-settlement-statistics-v1',JSON.stringify({tiles:order,showEstimate:false})),pointerMoved);
+   await mobile.reload();await mobile.getByRole('button',{name:'Statistik',exact:true}).tap();
+   const mobileOrder=()=>ms.locator('.portfolio-metrics > [data-tile-key]').evaluateAll(nodes=>nodes.map(n=>n.dataset.tileKey));
+   assert.deepEqual(await mobileOrder(),pointerMoved.slice(0,6));
+   const mobileRows=await ms.locator('.portfolio-metrics > [data-tile-key]').evaluateAll(nodes=>nodes.map(n=>n.offsetTop));
+   assert.equal(new Set(mobileRows).size,3,'Six phone tiles form two columns and three rows');
+   const mobileIcon=ms.getByRole('button',{name:'Kacheln auswählen',exact:true});
+   assert(await mobileIcon.evaluate(el=>{const a=el.getBoundingClientRect(),b=el.parentElement.querySelector('select').getBoundingClientRect();return a.left>=b.right-1&&Math.abs((a.top+a.bottom)/2-(b.top+b.bottom)/2)<2&&a.width>=44&&a.height>=44;}),'Icon remains next to grouping selector on phone');
+   assert.equal(await ms.getByRole('button',{name:'Kacheln auswählen',exact:true}).getAttribute('data-selected-count'),'9');
+   const mobileGrip=ms.locator('[data-tile-key="'+pointerMoved[0]+'"] .portfolio-tile-grip');
+   await mobileGrip.scrollIntoViewIfNeeded();
+   const a=await mobileGrip.boundingBox(),b=await ms.locator('[data-tile-key="'+pointerMoved[1]+'"]').boundingBox();
+   const beforeScroll=await mobile.evaluate(()=>scrollY);
+   const cdp=await mobile.context().newCDPSession(mobile);
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:a.x+a.width/2,y:a.y+a.height/2,id:1}]});
+   for(let i=1;i<=5;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:a.x+a.width/2+(b.x+b.width/2-a.x-a.width/2)*i/5,y:a.y+a.height/2+(b.y+b.height/2-a.y-a.height/2)*i/5,id:1}]});
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   const phoneMoved=[pointerMoved[1],pointerMoved[0],...pointerMoved.slice(2)];
+   assert.deepEqual(await mobileOrder(),phoneMoved.slice(0,6));
+   assert.deepEqual(await mobile.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-statistics-v1')).tiles),phoneMoved);
+   assert.equal(await mobile.evaluate(()=>scrollY),beforeScroll,'Touch grip cannot scroll the page');
+   await mobile.setViewportSize({width:844,height:390});
+   assert.deepEqual(await mobileOrder(),phoneMoved.slice(0,6));
+   assert.deepEqual(mobileFixture.errors,[]);
+  }finally{await mobileFixture.page.close();}
+ }finally{await page.close();}
+ console.log('PASS: tile selector limit, cancel/reset, exact new metrics, no placeholders, persisted order, keyboard/mouse/touch reordering and phone six-card view');
+}
+
 async function assertPortfolioDropdowns(browser){
   // The actual desktop statistic opens downward at the field, not at a
   // viewport or Shadow-DOM offset (the original report).
@@ -587,7 +721,7 @@ async function assertPortfolioDropdowns(browser){
   assert.doesNotMatch(await limitedMetrics.innerText(),/Teilbetrag/);
   const balanceTile=limitedMetrics.locator('.metric').nth(4);
   assert.match(await balanceTile.innerText(),new Date().getFullYear()>2025?/-194,02\s*€\s*Cashflow vor Steuern/:/802,65\s*€\s*Cashflow vor Steuern/);
-  await balanceTile.locator('button').tap();
+  await balanceTile.locator('.portfolio-info-button').tap();
   const balanceHelp=limited.page.locator('dialog.portfolio-info-dialog');
   assert.match(await balanceHelp.innerText(),/Fehlende Beträge sind nicht enthalten/);
   await balanceHelp.getByRole('button',{name:'Schließen',exact:true}).tap();
@@ -630,6 +764,7 @@ async function assertPortfolioDropdowns(browser){
    await mp.close();
   }
   await assertPortfolioDropdowns(browser);
+  await assertPortfolioTileCustomization(browser);
 
   const phone=await fixture(browser,{...devices['iPhone 13'],viewport:{width:390,height:844}});
   const mobile=phone.page,foot=mobile.locator('.tabs'),mobileStats=mobile.locator('#statistik'),mobileTab=mobile.getByRole('button',{name:'Statistik',exact:true});

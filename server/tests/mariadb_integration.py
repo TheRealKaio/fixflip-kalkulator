@@ -64,11 +64,14 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             call("user-role",{"id":owner("a"),"role":"admin"},"a",status=403)
             call("user-edit",{"id":owner("a"),"first_name":"Changed","last_name":"Fixture"},"a",status=403)
             statistics_key="nic-settlement-statistics-v1"
+            tile_order=["income","coldRent","expenses","operatingAdvance","heatingAdvance","rate","allocatable","nonAllocatable","afterFinancing"]
             def statistic_value(account):
-                return json.dumps({"showEstimate":account=="a","years":{
+                settings={"showEstimate":account=="a","years":{
                     "2025":{"tax":{"source":"own","rate":42 if account=="a" else 31}},
                     "2026":{"property":{"source":"own","rate":-3},"rent":{"source":"off","rate":None}}
-                }})
+                }}
+                if account=="b": settings["tiles"]=tile_order
+                return json.dumps(settings)
             heating_key="nic-settlement-heating-catalog-v1"
             heating=json.loads((ROOT/"tests/fixtures/heating-catalog-v1.json").read_text())
             def heating_value(label):
@@ -118,6 +121,8 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             call("user-data",{"payload":{"values":{statistics_key:json.dumps({"years":{
                 "2026":{"property":{"source":"own","rate":-100}}
             }})}},"revision":1},"a",query("a"),status=400)
+            for tiles in (None,{},"income",[],tile_order[:5],tile_order[:7],tile_order[:8],tile_order[:5]+["income"],tile_order[:5]+["unknown"],tile_order+["rentPerSqm"],tile_order[:5]+[1]):
+                call("user-data",{"payload":{"values":{statistics_key:json.dumps({"tiles":tiles})}},"revision":1},"a",query("a"),status=400)
             call("user-data",{"payload":{"values":{heating_key:json.dumps(invalid_heating)}},"revision":1},"a",query("a"),status=400)
             invalid=financing_draft("a")
             invalid["objects"][0]["financing"]["2025"]["monthlyInterestCents"]=999999
@@ -232,6 +237,7 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 restored_values=call("user-data",who=x,query=query(x))[0]["payload"]["values"]
                 assert restored_values["test"]==x
                 if x=="b": assert restored_values[letter_key]==letter(x)
+                if x=="b": assert restored_values[statistics_key]==statistic_value(x)
                 if x=="b": assert json.loads(restored_values[heating_key])["heating"][0]["label"]=="Gas b"
                 if x=="b": assert json.loads(restored_values[draft_key])==financing_draft("b")
                 call("user-data",who=x,query=query(y),status=409)
@@ -804,6 +810,15 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 assert json.loads(dated["payload"]["values"][draft_key])==short_draft
                 assert json.loads(dated["payload"]["values"][draft_key])["leases"][0]["periods"]==guest_draft["leases"][0]["periods"]
                 call("user-data",who="b",query=query("d"),status=409)
+                selected_statistics={"showEstimate":False,"years":{},"tiles":list(reversed(tile_order))}
+                tile_payload=copy_payload(dated["payload"])
+                tile_payload["values"][statistics_key]=json.dumps(selected_statistics)
+                call("user-data",{"payload":tile_payload,"revision":dated["revision"]},"d",query("d"))
+                tile_saved=call("user-data",who="d",query=query("d"))[0]
+                assert json.loads(tile_saved["payload"]["values"][statistics_key])==selected_statistics
+                assert json.loads(call("user-data",who="b",query=query("b"))[0]["payload"]["values"][statistics_key])["tiles"]==tile_order
+                call("user-data",who="b",query=query("d"),status=409)
+                print("PASS: personal statistics tile order persisted by account, backwards-compatible preferences, invalid keys and duplicate orders rejected, encrypted backup roundtrip")
                 print("PASS: dated short-term condition API roundtrip, rejected duplicate IDs and dates, bounds, invalid values and foreign ownership")
                 print("PASS: short-term metadata validated, saved and retrieved through tenant-isolated API including open end dates for both bases and ancillary deduction")
             finally:

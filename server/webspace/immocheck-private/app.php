@@ -799,9 +799,20 @@ function nic_validate_statistic_values(array $payload): void {
     $raw=$values[$key];
     $settings=is_string($raw)&&strlen($raw)<=32000?json_decode($raw,true,8):null;
     $years=$settings['years']??[];
-    if(!is_array($settings)||array_diff(array_keys($settings),['years','showEstimate'])||
+    if(!is_array($settings)||array_diff(array_keys($settings),['years','showEstimate','tiles'])||
         !is_bool($settings['showEstimate']??false)||!is_array($years)||count($years)>150)
         nic_fail('Ungültige Statistikeinstellungen.');
+    if(array_key_exists('tiles',$settings)){
+        $typed=json_decode($raw,false,8);$tiles=$settings['tiles'];
+        $allowed=['income','coldRent','expenses','operatingAdvance','heatingAdvance','rate','allocatable','nonAllocatable','afterFinancing','rentPerSqm'];
+        if(!is_object($typed)||!is_array($typed->tiles??null)||!is_array($tiles)||!array_is_list($tiles)||!in_array(count($tiles),[6,9],true))
+            nic_fail('Ungültige Statistikkacheln.');
+        $seen=[];
+        foreach($tiles as $tile){
+            if(!is_string($tile)||!in_array($tile,$allowed,true)||isset($seen[$tile]))nic_fail('Ungültige oder doppelte Statistikkachel.');
+            $seen[$tile]=true;
+        }
+    }
     foreach($years as $year=>$entries){
         if(!preg_match('/^(19|20|21)\d{2}$/D',(string)$year)||!is_array($entries)||
             array_diff(array_keys($entries),['tax','property','rent']))nic_fail('Ungültiges Statistikjahr.');

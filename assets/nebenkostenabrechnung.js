@@ -5,6 +5,18 @@
   const settlementPalette=Object.freeze({green:'#075c55',yellow:'#f6c944',blue:'#3279c8',surface:'#edf4fc'});
   // Heating catalog v1. IDs remain stable when labels change or templates are reset.
   const statisticsKey='nic-settlement-statistics-v1';
+  // Stable dashboard IDs are independent of labels and the cashflow's
+  // available-balance fallback. Keep the existing six-card default order.
+  const portfolioTileCatalog=Object.freeze([
+   ['income','Einnahmen gesamt'],['coldRent','Kaltmieteinnahmen'],['expenses','Ausgaben gesamt (ohne Finanzierung)','Ohne Finanzierung'],
+   ['operatingAdvance','Betriebskostenvorauszahlungen'],['heatingAdvance','Heizkostenvorauszahlungen'],['rate','Finanzierungsraten'],
+   ['allocatable','Umlagefähige Kosten'],['nonAllocatable','Nicht umlagefähige Kosten'],['afterFinancing','Cashflow vor Steuern'],['rentPerSqm','Ø monatliche Kaltmiete je\u00a0m²']
+  ]);
+  const defaultPortfolioTiles=Object.freeze(['income','expenses','coldRent','rate','afterFinancing','rentPerSqm']);
+  const portfolioTileLimit=9;
+  function validPortfolioTiles(tiles){
+   return Array.isArray(tiles)&&[6,portfolioTileLimit].includes(tiles.length)&&new Set(tiles).size===tiles.length&&tiles.every(key=>portfolioTileCatalog.some(([id])=>id===key));
+  }
   const heatingCatalogKey = 'nic-settlement-heating-catalog-v1';
   const heatingCatalogTemplates = {
     heating: [
@@ -445,9 +457,9 @@
   };
   // Legacy statistics preferences are preserved during ZIP backup/restore.
   function validStatisticsSettings(value){
-   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!['showEstimate','years'].includes(key)))return false;
+   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!['showEstimate','years','tiles'].includes(key)))return false;
    const years=value.years??{};
-   return (value.showEstimate===undefined||typeof value.showEstimate==='boolean')&&typeof years==='object'&&!Array.isArray(years)&&
+   return (value.showEstimate===undefined||typeof value.showEstimate==='boolean')&&(!Object.hasOwn(value,'tiles')||validPortfolioTiles(value.tiles))&&typeof years==='object'&&!Array.isArray(years)&&
     Object.entries(years).length<=150&&Object.entries(years).every(([year,entries])=>/^(19|20|21)\d{2}$/.test(year)&&
      entries&&typeof entries==='object'&&!Array.isArray(entries)&&Object.entries(entries).every(([key,entry])=>
       ['tax','property','rent'].includes(key)&&entry&&typeof entry==='object'&&Object.keys(entry).every(name=>['source','rate'].includes(name))&&
@@ -455,7 +467,12 @@
        Number.isFinite(entry.rate)&&entry.rate>(key==='tax'?-1:-100)&&entry.rate<=100&&(key!=='tax'||entry.rate>=0))));
   }
   function statisticsSettings(){
-   try{const value=JSON.parse(settlementStorage.getItem(statisticsKey)||'{}');return validStatisticsSettings(value)?value:{};}catch{return {};}
+   try{
+    const value=JSON.parse(settlementStorage.getItem(statisticsKey)||'{}');
+    if(validStatisticsSettings(value))return value;
+    if(value&&typeof value==='object'&&!Array.isArray(value)&&Object.hasOwn(value,'tiles')){const {tiles,...legacy}=value;if(validStatisticsSettings(legacy))return legacy;}
+    return {};
+   }catch{return {};}
   }
   async function confirmSettlementStorage(store,owner,currentStore,currentOwner){
     if(!store)return;
@@ -1279,10 +1296,10 @@ Mit freundlichen Grüßen
           </div>
         </div>
         <label class="field"><span>Darstellung</span><select id="portfolioPeriod"><option value="year">Gesamtzeitraum</option><option value="month">Monatsdurchschnitt</option></select></label>
-        <label class="field"><span>Ansicht</span><select id="portfolioGrouping"><option value="objects">Nach Objekten</option><option value="units">Nach Einheiten</option></select></label>
+        <div class="field portfolio-grouping-field"><span id="portfolioGroupingLabel">Ansicht</span><div class="portfolio-grouping-row"><select id="portfolioGrouping" aria-labelledby="portfolioGroupingLabel"><option value="objects">Nach Objekten</option><option value="units">Nach Einheiten</option></select><button type="button" class="contact-edit portfolio-tile-picker" aria-label="Kacheln auswählen" title="Kacheln auswählen" aria-haspopup="dialog" aria-expanded="false"></button></div></div>
       </div>
       <p class="mini portfolio-status" role="status"></p>
-      <div class="portfolio-metrics" aria-label="Wirtschaftliche Übersicht"></div>
+      <div class="portfolio-metrics" aria-label="Wirtschaftliche Übersicht"></div><p class="portfolio-tile-announcement" role="status" aria-live="polite"></p>
       <div class="portfolio-rows"></div>`;
     tabs.parentElement.append(portfolioPage);
     const pageButtons = [...tabs.querySelectorAll('[data-page]')];
@@ -1366,15 +1383,122 @@ Mit freundlichen Grüßen
     const portfolioStatus=portfolioPage.querySelector('.portfolio-status');
     const portfolioCurrency=new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'});
     const portfolioNumber=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2});
-    const portfolioSummary=[
-     ['income','Einnahmen gesamt'],['expenses','Ausgaben gesamt (ohne Finanzierung)'],
-     ['coldRent','Kaltmieteinnahmen'],['rate','Finanzierungsraten'],
-     ['afterFinancing','Cashflow vor Steuern'],['rentPerSqm','Ø monatliche Kaltmiete je\u00a0m²']
-    ];
+    const portfolioTilePicker=portfolioPage.querySelector('.portfolio-tile-picker');
+    portfolioTilePicker.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" stroke="currentColor" stroke-width="1.5" fill="none">'+[2,9,16].flatMap(y=>[2,9,16].map(x=>'<rect x="'+x+'" y="'+y+'" width="5" height="5" rx=".7"/>')).join('')+'</svg>';
+    const tileAnnouncement=portfolioPage.querySelector('.portfolio-tile-announcement');
+    const portfolioTileMap=new Map(portfolioTileCatalog.map(([id,label,hint])=>[id,{label,hint}]));
+    const tileOrder=()=>[...(statisticsSettings().tiles??defaultPortfolioTiles)];
+    const phoneTiles=()=>root.host.hasAttribute('data-settlement-phone');
+    const visibleTileOrder=order=>phoneTiles()?order.slice(0,6):order;
+    function updateTilePicker(order){portfolioTilePicker.dataset.selectedCount=String(order.length);}
+    function savePortfolioTileOrder(order){
+     if(!validPortfolioTiles(order))return false;
+     try{settlementStorage.setItem(statisticsKey,JSON.stringify({...statisticsSettings(),tiles:[...order]}));return true;}
+     catch(error){settlementNotice(settlementErrorMessage(error,'Die Kachelauswahl konnte nicht gespeichert werden.'),{persistent:false});return false;}
+    }
+    function openPortfolioTilePicker(){
+     const owner=storageOwner,store=privateSettlementStore,demo=demoStore;
+     let draft=tileOrder();
+     const dialog=makeImportEl('dialog',undefined,'portfolio-tile-dialog');
+     dialog.setAttribute('aria-labelledby','portfolioTileDialogTitle');dialog.lang='de';
+     const header=makeImportEl('header',undefined,'portfolio-tile-dialog-header');
+     const title=makeImportEl('h3','Kacheln auswählen');title.id='portfolioTileDialogTitle';title.tabIndex=-1;title.autofocus=true;
+     const close=settlementCloseButton(()=>dialog.close(),'Schließen','portfolio-tile-close');header.append(title,close);
+     const body=makeImportEl('div',undefined,'portfolio-tile-dialog-body');
+     body.append(makeImportEl('p','Wähle sechs oder neun Kennzahlen für deine Statistik.','portfolio-tile-explanation'));
+     if(phoneTiles())body.append(makeImportEl('p','Auf Smartphones werden die ersten sechs Kacheln in deiner gespeicherten Reihenfolge angezeigt.','mini'));
+     const count=makeImportEl('div',undefined,'portfolio-tile-count');count.setAttribute('aria-live','polite');
+     const countValue=makeImportEl('strong');const countHint=makeImportEl('span');count.append(countValue,countHint);body.append(count);
+     const choices=makeImportEl('div',undefined,'portfolio-tile-choices');choices.setAttribute('role','group');choices.setAttribute('aria-label','Verfügbare Kennzahlen');
+     const controls=new Map();
+     for(const [id,label] of portfolioTileCatalog){
+      const row=makeImportEl('label',undefined,'portfolio-tile-choice');
+      const input=document.createElement('input');input.type='checkbox';input.value=id;
+      row.append(input,makeImportEl('span',label));choices.append(row);controls.set(id,input);
+      input.addEventListener('change',()=>{
+       if(input.checked&&!draft.includes(id)&&draft.length<portfolioTileLimit)draft.push(id);
+       else if(!input.checked)draft=draft.filter(key=>key!==id);
+       updateChoices();
+      });
+     }
+     body.append(choices);
+     const hint=makeImportEl('p','Zum Auswählen einer weiteren Kachel zuerst eine abwählen.','mini portfolio-tile-limit-hint');body.append(hint);
+     const footer=makeImportEl('footer',undefined,'portfolio-tile-dialog-footer');
+     const reset=action('Standard wiederherstellen',()=>{draft=[...defaultPortfolioTiles];updateChoices();});
+     const apply=action('Übernehmen',()=>{
+      if(storageOwner!==owner||privateSettlementStore!==store||demoStore!==demo){dialog.close();settlementNotice('Benutzerkonto gewechselt.',{persistent:false});return;}
+      if(!savePortfolioTileOrder(draft))return;
+      dialog.close();renderPortfolio();
+     });apply.classList.add('settlement-highlight');footer.append(reset,apply);
+     function updateChoices(){
+      const full=draft.length===portfolioTileLimit;
+      const valid=validPortfolioTiles(draft);
+      countValue.textContent=draft.length+' von '+portfolioTileLimit+' ausgewählt';countHint.textContent=full?'Maximum erreicht':valid?'':'6 oder 9 erforderlich';
+      for(const [id,input] of controls){input.checked=draft.includes(id);input.disabled=full&&!input.checked;}
+      hint.hidden=valid&&!full;
+      hint.textContent=full?'Zum Auswählen einer weiteren Kachel zuerst eine abwählen.':draft.length<6?'Wähle noch '+(6-draft.length)+' '+(6-draft.length===1?'Kachel':'Kacheln')+' für sechs Kennzahlen.':'Wähle noch '+(9-draft.length)+' '+(9-draft.length===1?'Kachel':'Kacheln')+' für neun oder '+(draft.length-6)+' für sechs ab.';
+      apply.disabled=!valid;
+     }
+     updateChoices();dialog.append(header,body,footer);root.append(dialog);
+     portfolioTilePicker.setAttribute('aria-expanded','true');
+     dialog.addEventListener('close',()=>{dialog.remove();portfolioTilePicker.setAttribute('aria-expanded','false');if(portfolioTilePicker.isConnected)portfolioTilePicker.focus({preventScroll:true});},{once:true});
+     try{showPropertyFinancingModal(dialog);title.focus({preventScroll:true});}catch(error){dialog.remove();portfolioTilePicker.setAttribute('aria-expanded','false');throw error;}
+    }
+    portfolioTilePicker.addEventListener('click',openPortfolioTilePicker);
+    function movePortfolioTile(key,target){
+     const order=tileOrder(),visible=visibleTileOrder(order),from=visible.indexOf(key),to=visible.indexOf(target);
+     if(from<0||to<0||from===to)return;
+     order.splice(from,1);order.splice(to,0,key);
+     if(!savePortfolioTileOrder(order))return;
+     renderPortfolio();portfolioMetrics.querySelector('[data-tile-key="'+key+'"] .portfolio-tile-grip')?.focus({preventScroll:true});
+     tileAnnouncement.textContent=portfolioTileMap.get(key).label+' auf Position '+(to+1)+' von '+visible.length+' verschoben.';
+    }
+    function portfolioTileGrip(key,label,tile){
+     const button=makeImportEl('button',undefined,'contact-edit portfolio-tile-grip');button.type='button';
+     button.setAttribute('aria-label','Kachel verschieben: '+label);button.title='Ziehen oder mit den Pfeiltasten verschieben';
+     button.innerHTML='<svg viewBox="0 0 16 22" aria-hidden="true" focusable="false">'+[5,11,17].flatMap(y=>[5,11].map(x=>'<circle cx="'+x+'" cy="'+y+'" r="1.7"/>')).join('')+'</svg>';
+     button.addEventListener('keydown',event=>{
+      const nodes=[...portfolioMetrics.querySelectorAll(':scope > [data-tile-key]')];
+      const columns=getComputedStyle(portfolioMetrics).gridTemplateColumns.split(/ +/).length;
+      const index=nodes.indexOf(tile),offset={ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[event.key];
+      if(offset===undefined&&event.key!=='Home'&&event.key!=='End')return;
+      event.preventDefault();const target=nodes[event.key==='Home'?0:event.key==='End'?nodes.length-1:index+offset];
+      if(target)movePortfolioTile(key,target.dataset.tileKey);
+     });
+     let drag=null;
+     const endDrag=(event,commit)=>{
+      if(!drag||event.pointerId!==drag.id)return;
+      const target=drag.target;drag=null;tile.classList.remove('portfolio-tile-dragging');target?.classList.remove('portfolio-tile-target');
+      try{if(button.hasPointerCapture(event.pointerId))button.releasePointerCapture(event.pointerId);}catch{}
+      if(commit&&target)movePortfolioTile(key,target.dataset.tileKey);
+     };
+     button.addEventListener('pointerdown',event=>{
+      if(event.button!==0||event.isPrimary===false||drag)return;
+      event.preventDefault();button.focus({preventScroll:true});drag={id:event.pointerId,x:event.clientX,y:event.clientY,target:null,moved:false};
+      try{button.setPointerCapture(event.pointerId);}catch{}
+     });
+     button.addEventListener('pointermove',event=>{
+      if(!drag||event.pointerId!==drag.id)return;
+      if(!drag.moved&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<6)return;
+      drag.moved=true;event.preventDefault();tile.classList.add('portfolio-tile-dragging');
+      const target=[...portfolioMetrics.querySelectorAll(':scope > [data-tile-key]')].find(node=>{
+       if(node===tile)return false;const r=node.getBoundingClientRect();return event.clientX>=r.left&&event.clientX<=r.right&&event.clientY>=r.top&&event.clientY<=r.bottom;
+      });
+      if(target!==drag.target){drag.target?.classList.remove('portfolio-tile-target');drag.target=target||null;drag.target?.classList.add('portfolio-tile-target');}
+     });
+     button.addEventListener('pointerup',event=>endDrag(event,true));
+     button.addEventListener('pointercancel',event=>endDrag(event,false));
+     button.addEventListener('lostpointercapture',event=>endDrag(event,false));
+     return button;
+    }
     // Explain the actual data sources and calculation, not payment receipts.
     const portfolioInfo={
      income:['Soll-Einnahmen aus den hinterlegten Mietverhältnissen und Mietkonditionen je Einheit im ausgewerteten Zeitraum.','Kaltmieteinnahmen einschließlich berücksichtigter Kurzzeit-Mehrerlöse + Betriebskostenvorauszahlungen + Heizkostenvorauszahlungen.'],
      expenses:['Letzte gültige gespeicherte Abrechnung je Einheit bzw. ausgewähltes Abrechnungsjahr; falls verfügbar, geprüfter zugeordneter Belegimport. Rücklagenzuführungen sind in den nicht umlagefähigen Kosten enthalten. Gutschriften und Kreditraten sind nicht enthalten.','Umlagefähige Kosten + nicht umlagefähige Kosten der berücksichtigten Einheiten.'],
+     operatingAdvance:['Zeitanteilig vereinbarte Betriebskostenvorauszahlungen aus den gültigen Mietkonditionen, keine tatsächlichen Zahlungseingänge oder Pauschalen.','Summe der zeitanteiligen Betriebskostenvorauszahlungen im ausgewerteten Zeitraum.'],
+     heatingAdvance:['Zeitanteilig vereinbarte Heizkostenvorauszahlungen aus den gültigen Mietkonditionen, keine tatsächlichen Zahlungseingänge. Fehlende Vorauszahlungen bleiben offen.','Summe der zeitanteiligen Heizkostenvorauszahlungen im ausgewerteten Zeitraum.'],
+     allocatable:['Wohnungsbezogene umlagefähige Kosten aus den ausgewerteten Abrechnungen bzw. geprüften zugeordneten Belegimporten.','Summe der umlagefähigen Kosten der berücksichtigten Einheiten.'],
+     nonAllocatable:['Wohnungsbezogene nicht umlagefähige Kosten aus den ausgewerteten Abrechnungen, einschließlich der Rücklagenzuführung. Die Rücklage wird nicht zusätzlich addiert.','Nicht umlagefähige Kosten ohne Rücklage + erfasste Zuführung zur Rücklage.'],
      coldRent:['Hinterlegte Kaltmieten aus den Mietverhältnissen und gültigen Mietkonditionen. Mietwechsel, Mietänderungen und Leerstand werden zeitanteilig berücksichtigt.','Summe der zeitanteiligen Hauptkaltmieten und der berücksichtigten Mehrerlöse aus Kurzzeitvermietung. Die Hauptmietkonditionen bleiben unverändert.'],
      shortTermSurplus:['Nur ausdrücklich berücksichtigte, dem Vermieter zufließende Mehrerlöse aus Kurzzeitvermietung. Die reguläre Kaltmiete wird je überlappendem Zeitraum einmal abgezogen; die Nebenkostenabrechnung bleibt unverändert.','Positiver Unterschied aus Kurzzeitmiete und regulärer Hauptkaltmiete im zugehörigen Zeitraum. Bei aktivierter Verrechnung werden zusätzlich die anteiligen Betriebs- und Heizkosten abgezogen. Der Mehrerlös ist bereits in den Kaltmieteinnahmen enthalten.'],
      rate:['Aktuell hinterlegte monatliche Kreditraten auf Objekt- und Einheitenebene. Objektfinanzierungen werden nicht doppelt gezählt; bei der Zuordnung zu Einheiten wird die Wohnfläche berücksichtigt. Ohne hinterlegte Finanzierung wird keine Rate angesetzt.','Summe der Kreditraten (Zinsen + Tilgung) im jeweils ausgewerteten Zeitraum.'],
@@ -1590,6 +1714,7 @@ Mit freundlichen Grüßen
       }
      }
      portfolioMetrics.replaceChildren();
+     const selectedTiles=tileOrder();updateTilePicker(selectedTiles);
      const previouslyOpen=new Set([...portfolioRows.querySelectorAll('details[open]')].map(row=>row.dataset.recordId));
      portfolioRows.replaceChildren();
      if(!window.NICProfitability?.build){portfolioStatus.textContent='Die Statistik konnte nicht geladen werden.';return;}
@@ -1635,12 +1760,15 @@ Mit freundlichen Grüßen
      // All headline figures use the same evaluated periods as the rows.
      // Today's contract snapshot is only additional information in the help
      // dialog for a selected object in the current-stand view.
-     const tiles=portfolioSummary.map(([key,label,hint])=>key==='afterFinancing'&&showAvailableBalance
-       ?['availableBalance',label,hint,balance]
-       :[key,label,hint,key==='rentPerSqm'&&yearMode==='current'&&report.currentRent
-        ?{...report.totals,currentRentSnapshot:report.currentRent}:report.totals]);
-     const hasPartial=tiles.some(([key,,,source])=>portfolioCoverage(source,key));
-     const hasUnknown=tiles.some(([key,,,source])=>source?.[key]==null);
+     const tileValue=id=>{
+      const {label,hint}=portfolioTileMap.get(id);
+      return id==='afterFinancing'&&showAvailableBalance?['availableBalance',label,hint,balance,id]
+       :[id,label,hint,id==='rentPerSqm'&&yearMode==='current'&&report.currentRent?{...report.totals,currentRentSnapshot:report.currentRent}:report.totals,id];
+     };
+     const tiles=visibleTileOrder(selectedTiles).map(tileValue);
+     const statusTiles=[...new Set([...defaultPortfolioTiles,...selectedTiles])].map(tileValue);
+     const hasPartial=statusTiles.some(([key,,,source])=>portfolioCoverage(source,key));
+     const hasUnknown=statusTiles.some(([key,,,source])=>source?.[key]==null);
      const mixedPeriods=Boolean(report.totals?.mixedPeriods);
      const incomplete=hasPartial||hasUnknown||unbilled>0||partialCurrent>0;
      const dataNote=mixedPeriods&&incomplete?'Die Abrechnungszeiträume können unterschiedlich und die Daten teilweise unvollständig sein. '
@@ -1652,14 +1780,16 @@ Mit freundlichen Grüßen
       (monthly?'Monatswerte beziehen sich je Einheit auf den ausgewerteten Zeitraum. ':'')+
       (report.totals?.missingHeating?'Fehlende Heizkosten oder Heizkostenvorauszahlungen sind nicht eingerechnet. ':'')+
       (hasUnknown?'Nicht verfügbare Werte werden als „n.a.“ angezeigt.':'');
-     for(const [key,label,hint,source] of tiles){
+     for(const [key,label,hint,source,id] of tiles){
       const tile=makeImportEl('div',undefined,'metric');
-      tile.dataset.metric=key;
+      tile.dataset.metric=key;tile.dataset.tileKey=id;
+      tile.append(portfolioTileGrip(id,label,tile));
       tile.append(makeImportEl('b',portfolioValue(key,source,monthly)));
       const monthlyAmount=source?.monthly?.[key];
       if(!monthly&&key!=='rentPerSqm'&&key!=='vacancyPercent'&&Number.isFinite(source?.[key])&&Number.isFinite(monthlyAmount))
        tile.append(makeImportEl('span','Ø pro Monat: '+portfolioValue(key,source,true),'mini'));
-      tile.append(makeImportEl('span',label));
+      tile.append(makeImportEl('span',id==='expenses'?'Ausgaben gesamt':label,'portfolio-tile-label'));
+      if(key==='nonAllocatable'&&Number.isFinite(source?.reserves))tile.append(makeImportEl('span','Davon Rücklagenzuführung: '+portfolioValue('reserves',source,monthly),'mini'));
       if(key==='coldRent'&&source?.shortTermSurplus>0)tile.append(makeImportEl('span','Davon Mehrerlös aus Kurzzeitvermietung: '+portfolioValue('shortTermSurplus',source,monthly),'mini'));
       if(hint)tile.append(makeImportEl('span',hint,'mini'));
       tile.append(portfolioInfoButton(key,label,source,monthly));
@@ -17349,7 +17479,7 @@ ${form.elements.fromName.value}`;
       #statistik .portfolio-filters .field > span{font-size:var(--nic-body-font-size,16px);font-weight:700;color:var(--nic-ink);line-height:1.35}
       #statistik .portfolio-filters > .field{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;align-content:start;align-items:start;gap:5px;margin:0;padding:0}
       #statistik .portfolio-filters > .field > span{display:block;grid-row:1;margin:0;padding:0}
-      #statistik .portfolio-filters > .field > :is(select,.portfolio-year-trigger){grid-row:2;margin:0}
+      #statistik .portfolio-filters > .field > :is(select,.portfolio-year-trigger,.portfolio-grouping-row){grid-row:2;margin:0}
       #statistik .portfolio-filters > .portfolio-period-field > .portfolio-range{grid-row:3;margin-block-start:3px}
       @supports(grid-template-rows:subgrid){
        #statistik .portfolio-filters > .field{grid-row:span 3;grid-template-rows:subgrid;row-gap:5px}
@@ -17374,7 +17504,55 @@ ${form.elements.fromName.value}`;
       }
       #statistik .portfolio-year-trigger:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px}
 
+      #statistik .portfolio-grouping-row{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;align-items:center;min-width:0}
+      #statistik .portfolio-grouping-row > select{min-width:0;width:100%}
+      #statistik .portfolio-tile-picker{display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;min-width:44px;min-height:44px;
+       padding:0;margin:0;color:var(--nic-green);background:none;border:0;box-shadow:none;filter:none;transform:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+      #statistik .portfolio-tile-picker svg{width:26px;height:26px;pointer-events:none}
+      #statistik .portfolio-tile-picker:is(:hover,:active){background:none;border:0;box-shadow:none;filter:none;transform:none}
+      #statistik .portfolio-tile-picker:focus-visible{outline:2px solid currentColor;outline-offset:1px}
       #statistik .portfolio-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-block:12px}
+      #statistik .portfolio-metrics > [data-tile-key]{padding-block-start:42px;min-width:0;overflow-wrap:anywhere}
+      #statistik .portfolio-metrics > [data-tile-key] > b{padding-inline-end:0}
+      :host([data-settlement-phone]) #statistik .portfolio-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+      #statistik .portfolio-metrics .portfolio-tile-label{display:block;font-weight:700;color:var(--nic-ink)}
+      #statistik .portfolio-metrics .portfolio-tile-grip{position:absolute;inset-block-start:3px;inset-inline-start:3px;display:grid;place-items:center;
+       width:36px;height:36px;padding:0;margin:0;color:var(--nic-muted);background:transparent;border:0;border-radius:6px;box-shadow:none;
+       cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+      #statistik .portfolio-tile-grip svg{width:15px;height:20px;fill:currentColor;pointer-events:none}
+      #statistik .portfolio-tile-grip:active{cursor:grabbing}
+      #statistik .portfolio-tile-grip:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px;color:var(--nic-green)}
+      #statistik .portfolio-tile-dragging{opacity:.55}
+      #statistik .portfolio-tile-target{outline:2px solid var(--nic-green);outline-offset:-2px}
+      #statistik .portfolio-tile-announcement{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+      .portfolio-tile-dialog{
+       --tile-gutter-x:max(16px,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px));
+       --tile-gutter-y:max(12px,min(2.5vh,16px),env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px));
+       box-sizing:border-box;position:fixed;inset:var(--tile-gutter-y) var(--tile-gutter-x);margin:auto;
+       width:min(685px,calc(100% - var(--tile-gutter-x) - var(--tile-gutter-x)));max-width:none;
+       max-height:calc(100vh - var(--tile-gutter-y) - var(--tile-gutter-y));max-height:calc(100dvh - var(--tile-gutter-y) - var(--tile-gutter-y));
+       padding:clamp(14px,3vw,32px);border:1px solid var(--nic-border);border-radius:var(--nic-radius,16px);background:#fff;color:var(--nic-ink);overflow:hidden;font:inherit;
+      }
+      .portfolio-tile-dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px}
+      .portfolio-tile-dialog::backdrop{background:rgba(15,23,42,.35)}
+      .portfolio-tile-dialog-header{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:8px;min-width:0}
+      .portfolio-tile-dialog-header h3{margin:0;font-size:var(--nic-h2-font-size,22px);line-height:1.25;overflow-wrap:anywhere}
+      .portfolio-tile-dialog-header h3:focus{outline:none}
+      .portfolio-tile-dialog-body{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain}
+      .portfolio-tile-dialog-body p{margin:0 0 12px;overflow-wrap:anywhere}
+      .portfolio-tile-explanation{color:var(--nic-muted)}
+      .portfolio-tile-count{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;
+       margin-block:0 12px;padding:12px 14px;border:1px solid #d5e5e0;border-radius:10px;background:#e8f4ef;color:var(--nic-green)}
+      .portfolio-tile-count > span{font-size:var(--nic-subtext-font-size,14px)}
+      .portfolio-tile-choice{display:flex;align-items:center;gap:12px;min-width:0;min-height:40px;padding:6px 2px;border-block-end:1px solid var(--nic-border);cursor:pointer}
+      .portfolio-tile-choice:last-child{border-block-end:0}
+      .portfolio-tile-choice > span{min-width:0;overflow-wrap:anywhere;-webkit-hyphens:auto;hyphens:auto}
+      .portfolio-tile-choice:has(input:disabled){cursor:not-allowed;color:var(--nic-muted)}
+      .portfolio-tile-dialog-body .portfolio-tile-limit-hint{margin:12px 0 2px;color:var(--nic-muted)}
+      .portfolio-tile-dialog-footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0}
+      .portfolio-tile-dialog-footer > button{min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+      @media(max-width:450px){.portfolio-tile-dialog{padding:12px}.portfolio-tile-dialog-footer{gap:6px}.portfolio-tile-dialog-footer > button{padding-inline:6px}}
+      .portfolio-metrics > .portfolio-wealth:first-child{margin-block-start:0}
       .portfolio-wealth{grid-column:1/-1;min-width:0;margin-block-start:16px;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);overflow:hidden;background:#fff}
       .portfolio-wealth-heading{padding:14px 12px;background:#fff}
       #statistik .portfolio-wealth-heading > p{margin:6px 0 0}
