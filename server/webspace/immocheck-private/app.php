@@ -1707,9 +1707,66 @@ function nic_remove_object_documents(PDO $db,string $owner,array $removed): void
     nic_document_tombstones_extend($db,$owner,$deleted);
 }
 
+// Match the UI's archived-income protection: positive explicitly included
+// conditions and their effective intervals, not a blanket unit archive lock.
+function nic_subtenant_archived_income(stdClass $lease,stdClass $resident,array $records): bool {
+    if(($resident->role??null)!=='Untermieter'||!isset($resident->shortTerm))return false;
+    $short=$resident->shortTerm;
+    $terms=[$resident->start??''=>$short];
+    foreach($short->terms??[] as $term)$terms[$term->validFrom]=$term;
+    ksort($terms,SORT_STRING);$dates=array_keys($terms);$paid=[];
+    foreach($dates as $i=>$from){
+        $term=$terms[$from];$end=$resident->end??'';
+        if(isset($dates[$i+1]))$end=(new DateTimeImmutable($dates[$i+1],new DateTimeZone('UTC')))->modify('-1 day')->format('Y-m-d');
+        if(($term->includeSurplus??false)!==true||($term->amountCents??0)<=0||(($term->basis??null)==='total'&&$end===''))continue;
+        $paid[]=[$from,$end?:(($lease->end??'')?:'9999-12-31')];
+    }
+    if(!$paid)return false;
+    $date=static fn($v)=>is_string($v)&&preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D',$v,$m)&&checkdate((int)$m[2],(int)$m[3],(int)$m[1]);
+    $valid=static fn($a,$b)=>$date($a)&&$date($b)&&$a<=$b;
+    $matches=static function(array $rows,int $depth=0)use(&$matches,$lease,$paid,$valid):bool{
+        if($depth>32)throw new InvalidArgumentException('Abrechnungshistorie ist zu tief verschachtelt.');
+        foreach($rows as $record){
+            if(!($record instanceof stdClass))continue;
+            if(($record->unitId??null)===$lease->unitId||($record->leaseId??null)===$lease->id){
+                $from=$record->periodStart??null;$to=$record->periodEnd??null;
+                $wf=$record->editData->fields->wizardFrom??null;$wt=$record->editData->fields->wizardTo??null;
+                if(!empty($record->leaseId)&&$valid($from,$to)&&$valid($wf,$wt)&&$wf<=$from&&$to<=$wt){$from=$wf;$to=$wt;}
+                if(!$valid($from,$to)&&preg_match('/^[0-9]{4}$/D',(string)($record->year??''))){
+                    $from=$record->year.'-01-01';$to=$record->year.'-12-31';
+                }
+                if(!$valid($from,$to))return true;
+                foreach($paid as [$a,$b])if($a<=$to&&$b>=$from)return true;
+            }
+            if(is_array($record->history??null)&&$matches($record->history,$depth+1))return true;
+        }
+        return false;
+    };
+    return $matches($records);
+}
+function nic_validate_subtenant_removals(?stdClass $before,stdClass $draft,array $previous,array $incoming): void {
+    if(($before->contactVersion??null)!==1||($before->modelVersion??null)!==2)return;
+    $leases=[];foreach($draft->leases??[] as $lease)$leases[$lease->id]=$lease;
+    $archives=null;
+    foreach($before->leases??[] as $lease){
+        $current=[];foreach($leases[$lease->id]->residents??[] as $resident)$current[$resident->id]=true;
+        foreach($lease->residents??[] as $resident){
+            if(($resident->role??null)!=='Untermieter'||isset($current[$resident->id]))continue;
+            // Do not leave a dangling post-address assignment.
+            foreach((array)$draft->contacts as $person)if(($person[17]??null)===$resident->id)
+                throw new InvalidArgumentException('Diese Zuordnung wird noch als Postanschrift verwendet.');
+            $archives??=array_map(static fn($raw)=>nic_contact_migration_list(nic_contact_migration_json($raw,'Archiv'),'Archiv'),array_unique([
+                $previous['values']['nic-settlement-archive-v1']??'[]',$incoming['values']['nic-settlement-archive-v1']??'[]'
+            ]));
+            foreach($archives as $archive)if(nic_subtenant_archived_income($lease,$resident,$archive))
+                throw new InvalidArgumentException('Diese Untervermietung ist in einem abgerechneten Zeitraum für die Statistik berücksichtigt. Die Zuordnung bleibt zum Schutz der Mieteinnahmen erhalten.');
+        }
+    }
+}
 function nic_settlement_master_deletions(PDO $db,string $owner,array $previous,array $incoming,stdClass $draft): array {
     $raw=$previous['values']['nic-settlement-draft-v1']??null;
     $before=is_string($raw)?nic_contact_migration_json($raw,'Abrechnungsentwurf'):null;
+    nic_validate_subtenant_removals($before,$draft,$previous,$incoming);
     $old=($before->contactVersion??null)===1&&($before->modelVersion??null)===2?nic_master_draft_ids($before):[];
     $current=nic_master_draft_ids($draft);
     $oldPdfs=[];$currentPdfs=[];

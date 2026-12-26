@@ -7079,14 +7079,14 @@ ${form.elements.fromName.value}`;
       const booking=intervals?.find(r=>r.id===proposed.id&&r.start===dateFor(focusTerm));
       if(!booking){previewNote.textContent='Bitte die Gültigkeitsdaten der Mietkonditionen prüfen.';return;}
       if(!booking.end&&focusTerm.basis==='total'){
-       previewNote.textContent='Speichern ohne Auszugsdatum möglich. Die Gesamtpauschale wird erst nach Angabe eines Enddatums oder einer folgenden Mietkondition berücksichtigt.';return;
+       previewNote.textContent=focusTerm.amountCents===0?'Bei einer Pauschalmiete von 0,00 € entsteht kein Mehrerlös.':'Speichern ohne Auszugsdatum möglich. Die Gesamtpauschale wird erst nach Angabe eines Enddatums oder einer folgenden Mietkondition berücksichtigt.';return;
       }
       const firstDate=new Date(a*86400000);
       const lastInMonth=new Date(Date.UTC(firstDate.getUTCFullYear(),firstDate.getUTCMonth()+1,0)).toISOString().slice(0,10);
       const previewEnd=focusTerm.basis==='monthly'?[lastInMonth,booking.end,lease.end].filter(Boolean).sort()[0]:booking.end;
       if(focusTerm.basis==='monthly')title.textContent+=' · '+new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric',timeZone:'UTC'}).format(firstDate);
       const regular=api.regularColdRentFor(lease,booking.start,previewEnd);
-      const pending=intervals.filter(r=>r.shortTerm?.includeSurplus&&r.shortTerm.basis==='total'&&!r.end&&r.start<=previewEnd);
+      const pending=intervals.filter(r=>r.shortTerm?.includeSurplus&&r.shortTerm.amountCents>0&&r.shortTerm.basis==='total'&&!r.end&&r.start<=previewEnd);
       const calculation=api.shortTermCalculation(next,booking.start,previewEnd,{ignorePending:true});
       const ancillary=focusTerm.deductAncillary?api.regularAncillaryFor(lease,booking.start,previewEnd):null;
       if(regular===null||calculation===null||focusTerm.deductAncillary&&ancillary===null){previewNote.textContent='Reguläre Mietkonditionen prüfen. Für die Verrechnung müssen Hauptkaltmiete sowie Betriebs- und Heizkosten bekannt sein. Nicht separat vereinbarte Heizkosten bitte mit 0 erfassen.';return;}
@@ -7185,11 +7185,52 @@ ${form.elements.fromName.value}`;
     function sortedLeaseResidents(lease){
      return [...(lease.residents||[])].sort((a,b)=>(b.start||lease.start).localeCompare(a.start||lease.start));
     }
+    function residentRemovalBlock(lease,resident){
+     if(Object.values(contacts).some(contact=>contact?.[postalLeaseIndex]===resident.id))
+      return 'Diese Zuordnung wird noch als Postanschrift verwendet. Bitte zuerst die Postanschrift des Kontakts ändern.';
+     if(resident.role==='Untermieter'){
+      if(window.NICProfitability?.subtenantArchivedIncome?.(lease,resident,settlementArchive)||(!window.NICProfitability?.subtenantArchivedIncome&&resident.shortTerm&&settlementArchive.some(record=>record.unitId===lease.unitId||record.leaseId===lease.id)))
+       return 'Diese Untervermietung ist in einem abgerechneten Zeitraum für die Statistik berücksichtigt. Die Zuordnung bleibt zum Schutz der Mieteinnahmen erhalten.';
+     }else if(settlementArchive.some(record=>record.unitId===lease.unitId||record.leaseId===lease.id))
+      return 'Gespeicherte Abrechnungen schützen historische Zuordnungen.';
+     return '';
+    }
+    function confirmResidentRemoval(resident){
+     return window.confirm(resident.role==='Untermieter'
+      ?'Untermietverhältnis wirklich löschen? Der Kontakt und der Hauptmietvertrag bleiben erhalten. Zugehörige Mietkonditionen und gegebenenfalls Mieterträge in der Statistik entfallen.'
+      :'Bewohnerzuordnung entfernen? Der Kontakt bleibt erhalten.');
+    }
+    async function deleteLeaseResident(lease,resident,button){
+     if(!permitSettlement('contacts')||!savedLeases.includes(lease)||!lease.residents?.some(r=>r.id===resident.id))return;
+     const blocked=residentRemovalBlock(lease,resident);
+     if(blocked){settlementNotice(blocked);return;}
+     if(!confirmResidentRemoval(resident))return;
+     const remaining=lease.residents.filter(r=>r.id!==resident.id);
+     const next={...lease};if(remaining.length)next.residents=remaining;else delete next.residents;
+     const before=savedLeases,store=privateSettlementStore;
+     const candidate=before.map(item=>item===lease?next:item);
+     const error=modelError(savedObjects,savedUnits,candidate);
+     if(error){settlementNotice(error);return;}
+     const status=makeImportEl('p');
+     savedLeases=candidate;
+     if(!saveDraft(status,'')){savedLeases=before;settlementNotice(status.textContent);return;}
+     button.disabled=true;
+     try{if(store)await store.flush();}
+     catch(error){settlementNotice('Speicherung nicht bestätigt. '+settlementErrorMessage(error));}
+     if(privateSettlementStore!==store)return;
+     // The shared autosave error/retry control remains available if the
+     // server could not confirm the changed draft. Never report success.
+     renderContactLeases(editingContact);renderBillingContacts();refreshOpenUnitLeaseHistory();
+    }
     function leaseResidentOverview(lease,resident){
      const entry=makeImportEl('section',undefined,'lease-overview-entry lease-resident-overview');
      const name=tenantLabel(resident.contactId);
      const row=leaseOverviewRow(resident.role,name,resident.start||lease.start,resident.end||lease.end);
-     if(resident.role==='Untermieter')row.append(recordEditButton('Untermieter '+name,()=>editLeaseSubtenant(lease,resident)));
+     if(resident.role==='Untermieter'){
+      const actions=makeImportEl('div',undefined,'lease-resident-actions');
+      const remove=recordRemoveButton('Untermieter '+name,()=>deleteLeaseResident(lease,resident,remove));
+      actions.append(recordEditButton('Untermieter '+name,()=>editLeaseSubtenant(lease,resident)),remove);row.append(actions);
+     }
      entry.append(row);
      if(resident.role==='Untermieter'){
       entry.append(makeImportEl('strong','Mietkonditionen des Untermieters','mini lease-condition-title'));
@@ -7209,7 +7250,7 @@ ${form.elements.fromName.value}`;
         const toggle=action('Weitere Mietkonditionen',()=>{history.hidden=!history.hidden;toggle.setAttribute('aria-expanded',String(!history.hidden));});
         toggle.className='contact-edit lease-condition-toggle';toggle.setAttribute('aria-expanded','false');entry.append(toggle,history);
        }
-       if(terms[0].basis==='total'&&!resident.end&&terms[0].includeSurplus)entry.append(makeImportEl('p','Mehrerlös offen (Auszugsdatum fehlt)','mini lease-condition-line'));
+       if(terms[0].basis==='total'&&!resident.end&&terms[0].includeSurplus&&terms[0].amountCents>0)entry.append(makeImportEl('p','Mehrerlös offen (Auszugsdatum fehlt)','mini lease-condition-line'));
       }else entry.append(makeImportEl('p','Keine Mietkonditionen hinterlegt.','mini lease-condition-line'));
      }
      return entry;
@@ -7342,13 +7383,9 @@ ${form.elements.fromName.value}`;
        const row=makeImportEl('div',undefined,'contact-lease-actions full');
        row.append(makeImportEl('span',[tenantLabel(resident.contactId),resident.role,resident.start||existing.start,resident.end||existing.end||'offen'].join(' · ')));
        const remove=recordRemoveButton('Bewohnerzuordnung',()=>{
-        if(Object.values(contacts).some(contact=>contact?.[postalLeaseIndex]===resident.id)){
-         settlementNotice('Diese Zuordnung wird noch als Postanschrift verwendet.');return;
-        }
-        if(settlementArchive.some(record=>record.unitId===existing.unitId||record.leaseId===existing.id)){
-         settlementNotice('Gespeicherte Abrechnungen schützen historische Zuordnungen.');return;
-        }
-        if(!window.confirm('Bewohnerzuordnung entfernen? Der Kontakt bleibt erhalten.'))return;
+        const blocked=residentRemovalBlock(existing,resident);
+        if(blocked){settlementNotice(blocked);return;}
+        if(!confirmResidentRemoval(resident))return;
         retainedResidents.delete(resident.id);row.remove();
        });
        row.append(remove);group.append(row);
@@ -7387,9 +7424,8 @@ ${form.elements.fromName.value}`;
       const next={...(existing||{}),id:existing?.id||modelId(),unitId:unit.value,tenantId:String(index),start:start.value,end:end.value,periods:[...periods.querySelectorAll('fieldset')].map(group=>({id:periodIds.get(group),...Object.fromEntries([...group.querySelectorAll('input')].map(i=>[i.name,i.type==='date'?i.value:i.disabled?'':machineValue(i)]))}))};
       if(existing?.residents!==undefined){
        const removed=existing.residents.filter(resident=>!retainedResidents.has(resident.id));
-       if(removed.length&&(settlementArchive.some(record=>record.unitId===existing.unitId||record.leaseId===existing.id)||Object.values(contacts).some(contact=>removed.some(resident=>contact?.[postalLeaseIndex]===resident.id)))){
-        status.textContent='Die Zuordnung wird noch für Abrechnungen oder Postanschriften benötigt.';return;
-       }
+       const blocked=removed.map(resident=>residentRemovalBlock(existing,resident)).find(Boolean);
+       if(blocked){status.textContent=blocked;return;}
        if(retainedResidents.size)next.residents=[...retainedResidents.values()];else delete next.residents;
       }
       if(deposit.value||existing?.deposit!==undefined)next.deposit=machineValue(deposit);
@@ -15868,6 +15904,7 @@ ${form.elements.fromName.value}`;
       .contact-lease-actions > button{flex:none}
       .contact-lease-tenant-row{align-items:center}
       .contact-lease-tenant-row > p{margin:0}
+      .lease-resident-actions{display:flex;align-items:center;gap:4px;flex:none}
       .lease-overview-card{min-width:0}
       .lease-overview-card + .lease-overview-card{margin-block-start:10px}
       .lease-overview-card > .lease-overview-entry + .lease-overview-entry{border-top:1px solid var(--nic-border);margin-block-start:10px;padding-block-start:10px}

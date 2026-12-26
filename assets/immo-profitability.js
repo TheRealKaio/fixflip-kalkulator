@@ -101,6 +101,31 @@
   }
   return intervals;
  }
+ // Protect paid, explicitly included rental conditions only for a saved
+ // accounting period of the same unit. An unbounded total has not been
+ // allocated yet. Use archived unit dates, including a tenant PDF's wizard
+ // period, rather than the presence of any statement for the property.
+ function subtenantArchivedIncome(lease,resident,records){
+  if(resident.role!=='Untermieter'||!resident.shortTerm)return false;
+  const intervals=shortTermIntervals({...lease,residents:[resident]});
+  const paid=intervals?.filter(({shortTerm:v,end})=>v.includeSurplus===true&&v.amountCents>0&&(v.basis!=='total'||end))||[];
+  if(!paid.length)return false;
+  const valid=(a,b)=>Number.isFinite(day(a))&&Number.isFinite(day(b))&&a<=b;
+  function matches(record,depth=0){
+   if(!record||typeof record!=='object'||depth>32)return false;
+   if(record.unitId===lease.unitId||record.leaseId===lease.id){
+    let from=record.periodStart,to=record.periodEnd;
+    const fields=record.editData?.fields;
+    if(record.leaseId&&valid(from,to)&&valid(fields?.wizardFrom,fields?.wizardTo)&&fields.wizardFrom<=from&&to<=fields.wizardTo){
+     from=fields.wizardFrom;to=fields.wizardTo;
+    }
+    if(!valid(from,to)&&/^\d{4}$/.test(String(record.year??''))){from=String(record.year)+'-01-01';to=String(record.year)+'-12-31';}
+    if(!valid(from,to)||paid.some(r=>r.start<=to&&(r.end||lease.end||'9999-12-31')>=from))return true;
+   }
+   return Array.isArray(record.history)&&record.history.some(item=>matches(item,depth+1));
+  }
+  return (records||[]).some(record=>matches(record));
+ }
  function shortTermCalculation(lease,from,to,{ignorePending=false}={}){
   from=typeof from==='string'?day(from):from;to=typeof to==='string'?day(to):to;
   if(!finite(from)||!finite(to)||to<from)return null;
@@ -115,6 +140,7 @@
    if(record.role!=='Untermieter'||!finite(start)||Number.isNaN(end)||end<start||
       start<leaseStart||end>leaseEnd||!nonnegative(value.amountCents)||
       value.amountCents>999999999999||!['total','monthly'].includes(value.basis)||value.deductAncillary!==undefined&&typeof value.deductAncillary!=='boolean')return null;
+   if(value.amountCents===0)continue;
    if(value.basis==='total'&&!record.end){if(!ignorePending&&start<=to&&end>=from)return null;continue;}
    if(start>monthEnd(to)||end<monthStart(from))continue;
    bookings.push({start,end,...value});
@@ -243,7 +269,7 @@
   if(overlap)issues.push('Mietverhältnisse überschneiden sich.');
   if(invalid)issues.push('Mietzeiträume oder Gültigkeitsdaten sind nicht eindeutig.');
   if(!invalid&&!overlap&&rentKeys.some(key=>values[key]===null))issues.push('Mietkonditionen oder Vorauszahlungen fehlen für einen Teil der Mietzeit.');
-  const pendingTotal=(lease,record)=>record.shortTerm?.includeSurplus===true&&record.shortTerm.basis==='total'&&!record.end&&day(record.start)<=to&&(!lease.end||day(lease.end)>=from);
+  const pendingTotal=(lease,record)=>record.shortTerm?.includeSurplus===true&&record.shortTerm.amountCents>0&&record.shortTerm.basis==='total'&&!record.end&&day(record.start)<=to&&(!lease.end||day(lease.end)>=from);
   if(leases.some(lease=>shortTermIntervals(lease)?.some(record=>pendingTotal(lease,record))))
    issues.push('Kurzzeitvermietung: Gesamtpauschale ohne Auszugsdatum noch nicht eingerechnet.');
   const shortTerm=invalid||overlap?null:sum(leases.map(lease=>shortTermCalculation(lease,from,to,{ignorePending:true})?.surplus??null))??(leases.length?null:0);
@@ -1092,5 +1118,5 @@
     ['principal','afterFinancing','income','expenses'].some(key=>summary.coverage[key]?.known<summary.coverage[key]?.total)||
     report.units.some(row=>row.partialCosts||row.partialIncome||row.missingHeating)};
  }
- return Object.freeze({build,estimateLoan,estimatesFor,loanOverview,loanTerms,financeForPeriods,billingYearStatuses,portfolioWealth,shortTermSurplus,shortTermCalculation,shortTermIntervals,regularColdRentFor,regularAncillaryFor});
+ return Object.freeze({build,estimateLoan,estimatesFor,loanOverview,loanTerms,financeForPeriods,billingYearStatuses,portfolioWealth,shortTermSurplus,shortTermCalculation,shortTermIntervals,subtenantArchivedIncome,regularColdRentFor,regularAncillaryFor});
 });

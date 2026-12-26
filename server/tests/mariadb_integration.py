@@ -819,6 +819,48 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 assert json.loads(call("user-data",who="b",query=query("b"))[0]["payload"]["values"][statistics_key])["tiles"]==tile_order
                 call("user-data",who="b",query=query("d"),status=409)
                 print("PASS: personal statistics tile order persisted by account, backwards-compatible preferences, invalid keys and duplicate orders rejected, encrypted backup roundtrip")
+                # Deleting an actual subtenant assignment must honor archived
+                # positive, included conditions without protecting unpaid ones.
+                import uuid
+                deletion_draft=json.loads(json.dumps(short_draft))
+                principal=deletion_draft["leases"][0]
+                protected_resident=principal["residents"][0]["id"]
+                def create_resident(start,end,config=None):
+                    contact=str(uuid.uuid4());rid=str(uuid.uuid4())
+                    deletion_draft["contacts"][contact]=["Untermieter","Delete","Fixture"]
+                    item={"id":rid,"contactId":contact,"role":"Untermieter","start":start,"end":end}
+                    if config is not None:item["shortTerm"]=config
+                    principal["residents"].append(item)
+                    return rid
+                unpaid=create_resident("2026-03-01","2026-03-31")
+                zero=create_resident("2026-04-01","2026-04-30",{"amountCents":0,"basis":"monthly","includeSurplus":True})
+                excluded=create_resident("2026-05-01","2026-05-31",{"amountCents":100000,"basis":"monthly","includeSurplus":False})
+                unbilled=create_resident("2027-03-01","2027-03-31",{"amountCents":100000,"basis":"monthly","includeSurplus":True})
+                no_archive=create_resident("2026-06-01","2026-06-30",{"amountCents":100000,"basis":"monthly","includeSurplus":True})
+                def save_delete_case(data,records,status=200):
+                    current=call("user-data",who="d",query=query("d"))[0]
+                    payload=copy_payload(current["payload"])
+                    payload["values"][draft_key]=json.dumps(data)
+                    payload["values"][archive_key]=json.dumps(records)
+                    return call("user-data",{"payload":payload,"revision":current["revision"]},"d",query("d"),status=status)
+                save_delete_case(deletion_draft,[])
+                principal["residents"]=[r for r in principal["residents"] if r["id"]!=no_archive]
+                save_delete_case(deletion_draft,[])
+                archived_record={"id":str(uuid.uuid4()),"unitId":principal["unitId"],"year":"2026","periodStart":"2026-01-01","periodEnd":"2026-12-31"}
+                save_delete_case(deletion_draft,[archived_record])
+                before_delete=call("user-data",who="d",query=query("d"))[0]
+                blocked=json.loads(json.dumps(deletion_draft))
+                blocked["leases"][0]["residents"]=[r for r in blocked["leases"][0]["residents"] if r["id"]!=protected_resident]
+                save_delete_case(blocked,[archived_record],400)
+                save_delete_case(blocked,[],400)
+                assert call("user-data",who="d",query=query("d"))[0]==before_delete
+                principal["residents"]=[r for r in principal["residents"] if r["id"] not in (unpaid,zero,excluded,unbilled)]
+                save_delete_case(deletion_draft,[archived_record])
+                after_delete=call("user-data",who="d",query=query("d"))[0]
+                assert json.loads(after_delete["payload"]["values"][draft_key])==deletion_draft
+                assert json.loads(after_delete["payload"]["values"][archive_key])==[archived_record]
+                assert principal["periods"]==guest_draft["leases"][0]["periods"]
+                print("PASS: subtenant deletion direct API allows unbilled, unpaid, zero and excluded assignments; blocks archived paid terms and preserves archive")
                 print("PASS: dated short-term condition API roundtrip, rejected duplicate IDs and dates, bounds, invalid values and foreign ownership")
                 print("PASS: short-term metadata validated, saved and retrieved through tenant-isolated API including open end dates for both bases and ancillary deduction")
             finally:
