@@ -107,7 +107,7 @@ async function run(browserType,options){
    assert.equal(await subtenant.getByLabel('Kontakt',{exact:true}).isDisabled(),true);
    const subtenantTitle=subtenant.getByRole('heading',{name:'Untermieter bearbeiten',exact:true});
    assert(await focused(subtenantTitle),'Native date picker must not be autofocused on opening');
-   const date=subtenant.getByLabel('Einzugsdatum (optional)',{exact:true});
+   const date=subtenant.getByLabel('Einzugsdatum',{exact:true});
    await date.focus();assert(await focused(date),'Date remains keyboard-accessible');
    await subtenant.getByRole('button',{name:'Abbrechen',exact:true}).click();await subtenant.waitFor({state:'detached'});
    assert.deepEqual(errors,[]);

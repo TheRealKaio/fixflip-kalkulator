@@ -595,7 +595,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
      'Mobile tenant form uses equal-height, full-width controls: ' + JSON.stringify(sizes));
    }
    await contacts.getByRole('button',{name:'Kontakt übernehmen'}).click();
-   assert.equal(await contacts.getByRole('button',{name:'+ Mietverhältnis hinzufügen',exact:true}).isVisible(),true);
+   assert.equal(await contacts.getByRole('button',{name:'+ Hauptmietverhältnis hinzufügen',exact:true}).isVisible(),true);
    await page.reload();
    await openContacts();
    const edit = contacts.locator('#contactOverview').getByRole('button',{name:'Mara Test · Mieter/in bearbeiten',exact:true});

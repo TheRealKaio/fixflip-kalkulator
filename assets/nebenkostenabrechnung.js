@@ -6847,7 +6847,7 @@ ${form.elements.fromName.value}`;
       if(contactLeasePanel.hidden)return;
       const heading=makeImportEl('summary','Mietverhältnisse');contactLeasePanel.append(heading);
       const note=makeImportEl('p',subtenant?'Nach dem Speichern kannst du das Hauptmietverhältnis auswählen.':savedUnits.length?'Beim Hinzufügen eines Mietverhältnisses wird der Kontakt zuerst gespeichert.':'Lege zunächst ein Objekt mit einer Wohnungseinheit an. Den Kontakt kannst du bereits speichern.','mini');
-      const add=action(subtenant?'Untermieter zuordnen':'+ Mietverhältnis hinzufügen',()=>saveContactRecord(true));add.className='btn settlement-highlight';
+      const add=action(subtenant?'Untermieter zuordnen':'+ Hauptmietverhältnis hinzufügen',()=>saveContactRecord(true));add.className='btn settlement-highlight';
       add.disabled=!subtenant&&!savedUnits.length;
       contactLeasePanel.append(note,add);
       return;
@@ -6877,7 +6877,7 @@ ${form.elements.fromName.value}`;
       if(isPrimary)titleRow.append(recordRemoveButton('Mietverhältnis',()=>deleteContactLease(lease)));
       const main=makeImportEl('section',undefined,'lease-overview-entry');
       const tenantRow=leaseOverviewRow(role,tenantLabel(index),ownAssignment?.start||lease.start,ownAssignment?.end||lease.end);
-      if(isPrimary){const edit=recordEditButton('Mietverhältnis',()=>editContactLease(lease.tenantId,lease));edit.dataset.leaseEditId=lease.id;tenantRow.append(edit);}
+      if(isPrimary){const edit=recordEditButton('Hauptmietverhältnis',()=>editContactLease(lease.tenantId,lease));edit.dataset.leaseEditId=lease.id;tenantRow.append(edit);}
       main.append(tenantRow);
       appendMainLeaseConditions(main,lease);
       card.append(titleRow,main);
@@ -6888,7 +6888,7 @@ ${form.elements.fromName.value}`;
       const assign=action('Untermieter zuordnen',()=>openSubtenantMainPicker(index));assign.className='btn settlement-highlight';contactLeasePanel.append(assign);
      }
      if(!isTenant)return;
-     const add=action('+ Mietverhältnis hinzufügen',()=>editContactLease(index,null));add.className='btn settlement-highlight';contactLeasePanel.append(add);
+     const add=action('+ Hauptmietverhältnis hinzufügen',()=>editContactLease(index,null));add.className='btn settlement-highlight';contactLeasePanel.append(add);
     }
     // A subtenant is a relationship on one existing main lease, never a new
     // billing lease. Keep other historical resident roles read-only here.
@@ -6948,14 +6948,16 @@ ${form.elements.fromName.value}`;
       if(String(entry.index)!==String(lease.tenantId))contact.add(new Option(contactLabel(entry.contact,entry.index),String(entry.index)));
      }
      contact.required=true;contact.value=existing?.contactId||preselectedContact||'';contact.disabled=Boolean(existing||preselectedContact);
-     const start=field('Einzugsdatum (optional)',document.createElement('input'));
+     const start=field('Einzugsdatum',document.createElement('input'));
      const end=field('Auszugsdatum (optional)',document.createElement('input'));
-     start.type=end.type='date';start.value=existing?.start||'';end.value=existing?.end||'';
-     // Optional, persisted on this resident only. No new billing lease is created.
+     start.type=end.type='date';start.value=existing?(existing.start||lease.start):'';end.value=existing?.end||'';
+     // The beginning identifies this subtenancy; the end is optional.
+     // An existing undated assignment already inherits the parent's start.
      start.closest('label').classList.remove('full');end.closest('label').classList.remove('full');
      const shortToggle=document.createElement('input');shortToggle.type='checkbox';shortToggle.checked=!!existing?.shortTerm;
      const toggleRow=makeImportEl('label',undefined,'full');toggleRow.style.cssText='display:flex;align-items:center;gap:8px;font-weight:600';
-     toggleRow.append(shortToggle,document.createTextNode('Kurzzeitvermietung'));shortToggle.setAttribute('aria-label','Kurzzeitvermietung');form.append(toggleRow);
+     toggleRow.append(shortToggle,document.createTextNode('Mietkonditionen erfassen'));shortToggle.setAttribute('aria-label','Mietkonditionen erfassen');form.append(toggleRow);
+     form.append(makeImportEl('p','Für befristete oder laufende Untervermietung, auch Kurzzeitvermietung. Ohne Mietkonditionen bleibt die Zuordnung rein informativ.','mini full'));
      const shortPanel=makeImportEl('div',undefined,'form-grid full subtenant-short-term');form.append(shortPanel);
      shortPanel.append(makeImportEl('strong','Mietkonditionen des Untermieters','full'));
      const conditionList=makeImportEl('div',undefined,'full subtenant-condition-list');shortPanel.append(conditionList);
@@ -6984,7 +6986,7 @@ ${form.elements.fromName.value}`;
      }
      editor.append(
       optionColumn(include,'Mehrerlös berücksichtigen','Nur aktivieren, wenn der zusätzliche Mietertrag dir als Vermieter zufließt.'),
-      optionColumn(deduct,'Betriebs- und Heizkosten verrechnen','Aktivieren, wenn die Pauschalmiete Betriebs- und Heizkosten enthält. Beide werden anteilig von der Pauschalmiete abgezogen.')
+      optionColumn(deduct,'Betriebs- und Heizkosten verrechnen','Aktivieren, wenn die Pauschalmiete Betriebs- und Heizkosten enthält. Es gelten automatisch die im jeweiligen Zeitraum gültigen Beträge des Hauptmieters.')
      );
      const editActions=makeImportEl('div',undefined,'full subtenant-condition-actions');editor.append(editActions);
      const discardTerm=recordRemoveButton('Mietkondition',()=>{
@@ -7061,7 +7063,7 @@ ${form.elements.fromName.value}`;
       const active=shortToggle.checked&&editorOpen;
       validFrom.disabled=!active||selected===baseDraft;validFrom.required=active&&selected!==baseDraft;
       amount.disabled=basis.disabled=include.disabled=deduct.disabled=!active;amount.required=active;
-      start.required=shortToggle.checked;end.required=false;
+      start.required=true;end.required=false;
       if(selected===baseDraft)validFrom.value=start.value;
       editorLegend.textContent=selected===baseDraft?'Erste Mietkondition':selected.validFrom?'Mietkondition ab '+leaseOverviewDate(selected.validFrom):'Neue Mietkondition';
       discardTerm.hidden=selected===baseDraft;editActions.hidden=selected===baseDraft;
@@ -7350,7 +7352,8 @@ ${form.elements.fromName.value}`;
     function editContactLease(index,existing,fromBilling=false){
      const owner=contacts[index];if(!owner||owner[0]!=='Mieter/in')return;
      const dialog=document.createElement('dialog');dialog.className='card import-assignment-dialog lease-editor-dialog';
-     const title=document.createElement('h3');title.textContent=existing?'Mietverhältnis bearbeiten':'Mietverhältnis hinzufügen';dialog.append(title);
+     const title=document.createElement('h3');title.textContent=existing?'Hauptmietverhältnis bearbeiten':'Hauptmietverhältnis hinzufügen';dialog.setAttribute('aria-label',title.textContent);title.tabIndex=-1;title.autofocus=true;dialog.append(title);
+     dialog.append(makeImportEl('p','Hier erfasst du ausschließlich die Konditionen des Hauptmieters. Untervermietungen verwaltest du separat über „Untermieter zuordnen“ oder den Bleistift beim Untermieter.','mini'));
      const form=document.createElement('form');form.className='form-grid';dialog.append(form);
      const field=(caption,type,value='')=>{const label=document.createElement('label');label.className='field full';const span=document.createElement('span');span.textContent=caption;const input=document.createElement(type==='select'?'select':'input');if(type!=='select')input.type=type;input.value=value;label.append(span,input);form.append(label);return input;};
      const unit=field('Objekt und Einheit','select');unit.add(new Option('Einheit auswählen',''));
@@ -7375,11 +7378,13 @@ ${form.elements.fromName.value}`;
      costMode.add(new Option('Pauschale einschließlich Heizkosten','flat'));
      costMode.value=existing?.costMode||'';
      const retainedResidents=new Map((existing?.residents||[]).map(resident=>[resident.id,resident]));
-     // Existing assignments must remain manageable even though the old assignment UI is retired.
-     if(retainedResidents.size){
+     // Subtenancies are managed only through their own overview and editor.
+     // Preserve them unchanged here; keep the removal route for genuine legacy roles.
+     const legacyResidents=[...retainedResidents.values()].filter(resident=>resident.role!=='Untermieter');
+     if(legacyResidents.length){
       const group=document.createElement('fieldset');group.className='form-grid full';
-      const legend=document.createElement('legend');legend.textContent='Bestehende Bewohnerzuordnungen';group.append(legend);
-      for(const resident of retainedResidents.values()){
+      const legend=document.createElement('legend');legend.textContent='Frühere Bewohnerrollen';group.append(legend);
+      for(const resident of legacyResidents){
        const row=makeImportEl('div',undefined,'contact-lease-actions full');
        row.append(makeImportEl('span',[tenantLabel(resident.contactId),resident.role,resident.start||existing.start,resident.end||existing.end||'offen'].join(' · ')));
        const remove=recordRemoveButton('Bewohnerzuordnung',()=>{
@@ -8460,7 +8465,7 @@ ${form.elements.fromName.value}`;
      if(!Number.isFinite(dateDay(lease.start))||lease.end&&(!Number.isFinite(dateDay(lease.end))||lease.end<lease.start))return 'Mietbeginn und Mietende prüfen.';
      if(lease.costMode!==undefined&&!['','flat'].includes(lease.costMode)||
       lease.deposit!==undefined&&lease.deposit!==''&&(!Number.isFinite(Number(lease.deposit))||Number(lease.deposit)<0))return 'Betriebskostenart und Mietkaution prüfen.';
-     if(others.some(x=>x.id!==lease.id&&x.unitId===lease.unitId&&(!wg||x.tenantId===lease.tenantId)&&overlaps(x,lease)))return 'Zeitliche Überschneidung in derselben Einheit.';
+     if(others.some(x=>x.id!==lease.id&&x.unitId===lease.unitId&&(!wg||x.tenantId===lease.tenantId)&&overlaps(x,lease)))return 'Zwei Hauptmietverhältnisse überschneiden sich in derselben Einheit. Bei einer Untervermietung bitte den Untermieter separat zuordnen oder seine Mietkonditionen bearbeiten.';
      const seen=new Set();
      for(const p of lease.periods||[]){
       if(!p.validFrom||p.validFrom<lease.start||lease.end&&p.validFrom>lease.end||seen.has(p.validFrom))return 'Mietänderung liegt außerhalb des Mietverhältnisses oder ist doppelt.';
@@ -8509,7 +8514,7 @@ ${form.elements.fromName.value}`;
       }
       const interval={start:resident.start||lease.start,end:resident.end||lease.end};
       const previous=intervals.get(resident.contactId)||[];
-      if(previous.some(other=>overlaps(other,interval)))return 'Für diesen Kontakt gibt es im Zeitraum bereits eine Bewohnerzuordnung.';
+      if(previous.some(other=>overlaps(other,interval)))return resident.role==='Untermieter'?'Für diesen Kontakt besteht bereits eine Zuordnung im Zeitraum. Bei einer Verlängerung bitte das vorhandene Untermietverhältnis bearbeiten und neue Mietkonditionen hinzufügen.':'Für diesen Kontakt gibt es im Zeitraum bereits eine Bewohnerzuordnung.';
       intervals.set(resident.contactId,[...previous,interval]);
      }
      return '';
@@ -10033,7 +10038,7 @@ ${form.elements.fromName.value}`;
       const entry=makeImportEl('div',undefined,'lease-overview-card');
       const main=makeImportEl('section',undefined,'lease-overview-entry');
       const mainRow=leaseOverviewRow('Hauptmieter',tenantLabel(lease.tenantId),lease.start,lease.end);
-      const edit=recordEditButton('Mietverhältnis '+label,()=>editContactLease(lease.tenantId,lease));edit.dataset.leaseEditId=lease.id;mainRow.append(edit);
+      const edit=recordEditButton('Hauptmietverhältnis '+label,()=>editContactLease(lease.tenantId,lease));edit.dataset.leaseEditId=lease.id;mainRow.append(edit);
       main.append(mainRow);appendMainLeaseConditions(main,lease);entry.append(main);
       appendLeaseSubtenants(entry,lease);
       leaseHistory.append(entry);
