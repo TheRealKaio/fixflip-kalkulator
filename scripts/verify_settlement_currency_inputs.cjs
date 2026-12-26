@@ -87,10 +87,11 @@ const browserType=process.env.IMMO_WEBKIT==='1'?webkit:chromium;
   await tax.fill('825.00');await tax.press('Tab');await assertMoney(tax,'825,00');
   await page.getByRole('button',{name:'Finanzierung für die Einheit',exact:true}).click();
   const finance=page.getByRole('dialog',{name:'Finanzierung',exact:true});
-  await finance.getByLabel('Finanzierungsstatus',{exact:true}).selectOption('financed');
+  await finance.getByRole('button',{name:'+ Kredit hinzufügen',exact:true}).click();
   const rate=finance.getByLabel('Monatliche Kreditrate',{exact:true});await rate.fill('825.50');await rate.press('Tab');await assertMoney(rate,'825,50');
   const interest=finance.getByLabel('Davon Zinsen',{exact:true});await interest.fill('325,50');await interest.press('Tab');await assertMoney(interest,'325,50');
   await assertMoney(finance.getByLabel('Davon Tilgung',{exact:true}),'500,00');
+  await finance.getByRole('button',{name:'Kredit übernehmen',exact:true}).click();
   await finance.getByRole('button',{name:'Speichern',exact:true}).click();
   await finance.waitFor({state:'detached'});
   // The actual archive correction flow reuses the cost/advance payment controls.

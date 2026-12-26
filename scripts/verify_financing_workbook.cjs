@@ -103,6 +103,19 @@ const fixture={modelVersion:2,fields:{},rows:[],objects:[{id:'o',fields:{propert
   assert.equal(updated.objects[0].financing[2025].monthlyRateCents,88111);
   assert.equal(updated.objects[0].financing[2023].annualDepreciationCents,8000);
 
+  const modernProfile={status:'financed',annualDepreciationCents:240000,loans:[{id:'loan-a',name:'Kaufkredit',start:'2020-01-01',end:'',termMonths:360,
+   principalCents:15000000,undatedSpecialRepaymentCents:1234567,undatedSpecialRepaymentYear:2026,
+   terms:[{id:'term-a',validFrom:'2020-01-01',monthlyRateCents:60000,monthlyInterestCents:20000},{id:'term-b',validFrom:'2026-07-01',monthlyRateCents:75000,monthlyInterestCents:26000}],
+   annualValues:[{id:'annual-a',year:2025,interestCents:240000,principalCents:480000,specialRepaymentCents:500000}]}]};
+  const modern=await setup('owner-modern',{...fixture,objects:[{...fixture.objects[0],financingProfile:modernProfile}]});
+  const modernXlsx=await getWorkbook(modern.page);
+  assert.match(modernXlsx.buffer.toString('utf8'),/Kredithistorie/);
+  assert.match(modernXlsx.buffer.toString('utf8'),/<v>12345\.67<\/v>/);
+  const modernRestore=await setup('owner-modern-restore');
+  await modernRestore.page.locator('#wegUploadInput').setInputFiles(modernXlsx);
+  await submit(modernRestore);await modernRestore.page.getByText(/2 neue Datensätze · 0 Felder aktualisiert/).waitFor();
+  assert.deepEqual(read('owner-modern-restore').objects[0].financingProfile,modernProfile);
+  assert.deepEqual(modern.errors,[]);assert.deepEqual(modernRestore.errors,[]);
   const guest=await setup(null);
   await guest.page.locator('#wegUploadInput').setInputFiles({...xlsx,buffer:Buffer.from('invalid')});
   const malformed='Keine gültige XLSX-Datei.';

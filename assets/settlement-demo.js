@@ -295,6 +295,18 @@
         termMonths:principalCents?360:null,principalCents:principalCents||null,monthlyRateCents:principalCents?105000:null,
         monthlyInterestCents:principalCents?52500:null,annualDepreciationCents:Math.round(valueCents*.016)}
     }));
+    // An additional realistic demo case exercises the current loan portfolio
+    // without modifying the already familiar first object's financing.
+    objects[2].financingProfile={status:'financed',annualDepreciationCents:Math.round(examples[2][4]*.016),loans:[
+      {id:'demo-credit-2a',name:'Immobilienkredit',start:'2022-01-01',end:'',termMonths:360,principalCents:20500000,
+       undatedSpecialRepaymentCents:null,undatedSpecialRepaymentYear:null,terms:[
+        {id:'demo-credit-term-2a-2022',validFrom:'2022-01-01',monthlyRateCents:80000,monthlyInterestCents:42500},
+        {id:'demo-credit-term-2a-2025',validFrom:'2025-01-01',monthlyRateCents:85000,monthlyInterestCents:42500}],
+       annualValues:[{id:'demo-credit-annual-2a-2025',year:2025,interestCents:510000,principalCents:510000,specialRepaymentCents:500000}]},
+      {id:'demo-credit-2b',name:'Modernisierungskredit',start:'2022-01-01',end:'',termMonths:360,principalCents:5000000,
+       undatedSpecialRepaymentCents:null,undatedSpecialRepaymentYear:null,terms:[
+        {id:'demo-credit-term-2b-2022',validFrom:'2022-01-01',monthlyRateCents:20000,monthlyInterestCents:10000}],annualValues:[]}
+    ]};
     const units = objects.map((object,i) => ({
       id:'demo-unit-' + i, objectId:object.id, name:'WE ' + (i + 1), floor:'1. OG',
       area:examples[i][2], objectArea:examples[i][2], rooms:examples[i][3], share:'200/1000',
