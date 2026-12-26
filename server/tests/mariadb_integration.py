@@ -779,6 +779,32 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 call("user-data",{"payload":payload,"revision":current["revision"]},"d",query("d"))
                 round_trip=json.loads(call("user-data",who="d",query=query("d"))[0]["payload"]["values"][draft_key])
                 assert round_trip==short_draft and round_trip["leases"][0]["periods"]==guest_draft["leases"][0]["periods"]
+                # Dated conditions live on the existing resident; initial values and
+                # main tenancy must not be overwritten. Validate through real API.
+                current=call("user-data",who="d",query=query("d"))[0]
+                resident=short_draft["leases"][0]["residents"][0]
+                resident["shortTerm"]["terms"]=[
+                    {"id":"22468b86-df99-4211-8c77-bbb987c84a81","validFrom":"2026-01-01","amountCents":155000,"basis":"monthly","includeSurplus":True,"deductAncillary":True},
+                    {"id":"c2ccf55b-2a7f-4d94-8ab8-01ccf68d8a21","validFrom":"2027-01-01","amountCents":160000,"basis":"monthly","includeSurplus":False}
+                ]
+                def dated_short_payload(data):
+                    payload=copy_payload(current["payload"]);payload["values"][draft_key]=json.dumps(data)
+                    return {"payload":payload,"revision":current["revision"]}
+                for field,value in (("id","invalid"),("id",resident["shortTerm"]["terms"][0]["id"]),("validFrom","2026-01-01"),("validFrom","2025-03-01"),("validFrom","2027-02-30"),("amountCents",-1),("basis","week"),("includeSurplus","true"),("deductAncillary","true")):
+                    invalid=json.loads(json.dumps(short_draft))
+                    invalid["leases"][0]["residents"][0]["shortTerm"]["terms"][1][field]=value
+                    call("user-data",dated_short_payload(invalid),"d",query("d"),status=400)
+                invalid=json.loads(json.dumps(short_draft));invalid["leases"][0]["residents"][0]["end"]="2026-12-31"
+                call("user-data",dated_short_payload(invalid),"d",query("d"),status=400)
+                invalid=json.loads(json.dumps(short_draft));invalid["leases"][0]["end"]="2026-12-31"
+                call("user-data",dated_short_payload(invalid),"d",query("d"),status=400)
+                assert call("user-data",who="d",query=query("d"))[0]==current
+                call("user-data",dated_short_payload(short_draft),"d",query("d"))
+                dated=call("user-data",who="d",query=query("d"))[0]
+                assert json.loads(dated["payload"]["values"][draft_key])==short_draft
+                assert json.loads(dated["payload"]["values"][draft_key])["leases"][0]["periods"]==guest_draft["leases"][0]["periods"]
+                call("user-data",who="b",query=query("d"),status=409)
+                print("PASS: dated short-term condition API roundtrip, rejected duplicate IDs and dates, bounds, invalid values and foreign ownership")
                 print("PASS: short-term metadata validated, saved and retrieved through tenant-isolated API including open end dates for both bases and ancillary deduction")
             finally:
                 config_path.write_text(original_config)

@@ -6726,9 +6726,7 @@ ${form.elements.fromName.value}`;
       const card=makeImportEl('article',undefined,'card lease-overview-card');
       card.append(makeImportEl('h4',[object?.fields.propertyName,unit?.name,unit?.type].filter(Boolean).join(' · ')));
       card.append(makeImportEl('p','Hauptmieter: '+tenantLabel(lease.tenantId),'mini lease-overview-context'));
-      for(const resident of sortedLeaseResidents(lease).filter(r=>r.contactId===String(index)&&r.role!=='Mitmieter')){
-       card.append(leaseResidentOverview(lease,resident));
-      }
+      appendResidentOverviewHistory(card,lease,sortedLeaseResidents(lease).filter(r=>r.contactId===String(index)&&r.role!=='Mitmieter'));
       if(card.querySelector('.lease-overview-entry'))contactLeasePanel.append(card);
      }
      const items=savedLeases.filter(l=>String(l.tenantId)===String(index)||l.residents?.some(r=>r.contactId===String(index)&&r.role==='Mitmieter'));
@@ -6793,6 +6791,9 @@ ${form.elements.fromName.value}`;
      if(existing&&(existing.role!=='Untermieter'||!lease.residents?.includes(existing)))return;
      const dialog=makeImportEl('dialog',undefined,'card import-assignment-dialog lease-editor-dialog subtenant-editor-dialog');
      const heading=makeImportEl('h3',existing?'Untermieter bearbeiten':'Untermieter zuordnen');
+     // Native WebKit date pickers must not open when the contact select is
+     // disabled on edit. Focus the heading before any input can get focus.
+     heading.tabIndex=-1;heading.autofocus=true;dialog.setAttribute('aria-label',heading.textContent);
      const unit=savedUnits.find(item=>item.id===lease.unitId);
      const object=savedObjects.find(item=>item.id===unit?.objectId);
      const contract=makeImportEl('p',[object?.fields.propertyName,unit?.name,'Hauptmieter: '+tenantLabel(lease.tenantId),lease.start+' – '+(lease.end||'unbefristet')].filter(Boolean).join(' · '),'mini');
@@ -6820,16 +6821,23 @@ ${form.elements.fromName.value}`;
      const toggleRow=makeImportEl('label',undefined,'full');toggleRow.style.cssText='display:flex;align-items:center;gap:8px;font-weight:600';
      toggleRow.append(shortToggle,document.createTextNode('Kurzzeitvermietung'));shortToggle.setAttribute('aria-label','Kurzzeitvermietung');form.append(toggleRow);
      const shortPanel=makeImportEl('div',undefined,'form-grid full subtenant-short-term');form.append(shortPanel);
+     shortPanel.append(makeImportEl('strong','Mietkonditionen des Untermieters','full'));
+     const conditionList=makeImportEl('div',undefined,'full subtenant-condition-list');shortPanel.append(conditionList);
+     const baseDraft=existing?.shortTerm?{...existing.shortTerm}: {amountCents:undefined,basis:'monthly',includeSurplus:false};
+     delete baseDraft.terms;
+     const termDrafts=(existing?.shortTerm?.terms||[]).map(term=>({...term}));
+     let selected=baseDraft,editorOpen=!existing?.shortTerm,historyOpen=false;
+     const editor=makeImportEl('fieldset',undefined,'full form-grid subtenant-condition-editor');
+     const editorLegend=makeImportEl('legend','Mietkondition');editor.append(editorLegend);shortPanel.append(editor);
+     const validFrom=field('Gültig ab',document.createElement('input'));validFrom.type='date';
+     editor.append(validFrom.closest('label'));
      const amount=field('Pauschalmiete des Untermieters',document.createElement('input'));
-     amount.value=existing?.shortTerm?euroInputDisplay(existing.shortTerm.amountCents):'';
-     const amountLabel=amount.closest('label');amountLabel.classList.remove('full');shortPanel.append(amountLabel);decorateEuroInput(amount,{validate:true,max:999999999999});
+     const amountLabel=amount.closest('label');amountLabel.classList.remove('full');editor.append(amountLabel);decorateEuroInput(amount,{validate:true,max:999999999999});
      const basis=field('Betrag gilt für',document.createElement('select'));
-     basis.add(new Option('Gesamtzeitraum','total'));basis.add(new Option('Pro Monat','monthly'));basis.value=existing?.shortTerm?.basis||'monthly';
-     basis.closest('label').classList.remove('full');shortPanel.append(basis.closest('label'));
-     const include=document.createElement('input');include.type='checkbox';include.checked=existing?.shortTerm?.includeSurplus===true;
-     include.setAttribute('aria-label','Mehrerlös berücksichtigen');
-     const deduct=document.createElement('input');deduct.type='checkbox';deduct.checked=existing?.shortTerm?.deductAncillary===true;
-     deduct.setAttribute('aria-label','Betriebs- und Heizkosten verrechnen');
+     basis.add(new Option('Gesamtzeitraum','total'));basis.add(new Option('Pro Monat','monthly'));basis.value='monthly';
+     basis.closest('label').classList.remove('full');editor.append(basis.closest('label'));
+     const include=document.createElement('input');include.type='checkbox';include.setAttribute('aria-label','Mehrerlös berücksichtigen');
+     const deduct=document.createElement('input');deduct.type='checkbox';deduct.setAttribute('aria-label','Betriebs- und Heizkosten verrechnen');
      function optionColumn(control,label,help){
       const column=makeImportEl('div',undefined,'subtenant-option');
       const row=makeImportEl('label',undefined,'subtenant-option-label');
@@ -6838,66 +6846,137 @@ ${form.elements.fromName.value}`;
       control.setAttribute('aria-describedby',explanation.id);
       column.append(row,explanation);return column;
      }
-     shortPanel.append(
+     editor.append(
       optionColumn(include,'Mehrerlös berücksichtigen','Nur aktivieren, wenn der zusätzliche Mietertrag dir als Vermieter zufließt.'),
       optionColumn(deduct,'Betriebs- und Heizkosten verrechnen','Aktivieren, wenn die Pauschalmiete Betriebs- und Heizkosten enthält. Beide werden anteilig von der Pauschalmiete abgezogen.')
      );
+     const editActions=makeImportEl('div',undefined,'full subtenant-condition-actions');editor.append(editActions);
+     const discardTerm=recordRemoveButton('Mietkondition',()=>{
+      if(selected===baseDraft)return;
+      if(existing?.shortTerm?.terms?.some(term=>term.id===selected.id)&&!window.confirm('Diese Mietkondition wirklich löschen?'))return;
+      termDrafts.splice(termDrafts.indexOf(selected),1);selected=effectiveTerm();editorOpen=false;loadTerm();syncShortTerm();
+     });editActions.append(discardTerm);
+     const addTerm=action('+ Mietkonditionen hinzufügen',()=>{
+      if(editorOpen&&!editorValid())return;
+      if(termDrafts.length>=240){status.textContent='Maximal 240 weitere Mietkonditionen je Untermietverhältnis.';return;}
+      const last=[baseDraft,...orderedAmendments()].at(-1);
+      const {id:oldId,validFrom:oldDate,...config}=last;
+      const term={...config,id:modelId(),validFrom:''};termDrafts.push(term);selected=term;editorOpen=true;historyOpen=true;loadTerm();syncShortTerm();
+     });addTerm.className='contact-edit full subtenant-add-condition';shortPanel.append(addTerm);
      const summary=makeImportEl('div',undefined,'full');summary.style.cssText='background:#e8f4f1;border-radius:10px;padding:12px;color:#075e55';
      const title=makeImportEl('strong','Voraussichtlicher Mietertrag');summary.append(title);
      const values=makeImportEl('dl',undefined,'subtenant-rent-summary');summary.append(values);
      const previewNote=makeImportEl('p',undefined,'mini');summary.append(previewNote);shortPanel.append(summary);
+     const status=makeImportEl('p',undefined,'full');status.setAttribute('role','status');
+     const dateFor=term=>term===baseDraft?start.value:term.validFrom;
+     const orderedAmendments=()=>[...termDrafts].sort((a,b)=>a.validFrom.localeCompare(b.validFrom));
+     const effectiveCutoff=()=>{const today=todayISO(),effectiveEnd=end.value||lease.end;return effectiveEnd&&effectiveEnd<today?effectiveEnd:today;};
+     const effectiveTerm=()=>[baseDraft,...orderedAmendments()].filter(term=>dateFor(term)&&dateFor(term)<=effectiveCutoff()).at(-1)||baseDraft;
      function shortConfig(){
       if(!shortToggle.checked)return undefined;
-      const amountCents=euroInputCents(amount.value,{max:999999999999});
-      return {amountCents,basis:basis.value,includeSurplus:include.checked,...(deduct.checked?{deductAncillary:true}:{})};
+      return {...baseDraft,...(termDrafts.length?{terms:orderedAmendments().map(term=>({...term}))}:{})};
+     }
+     function pullTerm(){
+      if(!editorOpen)return;
+      if(selected!==baseDraft)selected.validFrom=validFrom.value;
+      selected.amountCents=euroInputCents(amount.value,{max:999999999999});selected.basis=basis.value;
+      selected.includeSurplus=include.checked;
+      if(deduct.checked)selected.deductAncillary=true;else delete selected.deductAncillary;
+     }
+     function loadTerm(){
+      validFrom.value=dateFor(selected)||'';amount.value=Number.isSafeInteger(selected.amountCents)?euroInputDisplay(selected.amountCents):'';
+      amount.setCustomValidity('');basis.value=selected.basis;include.checked=selected.includeSurplus===true;deduct.checked=selected.deductAncillary===true;
+     }
+     function editorValid(){
+      if(!editorOpen)return true;
+      pullTerm();
+      if(!Number.isSafeInteger(selected.amountCents)||selected.amountCents<0){amount.reportValidity();return false;}
+      if(selected!==baseDraft&&(!Number.isFinite(dateDay(selected.validFrom))||selected.validFrom<=start.value||termDrafts.some(term=>term!==selected&&term.validFrom===selected.validFrom)||((end.value||lease.end)&&selected.validFrom>(end.value||lease.end)))){
+       status.textContent='Gültig ab muss nach dem Einzug und innerhalb des Untermietzeitraums liegen und darf nur einmal vorkommen.';return false;
+      }
+      status.textContent='';return true;
+     }
+     function chooseTerm(term){
+      if(editorOpen&&selected!==term&&!editorValid())return;
+      selected=term;editorOpen=true;loadTerm();syncShortTerm();
+     }
+     function renderConditionList(){
+      conditionList.replaceChildren();
+      const cutoff=effectiveCutoff(),current=effectiveTerm(),all=[baseDraft,...orderedAmendments()];
+      function row(term){
+       const description=makeImportEl('div',undefined,'contact-lease-actions subtenant-condition-row');
+       const date=dateFor(term),label=date?(date>cutoff?'Geplant ab ':term===current?'Aktuell gültig ab ':'Gültig ab ')+leaseOverviewDate(date):'Neue Mietkondition';
+       const detail=makeImportEl('p',undefined,'mini');detail.append(makeImportEl('strong',label),document.createTextNode(' · '+(Number.isSafeInteger(term.amountCents)?germanMoney(term.amountCents/100)+(term.basis==='monthly'?' / Mtl.':' gesamt'):'Pauschalmiete offen')+(term.deductAncillary?' inkl. Betriebs- und Heizkosten':'')+(term.includeSurplus?' · Mehrerlös berücksichtigt':'')));
+       description.append(detail,recordEditButton('Mietkondition '+(date?leaseOverviewDate(date):'neu'),()=>chooseTerm(term)));return description;
+      }
+      if(Number.isSafeInteger(current.amountCents)&&dateFor(current))conditionList.append(row(current));
+      const others=all.filter(term=>term!==current&&(!editorOpen||term!==selected));
+      if(others.length){
+       const history=makeImportEl('div',undefined,'lease-condition-history');history.hidden=!historyOpen;
+       for(const term of [...others].reverse())history.append(row(term));
+       const toggle=action('Weitere Mietkonditionen',()=>{historyOpen=!historyOpen;history.hidden=!historyOpen;toggle.setAttribute('aria-expanded',String(historyOpen));});
+       toggle.className='contact-edit lease-condition-toggle';toggle.setAttribute('aria-expanded',String(historyOpen));conditionList.append(toggle,history);
+      }
      }
      function syncShortTerm(){
-      shortPanel.hidden=!shortToggle.checked;
-      shortPanel.style.display=shortToggle.checked?'':'none';
-      amount.disabled=basis.disabled=include.disabled=deduct.disabled=!shortToggle.checked;amount.required=shortToggle.checked;
+      if(editorOpen)pullTerm();
+      shortPanel.hidden=!shortToggle.checked;shortPanel.style.display=shortToggle.checked?'':'none';
+      editor.hidden=!editorOpen;editor.style.display=editorOpen?'':'none';
+      const active=shortToggle.checked&&editorOpen;
+      validFrom.disabled=!active||selected===baseDraft;validFrom.required=active&&selected!==baseDraft;
+      amount.disabled=basis.disabled=include.disabled=deduct.disabled=!active;amount.required=active;
       start.required=shortToggle.checked;end.required=false;
+      if(selected===baseDraft)validFrom.value=start.value;
+      editorLegend.textContent=selected===baseDraft?'Erste Mietkondition':selected.validFrom?'Mietkondition ab '+leaseOverviewDate(selected.validFrom):'Neue Mietkondition';
+      discardTerm.hidden=selected===baseDraft;editActions.hidden=selected===baseDraft;
+      renderConditionList();
       values.replaceChildren();previewNote.textContent='';title.textContent='Voraussichtlicher Mietertrag';
       if(!shortToggle.checked)return;
-      const api=window.NICProfitability,config=shortConfig();
-      const a=dateDay(start.value),b=end.value?dateDay(end.value):null;
-      if(!Number.isSafeInteger(config.amountCents)||!Number.isFinite(a)||b!==null&&(!Number.isFinite(b)||b<a)||a<dateDay(lease.start)||lease.end&&(a>dateDay(lease.end)||b!==null&&b>dateDay(lease.end))||!api?.shortTermCalculation){
-       previewNote.textContent='Bitte Pauschalmiete und Einzugsdatum angeben.';return;
+      const api=window.NICProfitability,config=shortConfig(),focusTerm=editorOpen?selected:effectiveTerm();
+      const a=dateDay(dateFor(focusTerm)),b=end.value?dateDay(end.value):null;
+      if(!Number.isSafeInteger(focusTerm.amountCents)||!Number.isFinite(a)||b!==null&&(!Number.isFinite(b)||b<a)||a<dateDay(lease.start)||lease.end&&(a>dateDay(lease.end)||b!==null&&b>dateDay(lease.end))||!api?.shortTermCalculation){
+       previewNote.textContent='Bitte Pauschalmiete und gültiges Datum angeben.';return;
       }
-      if(!end.value&&config.basis==='total'){
-       previewNote.textContent='Speichern ohne Auszugsdatum möglich. Die Gesamtpauschale wird erst nach Angabe des Enddatums berücksichtigt.';return;
+      const proposed={id:existing?.id||'short-term-preview',contactId:contact.value,role:'Untermieter',start:start.value,end:end.value,shortTerm:config};
+      const next={...lease,residents:[...(lease.residents||[]).filter(r=>r.id!==existing?.id),proposed]};
+      const intervals=api.shortTermIntervals(next);
+      const booking=intervals?.find(r=>r.id===proposed.id&&r.start===dateFor(focusTerm));
+      if(!booking){previewNote.textContent='Bitte die Gültigkeitsdaten der Mietkonditionen prüfen.';return;}
+      if(!booking.end&&focusTerm.basis==='total'){
+       previewNote.textContent='Speichern ohne Auszugsdatum möglich. Die Gesamtpauschale wird erst nach Angabe eines Enddatums oder einer folgenden Mietkondition berücksichtigt.';return;
       }
       const firstDate=new Date(a*86400000);
       const lastInMonth=new Date(Date.UTC(firstDate.getUTCFullYear(),firstDate.getUTCMonth()+1,0)).toISOString().slice(0,10);
-      const previewEnd=end.value||(lease.end&&lease.end<lastInMonth?lease.end:lastInMonth);
-      if(!end.value)title.textContent+=' · '+new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric',timeZone:'UTC'}).format(firstDate);
-      const regular=api.regularColdRentFor(lease,start.value,previewEnd);
-      const proposed={id:existing?.id||'short-term-preview',contactId:contact.value,role:'Untermieter',start:start.value,end:end.value,shortTerm:config};
-      const next={...lease,residents:[...(lease.residents||[]).filter(r=>r.id!==existing?.id),proposed]};
-      const pending=next.residents.filter(r=>r.shortTerm?.includeSurplus&&r.shortTerm.basis==='total'&&!r.end&&r.start<=previewEnd);
-      const calculation=api.shortTermCalculation({...next,residents:next.residents.filter(r=>!pending.includes(r))},start.value,previewEnd);
-      const ancillary=deduct.checked?api.regularAncillaryFor(lease,start.value,previewEnd):null;
-      if(regular===null||calculation===null||deduct.checked&&ancillary===null){previewNote.textContent='Reguläre Mietkonditionen prüfen. Für die Verrechnung müssen Hauptkaltmiete sowie Betriebs- und Heizkosten bekannt sein. Nicht separat vereinbarte Heizkosten bitte mit 0 erfassen.';return;}
+      const previewEnd=focusTerm.basis==='monthly'?[lastInMonth,booking.end,lease.end].filter(Boolean).sort()[0]:booking.end;
+      if(focusTerm.basis==='monthly')title.textContent+=' · '+new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric',timeZone:'UTC'}).format(firstDate);
+      const regular=api.regularColdRentFor(lease,booking.start,previewEnd);
+      const pending=intervals.filter(r=>r.shortTerm?.includeSurplus&&r.shortTerm.basis==='total'&&!r.end&&r.start<=previewEnd);
+      const calculation=api.shortTermCalculation(next,booking.start,previewEnd,{ignorePending:true});
+      const ancillary=focusTerm.deductAncillary?api.regularAncillaryFor(lease,booking.start,previewEnd):null;
+      if(regular===null||calculation===null||focusTerm.deductAncillary&&ancillary===null){previewNote.textContent='Reguläre Mietkonditionen prüfen. Für die Verrechnung müssen Hauptkaltmiete sowie Betriebs- und Heizkosten bekannt sein. Nicht separat vereinbarte Heizkosten bitte mit 0 erfassen.';return;}
       const extra=calculation.surplus;
       function valueLine(label,cents){
        const row=makeImportEl('div',undefined,'portfolio-wealth-line');
        row.append(makeImportEl('dt',label),makeImportEl('dd',germanMoney(cents/100)));values.append(row);
       }
       valueLine('Reguläre Hauptkaltmiete im Zeitraum',regular);
-      if(deduct.checked||calculation.ancillary>0)valueLine('Verrechnete Betriebs- und Heizkosten',-calculation.ancillary);
+      if(focusTerm.deductAncillary||calculation.ancillary>0)valueLine('Verrechnete Betriebs- und Heizkosten',-calculation.ancillary);
       valueLine('Zusätzliche Kaltmiete (Mehrerlös)',extra);valueLine('Kaltmieteinnahmen gesamt',regular+extra);
-      if(deduct.checked){valueLine(lease.costMode==='flat'?'Betriebs- und Heizkostenpauschale separat':'Betriebs- und Heizkostenvorauszahlungen separat',ancillary);
+      if(focusTerm.deductAncillary){valueLine(lease.costMode==='flat'?'Betriebs- und Heizkostenpauschale separat':'Betriebs- und Heizkostenvorauszahlungen separat',ancillary);
        valueLine('Gesamteinnahmen',regular+extra+ancillary);}
-
-      if(!include.checked)previewNote.textContent='Dieser Betrag bleibt informativ; kein zusätzlicher Mietertrag aus dieser Zuordnung.';
-      if(next.residents.some(r=>r!==proposed&&r.shortTerm?.includeSurplus&&r.start<=previewEnd&&(!r.end||r.end>=start.value)))
+      if(!focusTerm.includeSurplus)previewNote.textContent='Dieser Betrag bleibt informativ; kein zusätzlicher Mietertrag aus dieser Mietkondition.';
+      if(intervals.some(r=>r.id!==proposed.id&&r.shortTerm?.includeSurplus&&r.start<=previewEnd&&(!r.end||r.end>=booking.start)))
        previewNote.textContent='Weitere berücksichtigte Kurzzeitvermietungen im Zeitraum sind enthalten. Die Hauptmiete wird nur einmal abgezogen.';
-      if(!end.value)previewNote.textContent=(previewNote.textContent?previewNote.textContent+' ':'')+'Laufend ohne Auszugsdatum: Vorschau für den Einzugsmonat; spätere Monate werden anteilig berücksichtigt.';
+      if(!booking.end)previewNote.textContent=(previewNote.textContent?previewNote.textContent+' ':'')+'Laufend ohne Auszugsdatum: Vorschau für den Gültigkeitsmonat; spätere Monate werden anteilig berücksichtigt.';
       if(pending.length)previewNote.textContent+=(previewNote.textContent?' ':'')+'Andere Gesamtpauschalen ohne Ende sind noch nicht eingerechnet.';
      }
-     for(const input of [shortToggle,start,end,amount,basis,include,deduct]){input.addEventListener('change',syncShortTerm);input.addEventListener('input',syncShortTerm);}
-     syncShortTerm();
-
-     const status=makeImportEl('p',undefined,'full');status.setAttribute('role','status');
+     shortToggle.addEventListener('change',()=>{
+      if(!shortToggle.checked&&termDrafts.length){shortToggle.checked=true;status.textContent='Die bestehenden Mietkonditionen bleiben erhalten. Den Mehrerlös kannst du je Mietkondition deaktivieren.';}
+      if(shortToggle.checked&&!Number.isSafeInteger(baseDraft.amountCents)){selected=baseDraft;editorOpen=true;loadTerm();}syncShortTerm();
+     });
+     const controls=[start,end,validFrom,amount,basis,include,deduct];
+     for(const input of controls){input.addEventListener('change',syncShortTerm);input.addEventListener('input',syncShortTerm);}
+     selected=effectiveTerm();loadTerm();syncShortTerm();
      const save=makeImportEl('button','Speichern','btn settlement-highlight');save.type='submit';
      form.append(status,action('Abbrechen',()=>dialog.close()),save);
      const store=privateSettlementStore;
@@ -6913,6 +6992,7 @@ ${form.elements.fromName.value}`;
        catch(error){status.textContent=settlementErrorMessage(error);save.disabled=false;}
        return;
       }
+      if(shortToggle.checked&&!editorValid())return;
       const resident={id:existing?.id||modelId(),contactId:contact.value,role:'Untermieter',start:start.value,end:end.value};
       if(shortToggle.checked)resident.shortTerm=shortConfig();
       const residents=existing?lease.residents.map(r=>r.id===existing.id?resident:r):[...(lease.residents||[]),resident];
@@ -6923,7 +7003,8 @@ ${form.elements.fromName.value}`;
       savedLeases=candidate;
       if(!saveDraft(status,'')){savedLeases=previous;return;}
       pendingLease=next;save.disabled=true;
-      contact.disabled=start.disabled=end.disabled=shortToggle.disabled=amount.disabled=basis.disabled=include.disabled=deduct.disabled=true;
+      contact.disabled=start.disabled=end.disabled=shortToggle.disabled=validFrom.disabled=amount.disabled=basis.disabled=include.disabled=deduct.disabled=addTerm.disabled=discardTerm.disabled=true;
+      for(const button of conditionList.querySelectorAll('button'))button.disabled=true;
       try{if(store)await store.flush();finish();}
       catch(error){status.textContent=settlementErrorMessage(error);save.disabled=false;}
      });
@@ -6932,7 +7013,7 @@ ${form.elements.fromName.value}`;
      }
      dialog.append(heading,contract,info,form);
      dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-     root.append(dialog);dialog.showModal();
+     root.append(dialog);dialog.showModal();heading.focus({preventScroll:true});
     }
     function leaseOverviewDate(value){
      return /^\d{4}-\d{2}-\d{2}$/.test(value||'')?value.split('-').reverse().join('.'):value||'offen';
@@ -6978,15 +7059,42 @@ ${form.elements.fromName.value}`;
       entry.append(makeImportEl('strong','Mietkonditionen des Untermieters','mini lease-condition-title'));
       const shortTerm=resident.shortTerm;
       if(shortTerm){
-       const detail=leaseOverviewDate(resident.start||lease.start)+' · Pauschalmiete '+germanMoney(shortTerm.amountCents/100)+(shortTerm.basis==='monthly'?' / Mtl.':' gesamt')+(shortTerm.deductAncillary?' inkl. Betriebs- und Heizkosten':'');
-       entry.append(makeImportEl('p',detail,'mini lease-condition-line'));
-       if(shortTerm.basis==='total'&&!resident.end&&shortTerm.includeSurplus)entry.append(makeImportEl('p','Mehrerlös offen (Auszugsdatum fehlt)','mini lease-condition-line'));
+       const terms=[{...shortTerm,validFrom:resident.start||lease.start},...(shortTerm.terms||[])].sort((a,b)=>b.validFrom.localeCompare(a.validFrom));
+       const today=todayISO(),effectiveEnd=resident.end||lease.end,cutoff=effectiveEnd&&effectiveEnd<today?effectiveEnd:today;
+       const current=terms.find(term=>term.validFrom<=cutoff);
+       const format=term=>makeImportEl('p',(term.validFrom>cutoff?'Geplant ab ':'')+leaseOverviewDate(term.validFrom)+' · Pauschalmiete '+germanMoney(term.amountCents/100)+(term.basis==='monthly'?' / Mtl.':' gesamt')+(term.deductAncillary?' inkl. Betriebs- und Heizkosten':''),'mini lease-condition-line');
+       if(current){const line=format(current);line.classList.add('lease-condition-current');entry.append(line);}
+       else entry.append(makeImportEl('p','Noch keine gültigen Mietkonditionen.','mini lease-condition-line'));
+       const others=terms.filter(term=>term!==current);
+       if(others.length){
+        const history=makeImportEl('div',undefined,'lease-condition-history');history.hidden=true;
+        if(terms.length>3){history.classList.add('lease-condition-history-scroll');history.tabIndex=0;history.setAttribute('aria-label','Weitere Untermietkonditionen');history.setAttribute('role','region');}
+        for(const term of others)history.append(format(term));
+        const toggle=action('Weitere Mietkonditionen',()=>{history.hidden=!history.hidden;toggle.setAttribute('aria-expanded',String(!history.hidden));});
+        toggle.className='contact-edit lease-condition-toggle';toggle.setAttribute('aria-expanded','false');entry.append(toggle,history);
+       }
+       if(terms[0].basis==='total'&&!resident.end&&terms[0].includeSurplus)entry.append(makeImportEl('p','Mehrerlös offen (Auszugsdatum fehlt)','mini lease-condition-line'));
       }else entry.append(makeImportEl('p','Keine Mietkonditionen hinterlegt.','mini lease-condition-line'));
      }
      return entry;
     }
+    function appendResidentOverviewHistory(container,lease,residents){
+     const today=todayISO(),former=[];
+     for(const resident of residents){
+      const end=resident.end||lease.end;
+      // The end date is inclusive. Open and scheduled relationships stay visible.
+      if(end&&end<today)former.push(resident);
+      else container.append(leaseResidentOverview(lease,resident));
+     }
+     if(!former.length)return;
+     const history=makeImportEl('div',undefined,'lease-resident-history');history.hidden=true;
+     for(const resident of former)history.append(leaseResidentOverview(lease,resident));
+     const toggle=action('Frühere Mietverhältnisse',()=>{history.hidden=!history.hidden;toggle.setAttribute('aria-expanded',String(!history.hidden));});
+     toggle.className='contact-edit lease-condition-toggle lease-resident-toggle';toggle.setAttribute('aria-expanded','false');
+     container.append(toggle,history);
+    }
     function appendLeaseSubtenants(container,lease){
-     for(const resident of sortedLeaseResidents(lease))container.append(leaseResidentOverview(lease,resident));
+     appendResidentOverviewHistory(container,lease,sortedLeaseResidents(lease));
      if(contacts[lease.tenantId]?.[0]==='Mieter/in'){
       const assign=action('Untermieter zuordnen',()=>editLeaseSubtenant(lease));
       assign.className='contact-edit lease-overview-assign';container.append(assign);
@@ -8212,12 +8320,20 @@ ${form.elements.fromName.value}`;
        return 'Ein- und Auszugsdatum müssen im Hauptmietzeitraum liegen.';
       }
       if(resident.shortTerm!==undefined){
-       const v=resident.shortTerm;
-       if(resident.role!=='Untermieter'||!v||typeof v!=='object'||Array.isArray(v)||
-          !Number.isSafeInteger(v.amountCents)||v.amountCents<0||v.amountCents>999999999999||
-          !['total','monthly'].includes(v.basis)||typeof v.includeSurplus!=='boolean'||v.deductAncillary!==undefined&&typeof v.deductAncillary!=='boolean'||
-          !resident.start||resident.end&&v.basis==='total'&&dateDay(resident.end)-dateDay(resident.start)>3660)
-        return 'Kurzzeitvermietung: Bitte Einzugsdatum und gültige Pauschalmiete angeben.';
+       const v=resident.shortTerm,validValues=term=>term&&typeof term==='object'&&!Array.isArray(term)&&Number.isSafeInteger(term.amountCents)&&term.amountCents>=0&&term.amountCents<=999999999999&&['total','monthly'].includes(term.basis)&&typeof term.includeSurplus==='boolean'&&(!Object.hasOwn(term,'deductAncillary')||typeof term.deductAncillary==='boolean');
+       if(resident.role!=='Untermieter'||!resident.start||!validValues(v))return 'Kurzzeitvermietung: Bitte Einzugsdatum und gültige Pauschalmiete angeben.';
+       const terms=Object.hasOwn(v,'terms')?v.terms:[],dates=new Set([resident.start]),termIds=new Set();
+       if(!Array.isArray(terms)||terms.length>240)return 'Ungültige Untermietkonditionen.';
+       const effectiveEnd=terms.length?(resident.end||lease.end):resident.end;
+       for(const term of terms){
+        if(!validValues(term)||typeof term.id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(term.id)||termIds.has(term.id)||!Number.isFinite(dateDay(term.validFrom))||term.validFrom<=resident.start||effectiveEnd&&term.validFrom>effectiveEnd||dates.has(term.validFrom))return 'Kurzzeitvermietung: Bitte gültige und eindeutige Mietkonditionen innerhalb des Untermietzeitraums angeben.';
+        termIds.add(term.id);dates.add(term.validFrom);
+       }
+       const all=[{...v,validFrom:resident.start},...terms].sort((a,b)=>a.validFrom.localeCompare(b.validFrom));
+       for(const [i,term] of all.entries()){
+        const to=all[i+1]?dateDay(all[i+1].validFrom)-1:effectiveEnd?dateDay(effectiveEnd):null;
+        if(term.basis==='total'&&to!==null&&to-dateDay(term.validFrom)>3660)return 'Kurzzeitvermietung: Gesamtzeitraum der Mietkondition zu lang.';
+       }
       }
       const interval={start:resident.start||lease.start,end:resident.end||lease.end};
       const previous=intervals.get(resident.contactId)||[];
@@ -8236,7 +8352,7 @@ ${form.elements.fromName.value}`;
       }
      }
      for(const u of units)if(!objects.some(o=>o.id===u.objectId))return 'Einheit ohne eindeutiges Objekt.';
-     const termIds=new Set(),residentIds=new Set(),leasesByUnit=new Map();
+     const termIds=new Set(),residentIds=new Set(),shortTermIds=new Set(),leasesByUnit=new Map();
      for(const lease of leases){
       const group=leasesByUnit.get(lease.unitId)||[];
       group.push(lease);leasesByUnit.set(lease.unitId,group);
@@ -8249,6 +8365,7 @@ ${form.elements.fromName.value}`;
       for(const resident of lease.residents||[]){
        if(residentIds.has(resident.id))return 'Doppelte Bewohnerzuordnung.';
        residentIds.add(resident.id);
+       for(const term of resident.shortTerm?.terms||[]){if(shortTermIds.has(term.id))return 'Doppelte Untermietkondition-ID.';shortTermIds.add(term.id);}
       }
       for(const term of lease.periods||[]){
        if(term.id===undefined)continue;
@@ -10527,6 +10644,8 @@ ${form.elements.fromName.value}`;
       tab('Kontaktnotizen',['Kontaktkennung','Notiz'],Object.entries(people).flatMap(([i,c])=>c?.[0]?[[String(i),c[contactNoteIndex]]]:[])),
       tab('Bewohnerzuordnungen',['Zuordnungs-ID','Mietverhältnis-ID','Kontaktkennung','Rolle','Einzugsdatum','Auszugsdatum','Kurzzeitvermietung','Pauschalmiete (€)','Betrag gilt für','Mehrerlös berücksichtigen','Betriebs- und Heizkosten verrechnen'],
        leases.flatMap(lease=>(lease.residents||[]).map(resident=>[resident.id,lease.id,resident.contactId,resident.role,resident.start,resident.end,resident.shortTerm?'Ja':'Nein',resident.shortTerm?resident.shortTerm.amountCents/100:'',resident.shortTerm?(resident.shortTerm.basis==='monthly'?'Monat':'Gesamtzeitraum'):'',resident.shortTerm?yn(resident.shortTerm.includeSurplus):'',resident.shortTerm?.deductAncillary===true?'Ja':'']))),
+      tab('Untermietkonditionen',['Zuordnungs-ID','Mietkondition-ID','Gültig ab','Pauschalmiete (€)','Betrag gilt für','Mehrerlös berücksichtigen','Betriebs- und Heizkosten verrechnen'],
+       leases.flatMap(lease=>(lease.residents||[]).flatMap(resident=>(resident.shortTerm?.terms||[]).map(term=>[resident.id,term.id,term.validFrom,term.amountCents/100,term.basis==='monthly'?'Monat':'Gesamtzeitraum',yn(term.includeSurplus),term.deductAncillary===true?'Ja':''])))),
       tab('Mietverhältnisse',['Mietverhältnis-ID','Einheitenkennung','Kontaktkennung','Mietbeginn','Mietende','Mietkaution','Betriebskostenart'],leases.map(l=>[l.id,l.unitId,l.tenantId,l.start,l.end,exportNumber(l.deposit),l.costMode==='flat'?'Pauschale':''])),
       tab('Mietkonditionen',['Mietverhältnis-ID','Gültig ab','Kaltmiete (€)','Betriebskosten (€)','Heizkostenvorauszahlung (€)','Originaldatum (Kennung)','Mietkondition-ID'],leases.flatMap(l=>(l.periods||[]).map(v=>[l.id,v.validFrom,v.coldRent,v.operatingCosts,v.heatingCosts,v.id?'':v.validFrom,v.id])))
      ];
@@ -10568,6 +10687,7 @@ ${form.elements.fromName.value}`;
       ['Kennungen, Kopfzeilen und Originaldatum (Kennung) unverändert lassen. Bezeichnungen in Heizungs- und Zählerblättern dienen nur zur Orientierung.'],
       ['Neue Objekte, Einheiten, Mietverhältnisse und Zähler bitte in ImmoCheck anlegen. Fehlende Excel-Zeilen löschen keine Datensätze.'],
       ['Bestehende Zählerstände und Mietkonditionen können geändert werden. Datum JJJJ-MM-TT, Zahlen ohne Währungssymbol, Schalter Ja/Nein.'],
+      ['Die erste Kurzzeitkondition steht in Bewohnerzuordnungen, weitere datierte Konditionen im Blatt Untermietkonditionen. Neue Konditionen und Löschen bitte in ImmoCheck vornehmen.'],
       ['Maßeinheiten im Blatt Einstellungen als JSON-Liste belassen, z. B. ["m³","Liter"].'],
       ['Fehlende Katalogeinträge werden ergänzt. Abweichende bestehende Einstellungen nur nach ausdrücklicher Auswahl übernehmen.'],
       ['Das technische Blatt ImmoCheck-Stammdaten ist erforderlich und darf nicht verändert werden. Die eigentliche Heizkostenabrechnung ist ausgeschlossen.']
@@ -10676,6 +10796,7 @@ ${form.elements.fromName.value}`;
      for(const l of leases)for(const v of l.periods||[])periods.push([key(l.id,...workbookDatedRecordKey(v.id,v.validFrom)),v]);
      const meterIndex=index(meters,v=>v[0]),readingIndex=index(readings,v=>v[0]),periodIndex=index(periods,v=>v[0]);
      const residentIndex=index(leases.flatMap(lease=>(lease.residents||[]).map(resident=>[resident.id,resident])),([id])=>key(id));
+     const shortTermIndex=index(leases.flatMap(l=>(l.residents||[]).flatMap(r=>(r.shortTerm?.terms||[]).map(t=>[key(r.id,t.id),t]))),([id])=>id);
 
      const catalogIndex=index(['heating','water','meters'].flatMap(g=>catalog[g].map(e=>[g,e])),([g,e])=>key(g,e.id));
      const person=id=>{if(!Object.hasOwn(people,id)||!people[id]?.[0])throw Error('Unbekannte Kontaktkennung.');return people[id];};
@@ -10687,7 +10808,7 @@ ${form.elements.fromName.value}`;
       'Heizung und Warmwasser':r=>key(r[0],r[1]),'Zähler':r=>key(r[0],r[1],r[3]),
       'Zählerstände':(r,width)=>key(r[0],r[1],r[3],...workbookDatedRecordKey(width>9?r[9]:'',width>8?r[8]:r[4])),
       Verteilerschlüssel:r=>key(r[0],r[2]),Einstellungen:r=>key(r[0],r[1]),
-      Bewohnerzuordnungen:r=>key(r[0]),Mietverhältnisse:r=>key(r[0]),Mietkonditionen:(r,width)=>key(r[0],...workbookDatedRecordKey(width>6?r[6]:'',r[5]))
+      Bewohnerzuordnungen:r=>key(r[0]),Untermietkonditionen:r=>key(r[0],r[1]),Mietverhältnisse:r=>key(r[0]),Mietkonditionen:(r,width)=>key(r[0],...workbookDatedRecordKey(width>6?r[6]:'',r[5]))
      };
      const oldWidths={'Bewohnerzuordnungen':[10,6],'Kontakte':[21,19],'Heizung und Warmwasser':[8],'Zählerstände':[9,8],'Mietverhältnisse':[5],'Verteilerschlüssel':[5],Mietkonditionen:[6]};
      for(const tab of [masterContactTab(people),...extendedMasterTabs(objects,units,people,catalog,leases)]){
@@ -10736,15 +10857,23 @@ ${form.elements.fromName.value}`;
          if([6,7,8,9,10].some(changed)){
           if(masterFlag(row[6])){
            const raw=Number(masterAmount(row[7],{optional:false})),cents=Math.round(raw*100);
-           if(resident.role!=='Untermieter'||!resident.start||resident.end&&(dateDay(resident.end)<dateDay(resident.start)||masterChoice(row[8],['Monat','Gesamtzeitraum'])==='Gesamtzeitraum'&&dateDay(resident.end)-dateDay(resident.start)>3660)||
+           if(resident.role!=='Untermieter'||!resident.start||resident.end&&dateDay(resident.end)<dateDay(resident.start)||
               !Number.isSafeInteger(cents)||cents<0||cents>999999999999||Math.abs(cents/100-raw)>1e-8)throw Error('Kurzzeitvermietung: Zeitraum oder Pauschalmiete ungültig.');
-           resident.shortTerm={amountCents:cents,basis:masterChoice(row[8],['Monat','Gesamtzeitraum'])==='Monat'?'monthly':'total',includeSurplus:masterFlag(row[9]),...((width>=11?row[10]&&masterFlag(row[10]):resident.shortTerm?.deductAncillary===true)?{deductAncillary:true}:{})};
+           resident.shortTerm={amountCents:cents,basis:masterChoice(row[8],['Monat','Gesamtzeitraum'])==='Monat'?'monthly':'total',includeSurplus:masterFlag(row[9]),...((width>=11?row[10]&&masterFlag(row[10]):resident.shortTerm?.deductAncillary===true)?{deductAncillary:true}:{}),...(Array.isArray(resident.shortTerm?.terms)?{terms:resident.shortTerm.terms}:{})};
           }else{
            if(row[7]||row[8]||row[9]&&masterFlag(row[9])||row[10]&&masterFlag(row[10]))throw Error('Bitte Kurzzeitvermietung aktivieren oder Zusatzfelder leeren.');
+           if(resident.shortTerm?.terms?.length)throw Error('Kurzzeitvermietung mit Konditionshistorie bitte in ImmoCheck bearbeiten.');
            delete resident.shortTerm;
           }
          }
 
+        }else if(tab.name==='Untermietkonditionen'){
+         const term=lookup(shortTermIndex,k)[1];locked(0,1);
+         set(term,2,'validFrom',v=>masterDate(v));
+         set(term,3,'amountCents',v=>{const amount=Number(masterAmount(v,{optional:false})),cents=Math.round(amount*100);if(!Number.isSafeInteger(cents)||cents<0||cents>999999999999||Math.abs(cents/100-amount)>1e-8)throw Error('Ungültige Pauschalmiete.');return cents;});
+         set(term,4,'basis',v=>masterChoice(v,['Monat','Gesamtzeitraum'])==='Monat'?'monthly':'total');
+         set(term,5,'includeSurplus',masterFlag);
+         if(changed(6)){if(row[6]&&masterFlag(row[6]))term.deductAncillary=true;else delete term.deductAncillary;}
         }else if(tab.name==='Mietverhältnisse'){
          const l=lookup(lease,k);locked(1);set(l,2,'tenantId',v=>contactId(v,'Mieter/in',false));set(l,3,'start',v=>masterDate(v));set(l,4,'end',v=>masterDate(v,true));
          set(l,5,'deposit',amount);
@@ -10784,6 +10913,26 @@ ${form.elements.fromName.value}`;
      }
      if(!validateHeatingCatalog(catalog))throw Error('Ungültige Heizungs-, Warmwasser- oder Zählerarten im Blatt Einstellungen.');
      for(const l of leases)if(new Set((l.periods||[]).map(v=>v.validFrom)).size!==(l.periods||[]).length)throw Error('Doppelte Mietkondition.');
+     // Validate the entire history after all editable worksheets have been applied.
+     const shortIds=new Set(leases.flatMap(l=>(l.periods||[]).map(t=>t.id).filter(Boolean)));
+     for(const l of leases)for(const r of l.residents||[]){
+      const short=r.shortTerm;if(!short)continue;
+      const terms=short.terms??[],end=r.end||l.end||'',endDay=end?dateDay(end):null;
+      if(r.role!=='Untermieter'||!r.start||!Number.isFinite(dateDay(r.start))||r.start<l.start||
+       end&&(!Number.isFinite(endDay)||end<r.start)||l.end&&r.end&&r.end>l.end||!Array.isArray(terms)||terms.length>240)throw Error('Ungültiger Zeitraum der Untermietkonditionen.');
+      const dates=new Set([r.start]),all=[{...short,validFrom:r.start}];
+      for(const term of terms){
+       if(!term||typeof term.id!=='string'||!(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/).test(term.id)||shortIds.has(term.id)||
+        typeof term.validFrom!=='string'||!Number.isFinite(dateDay(term.validFrom))||masterDate(term.validFrom)!==term.validFrom||term.validFrom<=r.start||end&&term.validFrom>end||dates.has(term.validFrom))throw Error('Ungültige oder doppelte Untermietkondition.');
+       dates.add(term.validFrom);shortIds.add(term.id);all.push(term);
+      }
+      all.sort((a,b)=>a.validFrom.localeCompare(b.validFrom));
+      for(const [i,t] of all.entries()){
+       if(!Number.isSafeInteger(t.amountCents)||t.amountCents<0||t.amountCents>999999999999||!['monthly','total'].includes(t.basis)||typeof t.includeSurplus!=='boolean'||Object.hasOwn(t,'deductAncillary')&&typeof t.deductAncillary!=='boolean')throw Error('Ungültige Pauschalmiete oder Auswahl in Untermietkonditionen.');
+       const to=all[i+1]?dateDay(all[i+1].validFrom)-1:terms.length?endDay:(r.end?dateDay(r.end):null);
+       if(t.basis==='total'&&to!==null&&to-dateDay(t.validFrom)>3660)throw Error('Gesamtzeitraum der Untermietkondition zu lang.');
+      }
+     }
      validateMasterExtensions(objects,units);
      incoming.heatingCatalog=catalog;incoming.masterImportIdentity=identity;return incoming;
     }
@@ -15591,7 +15740,9 @@ ${form.elements.fromName.value}`;
       .lease-condition-toggle{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding-inline:0;color:var(--nic-green)}
       .lease-condition-toggle::after{content:'';flex:none;width:.45em;height:.45em;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-block-start:-.2em}
       .lease-condition-toggle[aria-expanded=true]::after{transform:rotate(225deg);margin-block-start:.2em}
-      .lease-condition-history[hidden]{display:none!important}
+      :is(.lease-condition-history,.lease-resident-history)[hidden]{display:none!important}
+      .lease-resident-toggle{display:flex;width:fit-content;margin-block-start:8px}
+      .lease-resident-history > .lease-overview-entry{border-top:1px solid var(--nic-border);margin-block-start:10px;padding-block-start:10px}
       .lease-condition-history-scroll{font-size:var(--nic-subtext-font-size,14px);max-block-size:calc(4.35em + 12px);overflow:auto;overscroll-behavior:contain}
       .lease-overview-assign{margin-block-start:8px}
       #contactLeasePanel > .lease-overview-card + .settlement-highlight{margin-block:12px 10px}
@@ -17315,6 +17466,20 @@ ${form.elements.fromName.value}`;
       .subtenant-rent-summary>div:last-child{border-top:1px solid var(--nic-border);padding-top:8px;font-weight:700}
       .subtenant-rent-summary dd{margin:0;text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
       .subtenant-short-term label{min-width:0}
+      .subtenant-condition-list,.subtenant-condition-editor{min-width:0;max-width:100%}
+      .subtenant-condition-row{padding:5px 0}
+      .subtenant-condition-row p{margin:0;overflow-wrap:anywhere}
+      .subtenant-condition-editor{border:1px solid var(--nic-border);border-radius:8px;margin:0;padding:8px}
+      .subtenant-condition-editor legend{font-weight:650;font-size:var(--nic-subtext-font-size,14px)}
+      .subtenant-condition-actions{display:flex;justify-content:flex-end}
+      .subtenant-condition-actions[hidden]{display:none}
+      .subtenant-add-condition{justify-self:start}
+      /* Hauptmietkonditionen have a four-field desktop row. The subtenant
+         editor has a full-width effective date followed by two paired fields
+         and two explanation columns, so its grid must stay at two columns. */
+      .subtenant-editor-dialog > form > .subtenant-short-term > fieldset.subtenant-condition-editor{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+      .subtenant-editor-dialog > form > .subtenant-short-term > fieldset.subtenant-condition-editor > .field.full{grid-column:1/-1}
+      @media(max-width:700px){.subtenant-editor-dialog > form > .subtenant-short-term > fieldset.subtenant-condition-editor{grid-template-columns:minmax(0,1fr)}}
       .subtenant-option{min-width:0}
       .subtenant-option-label{display:flex;align-items:flex-start;gap:8px;font-weight:600}
       .subtenant-option-label input{flex:none}

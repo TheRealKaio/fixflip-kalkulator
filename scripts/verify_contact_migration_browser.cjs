@@ -389,6 +389,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await leaseEditor.locator('summary').click();
   assert.equal(await leaseEditor.getByRole('button',{name:'Bewohner zuordnen',exact:true}).count(),0);
   const primaryBefore=draft().leases[0];
+  const openCurrentSubtenantTerm=async()=>{if(!await dialog.locator('.subtenant-condition-editor').isVisible())await dialog.locator('.subtenant-condition-list > .subtenant-condition-row').getByRole('button',{name:/Mietkondition .* bearbeiten/}).click();};
   const assign=leaseEditor.getByRole('button',{name:'Untermieter zuordnen',exact:true});
   await assign.click();
   dialog=page.locator('dialog[open]');
@@ -410,6 +411,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   assert.deepEqual(primaryAfter,primaryTerms,'Primary tenant and conditions must remain unchanged');
   assert.equal(draft().leases.length,1,'No additional billable tenancy');
   assert.equal(draft().contacts[mia][0],'Vermieter/in','Do not change existing contact role');
+  assert.equal(await leaseEditor.getByRole('button',{name:'Frühere Mietverhältnisse',exact:true}).count(),0,'No disclosure when all residents are current');
   await assign.click();
   await dialog.getByLabel('Kontakt',{exact:true}).selectOption(mia);
   await dialog.getByLabel('Einzugsdatum (optional)').fill('2025-03-01');
@@ -422,6 +424,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
   await page.locator('#contactLeasePanel').evaluate(el=>{el.open=true;});
   await page.locator('#contactLeasePanel').getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
+  assert(await dialog.getByRole('heading',{name:'Untermieter bearbeiten'}).evaluate(el=>el.getRootNode().activeElement===el),'Editing must not focus a native date field on opening');
   await dialog.getByLabel('Einzugsdatum (optional)').fill('2025-03-01');
   await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
   await dialog.waitFor({state:'detached'});
@@ -448,7 +451,13 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
   await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
   await page.locator('#contactLeasePanel').evaluate(el=>{el.open=true;});
-  await page.locator('#contactLeasePanel').getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
+  const allFormerPanel=page.locator('#contactLeasePanel');
+  const allFormerToggle=allFormerPanel.getByRole('button',{name:'Frühere Mietverhältnisse',exact:true});
+  assert.equal(await allFormerToggle.getAttribute('aria-expanded'),'false');
+  assert.equal(await allFormerPanel.locator('.lease-resident-overview:visible').count(),0,'All ended residents are initially hidden');
+  assert.equal(await allFormerToggle.evaluate(el=>el.nextElementSibling.nextElementSibling.textContent),'Untermieter zuordnen');
+  await allFormerToggle.click();
+  await allFormerPanel.getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
   assert.equal(await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).isChecked(),true);
   assert.equal(await dialog.getByLabel('Pauschalmiete des Untermieters',{exact:true}).inputValue(),'1.500,00');
   await dialog.getByLabel('Auszugsdatum (optional)').fill('');
@@ -459,6 +468,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   assert.equal(draft().leases[0].residents[0].end,'');
   assert.equal(draft().leases[0].residents[0].shortTerm.basis,'total');
   await page.locator('#contactLeasePanel').getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
+  await openCurrentSubtenantTerm();
   await dialog.getByLabel('Betrag gilt für',{exact:true}).selectOption('monthly');
   await dialog.getByText('1.250,00 €',{exact:true}).waitFor();
   await dialog.getByText('Laufend ohne Auszugsdatum:',{exact:false}).waitFor();
@@ -521,6 +531,8 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   assert.match(await residentEntries.nth(1).locator('.contact-lease-tenant-row').innerText(),/^Untermieter · Mia Nord · 01\.01\.2025 – 31\.12\.2025/);
   await residentEntries.nth(0).getByText('Mietkonditionen des Untermieters',{exact:true}).waitFor();
   await residentEntries.nth(0).locator('.lease-condition-line').filter({hasText:/01\.01\.2026.*1\.550,00/}).waitFor();
+  assert.equal(await residentEntries.nth(1).isVisible(),false,'Own contact hides ended assignment');
+  await page.locator('#contactLeasePanel').getByRole('button',{name:'Frühere Mietverhältnisse',exact:true}).click();
   await residentEntries.nth(1).getByText(/01\.01\.2025.*1\.525,00/).waitFor();
   const annualReports=await page.evaluate(data=>[2025,2026].map(year=>{
    const result=window.NICProfitability.build({objects:data.objects,units:data.units,leases:data.leases,archive:[],year});
@@ -540,25 +552,28 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   const mainWithCosts=primarySnapshot(draft().leases[0]);
   const secondPeriod=page.locator('#contactLeasePanel .contact-lease-tenant-row').filter({hasText:'01.01.2026'});
   await secondPeriod.getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
+  await openCurrentSubtenantTerm();
   const deduct=dialog.getByLabel('Betriebs- und Heizkosten verrechnen',{exact:true});
   assert.equal(await deduct.isChecked(),false);
   await deduct.check();
   await dialog.getByText('953,00 €',{exact:true}).waitFor();
   await dialog.getByText('1.203,00 €',{exact:true}).waitFor();
   await dialog.getByText('1.550,00 €',{exact:true}).waitFor();
-  const layout=await dialog.evaluate(el=>{
-   const a=el.querySelector('[aria-label="Mehrerlös berücksichtigen"]').closest('.subtenant-option').getBoundingClientRect();
-   const b=el.querySelector('[aria-label="Betriebs- und Heizkosten verrechnen"]').closest('.subtenant-option').getBoundingClientRect();
-   return {sameRow:Math.abs(a.top-b.top)<2,right:b.left>=a.right-1,overflow:el.scrollHeight-el.clientHeight};
-  });
-  assert(layout.sameRow&&layout.right&&layout.overflow<=1,'Desktop options next to each other without scrollbar: '+JSON.stringify(layout));
-  await page.setViewportSize({width:390,height:844});
-  const stacked=await dialog.evaluate(el=>{
-   const a=el.querySelector('[aria-label="Mehrerlös berücksichtigen"]').closest('.subtenant-option').getBoundingClientRect();
-   const b=el.querySelector('[aria-label="Betriebs- und Heizkosten verrechnen"]').closest('.subtenant-option').getBoundingClientRect();
-   return b.top>=a.bottom-1;
-  });
-  assert.equal(stacked,true,'Mobile options stacked');
+  for(const width of [1440,768,390,320]){
+   await page.setViewportSize({width,height:1000});
+   const layout=await dialog.evaluate(el=>{
+    const rect=label=>el.querySelector('[aria-label="'+label+'"]').closest('.field').getBoundingClientRect();
+    const a=el.querySelector('[aria-label="Mehrerlös berücksichtigen"]').closest('.subtenant-option').getBoundingClientRect();
+    const b=el.querySelector('[aria-label="Betriebs- und Heizkosten verrechnen"]').closest('.subtenant-option').getBoundingClientRect();
+    const date=rect('Gültig ab'),amount=rect('Pauschalmiete des Untermieters'),basis=rect('Betrag gilt für');
+    return {optionsPaired:Math.abs(a.top-b.top)<2&&b.left>=a.right-1,
+      optionsStacked:b.top>=a.bottom-1,fieldsPaired:Math.abs(amount.bottom-basis.bottom)<2&&basis.left>=amount.right-1,
+      fieldsStacked:basis.top>=amount.bottom-1,dateFull:amount.top>=date.bottom-1&&date.left<=amount.left+1&&date.right>=basis.right-1,
+      overflow:el.scrollWidth-el.clientWidth};
+   });
+   assert(layout.dateFull&&layout.overflow<=1&&(width>700?layout.optionsPaired&&layout.fieldsPaired:layout.optionsStacked&&layout.fieldsStacked),
+    'Responsive subtenant date, amount and options at '+width+'px: '+JSON.stringify(layout));
+  }
   await page.setViewportSize({width:1440,height:1000});
   await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
   await dialog.waitFor({state:'detached'});
@@ -575,6 +590,60 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   },draft());
   assert.deepEqual(withAncillary,[1443600,1143600,356400,60000,1860000]);
   console.log('PASS: inclusive sublet cost option, desktop/mobile layout, exact preview and reload with unchanged main lease');
+  // Amend a continuing relationship, not its parent tenancy or original terms.
+  const preAmendmentState=structuredClone(state),beforeAmendment=structuredClone(draft().leases[0]);
+  await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
+  await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
+  await page.locator('#contactLeasePanel').evaluate(el=>{el.open=true;});
+  await secondPeriod.getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
+  const amend=dialog.getByRole('button',{name:'+ Mietkonditionen hinzufügen',exact:true});
+  assert.equal(await dialog.locator('.subtenant-condition-editor').isVisible(),false);
+  await amend.click();
+  const validFrom=dialog.getByLabel('Gültig ab',{exact:true});
+  await validFrom.fill('2026-01-01');
+  await dialog.getByLabel('Pauschalmiete des Untermieters',{exact:true}).fill('1600');
+  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
+  await dialog.getByText('Gültig ab muss nach dem Einzug',{exact:false}).waitFor();
+  await validFrom.fill('2027-01-01');
+  await dialog.getByLabel('Pauschalmiete des Untermieters',{exact:true}).blur();
+  assert.equal(await dialog.getByLabel('Pauschalmiete des Untermieters',{exact:true}).inputValue(),'1.600,00');
+  await dialog.getByText('1.003,00 €',{exact:true}).waitFor();
+  await dialog.getByText('1.253,00 €',{exact:true}).waitFor();
+  await dialog.getByText('1.600,00 €',{exact:true}).waitFor();
+  const beforeCurrency=await dialog.getByLabel('Pauschalmiete des Untermieters',{exact:true}).evaluate(el=>({unit:el.parentElement.dataset.unit,align:getComputedStyle(el).textAlign}));
+  assert.equal(beforeCurrency.unit,'€');assert.equal(beforeCurrency.align,'right');
+  await dialog.getByRole('button',{name:'Speichern',exact:true}).click();await dialog.waitFor({state:'detached'});
+  const amended=structuredClone(draft().leases[0]),amendedResident=amended.residents[1];
+  assert.deepEqual(primarySnapshot(amended),primarySnapshot(beforeAmendment));
+  assert.equal(amended.residents.length,beforeAmendment.residents.length);
+  assert.equal(amendedResident.id,beforeAmendment.residents[1].id);
+  const {terms:amendedTerms,...unchangedBase}=amendedResident.shortTerm;
+  assert.deepEqual(unchangedBase,beforeAmendment.residents[1].shortTerm);
+  assert.equal(amendedTerms.length,1);assert.match(amendedTerms[0].id,/^[a-f0-9-]{36}$/);
+  assert.deepEqual({...amendedTerms[0],id:undefined},{id:undefined,validFrom:'2027-01-01',amountCents:160000,basis:'monthly',includeSurplus:true,deductAncillary:true});
+  await page.reload();await page.locator('#contactOverview').waitFor({state:'attached'});
+  assert.deepEqual(draft().leases[0],amended);
+  const afterAmendment=await page.evaluate(data=>[2026,2027].map(year=>{
+   const result=window.NICProfitability.build({objects:data.objects,units:data.units,leases:data.leases,archive:[],year});
+   return [result.totals.coldRent,result.totals.shortTermSurplus,result.totals.income];
+  }),draft());
+  assert.deepEqual(afterAmendment,[[1443600,1143600,1860000],[1503600,1203600,1920000]]);
+  await page.locator('.tabs > [data-page="kontakte"]').evaluate(el=>el.click());
+  await page.locator('#contactOverview').getByRole('button',{name:/Anna Bestand/}).click();
+  await page.locator('#contactLeasePanel').evaluate(el=>{el.open=true;});
+  await secondPeriod.getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
+  await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).click();
+  assert.equal(await dialog.getByLabel('Kurzzeitvermietung',{exact:true}).isChecked(),true,'Existing terms cannot be accidentally erased');
+  await dialog.getByText('Die bestehenden Mietkonditionen bleiben erhalten.',{exact:false}).waitFor();
+  const amendedEdit=dialog.getByRole('button',{name:'Mietkondition 01.01.2027 bearbeiten',exact:true});
+  if(!await amendedEdit.count())await dialog.getByRole('button',{name:'Weitere Mietkonditionen',exact:true}).click();
+  await amendedEdit.click();
+  assert.equal(await dialog.getByLabel('Pauschalmiete des Untermieters',{exact:true}).inputValue(),'1.600,00');
+  await dialog.getByRole('button',{name:'Abbrechen',exact:true}).click();await dialog.waitFor({state:'detached'});
+  assert.deepEqual(draft().leases[0],amended);
+  state=preAmendmentState;revision++;
+  await page.reload();await page.locator('#contactOverview').waitFor({state:'attached'});
+  console.log('PASS: dated subtenant amendment retained original lease and condition IDs, exact yearly calculation, no destructive toggle');
   // Verify a long, intentionally unsorted history without storing any UI state.
   // Use dates relative to the browser day so a scheduled amendment is never
   // accidentally considered effective when CI is run in a different year.
@@ -585,6 +654,11 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   const historyLease=historyFixture.leases[0];
   const dates=['2025-01-01','2025-02-01','2025-03-01','2025-04-01','2025-05-01',tomorrow];
   historyLease.periods=dates.map((validFrom,i)=>({id:require('node:crypto').randomUUID(),validFrom,coldRent:String(250+i*10),operatingCosts:'297',heatingCosts:'50'})).reverse();
+  const yesterday=new Date(Date.parse(day+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+  historyLease.residents.push(
+   {id:require('node:crypto').randomUUID(),contactId:tara,role:'Untermieter',start:tomorrow,end:''},
+   {id:require('node:crypto').randomUUID(),contactId:ada,role:'Mitmieter',start:'2025-01-01',end:day},
+   {id:require('node:crypto').randomUUID(),contactId:tara,role:'Mitbewohner',start:'2025-01-01',end:yesterday});
   state={...state,values:{...state.values,[draftKey]:JSON.stringify(historyFixture)}};revision++;
   await page.reload();
   await page.locator('#contactOverview').waitFor({state:'attached'});
@@ -609,8 +683,29 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   assert.match(await history.locator('.lease-condition-line').first().innerText(),/^Geplant ab /);
   assert.equal(await history.evaluate(el=>getComputedStyle(el).overflowY),'auto');
   assert(await history.evaluate(el=>el.scrollHeight>el.clientHeight),'Expanded long history is actually scrollable');
-  assert.match(await historyPanel.locator('.lease-resident-overview').first().locator('.lease-condition-line').innerText(),/1\.550,00 € \/ Mtl\. inkl\. Betriebs- und Heizkosten/);
-  assert.doesNotMatch(await historyPanel.locator('.lease-resident-overview').last().locator('.lease-condition-line').innerText(),/inkl\./);
+  const formerToggle=historyPanel.getByRole('button',{name:'Frühere Mietverhältnisse',exact:true});
+  const formerHistory=historyPanel.locator('.lease-resident-history');
+  assert.equal(await formerToggle.getAttribute('aria-expanded'),'false');
+  assert.equal(await formerHistory.isVisible(),false);
+  const currentResidents=historyPanel.locator('.lease-overview-card > .lease-resident-overview');
+  assert.equal(await currentResidents.count(),3,'Open, future and end today remain visible');
+  assert.match(await currentResidents.nth(0).innerText(),/Tara Sued/);
+  assert.match(await currentResidents.nth(1).innerText(),/Mia Nord.*unbefristet/);
+  assert.match(await currentResidents.nth(1).locator('.lease-condition-line').innerText(),/1\.550,00 € \/ Mtl\. inkl\. Betriebs- und Heizkosten/);
+  assert.match(await currentResidents.nth(2).innerText(),/Ada Firma/);
+  assert.equal(await formerToggle.evaluate(el=>el.nextElementSibling.nextElementSibling.textContent),'Untermieter zuordnen');
+  await formerToggle.press('Enter');
+  assert.equal(await formerToggle.getAttribute('aria-expanded'),'true');
+  assert.equal(await formerHistory.isVisible(),true);
+  assert.equal(await formerHistory.locator('.lease-resident-overview').count(),2);
+  const formerMia=formerHistory.locator('.lease-resident-overview').filter({hasText:'Mia Nord'});
+  assert.doesNotMatch(await formerMia.locator('.lease-condition-line').innerText(),/inkl\./);
+  await formerMia.getByRole('button',{name:'Untermieter Mia Nord bearbeiten',exact:true}).click();
+  assert.equal(await dialog.getByLabel('Auszugsdatum (optional)').inputValue(),'2025-12-31');
+  await dialog.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  await dialog.waitFor({state:'detached'});
+  await formerToggle.click();
+  assert.equal(await formerHistory.isVisible(),false);
   for(const width of [1440,768,390]){
    await page.setViewportSize({width,height:1000});
    const geometry=await historyPanel.evaluate(el=>{
@@ -625,7 +720,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   assert.deepEqual(draft().leases[0],historyLease,'Reading and expanding history never changes stored terms');
   await page.setViewportSize({width:1440,height:1000});
   state=snapshotBeforeHistory;revision++;
-  console.log('PASS: consistent tenant headings, localized dates, effective condition, future amendment, scrolling history and button spacing');
+  console.log('PASS: localized tenant history, editable ended residents, inclusive end and future dates, effective conditions and responsive spacing');
 
 
 

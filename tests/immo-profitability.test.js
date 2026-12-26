@@ -943,6 +943,55 @@ test('current rent per m² prorates active bookings and excludes expired, future
 });
 
 
+test('dated subtenant rent changes are effective by calendar date, without changing primary terms or doubling advances',()=>{
+ const api=require('../assets/immo-profitability.js');
+ const main=lease('lease','2026-01-01','',[['2026-01-01','250','207','90'],['2026-03-01','290','207','90']]);
+ const config={amountCents:155000,basis:'monthly',includeSurplus:true,deductAncillary:true};
+ const amendment={id:'term-2027',validFrom:'2027-01-01',amountCents:160000,basis:'monthly',includeSurplus:true,deductAncillary:true};
+ const sub={id:'sub',contactId:'contact',role:'Untermieter',start:'2026-01-01',end:'',shortTerm:{...config,terms:[amendment]}};
+ const active={...main,residents:[sub]};
+ const january=api.shortTermCalculation(active,'2027-01-01','2027-01-31');
+ assert.deepEqual(january,{surplus:101300,ancillary:29700});
+ assert.equal(api.regularColdRentFor(active,'2027-01-01','2027-01-31'),29000);
+ const data={objects:[property({area:'42.43'})],units:[{...unit('u','42,43'),financingProfile:financing(60402,41888)}],leases:[active],archive:[],objectId:'o'};
+ const y26=api.build({...data,year:2026}),y27=api.build({...data,year:2027});
+ assert.equal(y26.totals.coldRent,1503600);assert.equal(y26.totals.shortTermSurplus,1163600);assert.equal(y26.totals.income,1860000);
+ assert.equal(y27.totals.coldRent,1563600);assert.equal(y27.totals.shortTermSurplus,1215600);assert.equal(y27.totals.income,1920000);
+ assert.equal(y27.totals.rentPerSqm,Math.round(130300/42.43));
+ assert.equal(api.build({...data,year:'current',asOf:'2026-12-25'}).currentRent.currentRentPerSqm,Math.round(125300/42.43));
+ assert.equal(api.build({...data,year:'current',asOf:'2027-01-25'}).currentRent.currentRentPerSqm,Math.round(130300/42.43));
+ const noSub=api.build({...data,year:2027,leases:[main]});
+ assert.equal(y27.availableBalance.availableBalance-noSub.availableBalance.availableBalance,1215600);
+ assert.equal(api.portfolioWealth(y27,true).total-api.portfolioWealth(noSub,true).total,1215600);
+ assert.deepEqual(active.periods,main.periods);assert.equal(sub.shortTerm.amountCents,155000);
+ const mid={...main,residents:[{...sub,shortTerm:{...config,terms:[{...amendment,validFrom:'2027-01-16'}]}}]};
+ assert.deepEqual(api.shortTermCalculation(mid,'2027-01-01','2027-01-31'),{surplus:98881,ancillary:29700});
+ const halves=[['2027-01-01','2027-01-15'],['2027-01-16','2027-01-31']].map(([a,b])=>api.shortTermCalculation(mid,a,b));
+ assert.equal(halves[0].surplus+halves[1].surplus,98881);assert.equal(halves[0].ancillary+halves[1].ancillary,29700);
+ const flags={...main,residents:[{...sub,shortTerm:{...config,terms:[{...amendment,validFrom:'2027-01-01',includeSurplus:false},{...amendment,id:'term-two',validFrom:'2027-02-01',deductAncillary:false}]}}]};
+ assert.deepEqual(api.shortTermCalculation(flags,'2027-01-01','2027-01-31'),{surplus:0,ancillary:0});
+ assert.deepEqual(api.shortTermCalculation(flags,'2027-02-01','2027-02-28'),{surplus:131000,ancillary:0});
+});
+
+test('bounded and pending aggregate subtenant conditions use only their own durations',()=>{
+ const api=require('../assets/immo-profitability.js');
+ const main=lease('lease','2026-01-01','',[['2026-01-01','250','50','30']]);
+ const base={amountCents:150000,basis:'total',includeSurplus:true};
+ const sub={id:'sub',contactId:'sub',role:'Untermieter',start:'2026-01-01',end:'',shortTerm:{...base,terms:[{...base,id:'later',validFrom:'2026-02-01'}]}};
+ const active={...main,residents:[sub]};
+ assert.equal(api.shortTermSurplus(active,'2026-01-01','2026-01-31'),125000);
+ assert.equal(api.shortTermSurplus(active,'2026-02-01','2026-02-28'),null);
+ const report=buildOne({leases:[active],archive:[],year:2026});
+ assert.equal(report.totals.coldRent,425000);assert.equal(report.totals.shortTermSurplus,125000);
+ assert(report.units[0].issues.some(issue=>issue.includes('Gesamtpauschale ohne Auszugsdatum')));
+ const ended={...active,residents:[{...sub,end:'2026-02-28'}]};
+ assert.equal(api.shortTermSurplus(ended,'2026-01-01','2026-02-28'),250000);
+ for(const terms of [null,[null],[{...base,validFrom:'2025-01-01'}],[{...base,validFrom:'2026-02-01'},{...base,validFrom:'2026-02-01'}]]){
+  const invalid={...active,residents:[{...sub,shortTerm:{...base,terms}}]};
+  assert.equal(api.shortTermSurplus(invalid,'2026-01-01','2026-01-31'),null);
+ }
+});
+
 test('annual paid reserve label in the dedicated block is counted once in existing archives and approved imports',()=>{
  const label='Erhaltungsrücklage (Ist, Summe ausgewählter Zeitraum)';
  const contribution=['ruecklage',[label,'Direktzuordnung','','','','132,00'],[],{basis:'unit',ocrValues:{name:'Zuführung zur Erhaltungsrücklage',originalName:label,unitOnly:true,sourceKey:'Wohnungsbezogener Jahresbetrag',total:'',share:'132,00'}}];
