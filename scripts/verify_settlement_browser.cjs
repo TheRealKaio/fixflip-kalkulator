@@ -2742,7 +2742,13 @@ try{
  // status lines must be ellipsized independently without moving the text.
  for(const width of [320,390,820,1440]){
   await recoveryPage.setViewportSize({width,height:900});
-  const status=recoveryPage.locator('#uploadSelection'),indicator=recoveryPage.locator('.billing-import-indicator');
+  // The manual entry route deliberately starts in step 2; use the actual
+  // wizard navigation to return to the visible import panel before measuring.
+  await clickWizard(recoveryPage,recoveryPage.locator('.wizard-step').nth(0));
+  const importBox=recoveryPage.locator('#abrechnung .wizard-panel[data-panel="0"] .billing-intake-status');
+  await importBox.waitFor({state:'visible'});
+  assert.ok(await importBox.isVisible(),'Import box must be visible at viewport '+width);
+  const status=importBox.locator('#uploadSelection'),indicator=importBox.locator('.billing-import-indicator');
   await status.evaluate(el=>{
    el.hidden=false;delete el.dataset.processing;el.dataset.file='SehrLangerOriginalDateinameOhneTrennstellen'.repeat(12)+'.pdf';
    const line=document.createElement('div');line.textContent='Ein sehr langer Statushinweis mit Beträgen und Erläuterungen. '.repeat(30);el.replaceChildren(line);
@@ -2755,7 +2761,9 @@ try{
     clipped:line.scrollWidth>line.clientWidth,fileEllipsis:file.textOverflow,detailEllipsis:lineStyle.textOverflow,fileNoWrap:file.whiteSpace,detailNoWrap:lineStyle.whiteSpace,
     lineHidden:lineStyle.overflowX,fileHidden:file.overflowX};
   });
+  await status.waitFor({state:'visible'});
   const before=await geometry();
+  assert.ok(before.w>0&&before.h>0&&before.boxHeight>0,'Status has a rendered geometry at viewport '+width);
   assert(before.boxOverflow.every(n=>n<=1)&&before.statusOverflowY<=1&&before.lineFits&&before.clipped,JSON.stringify(before));
   assert.ok(Math.abs(before.h-2*before.lineHeight)<1,'Exactly two lines reserved');
   assert.equal(before.fileEllipsis,'ellipsis');assert.equal(before.detailEllipsis,'ellipsis');
