@@ -97,7 +97,7 @@ async function openPropertyView(page,name){
   }
   await dlg.getByRole('button',{name:'+ Kreditkonditionen hinzufügen',exact:true}).click();
   // The new condition is immediately editable; its previous condition remains in history.
-  const cards=dlg.locator('.financing-card').filter({has:dlg.getByLabel('Gültig ab',{exact:true})});
+  const cards=dlg.locator('.financing-card').filter({has:page.getByLabel('Gültig ab',{exact:true})});
   const newTerm=cards.first();
   await newTerm.getByLabel('Gültig ab',{exact:true}).fill(years.current+'-01-01');
   await newTerm.getByLabel('Monatliche Kreditrate',{exact:true}).fill('900');
