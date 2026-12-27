@@ -587,7 +587,7 @@ await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
 const stableHeading=page.locator('#abrechnung .wizard-panel.active .step-heading h3');
 const headingGap=(heading,next)=>heading.evaluate((el,selector)=>{
  const next=el.getRootNode().querySelector(selector);
- return next.getBoundingClientRect().top-el.closest(".step-heading").getBoundingClientRect().bottom;
+ return next.getBoundingClientRect().top-(el.closest(".step-heading")||el).getBoundingClientRect().bottom;
 },next);
 const layoutSettled=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
 const stableStep=async index=>{
