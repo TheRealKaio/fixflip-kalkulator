@@ -14560,6 +14560,34 @@ ${form.elements.fromName.value}`;
     if (fallback.childElementCount) host.append(fallback);
   }
 
+  let manualEntryPending=false;
+  function openManualEntry(url,control){
+    const host=document.getElementById('nicContentView');
+    const target=new URL(url,location.href),from=location.href;
+    const isSettlement=path=>/\/nebenkostenabrechnung(?:\/index\.html|\/)?$/.test(path);
+    if(!host?.contains(control)||target.origin!==location.origin||!isSettlement(location.pathname)||!isSettlement(target.pathname)||
+       target.hash||target.searchParams.get('modus')!=='manuell'||new URLSearchParams(location.search).has('modus'))return false;
+    if(manualEntryPending)return true;
+    manualEntryPending=true;
+    const description=control.querySelector('.nic-copy-tile__description');
+    const feedback=description||document.createElement('span'),original=feedback.textContent;
+    if(!description){feedback.className='nic-copy-tile__description';control.append(feedback);}
+    feedback.setAttribute('role','status');feedback.textContent='Wird geöffnet …';control.setAttribute('aria-busy','true');
+    let started=false;
+    const launch=()=>{
+      if(started)return;started=true;manualEntryPending=false;
+      if(control.isConnected&&location.href===from){
+        history.pushState(history.state,'',target.href);mount();
+        const gate=host.querySelector('[data-settlement-storage-gate],[data-settlement-access-gate]');
+        if(gate)gate.scrollIntoView({block:'center',behavior:'instant'});
+      }
+      if(control.isConnected){control.removeAttribute('aria-busy');if(description){feedback.textContent=original;feedback.removeAttribute('role');}else feedback.remove();}
+    };
+    // Let the feedback paint before work begins, including on touch Safari.
+    // The timer is a fallback for background tabs where animation frames stop.
+    requestAnimationFrame(()=>requestAnimationFrame(launch));setTimeout(launch,120);
+    return true;
+  }
   let savedWorkspace,landingUploadPicker;
   let landingImportGeneration=0;
   function getLandingUploadPicker(){
@@ -18037,6 +18065,7 @@ ${form.elements.fromName.value}`;
     }
   }
   function boot() {
+    window.NICSettlementEntry=Object.freeze({open:openManualEntry});
     mount();
     window.addEventListener('nic-route-changed', mount);
     window.addEventListener('nic-settings-updated', mount);

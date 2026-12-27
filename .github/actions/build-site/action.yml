@@ -410,6 +410,7 @@ runs:
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_own_flip_rate_width.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_flip_financing_equity.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_unified_navigation.cjs
+        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_settlement_entry.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_result_headings.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_tile_typography.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_chart_typography.cjs

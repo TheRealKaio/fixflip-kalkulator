@@ -174,6 +174,7 @@ document.addEventListener('click',event=>{
   const url=new URL(routeHref(contentRoutes.settlement),location.href);
   url.search=location.search;
   url.searchParams.set('modus',action==='manual'?'manuell':'upload');
+  if(action==='manual'&&window.NICSettlementEntry?.open(url,starter))return;
   location.assign(url.href);
   return;
  }
@@ -182,11 +183,14 @@ document.addEventListener('click',event=>{
  if(link?.hasAttribute('data-nic-document-navigation'))return;
  if(link&&document.querySelector('.deal-type-card')){
   const url=new URL(link.href,location.href),key=routeKey(url.pathname);
-  // Settlement entry and menu links need their complete destination, including
-  // modus and bereich. The path-only SPA route would copy the current search
-  // instead and reopen the informational page. Use the same document entry
-  // as the built-in manual starter; ordinary information links stay in the SPA.
-  if(key==='settlement'&&url.search)return;
+  // Keep the complete generated destination. A same-document manual entry
+  // is faster than refetching HTML, layout and scripts; use normal navigation
+  // if the settlement module is not mounted on this page or the link targets
+  // another window. Native file picking is handled above, unchanged.
+  if(key==='settlement'&&url.search){
+   if(!event.defaultPrevented&&url.origin===location.origin&&!url.hash&&!link.download&&(!link.target||link.target==='_self')&&window.NICSettlementEntry?.open(url,link))event.preventDefault();
+   return;
+  }
   if(url.origin===location.origin&&key&&!url.hash&&!link.download&&(!link.target||link.target==='_self')){
    event.preventDefault();select(key,true);return;
   }

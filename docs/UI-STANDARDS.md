@@ -1043,3 +1043,5 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - In der Kreditbearbeitung und Kreditübersicht lautet die Kurzbeschriftung „Kreditrate“; der erfasste Betrag bleibt monatlich. Währungs- und Rechenlogik bleiben unverändert.
 
 - In der Kreditbearbeitung erscheint unter den drei Ratenfeldern die kalkulatorische Restschuld zum Kreditende als schreibgeschützte, hell hinterlegte Vorschau. Sie verwendet dieselbe zeitanteilige Tilgung und Sondertilgung wie die Statistik und aktualisiert sich bei Änderungen direkt; unbekannte Werte bleiben offen. Der Mülleimer entfällt im Kreditdetail, bleibt aber in der Kreditübersicht erhalten.
+
+- Der manuelle Einstieg in der Nebenkostenabrechnung öffnet auf derselben Seite ohne erneuten Dokumentdownload. Der angetippte Standard- oder Generator-Button zeigt sofort „Wird geöffnet …“, während unveränderte Zugangs- und Speicherprüfungen laufen. Direktlinks behalten alle Zielparameter; native Datei-Auswahl bleibt unverändert.
