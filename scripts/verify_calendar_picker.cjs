@@ -4,7 +4,7 @@ const {chromium,webkit,devices}=require('playwright');
 const calendar=fs.readFileSync('assets/calendar-picker.js','utf8');
 const density=fs.readFileSync('assets/desktop-density.css','utf8');
 const source=['one-tap-select.js','calendar-picker.js','export-filenames.js','immo-profitability.js','settlement-demo.js','settlement-workbook.js','nebenkostenabrechnung.js'].map(x=>fs.readFileSync('assets/'+x,'utf8')).join('\n');
-const plain='<!doctype html><html lang="de"><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+density+'</style><style>body{padding:10px}input[type=date]{height:44px;width:100%;font-size:16px;box-sizing:border-box} .box{width:min(360px,100%);overflow:hidden}dialog{width:min(550px,calc(100vw - 32px));max-height:80vh;padding:10px} dialog>div{height:20vh}</style><form id="form"><div class="box"><label for="start">Kreditbeginn</label><input id="start" type="date" name="start" value="2026-12-27" min="1990-01-01" max="2030-12-31" required><label for="end">Kreditende</label><input id="end" type="date" name="end"></div><button type="submit">Speichern</button></form><button id="outside">Außerhalb</button><dialog><h2 tabindex="-1" autofocus>Bearbeiten</h2><div></div><label>Gültig ab<input type="date" id="modalDate" value="2026-01-01"></label></dialog><div id="shell"></div><script src="/calendar.js"></script></html>';
+const plain='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>'+density+'</style><style>body{padding:10px}input[type=date]{height:44px;width:100%;font-size:16px;box-sizing:border-box} .box{width:min(360px,100%);overflow:hidden}dialog{width:min(550px,calc(100vw - 32px));max-height:80vh;padding:10px} dialog>div{height:20vh}</style><form id="form"><div class="box"><label for="start">Kreditbeginn</label><input id="start" type="date" name="start" value="2026-12-27" min="1990-01-01" max="2030-12-31" required><label for="end">Kreditende</label><input id="end" type="date" name="end"></div><button type="submit">Speichern</button></form><button id="outside">Außerhalb</button><dialog><h2 tabindex="-1" autofocus>Bearbeiten</h2><div></div><label>Gültig ab<input type="date" id="modalDate" value="2026-01-01"></label></dialog><div id="shell"></div><script src="/calendar.js"></script></html>';
 const app='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/checkbox.css" data-nic-checkboxes><main id="nicContentView"></main><script src="/app.js"></script></html>';
 async function popupFits(page,popup){
  await popup.waitFor({state:'visible'});
@@ -24,7 +24,7 @@ async function basic(browser,profile){
  const page=await browser.newPage(profile);
  try{
   page.setDefaultTimeout(10000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript',body:calendar}:{contentType:'text/html',body:plain}));
+  await page.route('http://localhost/**',route=>route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript; charset=utf-8',body:calendar}:{contentType:'text/html; charset=utf-8',body:plain}));
   await page.goto('http://localhost/');
   const native=page.locator('#start'),proxy=page.locator('nic-date-field').first(),editor=proxy.getByRole('textbox',{name:'Kreditbeginn'}),trigger=proxy.getByRole('button',{name:'Kalender öffnen: Kreditbeginn'});
   await editor.waitFor();
@@ -66,7 +66,7 @@ async function actual(browser,profile){
  try{
   page.setDefaultTimeout(12000);
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.dismiss());
-  await page.route('http://localhost/**',r=>{const p=new URL(r.request().url()).pathname;return r.fulfill(p==='/checkbox.css'?{contentType:'text/css',path:'assets/checkbox.css'}:p==='/app.js'?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:app});});
+  await page.route('http://localhost/**',r=>{const p=new URL(r.request().url()).pathname;return r.fulfill(p==='/checkbox.css'?{contentType:'text/css',path:'assets/checkbox.css'}:p==='/app.js'?{contentType:'text/javascript; charset=utf-8',body:source}:{contentType:'text/html; charset=utf-8',body:app});});
   await page.addInitScript(()=>{window.NICAccess={user:null,enabled:false,init:async()=>false};});
   await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
   await page.locator('#objectOverview').waitFor({state:'attached'});
