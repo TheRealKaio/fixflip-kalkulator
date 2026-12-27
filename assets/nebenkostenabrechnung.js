@@ -9272,12 +9272,13 @@ ${form.elements.fromName.value}`;
       const wrap=el('span','input-with-unit financing-duration');wrap.dataset.unit='Monate';duration.before(wrap);wrap.append(duration);
       const end=date(dates,'Kreditende',draft,'end',true);
       const term=draft.terms[0];
-      const refreshEnd=()=>{draft.termMonths=duration.value?Number(duration.value):null;draft.end=loanEnd(draft.start,draft.termMonths);end.value=draft.end;term.validFrom=draft.start;};
+      let refreshBalance=()=>{};
+      const refreshEnd=()=>{draft.termMonths=duration.value?Number(duration.value):null;draft.end=loanEnd(draft.start,draft.termMonths);end.value=draft.end;term.validFrom=draft.start;refreshBalance();};
       start.addEventListener('input',refreshEnd);duration.addEventListener('input',refreshEnd);
-      end.addEventListener('change',()=>{draft.termMonths=loanMonths(draft.start,draft.end);duration.value=draft.termMonths??'';});
+      end.addEventListener('change',()=>{draft.termMonths=loanMonths(draft.start,draft.end);duration.value=draft.termMonths??'';refreshBalance();});
       const amounts=el('div','property-financing-start-fields');form.append(amounts);
-      money(amounts,'Finanzierte Summe',draft,'principalCents').required=true;
-      money(amounts,'Sondertilgung (optional)',draft,'specialRepaymentCents');
+      const principalInput=money(amounts,'Finanzierte Summe',draft,'principalCents',()=>refreshBalance());principalInput.required=true;
+      const specialInput=money(amounts,'Sondertilgung (optional)',draft,'specialRepaymentCents',()=>refreshBalance());
       form.append(el('p','muted','Die Sondertilgung ist ein Gesamtbetrag für diesen Kredit. Sie wird zeitanteilig auf dessen Laufzeit verteilt.'));
       const split=el('div','financing-three-fields');form.append(split);
       let repayment,interest;
@@ -9285,13 +9286,20 @@ ${form.elements.fromName.value}`;
        const valid=Number.isSafeInteger(term.monthlyRateCents)&&Number.isSafeInteger(term.monthlyInterestCents)&&term.monthlyRateCents>=term.monthlyInterestCents;
        if(repayment)repayment.value=valid?format.format((term.monthlyRateCents-term.monthlyInterestCents)/100):'';
        if(interest)interest.setCustomValidity(Number.isSafeInteger(term.monthlyRateCents)&&Number.isSafeInteger(term.monthlyInterestCents)&&term.monthlyInterestCents>term.monthlyRateCents?'Zinsen dürfen die Kreditrate nicht überschreiten.':'');
+       refreshBalance();
       };
       money(split,'Kreditrate',term,'monthlyRateCents',refresh).required=true;
       interest=money(split,'Davon Zinsen',term,'monthlyInterestCents',refresh);interest.required=true;
       repayment=control(split,'Davon Tilgung');decorateEuroInput(repayment,{extraClass:'property-financing-amount'});repayment.readOnly=true;refresh();
       if(draft.annualValues.length)form.append(el('p','muted','Früher erfasste Bankwerte bleiben für die betreffenden Jahre erhalten. Sondertilgung wird jetzt über die Kreditlaufzeit verteilt.'));
-      const trash=initial?recordRemoveButton('Kredit',()=>{if(window.confirm('Diesen Kredit löschen? Seine Beträge entfallen auch aus der Statistik.')){portfolio.loans=portfolio.loans.filter(loan=>loan.id!==draft.id);renderOverview();}}):null;
-      footer(renderOverview,'Kredit übernehmen',trash);
+      const balance=el('div','financing-end-balance'),balanceRow=el('div','financing-end-balance-row'),balanceValue=el('strong','financing-end-balance-value','–');
+      balanceValue.setAttribute('aria-live','polite');
+      balanceRow.append(el('strong','','Kalkulatorische Restschuld zum Kreditende'),balanceValue);
+      balance.append(balanceRow,el('p','muted','Finanzierte Summe abzüglich regulärer Tilgung und Sondertilgung. Kein bestätigter Bankstand.'));form.append(balance);
+      refreshBalance=()=>{const valid=principalInput.validity.valid&&specialInput.validity.valid&&start.validity.valid&&end.validity.valid&&duration.validity.valid;
+       balanceValue.textContent=euro(valid?window.NICProfitability?.loanEndBalance(draft):null);};
+      refreshBalance();
+      footer(renderOverview,'Kredit übernehmen');
       submitHandler=()=>{
        term.validFrom=draft.start;
        if(draft.specialRepaymentCents>draft.principalCents&&draft.principalCents!=null){message.textContent='Die Sondertilgung darf die finanzierte Summe nicht überschreiten.';return;}
@@ -16605,6 +16613,11 @@ ${form.elements.fromName.value}`;
       .property-financing .financing-text{text-align:left}
       .financing-overview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;background:var(--nic-settlement-surface);border-radius:8px;padding:14px;color:var(--nic-green)}
       .financing-overview strong{display:block;font-size:1.2em;margin-top:8px}
+      .financing-end-balance{display:grid;gap:8px;min-width:0;background:var(--nic-settlement-surface);border-radius:8px;padding:14px;color:var(--nic-green)}
+      .financing-end-balance-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px;min-width:0}
+      .financing-end-balance-row>strong:first-child{min-width:0;flex:1 1 240px;overflow-wrap:normal}
+      .financing-end-balance-value{font-size:1.2em;white-space:nowrap;margin-left:auto;text-align:right;font-variant-numeric:tabular-nums}
+      .financing-end-balance p{margin:0;line-height:1.4}
       .financing-row-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
       .financing-row-heading :is(h3,strong){margin:0;min-width:0;overflow-wrap:anywhere}
       .financing-card-actions .contact-edit svg{width:20px;height:20px}.financing-card-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.financing-state{color:var(--nic-accent);font-weight:650;font-size:.85em}.financing-card-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:12px}.financing-card-metrics p{margin:0 0 4px}.financing-card-special{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;border-top:1px solid var(--nic-border);padding-top:10px}.financing-card{display:grid;gap:10px;border:1px solid var(--nic-border);border-radius:8px;padding:12px;min-width:0}

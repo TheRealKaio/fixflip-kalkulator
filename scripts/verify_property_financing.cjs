@@ -68,6 +68,7 @@ async function openPropertyView(page,name){
   const persisted=()=>JSON.parse(database.get(1).payload.values[draftKey]);
   await dlg.getByRole('button',{name:'Bearbeiten',exact:true}).click();
   assert.equal(await field('Kreditrate').inputValue(),'1.234,56');
+  assert.equal(await dlg.getByRole('button',{name:'Kredit löschen',exact:true}).count(),0,'Delete remains in overview only');
   assert.equal(await field('Kreditbeginn').inputValue(),years.previous+'-01-01');
   assert.equal(await dlg.getByLabel('Restschuld bei Konditionsbeginn (optional)',{exact:true}).count(),0);
   await field('Finanzierte Summe').fill('150000');
@@ -99,9 +100,11 @@ async function openPropertyView(page,name){
   await field('Kreditart').selectOption('mortgage');
   await field('Laufzeit').fill('60');
   assert.equal(await field('Kreditende').inputValue(),String(Number(years.previous)+4)+'-12-31');
+  assert.equal(await dlg.locator('.financing-end-balance-value').innerText(),'90.000,00 €');
   await field('Sondertilgung (optional)').fill('50000');
   await field('Sondertilgung (optional)').blur();
   assert.equal(await field('Sondertilgung (optional)').inputValue(),'50.000,00');
+  assert.equal(await dlg.locator('.financing-end-balance-value').innerText(),'40.000,00 €');
   await dlg.getByRole('button',{name:'Kredit übernehmen',exact:true}).click();
   await dlg.getByLabel('Jährliche Abschreibung (AfA)').fill('2400');
   // The parent Save is the only persistent operation.
