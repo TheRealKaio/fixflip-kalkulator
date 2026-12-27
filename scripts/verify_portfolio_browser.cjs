@@ -145,7 +145,7 @@ async function assertCompactPortfolioTiles(browser){
     return {key:tile.dataset.tileKey,height:card.height,top:card.top,valueTop:value.top-card.top,avgTop:avg.top-card.top,
      order:grip.bottom<=title.top+1&&info.bottom<=title.top+1&&title.bottom<=value.top+1&&value.bottom<=avg.top+1,
      subtitle:!subtitle||rect(subtitle).top>=title.bottom-1&&rect(subtitle).bottom<=value.top+1,
-     fits:tile.scrollWidth<=tile.clientWidth+1&&value.right<=card.right+1&&avg.bottom<=card.bottom+1,
+     fits:tile.scrollWidth<=tile.clientWidth+1&&value.right<=card.right+1&&avg.bottom<=card.bottom+1,overflow:tile.scrollWidth-tile.clientWidth,
      positive:tile.querySelector('.portfolio-tile-value').classList.contains('portfolio-positive-cashflow'),text:tile.innerText};
    }));
    const near=(a,b)=>Math.abs(a-b)<=1.1;

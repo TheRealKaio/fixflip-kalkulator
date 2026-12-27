@@ -17693,12 +17693,14 @@ ${form.elements.fromName.value}`;
       #statistik .portfolio-metrics[data-tile-count="9"]{--portfolio-tile-rows:3}
       #statistik .portfolio-metrics[data-tile-count]{grid-template-rows:repeat(var(--portfolio-tile-rows),1fr) auto}
       #statistik .portfolio-metrics > [data-tile-key]{display:flex;flex-direction:column;gap:4px;padding:38px 12px 12px;min-width:0;overflow-wrap:anywhere;container-type:inline-size}
-      #statistik .portfolio-metrics .portfolio-tile-heading{flex:1 0 auto;min-height:2.5em;min-width:0;display:grid;align-content:start;gap:2px;line-height:1.25}
+      #statistik .portfolio-metrics .portfolio-tile-heading{flex:1 0 auto;min-height:2.5em;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:2px;line-height:1.25}
       #statistik .portfolio-metrics .portfolio-tile-label{display:block;font-weight:700;color:var(--nic-ink);font-size:var(--nic-subtext-font-size,14px);line-height:1.25}
       #statistik .portfolio-metrics .portfolio-tile-subtitle{font-size:var(--nic-hint-font-size,12px);line-height:1.25}
+      #statistik .portfolio-metrics [data-tile-key] .portfolio-tile-heading > span{min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:normal}
       #statistik .portfolio-metrics > [data-tile-key] > b.portfolio-tile-value{font-size:clamp(15px,12cqi,24px);line-height:1.2;padding-inline-end:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
       #statistik .portfolio-metrics .portfolio-positive-cashflow{color:var(--nic-green)}
       #statistik .portfolio-metrics .portfolio-tile-average{font-size:clamp(11px,8cqi,13px);line-height:1.35;min-height:1.35em;font-variant-numeric:tabular-nums}
+      #statistik .portfolio-metrics [data-tile-key] .portfolio-tile-average{min-width:0;overflow-wrap:anywhere;hyphens:none}
       :host([data-settlement-phone]) #statistik .portfolio-metrics{grid-template-columns:repeat(2,minmax(0,1fr));--portfolio-tile-rows:3}
       @container (max-width:700px){
        #statistik .portfolio-metrics[data-tile-count="6"]{--portfolio-tile-rows:3}
