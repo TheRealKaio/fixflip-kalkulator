@@ -17245,6 +17245,7 @@ ${form.elements.fromName.value}`;
       .import-feedback-dialog .nic-dialog-head{justify-content:space-between}
       .import-feedback-dialog h3{margin:0;outline:none}
       .import-feedback-dialog .field{display:grid;gap:6px;min-width:0}
+      .import-feedback-dialog input[type="file"]{background:var(--nic-settlement-surface)}
       .import-feedback-dialog textarea{width:100%;resize:vertical;border:1px solid var(--nic-border);border-radius:8px;padding:10px;font:inherit;min-height:96px}
       .import-feedback-dialog .import-feedback-consent{display:flex;align-items:flex-start;gap:10px}
       .import-feedback-dialog p{margin:0}

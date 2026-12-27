@@ -60,6 +60,7 @@ async function verifyImportSamples(page, width) {
  const feedbackDialog=page.locator('.import-feedback-dialog');
  assert.equal(await feedbackDialog.evaluate(el=>el.open),true);
  assert.equal(await feedbackDialog.locator('input[type=file]').getAttribute('required'),null);
+ assert.equal(await feedbackDialog.locator('input[type=file]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(237, 244, 252)');
  assert.equal(await feedbackDialog.locator('input[type=checkbox]').isChecked(),false);
  assert.match(await feedbackDialog.innerText(),/Bitte anonymisiere deine Angaben und den Beleg/);
  await feedbackDialog.getByRole('button',{name:'Abbrechen',exact:true}).click();
