@@ -16,8 +16,8 @@ const password='synthetic backup password';
     await page.route('https://backup.test/**',async route=>{
      const url=new URL(route.request().url()),json=data=>route.fulfill({json:data});
      if(url.pathname==='/backend-config.json')return json({enabled:true,apiUrl:'https://backup.test/api'});
-     if(url.pathname==='/user-access.js')return route.fulfill({body:source,contentType:'text/javascript'});
-     if(url.pathname==='/export-filenames.js')return route.fulfill({body:names,contentType:'text/javascript'});
+     if(url.pathname==='/user-access.js')return route.fulfill({body:source,contentType:'application/javascript; charset=utf-8'});
+     if(url.pathname==='/export-filenames.js')return route.fulfill({body:names,contentType:'application/javascript; charset=utf-8'});
      if(url.pathname==='/api'){
       const name=url.searchParams.get('r');
       if(name==='me')return json({user:{id:'fixture-account',role:'user',first_name:'Test',last_name:'Kunde'},csrf:'fixture'});
@@ -33,10 +33,10 @@ const password='synthetic backup password';
       }
       throw Error('Unexpected API route '+name);
      }
-     return route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="de"><meta name="viewport" content="width=device-width, initial-scale=1"><style>:root{--nic-button-bg:#075c55;--nic-button-text:#fff;--bg:#f4f0e9}body{font-family:Arial,sans-serif}</style><button id="nicAccountLink" data-nic-account-menu>Mein Kundenkonto</button><script src="/export-filenames.js"></script><script src="/user-access.js"></script></html>'});
+     return route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>:root{--nic-button-bg:#075c55;--nic-button-text:#fff;--bg:#f4f0e9}body{font-family:Arial,sans-serif}</style><button id="nicAccountLink" data-nic-account-menu>Mein Kundenkonto</button><script src="/export-filenames.js"></script><script src="/user-access.js"></script></html>'});
     });
     await page.goto('https://backup.test/');
-    await page.waitForFunction(()=>window.NICAccess?.user?.id==='fixture-account');
+    await page.waitForFunction(()=>window.NICAccess?.user?.id==='fixture-account'&&typeof window.NICExportNames?.name==='function');
     await page.locator('#nicAccountLink').click();
     await page.getByRole('button',{name:'Datensicherung',exact:true}).click();
     const modal=page.getByRole('dialog',{name:'Datensicherung',exact:true});
