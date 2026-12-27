@@ -80,6 +80,7 @@ async function openPropertyView(page,name){
   assert.equal(await field('Davon Tilgung').inputValue(),'1.000,00');
   for(const [width,height] of [[320,660],[844,390],[810,1080],[1440,950]]){
    await page.setViewportSize({width,height});
+   await checkCardLayout.checkCreditFooter(dlg,width);
    const checked=await field('Kreditrate').evaluate(el=>({align:getComputedStyle(el).textAlign,overflow:el.closest('dialog').scrollWidth-el.closest('dialog').clientWidth,unit:el.parentElement.dataset.unit}));
    assert.equal(checked.align,'right');assert.equal(checked.unit,'€');assert.ok(checked.overflow<=1);
    const fields=await dlg.evaluate(el=>{
@@ -106,7 +107,7 @@ async function openPropertyView(page,name){
   await field('Sondertilgung (optional)').blur();
   assert.equal(await field('Sondertilgung (optional)').inputValue(),'50.000,00');
   assert.equal(await dlg.locator('.financing-end-balance-value').innerText(),'40.000,00 €');
-  await dlg.getByRole('button',{name:'Kredit übernehmen',exact:true}).click();
+  await dlg.getByRole('button',{name:'Übernehmen',exact:true}).click();
   await dlg.getByLabel('Jährliche Abschreibung (AfA)').fill('2400');
   // The parent Save is the only persistent operation.
   assert.equal(persisted().objects[0].financingProfile,undefined);
@@ -118,7 +119,7 @@ async function openPropertyView(page,name){
   await field('Finanzierte Summe').fill('25000');
   await field('Kreditrate').fill('180');
   await field('Davon Zinsen').fill('90');
-  await dlg.getByRole('button',{name:'Kredit übernehmen',exact:true}).click();
+  await dlg.getByRole('button',{name:'Übernehmen',exact:true}).click();
   assert.equal(await dlg.getByRole('button',{name:'Bearbeiten',exact:true}).count(),2);
   assert.equal(await dlg.getByRole('button',{name:'Kredit löschen',exact:true}).count(),2);
   for(const [width,height] of [[320,660],[390,844],[844,390],[810,1080],[1440,950]]){
@@ -236,7 +237,7 @@ async function openPropertyView(page,name){
   const rateField=edit.getByLabel('Kreditrate',{exact:true});
   await rateField.fill('800');
   await demo.setViewportSize({width:390,height:844});
-  await edit.getByRole('button',{name:'Kredit übernehmen',exact:true}).click();
+  await edit.getByRole('button',{name:'Übernehmen',exact:true}).click();
   await edit.getByRole('button',{name:'Speichern',exact:true}).click();
   await edit.waitFor({state:'detached'});
   const rate=()=>demo.evaluate(key=>JSON.parse(window.NICDemo.store().getItem(key)).objects[0].financingProfile?.loans?.[0]?.terms?.[0]?.monthlyRateCents,draftKey);

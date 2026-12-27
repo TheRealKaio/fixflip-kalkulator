@@ -96,7 +96,11 @@ const browserType=process.env.IMMO_WEBKIT==='1'?webkit:chromium;
   const rate=finance.getByLabel('Kreditrate',{exact:true});await rate.fill('825.50');await rate.press('Tab');await assertMoney(rate,'825,50');
   const interest=finance.getByLabel('Davon Zinsen',{exact:true});await interest.fill('325,50');await interest.press('Tab');await assertMoney(interest,'325,50');
   await assertMoney(finance.getByLabel('Davon Tilgung',{exact:true}),'500,00');
-  await finance.getByRole('button',{name:'Kredit übernehmen',exact:true}).click();
+  for(const [width,height] of [[320,660],[390,844],[844,390],[810,1080],[1440,950]]){
+   await page.setViewportSize({width,height});
+   await checkCardLayout.checkCreditFooter(finance,width);
+  }
+  await finance.getByRole('button',{name:'Übernehmen',exact:true}).click();
   for(const [width,height] of [[320,660],[390,844],[844,390],[810,1080],[1440,950]]){
    await page.setViewportSize({width,height});
    await checkCardLayout(finance,width);

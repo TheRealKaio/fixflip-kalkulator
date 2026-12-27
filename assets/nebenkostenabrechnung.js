@@ -9206,6 +9206,7 @@ ${form.elements.fromName.value}`;
      const clear=()=>{form.replaceChildren();message.textContent='';dialog.scrollTop=0;};
      const footer=(cancel,saveLabel='Speichern',trash=null)=>{
       const foot=el('div','foot-actions meter-editor-footer financing-footer'),save=el('button','btn primary meter-save settlement-highlight',saveLabel);save.type='submit';
+      if(detailOpen)foot.classList.add('financing-footer-detail');
       if(trash)foot.append(trash);foot.append(button('Abbrechen',cancel),save);form.append(message,foot);
      };
      const validation=entry=>{
@@ -9299,7 +9300,7 @@ ${form.elements.fromName.value}`;
       refreshBalance=()=>{const valid=principalInput.validity.valid&&specialInput.validity.valid&&start.validity.valid&&end.validity.valid&&duration.validity.valid;
        balanceValue.textContent=euro(valid?window.NICProfitability?.loanEndBalance(draft):null);};
       refreshBalance();
-      footer(renderOverview,'Kredit übernehmen');
+      footer(renderOverview,'Übernehmen');
       submitHandler=()=>{
        term.validFrom=draft.start;
        if(draft.specialRepaymentCents>draft.principalCents&&draft.principalCents!=null){message.textContent='Die Sondertilgung darf die finanzierte Summe nicht überschreiten.';return;}
@@ -16669,6 +16670,8 @@ ${form.elements.fromName.value}`;
       .financing-three-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;min-width:0}
       .property-financing.meter-editor .meter-editor-footer.financing-footer{margin-top:12px;flex-wrap:wrap}
       .property-financing.meter-editor .meter-editor-footer.financing-footer>.btn{flex:1 1 124px;white-space:normal;overflow-wrap:anywhere}
+      .property-financing.meter-editor .meter-editor-footer.financing-footer-detail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+      .property-financing.meter-editor .meter-editor-footer.financing-footer-detail>.btn{width:100%;min-width:0;min-height:44px;padding-inline:8px;white-space:nowrap;overflow-wrap:normal;hyphens:none}
       .property-financing .financing-footer>.meter-save.settlement-highlight{background:var(--nic-settlement-signal);border-color:var(--nic-settlement-signal);color:var(--nic-ink)}
       @media(max-width:600px){.financing-three-fields{grid-template-columns:1fr}.financing-overview{grid-template-columns:1fr}.financing-row-heading{flex-wrap:wrap}}
 

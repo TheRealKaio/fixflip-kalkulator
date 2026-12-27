@@ -15,4 +15,13 @@ const assert=require('node:assert/strict');
    for(const {status,...layout} of cards)assert(Object.values(layout).every(Boolean),JSON.stringify({width,status,layout}));
    return cards.map(card=>card.status);
   }
+async function checkCreditFooter(dialog,width){
+ const layout=await dialog.locator('.financing-footer-detail').evaluate(footer=>{
+  const [cancel,accept]=Array.from(footer.querySelectorAll('button'));
+  const r=node=>node.getBoundingClientRect(),a=r(cancel),b=r(accept),near=(x,y)=>Math.abs(x-y)<=1;
+  return {labels:cancel.textContent==='Abbrechen'&&accept.textContent==='Übernehmen',equalWidth:near(a.width,b.width),equalHeight:near(a.height,b.height),sameRow:near(a.top,b.top)&&a.right<b.left,adequate:a.height>=43&&b.height>=43,nowrap:getComputedStyle(cancel).whiteSpace==='nowrap'&&getComputedStyle(accept).whiteSpace==='nowrap',fit:cancel.scrollWidth<=cancel.clientWidth+1&&accept.scrollWidth<=accept.clientWidth+1};
+ });
+ assert(Object.values(layout).every(Boolean),JSON.stringify({width,layout}));
+}
 module.exports=checkCardLayout;
+module.exports.checkCreditFooter=checkCreditFooter;
