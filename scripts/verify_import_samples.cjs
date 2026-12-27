@@ -60,7 +60,19 @@ async function verifyImportSamples(page, width) {
  const feedbackDialog=page.locator('.import-feedback-dialog');
  assert.equal(await feedbackDialog.evaluate(el=>el.open),true);
  assert.equal(await feedbackDialog.locator('input[type=file]').getAttribute('required'),null);
- assert.equal(await feedbackDialog.locator('input[type=file]').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(237, 244, 252)');
+ const picker=feedbackDialog.locator('.import-feedback-file-picker'),fileButton=picker.locator('.import-feedback-file-button'),fileName=picker.locator('.import-feedback-file-name');
+ assert.equal(await picker.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(237, 244, 252)');
+ assert.deepEqual(await fileButton.evaluate(el=>{
+  const css=getComputedStyle(el),reference=el.getRootNode().querySelector('.immobilien-view-switch button[aria-pressed=true]'),selected=getComputedStyle(reference);
+  return ['backgroundColor','borderTopColor','color','fontWeight','borderTopLeftRadius'].map(key=>css[key]===selected[key]);
+ }),Array(5).fill(true));
+ assert.equal(await fileName.textContent(),'Keine Datei ausgewählt');
+ const [fileChooser]=await Promise.all([page.waitForEvent('filechooser'),fileButton.click()]);
+ await fileChooser.setFiles({name:'Demo-Prüfbeleg.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4')});
+ assert.equal(await fileName.textContent(),'Demo-Prüfbeleg.pdf');
+ assert.equal(await feedbackDialog.locator('input[type=file]').evaluate(el=>el.files[0]?.name),'Demo-Prüfbeleg.pdf');
+ await feedbackDialog.locator('input[type=file]').setInputFiles([]);
+ assert.equal(await fileName.textContent(),'Keine Datei ausgewählt');
  assert.equal(await feedbackDialog.locator('input[type=checkbox]').isChecked(),false);
  assert.match(await feedbackDialog.innerText(),/Bitte anonymisiere deine Angaben und den Beleg/);
  await feedbackDialog.getByRole('button',{name:'Abbrechen',exact:true}).click();

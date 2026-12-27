@@ -11376,7 +11376,13 @@ ${form.elements.fromName.value}`;
      const label=makeImportEl('label','Was wurde nicht richtig erkannt?','field full');
      const description=makeImportEl('textarea');description.required=true;description.maxLength=1000;description.rows=4;description.placeholder='Kurze Beschreibung …';label.append(description);
      const fileLabel=makeImportEl('label','Beleg anhängen (optional)','field full');
-     const file=document.createElement('input');file.type='file';file.accept='.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.xlsx';fileLabel.append(file);
+     const file=document.createElement('input');file.type='file';file.accept='.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.xlsx';
+     file.setAttribute('aria-label','Beleg anhängen (optional)');
+     const filePicker=makeImportEl('span',undefined,'import-feedback-file-picker');
+     const fileButton=makeImportEl('span','Datei auswählen','import-feedback-file-button');fileButton.setAttribute('aria-hidden','true');
+     const fileName=makeImportEl('span','Keine Datei ausgewählt','import-feedback-file-name');fileName.setAttribute('aria-hidden','true');
+     file.addEventListener('change',()=>{fileName.textContent=file.files[0]?.name||'Keine Datei ausgewählt';fileName.title=fileName.textContent;});
+     filePicker.append(file,fileButton,fileName);fileLabel.append(filePicker);
      const consentLabel=makeImportEl('label',undefined,'full import-feedback-consent');
      const consent=document.createElement('input');consent.type='checkbox';consent.required=true;
      consentLabel.append(consent,makeImportEl('span','Ich stimme der Übermittlung meiner Meldung und eines ggf. angehängten Belegs zur Fehleranalyse zu.'));
@@ -17254,7 +17260,12 @@ ${form.elements.fromName.value}`;
       .import-feedback-dialog .nic-dialog-head{justify-content:space-between}
       .import-feedback-dialog h3{margin:0;outline:none}
       .import-feedback-dialog .field{display:grid;gap:6px;min-width:0}
-      .import-feedback-dialog input[type="file"]{background:var(--nic-settlement-surface)}
+      .import-feedback-file-picker{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,1fr);align-items:center;gap:4px;padding:4px;box-sizing:border-box;min-width:0;position:relative;background:var(--nic-settlement-surface);border-radius:var(--nic-radius,12px);cursor:pointer}
+      .import-feedback-file-picker input[type="file"]{position:absolute;width:1px;height:1px;min-width:0;min-height:0;padding:0;border:0;margin:0;opacity:0;pointer-events:none}
+      .import-feedback-file-button{display:grid;place-items:center;min-height:44px;padding:4px 8px;box-sizing:border-box;border:1px solid var(--nic-border);border-radius:8px;background:#fff;color:var(--nic-green);font:inherit;font-weight:700;white-space:nowrap}
+      .import-feedback-file-name{min-width:0;padding-inline:4px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--nic-ink)}
+      .import-feedback-file-picker:has(input:focus-visible){outline:2px solid var(--nic-green);outline-offset:2px}
+      .import-feedback-file-picker:has(input:disabled){opacity:.6;cursor:default}
       .import-feedback-dialog textarea{width:100%;resize:vertical;border:1px solid var(--nic-border);border-radius:8px;padding:10px;font:inherit;min-height:96px}
       .import-feedback-dialog .import-feedback-consent{display:flex;align-items:flex-start;gap:10px}
       .import-feedback-dialog p{margin:0}
@@ -17529,7 +17540,7 @@ ${form.elements.fromName.value}`;
       .tabs > .immobilien-internal-tab{display:none!important}
       .immobilien-view-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;margin:12px 0;background:var(--nic-settlement-surface);border-radius:var(--nic-radius,12px)}
       .immobilien-view-switch button{min-height:44px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--nic-ink);font:inherit;cursor:pointer}
-      .immobilien-view-switch button[aria-pressed=true]{background:#fff;border-color:var(--nic-border);color:var(--nic-green);font-weight:700}
+      :is(.immobilien-view-switch button[aria-pressed=true],.import-feedback-file-button){background:#fff;border-color:var(--nic-border);color:var(--nic-green);font-weight:700}
       :is(#objectDetailPanel,#unitEntryCard)[hidden],.immobilien-view-switch button[hidden]{display:none!important}
       .immobilien-next{display:grid;gap:10px;padding:14px;margin:0 0 16px;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);background:var(--nic-settlement-surface)}
       .immobilien-next p{margin:0}.immobilien-next .btn{width:100%}
