@@ -96,10 +96,12 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
     const host=el.parentElement,root=host.shadowRoot,box=el.getBoundingClientRect();
     const shell=root.querySelector('.shell').getBoundingClientRect(),panel=root.querySelector('.shell > .page.active').getBoundingClientRect(),tabs=[...root.querySelectorAll('.shell > .tabs,.shell > .settlement-page-menu')].find(el=>el.getClientRects().length).getBoundingClientRect();
     const card=host.parentElement.getBoundingClientRect(),css=getComputedStyle(el);
-    return {inline:el.classList.contains('nic-demo-inline'),slot:el.assignedSlot?.name,position:css.position,line:css.borderBottomWidth,text:css.textAlign,
+    const swatch=document.createElement('span');swatch.style.backgroundColor='var(--nic-highlight-bg,#f3cf54)';el.append(swatch);
+    const expectedBackground=getComputedStyle(swatch).backgroundColor;swatch.remove();
+    return {inline:el.classList.contains('nic-demo-inline'),slot:el.assignedSlot?.name,position:css.position,line:css.borderBottomWidth,radius:css.borderTopLeftRadius,background:css.backgroundColor,expectedBackground,text:css.textAlign,
      x:box.x,right:box.right,y:box.y,bottom:box.bottom,shellLeft:shell.left,shellRight:shell.right,tabsBottom:tabs.bottom,panelTop:panel.top,slotAfterTabs:el.assignedSlot?.previousElementSibling?.classList.contains('settlement-page-menu'),cardLeft:card.left,cardRight:card.right};
    });
-   assert.equal(geometry.inline,true);assert.equal(geometry.slot,'nic-demo-indicator');assert.equal(geometry.position,'static');assert.equal(geometry.line,'2px');assert.equal(geometry.text,'center');
+   assert.equal(geometry.inline,true);assert.equal(geometry.slot,'nic-demo-indicator');assert.equal(geometry.position,'static');assert.equal(geometry.line,'0px');assert.equal(geometry.radius,'9px');assert.equal(geometry.background,geometry.expectedBackground);assert.equal(geometry.text,'center');
    assert.ok(Math.abs(geometry.x-geometry.shellLeft)<1&&Math.abs(geometry.right-geometry.shellRight)<1,JSON.stringify(geometry));
    assert.ok(geometry.x>geometry.cardLeft&&geometry.right<geometry.cardRight,JSON.stringify(geometry));
    assert.ok(geometry.slotAfterTabs&&geometry.y>=geometry.tabsBottom&&geometry.bottom<=geometry.panelTop,JSON.stringify(geometry));
@@ -180,8 +182,13 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   await mobileDialog.getByRole('button',{name:'Schließen',exact:true}).click();
   await mobileDialog.waitFor({state:'hidden'});
   await phone.waitForFunction(()=>document.querySelector('.nic-demo-indicator').getAttribute('aria-expanded')==='false');
-  const mobileIndicator=await phone.locator('.nic-demo-indicator').evaluate(el=>({position:getComputedStyle(el).position,bottom:el.getBoundingClientRect().bottom,viewport:innerHeight}));
+  const mobileIndicator=await phone.locator('.nic-demo-indicator').evaluate(el=>{
+   const rect=el.getBoundingClientRect(),css=getComputedStyle(el),swatch=document.createElement('span');
+   swatch.style.backgroundColor='var(--nic-highlight-bg,#f3cf54)';el.append(swatch);const expected=getComputedStyle(swatch).backgroundColor;swatch.remove();
+   return {position:css.position,bottom:rect.bottom,viewport:innerHeight,left:rect.left,right:rect.right,width:innerWidth,background:css.backgroundColor,expected,radius:css.borderBottomLeftRadius,labelDecoration:getComputedStyle(el.querySelector('.nic-demo-indicator-label')).textDecorationLine};
+  });
   assert.equal(mobileIndicator.position,'fixed');assert.equal(mobileIndicator.bottom,mobileIndicator.viewport);
+  assert.equal(mobileIndicator.left,0);assert.equal(mobileIndicator.right,mobileIndicator.width);assert.equal(mobileIndicator.background,mobileIndicator.expected);assert.equal(mobileIndicator.radius,'0px');assert.equal(mobileIndicator.labelDecoration,'none');
   await phone.close();
   const initial=await readDraft(page);
   assert.deepEqual(initial.objects.map(object=>object.fields.propertyCity),['Hamburg','Hamburg','Norderstedt']);
