@@ -126,6 +126,45 @@ async function assertPortfolioInfoDialogs(browser){
  await page.close();
 }
 
+async function assertCompactPortfolioTiles(browser){
+ const chosen=['income','expenses','allocatable','nonAllocatable','rate','afterFinancing'];
+ for(const [width,height,phone] of [[1440,900,false],[820,1180,false],[844,390,true],[390,844,true],[320,680,true]]){
+  const {page,errors}=await fixture(browser,{...(phone?devices['iPhone 13']:{}),viewport:{width,height}});
+  try{
+   await page.evaluate(tiles=>localStorage.setItem('nic-settlement-statistics-v1',JSON.stringify({tiles,showEstimate:false})),chosen);
+   await page.reload();await page.getByRole('button',{name:'Statistik',exact:true}).click();
+   await page.locator('#portfolioYear').selectOption('2025');
+   const metrics=page.locator('#statistik .portfolio-metrics');
+   const tiles=metrics.locator(':scope > [data-tile-key]');
+   assert.equal(await tiles.count(),6);
+   const layout=await tiles.evaluateAll(nodes=>nodes.map(tile=>{
+    const rect=node=>node.getBoundingClientRect();
+    const card=rect(tile),title=rect(tile.querySelector('.portfolio-tile-label')),value=rect(tile.querySelector('.portfolio-tile-value')),
+     avg=rect(tile.querySelector('.portfolio-tile-average')),grip=rect(tile.querySelector('.portfolio-tile-grip')),info=rect(tile.querySelector('.portfolio-info-button'));
+    const subtitle=tile.querySelector('.portfolio-tile-subtitle');
+    return {key:tile.dataset.tileKey,height:card.height,top:card.top,valueTop:value.top-card.top,avgTop:avg.top-card.top,
+     order:grip.bottom<=title.top+1&&info.bottom<=title.top+1&&title.bottom<=value.top+1&&value.bottom<=avg.top+1,
+     subtitle:!subtitle||rect(subtitle).top>=title.bottom-1&&rect(subtitle).bottom<=value.top+1,
+     fits:tile.scrollWidth<=tile.clientWidth+1&&value.right<=card.right+1&&avg.bottom<=card.bottom+1,overflow:tile.scrollWidth-tile.clientWidth,
+     positive:tile.querySelector('.portfolio-tile-value').classList.contains('portfolio-positive-cashflow'),text:tile.innerText};
+   }));
+   const near=(a,b)=>Math.abs(a-b)<=1.1;
+   assert(layout.every(tile=>tile.order&&tile.subtitle&&tile.fits&&near(tile.height,layout[0].height)),JSON.stringify({width,layout}));
+   for(const tile of layout)for(const peer of layout.filter(t=>near(t.top,tile.top))){
+    assert(near(tile.valueTop,peer.valueTop)&&near(tile.avgTop,peer.avgTop),JSON.stringify({width,tile,peer}));
+   }
+   assert(layout.find(t=>t.key==='afterFinancing').positive,'positive cashflow in green');
+   assert.match(layout.find(t=>t.key==='expenses').text,/Ausgaben gesamt\s+Ohne Finanzierung/);
+   assert.doesNotMatch(layout.find(t=>t.key==='nonAllocatable').text,/Rücklage/);
+   assert(layout.every(t=>/Ø .+ \/ Monat/.test(t.text.replace(/\n/g,' '))));
+   await page.locator('#portfolioPeriod').selectOption('month');
+   assert.equal(await tiles.locator('.portfolio-tile-average').count(),0);
+   assert.deepEqual(errors,[]);
+  }finally{await page.close();}
+ }
+ console.log('PASS: compact tile layout, aligned values, no reserves line, cashflow highlight, monthly mode; 5 viewports');
+}
+
 async function assertPortfolioTileCustomization(browser){
  const standard=['income','expenses','coldRent','rate','afterFinancing','rentPerSqm'];
  const {page,errors}=await fixture(browser,{viewport:{width:1440,height:1000}});
@@ -174,18 +213,18 @@ async function assertPortfolioTileCustomization(browser){
   const tile=key=>metrics.locator('[data-tile-key="'+key+'"]');
   for(const [key,value] of [['operatingAdvance',1800],['heatingAdvance',240],['allocatable',2100],['nonAllocatable',440]]){
    assert.equal((await tile(key).locator('b').innerText()).replace(/\s/g,''),money(value));
-   assert.match(await tile(key).locator('b + .mini').innerText(),/Ø pro Monat/);
+   assert.match(await tile(key).locator('b + .mini').innerText(),/Ø .+ \/ Monat/);
    await tile(key).locator('.portfolio-info-button').click();
    const info=page.locator('dialog.portfolio-info-dialog');await info.waitFor();
    assert.match(await info.innerText(),/Herkunft:.*Formel:.*Angezeigter Wert:/s);
    await info.getByRole('button',{name:'Schließen',exact:true}).click();await info.waitFor({state:'detached'});
   }
-  assert.match(await tile('nonAllocatable').innerText(),/Davon Rücklagenzuführung: 240,00/);
+  assert.doesNotMatch(await tile('nonAllocatable').innerText(),/Rücklagenzuführung/);
   assert.doesNotMatch(await tile('expenses').innerText(),/Rücklagenzuführung/);
   await stats.locator('#portfolioPeriod').selectOption('month');
   assert.equal((await tile('operatingAdvance').locator('b').innerText()).replace(/\s/g,''),money(150));
   assert.equal((await tile('heatingAdvance').locator('b').innerText()).replace(/\s/g,''),money(20));
-  assert.match(await tile('nonAllocatable').innerText(),/Davon Rücklagenzuführung: 20,00/);
+  assert.doesNotMatch(await tile('nonAllocatable').innerText(),/Rücklagenzuführung/);
   await stats.locator('#portfolioPeriod').selectOption('year');
   const grid=await metrics.locator(':scope > [data-tile-key]').evaluateAll(nodes=>nodes.map(n=>({x:n.offsetLeft,y:n.offsetTop})));
   assert.equal(new Set(grid.map(n=>n.y)).size,3);assert.equal(new Set(grid.slice(0,3).map(n=>n.x)).size,3);
@@ -392,6 +431,8 @@ async function assertPortfolioDropdowns(browser){
 (async()=>{
  const browser=await (process.env.TEST_WEBKIT==='1'?webkit:chromium).launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:process.env.TEST_WEBKIT==='1'?[]:['--no-sandbox']});
  try{
+  await assertCompactPortfolioTiles(browser);
+  if(process.env.COMPACT_TILES_ONLY==='1')return;
   const retired=await fixture(browser,{viewport:{width:1440,height:900}});
   try{
    const p=retired.page;
@@ -444,13 +485,13 @@ async function assertPortfolioDropdowns(browser){
   assert.match(await metrics.textContent(),/Einnahmen gesamt/);
   assert.match(await metrics.textContent(),/Ausgaben gesamt/);
   assert.match(await metrics.textContent(),/20\.040,00/);
-  assert.match(await metrics.textContent(),/Ø pro Monat: 1\.670,00/);
+  assert.match(await metrics.textContent(),/Ø 1\.670,00/);
   const average=(index)=>metrics.locator('.metric').nth(index).locator('b + .mini');
-  assert.match(await average(0).innerText(),/^Ø pro Monat: 1\.670,00/);
-  assert.match(await average(1).innerText(),/^Ø pro Monat: 211,66/);
-  assert.match(await average(2).innerText(),/^Ø pro Monat: 1\.500,00/);
-  assert.match(await average(3).innerText(),/^Ø pro Monat: 150,00/);
-  assert.match(await average(4).innerText(),/^Ø pro Monat: 1\.308,34/);
+  assert.match(await average(0).innerText(),/^Ø 1\.670,00/);
+  assert.match(await average(1).innerText(),/^Ø 211,66/);
+  assert.match(await average(2).innerText(),/^Ø 1\.500,00/);
+  assert.match(await average(3).innerText(),/^Ø 150,00/);
+  assert.match(await average(4).innerText(),/^Ø 1\.308,34/);
   assert.equal(await average(5).count(),0,'no duplicate average for rent per m²');
   assert.match(await metrics.textContent(),/11,54\s*€\/m²/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/1\.800,00/);
@@ -548,7 +589,7 @@ async function assertPortfolioDropdowns(browser){
   await stats.locator('#portfolioPeriod').selectOption('year');
   assert.equal(await stats.locator('details > summary').count(),2);
   assert.match(await metrics.locator('.metric').nth(2).locator('b').innerText(),/^24\.000,00/);
-  assert.match(await average(2).innerText(),/^Ø pro Monat: 1.000,00/);
+  assert.match(await average(2).innerText(),/^Ø 1.000,00/);
   await sameBalance();
   assert.equal(await stats.getByText('Seit Erwerb',{exact:true}).count(),0);
   await filters.selectOption('latest');
@@ -601,13 +642,13 @@ async function assertPortfolioDropdowns(browser){
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/6\.000,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/1\.800,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/n\.a\./);
-  assert.match(await average(4).innerText(),/^Ø pro Monat: 450,00/);
+  assert.match(await average(4).innerText(),/^Ø 450,00/);
   assert.match(await stats.textContent(),/Soll-Mieten und erfasste Kosten/);
   assert.doesNotMatch(await stats.textContent(),/keine bestätigten Zahlungseingänge/);
   await page.locator('#portfolioPeriod').selectOption('month');
   await sameBalance();
   assert.match(await historicalTile.locator('b').innerText(),/^8,33\s*€\/m²$/);
-  assert.doesNotMatch(await metrics.innerText(),/Ø pro Monat:/);
+  assert.doesNotMatch(await metrics.innerText(),/Ø .+ \/ Monat/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/500,00/);
   assert.match(await stats.locator('.portfolio-metrics').textContent(),/150,00/);
   await page.locator('#portfolioGrouping').selectOption('units');
@@ -720,7 +761,7 @@ async function assertPortfolioDropdowns(browser){
   await limited.page.locator('#portfolioPeriod').selectOption('month');
   assert.doesNotMatch(await limitedMetrics.innerText(),/Teilbetrag/);
   const balanceTile=limitedMetrics.locator('.metric').nth(4);
-  assert.match(await balanceTile.innerText(),new Date().getFullYear()>2025?/-194,02\s*€\s*Cashflow vor Steuern/:/802,65\s*€\s*Cashflow vor Steuern/);
+  assert.match(await balanceTile.innerText(),new Date().getFullYear()>2025?/Cashflow vor Steuern\s*-194,02\s*€/:/Cashflow vor Steuern\s*802,65\s*€/);
   await balanceTile.locator('.portfolio-info-button').tap();
   const balanceHelp=limited.page.locator('dialog.portfolio-info-dialog');
   assert.match(await balanceHelp.innerText(),/Fehlende Beträge sind nicht enthalten/);
@@ -728,7 +769,7 @@ async function assertPortfolioDropdowns(browser){
   await limited.page.locator('#portfolioPeriod').selectOption('year');
   assert.match(await limitedMetrics.locator('.metric').nth(3).locator('b').innerText(),/^9\.048,24/);
   assert.match(await balanceTile.locator('b').innerText(),new Date().getFullYear()>2025?/^-2\.328,24\s*€$/:/^9\.631,76\s*€$/);
-  assert.match(await balanceTile.innerText(),new Date().getFullYear()>2025?/Ø pro Monat: -194,02/:/Ø pro Monat: 802,65/);
+  assert.match(await balanceTile.innerText(),new Date().getFullYear()>2025?/Ø -194,02/:/Ø 802,65/);
   await limitedStats.locator('details > summary').filter({hasText:'Parkweg'}).tap();
   assert.equal(await singleValue('Ausgaben gesamt').innerText(),'n.a.');
   assert.match(await singleValue('Überschuss vor Finanzierung').innerText(),/^6\.000,00\s*€$/);
