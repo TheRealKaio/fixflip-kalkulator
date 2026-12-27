@@ -10,14 +10,14 @@ const profiles=[{name:'desktop',viewport:{width:1440,height:950},hasTouch:false}
 async function verify(browser,engine,profile,custom){
  const {name,...options}=profile,page=await browser.newPage({...options,serviceWorkers:'block'}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(15000);
- let hold=false;
+ let hold=false,heldChecks=0;
  try{
   await page.route('**/*',async route=>{
    const u=new URL(route.request().url()),cors={'access-control-allow-origin':originURL,'access-control-allow-credentials':'true','access-control-allow-methods':'GET, POST, OPTIONS','access-control-allow-headers':'X-NIC-Request, X-NIC-CSRF, Content-Type'};
    if(u.hostname!==hostName||u.pathname.startsWith('/api/')){
     if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors});
     if(route.request().resourceType()==='script')return route.fulfill({contentType:'application/javascript',body:'',headers:cors});
-    if(hold&&u.searchParams.get('r')==='me')await new Promise(resolve=>setTimeout(resolve,2400));
+    if(hold&&u.searchParams.get('r')==='me'){heldChecks++;await new Promise(resolve=>setTimeout(resolve,2400));}
     return route.fulfill({status:200,json:{user:null,settings,csrf:'test'},headers:cors});
    }
    if(u.pathname==='/backend-config.json')return route.fulfill({status:200,json:{enabled:true,apiUrl:originURL+'/api/index.php'}});
@@ -43,11 +43,23 @@ async function verify(browser,engine,profile,custom){
   if(options.hasTouch)await tile.tap();else await tile.click();
   const proof=await page.evaluate(()=>window.entryEvidence);
   assert.equal(proof.text,'Wird geöffnet …',JSON.stringify(proof));assert.equal(proof.busy,'true');assert.ok(proof.feedback-proof.clicked<150,JSON.stringify(proof));
+  // While the deliberately delayed session check is in flight, the landing
+  // must remain visible and stable, not jump to a one-line loading screen.
+  await page.waitForTimeout(250);
+  assert.ok(heldChecks>0,'Session checks begin immediately on click');
+  assert.equal(await tile.isVisible(),true,'Landing remains visible while data loads');
+  assert.equal(await tile.getAttribute('aria-busy'),'true');
+  assert.equal(page.url(),originURL+'/nebenkostenabrechnung/','Navigation waits for usable data');
+  assert.equal(await page.locator('#nicContentView > [data-settlement-storage-gate]').count(),0,'No intermediate storage screen');
   await page.waitForURL(originURL+'/nebenkostenabrechnung/?modus=manuell');
   await page.locator('#nicContentView > [data-settlement] [data-panel="1"].active').waitFor({state:'visible'});
   assert.equal(await page.evaluate(()=>performance.timeOrigin),origin,'Manual entry must not reload the document');
+  assert.equal(await page.locator('#nicContentView > [data-settlement-storage-gate]').count(),0);
+  assert.equal(await tile.isVisible(),false,'The ready workspace replaces the landing');
+  const readyTime=await page.evaluate(()=>performance.now()-window.entryEvidence.clicked);
+  assert.ok(readyTime>=2000&&readyTime<12000,'Usable workspace follows delayed check: '+readyTime);
   assert.deepEqual(errors,[]);
-  console.log(`${engine} ${name} ${custom?'generated':'standard'}: immediate feedback ${(proof.feedback-proof.clicked).toFixed(1)} ms, no document reload`);
+  console.log(`${engine} ${name} ${custom?'generated':'standard'}: immediate feedback ${(proof.feedback-proof.clicked).toFixed(1)} ms, usable workspace ${readyTime.toFixed(1)} ms, no document reload or intermediate gate`);
  }catch(error){
   const diagnostic=await page.evaluate(()=>{const host=document.getElementById('nicContentView'),root=host?.querySelector('[data-settlement]')?.shadowRoot;return {url:location.href,timeOrigin:performance.timeOrigin,access:{enabled:window.NICAccess?.enabled,authenticated:!!window.NICAccess?.user},demo:window.NICDemo?.active,layout:document.documentElement.dataset.nicLayoutReady,gate:host?.querySelector('[data-settlement-storage-gate],[data-settlement-access-gate],[data-settlement-start-error]')?.textContent,panel:root?.querySelector('.wizard-panel.active')?.getAttribute('data-panel'),page:root?.querySelector('.shell > .page.active')?.id,feedback:window.entryEvidence};}).catch(e=>({diagnosticError:e.message}));
   console.error(JSON.stringify({engine,name,custom,errors,diagnostic}));throw error;
