@@ -1057,3 +1057,16 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - „Importfehler melden“ mit kleinem rotem Marienkäfer rechts neben der Überschrift von Schritt 1, auf schmalen Geräten rechts in eigener Zeile. Der Link bleibt ohne Hintergrund, Rahmen, Schatten oder Dekoration; ausschließlich bei Maus-Hover wird die Textbeschriftung unterstrichen. Der Tastaturfokus bleibt sichtbar. Dialog mit Beschreibung, optionalem PDF/Bild/XLSX-Anhang bis 5 MB (Dateiauswahlfeld mit zentralem zartblauem Hintergrund und weißer Auswahlfläche wie der aktive Objekte/Einheiten-Umschalter: zartgrauer Rahmen, dunkelgrüne kräftige Schrift, Dateiname daneben; native Dateiauswahl bleibt zugänglich), ausdrücklicher Einwilligung, Hinweis zur vorherigen Anonymisierung und temporären Speicherung als normaler Fließtext sowie zwei gleichwertig großen Aktionen. Gäste dürfen freiwillig melden; kein automatischer Belegversand, keine Übermittlung von OCR-Rohdaten, Kontakten, Dateinamen oder Nutzer-ID. Admin-Bereich „Importfehler“ listet offene/erledigte Meldungen; Download nur als Anhang mit Administratorberechtigung. Private verschlüsselte temporäre Ablage, keine Übernahme in Nutzer-/Website-/DB-Sicherung; Abschluss löscht Beschreibung und Beleg, Ablauf nach sieben Tagen (Zugriff gesperrt; Bereinigung bei regulärer API-Nutzung bzw. CLI cleanup.php). Keine dauerhafte Speicherung personenbezogener Inhalte.
 
 - Die zentrale Viewport-Konfiguration erlaubt den nativen Zwei-Finger-Zoom auf Mobilgeräten und Tablets, auch bei Abrechnungsvorschauen. Keine globale Zoom-Sperre; Drag-Griffe dürfen ihre spezifische Touch-Interaktion behalten.
+
+## Persönliche Datensicherung (28.12.2026)
+
+Im Kundenkonto erscheint ein gemeinsamer Menüpunkt „Datensicherung“ statt
+„Meine Daten exportieren“. Das Fenster bietet „Meine Daten sichern“ und
+„Daten wiederherstellen“ untereinander, gleich breit und im zentralen grünen
+Button-Stil, mit kurzen informativen Untertexten in der zentralen kleineren
+Schriftstufe. Normale Innenabstände, deutsche Silbentrennung, keine erzwungenen
+Zeilenumbrüche. Das Schließkreuz steht rechts oben ohne Hintergrund. Nach
+Dateiauswahl und Sicherungspasswort folgen Prüfung und Zusammenfassung. Vor
+der endgültigen Wiederherstellung wird der aktuelle Datenstand als separate
+Sicherung zum Download bereitgestellt und eine ausdrückliche Bestätigung
+verlangt. Admin-Datensicherung unverändert; keine Demo-Daten auf den Server.

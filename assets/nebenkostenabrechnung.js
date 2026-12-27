@@ -18259,7 +18259,7 @@ ${form.elements.fromName.value}`;
     }
   }
   function boot() {
-    window.NICSettlementEntry=Object.freeze({open:openManualEntry});
+    window.NICSettlementEntry=Object.freeze({open:openManualEntry,async flushForBackup(owner){if(privateSettlementStore)await confirmSettlementStorage(privateSettlementStore,owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);}});
     mount();
     window.addEventListener('nic-route-changed', mount);
     window.addEventListener('nic-settings-updated', mount);

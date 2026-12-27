@@ -34,6 +34,14 @@ if(($argv[1]??'')==='seed'){
  $destination=$argv[2]??'';if(!is_dir($destination)||file_exists($destination.'/config.php'))throw new RuntimeException('Invalid fixture path');
  file_put_contents($destination.'/config.php','<?php return '.var_export($c,true).';');
  echo json_encode(['a'=>nic_hash('csrf|'.str_repeat('a',64),$c),'b'=>nic_hash('csrf|'.str_repeat('b',64),$c)]);
+}elseif(($argv[1]??'')==='personal-backup-fixture'){
+ $owner=str_repeat('f',32);$token=str_repeat('f',64);$csrf=nic_hash('csrf|'.$token,$c);
+ if(($argv[2]??'')==='cleanup'){nic_query($db,'DELETE FROM nic_users WHERE id=?',[$owner]);exit;}
+ nic_query($db,'INSERT INTO nic_users(id,email,first_name,last_name,role,verified_at,created_at) VALUES (?,?,?,?,?,?,?)',
+   [$owner,'backup-fixture@example.test','Backup','Test','user',nic_now(),nic_now()]);
+ nic_query($db,'INSERT INTO nic_sessions(token_hash,user_id,csrf_hash,expires_at,created_at) VALUES (?,?,?,?,?)',
+   [nic_hash('session|'.$token,$c),$owner,hash('sha256',$csrf),nic_now(3600),nic_now()]);
+ echo json_encode(['f'=>$csrf]);
 }elseif(($argv[1]??'')==='legacy-settlement-fixture'){
  // Simulate already-existing legacy rows without permitting new legacy API writes.
  $label=$argv[2]??'';

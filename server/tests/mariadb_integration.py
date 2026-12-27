@@ -193,6 +193,56 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             proof={"expires":manifest["expires"],"proof":manifest["proof"]}
             call("account-export",{"owner":owner("b"),"action":"data","namespace":"settlement-state","revision":1,**proof},"b",status=403)
             assert call("account-export",{"owner":owner("a"),"action":"data","namespace":"settlement-state","revision":1,**proof},"a")[0]["record"]["payload"]["values"]["test"]=="a"
+            # Actual personal encrypted backup/restore round-trip on an isolated account.
+            keys.update(json.loads(fixture("personal-backup-fixture")))
+            try:
+                passphrase="synthetic personal backup test"
+                request={"owner":owner("f"),"passphrase":passphrase}
+                backup_call=lambda action,status=200,**extra:call("account-backup",{"action":action,**request,**extra},"f",status=status)[0]
+                prefs_query={"owner":owner("f"),"namespace":"account-preferences"}
+                original_prefs={"confirmDownloads":True,"showFullName":True}
+                newer_prefs={"confirmDownloads":False,"showFullName":False}
+                call("user-data",{"payload":original_prefs,"revision":0},"f",prefs_query)
+                call("user-data",{"payload":{"values":{"test":"original"}},"revision":0},"f",query("f"))
+                original_pdf=b"%PDF-1.4 personal backup fixture"
+                key="1a1b2c3d-4e5f-4678-8abc-112233445566"
+                personal_doc={"owner":owner("f"),"kind":"pdfs","action":"write","operations":[{"action":"add","key":key,"field":"pdf","mime":"application/pdf","binary":base64.b64encode(original_pdf).decode(),"value":{"id":key}}]}
+                call("user-documents",personal_doc,"f")
+                other_before=call("user-data",who="b",query=query("b"))[0]
+                backup=backup_call("export")["backup"]
+                assert backup["format"]=="nic-personal-backup-v1"
+                assert b"personal backup fixture" not in json.dumps(backup).encode()
+                call("account-backup",{"action":"export",**request},status=401)
+                call("account-backup",{"action":"export",**request},"f",csrf="invalid",status=403)
+                call("account-backup",{"action":"validate","owner":owner("b"),"passphrase":passphrase,"backup":backup},"b",status=400)
+                backup_call("validate",status=400,backup=backup,passphrase="wrong password synthetic")
+                tampered=json.loads(json.dumps(backup));part=tampered["encrypted"]["parts"][0];part["tag"]=("A" if part["tag"][0]!="A" else "B")+part["tag"][1:]
+                backup_call("validate",status=400,backup=tampered)
+                call("user-data",{"payload":newer_prefs,"revision":1},"f",prefs_query)
+                call("user-data",{"payload":{"values":{"test":"updated"}},"revision":1},"f",query("f"))
+                changed_doc={**personal_doc,"operations":[{**personal_doc["operations"][0],"action":"put","binary":base64.b64encode(b"%PDF-1.4 changed").decode()}]}
+                call("user-documents",changed_doc,"f")
+                checked=backup_call("validate",backup=backup)
+                assert checked["documentCount"]==1 and checked["dataCount"]==2 and checked["recovery"]["format"]=="nic-personal-backup-v1"
+                proof_args={"backup":backup,"expires":checked["expires"],"proof":checked["proof"],"confirm":"RESTORE OWN DATA"}
+                backup_call("restore",status=409,**{**proof_args,"confirm":"no"})
+                call("user-data",{"payload":newer_prefs,"revision":2},"f",prefs_query)
+                backup_call("restore",status=409,**proof_args)
+                checked=backup_call("validate",backup=backup)
+                assert backup_call("restore",backup=backup,expires=checked["expires"],proof=checked["proof"],confirm="RESTORE OWN DATA")["ok"]
+                assert call("user-data",who="f",query=prefs_query)[0]=={"payload":original_prefs,"revision":4}
+                assert call("user-data",who="f",query=query("f"))[0]=={"payload":{"values":{"test":"original"}},"revision":3}
+                record=call("user-documents",{"owner":owner("f"),"kind":"pdfs","action":"get","key":key},"f")[0]["record"]
+                assert base64.b64decode(record["binary"])==original_pdf
+                assert call("user-data",who="b",query=query("b"))[0]==other_before
+                newer_key="2a1b2c3d-4e5f-4678-8abc-112233445566"
+                call("user-documents",{**personal_doc,"operations":[{**personal_doc["operations"][0],"key":newer_key,"value":{"id":newer_key}}]},"f")
+                backup_call("validate",status=400,backup=backup)
+                call("user-documents",{"owner":owner("f"),"kind":"pdfs","action":"write","operations":[{"action":"delete","key":newer_key}]},"f")
+                backup_call("validate",status=400,backup=backup)
+                print("PASS: encrypted personal backup, exact data/PDF restore, same-account proof, invalid password, tampering, conflict and deletion protection")
+            finally:
+                fixture("personal-backup-fixture","cleanup")
             test_mail={"action":"test","expectedReplyTo":"other@example.test"}
             call("settlement-mail-address",test_mail,status=401)
             call("settlement-mail-address",test_mail,"a",status=409)

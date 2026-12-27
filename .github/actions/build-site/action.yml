@@ -319,6 +319,7 @@ runs:
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_guest_settlement_session.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_property_financing.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_settlement_demo.cjs
+        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_personal_backup_browser.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_portfolio_browser.cjs
         TEST_WEBKIT=1 COMPACT_TILES_ONLY=1 NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_portfolio_browser.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_individual_billing_xlsx.cjs
