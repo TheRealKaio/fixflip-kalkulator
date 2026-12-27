@@ -14506,7 +14506,12 @@ ${form.elements.fromName.value}`;
       const generation=++landingImportGeneration;
       mount();
       const initialStatus=savedWorkspace?.shadowRoot?.getElementById('uploadSelection');
-      if(initialStatus){initialStatus.hidden=false;setImportStatusMessage(initialStatus,'Beleg wird zum Einlesen vorbereitet …');}
+      if(initialStatus){
+        initialStatus.hidden=false;
+        initialStatus.dataset.file=files.length===1?files[0].name:files.length+' ausgewählte Dateien';
+        initialStatus.dataset.processing='true';
+        setImportStatusMessage(initialStatus,'Beleg wird zum Einlesen vorbereitet …');
+      }
       // Layout readiness is optional: never lose the File objects waiting for a shared layout promise.
       await Promise.race([Promise.resolve(window.NICInitialLayout?.ready).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,1500))]);
       await new Promise(resolve=>setTimeout(resolve,0));
@@ -14516,6 +14521,9 @@ ${form.elements.fromName.value}`;
       if(storageLoading)await storageLoading;
       if(generation!==landingImportGeneration)return;
       const input=savedWorkspace?.shadowRoot?.getElementById('wegUploadInput');
+      // The import owns its processing flag after the synchronous handover.
+      // Clear preparation state even for a rejected file or cancelled replacement.
+      if(initialStatus)delete initialStatus.dataset.processing;
       if(input&&savedWorkspace.isConnected)input.dispatchEvent(new CustomEvent('nic-weg-files',{detail:files}));
       else settlementNotice('Belegmaske nicht geöffnet. Bitte Upload wiederholen.');
     });
@@ -17038,9 +17046,9 @@ ${form.elements.fromName.value}`;
       .billing-import-indicator svg{display:block;width:100%;height:100%}
       .billing-import-house{animation:none;transform:none}
       .billing-import-wave{animation:nicImportWave 1.8s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
-      /* Three original-image units are less than one displayed CSS pixel.
-         Both extreme positions retain the source gap below the static house. */
-      @keyframes nicImportWave{from{transform:translateY(-3px)}to{transform:translateY(3px)}}
+      /* Move only the wave visibly (about 3.5 CSS px), downward into
+         its transparent clearance, never up into the original house. */
+      @keyframes nicImportWave{from{transform:translateY(0)}to{transform:translateY(18px)}}
       @media(prefers-reduced-motion:reduce){.billing-import-wave{animation:none;transform:none}}
       #abrechnung .billing-intake-controls .actions{display:grid;justify-content:stretch;gap:6px}
       #abrechnung .billing-intake-controls .actions > button{min-height:46px;justify-content:center;text-align:center;margin:0}
@@ -17064,7 +17072,7 @@ ${form.elements.fromName.value}`;
         .nic-example-card .nic-example-tile{grid-row:span 5;display:grid;grid-template-rows:subgrid;align-items:start}
        }
        .billing-intake-status{padding-inline:72px;min-height:64px}
-       .billing-intake-status:has(#uploadSelection[data-processing="true"]:not([hidden])) .billing-import-indicator{display:block;position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);width:50px;height:50px}
+       .billing-intake-status #uploadSelection[data-processing="true"]:not([hidden]) ~ .billing-import-indicator{display:block;position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);width:50px;height:50px}
        .billing-intake-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
        #abrechnung .wizard-panel[data-panel="0"] .billing-intake-controls > .actions{
         grid-column:2/4;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px

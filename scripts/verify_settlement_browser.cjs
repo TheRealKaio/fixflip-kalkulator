@@ -2782,19 +2782,20 @@ try{
    const motion=await indicator.evaluate(async el=>{
     const house=el.querySelector('.billing-import-house'),wave=el.querySelector('.billing-import-wave');
     const animation=wave.getAnimations()[0];animation.pause();animation.currentTime=0;await new Promise(resolve=>requestAnimationFrame(resolve));
-    const first=getComputedStyle(wave).transform,staticFirst=getComputedStyle(house).transform,houseAnimation=getComputedStyle(house).animationName;
+    const first=getComputedStyle(wave).transform,staticFirst=getComputedStyle(house).transform,houseAnimation=getComputedStyle(house).animationName,firstY=wave.getBoundingClientRect().top;
     animation.currentTime=1800;await new Promise(resolve=>requestAnimationFrame(resolve));
-    const second=getComputedStyle(wave).transform,staticSecond=getComputedStyle(house).transform;animation.play();
+    const second=getComputedStyle(wave).transform,staticSecond=getComputedStyle(house).transform,distance=wave.getBoundingClientRect().top-firstY;animation.play();
     const read=async(node,shift=0)=>{
      const canvas=document.createElement('canvas');canvas.width=canvas.height=256;const ctx=canvas.getContext('2d');const image=new Image();image.src=node.getAttribute('href');await image.decode();
      ctx.drawImage(image,Number(node.getAttribute('x')),Number(node.getAttribute('y'))+shift,Number(node.getAttribute('width')),Number(node.getAttribute('height')));
      return ctx.getImageData(0,0,256,256).data;
     };
-    const fixed=await read(house),waves=await Promise.all([-3,0,3].map(shift=>read(wave,shift)));
+    const fixed=await read(house),waves=await Promise.all([0,9,18].map(shift=>read(wave,shift)));
     const hasGap=waves.every(layer=>{for(let i=3;i<fixed.length;i+=4)if(fixed[i]>0&&layer[i]>0)return false;return true;});
-    return {first,second,staticFirst,staticSecond,houseAnimation,hasGap,transparent:fixed[3]===0&&waves.every(layer=>layer[3]===0)};
+    return {first,second,staticFirst,staticSecond,houseAnimation,distance,hasGap,transparent:fixed[3]===0&&waves.every(layer=>layer[3]===0)};
    });
    assert.notEqual(motion.first,motion.second,'Only yellow wave changes position');
+   assert(motion.distance>=3&&motion.distance<=4,'The yellow wave must move visibly by 3–4 CSS pixels');
    assert.equal(motion.staticFirst,motion.staticSecond);assert.equal(motion.houseAnimation,'none');
    assert(motion.hasGap&&motion.transparent,'Source layers stay separate in every animated position and have transparent backgrounds');
   }

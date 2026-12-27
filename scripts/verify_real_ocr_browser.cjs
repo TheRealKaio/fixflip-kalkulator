@@ -140,7 +140,21 @@ function scanPdf(images){
   });
   const workerNames=[];
   page.on('worker',worker=>workerNames.push(worker.url()));
-  await page.evaluate(()=>{window.__ocrHeartbeat={last:performance.now(),max:0};setInterval(()=>{const now=performance.now(),h=window.__ocrHeartbeat;h.max=Math.max(h.max,now-h.last);h.last=now;},100);});
+  await page.evaluate(()=>{
+   window.__ocrHeartbeat={last:performance.now(),max:0};
+   window.__importVisualStates={};
+   // Keep the real preparation phase open long enough to inspect it before OCR.
+   window.NICInitialLayout={ready:new Promise(resolve=>{window.__releaseImportLayout=resolve;})};
+   const inspect=()=>{
+    const root=document.querySelector('[data-settlement]')?.shadowRoot,status=root?.getElementById('uploadSelection'),icon=root?.querySelector('.billing-import-indicator');
+    if(status&&icon&&status.dataset.processing==='true'){
+     const key=status.textContent.includes('zum Einlesen vorbereitet')?'preparing':'reading';
+     window.__importVisualStates[key]={visible:getComputedStyle(icon).display==='block',file:status.dataset.file||''};
+    }
+   };
+   new MutationObserver(inspect).observe(document.body,{childList:true,subtree:true});
+   setInterval(()=>{const now=performance.now(),h=window.__ocrHeartbeat;h.max=Math.max(h.max,now-h.last);h.last=now;inspect();},100);
+  });
   const chooserPromise=page.waitForEvent('filechooser',{timeout:15000});
   await page.locator('[data-nic-settlement-action="upload"]').click();
   const chooser=await chooserPromise;
@@ -150,7 +164,14 @@ function scanPdf(images){
    await chooser.setFiles({name:'synthetischer-scan.pdf',mimeType:'application/pdf',buffer:scanPdf([first,second])});
   }else await chooser.setFiles({name:'synthetischer-ocr-beleg.jpg',mimeType:'image/jpeg',buffer:first});
   try{
+   await page.waitForFunction(()=>!!window.__importVisualStates.preparing,null,{timeout:10000});
+   const preparation=await page.evaluate(()=>{window.__releaseImportLayout();return window.__importVisualStates.preparing;});
+   assert.equal(preparation.visible,device==='desktop','Original indicator is shown from file preparation on desktop');
+   assert.match(preparation.file,/^synthetischer-/);
    await page.waitForFunction(()=>{const root=document.querySelector('[data-settlement]')?.shadowRoot;return !!root&&root.getElementById('wegUploadButton')?.disabled===false&&!!root.getElementById('ocrIntakeLog')?.textContent?.includes('Positionen übernommen');},null,{timeout:600000});
+   const visuals=await page.evaluate(()=>({reading:window.__importVisualStates.reading,finished:getComputedStyle(document.querySelector('[data-settlement]').shadowRoot.querySelector('.billing-import-indicator')).display}));
+   assert.equal(visuals.reading?.visible,device==='desktop','Indicator remains visible during real OCR on desktop');
+   assert.equal(visuals.finished,'none','Indicator stops after import');
   }finally{
    const report=await page.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-draft-v1')||'{}').ocrImportAudit||null);
    console.log('REAL OCR REPORT '+device,JSON.stringify(report));
