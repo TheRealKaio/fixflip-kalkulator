@@ -63,8 +63,20 @@ async function verifyImportSamples(page, width) {
  const picker=feedbackDialog.locator('.import-feedback-file-picker'),fileButton=picker.locator('.import-feedback-file-button'),fileName=picker.locator('.import-feedback-file-name');
  assert.equal(await picker.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(237, 244, 252)');
  assert.deepEqual(await fileButton.evaluate(el=>{
-  const css=getComputedStyle(el),reference=el.getRootNode().querySelector('.immobilien-view-switch button[aria-pressed=true]'),selected=getComputedStyle(reference);
-  return ['backgroundColor','borderTopColor','color','fontWeight','borderTopLeftRadius'].map(key=>css[key]===selected[key]);
+  const css=getComputedStyle(el), root=el.getRootNode();
+  // Guests may not have a mounted property view. Mount its exact selected
+  // switch markup temporarily inside the same shadow root to compare rules.
+  let reference=root.querySelector('.immobilien-view-switch button[aria-pressed=true]'),fixture;
+  if(!reference){
+   fixture=document.createElement('div');fixture.className='immobilien-view-switch';
+   fixture.style.cssText='position:absolute;visibility:hidden;pointer-events:none';
+   reference=document.createElement('button');reference.setAttribute('aria-pressed','true');reference.textContent='Objekte';
+   fixture.append(reference);root.append(fixture);
+  }
+  try{
+   const selected=getComputedStyle(reference);
+   return ['backgroundColor','borderTopColor','color','fontWeight','borderTopLeftRadius'].map(key=>css[key]===selected[key]);
+  }finally{fixture?.remove();}
  }),Array(5).fill(true));
  assert.equal(await fileName.textContent(),'Keine Datei ausgewählt');
  const [fileChooser]=await Promise.all([page.waitForEvent('filechooser'),fileButton.click()]);
