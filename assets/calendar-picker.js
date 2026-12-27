@@ -155,8 +155,11 @@
    positionPopup();
   }
   function move(delta){m+=delta;if(m<1){m=12;y--;}else if(m>12){m=1;y++;}render();}
-  const applyYear=()=>{const n=Number(year.value);if(!/^\d{4}$/.test(year.value)||n<low||n>high){year.setCustomValidity('Bitte ein gültiges Jahr eingeben.');year.reportValidity();return false;}y=n;render();return true;};
-  year.addEventListener('input',()=>{year.setCustomValidity('');const n=Number(year.value);if(/^\d{4}$/.test(year.value)&&n>=low&&n<=high){y=n;render();}});
+  // The change event on blur follows the live input event. Do not rebuild
+  // the day grid when the year is already selected: the next day click
+  // would otherwise lose its target between pointerdown and click.
+  const applyYear=()=>{const n=Number(year.value);if(!/^\d{4}$/.test(year.value)||n<low||n>high){year.setCustomValidity('Bitte ein gültiges Jahr eingeben.');year.reportValidity();return false;}if(y!==n){y=n;render();}return true;};
+  year.addEventListener('input',()=>{year.setCustomValidity('');const n=Number(year.value);if(/^\d{4}$/.test(year.value)&&n>=low&&n<=high&&y!==n){y=n;render();}});
   year.addEventListener('change',applyYear);
   year.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(applyYear())month.focus({preventScroll:true});}});
   month.addEventListener('change',()=>{m=Number(month.value);render();});
