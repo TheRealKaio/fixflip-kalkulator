@@ -540,6 +540,15 @@
     }
     storageOwner=owner;storageReady=true;
   }
+  function beginSettlementStoragePreparation(){
+    if(storageReady||storageError)return Promise.resolve();
+    if(!window.NICAccess){
+      guestBrowserStorage=localStorage;storageReady=true;storageOwner=null;
+      return Promise.resolve();
+    }
+    if(!storageLoading)storageLoading=prepareSettlementStorage().catch(error=>{storageError=error;}).finally(()=>{storageLoading=null;mount();});
+    return storageLoading;
+  }
   function showStorageGate(host){
     let gate=host.querySelector('[data-settlement-storage-gate]');
     if(!gate){
@@ -14616,9 +14625,9 @@ ${form.elements.fromName.value}`;
     const feedback=description||document.createElement('span'),original=feedback.textContent;
     if(!description){feedback.className='nic-copy-tile__description';control.append(feedback);}
     feedback.setAttribute('role','status');feedback.textContent='Wird geöffnet …';control.setAttribute('aria-busy','true');
-    let started=false;
+    let started=false,painted=false,ready=false;
     const launch=()=>{
-      if(started)return;started=true;manualEntryPending=false;
+      if(started||!painted||!ready)return;started=true;manualEntryPending=false;
       if(control.isConnected&&location.href===from){
         history.pushState(history.state,'',target.href);mount();
         const gate=host.querySelector('[data-settlement-storage-gate],[data-settlement-access-gate]');
@@ -14626,9 +14635,16 @@ ${form.elements.fromName.value}`;
       }
       if(control.isConnected){control.removeAttribute('aria-busy');if(description){feedback.textContent=original;feedback.removeAttribute('role');}else feedback.remove();}
     };
-    // Let the feedback paint before work begins, including on touch Safari.
-    // The timer is a fallback for background tabs where animation frames stop.
-    requestAnimationFrame(()=>requestAnimationFrame(launch));setTimeout(launch,120);
+    // Start the required account/storage checks immediately after the trusted
+    // click. Keep the existing landing and busy label visible during that wait;
+    // on success mount the usable workspace in one swap rather than replacing
+    // the content with a short, scrolling intermediate storage gate.
+    const preparation=settlementAccess('module')==='all'&&settlementAccess('manual')==='all'
+      ?beginSettlementStoragePreparation():Promise.resolve();
+    preparation.then(()=>{ready=true;launch();});
+    // Allow feedback at least one paint on fast cached entries, too.
+    const feedbackPainted=()=>{painted=true;launch();};
+    requestAnimationFrame(()=>requestAnimationFrame(feedbackPainted));setTimeout(feedbackPainted,120);
     return true;
   }
   let savedWorkspace,landingUploadPicker;
@@ -14696,11 +14712,8 @@ ${form.elements.fromName.value}`;
       return;
     }
     if(!storageReady){
-      if(!storageLoading&&!storageError){
-        // Public preview/guest mode remains synchronous, preserving the native file-picker flow.
-        if(!window.NICAccess){guestBrowserStorage=localStorage;storageReady=true;storageOwner=null;}
-        else storageLoading=prepareSettlementStorage().catch(error=>{storageError=error;}).finally(()=>{storageLoading=null;mount();});
-      }
+      // Direct entries and uploads still use the same fail-closed gate.
+      if(!storageLoading&&!storageError)beginSettlementStoragePreparation();
       if(!storageReady){showStorageGate(host);return;}
     }
     if(host.querySelector('[data-settlement-storage-gate]'))host.replaceChildren();
