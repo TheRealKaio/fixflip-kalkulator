@@ -134,8 +134,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   Auch lange Gruppenüberschriften bleiben bei 320 px innerhalb der Feldgruppe.
   Bei nativen Auswahlfeldern wird ein langer ausgewählter Text im Feld
   gekürzt, ohne den vollständigen Auswahlwert zu verändern.
-  Datumsfelder zeigen TT.MM.JJJJ
-  rechtsbündig, auch beim optionalen Mietende. Die Mieterauswahl aus der
+  Datumsfelder zeigen TT.MM.JJJJ rechtsbündig, auch beim optionalen Mietende. Die gemeinsam auf allen Seiten geladene Datumskomponente ersetzt native Kalender auf Desktop, Tablet und Mobil; sie bleibt beim Öffnen einer Maske geschlossen, öffnet ausschließlich per Kalender-Symbol (oder Tastatur-Aktion), zeigt Monat und Jahr direkt mit Monatswechsel-Pfeilen, Eingabe des Jahres und Jahresliste, Tagesraster Montag–Sonntag sowie Heute und nur bei optionalen Feldern Leeren. Manuelle deutsche Datumseingabe ist möglich. Der native ISO-Datumswert, eventbasierte Berechnungen, Pflichtfelder, Mindest-/Höchstdaten und bestehende Datenspeicherung bleiben unverändert. Kein zweiter gespeicherter Datumswert. Dialog und Kalender müssen einschließlich mobiler Queransicht in ihrem sichtbaren Bereich bleiben. Die Mieterauswahl aus der
   Wohnung öffnet die Suche im Mieterbestand. Bei der Importzuordnung stehen
   gespeicherte Objekte zur Auswahl. Die Neuanlage zeigt die Objektbezeichnung
   aus der aktuellen Erfassung. Ist ein Bestandsobjekt ausgewählt, listet die

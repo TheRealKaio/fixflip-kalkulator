@@ -372,6 +372,8 @@ runs:
         PY
         cp assets/one-tap-select.js _site/one-tap-select.js
         node --check _site/one-tap-select.js
+        cp assets/calendar-picker.js _site/calendar-picker.js
+        node --check _site/calendar-picker.js
         # Keep the settlement model and UI in one fingerprinted/PWA-cached asset.
         cat assets/export-filenames.js assets/immo-profitability.js assets/settlement-demo.js assets/settlement-workbook.js assets/nebenkostenabrechnung.js > _site/nebenkostenabrechnung.js
         # Create the public import directory independently of retired demo PDF assets.
@@ -385,12 +387,13 @@ runs:
         if not (root / 'nebenkostenabrechnung/index.html').exists():
             raise SystemExit('Missing Nebenkostenabrechnung route')
         tags = ('<script defer src="/one-tap-select.js"></script>',
+                '<script defer src="/calendar-picker.js"></script>',
                 '<script defer src="/nebenkostenabrechnung.js"></script>')
         for page in root.rglob('*.html'):
             if '_checks' in page.parts:
                 continue
             html = page.read_text(encoding='utf-8')
-            required = tags if 'calculator-navigation.js' in html else tags[:1]
+            required = tags if 'calculator-navigation.js' in html else tags[:2]
             if '</head>' not in html:
                 raise SystemExit(f'Missing head in {page}')
             missing = ''.join(tag for tag in required if tag not in html)
@@ -402,6 +405,7 @@ runs:
         node --check _site/pwa-install.js
         python scripts/fingerprint_assets.py _site
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_shared_dropdowns.cjs
+        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_calendar_picker.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_financing_percent_slider.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_own_flip_rate_width.cjs
         NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_flip_financing_equity.cjs

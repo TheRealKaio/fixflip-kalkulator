@@ -9906,6 +9906,7 @@ ${form.elements.fromName.value}`;
      display.autocomplete = 'off';
      fieldLabel(id).htmlFor = display.id;
      canonicalDate.hidden = true;
+     canonicalDate.dataset.nicDateDisplay=display.id;
      canonicalDate.after(display);
      masterDateDisplay.set(id, display);
      display.addEventListener('input', () => {
@@ -17940,6 +17941,7 @@ ${form.elements.fromName.value}`;
     }
     savedWorkspace = workspace;
     placeWorkspace(host, workspace);
+    window.NICDates?.bind(root);
     if(privateSettlementStore){
       storageNotice=document.createElement('section');storageNotice.setAttribute('role','status');storageNotice.setAttribute('aria-live','polite');storageNotice.className='settlement-storage-warning';
       const msg=document.createElement('span');msg.dataset.storageMessage='';const retry=document.createElement('button');retry.type='button';retry.dataset.storageRetry='';retry.textContent='Speicherung erneut versuchen';retry.className='btn settlement-highlight';retry.style.margin='12px 0 0 12px';retry.addEventListener('click',()=>privateSettlementStore?.flush().catch(()=>{}));
