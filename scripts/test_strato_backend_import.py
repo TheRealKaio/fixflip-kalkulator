@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from strato_backend_import import APP, START, HEALTH, CAPABLE, SETTINGS_CAPABLE, VIS_START, VIS_END, import_block, patch_application, cache_refresher, patch_settlement_mail, SEND, AFTER_SEND, OLD_BODY, NEW_BODY, SEND_HEALTH, FULL_HEALTH, FULL_BODY
+from strato_backend_import import APP, START, HEALTH, CAPABLE, SETTINGS_CAPABLE, VIS_START, VIS_END, import_block, patch_application, cache_refresher, patch_settlement_mail, SEND, AFTER_SEND, OLD_BODY, NEW_BODY, SEND_HEALTH, FULL_HEALTH, FULL_BODY, PRE_FEEDBACK_FULL_BODY
 from strato_sftp_check import CheckError
 from test_strato_stage import MemorySFTP, ROOT
 
@@ -56,6 +56,9 @@ class BackendImportTests(unittest.TestCase):
         self.assertEqual(patch_application(self.full, self.full), self.full)
         self.assertEqual(patch_settlement_mail(self.full, self.full), self.full)
         self.assertRaises(CheckError, patch_settlement_mail, self.full.replace('24000000', '24000001'), self.full)
+        self.assertRaises(CheckError, patch_settlement_mail, self.full.replace('7000000', '7000001', 1), self.full)
+        previous=self.full.replace(FULL_BODY, PRE_FEEDBACK_FULL_BODY)
+        self.assertEqual(patch_settlement_mail(previous, previous), previous)
 
     def test_cache_refresh_is_secret_protected_narrow_and_removed_after_use(self):
         sftp = MemorySFTP()
