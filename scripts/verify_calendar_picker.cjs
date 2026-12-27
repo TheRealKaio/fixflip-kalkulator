@@ -75,7 +75,10 @@ async function actual(browser,profile){
   const wizardDate=page.locator('#wizardFromDisplay');
   await wizardDate.evaluate(el=>{el.closest('details').open=true;});
   await page.locator('#wizardYear').fill('2015');
-  await chooseDate(page,page.getByRole('button',{name:'Kalender öffnen: Abrechnungsperiode Beginn',exact:true}),2015,5,12);
+  const wizardTrigger=page.getByRole('button',{name:'Kalender öffnen: Abrechnungsperiode Beginn',exact:true});
+  try{await chooseDate(page,wizardTrigger,2015,5,12);}catch(error){
+   console.error('Wizard calendar state:',JSON.stringify(await wizardDate.evaluate(el=>({rect:el.getBoundingClientRect().toJSON(),active:document.activeElement?.outerHTML?.slice(0,200),popup:document.querySelectorAll('nic-date-popup').length,host:el.parentElement?.outerHTML.slice(0,500),viewport:{width:innerWidth,height:innerHeight},scroll:scrollY}))),JSON.stringify(errors));throw error;
+  }
   assert.equal(await wizardDate.inputValue(),'12.05.2015');
   assert.equal(await page.locator('#wizardFrom').inputValue(),'2015-05-12');
   const menu=page.locator('.settlement-page-menu');

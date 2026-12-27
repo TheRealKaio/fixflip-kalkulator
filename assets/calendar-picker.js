@@ -23,6 +23,7 @@
  const fieldStyle=`
  :host{position:absolute!important;z-index:1!important;display:block!important;box-sizing:border-box!important;margin:0!important;padding:0!important;min-width:0!important;min-height:0!important;max-width:none!important;max-height:none!important;overflow:visible!important}
  :host([hidden]){display:none!important}
+ :host([data-nic-date-icon-only]){inset:0 0 0 auto!important;width:38px!important;height:100%!important}
  .field{display:flex;align-items:center;width:100%;height:100%;border:1px solid var(--nic-border,#d7e0de);border-radius:var(--date-radius,10px);box-sizing:border-box;background:var(--nic-input-bg,#fff);color:var(--nic-ink,#172033);overflow:hidden}
  .field:focus-within{border-color:var(--nic-accent,#12665b);outline:1px solid var(--nic-accent,#12665b)}
  .field.invalid{border-color:#b12d35}
@@ -78,7 +79,7 @@
   if(!active)return;
   const {record,popup,panel}=active,r=record.anchor.getBoundingClientRect(),v=window.visualViewport;
   const left=v?.offsetLeft||0,top=v?.offsetTop||0,right=left+(v?.width||innerWidth),bottom=top+(v?.height||innerHeight);
-  if(!record.input.isConnected||record.input.matches(':disabled')||record.host.hidden||!r.width||r.bottom<=top||r.top>=bottom){dismiss();return;}
+  if(!record.input.isConnected||record.input.matches(':disabled')||record.host.hidden||!r.width){dismiss();return;}
   Object.assign(popup.style,{left:'0px',top:'0px',width:'100px'});
   const origin=popup.getBoundingClientRect(),scale=origin.width/100||1,gap=5;
   const w=Math.min(right-left-16,Math.max(300*scale,Math.min(r.width,380*scale)));
@@ -184,8 +185,15 @@
   shadow.append(style,wrap,error);
   const initialTab=input.getAttribute('tabindex'),initialAria=input.getAttribute('aria-hidden');
   const record={input,anchor,legacy,host,edit,trigger,typing:false,ownError:false,reported:false,originalValue:Object.getOwnPropertyDescriptor(input,'value'),initialTab,initialAria,sync,caption:()=>label(anchor)};
-  records.set(input,record);anchor.after(host);
-  if(legacy)anchor.dataset.nicDateText='';
+  records.set(input,record);
+  // Existing wizard date input has a real, accessible text editor. Anchor its
+  // calendar button to a local wrapper instead of moving a floating overlay
+  // during focus/scroll changes (particularly important in Safari/WebKit).
+  let legacyWrap=null;
+  if(legacy){
+   legacyWrap=el('span');legacyWrap.dataset.nicDateLegacyWrap='';anchor.before(legacyWrap);
+   legacyWrap.append(anchor,host);anchor.dataset.nicDateText='';
+  }else anchor.after(host);
   function sync(){
    const caption=record.caption(),disabled=input.matches(':disabled')||(legacy&&edit.matches(':disabled')),readonly=input.readOnly||(legacy&&edit.readOnly);
    if(!legacy){
@@ -220,12 +228,12 @@
   const focus=()=>{if(!host.hidden&&!edit.disabled)edit.focus({preventScroll:true});};
   const invalid=e=>{if(host.hidden)return;e.preventDefault();record.reported=true;error.textContent=input.validationMessage;error.hidden=false;wrap.classList.add('invalid');edit.setAttribute('aria-invalid','true');focus();};
   input.addEventListener('input',refresh);input.addEventListener('change',refresh);input.addEventListener('focus',focus);input.addEventListener('invalid',invalid);
-  record.remove=()=>{input.removeEventListener('input',refresh);input.removeEventListener('change',refresh);input.removeEventListener('focus',focus);input.removeEventListener('invalid',invalid);host.remove();input.removeAttribute('data-nic-date-covered');if(initialTab===null)input.removeAttribute('tabindex');else input.setAttribute('tabindex',initialTab);if(initialAria===null)input.removeAttribute('aria-hidden');else input.setAttribute('aria-hidden',initialAria);if(!legacy&&!record.originalValue)delete input.value;if(legacy)delete anchor.dataset.nicDateText;edit.removeEventListener('keydown',keydown);records.delete(input);};
+  record.remove=()=>{input.removeEventListener('input',refresh);input.removeEventListener('change',refresh);input.removeEventListener('focus',focus);input.removeEventListener('invalid',invalid);host.remove();input.removeAttribute('data-nic-date-covered');if(initialTab===null)input.removeAttribute('tabindex');else input.setAttribute('tabindex',initialTab);if(initialAria===null)input.removeAttribute('aria-hidden');else input.setAttribute('aria-hidden',initialAria);if(!legacy&&!record.originalValue)delete input.value;if(legacy){delete anchor.dataset.nicDateText;if(legacyWrap?.isConnected){legacyWrap.before(anchor);legacyWrap.remove();}}edit.removeEventListener('keydown',keydown);records.delete(input);};
   sync();return record;
  }
  function bind(root){
   if(roots.has(root))return;roots.add(root);
-  const style=el('style');style.textContent='input[data-nic-date-covered]{pointer-events:none!important;opacity:0!important} input[data-nic-date-text]{padding-inline-end:40px!important;text-align:end!important}';
+  const style=el('style');style.textContent='input[data-nic-date-covered]{pointer-events:none!important;opacity:0!important} input[data-nic-date-text]{padding-inline-end:40px!important;text-align:end!important;width:100%!important;display:block!important;box-sizing:border-box!important} [data-nic-date-legacy-wrap]{position:relative;display:block;min-width:0;width:100%}';
   (root===document?document.head:root).append(style);
   const fields=new Map();let queued=false;const schedule=()=>{if(!queued){queued=true;requestAnimationFrame(refresh);}};
   const observer=new ResizeObserver(schedule);
@@ -241,7 +249,7 @@
      if(visible){if(input.tabIndex!==-1)input.tabIndex=-1;if(input.getAttribute('aria-hidden')!=='true')input.setAttribute('aria-hidden','true');}else{if(input.hasAttribute('aria-hidden'))input.removeAttribute('aria-hidden');if(record.initialTab===null)input.removeAttribute('tabindex');else input.setAttribute('tabindex',record.initialTab);}
     }
     if(!visible)continue;
-    record.sync();Object.assign(host.style,{left:'0px',top:'0px',width:'100px',height:'100px',fontSize:css.fontSize,fontFamily:css.fontFamily});
+    record.sync();if(legacy){host.style.fontSize=css.fontSize;host.style.fontFamily=css.fontFamily;continue;}Object.assign(host.style,{left:'0px',top:'0px',width:'100px',height:'100px',fontSize:css.fontSize,fontFamily:css.fontFamily});
     host.style.setProperty('--date-radius',css.borderRadius);
     const origin=host.getBoundingClientRect(),scale=origin.width/100||1;
     const width=legacy?Math.min(r.width,38*scale):r.width,hostLeft=legacy?r.right-width:r.left;
