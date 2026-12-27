@@ -1219,3 +1219,21 @@ test('independent loan end balance matches period principal and responds to spec
  const day=value=>Date.parse(value+'T00:00:00Z')/86400000;
  assert.equal(api.loanEndBalance(bank),bank.principalCents-api.financeForPeriods({loans:[bank]},[{from:day(bank.start),to:day(bank.end)}]).principal);
 });
+
+
+test('overpayment is distinguishable from exact payoff without rewriting historical payments',()=>{
+ const api=require('../assets/immo-profitability.js');
+ const loan={kind:'mortgage',start:'2026-01-01',end:'2026-12-31',principalCents:1200000,specialRepaymentCents:null,terms:[{validFrom:'2026-01-01',monthlyRateCents:100000,monthlyInterestCents:0}],annualValues:[]};
+ assert.deepEqual(api.loanEndBalanceCheck(loan),{balance:0,overpayment:0,principal:1200000});
+ const over={...loan,specialRepaymentCents:100000};
+ assert.deepEqual(api.loanEndBalanceCheck(over),{balance:0,overpayment:100000,principal:1300000});
+ assert.deepEqual(api.loanEndBalanceCheck({...over,principalCents:1400000}),{balance:100000,overpayment:0,principal:1300000});
+ assert.deepEqual(api.loanEndBalanceCheck({...loan,specialRepaymentCents:1300000}),{balance:0,overpayment:1300000,principal:2500000});
+ const period={from:Date.parse(loan.start)/86400000,to:Date.parse(loan.end)/86400000};
+ assert.equal(api.financeForPeriods({loans:[over,loan]},[period]).principal,2500000,'existing history is not silently capped');
+ assert.equal(api.loanEndBalanceCheck({...loan,annualValues:[{year:2026,principalCents:1100000}]}).balance,100000);
+ const partial={...loan,start:'2025-11-30',end:'2026-02-01',principalCents:206904,terms:[{...loan.terms[0],validFrom:'2025-11-30'}]};
+ assert.equal(api.loanEndBalanceCheck(partial).overpayment,0);
+ assert.equal(api.loanEndBalanceCheck({...partial,principalCents:206903}).overpayment,1);
+ assert.equal(api.loanEndBalanceCheck({...loan,end:''}),null);
+});

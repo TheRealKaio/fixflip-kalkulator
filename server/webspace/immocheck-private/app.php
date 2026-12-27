@@ -1063,13 +1063,68 @@ function nic_settlement_financing_records(array $payload): ?array {
     }
     return $result;
 }
-function nic_validate_settlement_financing_update(PDO $db,array $next,array $previous): void {
+// Only newly entered or economically changed independent modeled loans are
+// guarded here. Old imports, bank statements and historic balance corrections
+// remain readable and are not rewritten or silently limited.
+function nic_model_loan_overpaid(array $loan): bool {
+    if(!isset($loan['kind'])||!empty($loan['annualValues'])||!empty($loan['undatedSpecialRepaymentCents'])||
+       empty($loan['start'])||empty($loan['end'])||!is_int($loan['principalCents']??null))return false;
+    $term=$loan['terms'][0]??[];$rate=$term['monthlyRateCents']??null;$interest=$term['monthlyInterestCents']??null;
+    if(!is_int($rate)||!is_int($interest)||$rate<$interest)return false;
+    $principal=$loan['principalCents'];$paid=$loan['specialRepaymentCents']??0;
+    [$ys,$ms,$ds]=array_map('intval',explode('-',$loan['start']));
+    [$ye,$me,$de]=array_map('intval',explode('-',$loan['end']));
+    if($paid>$principal)return true;
+    if($rate===$interest)return false;
+    // Match the JS reporting model: prorate boundary months by calendar days,
+    // round rate and interest separately per year, then subtract.
+    for($y=$ys;$y<=$ye;$y++){
+        if($y>$ys&&$y<$ye){
+            $paid+=($ye-$ys-1)*12*($rate-$interest);
+            if($paid>$principal)return true;
+            $y=$ye-1;continue;
+        }
+        $r=0.0;$i=0.0;
+        for($m=$y===$ys?$ms:1;$m<=($y===$ye?$me:12);$m++){
+            $days=(int)(new DateTimeImmutable(sprintf('%04d-%02d-01',$y,$m),new DateTimeZone('UTC')))->format('t');
+            $first=$y===$ys&&$m===$ms?$ds:1;
+            $last=$y===$ye&&$m===$me?$de:$days;
+            $fraction=($last-$first+1)/$days;$r+=$rate*$fraction;$i+=$interest*$fraction;
+        }
+        $paid+=(int)round($r)-(int)round($i);
+        if($paid>$principal)return true;
+    }
+    return false;
+}
+function nic_changed_model_loan_overpaid(array $after,array $before): bool {
+    $signature=static fn(array $loan)=>[
+        $loan['start']??null,$loan['end']??null,$loan['principalCents']??null,$loan['specialRepaymentCents']??null,
+        $loan['terms'][0]['monthlyRateCents']??null,$loan['terms'][0]['monthlyInterestCents']??null
+    ];
+    foreach($after as $scope=>$records)foreach($records as $id=>$record){
+        $oldLoans=$before[$scope][$id]['profile']['loans']??[];$previous=[];$legacyTermIds=[];
+        foreach($oldLoans as $oldLoan){
+            $previous[$oldLoan['id']]=$oldLoan;
+            if(!isset($oldLoan['kind']))foreach($oldLoan['terms']??[] as $term)$legacyTermIds[$term['id']]=true;
+        }
+        foreach($record['profile']['loans']??[] as $loan){
+            if(isset($previous[$loan['id']])&&$signature($previous[$loan['id']])===$signature($loan))continue;
+            // Do not block a conversion of old terms into independent records.
+            if(isset($legacyTermIds[$loan['terms'][0]['id']??'']))continue;
+            if(nic_model_loan_overpaid($loan))return true;
+        }
+    }
+    return false;
+}
+function nic_validate_settlement_financing_update(PDO $db,array $next,array $previous,bool $preserveImportedHistory=false): void {
     $after=nic_settlement_financing_records($next);
     if($after===null)nic_fail('Ungültige objektspezifische Finanzierungsdaten.');
     $before=nic_settlement_financing_records($previous)??['objects'=>[],'units'=>[]];
     foreach($after as $scope=>$records){
         if($records!==$before[$scope])nic_require_settlement_access($db,$scope);
     }
+    if(!$preserveImportedHistory&&nic_changed_model_loan_overpaid($after,$before))
+        nic_fail('Rechnerische Übertilgung: Tilgung und Sondertilgung überschreiten die finanzierte Summe. Bitte prüfe die Kreditdaten.');
 }
 
 function nic_settlement_meter_records(array $payload, string $scope): array {
@@ -2769,7 +2824,7 @@ function nic_run(): void {
                 catch(InvalidArgumentException $error){nic_fail($error->getMessage());}
             }
             nic_validate_settlement_meter_update($db,['values'=>$values],[]);
-            nic_validate_settlement_financing_update($db,['values'=>$values],[]);
+            nic_validate_settlement_financing_update($db,['values'=>$values],[],true);
             $payload=json_encode(['values'=>(object)$values],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
             if(strlen($payload)>3900000)nic_fail('Gastdaten zu groß.',413);
             $db->beginTransaction();

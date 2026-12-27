@@ -13,8 +13,8 @@ import test_strato_publish as fixtures
 from test_strato_publish import NEW
 from test_strato_stage import MemorySFTP, ROOT, RELEASE, STORE
 from strato_stage import collect_files, stage
-from strato_activate import managed_header, switch
-from strato_release_publish import main as publish_main, publish, check_source, known_release, release_rules, release_assets, check_raw_text, keep_sftp_alive, restore_interrupted_preview, router_name
+from strato_activate import managed_header, switch, load_release
+from strato_release_publish import main as publish_main, publish, check_source, known_release, release_rules, release_assets, check_raw_text, keep_sftp_alive, restore_interrupted_preview, router_name, router_bytes, old_asset_routes, ROOT_RULES_LIMIT, read_root_rules, check_root_rules_size
 from strato_sftp_check import CheckError
 
 
@@ -183,6 +183,41 @@ class AtomicTests(unittest.TestCase):
         for invalid in ['index.html', 'api/index.php', 'app.js']:
             with self.subTest(name=invalid), self.assertRaises(CheckError):
                 release_assets(('# NIC-RETAIN-ASSET: ' + invalid + '\n').encode())
+
+    def test_large_existing_root_rules_publish_and_rollback_preserve_cached_assets(self):
+        manifest = load_release(self.sftp, ROOT, RELEASE)
+        router = router_bytes(RELEASE, 'a' * 64)
+        self.sftp.files[ROOT + '/' + router_name(RELEASE)] = router
+        old_routes = {f'cached-{i}.{i:016x}.js': router_name(RELEASE) for i in range(1400)}
+        original = release_rules(manifest, '321-1', hashlib.sha256(router).hexdigest(),
+                                 previous_assets=old_routes)
+        self.assertGreater(len(original), 200000)
+        self.sftp.files[ROOT + '/.htaccess'] = original
+        self.original = dict(self.sftp.files)
+        self.change()
+        with patch('strato_stage.supports_server_copy', return_value=False):
+            self.atomic()
+        active = read_root_rules(self.sftp, ROOT + '/.htaccess')
+        self.assertEqual(known_release(self.sftp, ROOT, active)['release'], NEW)
+        self.assertEqual(old_asset_routes(active), old_routes)
+        self.assertEqual(self.sftp.files[STORE + '/.backups/456-1.htaccess'], original)
+        env = {'STRATO_OPERATION_ID': '789-1', 'STRATO_SFTP_ROOT': ROOT, 'STRATO_MODE': 'rollback'}
+        with patch.dict(os.environ, env, clear=True), \
+                patch('strato_release_publish.connection', return_value=nullcontext(self.sftp)), \
+                patch('strato_release_publish.origin_ips', return_value=['1.1.1.1']), \
+                patch('strato_release_publish.check_live'):
+            self.assertEqual(publish_main(), 0)
+        self.assertEqual(read_root_rules(self.sftp, ROOT + '/.htaccess'), original)
+        self.assert_private_unchanged()
+
+    def test_root_rules_limit_remains_bounded(self):
+        payload = b'x' * (ROOT_RULES_LIMIT + 1)
+        self.sftp.files[ROOT + '/.htaccess'] = payload
+        with self.assertRaisesRegex(CheckError, 'unerwartet gross'):
+            read_root_rules(self.sftp, ROOT + '/.htaccess')
+        with self.assertRaisesRegex(CheckError, 'keine Aktivierung'):
+            check_root_rules_size(b'x', payload)
+        self.assertEqual(self.sftp.files[ROOT + '/.htaccess'], payload)
 
     def test_html_filter_must_preserve_raw_scripts_and_styles_exactly(self):
         visible = '<script>const text="🟡 prüfen · – &uuml;";</script><style>.x:after{content:"ü"}</style>'
