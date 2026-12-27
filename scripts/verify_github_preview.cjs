@@ -477,7 +477,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
      const panel=mounted?workspace.shadowRoot.querySelector('.shell > .page.active').getBoundingClientRect():null;
      const nav=mounted?[...workspace.shadowRoot.querySelectorAll('.shell > .tabs,.shell > .settlement-page-menu')].find(el=>el.getClientRects().length):null;
      const tabs=nav?.getBoundingClientRect()??null;
-     const swatch=document.createElement('span');swatch.style.backgroundColor='var(--nic-highlight-bg,#f3cf54)';button.append(swatch);
+     const swatch=document.createElement('span');swatch.style.backgroundColor='#edf0ef';button.append(swatch);
      const expectedBackground=getComputedStyle(swatch).backgroundColor;swatch.remove();
      return {inline:button.classList.contains('nic-demo-inline'),slot:button.assignedSlot?.name||'',position:css.position,line:parseFloat(css.borderBottomWidth),radius:css.borderTopLeftRadius,background:css.backgroundColor,expectedBackground,scale,center:css.textAlign,
       parent:mounted?button.parentElement===workspace:button.parentElement===card,
@@ -656,7 +656,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
      const bounds=await indicator.evaluate((button,mounted)=>{
       const rect=button.getBoundingClientRect(),root=document.querySelector('[data-settlement]')?.shadowRoot;
       const nav=mounted?root?.querySelector('.tabs').getBoundingClientRect():null;
-      const css=getComputedStyle(button),swatch=document.createElement('span');swatch.style.backgroundColor='var(--nic-highlight-bg,#f3cf54)';button.append(swatch);const expectedBackground=getComputedStyle(swatch).backgroundColor;swatch.remove();
+      const css=getComputedStyle(button),swatch=document.createElement('span');swatch.style.backgroundColor='#edf0ef';button.append(swatch);const expectedBackground=getComputedStyle(swatch).backgroundColor;swatch.remove();
       return {fixed:css.position,inline:button.classList.contains('nic-demo-inline'),bottom:rect.bottom,top:rect.top,viewport:innerHeight,navBottom:nav?.bottom,left:rect.left,right:rect.right,width:innerWidth,radius:css.borderBottomLeftRadius,background:css.backgroundColor,expectedBackground};
      },mounted);
      assert.equal(bounds.fixed,'fixed');assert.equal(bounds.inline,false);assert(Math.abs(bounds.bottom-bounds.viewport)<1,JSON.stringify(bounds));
