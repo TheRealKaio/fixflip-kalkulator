@@ -17246,7 +17246,15 @@ ${form.elements.fromName.value}`;
       .import-feedback-dialog p{margin:0}
       .import-feedback-dialog form{margin-top:16px}
       .import-feedback-dialog form > button{min-width:0;min-height:44px;white-space:normal}
-      @media(max-width:700px){#abrechnung .wizard-panel[data-panel="0"] .step-heading .import-feedback-trigger{grid-column:1/-1;justify-self:end;width:auto}}
+      /* The report action belongs beside the heading, not in the next grid row. */
+      #abrechnung .wizard-panel[data-panel="0"] > .step-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:6px 12px}
+      #abrechnung .wizard-panel[data-panel="0"] > .step-heading > h3{grid-column:1;width:auto;min-width:0;margin:0;text-align:start}
+      #abrechnung .wizard-panel[data-panel="0"] > .step-heading > .import-feedback-trigger{grid-column:2;justify-self:end;width:auto;max-width:100%;margin:0}
+      .import-feedback-trigger[hidden]{display:none}
+      @media(max-width:767px),(max-width:1023px) and (max-height:540px){
+        #abrechnung .wizard-panel[data-panel="0"] > .step-heading{grid-template-columns:minmax(0,1fr)}
+        #abrechnung .wizard-panel[data-panel="0"] > .step-heading > .import-feedback-trigger{grid-column:1;justify-self:end}
+      }
       .billing-template-bar{display:none;margin-block-start:24px;padding:0;border:0;background:transparent}
       .billing-template-bar > strong{grid-column:1/-1}
       .billing-template-bar > a{display:flex;align-items:center;gap:10px;border:1px solid var(--nic-border);border-radius:10px;padding:12px;min-height:44px}

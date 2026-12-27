@@ -38,6 +38,14 @@ async function verifyImportSamples(page, width) {
  assert.equal(await page.locator('.billing-intake-help').count(),0);
  const feedback=page.locator('#importFeedbackTrigger');
  assert.equal(await feedback.isVisible(),true);
+ const reportBounds=await feedback.evaluate(el=>{
+  const heading=el.closest('.step-heading'),title=heading.querySelector('h3');
+  return {button:el.getBoundingClientRect().toJSON(),title:title.getBoundingClientRect().toJSON(),heading:heading.getBoundingClientRect().toJSON()};
+ });
+ assert(Math.abs(reportBounds.button.right-reportBounds.heading.right)<2,JSON.stringify(reportBounds));
+ assert(reportBounds.button.width>=44&&reportBounds.button.height>=44,JSON.stringify(reportBounds));
+ if(mobile)assert(reportBounds.button.top>=reportBounds.title.bottom,JSON.stringify(reportBounds));
+ else assert(Math.abs(reportBounds.button.top-reportBounds.title.top)<2&&reportBounds.button.left>=reportBounds.title.right,JSON.stringify(reportBounds));
  await feedback.click();
  const feedbackDialog=page.locator('.import-feedback-dialog');
  assert.equal(await feedbackDialog.evaluate(el=>el.open),true);
