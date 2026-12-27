@@ -948,12 +948,13 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 ## Demo-Modus der Nebenkostenabrechnung
 
 - In der Nebenkostenabrechnung auf Desktop und Tablet (Hoch- und Querformat) steht „Demo-Modus“ mittig
-  direkt unter der oberen Hauptnavigation (Kontakte, Immobilien, Abrechnung erstellen, Prüfen + Senden, Statistik), nicht in der Fußzeile. Eine dünne gelbe Linie darunter
+  direkt unter der oberen Hauptnavigation (Kontakte, Immobilien, Abrechnung erstellen, Prüfen + Senden, Statistik), nicht in der Fußzeile. Eine vollflächig gelbe Leiste mit 9 px Radien
   entspricht exakt der inneren Inhalts-/Aktionsbuttonbreite; kein Balken über
-  die Bildschirmbreite und kein Rand an der Außenkante. Auf Smartphones bleibt
-  der bisherige gelb unterstrichene Hinweis am unteren Bildschirmrand; die
-  Fußnavigation auf Smartphones positioniert sich unmittelbar darüber. Die untere Safe Area
-  gehört zum Hinweisbereich und der Inhalt erhält den entsprechenden Freiraum.
+  die Bildschirmbreite und kein Rand an der Außenkante. Auf Smartphones ist
+  die Demo-Leiste am unteren Bildschirmrand vollflächig gelb und reicht bis zu beiden Bildschirmrändern, ohne Abrundung; die
+  Fußnavigation positioniert sich unmittelbar darüber. Die untere Safe Area
+  gehört zum gelben Hinweisbereich und der Inhalt erhält den entsprechenden Freiraum.
+  Mittiger Text und Aufklapppfeil, ohne zusätzliche Unterstreichung oder Schatten.
   Der Hinweis erscheint ausschließlich innerhalb der Nebenkostenabrechnung.
   Auf der Startseite, in anderen Rechnern und auf Inhalts-/Rechts-/Kontoseiten
   bleibt der Hinweis samt reserviertem Freiraum ausgeblendet; Demo-Daten bleiben erhalten.
