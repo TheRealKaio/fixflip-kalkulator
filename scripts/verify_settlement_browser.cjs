@@ -339,8 +339,10 @@ for (const viewport of [{width:320,height:844},{width:390,height:844},{width:690
  });
  // A previously skipped import stays red even when revisiting step 1.
  const activeNoReceipt=await page.locator('.wizard-step.active').evaluate(el=>el.classList.contains('wizard-no-receipt'));
- assert.deepEqual(accents,['rgb(246, 201, 68)',activeNoReceipt?'rgb(183, 64, 64)':'rgb(255, 255, 255)','rgb(223, 240, 225)','rgb(223, 240, 225)']);
+ assert.deepEqual(accents,['rgb(246, 201, 68)',activeNoReceipt?'rgb(183, 64, 64)':'rgb(255, 255, 255)','rgb(237, 244, 252)','rgb(237, 244, 252)']);
  assert.equal(await page.locator('.wizard-step.active .wizard-step-title').evaluate(el=>getComputedStyle(el).borderTopColor),'rgb(154, 199, 160)');
+ assert.deepEqual(await page.locator('.wizard-step-title').evaluateAll(elements=>elements.map(el=>getComputedStyle(el).backgroundColor)),Array(5).fill('rgb(237, 244, 252)'));
+ assert.ok(await page.locator('.wizard-step:not(.active) .wizard-step-title').evaluateAll(elements=>elements.every(el=>getComputedStyle(el).borderTopColor==='rgba(0, 0, 0, 0)')));
  assert.deepEqual(boxes.map(step=>step.label),['Beleg und Datenimport','Stammdaten zuordnen','Nebenkosten erfassen','Vorauszahlungen abgleichen','Prüfen + Senden']);
  assert.ok(boxes.every(step=>Math.abs(step.width-step.height)<=1&&step.pillWidth>0&&!step.overflow),JSON.stringify(boxes));
  assert.ok(boxes.every(step=>vertical?Math.abs(step.x-boxes[0].x)<=1&&step.pillX>step.x:Math.abs(step.y-boxes[0].y)<=1&&step.pillY>step.y),JSON.stringify({viewport,vertical,boxes}));

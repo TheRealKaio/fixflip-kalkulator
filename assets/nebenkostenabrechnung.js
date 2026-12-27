@@ -17191,9 +17191,9 @@ ${form.elements.fromName.value}`;
       .wizard-progress .wizard-steps .wizard-step:not(.completed):not(.wizard-no-receipt) .wizard-step-number{background:#fff;box-shadow:inset 0 0 0 1px var(--nic-border);color:var(--nic-muted)}
       .wizard-progress .wizard-steps .wizard-step.active:not(.completed):not(.wizard-no-receipt) .wizard-step-number{box-shadow:inset 0 0 0 1px #9ac7a0;color:var(--nic-green)}
       .wizard-progress .wizard-steps .wizard-step.wizard-no-receipt .wizard-step-number{background:#b74040;box-shadow:none;color:#fff}
-      .wizard-progress .wizard-steps .wizard-step .wizard-step-title{background:#e7f4e9;border-color:transparent;color:var(--nic-ink)}
-      .wizard-progress .wizard-steps .wizard-step.active .wizard-step-title{background:#dff0e1;border-color:#9ac7a0;color:var(--nic-ink)}
-      .wizard-progress > summary strong{background:#dff0e1;color:var(--nic-ink);box-shadow:inset 0 0 0 1px #9ac7a0}
+      .wizard-progress .wizard-steps .wizard-step .wizard-step-title{background:var(--nic-settlement-surface);border-color:transparent;color:var(--nic-ink)}
+      .wizard-progress .wizard-steps .wizard-step.active .wizard-step-title{background:var(--nic-settlement-surface);border-color:#9ac7a0;color:var(--nic-ink)}
+      .wizard-progress > summary strong{background:var(--nic-settlement-surface);color:var(--nic-ink);box-shadow:inset 0 0 0 1px #9ac7a0}
       @media(max-width:767px),(max-width:1023px) and (max-height:540px){
        .wizard-progress{border:1px solid var(--nic-border);border-radius:10px;padding:0 10px}
        .wizard-progress > summary{display:list-item;padding:9px 2px;color:var(--nic-muted);cursor:pointer}

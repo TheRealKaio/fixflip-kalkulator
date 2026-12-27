@@ -64,7 +64,7 @@ async function file(name,meta,positions){
    assert.equal(await stepOne.locator('.wizard-completion-mark path').getAttribute('d'),'M7 7l10 10M17 7L7 17');
    assert.equal(await stepOne.locator('.wizard-step-number').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(183, 64, 64)');
    assert.equal(await stepOne.locator('.wizard-step-number').evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)');
-   assert.equal(await stepOne.locator('.wizard-step-title').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(231, 244, 233)');
+   assert.equal(await stepOne.locator('.wizard-step-title').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(237, 244, 252)');
    for(const viewport of [{width:390,height:844},{width:844,height:390},{width:820,height:1180},{width:1440,height:900}]){
     await page.setViewportSize(viewport);
     const circles=await page.locator('.wizard-progress .wizard-step-number').evaluateAll(elements=>elements.map(element=>{
