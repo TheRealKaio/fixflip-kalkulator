@@ -18,6 +18,20 @@ from strato_sftp_check import CheckError, inspect_target, validate_root
 from strato_stage import STORE, collect_files, read_regular, stage, validate_file, validate_release, write_new
 
 
+# Root rules grow because old fingerprinted assets remain reachable. Keep a
+# finite read limit and require every future switch and rollback to fit within it.
+ROOT_RULES_LIMIT = 2_000_000
+
+
+def read_root_rules(sftp, path):
+    return read_regular(sftp, path, ROOT_RULES_LIMIT)
+
+
+def check_root_rules_size(*payloads):
+    if any(len(payload) > ROOT_RULES_LIMIT for payload in payloads):
+        raise CheckError('Root-Regeln ueberschreiten die sichere Groessengrenze; keine Aktivierung.')
+
+
 def router_name(release):
     return 'nic-release-' + validate_release(release) + '.php'
 
@@ -282,7 +296,7 @@ def restore_interrupted_preview(sftp, root, rules, token, ips, request):
         if match is None:
             raise failure
         previous_token = match[2] + '-' + match[3]
-        backup = read_regular(sftp, root + '/' + STORE + '/.backups/' + previous_token + '.htaccess', 200000)
+        backup = read_root_rules(sftp, root + '/' + STORE + '/.backups/' + previous_token + '.htaccess')
         current = known_release(sftp, root, backup)
         allow = ('RewriteRule ^' + re.escape(name) + '$ - [L]\n').encode()
         expected = backup.replace(b'RewriteRule ^ - [R=404,END]\n', allow + b'RewriteRule ^ - [R=404,END]\n')
@@ -291,7 +305,7 @@ def restore_interrupted_preview(sftp, root, rules, token, ips, request):
         check_live(ips, current, request)
         live = root + '/.htaccess'
         root_backup(sftp, root, rules, token + '9')
-        if read_regular(sftp, live, 200000) != rules:
+        if read_root_rules(sftp, live) != rules:
             raise CheckError('Root-Regeln waehrend Wiederherstellung extern geaendert.')
         atomic_replace(sftp, live, backup, token + '8')
         check_live(ips, current, request)
@@ -305,7 +319,7 @@ def publish(sftp, root, files, release, token, ips, request=origin_request, stag
     operation_id(token)
     inspect_target(sftp, root)
     live = root + '/.htaccess'
-    original = read_regular(sftp, live, 200000)
+    original = read_root_rules(sftp, live)
     request = keep_sftp_alive(sftp, live, request)
     check_live(ips, request=request)  # Stop before any mutation if the public site is already broken.
     original = restore_interrupted_preview(sftp, root, original, token, ips, request)
@@ -339,7 +353,8 @@ def publish(sftp, root, files, release, token, ips, request=origin_request, stag
     else:
         retained += [name for name in current['files'] if fingerprinted(name)]
     final = release_rules(manifest, token, hashlib.sha256(code).hexdigest(), retained, previous_assets)
-    if read_regular(sftp, live, 200000) != original:
+    check_root_rules_size(original, preview, final)
+    if read_root_rules(sftp, live) != original:
         raise CheckError('Root-Regeln waehrend Upload extern geaendert; keine Aktivierung.')
     try:
         atomic_replace(sftp, live, preview, token)
@@ -349,13 +364,13 @@ def publish(sftp, root, files, release, token, ips, request=origin_request, stag
                 raise CheckError('Vorschau ist ohne Schluessel erreichbar.')
         verify_release(ips, manifest, secret, request, source_files=files)
         check_live(ips, request=request)  # Adding preview access must leave old public pages working.
-        if read_regular(sftp, live, 200000) != preview:
+        if read_root_rules(sftp, live) != preview:
             raise CheckError('Root-Regeln waehrend Vorschau extern geaendert.')
         atomic_replace(sftp, live, final, token + '1')
         check_live(ips, manifest, request)
         verify_release(ips, manifest, request=request, source_files=files)
     except Exception as failure:
-        active = read_regular(sftp, live, 200000)
+        active = read_root_rules(sftp, live)
         if active not in {original, preview, final}:
             raise CheckError('Regeln extern geaendert; automatischer Rueckweg gestoppt.') from failure
         atomic_replace(sftp, live, original, token + '0')
@@ -378,14 +393,14 @@ def main():
         if os.environ.get('STRATO_MODE', 'publish') == 'rollback':
             with connection() as sftp:
                 live = root + '/.htaccess'
-                original = read_regular(sftp, live, 200000)
+                original = read_root_rules(sftp, live)
                 header = managed_header(original)
                 if header is None or b'# NIC-ATOMIC-RELEASE: v3\n' not in original:
                     raise CheckError('Kein atomarer Release mit gespeichertem Rueckweg aktiv.')
-                previous = read_regular(sftp, root + '/' + STORE + '/.backups/' + header[1] + '.htaccess', 200000)
+                previous = read_root_rules(sftp, root + '/' + STORE + '/.backups/' + header[1] + '.htaccess')
                 manifest = known_release(sftp, root, previous)
                 root_backup(sftp, root, original, token)
-                if read_regular(sftp, live, 200000) != original:
+                if read_root_rules(sftp, live) != original:
                     raise CheckError('Regeln extern geaendert; Rueckweg gestoppt.')
                 atomic_replace(sftp, live, previous, token)
                 check_live(ips, manifest if b'# NIC-ATOMIC-RELEASE: v3\n' in previous else None)

@@ -123,12 +123,15 @@ def read_regular(sftp, path, limit=None):
     if not stat.S_ISREG(entry.st_mode) or stat.S_ISLNK(entry.st_mode):
         raise CheckError('Release-Datei hat einen unerwarteten Typ.')
     if limit is not None and entry.st_size > limit:
-        raise CheckError('Release-Metadaten sind unerwartet gross.')
+        raise CheckError(f'Release-Datei {Path(path).name} ist unerwartet gross ({entry.st_size} > {limit} Bytes).')
     with sftp.open(path, 'rb') as stream:
         # Bounded parallel read requests accelerate full byte-for-byte verification.
         if entry.st_size >= 131_072 and hasattr(stream, 'prefetch'):
             stream.prefetch(file_size=entry.st_size, max_concurrent_requests=32)
-        return stream.read() if limit is None else stream.read(limit + 1)
+        payload = stream.read() if limit is None else stream.read(limit + 1)
+        if limit is not None and len(payload) > limit:
+            raise CheckError('Release-Datei waehrend Lesen unerwartet gewachsen.')
+        return payload
 
 
 def server_copy(sftp, source, destination, length):

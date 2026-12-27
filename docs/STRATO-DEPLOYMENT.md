@@ -113,6 +113,11 @@ ersten Wechsel erhalten, damit der Rückweg zum vorherigen Betrieb funktioniert.
 Alte Dateien mit Inhalts-Hash bleiben für bereits geöffnete Seiten verfügbar.
 Frühere Router dürfen dafür nur ihre referenzierten JS-/CSS-Dateien ausliefern;
 frühere HTML-Seiten werden dadurch nicht öffentlich freigegeben.
+Die Root-Regeln können mit der Anzahl bisheriger Assets wachsen. Der atomare
+Publisher liest Root-Regeln und Rückwege bis zu 2 MB; die neue Vorschau und
+Aktivierungsregeln werden vor dem Austausch ebenfalls auf diese Grenze geprüft.
+Bei Überschreitung stoppt der Vorgang, ohne die bisherigen Regeln auszutauschen.
+Die Dateityp-, Inhalts-, Prüfsummen- und Rückwegprüfungen bleiben unverändert.
 
 ## Nachweise und offene Überwachung
 
