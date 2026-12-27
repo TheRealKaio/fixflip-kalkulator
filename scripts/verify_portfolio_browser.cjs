@@ -761,7 +761,7 @@ async function assertPortfolioDropdowns(browser){
   await limited.page.locator('#portfolioPeriod').selectOption('month');
   assert.doesNotMatch(await limitedMetrics.innerText(),/Teilbetrag/);
   const balanceTile=limitedMetrics.locator('.metric').nth(4);
-  assert.match(await balanceTile.innerText(),new Date().getFullYear()>2025?/-194,02\s*€\s*Cashflow vor Steuern/:/802,65\s*€\s*Cashflow vor Steuern/);
+  assert.match(await balanceTile.innerText(),new Date().getFullYear()>2025?/Cashflow vor Steuern\s*-194,02\s*€/:/Cashflow vor Steuern\s*802,65\s*€/);
   await balanceTile.locator('.portfolio-info-button').tap();
   const balanceHelp=limited.page.locator('dialog.portfolio-info-dialog');
   assert.match(await balanceHelp.innerText(),/Fehlende Beträge sind nicht enthalten/);
