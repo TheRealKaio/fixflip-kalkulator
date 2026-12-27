@@ -33,6 +33,20 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await page.locator('#nicAdminContent .admin-page[open]').count(),0);
    const settlementPage=page.locator('[data-admin-page="settlement"]');
    await settlementPage.locator(':scope > summary').click();
+   const spacing=await settlementPage.evaluate(el=>{
+    const buttonEl=el.querySelector(':scope > .nic-tile-copy'),button=buttonEl.getBoundingClientRect();
+    const meta=el.querySelector(':scope > fieldset:last-of-type');
+    const legend=meta.querySelector('legend').getBoundingClientRect();
+    const preview=meta.querySelector('.search-preview').getBoundingClientRect();
+    const noindexEl=meta.querySelector('.admin-page-index'),noindex=noindexEl.getBoundingClientRect();
+    const outer=el.getBoundingClientRect();
+    // Desktop density uses CSS zoom .75; compare logical margins and scaled
+    // visual bounds, not unscaled physical pixels.
+    const scale=outer.width/el.offsetWidth;
+    return {scale,buttonMargin:parseFloat(getComputedStyle(buttonEl).marginLeft),checkboxMargin:parseFloat(getComputedStyle(noindexEl).marginTop),buttonInset:button.left-outer.left,legendInset:legend.left-outer.left,buttonRight:outer.right-button.right,checkboxGap:noindex.top-preview.bottom};
+   });
+   assert(spacing.buttonMargin>=15 && spacing.buttonInset>=15*spacing.scale && Math.abs(spacing.buttonInset-spacing.legendInset)<=2 && spacing.buttonRight>=15*spacing.scale,'Generator follows metadata inset: '+JSON.stringify(spacing));
+   assert(spacing.checkboxMargin>=15 && spacing.checkboxGap>=14*spacing.scale,'Noindex option has breathing room below preview: '+JSON.stringify(spacing));
    await settlementPage.getByRole('button',{name:'Button-Generator öffnen'}).click();
    const generator=page.locator('#panel-buttons');
    assert(await generator.isVisible(),'Generator is a separate admin menu item');
@@ -135,6 +149,13 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     assert.equal(await previewLink.getAttribute('href'),destination);
     assert((await code.inputValue()).includes('href="'+destination.replace('&','&amp;')+'"'),'HTML contains a real escaped href');
    }
+   // The plain manual-entry preset must also survive a customized title.
+   await target.selectOption('manual');
+   await generator.locator('#generatorTitle1').fill('WEG-Abrechnung erstellen');
+   assert.equal(await previewLink.getAttribute('href'),'/fixflip-kalkulator/nebenkostenabrechnung/?modus=manuell');
+   assert((await code.inputValue()).includes('href="/fixflip-kalkulator/nebenkostenabrechnung/?modus=manuell"'));
+   assert((await code.inputValue()).includes('WEG-Abrechnung erstellen'));
+   await target.selectOption('statistik');
    await target.selectOption('custom');
    assert(await href.isVisible());
    await href.fill('/preise/?test=a&weiter=b');

@@ -19,7 +19,7 @@ const database=new Map([[1,initial(true)],[2,initial()]]);
  try{
   async function pageFor(owner){
    const page=await browser.newPage({viewport:{width:1440,height:950}});
-   page.setDefaultTimeout(8000);const errors=[];page.on('pageerror',error=>{errors.push(error.message);console.error(error.stack);});page.on('dialog',dialog=>dialog.message().startsWith('Alle aktuellen Finanzierungsangaben')?dialog.accept():dialog.dismiss());
+   page.setDefaultTimeout(8000);const errors=[];page.on('pageerror',error=>{errors.push(error.message);console.error(error.stack);});page.on('dialog',dialog=>/^(Alle aktuellen Finanzierungsangaben|Diesen Kredit löschen)/.test(dialog.message())?dialog.accept():dialog.dismiss());
    await page.route('http://localhost/**',route=>route.request().url().endsWith('/checkbox.css')?
     route.fulfill({contentType:'text/css',path:'assets/checkbox.css'}):route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript',body:source}:
     {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/checkbox.css" data-nic-checkboxes><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
@@ -69,10 +69,9 @@ async function openPropertyView(page,name){
   await dlg.getByRole('button',{name:'Bearbeiten',exact:true}).click();
   assert.equal(await field('Monatliche Kreditrate').inputValue(),'1.234,56');
   assert.equal(await field('Kreditbeginn').inputValue(),years.previous+'-01-01');
+  assert.equal(await dlg.getByLabel('Restschuld bei Konditionsbeginn (optional)',{exact:true}).count(),0);
   await field('Finanzierte Summe').fill('150000');
-  await field('Bisherige Sondertilgung ohne Jahresbezug (optional)').fill('12000,50');
-  await field('Bisherige Sondertilgung ohne Jahresbezug (optional)').press('Tab');
-  assert.equal(await field('Bisherige Sondertilgung ohne Jahresbezug (optional)').inputValue(),'12.000,50');
+  assert.equal(await dlg.getByLabel('Bisherige Sondertilgung ohne Jahresbezug (optional)',{exact:true}).count(),0,'No undated special repayment field');
   await field('Davon Zinsen').fill('1300,01');
   assert.match(await field('Davon Zinsen').evaluate(el=>el.validationMessage),/nicht überschreiten/);
   await field('Davon Zinsen').fill('234,56');
@@ -95,43 +94,43 @@ async function openPropertyView(page,name){
    assert.ok(fields.amounts>=5&& !fields.overlap&&!fields.outside&&!fields.invalid,JSON.stringify({width,fields}));
 
   }
-  await dlg.getByRole('button',{name:'+ Kreditkonditionen hinzufügen',exact:true}).click();
-  // The new condition is immediately editable; its previous condition remains in history.
-  const cards=dlg.locator('.financing-card').filter({has:page.getByLabel('Gültig ab',{exact:true})});
-  const newTerm=cards.first();
-  await newTerm.getByLabel('Gültig ab',{exact:true}).fill(years.current+'-01-01');
-  await newTerm.getByLabel('Monatliche Kreditrate',{exact:true}).fill('900');
-  await newTerm.getByLabel('Davon Zinsen',{exact:true}).fill('300');
-  await dlg.getByRole('button',{name:'+ Jahreswerte hinzufügen',exact:true}).click();
-  const actual=dlg.locator('.financing-card').filter({hasText:'Ist laut Bank'});
-  await actual.getByLabel('Abrechnungsjahr',{exact:true}).fill(years.previous);
-  await actual.getByLabel('Zinsen',{exact:true}).fill('2400');
-  await actual.getByLabel('Reguläre Tilgung',{exact:true}).fill('4800');
-  await actual.getByLabel('Sondertilgung',{exact:true}).fill('5000');
+  assert.equal(await dlg.getByRole('button',{name:'+ Kreditkonditionen hinzufügen',exact:true}).count(),0);
+  assert.equal(await dlg.getByRole('button',{name:'+ Jahreswerte hinzufügen',exact:true}).count(),0);
+  await field('Kreditart').selectOption('mortgage');
+  await field('Laufzeit').fill('60');
+  assert.equal(await field('Kreditende').inputValue(),String(Number(years.previous)+4)+'-12-31');
+  await field('Sondertilgung (optional)').fill('50000');
+  await field('Sondertilgung (optional)').blur();
+  assert.equal(await field('Sondertilgung (optional)').inputValue(),'50.000,00');
   await dlg.getByRole('button',{name:'Kredit übernehmen',exact:true}).click();
   await dlg.getByLabel('Jährliche Abschreibung (AfA)').fill('2400');
   // The parent Save is the only persistent operation.
   assert.equal(persisted().objects[0].financingProfile,undefined);
   await dlg.getByRole('button',{name:'+ Kredit hinzufügen',exact:true}).click();
-  await field('Kreditbezeichnung').fill('Modernisierungskredit');
+  await field('Kreditart').selectOption('subsidized');
+  await field('Kreditbeginn').fill(years.current+'-07-01');
+  await field('Laufzeit').fill('120');
+  assert.equal(await field('Kreditende').inputValue(),String(Number(years.current)+10)+'-06-30');
   await field('Finanzierte Summe').fill('25000');
   await field('Monatliche Kreditrate').fill('180');
   await field('Davon Zinsen').fill('90');
   await dlg.getByRole('button',{name:'Kredit übernehmen',exact:true}).click();
   assert.equal(await dlg.getByRole('button',{name:'Bearbeiten',exact:true}).count(),2);
+  assert.equal(await dlg.getByRole('button',{name:'Kredit löschen',exact:true}).count(),2);
   await dlg.getByRole('button',{name:'Speichern',exact:true}).click();await dlg.waitFor({state:'detached'});
   assert.equal(persisted().objects[0].financingProfile.loans.length,2);
   const profile=persisted().objects[0].financingProfile;
   assert.equal(profile.annualDepreciationCents,240000);
-  assert.equal(profile.loans[0].undatedSpecialRepaymentCents,1200050);
-  assert.equal(profile.loans[0].terms.length,2);
-  assert.equal(profile.loans[0].annualValues[0].specialRepaymentCents,500000);
+  assert.equal(profile.loans[0].specialRepaymentCents,5000000);
+  assert.equal(profile.loans[0].terms.length,1);
+  assert.equal(profile.loans[1].kind,'subsidized');
   assert.deepEqual(persisted().objects[0].financing[years.previous],historical);
   await page.reload();dlg=await open(page);
   assert.equal(await dlg.getByRole('button',{name:'Bearbeiten',exact:true}).count(),2);
-  await dlg.getByRole('button',{name:'Bearbeiten',exact:true}).first().click();
-  assert.equal(await dlg.getByLabel('Bisherige Sondertilgung ohne Jahresbezug (optional)').inputValue(),'12.000,50');
-  await dlg.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  // Deleting an individual credit is reversible until the parent is saved.
+  await dlg.getByRole('button',{name:'Kredit löschen',exact:true}).first().click();
+  assert.equal(await dlg.getByRole('button',{name:'Bearbeiten',exact:true}).count(),1);
+  assert.equal(persisted().objects[0].financingProfile.loans.length,2);
   await dlg.getByRole('button',{name:'Abbrechen',exact:true}).click();await dlg.waitFor({state:'detached'});
   dlg=await open(page,'einheiten');
   assert.match(await dlg.locator('.heating-master-info').innerText(),/Beim Objekt sind bereits/);

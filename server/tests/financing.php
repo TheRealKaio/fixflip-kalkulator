@@ -45,6 +45,26 @@ $loan=['id'=>'loan-a','name'=>'Kaufkredit','start'=>'2020-01-01','end'=>'','term
     'annualValues'=>[['id'=>'annual-a','year'=>2025,'interestCents'=>240000,'principalCents'=>480000,'specialRepaymentCents'=>500000]]];
 $portfolio=['status'=>'financed','annualDepreciationCents'=>240000,'loans'=>[$loan]];
 $check(nic_property_financing_valid($portfolio,true),'Valid loan history rejected');
+$anchored=$portfolio;$anchored['loans'][0]['terms'][1]['openingBalanceCents']=6000000;
+$check(nic_property_financing_valid($anchored,true),'Valid refinance opening balance rejected');
+foreach([-1,'6000000',2.5] as $invalidBalance){
+    $bad=$anchored;$bad['loans'][0]['terms'][1]['openingBalanceCents']=$invalidBalance;
+    $check(!nic_property_financing_valid($bad,true),'Invalid opening balance accepted');
+}
+$bad=$anchored;$bad['loans'][0]['terms'][0]['openingBalanceCents']=8000000;
+$check(!nic_property_financing_valid($bad,true),'Opening balance on original term accepted');
+$zero=$anchored;$zero['loans'][0]['terms'][1]['openingBalanceCents']=0;
+$check(nic_property_financing_valid($zero,true),'Zero balance rejected');
+
+$independent=array_replace($loan,['id'=>'independent','name'=>'Förderdarlehen','kind'=>'subsidized','start'=>'2025-01-01','end'=>'2034-12-31','termMonths'=>120,
+    'principalCents'=>2000000,'specialRepaymentCents'=>500000,'undatedSpecialRepaymentCents'=>null,'undatedSpecialRepaymentYear'=>null,
+    'terms'=>[['id'=>'term-independent','validFrom'=>'2025-01-01','monthlyRateCents'=>15000,'monthlyInterestCents'=>5000]],'annualValues'=>[]]);
+$separate=array_replace($portfolio,['loans'=>[$loan,$independent]]);
+$check(nic_property_financing_valid($separate,true),'Parallel independent loan rejected');
+foreach([['kind'=>'unknown'],['specialRepaymentCents'=>-1],['specialRepaymentCents'=>2000001],['kind'=>null]] as $patch)
+    $check(!nic_property_financing_valid(array_replace($portfolio,['loans'=>[array_replace($independent,$patch)]]),true),'Invalid independent credit accepted');
+$independentModel=$model;$independentModel['objects'][0]['financingProfile']=$separate;
+$check(nic_settlement_financing_records($wrap($independentModel))['objects']['object']['profile']===$sorted($separate),'Independent loan values lost');
 $check(!nic_property_financing_valid($portfolio),'History admitted as old annual financing');
 foreach([['end'=>'2019-12-31'],['start'=>'2020-02-31'],['undatedSpecialRepaymentCents'=>-1],['undatedSpecialRepaymentYear'=>2019],['terms'=>[$loan['terms'][0],$loan['terms'][0]]],['annualValues'=>[$loan['annualValues'][0],$loan['annualValues'][0]]]] as $patch)
     $check(!nic_property_financing_valid(array_replace($portfolio,['loans'=>[array_replace($loan,$patch)]]),true),'Invalid history accepted');

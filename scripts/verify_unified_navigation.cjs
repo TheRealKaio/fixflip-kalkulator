@@ -449,7 +449,18 @@ async function checkAbcClose(popup){
      await page.evaluate(()=>window.NICDemo.store().setItems({
       'nic-settlement-draft-v1':null,'nic-settlement-archive-v1':'[]'
      }));
-     await page.locator('#nicContentView [data-nic-settlement-action="manual"]').click();
+     // A copied Button-Generator tile may have an editorial title rather
+     // than the built-in "Manuelle Erfassung" label. Sanitize its markup
+     // through the real content renderer and verify its href is the route
+     // that actually opens the manual wizard, not the information page.
+     await page.evaluate(()=>{
+      const markup='<div class="nic-generator-group nic-gap-16"><div class="nic-copy-tile-grid nic-generator-grid nic-row-1 nic-gap-16"><a class="nic-copy-tile" href="/nebenkostenabrechnung/?modus=manuell" aria-label="WEG-Abrechnung erstellen: Fertige Jahresabrechnung einlesen oder manuell erfassen"><strong class="nic-copy-tile__title">WEG-Abrechnung erstellen</strong><small class="nic-copy-tile__description">Fertige Jahresabrechnung einlesen oder manuell erfassen</small></a></div></div>';
+      document.getElementById('nicContentView').append(NICSettings.contentFragment(markup,NICSettings.current));
+     });
+     const generatedManual=page.getByRole('link',{name:'WEG-Abrechnung erstellen: Fertige Jahresabrechnung einlesen oder manuell erfassen',exact:true});
+     assert.equal(await generatedManual.getAttribute('href'),'http://localhost/nebenkostenabrechnung/?modus=manuell');
+     assert.equal(await generatedManual.getAttribute('data-nic-settlement-action'),null,'Custom title follows the ordinary generated-link path');
+     await generatedManual.click();
      await page.waitForURL('http://localhost/nebenkostenabrechnung/?modus=manuell');
      const objectSummary=module.locator('summary').filter({hasText:'2. Objekt'});
      await objectSummary.waitFor({state:'visible'});

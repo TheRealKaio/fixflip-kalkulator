@@ -957,7 +957,7 @@ function nic_loan_portfolio_valid($record): bool {
        !$money($record['annualDepreciationCents'])||!is_array($record['loans']??null)||!array_is_list($record['loans'])||
        count($record['loans'])>100||($record['status']??null)!==($record['loans']?'financed':'unfinanced'))return false;
     foreach($record['loans'] as $loan){
-        if(!$known($loan,['id','name','start','end','termMonths','principalCents','undatedSpecialRepaymentCents','undatedSpecialRepaymentYear','terms','annualValues'])||
+        if(!$known($loan,['id','name','kind','start','end','termMonths','principalCents','specialRepaymentCents','undatedSpecialRepaymentCents','undatedSpecialRepaymentYear','terms','annualValues'])||
            !$id($loan['id']??null)||!is_string($loan['name']??null)||trim($loan['name'])===''||mb_strlen($loan['name'])>150||
            !$date($loan['start']??null)||!$date($loan['end']??null)||($loan['end']!==''&&$loan['start']!==''&&$loan['end']<$loan['start'])||
            !array_key_exists('principalCents',$loan)||!$money($loan['principalCents'])||
@@ -965,16 +965,27 @@ function nic_loan_portfolio_valid($record): bool {
            !array_key_exists('undatedSpecialRepaymentCents',$loan)||!$money($loan['undatedSpecialRepaymentCents'])||
            !is_array($loan['terms']??null)||!array_is_list($loan['terms'])||!$loan['terms']||count($loan['terms'])>240||
            !is_array($loan['annualValues']??null)||!array_is_list($loan['annualValues'])||count($loan['annualValues'])>200)return false;
+        if(isset($loan['kind'])){
+            if(!in_array($loan['kind'],['mortgage','refinancing','buildingSociety','subsidized'],true)||!array_key_exists('specialRepaymentCents',$loan)||!$money($loan['specialRepaymentCents'])||
+               count($loan['terms'])!==1||($loan['terms'][0]['validFrom']??null)!==$loan['start']||
+               (!$loan['annualValues']&&!$loan['undatedSpecialRepaymentCents']&&$loan['principalCents']!==null&&$loan['specialRepaymentCents']>$loan['principalCents']))return false;
+        }elseif(array_key_exists('specialRepaymentCents',$loan))return false;
         $extra=$loan['undatedSpecialRepaymentCents'];$extraYear=$loan['undatedSpecialRepaymentYear']??null;
         if($extra>0?(!$year($extraYear)||($loan['start']!==''&&$extraYear<(int)substr($loan['start'],0,4))||($loan['principalCents']!==null&&$extra>$loan['principalCents'])):$extraYear!==null)return false;
         $dates=[];$years=[];
         foreach($loan['terms'] as $term){
-            if(!$known($term,['id','validFrom','monthlyRateCents','monthlyInterestCents'])||!$id($term['id']??null)||!$date($term['validFrom']??null)||
+            if(!$known($term,['id','validFrom','monthlyRateCents','monthlyInterestCents','openingBalanceCents'])||!$id($term['id']??null)||!$date($term['validFrom']??null)||
                ($loan['start']!==''&&($term['validFrom']===''||$term['validFrom']<$loan['start']))||
                ($loan['end']!==''&&$term['validFrom']!==''&&$term['validFrom']>$loan['end'])||isset($dates[$term['validFrom']]))return false;
             $dates[$term['validFrom']]=true;
             foreach(['monthlyRateCents','monthlyInterestCents'] as $k)if(!array_key_exists($k,$term)||!$money($term[$k]))return false;
             if($term['monthlyRateCents']!==null&&$term['monthlyInterestCents']!==null&&$term['monthlyInterestCents']>$term['monthlyRateCents'])return false;
+            if(isset($term['openingBalanceCents'])){
+                if(!$money($term['openingBalanceCents'])||$term['validFrom']==='')return false;
+                $previous=false;
+                foreach($loan['terms'] as $other)if(is_array($other)&&is_string($other['validFrom']??null)&&$other['validFrom']<$term['validFrom']){$previous=true;break;}
+                if(!$previous)return false;
+            }
         }
         foreach($loan['annualValues'] as $row){
             if(!$known($row,['id','year','interestCents','principalCents','specialRepaymentCents'])||!$id($row['id']??null)||!$year($row['year']??null)||
