@@ -3029,6 +3029,11 @@ Mit freundlichen Grüßen
      ]);
      target.lastElementChild.classList.add('settlement-distribution');
     }
+    // Format only report output. Keep the original allocation values for
+    // calculation, editing, import, and historical snapshots.
+    function reportMeaShare(value) {
+     return validReviewNumber(value)?parseGermanNumber(value).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}):value;
+    }
     function appendPositionTables(target, sections, amountForRow, snapshotRows) {
      const source = byId('unitReviewTable');
      const columns = [...source.tHead.rows[0].cells].slice(0, -1).map(cell => cell.textContent);
@@ -3079,8 +3084,13 @@ Mit freundlichen Grüßen
       const values = rows.map(row => {
        const [name, key, total, base, part, raw] = snapshotRows?row.values:valuesOf(row);
        const amount = id === 'umlagefaehig' && amountForRow ? amountForRow(row) : raw;
-       return [name, snapshotRows?row.note:row.querySelector('.review-note').value.trim(), allocationKeyLabel(key),
-        total && total + ' €', base, part, amount && (amount === 'Offen' ? amount : amount + ' €')];
+       const effectiveKey=snapshotRows?key:resolvedAllocationKey(row);
+       const mea=effectiveKey==='MEA';
+       const reportBase=mea?reportMeaShare(base):base,reportPart=mea?reportMeaShare(part):part;
+       const rounded=mea&&[base,part].some(value=>validReviewNumber(value)&&parseGermanNumber(value)!==parseGermanNumber(reportMeaShare(value)));
+       const note=snapshotRows?row.note:row.querySelector('.review-note').value.trim();
+       return [name, [note,rounded?'MEA gerundet dargestellt; Berechnung mit Originalwerten.':''].filter(Boolean).join(' · '), allocationKeyLabel(mea?'MEA':key),
+        total && total + ' €', reportBase, reportPart, amount && (amount === 'Offen' ? amount : amount + ' €')];
       });
       for (const cells of values) addValues(body.insertRow(), cells);
       addTotal(body, 'Zwischensumme', values);
