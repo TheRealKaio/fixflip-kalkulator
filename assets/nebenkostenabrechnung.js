@@ -6984,10 +6984,12 @@ ${form.elements.fromName.value}`;
       control.setAttribute('aria-describedby',explanation.id);
       column.append(row,explanation);return column;
      }
-     editor.append(
+     const termOptions=makeImportEl('div',undefined,'full subtenant-options');
+     termOptions.append(
       optionColumn(include,'Mehrerlös berücksichtigen','Nur aktivieren, wenn der zusätzliche Mietertrag dir als Vermieter zufließt.'),
       optionColumn(deduct,'Betriebs- und Heizkosten verrechnen','Aktivieren, wenn die Pauschalmiete Betriebs- und Heizkosten enthält. Es gelten automatisch die im jeweiligen Zeitraum gültigen Beträge des Hauptmieters.')
      );
+     editor.append(termOptions);
      const editActions=makeImportEl('div',undefined,'full subtenant-condition-actions');editor.append(editActions);
      const discardTerm=recordRemoveButton('Mietkondition',()=>{
       if(selected===baseDraft)return;
@@ -16483,7 +16485,7 @@ ${form.elements.fromName.value}`;
        :host([data-settlement-phone]) .lease-editor-dialog > form > .full.lease-cost-mode-field{grid-column:1/-1}
       }
       @media(min-width:1180px){
-       .lease-editor-dialog > form > div.full > fieldset.form-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+       .lease-editor-dialog:not(.subtenant-editor-dialog) > form > div.full > fieldset.form-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
       }
       @media(max-width:700px){
        .lease-editor-dialog.import-assignment-dialog{width:calc(100% - 24px);max-width:calc(100% - 24px);padding:14px}
@@ -17715,9 +17717,10 @@ ${form.elements.fromName.value}`;
       /* Hauptmietkonditionen have a four-field desktop row. The subtenant
          editor has a full-width effective date followed by two paired fields
          and two explanation columns, so its grid must stay at two columns. */
-      .subtenant-editor-dialog > form > .subtenant-short-term > fieldset.subtenant-condition-editor{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
-      .subtenant-editor-dialog > form > .subtenant-short-term > fieldset.subtenant-condition-editor > .field.full{grid-column:1/-1}
-      @media(max-width:700px){.subtenant-editor-dialog > form > .subtenant-short-term > fieldset.subtenant-condition-editor{grid-template-columns:minmax(0,1fr)}}
+      .subtenant-editor-dialog > form > div.full.subtenant-short-term > fieldset.subtenant-condition-editor{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+      .subtenant-editor-dialog > form > div.full.subtenant-short-term > fieldset.subtenant-condition-editor > .field.full{grid-column:1/-1}
+      @media(max-width:700px){.subtenant-editor-dialog > form > div.full.subtenant-short-term > fieldset.subtenant-condition-editor{grid-template-columns:minmax(0,1fr)}}
+      .subtenant-options{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;min-width:0;align-items:start}
       .subtenant-option{min-width:0}
       .subtenant-option-label{display:flex;align-items:flex-start;gap:8px;font-weight:600}
       .subtenant-option-label input{flex:none}
@@ -17728,7 +17731,7 @@ ${form.elements.fromName.value}`;
        .subtenant-editor-dialog > p.mini{margin-block:5px}
        .subtenant-option + .subtenant-option{border-inline-start:1px solid var(--nic-border);padding-inline-start:12px}
       }
-      @media(max-width:700px){.subtenant-option{grid-column:1/-1}}
+      @media(max-width:700px){.subtenant-options{grid-template-columns:minmax(0,1fr)}}
 
       #statistik .portfolio-detail-list dd{margin:0;text-align:end;max-width:38vw;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
       #statistik .portfolio-issues{padding-inline-start:20px}

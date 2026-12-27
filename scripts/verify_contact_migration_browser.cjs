@@ -566,7 +566,8 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await dialog.getByText('953,00 €',{exact:true}).waitFor();
   await dialog.getByText('1.203,00 €',{exact:true}).waitFor();
   await dialog.getByText('1.550,00 €',{exact:true}).waitFor();
-  for(const width of [1440,768,390,320]){
+  async function verifySubtenantTermLayout(){
+  for(const width of [1440,1180,1024,768,390,320]){
    await page.setViewportSize({width,height:1000});
    const layout=await dialog.evaluate(el=>{
     const rect=label=>el.querySelector('[aria-label="'+label+'"]').closest('.field').getBoundingClientRect();
@@ -574,14 +575,19 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
     const b=el.querySelector('[aria-label="Betriebs- und Heizkosten verrechnen"]').closest('.subtenant-option').getBoundingClientRect();
     const date=rect('Gültig ab'),amount=rect('Pauschalmiete des Untermieters'),basis=rect('Betrag gilt für');
     return {optionsPaired:Math.abs(a.top-b.top)<2&&b.left>=a.right-1,
+      optionsBelow:Math.min(a.top,b.top)>=Math.max(amount.bottom,basis.bottom)+4,
+      fullWidthOptions:Math.abs(a.left-amount.left)<2&&Math.abs(b.right-basis.right)<2,
+      alignedColumns:Math.abs(a.right-amount.right)<2&&Math.abs(b.left-basis.left)<2,
       optionsStacked:b.top>=a.bottom-1,fieldsPaired:Math.abs(amount.bottom-basis.bottom)<2&&basis.left>=amount.right-1,
       fieldsStacked:basis.top>=amount.bottom-1,dateFull:amount.top>=date.bottom-1&&date.left<=amount.left+1&&date.right>=basis.right-1,
       overflow:el.scrollWidth-el.clientWidth};
    });
-   assert(layout.dateFull&&layout.overflow<=1&&(width>700?layout.optionsPaired&&layout.fieldsPaired:layout.optionsStacked&&layout.fieldsStacked),
+   assert(layout.dateFull&&layout.optionsBelow&&layout.fullWidthOptions&&layout.overflow<=1&&(width>700?layout.optionsPaired&&layout.fieldsPaired&&layout.alignedColumns:layout.optionsStacked&&layout.fieldsStacked),
     'Responsive subtenant date, amount and options at '+width+'px: '+JSON.stringify(layout));
   }
   await page.setViewportSize({width:1440,height:1000});
+  }
+  await verifySubtenantTermLayout();
   await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
   await dialog.waitFor({state:'detached'});
   assert.deepEqual(primarySnapshot(draft().leases[0]),mainWithCosts);
@@ -614,6 +620,7 @@ const html='<html lang="de"><meta charset="utf-8"><main id="nicContentView"></ma
   await dialog.getByRole('button',{name:'Speichern',exact:true}).click();
   await dialog.getByText('Gültig ab muss nach dem Einzug',{exact:false}).waitFor();
   await validFrom.fill('2027-01-01');
+  await verifySubtenantTermLayout();
   await dialog.getByLabel('Pauschalmiete des Untermieters',{exact:true}).blur();
   assert.equal(await dialog.getByLabel('Pauschalmiete des Untermieters',{exact:true}).inputValue(),'1.600,00');
   await dialog.getByText('1.003,00 €',{exact:true}).waitFor();
