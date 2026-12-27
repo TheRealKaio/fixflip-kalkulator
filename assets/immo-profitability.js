@@ -737,7 +737,7 @@
    const actualInterest=nonnegative(actual?.interestCents),actualPrincipal=nonnegative(actual?.principalCents);
    const i=actualInterest?round(actual.interestCents*fraction):b.unknownInterest?null:round(b.interest);
    const p=actualPrincipal?round(actual.principalCents*fraction):b.unknownPrincipal?null:!actualInterest&&!b.unknownRate&&i!==null?round(b.rate)-i:round(b.principal);
-   const special=nonnegative(actual?.specialRepaymentCents)?actual.specialRepaymentCents:0;
+   const special=loan.kind&&loan.start&&loan.end?0:nonnegative(actual?.specialRepaymentCents)?actual.specialRepaymentCents:0;
    // No payment date is known for an annual special repayment. Never invent
    // one for a partial-year report.
    const extra=fraction===1?special:0;
@@ -797,7 +797,21 @@
   return {amount,unresolved:unresolved.some(item=>periods.some(p=>p.from<=item.to&&p.to>=item.from))};
  }
  function loanPeriod(loan,periods,inferenceLoan=loan){
-  const base=baseLoanPeriod(loan,periods),estimated=inferredForPeriods(inferenceLoan,periods);
+  const base=baseLoanPeriod(loan,periods);
+  // One independent loan, one entered total. Allocate it according to actual
+  // calendar months in this contract, incl. day-weighted boundary months.
+  // Cumulative cent rounding means a full sequence always totals exactly.
+  let estimated;
+  if(inferenceLoan.kind){
+   const from=day(inferenceLoan.start),to=day(inferenceLoan.end),total=inferenceLoan.specialRepaymentCents;
+   let amount=0;
+   if(nonnegative(total)&&Number.isFinite(from)&&Number.isFinite(to)&&to>=from){
+    const weight=periodMonths([{from,to}]);
+    const cumulative=end=>end<from?0:round(total*periodMonths([{from,to:Math.min(end,to)}])/weight);
+    for(const period of periods){const a=Math.max(from,period.from),b=Math.min(to,period.to);if(b>=a)amount+=cumulative(b)-cumulative(a-1);}
+   }
+   estimated={amount,unresolved:false};
+  }else estimated=inferredForPeriods(inferenceLoan,periods);
   return {...base,rate:base.rate===null?null:base.rate+estimated.amount,principal:base.principal===null?null:base.principal+estimated.amount,
    ...(estimated.amount?{estimatedAdditionalPrincipal:estimated.amount}:{}),...(estimated.unresolved?{balanceDifferenceUnresolved:true}:{})};
  }
@@ -823,7 +837,7 @@
    const from=day(anchor?.validFrom||loan.start),basis=anchor?.openingBalanceCents??loan.principalCents;
    if(!nonnegative(basis)||!Number.isFinite(from)||!loan.start&&!anchor)return [];
    let to=day(target),termLimited=false;
-   if(loan.start&&Number.isInteger(loan.termMonths)&&loan.termMonths>0){
+   if(!loan.kind&&loan.start&&Number.isInteger(loan.termMonths)&&loan.termMonths>0){
     const start=new Date(day(loan.start)*DAY),limit=Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+loan.termMonths,0)/DAY;
     // A follow-on balance in the month the former term expires (or later)
     // supersedes that old projection limit. An actual end date still governs.
@@ -842,7 +856,7 @@
    // A cumulative undated correction may already be included in the opening
    // balance. Ignore it with a new reference; use only later annual values.
    const hasReference=ordered.slice(1).some(t=>t.validFrom&&t.validFrom<=localDate()&&nonnegative(t.openingBalanceCents));
-   const extra=!hasReference&&!anchor&&nonnegative(loan.undatedSpecialRepaymentCents)&&loan.undatedSpecialRepaymentYear<=Number(dateText(to).slice(0,4))?loan.undatedSpecialRepaymentCents:0;
+   const extra=(!loan.kind||!loan.start||!loan.end)&&!hasReference&&!anchor&&nonnegative(loan.undatedSpecialRepaymentCents)&&loan.undatedSpecialRepaymentYear<=Number(dateText(to).slice(0,4))?loan.undatedSpecialRepaymentCents:0;
    return [{cents:Math.max(0,basis-result.principal-extra),asOf:dateText(to),termLimited,label:loan.name||'Kredit',...(anchor?{basisDate:anchor.validFrom}: {})}];
   });
  }
@@ -1087,7 +1101,7 @@
      issues.push('Objektfinanzierung oder Objekt-AfA kann mangels vollständiger Bezugsfläche nicht aufgeteilt werden.');
     if(localPeriod.partialSpecial||ownPeriod.partialSpecial)issues.push('Sondertilgung ohne Zahlungsdatum kann einem Teiljahr nicht sicher zugeordnet werden.');
     const estimatedAdditionalPrincipal=(localPeriod.estimatedAdditionalPrincipal||0)+(ownPeriod.estimatedAdditionalPrincipal?allocate(ownPeriod.estimatedAdditionalPrincipal,areaValues)?.[i]||0:0);
-    if(estimatedAdditionalPrincipal)issues.push('Zusätzliche Tilgung ist aus der bekannten Restschuld rechnerisch auf frühere Zeiträume verteilt und keine bestätigte Einzelzahlung.');
+    if(estimatedAdditionalPrincipal)issues.push('Sondertilgung ist rechnerisch zeitanteilig verteilt und keine bestätigte Einzelzahlung.');
     if(localPeriod.balanceDifferenceUnresolved||ownPeriod.balanceDifferenceUnresolved)issues.push('Die Restschulddifferenz kann nicht als zusätzliche Tilgung ermittelt werden; bitte Bankwerte und Konditionen prüfen.');
     const finance=Object.fromEntries(financeKeys.map(key=>{
      if(modernOwn||modernLocal){

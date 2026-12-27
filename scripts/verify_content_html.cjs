@@ -146,6 +146,13 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     assert.equal(await previewLink.getAttribute('href'),destination);
     assert((await code.inputValue()).includes('href="'+destination.replace('&','&amp;')+'"'),'HTML contains a real escaped href');
    }
+   // The plain manual-entry preset must also survive a customized title.
+   await target.selectOption('manual');
+   await generator.locator('#generatorTitle1').fill('WEG-Abrechnung erstellen');
+   assert.equal(await previewLink.getAttribute('href'),'/fixflip-kalkulator/nebenkostenabrechnung/?modus=manuell');
+   assert((await code.inputValue()).includes('href="/fixflip-kalkulator/nebenkostenabrechnung/?modus=manuell"'));
+   assert((await code.inputValue()).includes('WEG-Abrechnung erstellen'));
+   await target.selectOption('statistik');
    await target.selectOption('custom');
    assert(await href.isVisible());
    await href.fill('/preise/?test=a&weiter=b');

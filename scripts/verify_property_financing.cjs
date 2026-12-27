@@ -19,7 +19,7 @@ const database=new Map([[1,initial(true)],[2,initial()]]);
  try{
   async function pageFor(owner){
    const page=await browser.newPage({viewport:{width:1440,height:950}});
-   page.setDefaultTimeout(8000);const errors=[];page.on('pageerror',error=>{errors.push(error.message);console.error(error.stack);});page.on('dialog',dialog=>dialog.message().startsWith('Alle aktuellen Finanzierungsangaben')?dialog.accept():dialog.dismiss());
+   page.setDefaultTimeout(8000);const errors=[];page.on('pageerror',error=>{errors.push(error.message);console.error(error.stack);});page.on('dialog',dialog=>/^(Alle aktuellen Finanzierungsangaben|Diesen Kredit löschen)/.test(dialog.message())?dialog.accept():dialog.dismiss());
    await page.route('http://localhost/**',route=>route.request().url().endsWith('/checkbox.css')?
     route.fulfill({contentType:'text/css',path:'assets/checkbox.css'}):route.fulfill(route.request().url().endsWith('.js')?{contentType:'text/javascript',body:source}:
     {contentType:'text/html',body:'<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/checkbox.css" data-nic-checkboxes><main id="nicContentView"></main><script src="/app.js"></script></html>'}));
@@ -91,60 +91,46 @@ async function openPropertyView(page,name){
     const invalid=amounts.some(input=>{const style=getComputedStyle(input),pseudo=getComputedStyle(input.parentElement,'::after');return style.textAlign!=='right'||!pseudo.content.includes('€')||!/^$|^[-.0-9]+,[0-9]{2}$/.test(input.value);});
     return {overlap,outside,invalid,amounts:amounts.length};
    });
-   assert.ok(fields.amounts>=4&& !fields.overlap&&!fields.outside&&!fields.invalid,JSON.stringify({width,fields}));
+   assert.ok(fields.amounts>=5&& !fields.overlap&&!fields.outside&&!fields.invalid,JSON.stringify({width,fields}));
 
   }
-  await dlg.getByRole('button',{name:'+ Kreditkonditionen hinzufügen',exact:true}).click();
-  // The new condition is immediately editable; its previous condition remains in history.
-  const cards=dlg.locator('.financing-card').filter({has:page.getByLabel('Gültig ab',{exact:true})});
-  const newTerm=cards.first();
-  await newTerm.getByLabel('Gültig ab',{exact:true}).fill(years.current+'-01-01');
-  await newTerm.getByLabel('Monatliche Kreditrate',{exact:true}).fill('900');
-  await newTerm.getByLabel('Davon Zinsen',{exact:true}).fill('300');
-  const opening=newTerm.getByLabel('Restschuld bei Konditionsbeginn (optional)',{exact:true});
-  await opening.fill('60000');await opening.blur();
-  assert.equal(await opening.inputValue(),'60.000,00');
-  for(const [width,height] of [[1440,950],[810,1080],[390,844],[320,660]]){
-   await page.setViewportSize({width,height});
-   const geometry=await opening.evaluate(el=>{
-    const row=el.closest('.financing-condition-date-fields'),date=row.querySelector('input[type=date]').getBoundingClientRect(),balance=el.closest('.input-with-unit').getBoundingClientRect(),dialog=el.closest('dialog');
-    return {paired:Math.abs(date.bottom-balance.bottom)<2&&balance.left>=date.right+2,stacked:balance.top>=date.bottom+2,overflow:dialog.scrollWidth-dialog.clientWidth,unit:el.parentElement.dataset.unit,align:getComputedStyle(el).textAlign};
-   });
-   assert.ok((width>600?geometry.paired:geometry.stacked)&&geometry.overflow<=1&&geometry.unit==='€'&&geometry.align==='right',JSON.stringify({width,geometry}));
-  }
-  await page.setViewportSize({width:1440,height:950});
-  await dlg.getByRole('button',{name:'+ Jahreswerte hinzufügen',exact:true}).click();
-  const actual=dlg.locator('.financing-card').filter({hasText:'Ist laut Bank'});
-  await actual.getByLabel('Abrechnungsjahr',{exact:true}).fill(years.previous);
-  await actual.getByLabel('Zinsen',{exact:true}).fill('2400');
-  await actual.getByLabel('Reguläre Tilgung',{exact:true}).fill('4800');
-  await actual.getByLabel('Sondertilgung',{exact:true}).fill('5000');
+  assert.equal(await dlg.getByRole('button',{name:'+ Kreditkonditionen hinzufügen',exact:true}).count(),0);
+  assert.equal(await dlg.getByRole('button',{name:'+ Jahreswerte hinzufügen',exact:true}).count(),0);
+  await field('Kreditart').selectOption('mortgage');
+  await field('Laufzeit').fill('60');
+  assert.equal(await field('Kreditende').inputValue(),String(Number(years.previous)+4)+'-12-31');
+  await field('Sondertilgung (optional)').fill('50000');
+  await field('Sondertilgung (optional)').blur();
+  assert.equal(await field('Sondertilgung (optional)').inputValue(),'50.000,00');
   await dlg.getByRole('button',{name:'Kredit übernehmen',exact:true}).click();
   await dlg.getByLabel('Jährliche Abschreibung (AfA)').fill('2400');
   // The parent Save is the only persistent operation.
   assert.equal(persisted().objects[0].financingProfile,undefined);
   await dlg.getByRole('button',{name:'+ Kredit hinzufügen',exact:true}).click();
-  await field('Kreditbezeichnung').fill('Modernisierungskredit');
+  await field('Kreditart').selectOption('subsidized');
+  await field('Kreditbeginn').fill(years.current+'-07-01');
+  await field('Laufzeit').fill('120');
+  assert.equal(await field('Kreditende').inputValue(),String(Number(years.current)+10)+'-06-30');
   await field('Finanzierte Summe').fill('25000');
   await field('Monatliche Kreditrate').fill('180');
   await field('Davon Zinsen').fill('90');
   await dlg.getByRole('button',{name:'Kredit übernehmen',exact:true}).click();
   assert.equal(await dlg.getByRole('button',{name:'Bearbeiten',exact:true}).count(),2);
+  assert.equal(await dlg.getByRole('button',{name:'Kredit löschen',exact:true}).count(),2);
   await dlg.getByRole('button',{name:'Speichern',exact:true}).click();await dlg.waitFor({state:'detached'});
   assert.equal(persisted().objects[0].financingProfile.loans.length,2);
   const profile=persisted().objects[0].financingProfile;
   assert.equal(profile.annualDepreciationCents,240000);
-  assert.equal(profile.loans[0].undatedSpecialRepaymentCents,null);
-  assert.equal(profile.loans[0].terms.length,2);
-  assert.equal(profile.loans[0].terms.find(term=>term.validFrom===years.current+'-01-01').openingBalanceCents,6000000);
-  assert.equal(profile.loans[0].annualValues[0].specialRepaymentCents,500000);
+  assert.equal(profile.loans[0].specialRepaymentCents,5000000);
+  assert.equal(profile.loans[0].terms.length,1);
+  assert.equal(profile.loans[1].kind,'subsidized');
   assert.deepEqual(persisted().objects[0].financing[years.previous],historical);
   await page.reload();dlg=await open(page);
   assert.equal(await dlg.getByRole('button',{name:'Bearbeiten',exact:true}).count(),2);
-  await dlg.getByRole('button',{name:'Bearbeiten',exact:true}).first().click();
-  assert.equal(await dlg.getByLabel('Bisherige Sondertilgung ohne Jahresbezug (optional)',{exact:true}).count(),0);
-  assert.equal(await dlg.getByLabel('Restschuld bei Konditionsbeginn (optional)',{exact:true}).inputValue(),'60.000,00');
-  await dlg.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  // Deleting an individual credit is reversible until the parent is saved.
+  await dlg.getByRole('button',{name:'Kredit löschen',exact:true}).first().click();
+  assert.equal(await dlg.getByRole('button',{name:'Bearbeiten',exact:true}).count(),1);
+  assert.equal(persisted().objects[0].financingProfile.loans.length,2);
   await dlg.getByRole('button',{name:'Abbrechen',exact:true}).click();await dlg.waitFor({state:'detached'});
   dlg=await open(page,'einheiten');
   assert.match(await dlg.locator('.heating-master-info').innerText(),/Beim Objekt sind bereits/);

@@ -2,7 +2,7 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const source=fs.readFileSync('assets/nebenkostenabrechnung.js','utf8');
 const slice=(a,b)=>{const i=source.indexOf(a),j=source.indexOf(b,i);assert.ok(i>=0&&j>i,a);return source.slice(i,j);};
-const api=new Function(slice('  const propertyFinancingCentsMax=','  // The global module rule')+slice('    // Financing workbook v1:','    // End financing workbook v1.')+'\nreturn {validLoanPortfolio,loanPortfolioFor,financingProfileWorkbookTab,importFinancingProfileTab,loanHistoryWorkbookTab,importLoanHistoryTab};')();
+const api=new Function(slice('  const propertyFinancingCentsMax=','  // The global module rule')+slice('    // Financing workbook v1:','    // End financing workbook v1.')+'\nreturn {validLoanPortfolio,loanPortfolioFor,independentLoanPortfolio,loanEnd,loanMonths,financingProfileWorkbookTab,importFinancingProfileTab,loanHistoryWorkbookTab,importLoanHistoryTab};')();
 const prior={status:'financed',startYear:2020,startMonth:4,termMonths:180,principalCents:15000000,monthlyRateCents:60000,monthlyInterestCents:20000,annualDepreciationCents:240000};
 let nextId=0;const profile=api.loanPortfolioFor({financingProfile:prior},()=>String(++nextId));
 assert.equal(profile.loans[0].start,'2020-04-01');assert.equal(profile.loans[0].terms[0].monthlyRateCents,60000);
@@ -44,3 +44,19 @@ const old=api.loanPortfolioFor({financing:{2024:{...prior,startYear:undefined,st
 assert.equal(old.loans[0].terms.length,2);
 assert.ok(api.validLoanPortfolio(old));
 console.log('PASS: loan profile migration, exact workbook roundtrip, optional values, invalid amount and duplicate year rejection.');
+
+const stats=require('../assets/immo-profitability.js');
+const migrated=api.independentLoanPortfolio(anchored,()=>String(++nextId),stats);
+assert.equal(migrated.loans.length,2);
+assert.equal(migrated.loans[0].end,'2026-06-30');
+assert.equal(migrated.loans[1].principalCents,6000000);
+assert.equal(migrated.loans[1].kind,'refinancing');
+assert.equal(migrated.loans.reduce((sum,l)=>sum+(l.specialRepaymentCents||0),0),1734567);
+assert.ok(api.validLoanPortfolio(migrated));
+const modernRows=strings(api.loanHistoryWorkbookTab([{...fixture.objects[0],financingProfile:migrated}],[]));
+assert.equal(modernRows[0][21],'Kreditart');
+assert.deepEqual(api.importLoanHistoryTab({objects:[{id:'o'}],units:[]},modernRows).objects[0].financingProfile,migrated);
+assert.equal(api.loanEnd('2025-01-01',120),'2034-12-31');
+assert.equal(api.loanEnd('2024-02-29',12),'2025-02-28');
+assert.equal(api.loanMonths('2025-01-01','2034-12-31'),120);
+console.log('PASS: independent loan conversion preserves amounts, spans and old bank values; new workbook fields roundtrip.');

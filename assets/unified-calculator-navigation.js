@@ -157,7 +157,7 @@ document.addEventListener('click',event=>{
  if(!tile||event.defaultPrevented||event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
  const href=tile.getAttribute('href');if(!href)return;
  const url=new URL(href,location.href);
- if(url.origin!==location.origin||routeKey(url.pathname)!=='settlement')return;
+ if(url.origin!==location.origin||routeKey(url.pathname)!=='settlement'||url.search||url.hash)return;
  event.preventDefault();event.stopImmediatePropagation();
  // Navigate inside the app; Pages does not provide a generic SPA rewrite.
  select('settlement',true);
@@ -182,6 +182,11 @@ document.addEventListener('click',event=>{
  if(link?.hasAttribute('data-nic-document-navigation'))return;
  if(link&&document.querySelector('.deal-type-card')){
   const url=new URL(link.href,location.href),key=routeKey(url.pathname);
+  // Settlement entry and menu links need their complete destination, including
+  // modus and bereich. The path-only SPA route would copy the current search
+  // instead and reopen the informational page. Use the same document entry
+  // as the built-in manual starter; ordinary information links stay in the SPA.
+  if(key==='settlement'&&url.search)return;
   if(url.origin===location.origin&&key&&!url.hash&&!link.download&&(!link.target||link.target==='_self')){
    event.preventDefault();select(key,true);return;
   }

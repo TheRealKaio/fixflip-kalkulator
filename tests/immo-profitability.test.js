@@ -1179,3 +1179,28 @@ test('subtenant deletion protects only positively paid, included, accounted peri
  const unpaid={...paid,id:'unpaid',shortTerm:{amountCents:0,basis:'monthly',includeSurplus:true,deductAncillary:true}};
  assert.deepEqual(api.shortTermCalculation({...main,residents:[paid,unpaid]},'2025-01-01','2025-12-31'),api.shortTermCalculation({...main,residents:[paid]},'2025-01-01','2025-12-31'));
 });
+
+test('independent typed loans with overlapping periods distribute only their own special repayments',()=>{
+ const api=require('../assets/immo-profitability.js');
+ const date=s=>Date.parse(s)/86400000;
+ const year=y=>({from:date(y+'-01-01'),to:date(y+'-12-31')});
+ const a={id:'a',kind:'mortgage',name:'Immobiliendarlehen',start:'2020-01-01',end:'2024-12-31',termMonths:60,principalCents:20000000,specialRepaymentCents:4000000,terms:[{validFrom:'2020-01-01',monthlyRateCents:80000,monthlyInterestCents:30000}],annualValues:[]};
+ const b={id:'b',kind:'refinancing',name:'Anschlussfinanzierung',start:'2025-01-01',end:'2034-12-31',termMonths:120,principalCents:13000000,specialRepaymentCents:1200000,terms:[{validFrom:'2025-01-01',monthlyRateCents:75000,monthlyInterestCents:35000}],annualValues:[]};
+ const c={id:'c',kind:'subsidized',name:'Förderdarlehen',start:'2024-07-01',end:'2034-06-30',termMonths:120,principalCents:2000000,specialRepaymentCents:null,terms:[{validFrom:'2024-07-01',monthlyRateCents:15000,monthlyInterestCents:5000}],annualValues:[]};
+ const profile={loans:[a,b,c],annualDepreciationCents:null};
+ assert.equal(api.financeForPeriods(profile,[year(2020)]).estimatedAdditionalPrincipal,800000);
+ assert.equal(api.financeForPeriods(profile,[year(2024)]).rate,1850000);
+ assert.equal(api.financeForPeriods(profile,[year(2024)]).interest,390000);
+ assert.equal(api.financeForPeriods(profile,[year(2024)]).principal,1460000);
+ assert.equal(api.financeForPeriods(profile,[year(2025)]).rate,1200000);
+ assert.equal(api.financeForPeriods(profile,[year(2025)]).interest,480000);
+ assert.equal(api.financeForPeriods(profile,[year(2025)]).principal,720000);
+ assert.equal(api.financeForPeriods(profile,[year(2035)]).rate,0);
+ const partial={...a,start:'2020-04-15',end:'2025-04-14',specialRepaymentCents:4000001,annualValues:[]};
+ partial.terms=[{...a.terms[0],validFrom:partial.start}];
+ let total=0;for(let y=2020;y<=2025;y++)total+=api.financeForPeriods({loans:[partial]},[year(y)]).estimatedAdditionalPrincipal||0;
+ assert.equal(total,4000001);
+ const withOld={...a,annualValues:[{year:2022,interestCents:360000,principalCents:600000,specialRepaymentCents:800000}],undatedSpecialRepaymentCents:500000,undatedSpecialRepaymentYear:2022};
+ assert.equal(api.financeForPeriods({loans:[withOld]},[year(2022)]).principal,1400000,'legacy annual special is not counted twice');
+ assert.equal(api.estimatesFor({loans:[withOld]},2022)[0].cents,15800000);
+});
