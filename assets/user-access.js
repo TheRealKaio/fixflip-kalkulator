@@ -594,13 +594,17 @@ async function openPersonalBackup(){
   if(cancelled||user?.id!==owner)throw Error('Benutzerkonto gewechselt.');
   return result;
  };
- const saveFile=(backup,kind='Datensicherung')=>{
+ const backupUrls=new Set();
+ const releaseBackupUrls=()=>{for(const url of backupUrls)URL.revokeObjectURL(url);backupUrls.clear();};
+ const downloadLink=(backup,text,kind='Datensicherung')=>{
   if(backup?.format!=='nic-personal-backup-v1')throw Error('Die Sicherung wurde nicht bestätigt.');
-  const url=URL.createObjectURL(new Blob([JSON.stringify(backup)],{type:'application/json'})),link=element('a');
-  link.href=url;link.download=window.NICExportNames.name(kind,'json');link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  const url=URL.createObjectURL(new Blob([JSON.stringify(backup)],{type:'application/json'}));
+  backupUrls.add(url);
+  const link=element('a',text,{class:'nic-auth-button'});link.href=url;link.download=window.NICExportNames.name(kind,'json');
+  return link;
  };
  const menu=()=>{
-  status.textContent='';
+  releaseBackupUrls();status.textContent='';
   const actions=element('div',null,{class:'nic-personal-backup-actions'});
   const intro=element('p','Sichere deine Daten regelmäßig, damit du sie bei Bedarf wiederherstellen kannst.');
   const save=element('button','Meine Daten sichern',{type:'button'}),restore=element('button','Daten wiederherstellen',{type:'button'});
@@ -615,7 +619,7 @@ async function openPersonalBackup(){
   const label=element('label','Sicherungspasswort'),password=element('input',null,{type:'password',minlength:'16',maxlength:'128',autocomplete:restore?'current-password':'new-password',required:'required'});
   label.append(password);
   const description=element('p',restore?'Gib das Passwort ein, das du beim Sichern vergeben hast. Deine Anmeldedaten bleiben unverändert.':'Vergib ein Passwort mit mindestens 16 Zeichen. Damit schützt du deine Sicherung. Merke es dir gut: Ohne dieses Passwort kannst du die Datei nicht wiederherstellen.');
-  const form=element('form'),buttons=element('div',null,{class:'nic-auth-actions'}),back=element('button','Zurück',{type:'button'}),submit=element('button',restore?'Sicherung prüfen':'Sicherung herunterladen',{type:'submit'});
+  const form=element('form'),buttons=element('div',null,{class:'nic-auth-actions'}),back=element('button','Zurück',{type:'button'}),submit=element('button',restore?'Sicherung prüfen':'Sicherung erstellen',{type:'submit'});
   let file=null,repeat=null;
   if(restore){
    const fileLabel=element('label','Sicherungsdatei auswählen'),field=element('input',null,{type:'file',accept:'.json,application/json',required:'required'});fileLabel.append(field);file=field;form.append(fileLabel);
@@ -633,7 +637,11 @@ async function openPersonalBackup(){
    setBusy(true);status.textContent=restore?'Sicherung wird geprüft …':'Sicherung wird erstellt …';
    try{
     if(!restore){
-     const result=await request('export',{passphrase});saveFile(result.backup);menu();status.textContent='Deine Datensicherung steht zum Download bereit.';
+     const result=await request('export',{passphrase});
+     const download=downloadLink(result.backup,'Sicherung herunterladen'),back=element('button','Zurück',{type:'button'});
+     back.onclick=menu;download.addEventListener('click',()=>{status.textContent='Deine Datensicherung wird heruntergeladen.';});
+     body.replaceChildren(element('h3','Sicherung bereit'),element('p','Lade deine verschlüsselte Sicherungsdatei herunter und bewahre sie zusammen mit deinem Sicherungspasswort sicher auf.'),download,element('div',null,{class:'nic-auth-actions'}));
+     body.lastElementChild.append(back);status.textContent='';
     }else{
      const chosen=file.files[0];if(!chosen||chosen.size>36000000)throw Error('Bitte eine gültige Sicherungsdatei mit höchstens 36 MB auswählen.');
      let backup;try{backup=JSON.parse(await chosen.text());}catch{throw Error('Diese Datei ist keine gültige Sicherung.');}
@@ -654,12 +662,12 @@ async function openPersonalBackup(){
    checked.summary.leases+' Mietverhältnisse',checked.summary.settlements+' Abrechnungen',checked.summary.documents+' Dokumente'
   ].join(' · '):checked.documentCount+' Dokumente.',{class:'nic-subtext'});
   const info=element('p','Die Sicherung wurde geprüft und gehört zu deinem Konto. Deine vorhandenen Daten werden auf diesen Stand zurückgesetzt. Neu hinzugekommene Datensätze oder gelöschte Inhalte werden nicht unbemerkt überschrieben.');
-  const download=element('button','Aktuellen Datenstand sichern',{type:'button'}),back=element('button','Abbrechen',{type:'button'}),apply=element('button','Daten wiederherstellen',{type:'button',disabled:'disabled'});
+  const download=downloadLink(checked.recovery,'Aktuellen Datenstand sichern','Datensicherung-vor-Wiederherstellung'),back=element('button','Abbrechen',{type:'button'}),apply=element('button','Daten wiederherstellen',{type:'button',disabled:'disabled'});
   let recoveryDownloaded=false;
   const actions=element('div',null,{class:'nic-auth-actions'});actions.append(back,apply);
   body.replaceChildren(element('h3','Sicherung geprüft'),summary,counts,info,download,element('p','Speichere vor der Wiederherstellung vorsichtshalber deinen aktuellen Datenstand.',{class:'nic-subtext'}),actions);
   back.onclick=menu;
-  download.onclick=()=>{try{saveFile(checked.recovery,'Datensicherung-vor-Wiederherstellung');recoveryDownloaded=true;apply.disabled=false;status.textContent='Aktueller Datenstand zum Download bereitgestellt.';}catch(error){status.textContent=error.message;}};
+  download.onclick=event=>{if(busy){event.preventDefault();return;}recoveryDownloaded=true;apply.disabled=false;status.textContent='Aktueller Datenstand zum Download bereitgestellt.';};
   apply.onclick=async()=>{
    if(busy||!recoveryDownloaded||!window.confirm('Deine eigenen Daten auf den geprüften Sicherungsstand zurücksetzen?'))return;
    setBusy(true);status.textContent='Daten werden wiederhergestellt …';
@@ -673,7 +681,7 @@ async function openPersonalBackup(){
  }
  close.onclick=()=>{if(!busy)modal.close();};
  modal.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
- modal.addEventListener('close',()=>{cancelled=true;modal.remove();},{once:true});
+ modal.addEventListener('close',()=>{cancelled=true;releaseBackupUrls();modal.remove();},{once:true});
  modal.append(heading,body,status);document.body.append(modal);menu();modal.showModal();
 }
 
@@ -1372,6 +1380,7 @@ const css=element('style');css.textContent=`
 .nic-personal-backup-actions>section{display:grid;gap:4px;min-width:0}
 .nic-personal-backup-actions>section+section{padding-top:16px;border-top:1px solid var(--line,#e2e8f0)}
 .nic-personal-backup-actions>section>button{width:100%;min-height:46px}
+.nic-personal-backup a.nic-auth-button{width:100%;max-width:100%;min-height:46px}
 .nic-auth-dialog.nic-personal-backup p{hyphens:auto;-webkit-hyphens:auto;overflow-wrap:break-word}
 .nic-personal-backup-actions>section>p{margin:0}
 .nic-personal-backup form{display:grid;gap:12px}
