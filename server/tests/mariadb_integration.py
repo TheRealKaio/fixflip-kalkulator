@@ -91,7 +91,7 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                     {"id":"loan-"+x,"name":"Kauf","start":"2020-01-01","end":"","termMonths":360,"principalCents":15000000,
                     "undatedSpecialRepaymentCents":1234567 if x=="a" else 765432,"undatedSpecialRepaymentYear":2026,
                     "terms":[{"id":"term-"+x,"validFrom":"2020-01-01","monthlyRateCents":60000,"monthlyInterestCents":20000},
-                             {"id":"term-new-"+x,"validFrom":"2026-07-01","monthlyRateCents":75000,"monthlyInterestCents":26000}],
+                             {"id":"term-new-"+x,"validFrom":"2026-07-01","monthlyRateCents":75000,"monthlyInterestCents":26000,"openingBalanceCents":6000000 if x=="a" else 7000000}],
                     "annualValues":[{"id":"annual-"+x,"year":2025,"interestCents":240000,"principalCents":480000,"specialRepaymentCents":500000}]}
                 ]}
                 obj["meters"]=[{
@@ -130,6 +130,9 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             invalid_extra=financing_draft("a")
             invalid_extra["objects"][0]["financingProfile"]["loans"][0]["annualValues"][0]["specialRepaymentCents"]=-1
             call("user-data",{"payload":{"values":{draft_key:json.dumps(invalid_extra)}},"revision":1},"a",query("a"),status=400)
+            invalid_opening=financing_draft("a")
+            invalid_opening["objects"][0]["financingProfile"]["loans"][0]["terms"][1]["openingBalanceCents"]=-1
+            call("user-data",{"payload":{"values":{draft_key:json.dumps(invalid_opening)}},"revision":1},"a",query("a"),status=400)
             duplicate_reading=financing_draft("a")
             readings=duplicate_reading["objects"][0]["meters"][0]["readings"]
             readings[0]["id"]=readings[1]["id"]

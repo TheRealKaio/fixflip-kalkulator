@@ -17,6 +17,23 @@ const strings=tab=>[tab.headers,...tab.rows].map(row=>row.map(v=>String(v??'')))
 const imported=api.importLoanHistoryTab(api.importFinancingProfileTab({objects:[{id:'o'}],units:[{id:'u',objectId:'o'}]},strings(legacy)),strings(history));
 assert.deepEqual(imported.objects[0].financingProfile,profile);
 assert.deepEqual(imported.units[0].financingProfile,prior);
+const anchored=structuredClone(profile);anchored.loans[0].terms[1].openingBalanceCents=6000000;
+assert.ok(api.validLoanPortfolio(anchored));
+const anchorRows=strings(api.loanHistoryWorkbookTab([{...fixture.objects[0],financingProfile:anchored}],[]));
+assert.equal(anchorRows[0][20],'Restschuld bei Konditionsbeginn (€)');
+assert.deepEqual(api.importLoanHistoryTab({objects:[{id:'o'}],units:[]},anchorRows).objects[0].financingProfile,anchored);
+const oldRows=strings(history).map(row=>row.slice(0,20));
+assert.deepEqual(api.importLoanHistoryTab({objects:[{id:'o'}],units:[]},oldRows).objects[0].financingProfile,profile);
+for(const value of [-1,'6000000',2.5]){
+ const invalid=structuredClone(anchored);invalid.loans[0].terms[1].openingBalanceCents=value;
+ assert.equal(api.validLoanPortfolio(invalid),false);
+}
+const firstOnly=structuredClone(anchored);firstOnly.loans[0].terms[0].openingBalanceCents=8000000;
+assert.equal(api.validLoanPortfolio(firstOnly),false);
+const zero=structuredClone(anchored);zero.loans[0].terms[1].openingBalanceCents=0;
+assert.ok(api.validLoanPortfolio(zero));
+const zeroRows=strings(api.loanHistoryWorkbookTab([{...fixture.objects[0],financingProfile:zero}],[]));
+assert.equal(api.importLoanHistoryTab({objects:[{id:'o'}],units:[]},zeroRows).objects[0].financingProfile.loans[0].terms[1].openingBalanceCents,0);
 const edited=strings(history);edited.find(row=>row[3]==='Jahreswert')[18]='[bad]';
 assert.throws(()=>api.importLoanHistoryTab({objects:[{id:'o'}],units:[]},edited),/Eurobetrag/);
 const duplicate=strings(history);duplicate.push(duplicate.find(row=>row[3]==='Jahreswert'));

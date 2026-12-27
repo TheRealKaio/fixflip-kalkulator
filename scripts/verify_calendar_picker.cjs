@@ -49,7 +49,7 @@ async function basic(browser,profile){
   const end=page.getByRole('textbox',{name:'Kreditende',exact:true});await end.fill('27.12.2026');await end.blur();
   await page.getByRole('button',{name:'Kalender öffnen: Kreditende',exact:true}).click();await page.getByRole('button',{name:'Datum leeren',exact:true}).click();
   assert.equal(await page.locator('#end').inputValue(),'');assert.equal(await end.inputValue(),'');
-  await native.evaluate(n=>n.disabled=true);await trigger.waitFor();assert.equal(await trigger.isDisabled(),true);
+  await native.evaluate(n=>n.disabled=true);await page.waitForFunction(()=>document.querySelector('nic-date-field').shadowRoot.querySelector('button').disabled);assert.equal(await trigger.isDisabled(),true);
   await native.evaluate(n=>n.disabled=false);
   await page.evaluate(()=>document.querySelector('dialog').showModal());
   await chooseDate(page,page.getByRole('button',{name:'Kalender öffnen: Gültig ab'}),2015,5,12);

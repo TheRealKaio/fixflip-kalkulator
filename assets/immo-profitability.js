@@ -761,16 +761,34 @@
   if(!Number.isInteger(year)||year<1000||year>9999)return [];
   const target=year+'-12-31';
   return profile.loans.flatMap(loan=>{
-   if(!loan.start||!nonnegative(loan.principalCents)||loan.start>target||loan.end&&loan.end<target)return [];
+   if(loan.start&&loan.start>target||loan.end&&loan.end<target)return [];
+   // A bank balance at the start of a renewed term is a dated opening
+   // balance, not a financial transaction. Do not recalculate periods before it.
+   const ordered=(loan.terms||[]).slice().sort((a,b)=>a.validFrom.localeCompare(b.validFrom));
+   const anchor=ordered.slice(1).filter(t=>t.validFrom&&t.validFrom>=loan.start&&t.validFrom<=target&&nonnegative(t.openingBalanceCents)).at(-1);
+   const from=day(anchor?.validFrom||loan.start),basis=anchor?.openingBalanceCents??loan.principalCents;
+   if(!nonnegative(basis)||!Number.isFinite(from)||!loan.start&&!anchor)return [];
    let to=day(target),termLimited=false;
-   if(Number.isInteger(loan.termMonths)&&loan.termMonths>0){
+   if(loan.start&&Number.isInteger(loan.termMonths)&&loan.termMonths>0){
     const start=new Date(day(loan.start)*DAY),limit=Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+loan.termMonths,0)/DAY;
-    if(limit<to){to=limit;termLimited=true;}
+    // A follow-on balance in the month the former term expires (or later)
+    // supersedes that old projection limit. An actual end date still governs.
+    const expiryMonth=new Date(limit*DAY).toISOString().slice(0,7);
+    if(limit<to&&(!anchor||anchor.validFrom.slice(0,7)<expiryMonth)){to=limit;termLimited=true;}
    }
-   const result=loanPeriod(loan,[{from:day(loan.start),to}]);
+   if(to<from)return [];
+   // Whole-year bank figures cannot tell us how much was paid after a
+   // mid-year balance snapshot. Use the contractual rate for that remainder;
+   // full years thereafter use the actual annual figures normally.
+   const midYear=anchor&&!anchor.validFrom.endsWith('-01-01');
+   const anchorYear=anchor?Number(anchor.validFrom.slice(0,4)):null;
+   const estimationLoan=midYear?{...loan,annualValues:(loan.annualValues||[]).filter(row=>row.year!==anchorYear)}:loan;
+   const result=loanPeriod(estimationLoan,[{from,to}]);
    if(result.principal===null)return [];
-   const extra=nonnegative(loan.undatedSpecialRepaymentCents)&&loan.undatedSpecialRepaymentYear<=Number(dateText(to).slice(0,4))?loan.undatedSpecialRepaymentCents:0;
-   return [{cents:Math.max(0,loan.principalCents-result.principal-extra),asOf:dateText(to),termLimited,label:loan.name||'Kredit'}];
+   // A cumulative undated correction may already be included in the opening
+   // balance. Ignore it with a new reference; use only later annual values.
+   const extra=!anchor&&nonnegative(loan.undatedSpecialRepaymentCents)&&loan.undatedSpecialRepaymentYear<=Number(dateText(to).slice(0,4))?loan.undatedSpecialRepaymentCents:0;
+   return [{cents:Math.max(0,basis-result.principal-extra),asOf:dateText(to),termLimited,label:loan.name||'Kredit',...(anchor?{basisDate:anchor.validFrom}: {})}];
   });
  }
  function loanOverview(profile,asOf=localDate()){

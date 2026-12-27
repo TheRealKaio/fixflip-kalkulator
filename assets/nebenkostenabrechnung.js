@@ -1099,10 +1099,11 @@ Mit freundlichen Grüßen
      !(loan.undatedSpecialRepaymentCents>0)&&loan.undatedSpecialRepaymentYear!=null||
      !Array.isArray(loan.terms)||!loan.terms.length||loan.terms.length>240||!Array.isArray(loan.annualValues)||loan.annualValues.length>200)return false;
     const dates=new Set(),years=new Set();
-    if(!loan.terms.every(term=>keys(term,['id','validFrom','monthlyRateCents','monthlyInterestCents'])&&id(term.id)&&date(term.validFrom)&&
+    if(!loan.terms.every(term=>keys(term,['id','validFrom','monthlyRateCents','monthlyInterestCents','openingBalanceCents'])&&id(term.id)&&date(term.validFrom)&&
      (!loan.start||term.validFrom&&term.validFrom>=loan.start)&&(!loan.end||!term.validFrom||term.validFrom<=loan.end)&&
      !dates.has(term.validFrom)&&(dates.add(term.validFrom),true)&&money(term.monthlyRateCents)&&money(term.monthlyInterestCents)&&
-     (term.monthlyRateCents===null||term.monthlyInterestCents===null||term.monthlyInterestCents<=term.monthlyRateCents)))return false;
+     (term.monthlyRateCents===null||term.monthlyInterestCents===null||term.monthlyInterestCents<=term.monthlyRateCents)&&
+     (term.openingBalanceCents==null||money(term.openingBalanceCents)&&term.validFrom&&loan.terms.some(previous=>previous.validFrom<term.validFrom))))return false;
     return loan.annualValues.every(row=>keys(row,['id','year','interestCents','principalCents','specialRepaymentCents'])&&id(row.id)&&validYear(row.year)&&
      (!loan.start||row.year>=Number(loan.start.slice(0,4)))&&(!loan.end||row.year<=Number(loan.end.slice(0,4)))&&
      !years.has(row.year)&&(years.add(row.year),true)&&[row.interestCents,row.principalCents,row.specialRepaymentCents].every(money)&&
@@ -1844,6 +1845,7 @@ Mit freundlichen Grüßen
          const date=loan.asOf.split('-').reverse().join('.');
          const value=makeImportEl('dd',portfolioCurrency.format(loan.cents/100));
          value.append(makeImportEl('div',(loan.termLimited?'Zum Laufzeitende am ':'Zum ')+date,'mini'));
+         if(loan.basisDate)value.append(makeImportEl('div','Basis: Restschuld am '+loan.basisDate.split('-').reverse().join('.'),'mini'));
          item.append(makeImportEl('dt',title),value);list.append(item);
         }
         section.append(makeImportEl('p','Rechnerische Schätzung mit hinterlegten Kreditkonditionen, Jahreswerten und Sondertilgungen. Kein bestätigter Bankstand.','mini'));
@@ -9204,9 +9206,20 @@ ${form.elements.fromName.value}`;
        function termFields(term,parent,canRemove=true){
         const card=el('div','financing-card'),head=el('div','financing-row-heading');
         head.append(el('strong','',term===effective?'Kreditkonditionen':term.validFrom&&term.validFrom>today?'Geplante Konditionen':'Frühere Konditionen'));
-        if(canRemove&&draft.terms.length>1)head.append(recordRemoveButton('Kreditkondition',()=>{draft.terms=draft.terms.filter(t=>t.id!==term.id);draw();}));
+        if(canRemove&&draft.terms.length>1)head.append(recordRemoveButton('Kreditkondition',()=>{
+         const remaining=terms.filter(t=>t.id!==term.id);
+         if(remaining[0]?.openingBalanceCents!=null){message.textContent='Bitte zuerst die Restschuld bei der nachfolgenden Kreditkondition leeren oder die vorherige Kondition beibehalten.';return;}
+         draft.terms=draft.terms.filter(t=>t.id!==term.id);draw();
+        }));
         card.append(head);
-        date(card,'Gültig ab',term,'validFrom',Boolean(draft.start)||term!==terms[0]);
+        const dates=el('div','property-financing-start-fields financing-condition-date-fields');card.append(dates);
+        date(dates,'Gültig ab',term,'validFrom',Boolean(draft.start)||term!==terms[0]);
+        if(term!==terms[0]||term.openingBalanceCents!=null){
+         money(dates,'Restschuld bei Konditionsbeginn (optional)',term,'openingBalanceCents',()=>{
+          if(term.openingBalanceCents===null)delete term.openingBalanceCents;
+         });
+         card.append(el('p','muted','Restschuld aus der vorangegangenen Kreditlaufzeit. Ab diesem Datum wird die geschätzte Restschuld aus diesem Betrag neu berechnet. Bereits enthaltene Sondertilgungen werden nicht erneut abgezogen.'));
+        }else dates.classList.add('financing-initial-condition');
         const amounts=el('div','financing-three-fields');card.append(amounts);
         let repayment,rate,interest;
         const refresh=()=>{
@@ -9907,6 +9920,7 @@ ${form.elements.fromName.value}`;
      fieldLabel(id).htmlFor = display.id;
      canonicalDate.hidden = true;
      canonicalDate.dataset.nicDateDisplay=display.id;
+     if(id==='wizardFrom'||id==='wizardTo')canonicalDate.dataset.nicDateClearable='false';
      canonicalDate.after(display);
      masterDateDisplay.set(id, display);
      display.addEventListener('input', () => {
@@ -10741,18 +10755,18 @@ ${form.elements.fromName.value}`;
      }
      return incoming;
     }
-    const loanHistoryHeaders=['Ebene','Objekt- oder Einheitenkennung','Bezeichnung','Datensatz','Kreditkennung','Kreditbezeichnung','Beginn','Ende','Laufzeit in Monaten','Ursprüngliche Kreditsumme (€)','Sondertilgung ohne Jahresbezug (€)','Stand Sondertilgung (Jahr)','Datensatzkennung','Gültig ab','Abrechnungsjahr','Monatliche Kreditrate (€)','Zinsen (€)','Reguläre Tilgung (€)','Sondertilgung (€)','Jährliche AfA (€)'];
+    const loanHistoryHeaders=['Ebene','Objekt- oder Einheitenkennung','Bezeichnung','Datensatz','Kreditkennung','Kreditbezeichnung','Beginn','Ende','Laufzeit in Monaten','Ursprüngliche Kreditsumme (€)','Sondertilgung ohne Jahresbezug (€)','Stand Sondertilgung (Jahr)','Datensatzkennung','Gültig ab','Abrechnungsjahr','Monatliche Kreditrate (€)','Zinsen (€)','Reguläre Tilgung (€)','Sondertilgung (€)','Jährliche AfA (€)','Restschuld bei Konditionsbeginn (€)'];
     function loanHistoryWorkbookTab(objects,units){
      const rows=[],amount=value=>value==null?'':value/100;
      for(const [scope,items] of [['Objekt',objects],['Einheit',units]])for(const entity of items){
       const profile=entity.financingProfile;if(!Array.isArray(profile?.loans))continue;
       if(!validLoanPortfolio(profile))throw Error('Ungültige Kredithistorie.');
       const base=[scope,entity.id,entity.fields?.propertyName??entity.name];
-      const row=(kind,values={})=>{const r=[...base,kind,...Array(16).fill('')];for(const [i,value] of Object.entries(values))r[Number(i)]=value??'';rows.push(r);};
+      const row=(kind,values={})=>{const r=[...base,kind,...Array(loanHistoryHeaders.length-4).fill('')];for(const [i,value] of Object.entries(values))r[Number(i)]=value??'';rows.push(r);};
       row('Profil',{19:amount(profile.annualDepreciationCents)});
       for(const loan of profile.loans){
        row('Kredit',{4:loan.id,5:loan.name,6:loan.start,7:loan.end,8:loan.termMonths,9:amount(loan.principalCents),10:amount(loan.undatedSpecialRepaymentCents),11:loan.undatedSpecialRepaymentYear});
-       for(const term of loan.terms)row('Kondition',{4:loan.id,12:term.id,13:term.validFrom,15:amount(term.monthlyRateCents),16:amount(term.monthlyInterestCents)});
+       for(const term of loan.terms)row('Kondition',{4:loan.id,12:term.id,13:term.validFrom,15:amount(term.monthlyRateCents),16:amount(term.monthlyInterestCents),20:amount(term.openingBalanceCents)});
        for(const year of loan.annualValues)row('Jahreswert',{4:loan.id,12:year.id,14:year.year,16:amount(year.interestCents),17:amount(year.principalCents),18:amount(year.specialRepaymentCents)});
       }
      }
@@ -10760,12 +10774,16 @@ ${form.elements.fromName.value}`;
     }
     function importLoanHistoryTab(incoming,rows){
      if(rows===undefined)return incoming;
-     if(!loanHistoryHeaders.every((heading,i)=>rows[0]?.[i]===heading)||rows[0].slice(loanHistoryHeaders.length).some(Boolean))
+     // Older workbook editions have exactly the first twenty columns.
+     // Permit them without inventing a balance or deleting a supplied value.
+     const header=rows[0]||[],hasOpeningBalance=header[20]===loanHistoryHeaders[20];
+     if(!loanHistoryHeaders.slice(0,20).every((heading,i)=>header[i]===heading)||
+      (!hasOpeningBalance&&header.slice(20).some(Boolean))||header.slice(21).some(Boolean))
       throw Error('Ungültige Kopfzeile im Blatt Kredithistorie.');
      const targets=new Map(),profiles=new Map(),loans=new Map();
      for(const [scope,items] of [['Objekt',incoming.objects],['Einheit',incoming.units]])for(const entity of items)targets.set(JSON.stringify([scope,entity.id]),entity);
      const entries=rows.slice(1).map((row,i)=>({row,line:i+2})).filter(({row})=>row.some(value=>String(value??'').trim()));
-     const columns={Profil:[0,1,2,3,19],Kredit:[0,1,2,3,4,5,6,7,8,9,10,11],Kondition:[0,1,2,3,4,12,13,15,16],Jahreswert:[0,1,2,3,4,12,14,16,17,18]};
+     const columns={Profil:[0,1,2,3,19],Kredit:[0,1,2,3,4,5,6,7,8,9,10,11],Kondition:[0,1,2,3,4,12,13,15,16,...(hasOpeningBalance?[20]:[])],Jahreswert:[0,1,2,3,4,12,14,16,17,18]};
      const integer=value=>value==null||value===''?null:/^\d+$/.test(String(value))?Number(value):NaN;
      for(const {row,line} of entries){
       const [scope,id,,kind]=row,entityKey=JSON.stringify([scope,id]);
@@ -10785,7 +10803,10 @@ ${form.elements.fromName.value}`;
      for(const {row,line} of entries.filter(({row})=>['Kondition','Jahreswert'].includes(row[3]))){
       const key=JSON.stringify([row[0],row[1]]),loan=loans.get(JSON.stringify([key,row[4]]));
       if(!loan)throw Error('Kredithistorie, Zeile '+line+': Kreditzuordnung fehlt.');
-      if(row[3]==='Kondition')loan.terms.push({id:String(row[12]??''),validFrom:String(row[13]??''),monthlyRateCents:financingExcelCents(row[15]),monthlyInterestCents:financingExcelCents(row[16])});
+      if(row[3]==='Kondition'){
+       const openingBalance=hasOpeningBalance?financingExcelCents(row[20]):null;
+       loan.terms.push({id:String(row[12]??''),validFrom:String(row[13]??''),monthlyRateCents:financingExcelCents(row[15]),monthlyInterestCents:financingExcelCents(row[16]),...(openingBalance!==null?{openingBalanceCents:openingBalance}:{})});
+      }
       else loan.annualValues.push({id:String(row[12]??''),year:integer(row[14]),interestCents:financingExcelCents(row[16]),principalCents:financingExcelCents(row[17]),specialRepaymentCents:financingExcelCents(row[18])});
      }
      for(const [key,profile] of profiles){
@@ -16558,6 +16579,9 @@ ${form.elements.fromName.value}`;
       .financing-fold>.financing-card{margin-top:10px}
       .financing-action{justify-self:end;max-width:100%;white-space:normal}
       .property-financing .property-financing-start-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+      .property-financing .financing-condition-date-fields{align-items:end;grid-template-columns:repeat(2,minmax(0,1fr))}
+      .property-financing .financing-condition-date-fields.financing-initial-condition{grid-template-columns:minmax(0,1fr)}
+      @media(max-width:600px){.property-financing .financing-condition-date-fields{grid-template-columns:minmax(0,1fr)}}
       .property-financing .meter-form .field :is(.meter-field-label,input,select,.input-with-unit){min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}
       .property-financing .financing-duration>input{padding-inline-end:calc(24px + 6ch)!important}
       .property-financing .property-financing-summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}

@@ -1097,6 +1097,33 @@ test('multiple credits, dated conditions, annual bank values and undated correct
  assert.equal(api.estimatesFor(refinancing,2026).length,1);
 });
 
+test('dated opening balance renews only the debt estimate without changing earlier years or cashflow',()=>{
+ const api=require('../assets/immo-profitability.js');
+ const loan={id:'forward',name:'Anschlussfinanzierung',start:'2020-11-30',end:'',termMonths:60,principalCents:17000000,
+  undatedSpecialRepaymentCents:5000000,undatedSpecialRepaymentYear:2025,terms:[
+  {id:'initial',validFrom:'2020-11-30',monthlyRateCents:31200,monthlyInterestCents:200},
+  {id:'forward-term',validFrom:'2025-11-30',monthlyRateCents:60402,monthlyInterestCents:41888}],
+  annualValues:[{id:'bank-transition',year:2025,interestCents:40000,principalCents:350000,specialRepaymentCents:200000},
+   {id:'bank-2026',year:2026,interestCents:500000,principalCents:240000,specialRepaymentCents:100000}]};
+ const profile={status:'financed',annualDepreciationCents:null,loans:[loan]};
+ const newProfile=structuredClone(profile);newProfile.loans[0].terms[1].openingBalanceCents=6000000;
+ const calc=(p,y)=>api.financeForPeriods(p,[{from:Date.parse(y+'-01-01')/86400000,to:Date.parse(y+'-12-31')/86400000}]);
+ assert.deepEqual(api.estimatesFor(newProfile,2024),api.estimatesFor(profile,2024));
+ const first=api.estimatesFor(newProfile,2025)[0];
+ // From Nov 30 onward: one day of November and full December, no
+ // pre-snapshot annual or cumulative payments subtracted again.
+ assert.deepEqual(first,{cents:6000000-Math.round(18514*(1+1/30)),asOf:'2025-12-31',termLimited:false,label:'Anschlussfinanzierung',basisDate:'2025-11-30'});
+ assert.equal(api.estimatesFor(newProfile,2026)[0].cents,first.cents-340000);
+ assert.equal(api.estimatesFor(newProfile,2027)[0].cents,first.cents-340000-18514*12);
+ for(const year of [2024,2025,2026,2027])assert.deepEqual(calc(newProfile,year),calc(profile,year));
+ const renewed=structuredClone(newProfile);renewed.loans[0].terms.push({id:'later',validFrom:'2027-01-01',monthlyRateCents:80000,monthlyInterestCents:30000,openingBalanceCents:5000000});
+ assert.equal(api.estimatesFor(renewed,2027)[0].cents,4400000);
+ assert.deepEqual(api.estimatesFor(renewed,2026),api.estimatesFor(newProfile,2026));
+ const unknown=structuredClone(newProfile);unknown.loans[0].principalCents=null;
+ assert.deepEqual(api.estimatesFor(unknown,2024),[]);
+ assert.deepEqual(api.estimatesFor(unknown,2025),api.estimatesFor(newProfile,2025));
+ const zero=structuredClone(newProfile);zero.loans[0].terms[1].openingBalanceCents=0;assert.equal(api.estimatesFor(zero,2026)[0].cents,0);
+});
 test('subtenant deletion protects only positively paid, included, accounted periods',()=>{
  const api=require('../assets/immo-profitability.js');
  const main=lease('lease','2025-01-01','',[['2025-01-01','250','207','90']]);

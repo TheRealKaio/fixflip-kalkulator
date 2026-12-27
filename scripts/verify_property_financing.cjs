@@ -69,6 +69,7 @@ async function openPropertyView(page,name){
   await dlg.getByRole('button',{name:'Bearbeiten',exact:true}).click();
   assert.equal(await field('Monatliche Kreditrate').inputValue(),'1.234,56');
   assert.equal(await field('Kreditbeginn').inputValue(),years.previous+'-01-01');
+  assert.equal(await dlg.getByLabel('Restschuld bei Konditionsbeginn (optional)',{exact:true}).count(),0);
   await field('Finanzierte Summe').fill('150000');
   await field('Bisherige Sondertilgung ohne Jahresbezug (optional)').fill('12000,50');
   await field('Bisherige Sondertilgung ohne Jahresbezug (optional)').press('Tab');
@@ -102,6 +103,18 @@ async function openPropertyView(page,name){
   await newTerm.getByLabel('Gültig ab',{exact:true}).fill(years.current+'-01-01');
   await newTerm.getByLabel('Monatliche Kreditrate',{exact:true}).fill('900');
   await newTerm.getByLabel('Davon Zinsen',{exact:true}).fill('300');
+  const opening=newTerm.getByLabel('Restschuld bei Konditionsbeginn (optional)',{exact:true});
+  await opening.fill('60000');await opening.blur();
+  assert.equal(await opening.inputValue(),'60.000,00');
+  for(const [width,height] of [[1440,950],[810,1080],[390,844],[320,660]]){
+   await page.setViewportSize({width,height});
+   const geometry=await opening.evaluate(el=>{
+    const row=el.closest('.financing-condition-date-fields'),date=row.querySelector('input[type=date]').getBoundingClientRect(),balance=el.closest('.input-with-unit').getBoundingClientRect(),dialog=el.closest('dialog');
+    return {paired:Math.abs(date.bottom-balance.bottom)<2&&balance.left>=date.right+2,stacked:balance.top>=date.bottom+2,overflow:dialog.scrollWidth-dialog.clientWidth,unit:el.parentElement.dataset.unit,align:getComputedStyle(el).textAlign};
+   });
+   assert.ok((width>600?geometry.paired:geometry.stacked)&&geometry.overflow<=1&&geometry.unit==='€'&&geometry.align==='right',JSON.stringify({width,geometry}));
+  }
+  await page.setViewportSize({width:1440,height:950});
   await dlg.getByRole('button',{name:'+ Jahreswerte hinzufügen',exact:true}).click();
   const actual=dlg.locator('.financing-card').filter({hasText:'Ist laut Bank'});
   await actual.getByLabel('Abrechnungsjahr',{exact:true}).fill(years.previous);
@@ -125,12 +138,14 @@ async function openPropertyView(page,name){
   assert.equal(profile.annualDepreciationCents,240000);
   assert.equal(profile.loans[0].undatedSpecialRepaymentCents,1200050);
   assert.equal(profile.loans[0].terms.length,2);
+  assert.equal(profile.loans[0].terms.find(term=>term.validFrom===years.current+'-01-01').openingBalanceCents,6000000);
   assert.equal(profile.loans[0].annualValues[0].specialRepaymentCents,500000);
   assert.deepEqual(persisted().objects[0].financing[years.previous],historical);
   await page.reload();dlg=await open(page);
   assert.equal(await dlg.getByRole('button',{name:'Bearbeiten',exact:true}).count(),2);
   await dlg.getByRole('button',{name:'Bearbeiten',exact:true}).first().click();
   assert.equal(await dlg.getByLabel('Bisherige Sondertilgung ohne Jahresbezug (optional)').inputValue(),'12.000,50');
+  assert.equal(await dlg.getByLabel('Restschuld bei Konditionsbeginn (optional)',{exact:true}).inputValue(),'60.000,00');
   await dlg.getByRole('button',{name:'Abbrechen',exact:true}).click();
   await dlg.getByRole('button',{name:'Abbrechen',exact:true}).click();await dlg.waitFor({state:'detached'});
   dlg=await open(page,'einheiten');

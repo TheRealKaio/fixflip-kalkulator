@@ -26,6 +26,7 @@
  .field{display:flex;align-items:center;width:100%;height:100%;border:1px solid var(--nic-border,#d7e0de);border-radius:var(--date-radius,10px);box-sizing:border-box;background:var(--nic-input-bg,#fff);color:var(--nic-ink,#172033);overflow:hidden}
  .field:focus-within{border-color:var(--nic-accent,#12665b);outline:1px solid var(--nic-accent,#12665b)}
  .field.invalid{border-color:#b12d35}
+ .field.archive-changed{background:var(--nic-settlement-signal,#f7c948);border:2px solid var(--nic-ink,#172033)}
  .field.disabled{opacity:.55}
  input{box-sizing:border-box;min-width:0;flex:1;height:100%;border:0;background:transparent;color:inherit;padding:0 6px 0 10px;text-align:right;font:inherit;outline:none;font-variant-numeric:tabular-nums}
  input::placeholder{color:inherit;opacity:.5}
@@ -93,7 +94,7 @@
   popup.style.left=(x-origin.left)/scale+'px';popup.style.top=(y-origin.top)/scale+'px';
  }
  function allowed(input,value){
-  if(!value)return !input.required;
+  if(!value)return !input.required&&input.dataset.nicDateClearable!=='false';
   const min=parse(input.min),max=parse(input.max);
   if(min&&value<min||max&&value>max)return false;
   const probe=input.cloneNode();probe.removeAttribute('id');probe.value=value;
@@ -128,7 +129,7 @@
   yearWrap.append(year,toggleYears);header.append(navPrev,month,yearWrap,navNext);
   const grid=el('div','days');grid.setAttribute('role','group');grid.setAttribute('aria-label','Tag auswählen');
   const foot=el('div','footer'),clear=button('Leeren','Datum leeren',()=>commit(record,'')),goToday=button('Heute','Heutiges Datum auswählen',()=>commit(record,now));
-  clear.hidden=input.required;goToday.disabled=!allowed(input,now);foot.append(clear,goToday);
+  clear.hidden=input.required||input.dataset.nicDateClearable==='false';goToday.disabled=!allowed(input,now);foot.append(clear,goToday);
   panel.append(header,yearList,grid,foot);shadow.append(style,panel);
   (input.closest('dialog[open]')||(input.getRootNode() instanceof ShadowRoot?input.getRootNode():document.body)).append(popup);
   if(typeof popup.showPopover==='function'){try{popup.showPopover();}catch{popup.removeAttribute('popover');}}else popup.removeAttribute('popover');
@@ -188,7 +189,7 @@
     if(!record.typing)edit.value=display(input.value);
     edit.setAttribute('aria-label',caption);edit.setAttribute('aria-required',String(input.required));edit.disabled=input.matches(':disabled');edit.readOnly=input.readOnly;
     const invalid=!input.validity.valid&&(record.reported||!input.validity.valueMissing||record.ownError);if(input.validity.valid)record.reported=false;
-    wrap.classList.toggle('disabled',disabled);wrap.classList.toggle('invalid',invalid);edit.setAttribute('aria-invalid',String(invalid));
+    wrap.classList.toggle('disabled',disabled);wrap.classList.toggle('invalid',invalid||input.getAttribute('aria-invalid')==='true');wrap.classList.toggle('archive-changed',input.classList.contains('archive-changed'));edit.setAttribute('aria-invalid',String(invalid||input.getAttribute('aria-invalid')==='true'));
     if(!invalid)error.hidden=true;
    }
    trigger.disabled=disabled||readonly;trigger.setAttribute('aria-label','Kalender öffnen: '+caption);
@@ -248,7 +249,7 @@
    }
    positionPopup();
   }
-  new MutationObserver(list=>{if(list.some(r=>!r.target.closest?.('[data-nic-date-proxy],nic-date-popup')&&(r.type==='attributes'||[...r.addedNodes,...r.removedNodes].some(n=>!n.matches?.('[data-nic-date-proxy],nic-date-popup')))))schedule();}).observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','open','disabled','readonly','required','min','max','step','type','value','aria-label','aria-labelledby','style']});
+  new MutationObserver(list=>{if(list.some(r=>!r.target.closest?.('[data-nic-date-proxy],nic-date-popup')&&(r.type==='attributes'||[...r.addedNodes,...r.removedNodes].some(n=>!n.matches?.('[data-nic-date-proxy],nic-date-popup')))))schedule();}).observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','open','disabled','readonly','required','min','max','step','type','value','aria-label','aria-labelledby','aria-invalid','style']});
   root.addEventListener('click',e=>{const path=e.composedPath(),label=path.find(n=>n instanceof HTMLLabelElement),record=records.get(label?.control);if(record&&!record.host.hidden&&!path.includes(record.host)&&!path.some(n=>n instanceof HTMLButtonElement||n instanceof HTMLInputElement)){e.preventDefault();record.edit.focus();}},true);
   root.addEventListener('pointerdown',e=>{if(active&&!e.composedPath().includes(active.popup)&&!e.composedPath().includes(active.record.host))dismiss();},true);
   root.addEventListener('close',e=>{if(active&&e.target.contains(active.popup))dismiss();},true);
