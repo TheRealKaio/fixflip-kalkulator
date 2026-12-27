@@ -9245,7 +9245,7 @@ ${form.elements.fromName.value}`;
        const state=el('span','financing-state',loan.start&&loan.start>today?'Geplant':loan.end&&loan.end<today?'Beendet':'Laufend');
        actions.append(state,edit,remove);head.append(el('strong','',loanLabel(loan)),actions);
        const term=loan.terms[0],details=el('div','financing-card-metrics');
-       for(const [label,value] of [['Finanzierte Summe',euro(loan.principalCents)],['Monatliche Kreditrate',euro(term?.monthlyRateCents)],['Davon Zinsen',euro(term?.monthlyInterestCents)],['Davon Tilgung',euro(Number.isSafeInteger(term?.monthlyRateCents)&&Number.isSafeInteger(term?.monthlyInterestCents)?term.monthlyRateCents-term.monthlyInterestCents:null)]]){const cell=el('div');cell.append(el('p','muted',label),el('strong','',value));details.append(cell);}
+       for(const [label,value] of [['Finanzierte Summe',euro(loan.principalCents)],['Kreditrate',euro(term?.monthlyRateCents)],['Davon Zinsen',euro(term?.monthlyInterestCents)],['Davon Tilgung',euro(Number.isSafeInteger(term?.monthlyRateCents)&&Number.isSafeInteger(term?.monthlyInterestCents)?term.monthlyRateCents-term.monthlyInterestCents:null)]]){const cell=el('div');cell.append(el('p','muted',label),el('strong','',value));details.append(cell);}
        const special=el('div','financing-card-special');special.append(el('span','muted','Sondertilgung gesamt'),el('strong','',loan.specialRepaymentCents>0?euro(loan.specialRepaymentCents)+(loan.termMonths?' · rechnerisch '+euro(Math.round(loan.specialRepaymentCents*12/loan.termMonths))+' / Jahr':''):'Keine Sondertilgung'));
        item.append(head,el('p','muted',dateText(loan.start)+' – '+dateText(loan.end)+(loan.termMonths?' · '+loan.termMonths+' Monate':'')),details,special);parent.append(item);
       }
@@ -9286,7 +9286,7 @@ ${form.elements.fromName.value}`;
        if(repayment)repayment.value=valid?format.format((term.monthlyRateCents-term.monthlyInterestCents)/100):'';
        if(interest)interest.setCustomValidity(Number.isSafeInteger(term.monthlyRateCents)&&Number.isSafeInteger(term.monthlyInterestCents)&&term.monthlyInterestCents>term.monthlyRateCents?'Zinsen dürfen die Kreditrate nicht überschreiten.':'');
       };
-      money(split,'Monatliche Kreditrate',term,'monthlyRateCents',refresh).required=true;
+      money(split,'Kreditrate',term,'monthlyRateCents',refresh).required=true;
       interest=money(split,'Davon Zinsen',term,'monthlyInterestCents',refresh);interest.required=true;
       repayment=control(split,'Davon Tilgung');decorateEuroInput(repayment,{extraClass:'property-financing-amount'});repayment.readOnly=true;refresh();
       if(draft.annualValues.length)form.append(el('p','muted','Früher erfasste Bankwerte bleiben für die betreffenden Jahre erhalten. Sondertilgung wird jetzt über die Kreditlaufzeit verteilt.'));

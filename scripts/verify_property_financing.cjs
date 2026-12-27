@@ -67,7 +67,7 @@ async function openPropertyView(page,name){
   const field=name=>dlg.getByLabel(name,{exact:true}).filter({visible:true});
   const persisted=()=>JSON.parse(database.get(1).payload.values[draftKey]);
   await dlg.getByRole('button',{name:'Bearbeiten',exact:true}).click();
-  assert.equal(await field('Monatliche Kreditrate').inputValue(),'1.234,56');
+  assert.equal(await field('Kreditrate').inputValue(),'1.234,56');
   assert.equal(await field('Kreditbeginn').inputValue(),years.previous+'-01-01');
   assert.equal(await dlg.getByLabel('Restschuld bei Konditionsbeginn (optional)',{exact:true}).count(),0);
   await field('Finanzierte Summe').fill('150000');
@@ -78,7 +78,7 @@ async function openPropertyView(page,name){
   assert.equal(await field('Davon Tilgung').inputValue(),'1.000,00');
   for(const [width,height] of [[320,660],[844,390],[810,1080],[1440,950]]){
    await page.setViewportSize({width,height});
-   const checked=await field('Monatliche Kreditrate').evaluate(el=>({align:getComputedStyle(el).textAlign,overflow:el.closest('dialog').scrollWidth-el.closest('dialog').clientWidth,unit:el.parentElement.dataset.unit}));
+   const checked=await field('Kreditrate').evaluate(el=>({align:getComputedStyle(el).textAlign,overflow:el.closest('dialog').scrollWidth-el.closest('dialog').clientWidth,unit:el.parentElement.dataset.unit}));
    assert.equal(checked.align,'right');assert.equal(checked.unit,'€');assert.ok(checked.overflow<=1);
    const fields=await dlg.evaluate(el=>{
     const visible=node=>node.getClientRects().length&&node.getBoundingClientRect().width>0;
@@ -112,7 +112,7 @@ async function openPropertyView(page,name){
   await field('Laufzeit').fill('120');
   assert.equal(await field('Kreditende').inputValue(),String(Number(years.current)+10)+'-06-30');
   await field('Finanzierte Summe').fill('25000');
-  await field('Monatliche Kreditrate').fill('180');
+  await field('Kreditrate').fill('180');
   await field('Davon Zinsen').fill('90');
   await dlg.getByRole('button',{name:'Kredit übernehmen',exact:true}).click();
   assert.equal(await dlg.getByRole('button',{name:'Bearbeiten',exact:true}).count(),2);
@@ -224,7 +224,7 @@ async function openPropertyView(page,name){
   await demo.getByRole('button',{name:'Finanzierung für das Objekt',exact:true}).click();
   await edit.getByRole('button',{name:'Bearbeiten',exact:true}).first().click();
   await demo.setViewportSize({width:844,height:390});
-  const rateField=edit.getByLabel('Monatliche Kreditrate',{exact:true});
+  const rateField=edit.getByLabel('Kreditrate',{exact:true});
   await rateField.fill('800');
   await demo.setViewportSize({width:390,height:844});
   await edit.getByRole('button',{name:'Kredit übernehmen',exact:true}).click();
