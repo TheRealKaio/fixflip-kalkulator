@@ -14329,6 +14329,15 @@ ${form.elements.fromName.value}`;
       appendReportSummary(tenantContent, target.lease ? 'Mieter/in' : 'Leerstand',
        target.lease ? settlementContractNames(target.lease,segmentDate(target.start),segmentDate(target.end),directory) : reportField('reviewUnit',context), target, totalCents, paidCents);
       appendReportDistribution(tenantContent,context);
+      if(context?.demoAllocationWeights&&needsWgShares(timeline)){
+       const weights=context.demoAllocationWeights,total=weights.reduce((sum,value)=>sum+value,0);
+       if(total>0&&weights[i]<total){
+        const percentage=new Intl.NumberFormat('de-DE',{maximumFractionDigits:2}).format(100*weights[i]/total);
+        const explanation=document.createElement('p');
+        explanation.textContent='Die Verteilerschlüssel zeigen den Anteil der Einheit. WG-Anteil: '+percentage+' % des Einheitenbetrags.';
+        tenantContent.append(explanation);
+       }
+      }
       if (positions.length) tenantContent.append(reportSection('Aufteilung der Gesamtkosten'));
       appendPositionTables(tenantContent, billable, row => {
        const shares = allocations.get(row)?.shares;
@@ -14367,7 +14376,7 @@ ${form.elements.fromName.value}`;
      const positions=rows.filter(row=>row.category==='umlagefaehig'&&(String(row.values[2]).trim()||String(row.values[5]).trim())).map(row=>({
       shares:allocateTimelineAmount(Math.round(parseGermanNumber(row.values[5])*100),weights)
      }));
-     const context={fields,object,unit,leases,contacts:directory,rows,publishedDemoLetter:true,paid:(lease,start,end)=>{
+     const context={fields,object,unit,leases,contacts:directory,rows,demoAllocationWeights:weights,publishedDemoLetter:true,paid:(lease,start,end)=>{
       const stored=data.payments?.[JSON.stringify([lease.id,record.periodStart,record.periodEnd])];
       // The previous demo seed stored whole euros as integer strings, unlike
       // the normal payment field. Legacy snapshots still preview correctly.

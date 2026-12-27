@@ -973,7 +973,13 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - Die Standard-Demokontakte bilden nur unterstützte Rollen und sinnvolle Zuordnungen ab; der alte rein informatorische Mitbewohner entfällt. Unveränderte alte Beispieldaten werden beim Öffnen oder Wiederherstellen bereinigt, der Untermieter und alle echten Nutzerkonten bleiben unverändert.
 - Die Demo-Abrechnung nutzt die reguläre PDF-Erzeugung und das zentral
   eingestellte Layout einschließlich der Anschreibenvorlage. Jede PDF-Seite ist
-  als „DEMO - NUR VORSCHAU“ gekennzeichnet.
+  als „DEMO - NUR VORSCHAU“ gekennzeichnet. Die integrierten Beispieldaten zeigen
+  Wohnfläche, MEA, Wohneinheiten, Verbrauch und Direktzuordnung mit
+  passenden Gesamtkosten, Gesamtanteilen und Einheitenanteilen. Die bekannten
+  Einheitenbeträge und Salden bleiben gleich; für das WG-Beispiel wird der
+  Anteil am Einheitenbetrag erklärt. Unveränderte integrierte Alt-Beispiele
+  werden ohne Rücksetzung aktualisiert; bearbeitete, gelöschte oder individuell
+  veröffentlichte Demo-Daten und echte Abrechnungen bleiben unangetastet.
 - Die Demo nutzt dieselben Editoren, Importe, Abrechnungsregeln und
   Berechnungen; neue Abrechnungen sind ausschließlich lokal und als Vorschau
   verfügbar. Die zentralen Admin-Regeln bleiben wirksam. Unabhängig von

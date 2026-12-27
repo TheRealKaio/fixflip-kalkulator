@@ -218,12 +218,37 @@
     if(changed)values[archiveKey]=JSON.stringify(records);
   }
 
+  // Upgrade only untouched built-in accounting examples. User-created,
+  // edited, deleted or deliberately published demo records stay as they are.
+  function refreshSeedAllocations(values, defaults, legacy) {
+    const prior=JSON.parse(legacy[archiveKey]), next=JSON.parse(defaults[archiveKey]);
+    const records=values[archiveKey]&&JSON.parse(values[archiveKey]);
+    const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+    const allocationFields=['billingObjectArea','billingObjectUnits','billingObjectShare','billingUnitArea','billingUnitObjectArea','billingUnitShare'];
+    const sameBasis=(a,b)=>a&&b&&allocationFields.every(key=>String(a[key])===String(b[key]));
+    if(Array.isArray(records)){
+      let changed=false;
+      for(const record of records){
+        const old=prior.find(r=>r.id===record.id),example=next.find(r=>r.id===record.id);
+        if(!old||!example||record.editing||record.report||record.pdfId!==old.pdfId||
+           ['objectId','unitId','leaseId','tenantId','year','periodStart','periodEnd','savedAt'].some(key=>record[key]!==old[key])||
+           !same(record.editData?.rows,old.editData.rows)||!sameBasis(record.editData?.fields,old.editData.fields))continue;
+        record.editData.rows=example.editData.rows;changed=true;
+      }
+      if(changed)values[archiveKey]=JSON.stringify(records);
+    }
+    const draft=values[draftKey]&&JSON.parse(values[draftKey]), oldDraft=JSON.parse(legacy[draftKey]), newDraft=JSON.parse(defaults[draftKey]);
+    if(draft&&same(draft.rows,oldDraft.rows)&&same(draft.fields,oldDraft.fields)&&same(draft.ocrImportAudit,oldDraft.ocrImportAudit)){
+      draft.rows=newDraft.rows;values[draftKey]=JSON.stringify(draft);
+    }
+  }
+
   function openStore(id, seed, storage = localStorage) {
     const key = scopeKey(id);
     const fresh = () => {
       const values={...(publishedTemplate?.values||seed())};
       refreshSeedResidents(values);
-      return JSON.stringify({generation:crypto.randomUUID(),seedAddressRevision:2,seedArchiveRevision:1,seedResidentRevision:1,
+      return JSON.stringify({generation:crypto.randomUUID(),seedAddressRevision:2,seedArchiveRevision:1,seedResidentRevision:1,seedAllocationRevision:1,
         templateRevision:publishedTemplate?.revision||0,values});
     };
     let snapshot = storage.getItem(key);
@@ -232,11 +257,12 @@
       storage.setItem(key, snapshot);
     }
     let data = JSON.parse(snapshot);
-    if(data.seedAddressRevision!==2||data.seedArchiveRevision!==1||data.seedResidentRevision!==1){
+    if(data.seedAddressRevision!==2||data.seedArchiveRevision!==1||data.seedResidentRevision!==1||data.seedAllocationRevision!==1){
       const defaults=seed();
       if(data.seedAddressRevision!==2){refreshSeedAddresses(data.values,defaults,data.seedAddressRevision);data.seedAddressRevision=2;}
       if(data.seedArchiveRevision!==1){refreshSeedArchive(data.values,defaults);data.seedArchiveRevision=1;}
       if(data.seedResidentRevision!==1){refreshSeedResidents(data.values);data.seedResidentRevision=1;}
+      if(data.seedAllocationRevision!==1){if(!data.templateRevision)refreshSeedAllocations(data.values,defaults,seed(true));data.seedAllocationRevision=1;}
       snapshot=JSON.stringify(data);
       storage.setItem(key,snapshot);
     }
@@ -259,7 +285,7 @@
     };
   }
 
-  function seed() {
+  function seed(legacyAllocation=false) {
     const year = 2025;
     const examples = [
       ['Hamburg', '20255', '78', '3', 28500000, 850, 21000000],
@@ -329,18 +355,28 @@
     contacts['demo-a'][6]='22559';
     contacts['demo-a'][7]='Hamburg';
     const position = (block,label,amount) => [block,[label,'Direktzuordnung','','','',amount],[],{directImported:true}];
+    const allocated = (i,block,label,amount,key) => {
+      if(legacyAllocation||key==='Direktzuordnung')return position(block,label,amount);
+      // The sample unit has 1/5 of the building area, 1/5 of all MEA,
+      // one of five units, and 49 of 245 m³ of annual consumption.
+      const basis={Wohnfläche:[objects[i].fields.propertyArea,units[i].area],MEA:['1000','200'],
+        Wohneinheit:['5','1'],Verbrauch:['245','49']}[key];
+      const total=new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})
+        .format(Number(amount.replace(/\./g,'').replace(',','.'))*5);
+      return [block,[label,key,total,...basis,amount],[],key==='Verbrauch'?{method:'meter',manualFields:['base','share'],calculated:true}:{autoFields:['base','share'],calculated:true}];
+    };
     const rows = i => [
-      position('umlagefaehig','Grundsteuer','250,00'),
-      position('umlagefaehig','Wasser und Abwasser','480,00'),
-      position('umlagefaehig','Müllabfuhr','180,00'),
-      position('umlagefaehig','Hausmeister','420,00'),
-      position('umlagefaehig','Gebäudeversicherung','320,00'),
-      position('umlagefaehig','Allgemeinstrom','90,00'),
+      allocated(i,'umlagefaehig','Grundsteuer','250,00','Direktzuordnung'),
+      allocated(i,'umlagefaehig','Wasser und Abwasser','480,00','Verbrauch'),
+      allocated(i,'umlagefaehig','Müllabfuhr','180,00','Wohneinheit'),
+      allocated(i,'umlagefaehig','Hausmeister','420,00','Wohnfläche'),
+      allocated(i,'umlagefaehig','Gebäudeversicherung','320,00','MEA'),
+      allocated(i,'umlagefaehig','Allgemeinstrom','90,00','Wohnfläche'),
       ...(i===1?[]:[position('umlagefaehig','Heizung und Warmwasser',i===2?'1.020,00':'780,00')]),
-      position('nicht_umlagefaehig','Verwaltungskosten','360,00'),
-      position('nicht_umlagefaehig','Instandhaltung und Reparaturen','245,00'),
-      position('nicht_umlagefaehig','Bankgebühren der WEG','24,00'),
-      position('ruecklage','Zuführung zur Erhaltungsrücklage','600,00')
+      allocated(i,'nicht_umlagefaehig','Verwaltungskosten','360,00','Wohneinheit'),
+      allocated(i,'nicht_umlagefaehig','Instandhaltung und Reparaturen','245,00','MEA'),
+      allocated(i,'nicht_umlagefaehig','Bankgebühren der WEG','24,00','MEA'),
+      allocated(i,'ruecklage','Zuführung zur Erhaltungsrücklage','600,00','MEA')
     ];
     const fields = (i,y) => {
       const o=objects[i].fields,u=units[i];
@@ -358,6 +394,7 @@
       const weights=tenants.map(lease=>[
         JSON.stringify([units[i].id,lease.id,day(y+'-01-01'),day(y+'-12-31')]),50
       ]);
+      if(!legacyAllocation&&values[1]==='Verbrauch')return [block,values,flags,{...timing,meter:Object.fromEntries(weights.map(([key])=>[key,'24,5']))}];
       return [block,values,flags,{...timing,wgWeights:Object.fromEntries(weights)}];
     });
     const archive = [2023,2024,year].flatMap(y => [0,2].map(i => ({

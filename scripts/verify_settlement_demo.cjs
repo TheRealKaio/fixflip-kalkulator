@@ -371,6 +371,17 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
    window.NICDemo.store().setItems({'nic-settlement-letter-format-v1':'<p>Falsche lokale Altvorlage</p>'});
   },publishedLetter);
   const seedArchive=await page.evaluate(key=>JSON.parse(window.NICDemo.store().getItem(key)),archiveKey);
+  const centsValue=value=>Math.round(Number(value.replaceAll('.','').replace(',','.'))*100);
+  for(const record of seedArchive){
+   const billable=record.editData.rows.filter(row=>row[0]==='umlagefaehig');
+   assert.deepEqual([...new Set(billable.map(row=>row[1][1]))].sort(),['Direktzuordnung','MEA','Verbrauch','Wohnfläche','Wohneinheit'].sort());
+   for(const [,values] of billable){
+    const [,key,total,base,part,amount]=values;
+    if(key!=='Direktzuordnung')assert.equal(Math.round(centsValue(total)*Number(part)/Number(base)),centsValue(amount));
+   }
+   assert.equal(billable.reduce((sum,row)=>sum+centsValue(row[1][5]),0),record.objectId==='demo-object-2'?276000:252000);
+  }
+
   const marker=publicLetterFile?'hiermit erhalten Sie Ihre Betriebskostenabrechnung für den Nutzungszeitraum':'Aktuelle Admin-Briefvorlage DEMOPRUEFUNG';
   await page.locator('.tabs > [data-page="abrechnungen"]').click();
   const archiveYear=page.locator('#archiveFilterJahr');
@@ -551,6 +562,13 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
       assert.ok(!text.includes(marker),label+' must not contain a tenant letter');
       assert.ok(pages[0].includes(title),label+' must start with the report');
      }
+     assert.ok(text.includes('Verbrauch')&&text.includes('Wohnfläche')&&text.includes('MEA')&&text.includes('2.400,00 €'),label+' shows mixed keys and building totals');
+     if(year==='2025'&&record.leaseId==='demo-lease-c'){
+      assert.match(text,/Ihre Gesamtkosten 1\.380,00 €/);
+      assert.match(text,/Ihre Vorauszahlung 1\.320,00 €/);
+      assert.match(text,/Ihre Nachzahlung 60,00 €/);
+      assert.match(text,/WG-Anteil: 50 %/);
+     }
      if(year==='2025'&&record.leaseId==='demo-lease-a'){
       assert.match(text,/Ihre Gesamtkosten 2\.520,00 €/);
       assert.match(text,/Ihre Vorauszahlung 2\.280,00 €/);
@@ -710,6 +728,7 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
    const store=window.NICDemo.store(),snapshot=JSON.parse(localStorage.getItem(store.key));
    delete snapshot.seedAddressRevision;
    delete snapshot.seedArchiveRevision;
+   delete snapshot.seedAllocationRevision;
    const draft=JSON.parse(snapshot.values[draftKey]);
    draft.objects[0].fields.propertyName='WEG Beispielhof Hamburg-Eimsbüttel';
    draft.objects[0].fields.propertyCity='Hamburg-Eimsbüttel';
@@ -719,6 +738,15 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
    draft.contacts['demo-manager'][5]='Eigene Demonstrationsanschrift 9';
    snapshot.values[draftKey]=JSON.stringify(draft);
    let archive=JSON.parse(snapshot.values[archiveKey]);
+   for(const record of archive){
+    record.editData.rows=record.editData.rows.map(([block,values,flags,timing])=>{
+     const wg=record.objectId==='demo-object-2'&&block==='umlagefaehig';
+     const weights=timing.wgWeights||(timing.meter&&Object.fromEntries(Object.keys(timing.meter).map(key=>[key,50])));
+     return [block,[values[0],'Direktzuordnung','','','',values[5]],flags,{directImported:true,...(wg?{wgWeights:weights}:{})}];
+    });
+   }
+   const modified=archive.find(record=>record.id==='demo-archive-2-2024-demo-lease-c');
+   modified.editData.rows[0][1][5]='999,00';
    // Reproduce the original owner-only demo seed on WE 1 in 2025.
    const legacy=archive.find(record=>record.id==='demo-archive-0-2025');
    delete legacy.editData.demoContacts;
@@ -763,6 +791,10 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   assert.ok(!migratedArchive.some(record=>record.id==='demo-archive-0-2024-demo-lease-a'),'New seed deletion survives migration');
   assert.equal(migratedArchive.find(record=>record.id==='demo-archive-2-2025-demo-lease-c').sentAt,null,'Explicit delivery reset is preserved');
   assert.equal(migratedArchive.find(record=>record.id==='demo-archive-2-2025-demo-lease-d').sentBy,'demo');
+  assert.equal(migratedArchive.find(record=>record.id==='demo-archive-2-2025-demo-lease-c').editData.rows[1][1][1],'Verbrauch');
+  assert.equal(migratedArchive.find(record=>record.id==='demo-archive-2-2024-demo-lease-c').editData.rows[0][1][5],'999,00');
+  assert.equal(migratedArchive.find(record=>record.id==='demo-archive-2-2024-demo-lease-c').editData.rows[1][1][1],'Direktzuordnung');
+
   await page.locator('.tabs > [data-page="abrechnungen"]').click();
   await page.locator('#archiveFilterJahr').selectOption('2025');
   await page.locator('#settlementArchive .settlement-archive-row').filter({hasText:'Jona Beispielfeld'})
