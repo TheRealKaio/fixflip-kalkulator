@@ -1097,6 +1097,7 @@ Mit freundlichen Grüßen
    const a=new Date(loanDay(start)*86400000),b=new Date((loanDay(end)+1)*86400000);
    let count=(b.getUTCFullYear()-a.getUTCFullYear())*12+b.getUTCMonth()-a.getUTCMonth();
    if(count<1)count=1;
+   if(count>1&&loanEnd(start,count-1)===end)count--;
    if(loanEnd(start,count)&&loanEnd(start,count)<end)count++;
    return count<=1200?count:null;
   }
@@ -1138,7 +1139,7 @@ Mit freundlichen Grüßen
      // editor and can be completed rather than receiving an invented end.
      loans.push(item);
      if(i<terms.length-1){
-      const calc=api?.financeForPeriods({loans:[item],annualDepreciationCents:null},[{from:loanDay(start),to:loanDay(end)}]);
+      const calc=Number.isFinite(loanDay(start))&&Number.isFinite(loanDay(end))?api?.financeForPeriods({loans:[item],annualDepreciationCents:null},[{from:loanDay(start),to:loanDay(end)}]):null;
       balance=Number.isSafeInteger(balance)&&Number.isSafeInteger(calc?.principal)?Math.max(0,balance-calc.principal):null;
      }
     }
@@ -9239,6 +9240,8 @@ ${form.elements.fromName.value}`;
        const actions=el('div','financing-card-actions'),edit=button('Bearbeiten',()=>renderLoan(loan.id)),remove=recordRemoveButton('Kredit',()=>{
         if(window.confirm('Diesen Kredit löschen? Seine Beträge entfallen auch aus der Statistik.')){portfolio.loans=portfolio.loans.filter(l=>l.id!==loan.id);renderOverview();}
        });
+       edit.className='contact-edit';edit.setAttribute('aria-label','Bearbeiten');edit.title='Bearbeiten';
+       edit.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 20l4.5-1 12-12a2.1 2.1 0 0 0-3-3l-12 12L4 20zm11-13 3 3"/></svg>';
        const state=el('span','financing-state',loan.start&&loan.start>today?'Geplant':loan.end&&loan.end<today?'Beendet':'Laufend');
        actions.append(state,edit,remove);head.append(el('strong','',loanLabel(loan)),actions);
        const term=loan.terms[0],details=el('div','financing-card-metrics');
@@ -16604,7 +16607,7 @@ ${form.elements.fromName.value}`;
       .financing-overview strong{display:block;font-size:1.2em;margin-top:8px}
       .financing-row-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
       .financing-row-heading :is(h3,strong){margin:0;min-width:0;overflow-wrap:anywhere}
-      .financing-card-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.financing-state{color:var(--nic-accent);font-weight:650;font-size:.85em}.financing-card-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:12px}.financing-card-metrics p{margin:0 0 4px}.financing-card-special{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;border-top:1px solid var(--nic-border);padding-top:10px}.financing-card{display:grid;gap:10px;border:1px solid var(--nic-border);border-radius:8px;padding:12px;min-width:0}
+      .financing-card-actions .contact-edit svg{width:20px;height:20px}.financing-card-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.financing-state{color:var(--nic-accent);font-weight:650;font-size:.85em}.financing-card-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:12px}.financing-card-metrics p{margin:0 0 4px}.financing-card-special{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;border-top:1px solid var(--nic-border);padding-top:10px}.financing-card{display:grid;gap:10px;border:1px solid var(--nic-border);border-radius:8px;padding:12px;min-width:0}
       .financing-fold{display:grid;border:none;min-width:0}
       .financing-fold>summary{cursor:pointer;background:var(--nic-settlement-surface);border-radius:8px;padding:12px;font-weight:650}
       .financing-fold>.financing-card{margin-top:10px}

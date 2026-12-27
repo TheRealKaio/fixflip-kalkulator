@@ -86,7 +86,7 @@ async function actual(browser,profile){
   const dialog=page.getByRole('dialog',{name:'Finanzierung',exact:true});await dialog.waitFor();
   const exist=dialog.getByRole('button',{name:'Bearbeiten',exact:true});
   if(await exist.count())await exist.first().click();else await dialog.getByRole('button',{name:'+ Kredit hinzufügen',exact:true}).click();
-  const begin=dialog.getByRole('textbox',{name:'Kreditbeginn',exact:true});
+  const begin=dialog.locator('nic-date-field').getByRole('textbox',{name:'Kreditbeginn',exact:true});
   await begin.waitFor();assert.equal(await page.locator('nic-date-popup').count(),0);
   await chooseDate(page,dialog.getByRole('button',{name:'Kalender öffnen: Kreditbeginn',exact:true}),2015,5,12);
   assert.equal(await begin.inputValue(),'12.05.2015');

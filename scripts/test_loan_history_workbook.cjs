@@ -59,4 +59,5 @@ assert.deepEqual(api.importLoanHistoryTab({objects:[{id:'o'}],units:[]},modernRo
 assert.equal(api.loanEnd('2025-01-01',120),'2034-12-31');
 assert.equal(api.loanEnd('2024-02-29',12),'2025-02-28');
 assert.equal(api.loanMonths('2025-01-01','2034-12-31'),120);
+assert.equal(api.loanMonths('2024-02-29','2025-02-28'),12);
 console.log('PASS: independent loan conversion preserves amounts, spans and old bank values; new workbook fields roundtrip.');
