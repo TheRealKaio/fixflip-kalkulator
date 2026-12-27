@@ -17250,6 +17250,10 @@ ${form.elements.fromName.value}`;
       #abrechnung .wizard-panel[data-panel="0"] > .step-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:6px 12px}
       #abrechnung .wizard-panel[data-panel="0"] > .step-heading > h3{grid-column:1;width:auto;min-width:0;margin:0;text-align:start}
       #abrechnung .wizard-panel[data-panel="0"] > .step-heading > .import-feedback-trigger{grid-column:2;justify-self:end;width:auto;max-width:100%;margin:0}
+      /* The shared desktop presentation scales the whole page to 75%. Preserve a 44px visible hit area. */
+      @media screen and (min-width:1024px) and (hover:hover) and (pointer:fine){
+        #abrechnung .wizard-panel[data-panel="0"] > .step-heading > .import-feedback-trigger{min-height:60px}
+      }
       .import-feedback-trigger[hidden]{display:none}
       @media(max-width:767px),(max-width:1023px) and (max-height:540px){
         #abrechnung .wizard-panel[data-panel="0"] > .step-heading{grid-template-columns:minmax(0,1fr)}
