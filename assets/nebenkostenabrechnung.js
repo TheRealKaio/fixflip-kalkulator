@@ -1792,7 +1792,7 @@ Mit freundlichen Grüßen
        window.NICDropdowns?.sync(field);
       }
      }
-     portfolioMetrics.replaceChildren();
+     portfolioMetrics.replaceChildren();delete portfolioMetrics.dataset.tileCount;
      const selectedTiles=tileOrder();updateTilePicker(selectedTiles);
      const previouslyOpen=new Set([...portfolioRows.querySelectorAll('details[open]')].map(row=>row.dataset.recordId));
      portfolioRows.replaceChildren();
@@ -1845,6 +1845,7 @@ Mit freundlichen Grüßen
        :[id,label,hint,id==='rentPerSqm'&&yearMode==='current'&&report.currentRent?{...report.totals,currentRentSnapshot:report.currentRent}:report.totals,id];
      };
      const tiles=visibleTileOrder(selectedTiles).map(tileValue);
+     portfolioMetrics.dataset.tileCount=String(tiles.length);
      const statusTiles=[...new Set([...defaultPortfolioTiles,...selectedTiles])].map(tileValue);
      const hasPartial=statusTiles.some(([key,,,source])=>portfolioCoverage(source,key));
      const hasUnknown=statusTiles.some(([key,,,source])=>source?.[key]==null);
@@ -1863,14 +1864,20 @@ Mit freundlichen Grüßen
       const tile=makeImportEl('div',undefined,'metric');
       tile.dataset.metric=key;tile.dataset.tileKey=id;
       tile.append(portfolioTileGrip(id,label,tile));
-      tile.append(makeImportEl('b',portfolioValue(key,source,monthly)));
-      const monthlyAmount=source?.monthly?.[key];
-      if(!monthly&&key!=='rentPerSqm'&&key!=='vacancyPercent'&&Number.isFinite(source?.[key])&&Number.isFinite(monthlyAmount))
-       tile.append(makeImportEl('span','Ø pro Monat: '+portfolioValue(key,source,true),'mini'));
-      tile.append(makeImportEl('span',id==='expenses'?'Ausgaben gesamt':label,'portfolio-tile-label'));
-      if(key==='nonAllocatable'&&Number.isFinite(source?.reserves))tile.append(makeImportEl('span','Davon Rücklagenzuführung: '+portfolioValue('reserves',source,monthly),'mini'));
-      if(key==='coldRent'&&source?.shortTermSurplus>0)tile.append(makeImportEl('span','Davon Mehrerlös aus Kurzzeitvermietung: '+portfolioValue('shortTermSurplus',source,monthly),'mini'));
-      if(hint)tile.append(makeImportEl('span',hint,'mini'));
+      const heading=makeImportEl('div',undefined,'portfolio-tile-heading');
+      heading.append(makeImportEl('span',id==='expenses'?'Ausgaben gesamt':label,'portfolio-tile-label'));
+      if(hint)heading.append(makeImportEl('span',hint,'mini portfolio-tile-subtitle'));
+      if(key==='coldRent'&&source?.shortTermSurplus>0)heading.append(makeImportEl('span','Davon Mehrerlös aus Kurzzeitvermietung: '+portfolioValue('shortTermSurplus',source,monthly),'mini portfolio-tile-subtitle'));
+      const mainValue=makeImportEl('b',portfolioValue(key,source,monthly),'portfolio-tile-value');
+      const amount=monthly?source?.monthly?.[key]:source?.[key];
+      if(id==='afterFinancing'&&Number.isFinite(amount)&&amount>0)mainValue.classList.add('portfolio-positive-cashflow');
+      tile.append(heading,mainValue);
+      if(!monthly){
+       const hasAverage=key!=='rentPerSqm'&&key!=='vacancyPercent'&&Number.isFinite(source?.[key])&&Number.isFinite(source?.monthly?.[key]);
+       const average=makeImportEl('span',hasAverage?'Ø '+portfolioValue(key,source,true)+' / Monat':'',(hasAverage?'mini ':'')+'portfolio-tile-average');
+       if(!hasAverage)average.setAttribute('aria-hidden','true');
+       tile.append(average);
+      }
       tile.append(portfolioInfoButton(key,label,source,monthly));
       portfolioMetrics.append(tile);
      }
@@ -17682,10 +17689,23 @@ ${form.elements.fromName.value}`;
       #statistik .portfolio-tile-picker:is(:hover,:active){background:none;border:0;box-shadow:none;filter:none;transform:none}
       #statistik .portfolio-tile-picker:focus-visible{outline:2px solid currentColor;outline-offset:1px}
       #statistik .portfolio-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-block:12px}
-      #statistik .portfolio-metrics > [data-tile-key]{padding-block-start:42px;min-width:0;overflow-wrap:anywhere}
-      #statistik .portfolio-metrics > [data-tile-key] > b{padding-inline-end:0}
-      :host([data-settlement-phone]) #statistik .portfolio-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
-      #statistik .portfolio-metrics .portfolio-tile-label{display:block;font-weight:700;color:var(--nic-ink)}
+      #statistik .portfolio-metrics[data-tile-count="6"]{--portfolio-tile-rows:2}
+      #statistik .portfolio-metrics[data-tile-count="9"]{--portfolio-tile-rows:3}
+      #statistik .portfolio-metrics[data-tile-count]{grid-template-rows:repeat(var(--portfolio-tile-rows),1fr) auto}
+      #statistik .portfolio-metrics > [data-tile-key]{display:flex;flex-direction:column;gap:4px;padding:38px 12px 12px;min-width:0;overflow-wrap:anywhere;container-type:inline-size}
+      #statistik .portfolio-metrics .portfolio-tile-heading{flex:1 0 auto;min-height:2.5em;min-width:0;display:grid;align-content:start;gap:2px;line-height:1.25}
+      #statistik .portfolio-metrics .portfolio-tile-label{display:block;font-weight:700;color:var(--nic-ink);font-size:var(--nic-subtext-font-size,14px);line-height:1.25}
+      #statistik .portfolio-metrics .portfolio-tile-subtitle{font-size:var(--nic-hint-font-size,12px);line-height:1.25}
+      #statistik .portfolio-metrics > [data-tile-key] > b.portfolio-tile-value{font-size:clamp(15px,12cqi,24px);line-height:1.2;padding-inline-end:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+      #statistik .portfolio-metrics .portfolio-positive-cashflow{color:var(--nic-green)}
+      #statistik .portfolio-metrics .portfolio-tile-average{font-size:clamp(11px,8cqi,13px);line-height:1.35;min-height:1.35em;font-variant-numeric:tabular-nums}
+      :host([data-settlement-phone]) #statistik .portfolio-metrics{grid-template-columns:repeat(2,minmax(0,1fr));--portfolio-tile-rows:3}
+      @container (max-width:700px){
+       #statistik .portfolio-metrics[data-tile-count="6"]{--portfolio-tile-rows:3}
+       #statistik .portfolio-metrics[data-tile-count="9"]{--portfolio-tile-rows:5}
+      }
+      @media(max-width:420px){#statistik .portfolio-metrics > [data-tile-key]{padding-inline:10px}}
+      @media(max-width:360px){#statistik .portfolio-metrics .portfolio-tile-average{min-height:2.7em}}
       #statistik .portfolio-metrics .portfolio-tile-grip{position:absolute;inset-block-start:3px;inset-inline-start:3px;display:grid;place-items:center;
        width:36px;height:36px;padding:0;margin:0;color:var(--nic-muted);background:transparent;border:0;border-radius:6px;box-shadow:none;
        cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -17796,7 +17816,7 @@ ${form.elements.fromName.value}`;
       }
       .portfolio-info-content:focus-visible{outline:2px solid var(--nic-green);outline-offset:-2px}
       .portfolio-info-content p{margin:0;line-height:1.5}
-      @media(max-width:420px){#statistik .portfolio-info-button{width:32px;height:36px;inset-inline-end:1px}#statistik .portfolio-metrics .metric b{padding-inline-end:24px}}
+      @media(max-width:420px){#statistik .portfolio-info-button{width:32px;height:36px;inset-inline-end:1px}#statistik .portfolio-metrics .metric:not([data-tile-key]) b{padding-inline-end:24px}}
       #statistik :is(.portfolio-metrics .metric span,.portfolio-detail-list dt,.portfolio-detail-heading,.portfolio-record > summary,.portfolio-status){
         -webkit-hyphens:auto;hyphens:auto;word-break:normal;overflow-wrap:break-word
       }
