@@ -77,7 +77,7 @@ async function actual(browser,profile){
   await page.locator('#wizardYear').fill('2015');
   const wizardTrigger=page.getByRole('button',{name:'Kalender öffnen: Abrechnungsperiode Beginn',exact:true});
   try{await chooseDate(page,wizardTrigger,2015,5,12);}catch(error){
-   console.error('Wizard calendar state:',JSON.stringify(await wizardDate.evaluate(el=>({rect:el.getBoundingClientRect().toJSON(),active:document.activeElement?.outerHTML?.slice(0,200),popup:document.querySelectorAll('nic-date-popup').length,host:el.parentElement?.outerHTML.slice(0,500),viewport:{width:innerWidth,height:innerHeight},scroll:scrollY}))),JSON.stringify(errors));throw error;
+   console.error('Wizard calendar state:',JSON.stringify(await wizardDate.evaluate(el=>({rect:el.getBoundingClientRect().toJSON(),active:document.activeElement?.outerHTML?.slice(0,200),popup:document.querySelectorAll('nic-date-popup').length,shadowPopup:el.getRootNode().querySelectorAll('nic-date-popup').length,canonical:{hidden:el.getRootNode().getElementById('wizardFrom').hidden,disabled:el.getRootNode().getElementById('wizardFrom').disabled,readonly:el.getRootNode().getElementById('wizardFrom').readOnly},host:el.parentElement?.outerHTML.slice(0,500),viewport:{width:innerWidth,height:innerHeight},scroll:scrollY}))),JSON.stringify(errors));throw error;
   }
   assert.equal(await wizardDate.inputValue(),'12.05.2015');
   assert.equal(await page.locator('#wizardFrom').inputValue(),'2015-05-12');

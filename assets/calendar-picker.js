@@ -132,7 +132,7 @@
   const foot=el('div','footer'),clear=button('Leeren','Datum leeren',()=>commit(record,'')),goToday=button('Heute','Heutiges Datum auswählen',()=>commit(record,now));
   clear.hidden=input.required||input.dataset.nicDateClearable==='false';goToday.disabled=!allowed(input,now);foot.append(clear,goToday);
   panel.append(header,yearList,grid,foot);shadow.append(style,panel);
-  (input.closest('dialog[open]')||(input.getRootNode() instanceof ShadowRoot?input.getRootNode():document.body)).append(popup);
+  (input.closest('dialog[open]')||(!record.legacy&&input.getRootNode() instanceof ShadowRoot?input.getRootNode():document.body)).append(popup);
   if(typeof popup.showPopover==='function'){try{popup.showPopover();}catch{popup.removeAttribute('popover');}}else popup.removeAttribute('popover');
   active={record,popup,panel};trigger.setAttribute('aria-expanded','true');trigger.setAttribute('aria-controls',popup.id);
   function renderYears(){
@@ -173,16 +173,21 @@
   render();(grid.querySelector('[aria-pressed=true]:not(:disabled)')||grid.querySelector('[type=button]:not(:disabled)')||month).focus({preventScroll:true});
  }
  function enhance(input,root,schedule){
-  const host=el('nic-date-field');host.hidden=true;host.dataset.nicDateProxy='';const shadow=host.attachShadow({mode:'open'});const style=el('style');style.textContent=fieldStyle;
   const visible=input.dataset.nicDateDisplay?root.getElementById?.(input.dataset.nicDateDisplay):null;
   const legacy=visible instanceof HTMLInputElement,anchor=legacy?visible:input,wrap=el('div','field'),edit=legacy?visible:el('input');
   if(!legacy){edit.type='text';edit.inputMode='text';edit.autocomplete='off';edit.spellcheck=false;edit.placeholder='TT.MM.JJJJ';}
-  const trigger=button('','Kalender öffnen',()=>show(record));trigger.setAttribute('aria-haspopup','dialog');trigger.setAttribute('aria-expanded','false');trigger.addEventListener('click',event=>event.preventDefault());
+  const trigger=button('','Kalender öffnen',()=>show(record));trigger.setAttribute('aria-haspopup','dialog');trigger.setAttribute('aria-expanded','false');
+  trigger.addEventListener('click',event=>event.preventDefault());
   trigger.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18"/></svg>';
+  // Legacy visible fields already live within the settlement shadow root.
+  // Avoid a second nested shadow button for these four fields on WebKit.
+  const host=legacy?trigger:el('nic-date-field');host.hidden=true;host.dataset.nicDateProxy='';
   const error=el('span','error');error.hidden=true;error.setAttribute('role','alert');
-  if(legacy){host.dataset.nicDateIconOnly='';wrap.style.cssText='border:0;background:transparent;outline:none';wrap.append(trigger);}
-  else wrap.append(edit,trigger);
-  shadow.append(style,wrap,error);
+  if(legacy){host.dataset.nicDateLegacyTrigger='';trigger.addEventListener('mousedown',event=>event.preventDefault());}
+  else{
+   const shadow=host.attachShadow({mode:'open'}),style=el('style');style.textContent=fieldStyle;
+   wrap.append(edit,trigger);shadow.append(style,wrap,error);
+  }
   const initialTab=input.getAttribute('tabindex'),initialAria=input.getAttribute('aria-hidden');
   const record={input,anchor,legacy,host,edit,trigger,typing:false,ownError:false,reported:false,originalValue:Object.getOwnPropertyDescriptor(input,'value'),initialTab,initialAria,sync,caption:()=>label(anchor)};
   records.set(input,record);
@@ -233,7 +238,7 @@
  }
  function bind(root){
   if(roots.has(root))return;roots.add(root);
-  const style=el('style');style.textContent='input[data-nic-date-covered]{pointer-events:none!important;opacity:0!important} input[data-nic-date-text]{padding-inline-end:40px!important;text-align:end!important;width:100%!important;display:block!important;box-sizing:border-box!important} [data-nic-date-legacy-wrap]{position:relative;display:block;min-width:0;width:100%}';
+  const style=el('style');style.textContent='input[data-nic-date-covered]{pointer-events:none!important;opacity:0!important} input[data-nic-date-text]{padding-inline-end:40px!important;text-align:end!important;width:100%!important;display:block!important;box-sizing:border-box!important} [data-nic-date-legacy-wrap]{position:relative;display:block;min-width:0;width:100%} button[data-nic-date-legacy-trigger]{position:absolute!important;right:0!important;top:0!important;width:38px!important;height:100%!important;min-height:0!important;min-width:0!important;padding:0!important;margin:0!important;display:grid;place-items:center;border:0!important;background:transparent!important;color:var(--nic-accent,#12665b)!important;border-radius:0!important;cursor:pointer;z-index:2} button[data-nic-date-legacy-trigger][hidden]{display:none!important} button[data-nic-date-legacy-trigger] svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}';
   (root===document?document.head:root).append(style);
   const fields=new Map();let queued=false;const schedule=()=>{if(!queued){queued=true;requestAnimationFrame(refresh);}};
   const observer=new ResizeObserver(schedule);
