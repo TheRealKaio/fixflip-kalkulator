@@ -9236,14 +9236,14 @@ ${form.elements.fromName.value}`;
       const top=el('div','financing-row-heading');top.append(el('h3','','Kredite'),button('+ Kredit hinzufügen',()=>renderLoan(null),true));form.append(top);
       const active=portfolio.loans.filter(loan=>!loan.end||loan.end>=today),ended=portfolio.loans.filter(loan=>loan.end&&loan.end<today);
       function card(loan,parent){
-       const item=el('div','financing-card'),head=el('div','financing-row-heading');
+       const item=el('div','financing-card'),head=el('div','financing-card-heading'),meta=el('div','financing-card-meta');
        const actions=el('div','financing-card-actions'),edit=button('Bearbeiten',()=>renderLoan(loan.id)),remove=recordRemoveButton('Kredit',()=>{
         if(window.confirm('Diesen Kredit löschen? Seine Beträge entfallen auch aus der Statistik.')){portfolio.loans=portfolio.loans.filter(l=>l.id!==loan.id);renderOverview();}
        });
        edit.className='contact-edit';edit.setAttribute('aria-label','Bearbeiten');edit.title='Bearbeiten';
        edit.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 20l4.5-1 12-12a2.1 2.1 0 0 0-3-3l-12 12L4 20zm11-13 3 3"/></svg>';
        const state=el('span','financing-state',loan.start&&loan.start>today?'Geplant':loan.end&&loan.end<today?'Beendet':'Laufend');
-       actions.append(state,edit,remove);head.append(el('strong','',loanLabel(loan)),actions);
+       actions.append(edit,remove);meta.append(state,actions);head.append(el('strong','',loanLabel(loan)),meta);
        const term=loan.terms[0],details=el('div','financing-card-metrics');
        for(const [label,value] of [['Finanzierte Summe',euro(loan.principalCents)],['Kreditrate',euro(term?.monthlyRateCents)],['Davon Zinsen',euro(term?.monthlyInterestCents)],['Davon Tilgung',euro(Number.isSafeInteger(term?.monthlyRateCents)&&Number.isSafeInteger(term?.monthlyInterestCents)?term.monthlyRateCents-term.monthlyInterestCents:null)]]){const cell=el('div');cell.append(el('p','muted',label),el('strong','',value));details.append(cell);}
        const special=el('div','financing-card-special');special.append(el('span','muted','Sondertilgung gesamt'),el('strong','',loan.specialRepaymentCents>0?euro(loan.specialRepaymentCents)+(loan.termMonths?' · rechnerisch '+euro(Math.round(loan.specialRepaymentCents*12/loan.termMonths))+' / Jahr':''):'Keine Sondertilgung'));
@@ -16648,7 +16648,12 @@ ${form.elements.fromName.value}`;
       .financing-end-balance p{margin:0;line-height:1.4}
       .financing-row-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
       .financing-row-heading :is(h3,strong){margin:0;min-width:0;overflow-wrap:anywhere}
-      .financing-card-actions .contact-edit svg{width:20px;height:20px}.financing-card-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.financing-state{color:var(--nic-accent);font-weight:650;font-size:.85em}.financing-card-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:12px}.financing-card-metrics p{margin:0 0 4px}.financing-card-special{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;border-top:1px solid var(--nic-border);padding-top:10px}.financing-card{display:grid;gap:10px;border:1px solid var(--nic-border);border-radius:8px;padding:12px;min-width:0}
+      .financing-card-heading{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0}
+      .financing-card-heading>strong{margin:0;min-width:0;overflow-wrap:anywhere}
+      .financing-card-meta{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;min-width:0}
+      .financing-card-actions{display:flex;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:nowrap}
+      .financing-card-actions>:is(.contact-edit,.contact-delete){display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;box-sizing:border-box}
+      .financing-card-actions>:is(.contact-edit,.contact-delete) svg{display:block;width:22px;height:22px;flex:none;stroke-width:1.75}.financing-state{color:var(--nic-accent);font-weight:650;font-size:.85em}.financing-card-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:12px}.financing-card-metrics p{margin:0 0 4px}.financing-card-special{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;border-top:1px solid var(--nic-border);padding-top:10px}.financing-card{display:grid;gap:10px;border:1px solid var(--nic-border);border-radius:8px;padding:12px;min-width:0}
       .financing-fold{display:grid;border:none;min-width:0}
       .financing-fold>summary{cursor:pointer;background:var(--nic-settlement-surface);border-radius:8px;padding:12px;font-weight:650}
       .financing-fold>.financing-card{margin-top:10px}

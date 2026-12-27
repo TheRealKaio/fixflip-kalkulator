@@ -1,4 +1,5 @@
 'use strict';
+const checkCardLayout=require('./check_financing_card_layout.cjs');
 const assert=require('node:assert/strict');
 const {chromium,webkit}=require('playwright');
 const fs=require('node:fs');
@@ -88,6 +89,7 @@ const browserType=process.env.IMMO_WEBKIT==='1'?webkit:chromium;
   await page.getByRole('button',{name:'Finanzierung für die Einheit',exact:true}).click();
   const finance=page.getByRole('dialog',{name:'Finanzierung',exact:true});
   await finance.getByRole('button',{name:'+ Kredit hinzufügen',exact:true}).click();
+  await finance.getByLabel('Kreditart',{exact:true}).selectOption('refinancing');
   await finance.getByLabel('Laufzeit',{exact:true}).fill('120');
   assert.match(await finance.getByLabel('Kreditende',{exact:true}).inputValue(),/^\d{4}-\d{2}-\d{2}$/);
   const sum=finance.getByLabel('Finanzierte Summe',{exact:true});await sum.fill('100000');await sum.press('Tab');await assertMoney(sum,'100.000,00');
@@ -95,6 +97,11 @@ const browserType=process.env.IMMO_WEBKIT==='1'?webkit:chromium;
   const interest=finance.getByLabel('Davon Zinsen',{exact:true});await interest.fill('325,50');await interest.press('Tab');await assertMoney(interest,'325,50');
   await assertMoney(finance.getByLabel('Davon Tilgung',{exact:true}),'500,00');
   await finance.getByRole('button',{name:'Kredit übernehmen',exact:true}).click();
+  for(const [width,height] of [[320,660],[390,844],[844,390],[810,1080],[1440,950]]){
+   await page.setViewportSize({width,height});
+   await checkCardLayout(finance,width);
+  }
+  assert(await finance.locator('.financing-card-heading>strong').filter({hasText:'Anschlussfinanzierung'}).count()>0);
   await finance.getByRole('button',{name:'Speichern',exact:true}).click();
   await finance.waitFor({state:'detached'});
   // The actual archive correction flow reuses the cost/advance payment controls.

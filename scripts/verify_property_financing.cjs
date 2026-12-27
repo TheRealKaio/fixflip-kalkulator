@@ -2,6 +2,7 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
+const checkCardLayout=require('./check_financing_card_layout.cjs');
 const source=fs.readFileSync('assets/immo-profitability.js','utf8')+'\n'+require('./read-settlement-source.cjs')();
 const draftKey='nic-settlement-draft-v1';
 const years={previous:String(new Date().getFullYear()-1),current:String(new Date().getFullYear())};
@@ -120,6 +121,10 @@ async function openPropertyView(page,name){
   await dlg.getByRole('button',{name:'Kredit übernehmen',exact:true}).click();
   assert.equal(await dlg.getByRole('button',{name:'Bearbeiten',exact:true}).count(),2);
   assert.equal(await dlg.getByRole('button',{name:'Kredit löschen',exact:true}).count(),2);
+  for(const [width,height] of [[320,660],[390,844],[844,390],[810,1080],[1440,950]]){
+   await page.setViewportSize({width,height});
+   await checkCardLayout(dlg,width);
+  }
   await dlg.getByRole('button',{name:'Speichern',exact:true}).click();await dlg.waitFor({state:'detached'});
   assert.equal(persisted().objects[0].financingProfile.loans.length,2);
   const profile=persisted().objects[0].financingProfile;
@@ -200,6 +205,7 @@ async function openPropertyView(page,name){
    await modal.waitFor();
    assert.match(await modal.locator('header p').innerText(),new RegExp('^'+heading));
    const existing=modal.getByRole('button',{name:'Bearbeiten',exact:true});
+   if(await existing.count())await checkCardLayout(modal,390);
    if(await existing.count())await existing.first().click();
    else await modal.getByRole('button',{name:'+ Kredit hinzufügen',exact:true}).click();
    await modal.evaluate(el=>el.scrollTop=0);
