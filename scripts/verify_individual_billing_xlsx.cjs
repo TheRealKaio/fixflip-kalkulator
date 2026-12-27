@@ -62,8 +62,9 @@ async function file(name,meta,positions){
    assert(Math.abs(l.x-box.x)<=1&&Math.abs(arrow.x-box.x)<=1&&Math.abs(r.x+r.width-box.x-box.width)<=1&&l.y===r.y&&l.width===r.width&&l.height===r.height,JSON.stringify({box,arrow,l,r}));
    await page.locator('.wizard-progress > summary').click();
    assert.equal(await stepOne.locator('.wizard-completion-mark path').getAttribute('d'),'M7 7l10 10M17 7L7 17');
-   for(const selector of ['.wizard-step-number','.wizard-step-title'])
-    assert.equal(await stepOne.locator(selector).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
+   assert.equal(await stepOne.locator('.wizard-step-number').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(183, 64, 64)');
+   assert.equal(await stepOne.locator('.wizard-step-number').evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)');
+   assert.equal(await stepOne.locator('.wizard-step-title').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(231, 244, 233)');
    for(const viewport of [{width:390,height:844},{width:844,height:390},{width:820,height:1180},{width:1440,height:900}]){
     await page.setViewportSize(viewport);
     const circles=await page.locator('.wizard-progress .wizard-step-number').evaluateAll(elements=>elements.map(element=>{
@@ -78,7 +79,7 @@ async function file(name,meta,positions){
      for(const key of ['width','height'])assert(Math.abs(skipped[key]-circle[key])<0.1,`X marker exterior ${key} at ${viewport.width}px`);
      for(const key of ['borderTopWidth','borderTopColor'])assert.equal(skipped[key],circle[key],`X marker exterior ${key} at ${viewport.width}px`);
     }
-    assert.match(skipped.boxShadow,/inset$/);
+    assert.equal(skipped.boxShadow,'none');
    }
    await page.setViewportSize({width:390,height:844});
   };

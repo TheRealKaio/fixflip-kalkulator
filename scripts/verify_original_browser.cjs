@@ -19,6 +19,7 @@ const assert=require('node:assert/strict');
    const errors=[];const listener=e=>errors.push(e.message);page.on('pageerror',listener);
    const response=await page.goto('http://127.0.0.1:8766/'+slug+'/',{waitUntil:'domcontentloaded'});
    assert.equal(response.status(),200);await page.waitForTimeout(800);
+   assert.doesNotMatch(await page.locator('meta[name="viewport"]').getAttribute("content"),/user-scalable\s*=\s*(?:no|0)|maximum-scale\s*=\s*1(?:\D|$)/i,"Native pinch zoom must remain available");
    // Verify the final CSS cascade, including any JavaScript-applied styling.
    const actionStyle=await page.locator('.bottom-actions').evaluate(bar=>{
     const inspect=selector=>{const el=bar.querySelector(selector);if(!el)return null;

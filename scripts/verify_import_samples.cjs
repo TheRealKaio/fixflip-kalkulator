@@ -15,7 +15,7 @@ async function verifyImportSamples(page, width) {
  const mobile=width<768||(width<1024&&page.viewportSize().height<=540);
  const tiles=page.locator('.nic-example-tile:visible'), dialog=page.locator('.nic-example-dialog');
  await tiles.first().waitFor({state:'visible'});
- const visibleIndices=mobile?[1,3]:[0,1,2,3];
+ const visibleIndices=mobile?[1,3]:[0,1,3];
  assert.equal(await tiles.count(),visibleIndices.length);
  assert.deepEqual(await page.locator('.billing-intake-status').evaluate(node=>{
   const bar=node.getRootNode().querySelector('.billing-template-bar');
@@ -36,6 +36,16 @@ async function verifyImportSamples(page, width) {
 
  assert.equal(await page.getByText('1. Welche Belege kann ich importieren?',{exact:true}).count(),1);
  assert.equal(await page.locator('.billing-intake-help').count(),0);
+ const feedback=page.locator('#importFeedbackTrigger');
+ assert.equal(await feedback.isVisible(),true);
+ await feedback.click();
+ const feedbackDialog=page.locator('.import-feedback-dialog');
+ assert.equal(await feedbackDialog.evaluate(el=>el.open),true);
+ assert.equal(await feedbackDialog.locator('input[type=file]').getAttribute('required'),null);
+ assert.equal(await feedbackDialog.locator('input[type=checkbox]').isChecked(),false);
+ assert.match(await feedbackDialog.innerText(),/Bitte anonymisiere deine Angaben und den Beleg/);
+ await feedbackDialog.getByRole('button',{name:'Abbrechen',exact:true}).click();
+ await feedbackDialog.waitFor({state:'detached'});
  const actions=await page.locator('.wizard-panel[data-panel="0"]').evaluate(el=>{
   const bounds=node=>node.getBoundingClientRect().toJSON();
   const status=el.querySelector('.billing-intake-status');
@@ -66,11 +76,12 @@ async function verifyImportSamples(page, width) {
   assert.equal(actions.plus,'none');
   assert.equal(actions.manualColor,'rgba(0, 0, 0, 0)');
  }else{
-  const columns=width<=1020?[0,1]:[1,2],{upload,manual,cards}=actions;
+  const {upload,manual,cards}=actions;
   assert.notEqual(actions.plus,'none');
   assert.equal(actions.manualColor,actions.yellow);
   assert(Math.abs(upload.top-manual.top)<1&&Math.abs(upload.width-manual.width)<1&&Math.abs(upload.height-manual.height)<1,JSON.stringify(actions));
-  assert(Math.abs(upload.left-cards[columns[0]].left)<1&&Math.abs(manual.right-cards[columns[1]].right)<1,JSON.stringify(actions));
+  const outerRight=width<=1020?cards[1].right:cards[2].right;
+  assert(Math.abs((upload.left+manual.right)/2-(cards[0].left+outerRight)/2)<1,JSON.stringify(actions));
  }
  const gaps=await page.locator('.nic-import-examples').evaluate(el=>{
   const css=getComputedStyle(el),font=parseFloat(css.fontSize);
@@ -89,7 +100,7 @@ async function verifyImportSamples(page, width) {
  assert.match(await tiles.nth(mobile?0:1).innerText(),/Foto oder Bilddateien/);
  assert.equal(await page.locator('.import-log-section').evaluate(el=>el.nextElementSibling?.matches('.billing-wizard-actions')),true,'Weiter folgt auf die Importprotokolle');
  const cols=await page.locator('.nic-example-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
- assert.equal(cols,mobile||width<=1020?2:4);
+ assert.equal(cols,mobile||width<=1020?2:3);
  const layout=await page.locator('.nic-example-grid').evaluate(grid=>{
   const bounds=node=>node.getBoundingClientRect();
   const status=grid.getRootNode().querySelector('.billing-intake-status');

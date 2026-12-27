@@ -566,7 +566,48 @@ function syncAdminMenu(key){
  setAdminMenuOpen(false);
  if(wasOpen)adminMenuButton.focus();
 }
-function selectTab(key){if(key==='meta')key='content';document.querySelectorAll('#nicAdminContent [role=tab],body.nic-admin [role=tab]').forEach(t=>{const active=t.id==='tab-'+key;t.setAttribute('aria-selected',String(active));t.tabIndex=active?0:-1;$(t.getAttribute('aria-controls')).hidden=!active;});if($('statsReset'))$('statsReset').hidden=key!=='stats'||$('statsSource').value!=='database'||!window.NICAccess?.enabled;syncAdminMenu(key);history.replaceState(null,'',(document.getElementById('nicAdminContent')?'#admin-':'#')+key);}
+async function refreshImportFeedback(){
+ const list=$('importFeedbackAdminList'),status=$('importFeedbackAdminStatus'),refresh=$('refreshImportFeedback');
+ if(!list||!refresh)return;
+ list.replaceChildren();refresh.disabled=true;status.textContent='Meldungen werden geladen …';
+ const make=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
+ try{
+  if(!window.NICAccess?.importFeedback)throw Error('Meldestelle nicht verfügbar.');
+  const result=await window.NICAccess.importFeedback();
+  if(!Array.isArray(result.reports))throw Error('Meldungen konnten nicht geladen werden.');
+  status.textContent=result.reports.length?result.reports.length+' Meldung(en)':'Keine Importfehler gemeldet.';
+  for(const record of result.reports){
+   const card=make('article','','import-feedback-admin-record');
+   const open=record.status==='open';
+   card.append(make('strong',open?'Offen':'Erledigt',open?'import-feedback-open':'import-feedback-closed'),
+    make('p',String(record.created||'')+(record.version?' · V'+record.version:''),'helper'));
+   if(open){
+    card.append(make('p',record.description||'','import-feedback-description'));
+    if(Number.isSafeInteger(record.recognized))card.append(make('p','Erkannte Positionen: '+record.recognized,'helper'));
+    const controls=make('div','','tool-row');
+    if(record.attachment){
+     const download=make('button','Beleg herunterladen');download.type='button';
+     download.onclick=async()=>{download.disabled=true;try{
+      const data=await window.NICAccess.importFeedback({action:'attachment',id:record.id});
+      if(!data.attachment||!['pdf','jpg','png','webp','heic','heif','xlsx'].includes(data.extension))throw Error('Beleg nicht verfügbar.');
+      const bytes=Uint8Array.from(atob(data.attachment),ch=>ch.charCodeAt(0));
+      const url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+      const link=document.createElement('a');link.href=url;link.download='Importbeleg.'+data.extension;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+     }catch(error){status.textContent=error.message;}finally{download.disabled=false;}};
+     controls.append(download);
+    }
+    const finish=make('button','Als erledigt markieren');finish.type='button';
+    finish.onclick=async()=>{if(!confirm('Fehleranalyse abschließen? Beschreibung und Beleg werden unwiderruflich gelöscht.'))return;finish.disabled=true;try{
+     const result=await window.NICAccess.importFeedback({action:'resolve',id:record.id});if(result.ok!==true)throw Error('Löschung nicht bestätigt.');await refreshImportFeedback();
+    }catch(error){status.textContent=error.message;finish.disabled=false;}};
+    controls.append(finish);card.append(controls);
+   }else card.append(make('p','Beleg und Beschreibung gelöscht.','helper'));
+   list.append(card);
+  }
+ }catch(error){status.textContent=error.message||'Meldungen nicht verfügbar.';}finally{refresh.disabled=false;}
+}
+$('refreshImportFeedback')?.addEventListener('click',refreshImportFeedback);
+function selectTab(key){if(key==='meta')key='content';document.querySelectorAll('#nicAdminContent [role=tab],body.nic-admin [role=tab]').forEach(t=>{const active=t.id==='tab-'+key;t.setAttribute('aria-selected',String(active));t.tabIndex=active?0:-1;$(t.getAttribute('aria-controls')).hidden=!active;});if($('statsReset'))$('statsReset').hidden=key!=='stats'||$('statsSource').value!=='database'||!window.NICAccess?.enabled;syncAdminMenu(key);history.replaceState(null,'',(document.getElementById('nicAdminContent')?'#admin-':'#')+key);if(key==='import-feedback')void refreshImportFeedback();}
 form.noValidate=true;
 const adminNav=document.querySelector('#nicAdminContent .admin-tabs,body.nic-admin .admin-tabs');
 if(adminNav){
@@ -721,7 +762,7 @@ $('appleTouchIconFile').addEventListener('change',async e=>{
 });
 $('removeAppleTouchIcon').addEventListener('click',()=>{appleTouchIcon='';$('appleTouchIconPreview').src='apple-touch-icon.png';$('appleTouchIconFile').value='';markDirty();});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
-async function start(){window.NICABCAdmin.start(markDirty);build();buildNavigationControls();form.hidden=true;try{await buildContentSectionControls();if(window.NICAccess&&!await window.NICAccess.requireAdmin()){$('saveState').textContent='Admin-Anmeldung erforderlich';status('Bitte als Administrator anmelden und den Bereich erneut öffnen.',true);return;}form.hidden=false;const globalStats=window.NICAccess?.enabled===true;document.querySelector('[data-global-statistics]').hidden=!globalStats;if(globalStats){$('statsSource').value='database';$('statsSource').dispatchEvent(new Event('change'));}const s=await S.init();await window.NICABCAdmin.load(s);fill(s);S.apply(s);$('saveState').textContent=S.isLocal?'Lokaler Entwurf geladen':'Veröffentlichte Einstellungen geladen';if(window.NICAccess?.enabled){document.querySelector('.storage-note')?.remove();$('saveSettings').textContent='Global speichern';document.querySelector('#panel-legal>.helper').textContent='„Global speichern“ übernimmt alle rechtlichen Texte für alle Besucher. Die gespeicherten Inhalte sind in „Website-Daten sichern“ enthalten.';const localConfig=document.querySelector('.configuration-tools');window.NICAccess.mountUsers();if(localConfig){localConfig.hidden=true;document.querySelector('.save-bar-actions').prepend($('discardSettings'));}}window.NICAccess?.mountDemoPublication?.();status(window.NICAccess?.enabled?'Einstellungen werden zentral in der Datenbank gespeichert.':'Änderungen gelten nach dem Speichern nur auf diesem Gerät.');['saveSettings','exportSettings','discardSettings'].forEach(id=>$(id).disabled=false);}catch(err){status(err.message,true);$('saveState').textContent='Einstellungen nicht verfügbar';}const section=location.hash.replace(/^#(?:admin-)?/,'');if(['company','content','buttons','immobilien-abc','layout','social','meta','legal','users','stats'].includes(section))selectTab(section);const note=document.querySelector('.storage-note');if(note)note.hidden=false;}
+async function start(){window.NICABCAdmin.start(markDirty);build();buildNavigationControls();form.hidden=true;try{await buildContentSectionControls();if(window.NICAccess&&!await window.NICAccess.requireAdmin()){$('saveState').textContent='Admin-Anmeldung erforderlich';status('Bitte als Administrator anmelden und den Bereich erneut öffnen.',true);return;}form.hidden=false;const globalStats=window.NICAccess?.enabled===true;document.querySelector('[data-global-statistics]').hidden=!globalStats;if(globalStats){$('statsSource').value='database';$('statsSource').dispatchEvent(new Event('change'));}const s=await S.init();await window.NICABCAdmin.load(s);fill(s);S.apply(s);$('saveState').textContent=S.isLocal?'Lokaler Entwurf geladen':'Veröffentlichte Einstellungen geladen';if(window.NICAccess?.enabled){document.querySelector('.storage-note')?.remove();$('saveSettings').textContent='Global speichern';document.querySelector('#panel-legal>.helper').textContent='„Global speichern“ übernimmt alle rechtlichen Texte für alle Besucher. Die gespeicherten Inhalte sind in „Website-Daten sichern“ enthalten.';const localConfig=document.querySelector('.configuration-tools');window.NICAccess.mountUsers();if(localConfig){localConfig.hidden=true;document.querySelector('.save-bar-actions').prepend($('discardSettings'));}}window.NICAccess?.mountDemoPublication?.();status(window.NICAccess?.enabled?'Einstellungen werden zentral in der Datenbank gespeichert.':'Änderungen gelten nach dem Speichern nur auf diesem Gerät.');['saveSettings','exportSettings','discardSettings'].forEach(id=>$(id).disabled=false);}catch(err){status(err.message,true);$('saveState').textContent='Einstellungen nicht verfügbar';}const section=location.hash.replace(/^#(?:admin-)?/,'');if(['company','content','buttons','immobilien-abc','layout','social','meta','legal','users','stats','import-feedback'].includes(section))selectTab(section);const note=document.querySelector('.storage-note');if(note)note.hidden=false;}
 window.NICAdminUI={select:selectTab,ready:null};
 window.NICAdminUI.ready=start();
 })();

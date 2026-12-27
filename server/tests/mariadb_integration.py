@@ -323,6 +323,37 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 print("PASS: maintenance on/off, invalid state and CSRF, lock contention, leading zero, replay and post-authentication failure")
             finally:marker.unlink(missing_ok=True)
             assert call("maintenance-status")[0]["maintenance"] is False
+            # Guest feedback, explicit consent, encrypted attachment, admin-only access, actual deletion.
+            feedback={"action":"submit","description":"Synthetic import feedback","consent":True,"version":"8.431","recognized":3}
+            pdf=b"%PDF-1.4\n%%EOF\n"
+            call("import-feedback",{**feedback,"consent":False},status=400)
+            call("import-feedback",{**feedback,"attachment":base64.b64encode(b"not a document").decode()},status=400)
+            result=call("import-feedback",{**feedback,"attachment":base64.b64encode(pdf).decode()},status=201)[0]
+            key=result["id"]
+            storage=private/"import-feedback"
+            assert result["ok"] and len(key)==32
+            assert b"Synthetic import feedback" not in (storage/(key+".meta")).read_bytes()
+            assert pdf not in (storage/(key+".file")).read_bytes()
+            call("import-feedback",status=401)
+            call("import-feedback",who="a",status=403)
+            call("import-feedback",{"action":"attachment","id":key},who="a",status=403)
+            call("import-feedback",{"action":"resolve","id":key},who="a",status=403)
+            reports=call("import-feedback",who="c",token=admin_token)[0]["reports"]
+            assert len(reports)==1 and reports[0]["description"]==feedback["description"]
+            assert reports[0]["attachment"]["extension"]=="pdf" and reports[0]["recognized"]==3
+            call("import-feedback",{"action":"attachment","id":key},who="c",token=admin_token,csrf="invalid",status=403)
+            assert base64.b64decode(call("import-feedback",{"action":"attachment","id":key},who="c",token=admin_token)[0]["attachment"])==pdf
+            assert call("import-feedback",{"action":"resolve","id":key},who="c",token=admin_token)[0]["ok"]
+            assert not (storage/(key+".file")).exists()
+            closed=call("import-feedback",who="c",token=admin_token)[0]["reports"][0]
+            assert closed["status"]=="closed" and "description" not in closed and "attachment" not in closed
+            call("import-feedback",{"action":"attachment","id":key},who="c",token=admin_token,status=400)
+            expired=call("import-feedback",{**feedback,"attachment":base64.b64encode(pdf).decode()},status=201)[0]["id"]
+            for ext in (".meta",".file"):
+                os.utime(storage/(expired+ext),(time.time()-7*86400-10,)*2)
+            assert all(item["id"]!=expired for item in call("import-feedback",who="c",token=admin_token)[0]["reports"])
+            assert not any((storage/(expired+ext)).exists() for ext in (".meta",".file"))
+            print("PASS: voluntary guest import feedback, encrypted storage, administrator access, immediate and expiry deletion")
             # Prove statistics and CMS media tables via actual API traffic
             # (not setup, dummy SQL, or the generic backup reader).
             statistic_before=call("statistics",who="c",token=admin_token)[0]["events"]["page_view"]

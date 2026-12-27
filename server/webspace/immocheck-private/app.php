@@ -2602,6 +2602,152 @@ function nic_backup_replace(PDO $db,array $snapshot,string $scope='full'): array
     return $counts;
 }
 
+// Voluntary, anonymous support queue, separate from account data and database
+// backups. The attachment is never executed or displayed inline.
+const NIC_FEEDBACK_TTL = 604800;
+const NIC_FEEDBACK_MAX_BYTES = 5242880;
+function nic_feedback_dir(): string {return __DIR__.'/import-feedback';}
+function nic_feedback_crypt(string $bytes,array $c,string $id,string $kind,bool $decrypt=false): string {
+    $key=hash_hmac('sha256','import-feedback-v1',$c['pepper'],true);
+    $aad=$id.'|'.$kind;
+    if($decrypt){
+        if(strlen($bytes)<28)throw new RuntimeException('Invalid feedback envelope');
+        $plain=openssl_decrypt(substr($bytes,28),'aes-256-gcm',$key,OPENSSL_RAW_DATA,substr($bytes,0,12),substr($bytes,12,16),$aad);
+        if($plain===false)throw new RuntimeException('Feedback could not be decrypted');
+        return $plain;
+    }
+    $iv=random_bytes(12);$tag='';
+    $cipher=openssl_encrypt($bytes,'aes-256-gcm',$key,OPENSSL_RAW_DATA,$iv,$tag,$aad,16);
+    if($cipher===false)throw new RuntimeException('Feedback could not be encrypted');
+    return $iv.$tag.$cipher;
+}
+function nic_feedback_locked(string $dir,Closure $operation): mixed {
+    if(is_link($dir)||(!is_dir($dir)&&!mkdir($dir,0700)&&!is_dir($dir)))throw new RuntimeException('Feedback queue unavailable');
+    if(!chmod($dir,0700)||is_link($dir.'/.lock'))throw new RuntimeException('Feedback queue permission failed');
+    $lock=fopen($dir.'/.lock','c');
+    if(!$lock)throw new RuntimeException('Feedback lock unavailable');
+    try{if(!chmod($dir.'/.lock',0600)||!flock($lock,LOCK_EX))throw new RuntimeException('Feedback lock failed');return $operation();}
+    finally{flock($lock,LOCK_UN);fclose($lock);}
+}
+function nic_feedback_path(string $dir,string $id,string $kind): string {
+    if(!preg_match('/^[a-f0-9]{32}$/D',$id)||!in_array($kind,['meta','file'],true))throw new InvalidArgumentException('Ungültige Meldung.');
+    $path=$dir.'/'.$id.'.'.$kind;
+    if(is_link($path))throw new RuntimeException('Feedback path unsafe');
+    return $path;
+}
+function nic_feedback_write(string $path,string $bytes): void {
+    $tmp=tempnam(dirname($path),'.pending-');
+    if($tmp===false)throw new RuntimeException('Feedback queue unavailable');
+    try{
+        if(!chmod($tmp,0600)||file_put_contents($tmp,$bytes)!==strlen($bytes)||!rename($tmp,$path))throw new RuntimeException('Feedback could not be stored');
+    }finally{if(is_file($tmp))unlink($tmp);}
+}
+function nic_feedback_read(string $dir,array $c,string $id): ?array {
+    $path=nic_feedback_path($dir,$id,'meta');
+    if(!is_file($path)||filemtime($path)<time()-NIC_FEEDBACK_TTL)return null;
+    $raw=file_get_contents($path);
+    if($raw===false)throw new RuntimeException('Feedback unavailable');
+    return json_decode(nic_feedback_crypt($raw,$c,$id,'meta',true),true,8,JSON_THROW_ON_ERROR);
+}
+function nic_feedback_delete(string $path): void {
+    if(is_file($path)&&!unlink($path))throw new RuntimeException('Feedback could not be removed');
+}
+function nic_feedback_purge_locked(string $dir): void {
+    foreach(glob($dir.'/*')?:[] as $path){
+        $name=basename($path);
+        if(!preg_match('/^[a-f0-9]{32}\.(?:meta|file)$/D',$name)||is_link($path))continue;
+        if(filemtime($path)<time()-NIC_FEEDBACK_TTL)nic_feedback_delete($path);
+    }
+    foreach(glob($dir.'/.pending-*')?:[] as $path)if(!is_link($path)&&is_file($path)&&filemtime($path)<time()-3600)nic_feedback_delete($path);
+}
+function nic_feedback_cleanup(string $dir): void {
+    if(is_dir($dir)&&!is_link($dir))nic_feedback_locked($dir,fn()=>nic_feedback_purge_locked($dir));
+}
+// Expiry is enforced on access even without cron. During normal site
+// operation, opportunistically purge no more than once an hour without
+// delaying unrelated requests; the existing CLI cleanup handles idle sites.
+function nic_feedback_maybe_cleanup(): void {
+    $dir=nic_feedback_dir();$stamp=$dir.'/.last-cleanup';
+    if(!is_dir($dir)||is_link($dir)||is_link($stamp)||is_link($dir.'/.lock'))return;
+    if(is_file($stamp)&&filemtime($stamp)>time()-3600)return;
+    $lock=@fopen($dir.'/.lock','c');if(!$lock)return;
+    try{
+        if(!flock($lock,LOCK_EX|LOCK_NB))return;
+        if(!is_file($stamp)||filemtime($stamp)<=time()-3600){
+            nic_feedback_purge_locked($dir);
+            if(!touch($stamp)||!chmod($stamp,0600))throw new RuntimeException('Cleanup stamp failed');
+        }
+    }catch(Throwable $e){error_log('Importfeedback cleanup failed: '.get_class($e));}
+    finally{flock($lock,LOCK_UN);fclose($lock);}
+}
+function nic_feedback_attachment(mixed $value): ?array {
+    if($value===null||$value==='')return null;
+    if(!is_string($value)||strlen($value)>6990510)throw new InvalidArgumentException('Der Beleg darf höchstens 5 MB groß sein.');
+    $bytes=base64_decode($value,true);
+    if($bytes===false||strlen($bytes)<1||strlen($bytes)>NIC_FEEDBACK_MAX_BYTES)throw new InvalidArgumentException('Ungültige oder zu große Datei.');
+    $mime=(new finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
+    $extensions=['application/pdf'=>'pdf','image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','image/heic'=>'heic','image/heif'=>'heif','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'=>'xlsx'];
+    if(!isset($extensions[$mime]))throw new InvalidArgumentException('Erlaubt sind PDF, JPG, PNG, WebP, HEIC/HEIF und XLSX.');
+    if($mime==='application/pdf'&&!str_starts_with($bytes,'%PDF-'))throw new InvalidArgumentException('Ungültige PDF-Datei.');
+    if(in_array($mime,['image/png','image/jpeg','image/webp'],true)){
+        $image=@getimagesizefromstring($bytes);
+        if(!$image||($image['mime']??'')!==$mime||$image[0]*$image[1]>50000000)throw new InvalidArgumentException('Ungültige Bilddatei.');
+    }
+    return ['bytes'=>$bytes,'ext'=>$extensions[$mime]];
+}
+function nic_feedback_submit(string $dir,array $c,array $input): array {
+    if(($input['consent']??null)!==true)throw new InvalidArgumentException('Bitte bestätige die Übermittlung zur Fehleranalyse.');
+    $message=$input['description']??null;
+    if(!is_string($message)||!preg_match('//u',$message)||trim($message)===''||strlen($message)>4000||preg_match_all('/./us',$message)>1000||preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/',$message))
+        throw new InvalidArgumentException('Bitte beschreibe den Importfehler (höchstens 1.000 Zeichen).');
+    $version=$input['version']??'';
+    if(!is_string($version)||!preg_match('/^(?:[1-9][0-9]*\.[0-9]{3})?$/D',$version))$version='';
+    $count=$input['recognized']??null;if(!is_int($count)||$count<0||$count>100000)$count=null;
+    $attachment=nic_feedback_attachment($input['attachment']??null);
+    return nic_feedback_locked($dir,function()use($dir,$c,$message,$version,$count,$attachment){
+        nic_feedback_purge_locked($dir);
+        if(count(glob($dir.'/*.meta')?:[])>=100||count(glob($dir.'/*.file')?:[])>=40)throw new InvalidArgumentException('Die Meldestelle ist ausgelastet. Bitte versuche es später erneut.');
+        $id=bin2hex(random_bytes(16));
+        $meta=['id'=>$id,'created'=>nic_now(),'status'=>'open','description'=>trim($message),'version'=>$version,'recognized'=>$count,'attachment'=>$attachment?['extension'=>$attachment['ext'],'size'=>strlen($attachment['bytes'])]:null];
+        $metaPath=nic_feedback_path($dir,$id,'meta');$filePath=nic_feedback_path($dir,$id,'file');
+        try{
+            if($attachment)nic_feedback_write($filePath,nic_feedback_crypt($attachment['bytes'],$c,$id,'file'));
+            nic_feedback_write($metaPath,nic_feedback_crypt(json_encode($meta,JSON_THROW_ON_ERROR),$c,$id,'meta'));
+        }catch(Throwable $e){nic_feedback_delete($filePath);nic_feedback_delete($metaPath);throw $e;}
+        return ['ok'=>true,'id'=>$id];
+    });
+}
+function nic_feedback_admin(string $dir,array $c,string $action,string $id=''): array {
+    return nic_feedback_locked($dir,function()use($dir,$c,$action,$id){
+        nic_feedback_purge_locked($dir);
+        if($action==='list'){
+            $results=[];
+            foreach(glob($dir.'/*.meta')?:[] as $path){
+                $key=basename($path,'.meta');if(!preg_match('/^[a-f0-9]{32}$/D',$key))continue;
+                $record=nic_feedback_read($dir,$c,$key);if($record)$results[]=$record;
+            }
+            usort($results,static fn($a,$b)=>strcmp($b['created'],$a['created']));
+            return ['reports'=>$results];
+        }
+        $record=nic_feedback_read($dir,$c,$id);
+        if(!$record)throw new InvalidArgumentException('Meldung nicht gefunden oder bereits abgelaufen.');
+        $file=nic_feedback_path($dir,$id,'file');
+        if($action==='attachment'){
+            if($record['status']!=='open'||!$record['attachment']||!is_file($file))throw new InvalidArgumentException('Beleg nicht mehr verfügbar.');
+            $raw=file_get_contents($file);if($raw===false)throw new RuntimeException('Feedback unavailable');
+            return ['attachment'=>base64_encode(nic_feedback_crypt($raw,$c,$id,'file',true)),'extension'=>$record['attachment']['extension']];
+        }
+        if($action==='resolve'){
+            // No description, attachment, or identity survives closing.
+            nic_feedback_delete($file);
+            $record=['id'=>$id,'created'=>$record['created'],'status'=>'closed','closed'=>nic_now(),'version'=>$record['version']];
+            nic_feedback_write(nic_feedback_path($dir,$id,'meta'),nic_feedback_crypt(json_encode($record,JSON_THROW_ON_ERROR),$c,$id,'meta'));
+            return ['ok'=>true];
+        }
+        throw new InvalidArgumentException('Ungültige Meldungsaktion.');
+    });
+}
+
 function nic_run(): void {
     $c = nic_config();
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -2623,7 +2769,7 @@ function nic_run(): void {
     $input = [];
     if ($method === 'POST' && $route !== 'media-upload') {
         if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json')) nic_fail('JSON erforderlich.', 415);
-        $maxBody = $route === 'system-backup' ? 38000000 : ($route === 'user-documents' ? 24000000 : ($route === 'settlement-send' ? 15000000 : 4000000));
+        $maxBody = $route === 'import-feedback' ? 7000000 : ($route === 'system-backup' ? 38000000 : ($route === 'user-documents' ? 24000000 : ($route === 'settlement-send' ? 15000000 : 4000000)));
         $body = file_get_contents('php://input', false, null, 0, $maxBody + 1);
         if ($body === false || strlen($body)>$maxBody) nic_fail('Anfrage zu groß.', 413);
         try { $input = json_decode($body, true, $route==='user-data'?64:16, JSON_THROW_ON_ERROR); } catch (JsonException) { nic_fail('Ungültige JSON-Anfrage.'); }
@@ -2641,9 +2787,27 @@ function nic_run(): void {
     $maintenance=nic_maintenance_active();
     if(is_file(nic_restore_journal_path())&&!$maintenanceControl&&!$restoring)nic_maintenance_reply();
     $db = nic_db($c);
+    if(!$maintenance)nic_feedback_maybe_cleanup();
     if($maintenance&&!$maintenanceControl&&!$restoring&&!$maintenanceAuth&&!$maintenanceMe){
         $maintenanceUser=nic_session($db,$c,false);
         if(($maintenanceUser['role']??null)!=='admin')nic_maintenance_reply();
+    }
+    if($route==='import-feedback'){
+        $action=$method==='GET'?'list':($input['action']??'');
+        try{
+            if($method==='POST'&&$action==='submit'){
+                $u=nic_session($db,$c,false);
+                if(!nic_settlement_access(nic_auth_settings($db),'import',$u!==null))nic_fail('Diese Funktion ist deaktiviert.',403);
+                nic_limit($db,$c,'import-feedback-ip',$_SERVER['REMOTE_ADDR']??'',3600,5);
+                nic_limit($db,$c,'import-feedback-global','all',86400,60);
+                nic_reply(nic_feedback_submit(nic_feedback_dir(),$c,$input),201);
+            }
+            nic_admin($db,$c);
+            if(!is_string($action)||!in_array($action,['list','attachment','resolve'],true))nic_fail('Ungültige Meldungsaktion.');
+            $id=$input['id']??'';if(!is_string($id))nic_fail('Ungültige Meldung.');
+            nic_reply(nic_feedback_admin(nic_feedback_dir(),$c,$action,$id));
+        }catch(InvalidArgumentException $e){nic_fail($e->getMessage());}
+        catch(Throwable $e){error_log('Importfeedback failed: '.get_class($e));nic_fail('Die Meldestelle ist derzeit nicht verfügbar.',503);}
     }
     if($maintenanceControl){
         $admin=nic_admin($db,$c);
