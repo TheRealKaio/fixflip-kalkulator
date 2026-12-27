@@ -1530,7 +1530,12 @@ Mit freundlichen Grüßen
      const button=makeImportEl('button',undefined,'contact-edit portfolio-tile-grip');button.type='button';
      button.setAttribute('aria-label','Kachel verschieben: '+label);button.title='Ziehen oder mit den Pfeiltasten verschieben';
      button.innerHTML='<svg viewBox="0 0 16 22" aria-hidden="true" focusable="false">'+[5,11,17].flatMap(y=>[5,11].map(x=>'<circle cx="'+x+'" cy="'+y+'" r="1.7"/>')).join('')+'</svg>';
+     let drag=null;
      button.addEventListener('keydown',event=>{
+      if(drag){
+       if(event.key==='Escape'){event.preventDefault();endDrag({pointerId:drag.id},false);}
+       return;
+      }
       const nodes=[...portfolioMetrics.querySelectorAll(':scope > [data-tile-key]')];
       const columns=getComputedStyle(portfolioMetrics).gridTemplateColumns.split(/ +/).length;
       const index=nodes.indexOf(tile),offset={ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[event.key];
@@ -1538,22 +1543,35 @@ Mit freundlichen Grüßen
       event.preventDefault();const target=nodes[event.key==='Home'?0:event.key==='End'?nodes.length-1:index+offset];
       if(target)movePortfolioTile(key,target.dataset.tileKey);
      });
-     let drag=null;
      const endDrag=(event,commit)=>{
       if(!drag||event.pointerId!==drag.id)return;
       const target=drag.target;drag=null;tile.classList.remove('portfolio-tile-dragging');target?.classList.remove('portfolio-tile-target');
+      tile.style.removeProperty('--portfolio-drag-x');tile.style.removeProperty('--portfolio-drag-y');
       try{if(button.hasPointerCapture(event.pointerId))button.releasePointerCapture(event.pointerId);}catch{}
       if(commit&&target)movePortfolioTile(key,target.dataset.tileKey);
      };
      button.addEventListener('pointerdown',event=>{
       if(event.button!==0||event.isPrimary===false||drag)return;
-      event.preventDefault();button.focus({preventScroll:true});drag={id:event.pointerId,x:event.clientX,y:event.clientY,target:null,moved:false};
+      event.preventDefault();button.focus({preventScroll:true});
+      const origin=tile.getBoundingClientRect(),grid=portfolioMetrics.getBoundingClientRect();
+      // Bounding boxes use viewport coordinates even when the desktop UI is
+      // zoomed. Translate in local CSS pixels and keep the lifted card inside
+      // the tile grid, without changing its layout slot or saved order.
+      drag={id:event.pointerId,x:event.clientX,y:event.clientY,target:null,moved:false,origin,grid,
+       scaleX:origin.width/(tile.offsetWidth||1)||1,scaleY:origin.height/(tile.offsetHeight||1)||1,
+       bottom:Math.max(...[...portfolioMetrics.querySelectorAll(':scope > [data-tile-key]')].map(node=>node.getBoundingClientRect().bottom))};
       try{button.setPointerCapture(event.pointerId);}catch{}
      });
      button.addEventListener('pointermove',event=>{
       if(!drag||event.pointerId!==drag.id)return;
       if(!drag.moved&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<6)return;
       drag.moved=true;event.preventDefault();tile.classList.add('portfolio-tile-dragging');
+      const grid=portfolioMetrics.getBoundingClientRect(),origin=drag.origin;
+      const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+      const x=clamp(event.clientX-drag.x-(grid.left-drag.grid.left),drag.grid.left-origin.left,drag.grid.right-origin.right);
+      const y=clamp(event.clientY-drag.y-(grid.top-drag.grid.top),drag.grid.top-origin.top,drag.bottom-origin.bottom);
+      tile.style.setProperty('--portfolio-drag-x',x/drag.scaleX+'px');
+      tile.style.setProperty('--portfolio-drag-y',y/drag.scaleY+'px');
       const target=[...portfolioMetrics.querySelectorAll(':scope > [data-tile-key]')].find(node=>{
        if(node===tile)return false;const r=node.getBoundingClientRect();return event.clientX>=r.left&&event.clientX<=r.right&&event.clientY>=r.top&&event.clientY<=r.bottom;
       });
@@ -3011,6 +3029,11 @@ Mit freundlichen Grüßen
      ]);
      target.lastElementChild.classList.add('settlement-distribution');
     }
+    // Format only report output. Keep the original allocation values for
+    // calculation, editing, import, and historical snapshots.
+    function reportMeaShare(value) {
+     return validReviewNumber(value)?parseGermanNumber(value).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}):value;
+    }
     function appendPositionTables(target, sections, amountForRow, snapshotRows) {
      const source = byId('unitReviewTable');
      const columns = [...source.tHead.rows[0].cells].slice(0, -1).map(cell => cell.textContent);
@@ -3061,8 +3084,13 @@ Mit freundlichen Grüßen
       const values = rows.map(row => {
        const [name, key, total, base, part, raw] = snapshotRows?row.values:valuesOf(row);
        const amount = id === 'umlagefaehig' && amountForRow ? amountForRow(row) : raw;
-       return [name, snapshotRows?row.note:row.querySelector('.review-note').value.trim(), allocationKeyLabel(key),
-        total && total + ' €', base, part, amount && (amount === 'Offen' ? amount : amount + ' €')];
+       const effectiveKey=snapshotRows?key:resolvedAllocationKey(row);
+       const mea=effectiveKey==='MEA';
+       const reportBase=mea?reportMeaShare(base):base,reportPart=mea?reportMeaShare(part):part;
+       const rounded=mea&&[base,part].some(value=>validReviewNumber(value)&&parseGermanNumber(value)!==parseGermanNumber(reportMeaShare(value)));
+       const note=snapshotRows?row.note:row.querySelector('.review-note').value.trim();
+       return [name, [note,rounded?'MEA gerundet dargestellt; Berechnung mit Originalwerten.':''].filter(Boolean).join(' · '), allocationKeyLabel(mea?'MEA':key),
+        total && total + ' €', reportBase, reportPart, amount && (amount === 'Offen' ? amount : amount + ' €')];
       });
       for (const cells of values) addValues(body.insertRow(), cells);
       addTotal(body, 'Zwischensumme', values);
@@ -17722,7 +17750,10 @@ ${form.elements.fromName.value}`;
       #statistik .portfolio-tile-grip svg{width:15px;height:20px;fill:currentColor;pointer-events:none}
       #statistik .portfolio-tile-grip:active{cursor:grabbing}
       #statistik .portfolio-tile-grip:focus-visible{outline:2px solid var(--nic-green);outline-offset:1px;color:var(--nic-green)}
-      #statistik .portfolio-tile-dragging{opacity:.55}
+      #statistik .portfolio-metrics > [data-tile-key].portfolio-tile-dragging{
+       z-index:4;opacity:1;transform:translate3d(var(--portfolio-drag-x,0px),var(--portfolio-drag-y,0px),0);
+       box-shadow:0 10px 24px rgba(23,32,51,.23);transition:none;cursor:grabbing
+      }
       #statistik .portfolio-tile-target{outline:2px solid var(--nic-green);outline-offset:-2px}
       #statistik .portfolio-tile-announcement{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
       .portfolio-tile-dialog{
@@ -17843,6 +17874,9 @@ ${form.elements.fromName.value}`;
       .subtenant-rent-summary>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:baseline}
       .subtenant-rent-summary>div:last-child{border-top:1px solid var(--nic-border);padding-top:8px;font-weight:700}
       .subtenant-rent-summary dd{margin:0;text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
+      /* The static dialog heading receives initial focus instead of the date
+         input. Keep that focus for accessibility without drawing a field ring. */
+      .subtenant-editor-dialog > h3[tabindex="-1"]:focus{outline:none;box-shadow:none}
       .subtenant-short-term label{min-width:0}
       .subtenant-condition-list,.subtenant-condition-editor{min-width:0;max-width:100%}
       .subtenant-condition-row{padding:5px 0}

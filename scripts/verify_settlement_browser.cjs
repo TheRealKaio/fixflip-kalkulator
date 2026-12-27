@@ -105,6 +105,31 @@ await page.addInitScript(()=>{
 });
 await page.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
 await page.locator('#tenantContact').waitFor({state:'attached'});
+// Exercise the real report table builder with precise imported MEA values.
+// The source rows stay intact; numeric cells feed the same PDF right-alignment rule.
+{
+ const reportCode=source.slice(source.indexOf('    function reportSection('),source.indexOf("    root.querySelectorAll('[data-preview-mode]')"));
+ const numericCode=source.slice(source.indexOf('    function parseGermanNumber('),source.indexOf('    function validReviewNumber('))+source.match(/    function validReviewNumber\(value\)\{[^\n]+/)[0];
+ const result=await page.evaluate(({reportCode,numericCode})=>{
+  const root=document.querySelector('[data-settlement]').shadowRoot;
+  const rows=[
+   {category:'umlagefaehig',values:['MEA ganz','MEA','581,91','100.000,000','509,000','2,96'],note:''},
+   {category:'umlagefaehig',values:['MEA präzise','MEA','100,00','1000','509,125','50,91'],note:'Testhinweis'},
+   {category:'umlagefaehig',values:['Wohnfläche','Wohnfläche','100,00','8.331,510','42,43','0,51'],note:''}
+  ];
+  const original=JSON.stringify(rows);
+  const render=new Function('byId','germanMoney','allocationKeyLabel',numericCode+'\n'+reportCode+'\nreturn appendPositionTables;')(id=>root.getElementById(id),n=>n.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' €',key=>key);
+  const target=document.createElement('div');
+  render(target,[{id:'umlagefaehig',title:'Test'}],null,rows);
+  return {rows:[...target.querySelectorAll('tbody tr:not(.total)')].map(tr=>[...tr.cells].map(td=>[td.textContent,td.className])),unchanged:JSON.stringify(rows)===original};
+ },{reportCode,numericCode});
+ assert.equal(result.unchanged,true);
+ assert.deepEqual(result.rows[0].slice(4,7),[['100.000,00','num'],['509,00','num'],['2,96 €','num']]);
+ assert.equal(result.rows[1][5][0],'509,13');
+ assert.match(result.rows[1][1][0],/Testhinweis.*MEA gerundet dargestellt/);
+ assert.equal(result.rows[2][4][0],'8.331,510','Unrelated allocation keys retain original precision');
+}
+
 const receiptIntro=page.locator('#abrechnung [data-panel="0"] .wizard-intro');
 assert.match(await receiptIntro.textContent(),/Lies eine Abrechnung ein oder importiere Kunden- und Objektdaten/);
 assert.equal(await page.locator('#abrechnung [data-panel="0"] .step-heading h3').textContent(),'1. Welche Belege kann ich importieren?');

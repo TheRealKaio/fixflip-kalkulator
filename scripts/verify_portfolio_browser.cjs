@@ -165,6 +165,39 @@ async function assertCompactPortfolioTiles(browser){
  console.log('PASS: compact tile layout, aligned values, no reserves line, cashflow highlight, monthly mode; 5 viewports');
 }
 
+async function assertTileDragPreview(browser){
+ const {page,errors}=await fixture(browser,{viewport:{width:1440,height:1000}});
+ try{
+  await page.getByRole('button',{name:'Statistik',exact:true}).click();
+  const tiles=page.locator('#statistik .portfolio-metrics > [data-tile-key]');
+  const source=tiles.nth(0),target=tiles.nth(1),grip=source.locator('.portfolio-tile-grip');
+  const order=()=>tiles.evaluateAll(nodes=>nodes.map(node=>node.dataset.tileKey));
+  const before=await order();
+  await grip.scrollIntoViewIfNeeded();
+  const start=await grip.boundingBox(),initial=await source.boundingBox(),destination=await target.boundingBox();
+  const sx=start.x+start.width/2,sy=start.y+start.height/2;
+  const normalShadow=await source.evaluate(el=>getComputedStyle(el).boxShadow);
+  await page.mouse.move(sx,sy);await page.mouse.down();
+  await page.mouse.move(sx+25,sy+15,{steps:4});
+  const moved=await source.boundingBox();
+  assert.ok(Math.abs(moved.x-initial.x-25)<2&&Math.abs(moved.y-initial.y-15)<2,'Tile follows the pointer at original grip offset');
+  assert.equal(await source.evaluate(el=>el.classList.contains('portfolio-tile-dragging')),true);
+  assert.notEqual(await source.evaluate(el=>getComputedStyle(el).boxShadow),normalShadow,'Lifted card has a moving shadow');
+  await page.mouse.move(destination.x+destination.width/2,destination.y+destination.height/2,{steps:6});
+  assert.equal(await target.evaluate(el=>el.classList.contains('portfolio-tile-target')),true,'Target highlighted while dragging');
+  assert.deepEqual(await order(),before,'No reorder before drop');
+  assert.equal(await target.boundingBox().then(r=>Math.abs(r.x-destination.x)<1&&Math.abs(r.y-destination.y)<1),true,'Other tile stays in place');
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert.deepEqual(await order(),before,'Escape cancels without changing order');
+  assert.equal(await page.locator('.portfolio-tile-dragging,.portfolio-tile-target').count(),0);
+  assert.equal(await source.evaluate(el=>getComputedStyle(el).boxShadow),normalShadow);
+  assert.equal(await source.boundingBox().then(r=>Math.abs(r.x-initial.x)<1&&Math.abs(r.y-initial.y)<1),true,'Cancelled card returns to its slot');
+  assert.deepEqual(errors,[]);
+ }finally{await page.close();}
+ console.log('PASS: pointer-following tile, moving shadow, target and cancel cleanup');
+}
+
 async function assertPortfolioTileCustomization(browser){
  const standard=['income','expenses','coldRent','rate','afterFinancing','rentPerSqm'];
  const {page,errors}=await fixture(browser,{viewport:{width:1440,height:1000}});
@@ -286,7 +319,11 @@ async function assertPortfolioTileCustomization(browser){
    const cdp=await mobile.context().newCDPSession(mobile);
    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:a.x+a.width/2,y:a.y+a.height/2,id:1}]});
    for(let i=1;i<=5;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:a.x+a.width/2+(b.x+b.width/2-a.x-a.width/2)*i/5,y:a.y+a.height/2+(b.y+b.height/2-a.y-a.height/2)*i/5,id:1}]});
+   const lifted=ms.locator('.portfolio-tile-dragging');
+   assert.equal(await lifted.count(),1,'Touch also lifts the card');
+   assert.notEqual(await lifted.evaluate(el=>getComputedStyle(el).boxShadow),'none','Touch shadow is visible');
    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   assert.equal(await ms.locator('.portfolio-tile-dragging,.portfolio-tile-target').count(),0,'Touch drop removes drag styling');
    const phoneMoved=[pointerMoved[1],pointerMoved[0],...pointerMoved.slice(2)];
    assert.deepEqual(await mobileOrder(),phoneMoved.slice(0,6));
    assert.deepEqual(await mobile.evaluate(()=>JSON.parse(localStorage.getItem('nic-settlement-statistics-v1')).tiles),phoneMoved);
@@ -432,6 +469,7 @@ async function assertPortfolioDropdowns(browser){
  const browser=await (process.env.TEST_WEBKIT==='1'?webkit:chromium).launch({executablePath:process.env.IMMO_CHROMIUM,headless:true,args:process.env.TEST_WEBKIT==='1'?[]:['--no-sandbox']});
  try{
   await assertCompactPortfolioTiles(browser);
+  await assertTileDragPreview(browser);
   if(process.env.COMPACT_TILES_ONLY==='1')return;
   const retired=await fixture(browser,{viewport:{width:1440,height:900}});
   try{
