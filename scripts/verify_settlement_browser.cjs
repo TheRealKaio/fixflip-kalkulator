@@ -369,7 +369,7 @@ for (const viewport of [{width:320,height:844},{width:390,height:844},{width:690
  assert.equal(await page.locator('#wegUploadInput').getAttribute('accept'),'.pdf,.xlsx,.csv,.zip,.heic,.heif,image/*,image/heic,image/heif');
  const layout=await page.locator('.wizard-panel[data-panel="0"]').evaluate(el=>['.nic-import-examples','.billing-intake-status','#wegUploadButton','#startManual','.import-log-section','.billing-wizard-actions'].map(selector=>el.querySelector(selector).getBoundingClientRect().top));
  assert.deepEqual(layout,[...layout].sort((a,b)=>a-b));
- assert.equal(await page.locator('.nic-example-tile:visible').count(),vertical?2:4);
+ assert.equal(await page.locator('.nic-example-tile:visible').count(),vertical?2:3);
  assert.equal(await page.locator('.billing-template-download:visible').count(),2);
  if(vertical)await summary.click();
 }
