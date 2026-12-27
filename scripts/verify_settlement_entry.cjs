@@ -22,6 +22,8 @@ async function verify(browser,engine,profile,custom){
   });
   await page.goto('http://localhost/nebenkostenabrechnung/');
   await page.waitForFunction(()=>window.NICSettlementEntry&&window.NICDemo?.active&&document.documentElement.dataset.nicLayoutReady==='ready');
+  const consent=page.locator('#nicConsentDialog[open]');
+  if(await consent.isVisible()){await consent.getByRole('button',{name:'Ablehnen',exact:true}).click();await consent.waitFor({state:'hidden'});}
   await page.evaluate(()=>window.NICDemo.store().setItems({'nic-settlement-draft-v1':null,'nic-settlement-archive-v1':'[]'}));
   if(custom)await page.evaluate(()=>{
    const markup='<div class="nic-generator-group nic-gap-16"><div class="nic-copy-tile-grid nic-generator-grid nic-row-1 nic-gap-16"><a class="nic-copy-tile" href="/nebenkostenabrechnung/?modus=manuell" aria-label="WEG-Abrechnung erstellen"><strong class="nic-copy-tile__title">WEG-Abrechnung erstellen</strong><small class="nic-copy-tile__description">Fertige Jahresabrechnung einlesen oder manuell erfassen</small></a></div></div>';
