@@ -17843,6 +17843,9 @@ ${form.elements.fromName.value}`;
       .subtenant-rent-summary>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:baseline}
       .subtenant-rent-summary>div:last-child{border-top:1px solid var(--nic-border);padding-top:8px;font-weight:700}
       .subtenant-rent-summary dd{margin:0;text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
+      /* The static dialog heading receives initial focus instead of the date
+         input. Keep that focus for accessibility without drawing a field ring. */
+      .subtenant-editor-dialog > h3[tabindex="-1"]:focus{outline:none;box-shadow:none}
       .subtenant-short-term label{min-width:0}
       .subtenant-condition-list,.subtenant-condition-editor{min-width:0;max-width:100%}
       .subtenant-condition-row{padding:5px 0}

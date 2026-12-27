@@ -106,10 +106,17 @@ async function run(browserType,options){
    const subtenant=page.locator('dialog.subtenant-editor-dialog');await subtenant.waitFor({state:'visible'});
    assert.equal(await subtenant.getByLabel('Kontakt',{exact:true}).isDisabled(),true);
    const subtenantTitle=subtenant.getByRole('heading',{name:'Untermieter bearbeiten',exact:true});
-   assert(await focused(subtenantTitle),'Native date picker must not be autofocused on opening');
+   const checkSubtenantTitle=async()=>{
+    assert(await focused(subtenantTitle),'Date picker must not be autofocused on opening');
+    assert.deepEqual(await subtenantTitle.evaluate(el=>{const style=getComputedStyle(el);return [style.outlineStyle,style.boxShadow];}),['none','none'],'Static title has no visible focus ring');
+   };
+   await checkSubtenantTitle();
    const date=subtenant.getByLabel('Einzugsdatum',{exact:true});
    await date.focus();assert(await focused(date),'Date remains keyboard-accessible');
    await subtenant.getByRole('button',{name:'Abbrechen',exact:true}).click();await subtenant.waitFor({state:'detached'});
+   await editSubtenant.focus();await editSubtenant.press('Enter');await subtenant.waitFor({state:'visible'});
+   await checkSubtenantTitle();
+   await page.keyboard.press('Escape');await subtenant.waitFor({state:'detached'});
    assert.deepEqual(errors,[]);
    await page.close();
    console.log('Close focus, actual demo modals and keyboard restoration:',browserType.name(),viewport.width+'×'+viewport.height);
