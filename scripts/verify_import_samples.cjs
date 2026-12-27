@@ -38,6 +38,16 @@ async function verifyImportSamples(page, width) {
  assert.equal(await page.locator('.billing-intake-help').count(),0);
  const feedback=page.locator('#importFeedbackTrigger');
  assert.equal(await feedback.isVisible(),true);
+ const feedbackStyle=()=>feedback.evaluate(el=>{
+  const css=getComputedStyle(el),label=getComputedStyle(el.lastElementChild);
+  return [css.backgroundColor,css.boxShadow,css.filter,css.transform,css.borderTopWidth,label.textDecorationLine];
+ });
+ assert.deepEqual(await feedbackStyle(),['rgba(0, 0, 0, 0)','none','none','none','0px','none']);
+ await feedback.hover();
+ assert.deepEqual(await feedbackStyle(),['rgba(0, 0, 0, 0)','none','none','none','0px',mouseHover?'underline':'none']);
+ await tiles.first().hover();
+ assert.deepEqual(await feedbackStyle(),['rgba(0, 0, 0, 0)','none','none','none','0px','none']);
+
  const reportBounds=await feedback.evaluate(el=>{
   const heading=el.closest('.step-heading'),title=heading.querySelector('h3');
   return {button:el.getBoundingClientRect().toJSON(),title:title.getBoundingClientRect().toJSON(),heading:heading.getBoundingClientRect().toJSON()};

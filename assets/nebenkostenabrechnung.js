@@ -14853,9 +14853,9 @@ ${form.elements.fromName.value}`;
       .foot-actions .editor-delete{margin-inline-end:auto}
       .foot-actions .editor-delete[hidden]{display:none}
       #einheiten .record-edit-cell{text-align:right;width:36px;padding-inline:0;vertical-align:middle}
-      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.nic-example-tile,.assistant-preview-tile,[data-section-option],.immobilien-view-switch > button)){transition:filter .14s ease,box-shadow .14s ease,transform .12s ease}
-      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.wizard-step,.nic-example-tile,.assistant-preview-tile,[data-section-option],.immobilien-view-switch > button)):not(:where(.open-object,.settings-logo-remove,.letter-logo-remove,#closePreview,.letter-preview-dialog .entry-heading > button)):enabled:hover{filter:brightness(.94);box-shadow:0 5px 12px rgba(15,23,42,.16)}
-      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.nic-example-tile,.assistant-preview-tile,[data-section-option],.immobilien-view-switch > button)):enabled:active{transform:translateY(2px);filter:brightness(.88);box-shadow:0 1px 2px rgba(15,23,42,.16)}
+      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.nic-example-tile,.assistant-preview-tile,.import-feedback-trigger,[data-section-option],.immobilien-view-switch > button)){transition:filter .14s ease,box-shadow .14s ease,transform .12s ease}
+      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.wizard-step,.nic-example-tile,.assistant-preview-tile,.import-feedback-trigger,[data-section-option],.immobilien-view-switch > button)):not(:where(.open-object,.settings-logo-remove,.letter-logo-remove,#closePreview,.letter-preview-dialog .entry-heading > button)):enabled:hover{filter:brightness(.94);box-shadow:0 5px 12px rgba(15,23,42,.16)}
+      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.nic-example-tile,.assistant-preview-tile,.import-feedback-trigger,[data-section-option],.immobilien-view-switch > button)):enabled:active{transform:translateY(2px);filter:brightness(.88);box-shadow:0 1px 2px rgba(15,23,42,.16)}
       :where(button,select,input,textarea,a,summary,[tabindex]):focus-visible{outline:2px solid var(--nic-green);outline-offset:2px}
       :is(.tab,.contact-edit,.settlement-exit-button,.back-step,.add-rent-period):is(:hover,:focus-visible){color:var(--nic-green)}
       .btn:not(.primary,.settlement-highlight):enabled:hover{border-color:var(--nic-green)}
@@ -17233,7 +17233,11 @@ ${form.elements.fromName.value}`;
       .nic-example-picture{display:grid;place-items:center;min-width:0;height:124px}
       .nic-example-picture img{display:block;width:auto;height:108px;max-width:100%;object-fit:contain;outline:1px solid var(--nic-border)}
       .import-feedback-trigger{display:inline-flex;align-items:center;gap:8px;justify-content:flex-end;margin-inline-start:auto;padding:6px 0;border:0;background:transparent;color:var(--nic-green);font:inherit;font-weight:600;min-height:44px;white-space:nowrap;cursor:pointer}
-      .import-feedback-trigger:hover span:last-child{text-decoration:underline}
+      .import-feedback-trigger,.import-feedback-trigger:is(:hover,:active){background:transparent;border:0;box-shadow:none;filter:none;transform:none;text-decoration:none}
+      .import-feedback-trigger > span:last-child{text-decoration:none}
+      @media(hover:hover) and (pointer:fine){
+        .import-feedback-trigger:enabled:hover > span:last-child{text-decoration:underline}
+      }
       .import-feedback-icon{display:inline-flex;flex:0 0 24px;width:24px;height:24px}
       .import-feedback-icon svg{display:block;width:100%;height:100%}
       .import-feedback-dialog{width:min(640px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;border-radius:12px}
