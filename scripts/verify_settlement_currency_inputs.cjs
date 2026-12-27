@@ -91,7 +91,7 @@ const browserType=process.env.IMMO_WEBKIT==='1'?webkit:chromium;
   await finance.getByLabel('Laufzeit',{exact:true}).fill('120');
   assert.match(await finance.getByLabel('Kreditende',{exact:true}).inputValue(),/^\d{4}-\d{2}-\d{2}$/);
   const sum=finance.getByLabel('Finanzierte Summe',{exact:true});await sum.fill('100000');await sum.press('Tab');await assertMoney(sum,'100.000,00');
-  const rate=finance.getByLabel('Monatliche Kreditrate',{exact:true});await rate.fill('825.50');await rate.press('Tab');await assertMoney(rate,'825,50');
+  const rate=finance.getByLabel('Kreditrate',{exact:true});await rate.fill('825.50');await rate.press('Tab');await assertMoney(rate,'825,50');
   const interest=finance.getByLabel('Davon Zinsen',{exact:true});await interest.fill('325,50');await interest.press('Tab');await assertMoney(interest,'325,50');
   await assertMoney(finance.getByLabel('Davon Tilgung',{exact:true}),'500,00');
   await finance.getByRole('button',{name:'Kredit übernehmen',exact:true}).click();

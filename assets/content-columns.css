@@ -152,3 +152,6 @@
   grid-area: 3 / 1 / 4 / 2 !important;
  }
 }
+
+/* Immediate feedback for the in-page settlement entry; no layout shift. */
+.nic-content-card .nic-copy-tile[aria-busy="true"] { border-color: var(--nic-green-bg, #075c55); cursor: progress; }

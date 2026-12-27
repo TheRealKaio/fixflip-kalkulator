@@ -460,10 +460,12 @@ async function checkAbcClose(popup){
      const generatedManual=page.getByRole('link',{name:'WEG-Abrechnung erstellen: Fertige Jahresabrechnung einlesen oder manuell erfassen',exact:true});
      assert.equal(await generatedManual.getAttribute('href'),'http://localhost/nebenkostenabrechnung/?modus=manuell');
      assert.equal(await generatedManual.getAttribute('data-nic-settlement-action'),null,'Custom title follows the ordinary generated-link path');
+     const entryOrigin=await page.evaluate(()=>performance.timeOrigin);
      await generatedManual.click();
      await page.waitForURL('http://localhost/nebenkostenabrechnung/?modus=manuell');
      const objectSummary=module.locator('summary').filter({hasText:'2. Objekt'});
      await objectSummary.waitFor({state:'visible'});
+     assert.equal(await page.evaluate(()=>performance.timeOrigin),entryOrigin,'Generated manual entry does not reload the document');
      assert(await module.locator('[data-panel="1"] h3').evaluate(el=>el.getRootNode().activeElement===el),'Manual entry focuses the next step');
      await page.evaluate(()=>{
       const root=document.querySelector('[data-settlement]').shadowRoot;

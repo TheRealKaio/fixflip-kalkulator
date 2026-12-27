@@ -1204,3 +1204,18 @@ test('independent typed loans with overlapping periods distribute only their own
  assert.equal(api.financeForPeriods({loans:[withOld]},[year(2022)]).principal,1400000,'legacy annual special is not counted twice');
  assert.equal(api.estimatesFor({loans:[withOld]},2022)[0].cents,15800000);
 });
+
+
+test('independent loan end balance matches period principal and responds to special repayments',()=>{
+ const api=require('../assets/immo-profitability.js');
+ const loan={kind:'mortgage',start:'2020-11-30',end:'2025-11-29',principalCents:17960000,specialRepaymentCents:null,terms:[{validFrom:'2020-11-30',monthlyRateCents:32000,monthlyInterestCents:200}],annualValues:[]};
+ assert.equal(api.loanEndBalance(loan),16052000);
+ assert.equal(api.loanEndBalance({...loan,specialRepaymentCents:1052000}),15000000);
+ assert.equal(api.loanEndBalance({...loan,specialRepaymentCents:17000000}),0);
+ assert.equal(api.loanEndBalance({...loan,end:''}),null);
+ assert.equal(api.loanEndBalance({...loan,principalCents:null}),null);
+ assert.equal(api.loanEndBalance({...loan,specialRepaymentCents:18000000}),null);
+ const bank={...loan,annualValues:[{year:2022,principalCents:500000}],specialRepaymentCents:500000};
+ const day=value=>Date.parse(value+'T00:00:00Z')/86400000;
+ assert.equal(api.loanEndBalance(bank),bank.principalCents-api.financeForPeriods({loans:[bank]},[{from:day(bank.start),to:day(bank.end)}]).principal);
+});
