@@ -337,7 +337,9 @@ for (const viewport of [{width:320,height:844},{width:390,height:844},{width:690
    el.querySelector('.wizard-step.active .wizard-step-title'),
    el.querySelector('summary strong')].map(background);
  });
- assert.deepEqual(accents,['rgb(246, 201, 68)','rgb(255, 255, 255)','rgb(223, 240, 225)','rgb(223, 240, 225)']);
+ // A previously skipped import stays red even when revisiting step 1.
+ const activeNoReceipt=await page.locator('.wizard-step.active').evaluate(el=>el.classList.contains('wizard-no-receipt'));
+ assert.deepEqual(accents,['rgb(246, 201, 68)',activeNoReceipt?'rgb(183, 64, 64)':'rgb(255, 255, 255)','rgb(223, 240, 225)','rgb(223, 240, 225)']);
  assert.equal(await page.locator('.wizard-step.active .wizard-step-title').evaluate(el=>getComputedStyle(el).borderTopColor),'rgb(154, 199, 160)');
  assert.deepEqual(boxes.map(step=>step.label),['Beleg und Datenimport','Stammdaten zuordnen','Nebenkosten erfassen','Vorauszahlungen abgleichen','Prüfen + Senden']);
  assert.ok(boxes.every(step=>Math.abs(step.width-step.height)<=1&&step.pillWidth>0&&!step.overflow),JSON.stringify(boxes));

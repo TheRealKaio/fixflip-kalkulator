@@ -335,9 +335,11 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             assert b"Synthetic import feedback" not in (storage/(key+".meta")).read_bytes()
             assert pdf not in (storage/(key+".file")).read_bytes()
             call("import-feedback",status=401)
-            call("import-feedback",who="a",status=403)
-            call("import-feedback",{"action":"attachment","id":key},who="a",status=403)
-            call("import-feedback",{"action":"resolve","id":key},who="a",status=403)
+            call("import-feedback",who="a",status=401) # Account a was deleted above.
+            assert call("me",who="b")[0]["user"]["role"]=="user"
+            call("import-feedback",who="b",status=403)
+            call("import-feedback",{"action":"attachment","id":key},who="b",status=403)
+            call("import-feedback",{"action":"resolve","id":key},who="b",status=403)
             reports=call("import-feedback",who="c",token=admin_token)[0]["reports"]
             assert len(reports)==1 and reports[0]["description"]==feedback["description"]
             assert reports[0]["attachment"]["extension"]=="pdf" and reports[0]["recognized"]==3
