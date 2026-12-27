@@ -1097,7 +1097,7 @@ test('multiple credits, dated conditions, annual bank values and undated correct
  assert.equal(api.estimatesFor(refinancing,2026).length,1);
 });
 
-test('dated opening balance renews only the debt estimate without changing earlier years or cashflow',()=>{
+test('dated opening balance reconciles prior debt and controls the new debt estimate',()=>{
  const api=require('../assets/immo-profitability.js');
  const loan={id:'forward',name:'Anschlussfinanzierung',start:'2020-11-30',end:'',termMonths:60,principalCents:17000000,
   undatedSpecialRepaymentCents:5000000,undatedSpecialRepaymentYear:2025,terms:[
@@ -1108,14 +1108,18 @@ test('dated opening balance renews only the debt estimate without changing earli
  const profile={status:'financed',annualDepreciationCents:null,loans:[loan]};
  const newProfile=structuredClone(profile);newProfile.loans[0].terms[1].openingBalanceCents=6000000;
  const calc=(p,y)=>api.financeForPeriods(p,[{from:Date.parse(y+'-01-01')/86400000,to:Date.parse(y+'-12-31')/86400000}]);
- assert.deepEqual(api.estimatesFor(newProfile,2024),api.estimatesFor(profile,2024));
+ assert.ok(api.estimatesFor(newProfile,2024)[0].cents<api.estimatesFor(profile,2024)[0].cents);
  const first=api.estimatesFor(newProfile,2025)[0];
  // From Nov 30 onward: one day of November and full December, no
  // pre-snapshot annual or cumulative payments subtracted again.
  assert.deepEqual(first,{cents:6000000-Math.round(18514*(1+1/30)),asOf:'2025-12-31',termLimited:false,label:'Anschlussfinanzierung',basisDate:'2025-11-30'});
  assert.equal(api.estimatesFor(newProfile,2026)[0].cents,first.cents-340000);
  assert.equal(api.estimatesFor(newProfile,2027)[0].cents,first.cents-340000-18514*12);
- for(const year of [2024,2025,2026,2027])assert.deepEqual(calc(newProfile,year),calc(profile,year));
+ for(const year of [2026,2027])assert.deepEqual(calc(newProfile,year),calc(profile,year));
+ const diff=calc(newProfile,2024).estimatedAdditionalPrincipal;
+ assert.ok(diff>0);assert.equal(calc(newProfile,2024).rate-calc(profile,2024).rate,diff);
+ assert.equal(calc(newProfile,2024).principal-calc(profile,2024).principal,diff);
+ assert.equal(calc(newProfile,2024).interest,calc(profile,2024).interest);
  const renewed=structuredClone(newProfile);renewed.loans[0].terms.push({id:'later',validFrom:'2027-01-01',monthlyRateCents:80000,monthlyInterestCents:30000,openingBalanceCents:5000000});
  assert.equal(api.estimatesFor(renewed,2027)[0].cents,4400000);
  assert.deepEqual(api.estimatesFor(renewed,2026),api.estimatesFor(newProfile,2026));
@@ -1123,6 +1127,35 @@ test('dated opening balance renews only the debt estimate without changing earli
  assert.deepEqual(api.estimatesFor(unknown,2024),[]);
  assert.deepEqual(api.estimatesFor(unknown,2025),api.estimatesFor(newProfile,2025));
  const zero=structuredClone(newProfile);zero.loans[0].terms[1].openingBalanceCents=0;assert.equal(api.estimatesFor(zero,2026)[0].cents,0);
+});
+test('additional inferred principal spreads exactly across five years, excludes complete bank years and preserves wealth',()=>{
+ const api=require('../assets/immo-profitability.js'),loan={id:'a',start:'2020-01-01',end:'',principalCents:15000000,termMonths:null,
+  undatedSpecialRepaymentCents:null,undatedSpecialRepaymentYear:null,terms:[
+  {id:'base',validFrom:'2020-01-01',monthlyRateCents:60000,monthlyInterestCents:10000},
+  {id:'renewed',validFrom:'2025-01-01',monthlyRateCents:70000,monthlyInterestCents:20000,openingBalanceCents:7000000}],annualValues:[]};
+ const profile={status:'financed',annualDepreciationCents:0,loans:[loan]},period=y=>({from:Date.parse(y+'-01-01')/86400000,to:Date.parse(y+'-12-31')/86400000});
+ const base=structuredClone(profile);delete base.loans[0].terms[1].openingBalanceCents;
+ const schedule=api.inferredPrincipalSchedule(loan,'2025-01-02');
+ assert.deepEqual(schedule.items.map(x=>x.cents),[1000000,1000000,1000000,1000000,1000000]);
+ assert.deepEqual(api.inferredPrincipalSchedule(loan,'2024-12-31').items,[]);
+ for(let y=2020;y<2025;y++){
+  const annual=api.financeForPeriods(profile,[period(y)]),ordinary=api.financeForPeriods(base,[period(y)]);
+  assert.equal(annual.estimatedAdditionalPrincipal,1000000);
+  assert.equal(annual.principal-ordinary.principal,1000000);
+  assert.equal(annual.rate-ordinary.rate,1000000);
+  assert.equal(annual.interest,ordinary.interest);
+  assert.equal(annual.principal-annual.rate,ordinary.principal-ordinary.rate);
+ }
+ assert.equal(api.estimatesFor(profile,2024)[0].cents,7000000);
+ assert.equal(api.estimatesFor(profile,2025)[0].cents,6400000);
+ const known=structuredClone(loan);known.annualValues=[{id:'bank',year:2022,interestCents:120000,principalCents:600000,specialRepaymentCents:1000000}];
+ assert.deepEqual(api.inferredPrincipalSchedule(known,'2025-01-02').items.map(x=>x.cents),[1000000,1000000,1000000,1000000]);
+ assert.equal(api.financeForPeriods({...profile,loans:[known]},[period(2022)]).estimatedAdditionalPrincipal,undefined);
+ const high=structuredClone(loan);high.terms[1].openingBalanceCents=14000000;
+ assert.equal(api.inferredPrincipalSchedule(high,'2025-01-02').items.length,0);
+ assert.equal(api.inferredPrincipalSchedule(high,'2025-01-02').unresolved.length,1);
+ const half={from:Date.parse('2020-01-01')/86400000,to:Date.parse('2020-06-30')/86400000};
+ assert.equal(api.financeForPeriods(profile,[half]).estimatedAdditionalPrincipal,500000);
 });
 test('subtenant deletion protects only positively paid, included, accounted periods',()=>{
  const api=require('../assets/immo-profitability.js');

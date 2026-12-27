@@ -1518,7 +1518,7 @@ Mit freundlichen Grüßen
     Object.assign(portfolioInfo,{
      wealthTotal:['Erfasste Finanzierungsdaten, Soll-Mieten und auswertbare Kosten.', 'Tilgung + Cashflow vor Steuern.'],
      wealthMonthly:['Erfasste Finanzierungsdaten, Soll-Mieten und auswertbare Kosten.', 'Monatliche Tilgung + monatlicher Cashflow vor Steuern.'],
-     wealthPrincipal:['Rechnerische Tilgung aus erfassten Finanzierungsdaten.', 'Kreditrate minus Zinsen, zeitanteilig.'],
+     wealthPrincipal:['Tilgung aus erfassten Finanzierungsdaten einschließlich gekennzeichneter, rechnerisch verteilter zusätzlicher Tilgung.', 'Kreditrate minus Zinsen, zuzüglich nicht in der Rate enthaltener Tilgung.'],
      wealthSurplus:['Soll-Miete, auswertbare Kosten und rechnerische Kreditrate.', 'Erfasste Einnahmen minus erfasste Kosten und Kreditraten.']
     });
     function openPortfolioInfo(trigger,key,label,row,monthly){
@@ -1567,7 +1567,7 @@ Mit freundlichen Grüßen
       ['allocatable','Umlagebare Kosten'],['nonAllocatable','Nicht umlagebare Kosten'],['reserves','Davon Zuführung zur Rücklage'],['expenses','Ausgaben gesamt']
      ]],
      ['Finanzierung',[
-      ['rate','Finanzierungsraten'],['interest','Zinsen'],['principal','Tilgung'],['depreciation','AfA']
+      ['rate','Finanzierungsraten'],['interest','Zinsen'],['principal','Tilgung'],['estimatedAdditionalPrincipal','Davon zusätzliche Tilgung (geschätzt)'],['depreciation','AfA']
      ]],
      ['Ergebnis',[
       ['beforeFinancing','Überschuss vor Finanzierung'],['beforePrincipalAndDepreciation','Ergebnis vor Tilgung und AfA'],
@@ -1634,6 +1634,8 @@ Mit freundlichen Grüßen
      tile.append(heading);
      const panels=makeImportEl('div',undefined,'portfolio-wealth-panels');
      const notes=['Soll-Mieten und erfasste Kosten.'];
+     const estimatedPrincipal=monthly?report.totals.monthly?.estimatedAdditionalPrincipal:report.totals.estimatedAdditionalPrincipal;
+     if(estimatedPrincipal>0)notes.push('Zusätzliche Tilgung rechnerisch verteilt, im Cashflow als geschätzte Auszahlung berücksichtigt.');
      if(recorded.partial)notes.push('Miet-, Kosten- oder Finanzierungsdaten können fehlen.');
      const principal=monthly?recorded.monthlyPrincipal:recorded.principal;
      const surplus=monthly?recorded.monthlySurplus:recorded.surplus;
@@ -1658,6 +1660,10 @@ Mit freundlichen Grüßen
      }
      const list=makeImportEl('dl',undefined,'portfolio-detail-list');
      line(list,'wealthPrincipal','Darlehenstilgung',principal);
+     if(estimatedPrincipal>0){
+      const inferred=makeImportEl('div',undefined,'portfolio-wealth-line');inferred.dataset.key='estimatedAdditionalPrincipal';
+      inferred.append(makeImportEl('dt','Davon zusätzliche Tilgung (geschätzt)','mini'),makeImportEl('dd',format(estimatedPrincipal),'mini'));list.append(inferred);
+     }
      line(list,'wealthSurplus','Cashflow vor Steuern',surplus);
      panels.append(hero,list,makeImportEl('p',notes.join(' '),'mini wealth-footnote'));
      tile.append(panels);portfolioMetrics.append(tile);
@@ -1817,7 +1823,7 @@ Mit freundlichen Grüßen
        const list=makeImportEl('dl',undefined,'portfolio-detail-list');
        section.append(makeImportEl('h3',heading,'portfolio-detail-heading'),list);
        for(const [key,label] of metrics){
-        if(key==='taxable'&&row[key]==null||key==='operatingFlatRate'&&!row[key]||key==='shortTermSurplus'&&row[key]===0)continue;
+        if(key==='taxable'&&row[key]==null||key==='operatingFlatRate'&&!row[key]||key==='shortTermSurplus'&&row[key]===0||key==='estimatedAdditionalPrincipal'&&!row[key])continue;
         const item=makeImportEl('div');
         if(key==='afterFinancing')item.className='portfolio-detail-highlight';
         const withoutStatement=row[key]==null?row.resultsWithoutStatement?.[key]:null;
@@ -9197,10 +9203,10 @@ ${form.elements.fromName.value}`;
        start.addEventListener('change',()=>{if(draft.terms.length===1){draft.terms[0].validFrom=draft.start;draw();}});
        if(draft.termMonths!=null){const term=control(form,'Laufzeit');term.type='number';term.min=1;term.max=1200;term.step=1;term.inputMode='numeric';term.value=draft.termMonths;const wrap=el('span','input-with-unit financing-duration');wrap.dataset.unit='Monate';term.before(wrap);wrap.append(term);term.addEventListener('input',()=>{draft.termMonths=term.value?Number(term.value):null;});}
        money(form,'Finanzierte Summe',draft,'principalCents');form.append(el('p','muted','Die ursprüngliche Summe bleibt auch bei einer Sondertilgung erhalten.'));
-       const extra=money(form,'Bisherige Sondertilgung ohne Jahresbezug (optional)',draft,'undatedSpecialRepaymentCents',()=>{
-        draft.undatedSpecialRepaymentYear=draft.undatedSpecialRepaymentCents>0?(draft.undatedSpecialRepaymentCents===initial?.undatedSpecialRepaymentCents?initial.undatedSpecialRepaymentYear:currentYear):null;
-       });
-       form.append(el('p','muted','Nur Beträge ohne Jahreszuordnung; nicht doppelt in den Jahreswerten erfassen. Korrigiert ausschließlich die Restschuld ab dem Erfassungsjahr.'));
+       // No new undated payments. Preserve read-compatible historical data
+       // without applying it again when an actual opening balance exists.
+       if(draft.undatedSpecialRepaymentCents>0&&!draft.terms.some(term=>term.openingBalanceCents!=null&&term.validFrom<=today))
+        form.append(el('p','muted','Eine frühere Restschuldkorrektur ohne Zahlungsjahr bleibt bis zur Erfassung einer tatsächlichen Restschuld erhalten. Neue Sondertilgungen bitte unter Jahreswerte erfassen.'));
        const terms=[...draft.terms].sort((a,b)=>a.validFrom.localeCompare(b.validFrom)),effective=terms.filter(t=>!t.validFrom||t.validFrom<=today).at(-1)||terms[0];
        form.append(el('h3','meter-readings-title',effective?.validFrom&&effective.validFrom>today?'Geplante Kreditkonditionen':'Aktuelle Kreditkonditionen'));
        function termFields(term,parent,canRemove=true){
@@ -9218,7 +9224,7 @@ ${form.elements.fromName.value}`;
          money(dates,'Restschuld bei Konditionsbeginn (optional)',term,'openingBalanceCents',()=>{
           if(term.openingBalanceCents===null)delete term.openingBalanceCents;
          });
-         card.append(el('p','muted','Restschuld aus der vorangegangenen Kreditlaufzeit. Ab diesem Datum wird die geschätzte Restschuld aus diesem Betrag neu berechnet. Bereits enthaltene Sondertilgungen werden nicht erneut abgezogen.'));
+         card.append(el('p','muted','Restschuld aus der vorangegangenen Kreditlaufzeit. Fehlende Tilgung wird rechnerisch über die abgeschlossene Laufzeit verteilt. Bekannte Jahreswerte werden nicht doppelt berücksichtigt.'));
         }else dates.classList.add('financing-initial-condition');
         const amounts=el('div','financing-three-fields');card.append(amounts);
         let repayment,rate,interest;
@@ -9241,7 +9247,7 @@ ${form.elements.fromName.value}`;
         draft.terms.push({id:modelId(),validFrom:draft.end&&draft.end<today?draft.end:today,monthlyRateCents:effective?.monthlyRateCents??null,monthlyInterestCents:effective?.monthlyInterestCents??null});
         showOld=true;draw();
        },true));
-       form.append(el('h3','meter-readings-title','Jahreswerte (optional)'),el('p','muted','Tatsächliche Bankwerte ersetzen die berechneten Beträge des Jahres. Sondertilgung wird zusätzlich nur im angegebenen Jahr berücksichtigt.'));
+       form.append(el('h3','meter-readings-title','Jahreswerte (optional)'),el('p','muted','Tatsächliche Bankwerte ersetzen die berechneten Beträge des Jahres. Sondertilgungen der laufenden Kreditphase hier im Zahlungsjahr erfassen. Bekannte frühere Jahreswerte bleiben erhalten.'));
        if(draft.annualValues.length){
         const details=el('details','financing-fold');details.open=showAnnual;details.addEventListener('toggle',()=>{showAnnual=details.open;});
         details.append(el('summary','','Erfasste Jahreswerte ('+draft.annualValues.length+')'));

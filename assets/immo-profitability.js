@@ -15,7 +15,7 @@
  const includedRows=record=>(Array.isArray(record.editData?.rows)?record.editData.rows:[])
   .filter(row=>(Object.hasOwn(costBlocks,row?.[0])||row?.[0]==='ruecklage')&&Array.isArray(row[1])&&row[1].slice(2).some(value=>String(value??'').trim()));
  const financeKeys=['rate','interest','principal','depreciation'];
- const sumKeys=[...rentKeys,'shortTermSurplus',...costKeys,'costs','income','expenses','operatingExpenses',...financeKeys,'beforeFinancing','afterFinancing','beforePrincipalAndDepreciation','taxable'];
+ const sumKeys=[...rentKeys,'shortTermSurplus',...costKeys,'costs','income','expenses','operatingExpenses',...financeKeys,'estimatedAdditionalPrincipal','beforeFinancing','afterFinancing','beforePrincipalAndDepreciation','taxable'];
  const finite=v=>typeof v==='number'&&Number.isFinite(v);
  const cents=v=>Number.isSafeInteger(v);
  const nonnegative=v=>cents(v)&&v>=0;
@@ -708,7 +708,7 @@
   return (loan.terms||[]).filter(term=>!term.validFrom||term.validFrom<=date).sort((a,b)=>a.validFrom.localeCompare(b.validFrom)).at(-1);
  }
  function loanActive(loan,date){return (!loan.start||loan.start<=date)&&(!loan.end||loan.end>=date);}
- function loanPeriod(loan,periods){
+ function baseLoanPeriod(loan,periods){
   let rate=0,interest=0,principal=0,unknownRate=false,unknownInterest=false,unknownPrincipal=false,partialSpecial=false;
   if(!periods.length)return {rate:null,interest:null,principal:null,partialSpecial:false};
   const years=new Map(),termDays=(loan.terms||[]).map(term=>day(term.validFrom)).filter(Number.isFinite).sort((a,b)=>a-b);
@@ -749,12 +749,66 @@
   }
   return {rate:unknownRate?null:rate,interest:unknownInterest?null:interest,principal:unknownPrincipal?null:principal,partialSpecial};
  }
+ // A later actual opening balance reconciles the preceding term. Positive
+ // residual principal is spread over calendar months (partial months by days).
+ // Confirmed annual principal AND special payments remain untouched; annual
+ // special payments in a split year are prorated for reconciliation only.
+ function inferredPrincipalSchedule(loan,asOf=localDate()){
+  const items=[],unresolved=[];
+  let from=day(loan.start),opening=loan.principalCents;
+  const terms=(loan.terms||[]).slice().sort((a,b)=>a.validFrom.localeCompare(b.validFrom));
+  for(const anchor of terms.slice(1).filter(t=>t.validFrom&&t.validFrom<=asOf&&nonnegative(t.openingBalanceCents))){
+   const next=day(anchor.validFrom),to=next-1;
+   if(Number.isFinite(from)&&nonnegative(opening)&&to>=from){
+    const annual=loan.annualValues||[];
+    const regular=baseLoanPeriod({...loan,annualValues:annual.map(row=>({...row,specialRepaymentCents:0}))},[{from,to}]).principal;
+    let knownSpecial=0;const eligible=[];
+    for(let cursor=from;cursor<=to;){
+     const y=new Date(cursor*DAY).getUTCFullYear(),yearEnd=day(y+'-12-31'),end=Math.min(to,yearEnd);
+     const startOfYear=Math.max(day(y+'-01-01'),loan.start?day(loan.start):-Infinity);
+     const endOfYear=Math.min(yearEnd,loan.end?day(loan.end):Infinity);
+     const wholeDays=endOfYear-startOfYear+1;
+     const actual=annual.find(row=>row.year===y);
+     if(wholeDays>0&&nonnegative(actual?.specialRepaymentCents)){
+      const amount=actual.specialRepaymentCents;
+      knownSpecial+=round(amount*(end-startOfYear+1)/wholeDays)-round(amount*(cursor-startOfYear)/wholeDays);
+     }
+     if(!(nonnegative(actual?.principalCents)&&nonnegative(actual?.specialRepaymentCents)))eligible.push({from:cursor,to:end,weight:periodMonths([{from:cursor,to:end}])});
+     cursor=end+1;
+    }
+    const difference=regular===null?null:opening-anchor.openingBalanceCents-regular-knownSpecial;
+    if(difference!==null&&difference>0&&eligible.length){
+     const allocations=allocate(difference,eligible.map(row=>row.weight));
+     eligible.forEach((row,i)=>{if(allocations[i])items.push({...row,cents:allocations[i]});});
+    }else if(difference===null||difference<0||difference>0&&!eligible.length)unresolved.push({from,to});
+   }else if(Number.isFinite(from)&&to>=from)unresolved.push({from,to});
+   from=next;opening=anchor.openingBalanceCents;
+  }
+  return {items,unresolved};
+ }
+ function inferredForPeriods(loan,periods){
+  const {items,unresolved}=inferredPrincipalSchedule(loan);
+  let amount=0;
+  for(const item of items)for(const p of periods){
+   const from=Math.max(item.from,p.from),to=Math.min(item.to,p.to);if(to<from)continue;
+   const until=end=>end<item.from?0:periodMonths([{from:item.from,to:end}]);
+   amount+=round(item.cents*until(to)/item.weight)-round(item.cents*until(from-1)/item.weight);
+  }
+  return {amount,unresolved:unresolved.some(item=>periods.some(p=>p.from<=item.to&&p.to>=item.from))};
+ }
+ function loanPeriod(loan,periods,inferenceLoan=loan){
+  const base=baseLoanPeriod(loan,periods),estimated=inferredForPeriods(inferenceLoan,periods);
+  return {...base,rate:base.rate===null?null:base.rate+estimated.amount,principal:base.principal===null?null:base.principal+estimated.amount,
+   ...(estimated.amount?{estimatedAdditionalPrincipal:estimated.amount}:{}),...(estimated.unresolved?{balanceDifferenceUnresolved:true}:{})};
+ }
  function financeForPeriods(profile,periods){
   const months=periodMonths(periods)||12;
   if(!Array.isArray(profile?.loans))return Object.fromEntries(financeKeys.map(key=>[key,scaleFinance(financeFor(profile)[key],months)]));
   const results=profile.loans.map(loan=>loanPeriod(loan,periods));
+  const inferred=results.reduce((total,row)=>total+(row.estimatedAdditionalPrincipal||0),0);
   return {...Object.fromEntries(['rate','interest','principal'].map(key=>[key,results.length?sum(results.map(result=>result[key])):0])),
-   depreciation:nonnegative(profile.annualDepreciationCents)?scaleFinance(profile.annualDepreciationCents,months):null,partialSpecial:results.some(r=>r.partialSpecial)};
+   depreciation:nonnegative(profile.annualDepreciationCents)?scaleFinance(profile.annualDepreciationCents,months):null,partialSpecial:results.some(r=>r.partialSpecial),
+   ...(inferred?{estimatedAdditionalPrincipal:inferred}:{}),...(results.some(r=>r.balanceDifferenceUnresolved)?{balanceDifferenceUnresolved:true}:{})};
  }
  function estimatesFor(profile,year){
   if(!Array.isArray(profile?.loans)){const estimate=estimateLoan(profile,year);return estimate?[estimate]:[];}
@@ -763,7 +817,7 @@
   return profile.loans.flatMap(loan=>{
    if(loan.start&&loan.start>target||loan.end&&loan.end<target)return [];
    // A bank balance at the start of a renewed term is a dated opening
-   // balance, not a financial transaction. Do not recalculate periods before it.
+   // balance, not a transaction itself. The preceding interval can be reconciled separately.
    const ordered=(loan.terms||[]).slice().sort((a,b)=>a.validFrom.localeCompare(b.validFrom));
    const anchor=ordered.slice(1).filter(t=>t.validFrom&&t.validFrom>=loan.start&&t.validFrom<=target&&nonnegative(t.openingBalanceCents)).at(-1);
    const from=day(anchor?.validFrom||loan.start),basis=anchor?.openingBalanceCents??loan.principalCents;
@@ -783,11 +837,12 @@
    const midYear=anchor&&!anchor.validFrom.endsWith('-01-01');
    const anchorYear=anchor?Number(anchor.validFrom.slice(0,4)):null;
    const estimationLoan=midYear?{...loan,annualValues:(loan.annualValues||[]).filter(row=>row.year!==anchorYear)}:loan;
-   const result=loanPeriod(estimationLoan,[{from,to}]);
+   const result=loanPeriod(estimationLoan,[{from,to}],loan);
    if(result.principal===null)return [];
    // A cumulative undated correction may already be included in the opening
    // balance. Ignore it with a new reference; use only later annual values.
-   const extra=!anchor&&nonnegative(loan.undatedSpecialRepaymentCents)&&loan.undatedSpecialRepaymentYear<=Number(dateText(to).slice(0,4))?loan.undatedSpecialRepaymentCents:0;
+   const hasReference=ordered.slice(1).some(t=>t.validFrom&&t.validFrom<=localDate()&&nonnegative(t.openingBalanceCents));
+   const extra=!hasReference&&!anchor&&nonnegative(loan.undatedSpecialRepaymentCents)&&loan.undatedSpecialRepaymentYear<=Number(dateText(to).slice(0,4))?loan.undatedSpecialRepaymentCents:0;
    return [{cents:Math.max(0,basis-result.principal-extra),asOf:dateText(to),termLimited,label:loan.name||'Kredit',...(anchor?{basisDate:anchor.validFrom}: {})}];
   });
  }
@@ -1031,6 +1086,9 @@
     if(ownRecord&&!areaValues&&financeKeys.some(key=>(modernOwn?ownPeriod:own)[key]!==null&&(modernOwn?ownPeriod:own)[key]!==0))
      issues.push('Objektfinanzierung oder Objekt-AfA kann mangels vollständiger Bezugsfläche nicht aufgeteilt werden.');
     if(localPeriod.partialSpecial||ownPeriod.partialSpecial)issues.push('Sondertilgung ohne Zahlungsdatum kann einem Teiljahr nicht sicher zugeordnet werden.');
+    const estimatedAdditionalPrincipal=(localPeriod.estimatedAdditionalPrincipal||0)+(ownPeriod.estimatedAdditionalPrincipal?allocate(ownPeriod.estimatedAdditionalPrincipal,areaValues)?.[i]||0:0);
+    if(estimatedAdditionalPrincipal)issues.push('Zusätzliche Tilgung ist aus der bekannten Restschuld rechnerisch auf frühere Zeiträume verteilt und keine bestätigte Einzelzahlung.');
+    if(localPeriod.balanceDifferenceUnresolved||ownPeriod.balanceDifferenceUnresolved)issues.push('Die Restschulddifferenz kann nicht als zusätzliche Tilgung ermittelt werden; bitte Bankwerte und Konditionen prüfen.');
     const finance=Object.fromEntries(financeKeys.map(key=>{
      if(modernOwn||modernLocal){
       if(!ownRecord)return [key,localPeriod[key]];
@@ -1055,7 +1113,7 @@
      ...(missingHeatingAdvanceOnly?{heatingAdvance:sum(rents.map(rent=>rent.heatingAdvance??rent.knownHeatingAdvance).filter(finite))}:{}),
      ...Object.fromEntries([...costKeys,'costs'].map(key=>[key,unbilled?null:cost[key]??null])),
      wealthPeriods:rentPeriods.map(period=>({from:dateText(period.from),to:dateText(period.to)})),
-     ...finance,partialCosts:cost.partialCosts||partialCurrent,partialNonAllocatable:cost.partialNonAllocatable||partialCurrent,
+     ...finance,estimatedAdditionalPrincipal,partialCosts:cost.partialCosts||partialCurrent,partialNonAllocatable:cost.partialNonAllocatable||partialCurrent,
      partialRentYear:periodMonths(rentPeriods)<12-1e-8,reportPeriodUnknown:latest&&!periods.length,
      partialYear:!useLatest&&months!==null&&months<12-1e-8,issues:[...new Set(issues)]});
     // Unit-only figures from available data; never enter settlement totals.
@@ -1087,6 +1145,10 @@
    row.coverage.area={known:areaKnown?1:0,total:1};
    if(!childRows.length)row.issues.push('Keine Einheiten für dieses Objekt erfasst.');
    if(ownRecord&&childRows.length===children.length&&(comparable(childRows)||childRows.every(unit=>!unit.periods.length))){
+    const inferred=(standalone[0]?.ownPeriod.estimatedAdditionalPrincipal||0)+standalone.reduce((n,item)=>n+(item.periodValues.estimatedAdditionalPrincipal||0),0);
+    row.estimatedAdditionalPrincipal=inferred;row.monthly.estimatedAdditionalPrincipal=round(inferred/(row.months??12));
+    row.coverage.estimatedAdditionalPrincipal={known:Math.max(1,childRows.length),total:Math.max(1,childRows.length)};
+    if(inferred&&!row.issues.some(x=>x.startsWith('Zusätzliche Tilgung ist')))row.issues.push('Zusätzliche Tilgung ist aus der bekannten Restschuld rechnerisch auf frühere Zeiträume verteilt und keine bestätigte Einzelzahlung.');
     for(const key of financeKeys){
      if((modernOwn||standalone.some(item=>item.modern))&&standalone.length){
       const main=standalone[0].ownPeriod[key],extra=standalone.filter(item=>item.record&&!(key==='depreciation'&&item.periodValues[key]===null&&main!==null)).map(item=>item.periodValues[key]);
@@ -1136,5 +1198,5 @@
     ['principal','afterFinancing','income','expenses'].some(key=>summary.coverage[key]?.known<summary.coverage[key]?.total)||
     report.units.some(row=>row.partialCosts||row.partialIncome||row.missingHeating)};
  }
- return Object.freeze({build,estimateLoan,estimatesFor,loanOverview,loanTerms,financeForPeriods,billingYearStatuses,portfolioWealth,shortTermSurplus,shortTermCalculation,shortTermIntervals,subtenantArchivedIncome,regularColdRentFor,regularAncillaryFor});
+ return Object.freeze({build,estimateLoan,estimatesFor,loanOverview,loanTerms,financeForPeriods,inferredPrincipalSchedule,billingYearStatuses,portfolioWealth,shortTermSurplus,shortTermCalculation,shortTermIntervals,subtenantArchivedIncome,regularColdRentFor,regularAncillaryFor});
 });
