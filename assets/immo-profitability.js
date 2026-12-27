@@ -817,13 +817,19 @@
  }
  // Read-only estimated end balance: use the same period principal and special
  // repayment allocation as the statistics, including historical bank values.
- function loanEndBalance(loan){
+ function loanEndBalanceCheck(loan){
   const from=day(loan?.start),to=day(loan?.end),term=loan?.terms?.[0];
   if(!loan?.kind||!Number.isFinite(from)||!Number.isFinite(to)||to<from||!nonnegative(loan.principalCents)||
    !nonnegative(term?.monthlyRateCents)||!nonnegative(term?.monthlyInterestCents)||term.monthlyInterestCents>term.monthlyRateCents||
-   (loan.specialRepaymentCents!=null&&(!nonnegative(loan.specialRepaymentCents)||loan.specialRepaymentCents>loan.principalCents)))return null;
+   (loan.specialRepaymentCents!=null&&!nonnegative(loan.specialRepaymentCents)))return null;
   const result=loanPeriod(loan,[{from,to}]);
-  return nonnegative(result.principal)?Math.max(0,loan.principalCents-result.principal):null;
+  if(!nonnegative(result.principal))return null;
+  const difference=loan.principalCents-result.principal;
+  return {balance:Math.max(0,difference),overpayment:Math.max(0,-difference),principal:result.principal};
+ }
+ function loanEndBalance(loan){
+  if(loan?.specialRepaymentCents>loan?.principalCents)return null;
+  return loanEndBalanceCheck(loan)?.balance??null;
  }
  function financeForPeriods(profile,periods){
   const months=periodMonths(periods)||12;
@@ -1222,5 +1228,5 @@
     ['principal','afterFinancing','income','expenses'].some(key=>summary.coverage[key]?.known<summary.coverage[key]?.total)||
     report.units.some(row=>row.partialCosts||row.partialIncome||row.missingHeating)};
  }
- return Object.freeze({build,estimateLoan,estimatesFor,loanOverview,loanEndBalance,loanTerms,financeForPeriods,inferredPrincipalSchedule,billingYearStatuses,portfolioWealth,shortTermSurplus,shortTermCalculation,shortTermIntervals,subtenantArchivedIncome,regularColdRentFor,regularAncillaryFor});
+ return Object.freeze({build,estimateLoan,estimatesFor,loanOverview,loanEndBalance,loanEndBalanceCheck,loanTerms,financeForPeriods,inferredPrincipalSchedule,billingYearStatuses,portfolioWealth,shortTermSurplus,shortTermCalculation,shortTermIntervals,subtenantArchivedIncome,regularColdRentFor,regularAncillaryFor});
 });

@@ -9303,15 +9303,22 @@ ${form.elements.fromName.value}`;
       const balance=el('div','financing-end-balance'),balanceRow=el('div','financing-end-balance-row'),balanceValue=el('strong','financing-end-balance-value','–');
       balanceValue.setAttribute('aria-live','polite');
       balanceRow.append(el('strong','','Kalkulatorische Restschuld zum Kreditende'),balanceValue);
-      balance.append(balanceRow,el('p','muted','Finanzierte Summe abzüglich regulärer Tilgung und Sondertilgung. Kein bestätigter Bankstand.'));form.append(balance);
+      const overpaymentNotice=el('p','financing-overpayment-notice');overpaymentNotice.hidden=true;overpaymentNotice.setAttribute('role','status');
+      const overpaymentText=amount=>'Rechnerische Übertilgung um '+euro(amount)+'. Bitte prüfe Kreditsumme, Laufzeit, Kreditrate, Zinsen oder Sondertilgung.';
+      balance.append(balanceRow,el('p','muted','Finanzierte Summe abzüglich regulärer Tilgung und Sondertilgung. Kein bestätigter Bankstand.'),overpaymentNotice);form.append(balance);
       refreshBalance=()=>{const valid=principalInput.validity.valid&&specialInput.validity.valid&&start.validity.valid&&end.validity.valid&&duration.validity.valid;
-       balanceValue.textContent=euro(valid?window.NICProfitability?.loanEndBalance(draft):null);};
+       const check=valid?window.NICProfitability?.loanEndBalanceCheck(draft):null;
+       const excess=check?.overpayment||0;
+       balanceValue.textContent=euro(check&&!excess?check.balance:null);
+       overpaymentNotice.hidden=!excess;overpaymentNotice.textContent=excess?overpaymentText(excess):'';};
       refreshBalance();
       footer(renderOverview,'Übernehmen');
       submitHandler=()=>{
        term.validFrom=draft.start;
        if(draft.specialRepaymentCents>draft.principalCents&&draft.principalCents!=null){message.textContent='Die Sondertilgung darf die finanzierte Summe nicht überschreiten.';return;}
        if(!draft.start||!draft.end||!draft.termMonths||draft.end<draft.start){message.textContent='Bitte Kreditbeginn, Laufzeit und Kreditende angeben.';return;}
+       const check=window.NICProfitability?.loanEndBalanceCheck(draft);
+       if(check?.overpayment>0){message.textContent=overpaymentText(check.overpayment);refreshBalance();return;}
        const entry={...portfolio,loans:initial?portfolio.loans.map(loan=>loan.id===draft.id?draft:loan):[...portfolio.loans,draft]};
        if(validation(entry)){portfolio.loans=entry.loans;portfolio.status=entry.status;renderOverview();}
       };
@@ -16654,6 +16661,7 @@ ${form.elements.fromName.value}`;
       .financing-end-balance-row>strong:first-child{min-width:0;flex:1 1 240px;overflow-wrap:normal}
       .financing-end-balance-value{font-size:1.2em;white-space:nowrap;margin-left:auto;text-align:right;font-variant-numeric:tabular-nums}
       .financing-end-balance p{margin:0;line-height:1.4}
+      .financing-end-balance .financing-overpayment-notice:not([hidden]){padding:10px;border-radius:8px;background:var(--nic-settlement-signal);color:var(--nic-ink);font-weight:650;overflow-wrap:anywhere}
       .financing-row-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
       .financing-row-heading :is(h3,strong){margin:0;min-width:0;overflow-wrap:anywhere}
       .financing-card-heading{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;min-width:0}

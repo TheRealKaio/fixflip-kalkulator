@@ -94,3 +94,22 @@ $partial=$retired;unset($partial['objects'][0]['heatingPeriods']);
 $check(nic_retired_master_fields_unchanged($wrap($partial),$wrap($retired)),'Partial cleanup refused');
 echo "PASS: retired master fields are removal-only, even for malformed historical data\n";
 echo "PASS: PHP financing amounts, statuses, years, object ownership and legacy payload compatibility\n";
+
+$exact=array_replace($independent,['principalCents'=>1200000,'specialRepaymentCents'=>null,'start'=>'2026-01-01','end'=>'2026-12-31','termMonths'=>12,
+ 'terms'=>[['id'=>'term-independent','validFrom'=>'2026-01-01','monthlyRateCents'=>100000,'monthlyInterestCents'=>0]]]);
+$over=array_replace($exact,['specialRepaymentCents'=>100000]);
+$check(!nic_model_loan_overpaid($exact),'Exact payoff rejected');
+$check(nic_model_loan_overpaid($over),'Model overpayment accepted');
+$check(!nic_model_loan_overpaid(array_replace($over,['principalCents'=>1400000])),'Positive remaining debt rejected');
+$partial=array_replace($exact,['start'=>'2025-11-30','end'=>'2026-02-01','principalCents'=>206560,'terms'=>[['id'=>'term-independent','validFrom'=>'2025-11-30','monthlyRateCents'=>100000,'monthlyInterestCents'=>0]]]);
+// 1/30 + 1 + 1 + 1/28 months, with separate annual rounding.
+$check(!nic_model_loan_overpaid(array_replace($partial,['principalCents'=>206904])),'Partial-month payoff rejected');
+$check(nic_model_loan_overpaid(array_replace($partial,['principalCents'=>206903])),'Cent-level partial-month overpayment accepted');
+$check(!nic_model_loan_overpaid(array_replace($over,['annualValues'=>[['year'=>2026,'principalCents'=>1200000]]])),'Historical bank figures blocked');
+$records=static fn($l)=>['objects'=>['object'=>['profile'=>['loans'=>[$l]]]],'units'=>[]];
+$check(nic_changed_model_loan_overpaid($records($over),$records($exact)),'New overpayment not rejected');
+$check(!nic_changed_model_loan_overpaid($records($over),$records($over)),'Unchanged stored overpayment blocked');
+$check(!nic_changed_model_loan_overpaid($records(array_replace($over,['name'=>'Other name'])),$records($over)),'Nonmonetary edit blocked');
+$check(!nic_changed_model_loan_overpaid($records($exact),$records($over)),'Correction blocked');
+$check(nic_changed_model_loan_overpaid($records($over),['objects'=>[],'units'=>[]]),'New independent overpaid loan accepted');
+echo "PASS: exact payoff and modeled overpayment, historical record preservation\n";
