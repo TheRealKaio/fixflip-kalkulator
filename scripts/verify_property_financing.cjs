@@ -2,6 +2,7 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
+const checkCardLayout=require('./check_financing_card_layout.cjs');
 const source=fs.readFileSync('assets/immo-profitability.js','utf8')+'\n'+require('./read-settlement-source.cjs')();
 const draftKey='nic-settlement-draft-v1';
 const years={previous:String(new Date().getFullYear()-1),current:String(new Date().getFullYear())};
@@ -79,6 +80,7 @@ async function openPropertyView(page,name){
   assert.equal(await field('Davon Tilgung').inputValue(),'1.000,00');
   for(const [width,height] of [[320,660],[844,390],[810,1080],[1440,950]]){
    await page.setViewportSize({width,height});
+   await checkCardLayout.checkCreditFooter(dlg,width);
    const checked=await field('Kreditrate').evaluate(el=>({align:getComputedStyle(el).textAlign,overflow:el.closest('dialog').scrollWidth-el.closest('dialog').clientWidth,unit:el.parentElement.dataset.unit}));
    assert.equal(checked.align,'right');assert.equal(checked.unit,'€');assert.ok(checked.overflow<=1);
    const fields=await dlg.evaluate(el=>{
@@ -105,7 +107,7 @@ async function openPropertyView(page,name){
   await field('Sondertilgung (optional)').blur();
   assert.equal(await field('Sondertilgung (optional)').inputValue(),'50.000,00');
   assert.equal(await dlg.locator('.financing-end-balance-value').innerText(),'40.000,00 €');
-  await dlg.getByRole('button',{name:'Kredit übernehmen',exact:true}).click();
+  await dlg.getByRole('button',{name:'Übernehmen',exact:true}).click();
   await dlg.getByLabel('Jährliche Abschreibung (AfA)').fill('2400');
   // The parent Save is the only persistent operation.
   assert.equal(persisted().objects[0].financingProfile,undefined);
@@ -117,9 +119,13 @@ async function openPropertyView(page,name){
   await field('Finanzierte Summe').fill('25000');
   await field('Kreditrate').fill('180');
   await field('Davon Zinsen').fill('90');
-  await dlg.getByRole('button',{name:'Kredit übernehmen',exact:true}).click();
+  await dlg.getByRole('button',{name:'Übernehmen',exact:true}).click();
   assert.equal(await dlg.getByRole('button',{name:'Bearbeiten',exact:true}).count(),2);
   assert.equal(await dlg.getByRole('button',{name:'Kredit löschen',exact:true}).count(),2);
+  for(const [width,height] of [[320,660],[390,844],[844,390],[810,1080],[1440,950]]){
+   await page.setViewportSize({width,height});
+   await checkCardLayout(dlg,width);
+  }
   await dlg.getByRole('button',{name:'Speichern',exact:true}).click();await dlg.waitFor({state:'detached'});
   assert.equal(persisted().objects[0].financingProfile.loans.length,2);
   const profile=persisted().objects[0].financingProfile;
@@ -200,6 +206,7 @@ async function openPropertyView(page,name){
    await modal.waitFor();
    assert.match(await modal.locator('header p').innerText(),new RegExp('^'+heading));
    const existing=modal.getByRole('button',{name:'Bearbeiten',exact:true});
+   if(await existing.count())await checkCardLayout(modal,390);
    if(await existing.count())await existing.first().click();
    else await modal.getByRole('button',{name:'+ Kredit hinzufügen',exact:true}).click();
    await modal.evaluate(el=>el.scrollTop=0);
@@ -230,7 +237,7 @@ async function openPropertyView(page,name){
   const rateField=edit.getByLabel('Kreditrate',{exact:true});
   await rateField.fill('800');
   await demo.setViewportSize({width:390,height:844});
-  await edit.getByRole('button',{name:'Kredit übernehmen',exact:true}).click();
+  await edit.getByRole('button',{name:'Übernehmen',exact:true}).click();
   await edit.getByRole('button',{name:'Speichern',exact:true}).click();
   await edit.waitFor({state:'detached'});
   const rate=()=>demo.evaluate(key=>JSON.parse(window.NICDemo.store().getItem(key)).objects[0].financingProfile?.loans?.[0]?.terms?.[0]?.monthlyRateCents,draftKey);
