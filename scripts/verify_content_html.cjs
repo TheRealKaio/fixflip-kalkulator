@@ -33,6 +33,17 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await page.locator('#nicAdminContent .admin-page[open]').count(),0);
    const settlementPage=page.locator('[data-admin-page="settlement"]');
    await settlementPage.locator(':scope > summary').click();
+   const spacing=await settlementPage.evaluate(el=>{
+    const button=el.querySelector(':scope > .nic-tile-copy').getBoundingClientRect();
+    const meta=el.querySelector(':scope > fieldset:last-of-type');
+    const legend=meta.querySelector('legend').getBoundingClientRect();
+    const preview=meta.querySelector('.search-preview').getBoundingClientRect();
+    const noindex=meta.querySelector('.admin-page-index').getBoundingClientRect();
+    const outer=el.getBoundingClientRect();
+    return {buttonInset:button.left-outer.left,legendInset:legend.left-outer.left,buttonRight:outer.right-button.right,checkboxGap:noindex.top-preview.bottom};
+   });
+   assert(spacing.buttonInset>=15 && Math.abs(spacing.buttonInset-spacing.legendInset)<=2 && spacing.buttonRight>=15,'Generator follows metadata inset: '+JSON.stringify(spacing));
+   assert(spacing.checkboxGap>=14,'Noindex option has breathing room below preview: '+JSON.stringify(spacing));
    await settlementPage.getByRole('button',{name:'Button-Generator öffnen'}).click();
    const generator=page.locator('#panel-buttons');
    assert(await generator.isVisible(),'Generator is a separate admin menu item');
