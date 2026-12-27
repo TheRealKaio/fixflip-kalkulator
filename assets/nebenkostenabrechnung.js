@@ -6984,10 +6984,12 @@ ${form.elements.fromName.value}`;
       control.setAttribute('aria-describedby',explanation.id);
       column.append(row,explanation);return column;
      }
-     editor.append(
+     const termOptions=makeImportEl('div',undefined,'full subtenant-options');
+     termOptions.append(
       optionColumn(include,'Mehrerlös berücksichtigen','Nur aktivieren, wenn der zusätzliche Mietertrag dir als Vermieter zufließt.'),
       optionColumn(deduct,'Betriebs- und Heizkosten verrechnen','Aktivieren, wenn die Pauschalmiete Betriebs- und Heizkosten enthält. Es gelten automatisch die im jeweiligen Zeitraum gültigen Beträge des Hauptmieters.')
      );
+     editor.append(termOptions);
      const editActions=makeImportEl('div',undefined,'full subtenant-condition-actions');editor.append(editActions);
      const discardTerm=recordRemoveButton('Mietkondition',()=>{
       if(selected===baseDraft)return;
@@ -14506,7 +14508,12 @@ ${form.elements.fromName.value}`;
       const generation=++landingImportGeneration;
       mount();
       const initialStatus=savedWorkspace?.shadowRoot?.getElementById('uploadSelection');
-      if(initialStatus){initialStatus.hidden=false;setImportStatusMessage(initialStatus,'Beleg wird zum Einlesen vorbereitet …');}
+      if(initialStatus){
+        initialStatus.hidden=false;
+        initialStatus.dataset.file=files.length===1?files[0].name:files.length+' ausgewählte Dateien';
+        initialStatus.dataset.processing='true';
+        setImportStatusMessage(initialStatus,'Beleg wird zum Einlesen vorbereitet …');
+      }
       // Layout readiness is optional: never lose the File objects waiting for a shared layout promise.
       await Promise.race([Promise.resolve(window.NICInitialLayout?.ready).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,1500))]);
       await new Promise(resolve=>setTimeout(resolve,0));
@@ -14516,6 +14523,9 @@ ${form.elements.fromName.value}`;
       if(storageLoading)await storageLoading;
       if(generation!==landingImportGeneration)return;
       const input=savedWorkspace?.shadowRoot?.getElementById('wegUploadInput');
+      // The import owns its processing flag after the synchronous handover.
+      // Clear preparation state even for a rejected file or cancelled replacement.
+      if(initialStatus)delete initialStatus.dataset.processing;
       if(input&&savedWorkspace.isConnected)input.dispatchEvent(new CustomEvent('nic-weg-files',{detail:files}));
       else settlementNotice('Belegmaske nicht geöffnet. Bitte Upload wiederholen.');
     });
@@ -16475,7 +16485,7 @@ ${form.elements.fromName.value}`;
        :host([data-settlement-phone]) .lease-editor-dialog > form > .full.lease-cost-mode-field{grid-column:1/-1}
       }
       @media(min-width:1180px){
-       .lease-editor-dialog > form > div.full > fieldset.form-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+       .lease-editor-dialog:not(.subtenant-editor-dialog) > form > div.full > fieldset.form-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
       }
       @media(max-width:700px){
        .lease-editor-dialog.import-assignment-dialog{width:calc(100% - 24px);max-width:calc(100% - 24px);padding:14px}
@@ -17038,9 +17048,9 @@ ${form.elements.fromName.value}`;
       .billing-import-indicator svg{display:block;width:100%;height:100%}
       .billing-import-house{animation:none;transform:none}
       .billing-import-wave{animation:nicImportWave 1.8s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:center}
-      /* Three original-image units are less than one displayed CSS pixel.
-         Both extreme positions retain the source gap below the static house. */
-      @keyframes nicImportWave{from{transform:translateY(-3px)}to{transform:translateY(3px)}}
+      /* Move only the wave visibly (about 3.5 CSS px), downward into
+         its transparent clearance, never up into the original house. */
+      @keyframes nicImportWave{from{transform:translateY(0)}to{transform:translateY(18px)}}
       @media(prefers-reduced-motion:reduce){.billing-import-wave{animation:none;transform:none}}
       #abrechnung .billing-intake-controls .actions{display:grid;justify-content:stretch;gap:6px}
       #abrechnung .billing-intake-controls .actions > button{min-height:46px;justify-content:center;text-align:center;margin:0}
@@ -17064,7 +17074,7 @@ ${form.elements.fromName.value}`;
         .nic-example-card .nic-example-tile{grid-row:span 5;display:grid;grid-template-rows:subgrid;align-items:start}
        }
        .billing-intake-status{padding-inline:72px;min-height:64px}
-       .billing-intake-status:has(#uploadSelection[data-processing="true"]:not([hidden])) .billing-import-indicator{display:block;position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);width:50px;height:50px}
+       .billing-intake-status #uploadSelection[data-processing="true"]:not([hidden]) ~ .billing-import-indicator{display:block;position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);width:50px;height:50px}
        .billing-intake-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
        #abrechnung .wizard-panel[data-panel="0"] .billing-intake-controls > .actions{
         grid-column:2/4;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px
@@ -17707,9 +17717,10 @@ ${form.elements.fromName.value}`;
       /* Hauptmietkonditionen have a four-field desktop row. The subtenant
          editor has a full-width effective date followed by two paired fields
          and two explanation columns, so its grid must stay at two columns. */
-      .subtenant-editor-dialog > form > .subtenant-short-term > fieldset.subtenant-condition-editor{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
-      .subtenant-editor-dialog > form > .subtenant-short-term > fieldset.subtenant-condition-editor > .field.full{grid-column:1/-1}
-      @media(max-width:700px){.subtenant-editor-dialog > form > .subtenant-short-term > fieldset.subtenant-condition-editor{grid-template-columns:minmax(0,1fr)}}
+      .subtenant-editor-dialog > form > div.full.subtenant-short-term > fieldset.subtenant-condition-editor{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+      .subtenant-editor-dialog > form > div.full.subtenant-short-term > fieldset.subtenant-condition-editor > .field.full{grid-column:1/-1}
+      @media(max-width:700px){.subtenant-editor-dialog > form > div.full.subtenant-short-term > fieldset.subtenant-condition-editor{grid-template-columns:minmax(0,1fr)}}
+      .subtenant-options{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;min-width:0;align-items:start}
       .subtenant-option{min-width:0}
       .subtenant-option-label{display:flex;align-items:flex-start;gap:8px;font-weight:600}
       .subtenant-option-label input{flex:none}
@@ -17720,7 +17731,7 @@ ${form.elements.fromName.value}`;
        .subtenant-editor-dialog > p.mini{margin-block:5px}
        .subtenant-option + .subtenant-option{border-inline-start:1px solid var(--nic-border);padding-inline-start:12px}
       }
-      @media(max-width:700px){.subtenant-option{grid-column:1/-1}}
+      @media(max-width:700px){.subtenant-options{grid-template-columns:minmax(0,1fr)}}
 
       #statistik .portfolio-detail-list dd{margin:0;text-align:end;max-width:38vw;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
       #statistik .portfolio-issues{padding-inline-start:20px}
