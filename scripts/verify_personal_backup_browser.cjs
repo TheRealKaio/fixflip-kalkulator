@@ -10,7 +10,7 @@ const password='synthetic backup password';
  for(const engine of [chromium,webkit]){
   const browser=await engine.launch({headless:true,args:engine===chromium?['--no-sandbox']:[]});
   try{
-   for(const viewport of [{width:390,height:844},{width:667,height:375},{width:820,height:1180},{width:1280,height:720},{width:1440,height:768},{width:1440,height:950}]){
+   for(const role of ['user','admin'])for(const viewport of [{width:390,height:844},{width:667,height:375},{width:820,height:1180},{width:1280,height:720},{width:1440,height:768},{width:1440,height:950}]){
     const page=await browser.newPage({viewport,acceptDownloads:true});
     const requests=[];let restored=false;
     page.on('dialog',dialog=>dialog.accept());
@@ -21,7 +21,7 @@ const password='synthetic backup password';
      if(url.pathname==='/export-filenames.js')return route.fulfill({body:names,contentType:'application/javascript; charset=utf-8'});
      if(url.pathname==='/api'){
       const name=url.searchParams.get('r');
-      if(name==='me')return json({user:{id:'fixture-account',role:'user',first_name:'Test',last_name:'Kunde'},csrf:'fixture'});
+      if(name==='me')return json({user:{id:'fixture-account',role,first_name:'Test',last_name:role==='admin'?'Admin':'Kunde'},csrf:'fixture'});
       if(name==='user-data')return json({payload:{confirmDownloads:false,showFullName:true},revision:1});
       if(name==='totp-status')return json({enabled:false});
       if(name==='maintenance-status')return json({maintenance:false});
@@ -44,18 +44,23 @@ const password='synthetic backup password';
     const portrait=viewport.width<=700&&viewport.height>viewport.width;
     assert.equal(await icon.isVisible(),portrait);assert.equal(await textClose.isVisible(),!portrait);
     const layout=await account.evaluate(el=>{
-     const hint=el.querySelector('.nic-account-demo-hint'),button=hint?.previousElementSibling,bounds=el.getBoundingClientRect(),hr=hint.getBoundingClientRect(),br=button.getBoundingClientRect();
-     return {scroll:el.scrollHeight-el.clientHeight,top:bounds.top,bottom:bounds.bottom,view:window.visualViewport?.height??window.innerHeight,align:getComputedStyle(hint).textAlign,center:Math.abs(hr.x+hr.width/2-br.x-br.width/2),gap:hr.y-br.bottom};
+     const hint=el.querySelector('.nic-account-demo-hint'),button=hint?.previousElementSibling,bounds=el.getBoundingClientRect(),hr=hint?.getBoundingClientRect(),br=button?.getBoundingClientRect();
+     const buttons=[...el.querySelectorAll('.nic-account-menu-actions>button')].filter(b=>b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden');
+     const last=buttons.at(-1),lastRect=last.getBoundingClientRect(),style=getComputedStyle(el),scale=bounds.width/el.offsetWidth;
+     return {scroll:el.scrollHeight-el.clientHeight,top:bounds.top,bottom:bounds.bottom,view:window.visualViewport?.height??window.innerHeight,align:hint?getComputedStyle(hint).textAlign:null,center:hr&&br?Math.abs(hr.x+hr.width/2-br.x-br.width/2):null,gap:hr&&br?hr.y-br.bottom:null,last:last.textContent,bottomGap:bounds.bottom-lastRect.bottom,expectedPadding:(parseFloat(style.paddingBottom)+parseFloat(style.borderBottomWidth))*scale};
     });
-    assert.equal(layout.align,'center');assert(layout.center<1&&layout.gap>=0&&layout.gap<8,JSON.stringify(layout));
-    assert(layout.top>=-1&&layout.bottom<=layout.view+1,JSON.stringify({engine:engine.name(),viewport,layout}));
-    if(viewport.height>=720)assert(layout.scroll<=1,'Account menu must fit without scrollbar: '+JSON.stringify({engine:engine.name(),viewport,layout}));
-    console.log('Account menu layout:',engine.name(),viewport.width+'×'+viewport.height,JSON.stringify(layout));
+    if(role==='user'){assert.equal(layout.align,'center');assert(layout.center<1&&layout.gap>=0&&layout.gap<8,JSON.stringify(layout));}else assert.equal(layout.align,null);
+    assert(layout.top>=-1&&layout.bottom<=layout.view+1,JSON.stringify({engine:engine.name(),role,viewport,layout}));
+    if(viewport.height>=720){
+     assert(layout.scroll<=1,'Account menu must fit without scrollbar: '+JSON.stringify({engine:engine.name(),role,viewport,layout}));
+     assert(Math.abs(layout.bottomGap-layout.expectedPadding)<=3,'Account menu must end just after its last visible button: '+JSON.stringify({engine:engine.name(),role,viewport,layout}));
+    }
+    console.log('Account menu layout:',engine.name(),role,viewport.width+'×'+viewport.height,JSON.stringify(layout));
 
     if(portrait){const [x,h,b]=await Promise.all([icon.boundingBox(),account.getByRole('heading',{name:'Mein Kundenkonto'}).boundingBox(),account.boundingBox()]);assert(x&&h&&b&&x.width>=44&&x.height>=44&&x.x>=h.x+h.width-1&&x.x+x.width<=b.x+b.width&&Math.abs((h.y+h.height/2)-(x.y+x.height/2))<2);}
     await (portrait?icon:textClose).click();await account.waitFor({state:'hidden'});
     await page.waitForFunction(()=>document.querySelector('#nicAccountLink')===document.activeElement);
-    if(viewport.width===667||viewport.height===720||viewport.height===768){await page.close();continue;}
+    if(role==='admin'||viewport.width===667||viewport.height===720||viewport.height===768){await page.close();continue;}
     await page.locator('#nicAccountLink').click();
     await page.getByRole('button',{name:'Datensicherung',exact:true}).click();
     const modal=page.getByRole('dialog',{name:'Datensicherung',exact:true});

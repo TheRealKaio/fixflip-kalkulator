@@ -1426,7 +1426,7 @@ const css=element('style');css.textContent=`
 .nic-auth-dialog :is(button,a.nic-auth-button)[hidden]{display:none!important}
 .nic-pointer-focus #nicAccountLink:focus,.nic-pointer-focus .nic-account-link:focus,.nic-pointer-focus .nic-auth-dialog :is(button,a.nic-auth-button):focus{outline:none!important;box-shadow:none!important}
 .nic-auth-dialog [role=status]:empty{display:none}
-.nic-auth-dialog.nic-account-menu{height:auto;max-height:calc(var(--nic-account-menu-available,100dvh - 24px) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:auto;transform:translateY(var(--nic-account-menu-shift,0px))}
+.nic-auth-dialog.nic-account-menu{height:max-content;min-height:0;max-height:calc(var(--nic-account-menu-available,100dvh - 24px) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:auto;transform:translateY(var(--nic-account-menu-shift,0px))}
 .nic-auth-dialog.nic-account-menu.nic-account-menu-compact{padding:16px}
 .nic-auth-dialog.nic-account-menu.nic-account-menu-compact .nic-account-menu-actions{gap:6px}
 .nic-auth-dialog.nic-account-menu.nic-account-menu-compact .nic-account-menu-actions>button{min-height:44px;padding-block:8px}
