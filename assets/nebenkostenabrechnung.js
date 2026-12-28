@@ -92,7 +92,7 @@
     return 'custom-'+Array.from(bytes,byte=>byte.toString(16).padStart(2,'0')).join('');
   }
   // End heating catalog v1.
-  const deleteIcon = '<svg class="nic-delete-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg>';
+  const deleteIcon = window.NICSettings.deleteIcon;
   function createPrivateSettlementStore(transport,owner,onStatus){
     let values=Object.create(null),revision=0,dirty=false,writing=null,failed=null,closed=false,unconfirmed=null;
     let deletedContacts=new Set(),deletedMasterRecords={};
@@ -16845,7 +16845,7 @@ ${form.elements.fromName.value}`;
        #positionReviewStatus.position-review-error{border-inline-start:3px solid var(--nic-settlement-signal);padding-inline-start:6px;color:var(--nic-ink);font-weight:600;overflow-wrap:anywhere;scroll-margin-block:20px}
       #unitReviewTable .review-position-row .remove-position{display:inline-flex;align-items:center;justify-content:center;vertical-align:top;width:32px;height:var(--nic-review-field-height);padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--nic-ink);font-size:1.3em;line-height:1;cursor:pointer}
       #unitReviewTable .review-position-row .remove-position:is(:hover,:active){border:0;background:transparent;box-shadow:none;transform:none;filter:none}
-      .nic-delete-icon{display:inline-block;width:22px;height:22px;vertical-align:middle;flex:none;color:var(--nic-ink)}
+      ${window.NICSettings.deleteIconCss}
       .position-money-field{position:relative;min-width:0}
       .position-money-field.input-with-unit::after{inset-inline-end:9px;top:calc(var(--nic-review-field-height) / 2)}
       .position-money-field.euro-input .review-input{padding-inline-end:calc(8px + var(--position-euro-width,1ch))!important}
