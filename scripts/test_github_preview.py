@@ -55,6 +55,12 @@ class PreviewTests(unittest.TestCase):
             self.assertIn(new_hashed,(target/'index.html').read_text())
             self.assertIn(PREFIX+'budget/',(target/'index.html').read_text())
 
+    def test_develop_workflow_never_fetches_production_settings(self):
+        workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/pages.yml').read_text()
+        self.assertIn('python scripts/prepare_github_preview.py\n', workflow)
+        self.assertNotIn('--live-layout', workflow)
+        self.assertNotIn('--live-settings', workflow)
+
     def test_public_admin_letter_is_in_preview_snapshot(self):
         opener=MagicMock()
         letter='<div>Betriebskostenabrechnung {{Abrechnungsjahr}}</div><div>Guten Tag {{Mieter}}</div>'
