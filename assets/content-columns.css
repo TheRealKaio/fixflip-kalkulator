@@ -225,8 +225,8 @@
  .ic-landing :is(.ic-split,.ic-image-text,.ic-text-image) > img.ic-media { grid-column: 1; grid-row: 1; aspect-ratio: 16 / 9; }
  .ic-landing :is(.ic-split,.ic-image-text,.ic-text-image) > div { grid-column: 1; grid-row: auto; }
  .ic-landing a.ic-cta { display: flex; width: 100%; }
- .ic-landing .ic-round { text-align: start; }
- .ic-landing .ic-round .ic-number { margin-inline: 0; }
+ .ic-landing .ic-round { text-align: center; }
+ .ic-landing .ic-round .ic-number { margin-inline: auto; }
 }
 
 /* Explicit FAQ plus variant, shared by static and runtime content. */
