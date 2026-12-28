@@ -228,3 +228,13 @@
  .ic-landing .ic-round { text-align: start; }
  .ic-landing .ic-round .ic-number { margin-inline: 0; }
 }
+
+/* Explicit FAQ plus variant, shared by static and runtime content. */
+.ic-landing.ic-faq-plus details > summary, .ic-landing .ic-faq-plus details > summary, .ic-faq-plus details > summary {
+ display:flex!important;align-items:center;justify-content:space-between;gap:16px;list-style:none!important;cursor:pointer;
+}
+.ic-faq-plus details > summary::-webkit-details-marker {display:none!important}
+.ic-faq-plus details > summary::marker {content:""!important}
+.ic-faq-plus details > summary::before {content:none!important;display:none!important}
+.ic-faq-plus details > summary::after {content:"+"!important;display:block!important;flex:0 0 24px;text-align:center;color:var(--nic-green-bg,#075c55)!important;font-size:var(--nic-expand-glyph-size,22px);font-weight:500;line-height:1;background:none!important;border:0!important;box-shadow:none!important}
+.ic-faq-plus details[open] > summary::after {content:"−"!important}
