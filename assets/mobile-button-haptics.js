@@ -1,30 +1,28 @@
-/* Touch feedback for buttons: visual on iPhone, vibration where supported. */
+/* One touch event adapter; all visual feedback comes from NICSettings.buttonInteractionCss. */
 (() => {
   'use strict';
-  const selector = 'button, input[type="button"], input[type="submit"], input[type="reset"], [role="button"]';
-  const style = document.createElement('style');
-  style.textContent = `
-    @media (hover: none) and (pointer: coarse) {
-      button.nic-touch-feedback,
-      input.nic-touch-feedback,
-      [role="button"].nic-touch-feedback {
-        filter: brightness(0.86) !important;
-        transition: filter 80ms ease-out !important;
-      }
-    }
-  `;
-  (document.head || document.documentElement).appendChild(style);
-
   const timers = new WeakMap();
+  const pressed = new Map();
   document.addEventListener('pointerdown', event => {
     if (event.pointerType !== 'touch' || !event.isPrimary) return;
-    const target = event.target;
-    if (!(target instanceof Element)) return;
-    const button = target.closest(selector);
-    if (!button || button.matches(':disabled, [aria-disabled="true"], [inert]') || button.closest('[inert]')) return;
+    const selector = window.NICSettings?.buttonFeedbackSelector;
+    if (!selector) return;
+    const nodes = event.composedPath().filter(node => node instanceof Element);
+    if (nodes.some(node => node.matches('[inert], :disabled, [aria-disabled="true"]'))) return;
+    const button = nodes.find(node => node.matches(selector));
+    if (!button) return;
     clearTimeout(timers.get(button));
+    pressed.set(event.pointerId, button);
     button.classList.add('nic-touch-feedback');
     timers.set(button, setTimeout(() => button.classList.remove('nic-touch-feedback'), 180));
     if (typeof navigator.vibrate === 'function') navigator.vibrate(12);
+  }, { passive: true });
+  document.addEventListener('pointerup', event => pressed.delete(event.pointerId), { passive: true });
+  document.addEventListener('pointercancel', event => {
+    const button = pressed.get(event.pointerId);
+    if (!button) return;
+    clearTimeout(timers.get(button));
+    button.classList.remove('nic-touch-feedback');
+    pressed.delete(event.pointerId);
   }, { passive: true });
 })();

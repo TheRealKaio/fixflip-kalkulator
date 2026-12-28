@@ -15225,7 +15225,6 @@ ${form.elements.fromName.value}`;
       :where(button,select,input,textarea,a,summary,[tabindex]):focus-visible{outline:2px solid var(--nic-green);outline-offset:2px}
       :is(.tab,.contact-edit,.settlement-exit-button,.back-step,.add-rent-period):is(:hover,:focus-visible){color:var(--nic-green)}
       .btn:not(.primary,.settlement-highlight):enabled:hover{border-color:var(--nic-green)}
-      #abrechnung [data-panel="0"] .actions > .btn:not(.settlement-highlight):enabled:hover:not(:active){filter:none}
 
     `;
     root.innerHTML = markup;
@@ -16959,7 +16958,7 @@ ${form.elements.fromName.value}`;
       #abrechnung button[data-prev].back-step{border:0;background:transparent;box-shadow:none}
       :is(#abrechnung button[data-prev].back-step,.settlement-exit-button,.add-rent-period):is(:hover,:active,:focus-visible){background:transparent;border-color:transparent;box-shadow:none;filter:none;transform:none;text-decoration:none}
       .btn.settlement-highlight{background:var(--nic-settlement-signal);border-color:var(--nic-settlement-signal);color:var(--nic-ink)}
-      .btn.settlement-highlight:enabled:hover{background:var(--nic-settlement-signal);filter:none}
+      .btn.settlement-highlight:enabled:hover{background:var(--nic-settlement-signal)}
       .import-assignment-dialog{width:min(760px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--nic-border);border-radius:12px;background:white;color:var(--nic-ink);padding:20px}
       .settlement-mail-dialog > h3,.settlement-mail-dialog .settlement-mail-preview-notice{margin:0}
       .settlement-mail-dialog .form-grid{
