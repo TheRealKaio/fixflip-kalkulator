@@ -153,10 +153,6 @@
  }
 }
 
-/* Immediate feedback for the in-page settlement entry; no layout shift. */
-.nic-content-card .nic-copy-tile[aria-busy="true"] { border-color: var(--nic-green-bg, #075c55); cursor: progress; }
-
-
 /* Editorial content system: opt-in only. Existing content columns, tiles,
    calculator controls and admin layout are deliberately left untouched. */
 .ic-landing {

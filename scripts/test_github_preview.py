@@ -77,6 +77,23 @@ class PreviewTests(unittest.TestCase):
             self.assertNotIn('access',settings)
             self.assertEqual(json.loads((target/'backend-config.json').read_text()),{'enabled':False,'apiUrl':''})
 
+    def test_cached_media_uses_shared_public_media_resolution(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);source=root/'site';source.mkdir();target=root/'preview';cache=root/'cache';cache.mkdir()
+            (source/'.asset-manifest.json').write_text('{}')
+            (source/'site-settings.json').write_text(json.dumps({'layout':{'bodySize':16}}))
+            (source/'index.html').write_text('<head></head>')
+            (source/'site-settings.js').write_text((Path(__file__).resolve().parents[1]/'assets/site-settings.js').read_text())
+            mid='1c8b507a-2328-4167-8ea4-659dfb299d10';name=mid+'.webp';payload=b'RIFFtestWEBP'
+            (cache/name).write_bytes(payload)
+            (cache/'snapshot.json').write_text(json.dumps({'revision':17,'settings':{'layout':{'bodySize':16}},'files':{mid:name}}))
+            prepare(source,target,cached_snapshot=cache)
+            output=(target/'site-settings.js').read_text()
+            self.assertIn(PREFIX+'preview-media/'+name,output)
+            self.assertNotIn("return '/api/index.php?r=media&id='+encodeURIComponent(item.id)",output)
+            self.assertEqual((target/'preview-media'/name).read_bytes(),payload)
+            self.assertEqual(json.loads((target/'backend-config.json').read_text()),{'enabled':False,'apiUrl':''})
+
     def test_public_admin_letter_is_in_preview_snapshot(self):
         opener=MagicMock()
         letter='<div>Betriebskostenabrechnung {{Abrechnungsjahr}}</div><div>Guten Tag {{Mieter}}</div>'
