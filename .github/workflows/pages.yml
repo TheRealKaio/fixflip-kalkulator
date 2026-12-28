@@ -59,6 +59,7 @@ jobs:
       - name: Prepare isolated project preview
         run: |
           python -m unittest discover -s scripts -p test_github_preview.py
+          python -m unittest discover -s scripts -p test_sync_preview_content.py
           python scripts/prepare_github_preview.py
       - name: Verify preview navigation and backend isolation
         run: NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_github_preview.cjs
@@ -78,8 +79,8 @@ jobs:
         continue-on-error: true
         with:
           path: .preview-snapshot
-          key: public-preview-v1-read-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: public-preview-v1-
+          key: public-preview-v2-read-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: public-preview-v2-
       - name: Overlay cached public content on preview only
         run: |
           if [ -f .preview-snapshot/snapshot.json ]; then
@@ -133,6 +134,9 @@ jobs:
 
   deploy:
     needs: [build, mariadb-integration]
+    concurrency:
+      group: nic-pages-deploy
+      cancel-in-progress: false
     if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-24.04
     permissions:

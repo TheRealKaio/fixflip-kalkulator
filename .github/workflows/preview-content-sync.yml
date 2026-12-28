@@ -3,8 +3,15 @@ on:
   schedule:
     - cron: '17 * * * *'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/preview-content-sync.yml'
+      - 'scripts/sync_preview_content.py'
+      - 'scripts/prepare_github_preview.py'
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: preview-public-content
   cancel-in-progress: false
@@ -12,17 +19,154 @@ jobs:
   sync:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
+    outputs:
+      source_run: ${{ steps.source.outputs.run }}
+      source_attempt: ${{ steps.source.outputs.attempt }}
+      publish: ${{ steps.compare.outputs.publish }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Select last successful development preview
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pages.yml/runs?branch=develop&status=success&per_page=1" | jq -ce '.workflow_runs[0] | select(.path == ".github/workflows/pages.yml" and .head_branch=="develop" and .status=="completed" and .conclusion=="success")')"
+          id="$(jq -er '.id | select(type=="number" and .>0)' <<< "$run")"
+          attempt="$(jq -er '.run_attempt | select(type=="number" and .>0)' <<< "$run")"
+          sha="$(jq -er '.head_sha | select(test("^[0-9a-f]{40}$"))' <<< "$run")"
+          git fetch origin "$sha"
+          tree="$(git rev-parse "$sha^{tree}")"
+          printf 'run=%s\nattempt=%s\nsha=%s\ntree=%s\n' "$id" "$attempt" "$sha" "$tree" >> "$GITHUB_OUTPUT"
+          # Use the exact tested source and its matching preview fixtures.
+          git checkout --detach "$sha"
       - uses: actions/cache/restore@v4
+        continue-on-error: true
         with:
-          path: .preview-snapshot
-          key: public-preview-v1-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: public-preview-v1-
-      - name: Fetch public website content only
-        run: python scripts/sync_preview_content.py
+          path: .preview-base
+          key: public-preview-base-v1-${{ steps.source.outputs.run }}-${{ steps.source.outputs.attempt }}-${{ steps.source.outputs.tree }}
+      - name: Restore and verify exact tested frontend bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_RUN: ${{ steps.source.outputs.run }}
+          PREVIEW_ATTEMPT: ${{ steps.source.outputs.attempt }}
+          PREVIEW_TREE: ${{ steps.source.outputs.tree }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .preview-base
+          if [ ! -f .preview-base/bundle.zip ] || [ ! -f .preview-base/digest ]; then
+            name="strato-site-$PREVIEW_RUN-$PREVIEW_ATTEMPT"
+            artifact="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PREVIEW_RUN/artifacts?per_page=100&name=$name" | jq -ce --arg name "$name" '[.artifacts[] | select(.name==$name and .expired==false)] | select(length==1) | .[0]')"
+            id="$(jq -er '.id | select(type=="number" and .>0)' <<< "$artifact")"
+            digest="$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$artifact")"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > .preview-base/bundle.zip
+            printf '%s\n' "$digest" > .preview-base/digest
+          fi
+          python scripts/strato_release_bundle.py unpack .preview-base/bundle.zip _site "$PREVIEW_TREE" "$PREVIEW_RUN" "$PREVIEW_ATTEMPT" --digest "$(cat .preview-base/digest)"
+          python scripts/release_contract.py verify-package _site
       - uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: .preview-base
+          key: public-preview-base-v1-${{ steps.source.outputs.run }}-${{ steps.source.outputs.attempt }}-${{ steps.source.outputs.tree }}
+      - uses: actions/cache/restore@v4
+        continue-on-error: true
         with:
           path: .preview-snapshot
-          key: public-preview-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          key: public-preview-v2-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: public-preview-v2-
+      - name: Fetch public website content only
+        id: snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          if python scripts/sync_preview_content.py; then
+            echo 'fresh=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::warning::Live content unavailable. Preserve last verified snapshot; no production dependency for development builds.'
+            echo 'fresh=false' >> "$GITHUB_OUTPUT"
+          fi
+          if [ -f .preview-snapshot/snapshot.json ]; then echo 'available=true' >> "$GITHUB_OUTPUT"; fi
+      - name: Rebuild isolated Pages preview from verified bundle and public snapshot
+        if: steps.snapshot.outputs.available == 'true'
+        env:
+          NIC_PREVIEW_SOURCE_RUN: ${{ steps.source.outputs.run }}
+          NIC_PREVIEW_SOURCE_ATTEMPT: ${{ steps.source.outputs.attempt }}
+        run: python scripts/prepare_github_preview.py --cached-snapshot .preview-snapshot
+      - name: Skip unchanged public preview
+        id: compare
+        if: steps.snapshot.outputs.available == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if curl -fsS --max-time 15 -H 'Cache-Control: no-cache' "https://therealkaio.github.io/fixflip-kalkulator/preview-content.json?run=$GITHUB_RUN_ID" -o /tmp/current-preview.json && cmp -s /tmp/current-preview.json _preview/preview-content.json; then
+            echo 'Public revision and tested build already deployed.'
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify actual synchronized public preview in browser
+        if: steps.compare.outputs.publish == 'true'
+        run: |
+          npm install --prefix /tmp/nic-preview-browser playwright@1.56.1 --no-audit --no-fund
+          /tmp/nic-preview-browser/node_modules/.bin/playwright install --with-deps chromium
+          NODE_PATH=/tmp/nic-preview-browser/node_modules node scripts/verify_synced_preview.cjs
+      - uses: actions/cache/save@v4
+        if: steps.snapshot.outputs.fresh == 'true'
+        continue-on-error: true
+        with:
+          path: .preview-snapshot
+          key: public-preview-v2-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Upload Pages artifact only
+        if: steps.compare.outputs.publish == 'true'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          name: github-pages-sync-${{ github.run_id }}-${{ github.run_attempt }}
+          path: _preview
+  deploy:
+    needs: sync
+    if: needs.sync.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: nic-pages-deploy
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Reject stale preview and custom domain
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ needs.sync.outputs.source_run }}
+          SOURCE_ATTEMPT: ${{ needs.sync.outputs.source_attempt }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cname="$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.cname // ""')"
+          test -z "$cname" || { echo '::error::Pages custom domain must remain disabled.'; exit 1; }
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pages.yml/runs?branch=develop&status=success&per_page=1" --jq '.workflow_runs[0] | "\(.id):\(.run_attempt)"')"
+          if [ "$latest" != "$SOURCE_RUN:$SOURCE_ATTEMPT" ]; then
+            echo 'Newer tested development preview exists; leave it deployed.'
+            echo 'allowed=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'allowed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/configure-pages@v5
+        if: steps.gate.outputs.allowed == 'true'
+      - name: Deploy synchronized public content to GitHub Pages
+        if: steps.gate.outputs.allowed == 'true'
+        id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-sync-${{ github.run_id }}-${{ github.run_attempt }}
