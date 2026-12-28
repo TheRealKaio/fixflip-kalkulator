@@ -541,6 +541,14 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             # productive personal settlement data or files through the API itself.
             admin_before=call("user-data",who="c",query=query("c"),token=admin_token)[0]
             call("user-data",{"payload":{"values":values},"revision":admin_before["revision"]},"c",query("c"),token=admin_token,status=403)
+            # Even an ordinary-shaped empty or independently created admin
+            # test workspace is local; it cannot reach a personal account.
+            local_test={"modelVersion":2,"contactVersion":1,"contacts":{"f5a6c1ca-d954-4ff4-87a2-966ea81c9f13":["Vermieter/in","Lokaler","Testbestand"]},
+                "objects":[],"units":[],"leases":[],"fields":{},"rows":[]}
+            local_values={draft_key:json.dumps(local_test),"nic-settlement-archive-v1":"[]"}
+            call("user-data",{"payload":{"values":local_values},"revision":admin_before["revision"]},"c",query("c"),token=admin_token,status=403)
+            call("user-data",{"payload":{"values":local_values},"revision":personal_before["revision"]},"c",query("b"),token=admin_token,status=409)
+            assert call("user-data",who="b",query=query("b"))[0]==personal_before
             for kind in ("logos","attachments","pdfs","contactdocs","objectdocs"):
                 call("user-documents",{"owner":owner("c"),"kind":kind,"action":"write","operations":[]},"c",token=admin_token,status=403)
             call("user-documents",{"owner":owner("c"),"kind":"migration","action":"migrate","values":values,"documents":[]},"c",token=admin_token,status=403)

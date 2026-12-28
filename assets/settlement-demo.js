@@ -10,7 +10,11 @@
   const scopeKey = id => prefix + (id === guest ? guest : 'account:' + encodeURIComponent(id));
   const role = () => window.NICAccess?.user?.role || '';
   const adminDemo = () => role() === 'admin';
-  const selected = id => id === guest || (id===account() && adminDemo()) || sessionStorage.getItem(selection) === id;
+  // The administrator starts in the same demo as every other user. An
+  // explicit opt-out selects an independent, empty local test workspace.
+  const testSelected = id => id!==guest && id===account() && adminDemo() && sessionStorage.getItem(selection)==='test:'+id;
+  const selected = id => id === guest || (id===account() && adminDemo() ? !testSelected(id) : sessionStorage.getItem(selection) === id);
+  const testScopeKey = id => prefix + 'test:account:' + encodeURIComponent(id);
 
   const draftKey='nic-settlement-draft-v1', archiveKey='nic-settlement-archive-v1';
   const optionalTemplateKeys=['nic-settlement-statistics-v1','nic-settlement-heating-catalog-v1'];
@@ -22,6 +26,7 @@
     if(!access||(!preview&&access.user?.role!=='admin'))throw Error('Administrator-Anmeldung erforderlich.');
     const id=preview?guest:account();
     if(!preview&&id===guest)throw Error('Administrator-Anmeldung erforderlich.');
+    if(!preview&&testSelected(id))throw Error('Aktiviere zuerst den Demo-Modus. Eigene lokale Testdaten können nicht als Demodaten veröffentlicht werden.');
     if(activeStore?.key===scopeKey(id))activeStore.assertCurrent();
     const raw=localStorage.getItem(scopeKey(id));
     if(!raw)throw Error('Öffne zuerst den Demo-Modus und speichere deine Beispieldaten.');
@@ -243,13 +248,14 @@
     }
   }
 
-  function openStore(id, seed, storage = localStorage) {
-    const key = scopeKey(id);
+  function openStore(id, seed, storage = localStorage, test = false) {
+    const key = test ? testScopeKey(id) : scopeKey(id);
+    const ownerRoleAtOpen=role();
     const fresh = () => {
-      const values={...(publishedTemplate?.values||seed())};
-      refreshSeedResidents(values);
+      const values=test?{[draftKey]:JSON.stringify(emptyDraft()),[archiveKey]:'[]'}:{...(publishedTemplate?.values||seed())};
+      if(!test)refreshSeedResidents(values);
       return JSON.stringify({generation:crypto.randomUUID(),seedAddressRevision:2,seedArchiveRevision:1,seedResidentRevision:1,seedAllocationRevision:1,
-        templateRevision:publishedTemplate?.revision||0,values});
+        templateRevision:test?0:publishedTemplate?.revision||0,values});
     };
     let snapshot = storage.getItem(key);
     if (snapshot === null) {
@@ -257,7 +263,7 @@
       storage.setItem(key, snapshot);
     }
     let data = JSON.parse(snapshot);
-    if(data.seedAddressRevision!==2||data.seedArchiveRevision!==1||data.seedResidentRevision!==1||data.seedAllocationRevision!==1){
+    if(!test&&(data.seedAddressRevision!==2||data.seedArchiveRevision!==1||data.seedResidentRevision!==1||data.seedAllocationRevision!==1)){
       const defaults=seed();
       if(data.seedAddressRevision!==2){refreshSeedAddresses(data.values,defaults,data.seedAddressRevision);data.seedAddressRevision=2;}
       if(data.seedArchiveRevision!==1){refreshSeedArchive(data.values,defaults);data.seedArchiveRevision=1;}
@@ -266,8 +272,12 @@
       snapshot=JSON.stringify(data);
       storage.setItem(key,snapshot);
     }
+    function assertOwner(){
+      if(account()!==id||role()!==ownerRoleAtOpen||(test?!testSelected(id):!selected(id)))throw Error('Benutzerkonto oder Testumgebung gewechselt.');
+    }
     function assertCurrent() {
-      if (storage.getItem(key) !== snapshot) throw Error('Die Demo-Daten wurden in einem anderen Tab geändert. Bitte neu laden.');
+      assertOwner();
+      if (storage.getItem(key) !== snapshot) throw Error('Die Demo- oder Testdaten wurden in einem anderen Tab geändert. Bitte neu laden.');
     }
     function write(serialized) {
       assertCurrent();
@@ -278,10 +288,10 @@
     return {
       key,
       get database() { return 'nic-settlement-demo-files-v1-' + data.generation; },
-      getItem(name) { return Object.hasOwn(data.values, name) ? data.values[name] : null; },
+      getItem(name) { assertOwner();return Object.hasOwn(data.values, name) ? data.values[name] : null; },
       setItems(entries) { write(JSON.stringify({...data, values: {...data.values, ...entries}})); },
       assertCurrent,
-      reset() { write(fresh()); }
+      reset() { if(test)throw Error('Eigene Testdaten werden nicht durch die Demo-Wiederherstellung gelöscht.');write(fresh()); }
     };
   }
 
@@ -489,7 +499,6 @@
   async function change(enable) {
     const id = account();
     if (id === guest || changing || !initialized || id !== owner) return;
-    if (!enable && adminDemo()) throw Error('Administratoren nutzen die Nebenkostenabrechnung ausschließlich im Demo-Modus.');
     changing = true;
     try {
       await handleChange?.();
@@ -502,20 +511,27 @@
           location.assign(workspace);
           return;
         }
+      } else if(adminDemo()){
+        sessionStorage.setItem(selection,'test:'+id);
+        const workspace=new URL('nebenkostenabrechnung/?modus=manuell',assetBase);
+        if(!/\/nebenkostenabrechnung(?:\/index\.html|\/)?$/.test(location.pathname)||!location.search.includes('modus=')||location.hash){location.assign(workspace);return;}
       } else sessionStorage.removeItem(selection);
       location.reload();
     } finally { changing = false; }
   }
 
   function store() {
-    if (!initialized || owner !== account() || !selected(owner)) throw Error('Der Demo-Datenspeicher ist nicht verfügbar.');
-    return activeStore ??= openStore(owner, seed);
+    if (!initialized || owner !== account() || ownerRole!==role() || (!selected(owner)&&!testSelected(owner))) throw Error('Der lokale Demo- oder Testdatenspeicher ist nicht verfügbar.');
+    return activeStore ??= openStore(owner, seed, localStorage, testSelected(owner));
   }
 
   function confirmReset() {
+    if(!window.NICDemo.active)return;
+    const id=account(),initialRole=role();
     const modal=dialog('Demo-Daten zurücksetzen?', 'Persönliche Daten bleiben unverändert.', [
       ['Wiederherstellen',async()=>{
         await refreshPublishedTemplate(true);
+        if(account()!==id||role()!==initialRole||!window.NICDemo.active)throw Error('Benutzerkonto oder Testumgebung gewechselt.');
         const current=store(), database=current.database;
         current.reset();
         indexedDB.deleteDatabase(database);
@@ -523,23 +539,28 @@
       },true]
     ]);
     modal.classList.add('nic-demo-reset');
+    return modal;
   }
 
   function openDialog() {
-    if (!window.NICDemo.active) return;
+    if (!window.NICDemo.active&&!window.NICDemo.testActive) return;
     const indicator=document.querySelector('.nic-demo-indicator:not([hidden])');
     if(!indicator)return;
-    const existing=document.querySelector('dialog.nic-demo-dialog[open][aria-label="Demo-Modus"]');
+    const test=window.NICDemo.testActive,title=test?'Test-Modus':'Demo-Modus';
+    const existing=document.querySelector('dialog.nic-demo-dialog[open][aria-label="'+title+'"]');
     if(existing)return existing;
     const anonymous = owner === guest, administrator=adminDemo();
-    const modal=dialog('Demo-Modus',anonymous ?
+    const modal=test?dialog(title,'Eigene Testdaten bleiben ausschließlich in diesem Browser gespeichert. Sie sind von den Demodaten und echten Kundenkonten getrennt. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.',[
+      ['Demo-Modus aktivieren',()=>change(true),true],
+      ['Zum Adminportal',()=>location.assign(new URL('#admin',assetBase).href)]
+    ]):dialog(title,anonymous ?
       'Sie befinden sich in einer Beispielumgebung. Testen Sie die Funktionen und verändern oder löschen Sie Daten nach Belieben. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.' :
-      administrator?'Als Administrator nutzen Sie die Nebenkostenabrechnung ausschließlich im Demo-Modus. Alle Testdaten bleiben lokal und verändern keine persönlichen Daten. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.':
+      administrator?'Sie testen mit denselben Beispieldaten wie andere Nutzer. Eigene lokale Testdaten bleiben unverändert. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.':
       'Sie befinden sich in der Demo-Umgebung. Ihre persönlichen Daten bleiben unverändert. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.', [
         ['Demo-Daten wiederherstellen', modal=>{modal.close();confirmReset();}],
         anonymous ? ['Kostenlos registrieren', modal=>{modal.close();return window.NICAccess.login(false,true);},true] :
-          administrator ? ['Zum Adminportal',()=>location.assign(new URL('#admin',assetBase).href),true] :
-          ['Demo-Modus beenden', ()=>change(false),true]
+          ['Demo-Modus beenden', ()=>change(false),true],
+        ...(administrator?[['Zum Adminportal',()=>location.assign(new URL('#admin',assetBase).href)]]:[])
       ],anonymous?'Nach der Registrierung starten Sie mit Ihrem eigenen, leeren Benutzerkonto.':'');
     indicator.setAttribute('aria-expanded','true');
     modal.addEventListener('close',()=>indicator.setAttribute('aria-expanded','false'),{once:true});
@@ -552,7 +573,7 @@
       await window.NICAccess.init();
       owner = account(); ownerRole=role();
       initialized = true;
-      if (owner !== guest && (adminDemo() || !selected(owner))) sessionStorage.removeItem(selection);
+      if (owner !== guest && !testSelected(owner) && (adminDemo() || !selected(owner))) sessionStorage.removeItem(selection);
       const reloadForAccountChange = () => {
         sessionStorage.removeItem(selection);
         document.documentElement.inert = true;
@@ -567,13 +588,13 @@
       window.addEventListener('storage',event=>{
         if(event.key===authSignal)reloadForAccountChange();
       });
-      if (!selected(owner)) return;
+      if (!selected(owner)&&!testSelected(owner)) return;
       const button = makeButton('',openDialog,'nic-demo-indicator');
       button.hidden=true;
       button.setAttribute('aria-haspopup','dialog');
       button.setAttribute('aria-expanded','false');
       const label=document.createElement('span');
-      label.className='nic-demo-indicator-label';label.textContent='Demo-Modus';
+      label.className='nic-demo-indicator-label';label.textContent=testSelected(owner)?'Test-Modus':'Demo-Modus';
       const arrow=document.createElementNS('http://www.w3.org/2000/svg','svg');
       arrow.setAttribute('viewBox','0 0 24 24');arrow.setAttribute('aria-hidden','true');arrow.setAttribute('focusable','false');
       arrow.classList.add('nic-demo-indicator-chevron');
@@ -638,14 +659,15 @@
   }
 
   window.NICDemo = {
-    init, store, change, publicationSnapshot, openDialog,
+    init, store, change, publicationSnapshot, openDialog, confirmReset,
     async prepare(){
       await init();
-      if(!activeStore&&!localStorage.getItem(scopeKey(owner)))await refreshPublishedTemplate();
+      if(!testSelected(owner)&&!activeStore&&!localStorage.getItem(scopeKey(owner)))await refreshPublishedTemplate();
       return store();
     },
     beforeChange(callback) { handleChange = callback; },
-    get active() { return initialized && owner === account() && selected(owner); }
+    get active() { return initialized && owner === account() && ownerRole===role() && selected(owner); },
+    get testActive() { return initialized && owner===account() && ownerRole===role() && testSelected(owner); }
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded',()=>init().catch(()=>{}),{once:true});
   else init().catch(()=>{});

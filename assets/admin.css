@@ -66,7 +66,12 @@ body.nic-admin .save-bar{position:static!important;inset:auto!important;z-index:
   padding:12px;border:0;border-radius:8px;box-sizing:border-box;text-align:left;
   white-space:normal;overflow-wrap:break-word;hyphens:auto;font-size:var(--nic-body-font-size,16px);line-height:1.4;
  }
- body.nic-admin .admin-tabs button[aria-selected=true]{background:var(--nic-green-bg,#075c55);color:var(--nic-green-text,#fff);border:0}
+ /* Hover is a transient preview of the same selection highlight, never a
+    second selected tab. Only the real mouse updates data-admin-hover. */
+ body.nic-admin .admin-tabs button:is([aria-selected=true],[data-admin-hover]){background:var(--nic-green-bg,#075c55);color:var(--nic-green-text,#fff);border:0}
+ body.nic-admin .admin-tabs:has(button[data-admin-hover]) button[aria-selected=true]:not([data-admin-hover]){background:transparent;color:var(--muted,#64748b)}
+ body.nic-admin .admin-tabs button:focus-visible,
+ body.nic-admin .admin-tabs[data-admin-keyboard-focus] button:focus{outline:2px solid currentColor;outline-offset:-3px}
 
 /* Single options follow the same control size and alignment as the access matrix. */
 #panel-users .user-access-choice{display:flex!important;flex-direction:row-reverse!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;width:100%;text-align:left!important}
