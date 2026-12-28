@@ -15038,30 +15038,20 @@ ${form.elements.fromName.value}`;
        target.hash||target.searchParams.get('modus')!=='manuell'||new URLSearchParams(location.search).has('modus'))return false;
     if(manualEntryPending)return true;
     manualEntryPending=true;
-    const description=control.querySelector('.nic-copy-tile__description');
-    const feedback=description||document.createElement('span'),original=feedback.textContent;
-    if(!description){feedback.className='nic-copy-tile__description';control.append(feedback);}
-    feedback.setAttribute('role','status');feedback.textContent='Wird geöffnet …';control.setAttribute('aria-busy','true');
-    let started=false,painted=false,ready=false;
     const launch=()=>{
-      if(started||!painted||!ready)return;started=true;manualEntryPending=false;
+      manualEntryPending=false;
       if(control.isConnected&&location.href===from){
         history.pushState(history.state,'',target.href);mount();
         const gate=host.querySelector('[data-settlement-storage-gate],[data-settlement-access-gate]');
         if(gate)gate.scrollIntoView({block:'center',behavior:'instant'});
       }
-      if(control.isConnected){control.removeAttribute('aria-busy');if(description){feedback.textContent=original;feedback.removeAttribute('role');}else feedback.remove();}
     };
-    // Start the required account/storage checks immediately after the trusted
-    // click. Keep the existing landing and busy label visible during that wait;
-    // on success mount the usable workspace in one swap rather than replacing
-    // the content with a short, scrolling intermediate storage gate.
-    const preparation=settlementAccess('module')==='all'&&settlementAccess('manual')==='all'
-      ?beginSettlementStoragePreparation():Promise.resolve();
-    preparation.then(()=>{ready=true;launch();});
-    // Allow feedback at least one paint on fast cached entries, too.
-    const feedbackPainted=()=>{painted=true;launch();};
-    requestAnimationFrame(()=>requestAnimationFrame(feedbackPainted));setTimeout(feedbackPainted,120);
+    // Keep the original landing and controls entirely unchanged while the
+    // account/storage checks run. Switch once the workspace is ready, without
+    // a busy label, an intermediate loading screen or a forced paint delay.
+    // Preparation can migrate data, so it must run only after entry is requested.
+    if(storageReady||storageError||settlementAccess('module')!=='all'||settlementAccess('manual')!=='all')launch();
+    else beginSettlementStoragePreparation().then(launch);
     return true;
   }
   let savedWorkspace,landingUploadPicker;

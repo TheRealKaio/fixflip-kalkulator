@@ -133,7 +133,7 @@ function renderMediaLibrary(){
  if(!values.length){const e=document.createElement('p');e.className='helper';e.textContent=all.length?'Keine passenden Dateien gefunden.':'Noch keine Dateien hochgeladen.';list.append(e);}
  for(const item of values){
   const row=document.createElement('div');row.className='content-media-item';
-  if(item.type==='image'){const img=document.createElement('img');img.src='/api/index.php?r=media&id='+encodeURIComponent(item.id);img.alt='';img.width=44;img.height=44;img.loading='lazy';img.addEventListener('error',()=>{const hint=document.createElement('span');hint.className='content-media-pdf';hint.textContent='!';hint.title='Bild konnte nicht geladen werden: '+item.name;hint.setAttribute('aria-label',hint.title);img.replaceWith(hint);$('contentMediaStatus').textContent=hint.title;},{once:true});row.append(img);}
+  if(item.type==='image'){const img=document.createElement('img');img.src=S.contentMediaUrl(item,true);img.alt='';img.width=44;img.height=44;img.loading='lazy';img.addEventListener('error',()=>{const hint=document.createElement('span');hint.className='content-media-pdf';hint.textContent='!';hint.title='Bild konnte nicht geladen werden: '+item.name;hint.setAttribute('aria-label',hint.title);img.replaceWith(hint);$('contentMediaStatus').textContent=hint.title;},{once:true});row.append(img);}
   else{const pdf=document.createElement('span');pdf.className='content-media-pdf';pdf.textContent='PDF';pdf.setAttribute('aria-hidden','true');row.append(pdf);}
   const label=document.createElement('span');label.className='content-media-filename';label.textContent=item.name;label.title=item.name;
   const del=document.createElement('button');del.type='button';del.className='content-media-remove';del.title='Datei löschen';del.setAttribute('aria-label','Datei löschen: '+item.name);
@@ -429,7 +429,7 @@ function updateContentPreview(s){
  for(const key of Object.keys(S.contentPageDefaults)){
   document.querySelector('[data-content-counter="'+key+'"]').textContent=
    $('content-'+key+'-description').value.length+' / '+S.CONTENT_HTML_LIMIT+' Zeichen';
-  $('content-'+key+'-body-preview').replaceChildren(S.contentFragment(s.content[key].description,s));
+  $('content-'+key+'-body-preview').replaceChildren(S.contentFragment(s.content[key].description,s,{adminPreview:true}));
  }
  for(const route of Object.keys(S.seoRouteDefaults)){
   const index=$('seo-index-'+route);
