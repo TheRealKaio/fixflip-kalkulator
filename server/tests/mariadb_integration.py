@@ -500,6 +500,7 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                     assert response.headers["Cache-Control"]=="private, no-store"
                 baseline=call("settings")[0]
                 modified=json.loads(json.dumps(baseline["settings"]))
+                if modified.get("mediaLibrary")==[]: modified["mediaLibrary"]={}
                 modified.setdefault("mediaLibrary",{})[target]={"name":f"fixture.{extension}","type":"image"}
                 saved=call("settings",{"settings":modified,"revision":baseline["revision"]},"c",token=admin_token)[0]
                 with urllib.request.urlopen(url,timeout=10) as response:
