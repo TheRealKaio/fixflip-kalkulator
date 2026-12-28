@@ -2299,6 +2299,156 @@ function nic_backup_open(array $envelope,string $password): array {
     if(!is_array($snapshot))throw new InvalidArgumentException('Ungültige Sicherung.');
     return $snapshot;
 }
+// Personal backup is deliberately separate from the administrative system backup.
+// The signed snapshot is bound to the immutable account ID, not to an email.
+const NIC_PERSONAL_BACKUP_LIMIT=24000000;
+function nic_personal_backup_writable(string $namespace): bool {
+    return in_array($namespace,['settlement-state','account-preferences',NIC_DOCUMENT_DELETIONS],true);
+}
+function nic_personal_backup_read(PDO $db,string $owner): array {
+    $dataBytes=(int)nic_query($db,"SELECT COALESCE(SUM(OCTET_LENGTH(payload)),0) FROM nic_user_data WHERE user_id=? AND namespace<>'settlement-mail-oauth-connection'",[$owner])->fetchColumn();
+    $docBytes=(int)nic_query($db,"SELECT COALESCE(SUM(OCTET_LENGTH(metadata)+COALESCE(OCTET_LENGTH(binary_data),0)),0) FROM nic_user_documents WHERE user_id=?",[$owner])->fetchColumn();
+    if($dataBytes+$docBytes>16000000)throw new InvalidArgumentException('Dein Datenbestand ist für eine einzelne Sicherungsdatei zu groß. Bitte wende dich an den Support. Es wurde nichts ausgelassen.');
+    $data=[];$documents=[];
+    foreach(nic_query($db,"SELECT namespace,payload,revision,updated_at FROM nic_user_data WHERE user_id=? AND namespace<>'settlement-mail-oauth-connection' ORDER BY namespace",[$owner]) as $row){
+        $data[]=['namespace'=>$row['namespace'],'payload'=>base64_encode($row['payload']),'revision'=>(int)$row['revision'],'updated'=>$row['updated_at']];
+    }
+    foreach(nic_query($db,'SELECT kind,document_key,metadata,binary_data,binary_field,mime_type,updated_at FROM nic_user_documents WHERE user_id=? ORDER BY kind,document_key',[$owner]) as $row){
+        $documents[]=['kind'=>$row['kind'],'key'=>$row['document_key'],'metadata'=>base64_encode($row['metadata']),'binary'=>$row['binary_data']===null?null:base64_encode($row['binary_data']),'field'=>$row['binary_field'],'mime'=>$row['mime_type'],'updated'=>$row['updated_at']];
+    }
+    return ['data'=>$data,'documents'=>$documents];
+}
+function nic_personal_backup_snapshot(PDO $db,array $c,string $owner,array $records): array {
+    $profile=nic_query($db,'SELECT first_name,last_name,email,created_at,verified_at,role,status FROM nic_users WHERE id=?',[$owner])->fetch(PDO::FETCH_ASSOC);
+    $snapshot=['format'=>'nic-personal-snapshot-v1','owner'=>$owner,'createdAt'=>gmdate('c'),'profile'=>$profile]+$records;
+    $raw=nic_backup_json($snapshot);
+    if(strlen($raw)>NIC_PERSONAL_BACKUP_LIMIT-128)throw new InvalidArgumentException('Dein Datenbestand ist für eine einzelne Sicherungsdatei zu groß. Es wurde nichts ausgelassen.');
+    return $snapshot+['signature'=>nic_hash('personal-backup-v1|'.hash('sha256',$raw),$c)];
+}
+function nic_personal_backup_pack(array $snapshot,string $password): array {
+    return ['format'=>'nic-personal-backup-v1','encrypted'=>nic_backup_pack($snapshot,$password)];
+}
+function nic_personal_backup_open(array $backup,string $password,array $c,string $owner): array {
+    $encrypted=$backup['encrypted']??null;
+    if(($backup['format']??null)!=='nic-personal-backup-v1'||!is_array($encrypted)||($encrypted['format']??null)!=='nic-system-backup-v2'||!is_int($encrypted['plainBytes']??null)||$encrypted['plainBytes']>NIC_PERSONAL_BACKUP_LIMIT)
+        throw new InvalidArgumentException('Bitte wähle eine mit der persönlichen Datensicherung erstellte Datei.');
+    $snapshot=nic_backup_unpack($encrypted,$password);
+    $signature=$snapshot['signature']??null;unset($snapshot['signature']);
+    if(($snapshot['format']??null)!=='nic-personal-snapshot-v1'||($snapshot['owner']??null)!==$owner||!is_string($signature)||!hash_equals(nic_hash('personal-backup-v1|'.hash('sha256',nic_backup_json($snapshot)),$c),$signature))
+        throw new InvalidArgumentException('Diese Sicherung gehört nicht zu diesem Kundenkonto oder wurde verändert.');
+    if(!is_array($snapshot['data']??null)||!is_array($snapshot['documents']??null)||!is_string($snapshot['createdAt']??null))
+        throw new InvalidArgumentException('Die Sicherung ist unvollständig.');
+    return $snapshot;
+}
+function nic_personal_backup_maps(array $records): array {
+    $data=[];$docs=[];
+    foreach($records['data'] as $row){
+        $namespace=$row['namespace']??null;
+        $payload=is_string($row['payload']??null)?base64_decode($row['payload'],true):false;
+        if(!is_string($namespace)||!preg_match('/^[a-z][a-z0-9_-]{0,63}$/D',$namespace)||isset($data[$namespace])||$payload===false)
+            throw new InvalidArgumentException('Ungültiger Datenbereich in der Sicherung.');
+        // Verified reply address and transmission history remain current, not replayed.
+        if(!nic_personal_backup_writable($namespace)&&$namespace!=='settlement-mail-reply'&&!str_starts_with($namespace,'settlement-mail-log-'))
+            throw new InvalidArgumentException('Ein Datenbereich ist für diese Wiederherstellung noch nicht unterstützt.');
+        json_decode($payload,true,64,JSON_THROW_ON_ERROR);
+        $data[$namespace]=$row+['raw'=>$payload];
+    }
+    foreach($records['documents'] as $row){
+        $kind=$row['kind']??null;$key=$row['key']??null;
+        if(!in_array($kind,['logos','attachments','pdfs','contactdocs','objectdocs'],true)||!nic_document_key_valid($key)||isset($docs[$kind.'|'.$key]))
+            throw new InvalidArgumentException('Ungültige Dokumentkennung in der Sicherung.');
+        $meta=is_string($row['metadata']??null)?base64_decode($row['metadata'],true):false;
+        $binary=($row['binary']??null)===null?null:base64_decode($row['binary'],true);
+        if($meta===false||$binary===false||($binary!==null&&strlen($binary)>12000000))
+            throw new InvalidArgumentException('Ungültige Datei in der Sicherung.');
+        json_decode($meta,true,16,JSON_THROW_ON_ERROR);
+        $docs[$kind.'|'.$key]=$row+['rawMetadata'=>$meta,'rawBinary'=>$binary];
+    }
+    return [$data,$docs];
+}
+function nic_personal_backup_guard(array $current,array $snapshot): array {
+    [$oldData,$oldDocs]=nic_personal_backup_maps($current);[$newData,$newDocs]=nic_personal_backup_maps($snapshot);
+    // Never implicitly delete data created since the backup, or resurrect an
+    // explicitly deleted record. A stale/conflicting backup is rejected entirely.
+    foreach($oldData as $key=>$row)if(nic_personal_backup_writable($key)&&!isset($newData[$key]))
+        throw new InvalidArgumentException('Seit dieser Sicherung sind neue Daten hinzugekommen. Es wird nichts überschrieben.');
+    if(array_diff_key($oldDocs,$newDocs))throw new InvalidArgumentException('Seit dieser Sicherung sind neue Dokumente hinzugekommen. Es wird nichts überschrieben.');
+    $old=json_decode($oldData['settlement-state']['raw']??'{}',true,64,JSON_THROW_ON_ERROR);
+    $new=json_decode($newData['settlement-state']['raw']??'{}',true,64,JSON_THROW_ON_ERROR);
+    if(array_diff($old['deletedContacts']??[],$new['deletedContacts']??[]))throw new InvalidArgumentException('Die Sicherung liegt vor einer Kontaktlöschung. Es wird nichts wiederhergestellt.');
+    foreach($old['deletedMasterRecords']??[] as $type=>$ids)
+        if(array_diff($ids,$new['deletedMasterRecords'][$type]??[]))throw new InvalidArgumentException('Die Sicherung liegt vor einer Stammdatenlöschung. Es wird nichts wiederhergestellt.');
+    $oldTombs=isset($oldData[NIC_DOCUMENT_DELETIONS])?nic_document_tombstones_parse($oldData[NIC_DOCUMENT_DELETIONS]['raw']):[];
+    $newTombs=isset($newData[NIC_DOCUMENT_DELETIONS])?nic_document_tombstones_parse($newData[NIC_DOCUMENT_DELETIONS]['raw']):[];
+    foreach($oldTombs as $kind=>$ids)if(array_diff_key($ids,$newTombs[$kind]??[]))throw new InvalidArgumentException('Die Sicherung liegt vor einer Dokumentlöschung. Es wird nichts wiederhergestellt.');
+    foreach($newDocs as $row)if(isset($newTombs[$row['kind']][$row['key']]))throw new InvalidArgumentException('Die Sicherung enthält ein gelöschtes Dokument.');
+    nic_document_archive_guard($new,$newTombs);
+    $oldDraftRaw=$old['values']['nic-settlement-draft-v1']??null;
+    $newDraftRaw=$new['values']['nic-settlement-draft-v1']??null;
+    $oldDraft=is_string($oldDraftRaw)?nic_contact_migration_json($oldDraftRaw,'Abrechnungsentwurf'):null;
+    $newDraft=is_string($newDraftRaw)?nic_contact_migration_json($newDraftRaw,'Abrechnungsentwurf'):null;
+    if($oldDraftRaw!==$newDraftRaw&&$oldDraftRaw!==null){
+        if(($oldDraft->contactVersion??null)!==1||($newDraft->contactVersion??null)!==1||($oldDraft->modelVersion??null)!==2||($newDraft->modelVersion??null)!==2)
+            throw new InvalidArgumentException('Die Sicherung verwendet einen abweichenden älteren Datenstand. Bitte wende dich an den Support.');
+        if(array_diff_key((array)$oldDraft->contacts,(array)$newDraft->contacts))throw new InvalidArgumentException('Seit dieser Sicherung sind neue Kontakte hinzugekommen.');
+        $oldIds=nic_master_draft_ids($oldDraft);$newIds=nic_master_draft_ids($newDraft);
+        foreach($oldIds as $type=>$ids)if(array_diff_key($ids,$newIds[$type]??[]))throw new InvalidArgumentException('Seit dieser Sicherung sind neue Stammdaten hinzugekommen.');
+        // Financing and resident associations are nested, not in every master inventory.
+        foreach(['objects','units'] as $scope){
+            $byId=[];foreach($newDraft->$scope??[] as $item)$byId[$item->id]=$item;
+            foreach($oldDraft->$scope??[] as $item){
+                $incoming=$byId[$item->id]??null;
+                $beforeLoans=array_column(array_map(static fn($loan)=>(array)$loan,$item->financingProfile->loans??[]),'id');
+                $afterLoans=array_column(array_map(static fn($loan)=>(array)$loan,$incoming->financingProfile->loans??[]),'id');
+                if(array_diff($beforeLoans,$afterLoans))throw new InvalidArgumentException('Seit dieser Sicherung sind neue Finanzierungen hinzugekommen.');
+            }
+        }
+        $leases=[];foreach($newDraft->leases??[] as $lease)$leases[$lease->id]=$lease;
+        foreach($oldDraft->leases??[] as $lease){
+            $before=array_column(array_map(static fn($record)=>(array)$record,$lease->residents??[]),'id');
+            $after=array_column(array_map(static fn($record)=>(array)$record,$leases[$lease->id]->residents??[]),'id');
+            if(array_diff($before,$after))throw new InvalidArgumentException('Seit dieser Sicherung sind neue Bewohnerzuordnungen hinzugekommen.');
+        }
+        nic_validate_subtenant_removals($oldDraft,$newDraft,$old,$new);
+    }
+    [$oldArchive,$oldPdfs]=nic_archived_settlement_inventory($old);[$newArchive,$newPdfs]=nic_archived_settlement_inventory($new);
+    if(array_diff_key($oldArchive,$newArchive)||array_diff_key($oldPdfs,$newPdfs))throw new InvalidArgumentException('Seit dieser Sicherung sind neue Abrechnungen hinzugekommen.');
+    // Preserve actual archived records (including paid/issued versions), not
+    // just their IDs, if a backup predates an update.
+    if(($old['values']['nic-settlement-archive-v1']??'[]')!==($new['values']['nic-settlement-archive-v1']??'[]')&&$oldArchive)
+        throw new InvalidArgumentException('Gespeicherte Abrechnungen wurden seit der Sicherung verändert. Es wird nichts überschrieben.');
+    return [$newData,$newDocs];
+}
+function nic_personal_backup_summary(array $data,array $documents): array {
+    $payload=json_decode($data['settlement-state']['raw']??'{}',true,64,JSON_THROW_ON_ERROR);
+    $raw=$payload['values']['nic-settlement-draft-v1']??null;
+    $draft=is_string($raw)?json_decode($raw,true,64,JSON_THROW_ON_ERROR):[];
+    [$archive]=nic_archived_settlement_inventory($payload);
+    return ['contacts'=>count($draft['contacts']??[]),'objects'=>count($draft['objects']??[]),'units'=>count($draft['units']??[]),
+        'leases'=>count($draft['leases']??[]),'settlements'=>count($archive),'documents'=>count($documents)];
+}
+function nic_personal_backup_fingerprint(array $records): string {
+    return hash('sha256',nic_backup_json($records));
+}
+function nic_personal_backup_proof(array $c,string $owner,array $backup,string $fingerprint,int $expires): string {
+    return nic_hash('personal-restore|'.$owner.'|'.$_COOKIE['__Host-nic_session'].'|'.$expires.'|'.$fingerprint.'|'.hash('sha256',nic_backup_json($backup)),$c);
+}
+function nic_personal_backup_restore(PDO $db,string $owner,array $data,array $documents): void {
+    if(!$db->inTransaction())throw new LogicException('Personal restore requires locked account.');
+    foreach($data as $namespace=>$row){
+        if(!nic_personal_backup_writable($namespace))continue;
+        // Never reset revision counters: stale open editors must get a conflict.
+        nic_query($db,'INSERT INTO nic_user_data(user_id,namespace,payload,revision,updated_at) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE payload=VALUES(payload),revision=revision+1,updated_at=VALUES(updated_at)',[$owner,$namespace,$row['raw'],1,nic_now()]);
+        $actual=nic_query($db,'SELECT payload FROM nic_user_data WHERE user_id=? AND namespace=?',[$owner,$namespace])->fetchColumn();
+        if($actual!==$row['raw'])throw new RuntimeException('Personal data verification failed');
+    }
+    foreach($documents as $row){
+        nic_query($db,'INSERT INTO nic_user_documents(user_id,kind,document_key,metadata,binary_data,binary_field,mime_type,updated_at) VALUES (?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE metadata=VALUES(metadata),binary_data=VALUES(binary_data),binary_field=VALUES(binary_field),mime_type=VALUES(mime_type),updated_at=VALUES(updated_at)',[$owner,$row['kind'],$row['key'],$row['rawMetadata'],$row['rawBinary'],$row['field'],$row['mime'],nic_now()]);
+        $actual=nic_query($db,'SELECT metadata,binary_data,binary_field,mime_type FROM nic_user_documents WHERE user_id=? AND kind=? AND document_key=?',[$owner,$row['kind'],$row['key']])->fetch(PDO::FETCH_ASSOC);
+        if(!$actual||$actual['metadata']!==$row['rawMetadata']||$actual['binary_data']!==$row['rawBinary']||$actual['binary_field']!==$row['field']||$actual['mime_type']!==$row['mime'])throw new RuntimeException('Personal document verification failed');
+    }
+}
+
 function nic_backup_document_tombstones(array $snapshot): array {
     $rows=$snapshot['tables']['nic_user_data']['rows']??[];
     if(!$rows)return [];
@@ -2602,6 +2752,152 @@ function nic_backup_replace(PDO $db,array $snapshot,string $scope='full'): array
     return $counts;
 }
 
+// Voluntary, anonymous support queue, separate from account data and database
+// backups. The attachment is never executed or displayed inline.
+const NIC_FEEDBACK_TTL = 604800;
+const NIC_FEEDBACK_MAX_BYTES = 5242880;
+function nic_feedback_dir(): string {return __DIR__.'/import-feedback';}
+function nic_feedback_crypt(string $bytes,array $c,string $id,string $kind,bool $decrypt=false): string {
+    $key=hash_hmac('sha256','import-feedback-v1',$c['pepper'],true);
+    $aad=$id.'|'.$kind;
+    if($decrypt){
+        if(strlen($bytes)<28)throw new RuntimeException('Invalid feedback envelope');
+        $plain=openssl_decrypt(substr($bytes,28),'aes-256-gcm',$key,OPENSSL_RAW_DATA,substr($bytes,0,12),substr($bytes,12,16),$aad);
+        if($plain===false)throw new RuntimeException('Feedback could not be decrypted');
+        return $plain;
+    }
+    $iv=random_bytes(12);$tag='';
+    $cipher=openssl_encrypt($bytes,'aes-256-gcm',$key,OPENSSL_RAW_DATA,$iv,$tag,$aad,16);
+    if($cipher===false)throw new RuntimeException('Feedback could not be encrypted');
+    return $iv.$tag.$cipher;
+}
+function nic_feedback_locked(string $dir,Closure $operation): mixed {
+    if(is_link($dir)||(!is_dir($dir)&&!mkdir($dir,0700)&&!is_dir($dir)))throw new RuntimeException('Feedback queue unavailable');
+    if(!chmod($dir,0700)||is_link($dir.'/.lock'))throw new RuntimeException('Feedback queue permission failed');
+    $lock=fopen($dir.'/.lock','c');
+    if(!$lock)throw new RuntimeException('Feedback lock unavailable');
+    try{if(!chmod($dir.'/.lock',0600)||!flock($lock,LOCK_EX))throw new RuntimeException('Feedback lock failed');return $operation();}
+    finally{flock($lock,LOCK_UN);fclose($lock);}
+}
+function nic_feedback_path(string $dir,string $id,string $kind): string {
+    if(!preg_match('/^[a-f0-9]{32}$/D',$id)||!in_array($kind,['meta','file'],true))throw new InvalidArgumentException('Ungültige Meldung.');
+    $path=$dir.'/'.$id.'.'.$kind;
+    if(is_link($path))throw new RuntimeException('Feedback path unsafe');
+    return $path;
+}
+function nic_feedback_write(string $path,string $bytes): void {
+    $tmp=tempnam(dirname($path),'.pending-');
+    if($tmp===false)throw new RuntimeException('Feedback queue unavailable');
+    try{
+        if(!chmod($tmp,0600)||file_put_contents($tmp,$bytes)!==strlen($bytes)||!rename($tmp,$path))throw new RuntimeException('Feedback could not be stored');
+    }finally{if(is_file($tmp))unlink($tmp);}
+}
+function nic_feedback_read(string $dir,array $c,string $id): ?array {
+    $path=nic_feedback_path($dir,$id,'meta');
+    if(!is_file($path)||filemtime($path)<time()-NIC_FEEDBACK_TTL)return null;
+    $raw=file_get_contents($path);
+    if($raw===false)throw new RuntimeException('Feedback unavailable');
+    return json_decode(nic_feedback_crypt($raw,$c,$id,'meta',true),true,8,JSON_THROW_ON_ERROR);
+}
+function nic_feedback_delete(string $path): void {
+    if(is_file($path)&&!unlink($path))throw new RuntimeException('Feedback could not be removed');
+}
+function nic_feedback_purge_locked(string $dir): void {
+    foreach(glob($dir.'/*')?:[] as $path){
+        $name=basename($path);
+        if(!preg_match('/^[a-f0-9]{32}\.(?:meta|file)$/D',$name)||is_link($path))continue;
+        if(filemtime($path)<time()-NIC_FEEDBACK_TTL)nic_feedback_delete($path);
+    }
+    foreach(glob($dir.'/.pending-*')?:[] as $path)if(!is_link($path)&&is_file($path)&&filemtime($path)<time()-3600)nic_feedback_delete($path);
+}
+function nic_feedback_cleanup(string $dir): void {
+    if(is_dir($dir)&&!is_link($dir))nic_feedback_locked($dir,fn()=>nic_feedback_purge_locked($dir));
+}
+// Expiry is enforced on access even without cron. During normal site
+// operation, opportunistically purge no more than once an hour without
+// delaying unrelated requests; the existing CLI cleanup handles idle sites.
+function nic_feedback_maybe_cleanup(): void {
+    $dir=nic_feedback_dir();$stamp=$dir.'/.last-cleanup';
+    if(!is_dir($dir)||is_link($dir)||is_link($stamp)||is_link($dir.'/.lock'))return;
+    if(is_file($stamp)&&filemtime($stamp)>time()-3600)return;
+    $lock=@fopen($dir.'/.lock','c');if(!$lock)return;
+    try{
+        if(!flock($lock,LOCK_EX|LOCK_NB))return;
+        if(!is_file($stamp)||filemtime($stamp)<=time()-3600){
+            nic_feedback_purge_locked($dir);
+            if(!touch($stamp)||!chmod($stamp,0600))throw new RuntimeException('Cleanup stamp failed');
+        }
+    }catch(Throwable $e){error_log('Importfeedback cleanup failed: '.get_class($e));}
+    finally{flock($lock,LOCK_UN);fclose($lock);}
+}
+function nic_feedback_attachment(mixed $value): ?array {
+    if($value===null||$value==='')return null;
+    if(!is_string($value)||strlen($value)>6990510)throw new InvalidArgumentException('Der Beleg darf höchstens 5 MB groß sein.');
+    $bytes=base64_decode($value,true);
+    if($bytes===false||strlen($bytes)<1||strlen($bytes)>NIC_FEEDBACK_MAX_BYTES)throw new InvalidArgumentException('Ungültige oder zu große Datei.');
+    $mime=(new finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
+    $extensions=['application/pdf'=>'pdf','image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','image/heic'=>'heic','image/heif'=>'heif','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'=>'xlsx'];
+    if(!isset($extensions[$mime]))throw new InvalidArgumentException('Erlaubt sind PDF, JPG, PNG, WebP, HEIC/HEIF und XLSX.');
+    if($mime==='application/pdf'&&!str_starts_with($bytes,'%PDF-'))throw new InvalidArgumentException('Ungültige PDF-Datei.');
+    if(in_array($mime,['image/png','image/jpeg','image/webp'],true)){
+        $image=@getimagesizefromstring($bytes);
+        if(!$image||($image['mime']??'')!==$mime||$image[0]*$image[1]>50000000)throw new InvalidArgumentException('Ungültige Bilddatei.');
+    }
+    return ['bytes'=>$bytes,'ext'=>$extensions[$mime]];
+}
+function nic_feedback_submit(string $dir,array $c,array $input): array {
+    if(($input['consent']??null)!==true)throw new InvalidArgumentException('Bitte bestätige die Übermittlung zur Fehleranalyse.');
+    $message=$input['description']??null;
+    if(!is_string($message)||!preg_match('//u',$message)||trim($message)===''||strlen($message)>4000||preg_match_all('/./us',$message)>1000||preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/',$message))
+        throw new InvalidArgumentException('Bitte beschreibe den Importfehler (höchstens 1.000 Zeichen).');
+    $version=$input['version']??'';
+    if(!is_string($version)||!preg_match('/^(?:[1-9][0-9]*\.[0-9]{3})?$/D',$version))$version='';
+    $count=$input['recognized']??null;if(!is_int($count)||$count<0||$count>100000)$count=null;
+    $attachment=nic_feedback_attachment($input['attachment']??null);
+    return nic_feedback_locked($dir,function()use($dir,$c,$message,$version,$count,$attachment){
+        nic_feedback_purge_locked($dir);
+        if(count(glob($dir.'/*.meta')?:[])>=100||count(glob($dir.'/*.file')?:[])>=40)throw new InvalidArgumentException('Die Meldestelle ist ausgelastet. Bitte versuche es später erneut.');
+        $id=bin2hex(random_bytes(16));
+        $meta=['id'=>$id,'created'=>nic_now(),'status'=>'open','description'=>trim($message),'version'=>$version,'recognized'=>$count,'attachment'=>$attachment?['extension'=>$attachment['ext'],'size'=>strlen($attachment['bytes'])]:null];
+        $metaPath=nic_feedback_path($dir,$id,'meta');$filePath=nic_feedback_path($dir,$id,'file');
+        try{
+            if($attachment)nic_feedback_write($filePath,nic_feedback_crypt($attachment['bytes'],$c,$id,'file'));
+            nic_feedback_write($metaPath,nic_feedback_crypt(json_encode($meta,JSON_THROW_ON_ERROR),$c,$id,'meta'));
+        }catch(Throwable $e){nic_feedback_delete($filePath);nic_feedback_delete($metaPath);throw $e;}
+        return ['ok'=>true,'id'=>$id];
+    });
+}
+function nic_feedback_admin(string $dir,array $c,string $action,string $id=''): array {
+    return nic_feedback_locked($dir,function()use($dir,$c,$action,$id){
+        nic_feedback_purge_locked($dir);
+        if($action==='list'){
+            $results=[];
+            foreach(glob($dir.'/*.meta')?:[] as $path){
+                $key=basename($path,'.meta');if(!preg_match('/^[a-f0-9]{32}$/D',$key))continue;
+                $record=nic_feedback_read($dir,$c,$key);if($record)$results[]=$record;
+            }
+            usort($results,static fn($a,$b)=>strcmp($b['created'],$a['created']));
+            return ['reports'=>$results];
+        }
+        $record=nic_feedback_read($dir,$c,$id);
+        if(!$record)throw new InvalidArgumentException('Meldung nicht gefunden oder bereits abgelaufen.');
+        $file=nic_feedback_path($dir,$id,'file');
+        if($action==='attachment'){
+            if($record['status']!=='open'||!$record['attachment']||!is_file($file))throw new InvalidArgumentException('Beleg nicht mehr verfügbar.');
+            $raw=file_get_contents($file);if($raw===false)throw new RuntimeException('Feedback unavailable');
+            return ['attachment'=>base64_encode(nic_feedback_crypt($raw,$c,$id,'file',true)),'extension'=>$record['attachment']['extension']];
+        }
+        if($action==='resolve'){
+            // No description, attachment, or identity survives closing.
+            nic_feedback_delete($file);
+            $record=['id'=>$id,'created'=>$record['created'],'status'=>'closed','closed'=>nic_now(),'version'=>$record['version']];
+            nic_feedback_write(nic_feedback_path($dir,$id,'meta'),nic_feedback_crypt(json_encode($record,JSON_THROW_ON_ERROR),$c,$id,'meta'));
+            return ['ok'=>true];
+        }
+        throw new InvalidArgumentException('Ungültige Meldungsaktion.');
+    });
+}
+
 function nic_run(): void {
     $c = nic_config();
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -2623,7 +2919,7 @@ function nic_run(): void {
     $input = [];
     if ($method === 'POST' && $route !== 'media-upload') {
         if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json')) nic_fail('JSON erforderlich.', 415);
-        $maxBody = $route === 'system-backup' ? 38000000 : ($route === 'user-documents' ? 24000000 : ($route === 'settlement-send' ? 15000000 : 4000000));
+        $maxBody = $route === 'import-feedback' ? 7000000 : (in_array($route,['system-backup','account-backup'],true) ? 38000000 : ($route === 'user-documents' ? 24000000 : ($route === 'settlement-send' ? 15000000 : 4000000)));
         $body = file_get_contents('php://input', false, null, 0, $maxBody + 1);
         if ($body === false || strlen($body)>$maxBody) nic_fail('Anfrage zu groß.', 413);
         try { $input = json_decode($body, true, $route==='user-data'?64:16, JSON_THROW_ON_ERROR); } catch (JsonException) { nic_fail('Ungültige JSON-Anfrage.'); }
@@ -2641,9 +2937,27 @@ function nic_run(): void {
     $maintenance=nic_maintenance_active();
     if(is_file(nic_restore_journal_path())&&!$maintenanceControl&&!$restoring)nic_maintenance_reply();
     $db = nic_db($c);
+    if(!$maintenance)nic_feedback_maybe_cleanup();
     if($maintenance&&!$maintenanceControl&&!$restoring&&!$maintenanceAuth&&!$maintenanceMe){
         $maintenanceUser=nic_session($db,$c,false);
         if(($maintenanceUser['role']??null)!=='admin')nic_maintenance_reply();
+    }
+    if($route==='import-feedback'){
+        $action=$method==='GET'?'list':($input['action']??'');
+        try{
+            if($method==='POST'&&$action==='submit'){
+                $u=nic_session($db,$c,false);
+                if(!nic_settlement_access(nic_auth_settings($db),'import',$u!==null))nic_fail('Diese Funktion ist deaktiviert.',403);
+                nic_limit($db,$c,'import-feedback-ip',$_SERVER['REMOTE_ADDR']??'',3600,5);
+                nic_limit($db,$c,'import-feedback-global','all',86400,60);
+                nic_reply(nic_feedback_submit(nic_feedback_dir(),$c,$input),201);
+            }
+            nic_admin($db,$c);
+            if(!is_string($action)||!in_array($action,['list','attachment','resolve'],true))nic_fail('Ungültige Meldungsaktion.');
+            $id=$input['id']??'';if(!is_string($id))nic_fail('Ungültige Meldung.');
+            nic_reply(nic_feedback_admin(nic_feedback_dir(),$c,$action,$id));
+        }catch(InvalidArgumentException $e){nic_fail($e->getMessage());}
+        catch(Throwable $e){error_log('Importfeedback failed: '.get_class($e));nic_fail('Die Meldestelle ist derzeit nicht verfügbar.',503);}
     }
     if($maintenanceControl){
         $admin=nic_admin($db,$c);
@@ -2714,6 +3028,48 @@ function nic_run(): void {
             nic_fail('Unbekannter Sicherungsvorgang.');
         }catch(InvalidArgumentException $e){nic_fail($e->getMessage(),400);}
         catch(Throwable $e){error_log('ImmoCheck system backup failed: '.get_class($e));nic_fail('Sicherung oder Prüfung fehlgeschlagen. Keine unvollständige Sicherung verwenden.',409);}
+    }
+    // A personal backup is account-bound even across renewed sessions; the
+    // confirmation proof is short-lived and tied to the checked file and current data.
+    if($route==='account-backup'&&$method==='POST'){
+        $u=nic_session($db,$c);nic_require_personal_settlement_actor($u);
+        $owner=$input['owner']??null;$action=$input['action']??null;$pass=$input['passphrase']??null;
+        if(!is_string($owner)||!hash_equals($u['id'],$owner))nic_fail('Benutzerkonto gewechselt.',409);
+        if(!in_array($action,['export','validate','restore'],true)||!is_string($pass)||strlen($pass)<16||strlen($pass)>512)nic_fail('Bitte ein Sicherungspasswort mit mindestens 16 Zeichen angeben.');
+        nic_limit($db,$c,'personal-backup',$owner,3600,15);
+        nic_require_fresh_totp($db,$c,$u,$input['secondFactor']??null);
+        nic_user_data_table($db);nic_user_documents_table($db);
+        try{
+            $backup=$input['backup']??null;
+            $snapshot=$action==='export'?null:(is_array($backup)?nic_personal_backup_open($backup,$pass,$c,$owner):throw new InvalidArgumentException('Sicherungsdatei fehlt.'));
+            $db->beginTransaction();
+            if(!nic_query($db,"SELECT id FROM nic_users WHERE id=? AND status='active' AND verified_at IS NOT NULL FOR UPDATE",[$owner])->fetchColumn())throw new RuntimeException('Konto nicht verfügbar.');
+            nic_assert_locked_owner($db,$c,$owner);
+            $current=nic_personal_backup_read($db,$owner);
+            if($action==='export'){
+                nic_personal_backup_maps($current);
+                $result=nic_personal_backup_snapshot($db,$c,$owner,$current);
+                $db->commit();
+                nic_reply(['backup'=>nic_personal_backup_pack($result,$pass)]);
+            }
+            [$data,$docs]=nic_personal_backup_guard($current,$snapshot);
+            $fingerprint=nic_personal_backup_fingerprint($current);
+            if($action==='validate'){
+                $expires=time()+600;
+                $proof=nic_personal_backup_proof($c,$owner,$backup,$fingerprint,$expires);
+                $recovery=nic_personal_backup_snapshot($db,$c,$owner,$current);
+                $db->commit();
+                nic_reply(['ok'=>true,'createdAt'=>$snapshot['createdAt'],'dataCount'=>count(array_filter(array_keys($data),'nic_personal_backup_writable')),'documentCount'=>count($docs),'summary'=>nic_personal_backup_summary($data,$docs),'expires'=>$expires,'proof'=>$proof,'recovery'=>nic_personal_backup_pack($recovery,$pass)]);
+            }
+            $expires=$input['expires']??null;$proof=$input['proof']??null;
+            if(($input['confirm']??null)!=='RESTORE OWN DATA'||!is_int($expires)||$expires<time()||$expires>time()+600||!is_string($proof)||!hash_equals(nic_personal_backup_proof($c,$owner,$backup,$fingerprint,$expires),$proof)){
+                $db->rollBack();nic_fail('Deine Daten oder die Datei wurden seit der Prüfung verändert. Bitte erneut prüfen.',409);
+            }
+            nic_personal_backup_restore($db,$owner,$data,$docs);
+            $db->commit();
+            nic_reply(['ok'=>true]);
+        }catch(InvalidArgumentException|JsonException $error){if($db->inTransaction())$db->rollBack();nic_fail($error instanceof InvalidArgumentException?$error->getMessage():'Ungültige Sicherungsdatei.');}
+        catch(Throwable $error){if($db->inTransaction())$db->rollBack();error_log('ImmoCheck personal backup failed: '.get_class($error));nic_fail('Datensicherung oder Wiederherstellung fehlgeschlagen. Es wurden keine unvollständigen Daten übernommen.',409);}
     }
     // An account export is independent of calculator visibility restrictions.
     if($route==='account-export'&&$method==='POST'){

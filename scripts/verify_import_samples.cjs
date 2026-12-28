@@ -15,7 +15,7 @@ async function verifyImportSamples(page, width) {
  const mobile=width<768||(width<1024&&page.viewportSize().height<=540);
  const tiles=page.locator('.nic-example-tile:visible'), dialog=page.locator('.nic-example-dialog');
  await tiles.first().waitFor({state:'visible'});
- const visibleIndices=mobile?[1,3]:[0,1,2,3];
+ const visibleIndices=mobile?[1,3]:[0,1,3];
  assert.equal(await tiles.count(),visibleIndices.length);
  assert.deepEqual(await page.locator('.billing-intake-status').evaluate(node=>{
   const bar=node.getRootNode().querySelector('.billing-template-bar');
@@ -36,6 +36,59 @@ async function verifyImportSamples(page, width) {
 
  assert.equal(await page.getByText('1. Welche Belege kann ich importieren?',{exact:true}).count(),1);
  assert.equal(await page.locator('.billing-intake-help').count(),0);
+ const feedback=page.locator('#importFeedbackTrigger');
+ assert.equal(await feedback.isVisible(),true);
+ const feedbackStyle=()=>feedback.evaluate(el=>{
+  const css=getComputedStyle(el),label=getComputedStyle(el.lastElementChild);
+  return [css.backgroundColor,css.boxShadow,css.filter,css.transform,css.borderTopWidth,label.textDecorationLine];
+ });
+ assert.deepEqual(await feedbackStyle(),['rgba(0, 0, 0, 0)','none','none','none','0px','none']);
+ await feedback.hover();
+ assert.deepEqual(await feedbackStyle(),['rgba(0, 0, 0, 0)','none','none','none','0px',mouseHover?'underline':'none']);
+ await tiles.first().hover();
+ assert.deepEqual(await feedbackStyle(),['rgba(0, 0, 0, 0)','none','none','none','0px','none']);
+
+ const reportBounds=await feedback.evaluate(el=>{
+  const heading=el.closest('.step-heading'),title=heading.querySelector('h3');
+  return {button:el.getBoundingClientRect().toJSON(),title:title.getBoundingClientRect().toJSON(),heading:heading.getBoundingClientRect().toJSON()};
+ });
+ assert(Math.abs(reportBounds.button.right-reportBounds.heading.right)<2,JSON.stringify(reportBounds));
+ assert(reportBounds.button.width>=44&&reportBounds.button.height>=44,JSON.stringify(reportBounds));
+ if(mobile)assert(reportBounds.button.top>=reportBounds.title.bottom,JSON.stringify(reportBounds));
+ else assert(Math.abs(reportBounds.button.top-reportBounds.title.top)<2&&reportBounds.button.left>=reportBounds.title.right,JSON.stringify(reportBounds));
+ await feedback.click();
+ const feedbackDialog=page.locator('.import-feedback-dialog');
+ assert.equal(await feedbackDialog.evaluate(el=>el.open),true);
+ assert.equal(await feedbackDialog.locator('input[type=file]').getAttribute('required'),null);
+ const picker=feedbackDialog.locator('.import-feedback-file-picker'),fileButton=picker.locator('.import-feedback-file-button'),fileName=picker.locator('.import-feedback-file-name');
+ assert.equal(await picker.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(237, 244, 252)');
+ assert.deepEqual(await fileButton.evaluate(el=>{
+  const css=getComputedStyle(el), root=el.getRootNode();
+  // Guests may not have a mounted property view. Mount its exact selected
+  // switch markup temporarily inside the same shadow root to compare rules.
+  let reference=root.querySelector('.immobilien-view-switch button[aria-pressed=true]'),fixture;
+  if(!reference){
+   fixture=document.createElement('div');fixture.className='immobilien-view-switch';
+   fixture.style.cssText='position:absolute;visibility:hidden;pointer-events:none';
+   reference=document.createElement('button');reference.setAttribute('aria-pressed','true');reference.textContent='Objekte';
+   fixture.append(reference);root.append(fixture);
+  }
+  try{
+   const selected=getComputedStyle(reference);
+   return ['backgroundColor','borderTopColor','color','fontWeight','borderTopLeftRadius'].map(key=>css[key]===selected[key]);
+  }finally{fixture?.remove();}
+ }),Array(5).fill(true));
+ assert.equal(await fileName.textContent(),'Keine Datei ausgewählt');
+ const [fileChooser]=await Promise.all([page.waitForEvent('filechooser'),fileButton.click()]);
+ await fileChooser.setFiles({name:'Demo-Prüfbeleg.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4')});
+ assert.equal(await fileName.textContent(),'Demo-Prüfbeleg.pdf');
+ assert.equal(await feedbackDialog.locator('input[type=file]').evaluate(el=>el.files[0]?.name),'Demo-Prüfbeleg.pdf');
+ await feedbackDialog.locator('input[type=file]').setInputFiles([]);
+ assert.equal(await fileName.textContent(),'Keine Datei ausgewählt');
+ assert.equal(await feedbackDialog.locator('input[type=checkbox]').isChecked(),false);
+ assert.match(await feedbackDialog.innerText(),/Bitte anonymisiere deine Angaben und den Beleg/);
+ await feedbackDialog.getByRole('button',{name:'Abbrechen',exact:true}).click();
+ await feedbackDialog.waitFor({state:'detached'});
  const actions=await page.locator('.wizard-panel[data-panel="0"]').evaluate(el=>{
   const bounds=node=>node.getBoundingClientRect().toJSON();
   const status=el.querySelector('.billing-intake-status');
@@ -66,11 +119,12 @@ async function verifyImportSamples(page, width) {
   assert.equal(actions.plus,'none');
   assert.equal(actions.manualColor,'rgba(0, 0, 0, 0)');
  }else{
-  const columns=width<=1020?[0,1]:[1,2],{upload,manual,cards}=actions;
+  const {upload,manual,cards}=actions;
   assert.notEqual(actions.plus,'none');
   assert.equal(actions.manualColor,actions.yellow);
   assert(Math.abs(upload.top-manual.top)<1&&Math.abs(upload.width-manual.width)<1&&Math.abs(upload.height-manual.height)<1,JSON.stringify(actions));
-  assert(Math.abs(upload.left-cards[columns[0]].left)<1&&Math.abs(manual.right-cards[columns[1]].right)<1,JSON.stringify(actions));
+  const outerRight=width<=1020?cards[1].right:cards[2].right;
+  assert(Math.abs((upload.left+manual.right)/2-(cards[0].left+outerRight)/2)<1,JSON.stringify(actions));
  }
  const gaps=await page.locator('.nic-import-examples').evaluate(el=>{
   const css=getComputedStyle(el),font=parseFloat(css.fontSize);
@@ -89,7 +143,7 @@ async function verifyImportSamples(page, width) {
  assert.match(await tiles.nth(mobile?0:1).innerText(),/Foto oder Bilddateien/);
  assert.equal(await page.locator('.import-log-section').evaluate(el=>el.nextElementSibling?.matches('.billing-wizard-actions')),true,'Weiter folgt auf die Importprotokolle');
  const cols=await page.locator('.nic-example-grid').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
- assert.equal(cols,mobile||width<=1020?2:4);
+ assert.equal(cols,mobile||width<=1020?2:3);
  const layout=await page.locator('.nic-example-grid').evaluate(grid=>{
   const bounds=node=>node.getBoundingClientRect();
   const status=grid.getRootNode().querySelector('.billing-intake-status');

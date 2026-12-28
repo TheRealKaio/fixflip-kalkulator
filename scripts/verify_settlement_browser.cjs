@@ -337,7 +337,12 @@ for (const viewport of [{width:320,height:844},{width:390,height:844},{width:690
    el.querySelector('.wizard-step.active .wizard-step-title'),
    el.querySelector('summary strong')].map(background);
  });
- assert.deepEqual(accents,Array(4).fill('rgb(246, 201, 68)'));
+ // A previously skipped import stays red even when revisiting step 1.
+ const activeNoReceipt=await page.locator('.wizard-step.active').evaluate(el=>el.classList.contains('wizard-no-receipt'));
+ assert.deepEqual(accents,['rgb(246, 201, 68)',activeNoReceipt?'rgb(183, 64, 64)':'rgb(255, 255, 255)','rgb(237, 244, 252)','rgb(237, 244, 252)']);
+ assert.equal(await page.locator('.wizard-step.active .wizard-step-title').evaluate(el=>getComputedStyle(el).borderTopColor),'rgb(154, 199, 160)');
+ assert.deepEqual(await page.locator('.wizard-step-title').evaluateAll(elements=>elements.map(el=>getComputedStyle(el).backgroundColor)),Array(5).fill('rgb(237, 244, 252)'));
+ assert.ok(await page.locator('.wizard-step:not(.active) .wizard-step-title').evaluateAll(elements=>elements.every(el=>getComputedStyle(el).borderTopColor==='rgba(0, 0, 0, 0)')));
  assert.deepEqual(boxes.map(step=>step.label),['Beleg und Datenimport','Stammdaten zuordnen','Nebenkosten erfassen','Vorauszahlungen abgleichen','Prüfen + Senden']);
  assert.ok(boxes.every(step=>Math.abs(step.width-step.height)<=1&&step.pillWidth>0&&!step.overflow),JSON.stringify(boxes));
  assert.ok(boxes.every(step=>vertical?Math.abs(step.x-boxes[0].x)<=1&&step.pillX>step.x:Math.abs(step.y-boxes[0].y)<=1&&step.pillY>step.y),JSON.stringify({viewport,vertical,boxes}));
@@ -366,7 +371,7 @@ for (const viewport of [{width:320,height:844},{width:390,height:844},{width:690
  assert.equal(await page.locator('#wegUploadInput').getAttribute('accept'),'.pdf,.xlsx,.csv,.zip,.heic,.heif,image/*,image/heic,image/heif');
  const layout=await page.locator('.wizard-panel[data-panel="0"]').evaluate(el=>['.nic-import-examples','.billing-intake-status','#wegUploadButton','#startManual','.import-log-section','.billing-wizard-actions'].map(selector=>el.querySelector(selector).getBoundingClientRect().top));
  assert.deepEqual(layout,[...layout].sort((a,b)=>a-b));
- assert.equal(await page.locator('.nic-example-tile:visible').count(),vertical?2:4);
+ assert.equal(await page.locator('.nic-example-tile:visible').count(),vertical?2:3);
  assert.equal(await page.locator('.billing-template-download:visible').count(),2);
  if(vertical)await summary.click();
 }
@@ -584,7 +589,7 @@ await page.locator('[data-page="abrechnung"]').evaluate(el=>el.click());
 const stableHeading=page.locator('#abrechnung .wizard-panel.active .step-heading h3');
 const headingGap=(heading,next)=>heading.evaluate((el,selector)=>{
  const next=el.getRootNode().querySelector(selector);
- return next.getBoundingClientRect().top-el.getBoundingClientRect().bottom;
+ return next.getBoundingClientRect().top-(el.closest(".step-heading")||el).getBoundingClientRect().bottom;
 },next);
 const layoutSettled=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
 const stableStep=async index=>{

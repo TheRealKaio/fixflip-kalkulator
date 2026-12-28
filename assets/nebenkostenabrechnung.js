@@ -11359,6 +11359,60 @@ ${form.elements.fromName.value}`;
      ]);
      return {...workbook,records};
     }
+    function importFeedbackIcon(){
+     const icon=makeImportEl('span',undefined,'import-feedback-icon');icon.setAttribute('aria-hidden','true');
+     icon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="#20252a" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M8 5 5.5 2.5M16 5l2.5-2.5M4 10 1.8 8M4 14 1.8 15M5 18l-2 3M20 10l2.2-2M20 14l2.2 1M19 18l2 3"/><ellipse cx="12" cy="14" rx="8" ry="8" fill="#e94236"/><path d="M5 8a7 7 0 0 1 14 0" fill="#20252a"/><path d="M12 8v14"/><g fill="#20252a" stroke="none"><circle cx="8" cy="12" r="1.5"/><circle cx="7.5" cy="17" r="1.5"/><circle cx="16" cy="12" r="1.5"/><circle cx="16.5" cy="17" r="1.5"/></g></svg>';
+     return icon;
+    }
+    function openImportFeedback(trigger){
+     if(!permitSettlement('import'))return;
+     const dialog=makeImportEl('dialog',undefined,'card import-feedback-dialog');
+     dialog.lang='de';dialog.setAttribute('aria-labelledby','importFeedbackTitle');
+     const head=makeImportEl('div',undefined,'nic-dialog-head');
+     const title=makeImportEl('h3','Importfehler melden');title.id='importFeedbackTitle';title.tabIndex=-1;title.autofocus=true;
+     const close=settlementCloseButton(()=>dialog.close(),'Schließen');
+     const heading=makeImportEl('div',undefined,'import-feedback-title');heading.append(importFeedbackIcon(),title);head.append(heading,close);
+     const form=makeImportEl('form',undefined,'form-grid');form.noValidate=false;
+     const label=makeImportEl('label','Was wurde nicht richtig erkannt?','field full');
+     const description=makeImportEl('textarea');description.required=true;description.maxLength=1000;description.rows=4;description.placeholder='Kurze Beschreibung …';label.append(description);
+     const fileLabel=makeImportEl('label','Beleg anhängen (optional)','field full');
+     const file=document.createElement('input');file.type='file';file.accept='.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.xlsx';
+     file.setAttribute('aria-label','Beleg anhängen (optional)');
+     const filePicker=makeImportEl('span',undefined,'import-feedback-file-picker');
+     const fileButton=makeImportEl('span','Datei auswählen','import-feedback-file-button');fileButton.setAttribute('aria-hidden','true');
+     const fileName=makeImportEl('span','Keine Datei ausgewählt','import-feedback-file-name');fileName.setAttribute('aria-hidden','true');
+     file.addEventListener('change',()=>{fileName.textContent=file.files[0]?.name||'Keine Datei ausgewählt';fileName.title=fileName.textContent;});
+     filePicker.append(file,fileButton,fileName);fileLabel.append(filePicker);
+     const consentLabel=makeImportEl('label',undefined,'full import-feedback-consent');
+     const consent=document.createElement('input');consent.type='checkbox';consent.required=true;
+     consentLabel.append(consent,makeImportEl('span','Ich stimme der Übermittlung meiner Meldung und eines ggf. angehängten Belegs zur Fehleranalyse zu.'));
+     const info=makeImportEl('p','Technische Importinformationen werden automatisch ergänzt. Bitte anonymisiere deine Angaben und den Beleg vor dem Senden; die übermittelten Daten werden nur vorübergehend gespeichert und nach Abschluss der Fehleranalyse gelöscht. Meldungen sind höchstens sieben Tage verfügbar.','mini full');
+     const status=makeImportEl('p','','mini full');status.setAttribute('role','status');
+     const cancel=action('Abbrechen',()=>dialog.close()),send=makeImportEl('button','Bericht senden','btn settlement-highlight');send.type='submit';
+     form.append(label,fileLabel,consentLabel,info,status,cancel,send);
+     dialog.append(head,makeImportEl('p','Hilf uns, die Belegerkennung zu verbessern.','mini'),form);root.append(dialog);
+     let busy=false;
+     dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+     dialog.addEventListener('close',()=>{dialog.remove();if(trigger.isConnected)trigger.focus({preventScroll:true});},{once:true});
+     form.addEventListener('submit',async e=>{
+      e.preventDefault();if(busy||!consent.checked||!description.value.trim())return;
+      if(!window.NICAccess?.importFeedback){status.textContent='Die Meldestelle ist in dieser Vorschau nicht verfügbar.';return;}
+      const selected=file.files[0];if(selected&&selected.size>5*1024*1024){status.textContent='Der Beleg darf höchstens 5 MB groß sein.';return;}
+      busy=true;for(const control of [send,cancel,close,description,file,consent])control.disabled=true;
+      status.textContent='Bericht wird gesendet …';
+      try{
+       const attachment=selected?await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('Datei konnte nicht gelesen werden.'));reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(selected);}):null;
+       const version=document.querySelector('.footer-version')?.textContent?.match(/V?([1-9][0-9]*\.[0-9]{3})/)?.[1]||'';
+       // Never transmit names, OCR text, account IDs, or import logs automatically.
+       const recognized=Number.isSafeInteger(ocrImportAudit?.imported)?ocrImportAudit.imported:null;
+       const result=await window.NICAccess.importFeedback({action:'submit',description:description.value.trim(),consent:true,attachment,version,recognized});
+       if(result?.ok!==true)throw Error('Empfang konnte nicht bestätigt werden.');
+       dialog.close();settlementNotice('Danke! Dein Importfehler wurde gemeldet.',{persistent:false});
+      }catch(error){status.textContent=settlementErrorMessage(error,'Bericht konnte nicht gesendet werden.');}
+      finally{busy=false;for(const control of [send,cancel,close,description,file,consent])control.disabled=false;}
+     });
+     dialog.showModal();title.focus({preventScroll:true});
+    }
     const intakePanel=wizardPanels[0];
     const intakeLayout=makeImportEl('div',undefined,'billing-intake-layout');
     const intakeControls=makeImportEl('div',undefined,'billing-intake-controls');
@@ -11375,6 +11429,9 @@ ${form.elements.fromName.value}`;
     intakeControls.append(uploadActions);
     intakeLayout.append(statusBox,intakeControls);
     intakePanel.querySelector('.wizard-intro').after(intakeLayout);
+    const feedbackButton=action('',()=>openImportFeedback(feedbackButton));feedbackButton.className='import-feedback-trigger';feedbackButton.id='importFeedbackTrigger';feedbackButton.hidden=settlementAccess('import')==='hidden';
+    feedbackButton.append(importFeedbackIcon(),makeImportEl('span','Importfehler melden'));
+    intakePanel.querySelector('.step-heading').append(feedbackButton);
     const manualIntakePlus=makeImportEl('span','+','billing-manual-plus');
     manualIntakePlus.setAttribute('aria-hidden','true');
     byId('startManual').replaceChildren(manualIntakePlus,document.createTextNode('Manuell erfassen'));
@@ -11430,7 +11487,7 @@ ${form.elements.fromName.value}`;
     const sampleSpecs=[
       {label:'WEG-Jahresabrechnung',description:'Hausgeldabrechnung der Verwaltung mit Jahreswerten und Hausgeldvorschüssen. Nutze die Seite, auf der deine Wohnung oder dein Anteil ausgewiesen ist.',format:imageFormat,examples:'image',file:'weg-jahresabrechnung.png',largeOnly:true},
       {label:'WEG-Einzelabrechnung',mobileLabel:'Einzelabrechnung importieren',description:'Einzeljahresabrechnung für deine Wohnung mit Kostenpositionen, Verteilerschlüsseln und deinem Anteil.',mobileCopy:billingCopy,format:billingFormat,examples:'billing',file:'weg-einzelabrechnung.png',template:'billing'},
-      {label:'WEG-Betriebskostenabrechnung',description:'Abrechnung mit dem Mieteranteil, den Vorauszahlungen und dem daraus entstehenden Guthaben oder der Nachzahlung.',format:imageFormat,examples:'image',file:'mieterabrechnung.png',largeOnly:true},
+      {label:'WEG-Betriebskostenabrechnung',description:'Abrechnung mit dem Mieteranteil, den Vorauszahlungen und dem daraus entstehenden Guthaben oder der Nachzahlung.',format:imageFormat,examples:'image',file:'mieterabrechnung.png',largeOnly:true,exampleOnly:true},
       {label:'Kontakte und Objektdaten',mobileLabel:'Kunden- und Objektdaten',description:contactCopy,format:contactFormat,examples:'master',file:'kontakte-objekte.png',template:'master'}
     ];
     const sampleImageUrl=file=>new URL('import-samples/'+file,assetBase).href;
@@ -11467,7 +11524,7 @@ ${form.elements.fromName.value}`;
      node.append(makeImportEl('span',value,'nic-example-wide'),makeImportEl('span',mobileValue,'nic-example-mobile'));
      return node;
     };
-    sampleSpecs.forEach(spec=>{
+    sampleSpecs.filter(spec=>!spec.exampleOnly).forEach(spec=>{
      const card=makeImportEl('div',undefined,'nic-example-card'+(spec.largeOnly?' nic-example-wide':''));
      const tile=action('',()=>openSample(spec,tile));tile.className='nic-example-tile';tile.lang='de';
      const img=document.createElement('img');img.src=sampleImageUrl(spec.file);img.alt='';img.loading='lazy';
@@ -14278,6 +14335,15 @@ ${form.elements.fromName.value}`;
       appendReportSummary(tenantContent, target.lease ? 'Mieter/in' : 'Leerstand',
        target.lease ? settlementContractNames(target.lease,segmentDate(target.start),segmentDate(target.end),directory) : reportField('reviewUnit',context), target, totalCents, paidCents);
       appendReportDistribution(tenantContent,context);
+      if(context?.demoAllocationWeights&&needsWgShares(timeline)){
+       const weights=context.demoAllocationWeights,total=weights.reduce((sum,value)=>sum+value,0);
+       if(total>0&&weights[i]<total){
+        const percentage=new Intl.NumberFormat('de-DE',{maximumFractionDigits:2}).format(100*weights[i]/total);
+        const explanation=document.createElement('p');
+        explanation.textContent='Die Verteilerschlüssel zeigen den Anteil der Einheit. WG-Anteil: '+percentage+' % des Einheitenbetrags.';
+        tenantContent.append(explanation);
+       }
+      }
       if (positions.length) tenantContent.append(reportSection('Aufteilung der Gesamtkosten'));
       appendPositionTables(tenantContent, billable, row => {
        const shares = allocations.get(row)?.shares;
@@ -14316,7 +14382,7 @@ ${form.elements.fromName.value}`;
      const positions=rows.filter(row=>row.category==='umlagefaehig'&&(String(row.values[2]).trim()||String(row.values[5]).trim())).map(row=>({
       shares:allocateTimelineAmount(Math.round(parseGermanNumber(row.values[5])*100),weights)
      }));
-     const context={fields,object,unit,leases,contacts:directory,rows,publishedDemoLetter:true,paid:(lease,start,end)=>{
+     const context={fields,object,unit,leases,contacts:directory,rows,demoAllocationWeights:weights,publishedDemoLetter:true,paid:(lease,start,end)=>{
       const stored=data.payments?.[JSON.stringify([lease.id,record.periodStart,record.periodEnd])];
       // The previous demo seed stored whole euros as integer strings, unlike
       // the normal payment field. Legacy snapshots still preview correctly.
@@ -14518,7 +14584,7 @@ ${form.elements.fromName.value}`;
       const panel=root.getElementById(button.dataset.page);
       if(panel){const blocked=settlementAccess(rule)!=='all';panel.inert=blocked;panel.style.display=blocked?'none':'';}
      }
-     for(const [id,rule] of [['wegUploadButton','import'],['startManual','manual'],['showPreview','reports'],['printPreviewButton','download']]){
+     for(const [id,rule] of [['wegUploadButton','import'],['importFeedbackTrigger','import'],['startManual','manual'],['showPreview','reports'],['printPreviewButton','download']]){
       const button=root.getElementById(id);if(button)button.hidden=settlementAccess(rule)==='hidden';
      }
      downloadSettlement.hidden=settlementAccess('download')==='hidden';
@@ -14802,9 +14868,9 @@ ${form.elements.fromName.value}`;
       .foot-actions .editor-delete{margin-inline-end:auto}
       .foot-actions .editor-delete[hidden]{display:none}
       #einheiten .record-edit-cell{text-align:right;width:36px;padding-inline:0;vertical-align:middle}
-      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.nic-example-tile,.assistant-preview-tile,[data-section-option],.immobilien-view-switch > button)){transition:filter .14s ease,box-shadow .14s ease,transform .12s ease}
-      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.wizard-step,.nic-example-tile,.assistant-preview-tile,[data-section-option],.immobilien-view-switch > button)):not(:where(.open-object,.settings-logo-remove,.letter-logo-remove,#closePreview,.letter-preview-dialog .entry-heading > button)):enabled:hover{filter:brightness(.94);box-shadow:0 5px 12px rgba(15,23,42,.16)}
-      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.nic-example-tile,.assistant-preview-tile,[data-section-option],.immobilien-view-switch > button)):enabled:active{transform:translateY(2px);filter:brightness(.88);box-shadow:0 1px 2px rgba(15,23,42,.16)}
+      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.nic-example-tile,.assistant-preview-tile,.import-feedback-trigger,[data-section-option],.immobilien-view-switch > button)){transition:filter .14s ease,box-shadow .14s ease,transform .12s ease}
+      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.wizard-step,.nic-example-tile,.assistant-preview-tile,.import-feedback-trigger,[data-section-option],.immobilien-view-switch > button)):not(:where(.open-object,.settings-logo-remove,.letter-logo-remove,#closePreview,.letter-preview-dialog .entry-heading > button)):enabled:hover{filter:brightness(.94);box-shadow:0 5px 12px rgba(15,23,42,.16)}
+      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.nic-example-tile,.assistant-preview-tile,.import-feedback-trigger,[data-section-option],.immobilien-view-switch > button)):enabled:active{transform:translateY(2px);filter:brightness(.88);box-shadow:0 1px 2px rgba(15,23,42,.16)}
       :where(button,select,input,textarea,a,summary,[tabindex]):focus-visible{outline:2px solid var(--nic-green);outline-offset:2px}
       :is(.tab,.contact-edit,.settlement-exit-button,.back-step,.add-rent-period):is(:hover,:focus-visible){color:var(--nic-green)}
       .btn:not(.primary,.settlement-highlight):enabled:hover{border-color:var(--nic-green)}
@@ -17135,11 +17201,14 @@ ${form.elements.fromName.value}`;
       .wizard-progress .billing-steps-finished .wizard-step{opacity:1;cursor:default}
       .wizard-progress .billing-steps-finished .wizard-step-number{background:var(--nic-green);color:#fff}
 
-      .wizard-progress .wizard-steps .wizard-step.wizard-no-receipt .wizard-step-number{background:#fff;box-shadow:inset 0 0 0 3px var(--nic-border);color:var(--nic-muted)}
-      .wizard-progress .wizard-steps .wizard-step.wizard-no-receipt .wizard-step-title{background:#fff;border-color:var(--nic-border);color:var(--nic-ink)}
-      .wizard-progress .wizard-steps .wizard-step.active :is(.wizard-step-number,.wizard-step-title),
-      .wizard-progress > summary strong{background:var(--nic-settlement-signal);color:var(--nic-ink)}
-      .wizard-progress .wizard-steps .wizard-step.active .wizard-step-title{border-color:var(--nic-settlement-signal)}
+      /* Status lives in the circles; the active label has a fine green contour.
+         Leave grid, text wrapping and pill dimensions exactly as before. */
+      .wizard-progress .wizard-steps .wizard-step:not(.completed):not(.wizard-no-receipt) .wizard-step-number{background:#fff;box-shadow:inset 0 0 0 1px var(--nic-border);color:var(--nic-muted)}
+      .wizard-progress .wizard-steps .wizard-step.active:not(.completed):not(.wizard-no-receipt) .wizard-step-number{box-shadow:inset 0 0 0 1px #9ac7a0;color:var(--nic-green)}
+      .wizard-progress .wizard-steps .wizard-step.wizard-no-receipt .wizard-step-number{background:#b74040;box-shadow:none;color:#fff}
+      .wizard-progress .wizard-steps .wizard-step .wizard-step-title{background:var(--nic-settlement-surface);border-color:transparent;color:var(--nic-ink)}
+      .wizard-progress .wizard-steps .wizard-step.active .wizard-step-title{background:var(--nic-settlement-surface);border-color:#9ac7a0;color:var(--nic-ink)}
+      .wizard-progress > summary strong{background:var(--nic-settlement-surface);color:var(--nic-ink);box-shadow:inset 0 0 0 1px #9ac7a0}
       @media(max-width:767px),(max-width:1023px) and (max-height:540px){
        .wizard-progress{border:1px solid var(--nic-border);border-radius:10px;padding:0 10px}
        .wizard-progress > summary{display:list-item;padding:9px 2px;color:var(--nic-muted);cursor:pointer}
@@ -17169,7 +17238,7 @@ ${form.elements.fromName.value}`;
       #abrechnung .billing-wizard-actions > button[hidden]{display:none}
       #abrechnung .wizard-panel[data-panel="0"] .wizard-intro{padding:0;margin:0 0 14px}
       .nic-import-examples{padding-block-start:calc(8px + 1.4em);margin:0 0 calc(12px + 3em);min-width:0}
-      .nic-example-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:stretch}
+      .nic-example-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:stretch}
       .nic-example-card{min-width:0;display:grid;grid-template-rows:1fr auto;gap:5px}
       .nic-example-card .nic-example-tile{min-width:0;width:100%;border:1px solid var(--nic-border);border-radius:11px;background:#fff;padding:10px;text-align:start;display:flex;flex-direction:column;align-items:start;gap:6px;color:inherit;font:inherit;white-space:normal;hyphens:auto;overflow-wrap:anywhere}
       .nic-example-tile .nic-example-label{line-height:1.28}
@@ -17178,7 +17247,47 @@ ${form.elements.fromName.value}`;
       .nic-example-tile .nic-example-badge{display:block;color:var(--nic-green);font-size:var(--nic-subtext-font-size,14px);font-weight:650}
       .nic-example-picture{display:grid;place-items:center;min-width:0;height:124px}
       .nic-example-picture img{display:block;width:auto;height:108px;max-width:100%;object-fit:contain;outline:1px solid var(--nic-border)}
-      .billing-template-bar{display:none;margin-block-start:12px;padding:8px 0;border:0;background:transparent}
+      .import-feedback-trigger{display:inline-flex;align-items:center;gap:8px;justify-content:flex-end;margin-inline-start:auto;padding:6px 0;border:0;background:transparent;color:var(--nic-green);font:inherit;font-weight:600;min-height:44px;white-space:nowrap;cursor:pointer}
+      .import-feedback-trigger,.import-feedback-trigger:is(:hover,:active){background:transparent;border:0;box-shadow:none;filter:none;transform:none;text-decoration:none}
+      .import-feedback-trigger > span:last-child{text-decoration:none}
+      @media(hover:hover) and (pointer:fine){
+        .import-feedback-trigger:enabled:hover > span:last-child{text-decoration:underline}
+      }
+      .import-feedback-icon{display:inline-flex;flex:0 0 24px;width:24px;height:24px}
+      .import-feedback-icon svg{display:block;width:100%;height:100%}
+      .import-feedback-dialog{width:min(640px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;border-radius:12px}
+      .import-feedback-dialog .nic-dialog-head,.import-feedback-title{display:flex;align-items:center;gap:10px}
+      .import-feedback-dialog .nic-dialog-head{justify-content:space-between}
+      .import-feedback-dialog h3{margin:0;outline:none}
+      .import-feedback-dialog .field{display:grid;gap:6px;min-width:0}
+      .import-feedback-file-picker{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,1fr);align-items:center;gap:4px;padding:4px;box-sizing:border-box;min-width:0;position:relative;background:var(--nic-settlement-surface);border-radius:var(--nic-radius,12px);cursor:pointer}
+      .import-feedback-file-picker input[type="file"]{position:absolute;width:1px;height:1px;min-width:0;min-height:0;padding:0;border:0;margin:0;opacity:0;pointer-events:none}
+      .import-feedback-file-button{display:grid;place-items:center;min-height:44px;padding:4px 8px;box-sizing:border-box;border:1px solid var(--nic-border);border-radius:8px;background:#fff;color:var(--nic-green);font:inherit;font-weight:700;white-space:nowrap}
+      .import-feedback-file-name{min-width:0;padding-inline:4px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--nic-ink)}
+      .import-feedback-file-picker:has(input:focus-visible){outline:2px solid var(--nic-green);outline-offset:2px}
+      .import-feedback-file-picker:has(input:disabled){opacity:.6;cursor:default}
+      .import-feedback-dialog textarea{width:100%;resize:vertical;border:1px solid var(--nic-border);border-radius:8px;padding:10px;font:inherit;min-height:96px}
+      .import-feedback-dialog .import-feedback-consent{display:flex;align-items:flex-start;gap:10px}
+      .import-feedback-dialog p{margin:0}
+      .import-feedback-dialog form{margin-top:16px}
+      .import-feedback-dialog form > button{min-width:0;min-height:44px;white-space:normal}
+      /* The report action belongs beside the heading, not in the next grid row. */
+      #abrechnung .wizard-panel[data-panel="0"] > .step-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:6px 12px}
+      #abrechnung .wizard-panel[data-panel="0"] > .step-heading > h3{grid-column:1;width:auto;min-width:0;margin:0;text-align:start}
+      #abrechnung .wizard-panel[data-panel="0"] > .step-heading > .import-feedback-trigger{grid-column:2;justify-self:end;width:auto;max-width:100%;margin:0}
+      /* The shared desktop presentation scales the whole page to 75%. Preserve a 44px visible hit area. */
+      @media screen and (min-width:1024px) and (hover:hover) and (pointer:fine){
+        #abrechnung .wizard-panel[data-panel="0"] > .step-heading > .import-feedback-trigger{min-height:60px}
+      }
+      .import-feedback-trigger[hidden]{display:none}
+      @media(max-width:767px),(max-width:1023px) and (max-height:540px){
+        #abrechnung .wizard-panel[data-panel="0"] > .step-heading{grid-template-columns:minmax(0,1fr)}
+        #abrechnung .wizard-panel[data-panel="0"] > .step-heading > .import-feedback-trigger{grid-column:1;justify-self:end}
+      }
+      .billing-template-bar{display:none;margin-block-start:24px;padding:0;border:0;background:transparent}
+      .billing-template-bar > strong{grid-column:1/-1}
+      .billing-template-bar > a{display:flex;align-items:center;gap:10px;border:1px solid var(--nic-border);border-radius:10px;padding:12px;min-height:44px}
+
       .billing-template-bar .billing-template-download{text-align:start;text-underline-offset:3px}
       .billing-template-bar .billing-template-download::before{content:'↓';display:inline-block;margin-inline-end:6px;text-decoration:none}
       @supports(grid-template-rows:subgrid){
@@ -17232,7 +17341,7 @@ ${form.elements.fromName.value}`;
       }
       @media(min-width:768px) and (min-height:541px),(min-width:1024px){
        .nic-example-card > .billing-template-download{display:none}
-       .billing-template-bar{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px}
+       .billing-template-bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
        @supports(grid-template-rows:subgrid){
         .nic-example-card{grid-row:span 5}
         .nic-example-card .nic-example-tile{grid-row:span 5;display:grid;grid-template-rows:subgrid;align-items:start}
@@ -17431,7 +17540,7 @@ ${form.elements.fromName.value}`;
       .tabs > .immobilien-internal-tab{display:none!important}
       .immobilien-view-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;margin:12px 0;background:var(--nic-settlement-surface);border-radius:var(--nic-radius,12px)}
       .immobilien-view-switch button{min-height:44px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--nic-ink);font:inherit;cursor:pointer}
-      .immobilien-view-switch button[aria-pressed=true]{background:#fff;border-color:var(--nic-border);color:var(--nic-green);font-weight:700}
+      :is(.immobilien-view-switch button[aria-pressed=true],.import-feedback-file-button){background:#fff;border-color:var(--nic-border);color:var(--nic-green);font-weight:700}
       :is(#objectDetailPanel,#unitEntryCard)[hidden],.immobilien-view-switch button[hidden]{display:none!important}
       .immobilien-next{display:grid;gap:10px;padding:14px;margin:0 0 16px;border:1px solid var(--nic-border);border-radius:var(--nic-radius,12px);background:var(--nic-settlement-surface)}
       .immobilien-next p{margin:0}.immobilien-next .btn{width:100%}
@@ -18150,7 +18259,7 @@ ${form.elements.fromName.value}`;
     }
   }
   function boot() {
-    window.NICSettlementEntry=Object.freeze({open:openManualEntry});
+    window.NICSettlementEntry=Object.freeze({open:openManualEntry,async flushForBackup(owner){if(privateSettlementStore)await confirmSettlementStorage(privateSettlementStore,owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);}});
     mount();
     window.addEventListener('nic-route-changed', mount);
     window.addEventListener('nic-settings-updated', mount);

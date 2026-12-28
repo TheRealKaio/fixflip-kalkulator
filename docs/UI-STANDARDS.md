@@ -170,11 +170,12 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 - Einheitliche Schritt-Navigation auf allen Ansichten: fünf Kreise mit
   Verbindungslinie und beschrifteten Pills. Desktop, Tablet und Mobil-Panorama
   horizontal, schmales Hochformat vertikal (Kreis links, Pill rechts).
-  Abgeschlossen: dunkelgrüner Kreis mit mittig platziertem weißem SVG-Haken
-  und hellgrünem Pill. Aktiv: gelber Kreis und hellblaues Pill; ein bereits
-  abgeschlossener aktiver Schritt behält seinen Haken. Offen: grauer Kreis
-  und weißes Pill. Ohne Beleg: weißer Kreis mit X und innenliegender
-  Kontur; sein sichtbarer Durchmesser bleibt wie bei den übrigen Kreisen.
+  Alle Pills verwenden das zentrale zarte Blau der Objekterfassung;
+  nur das aktive Pill und seine kompakte Beschriftung erhalten eine feine
+  grüne Kontur. Abgeschlossen: dunkelgrüner Kreis mit weißem SVG-Haken.
+  Aktiv: weißer Kreis mit grüner Kontur; bereits abgeschlossen bleibt der
+  Haken erhalten. Offen: neutraler weißer Kreis. Ohne Beleg: roter Kreis mit
+  weißem X; sein sichtbarer Durchmesser bleibt wie bei den übrigen Kreisen.
   Die gesamte Schaltfläche bleibt transparent.
   „Schritt X von 5“ bleibt, zusätzliche Fortschrittsbalken und sichtbare
   Untertitel entfallen überall. Navigation und Abschlusslogik unverändert.
@@ -728,8 +729,8 @@ Weiterführende Architektur- und PDF-Beschreibung: [SHARED_LAYOUT.md](SHARED_LAY
 
 ## Vorschau und Positionsgruppen der Mieterabrechnung
 
-- Abgeschlossene Erfassungsschritte erhalten einen grünen Kreis mit weißem Haken und hellgrünes Pill. Nach erfolgreichem Beleg- oder Tabellenimport und bei Auswahl von „Manuell erfassen“ öffnet sich „Angaben“. Änderungen nehmen den Abschluss des betroffenen Schritts und seiner Folgeschritte zurück. Nach erfolgreicher Speicherung im Abrechnungsarchiv werden die Schritte neutral dargestellt.
-- Aktive Schritt-Pills, aufgeklappte Positions- und Angabengruppen sowie Hoverflächen für neutrale Buttons verwenden das zarte Blau der Objekterfassung. Die Weiter-Aktionen behalten das vereinbarte Gelb.
+- Alle fünf Schrittbeschriftungen und die kompakte aktive Beschriftung erhalten das zentrale zarte Blau der Objekterfassung; nur der aktive Schritt eine feine grüne Umrandung. Beschriftung, Umbruch und Geometrie bleiben unverändert. Ausstehende Schritte haben einen neutralen weißen Kreis, abgeschlossene einen grünen Kreis mit weißem Haken; bewusst ohne Beleg fortgeführter Import einen roten Kreis mit weißem Kreuz. Nach erfolgreichem Beleg- oder Tabellenimport und bei Auswahl von „Manuell erfassen“ öffnet sich „Angaben“. Änderungen nehmen den Abschluss des betroffenen Schritts und seiner Folgeschritte zurück. Nach erfolgreicher Speicherung im Abrechnungsarchiv werden die Schritte neutral dargestellt.
+- Alle Schritt-Pills, aufgeklappte Positions- und Angabengruppen sowie Hoverflächen für neutrale Buttons verwenden das zarte Blau der Objekterfassung. Die Weiter-Aktionen behalten das vereinbarte Gelb.
 - Positionsgruppen verwenden „Weitere Position hinzufügen“, „Zwischensumme“ und „Gesamtsumme“. Die Prüfstatus-Tabelle ist linksbündig und zeigt auch bei manueller Einzelabrechnung den gewählten Mieter. Offene Angaben bleiben erkennbar. Das Eurozeichen bleibt am Betragsfeld ausgerichtet. Beim Wechsel von „Position“ zu „Verteilung“ prüfen und speichern die Kachel und der Weiter-Button die erfassten Positionen auf demselben Weg. Vollständige Positionen gelten nach erfolgreicher Speicherung als bestätigt. Fehler in Bezeichnung oder Beträgen erscheinen vor dem Wechsel. Die Zellen der Positions- und Verteilungstabellen sind auf der Zeilenmitte ausgerichtet. „Übernehmen“ nutzt den gemeinsamen Button-Radius. Der Verteilerschlüssel heißt „Objektfläche der Einheit“. Über „Hinweis“ mit Plus lassen sich Anmerkungen je Position ergänzen. Sie erscheinen in einer eigenen Spalte in Vorschau und PDF.
 - Berichte und Anschreiben der Mieterabrechnung umbrechen nach deutschen Trennstellen. Automatische Trennungen lassen mindestens zwei Zeichen auf jeder Seite des Trennstrichs stehen. Überlange untrennbare Wörter bleiben zusammen und werden bei Bedarf auf die verfügbare Breite eingepasst.
 - Das Betriebskosten-PDF verwendet „Admin → Layout“ für die Schriftfamilie, H1 für „Betriebskosten“, H2 für die grauen Abschnittsbalken und „Untertexte (px)“ für die übrigen Texte außerhalb der Tabellen sowie „Hinweistexte (px)“ für Tabellenüberschriften und Tabelleninhalte. Unter der Trennlinie stehen Rolle, Name, Abrechnungszeitraum und Anzahl Tage. Eine Leerzeile trennt diese Angaben von Gesamtkosten, Vorauszahlung und Saldo; danach folgen zwei zusätzliche Leerzeilen vor den Verteilungsangaben. Ein positiver Saldo ist ein Guthaben, ein negativer eine Nachzahlung.
@@ -817,8 +818,8 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 
 ## Muster im Belegimport
 
-- Vier freigegebene fiktive Original-PNGs unverändert anzeigen, vier Kacheln ab 1024 CSS-Pixeln und zwei darunter. Vorschauen ohne Beschnitt; Klick öffnet dasselbe Bild vergrößert. Beide Excel-Importvorlagen stehen unter den zugehörigen Kacheln (mobil) beziehungsweise gemeinsam unter dem Raster (Tablet/Desktop). OCR- und Stammdatenimport bleiben unverändert.
-- Die vier Kacheln zeigen WEG-Jahresabrechnung, Einzelabrechnung, Mieterabrechnung und Stammdaten ohne weitere Musterlinks. Auf Smartphones im Hoch- und Querformat schließt ein × mit zugänglicher Beschriftung „Schließen“ die Vorschau. Auf größeren Geräten bleibt der Text sichtbar.
+- Drei Kacheln ab 1024 CSS-Pixeln (WEG-Jahresabrechnung, Einzelabrechnung, Kontakte und Objektdaten), auf schmalen Geräten zwei mobile Hauptkacheln; freigegebene Original-PNGs unverändert. Vorschauen ohne Beschnitt; Klick öffnet dasselbe Bild vergrößert. Beide Excel-Importvorlagen stehen unter den zugehörigen Kacheln (mobil) beziehungsweise gemeinsam unter dem Raster (Tablet/Desktop). Auf größeren Geräten mit eigener Überschrift und zwei gleich breiten, zurückhaltenden Download-Feldern mit Abstand. OCR- und Stammdatenimport bleiben unverändert.
+- Das Muster der Mieterabrechnung bleibt in der Auswahl des mobilen Belegbeispiels verfügbar, aber die separate Desktop-Kachel entfällt. Belegformate und Importlogik bleiben erhalten. Auf Smartphones im Hoch- und Querformat schließt ein × mit zugänglicher Beschriftung „Schließen“ die Vorschau. Auf größeren Geräten bleibt der Text sichtbar.
 - Die Kostenübersicht im Importergebnis zeigt erkannte Rücklagenzuführungen zusätzlich unter den nicht umlagefähigen Kosten als „Davon Zuführung zur Rücklage“ mit Periodenbetrag und Monatsdurchschnitt. Die drei Hauptbeträge bleiben unverändert; dies ist keine weitere Ausgabe. Fehlende Zuführungsbeträge bleiben offen, Rücklagenentnahmen und Bestände sind keine Zuführungen.
 - Im Schritt „Beleg und Datenimport“ lautet die einmalige Überschrift „1. Welche Belege kann ich importieren?“. Der bisherige Abstand zu den Kacheln und der Freiraum für die entfernte Zeile „Dateiformate und Importvorlage“ bleiben erhalten. Zwischen Beispielen/Vorlagen und Statusbox stehen zusätzlich zwei Zeilen Abstand. Die dynamische Kostenübersicht steht ausschließlich in Schritt 1 und ist standardmäßig zugeklappt. Nur der Titel „Importergebnis“ und das Dreieck stehen außen. Die Einzelpositionsliste mit Anzahl klappt innerhalb der geöffneten Übersicht separat auf. Der geöffnete Inhalt hat umlaufenden Innenabstand und klare Zwischenräume zwischen Erklärung, Betragsbox, Hinweis und Einzelpositionen; auf schmalen Bildschirmen ohne Überlauf. Beim Wechsel zwischen den fünf Schritten bleibt eine sichtbare Überschrift auf derselben Bildschirmhöhe; vom Seitenende aus erscheint der Folgeschritt direkt unter der festen Kopfzeile. Die Kopfzeile und das Titelbild werden im Assistenten nicht ausgetauscht. Die Importprotokolle bleiben unter der dynamischen Kostenübersicht und verwenden den linksstehenden Standard-Aufklapppfeil wie die Einzelpositionen.
 - Desktop und Tablet: Statusbox über die ganze Breite mit mittigem Text. Darunter stehen „+ Daten importieren“ (grün) und „+ Manuell erfassen“ (gelb) gleich breit nebeneinander, bündig mit den zwei mittleren Kacheln beziehungsweise beiden Spalten im Zweispaltenraster. Die mobile Anordnung, Farben und Beschriftungen bleiben unverändert.
@@ -948,12 +949,13 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 ## Demo-Modus der Nebenkostenabrechnung
 
 - In der Nebenkostenabrechnung auf Desktop und Tablet (Hoch- und Querformat) steht „Demo-Modus“ mittig
-  direkt unter der oberen Hauptnavigation (Kontakte, Immobilien, Abrechnung erstellen, Prüfen + Senden, Statistik), nicht in der Fußzeile. Eine dünne gelbe Linie darunter
+  direkt unter der oberen Hauptnavigation (Kontakte, Immobilien, Abrechnung erstellen, Prüfen + Senden, Statistik), nicht in der Fußzeile. Eine vollflächig hellgraue Leiste (vorhandenes neutrales Grau #edf0ef) mit 9 px Radien
   entspricht exakt der inneren Inhalts-/Aktionsbuttonbreite; kein Balken über
-  die Bildschirmbreite und kein Rand an der Außenkante. Auf Smartphones bleibt
-  der bisherige gelb unterstrichene Hinweis am unteren Bildschirmrand; die
-  Fußnavigation auf Smartphones positioniert sich unmittelbar darüber. Die untere Safe Area
-  gehört zum Hinweisbereich und der Inhalt erhält den entsprechenden Freiraum.
+  die Bildschirmbreite und kein Rand an der Außenkante. Auf Smartphones ist
+  die Demo-Leiste am unteren Bildschirmrand vollflächig hellgrau und reicht bis zu beiden Bildschirmrändern, ohne Abrundung; die
+  Fußnavigation positioniert sich unmittelbar darüber. Die untere Safe Area
+  gehört zum hellgrauen Hinweisbereich und der Inhalt erhält den entsprechenden Freiraum.
+  Mittiger dunkelgrüner Text und Aufklapppfeil, ohne zusätzliche Unterstreichung oder Schatten.
   Der Hinweis erscheint ausschließlich innerhalb der Nebenkostenabrechnung.
   Auf der Startseite, in anderen Rechnern und auf Inhalts-/Rechts-/Kontoseiten
   bleibt der Hinweis samt reserviertem Freiraum ausgeblendet; Demo-Daten bleiben erhalten.
@@ -971,7 +973,13 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - Die Standard-Demokontakte bilden nur unterstützte Rollen und sinnvolle Zuordnungen ab; der alte rein informatorische Mitbewohner entfällt. Unveränderte alte Beispieldaten werden beim Öffnen oder Wiederherstellen bereinigt, der Untermieter und alle echten Nutzerkonten bleiben unverändert.
 - Die Demo-Abrechnung nutzt die reguläre PDF-Erzeugung und das zentral
   eingestellte Layout einschließlich der Anschreibenvorlage. Jede PDF-Seite ist
-  als „DEMO - NUR VORSCHAU“ gekennzeichnet.
+  als „DEMO - NUR VORSCHAU“ gekennzeichnet. Die integrierten Beispieldaten zeigen
+  Wohnfläche, MEA, Wohneinheiten, Verbrauch und Direktzuordnung mit
+  passenden Gesamtkosten, Gesamtanteilen und Einheitenanteilen. Die bekannten
+  Einheitenbeträge und Salden bleiben gleich; für das WG-Beispiel wird der
+  Anteil am Einheitenbetrag erklärt. Unveränderte integrierte Alt-Beispiele
+  werden ohne Rücksetzung aktualisiert; bearbeitete, gelöschte oder individuell
+  veröffentlichte Demo-Daten und echte Abrechnungen bleiben unangetastet.
 - Die Demo nutzt dieselben Editoren, Importe, Abrechnungsregeln und
   Berechnungen; neue Abrechnungen sind ausschließlich lokal und als Vorschau
   verfügbar. Die zentralen Admin-Regeln bleiben wirksam. Unabhängig von
@@ -1045,3 +1053,20 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
 - In der Kreditbearbeitung erscheint unter den drei Ratenfeldern die kalkulatorische Restschuld zum Kreditende als schreibgeschützte, hell hinterlegte Vorschau. Sie verwendet dieselbe zeitanteilige Tilgung und Sondertilgung wie die Statistik und aktualisiert sich bei Änderungen direkt; unbekannte Werte bleiben offen. Der Mülleimer entfällt im Kreditdetail, bleibt aber in der Kreditübersicht erhalten.
 
 - Der manuelle Einstieg in der Nebenkostenabrechnung öffnet auf derselben Seite ohne erneuten Dokumentdownload. Der angetippte Standard- oder Generator-Button zeigt sofort „Wird geöffnet …“, während unveränderte Zugangs- und Speicherprüfungen laufen. Diese Prüfungen beginnen direkt beim Klick; die bisherige Ansicht bleibt mit der Rückmeldung sichtbar, bis die bedienbare Erfassungsmaske vollständig bereit ist. Kein zwischenzeitlicher Sprung auf den Datenspeicher-Hinweis und kein zusätzlicher Scrollwechsel; Fehlermeldung samt Wiederholung bleibt erhalten. Direktlinks behalten alle Zielparameter; native Datei-Auswahl bleibt unverändert.
+
+- „Importfehler melden“ mit kleinem rotem Marienkäfer rechts neben der Überschrift von Schritt 1, auf schmalen Geräten rechts in eigener Zeile. Der Link bleibt ohne Hintergrund, Rahmen, Schatten oder Dekoration; ausschließlich bei Maus-Hover wird die Textbeschriftung unterstrichen. Der Tastaturfokus bleibt sichtbar. Dialog mit Beschreibung, optionalem PDF/Bild/XLSX-Anhang bis 5 MB (Dateiauswahlfeld mit zentralem zartblauem Hintergrund und weißer Auswahlfläche wie der aktive Objekte/Einheiten-Umschalter: zartgrauer Rahmen, dunkelgrüne kräftige Schrift, Dateiname daneben; native Dateiauswahl bleibt zugänglich), ausdrücklicher Einwilligung, Hinweis zur vorherigen Anonymisierung und temporären Speicherung als normaler Fließtext sowie zwei gleichwertig großen Aktionen. Gäste dürfen freiwillig melden; kein automatischer Belegversand, keine Übermittlung von OCR-Rohdaten, Kontakten, Dateinamen oder Nutzer-ID. Admin-Bereich „Importfehler“ listet offene/erledigte Meldungen; Download nur als Anhang mit Administratorberechtigung. Private verschlüsselte temporäre Ablage, keine Übernahme in Nutzer-/Website-/DB-Sicherung; Abschluss löscht Beschreibung und Beleg, Ablauf nach sieben Tagen (Zugriff gesperrt; Bereinigung bei regulärer API-Nutzung bzw. CLI cleanup.php). Keine dauerhafte Speicherung personenbezogener Inhalte.
+
+- Die zentrale Viewport-Konfiguration erlaubt den nativen Zwei-Finger-Zoom auf Mobilgeräten und Tablets, auch bei Abrechnungsvorschauen. Keine globale Zoom-Sperre; Drag-Griffe dürfen ihre spezifische Touch-Interaktion behalten.
+
+## Persönliche Datensicherung (28.12.2026)
+
+Im Kundenkonto erscheint ein gemeinsamer Menüpunkt „Datensicherung“ statt
+„Meine Daten exportieren“. Das Fenster bietet „Meine Daten sichern“ und
+„Daten wiederherstellen“ untereinander, gleich breit und im zentralen grünen
+Button-Stil, mit kurzen informativen Untertexten in der zentralen kleineren
+Schriftstufe. Normale Innenabstände, deutsche Silbentrennung, keine erzwungenen
+Zeilenumbrüche. Das Schließkreuz steht rechts oben ohne Hintergrund. Nach
+Dateiauswahl und Sicherungspasswort folgen Prüfung und Zusammenfassung. Vor
+der endgültigen Wiederherstellung wird der aktuelle Datenstand als separate
+Sicherung zum Download bereitgestellt und eine ausdrückliche Bestätigung
+verlangt. Admin-Datensicherung unverändert; keine Demo-Daten auf den Server.

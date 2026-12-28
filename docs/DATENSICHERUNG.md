@@ -320,3 +320,35 @@ sind keine Nutz- oder Website-Inhalte.
 Kurzzeitvermietung ist ein optionaler Eintrag `shortTerm` innerhalb der bestehenden Untermieterzuordnung (`amountCents`, `basis`, `includeSurplus`, optional `deductAncillary`); keine neue Tabelle. Persönliche Speicherung, verschlüsselte Nutzer-/Datenbanksicherung und bestehende Stammdatenexporte erfassen sie im selben Datensatz mit unveränderter ID; alte Datensätze ohne Feld bleiben unverändert. Weitere datierte Konditionen befinden sich optional in `shortTerm.terms` (UUID, Gültig-ab-Datum, eigene Betrags- und Verrechnungsfelder). Die erste Kondition behält ihren Beginn und die Zuordnungs-ID. Keine neue Tabelle: der verschlüsselte Nutzer-/Datenbankexport und das technische Wiederherstellungsblatt erfassen die vollständige Historie; das Fachblatt Untermietkonditionen erlaubt Änderungen vorhandener Konditionen, fehlende Zeilen löschen nichts.
 
 Die persönliche Statistikkachelauswahl ist optional `tiles` im bestehenden Schlüssel `nic-settlement-statistics-v1` (geordnete Liste von genau sechs oder neun freigegebenen Kennzahl-IDs ohne Dubletten). Sie wird über das vorhandene kontoabhängige Speichermodell wechselgerätefähig, im vollständigen Stammdatenexport und verschlüsselten Nutzerdaten-/Datenbankbackup unverändert wiederhergestellt. Altbestände ohne Feld behalten die ursprünglichen sechs Standardkacheln. Gast-/Demoeinstellungen bleiben browserlokal; keine zusätzliche Tabelle oder Migration.
+
+## Persönliche Datensicherung und Wiederherstellung
+
+Der kombinierte Kundenmenüpunkt verwendet eine gesonderte, mit einem selbst
+gewählten Sicherungspasswort (mind. 16 Zeichen) verschlüsselte JSON-Datei.
+Der Snapshot wird in einer eigenen Kontotransaktion erzeugt: persönlicher
+Profilstand zur Information, persönliche Anwendungsdaten, Einstellungen,
+Löschregister und gespeicherte Dokumente einschließlich Binärdaten. OAuth-
+Verbindungen sind ausgeschlossen; bestätigte E-Mail-Adresse, Versandhistorie,
+Kontorolle, Anmelde-/Sicherheitsdaten, Freischaltungen und Zahlungskontingente
+werden bei einer Wiederherstellung nicht verändert. Rechner- und Demo-Daten
+bleiben lokal. Alte lesbare persönliche JSON-Exporte und Admin-Sicherungen
+sind nicht als neue persönliche Sicherung importierbar. Der frühere reine
+Datenauszug bleibt über die bisherige Schnittstelle verfügbar.
+
+Authentifizierte Verschlüsselung (bestehende AES-GCM/PBKDF2-Komponente) und
+serverseitige Signatur schützen die vollständige Datei; die unveränderliche
+eigene Konto-ID bindet sie an den Besitzer. Die Prüfung gibt nur Metadaten,
+eine verschlüsselte Sicherung des aktuellen Stands und einen kurzlebigen
+an Sitzung, Datei und aktuellen Datenbestand gebundenen Nachweis zurück.
+Nach Bestätigung erfolgt die Wiederherstellung atomar unter der
+Kontosperre, mit erhöhten Revisionen und bytegenauer Prüfung vor Commit.
+Andere Konten, administrative und geschützte Datenbereiche werden weder
+gelesen noch verändert. Abweichende bzw. seit der Sicherung erweiterte
+Stammdaten, neue Dokumente sowie bereits gelöschte Datensätze werden
+konservativ abgewiesen, ebenso Änderungen am vorhandenen Abrechnungsarchiv.
+Kein stilles Überschreiben neuer Datensätze. Bei unbekannten Datenbereichen,
+falschem Passwort, Kontowechsel, beschädigter Datei oder Konflikt erfolgt
+keine Übernahme. Einzeldateigrenze aktuell 16 MB unkodierter Inhalte,
+24 MB Snapshot, Browser-Dateiauswahl höchstens 36 MB; größere Bestände
+werden ausdrücklich und vollständig abgewiesen (keine abgeschnittene
+Sicherung). Die bestehende administrative Backup-Funktion bleibt getrennt.

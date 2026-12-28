@@ -15,6 +15,7 @@ class SourceBaselineTest(unittest.TestCase):
             build(site)
             rendered = (site / "index.html").read_text(encoding="utf-8")
             self.assertEqual(rendered, render_source())
+            self.assertNotRegex(rendered, r'(?i)<meta[^>]+name="viewport"[^>]+(?:user-scalable\s*=\s*(?:no|0)|maximum-scale\s*=\s*1(?:[";, ]|$))')
             self.assertNotIn(LOGO_HTML, rendered)
             self.assertNotIn(LOGO_JS, rendered)
             self.assertIn('id="budgetFinanceTransfer"', rendered)

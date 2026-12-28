@@ -11,4 +11,5 @@ nic_query($db,'DELETE FROM nic_challenges WHERE expires_at<?',[nic_now()]);
 nic_query($db,'DELETE FROM nic_rate_limits WHERE window_start<?',[nic_now(-86400)]);
 nic_query($db,"DELETE FROM nic_users WHERE verified_at IS NULL AND role='user' AND created_at<?",[nic_now(-86400*7)]);
 nic_query($db,'DELETE FROM nic_audit WHERE created_at<?',[nic_now(-86400*180)]);
+nic_feedback_cleanup(nic_feedback_dir());
 echo "Bereinigung abgeschlossen.\n";

@@ -29,7 +29,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    // loading. Wait for the shared layout and enabled save control before editing.
    await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady && [...document.querySelectorAll('[id$="saveSettings"]')].some(button=>!button.disabled));
    await page.evaluate(()=>window.NICAdminUI.select('content'));
-   assert.equal(await page.locator('#nicAdminContent [role=tab]').count(),9);
+   assert.deepEqual(await page.locator('#nicAdminContent [role=tab]').evaluateAll(tabs=>tabs.map(tab=>tab.id)),
+    ['tab-company','tab-content','tab-buttons','tab-immobilien-abc','tab-layout','tab-social','tab-legal','tab-users','tab-stats','tab-import-feedback']);
    assert.equal(await page.locator('#nicAdminContent .admin-page[open]').count(),0);
    const settlementPage=page.locator('[data-admin-page="settlement"]');
    await settlementPage.locator(':scope > summary').click();

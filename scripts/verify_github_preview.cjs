@@ -477,14 +477,16 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
      const panel=mounted?workspace.shadowRoot.querySelector('.shell > .page.active').getBoundingClientRect():null;
      const nav=mounted?[...workspace.shadowRoot.querySelectorAll('.shell > .tabs,.shell > .settlement-page-menu')].find(el=>el.getClientRects().length):null;
      const tabs=nav?.getBoundingClientRect()??null;
-     return {inline:button.classList.contains('nic-demo-inline'),slot:button.assignedSlot?.name||'',position:css.position,line:parseFloat(css.borderBottomWidth),lineStyle:css.borderBottomStyle,scale,center:css.textAlign,
+     const swatch=document.createElement('span');swatch.style.backgroundColor='#edf0ef';button.append(swatch);
+     const expectedBackground=getComputedStyle(swatch).backgroundColor;swatch.remove();
+     return {inline:button.classList.contains('nic-demo-inline'),slot:button.assignedSlot?.name||'',position:css.position,line:parseFloat(css.borderBottomWidth),radius:css.borderTopLeftRadius,background:css.backgroundColor,expectedBackground,scale,center:css.textAlign,
       parent:mounted?button.parentElement===workspace:button.parentElement===card,
       left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom,cardLeft:cardBox.left,cardRight:cardBox.right,cardBottom:cardBox.bottom,
       expectedLeft:shell?.left??innerLeft,expectedRight:shell?.right??innerRight,panelTop:panel?.top??null,tabsBottom:tabs?.bottom??null,slotAfterTabs:button.assignedSlot?.previousElementSibling?.classList.contains('settlement-page-menu')};
     },mounted);
     assert.equal(geometry.inline,true);assert.equal(geometry.parent,true);assert.equal(geometry.position,'static');
-    assert.equal(geometry.slot,mounted?'nic-demo-indicator':'');assert.equal(geometry.lineStyle,'solid');
-    assert(geometry.line>0&&Math.abs((geometry.line-2)*geometry.scale)<=1,'Thin rule remains visible under desktop pixel rounding');assert.equal(geometry.center,'center');
+    assert.equal(geometry.slot,mounted?'nic-demo-indicator':'');assert.equal(geometry.line,0);assert.equal(geometry.radius,'9px');
+    assert.equal(geometry.background,geometry.expectedBackground);assert.equal(geometry.center,'center');
     assert(Math.abs(geometry.left-geometry.expectedLeft)<2&&Math.abs(geometry.right-geometry.expectedRight)<2,JSON.stringify(geometry));
     assert(geometry.left>geometry.cardLeft&&geometry.right<geometry.cardRight&&geometry.bottom<=geometry.cardBottom,JSON.stringify(geometry));
     if(mounted)assert(geometry.slotAfterTabs&&geometry.top>=geometry.tabsBottom&&geometry.bottom<=geometry.panelTop,JSON.stringify(geometry));
@@ -654,9 +656,11 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
      const bounds=await indicator.evaluate((button,mounted)=>{
       const rect=button.getBoundingClientRect(),root=document.querySelector('[data-settlement]')?.shadowRoot;
       const nav=mounted?root?.querySelector('.tabs').getBoundingClientRect():null;
-      return {fixed:getComputedStyle(button).position,inline:button.classList.contains('nic-demo-inline'),bottom:rect.bottom,top:rect.top,viewport:innerHeight,navBottom:nav?.bottom};
+      const css=getComputedStyle(button),swatch=document.createElement('span');swatch.style.backgroundColor='#edf0ef';button.append(swatch);const expectedBackground=getComputedStyle(swatch).backgroundColor;swatch.remove();
+      return {fixed:css.position,inline:button.classList.contains('nic-demo-inline'),bottom:rect.bottom,top:rect.top,viewport:innerHeight,navBottom:nav?.bottom,left:rect.left,right:rect.right,width:innerWidth,radius:css.borderBottomLeftRadius,background:css.backgroundColor,expectedBackground};
      },mounted);
      assert.equal(bounds.fixed,'fixed');assert.equal(bounds.inline,false);assert(Math.abs(bounds.bottom-bounds.viewport)<1,JSON.stringify(bounds));
+     assert(Math.abs(bounds.left)<1&&Math.abs(bounds.right-bounds.width)<1,JSON.stringify(bounds));assert.equal(bounds.radius,'0px');assert.equal(bounds.background,bounds.expectedBackground);
      if(mounted)assert(Math.abs(bounds.navBottom-bounds.top)<2,JSON.stringify(bounds));
     };
     await indicator.waitFor({state:'hidden'});
