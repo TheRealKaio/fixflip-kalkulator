@@ -356,5 +356,4 @@ body.nic-admin .content-media-item>img,body.nic-admin .content-media-item>.conte
 body.nic-admin .content-media-item>.content-media-pdf{display:grid;place-items:center;font-size:12px;background:#f6f1e9}
 body.nic-admin .content-media-item>.content-media-filename{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 body.nic-admin .content-media-panel button.content-media-remove{display:inline-flex;align-items:center;justify-content:center;flex:0 0 36px;width:36px;height:36px;min-height:0;padding:0!important;border:0!important;box-shadow:none!important;background:transparent!important;color:var(--ink,#172033)!important;cursor:pointer}
-body.nic-admin .content-media-panel button.content-media-remove:hover svg{stroke-width:2.2}
 body.nic-admin .content-media-panel button.content-media-remove:focus-visible{outline:2px solid currentColor;outline-offset:1px}
