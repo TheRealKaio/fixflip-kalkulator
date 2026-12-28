@@ -449,8 +449,6 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    const manual = content.locator('[data-nic-settlement-action="manual"]');
    const upload = content.locator('[data-nic-settlement-action="upload"]');
    const exit = settlement.getByRole('button',{name:'Beenden',exact:true});
-   assert.equal(await exit.locator('svg path').getAttribute('d'),'M19 12H5m7-7-7 7 7 7');
-   assert.equal(await exit.locator('svg').getAttribute('width'),'22');
    const openContacts = async () => {
     if (width === 390) {
      const menu = settlement.locator('.settlement-page-menu');
@@ -502,6 +500,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.waitForURL('**/nebenkostenabrechnung/?modus=manuell');
    const objectSummary=settlement.locator('summary').filter({hasText:'2. Objekt'});
    await objectSummary.waitFor({state:'visible'});
+   assert.equal(await exit.locator('svg path').getAttribute('d'),'M19 12H5m7-7-7 7 7 7');
+   assert.equal(await exit.locator('svg').getAttribute('width'),'22');
    await demoIndicator.waitFor({state:'visible'});
    await assertInlineIndicator(true);
    assert(await demoIndicator.locator('.nic-demo-indicator-chevron').isVisible());
