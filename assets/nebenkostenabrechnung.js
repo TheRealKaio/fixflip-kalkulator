@@ -1335,6 +1335,12 @@ Mit freundlichen Grüßen
      });
     });
   }
+  function settlementDirectionIcon(direction,cls='nic-direction-icon',size=22){
+   const paths={left:'M19 12H5m7-7-7 7 7 7',right:'M5 12h14m-7-7 7 7-7 7',chevronLeft:'m15 6-6 6 6 6',chevronRight:'m9 6 6 6-6 6',reset:'M3 10h5m-5 0V5m0 5 4-4a8 8 0 1 1 1 13'};
+   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+   for(const [key,value] of Object.entries({class:cls,width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(key,String(value));
+   const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',paths[direction]);svg.append(path);return svg;
+  }
   function initialize(root) {
     const detailsPanel = root.querySelector('#abrechnung [data-panel="1"]');
     const detailsGroups = [...detailsPanel.querySelectorAll('details')].filter(group =>
@@ -11683,12 +11689,6 @@ ${form.elements.fromName.value}`;
     }
     renderImportLogs();
     let importState=null;
-    function settlementDirectionIcon(direction,cls='nic-direction-icon',size=22){
-     const paths={left:'M19 12H5m7-7-7 7 7 7',right:'M5 12h14m-7-7 7 7-7 7',chevronLeft:'m15 6-6 6 6 6',chevronRight:'m9 6 6 6-6 6',reset:'M3 10h5m-5 0V5m0 5 4-4a8 8 0 1 1 1 13'};
-     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-     for(const [key,value] of Object.entries({class:cls,width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(key,String(value));
-     const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',paths[direction]);svg.append(path);return svg;
-    }
     function makeImportEl(tag,txt,cls){const el=document.createElement(tag);if(txt!==undefined)el.textContent=txt;if(cls)el.className=cls;return el;}
     function importActionRow(cancel,...apply){
      const row=makeImportEl('div',undefined,'import-action-row');
