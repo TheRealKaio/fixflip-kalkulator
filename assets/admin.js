@@ -118,9 +118,28 @@ function buildPage(group,route){
  group.append(page);
 }
 function escapeHtml(value){return String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
-function renderMediaLibrary(){const list=$('contentMediaList');if(!list)return;list.replaceChildren();const values=Object.values(mediaLibrary);if(!values.length){const e=document.createElement('p');e.className='helper';e.textContent='Noch keine Dateien hochgeladen.';list.append(e);}for(const item of values){const row=document.createElement('div');row.className='content-media-item';const label=document.createElement('span');label.textContent=(item.type==='pdf'?'PDF · ':'Bild · ')+item.name;const del=document.createElement('button');del.type='button';del.className='button content-media-remove';del.textContent='Datei löschen';del.addEventListener('click',()=>{if(!confirm('„'+item.name+'“ aus der Medienbibliothek löschen? Die Datei wird beim Speichern entfernt. Bereits verwendete Stellen müssen dann ebenfalls angepasst werden.'))return;delete mediaLibrary[item.id];renderMediaLibrary();$('contentMediaStatus').textContent='Datei zum Löschen vorgemerkt. Bitte global speichern.';markDirty();updatePreview();});row.append(label,del);list.append(row);}refreshMediaChoices();}
-function refreshMediaChoices(){document.querySelectorAll('[data-content-media-select]').forEach(select=>{const value=select.value;select.replaceChildren();const first=document.createElement('option');first.value='';first.textContent='Medium auswählen …';select.append(first);for(const item of Object.values(mediaLibrary)){const option=document.createElement('option');option.value=item.id;option.textContent=(item.type==='pdf'?'PDF · ':'Bild · ')+item.name;select.append(option);}if(mediaLibrary[value])select.value=value;});}
-function buildMediaLibraryPanel(){const panel=document.createElement('div');panel.className='form-card content-media-panel';panel.innerHTML='<h3>Medien für Content-Seiten</h3><p class="helper">Bilder und PDFs hier hochladen und anschließend im jeweiligen Contentfeld einfügen. Die Dateien werden zentral gespeichert.</p><input id="contentMediaFiles" aria-label="Bilder oder PDFs auswählen" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" multiple><p class="helper">PNG, JPG, WebP oder PDF. Dateien bis 5 MB je Datei.</p><div id="contentMediaList" class="content-media-list"></div><p id="contentMediaStatus" class="helper" role="status"></p>';const tools=$('panel-layout').querySelector('.configuration-tools');if(tools)tools.before(panel);else $('panel-layout').append(panel);$('contentMediaFiles').addEventListener('change',async e=>{try{for(const file of Array.from(e.target.files||[])){let item={id:crypto.randomUUID(),name:file.name.slice(0,120)};if(file.size>5*1024*1024)throw Error('Dateien dürfen höchstens 5 MB groß sein: '+file.name);if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){item.type='pdf';}else{if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Nicht unterstütztes Format: '+file.name);item.type='image';}if(!window.NICAccess?.uploadMedia)throw Error('Für den Medienupload ist die zentrale Admin-Anmeldung erforderlich.');const uploaded=await window.NICAccess.uploadMedia(file,item.id);mediaLibrary[uploaded.id]=uploaded;}renderMediaLibrary();markDirty();updatePreview();$('contentMediaStatus').textContent='Datei(en) vorbereitet. Bitte anschließend global speichern.';}catch(err){$('contentMediaStatus').textContent=err.message;$('contentMediaStatus').classList.add('error');}finally{e.target.value='';}});}
+async function uploadContentMedium(file){
+ if(file.size>5*1024*1024)throw Error('Dateien dürfen höchstens 5 MB groß sein: '+file.name);
+ if(!['image/png','image/jpeg','image/webp','application/pdf'].includes(file.type)&&!/\.pdf$/i.test(file.name))throw Error('Nicht unterstütztes Format: '+file.name);
+ if(!window.NICAccess?.uploadMedia)throw Error('Für den Medienupload ist die zentrale Admin-Anmeldung erforderlich.');
+ const item=await window.NICAccess.uploadMedia(file,crypto.randomUUID());
+ mediaLibrary[item.id]=item;renderMediaLibrary();markDirty();return item;
+}
+function renderMediaLibrary(){
+ const list=$('contentMediaList');if(!list)return;list.replaceChildren();
+ const values=Object.values(mediaLibrary);
+ if(!values.length){const e=document.createElement('p');e.className='helper';e.textContent='Noch keine Dateien hochgeladen.';list.append(e);}
+ for(const item of values){
+  const row=document.createElement('div');row.className='content-media-item';
+  if(item.type==='image'){const img=document.createElement('img');img.src='/api/index.php?r=media&id='+encodeURIComponent(item.id);img.alt='';img.width=56;img.height=56;img.style.objectFit='cover';img.style.borderRadius='8px';img.loading='lazy';row.append(img);}
+  const label=document.createElement('span');label.textContent=(item.type==='pdf'?'PDF · ':'Bild · ')+item.name;
+  const copy=document.createElement('button');copy.type='button';copy.className='button';copy.textContent='Referenz kopieren';copy.onclick=async()=>{try{await navigator.clipboard.writeText('{{media.'+item.id+'}}');$('contentMediaStatus').textContent='Medienreferenz kopiert.';}catch{ $('contentMediaStatus').textContent='Kopieren nicht möglich.';}};
+  const del=document.createElement('button');del.type='button';del.className='button content-media-remove';del.textContent='Datei löschen';del.addEventListener('click',()=>{if(!confirm('„'+item.name+'“ aus der Medienbibliothek löschen? Die Datei wird beim Speichern entfernt. Bereits verwendete Stellen müssen dann ebenfalls angepasst werden.'))return;delete mediaLibrary[item.id];renderMediaLibrary();$('contentMediaStatus').textContent='Datei zum Löschen vorgemerkt. Bitte global speichern.';markDirty();updatePreview();});
+  row.append(label,copy,del);list.append(row);
+ }refreshMediaChoices();
+}
+function refreshMediaChoices(){document.querySelectorAll('[data-content-media-select]').forEach(select=>{const value=select.value;select.replaceChildren();select.append(new Option('Medium auswählen …',''));for(const item of Object.values(mediaLibrary))select.append(new Option((item.type==='pdf'?'PDF · ':'Bild · ')+item.name,item.id));if(mediaLibrary[value])select.value=value;});}
+function buildMediaLibraryPanel(){const panel=document.createElement('div');panel.className='form-card content-media-panel';panel.innerHTML='<h3>Medien für Content-Seiten</h3><p class="helper">Bilder und PDFs zentral verwalten oder direkt im jeweiligen Inhalt hochladen.</p><input id="contentMediaFiles" aria-label="Bilder oder PDFs auswählen" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" multiple><p class="helper">PNG, JPG, WebP oder PDF. Dateien bis 5 MB je Datei.</p><div id="contentMediaList" class="content-media-list"></div><p id="contentMediaStatus" class="helper" role="status"></p>'; $('contentEditors').before(panel);$('contentMediaFiles').addEventListener('change',async e=>{try{for(const file of Array.from(e.target.files||[]))await uploadContentMedium(file);updatePreview();$('contentMediaStatus').textContent='Datei(en) vorbereitet. Bitte anschließend global speichern.';}catch(err){$('contentMediaStatus').textContent=err.message;}finally{e.target.value='';}});}
 // Public links and the tile generator use one catalog.
 const settlementLinkTargets={
  settlement:{label:'Nebenkostenabrechnung',href:'/nebenkostenabrechnung/'},
@@ -186,14 +205,31 @@ function addContentLayoutButtons(input){
  const select=document.createElement('select');select.className='content-media-select';select.dataset.contentMediaSelect='true';select.setAttribute('aria-label','Medium zum Einfügen auswählen');
  const mediaActions=document.createElement('div');mediaActions.className='content-layout-actions content-media-actions';
  const insert=document.createElement('button');insert.type='button';insert.className='button content-layout-button';insert.textContent='Medium einfügen';
- insert.addEventListener('click',()=>{
-  const item=mediaLibrary[select.value];if(!item){notice.textContent='Bitte zuerst ein Medium auswählen.';return;}
-  const start=input.selectionStart,end=input.selectionEnd;
-  const markup=item.type==='image'?'\\n<img src="{{media.'+item.id+'}}" alt="'+escapeHtml(item.name.replace(/\\.[^.]+$/,''))+'" loading="lazy">\\n':'\\n<a href="{{media.'+item.id+'}}" target="_blank" rel="noopener">PDF ansehen: '+escapeHtml(item.name)+'</a>\\n';
-  if(input.value.length-(end-start)+markup.length>input.maxLength){notice.textContent='Der Eintrag überschreitet das Zeichenlimit.';return;}
-  input.setRangeText(markup,start,end,'end');input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));notice.textContent=(item.type==='image'?'Bild':'PDF-Link')+' eingefügt.';
- });
- mediaActions.append(insert);mediaRow.append(select,mediaActions);
+ function applyMedium(item,start=input.selectionStart,end=input.selectionEnd){
+  const source=input.value,ref='{{media.'+item.id+'}}';
+  const tokens=[...source.matchAll(/<!--[\s\S]*?-->|<(?:style|script)\b(?:[^"'<>]|"[^"]*"|'[^']*')*>[\s\S]*?<\/(?:style|script)\s*>|<\/?[a-z][\w:-]*(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi)];
+  const tag=tokens.find(t=>start>=t.index&&end<=t.index+t[0].length&&start<t.index+t[0].length&&/^<img(?=[\s/>])/i.test(t[0]));
+  let markup;
+  if(tag){
+   if(item.type!=='image')throw Error('Bitte ein Bild für diesen Bildplatzhalter auswählen.');
+   const attrs=[...tag[0].slice(4).matchAll(/\s+([^\s=<>/"']+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>]+))?/g)];
+   const src=attrs.filter(f=>f[1].toLowerCase()==='src');
+   if(src.length!==1)throw Error('Das Bildelement benötigt genau ein src-Attribut.');
+   start=tag.index+4+src[0].index;end=start+src[0][0].length;markup=' src="'+ref+'"';
+  }else{
+   if(tokens.some(t=>start===end?start>t.index&&start<t.index+t[0].length:start<t.index+t[0].length&&end>t.index))throw Error('Bitte den Cursor zwischen HTML-Elemente oder in ein vorhandenes Bildelement setzen.');
+   markup=item.type==='image'?'<img class="ic-media" src="'+ref+'" alt="'+escapeHtml(item.name.replace(/\.[^.]+$/,''))+'" loading="lazy">':'<a href="'+ref+'" target="_blank" rel="noopener">PDF ansehen: '+escapeHtml(item.name)+'</a>';
+  }
+  if(source.length-end+start+markup.length>input.maxLength)throw Error('Der Eintrag überschreitet das Zeichenlimit.');
+  input.setRangeText(markup,start,end,'end');input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));notice.textContent=tag?'Bild ersetzt.':item.type==='image'?'Bild eingefügt.':'PDF-Link eingefügt.';
+ }
+ insert.addEventListener('click',()=>{try{const item=mediaLibrary[select.value];if(!item)throw Error('Bitte zuerst ein Medium auswählen.');applyMedium(item);}catch(err){notice.textContent=err.message;}});
+ const upload=document.createElement('input');upload.type='file';upload.accept='image/png,image/jpeg,image/webp,application/pdf,.pdf';upload.hidden=true;
+ const uploadButton=document.createElement('button');uploadButton.type='button';uploadButton.className='button content-layout-button';uploadButton.textContent='Datei direkt einfügen';
+ let selection;
+ uploadButton.onclick=()=>{selection={start:input.selectionStart,end:input.selectionEnd,source:input.value};upload.click();};
+ upload.addEventListener('change',async()=>{const file=upload.files[0];if(!file)return;uploadButton.disabled=true;try{const item=await uploadContentMedium(file);if(selection.source!==input.value)throw Error('Inhalt wurde geändert. Bitte das hochgeladene Medium erneut auswählen.');select.value=item.id;applyMedium(item,selection.start,selection.end);}catch(err){notice.textContent=err.message;updatePreview();}finally{upload.value='';uploadButton.disabled=false;}});
+ select.addEventListener('change',event=>event.stopPropagation());mediaActions.append(insert,uploadButton,upload);mediaRow.append(select,mediaActions);
  const linkRow=document.createElement('div');linkRow.className='content-tool-row content-link-row';
  const linkSelect=document.createElement('select');linkSelect.className='content-media-select content-link-select';linkSelect.setAttribute('aria-label','Linkziel auswählen');
  linkSelect.append(new Option('Linkziel auswählen …',''));
