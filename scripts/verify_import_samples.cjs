@@ -175,6 +175,18 @@ async function verifyImportSamples(page, width) {
   if(mobile)assert.match(await owningCard.locator('.nic-example-label').innerText(),index===0?/Einzelabrechnung/:/Objektdaten/);
   else assert.match(await link.innerText(),index===0?/WEG-Einzelabrechnung/:/Kontakte und Objektdaten/);
   assert.equal(await link.getAttribute('download'),file);
+  const icon=link.locator('svg.billing-template-download-icon');
+  assert.equal(await icon.count(),1);
+  assert.equal(await icon.getAttribute('aria-hidden'),'true');
+  assert.equal(await icon.getAttribute('viewBox'),'0 0 24 24');
+  assert.equal(await icon.locator('path').getAttribute('d'),'M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4');
+  const sizing=await link.evaluate(el=>{
+   const icon=el.querySelector('svg'),label=el.querySelector('.billing-template-download-label'),style=getComputedStyle(icon),a=el.getBoundingClientRect(),i=icon.getBoundingClientRect(),t=label.getBoundingClientRect();
+   return {w:parseFloat(style.width),h:parseFloat(style.height),stroke:style.strokeWidth,hasGlyph:getComputedStyle(el,'::before').content,scaledWidth:i.width,scaledHeight:i.height,overlap:i.right>t.left+.5,overflow:t.right>a.right+.5};
+  });
+  assert.equal(sizing.w,24,JSON.stringify(sizing));assert.equal(sizing.h,24);
+  assert.equal(sizing.stroke,'2px');assert.equal(sizing.hasGlyph,'none');
+  assert(sizing.scaledWidth>=17&&sizing.scaledHeight>=17&&!sizing.overlap&&!sizing.overflow,JSON.stringify(sizing));
   const bytes=await link.evaluate(async el=>{
    const response=await fetch(el.href);if(!response.ok)throw Error('Missing workbook '+el.href);
    return Array.from(new Uint8Array(await response.arrayBuffer()));

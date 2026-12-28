@@ -11547,7 +11547,13 @@ ${form.elements.fromName.value}`;
     const billingTemplateFile='Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx';
     function templateDownload(kind,label='Excel-Vorlage herunterladen'){
      const file=kind==='billing'?billingTemplateFile:masterTemplateFile;
-     const link=makeImportEl('a',label,'billing-template-download');
+     const link=makeImportEl('a',undefined,'billing-template-download');
+     const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+     icon.setAttribute('class','billing-template-download-icon');
+     icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('width','24');icon.setAttribute('height','24');
+     icon.setAttribute('aria-hidden','true');icon.setAttribute('focusable','false');
+     icon.innerHTML=archiveDownloadIcon;
+     link.append(icon,makeImportEl('span',label,'billing-template-download-label'));
      link.href=new URL('import-samples/'+file,assetBase).href;
      link.download=file;
      link.setAttribute('aria-label',kind==='billing'?'Excel-Vorlage für Einzelabrechnungen herunterladen':'Excel-Vorlage für Kunden- und Objektdaten herunterladen');
@@ -17641,8 +17647,7 @@ ${form.elements.fromName.value}`;
       .billing-template-bar > strong{grid-column:1/-1}
       .billing-template-bar > a{display:flex;align-items:center;gap:10px;border:1px solid var(--nic-border);border-radius:10px;padding:12px;min-height:44px}
 
-      .billing-template-bar .billing-template-download{text-align:start;text-underline-offset:3px}
-      .billing-template-bar .billing-template-download::before{content:'↓';display:inline-block;margin-inline-end:6px;text-decoration:none}
+      .billing-template-bar .billing-template-download{text-align:start;justify-content:flex-start;text-underline-offset:3px}
       @supports(grid-template-rows:subgrid){
        .nic-example-card{grid-row:span 2;grid-template-rows:subgrid}
        .nic-example-tile{grid-row:1}
@@ -17650,7 +17655,9 @@ ${form.elements.fromName.value}`;
       }
       .nic-example-card .nic-example-tile:focus-visible{border-color:var(--nic-settlement-blue);outline-offset:3px}
       .nic-example-mobile{display:none}
-      .billing-template-download{padding:7px 4px;color:var(--nic-green);text-align:center;hyphens:auto;overflow-wrap:anywhere;font-size:var(--nic-subtext-font-size,14px)}
+      .billing-template-download{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:7px 4px;color:var(--nic-green);text-align:center;hyphens:auto;overflow-wrap:anywhere;font-size:var(--nic-subtext-font-size,14px)}
+      .billing-template-download-icon{display:block;width:24px;height:24px;flex:0 0 24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+      .billing-template-download-label{min-width:0}
       .nic-example-dialog{box-sizing:border-box;width:min(720px,94vw);max-height:90vh;padding:16px;border:1px solid var(--nic-border);border-radius:16px;background:#fff;color:var(--nic-ink);overflow:auto;font:inherit;hyphens:auto}
       .nic-example-dialog::backdrop{background:rgba(18,28,39,.55)}
       .nic-example-dialog img{display:block;object-fit:contain;width:100%;height:auto;margin:12px 0}
