@@ -63,7 +63,7 @@ body:not(.nic-embed) .budget-apply-btn,
 body:not(.nic-embed) #applyTradeSuggestions,
 body:not(.nic-embed) .save-reno-btn{background:var(--nic-green-bg,#075c55)!important;border-color:var(--nic-green-bg,#075c55)!important;color:var(--nic-green-text,#fff)!important}
 body:not(.nic-embed) #applyTradeSuggestions{max-width:calc(100% - 52px);min-width:0}
-body:not(.nic-embed) .nic-clear-reno{width:42px;min-width:42px;min-height:42px;border-radius:10px;background:transparent!important;border:0!important;color:var(--ink,#172033)!important}
+body:not(.nic-embed) .nic-clear-reno{width:42px;min-width:42px;min-height:42px;border-radius:10px;}
 
 /* Screenshot corrections: footer spacing and scoped renovation controls. */
 body:not(.nic-embed) .footer-note,
@@ -83,8 +83,7 @@ body:not(.nic-embed) .nic-reno-action-row #applyTradeSuggestions{
 body:not(.nic-embed) .nic-reno-action-row .nic-clear-reno{
  display:inline-flex!important;flex:0 0 42px!important;align-items:center;justify-content:center;
  width:42px!important;min-width:42px!important;height:42px;min-height:42px;
- padding:0!important;margin:0!important;background:transparent!important;border:0!important;
- color:var(--ink,#172033)!important;border-radius:10px
+ padding:0!important;margin:0!important;border-radius:10px
 }
 @media(orientation:landscape) and (max-height:600px){
  body:not(.nic-embed) .nic-reno-action-row #applyTradeSuggestions{padding:8px!important}
@@ -972,5 +971,3 @@ body:not(.nic-embed) .footer-note{padding-top:5px!important}
 .nic-direction-icon{display:inline-block;vertical-align:middle;flex:none}
 .nic-admin-back > span:first-child{display:inline-flex;vertical-align:middle;margin-inline-end:6px}
 
-body:not(.nic-embed) .nic-reno-action-row button.nic-clear-reno{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--ink,#172033)!important;filter:none!important;transform:none!important}
-body:not(.nic-embed) .nic-clear-reno:hover svg{stroke-width:2.5}

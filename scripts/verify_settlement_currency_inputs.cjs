@@ -3,7 +3,7 @@ const checkCardLayout=require('./check_financing_card_layout.cjs');
 const assert=require('node:assert/strict');
 const {chromium,webkit}=require('playwright');
 const fs=require('node:fs');
-const source=['export-filenames.js','immo-profitability.js','settlement-demo.js','settlement-workbook.js','nebenkostenabrechnung.js'].map(file=>fs.readFileSync('assets/'+file,'utf8')).join('\n');
+const source=['export-filenames.js','immo-profitability.js','settlement-demo.js'].map(file=>fs.readFileSync('assets/'+file,'utf8')).concat(require('./read-settlement-source.cjs')()).join('\n');
 const draftKey='nic-settlement-draft-v1';
 const url='http://localhost/nebenkostenabrechnung/?modus=manuell';
 const html='<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><main id="nicContentView"></main><script src="/app.js"></script></html>';

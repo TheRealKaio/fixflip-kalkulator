@@ -4,7 +4,7 @@
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const source=['export-filenames.js','immo-profitability.js','settlement-demo.js','settlement-workbook.js','nebenkostenabrechnung.js'].map(file=>fs.readFileSync('assets/'+file,'utf8')).join('\n');
+const source=['export-filenames.js','immo-profitability.js','settlement-demo.js'].map(file=>fs.readFileSync('assets/'+file,'utf8')).concat(require('./read-settlement-source.cjs')()).join('\n');
 const authStyles=fs.readFileSync('assets/user-access.js','utf8').match(/const css=element\('style'\);css\.textContent=`([\s\S]*?)`;document\.head\.append\(css\)/)[1];
 const html='<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/checkbox.css" data-nic-checkboxes><link rel="stylesheet" href="/theme.css"><style>'+authStyles+'</style><main id="nicContentView"></main><script src="/one-tap-select.js"></script><script src="/app.js"></script></html>';
 const url='http://localhost/nebenkostenabrechnung/?modus=manuell';

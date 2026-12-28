@@ -2,5 +2,12 @@
 const fs=require('node:fs');
 const path=require('node:path');
 module.exports=function readSettlementSource(){
- return ['settlement-workbook.js','nebenkostenabrechnung.js'].map(name=>fs.readFileSync(path.join(__dirname,'..','assets',name),'utf8')).join('\n');
+ const read=name=>fs.readFileSync(path.join(__dirname,'..','assets',name),'utf8');
+ // Standalone browser fixtures do not load the full site settings runtime.
+ // Use the actual shared definitions, not a second copy of the icon or CSS.
+ const settings=read('site-settings.js');
+ const definitions=settings.match(/^  const deleteIcon(?:Css)? = .+;$/gm);
+ if(definitions?.length!==2)throw Error('Missing shared delete icon definitions');
+ const shared='(()=>{'+definitions.join('\n')+';window.NICSettings=Object.assign(window.NICSettings||{},{deleteIcon,deleteIconCss});})();';
+ return [shared,read('settlement-workbook.js'),read('nebenkostenabrechnung.js')].join('\n');
 };

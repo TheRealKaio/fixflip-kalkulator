@@ -3390,10 +3390,13 @@ function nic_run(): void {
         $id=$_GET['id']??'';if(!is_string($id)||!preg_match('/^[a-f0-9-]{36}$/iD',$id))nic_fail('Datei nicht gefunden.',404);
         $settingsRow=nic_query($db,'SELECT payload FROM nic_settings WHERE id=1')->fetchColumn();
         $settings=$settingsRow?json_decode($settingsRow,true,16,JSON_THROW_ON_ERROR):[];
-        if(!isset($settings['mediaLibrary'][$id]))nic_fail('Datei nicht gefunden.',404);
+        $published=isset($settings['mediaLibrary'][$id]);
+        if(!$published && (nic_session($db,$c,false)['role']??null)!=='admin')nic_fail('Datei nicht gefunden.',404);
         nic_media_table($db);$media=nic_query($db,'SELECT name,mime_type,file_data,size_bytes FROM nic_media WHERE id=?',[$id])->fetch(PDO::FETCH_ASSOC);
         if(!$media)nic_fail('Datei nicht gefunden.',404);
-        header('Content-Type: '.$media['mime_type']);header('Content-Length: '.(int)$media['size_bytes']);header('Cache-Control: public, max-age=3600');header('Content-Disposition: inline; filename="media-'.$id.($media['mime_type']==='application/pdf'?'.pdf':'.img').'"');header('X-Content-Type-Options: nosniff');
+        $extensions=['application/pdf'=>'pdf','image/png'=>'png','image/jpeg'=>'jpg','image/webp'=>'webp'];
+        $extension=$extensions[$media['mime_type']]??null;if(!$extension)nic_fail('Dateiformat nicht unterstützt.',415);
+        header('Content-Type: '.$media['mime_type']);header('Content-Length: '.(int)$media['size_bytes']);header('Cache-Control: '.($published?'public, max-age=3600':'private, no-store'));header('Vary: Cookie');header('Content-Disposition: inline; filename="media-'.$id.'.'.$extension.'"');header('X-Content-Type-Options: nosniff');
         echo $media['file_data'];exit;
     }
     if ($route === 'health' && $method === 'GET') {
