@@ -561,7 +561,33 @@ async function openAccountMenu(){
  }catch(error){demo.disabled=false;notice.textContent=error.message;}});
  actions.append(demo);
  if(!administrator&&!active)actions.append(element('p','Testen, ohne eigene Daten zu verändern.',{class:'nic-account-demo-hint',lang:'de'}));
- }accountTool(modal,actions,'Freischaltungen und Gutscheine',openProductAccess);if(user.role==='employee')accountTool(modal,actions,'Benutzerverwaltung',openEmployeeWorkspace);const security=element('button','Sicherheit & 2FA',{type:'button'});security.addEventListener('click',()=>{modal.close();openSecurity().catch(error=>showNotice(error.message));});actions.append(security);const recovery=element('button','Wiederherstellungscodes',{type:'button'});recovery.addEventListener('click',()=>{modal.close();openRecoveryCodes().catch(error=>showNotice(error.message));});actions.append(recovery);const sessions=element('button','Aktive Anmeldesitzungen',{type:'button'});sessions.addEventListener('click',()=>{modal.close();openSessions().catch(error=>showNotice(error.message));});actions.append(sessions);const prefs=element('button','Persönliche Einstellungen',{type:'button'});prefs.addEventListener('click',()=>{modal.close();openPreferences().catch(error=>showNotice(error.message));});actions.append(prefs);if(user.role!=='admin'){const exportButton=element('button','Datensicherung',{type:'button'});exportButton.addEventListener('click',()=>{modal.close();openPersonalBackup().catch(error=>showNotice(error.message));});actions.append(exportButton);}if(user.role!=='admin'){const remove=element('button','Kundenkonto löschen',{type:'button'});remove.addEventListener('click',()=>{modal.close();openDeleteAccount().catch(error=>showNotice(error.message));});actions.append(remove);}if(user.role==='admin')go('Zum Adminportal','#admin');const out=element('button','Abmelden',{type:'button'});out.addEventListener('click',async()=>{out.disabled=true;try{await logout();}catch(error){out.disabled=false;notice.textContent=error.message;}});const close=element('button','Schließen',{type:'button',class:'nic-account-menu-close-text'});close.addEventListener('click',()=>modal.close());const closeIcon=element('button',null,{type:'button',class:'nic-demo-close nic-account-menu-close-icon','aria-label':'Schließen'});closeIcon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';closeIcon.addEventListener('click',()=>modal.close());const heading=element('div',null,{class:'nic-account-menu-head'});heading.append(title,closeIcon);const notice=element('p',null,{role:'status'});actions.append(out,close);modal.append(heading,name,actions,notice);modal.addEventListener('close',()=>{modal.remove();if(trigger){trigger.setAttribute('aria-expanded','false');const label=trigger.querySelector('span');if(label)label.textContent=label.textContent.replace(/ −$/,' +');trigger.focus({preventScroll:true});}},{once:true});document.body.append(modal);modal.showModal();if(trigger){trigger.setAttribute('aria-expanded','true');const label=trigger.querySelector('span');if(label)label.textContent=label.textContent.replace(/ \+$/,' −');}
+ }accountTool(modal,actions,'Freischaltungen und Gutscheine',openProductAccess);if(user.role==='employee')accountTool(modal,actions,'Benutzerverwaltung',openEmployeeWorkspace);const security=element('button','Sicherheit & 2FA',{type:'button'});security.addEventListener('click',()=>{modal.close();openSecurity().catch(error=>showNotice(error.message));});actions.append(security);const recovery=element('button','Wiederherstellungscodes',{type:'button'});recovery.addEventListener('click',()=>{modal.close();openRecoveryCodes().catch(error=>showNotice(error.message));});actions.append(recovery);const sessions=element('button','Aktive Anmeldesitzungen',{type:'button'});sessions.addEventListener('click',()=>{modal.close();openSessions().catch(error=>showNotice(error.message));});actions.append(sessions);const prefs=element('button','Persönliche Einstellungen',{type:'button'});prefs.addEventListener('click',()=>{modal.close();openPreferences().catch(error=>showNotice(error.message));});actions.append(prefs);if(user.role!=='admin'){const exportButton=element('button','Datensicherung',{type:'button'});exportButton.addEventListener('click',()=>{modal.close();openPersonalBackup().catch(error=>showNotice(error.message));});actions.append(exportButton);}if(user.role!=='admin'){const remove=element('button','Kundenkonto löschen',{type:'button'});remove.addEventListener('click',()=>{modal.close();openDeleteAccount().catch(error=>showNotice(error.message));});actions.append(remove);}if(user.role==='admin')go('Zum Adminportal','#admin');const out=element('button','Abmelden',{type:'button'});out.addEventListener('click',async()=>{out.disabled=true;try{await logout();}catch(error){out.disabled=false;notice.textContent=error.message;}});const close=element('button','Schließen',{type:'button',class:'nic-account-menu-close-text'});close.addEventListener('click',()=>modal.close());const closeIcon=element('button',null,{type:'button',class:'nic-demo-close nic-account-menu-close-icon','aria-label':'Schließen'});closeIcon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';closeIcon.addEventListener('click',()=>modal.close());const heading=element('div',null,{class:'nic-account-menu-head'});heading.append(title,closeIcon);const notice=element('p',null,{role:'status'});actions.append(out,close);modal.append(heading,name,actions,notice);const viewport=window.visualViewport;
+ // A dialog in the 75%-density desktop body is itself scaled. A raw
+ // 100dvh max-height would cap its visible height at only 75% of the screen.
+ // Measure rendered-to-layout width instead of assuming desktop or browser zoom.
+ function fitAccountMenu(){
+  if(typeof modal.getBoundingClientRect!=='function'||!modal.offsetWidth)return;
+  const scale=modal.getBoundingClientRect().width/modal.offsetWidth;
+  const available=viewport?.height??window.innerHeight;
+  if(!Number.isFinite(scale)||scale<=0||!Number.isFinite(available)||available<=24)return;
+  modal.style.setProperty('--nic-account-menu-available',((available-24)/scale)+'px');
+  modal.style.setProperty('--nic-account-menu-shift','0px');
+  modal.classList.remove('nic-account-menu-compact');
+  // Compact only if the natural menu would otherwise overflow; keep the
+  // regular typography and at least 44px tall controls.
+  if(modal.scrollHeight>modal.clientHeight+1)modal.classList.add('nic-account-menu-compact');
+  // WebKit can center a top-layer dialog against the zoom-expanded body
+  // while reporting an unscaled rect. Center against the visual viewport.
+  let shift=0;
+  const center=(viewport?.offsetTop??0)+available/2;
+  for(let i=0;i<4;i++){
+   const rect=modal.getBoundingClientRect(),delta=center-(rect.top+rect.height/2);
+   if(Math.abs(delta)<.5)break;
+   shift+=delta/scale;
+   modal.style.setProperty('--nic-account-menu-shift',shift+'px');
+  }
+ }
+ modal.addEventListener('close',()=>{window.removeEventListener?.('resize',fitAccountMenu);viewport?.removeEventListener('resize',fitAccountMenu);modal.remove();if(trigger){trigger.setAttribute('aria-expanded','false');const label=trigger.querySelector('span');if(label)label.textContent=label.textContent.replace(/ −$/,' +');trigger.focus({preventScroll:true});}},{once:true});document.body.append(modal);modal.showModal();fitAccountMenu();window.addEventListener?.('resize',fitAccountMenu);viewport?.addEventListener('resize',fitAccountMenu);if(trigger){trigger.setAttribute('aria-expanded','true');const label=trigger.querySelector('span');if(label)label.textContent=label.textContent.replace(/ \+$/,' −');}
 }
 async function readPreferences(owner){const response=await privateData('account-preferences',undefined,undefined,owner);return {confirmDownloads:response.payload?.confirmDownloads!==false,showFullName:response.payload?.showFullName!==false,revision:response.revision};}
 async function openPreferences(){
@@ -822,7 +848,7 @@ function mountUsers(){
  addBackupControls(backup,'users');
  backupRow.append(backupButton,importButton,importFile);backup.append(element('p','Optional: CSV-Nutzerliste für Stammdatenübertragung (keine Datensicherung).'),backupRow,backupStatus);
  addBackupControls(systemBackup,'website');
- systemBackup.append(element('h3','Vollständige Notfallsicherung'),element('p','Die Datenbank-Sicherung enthält beide Bereiche aus demselben Zeitpunkt sowie das Audit-Protokoll. Alle JSON-Sicherungen benötigen aktive 2FA und eine eigene Passphrase. Außerhalb des Servers aufbewahren. Programmcode, Server-Konfiguration und Zugangsdaten separat sichern. Wiederherstellung mit Wartungsmodus und verschlüsselter Rückfallsicherung.'));
+ systemBackup.append(element('h3','Vollständige Notfallsicherung'),element('p','Die Datenbank-Sicherung enthält beide Bereiche aus demselben Zeitpunkt sowie das Audit-Protokoll. Alle JSON-Sicherungen benötigen aktive 2FA und eine eigene Passphrase. Außerhalb des Servers aufbewahren. Programmcode, Server-Konfiguration und Zugangsdaten separat sichern. Mit „Prüfen“ kontrollierst du eine Sicherung, ohne Daten zu verändern. Bei der Wiederherstellung wird die Datei automatisch geprüft und der bisherige Datenstand gesichert.'));
  addBackupControls(systemBackup,'full');
  const maintenanceOn=element('button','Wartungsmodus aktivieren',{type:'button'});
  const maintenanceOff=element('button','Wartungsmodus beenden',{type:'button'});
@@ -896,30 +922,40 @@ function mountUsers(){
   try{if(action!=='export')selectedBackup=await readSystemBackupFile(file);}
   catch(error){systemStatus.textContent=error.message;setBackupBusy(false);systemFile.value='';return;}
  const dialog=element('dialog',null,{'aria-label':'Sicherungspassphrase'});dialog.className='nic-auth-dialog';
-  const form=element('form');form.innerHTML='<h2>Sicherungspassphrase</h2><p>Mindestens 16 Zeichen. Bewahre die Passphrase getrennt von der Sicherung auf.</p><label>Passphrase<input type="password" name="pass" autocomplete="new-password" minlength="16" maxlength="512" required></label><div class="nic-auth-actions"><button type="submit">Fortfahren</button><button type="button" data-cancel>Abbrechen</button></div>';
-  if(action==='export'){const label=element('label','Passphrase wiederholen');label.append(element('input',null,{type:'password',name:'repeat',autocomplete:'new-password',required:''}));form.querySelector('.nic-auth-actions').before(label);}
+  const form=element('form');form.innerHTML='<h2>Sicherungspassphrase</h2><p></p><label>Passphrase<input type="password" name="pass" autocomplete="new-password" minlength="16" maxlength="512" required></label><div class="nic-auth-actions"><button type="submit">Fortfahren</button><button type="button" data-cancel>Abbrechen</button></div>';
+  const explanation=form.querySelector('p');
+  if(action==='export'){
+   explanation.textContent='Mindestens 16 Zeichen. Bewahre die Passphrase getrennt von der Sicherung auf.';
+   const label=element('label','Passphrase wiederholen');label.append(element('input',null,{type:'password',name:'repeat',autocomplete:'new-password',required:''}));form.querySelector('.nic-auth-actions').before(label);
+  }else if(action==='check'){
+   explanation.textContent='Die Sicherungsdatei wird auf Integrität und Kompatibilität geprüft. Es werden keine Daten wiederhergestellt.';
+   form.elements.pass.autocomplete='current-password';
+  }else{
+   explanation.textContent=scopeLabels[scope]+' wiederherstellen? '+(scope==='full'?'Der gesamte Datenbestand wird ersetzt.':'Nur der gewählte Datenbereich wird ersetzt.')+' Die Datei wird automatisch geprüft, der bisherige Datenstand gesichert und Nutzerzugriffe werden vorübergehend gesperrt.';
+   form.querySelector('button[type=submit]').textContent='Wiederherstellen';
+   form.elements.pass.autocomplete='current-password';
+  }
   dialog.append(form);document.body.append(dialog);
   try{
    const passphrase=await new Promise(resolve=>{let value=null;form.addEventListener('submit',e=>{e.preventDefault();if(action==='export'&&form.elements.pass.value!==form.elements.repeat.value){form.elements.repeat.setCustomValidity('Passphrasen stimmen nicht überein.');form.elements.repeat.reportValidity();return;}value=form.elements.pass.value;dialog.close();});form.elements.repeat?.addEventListener('input',()=>form.elements.repeat.setCustomValidity(''));form.querySelector('[data-cancel]').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{dialog.remove();resolve(value);},{once:true});dialog.showModal();});
    if(passphrase===null)return;
    const secondFactor=await sensitiveFactor();if(!secondFactor)throw Error('Aktive Zwei-Faktor-Authentifizierung erforderlich.');
-   const body={action:action==='export'?'export':'validate',scope,passphrase,secondFactor};
+   // In restore mode the clearly labeled submit button above is the
+   // explicit confirmation. No second factor or extra confirmation follows.
+   const body={action:action==='restore'?'restore-confirmed':action,scope,passphrase,secondFactor};
    if(selectedBackup)body.backup=selectedBackup;
+   if(action==='restore')body.confirm='RESTORE CURRENT DATABASE';
+   systemStatus.textContent=action==='export'?'Sicherung wird erstellt …':action==='check'?'Sicherung wird geprüft …':'Sicherung wird geprüft und wiederhergestellt …';
    const result=await api('system-backup',body);
    if(action==='export'){
     if(result.scope!==scope||!['nic-system-backup-v1','nic-system-backup-v2'].includes(result.backup?.format))throw Error('Sicherung nicht bestätigt.');
-    const blob=new Blob([JSON.stringify(result.backup)],{type:'application/json'}),url=URL.createObjectURL(blob);const link=element('a');link.href=url;link.download=window.NICExportNames.name(scope==='full'?'Systemsicherung':scopeLabels[scope]+'-Sicherung','json',{time:'seconds'});link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);systemStatus.textContent='Verschlüsselte '+scopeLabels[scope]+'-Sicherung zum Download bereitgestellt.'+(blob.size>36000000?' Datei über 36 MB: Wiederherstellung nur über einen geprüften Server-Weg, nicht über den Browser.':'');
-   }else{
+    const blob=new Blob([JSON.stringify(result.backup)],{type:'application/json'}),url=URL.createObjectURL(blob);const link=element('a');link.href=url;link.download=window.NICExportNames.name(scope==='full'?'Systemsicherung':scopeLabels[scope]+'-Sicherung','json',{time:'seconds'});link.hidden=true;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);systemStatus.textContent='Verschlüsselte '+scopeLabels[scope]+'-Sicherung zum Download bereitgestellt.'+(blob.size>36000000?' Datei über 36 MB: Wiederherstellung nur über einen geprüften Server-Weg, nicht über den Browser.':'');
+   }else if(action==='check'){
     if(result.ok!==true||result.scope!==scope)throw Error('Prüfung nicht bestätigt.');
-    const summary=Object.entries(result.counts).map(([name,count])=>name+': '+count).join(', ');
-    systemStatus.textContent='Sicherung geprüft: '+summary+(result.migration?' · Schema-Migration: '+result.migration.columns.join(', '):'');
-    if(action==='check'){systemStatus.textContent+=' · Keine Daten wiederhergestellt.';return;}
-    if(!result.restoreAvailable){systemStatus.textContent+=' · Separate Wiederherstellungsdatenbank noch nicht eingerichtet.';return;}
-    if(!window.confirm('Geprüfte '+scopeLabels[scope]+'-Sicherung wiederherstellen? '+(scope==='full'?'Der gesamte Datenbestand':'Nur der gewählte Datenbereich')+' wird ersetzt und vorher gesichert. Nutzerzugriffe werden gesperrt. '+summary))return;
-    const fresh=await sensitiveFactor();if(!fresh)throw Error('Ein neuer Authenticator-Code ist erforderlich.');
-    const restored=await api('system-backup',{...body,action:'restore',secondFactor:fresh,expires:result.expires,proof:result.proof,confirm:'RESTORE CURRENT DATABASE'});
-    if(restored.ok!==true||restored.restoredCurrent!==true||restored.scope!==scope)throw Error('Wiederherstellung nicht bestätigt.');
-    systemStatus.textContent='Wiederherstellung abgeschlossen. Bitte erneut anmelden. Rückfallsicherung: '+restored.recovery+' · '+Object.entries(restored.counts).map(([name,count])=>name+': '+count).join(', ');
+    systemStatus.textContent='Sicherung geprüft: gültig und kompatibel. Keine Daten wiederhergestellt.'+(result.migration?' Kompatible Anpassung wird bei Wiederherstellung automatisch vorgenommen.':'');
+   }else{
+    if(result.ok!==true||result.restoredCurrent!==true||result.scope!==scope)throw Error('Wiederherstellung nicht bestätigt.');
+    systemStatus.textContent=scopeLabels[scope]+' erfolgreich wiederhergestellt. '+(scope==='website'?'':'Bitte erneut anmelden. ')+'Der vorherige Datenstand wurde gesichert.';
    }
   }catch(error){systemStatus.textContent=error.message;}finally{dialog.remove();setBackupBusy(false);systemFile.value='';}
  };
@@ -1304,7 +1340,7 @@ const css=element('style');css.textContent=`
 .nic-demo-fixed body{padding-bottom:var(--nic-demo-footer-height)}
 .nic-demo-indicator{position:fixed;inset:auto 0 0;z-index:31;width:100%;height:var(--nic-demo-footer-height);padding:0 12px env(safe-area-inset-bottom,0px);border:0!important;border-radius:0!important;background:#edf0ef!important;color:var(--nic-green-bg,#075c55)!important;font:inherit;font-weight:600;text-align:center;text-decoration:none!important;box-shadow:none!important}
 .nic-demo-indicator-label{text-decoration:none}
-.nic-demo-indicator-chevron{display:inline-block;width:1em;height:1em;margin-inline-start:.35em;vertical-align:-.1em;pointer-events:none}
+.nic-demo-indicator-chevron{display:inline-block;width:20px;height:20px;flex:none;margin-inline-start:.35em;vertical-align:-.1em;pointer-events:none}
 .nic-demo-indicator.nic-demo-inline .nic-demo-indicator-label{text-decoration:none}
 .nic-demo-dialog .nic-demo-registration-hint{margin-block-start:16px}
 /* Desktop/tablet: a filled neutral-gray control with rounded corners inside the card. The phone footer remains edge-to-edge, including the safe area. */
@@ -1373,7 +1409,7 @@ const css=element('style');css.textContent=`
 .nic-auth-dialog .nic-auth-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px}
 .nic-auth-dialog .nic-auth-actions > :is(button,a.nic-auth-button){flex:1 1 140px;max-width:100%;min-width:0}
 .nic-auth-dialog .nic-account-menu-actions{gap:12px}
-.nic-auth-dialog .nic-account-menu-actions>.nic-account-demo-hint{margin:-8px 0 0;width:100%;min-width:0;font-size:var(--nic-subtext-font-size,.9em);line-height:1.35;text-align:left;white-space:normal;-webkit-hyphens:auto;hyphens:auto;overflow-wrap:break-word}
+.nic-auth-dialog .nic-account-menu-actions>.nic-account-demo-hint{margin:-8px 0 0;width:100%;min-width:0;font-size:var(--nic-subtext-font-size,.9em);line-height:1.35;text-align:center;white-space:normal;-webkit-hyphens:auto;hyphens:auto;overflow-wrap:break-word}
 .nic-personal-backup-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .nic-personal-backup-head h2{margin:0;min-width:0}
 .nic-personal-backup-actions{display:grid;gap:16px}
@@ -1390,6 +1426,13 @@ const css=element('style');css.textContent=`
 .nic-auth-dialog :is(button,a.nic-auth-button)[hidden]{display:none!important}
 .nic-pointer-focus #nicAccountLink:focus,.nic-pointer-focus .nic-account-link:focus,.nic-pointer-focus .nic-auth-dialog :is(button,a.nic-auth-button):focus{outline:none!important;box-shadow:none!important}
 .nic-auth-dialog [role=status]:empty{display:none}
+.nic-auth-dialog.nic-account-menu{height:auto;max-height:calc(var(--nic-account-menu-available,100dvh - 24px) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:auto;transform:translateY(var(--nic-account-menu-shift,0px))}
+.nic-auth-dialog.nic-account-menu.nic-account-menu-compact{padding:16px}
+.nic-auth-dialog.nic-account-menu.nic-account-menu-compact .nic-account-menu-actions{gap:6px}
+.nic-auth-dialog.nic-account-menu.nic-account-menu-compact .nic-account-menu-actions>button{min-height:44px;padding-block:8px}
+.nic-auth-dialog.nic-account-menu.nic-account-menu-compact .nic-account-menu-actions>.nic-account-demo-hint{margin:-2px 0 0}
+.nic-auth-dialog.nic-account-menu.nic-account-menu-compact h2,.nic-auth-dialog.nic-account-menu.nic-account-menu-compact>p{margin:0 0 8px}
+
 .nic-account-menu-head{display:contents}
 .nic-auth-dialog.nic-account-menu button.nic-account-menu-close-icon{display:none!important}
 @media(max-width:700px) and (orientation:portrait){

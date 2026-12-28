@@ -57,7 +57,7 @@ async function file(name,meta,positions){
    const panel=page.locator('.wizard-panel.active');
    const back=panel.getByRole('button',{name:'Zurück',exact:true});
    const next=panel.getByRole('button',{name:'Weiter',exact:true});
-   assert.equal(await back.locator('.billing-back-arrow').textContent(),'←');
+   assert.equal(await back.locator('.billing-back-arrow path').getAttribute('d'),'M19 12H5m7-7-7 7 7 7');
    const [box,arrow,l,r]=await Promise.all([panel.locator('.billing-master-group').last().boundingBox(),back.locator('.billing-back-arrow').boundingBox(),back.boundingBox(),next.boundingBox()]);
    assert(Math.abs(l.x-box.x)<=1&&Math.abs(arrow.x-box.x)<=1&&Math.abs(r.x+r.width-box.x-box.width)<=1&&l.y===r.y&&l.width===r.width&&l.height===r.height,JSON.stringify({box,arrow,l,r}));
    await page.locator('.wizard-progress > summary').click();

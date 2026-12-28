@@ -343,3 +343,6 @@ body.nic-admin [data-admin-page="hausgeld"] {hyphens:auto;-webkit-hyphens:auto;o
 .import-feedback-admin-record .import-feedback-open{color:#8a4c00}
 .import-feedback-admin-record .import-feedback-closed{color:#075c55}
 .import-feedback-admin-record .import-feedback-description{white-space:pre-wrap;margin:8px 0 16px}
+
+.nic-direction-icon{display:inline-block;vertical-align:middle;flex:none}
+.back-link .nic-direction-icon{margin-inline-end:5px}

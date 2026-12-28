@@ -43,6 +43,9 @@ async function basic(browser,profile){
   await native.evaluate(n=>{n.value='1998-06-02';});assert.equal(await editor.inputValue(),'02.06.1998');
   await trigger.click();let popup=page.locator('nic-date-popup');await popupFits(page,popup);
   assert.equal(await popup.getByRole('button',{name:'Datum leeren'}).isVisible(),false);
+  for(const [label,d] of [['Vorheriger Monat','m15 6-6 6 6 6'],['Nächster Monat','m9 6 6 6-6 6'],['Jahresliste öffnen','m6 9 6 6 6-6']]){
+   const icon=popup.getByRole('button',{name:label}).locator('svg');assert.equal(await icon.locator('path').getAttribute('d'),d);assert.equal(await icon.getAttribute('width'),'20');
+  }
   await popup.getByRole('button',{name:'Jahresliste öffnen'}).click();await popup.getByRole('button',{name:'Jahr 1995',exact:true}).click();
   assert.equal(await popup.getByRole('textbox',{name:'Jahr eingeben'}).inputValue(),'1995');
   await page.keyboard.press('Escape');await popup.waitFor({state:'detached'});assert.equal(await native.inputValue(),'1998-06-02');

@@ -322,7 +322,7 @@ function initResponsiveCalculatorMenu(){
  label.append(document.createTextNode('Rechner auswählen '));
  const arrow=document.createElement('span');
  arrow.setAttribute('aria-hidden','true');
- arrow.textContent='→';
+ arrow.innerHTML='<svg class="nic-direction-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14m-7-7 7 7-7 7"/></svg>';
  label.append(arrow);
  const picker=document.createElement('select');
  picker.id='nicMobileCalculatorSelect';
@@ -356,7 +356,7 @@ function initResponsiveCalculatorMenu(){
  trigger.setAttribute('aria-label','Rechner auswählen');
  trigger.setAttribute('aria-expanded','false');
  trigger.setAttribute('aria-controls','nicMobileCalculatorOptions');
- trigger.innerHTML='<span class="nic-mobile-calculator-current"><span class="nic-mobile-calculator-current-text">Bitte Rechner wählen</span><span class="nic-mobile-calculator-chevron" aria-hidden="true"></span></span>';
+ trigger.innerHTML='<span class="nic-mobile-calculator-current"><span class="nic-mobile-calculator-current-text">Bitte Rechner wählen</span><svg class="nic-mobile-calculator-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span>';
  const options=document.createElement('div');
  options.id='nicMobileCalculatorOptions';options.className='nic-mobile-calculator-options';
  options.dataset.nicDropdownInline='';

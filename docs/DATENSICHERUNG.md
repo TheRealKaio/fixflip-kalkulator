@@ -253,6 +253,28 @@ Die separate Prüfung übermittelt die Datei an die geschützte Serverschnittste
 und kann keine Wiederherstellung veranlassen. Eine sichere Wiederherstellung
 benötigt weiterhin die vollständige Datenbank- und Löschregisterprüfung.
 
+## Vereinfachter administrativer Sicherungsablauf (28.12.2026)
+
+- Herunterladen: Passphrase inklusive Wiederholung in einem Formular; danach
+  einmal frischer Authenticator-Code. Der verschlüsselte Download startet ohne
+  weitere Anwendungsfrage.
+- Prüfen: Datei auswählen, Passphrase und einen frischen Authenticator-Code
+  eingeben. Entschlüsselung, Integrität, Vollständigkeit, Bereich, Schema und
+  aktuelle Löschregister werden serverseitig kontrolliert. Keine Wiederherstellung,
+  kein Wiederherstellungsnachweis und keine Änderungen am fachlichen Datenbestand;
+  die Prüfung wird im Audit protokolliert.
+- Wiederherstellen: Datei auswählen, Passphrase eingeben, den Ersatz des gewählten
+  Datenbestands ausdrücklich über „Wiederherstellen“ bestätigen und einmal den
+  frischen Authenticator-Code eingeben. Der Server prüft dieselbe Datei und den
+  Zielbereich in derselben exklusiv gesperrten Anfrage, unabhängig von früheren
+  Prüfungen. Vor dem Ersetzen bleiben Wartungsmodus, verifizierte verschlüsselte
+  Rückfallsicherung, Journal, Löschregister-Schutz, Transaktion und bytegenauer
+  Abgleich erhalten. Nur die zweite 2FA-Abfrage und Zwischenschritte entfallen.
+  Ein abgebrochener oder ungültiger Vorgang verändert keine fachlichen Daten.
+  Der bisherige Zwei-Anfragen-Pfad bleibt für ältere Clients mit frischem Code
+  und dateigebundenem Nachweis kompatibel. Die neue Aktion verlangt weiterhin
+  Admin-Sitzung, CSRF, explizite Bestätigung und einen unbenutzten 2FA-Code.
+
 ## Zwei Sicherungsbereiche und vollständige Notfallsicherung (25.12.2026)
 
 Im verbundenen Admin gibt es nur zwei fachliche Bereiche. Die Sicherungen

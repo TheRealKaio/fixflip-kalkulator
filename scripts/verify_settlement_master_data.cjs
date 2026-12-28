@@ -217,7 +217,7 @@ const path=require('node:path');
  await help.click();
  await page.getByRole('heading',{name:'Test-Hilfe',exact:true}).waitFor();
  assert.equal(new URL(page.url()).searchParams.get('info'),'umlagefaehigkeit-hausgeld');
- await page.locator('.hausgeld-guide').getByRole('link',{name:'← Zurück',exact:true}).click();
+ await page.locator('.hausgeld-guide').getByRole('link',{name:'Zurück',exact:true}).click();
  await help.waitFor();
  assert.equal(await costToggle.getAttribute('aria-expanded'),'false');
  const populated=await browser.newPage({viewport:{width:1180,height:820}});

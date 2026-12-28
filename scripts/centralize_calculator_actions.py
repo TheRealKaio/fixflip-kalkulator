@@ -94,6 +94,9 @@ html body:not(.nic-admin) .bottom .bottom-actions .save-arrow {
   justify-content: center !important;
   align-items: center !important;
   color: inherit !important;
+  width: 24px !important;
+  height: 24px !important;
+  flex: none !important;
   font-size: 22px !important;
   font-weight: 400 !important;
   line-height: 1 !important;

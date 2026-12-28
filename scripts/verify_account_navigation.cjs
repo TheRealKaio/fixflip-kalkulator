@@ -34,7 +34,7 @@ vm.runInContext(source.slice(source.indexOf('async function logout()'),source.in
  assert.equal(demoHint.attrs.class,'nic-account-demo-hint');
  assert.equal(demoHint.attrs.lang,'de');
  const hintStyle=source.match(/\.nic-auth-dialog \.nic-account-menu-actions>\.nic-account-demo-hint\{([^}]+)\}/)?.[1];
- for(const rule of ['margin:-8px 0 0','width:100%','font-size:var(--nic-subtext-font-size,.9em)','white-space:normal','hyphens:auto'])assert(hintStyle?.includes(rule),rule);
+ for(const rule of ['margin:-8px 0 0','width:100%','font-size:var(--nic-subtext-font-size,.9em)','text-align:center','white-space:normal','hyphens:auto'])assert(hintStyle?.includes(rule),rule);
  await menuActions.children.find(el=>el.text==='Demo-Modus aktivieren').events.click();assert.deepEqual(demoChanges,[true]);
  assert(menuActions.children.some(el=>el.text==='Datensicherung'),'Personal data export remains for regular users');
  assert(menuActions.children.some(el=>el.text==='Sicherheit & 2FA'));assert(menuActions.children.some(el=>el.text==='Kundenkonto löschen'));assert(!menuActions.children.some(el=>el.text==='Zum Adminportal'));

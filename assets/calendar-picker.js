@@ -45,7 +45,9 @@
  button{background:transparent;cursor:pointer;border:0;border-radius:7px;min-height:38px;padding:4px 5px}
  button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--nic-accent,#12665b);outline-offset:-2px}
  button:disabled{opacity:.38;cursor:default}
- .nav{border:1px solid var(--nic-border,#d7e0de);color:var(--nic-accent,#12665b);font-size:23px;background:#f8fafa}
+ .nav{display:grid;place-items:center;border:1px solid var(--nic-border,#d7e0de);color:var(--nic-accent,#12665b);background:#f8fafa}
+ .calendar-direction-icon{display:block;margin:auto;flex:none}
+ button[aria-expanded=true] .calendar-direction-icon{transform:rotate(180deg)}
  select,.year{min-width:0;width:100%;border:1px solid var(--nic-border,#d7e0de);border-radius:8px;background:transparent;font-weight:650}
  select{padding:4px 4px 4px 8px}
  .year{display:flex;align-items:center}
@@ -118,15 +120,16 @@
   const popup=el('nic-date-popup');popup.id='nic-date-popup-'+(++serial);popup.setAttribute('popover','manual');
   const shadow=popup.attachShadow({mode:'open'}),style=el('style');style.textContent=popupStyle;
   const panel=el('div','panel');panel.setAttribute('role','dialog');panel.setAttribute('aria-label',record.caption()+' – Kalender');
-  const header=el('div','header'),navPrev=button('‹','Vorheriger Monat',()=>move(-1)),navNext=button('›','Nächster Monat',()=>move(1));
+  const header=el('div','header'),navPrev=button('','Vorheriger Monat',()=>move(-1)),navNext=button('','Nächster Monat',()=>move(1));
+  navPrev.innerHTML='<svg class="calendar-direction-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 6-6 6 6 6"/></svg>';navNext.innerHTML='<svg class="calendar-direction-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg>';
   navPrev.className=navNext.className='nav';
   const month=el('select');month.setAttribute('aria-label','Monat auswählen');month.dataset.nativeSelect='';
   months.forEach((v,i)=>month.add(new Option(v,String(i+1))));
   const yearWrap=el('div','year'),year=el('input');year.type='text';year.inputMode='numeric';year.maxLength=4;year.setAttribute('aria-label','Jahr eingeben');
   const yearList=el('div','years');yearList.hidden=true;yearList.setAttribute('aria-label','Jahr auswählen');
-  const toggleYears=button('⌄','Jahresliste öffnen',()=>{
+  const toggleYears=button('','Jahresliste öffnen',()=>{
    yearList.hidden=!yearList.hidden;toggleYears.setAttribute('aria-expanded',String(!yearList.hidden));if(!yearList.hidden){renderYears();yearList.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});}positionPopup();
-  });toggleYears.setAttribute('aria-expanded','false');
+  });toggleYears.innerHTML='<svg class="calendar-direction-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>';toggleYears.setAttribute('aria-expanded','false');
   yearWrap.append(year,toggleYears);header.append(navPrev,month,yearWrap,navNext);
   const grid=el('div','days');grid.setAttribute('role','group');grid.setAttribute('aria-label','Tag auswählen');
   const foot=el('div','footer'),clear=button('Leeren','Datum leeren',()=>commit(record,'')),goToday=button('Heute','Heutiges Datum auswählen',()=>commit(record,now));

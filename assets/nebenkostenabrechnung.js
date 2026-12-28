@@ -1335,6 +1335,12 @@ Mit freundlichen Grüßen
      });
     });
   }
+  function settlementDirectionIcon(direction,cls='nic-direction-icon',size=22){
+   const paths={left:'M19 12H5m7-7-7 7 7 7',right:'M5 12h14m-7-7 7 7-7 7',chevronLeft:'m15 6-6 6 6 6',chevronRight:'m9 6 6 6-6 6',reset:'M3 10h5m-5 0V5m0 5 4-4a8 8 0 1 1 1 13'};
+   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+   for(const [key,value] of Object.entries({class:cls,width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(key,String(value));
+   const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',paths[direction]);svg.append(path);return svg;
+  }
   function initialize(root) {
     const detailsPanel = root.querySelector('#abrechnung [data-panel="1"]');
     const detailsGroups = [...detailsPanel.querySelectorAll('details')].filter(group =>
@@ -2175,8 +2181,7 @@ Mit freundlichen Grüßen
      const buttons=[...heading.querySelectorAll('[data-prev],[data-next],#showPreview')];
      const back=buttons.find(button=>button.matches('[data-prev]'));
      if(back){
-      const arrow=makeImportEl('span','←','billing-back-arrow');
-      arrow.setAttribute('aria-hidden','true');
+      const arrow=settlementDirectionIcon('left','billing-back-arrow');
       back.prepend(arrow);
      }
      const navigation=document.createElement('div');navigation.className='billing-wizard-actions';
@@ -2284,7 +2289,7 @@ Mit freundlichen Grüßen
      if(!content)return;
      const header=makeImportEl('div',undefined,'hausgeld-title');
      const title=makeImportEl('h1',content.title);title.tabIndex=-1;
-     const back=makeImportEl('a','← Zurück','hausgeld-link');
+     const back=makeImportEl('a','Zurück','hausgeld-link hausgeld-back-link');back.prepend(settlementDirectionIcon('left'));
      const fallback=new URL(location.href);fallback.searchParams.delete('info');
      back.href=guideOrigin?.url||fallback.href;
      back.addEventListener('click',event=>{
@@ -6622,8 +6627,8 @@ ${form.elements.fromName.value}`;
       const index=tenantReports.findIndex(item=>item.id===record.id);
       const navigation=makeImportEl('div',undefined,'settlement-tenant-preview-navigation');
       const move=step=>showArchivedSettlement(tenantReports[index+step],true,tenantReports,detail);
-      const previous=action('‹ Vorheriger',()=>move(-1));
-      const next=action('Nächster ›',()=>move(1));
+      const previous=action('',()=>move(-1));previous.append(settlementDirectionIcon('chevronLeft'),makeImportEl('span','Vorheriger'));
+      const next=action('',()=>move(1));next.append(makeImportEl('span','Nächster'),settlementDirectionIcon('chevronRight'));
       previous.setAttribute('aria-label','Vorheriger Mieter');
       next.setAttribute('aria-label','Nächster Mieter');
       previous.disabled=index===0;
@@ -11547,7 +11552,13 @@ ${form.elements.fromName.value}`;
     const billingTemplateFile='Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx';
     function templateDownload(kind,label='Excel-Vorlage herunterladen'){
      const file=kind==='billing'?billingTemplateFile:masterTemplateFile;
-     const link=makeImportEl('a',label,'billing-template-download');
+     const link=makeImportEl('a',undefined,'billing-template-download');
+     const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+     icon.setAttribute('class','billing-template-download-icon');
+     icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('width','24');icon.setAttribute('height','24');
+     icon.setAttribute('aria-hidden','true');icon.setAttribute('focusable','false');
+     icon.innerHTML=archiveDownloadIcon;
+     link.append(icon,makeImportEl('span',label,'billing-template-download-label'));
      link.href=new URL('import-samples/'+file,assetBase).href;
      link.download=file;
      link.setAttribute('aria-label',kind==='billing'?'Excel-Vorlage für Einzelabrechnungen herunterladen':'Excel-Vorlage für Kunden- und Objektdaten herunterladen');
@@ -15240,7 +15251,7 @@ ${form.elements.fromName.value}`;
     const exit = document.createElement('button');
     exit.type = 'button';
     exit.className = 'settlement-exit-button';
-    exit.innerHTML = '<span aria-hidden="true">←</span> Beenden';
+    exit.append(settlementDirectionIcon('left'),document.createTextNode('Beenden'));
     exit.addEventListener('click', () => {
       const landing = new URL(location.href);
       landing.searchParams.delete('modus');
@@ -15277,7 +15288,7 @@ ${form.elements.fromName.value}`;
       <div class="heating-panel" role="tabpanel"></div>
       <div class="foot-actions">
         <span class="heating-status" role="status"></span>
-        <button type="button" class="btn heating-reset">↶ Vorlage auf Standard zurücksetzen</button>
+        <button type="button" class="btn heating-reset"><svg class="nic-direction-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 10h5m-5 0V5m0 5 4-4a8 8 0 1 1 1 13"/></svg><span>Vorlage auf Standard zurücksetzen</span></button>
         <button type="button" class="btn settlement-highlight heating-save">Stammdaten speichern</button>
       </div>
     </article>`;
@@ -15554,7 +15565,7 @@ ${form.elements.fromName.value}`;
       </div>
       <div class="foot-actions">
         <span role="status"></span>
-        <button type="button" class="letter-reset-standard">↶ Vorlage auf Standard zurücksetzen</button>
+        <button type="button" class="letter-reset-standard"><svg class="nic-direction-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 10h5m-5 0V5m0 5 4-4a8 8 0 1 1 1 13"/></svg><span>Vorlage auf Standard zurücksetzen</span></button>
         <button type="button" class="btn letter-publish-standard" hidden>Als Admin-Standard veröffentlichen</button>
         <button type="button" class="btn settlement-highlight letter-save-personal">Vorlage speichern</button>
       </div>
@@ -16495,8 +16506,8 @@ ${form.elements.fromName.value}`;
       .lease-condition-title{display:block;margin:6px 0 3px}
       .lease-condition-line{margin:4px 0;overflow-wrap:anywhere;line-height:1.45}
       .lease-condition-toggle{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding-inline:0;color:var(--nic-green)}
-      .lease-condition-toggle::after{content:'';flex:none;width:.45em;height:.45em;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-block-start:-.2em}
-      .lease-condition-toggle[aria-expanded=true]::after{transform:rotate(225deg);margin-block-start:.2em}
+      .lease-condition-toggle::after{content:'';flex:none;width:20px;height:20px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;transform:none}
+      .lease-condition-toggle[aria-expanded=true]::after{transform:rotate(180deg)}
       :is(.lease-condition-history,.lease-resident-history)[hidden]{display:none!important}
       .lease-resident-toggle{display:flex;width:fit-content;margin-block-start:8px}
       .lease-resident-history > .lease-overview-entry{border-top:1px solid var(--nic-border);margin-block-start:10px;padding-block-start:10px}
@@ -16506,7 +16517,12 @@ ${form.elements.fromName.value}`;
 
       .settlement-exit-button,.add-rent-period{border:0;background:transparent;text-decoration:none;cursor:pointer;text-align:left}
       .settlement-exit-button{display:inline-flex;align-items:center;gap:8px;padding:6px 0;color:var(--nic-ink);font-size:max(16px,var(--nic-body-font-size,16px));font-weight:700}
-      .settlement-exit-button span{font-size:1.25em;line-height:1}
+      .settlement-exit-button > .nic-direction-icon,.billing-back-arrow{display:block;width:22px;height:22px;flex:0 0 22px}
+      .nic-direction-icon{flex:none;vertical-align:middle}
+      :is(.hausgeld-back-link,.heating-reset,.letter-reset-standard){display:inline-flex;align-items:center;gap:8px}
+      .settlement-tenant-preview-navigation button{display:inline-flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap}
+      .settlement-tenant-preview-navigation button span{min-width:0;hyphens:auto;overflow-wrap:anywhere}
+      .settlement-tenant-preview-navigation button .nic-direction-icon{width:20px;height:20px}
       .settlement-exit-button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
       #abrechnung .wizard-panel{height:auto;min-height:0;padding-inline:18px;overflow-anchor:none}
       .billing-group{border:1px solid var(--nic-border);border-radius:12px;padding:0 12px;margin-bottom:10px;min-width:0}
@@ -16759,8 +16775,8 @@ ${form.elements.fromName.value}`;
       #abrechnung .billing-master-picker .btn{width:100%;background:var(--nic-settlement-surface);justify-content:space-between}
       #abrechnung .billing-master-picker :is(.billing-master-trigger,.billing-master-menu .btn){background:#fff}
       #abrechnung .billing-master-picker .billing-master-trigger{display:flex;text-align:left;gap:8px;white-space:normal;overflow-wrap:anywhere}
-      #abrechnung .billing-master-trigger::after{content:'⌄';margin-inline-start:auto}
-      #abrechnung .billing-master-trigger[aria-expanded="true"]::after{content:'⌃'}
+      #abrechnung .billing-master-trigger::after{content:'';display:block;flex:0 0 20px;width:20px;height:20px;margin-inline-start:auto;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;}
+      #abrechnung .billing-master-trigger[aria-expanded="true"]::after{transform:rotate(180deg)}
       #abrechnung .billing-master-menu{background:#fff;border:1px solid var(--nic-border);border-radius:12px;padding:8px;margin-top:4px}
       #abrechnung .billing-master-menu > .billing-master-manager-action:not([hidden]){display:flex;justify-content:center;box-sizing:border-box;min-height:var(--nic-field-height,46px);margin:12px 0 0!important;white-space:normal;hyphens:auto;text-align:center}
       #abrechnung .billing-master-menu > .billing-master-manager-action[hidden]{display:none!important}
@@ -17234,10 +17250,9 @@ ${form.elements.fromName.value}`;
       }
       .settlement-section-menu > summary::-webkit-details-marker{display:none}
       .settlement-section-menu > summary::after{
-        content:'';flex:none;width:7px;height:7px;margin-inline:2px;
-        border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);
+        content:'';flex:none;width:20px;height:20px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
       }
-      .settlement-section-menu[open] > summary::after{transform:translateY(2px) rotate(225deg)}
+      .settlement-section-menu[open] > summary::after{transform:rotate(180deg)}
       .settlement-section-menu > ul{
         position:absolute;inset:calc(100% + 4px) 0 auto;z-index:5;box-sizing:border-box;
         margin:0;padding:4px 0;list-style:none;border:1px solid var(--nic-border);
@@ -17586,7 +17601,7 @@ ${form.elements.fromName.value}`;
       #abrechnung .billing-wizard-actions{display:grid;grid-template-columns:repeat(2,minmax(0,148px));justify-content:space-between;gap:8px;margin-block-start:14px}
       #abrechnung .billing-wizard-actions > button{width:100%;min-width:0;height:46px;min-height:46px;margin:0;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;text-align:center;white-space:normal}
       #abrechnung .billing-wizard-actions > button[data-prev].back-step{grid-column:1;padding-inline-start:0;justify-content:flex-start;gap:8px;text-align:start;background:transparent;color:var(--nic-ink);border:0;border-radius:var(--nic-brand-radius,10px)}
-      .billing-back-arrow{flex:none;font-size:1.15em;line-height:1}
+      .billing-back-arrow{display:block;flex:0 0 22px;width:22px;height:22px}
       #abrechnung .billing-wizard-actions > :is([data-next],#showPreview){grid-column:2}
       #abrechnung .billing-wizard-actions > button[hidden]{display:none}
       #abrechnung .wizard-panel[data-panel="0"] .wizard-intro{padding:0;margin:0 0 14px}
@@ -17641,8 +17656,7 @@ ${form.elements.fromName.value}`;
       .billing-template-bar > strong{grid-column:1/-1}
       .billing-template-bar > a{display:flex;align-items:center;gap:10px;border:1px solid var(--nic-border);border-radius:10px;padding:12px;min-height:44px}
 
-      .billing-template-bar .billing-template-download{text-align:start;text-underline-offset:3px}
-      .billing-template-bar .billing-template-download::before{content:'↓';display:inline-block;margin-inline-end:6px;text-decoration:none}
+      .billing-template-bar .billing-template-download{text-align:start;justify-content:flex-start;text-underline-offset:3px}
       @supports(grid-template-rows:subgrid){
        .nic-example-card{grid-row:span 2;grid-template-rows:subgrid}
        .nic-example-tile{grid-row:1}
@@ -17650,7 +17664,9 @@ ${form.elements.fromName.value}`;
       }
       .nic-example-card .nic-example-tile:focus-visible{border-color:var(--nic-settlement-blue);outline-offset:3px}
       .nic-example-mobile{display:none}
-      .billing-template-download{padding:7px 4px;color:var(--nic-green);text-align:center;hyphens:auto;overflow-wrap:anywhere;font-size:var(--nic-subtext-font-size,14px)}
+      .billing-template-download{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:7px 4px;color:var(--nic-green);text-align:center;hyphens:auto;overflow-wrap:anywhere;font-size:var(--nic-subtext-font-size,14px)}
+      .billing-template-download-icon{display:block;width:24px;height:24px;flex:0 0 24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+      .billing-template-download-label{min-width:0}
       .nic-example-dialog{box-sizing:border-box;width:min(720px,94vw);max-height:90vh;padding:16px;border:1px solid var(--nic-border);border-radius:16px;background:#fff;color:var(--nic-ink);overflow:auto;font:inherit;hyphens:auto}
       .nic-example-dialog::backdrop{background:rgba(18,28,39,.55)}
       .nic-example-dialog img{display:block;object-fit:contain;width:100%;height:auto;margin:12px 0}
@@ -18073,10 +18089,9 @@ ${form.elements.fromName.value}`;
       }
       .master-picker-decoration svg{display:block;width:100%;height:100%}
       .master-picker:not(.archive-search)::after{
-       content:'';position:absolute;inset-inline-end:13px;top:50%;transform:translateY(-70%);
-       border-inline:5px solid transparent;border-top:6px solid currentColor;pointer-events:none;
+       content:'';position:absolute;inset-inline-end:8px;top:50%;transform:translateY(-50%);width:20px;height:20px;pointer-events:none;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
       }
-      .master-picker:has([aria-expanded=true])::after{transform:translateY(-70%) rotate(180deg)}
+      .master-picker:has([aria-expanded=true])::after{transform:translateY(-50%) rotate(180deg)}
       .master-picker-list{
        position:absolute;inset-inline:0;top:calc(100% + 3px);z-index:10;
        box-sizing:border-box;max-height:min(300px,40vh);overflow:auto;

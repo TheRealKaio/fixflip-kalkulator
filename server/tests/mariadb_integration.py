@@ -985,27 +985,52 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             print(fixture("backup-contact-guard"))
             print(fixture("backup-current"))
             print(fixture("backup-scoped"))
+            last_backup_factor={}
             def backup_call(scope, action, status=200, **extra):
                 auth=json.loads(fixture("backup-api-factor"))
+                last_backup_factor.update(auth)
                 keys["c"]=auth["csrf"]
                 return call("system-backup", {"scope":scope,"action":action,"passphrase":"synthetic API test password","secondFactor":auth["factor"],**extra},"c",status=status)[0]
-            for scope,other in (("website","users"),("users","website")):
+            # Exercise each scope through the actual one-request restore path.
+            # User/full restore clears temporary sessions and rate limits; test
+            # the read-only/failed cases before the successful restore.
+            for scope,other in (("users","website"),("website","users"),("full",None)):
                 before=json.loads(fixture("backup-api-hashes"))
                 exported=backup_call(scope,"export")
                 assert exported["scope"]==scope
                 backup=exported["backup"]
-                backup_call(other,"validate",status=400,backup=backup)
-                fixture("backup-api-mutate",scope)
+                if other:
+                    backup_call(other,"check",status=400,backup=backup)
+                    fixture("backup-api-mutate",scope)
+                else:
+                    fixture("backup-api-mutate","users")
+                    fixture("backup-api-mutate","website")
                 changed=json.loads(fixture("backup-api-hashes"))
-                assert before[scope]!=changed[scope] and before[other]==changed[other]
-                checked=backup_call(scope,"validate",backup=backup)
-                assert checked["scope"]==scope and checked["ok"]
-                # Explicit confirmation and real PHP routing, not just a mocked browser.
-                restored=backup_call(scope,"restore",backup=backup,expires=checked["expires"],proof=checked["proof"],confirm="RESTORE CURRENT DATABASE")
+                if other:
+                    assert before[scope]!=changed[scope] and before[other]==changed[other]
+                else:
+                    assert all(before[key]!=changed[key] for key in before)
+                checked=backup_call(scope,"check",backup=backup)
+                assert checked["scope"]==scope and checked["ok"] and "proof" not in checked and "expires" not in checked
+                assert json.loads(fixture("backup-api-hashes"))==changed
+                assert call("maintenance-status")[0]["maintenance"] is False
+                if scope=="users":
+                    # Confirm and freshly authenticate every restore; a code
+                    # consumed by the check cannot authorize a second action.
+                    result=call("system-backup",{"scope":scope,"action":"restore-confirmed","passphrase":"synthetic API test password","backup":backup,"confirm":"RESTORE CURRENT DATABASE"},"c",status=403)[0]
+                    assert result["code"]=="fresh_totp_required"
+                    result=call("system-backup",{"scope":scope,"action":"restore-confirmed","passphrase":"synthetic API test password","secondFactor":last_backup_factor["factor"],"backup":backup,"confirm":"RESTORE CURRENT DATABASE"},"c",status=403)[0]
+                    assert result["code"]=="fresh_totp_required"
+                    backup_call(scope,"restore-confirmed",status=403,backup=backup)
+                    backup_call(other,"restore-confirmed",status=400,backup=backup,confirm="RESTORE CURRENT DATABASE")
+                    backup_call(scope,"restore-confirmed",status=400,backup=backup,confirm="RESTORE CURRENT DATABASE",passphrase="wrong synthetic password")
+                    assert json.loads(fixture("backup-api-hashes"))==changed
+                    assert call("maintenance-status")[0]["maintenance"] is False
+                restored=backup_call(scope,"restore-confirmed",backup=backup,confirm="RESTORE CURRENT DATABASE")
                 assert restored["scope"]==scope and restored["restoredCurrent"] and restored["recovery"]
                 assert json.loads(fixture("backup-api-hashes"))==before
                 assert call("maintenance-status")[0]["maintenance"] is False
-            print("PASS: actual authenticated API scoped exports, wrong-scope rejection, validation, confirmed recovery and other scope unchanged")
+            print("PASS: actual authenticated API three scoped exports, read-only check, one-factor confirmed restore, invalid factor/confirmation/passphrase, recovery and byte-exact scope isolation")
             print(fixture("backup-v2"))
             print("PASS: maintenance blocks read/write/login; MariaDB, real PHP API, owner isolation, revisions, document export, recovery reenrollment and deletion")
             evidence={}
