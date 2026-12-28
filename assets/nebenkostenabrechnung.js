@@ -10,7 +10,7 @@
   const portfolioTileCatalog=Object.freeze([
    ['income','Einnahmen gesamt'],['coldRent','Kaltmieteinnahmen'],['expenses','Ausgaben gesamt (ohne Finanzierung)','Ohne Finanzierung'],
    ['operatingAdvance','Betriebskostenvorauszahlungen'],['heatingAdvance','Heizkostenvorauszahlungen'],['rate','Finanzierungsraten'],
-   ['allocatable','Umlagefähige Kosten'],['nonAllocatable','Nicht umlagefähige Kosten'],['afterFinancing','Cashflow vor Steuern'],['rentPerSqm','Ø monatliche Kaltmiete je\u00a0m²']
+   ['allocatable','Umlagefähige Kosten'],['nonAllocatable','Nicht umlagefähige Kosten'],['afterFinancing','Cashflow vor Steuern'],['rentPerSqm','Ø Kaltmiete']
   ]);
   const defaultPortfolioTiles=Object.freeze(['income','expenses','coldRent','rate','afterFinancing','rentPerSqm']);
   const portfolioTileLimit=9;
@@ -1654,7 +1654,7 @@ Mit freundlichen Grüßen
      ['Vermietung',[
       ['area','Wohnfläche'],['occupancy','Vermietungsstatus'],['coldRent','Kaltmieteinnahmen'],['shortTermSurplus','Davon Mehrerlös aus Kurzzeitvermietung'],
       ['operatingAdvance','Betriebskostenvorauszahlungen'],['heatingAdvance','Heizkostenvorauszahlungen'],['operatingFlatRate','Betriebskostenpauschalen'],
-      ['rentPerSqm','Ø monatliche Kaltmiete je\u00a0m²'],['income','Einnahmen gesamt']
+      ['rentPerSqm','Ø Kaltmiete'],['income','Einnahmen gesamt']
      ]],
      ['Abrechnung',[
       ['allocatable','Umlagebare Kosten'],['nonAllocatable','Nicht umlagebare Kosten'],['reserves','Davon Zuführung zur Rücklage'],['expenses','Ausgaben gesamt']
