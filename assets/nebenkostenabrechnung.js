@@ -15219,14 +15219,13 @@ ${form.elements.fromName.value}`;
       .foot-actions .editor-delete{margin-inline-end:auto}
       .foot-actions .editor-delete[hidden]{display:none}
       #einheiten .record-edit-cell{text-align:right;width:36px;padding-inline:0;vertical-align:middle}
-      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.nic-example-tile,.assistant-preview-tile,.import-feedback-trigger,[data-section-option],.immobilien-view-switch > button)){transition:filter .14s ease,box-shadow .14s ease,transform .12s ease}
-      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.wizard-step,.nic-example-tile,.assistant-preview-tile,.import-feedback-trigger,[data-section-option],.immobilien-view-switch > button)):not(:where(.open-object,.settings-logo-remove,.letter-logo-remove,#closePreview,.letter-preview-dialog .entry-heading > button)):enabled:hover{filter:brightness(.94);box-shadow:0 5px 12px rgba(15,23,42,.16)}
-      button:not(:is(.economic-plan-pending,.tab,.contact-edit,.master-list-button,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period,.nic-example-tile,.assistant-preview-tile,.import-feedback-trigger,[data-section-option],.immobilien-view-switch > button)):enabled:active{transform:translateY(2px);filter:brightness(.88);box-shadow:0 1px 2px rgba(15,23,42,.16)}
+
+
+
       :where(button,select,input,textarea,a,summary,[tabindex]):focus-visible{outline:2px solid var(--nic-green);outline-offset:2px}
       :is(.tab,.contact-edit,.settlement-exit-button,.back-step,.add-rent-period):is(:hover,:focus-visible){color:var(--nic-green)}
       .btn:not(.primary,.settlement-highlight):enabled:hover{border-color:var(--nic-green)}
-      #abrechnung [data-panel="0"] .actions > .btn:not(.settlement-highlight):enabled:hover:not(:active){filter:none}
-      @media(prefers-reduced-motion:reduce){button{transition:none}button:not(:is(.economic-plan-pending,.tab,.contact-edit,.settlement-exit-button,.contact-delete,.position-section-toggle,.back-step,.add-rent-period)):enabled:active{transform:none}}
+
     `;
     root.innerHTML = markup;
     const demoIndicatorSlot=document.createElement('slot');
@@ -16845,6 +16844,7 @@ ${form.elements.fromName.value}`;
        #positionReviewStatus.position-review-error{border-inline-start:3px solid var(--nic-settlement-signal);padding-inline-start:6px;color:var(--nic-ink);font-weight:600;overflow-wrap:anywhere;scroll-margin-block:20px}
       #unitReviewTable .review-position-row .remove-position{display:inline-flex;align-items:center;justify-content:center;vertical-align:top;width:32px;height:var(--nic-review-field-height);padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--nic-ink);font-size:1.3em;line-height:1;cursor:pointer}
       #unitReviewTable .review-position-row .remove-position:is(:hover,:active){border:0;background:transparent;box-shadow:none;transform:none;filter:none}
+      ${window.NICSettings.buttonInteractionCss}
       ${window.NICSettings.deleteIconCss}
       .position-money-field{position:relative;min-width:0}
       .position-money-field.input-with-unit::after{inset-inline-end:9px;top:calc(var(--nic-review-field-height) / 2)}
@@ -16958,7 +16958,7 @@ ${form.elements.fromName.value}`;
       #abrechnung button[data-prev].back-step{border:0;background:transparent;box-shadow:none}
       :is(#abrechnung button[data-prev].back-step,.settlement-exit-button,.add-rent-period):is(:hover,:active,:focus-visible){background:transparent;border-color:transparent;box-shadow:none;filter:none;transform:none;text-decoration:none}
       .btn.settlement-highlight{background:var(--nic-settlement-signal);border-color:var(--nic-settlement-signal);color:var(--nic-ink)}
-      .btn.settlement-highlight:enabled:hover{background:var(--nic-settlement-signal);filter:none}
+      .btn.settlement-highlight:enabled:hover{background:var(--nic-settlement-signal)}
       .import-assignment-dialog{width:min(760px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--nic-border);border-radius:12px;background:white;color:var(--nic-ink);padding:20px}
       .settlement-mail-dialog > h3,.settlement-mail-dialog .settlement-mail-preview-notice{margin:0}
       .settlement-mail-dialog .form-grid{

@@ -114,10 +114,41 @@ async function checkAbcClose(popup){
   assert.equal(homeHeading,require('../assets/site-settings.json').meta.website.homeTitle);
   if(width>700){
    const startTile=page.locator('#nic-home-intro .nic-home-options>.deal-type-option').first();
+   await startTile.scrollIntoViewIfNeeded();
+   const stable=await startTile.boundingBox();
    await startTile.hover();
    await page.waitForTimeout(180);
    const feedback=await startTile.evaluate(el=>({filter:getComputedStyle(el).filter,shadow:getComputedStyle(el).boxShadow}));
-   assert(feedback.filter.includes('brightness(0.94)')&&feedback.shadow!=='none','Homepage buttons show desktop hover feedback: '+JSON.stringify(feedback));
+   assert(feedback.filter.includes('brightness(0.95)')&&feedback.shadow==='none','Homepage: stationary hover feedback: '+JSON.stringify(feedback));
+   assert.deepEqual(await startTile.boundingBox(),stable,'Hover must not change button geometry');
+   await page.mouse.down();
+   await page.waitForTimeout(160);
+   assert.equal(await startTile.evaluate(el=>getComputedStyle(el).filter),'brightness(0.85)','Pointer press must show clear feedback');
+   assert.deepEqual(await startTile.boundingBox(),stable,'Press must not change button geometry');
+   await page.mouse.move(0,0);
+   await page.mouse.up();
+  }
+  if(width<=700){
+   // Real touchscreen input through the one shared touch adapter; test both
+   // regular light-DOM buttons and the composed event from a shadow root.
+   const checkTouch=async(shadow)=>{
+    await page.evaluate(shadow=>{
+     const host=document.createElement('div');host.id='nicFeedbackProbe';
+     Object.assign(host.style,{position:'fixed',bottom:'100px',left:'20px',zIndex:'2147483600'});
+     document.body.append(host);const root=shadow?host.attachShadow({mode:'open'}):host;
+     if(shadow){const style=document.createElement('style');style.textContent=window.NICSettings.buttonInteractionCss;root.append(style);}
+     const button=document.createElement('button');button.textContent='Feedback-Prüfung';button.style.cssText='width:180px;height:44px;background:white;color:black';root.append(button);
+    },shadow);
+    const probe=page.locator('#nicFeedbackProbe button');
+    const normal=await probe.boundingBox();const normalFilter=await probe.evaluate(el=>getComputedStyle(el).filter);
+    await page.touchscreen.tap(normal.x+normal.width/2,normal.y+normal.height/2);
+    await page.waitForFunction(shadow=>{const host=document.querySelector('#nicFeedbackProbe');const el=(shadow?host.shadowRoot:host).querySelector('button');return el.classList.contains('nic-touch-feedback')&&getComputedStyle(el).filter.startsWith('brightness(');},shadow,{timeout:1500});
+    assert.deepEqual(await probe.boundingBox(),normal,'Touch feedback does not move or resize the button');
+    await page.waitForFunction(shadow=>{const host=document.querySelector('#nicFeedbackProbe');return !(shadow?host.shadowRoot:host).querySelector('button').classList.contains('nic-touch-feedback');},shadow);
+    await page.waitForTimeout(170);assert.equal(await probe.evaluate(el=>getComputedStyle(el).filter),normalFilter,'Touch feedback clears completely');
+    await page.locator('#nicFeedbackProbe').evaluate(el=>el.remove());
+   };
+   await checkTouch(false);await checkTouch(true);
   }
   for(const key of ['budget','finance','own','rent','flip']){
    await page.locator('#nic-home-intro a[data-calculator="'+key+'"]').click();
@@ -814,10 +845,19 @@ async function checkAbcClose(popup){
   assert.equal(budgetValues.hintSize,budgetValues.hintSetting,'Budget transfer subtitle follows central hint text (px) setting');
   const transferButton=page.locator('#budgetFinanceTransfer');
   if(width>700){
+   await transferButton.scrollIntoViewIfNeeded();
+   const stable=await transferButton.boundingBox();
    await transferButton.hover();
    await page.waitForTimeout(180);
    const feedback=await transferButton.evaluate(el=>({filter:getComputedStyle(el).filter,shadow:getComputedStyle(el).boxShadow}));
-   assert(feedback.filter.includes('brightness(0.94)')&&feedback.shadow!=='none','Budget transfer button shows desktop hover feedback: '+JSON.stringify(feedback));
+   assert(feedback.filter.includes('brightness(0.95)')&&feedback.shadow==='none','Budget transfer: stationary hover feedback: '+JSON.stringify(feedback));
+   assert.deepEqual(await transferButton.boundingBox(),stable,'Hover must not change button geometry');
+   await page.mouse.down();
+   await page.waitForTimeout(160);
+   assert.equal(await transferButton.evaluate(el=>getComputedStyle(el).filter),'brightness(0.85)','Pointer press must show clear feedback');
+   assert.deepEqual(await transferButton.boundingBox(),stable,'Press must not change button geometry');
+   await page.mouse.move(0,0);
+   await page.mouse.up();
    await transferButton.click();
   }else{
    await transferButton.scrollIntoViewIfNeeded();

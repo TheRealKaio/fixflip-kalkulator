@@ -53,10 +53,18 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   steht links unten in dieser Maske und löscht nach Bestätigung. Im
   Kontaktformular folgt auf „Anschrift“ der aufklappbare Bereich „Firma“
   mit Firma, Steuer-Nr., Steuer ID, HRA und HRB in eigenen Zeilen.
-  Die Schaltflächen im Arbeitsbereich verwenden dieselbe
-  Schatten- und Klickanimation wie die übrigen Website-Buttons. Textlinks und freistehende Symbole wie Schließkreuze und Mülleimersymbole
-  haben keinen Hover-Schatten. Menüpunkte, Kontaktnamen und „Beenden“
-  wechseln beim Darüberfahren die Textfarbe.
+  Reguläre Schaltflächen auf allen Rechnern, Inhaltsseiten und im Admin
+  verwenden eine gemeinsame stationäre Rückmeldung: dezente Aufhellungs-/
+  Abdunklungsreaktion beim Überfahren mit der Maus und beim Drücken, ohne
+  Änderung der Größe, Position, Schrift oder Schatten. Auf Touch gibt es
+  keinen klebenden Hover-Zustand; reduzierte Bewegung wird respektiert.
+  Auswahlzustände behalten ihre abgestimmten Farben, insbesondere die weiße
+  Auswahl mit grüner Schrift auf dem zartblauen Objekte/Einheiten-Schalter.
+  Spezialkacheln behalten ihren eigenen Maus-Hover; Textlinks und freistehende
+  Symbole wie Schließkreuze und Mülleimersymbole behalten ihre eigene
+  Rückmeldung und Tastaturfokus. Positions-Transforms von Symbolen bleiben
+  unberührt. Menüpunkte, Kontaktnamen und „Beenden“ wechseln beim Darüberfahren
+  die Textfarbe.
   Eine grüne Linie kennzeichnet den aktiven Menüpunkt.
   Das Mietverhältnis enthält Beginn, Ende und Aktivstatus. Mietkonditionen
   werden als Verlauf mit Gültigkeitsdatum, Kaltmiete und getrennten
