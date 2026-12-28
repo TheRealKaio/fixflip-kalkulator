@@ -1,6 +1,8 @@
 """Create a separate, backend-free project Pages preview of the tested build."""
 import argparse
+import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -20,9 +22,12 @@ PUBLIC_PREVIEW_FIELDS = (
 )
 
 
-def live_preview_settings(opener=urlopen):
+def live_preview_settings(opener=urlopen, *, include_media=False):
     request = Request(LIVE_PREVIEW_SETTINGS, headers={'X-NIC-Request': '1'})
     with opener(request, timeout=25) as response:
+        final_url = response.geturl()
+        if isinstance(final_url,str) and (urlsplit(final_url).scheme,urlsplit(final_url).hostname)!=('https','www.neustart-immocheck.de'):
+            raise ValueError('Unexpected public settings origin')
         payload = response.read(2_000_001)
     if len(payload) > 2_000_000:
         raise ValueError('Public settings response too large')
@@ -34,7 +39,73 @@ def live_preview_settings(opener=urlopen):
     if not isinstance(settings.get('meta'), dict) or not isinstance(settings['meta'].get('content'), dict):
         raise ValueError('Public website content missing')
     snapshot = {key: settings[key] for key in PUBLIC_PREVIEW_FIELDS if key in settings}
+    # The API stores editorial text in meta.content. The static source also
+    # has content, which normalize() prefers: explicitly replace both copies.
+    snapshot['content'] = settings['meta']['content']
+    if include_media:
+        snapshot['mediaLibrary'] = public_media_library(settings.get('mediaLibrary', {}))
     return revision, snapshot, settings['layout']
+
+
+def public_media_library(raw):
+    if raw == []:
+        raw = {}
+    if not isinstance(raw, dict) or len(raw) > 100:
+        raise ValueError('Invalid public media library')
+    result = {}
+    for mid, item in raw.items():
+        if not re.fullmatch(r'[a-f0-9-]{36}', mid, re.I) or not isinstance(item, dict) or item.get('id') != mid:
+            raise ValueError('Invalid public media ID')
+        name, kind = item.get('name'), item.get('type')
+        if not isinstance(name, str) or not name or len(name.encode('utf-8')) > 255 or any(ord(c) < 32 or ord(c) == 127 for c in name) or kind not in {'image', 'pdf'}:
+            raise ValueError('Invalid public media metadata')
+        result[mid] = {'id': mid, 'name': name, 'type': kind}
+    return result
+
+
+def media_extension(data, mime):
+    ext = {'image/png':'png','image/jpeg':'jpg','image/webp':'webp','application/pdf':'pdf'}.get(mime)
+    valid = (ext=='png' and data.startswith(b'\x89PNG\r\n\x1a\n') or ext=='jpg' and data.startswith(b'\xff\xd8') or ext=='webp' and data[:4]==b'RIFF' and data[8:12]==b'WEBP' or ext=='pdf' and data.startswith(b'%PDF-'))
+    if not valid or len(data)>5*1024*1024:
+        raise ValueError('Invalid public media')
+    return ext
+
+
+def validate_snapshot_media(cache, data):
+    files = data['files']
+    if not isinstance(files, dict) or len(files) > 100:
+        raise ValueError('Invalid cached media inventory')
+    metadata = public_media_library(data.get('mediaLibrary', {}))
+    digests = data.get('digests', {})
+    if set(files) != set(metadata) or set(files) != set(digests):
+        raise ValueError('Incomplete cached public media')
+    for mid, name in files.items():
+        if not re.fullmatch(re.escape(mid)+r'\.(png|jpg|webp|pdf)', name) or not (cache/name).is_file() or (cache/name).is_symlink():
+            raise ValueError('Invalid cached media path')
+        payload = (cache/name).read_bytes()
+        ext = name.rsplit('.',1)[1]
+        mime = {'png':'image/png','jpg':'image/jpeg','webp':'image/webp','pdf':'application/pdf'}[ext]
+        media_extension(payload,mime)
+        if hashlib.sha256(payload).hexdigest() != digests[mid] or (metadata[mid]['type']=='pdf') != (ext=='pdf'):
+            raise ValueError('Cached media bytes do not match metadata')
+    return files, metadata
+
+
+def reconstruct_asset_manifest(source):
+    # The production bundle deliberately omits hidden build metadata. Recover
+    # the deterministic map from its verified original and fingerprinted files.
+    manifest = {}
+    for asset in sorted(source.iterdir()):
+        if asset.suffix not in {'.js','.css'} or asset.name=='service-worker.js' or re.search(r'\.[a-f0-9]{16}\.(js|css)$', asset.name):
+            continue
+        payload = asset.read_bytes()
+        hashed = f'{asset.stem}.{hashlib.sha256(payload).hexdigest()[:16]}{asset.suffix}'
+        if not (source/hashed).is_file() or (source/hashed).read_bytes()!=payload:
+            raise ValueError('Incomplete fingerprinted production asset: '+asset.name)
+        manifest[asset.name]=hashed
+    if not manifest:
+        raise ValueError('Missing fingerprinted production assets')
+    return manifest
 
 
 def public_layout(defaults, opener=urlopen):
@@ -140,11 +211,14 @@ def prepare(source, target, live_layout=False, live_settings=False, cached_snaps
         snapshot = {k:v for k,v in data['settings'].items() if k in PUBLIC_PREVIEW_FIELDS and k != 'settlementLetterDefault'}
         layout = validated_layout(bundled['layout'], data['settings']['layout'])
         snapshot['layout'] = layout
-        for mid, name in data['files'].items():
-            if not re.fullmatch(r'[a-f0-9-]{36}', mid, re.I) or not re.fullmatch(re.escape(mid)+r'\.(png|jpg|webp|pdf)', name) or not (cached_snapshot/name).is_file():
-                raise ValueError('Invalid cached media')
-            media_files[mid] = name
-        snapshot['mediaLibrary'] = {mid:{'id':mid,'name':name,'type':'pdf' if name.endswith('.pdf') else 'image'} for mid,name in media_files.items()}
+        media_files, snapshot['mediaLibrary'] = validate_snapshot_media(cached_snapshot, data)
+        if isinstance(snapshot.get('meta', {}).get('content'), dict):
+            snapshot['content'] = snapshot['meta']['content']
+        else:
+            raise ValueError('Missing cached editorial content')
+        # Avoid stale browser-local test drafts masking a newly published
+        # revision, including a restored database using the same revision.
+        snapshot_key = hashlib.sha256(json.dumps(data,sort_keys=True,ensure_ascii=True).encode()).hexdigest()[:16]
     if target.exists():
         shutil.rmtree(target)
     shutil.copytree(source, target, ignore=shutil.ignore_patterns('CNAME', '_checks'))
@@ -154,7 +228,7 @@ def prepare(source, target, live_layout=False, live_settings=False, cached_snaps
         media_dir.mkdir(exist_ok=True)
         for name in media_files.values():
             shutil.copyfile(cached_snapshot/name, media_dir/name)
-    old_assets = json.loads((source / ".asset-manifest.json").read_text())
+    old_assets = json.loads((source / ".asset-manifest.json").read_text()) if (source / ".asset-manifest.json").is_file() else reconstruct_asset_manifest(source)
 
     def local(value):
         if not value.startswith('/') or value.startswith('//') or value.startswith(PREFIX):
@@ -183,7 +257,7 @@ def prepare(source, target, live_layout=False, live_settings=False, cached_snaps
         text = rewrite(text)
         # The brand link must stay inside this preview, including after settings apply.
         if path.name == 'site-settings.js':
-            if media_files:
+            if cached_snapshot is not None:
                 text = text.replace("'/api/index.php?r=media&id='+encodeURIComponent(item.id)", "("+json.dumps({mid:PREFIX+'preview-media/'+name for mid,name in media_files.items()})+")[item.id]||null")
             needle = 'link.href=websiteUrl(website)||ROOT.href'
             if text.count(needle) != 2:
@@ -195,6 +269,8 @@ def prepare(source, target, live_layout=False, live_settings=False, cached_snaps
             key = 'nic_preview_site_settings_v2'
             if revision is not None:
                 key += '-' + str(revision)
+                if cached_snapshot is not None:
+                    key += '-' + snapshot_key
             text = text.replace(old_key, f"const KEY='{key}';")
         if path.name == 'admin.html':
             # The preview uses the same native admin panel beneath the shared
@@ -244,6 +320,8 @@ def prepare(source, target, live_layout=False, live_settings=False, cached_snaps
         preview_dir.mkdir(exist_ok=True)
         (preview_dir / 'index.html').write_text(maintenance, encoding='utf-8')
     prepare_admin_layout(target)
+    if cached_snapshot is not None:
+        (target / 'preview-content.json').write_text(json.dumps({'revision':revision,'snapshot':snapshot_key,'mediaCount':len(media_files),'sourceRun':os.getenv('NIC_PREVIEW_SOURCE_RUN',os.getenv('GITHUB_RUN_ID','')),'sourceAttempt':os.getenv('NIC_PREVIEW_SOURCE_ATTEMPT',os.getenv('GITHUB_RUN_ATTEMPT',''))},sort_keys=True)+'\n')
     (target / 'backend-config.json').write_text(json.dumps({'enabled': False, 'apiUrl': ''}) + '\n')
     fixtures = Path(__file__).with_name('fixtures') / 'mieterabrechnung'
     shutil.copytree(fixtures, target / 'testbelege')

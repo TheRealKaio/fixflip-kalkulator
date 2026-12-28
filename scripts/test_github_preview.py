@@ -68,11 +68,12 @@ class PreviewTests(unittest.TestCase):
             (source/'.asset-manifest.json').write_text('{}')
             (source/'site-settings.json').write_text(json.dumps({'layout':{'bodySize':16}}))
             (source/'index.html').write_text('<head></head>')
-            (cache/'snapshot.json').write_text(json.dumps({'revision':4,'settings':{'layout':{'bodySize':18},'reporting':{'secret':'never'},'access':{'private':True}},'files':{}}))
+            (cache/'snapshot.json').write_text(json.dumps({'revision':4,'settings':{'layout':{'bodySize':18},'meta':{'content':{'settlement':{'headerTitle':'Live test'}}},'reporting':{'secret':'never'},'access':{'private':True}},'files':{},'mediaLibrary':{},'digests':{}}))
             with patch('prepare_github_preview.live_preview_settings',side_effect=AssertionError('network forbidden')), patch('prepare_github_preview.public_layout',side_effect=AssertionError('network forbidden')):
                 prepare(source,target,cached_snapshot=cache)
             settings=json.loads((target/'site-settings.json').read_text())
             self.assertEqual(settings['layout']['bodySize'],18)
+            self.assertEqual(settings['content'],{'settlement':{'headerTitle':'Live test'}})
             self.assertNotIn('reporting',settings)
             self.assertNotIn('access',settings)
             self.assertEqual(json.loads((target/'backend-config.json').read_text()),{'enabled':False,'apiUrl':''})
@@ -86,12 +87,15 @@ class PreviewTests(unittest.TestCase):
             (source/'site-settings.js').write_text((Path(__file__).resolve().parents[1]/'assets/site-settings.js').read_text())
             mid='1c8b507a-2328-4167-8ea4-659dfb299d10';name=mid+'.webp';payload=b'RIFFtestWEBP'
             (cache/name).write_bytes(payload)
-            (cache/'snapshot.json').write_text(json.dumps({'revision':17,'settings':{'layout':{'bodySize':16}},'files':{mid:name}}))
+            (cache/'snapshot.json').write_text(json.dumps({'revision':17,'settings':{'layout':{'bodySize':16},'meta':{'content':{}}},'files':{mid:name},'mediaLibrary':{mid:{'id':mid,'name':'Original-Datei.webp','type':'image'}},'digests':{mid:hashlib.sha256(payload).hexdigest()}}))
             prepare(source,target,cached_snapshot=cache)
             output=(target/'site-settings.js').read_text()
             self.assertIn(PREFIX+'preview-media/'+name,output)
             self.assertNotIn("return '/api/index.php?r=media&id='+encodeURIComponent(item.id)",output)
             self.assertEqual((target/'preview-media'/name).read_bytes(),payload)
+            self.assertEqual(json.loads((target/'site-settings.json').read_text())['mediaLibrary'][mid]['name'],'Original-Datei.webp')
+            (cache/name).write_bytes(payload+b'bad')
+            with self.assertRaises(ValueError):prepare(source,target,cached_snapshot=cache)
             self.assertEqual(json.loads((target/'backend-config.json').read_text()),{'enabled':False,'apiUrl':''})
 
     def test_public_admin_letter_is_in_preview_snapshot(self):
