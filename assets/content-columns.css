@@ -155,3 +155,76 @@
 
 /* Immediate feedback for the in-page settlement entry; no layout shift. */
 .nic-content-card .nic-copy-tile[aria-busy="true"] { border-color: var(--nic-green-bg, #075c55); cursor: progress; }
+
+
+/* Editorial content system: opt-in only. Existing content columns, tiles,
+   calculator controls and admin layout are deliberately left untouched. */
+.ic-landing {
+ --ic-green: var(--nic-design-deep, var(--nic-green-bg, #075c55));
+ --ic-sand: var(--nic-design-warm, #f6f1e9);
+ --ic-pale: var(--nic-design-mint, #ddece8);
+ --ic-gap: clamp(24px, 4vw, 48px);
+ --ic-image-radius: 12px;
+ min-width: 0;
+ max-width: 100%;
+ font-family: var(--nic-body-font-family, inherit);
+ overflow-wrap: anywhere;
+}
+.ic-landing, .ic-landing * { box-sizing: border-box; }
+.ic-landing > section { margin: 0 0 var(--ic-gap); min-width: 0; }
+.ic-landing > section:last-child { margin-bottom: 0; }
+.ic-landing :is(h1,h2,h3) { color: var(--ic-green); line-height: 1.25; margin: 0 0 12px; }
+.ic-landing h1 { font-size: var(--nic-h1-font-size, 2rem); }
+.ic-landing h2 { font-size: var(--nic-h2-font-size, 1.5rem); }
+.ic-landing h3 { font-size: var(--nic-h3-font-size, 1.2rem); }
+.ic-landing p { margin: 0 0 12px; line-height: 1.5; }
+.ic-landing :is(.ic-split,.ic-image-text,.ic-text-image) {
+ display: grid;
+ grid-template-columns: repeat(2, minmax(0, 1fr));
+ gap: clamp(16px, 3vw, 40px);
+ align-items: center;
+}
+.ic-landing :is(.ic-split,.ic-image-text,.ic-text-image) > * { min-width: 0; }
+.ic-landing img.ic-media {
+ display: block; width: 100%; max-width: 100%; height: auto;
+ aspect-ratio: 4 / 5; object-fit: cover; object-position: center;
+ border-radius: var(--ic-image-radius);
+}
+.ic-landing .ic-image-text > img.ic-media { grid-column: 1; grid-row: 1; }
+.ic-landing .ic-text-image > img.ic-media { grid-column: 2; grid-row: 1; }
+.ic-landing .ic-text-image > div { grid-column: 1; grid-row: 1; }
+.ic-landing :is(.ic-panel,.ic-content-panel,.ic-hero-wide) {
+ padding: clamp(16px, 3vw, 32px); background: var(--ic-sand);
+ border-radius: var(--nic-menu-radius, 16px);
+}
+.ic-landing .ic-soft { background: var(--ic-pale); }
+.ic-landing .ic-eyebrow { font-size: var(--nic-subtext-font-size, 14px); letter-spacing: .06em; color: var(--ic-green); font-weight: 600; }
+.ic-landing a.ic-cta {
+ display: inline-flex; align-items: center; justify-content: center;
+ min-height: 44px; max-width: 100%; padding: 10px 20px;
+ border-radius: var(--nic-menu-radius, 16px); background: var(--nic-green-bg, #075c55);
+ color: var(--nic-green-text, #fff); text-decoration: none; font-weight: 600;
+ text-align: center;
+}
+.ic-landing a.ic-cta:focus-visible, .ic-landing summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.ic-landing .ic-note { font-size: var(--nic-subtext-font-size, 14px); margin-top: 12px; }
+.ic-landing :is(.ic-checks,.ic-checklist) { list-style: none; padding: 0; margin: 16px 0; }
+.ic-landing :is(.ic-checks,.ic-checklist) > li { position: relative; padding-inline-start: 26px; margin-block: 10px; }
+.ic-landing :is(.ic-checks,.ic-checklist) > li::before { content: '✓'; position: absolute; inset-inline-start: 0; color: var(--ic-green); font-weight: 700; }
+.ic-landing .ic-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.ic-landing .ic-steps > div { min-width: 0; }
+.ic-landing .ic-number { display: block; color: var(--ic-green); font-size: 2em; font-weight: 500; }
+.ic-landing .ic-round, .ic-landing .ic-center { text-align: center; }
+.ic-landing .ic-round .ic-number { display: grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 12px; border-radius: 50%; background: var(--ic-pale); font-size: 1.2em; }
+.ic-landing .ic-editorial-line { border-top: 1px solid #dce8e2; padding-top: 24px; }
+.ic-landing details { border-bottom: 1px solid #dce8e2; padding-block: 12px; }
+.ic-landing details > summary { cursor: pointer; font-weight: 600; min-height: 44px; align-content: center; }
+.ic-landing details > p { margin-top: 12px; }
+@media (max-width: 760px), (max-width: 1024px) and (orientation: portrait), (max-width: 1023px) and (max-height: 500px) and (orientation: landscape) {
+ .ic-landing :is(.ic-split,.ic-image-text,.ic-text-image,.ic-steps) { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+ .ic-landing :is(.ic-split,.ic-image-text,.ic-text-image) > img.ic-media { grid-column: 1; grid-row: 1; aspect-ratio: 16 / 9; }
+ .ic-landing :is(.ic-split,.ic-image-text,.ic-text-image) > div { grid-column: 1; grid-row: auto; }
+ .ic-landing a.ic-cta { display: flex; width: 100%; }
+ .ic-landing .ic-round { text-align: start; }
+ .ic-landing .ic-round .ic-number { margin-inline: 0; }
+}
