@@ -848,7 +848,7 @@ function mountUsers(){
  addBackupControls(backup,'users');
  backupRow.append(backupButton,importButton,importFile);backup.append(element('p','Optional: CSV-Nutzerliste für Stammdatenübertragung (keine Datensicherung).'),backupRow,backupStatus);
  addBackupControls(systemBackup,'website');
- systemBackup.append(element('h3','Vollständige Notfallsicherung'),element('p','Die Datenbank-Sicherung enthält beide Bereiche aus demselben Zeitpunkt sowie das Audit-Protokoll. Alle JSON-Sicherungen benötigen aktive 2FA und eine eigene Passphrase. Außerhalb des Servers aufbewahren. Programmcode, Server-Konfiguration und Zugangsdaten separat sichern. Wiederherstellung mit Wartungsmodus und verschlüsselter Rückfallsicherung.'));
+ systemBackup.append(element('h3','Vollständige Notfallsicherung'),element('p','Die Datenbank-Sicherung enthält beide Bereiche aus demselben Zeitpunkt sowie das Audit-Protokoll. Alle JSON-Sicherungen benötigen aktive 2FA und eine eigene Passphrase. Außerhalb des Servers aufbewahren. Programmcode, Server-Konfiguration und Zugangsdaten separat sichern. Mit „Prüfen“ kontrollierst du eine Sicherung, ohne Daten zu verändern. Bei der Wiederherstellung wird die Datei automatisch geprüft und der bisherige Datenstand gesichert.'));
  addBackupControls(systemBackup,'full');
  const maintenanceOn=element('button','Wartungsmodus aktivieren',{type:'button'});
  const maintenanceOff=element('button','Wartungsmodus beenden',{type:'button'});
@@ -922,30 +922,40 @@ function mountUsers(){
   try{if(action!=='export')selectedBackup=await readSystemBackupFile(file);}
   catch(error){systemStatus.textContent=error.message;setBackupBusy(false);systemFile.value='';return;}
  const dialog=element('dialog',null,{'aria-label':'Sicherungspassphrase'});dialog.className='nic-auth-dialog';
-  const form=element('form');form.innerHTML='<h2>Sicherungspassphrase</h2><p>Mindestens 16 Zeichen. Bewahre die Passphrase getrennt von der Sicherung auf.</p><label>Passphrase<input type="password" name="pass" autocomplete="new-password" minlength="16" maxlength="512" required></label><div class="nic-auth-actions"><button type="submit">Fortfahren</button><button type="button" data-cancel>Abbrechen</button></div>';
-  if(action==='export'){const label=element('label','Passphrase wiederholen');label.append(element('input',null,{type:'password',name:'repeat',autocomplete:'new-password',required:''}));form.querySelector('.nic-auth-actions').before(label);}
+  const form=element('form');form.innerHTML='<h2>Sicherungspassphrase</h2><p></p><label>Passphrase<input type="password" name="pass" autocomplete="new-password" minlength="16" maxlength="512" required></label><div class="nic-auth-actions"><button type="submit">Fortfahren</button><button type="button" data-cancel>Abbrechen</button></div>';
+  const explanation=form.querySelector('p');
+  if(action==='export'){
+   explanation.textContent='Mindestens 16 Zeichen. Bewahre die Passphrase getrennt von der Sicherung auf.';
+   const label=element('label','Passphrase wiederholen');label.append(element('input',null,{type:'password',name:'repeat',autocomplete:'new-password',required:''}));form.querySelector('.nic-auth-actions').before(label);
+  }else if(action==='check'){
+   explanation.textContent='Die Sicherungsdatei wird auf Integrität und Kompatibilität geprüft. Es werden keine Daten wiederhergestellt.';
+   form.elements.pass.autocomplete='current-password';
+  }else{
+   explanation.textContent=scopeLabels[scope]+' wiederherstellen? '+(scope==='full'?'Der gesamte Datenbestand wird ersetzt.':'Nur der gewählte Datenbereich wird ersetzt.')+' Die Datei wird automatisch geprüft, der bisherige Datenstand gesichert und Nutzerzugriffe werden vorübergehend gesperrt.';
+   form.querySelector('button[type=submit]').textContent='Wiederherstellen';
+   form.elements.pass.autocomplete='current-password';
+  }
   dialog.append(form);document.body.append(dialog);
   try{
    const passphrase=await new Promise(resolve=>{let value=null;form.addEventListener('submit',e=>{e.preventDefault();if(action==='export'&&form.elements.pass.value!==form.elements.repeat.value){form.elements.repeat.setCustomValidity('Passphrasen stimmen nicht überein.');form.elements.repeat.reportValidity();return;}value=form.elements.pass.value;dialog.close();});form.elements.repeat?.addEventListener('input',()=>form.elements.repeat.setCustomValidity(''));form.querySelector('[data-cancel]').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{dialog.remove();resolve(value);},{once:true});dialog.showModal();});
    if(passphrase===null)return;
    const secondFactor=await sensitiveFactor();if(!secondFactor)throw Error('Aktive Zwei-Faktor-Authentifizierung erforderlich.');
-   const body={action:action==='export'?'export':'validate',scope,passphrase,secondFactor};
+   // In restore mode the clearly labeled submit button above is the
+   // explicit confirmation. No second factor or extra confirmation follows.
+   const body={action:action==='restore'?'restore-confirmed':action,scope,passphrase,secondFactor};
    if(selectedBackup)body.backup=selectedBackup;
+   if(action==='restore')body.confirm='RESTORE CURRENT DATABASE';
+   systemStatus.textContent=action==='export'?'Sicherung wird erstellt …':action==='check'?'Sicherung wird geprüft …':'Sicherung wird geprüft und wiederhergestellt …';
    const result=await api('system-backup',body);
    if(action==='export'){
     if(result.scope!==scope||!['nic-system-backup-v1','nic-system-backup-v2'].includes(result.backup?.format))throw Error('Sicherung nicht bestätigt.');
-    const blob=new Blob([JSON.stringify(result.backup)],{type:'application/json'}),url=URL.createObjectURL(blob);const link=element('a');link.href=url;link.download=window.NICExportNames.name(scope==='full'?'Systemsicherung':scopeLabels[scope]+'-Sicherung','json',{time:'seconds'});link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);systemStatus.textContent='Verschlüsselte '+scopeLabels[scope]+'-Sicherung zum Download bereitgestellt.'+(blob.size>36000000?' Datei über 36 MB: Wiederherstellung nur über einen geprüften Server-Weg, nicht über den Browser.':'');
-   }else{
+    const blob=new Blob([JSON.stringify(result.backup)],{type:'application/json'}),url=URL.createObjectURL(blob);const link=element('a');link.href=url;link.download=window.NICExportNames.name(scope==='full'?'Systemsicherung':scopeLabels[scope]+'-Sicherung','json',{time:'seconds'});link.hidden=true;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);systemStatus.textContent='Verschlüsselte '+scopeLabels[scope]+'-Sicherung zum Download bereitgestellt.'+(blob.size>36000000?' Datei über 36 MB: Wiederherstellung nur über einen geprüften Server-Weg, nicht über den Browser.':'');
+   }else if(action==='check'){
     if(result.ok!==true||result.scope!==scope)throw Error('Prüfung nicht bestätigt.');
-    const summary=Object.entries(result.counts).map(([name,count])=>name+': '+count).join(', ');
-    systemStatus.textContent='Sicherung geprüft: '+summary+(result.migration?' · Schema-Migration: '+result.migration.columns.join(', '):'');
-    if(action==='check'){systemStatus.textContent+=' · Keine Daten wiederhergestellt.';return;}
-    if(!result.restoreAvailable){systemStatus.textContent+=' · Separate Wiederherstellungsdatenbank noch nicht eingerichtet.';return;}
-    if(!window.confirm('Geprüfte '+scopeLabels[scope]+'-Sicherung wiederherstellen? '+(scope==='full'?'Der gesamte Datenbestand':'Nur der gewählte Datenbereich')+' wird ersetzt und vorher gesichert. Nutzerzugriffe werden gesperrt. '+summary))return;
-    const fresh=await sensitiveFactor();if(!fresh)throw Error('Ein neuer Authenticator-Code ist erforderlich.');
-    const restored=await api('system-backup',{...body,action:'restore',secondFactor:fresh,expires:result.expires,proof:result.proof,confirm:'RESTORE CURRENT DATABASE'});
-    if(restored.ok!==true||restored.restoredCurrent!==true||restored.scope!==scope)throw Error('Wiederherstellung nicht bestätigt.');
-    systemStatus.textContent='Wiederherstellung abgeschlossen. Bitte erneut anmelden. Rückfallsicherung: '+restored.recovery+' · '+Object.entries(restored.counts).map(([name,count])=>name+': '+count).join(', ');
+    systemStatus.textContent='Sicherung geprüft: gültig und kompatibel. Keine Daten wiederhergestellt.'+(result.migration?' Kompatible Anpassung wird bei Wiederherstellung automatisch vorgenommen.':'');
+   }else{
+    if(result.ok!==true||result.restoredCurrent!==true||result.scope!==scope)throw Error('Wiederherstellung nicht bestätigt.');
+    systemStatus.textContent=scopeLabels[scope]+' erfolgreich wiederhergestellt. '+(scope==='website'?'':'Bitte erneut anmelden. ')+'Der vorherige Datenstand wurde gesichert.';
    }
   }catch(error){systemStatus.textContent=error.message;}finally{dialog.remove();setBackupBusy(false);systemFile.value='';}
  };

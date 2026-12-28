@@ -2927,7 +2927,7 @@ function nic_run(): void {
     }
     if($route==='maintenance-status'&&$method==='GET')nic_reply(['maintenance'=>nic_maintenance_active()]);
     $maintenanceControl=$route==='maintenance-control'&&$method==='POST';
-    $restoring=$route==='system-backup'&&$method==='POST'&&($input['action']??null)==='restore';
+    $restoring=$route==='system-backup'&&$method==='POST'&&in_array($input['action']??null,['restore','restore-confirmed'],true);
     $maintenanceAuth=$method==='POST'&&in_array($route,['request-code','verify-code'],true)&&($input['adminMaintenance']??false)===true;
     $maintenanceMe=$route==='me'&&$method==='GET';
     $maintenanceLock=nic_maintenance_lock($maintenanceControl||$restoring);
@@ -2993,7 +2993,7 @@ function nic_run(): void {
                 nic_audit($db,$admin['id'],'system-backup-export');
                 nic_reply(['backup'=>$envelope,'scope'=>$scope]);
             }
-            if(($input['action']??null)==='validate'){
+            if(in_array($input['action']??null,['validate','check'],true)){
                 if(!is_array($input['backup']??null))nic_fail('Sicherungsdatei fehlt.');
                 nic_backup_init($db);
                 $snapshot=nic_backup_migrate(nic_backup_open($input['backup'],$pass),nic_backup_schema($db));
@@ -3002,15 +3002,24 @@ function nic_run(): void {
                 nic_audit($db,$admin['id'],'system-backup-validate');
                 nic_backup_assert_current_users($db,$snapshot,$admin['id']);
                 nic_backup_assert_deletions($db,$snapshot);
+                // The standalone check cannot authorize any later data replacement.
+                if($input['action']==='check')nic_reply(['ok'=>true,'counts'=>$counts,'scope'=>$scope,'migration'=>$snapshot['migration']??null]);
+                // Older clients still support the two-request proof flow.
                 $available=true;$expires=time()+600;$proof=nic_backup_restore_proof($c,$admin,$input['backup'],$expires);
                 nic_reply(['ok'=>true,'counts'=>$counts,'scope'=>$scope,'restoreRequiresEmptyTarget'=>false,'restoreAvailable'=>$available,'expires'=>$expires,'proof'=>$proof,'migration'=>$snapshot['migration']??null]);
             }
-            if(($input['action']??null)==='restore'){
+            if(in_array($input['action']??null,['restore','restore-confirmed'],true)){
                 $backup=$input['backup']??null;$expires=$input['expires']??null;$proof=$input['proof']??null;
-                if(($input['confirm']??null)!=='RESTORE CURRENT DATABASE'||!is_array($backup)||!is_int($expires)||$expires<time()||$expires>time()+600||!is_string($proof)||!hash_equals(nic_backup_restore_proof($c,$admin,$backup,$expires),$proof))nic_fail('Bitte Sicherungsdatei erneut prüfen und Wiederherstellung bestätigen.',403);
+                if(($input['confirm']??null)!=='RESTORE CURRENT DATABASE'||!is_array($backup))nic_fail('Bitte die Wiederherstellung des gewählten Datenbereichs ausdrücklich bestätigen.',403);
+                if($input['action']==='restore'&&(!is_int($expires)||$expires<time()||$expires>time()+600||!is_string($proof)||!hash_equals(nic_backup_restore_proof($c,$admin,$backup,$expires),$proof)))nic_fail('Bitte Sicherungsdatei erneut prüfen und Wiederherstellung bestätigen.',403);
+                // The new single-request flow requires the same fresh, unused
+                // authenticator code above, explicit confirmation and all of the
+                // original integrity checks, under the exclusive restore lock.
                 $snapshot=nic_backup_open($backup,$pass);
                 nic_backup_init($db);
-                $snapshot=nic_backup_migrate($snapshot,nic_backup_schema($db));
+                $schema=nic_backup_schema($db);
+                $snapshot=nic_backup_migrate($snapshot,$schema);
+                nic_backup_validate($snapshot,$schema);
                 nic_backup_require_scope($snapshot,$scope);
                 nic_backup_assert_current_users($db,$snapshot,$admin['id']);
                 nic_backup_assert_deletions($db,$snapshot);
