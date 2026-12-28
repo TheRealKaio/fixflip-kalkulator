@@ -2,6 +2,22 @@
 const {chromium,devices}=require('playwright');
 const {verifyImportSamples}=require('./verify_import_samples.cjs');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+// Only explicit editorial links start the workspace. Exercise the real
+// sanitizer and entry enhancement, while asserting the unconfigured landing
+// has no automatic buttons after every return or reload.
+async function addEditorialEntries(page){
+ await page.waitForFunction(()=>window.NICSettlementEntry&&window.NICSettings?.current&&document.documentElement.dataset.nicLayoutReady&&!document.querySelector('#nicContentView > [data-settlement]'));
+ const host=page.locator('#nicContentView');
+ assert.equal(await host.locator('.nic-settlement-actions,[data-nic-settlement-action]').count(),0,'No automatic entry tiles on the preview landing');
+ await page.evaluate(()=>{
+  const base=location.pathname;
+  const markup='<div class="nic-copy-tile-grid"><a class="nic-copy-tile" href="'+base+'?modus=manuell"><strong class="nic-copy-tile__title">Manuelle Erfassung</strong></a><a class="nic-copy-tile" href="'+base+'?modus=upload"><strong class="nic-copy-tile__title">WEG-Abrechnung hochladen</strong></a></div>';
+  document.getElementById('nicContentView').append(NICSettings.contentFragment(markup,NICSettings.current));
+ });
+ await host.locator('[data-nic-settlement-action="manual"]').waitFor({state:'visible'});
+ await host.locator('[data-nic-settlement-action="upload"]').waitFor({state:'visible'});
+}
+
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.IMMO_CHROMIUM});
  try{
@@ -460,6 +476,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     }
     await settlement.locator('#kontakte').waitFor({state:'visible'});
    };
+   await addEditorialEntries(page);
    await manual.waitFor({state:'visible'});
    assert.equal(await settlement.count(),0,'Settlement starts on its information page');
    const demoIndicator=page.getByRole('button',{name:'Demo-Modus',exact:true});
@@ -547,6 +564,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(await page.evaluate(()=>JSON.parse(window.NICDemo.store().getItem('nic-settlement-draft-v1'))?.fields.wizardYear ?? ''),'','Incomplete master data is not saved');
    await exit.click();
    await page.waitForURL('**/nebenkostenabrechnung/');
+   await addEditorialEntries(page);
    await manual.waitFor({state:'visible'});
    assert.equal(await settlement.count(),0,'Leaving manual entry returns to the start page');
    await demoIndicator.waitFor({state:'hidden'});
@@ -554,6 +572,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await verifyImportSamples(page,width);
    await exit.click();
    await page.waitForURL('**/nebenkostenabrechnung/');
+   await addEditorialEntries(page);
    await upload.waitFor({state:'visible'});
    // Use the ordinary landing picker, then cancel before choosing a file.
    // The demo browser test covers the same import handler with the combined PDF.
@@ -567,6 +586,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await demoIndicator.waitFor({state:'hidden'});
    await page.evaluate(()=>{window.NICDemo.store().setItems({'nic-settlement-draft-v1':null});});
    await page.reload({waitUntil:'networkidle'});
+   await addEditorialEntries(page);
    await manual.click();
    await page.waitForURL('**/nebenkostenabrechnung/?modus=manuell');
    const reopenedObjectSummary=settlement.locator('summary').filter({hasText:'2. Objekt'});
@@ -668,6 +688,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     };
     await indicator.waitFor({state:'hidden'});
     assert.equal(await phone.evaluate(()=>document.documentElement.classList.contains('nic-demo-fixed')),false,'Phone landing does not reserve a demo footer');
+    await addEditorialEntries(phone);
     await phone.locator('[data-nic-settlement-action="manual"]').tap();
     await phone.locator('[data-settlement] .shell').waitFor();
     await assertFixed(true);

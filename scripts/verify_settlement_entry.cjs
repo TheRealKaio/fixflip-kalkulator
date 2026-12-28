@@ -29,7 +29,6 @@ async function verify(browser,engine,profile,custom){
   const consent=page.locator('#nicConsentDialog[open]');
   if(await consent.isVisible()){await consent.getByRole('button',{name:'Ablehnen',exact:true}).click();await consent.waitFor({state:'hidden'});}
   await page.evaluate(()=>window.NICDemo.store().setItems({'nic-settlement-draft-v1':null,'nic-settlement-archive-v1':'[]'}));
-  await page.evaluate(()=>{const host=document.getElementById('nicContentView');host.querySelectorAll('[data-nic-settlement-action],.nic-settlement-actions').forEach(el=>el.remove());});
   await page.waitForTimeout(100);
   assert.equal(await page.locator('#nicContentView .nic-settlement-actions').count(),0,'No automatic fallback action tiles');
   assert.equal(await page.locator('#nicContentView [data-nic-settlement-action]').count(),0,'No automatic entry links');
@@ -37,7 +36,7 @@ async function verify(browser,engine,profile,custom){
    const markup='<div class="nic-generator-group nic-gap-16"><div class="nic-copy-tile-grid nic-generator-grid nic-row-1 nic-gap-16"><a class="nic-copy-tile" href="/nebenkostenabrechnung/?modus=manuell" aria-label="WEG-Abrechnung erstellen"><strong class="nic-copy-tile__title">WEG-Abrechnung erstellen</strong><small class="nic-copy-tile__description">Fertige Jahresabrechnung einlesen oder manuell erfassen</small></a></div></div>';
    document.getElementById('nicContentView').append(NICSettings.contentFragment(markup,NICSettings.current));
   });
-  if(!custom)await page.evaluate(()=>{const a=document.createElement('a');a.className='nic-copy-tile';a.href='/nebenkostenabrechnung/?modus=manuell';a.innerHTML='<strong class="nic-copy-tile__title">Manuelle Erfassung</strong><small class="nic-copy-tile__description">Betriebskosten selbst eintragen</small>';document.getElementById('nicContentView').append(a);});
+  if(!custom)await page.evaluate(()=>{const markup='<a class="nic-copy-tile" href="/nebenkostenabrechnung/?modus=manuell"><strong class="nic-copy-tile__title">Manuelle Erfassung</strong><small class="nic-copy-tile__description">Betriebskosten selbst eintragen</small></a>';document.getElementById('nicContentView').append(NICSettings.contentFragment(markup,NICSettings.current));});
   const tile=custom?page.getByRole('link',{name:'WEG-Abrechnung erstellen',exact:true}):page.locator('[data-nic-settlement-action="manual"]');
   await tile.waitFor({state:'visible'});const origin=await page.evaluate(()=>performance.timeOrigin);
   await tile.evaluate(el=>{

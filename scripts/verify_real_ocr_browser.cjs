@@ -38,7 +38,7 @@ function scanPdf(images){
     const local=require('node:path').resolve('_site',pathname.slice(1));
     return route.fulfill({path:local,contentType:pathname.endsWith('.wasm')?'application/wasm':pathname.endsWith('.js')||pathname.endsWith('.mjs')?'text/javascript':'application/octet-stream'});
    }
-   return route.fulfill(pathname.endsWith('.js')?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><main id="nicContentView"></main><script src="/app.js"></script>'});
+   return route.fulfill(pathname.endsWith('.js')?{contentType:'text/javascript',body:source}:{contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><main id="nicContentView"><a class="nic-copy-tile" href="/nebenkostenabrechnung/?modus=upload"><strong class="nic-copy-tile__title">WEG-Abrechnung hochladen</strong></a></main><script src="/app.js"></script>'});
   });
   await page.goto('http://localhost/nebenkostenabrechnung/');
   // Exercise shifted amounts and subtotal contamination without storing private source data.

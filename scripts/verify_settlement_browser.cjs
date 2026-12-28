@@ -2294,8 +2294,8 @@ assert.equal(await logo.count(), 0);
 const emptyContactPage=await browser.newPage();
 try{
  await emptyContactPage.route('http://localhost/**',serveSettlement);
- await emptyContactPage.goto('http://localhost/nebenkostenabrechnung/');
- await emptyContactPage.locator('[data-nic-settlement-action="manual"]').click();
+ // Exercise the supported direct-entry URL, not a removed fallback tile.
+ await emptyContactPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await emptyContactPage.locator('[data-page="kontakte"]').click();
  const emptyPicker=emptyContactPage.locator('#kontakte .master-selection');
  assert.equal(await emptyPicker.isVisible(),false);
@@ -2322,8 +2322,7 @@ try {
    contacts:[['Vermieter/in','Eva','Test','','','','','','','','','']]
   }));
  });
- await manualPage.goto('http://localhost/nebenkostenabrechnung/');
- await manualPage.locator('[data-nic-settlement-action="manual"]').click();
+ await manualPage.goto('http://localhost/nebenkostenabrechnung/?modus=manuell');
  await manualPage.locator('#billingLandlord').waitFor({state:'attached'});
  assert.equal(await manualPage.locator('#abrechnung').evaluate(el=>el.classList.contains('active')),true);
  assert.equal(await manualPage.locator('.wizard-panel.active').getAttribute('data-panel'),'1');
