@@ -137,7 +137,7 @@ function renderMediaLibrary(){
   else{const pdf=document.createElement('span');pdf.className='content-media-pdf';pdf.textContent='PDF';pdf.setAttribute('aria-hidden','true');row.append(pdf);}
   const label=document.createElement('span');label.className='content-media-filename';label.textContent=item.name;label.title=item.name;
   const del=document.createElement('button');del.type='button';del.className='content-media-remove';del.title='Datei löschen';del.setAttribute('aria-label','Datei löschen: '+item.name);
-  del.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6m4-6v6"/></svg>';
+  del.innerHTML=S.deleteIcon;
   del.addEventListener('click',()=>{if(!confirm('„'+item.name+'“ aus der Medienbibliothek löschen? Die Datei wird beim Speichern entfernt. Bereits verwendete Stellen müssen dann ebenfalls angepasst werden.'))return;delete mediaLibrary[item.id];renderMediaLibrary();$('contentMediaStatus').textContent='Datei zum Löschen vorgemerkt. Bitte global speichern.';markDirty();updatePreview();});
   row.append(label,del);list.append(row);
  }
