@@ -2,8 +2,7 @@
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
 const {chromium,webkit,devices}=require('playwright');
-const source=['export-filenames.js','immo-profitability.js','settlement-demo.js','settlement-workbook.js','nebenkostenabrechnung.js']
- .map(name=>fs.readFileSync('assets/'+name,'utf8')).join('\n');
+const source=['export-filenames.js','immo-profitability.js','settlement-demo.js'].map(name=>fs.readFileSync('assets/'+name,'utf8')).concat(require('./read-settlement-source.cjs')()).join('\n');
 const css=['immocheck-brand-theme.css','homepage.css','desktop-density.css'].map(name=>fs.readFileSync('assets/'+name,'utf8')).join('\n');
 const pageUrl='http://localhost/nebenkostenabrechnung/?modus=manuell';
 const viewports=[{width:768,height:1024},{width:820,height:1180},{width:1024,height:768},{width:1180,height:820},{width:1440,height:900},{width:390,height:844},{width:320,height:660}];
