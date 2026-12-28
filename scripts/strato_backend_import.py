@@ -42,7 +42,11 @@ LEGACY_FULL_BODY = NEW_BODY.replace("$route === 'settlement-send' ? 15000000 : 4
 PRE_FEEDBACK_FULL_BODY = LEGACY_FULL_BODY.replace("$route === 'user-documents' ? 24000000 : ($route === 'settlement-send' ? 15000000 : 4000000)", "$route === 'system-backup' ? 38000000 : ($route === 'user-documents' ? 24000000 : ($route === 'settlement-send' ? 15000000 : 4000000))")
 # The full backend adds a separate, bounded JSON route for voluntary import reports.
 # Keep accepting the exact earlier limit for the historical narrow upgrade.
-FULL_BODY = PRE_FEEDBACK_FULL_BODY.replace("$route === 'system-backup' ? 38000000 : ($route === 'user-documents' ? 24000000 : ($route === 'settlement-send' ? 15000000 : 4000000))", "$route === 'import-feedback' ? 7000000 : ($route === 'system-backup' ? 38000000 : ($route === 'user-documents' ? 24000000 : ($route === 'settlement-send' ? 15000000 : 4000000)))")
+PRE_PERSONAL_BACKUP_FULL_BODY = PRE_FEEDBACK_FULL_BODY.replace("$route === 'system-backup' ? 38000000 : ($route === 'user-documents' ? 24000000 : ($route === 'settlement-send' ? 15000000 : 4000000))", "$route === 'import-feedback' ? 7000000 : ($route === 'system-backup' ? 38000000 : ($route === 'user-documents' ? 24000000 : ($route === 'settlement-send' ? 15000000 : 4000000)))")
+
+# Personal backups share the exact bounded system-backup limit; do not broaden
+# any other route or accept unreviewed limits when the legacy updater runs.
+FULL_BODY = PRE_PERSONAL_BACKUP_FULL_BODY.replace("$route === 'system-backup' ? 38000000", "in_array($route,['system-backup','account-backup'],true) ? 38000000")
 
 
 def patch_settlement_mail(installed, tested):
@@ -59,7 +63,7 @@ def patch_settlement_mail(installed, tested):
         raise CheckError('Vorhandene Versandroute weicht vom geprüften Stand ab.')
     if installed.count(OLD_BODY) == 1:
         installed = installed.replace(OLD_BODY, NEW_BODY, 1)
-    elif not any(installed.count(known) == 1 for known in (NEW_BODY, FULL_BODY, PRE_FEEDBACK_FULL_BODY, LEGACY_FULL_BODY)):
+    elif not any(installed.count(known) == 1 for known in (NEW_BODY, FULL_BODY, PRE_PERSONAL_BACKUP_FULL_BODY, PRE_FEEDBACK_FULL_BODY, LEGACY_FULL_BODY)):
         raise CheckError('Unbekanntes Größenlimit der JSON-Anfragen.')
     if installed.count(SETTINGS_CAPABLE) == 1:
         return installed.replace(SETTINGS_CAPABLE, SEND_HEALTH, 1)
