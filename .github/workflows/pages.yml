@@ -73,6 +73,21 @@ jobs:
           path: _strato_bundle/
           if-no-files-found: error
           retention-days: 30
+      - name: Restore last successful public content synchronization
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: .preview-snapshot
+          key: public-preview-v1-read-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: public-preview-v1-
+      - name: Overlay cached public content on preview only
+        run: |
+          if [ -f .preview-snapshot/snapshot.json ]; then
+            if ! python scripts/prepare_github_preview.py --cached-snapshot .preview-snapshot; then
+              echo '::warning::Cached content invalid; use bundled preview.'
+              python scripts/prepare_github_preview.py
+            fi
+          fi
       - name: Name verified preview artifact
         id: preview_artifact
         run: echo "name=github-pages-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
