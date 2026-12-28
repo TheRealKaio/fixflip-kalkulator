@@ -1237,3 +1237,17 @@ test('overpayment is distinguishable from exact payoff without rewriting histori
  assert.equal(api.loanEndBalanceCheck({...partial,principalCents:206903}).overpayment,1);
  assert.equal(api.loanEndBalanceCheck({...loan,end:''}),null);
 });
+
+
+test('latest statistics exclude future statements, including a future end date and roll forward on New Year',()=>{
+ const later=record('u',costRows('2.000,00'),{year:2027,periodStart:'2027-01-01',periodEnd:'2027-12-31'});
+ const crossing=record('u',costRows('3.000,00'),{year:2026,periodStart:'2026-07-01',periodEnd:'2027-06-30'});
+ const malformed=record('u',costRows('4.000,00'),{year:2035,periodStart:'2026-01-01',periodEnd:'2026-12-31'});
+ for(const objectId of ['', 'o']){
+  const input={year:'latest',objectId,archive:[record(),later,crossing,malformed]};
+  const old=buildOne({...input,asOf:'2026-12-31'});
+  assert.deepEqual(old.totals.years,[2025]);assert.equal(old.totals.allocatable,100000);
+  const next=buildOne({...input,asOf:'2027-01-01'});
+  assert.deepEqual(next.totals.years,[2027]);assert.equal(next.totals.allocatable,200000);
+ }
+});

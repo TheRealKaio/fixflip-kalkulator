@@ -23,9 +23,14 @@ vm.runInContext(source.slice(source.indexOf('async function logout()'),source.in
  await ctx.profile();assert.equal(ctx.location.hash,'','user login must not redirect before selection');
  const menu=elements.find(el=>el.attrs['aria-label']==='Mein Kundenkonto'&&el.open);assert(menu);
  const menuActions=menu.children.find(el=>el.attrs.class==='nic-account-menu-actions');
+ const heading=menu.children.find(el=>el.attrs.class==='nic-account-menu-head');
+ const icon=heading.children.find(el=>el.attrs.class?.includes('nic-account-menu-close-icon'));
+ assert.equal(icon.attrs['aria-label'],'Schließen');assert(icon.innerHTML.includes('<svg'));
+ const closeText=menuActions.children.find(el=>el.attrs.class==='nic-account-menu-close-text');assert.equal(closeText.text,'Schließen');
+ icon.events.click();assert.equal(menu.open,false);menu.showModal();closeText.events.click();assert.equal(menu.open,false);menu.showModal();
  const demoIndex=menuActions.children.findIndex(el=>el.text==='Demo-Modus aktivieren');
  const demoHint=menuActions.children[demoIndex+1];
- assert.equal(demoHint.text,'Funktionen ausprobieren, ohne eigene Daten zu verändern.');
+ assert.equal(demoHint.text,'Testen, ohne eigene Daten zu verändern.');
  assert.equal(demoHint.attrs.class,'nic-account-demo-hint');
  assert.equal(demoHint.attrs.lang,'de');
  const hintStyle=source.match(/\.nic-auth-dialog \.nic-account-menu-actions>\.nic-account-demo-hint\{([^}]+)\}/)?.[1];

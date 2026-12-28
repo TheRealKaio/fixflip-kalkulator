@@ -523,7 +523,7 @@
      !(start<=tenantStart&&tenantEnd<=end)||end-start>3660)return record;
   return {...record,periodStart:fields.wizardFrom,periodEnd:fields.wizardTo};
  }
- function costsFor(unit,entity,records,draft,from,to,latest,portfolioLatest){
+ function costsFor(unit,entity,records,draft,from,to,latest,portfolioLatest,latestYear){
   const issues=[], windows=new Map();
   const related=records.filter(r=>byId(r.unitId,unit.id)&&(r.objectId==null||byId(r.objectId,unit.objectId))).map(unitCostPeriod);
   const draftRecord=validDraft(draft,unit,entity);
@@ -535,7 +535,7 @@
    if(!snapshots.has(r))snapshots.set(r,snapshotCosts(r,portfolioLatest));
    return snapshots.get(r);
   };
-  const eligible=r=>usable(r)&&(!portfolioLatest||!latest||snapshotFor(r).hasOperatingCosts);
+  const eligible=r=>usable(r)&&(!latest||(scopeYear(r)<=latestYear&&day(r.periodEnd)<=day(latestYear+'-12-31')))&&(!portfolioLatest||!latest||snapshotFor(r).hasOperatingCosts);
   const importRecord=draftRecord&&eligible(draftRecord)?draftRecord:null;
   let year;
   if(latest){
@@ -1055,14 +1055,14 @@
   const {objects=[],units=[],leases=[],archive=[],draft=null,year='latest',objectId='',asOf=localDate(),historical=false}=input;
   const current=year==='current',latest=year==='latest',portfolioLatest=latest&&!objectId;
   const useLatest=latest, requireOperatingCosts=portfolioLatest||current;
-  const currentYear=current&&Number.isFinite(day(asOf))?Number(asOf.slice(0,4)):new Date().getFullYear();
+  const currentYear=Number.isFinite(day(asOf))?Number(asOf.slice(0,4)):new Date().getFullYear();
   const calendarYear=current?currentYear:year;
   const from=day(String(calendarYear)+'-01-01'),to=day(String(calendarYear)+'-12-31');
   const unitRows=[],objectRows=[];
   if(useLatest||Number.isFinite(from)&&Number.isFinite(to))for(const entity of objects){
    if(objectId&&!byId(entity.id,objectId))continue;
    const children=units.filter(unit=>byId(unit.objectId,entity.id)).sort((a,b)=>String(a.id).localeCompare(String(b.id)));
-   const unitCosts=children.map(unit=>costsFor(unit,entity,archive,historical?null:draft,from,to,useLatest,requireOperatingCosts));
+   const unitCosts=children.map(unit=>costsFor(unit,entity,archive,historical?null:draft,from,to,useLatest,requireOperatingCosts,currentYear));
    const profile=record=>Array.isArray(record.financingProfile?.loans)?record.financingProfile:historical
     ?record.financing?.[year]??(record.financingProfile||Object.keys(record.financing??{}).length?{status:'unknown'}:null)
     :financingProfile(record);

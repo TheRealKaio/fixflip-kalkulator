@@ -10,7 +10,7 @@
   const portfolioTileCatalog=Object.freeze([
    ['income','Einnahmen gesamt'],['coldRent','Kaltmieteinnahmen'],['expenses','Ausgaben gesamt (ohne Finanzierung)','Ohne Finanzierung'],
    ['operatingAdvance','Betriebskostenvorauszahlungen'],['heatingAdvance','Heizkostenvorauszahlungen'],['rate','Finanzierungsraten'],
-   ['allocatable','Umlagefähige Kosten'],['nonAllocatable','Nicht umlagefähige Kosten'],['afterFinancing','Cashflow vor Steuern'],['rentPerSqm','Ø monatliche Kaltmiete je\u00a0m²']
+   ['allocatable','Umlagefähige Kosten'],['nonAllocatable','Nicht umlagefähige Kosten'],['afterFinancing','Cashflow vor Steuern'],['rentPerSqm','Ø Kaltmiete']
   ]);
   const defaultPortfolioTiles=Object.freeze(['income','expenses','coldRent','rate','afterFinancing','rentPerSqm']);
   const portfolioTileLimit=9;
@@ -1654,7 +1654,7 @@ Mit freundlichen Grüßen
      ['Vermietung',[
       ['area','Wohnfläche'],['occupancy','Vermietungsstatus'],['coldRent','Kaltmieteinnahmen'],['shortTermSurplus','Davon Mehrerlös aus Kurzzeitvermietung'],
       ['operatingAdvance','Betriebskostenvorauszahlungen'],['heatingAdvance','Heizkostenvorauszahlungen'],['operatingFlatRate','Betriebskostenpauschalen'],
-      ['rentPerSqm','Ø monatliche Kaltmiete je\u00a0m²'],['income','Einnahmen gesamt']
+      ['rentPerSqm','Ø Kaltmiete'],['income','Einnahmen gesamt']
      ]],
      ['Abrechnung',[
       ['allocatable','Umlagebare Kosten'],['nonAllocatable','Nicht umlagebare Kosten'],['reserves','Davon Zuführung zur Rücklage'],['expenses','Ausgaben gesamt']
@@ -1761,21 +1761,23 @@ Mit freundlichen Grüßen
      panels.append(hero,list,makeImportEl('p',notes.join(' '),'mini wealth-footnote'));
      tile.append(panels);portfolioMetrics.append(tile);
     }
-    let portfolioLastSingleMode='current';
+    let portfolioLastSingleMode='current',portfolioFilterYear=null;
     function renderPortfolio(refreshFilters=false){
      let draft=null;
      try{draft=JSON.parse(settlementStorage.getItem(storageKey)||'null');}catch{}
+     const currentYear=new Date().getFullYear();
+     if(portfolioFilterYear!==currentYear)refreshFilters=refreshFilters||'years';
      if(refreshFilters){
-      const currentYear=String(new Date().getFullYear());
-      const years=new Set([currentYear]);
+      portfolioFilterYear=currentYear;
+      const years=new Set([String(currentYear)]);
       const sourceYear=value=>{const match=String(value??'').match(/^[1-9]\d{3}(?=-|$)/)?.[0];return match?Number(match):null;};
-      const addYear=value=>{const year=sourceYear(value);if(year!=null)years.add(String(year));};
+      const addYear=value=>{const year=sourceYear(value);if(year!=null&&year<=currentYear)years.add(String(year));};
       let firstPeriodYear=Infinity,lastPeriodYear=0;
       const addPeriod=(start,end)=>{
        const first=sourceYear(start),last=sourceYear(end||currentYear);
-       if(first==null)return;
+       if(first==null||first>currentYear)return;
        firstPeriodYear=Math.min(firstPeriodYear,first);
-       lastPeriodYear=Math.max(lastPeriodYear,first,last??0);
+       lastPeriodYear=Math.max(lastPeriodYear,first,Math.min(last??0,currentYear));
       };
       for(const lease of savedLeases)addPeriod(lease.start,lease.end);
       for(const entity of [...savedObjects,...savedUnits]){
@@ -1794,7 +1796,8 @@ Mit freundlichen Grüßen
       }
       addPeriod(draft?.fields?.wizardFrom,draft?.fields?.wizardTo);
       for(let year=firstPeriodYear;year<=lastPeriodYear;year++)years.add(String(year));
-      const ordered=[...years].sort((a,b)=>Number(b)-Number(a));
+      const ordered=[...years].filter(year=>Number(year)<=currentYear).sort((a,b)=>Number(b)-Number(a));
+      if(!['current','latest',...ordered].includes(portfolioLastSingleMode))portfolioLastSingleMode='current';
       const objectOptions=[['','Alle Objekte'],...sortedObjects().map(object=>[object.id,object.fields.propertyName||'Objekt ohne Bezeichnung'])];
       const objectId=objectOptions.some(([id])=>id===portfolioObject.value)?portfolioObject.value:'';
       if(refreshFilters===true)setPortfolioOptions(portfolioObject,objectOptions,'');
@@ -1809,7 +1812,7 @@ Mit freundlichen Grüßen
        if(/^\d{4}$/.test(option.value)&&status)option.dataset.nicStatus=status.replace(/^Abrechnung /,'');
       }
       window.NICDropdowns?.sync(portfolioYear);
-      const rangeYears=ordered.filter(year=>Number(year)<=Number(currentYear));
+      const rangeYears=ordered;
       for(const field of [portfolioRangeFrom,portfolioRangeTo]){
        const placeholder=new Option(field.getAttribute('aria-label'),'');
        placeholder.disabled=true;placeholder.hidden=true;

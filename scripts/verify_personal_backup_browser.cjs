@@ -9,7 +9,7 @@ const password='synthetic backup password';
  for(const engine of [chromium,webkit]){
   const browser=await engine.launch({headless:true,args:engine===chromium?['--no-sandbox']:[]});
   try{
-   for(const viewport of [{width:390,height:844},{width:820,height:1180},{width:1440,height:950}]){
+   for(const viewport of [{width:390,height:844},{width:667,height:375},{width:820,height:1180},{width:1440,height:950}]){
     const page=await browser.newPage({viewport,acceptDownloads:true});
     const requests=[];let restored=false;
     page.on('dialog',dialog=>dialog.accept());
@@ -37,6 +37,15 @@ const password='synthetic backup password';
     });
     await page.goto('https://backup.test/');
     await page.waitForFunction(()=>window.NICAccess?.user?.id==='fixture-account'&&typeof window.NICExportNames?.name==='function');
+    await page.locator('#nicAccountLink').click();
+    const account=page.getByRole('dialog',{name:'Mein Kundenkonto',exact:true});
+    const icon=account.locator('.nic-account-menu-close-icon'),textClose=account.locator('.nic-account-menu-close-text');
+    const portrait=viewport.width<=700&&viewport.height>viewport.width;
+    assert.equal(await icon.isVisible(),portrait);assert.equal(await textClose.isVisible(),!portrait);
+    if(portrait){const [x,h,b]=await Promise.all([icon.boundingBox(),account.getByRole('heading',{name:'Mein Kundenkonto'}).boundingBox(),account.boundingBox()]);assert(x&&h&&b&&x.width>=44&&x.height>=44&&x.x>=h.x+h.width-1&&x.x+x.width<=b.x+b.width&&Math.abs((h.y+h.height/2)-(x.y+x.height/2))<2);}
+    await (portrait?icon:textClose).click();await account.waitFor({state:'hidden'});
+    await page.waitForFunction(()=>document.querySelector('#nicAccountLink')===document.activeElement);
+    if(viewport.width===667){await page.close();continue;}
     await page.locator('#nicAccountLink').click();
     await page.getByRole('button',{name:'Datensicherung',exact:true}).click();
     const modal=page.getByRole('dialog',{name:'Datensicherung',exact:true});
