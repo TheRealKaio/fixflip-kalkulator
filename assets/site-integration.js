@@ -212,6 +212,7 @@ S.init().then(()=>{const page=document.documentElement.dataset.nicPage||'website
 
 /* Scoped renovation controls; keep calculation handlers intact. */
 (function renovationControls(){
+  const deleteIcon = '<svg class="nic-delete-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg>';
   function enhance(){
     if(typeof document.querySelectorAll!=='function')return;
     document.querySelectorAll('#applyTradeSuggestions').forEach(button=>{
@@ -227,7 +228,7 @@ S.init().then(()=>{const page=document.documentElement.dataset.nicPage||'website
       const clear=document.createElement('button');
       clear.type='button';
       clear.className='nic-clear-reno';
-      clear.textContent='X';
+      clear.innerHTML=deleteIcon;
       clear.setAttribute('aria-label','Sanierungseingaben dieser Maske löschen');
       clear.addEventListener('click',()=>{
         if(!window.confirm('Möchtest du die Eingaben dieser Maske wirklich löschen?'))return;
@@ -255,7 +256,7 @@ S.init().then(()=>{const page=document.documentElement.dataset.nicPage||'website
       const clear=document.createElement('button');
       clear.type='button';
       clear.className='nic-clear-reno';
-      clear.textContent='X';
+      clear.innerHTML=deleteIcon;
       clear.setAttribute('aria-label','Feste monatliche Ausgaben auf null setzen');
       clear.addEventListener('click',()=>{
         if(!window.confirm('Möchtest du die Eingaben dieser Maske wirklich löschen?'))return;
@@ -290,7 +291,7 @@ S.init().then(()=>{const page=document.documentElement.dataset.nicPage||'website
       const clear=document.createElement('button');
       clear.type='button';
       clear.className='nic-clear-reno';
-      clear.textContent='X';
+      clear.innerHTML=deleteIcon;
       clear.setAttribute('aria-label','Modernisierungseingaben der Vermietung auf null setzen');
       clear.addEventListener('click',()=>{
         if(!window.confirm('Möchtest du die Eingaben dieser Maske wirklich löschen?'))return;
