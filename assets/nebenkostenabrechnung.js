@@ -14989,8 +14989,6 @@ ${form.elements.fromName.value}`;
   ];
 
   function prepareLanding(host) {
-    const fallback = document.createElement('div');
-    fallback.className = 'nic-settlement-actions nic-copy-tile-grid';
     for (const {action, mode, title, description} of entryActions) {
       const existing = host.querySelector('[data-nic-settlement-action="' + action + '"]') ||
         [...host.querySelectorAll('a.nic-copy-tile')].find(link =>
@@ -15004,7 +15002,8 @@ ${form.elements.fromName.value}`;
         const configuredMode=configured.searchParams.get('modus');
         if(!samePage||configured.searchParams.has('bereich')||configured.hash||(configuredMode&&configuredMode!==mode))continue;
       }
-      const control = existing || document.createElement('a');
+      if (!existing) continue;
+      const control = existing;
       control.dataset.nicSettlementAction = action;
       control.hidden=settlementAccess(action==='upload'?'import':'manual')==='hidden';
       if (control.matches('a')) {
@@ -15027,19 +15026,7 @@ ${form.elements.fromName.value}`;
           });
         }
       }
-      if (!existing) {
-        control.className = 'nic-copy-tile';
-        const label = document.createElement('strong');
-        label.className = 'nic-copy-tile__title';
-        label.textContent = title;
-        const subtitle = document.createElement('small');
-        subtitle.className = 'nic-copy-tile__description';
-        subtitle.textContent = description;
-        control.append(label, subtitle);
-        fallback.append(control);
-      }
     }
-    if (fallback.childElementCount) host.append(fallback);
   }
 
   let manualEntryPending=false;
