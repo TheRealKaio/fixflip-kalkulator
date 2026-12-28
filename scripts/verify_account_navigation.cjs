@@ -25,7 +25,7 @@ vm.runInContext(source.slice(source.indexOf('async function logout()'),source.in
  const menuActions=menu.children.find(el=>el.attrs.class==='nic-account-menu-actions');
  const demoIndex=menuActions.children.findIndex(el=>el.text==='Demo-Modus aktivieren');
  const demoHint=menuActions.children[demoIndex+1];
- assert.equal(demoHint.text,'Funktionen ausprobieren, ohne eigene Daten zu verändern.');
+ assert.equal(demoHint.text,'Testen, ohne eigene Daten zu verändern.');
  assert.equal(demoHint.attrs.class,'nic-account-demo-hint');
  assert.equal(demoHint.attrs.lang,'de');
  const hintStyle=source.match(/\.nic-auth-dialog \.nic-account-menu-actions>\.nic-account-demo-hint\{([^}]+)\}/)?.[1];
