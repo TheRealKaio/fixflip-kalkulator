@@ -474,6 +474,43 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             call("settings",{"settings":settings["settings"],"revision":saved["revision"]},"c",token=admin_token)
             call("media",query={"id":media_id},status=404)
             fixture("media-audit-guard","deleted")
+            # Real image fixtures: binary upload, private admin preview, public
+            # publication, correct MIME/extension, exact bytes and deletion.
+            images={
+                "webp":("image/webp","UklGRjQAAABXRUJQVlA4ICgAAABwAQCdASoQABAAAUAmJaACdAF1AAD+7/24Hxcv/5Bj/Q1/gruwAAAA"),
+                "png":("image/png","iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGPUqAhgIAUwkaR6VMOohiGlAQARNQEQYzCppQAAAABJRU5ErkJggg=="),
+                "jpg":("image/jpeg","/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAQABADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDm6KKKxPnj/9k=")
+            }
+            for index,(extension,(mime,encoded)) in enumerate(images.items(),1):
+                target=f"1c8b507a-2328-4167-8ea4-659dfb299d{index:02d}"
+                image_bytes=base64.b64decode(encoded)
+                multipart=(
+                    f"--{boundary}\r\nContent-Disposition: form-data; name=\"id\"\r\n\r\n{media_id}\r\n"
+                    f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"fixture.{extension}\"\r\n"
+                    f"Content-Type: {mime}\r\n\r\n"
+                ).encode()+image_bytes+f"\r\n--{boundary}--\r\n".encode()
+                item=upload_media(target)["media"]
+                assert item["type"]=="image" and item["size"]==len(image_bytes)
+                call("media",query={"id":target},status=404)
+                url="http://127.0.0.1:18765/?"+urllib.parse.urlencode({"r":"media","id":target})
+                request=urllib.request.Request(url,headers={"Cookie":"__Host-nic_session="+admin_token})
+                with urllib.request.urlopen(request,timeout=10) as response:
+                    assert response.read()==image_bytes
+                    assert response.headers.get_content_type()==mime
+                    assert response.headers["Cache-Control"]=="private, no-store"
+                baseline=call("settings")[0]
+                modified=json.loads(json.dumps(baseline["settings"]))
+                modified.setdefault("mediaLibrary",{})[target]={"name":f"fixture.{extension}","type":"image"}
+                saved=call("settings",{"settings":modified,"revision":baseline["revision"]},"c",token=admin_token)[0]
+                with urllib.request.urlopen(url,timeout=10) as response:
+                    assert response.read()==image_bytes
+                    assert response.headers.get_content_type()==mime
+                    assert response.headers["Content-Disposition"].endswith(f'.{extension}"')
+                    assert response.headers["Cache-Control"].startswith("public")
+                call("settings",{"settings":baseline["settings"],"revision":saved["revision"]},"c",token=admin_token)
+                call("media",query={"id":target},status=404)
+                print(f"PASS: {extension} upload, private preview, public MIME and byte roundtrip")
+
             # Finish an approved address change for a spare synthetic account.
             # No real mail is sent; verify code, changed address and old-session revocation.
             keys.update(json.loads(fixture("email-change-fixture")))
