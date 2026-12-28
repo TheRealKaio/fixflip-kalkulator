@@ -106,16 +106,42 @@ const fixture={modelVersion:2,fields:{},rows:[],objects:[{id:'o',fields:{propert
   const modernProfile={status:'financed',annualDepreciationCents:240000,loans:[{id:'loan-a',name:'Kaufkredit',start:'2020-01-01',end:'',termMonths:360,
    principalCents:15000000,undatedSpecialRepaymentCents:1234567,undatedSpecialRepaymentYear:2026,
    terms:[{id:'term-a',validFrom:'2020-01-01',monthlyRateCents:60000,monthlyInterestCents:20000},{id:'term-b',validFrom:'2026-07-01',monthlyRateCents:75000,monthlyInterestCents:26000}],
-   annualValues:[{id:'annual-a',year:2025,interestCents:240000,principalCents:480000,specialRepaymentCents:500000}]}]};
+   annualValues:[{id:'annual-a',year:2025,interestCents:240000,principalCents:480000,specialRepaymentCents:500000}]},
+   {id:'loan-independent',name:'Paralleles Förderdarlehen',kind:'subsidized',start:'2025-01-01',end:'2034-12-31',termMonths:120,principalCents:3000000,specialRepaymentCents:200037,undatedSpecialRepaymentCents:null,undatedSpecialRepaymentYear:null,
+    terms:[{id:'term-independent',validFrom:'2025-01-01',monthlyRateCents:24525,monthlyInterestCents:5000}],annualValues:[]}]};
   const modern=await setup('owner-modern',{...fixture,objects:[{...fixture.objects[0],financingProfile:modernProfile}]});
   const modernXlsx=await getWorkbook(modern.page);
   assert.match(modernXlsx.buffer.toString('utf8'),/Kredithistorie/);
   assert.match(modernXlsx.buffer.toString('utf8'),/<v>12345\.67<\/v>/);
+  assert.match(modernXlsx.buffer.toString('utf8'),/Förderdarlehen/);
+  assert.match(modernXlsx.buffer.toString('utf8'),/<v>2000\.37<\/v>/);
+  assert.match(modernXlsx.buffer.toString('utf8'),/<v>195\.25<\/v>/);
   const modernRestore=await setup('owner-modern-restore');
   await modernRestore.page.locator('#wegUploadInput').setInputFiles(modernXlsx);
   await submit(modernRestore);await modernRestore.page.getByText(/2 neue Datensätze · 0 Felder aktualisiert/).waitFor();
   assert.deepEqual(read('owner-modern-restore').objects[0].financingProfile,modernProfile);
   assert.deepEqual(modern.errors,[]);assert.deepEqual(modernRestore.errors,[]);
+  const templateOwner=await setup('owner-template');
+  const template={name:'Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:fs.readFileSync('assets/import-samples/Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx')};
+  await templateOwner.page.locator('#wegUploadInput').setInputFiles(template);
+  await submit(templateOwner);await templateOwner.page.getByText(/neue Datensätze · 0 Felder aktualisiert/).waitFor();
+  const importedTemplate=read('owner-template');
+  const unit=importedTemplate.units[0],lease=importedTemplate.leases[0];
+  assert.equal(unit.name,'092');assert.equal(unit.annualPropertyTax,'125,00');assert.equal(unit.financingProfile.loans.length,2);
+  assert.equal(unit.financingProfile.loans[0].specialRepaymentCents,500000);
+  assert.equal(lease.deposit,'2500');assert.equal(lease.periods.length,2);assert.equal(lease.residents[0].shortTerm.terms[0].amountCents,155000);
+  assert.equal(lease.unitId,unit.id);assert.equal(unit.objectId,importedTemplate.objects[0].id);
+  const exportedTemplate=await getWorkbook(templateOwner.page);
+  const templateRestore=await setup('owner-template-restore');
+  await templateRestore.page.locator('#wegUploadInput').setInputFiles(exportedTemplate);await submit(templateRestore);
+  await templateRestore.page.getByText(/neue Datensätze · 0 Felder aktualisiert/).waitFor();
+  const restoredTemplate=read('owner-template-restore');
+  assert.deepEqual(restoredTemplate.units[0].financingProfile,unit.financingProfile);
+  assert.deepEqual(restoredTemplate.leases[0].periods,lease.periods);
+  assert.deepEqual(restoredTemplate.leases[0].residents[0].shortTerm,lease.residents[0].shortTerm);
+  assert.equal(restoredTemplate.leases[0].deposit,'2500');
+  assert.deepEqual(templateOwner.errors,[]);assert.deepEqual(templateRestore.errors,[]);
+  console.log('PASS: actual downloadable current master template → confirmed import → actual Excel export → confirmed re-import, parallel loans and full tenancy history.');
   const guest=await setup(null);
   await guest.page.locator('#wegUploadInput').setInputFiles({...xlsx,buffer:Buffer.from('invalid')});
   const malformed='Keine gültige XLSX-Datei.';

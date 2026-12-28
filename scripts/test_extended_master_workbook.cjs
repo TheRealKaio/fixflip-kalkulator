@@ -276,3 +276,26 @@ assert.deepEqual(unitWithLegacy,{id:'u',tenant:'t',heating:{enabled:true},heatin
 
 // Financing history shares the same workbook and validation path.
 require("./test_loan_history_workbook.cjs");
+
+// The visible WG and tenancy sheets expose their business fields without
+// changing the technical snapshot/identity format.
+const visible=workbook(amended);
+assert.equal(visible.get('Objekte')[0][11],'WG-Objekt');
+assert.equal(visible.get('Objekte')[1][11],'Ja');
+assert.equal(visible.get('Einheiten')[0][14],'WG-Einheit');
+assert.equal(visible.get('Einheiten')[1][14],'Nein');
+assert.equal(visible.get('Mietverhältnisse')[1][7],'Anna Beispiel');
+assert.equal(visible.get('Mietkonditionen')[1][7],'Anna Beispiel');
+assert.equal(visible.get('Bewohnerzuordnungen')[1][11],'Max Beispiel');
+assert.equal(visible.get('Bewohnerzuordnungen')[1][12],'Anna Beispiel');
+assert.equal(visible.get('Untermietkonditionen')[1][7],'Max Beispiel');
+visible.get('Objekte')[1][11]='Nein';visible.get('Einheiten')[1][14]='Ja';
+const changedWg=imported(amended,visible);assert.equal(changedWg.objects[0].wg,false);assert.equal(changedWg.units[0].wg,true);
+const previousVisible=workbook(amended);
+for(const [sheet,width] of Object.entries({Objekte:11,Einheiten:14,Mietverhältnisse:7,Mietkonditionen:7,Bewohnerzuordnungen:11,Untermietkonditionen:7}))previousVisible.set(sheet,previousVisible.get(sheet).map(row=>row.slice(0,width)));
+const legacyVisible=imported(amended,previousVisible);delete legacyVisible.masterImportIdentity;
+assert.deepEqual(legacyVisible,amended);
+const missingVisible=workbook(amended);missingVisible.get('Objekte').splice(1);missingVisible.get('Bewohnerzuordnungen').splice(1);
+const missingResult=imported(amended,missingVisible);delete missingResult.masterImportIdentity;
+assert.deepEqual(missingResult,amended);
+console.log('PASS: visible WG flags and named tenancy relations, edits, missing rows, legacy sheet widths.');

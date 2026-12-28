@@ -150,7 +150,7 @@
   }
   // A transaction adapter for the existing IndexedDB call sites. Binary data stays
   // separate from the revisioned text state and is never read from guest storage.
-  async function privateDocumentTransaction(kind,mode,operation){
+  async function privateDocumentTransaction(kind,mode,operation,strictList=false){
     const owner=privateSettlementStore.owner,access=window.NICAccess;
     const call=(action,body)=>{
       // A file read/write queued just before an account or role change must
@@ -177,7 +177,7 @@
         if(!['get','list'].includes(entry.action))throw Error('Ungültiger Lesevorgang.');
         const response=await call(entry.action,{key:entry.key});
         if(entry.action==='get')entry.result=await decode(response.record);
-        else {entry.result=[];for(const key of response.keys){const item=await call('get',{key});const value=await decode(item.record);if(value!==undefined)entry.result.push(value);}}
+        else {entry.result=[];for(const key of response.keys){const item=await call('get',{key});const value=await decode(item.record);if(value!==undefined)entry.result.push(value);else if(strictList)throw Error('Ein gespeichertes Dokument fehlt. Bitte Archiv prüfen und Export erneut starten.');}}
       }
     }else{
       const operations=[];
@@ -5867,8 +5867,8 @@ Mit freundlichen Grüßen
        ?{...record,pdfId:'demo-file-'+record.id,tenantName:record.tenantName||'Vermieter gesamt'}:record):records;
     }catch{}
     // Documents are stored separately from the transient import and draft state.
-    async function heatingTransaction(mode,operation){
-     if(privateSettlementStore)return privateDocumentTransaction('attachments',mode,operation);
+    async function heatingTransaction(mode,operation,strictList=false){
+     if(privateSettlementStore)return privateDocumentTransaction('attachments',mode,operation,strictList);
      return guestDocumentTransaction('attachments',mode,operation);
     }
     const heatingRecords=()=>heatingTransaction('readonly',store=>store.getAll());
@@ -10479,7 +10479,7 @@ ${form.elements.fromName.value}`;
       button.disabled=checkbox.disabled=true;
       exportStatus.textContent='';
       try{
-       const workbook=download();
+       const workbook=download(key==='archive'&&checkbox.checked);
        if(!workbook){exportStatus.textContent=empty;return;}
        if(checkbox.checked)await downloadPdfExport(key,workbook);
        else downloadExportFile(workbook.filename,workbook.blob,true);
@@ -10617,27 +10617,51 @@ ${form.elements.fromName.value}`;
      records.forEach(collect);
      return ids;
     }
+    function zipDocumentId(value){return typeof value==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(value);}
+    function heatingAttachmentMetadata(item){
+     if(!item||!['id','leaseId','tenantId','unitId'].every(key=>zipDocumentId(item[key]))||
+       typeof item.year!=='string'||!/^[1-9]\d{3}$/.test(item.year)||typeof item.name!=='string'||
+       !item.name.trim()||new TextEncoder().encode(item.name).length>255||/[\u0000-\u001f\/\\]/.test(item.name))
+      throw Error('Ungültige Zuordnung oder Dateibezeichnung einer separaten Heizkosten-PDF-Anlage.');
+     const {id,year,leaseId,tenantId,unitId,name}=item;
+     return {id,year,leaseId,tenantId,unitId,name};
+    }
+    function heatingAttachmentOwner(item,master){
+     const leaseMatches=Array.isArray(master?.leases)?master.leases.filter(l=>l.id===item.leaseId):[];
+     const unitMatches=Array.isArray(master?.units)?master.units.filter(u=>u.id===item.unitId):[];
+     const lease=leaseMatches[0],unit=unitMatches[0];
+     const objectMatches=Array.isArray(master?.objects)?master.objects.filter(o=>o.id===unit?.objectId):[];
+     const tenant=master?.contacts&&Object.hasOwn(master.contacts,item.tenantId)?master.contacts[item.tenantId]:null;
+     if(leaseMatches.length!==1||unitMatches.length!==1||objectMatches.length!==1||tenant?.[0]!=='Mieter/in'||
+       lease.unitId!==item.unitId||String(lease.tenantId)!==item.tenantId||!Number.isFinite(dateDay(lease.start))||
+       lease.start>item.year+'-12-31'||lease.end&&(!Number.isFinite(dateDay(lease.end))||lease.end<item.year+'-01-01'))
+      throw Error('Eine Heizkosten-PDF-Anlage hat kein eindeutig passendes Mietverhältnis im exportierten Abrechnungsjahr.');
+     return {lease,unit,object:objectMatches[0],tenant};
+    }
     async function downloadPdfExport(kind,workbook){
      const adminStore=adminDemoSettings()?demoStore:null;
      const store=privateSettlementStore,owner=window.NICAccess?.user?.id;
-     const snapshot=kind==='master'?settlementStorage.getItem(storageKey):null;
+     const snapshot=settlementStorage.getItem(storageKey),archiveSnapshot=kind==='archive'?settlementStorage.getItem(archiveKey):null;
      const checkOwner=()=>{
       if(settlementSettingsAccess('download')!=='all'||owner!==window.NICAccess?.user?.id||store!==privateSettlementStore||store&&owner!==store.owner||adminStore&&(!adminDemoSettings()||adminStore!==demoStore))throw Error('Benutzerkonto oder Exportberechtigung geändert.');
       adminStore?.assertCurrent();
-      if(kind==='master'&&snapshot!==settlementStorage.getItem(storageKey))throw Error('Stammdaten wurden geändert. Bitte Export erneut starten.');
+      if(snapshot!==settlementStorage.getItem(storageKey)||kind==='archive'&&archiveSnapshot!==settlementStorage.getItem(archiveKey))throw Error('Daten wurden geändert. Bitte Export erneut starten.');
      };
-     const entries=Object.create(null),documents=[];
+     const entries=Object.create(null),documents=[],attachments=[];
      let total=workbook.blob.size,missing=0;
      if(total>excelImportLimit)throw Error('Die Excel-Datei im Export überschreitet 10 MB.');
      entries[workbook.filename]=new Uint8Array(await workbook.blob.arrayBuffer());
-     async function add(metadata,blob){
+     async function add(metadata,blob,attachment=false){
       checkOwner();
       if(!(blob instanceof Blob)||blob.size<5||blob.size>pdfDocumentLimit||(total+=blob.size)>pdfExportLimit)throw Error('Ein PDF fehlt, ist ungültig oder das ZIP-Größenlimit wurde überschritten.');
-      const path='PDFs/'+window.NICExportNames.name(kind==='master'?(metadata.objectId?'Objektdokument':'Kontaktdokument'):'Abrechnungs-PDF','pdf',{scope:[String(documents.length+1).padStart(3,'0'),metadata.name?.replace(/\.pdf$/i,'')],dated:false});
+      const path='PDFs/'+window.NICExportNames.name(attachment?'Abrechnungsanlage':kind==='master'?(metadata.objectId?'Objektdokument':'Kontaktdokument'):'Abrechnungs-PDF','pdf',{scope:[String(documents.length+attachments.length+1).padStart(3,'0'),metadata.name?.replace(/\.pdf$/i,'')],dated:false});
       const bytes=new Uint8Array(await blob.arrayBuffer());
       if(new TextDecoder().decode(bytes.subarray(0,5))!=='%PDF-')throw Error('Ein gespeichertes Dokument ist keine gültige PDF-Datei.');
+      const entry={...metadata,path};
+      if(attachment)entry.sha256=await exportPdfDigest(blob);
+      checkOwner();
       entries[path]=bytes;
-      documents.push({...metadata,path});
+      (attachment?attachments:documents).push(entry);
      }
      if(kind==='master'){
       if(!store&&!adminStore)throw Error('Bitte für den Export der Kontakt- und Objekt-PDFs anmelden.');
@@ -10654,6 +10678,8 @@ ${form.elements.fromName.value}`;
        }
       }
      }else{
+      if(store)await store.flush();
+      checkOwner();
       for(const id of archivePdfIds(workbook.records)){
        checkOwner();
        const demoRecord=demoActive()&&id.startsWith('demo-file-')
@@ -10663,31 +10689,58 @@ ${form.elements.fromName.value}`;
        if(stored)await add({id},stored.pdf);
        else missing++;
       }
+      checkOwner();
+      // Attachments may be uploaded before any statement is saved. Include
+      // the complete separate attachment store, not merely archive references.
+      const heating=await heatingTransaction('readonly',target=>target.getAll(),true);
+      checkOwner();
+      const seen=new Set(),master={objects:savedObjects,units:savedUnits,leases:savedLeases,contacts};
+      for(const item of heating){
+       const metadata=heatingAttachmentMetadata(item);
+       heatingAttachmentOwner(metadata,master);
+       if(seen.has(metadata.id))throw Error('Doppelte Heizkosten-PDF-Kennung im Archiv.');
+       seen.add(metadata.id);
+       await add(metadata,item.pdf,true);
+      }
+      if(!workbook.hasData&&!attachments.length){exportStatus.textContent='Keine gespeicherten Mieterabrechnungen oder separaten Heizkosten-PDFs vorhanden.';return;}
      }
      checkOwner();
-     entries['ImmoCheck-Export.json']=JSON.stringify({format:'immocheck-pdf-export-v1',kind,workbook:workbook.filename,documents});
+     entries['ImmoCheck-Export.json']=JSON.stringify({format:attachments.length?'immocheck-pdf-export-v2':'immocheck-pdf-export-v1',kind,workbook:workbook.filename,documents,...(attachments.length?{attachments}:{})});
      const zip=xZip(entries,'application/zip');
-     if(zip.size>pdfExportLimit||documents.length>2998)throw Error('Das ZIP-Paket überschreitet die Importgrenze von 75 MB oder enthält zu viele PDFs.');
+     if(zip.size>pdfExportLimit||documents.length+attachments.length>2998)throw Error('Das ZIP-Paket überschreitet die Importgrenze von 75 MB oder enthält zu viele PDFs.');
      downloadExportFile(window.NICExportNames.name(kind==='master'?'Kontakte-Objekte-mit-PDF':'Abrechnungsdaten-mit-PDF','zip'),zip,true);
-     if(missing)exportStatus.textContent='ZIP erstellt. '+missing+' referenzierte Original-PDFs waren im Archiv nicht verfügbar.';
+     if(missing)exportStatus.textContent='ZIP erstellt. '+missing+' referenzierte Original-PDFs waren im Archiv nicht verfügbar.'+(attachments.length?' '+attachments.length+' separate Heizkosten-PDFs enthalten.':'');
+     else if(attachments.length)exportStatus.textContent='ZIP erstellt. '+attachments.length+' separate Heizkosten-PDFs enthalten.';
      else if(!documents.length)exportStatus.textContent='ZIP erstellt. Für diesen Export sind keine gespeicherten PDFs verfügbar.';
     }
     async function readPdfExport(file){
      const zip=await readZip(file,true);
      const manifest=JSON.parse(await zip.read('ImmoCheck-Export.json'));
      const workbooks={master:/^(?:ImmoCheck_Objekt_und_Kundendaten|Neustart-ImmoCheck_Kontakte-Objekte_\d{4}-\d{2}-\d{2})\.xlsx$/,archive:/^(?:ImmoCheck_Mieterabrechnungsdaten|Neustart-ImmoCheck_Abrechnungsdaten_\d{4}-\d{2}-\d{2})\.xlsx$/};
-     if(manifest?.format!=='immocheck-pdf-export-v1'||!Object.hasOwn(workbooks,manifest.kind)||typeof manifest.workbook!=='string'||!workbooks[manifest.kind].test(manifest.workbook)||!Array.isArray(manifest.documents)||zip.files.size!==manifest.documents.length+2)throw Error('Kein gültiges ImmoCheck-Exportpaket.');
+     const v2=manifest?.format==='immocheck-pdf-export-v2';
+     if(!(manifest?.format==='immocheck-pdf-export-v1'||v2)||!Object.hasOwn(workbooks,manifest.kind)||typeof manifest.workbook!=='string'||!workbooks[manifest.kind].test(manifest.workbook)||!Array.isArray(manifest.documents)||
+       (v2?(manifest.kind!=='archive'||!Array.isArray(manifest.attachments)):Object.hasOwn(manifest,'attachments')))throw Error('Kein gültiges ImmoCheck-Exportpaket.');
+     const attachmentEntries=v2?manifest.attachments:[];
+     if(zip.files.size!==manifest.documents.length+attachmentEntries.length+2)throw Error('Kein gültiges ImmoCheck-Exportpaket.');
      const workbook=zip.bytes(manifest.workbook);
      if(workbook.length>excelImportLimit)throw Error('Die Excel-Datei im ZIP überschreitet 10 MB.');
-     const ids=new Set(),paths=new Set();
-     const documents=manifest.documents.map(item=>{
-      if(!item||typeof item.id!=='string'||!/^[a-zA-Z0-9_-]{1,64}$/.test(item.id)||ids.has(item.id)||typeof item.path!=='string'||!/^PDFs\/(?:\d+|Neustart-ImmoCheck_(?:Objektdokument|Kontaktdokument|Abrechnungs-PDF)_\d+(?:_[\p{L}\p{N}-]+)?)\.pdf$/u.test(item.path)||paths.has(item.path))throw Error('Ungültige PDF-Zuordnung im ZIP.');
-      ids.add(item.id);paths.add(item.path);
+     const ids=new Set(),paths=new Set(),attachmentIds=new Set();
+     function readDocument(item,attachment=false){
+      const seen=attachment?attachmentIds:ids;
+      const pattern=attachment?/^PDFs\/Neustart-ImmoCheck_Abrechnungsanlage_\d+(?:_[\p{L}\p{N}-]+)?\.pdf$/u:/^PDFs\/(?:\d+|Neustart-ImmoCheck_(?:Objektdokument|Kontaktdokument|Abrechnungs-PDF)_\d+(?:_[\p{L}\p{N}-]+)?)\.pdf$/u;
+      if(!item||!zipDocumentId(item.id)||seen.has(item.id)||typeof item.path!=='string'||!pattern.test(item.path)||paths.has(item.path))throw Error('Ungültige PDF-Zuordnung im ZIP.');
+      seen.add(item.id);paths.add(item.path);
       const bytes=zip.bytes(item.path);
-      if(new TextDecoder().decode(bytes.subarray(0,5))!=='%PDF-')throw Error('Ungültige PDF-Datei im ZIP.');
-      return {...item,pdf:new Blob([bytes],{type:'application/pdf'})};
-     });
-     return {kind:manifest.kind,documents,sheets:await readXlsx(new Blob([workbook]))};
+      if(bytes.length>pdfDocumentLimit||new TextDecoder().decode(bytes.subarray(0,5))!=='%PDF-')throw Error('Ungültige PDF-Datei im ZIP.');
+      return new Blob([bytes],{type:'application/pdf'});
+     }
+     const documents=manifest.documents.map(item=>({...item,pdf:readDocument(item)}));
+     const attachments=await Promise.all(attachmentEntries.map(async item=>{
+      const metadata=heatingAttachmentMetadata(item),pdf=readDocument(item,true);
+      if(typeof item.sha256!=='string'||!/^[0-9a-f]{64}$/.test(item.sha256)||await exportPdfDigest(pdf)!==item.sha256)throw Error('Eine Heizkosten-PDF-Anlage ist beschädigt oder stimmt nicht mit ihrer Prüfsumme überein.');
+      return {...metadata,pdf};
+     }));
+     return {kind:manifest.kind,documents,attachments,sheets:await readXlsx(new Blob([workbook]))};
     }
     async function exportPdfDigest(blob){
      const digest=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
@@ -10831,7 +10884,7 @@ ${form.elements.fromName.value}`;
       try{
        const [scope,id,,year,statusLabel,principal,rate,interest,repayment,afa,month,term]=row;
        const key=JSON.stringify([scope,id]),entity=targets.get(key),startYear=year?Number(year):null;
-       if(!entity||seen.has(key)||(year&&!validFinancingYear(year))||row.slice(headings.length).some(Boolean))
+       if(!entity||Array.isArray(entity.financingProfile?.loans)||seen.has(key)||(year&&!validFinancingYear(year))||row.slice(headings.length).some(Boolean))
         throw Error('Zuordnung, Finanzierungsbeginn oder doppelte Zeile prüfen.');
        if([month,term].some(value=>value!=null&&value!==''&&!/^\d+$/.test(String(value))))
         throw Error('Startmonat und Laufzeit müssen ganze Zahlen sein.');
@@ -10861,8 +10914,10 @@ ${form.elements.fromName.value}`;
       const row=(kind,values={})=>{const r=[...base,kind,...Array(loanHistoryHeaders.length-4).fill('')];for(const [i,value] of Object.entries(values))r[Number(i)]=value??'';rows.push(r);};
       row('Profil',{19:amount(profile.annualDepreciationCents)});
       for(const loan of profile.loans){
-       row('Kredit',{4:loan.id,5:loan.name,6:loan.start,7:loan.end,8:loan.termMonths,9:amount(loan.principalCents),10:amount(loan.undatedSpecialRepaymentCents),11:loan.undatedSpecialRepaymentYear,21:loan.kind,22:amount(loan.specialRepaymentCents)});
-       for(const term of loan.terms)row('Kondition',{4:loan.id,12:term.id,13:term.validFrom,15:amount(term.monthlyRateCents),16:amount(term.monthlyInterestCents),20:amount(term.openingBalanceCents)});
+       const term=loan.kind?loan.terms[0]:null;
+       row('Kredit',{4:loan.id,5:loan.name,6:loan.start,7:loan.end,8:loan.termMonths,9:amount(loan.principalCents),10:amount(loan.undatedSpecialRepaymentCents),11:loan.undatedSpecialRepaymentYear,21:loanKinds[loan.kind]||loan.kind,22:amount(loan.specialRepaymentCents),
+        ...(term?{12:term.id,13:term.validFrom,15:amount(term.monthlyRateCents),16:amount(term.monthlyInterestCents),17:term.monthlyRateCents==null||term.monthlyInterestCents==null?'':amount(term.monthlyRateCents-term.monthlyInterestCents)}:{})});
+       if(!term)for(const term of loan.terms)row('Kondition',{4:loan.id,12:term.id,13:term.validFrom,15:amount(term.monthlyRateCents),16:amount(term.monthlyInterestCents),20:amount(term.openingBalanceCents)});
        for(const year of loan.annualValues)row('Jahreswert',{4:loan.id,12:year.id,14:year.year,16:amount(year.interestCents),17:amount(year.principalCents),18:amount(year.specialRepaymentCents)});
       }
      }
@@ -10876,35 +10931,76 @@ ${form.elements.fromName.value}`;
      if(!loanHistoryHeaders.slice(0,20).every((heading,i)=>header[i]===heading)||
       (!hasOpeningBalance&&header.slice(20).some(Boolean))||(!hasKind&&header.slice(21).some(Boolean))||header.slice(23).some(Boolean))
       throw Error('Ungültige Kopfzeile im Blatt Kredithistorie.');
-     const targets=new Map(),profiles=new Map(),loans=new Map();
-     for(const [scope,items] of [['Objekt',incoming.objects],['Einheit',incoming.units]])for(const entity of items)targets.set(JSON.stringify([scope,entity.id]),entity);
+     const targets=new Map(),profiles=new Map(),loans=new Map(),originalProfiles=new Map(),originalLoans=new Set(),seenProfiles=new Set(),seenLoans=new Set(),seenDetails=new Set();
+     const loanKey=(entityKey,id)=>JSON.stringify([entityKey,id]);
+     for(const [scope,items] of [['Objekt',incoming.objects],['Einheit',incoming.units]])for(const entity of items){
+      const key=JSON.stringify([scope,entity.id]);targets.set(key,entity);
+      // The technical snapshot is the source of existing identities and fields.
+      // Visible workbook rows are overlays, not a deletion list.
+      if(Array.isArray(entity.financingProfile?.loans)){
+       if(!validLoanPortfolio(entity.financingProfile))throw Error('Ungültige Kredithistorie.');
+       const profile=structuredClone(entity.financingProfile);profiles.set(key,profile);originalProfiles.set(key,profile);
+       for(const loan of profile.loans){const k=loanKey(key,loan.id);loans.set(k,loan);originalLoans.add(k);}
+      }
+     }
      const entries=rows.slice(1).map((row,i)=>({row,line:i+2})).filter(({row})=>row.some(value=>String(value??'').trim()));
-     const columns={Profil:[0,1,2,3,19],Kredit:[0,1,2,3,4,5,6,7,8,9,10,11,...(hasKind?[21,22]:[])],Kondition:[0,1,2,3,4,12,13,15,16,...(hasOpeningBalance?[20]:[])],Jahreswert:[0,1,2,3,4,12,14,16,17,18]};
+     const columns={Profil:[0,1,2,3,19],Kredit:[0,1,2,3,4,5,6,7,8,9,10,11,...(hasKind?[12,13,15,16,17,21,22]:[])],Kondition:[0,1,2,3,4,12,13,15,16,...(hasOpeningBalance?[20]:[])],Jahreswert:[0,1,2,3,4,12,14,16,17,18]};
      const integer=value=>value==null||value===''?null:/^\d+$/.test(String(value))?Number(value):NaN;
+     const invalid=(line,message)=>{throw Error('Kredithistorie, Zeile '+line+': '+message);};
      for(const {row,line} of entries){
       const [scope,id,,kind]=row,entityKey=JSON.stringify([scope,id]);
-      if(!targets.has(entityKey)||!columns[kind]||row.some((v,i)=>String(v??'').trim()&&!columns[kind].includes(i)))throw Error('Kredithistorie, Zeile '+line+': ungültiger Datensatz.');
+      if(!targets.has(entityKey)||!columns[kind]||row.some((v,i)=>String(v??'').trim()&&!columns[kind].includes(i)))invalid(line,'ungültiger Datensatz.');
       if(kind==='Profil'){
-       if(profiles.has(entityKey))throw Error('Kredithistorie, Zeile '+line+': doppeltes Profil.');
-       profiles.set(entityKey,{status:'unfinanced',annualDepreciationCents:financingExcelCents(row[19]),loans:[]});
+       if(seenProfiles.has(entityKey))invalid(line,'doppeltes Profil.');
+       seenProfiles.add(entityKey);
+       if(!profiles.has(entityKey))profiles.set(entityKey,{status:'unfinanced',annualDepreciationCents:null,loans:[]});
+       profiles.get(entityKey).annualDepreciationCents=financingExcelCents(row[19]);
       }
      }
+     const upsertDetail=(loan,key,field,detail,line)=>{
+      const seenKey=JSON.stringify([key,field,detail.id]);
+      if(seenDetails.has(seenKey))invalid(line,'doppelte Detailkennung.');
+      seenDetails.add(seenKey);
+      const old=loan[field].find(v=>v.id===detail.id);
+      if(originalLoans.has(key)&&!old)invalid(line,'unbekannte oder veränderte Detailkennung.');
+      if(old){Object.assign(old,detail);return old;}
+      loan[field].push(detail);return detail;
+     };
      for(const {row,line} of entries.filter(({row})=>row[3]==='Kredit')){
-      const key=JSON.stringify([row[0],row[1]]),profile=profiles.get(key),loanKey=JSON.stringify([key,row[4]]);
-      if(!profile||loans.has(loanKey))throw Error('Kredithistorie, Zeile '+line+': fehlendes Profil oder doppelter Kredit.');
-      const loan={id:String(row[4]??''),name:String(row[5]??''),start:String(row[6]??''),end:String(row[7]??''),termMonths:integer(row[8]),
-       principalCents:financingExcelCents(row[9]),undatedSpecialRepaymentCents:financingExcelCents(row[10]),undatedSpecialRepaymentYear:integer(row[11]),...(hasKind&&row[21]?{kind:String(row[21]),specialRepaymentCents:financingExcelCents(row[22])}:{}),terms:[],annualValues:[]};
-      if(hasKind&&!row[21]&&String(row[22]??'').trim())throw Error('Kreditart fehlt.');
-      profile.loans.push(loan);loans.set(loanKey,loan);
+      const key=JSON.stringify([row[0],row[1]]),profile=profiles.get(key),k=loanKey(key,row[4]);
+      if(!profile||seenLoans.has(k))invalid(line,'fehlendes Profil oder doppelter Kredit.');
+      if(originalProfiles.has(key)&&!originalLoans.has(k))invalid(line,'unbekannte oder veränderte Kreditkennung.');
+      seenLoans.add(k);
+      const previous=loans.get(k);
+      const loan=previous||{id:String(row[4]??''),terms:[],annualValues:[]};
+      Object.assign(loan,{name:String(row[5]??''),start:String(row[6]??''),end:String(row[7]??''),termMonths:integer(row[8]),
+       principalCents:financingExcelCents(row[9]),undatedSpecialRepaymentCents:financingExcelCents(row[10]),undatedSpecialRepaymentYear:integer(row[11])});
+      if(hasKind&&row[21])Object.assign(loan,{kind:Object.hasOwn(loanKinds,row[21])?String(row[21]):Object.keys(loanKinds).find(k=>loanKinds[k]===row[21]),specialRepaymentCents:financingExcelCents(row[22])});
+      if(hasKind&&!row[21]&&(loan.kind||String(row[22]??'').trim()))invalid(line,'Kreditart fehlt.');
+      if(hasKind&&row[21]&&!loan.kind)invalid(line,'unbekannte Kreditart.');
+      if(!previous){profile.loans.push(loan);loans.set(k,loan);}
+      const inline=[12,13,15,16,17].some(i=>String(row[i]??'').trim());
+      if(inline){
+       const old=loan.terms.find(t=>t.id===String(row[12]));
+       const date=String(row[13]??'');
+       if(!hasKind||!loan.kind||!row[12]||date!==loan.start&&date!==old?.validFrom)invalid(line,'Kreditart, Konditionskennung oder Gültig-ab-Datum fehlt.');
+       const rate=financingExcelCents(row[15]),interest=financingExcelCents(row[16]),repayment=financingExcelCents(row[17]);
+       // Tilgung is a calculated display, not a second source of the amount.
+       // Permit recalculating it after editing rate/interest in Excel.
+       const oldRepayment=old?.monthlyRateCents!=null&&old?.monthlyInterestCents!=null?old.monthlyRateCents-old.monthlyInterestCents:null;
+       if(repayment!==null&&repayment!==oldRepayment&&(rate===null||interest===null||repayment!==rate-interest))invalid(line,'Tilgung stimmt nicht mit Monatsrate und Zinsen überein.');
+       upsertDetail(loan,k,'terms',{id:String(row[12]),validFrom:loan.start,monthlyRateCents:rate,monthlyInterestCents:interest},line);
+      }
      }
      for(const {row,line} of entries.filter(({row})=>['Kondition','Jahreswert'].includes(row[3]))){
-      const key=JSON.stringify([row[0],row[1]]),loan=loans.get(JSON.stringify([key,row[4]]));
-      if(!loan)throw Error('Kredithistorie, Zeile '+line+': Kreditzuordnung fehlt.');
+      const key=JSON.stringify([row[0],row[1]]),k=loanKey(key,row[4]),loan=loans.get(k);
+      if(!loan)invalid(line,'Kreditzuordnung fehlt.');
       if(row[3]==='Kondition'){
        const openingBalance=hasOpeningBalance?financingExcelCents(row[20]):null;
-       loan.terms.push({id:String(row[12]??''),validFrom:String(row[13]??''),monthlyRateCents:financingExcelCents(row[15]),monthlyInterestCents:financingExcelCents(row[16]),...(openingBalance!==null?{openingBalanceCents:openingBalance}:{})});
+       const item=upsertDetail(loan,k,'terms',{id:String(row[12]??''),validFrom:String(row[13]??''),monthlyRateCents:financingExcelCents(row[15]),monthlyInterestCents:financingExcelCents(row[16]),...(openingBalance!==null?{openingBalanceCents:openingBalance}:{})},line);
+       if(hasOpeningBalance&&openingBalance===null&&Object.hasOwn(item,'openingBalanceCents')&&item.openingBalanceCents!==null)delete item.openingBalanceCents;
       }
-      else loan.annualValues.push({id:String(row[12]??''),year:integer(row[14]),interestCents:financingExcelCents(row[16]),principalCents:financingExcelCents(row[17]),specialRepaymentCents:financingExcelCents(row[18])});
+      else upsertDetail(loan,k,'annualValues',{id:String(row[12]??''),year:integer(row[14]),interestCents:financingExcelCents(row[16]),principalCents:financingExcelCents(row[17]),specialRepaymentCents:financingExcelCents(row[18])},line);
      }
      for(const [key,profile] of profiles){
       profile.status=profile.loans.length?'financed':'unfinanced';
@@ -10924,11 +11020,15 @@ ${form.elements.fromName.value}`;
      const scoped=[...objects.map(o=>['Objekt',o]),...units.map(u=>['Einheit',u])];
      const key=(scope,r)=>[scope,r.id,r.fields?.propertyName??r.name];
      const yn=v=>v==null?'':v?'Ja':'Nein';
+     const unitsById=new Map(units.map(u=>[u.id,u])),objectsById=new Map(objects.map(o=>[o.id,o]));
+     const name=id=>[people[id]?.[1],people[id]?.[2]].filter(Boolean).join(' ');
+     const unitName=id=>unitsById.get(id)?.name||'';
+     const objectName=id=>objectsById.get(unitsById.get(id)?.objectId)?.fields?.propertyName||'';
      return [
-      tab('Objekte',['Objektkennung','Objektbezeichnung','Anschrift','Postleitzahl','Ort','Anzahl Einheiten','Gesamtfläche','Miteigentumsanteile','Baujahr','Vermieterkennung','Verwalterkennung'],
-       objects.map(o=>{const f=o.fields;return [o.id,f.propertyName,f.propertyStreet,f.propertyPostal,f.propertyCity,f.propertyUnits,f.propertyArea,f.propertyOwnershipShare,f.propertyBuildYear,f.objectLandlord,f.objectManager];})),
-      tab('Einheiten',['Einheitenkennung','Objektkennung','Bezeichnung','Etage','Wohnfläche','Objektfläche','Eigentumsanteil','Zimmer','Gartenfläche','Einheitenart','Grundsteuer jährlich (€)','Balkon','Keller','Stellplatz'],
-       units.map(u=>[u.id,u.objectId,u.name,u.floor,u.area,u.objectArea,u.share,u.rooms,u.gardenArea,u.type,u.annualPropertyTax,yn(u.balcony),yn(u.cellar),yn(u.parking)])),
+      tab('Objekte',['Objektkennung','Objektbezeichnung','Anschrift','Postleitzahl','Ort','Anzahl Einheiten','Gesamtfläche','Miteigentumsanteile','Baujahr','Vermieterkennung','Verwalterkennung','WG-Objekt'],
+       objects.map(o=>{const f=o.fields;return [o.id,f.propertyName,f.propertyStreet,f.propertyPostal,f.propertyCity,f.propertyUnits,f.propertyArea,f.propertyOwnershipShare,f.propertyBuildYear,f.objectLandlord,f.objectManager,yn(o.wg===true)];})),
+      tab('Einheiten',['Einheitenkennung','Objektkennung','Bezeichnung','Etage','Wohnfläche','Objektfläche','Eigentumsanteil','Zimmer','Gartenfläche','Einheitenart','Grundsteuer jährlich (€)','Balkon','Keller','Stellplatz','WG-Einheit'],
+       units.map(u=>[u.id,u.objectId,u.name,u.floor,u.area,u.objectArea,u.share,u.rooms,u.gardenArea,u.type,u.annualPropertyTax,yn(u.balcony),yn(u.cellar),yn(u.parking),yn(u.wg===true)])),
       tab('Heizung und Warmwasser',['Ebene','Kennung','Bezeichnung','Heizungsart-ID','Versorgung','Warmwasser-ID','Kurznotiz','Technik (historisch)','Warmwassertechnik (historisch)'],
        scoped.filter(([,r])=>r.heatingMaster).map(([scope,r])=>{const h=r.heatingMaster;return [...key(scope,r),h.energy,h.supply,h.water,h.note,h.technology,h.waterDetail];})),
       tab('Zähler',['Ebene','Kennung','Bezeichnung','Zähler-ID','Zählerart-ID','Zählernummer','Raum','Maßeinheit','Einbaudatum','Einbaudatum abgeleitet','Eichdatum','Individuelle Bezeichnung','Aktiv','Kurznotiz','Heizkörper','Bewertungsfaktor','Bereits bewertet'],
@@ -10940,12 +11040,12 @@ ${form.elements.fromName.value}`;
       tab('Einstellungen',['Bereich','Kennung','Bezeichnung','Maßeinheiten (JSON)','Aktiv','Quelle'],
        ['heating','water','meters'].flatMap(group=>catalog[group].map(v=>[group,v.id,v.label,JSON.stringify(v.units),yn(v.active),v.source]))),
       tab('Kontaktnotizen',['Kontaktkennung','Notiz'],Object.entries(people).flatMap(([i,c])=>c?.[0]?[[String(i),c[contactNoteIndex]]]:[])),
-      tab('Bewohnerzuordnungen',['Zuordnungs-ID','Mietverhältnis-ID','Kontaktkennung','Rolle','Einzugsdatum','Auszugsdatum','Kurzzeitvermietung','Pauschalmiete (€)','Betrag gilt für','Mehrerlös berücksichtigen','Betriebs- und Heizkosten verrechnen'],
-       leases.flatMap(lease=>(lease.residents||[]).map(resident=>[resident.id,lease.id,resident.contactId,resident.role,resident.start,resident.end,resident.shortTerm?'Ja':'Nein',resident.shortTerm?resident.shortTerm.amountCents/100:'',resident.shortTerm?(resident.shortTerm.basis==='monthly'?'Monat':'Gesamtzeitraum'):'',resident.shortTerm?yn(resident.shortTerm.includeSurplus):'',resident.shortTerm?.deductAncillary===true?'Ja':'']))),
-      tab('Untermietkonditionen',['Zuordnungs-ID','Mietkondition-ID','Gültig ab','Pauschalmiete (€)','Betrag gilt für','Mehrerlös berücksichtigen','Betriebs- und Heizkosten verrechnen'],
-       leases.flatMap(lease=>(lease.residents||[]).flatMap(resident=>(resident.shortTerm?.terms||[]).map(term=>[resident.id,term.id,term.validFrom,term.amountCents/100,term.basis==='monthly'?'Monat':'Gesamtzeitraum',yn(term.includeSurplus),term.deductAncillary===true?'Ja':''])))),
-      tab('Mietverhältnisse',['Mietverhältnis-ID','Einheitenkennung','Kontaktkennung','Mietbeginn','Mietende','Mietkaution','Betriebskostenart'],leases.map(l=>[l.id,l.unitId,l.tenantId,l.start,l.end,exportNumber(l.deposit),l.costMode==='flat'?'Pauschale':''])),
-      tab('Mietkonditionen',['Mietverhältnis-ID','Gültig ab','Kaltmiete (€)','Betriebskosten (€)','Heizkostenvorauszahlung (€)','Originaldatum (Kennung)','Mietkondition-ID'],leases.flatMap(l=>(l.periods||[]).map(v=>[l.id,v.validFrom,v.coldRent,v.operatingCosts,v.heatingCosts,v.id?'':v.validFrom,v.id])))
+      tab('Bewohnerzuordnungen',['Zuordnungs-ID','Mietverhältnis-ID','Kontaktkennung','Rolle','Einzugsdatum','Auszugsdatum','Kurzzeitvermietung','Pauschalmiete (€)','Betrag gilt für','Mehrerlös berücksichtigen','Betriebs- und Heizkosten verrechnen','Name Bewohner/in','Name Hauptmieter/in','Objektbezeichnung','Einheitenbezeichnung'],
+       leases.flatMap(lease=>(lease.residents||[]).map(resident=>[resident.id,lease.id,resident.contactId,resident.role,resident.start,resident.end,resident.shortTerm?'Ja':'Nein',resident.shortTerm?resident.shortTerm.amountCents/100:'',resident.shortTerm?(resident.shortTerm.basis==='monthly'?'Monat':'Gesamtzeitraum'):'',resident.shortTerm?yn(resident.shortTerm.includeSurplus):'',resident.shortTerm?.deductAncillary===true?'Ja':'',name(resident.contactId),name(lease.tenantId),objectName(lease.unitId),unitName(lease.unitId)]))),
+      tab('Untermietkonditionen',['Zuordnungs-ID','Mietkondition-ID','Gültig ab','Pauschalmiete (€)','Betrag gilt für','Mehrerlös berücksichtigen','Betriebs- und Heizkosten verrechnen','Name Untermieter/in','Objektbezeichnung','Einheitenbezeichnung'],
+       leases.flatMap(lease=>(lease.residents||[]).flatMap(resident=>(resident.shortTerm?.terms||[]).map(term=>[resident.id,term.id,term.validFrom,term.amountCents/100,term.basis==='monthly'?'Monat':'Gesamtzeitraum',yn(term.includeSurplus),term.deductAncillary===true?'Ja':'',name(resident.contactId),objectName(lease.unitId),unitName(lease.unitId)])))),
+      tab('Mietverhältnisse',['Mietverhältnis-ID','Einheitenkennung','Kontaktkennung','Mietbeginn','Mietende','Mietkaution','Betriebskostenart','Name Hauptmieter/in','Objektbezeichnung','Einheitenbezeichnung'],leases.map(l=>[l.id,l.unitId,l.tenantId,l.start,l.end,exportNumber(l.deposit),l.costMode==='flat'?'Pauschale':'Vorauszahlung',name(l.tenantId),objectName(l.unitId),unitName(l.unitId)])),
+      tab('Mietkonditionen',['Mietverhältnis-ID','Gültig ab','Kaltmiete (€)','Betriebskosten (€)','Heizkostenvorauszahlung (€)','Originaldatum (Kennung)','Mietkondition-ID','Name Hauptmieter/in','Objektbezeichnung','Einheitenbezeichnung'],leases.flatMap(l=>(l.periods||[]).map(v=>[l.id,v.validFrom,v.coldRent,v.operatingCosts,v.heatingCosts,v.id?'':v.validFrom,v.id,name(l.tenantId),objectName(l.unitId),unitName(l.unitId)])))
      ];
     }
     function restoreWorkbookDatedRecords(records,previous,dateKey,createId,conflictMessage){
@@ -10983,7 +11083,9 @@ ${form.elements.fromName.value}`;
      return {name:'Importhinweise',headers:['Bearbeitung des ImmoCheck-Exports'],rows:[
       ['Daten ist die bisherige Übersicht. Änderungen bitte in den einzelnen Fachblättern vornehmen.'],
       ['Kennungen, Kopfzeilen und Originaldatum (Kennung) unverändert lassen. Bezeichnungen in Heizungs- und Zählerblättern dienen nur zur Orientierung.'],
-      ['Neue Objekte, Einheiten, Mietverhältnisse und Zähler bitte in ImmoCheck anlegen. Fehlende Excel-Zeilen löschen keine Datensätze.'],
+      ['Neue Objekte, Einheiten, Mietverhältnisse, Kredite und Zähler bitte in ImmoCheck anlegen. Fehlende Excel-Zeilen löschen keine Datensätze.'],
+      ['Namen und Bezeichnungen in Mietverhältnissen und Bewohnerzuordnungen dienen der Orientierung. Kontaktangaben im Blatt Kontakte bearbeiten. WG-Objekt und WG-Einheit als Ja/Nein pflegen.'],
+      ['In der Kredithistorie stehen aktuelle unabhängige Kredite mit Monatsrate, Zinsen, regulärer Tilgung und Sondertilgung in einer Kreditzeile. Frühere Konditions- und Jahreswerte bleiben erhalten; die reguläre Tilgung wird aus Monatsrate abzüglich Zinsen berechnet.'],
       ['Bestehende Zählerstände und Mietkonditionen können geändert werden. Datum JJJJ-MM-TT, Zahlen ohne Währungssymbol, Schalter Ja/Nein.'],
       ['Die erste Kurzzeitkondition steht in Bewohnerzuordnungen, weitere datierte Konditionen im Blatt Untermietkonditionen. Neue Konditionen und Löschen bitte in ImmoCheck vornehmen.'],
       ['Maßeinheiten im Blatt Einstellungen als JSON-Liste belassen, z. B. ["m³","Liter"].'],
@@ -11108,7 +11210,7 @@ ${form.elements.fromName.value}`;
       Verteilerschlüssel:r=>key(r[0],r[2]),Einstellungen:r=>key(r[0],r[1]),
       Bewohnerzuordnungen:r=>key(r[0]),Untermietkonditionen:r=>key(r[0],r[1]),Mietverhältnisse:r=>key(r[0]),Mietkonditionen:(r,width)=>key(r[0],...workbookDatedRecordKey(width>6?r[6]:'',r[5]))
      };
-     const oldWidths={'Bewohnerzuordnungen':[10,6],'Kontakte':[21,19],'Heizung und Warmwasser':[8],'Zählerstände':[9,8],'Mietverhältnisse':[5],'Verteilerschlüssel':[5],Mietkonditionen:[6]};
+     const oldWidths={'Objekte':[11],'Einheiten':[14],'Bewohnerzuordnungen':[11,10,6],'Untermietkonditionen':[7],'Kontakte':[21,19],'Heizung und Warmwasser':[8],'Zählerstände':[9,8],'Mietverhältnisse':[7,5],'Verteilerschlüssel':[5],Mietkonditionen:[7,6]};
      for(const tab of [masterContactTab(people),...extendedMasterTabs(objects,units,people,catalog,leases)]){
       const rows=sheets.get(tab.name);
       // The first extended format used an older contact-column layout. Its contacts still restore from the snapshot.
@@ -11130,14 +11232,14 @@ ${form.elements.fromName.value}`;
          set(f,1,'propertyName',required);set(f,2,'propertyStreet');set(f,3,'propertyPostal');set(f,4,'propertyCity');
          set(f,5,'propertyUnits',v=>masterAmount(v,{integer:true,positive:true}));set(f,6,'propertyArea',decimal);set(f,7,'propertyOwnershipShare',decimal);
          set(f,8,'propertyBuildYear',v=>{if(v&&!/^[1-9]\d{3}$/.test(v))throw Error('Baujahr muss vierstellig sein.');return v;});
-         set(f,9,'objectLandlord',v=>contactId(v,'Vermieter/in'));set(f,10,'objectManager',v=>contactId(v,'Verwalter/in'));
+         set(f,9,'objectLandlord',v=>contactId(v,'Vermieter/in'));set(f,10,'objectManager',v=>contactId(v,'Verwalter/in'));set(lookup(obj,k),11,'wg',masterFlag);
         }else if(tab.name==='Einheiten'){
          const u=lookup(unit,k);locked(1);
          set(u,2,'name',required);set(u,3,'floor');set(u,4,'area',decimal);set(u,5,'objectArea',decimal);set(u,6,'share',decimal);
          set(u,7,'rooms',amount);set(u,8,'gardenArea',amount);
          set(u,9,'type',v=>masterChoice(v,['Wohnung','Garage','Tiefgarage','Stellplatz','Gewerbeeinheit','Sonstige Einheit']));
          set(u,10,'annualPropertyTax',v=>{const f=formatAnnualPropertyTax(v);if(f===null)throw Error('Ungültige Grundsteuer.');return f;});
-         for(const [i,name] of [[11,'balcony'],[12,'cellar'],[13,'parking']])set(u,i,name,masterFlag);
+         for(const [i,name] of [[11,'balcony'],[12,'cellar'],[13,'parking'],[14,'wg']])set(u,i,name,masterFlag);
         }else if(tab.name==='Kontakte'){
          const c=person(row[0]);locked(1);for(let i=2;i<=12;i++)set(c,i,i-1);
          for(const [i,name] of ['name','taxNumber','taxId','hra','hrb'].map((v,n)=>[n+13,v]))if(changed(i)){c[companyIndex]??={};set(c[companyIndex],i,name);}
@@ -11175,7 +11277,7 @@ ${form.elements.fromName.value}`;
         }else if(tab.name==='Mietverhältnisse'){
          const l=lookup(lease,k);locked(1);set(l,2,'tenantId',v=>contactId(v,'Mieter/in',false));set(l,3,'start',v=>masterDate(v));set(l,4,'end',v=>masterDate(v,true));
          set(l,5,'deposit',amount);
-         set(l,6,'costMode',v=>masterChoice(v,['Vorauszahlung','Pauschale'])==='Pauschale'?'flat':'');
+         if(width>=7 && !(width===7&&!row[6]&&old[6]==='Vorauszahlung'))set(l,6,'costMode',v=>masterChoice(v,['Vorauszahlung','Pauschale'])==='Pauschale'?'flat':'');
 
         }else if(tab.name==='Mietkonditionen'){
          const v=lookup(periodIndex,k)[1];locked(5,6);set(v,1,'validFrom',v=>masterDate(v));set(v,2,'coldRent',v=>masterAmount(v,{optional:false}));
@@ -11274,11 +11376,11 @@ ${form.elements.fromName.value}`;
      const {financing,financingProfile,...master}=removeRetiredPropertyFields(record);
      return master;
     }
-    function exportSettlementData() {
+    function exportSettlementData(allowAttachmentsOnly=false) {
      const records=JSON.parse(settlementStorage.getItem(archiveKey)||'[]');
      const draft=JSON.parse(settlementStorage.getItem(storageKey)||'{}');
      const hasDraft=Object.entries(draft.fields||{}).some(([k,v])=>['wizardYear','objectName','reviewUnit'].includes(k)&&String(v||'').trim())||(draft.rows||[]).some(row=>row[1]?.slice(2).some(v=>String(v||'').trim()));
-     if(!records.length&&!hasDraft)return false;
+     if(!records.length&&!hasDraft&&!allowAttachmentsOnly)return false;
      const details=[],distribution=[],periods=[],payments=[],meters=[],results=[],checks=[],history=[],inputs=[],rows=[];
      const money=v=>exportNumber(v,true), date=v=>Number.isFinite(v)?segmentDate(v):'';
      const safeJson=(v,fallback)=>{try{return typeof v==='string'?JSON.parse(v):v??fallback;}catch{return fallback;}};
@@ -11360,7 +11462,7 @@ ${form.elements.fromName.value}`;
        }:null
       })
      ]);
-     return {...workbook,records};
+     return {...workbook,records,hasData:Boolean(records.length||hasDraft)};
     }
     function importFeedbackIcon(){
      const icon=makeImportEl('span',undefined,'import-feedback-icon');icon.setAttribute('aria-hidden','true');
@@ -12020,6 +12122,132 @@ ${form.elements.fromName.value}`;
 
      if (importedObjects.size) { completeWizardStep(0); setWizardStep(1,true); }
     }
+    // New input format uses the same detail tabs as the editable export. It has
+    // no recovery snapshot: rows create proposals, never directly change storage.
+    const masterInputFormat='ImmoCheck-Stammdaten-V5';
+    function currentMasterTemplateTabs(){
+     return [masterContactTab({}),...extendedMasterTabs([],[],{},standardHeatingCatalog(),[]),loanHistoryWorkbookTab([],[])];
+    }
+    function readCurrentMasterInputWorkbook(sheets){
+     const marker=sheets.get('Importformat');
+     if(marker?.[0]?.[0]!==masterInputFormat||marker.slice(1).some(r=>r.some(Boolean)))throw Error('Unbekannte Stammdatenvorlage.');
+     const templates=currentMasterTemplateTabs(),known=new Set(['Anleitung','Importformat','Abrechnung','Positionen',...templates.map(t=>t.name)]);
+     for(const [name,rows] of sheets)if(!known.has(name)&&rows.some(r=>r.some(Boolean)))throw Error('Nicht unterstütztes Blatt: '+name+'.');
+     const objects=[],units=[],leases=[],people=Object.create(null),catalog=standardHeatingCatalog();
+     const byObject=new Map(),byUnit=new Map(),byLease=new Map(),byResident=new Map(),byMeter=new Map(),allTermKeys=new Set();
+     const validKey=value=>{const key=String(value??'').trim();if(!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(key)||['constructor','prototype'].includes(key))throw Error('Eine gültige Kennung fehlt.');return key;};
+     const insert=(map,id,record)=>{if(map.has(id))throw Error('Doppelte Kennung: '+id);map.set(id,record);return record;};
+     const lookup=(map,id)=>{const found=map.get(id);if(!found)throw Error('Unbekannte Kennung: '+id);return found;};
+     const text=(v,limit=800,required=false)=>masterText(v,limit,required).trim();
+     const money=(v,optional=true)=>{if(!String(v??'').trim()&&optional)return '';const cents=financingExcelCents(v);if(cents===null)throw Error('Eurobetrag fehlt.');return String(cents/100);};
+     const flag=v=>v===''?undefined:masterFlag(v);
+     const decimal=(v,positive=false)=>masterAmount(v,{localized:true,positive});
+     const ref=(id,role,optional=false)=>{if(!id&&optional)return '';if(!people[id]||role&&people[id][0]!==role)throw Error('Kontaktkennung oder Rolle ungültig: '+id);return id;};
+     const localId=(value)=>{const id=validKey(value);if(allTermKeys.has(id))throw Error('Doppelte Konditionskennung: '+id);allTermKeys.add(id);return canonicalModelId(id)?id:modelId();};
+     const each=(name,fn)=>{
+      const rows=sheets.get(name);if(!rows)return;
+      const headers=templates.find(t=>t.name===name).headers;
+      if(!headers.every((h,i)=>rows[0]?.[i]===h)||rows[0].slice(headers.length).some(Boolean))throw Error(name+': Spaltenüberschriften entsprechen nicht der aktuellen Vorlage.');
+      if(rows.length>5001)throw Error(name+': maximal 5.000 Zeilen.');
+      for(const [n,raw] of rows.slice(1).entries())if(raw.some(v=>String(v??'').trim())){
+       try{if(raw.slice(headers.length).some(Boolean))throw Error('Zusätzliche Spalte.');fn(Array.from({length:headers.length},(_,i)=>String(raw[i]??'').trim()));}
+       catch(error){throw Error(name+', Zeile '+(raw.excelRow||n+2)+': '+error.message);}
+      }
+     };
+     each('Kontakte',r=>{
+      const id=validKey(r[0]);if(Object.hasOwn(people,id))throw Error('Doppelte Kontaktkennung.');
+      const role=masterChoice(r[1],contactRoles);if(!r[2]&&!r[3]&&!r[13])throw Error('Name oder Firma fehlt.');
+      const c=r.slice(1,13).map(v=>text(v));c[0]=role;
+      const company=Object.fromEntries(['name','taxNumber','taxId','hra','hrb'].map((key,i)=>[key,text(r[i+13]) ]));if(Object.values(company).some(Boolean))c[companyIndex]=company;
+      if(r[18])throw Error('Mietkaution bitte im Blatt Mietverhältnisse erfassen.');
+      if(r[19]||r[20])c[externalContactIndex]=externalContactReference(r[19],r[20]);
+      if(Boolean(r[21])!==Boolean(r[22]))throw Error('Vor- und Nachname des weiteren Vertragspartners erforderlich.');
+      if(r[21])c[contractPartnerIndex]={firstName:text(r[21],200,true),lastName:text(r[22],200,true)};
+      people[id]=c;
+     });
+     each('Kontaktnotizen',r=>{ref(r[0]);people[r[0]][contactNoteIndex]=text(r[1],200);});
+     each('Objekte',r=>{
+      const id=validKey(r[0]),fields={propertyName:text(r[1],800,true),propertyStreet:text(r[2]),propertyPostal:text(r[3]),propertyCity:text(r[4]),propertyUnits:masterAmount(r[5],{integer:true,positive:true}),propertyArea:decimal(r[6],true),propertyOwnershipShare:decimal(r[7],true),propertyBuildYear:r[8],objectLandlord:ref(r[9],'Vermieter/in',true),objectManager:ref(r[10],'Verwalter/in',true)};
+      if(r[8]&&!/^[1-9]\d{3}$/.test(r[8]))throw Error('Baujahr muss vierstellig sein.');
+      const wg=flag(r[11]||'');objects.push(insert(byObject,id,{id,fields,allocationMapping:defaultMappings(),allocationSources:{},...(wg!==undefined?{wg}:{})}));
+     });
+     each('Einheiten',r=>{
+      const id=validKey(r[0]),objectId=lookup(byObject,r[1]).id,unit={id,objectId,name:text(r[2],800,true),floor:text(r[3]),area:decimal(r[4],true),objectArea:decimal(r[5],true),share:decimal(r[6]),rooms:masterAmount(r[7]),gardenArea:masterAmount(r[8])};
+      if(r[9])unit.type=masterChoice(r[9],['Wohnung','Garage','Tiefgarage','Stellplatz','Gewerbeeinheit','Sonstige Einheit']);
+      if(r[10]){unit.annualPropertyTax=formatAnnualPropertyTax(r[10]);if(unit.annualPropertyTax===null)throw Error('Ungültige Grundsteuer.');}
+      for(const [i,n] of [[11,'balcony'],[12,'cellar'],[13,'parking'],[14,'wg']])if(r[i])unit[n]=masterFlag(r[i]);
+      units.push(insert(byUnit,id,unit));
+     });
+     each('Mietverhältnisse',r=>{
+      const id=validKey(r[0]),unitId=lookup(byUnit,r[1]).id,tenantId=ref(r[2],'Mieter/in'),start=masterDate(r[3]),end=masterDate(r[4],true),deposit=money(r[5]),costMode=masterChoice(r[6],['Vorauszahlung','Pauschale'],true)==='Pauschale'?'flat':'';
+      leases.push(insert(byLease,id,{id,unitId,tenantId,start,end,periods:[],...(deposit!==''?{deposit}:{}),...(r[6]?{costMode}:{})}));
+     });
+     each('Mietkonditionen',r=>{
+      const lease=lookup(byLease,r[0]),validFrom=masterDate(r[1]);
+      const id=r[6]?localId(r[6]):modelId();
+      lease.periods.push({id,validFrom,coldRent:money(r[2],false),operatingCosts:money(r[3],false),heatingCosts:money(r[4])});
+     });
+     function shortValues(r,amountIndex,basisIndex,surplusIndex,deductIndex){
+      const amountCents=financingExcelCents(r[amountIndex]);if(amountCents===null)throw Error('Pauschalmiete fehlt.');
+      return {amountCents,basis:masterChoice(r[basisIndex],['Monat','Gesamtzeitraum'])==='Monat'?'monthly':'total',includeSurplus:masterFlag(r[surplusIndex]),...(r[deductIndex]&&masterFlag(r[deductIndex])?{deductAncillary:true}:{})};
+     }
+     each('Bewohnerzuordnungen',r=>{
+      const id=validKey(r[0]),lease=lookup(byLease,r[1]),contactId=ref(r[2]),role=masterChoice(r[3],['Mitmieter','Mitbewohner','Untermieter']);
+      const item={id:canonicalModelId(id)?id:modelId(),contactId,role,start:masterDate(r[4],true),end:masterDate(r[5],true)};
+      if(r[6]&&masterFlag(r[6]))item.shortTerm=shortValues(r,7,8,9,10);
+      else if(r.slice(7,11).some(Boolean))throw Error('Zusatzfelder nur mit erfassten Untermietkonditionen.');
+      insert(byResident,id,item);(lease.residents??=[]).push(item);
+     });
+     each('Untermietkonditionen',r=>{
+      const resident=lookup(byResident,r[0]);if(!resident.shortTerm)throw Error('Erste Untermietkondition fehlt in Bewohnerzuordnungen.');
+      (resident.shortTerm.terms??=[]).push({id:localId(r[1]),validFrom:masterDate(r[2]),...shortValues(r,3,4,5,6)});
+     });
+     let hasCatalog=false;
+     each('Einstellungen',r=>{
+      hasCatalog=true;const group=masterChoice(r[0],['heating','water','meters']);const id=validKey(r[1]),entry={id,label:text(r[2],80,true),units:JSON.parse(r[3]),active:masterFlag(r[4]),source:masterChoice(r[5],['standard','custom'])};
+      const index=catalog[group].findIndex(x=>x.id===id);if(index>=0)catalog[group][index]=entry;else catalog[group].push(entry);
+     });
+     if(!validateHeatingCatalog(catalog))throw Error('Ungültige Heizungs- oder Zählerarten.');
+     const scoped=(scope,id)=>lookup(scope==='Objekt'?byObject:scope==='Einheit'?byUnit:new Map(),id);
+     each('Heizung und Warmwasser',r=>{
+      const entity=scoped(r[0],r[1]);if(entity.heatingMaster)throw Error('Doppelte Heizungsangaben.');
+      entity.heatingMaster={energy:masterChoice(r[3],catalog.heating.map(e=>e.id),true),supply:masterChoice(r[4],['central','floor','room','mixed','none','unknown',...(r[0]==='Einheit'?['inherit']:[])]),water:masterChoice(r[5],[...catalog.water.map(e=>e.id),'decentral','unknown','none','mixed',...(r[0]==='Einheit'?['inherit']:[])]),note:text(r[6],200),technology:text(r[7],200),...(r[8]?{waterDetail:text(r[8],200)}:{})};
+     });
+     each('Zähler',r=>{
+      const entity=scoped(r[0],r[1]),id=validKey(r[3]),meter={id:canonicalModelId(id)?id:modelId(),kind:masterChoice(r[4],[...catalog.meters.map(e=>e.id),'meter-other']),number:text(r[5],800,true),location:text(r[6],800,true),unit:text(r[7],200,true),installed:masterDate(r[8]),installedInferred:r[9]?masterFlag(r[9]):false,calibration:masterDate(r[10],true),label:text(r[11],800,true),active:r[12]?masterFlag(r[12]):true,note:text(r[13],200),readings:[]};
+      if(r[14])meter.radiator=text(r[14]);if(r[15])meter.factor=masterAmount(r[15],{positive:true});if(r[16])meter.rated=masterFlag(r[16]);if(meter.kind==='meter-allocator')meter.room=meter.location;
+      insert(byMeter,JSON.stringify([r[0],r[1],id]),meter);(entity.meters??=[]).push(meter);
+     });
+     each('Zählerstände',r=>{
+      const meter=lookup(byMeter,JSON.stringify([r[0],r[1],r[3]]));meter.readings.push({id:r[9]?localId(r[9]):modelId(),date:masterDate(r[4]),value:masterAmount(r[5],{optional:false}),method:masterChoice(r[6],['Vor Ort','Fernablesung','Selbstablesung']),note:text(r[7])});
+     });
+     each('Verteilerschlüssel',r=>{
+      const entity=lookup(byObject,r[0]),name=text(r[2],800,true);if(['__proto__','constructor','prototype'].includes(name))throw Error('Ungültiger Positionsschlüssel.');
+      if(r[3])entity.allocationMapping[name]=masterChoice(r[3],allocationKeys);
+      if(r[4])entity.allocationSources[name]=masterChoice(r[4],['manual','ocr']);
+      if(r[5])(entity.timeMapping??={})[name]=masterChoice(r[5],['days','gtz','meter','review']);
+     });
+     validateMasterExtensions(objects,units);
+     for(const lease of leases){const reason=leaseError(lease,leases,isWgUnit(lookup(byUnit,lease.unitId),objects))||residentError(lease,people);if(reason)throw Error('Mietverhältnis '+lease.id+': '+reason);}
+     for(const object of objects){const count=units.filter(u=>u.objectId===object.id).length;if(count&&(!Number.isInteger(Number(object.fields.propertyUnits))||count>Number(object.fields.propertyUnits)))throw Error('Einheitenzahl in '+object.fields.propertyName+' fehlt oder ist überschritten.');}
+     const data={objects,units,leases,contacts:people,templateVersion:5,...(hasCatalog?{heatingCatalog:catalog}:{})};
+     const loanRows=sheets.get('Kredithistorie');
+     if(loanRows?.slice(1).some(row=>row.some(Boolean))){
+      const converted=[loanRows[0],...loanRows.slice(1).filter(row=>row.some(Boolean)).map(raw=>{
+       const row=raw.slice();if(row[3]==='Kredit'&&row[21]){
+        row[21]=Object.entries(loanKinds).find(([,label])=>label===row[21])?.[0]||row[21];
+        if(!row[5])row[5]=loanKinds[row[21]]||'';
+        row[6]=masterDate(row[6]);if(row[7])row[7]=masterDate(row[7]);else if(row[8])row[7]=loanEnd(row[6],Number(row[8]));
+        if(!row[8]&&row[7])row[8]=String(loanMonths(row[6],row[7]));
+        if(!row[12])row[12]=modelId();if(!row[13])row[13]=row[6];else row[13]=masterDate(row[13]);
+       }return row;
+      })];
+      const profiles=new Set(converted.slice(1).filter(r=>r[3]==='Profil').map(r=>JSON.stringify([r[0],r[1]])));
+      for(const row of converted.slice(1))if(row[3]==='Kredit'&&!profiles.has(JSON.stringify([row[0],row[1]]))){profiles.add(JSON.stringify([row[0],row[1]]));converted.push([row[0],row[1],row[2],'Profil']);}
+      return importLoanHistoryTab(data,converted);
+     }
+     return data;
+    }
     function readMasterInputWorkbook(sheets){
      const rows=sheets.get('Daten'),people=sheets.get('Kontakte');
      if(!rows||!people||!masterHeaders.every((name,index)=>rows[1]?.[index]===name)||
@@ -12041,11 +12269,14 @@ ${form.elements.fromName.value}`;
      }
      for(const raw of people.slice(1)){
       if(!raw.some(Boolean))continue;
-      const row=Array.from({length:19},(_,index)=>raw[index]??'');
+      const row=Array.from({length:23},(_,index)=>raw[index]??'');
       const [id,role]=row;
       if(!id||!role||ids.has(id))throw Error('Fehlende oder doppelte Kontaktkennung.');
       const contact=row.slice(1,13);
       contact[companyIndex]=Object.fromEntries(['name','taxNumber','taxId','hra','hrb'].map((key,i)=>[key,row[i+13]]));
+      if(row[19]||row[20])contact[externalContactIndex]=externalContactReference(row[19],row[20]);
+      if(Boolean(row[21])!==Boolean(row[22]))throw Error('Vor- und Nachname des weiteren Vertragspartners erforderlich.');
+      if(row[21])contact[contractPartnerIndex]={firstName:row[21],lastName:row[22]};
       ids.set(id,contacts.push(contact)-1);
      }
      for(const raw of rows.slice(2)){
@@ -12071,6 +12302,7 @@ ${form.elements.fromName.value}`;
       if(!ids.has(person)||!from)throw Error('Kontakt oder Mietbeginn fehlt in der Importdatei.');
       const id=JSON.stringify(['Excel',unitId,person,from,to]);
       if(!leases.has(id))leases.set(id,{id,unitId,tenantId:String(ids.get(person)),start:importDate(from),end:importDate(to),periods:[]});
+      if(String(row[34]??'').trim()){const cents=financingExcelCents(row[34]),deposit=String(cents/100),lease=leases.get(id);if(lease.deposit!==undefined&&lease.deposit!==deposit)throw Error('Widersprüchliche Mietkaution.');lease.deposit=deposit;}
       if(to&&!importDate(to))throw Error('Ungültiges Mietende im älteren Export.');
       if(change||rent||operating||heating){
        const period={validFrom:importDate(change),coldRent:rent,operatingCosts:operating,heatingCosts:heating};
@@ -12289,6 +12521,7 @@ ${form.elements.fromName.value}`;
      importPanel.replaceChildren(makeImportEl('h3','Excel-Datei überarbeiten'),details,action('Schließen',clearImportTransient));
     }
     function individualMasterData(sheets){
+     if(sheets.has('Importformat')){try{return {errors:[],incoming:readCurrentMasterInputWorkbook(sheets)};}catch(error){return {errors:[{sheet:'Stammdaten',line:1,field:'Importvorlage',message:error.message}]};}}
      const errors=[], objects=new Map(), units=new Map(), persons=new Map();
      const problem=(sheet,line,field,message)=>errors.push({sheet,line,field,message});
      const rows=(s,n)=>Array.from(sheets.get(s)||[]).slice(n).flatMap((cells,i)=>cells.some(v=>String(v||'').trim())?[{cells,line:cells.excelRow||i+n+1}]:[]);
@@ -12392,6 +12625,43 @@ ${form.elements.fromName.value}`;
        approvedObject:object.id,approvedUnit:unit.id,approval:JSON.stringify(['identity-v2',canonical(fields.objectName),canonical(fields.reviewUnit)])}};
      return {...current,modelVersion:2,...(!Array.isArray(contacts)?{contactVersion:1}:{}),contacts,objects,units,leases,fields,
       rows:billing.rows,references,taxDraftUnit:'',confirmedVacancy:'',manualTemplatePrepared:false,ocrImportAudit:audit};
+    }
+    // Import proposals are additive: an old export or a partially filled input
+    // workbook is never an instruction to remove an existing relationship/loan.
+    function mergeImportedFinancing(current,incoming){
+     if(!Array.isArray(current?.loans)||!Array.isArray(incoming?.loans))return incoming===null&&current?.loans?.length?current:incoming;
+     const loans=structuredClone(current.loans),used=new Set();
+     for(const source of incoming.loans){
+      const at=loans.findIndex(l=>l.id===source.id);
+      if(at<0){loans.push(structuredClone(source));continue;}
+      if(used.has(at))throw Error('Doppelte Kreditzuordnung.');used.add(at);
+      const old=loans[at],next=structuredClone(source);
+      if(old.kind&&next.kind&&old.terms.length===1&&next.terms.length===1)next.terms[0].id=old.terms[0].id;
+      if(!next.kind){const keys=new Set(next.terms.map(t=>t.id));for(const t of old.terms)if(!keys.has(t.id)&&!next.terms.some(v=>v.validFrom===t.validFrom))next.terms.push(t);}
+      const years=new Set(next.annualValues.map(v=>v.year));for(const year of old.annualValues)if(!years.has(year.year))next.annualValues.push(year);
+      loans[at]=next;
+     }
+     const result={status:loans.length?'financed':'unfinanced',annualDepreciationCents:incoming.annualDepreciationCents??current.annualDepreciationCents,loans};
+     if(!validLoanPortfolio(result))throw Error('Die importierten Kreditdaten widersprechen bestehenden historischen Werten. Bitte die Finanzierung in ImmoCheck prüfen.');
+     return result;
+    }
+    function mergeImportedResidents(current,incoming){
+     const result=structuredClone(current||[]),used=new Set();
+     for(const supplied of incoming){
+      const candidates=result.flatMap((r,i)=>r.id===supplied.id||r.contactId===supplied.contactId&&r.role===supplied.role&&r.start===supplied.start?[i]:[]);
+      if(candidates.length>1)throw Error('Mehrdeutige Bewohnerzuordnung.');
+      if(!candidates.length){result.push(structuredClone(supplied));continue;}
+      const i=candidates[0];if(used.has(i))throw Error('Doppelte Bewohnerzuordnung.');used.add(i);
+      const old=result[i],next={...structuredClone(supplied),id:old.id};
+      if(!next.shortTerm&&old.shortTerm)next.shortTerm=structuredClone(old.shortTerm);
+      if(next.shortTerm&&old.shortTerm?.terms?.length){
+       const candidateTerms=next.shortTerm.terms||[],previous=old.shortTerm.terms;
+       const mapped=restoreWorkbookDatedRecords(candidateTerms,previous,'validFrom',modelId,'Mehrere Untermietkonditionen verweisen auf denselben Eintrag.');
+       const ids=new Set(mapped.map(t=>t.id));next.shortTerm.terms=[...mapped,...previous.filter(t=>!ids.has(t.id))].sort((a,b)=>a.validFrom.localeCompare(b.validFrom));
+      }
+      result[i]=next;
+     }
+     return result;
     }
     function showMasterWorkbook(incoming,legacy=false,documents=[],contactChoices=new Map(),recreateMaster=false,billingImport=null){
      const {data,deleted:deletedMaster,recreated,objectIds:restoredObjectIds}=restoreDeletedMasterWorkbook(
@@ -12622,7 +12892,12 @@ ${form.elements.fromName.value}`;
         if(['id','objectId','unitId'].includes(key))continue;
         let value=record[key];
         if(key==='meters'&&Array.isArray(value))value=restoreWorkbookMeterReadings(value,match.meters||[],modelId);
-        if(group===3&&key==='periods')value=restoreWorkbookDatedRecords(value,match.periods||[],'validFrom',modelId,'Mehrere Mietkonditionen verweisen auf denselben Eintrag.');
+        if(key==='financingProfile')value=mergeImportedFinancing(match.financingProfile,value);
+        if(group===3&&key==='periods'){
+         const previous=match.periods||[];value=restoreWorkbookDatedRecords(value,previous,'validFrom',modelId,'Mehrere Mietkonditionen verweisen auf denselben Eintrag.');
+         const ids=new Set(value.map(t=>t.id)),dates=new Set(value.map(t=>t.validFrom));value=[...value,...previous.filter(t=>!ids.has(t.id)&&!dates.has(t.validFrom))].sort((a,b)=>a.validFrom.localeCompare(b.validFrom));
+        }
+        if(group===3&&key==='residents')value=mergeImportedResidents(match.residents,value);
         compareFields(match[key],value,[key],kind,recordName);
        }
        if(kind==='Einheit'&&match.objectId!==record.objectId||kind==='Mietverhältnis'&&match.unitId!==record.unitId)throw Error(kind+' „'+recordName+'“ hat eine abweichende Zuordnung. Bitte Zuordnung in den Stammdaten prüfen.');
@@ -12906,10 +13181,10 @@ ${form.elements.fromName.value}`;
      }else importPanel.append(makeImportEl('p',objects.length+' Objekte · '+units.length+' Einheiten · '+leases.length+' Mietverhältnisse · '+Object.values(importedContacts).filter(Boolean).length+' Kontakte'));
      importPanel.append(review);
      if(documents.length)importPanel.append(makeImportEl('p',documents.length+' PDF-Anhänge werden ihren Kontakten und Objekten zugeordnet.'));
-     if(legacy&&!billingImport)importPanel.append(makeImportEl('p','Importvorlage. Enthaltene Stammdaten werden übernommen. Objekt-Kontakt-Zuordnungen, Einheitenarten und individuelle Verteilerschlüssel sind in dieser Datei nicht enthalten.','muted'));
+     if(legacy&&!billingImport)importPanel.append(makeImportEl('p',incoming.templateVersion===5?'Aktuelle Importvorlage. Bitte die neuen und abweichenden Stammdaten in der Vorschau prüfen. Kein Datensatz wird durch fehlende Zeilen gelöscht.':'Ältere Importvorlage. Enthaltene Stammdaten werden übernommen. Weitere Felder bleiben unverändert.','muted'));
      importPanel.append(importActionRow(action('Abbrechen',clearImportTransient),apply),status);
     }
-    function showSettlementWorkbook(rows,filename,documents=[],recreateDeleted=false){
+    function showSettlementWorkbook(rows,filename,documents=[],recreateDeleted=false,attachments=[]){
      const {records:sourceRecords,draft,master:sourceMaster}=readRestoreTab(rows,'ImmoCheck-Abrechnungen');
      let records=sourceRecords;
      const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
@@ -12927,6 +13202,9 @@ ${form.elements.fromName.value}`;
      }
      const pdfIds=archivePdfIds(records);
      if(documents.some(({id})=>!pdfIds.has(id)))throw Error('Ein Original-PDF gehört zu keiner Abrechnung im ZIP.');
+     // Separate heating PDFs are not embedded report records and must not
+     // be discarded when a previously deleted report is intentionally skipped.
+     for(const attachment of attachments){heatingAttachmentMetadata(attachment);heatingAttachmentOwner(attachment,sourceMaster);}
      const sourceDocuments=documents;
      const deleted=records.filter(record=>privateSettlementStore?.wasMasterRecordDeleted('settlements',record.id));
      if(deleted.length){
@@ -12944,10 +13222,12 @@ ${form.elements.fromName.value}`;
       throw Error('Der exportierte Entwurf enthält ungültige Daten.');
      }
      const status=makeImportEl('p');status.setAttribute('role','status');
-     const store=privateSettlementStore,owner=store?.owner;
+     const store=privateSettlementStore,owner=store?.owner,account=window.NICAccess?.user?.id,importDemo=demoStore;
      const confirmSaved=()=>confirmSettlementStorage(store,owner,()=>privateSettlementStore,()=>window.NICAccess?.user?.id);
      const checkAccess=()=>{
-      if(modelBlocked||store!==privateSettlementStore||!permitSettlement('import'))throw Error('Der Abrechnungsimport ist gesperrt.');
+      if(modelBlocked||store!==privateSettlementStore||account!==window.NICAccess?.user?.id||importDemo!==demoStore||!permitSettlement('import'))throw Error('Der Abrechnungsimport ist gesperrt oder das Benutzerkonto wurde gewechselt.');
+      importDemo?.assertCurrent();
+      if(attachments.length&&!permitSettlement('billing',false))throw Error('Der Import der Heizkosten-PDF-Anlagen ist nicht freigegeben.');
      };
      // Resolve only within the current owner's loaded master data. Never guess a contact
      // from a numeric index which may have changed during a separate master import.
@@ -12984,7 +13264,7 @@ ${form.elements.fromName.value}`;
       if(preferred!==undefined)candidates=candidates.filter(x=>x.id===String(preferred));
       return choose('contact:'+role+':'+id,'Kontakt '+(hint||contactName(original)||role),candidates,x=>[contactName(x.contact),x.contact[4],x.contact[5],x.contact[6]].filter(Boolean).join(' · ')).id;
      }
-     function resolveRecord(record,historical=false){
+     function resolveRecord(record,historical=false,attachmentOnly=false){
       if(!record.unitId&&!record.leaseId)return record;
       let oldMaster=[];if(record.editData?.master)oldMaster=readKey(record.editData.master,3);
       const oldObject=oldMaster[0]||sourceMaster?.objects?.find(x=>x.id===record.objectId);
@@ -12997,7 +13277,7 @@ ${form.elements.fromName.value}`;
       const unit=choose('unit:'+record.unitId,'Einheit '+(oldUnit?.name||record.unit||record.unitId),savedUnits.filter(x=>x.objectId===object.id&&(oldUnit?.name||record.unit?exactName(x.name,oldUnit?.name||record.unit):x.id===record.unitId)),x=>x.name+' · '+(x.floor||''));
       const leaseMap=new Map(),contactMap=new Map();
       const bindContact=(oldId,newId)=>{if(oldId===undefined||oldId===null||oldId==='')return;if(contactMap.has(String(oldId))&&contactMap.get(String(oldId))!==String(newId))throw Error('Widersprüchliche Kontaktzuordnung.');contactMap.set(String(oldId),String(newId));};
-      const sourceLeases=Array.isArray(oldMaster[2])?oldMaster[2]:sourceMaster?.leases?.filter(x=>x.unitId===record.unitId)||[];
+      const sourceLeases=(Array.isArray(oldMaster[2])?oldMaster[2]:sourceMaster?.leases?.filter(x=>x.unitId===record.unitId)||[]).filter(x=>!attachmentOnly||x.id===record.leaseId);
       const resolveLease=(old,hint)=>{
        if(leaseMap.has(old.id))return leaseMap.get(old.id);
        let candidates=savedLeases.filter(x=>x.unitId===unit.id);
@@ -13069,6 +13349,7 @@ ${form.elements.fromName.value}`;
        mapped.editData=edit;
       }
       if(record.history)mapped.history=record.history.map(previous=>resolveRecord(previous,true));
+      if(attachmentOnly)return mapped;
       const matchKey=archiveIdentityKey(mapped);
       const existingId=!historical&&settlementArchive.find(item=>archiveIdentityKey(item)===matchKey)?.id;
       // Preserve current immutable IDs on an exact restore; never build a
@@ -13078,15 +13359,23 @@ ${form.elements.fromName.value}`;
       if(!changed&&mapped.id===record.id&&same(mapped.editData,record.editData)&&same(mapped.history,record.history))return record;
       return mapped;
      }
+     function resolveAttachment(item){
+      const metadata=heatingAttachmentMetadata(item),source=heatingAttachmentOwner(metadata,sourceMaster);
+      const mapped=resolveRecord({...metadata,objectId:source.object.id,objectName:source.object.fields.propertyName,
+       unit:source.unit.name,tenantName:contactName(source.tenant)},false,true);
+      const itemForTarget={...metadata,leaseId:mapped.leaseId,unitId:mapped.unitId,tenantId:String(mapped.tenantId),pdf:item.pdf};
+      heatingAttachmentOwner(itemForTarget,{objects:savedObjects,units:savedUnits,leases:savedLeases,contacts});
+      return itemForTarget;
+     }
      const control=makeImportEl('div',undefined,'form-grid');
      function updateControl(){
       control.replaceChildren();
-      for(const record of records){
+      function appendResolution(title,resolve,original){
        const row=makeImportEl('div',undefined,'full');
-       row.append(makeImportEl('p',[record.year,record.objectName,record.unit,record.tenantName].filter(Boolean).join(' · ')));
+       row.append(makeImportEl('p',title));
        try{
-        const mapped=resolveRecord(record);
-        row.append(makeImportEl('p',same(mapped,record)?'Stammdaten eindeutig erkannt.':'Stammdaten eindeutig zugeordnet; interne Kennungen angepasst.','muted'));
+        const mapped=resolve(original);
+        row.append(makeImportEl('p',same(mapped,original)?'Stammdaten eindeutig erkannt.':'Stammdaten eindeutig zugeordnet; interne Kennungen angepasst.','muted'));
        }catch(error){
         row.append(makeImportEl('p',error.message,'muted'));
         if(error.assignment){
@@ -13101,52 +13390,107 @@ ${form.elements.fromName.value}`;
        }
        control.append(row);
       }
+      for(const record of records)appendResolution([record.year,record.objectName,record.unit,record.tenantName].filter(Boolean).join(' · '),resolveRecord,record);
+      for(const item of attachments)appendResolution('Heizkosten-PDF · '+item.year+' · '+item.name,resolveAttachment,item);
      }
-     const applyArchive=action('Abrechnungen übernehmen',async()=>{
+     async function attachmentRestoreEntry(item){
+      const mapped=resolveAttachment(item);
+      if(canonicalModelId(mapped.id))return mapped;
+      // Old local IDs are still readable. New server files require UUIDs;
+      // generate the same namespaced replacement on each import so a retry
+      // does not duplicate a previously restored legacy attachment.
+      const hash=await exportPdfDigest(new Blob([JSON.stringify(['immo-heating-attachment',mapped.id])]));
+      return {...mapped,legacyId:mapped.id,id:hash.slice(0,8)+'-'+hash.slice(8,12)+'-4'+hash.slice(13,16)+'-8'+hash.slice(17,20)+'-'+hash.slice(20,32)};
+     }
+     async function matchingHeatingAttachment(item){
+      const existing=await heatingTransaction('readonly',target=>target.get(item.id));
+      checkAccess();
+      const legacy=item.legacyId?await heatingTransaction('readonly',target=>target.get(item.legacyId)):null;
+      checkAccess();
+      if(existing&&legacy)throw Error('Eine Heizkosten-PDF-Anlage ist doppelt vorhanden.');
+      const current=existing||legacy;
+      if(!current)return false;
+      if(['year','leaseId','tenantId','unitId','name'].some(key=>current[key]!==item[key])||!(current.pdf instanceof Blob)||
+       await exportPdfDigest(current.pdf)!==await exportPdfDigest(item.pdf))
+       throw Error('Eine Heizkosten-PDF-Kennung ist bereits mit einer anderen Datei oder Zuordnung belegt.');
+      checkAccess();
+      return true;
+     }
+     const applyArchive=action(records.length?'Abrechnungen übernehmen':'Heizkosten-PDFs übernehmen',async()=>{
       applyArchive.disabled=true;
+      let savedDocuments=0;
       try{
        checkAccess();
        const current=JSON.parse(settlementStorage.getItem(archiveKey)||'[]');
        const existing=new Map(current.map(record=>[record.id,record]));
        const store=privateSettlementStore;
+       const masterSnapshot=JSON.stringify([contacts,savedObjects,savedUnits,savedLeases]);
+       const verifySnapshot=()=>{
+        checkAccess();
+        if(store!==privateSettlementStore||masterSnapshot!==JSON.stringify([contacts,savedObjects,savedUnits,savedLeases])||!same(current,JSON.parse(settlementStorage.getItem(archiveKey)||'[]')))
+         throw Error('Archiv, Stammdaten oder Benutzerkonto wurden zwischenzeitlich geändert. Bitte Import erneut öffnen.');
+       };
        const resolvedRecords=records.map(record=>resolveRecord(record));
        const deletedIds=await deletedPrivateDocumentIds('pdfs',archivePdfIds(resolvedRecords),store);
        const documentPlan=planDeletedDocumentImport(documents,deletedIds,confirmDeletedDocumentImport,modelId);
        const resolved=scrubDeletedArchiveDocuments(resolvedRecords,deletedIds,documentPlan.recreated);
+       const preparedAttachments=await Promise.all(attachments.map(attachmentRestoreEntry));
+       const attachmentDeleted=await deletedPrivateDocumentIds('attachments',preparedAttachments.flatMap(item=>[item.id,item.legacyId].filter(Boolean)),store);
+       const attachmentPlan=planDeletedDocumentImport(preparedAttachments,attachmentDeleted,confirmDeletedDocumentImport,modelId);
        const skipped=deletedIds.size-[...documentPlan.recreated.values()].filter(Boolean).length;
-       const skipNote=skipped?' '+skipped+' gelöschte Original-PDFs übersprungen.':'';
+       const skipNote=(skipped?' '+skipped+' gelöschte Original-PDFs übersprungen.':'')+
+        (attachmentPlan.skipped?' '+attachmentPlan.skipped+' gelöschte Heizkosten-PDFs übersprungen.':'');
        if(new Set(resolved.map(x=>x.id)).size!==resolved.length)throw Error('Mehrere Abrechnungen führen zur gleichen Zuordnung. Import abgebrochen.');
+       if(new Set(attachmentPlan.entries.map(x=>x.id)).size!==attachmentPlan.entries.length)throw Error('Mehrere Heizkosten-PDFs führen zur gleichen Kennung. Import abgebrochen.');
        const additional=resolved.filter(record=>{
         const stored=existing.get(record.id)||current.find(x=>x.unitId===record.unitId&&String(x.year)===String(record.year)&&String(x.leaseId||'')===String(record.leaseId||'')&&x.periodStart===record.periodStart&&x.periodEnd===record.periodEnd);
         if(stored&&!same(stored,{...record,id:stored.id}))throw Error('Eine vorhandene Abrechnung hat einen anderen Stand. Das Archiv wurde nicht überschrieben.');
         return !stored;
        });
+       const newDocuments=[],newAttachments=[];
+       // Validate every collision and ownership mapping before the first
+       // write. Binary files are separate records and remain idempotent.
        for(const {id,pdf} of documentPlan.entries){
-        checkAccess();
-        if(store!==privateSettlementStore)throw Error('Benutzerkonto gewechselt.');
+        verifySnapshot();
         const existingPdf=await settlementPdfTransaction('readonly',target=>target.get(id));
         if(existingPdf){
          if(!(existingPdf.pdf instanceof Blob)||await exportPdfDigest(existingPdf.pdf)!==await exportPdfDigest(pdf))throw Error('Eine Original-PDF-Kennung ist bereits mit einer anderen Datei belegt.');
-         continue;
-        }
-        checkAccess();
-        if(store!==privateSettlementStore)throw Error('Benutzerkonto gewechselt.');
-        await settlementPdfTransaction('readwrite',target=>target.add({id,pdf}));
+        }else newDocuments.push({id,pdf});
        }
+       for(const item of attachmentPlan.entries){
+        verifySnapshot();
+        if(!await matchingHeatingAttachment(item))newAttachments.push(item);
+       }
+       for(const item of newDocuments){
+        verifySnapshot();
+        await settlementPdfTransaction('readwrite',target=>target.add(item));
+        savedDocuments++;
+       }
+       for(const item of newAttachments){
+        verifySnapshot();
+        const document={...heatingAttachmentMetadata(item),pdf:item.pdf};
+        // The owner-scoped API validates lease/contact/unit again atomically
+        // against the server's master state. Do not copy manifest-only fields.
+        await heatingTransaction('readwrite',target=>target.add(document));
+        savedDocuments++;
+       }
+       verifySnapshot();
        if(!additional.length){
-        status.textContent=(documentPlan.entries.length?'Alle Abrechnungen und übernommenen Original-PDFs sind vorhanden.':'Alle Abrechnungen sind bereits vorhanden.')+skipNote;
+        if(attachmentPlan.entries.length)renderTenantSettlementHistory(editingContact);
+        status.textContent=(documentPlan.entries.length?'Alle Abrechnungen und übernommenen Original-PDFs sind vorhanden.':records.length?'Alle Abrechnungen sind bereits vorhanden.':'')+
+         (attachmentPlan.entries.length?' '+attachmentPlan.entries.length+' separate Heizkosten-PDFs sind verfügbar.':'')+skipNote;
         return;
        }
-       checkAccess();
-       if(store!==privateSettlementStore||!same(current,JSON.parse(settlementStorage.getItem(archiveKey)||'[]')))throw Error('Das Archiv wurde zwischenzeitlich geändert. Bitte Import erneut öffnen.');
        const next=[...current,...additional];
        settlementStorage.setItem(archiveKey,JSON.stringify(next));
        settlementArchive=next;
        renderSettlementList();
+       if(attachmentPlan.entries.length)renderTenantSettlementHistory(editingContact);
        await confirmSaved();
        recordImportLog({filename},[{reason:additional.length+' archivierte Abrechnungen übernommen'}],[]);
-       status.textContent=additional.length+' archivierte Abrechnungen übernommen.'+(documentPlan.entries.length?' '+documentPlan.entries.length+' Original-PDFs verfügbar.':'')+skipNote;
-      }catch(error){status.textContent=error.message||'Abrechnungen konnten nicht übernommen werden.';}
+       status.textContent=additional.length+' archivierte Abrechnungen übernommen.'+(documentPlan.entries.length?' '+documentPlan.entries.length+' Original-PDFs verfügbar.':'')+
+        (attachmentPlan.entries.length?' '+attachmentPlan.entries.length+' separate Heizkosten-PDFs verfügbar.':'')+skipNote;
+      }catch(error){status.textContent=(error.message||'Abrechnungen konnten nicht übernommen werden.')+(savedDocuments?' '+savedDocuments+' PDF-Datei(en) wurden bereits gespeichert. Bitte den Import nach Korrektur wiederholen.':'');}
       finally{applyArchive.disabled=false;}
      });
      applyArchive.classList.add('settlement-highlight');
@@ -13183,18 +13527,19 @@ ${form.elements.fromName.value}`;
       finally{applyDraft.disabled=false;}
      });
      importPanel.replaceChildren(makeImportEl('h3','Mieterabrechnungsdaten'),
-      makeImportEl('p',records.length+' archivierte Abrechnungen'+(draft?' · 1 Entwurf':'')),
+      makeImportEl('p',records.length+' archivierte Abrechnungen'+(draft?' · 1 Entwurf':'')+(attachments.length?' · '+attachments.length+' separate Heizkosten-PDFs':'')),
       makeImportEl('p',documents.length?documents.length+' Original-PDFs werden den gespeicherten Abrechnungen zugeordnet.':'Versandstatus und Historie werden aus der Datei übernommen. PDFs und Originalbelege sind separat gespeichert.','muted'),control);
+     if(attachments.length)importPanel.append(makeImportEl('p','Separate Heizkosten-PDFs werden ihren Mietverhältnissen und Abrechnungsjahren zugeordnet.'));
      updateControl();
      if(deleted.length&&!recreateDeleted){
       importPanel.append(makeImportEl('p',deleted.length+' gelöschte Abrechnungen werden übersprungen.'));
       importPanel.append(action('Gelöschte Abrechnungen als neu prüfen',()=>{
        if(!window.confirm('Gelöschte Abrechnungen mit neuen Kennungen zur Übernahme vorbereiten?'))return;
-       try{checkAccess();showSettlementWorkbook(rows,filename,sourceDocuments,true);}
+       try{checkAccess();showSettlementWorkbook(rows,filename,sourceDocuments,true,attachments);}
        catch(error){status.textContent=error.message;}
       }));
      }
-     importPanel.append(importActionRow(action('Schließen',clearImportTransient),...(records.length?[applyArchive]:[]),...(draft?[applyDraft]:[])),status);
+     importPanel.append(importActionRow(action('Schließen',clearImportTransient),...(records.length||attachments.length?[applyArchive]:[]),...(draft?[applyDraft]:[])),status);
     }
     async function readBillingTable(file){
      if(!file||ocrRunning||!permitSettlement('import'))return;
@@ -13219,7 +13564,7 @@ ${form.elements.fromName.value}`;
       if(sheets?.has('ImmoCheck-Abrechnungen')){
        if((sheets.has('Finanzierung')||sheets.has('Finanzierungsprofil')||sheets.has('Kredithistorie')))throw Error('Für den Import der Finanzierung ist der vollständige Objekt- und Kundendatenexport erforderlich.');
        reportBillingExcelStatus(file.name+' eingelesen','Abrechnungen erkannt. Bitte prüfe die Importvorschau.');
-       showSettlementWorkbook(sheets.get('ImmoCheck-Abrechnungen'),file.name,packet?.documents);
+       showSettlementWorkbook(sheets.get('ImmoCheck-Abrechnungen'),file.name,packet?.documents,false,packet?.attachments);
        return;
       }
       const billingMetaHeader=sheets?.get('Abrechnung')?.[0]||[];
@@ -13234,6 +13579,11 @@ ${form.elements.fromName.value}`;
        try{showMasterWorkbook(master.incoming,true,[],new Map(),false,{...result.billing,filename:file.name});}
        catch(error){billingExcelFailure([{sheet:'Abrechnung',line:result.billing.line||2,field:'Zuordnung',message:error.message}]);}
        return;
+      }
+      if(sheets?.has('Importformat')){
+       const incoming=readCurrentMasterInputWorkbook(sheets);
+       reportBillingExcelStatus(file.name+' eingelesen','Kunden- und Objektdaten erkannt. Bitte prüfe die Importvorschau.');
+       showMasterWorkbook(incoming,true);return;
       }
       if(sheets?.has('Objekte')||sheets?.has('Einheiten')||sheets?.has('Zähler')||sheets?.has('Einstellungen'))throw Error('Das technische Wiederherstellungsblatt ImmoCheck-Stammdaten fehlt. Bitte vollständigen Export verwenden.');
       if(sheets?.has('Kontakte')&&sheets.has('Daten')){
@@ -15723,7 +16073,7 @@ ${form.elements.fromName.value}`;
         <article>
           <h4>Mieterabrechnungsdaten</h4>
           <p>Gespeicherte Abrechnungen, Entwürfe, Kostenpositionen und Berechnungsdaten exportieren.</p>
-          <label class="export-pdf-option"><input type="checkbox" data-export-pdfs="archive"><span>Original-Abrechnungs-PDFs mit exportieren</span></label>
+          <label class="export-pdf-option"><input type="checkbox" data-export-pdfs="archive"><span>Abrechnungs-PDFs und Heizkosten-PDF-Anlagen mit exportieren</span></label>
           <button type="button" class="btn settlement-highlight" data-export="archive">Excel herunterladen</button>
         </article>
       </div>

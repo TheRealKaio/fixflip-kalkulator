@@ -203,11 +203,34 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 original_prefs={"confirmDownloads":True,"showFullName":True}
                 newer_prefs={"confirmDownloads":False,"showFullName":False}
                 call("user-data",{"payload":original_prefs,"revision":0},"f",prefs_query)
-                call("user-data",{"payload":{"values":{"test":"original"}},"revision":0},"f",query("f"))
+                # Exercise the actual current nested master model in the encrypted
+                # personal roundtrip, not merely an arbitrary payload sentinel.
+                object_id="12e8b6a2-34d3-4f4a-af8b-80bd498d9bb4"
+                unit_id="85397085-0c8b-4e9e-9499-c01d1f6cade2"
+                lease_id="35320559-ce49-4c5c-9884-c76f7efd552d"
+                tenant_id="cad8a46d-d049-4566-a4cb-04adab1859d3"
+                sub_id="b32bdbc3-2246-4d61-9146-9aaeb0a90628"
+                portfolio=financing_draft("f")["objects"][0]["financingProfile"]
+                portfolio["loans"][0]={"id":"loan-mortgage-f","name":"Immobiliendarlehen","kind":"mortgage","start":"2020-04-01","end":"2029-03-31","termMonths":108,"principalCents":15000000,"specialRepaymentCents":500000,"undatedSpecialRepaymentCents":None,"undatedSpecialRepaymentYear":None,"terms":[{"id":"term-mortgage-f","validFrom":"2020-04-01","monthlyRateCents":60000,"monthlyInterestCents":25000}],"annualValues":[]}
+                factual={"modelVersion":2,"contactVersion":1,"fields":{},"rows":[],
+                         "contacts":{tenant_id:["Mieter/in","Test","Hauptmieter"],sub_id:["Untermieter","Test","Untermieter"]},
+                         "objects":[{"id":object_id,"fields":{"propertyName":"Backup Test","propertyUnits":"1"},"wg":False}],
+                         "units":[{"id":unit_id,"objectId":object_id,"name":"092","area":"70,00","annualPropertyTax":"125,00","wg":True,"financingProfile":portfolio}],
+                         "leases":[{"id":lease_id,"unitId":unit_id,"tenantId":tenant_id,"start":"2024-01-01","end":"","deposit":"2500","costMode":"flat",
+                                    "periods":[{"id":"a40820a8-7717-4e51-9079-c51e6c1a669b","validFrom":"2024-01-01","coldRent":"750","operatingCosts":"150","heatingCosts":"90"},{"id":"a40820a8-7717-4e51-9079-c51e6c1a669c","validFrom":"2025-01-01","coldRent":"800","operatingCosts":"155","heatingCosts":"95"}],
+                                    "residents":[{"id":"7ba77c81-97af-4bdb-9065-176810ca86cb","contactId":sub_id,"role":"Untermieter","start":"2025-01-01","end":"","shortTerm":{"amountCents":150000,"basis":"monthly","includeSurplus":True,"deductAncillary":True,"terms":[{"id":"3cd9306c-6252-4625-ae2d-adb35aeab9c5","validFrom":"2026-01-01","amountCents":155000,"basis":"monthly","includeSurplus":True,"deductAncillary":True}]}}]}]}
+                original_payload={"values":{"test":"original",draft_key:json.dumps(factual)}}
+                updated_factual=json.loads(json.dumps(factual));updated_factual["leases"][0]["deposit"]="2600";updated_factual["units"][0]["financingProfile"]["loans"][0]["specialRepaymentCents"]=600000
+                updated_payload={"values":{"test":"updated",draft_key:json.dumps(updated_factual)}}
+                call("user-data",{"payload":original_payload,"revision":0},"f",query("f"))
                 original_pdf=b"%PDF-1.4 personal backup fixture"
                 key="1a1b2c3d-4e5f-4678-8abc-112233445566"
                 personal_doc={"owner":owner("f"),"kind":"pdfs","action":"write","operations":[{"action":"add","key":key,"field":"pdf","mime":"application/pdf","binary":base64.b64encode(original_pdf).decode(),"value":{"id":key}}]}
                 call("user-documents",personal_doc,"f")
+                heating_key_fixture="206019a5-4727-46fe-93c7-cca37cb17037"
+                heating_pdf=b"%PDF-1.4 personal heating attachment"
+                heating_doc={"owner":owner("f"),"kind":"attachments","action":"write","operations":[{"action":"add","key":heating_key_fixture,"field":"pdf","mime":"application/pdf","binary":base64.b64encode(heating_pdf).decode(),"value":{"id":heating_key_fixture,"leaseId":lease_id,"unitId":unit_id,"tenantId":tenant_id,"year":"2025","name":"Heizung.pdf"}}]}
+                call("user-documents",heating_doc,"f")
                 other_before=call("user-data",who="b",query=query("b"))[0]
                 backup=backup_call("export")["backup"]
                 assert backup["format"]=="nic-personal-backup-v1"
@@ -219,11 +242,11 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 tampered=json.loads(json.dumps(backup));part=tampered["encrypted"]["parts"][0];part["tag"]=("A" if part["tag"][0]!="A" else "B")+part["tag"][1:]
                 backup_call("validate",status=400,backup=tampered)
                 call("user-data",{"payload":newer_prefs,"revision":1},"f",prefs_query)
-                call("user-data",{"payload":{"values":{"test":"updated"}},"revision":1},"f",query("f"))
+                call("user-data",{"payload":updated_payload,"revision":1},"f",query("f"))
                 changed_doc={**personal_doc,"operations":[{**personal_doc["operations"][0],"action":"put","binary":base64.b64encode(b"%PDF-1.4 changed").decode()}]}
                 call("user-documents",changed_doc,"f")
                 checked=backup_call("validate",backup=backup)
-                assert checked["documentCount"]==1 and checked["dataCount"]==2 and checked["recovery"]["format"]=="nic-personal-backup-v1"
+                assert checked["documentCount"]==2 and checked["dataCount"]==2 and checked["recovery"]["format"]=="nic-personal-backup-v1"
                 proof_args={"backup":backup,"expires":checked["expires"],"proof":checked["proof"],"confirm":"RESTORE OWN DATA"}
                 backup_call("restore",status=409,**{**proof_args,"confirm":"no"})
                 call("user-data",{"payload":newer_prefs,"revision":2},"f",prefs_query)
@@ -231,9 +254,11 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 checked=backup_call("validate",backup=backup)
                 assert backup_call("restore",backup=backup,expires=checked["expires"],proof=checked["proof"],confirm="RESTORE OWN DATA")["ok"]
                 assert call("user-data",who="f",query=prefs_query)[0]=={"payload":original_prefs,"revision":4}
-                assert call("user-data",who="f",query=query("f"))[0]=={"payload":{"values":{"test":"original"}},"revision":3}
+                assert call("user-data",who="f",query=query("f"))[0]=={"payload":original_payload,"revision":3}
                 record=call("user-documents",{"owner":owner("f"),"kind":"pdfs","action":"get","key":key},"f")[0]["record"]
                 assert base64.b64decode(record["binary"])==original_pdf
+                restored_heating=call("user-documents",{"owner":owner("f"),"kind":"attachments","action":"get","key":heating_key_fixture},"f")[0]["record"]
+                assert base64.b64decode(restored_heating["binary"])==heating_pdf and restored_heating["value"]["leaseId"]==lease_id
                 assert call("user-data",who="b",query=query("b"))[0]==other_before
                 newer_key="2a1b2c3d-4e5f-4678-8abc-112233445566"
                 call("user-documents",{**personal_doc,"operations":[{**personal_doc["operations"][0],"key":newer_key,"value":{"id":newer_key}}]},"f")

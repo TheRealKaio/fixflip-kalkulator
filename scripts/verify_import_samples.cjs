@@ -5,8 +5,8 @@ const {createHash} = require('node:crypto');
 
 const files=['weg-jahresabrechnung.png','weg-einzelabrechnung.png','mieterabrechnung.png','kontakte-objekte.png'];
 const templates=[
- ['Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx','b9d9ca5df6be01a21291d01a4834838ef9a695fdd434f61d57204e1f48a32a7b'],
- ['Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx','dfebf77370b9d5c34a4502e142262454e059a33f62397ebf1eab63f82f725278'],
+ ['Neustart-ImmoCheck_Importvorlage-WEG-Einzelabrechnung.xlsx','f4ff1dc3dc0ebfec530921066a68ce126de62ecaa030d4fa3d3ecdf990b81576'],
+ ['Neustart-ImmoCheck_Importvorlage-Kontakte-Objekte.xlsx','9c664db90b9e29c2800721c5e0e26c60bbdef4198ea1b39f66c7ac2881546a3c'],
 ];
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 const original=name=>fs.readFileSync(path.join('assets/import-samples',name));

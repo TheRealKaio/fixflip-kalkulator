@@ -31,6 +31,8 @@ jobs:
         run: |
           node scripts/test_extended_master_workbook.cjs
           node scripts/test_individual_billing_xlsx.cjs
+          python scripts/read_master_input_templates.py > /tmp/nic-current-templates.json
+          node scripts/test_current_master_template.cjs /tmp/nic-current-templates.json
       - name: Build and verify website
         uses: ./.github/actions/build-site
       - name: Verify homepage and mobile purchase-field layout
