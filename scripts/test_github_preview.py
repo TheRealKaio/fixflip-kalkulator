@@ -55,6 +55,28 @@ class PreviewTests(unittest.TestCase):
             self.assertIn(new_hashed,(target/'index.html').read_text())
             self.assertIn(PREFIX+'budget/',(target/'index.html').read_text())
 
+    def test_develop_workflow_never_fetches_production_settings(self):
+        workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/pages.yml').read_text()
+        self.assertIn('python scripts/prepare_github_preview.py\n', workflow)
+        self.assertNotIn('--live-layout', workflow)
+        self.assertNotIn('--live-settings', workflow)
+
+    def test_cached_preview_uses_local_snapshot_without_network(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory); source=root/'site'; source.mkdir()
+            target=root/'preview'; cache=root/'cache'; cache.mkdir()
+            (source/'.asset-manifest.json').write_text('{}')
+            (source/'site-settings.json').write_text(json.dumps({'layout':{'bodySize':16}}))
+            (source/'index.html').write_text('<head></head>')
+            (cache/'snapshot.json').write_text(json.dumps({'revision':4,'settings':{'layout':{'bodySize':18},'reporting':{'secret':'never'},'access':{'private':True}},'files':{}}))
+            with patch('prepare_github_preview.live_preview_settings',side_effect=AssertionError('network forbidden')), patch('prepare_github_preview.public_layout',side_effect=AssertionError('network forbidden')):
+                prepare(source,target,cached_snapshot=cache)
+            settings=json.loads((target/'site-settings.json').read_text())
+            self.assertEqual(settings['layout']['bodySize'],18)
+            self.assertNotIn('reporting',settings)
+            self.assertNotIn('access',settings)
+            self.assertEqual(json.loads((target/'backend-config.json').read_text()),{'enabled':False,'apiUrl':''})
+
     def test_public_admin_letter_is_in_preview_snapshot(self):
         opener=MagicMock()
         letter='<div>Betriebskostenabrechnung {{Abrechnungsjahr}}</div><div>Guten Tag {{Mieter}}</div>'

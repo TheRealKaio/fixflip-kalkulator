@@ -74,13 +74,13 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
      assert(await content.isVisible(),'Settlement content page is visible');
      assert.equal(await page.locator('[data-nic-explanation]').count(),0,'Settlement has no separate explanation accordion');
      assert.equal(await content.locator('summary').filter({hasText:'Weiterlesen'}).count(),0,'Settlement is never folded under read more');
+     assert.equal(await content.locator('.nic-settlement-actions,[data-nic-settlement-action]').count(),0,'Unconfigured landing has no automatic buttons');
      continue;
     }
     const card=page.locator('[data-nic-explanation]');
     assert.equal(await card.count(),1,'Only the current explanation exists');
     assert.equal(await card.getAttribute('data-nic-explanation'),key);
     assert(await card.isVisible(),'Explanation visible: '+key+' at '+width);
-    if(key==='settlement'){assert.equal(await page.locator('#nicContentView [data-nic-settlement-action]').count(),2,'Settlement exposes both actions');assert((await card.locator('.nic-explanation-intro').innerText()).startsWith('Erstelle die jährliche Mieterabrechnung'),'Previous product copy is the introduction');}
     assert(await card.evaluate(e=>e.parentElement.firstElementChild===e),'Explanation comes first: '+key);
     if(key==='settlement')assert(await page.locator('#nicContentView').isVisible(),'Settlement content panel visible');
     const geometry=await card.evaluate(e=>({height:e.getBoundingClientRect().height,font:getComputedStyle(e).fontFamily,body:getComputedStyle(e.querySelector('p')).fontSize,h2:getComputedStyle(e.querySelector('h2')).fontSize,h3:getComputedStyle(e.querySelector('h3')).fontSize}));

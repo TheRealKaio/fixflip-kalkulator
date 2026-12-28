@@ -1,0 +1,28 @@
+name: Öffentliche Vorschau-Inhalte synchronisieren
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: preview-public-content
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/cache/restore@v4
+        with:
+          path: .preview-snapshot
+          key: public-preview-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: public-preview-v1-
+      - name: Fetch public website content only
+        run: python scripts/sync_preview_content.py
+      - uses: actions/cache/save@v4
+        with:
+          path: .preview-snapshot
+          key: public-preview-v1-${{ github.run_id }}-${{ github.run_attempt }}

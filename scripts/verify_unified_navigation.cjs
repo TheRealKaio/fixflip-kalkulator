@@ -415,8 +415,8 @@ async function checkAbcClose(popup){
   await page.locator('[data-home-settlement]').click();
   await page.waitForURL('http://localhost/nebenkostenabrechnung/');
   const settlementStart=page.locator('#nicContentView');
-  await settlementStart.locator('[data-nic-settlement-action="upload"]').waitFor({state:'visible'});
-  await settlementStart.locator('[data-nic-settlement-action="manual"]').waitFor({state:'visible'});
+  await page.waitForFunction(()=>window.NICSettlementEntry&&window.NICCalculators?.active==='settlement');
+  assert.equal(await settlementStart.locator('.nic-settlement-actions,[data-nic-settlement-action]').count(),0,'No automatic settlement entry tiles on the landing');
   assert.equal(await settlementStart.locator('[data-settlement]').count(),0,'The settlement landing page waits for an entry choice');
   assert.equal(await page.evaluate(()=>performance.timeOrigin),sharedOrigin,'Settlement opens in the shared application');
   await noDemoNotice();
