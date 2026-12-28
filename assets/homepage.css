@@ -75,7 +75,7 @@ body.nic-content-active .app>.nic-actions-above-footer{display:none!important}
   font:700 var(--nic-subtext-font-size,14px)/1.2 var(--nic-body-font-family,inherit);
   white-space:nowrap;cursor:pointer;
  }
- .nic-mobile-calculator-label span{font-size:1.3em;font-weight:500}
+ .nic-mobile-calculator-label span{display:inline-flex;align-items:center;flex:none}
  body:not(.nic-admin) .app>.hero .deal-type-card.nic-portrait-calculator-menu .nic-mobile-calculator-select{
   flex:1 1 auto;width:0;min-width:0;min-height:44px;margin:0;
   padding:0 30px 0 10px!important;border:1px solid #d9e2dc!important;
@@ -151,7 +151,7 @@ body.nic-content-active .app>.nic-actions-above-footer{display:none!important}
   flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;
   white-space:nowrap;
  }
- .nic-mobile-calculator-chevron{flex:0 0 auto;font-size:1.5em;line-height:.7;transform:translateY(-3px)}
+ .nic-mobile-calculator-chevron{flex:0 0 20px;width:20px;height:20px;display:block}
  .nic-portrait-calculator-menu .nic-mobile-calculator-options{
   box-sizing:border-box;position:absolute;z-index:120;top:calc(100% + 8px);
   left:0;right:0;width:100%;padding:8px!important;
@@ -209,11 +209,10 @@ body.nic-content-active .app>.nic-actions-above-footer{display:none!important}
  .nic-mobile-calculator-option svg{width:17px;height:19px}
  .nic-mobile-calculator-option-text{overflow-wrap:anywhere;hyphens:auto}
  .nic-mobile-calculator-chevron{
-  width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;
-  font-size:0!important;transform:translateY(-2px) rotate(45deg);
+  width:20px;height:20px;transform:none;
  }
  .nic-mobile-calculator-trigger[aria-expanded="true"] .nic-mobile-calculator-chevron{
-  transform:translateY(2px) rotate(225deg);
+  transform:rotate(180deg);
  }
 }
 
@@ -228,7 +227,7 @@ body.nic-content-active .app>.nic-actions-above-footer{display:none!important}
   overflow:visible;text-overflow:clip;
  }
  .nic-portrait-calculator-menu .nic-mobile-calculator-chevron{
-  position:absolute;right:18px;top:50%;margin-top:-3px;
+  position:absolute;right:12px;top:50%;margin-top:-10px;
  }
  .nic-portrait-calculator-menu .nic-mobile-calculator-option{
   gap:14px;padding:14px 16px!important;min-height:48px!important;
@@ -334,12 +333,10 @@ body .app>.hero .nic-mobile-calculator-option[hidden]{display:none!important}
  overflow:hidden;text-overflow:ellipsis
 }
 .app>.hero>.nic-global-dropdown-shell .nic-mobile-calculator-chevron{
- position:absolute;right:13px;top:50%;margin-top:-3px;width:8px;height:8px;
- border-right:2px solid currentColor;border-bottom:2px solid currentColor;
- font-size:0!important;transform:translateY(-2px) rotate(45deg)
+ position:absolute;right:9px;top:50%;margin-top:-10px;width:20px;height:20px;transform:none
 }
 .app>.hero>.nic-global-dropdown-shell .nic-mobile-calculator-trigger[aria-expanded="true"] .nic-mobile-calculator-chevron{
- transform:translateY(2px) rotate(225deg)
+ transform:rotate(180deg)
 }
 .app>.hero>.nic-global-dropdown-shell .nic-mobile-calculator-options{
  box-sizing:border-box;position:absolute;z-index:120;top:calc(100% + 5px);

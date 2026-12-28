@@ -185,7 +185,7 @@ async function verifyImportSamples(page, width) {
    return {w:parseFloat(style.width),h:parseFloat(style.height),stroke:style.strokeWidth,hasGlyph:getComputedStyle(el,'::before').content,scaledWidth:i.width,scaledHeight:i.height,overlap:i.right>t.left+.5,overflow:t.right>a.right+.5};
   });
   assert.equal(sizing.w,24,JSON.stringify(sizing));assert.equal(sizing.h,24);
-  assert.equal(sizing.stroke,'2px');assert.equal(sizing.hasGlyph,'none');
+  assert.equal(sizing.stroke,'2px');assert(['none','normal'].includes(sizing.hasGlyph));
   assert(sizing.scaledWidth>=17&&sizing.scaledHeight>=17&&!sizing.overlap&&!sizing.overflow,JSON.stringify(sizing));
   const bytes=await link.evaluate(async el=>{
    const response=await fetch(el.href);if(!response.ok)throw Error('Missing workbook '+el.href);

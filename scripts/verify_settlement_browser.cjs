@@ -363,7 +363,7 @@ for (const viewport of [{width:320,height:844},{width:390,height:844},{width:690
  for(const [index,nav] of panels.entries()){
   assert.ok(nav.sameSize&&nav.height===46&&nav.left&&nav.right&&nav.atEnd,JSON.stringify(nav));
   assert.equal(nav.next,'Weiter');
-  if(index){assert.equal(nav.back,'←Zurück');assert.equal(nav.arrow,'true');assert.equal(nav.align,'flex-start');}
+  if(index){assert.equal(nav.back,'Zurück');assert.equal(nav.arrow,'true');assert.equal(nav.align,'flex-start');}
  }
  assert.equal(await page.locator('#startHeatingDistribution').count(),0);
  assert.equal(await page.locator('#wegUploadButton').textContent(),'＋Daten importieren');

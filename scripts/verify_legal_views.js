@@ -5,6 +5,7 @@ class El{
  set textContent(v){this._text=v;this.children=[];}get textContent(){return this._text+this.children.map(x=>x.textContent).join('');}
  append(...els){for(const e of els){if(e.parent)e.parent.children=e.parent.children.filter(x=>x!==e);e.parent=this;this.children.push(e);}}
  replaceChildren(...els){this.children=[];this._text='';this.append(...els);}
+ prepend(...els){for(const e of els.reverse()){e.parent=this;this.children.unshift(e);}}
  after(el){this.parent.append(el);}setAttribute(k,v){this.attrs[k]=v;}removeAttribute(k){delete this.attrs[k];}getAttribute(k){return this.attrs[k];}
  addEventListener(k,f){(this.listeners[k]??=[]).push(f);}focus(){this.focused=true;}scrollIntoView(){}cloneNode(){const x=new El(this.tagName);x.textContent=this.textContent;return x;}
  matches(s){if(s[0]==='#')return this.id===s.slice(1);if(s[0]==='.')return this.className.split(' ').includes(s.slice(1));const m=s.match(/^\[data-([\w-]+)(?:="([^"]+)")?\]$/);if(m){const k=m[1].replace(/-([a-z])/g,(_,x)=>x.toUpperCase());return Object.hasOwn(this.dataset,k)&&(m[2]===undefined||this.dataset[k]===m[2]);}return false;}
@@ -26,7 +27,7 @@ click(links.impressum);click(account);assert.equal(title.textContent,'Admin-Bere
 location.hash='#datenschutz';context.dispatchEvent(new Evt('popstate'));assert.equal(title.textContent,'Datenschutz');assert(!body.classList.contains('nic-admin-open'));
 location.hash='#admin';context.dispatchEvent(new Evt('popstate'));assert.equal(title.textContent,'Admin-Bereich');
 location.hash='';context.dispatchEvent(new Evt('popstate'));assert.equal(title.innerHTML,'Kalkulator');
-click(links.impressum);const panel=body.querySelector('#nicLegalPanel');current.company.name='Geänderter Anbieter';context.NICLegal.refresh();assert(panel.textContent.includes('Geänderter Anbieter'));assert.equal(panel.children[0].textContent,'← ZURÜCK');click(panel.children[0]);assert.equal(location.assigned,null);assert.equal(location.hash,'');assert(!body.classList.contains('nic-legal-open'));
+click(links.impressum);const panel=body.querySelector('#nicLegalPanel');current.company.name='Geänderter Anbieter';context.NICLegal.refresh();assert(panel.textContent.includes('Geänderter Anbieter'));assert.equal(panel.children[0].textContent,'ZURÜCK');click(panel.children[0]);assert.equal(location.assigned,null);assert.equal(location.hash,'');assert(!body.classList.contains('nic-legal-open'));
 // Return from every notice to the original route, query, anchor and scroll position.
 for(const k of Object.keys(links)){
  context.history.replaceState({calculator:'budget'},'', '/budget/?scenario=test#calculation');context.scrollY=480;

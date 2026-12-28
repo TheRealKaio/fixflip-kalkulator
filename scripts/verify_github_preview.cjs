@@ -157,6 +157,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     const globalShell=page.locator('.app>.hero>.nic-global-dropdown-shell');
     assert(await globalShell.isVisible(),'Dropdown remains in header: '+slug);
     assert(await globalShell.locator('#nicMobileCalculatorTrigger').isVisible(),'Dropdown trigger visible: '+slug);
+    const chevron=globalShell.locator('#nicMobileCalculatorTrigger svg.nic-mobile-calculator-chevron');assert.equal(await chevron.locator('path').getAttribute('d'),'m6 9 6 6 6-6');assert.equal(await chevron.evaluate(el=>getComputedStyle(el).width),'20px');
     assert.equal(await page.locator('.app>.hero>.deal-type-card').count(),0,'Calculator tiles never inside hero: '+slug);
     assert.equal(await page.locator('.app>main.section>.deal-type-card').count(),1,'Single calculator tile bar stays in content: '+slug);
     if(portrait&&!isHomepage){
@@ -304,7 +305,7 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    await page.locator('#nicAdminContent[data-ready="true"]').waitFor({timeout:20000});
    assert(await page.locator('.app > .hero').isVisible(),'Admin shares the main website header');
    assert.equal(await page.locator('iframe').count(),0,'Admin is native, not a separate iframe');
-   assert.equal((await page.locator('.nic-admin-back').textContent()).trim(),'← Zurück','Admin back button retains its configured label despite CSS uppercase');
+   assert.equal((await page.locator('.nic-admin-back').textContent()).trim(),'Zurück','Admin back button retains its configured label despite CSS uppercase');
    // End-to-end: change the REAL admin checkbox, let its save finish, then
    // reload another calculator URL. Previous tests changed settings directly in JS
    // and missed the admin event/save path altogether.
@@ -448,6 +449,8 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    const manual = content.locator('[data-nic-settlement-action="manual"]');
    const upload = content.locator('[data-nic-settlement-action="upload"]');
    const exit = settlement.getByRole('button',{name:'Beenden',exact:true});
+   assert.equal(await exit.locator('svg path').getAttribute('d'),'M19 12H5m7-7-7 7 7 7');
+   assert.equal(await exit.locator('svg').getAttribute('width'),'22');
    const openContacts = async () => {
     if (width === 390) {
      const menu = settlement.locator('.settlement-page-menu');

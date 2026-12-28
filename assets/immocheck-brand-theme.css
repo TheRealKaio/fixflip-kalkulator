@@ -967,3 +967,7 @@ body:not(.nic-embed) .footer-note{padding-top:5px!important}
 /* Shared full-width dropdown fields; compact formatting toolbars remain independent. */
 .app main label:has(> select),.app main .field{min-width:0}
 .app main label > select,.app main .field > select{display:block;box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%!important;justify-self:stretch;align-self:stretch}
+
+/* Shared directional icons are fixed vectors rather than font-dependent characters. */
+.nic-direction-icon{display:inline-block;vertical-align:middle;flex:none}
+.nic-admin-back > span:first-child{display:inline-flex;vertical-align:middle;margin-inline-end:6px}

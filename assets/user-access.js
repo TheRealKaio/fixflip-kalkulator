@@ -1304,7 +1304,7 @@ const css=element('style');css.textContent=`
 .nic-demo-fixed body{padding-bottom:var(--nic-demo-footer-height)}
 .nic-demo-indicator{position:fixed;inset:auto 0 0;z-index:31;width:100%;height:var(--nic-demo-footer-height);padding:0 12px env(safe-area-inset-bottom,0px);border:0!important;border-radius:0!important;background:#edf0ef!important;color:var(--nic-green-bg,#075c55)!important;font:inherit;font-weight:600;text-align:center;text-decoration:none!important;box-shadow:none!important}
 .nic-demo-indicator-label{text-decoration:none}
-.nic-demo-indicator-chevron{display:inline-block;width:1em;height:1em;margin-inline-start:.35em;vertical-align:-.1em;pointer-events:none}
+.nic-demo-indicator-chevron{display:inline-block;width:20px;height:20px;flex:none;margin-inline-start:.35em;vertical-align:-.1em;pointer-events:none}
 .nic-demo-indicator.nic-demo-inline .nic-demo-indicator-label{text-decoration:none}
 .nic-demo-dialog .nic-demo-registration-hint{margin-block-start:16px}
 /* Desktop/tablet: a filled neutral-gray control with rounded corners inside the card. The phone footer remains edge-to-edge, including the safe area. */

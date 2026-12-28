@@ -30,6 +30,10 @@ const assert=require('node:assert/strict');
       pdf:inspect('.bottom-pdf'),download:inspect('.bottom-save')};
    });
    assert(actionStyle.primary&&actionStyle.pdf&&actionStyle.download,'All footer controls present');
+   const saveIcon=page.locator('.bottom-save svg.save-arrow');assert.equal(await saveIcon.count(),1);
+   assert.equal(await saveIcon.locator('path').getAttribute('d'),'M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4');
+   assert.equal(await saveIcon.evaluate(el=>getComputedStyle(el).width),'24px');
+   assert.equal(await saveIcon.getAttribute('aria-hidden'),'true');
    for(const key of ['primary','pdf','download']){
     assert.equal(actionStyle[key].height,44,'Unified footer button height: '+key);
     assert.equal(actionStyle[key].radius,'9px','Unified footer button radius: '+key);

@@ -175,7 +175,7 @@ function setAdmin(open){
  if(!adminPanel){
   adminPanel=document.createElement('section');adminPanel.id='nicAdminPanel';adminPanel.setAttribute('aria-label','Admin-Bereich');
   const toolbar=document.createElement('div');toolbar.className='nic-admin-toolbar';
-  const close=document.createElement('button');close.type='button';close.className='nic-admin-back';close.textContent='← Zurück';close.addEventListener('click',()=>{window.location.assign(S.ROOT.href);});
+  const close=document.createElement('button');close.type='button';close.className='nic-admin-back';close.textContent='Zurück';const arrow=document.createElement('span');arrow.setAttribute('aria-hidden','true');arrow.innerHTML='<svg class="nic-direction-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5m7-7-7 7 7 7"/></svg>';close.prepend(arrow);close.addEventListener('click',()=>{window.location.assign(S.ROOT.href);});
   adminLogout=document.createElement('button');adminLogout.type='button';adminLogout.className='nic-admin-logout';adminLogout.textContent='ABMELDEN';adminLogout.hidden=true;adminLogout.addEventListener('click',async()=>{if(!window.NICAccess?.logout)return;adminLogout.disabled=true;try{await window.NICAccess.logout();}catch(error){adminLogout.disabled=false;(window.NICNotice||window.alert.bind(window))(error.message||'Abmelden fehlgeschlagen.');}});
   toolbar.append(close,adminLogout);
   adminPanel.append(toolbar);hero.after(adminPanel);

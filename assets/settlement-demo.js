@@ -455,6 +455,7 @@
           for (const item of buttons.children) item.disabled = false;
         }
       }, primary ? 'nic-demo-primary' : '');
+      if(label==='Demo-Daten wiederherstellen'){const marker=document.createElement('span');marker.setAttribute('aria-hidden','true');marker.innerHTML='<svg class="nic-direction-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 10h5m-5 0V5m0 5 4-4a8 8 0 1 1 1 13"/></svg>';marker.style.cssText='display:inline-flex;vertical-align:middle;margin-inline-end:6px';button.prepend(marker);}
       buttons.append(button);
     }
     const status = document.createElement('p');
@@ -535,7 +536,7 @@
       'Sie befinden sich in einer Beispielumgebung. Testen Sie die Funktionen und verändern oder löschen Sie Daten nach Belieben. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.' :
       administrator?'Als Administrator nutzen Sie die Nebenkostenabrechnung ausschließlich im Demo-Modus. Alle Testdaten bleiben lokal und verändern keine persönlichen Daten. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.':
       'Sie befinden sich in der Demo-Umgebung. Ihre persönlichen Daten bleiben unverändert. Abrechnungen können nur angesehen, nicht versendet, gedruckt oder heruntergeladen werden.', [
-        ['↻ Demo-Daten wiederherstellen', modal=>{modal.close();confirmReset();}],
+        ['Demo-Daten wiederherstellen', modal=>{modal.close();confirmReset();}],
         anonymous ? ['Kostenlos registrieren', modal=>{modal.close();return window.NICAccess.login(false,true);},true] :
           administrator ? ['Zum Adminportal',()=>location.assign(new URL('#admin',assetBase).href),true] :
           ['Demo-Modus beenden', ()=>change(false),true]
