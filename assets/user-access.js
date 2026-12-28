@@ -569,8 +569,23 @@ async function openAccountMenu(){
   if(typeof modal.getBoundingClientRect!=='function'||!modal.offsetWidth)return;
   const scale=modal.getBoundingClientRect().width/modal.offsetWidth;
   const available=viewport?.height??window.innerHeight;
-  if(Number.isFinite(scale)&&scale>0&&Number.isFinite(available)&&available>24)
-   modal.style.setProperty('--nic-account-menu-available',((available-24)/scale)+'px');
+  if(!Number.isFinite(scale)||scale<=0||!Number.isFinite(available)||available<=24)return;
+  modal.style.setProperty('--nic-account-menu-available',((available-24)/scale)+'px');
+  modal.style.setProperty('--nic-account-menu-shift','0px');
+  modal.classList.remove('nic-account-menu-compact');
+  // Compact only if the natural menu would otherwise overflow; keep the
+  // regular typography and at least 44px tall controls.
+  if(modal.scrollHeight>modal.clientHeight+1)modal.classList.add('nic-account-menu-compact');
+  // WebKit can center a top-layer dialog against the zoom-expanded body
+  // while reporting an unscaled rect. Center against the visual viewport.
+  let shift=0;
+  const center=(viewport?.offsetTop??0)+available/2;
+  for(let i=0;i<4;i++){
+   const rect=modal.getBoundingClientRect(),delta=center-(rect.top+rect.height/2);
+   if(Math.abs(delta)<.5)break;
+   shift+=delta/scale;
+   modal.style.setProperty('--nic-account-menu-shift',shift+'px');
+  }
  }
  modal.addEventListener('close',()=>{window.removeEventListener?.('resize',fitAccountMenu);viewport?.removeEventListener('resize',fitAccountMenu);modal.remove();if(trigger){trigger.setAttribute('aria-expanded','false');const label=trigger.querySelector('span');if(label)label.textContent=label.textContent.replace(/ −$/,' +');trigger.focus({preventScroll:true});}},{once:true});document.body.append(modal);modal.showModal();fitAccountMenu();window.addEventListener?.('resize',fitAccountMenu);viewport?.addEventListener('resize',fitAccountMenu);if(trigger){trigger.setAttribute('aria-expanded','true');const label=trigger.querySelector('span');if(label)label.textContent=label.textContent.replace(/ \+$/,' −');}
 }
@@ -1401,14 +1416,13 @@ const css=element('style');css.textContent=`
 .nic-auth-dialog :is(button,a.nic-auth-button)[hidden]{display:none!important}
 .nic-pointer-focus #nicAccountLink:focus,.nic-pointer-focus .nic-account-link:focus,.nic-pointer-focus .nic-auth-dialog :is(button,a.nic-auth-button):focus{outline:none!important;box-shadow:none!important}
 .nic-auth-dialog [role=status]:empty{display:none}
-.nic-auth-dialog.nic-account-menu{height:auto;max-height:calc(var(--nic-account-menu-available,100dvh - 24px) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:auto}
-@media(max-height:700px){
- .nic-auth-dialog.nic-account-menu{padding:16px}
- .nic-auth-dialog.nic-account-menu .nic-account-menu-actions{gap:8px}
- .nic-auth-dialog.nic-account-menu .nic-account-menu-actions>button{min-height:44px;padding-block:8px}
- .nic-auth-dialog.nic-account-menu .nic-account-menu-actions>.nic-account-demo-hint{margin:-4px 0 0}
- .nic-auth-dialog.nic-account-menu h2,.nic-auth-dialog.nic-account-menu>p{margin-bottom:10px}
-}
+.nic-auth-dialog.nic-account-menu{height:auto;max-height:calc(var(--nic-account-menu-available,100dvh - 24px) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:auto;transform:translateY(var(--nic-account-menu-shift,0px))}
+.nic-auth-dialog.nic-account-menu.nic-account-menu-compact{padding:16px}
+.nic-auth-dialog.nic-account-menu.nic-account-menu-compact .nic-account-menu-actions{gap:6px}
+.nic-auth-dialog.nic-account-menu.nic-account-menu-compact .nic-account-menu-actions>button{min-height:44px;padding-block:8px}
+.nic-auth-dialog.nic-account-menu.nic-account-menu-compact .nic-account-menu-actions>.nic-account-demo-hint{margin:-2px 0 0}
+.nic-auth-dialog.nic-account-menu.nic-account-menu-compact h2,.nic-auth-dialog.nic-account-menu.nic-account-menu-compact>p{margin:0 0 8px}
+
 .nic-account-menu-head{display:contents}
 .nic-auth-dialog.nic-account-menu button.nic-account-menu-close-icon{display:none!important}
 @media(max-width:700px) and (orientation:portrait){

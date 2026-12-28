@@ -48,8 +48,9 @@ const password='synthetic backup password';
      return {scroll:el.scrollHeight-el.clientHeight,top:bounds.top,bottom:bounds.bottom,view:window.visualViewport?.height??window.innerHeight,align:getComputedStyle(hint).textAlign,center:Math.abs(hr.x+hr.width/2-br.x-br.width/2),gap:hr.y-br.bottom};
     });
     assert.equal(layout.align,'center');assert(layout.center<1&&layout.gap>=0&&layout.gap<8,JSON.stringify(layout));
-    assert(layout.top>=-1&&layout.bottom<=layout.view+1,JSON.stringify(layout));
-    if(viewport.height>=720)assert(layout.scroll<=1,'Account menu must fit without scrollbar: '+JSON.stringify({viewport,layout}));
+    assert(layout.top>=-1&&layout.bottom<=layout.view+1,JSON.stringify({engine:engine.name(),viewport,layout}));
+    if(viewport.height>=720)assert(layout.scroll<=1,'Account menu must fit without scrollbar: '+JSON.stringify({engine:engine.name(),viewport,layout}));
+    console.log('Account menu layout:',engine.name(),viewport.width+'×'+viewport.height,JSON.stringify(layout));
 
     if(portrait){const [x,h,b]=await Promise.all([icon.boundingBox(),account.getByRole('heading',{name:'Mein Kundenkonto'}).boundingBox(),account.boundingBox()]);assert(x&&h&&b&&x.width>=44&&x.height>=44&&x.x>=h.x+h.width-1&&x.x+x.width<=b.x+b.width&&Math.abs((h.y+h.height/2)-(x.y+x.height/2))<2);}
     await (portrait?icon:textClose).click();await account.waitFor({state:'hidden'});
