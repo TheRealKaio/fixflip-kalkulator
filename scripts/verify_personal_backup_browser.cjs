@@ -3,13 +3,14 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
 const {chromium,webkit}=require('playwright');
 const source=fs.readFileSync('assets/user-access.js','utf8');
 const names=fs.readFileSync('assets/export-filenames.js','utf8');
+const density=fs.readFileSync('assets/desktop-density.css','utf8');
 const backup={format:'nic-personal-backup-v1',encrypted:{fixture:true}};
 const password='synthetic backup password';
 (async()=>{
  for(const engine of [chromium,webkit]){
   const browser=await engine.launch({headless:true,args:engine===chromium?['--no-sandbox']:[]});
   try{
-   for(const viewport of [{width:390,height:844},{width:667,height:375},{width:820,height:1180},{width:1440,height:950}]){
+   for(const viewport of [{width:390,height:844},{width:667,height:375},{width:820,height:1180},{width:1280,height:720},{width:1440,height:768},{width:1440,height:950}]){
     const page=await browser.newPage({viewport,acceptDownloads:true});
     const requests=[];let restored=false;
     page.on('dialog',dialog=>dialog.accept());
@@ -33,7 +34,7 @@ const password='synthetic backup password';
       }
       throw Error('Unexpected API route '+name);
      }
-     return route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>:root{--nic-button-bg:#075c55;--nic-button-text:#fff;--bg:#f4f0e9}body{font-family:Arial,sans-serif}</style><button id="nicAccountLink" data-nic-account-menu>Mein Kundenkonto</button><script src="/export-filenames.js"></script><script src="/user-access.js"></script></html>'});
+     return route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>:root{--nic-button-bg:#075c55;--nic-button-text:#fff;--bg:#f4f0e9}body{font-family:Arial,sans-serif}'+density+'</style><script>window.NICDemo={active:false}</script><button id="nicAccountLink" data-nic-account-menu>Mein Kundenkonto</button><script src="/export-filenames.js"></script><script src="/user-access.js"></script></html>'});
     });
     await page.goto('https://backup.test/');
     await page.waitForFunction(()=>window.NICAccess?.user?.id==='fixture-account'&&typeof window.NICExportNames?.name==='function');
@@ -42,10 +43,18 @@ const password='synthetic backup password';
     const icon=account.locator('.nic-account-menu-close-icon'),textClose=account.locator('.nic-account-menu-close-text');
     const portrait=viewport.width<=700&&viewport.height>viewport.width;
     assert.equal(await icon.isVisible(),portrait);assert.equal(await textClose.isVisible(),!portrait);
+    const layout=await account.evaluate(el=>{
+     const hint=el.querySelector('.nic-account-demo-hint'),button=hint?.previousElementSibling,bounds=el.getBoundingClientRect(),hr=hint.getBoundingClientRect(),br=button.getBoundingClientRect();
+     return {scroll:el.scrollHeight-el.clientHeight,top:bounds.top,bottom:bounds.bottom,view:window.visualViewport?.height??window.innerHeight,align:getComputedStyle(hint).textAlign,center:Math.abs(hr.x+hr.width/2-br.x-br.width/2),gap:hr.y-br.bottom};
+    });
+    assert.equal(layout.align,'center');assert(layout.center<1&&layout.gap>=0&&layout.gap<8,JSON.stringify(layout));
+    assert(layout.top>=-1&&layout.bottom<=layout.view+1,JSON.stringify(layout));
+    if(viewport.height>=720)assert(layout.scroll<=1,'Account menu must fit without scrollbar: '+JSON.stringify({viewport,layout}));
+
     if(portrait){const [x,h,b]=await Promise.all([icon.boundingBox(),account.getByRole('heading',{name:'Mein Kundenkonto'}).boundingBox(),account.boundingBox()]);assert(x&&h&&b&&x.width>=44&&x.height>=44&&x.x>=h.x+h.width-1&&x.x+x.width<=b.x+b.width&&Math.abs((h.y+h.height/2)-(x.y+x.height/2))<2);}
     await (portrait?icon:textClose).click();await account.waitFor({state:'hidden'});
     await page.waitForFunction(()=>document.querySelector('#nicAccountLink')===document.activeElement);
-    if(viewport.width===667){await page.close();continue;}
+    if(viewport.width===667||viewport.height===720||viewport.height===768){await page.close();continue;}
     await page.locator('#nicAccountLink').click();
     await page.getByRole('button',{name:'Datensicherung',exact:true}).click();
     const modal=page.getByRole('dialog',{name:'Datensicherung',exact:true});
