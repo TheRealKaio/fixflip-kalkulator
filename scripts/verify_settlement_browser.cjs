@@ -1754,6 +1754,22 @@ assert.match(exportEntries.get('xl/worksheets/sheet1.xml'),/Ben Test/);
 assert.match(exportEntries.get('xl/worksheets/sheet2.xml'),/Testkosten/);
 assert.match(exportEntries.get('xl/worksheets/sheet7.xml'),/Ben Test/);
 assert.match(exportEntries.get('xl/worksheets/sheet10.xml'),/Testkosten/);
+// Exercise the real ZIP checkbox with separately uploaded PDFs; inspect the
+// produced file independently of the app and then restore through its upload.
+await settings.locator('[data-export-pdfs="archive"]').check();
+const [archiveZipDownload]=await Promise.all([page.waitForEvent('download'),settings.locator('[data-export="archive"]').click()]);
+const archivePdfZip=fs.readFileSync(await archiveZipDownload.path());
+assert.match(archiveZipDownload.suggestedFilename(),/\.zip$/);
+const archiveZipContents=await require('../assets/settlement-workbook.js').readZip(new Blob([archivePdfZip]),true);
+const archiveManifest=JSON.parse(await archiveZipContents.read('ImmoCheck-Export.json'));
+assert.equal(archiveManifest.format,'immocheck-pdf-export-v2');
+assert.equal(archiveManifest.kind,'archive');
+assert.equal(archiveManifest.attachments.length,2);
+assert.deepEqual(archiveManifest.attachments.map(item=>item.name).sort(),['heizkosten-2024-anna-test.pdf','wasser-2024-anna-test.pdf']);
+for(const item of archiveManifest.attachments){
+ assert.deepEqual(Buffer.from(archiveZipContents.bytes(item.path)),fs.readFileSync(fixturePath(item.name)));
+}
+await settings.locator('[data-export-pdfs="archive"]').uncheck();
 const archiveInput=await page.evaluate(()=>{
  const state=JSON.parse(localStorage.getItem('nic-settlement-draft-v1'));
  return {modelVersion:2,objects:state.objects,units:state.units,leases:state.leases,contacts:state.contacts,
@@ -1795,6 +1811,32 @@ try {
  await archiveImportPage.getByRole('button',{name:'Abrechnungen übernehmen',exact:true}).click();
  await archiveImportPage.getByText('Alle Abrechnungen sind bereits vorhanden.').waitFor();
  assert.deepEqual(await storedArchive(),firstRestoredArchive);
+
+ const zipFile={name:archiveZipDownload.suggestedFilename(),mimeType:'application/zip',buffer:archivePdfZip};
+ const storedHeating=()=>archiveImportPage.evaluate(async()=>{
+  const scope=sessionStorage.getItem('nic-settlement-guest-file-session-v1')||'nic-heating-documents-v1';
+  const db=await new Promise((resolve,reject)=>{const request=indexedDB.open(scope); request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+  try{
+   const records=await new Promise((resolve,reject)=>{const request=db.transaction('documents','readonly').objectStore('documents').getAll();request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+   return await Promise.all(records.map(async({pdf,...metadata})=>({...metadata,bytes:Array.from(new Uint8Array(await pdf.arrayBuffer()))})));
+  }finally{db.close();}
+ });
+ for(let attempt=0;attempt<2;attempt++){
+  await upload.setInputFiles(zipFile);
+  await archiveImportPage.getByRole('button',{name:'Abrechnungen übernehmen',exact:true}).click();
+  await archiveImportPage.locator('.table-import-panel').getByRole('status').filter({hasText:'2 separate Heizkosten-PDFs sind verfügbar.'}).waitFor();
+  const restored=await storedHeating();
+  assert.equal(restored.length,2);
+  for(const item of archiveManifest.attachments){
+   const record=restored.find(row=>row.id===item.id);
+   assert.ok(record,'Separate heating PDF missing after ZIP import');
+   const {path,sha256,...metadata}=item;
+   const {bytes,...restoredMetadata}=record;
+   assert.deepEqual(restoredMetadata,metadata);
+   assert.deepEqual(Buffer.from(bytes),fs.readFileSync(fixturePath(item.name)));
+  }
+  assert.deepEqual(await storedArchive(),firstRestoredArchive);
+ }
 
  // Reproduce importing master data into a browser with an extra existing contact:
  // the landlord and tenants receive different contact indexes.

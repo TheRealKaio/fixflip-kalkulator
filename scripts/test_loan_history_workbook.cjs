@@ -61,3 +61,49 @@ assert.equal(api.loanEnd('2024-02-29',12),'2025-02-28');
 assert.equal(api.loanMonths('2025-01-01','2034-12-31'),120);
 assert.equal(api.loanMonths('2024-02-29','2025-02-28'),12);
 console.log('PASS: independent loan conversion preserves amounts, spans and old bank values; new workbook fields roundtrip.');
+
+// Modern independent loans appear as one row each; older split modern
+// history sheets and legacy annual rows remain valid.
+const parallel=structuredClone(migrated);
+parallel.loans.push({id:'parallel-loan',name:'Paralleles Förderdarlehen',kind:'subsidized',start:'2025-01-01',end:'2034-12-31',termMonths:120,principalCents:3000000,specialRepaymentCents:200000,undatedSpecialRepaymentCents:null,undatedSpecialRepaymentYear:null,terms:[{id:'parallel-term',validFrom:'2025-01-01',monthlyRateCents:20000,monthlyInterestCents:5000}],annualValues:[]});
+assert.ok(api.validLoanPortfolio(parallel));
+const parallelBook=()=>strings(api.loanHistoryWorkbookTab([{...fixture.objects[0],financingProfile:parallel}],[]));
+const restore=rows=>api.importLoanHistoryTab({objects:[{id:'o',financingProfile:structuredClone(parallel)}],units:[]},rows).objects[0].financingProfile;
+const pr=parallelBook();
+const visibleLoan=pr.find(row=>row[4]==='parallel-loan'&&row[3]==='Kredit');
+assert.deepEqual([visibleLoan[12],visibleLoan[13],visibleLoan[15],visibleLoan[16],visibleLoan[17],visibleLoan[21],visibleLoan[22]],['parallel-term','2025-01-01','200','50','150','Förderdarlehen','2000']);
+assert.equal(pr.filter(row=>row[3]==='Kondition').length,0);
+assert.deepEqual(restore(pr),parallel);
+assert.deepEqual(api.importLoanHistoryTab({objects:[{id:'o'}],units:[]},pr).objects[0].financingProfile,parallel);
+assert.deepEqual(restore(pr.filter(row=>row[4]!=='parallel-loan')),parallel,'Deleting a visible loan row must not erase the existing loan');
+assert.deepEqual(restore(pr.filter(row=>row[3]!=='Jahreswert')),parallel,'Deleting an annual-value row must not erase the existing annual value');
+assert.deepEqual(restore(pr.filter(row=>row[3]!=='Profil')),parallel,'Deleting a profile row must not erase the existing profile');
+assert.deepEqual(restore([pr[0]]),parallel,'An empty detail sheet cannot remove existing data');
+const editedParallel=parallelBook();
+const editLoan=editedParallel.find(row=>row[4]==='parallel-loan');
+editLoan[15]='245.25';editLoan[22]='2500.37';
+const after=restore(editedParallel);
+assert.equal(after.loans[2].terms[0].monthlyRateCents,24525);
+assert.equal(after.loans[2].specialRepaymentCents,250037);
+assert.equal(after.loans[2].id,'parallel-loan');
+assert.equal(after.loans[2].terms[0].id,'parallel-term');
+assert.deepEqual(after.loans.slice(0,2),parallel.loans.slice(0,2));
+editLoan[17]='9999';
+assert.throws(()=>restore(editedParallel),/Tilgung/);
+const invalidId=parallelBook();invalidId.find(row=>row[4]==='parallel-loan')[4]='new-id';
+assert.throws(()=>restore(invalidId),/Kreditkennung/);
+const invalidTerm=parallelBook();invalidTerm.find(row=>row[4]==='parallel-loan')[12]='new-id';
+assert.throws(()=>restore(invalidTerm),/Detailkennung/);
+const split=parallelBook();
+for(const row of split.slice(1).filter(row=>row[3]==='Kredit')){
+ const term=Array(row.length).fill('');
+ [0,1,2,4,12,13,15,16].forEach(i=>term[i]=row[i]);
+ term[3]='Kondition';[12,13,15,16,17].forEach(i=>row[i]='');
+ row[21]=parallel.loans.find(loan=>loan.id===row[4]).kind;
+ split.push(term);
+}
+assert.deepEqual(restore(split),parallel,'Old split layout with stored internal kind codes still imports exactly');
+assert.deepEqual(api.importLoanHistoryTab({objects:[{id:'o'}],units:[]},split).objects[0].financingProfile,parallel);
+assert.deepEqual(restore(split.filter(row=>row[3]!=='Kondition')),parallel,'Deleting old separate condition rows cannot remove terms');
+assert.deepEqual(restore(split.filter(row=>row[4]!=='parallel-loan'||row[3]!=='Kredit')),parallel,'Deleting a split header row cannot orphan or erase its surviving detail');
+console.log('PASS: independent-credit visible rows, parallel loans, special repayment edits, legacy split sheets, missing detail rows and immutable IDs.');

@@ -1070,3 +1070,8 @@ Dateiauswahl und Sicherungspasswort folgen Prüfung und Zusammenfassung. Vor
 der endgültigen Wiederherstellung wird der aktuelle Datenstand als separate
 Sicherung zum Download bereitgestellt und eine ausdrückliche Bestätigung
 verlangt. Admin-Datensicherung unverändert; keine Demo-Daten auf den Server.
+
+## Excel- und ZIP-Rückimport (V8.433)
+- Die aktuellen Importvorlagen für Kontakte/Objekte und WEG-Einzelabrechnung verwenden dieselben Fachspalten wie der Stammdatenexport; `Importformat` V5 kennzeichnet die Neuanlagevorlage. Objekt- und Einheitenkennungen, WG-Status, Ausstattung, Vermieter/Verwalter, Mietkaution, Hauptmiet- und Untermietkonditionen, Zähler und Verteilerschlüssel sind getrennt und über Kennungen verknüpft. Frühere Vorlagen bleiben importierbar; die Kaution aus der alten Mietverhältnis-Spalte wird eingelesen. Für Finanzierungsimporte ist weiterhin Anmeldung erforderlich. Keine Finanzierungsdaten in der Abrechnungsdatei selbst.
+- Im Fachblatt Kredithistorie steht ein neuer eigenständiger Kredit mit seinen Monatswerten in einer Zeile; AfA bleibt je Ebene, historische Bank-/Konditionswerte bleiben lesbar. Fehlende Zeilen sind kein Löschauftrag. Vorhandene Kredite, Mietkonditionen, Untermietzuordnungen und deren Historie bei selektiver Übernahme erhalten. Die ID-Zuordnung und Prüfung erfolgen vor bestätigter Übernahme. Keine stillen Löschungen.
+- Das Abrechnungs-ZIP enthält bei angekreuzter PDF-Option neben den Abrechnungs-PDFs auch separat gespeicherte Heizkosten-PDF-Anlagen mit Kennung und Beziehung. V1-ZIP bleibt lesbar; V2 prüft Dateizuordnung und Prüfsumme, Abbruch bei fehlender PDF bzw. Konflikt. Excel-/ZIP-Dateien sind fachliche Austauschdateien, keine vollständigen Kontosicherungen.

@@ -352,3 +352,6 @@ keine Übernahme. Einzeldateigrenze aktuell 16 MB unkodierter Inhalte,
 24 MB Snapshot, Browser-Dateiauswahl höchstens 36 MB; größere Bestände
 werden ausdrücklich und vollständig abgewiesen (keine abgeschnittene
 Sicherung). Die bestehende administrative Backup-Funktion bleibt getrennt.
+
+## V8.433 – Fachwerte und Austauschformate
+Objekt-/Einheitenfinanzierung, mehrere Kredite, Sondertilgung, WG-Status sowie Haupt- und Untermietkonditionen liegen weiterhin im bestehenden versionierten `settlement-state`; die verschlüsselten administrativen und persönlichen Sicherungen erfassen die vollständigen Nutzdaten ohne spaltenweise Auswahlliste. Der persönliche MariaDB-Roundtrip prüft den vollständigen synthetischen Entwurf bytegenau, inklusive mehrerer Kredite, datierter Miet- und Untermietkonditionen sowie separater Heizkostenanlage. Keine produktive Wiederherstellung. Die aktuellen Excel-Vorlagen V5 und ZIP V2 sind zusätzlich für gezielten Fachdatenaustausch vorgesehen, nicht als Ersatz für die verschlüsselte Datensicherung.
