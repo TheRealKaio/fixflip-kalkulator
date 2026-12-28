@@ -116,7 +116,7 @@ mountUsers();
         if replacements:
             path.write_text(html)
 
-def prepare(source, target, live_layout=False, live_settings=False):
+def prepare(source, target, live_layout=False, live_settings=False, cached_snapshot=None):
     if source.resolve() == target.resolve() or source.resolve() in target.resolve().parents:
         raise ValueError('Preview must use a separate output directory')
     layout = None
@@ -130,10 +130,30 @@ def prepare(source, target, live_layout=False, live_settings=False):
         else:
             layout = preview_layout(bundled['layout'])
         snapshot['layout'] = layout
+    media_files = {}
+    if cached_snapshot is not None:
+        data = json.loads((cached_snapshot / 'snapshot.json').read_text())
+        bundled = json.loads((source / 'site-settings.json').read_text())
+        revision = data['revision']
+        if type(revision) is not int or revision < 1:
+            raise ValueError('Invalid cached revision')
+        snapshot = {k:v for k,v in data['settings'].items() if k in PUBLIC_PREVIEW_FIELDS and k != 'settlementLetterDefault'}
+        layout = validated_layout(bundled['layout'], data['settings']['layout'])
+        snapshot['layout'] = layout
+        for mid, name in data['files'].items():
+            if not re.fullmatch(r'[a-f0-9-]{36}', mid, re.I) or not re.fullmatch(re.escape(mid)+r'\.(png|jpg|webp|pdf)', name) or not (cached_snapshot/name).is_file():
+                raise ValueError('Invalid cached media')
+            media_files[mid] = name
+        snapshot['mediaLibrary'] = {mid:{'id':mid,'name':name,'type':'pdf' if name.endswith('.pdf') else 'image'} for mid,name in media_files.items()}
     if target.exists():
         shutil.rmtree(target)
     shutil.copytree(source, target, ignore=shutil.ignore_patterns('CNAME', '_checks'))
 
+    if media_files:
+        media_dir = target / 'preview-media'
+        media_dir.mkdir(exist_ok=True)
+        for name in media_files.values():
+            shutil.copyfile(cached_snapshot/name, media_dir/name)
     old_assets = json.loads((source / ".asset-manifest.json").read_text())
 
     def local(value):
@@ -163,6 +183,8 @@ def prepare(source, target, live_layout=False, live_settings=False):
         text = rewrite(text)
         # The brand link must stay inside this preview, including after settings apply.
         if path.name == 'site-settings.js':
+            if media_files:
+                text = text.replace("'/api/index.php?r=media&id='+encodeURIComponent(item.id)", "("+json.dumps({mid:PREFIX+'preview-media/'+name for mid,name in media_files.items()})+")[item.id]||null")
             needle = 'link.href=websiteUrl(website)||ROOT.href'
             if text.count(needle) != 2:
                 raise ValueError('Preview logo hook changed; review brand navigation')
@@ -239,5 +261,6 @@ if __name__ == '__main__':
     parser.add_argument('--target', type=Path, default=Path('_preview'))
     parser.add_argument('--live-layout', action='store_true', help='Snapshot only public layout values at build time')
     parser.add_argument('--live-settings', action='store_true', help='Embed the current public website settings in the isolated preview')
+    parser.add_argument('--cached-snapshot', type=Path)
     args = parser.parse_args()
-    prepare(args.source, args.target, live_layout=args.live_layout, live_settings=args.live_settings)
+    prepare(args.source, args.target, live_layout=args.live_layout, live_settings=args.live_settings, cached_snapshot=args.cached_snapshot)
