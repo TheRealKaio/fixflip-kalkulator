@@ -43,7 +43,11 @@ async function verify(browser,engine,profile,variant){
    document.getElementById('nicContentView').append(NICSettings.contentFragment(markup,NICSettings.current));
   });
   const tile=variant==='editorial'?page.locator('#nicContentView a.ic-cta'):custom?page.getByRole('link',{name:'WEG-Abrechnung erstellen',exact:true}):page.locator('[data-nic-settlement-action="manual"]');
-  await tile.waitFor({state:'visible'});await tile.scrollIntoViewIfNeeded();const before=await tile.boundingBox(),original=await tile.evaluate(el=>({html:el.innerHTML,busy:el.getAttribute("aria-busy")}));const origin=await page.evaluate(()=>performance.timeOrigin);
+  await tile.waitFor({state:'visible'});await tile.scrollIntoViewIfNeeded();
+  // WebKit's DOM rect may be expressed before CSS zoom, but Playwright's
+  // boundingBox is in viewport/pointer coordinates. Compare like with like
+  // both at the actual click and during the delayed response.
+  const before=await tile.boundingBox(),original=await tile.evaluate(el=>{const {x,y,width,height}=el.getBoundingClientRect();return {html:el.innerHTML,busy:el.getAttribute('aria-busy'),box:{x,y,width,height}};});const origin=await page.evaluate(()=>performance.timeOrigin);
   await tile.evaluate(el=>{
    window.entryEvidence={};window.addEventListener('click',e=>{if(e.composedPath().includes(el))window.entryEvidence.clicked=performance.now();},true);
    document.addEventListener('click',e=>{if(e.composedPath().includes(el)){window.entryEvidence.html=el.innerHTML;const {x,y,width,height}=el.getBoundingClientRect();window.entryEvidence.box={x,y,width,height};window.entryEvidence.busy=el.getAttribute('aria-busy');}});
@@ -51,13 +55,13 @@ async function verify(browser,engine,profile,variant){
   hold=true;
   if(options.hasTouch)await tile.tap();else await tile.click();
   const proof=await page.evaluate(()=>window.entryEvidence);
-  assert.equal(proof.html,original.html,'Click must not change label or content');for(const key of ['x','y','width','height'])assert.ok(Math.abs(proof.box[key]-before[key])<=.5,`Click must not move/resize ${variant} (${key}): ${JSON.stringify({before,after:proof.box})}`);assert.equal(proof.busy,original.busy);
+  assert.equal(proof.html,original.html,'Click must not change label or content');for(const key of ['x','y','width','height'])assert.ok(Math.abs(proof.box[key]-original.box[key])<=.5,`Click must not move/resize ${variant} (${key}): ${JSON.stringify({before:original.box,after:proof.box})}`);assert.equal(proof.busy,original.busy);
   // While the deliberately delayed session check is in flight, the landing
   // must remain visible and stable, not jump to a one-line loading screen.
   await page.waitForTimeout(250);
   assert.ok(heldChecks>0,'Session checks begin immediately on click');
   assert.equal(await tile.isVisible(),true,'Landing remains visible while data loads');
-  assert.deepEqual(await tile.evaluate(el=>({html:el.innerHTML,busy:el.getAttribute('aria-busy')})),original,'Waiting must not change label or content');const busy=await tile.boundingBox();for(const key of ['x','y','width','height'])assert.ok(Math.abs(busy[key]-before[key])<=.5,`Waiting must not move/resize ${variant} (${key}): ${JSON.stringify({before,after:busy})}`);
+  const pending=await tile.evaluate(el=>{const {x,y,width,height}=el.getBoundingClientRect();return {html:el.innerHTML,busy:el.getAttribute('aria-busy'),box:{x,y,width,height}};});assert.equal(pending.html,original.html,'Waiting must not change label or content');assert.equal(pending.busy,original.busy);for(const key of ['x','y','width','height'])assert.ok(Math.abs(pending.box[key]-original.box[key])<=.5,`Waiting must not move/resize ${variant} (${key} DOM rect): ${JSON.stringify({before:original.box,after:pending.box})}`);const busy=await tile.boundingBox();for(const key of ['x','y','width','height'])assert.ok(Math.abs(busy[key]-before[key])<=.5,`Waiting must not move/resize ${variant} (${key}): ${JSON.stringify({before,after:busy})}`);
   assert.equal(page.url(),originURL+'/nebenkostenabrechnung/','Navigation waits for usable data');
   assert.equal(await page.locator('#nicContentView > [data-settlement-storage-gate]').count(),0,'No intermediate storage screen');
   await page.waitForURL(originURL+'/nebenkostenabrechnung/?modus=manuell');
