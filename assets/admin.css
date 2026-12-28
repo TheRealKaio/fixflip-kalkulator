@@ -163,7 +163,7 @@ body.nic-admin .configuration-tools .tool-row>.text-button{padding:0 2px;height:
 }
 
 /* Admin palette for content-column and media controls. */
-body.nic-admin .content-layout-actions .content-layout-button,.nic-tile-code-card button.nic-tile-copy,body.nic-admin .content-media-panel .content-media-upload-label,body.nic-admin .content-media-panel .content-media-remove{appearance:none;border:1px solid var(--nic-green-bg,#075c55)!important;border-radius:var(--nic-control-radius,10px);background:var(--nic-green-bg,#075c55)!important;color:var(--nic-green-text,#fff)!important;padding:9px 14px;min-height:42px;font:inherit;font-weight:700;line-height:1.25;text-align:center;cursor:pointer}
+body.nic-admin .content-layout-actions .content-layout-button,.nic-tile-code-card button.nic-tile-copy,body.nic-admin .content-media-panel .content-media-upload-label{appearance:none;border:1px solid var(--nic-green-bg,#075c55)!important;border-radius:var(--nic-control-radius,10px);background:var(--nic-green-bg,#075c55)!important;color:var(--nic-green-text,#fff)!important;padding:9px 14px;min-height:42px;font:inherit;font-weight:700;line-height:1.25;text-align:center;cursor:pointer}
 .content-layout-tools{align-items:flex-end}.content-layout-tools .admin-field{flex:1 1 13rem}
 .content-media-panel input[type=file]{display:block;max-width:100%;margin-block:10px}.content-media-upload-label{display:inline-flex;align-items:center}
 .content-media-list{display:grid;gap:8px;margin-top:16px}.content-media-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px}.content-media-item>span{min-width:0;overflow-wrap:anywhere}.content-media-select{min-width:200px;max-width:100%}
@@ -346,3 +346,15 @@ body.nic-admin [data-admin-page="hausgeld"] {hyphens:auto;-webkit-hyphens:auto;o
 
 .nic-direction-icon{display:inline-block;vertical-align:middle;flex:none}
 .back-link .nic-direction-icon{margin-inline-end:5px}
+
+/* Compact media library: three fixed-height rows, scroll only the list. */
+body.nic-admin .content-media-panel #contentMediaSearch{display:block;box-sizing:border-box;width:100%;margin:12px 0 0;min-width:0}
+body.nic-admin .content-media-panel #contentMediaSearch[hidden]{display:none}
+body.nic-admin .content-media-list{display:flex;flex-direction:column;gap:0;max-height:192px;overflow-y:auto;overscroll-behavior-y:contain;margin-top:8px;min-width:0}
+body.nic-admin .content-media-list .content-media-item{box-sizing:border-box;display:flex;flex:0 0 64px;min-height:64px;max-height:64px;flex-direction:row;align-items:center;justify-content:flex-start;gap:12px;padding:9px 4px;border:0;border-bottom:1px solid #e2e8f0;border-radius:0;min-width:0}
+body.nic-admin .content-media-item>img,body.nic-admin .content-media-item>.content-media-pdf{flex:0 0 44px;width:44px;height:44px;object-fit:cover;border-radius:6px}
+body.nic-admin .content-media-item>.content-media-pdf{display:grid;place-items:center;font-size:12px;background:#f6f1e9}
+body.nic-admin .content-media-item>.content-media-filename{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+body.nic-admin .content-media-panel button.content-media-remove{display:inline-flex;align-items:center;justify-content:center;flex:0 0 36px;width:36px;height:36px;min-height:0;padding:0!important;border:0!important;box-shadow:none!important;background:transparent!important;color:var(--ink,#172033)!important;cursor:pointer}
+body.nic-admin .content-media-panel button.content-media-remove:hover svg{stroke-width:2.2}
+body.nic-admin .content-media-panel button.content-media-remove:focus-visible{outline:2px solid currentColor;outline-offset:1px}
