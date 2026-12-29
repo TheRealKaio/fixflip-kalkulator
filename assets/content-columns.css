@@ -222,11 +222,16 @@ body:not(.nic-admin):not(.nic-admin-open) :is(.nic-home-description,.nic-explana
  text-align:center; box-shadow:none; line-height:1.25;
 }
 .ic-landing :is(.ic-home-links,.ic-links) { display:grid; gap:12px; }
+/* Full-width editorial call-to-action panels: keep the two destinations
+   side by side on larger displays without changing split-column link stacks. */
+.ic-landing .ic-panel > .ic-links { padding-block-start: 16px; }
+.ic-landing .ic-panel > .ic-links:has(> a.ic-cta:nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ic-landing :is(.ic-home-links,.ic-links) > a.ic-cta { display:flex; justify-content:space-between; gap:12px; }
 .ic-landing a.ic-cta + a.ic-cta { margin-block-start:12px; }
 .ic-landing :is(.ic-home-links,.ic-links) > a.ic-cta + a.ic-cta { margin-block-start:0; }
 .ic-landing a.ic-cta > span:last-child { color:inherit; flex-shrink:0; }
 @media (max-width:700px), (max-width:1023px) and (max-height:500px) and (orientation:landscape) {
+ .ic-landing .ic-panel > .ic-links:has(> a.ic-cta:nth-child(2):last-child) { grid-template-columns: minmax(0, 1fr); }
  .ic-landing a.ic-cta:is(:link,:visited,:hover,:active,:focus) {
   background:#fff!important; color:var(--nic-green-bg,#075c55)!important;
   border:1px solid var(--nic-green-bg,#075c55)!important;
