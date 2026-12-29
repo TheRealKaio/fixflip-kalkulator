@@ -51,7 +51,16 @@ window.NICExplanations=(()=>{
   template.innerHTML=explanationTemplates[key]||'';
   return template.content.querySelector('.nic-explanation-intro')?.textContent.trim()||'';
  }
+ function mobileReadMore(key){return window.NICSettings?.current?.content?.[key]?.mobileReadMore!==false;}
+ function applyDisclosure(card,key){
+  const disabled=compact.matches&&!mobileReadMore(key);
+  card.classList.toggle('nic-mobile-read-more-off',disabled);
+  const details=bind(card);
+  if(disabled){details.hidden=false;details.open=true;card.querySelector(':scope > .nic-mobile-intro')?.remove();}
+  return disabled;
+ }
  function measureMobile(card){
+  if(applyDisclosure(card,card===homeCard?'welcome':card.dataset.nicExplanation))return;
   const preview=card.querySelector(':scope > .nic-mobile-intro')||document.createElement('p');
   const text=introText(card===homeCard?'welcome':card.dataset.nicExplanation);
   if(!text){preview.remove();return;}
@@ -105,10 +114,11 @@ window.NICExplanations=(()=>{
  }
  function showHome(card){
   const details=bind(card);
-  if(homeCard!==card||homeCompact!==compact.matches){
+  if(homeCard!==card||homeCompact!==compact.matches||card.classList.contains('nic-mobile-read-more-off')!==(compact.matches&&!mobileReadMore('welcome'))){
    homeCard=card;homeCompact=compact.matches;
    details.open=!homeCompact;
   }
+  applyDisclosure(card,'welcome');
   details.querySelector('summary').textContent=details.open?'weniger anzeigen':'weiterlesen';
   observe(card.closest('main'));
   schedule();
@@ -127,12 +137,13 @@ window.NICExplanations=(()=>{
   }
   const details=bind(card);
   details.open=active===key&&wasOpen;
+  applyDisclosure(card,key);
   card.querySelector('summary').textContent=details.open?'weniger anzeigen':'weiterlesen';
   active=key;
   observe(main);
   schedule();
  }
- compact.addEventListener('change',()=>{lastSignature='';if(homeCard)showHome(homeCard);else schedule();});
+ compact.addEventListener('change',()=>{lastSignature='';if(homeCard)showHome(homeCard);else if(active){const card=document.querySelector('[data-nic-explanation="'+active+'"]');if(card){const wasDisabled=card.classList.contains('nic-mobile-read-more-off');applyDisclosure(card,active);if(wasDisabled&&!card.classList.contains('nic-mobile-read-more-off'))card.querySelector('details').open=false;}schedule();}else schedule();});
  window.addEventListener('nic-settings-updated',()=>{lastSignature='';schedule();});
  window.addEventListener('nic-auth-changed',()=>{lastSignature='';schedule();});
  document.fonts?.ready.then(()=>{lastSignature='';schedule();});
@@ -141,5 +152,5 @@ window.NICExplanations=(()=>{
   if(main){main.querySelectorAll('[data-nic-explanation]').forEach(card=>card.remove());main.style.removeProperty('--nic-explanation-height');}
   active=null;homeCard=null;lastSignature='';
  }
- return {show,showHome,clear,refresh(){lastSignature='';if(active)show(active);else schedule();}};
+ return {show,showHome,clear,refresh(){lastSignature='';if(homeCard)showHome(homeCard);else if(active)show(active);else schedule();}};
 })();
