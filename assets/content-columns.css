@@ -279,8 +279,16 @@
 .ic-landing .ic-benefit-icon {
  display:block!important; width:36px!important; height:36px!important;
  max-width:36px!important; max-height:36px!important;
- margin:0 auto 12px; color:var(--ic-green,#075c55)!important;
+ margin:0 auto 12px; color:var(--ic-benefit-color,var(--ic-green,#075c55))!important;
  fill:none!important; stroke:currentColor!important; stroke-width:1.6!important;
  stroke-linecap:round; stroke-linejoin:round; background:none; border:0; box-shadow:none;
 }
 .ic-landing .ic-benefit-icon path { fill:none!important; stroke:currentColor!important; stroke-width:1.6!important; stroke-linecap:round; stroke-linejoin:round; }
+
+/* Natural editorial palette, scoped to benefit grids only. */
+.ic-landing .ic-steps > div:nth-child(6n+1) > .ic-benefit-icon { --ic-benefit-color:#648575; }
+.ic-landing .ic-steps > div:nth-child(6n+2) > .ic-benefit-icon { --ic-benefit-color:#547e95; }
+.ic-landing .ic-steps > div:nth-child(6n+3) > .ic-benefit-icon { --ic-benefit-color:#b18b40; }
+.ic-landing .ic-steps > div:nth-child(6n+4) > .ic-benefit-icon { --ic-benefit-color:#b17c65; }
+.ic-landing .ic-steps > div:nth-child(6n+5) > .ic-benefit-icon { --ic-benefit-color:#758b57; }
+.ic-landing .ic-steps > div:nth-child(6n+6) > .ic-benefit-icon { --ic-benefit-color:#075c55; }
