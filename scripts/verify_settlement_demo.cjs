@@ -29,7 +29,9 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
   await page.route('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js',route=>
    route.fulfill({body:fs.readFileSync(require.resolve('pdf-lib/dist/pdf-lib.min.js'),'utf8')+
     ';(()=>{const save=PDFLib.PDFDocument.prototype.save;PDFLib.PDFDocument.prototype.save=async function(...args){const result=await save.apply(this,args);window.demoPreviewBytes=Array.from(result);return result;};})();',contentType:'text/javascript'}));
-  await page.route('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/**',route=>{
+  // Include worker requests in the pinned local PDF.js fixture, not just
+  // requests associated with this page. No external CDN timing dependency.
+  await context.route('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/**',route=>{
    const name=new URL(route.request().url()).pathname.split('/').pop();
    return route.fulfill({path:require.resolve('pdfjs-dist/build/'+name),contentType:'text/javascript',
     headers:{'Access-Control-Allow-Origin':'*'}});
@@ -531,7 +533,11 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
     // Exercise every variant in the actual Prüfen + Senden PDF preview.
     await archiveRow.getByRole('button',{name:'Vorschau öffnen'}).click();
     const reportPreview=page.locator('#abrechnungen .settlement-archive').filter({has:page.getByRole('button',{name:'Schließen',exact:true})});
-    await reportPreview.getByRole('img',{name:/PDF-Seite 2 von/}).waitFor({timeout:30000});
+    try { await reportPreview.getByRole('img',{name:/PDF-Seite 2 von/}).waitFor({timeout:30000}); }
+    catch(error) {
+     console.error('PDF preview failure:',label,await reportPreview.innerText(), 'page errors:',errors);
+     throw error;
+    }
     const pages=await page.evaluate(async ()=>{
       const pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.mjs');
       pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs';

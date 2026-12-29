@@ -1,9 +1,14 @@
 name: Build and verify ImmoCheck
-description: Complete shared production build and existing release checks
+description: Build the intermediate or final checked ImmoCheck site
+inputs:
+  stage:
+    description: intermediate or final
+    required: true
 runs:
   using: composite
   steps:
     - name: Verify responsive navigation visibility
+      if: inputs.stage == 'intermediate'
       shell: bash
       run: |
         node scripts/test_navigation_visibility.cjs
@@ -14,6 +19,7 @@ runs:
         php -l server/webspace/immocheck-web/content-gate.php
         php -l server/webspace/immocheck-private/app.php
     - name: Build static site
+      if: inputs.stage == 'intermediate'
       shell: bash
       run: |
         python -m pip install Pillow==12.0.0
@@ -292,48 +298,18 @@ runs:
         python scripts/fingerprint_assets.py _site
         node scripts/verify_asset_refresh.js _site
         node scripts/verify_finance_updates.js _site
-        npm install --prefix /tmp/nic-pdf-check jspdf@2.5.1 linkedom@0.18.12 --silent
+        bash scripts/install_ci_pdf_dependencies.sh
         node scripts/test_export_filenames.cjs
         node scripts/verify_pdf_reports.cjs _site /tmp/nic-pdf-check/node_modules
         touch _site/.nojekyll
 
     - name: Check PHP API and session policies
+      if: inputs.stage == 'intermediate'
       shell: bash
       run: node server/tests/run.cjs
 
-    - name: Verify all calculators on desktop and smartphone
-      shell: bash
-      run: |
-        npm install --prefix /tmp/nic-browser playwright@1.56.1 pdf-lib@1.17.1 pdfjs-dist@4.10.38 --silent
-        /tmp/nic-browser/node_modules/.bin/playwright install --with-deps chromium webkit
-        node scripts/test_heating_catalog.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_heating_catalog.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules IMMO_WEBKIT=1 node scripts/verify_settlement_close_focus.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_financing_workbook.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_settlement_master_data.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_settlement_master_editors.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_settlement_form_layout.cjs
-        TEST_WEBKIT=1 NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_settlement_form_layout.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_settlement_currency_inputs.cjs
-        IMMO_WEBKIT=1 NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_settlement_currency_inputs.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_contact_migration_browser.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_guest_settlement_session.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_property_financing.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_settlement_demo.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_admin_test_workspace.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_personal_backup_browser.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_portfolio_browser.cjs
-        TEST_WEBKIT=1 COMPACT_TILES_ONLY=1 NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_portfolio_browser.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_individual_billing_xlsx.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules IMMO_PDF_LIB=/tmp/nic-browser/node_modules/pdf-lib/dist/pdf-lib.min.js node scripts/verify_settlement_browser.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_content_section_access.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_media_origin.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_maintenance_browser.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_original_browser.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_admin_hover.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_all_reports.cjs
-
     - name: Build and verify unified calculator navigation
+      if: inputs.stage == 'final'
       shell: bash
       run: |
         python scripts/build_unified_navigation.py _site
@@ -410,21 +386,3 @@ runs:
         python scripts/build_pwa.py _site
         node --check _site/pwa-install.js
         python scripts/fingerprint_assets.py _site
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_shared_dropdowns.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_calendar_picker.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_financing_percent_slider.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_own_flip_rate_width.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_flip_financing_equity.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_unified_navigation.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_settlement_entry.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_result_headings.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_tile_typography.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_chart_typography.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_responsive_footer.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_calculator_styles.cjs
-
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_desktop_density.cjs
-        python -m unittest discover -s scripts -p test_calculator_explanations.py
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_calculator_explanations.cjs
-        NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_action_footer_gap.cjs
-        python scripts/verify_seo_safe_area.py _site
