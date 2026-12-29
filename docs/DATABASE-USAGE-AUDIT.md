@@ -7,7 +7,7 @@ Leere Tabellen oder ein alter UPDATE-Zeitstempel sind kein Stilllegungsnachweis.
 
 ## Kanonische Struktur
 
-`server/webspace/immocheck-private/schema.sql` enthält alle 18 Definitionen.
+`server/webspace/immocheck-private/schema.sql` enthält alle 19 Definitionen.
 Die bisher nur bei Bedarf erzeugte Tabelle `nic_email_changes` gehört jetzt
 ebenfalls dazu. Bestehende Lazy-create-Helfer lesen die gleiche Definition,
 Setup/Backup verwenden die gleiche vollständige Liste. CREATE IF NOT EXISTS
@@ -28,7 +28,7 @@ ausgeführtes SQL kann dennoch null Zeilen liefern oder später zurückgerollt
 werden. Assertions in den Funktionstests prüfen deshalb zusätzlich die
 fachlichen Ergebnisse. Direkte PDO-exec-Aufrufe und CLI-Vorgänge sind gesondert
 zu beurteilen. Die vollständige Matrix wird als TABLE-USE-Ausgabe im
-MariaDB-Integrationstest erzeugt, der fehlschlägt, wenn nicht jede der 18
+MariaDB-Integrationstest erzeugt, der fehlschlägt, wenn nicht jede der 19
 kanonischen Tabellen über funktionale Routen nachweisbar genutzt wurde.
 
 | Tabelle | Aktive Oberfläche / Funktion und API-Pfade | Lebenszyklus | Beobachtete API-SQL-Operationen |
@@ -40,6 +40,7 @@ kanonischen Tabellen über funktionale Routen nachweisbar genutzt wurde.
 | nic_settings | Admin-Einstellungen, globale Vorlagen/Freigaben, Medienbibliothek, Demo-Veröffentlichung; settings, demo-template und serverseitige Zugangsprüfung | dauerhaft; Zeile 1 System, Zeile 2 veröffentlichte Demo | INSERT, SELECT, UPDATE |
 | nic_audit | Admin-Aktionen und geschützte Wartung, Medienupload, Gutscheine, Rechte, 2FA, Sicherung; nic_audit() aus den entsprechenden Routen | Protokoll; CLI cleanup nach 180 Tagen, Kontoentfernung anonymisiert Referenzen | INSERT, UPDATE |
 | nic_statistics_daily | Website-Statistik (nicht persönliche Immobilienstatistik), Statistik-Ereignisse und Admin-Auswertung; statistics-event, statistics, statistics-reset | aggregierte Tageswerte | INSERT, SELECT |
+| nic_budget_statistics | Einwilligungsbasierte interne Budgetrechner-Statistik, statistics-event / statistics / statistics-reset | Kalendertag, fünf gerundete/ganzzahlige Werte ohne Nutzerbezug, 90 Tage und Reset | INSERT, SELECT, DELETE |
 | nic_media | Admin-Inhalte > Medien für Content-Seiten; media-upload, media, settings; nur veröffentlichte Medien abrufbar | Binärobjekte, Löschung bei Entfernen aus veröffentlichten Einstellungen | DELETE, INSERT, SELECT |
 | nic_user_data | Angemeldete Mieterabrechnung, Stammdaten, Kontakte, Objekte, private Einstellungen, Briefe, Kataloge, OCR-Zuordnungen und Löschregister; user-data, settlement-contact-migration, account-export, settlement-mail-address | Eigentümer-ID und Namespace; Revisionen, Löschregister; kein Gast-/Admin-Demo-Arbeitsbestand | DELETE, INSERT, SELECT, UPDATE |
 | nic_user_documents | Private Logos, Belege, Abrechnungs-PDFs, Kontakt- und Objektdokumente; user-documents, settlement-pdf-download, account-export | Eigentümer/Art/ID, dokumentbezogene Löschregister | DELETE, INSERT, SELECT, UPDATE |
@@ -54,7 +55,7 @@ kanonischen Tabellen über funktionale Routen nachweisbar genutzt wurde.
 
 **Lokaler Nachweis 24.12.2026:** PHP 8.4.29, MariaDB 11.8.9, vollständiger
 HTTP-Integrationstest inkl. Backup-Roundtrip und Rechteprüfungen erfolgreich.
-Alle 18 Tabellen wurden tatsächlich angesprochen; 16 mit verändernden SQL-
+Im vorherigen 18-Tabellen-Stand wurden alle Tabellen tatsächlich angesprochen; 16 mit verändernden SQL-
 Operationen. Bei beiden Mitarbeiterrichtlinientabellen ist der API-Lese-
 und Berechtigungsnachweis erbracht; Richtlinien wurden dafür im Testfixture
 vorbereitet, ein erfolgreicher schreibender Admin-POST mit frischem 2FA-Code

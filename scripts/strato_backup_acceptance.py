@@ -140,7 +140,7 @@ try{
   $tables=nic_query($db,'SELECT TABLE_NAME,ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()')->fetchAll(PDO::FETCH_ASSOC);
   // Match the current classified backup schema, including the user access,
   // permission and entitlement tables. Do not query or print customer rows.
-  $expected=['nic_users','nic_settings','nic_user_data','nic_user_documents','nic_totp','nic_totp_reset_required','nic_sessions','nic_challenges','nic_rate_limits','nic_email_changes','nic_audit','nic_statistics_daily','nic_media','nic_employee_defaults','nic_employee_permissions','nic_coupons','nic_product_grants','nic_product_usage'];
+  $expected=['nic_users','nic_settings','nic_user_data','nic_user_documents','nic_totp','nic_totp_reset_required','nic_sessions','nic_challenges','nic_rate_limits','nic_email_changes','nic_audit','nic_statistics_daily','nic_budget_statistics','nic_media','nic_employee_defaults','nic_employee_permissions','nic_coupons','nic_product_grants','nic_product_usage'];
   $names=array_column($tables,'TABLE_NAME');
   $missing=array_values(array_diff($expected,$names));
   $unknown=array_values(array_diff($names,$expected));

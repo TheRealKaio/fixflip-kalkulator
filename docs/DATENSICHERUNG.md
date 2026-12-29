@@ -10,7 +10,7 @@ Alle fünf Immobilienrechner bleiben ausdrücklich browserlokal, auch bei angeme
 
 ## Ist-Stand der Prüfung
 
-- MariaDB: nic_users, nic_settings, nic_user_data, nic_user_documents, nic_media, nic_statistics_daily, nic_audit, nic_totp und nic_totp_reset_required. Temporäre Sicherheitsdaten: nic_sessions, nic_challenges, nic_rate_limits, nic_email_changes.
+- MariaDB: nic_users, nic_settings, nic_user_data, nic_user_documents, nic_media, nic_statistics_daily, nic_budget_statistics, nic_audit, nic_totp und nic_totp_reset_required. Temporäre Sicherheitsdaten: nic_sessions, nic_challenges, nic_rate_limits, nic_email_changes.
 - Persönlicher JSON-Export vorhanden, einschließlich personenbezogener Dokumente; kein Gegenimport, Größenlimit, kein durchgehender transaktionaler Snapshot.
 - Admin-CSV sichert nur Nutzerstammdaten; kein vollständiger JSON-Export/Import.
 - Nebenkostenabrechnung nutzt privateData/privateDocuments für authentifizierte Nutzer. Gerätewechsel, alle Felder, historische Gastdaten, Dokumente-only Migration und Serverbestätigung müssen praktisch geprüft werden.
@@ -377,3 +377,7 @@ Sicherung). Die bestehende administrative Backup-Funktion bleibt getrennt.
 
 ## V8.433 – Fachwerte und Austauschformate
 Objekt-/Einheitenfinanzierung, mehrere Kredite, Sondertilgung, WG-Status sowie Haupt- und Untermietkonditionen liegen weiterhin im bestehenden versionierten `settlement-state`; die verschlüsselten administrativen und persönlichen Sicherungen erfassen die vollständigen Nutzdaten ohne spaltenweise Auswahlliste. Der persönliche MariaDB-Roundtrip prüft den vollständigen synthetischen Entwurf bytegenau, inklusive mehrerer Kredite, datierter Miet- und Untermietkonditionen sowie separater Heizkostenanlage. Keine produktive Wiederherstellung. Die aktuellen Excel-Vorlagen V5 und ZIP V2 sind zusätzlich für gezielten Fachdatenaustausch vorgesehen, nicht als Ersatz für die verschlüsselte Datensicherung.
+
+## Budgetrechner-Statistik (Schema 20261230)
+
+Die kanonische Tabelle `nic_budget_statistics` enthält nur den Kalendertag und fünf gerundete/ganzzahlige Statistikwerte nach neuer Einwilligung. Sie hat keine Nutzerreferenz und gehört ausschließlich zur Website- und vollständigen Systemdatensicherung. Persönliche Sicherungen bleiben unverändert. Die bekannte additive Migration früherer vollständiger Sicherungen erzeugt die neue leere Tabelle; ältere inkompatible Teil-Sicherungen werden wie bisher ausdrücklich abgewiesen. Vollständige und Website-Roundtrips sowie Rücksetzen werden mit synthetischen Testdaten geprüft. Die aktive Statistik löscht Einträge älter als 90 Tage über den bestehenden Cleanup-Pfad; Sicherungen unterliegen der bestehenden geschützten Backup-Aufbewahrung.

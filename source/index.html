@@ -374,11 +374,13 @@ button{color:#ffffff}
   text-align:right;
   background:transparent;
   border:0;
+  border-bottom:1px solid var(--muted);
+  border-radius:0;
   box-shadow:none;
 }
 .trade-area-input input:focus{
   background:transparent;
-  border:0;
+  border-bottom-color:var(--nic-green-bg,#075c55);
   box-shadow:none;
 }
 .trade-money-input{width:124px;min-width:124px;max-width:124px}
@@ -2451,28 +2453,28 @@ const fixedTradeHints = {
     areaKey: "outdoorArea",
     areaLabel: "Außenfläche",
     basis: "Richtwert 80 €/m² Außenfläche",
-    auto: "Richtwert wird aus der eingegebenen Fläche vorgeschlagen"
+    auto: "Betrag wird aus der eingegebenen Fläche berechnet"
   },
   "Bad": {
     rate: 1500,
     areaKey: "bathArea",
     areaLabel: "Badfläche",
     basis: "Richtwert 1.500 €/m² Badfläche",
-    auto: "Richtwert wird aus der eingegebenen Fläche vorgeschlagen"
+    auto: "Betrag wird aus der eingegebenen Fläche berechnet"
   },
   "Dach": {
     rate: 250,
     areaKey: "roofArea",
     areaLabel: "Dachfläche",
     basis: "Richtwert 250 €/m² Dachfläche",
-    auto: "Richtwert wird aus der eingegebenen Fläche vorgeschlagen"
+    auto: "Betrag wird aus der eingegebenen Fläche berechnet"
   },
   "Fassade": {
     rate: 220,
     areaKey: "facadeArea",
     areaLabel: "Fassadenfläche",
     basis: "Richtwert 220 €/m² Fassadenfläche",
-    auto: "Richtwert wird aus der eingegebenen Fläche vorgeschlagen"
+    auto: "Betrag wird aus der eingegebenen Fläche berechnet"
   },
   "Neuer Wärmeerzeuger": {
     basis: "Richtwert ca. 15.000 € pauschal",
@@ -2532,7 +2534,7 @@ function renderTrades(){
         <div class="trade-inputs-inline">
           ${hint && hint.areaKey ? `
             <div class="input-wrap trade-area-input">
-              <input class="trade-area" data-area-key="${hint.areaKey}" data-trade-key="${t.key}" inputmode="decimal" value="${areaValue || ""}">
+              <input class="trade-area" data-area-key="${hint.areaKey}" data-trade-key="${t.key}" aria-label="${hint.areaLabel} (m²)" inputmode="decimal" value="${areaValue || ""}">
               <span class="unit">m²</span>
             </div>` : ""}
           <div class="input-wrap trade-money-input">
@@ -6333,7 +6335,7 @@ if ("serviceWorker" in navigator) {
         (autoLabel ? '<div class="trade-auto">'+autoLabel+'</div>' : '')+'</div>'+
         '<div class="trade-inputs-inline">'+
         (hint && hint.areaKey
-          ? '<div class="input-wrap trade-area-input"><input class="trade-area" data-area-key="'+hint.areaKey+'" data-trade-key="'+t.key+'" inputmode="decimal" value="'+(areaValue||'')+'"><span class="unit">m²</span></div>'
+          ? '<div class="input-wrap trade-area-input"><input class="trade-area" data-area-key="'+hint.areaKey+'" data-trade-key="'+t.key+'" aria-label="'+hint.areaLabel+' (m²)" inputmode="decimal" value="'+(areaValue||'')+'"><span class="unit">m²</span></div>'
           : '')+
         '<div class="input-wrap trade-money-input"><input class="trade-amount" data-trade="'+t.key+'" inputmode="decimal" value="'+(actual>0?actual:'')+'" placeholder="'+(suggested && suggested>0?suggested:'0')+'"><span class="unit">€</span></div>'+
         '</div></div></div>';
@@ -6912,7 +6914,7 @@ if ("serviceWorker" in navigator) {
         (autoLabel?'<div class="trade-auto">'+autoLabel+'</div>':'')+'</div>'+
         '<div class="trade-inputs-inline">'+
         (hint && hint.areaKey
-          ? '<div class="input-wrap trade-area-input"><input class="trade-area" data-area-key="'+hint.areaKey+'" data-trade-key="'+t.key+'" inputmode="decimal" value="'+(areaValue||'')+'"><span class="unit">m²</span></div>'
+          ? '<div class="input-wrap trade-area-input"><input class="trade-area" data-area-key="'+hint.areaKey+'" data-trade-key="'+t.key+'" aria-label="'+hint.areaLabel+' (m²)" inputmode="decimal" value="'+(areaValue||'')+'"><span class="unit">m²</span></div>'
           : '')+
         '<div class="input-wrap trade-money-input"><input class="trade-amount" data-trade="'+t.key+'" inputmode="decimal" value="'+(actual>0?actual:'')+'" placeholder="'+(suggested>0?suggested:'0')+'"><span class="unit">€</span></div>'+
         '</div></div></div>';
@@ -6941,20 +6943,23 @@ if ("serviceWorker" in navigator) {
         setTradeAreaValue(hint,parseLocalizedNumber(inp.value,false));
         const suggested=suggestionForTradeV8241(trade);
 
-        if(suggestionsActive() && !manualTrades.has(trade.key)){
+        // Eine ausdrücklich eingegebene Teilfläche ist bereits eine Übernahme
+        // dieses Gewerks, nicht des gesamten unverbindlichen Vorschlagspakets.
+        // Ein davon abweichender, manuell erfasster Eurobetrag hat Vorrang.
+        const automatic=!manualTrades.has(trade.key);
+        if(automatic){
           tradeValues[trade.key]=suggested;
           storeTrade(trade);
-          localStorage.setItem("ff_"+renoMode()+"_reno_suggestions_applied_signature",suggestionSignature());
+          if(suggestionsActive())localStorage.setItem("ff_"+renoMode()+"_reno_suggestions_applied_signature",suggestionSignature());
         }
 
         const amountInput=document.querySelector('.trade-amount[data-trade="'+trade.key+'"]');
         if(amountInput){
           amountInput.placeholder=suggested>0?String(suggested):"0";
-          if(suggestionsActive() && !manualTrades.has(trade.key)){
-            amountInput.value=suggested>0?String(suggested):"";
-          }
+          if(automatic)amountInput.value=suggested>0?String(suggested):"";
         }
         syncRenoTotal();
+        try{render();}catch(_err){}
       });
     });
 
@@ -8567,7 +8572,7 @@ if ("serviceWorker" in navigator) {
   function suggestion(t){
     if(!t) return 0;
     if(t.mode==="sqm") return t.defaultOff?0:Math.max(0,Math.round(num($r("rentArea")?.value)*Number(t.rate||0)));
-    const h=window.fixedTradeHints?fixedTradeHints[t.name]:null;
+    const h=fixedTradeHints[t.name];
     return h&&h.rate&&h.areaKey?Math.max(0,Math.round(getArea(h)*h.rate)):0;
   }
   function load(){
@@ -8585,10 +8590,23 @@ if ("serviceWorker" in navigator) {
     let html='<div class="trade-section-label">Nach Wohnfläche berechnete Vorschläge</div>';
     sqm.forEach(t=>{const sug=suggestion(t),act=Math.round(vals[t.key]||0);html+='<div class="trade-row trade-row-sqm"><div class="trade-top"><div><div class="trade-name">'+t.name+'</div><div class="trade-basis">'+t.rate+' €/m² × '+a.toLocaleString("de-DE")+' m²'+(t.defaultOff?' · optional':'')+'</div><div class="trade-auto">'+(act>0?'übernommener oder eigener Wert':(t.defaultOff?'optional · Standardwert 0 €':'grauer Wert = Vorschlag · Standardwert 0 €'))+'</div></div><div class="input-wrap"><input class="rent-trade-amount" data-trade="'+t.key+'" inputmode="decimal" value="'+(act>0?act:'')+'" placeholder="'+(sug>0?sug:'0')+'"><span class="unit">€</span></div></div></div>';});
     html+='<div class="trade-section-label">Pauschal / Stück</div>';
-    fixed.forEach(t=>{const h=fixedTradeHints[t.name],av=h&&h.areaKey?getArea(h):0,sug=suggestion(t),act=Math.round(vals[t.key]||0);html+='<div class="trade-row trade-row-fixed"><div class="trade-top"><div class="trade-copy"><div class="trade-name">'+t.name+'</div><div class="trade-basis">'+(h?h.basis:(t.unit+' · individuell eintragen'))+'</div>'+(h&&h.auto?'<div class="trade-auto">'+h.auto+'</div>':'')+'</div><div class="trade-inputs-inline">'+(h&&h.areaKey?'<div class="input-wrap trade-area-input"><input class="rent-trade-area" data-area-key="'+h.areaKey+'" data-trade-key="'+t.key+'" inputmode="decimal" value="'+(av||'')+'"><span class="unit">m²</span></div>':'')+'<div class="input-wrap trade-money-input"><input class="rent-trade-amount" data-trade="'+t.key+'" inputmode="decimal" value="'+(act>0?act:'')+'" placeholder="'+(sug>0?sug:'0')+'"><span class="unit">€</span></div></div></div></div>';});
+    fixed.forEach(t=>{const h=fixedTradeHints[t.name],av=h&&h.areaKey?getArea(h):0,sug=suggestion(t),act=Math.round(vals[t.key]||0);html+='<div class="trade-row trade-row-fixed"><div class="trade-top"><div class="trade-copy"><div class="trade-name">'+t.name+'</div><div class="trade-basis">'+(h?h.basis:(t.unit+' · individuell eintragen'))+'</div>'+(h&&h.auto?'<div class="trade-auto">'+h.auto+'</div>':'')+'</div><div class="trade-inputs-inline">'+(h&&h.areaKey?'<div class="input-wrap trade-area-input"><input class="rent-trade-area" data-area-key="'+h.areaKey+'" data-trade-key="'+t.key+'" aria-label="'+h.areaLabel+' (m²)" inputmode="decimal" value="'+(av||'')+'"><span class="unit">m²</span></div>':'')+'<div class="input-wrap trade-money-input"><input class="rent-trade-amount" data-trade="'+t.key+'" inputmode="decimal" value="'+(act>0?act:'')+'" placeholder="'+(sug>0?sug:'0')+'"><span class="unit">€</span></div></div></div></div>';});
     list.innerHTML=html;
     list.querySelectorAll('.rent-trade-amount').forEach(inp=>inp.addEventListener('input',()=>{const t=trades.find(x=>x.key===inp.dataset.trade);vals[inp.dataset.trade]=num(inp.value);manual.add(inp.dataset.trade);if(t)saveTrade(t);sync();}));
-    list.querySelectorAll('.rent-trade-area').forEach(inp=>inp.addEventListener('input',()=>{const t=trades.find(x=>x.key===inp.dataset.tradeKey),h=t?fixedTradeHints[t.name]:null;if(h){localStorage.setItem(areaKey(h),String(num(inp.value)));if(!manual.has(t.key)) vals[t.key]=0;render();sync();}}));
+    list.querySelectorAll('.rent-trade-area').forEach(inp=>inp.addEventListener('input',()=>{
+      const t=trades.find(x=>x.key===inp.dataset.tradeKey),h=t?fixedTradeHints[t.name]:null;
+      if(!h)return;
+      localStorage.setItem(areaKey(h),String(Math.max(0,num(inp.value))));
+      const suggested=suggestion(t),automatic=!manual.has(t.key);
+      if(automatic){vals[t.key]=suggested;saveTrade(t);}
+      const amountInput=list.querySelector('.rent-trade-amount[data-trade="'+t.key+'"]');
+      if(amountInput){
+        amountInput.placeholder=suggested>0?String(suggested):"0";
+        if(automatic)amountInput.value=suggested>0?String(suggested):"";
+      }
+      // Keep the focused area input intact while entering multiple digits.
+      sync();
+    }));
     sync();
   }
   function reset(ask=true){if(ask&&!confirm('Möchtest du wirklich alle Sanierungswerte der Vermietung auf 0 zurücksetzen?'))return; localStorage.removeItem(manualTotalKey);trades.forEach(t=>{vals[t.key]=0;manual.delete(t.key);localStorage.removeItem(RP+'trade_'+t.key);localStorage.removeItem(RP+'manual_'+t.key);const h=fixedTradeHints[t.name];if(h&&h.areaKey)localStorage.removeItem(areaKey(h));});localStorage.removeItem(RP+'buffer');if($r('rentRenoBuffer'))$r('rentRenoBuffer').value='';render();sync();}

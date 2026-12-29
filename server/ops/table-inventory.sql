@@ -17,6 +17,7 @@ UNION ALL SELECT 'nic_settings', COUNT(*) FROM nic_settings
 UNION ALL SELECT 'nic_rate_limits', COUNT(*) FROM nic_rate_limits
 UNION ALL SELECT 'nic_audit', COUNT(*) FROM nic_audit
 UNION ALL SELECT 'nic_statistics_daily', COUNT(*) FROM nic_statistics_daily
+UNION ALL SELECT 'nic_budget_statistics', COUNT(*) FROM nic_budget_statistics
 UNION ALL SELECT 'nic_media', COUNT(*) FROM nic_media
 UNION ALL SELECT 'nic_user_data', COUNT(*) FROM nic_user_data
 UNION ALL SELECT 'nic_user_documents', COUNT(*) FROM nic_user_documents

@@ -49,6 +49,17 @@ CREATE TABLE IF NOT EXISTS nic_statistics_daily (
  INDEX(stat_date), INDEX(event_name,stat_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS nic_budget_statistics (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ stat_date DATE NOT NULL,
+ monthly_income INT UNSIGNED NOT NULL,
+ monthly_expenses INT UNSIGNED NOT NULL,
+ loan_amount INT UNSIGNED NOT NULL,
+ adults TINYINT UNSIGNED NOT NULL,
+ children TINYINT UNSIGNED NOT NULL,
+ INDEX(stat_date,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS nic_media (
  id CHAR(36) PRIMARY KEY,name VARCHAR(255) NOT NULL,mime_type VARCHAR(64) NOT NULL,
  file_data MEDIUMBLOB NOT NULL,size_bytes INT UNSIGNED NOT NULL,uploaded_by CHAR(32) NULL,
