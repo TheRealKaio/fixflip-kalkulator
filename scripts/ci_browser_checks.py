@@ -71,6 +71,7 @@ GROUPS = {
         "commands": [
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_chart_typography.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_responsive_footer.cjs',
+            'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_pwa_install.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_calculator_styles.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_desktop_density.cjs',
         ],

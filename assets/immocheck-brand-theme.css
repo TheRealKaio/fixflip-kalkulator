@@ -960,3 +960,28 @@ body:not(.nic-embed) .footer-note{padding-top:5px!important}
 .nic-direction-icon{display:inline-block;vertical-align:middle;flex:none}
 .nic-admin-back > span:first-child{display:inline-flex;vertical-align:middle;margin-inline-end:6px}
 
+
+/* Direct browser-provided PWA installation: the same brand palette as the app. */
+.nic-pwa-install {
+  max-width:680px;margin:16px auto;padding:16px;
+  border:1px solid #e2e9e5;border-radius:12px;background:#fff;color:#172033;
+  box-sizing:border-box;font:inherit;text-align:center;
+}
+.nic-pwa-install>strong {
+  display:block;margin:0 0 16px;font-size:var(--nic-h2-font-size,18px);
+  line-height:1.25;font-weight:700;
+}
+.nic-pwa-install-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.nic-pwa-install .nic-pwa-install-actions>button {
+  appearance:none;-webkit-appearance:none;box-sizing:border-box;
+  width:100%;min-width:0;min-height:44px;margin:0;padding:10px 8px;
+  border:1px solid var(--nic-green-bg,#075c55);border-radius:11px;
+  color:var(--nic-green-bg,#075c55);background:#fff;font:inherit;font-weight:700;
+  line-height:1.2;opacity:1;cursor:pointer;text-align:center;
+}
+.nic-pwa-install .nic-pwa-install-actions>button.nic-pwa-install-primary {
+  background:var(--nic-green-bg,#075c55);color:var(--nic-green-text,#fff);
+}
+.nic-pwa-install .nic-pwa-install-actions>button:focus-visible {
+  outline:2px solid var(--nic-green-bg,#075c55);outline-offset:3px;
+}

@@ -21,6 +21,16 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    });
    await page.goto('http://localhost/fixflip-kalkulator/',{waitUntil:'networkidle'});
    if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Ablehnen',exact:true}).click();
+   // Real homepage editorial link grouping; no private or live data required.
+   const editorialLinks=await page.evaluate(()=>{
+    const section=document.createElement('div');section.className='ic-landing ic-home-editorial';
+    section.innerHTML='<section><div class="ic-home-links"><a class="ic-cta" href="/eigennutzung/">Eigenheim berechnen <span>→</span></a><a class="ic-cta" href="/vermietung/">Vermietung als Kapitalanlage <span>→</span></a><a class="ic-cta" href="/fix-flip/">Fix und Flip Projekt <span>→</span></a></div></section>';
+    document.querySelector('.app > .footer-note').before(section);
+    const group=section.querySelector('.ic-home-links'),rects=[...group.querySelectorAll('a')].map(a=>a.getBoundingClientRect());
+    const measured={display:getComputedStyle(group).display,gap:parseFloat(getComputedStyle(group).rowGap),scale:group.getBoundingClientRect().width/group.offsetWidth,spacing:rects.slice(1).map((r,i)=>r.top-rects[i].bottom),equalWidths:rects.every(r=>Math.abs(r.width-rects[0].width)<1)};
+    section.remove();return measured;
+   });
+   assert(editorialLinks.display==='grid'&&editorialLinks.gap>=12&&editorialLinks.spacing.every(n=>n>=11*editorialLinks.scale)&&editorialLinks.equalWidths,'Editorial links have consistent separation: '+JSON.stringify(editorialLinks));
    await page.goto('http://localhost/fixflip-kalkulator/admin.html',{waitUntil:'networkidle'});
    await page.waitForFunction(()=>location.hash.startsWith('#admin'),null,{timeout:10000});
    await page.locator('#nicAdminContent[data-ready="true"]').waitFor({timeout:20000}).catch(async error=>{throw new Error('Admin setup: '+JSON.stringify({url:page.url(),errors,body:await page.locator('body').getAttribute('class')})+' '+error.message);});
