@@ -656,7 +656,7 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
     assert.equal(await page.evaluate(()=>window.NICDemo.active),true,'Administrator enters demo without a toggle');
     assert.deepEqual(privateCalls.filter(call=>call.owner==='admin'),[],'Admin entry must not even load a personal settlement state');
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('nic-settlement-demo-v1:active')),null,'No opt-in flag needed for administrators');
-    await assert.rejects(page.evaluate(()=>NICDemo.change(false)),/ausschließlich im Demo-Modus/);
+    assert.equal(await page.evaluate(()=>NICDemo.testActive),false);
    }else{
     assert.equal(await indicator.count(),0);
     assert.equal(await page.evaluate(()=>window.NICDemo.active),false);
@@ -691,7 +691,7 @@ const readDraft = page => page.evaluate(key=>JSON.parse(window.NICDemo.store().g
    assert.equal(privateCalls.length,calls);
    await indicator.click();
    if(owner==='admin'){
-    assert.equal(await modal.getByRole('button',{name:'Demo-Modus beenden'}).count(),0);
+    assert.equal(await modal.getByRole('button',{name:'Demo-Modus beenden'}).count(),1);
     await Promise.all([page.waitForURL('http://localhost/#admin'),modal.getByRole('button',{name:'Zum Adminportal'}).click()]);
     await indicator.waitFor({state:'hidden'});
     await page.goto(url);await indicator.waitFor();await ready();

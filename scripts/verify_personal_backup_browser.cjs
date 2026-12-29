@@ -10,7 +10,7 @@ const password='synthetic backup password';
  for(const engine of [chromium,webkit]){
   const browser=await engine.launch({headless:true,args:engine===chromium?['--no-sandbox']:[]});
   try{
-   for(const role of ['user','admin'])for(const viewport of [{width:390,height:844},{width:667,height:375},{width:820,height:1180},{width:1280,height:720},{width:1440,height:768},{width:1440,height:950}]){
+   for(const role of ['user','admin'])for(const active of [false,true])for(const viewport of [{width:390,height:844},{width:667,height:375},{width:820,height:1180},{width:1280,height:720},{width:1440,height:768},{width:1440,height:950}]){
     const page=await browser.newPage({viewport,acceptDownloads:true});
     const requests=[];let restored=false;
     page.on('dialog',dialog=>dialog.accept());
@@ -34,7 +34,7 @@ const password='synthetic backup password';
       }
       throw Error('Unexpected API route '+name);
      }
-     return route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>:root{--nic-button-bg:#075c55;--nic-button-text:#fff;--bg:#f4f0e9}body{font-family:Arial,sans-serif}'+density+'</style><script>window.NICDemo={active:false}</script><button id="nicAccountLink" data-nic-account-menu>Mein Kundenkonto</button><script src="/export-filenames.js"></script><script src="/user-access.js"></script></html>'});
+     return route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>:root{--nic-button-bg:#075c55;--nic-button-text:#fff;--bg:#f4f0e9}body{font-family:Arial,sans-serif}'+density+'</style><script>window.demoChanges=[];window.demoResets=0;window.NICDemo={active:'+JSON.stringify(active)+',async change(value){window.demoChanges.push(value)},confirmReset(){window.demoResets++}}</script><button id="nicAccountLink" data-nic-account-menu>Mein Kundenkonto</button><script src="/export-filenames.js"></script><script src="/user-access.js"></script></html>'});
     });
     await page.goto('https://backup.test/');
     await page.waitForFunction(()=>window.NICAccess?.user?.id==='fixture-account'&&typeof window.NICExportNames?.name==='function');
@@ -49,18 +49,49 @@ const password='synthetic backup password';
      const last=buttons.at(-1),lastRect=last.getBoundingClientRect(),style=getComputedStyle(el),scale=bounds.width/el.offsetWidth;
      return {scroll:el.scrollHeight-el.clientHeight,top:bounds.top,bottom:bounds.bottom,view:window.visualViewport?.height??window.innerHeight,align:hint?getComputedStyle(hint).textAlign:null,center:hr&&br?Math.abs(hr.x+hr.width/2-br.x-br.width/2):null,gap:hr&&br?hr.y-br.bottom:null,last:last.textContent,bottomGap:bounds.bottom-lastRect.bottom,expectedPadding:(parseFloat(style.paddingBottom)+parseFloat(style.borderBottomWidth))*scale};
     });
-    if(role==='user'){assert.equal(layout.align,'center');assert(layout.center<1&&layout.gap>=0&&layout.gap<8,JSON.stringify(layout));}else assert.equal(layout.align,null);
-    assert(layout.top>=-1&&layout.bottom<=layout.view+1,JSON.stringify({engine:engine.name(),role,viewport,layout}));
-    if(viewport.height>=720){
-     assert(layout.scroll<=1,'Account menu must fit without scrollbar: '+JSON.stringify({engine:engine.name(),role,viewport,layout}));
-     assert(Math.abs(layout.bottomGap-layout.expectedPadding)<=3,'Account menu must end just after its last visible button: '+JSON.stringify({engine:engine.name(),role,viewport,layout}));
+    const toggle=account.getByRole('button',{name:active?'Demo-Modus beenden':'Demo-Modus aktivieren',exact:true});
+    const resetDemo=account.getByRole('button',{name:'Demo-Daten wiederherstellen',exact:true});
+    const hint=account.locator('.nic-account-demo-hint');
+    assert.equal(await toggle.count(),1);
+    assert.equal(await resetDemo.count(),Number(role==='admin'&&active));
+    assert.equal(await account.getByRole('button',{name:'Nebenkostenabrechnung testen',exact:true}).count(),Number(role==='admin'));
+    assert.equal(await account.getByRole('button',{name:'Zum Adminportal',exact:true}).count(),Number(role==='admin'));
+    assert.equal(await account.getByRole('button',{name:'Datensicherung',exact:true}).count(),Number(role==='user'));
+    assert.equal(await account.getByRole('button',{name:'Kundenkonto löschen',exact:true}).count(),Number(role==='user'));
+    if(!active){
+     assert.equal(await hint.textContent(),role==='admin'?'Eigene Testdaten bleiben lokal und getrennt von Demodaten.':'Testen, ohne eigene Daten zu verändern.');
+     assert.equal(layout.align,'center');assert(layout.center<1&&layout.gap>=0&&layout.gap<8,JSON.stringify(layout));
+     assert.equal(await hint.evaluate(el=>el.previousElementSibling.textContent),'Demo-Modus aktivieren');
+    }else{
+     assert.equal(await hint.count(),0);assert.equal(layout.align,null);
     }
-    console.log('Account menu layout:',engine.name(),role,viewport.width+'×'+viewport.height,JSON.stringify(layout));
+    const actionGeometry=await account.evaluate(el=>{
+     const root=el.querySelector('.nic-account-menu-actions'),outer=root.getBoundingClientRect();
+     const children=[...root.children].filter(b=>b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden');
+     return children.map((item,i)=>{const r=item.getBoundingClientRect(),prev=children[i-1]?.getBoundingClientRect();return {text:item.textContent,contained:r.left>=outer.left-1&&r.right<=outer.right+1,notOverlapped:!prev||r.top>=prev.bottom-1,height:r.height,layoutHeight:item.offsetHeight,button:item.tagName==='BUTTON'};});
+    });
+    assert(actionGeometry.every(r=>r.contained&&r.notOverlapped&&(!r.button||r.layoutHeight>=44)),JSON.stringify({engine:engine.name(),role,active,viewport,actionGeometry}));
+    assert(layout.top>=-1&&layout.bottom<=layout.view+1,JSON.stringify({engine:engine.name(),role,active,viewport,layout}));
+    if(viewport.height>=720){
+     assert(layout.scroll<=1,'Account menu must fit without scrollbar: '+JSON.stringify({engine:engine.name(),role,active,viewport,layout}));
+     assert(Math.abs(layout.bottomGap-layout.expectedPadding)<=3,'Account menu must end just after its last visible button: '+JSON.stringify({engine:engine.name(),role,active,viewport,layout}));
+    }
+    console.log('Account menu layout:',engine.name(),role,active?'Demo':'Eigene Daten',viewport.width+'×'+viewport.height,JSON.stringify(layout));
 
     if(portrait){const [x,h,b]=await Promise.all([icon.boundingBox(),account.getByRole('heading',{name:'Mein Kundenkonto'}).boundingBox(),account.boundingBox()]);assert(x&&h&&b&&x.width>=44&&x.height>=44&&x.x>=h.x+h.width-1&&x.x+x.width<=b.x+b.width&&Math.abs((h.y+h.height/2)-(x.y+x.height/2))<2);}
     await (portrait?icon:textClose).click();await account.waitFor({state:'hidden'});
     await page.waitForFunction(()=>document.querySelector('#nicAccountLink')===document.activeElement);
-    if(role==='admin'||viewport.width===667||viewport.height===720||viewport.height===768){await page.close();continue;}
+    // Real menu actions call the shared demo API. The actual workspace and
+    // mode switching/reset are exercised in verify_admin_test_workspace.cjs.
+    await page.locator('#nicAccountLink').click();await toggle.click();
+    assert.deepEqual(await page.evaluate(()=>window.demoChanges),[!active]);
+    await (portrait?icon:textClose).click();await account.waitFor({state:'hidden'});
+    if(role==='admin'&&active){
+     await page.locator('#nicAccountLink').click();await resetDemo.click();await account.waitFor({state:'hidden'});
+     assert.equal(await page.evaluate(()=>window.demoResets),1);
+    }
+    assert.deepEqual(requests,[],'No account backup API call from demo mode controls');
+    if(role==='admin'||active||viewport.width===667||viewport.height===720||viewport.height===768){await page.close();continue;}
     await page.locator('#nicAccountLink').click();
     await page.getByRole('button',{name:'Datensicherung',exact:true}).click();
     const modal=page.getByRole('dialog',{name:'Datensicherung',exact:true});

@@ -504,13 +504,13 @@
     if(access){await access.init();if(access.enabled)await access.refresh();}
     await window.NICDemo?.init();
     const owner=access?.user?.id||null;
-    if(window.NICDemo?.active){
+    if(window.NICDemo?.active||window.NICDemo?.testActive){
       demoStore=await (window.NICDemo.prepare?.()??window.NICDemo.store());
       storageOwner=owner;storageReady=true;
       return;
     }
     // Fail closed during an authentication transition or missing demo bundle.
-    if(access?.user?.role==='admin')throw Error('Demo-Datenspeicher wird vorbereitet. Bitte neu laden.');
+    if(access?.user?.role==='admin')throw Error('Lokaler Demo- oder Testdatenspeicher wird vorbereitet. Bitte neu laden.');
     guestBrowserStorage=await selectGuestBrowserStorage(access?.settlementGuestSessionReady===true);
     if(guestBrowserStorage===sessionStorage)void expireGuestFileSessions().catch(()=>{});
     if(owner){
@@ -870,21 +870,71 @@ Mit freundlichen Grüßen
     return result;
   }
 
+  // Binary bytes in the isolated local sandbox require no Blob-backed
+  // IndexedDB file access. In particular WebKit can reject Blob/File writes
+  // even when an ordinary typed-array transaction works. Older stored Blobs
+  // remain readable, and the common document API always returns Blobs.
+  async function encodeSandboxDocument(value){
+    if(!value||typeof value!=='object')return value;
+    let encoded=value;
+    for(const field of ['blob','pdf'])if(value[field] instanceof Blob){
+      if(encoded===value)encoded={...value};
+      encoded[field]={nicLocalBinaryV1:true,type:value[field].type,bytes:new Uint8Array(await value[field].arrayBuffer())};
+    }
+    return encoded;
+  }
+  function decodeSandboxDocument(value){
+    if(Array.isArray(value))return value.map(decodeSandboxDocument);
+    if(!value||typeof value!=='object')return value;
+    let decoded=value;
+    for(const field of ['blob','pdf']){
+      const binary=value[field];
+      if(binary?.nicLocalBinaryV1===true&&binary.bytes instanceof Uint8Array&&typeof binary.type==='string'){
+        if(decoded===value)decoded={...value};
+        decoded[field]=new Blob([binary.bytes],{type:binary.type});
+      }
+    }
+    return decoded;
+  }
   async function guestDocumentTransaction(kind,mode,operation){
-    const [,legacyName,storeName]=demoActive()&&['contactdocs','objectdocs'].includes(kind)?['contactdocs',null,'contactDocuments']:guestDocumentStores.find(([name])=>name===kind);
-    const scope=demoStore?.database||guestScope();
+    const sandbox=demoStore;
+    const [,legacyName,storeName]=sandbox&&['contactdocs','objectdocs'].includes(kind)?['contactdocs',null,'contactDocuments']:guestDocumentStores.find(([name])=>name===kind);
+    const scope=sandbox?.database||guestScope();
     const transact=async()=>{
-      demoStore?.assertCurrent();
+      sandbox?.assertCurrent();
+      // Prepare binary representations before opening the write transaction:
+      // awaiting arrayBuffer() inside an IndexedDB transaction can close it.
+      let perform=operation;
+      if(sandbox&&mode==='readwrite'){
+        const commands=[];
+        const staged=Object.fromEntries(['add','put','delete'].map(method=>[method,(...args)=>{
+          const command={method,args};commands.push(command);return command;
+        }]));
+        const final=operation(staged);
+        for(const command of commands)if(command.method!=='delete')command.args[0]=await encodeSandboxDocument(command.args[0]);
+        sandbox.assertCurrent();
+        perform=store=>{
+          let result;
+          for(const command of commands){
+            const request=store[command.method](...command.args);
+            if(command===final)result=request;
+          }
+          return result;
+        };
+      }
       const db=await openGuestDocumentDatabase(scope||legacyName,storeName);
       try{
-        demoStore?.assertCurrent();
+        sandbox?.assertCurrent();
         return await new Promise((resolve,reject)=>{
           const tx=db.transaction(storeName,mode);
           let result;
-          try{result=operation(tx.objectStore(storeName));}
+          try{result=perform(tx.objectStore(storeName));}
           catch(error){tx.abort();reject(error);return;}
-          tx.oncomplete=()=>resolve(result?.result);
-          tx.onabort=tx.onerror=()=>reject(tx.error||Error('Gastdatei konnte nicht gespeichert werden.'));
+          tx.oncomplete=()=>{
+            try{sandbox?.assertCurrent();resolve(sandbox?decodeSandboxDocument(result?.result):result?.result);}
+            catch(error){reject(error);}
+          };
+          tx.onabort=tx.onerror=()=>reject(tx.error||(result?.readyState==='done'?result.error:null)||Error('Gastdatei konnte nicht gespeichert werden.'));
         });
       }finally{db.close();}
     };
@@ -1267,7 +1317,7 @@ Mit freundlichen Grüßen
     return settlementAccessDecision(window.NICSettings?.current,action,true,false);
   }
   function settlementAccess(action) {
-    const demo=demoActive()||window.NICDemo?.active===true;
+    const demo=demoActive()||window.NICDemo?.active===true||window.NICDemo?.testActive===true;
     return settlementAccessDecision(window.NICSettings?.current,action,Boolean(window.NICAccess?.user)||demo,demo);
   }
     function settlementMailMethodHidden(method,settings=false){
@@ -6513,7 +6563,7 @@ ${form.elements.fromName.value}`;
      row.append(link);
      const controls = document.createElement('div');
      controls.className = 'archive-actions';
-     const demo=demoActive()||window.NICDemo?.active===true;
+     const demo=demoActive()||window.NICDemo?.active===true||window.NICDemo?.testActive===true;
      const addControl = (symbol, name, handler, icon, demoLocked=false) => {
       // A locked demo action remains focusable/clickable but never runs its
       // output handler. The existing permission checks remain in place.
@@ -16084,7 +16134,7 @@ ${form.elements.fromName.value}`;
        </details></div><div class="field full" data-account><strong>Eigenes E-Mail-Konto</strong><p data-status role="status"></p><p class="mini" data-google-unavailable hidden>Google / Gmail ist für dieses Konto derzeit nicht freigegeben.</p><div class="mail-provider-actions"><label class="field"><span>Anbieter</span><select data-provider></select></label><button type="button" class="btn settlement-highlight" data-connect>E-Mail-Konto verbinden</button></div><button type="button" class="btn" data-disconnect hidden>Verbindung trennen</button></div><p class="full" data-message role="status"></p></div></article>`;
     let mailGeneration=0,renderedMailContext=null,mailConnecting=null;
     const mailContext=()=>JSON.stringify([window.NICAccess?.user?.id,window.NICAccess?.user?.email,window.NICAccess?.user?.mailReplyTo,adminDemoSettings(),mailSettingsAllowed('account'),settlementMailMethodHidden('central',true),window.NICSettings?.current?.access?.mailLimits?.allowCopies]);
-    function mailSettingsVisible(){return (!demoActive()||adminDemoSettings())&&(!settlementMailMethodHidden('central',true)||!settlementMailMethodHidden('account',true));}
+    function mailSettingsVisible(){return window.NICDemo?.testActive!==true&&(!demoActive()||adminDemoSettings())&&(!settlementMailMethodHidden('central',true)||!settlementMailMethodHidden('account',true));}
     function mailSettingsAllowed(method){return !settlementMailMethodHidden(method,true)&&!!window.NICAccess?.user?.id&&settlementSettingsAccess('share')==='all';}
     const mailPreferenceStore=()=>adminDemoSettings()?demoStore:privateSettlementStore;
     async function saveMailPreference(store,owner,key,value){
@@ -16136,7 +16186,7 @@ ${form.elements.fromName.value}`;
       }catch(error){if(generation===mailGeneration){ccStatus.hidden=false;ccStatus.textContent=settlementErrorMessage(error);}}
       finally{if(generation===mailGeneration)cc.disabled=false;}
      };
-     if(demoActive()&&!adminDemoSettings())return;
+     if(window.NICDemo?.testActive===true||demoActive()&&!adminDemoSettings())return;
      if(!owner){message.textContent='Bitte melde dich an, um den E-Mail-Versand einzurichten.';return;}
      try{
       const mail=window.NICAccess.settlementMail;

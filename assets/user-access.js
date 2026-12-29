@@ -553,14 +553,26 @@ async function openAccountMenu(){
  if(!await init())return;
  if(!user)return profile();
  const trigger=document.querySelector?.('#nicAccountLink');if(document.querySelector?.('.nic-account-menu[open]'))return;const modal=element('dialog',null,{'aria-label':'Mein Kundenkonto'});modal.className='nic-auth-dialog nic-account-menu';const title=element('h2','Mein Kundenkonto');const name=element('p',[user.first_name,user.last_name].filter(Boolean).join(' '));const menuOwner=user.id;readPreferences(menuOwner).then(prefs=>{if(user?.id===menuOwner&&!prefs.showFullName)name.textContent=user.first_name;}).catch(()=>{});const actions=element('div',null,{class:'nic-account-menu-actions'});const go=(label,hash)=>{const button=element('button',label,{type:'button'});button.addEventListener('click',()=>{modal.close();location.hash=hash;});actions.append(button);};go('Persönliche Daten','#account');if(window.NICDemo){
+ await window.NICDemo.init?.();
+ if(user?.id!==menuOwner)return;
  const active=window.NICDemo.active, administrator=user.role==='admin';
- const demo=element('button',administrator?'Nebenkostenabrechnung testen':active?'Demo-Modus beenden':'Demo-Modus aktivieren',{type:'button'});
+ if(administrator){
+  const workspace=element('button','Nebenkostenabrechnung testen',{type:'button'});
+  workspace.addEventListener('click',()=>{modal.close();location.assign(new URL('nebenkostenabrechnung/?modus=manuell',ROOT).href);});
+  actions.append(workspace);
+ }
+ const demo=element('button',active?'Demo-Modus beenden':'Demo-Modus aktivieren',{type:'button'});
  demo.addEventListener('click',async()=>{demo.disabled=true;try{
-  if(administrator){modal.close();location.assign(new URL('nebenkostenabrechnung/?modus=manuell',ROOT).href);return;}
+  if(user?.id!==menuOwner)throw Error('Benutzerkonto gewechselt.');
   await window.NICDemo.change(!active);
  }catch(error){demo.disabled=false;notice.textContent=error.message;}});
  actions.append(demo);
- if(!administrator&&!active)actions.append(element('p','Testen, ohne eigene Daten zu verändern.',{class:'nic-account-demo-hint',lang:'de'}));
+ if(administrator&&active){
+  const reset=element('button','Demo-Daten wiederherstellen',{type:'button'});
+  reset.addEventListener('click',()=>{if(user?.id!==menuOwner)return;modal.close();window.NICDemo.confirmReset();});
+  actions.append(reset);
+ }
+ if(!active)actions.append(element('p',administrator?'Eigene Testdaten bleiben lokal und getrennt von Demodaten.':'Testen, ohne eigene Daten zu verändern.',{class:'nic-account-demo-hint',lang:'de'}));
  }accountTool(modal,actions,'Freischaltungen und Gutscheine',openProductAccess);if(user.role==='employee')accountTool(modal,actions,'Benutzerverwaltung',openEmployeeWorkspace);const security=element('button','Sicherheit & 2FA',{type:'button'});security.addEventListener('click',()=>{modal.close();openSecurity().catch(error=>showNotice(error.message));});actions.append(security);const recovery=element('button','Wiederherstellungscodes',{type:'button'});recovery.addEventListener('click',()=>{modal.close();openRecoveryCodes().catch(error=>showNotice(error.message));});actions.append(recovery);const sessions=element('button','Aktive Anmeldesitzungen',{type:'button'});sessions.addEventListener('click',()=>{modal.close();openSessions().catch(error=>showNotice(error.message));});actions.append(sessions);const prefs=element('button','Persönliche Einstellungen',{type:'button'});prefs.addEventListener('click',()=>{modal.close();openPreferences().catch(error=>showNotice(error.message));});actions.append(prefs);if(user.role!=='admin'){const exportButton=element('button','Datensicherung',{type:'button'});exportButton.addEventListener('click',()=>{modal.close();openPersonalBackup().catch(error=>showNotice(error.message));});actions.append(exportButton);}if(user.role!=='admin'){const remove=element('button','Kundenkonto löschen',{type:'button'});remove.addEventListener('click',()=>{modal.close();openDeleteAccount().catch(error=>showNotice(error.message));});actions.append(remove);}if(user.role==='admin')go('Zum Adminportal','#admin');const out=element('button','Abmelden',{type:'button'});out.addEventListener('click',async()=>{out.disabled=true;try{await logout();}catch(error){out.disabled=false;notice.textContent=error.message;}});const close=element('button','Schließen',{type:'button',class:'nic-account-menu-close-text'});close.addEventListener('click',()=>modal.close());const closeIcon=element('button',null,{type:'button',class:'nic-demo-close nic-account-menu-close-icon','aria-label':'Schließen'});closeIcon.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';closeIcon.addEventListener('click',()=>modal.close());const heading=element('div',null,{class:'nic-account-menu-head'});heading.append(title,closeIcon);const notice=element('p',null,{role:'status'});actions.append(out,close);modal.append(heading,name,actions,notice);const viewport=window.visualViewport;
  // A dialog in the 75%-density desktop body is itself scaled. A raw
  // 100dvh max-height would cap its visible height at only 75% of the screen.

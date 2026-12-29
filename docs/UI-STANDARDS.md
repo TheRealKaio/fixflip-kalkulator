@@ -242,6 +242,9 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 - Die Admin-Bereichsauswahl verwendet auf Desktop und Mobil dasselbe
   aufklappbare „Admin-Menü“ mit aktivem Bereich im Auslöser und senkrechter Liste.
   Die Liste startet geschlossen und schließt nach Auswahl, Escape oder Außenklick.
+  Der dunkelgrüne Balken folgt der Maus bei unveränderten Zeilenmaßen; außerhalb
+  der Zeilen und auf Touch-Geräten markiert er ausschließlich die aktive Auswahl.
+  Tastaturpfeile bewegen den sichtbaren Fokus, Enter/Leertaste wählen den Bereich.
   Keine dauerhafte horizontale Tab-Leiste nur auf Desktop.
 - Innerhalb der Benutzerverwaltung stehen vier gleich breite Bereichsbuttons in
   einer Reihe. Bei wenig Platz bleiben die Symbole mit zugänglichen Namen
@@ -970,10 +973,16 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
   bleibt der Hinweis samt reserviertem Freiraum ausgeblendet; Demo-Daten bleiben erhalten.
 - Gäste beginnen mit Beispieldaten. Der Hinweis öffnet Wiederherstellung und
   Registrierung. Angemeldete normale Nutzer wechseln über Kundenmenü oder
-  Demo-Hinweis zurück zu ihren persönlichen Daten. Administratoren nutzen die
-  Nebenkostenabrechnung ausschließlich im automatisch aktiven Demo-Modus.
-  Sie können zum Adminportal zurückkehren, aber keinen persönlichen
-  Abrechnungsdatenbestand anlegen oder bearbeiten.
+  Demo-Hinweis zurück zu ihren persönlichen Daten. Administratoren starten mit
+  denselben Demodaten, können sie wie normale Nutzer im Kundenmenü oder im
+  Demo-Hinweis wiederherstellen und den Demo-Modus aktivieren oder beenden.
+  Ohne Demo-Modus steht ein eigener, anfangs leerer lokaler Testbestand bereit
+  (derselbe Editor, lokale UUIDs ausschließlich für Beziehungen, keine
+  produktiven Kundenkontodaten, kein ID-Register). Der getrennte Testbestand
+  bleibt beim Wechsel oder bei Wiederherstellung der Demodaten unverändert.
+  Die Leiste nutzt denselben Standard mit „Test-Modus“ und der Aktion zum
+  erneuten Aktivieren des Demo-Modus. Die getrennten eigenen Testdaten sind
+  nicht als globale Demodaten veröffentlichbar. Adminportal bleibt erreichbar.
 - Das Demo-Menü enthält keine separate Beispieldateiliste. Es verwendet
   rechts oben das schwarze rahmenlose Standard-Schließkreuz ohne Hintergrund, Animation oder Hover-Hervorhebung.
   Die Rücksetzabfrage enthält ausschließlich den kurzen Hinweis
@@ -995,7 +1004,9 @@ Unter Einstellungen → 7. E-Mail-Konfiguration steht „E-Mail-Konto verbinden�
   Freigaben sind direkter PDF-Download, Druck, Versand, Versandmarkierungen und
   Importprotokoll-Download im Demo-Modus für alle Rollen gesperrt. Excel-/ZIP-
   Datenexport aus den Einstellungen und die eigene E-Mail-Konfiguration sind
-  nur für den angemeldeten Administrator im Demo-Modus verfügbar, soweit die
+  nur für den angemeldeten Administrator im Demo-Modus verfügbar (lokaler
+  Excel-/ZIP-Export auch im eigenen Test-Modus, keine echte E-Mail-Konfiguration
+  aus dem eigenen Testbestand), soweit die
   zentralen Freigaben es erlauben. Der Export enthält ausschließlich lokale
   Demodaten, keine persönlichen Abrechnungsdaten; E-Mail-Konfiguration erlaubt
   bestätigte eigene Adresse und OAuth, keinen Abrechnungs- oder Testversand.
