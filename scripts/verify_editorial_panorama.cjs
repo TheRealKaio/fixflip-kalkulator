@@ -90,9 +90,22 @@ const fixturePng=fs.readFileSync('_site/apple-touch-icon.png'); // existing squa
    // and the legal/company view, rather than only testing the landing class.
    const prose='.nic-home-description p,.nic-explanation-card p,.nic-content-card:not(:has([data-settlement])) p,.nic-legal-card p,#companyContent p';
    for(const slug of ['warum-immocheck/','ueber-uns/','kontakt/','preise/','immobilien-abc/','impressum/','unternehmen/','budget/','eigennutzung/','vermietung/','fix-flip/','finanzierungsrechner/']){
-    await page.goto('http://localhost/'+slug,{waitUntil:'domcontentloaded'});
-    await page.waitForFunction(sel=>[...document.querySelectorAll(sel)].some(e=>e.getBoundingClientRect().width>0&&e.textContent.trim()),prose);
-    const observed=await page.locator(prose).evaluateAll(nodes=>nodes.filter(e=>e.getBoundingClientRect().width>0&&e.textContent.trim()).map(e=>{const c=getComputedStyle(e);return {lang:e.closest('[lang]')?.lang,hyphens:c.hyphens||c.webkitHyphens,wordBreak:c.wordBreak,wrap:c.overflowWrap}}));
+    console.log(engine.name()+': checking public prose '+slug);
+    // Some legal entry points redirect to the unified view after initial HTML.
+    // Wait for that navigation and collect computed styles in one stable context.
+    await page.goto('http://localhost/'+slug,{waitUntil:'networkidle'});
+    let observed;
+    for(let attempt=0;attempt<3;attempt++){
+     try{
+      await page.waitForLoadState('networkidle');
+      const handle=await page.waitForFunction(sel=>{
+       if(document.readyState!=='complete'||(!document.documentElement.dataset.nicLayoutReady&&!document.querySelector('#companyContent')))return false;
+       const nodes=[...document.querySelectorAll(sel)].filter(e=>e.getBoundingClientRect().width>0&&e.textContent.trim());
+       return nodes.length?nodes.map(e=>{const c=getComputedStyle(e);return {lang:e.closest('[lang]')?.lang,hyphens:c.hyphens||c.webkitHyphens,wordBreak:c.wordBreak,wrap:c.overflowWrap}}):false;
+      },prose);
+      observed=await handle.jsonValue();await handle.dispose();break;
+     }catch(error){if(attempt===2||!String(error).includes('Execution context was destroyed'))throw error;}
+    }
     assert(observed.length&&observed.every(x=>x.lang==='de'&&x.hyphens==='auto'&&x.wordBreak==='normal'&&x.wrap==='break-word'),'German prose wrapping on '+slug+': '+JSON.stringify(observed.slice(0,4)));
    }
    console.log(engine.name()+': shared landing panels, 6px photo inset, responsive aspect ratios, motif focus, CTA widths and German hyphenation verified');
