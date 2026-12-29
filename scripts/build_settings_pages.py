@@ -57,7 +57,7 @@ class ContentSanitizer(HTMLParser):
                 if key=='src':
                     match=re.fullmatch(r'{{\s*media\.([a-f0-9-]{36})\s*}}',value or '',re.I)
                     item=config.get('mediaLibrary',{}).get(match.group(1),{}) if match else {}
-                    if item.get('type')=='image':safe.append(('src','/api/index.php?r=media&id='+item['id']))
+                    if item.get('type')=='image':safe.extend([('src','/api/index.php?r=media&id='+item['id']),('data-nic-media-id',item['id'])])
                 elif key=='alt' and value is not None:safe.append(('alt',value[:300]))
                 elif key=='title' and value:safe.append(('title',value[:200]))
                 elif key=='loading':safe.append(('loading','lazy'))

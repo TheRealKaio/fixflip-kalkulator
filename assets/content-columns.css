@@ -275,6 +275,32 @@
  .ic-home-editorial .ic-steps { grid-template-columns: minmax(0,1fr); }
 }
 
+/* Phone landscape only: one full-width panorama for editorial photography.
+   The stable, sanitized media ID preserves the same individual crop in the
+   public site, direct static HTML and isolated test preview. No image bytes change. */
+@media (max-width:1023px) and (max-height:500px) and (orientation:landscape) {
+ :root .ic-landing img.ic-media {
+  aspect-ratio: 2.35 / 1; width:100%; height:auto;
+  object-fit:cover; object-position:50% var(--ic-panorama-focus,50%);
+ }
+ /* Kaufplanung: all three faces. Renovierung: both complete heads. */
+ .ic-landing img.ic-media[data-nic-media-id="a7aa8ce1-9286-4a3d-95f7-858cb5416f59"] { --ic-panorama-focus:34%; }
+ .ic-landing img.ic-media[data-nic-media-id="c4dad5ff-39be-4962-b96f-0e3a714142bf"] { --ic-panorama-focus:2%; }
+ /* Unterlagen: both heads and top of the paperwork. */
+ .ic-landing img.ic-media[data-nic-media-id="19060f42-dd61-4011-ae0a-91e5084fce82"] { --ic-panorama-focus:15%; }
+ /* Interior details and facade. */
+ .ic-landing img.ic-media[data-nic-media-id="e3e56ccf-dad5-4732-bc82-43e1a61eff69"] { --ic-panorama-focus:60%; }
+ .ic-landing img.ic-media[data-nic-media-id="1a856bce-922b-426f-b508-36a01f9db0b6"] { --ic-panorama-focus:57%; }
+ .ic-landing img.ic-media[data-nic-media-id="445c11e3-74a4-4f3a-8607-79516e8eb1bb"] { --ic-panorama-focus:18%; }
+ /* New editorial images can opt into a different focus by adding a class
+    in the existing HTML editor; no new parallel media setting is needed. */
+ .ic-landing img.ic-media.ic-focus-top { --ic-panorama-focus:0%; }
+ .ic-landing img.ic-media.ic-focus-upper { --ic-panorama-focus:25%; }
+ .ic-landing img.ic-media.ic-focus-center { --ic-panorama-focus:50%; }
+ .ic-landing img.ic-media.ic-focus-lower { --ic-panorama-focus:75%; }
+ .ic-landing img.ic-media.ic-focus-bottom { --ic-panorama-focus:100%; }
+}
+
 /* Editorial benefit icons: shared by saved HTML, admin preview and public pages. */
 .ic-landing .ic-benefit-icon {
  display:block!important; width:36px!important; height:36px!important;

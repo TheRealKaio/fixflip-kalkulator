@@ -288,6 +288,8 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
 
 ## 3. Inhaltsseiten und Abstände
 
+- Redaktionelle Fotos (Startseite und Inhaltsseiten) nutzen ausschließlich im Smartphone-Querformat bis 1023 px Breite und 500 px Höhe ein Panorama von 2,35:1 über die volle verfügbare Bildbreite. Originaldateien bleiben unverändert. Der Ausschnitt der vorhandenen Motive wird anhand der Medien-ID auf die Köpfe beziehungsweise wesentlichen Motivdetails ausgerichtet; neue Motive können über die vorhandene HTML-Klasse ic-focus-top/upper/center/lower/bottom individuell ausgerichtet werden. Hochformat, Tablet, Desktop, Logos und Dokumentvorschauen bleiben unverändert.
+
 - Mieterabrechnung, Preise und Warum ImmoCheck? zeigen ihre H1 im Bildheader;
   die weiße Inhaltskarte wiederholt keine zweite H1.
 - Weiße Inhaltskarte: zentriert, volle verfügbare Breite ohne zusätzliche schmale Textspalte,
