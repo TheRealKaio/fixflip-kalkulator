@@ -82,3 +82,7 @@ body.nic-content-active:not(.nic-legal-open):not(.nic-admin-open) .app>main.sect
  .nic-home-details > summary {display:flex}
  .nic-explanation-card:has(>.nic-mobile-intro) > .nic-explanation-details[hidden] {display:block!important}
 }
+
+/* Only the automatically generated mobile disclosure; editorial FAQs stay intact. */
+.nic-mobile-read-more-off > .nic-mobile-intro,.nic-mobile-read-more-off > .nic-explanation-details > summary{display:none!important}
+.nic-mobile-read-more-off > .nic-explanation-details{padding-bottom:0!important;margin-top:0!important}
