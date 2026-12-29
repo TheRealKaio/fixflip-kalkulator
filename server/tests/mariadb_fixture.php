@@ -13,11 +13,11 @@ if(($argv[1]??'')==='seed'){
  $schema=nic_backup_schema($db);
  // Exercise both the canonical fresh schema and lazy compatibility paths
  // before inserting data. Metadata, PKs, FK rules and indexes must match.
- $lazy=['nic_statistics_daily'=>'nic_statistics_table','nic_media'=>'nic_media_table',
+ $lazy=['nic_statistics_daily'=>'nic_statistics_table','nic_budget_statistics'=>'nic_budget_statistics_table','nic_media'=>'nic_media_table',
      'nic_user_data'=>'nic_user_data_table','nic_user_documents'=>'nic_user_documents_table',
      'nic_totp'=>'nic_totp_table','nic_totp_reset_required'=>'nic_totp_reset_table',
      'nic_email_changes'=>'nic_email_change_table'];
- if(count($schema)!==18||array_diff_key($lazy,$schema))throw new RuntimeException('Canonical schema incomplete');
+ if(count($schema)!==19||array_diff_key($lazy,$schema))throw new RuntimeException('Canonical schema incomplete');
  foreach($lazy as $table=>$ensure){
     $db->exec('DROP TABLE '.nic_backup_identifier($table));
     $ensure($db);
@@ -123,7 +123,13 @@ if(($argv[1]??'')==='seed'){
   nic_query($db,'INSERT INTO nic_user_documents(user_id,kind,document_key,metadata,binary_data,binary_field,mime_type,updated_at) VALUES (?,?,?,?,?,?,?,?)',[str_repeat($label,32),'pdfs','shared-key',nic_backup_json(['id'=>'shared-key']),"%PDF-1.4 fixture ".$label.chr(0).chr(255),'pdf','application/pdf',nic_now()]);
  }
  nic_query($db,"INSERT INTO nic_user_data(user_id,namespace,payload,revision,updated_at) VALUES (?,'settlement-mail-oauth-connection',?,1,?)",[$owner,'{"cipher":"synthetic-oauth-credential"}',nic_now()]);
+ nic_query($db,'INSERT INTO nic_budget_statistics(stat_date,monthly_income,monthly_expenses,loan_amount,adults,children) VALUES (?,?,?,?,?,?)',[(new DateTimeImmutable('today',new DateTimeZone('Europe/Berlin')))->format('Y-m-d'),4600,2100,320000,2,1]);
  $snapshot=nic_backup_snapshot($db);$pass='synthetic backup test password';
+ if($snapshot['tables']['nic_budget_statistics']['count']!==1)throw new RuntimeException('Budget statistics missing from backup');
+ $legacy=$snapshot;unset($legacy['schema']['nic_budget_statistics'],$legacy['tables']['nic_budget_statistics']);
+ $legacy['schemaHash']=hash('sha256',nic_backup_json($legacy['schema']));
+ $migrated=nic_backup_migrate($legacy,$snapshot['schema']);
+ if($migrated['tables']['nic_budget_statistics']['count']!==0)throw new RuntimeException('Legacy backup migration creates unexpected budget records');
  $namespaceIndex=array_search('namespace',array_column($snapshot['schema']['nic_user_data']['columns'],'COLUMN_NAME'),true);
  foreach($snapshot['tables']['nic_user_data']['rows'] as $row){
   if(base64_decode($row[$namespaceIndex],true)==='settlement-mail-oauth-connection')throw new RuntimeException('OAuth credentials present in backup');
@@ -139,9 +145,10 @@ if(($argv[1]??'')==='seed'){
  $snapshot=nic_backup_snapshot($db);$schema=nic_backup_schema($db);
  if(!in_array('backup_probe',array_column($schema['nic_user_data']['columns'],'COLUMN_NAME'),true))throw new RuntimeException('New column missing');
  $db->exec('DELETE FROM nic_users');
- foreach(['nic_settings','nic_audit','nic_statistics_daily','nic_media','nic_rate_limits'] as $table)$db->exec('DELETE FROM '.$table);
+ foreach(['nic_settings','nic_audit','nic_statistics_daily','nic_budget_statistics','nic_media','nic_rate_limits'] as $table)$db->exec('DELETE FROM '.$table);
  $restored=nic_backup_restore_empty($db,nic_backup_open(nic_backup_seal($snapshot,$pass),$pass));
  if($restored!==nic_backup_validate($snapshot,$schema))throw new RuntimeException('Restore count mismatch');
+ if((int)nic_query($db,'SELECT monthly_income FROM nic_budget_statistics')->fetchColumn()!==4600)throw new RuntimeException('Budget statistics lost after restore');
  if(nic_query($db,"SELECT backup_probe FROM nic_user_data WHERE user_id=?", [str_repeat('b',32)])->fetchColumn()!=='Unicode test field')throw new RuntimeException('New field lost');
  if((int)nic_query($db,'SELECT COUNT(*) FROM nic_sessions')->fetchColumn()!==0)throw new RuntimeException('Old sessions restored');
  foreach(['b','e'] as $label){
@@ -345,7 +352,7 @@ if(($argv[1]??'')==='seed'){
  echo json_encode(['csrf'=>$csrf,'factor'=>nic_totp_code($secret,intdiv(time(),30))]);
 }elseif(($argv[1]??'')==='backup-api-mutate'){
  $scope=$argv[2]??'';
- if($scope==='website')$db->exec("UPDATE nic_settings SET revision=revision+1000");
+ if($scope==='website'){$db->exec("UPDATE nic_settings SET revision=revision+1000");$db->exec("UPDATE nic_budget_statistics SET monthly_income=monthly_income+100");}
  elseif($scope==='users')$db->exec("UPDATE nic_user_documents SET binary_data=CONCAT(binary_data,'API mutation') WHERE binary_data IS NOT NULL");
  else throw new RuntimeException('Unknown scope');
 }elseif(($argv[1]??'')==='backup-api-hashes'){

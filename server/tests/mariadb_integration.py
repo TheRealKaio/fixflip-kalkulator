@@ -436,6 +436,35 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
             statistic_before=call("statistics",who="c",token=admin_token)[0]["events"]["page_view"]
             assert call("statistics-event",{"event":"page_view","section":"website","device":"Test","system":"Test","source":"Test"})[0]["ok"]
             assert call("statistics",who="c",token=admin_token)[0]["events"]["page_view"]==statistic_before+1
+            # Real HTTP budget collection: legacy/no consent, invalid payload, anonymous valid values, admin only.
+            values={"income":4600,"expenses":2100,"loan":320000,"adults":2,"children":1}
+            event={"event":"calculate","section":"budget","calculator":"budget","budget":values,"budgetConsent":True}
+            call("statistics-event",{**event,"budgetConsent":False},status=400)
+            call("statistics-event",{**event,"budget":{**values,"income":4653}},status=400)
+            call("statistics-event",{**event,"budget":{**values,"userId":"not-allowed"}},status=400)
+            call("statistics-event",{**event,"calculator":"rent"},status=400)
+            call("statistics",status=401)
+            call("statistics",who="b",status=403)
+            baseline=call("statistics",who="c",token=admin_token)[0]["budget"]["count"]
+            assert call("statistics-event",event)[0]["ok"]
+            assert call("statistics-event",{**event,"budget":{"income":5400,"expenses":2300,"loan":360000,"adults":1,"children":0}})[0]["ok"]
+            result=call("statistics",who="c",token=admin_token)[0]["budget"]
+            assert result["count"]==baseline+2 and result["rows"][0]["income"]==5400
+            assert set(result["rows"][0])=={"id","date","income","expenses","loan","adults","children"}
+            assert baseline in (0,1)
+            for key in values:
+                expected=sum(row[key] for row in result["rows"])/result["count"]
+                assert abs(result["averages"][key]-expected)<0.001,(key,result["averages"],expected)
+            older=call("statistics",who="c",token=admin_token,query={"days":30,"budgetBefore":result["rows"][0]["id"]})[0]["budget"]
+            assert len(older["rows"])==baseline+1 and older["rows"][0]["income"]==4600
+            call("statistics",who="c",token=admin_token,query={"budgetBefore":"invalid"},status=400)
+            call("statistics-reset",{},who="b",status=403)
+            assert call("statistics-reset",{},who="c",token=admin_token)[0]["ok"]
+            empty=call("statistics",who="c",token=admin_token)[0]["budget"]
+            assert empty["count"]==0 and empty["rows"]==[] and all(x is None for x in empty["averages"].values())
+            # Retain one synthetic row for the full/website backup restore assertions.
+            assert call("statistics-event",event)[0]["ok"]
+            print("PASS: consented rounded budget rows, averages, admin-only list and complete reset")
             media_id="1c8b507a-2328-4167-8ea4-659dfb299d0d"
             # Small synthetic PDF. The media endpoint verifies MIME/signature.
             media_bytes=b"%PDF-1.4\n%%EOF\n"
@@ -1087,7 +1116,7 @@ with tempfile.TemporaryDirectory(prefix="nic-ci-") as temp:
                 evidence.setdefault(table,{}).setdefault(operation,set()).add(route)
             canonical=set(__import__("re").findall(r"CREATE TABLE IF NOT EXISTS (nic_[a-z_]+)",(private/"schema.sql").read_text()))
             assert set(evidence)==canonical,("Runtime functional SQL missing or unexpected",sorted(canonical-set(evidence)),sorted(set(evidence)-canonical))
-            print("PASS: all 18 tables had successful functional SQL in real API paths (not setup/health/backup)")
+            print("PASS: all 19 tables had successful functional SQL in real API paths (not setup/health/backup)")
             for table,operations in sorted(evidence.items()):
                 print("TABLE-USE",table, json.dumps({op:sorted(routes) for op,routes in sorted(operations.items())}))
         finally:

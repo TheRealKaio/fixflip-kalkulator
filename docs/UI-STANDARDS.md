@@ -351,6 +351,7 @@ Das Drucklayout für PDFs hat eigene Einstellungen.
   nutzt der grüne Button „Untertexte (px)“, sonst die Grundschriftgröße. Reicht die
   Breite für die Beschriftung nicht aus, wächst der Button mit dem Textumbruch. Das X setzt die Werte der geöffneten Maske
   nach Bestätigung zurück.
+- In Sanierungs- und Modernisierungsmasken (Eigennutzung, Vermietung, Fix & Flip) sind die editierbaren Teilflächen vor m² auch leer durch eine dezente Unterlinie sichtbar. Eine ausdrücklich eingegebene Teilfläche berechnet und übernimmt unmittelbar den Betrag des entsprechenden Gewerks nach dem vorhandenen Richtwert; andere unverbindliche Vorschläge bleiben unverändert. Ein manuell eingegebener Eurobetrag bleibt bei Flächenänderungen erhalten. Mehrstellige und dezimale Flächeneingaben bleiben fokussiert; bestehende Summen, Puffer, Speicher- und Modusgrenzen gelten unverändert.
 - Im Budget-Rechner steht in der Karte „4. Dein monatlich verfügbares Budget“ ein
   grüner Button „Budget in Finanzierung übernehmen“ in einer eigenen, mittig ausgerichteten
   Zeile. Darunter erklärt der Untertext „Monatsrate, Zinssatz und Tilgung werden übernommen.“
@@ -1110,3 +1111,9 @@ verlangt. Admin-Datensicherung unverändert; keine Demo-Daten auf den Server.
 - Adminbereich „Importfehler“: „Aktualisieren“ rechts als dunkelgrüner Textlink ohne Rahmen, Hintergrund oder Schatten, mit proportionalem 22-px-SVG aus zwei gebogenen Pfeilen davor. Link und Symbol bilden eine Einheit, vertikal mittig zum Überschriften-/Statusblock; zur Übersicht mit Meldungen besteht kein zusätzlicher Leerraum. Nur die Beschriftung wird beim Maus-Hover unterstrichen; Tastaturfokus bleibt sichtbar, Zugriff und Aktualisierungslogik unverändert.
 
 - Redaktioneller Abschnitt mit genau zwei direkten Verlinkungen über die volle Inhaltsbox (z. B. „Warum ImmoCheck?“): auf Tablet und Desktop zwei gleich breite nebeneinanderliegende Buttons mit 12 CSS-px Abstand; auf Smartphone in Hoch- und Querformat unverändert untereinander mit voller verfügbarer Breite. Mindestens 16 CSS-px Abstand zwischen Fließtext und Buttonbereich; bestehende Buttonfarben, Typografie, Links und Spalten mit Bildern unverändert.
+
+## Admin: Budgetrechner-Statistik
+
+- In der bestehenden Admin-Statistik unmittelbar vor „Was die Zahlen bedeuten“: fünf Durchschnittskacheln (monatliche Gesamteinnahmen/feste Ausgaben, maximal mögliche Kreditsumme, Erwachsene/Kinder). Die vorhandene Datenquellen-/Zeitraumauswahl gilt auch hier; Budgetwerte nur aus der internen Datenbank, nicht aus Google Analytics oder einer lokalen Vorschau. Geldbeträge ohne erfundene Daten, bei leerem Bestand ein Strich.
+- Ein einziger Aufklapppfeil links am Berechnungsprotokoll; standardmäßig geschlossen. Aufgeklappt fortlaufend eine Berechnung je Zeile, neueste zuerst, fünf Zeilen im scrollbaren Bereich, weitere per Scrollen laden. Desktop/Tablet Tabellenspalten, im schmalen Hochformat beschriftete Werte je Zeile ohne horizontales Überlaufen. Die Kacheln bleiben sichtbar. Die vorhandene zentrale Rücksetzfunktion löscht nach Bestätigung auch das Budgetprotokoll.
+- Statistik nur nach ausdrücklich erweiterter Einwilligung; frühere Zustimmung zu Nutzungszahlen allein erfasst keine Budgetwerte. Nur auf 100 € gerundete Einnahmen/Ausgaben, auf 1.000 € gerundete Kreditsumme, Erwachsenen-/Kinderzahl und Kalendertag, höchstens 90 Tage. Keine Kontozuordnung, Gerätekennung oder IP-Adresse im Protokoll und keine Übertragung dieser Werte an Google. Keine Rechnerpersistenz, keine personenbezogene Wiederherstellung; ausschließlich aggregierbare Statistik.

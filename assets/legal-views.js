@@ -31,6 +31,7 @@ function render(){
   node('h2','Inhalt noch nicht hinterlegt',article);
   node('p',active==='datenschutz'?'Die vollständige Datenschutzerklärung wird noch erstellt. Die hier angezeigten Betreiberangaben ersetzen keine vollständige Datenschutzerklärung.':'Ein vollständiger AGB-Text wurde noch nicht hinterlegt. Die hier angezeigten Anbieterangaben stellen keine Allgemeinen Geschäftsbedingungen dar.',article);
  }
+ if(['datenschutz','cookie-hinweis'].includes(active)&&S.budgetStatisticsNotice){node('h2','Interne Budgetrechner-Statistik',article);node('p',S.budgetStatisticsNotice,article);}
  if(active==='cookie-hinweis'){const button=node('button','Cookie-Einstellungen ändern',article);button.type='button';button.addEventListener('click',()=>window.NICAnalytics?.openConsent());}
 }
 function close(){

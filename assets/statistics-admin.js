@@ -4,18 +4,37 @@ const C=window.NICStatsCore,$=id=>document.getElementById(id),STORAGE='nic_stati
 if(!C||!$('statsSource'))return;
 const labels={budget:'Budget',own:'Eigennutzung',rent:'Vermietung',flip:'Fix & Flip',finance:'Finanzierungsrechner',settlement:'Mieterabrechnung'};
 const metrics=[['page_view','Seitenaufrufe'],['calculator_use','Rechner-Nutzungen'],['calculate','Kalkulationen'],['pdf_download','PDF-Downloads'],['pdf_share','PDF geteilt']];
-let token='',expires=0,requestSerial=0,identityPromise=null,authorizedClient='';
+let token='',expires=0,requestSerial=0,identityPromise=null,authorizedClient='',budgetNext=null,budgetLoading=false;
 function counter(n){return n==null?'—':new Intl.NumberFormat('de-DE').format(n);}
 function authStatus(text){$('statsAuthStatus').textContent=text;}
 function source(){return $('statsSource').value;}
 function updateResetVisibility(){const b=$('statsReset');if(b)b.hidden=source()!=='database'||!window.NICAccess?.enabled||$('panel-stats').hidden;}
+const budgetFields=[['income','Ø Einnahmen','pro Monat'],['expenses','Ø feste Ausgaben','pro Monat'],['loan','Ø Kredithöhe','max. möglicher Kredit'],['adults','Ø Erwachsene','je Haushalt'],['children','Ø Kinder','je Haushalt']];
+const budgetLabels=['Datum','Einnahmen / Mtl.','Ausgaben / Mtl.','Kredithöhe','Erwachsene','Kinder'];
+function budgetMoney(n){return n==null?'—':new Intl.NumberFormat('de-DE',{maximumFractionDigits:0}).format(n)+' €';}
+function budgetMean(n){return n==null?'—':new Intl.NumberFormat('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n);}
+function appendBudgetRows(rows){for(const item of rows||[]){const row=document.createElement('tr');const date=String(item.date||'').split('-').reverse().join('.');const values=[date,budgetMoney(item.income),budgetMoney(item.expenses),budgetMoney(item.loan),counter(item.adults),counter(item.children)];values.forEach((value,i)=>{const cell=document.createElement('td');cell.textContent=value;cell.setAttribute('data-label',budgetLabels[i]);row.append(cell);});$('budgetStatsRows').append(row);}}
+function renderBudget(data){
+ const metrics=$('budgetStatsMetrics'),rows=$('budgetStatsRows'),scroll=$('budgetStatsScroll');if(!metrics||!rows||!scroll)return;
+ metrics.replaceChildren();rows.replaceChildren();scroll.scrollTop=0;budgetNext=data?.nextBefore||null;budgetLoading=false;
+ for(const [key,label,unit] of budgetFields){const card=document.createElement('div');card.className='stats-metric';const name=document.createElement('span');name.textContent=label;const value=document.createElement('strong');value.textContent=['adults','children'].includes(key)?budgetMean(data?.averages?.[key]):budgetMoney(data?.averages?.[key]);const note=document.createElement('small');note.textContent=unit;card.append(name,value,note);metrics.append(card);}
+ const count=data?.count??null;$('budgetStatsNotice').textContent=count===null?'Budgetwerte sind nur in der zentralen Datenbank verfügbar.':counter(count)+' erfasste Berechnungen · Interne Statistik · nur mit Zustimmung';
+ $('budgetStatsCount').textContent=count===null?'—':counter(count)+' Einträge';$('budgetStatsMore').textContent=count===null?'Keine verbundenen Budgetdaten.':count===0?'Noch keine Budgetberechnungen erfasst.':count>5?'Weitere Einträge durch Scrollen.':'';
+ appendBudgetRows(data?.rows);
+}
+async function loadMoreBudget(){
+ const scroll=$('budgetStatsScroll');if(!scroll||!budgetNext||budgetLoading||source()!=='database'||scroll.scrollTop+scroll.clientHeight<scroll.scrollHeight-60)return;
+ const cursor=budgetNext,serial=requestSerial;budgetLoading=true;
+ try{const data=await window.NICAccess.loadStatistics(Number($('statsDays').value),cursor);if(serial!==requestSerial||source()!=='database')return;appendBudgetRows(data.budget?.rows);budgetNext=data.budget?.nextBefore||null;}catch(err){if(serial===requestSerial)$('budgetStatsMore').textContent='Weitere Einträge konnten nicht geladen werden. Aktualisieren und erneut versuchen.';}finally{if(serial===requestSerial)budgetLoading=false;}
+}
+$('budgetStatsScroll')?.addEventListener('scroll',loadMoreBudget);
 function drawDimension(id,values,empty='Noch keine erfassten Aufrufe.'){
  const root=$(id);root.replaceChildren();const rows=Object.entries(values||{}).sort((a,b)=>b[1]-a[1]).slice(0,10);
  if(!rows.length){const p=document.createElement('p');p.className='stats-empty';p.textContent=empty;root.append(p);return;}
  for(const [name,count] of rows){const row=document.createElement('div');row.className='stats-dimension';const span=document.createElement('span');span.textContent=name;const value=document.createElement('strong');value.textContent=counter(count);row.append(span,value);root.append(row);}
 }
 function render(data,notice,countries=null){
- $('statsNotice').textContent=notice;$('statsMetrics').replaceChildren();
+ $('statsNotice').textContent=notice;$('statsMetrics').replaceChildren();renderBudget(source()==='database'?data?.budget:null);
  for(const [key,label] of metrics){const card=document.createElement('div');card.className='stats-metric';const name=document.createElement('span');name.textContent=label;const value=document.createElement('strong');value.textContent=counter(data?.events[key]);card.append(name,value);$('statsMetrics').append(card);}
  $('statsCalculatorRows').replaceChildren();
  for(const key of C.CALCULATORS){const row=document.createElement('tr'),name=document.createElement('th');name.scope='row';name.textContent=labels[key];row.append(name);for(const metric of ['page_view','calculator_use','calculate','pdf_download','pdf_share']){const cell=document.createElement('td');cell.textContent=key==='settlement'&&metric!=='page_view'?'—':counter(data?.calculators?.[key]?.[metric]??0);row.append(cell);}$('statsCalculatorRows').append(row);}
@@ -57,7 +76,7 @@ $('statsConnect').addEventListener('click',async()=>{
 });
 $('statsDisconnect').addEventListener('click',()=>{token='';expires=0;authorizedClient='';$('statsDisconnect').hidden=true;authStatus('Verbindung auf dieser Seite getrennt. Es werden keine weiteren Berichte abgefragt.');refresh();});
 ['statsSource','statsDays'].forEach(id=>$(id).addEventListener('change',()=>{updateResetVisibility();refresh();}));$('statsRefresh').addEventListener('click',refresh);
-$('statsReset').addEventListener('click',async()=>{if(!window.NICAccess?.enabled)return;if(!confirm('Alle in der zentralen Datenbank gespeicherten Statistikdaten werden endgültig gelöscht. Fortfahren?'))return;const button=$('statsReset');button.disabled=true;authStatus('Statistikdaten werden gelöscht …');try{const result=await window.NICAccess.resetStatistics();await refresh();authStatus('Statistikdaten gelöscht ('+new Intl.NumberFormat('de-DE').format(result.deleted)+' Datensätze).');}catch(error){authStatus('Löschen fehlgeschlagen: '+error.message);}finally{button.disabled=false;}});
+$('statsReset').addEventListener('click',async()=>{if(!window.NICAccess?.enabled)return;if(!confirm('Alle in der zentralen Datenbank gespeicherten Statistikdaten werden endgültig gelöscht. Fortfahren?'))return;const button=$('statsReset');button.disabled=true;$('statsResetStatus').textContent='Statistikdaten werden gelöscht …';try{const result=await window.NICAccess.resetStatistics();await refresh();$('statsResetStatus').textContent='Statistikdaten einschließlich Budgetprotokoll gelöscht ('+new Intl.NumberFormat('de-DE').format(result.deleted)+' Datensätze).';}catch(error){$('statsResetStatus').textContent='Löschen fehlgeschlagen: '+error.message;}finally{button.disabled=false;}});
 updateResetVisibility();window.addEventListener('storage',e=>{if(e.key===STORAGE&&source()==='local')refresh();});window.addEventListener('nic:statistics-updated',()=>{if(source()==='local')refresh();});
 refresh();
 })();

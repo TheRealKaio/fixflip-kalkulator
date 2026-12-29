@@ -443,6 +443,23 @@ function nic_audit(PDO $db, ?string $actor, string $action, ?string $target = nu
     nic_query($db, 'INSERT INTO nic_audit(actor_id,action,target_id,created_at) VALUES (?,?,?,?)', [$actor,$action,$target,nic_now()]);
 }
 function nic_statistics_table(PDO $db): void { nic_ensure_table($db,'nic_statistics_daily'); }
+function nic_budget_statistics_table(PDO $db): void { nic_ensure_table($db,'nic_budget_statistics'); }
+function nic_budget_statistics_values(mixed $value): ?array {
+    if(!is_array($value)||count($value)!==5)return null;
+    $limits=['income'=>[0,1000000,100],'expenses'=>[0,1000000,100],'loan'=>[0,100000000,1000],'adults'=>[1,4,1],'children'=>[0,5,1]];
+    $out=[];foreach($limits as $key=>[$min,$max,$step]){
+        $n=$value[$key]??null;if(!is_int($n)||$n<$min||$n>$max||$n%$step!==0)return null;$out[]=$n;
+    }return $out;
+}
+function nic_budget_statistics_page(PDO $db,string $from,string $through,?string $before=null): array {
+    $params=[$from,$through];$filter='stat_date>=? AND stat_date<=?';
+    if($before!==null){$filter.=' AND id<?';$params[]=$before;}
+    $rows=nic_query($db,'SELECT CAST(id AS CHAR) AS id,stat_date AS date,monthly_income AS income,monthly_expenses AS expenses,loan_amount AS loan,adults,children FROM nic_budget_statistics WHERE '.$filter.' ORDER BY id DESC LIMIT 101',$params)->fetchAll(PDO::FETCH_ASSOC);
+    $more=count($rows)>100;if($more)array_pop($rows);
+    $next=$more?(string)$rows[count($rows)-1]['id']:null;
+    foreach($rows as &$row){$row['id']=(string)$row['id'];foreach(['income','expenses','loan','adults','children'] as $key)$row[$key]=(int)$row[$key];}unset($row);
+    return ['rows'=>$rows,'nextBefore'=>$next];
+}
 function nic_remove_account(PDO $db, string $id): void {
     nic_query($db,'UPDATE nic_settings SET updated_by=NULL WHERE updated_by=?',[$id]);
     nic_query($db,'UPDATE nic_audit SET actor_id=NULL WHERE actor_id=?',[$id]);
@@ -2150,7 +2167,7 @@ function nic_backup_json(mixed $v): string {
     return json_encode($v,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
 }
 function nic_backup_schema(PDO $db): array {
-    $classes=['nic_users'=>'data','nic_coupons'=>'data','nic_product_grants'=>'data','nic_product_usage'=>'data','nic_employee_defaults'=>'data','nic_employee_permissions'=>'data','nic_settings'=>'data','nic_audit'=>'data','nic_statistics_daily'=>'data','nic_media'=>'data','nic_user_data'=>'data','nic_user_documents'=>'data','nic_totp'=>'security','nic_totp_reset_required'=>'security','nic_sessions'=>'temporary','nic_challenges'=>'temporary','nic_rate_limits'=>'temporary','nic_email_changes'=>'temporary'];
+    $classes=['nic_users'=>'data','nic_coupons'=>'data','nic_product_grants'=>'data','nic_product_usage'=>'data','nic_employee_defaults'=>'data','nic_employee_permissions'=>'data','nic_settings'=>'data','nic_audit'=>'data','nic_statistics_daily'=>'data','nic_budget_statistics'=>'data','nic_media'=>'data','nic_user_data'=>'data','nic_user_documents'=>'data','nic_totp'=>'security','nic_totp_reset_required'=>'security','nic_sessions'=>'temporary','nic_challenges'=>'temporary','nic_rate_limits'=>'temporary','nic_email_changes'=>'temporary'];
     $out=[];
     foreach(nic_query($db,"SELECT TABLE_NAME,ENGINE,TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME")->fetchAll(PDO::FETCH_ASSOC) as $row){
         $name=$row['TABLE_NAME'];
@@ -2189,7 +2206,7 @@ function nic_backup_rows(PDO $db,string $name,array $spec,int &$bytes): array {
 function nic_backup_scope_tables(array $schema,string $scope): array {
     $groups=[
         'users'=>['nic_users','nic_user_data','nic_user_documents','nic_totp','nic_totp_reset_required','nic_employee_permissions','nic_coupons','nic_product_grants','nic_product_usage'],
-        'website'=>['nic_settings','nic_media','nic_employee_defaults','nic_statistics_daily'],
+        'website'=>['nic_settings','nic_media','nic_employee_defaults','nic_statistics_daily','nic_budget_statistics'],
         'audit'=>['nic_audit']
     ];
     $permanent=array_filter($schema,static fn($spec)=>$spec['class']!=='temporary');
@@ -2506,7 +2523,7 @@ function nic_backup_migrate(array $snapshot,array $target): array {
     if(array_diff_key($source,$target))throw new InvalidArgumentException('Tabellenänderung benötigt eine explizite Migration.');
     $newTables=array_diff_key($target,$source);
     foreach($newTables as $name=>$spec){
-        if(!in_array($name,['nic_employee_defaults','nic_employee_permissions','nic_coupons','nic_product_grants','nic_product_usage'],true))
+        if(!in_array($name,['nic_employee_defaults','nic_employee_permissions','nic_coupons','nic_product_grants','nic_product_usage','nic_budget_statistics'],true))
             throw new InvalidArgumentException('Tabellenänderung benötigt eine explizite Migration.');
         $snapshot['tables'][$name]=['rows'=>[],'count'=>0,'sha256'=>hash('sha256','[]')];
     }
@@ -2544,7 +2561,7 @@ function nic_backup_migrate(array $snapshot,array $target): array {
     }
     $snapshot['tables']=array_replace(array_intersect_key($target,$snapshot['tables']),$snapshot['tables']);
     $snapshot['schema']=$target;$snapshot['schemaHash']=hash('sha256',nic_backup_json($target));
-    $snapshot['migration']=['version'=>isset($newTables['nic_product_usage'])?'20261216-product-usage':($newTables?'20261216-product-access':($roleExpanded?'20261215-user-roles':'nullable-additions-v1')),'columns'=>$changed];
+    $snapshot['migration']=['version'=>isset($newTables['nic_budget_statistics'])?'20261230-budget-statistics':(isset($newTables['nic_product_usage'])?'20261216-product-usage':($newTables?'20261216-product-access':($roleExpanded?'20261215-user-roles':'nullable-additions-v1'))),'columns'=>$changed];
     nic_backup_validate($snapshot,$target);
     return $snapshot;
 }
@@ -4008,9 +4025,19 @@ function nic_run(): void {
         $calculator=is_string($calculator)?$calculator:'';
         $dimension=static function(mixed $value,int $max,string $fallback):string{if(!is_string($value)||!preg_match('//u',$value))return $fallback;$value=trim($value);if($value===''||strlen($value)>$max||preg_match('/[\\x00-\\x1f\\x7f]/u',$value))return $fallback;return $value;};
         $device=$event==='page_view'?$dimension($input['device']??null,32,'Unbekannt'):'';$system=$event==='page_view'?$dimension($input['system']??null,40,'Unbekannt'):'';$source=$event==='page_view'?$dimension($input['source']??null,120,'Direkt / unbekannt'):'';
+        $budget=null;
+        if(array_key_exists('budget',$input)){
+            if($event!=='calculate'||$section!=='budget'||$calculator!=='budget'||($input['budgetConsent']??null)!==true||($budget=nic_budget_statistics_values($input['budget']))===null)nic_fail('Ungültige Budgetstatistik.');
+            nic_budget_statistics_table($db);
+        }
         nic_limit($db,$c,'statistics-event',$_SERVER['REMOTE_ADDR']??'',60,120);nic_statistics_table($db);$today=(new DateTimeImmutable('now',new DateTimeZone('Europe/Berlin')))->format('Y-m-d');
+        $db->beginTransaction();
         $dimensionHash=hash('sha256',json_encode([$section,$calculator,$device,$system,$source],JSON_THROW_ON_ERROR));nic_query($db,'INSERT INTO nic_statistics_daily(stat_date,event_name,dimension_hash,section_name,calculator,device,operating_system,source,hits) VALUES (?,?,?,?,?,?,?,?,1) ON DUPLICATE KEY UPDATE hits=hits+1',[$today,$event,$dimensionHash,$section,$calculator,$device,$system,$source]);
-        nic_reply(['ok'=>true]);
+        if($budget!==null){
+            nic_query($db,'INSERT INTO nic_budget_statistics(stat_date,monthly_income,monthly_expenses,loan_amount,adults,children) VALUES (?,?,?,?,?,?)',[$today,...$budget]);
+            nic_query($db,'DELETE FROM nic_budget_statistics WHERE stat_date<?',[(new DateTimeImmutable($today))->modify('-89 days')->format('Y-m-d')]);
+        }
+        $db->commit();nic_reply(['ok'=>true]);
     }
     nic_product_routes($db,$c,$route,$method,$input);
     if($route==='product-catalog'&&$method==='GET'){
@@ -4068,13 +4095,21 @@ function nic_run(): void {
     if ($route==='statistics' && $method==='GET') {
         nic_statistics_table($db);$days=(int)($_GET['days']??30);if(!in_array($days,[7,30,90],true))nic_fail('Ungültiger Statistikzeitraum.');
         $today=new DateTimeImmutable('today',new DateTimeZone('Europe/Berlin'));$from=$today->modify('-'.($days-1).' days')->format('Y-m-d');
+        nic_budget_statistics_table($db);$through=$today->format('Y-m-d');
+        if(isset($_GET['budgetBefore'])){
+            $before=$_GET['budgetBefore'];if(!is_string($before)||!preg_match('/^[1-9][0-9]{0,19}$/D',$before))nic_fail('Ungültiger Protokollzeiger.');
+            nic_reply(['budget'=>nic_budget_statistics_page($db,$from,$through,$before)]);
+        }
+        $budget=nic_budget_statistics_page($db,$from,$through);
+        $avg=nic_query($db,'SELECT COUNT(*) AS count,AVG(monthly_income) AS income,AVG(monthly_expenses) AS expenses,AVG(loan_amount) AS loan,AVG(adults) AS adults,AVG(children) AS children FROM nic_budget_statistics WHERE stat_date>=? AND stat_date<=?',[$from,$through])->fetch(PDO::FETCH_ASSOC);
+        $budget['count']=(int)$avg['count'];unset($avg['count']);$budget['averages']=array_map(static fn($v)=>$v===null?null:(float)$v,$avg);
         $rows=nic_query($db,'SELECT event_name,calculator,device,operating_system,source,SUM(hits) AS hits FROM nic_statistics_daily WHERE stat_date>=? AND stat_date<=? GROUP BY event_name,calculator,device,operating_system,source',[$from,$today->format('Y-m-d')])->fetchAll(PDO::FETCH_ASSOC);
         $events=['page_view'=>0,'calculator_use'=>0,'calculate'=>0,'pdf_download'=>0,'pdf_share'=>0];$calculators=[];foreach(['budget','own','rent','flip','finance','settlement'] as $key)$calculators[$key]=['page_view'=>0,'calculator_use'=>0,'calculate'=>0,'pdf_download'=>0,'pdf_share'=>0];$breakdowns=['devices'=>[],'systems'=>[],'sources'=>[]];
         foreach($rows as $row){$event=$row['event_name'];$count=(int)$row['hits'];if(array_key_exists($event,$events))$events[$event]+=$count;$key=$row['calculator'];if(isset($calculators[$key][$event]))$calculators[$key][$event]+=$count;if($event==='page_view'){foreach(['device'=>'devices','operating_system'=>'systems','source'=>'sources'] as $field=>$target){$value=$row[$field];if($value!=='')$breakdowns[$target][$value]=($breakdowns[$target][$value]??0)+$count;}}}
-        nic_reply(['events'=>$events,'calculators'=>$calculators,'devices'=>$breakdowns['devices'],'systems'=>$breakdowns['systems'],'sources'=>$breakdowns['sources'],'from'=>$from,'through'=>$today->format('Y-m-d')]);
+        nic_reply(['events'=>$events,'calculators'=>$calculators,'devices'=>$breakdowns['devices'],'systems'=>$breakdowns['systems'],'sources'=>$breakdowns['sources'],'from'=>$from,'through'=>$through,'budget'=>$budget]);
     }
     if ($route==='statistics-reset' && $method==='POST') {
-        nic_statistics_table($db);$db->beginTransaction();nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');$deleted=$db->exec('DELETE FROM nic_statistics_daily');nic_audit($db,$admin['id'],'statistics-reset');$db->commit();nic_reply(['ok'=>true,'deleted'=>max(0,(int)$deleted)]);
+        nic_statistics_table($db);nic_budget_statistics_table($db);$db->beginTransaction();nic_query($db,'SELECT id FROM nic_settings WHERE id=1 FOR UPDATE');$deleted=$db->exec('DELETE FROM nic_statistics_daily');$deleted+=$db->exec('DELETE FROM nic_budget_statistics');nic_audit($db,$admin['id'],'statistics-reset');$db->commit();nic_reply(['ok'=>true,'deleted'=>max(0,(int)$deleted)]);
     }
     if ($route==='settings' && $method==='POST') {
         $s=nic_clean_settings($input['settings']??null);$revision=$input['revision']??null;

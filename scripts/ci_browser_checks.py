@@ -74,6 +74,7 @@ GROUPS = {
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_pwa_install.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_calculator_styles.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_desktop_density.cjs',
+            'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_renovation_area_inputs.cjs',
         ],
     },
     'explanations-and-footer': {
@@ -81,6 +82,7 @@ GROUPS = {
         "commands": [
             'python -m unittest discover -s scripts -p test_calculator_explanations.py',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_calculator_explanations.cjs',
+            'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_budget_statistics.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_editorial_panorama.cjs',
             'NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_action_footer_gap.cjs',
             'python scripts/verify_seo_safe_area.py _site',
