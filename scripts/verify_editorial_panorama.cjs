@@ -20,7 +20,7 @@ function content(first,last,home){
 }
 Object.assign(settings.content.welcome,{description:content(0,3,true),mobileReadMore:false});
 Object.assign(settings.content.settlement,{description:content(3,8,false),mobileReadMore:false});
-const fixtureSvg='<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1600"><rect width="1600" height="1600" fill="#cbd5d1"/><circle cx="800" cy="400" r="160" fill="#075c55"/></svg>';
+const fixturePng=fs.readFileSync('_site/apple-touch-icon.png'); // existing square raster fixture, no real customer media
 (async()=>{
  for(const engine of [chromium,webkit]){
   const browser=await engine.launch({headless:true});
@@ -28,7 +28,7 @@ const fixtureSvg='<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1
    const page=await browser.newPage({viewport:{width:844,height:390},serviceWorkers:'block'});
    await page.route('**/*',async r=>{
     const u=new URL(r.request().url());
-    if(u.searchParams.get('r')==='media')return r.fulfill({contentType:'image/svg+xml',body:fixtureSvg});
+    if(u.searchParams.get('r')==='media')return r.fulfill({contentType:'image/png',body:fixturePng});
     if(u.pathname.endsWith('/backend-config.json'))return r.fulfill({json:{enabled:true,apiUrl:'https://neustart-immocheck.de/api/index.php'}});
     if(u.hostname!=='localhost'){
      if(u.pathname.startsWith('/api/'))return r.fulfill({json:{settings,revision:1,user:null,csrf:'panorama-test',ok:true,ready:true}});
@@ -45,9 +45,12 @@ const fixtureSvg='<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1
     const images=page.locator('.ic-landing img.ic-media');
     await page.waitForFunction(n=>document.querySelectorAll('.ic-landing img.ic-media').length===n,expected.length);
     assert.deepEqual(await images.evaluateAll(nodes=>nodes.map(el=>el.dataset.nicMediaId)),expected.map(x=>x[0]),'Stable media identity from real content sanitizer');
-    // Trigger lazy loading before verifying the image itself.
-    await images.evaluateAll(nodes=>nodes.forEach(el=>el.loading='eager'));
-    await page.waitForFunction(()=>[...document.querySelectorAll('.ic-landing img.ic-media')].every(el=>el.naturalWidth===1600));
+    // Safari can defer offscreen lazy images even when loading is changed
+    // dynamically. Scroll each photograph into view as a visitor would.
+    for(let i=0;i<expected.length;i++){
+     await images.nth(i).scrollIntoViewIfNeeded();
+     await page.waitForFunction(id=>[...document.querySelectorAll('.ic-landing img.ic-media')].some(el=>el.dataset.nicMediaId===id&&el.naturalWidth===180),expected[i][0]);
+    }
     for(const [width,height,panorama] of [[667,375,true],[844,390,true],[932,430,true],[390,844,false],[1024,768,false],[1440,900,false]]){
      await page.setViewportSize({width,height});
      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
