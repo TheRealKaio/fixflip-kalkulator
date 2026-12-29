@@ -246,14 +246,41 @@ jobs:
           path: .preview-snapshot
           key: public-preview-v2-read-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: public-preview-v2-
-      - name: Overlay cached public content on preview only
+      # GitHub schedules can be delayed by hours. Refresh on each successful
+      # development build as well, strictly after packaging the tested release.
+      - name: Refresh public snapshot without requiring STRATO availability
+        id: public_snapshot
+        timeout-minutes: 3
+        continue-on-error: true
+        run: |
+          if python scripts/sync_preview_content.py; then
+            echo 'fresh=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::warning::Live content unavailable; use last validated public snapshot.'
+          fi
+      - name: Overlay verified public content on preview only
+        id: public_overlay
         run: |
           if [ -f .preview-snapshot/snapshot.json ]; then
-            if ! python scripts/prepare_github_preview.py --cached-snapshot .preview-snapshot; then
-              echo '::warning::Cached content invalid; use bundled preview.'
+            if python scripts/prepare_github_preview.py --cached-snapshot .preview-snapshot; then
+              echo 'available=true' >> "$GITHUB_OUTPUT"
+            else
+              echo '::warning::Public content invalid; use bundled preview.'
               python scripts/prepare_github_preview.py
             fi
           fi
+      - name: Verify actual synchronized public preview in browser
+        if: steps.public_overlay.outputs.available == 'true'
+        run: |
+          npm install --prefix /tmp/nic-preview-browser playwright@1.56.1 --no-audit --no-fund
+          /tmp/nic-preview-browser/node_modules/.bin/playwright install --with-deps chromium
+          NODE_PATH=/tmp/nic-preview-browser/node_modules node scripts/verify_synced_preview.cjs
+      - uses: actions/cache/save@v4
+        if: steps.public_snapshot.outputs.fresh == 'true' && steps.public_overlay.outputs.available == 'true'
+        continue-on-error: true
+        with:
+          path: .preview-snapshot
+          key: public-preview-v2-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Name verified preview artifact
         id: preview_artifact
         run: echo "name=github-pages-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
