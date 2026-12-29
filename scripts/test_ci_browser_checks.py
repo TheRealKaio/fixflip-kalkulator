@@ -51,9 +51,24 @@ class BrowserCheckTests(unittest.TestCase):
         self.assertNotIn("continue-on-error", browser)
         self.assertNotIn("strato_release_bundle.py pack", prepare)
         self.assertIn("strato_release_bundle.py pack", publish)
-        self.assertLess(publish.index("strato_release_bundle.py pack"), publish.index("Overlay cached public content"))
+        self.assertLess(publish.index("strato_release_bundle.py pack"), publish.index("Overlay verified public content"))
+        self.assertLess(publish.index("strato_release_bundle.py pack"), publish.index("Refresh public snapshot"))
+        self.assertLess(publish.index("Refresh public snapshot"), publish.index("Overlay verified public content"))
+        self.assertLess(publish.index("Overlay verified public content"), publish.index("node scripts/verify_synced_preview.cjs"))
+        self.assertLess(publish.index("node scripts/verify_synced_preview.cjs"), publish.index("Upload Pages artifact"))
+        self.assertIn("Live content unavailable; use last validated public snapshot", publish)
         self.assertIn("needs: [publish]", workflow.split("  deploy:\n", 1)[1])
 
+    def test_preview_sync_runs_after_successful_live_release(self):
+        workflow = (ROOT / ".github/workflows/preview-content-sync.yml").read_text()
+        self.assertIn("cron: '17 * * * *'", workflow)
+        self.assertIn("workflows: ['STRATO automatisch veroeffentlichen']", workflow)
+        self.assertIn("types: [completed]", workflow)
+        self.assertIn("github.event.workflow_run.conclusion == 'success'", workflow)
+        self.assertIn("python scripts/sync_preview_content.py", workflow)
+        self.assertIn("python scripts/strato_release_bundle.py unpack", workflow)
+        self.assertIn("node scripts/verify_synced_preview.cjs", workflow)
+        self.assertNotIn("strato_release_publish.py", workflow)
 
 if __name__ == "__main__":
     unittest.main()
