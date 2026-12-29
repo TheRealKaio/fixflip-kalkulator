@@ -39,6 +39,15 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
    assert.equal(editorialLinks.normalText,ink,'Base editorial CTA uses shared text color');
    assert.equal(editorialLinks.primaryBackground,background,'Settlement CTA follows shared responsive standard');
    assert.equal(editorialLinks.primaryText,ink,'Settlement CTA follows shared text color');
+   // Compare plain landing CTAs (settlement) with homepage editorial CTAs.
+   const dimensions=await page.evaluate(()=>{
+    const fixture=document.createElement('div');fixture.style.width='min(100%, 340px)';
+    fixture.innerHTML='<div class="ic-landing ic-home-editorial"><div class="ic-home-links"><a class="ic-cta" href="/budget/">Budget berechnen</a><a class="ic-cta" href="/vermietung/">Vermietung als Kapitalanlage</a></div></div><div class="ic-landing"><a class="ic-cta" href="/nebenkostenabrechnung/">Nebenkosten abrechnen</a><a class="ic-cta" href="/budget/">Jetzt starten</a></div>';
+    document.querySelector('.app > .footer-note').before(fixture);
+    const result=[...fixture.querySelectorAll('a.ic-cta')].map(a=>({height:a.offsetHeight,width:a.offsetWidth,parent:a.parentElement.clientWidth}));
+    fixture.remove();return result;
+   });
+   assert(dimensions.every(d=>Math.abs(d.height-dimensions[0].height)<=1&&d.height>=48&&Math.abs(d.width-d.parent)<=1),'Both editorial layouts share CTA height and available column width: '+JSON.stringify(dimensions));
    await page.goto('http://localhost/fixflip-kalkulator/admin.html',{waitUntil:'networkidle'});
    await page.waitForFunction(()=>location.hash.startsWith('#admin'),null,{timeout:10000});
    await page.locator('#nicAdminContent[data-ready="true"]').waitFor({timeout:20000}).catch(async error=>{throw new Error('Admin setup: '+JSON.stringify({url:page.url(),errors,body:await page.locator('body').getAttribute('class')})+' '+error.message);});
