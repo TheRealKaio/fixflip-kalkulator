@@ -51,6 +51,10 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
    await page.goto('http://localhost/',{waitUntil:'networkidle'});
    if(await page.locator('#nicConsentDialog[open]').count())await page.getByRole('button',{name:'Ablehnen',exact:true}).click();
    const home=page.locator('#nic-home-intro .nic-home-copy');
+   const titleStyle=el=>{const s=getComputedStyle(el);return {font:s.fontSize,color:s.color,weight:s.fontWeight,align:s.textAlign,line:s.lineHeight}};
+   const homeTitle=await home.locator('[data-home-title]').evaluate(titleStyle);
+   assert.equal(homeTitle.align,'center','Admin-managed home title is centered');
+   assert.equal(homeTitle.font,'24px','Home title uses the configured heading size');
    const homeSummary=home.locator(':scope > details > summary'),homeText=home.locator('[data-home-description]');
    if(mobile){
     mobileIntros.push(await measureMobileIntro(home));
@@ -72,6 +76,8 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
     if(key==='settlement'){
      const content=page.locator('#nicContentView');
      assert(await content.isVisible(),'Settlement content page is visible');
+     assert.deepEqual(await content.locator(':scope > h2').evaluate(titleStyle),homeTitle,'Settlement page title matches the home page');
+     assert.equal(await page.locator('#heroTitle').evaluate(el=>getComputedStyle(el).textAlign),'center','Editable header title centered');
      assert.equal(await page.locator('[data-nic-explanation]').count(),0,'Settlement has no separate explanation accordion');
      assert.equal(await content.locator('summary').filter({hasText:'Weiterlesen'}).count(),0,'Settlement is never folded under read more');
      assert.equal(await content.locator('.nic-settlement-actions,[data-nic-settlement-action]').count(),0,'Unconfigured landing has no automatic buttons');
@@ -79,13 +85,17 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
     }
     const card=page.locator('[data-nic-explanation]');
     assert.equal(await card.count(),1,'Only the current explanation exists');
+    assert.deepEqual(await card.locator(':scope > h2').evaluate(titleStyle),homeTitle,'All admin-managed content titles use the same style');
+    for(const heading of await card.locator('h2,h3,h4').all())assert.deepEqual(await heading.evaluate(titleStyle),homeTitle,'Nested section titles also share the standard');
+
+    assert.equal(await page.locator('#heroTitle').evaluate(el=>getComputedStyle(el).textAlign),'center','Editable header title centered');
     assert.equal(await card.getAttribute('data-nic-explanation'),key);
     assert(await card.isVisible(),'Explanation visible: '+key+' at '+width);
     assert(await card.evaluate(e=>e.parentElement.firstElementChild===e),'Explanation comes first: '+key);
     if(key==='settlement')assert(await page.locator('#nicContentView').isVisible(),'Settlement content panel visible');
     const geometry=await card.evaluate(e=>({height:e.getBoundingClientRect().height,font:getComputedStyle(e).fontFamily,body:getComputedStyle(e.querySelector('p')).fontSize,h2:getComputedStyle(e.querySelector('h2')).fontSize,h3:getComputedStyle(e.querySelector('h3')).fontSize}));
     if(key!=='settlement')heights.push(geometry.height);
-    assert(/verdana/i.test(geometry.font));assert.equal(geometry.body,'20px');assert.equal(geometry.h2,'24px');assert.equal(geometry.h3,'22px');
+    assert(/verdana/i.test(geometry.font));assert.equal(geometry.body,'20px');assert.equal(geometry.h2,'24px');assert.equal(geometry.h3,'24px','All editorial section titles follow the shared H2 standard');
     const title=await card.locator('h2').innerText(),intro=await card.locator('.nic-explanation-intro').innerText();
     assert.notEqual(title,await page.locator('#heroTitle').innerText(),'No duplicated hero title');
     assert.notEqual(intro,await page.locator('#heroText').innerText(),'No duplicated hero description');
@@ -162,6 +172,26 @@ const routes={budget:'budget',own:'eigennutzung',rent:'vermietung',flip:'fix-fli
     assert(!await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),'Settlement has no horizontal overflow at '+viewport.width+'px');
    }
    await page.setViewportSize(viewport);
+   // All public informational routes use the same Admin section-heading standard.
+   for(const slug of ['kontakt','warum-immocheck','immobilien-abc','ueber-uns','preise']){
+    await page.goto('http://localhost/'+slug+'/',{waitUntil:'networkidle'});
+    await page.waitForFunction(()=>document.documentElement.dataset.nicLayoutReady);
+    assert.equal(await page.locator('#heroTitle').evaluate(el=>getComputedStyle(el).textAlign),'center','Centered public title on '+slug);
+    const headings=page.locator('.nic-content-card h1,.nic-content-card h2,.nic-content-card h3,.nic-content-card h4');
+    for(const heading of await headings.all())assert.deepEqual(await heading.evaluate(titleStyle),homeTitle,'Same section-heading typography on '+slug);
+    if(slug==='immobilien-abc'){
+     const row=page.locator('.nic-abc-heading-row');
+     await row.waitFor({state:'visible'});
+     const bounds=await row.evaluate(el=>({width:el.getBoundingClientRect().width,title:el.querySelector('h2').getBoundingClientRect().width}));
+     assert(Math.abs(bounds.width-bounds.title)<=1,'ABC title centered across the row, not only left of the count');
+    }
+   }
+   await page.goto('http://localhost/#agbs',{waitUntil:'networkidle'});
+   await page.locator('.nic-legal-card').waitFor({state:'visible'});
+   assert.equal(await page.locator('#heroTitle').evaluate(el=>getComputedStyle(el).textAlign),'center');
+   assert(await page.locator('.nic-legal-card h2').count()>0,'Legal sections present');
+   for(const heading of await page.locator('.nic-legal-card :is(h1,h2,h3,h4)').all())assert.deepEqual(await heading.evaluate(titleStyle),homeTitle,'Legal sections share the standard');
+   await page.goto('http://localhost/nebenkostenabrechnung/',{waitUntil:'networkidle'});
    admin=true;
    await page.goto('http://localhost/#admin-content',{waitUntil:'networkidle'});
    await page.locator('#settingsForm').waitFor({state:'visible'});

@@ -42,7 +42,9 @@ class ContentSanitizer(HTMLParser):
             self.icon_depth=1
             viewbox=dict(attrs).get('viewbox') or ''
             if not re.fullmatch(r'[0-9.\s]+',viewbox):viewbox='0 0 24 24'
-            self.out.append('<svg viewBox="'+viewbox+'" aria-hidden="true" focusable="false">')
+            icon_class=dict(attrs).get('class') or ''
+            class_attr=' class="'+html.escape(icon_class,quote=True)+'"' if icon_class else ''
+            self.out.append('<svg'+class_attr+' viewBox="'+viewbox+'" aria-hidden="true" focusable="false">')
             return
         if tag in self.blocked_tags:self.blocked+=1;return
         if self.blocked or tag not in self.allowed:return
@@ -149,7 +151,7 @@ home_content=config.get('content',{}).get('welcome',{})
 home_title=html.escape(str(home_content.get('title') or 'Deine Immobilien. Klar gerechnet.'))
 home_body=ContentSanitizer().fragment(home_content.get('description',''))
 intro=Path('assets/homepage.html').read_text().replace('__HOME_TITLE__',home_title).replace('__HOME_BODY__',home_body)
-style='''<style>.nic-home-intro{margin:24px 0;padding:28px 30px;border:1px solid #e2e9e5;border-radius:12px;background:#f6f1e9;color:#263b3a}.nic-home-copy{max-width:900px;margin:auto}.nic-home-intro h2{margin:0;color:#075c55;font-size:26px}.nic-home-description{margin-top:10px;max-width:780px;line-height:1.55}.nic-eyebrow{margin:0 0 7px;color:#16867a;font-size:12px;font-weight:700;letter-spacing:.07em}.nic-home-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}.nic-home-actions a,.nic-home-actions button{display:inline-flex;min-height:44px;align-items:center;padding:10px 18px;border:1px solid #075c55;border-radius:12px;background:linear-gradient(135deg,#16867a,#075c55);color:#fff;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}.nic-home-actions a{background:#fff;color:#075c55}@media(max-width:600px){.nic-home-intro{padding:22px 18px}.nic-home-intro h2{font-size:22px}.nic-home-actions{flex-direction:column}.nic-home-actions>*{justify-content:center}}</style>'''
+style='''<style>.nic-home-intro{margin:24px 0;padding:28px 30px;border:1px solid #e2e9e5;border-radius:12px;background:#f6f1e9;color:#263b3a}.nic-home-copy{max-width:900px;margin:auto}.nic-home-intro h2:not([data-home-title]){margin:0;color:#075c55;font-size:26px}.nic-home-description{margin-top:10px;max-width:780px;line-height:1.55}.nic-eyebrow{margin:0 0 7px;color:#16867a;font-size:12px;font-weight:700;letter-spacing:.07em}.nic-home-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}.nic-home-actions a,.nic-home-actions button{display:inline-flex;min-height:44px;align-items:center;padding:10px 18px;border:1px solid #075c55;border-radius:12px;background:linear-gradient(135deg,#16867a,#075c55);color:#fff;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}.nic-home-actions a{background:#fff;color:#075c55}@media(max-width:600px){.nic-home-intro{padding:22px 18px}.nic-home-intro h2:not([data-home-title]){font-size:22px}.nic-home-actions{flex-direction:column}.nic-home-actions>*{justify-content:center}}</style>'''
 root=root.replace('</head>',style+'<link rel="stylesheet" href="/homepage.css"></head>',1)
 root=re.sub(r'<body\b([^>]*)>',lambda m:'<body'+(re.sub(r'class="([^"]*)"',lambda c:'class="'+c[1]+' nic-home-active"',m[1]) if 'class="' in m[1] else m[1]+' class="nic-home-active"')+'>',root,count=1)
 root=re.sub(r'(<main\b[^>]*>)',lambda m:m[1]+intro,root,count=1)

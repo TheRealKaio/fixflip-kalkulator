@@ -7,8 +7,25 @@
  font-size:var(--nic-body-font-size,16px);line-height:1.5;
  -webkit-hyphens:auto;hyphens:auto;overflow-wrap:break-word;
 }
-.nic-explanation-card h2{margin:0 0 12px;font-size:var(--nic-h2-font-size,18px);line-height:1.3}
-.nic-explanation-card h3{margin:18px 0 8px;font-size:var(--nic-h3-font-size,20px);line-height:1.3}
+/* One admin-controlled section-heading standard throughout public content.
+   H2/H3/H4 are author-editable section headings, not numbered calculator
+   controls, settlement workspace labels, glossary accordions or modal titles. */
+/* Shared tokens also inherit into the settlement's isolated Hausgeld guide. */
+:root{
+ --nic-section-title-size:var(--nic-h2-font-size,18px);
+ --nic-section-title-color:var(--ink,#172033);
+ --nic-section-title-line:1.3;
+ --nic-section-title-weight:700;
+ --nic-section-title-align:center;
+}
+body:not(.nic-admin):not(.nic-admin-open) :is(.nic-home-copy,.nic-explanation-card,.nic-content-card:not(:has([data-settlement])),.nic-legal-card) :is(h1,h2,h3,h4){
+ font-size:var(--nic-section-title-size)!important;
+ color:var(--nic-section-title-color)!important;
+ line-height:var(--nic-section-title-line)!important;font-weight:var(--nic-section-title-weight);
+ letter-spacing:normal;text-align:var(--nic-section-title-align)!important;
+}
+.nic-home-copy > h2[data-home-title],.nic-explanation-card h2,.nic-content-card h2{margin:0 0 12px}
+.nic-explanation-card h3,.nic-content-card h3{margin:18px 0 8px}
 .nic-explanation-card p{margin:0 0 12px;max-width:none;line-height:1.5}
 .nic-explanation-card p:last-child{margin-bottom:0}
 .nic-explanation-card a{color:inherit;text-decoration:underline;text-underline-offset:.15em}
@@ -27,8 +44,6 @@
 body.nic-content-active .nic-explanation-card{margin-bottom:0}
 /* The merged settlement card inherits the full-height content-card behavior. */
 body.nic-content-active:not(.nic-legal-open):not(.nic-admin-open) .app>main.section>[data-nic-explanation="settlement"]{flex:1 0 auto}
-.nic-content-card h2{margin:0 0 12px;line-height:1.3}
-.nic-content-card h3{margin:18px 0 8px;line-height:1.3}
 .nic-content-card p,#nicContentView p{margin:0 0 12px;max-width:none;line-height:1.5}
 .nic-content-card p:last-child,#nicContentView p:last-child{margin-bottom:0}
 .nic-explanation-details{margin-top:auto;padding-bottom:44px}
@@ -82,3 +97,7 @@ body.nic-content-active:not(.nic-legal-open):not(.nic-admin-open) .app>main.sect
  .nic-home-details > summary {display:flex}
  .nic-explanation-card:has(>.nic-mobile-intro) > .nic-explanation-details[hidden] {display:block!important}
 }
+
+/* Only the automatically generated mobile disclosure; editorial FAQs stay intact. */
+.nic-mobile-read-more-off > .nic-mobile-intro,.nic-mobile-read-more-off > .nic-explanation-details > summary{display:none!important}
+.nic-mobile-read-more-off > .nic-explanation-details{padding-bottom:0!important;margin-top:0!important}

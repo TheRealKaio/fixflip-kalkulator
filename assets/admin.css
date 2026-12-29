@@ -362,3 +362,6 @@ body.nic-admin .content-media-item>.content-media-pdf{display:grid;place-items:c
 body.nic-admin .content-media-item>.content-media-filename{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 body.nic-admin .content-media-panel button.content-media-remove{display:inline-flex;align-items:center;justify-content:center;flex:0 0 36px;width:36px;height:36px;min-height:0;padding:0!important;border:0!important;box-shadow:none!important;background:transparent!important;color:var(--ink,#172033)!important;cursor:pointer}
 body.nic-admin .content-media-panel button.content-media-remove:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+
+/* Content editor: mobile disclosure setting shares the character-count row. */
+.nic-content-editor-footer{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;margin:4px 0 16px}.nic-content-editor-footer .counter{margin:0 0 0 auto;white-space:nowrap}.nic-content-editor-footer .nic-content-mobile-read-more{display:inline-flex;align-items:center;gap:8px;font-size:var(--nic-subtext-font-size,14px);margin:0;cursor:pointer}.nic-content-editor-footer .nic-content-mobile-read-more input{flex:none;margin:0}
