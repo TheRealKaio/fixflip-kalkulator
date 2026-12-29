@@ -13,11 +13,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    outputs:
-      artifact_name: ${{ steps.preview_artifact.outputs.name }}
+  prepare:
     if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.matrix.outputs.value }}
+      intermediate_sha: ${{ steps.intermediate.outputs.sha }}
+      final_sha: ${{ steps.final.outputs.sha }}
+      preview_sha: ${{ steps.preview.outputs.sha }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -27,76 +30,128 @@ jobs:
         run: |
           python -m unittest discover -s scripts -p test_source_baseline.py
           python -m unittest discover -s scripts -p test_release_version.py
+          python -m unittest discover -s scripts -p test_ci_browser_checks.py
       - name: Verify master workbook export and import regression
         run: |
           node scripts/test_extended_master_workbook.cjs
           node scripts/test_individual_billing_xlsx.cjs
           python scripts/read_master_input_templates.py > /tmp/nic-current-templates.json
           node scripts/test_current_master_template.cjs /tmp/nic-current-templates.json
-      - name: Build and verify website
+      - name: Define required test suites
+        id: matrix
+        run: echo "value=$(python scripts/ci_browser_checks.py matrix)" >> "$GITHUB_OUTPUT"
+      - name: Build intermediate site
         uses: ./.github/actions/build-site
-      - name: Verify homepage and mobile purchase-field layout
-        run: NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_requested_mobile_layout.cjs
+        with:
+          stage: intermediate
+      - name: Archive exact intermediate test input
+        id: intermediate
+        run: |
+          mkdir -p ci-artifacts
+          tar -czf ci-artifacts/intermediate.tar.gz _site
+          echo "sha=$(sha256sum ci-artifacts/intermediate.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Upload intermediate test input
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-intermediate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ci-artifacts/intermediate.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Build final site
+        uses: ./.github/actions/build-site
+        with:
+          stage: final
+      - name: Archive exact final test input
+        id: final
+        run: |
+          mkdir -p ci-artifacts
+          tar -czf ci-artifacts/final.tar.gz _site
+          echo "sha=$(sha256sum ci-artifacts/final.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Upload final test input
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-final-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ci-artifacts/final.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      # The CSS equivalence check historically removed this private fixture after
+      # reading it. Keep it in the final test snapshot, not in the preview.
+      - name: Exclude CSS test fixture from preview
+        run: rm -f _site/.calculator-css-baseline.json
+      - name: Prepare isolated project preview
+        run: |
+          python -m unittest discover -s scripts -p test_github_preview.py
+          python -m unittest discover -s scripts -p test_sync_preview_content.py
+          python scripts/prepare_github_preview.py
+      - name: Archive exact preview test input
+        id: preview
+        run: |
+          mkdir -p ci-artifacts
+          tar -czf ci-artifacts/preview.tar.gz _preview
+          echo "sha=$(sha256sum ci-artifacts/preview.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Upload preview test input
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-preview-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ci-artifacts/preview.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+  browser-checks:
+    needs: prepare
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Download exact stage test input
+        uses: actions/download-artifact@v4
+        with:
+          name: ci-${{ matrix.stage }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ci-artifacts
+      - name: Verify and extract stage input
+        env:
+          STAGE: ${{ matrix.stage }}
+          EXPECTED_SHA: ${{ needs.prepare.outputs[format('{0}_sha', matrix.stage)] }}
+        run: |
+          test -n "$EXPECTED_SHA"
+          echo "$EXPECTED_SHA  ci-artifacts/$STAGE.tar.gz" | sha256sum --check --strict
+          tar -xzf "ci-artifacts/$STAGE.tar.gz"
+      - name: Install pinned browser dependencies
+        run: |
+          npm install --prefix /tmp/nic-browser playwright@1.56.1 pdf-lib@1.17.1 pdfjs-dist@4.10.38 --silent
+          /tmp/nic-browser/node_modules/.bin/playwright install --with-deps chromium webkit
+      - name: Run required test suite
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: python scripts/ci_browser_checks.py "$SUITE"
+
+  server-checks:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - name: Verify STRATO deployment tooling before publishing preview
         run: |
           python -m unittest discover -s scripts -p 'test_strato_*.py'
           python -m py_compile scripts/strato_backend_full.py
-      - name: Verify OCR reconciliation and economic plans
-        run: node scripts/test_weg_ocr_reconciliation.cjs
-      - name: Verify actual browser JPEG recognition (PaddleOCR and landing picker)
-        run: NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_real_ocr_browser.cjs
       - name: Verify production rules with Apache and PHP
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq apache2 php-cli php-xml
           python scripts/verify_strato_apache.py
           python scripts/verify_strato_release_router.py
-      - name: Prepare exact STRATO production bundle
-        run: |
-          python scripts/release_contract.py verify-final _site
-          python scripts/strato_release_bundle.py pack _site _strato_bundle \
-            "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
-      - name: Prepare isolated project preview
-        run: |
-          python -m unittest discover -s scripts -p test_github_preview.py
-          python -m unittest discover -s scripts -p test_sync_preview_content.py
-          python scripts/prepare_github_preview.py
-      - name: Verify preview navigation and backend isolation
-        run: NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_github_preview.cjs
-      - name: Verify financing slider against Pages preview artifact
-        run: NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_financing_pages_preview.cjs
-      - name: Verify long Admin content HTML and FAQ
-        run: NODE_PATH=/tmp/nic-browser/node_modules node scripts/verify_content_html.cjs
-      - name: Upload verified STRATO production bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: strato-site-${{ github.run_id }}-${{ github.run_attempt }}
-          path: _strato_bundle/
-          if-no-files-found: error
-          retention-days: 30
-      - name: Restore last successful public content synchronization
-        uses: actions/cache/restore@v4
-        continue-on-error: true
-        with:
-          path: .preview-snapshot
-          key: public-preview-v2-read-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: public-preview-v2-
-      - name: Overlay cached public content on preview only
-        run: |
-          if [ -f .preview-snapshot/snapshot.json ]; then
-            if ! python scripts/prepare_github_preview.py --cached-snapshot .preview-snapshot; then
-              echo '::warning::Cached content invalid; use bundled preview.'
-              python scripts/prepare_github_preview.py
-            fi
-          fi
-      - name: Name verified preview artifact
-        id: preview_artifact
-        run: echo "name=github-pages-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v4
-        with:
-          name: ${{ steps.preview_artifact.outputs.name }}
-          path: _preview
 
   mariadb-integration:
     if: github.ref == 'refs/heads/develop'
@@ -132,8 +187,81 @@ jobs:
           NIC_DISPOSABLE_DB: '1'
         run: python server/tests/mariadb_integration.py
 
+  publish:
+    needs: [prepare, browser-checks, server-checks, mariadb-integration]
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    outputs:
+      artifact_name: ${{ steps.preview_artifact.outputs.name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Download exact final test input
+        uses: actions/download-artifact@v4
+        with:
+          name: ci-final-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ci-artifacts
+      - name: Verify and extract final input
+        env:
+          EXPECTED_SHA: ${{ needs.prepare.outputs.final_sha }}
+        run: |
+          test -n "$EXPECTED_SHA"
+          echo "$EXPECTED_SHA  ci-artifacts/final.tar.gz" | sha256sum --check --strict
+          tar -xzf ci-artifacts/final.tar.gz
+      - name: Download exact preview test input
+        uses: actions/download-artifact@v4
+        with:
+          name: ci-preview-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ci-artifacts
+      - name: Verify and extract preview input
+        env:
+          EXPECTED_SHA: ${{ needs.prepare.outputs.preview_sha }}
+        run: |
+          test -n "$EXPECTED_SHA"
+          echo "$EXPECTED_SHA  ci-artifacts/preview.tar.gz" | sha256sum --check --strict
+          tar -xzf ci-artifacts/preview.tar.gz
+      - name: Exclude CSS test fixture from release
+        run: rm -f _site/.calculator-css-baseline.json
+      - name: Prepare exact STRATO production bundle
+        run: |
+          python scripts/release_contract.py verify-final _site
+          python scripts/strato_release_bundle.py pack _site _strato_bundle \
+            "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+      - name: Upload verified STRATO production bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: strato-site-${{ github.run_id }}-${{ github.run_attempt }}
+          path: _strato_bundle/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Restore last successful public content synchronization
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: .preview-snapshot
+          key: public-preview-v2-read-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: public-preview-v2-
+      - name: Overlay cached public content on preview only
+        run: |
+          if [ -f .preview-snapshot/snapshot.json ]; then
+            if ! python scripts/prepare_github_preview.py --cached-snapshot .preview-snapshot; then
+              echo '::warning::Cached content invalid; use bundled preview.'
+              python scripts/prepare_github_preview.py
+            fi
+          fi
+      - name: Name verified preview artifact
+        id: preview_artifact
+        run: echo "name=github-pages-${{ github.run_id }}-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          name: ${{ steps.preview_artifact.outputs.name }}
+          path: _preview
+
   deploy:
-    needs: [build, mariadb-integration]
+    needs: [publish]
     concurrency:
       group: nic-pages-deploy
       cancel-in-progress: false
@@ -162,4 +290,4 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
         with:
-          artifact_name: ${{ needs.build.outputs.artifact_name }}
+          artifact_name: ${{ needs.publish.outputs.artifact_name }}
