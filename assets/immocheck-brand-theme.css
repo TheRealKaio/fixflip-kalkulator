@@ -947,7 +947,7 @@ body:not(.nic-embed) .footer-note{padding-top:5px!important}
  html body:not(.nic-embed):not(.nic-admin) #nicContentView {
   box-sizing:border-box!important;width:100%!important;max-width:none!important;min-width:0!important;margin-inline:0!important;
  }
- html body:not(.nic-embed):not(.nic-admin) #nicContentView.nic-content-card {padding-inline:clamp(8px,1.2vw,18px)!important}
+ html body:not(.nic-embed):not(.nic-admin) :is(#nicContentView.nic-content-card,#nic-home-intro .nic-home-copy:has(.ic-home-editorial)) {padding-inline:clamp(8px,1.2vw,18px)!important}
 }
 
 /* Shared full-width dropdown fields; compact formatting toolbars remain independent. */
