@@ -42,7 +42,9 @@ class ContentSanitizer(HTMLParser):
             self.icon_depth=1
             viewbox=dict(attrs).get('viewbox') or ''
             if not re.fullmatch(r'[0-9.\s]+',viewbox):viewbox='0 0 24 24'
-            self.out.append('<svg viewBox="'+viewbox+'" aria-hidden="true" focusable="false">')
+            icon_class=dict(attrs).get('class') or ''
+            class_attr=' class="'+html.escape(icon_class,quote=True)+'"' if icon_class else ''
+            self.out.append('<svg'+class_attr+' viewBox="'+viewbox+'" aria-hidden="true" focusable="false">')
             return
         if tag in self.blocked_tags:self.blocked+=1;return
         if self.blocked or tag not in self.allowed:return
