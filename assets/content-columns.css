@@ -288,3 +288,13 @@
   justify-self:end; color:inherit; white-space:nowrap;
  }
 }
+
+/* Editorial benefit icons: shared by saved HTML, admin preview and public pages. */
+.ic-landing .ic-benefit-icon {
+ display:block!important; width:36px!important; height:36px!important;
+ max-width:36px!important; max-height:36px!important;
+ margin:0 auto 12px; color:var(--ic-green,#075c55)!important;
+ fill:none!important; stroke:currentColor!important; stroke-width:1.6!important;
+ stroke-linecap:round; stroke-linejoin:round; background:none; border:0; box-shadow:none;
+}
+.ic-landing .ic-benefit-icon path { fill:none!important; stroke:currentColor!important; stroke-width:1.6!important; stroke-linecap:round; stroke-linejoin:round; }
