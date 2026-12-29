@@ -32,10 +32,13 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
     section.remove();return measured;
    });
    assert(editorialLinks.display==='grid'&&editorialLinks.gap>=12&&editorialLinks.spacing.every(n=>n>=11*editorialLinks.scale)&&editorialLinks.equalWidths,'Editorial links have consistent separation: '+JSON.stringify(editorialLinks));
-   if(width===390)assert(editorialLinks.colors.every(c=>c.background==='rgb(255, 255, 255)'&&c.text===editorialLinks.normalBackground&&c.border===c.text&&c.borderWidth>=1&&c.align==='center'&&c.arrow===c.text&&c.layout==='grid'),'Phone editorial links use inverse green border, white fill and matching arrow: '+JSON.stringify(editorialLinks));
-   else assert(editorialLinks.colors.every(c=>c.background==='rgba(0, 0, 0, 0)'&&c.layout==='flex'),'Desktop editorial presentation remains unchanged: '+JSON.stringify(editorialLinks));
-   assert.equal(editorialLinks.primaryBackground,editorialLinks.normalBackground,'Settlement CTA retains standard green');
-   assert.equal(editorialLinks.primaryText,editorialLinks.normalText,'Settlement CTA retains standard action text');
+   const green='rgb(7, 92, 85)',white='rgb(255, 255, 255)';
+   const background=width===390?white:green,ink=width===390?green:white;
+   assert(editorialLinks.colors.every(c=>c.background===background&&c.text===ink&&c.border===green&&c.borderWidth>=1&&c.align==='center'&&c.arrow===ink&&c.layout==='flex'),'All editorial links use the shared responsive button standard: '+JSON.stringify(editorialLinks));
+   assert.equal(editorialLinks.normalBackground,background,'Base editorial CTA uses shared background');
+   assert.equal(editorialLinks.normalText,ink,'Base editorial CTA uses shared text color');
+   assert.equal(editorialLinks.primaryBackground,background,'Settlement CTA follows shared responsive standard');
+   assert.equal(editorialLinks.primaryText,ink,'Settlement CTA follows shared text color');
    await page.goto('http://localhost/fixflip-kalkulator/admin.html',{waitUntil:'networkidle'});
    await page.waitForFunction(()=>location.hash.startsWith('#admin'),null,{timeout:10000});
    await page.locator('#nicAdminContent[data-ready="true"]').waitFor({timeout:20000}).catch(async error=>{throw new Error('Admin setup: '+JSON.stringify({url:page.url(),errors,body:await page.locator('body').getAttribute('class')})+' '+error.message);});
